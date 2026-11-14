@@ -3,6 +3,5 @@
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import build
-s = build.build_kernel()
-build.assemble_stage2(s)
+s = build.build_kernel_y_stage2()
 print("FIN kernel sectores", s)

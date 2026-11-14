@@ -7,6 +7,8 @@
 
 extern crate alloc;
 
+mod real;
+
 use alloc::string::String;
 use alloc::vec::Vec;
 use portix_rt::println;
@@ -346,30 +348,41 @@ impl WaylandHybridCompositor {
 #[no_mangle]
 pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
     let mut show_version = false;
-
-    if argc > 1 && !argv.is_null() {
-        unsafe {
-            let arg_ptr = *argv.offset(1);
-            if !arg_ptr.is_null() {
-                let mut len = 0;
-                while *arg_ptr.offset(len) != 0 {
-                    len += 1;
-                }
-                let bytes = core::slice::from_raw_parts(arg_ptr, len as usize);
-                if bytes == b"--version" || bytes == b"-v" || bytes == b"version" {
-                    show_version = true;
-                }
+    let mut serve = false;
+    let mut once = false;
+    let mut client = false;
+    for index in 1..argc {
+        if argv.is_null() { break; }
+        let arg = unsafe { *argv.offset(index) };
+        if arg.is_null() { continue; }
+        let mut len = 0isize;
+        while unsafe { *arg.offset(len) } != 0 { len += 1; }
+        let bytes = unsafe { core::slice::from_raw_parts(arg, len as usize) };
+        match bytes {
+            b"--version" | b"-v" | b"version" => show_version = true,
+            b"--serve" => serve = true,
+            b"--once" => once = true,
+            b"--client" => client = true,
+            b"--test" => {} // autotest histórico; no es la aceptación T-006
+            _ => {
+                println!("portix-wl: argumento desconocido; use --serve [--once]");
+                return 2;
             }
         }
     }
-
+    if serve { return real::run(once, client) as isize; }
+    if once || client {
+        println!("portix-wl: --once/--client requieren --serve");
+        return 2;
+    }
     if show_version {
         println!("portix-wl 1.0.0 (Portix OS Hybrid Wayland Compositor 2.0 — Hyprland + GNOME 47)");
         return 0;
     }
 
+    // Camino histórico pendiente de retirar: mensajes y superficies de maqueta
+    // NO certifican Wayland. La prueba real es --serve con un cliente de distro.
     let mut compositor = WaylandHybridCompositor::new();
     let ok = compositor.run_full_suite_verification();
-
     if ok { 0 } else { 1 }
 }

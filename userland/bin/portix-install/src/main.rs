@@ -94,7 +94,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
     println!("[*] Paso 5/5: Generando configuración del sistema (/etc/os-release, /etc/fstab)...");
     let fstab_content = "/dev/sda2  /      vfat   defaults   0 1\n";
-    if let Ok(mut f) = File::open("/etc/fstab", O_WRONLY | O_CREAT | O_TRUNC) {
+    if let Ok(f) = File::open("/etc/fstab", O_WRONLY | O_CREAT | O_TRUNC) {
         let _ = f.write(fstab_content.as_bytes());
     }
     println!("    [OK] Configuración guardada exitosamente.");

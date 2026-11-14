@@ -67,7 +67,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         }
 
         // 2. Check /etc/passwd readability for authentication
-        if let Ok(mut f) = File::open("/etc/passwd", O_RDONLY) {
+        if let Ok(f) = File::open("/etc/passwd", O_RDONLY) {
             let mut buf = [0u8; 256];
             let n = f.read(&mut buf).unwrap_or(0);
             if n > 0 {

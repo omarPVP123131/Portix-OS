@@ -5,7 +5,7 @@ extern crate alloc;
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
-use portix_rt::{println, File, O_RDONLY};
+use portix_rt::println;
 
 fn parse_args(argc: i32, argv: *const *const u8) -> Vec<String> {
     let mut args = Vec::new();

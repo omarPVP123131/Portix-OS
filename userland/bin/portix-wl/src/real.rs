@@ -1,0 +1,1334 @@
+// Corte vertical T-006: servidor Wayland real para wl_shm + xdg-shell.
+//
+// Este fichero se compila DOS veces: como módulo de `portix-wl` (servidor
+// autónomo: `run`/`serve`) y embebido en `portix-wm` vía `#[path]` (donde sólo
+// se usa `WaylandServer`, que es el camino certificado en T-006). Por eso el
+// binario `portix-wl` marca como no usados los elementos que sí usa el WM y
+// viceversa: se silencia dead_code a nivel de módulo en lugar de duplicar el
+// servidor, que es lo que mantiene ambos caminos con el mismo protocolo.
+#![allow(dead_code)]
+// No hay objetos ni superficies fabricadas: cada id procede de una petición
+// del cliente y el primer PASS exige copiar un buffer memfd no uniforme.
+
+use alloc::string::String;
+use alloc::vec::Vec;
+use portix_rt::{Framebuffer, println, yield_now};
+use portix_rt::fs::{self, F_SETFL, O_NONBLOCK};
+use portix_rt::syscall::{self, IoVec, MsgHdr, PollFd, POLLIN, POLLOUT, POLLERR, POLLHUP, POLLNVAL};
+
+const SOCKET_PATH: &[u8] = b"/tmp/wayland-0";
+const WL_DISPLAY: u32 = 1;
+const MSG_DONTWAIT: i32 = 0x40;
+// Keymap US compilada y completamente expandida: no depende de xkb-data en el invitado.
+const XKB_KEYMAP: &[u8] = include_bytes!("keymap.xkb");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Display, Registry, Compositor, Region, Shm, Seat, Keyboard, Pointer, XdgWmBase,
+    Surface, XdgSurface, XdgToplevel, ShmPool, Buffer, Callback,
+    DataDeviceManager, DataDevice, DataSource,
+}
+
+#[derive(Clone, Copy)]
+struct Obj { id: u32, kind: Kind }
+
+#[derive(Clone, Copy)]
+struct Rect { x: i32, y: i32, width: i32, height: i32 }
+struct Region { id: u32, rects: Vec<Rect> }
+
+fn push_rect(rects: &mut Vec<Rect>, x0: i64, y0: i64, x1: i64, y1: i64) {
+    if x1 > x0 && y1 > y0 {
+        rects.push(Rect { x: x0 as i32, y: y0 as i32,
+                          width: (x1 - x0) as i32, height: (y1 - y0) as i32 });
+    }
+}
+fn region_contains(rects: &[Rect], x: usize, y: usize) -> bool {
+    let px = x as i64;
+    let py = y as i64;
+    rects.iter().any(|r| {
+        let x0 = r.x as i64;
+        let y0 = r.y as i64;
+        px >= x0 && py >= y0 && px < x0 + r.width.max(0) as i64 && py < y0 + r.height.max(0) as i64
+    })
+}
+
+// wl_shm ARGB8888 y Cairo usan color premultiplicado por alfa:
+// salida = fuente + destino * (1 - alfa), sin multiplicar la fuente dos veces.
+fn composite_pixel(fb: &Framebuffer, x: usize, y: usize, color: u32, alpha: u8) {
+    if alpha == 255 { fb.put_pixel(x, y, color); return; }
+    if alpha == 0 { return; }
+    let dst = fb.get_pixel(x, y);
+    let inverse = 255 - alpha as u32;
+    let blend = |shift: u32| -> u32 {
+        let src = (color >> shift) & 0xff;
+        let back = (dst >> shift) & 0xff;
+        (src + (back * inverse + 127) / 255).min(255)
+    };
+    fb.put_pixel(x, y, (blend(16) << 16) | (blend(8) << 8) | blend(0));
+}
+
+fn subtract_rect(rects: &mut Vec<Rect>, cut: Rect) {
+    let cx0 = cut.x as i64;
+    let cy0 = cut.y as i64;
+    let cx1 = cx0 + cut.width.max(0) as i64;
+    let cy1 = cy0 + cut.height.max(0) as i64;
+    let old = core::mem::take(rects);
+    for r in old {
+        let x0 = r.x as i64;
+        let y0 = r.y as i64;
+        let x1 = x0 + r.width.max(0) as i64;
+        let y1 = y0 + r.height.max(0) as i64;
+        let ix0 = x0.max(cx0);
+        let iy0 = y0.max(cy0);
+        let ix1 = x1.min(cx1);
+        let iy1 = y1.min(cy1);
+        if ix0 >= ix1 || iy0 >= iy1 {
+            rects.push(r);
+            continue;
+        }
+        push_rect(rects, x0, y0, ix0, y1);       // izquierda
+        push_rect(rects, ix1, y0, x1, y1);       // derecha
+        push_rect(rects, ix0, y0, ix1, iy0);     // superior
+        push_rect(rects, ix0, iy1, ix1, y1);     // inferior
+    }
+}
+
+struct Surface {
+    id: u32,
+    xdg: u32,
+    toplevel: u32,
+    pending_buffer: Option<u32>,
+    attached_buffer: Option<u32>,
+    callbacks: Vec<u32>,
+    configured: bool,
+    title: String,
+    app_id: String,
+    opaque_region: Vec<Rect>,
+    input_region: Option<Vec<Rect>>,
+}
+
+struct Pool { id: u32, ptr: usize, size: usize }
+#[derive(Clone, Copy)]
+struct Buffer {
+    id: u32,
+    pool: u32,
+    offset: usize,
+    width: usize,
+    height: usize,
+    stride: usize,
+    format: u32,
+}
+
+struct Args<'a> { data: &'a [u8], pos: usize }
+impl<'a> Args<'a> {
+    fn u32(&mut self) -> Option<u32> {
+        if self.pos + 4 > self.data.len() { return None; }
+        let v = u32::from_ne_bytes(self.data[self.pos..self.pos + 4].try_into().ok()?);
+        self.pos += 4;
+        Some(v)
+    }
+    fn string(&mut self) -> Option<String> {
+        let len = self.u32()? as usize;
+        if len == 0 || self.pos + len > self.data.len() { return None; }
+        let raw = &self.data[self.pos..self.pos + len];
+        let text = String::from_utf8_lossy(&raw[..len - 1]).into_owned();
+        self.pos += (len + 3) & !3;
+        if self.pos > self.data.len() { return None; }
+        Some(text)
+    }
+}
+
+fn put32(out: &mut Vec<u8>, v: u32) { out.extend_from_slice(&v.to_ne_bytes()); }
+fn hash_bytes(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(2_166_136_261u32, |h, b| (h ^ *b as u32).wrapping_mul(16_777_619))
+}
+fn header(out: &mut Vec<u8>, id: u32, opcode: u16, size: u16) {
+    put32(out, id);
+    put32(out, ((size as u32) << 16) | opcode as u32);
+}
+fn put_string(out: &mut Vec<u8>, text: &str) {
+    let len = text.len() + 1;
+    put32(out, len as u32);
+    out.extend_from_slice(text.as_bytes());
+    out.push(0);
+    while out.len() & 3 != 0 { out.push(0); }
+}
+fn send_all(fd: i32, bytes: &[u8]) -> Result<(), i64> {
+    let mut done = 0usize;
+    while done < bytes.len() {
+        let mut iov = [IoVec { iov_base: bytes[done..].as_ptr() as *mut u8, iov_len: bytes.len() - done }];
+        let mut msg = MsgHdr::default();
+        msg.msg_iov = iov.as_mut_ptr() as usize;
+        msg.msg_iovlen = 1;
+        let n = syscall::sys_sendmsg(fd, &msg, 0);
+        if n > 0 { done += n as usize; continue; }
+        if n == -11 {
+            let mut p = PollFd { fd, events: POLLOUT, revents: 0 };
+            let rc = syscall::sys_poll(&mut p, 1, 1000);
+            if rc < 0 && rc != -4 { return Err(rc as i64); }
+            if p.revents & (POLLERR | POLLHUP | POLLNVAL) != 0 { return Err(-32); }
+            if rc == 0 { return Err(-11); }
+            continue;
+        }
+        if n == -4 { continue; }
+        return Err(if n < 0 { n } else { -32 });
+    }
+    Ok(())
+}
+
+#[repr(C)]
+struct OneFdControl {
+    len: u64,
+    level: i32,
+    kind: i32,
+    fd: i32,
+    pad: u32,
+}
+
+/// Un único evento con SCM_RIGHTS. El kernel duplica el fd antes de que el
+/// emisor lo cierre, igual que en el camino memfd del cliente.
+fn send_with_fd(sock: i32, bytes: &[u8], fd: i32) -> Result<(), i64> {
+    loop {
+        let mut iov = [IoVec { iov_base: bytes.as_ptr() as *mut u8, iov_len: bytes.len() }];
+        let mut control = OneFdControl {
+            len: 20, // CMSG_LEN(sizeof(int)) en x86_64
+            level: 1, // SOL_SOCKET
+            kind: 1,  // SCM_RIGHTS
+            fd,
+            pad: 0,
+        };
+        let mut msg = MsgHdr::default();
+        msg.msg_iov = iov.as_mut_ptr() as usize;
+        msg.msg_iovlen = 1;
+        msg.msg_control = (&mut control as *mut OneFdControl) as usize;
+        msg.msg_controllen = core::mem::size_of::<OneFdControl>();
+        let n = syscall::sys_sendmsg(sock, &msg, 0);
+        if n == bytes.len() as i64 { return Ok(()); }
+        if n == -11 {
+            let mut p = PollFd { fd: sock, events: POLLOUT, revents: 0 };
+            let _ = syscall::sys_poll(&mut p, 1, 1000);
+            continue;
+        }
+        if n == -4 { continue; }
+        return Err(if n < 0 { n } else { -5 }); // EIO: fd parcial no es reintentable
+    }
+}
+
+fn send_keymap(sock: i32, keyboard: u32) -> Result<(), i64> {
+    let fd = syscall::sys_memfd_create(b"portix-wayland-keymap\0".as_ptr(), 0);
+    if fd < 0 { return Err(fd); }
+    let fd = fd as i32;
+    let size = XKB_KEYMAP.len() + 1; // Wayland exige el NUL dentro del mapa.
+    let mut written = 0usize;
+    let mut result = Ok(());
+    while written < XKB_KEYMAP.len() {
+        let n = syscall::sys_write(fd, XKB_KEYMAP[written..].as_ptr(), XKB_KEYMAP.len() - written);
+        if n > 0 { written += n as usize; continue; }
+        if n == -4 { continue; }
+        result = Err(if n < 0 { n } else { -5 });
+        break;
+    }
+    if result.is_ok() {
+        let nul = [0u8; 1];
+        let n = syscall::sys_write(fd, nul.as_ptr(), 1);
+        if n != 1 { result = Err(if n < 0 { n } else { -5 }); }
+    }
+    if result.is_ok() {
+        let mut event = Vec::new();
+        header(&mut event, keyboard, 0, 16); // wl_keyboard.keymap(uint, fd, uint)
+        put32(&mut event, 1); // WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1
+        put32(&mut event, size as u32);
+        result = send_with_fd(sock, &event, fd);
+    }
+    let _ = syscall::sys_close(fd);
+    result?;
+    println!("[T006-KEYMAP] keyboard={} bytes={} formato=xkb_v1", keyboard, size);
+    Ok(())
+}
+
+fn ascii_to_evdev(ch: char) -> Option<(u32, u32)> {
+    if !ch.is_ascii() { return None; }
+    let mut c = ch as u8;
+    // La entrada representa Ctrl+A..Z como ETX..SUB. La máscara XKB usa
+    // Shift=1 y Control=4. Conserva los controles con tecla especial previa.
+    if (1..=26).contains(&c) && !matches!(c, 8 | 9 | 10 | 13) {
+        let (key, _) = ascii_to_evdev((c + b'a' - 1) as char)?;
+        return Some((key, 4));
+    }
+    let mut modifiers = 0u32;
+    if c.is_ascii_uppercase() {
+        c = c.to_ascii_lowercase();
+        modifiers = 1;
+    }
+    if c.is_ascii_lowercase() {
+        const CODES: [u8; 26] = [
+            16, 17, 18, 19, 20, 21, 22, 23, 24, 25, // qwertyuiop
+            30, 31, 32, 33, 34, 35, 36, 37, 38,    // asdfghjkl
+            44, 45, 46, 47, 48, 49, 50,            // zxcvbnm
+        ];
+        let letters = *b"qwertyuiopasdfghjklzxcvbnm";
+        let i = letters.iter().position(|v| *v == c)?;
+        return Some((CODES[i] as u32, modifiers));
+    }
+    if c.is_ascii_digit() {
+        let key = if c == b'0' { 11 } else { 2 + c - b'1' };
+        return Some((key as u32, 0));
+    }
+    let (key, punctuation_shift) = match c {
+        b'\n' | b'\r' => (28, false), // KEY_ENTER
+        8 => (14, false),             // KEY_BACKSPACE
+        b'\t' => (15, false),
+        27 => (1, false),
+        b' ' => (57, false),
+        b'`' => (41, false), b'~' => (41, true),
+        b'-' => (12, false), b'_' => (12, true),
+        b'=' => (13, false), b'+' => (13, true),
+        b'[' => (26, false), b'{' => (26, true),
+        b']' => (27, false), b'}' => (27, true),
+        b'\\' => (43, false), b'|' => (43, true),
+        b';' => (39, false), b':' => (39, true),
+        b'\'' => (40, false), b'"' => (40, true),
+        b',' => (51, false), b'<' => (51, true),
+        b'.' => (52, false), b'>' => (52, true),
+        b'/' => (53, false), b'?' => (53, true),
+        b'!' => (2, true), b'@' => (3, true), b'#' => (4, true),
+        b'$' => (5, true), b'%' => (6, true), b'^' => (7, true),
+        b'&' => (8, true), b'*' => (9, true), b'(' => (10, true), b')' => (11, true),
+        _ => return None,
+    };
+    Some((key, modifiers | if punctuation_shift { 1 } else { 0 }))
+}
+
+fn delete_id(out: &mut Vec<u8>, id: u32) {
+    header(out, WL_DISPLAY, 1, 12);
+    put32(out, id);
+}
+fn callback_done(out: &mut Vec<u8>, id: u32, time: u32) {
+    header(out, id, 0, 12);
+    put32(out, time);
+    delete_id(out, id);
+}
+fn monotonic_ms() -> u32 {
+    let mut ts = syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
+    let _ = syscall::sys_clock_gettime(1, &mut ts);
+    (ts.tv_sec as u32).wrapping_mul(1000).wrapping_add((ts.tv_nsec / 1_000_000) as u32)
+}
+
+struct Client {
+    fd: i32,
+    rx: Vec<u8>,
+    fds: Vec<i32>,
+    objects: Vec<Obj>,
+    surfaces: Vec<Surface>,
+    regions: Vec<Region>,
+    pools: Vec<Pool>,
+    buffers: Vec<Buffer>,
+    keyboard: u32,
+    pointer: u32,
+    pointer_inside: bool,
+    pointer_down: bool,
+    pointer_x: i32,
+    pointer_y: i32,
+    buttons_sent: u32,
+    focus_surface: u32,
+    focused: bool,
+    keys_sent: u32,
+    serial: u32,
+    frames: u64,
+    valid_frames: u64,
+    last_frame_hash: u32,
+    // (secuencia de tecla, frame y hash previos): acota la evidencia de un
+    // commit visualmente distinto posterior a una entrada, sin seriar todos.
+    input_frame_baseline: Option<(u32, u64, u32)>,
+    once: bool,
+    done: bool,
+    failed: bool,
+}
+
+impl Client {
+    fn new(fd: i32, once: bool) -> Self {
+        Self {
+            fd, rx: Vec::new(), fds: Vec::new(),
+            objects: alloc::vec![Obj { id: WL_DISPLAY, kind: Kind::Display }],
+            surfaces: Vec::new(), regions: Vec::new(), pools: Vec::new(), buffers: Vec::new(),
+            keyboard: 0, pointer: 0, pointer_inside: false,
+            pointer_down: false, pointer_x: i32::MIN, pointer_y: i32::MIN, buttons_sent: 0,
+            focus_surface: 0, focused: false, keys_sent: 0,
+            serial: 100, frames: 0, valid_frames: 0,
+            last_frame_hash: 0, input_frame_baseline: None, once,
+            done: false, failed: false,
+        }
+    }
+
+    fn kind(&self, id: u32) -> Option<Kind> {
+        self.objects.iter().find(|o| o.id == id).map(|o| o.kind)
+    }
+    fn add(&mut self, id: u32, kind: Kind) {
+        if id == 0 || self.kind(id).is_some() { self.failed = true; return; }
+        self.objects.push(Obj { id, kind });
+    }
+    fn remove(&mut self, id: u32) { self.objects.retain(|o| o.id != id); }
+
+    fn globals(&self, registry: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (name, interface, version) in [
+            (1u32, "wl_compositor", 4u32),
+            (2, "wl_shm", 1),
+            (3, "wl_seat", 1),
+            (4, "xdg_wm_base", 1),
+            (5, "wl_data_device_manager", 3),
+        ] {
+            let mut event = Vec::new();
+            put32(&mut event, name);
+            put_string(&mut event, interface);
+            put32(&mut event, version);
+            header(&mut out, registry, 0, (8 + event.len()) as u16);
+            out.extend_from_slice(&event);
+        }
+        out
+    }
+
+    fn bind(&mut self, args: &mut Args<'_>) -> Option<Vec<u8>> {
+        let _name = args.u32()?;
+        let interface = args.string()?;
+        let _version = args.u32()?;
+        let id = args.u32()?;
+        let kind = match interface.as_str() {
+            "wl_compositor" => Kind::Compositor,
+            "wl_shm" => Kind::Shm,
+            "wl_seat" => Kind::Seat,
+            "xdg_wm_base" => Kind::XdgWmBase,
+            "wl_data_device_manager" => Kind::DataDeviceManager,
+            _ => { self.failed = true; return None; }
+        };
+        self.add(id, kind);
+        let mut out = Vec::new();
+        match kind {
+            Kind::Shm => {
+                // wl_shm.format: ARGB8888=0, XRGB8888=1.
+                for format in [0u32, 1] {
+                    header(&mut out, id, 0, 12);
+                    put32(&mut out, format);
+                }
+            }
+            Kind::Seat => {
+                // WL_SEAT_CAPABILITY_POINTER | WL_SEAT_CAPABILITY_KEYBOARD.
+                header(&mut out, id, 0, 12);
+                put32(&mut out, 3);
+            }
+            _ => {}
+        }
+        println!("[T006-BIND] interfaz={} id={}", interface, id);
+        Some(out)
+    }
+
+    fn surface_index(&self, id: u32) -> Option<usize> {
+        self.surfaces.iter().position(|s| s.id == id)
+    }
+
+    fn configure(&mut self, surface_id: u32) -> Option<Vec<u8>> {
+        let i = self.surface_index(surface_id)?;
+        let (xdg, toplevel) = {
+            let s = &mut self.surfaces[i];
+            if s.configured || s.xdg == 0 || s.toplevel == 0 { return None; }
+            s.configured = true;
+            (s.xdg, s.toplevel)
+        };
+        self.serial = self.serial.wrapping_add(1);
+        let serial = self.serial;
+        let mut out = Vec::new();
+        // xdg_toplevel.configure(width=250,height=250,states=[])
+        header(&mut out, toplevel, 0, 20);
+        put32(&mut out, 250);
+        put32(&mut out, 250);
+        put32(&mut out, 0);
+        // xdg_surface.configure(serial)
+        header(&mut out, xdg, 0, 12);
+        put32(&mut out, serial);
+        println!("[T006-CONFIGURE] surface={} serial={} 250x250", surface_id, serial);
+        Some(out)
+    }
+
+    fn render(&mut self, surface_id: u32, fb: &Framebuffer, draw: bool) -> Option<Vec<u8>> {
+        let (buffer_id, previous_buffer, callbacks, title, app_id, opaque_region) = {
+            let i = self.surface_index(surface_id)?;
+            let s = &mut self.surfaces[i];
+            if !s.configured { return None; }
+            let previous = s.attached_buffer;
+            if s.pending_buffer.is_some() { s.attached_buffer = s.pending_buffer.take(); }
+            let attached = s.attached_buffer?;
+            (attached, previous, core::mem::take(&mut s.callbacks), s.title.clone(),
+             s.app_id.clone(), s.opaque_region.clone())
+        };
+        let b = *self.buffers.iter().find(|b| b.id == buffer_id)?;
+        let pool = self.pools.iter().find(|p| p.id == b.pool)?;
+        if b.width == 0 || b.height == 0 || b.stride < b.width * 4 || (b.format != 0 && b.format != 1) {
+            self.failed = true;
+            return None;
+        }
+        let needed = match b.offset.checked_add((b.height - 1) * b.stride + b.width * 4) {
+            Some(n) => n,
+            None => { self.failed = true; return None; }
+        };
+        if needed > pool.size { self.failed = true; return None; }
+
+        let x0 = fb.width.saturating_sub(b.width) / 2;
+        let y0 = fb.height.saturating_sub(b.height) / 2;
+        let mut hash = 2_166_136_261u32;
+        let mut nonuniform = false;
+        let first = unsafe { *(pool.ptr as *const u8).add(b.offset) };
+        for y in 0..b.height {
+            for x in 0..b.width {
+                let p = unsafe { (pool.ptr as *const u8).add(b.offset + y * b.stride + x * 4) };
+                let (blue, green, red) = unsafe { (*p, *p.add(1), *p.add(2)) };
+                if blue != first { nonuniform = true; }
+                hash ^= blue as u32;
+                hash = hash.wrapping_mul(16_777_619);
+                let color = ((red as u32) << 16) | ((green as u32) << 8) | blue as u32;
+                if draw {
+                    let alpha = if b.format == 1 || region_contains(&opaque_region, x, y) {
+                        255
+                    } else {
+                        unsafe { *p.add(3) }
+                    };
+                    composite_pixel(fb, x0 + x, y0 + y, color, alpha);
+                }
+            }
+        }
+        if draw { fb.draw_rect(x0.saturating_sub(2), y0.saturating_sub(2), b.width + 4, b.height + 4, 0x00ffcc66); }
+        self.frames += 1;
+        let input_frame = match self.input_frame_baseline {
+            Some((key_seq, frame_seq, previous_hash))
+                if self.frames > frame_seq && hash != previous_hash && nonuniform =>
+            {
+                self.input_frame_baseline = None;
+                Some((key_seq, previous_hash))
+            }
+            _ => None,
+        };
+        self.last_frame_hash = hash;
+        let mut out = Vec::new();
+        if draw {
+            // El corte --once ya copió el contenido y no volverá a leerlo.
+            header(&mut out, buffer_id, 0, 8); // wl_buffer.release
+        } else if let Some(previous) = previous_buffer {
+            // En el WM el buffer actual sigue presentándose en cada repintado.
+            // Sólo se libera el anterior después de instalar su sustituto.
+            if previous != buffer_id && self.kind(previous).is_some() {
+                header(&mut out, previous, 0, 8);
+            }
+        }
+        let now = monotonic_ms();
+        for cb in callbacks {
+            callback_done(&mut out, cb, now);
+            self.remove(cb);
+        }
+        if self.frames <= 4 {
+            println!("[T006-FRAME] seq={} surface={} buffer={} {}x{} formato={} hash={} no_uniforme={}",
+                     self.frames, surface_id, buffer_id, b.width, b.height, b.format, hash, nonuniform);
+        }
+        if let Some((key_seq, previous_hash)) = input_frame {
+            println!("[T006-INPUT-FRAME] tecla={} frame={} hash={} hash_anterior={} no_uniforme=true",
+                     key_seq, self.frames, hash, previous_hash);
+        }
+        if nonuniform {
+            self.valid_frames += 1;
+            if self.valid_frames == 1 {
+                println!("[T006-WINDOW] app_id={} titulo={} framebuffer={}x{}",
+                         app_id, title, b.width, b.height);
+            }
+            if self.once { self.done = true; }
+        } else {
+            println!("[T006-FAIL] buffer uniforme: no se acepta como ventana real");
+            self.failed = true;
+        }
+        Some(out)
+    }
+
+    fn next_serial(&mut self) -> u32 {
+        self.serial = self.serial.wrapping_add(1);
+        self.serial
+    }
+
+    fn push_modifiers(&mut self, out: &mut Vec<u8>, depressed: u32) {
+        let serial = self.next_serial();
+        header(out, self.keyboard, 4, 28); // wl_keyboard.modifiers
+        put32(out, serial);
+        put32(out, depressed);
+        put32(out, 0); // latched
+        put32(out, 0); // locked
+        put32(out, 0); // group
+    }
+
+    fn set_focus(&mut self, active: bool) -> Result<bool, i64> {
+        if !active {
+            if !self.focused || self.keyboard == 0 { return Ok(false); }
+            let serial = self.next_serial();
+            let mut out = Vec::new();
+            header(&mut out, self.keyboard, 2, 16); // wl_keyboard.leave
+            put32(&mut out, serial);
+            put32(&mut out, self.focus_surface);
+            self.focused = false;
+            println!("[T006-FOCUS] enter=0 surface={}", self.focus_surface);
+            send_all(self.fd, &out)?;
+            return Ok(true);
+        }
+        if self.focused || self.keyboard == 0 || self.valid_frames == 0 { return Ok(false); }
+        let surface = match self.surfaces.iter().find(|s| s.xdg != 0 && s.attached_buffer.is_some()) {
+            Some(s) => s.id,
+            None => return Ok(false),
+        };
+        let serial = self.next_serial();
+        let mut out = Vec::new();
+        header(&mut out, self.keyboard, 1, 20); // wl_keyboard.enter
+        put32(&mut out, serial);
+        put32(&mut out, surface);
+        put32(&mut out, 0); // wl_array keys.length: no hay teclas retenidas
+        self.push_modifiers(&mut out, 0);
+        self.focus_surface = surface;
+        self.focused = true;
+        println!("[T006-FOCUS] enter=1 surface={} keyboard={}", surface, self.keyboard);
+        send_all(self.fd, &out)?;
+        Ok(true)
+    }
+
+    fn push_key(&mut self, out: &mut Vec<u8>, time: u32, key: u32, state: u32) {
+        let serial = self.next_serial();
+        header(out, self.keyboard, 3, 24); // wl_keyboard.key
+        put32(out, serial);
+        put32(out, time);
+        put32(out, key); // código evdev; XKB usa key + 8 internamente
+        put32(out, state);
+    }
+
+    fn key_char(&mut self, ch: char) -> Result<bool, i64> {
+        if !self.focused || self.keyboard == 0 { return Ok(false); }
+        let (key, modifiers) = match ascii_to_evdev(ch) {
+            Some(v) => v,
+            None => return Ok(false),
+        };
+        let now = monotonic_ms();
+        let mut out = Vec::new();
+        if modifiers & 1 != 0 { self.push_key(&mut out, now, 42, 1); } // KEY_LEFTSHIFT
+        if modifiers & 4 != 0 { self.push_key(&mut out, now, 29, 1); } // KEY_LEFTCTRL
+        if modifiers != 0 { self.push_modifiers(&mut out, modifiers); }
+        self.push_key(&mut out, now, key, 1);
+        self.push_key(&mut out, now, key, 0);
+        if modifiers & 4 != 0 { self.push_key(&mut out, now, 29, 0); }
+        if modifiers & 1 != 0 { self.push_key(&mut out, now, 42, 0); }
+        if modifiers != 0 { self.push_modifiers(&mut out, 0); }
+        send_all(self.fd, &out)?;
+        self.keys_sent = self.keys_sent.wrapping_add(1);
+        self.input_frame_baseline = Some((self.keys_sent, self.frames, self.last_frame_hash));
+        println!("[T006-KEY] ascii={} key={} modificadores={} secuencia={}", ch as u32, key, modifiers, self.keys_sent);
+        Ok(true)
+    }
+
+    fn pointer_input(&mut self, mx: i32, my: i32, x0: i32, y0: i32,
+                     left: bool, enabled: bool) -> Result<bool, i64> {
+        if self.pointer == 0 || self.valid_frames == 0 { return Ok(false); }
+        let lx = mx - x0;
+        let ly = my - y0;
+        let (surface, in_region) = match self.surfaces.iter()
+                .find(|s| s.xdg != 0 && s.attached_buffer.is_some()) {
+            Some(s) => {
+                let buffer = s.attached_buffer.unwrap();
+                let b = match self.buffers.iter().find(|b| b.id == buffer) {
+                    Some(b) => b,
+                    None => return Ok(false),
+                };
+                let in_buffer = lx >= 0 && ly >= 0 && lx < b.width as i32 && ly < b.height as i32;
+                let hit = match s.input_region.as_ref() {
+                    Some(rects) => in_buffer && region_contains(rects, lx as usize, ly as usize),
+                    None => in_buffer,
+                };
+                (s.id, hit)
+            }
+            None => return Ok(false),
+        };
+        let inside = enabled && in_region;
+        let was_inside = self.pointer_inside;
+        let was_down = self.pointer_down;
+        let moved = lx != self.pointer_x || ly != self.pointer_y;
+        if !inside && !was_inside && !was_down {
+            self.pointer_x = lx;
+            self.pointer_y = ly;
+            return Ok(false);
+        }
+
+        let now = monotonic_ms();
+        let mut out = Vec::new();
+        let mut focus = was_inside;
+        if !inside && was_inside && !was_down {
+            let serial = self.next_serial();
+            header(&mut out, self.pointer, 1, 16); // wl_pointer.leave
+            put32(&mut out, serial);
+            put32(&mut out, surface);
+            focus = false;
+            println!("[T006-POINTER] enter=0 surface={}", surface);
+        }
+        if inside && !was_inside {
+            let serial = self.next_serial();
+            header(&mut out, self.pointer, 0, 24); // wl_pointer.enter
+            put32(&mut out, serial);
+            put32(&mut out, surface);
+            put32(&mut out, (lx * 256) as u32);
+            put32(&mut out, (ly * 256) as u32);
+            focus = true;
+            println!("[T006-POINTER] enter=1 surface={} x={} y={}", surface, lx, ly);
+        }
+        if focus && moved && (inside || was_down) {
+            header(&mut out, self.pointer, 2, 20); // wl_pointer.motion
+            put32(&mut out, now);
+            put32(&mut out, (lx * 256) as u32);
+            put32(&mut out, (ly * 256) as u32);
+        }
+        if left != was_down && ((left && inside) || (!left && was_down)) {
+            let serial = self.next_serial();
+            let state = if left { 1u32 } else { 0u32 };
+            header(&mut out, self.pointer, 3, 24); // wl_pointer.button
+            put32(&mut out, serial);
+            put32(&mut out, now);
+            put32(&mut out, 0x110); // BTN_LEFT
+            put32(&mut out, state);
+            self.buttons_sent = self.buttons_sent.wrapping_add(1);
+            println!("[T006-BUTTON] state={} x={} y={} secuencia={}", state, lx, ly, self.buttons_sent);
+        }
+        if !inside && was_inside && was_down && !left {
+            let serial = self.next_serial();
+            header(&mut out, self.pointer, 1, 16);
+            put32(&mut out, serial);
+            put32(&mut out, surface);
+            focus = false;
+            println!("[T006-POINTER] enter=0 surface={}", surface);
+        }
+        if !out.is_empty() { send_all(self.fd, &out)?; }
+        self.pointer_inside = focus;
+        self.pointer_down = left && (inside || was_down);
+        self.pointer_x = lx;
+        self.pointer_y = ly;
+        Ok(inside || was_down)
+    }
+
+    fn commit_plain(&mut self, surface_id: u32) -> Option<Vec<u8>> {
+        // Sin wl_subcompositor en este corte, una superficie sin rol xdg es la
+        // superficie de cursor. No se compone como ventana ni exige configure.
+        let i = self.surface_index(surface_id)?;
+        if self.surfaces[i].xdg != 0 { return None; }
+        let previous = self.surfaces[i].attached_buffer.take();
+        let pending = self.surfaces[i].pending_buffer.take();
+        let callbacks = core::mem::take(&mut self.surfaces[i].callbacks);
+        let mut out = Vec::new();
+        if let Some(buffer) = previous {
+            if self.kind(buffer).is_some() { header(&mut out, buffer, 0, 8); }
+        }
+        if let Some(buffer) = pending {
+            if Some(buffer) != previous && self.kind(buffer).is_some() {
+                header(&mut out, buffer, 0, 8);
+            }
+        }
+        let now = monotonic_ms();
+        for cb in callbacks {
+            callback_done(&mut out, cb, now);
+            self.remove(cb);
+        }
+        Some(out)
+    }
+
+    fn request(&mut self, id: u32, opcode: u16, data: &[u8], fb: &Framebuffer, draw: bool) -> Option<Vec<u8>> {
+        let kind = self.kind(id)?;
+        let mut a = Args { data, pos: 0 };
+        match (kind, opcode) {
+            (Kind::Display, 0) => { // sync(new callback)
+                let cb = a.u32()?;
+                self.add(cb, Kind::Callback);
+                let mut out = Vec::new();
+                callback_done(&mut out, cb, monotonic_ms());
+                self.remove(cb);
+                Some(out)
+            }
+            (Kind::Display, 1) => { // get_registry
+                let registry = a.u32()?;
+                self.add(registry, Kind::Registry);
+                Some(self.globals(registry))
+            }
+            (Kind::Registry, 0) => self.bind(&mut a),
+            (Kind::DataDeviceManager, 0) => { // create_data_source(new id)
+                let source = a.u32()?;
+                self.add(source, Kind::DataSource);
+                Some(Vec::new())
+            }
+            (Kind::DataDeviceManager, 1) => { // get_data_device(new id, wl_seat)
+                let device = a.u32()?;
+                let seat = a.u32()?;
+                if self.kind(seat) != Some(Kind::Seat) { self.failed = true; return None; }
+                self.add(device, Kind::DataDevice);
+                Some(Vec::new())
+            }
+            (Kind::DataSource, 0) => { // offer(mime_type); no hay selección activa
+                let _mime = a.string()?;
+                Some(Vec::new())
+            }
+            (Kind::DataSource, 1) => { self.remove(id); Some(Vec::new()) } // destroy
+            (Kind::DataSource, 2) => { // set_actions(dnd_actions), desde versión 3
+                let _actions = a.u32()?;
+                Some(Vec::new())
+            }
+            (Kind::DataDevice, 2) => { self.remove(id); Some(Vec::new()) } // release
+            (Kind::DataDevice, 0) | (Kind::DataDevice, 1) => {
+                println!("[T006-FAIL] seleccion/DND wl_data_device opcode={} no soportada", opcode);
+                self.failed = true;
+                None
+            }
+            (Kind::Compositor, 0) => { // create_surface
+                let sid = a.u32()?;
+                self.add(sid, Kind::Surface);
+                self.surfaces.push(Surface {
+                    id: sid, xdg: 0, toplevel: 0, pending_buffer: None,
+                    attached_buffer: None, callbacks: Vec::new(), configured: false,
+                    title: String::new(), app_id: String::new(),
+                    opaque_region: Vec::new(), input_region: None,
+                });
+                Some(Vec::new())
+            }
+            (Kind::Compositor, 1) => { // create_region
+                let region = a.u32()?;
+                self.add(region, Kind::Region);
+                self.regions.push(Region { id: region, rects: Vec::new() });
+                Some(Vec::new())
+            }
+            (Kind::Region, 0) => {
+                self.remove(id);
+                self.regions.retain(|r| r.id != id);
+                Some(Vec::new())
+            }
+            (Kind::Region, 1) => { // add(x,y,width,height): la lista representa la unión
+                let rect = Rect { x: a.u32()? as i32, y: a.u32()? as i32,
+                                  width: a.u32()? as i32, height: a.u32()? as i32 };
+                let region = self.regions.iter_mut().find(|r| r.id == id)?;
+                if rect.width > 0 && rect.height > 0 { region.rects.push(rect); }
+                Some(Vec::new())
+            }
+            (Kind::Region, 2) => { // subtract(x,y,width,height)
+                let rect = Rect { x: a.u32()? as i32, y: a.u32()? as i32,
+                                  width: a.u32()? as i32, height: a.u32()? as i32 };
+                let region = self.regions.iter_mut().find(|r| r.id == id)?;
+                if rect.width > 0 && rect.height > 0 { subtract_rect(&mut region.rects, rect); }
+                Some(Vec::new())
+            }
+            (Kind::XdgWmBase, 0) => { self.remove(id); Some(Vec::new()) }
+            (Kind::XdgWmBase, 2) => { // get_xdg_surface(new id, wl_surface)
+                let xdg = a.u32()?;
+                let sid = a.u32()?;
+                let i = self.surface_index(sid)?;
+                self.add(xdg, Kind::XdgSurface);
+                self.surfaces[i].xdg = xdg;
+                Some(Vec::new())
+            }
+            (Kind::XdgWmBase, 3) => Some(Vec::new()), // pong
+            (Kind::XdgSurface, 0) => { self.remove(id); Some(Vec::new()) }
+            (Kind::XdgSurface, 1) => { // get_toplevel
+                let top = a.u32()?;
+                let i = self.surfaces.iter().position(|s| s.xdg == id)?;
+                self.add(top, Kind::XdgToplevel);
+                self.surfaces[i].toplevel = top;
+                Some(Vec::new())
+            }
+            (Kind::XdgSurface, 4) => Some(Vec::new()), // ack_configure(serial)
+            (Kind::XdgToplevel, 0) => { self.remove(id); Some(Vec::new()) }
+            (Kind::XdgToplevel, 2) => { // set_title
+                let title = a.string()?;
+                let i = self.surfaces.iter().position(|s| s.toplevel == id)?;
+                self.surfaces[i].title = title;
+                Some(Vec::new())
+            }
+            (Kind::XdgToplevel, 3) => { // set_app_id
+                let app = a.string()?;
+                let i = self.surfaces.iter().position(|s| s.toplevel == id)?;
+                self.surfaces[i].app_id = app;
+                Some(Vec::new())
+            }
+            (Kind::Shm, 0) => { // create_pool(new id, fd por SCM_RIGHTS, size)
+                let pool_id = a.u32()?;
+                let size = a.u32()? as usize;
+                if size == 0 || self.fds.is_empty() { self.failed = true; return None; }
+                let fd = self.fds.remove(0);
+                let ptr = syscall::sys_mmap_off(0, size, 3, 1, fd, 0);
+                let _ = syscall::sys_close(fd);
+                if ptr < 0 { self.failed = true; return None; }
+                self.add(pool_id, Kind::ShmPool);
+                self.pools.push(Pool { id: pool_id, ptr: ptr as usize, size });
+                println!("[T006-SHM] pool={} bytes={} mapping={}", pool_id, size, ptr);
+                Some(Vec::new())
+            }
+            (Kind::ShmPool, 0) => { // create_buffer
+                let bid = a.u32()?;
+                let offset = a.u32()? as usize;
+                let width = a.u32()? as usize;
+                let height = a.u32()? as usize;
+                let stride = a.u32()? as usize;
+                let format = a.u32()?;
+                self.add(bid, Kind::Buffer);
+                self.buffers.push(Buffer { id: bid, pool: id, offset, width, height, stride, format });
+                Some(Vec::new())
+            }
+            (Kind::ShmPool, 1) => { self.remove(id); Some(Vec::new()) }
+            (Kind::ShmPool, 2) => Some(Vec::new()), // resize: mapping inicial conservado en este corte
+            (Kind::Buffer, 0) => {
+                self.remove(id);
+                self.buffers.retain(|b| b.id != id);
+                Some(Vec::new())
+            }
+            (Kind::Surface, 0) => { self.remove(id); Some(Vec::new()) }
+            (Kind::Surface, 1) => { // attach(buffer,x,y)
+                let buffer = a.u32()?;
+                let i = self.surface_index(id)?;
+                self.surfaces[i].pending_buffer = if buffer == 0 { None } else { Some(buffer) };
+                Some(Vec::new())
+            }
+            (Kind::Surface, 2) | (Kind::Surface, 9) => Some(Vec::new()), // damage[_buffer]
+            (Kind::Surface, 3) => { // frame(new callback)
+                let cb = a.u32()?;
+                self.add(cb, Kind::Callback);
+                let i = self.surface_index(id)?;
+                self.surfaces[i].callbacks.push(cb);
+                Some(Vec::new())
+            }
+            (Kind::Surface, 4) | (Kind::Surface, 5) => { // set_opaque/input_region
+                let region_id = a.u32()?;
+                let rects = if region_id == 0 {
+                    None
+                } else {
+                    Some(self.regions.iter().find(|r| r.id == region_id)?.rects.clone())
+                };
+                let i = self.surface_index(id)?;
+                if opcode == 4 {
+                    self.surfaces[i].opaque_region = rects.unwrap_or_default();
+                } else {
+                    self.surfaces[i].input_region = rects;
+                }
+                Some(Vec::new())
+            }
+            (Kind::Surface, 6) => { // commit
+                let plain = self.surface_index(id).map(|i| self.surfaces[i].xdg == 0)?;
+                if plain { return self.commit_plain(id); }
+                if let Some(out) = self.configure(id) { return Some(out); }
+                self.render(id, fb, draw)
+            }
+            (Kind::Seat, 0) => { // get_pointer(new wl_pointer)
+                let pointer = a.u32()?;
+                self.add(pointer, Kind::Pointer);
+                self.pointer = pointer;
+                Some(Vec::new())
+            }
+            (Kind::Seat, 1) => { // get_keyboard(new wl_keyboard)
+                let keyboard = a.u32()?;
+                self.add(keyboard, Kind::Keyboard);
+                self.keyboard = keyboard;
+                if let Err(e) = send_keymap(self.fd, keyboard) {
+                    println!("[T006-FAIL] keymap rc={}", e);
+                    self.failed = true;
+                    return None;
+                }
+                Some(Vec::new())
+            }
+            (Kind::Seat, 3) => { self.remove(id); Some(Vec::new()) }
+            (Kind::Pointer, 0) => { // set_cursor(serial, surface, hotspot_x, hotspot_y)
+                let _serial = a.u32()?;
+                let _surface = a.u32()?;
+                let _hotspot_x = a.u32()?;
+                let _hotspot_y = a.u32()?;
+                // El WM dibuja su cursor nativo; la superficie de cursor no es una ventana.
+                Some(Vec::new())
+            }
+            _ => {
+                println!("[T006-REQUEST] omitida kind={:?} id={} opcode={}", kind, id, opcode);
+                Some(Vec::new())
+            }
+        }
+    }
+
+    fn parse(&mut self, fb: &Framebuffer, draw: bool) -> Result<bool, i64> {
+        loop {
+            if self.rx.len() < 8 { return Ok(true); }
+            let object = u32::from_ne_bytes(self.rx[0..4].try_into().unwrap());
+            let word = u32::from_ne_bytes(self.rx[4..8].try_into().unwrap());
+            let opcode = (word & 0xffff) as u16;
+            let size = (word >> 16) as usize;
+            if size < 8 || size & 3 != 0 { return Err(-22); }
+            if self.rx.len() < size { return Ok(true); }
+            let message: Vec<u8> = self.rx.drain(..size).collect();
+            if self.frames == 0 { println!("[T006-REQUEST] id={} opcode={} size={}", object, opcode, size); }
+            let out = self.request(object, opcode, &message[8..], fb, draw).ok_or(-22)?;
+            if !out.is_empty() {
+                if self.frames == 0 { println!("[T006-TX] bytes={} hash={}", out.len(), hash_bytes(&out)); }
+                send_all(self.fd, &out)?;
+            }
+            if self.done || self.failed { return Ok(true); }
+        }
+    }
+
+    fn receive(&mut self) -> Result<bool, i64> {
+        let mut data = [0u8; 8192];
+        #[repr(align(8))]
+        struct Control([u8; 256]);
+        let mut control = Control([0; 256]);
+        let mut iov = [IoVec { iov_base: data.as_mut_ptr(), iov_len: data.len() }];
+        let mut msg = MsgHdr::default();
+        msg.msg_iov = iov.as_mut_ptr() as usize;
+        msg.msg_iovlen = 1;
+        msg.msg_control = control.0.as_mut_ptr() as usize;
+        msg.msg_controllen = control.0.len();
+        let n = syscall::sys_recvmsg(self.fd, &mut msg, MSG_DONTWAIT);
+        if n == -11 { return Ok(true); }
+        if n == -4 { return Ok(true); }
+        if n < 0 { return Err(n); }
+        if n == 0 { return Ok(false); }
+        self.rx.extend_from_slice(&data[..n as usize]);
+        if self.frames == 0 { println!("[T006-RX] bytes={} control={}", n, msg.msg_controllen); }
+
+        let mut off = 0usize;
+        while off + 16 <= msg.msg_controllen {
+            let len = usize::from_ne_bytes(control.0[off..off + 8].try_into().unwrap());
+            let level = i32::from_ne_bytes(control.0[off + 8..off + 12].try_into().unwrap());
+            let kind = i32::from_ne_bytes(control.0[off + 12..off + 16].try_into().unwrap());
+            if len < 16 || off + len > msg.msg_controllen { break; }
+            if level == 1 && kind == 1 { // SOL_SOCKET/SCM_RIGHTS
+                for p in (off + 16..off + len).step_by(4) {
+                    if p + 4 <= control.0.len() {
+                        self.fds.push(i32::from_ne_bytes(control.0[p..p + 4].try_into().unwrap()));
+                    }
+                }
+            }
+            off += (len + 7) & !7;
+        }
+        Ok(true)
+    }
+}
+
+fn listener() -> Result<i32, i64> {
+    let _ = fs::mkdir("/tmp", 0o1777);
+    let _ = fs::unlink("/tmp/wayland-0");
+    let raw_fd = syscall::sys_socket(1, 1, 0); // AF_UNIX/SOCK_STREAM
+    if raw_fd < 0 { return Err(raw_fd); }
+    let fd = raw_fd as i32;
+    let mut addr = [0u8; 110];
+    addr[0] = 1; // sa_family_t AF_UNIX, little endian
+    addr[2..2 + SOCKET_PATH.len()].copy_from_slice(SOCKET_PATH);
+    let rc = syscall::sys_bind(fd, addr.as_ptr(), (2 + SOCKET_PATH.len() + 1) as u32);
+    if rc < 0 { let _ = syscall::sys_close(fd); return Err(rc); }
+    let rc = syscall::sys_listen(fd, 8);
+    if rc < 0 { let _ = syscall::sys_close(fd); return Err(rc as i64); }
+    let _ = syscall::sys_fcntl(fd, F_SETFL, O_NONBLOCK as usize);
+    Ok(fd)
+}
+
+/// Servidor embebible en portix-wm. El WM conserva la propiedad del framebuffer:
+/// el protocolo se procesa sin bloquear y el buffer vigente se vuelve a copiar en
+/// cada repintado, dentro de la ventana y en su posición del orden Z.
+pub struct WaylandServer {
+    listener: i32,
+    client: Option<Client>,
+    closed_keys_sent: u32,
+    closed_buttons_sent: u32,
+}
+
+impl WaylandServer {
+    pub fn new() -> Result<Self, i64> {
+        let listener = listener()?;
+        println!("[T006-WM-READY] AF_UNIX /tmp/wayland-0 wl_shm+xdg-shell");
+        Ok(Self { listener, client: None, closed_keys_sent: 0, closed_buttons_sent: 0 })
+    }
+
+    fn close_client(&mut self) {
+        if let Some(c) = self.client.take() {
+            self.closed_keys_sent = c.keys_sent;
+            self.closed_buttons_sent = c.buttons_sent;
+            let _ = syscall::sys_close(c.fd);
+        }
+    }
+
+    fn launch_debian(&self, path: &'static [u8], arg0: &'static [u8], gtk4: bool) -> Result<i32, i64> {
+        let pid = syscall::sys_fork();
+        if pid == 0 {
+            let _ = syscall::sys_close(self.listener);
+            let env0 = b"WAYLAND_DISPLAY=/tmp/wayland-0\0";
+            let env_gdk = b"GDK_BACKEND=wayland\0";
+            let env_gsk = b"GSK_RENDERER=cairo\0";
+            let env_debug = b"GSK_DEBUG=renderer\0";
+            let argv = [arg0.as_ptr(), core::ptr::null()];
+            let mut envp = [core::ptr::null::<u8>(); 5];
+            envp[0] = env0.as_ptr();
+            if gtk4 {
+                envp[1] = env_gdk.as_ptr();
+                envp[2] = env_gsk.as_ptr();
+                envp[3] = env_debug.as_ptr();
+            }
+            let rc = syscall::sys_execve(path.as_ptr(), argv.as_ptr() as *const u8, envp.as_ptr() as *const u8);
+            println!("[T006-CLIENT-FAIL] execve rc={}", rc);
+            syscall::sys_exit(127);
+        }
+        if pid < 0 { Err(pid) } else { Ok(pid as i32) }
+    }
+
+    pub fn launch_debian_client(&self) -> Result<i32, i64> {
+        self.launch_debian(b"/usr/local/weston-simple-shm\0", b"weston-simple-shm\0", false)
+    }
+
+    pub fn launch_debian_terminal(&self) -> Result<i32, i64> {
+        self.launch_debian(b"/usr/local/weston-terminal\0", b"weston-terminal\0", false)
+    }
+
+    pub fn launch_gtk4(&self) -> Result<i32, i64> {
+        self.launch_debian(b"/usr/local/gtk4-widget-factory\0", b"gtk4-widget-factory\0", true)
+    }
+
+    /// Procesa como máximo una tanda ya disponible. Nunca espera por red/input.
+    pub fn poll(&mut self, fb: &Framebuffer) -> Result<bool, i64> {
+        if self.client.is_none() {
+            let mut p = PollFd { fd: self.listener, events: POLLIN, revents: 0 };
+            let rc = syscall::sys_poll(&mut p, 1, 0);
+            if rc < 0 && rc != -4 { return Err(rc as i64); }
+            if rc == 0 { return Ok(false); }
+            let fd = syscall::sys_accept(self.listener, core::ptr::null_mut(), core::ptr::null_mut());
+            if fd >= 0 {
+                let _ = syscall::sys_fcntl(fd, F_SETFL, O_NONBLOCK as usize);
+                println!("[T006-CONNECT] cliente fd={}", fd);
+                self.closed_keys_sent = 0;
+                self.closed_buttons_sent = 0;
+                self.client = Some(Client::new(fd, false));
+                return Ok(true);
+            }
+            return Ok(false);
+        }
+
+        let fd = self.client.as_ref().unwrap().fd;
+        let mut p = PollFd { fd, events: POLLIN, revents: 0 };
+        let rc = syscall::sys_poll(&mut p, 1, 0);
+        if rc < 0 && rc != -4 { return Err(rc as i64); }
+        if rc == 0 { return Ok(false); }
+
+        let mut disconnected = false;
+        let mut outcome = Ok(());
+        {
+            let c = self.client.as_mut().unwrap();
+            match c.receive() {
+                Ok(true) => {
+                    if let Err(e) = c.parse(fb, false) { outcome = Err(e); }
+                    else if c.failed { outcome = Err(-22); }
+                }
+                Ok(false) => { disconnected = true; }
+                Err(e) => { outcome = Err(e); }
+            }
+        }
+        // El cliente puede cerrar justo después de su último commit. Una
+        // respuesta que encuentra EPIPE/HUP es desconexión, no corrupción.
+        if let Err(-32) = outcome { disconnected = true; }
+        if disconnected {
+            println!("[T006-DISCONNECT] cliente Wayland");
+            self.close_client();
+            return Ok(true);
+        }
+        if let Err(e) = outcome {
+            self.close_client();
+            return Err(e);
+        }
+        Ok(true)
+    }
+
+    pub fn has_frame(&self) -> bool {
+        self.client.as_ref().map(|c| c.valid_frames > 0).unwrap_or(false)
+    }
+
+    pub fn set_keyboard_focus(&mut self, active: bool) -> Result<bool, i64> {
+        match self.client.as_mut() {
+            Some(c) => c.set_focus(active),
+            None => Ok(false),
+        }
+    }
+
+    pub fn key_char(&mut self, ch: char) -> Result<bool, i64> {
+        match self.client.as_mut() {
+            Some(c) => c.key_char(ch),
+            None => Ok(false),
+        }
+    }
+
+    /// Usado por las pruebas internas del WM (T-006); el bucle principal
+    /// consulta `self.client` directamente.
+    #[allow(dead_code)]
+    pub fn has_client(&self) -> bool {
+        self.client.is_some()
+    }
+
+    pub fn keys_sent(&self) -> u32 {
+        self.client.as_ref().map(|c| c.keys_sent).unwrap_or(self.closed_keys_sent)
+    }
+
+    pub fn buttons_sent(&self) -> u32 {
+        self.client.as_ref().map(|c| c.buttons_sent).unwrap_or(self.closed_buttons_sent)
+    }
+
+    pub fn pointer_input(&mut self, mx: i32, my: i32, x0: i32, y0: i32,
+                         left: bool, enabled: bool) -> Result<bool, i64> {
+        match self.client.as_mut() {
+            Some(c) => c.pointer_input(mx, my, x0, y0, left, enabled),
+            None => Ok(false),
+        }
+    }
+
+    /// Copia el buffer todavía retenido; no genera `release` ni altera protocolo.
+    pub fn composite_at(&self, fb: &Framebuffer, x0: usize, y0: usize) -> bool {
+        let c = match self.client.as_ref() { Some(c) => c, None => return false };
+        for s in &c.surfaces {
+            let bid = match s.attached_buffer { Some(id) => id, None => continue };
+            let b = match c.buffers.iter().find(|b| b.id == bid) { Some(b) => b, None => continue };
+            let pool = match c.pools.iter().find(|p| p.id == b.pool) { Some(p) => p, None => continue };
+            if (b.format != 0 && b.format != 1) || b.stride < b.width * 4 { continue; }
+            for y in 0..b.height {
+                let dy = y0 + y;
+                if dy >= fb.height { break; }
+                for x in 0..b.width {
+                    let dx = x0 + x;
+                    if dx >= fb.width { break; }
+                    let p = unsafe { (pool.ptr as *const u8).add(b.offset + y * b.stride + x * 4) };
+                    let (blue, green, red) = unsafe { (*p, *p.add(1), *p.add(2)) };
+                    let color = ((red as u32) << 16) | ((green as u32) << 8) | blue as u32;
+                    let alpha = if b.format == 1 || region_contains(&s.opaque_region, x, y) {
+                        255
+                    } else {
+                        unsafe { *p.add(3) }
+                    };
+                    composite_pixel(fb, dx, dy, color, alpha);
+                }
+            }
+            return true;
+        }
+        false
+    }
+
+    pub fn shutdown(&mut self) {
+        self.close_client();
+        let _ = syscall::sys_close(self.listener);
+        self.listener = -1;
+    }
+}
+
+fn serve(listener: i32, fb: Framebuffer, once: bool) -> i32 {
+    let mut client: Option<Client> = None;
+    loop {
+        if client.is_none() {
+            let mut p = PollFd { fd: listener, events: POLLIN, revents: 0 };
+            let rc = syscall::sys_poll(&mut p, 1, 1000);
+            if rc < 0 && rc != -4 { let _ = syscall::sys_close(listener); return 1; }
+            if rc > 0 && p.revents & POLLIN != 0 {
+                let fd = syscall::sys_accept(listener, core::ptr::null_mut(), core::ptr::null_mut());
+                if fd >= 0 {
+                    let _ = syscall::sys_fcntl(fd, F_SETFL, O_NONBLOCK as usize);
+                    println!("[T006-CONNECT] cliente fd={}", fd);
+                    client = Some(Client::new(fd, once));
+                }
+            }
+            continue;
+        }
+
+        let fd = client.as_ref().unwrap().fd;
+        let mut p = PollFd { fd, events: POLLIN, revents: 0 };
+        let rc = syscall::sys_poll(&mut p, 1, 1000);
+        if rc < 0 && rc != -4 { return 1; }
+        if rc == 0 { yield_now(); continue; }
+        let c = client.as_mut().unwrap();
+        match c.receive() {
+            Ok(true) => {}
+            Ok(false) => {
+                println!("[T006-DISCONNECT] frames={} validos={}", c.frames, c.valid_frames);
+                let _ = syscall::sys_close(c.fd);
+                if once { let _ = syscall::sys_close(listener); return 1; }
+                client = None;
+                continue;
+            }
+            Err(e) => { println!("[T006-FAIL] recvmsg rc={}", e); return 1; }
+        }
+        let c = client.as_mut().unwrap();
+        if let Err(e) = c.parse(&fb, true) {
+            println!("[T006-FAIL] protocolo rc={}", e);
+            let _ = syscall::sys_close(c.fd);
+            let _ = syscall::sys_close(listener);
+            return 1;
+        }
+        if c.failed {
+            let _ = syscall::sys_close(c.fd);
+            let _ = syscall::sys_close(listener);
+            return 1;
+        }
+        if c.done {
+            println!("[T006-PASS] ventana wl_shm real compuesta frames={}", c.valid_frames);
+            let _ = syscall::sys_close(c.fd);
+            let _ = syscall::sys_close(listener);
+            return 0;
+        }
+    }
+}
+
+pub fn stop_child(pid: i32) -> i32 {
+    if pid <= 0 { return 0; }
+    let _ = syscall::sys_kill(pid, 2); // SIGINT: salida normal de weston-simple-shm
+    let mut status = -1i32;
+    for _ in 0..200 {
+        let r = syscall::sys_waitpid(pid, &mut status, 1);
+        if r == pid as i64 { println!("[T006-CLIENT] pid={} status={}", pid, status); return status; }
+        let ts = syscall::Timespec { tv_sec: 0, tv_nsec: 10_000_000 };
+        let _ = syscall::sys_nanosleep(&ts, core::ptr::null_mut());
+    }
+    let _ = syscall::sys_kill(pid, 9);
+    let _ = syscall::sys_waitpid(pid, &mut status, 0);
+    println!("[T006-CLIENT] pid={} terminado_forzado status={}", pid, status);
+    status
+}
+
+pub fn run(once: bool, launch_client: bool) -> i32 {
+    let fb = match Framebuffer::acquire() {
+        Some(fb) => fb,
+        None => { println!("[T006-FAIL] no hay framebuffer"); return 1; }
+    };
+    fb.clear(0x00101828);
+    let listener = match listener() {
+        Ok(fd) => fd,
+        Err(e) => { println!("[T006-FAIL] socket AF_UNIX rc={}", e); return 1; }
+    };
+    println!("[T006-READY] AF_UNIX /tmp/wayland-0 wl_shm+xdg-shell once={} cliente={}", once, launch_client);
+
+    let mut child = -1i32;
+    if launch_client {
+        let pid = syscall::sys_fork();
+        if pid == 0 {
+            let _ = syscall::sys_close(listener);
+            let path = b"/usr/local/weston-simple-shm\0";
+            let arg0 = b"weston-simple-shm\0";
+            let env0 = b"WAYLAND_DISPLAY=/tmp/wayland-0\0";
+            // La sonda standalone comprueba ack_configure/create_buffer en estas trazas reales.
+            let env1 = b"WAYLAND_DEBUG=1\0";
+            let argv = [arg0.as_ptr(), core::ptr::null()];
+            let envp = [env0.as_ptr(), env1.as_ptr(), core::ptr::null()];
+            let rc = syscall::sys_execve(path.as_ptr(), argv.as_ptr() as *const u8, envp.as_ptr() as *const u8);
+            println!("[T006-CLIENT-FAIL] execve rc={}", rc);
+            syscall::sys_exit(127);
+        }
+        if pid < 0 {
+            println!("[T006-FAIL] fork cliente rc={}", pid);
+            let _ = syscall::sys_close(listener);
+            return 1;
+        }
+        child = pid as i32;
+        println!("[T006-CLIENT] lanzado Debian weston-simple-shm pid={}", child);
+    }
+
+    let rc = serve(listener, fb, once);
+    let status = stop_child(child);
+    let _ = syscall::sys_close(listener);
+    if rc == 0 && launch_client && status != 0 {
+        println!("[T006-FAIL] cliente Debian status={}", status);
+        return 1;
+    }
+    rc
+}

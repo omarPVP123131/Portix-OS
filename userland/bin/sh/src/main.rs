@@ -13,6 +13,11 @@ use portix_rt::{
 
 static LAST_STATUS: AtomicI32 = AtomicI32::new(0);
 
+// [T-022] Entrada interactiva dinámica con un límite explícito de 4 KiB.
+// Los argumentos no tienen un búfer individual de 128 bytes: execve aplica
+// sus propios límites POSIX y devuelve E2BIG cuando corresponde.
+const LINEA_MAX: usize = 4096;
+
 // [CICLO 47-b] Entorno REAL del shell: se hereda de `envp`, se modifica con
 // `export`/`VAR=valor`/`unset`, se expande con `$VAR` y se pasa a `execve`.
 static mut ENTORNO: Vec<String> = Vec::new();
@@ -418,7 +423,7 @@ fn execute_simple(cmd_line: &str) -> i32 {
         println!("  6  history");
         return 0;
     } else if cmd == "formal_verify" || cmd == "sel4_proofs" {
-        if let Ok(mut f) = File::open("/proc/formal_verify", O_RDONLY) {
+        if let Ok(f) = File::open("/proc/formal_verify", O_RDONLY) {
             let mut buf = [0u8; 2048];
             if let Ok(n) = f.read(&mut buf) {
                 if let Ok(s) = core::str::from_utf8(&buf[..n]) {
@@ -430,7 +435,7 @@ fn execute_simple(cmd_line: &str) -> i32 {
         println!("[ERROR] No se pudo leer /proc/formal_verify");
         return 1;
     } else if cmd == "vulkan_rt" || cmd == "raytracing" {
-        if let Ok(mut f) = File::open("/proc/raytracing", O_RDONLY) {
+        if let Ok(f) = File::open("/proc/raytracing", O_RDONLY) {
             let mut buf = [0u8; 2048];
             if let Ok(n) = f.read(&mut buf) {
                 if let Ok(s) = core::str::from_utf8(&buf[..n]) {
@@ -442,7 +447,7 @@ fn execute_simple(cmd_line: &str) -> i32 {
         println!("[ERROR] No se pudo leer /proc/raytracing");
         return 1;
     } else if cmd == "video_engine" || cmd == "media8k" || cmd == "epic45" {
-        if let Ok(mut f) = File::open("/proc/video_engine", O_RDONLY) {
+        if let Ok(f) = File::open("/proc/video_engine", O_RDONLY) {
             let mut buf = [0u8; 2048];
             if let Ok(n) = f.read(&mut buf) {
                 if let Ok(s) = core::str::from_utf8(&buf[..n]) {
@@ -454,7 +459,7 @@ fn execute_simple(cmd_line: &str) -> i32 {
         println!("[ERROR] No se pudo leer /proc/video_engine");
         return 1;
     } else if cmd == "jit_transpiler" || cmd == "x86_arm" || cmd == "epic46" {
-        if let Ok(mut f) = File::open("/proc/jit_transpiler", O_RDONLY) {
+        if let Ok(f) = File::open("/proc/jit_transpiler", O_RDONLY) {
             let mut buf = [0u8; 2048];
             if let Ok(n) = f.read(&mut buf) {
                 if let Ok(s) = core::str::from_utf8(&buf[..n]) {
@@ -466,7 +471,7 @@ fn execute_simple(cmd_line: &str) -> i32 {
         println!("[ERROR] No se pudo leer /proc/jit_transpiler");
         return 1;
     } else if cmd == "driver_sandbox" || cmd == "linux_drivers" || cmd == "epic47" {
-        if let Ok(mut f) = File::open("/proc/driver_sandbox", O_RDONLY) {
+        if let Ok(f) = File::open("/proc/driver_sandbox", O_RDONLY) {
             let mut buf = [0u8; 2048];
             if let Ok(n) = f.read(&mut buf) {
                 if let Ok(s) = core::str::from_utf8(&buf[..n]) {
@@ -478,7 +483,7 @@ fn execute_simple(cmd_line: &str) -> i32 {
         println!("[ERROR] No se pudo leer /proc/driver_sandbox");
         return 1;
     } else if cmd == "hyperion" || cmd == "ssi_cluster" || cmd == "epic48" || cmd == "v5" {
-        if let Ok(mut f) = File::open("/proc/hyperion", O_RDONLY) {
+        if let Ok(f) = File::open("/proc/hyperion", O_RDONLY) {
             let mut buf = [0u8; 2048];
             if let Ok(n) = f.read(&mut buf) {
                 if let Ok(s) = core::str::from_utf8(&buf[..n]) {
@@ -503,28 +508,16 @@ fn execute_simple(cmd_line: &str) -> i32 {
         return 0;
     }
 
-    // External binary execution from /bin or path
-    let mut resolved_path = [0u8; 128];
-    let path_len;
+    // External binary execution from /bin or path. La ruta también es dinámica:
+    // una ruta absoluta larga no se sustituye silenciosamente por su prefijo.
+    let mut resolved_path = Vec::new();
     if cmd.starts_with('/') || cmd.starts_with('.') {
-        let b = cmd.as_bytes();
-        let l = b.len().min(127);
-        resolved_path[..l].copy_from_slice(&b[..l]);
-        resolved_path[l] = 0;
-        path_len = l;
+        resolved_path.extend_from_slice(cmd.as_bytes());
     } else {
-        let prefix = b"/bin/";
-        let cb = cmd.as_bytes();
-        let l = prefix.len() + cb.len();
-        if l >= 127 {
-            println!("portix-sh: comando demasiado largo");
-            return 127;
-        }
-        resolved_path[..prefix.len()].copy_from_slice(prefix);
-        resolved_path[prefix.len()..l].copy_from_slice(cb);
-        resolved_path[l] = 0;
-        path_len = l;
+        resolved_path.extend_from_slice(b"/bin/");
+        resolved_path.extend_from_slice(cmd.as_bytes());
     }
+    resolved_path.push(0);
 
     let pid = fork();
     if pid < 0 {
@@ -543,15 +536,15 @@ fn execute_simple(cmd_line: &str) -> i32 {
             tcsetpgrp(me as i32);
         }
         disposicion_tty(false);
-        // Child process: prepare argv array with null-terminated strings
-        let mut arg_storage: Vec<[u8; 128]> = Vec::new();
+        // Child process: cada argumento conserva todos sus bytes y añade su NUL.
+        // Los Vec permanecen inmóviles mientras se construye la tabla de punteros.
+        let mut arg_storage: Vec<Vec<u8>> = Vec::with_capacity(parts.len());
         for p in &parts {
-            let mut arr = [0u8; 128];
             let pb = p.as_bytes();
-            let pl = pb.len().min(127);
-            arr[..pl].copy_from_slice(&pb[..pl]);
-            arr[pl] = 0;
-            arg_storage.push(arr);
+            let mut arg = Vec::with_capacity(pb.len() + 1);
+            arg.extend_from_slice(pb);
+            arg.push(0);
+            arg_storage.push(arg);
         }
 
         let mut argv_ptrs: Vec<*const u8> = Vec::new();
@@ -572,9 +565,7 @@ fn execute_simple(cmd_line: &str) -> i32 {
         );
 
         if ret < 0 {
-            if let Ok(p_str) = core::str::from_utf8(&resolved_path[..path_len]) {
-                println!("portix-sh: {}: comando no encontrado", p_str);
-            }
+            println!("portix-sh: {}: comando no encontrado", cmd);
         }
         exit(127);
     } else {
@@ -887,7 +878,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
                         return execute_command_line(t);
                     } else if !arg1.starts_with('-') {
                         // Execute script file
-                        if let Ok(mut f) = File::open(arg1, O_RDONLY) {
+                        if let Ok(f) = File::open(arg1, O_RDONLY) {
                             let mut buf = [0u8; 8192];
                             if let Ok(n) = f.read(&mut buf) {
                                 let script_content = core::str::from_utf8(&buf[..n]).unwrap_or("");
@@ -913,8 +904,14 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     println!("Portix OS — Ring-3 Shell v3.5 (100% Rust)");
     println!("Escribe 'help' para comandos disponibles o 'exit' para salir.");
 
-    let mut line_buf = [0u8; 256];
-    let mut line_len: usize;
+    let mut line_buf: Vec<u8> = Vec::new();
+    let mut line_rechazados: usize;
+    // Leer por lotes evita una syscall/traza por carácter. Los índices se
+    // conservan entre órdenes: si CR y LF (o más type-ahead) llegan en el mismo
+    // lote, los bytes posteriores se consumen después de ejecutar la primera.
+    let mut read_buf = [0u8; 256];
+    let mut read_pos = 0usize;
+    let mut read_len = 0usize;
 
     loop {
         let mut cwd_buf = [0u8; 128];
@@ -928,37 +925,57 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
         let prompt_char = if is_root { "#" } else { "$" };
         print!("portix:{}{}> ", cwd_str, prompt_char);
 
-        line_len = 0;
+        line_buf.clear();
+        line_rechazados = 0;
         loop {
-            let mut byte = [0u8; 1];
-            let ret = portix_rt::syscall::sys_read(0, byte.as_mut_ptr(), 1);
-            if ret <= 0 {
-                yield_now();
-                continue;
-            }
+            let b = loop {
+                if read_pos < read_len {
+                    let b = read_buf[read_pos];
+                    read_pos += 1;
+                    break b;
+                }
+                let ret = portix_rt::syscall::sys_read(0, read_buf.as_mut_ptr(), read_buf.len());
+                if ret > 0 {
+                    read_len = ret as usize;
+                    read_pos = 0;
+                } else {
+                    yield_now();
+                }
+            };
 
-            let b = byte[0];
             if b == b'\n' || b == b'\r' {
                 println!();
                 break;
             } else if b == 0x08 || b == 0x7F {
-                if line_len > 0 {
-                    line_len -= 1;
+                if line_rechazados > 0 {
+                    line_rechazados -= 1;
+                    print!("\x08 \x08");
+                } else if line_buf.pop().is_some() {
                     print!("\x08 \x08");
                 }
-            } else if line_len < line_buf.len() - 1 && b >= 0x20 {
-                line_buf[line_len] = b;
-                line_len += 1;
+            } else if b >= 0x20 {
+                // Se muestra también el exceso para que retroceso corresponda a
+                // lo visible. Sólo los primeros LINEA_MAX bytes se almacenan.
                 print!("{}", b as char);
+                if line_rechazados == 0 && line_buf.len() < LINEA_MAX && line_buf.try_reserve(1).is_ok() {
+                    line_buf.push(b);
+                } else {
+                    line_rechazados = line_rechazados.saturating_add(1);
+                }
             }
         }
 
-        if line_len == 0 {
+        if line_rechazados > 0 {
+            println!("portix-sh: Linea demasiado larga o sin memoria (maximo 4096 bytes); orden descartada");
+            continue;
+        }
+        if line_buf.is_empty() {
             continue;
         }
 
-        if let Ok(cmd_line) = core::str::from_utf8(&line_buf[..line_len]) {
-            execute_command_line(cmd_line);
+        match core::str::from_utf8(&line_buf) {
+            Ok(cmd_line) => { execute_command_line(cmd_line); }
+            Err(_) => println!("portix-sh: entrada no UTF-8; orden descartada"),
         }
     }
 }

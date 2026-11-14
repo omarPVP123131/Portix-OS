@@ -249,7 +249,10 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
                 (paging::phys_to_virt(paddr as usize), true) // [Fase B.2] se escribe por el alias alto
             } else {
                 let hva = alloc_kernel_page().ok_or("OOM")?;
-                paging::map_page(cr3, page_va, hva, flags)?;
+                if let Err(e) = paging::map_page(cr3, page_va, hva, flags) {
+                    paging::free_page(hva); // allocation not yet owned by the mm
+                    return Err(e);
+                }
                 // [FRENTE C] El marco de imagen nace con una referencia: la de
                 // este espacio de direcciones. Se liberará al llegar a 0.
                 crate::mem::frames::retain(hva);

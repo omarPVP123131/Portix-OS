@@ -82,7 +82,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     image.resize(1024, 0); // Boot block 0..1024
     image.extend_from_slice(&sb); // Superblock 1024..2048
 
-    if let Ok(mut f) = File::open(target, O_WRONLY | O_CREAT | O_TRUNC) {
+    if let Ok(f) = File::open(target, O_WRONLY | O_CREAT | O_TRUNC) {
         let _ = f.write(&image);
         println!("{}: successfully formatted as Ext2 (32768 blocks, 8192 inodes)", target);
         0

@@ -158,6 +158,7 @@ impl CacheBloques {
 }
 
 pub struct Ext2 {
+    device_id: usize,
     cache: crate::arch::spinlock::Spinlock<CacheBloques>,
     prefijo: String,
     lba_base: u64,
@@ -198,7 +199,12 @@ fn tiene_magia_ext2(d: &mut dyn crate::drivers::storage::traits::BlockDevice, lb
 /// Busca la partición ext2 del disco 0: MBR tipo 0x83 con magia válida, o
 /// entrada GPT "Linux filesystem". Devuelve (lba_inicio, sectores).
 pub fn hallar_particion() -> Option<(u64, u64)> {
-    registry::with_device(0, |d| {
+    hallar_particion_en(0)
+}
+
+/// Busca una partición ext2 en el dispositivo registrado indicado.
+pub fn hallar_particion_en(device_id: usize) -> Option<(u64, u64)> {
+    registry::with_device(device_id, |d| {
         let d = d?;
         let mut mbr = [0u8; 512];
         d.read_sectors(0, 1, &mut mbr).ok()?;
@@ -264,7 +270,7 @@ impl Ext2 {
         let bs = self.bs as usize;
         if self.cache.lock().buscar(b, bs, buf) { return Ok(()); }
         let lba = self.lba_base + b as u64 * self.spb();
-        let r = registry::with_device(0, |d| match d {
+        let r = registry::with_device(self.device_id, |d| match d {
             Some(d) => d.read_sectors(lba, self.spb() as usize, &mut buf[..bs]).map_err(|_| errno::EIO),
             None => Err(errno::EIO),
         });
@@ -280,7 +286,7 @@ impl Ext2 {
     fn escribir_bloque(&self, b: u32, buf: &[u8]) -> Resultado<()> {
         if b >= self.bloques_total || b < self.primer_dato { return Err(errno::EIO); }
         let lba = self.lba_base + b as u64 * self.spb();
-        let r = registry::with_device(0, |d| match d {
+        let r = registry::with_device(self.device_id, |d| match d {
             Some(d) => d.write_sectors(lba, self.spb() as usize, &buf[..self.bs as usize]).map_err(|_| errno::EIO),
             None => Err(errno::EIO),
         });
@@ -310,7 +316,7 @@ impl Ext2 {
             for b in b0..=b1 { c.invalidar(b); }
         }
         let mut buf = alloc::vec![0u8; n * 512];
-        registry::with_device(0, |d| match d {
+        registry::with_device(self.device_id, |d| match d {
             Some(d) => {
                 d.read_sectors(lba0, n, &mut buf).map_err(|e| { diag_disco("read", lba0, n, e); errno::EIO })?;
                 let o = (off % 512) as usize;
@@ -322,7 +328,7 @@ impl Ext2 {
     }
 
     fn vaciar_cache_disco(&self) -> Resultado<()> {
-        registry::with_device(0, |d| match d {
+        registry::with_device(self.device_id, |d| match d {
             Some(d) => d.flush_cache().map_err(|_| errno::EIO),
             None => Err(errno::EIO),
         })
@@ -331,8 +337,12 @@ impl Ext2 {
     // ─── Montaje ───────────────────────────────────────────────────────────
 
     pub fn montar(lba_base: u64, sectores: u64) -> Result<Ext2, &'static str> {
+        Self::montar_en(0, lba_base, sectores)
+    }
+
+    pub fn montar_en(device_id: usize, lba_base: u64, sectores: u64) -> Result<Ext2, &'static str> {
         let mut sb = alloc::vec![0u8; 1024];
-        let ok = registry::with_device(0, |d| match d {
+        let ok = registry::with_device(device_id, |d| match d {
             Some(d) => d.read_sectors(lba_base + 2, 2, &mut sb).is_ok(),
             None => false,
         });
@@ -356,6 +366,7 @@ impl Ext2 {
         let grupos = (bloques_total - primer_dato + bpg - 1) / bpg;
         let gdt_bloques = (grupos * 32 + bs - 1) / bs;
         let mut fs = Ext2 {
+            device_id,
             cache: crate::arch::spinlock::Spinlock::new(CacheBloques::nueva(bs as usize)),
             prefijo: String::new(), lba_base, sectores, bs, sb, gdt: alloc::vec![0u8; (gdt_bloques * bs) as usize],
             bloques_total, inodos_total: 0, bpg, ipg, primer_dato, tam_inodo, grupos,

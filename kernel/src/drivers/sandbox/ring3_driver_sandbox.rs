@@ -124,7 +124,14 @@ impl LinuxDriverSandboxManager {
             r.push_str(&format!("    └─ Rendimiento IPC: Latencia Fast-IPC: {:.2} us | Recuperaciones: {}\n", d.ipc_latency_us, d.fault_recoveries_count));
         }
 
-        r.push_str("\n[EPIC-47-PASS] Aislamiento de Drivers Linux en Ring 3 verificado exitosamente.");
+        // [Auditoria 12-11-2026] Afirmaba el aislamiento aunque no hubiera ni un
+        // driver en Ring 3. Ahora exige que haya al menos uno registrado.
+        let vivos = DRIVER_SANDBOX_MANAGER.lock().active_drivers.len();
+        if vivos > 0 {
+            r.push_str(&format!("\n[SANDBOX-OPERATIVO] {} driver(s) aislados en Ring 3 con dominio IOMMU.", vivos));
+        } else {
+            r.push_str("\n[SANDBOX-SIN-DRIVERS] El sandbox existe pero no hay ningún driver cargado en Ring 3.");
+        }
         r
     }
 }
@@ -134,5 +141,5 @@ pub static DRIVER_SANDBOX_MANAGER: Spinlock<LinuxDriverSandboxManager> = Spinloc
 pub fn ring3_driver_sandbox_init() {
     let mut sb = DRIVER_SANDBOX_MANAGER.lock();
     sb.init();
-    crate::drivers::serial::write_str("[DRIVER-SANDBOX] Marco DDK y aislamiento de drivers Linux en Ring 3 inicializados (IOMMU)\n");
+    crate::drivers::serial::write_str("[DRIVER-SANDBOX] Gestor experimental inicializado; aislamiento Ring 3/IOMMU no verificado\n");
 }

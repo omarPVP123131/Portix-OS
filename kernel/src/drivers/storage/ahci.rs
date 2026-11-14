@@ -531,7 +531,12 @@ impl AhciController {
         if con_disco == 0 {
             out.push_str("\n[AVISO] El controlador existe pero no hay ningún disco ATA identificado.\n");
         }
-        out.push_str("\n[EPIC-49-PASS] Controlador AHCI/SATA operado por MMIO/DMA sobre hardware real.\n");
+        // [Auditoria 12-11-2026] Antes imprimía el PASS aunque no hubiera ni un disco.
+        if con_disco == 0 {
+            out.push_str("\n[AHCI-NO-VERIFICADO] Controlador presente sin disco identificado: no se afirma operativo.\n");
+        } else {
+            out.push_str("\n[AHCI-OPERATIVO] Controlador AHCI/SATA operado por MMIO/DMA con disco identificado.\n");
+        }
         out
     }
 }

@@ -189,6 +189,54 @@ struct BlockIo {
     flush_blocks: FnBlkFlush,
 }
 
+/// Read an arbitrary byte range from UEFI Block I/O, whose transfer units may
+/// be larger than the FAT logical sector (for example, 2048-byte El Torito
+/// blocks carrying a FAT volume with 512-byte sectors).
+unsafe fn read_block_io_bytes(
+    bio: *mut BlockIo,
+    media_id: u32,
+    block_size: usize,
+    byte_offset: u64,
+    byte_len: usize,
+    output: *mut u8,
+    allocate_pool: FnAllocPool,
+    free_pool: FnFreePool,
+) -> EfiStatus {
+    if bio.is_null() || output.is_null() || block_size == 0 || byte_len == 0 {
+        return 2; // EFI_INVALID_PARAMETER
+    }
+    let within = (byte_offset % block_size as u64) as usize;
+    let Some(span) = within.checked_add(byte_len) else { return 2; };
+    let Some(rounded) = span.checked_add(block_size - 1) else { return 2; };
+    let blocks = rounded / block_size;
+    let Some(read_len) = blocks.checked_mul(block_size) else { return 2; };
+    let first_lba = byte_offset / block_size as u64;
+
+    let mut scratch: *mut c_void = core::ptr::null_mut();
+    let alloc_status = unsafe { allocate_pool(EFI_LOADER_DATA, read_len, &mut scratch) };
+    if alloc_status != EFI_SUCCESS || scratch.is_null() {
+        if !scratch.is_null() {
+            let _ = unsafe { free_pool(scratch) };
+        }
+        return if alloc_status != EFI_SUCCESS { alloc_status } else { 2 };
+    }
+
+    let read_status = unsafe {
+        ((*bio).read_blocks)(bio as *mut c_void, media_id, first_lba, read_len, scratch)
+    };
+    if read_status == EFI_SUCCESS {
+        unsafe {
+            core::ptr::copy_nonoverlapping(
+                (scratch as *const u8).add(within),
+                output,
+                byte_len,
+            );
+        }
+    }
+    let free_status = unsafe { free_pool(scratch) };
+    if read_status != EFI_SUCCESS { read_status } else { free_status }
+}
+
 // ── GPT structures ──────────────────────────────────────────────────────────────
 
 #[repr(C, packed)]
@@ -546,18 +594,19 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
 
     if !bio_io.is_null() {
         let bio = bio_io;
-        let rb = unsafe { (*bio).read_blocks };
         let mid = unsafe { (*(*bio).media).media_id };
         let bsiz = unsafe { (*(*bio).media).block_size } as usize;
         unsafe { serial_puts(b"EFI:mid="); hex64(mid as u64); serial_puts(b"EFI:bsiz="); hex64(bsiz as u64); }
 
-        #[allow(unused_macros)]
-        macro_rules! rd1 { ($lba:expr, $b:expr) => { rb(bio as *mut c_void, mid, $lba, bsiz, $b.as_mut_ptr() as *mut c_void) == EFI_SUCCESS } }
-        macro_rules! rdn { ($lba:expr, $n:expr, $b:expr) => { rb(bio as *mut c_void, mid, $lba, $n * bsiz, $b.as_mut_ptr() as *mut c_void) == EFI_SUCCESS } }
-
-        // FAT32 VBR at partition-relative LBA 0
+        // FAT32 VBR at partition-relative byte offset zero. Read only the
+        // 512-byte BPB into this buffer; Block I/O may transfer 2048 bytes on
+        // optical media, so never pass this 512-byte buffer directly to it.
         let mut vbr: [u8; 512] = [0u8; 512];
-        let vbr_status = rb(bio as *mut c_void, mid, 0, bsiz, vbr.as_mut_ptr() as *mut c_void);
+        let vbr_status = unsafe {
+            read_block_io_bytes(
+                bio, mid, bsiz, 0, vbr.len(), vbr.as_mut_ptr(), allocate_pool, free_pool,
+            )
+        };
         unsafe { serial_puts(b"EFI:vbr_st="); hex64(vbr_status as u64); }
         if vbr_status == EFI_SUCCESS {
             let bpb = unsafe { &*(vbr.as_ptr() as *const FatBpb) };
@@ -565,33 +614,61 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                 serial_puts(b"EFI:bps="); hex64(bpb.bytes_per_sector as u64);
                 serial_puts(b"EFI:spfat="); hex64(bpb.sectors_per_fat_32 as u64);
             }
-            if bpb.bytes_per_sector as usize == bsiz && bpb.sectors_per_fat_32 > 0 {
+            let fat_sector_size = bpb.bytes_per_sector as usize;
+            let sector_size_compatible = bsiz > 0
+                && fat_sector_size >= 512
+                && fat_sector_size <= 4096
+                && fat_sector_size.is_power_of_two()
+                && (bsiz % fat_sector_size == 0 || fat_sector_size % bsiz == 0);
+            if sector_size_compatible
+                && bpb.sectors_per_fat_32 > 0
+                && bpb.sectors_per_cluster > 0
+                && bpb.num_fats > 0
+            {
                 let spc = bpb.sectors_per_cluster as usize;
                 let fat_lba = bpb.reserved_sector_count as u64;
                 let data_lba = fat_lba + (bpb.num_fats as u64) * (bpb.sectors_per_fat_32 as u64);
-                let csize = spc * bsiz;
+                let csize = spc * fat_sector_size;
 
                 let mut cbuf: *mut c_void = core::ptr::null_mut();
                 let ap_st = allocate_pool(EFI_LOADER_DATA, csize, &mut cbuf);
                 unsafe { serial_puts(b"EFI:ap_st="); hex64(ap_st as u64); }
                 if ap_st == EFI_SUCCESS && !cbuf.is_null() {
                     let mut fat_buf: *mut c_void = core::ptr::null_mut();
-                    let _ = allocate_pool(EFI_LOADER_DATA, 512, &mut fat_buf);
+                    let _ = allocate_pool(EFI_LOADER_DATA, fat_sector_size, &mut fat_buf);
                     let mut cached_sf = u64::MAX;
 
-                    macro_rules! rdcl { ($cl:expr) => { rdn!(data_lba + ($cl as u64 - 2) * spc as u64, spc, core::slice::from_raw_parts_mut(cbuf as *mut u8, csize)) } }
+                    macro_rules! rdcl {
+                        ($cl:expr) => {{
+                            let cluster_lba = data_lba + ($cl as u64 - 2) * spc as u64;
+                            let byte_offset = cluster_lba * fat_sector_size as u64;
+                            unsafe {
+                                read_block_io_bytes(
+                                    bio, mid, bsiz, byte_offset, csize, cbuf as *mut u8,
+                                    allocate_pool, free_pool,
+                                ) == EFI_SUCCESS
+                            }
+                        }}
+                    }
                     let mut read_fat_entry = |cl: u32| -> u32 {
-                        let off = cl as usize * 4;
-                        let sf = (off / bsiz) as u64;
+                        let off = cl as u64 * 4;
+                        let sf = off / fat_sector_size as u64;
                         if sf != cached_sf && !fat_buf.is_null() {
-                            if rb(bio as *mut c_void, mid, fat_lba + sf, bsiz, fat_buf) == EFI_SUCCESS {
+                            let byte_offset = (fat_lba + sf) * fat_sector_size as u64;
+                            let status = unsafe {
+                                read_block_io_bytes(
+                                    bio, mid, bsiz, byte_offset, fat_sector_size,
+                                    fat_buf as *mut u8, allocate_pool, free_pool,
+                                )
+                            };
+                            if status == EFI_SUCCESS {
                                 cached_sf = sf;
                             } else {
                                 return 0x0FFFFFFF;
                             }
                         }
                         if !fat_buf.is_null() {
-                            let bo = off % bsiz;
+                            let bo = (off % fat_sector_size as u64) as usize;
                             let ptr = unsafe { (fat_buf as *const u8).add(bo) };
                             unsafe {
                                 u32::from_le_bytes([*ptr, *ptr.add(1), *ptr.add(2), *ptr.add(3)]) & 0x0FFFFFFF
@@ -676,8 +753,13 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                         unsafe { serial_puts(b"EFI:ap_k_st="); hex64(ap_k_st as u64); }
                         if ap_k_st == EFI_SUCCESS && kphys == KERNEL_PHYS {
                             let lba0 = data_lba + (kcl as u64 - 2) * spc as u64;
-                            let total_bytes = kpages * 4096;
-                            let rb_st = rb(bio as *mut c_void, mid, lba0, total_bytes, kphys as *mut c_void);
+                            let byte_offset = lba0 * fat_sector_size as u64;
+                            let rb_st = unsafe {
+                                read_block_io_bytes(
+                                    bio, mid, bsiz, byte_offset, kernel_size,
+                                    kphys as *mut u8, allocate_pool, free_pool,
+                                )
+                            };
                             unsafe { serial_puts(b"EFI:rb_st="); hex64(rb_st as u64); }
                             if rb_st == EFI_SUCCESS {
                                 kernel_data = kphys as *mut u8;

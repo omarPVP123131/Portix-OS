@@ -96,6 +96,54 @@ impl ProcessTable {
     }
 }
 
+/// [T-049] Padres a los que hay que despertar en cuanto la tabla de procesos se
+/// pueda tomar. `process_exit_trampoline` publica el Zombie del hijo y necesita
+/// despertar al padre que espera en `waitpid`; si lo hace con `try_lock` y la
+/// tabla esta ocupada, el despertar se PERDIA y el padre quedaba `Blocked` para
+/// siempre (sintoma: hijo Zombie, padre Blocked, CPU en `hlt`). Ahora el PID se
+/// apunta aqui (atomico, sin tocar la tabla) y el tick del planificador lo
+/// consume en cuanto puede tomar el cerrojo. 0 = ranura libre.
+pub static DESPERTAR_PENDIENTE: [core::sync::atomic::AtomicU64; 8] = [
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
+];
+
+/// [T-049] Apunta un padre para despertarlo mas tarde. Nunca falla ni bloquea.
+pub fn apuntar_despertar(pid: u64) {
+    if pid == 0 { return; }
+    for r in DESPERTAR_PENDIENTE.iter() {
+        if r.compare_exchange(0, pid, core::sync::atomic::Ordering::SeqCst,
+                              core::sync::atomic::Ordering::SeqCst).is_ok() {
+            return;
+        }
+    }
+}
+
+/// [T-049] Consume los despertares pendientes. Se llama desde el tick del
+/// planificador, donde la tabla se toma con `lock()` (nunca `try_lock`).
+pub fn consumir_despertar_pendiente() {
+    let mut alguno = false;
+    for r in DESPERTAR_PENDIENTE.iter() {
+        if r.load(core::sync::atomic::Ordering::SeqCst) != 0 { alguno = true; break; }
+    }
+    if !alguno { return; }
+    let guard = PROCESS_TABLE.lock();
+    for r in DESPERTAR_PENDIENTE.iter() {
+        let pid = r.swap(0, core::sync::atomic::Ordering::SeqCst);
+        if pid == 0 { continue; }
+        for p in &guard.processes {
+            let pp = p.as_ptr() as *mut Process;
+            unsafe {
+                if (*pp).pid == pid && (*pp).state == ProcessState::Blocked {
+                    (*pp).state = ProcessState::Ready;
+                }
+            }
+        }
+    }
+}
+
 pub static COW_PAGES_SAVED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 pub static COW_FAULTS_RESOLVED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
@@ -186,6 +234,18 @@ pub fn pipe_alloc() -> Option<u32> {
     None
 }
 
+/// Una FIFO con nombre retiene su tubería desde FIFOS, no mediante un lector y
+/// un escritor ficticios. Los contadores vuelven a representar sólo aperturas
+/// reales (incluidas las que están bloqueadas esperando al otro extremo).
+fn pipe_alloc_fifo() -> Option<u32> {
+    let id = pipe_alloc()?;
+    let mut table = PIPE_TABLE.lock();
+    let p = table.pipes.get_mut(id as usize)?;
+    p.readers = 0;
+    p.writers = 0;
+    Some(id)
+}
+
 pub fn pipe_read_byte(pipe_id: u32) -> Option<u8> {
     let mut table = PIPE_TABLE.lock();
     let p = table.pipes.get_mut(pipe_id as usize)?;
@@ -260,33 +320,30 @@ pub fn find_zombie_child(parent_pid: u64, target_pid: i64, caller_pgid: u64) -> 
 }
 
 pub fn pipe_close_reader(pipe_id: u32) {
-    let mut muerta = false;
-    {
-        let mut table = PIPE_TABLE.lock();
-        if let Some(p) = table.pipes.get_mut(pipe_id as usize) {
-            if p.readers > 0 { p.readers -= 1; }
-            if p.readers == 0 && p.writers == 0 {
-                p.in_use = false;
-                muerta = true;
-            }
+    // Mismo orden FIFOS -> PIPE_TABLE que fifo_open: el último cierre y la
+    // retención de una nueva apertura no pueden cruzarse dejando una entrada
+    // que apunte a una tubería muerta (o a un ID ya reutilizado).
+    let mut fifos = FIFOS.lock();
+    let mut table = PIPE_TABLE.lock();
+    if let Some(p) = table.pipes.get_mut(pipe_id as usize) {
+        if p.readers > 0 { p.readers -= 1; }
+        if p.readers == 0 && p.writers == 0 {
+            p.in_use = false;
+            fifos.retain(|f| f.tuberia != pipe_id);
         }
     }
-    if muerta { fifo_forget(pipe_id); }
 }
 
 pub fn pipe_close_writer(pipe_id: u32) {
-    let mut muerta = false;
-    {
-        let mut table = PIPE_TABLE.lock();
-        if let Some(p) = table.pipes.get_mut(pipe_id as usize) {
-            if p.writers > 0 { p.writers -= 1; }
-            if p.readers == 0 && p.writers == 0 {
-                p.in_use = false;
-                muerta = true;
-            }
+    let mut fifos = FIFOS.lock();
+    let mut table = PIPE_TABLE.lock();
+    if let Some(p) = table.pipes.get_mut(pipe_id as usize) {
+        if p.writers > 0 { p.writers -= 1; }
+        if p.readers == 0 && p.writers == 0 {
+            p.in_use = false;
+            fifos.retain(|f| f.tuberia != pipe_id);
         }
     }
-    if muerta { fifo_forget(pipe_id); }
 }
 
 fn pipe_retain(pipe_id: u32, lector: bool) {
@@ -304,68 +361,92 @@ fn pipe_retain(pipe_id: u32, lector: bool) {
 struct FifoAbierta {
     ruta: alloc::string::String,
     tuberia: u32,
-    /// La tuberia nace con readers=1/writers=1: el primer abridor de cada lado
-    /// toma esa referencia base; los siguientes incrementan.
-    base_lector: bool,
-    base_escritor: bool,
+    /// Generaciones de aperturas completadas en ESTA instancia. Un extremo
+    /// puede abrir y cerrar antes de que el otro CPU sea planificado. Cada
+    /// espera recuerda la generación inicial: sólo le sirve un extremo actual
+    /// o una generación posterior, nunca una apertura anterior ya terminada.
+    lectores_completados: u64,
+    escritores_completados: u64,
 }
 
 static FIFOS: crate::arch::Spinlock<alloc::vec::Vec<FifoAbierta>> = crate::arch::Spinlock::new(alloc::vec::Vec::new());
 
-fn fifo_forget(pipe_id: u32) {
-    FIFOS.lock().retain(|f| f.tuberia != pipe_id);
+fn fifo_marcar_apertura(pipe_id: u32, lector: bool, escritor: bool) {
+    let mut tabla = FIFOS.lock();
+    if let Some(f) = tabla.iter_mut().find(|f| f.tuberia == pipe_id) {
+        if lector { f.lectores_completados = f.lectores_completados.wrapping_add(1); }
+        if escritor { f.escritores_completados = f.escritores_completados.wrapping_add(1); }
+    }
+}
+
+fn fifo_extremo_listo(pipe_id: u32, lector: bool, base_lectores: u64, base_escritores: u64) -> bool {
+    // Los intentos presentes permiten que dos open() bloqueados se encuentren.
+    let presente = if lector { pipe_has_writers(pipe_id) } else { pipe_has_readers(pipe_id) };
+    if presente { return true; }
+    // Si el contrario terminó open() y close() después de empezar esta espera,
+    // la nueva generación conserva el encuentro. Una generación anterior a la
+    // base no puede desbloquear una apertura posterior.
+    let tabla = FIFOS.lock();
+    tabla.iter().find(|f| f.tuberia == pipe_id).map(|f| {
+        if lector {
+            f.escritores_completados != base_escritores
+        } else {
+            f.lectores_completados != base_lectores
+        }
+    }).unwrap_or(false)
 }
 
 /// Abre un FIFO con nombre. `acceso` = flags & 3 (0 lectura, 1 escritura,
-/// 2 ambos). Semantica POSIX: la apertura bloquea hasta que exista el
-/// extremo contrario (tope de 10 s); con O_NONBLOCK la lectura no bloquea y
-/// la escritura sin lector devuelve ENXIO.
+/// 2 ambos). La apertura bloqueante espera al extremo contrario sin convertir
+/// un plazo en éxito; una señal que realmente interrumpe devuelve EINTR y
+/// deshace la referencia. Con O_NONBLOCK la lectura no bloquea y la escritura
+/// sin lector devuelve ENXIO.
 pub fn fifo_open(ruta: &str, acceso: u32, nonblock: bool) -> Result<FdType, i32> {
-    let (tuberia, lector, escritor) = {
+    let lector = acceso == 0 || acceso == 2;
+    let escritor = acceso == 1 || acceso == 2;
+    let (tuberia, base_lectores, base_escritores) = {
         let mut tabla = FIFOS.lock();
         let pos = match tabla.iter().position(|f| f.ruta == ruta) {
             Some(p) => p,
             None => {
-                let id = pipe_alloc().ok_or(-24)?;
-                tabla.push(FifoAbierta { ruta: alloc::string::String::from(ruta), tuberia: id, base_lector: true, base_escritor: true });
+                let id = pipe_alloc_fifo().ok_or(-24)?;
+                tabla.push(FifoAbierta { ruta: alloc::string::String::from(ruta), tuberia: id, lectores_completados: 0, escritores_completados: 0 });
                 tabla.len() - 1
             }
         };
-        let f = &mut tabla[pos];
-        if acceso == 1 && nonblock && f.base_lector {
-            // Nadie ha abierto el lado de lectura todavia.
-            if f.base_escritor {
-                let id = f.tuberia;
+        let id = tabla[pos].tuberia;
+        if acceso == 1 && nonblock && !pipe_has_readers(id) {
+            // Si tampoco hay escritores, esta era una entrada vacía recién
+            // creada: se libera como antes, sin dejar ocupada una ranura.
+            if !pipe_has_writers(id) {
                 tabla.remove(pos);
-                drop(tabla); // pipe_close_* puede llamar a fifo_forget (toma FIFOS)
+                drop(tabla); // pipe_close_* también toma FIFOS
                 pipe_close_reader(id);
-                pipe_close_writer(id);
+                return Err(-6); // -ENXIO
             }
             return Err(-6); // -ENXIO
         }
-        if acceso == 0 || acceso == 2 {
-            if f.base_lector { f.base_lector = false; } else { pipe_retain(f.tuberia, true); }
-        }
-        if acceso == 1 || acceso == 2 {
-            if f.base_escritor { f.base_escritor = false; } else { pipe_retain(f.tuberia, false); }
-        }
-        (f.tuberia, acceso == 0 || acceso == 2, acceso == 1 || acceso == 2)
+        // Desde aquí los contadores son aperturas reales. Una apertura que aún
+        // espera también cuenta: es lo que permite que lector y escritor se
+        // encuentren cuando ambos están bloqueados en open().
+        let base_lectores = tabla[pos].lectores_completados;
+        let base_escritores = tabla[pos].escritores_completados;
+        if lector { pipe_retain(id, true); }
+        if escritor { pipe_retain(id, false); }
+        (id, base_lectores, base_escritores)
     };
-    // Espera al extremo contrario (apertura bloqueante POSIX).
     if !nonblock && acceso != 2 {
-        let tope = crate::time::pit::ticks().wrapping_add(1000);
         loop {
-            let listo = {
-                let tabla = FIFOS.lock();
-                match tabla.iter().find(|f| f.tuberia == tuberia) {
-                    Some(f) => if lector { !f.base_escritor } else { !f.base_lector },
-                    None => true,
-                }
-            };
-            if listo || crate::time::pit::ticks() >= tope || signals::current_sig_pending() != 0 { break; }
+            if fifo_extremo_listo(tuberia, lector, base_lectores, base_escritores) { break; }
+            if signals::senal_interrumpe() {
+                if lector { pipe_close_reader(tuberia); }
+                if escritor { pipe_close_writer(tuberia); }
+                return Err(-4); // -EINTR: nunca una apertura ficticia
+            }
             scheduler::wait_hlt_preemptible();
         }
     }
+    fifo_marcar_apertura(tuberia, lector, escritor);
     Ok(match (lector, escritor) {
         (true, false) => FdType::PipeRead(tuberia),
         (false, true) => FdType::PipeWrite(tuberia),
@@ -408,6 +489,22 @@ pub fn with_process<R>(pid: u64, f: impl FnOnce(&Process) -> R) -> Option<R> {
     None
 }
 
+/// [Auditoria 12-11-2026] Estado de tuberías sin formatear, para que quien
+/// compruebe no tenga que buscar cadenas dentro de un informe.
+/// Devuelve (tuberías en uso, bytes en tránsito, capacidad total).
+pub fn pipe_stats() -> (usize, usize, usize) {
+    let table = PIPE_TABLE.lock();
+    let mut en_uso = 0usize;
+    let mut bytes = 0usize;
+    for p in table.pipes.iter() {
+        if p.in_use {
+            en_uso += 1;
+            bytes += p.count;
+        }
+    }
+    (en_uso, bytes, MAX_PIPES)
+}
+
 pub fn get_pipes_report() -> alloc::string::String {
     use alloc::format;
     use alloc::string::String;
@@ -432,7 +529,13 @@ pub fn get_pipes_report() -> alloc::string::String {
     out.push_str(&format!("Bytes en Tránsito     : {} bytes\n", total_bytes));
     out.push_str("Soporte de Llamadas   : sys_pipe (22), sys_pipe2 (293), sys_dup (32), sys_dup2 (33), sys_dup3 (292)\n");
     out.push_str("Encadenamiento Shell  : /bin/sh con pipes multi-etapa (cmd1 | cmd2 | cmd3) y redirección 2>&1 [OK]\n");
-    out.push_str("\n[EPIC-54-PASS] Subsistema de tuberías anónimas y descriptores duplicados verificado.\n");
+    // [Auditoria 12-11-2026] Antes afirmaba "verificado" aunque no hubiera ni una
+    // tubería abierta. Ahora el PASS exige uso real.
+    if in_use_count > 0 {
+        out.push_str("\n[PIPES-OPERATIVO] Tuberías anónimas y dup/dup2/dup3 en uso ahora mismo.\n");
+    } else {
+        out.push_str("\n[PIPES-SIN-USO] El subsistema está compilado pero no hay ninguna tubería abierta.\n");
+    }
     out
 }
 
@@ -714,6 +817,8 @@ pub struct PtyEntry {
     pub in_use: bool,
     pub locked: bool,
     pub ref_count: usize,
+    pub controlling_sid: u64,
+    pub fg_pgid: u64,
 }
 
 pub struct PtyTable {
@@ -727,6 +832,8 @@ pub static PTY_TABLE: Spinlock<PtyTable> = Spinlock::new(PtyTable {
         in_use: false,
         locked: true,
         ref_count: 0,
+        controlling_sid: 0,
+        fg_pgid: 0,
     }; MAX_PTYS],
 });
 
@@ -748,6 +855,8 @@ pub fn pty_alloc() -> Option<u32> {
             pty.in_use = true;
             pty.locked = true;
             pty.ref_count = 1;
+            pty.controlling_sid = 0;
+            pty.fg_pgid = 0;
             return Some(i as u32);
         }
     }
@@ -776,6 +885,8 @@ pub fn pty_close(id: u32) {
             } else {
                 pty.in_use = false;
                 pty.ref_count = 0;
+                pty.controlling_sid = 0;
+                pty.fg_pgid = 0;
                 pipe_close_reader(pty.master_pipe);
                 pipe_close_writer(pty.master_pipe);
                 pipe_close_reader(pty.slave_pipe);
@@ -783,6 +894,51 @@ pub fn pty_close(id: u32) {
             }
         }
     }
+}
+
+/// [T-006] Asocia un PTY esclavo como terminal de control del líder de sesión.
+/// Devuelve 0 o un errno negativo; no es un ioctl simulado.
+pub fn tiocsctty(id: u32) -> i64 {
+    let guard = PROCESS_TABLE.lock();
+    let cur = match guard.current_process_ref() { Some(p) => p, None => return -3 };
+    if cur.sid != cur.pid || cur.ctty != 0 { return -1; } // EPERM
+    let sid = cur.sid;
+    let pgid = cur.pgid;
+    let mut table = PTY_TABLE.lock();
+    let pty = match table.ptys.get_mut(id as usize) {
+        Some(p) if p.in_use => p,
+        _ => return -25, // ENOTTY
+    };
+    if pty.controlling_sid != 0 && pty.controlling_sid != sid { return -1; }
+    pty.controlling_sid = sid;
+    pty.fg_pgid = pgid;
+    cur.ctty = id as i32 + 1;
+    0
+}
+
+pub fn pty_fg_pgid(id: u32) -> Option<u64> {
+    let table = PTY_TABLE.lock();
+    table.ptys.get(id as usize).and_then(|p| if p.in_use { Some(p.fg_pgid) } else { None })
+}
+
+pub fn pty_set_fg_pgid(id: u32, pgid: u64) -> i64 {
+    if pgid == 0 { return -22; }
+    let guard = PROCESS_TABLE.lock();
+    let cur = match guard.current_process_ref() { Some(p) => p, None => return -3 };
+    if cur.ctty != id as i32 + 1 { return -25; }
+    let sid = cur.sid;
+    let group_found = guard.processes.iter().any(|p| unsafe {
+        let proc = p.as_ptr() as *const Process;
+        (*proc).state != ProcessState::Dead && (*proc).pgid == pgid && (*proc).sid == sid
+    });
+    if !group_found { return -1; } // EPERM: el grupo no pertenece a esta sesión
+    let mut table = PTY_TABLE.lock();
+    let pty = match table.ptys.get_mut(id as usize) {
+        Some(p) if p.in_use && p.controlling_sid == sid => p,
+        _ => return -25,
+    };
+    pty.fg_pgid = pgid;
+    0
 }
 
 // ── POSIX Message Queues ──────────────────────────────────────────────────
@@ -1190,6 +1346,10 @@ fn alloc_slot_and_pid() -> Option<(usize, u64)> {
     unsafe {
         let pp = guard.processes[slot].as_mut_ptr();
         (*pp).salir_solo = false;
+        (*pp).exec_retirando = false;
+        (*pp).exec_estacionado = false;
+        (*pp).retiro_reclamando = false;
+        (*pp).exec_transaccion = 0;
         (*pp).senales_excepcion = 0;
     }
     Some((slot, pid))
@@ -1648,12 +1808,15 @@ pub fn tty_pump_from_irq() {
     if pend != 0 && !tty_try_signal(pend) { TTY_SIG_PENDING.store(pend, Ordering::Relaxed); }
     let mut nuevos = false;
     while crate::drivers::serial::rx_ready() {
-        let Some(b) = crate::drivers::serial::read_byte() else { break };
-        if b == 0x1D { volcado_smp(); continue; } // [E3d] ^] = volcado de diagnóstico SMP por serie
-        if tty_handle_byte(b) { continue; }
+        // Comprobar el cupo ANTES de extraer: si el anillo está lleno, el byte
+        // debe permanecer en la UART. Leerlo y abandonar después perdía datos;
+        // en una ráfaga larga podía desaparecer justo el CR/LF final.
         let h = TTY_HEAD.load(Ordering::Relaxed);
         let next = (h + 1) % TTY_RX_SIZE;
         if next == TTY_TAIL.load(Ordering::Relaxed) { break; }
+        let Some(b) = crate::drivers::serial::read_byte() else { break };
+        if b == 0x1D { volcado_smp(); continue; } // [E3d] ^] = volcado de diagnóstico SMP por serie
+        if tty_handle_byte(b) { continue; }
         unsafe { TTY_RX[h] = b; }
         TTY_HEAD.store(next, Ordering::Release);
         nuevos = true;
@@ -1736,12 +1899,13 @@ pub fn tty_read_byte() -> Option<u8> {
         core::arch::asm!("pushfq; pop {}; cli", out(reg) rflags, options(nomem, nostack));
     }
     while crate::drivers::serial::rx_ready() {
-        let Some(b) = crate::drivers::serial::read_byte() else { break };
-        if b == 0x1D { volcado_smp(); continue; } // [E3d] ^] = volcado de diagnóstico SMP por serie
-        if tty_handle_byte(b) { continue; }
+        // Igual que en la IRQ: nunca extraer un byte que no quepa en el anillo.
         let h = TTY_HEAD.load(Ordering::Relaxed);
         let next = (h + 1) % TTY_RX_SIZE;
         if next == TTY_TAIL.load(Ordering::Relaxed) { break; }
+        let Some(b) = crate::drivers::serial::read_byte() else { break };
+        if b == 0x1D { volcado_smp(); continue; } // [E3d] ^] = volcado de diagnóstico SMP por serie
+        if tty_handle_byte(b) { continue; }
         unsafe { TTY_RX[h] = b; }
         TTY_HEAD.store(next, Ordering::Release);
     }
@@ -2673,6 +2837,7 @@ pub fn setsid() -> Result<u64, i32> {
     }
     cur.sid = cur.pid;
     cur.pgid = cur.pid;
+    cur.ctty = 0; // una sesión nueva comienza sin terminal de control
     Ok(cur.sid)
 }
 
@@ -3024,10 +3189,12 @@ pub fn process_create_into_args_auxv(
     proc.ppid = 0;
     proc.pgid = pid;
     proc.sid = pid;
+    proc.ctty = 0;
     proc.umask = 0o022;
     proc.sig_actions = [0usize; 65];
     proc.sig_flags = [0u32; 65];
     proc.sig_masks = [0u64; 65];
+    proc.sig_restorers = [0usize; 65];
     proc.sig_src = [types::SigOrigen::default(); 65];
     proc.sig_rt_cola = [(0u8, types::SigOrigen::default()); types::SIG_RT_COLA_MAX];
     proc.sig_rt_n = 0;
@@ -3256,7 +3423,12 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize) -> Option<u6
         while v < mem.mmap_base {
             if let Some((paddr, flags)) = paging::translate(parent.cr3, v) {
                 if flags & paging::USER != 0 {
-                    if let Ok(_child_page_layout) = Layout::from_size_align(PAGE_SIZE, PAGE_SIZE) {
+                    if crate::mem::shared_pages::contiene(paddr) {
+                        // [T-006] memfd MAP_SHARED se hereda como el MISMO marco,
+                        // no como una copia anónima ni como COW.
+                        let _ = crate::mem::frames::retain(paddr);
+                        let _ = paging::map_page(child_cr3, v, paddr, flags & paging::PTE_FLAGS_MASK);
+                    } else if let Ok(_child_page_layout) = Layout::from_size_align(PAGE_SIZE, PAGE_SIZE) {
                         let child_p = paging::asignar_marco_usuario().unwrap_or(0) as *mut u8; // [Fase B.4]
                         if !child_p.is_null() {
                             unsafe {
@@ -3316,6 +3488,7 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize) -> Option<u6
     let child = unsafe { &mut *guard.processes[slot].as_mut_ptr() };
 
     child.pid = child_pid;
+    crate::syscall::duplicar_shared_mmaps(parent.pid, child_pid);
     child.ppid = parent.pid;
     child.state = ProcessState::Ready;
     child.name = parent.name;
@@ -3349,10 +3522,12 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize) -> Option<u6
     child.egid = parent.egid;
     child.pgid = parent.pgid;
     child.sid = parent.sid;
+    child.ctty = parent.ctty;
     child.umask = parent.umask;
     child.sig_actions = parent.sig_actions;
     child.sig_flags = parent.sig_flags;
     child.sig_masks = parent.sig_masks;
+    child.sig_restorers = parent.sig_restorers;
     child.sig_src = parent.sig_src;
     child.sig_rt_n = 0; // las senales pendientes no se heredan (POSIX fork)
     child.sig_blocked = parent.sig_blocked;
@@ -3419,6 +3594,9 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize) -> Option<u6
                     if let Some(p) = ptab.pipes.get_mut(read_pipe as usize) { p.readers += 1; }
                     if let Some(p) = ptab.pipes.get_mut(write_pipe as usize) { p.writers += 1; }
                 }
+                FdType::Device(info) if info.dev_type == DeviceType::Drm => {
+                    crate::drivers::gpu::drm_device::retener_archivo(info.pos);
+                }
                 FdType::EventFd(id) => {
                     eventfd_retain(id);
                 }
@@ -3472,7 +3650,7 @@ pub fn set_current(pid: u64) -> Option<()> {
         }
         t
     };
-    if target.is_null() {
+    if target.is_null() || unsafe { (*target).retiro_reclamando } {
         drop(guard);
         return None;
     }
@@ -3597,6 +3775,50 @@ pub fn cpu_que_ejecuta(pid: u64) -> Option<usize> {
     None
 }
 
+// Disposable-image handshake at the real idle-AP dispatch boundary.
+#[cfg(portix_tlb_fault_test)]
+static DISPATCH_TEST_GROUP: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+#[cfg(portix_tlb_fault_test)]
+static DISPATCH_TEST_HELD: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+#[cfg(portix_tlb_fault_test)]
+static DISPATCH_TEST_RELEASE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+#[cfg(portix_tlb_fault_test)]
+static DISPATCH_TEST_LEADER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+#[cfg(portix_tlb_fault_test)]
+pub fn exec_test_dispatch_arm(leader: bool) -> i64 {
+    let cur = unsafe { current_raw() };
+    if cur.is_null() { return -3; }
+    DISPATCH_TEST_HELD.store(0, core::sync::atomic::Ordering::SeqCst);
+    DISPATCH_TEST_RELEASE.store(false, core::sync::atomic::Ordering::SeqCst);
+    let group = unsafe { if (*cur).es_hilo { (*cur).tgid } else { (*cur).pid } };
+    DISPATCH_TEST_LEADER.store(leader, core::sync::atomic::Ordering::SeqCst);
+    DISPATCH_TEST_GROUP.store(group, core::sync::atomic::Ordering::SeqCst);
+    0
+}
+#[cfg(portix_tlb_fault_test)]
+pub fn exec_test_dispatch_held() -> u64 {
+    DISPATCH_TEST_HELD.load(core::sync::atomic::Ordering::SeqCst)
+}
+#[cfg(portix_tlb_fault_test)]
+pub unsafe fn exec_test_dispatch_pause(next: *mut Process) {
+    use core::sync::atomic::Ordering::SeqCst;
+    let group = DISPATCH_TEST_GROUP.load(SeqCst);
+    let eligible = if DISPATCH_TEST_LEADER.load(SeqCst) {
+        !(*next).es_hilo && (*next).pid == group
+    } else { (*next).es_hilo && (*next).tgid == group };
+    if group == 0 || !eligible { return; }
+    if DISPATCH_TEST_GROUP.compare_exchange(group, 0, SeqCst, SeqCst).is_err() { return; }
+    assert!(!crate::arch::bkl::soy_dueno(), "dispatch hook must not hold BKL");
+    assert_eq!(crate::arch::percpu::pid_actual(), 0);
+    assert_eq!((*next).en_cpu as usize, crate::arch::percpu::indice_actual());
+    DISPATCH_TEST_HELD.store((*next).pid, SeqCst);
+    let t0 = crate::time::pit::ticks();
+    while !DISPATCH_TEST_RELEASE.load(SeqCst) {
+        assert!(crate::time::pit::ticks().wrapping_sub(t0) < 500, "dispatch test handshake timed out");
+        core::hint::spin_loop();
+    }
+}
+
 /// [T-025 E3d] Termina el hilo `t` del grupo que muere. Si `t` está ejecutándose
 /// en otra CPU no se puede desmontar desde aquí (su kernel stack y su contexto
 /// están en uso allí): se le deja SIGKILL pendiente y se le avisa con una IPI;
@@ -3604,53 +3826,83 @@ pub fn cpu_que_ejecuta(pid: u64) -> Option<usize> {
 /// normal de señales. Si no corre en ninguna CPU, su contexto está guardado y
 /// se desmonta aquí mismo. Devuelve `true` si se desmontó ya.
 pub fn terminar_hilo_del_grupo(t: u64, code: i32) -> bool {
+    // BKL pins identity until process_exit consumes the retirement claim.
+    // PROCESS_TABLE makes the claim atomic against pick_next_ready.
+    assert!(crate::arch::bkl::soy_dueno(), "thread retirement requires BKL");
     crate::syscall::futex::retirar(t);
-    // Un hilo que ya salió por sí mismo (Zombie) sólo está recorriendo el
-    // trampolín de salida en su CPU: su pila ya es de esa CPU (diferida) y no
-    // posee tablas; se recoge aquí sin más.
-    let zombi = with_process(t, |p| p.state == ProcessState::Zombie).unwrap_or(false);
-    if zombi { process_exit(t, code); return true; }
-    if let Some(cpu) = cpu_que_ejecuta(t) {
-        {
-            let guard = PROCESS_TABLE.lock();
-            for p in &guard.processes {
-                let pp = p.as_ptr() as *mut Process;
-                unsafe {
-                    if (*pp).pid == t && (*pp).state != ProcessState::Dead {
-                        (*pp).sig_pending |= 1u64 << (crate::process::signals::SIGKILL as u64);
-                        (*pp).exit_code = code;
-                        // [T-005b, defecto 32] El grupo YA lo está cerrando quien llama
-                        // (exit_group o señal fatal en otra CPU): este hilo muere SOLO.
-                        // Sin esto, su SIGKILL entraba en `terminate_current` →
-                        // `matar_grupo_por_senal` → segundo `cerrar_lider_dormido` del
-                        // mismo líder en paralelo con el primero: las dos CPUs quedaban
-                        // "dentro" de exit_group para siempre (rustc al terminar, tras
-                        // enlazar con éxito: hilo principal en la CPU 0, hilo ctrl-c en la 1).
-                        (*pp).salir_solo = true;
-                        break;
-                    }
-                }
+    let cpu = {
+        let guard = PROCESS_TABLE.lock();
+        let mut target: *mut Process = core::ptr::null_mut();
+        for slot in &guard.processes {
+            let p = slot.as_ptr() as *mut Process;
+            unsafe { if (*p).pid == t && (*p).state != ProcessState::Dead {
+                target = p;
+                break;
+            } }
+        }
+        if target.is_null() { return true; }
+        unsafe {
+            let p = &mut *target;
+            // Zombie acknowledgement follows CR3 switch + stack deferral in
+            // process_exit_trampoline. A lingering published PID is harmless
+            // only after that handoff; do not infer this from Zombie alone.
+            let zombi_quieto = p.state == ProcessState::Zombie
+                && p.en_cpu == types::SIN_CPU && p.kernel_stack_base == 0;
+            let owner = if p.en_cpu != types::SIN_CPU {
+                Some(p.en_cpu as usize)
+            } else if zombi_quieto { None } else { cpu_que_ejecuta(t) };
+            if owner.is_some() {
+                p.sig_pending |= 1u64 << (signals::SIGKILL as u64);
+                p.exit_code = code;
+                p.salir_solo = true;
+            } else {
+                // Signals/wakeups may change state; the independent exclusion
+                // remains set until alloc_slot_and_pid resets a dead slot.
+                p.retiro_reclamando = true;
             }
+            owner
+        }
+    };
+    if let Some(cpu) = cpu {
+        #[cfg(portix_tlb_fault_test)]
+        if DISPATCH_TEST_HELD.load(core::sync::atomic::Ordering::SeqCst) == t {
+            assert_ne!(crate::arch::percpu::por_indice(cpu).pid_actual.load(core::sync::atomic::Ordering::SeqCst), t);
+            {
+                let guard = PROCESS_TABLE.lock();
+                let p = guard.processes.iter().find_map(|slot| {
+                    let p = unsafe { &*slot.as_ptr() };
+                    if p.pid == t { Some(p) } else { None }
+                }).expect("reserved thread was detached");
+                assert_eq!(p.en_cpu as usize, cpu);
+                assert!(p.kernel_stack_base != 0 && !p.retiro_reclamando);
+                assert!(p.salir_solo && p.sig_pending & (1u64 << signals::SIGKILL) != 0);
+            }
+            serial::write_str("[T033-DISPATCH-RETIRE] reserved=1 pid_unpublished=1 stack_owned=1 signal=1\n");
+            DISPATCH_TEST_RELEASE.store(true, core::sync::atomic::Ordering::SeqCst);
         }
         let apic = crate::arch::smp::apic_id_de(cpu);
         if apic != u32::MAX { let _ = crate::arch::smp::send_ipi(apic as u8, crate::arch::smp::IPI_VECTOR_RESCHEDULE); }
         serial::write_str("[T-005] hilo tid=");
         serial::write_usize(t as usize);
-        serial::write_str(" corre en la cpu ");
+        serial::write_str(" reservado/en ejecucion en cpu ");
         serial::write_usize(cpu);
         serial::write_str(": SIGKILL pendiente, lo termina su CPU\n");
         false
     } else {
+        // Never clean resources while holding the table spinlock.
         process_exit(t, code);
         true
     }
 }
 
+// A retirement claim excludes future dispatch; a zero stack base records
+// transfer to the owning CPU's deferred-stack slot. Neither overrides a CPU.
+fn salida_tiene_handoff(en_cpu: u8, pila: usize, retiro: bool) -> bool {
+    en_cpu == types::SIN_CPU && (retiro || pila == 0)
+}
+
 pub fn process_exit(pid: u64, code: i32) {
-    // [CIERRE B-3] El perfil del profiler no debe sobrevivir al proceso
-    // (antes `devsuite::forget_process` nunca se invocaba y los PIDs
-    // reciclados heredaban muestras ajenas).
-    crate::system::devsuite::forget_process(pid);
+    assert!(crate::arch::bkl::soy_dueno(), "process_exit requires BKL");
     let guard = PROCESS_TABLE.lock();
     let mut huerfanos_parados = [0u64; 8];
     let (es_hilo, cr3, ks_base, us_phys, end_break, mmap_end, slot, image_end_fin) = {
@@ -3674,6 +3926,16 @@ pub fn process_exit(pid: u64, code: i32) {
             return;
         }
         unsafe {
+            assert!(salida_tiene_handoff((*ptr).en_cpu, (*ptr).kernel_stack_base, (*ptr).retiro_reclamando),
+                "process_exit without exclusive retirement or stack handoff");
+            let rsp: usize;
+            core::arch::asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack, preserves_flags));
+            let base = (*ptr).kernel_stack_base;
+            assert!(base == 0 || !base.checked_add(KERNEL_STACK_SIZE)
+                .map_or(true, |end| rsp >= base && rsp < end),
+                "process_exit would release its active kernel stack");
+        }
+        unsafe {
             serial::write_str("PROC: exit PID=");
             serial::write_usize(pid as usize);
             serial::write_str(" name='");
@@ -3695,6 +3957,11 @@ pub fn process_exit(pid: u64, code: i32) {
             }
             serial::write_str("\n");
 
+            // Capturar el tipo antes de limpiar la ranura: un hilo no posee
+            // el CR3, la pila de usuario ni la imagen del líder. Leer es_hilo
+            // después de ponerlo a false lo enviaba por la ruta de proceso
+            // líder y liberaba esos recursos compartidos una segunda vez.
+            let es_hilo_val = (*ptr).es_hilo;
             let cr3_val = (*ptr).cr3;
             let ks_val = (*ptr).kernel_stack_base;
             let us_val = (*ptr).user_stack_phys;
@@ -3736,10 +4003,12 @@ pub fn process_exit(pid: u64, code: i32) {
             (*ptr).pid = 0;
             (*ptr).pgid = 0;
             (*ptr).sid = 0;
+            (*ptr).ctty = 0;
             (*ptr).umask = 0o022;
             (*ptr).sig_actions = [0usize; 65];
             (*ptr).sig_flags = [0u32; 65];
             (*ptr).sig_masks = [0u64; 65];
+            (*ptr).sig_restorers = [0usize; 65];
             (*ptr).sig_src = [types::SigOrigen::default(); 65];
             (*ptr).sig_rt_n = 0;
             (*ptr).sig_blocked = 0;
@@ -3757,10 +4026,14 @@ pub fn process_exit(pid: u64, code: i32) {
             (*ptr).clear_child_tid = 0;
             (*ptr).lider_salio = false;
 
-            ((*ptr).es_hilo, cr3_val, ks_val, us_val, end_break, mmap_end, sl, image_end_val)
+            (es_hilo_val, cr3_val, ks_val, us_val, end_break, mmap_end, sl, image_end_val)
         }
     };
     drop(guard);
+    // Profiling cleanup only after the handoff contract has been validated,
+    // and outside PROCESS_TABLE to avoid adding a nested lock order.
+    crate::system::devsuite::forget_process(pid);
+
 
     for &h in huerfanos_parados.iter() {
         if h != 0 {
@@ -3798,10 +4071,6 @@ pub fn process_exit(pid: u64, code: i32) {
         unsafe { alloc::alloc::dealloc(ks_base as *mut u8, layout); }
     }
 
-    if us_phys != 0 {
-        // [Fase B.4] la pila vuelve a su dueño real (asignador de marcos o montículo)
-        paging::liberar_marcos_usuario_contiguos(us_phys, USER_STACK_SIZE / PAGE_SIZE);
-    }
 
     // [FRENTE C] Si el espacio de direcciones que muere es el que está cargado
     // en CR3 (proceso sin padre que reaprovechar, p. ej. lanzado con `run`),
@@ -3844,6 +4113,10 @@ pub fn process_exit(pid: u64, code: i32) {
         }
     }
     if cr3_liberable {
+        // Ante timeout se conserva TODO el mm, incluida su pila de usuario.
+        if us_phys != 0 {
+            paging::liberar_marcos_usuario_contiguos(us_phys, USER_STACK_SIZE / PAGE_SIZE);
+        }
         if end_break > PROGRAM_BREAK_BASE {
             paging::free_user_heap_pages(cr3, PROGRAM_BREAK_BASE, end_break);
         }
@@ -3883,6 +4156,9 @@ pub fn fd_clone_entry(entry: &FdEntry) -> FdEntry {
             if let Some(p) = ptab.pipes.get_mut(write_pipe as usize) {
                 p.writers += 1;
             }
+        }
+        FdType::Device(info) if info.dev_type == DeviceType::Drm => {
+            crate::drivers::gpu::drm_device::retener_archivo(info.pos);
         }
         FdType::EventFd(id) => {
             eventfd_retain(id);
@@ -4006,10 +4282,22 @@ pub fn tids_del_grupo(tgid: u64, excepto: u64, salida: &mut [u64; 64]) -> usize 
 /// la libc, TLS propio (`FS_BASE = tls`), kernel stack propio. Devuelve el
 /// tid. El hilo arranca en la instrucción siguiente al `syscall` con RAX=0.
 pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64) -> Option<u64> {
+    // BKL spans this check through publication: an exec claim cannot enter
+    // between checking the group token and making the new thread Ready.
+    assert!(crate::arch::bkl::soy_dueno(), "clone thread requires BKL");
     let parent_ptr = unsafe { current_raw() };
     if parent_ptr.is_null() || child_stack == 0 { return None; }
     let parent = unsafe { &*parent_ptr };
     let lider = unsafe { &*lider_raw(parent_ptr) };
+
+    {
+        let _tabla_exec = PROCESS_TABLE.lock();
+        if lider.exec_transaccion != 0 {
+            #[cfg(portix_tlb_fault_test)]
+            EXEC_TEST_RECHAZADO.store(true, core::sync::atomic::Ordering::SeqCst);
+            return None; // sys_clone/clone3 translate this to EAGAIN
+        }
+    }
 
     let (slot, tid) = alloc_slot_and_pid()?;
 
@@ -4078,10 +4366,12 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64) -> Op
     child.egid = parent.egid;
     child.pgid = parent.pgid;
     child.sid = parent.sid;
+    child.ctty = parent.ctty;
     child.umask = parent.umask;
     child.sig_actions = parent.sig_actions;   // CLONE_SIGHAND: misma disposición
     child.sig_flags = parent.sig_flags;
     child.sig_masks = parent.sig_masks;
+    child.sig_restorers = parent.sig_restorers;
     child.sig_src = parent.sig_src;
     child.sig_rt_n = 0;
     child.sig_blocked = parent.sig_blocked;
@@ -4137,61 +4427,64 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64) -> Op
     Some(tid)
 }
 
-/// [T-005] Cierra el proceso cuyo líder es `l` desde el contexto de otro hilo
-/// (el último en morir, o el que recibió una señal fatal): cierra sus
-/// descriptores, lo deja zombi y avisa al padre con SIGCHLD; si no tiene
-/// padre lo libera ya (conmutando antes al espacio maestro del núcleo, porque
-/// el hilo llamador aún corre sobre ese CR3).
-pub fn cerrar_lider_dormido(l: &mut Process, code: i32, term_signal: u8) {
-    if l.ppid == 0 && !crate::arch::smp::is_bsp() {
-        // [T-025 E3d] Proceso lanzado por la consola (`run`) y el hilo que
-        // cierra el grupo corre en un AP: la continuación de consola
-        // (`ring3_ret_addr`, pila `__stack_top`) sólo existe en el BSP; heredarla
-        // aquí hacía que el AP saltara al llamador del BSP con RSP sobre
-        // `__stack_top` (#UD RIP=3 tras `exit_group` de la JVM). Se deja al líder
-        // con el código, SIGKILL pendiente y `Ready`: sólo el BSP puede elegirlo
-        // (tiene continuación de consola) y lo termina él, volviendo a la consola.
-        crate::syscall::futex::retirar(l.pid);
-        l.lider_salio = true;
-        l.exit_code = code;
-        l.term_signal = term_signal;
-        // El SIGKILL sólo despierta al líder para completar un cierre ya
-        // decidido; no debe iniciar otro cierre ni reemplazar el estado.
-        l.salir_solo = true;
-        l.sig_pending |= 1u64 << (signals::SIGKILL as u64);
-        if l.state == ProcessState::Blocked { l.state = ProcessState::Ready; l.sleep_until = 0; }
-        serial::write_str("[T-005] lider de consola cerrado desde un AP: lo termina el BSP (PID ");
-        serial::write_usize(l.pid as usize);
-        serial::write_str(")\n");
-        return;
-    }
-    for i in 0..MAX_FDS { fd_close(l, i); }
-    l.exit_code = code;
-    l.term_signal = term_signal;
-    l.lider_salio = false;
-    if l.ppid != 0 {
-        l.state = ProcessState::Zombie;
-        if let Some(pp) = process_by_pid(l.ppid) {
-            pp.sig_pending |= 1u64 << 17;
-            signals::note_sigchld();
-            if pp.state == ProcessState::Blocked { pp.state = ProcessState::Ready; }
-        }
-    } else {
-        // Proceso lanzado desde la consola del núcleo (`run`): la vuelta al
-        // llamador la guarda el líder; el hilo que cierra el grupo la hereda
-        // para que `process_exit_trampoline` devuelva el control a la consola.
-        unsafe {
-            let cur = current_raw();
-            if !cur.is_null() && (*cur).es_hilo && (*cur).ring3_ret_addr == 0 {
-                (*cur).ring3_ret_addr = l.ring3_ret_addr;
-                (*cur).ring3_ret_rsp = l.ring3_ret_rsp;
+/// Request leader closure by identity. Never publish a remote Zombie: only
+/// the leader's own trampoline may hand off its stack/CR3 and notify parent.
+pub fn solicitar_cierre_lider(pid: u64, code: i32, term_signal: u8) {
+    assert!(crate::arch::bkl::soy_dueno(), "leader closure requires BKL");
+    let cpu = {
+        let guard = PROCESS_TABLE.lock();
+        let mut owner = None;
+        let mut found = false;
+        for slot in &guard.processes {
+            let p = slot.as_ptr() as *mut Process;
+            unsafe {
+                if (*p).pid != pid || (*p).state == ProcessState::Dead { continue; }
+                if (*p).es_hilo || (*p).state == ProcessState::Zombie || (*p).retiro_reclamando { return; }
+                (*p).lider_salio = true;
+                (*p).exit_code = code;
+                (*p).term_signal = term_signal;
+                (*p).salir_solo = true;
+                (*p).sig_pending |= 1u64 << (signals::SIGKILL as u64);
+                if matches!((*p).state, ProcessState::Blocked | ProcessState::Stopped) {
+                    (*p).state = ProcessState::Ready;
+                    (*p).sleep_until = 0;
+                }
+                owner = if (*p).en_cpu != types::SIN_CPU {
+                    Some((*p).en_cpu as usize)
+                } else { cpu_que_ejecuta(pid) };
+                found = true;
+                break;
             }
         }
-        let pid = l.pid;
-        let maestro = paging::KERNEL_CR3.load(core::sync::atomic::Ordering::SeqCst);
-        if maestro != 0 { paging::write_cr3(maestro); }
-        process_exit(pid, code);
+        if !found { return; }
+        owner
+    };
+    crate::syscall::futex::retirar(pid);
+    if let Some(cpu) = cpu {
+        #[cfg(portix_tlb_fault_test)]
+        if DISPATCH_TEST_LEADER.load(core::sync::atomic::Ordering::SeqCst)
+            && DISPATCH_TEST_HELD.load(core::sync::atomic::Ordering::SeqCst) == pid {
+            assert_ne!(crate::arch::percpu::por_indice(cpu).pid_actual.load(core::sync::atomic::Ordering::SeqCst), pid);
+            {
+                let guard = PROCESS_TABLE.lock();
+                let p = guard.processes.iter().find_map(|slot| {
+                    let p = unsafe { &*slot.as_ptr() };
+                    if p.pid == pid { Some(p) } else { None }
+                }).expect("leader detached before own handoff");
+                assert!(!p.es_hilo && p.ppid != 0 && p.state != ProcessState::Zombie);
+                assert_eq!(p.en_cpu as usize, cpu);
+                assert!(p.kernel_stack_base != 0 && !p.retiro_reclamando);
+                assert!(p.salir_solo && p.lider_salio && p.term_signal == term_signal);
+                assert!(p.sig_pending & (1u64 << signals::SIGKILL) != 0);
+            }
+            serial::write_str("[T033-LEADER-DISPATCH] reserved=1 pid_unpublished=1 zombie=0 stack_owned=1 signal=1\n");
+            DISPATCH_TEST_RELEASE.store(true, core::sync::atomic::Ordering::SeqCst);
+        }
+        let apic = crate::arch::smp::apic_id_de(cpu);
+        if apic != u32::MAX { let _ = crate::arch::smp::send_ipi(apic as u8, crate::arch::smp::IPI_VECTOR_RESCHEDULE); }
     }
+    // Unowned leaders remain schedulable. Console eligibility already confines
+    // their continuation to BSP; children can resume on an eligible CPU.
 }
 
 /// [T-017] Espera, con el cerrojo grande suelto e IF=1, a que `cond` sea
@@ -4212,34 +4505,170 @@ fn esperar_sin_cgn(max_ticks: u64, mut cond: impl FnMut() -> bool) -> bool {
     ok || cond()
 }
 
-/// [T-017] `execve(2)` llamado desde un hilo secundario. Linux: el hilo que
-/// llama pasa a ser el líder del grupo (conserva el PID del proceso) y todos
-/// los demás hilos, el líder incluido, desaparecen. Aquí:
-///  1. se terminan los demás hilos secundarios y se espera a que las CPUs que
-///     los ejecutaban los suelten (tras esto nadie más usa el CR3 antiguo);
-///  2. el llamador toma la identidad del líder: PID, parentesco, grupos,
-///     credenciales, cwd, descriptores, pila de usuario, extensión del
-///     montículo/mmap y la continuación de consola (`ring3_ret_addr`);
-///  3. la ranura del líder antiguo pasa a ser un hilo con el tid viejo y se
-///     termina como tal (sólo libera su pila de kernel).
-/// Devuelve `Ok(true)` si el llamador era un hilo (ya convertido en líder),
-/// `Ok(false)` si no lo era, y `Err(errno)` si no se pudo (el líder sigue
-/// ejecutando en otra CPU tras 2 s: `EAGAIN`).
-pub fn execve_desde_hilo() -> Result<bool, i64> {
-    let cur = unsafe { current_raw() };
-    if cur.is_null() || unsafe { !(*cur).es_hilo } { return Ok(false); }
-    let (tid, tgid) = unsafe { ((*cur).pid, (*cur).tgid) };
-    // El líder no puede estar en una CPU (en Ring 3 o en su bucle "espera al
-    // último"): se le deja SIGKILL pendiente y se espera a que su CPU lo suelte.
-    if crate::arch::percpu::pid_en_otra_cpu(tgid) {
-        if let Some(l) = process_by_pid(tgid) { l.salir_solo = true; }
-        terminar_hilo_del_grupo(tgid, 0);
-        let fuera = esperar_sin_cgn(200, || !crate::arch::percpu::pid_en_otra_cpu(tgid));
-        if !fuera {
-            serial::write_str("[T-017] execve desde hilo: el lider sigue en otra CPU tras 2 s (EAGAIN)\n");
-            return Err(-11);
+static EXEC_TOKEN: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
+
+// This guard stores a unique value, never a pointer to a reusable Process slot.
+pub struct ExecTransaccion { token: u64 }
+impl ExecTransaccion { pub fn token(&self) -> u64 { self.token } }
+impl Drop for ExecTransaccion {
+    fn drop(&mut self) {
+        let guard = PROCESS_TABLE.lock();
+        for slot in &guard.processes {
+            let p = slot.as_ptr() as *mut Process;
+            unsafe { if (*p).exec_transaccion == self.token { (*p).exec_transaccion = 0; } }
         }
     }
+}
+
+pub fn iniciar_exec() -> Result<ExecTransaccion, i64> {
+    let guard = PROCESS_TABLE.lock();
+    let pid = crate::arch::percpu::pid_actual();
+    let mut grupo = 0;
+    for slot in &guard.processes {
+        let p = unsafe { &*slot.as_ptr() };
+        if p.pid == pid && p.state != ProcessState::Dead {
+            grupo = if p.es_hilo { p.tgid } else { p.pid }; break;
+        }
+    }
+    if grupo == 0 { return Err(-3); }
+    for slot in &guard.processes {
+        let p = slot.as_ptr() as *mut Process;
+        unsafe { if (*p).pid == grupo && !(*p).es_hilo && (*p).state != ProcessState::Dead {
+            if (*p).exec_transaccion != 0 {
+                #[cfg(portix_tlb_fault_test)]
+                EXEC_TEST_RECHAZADO.store(true, core::sync::atomic::Ordering::SeqCst);
+                return Err(-11);
+            }
+            let token = EXEC_TOKEN.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+            assert!(token != 0, "exec transaction token exhausted");
+            (*p).exec_transaccion = token;
+            return Ok(ExecTransaccion { token });
+        } }
+    }
+    Err(-3)
+}
+
+#[cfg(portix_tlb_fault_test)]
+static EXEC_TEST_RECHAZADO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+#[cfg(portix_tlb_fault_test)]
+pub fn exec_test_retener_propiedad() -> i64 {
+    let _owner = match iniciar_exec() { Ok(g) => g, Err(e) => return e };
+    EXEC_TEST_RECHAZADO.store(false, core::sync::atomic::Ordering::SeqCst);
+    if esperar_sin_cgn(200, || EXEC_TEST_RECHAZADO.load(core::sync::atomic::Ordering::SeqCst)) { 0 } else { -11 }
+}
+#[cfg(portix_tlb_fault_test)]
+pub fn exec_test_propiedad_ocupada() -> bool {
+    let cur = unsafe { current_raw() };
+    let l = lider_raw(cur);
+    if l.is_null() { return false; }
+    let _guard = PROCESS_TABLE.lock();
+    unsafe { (*l).exec_transaccion != 0 }
+}
+
+#[cfg(portix_tlb_fault_test)]
+static EXEC_TEST_SIN_ACUSE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+#[cfg(portix_tlb_fault_test)]
+pub fn exec_test_sin_acuse() { EXEC_TEST_SIN_ACUSE.store(true, core::sync::atomic::Ordering::SeqCst); }
+
+pub fn exec_retiro_permitido() -> bool {
+    #[cfg(portix_tlb_fault_test)]
+    if EXEC_TEST_SIN_ACUSE.load(core::sync::atomic::Ordering::SeqCst) { return false; }
+    true
+}
+
+// PROCESS_TABLE excludes scheduler selection while observing/parking an
+// inactive leader. An active one acknowledges in the exit trampoline.
+fn exec_lider_acusado(tgid: u64, token: u64) -> bool {
+    let guard = PROCESS_TABLE.lock();
+    for slot in &guard.processes {
+        let p = slot.as_ptr() as *mut Process;
+        unsafe {
+            if (*p).pid != tgid { continue; }
+            if (*p).exec_transaccion != token { return false; }
+            if !(*p).exec_estacionado && (*p).exec_retirando
+                && (*p).en_cpu == types::SIN_CPU
+                && !crate::arch::percpu::pid_en_otra_cpu(tgid)
+                && exec_retiro_permitido() {
+                (*p).exec_estacionado = true;
+                (*p).state = ProcessState::Blocked;
+                (*p).sleep_until = 0;
+            }
+            return (*p).exec_estacionado && !crate::arch::percpu::pid_en_otra_cpu(tgid);
+        }
+    }
+    false
+}
+
+fn exec_solicitar_retiro_lider(tgid: u64, token: u64) -> Result<(), i64> {
+    // Caller holds BKL. No SIGKILL, exit status, fds or user context changed.
+    {
+        let guard = PROCESS_TABLE.lock();
+        let mut found = false;
+        for slot in &guard.processes {
+            let l = slot.as_ptr() as *mut Process;
+            unsafe { if (*l).pid == tgid {
+                if (*l).exec_transaccion != token { return Err(-11); }
+                (*l).exec_retirando = true;
+                found = true;
+                break;
+            } }
+        }
+        if !found { return Err(-3); }
+    }
+    if let Some(cpu) = cpu_que_ejecuta(tgid) {
+        let apic = crate::arch::smp::apic_id_de(cpu);
+        if apic != u32::MAX { let _ = crate::arch::smp::send_ipi(apic as u8, crate::arch::smp::IPI_VECTOR_RESCHEDULE); }
+    }
+    let observado = esperar_sin_cgn(200, || exec_lider_acusado(tgid, token));
+    // Do not rely on the wait helper's cached success: verify token and ack
+    // again after reacquiring BKL, before the identity is adopted.
+    let ok = observado && exec_lider_acusado(tgid, token);
+    // BKL has been reacquired: deliver_pending rechecks the request under BKL
+    // before entering the irreversible trampoline. A cancelled request cannot
+    // produce a late acknowledgement/park after returning EAGAIN.
+    if !ok {
+        let guard = PROCESS_TABLE.lock();
+        for slot in &guard.processes {
+            let l = slot.as_ptr() as *mut Process;
+            unsafe { if (*l).pid == tgid {
+                assert!((*l).exec_transaccion == token, "exec cancellation by non-owner");
+                assert!(!(*l).exec_estacionado, "exec cancellation after acknowledgement");
+                (*l).exec_retirando = false;
+                break;
+            } }
+        }
+    }
+    #[cfg(portix_tlb_fault_test)]
+    EXEC_TEST_SIN_ACUSE.store(false, core::sync::atomic::Ordering::SeqCst);
+    if ok { Ok(()) } else {
+        serial::write_str("[EXEC] leader retirement cancelled before acknowledgement\n");
+        Err(-11)
+    }
+}
+
+/// Retire siblings before exec. A secondary caller requests cancellable,
+/// cooperative leader retirement only after all fallible sibling waits.
+/// Before acknowledgement timeout returns EAGAIN without parking the leader;
+/// after acknowledgement identity transfer completes without another errno.
+/// Returns whether the caller adopted the leader identity.
+pub fn execve_desde_hilo(token: u64) -> Result<bool, i64> {
+    let cur = unsafe { current_raw() };
+    if cur.is_null() { return Err(-3); }
+    if unsafe { !(*cur).es_hilo } {
+        // El líder también debe retirar a sus hermanos antes de publicar el
+        // nuevo mm. Los Ready se desmontan bajo BKL; los Running reciben
+        // SIGKILL y se espera su salida, no sólo una instantánea de CR3.
+        let (pid, cr3) = unsafe { ((*cur).pid, (*cur).cr3) };
+        let mut tids = [0u64; 64];
+        let n = tids_del_grupo(pid, pid, &mut tids);
+        for &t in tids.iter().take(n) { terminar_hilo_del_grupo(t, 0); }
+        if !esperar_sin_cgn(200, || hilos_del_grupo(pid, pid) == 0
+            && !crate::arch::percpu::cr3_en_otra_cpu(cr3)) {
+            return Err(-11);
+        }
+        return Ok(false);
+    }
+    let (tid, tgid) = unsafe { ((*cur).pid, (*cur).tgid) };
     // 1. Los demás hilos secundarios.
     let mut tids = [0u64; 64];
     let n = tids_del_grupo(tgid, tid, &mut tids);
@@ -4252,15 +4681,23 @@ pub fn execve_desde_hilo() -> Result<bool, i64> {
         serial::write_str("[T-017] execve desde hilo: quedan hilos vivos tras 2 s (EAGAIN)\n");
         return Err(-11);
     }
+    // No fallible sibling waits remain after this cancellable request. Once
+    // acknowledged, complete identity transfer; any lingering old CR3 from
+    // exited siblings is handled by sys_execve's post-switch retention barrier.
+    exec_solicitar_retiro_lider(tgid, token)?;
     // 2. Intercambio de identidad con el líder.
     crate::syscall::futex::retirar(tgid); // el líder dormía en un futex bajo su pid
     let l = lider_raw(cur);
+    let tabla_identidad = PROCESS_TABLE.lock();
     unsafe {
         if l != cur && !l.is_null() {
+            assert!((*l).pid == tgid && (*l).exec_transaccion == token, "exec identity owner changed");
             let lp = &mut *l;
             let cp = &mut *cur;
+            cp.exec_transaccion = lp.exec_transaccion;
+            lp.exec_transaccion = 0;
             cp.ppid = lp.ppid; lp.ppid = 0;
-            cp.pgid = lp.pgid; cp.sid = lp.sid;
+            cp.pgid = lp.pgid; cp.sid = lp.sid; cp.ctty = lp.ctty;
             cp.uid = lp.uid; cp.gid = lp.gid; cp.euid = lp.euid; cp.egid = lp.egid;
             cp.suid = lp.suid; cp.sgid = lp.sgid; cp.umask = lp.umask;
             cp.groups = lp.groups; cp.ngroups = lp.ngroups;
@@ -4280,6 +4717,10 @@ pub fn execve_desde_hilo() -> Result<bool, i64> {
             cp.ptrace_traced = lp.ptrace_traced; cp.ptrace_tracer = lp.ptrace_tracer;
             cp.registered_ports = lp.registered_ports; cp.registered_port_count = lp.registered_port_count;
             // El líder antiguo pasa a ser un hilo cualquiera con el tid viejo.
+            lp.exec_retirando = false;
+            // Keep the old slot ineligible until process_exit removes its PID;
+            // an alarm/signal wake must not revive its abandoned user frame.
+            lp.exec_estacionado = true;
             lp.pid = tid; lp.es_hilo = true; lp.tgid = tgid; lp.lider_salio = false;
             lp.clear_child_tid = 0; lp.sig_pending = 0;
             if lp.state == ProcessState::Running { lp.state = ProcessState::Ready; }
@@ -4287,10 +4728,13 @@ pub fn execve_desde_hilo() -> Result<bool, i64> {
         (*cur).pid = tgid;
         (*cur).tgid = tgid;
         (*cur).es_hilo = false;
+        (*cur).exec_retirando = false;
+        (*cur).exec_estacionado = false;
         (*cur).lider_salio = false;
         (*cur).clear_child_tid = 0;
         crate::arch::percpu::fijar_pid_actual(tgid);
     }
+    drop(tabla_identidad);
     crate::syscall::futex::retirar(tid);
     // 3. La ranura del líder antiguo (ahora hilo `tid`) se termina.
     if l != cur && !l.is_null() {
@@ -4321,9 +4765,7 @@ pub fn matar_grupo_por_senal(pid: u64, code: i32, term_signal: u8) -> usize {
         terminar_hilo_del_grupo(t, code); // [E3d] los que corren en otra CPU mueren allí
     }
     if es_hilo {
-        if let Some(l) = process_by_pid(tgid) {
-            cerrar_lider_dormido(l, code, term_signal);
-        }
+        solicitar_cierre_lider(tgid, code, term_signal);
     }
     if n > 0 || es_hilo {
         serial::write_str("[T-005] senal fatal en el grupo ");
@@ -4397,6 +4839,9 @@ pub fn fd_entry_release(entry: FdEntry) {
         FdType::SocketPairEnd { read_pipe, write_pipe } => {
             pipe_close_reader(read_pipe);
             pipe_close_writer(write_pipe);
+        }
+        FdType::Device(info) if info.dev_type == DeviceType::Drm => {
+            crate::drivers::gpu::drm_device::cerrar_archivo(info.pos);
         }
         FdType::EventFd(id) => {
             eventfd_close(id);

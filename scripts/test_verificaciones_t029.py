@@ -82,6 +82,8 @@ class ProcesoExterno(unittest.TestCase):
     def test_series_reales_previas(self):
         for letra in "bcde":
             p = ROOT / "docs" / "evidencias" / "b203" / f"serie_suite113{letra}.log.gz"
+            if not p.is_file():
+                continue  # evidencia retirada a petición del usuario
             with gzip.open(p, "rt", encoding="utf8", errors="replace") as f:
                 texto = f.read()
             with self.subTest(serie=letra):

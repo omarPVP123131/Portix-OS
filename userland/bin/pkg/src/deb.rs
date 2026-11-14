@@ -36,6 +36,8 @@ const CLAVES: &[&str] = &["/etc/pkg/deb-keys/debian-archive-13.asc"];
 
 #[derive(Clone, Default)]
 pub struct Paquete { pub nombre: String, pub version: String, pub fichero: String, pub tamano: usize, pub sha256: String, pub deps: Vec<String>,
+    /// `Installed-Size:` del índice, convertido de KiB a bytes para T-021.
+    pub instalado: u64,
     /// Nombres virtuales que este paquete `Provides:` (p. ej. mawk → awk) y su `Priority:` (para elegir proveedor).
     pub provee: Vec<String>, pub prioridad: u8 }
 
@@ -124,7 +126,7 @@ fn buscar(buscados: &BTreeSet<String>) -> Result<BTreeMap<String, Paquete>, Stri
     let mut actual: Option<Paquete> = None; // estrofa en curso si su Package: interesa
     let mut total = 0usize;
     {
-        let mut procesar_linea = |l: &[u8], actual: &mut Option<Paquete>, encontrados: &mut BTreeMap<String, Paquete>, total: &mut usize| {
+        let procesar_linea = |l: &[u8], actual: &mut Option<Paquete>, encontrados: &mut BTreeMap<String, Paquete>, total: &mut usize| {
             if l.is_empty() {
                 if let Some(p) = actual.take() {
                     if buscados.contains(&p.nombre) { encontrados.insert(p.nombre.clone(), p); }
@@ -156,6 +158,9 @@ fn buscar(buscados: &BTreeSet<String>) -> Result<BTreeMap<String, Paquete>, Stri
             else if let Some(v) = texto.strip_prefix("Version: ") { p.version = v.trim().to_string(); }
             else if let Some(v) = texto.strip_prefix("Filename: ") { p.fichero = v.trim().to_string(); }
             else if let Some(v) = texto.strip_prefix("Size: ") { p.tamano = v.trim().parse().unwrap_or(0); }
+            else if let Some(v) = texto.strip_prefix("Installed-Size: ") {
+                p.instalado = v.trim().parse::<u64>().unwrap_or(0).checked_mul(1024).unwrap_or(u64::MAX);
+            }
             else if let Some(v) = texto.strip_prefix("SHA256: ") { p.sha256 = v.trim().to_string(); }
             else if let Some(v) = texto.strip_prefix("Depends: ").or_else(|| texto.strip_prefix("Pre-Depends: ")) {
                 for c in v.split(',') { let n = nombre_dep(c); if !n.is_empty() && !p.deps.contains(&n) { p.deps.push(n); } }
@@ -186,7 +191,12 @@ fn instalados() -> Vec<(String, String)> {
 pub fn esta_instalado(n: &str) -> bool { instalados().iter().any(|(a, _)| a == n) }
 
 /// Resuelve dependencias por pasadas sobre el índice (cada pasada es un
-/// recorrido en flujo; normalmente 2-3). Devuelve el plan en orden topológico.
+/// recorrido en flujo; normalmente 2-3). Los grafos de escritorio pueden
+/// superar ocho niveles; se mantiene un límite defensivo frente a índices
+/// anómalos y los ciclos se cortan mediante `conocidos`/`virtuales`.
+const MAX_PASADAS_RESOLUCION: usize = 32;
+
+/// Devuelve el plan en orden topológico.
 pub fn resolver(objetivos: &[String]) -> Result<Vec<Paquete>, String> {
     let mut conocidos: BTreeMap<String, Paquete> = BTreeMap::new();
     let mut virtuales: BTreeMap<String, String> = BTreeMap::new(); // nombre virtual -> paquete real
@@ -194,7 +204,7 @@ pub fn resolver(objetivos: &[String]) -> Result<Vec<Paquete>, String> {
     let mut pasadas = 0;
     while !pendientes.is_empty() {
         pasadas += 1;
-        if pasadas > 8 { return Err("demasiadas pasadas resolviendo dependencias".into()); }
+        if pasadas > MAX_PASADAS_RESOLUCION { return Err("demasiadas pasadas resolviendo dependencias".into()); }
         let hallados = buscar(&pendientes)?;
         for n in pendientes.iter() {
             if !hallados.contains_key(n) { return Err(alloc::format!("'{}' no existe en {}/{} {}", n, SUITE, COMPONENTE, ARCH)); }
@@ -348,7 +358,8 @@ pub fn instalar(p: &Paquete) -> Result<usize, String> {
     for v in &p.provee { if !inst.iter().any(|(nm, _)| nm == v) { inst.push((v.clone(), alloc::format!("virtual:{}", p.nombre))); } }
     let txt: String = inst.iter().map(|(a, b)| alloc::format!("{} {}\n", a, b)).collect();
     portix_rt::fs::write(&alloc::format!("{}/installed", BASE), txt.as_bytes()).map_err(|e| alloc::format!("base de datos: errno {}", e))?;
-    let _ = portix_rt::fs::unlink(&destino);
+    let rc = portix_rt::fs::unlink(&destino);
+    if rc != 0 { return Err(alloc::format!("instalado, pero no se pudo borrar {} de la cache: errno {}", destino, rc)); }
     Ok(n)
 }
 
@@ -360,6 +371,13 @@ pub fn anadir(objetivos: &[String]) -> i32 {
     if plan.is_empty() { println!("[DEB-OK] nada que instalar (ya instalados)"); return 0; }
     let nombres: Vec<&str> = plan.iter().map(|p| p.nombre.as_str()).collect();
     println!("[DEB] plan ({}): {}", plan.len(), nombres.join(" "));
+    // [T-021] Ningún paquete se descarga si el plan completo no cabe en la raíz.
+    let necesidades: Vec<crate::presupuesto::Necesidad> = plan.iter()
+        .map(|p| crate::presupuesto::Necesidad::new(p.tamano as u64, p.instalado)).collect();
+    match crate::espacio::verificar_plan(&necesidades) {
+        Ok(e) => println!("[DEB] espacio previo: {} MB requeridos, {} MB disponibles", crate::presupuesto::mb_redondeado(e.necesario), crate::presupuesto::mb_redondeado(e.disponible)),
+        Err(e) => { println!("[DEB-FAIL] {}", e); return 1; }
+    }
     let mut hechos = Vec::new();
     for p in &plan {
         match instalar(p) {
@@ -367,6 +385,10 @@ pub fn anadir(objetivos: &[String]) -> i32 {
             Err(e) => { println!("[DEB-FAIL] {}: {}", p.nombre, e); return 1; }
         }
     }
+    if let Err(e) = crate::espacio::cache_sin_paquetes(&alloc::format!("{}/cache", BASE), ".deb") {
+        println!("[DEB-FAIL] limpieza de cache: {}", e); return 1;
+    }
+    println!("[DEB] cache sin .deb");
     println!("[DEB-OK] instalados: {}", hechos.join(" "));
     0
 }

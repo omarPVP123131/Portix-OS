@@ -250,15 +250,33 @@ impl Channel {
         let _ = self.ctrl_inb();
     }
 
-    /// Realiza un soft-reset del canal y desactiva las IRQs (nIEN).
-    /// ⚠️  COSTOSO — solo debe llamarse durante AtaBus::scan() en el arranque.
-    pub(crate) unsafe fn reset_and_init(&self) {
+    /// Resetea una vez el canal completo y espera la ventana ATA post-SRST.
+    ///
+    /// Importante: ATA SRST afecta master y slave. Se selecciona el master ANTES
+    /// de pulsar SRST; si el slave ausente quedara seleccionado, algunos buses
+    /// reportan STATUS=0 mientras el reset del master aún está pendiente.
+    ///
+    /// 13 pausas de 400 ns mantienen SRST >= 5 us; 5000 pausas añaden >= 2 ms
+    /// antes de interpretar el estado. La lectura de Alternate Status durante
+    /// esas pausas también deja avanzar callbacks diferidos del emulador, pero
+    /// sus valores no se usan como señal de finalización.
+    pub(crate) unsafe fn reset_and_init(&self) -> bool {
+        self.outb(reg::DRIVE_HEAD, 0xA0);
+        self.delay400ns();
+
         self.ctrl_outb(dctl::NIEN | dctl::SRST);
-        for _ in 0..25 { let _ = self.ctrl_inb(); }
+        for _ in 0..13 { self.delay400ns(); }
         self.ctrl_outb(dctl::NIEN);
+
+        for _ in 0..5_000 { self.delay400ns(); }
+
         for _ in 0..100_000u32 {
-            if self.ctrl_inb() & status::BSY == 0 { break; }
+            let st = self.ctrl_inb();
+            if st == 0xFF { return false; }
+            if st & status::BSY == 0 { return true; }
         }
+        self.volcar_estado_timeout();
+        false
     }
 
     /// [b190] Diagnóstico: qué decía el dispositivo cuando se agotó el plazo.
@@ -663,11 +681,18 @@ impl AtaBus {
         let mut drives = [None; 4];
         let mut count  = 0;
 
-        // Un soft-reset por canal (no por drive) para no matar el bus ATA
-        unsafe { PRIMARY.reset_and_init(); }
-        unsafe { SECONDARY.reset_and_init(); }
+        // Un único SRST por canal. No enviar IDENTIFY si el reset no terminó.
+        let primary_ready = unsafe { PRIMARY.reset_and_init() };
+        let secondary_ready = unsafe { SECONDARY.reset_and_init() };
+        if !primary_ready { serial::log("ATA", "SRST primario no confirmado; se omite el canal"); }
+        if !secondary_ready { serial::log("ATA", "SRST secundario no confirmado; se omite el canal"); }
 
         for (id, chan, is_slave) in slots {
+            let channel_ready = match id {
+                DriveId::Primary0 | DriveId::Primary1 => primary_ready,
+                DriveId::Secondary0 | DriveId::Secondary1 => secondary_ready,
+            };
+            if !channel_ready { continue; }
             if let Some(words) = unsafe { chan.identify_no_reset(is_slave) } {
                 drives[id as usize] = Some(parse_identify(words, id));
                 count += 1;

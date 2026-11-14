@@ -1,40 +1,69 @@
 # Portix OS — Roadmap
 
-## Estado actual: v1.0.0
+## Estado actual
 
-Portix OS es un sistema operativo de 64 bits (x86_64) en desarrollo activo, escrito 100% en Rust (`no_std`).
+**Versión del árbol: 1.0.0 · madurez: experimental · plataforma principal: x86_64.**
 
-### Completado y verificado
+Portix contiene un núcleo Rust `no_std`, arranque BIOS/UEFI, memoria y procesos Ring 3, sistemas de archivos, red, SMP y compatibilidad parcial con binarios Linux. La validación publicada se centra en QEMU. La lista de capacidades y sus límites se mantiene en [`readme.md`](readme.md) y [`docs/TICKETS.md`](docs/TICKETS.md).
 
-- Núcleo freestanding con gestión de memoria (buddy allocator, paginación 4 niveles, COW).
-- Compatibilidad binaria Linux (452 syscalls traducidas).
-- Sistemas de archivos: FAT32, ext2 RW, ramfs, procfs.
-- Red: TCP/IP, IPv6, TLS 1.3 real en Ring 3.
-- SMP real (2 núcleos).
-- Señales POSIX, hilos, futex.
-- Entorno gráfico (compositor Wayland en Ring 3).
-- Shell POSIX con control de trabajos.
-- Toolchain propio (portix-cc, portix-bench, dbg).
-- Gestor de paquetes (pkg: .apk Alpine, .deb Debian).
-- Drivers bare-metal: NVMe, AHCI/SATA, xHCI/USB, HDA/audio (sobre QEMU).
+Este roadmap no convierte objetivos en funciones disponibles. Una tarea solo se considera terminada cuando tiene una prueba específica que puede fallar y la documentación indica sobre qué imagen se ejecutó.
 
-### En progreso
+## Prioridades de mantenimiento
 
-- Tickets abiertos: ver `docs/TICKETS.md`.
-- ext2: indirecto triple, caché de escritura, enlaces duros, fsync por fichero.
-- Profiler: histogramas por símbolo del ELF.
-- Reducción del fallback del traductor Linux ABI.
+1. **Reproducibilidad desde un clon limpio**
+   - Conservar CI de pruebas de anfitrión y build BIOS/UEFI.
+   - Añadir ejecuciones QEMU periódicas sobre imágenes identificadas por SHA-256.
+   - Reducir dependencias de artefactos locales no generados por la build.
+   - Trabajar hacia imágenes reproducibles bit a bit; todavía no se afirma esa propiedad.
 
-### Pendiente
+2. **Documentación coherente**
+   - Mantener `docs/ABI_SYSCALLS.md` generado desde el código.
+   - Separar claramente implementado, experimental y planeado.
+   - Conservar el historial sin usarlo como prueba del estado actual.
+   - No reintroducir comparativas de rendimiento sin metodología y mediciones equivalentes.
 
-- Drivers bare-metal en hardware físico real.
-- Actualización atómica A/B del sistema.
-- Imagen reproducible bit a bit.
-- Wayland completo en portix-wm (actualmente parcial).
+3. **Mantenibilidad del núcleo y las pruebas**
+   - Dividir progresivamente `kernel/src/syscall/mod.rs` por subsistemas.
+   - Separar `userland/bin/test_posix/src/main.rs` en suites por área.
+   - Revisar y acotar las regiones `unsafe`, documentando sus invariantes.
+   - Evitar cambios de arquitectura grandes sin una regresión automatizada asociada.
 
-### Documentación
+## Próximos hitos técnicos
 
-- `docs/TICKETS.md` — tickets abiertos y cerrados
-- `docs/PORTIX_STATUS_REAL_VERIFICADO.md` — auditoría técnica honesta
-- `AGENTS.md` — bitácora de desarrollo
-- `CHANGELOG.md` — historial de cambios
+### H1 — Validación QEMU continua
+
+- Build limpio en CI en cada cambio.
+- Smoke test BIOS y UEFI en las ramas principales.
+- Suites completas programadas o bajo demanda, conservando logs e identidad de la imagen.
+- Controles negativos para confirmar que la infraestructura detecta un boot roto.
+- T-032: resolver la diferencia de SHA entre builds v3, verificar la ruta de instalación con stage2 de 6656 sectores y ampliar captura natural sin GDB. Las pruebas iniciales con stage2 de 6636 quedaron invalidadas; con imágenes corregidas, 7/7 topologías y A/B trazado 10/10 por variante. En 30 arranques no trazados por variante hubo 29/30 base y 30/30 v3 (una degradación base sin ATA); dos lotes posteriores de 10 por variante fueron 10/10. Resultado pequeño e inconcluso, sin causalidad demostrada. No integrar hasta aclarar procedencia; mantener aparte la inyección host-GDB y T-046.
+
+### H2 — Compatibilidad medible, no universal
+
+- Ampliar la ABI Linux según necesidades de programas reales.
+- Registrar explícitamente qué binarios, versiones y cargadores se probaron.
+- Mantener `ENOSYS` y la telemetría de llamadas faltantes.
+- No utilizar el número de syscalls como sustituto de compatibilidad funcional.
+
+### H3 — Estabilidad de memoria, señales y SMP
+
+- Cerrar los defectos abiertos en `docs/TICKETS.md` con reproducción y prueba A/B.
+- Aumentar escenarios de estrés y controles negativos.
+- Revisar carreras, invalidación TLB, COW y validación de punteros de usuario.
+
+### H4 — Hardware físico
+
+- Definir una matriz pequeña de equipos y dispositivos.
+- Probar arranque, almacenamiento, entrada, red y recuperación de fallos.
+- Publicar resultados por máquina; no generalizar desde QEMU.
+
+## En investigación o experimental
+
+AArch64, RISC-V, Wayland completo, aceleración gráfica, Vulkan, WASM, contenedores y otros módulos históricos permanecen fuera de la ruta estable hasta que tengan alcance, criterios de aceptación y pruebas independientes.
+
+## Referencias
+
+- [`docs/TICKETS.md`](docs/TICKETS.md): trabajo técnico detallado y deuda conocida.
+- [`CHANGELOG.md`](CHANGELOG.md): cambios y resultados acotados por build.
+- [`docs/ABI_SYSCALLS.md`](docs/ABI_SYSCALLS.md): inventario ABI actual.
+- [`docs/BITACORA_HISTORICA.md`](docs/BITACORA_HISTORICA.md): contexto histórico.

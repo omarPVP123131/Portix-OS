@@ -2,9 +2,7 @@
 #![no_main]
 
 extern crate alloc;
-use alloc::vec::Vec;
-use alloc::string::String;
-use portix_rt::{println, print, File, O_WRONLY, O_RDONLY, O_CREAT, O_TRUNC, O_APPEND};
+use portix_rt::{println, File, O_WRONLY, O_CREAT, O_APPEND};
 
 pub struct P2pPackage {
     pub name: &'static str,
@@ -41,7 +39,7 @@ impl P2pPackageManager {
         }
 
         // Registrar en /var/pkg/installed.db
-        if let Ok(mut f) = File::open("/var/pkg/installed.db", O_WRONLY | O_CREAT | O_APPEND) {
+        if let Ok(f) = File::open("/var/pkg/installed.db", O_WRONLY | O_CREAT | O_APPEND) {
             let _ = f.write(pkg_name.as_bytes());
             let _ = f.write(b":p2p-verified:1.0.0\n");
         }

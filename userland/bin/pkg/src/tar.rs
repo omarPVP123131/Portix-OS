@@ -6,6 +6,10 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
+/// Entrada completa en memoria (resultado de `entradas()`). Los consumidores
+/// actuales (`apk.rs`, `deb.rs`) sólo usan `nombre` y `datos`; tipo/modo/enlace
+/// se conservan porque forman parte del formato y los usan los controles.
+#[allow(dead_code)]
 pub struct Entrada<'a> {
     pub nombre: String,
     pub tipo: u8,      // b'0'/0 regular, b'5' dir, b'2' symlink, b'1' hardlink
@@ -89,6 +93,10 @@ pub fn entradas(d: &[u8]) -> Result<Vec<Entrada<'_>>, &'static str> {
 // tar entero en memoria. Los registros PAX/GNU largos (pequeños) se retienen.
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// Cabecera de una entrada en flujo (`TarFlujo`). `tam` no lo usa ningún
+/// manejador actual (el tamaño se gestiona internamente), pero se mantiene
+/// como parte del contrato y para las pruebas.
+#[allow(dead_code)]
 pub struct Cabecera { pub nombre: String, pub tipo: u8, pub modo: u32, pub enlace: String, pub tam: u64 }
 
 pub trait Manejador {

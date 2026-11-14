@@ -167,14 +167,11 @@ impl VirtioGpuController {
             self.io_base = 0xC000;
         }
 
-        serial::write_str("[VIRTIO-GPU] Controlador grafico VirtIO-GPU detectado: Resolucion ");
-        serial::write_hex(self.scanout_width as usize);
-        serial::write_str("x");
-        serial::write_hex(self.scanout_height as usize);
-        serial::write_str("x32bpp (ResID=");
-        serial::write_hex(self.primary_resource_id as usize);
-        serial::write_str(")\n");
-        serial::write_str("[VIRTIO-GPU] Pila Vulkan 1.3 Venus/Virgl 3D disponible y habilitada\n");
+        if found {
+            serial::write_str("[VIRTIO-GPU] Dispositivo detectado; Venus/Virgl 3D no verificado\n");
+        } else {
+            serial::write_str("[VIRTIO-GPU] Sin dispositivo; modo logico experimental, no aceleracion hardware\n");
+        }
     }
 
     pub fn create_context_3d(&mut self, ctx_id: u32, _name: &str) -> bool {

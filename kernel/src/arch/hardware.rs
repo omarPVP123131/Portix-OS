@@ -258,33 +258,29 @@ fn parse_u32_str(s: &str) -> u32 {
     n
 }
 
-// ── Disk Info (ATA IDENTIFY) ──────────────────────────────────────────────────
-// Soporta hasta 4 unidades: Primary Master/Slave, Secondary Master/Slave
+// ── Disk Info (derivada del único escaneo ATA canónico) ───────────────────────
+// La enumeración de dispositivos ATA pertenece a drivers::storage::ata::AtaBus.
+// No se sondea ni se resetea el bus desde HardwareInfo: un segundo descubridor
+// puede cambiar la unidad seleccionada o reiniciar el canal antes del montaje.
 pub const MAX_DISKS: usize = 4;
 
 #[derive(Clone, Copy)]
 pub struct DiskInfo {
     pub present:  bool,
-    pub is_atapi: bool,        // CD-ROM / optical
-    pub model:    [u8; 41],    // 40 char model + \0
-    pub serial:   [u8; 21],    // 20 char serial + \0
-    pub size_mb:  u64,         // MiB
+    pub is_atapi: bool,
+    pub model:    [u8; 41],
+    pub serial:   [u8; 21],
+    pub size_mb:  u64,
     pub lba48:    bool,
-    pub bus:      u8,          // 0=Primary, 1=Secondary
-    pub drive:    u8,          // 0=Master, 1=Slave
+    pub bus:      u8,
+    pub drive:    u8,
 }
 
 impl DiskInfo {
     const fn empty() -> Self {
         DiskInfo {
-            present:  false,
-            is_atapi: false,
-            model:    [0u8; 41],
-            serial:   [0u8; 21],
-            size_mb:  0,
-            lba48:    false,
-            bus:      0,
-            drive:    0,
+            present: false, is_atapi: false, model: [0; 41], serial: [0; 21],
+            size_mb: 0, lba48: false, bus: 0, drive: 0,
         }
     }
     pub fn model_str(&self) -> &str {
@@ -297,144 +293,6 @@ impl DiskInfo {
     }
 }
 
-// ATA register offsets from base port
-const ATA_REG_DATA:    u16 = 0;
-const ATA_REG_ERROR:   u16 = 1;
-const ATA_REG_COUNT:   u16 = 2;
-const ATA_REG_LBA_LO:  u16 = 3;
-const ATA_REG_LBA_MID: u16 = 4;
-const ATA_REG_LBA_HI:  u16 = 5;
-const ATA_REG_DRIVE:   u16 = 6;
-const ATA_REG_STATUS:  u16 = 7;
-const ATA_REG_CMD:     u16 = 7;
-
-const ATA_STATUS_BSY:  u8 = 0x80;
-const ATA_STATUS_DRQ:  u8 = 0x08;
-const ATA_STATUS_ERR:  u8 = 0x01;
-
-const ATA_CMD_IDENTIFY:       u8 = 0xEC;
-const ATA_CMD_IDENTIFY_PACKET: u8 = 0xA1;
-
-unsafe fn ata_wait_bsy(base: u16, timeout: u32) -> bool {
-    for _ in 0..timeout {
-        if inb(base + ATA_REG_STATUS) & ATA_STATUS_BSY == 0 { return true; }
-        io_wait();
-    }
-    false
-}
-
-unsafe fn ata_wait_drq(base: u16, timeout: u32) -> bool {
-    for _ in 0..timeout {
-        let st = inb(base + ATA_REG_STATUS);
-        if st & ATA_STATUS_ERR != 0 { return false; }
-        if st & ATA_STATUS_DRQ != 0 { return true; }
-        io_wait();
-    }
-    false
-}
-
-/// Detect one ATA drive. Returns None if not present.
-unsafe fn ata_identify(base: u16, ctrl: u16, drive: u8) -> Option<DiskInfo> {
-    // Select drive
-    outb(base + ATA_REG_DRIVE, 0xA0 | ((drive & 1) << 4));
-    io_wait(); io_wait(); io_wait(); io_wait(); // 400ns
-
-    // Soft reset
-    outb(ctrl, 0x04); io_wait(); io_wait();
-    outb(ctrl, 0x00); io_wait(); io_wait();
-
-    // Select drive again after reset
-    outb(base + ATA_REG_DRIVE, 0xA0 | ((drive & 1) << 4));
-    io_wait(); io_wait(); io_wait(); io_wait();
-
-    if !ata_wait_bsy(base, 100_000) { return None; }
-
-    // Check if drive exists (floating bus = 0xFF)
-    let status = inb(base + ATA_REG_STATUS);
-    if status == 0xFF || status == 0x7F { return None; }
-
-    // Send IDENTIFY
-    outb(base + ATA_REG_COUNT,   0);
-    outb(base + ATA_REG_LBA_LO,  0);
-    outb(base + ATA_REG_LBA_MID, 0);
-    outb(base + ATA_REG_LBA_HI,  0);
-    outb(base + ATA_REG_CMD, ATA_CMD_IDENTIFY);
-    io_wait();
-
-    let status = inb(base + ATA_REG_STATUS);
-    if status == 0 { return None; } // drive does not exist
-
-    if !ata_wait_bsy(base, 500_000) { return None; }
-
-    // Check for ATAPI (LBA_MID/HI != 0 after IDENTIFY)
-    let lba_mid = inb(base + ATA_REG_LBA_MID);
-    let lba_hi  = inb(base + ATA_REG_LBA_HI);
-    let mut is_atapi = false;
-
-    if lba_mid != 0 || lba_hi != 0 {
-        // Could be ATAPI: try IDENTIFY PACKET
-        if (lba_mid == 0x14 && lba_hi == 0xEB) || (lba_mid == 0x69 && lba_hi == 0x96) {
-            outb(base + ATA_REG_CMD, ATA_CMD_IDENTIFY_PACKET);
-            io_wait();
-            if !ata_wait_bsy(base, 500_000) { return None; }
-            is_atapi = true;
-        } else {
-            return None;
-        }
-    }
-
-    if !ata_wait_drq(base, 500_000) { return None; }
-
-    // Read 256 words
-    let mut buf = [0u16; 256];
-    for i in 0..256 {
-        buf[i] = inw(base + ATA_REG_DATA);
-    }
-
-    let mut d = DiskInfo::empty();
-    d.present  = true;
-    d.is_atapi = is_atapi;
-
-    // Model: words 27-46, big-endian byte pairs
-    for i in 0..20usize {
-        let w = buf[27 + i];
-        d.model[i*2]     = (w >> 8) as u8;
-        d.model[i*2 + 1] = (w & 0xFF) as u8;
-    }
-    d.model[40] = 0;
-    // Trim trailing spaces
-    let mut end = 40usize;
-    while end > 0 && (d.model[end-1] == b' ' || d.model[end-1] == 0) { end -= 1; }
-    d.model[end] = 0;
-
-    // Serial: words 10-19
-    for i in 0..10usize {
-        let w = buf[10 + i];
-        d.serial[i*2]     = (w >> 8) as u8;
-        d.serial[i*2 + 1] = (w & 0xFF) as u8;
-    }
-    d.serial[20] = 0;
-    let mut end = 20usize;
-    while end > 0 && (d.serial[end-1] == b' ' || d.serial[end-1] == 0) { end -= 1; }
-    d.serial[end] = 0;
-
-    // Size: LBA48 (words 100-103) if supported, else LBA28 (words 60-61)
-    let support_lba48 = (buf[83] >> 10) & 1 != 0;
-    if support_lba48 && !is_atapi {
-        d.lba48 = true;
-        let sectors = (buf[100] as u64)
-            | ((buf[101] as u64) << 16)
-            | ((buf[102] as u64) << 32)
-            | ((buf[103] as u64) << 48);
-        d.size_mb = sectors / 2048; // 512-byte sectors → MiB
-    } else if !is_atapi {
-        let sectors = (buf[60] as u64) | ((buf[61] as u64) << 16);
-        d.size_mb = sectors / 2048;
-    }
-
-    Some(d)
-}
-
 #[derive(Clone, Copy)]
 pub struct Disks {
     pub drives: [DiskInfo; MAX_DISKS],
@@ -442,30 +300,45 @@ pub struct Disks {
 }
 
 impl Disks {
-    pub fn detect() -> Self {
-        let mut disks = Disks {
-            drives: [DiskInfo::empty(); MAX_DISKS],
-            count: 0,
-        };
+    pub const fn empty() -> Self {
+        Disks { drives: [DiskInfo::empty(); MAX_DISKS], count: 0 }
+    }
 
-        // (base, ctrl, bus_idx, drive_idx)
-        let controllers: [(u16, u16, u8, u8); 4] = [
-            (0x1F0, 0x3F6, 0, 0), // Primary Master
-            (0x1F0, 0x3F6, 0, 1), // Primary Slave
-            (0x170, 0x376, 1, 0), // Secondary Master
-            (0x170, 0x376, 1, 1), // Secondary Slave
+    /// Proyección de los resultados del escaneo canónico; no toca puertos ATA.
+    pub fn from_ata_bus(bus: &crate::drivers::storage::ata::AtaBus) -> Self {
+        use crate::drivers::storage::ata::{DriveId, DriveType};
+        let slots = [
+            (DriveId::Primary0, 0u8, 0u8),
+            (DriveId::Primary1, 0u8, 1u8),
+            (DriveId::Secondary0, 1u8, 0u8),
+            (DriveId::Secondary1, 1u8, 1u8),
         ];
-
-        for (i, &(base, ctrl, bus, drv)) in controllers.iter().enumerate() {
-            if let Some(mut d) = unsafe { ata_identify(base, ctrl, drv) } {
-                d.bus   = bus;
-                d.drive = drv;
-                disks.drives[disks.count] = d;
-                disks.count += 1;
+        let mut disks = Self::empty();
+        for (id, bus_id, drive_id) in slots {
+            let Some(src) = bus.info(id) else { continue };
+            if disks.count == MAX_DISKS { break; }
+            let mut dst = DiskInfo::empty();
+            dst.present = true;
+            dst.is_atapi = src.kind == DriveType::Atapi;
+            dst.size_mb = src.capacity_mib;
+            dst.lba48 = src.lba48;
+            dst.bus = bus_id;
+            dst.drive = drive_id;
+            dst.model[..40].copy_from_slice(&src.model);
+            dst.serial[..20].copy_from_slice(&src.serial);
+            let mut model_end = 40;
+            while model_end > 0 && (dst.model[model_end - 1] == b' ' || dst.model[model_end - 1] == 0) {
+                model_end -= 1;
             }
-            let _ = i;
+            dst.model[model_end] = 0;
+            let mut serial_end = 20;
+            while serial_end > 0 && (dst.serial[serial_end - 1] == b' ' || dst.serial[serial_end - 1] == 0) {
+                serial_end -= 1;
+            }
+            dst.serial[serial_end] = 0;
+            disks.drives[disks.count] = dst;
+            disks.count += 1;
         }
-
         disks
     }
 }
@@ -571,24 +444,28 @@ pub struct HardwareInfo {
     pub display: DisplayInfo,
 }
 
-/// [b190] Instantánea del hardware tomada UNA vez en el arranque. `Disks::detect()` hace un
-/// soft reset (SRST) de cada canal IDE y deja seleccionado el último dispositivo sondeado
-/// (el esclavo, ausente) con las interrupciones del canal habilitadas; `test_ui` lo
-/// llamaba en cada ejecución MIENTRAS el ext2 raíz usaba ese mismo canal y, una de cada
-/// ~8 veces, la siguiente lectura del disco veía estado 0x00 durante 15 s (TIMEOUT) y
-/// caía al RAMFS. El hardware no cambia en caliente: se detecta una vez y se reutiliza.
+/// Instantánea única del hardware. Los discos deben provenir del escaneo
+/// canónico `AtaBus::scan`; esta capa no vuelve a tocar puertos ATA.
 static HW_CACHE: crate::arch::Spinlock<Option<HardwareInfo>> = crate::arch::Spinlock::new(None);
 
 impl HardwareInfo {
+    /// Fallback para consumidores que no tienen el resultado de AtaBus.
+    /// El camino de arranque debe usar `detect_all_with_disks`.
     pub fn detect_all() -> Self {
+        Self::detect_all_with_disks(Disks::empty())
+    }
+
+    pub fn detect_all_with_disks(disks: Disks) -> Self {
         if let Some(hw) = *HW_CACHE.lock() { return hw; }
         let hw = HardwareInfo {
-            cpu:     CpuInfo::detect(),
-            ram:     RamInfo::detect(),
-            disks:   Disks::detect(),
+            cpu: CpuInfo::detect(),
+            ram: RamInfo::detect(),
+            disks,
             display: DisplayInfo::detect(),
         };
-        *HW_CACHE.lock() = Some(hw);
+        let mut cache = HW_CACHE.lock();
+        if let Some(existing) = *cache { return existing; }
+        *cache = Some(hw);
         hw
     }
 }

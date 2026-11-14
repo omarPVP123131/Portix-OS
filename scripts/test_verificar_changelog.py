@@ -40,11 +40,11 @@ class Estructura(unittest.TestCase):
         self.assertTrue(any("exactamente una entrada" in e for e in v.comprobar_formato(v.RAIZ, datos)))
 
     def test_enlace_roto_falla(self):
-        datos = self.datos.replace(b"](AGENTS.md)", b"](archivo-que-no-existe.md)", 1)
+        datos = self.datos.replace(b"](docs/TICKETS.md)", b"](archivo-que-no-existe.md)", 1)
         self.assertTrue(any("enlace local inexistente" in e for e in v.comprobar_formato(v.RAIZ, datos)))
 
     def test_enlace_fuera_del_proyecto_falla(self):
-        datos = self.datos.replace(b"](AGENTS.md)", b"](../../fuera.md)", 1)
+        datos = self.datos.replace(b"](docs/TICKETS.md)", b"](../../fuera.md)", 1)
         self.assertTrue(any("fuera del proyecto" in e for e in v.comprobar_formato(v.RAIZ, datos)))
 
     def test_invalida_sin_certificacion_falla(self):

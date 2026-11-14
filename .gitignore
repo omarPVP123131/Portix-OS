@@ -69,10 +69,10 @@ __pycache__/
 scripts/Diagnostico.py
 scripts/kernel.py
 
-# virtualenvs
-.venv/
-venv/
-env/
+# virtualenvs (solo en la raíz; no ignorar userland/bin/env)
+/.venv/
+/venv/
+/env/
 
 #######################################################
 # Javascript
@@ -90,10 +90,10 @@ debug/
 serial.log
 
 #######################################################
-# 🐙 GITHUB / CI / AI ASSISTANTS (no versionar)
+# 🤖 CONFIGURACIÓN LOCAL DE ASISTENTES
 #######################################################
 
-.github/
+# Los workflows de .github sí se versionan: forman parte de la reproducción.
 .opencode/
 
 #######################################################

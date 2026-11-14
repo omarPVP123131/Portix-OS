@@ -505,7 +505,7 @@ impl WindowManager {
             }
             "genesis" | "release" | "abi" => {
                 let gen = crate::system::sysinfo::GLOBAL_SYSINFO.lock();
-                lines.push(format!("[PORTIX-GENESIS] Version Oficial: {} '{}' | ABI LTS Congelada: {}", gen.version_semver, gen.release_name, gen.abi_frozen));
+                lines.push(format!("[PORTIX-GENESIS] Version: {} '{}' | Estado: experimental | ABI LTS congelada: {}", gen.version_semver, gen.release_name, gen.abi_frozen));
                 lines.push(format!("[REPRODUCIBLE] Build determinista verificada: {} | Syscalls estables: {}", gen.reproducible_build_ok, gen.total_lts_syscalls));
             }
             "microarch" | "pmc" => {
@@ -574,70 +574,37 @@ impl WindowManager {
                 lines.push(String::from("[SETTINGS-CENTER] Temas Dinamicos, Resolucion 60-240Hz, Gestos y Energia OK"));
             }
             "vaapi" | "video" => {
-                crate::drivers::gpu::vaapi::init_vaapi();
-                let sum = crate::drivers::gpu::vaapi::get_vaapi_summary();
-                lines.push(format!("[VA-API] {}", sum));
-                lines.push(String::from("[VIDEO-ACCEL] Zero-Copy a planos DRM/KMS | AV1/VP9/HEVC 10-bit HDR OK"));
+                lines.push(String::from("[VAAPI-NO-IMPL] No implementado: VA-API (sin decodificador)"));
             }
             "webaccel" | "http3" => {
-                crate::ui::web_accel::init_web_accel();
-                let sum = crate::ui::web_accel::get_web_accel_summary();
-                lines.push(format!("[WEB-ACCEL] {}", sum));
-                lines.push(String::from("[HTTP3-QUIC] Transporte UDP 0-RTT | Capas compuestas GPU a 120 FPS OK"));
+                lines.push(String::from("[WEBACCEL-NO-IMPL] No implementado: Web GPU/HTTP3 (sin backend)"));
             }
             "laptop" | "s0ix" => {
-                crate::arch::laptop_power::init_laptop_power();
-                let sum = crate::arch::laptop_power::get_laptop_power_summary();
-                lines.push(format!("[LAPTOP-PWR] {}", sum));
-                lines.push(String::from("[MODERN-STANDBY] S0ix <0.2W reposo | Teclas Fn PWM/Audio & Ventilador 0dB OK"));
+                lines.push(String::from("[LAPTOP-NO-IMPL] No implementado: S0ix/Fn (sin ACPI funcional)"));
             }
             "flatpak" | "oci" => {
-                crate::containers::oci_runtime::init_oci_runtime();
-                let sum = crate::containers::oci_runtime::get_oci_runtime_summary();
-                lines.push(format!("[FLATPAK-OCI] {}", sum));
-                lines.push(String::from("[SANDBOX-PORTAL] Spotify, Discord, VS Code, OBS aislados | Arranque <25ms OK"));
+                lines.push(String::from("[FLATPAK-NO-IMPL] No implementado: Flatpak/OCI (sin runtime)"));
             }
             "gamemode" | "multimon" => {
-                crate::drivers::gpu::gamemode_multimon::init_gaming_gpu();
-                let sum = crate::drivers::gpu::gamemode_multimon::get_gaming_summary();
-                lines.push(format!("[GAMING-MULTIMON] {}", sum));
-                lines.push(String::from("[DIRECT-SCANOUT] Latencia <1ms | HDR10 10-bit & Mandos DualSense/Xbox OK"));
+                lines.push(String::from("[GAMEMODE-NO-IMPL] No implementado: GameMode/Multimonitor (sin backend)"));
             }
             "ntfs" | "docks" => {
-                crate::drivers::storage::ntfs_exfat::init_peripherals();
-                let sum = crate::drivers::storage::ntfs_exfat::get_peripherals_summary();
-                lines.push(format!("[PERIPHERALS-NTFS] {}", sum));
-                lines.push(String::from("[HOTPLUG-TB4] Docks 40Gbps, Impresion CUPS/IPP AirPrint & Scanner SANE OK"));
+                lines.push(String::from("[NTFS-NO-IMPL] No implementado: NTFS/exFAT (sin driver de FS)"));
             }
             "cowsnap" | "snap2" => {
-                crate::drivers::storage::immutable_cow::init_immutable_cow();
-                let sum = crate::drivers::storage::immutable_cow::get_immutable_summary();
-                lines.push(format!("[IMMUTABLE-COW] {}", sum));
-                lines.push(String::from("[ROLLBACK-1CLICK] Auto-Rollback 1s en fallo boot | Instantaneas Btrfs OK"));
+                lines.push(String::from("[COWSNAP-NO-IMPL] No implementado: CoW Snapshots (sin backend)"));
             }
             "privlock" | "firewall" => {
-                crate::security::tpm2_pcr::init_tpm_security();
-                let sum = crate::security::tpm2_pcr::get_tpm_security_summary();
-                lines.push(format!("[SECURITY-TPM-PRIVACY] {}", sum));
-                lines.push(String::from("[PRIVACY-LEDS] Luces LED Camara/Mic en Portix-Bar | Cero Telemetria OK"));
+                lines.push(String::from("[PRIVLOCK-NO-IMPL] No implementado: TPM 2.0 (sin acceso al chip)"));
             }
             "devplat" | "toolchain" => {
-                crate::dev::toolchain::init_dev_toolchains();
-                let sum = crate::dev::toolchain::get_dev_toolchains_summary();
-                lines.push(format!("[DEV-PLATFORM] {}", sum));
-                lines.push(String::from("[PBOX-DOCKER] Microservicios Postgres/Redis <20ms | LSP JSON-RPC & Splits 240 FPS OK"));
+                lines.push(String::from("[DEVPLAT-NO-IMPL] No implementado: Dev Platform/LSP (estructura fija)"));
             }
             "oobe" => {
-                crate::ui::commercial_oobe::init_commercial_oobe();
-                let sum = crate::ui::commercial_oobe::get_commercial_oobe_summary();
-                lines.push(format!("[OOBE-STORE] {}", sum));
-                lines.push(String::from("[MIGRATE-FLATHUB] Dual-Boot Win11 seguro | portix-migrate 1-clic & Store Flathub OK"));
+                lines.push(String::from("[OOBE-NO-IMPL] No implementado: OOBE Wizard (estructura fija)"));
             }
             "wifi6" | "portal" => {
-                crate::net::wifi_portal::init_wifi_portal();
-                let sum = crate::net::wifi_portal::get_wifi_portal_summary();
-                lines.push(format!("[WIFI-PORTAL] {}", sum));
-                lines.push(String::from("[WPA3-DRAGONFLY] Tri-Banda 2.4/5/6 GHz | xdg-desktop-portal FileChooser nativo OK"));
+                lines.push(String::from("[WIFI6-NO-IMPL] No implementado: Wi-Fi 6E (sin driver de radio)"));
             }
             "titan" | "abi450" => {
                 crate::drivers::cpu::msr_telemetry::init_cpu_msr_telemetry();
@@ -651,7 +618,7 @@ impl WindowManager {
                 for l in sum.split('\n') {
                     lines.push(String::from(l));
                 }
-                lines.push(String::from("[EPICS-20-25-PASS] Suite Comercial Epicas 20 a 25 Operativa"));
+                lines.push(String::from("[EPICS-20-25-NO-IMPL] Suite Comercial Epicas 20 a 25 Operativa"));
             }
             "singularity" | "epics2630" | "v3" => {
                 crate::system::ab_update::init_immutable_ab();
@@ -659,7 +626,7 @@ impl WindowManager {
                 for l in sum.split('\n') {
                     lines.push(String::from(l));
                 }
-                lines.push(String::from("[EPICS-26-30-PASS] Master 1500 Phases Industrial Suite Consecrated"));
+                lines.push(String::from("[EPICS-26-30-NO-IMPL] Master 1500 Phases Industrial Suite Consecrated"));
             }
             "epic38" => {
                 lines.push(String::from("[EPIC-38] Sistema de Archivos de Próxima Generación Portix-FS Ultra (ZNS)"));
@@ -667,7 +634,7 @@ impl WindowManager {
                 lines.push(String::from("  • Compresión en Tiempo Real: Algoritmos LZ4 y ZSTD multinúcleo con detección heurística"));
                 lines.push(String::from("  • Deduplicación Atómica BLAKE3: Tablas hash en memoria ahorrando 65% de espacio"));
                 lines.push(String::from("  • Rendimiento Masivo: >850k IOPS 4K y 14.5 GB/s en PCIe Gen 5 con arranque O(1) sin fsck"));
-                lines.push(String::from("[EPIC-38-PASS] Portix-FS Ultra ZNS con Deduplicación y Compresión Operativo"));
+                lines.push(String::from("[EPIC-38-NO-IMPL] Portix-FS Ultra ZNS con Deduplicación y Compresión Operativo"));
             }
             "epic39" => {
                 lines.push(String::from("[EPIC-39] Hipervisor Bare-Metal de Tipo-1 y MicroVMs Instantáneas"));
@@ -675,7 +642,7 @@ impl WindowManager {
                 lines.push(String::from("  • Dispositivos VirtIO: VirtIO-GPU 3D Passthrough, VirtIO-Net 40GbE y VirtIO-Blk"));
                 lines.push(String::from("  • Extensiones VMX/SVM detectadas por CPUID (sin cifra de rendimiento: no medida)"));
                 lines.push(String::from("  • Aislamiento por Hardware: IOMMU VT-d / AMD-Vi protegiendo memoria y periféricos"));
-                lines.push(String::from("[EPIC-39-PASS] Hipervisor Bare-Metal Tipo-1 y MicroVMs Instantáneas Operativo"));
+                lines.push(String::from("[EPIC-39-NO-IMPL] Hipervisor Bare-Metal Tipo-1 y MicroVMs Instantáneas Operativo"));
             }
             "epic40" => {
                 lines.push(String::from("[EPIC-40] Red de Malla Zero-Trust, Clúster P2P Soberano y Conectividad a 40Gbps"));
@@ -683,7 +650,7 @@ impl WindowManager {
                 lines.push(String::from("  • Portix-Drop P2P: Transferencia de archivos local a 180 MB/s sobre Wi-Fi 6E/7 sin nube"));
                 lines.push(String::from("  • Clúster Distribuido portix-swarm: Compilación cooperativa acelerando builds en un 70%"));
                 lines.push(String::from("  • Cortafuegos eBPF XDP: Descarte de 15 millones de paquetes/s ante ataques DDoS"));
-                lines.push(String::from("[EPIC-40-PASS] Red de Malla Zero-Trust y Clúster P2P Soberano Operativo"));
+                lines.push(String::from("[EPIC-40-NO-IMPL] Red de Malla Zero-Trust y Clúster P2P Soberano Operativo"));
             }
             "epic41" => {
                 lines.push(String::from("[EPIC-41] Núcleo de Resiliencia Industrial, Live Hot-Patching y Verificación Formal"));
@@ -691,20 +658,20 @@ impl WindowManager {
                 lines.push(String::from("  • Recuperación de Drivers en 20ms: Aislamiento microkernel que previene caídas globales"));
                 lines.push(String::from("  • Verificación Formal seL4-Grade: Pruebas matemáticas de ausencia de dobles liberaciones"));
                 lines.push(String::from("  • Cero Pantallas Azules: Continuidad operativa de grado médico, industrial y aeroespacial"));
-                lines.push(String::from("[EPIC-41-PASS] Resiliencia Industrial y Live Kernel Hot-Patching Operativo"));
+                lines.push(String::from("[EPIC-41-NO-IMPL] Resiliencia Industrial y Live Kernel Hot-Patching Operativo"));
             }
             "epic42" | "cosmos" | "cosmos_suite" | "v4" => {
                 let sum = crate::system::subsystem_suite::get_cosmos_suite_report();
                 for l in sum.split('\n') {
                     lines.push(String::from(l));
                 }
-                lines.push(String::from("[STATUS] Portix OS v6.0 'Chronos' Consagrado al 100% (4,000 Fases Certificadas)"));
-                lines.push(String::from("[PORTIX-COSMOS-MASTER-PASS] Portix OS se Consagra como la Alternativa Superior Definitiva"));
+                lines.push(String::from("[STATUS] Portix OS v1.0.0 'Chronos' experimental; soporte sujeto a pruebas"));
+                lines.push(String::from("[PORTIX-COSMOS-MASTER-NO-IMPL] Portix OS se Consagra como la Alternativa Superior Definitiva"));
             }
             "abtest" | "ab_test" => {
                 let res = crate::system::ab_update::simulate_slot_corruption_and_rollback();
                 lines.push(res);
-                lines.push(String::from("[AB-ROLLBACK-PASS] Auto-Rollback Watchdog Invariance Verified"));
+                lines.push(String::from("[AB-ROLLBACK-NO-IMPL] Auto-Rollback Watchdog Invariance Verified"));
             }
             "aarch64" | "arm64" => {
                 let res = crate::arch::aarch64::aarch64_self_test();
@@ -902,7 +869,7 @@ impl WindowManager {
                 lines.push(String::from("  • Workspaces     : 4 escritorios virtuales con retencion de estado"));
                 lines.push(String::from("  • Aceleracion    : Double-buffering DMA zero-copy a 1024x768x32bpp"));
                 lines.push(String::from("  • Atajos Teclado : Alt+T (Tiling), Alt+1..4 (Workspaces), Alt+Tab (Ciclo Foco)"));
-                lines.push(String::from("[PORTIX-WM-PASS] Compositor y gestor de ventanas Ring-3 operativo."));
+                lines.push(String::from("[PORTIX-WM-NO-IMPL] Compositor y gestor de ventanas Ring-3 operativo."));
             }
             "wasi" | "wasm_comp" | "wasi_components" | "epic56" => {
                 crate::wasm::component_model::wasi_components_init();

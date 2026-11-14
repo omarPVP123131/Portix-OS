@@ -142,7 +142,7 @@ pub fn read_cr3() -> u64 {
 pub fn write_cr3(val: u64) {
     unsafe { core::arch::asm!("mov cr3, {}", in(reg) val, options(nostack, nomem)) }
     // [T-025 E3c] registro por CPU del espacio cargado (para el shootdown de usuario).
-    crate::arch::percpu::actual().cr3_actual.store(val, Ordering::Relaxed);
+    crate::arch::percpu::actual().cr3_actual.store(val, Ordering::SeqCst);
 }
 
 pub fn flush_tlb() {
@@ -153,12 +153,13 @@ pub fn flush_tlb() {
     // Los cambios en un espacio de usuario sólo afectan a los núcleos que lo
     // tengan cargado; hasta E3 ningún AP ejecuta procesos, así que no se
     // difunden (E3 añadirá la máscara de CPUs por `mm`).
-    if cr3 == KERNEL_CR3.load(Ordering::Relaxed) {
-        let _ = crate::arch::smp::tlb_shootdown();
-    } else if crate::arch::smp::planificacion_smp_activa() && crate::arch::percpu::cr3_en_otra_cpu(cr3) {
-        // [T-025 E3c] Otro núcleo ejecuta un hilo de este mismo espacio: también
-        // debe invalidar (los AP responden con un recargado de CR3 completo).
-        let _ = crate::arch::smp::tlb_shootdown();
+    let hace_falta = cr3 == KERNEL_CR3.load(Ordering::Relaxed)
+        || (crate::arch::smp::planificacion_smp_activa() && crate::arch::percpu::cr3_en_otra_cpu(cr3));
+    if hace_falta && !crate::arch::smp::tlb_shootdown() {
+        // No continuar después de un acuse perdido: quien llama puede liberar
+        // marcos inmediatamente tras el flush y una CPU remota conservaría la
+        // traducción vieja. Fallar cerrado evita reutilizar memoria en silencio.
+        panic!("TLB shootdown sin acuse; se detiene antes de poder reutilizar marcos");
     }
 }
 
@@ -176,6 +177,25 @@ static LOTE_TLB: [core::sync::atomic::AtomicU32; crate::arch::percpu::MAX_CPUS] 
 static LOTE_TLB_PENDIENTE: [core::sync::atomic::AtomicU32; crate::arch::percpu::MAX_CPUS] = [CERO_U32; crate::arch::percpu::MAX_CPUS];
 pub static LOTES_TLB_AHORRADOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
+/// [T-027] Invalidacion TOTAL que respeta el lote de T-026. `flush_tlb()`
+/// difunde un shootdown con acuse a la otra CPU; si estamos dentro de un lote de
+/// `mprotect_range`, ese coste se paga UNA vez al cerrar el lote, no por pagina
+/// ni por nivel de tabla. Medido antes del cambio: `private_leaf_table` llegaba
+/// a 526 434 ciclos (~210 us) porque `ensure_or_create` llamaba a `flush_tlb()`
+/// completo DENTRO del cerrojo de PTE; el cerrojo serializaba las dos CPUs y la
+/// ventana de la carrera desaparecia (`pte: carreras` = 0 en todas las corridas).
+pub fn flush_tlb_respetando_lote() {
+    let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
+    if LOTE_TLB[i].load(core::sync::atomic::Ordering::SeqCst) != 0 {
+        // Dentro del lote: basta invalidar lo local y apuntar el shootdown.
+        write_cr3(read_cr3());
+        LOTE_TLB_PENDIENTE[i].store(1, core::sync::atomic::Ordering::SeqCst);
+        LOTES_TLB_AHORRADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        return;
+    }
+    flush_tlb();
+}
+
 pub fn inicio_lote_tlb() {
     let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
     LOTE_TLB[i].fetch_add(1, core::sync::atomic::Ordering::SeqCst);
@@ -185,8 +205,11 @@ pub fn fin_lote_tlb() {
     use core::sync::atomic::Ordering as O;
     let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
     if LOTE_TLB[i].load(O::SeqCst) == 0 { return; }
-    if LOTE_TLB[i].fetch_sub(1, O::SeqCst) == 1 && LOTE_TLB_PENDIENTE[i].swap(0, O::SeqCst) != 0 {
-        let _ = crate::arch::smp::tlb_shootdown();
+    if LOTE_TLB[i].fetch_sub(1, O::SeqCst) == 1 && LOTE_TLB_PENDIENTE[i].swap(0, O::SeqCst) != 0
+        && !crate::arch::smp::tlb_shootdown() {
+        // Los lotes que retiran marcos sólo los liberan después de esta función.
+        // Sin acuse, detenerse aquí mantiene los marcos fuera del asignador.
+        panic!("TLB shootdown por lote sin acuse; marcos retenidos");
     }
 }
 
@@ -199,6 +222,8 @@ pub fn flush_tlb_page(vaddr: usize) {
         // [T-025 E3c] página de usuario de un espacio compartido con otro núcleo (hilos).
         crate::arch::smp::planificacion_smp_activa() && crate::arch::percpu::cr3_en_otra_cpu(read_cr3())
     };
+    #[cfg(portix_tlb_fault_test)]
+    let hace_falta = hace_falta || crate::arch::smp::tlb_test_fallo_pendiente();
     if !hace_falta { return; }
     let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
     if LOTE_TLB[i].load(core::sync::atomic::Ordering::SeqCst) != 0 {
@@ -206,7 +231,9 @@ pub fn flush_tlb_page(vaddr: usize) {
         LOTES_TLB_AHORRADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         return;
     }
-    let _ = crate::arch::smp::tlb_shootdown();
+    if !crate::arch::smp::tlb_shootdown() {
+        panic!("TLB shootdown de página sin acuse; marco no reutilizable");
+    }
 }
 
 // [Fase B.1] Las tablas se tocan SIEMPRE por su alias alto: funciona igual
@@ -393,7 +420,7 @@ fn ensure_or_create(
                 let mut flags = entry & 0xFFF;
                 flags |= PRESENT;
                 write_entry(phys, index, virt_to_phys(privada) as u64 | flags);
-                flush_tlb();
+                flush_tlb_respetando_lote();
                 let mut updated = read_entry(phys, index);
                 if user && updated & USER == 0 {
                     updated |= USER;
@@ -410,7 +437,7 @@ fn ensure_or_create(
             }
             if updated != entry {
                 write_entry(phys, index, updated);
-                flush_tlb();
+                flush_tlb_respetando_lote();
             }
             return Some(child_tbl);
         }
@@ -421,7 +448,7 @@ fn ensure_or_create(
     unsafe {
         write_entry(phys, index, virt_to_phys(new_tbl) as u64 | flags);
     }
-    flush_tlb();
+    flush_tlb_respetando_lote();
     Some(new_tbl)
 }
 
@@ -590,66 +617,120 @@ static CERROJO_PTE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicB
 /// Veces que una actualización encontró la entrada cambiada por otra CPU y tuvo
 /// que rehacer la decisión con la protección vigente (la carrera, ya resuelta).
 pub static PTE_CARRERAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// [T-027] Diagnostico: materializaciones ejecutadas y cuantas encontraron la
+/// entrada ya materializada por otra CPU. Separan "el camino no se ejecuta" de
+/// "se ejecuta pero la ventana no se cruza", que antes se confundian.
+pub static PTE_MATERIALIZADAS: AtomicU64 = AtomicU64::new(0);
+pub static PTE_YA_MATERIALIZADA: AtomicU64 = AtomicU64::new(0);
+/// [T-027] Tiempo que el cerrojo de PTE estuvo tomado (peor caso, en ciclos TSC).
+/// Es la ventana que el estresor tiene que cruzar: si es de cientos de ciclos y
+/// el estresor espera un tick del planificador entre escritura y escritura, no
+/// la cruza nunca. Saberlo separa "el arreglo falla" de "el estresor no llega".
+pub static PTE_CERROJO_PEOR_CICLOS: AtomicU64 = AtomicU64::new(0);
+pub static PTE_CERROJO_VECES: AtomicU64 = AtomicU64::new(0);
+/// [T-027] Reparto del peor cerrojo: que rama lo tomo.
+pub static PTE_CERROJO_RAMA: AtomicU64 = AtomicU64::new(0);
+/// [T-027] Peor tiempo de `private_leaf_table` MEDIDO SIN el cerrojo de PTE.
+/// Si esta cifra es la grande, el coste no es la seccion critica: es el recorrido
+/// de tablas, que hace `flush_tlb()` completo cuando toca un nivel intermedio.
+pub static PTE_TABLA_PEOR_CICLOS: AtomicU64 = AtomicU64::new(0);
 
-struct GuardPte;
+/// Rama que esta dentro del cerrojo (1=perezosa, 2=protegida, 3=presente, 4=PROT_NONE).
+static RAMA_ACTUAL: AtomicU64 = AtomicU64::new(0);
+const RAMA_PEREZOSA: u64 = 1;
+const RAMA_PROTEGIDA: u64 = 2;
+const RAMA_PRESENTE: u64 = 3;
+const RAMA_OCULTAR: u64 = 4;
+
+struct GuardPte { t0: u64 }
 fn cerrojo_pte() -> GuardPte {
     while CERROJO_PTE.compare_exchange_weak(false, true,
             core::sync::atomic::Ordering::Acquire, core::sync::atomic::Ordering::Relaxed).is_err() {
         core::hint::spin_loop();
     }
-    GuardPte
+    let t0 = unsafe { core::arch::x86_64::_rdtsc() };
+    GuardPte { t0 }
 }
 impl Drop for GuardPte {
-    fn drop(&mut self) { CERROJO_PTE.store(false, core::sync::atomic::Ordering::Release); }
+    fn drop(&mut self) {
+        let dt = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(self.t0);
+        PTE_CERROJO_VECES.fetch_add(1, Ordering::Relaxed);
+        if dt > PTE_CERROJO_PEOR_CICLOS.load(Ordering::Relaxed) {
+            PTE_CERROJO_PEOR_CICLOS.store(dt, Ordering::Relaxed);
+            PTE_CERROJO_RAMA.store(RAMA_ACTUAL.load(Ordering::Relaxed), Ordering::Relaxed);
+        }
+        CERROJO_PTE.store(false, core::sync::atomic::Ordering::Release);
+    }
 }
 
 pub fn mprotect_page(cr3: u64, vaddr: usize, prot: i32) -> Result<(), &'static str> {
     // [FIX-ALIAS] Ruta privada antes de modificar los permisos.
+    let _t0_tabla = unsafe { core::arch::x86_64::_rdtsc() };
     let pt_p = private_leaf_table(cr3, vaddr, false).ok_or("sin tabla")?;
-    let pte_index = pt_index(vaddr);
-    // [T-027] Toda la decisión y la escritura de la entrada, bajo el cerrojo.
-    let _g = cerrojo_pte();
-    unsafe {
-        let pte = read_entry(pt_p, pte_index);
-        if es_perezosa(pte) { reproteger_perezosa(pt_p, pte_index, prot); if cr3 == read_cr3() { flush_tlb_page(vaddr); } return Ok(()); }
-        // [T-035] Página protegida con marco: se actualiza su protección sin
-        // perder el marco. Si la nueva protección permite algún acceso, vuelve a
-        // ser presente con el MISMO marco (el contenido se conserva).
-        if es_protegida(pte) {
-            let paddr = pte & PTE_ADDR_MASK;
-            let cow = pte & COW_FLAG != 0;
-            let nueva = if prot & 7 == 0 { pte_protegida(paddr, 0, cow) }
-                        else { paddr | flags_desde_prot(prot as u32 & 7, cow) };
-            write_entry(pt_p, pte_index, nueva);
-            if cr3 == read_cr3() { flush_tlb_page(vaddr); }
-            return Ok(());
-        }
-        if pte & PRESENT == 0 { return Err("no PTE"); }
-        let paddr = pte & PTE_ADDR_MASK;
-        // [T-035] `PROT_NONE` sobre una página materializada: se oculta (sin
-        // PRESENT) conservando marco, contenido y marca COW. Dejarla presente
-        // con sólo quitar WRITABLE no protege nada en x86-64.
-        if prot & 7 == 0 {
-            let cow = pte & COW_FLAG != 0;
-            write_entry(pt_p, pte_index, pte_protegida(paddr, 0, cow));
-            if cr3 == read_cr3() { flush_tlb_page(vaddr); }
-            return Ok(());
-        }
-        let mut new_flags = pte & PTE_FLAGS_MASK;
-        // [T1b.2] PROT_EXEC (4) quita NX; sin él, la página deja de ser ejecutable.
-        if prot & 4 != 0 { new_flags &= !NO_EXECUTE; } else { new_flags |= nx_bit(); }
-        if prot & 2 != 0 {
-            // [CICLO 50 / T1c] Una página COW compartida tras fork NO se vuelve
-            // escribible aquí: el permiso de escritura lo concede el manejador
-            // de COW al copiar el marco. Si no, padre e hijo escribirían el
-            // mismo marco físico.
-            if pte & COW_FLAG == 0 { new_flags |= WRITABLE; }
-        } else {
-            new_flags &= !WRITABLE;
-        }
-        write_entry(pt_p, pte_index, paddr | new_flags);
+    let _dt_tabla = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(_t0_tabla);
+    if _dt_tabla > PTE_TABLA_PEOR_CICLOS.load(Ordering::Relaxed) {
+        PTE_TABLA_PEOR_CICLOS.store(_dt_tabla, Ordering::Relaxed);
     }
-    if cr3 == read_cr3() {
+    let pte_index = pt_index(vaddr);
+    // [T-027] La sección crítica es SOLO leer la entrada, decidir y escribirla:
+    // ninguna espera ajena (el flush de TLB, que puede ser un shootdown entre
+    // CPUs de cientos de microsegundos) debe ocurrir con el cerrojo tomado. Con
+    // el flush dentro, el cerrojo global serializaba a las dos CPUs y la ventana
+    // de la carrera desaparecía: medido, el peor caso era de 887 986 ciclos
+    // (~355 us) y `pte: carreras` no subía nunca. El flush se hace al salir.
+    let (cambio, permiso) = {
+        let _g = cerrojo_pte();
+        unsafe {
+            let pte = read_entry(pt_p, pte_index);
+            if es_perezosa(pte) {
+                RAMA_ACTUAL.store(RAMA_PEREZOSA, Ordering::Relaxed);
+                reproteger_perezosa(pt_p, pte_index, prot);
+                (true, true)
+            } else if es_protegida(pte) {
+                RAMA_ACTUAL.store(RAMA_PROTEGIDA, Ordering::Relaxed);
+                // [T-035] Página protegida con marco: se actualiza su protección
+                // sin perder el marco. Si la nueva permite algún acceso, vuelve a
+                // ser presente con el MISMO marco (el contenido se conserva).
+                let paddr = pte & PTE_ADDR_MASK;
+                let cow = pte & COW_FLAG != 0;
+                let nueva = if prot & 7 == 0 { pte_protegida(paddr, 0, cow) }
+                            else { paddr | flags_desde_prot(prot as u32 & 7, cow) };
+                write_entry(pt_p, pte_index, nueva);
+                (true, true)
+            } else if pte & PRESENT == 0 {
+                (false, false)
+            } else if prot & 7 == 0 {
+                // [T-035] `PROT_NONE` sobre una página materializada: se oculta
+                // (sin PRESENT) conservando marco, contenido y marca COW.
+                // Dejarla presente con sólo quitar WRITABLE no protege en x86-64.
+                RAMA_ACTUAL.store(RAMA_OCULTAR, Ordering::Relaxed);
+                let cow = pte & COW_FLAG != 0;
+                let paddr = pte & PTE_ADDR_MASK;
+                write_entry(pt_p, pte_index, pte_protegida(paddr, 0, cow));
+                (true, true)
+            } else {
+                RAMA_ACTUAL.store(RAMA_PRESENTE, Ordering::Relaxed);
+                let paddr = pte & PTE_ADDR_MASK;
+                let mut new_flags = pte & PTE_FLAGS_MASK;
+                // [T1b.2] PROT_EXEC (4) quita NX; sin él, deja de ser ejecutable.
+                if prot & 4 != 0 { new_flags &= !NO_EXECUTE; } else { new_flags |= nx_bit(); }
+                if prot & 2 != 0 {
+                    // [CICLO 50 / T1c] Una página COW compartida tras fork NO se
+                    // vuelve escribible aquí: el permiso lo concede el manejador
+                    // de COW al copiar el marco.
+                    if pte & COW_FLAG == 0 { new_flags |= WRITABLE; }
+                } else {
+                    new_flags &= !WRITABLE;
+                }
+                write_entry(pt_p, pte_index, paddr | new_flags);
+                (true, true)
+            }
+        }
+    };
+    if !cambio {
+        return Err("no PTE");
+    }
+    if permiso && cr3 == read_cr3() {
         flush_tlb_page(vaddr);
     }
     Ok(())
@@ -872,6 +953,7 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
     if !es_perezosa(pte) { return false; }
     let prot = prot_perezosa(pte);
     if prot == 0 || (escritura && prot & 2 == 0) { return false; }
+    PTE_MATERIALIZADAS.fetch_add(1, Ordering::Relaxed);
     let marco = match asignar_marco_usuario() { Some(p) => p, None => return false };
     unsafe { core::ptr::write_bytes(marco as *mut u8, 0, PAGE_SIZE); }
     // [T-014b] Reserva respaldada por fichero (mmap privado perezoso): el marco
@@ -894,6 +976,7 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
             if p2 != prot { PTE_CARRERAS.fetch_add(1, Ordering::Relaxed); prot = p2; }
         } else if actual & PRESENT != 0 {
             // Otra CPU ya la materializó: no se duplica el marco.
+            PTE_YA_MATERIALIZADA.fetch_add(1, Ordering::Relaxed);
             liberar_marco_usuario(marco);
             if cr3 == read_cr3() { flush_tlb_page(aligned); }
             return true;
@@ -938,6 +1021,54 @@ pub fn fallo_espurio(cr3: u64, vaddr: usize, escritura: bool, ejecucion: bool) -
     true
 }
 pub static FALLOS_ESPURIOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// [T-027] #UD ESPURIO: la CPU decodificó bytes obsoletos de una página de
+/// código que otra CPU (o el GC de la JVM) ya había reescrito, y la entrada de
+/// TLB de esta CPU seguía apuntando a la traducción vieja.
+///
+/// El caso medido: al terminar los tres hilos del `ExecutorService`, el JIT
+/// reescribe el código compilado mientras otro hilo lo ejecuta; una CPU puede
+/// captar una instrucción a medias. `#UD` no es un fallo de página, así que no
+/// pasaba por `fallo_espurio` y el proceso moría con SIGILL (132) — el aborto
+/// de HotSpot que T-027 llevaba sin atribuir.
+///
+/// No se puede re-ejecutar a ciegas: si la instrucción de verdad es inválida,
+/// reintentar sería un bucle infinito (#UD -> reintento -> #UD ...). Se compara
+/// la PTE VIGENTE con lo que va a captar la CPU: si la página es presente, de
+/// usuario, ejecutable, y el byte del RIP NO es `0x0F 0x0B` (el `ud2` que emite
+/// el compilador para marcar código muerto), el código es válido y la excepción
+/// fue espuria: se purga la TLB local y se reintenta una vez.
+///
+/// Devuelve `true` sólo si hay que reanudar en el mismo RIP.
+pub fn fallo_ud_espurio(cr3: u64, rip: usize) -> bool {
+    let pte = match pte_cruda(cr3, rip) {
+        Some(p) => p,
+        None => return false,
+    };
+    if pte & PRESENT == 0 || pte & USER == 0 { return false; }
+    // La página debe ser captable en Ring 3.
+    if pte & nx_bit() != 0 { return false; }
+    // La instrucción tiene que ser válida: si es el `ud2` del compilador
+    // (0x0F 0x0B), el fallo es legítimo y debe acabar en SIGILL.
+    let (paddr, _flags) = match translate(cr3, rip) {
+        Some(t) => t,
+        None => return false,
+    };
+    // Se leen 2 bytes por la ventana física del núcleo (identidad baja).
+    let b0 = unsafe { core::ptr::read_volatile((paddr as usize) as *const u8) };
+    if b0 == 0x0F {
+        let b1 = unsafe { core::ptr::read_volatile((paddr as usize + 1) as *const u8) };
+        if b1 == 0x0B { return false; } // ud2: opcode inválido DE VERDAD
+    }
+    UD_ESPURIOS.fetch_add(1, Ordering::Relaxed);
+    if cr3 == read_cr3() {
+        flush_tlb_page(rip);
+    }
+    true
+}
+
+/// [T-027] #UD que resultaron ser código obsoleto en la TLB (publicado en /proc/smp).
+pub static UD_ESPURIOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// Copia las reservas perezosas de `[lo, hi)` de un espacio a otro (fork).
 pub fn copiar_perezosas(cr3_origen: u64, cr3_destino: u64, lo: usize, hi: usize) {
@@ -1221,6 +1352,12 @@ pub(crate) fn is_dynamic_addr(paddr: usize) -> bool {
 /// de referencias: si está rastreado (imagen ELF compartible por COW) sólo se
 /// libera cuando era la última referencia; si no, se libera directamente.
 pub fn liberar_marco_usuario(paddr: usize) {
+    if let Some(decision) = crate::mem::shared_pages::liberar_mapping(paddr) {
+        if let crate::mem::shared_pages::DecisionLiberacion::Liberar = decision {
+            free_page(paddr);
+        }
+        return;
+    }
     match crate::mem::frames::release(paddr) {
         Some(0) => free_page(paddr),
         Some(_) => {}
@@ -1272,13 +1409,16 @@ pub fn for_each_user_page(cr3: u64, lo: usize, hi: usize, f: &mut dyn FnMut(usiz
 /// (mapeos `MAP_FIXED` fuera de brk/mmap). Mismo criterio que
 /// `free_user_heap_pages`: sólo marcos dinámicos, respetando el conteo COW.
 pub fn free_user_pages_dispersos(cr3: u64, lo: usize, hi: usize) {
+    let cpu = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
+    assert!(LOTE_TLB[cpu].load(Ordering::SeqCst) == 0,
+        "limpieza de rangos dentro de lote TLB; reclamacion detenida");
     let mut lista: alloc::vec::Vec<(usize, usize)> = alloc::vec::Vec::new();
     for_each_user_page(cr3, lo, hi, &mut |v, p, _| {
         if is_dynamic_addr(p) { lista.push((v, p)); }
     });
     for (i, (v, p)) in lista.into_iter().enumerate() {
-        liberar_marco_usuario(p);
-        let _ = unmap_page(cr3, v);
+        // No devolver el marco hasta quitar la traducción y recibir el acuse.
+        if unmap_page(cr3, v).is_ok() { liberar_marco_usuario(p); }
         if i % 256 == 255 { respirar(); }
     }
 }
@@ -1345,6 +1485,9 @@ pub fn respiro_peor_fichero() -> &'static str {
 }
 
 pub fn free_user_heap_pages(cr3: u64, start: usize, end: usize) {
+    let cpu = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
+    assert!(LOTE_TLB[cpu].load(Ordering::SeqCst) == 0,
+        "limpieza de rangos dentro de lote TLB; reclamacion detenida");
     if cr3 == 0 || start >= end { return; }
     let v0 = start & !(PAGE_SIZE - 1);
     let end_aligned = match end.checked_add(PAGE_SIZE - 1) {
@@ -1358,9 +1501,10 @@ pub fn free_user_heap_pages(cr3: u64, start: usize, end: usize) {
     // páginas liberadas se deja respirar a las interrupciones.
     let mut liberadas: usize = 0;
     for_each_user_page(cr3, v0, end_aligned, &mut |v, paddr, _flags| {
-        if is_dynamic_addr(paddr) {
+        if is_dynamic_addr(paddr) && unmap_page(cr3, v).is_ok() {
+            // `unmap_page` completa el shootdown (o se detiene si falta acuse)
+            // antes de que el marco vuelva al asignador.
             liberar_marco_usuario(paddr);
-            let _ = unmap_page(cr3, v);
             liberadas += 1;
             if liberadas % 256 == 0 { respirar(); }
         }
@@ -1370,6 +1514,10 @@ pub fn free_user_heap_pages(cr3: u64, start: usize, end: usize) {
 pub fn free_address_space(cr3: u64) {
     let cr3_p = cr3 as usize;
     if !is_dynamic_addr(cr3_p) { return; }
+    // Contrato: espacio retirado del scheduler por el caller. No liberar una
+    // raíz activa; el flush final del CR3 local no protege este espacio.
+    assert!(cr3 != read_cr3() && !crate::arch::percpu::cr3_en_otra_cpu(cr3),
+        "free_address_space: CR3 activo; reclamacion detenida");
     crate::mem::vmas::olvidar(cr3); // [T-014b]
     // [FIX-ALIAS] Las tablas heredadas del maestro NO se liberan: siguen siendo
     // las del núcleo (y las comparten todos los procesos). Sólo se devuelven al

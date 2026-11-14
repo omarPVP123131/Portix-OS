@@ -431,13 +431,22 @@ pub fn socket_read(id: usize, buf: &mut [u8]) -> Result<usize, i32> {
 }
 
 pub fn socket_poll_status(id: usize) -> (bool, bool) {
-    let table = SOCKETS.lock();
-    if id < MAX_SOCKETS && table.sockets[id].in_use {
-        let can_read = !table.sockets[id].rx_queue.is_empty();
-        let can_write = true;
-        (can_read, can_write)
+    let (can_read, unix_listener, valid) = {
+        let table = SOCKETS.lock();
+        if id < MAX_SOCKETS && table.sockets[id].in_use {
+            let s = &table.sockets[id];
+            (!s.rx_queue.is_empty(), s.domain == 1 && s.listening, true)
+        } else {
+            (false, false, false)
+        }
+    };
+    if unix_listener {
+        // [T-006] accept AF_UNIX se alimenta de UNIX_PENDIENTES, no de la
+        // cola de paquetes de red. POLLIN debe reflejar una conexión real.
+        let pending = UNIX_PENDIENTES.lock().iter().any(|c| c.0 == id);
+        (pending, true)
     } else {
-        (false, false)
+        (can_read, valid)
     }
 }
 

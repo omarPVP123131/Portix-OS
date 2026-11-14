@@ -91,6 +91,8 @@ class Java(unittest.TestCase):
 
     def test_serie_real_suite_113e(self):
         ruta = Path(__file__).resolve().parents[1] / "docs/evidencias/b203/serie_suite113e.log.gz"
+        if not ruta.is_file():
+            self.skipTest(f"evidencia retirada: {ruta.name}")
         with gzip.open(ruta, "rt", encoding="utf8", errors="replace") as f:
             serie = f.read().replace("\r", "")
         for pid, modo in (("937", "version"), ("950", "clase")):

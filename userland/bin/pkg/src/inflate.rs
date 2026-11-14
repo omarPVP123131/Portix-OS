@@ -155,6 +155,9 @@ fn dynamic_tables(b: &mut Bits) -> Option<(Huff, Huff)> {
 
 /// Inflado de un flujo DEFLATE crudo a partir de `d[pos..]`.
 /// Devuelve (datos, posición del primer byte tras el flujo).
+/// `pkg` usa siempre la variante en flujo (`inflate_a`/`gunzip_a`); esta queda
+/// para pruebas y usos puntuales con ficheros pequeños.
+#[allow(dead_code)]
 pub fn inflate(d: &[u8], pos: usize) -> Option<(Vec<u8>, usize)> {
     let mut v: Vec<u8> = Vec::new();
     let mut sum = |t: &[u8]| -> Result<(), &'static str> { v.extend_from_slice(t); Ok(()) };

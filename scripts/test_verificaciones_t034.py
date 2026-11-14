@@ -4,8 +4,10 @@ import unittest
 from pathlib import Path
 
 if __package__:
+    from .evidencia_testing import con_evidencia
     from .verificaciones_t034 import resultado
 else:
+    from evidencia_testing import con_evidencia
     from verificaciones_t034 import resultado
 
 
@@ -67,6 +69,7 @@ class Pruebas(unittest.TestCase):
         cambiado = t.replace("[T-005] lider pid=5 salio con hilos vivos: espera al ultimo\n", "")
         self.assertFalse(resultado(serie(cambiado), "sigkill-hilos")[0])
 
+    @con_evidencia(Path(__file__).resolve().parents[1] / "docs/evidencias/b203/t034-k117g-solo.log")
     def test_sigkill_multihilo_serie_qemu_real(self):
         ruta = Path(__file__).resolve().parents[1] / "docs/evidencias/b203/t034-k117g-solo.log"
         self.assertTrue(resultado(ruta.read_text(encoding="utf8", errors="replace"), "sigkill-hilos")[0])

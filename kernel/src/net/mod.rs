@@ -208,7 +208,7 @@ pub fn init() {
         serial::write_str("[NET] IPv6: direccion de enlace ");
         serial::write_str(&ipv6::IPV6_STATE.lock().link_local.to_string());
         serial::write_str(" (EUI-64 de la MAC real); global pendiente de Router Advertisement\n");
-        serial::write_str("[NET] WireGuard wg0 online (port 51820) + XDP Hook L2 activo\n");
+        serial::write_str("[NET] WireGuard/XDP experimentales; tunel y hook L2 no verificados\n");
         // Iniciar negociación DHCP en background
         dhcp::start();
     } else {

@@ -77,14 +77,6 @@ fn parse_ar(archive_data: &[u8]) -> Option<Vec<ArMember>> {
     Some(members)
 }
 
-fn format_ar_field(val: &str, width: usize) -> [u8; 16] {
-    let mut out = [b' '; 16];
-    let b = val.as_bytes();
-    let l = b.len().min(width);
-    out[..l].copy_from_slice(&b[..l]);
-    out
-}
-
 fn write_ar(path: &str, members: &[ArMember]) -> bool {
     let mut out: Vec<u8> = Vec::new();
     out.extend_from_slice(AR_MAGIC);
@@ -148,7 +140,7 @@ fn write_ar(path: &str, members: &[ArMember]) -> bool {
     }
 
     match File::open(path, O_WRONLY | O_CREAT | O_TRUNC) {
-        Ok(mut f) => f.write(&out).is_ok(),
+        Ok(f) => f.write(&out).is_ok(),
         Err(_) => false,
     }
 }
@@ -162,7 +154,7 @@ fn read_file_bytes(path: &str) -> Option<(Vec<u8>, Stat)> {
         return None;
     }
 
-    let mut file = File::open(path, O_RDONLY).ok()?;
+    let file = File::open(path, O_RDONLY).ok()?;
     let mut buf = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {
@@ -240,7 +232,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         // Extract
         for m in &existing_members {
             if member_names.is_empty() || member_names.iter().any(|n| n == &m.name) {
-                if let Ok(mut f) = File::open(&m.name, O_WRONLY | O_CREAT | O_TRUNC) {
+                if let Ok(f) = File::open(&m.name, O_WRONLY | O_CREAT | O_TRUNC) {
                     let _ = f.write(&m.data);
                 }
             }

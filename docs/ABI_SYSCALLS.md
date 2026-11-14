@@ -1,6 +1,6 @@
 # ABI de syscalls de Portix — inventario, traducción y guía de trabajo
 
-**Estado:** 31 de octubre de 2026 · lote b203, ciclo T-042.
+**Estado:** 7 de noviembre de 2026 · inventario T-006.
 **Fuente:** generado a partir del código (`kernel/src/syscall/numbers.rs`, `kernel/src/syscall/mod.rs`,
 `kernel/src/arch/isr.asm`) y de `unistd_64.h` del anfitrión. **No** es una declaración de intenciones:
 es lo que el núcleo despacha hoy.
@@ -15,10 +15,10 @@ es lo que el núcleo despacha hoy.
 | | Número | Qué significa |
 |---|---:|---|
 | Constantes de la **ABI nativa** | 354 | dialecto propio de Portix (`numbers.rs`) |
-| Nativas con brazo en el despachador | 352 | sin brazo: `READLINK_FULL`, `SYMLINK_FULL` |
+| Nativas con brazo en el despachador | 354 | sin brazo:  |
 | Llamadas **Linux x86-64** que existen | 375 | referencia del anfitrión |
-| Linux **traducidas** por Portix | **141** | con brazo explícito en `linux_syscall_match` |
-| Linux **sin traducir** | **234** | devuelven `-ENOSYS (38)` y se contabilizan |
+| Linux **traducidas** por Portix | **159** | con brazo explícito en `linux_syscall_match` |
+| Linux **sin traducir** | **216** | devuelven `-ENOSYS (38)` y se contabilizan |
 | Números nativos que en Linux son **otra llamada** | 333 | el motivo de la sección 1 |
 
 ---
@@ -69,11 +69,11 @@ ejecutado `exit`, `execve` o `ioport` del núcleo.
 
 ---
 
-## 3. ABI nativa de Portix (354 constantes, 352 con brazo)
+## 3. ABI nativa de Portix (354 constantes, 354 con brazo)
 
 Userland propio. Incluye llamadas **que no son POSIX** y no tienen equivalente Linux: `REG_IRQ`,
 `IOPORT`, `IOREAD`, `IOWRITE`, `MMAP_DEVICE`, `GET_MOUSE`, `POLL_KEY`, `BLOCK_READ`.
-Declaradas sin brazo: `READLINK_FULL`, `SYMLINK_FULL` — hoy caen en el brazo por defecto y devuelven `ENOSYS`.
+Declaradas sin brazo:  — hoy caen en el brazo por defecto y devuelven `ENOSYS`.
 
 | | | | |
 |---|---|---|---|
@@ -167,11 +167,19 @@ Declaradas sin brazo: `READLINK_FULL`, `SYMLINK_FULL` — hoy caen en el brazo p
 | `348` MOUNT | `349` UMOUNT2 | `350` SYMLINK_FULL | `351` READLINK_FULL |
 | `352` RT_SIGRETURN | `353` FB_INFO |  |  |
 
+`SYS_PPOLL` (170, `int 0x80`) recibe `fds`, `nfds`, `*const Timespec` y
+`*const u64` como máscara temporal opcional, sin argumento `sigsetsize`. La
+máscara nativa usa el bit **N** para la señal N; el bit 0 conserva la sombra
+del bit 64 Linux, sin implementar la entrega de esa señal. El timeout nativo
+no se escribe; Linux raw sí recibe el tiempo restante. En casos dirigidos se
+comprobaron instalación/restauración de máscara, EINTR, errores y señales
+ignoradas; no se certifica atomicidad SMP. [Control y límites](evidencias/t006/README-v52.md).
+
 ---
 
-## 4. ABI Linux x86-64: las 141 traducidas
+## 4. ABI Linux x86-64: las 159 traducidas
 
-De las 375 llamadas de x86-64, el núcleo traduce **141**. La última columna sólo se
+De las 375 llamadas de x86-64, el núcleo traduce **159**. La última columna sólo se
 rellena donde el comportamiento es propio o se ha corregido con medida.
 
 | nr | llamada | comportamiento propio y notas |
@@ -183,15 +191,15 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 4 | `stat` |  |
 | 5 | `fstat` |  |
 | 6 | `lstat` |  |
-| 7 | `poll` |  |
+| 7 | `poll` | `poll`: espera e `EINTR` dirigidos, incluido nfds=0; PIT 10 ms y límite de 256 entradas (T-006) |
 | 8 | `lseek` |  |
 | 9 | `mmap` | `mmap` perezoso (reserva sin marco) y respaldo por fichero (T-014b) |
 | 10 | `mprotect` |  |
 | 11 | `munmap` | `munmap` no destruye imagen ELF, heap de `brk` ni pila del proceso |
 | 12 | `brk` |  |
-| 13 | `rt_sigaction` |  |
-| 14 | `rt_sigprocmask` |  |
-| 15 | `rt_sigreturn` |  |
+| 13 | `rt_sigaction` | `rt_sigaction`: layout Linux x86-64 de 32 B, tamaño 8, máscara y restorer; `SA_RESETHAND` probado en casos dirigidos, no señales completas (T-006) |
+| 14 | `rt_sigprocmask` | `rt_sigprocmask`: máscara Linux traducida; conserva el bit 64, sin implementar su entrega (T-006) |
+| 15 | `rt_sigreturn` | `rt_sigreturn` sin argumentos; usa frame interno Portix; restorer glibc probado sólo en caso simple (T-006) |
 | 16 | `ioctl` | `ioctl`: TCGETS de 60 B corregido en T-004 |
 | 17 | `pread64` |  |
 | 18 | `pwrite64` |  |
@@ -199,6 +207,7 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 20 | `writev` |  |
 | 21 | `access` |  |
 | 22 | `pipe` |  |
+| 23 | `select` | `select` con fd_sets, espera y timeout; readiness compartido con `poll` (T-006) |
 | 24 | `sched_yield` |  |
 | 25 | `mremap` |  |
 | 26 | `msync` |  |
@@ -216,6 +225,8 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 43 | `accept` |  |
 | 44 | `sendto` |  |
 | 45 | `recvfrom` |  |
+| 46 | `sendmsg` |  |
+| 47 | `recvmsg` |  |
 | 49 | `bind` |  |
 | 50 | `listen` |  |
 | 51 | `getsockname` |  |
@@ -263,8 +274,14 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 108 | `getegid` |  |
 | 110 | `getppid` |  |
 | 111 | `getpgrp` |  |
-| 127 | `rt_sigpending` |  |
-| 130 | `rt_sigsuspend` |  |
+| 112 | `setsid` |  |
+| 117 | `setresuid` |  |
+| 118 | `getresuid` |  |
+| 119 | `setresgid` |  |
+| 120 | `getresgid` |  |
+| 127 | `rt_sigpending` | `rt_sigpending`: máscara Linux real, admite copias parciales de 0 a 8 bytes (T-006) |
+| 128 | `rt_sigtimedwait` | `rt_sigtimedwait`: conjunto Linux traducido; espera limitada a 10 s y señal 64 rechazada (T-006) |
+| 130 | `rt_sigsuspend` | `rt_sigsuspend`: máscara Linux traducida; restauración y despertar probados en casos dirigidos, sin certificar SMP (T-006) |
 | 131 | `sigaltstack` |  |
 | 133 | `mknod` |  |
 | 137 | `statfs` |  |
@@ -287,6 +304,8 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 229 | `clock_getres` |  |
 | 230 | `clock_nanosleep` |  |
 | 231 | `exit_group` | `exit_group`; cerrado con la sonda T-031 (cierre desde un hilo en CPU 1) |
+| 232 | `epoll_wait` |  |
+| 233 | `epoll_ctl` |  |
 | 234 | `tgkill` |  |
 | 257 | `openat` | `openat`; `statx` con `AT_EMPTY_PATH` corregido en b203 |
 | 258 | `mkdirat` |  |
@@ -300,9 +319,15 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 267 | `readlinkat` |  |
 | 268 | `fchmodat` |  |
 | 269 | `faccessat` |  |
+| 270 | `pselect6` | `pselect6`: timespec y máscara temporal; conserva bit 64, sin implementar su entrega (T-006) |
+| 271 | `ppoll` | `ppoll`: máscara Linux, restauración, EINTR y timeout raw probados en casos dirigidos; sin certificar atomicidad SMP (T-006) |
 | 273 | `set_robust_list` |  |
 | 274 | `get_robust_list` |  |
 | 280 | `utimensat` |  |
+| 283 | `timerfd_create` |  |
+| 285 | `fallocate` |  |
+| 286 | `timerfd_settime` |  |
+| 287 | `timerfd_gettime` |  |
 | 288 | `accept4` |  |
 | 290 | `eventfd2` |  |
 | 291 | `epoll_create1` |  |
@@ -312,6 +337,7 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 306 | `syncfs` |  |
 | 309 | `getcpu` |  |
 | 318 | `getrandom` |  |
+| 319 | `memfd_create` |  |
 | 332 | `statx` |  |
 | 334 | `rseq` |  |
 | 435 | `clone3` | `clone3` (stack + stack_size) |
@@ -320,20 +346,17 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 
 ---
 
-## 5. Las 234 sin traducir, por riesgo real
+## 5. Las 216 sin traducir, por riesgo real
 
 Clasificadas por impacto en un binario de distro, no por rareza.
 
-### 5.1 Riesgo alto — 56 que un programa normal puede usar
+### 5.1 Riesgo alto — 47 que un programa normal puede usar
 
-- `23` select · `40` sendfile · `46` sendmsg
-- `47` recvmsg · `48` shutdown · `58` vfork
+- `40` sendfile · `48` shutdown · `58` vfork
 - `97` getrlimit · `100` times · `105` setuid
-- `106` setgid · `109` setpgid · `112` setsid
-- `113` setreuid · `114` setregid · `115` getgroups
-- `116` setgroups · `117` setresuid · `118` getresuid
-- `119` setresgid · `120` getresgid · `121` getpgid
-- `124` getsid · `128` rt_sigtimedwait · `129` rt_sigqueueinfo
+- `106` setgid · `109` setpgid · `113` setreuid
+- `114` setregid · `115` getgroups · `116` setgroups
+- `121` getpgid · `124` getsid · `129` rt_sigqueueinfo
 - `132` utime · `135` personality · `140` getpriority
 - `141` setpriority · `142` sched_setparam · `143` sched_getparam
 - `144` sched_setscheduler · `145` sched_getscheduler · `146` sched_get_priority_max
@@ -357,13 +380,12 @@ Clasificadas por impacto en un binario de distro, no por rareza.
   `setsid` no hay servicio que se despegue de la terminal (`getpgrp` = 111 sí está).
 - **`46 sendmsg`, `47 recvmsg`, `48 shutdown`**: camino normal de `sendmmsg`, de parte de Python y de
   TLS; hoy sólo existen `sendto`/`recvfrom`/`send`/`recv`.
-- **`23 select`**: `poll` (7) está; `select` lo usan programas viejos y scripts.
 - **`40 sendfile`**: servidores de ficheros; los modernos caen a `read`+`write`, los antiguos no.
 - **`100 times`, `132 utime`, `140/141 get/setpriority`, `149-152 mlock/munlock*`,
-  `128 rt_sigtimedwait`, `129 rt_sigqueueinfo`, `135 personality`**: uso corriente en herramientas del
+  `129 rt_sigqueueinfo`, `135 personality`**: uso corriente en herramientas del
   sistema.
 
-### 5.2 Riesgo medio — 96 de subsistema
+### 5.2 Riesgo medio — 88 de subsistema
 
 - `27` mincore · `78` getdents · `103` syslog
 - `122` setfsuid · `123` setfsgid · `156` _sysctl
@@ -377,28 +399,26 @@ Clasificadas por impacto en un binario de distro, no por rareza.
 - `214` epoll_ctl_old · `215` epoll_wait_old · `216` remap_file_pages
 - `219` restart_syscall · `222` timer_create · `223` timer_settime
 - `224` timer_gettime · `225` timer_getoverrun · `226` timer_delete
-- `232` epoll_wait · `233` epoll_ctl · `235` utimes
-- `236` vserver · `247` waitid · `253` inotify_init
-- `254` inotify_add_watch · `255` inotify_rm_watch · `261` futimesat
-- `270` pselect6 · `271` ppoll · `272` unshare
-- `281` epoll_pwait · `282` signalfd · `283` timerfd_create
-- `284` eventfd · `285` fallocate · `286` timerfd_settime
-- `287` timerfd_gettime · `289` signalfd4 · `294` inotify_init1
-- `295` preadv · `296` pwritev · `297` rt_tgsigqueueinfo
-- `300` fanotify_init · `301` fanotify_mark · `303` name_to_handle_at
-- `304` open_by_handle_at · `305` clock_adjtime · `308` setns
-- `314` sched_setattr · `315` sched_getattr · `316` renameat2
-- `317` seccomp · `322` execveat · `325` mlock2
-- `333` io_pgetevents · `335` uretprobe · `428` open_tree
-- `430` fsopen · `431` fsconfig · `433` fspick
-- `437` openat2 · `440` process_madvise · `441` epoll_pwait2
-- `444` landlock_create_ruleset · `445` landlock_add_rule · `446` landlock_restrict_self
-- `448` process_mrelease · `449` futex_waitv · `451` cachestat
-- `452` fchmodat2 · `453` map_shadow_stack · `454` futex_wake
-- `455` futex_wait · `456` futex_requeue · `459` lsm_get_self_attr
-- `460` lsm_set_self_attr · `461` lsm_list_modules · `462` mseal
+- `235` utimes · `236` vserver · `247` waitid
+- `253` inotify_init · `254` inotify_add_watch · `255` inotify_rm_watch
+- `261` futimesat · `272` unshare · `281` epoll_pwait
+- `282` signalfd · `284` eventfd · `289` signalfd4
+- `294` inotify_init1 · `295` preadv · `296` pwritev
+- `297` rt_tgsigqueueinfo · `300` fanotify_init · `301` fanotify_mark
+- `303` name_to_handle_at · `304` open_by_handle_at · `305` clock_adjtime
+- `308` setns · `314` sched_setattr · `315` sched_getattr
+- `316` renameat2 · `317` seccomp · `322` execveat
+- `325` mlock2 · `333` io_pgetevents · `335` uretprobe
+- `428` open_tree · `430` fsopen · `431` fsconfig
+- `433` fspick · `437` openat2 · `440` process_madvise
+- `441` epoll_pwait2 · `444` landlock_create_ruleset · `445` landlock_add_rule
+- `446` landlock_restrict_self · `448` process_mrelease · `449` futex_waitv
+- `451` cachestat · `452` fchmodat2 · `453` map_shadow_stack
+- `454` futex_wake · `455` futex_wait · `456` futex_requeue
+- `459` lsm_get_self_attr · `460` lsm_set_self_attr · `461` lsm_list_modules
+- `462` mseal
 
-### 5.3 Riesgo bajo — 82 exóticas o de kernel
+### 5.3 Riesgo bajo — 81 exóticas o de kernel
 
 - `29` shmget · `30` shmat · `31` shmctl
 - `64` semget · `65` semop · `66` semctl
@@ -419,15 +439,14 @@ Clasificadas por impacto en un binario de distro, no por rareza.
 - `278` vmsplice · `279` move_pages · `298` perf_event_open
 - `299` recvmmsg · `307` sendmmsg · `310` process_vm_readv
 - `311` process_vm_writev · `312` kcmp · `313` finit_module
-- `319` memfd_create · `320` kexec_file_load · `321` bpf
-- `323` userfaultfd · `324` membarrier · `326` copy_file_range
-- `327` preadv2 · `328` pwritev2 · `329` pkey_mprotect
-- `330` pkey_alloc · `331` pkey_free · `424` pidfd_send_signal
-- `425` io_uring_setup · `426` io_uring_enter · `427` io_uring_register
-- `429` move_mount · `432` fsmount · `434` pidfd_open
-- `438` pidfd_getfd · `442` mount_setattr · `443` quotactl_fd
-- `447` memfd_secret · `450` set_mempolicy_home_node · `457` statmount
-- `458` listmount
+- `320` kexec_file_load · `321` bpf · `323` userfaultfd
+- `324` membarrier · `326` copy_file_range · `327` preadv2
+- `328` pwritev2 · `329` pkey_mprotect · `330` pkey_alloc
+- `331` pkey_free · `424` pidfd_send_signal · `425` io_uring_setup
+- `426` io_uring_enter · `427` io_uring_register · `429` move_mount
+- `432` fsmount · `434` pidfd_open · `438` pidfd_getfd
+- `442` mount_setattr · `443` quotactl_fd · `447` memfd_secret
+- `450` set_mempolicy_home_node · `457` statmount · `458` listmount
 
 Incluye IPC System V, `io_uring`, `bpf`, `perf_event_open`, `kcmp`, `mount`/`pivot_root`/`chroot`,
 `reboot`, `swapon`, `keyctl`… Implementarlas es legítimo; **no** es lo que separa a Portix de «ejecuta
@@ -479,7 +498,7 @@ binarios de distro».
 | Herramienta | Qué da | Activación |
 |---|---|---|
 | `[ABI] syscall Linux sin traduccion nr=N -> ENOSYS` | el número exacto que falta | siempre, en consola serie |
-| `[SYS] …` | traza de las llamadas implementadas | siempre |
+| `[SYS]` / `[RAMFS]` / `SCHED:` | trazas voluminosas de llamadas, VFS y planificador | `echo 1 > /proc/sys/portix/traza` (apagadas por defecto) |
 | `STRACE_PREFIJO` (`kernel/src/syscall/mod.rs`) | nr, a1..a3 y valor devuelto **para un binario concreto** | compilar con `Some("/usr/bin/…")` |
 | `abicoverage` / `/proc/abi` | contador y mapa de bits de números sin traducir vistos **en la sesión** | comando de consola |
 | `[EFAULT] nr=… pid=… cpu=…` | quién provocó un `EFAULT` | siempre |

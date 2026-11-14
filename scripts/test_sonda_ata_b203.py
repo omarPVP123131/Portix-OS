@@ -10,9 +10,11 @@ from unittest.mock import patch
 
 if __package__:
     from . import sonda_ata_b203 as sonda
+    from .evidencia_testing import con_evidencia
     from .sonda_ata_b203 import argumentos_traza, clasificar_arranque, conmutar_estado_alternativo, traza_incluye_reset_primario
 else:
     import sonda_ata_b203 as sonda
+    from evidencia_testing import con_evidencia
     from sonda_ata_b203 import argumentos_traza, clasificar_arranque, conmutar_estado_alternativo, traza_incluye_reset_primario
 
 EVIDENCIA = Path(__file__).resolve().parents[1] / "docs/evidencias/b203"
@@ -110,10 +112,12 @@ class Pruebas(unittest.TestCase):
     def test_device_0_incorrecto_falla(self):
         self.assertFalse(clasificar_arranque(BUENA.replace("dev0_kind=1", "dev0_kind=0"))[0])
 
+    @con_evidencia(EVIDENCIA / "sonda-java-reuso118b.log")
     def test_serie_real_con_raiz(self):
         texto = (EVIDENCIA / "sonda-java-reuso118b.log").read_text(encoding="utf8", errors="replace")
         self.assertTrue(clasificar_arranque(texto)[0])
 
+    @con_evidencia(EVIDENCIA / "sonda-java-reuso118.log")
     def test_serie_real_fallida(self):
         texto = (EVIDENCIA / "sonda-java-reuso118.log").read_text(encoding="utf8", errors="replace")
         self.assertEqual(clasificar_arranque(texto)[:2], (False, True))

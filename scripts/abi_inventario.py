@@ -69,10 +69,29 @@ def nativa_despachada():
 
 
 def linux_traducidas():
-    """Números de Linux con brazo explícito en el traductor."""
+    """Números de Linux con brazo explícito en el traductor.
+
+    Los brazos bajo `#[cfg(portix_tlb_fault_test)]` (491-500, sondas de la
+    imagen desechable) NO se traducen en una build normal: contarlos como
+    "traducidas" inflaba el inventario en 8 y luego la tabla del documento no
+    los tenía. Se excluyen las líneas protegidas por ese atributo.
+    """
     cuerpo, ini, fin = _cuerpo_funcion("fn linux_syscall_match")
-    texto = "\n".join(cuerpo)
-    nums = sorted({int(n) for m in re.finditer(r"^\s*(\d+(?:\s*\|\s*\d+)*)\s*=>", texto, re.M)
+    texto = []
+    cfg_test = False
+    for linea in cuerpo:
+        limpia = re.sub(r"//.*$", "", linea).strip()
+        if "#[cfg(portix_tlb_fault_test)]" in limpia:
+            cfg_test = True
+            continue
+        if cfg_test:
+            # el atributo se aplica sólo al brazo siguiente
+            cfg_test = False
+            if re.match(r"\d+(\s*\|\s*\d+)*\s*=>", limpia):
+                texto.append("        // (brazo de prueba excluido)")
+                continue
+        texto.append(linea)
+    nums = sorted({int(n) for m in re.finditer(r"^\s*(\d+(?:\s*\|\s*\d+)*)\s*=>", "\n".join(texto), re.M)
                    for n in re.split(r"\s*\|\s*", m.group(1))})
     return nums, ini, fin
 

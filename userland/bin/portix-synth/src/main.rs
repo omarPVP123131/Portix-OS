@@ -175,7 +175,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8, _envp: *const *const
         pcm_buffer[idx + 3] = bytes[1];
     }
 
-    if let Ok(mut dsp) = File::open("/dev/dsp", O_WRONLY) {
+    if let Ok(dsp) = File::open("/dev/dsp", O_WRONLY) {
         let _ = dsp.write(&pcm_buffer);
         println!("[AUDIO] Bloque PCM de 1920 bytes transmitido satisfactoriamente a /dev/dsp");
     } else {

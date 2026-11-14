@@ -9,10 +9,12 @@ import unittest
 from pathlib import Path
 
 if __package__:
+    from .evidencia_testing import con_evidencia
     from .headless_runner import PortixHeadlessRunner
     from .verificaciones_b203 import (paginas_desde_fichero, verificar_delta, verificar_irq_java,
                                      verificar_libstdcpp, verificar_mapeos_java)
 else:
+    from evidencia_testing import con_evidencia
     from headless_runner import PortixHeadlessRunner
     from verificaciones_b203 import (paginas_desde_fichero, verificar_delta, verificar_irq_java,
                                     verificar_libstdcpp, verificar_mapeos_java)
@@ -114,6 +116,7 @@ class LimitesIRQ(unittest.TestCase):
         for texto in ("", self.linea(1, 2) * 2, "irq0_perdidos: 1 irq0_peor_hueco_us: 2\n"):
             self.assertEqual(verificar_irq_java(texto), (False, None, None))
 
+    @con_evidencia(Path(__file__).resolve().parents[1] / "docs/evidencias/b203/t033-version-aislada118.log")
     def test_linea_de_ejecucion_real_aislada(self):
         ruta = Path(__file__).resolve().parents[1] / "docs/evidencias/b203/t033-version-aislada118.log"
         texto = ruta.read_text(encoding="utf8", errors="replace")
@@ -152,6 +155,11 @@ class RegistrosReales(unittest.TestCase):
         for letra in "bcde":
             with self.subTest(pasada=letra):
                 ruta = directorio / f"serie_suite113{letra}.log.gz"
+                if not ruta.is_file():
+                    # Evidencia retirada a petición del usuario (2026-11-07):
+                    # sin el registro real no se puede verificar ni suspender
+                    # la comprobación: se omite explícitamente, no se aprueba.
+                    self.skipTest(f"evidencia retirada: {ruta.name}")
                 with gzip.open(ruta, "rt", encoding="utf-8", errors="replace") as f:
                     serie = f.read()
                 self.assertTrue(verificar_libstdcpp(serie)[0])

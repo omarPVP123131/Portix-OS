@@ -14,9 +14,13 @@ pub mod ansi;
 
 // ── Constantes públicas ───────────────────────────────────────────────────────
 
+use alloc::vec::Vec;
+
 pub const TERM_COLS:   usize = 92;
 pub const TERM_ROWS:   usize = 128;
-pub const INPUT_MAX:   usize = 256; // [CICLO 51] antes 80: las rutas del almacen ext2 no cabian en la linea de ordenes
+// [T-022] La línea usa almacenamiento dinámico y admite 4 KiB completos.
+// El exceso se cuenta y se rechaza al pulsar Intro; nunca se ejecuta recortado.
+pub const INPUT_MAX:   usize = 4096;
 pub const PROMPT:      &[u8] = b"PORTIX> ";
 pub const SCROLL_STEP: usize = 3;
 pub const CWD_MAX:     usize = 256;
@@ -44,14 +48,15 @@ pub struct Terminal {
     // Render / ring buffer
     pub lines:         [TermLine; TERM_ROWS],
     pub line_count:    usize,
-    // Input en curso
-    pub input:         [u8; INPUT_MAX],
-    pub input_len:     usize,
-    pub cursor_vis:    bool,
+    // Input en curso. `input_rechazados` cuenta caracteres por encima de
+    // INPUT_MAX para que retroceso pueda deshacerlos sin ocultar el desbordamiento.
+    pub input:           Vec<u8>,
+    input_rechazados:    usize,
+    pub cursor_vis:      bool,
     // Scroll
     pub scroll_offset: usize,
-    // Historial de comandos (ring buffer de 16)
-    pub(crate) hist_cmds:  [[u8; INPUT_MAX]; 16],
+    // Historial de comandos (ring buffer de 16), sin copias de 4 KiB por ranura.
+    pub(crate) hist_cmds:  [Vec<u8>; 16],
     pub(crate) hist_lens:  [usize; 16],
     pub(crate) hist_count: usize,
     // Editor (hex o texto) — Some = editor activo, None = terminal normal
@@ -62,7 +67,7 @@ pub struct Terminal {
 }
 
 impl Terminal {
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         // CWD inicial: "/home/user"
         let mut cwd = [0u8; CWD_MAX];
         cwd[0]  = b'/'; cwd[1]  = b'h'; cwd[2]  = b'o';
@@ -71,12 +76,12 @@ impl Terminal {
         Terminal {
             lines:         [TermLine::empty(); TERM_ROWS],
             line_count:    0,
-            input:         [0u8; INPUT_MAX],
-            input_len:     0,
-            cursor_vis:    true,
-            scroll_offset: 0,
-            hist_cmds:     [[0u8; INPUT_MAX]; 16],
-            hist_lens:     [0usize; 16],
+            input:           Vec::new(),
+            input_rechazados: 0,
+            cursor_vis:      true,
+            scroll_offset:   0,
+            hist_cmds:       core::array::from_fn(|_| Vec::new()),
+            hist_lens:       [0usize; 16],
             hist_count:    0,
             editor:        None,
             cwd,
@@ -91,7 +96,11 @@ impl Terminal {
     }
 
     pub fn write_bytes(&mut self, s: &[u8], color: LineColor) {
-        crate::drivers::serial::write_bytes_raw(s);
+        // [T-045] El puerto serie sólo transporta texto: lo no imprimible se
+        // sustituye por '.' como en el hexdump. Antes la cadena iba cruda al
+        // UART y una prueba con `\x00` embebido (etiquetas DNS con longitud)
+        // metía ceros en la serie y rompía la observabilidad.
+        crate::drivers::serial::write_bytes_texto(s);
         crate::drivers::serial::write_str("\r\n");
 
         let mut start = 0;
@@ -180,17 +189,23 @@ impl Terminal {
     // ══ Input ═════════════════════════════════════════════════════════════════
 
     pub fn type_char(&mut self, c: u8) {
-        if self.input_len < INPUT_MAX - 1 && c >= 32 && c < 127 {
-            self.input[self.input_len] = c;
-            self.input_len += 1;
+        if c < 32 || c >= 127 { return; }
+        if self.input_rechazados == 0 && self.input.len() < INPUT_MAX {
+            self.input.push(c);
+        } else {
+            self.input_rechazados = self.input_rechazados.saturating_add(1);
         }
     }
     pub fn backspace(&mut self) {
-        if self.input_len > 0 { self.input_len -= 1; }
+        if self.input_rechazados > 0 {
+            self.input_rechazados -= 1;
+        } else {
+            self.input.pop();
+        }
     }
     pub fn clear_input(&mut self) {
-        self.input_len = 0;
-        for b in &mut self.input { *b = 0; }
+        self.input.clear();
+        self.input_rechazados = 0;
     }
     pub fn clear_history(&mut self) {
         for l in &mut self.lines { l.len = 0; l.buf[0] = 0; }
@@ -205,51 +220,51 @@ impl Terminal {
         hw:  &crate::arch::hardware::HardwareInfo,
         pci: &crate::drivers::bus::pci::PciBus,
     ) {
-        // Echo con CWD en el prompt: "user@portix:/home/user> comando"
-        let mut echo = [0u8; INPUT_MAX + 60];
-        let mut ep = 0;
-        // Prompt estilo Linux: "root@portix:<cwd>$ "
-        for b in b"root@portix:" { echo[ep] = *b; ep += 1; }
+        // Echo con CWD en el prompt. Se compone en el montículo: una línea de
+        // 4 KiB no debe crear varios búferes de 4 KiB en la pila del núcleo.
+        let mut echo = Vec::with_capacity(self.input.len() + 60);
+        echo.extend_from_slice(b"root@portix:");
         let cl = self.cwd_len.min(40);
-        echo[ep..ep + cl].copy_from_slice(&self.cwd[..cl]); ep += cl;
-        for b in b"$ " { echo[ep] = *b; ep += 1; }
-        let il = self.input_len.min(INPUT_MAX);
-        echo[ep..ep + il].copy_from_slice(&self.input[..il]); ep += il;
-        self.write_bytes(&echo[..ep], LineColor::Prompt);
+        echo.extend_from_slice(&self.cwd[..cl]);
+        echo.extend_from_slice(b"$ ");
+        echo.extend_from_slice(&self.input);
+        self.write_bytes(&echo, LineColor::Prompt);
 
-        // Historial
-        if self.input_len > 0 {
+        // [T-022] Nunca despachar el prefijo que cupo como si fuera la orden.
+        if self.input_rechazados > 0 {
+            self.write_line("  [ERROR] Linea demasiado larga (maximo 4096 bytes); orden descartada", LineColor::Error);
+            self.clear_input();
+            return;
+        }
+
+        // Historial: cada ranura conserva exactamente la longitud de su orden.
+        if !self.input.is_empty() {
             let slot = self.hist_count % 16;
-            self.hist_cmds[slot][..self.input_len].copy_from_slice(&self.input[..self.input_len]);
-            self.hist_lens[slot] = self.input_len;
+            self.hist_cmds[slot].clear();
+            self.hist_cmds[slot].extend_from_slice(&self.input);
+            self.hist_lens[slot] = self.input.len();
             self.hist_count += 1;
         }
 
-        // Parsear cmd y args
-        let mut cmd_buf  = [0u8; INPUT_MAX];
-        let mut args_buf = [0u8; INPUT_MAX];
-        let cmd_len; let args_len;
-        {
-            let raw     = &self.input[..self.input_len];
-            let start   = raw.iter().position(|&b| b != b' ').unwrap_or(0);
+        // Clonar los dos préstamos antes de `dispatch`, que necesita &mut self.
+        let (cmd_buf, args_buf) = {
+            let raw = self.input.as_slice();
+            let start = raw.iter().position(|&b| b != b' ').unwrap_or(0);
             let trimmed = &raw[start..];
-            let end     = trimmed.iter().rposition(|&b| b != b' ').map(|i| i + 1).unwrap_or(0);
+            let end = trimmed.iter().rposition(|&b| b != b' ').map(|i| i + 1).unwrap_or(0);
             let cmd_bytes = &trimmed[..end];
-            let split     = cmd_bytes.iter().position(|&b| b == b' ');
+            let split = cmd_bytes.iter().position(|&b| b == b' ');
             let (cmd_tok, args) = if let Some(sp) = split {
                 (&cmd_bytes[..sp], &cmd_bytes[sp + 1..])
             } else {
                 (cmd_bytes, &b""[..])
             };
-            cmd_len  = cmd_tok.len().min(INPUT_MAX);
-            args_len = args.len().min(INPUT_MAX);
-            cmd_buf [..cmd_len ].copy_from_slice(&cmd_tok[..cmd_len]);
-            args_buf[..args_len].copy_from_slice(&args[..args_len]);
-        }
+            (cmd_tok.to_vec(), args.to_vec())
+        };
 
-        if cmd_len == 0 { self.clear_input(); return; }
+        if cmd_buf.is_empty() { self.clear_input(); return; }
 
-        commands::dispatch(self, &cmd_buf[..cmd_len], &args_buf[..args_len], hw, pci);
+        commands::dispatch(self, &cmd_buf, &args_buf, hw, pci);
         self.clear_input();
     }
 }

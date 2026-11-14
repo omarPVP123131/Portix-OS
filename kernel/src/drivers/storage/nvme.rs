@@ -765,7 +765,14 @@ impl NvmeControllerState {
         } else {
             out.push_str("Ensayo de Silicio   : pendiente (ejecuta `silicio` para forzarlo)\n");
         }
-        out.push_str("\n[EPIC-49-PASS] Controlador NVMe operado por MMIO/DMA sobre hardware real.\n");
+        // [Auditoria 12-11-2026] El PASS ya no es incondicional: el informe solo
+        // puede afirmar el controlador operativo si el ensayo de lectura/escritura
+        // sobre silicio se hizo de verdad. Si no, lo dice.
+        if self.round_trip_ok {
+            out.push_str("\n[NVME-OPERATIVO] Controlador NVMe operado por MMIO/DMA; ensayo de silicio superado.\n");
+        } else {
+            out.push_str("\n[NVME-NO-VERIFICADO] Controlador NVMe detectado; sin ensayo de silicio no se afirma operativo.\n");
+        }
         out
     }
 }

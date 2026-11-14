@@ -41,6 +41,19 @@ class SimuladorRunner:
 
 
 class Pruebas(unittest.TestCase):
+    def setUp(self):
+        # Estas pruebas validan el ejecutor, no un artefacto de una build
+        # anterior. Un fixture propio evita depender de build/packages.
+        self._tmp = tempfile.TemporaryDirectory(prefix="portix-test-smp-")
+        binario = Path(self._tmp.name) / "t033_smp"
+        binario.write_bytes(b"fixture-elf-t033")
+        self._binario = patch.object(s, "BINARIO", binario)
+        self._binario.start()
+
+    def tearDown(self):
+        self._binario.stop()
+        self._tmp.cleanup()
+
     def test_modo_positivo_exacto(self):
         r = SimuladorRunner()
         self.assertEqual(s.probar(r, "munmap", limite=1), (True, True))

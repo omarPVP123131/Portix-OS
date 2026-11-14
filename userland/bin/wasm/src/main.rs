@@ -3,8 +3,7 @@
 
 extern crate alloc;
 use alloc::vec::Vec;
-use alloc::string::String;
-use portix_rt::{println, print, File, O_RDONLY};
+use portix_rt::println;
 
 pub const WASM_MAGIC: [u8; 4] = [0x00, 0x61, 0x73, 0x6D]; // "\0asm"
 pub const WASM_VERSION: u32 = 1;

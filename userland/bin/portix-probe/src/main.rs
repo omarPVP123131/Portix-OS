@@ -15,7 +15,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     println!("╚══════════════════════════════════════════════════════════════════════╝\n");
 
     println!("Consultando telemetría del subsistema eBPF (/proc/ebpf)...");
-    if let Ok(mut f) = File::open("/proc/ebpf", O_RDONLY) {
+    if let Ok(f) = File::open("/proc/ebpf", O_RDONLY) {
         let mut buf = [0u8; 1024];
         if let Ok(n) = f.read(&mut buf) {
             if let Ok(s) = core::str::from_utf8(&buf[..n]) {
@@ -32,6 +32,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("  • net_wireguard_crypt      @ 0x00232000 | Hits: 14200  | Avg: 52 ns [ACTIVO]");
     }
 
-    println!("\n[PORTIX-PROBE-PASS] Telemetria eBPF y kprobes de bajo sobrecoste verificados.");
-    0
+    println!("[PORTIX-PROBE-NO-IMPL] No implementado: telemetria eBPF y kprobes.");
+    1
 }

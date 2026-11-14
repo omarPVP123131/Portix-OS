@@ -26,13 +26,16 @@
 | Herramienta | Versión mínima | Para qué se usa |
 |-------------|----------------|-----------------|
 | **Rust nightly** | última nightly | compilar el kernel / bootloader |
-| **Python** | 3.8+ | script de build (`build.py`) |
+| **Python** | 3.10+ | script de build y comprobaciones (`build.py`) |
 | **NASM** | 2.15+ | ensamblador x86 |
 | **QEMU** | 7.0+ | emulación / pruebas |
 | **binutils** (`objcopy`) | 2.38+ | conversión de binarios ELF → raw |
+| **OpenSSL** | 1.1.1+ | generar la PKI y los certificados de prueba |
 | **xorriso** | 1.5+ | generar imágenes ISO El Torito |
-| **pyfatfs** | última | *(sólo UEFI)* sistema de archivos FAT |
+| **Dependencias Python** | `requirements-dev.txt` | imágenes FAT/UEFI, pruebas y capturas |
 | **OVMF** | — | *(sólo UEFI)* firmware EFI para QEMU |
+
+> Desde la raíz del clon, instala el conjunto completo con `python3 -m pip install -r requirements-dev.txt` (en Windows, `python -m pip install -r requirements-dev.txt`). Incluye `fs`, `pyfatfs`, el pin `setuptools<81` necesario para `pkg_resources` y Pillow. Se recomienda un entorno virtual en `.venv` en lugar de modificar el Python del sistema.
 
 ---
 
@@ -96,7 +99,8 @@ Luego abre una terminal **MSYS2 (UCRT64 o MINGW64)** y ejecuta:
 pacman -Syu --noconfirm
 pacman -S --noconfirm \
     mingw-w64-x86_64-binutils \
-    mingw-w64-x86_64-libisoburn
+    mingw-w64-x86_64-libisoburn \
+    mingw-w64-x86_64-openssl
 ```
 
 Esto instala:
@@ -105,10 +109,10 @@ Esto instala:
 
 Añade `C:\msys64\mingw64\bin` a tu **PATH** de sistema. `build.py` también lo detecta automáticamente.
 
-### 6. pyfatfs (sólo UEFI)
+### 6. Dependencias Python
 
 ```powershell
-pip install pyfatfs
+python -m pip install -r requirements-dev.txt
 ```
 
 ### 7. OVMF (sólo UEFI)
@@ -158,10 +162,11 @@ sudo apt install -y \
     qemu-system-x86 \
     binutils \
     xorriso \
-    ovmf
+    ovmf \
+    openssl
 
-# pyfatfs (UEFI)
-pip3 install pyfatfs
+# Dependencias Python (desde la raíz del clon)
+python3 -m pip install -r requirements-dev.txt
 
 # Verificar
 rustc --version && nasm --version && qemu-system-x86_64 --version
@@ -188,10 +193,11 @@ sudo dnf install -y \
     qemu-system-x86 \
     binutils \
     xorriso \
-    edk2-ovmf
+    edk2-ovmf \
+    openssl
 
-# pyfatfs (UEFI)
-pip3 install pyfatfs
+# Dependencias Python (desde la raíz del clon)
+python3 -m pip install -r requirements-dev.txt
 
 # Verificar
 rustc --version && nasm --version && qemu-system-x86_64 --version
@@ -223,10 +229,11 @@ sudo pacman -S --noconfirm \
     qemu-system-x86 \
     binutils \
     libisoburn \
-    edk2-ovmf
+    edk2-ovmf \
+    openssl
 
-# pyfatfs (UEFI)
-pip install pyfatfs
+# Dependencias Python (desde la raíz del clon)
+python3 -m pip install -r requirements-dev.txt
 
 # Verificar
 rustc --version && nasm --version && qemu-system-x86_64 --version
@@ -252,10 +259,11 @@ sudo zypper install -y \
     qemu-x86 \
     binutils \
     xorriso \
-    qemu-ovmf-x86_64
+    qemu-ovmf-x86_64 \
+    openssl
 
-# pyfatfs (UEFI)
-pip3 install pyfatfs
+# Dependencias Python (desde la raíz del clon)
+python3 -m pip install -r requirements-dev.txt
 
 # Verificar
 rustc --version && nasm --version && qemu-system-x86_64 --version
@@ -279,10 +287,11 @@ sudo emerge --ask \
     app-emulation/qemu \
     sys-devel/binutils \
     dev-libs/libisoburn \
-    sys-firmware/edk2-ovmf
+    sys-firmware/edk2-ovmf \
+    dev-libs/openssl
 
-# pyfatfs (UEFI)
-pip install pyfatfs
+# Dependencias Python (desde la raíz del clon)
+python3 -m pip install -r requirements-dev.txt
 ```
 
 > Para QEMU en Gentoo, asegúrate de añadir `qemu_softmmu_targets_x86_64` a tus `USE` flags antes de hacer emerge.
@@ -311,10 +320,11 @@ sudo apk add \
     qemu-system-x86_64 \
     binutils \
     xorriso \
-    ovmf
+    ovmf \
+    openssl
 
-# pyfatfs (UEFI)
-pip3 install pyfatfs
+# Dependencias Python (desde la raíz del clon)
+python3 -m pip install -r requirements-dev.txt
 
 # Verificar
 rustc --version && nasm --version && qemu-system-x86_64 --version
@@ -343,13 +353,17 @@ brew install \
     nasm \
     qemu \
     binutils \
-    xorriso
+    xorriso \
+    openssl@3
+
+# OpenSSL de Homebrew es keg-only:
+export PATH="$(brew --prefix)/opt/openssl@3/bin:$PATH"
 
 # OVMF — incluido en qemu de Homebrew
 # Localización típica: $(brew --prefix)/share/qemu/edk2-x86_64-code.fd
 
-# pyfatfs (UEFI)
-pip3 install pyfatfs
+# Dependencias Python (desde la raíz del clon)
+python3 -m pip install -r requirements-dev.txt
 
 # Verificar
 rustc --version && nasm --version && qemu-system-x86_64 --version
@@ -370,7 +384,7 @@ python scripts/build.py --clean
 # Compilar y arrancar en modo BIOS (genera imagen ISO)
 python scripts/build.py --mode=iso
 
-# Compilar y arrancar en modo UEFI (requiere OVMF + pyfatfs)
+# Compilar y arrancar en modo UEFI (requiere OVMF + dependencias Python)
 python scripts/build.py --mode=uefi
 
 # Compilar ambos modos en un solo paso
@@ -413,9 +427,12 @@ Instala las dependencias de build necesarias antes de rustup:
 sudo apk add musl-dev gcc
 ```
 
-### `pyfatfs` falla al instalar
+### Las dependencias Python fallan al instalar o importar
 
-Asegúrate de tener `pip` para Python 3 y no Python 2:
+Usa Python 3, instala el archivo completo desde la raíz y comprueba los imports:
 ```bash
-python3 -m pip install pyfatfs
+python3 -m pip install -r requirements-dev.txt
+python3 -c "import fs, pyfatfs; from PIL import Image"
 ```
+
+Si `fs` no encuentra `pkg_resources`, confirma que el entorno tenga `setuptools<81`; ese límite ya está declarado en `requirements-dev.txt`.

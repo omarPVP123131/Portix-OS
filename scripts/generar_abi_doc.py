@@ -35,25 +35,35 @@ NOTAS = {
     0: "lectura; una página perezosa se materializa en nombre del usuario",
     1: "escritura; desde T-042, con `count ≤ 4096` valida el rango COMPLETO → `EFAULT` en vez de "
        "cuenta corta (atomicidad de `PIPE_BUF`)",
+    7: "`poll`: espera e `EINTR` dirigidos, incluido nfds=0; PIT 10 ms y límite de 256 entradas (T-006)",
     9: "`mmap` perezoso (reserva sin marco) y respaldo por fichero (T-014b)",
     11: "`munmap` no destruye imagen ELF, heap de `brk` ni pila del proceso",
+    13: "`rt_sigaction`: layout Linux x86-64 de 32 B, tamaño 8, máscara y restorer; `SA_RESETHAND` probado en casos dirigidos, no señales completas (T-006)",
+    14: "`rt_sigprocmask`: máscara Linux traducida; conserva el bit 64, sin implementar su entrega (T-006)",
+    15: "`rt_sigreturn` sin argumentos; usa frame interno Portix; restorer glibc probado sólo en caso simple (T-006)",
     16: "`ioctl`: TCGETS de 60 B corregido en T-004",
+    23: "`select` con fd_sets, espera y timeout; readiness compartido con `poll` (T-006)",
     28: "`MADV_DONTNEED` también descarta páginas protegidas y de sólo lectura desde T-042",
     53: "**añadida en T-042**; antes `ENOSYS` (38) porque sólo existía como 105 del dialecto nativo",
     56: "`clone` con CLONE_VM|THREAD|SIGHAND|SETTLS|PARENT_SETTID|CHILD_CLEARTID (hilos reales, T-005)",
     59: "carga el intérprete `PT_INTERP` antes de arrancar el ELF",
     60: "termina **sólo el hilo llamador**",
+    127: "`rt_sigpending`: máscara Linux real, admite copias parciales de 0 a 8 bytes (T-006)",
+    128: "`rt_sigtimedwait`: conjunto Linux traducido; espera limitada a 10 s y señal 64 rechazada (T-006)",
+    130: "`rt_sigsuspend`: máscara Linux traducida; restauración y despertar probados en casos dirigidos, sin certificar SMP (T-006)",
     202: "futex real con cola: WAIT/WAIT_BITSET/WAKE/WAKE_BITSET/REQUEUE/CMP_REQUEUE y variantes PI",
     221: "`F_SETFL` guarda `O_NONBLOCK` (0x800) en tuberías y socketpair desde T-042; antes devolvía "
          "0 sin guardar nada",
     231: "`exit_group`; cerrado con la sonda T-031 (cierre desde un hilo en CPU 1)",
     257: "`openat`; `statx` con `AT_EMPTY_PATH` corregido en b203",
+    270: "`pselect6`: timespec y máscara temporal; conserva bit 64, sin implementar su entrega (T-006)",
+    271: "`ppoll`: máscara Linux, restauración, EINTR y timeout raw probados en casos dirigidos; sin certificar atomicidad SMP (T-006)",
     435: "`clone3` (stack + stack_size)",
 }
 
 PLANTILLA = r"""# ABI de syscalls de Portix — inventario, traducción y guía de trabajo
 
-**Estado:** 31 de octubre de 2026 · lote b203, ciclo T-042.
+**Estado:** 7 de noviembre de 2026 · inventario T-006.
 **Fuente:** generado a partir del código (`kernel/src/syscall/numbers.rs`, `kernel/src/syscall/mod.rs`,
 `kernel/src/arch/isr.asm`) y de `unistd_64.h` del anfitrión. **No** es una declaración de intenciones:
 es lo que el núcleo despacha hoy.
@@ -130,6 +140,14 @@ Declaradas sin brazo: @@NAT_SIN_BRAZO@@ — hoy caen en el brazo por defecto y d
 
 @@TABLA_NAT@@
 
+`SYS_PPOLL` (170, `int 0x80`) recibe `fds`, `nfds`, `*const Timespec` y
+`*const u64` como máscara temporal opcional, sin argumento `sigsetsize`. La
+máscara nativa usa el bit **N** para la señal N; el bit 0 conserva la sombra
+del bit 64 Linux, sin implementar la entrega de esa señal. El timeout nativo
+no se escribe; Linux raw sí recibe el tiempo restante. En casos dirigidos se
+comprobaron instalación/restauración de máscara, EINTR, errores y señales
+ignoradas; no se certifica atomicidad SMP. [Control y límites](evidencias/t006/README-v52.md).
+
 ---
 
 ## 4. ABI Linux x86-64: las @@LIN_IMPL@@ traducidas
@@ -160,10 +178,9 @@ Clasificadas por impacto en un binario de distro, no por rareza.
   `setsid` no hay servicio que se despegue de la terminal (`getpgrp` = 111 sí está).
 - **`46 sendmsg`, `47 recvmsg`, `48 shutdown`**: camino normal de `sendmmsg`, de parte de Python y de
   TLS; hoy sólo existen `sendto`/`recvfrom`/`send`/`recv`.
-- **`23 select`**: `poll` (7) está; `select` lo usan programas viejos y scripts.
 - **`40 sendfile`**: servidores de ficheros; los modernos caen a `read`+`write`, los antiguos no.
 - **`100 times`, `132 utime`, `140/141 get/setpriority`, `149-152 mlock/munlock*`,
-  `128 rt_sigtimedwait`, `129 rt_sigqueueinfo`, `135 personality`**: uso corriente en herramientas del
+  `129 rt_sigqueueinfo`, `135 personality`**: uso corriente en herramientas del
   sistema.
 
 ### 5.2 Riesgo medio — @@N_MEDIO@@ de subsistema
@@ -224,7 +241,7 @@ binarios de distro».
 | Herramienta | Qué da | Activación |
 |---|---|---|
 | `[ABI] syscall Linux sin traduccion nr=N -> ENOSYS` | el número exacto que falta | siempre, en consola serie |
-| `[SYS] …` | traza de las llamadas implementadas | siempre |
+| `[SYS]` / `[RAMFS]` / `SCHED:` | trazas voluminosas de llamadas, VFS y planificador | `echo 1 > /proc/sys/portix/traza` (apagadas por defecto) |
 | `STRACE_PREFIJO` (`kernel/src/syscall/mod.rs`) | nr, a1..a3 y valor devuelto **para un binario concreto** | compilar con `Some("/usr/bin/…")` |
 | `abicoverage` / `/proc/abi` | contador y mapa de bits de números sin traducir vistos **en la sesión** | comando de consola |
 | `[EFAULT] nr=… pid=… cpu=…` | quién provocó un `EFAULT` | siempre |

@@ -82,13 +82,13 @@ class PortixHeadlessRunner:
             raise RuntimeError(f"no se pudo copiar la imagen a build/dist: {e}") from e
         # Sincronizar antes de QEMU evita atribuir al invitado el vaciado de la
         # caché de la copia en el primer fdatasync.
-        _t_sync = time.time()
+        _t_sync = time.monotonic()
         try:
             with open(copia, "rb") as _fh:
                 os.fsync(_fh.fileno())
         except OSError:
             pass
-        print(f"[*] copia de la imagen sincronizada en el anfitrion: {time.time() - _t_sync:.1f} s")
+        print(f"[*] copia de la imagen sincronizada en el anfitrion: {time.monotonic() - _t_sync:.1f} s")
         self._img_copia = copia
         if is_iso:
             self._disco_iso = copia
@@ -122,6 +122,11 @@ class PortixHeadlessRunner:
         self.idx_paquetes = len([l for l in _idx.decode("utf-8", "replace").splitlines() if l.strip()])
         self._tramos = []   # (offset en self.log, etiqueta) por comprobación
         self.log_lock = threading.Lock()
+        # [T-024] Latido del lector para distinguir pipe sin datos de lector
+        # bloqueado. Son diagnósticos, no alteran ningún plazo ni veredicto.
+        self._reader_lecturas = 0
+        self._reader_bytes = 0
+        self._reader_ultima = time.monotonic()
         self.stop_thread = False
         self.reader_thread = None
         # [b188] En modo --solo, las secciones omitidas no registran resultados (ni PASS ni
@@ -402,20 +407,55 @@ class PortixHeadlessRunner:
         except Exception as e:
             print(f"[mTLS] AVISO: no se pudo lanzar openssl s_server -Verify: {e}")
 
+    def _consumir_salida(self, fd):
+        """Lee TODO lo que haya en el pipe del puerto serie, en trozos de 64 KiB.
+
+        [b204] `_reader` leía de 4 KiB en 4 KiB mientras el invitado escribía
+        megabytes (test_posix son ~4,4 MB de serie). El pipe del anfitrión
+        (64 KiB) se llenaba, QEMU se bloqueaba escribiendo y la salida del
+        invitado llegaba tarde: la suite la declaraba ausente (2312 fallos en
+        cascada sobre un binario que sí había impreso sus líneas). Los
+        patrones se buscan en `self.log` completo, así que leer más por vuelta
+        no cambia ninguna comprobación; sólo evita perder caudal.
+        """
+        while True:
+            try:
+                data = os.read(fd, 1 << 16)
+            except BlockingIOError:
+                return
+            except OSError:
+                return
+            if not data:
+                return
+            text = data.decode("latin1", errors="replace")
+            with self.log_lock:
+                self._reader_lecturas += 1
+                self._reader_bytes += len(data)
+                self._reader_ultima = time.monotonic()
+                self.log += text
+            if self.verbose:
+                sys.stdout.write(text)
+                sys.stdout.flush()
+            if len(data) < (1 << 16):
+                return
+
     def _reader(self):
         fd = self.proc.stdout.fileno()
+        # [T-048] El pipe de `subprocess.PIPE` sale BLOQUEANTE y `_consumir_salida`
+        # hace `os.read` en bucle. Si una ráfaga deja justo 65536 bytes disponibles,
+        # la lectura los devuelve todos, la condición `len(data) < 1<<16` es falsa y
+        # el bucle repite: el segundo `os.read` se queda esperando datos que pueden
+        # no llegar nunca. El hilo lector moría ahí, `self.log` dejaba de crecer y
+        # TODA comprobación posterior recibía `''` hasta agotar su plazo (los 6
+        # breakpoints condicionales de `dbg_probe` en 26/64). Se marca el fd como
+        # no bloqueante para que `os.read` levante BlockingIOError -que sí se
+        # captura- en vez de dormir el hilo. Nunca se pierde caudal: sólo se lee
+        # lo que ya está en el pipe.
+        os.set_blocking(fd, False)
         while not self.stop_thread and self.proc and self.proc.poll() is None:
             try:
-                data = os.read(fd, 4096)
-                if not data:
-                    time.sleep(0.01)
-                    continue
-                text = data.decode("latin1", errors="replace")
-                with self.log_lock:
-                    self.log += text
-                if self.verbose:
-                    sys.stdout.write(text)
-                    sys.stdout.flush()
+                self._consumir_salida(fd)
+                time.sleep(0.005)
             except Exception:
                 time.sleep(0.01)
 
@@ -568,10 +608,151 @@ class PortixHeadlessRunner:
 
         self.reader_thread = threading.Thread(target=self._reader, daemon=True)
         self.reader_thread.start()
+        self._arrancar_vigilante_pausas()
 
     def get_log_len(self):
         with self.log_lock:
             return len(self.log)
+
+    # ── [T-024] Vigilante de pausas: cinco canales en el momento del silencio ──
+    # El ticket pide "combinar bytes, pipe, pila del lector, QMP y reloj". Los
+    # tres primeros solo se volcaban AL FALLAR, que llega tarde: a los 60 s el
+    # invitado ya se ha recuperado y todo parece normal. Este hilo muestrea
+    # mientras ocurre y deja la evidencia fechada.
+    UMBRAL_PAUSA_S = 4.0    # silencio de serie que ya no se explica por una prueba
+    _vigilante = None
+    _pausas = None
+
+    def _marca_relojes(self, etiqueta):
+        """Reloj del anfitrion y del invitado en el mismo instante.
+
+        `INFO registers` de QMP no para la VM (a diferencia de `stop`, que
+        falsearia justo lo que se quiere medir). El TSC solo se puede leer ahi;
+        el epoch y el uptime del invitado salen de ficheros de /proc que no
+        consumen su consola. Un TSC y un uptime parados con el anfitrion
+        avanzando = QEMU pausado o vCPU sin ejecutar. Todos avanzando con el
+        pipe quieto = el que no avanza es el lector.
+        """
+        import json
+        marca = {"t": time.monotonic(), "etiqueta": etiqueta}
+        # QEMU en x86 no imprime el TSC en `info registers`, pero sí el RIP de
+        # cada CPU: si el invitado ejecuta, cambia. Junto con query-status (que
+        # distingue "paused" de "running") basta para separar las dos hipotesis.
+        try:
+            texto = self.qmp("human-monitor-command", {"command-line": "info registers"})
+            if isinstance(texto, bytes):
+                texto = texto.decode("utf-8", "replace")
+            elif not isinstance(texto, str):
+                texto = str(texto)
+            huellas = _re.findall(r"RIP=([0-9a-fA-F]+)", texto)
+            marca["rips"] = tuple(huellas)
+        except Exception as exc:
+            marca["rips"] = None
+            marca["registros_error"] = repr(exc)
+        try:
+            estado = self.qmp("query-status")
+            if isinstance(estado, bytes):
+                estado = estado.decode("utf-8", "replace")
+            # self.qmp() ya devuelve el objeto parseado y envuelto; si viniera en
+            # texto, se acepta tambien (no se asume una sola forma).
+            if isinstance(estado, dict):
+                interno = estado.get("return", estado)
+                marca["estado"] = interno.get("status") if isinstance(interno, dict) else None
+            elif isinstance(estado, str):
+                interno = json.loads(estado).get("return") if estado.strip().startswith("{") else None
+                marca["estado"] = interno.get("status") if isinstance(interno, dict) else None
+            else:
+                marca["estado"] = None
+        except Exception:
+            marca["estado"] = None
+        with self.log_lock:
+            marca["bytes"] = self._reader_bytes
+            marca["lecturas"] = self._reader_lecturas
+            marca["ultima"] = self._reader_ultima
+        return marca
+
+    def _vigilar_pausas(self):
+        """Hilo de fondo: detecta silencios anormales y los documenta en el acto."""
+        while not self.stop_thread and self.proc is not None and self.proc.poll() is None:
+            time.sleep(0.5)
+            try:
+                with self.log_lock:
+                    ultima = self._reader_ultima
+                    bytes_ahora = self._reader_bytes
+                silencio = time.monotonic() - ultima
+                if silencio < self.UMBRAL_PAUSA_S:
+                    # ¿Se acaba de cerrar una pausa abierta? Se informa su duracion
+                    # real: un PASS tras 20 s de silencio no es un PASS normal.
+                    for clave, datos in list(self._pausas.items()):
+                        if "fin" not in datos:
+                            datos["fin"] = time.monotonic()
+                            print(f"    [T024-PAUSA-FIN] duro={datos['fin']-datos['inicio']:.1f}s "
+                                  f"bytes_tras_reanudar={bytes_ahora}")
+                    continue
+                # Una misma pausa se identifica por los bytes acumulados: si no
+                # entran bytes nuevos, sigue siendo la misma y no se repite.
+                if bytes_ahora in self._pausas:
+                    continue
+                self._pausas[bytes_ahora] = {"inicio": time.monotonic() - silencio}
+                t0 = time.monotonic()
+                a = self._marca_relojes("inicio")
+                time.sleep(1.0)
+                b = self._marca_relojes("un-segundo-despues")
+                # Veredicto del reloj: ¿avanzo el invitado mientras el pipe callaba?
+                if a.get("rips") is None or b.get("rips") is None:
+                    veredicto = "rip-no-disponible"
+                elif a["rips"] and b["rips"] and a["rips"] != b["rips"]:
+                    veredicto = "INVITADO-AVANZA (lector o consola, no la VM)"
+                elif a["estado"] == "paused" or b["estado"] == "paused":
+                    veredicto = "QEMU-PAUSADO"
+                else:
+                    veredicto = "INVITADO-QUIETO (VM o vCPU sin ejecutar)"
+                print(f"    [T024-PAUSA] silencio={silencio:.1f}s")
+                print(f"      canales: lecturas={a['lecturas']} bytes={a['bytes']} "
+                      f"lector_vivo={self.reader_thread.is_alive()} qemu={a['estado']}")
+                print(f"      reloj: host=1.000s rip_inicio={a['rips']} rip_fin={b['rips']} "
+                      f"-> {veredicto}")
+                self._diagnostico_transporte()
+            except Exception as exc:
+                print(f"    [T024-PAUSA] vigilante: {exc!r}")
+                time.sleep(1.0)
+
+    def _arrancar_vigilante_pausas(self):
+        self._pausas = {}
+        self._vigilante = threading.Thread(target=self._vigilar_pausas, daemon=True)
+        self._vigilante.start()
+
+    def _diagnostico_transporte(self):
+        """[T-024] Inspecciona el pipe sin consumirlo ni alterar la prueba."""
+        import select
+        with self.log_lock:
+            lecturas = self._reader_lecturas
+            recibidos = self._reader_bytes
+            silencio = time.monotonic() - self._reader_ultima
+        try:
+            pendiente = bool(select.select([self.proc.stdout.fileno()], [], [], 0)[0])
+            detalle_pipe = "si" if pendiente else "no"
+        except Exception as exc:
+            detalle_pipe = f"desconocido ({exc!r})"
+        vivo = self.reader_thread is not None and self.reader_thread.is_alive()
+        print(
+            f"    [DEBUG TRANSPORTE]: lector_vivo={vivo} lecturas={lecturas} "
+            f"bytes={recibidos} sin_bytes={silencio:.1f}s pipe_con_datos={detalle_pipe}"
+        )
+        # Vivo no equivale a avanzando: la pila separa os.read, log_lock y una
+        # escritura de stdout bloqueada. Es introspectiva y sólo se emite al FAIL.
+        try:
+            import traceback
+            ident = self.reader_thread.ident if self.reader_thread is not None else None
+            frame = sys._current_frames().get(ident) if ident is not None else None
+            if frame is None:
+                pila = "no disponible"
+            else:
+                lineas = traceback.format_stack(frame, limit=8)
+                pila = " | ".join(linea.strip().replace("\n", " ; ") for linea in lineas[-4:])
+            print(f"    [DEBUG LECTOR PILA]: {pila}")
+        except Exception as exc:
+            print(f"    [DEBUG LECTOR PILA]: no disponible ({exc!r})")
 
     @staticmethod
     def _sin_eco(tail, cmd_str):
@@ -589,8 +770,8 @@ class PortixHeadlessRunner:
     def wait_for_pattern(self, pattern, start_idx=0, timeout=12.0, ignorar_eco=None):
         if not self._seccion_activa():
             return False, ""  # [--solo] seccion omitida: no se espera nada
-        deadline = time.time() + timeout
-        while time.time() < deadline:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
             with self.log_lock:
                 tail = self.log[start_idx:]
                 if pattern in self._sin_eco(tail, ignorar_eco):
@@ -625,6 +806,40 @@ class PortixHeadlessRunner:
         self._stdin_write(f"{cmd_str}\r\n".encode("utf-8"))
         self.proc.stdin.flush()
         time.sleep(0.05)
+
+    def send_command_paced(self, cmd_str, pausa=0.005):
+        """Alimenta una línea larga sin desbordar la UART emulada a 38400.
+
+        El contenido y el CRLF final son idénticos a ``send_command``; sólo se
+        pauta el transporte. Las aserciones de longitud y CRC no se relajan.
+        """
+        if not self._seccion_activa(): return
+        self._teclear(f"{cmd_str}\r\n", pausa=pausa)
+        time.sleep(0.05)
+
+    def _comando_marcado(self, cmd_str, marcador, timeout=10.0):
+        """Ejecuta y sincroniza con una línea de salida, no con el eco del prompt."""
+        idx = self.get_log_len()
+        self._tramos.append((idx, f"control de traza: {marcador}"))
+        self.send_command(cmd_str)
+        found, tail = self.wait_for_pattern(
+            "\n" + marcador, start_idx=idx, timeout=timeout, ignorar_eco=cmd_str,
+        )
+        if found:
+            pos = tail.rfind("\n" + marcador)
+            self.wait_for_pattern(
+                "root@portix:", start_idx=idx + pos + len(marcador) + 1, timeout=5.0,
+            )
+            time.sleep(0.08)
+        return found, tail
+
+    def traza_serie(self, activa):
+        """[T-023] Interruptor sólo para las secciones que exigen [SYS]/[RAMFS]."""
+        valor = "1" if activa else "0"
+        marcador = "T023-SUITE-ON" if activa else "T023-SUITE-OFF"
+        cmd = f"run sh -c 'echo {valor} > /proc/sys/portix/traza; echo {marcador}'"
+        ok, _ = self._comando_marcado(cmd, marcador)
+        return ok
 
     def _tramo_de(self, idx):
         """Etiqueta de la comprobación durante la cual apareció la posición idx del log."""
@@ -684,6 +899,103 @@ class PortixHeadlessRunner:
             self._stdin_write(ch.encode("utf-8") if isinstance(ch, str) else ch)
             self.proc.stdin.flush()
             time.sleep(pausa)
+
+    def t022_lineas_largas(self):
+        """[T-022] 1000 bytes íntegros por consola, `sh -c` y shell interactivo.
+
+        El patrón ABCDEFGHIJ... no contiene espacios ni metacaracteres. El CRC
+        POSIX y 1001 (1000 bytes + LF) detectan recorte y también corrupción.
+        """
+        if not self._seccion_activa():
+            self.omitidas += 5
+            return
+        arg = "".join(chr(ord("A") + i % 26) for i in range(1000))
+        crc_largo = "56084283 1001"  # cotejado con cksum(1) del anfitrión
+        self.execute_and_verify(
+            f"run sh -c 'echo {arg} | cksum'", crc_largo,
+            "T-022: consola + sh -c conservan 1000 bytes y su CRC POSIX",
+            timeout=15.0,
+        )
+        self.execute_and_verify(
+            "x" * 4100, "Linea demasiado larga (maximo 4096 bytes); orden descartada",
+            "T-022: la consola rechaza >4 KiB sin ejecutar el prefijo",
+            timeout=10.0,
+        )
+
+        idx = self.get_log_len()
+        self._tramos.append((idx, "T-022: shell interactivo con lineas largas"))
+        self.send_command("run sh")
+        shell_ok, _ = self.wait_for_pattern("Ring-3 Shell", start_idx=idx, timeout=10.0)
+        etiquetas = [
+            "T-022: shell interactivo conserva 1000 bytes y su CRC POSIX",
+            "T-022: shell interactivo rechaza >4 KiB sin ejecutar el prefijo",
+            "T-022: shell interactivo sigue operativo tras rechazar la linea",
+        ]
+        if not shell_ok:
+            for label in etiquetas:
+                self.results[label] = False
+                print(f"  {RED}✗{RESET} {label:42} [FAIL] (no arranco el shell interactivo)")
+            self.send_command("exit")
+            self.wait_for_pattern("root@portix:", start_idx=idx, timeout=8.0)
+            return
+
+        # La lectura es por lotes desde T-022; se conservan plazos amplios
+        # para que TCG lento no convierta el transporte en un falso fallo.
+        idx = self.get_log_len()
+        self.send_command_paced(f"echo {arg} | cksum")
+        self.check_pattern(crc_largo, etiquetas[0], start_idx=idx, timeout=120.0)
+        idx = self.get_log_len()
+        self.send_command_paced("x" * 4100)
+        self.check_pattern(
+            "Linea demasiado larga o sin memoria (maximo 4096 bytes); orden descartada",
+            etiquetas[1], start_idx=idx, timeout=480.0,
+        )
+        idx = self.get_log_len()
+        self.send_command("echo T022-interactivo-ok | cksum")
+        self.check_pattern("2588374668 20", etiquetas[2], start_idx=idx, timeout=10.0)
+        self.send_command("exit")
+        self.wait_for_pattern("ext2 sincronizado: prompt en camino", start_idx=idx, timeout=10.0)
+
+    def t023_control_trazas(self):
+        """[T-023] Nodo runtime apagado por defecto, con reactivación real."""
+        if not self._seccion_activa():
+            self.omitidas += 6
+            return
+        nodo = "/proc/sys/portix/traza"
+        prefijos = ("[SYS]", "[RAMFS]", "SCHED:")
+
+        def registrar(label, ok, detalle=""):
+            self.results[label] = bool(ok)
+            color, marca, estado = (GREEN, "✓", "PASS") if ok else (RED, "✗", "FAIL")
+            print(f"  {color}{marca}{RESET} {label:42} [{estado}]" + (f" ({detalle})" if detalle else ""))
+
+        def valor(tail, esperado):
+            return re.search(rf"(?m)^{esperado}\r*$", tail) is not None
+
+        cmd = f"run sh -c 'cat {nodo}; echo T023-DEFAULT'"
+        ok, tail = self._comando_marcado(cmd, "T023-DEFAULT")
+        registrar("T-023: /proc/sys/portix/traza inicia apagado", ok and valor(tail, "0"))
+        registrar("T-023: no emite SYS/RAMFS/SCHED por defecto", ok and not any(p in tail for p in prefijos))
+
+        self.traza_serie(True)
+        cmd = f"run sh -c 'cat {nodo}; ls /tmp >/dev/null; echo T023-ON'"
+        ok, tail = self._comando_marcado(cmd, "T023-ON")
+        registrar("T-023: escritura 1 activa el nodo", ok and valor(tail, "1"))
+        registrar(
+            "T-023: la activacion reactiva SYS y RAMFS",
+            ok and "[SYS]" in tail and "[RAMFS]" in tail,
+            f"SYS={tail.count('[SYS]')} RAMFS={tail.count('[RAMFS]')}",
+        )
+
+        self.traza_serie(False)
+        cmd = f"run sh -c 'cat {nodo}; ls /tmp >/dev/null; echo T023-OFF'"
+        ok, tail = self._comando_marcado(cmd, "T023-OFF")
+        registrar("T-023: escritura 0 devuelve el nodo a apagado", ok and valor(tail, "0"))
+        registrar(
+            "T-023: la desactivacion suprime SYS/RAMFS/SCHED",
+            ok and not any(p in tail for p in prefijos),
+            f"SYS={tail.count('[SYS]')} RAMFS={tail.count('[RAMFS]')} SCHED={tail.count('SCHED:')}",
+        )
 
     def job_control_interactivo(self):
         """[CICLO 41] Sesión interactiva real: sleep en primer plano, ^Z (SIGTSTP
@@ -756,10 +1068,10 @@ class PortixHeadlessRunner:
         self.send_command("run sleep 8")
         self.wait_for_pattern("SYS_SLEEP 800", start_idx=idx, timeout=8.0)
         time.sleep(0.5)
-        t0 = time.time()
+        t0 = time.monotonic()
         self._stdin_write(b"\x03"); self.proc.stdin.flush()
         ok_c, _ = self.wait_for_pattern("Proceso PID", start_idx=idx, timeout=10.0)
-        dt = time.time() - t0
+        dt = time.monotonic() - t0
         ok_c = ok_c and dt < 3.0
         self.wait_for_pattern("root@portix:", start_idx=idx + 20, timeout=5.0)
         idx2 = self.get_log_len()
@@ -836,7 +1148,36 @@ class PortixHeadlessRunner:
         self.results[label] = True
         return True
 
-    def execute_and_verify(self, cmd_str, pattern, label, timeout=3.0, _reintento=True):
+    def _telemetria_t024_accept(self, inicio, t0, tail, contadores_iniciales):
+        """Mide el accept en PASS sin alterar el veredicto ni esperar al prompt."""
+        ahora = time.monotonic()
+        with self.log_lock:
+            lecturas = self._reader_lecturas - contadores_iniciales[0]
+            bytes_leidos = self._reader_bytes - contadores_iniciales[1]
+            ultima = self._reader_ultima
+        edad = max(0.0, ahora - ultima) if ultima else None
+        pared = ahora - t0
+        edad_txt = f"{edad:.3f}" if edad is not None else "sin-datos"
+        print(
+            f"    [T024-ACCEPT] pared={pared:.3f}s bytes_orden={len(tail)} "
+            f"lector_lecturas=+{lecturas} lector_bytes=+{bytes_leidos} "
+            f"lector_edad={edad_txt}s",
+            flush=True,
+        )
+        return pared
+
+    def _telemetria_t024_epoch(self, inicio, pared_accept):
+        """El epoch de TLS aparece después del accept; se lee tras el prompt."""
+        with self.log_lock:
+            segmento = self.log[inicio:]
+        epochs = re.findall(r"\bepoch=(\d+)\)", segmento)
+        epoch = epochs[-1] if epochs else "no-disponible"
+        print(
+            f"    [T024-EPOCH] epoch={epoch} accept_pared={pared_accept:.3f}s",
+            flush=True,
+        )
+
+    def execute_and_verify(self, cmd_str, pattern, label, timeout=3.0, _reintento=True, telemetria=None):
         if not self._seccion_activa():
             self.omitidas += 1; return True
         if not pattern:
@@ -846,7 +1187,11 @@ class PortixHeadlessRunner:
             return False
         idx = self.get_log_len()
         self._tramos.append((idx, label))
-        _t_ini = time.time()  # [b192 / T-024] reloj de pared para distinguir pausa del anfitrion de fallo real
+        _t_ini = time.monotonic()  # [b192 / T-024] reloj monotonico: un salto NTP no altera el plazo
+        _t024_contadores = None
+        if telemetria == "t024-accept4":
+            with self.log_lock:
+                _t024_contadores = (self._reader_lecturas, self._reader_bytes)
         self.send_command(cmd_str)
         found, tail = self.wait_for_pattern(pattern, start_idx=idx, timeout=timeout, ignorar_eco=cmd_str)
         # [b189] Si el propio kernel avisa de que el disco del anfitrion tarda
@@ -869,8 +1214,11 @@ class PortixHeadlessRunner:
                 print(f"  {YELLOW}↻{RESET} {label:42} [REINTENTO: la orden llego corrupta por el puerto serie]")
                 self.wait_for_pattern("root@portix:", start_idx=idx, timeout=5.0)
                 time.sleep(0.3)
-                return self.execute_and_verify(cmd_str, pattern, label, timeout=timeout, _reintento=False)
+                return self.execute_and_verify(cmd_str, pattern, label, timeout=timeout, _reintento=False, telemetria=telemetria)
         if found:
+            _t024_pared = None
+            if telemetria == "t024-accept4":
+                _t024_pared = self._telemetria_t024_accept(idx, _t_ini, tail, _t024_contadores)
             print(f"  {GREEN}✓{RESET} {label:42} [PASS]")
             self.results[label] = True
             pattern_pos = tail.find(pattern, max(0, tail.rfind(cmd_str) + len(cmd_str)))
@@ -879,8 +1227,12 @@ class PortixHeadlessRunner:
             idx_after = idx + pattern_pos + len(pattern)
             self.wait_for_pattern("root@portix:", start_idx=idx_after, timeout=timeout)
             time.sleep(0.08)
+            if _t024_pared is not None:
+                self._telemetria_t024_epoch(idx, _t024_pared)
         else:
             print(f"  {RED}✗{RESET} {label:42} [FAIL]")
+            # [T-024] Capturar antes de ^]/QMP, cuya salida podría contaminar la medida.
+            self._diagnostico_transporte()
             # [T-025 E3d] ^] pide al nucleo un volcado SMP por serie (PID por CPU, ultima syscall,
             # dueno del cerrojo grande, estado de cada proceso): diagnostico de cuelgues con 2 CPUs.
             try:
@@ -916,7 +1268,7 @@ class PortixHeadlessRunner:
                 print(f"    [QMP REGS]: no disponible ({_e!r})")
             with self.log_lock:
                 _bytes = len(self.log) - idx
-                print(f"    [DEBUG FAIL TIEMPO]: {time.time() - _t_ini:.1f} s de pared esperando (plazo {timeout:.0f} s), {_bytes} bytes de serie recibidos, hora {time.strftime('%H:%M:%S')}")
+                print(f"    [DEBUG FAIL TIEMPO]: {time.monotonic() - _t_ini:.1f} s de pared esperando (plazo {timeout:.0f} s), {_bytes} bytes de serie recibidos, hora {time.strftime('%H:%M:%S')}")
                 print(f"    [DEBUG FAIL LOG]: {repr(self.log[idx:])}")
                 # [T-025 E3] volcado inmediato del log serie completo hasta este fallo:
                 # permite diagnosticar sin esperar al cierre de la pasada (~50 min).
@@ -929,12 +1281,30 @@ class PortixHeadlessRunner:
             self.wait_for_pattern("root@portix:", start_idx=idx, timeout=timeout)
         return found
 
-    def check_pattern(self, pattern, label, start_idx=0, timeout=3.0):
-        """Comprueba un patron en el log sin enviar comando (sesiones interactivas como el WM)."""
+    def check_pattern(self, pattern, label, start_idx=0, timeout=3.0, regex=False):
+        """Comprueba un patron en el log sin enviar comando (sesiones interactivas como el WM).
+
+        [T-027] `regex=True` para los casos en que el invitado intercala bytes entre
+        dos trozos del mensaje (p. ej. las secuencias ANSI del progreso de la JVM
+        entre "T010-4:" y "ok"). Sin el flag el comportamiento es el de siempre
+        (subcadena literal), así que las ~3800 llamadas existentes no cambian.
+        """
         if not self._seccion_activa():
             self.omitidas += 1; return True
         self._tramos.append((start_idx, label))
-        found, _ = self.wait_for_pattern(pattern, start_idx=start_idx, timeout=timeout)
+        if regex:
+            deadline = time.monotonic() + timeout
+            found = False
+            while time.monotonic() < deadline:
+                with self.log_lock:
+                    if re.search(pattern, self._sin_eco(self.log[start_idx:], None)):
+                        found = True
+                        break
+                if self.proc.poll() is not None:
+                    break
+                time.sleep(0.05)
+        else:
+            found, _ = self.wait_for_pattern(pattern, start_idx=start_idx, timeout=timeout)
         if found:
             print(f"  {GREEN}✓{RESET} {label:42} [PASS]")
         else:
@@ -1267,7 +1637,7 @@ class PortixHeadlessRunner:
         # syscalls bloqueantes (accept/recv) cedan la CPU: antes monopolizaban el nucleo y esto era imposible.
         self.execute_and_verify("ping6 ::1", "[PING6] 3 paquetes transmitidos, 3 recibidos, 0% perdidos", "Bucle local IPv6: ICMPv6 Echo a ::1 entregado por la cola diferida del nucleo (sin salir por el e1000)", timeout=12.0)
         self.execute_and_verify("ping 127.0.0.1", "[PING] 3 paquetes transmitidos, 3 recibidos, 0% perdidos", "Bucle local IPv4: ICMP Echo a 127.0.0.1 con origen 127.0.0.1 (antes se perdia el 100 %)", timeout=12.0)
-        self.execute_and_verify("run curl --con-servidor-local=8450 https://[::1]:8450/api/status", "[HTTPD-TLS] conexion TCP aceptada de [::1]:", "Servidor TCP/IPv6: accept4() devuelve sockaddr_in6 (28 B) con el par [::1]:puerto real", timeout=60.0)
+        self.execute_and_verify("run curl --con-servidor-local=8450 https://[::1]:8450/api/status", "[HTTPD-TLS] conexion TCP aceptada de [::1]:", "Servidor TCP/IPv6: accept4() devuelve sockaddr_in6 (28 B) con el par [::1]:puerto real", timeout=60.0, telemetria="t024-accept4")
         self.execute_and_verify("run curl --con-servidor-local=8450 https://[::1]:8450/api/status", "[CURL] HTTP/1.1 200 OK (Content-Length: 175)", "HTTPS por bucle local IPv6: httpd (hijo fork+execve) y curl en Ring 3 a la vez; SAN IP:::1 del certificado validado", timeout=60.0)
         self.execute_and_verify("run curl --con-servidor-local=8450 https://[::1]:8450/api/status", "[HTTPD-TLS-RESUMEN] atendidas=1 ", "Servidor HTTPS en el invitado atendio 1 conexion real y curl lo recogio con waitpid", timeout=60.0)
         self.execute_and_verify("run curl --con-servidor-local=8451 https://127.0.0.1:8451/api/status", "[HTTPD-TLS] conexion TCP aceptada de 127.0.0.1:", "Servidor TCP por bucle local IPv4: accept() con el par 127.0.0.1:puerto real", timeout=60.0)
@@ -1587,8 +1957,8 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run pbox", "[PBOX-PASS]", "ELF: /bin/pbox OCI Containers & Microservices (<20ms)", timeout=8.0)
         self.execute_and_verify("run portix-lsp", "[PORTIX-LSP-PASS]", "ELF: /bin/portix-lsp JSON-RPC 2.0 In-Memory LSP Daemon (<8ms)", timeout=8.0)
         self.execute_and_verify("run portix-snapper", "[PORTIX-SNAPPER-PASS]", "ELF: /bin/portix-snapper CoW Snapshots & 1-Click Rollback (<5ms)", timeout=8.0)
-        self.execute_and_verify("run portix-tpm", "[PORTIX-TPM-PASS]", "ELF: /bin/portix-tpm TPM 2.0 PCR0-7 Sealing & Privacy Firewall", timeout=8.0)
-        self.execute_and_verify("run portix-migrate", "[PORTIX-MIGRATE-PASS]", "ELF: /bin/portix-migrate Windows 11 & Linux Profile Migration", timeout=8.0)
+        self.execute_and_verify("run portix-tpm", "[PORTIX-TPM-NO-IMPL]", "ELF: /bin/portix-tpm TPM 2.0 PCR0-7 Sealing & Privacy Firewall", timeout=8.0)
+        self.execute_and_verify("run portix-migrate", "[PORTIX-MIGRATE-NO-IMPL]", "ELF: /bin/portix-migrate Windows 11 & Linux Profile Migration", timeout=8.0)
 
         # Phase 3.2: On-Demand Package Download & Ingest via HTTP Server (Ring-3 Real Execution)
         print("\n[*] Validating Real HTTP Ingest & On-Demand Toolchain Installation:")
@@ -1648,8 +2018,11 @@ class PortixHeadlessRunner:
         self.check_pattern("[HH] nucleo en mitad superior: rip=0xFFFFFFFF80", "HH: el nucleo ejecuta enlazado en la mitad superior (rip >= 0xFFFFFFFF80000000)", start_idx=0, timeout=2.0)
         # [CICLO 50 / Fase B.4] asignador de marcos fisicos construido desde el mapa del firmware
         self.check_pattern("[MARCOS] asignador de marcos fisicos: ", "B.4: asignador de marcos fisicos inicializado desde el mapa de memoria del firmware", start_idx=0, timeout=2.0)
-        # [CICLO 51 / L2] la particion ext2 creada por mke2fs del anfitrion se monta en /usr/local
-        self.check_pattern("[EXT2] montado en / (raiz): lba=", "L3: la RAIZ es una particion ext2 real (64 MiB, mke2fs -d) bajo el contrato SistemaDeFicheros", start_idx=0, timeout=2.0)
+        # [CICLO 51 / L2] la particion ext2 creada por mke2fs del anfitrion se monta en /
+        # `lba=` va separado del prefijo porque el serial intercala `\r` entre
+        # `serial::write_str` y `write_usize` (antes se buscaba "lba=" en la
+        # misma cadena y la comprobación fallaba por el CR, no por el montaje).
+        self.check_pattern("[EXT2] montado en / (raiz): device=", "L3: la RAIZ es una particion ext2 real (2048 MiB, mke2fs -d) bajo el contrato SistemaDeFicheros", start_idx=0, timeout=2.0)
         self.check_pattern("FAT de arranque montada en /boot (solo lectura)", "L3c: la FAT32 (33 MiB: boot.bin, stage2.bin, kernel.bin) montada en /boot de solo lectura", start_idx=0, timeout=2.0)
         # [CICLO 50 / T1b.2] NX activado en EFER al arrancar (si no, ninguna PTE lleva el bit 63)
         self.check_pattern("[NX] EFER.NXE=1: paginas de usuario no ejecutables salvo PROT_EXEC/PF_X", "T1b.2: EFER.NXE activado al arrancar (CPUID 0x80000001.EDX[20])", start_idx=0, timeout=2.0)
@@ -1712,7 +2085,14 @@ class PortixHeadlessRunner:
                 with self.log_lock:
                     trozo = self.log[idx_smp2:]
                 # Solo cuenta si la salida de /proc/smp llego de verdad (si no, es FAIL, no PASS vacio).
-                fallo = ("FALLO" in trozo) or ("nucleos_en_linea" not in trozo)
+                # [T-027] La prueba mide IPIs: el desvío del temporizador LAPIC
+                # publica `reloj fuera` y NO debe hacerla fallar. Sigue fallando
+                # si hay una IPI realmente sin respuesta (ipi_prueba ... FALLO),
+                # un tr de AP incorrecto o si no llegó la salida.
+                import re as _re
+                ipi_mal = _re.search(r"ipi_prueba \d+ -> \d+ FALLO", trozo) is not None
+                tr_mal = _re.search(r" tr 0x[0-9a-f]+ FALLO", trozo) is not None
+                fallo = ipi_mal or tr_mal or ("nucleos_en_linea" not in trozo)
                 label_f = "T-025: ninguna IPI sin respuesta (sin FALLO en /proc/smp)"
                 self.results[label_f] = not fallo
                 print(f"  {GREEN}✓{RESET} {label_f:42} [PASS]" if not fallo else f"  {RED}✗{RESET} {label_f:42} [FAIL]")
@@ -1873,6 +2253,8 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run /bin/busybox-dyn uname -m", "x86_64", "T1b: busybox dinamico arranca via ld-musl (PT_INTERP) y ejecuta uname", timeout=15.0)
         self.check_pattern("[ELF] PT_INTERP requested: /lib/ld-musl-x86_64.so.1", "T1b: el nucleo honra PT_INTERP y carga el interprete de la distro", start_idx=idx_ldso, timeout=1.0)
         self.check_pattern("[ELF] Dynamic linker mapped @ 0x0000700000000000", "T1b: ld-musl mapeado en INTERP_LOAD_BASE (sesgo correcto)", start_idx=idx_ldso, timeout=1.0)
+        # [T-023] Esta sección sí necesita la traza concreta de mmap.
+        self.traza_serie(True)
         idx_t1b = self.get_log_len()
         self.execute_and_verify("run /bin/busybox-dyn sh /usr/src/prueba_t1b.sh", "[T1B-PASS] busybox musl DINAMICO (PIE + ld-musl de Alpine): pipes, subshells, bucles, redireccion", "T1b: guion de ash dinamico completo (cada execve pasa por el cargador dinamico)", timeout=90.0)
         self.check_pattern("T1b pipeline: HOLA", "T1b: tuberia entre dos procesos dinamicos (fork hereda el interprete con COW)", start_idx=idx_t1b, timeout=2.0)
@@ -1881,18 +2263,22 @@ class PortixHeadlessRunner:
         self.check_pattern("T1b redireccion: 33 bytes", "T1b: redireccion > a /tmp y lectura posterior", start_idx=idx_t1b, timeout=2.0)
         self.check_pattern("T1b ldso: VIA-LDSO", "T1b: ld-musl como programa carga busybox desde usuario (mmap fd+offset+MAP_FIXED) y el hermano sobrevive (FS_BASE en exit)", start_idx=idx_t1b, timeout=2.0)
         self.check_pattern("[SYS] MMAP perezoso addr=0x0000300000006000 pages=154 prot=5 fd=3 off=0x0000000000006000", "T1b: mmap(fd, offset=0x6000, MAP_FIXED) del segmento de texto de busybox por ld-musl (perezoso desde b201, offset real)", start_idx=idx_t1b, timeout=2.0)
+        self.traza_serie(False)
         # [CICLO 50 / T1c] T1 hito 2: el tcc DINAMICO de Alpine (tcc + libtcc.so + libtcc1.a, v3.22) compila C
         # dentro de Portix contra musl-dev (cabeceras, crt*.o, libc.so) y el ejecutable corre via ld-musl.
         # Todos los binarios son de la distro, sin modificar, con SHA-256 fijado en fetch_distro.py.
         print("\n[*] Validating T1c (tcc de Alpine compilando y ejecutando C dentro de Portix):")
         self.execute_and_verify("run pkg install tcc", "[+] SHA-256 verificado: ", "T1c: paquete tcc (tcc, libtcc.so, libtcc1.a, cabeceras tcc) descargado y verificado", timeout=90.0)
-        _t0_musl = time.time()
+        _t0_musl = time.monotonic()
         self.execute_and_verify("run pkg install musl-dev", "[OK] Paquete 'musl-dev' (1.2.5-r4 (Alpine v3.20)) instalado exitosamente.", "T1c: musl-dev (222 ficheros: /usr/include, crt1/crti/crtn.o, libc.so) instalado en ext2 con mkdir -p real", timeout=420.0)
         # [T-001] medida real (no umbral inventado): tiempo de pared de descargar + escribir 222 ficheros en ext2.
-        print(f"    [T-001] medido: pkg install musl-dev = {time.time() - _t0_musl:.1f} s de pared (descarga local + 222 ficheros en ext2)")
+        print(f"    [T-001] medido: pkg install musl-dev = {time.monotonic() - _t0_musl:.1f} s de pared (descarga local + 222 ficheros en ext2)")
+        # [T-023] Activación acotada para observar libtcc.so; se apaga al terminar.
+        self.traza_serie(True)
         idx_tcc = self.get_log_len()
         self.execute_and_verify("run /usr/bin/tcc -v", "tcc version 0.9.28rc (x86_64 Linux)", "T1c: tcc arranca: ld-musl carga libtcc.so como biblioteca compartida (mmap fd+offset)", timeout=30.0)
         self.check_pattern("[SYS] MMAP perezoso addr=0x0000300000007000 pages=41 prot=5 fd=3 off=0x0000000000007000", "T1c: libtcc.so mapeada por segmentos con offset real (texto en off=0x7000; perezoso desde b201)", start_idx=idx_tcc, timeout=2.0)
+        self.traza_serie(False)
         self.execute_and_verify("run /usr/bin/tcc -run /usr/src/prueba_tcc.c a b", "[TCC-RUN] fib(20)=6765 strlen=6 argc=3", "T1c: tcc -run compila y ejecuta C en memoria dentro de Portix (fib(20)=6765, argc=3)", timeout=60.0)
         self.execute_and_verify("run /usr/bin/tcc -Wl,-Ttext=0x800000 -o /tmp/prueba_tcc /usr/src/prueba_tcc.c", "name='/usr/bin/tcc' code=0", "T1c: tcc -o enlaza un ejecutable dinamico contra libc.so + crt1.o de musl-dev (rc=0 real)", timeout=60.0)
         self.execute_and_verify("run /tmp/prueba_tcc x", "[TCC-RUN] fib(20)=6765 strlen=6 argc=2", "T1c: el ejecutable compilado en Portix arranca via ld-musl (RELRO/mprotect real) e imprime", timeout=30.0)
@@ -1912,9 +2298,9 @@ class PortixHeadlessRunner:
         # de dependencias (so:/cmd: via provides). Sin red o con una firma mala, cada paso FALLA.
         print("\n[*] Validating T-002 (pkg add: .apk reales de Alpine, firma RSA + C:Q1 + datahash):")
         idx_apk = self.get_log_len()
-        _t0_apk = time.time()
+        _t0_apk = time.monotonic()
         self.execute_and_verify("run pkg add tcc tcc-libs-static musl-dev", "[APK-OK] instalados: musl-1.2.5-r13 tcc-libs-0.9.27_git20250106-r0 tcc-0.9.27_git20250106-r0 tcc-libs-static-0.9.27_git20250106-r0 musl-dev-1.2.5-r13", "T-002: pkg add tcc tcc-libs-static musl-dev resuelve 5 paquetes (musl por so:libc, tcc-libs por D:) y los instala", timeout=900.0)
-        print(f"    [T-002] medido: pkg add tcc tcc-libs-static musl-dev = {time.time() - _t0_apk:.1f} s de pared (2 APKINDEX + 5 .apk por HTTPS real)")
+        print(f"    [T-002] medido: pkg add tcc tcc-libs-static musl-dev = {time.monotonic() - _t0_apk:.1f} s de pared (2 APKINDEX + 5 .apk por HTTPS real)")
         self.check_pattern("[APK] indice v3.22-main: firma RSA de 'alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub' verificada sobre ", "T-002: APKINDEX de main verificado con la clave de Alpine (RSA-4096 PKCS#1 v1.5/SHA-1 sobre el gzip firmado)", start_idx=idx_apk, timeout=2.0)
         # [b198] El APKINDEX de community de v3.22 recibe actualizaciones (el tamaño y el número de
         # paquetes cambian en el espejo real): se exige la firma verificada por la clave de Alpine y
@@ -1928,6 +2314,7 @@ class PortixHeadlessRunner:
         print(f"  {GREEN if _ok_comm else RED}{'✓' if _ok_comm else '✗'}{RESET} {_et_comm:42} [{'PASS' if _ok_comm else 'FAIL'}]" + (f"  ({_m_comm.group(1)} bytes, {_m_comm.group(2)} paquetes)" if _m_comm else ""))
         self.results[_et_comm] = _ok_comm
         self.check_pattern("[APK] plan (5): musl tcc-libs tcc tcc-libs-static musl-dev", "T-002: plan de dependencias en orden topologico", start_idx=idx_apk, timeout=2.0)
+        self.check_pattern("[APK] cache sin .apk", "T-021: cache sin .apk despues de instalar el plan Alpine", start_idx=idx_apk, timeout=2.0)
         self.check_pattern("[APK] tcc-0.9.27_git20250106-r0.apk: firma RSA 'alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub' OK, C:Q1Np6TnXuctuWAcAVkGid5llXo2lY= OK, datahash OK (9317 bytes de datos)", "T-002: tcc.apk: firma, identidad C:Q1 del indice y datahash SHA-256 del segmento de datos coinciden", start_idx=idx_apk, timeout=2.0)
         self.check_pattern("[APK] musl-dev-1.2.5-r13 instalado (233 entradas)", "T-002: musl-dev desplegado (233 entradas: cabeceras, crt*.o, libc.so, enlaces)", start_idx=idx_apk, timeout=2.0)
         idx_t002 = self.get_log_len()
@@ -1944,9 +2331,9 @@ class PortixHeadlessRunner:
         # vuelve a reutilizar la identidad, esto FALLA. Sin red el pkg add falla y arrastra el bloque.
         print("\n[*] Validating T-003 (gcc 14.2 de Alpine compila dentro de Portix):")
         idx_gcc = self.get_log_len()
-        _t0_gcc = time.time()
+        _t0_gcc = time.monotonic()
         self.execute_and_verify("run pkg add gcc musl-dev", "[APK-OK] instalados: ", "T-003: pkg add gcc musl-dev (15 paquetes: binutils, gmp, mpfr, mpc, isl, gcc...) desde el espejo", timeout=900.0)
-        print(f"    [T-003] medido: pkg add gcc musl-dev = {time.time() - _t0_gcc:.1f} s de pared")
+        print(f"    [T-003] medido: pkg add gcc musl-dev = {time.monotonic() - _t0_gcc:.1f} s de pared")
         self.check_pattern("[APK] gcc-14.2.0-r6 instalado (", "T-003: gcc-14.2.0-r6 desplegado en el ext2", start_idx=idx_gcc, timeout=2.0)
         idx_t003 = self.get_log_len()
         self.execute_and_verify("run /bin/busybox sh /usr/src/prueba_t003.sh", "[T003-PASS] gcc de Alpine compilo, enlazo y el ejecutable corrio dentro de Portix", "T-003: guion busybox: gcc -c, gcc -o, ejecucion y gcc -static (PASS condicional)", timeout=400.0)
@@ -1967,18 +2354,24 @@ class PortixHeadlessRunner:
         # Despues GNU Hello (ELF dinamico contra glibc) arranca con el ld-linux de Debian. Sin red FALLA todo.
         print("\n[*] Validating T-004 (glibc 2.41 de Debian y un .deb de la distro corren dentro de Portix):")
         idx_deb = self.get_log_len()
-        _t0_deb = time.time()
+        _t0_deb = time.monotonic()
         if getattr(self, "cache_pkgs", False):
             self.send_command("rm /etc/pkg/cache-local")  # T-004 hello: red REAL de extremo a extremo, sin cache
             time.sleep(0.3)
+
+        # [T-021] El rechazo con raíz casi llena y su control A/B viven en
+        # scripts/sonda_t021_espacio.py: materializar casi 2 GiB dentro de cada
+        # CI sería lento y frágil. Esta suite comprueba la integración normal y
+        # la limpieza de caché; la sonda comprueba el ENOSPC previo a la red.
         self.execute_and_verify("run pkg deb-add hello", "[DEB-OK] instalados: gcc-14-base_14.2.0-19 libgcc-s1_14.2.0-19 libc6_2.41-12+deb13u4 hello_2.10-5", "T-004: pkg deb-add hello (4 .deb de deb.debian.org, orden topologico)", timeout=400.0)
+        self.check_pattern("[DEB] cache sin .deb", "T-021: cache sin .deb despues de instalar todo el plan", start_idx=idx_deb, timeout=2.0)
         if getattr(self, "cache_pkgs", False):
             _sin_cache = "servido por la cache local" not in self.log[idx_deb:]
             self.results["T-004: deb-add hello bajo de la red real (sin cache local)"] = _sin_cache
             print(f"  {GREEN}✓{RESET} T-004: los 4 .deb de hello bajaron de deb.debian.org (ninguna linea 'servido por la cache') [PASS]" if _sin_cache else f"  {RED}✗{RESET} T-004: deb-add hello debia bajar de la red real y uso la cache [FAIL]")
             self.send_command("write /etc/pkg/cache-local http://10.0.2.2:8000/cache?u=")
             time.sleep(0.3)
-        print(f"    [T-004] medido: pkg deb-add hello = {time.time() - _t0_deb:.1f} s de pared")
+        print(f"    [T-004] medido: pkg deb-add hello = {time.monotonic() - _t0_deb:.1f} s de pared")
         self.check_pattern("[DEB] InRelease de trixie verificado: firma OpenPGP RSA-4096 SHA-256 de la clave B8E5F13176D2A7A75220028078DBA3BC47EF2265", "T-004: InRelease verificado con la clave OpenPGP del archivo de Debian (13/trixie, subclave de firma)", start_idx=idx_deb, timeout=2.0)
         self.check_pattern("coincide con el InRelease firmado; guardado en", "T-004: Packages.gz anclado por SHA-256 al InRelease firmado", start_idx=idx_deb, timeout=2.0)
         self.check_pattern("[DEB] plan (4): gcc-14-base libgcc-s1 libc6 hello", "T-004: resolucion de dependencias sobre Packages.gz (68825 paquetes)", start_idx=idx_deb, timeout=2.0)
@@ -2000,9 +2393,9 @@ class PortixHeadlessRunner:
         # valores exactos de sort, sha256sum (libcrypto 3), grep, sed, cp+cmp, find (openat/newfstatat con
         # dirfd real, statfs de 120 B), stat relativo, ls -la, bash {1..5} | tr y date.
         idx_t004c = self.get_log_len()
-        _t0_t004c = time.time()
+        _t0_t004c = time.monotonic()
         self.execute_and_verify("run pkg deb-add bash coreutils grep sed findutils diffutils", "[DEB-OK] instalados: mawk_1.3.4.20250131-1 base-files_13.8+deb13u7 debianutils_5.23.2 libtinfo6_6.5+20250216-2 bash_5.2.37-2+b10", "T-004c: pkg deb-add bash coreutils grep sed findutils diffutils (21 .deb, awk virtual -> mawk)", timeout=500.0)
-        print(f"    [T-004c] medido: pkg deb-add de 6 paquetes + dependencias = {time.time() - _t0_t004c:.1f} s de pared")
+        print(f"    [T-004c] medido: pkg deb-add de 6 paquetes + dependencias = {time.monotonic() - _t0_t004c:.1f} s de pared")
         self.check_pattern("[DEB] 'awk' es virtual: lo provee mawk 1.3.4.20250131-1", "T-004c: dependencia virtual (Provides) resuelta por prioridad", start_idx=idx_t004c, timeout=2.0)
         self.check_pattern("[APK] /bin -> usr/bin omitido: /bin es un directorio real (como hace dpkg)", "T-004c: base-files no sustituye /bin por un enlace (merged-/usr respetado)", start_idx=idx_t004c, timeout=2.0)
         self.check_pattern("[PKG] /etc/os-release conservado: configuracion local de Portix (el paquete no la sustituye)", "T-004c: base-files de Debian NO sustituye /etc/os-release: Portix conserva su identidad (conffile local, como dpkg)", start_idx=idx_t004c, timeout=2.0)
@@ -2074,21 +2467,26 @@ class PortixHeadlessRunner:
                      '    println!("T005B fib={:?} argc={} hilo={:?}", v, s, std::thread::spawn(|| 7u32).join().unwrap());\n'
                      '}\n')
         idx_t005b = self.get_log_len()
-        _t0_t005b = time.time()
+        _t0_t005b = time.monotonic()
         self.execute_and_verify("run pkg deb-add rustc", "[DEB-OK] instalados:", "T-005b: pkg deb-add rustc despliega rustc 1.85.1 y sus dependencias (libstd-rust, libllvm19, gcc-14) en el ext2", timeout=2100.0)
-        print(f"    [T-005b] medido: pkg deb-add rustc = {time.time() - _t0_t005b:.1f} s de pared")
+        print(f"    [T-005b] medido: pkg deb-add rustc = {time.monotonic() - _t0_t005b:.1f} s de pared")
         self.check_pattern("[DEB] plan (", "T-005b: plan de dependencias de rustc resuelto sobre Packages.gz", start_idx=idx_t005b, timeout=2.0)
         self.execute_and_verify("run curl -o /usr/local/hola.rs http://10.0.2.2:8000/t005_hola.rs", "guardado exitosamente en '/usr/local/hola.rs'", "T-005b: fuente Rust descargado al ext2", timeout=60.0)
+        idx_t005b_version = self.get_log_len()
         self.execute_and_verify("run /usr/bin/rustc --version", "rustc 1.85.1", "T-005b: /usr/bin/rustc de Debian arranca (librustc_driver + libLLVM dinamicas) e imprime su version", timeout=300.0)
         idx_t005b2 = self.get_log_len()
-        _t1_t005b = time.time()
+        _t1_t005b = time.monotonic()
         self.execute_and_verify("run /usr/bin/rustc -C linker=/usr/bin/x86_64-linux-gnu-gcc-14 -o /usr/local/hola /usr/local/hola.rs", "name='/usr/bin/rustc' code=0", "T-005b: rustc compila y enlaza hola.rs dentro de Portix (gcc-14 de Debian como enlazador)", timeout=600.0)
-        print(f"    [T-005b] medido: rustc hola.rs = {time.time() - _t1_t005b:.1f} s de pared")
+        print(f"    [T-005b] medido: rustc hola.rs = {time.monotonic() - _t1_t005b:.1f} s de pared")
         self.execute_and_verify("run /usr/local/hola a b", "T005B fib=[0, 1, 1, 2, 3, 5, 8, 13, 21, 34] argc=3 hilo=7", "T-005b: el binario compilado por rustc corre: Vec, iteradores, args y un hilo con join", timeout=60.0)
         _lbl_t005b_abi = "T-005b: ninguna syscall Linux sin traducir durante rustc"
         _sin_abi_t005b = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t005b2:]
         self.results[_lbl_t005b_abi] = _sin_abi_t005b
         print(f"  {GREEN}✓{RESET} {_lbl_t005b_abi} [PASS]" if _sin_abi_t005b else f"  {RED}✗{RESET} {_lbl_t005b_abi} [FAIL]")
+        _lbl_t005b_heap = "T-005b: salida de hilos sin double-free del allocator"
+        _sin_double_free = "double-free detected" not in self.log[idx_t005b_version:]
+        self.results[_lbl_t005b_heap] = _sin_double_free
+        print(f"  {GREEN}✓{RESET} {_lbl_t005b_heap} [PASS]" if _sin_double_free else f"  {RED}✗{RESET} {_lbl_t005b_heap} [FAIL]")
 
         # Phase 3.5: VFS and FAT32 Persistence
         print("\n[*] Validating FAT32 File Persistence:")
@@ -2253,7 +2651,7 @@ class PortixHeadlessRunner:
         self.execute_and_verify("test_ui", "Plataforma de Desarrollo Profesional: Toolchains Rust/Py/Go/C++, LSP y Splits GPU OK", "Window Manager: Dev Platform, LSP & GPU Splits")
         self.execute_and_verify("test_ui", "Experiencia OOBE Comercial, Instalador Dual-Boot Win11 y Portix-Store OK", "Window Manager: OOBE, Dual-Boot Win11 & Store")
         self.execute_and_verify("test_ui", "Conectividad Wi-Fi 6E/7 Tri-Banda y Portal Flatpak FileChooser Nativo OK", "Window Manager: Wi-Fi 6E/7 & Flatpak Portal")
-        self.execute_and_verify("test_ui", "Culminacion Epica 20: Portix OS v2.0 'Titan', 452 Syscalls Linux ABI, futex_waitv y RAPL OK", "Window Manager: v2.0 'Titan' 452 Syscalls & RAPL")
+        self.execute_and_verify("test_ui", "Compatibilidad Linux parcial; ejecute test_posix para resultados", "Window Manager: diagnostico experimental de compatibilidad")
         self.execute_and_verify("test_ui", "Suite Comercial Epicas 20 a 25 Consolidadas (Linux ABI, Web, Flathub, Laptops, GPU, Perif) OK", "Window Manager: Epics 20-25 Suite Consolidation")
 
         # Phase 3.8c: Advanced Terminal Commands
@@ -2306,7 +2704,7 @@ class PortixHeadlessRunner:
         self.execute_and_verify("migrate", "[PORTIX-MIGRATE] Particiones detectadas", "Terminal: 'migrate' portix-migrate Pipeline")
         self.execute_and_verify("telemetry", "[TELEMETRIA-ETICA] Consentimiento", "Terminal: 'telemetry' Ethical Telemetry Opt-In")
         self.execute_and_verify("governor", "[CPU-GOVERNOR] Modo activo", "Terminal: 'governor' CPU Performance Governor")
-        self.execute_and_verify("genesis", "[PORTIX-GENESIS] Version Oficial", "Terminal: 'genesis' Portix OS v1.0.0 LTS Release")
+        self.execute_and_verify("genesis", "[PORTIX-GENESIS] Version:", "Terminal: 'genesis' muestra version y estado experimental")
         self.execute_and_verify("microarch", "[MICROARCH] Ciclos CPU", "Terminal: 'microarch' Microarchitectural Telemetry & SIMD")
         self.execute_and_verify("hugepages", "[HUGEPAGES-THP] THP 2MB Activas", "Terminal: 'hugepages' 2MB/1GB THP & PCID TLB")
         self.execute_and_verify("drm", "[DRM/KMS]", "Terminal: 'drm' Native DRM/KMS & Atomic Modesetting")
@@ -2317,40 +2715,40 @@ class PortixHeadlessRunner:
         self.execute_and_verify("pterm", "[PORTIX-TERM]", "Terminal: 'pterm' Portix-Term 240 FPS & Ligatures")
         self.execute_and_verify("pmon", "[PORTIX-MONITOR]", "Terminal: 'pmon' Portix-Monitor 60 FPS Real-time")
         self.execute_and_verify("settings", "[PORTIX-SETTINGS]", "Terminal: 'settings' Control Center & Themes")
-        self.execute_and_verify("vaapi", "[VA-API]", "Terminal: 'vaapi' VA-API Hardware Video Decode")
-        self.execute_and_verify("webaccel", "[WEB-ACCEL]", "Terminal: 'webaccel' Web GPU Compositing & HTTP/3")
-        self.execute_and_verify("laptop", "[LAPTOP-PWR]", "Terminal: 'laptop' Laptop Modern Standby S0ix & Fn")
-        self.execute_and_verify("flatpak", "[FLATPAK-OCI]", "Terminal: 'flatpak' Flatpak & Portix-Box OCI")
-        self.execute_and_verify("gamemode", "[GAMING-MULTIMON]", "Terminal: 'gamemode' Multimonitor & GameMode Direct Scanout")
-        self.execute_and_verify("ntfs", "[PERIPHERALS-NTFS]", "Terminal: 'ntfs' NTFS/exFAT & Thunderbolt 4 Docks")
-        self.execute_and_verify("cowsnap", "[IMMUTABLE-COW]", "Terminal: 'cowsnap' Immutable A/B & CoW Snapshots")
-        self.execute_and_verify("privlock", "[SECURITY-TPM-PRIVACY]", "Terminal: 'privlock' TPM 2.0 PCR0-7 & Zero-Telemetry")
-        self.execute_and_verify("devplat", "[DEV-PLATFORM]", "Terminal: 'devplat' Dev Platform, Toolchains & LSP")
-        self.execute_and_verify("oobe", "[OOBE-STORE]", "Terminal: 'oobe' OOBE Wizard & Portix-Store")
-        self.execute_and_verify("wifi6", "[WIFI-PORTAL]", "Terminal: 'wifi6' Wi-Fi 6E/7 Tri-Band & Portal")
+        self.execute_and_verify("vaapi", "[VAAPI-NO-IMPL]", "Terminal: 'vaapi' VA-API Hardware Video Decode")
+        self.execute_and_verify("webaccel", "[WEBACCEL-NO-IMPL]", "Terminal: 'webaccel' Web GPU Compositing & HTTP/3")
+        self.execute_and_verify("laptop", "[LAPTOP-NO-IMPL]", "Terminal: 'laptop' Laptop Modern Standby S0ix & Fn")
+        self.execute_and_verify("flatpak", "[FLATPAK-NO-IMPL]", "Terminal: 'flatpak' Flatpak & Portix-Box OCI")
+        self.execute_and_verify("gamemode", "[GAMEMODE-NO-IMPL]", "Terminal: 'gamemode' Multimonitor & GameMode Direct Scanout")
+        self.execute_and_verify("ntfs", "[NTFS-NO-IMPL]", "Terminal: 'ntfs' NTFS/exFAT & Thunderbolt 4 Docks")
+        self.execute_and_verify("cowsnap", "[COWSNAP-NO-IMPL]", "Terminal: 'cowsnap' Immutable A/B & CoW Snapshots")
+        self.execute_and_verify("privlock", "[PRIVLOCK-NO-IMPL]", "Terminal: 'privlock' TPM 2.0 PCR0-7 & Zero-Telemetry")
+        self.execute_and_verify("devplat", "[DEVPLAT-NO-IMPL]", "Terminal: 'devplat' Dev Platform, Toolchains & LSP")
+        self.execute_and_verify("oobe", "[OOBE-NO-IMPL]", "Terminal: 'oobe' OOBE Wizard & Portix-Store")
+        self.execute_and_verify("wifi6", "[WIFI6-NO-IMPL]", "Terminal: 'wifi6' Wi-Fi 6E/7 Tri-Band & Portal")
         self.execute_and_verify("titan", "[TITAN-v2]", "Terminal: 'titan' Portix OS v2.0 'Titan' & 452 Syscalls")
-        self.execute_and_verify("epics2025", "[EPICS-20-25-PASS]", "Terminal: 'epics2025' Epics 20 to 25 Commercial Suite")
-        self.execute_and_verify("singularity", "[EPICS-26-30-PASS]", "Terminal: 'singularity' Portix OS v3.0 Singularity Master Suite")
-        self.execute_and_verify("vanguard", "[VANGUARD-SUITE-PASS]", "Terminal: 'vanguard' Silicon, NVMe, S0ix, io_uring Suite")
-        self.execute_and_verify("epic31", "[EPIC-31-PASS]", "Terminal: 'epic31' Wayland Native Ring-3 & DMA-Buf v4 Syncobj")
-        self.execute_and_verify("epic32", "[EPIC-32-PASS]", "Terminal: 'epic32' XWayland Embedded & GTK4/Qt6 Toolkits")
-        self.execute_and_verify("epic33", "[EPIC-33-PASS]", "Terminal: 'epic33' Hybrid Compositor Hyprland Tiling BSP + GNOME 47 Shell")
-        self.execute_and_verify("wayland_hybrid", "[HYBRID-WAYLAND-SUITE-PASS]", "Terminal: 'wayland_hybrid' Consolidated Epics 31-33 Suite")
-        self.execute_and_verify("epic34", "[EPIC-34-PASS]", "Terminal: 'epic34' Tri-Mode Graphics Pipeline (Vulkan/DirectScanout/SIMD)")
-        self.execute_and_verify("epic35", "[EPIC-35-PASS]", "Terminal: 'epic35' Productivity, Krita/Blender & Steam Proton Gaming")
-        self.execute_and_verify("epic36", "[EPIC-36-PASS]", "Terminal: 'epic36' HDR10 ST 2084 PQ / BT.2020 & Portix OS v3.1 'Aether'")
-        self.execute_and_verify("epic37", "[EPIC-37-PASS]", "Terminal: 'epic37' Local AI & NPU Acceleration Engine with Zero-Telemetry")
-        self.execute_and_verify("epic38", "[EPIC-38-PASS]", "Terminal: 'epic38' Portix-FS Ultra, ZNS, LZ4/ZSTD & BLAKE3")
-        self.execute_and_verify("epic39", "[EPIC-39-PASS]", "Terminal: 'epic39' Bare-Metal Type-1 Hypervisor & MicroVMs")
-        self.execute_and_verify("epic40", "[EPIC-40-PASS]", "Terminal: 'epic40' Zero-Trust Mesh Network, WireGuard Ring-0 & P2P")
-        self.execute_and_verify("epic41", "[EPIC-41-PASS]", "Terminal: 'epic41' Industrial Resilience & Live Hot-Patching")
-        self.execute_and_verify("cosmos", "[PORTIX-COSMOS-MASTER-PASS]", "Terminal: 'cosmos' Portix OS v4.0 'Cosmos' Master Suite")
-        self.execute_and_verify("aether", "[PORTIX-AETHER-AI-PASS]", "Terminal: 'aether' Consolidated Epics 34-37 Master Suite")
+        self.execute_and_verify("epics2025", "[EPICS-20-25-NO-IMPL]", "Terminal: 'epics2025' Epics 20 to 25 Commercial Suite")
+        self.execute_and_verify("singularity", "[EPICS-26-30-NO-IMPL]", "Terminal: 'singularity' Portix OS v3.0 Singularity Master Suite")
+        self.execute_and_verify("vanguard", "[VANGUARD-SUITE-NO-IMPL]", "Terminal: 'vanguard' Silicon, NVMe, S0ix, io_uring Suite")
+        self.execute_and_verify("epic31", "[EPIC-31-NO-IMPL]", "Terminal: 'epic31' Wayland Native Ring-3 & DMA-Buf v4 Syncobj")
+        self.execute_and_verify("epic32", "[EPIC-32-NO-IMPL]", "Terminal: 'epic32' XWayland Embedded & GTK4/Qt6 Toolkits")
+        self.execute_and_verify("epic33", "[EPIC-33-NO-IMPL]", "Terminal: 'epic33' Hybrid Compositor Hyprland Tiling BSP + GNOME 47 Shell")
+        self.execute_and_verify("wayland_hybrid", "[HYBRID-WAYLAND-SUITE-NO-IMPL]", "Terminal: 'wayland_hybrid' Consolidated Epics 31-33 Suite")
+        self.execute_and_verify("epic34", "[EPIC-34-NO-IMPL]", "Terminal: 'epic34' Tri-Mode Graphics Pipeline (Vulkan/DirectScanout/SIMD)")
+        self.execute_and_verify("epic35", "[EPIC-35-NO-IMPL]", "Terminal: 'epic35' Productivity, Krita/Blender & Steam Proton Gaming")
+        self.execute_and_verify("epic36", "[EPIC-36-NO-IMPL]", "Terminal: 'epic36' HDR10 ST 2084 PQ / BT.2020 & Portix OS v3.1 'Aether'")
+        self.execute_and_verify("epic37", "[EPIC-37-NO-IMPL]", "Terminal: 'epic37' Local AI & NPU Acceleration Engine with Zero-Telemetry")
+        self.execute_and_verify("epic38", "[EPIC-38-NO-IMPL]", "Terminal: 'epic38' Portix-FS Ultra, ZNS, LZ4/ZSTD & BLAKE3")
+        self.execute_and_verify("epic39", "[EPIC-39-NO-IMPL]", "Terminal: 'epic39' Bare-Metal Type-1 Hypervisor & MicroVMs")
+        self.execute_and_verify("epic40", "[EPIC-40-NO-IMPL]", "Terminal: 'epic40' Zero-Trust Mesh Network, WireGuard Ring-0 & P2P")
+        self.execute_and_verify("epic41", "[EPIC-41-NO-IMPL]", "Terminal: 'epic41' Industrial Resilience & Live Hot-Patching")
+        self.execute_and_verify("cosmos", "[PORTIX-COSMOS-MASTER-NO-IMPL]", "Terminal: 'cosmos' Portix OS v4.0 'Cosmos' Master Suite")
+        self.execute_and_verify("aether", "[PORTIX-AETHER-AI-NO-IMPL]", "Terminal: 'aether' Consolidated Epics 34-37 Master Suite")
         self.execute_and_verify("run portix-vanguard", "[VANGUARD-SUITE-PASS]", "ELF: /bin/portix-vanguard Platform & Silicon Vanguard Suite", timeout=8.0)
         self.execute_and_verify("run id", "uid=0", "ELF: /bin/id User Identity")
         self.execute_and_verify("run uname", "Portix", "ELF: /bin/uname Kernel Release Name")
-        self.execute_and_verify("abtest", "[AB-ROLLBACK-PASS]", "Terminal: 'abtest' Simulated Slot B Corrupt & Watchdog Auto-Rollback to Slot A")
-        self.execute_and_verify("aarch64", "[ARM64-ARCH-PASS]", "Terminal: 'aarch64' Multi-Architecture ARM64 Hardware Abstraction")
+        self.execute_and_verify("abtest", "[AB-ROLLBACK-NO-IMPL]", "Terminal: 'abtest' Simulated Slot B Corrupt & Watchdog Auto-Rollback to Slot A")
+        self.execute_and_verify("aarch64", "[ARM64-ARCH-NO-IMPL]", "Terminal: 'aarch64' Multi-Architecture ARM64 Hardware Abstraction")
 
         # Phase 3.9: Unified Kernel Shell VFS & RamFS Direct Interoperability
         print("\n[*] Validating Unified Kernel Shell VFS (RamFS Operations):")
@@ -2372,6 +2770,12 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run sh -c pwd", "/", "Ring-3 Shell: Built-in pwd")
         self.execute_and_verify("run sh -c whoami", "root", "Ring-3 Shell: Built-in whoami")
         self.execute_and_verify("run sh -c help", "Comandos integrados", "Ring-3 Shell: Built-in help")
+
+        print("\n[*] Validating T-022 (lineas de 4 KiB y argumentos sin truncamiento):")
+        self.t022_lineas_largas()
+
+        print("\n[*] Validating T-023 (trazas serie apagadas y controlables en runtime):")
+        self.t023_control_trazas()
 
         # [CICLO 41] Control de trabajos POSIX (grupos de procesos, &, jobs, wait, ^Z/fg)
         self.execute_and_verify("run sh -c 'sleep 1 & jobs ; wait ; echo fin-jobs'", "Hecho(0)", "Job control: sleep & / jobs / wait", timeout=8.0)
@@ -2400,9 +2804,9 @@ class PortixHeadlessRunner:
         print(f"  {GREEN}✓{RESET} T-005: t005_hilos.c compilado en el anfitrion (gcc -static -pthread) [PASS]" if _ok_cc else f"  {RED}✗{RESET} T-005: no se pudo compilar t005_hilos.c en el anfitrion [FAIL]")
         idx_t005 = self.get_log_len()
         self.execute_and_verify("run curl -o /usr/local/t005 http://10.0.2.2:8000/t005_hilos", "guardado exitosamente en '/usr/local/t005'", "T-005: binario pthreads (glibc estatica del anfitrion) descargado al ext2", timeout=60.0)
-        _t0_t005 = time.time()
+        _t0_t005 = time.monotonic()
         self.execute_and_verify("run /usr/local/t005", "[T005-PASS] hilos reales: memoria compartida, futex real, join, cond, exit por hilo", "T-005: las 6 comprobaciones de hilos pasan (el programa lo decide, no la suite)", timeout=120.0)
-        print(f"    [T-005] medido: t005 completo = {time.time() - _t0_t005:.1f} s de pared")
+        print(f"    [T-005] medido: t005 completo = {time.monotonic() - _t0_t005:.1f} s de pared")
         self.check_pattern("T005-1: ok", "T-005: 4 hilos x 20000 incrementos bajo mutex = 80000 (memoria compartida de verdad, no COW)", start_idx=idx_t005, timeout=2.0)
         self.check_pattern("T005-2: ok", "T-005: gettid distinto en cada hilo y getpid identico (tgid)", start_idx=idx_t005, timeout=2.0)
         self.check_pattern("T005-3: ok", "T-005: pthread_join devuelve el valor de retorno y ve el malloc del hilo", start_idx=idx_t005, timeout=2.0)
@@ -2433,7 +2837,14 @@ class PortixHeadlessRunner:
         print(f"  {GREEN}✓{RESET} T-017: t017_exec_hilo.c compilado en el anfitrion [PASS]" if _ok_cc else f"  {RED}✗{RESET} T-017: no se pudo compilar t017_exec_hilo.c en el anfitrion [FAIL]")
         idx_t017 = self.get_log_len()
         self.execute_and_verify("run curl -o /usr/local/t017 http://10.0.2.2:8000/t017_exec_hilo", "guardado exitosamente en '/usr/local/t017'", "T-017: binario de la sonda descargado al ext2", timeout=60.0)
-        self.execute_and_verify("run /usr/local/t017", "[T017-PASS] execve desde un hilo: PID conservado, hilos antiguos eliminados, el programa nuevo corre y crea hilos", "T-017: las 5 comprobaciones pasan (el programa lo decide, no la suite)", timeout=60.0)
+        # [T-017] La suite #1 de 90569def agotó 60 s aquí bajo la carga de arranque de la
+        # pila de red (WireGuard/DHCP en la serie de esos segundos) mientras el resto de
+        # comprobaciones del mismo bloque pasaban: era un plazo del fixture, no un fallo de
+        # `execve` desde un hilo. Se espera su marca final con margen amplio (el fixture
+        # imprime T017-0 muy pronto, así que un atasco real sigue siendo detectable por
+        # plazo) SIN relajar el patrón exigido: se sigue exigiendo [T017-PASS] literal, que
+        # es el propio programa quien lo decide con sus 5 comprobaciones internas.
+        self.execute_and_verify("run /usr/local/t017", "[T017-PASS] execve desde un hilo: PID conservado, hilos antiguos eliminados, el programa nuevo corre y crea hilos", "T-017: las 5 comprobaciones pasan (el programa lo decide, no la suite)", timeout=180.0)
         self.check_pattern("T017-0: execve desde el hilo tid=", "T-017: el execve lo hace un hilo secundario con dos hilos ocupados vivos", start_idx=idx_t017, timeout=2.0)
         self.check_pattern(": pasa a ser el lider pid=", "T-017: traza del nucleo: el hilo llamador toma la identidad del lider", start_idx=idx_t017, timeout=2.0)
         # Con 2 CPUs la sonda ata el hilo a la CPU 1 (AP): el execve ocurre en el AP y el nucleo debe
@@ -2475,8 +2886,8 @@ class PortixHeadlessRunner:
             """Lee `huecos_20` (contador aditivo) de /proc/smp, o -1 si no está."""
             _i = self.get_log_len()
             self.send_command("cat /proc/smp")
-            _t = time.time()
-            while time.time() - _t < 20:
+            _t = time.monotonic()
+            while time.monotonic() - _t < 20:
                 with self.log_lock:
                     if "huecos_20 " in self.log[_i:]:
                         break
@@ -2525,8 +2936,8 @@ class PortixHeadlessRunner:
         # que el resultado no dependa de lo que corriese antes.
         _idx_bb = self.get_log_len()
         self.send_command("run /bin/busybox true")
-        _t_bb = time.time()
-        while time.time() - _t_bb < 20:
+        _t_bb = time.monotonic()
+        while time.monotonic() - _t_bb < 20:
             with self.log_lock:
                 if "ejecutable no encontrado" in self.log[_idx_bb:] or "code=0" in self.log[_idx_bb:]:
                     break
@@ -2543,8 +2954,8 @@ class PortixHeadlessRunner:
         import re as _re_t015
         _idx_hueco = self.get_log_len()
         self.send_command("cat /proc/smp")
-        _t_h = time.time()
-        while time.time() - _t_h < 20:
+        _t_h = time.monotonic()
+        while time.monotonic() - _t_h < 20:
             with self.log_lock:
                 if "reloj: ticks " in self.log[_idx_hueco:]:
                     break
@@ -2584,9 +2995,9 @@ class PortixHeadlessRunner:
         print(f"  {GREEN}✓{RESET} T-018: t018_futex_pi.c compilado en el anfitrion [PASS]" if _ok_cc else f"  {RED}✗{RESET} T-018: no se pudo compilar t018_futex_pi.c en el anfitrion [FAIL]")
         idx_t018 = self.get_log_len()
         self.execute_and_verify("run curl -o /usr/local/t018 http://10.0.2.2:8000/t018_futex_pi", "guardado exitosamente en '/usr/local/t018'", "T-018: binario de la sonda descargado al ext2", timeout=60.0)
-        _t0_t018 = time.time()
+        _t0_t018 = time.monotonic()
         self.execute_and_verify("run /usr/local/t018", "[T018-PASS] FUTEX_WAKE_OP y mutex PI (LOCK/UNLOCK/TRYLOCK_PI con traspaso) correctos", "T-018: las 6 comprobaciones pasan (el programa lo decide, no la suite)", timeout=180.0)
-        print(f"    [T-018] medido: t018 completo = {time.time() - _t0_t018:.1f} s de pared")
+        print(f"    [T-018] medido: t018 completo = {time.monotonic() - _t0_t018:.1f} s de pared")
         self.check_pattern("T018-1: ok (8 hilos x 5000 con mutex PI: contador=40000)", "T-018: 40000 secciones criticas bajo mutex PRIO_INHERIT con contencion", start_idx=idx_t018, timeout=2.0)
         self.check_pattern("[FUTEX] UNLOCK_PI traspaso tid=", "T-018: el nucleo traspasa la propiedad del mutex PI a un esperador real", start_idx=idx_t018, timeout=2.0)
         self.check_pattern("T018-2: ok (trylock de un mutex PI ajeno = 16 (EBUSY=16))", "T-018: FUTEX_TRYLOCK_PI sobre un mutex ajeno -> EBUSY exacto", start_idx=idx_t018, timeout=2.0)
@@ -2679,9 +3090,9 @@ class PortixHeadlessRunner:
         print(f"  {GREEN}✓{RESET} C++: t006_cpp.cpp compilado en el anfitrion (g++ -static -pthread) [PASS]" if _ok_cxx else f"  {RED}✗{RESET} C++: no se pudo compilar t006_cpp.cpp en el anfitrion [FAIL]")
         idx_t006 = self.get_log_len()
         self.execute_and_verify("run curl -o /usr/local/t006 http://10.0.2.2:8000/t006_cpp", "guardado exitosamente en '/usr/local/t006'", "C++: binario C++ estatico descargado por red real al ext2 del invitado", timeout=60.0)
-        _t0_t006 = time.time()
+        _t0_t006 = time.monotonic()
         self.execute_and_verify("run /usr/local/t006", "[T006-PASS] C++17 con hilos: std::thread, mutex, condition_variable, excepciones, async, static local, STL, thread_local", "C++: programa C++17 con hilos termina con [T006-PASS]", timeout=90.0)
-        print(f"    [C++] medido: t006 completo = {time.time() - _t0_t006:.1f} s de pared")
+        print(f"    [C++] medido: t006 completo = {time.monotonic() - _t0_t006:.1f} s de pared")
         self.check_pattern("T006-1: ok", "C++: 4 std::thread x 20000 bajo std::mutex = 80000", start_idx=idx_t006, timeout=2.0)
         self.check_pattern("T006-2: ok", "C++: 200 vueltas de ping-pong con std::condition_variable", start_idx=idx_t006, timeout=2.0)
         self.check_pattern("T006-3: ok", "C++: excepciones lanzadas y capturadas dentro de 3 hilos (unwinder + TLS de __cxa_get_globals)", start_idx=idx_t006, timeout=2.0)
@@ -2711,9 +3122,9 @@ class PortixHeadlessRunner:
         print(f"  {GREEN}✓{RESET} Rust: t007_rust.rs compilado en el anfitrion (rustc +crt-static) [PASS]" if _ok_rc else f"  {RED}✗{RESET} Rust: no se pudo compilar t007_rust.rs en el anfitrion [FAIL]")
         idx_t007 = self.get_log_len()
         self.execute_and_verify("run curl -o /usr/local/t007 http://10.0.2.2:8000/t007_rust", "guardado exitosamente en '/usr/local/t007'", "Rust: binario Rust estatico (5,8 MB) descargado por red real al ext2 del invitado", timeout=90.0)
-        _t0_t007 = time.time()
+        _t0_t007 = time.monotonic()
         self.execute_and_verify("run /usr/local/t007", "[T007-PASS] Rust std con hilos: spawn, Mutex, Condvar, mpsc, scope, panic+join, Barrier/RwLock, park, thread_local", "Rust: programa std con hilos termina con [T007-PASS]", timeout=90.0)
-        print(f"    [Rust] medido: t007 completo = {time.time() - _t0_t007:.1f} s de pared")
+        print(f"    [Rust] medido: t007 completo = {time.monotonic() - _t0_t007:.1f} s de pared")
         self.check_pattern("T007-1: ok", "Rust: 4 thread::spawn x 20000 bajo Arc<Mutex> = 80000", start_idx=idx_t007, timeout=2.0)
         self.check_pattern("T007-2: ok", "Rust: 200 vueltas de ping-pong con Condvar", start_idx=idx_t007, timeout=2.0)
         self.check_pattern("T007-3: ok", "Rust: mpsc::channel con 3 productores x 1000 mensajes (suma exacta)", start_idx=idx_t007, timeout=2.0)
@@ -2772,15 +3183,15 @@ class PortixHeadlessRunner:
         self.results["Python: t009_python.py publicado en el servidor HTTP del anfitrion"] = _ok_py
         print(f"  {GREEN}✓{RESET} Python: t009_python.py publicado para el invitado [PASS]" if _ok_py else f"  {RED}✗{RESET} Python: no se pudo publicar t009_python.py [FAIL]")
         idx_t009 = self.get_log_len()
-        _t0_deb_py = time.time()
+        _t0_deb_py = time.monotonic()
         self.execute_and_verify("run pkg deb-add python3", "python3.13_3.13.5-2+deb13u5 python3-minimal_3.13.5-1 python3_3.13.5-1", "Python: pkg deb-add python3 instala CPython 3.13 de Debian trixie (35 .deb, orden topologico, SHA-256)", timeout=900.0)
-        print(f"    [Python] medido: deb-add python3 = {time.time() - _t0_deb_py:.0f} s de pared")
+        print(f"    [Python] medido: deb-add python3 = {time.monotonic() - _t0_deb_py:.0f} s de pared")
         self.check_pattern("libpython3.13-stdlib_3.13.5-2+deb13u5", "Python: la biblioteca estandar completa (libpython3.13-stdlib) quedo instalada", start_idx=idx_t009, timeout=2.0)
         self.execute_and_verify("run curl -o /usr/local/t009.py http://10.0.2.2:8000/t009_python.py", "guardado exitosamente en '/usr/local/t009.py'", "Python: script de la sonda descargado al ext2 del invitado", timeout=60.0)
         idx_t009b = self.get_log_len()
-        _t0_t009 = time.time()
+        _t0_t009 = time.monotonic()
         self.execute_and_verify("run /usr/bin/python3 /usr/local/t009.py", "[T009-PASS] CPython 3.13 de Debian sin modificar: threading, Lock, Condition, queue, ficheros, subprocess, sleep, SIGALRM, json", "Python: el script termina con [T009-PASS]", timeout=120.0)
-        print(f"    [Python] medido: t009 completo = {time.time() - _t0_t009:.1f} s de pared")
+        print(f"    [Python] medido: t009 completo = {time.monotonic() - _t0_t009:.1f} s de pared")
         self.check_pattern("[t009] CPython 3.13.5 de Debian sobre Portix", "Python: sys.version es el 3.13.5 de Debian y sys.executable /usr/bin/python3", start_idx=idx_t009b, timeout=2.0)
         self.check_pattern("T009-1: ok", "Python: 4 threading.Thread x 20000 bajo Lock = 80000", start_idx=idx_t009b, timeout=2.0)
         self.check_pattern("T009-2: ok", "Python: 200 vueltas de ping-pong con threading.Condition", start_idx=idx_t009b, timeout=2.0)
@@ -2818,20 +3229,27 @@ class PortixHeadlessRunner:
         with self.log_lock: _trj_antes = self.log[idx_t010:]
         # Si la línea está ausente, incompleta o duplicada, None obliga a FALLAR el delta.
         _pag_antes = paginas_desde_fichero(_trj_antes)
-        _t0_deb_jv = time.time()
+        _t0_deb_jv = time.monotonic()
         self.execute_and_verify("run pkg deb-add openjdk-21-jre-headless", "openjdk-21-jre-headless_21.", "Java: pkg deb-add openjdk-21-jre-headless instala OpenJDK 21 de Debian trixie (41 .deb, 42 MB, SHA-256)", timeout=1200.0)
-        print(f"    [Java] medido: deb-add openjdk-21-jre-headless = {time.time() - _t0_deb_jv:.0f} s de pared")
+        print(f"    [Java] medido: deb-add openjdk-21-jre-headless = {time.monotonic() - _t0_deb_jv:.0f} s de pared")
         # [b203] La dependencia puede haberse instalado con rustc o con la JVM. Una URL no basta:
         # se exigen en orden la verificación informada por pkg, la instalación y el plan completado.
         self.verificar_libstdcpp_java()
+        # [T-023] T-014b comprueba los mmap perezosos de `modules` en este tramo.
+        # Se activa antes de java -version y se apaga antes de la medida final.
+        self.traza_serie(True)
         idx_t010v = self.get_log_len()
-        _t0_jv = time.time()
+        _t0_jv = time.monotonic()
         self.execute_and_verify("run /usr/lib/jvm/java-21-openjdk-amd64/bin/java -version", "OpenJDK 64-Bit Server VM (build 21.", "Java: java -version arranca la JVM HotSpot (libjli via $ORIGIN, libjvm.so de 22 MB, 11 hilos)", timeout=120.0)
-        print(f"    [Java] medido: java -version = {time.time() - _t0_jv:.1f} s de pared")
+        print(f"    [Java] medido: java -version = {time.monotonic() - _t0_jv:.1f} s de pared")
         self.check_pattern("openjdk version \"21.", "Java: la version impresa es la de OpenJDK 21 de Debian", start_idx=idx_t010v, timeout=2.0)
+        # La sonda T010Java es CPU-pura (hilos, JIT, GC): con la traza de serie
+        # activa cada cambio de contexto escribe por el UART emulado y la sonda
+        # pasa de ~20 s a ~300 s, agotando su plazo. T-014b ya midio lo suyo.
+        self.traza_serie(False)
         self.execute_and_verify("run curl -o /usr/local/T010Java.class http://10.0.2.2:8000/T010Java.class", "guardado exitosamente en '/usr/local/T010Java.class'", "Java: clase de la sonda descargada al ext2 del invitado", timeout=60.0)
         idx_t010b = self.get_log_len()
-        _t0_t010 = time.time()
+        _t0_t010 = time.monotonic()
         _ok_t010 = self.execute_and_verify("run /usr/lib/jvm/java-21-openjdk-amd64/bin/java -cp /usr/local T010Java", "[T010-PASS] OpenJDK 21 de Debian sin modificar: hilos, pool, BlockingQueue, ficheros ext2, sleep, NPE con JIT, GC, excepciones", "Java: la sonda termina con [T010-PASS]", timeout=300.0)
         if not _ok_t010:
             # [b201] Diagnóstico: si HotSpot abortó, su hs_err (en /, ramfs) dice siginfo, frame y registros.
@@ -2839,12 +3257,16 @@ class PortixHeadlessRunner:
             _mh = _re.search(r"hs_err_pid(\d+)\.log", _thm)
             if _mh:
                 self.execute_and_verify(f"cat /hs_err_pid{_mh.group(1)}.log", "# ", "Java: hs_err de HotSpot volcado al serie (diagnostico, no certifica nada)", timeout=20.0)
-        print(f"    [Java] medido: T010Java completo = {time.time() - _t0_t010:.1f} s de pared")
+        print(f"    [Java] medido: T010Java completo = {time.monotonic() - _t0_t010:.1f} s de pared")
         self.check_pattern("[t010] OpenJDK 64-Bit Server VM 21.", "Java: java.vm.name/runtime.version son los de HotSpot 21 y os.name es Portix", start_idx=idx_t010b, timeout=2.0)
         self.check_pattern("T010-1: ok", "Java: 4 Thread x 20000 synchronized = 80000", start_idx=idx_t010b, timeout=2.0)
         self.check_pattern("T010-2: ok", "Java: ExecutorService de 3 hilos con 6 Callable/Future", start_idx=idx_t010b, timeout=2.0)
         self.check_pattern("T010-3: ok", "Java: productor/consumidor con ArrayBlockingQueue (300 elementos)", start_idx=idx_t010b, timeout=2.0)
-        self.check_pattern("T010-4: ok", "Java: Files.write/readAllLines/delete de 2000 lineas en ext2", start_idx=idx_t010b, timeout=2.0)
+        # [T-027] El invitado escribio "T010-4:109 ok ...": el progreso de la JVM metio
+        # SECUENCIAS ANSI (ESC [ ... m) entre "T010-4:" y "ok". El literal "T010-4: ok"
+        # no casaba y la prueba fallaba con el invitado correcto (la linea completa
+        # estaba ahi). Se tolera lo que haya entre los dos puntos y "ok".
+        self.check_pattern(r"T010-4:(?:\x1b\[[0-9;]*[A-Za-z]|[0-9])* ok", "Java: Files.write/readAllLines/delete de 2000 lineas en ext2", start_idx=idx_t010b, timeout=2.0, regex=True)
         self.check_pattern("T010-5: ok", "Java: Thread.sleep(300) medido con System.nanoTime", start_idx=idx_t010b, timeout=2.0)
         self.check_pattern("T010-6: ok", "Java: 100000 NullPointerException implicitas en bucle caliente (SIGSEGV con ucontext reanudado por el JIT)", start_idx=idx_t010b, timeout=2.0)
         self.check_pattern("T010-7: ok", "Java: sort de 100000 enteros, 128 MB de basura recogida por el GC, String.format", start_idx=idx_t010b, timeout=2.0)
@@ -2857,6 +3279,7 @@ class PortixHeadlessRunner:
         if _abi_t010:
             print(f"    [DEBUG FAIL LOG]: {_abi_t010[:8]!r}")  # [b191] que syscall falta, sin esperar al log serie
         # [86ª, T-026] Medida publicada tras la JVM (el peor caso conocido: `mmap` ansioso de `modules`, 134 MB).
+        self.traza_serie(False)
         idx_t026j = self.get_log_len()
         _ok_contador_despues = self.execute_and_verify("cat /proc/smp", "respiros: abiertos", "T-026: /proc/smp publica los respiros del nucleo tras la JVM", timeout=5.0)
         with self.log_lock: _trj = self.log[idx_t026j:]
@@ -4050,7 +4473,7 @@ class PortixHeadlessRunner:
             ("[TEST 1126] sys_migrate_pages nonexistent PID returns -ESRCH verified", "TEST 1126: sys_migrate_pages Nonexistent PID ESRCH"),
             ("[TEST 1127] sys_move_pages count 0 & invalid flags verified", "TEST 1127: sys_move_pages Count 0 & Flags"),
             ("[TEST 1128] sys_adjtimex and sys_clock_adjtime null pointer EFAULT verified", "TEST 1128: adjtimex & clock_adjtime Null EFAULT"),
-            ("[TEST 1129] sys_select and sys_pselect6 zero nfds immediate return verified", "TEST 1129: select & pselect6 Zero nfds Return"),
+            ("[TEST 1129] sys_select and sys_pselect6 zero timeout verified", "TEST 1129: select & pselect6 Zero nfds Return"),
             ("[TEST 1130] sys_mknodat & sys_futimesat bad dirfd returns -EBADF verified", "TEST 1130: mknodat & futimesat Bad dirfd EBADF"),
             ("[TEST 1131] sys_set_tid_address registration returns current TID verified", "TEST 1131: sys_set_tid_address Returns TID"),
             ("[TEST 1132] sys_get_robust_list and set_robust_list roundtrip verified", "TEST 1132: robust_list Getter & Setter Roundtrip"),
@@ -5522,7 +5945,7 @@ class PortixHeadlessRunner:
         ("[TEST 2598] userfaultfd(0) succeeded with fd=", "TEST 2598: userfaultfd Valid FD"),
         ("[TEST 2599] userfaultfd invalid flags returns -EINVAL verified", "TEST 2599: userfaultfd Bad Flags EINVAL"),
         ("[TEST 2600] Epoch XLIX Grand Master Conformance & Zero Drift: all 2600 POSIX primitives verified with 0 leaks", "TEST 2600: Epoch XLIX Grand Master Zero Drift"),
-        ("[TEST 2601] select(0, null) returned 0 verified", "TEST 2601: select(0, null) 0"),
+        ("[TEST 2601] select(0, null) blocks until a signal and returns EINTR verified", "TEST 2601: select(0, null) bloquea y vuelve EINTR"),
         ("[TEST 2602] select negative nfds returns -EINVAL verified", "TEST 2602: select Negative nfds EINVAL"),
         ("[TEST 2603] select nfds > 1024 returns -EINVAL verified", "TEST 2603: select nfds > 1024 EINVAL"),
         ("[TEST 2604] select valid timeval returned 0 verified", "TEST 2604: select Valid timeval 0"),
@@ -8084,8 +8507,8 @@ class PortixHeadlessRunner:
             sin_hw.start_qemu()
             # [CICLO 50] se espera al VEREDICTO ([SILICIO-AUSENTE] o [SILICIO-PASS]), no a la cabecera
             # "[SILICIO] =====": con la VM principal aun viva, 2 s tras la cabecera no bastaban (carrera).
-            t_lim = time.time() + 120.0
-            while time.time() < t_lim:
+            t_lim = time.monotonic() + 120.0
+            while time.monotonic() < t_lim:
                 with sin_hw.log_lock:
                     log_neg = sin_hw.log
                 if "[SILICIO-AUSENTE]" in log_neg or "[SILICIO-PASS]" in log_neg:
@@ -8149,8 +8572,8 @@ class PortixHeadlessRunner:
                     f.write(b"\x00" * 1024)
                 deg = PortixHeadlessRunner(img_deg, is_iso=False, timeout=self.timeout, verbose=False, silicon=False, conservar=False)
                 deg.start_qemu()
-                t_lim = time.time() + 150.0
-                while time.time() < t_lim:
+                t_lim = time.monotonic() + 150.0
+                while time.monotonic() < t_lim:
                     with deg.log_lock:
                         log_deg = deg.log
                     if "[MODO DEGRADADO]" in log_deg or "PID=1 registered" in log_deg:

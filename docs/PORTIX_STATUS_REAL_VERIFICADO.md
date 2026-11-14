@@ -1,140 +1,116 @@
-# ESTADO REAL Y VERIFICADO DE PORTIX OS (AUDITORIA TECNICA)
+# Estado, verificación y límites de Portix OS
 
-> Documento de auditoria y transparencia tecnica.
-> Version del sistema: Portix OS v1.0.0
-> Filosofia: transparencia absoluta, rigor de ingenieria de sistemas y cero mitos.
+**Actualizado:** 2026-11-02
+**Versión del árbol:** 1.0.0
+**Madurez:** experimental
+**Plataforma principal:** x86_64
 
----
+Este documento define cómo debe interpretarse el estado del proyecto. No sustituye los resultados de una ejecución ni convierte una funcionalidad presente en el código en una garantía de soporte.
 
-## 1. RESUMEN EJECUTIVO
+## 1. Reglas para afirmar que algo funciona
 
-Portix OS es un sistema operativo independiente de 64 bits disenado desde cero en
-Rust puro freestanding (no_std), sin recurrir a bibliotecas de lenguaje C estandar
-en el nucleo, sin GRUB y con cero dependencias externas en el kernel
-([dependencies] vacio en kernel/Cargo.toml).
+1. **Implementado** significa que existe un camino de código identificable.
+2. **Probado** exige una prueba con resultado y entorno concretos, preferiblemente asociados al hash de una imagen.
+3. **Verificado externamente** exige que una herramienta independiente o un tercero pueda repetir la comprobación.
+4. Una prueba parcial, una ejecución con `--solo` o una captura de pantalla no certifican todo el sistema.
+5. Un registro histórico ausente no es evidencia disponible. Debe indicarse como tal, no enlazarse como si estuviera publicado.
+6. Los resultados en QEMU se refieren a dispositivos emulados; no se llaman validación en silicio físico.
 
-Implementa una arquitectura hibrida desacoplada inspirada en los principios de
-microkernel de seL4 y Zircon, combinada con un subsistema de compatibilidad
-binaria directa para ejecutables Linux (ELF64) en espacio de usuario (Ring 3).
+## 2. Base implementada
 
-Este documento expone con rigor lo que el sistema efectivamente implementa y
-verifica, distinguiendo con honestidad tecnica sus capacidades reales frente a
-sus limitaciones actuales.
+El árbol contiene:
 
----
+- Cargador BIOS en ensamblador y cargador UEFI en Rust.
+- Núcleo Rust `no_std`, sin crates externas declaradas, enlazado en mitad superior.
+- Paginación x86_64, asignadores de memoria, COW y mapeos de usuario.
+- Procesos Ring 3, señales, hilos, futex e IPC.
+- VFS con adaptadores ext2, FAT32, ramfs y procfs.
+- Pila de red y controladores para varios dispositivos que QEMU puede emular.
+- Soporte SMP y pruebas específicas de planificación, IPI y TLB.
+- Runtime y utilidades propias en Ring 3.
+- Capa de compatibilidad para binarios Linux x86_64 concretos.
 
-## 2. LO QUE ESTA IMPLEMENTADO Y VERIFICADO
+La arquitectura es **híbrida**. Que algunos servicios se ejecuten en Ring 3 no convierte al sistema en un microkernel puro mientras controladores y subsistemas sigan en Ring 0.
 
-### 2.1. Cargador de arranque dual (Bootloader)
+## 3. Compatibilidad Linux: medición actual
 
-- BIOS Legacy (x86_64): sector MBR de 512 bytes en NASM, Stage 2 (64 sectores),
-  modo protegido, modo largo, carga del kernel en 0x200000.
-- UEFI nativo: cargador en Rust puro (BOOTX64.EFI), negocia servicios UEFI,
-  asigna memoria GOP, lee kernel ELF de la ESP FAT32.
-- Imagenes ISO hibridas dual-boot (xorriso con El Torito).
+La referencia es [`ABI_SYSCALLS.md`](ABI_SYSCALLS.md), generada desde `numbers.rs`, el despachador y las entradas de ensamblador.
 
-### 2.2. Gestion de memoria y paginacion
+En el inventario actual:
 
-- Buddy allocator: 64 MiB, ordenes 0 a 11 (4 KiB a 4 MiB), listas libres intrusivas.
-- Paginador de 4 niveles x86_64: PML4, PDPT, PD, PT. Proteccion de paginas,
-  supervisor/usuario, bit NX.
-- Paginas gigantes (2 MB, 1 GB).
-- Copy-On-Write en fork con conteo de referencias por marco fisico.
-- Asignador de marcos fisicos a partir del mapa de memoria del firmware.
+- Hay constantes de una **ABI nativa Portix**, utilizada por el userland propio.
+- Existen **156 llamadas Linux con traducción explícita** en `linux_syscall_match`.
+- Las llamadas Linux sin traducir devuelven `-ENOSYS` y se contabilizan.
+- Las dos ABI usan números distintos y no deben delegarse entre sí sin una traducción consciente.
 
-### 2.3. Microkernel hibrido, planificacion e IPC
+**156 traducciones no significan compatibilidad con todo Linux.** La prueba útil es ejecutar un binario identificado, con su cargador, dependencias, versión y hash. BusyBox, musl, glibc, GCC, CPython u OpenJDK solo pueden mencionarse dentro de los casos y límites documentados en `TICKETS.md` y `CHANGELOG.md`.
 
-- Planificador CFS con vruntime, pesos nice, penalizaciones de latencia.
-- Fast-IPC hibrido: mensajeria sincronica en registros, asincronica con VMOs.
-- SMP real: segundo nucleo arranca y planifica (AP con GDT/TSS/LAPIC propios).
+Para comprobar que el documento no ha envejecido:
 
-### 2.4. Almacenamiento, VFS y sistemas de archivos
+```bash
+python3 -m unittest discover -s scripts -p 'test_abi_inventario.py'
+```
 
-- Controlador ATA/IDE (LBA48).
-- VFS con puntos de montaje dinamicos.
-- FAT32: lectura y escritura.
-- RamFS: volatil, montado en /tmp.
-- ext2: implementacion completa RW (superbloque, bitmaps, directorios, indirectos).
-- procfs: /proc con estado del kernel y procesos.
-- FIFOs con nombre en ext2.
+## 4. Seguridad y Rust
 
-### 2.5. Red, protocolos y cifrado
+Rust evita muchas clases de errores de memoria **en código seguro**. Un kernel freestanding contiene código `unsafe`, acceso a MMIO, ensamblador, punteros de usuario y estructuras compartidas entre CPUs; por tanto, no es correcto afirmar que el compilador elimina todos los use-after-free, double-free o desbordamientos.
 
-- Controlador Intel e1000 Gigabit (PCI nativo, buffers RX/TX circulares).
-- Pila de red: ARP, ICMP (ping), DHCP, UDP, TCP, DNS.
-- IPv6: SLAAC, NDP, ICMPv6, TCP/UDP sobre IPv6.
-- TLS 1.3 real en Ring 3 (X25519, HKDF, ChaCha20-Poly1305, RSA, X.509).
-- WireGuard (modulo, no verificado en QEMU como tunel activo).
+Las afirmaciones de seguridad deben limitarse a mecanismos y pruebas concretas: NX, permisos de páginas, validación de rangos, controles de `copy_*_user`, fuzzing y resultados efectivamente observados. No se afirma una auditoría de seguridad completa.
 
-### 2.6. Espacio de usuario (Ring 3)
+## 5. Módulos experimentales
 
-- Runtime propio portix-rt (no_std, traduce syscalls directamente).
-- 70+ utilidades (ls, cat, grep, make, curl, httpd, python, etc.).
-- Compilacion nativa de binarios C (hello_c, calc_c) con cabeceras POSIX.
-- Interprete Python embebido (/bin/python).
-- Compatibilidad Linux ABI: 452 syscalls traducidas (verificable con /bin/abi-linux).
-- Compatibilidad Windows PE32+ (portix-win32): cargador PE/COFF Ring-3 con emulacion de kernel32.dll.
+El repositorio conserva módulos de investigación y código histórico relacionado con AArch64, RISC-V, Vulkan, WASM, contenedores, TPM, WireGuard y otras funciones. Su presencia no implica soporte terminado.
 
-### 2.7. Interfaz grafica
+Para anunciar una capacidad como disponible debe existir:
 
-- Framebuffer VBE/GOP (1024x768, 32 bpp).
-- Compositor Wayland en Ring 3 (portix-wm) con tiling y workspaces.
-- Terminal interactiva, centro de control, dock.
+- Un camino de ejecución real.
+- Una prueba positiva con salida exacta.
+- Un control negativo cuando sea razonable.
+- Una descripción de límites y dependencias.
+- Un resultado repetible sobre una imagen identificada.
 
----
+## 6. Cómo reproducir las comprobaciones
 
-## 3. COMPARATIVA TECNICA HONESTA
+### Sin construir el sistema
 
-Comparaciones con otros sistemas operativos no se pueden medir en igualdad de
-condiciones en este entorno (QEMU TCG, sin KVM, sin silicio real). Se listan
-unicamente las metricas medidas de Portix en QEMU.
+```bash
+python3 scripts/check_repo.py
+```
 
-| Dimension | Portix OS (medido en QEMU) | Linux / Windows 11 |
-| :--- | :--- | :--- |
-| Lenguaje del nucleo | 100% Rust (no_std), cero dependencias externas | Linux: 95% C; Windows: C/C++ |
-| Tiempo de arranque | ~9-12 s en QEMU/SeaBIOS (incluye firmware) | No medido en este entorno |
-| Consumo de memoria base | ~85 MB fijos (monticulo 64 MiB + back buffer) + usuario | No medido en este entorno |
-| Huella en disco | ~72 MB (imagen completa con userland) | Linux: 1.5-10 GB; Windows: 20-64 GB |
-| Telemetria y privacidad | Cero telemetria por diseno (codigo auditable) | Linux: configurable; Windows: obligatoria |
-| Latencia de syscall | No medida (portix-bench mide ciclos TSC) | No medido en este entorno |
-| Ecosistema de drivers | Limitado a hardware estandar (virtio, e1000, AC97) | Exhaustivo |
-| Aceleracion 3D | VirtIO GPU 3D Venus / en desarrollo bare-metal | Excelente / Nativo |
-| Catalogo de software | Binarios estaticos, Python, C y Win32 livianos | Masivo / Universal |
-| Anti-cheats de nivel kernel | No soportados (filosofia microkernel segura) | Parcial / Nativo |
+Estas comprobaciones revisan unidades del anfitrión, estructura del repositorio, auditoría estática de pruebas, changelog y enlaces. No prueban el arranque.
 
----
+### Construcción
 
-## 4. ANALISIS DE FORTALEZAS Y DEBILIDADES
+```bash
+python3 scripts/build.py --no-run --no-vm --no-iso
+```
 
-### 4.1. Fortalezas
+Una build correcta demuestra que el árbol compila y que se pueden generar imágenes; no demuestra por sí sola que el sistema funcione.
 
-1. Seguridad por el compilador: Rust elimina use-after-free, double-free, desbordamientos de buffer.
-2. Determinismo y rendimiento: huella de memoria pequena, arranque rapido en QEMU.
-3. Soberania y transparencia: cero telemetria, codigo auditable.
-4. Arquitectura limpia: separacion estricta Ring 0 / Ring 3.
+### Integración en QEMU
 
-### 4.2. Debilidades
+```bash
+python3 scripts/headless_runner.py --img build/dist/portix.img
+python3 scripts/interactive_runner.py
+python3 scripts/recertify.py --no-build
+```
 
-1. Hardware fisico exotico: falta de drivers para perifericos antiguos/exoticos.
-2. GPUs propietarias de ultima generacion: no hay drivers firmados para ray tracing bare-metal.
-3. Bibliotecas dinamicas complejas: no implementa .NET/WinRT ni todas las peculiaridades de glibc.
-4. Verificacion en QEMU (TCG), no en silicio real.
+Deben conservarse los logs, el hash de la imagen y cualquier fallo. Dos pasadas verdes no eliminan los límites de cobertura ni validan hardware físico.
 
----
+## 7. Límites actuales que deben permanecer visibles
 
-## 5. PRUEBAS AUTOMATIZADAS
+- No hay compatibilidad universal con Linux, Windows, glibc, musl o gestores de paquetes.
+- No hay soporte general de GPUs, Wayland completo ni de periféricos físicos arbitrarios.
+- No se afirma ausencia de carreras, vulnerabilidades o fallos de aislamiento.
+- No se afirma reproducibilidad bit a bit de las imágenes.
+- Las evidencias históricas no incluidas en el repositorio no pueden verificarse desde un clon.
+- El proyecto sigue siendo experimental y no está destinado a producción.
 
-- Suite headless CI (scripts/headless_runner.py): pruebas de arranque, subsistemas, POSIX, red, TLS, etc.
-- Suite interactiva (scripts/interactive_runner.py): pruebas de escritorio real en QEMU.
-- Recertificacion (scripts/recertify.py): reconstruccion + suites + verificacion.
+## 8. Documentos relacionados
 
-La suite exige dos pasadas consecutivas con 0 fallos + recertificacion para cerrar un ciclo.
-
----
-
-## 6. CONCLUSION
-
-Portix OS es un sistema operativo independiente en Rust que demuestra que es
-tecnicamente viable construir un sistema operativo contemporaneo, eficiente,
-seguro y soberano. Sus capacidades estan probadas y verificadas en QEMU.
-Sus limitaciones estan identificadas y delimitadas.
+- [`TICKETS.md`](TICKETS.md): defectos, pruebas y criterios de cierre.
+- [`../CHANGELOG.md`](../CHANGELOG.md): cambios actuales e historial.
+- [`ABI_SYSCALLS.md`](ABI_SYSCALLS.md): ABI generada desde el código.
+- [`AUDITORIA_PRUEBAS.md`](AUDITORIA_PRUEBAS.md): reglas contra pruebas tautológicas.
+- [`BITACORA_HISTORICA.md`](BITACORA_HISTORICA.md): contexto histórico.
+- [`VERIFICACION_2026-11-02.md`](VERIFICACION_2026-11-02.md): resultados locales identificados y sus límites.

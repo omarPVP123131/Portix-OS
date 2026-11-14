@@ -64,7 +64,11 @@ impl Terminal {
     }
 
     pub fn write_bytes(&mut self, s: &[u8], color: LineColor) {
-        crate::drivers::serial::write_bytes_raw(s);
+        // [T-045] El puerto serie sólo transporta texto: lo no imprimible se
+        // sustituye por '.' como en el hexdump. Antes la cadena iba cruda al
+        // UART y una prueba con `\x00` embebido (etiquetas DNS con longitud)
+        // metía ceros en la serie y rompía la observabilidad.
+        crate::drivers::serial::write_bytes_texto(s);
         crate::drivers::serial::write_str("\r\n");
 
         let mut start = 0;
@@ -340,7 +344,7 @@ impl Terminal {
 
         // Fallback: embedded hello.elf if cmd is 'hello' or 'sh'
         if cmd_str == "hello" || cmd_str == "sh" {
-            let hello_elf = include_bytes!("../../../../../build/hello.elf");
+            let hello_elf = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../build/hello-kernel-fallback.elf"));
             if let Some(pid) = crate::elf::elf_load_and_create_process_args(hello_elf, cmd_str, raw_cmd) {
                 if let Some(proc) = crate::process::process_by_pid(pid) {
                     proc.state = crate::process::ProcessState::Ready;

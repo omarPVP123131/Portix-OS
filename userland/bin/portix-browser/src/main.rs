@@ -275,7 +275,7 @@ pub struct RenderEngine;
 impl RenderEngine {
     pub fn render(node: &DomNode, depth: usize) {
         match &node.node_type {
-            DomNodeType::Element { tag, href, style, .. } => {
+            DomNodeType::Element { tag, href, style: _, .. } => {
                 if tag == "h1" {
                     println!();
                     print!("\x1b[1;36m=== ");
@@ -338,7 +338,6 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8, _envp: *const *const
     let mut show_version = false;
     let mut show_help = false;
     let mut dump_dom = false;
-    let mut demo_mode = false;
     let mut target_file: Option<String> = None;
 
     if argc > 1 && !argv.is_null() {
@@ -356,8 +355,6 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8, _envp: *const *const
                         show_help = true;
                     } else if s == "--dump-dom" {
                         dump_dom = true;
-                    } else if s == "--demo" {
-                        demo_mode = true;
                     } else if !s.starts_with("-") {
                         target_file = Some(String::from(s));
                     }
@@ -379,7 +376,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8, _envp: *const *const
         println!("Opciones:");
         println!("  -v, --version   Mostrar version del navegador");
         println!("  -h, --help      Mostrar este mensaje de ayuda");
-        println!("  --demo          Cargar pagina de bienvenida interna");
+        println!("  --demo          Cargar pagina de bienvenida interna (comportamiento por defecto)");
         println!("  --dump-dom      Imprimir estructura de arbol DOM parseado");
         return 0;
     }
@@ -391,7 +388,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8, _envp: *const *const
     println!();
 
     let html_content = if let Some(ref path) = target_file {
-        if let Ok(mut f) = File::open(path, O_RDONLY) {
+        if let Ok(f) = File::open(path, O_RDONLY) {
             let mut buf = [0u8; 4096];
             let n = f.read(&mut buf).unwrap_or(0);
             core::str::from_utf8(&buf[..n]).unwrap_or(DEFAULT_PAGE).to_string()

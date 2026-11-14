@@ -2,6 +2,7 @@
 // DRM/KMS, Asignador de Memoria VRAM TTM/GEM, Vallas de Sincronización y Anillos DMA.
 
 pub mod drm;
+pub mod drm_device;
 pub mod gem_ttm;
 pub mod fence;
 pub mod ring;

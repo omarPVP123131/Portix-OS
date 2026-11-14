@@ -8,6 +8,19 @@ const COM1: u16 = 0x3F8;
 
 static SERIAL_OK: AtomicBool = AtomicBool::new(false);
 
+// [T-023] Diagnósticos voluminosos ([SYS]/[RAMFS]/SCHED:) desactivados por
+// defecto. Es independiente del trazador TSC de /proc/syscalls.
+static TRACE_ENABLED: AtomicBool = AtomicBool::new(false);
+
+#[inline(always)]
+pub fn trace_enabled() -> bool {
+    TRACE_ENABLED.load(Ordering::Relaxed)
+}
+
+pub fn set_trace(enabled: bool) {
+    TRACE_ENABLED.store(enabled, Ordering::Relaxed);
+}
+
 // ── I/O primitivos ────────────────────────────────────────────────────────────
 
 #[inline(always)]
@@ -210,6 +223,36 @@ pub fn write_bytes_raw(s: &[u8]) {
     anunciar_perdidas();
     for &b in s {
         write_byte(b);
+    }
+}
+
+/// [T-045] Escribe datos de usuario en la consola sustituyendo lo no imprimible
+/// por `.`, con la misma política que el hexdump y el resto de la consola.
+///
+/// El defecto del ticket era que `sendfile` hacia stdout copiaba los bytes del
+/// llamador tal cual al UART: un programa podía inundar la serie con ceros y
+/// punteros (`0x7effffff…`), y entonces cualquier comprobación que buscase una
+/// cadena con dígitos fallaba aunque el sistema hubiera hecho lo correcto.
+///
+/// Se conservan tabulador, salto de línea, retorno de carro y ESC (las
+/// secuencias de color que el runner interpreta); todo lo demás por debajo de
+/// 0x20, el 0x7F y los bytes >= 0x80 se sustituyen por `.`. No es una pérdida
+/// silenciosa: la prueba de T-045 exige que la serie no lleve NUL.
+pub fn write_bytes_texto(s: &[u8]) {
+    let mut buf = [0u8; 128];
+    let mut n = 0usize;
+    for &b in s {
+        let visible = b == b'\t' || b == b'\n' || b == b'\r' || b == 0x1B
+            || (0x20..0x7F).contains(&b);
+        buf[n] = if visible { b } else { b'.' };
+        n += 1;
+        if n == buf.len() {
+            write_bytes_raw(&buf[..n]);
+            n = 0;
+        }
+    }
+    if n > 0 {
+        write_bytes_raw(&buf[..n]);
     }
 }
 

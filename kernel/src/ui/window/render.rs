@@ -85,9 +85,9 @@ impl WindowManager {
 
         // Línea sutil de horizonte digital y marcadores de silicio
         draw_h_line(c, 0, 520, 1024, rgb(24, 38, 60));
-        draw_text(c, "PORTIX OS v6.0  «CHRONOS»", 160, 642, rgb(56, 189, 248));
-        draw_text(c, "Microkernel Rust no_std | Cero Telemetria | 4,000 Fases Certificadas", 160, 662, rgb(148, 163, 184));
-        draw_text(c, "Soberania de Silicio: ZNS - Hipervisor Tipo-1 - Malla WireGuard - Hot-Patching", 160, 680, rgb(71, 85, 105));
+        draw_text(c, "PORTIX OS v1.0.0  «CHRONOS»", 160, 642, rgb(56, 189, 248));
+        draw_text(c, "Kernel hibrido Rust no_std | Estado experimental | Sin certificacion LTS", 160, 662, rgb(148, 163, 184));
+        draw_text(c, "El soporte se define por pruebas; los modulos historicos no son garantias", 160, 680, rgb(71, 85, 105));
     }
 
     fn draw_top_bar(&self, c: &mut Console, _hw: &HardwareInfo) {
@@ -132,7 +132,7 @@ impl WindowManager {
         let secs = pit::ticks() / 100;
         let mins = (secs / 60) % 60;
         let hrs = (secs / 3600) % 24;
-        let clock_str = format!("Vie 25 Sep  {:02}:{:02}:{:02}  ● 60fps", hrs, mins, secs % 60);
+        let clock_str = format!("UPTIME  {:02}:{:02}:{:02}", hrs, mins, secs % 60);
         draw_rounded(c, 400, 4, 215, 22, 4, rgb(17, 24, 39));
         draw_text(c, &clock_str, 410, 8, rgb(241, 245, 249));
 
@@ -153,7 +153,7 @@ impl WindowManager {
         draw_rounded(c, 740, 4, 36, 22, 4, rgb(30, 41, 59));
         draw_text(c, lang_code, 749, 8, rgb(56, 189, 248));
 
-        // Barra Superior Unificada Cosmos: Estado de NPU/IA, Red Zero-Trust, Audio y Volumen
+        // Estado del sistema experimental y volumen; no inventar telemetría NPU/red.
         let vol_str = match self.master_vol_level {
             100 => "100%",
             75 => "75%",
@@ -162,7 +162,7 @@ impl WindowManager {
             _ => "MUTE",
         };
         draw_rounded(c, 782, 4, 236, 22, 4, rgb(17, 24, 39));
-        let qs_str = format!("NPU | MESH | 2ms | {}", vol_str);
+        let qs_str = format!("EXP | NET | VOL {}", vol_str);
         draw_text(c, &qs_str, 792, 8, rgb(56, 189, 248));
     }
 
@@ -202,13 +202,14 @@ impl WindowManager {
             }
         }
 
-        // Systray derecho con medidor de memoria Buddy y estado APIC
+        // Systray derecho: uso del heap de 64 MiB y CPUs observadas por SMP.
         let free_blks = crate::mem::alloc_stats_free_total();
         let free_kb = (free_blks * 16).min(65536);
         let used_kb = 65536 - free_kb;
-        let ram_txt = format!("RAM: {}/64MB", used_kb / 1024);
+        let ram_txt = format!("Heap: {}/64MB", used_kb / 1024);
         draw_text(c, &ram_txt, 785, 737, rgb(148, 163, 184));
-        draw_text(c, "8 APIC Cores", 900, 737, rgb(56, 189, 248));
+        let cpu_txt = format!("{} CPUs", crate::arch::smp::nucleos_en_linea());
+        draw_text(c, &cpu_txt, 900, 737, rgb(56, 189, 248));
     }
 
     fn draw_desktop_icons(&self, c: &mut Console) {
@@ -430,12 +431,12 @@ impl WindowManager {
         draw_box(c, cx + 4, in_y, cw - 8, 24, rgb(11, 16, 27));
         draw_outline(c, cx + 4, in_y, cw - 8, 24, 1, rgb(30, 41, 59));
 
-        // Prompt Starship: portix > ~/vfs > v6.0 > 
+        // Prompt Starship: portix > ~/vfs > v1.0.0 >
         let p_host = "portix";
         let p_arrow1 = " > ";
         let p_cwd = if self.term_cwd == "/home/user" { "~" } else { &self.term_cwd };
         let p_arrow2 = " > ";
-        let p_ver = "v6.0";
+        let p_ver = "v1.0.0";
         let p_prompt = " > ";
 
         let mut px = cx + 10;
@@ -832,17 +833,17 @@ impl WindowManager {
 
         let content_y = cy + 34;
         match self.control_tab {
-            0 => { // Chronos v6.0 & Épicas Soberanas (4,000 Fases)
+            0 => { // Estado verificable de la versión experimental.
                 draw_rounded(c, cx + 8, content_y, cw - 16, 44, 4, rgb(20, 30, 48));
                 draw_outline(c, cx + 8, content_y, cw - 16, 44, 1, rgb(56, 189, 248));
-                draw_text(c, "PORTIX OS v6.0 'CHRONOS'", cx + 16, content_y + 8, rgb(56, 189, 248));
-                draw_text(c, "4,000 Fases | ABI Congelada | Ring 3", cx + 16, content_y + 24, rgb(226, 232, 240));
+                draw_text(c, "PORTIX OS v1.0.0 'CHRONOS'", cx + 16, content_y + 8, rgb(56, 189, 248));
+                draw_text(c, "Experimental | ABI Linux parcial | Ring 3", cx + 16, content_y + 24, rgb(226, 232, 240));
 
                 let actions = [
-                    ("1. Portix-FS Ultra (ZNS)", "BLAKE3 Dedup, LZ4/ZSTD, 850k IOPS, Cero fsck", rgb(59, 130, 246)),
-                    ("2. Hipervisor Bare-Metal Tipo-1", "MicroVMs <8ms, VirtIO-GPU 3D, Win11 & Linux", rgb(168, 85, 247)),
-                    ("3. Red Malla Zero-Trust & P2P", "WireGuard Ring-0 (38Gbps), portix-drop, eBPF", rgb(16, 185, 129)),
-                    ("4. Resiliencia & Hot-Patching", "Live Patching sin reinicio, Driver Recovery 20ms", rgb(245, 158, 11)),
+                    ("1. Estado y limites", "Tickets abiertos y soporte definido por pruebas", rgb(59, 130, 246)),
+                    ("2. Compilacion y QEMU", "Build local; BIOS/UEFI requieren validacion", rgb(168, 85, 247)),
+                    ("3. ABI Linux parcial", "141 traducciones; ENOSYS fuera de la tabla", rgb(16, 185, 129)),
+                    ("4. Modulos experimentales", "Vulkan, WireGuard y VMX sin certificacion", rgb(245, 158, 11)),
                 ];
 
                 for (i, (act, sub, col)) in actions.iter().enumerate() {
@@ -869,19 +870,19 @@ impl WindowManager {
                 draw_rounded(c, cx + 8, content_y, cw - 16, 62, 4, rgb(20, 30, 48));
                 draw_outline(c, cx + 8, content_y, cw - 16, 62, 1, rgb(168, 85, 247));
                 draw_text(c, "ARQUITECTURA MODULAR & SILICIO REAL", cx + 16, content_y + 8, rgb(192, 132, 252));
-                draw_text(c, "Microkernel modular en Rust puro con aislamiento estricto de memoria.", cx + 16, content_y + 26, Color::WHITE);
-                draw_text(c, "ABI Linux x86-64 como capa: binarios ELF de distro sin modificar (musl hoy, glibc en curso).", cx + 16, content_y + 44, rgb(148, 163, 184));
+                draw_text(c, "Kernel hibrido en Rust; drivers y subsistemas comparten Ring 0.", cx + 16, content_y + 26, Color::WHITE);
+                draw_text(c, "ABI Linux x86-64 parcial: compatibilidad por binario, no soporte universal.", cx + 16, content_y + 44, rgb(148, 163, 184));
 
                 let card_y = content_y + 70;
                 draw_rounded(c, cx + 8, card_y, cw - 16, 150, 4, rgb(16, 24, 38));
                 draw_outline(c, cx + 8, card_y, cw - 16, 150, 1, rgb(51, 65, 85));
-                draw_text(c, "Subsistemas de Silicio Operativos:", cx + 16, card_y + 10, rgb(56, 189, 248));
-                draw_text(c, "* Microkernel Fast-IPC: Mensajeria sincrona en registros <50ns", cx + 16, card_y + 30, rgb(203, 213, 225));
-                draw_text(c, "* Buddy Allocator: Gestion de memoria fisica O(1) ordenes 0-11", cx + 16, card_y + 50, rgb(203, 213, 225));
-                draw_text(c, "* Paginacion x86_64: Aislamiento estricto de 4 niveles Ring 0/Ring 3", cx + 16, card_y + 70, rgb(203, 213, 225));
-                draw_text(c, "* Ring-3 io_uring: 134k IOPS DMA Zero-Syscall", cx + 16, card_y + 90, rgb(203, 213, 225));
-                draw_text(c, "* Multi-Arch ARM64 HAL: GICv3 + TTBR0/1 + PL011", cx + 16, card_y + 110, rgb(203, 213, 225));
-                draw_text(c, "Raiz ext2 real verificada por e2fsck; /boot FAT32 de solo lectura", cx + 16, card_y + 130, rgb(34, 197, 94));
+                draw_text(c, "Subsistemas implementados; validacion por prueba:", cx + 16, card_y + 10, rgb(56, 189, 248));
+                draw_text(c, "* IPC y procesos Ring 3; aislamiento de drivers no certificado", cx + 16, card_y + 30, rgb(203, 213, 225));
+                draw_text(c, "* Buddy Allocator para el heap del kernel", cx + 16, card_y + 50, rgb(203, 213, 225));
+                draw_text(c, "* Paginacion x86_64 de cuatro niveles", cx + 16, card_y + 70, rgb(203, 213, 225));
+                draw_text(c, "* SMP: CPUs en linea; concurrencia bajo validacion", cx + 16, card_y + 90, rgb(203, 213, 225));
+                draw_text(c, "* VFS: ext2, FAT32, ramfs y procfs", cx + 16, card_y + 110, rgb(203, 213, 225));
+                draw_text(c, "La build comprueba la raiz ext2 con e2fsck", cx + 16, card_y + 130, rgb(34, 197, 94));
 
             }
             2 => { // Benchmarks de Rendimiento

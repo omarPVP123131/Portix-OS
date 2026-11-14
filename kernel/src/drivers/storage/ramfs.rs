@@ -58,7 +58,9 @@ impl RamFs {
             data: Vec::new(),
             mtime: ahora_epoch(),
         });
-        serial::write_str("[RAMFS] created (root /)\n");
+        if serial::trace_enabled() {
+            serial::write_str("[RAMFS] created (root /)\n");
+        }
         fs
     }
 
@@ -103,9 +105,11 @@ impl RamFs {
             data: Vec::new(),
             mtime: ahora_epoch(),
         });
-        serial::write_str("[RAMFS] mkdir '");
-        serial::write_str(clean);
-        serial::write_str("'\n");
+        if serial::trace_enabled() {
+            serial::write_str("[RAMFS] mkdir '");
+            serial::write_str(clean);
+            serial::write_str("'\n");
+        }
         true
     }
 
@@ -145,9 +149,11 @@ impl RamFs {
             data: Vec::new(),
             mtime: ahora_epoch(),
         });
-        serial::write_str("[RAMFS] create '");
-        serial::write_str(clean);
-        serial::write_str("'\n");
+        if serial::trace_enabled() {
+            serial::write_str("[RAMFS] create '");
+            serial::write_str(clean);
+            serial::write_str("'\n");
+        }
         crate::process::inotify_notify(clean, crate::process::IN_CREATE);
         true
     }
@@ -156,9 +162,11 @@ impl RamFs {
         if let Some(idx) = self.find(path) {
             if !self.files[idx].is_dir {
                 self.files.remove(idx);
-                serial::write_str("[RAMFS] unlink '");
-                serial::write_str(path);
-                serial::write_str("'\n");
+                if serial::trace_enabled() {
+                    serial::write_str("[RAMFS] unlink '");
+                    serial::write_str(path);
+                    serial::write_str("'\n");
+                }
                 crate::process::inotify_notify(path, crate::process::IN_DELETE);
                 return true;
             }
@@ -247,9 +255,11 @@ impl RamFs {
         }
 
         self.files.remove(idx);
-        serial::write_str("[RAMFS] rmdir '");
-        serial::write_str(clean);
-        serial::write_str("'\n");
+        if serial::trace_enabled() {
+            serial::write_str("[RAMFS] rmdir '");
+            serial::write_str(clean);
+            serial::write_str("'\n");
+        }
         true
     }
 
@@ -312,11 +322,13 @@ impl RamFs {
                 }
             }
         }
-        serial::write_str("[RAMFS] rename '");
-        serial::write_str(clean_old);
-        serial::write_str("' -> '");
-        serial::write_str(clean_new);
-        serial::write_str("'\n");
+        if serial::trace_enabled() {
+            serial::write_str("[RAMFS] rename '");
+            serial::write_str(clean_old);
+            serial::write_str("' -> '");
+            serial::write_str(clean_new);
+            serial::write_str("'\n");
+        }
         Ok(())
     }
 
@@ -401,11 +413,13 @@ impl RamFs {
             data: old_file.data.clone(),
             mtime: ahora_epoch(),
         });
-        serial::write_str("[RAMFS] link '");
-        serial::write_str(clean_new);
-        serial::write_str("' -> '");
-        serial::write_str(clean_old);
-        serial::write_str("'\n");
+        if serial::trace_enabled() {
+            serial::write_str("[RAMFS] link '");
+            serial::write_str(clean_new);
+            serial::write_str("' -> '");
+            serial::write_str(clean_old);
+            serial::write_str("'\n");
+        }
         Ok(())
     }
 
@@ -432,11 +446,13 @@ impl RamFs {
             data: target.as_bytes().to_vec(),
             mtime: ahora_epoch(),
         });
-        serial::write_str("[RAMFS] symlink '");
-        serial::write_str(clean);
-        serial::write_str("' -> '");
-        serial::write_str(target);
-        serial::write_str("'\n");
+        if serial::trace_enabled() {
+            serial::write_str("[RAMFS] symlink '");
+            serial::write_str(clean);
+            serial::write_str("' -> '");
+            serial::write_str(target);
+            serial::write_str("'\n");
+        }
         true
     }
 

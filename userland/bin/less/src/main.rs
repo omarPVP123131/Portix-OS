@@ -5,7 +5,6 @@
 
 extern crate alloc;
 
-use alloc::string::String;
 use portix_rt::println;
 
 #[no_mangle]
@@ -59,7 +58,7 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
     let total_lines = lines.len();
     let page_size = 24usize;
 
-    for (idx, line) in lines.iter().take(page_size).enumerate() {
+    for (_idx, line) in lines.iter().take(page_size).enumerate() {
         println!("{}", line);
     }
 

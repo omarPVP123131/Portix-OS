@@ -2,9 +2,7 @@
 #![no_main]
 
 extern crate alloc;
-use alloc::vec::Vec;
-use alloc::string::String;
-use portix_rt::{println, print, File, O_WRONLY, O_RDONLY, O_CREAT, O_TRUNC};
+use portix_rt::{println, File, O_WRONLY, O_CREAT, O_TRUNC};
 
 pub struct SshDaemonConfig {
     pub port: u16,
@@ -60,7 +58,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
     let cfg = SshDaemonConfig::default_config();
 
     // Guardar PID o socket de escucha
-    if let Ok(mut f) = File::open("/var/run/sshd.pid", O_WRONLY | O_CREAT | O_TRUNC) {
+    if let Ok(f) = File::open("/var/run/sshd.pid", O_WRONLY | O_CREAT | O_TRUNC) {
         let _ = f.write(b"100");
     }
 

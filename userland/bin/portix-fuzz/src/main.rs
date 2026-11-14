@@ -50,7 +50,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     println!("[*] Starting Phase 2: Descriptor Boundary & Out-of-Range Fuzzing...");
     let bad_fds: [i32; 8] = [-1, -100, -9999, 32, 64, 128, 1024, i32::MAX];
     let mut rejected_ebadf = 0u32;
-    let mut scratch = [0u8; 32];
+    // [T-045] `scratch` se usaba como cuerpo de un `sys_write` a un FD
+    // pseudoaleatorio. Cuando el LFSR elegia stdout (fd 1) volcaba 32 ceros a
+    // la consola serie: 40 bytes NUL medidos en la captura integral. El buffer
+    // del caso de escritura debe ser texto inocuo, no memoria a cero.
+    let mut scratch = [b'f'; 32];
     for &fd in &bad_fds {
         let r = sys_read(fd, scratch.as_mut_ptr(), 16);
         if r < 0 { rejected_ebadf += 1; }

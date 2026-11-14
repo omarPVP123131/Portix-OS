@@ -44,7 +44,6 @@
 use core::panic::PanicInfo;
 use crate::graphics::driver::framebuffer::{Color, Console};
 use crate::arch::halt::halt_loop;
-use crate::process::ProcessState;
 use crate::util::fmt::{fmt_u32, fmt_hex};
 
 // Saved CS from the most recent exception. Updated by ISR macros in isr.asm.
@@ -94,6 +93,37 @@ fn frame() -> &'static CrashFrame {
 }
 fn frame_mut_ptr() -> *mut CrashFrame {
     crate::arch::percpu::actual().crash_frame.as_ptr() as *mut CrashFrame
+}
+
+/// Diagnóstico acotado para distinguir una instrucción no soportada de un
+/// salto a una dirección corrupta. Sólo se emite en un #GP real de Ring 3.
+fn dump_ring3_gp(f: &CrashFrame) {
+    use crate::drivers::serial::{write_hex, write_str};
+    write_str("[R3-GP-REG] RAX="); write_hex(f.rax as usize);
+    write_str(" RBX="); write_hex(f.rbx as usize);
+    write_str(" RCX="); write_hex(f.rcx as usize);
+    write_str(" RDX="); write_hex(f.rdx as usize);
+    write_str(" RSI="); write_hex(f.rsi as usize);
+    write_str(" RDI="); write_hex(f.rdi as usize);
+    write_str(" RBP="); write_hex(f.rbp as usize);
+    write_str(" R12="); write_hex(f.r12 as usize);
+    write_str(" R13="); write_hex(f.r13 as usize);
+    write_str(" R14="); write_hex(f.r14 as usize);
+    write_str(" R15="); write_hex(f.r15 as usize);
+    write_str("\n[R3-GP-CODE]");
+    let mut code = [0u8; 16];
+    if crate::mem::paging::copy_from_user(&mut code, f.rip as usize, 16).is_ok() {
+        for b in code { write_str(" "); write_hex(b as usize); }
+    } else { write_str(" no-legible"); }
+    write_str("\n[R3-GP-STACK]");
+    let mut stack = [0u8; 32];
+    if crate::mem::paging::copy_from_user(&mut stack, f.rsp as usize, 32).is_ok() {
+        for chunk in stack.chunks_exact(8) {
+            write_str(" ");
+            write_hex(u64::from_ne_bytes(chunk.try_into().unwrap_or_default()) as usize);
+        }
+    } else { write_str(" no-legible"); }
+    write_str("\n");
 }
 
 /// [FIX-REG-EXHAUSTION] Captura registros usando un único puntero de entrada.
@@ -590,48 +620,6 @@ fn is_from_ring3() -> bool {
     crate::arch::percpu::exception_cs_actual() == user_cs
 }
 
-/// Kill the current running process due to an exception from ring 3.
-/// Never returns — either switches to the next process or halts.
-fn kill_current_process(reason: &str, ec: u64) -> ! {
-    let pid = crate::process::current_process()
-        .map(|p| p.pid)
-        .unwrap_or(0);
-
-    crate::drivers::serial::write_str("[R3-KILL] PID=");
-    crate::drivers::serial::write_usize(pid as usize);
-    crate::drivers::serial::write_str(" reason=");
-    crate::drivers::serial::write_str(reason);
-    crate::drivers::serial::write_str(" EC=");
-    crate::drivers::serial::write_hex(ec as usize);
-    crate::drivers::serial::write_str("\n");
-
-    crate::arch::bkl::tomar(); // [E3d] (reentrante: el #PF ya pudo tomarlo)
-    crate::process::matar_grupo_por_senal(pid, -1, 11); // [T-005] la excepción de un hilo mata al grupo
-    crate::process::process_exit(pid, -1);
-    crate::arch::bkl::soltar_todo(); // este contexto se abandona
-    {   // [E3d] mismo motivo que en process_exit_trampoline: no quedarse sobre el CR3 del muerto
-        let kcr3 = crate::mem::paging::cr3_consola();
-        if kcr3 != 0 && crate::mem::paging::read_cr3() != kcr3 { crate::mem::paging::write_cr3(kcr3); }
-    }
-
-    unsafe {
-        let next = crate::process::pick_next_ready();
-        if !next.is_null() {
-            // [E3c] misma preparación que el planificador (PID por CPU incluido:
-            // antes aquí no se fijaba y el siguiente corría con el PID del muerto).
-            crate::process::preparar_cpu_para(next);
-            // [T-025 E3a] la salida a Ring 3 pasa por `switch_to_process_asm`,
-            // que hace el `swapgs` condicional; un `iretq` crudo dejaba al
-            // siguiente proceso con el GS del nucleo.
-            extern "C" { fn switch_to_process_asm(rsp: u64) -> !; }
-            switch_to_process_asm((*next).kernel_rsp);
-        }
-    }
-    // [E3c] En un AP: de vuelta al bucle ocioso; el BSP se detiene como antes.
-    if !crate::arch::smp::is_bsp() { crate::arch::smp::ap_ir_a_ocioso(); }
-    unsafe { loop { core::arch::asm!("hlt"); } }
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 //  [ÉPICA 58] Entrega de SIGSEGV / SIGFPE desde excepciones de CPU
 // ─────────────────────────────────────────────────────────────────────────────
@@ -662,8 +650,18 @@ fn deliver_signal_from_exception(sig: u32, reason: &str, fallo: crate::process::
             Some(p) => { p.senales_excepcion = p.senales_excepcion.saturating_add(1); (p.pid, p.senales_excepcion) }
             None => (0, 1),
         };
-        if n > 3 { return handled; }
-        crate::drivers::serial::write_str("[SIG] ");
+        // [T-027] Antes se callaba a partir de la 4ª entrega. Con la JVM, el
+        // ruido de NPE de la sonda gasta ese presupuesto y el fallo FATAL
+        // (el que mata el proceso) llegaba sin EC/CR2/PTE: no se podía
+        // atribuir. Ahora se emite SIEMPRE que el fallo no sea el chequeo
+        // implícito de nulo de la JVM (CR2=0, miles por sonda); de ese sólo
+        // las primeras entregas y una de cada 512. Así el fallo que importa
+        // queda en el registro con su EC/CR2/PTE exactos.
+        let ruido_nulo = fallo.addr == 0 && fallo.trapno == 14;
+        if ruido_nulo && n > 4 && (n % 512) != 0 { return handled; }
+        crate::drivers::serial::write_str("[SIG#");
+        crate::drivers::serial::write_usize(n as usize);
+        crate::drivers::serial::write_str("] ");
         crate::drivers::serial::write_str(crate::process::signals::signal_name(sig));
         crate::drivers::serial::write_str(" entregado a manejador de usuario PID=");
         crate::drivers::serial::write_usize(pid as usize);
@@ -907,7 +905,7 @@ fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
     }
     // Sin manejador: acción por defecto (terminar el proceso) y cambio de contexto.
     crate::process::clear_watchpoints(pid);
-    try_recover_ring3(reason, dr6)
+    try_recover_ring3(reason, dr6, crate::process::signals::SIGTRAP)
 }
 
 #[no_mangle]
@@ -920,9 +918,9 @@ extern "C" fn isr_bp_handler() -> u64 {
     handle_debug_trap("breakpoint_int3", true)
 }
 
-/// Attempt to recover from a ring-3 exception. Returns the new RSP if a
-/// process switch happened, or 0 if the exception was not from ring 3.
-fn try_recover_ring3(reason: &str, ec: u64) -> u64 {
+/// Fatal user exception fallback: terminate through the common trampoline.
+/// Returns 0 only for kernel exceptions, preserving their diagnostic/halt path.
+fn try_recover_ring3(reason: &str, ec: u64, sig: u32) -> u64 {
     if !is_from_ring3() {
         // [E3d] Excepción en modo núcleo: antes se dibujaba la pantalla de
         // pánico y se detenía la CPU sin escribir NADA en el serie (en un AP
@@ -945,41 +943,37 @@ fn try_recover_ring3(reason: &str, ec: u64) -> u64 {
         crate::drivers::serial::write_str("\n");
         return 0;
     }
+    // Fatal user exceptions share the signal/group exit protocol. No direct
+    // process_exit on this active stack, and no partial scheduler duplicate.
+    crate::arch::bkl::tomar(); // trampoline releases all levels, including #PF's
     let f = frame();
-
-    // Print diagnostic and kill the process
+    let pid = crate::arch::percpu::pid_actual();
+    if pid == 0 { halt_loop(); }
     crate::drivers::serial::write_str("[R3-EXC] ");
     crate::drivers::serial::write_str(reason);
-    if let Some(proc) = crate::process::current_process() {
-        crate::drivers::serial::write_str(" PID=");
-        crate::drivers::serial::write_usize(proc.pid as usize);
-        crate::drivers::serial::write_str(" '");
-        crate::drivers::serial::write_str(proc.name_str());
-        crate::drivers::serial::write_str("' RIP=");
-        crate::drivers::serial::write_hex(f.rip as usize);
-        crate::drivers::serial::write_str(" RSP=");
-        crate::drivers::serial::write_hex(f.rsp as usize);
-        crate::drivers::serial::write_str(" EC=");
-        crate::drivers::serial::write_hex(ec as usize);
-        crate::drivers::serial::write_str("\n");
-        let pid = proc.pid;
-        crate::process::process_exit(pid, -1);
+    crate::drivers::serial::write_str(" PID=");
+    crate::drivers::serial::write_usize(pid as usize);
+    crate::drivers::serial::write_str(" RIP=");
+    crate::drivers::serial::write_hex(f.rip as usize);
+    // [T-027] Contexto exacto del fallo FATAL (el que mata al proceso): la
+    // entrega al manejador se limita para no inundar la serie con el ruido de
+    // NPE de la JVM, así que sin esto el fallo que importa se perdía.
+    crate::drivers::serial::write_str(" RSP=");
+    crate::drivers::serial::write_hex(f.rsp as usize);
+    crate::drivers::serial::write_str(" EC=");
+    crate::drivers::serial::write_hex(ec as usize);
+    {
+        let cr2: u64;
+        unsafe { core::arch::asm!("mov {}, cr2", out(reg) cr2, options(nostack, preserves_flags)); }
+        crate::drivers::serial::write_str(" CR2=");
+        crate::drivers::serial::write_hex(cr2 as usize);
     }
+    crate::drivers::serial::write_str(" signal=");
+    crate::drivers::serial::write_usize(sig as usize);
+    crate::drivers::serial::write_str("\n");
+    crate::process::signals::preparar_terminacion_por_senal(sig, pid);
+    crate::process::process_exit_trampoline()
 
-    // Pick next ready process
-    unsafe {
-        let next = crate::process::pick_next_ready();
-        if !next.is_null() {
-            (*next).state = ProcessState::Running;
-            crate::process::set_tss_rsp0((*next).kernel_stack_top as u64);
-            let current_cr3 = crate::mem::paging::read_cr3();
-            if (*next).cr3 != current_cr3 {
-                crate::mem::paging::write_cr3((*next).cr3);
-            }
-            return (*next).kernel_rsp;
-        }
-    }
-    halt_loop()
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1112,7 +1106,7 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
     }
 
     // Try ring-3 recovery first
-    let recovered = try_recover_ring3("page_fault", ec);
+    let recovered = try_recover_ring3("page_fault", ec, crate::process::signals::SIGSEGV);
     if recovered != 0 {
         return recovered;
     }
@@ -1233,8 +1227,9 @@ extern "C" fn isr_gp_handler(ec: u64) -> u64 {
     crate::drivers::serial::write_str(" valid=");
     crate::drivers::serial::write_usize(f.valid as usize);
     crate::drivers::serial::write_str("\n");
+    if f.valid != 0 && is_from_ring3() { dump_ring3_gp(f); }
 
-    let recovered = try_recover_ring3("general_protection", ec);
+    let recovered = try_recover_ring3("general_protection", ec, crate::process::signals::SIGSEGV);
     if recovered != 0 {
         return recovered;
     }
@@ -1381,7 +1376,7 @@ extern "C" fn isr_divide_by_zero() -> u64 {
     if deliver_signal_from_exception(crate::process::signals::SIGFPE, "divide_by_zero", fallo) {
         return 0;
     }
-    let recovered = try_recover_ring3("divide_by_zero", 0);
+    let recovered = try_recover_ring3("divide_by_zero", 0, crate::process::signals::SIGFPE);
     if recovered != 0 {
         return recovered;
     }
@@ -1436,7 +1431,7 @@ extern "C" fn isr_divide_by_zero() -> u64 {
 
 #[no_mangle]
 extern "C" fn isr_bound_range() -> u64 {
-    let recovered = try_recover_ring3("bound_range", 0);
+    let recovered = try_recover_ring3("bound_range", 0, crate::process::signals::SIGSEGV);
     if recovered != 0 {
         return recovered;
     }
@@ -1474,9 +1469,38 @@ extern "C" fn isr_bound_range() -> u64 {
 //  INVALID OPCODE  #UD
 // ═══════════════════════════════════════════════════════════════════════════════
 
+/// [T-027] Última combinación (pid, RIP) a la que ya se le reintentó un #UD
+/// espurio. Evita el bucle infinito si el fallo se repitiera en el mismo sitio.
+static UD_REINTENTOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(u64::MAX);
+
 #[no_mangle]
 extern "C" fn isr_ud_handler() -> u64 {
-    let recovered = try_recover_ring3("invalid_opcode", 0);
+    // [T-027] Antes de matar al proceso: ¿fue un #UD espurio? La CPU pudo
+    // captar bytes OBSOLETOS de código que el JIT reescribió (medido: al
+    // terminar los tres hilos del pool, el compilador recompila mientras otro
+    // hilo ejecuta). Si la instrucción vigente en memoria es válida, el fallo
+    // fue de la entrada de TLB: se purga y se reintenta UNA vez.
+    // El tope evita el bucle #UD -> reintento -> #UD si algo no cuadra.
+    if is_from_ring3() {
+        let f = frame();
+        let rip = f.rip as usize;
+        let pid = crate::process::current_process().map(|p| p.pid).unwrap_or(0);
+        // (pid, rip) empaquetados en u64: pid en los bits altos no cabe con RIP de
+        // 64 bits, así que se usa un hash simple y estable del par.
+        let clave = (pid.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (rip as u64)).wrapping_add(0x1234_5678);
+        let ya = UD_REINTENTOS.load(Ordering::Relaxed);
+        if ya != clave {
+            let cr3 = crate::mem::paging::read_cr3();
+            if crate::mem::paging::fallo_ud_espurio(cr3, rip) {
+                UD_REINTENTOS.store(clave, Ordering::Relaxed);
+                crate::drivers::serial::write_str("[UD-ESPURIO] RIP=");
+                crate::drivers::serial::write_hex(rip);
+                crate::drivers::serial::write_str(" purgada la TLB y reintentado\n");
+                return 0; // reanuda en el mismo RIP con la traducción fresca
+            }
+        }
+    }
+    let recovered = try_recover_ring3("invalid_opcode", 0, crate::process::signals::SIGILL);
     if recovered != 0 {
         return recovered;
     }
@@ -1534,7 +1558,7 @@ extern "C" fn isr_ud_handler() -> u64 {
 
 #[no_mangle]
 extern "C" fn isr_generic_handler() -> u64 {
-    let recovered = try_recover_ring3("generic_exception", 0);
+    let recovered = try_recover_ring3("generic_exception", 0, crate::process::signals::SIGSEGV);
     if recovered != 0 {
         return recovered;
     }

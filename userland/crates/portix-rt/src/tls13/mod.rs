@@ -829,7 +829,6 @@ struct ClientHelloInfo {
     /// (identidad del ticket, binder, desplazamiento donde empiezan los binders en el mensaje)
     psk: Option<(Vec<u8>, Vec<u8>, usize)>,
     psk_dhe: bool,
-    sig_ecdsa_p256: bool,
     /// signature_algorithms completos del cliente (para elegir identidad de servidor).
     sigalgs: Vec<u16>,
 }
@@ -853,7 +852,7 @@ fn parse_client_hello(msg: &[u8]) -> Result<ClientHelloInfo, String> {
     let ext_len = rd_u16(&b[p..]) as usize; p += 2;
     let exts_start = p;
     let exts = &b[p..(p + ext_len).min(b.len())];
-    let mut q = 0; let mut v13 = false; let mut share_x25519 = None; let mut share_p256 = None; let mut groups = Vec::new(); let mut sni = String::new(); let mut psk = None; let mut psk_dhe = false; let mut sig_p256 = false; let mut sigalgs: Vec<u16> = Vec::new();
+    let mut q = 0; let mut v13 = false; let mut share_x25519 = None; let mut share_p256 = None; let mut groups = Vec::new(); let mut sni = String::new(); let mut psk = None; let mut psk_dhe = false; let mut sigalgs: Vec<u16> = Vec::new();
     while q + 4 <= exts.len() {
         let t = rd_u16(&exts[q..]); let l = rd_u16(&exts[q + 2..]) as usize; let ext_off = q; q += 4;
         if q + l > exts.len() { break; }
@@ -861,7 +860,7 @@ fn parse_client_hello(msg: &[u8]) -> Result<ClientHelloInfo, String> {
         match t {
             EXT_VERSIONS => { if l >= 1 { let n = d[0] as usize; let mut j = 1; while j + 2 <= 1 + n && j + 2 <= l { if rd_u16(&d[j..]) == 0x0304 { v13 = true; } j += 2; } } }
             EXT_GROUPS => { if l >= 2 { let n = rd_u16(d) as usize; let mut j = 2; while j + 2 <= 2 + n && j + 2 <= l { groups.push(rd_u16(&d[j..])); j += 2; } } }
-            EXT_SIGALGS => { if l >= 2 { let n = rd_u16(d) as usize; let mut j = 2; while j + 2 <= 2 + n && j + 2 <= l { let a = rd_u16(&d[j..]); if a == SIG_ECDSA_SECP256R1_SHA256 { sig_p256 = true; } sigalgs.push(a); j += 2; } } }
+            EXT_SIGALGS => { if l >= 2 { let n = rd_u16(d) as usize; let mut j = 2; while j + 2 <= 2 + n && j + 2 <= l { sigalgs.push(rd_u16(&d[j..])); j += 2; } } }
             EXT_SNI => { if l >= 5 { let nl = rd_u16(&d[3..]) as usize; if 5 + nl <= l { sni = String::from_utf8_lossy(&d[5..5 + nl]).into_owned(); } } }
             EXT_KEY_SHARE => {
                 if l >= 2 { let n = rd_u16(d) as usize; let mut j = 2;
@@ -892,7 +891,7 @@ fn parse_client_hello(msg: &[u8]) -> Result<ClientHelloInfo, String> {
     }
     if !v13 { return Err(String::from("[TLS-SRV] el cliente no ofrece TLS 1.3 (supported_versions)")); }
     if !groups.iter().any(|&g| g == GROUP_X25519 || g == GROUP_SECP256R1) { return Err(String::from("[TLS-SRV] el cliente no ofrece ni X25519 ni secp256r1")); }
-    Ok(ClientHelloInfo { session_id, share_x25519, share_p256, groups, sni, psk, psk_dhe, sig_ecdsa_p256: sig_p256, sigalgs })
+    Ok(ClientHelloInfo { session_id, share_x25519, share_p256, groups, sni, psk, psk_dhe, sigalgs })
 }
 
 pub struct TlsServer {

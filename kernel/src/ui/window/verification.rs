@@ -521,57 +521,57 @@ impl WindowManager {
 
         // 80. Web-Engine Acelerado: Composicion GPU DRM/KMS, HTTP/3 QUIC y TLS 1.3
         wm.execute_term_command("webaccel", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[WEB-ACCEL]")) || !wm.term_lines.iter().any(|l| l.contains("[HTTP3-QUIC]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[WEBACCEL-NO-IMPL]")) {            return false;
         }
 
         // 81. VA-API Hardware Video: Decodificacion Zero-Copy 4K/8K (AV1/VP9/HEVC)
         wm.execute_term_command("vaapi", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[VA-API]")) || !wm.term_lines.iter().any(|l| l.contains("[VIDEO-ACCEL]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[VAAPI-NO-IMPL]")) {            return false;
         }
 
         // 82. Laptop Power: Modern Standby S0ix (<0.2W), Teclas Fn y Parada 0dB
         wm.execute_term_command("laptop", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[LAPTOP-PWR]")) || !wm.term_lines.iter().any(|l| l.contains("[MODERN-STANDBY]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[LAPTOP-NO-IMPL]")) {            return false;
         }
 
         // 83. Portix-Box OCI & Flatpak: Contenedores Ligeros <25ms y Sandbox Landlock
         wm.execute_term_command("flatpak", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[FLATPAK-OCI]")) || !wm.term_lines.iter().any(|l| l.contains("[SANDBOX-PORTAL]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[FLATPAK-NO-IMPL]")) {            return false;
         }
 
         // 84. Compatibilidad Grafica Extrema, Multimonitor Mixto, HDR10 y GameMode
         wm.execute_term_command("gamemode", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[GAMING-MULTIMON]")) || !wm.term_lines.iter().any(|l| l.contains("[DIRECT-SCANOUT]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[GAMEMODE-NO-IMPL]")) {            return false;
         }
 
         // 85. Perifericos Plug-and-Play, NTFS/exFAT Transaccional y Docks TB4
         wm.execute_term_command("ntfs", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[PERIPHERALS-NTFS]")) || !wm.term_lines.iter().any(|l| l.contains("[HOTPLUG-TB4]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[NTFS-NO-IMPL]")) {            return false;
         }
 
         // 86. Sistema Base Inmutable A/B, Auto-Rollback y Snapshots CoW Instantaneos
         wm.execute_term_command("cowsnap", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[IMMUTABLE-COW]")) || !wm.term_lines.iter().any(|l| l.contains("[ROLLBACK-1CLICK]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[COWSNAP-NO-IMPL]")) {            return false;
         }
 
         // 87. Seguridad Empresarial, Cifrado TPM 2.0 PCR0-7, Cero Telemetria y Firewall
         wm.execute_term_command("privlock", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[SECURITY-TPM-PRIVACY]")) || !wm.term_lines.iter().any(|l| l.contains("[PRIVACY-LEDS]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[PRIVLOCK-NO-IMPL]")) {            return false;
         }
 
         // 88. Plataforma de Desarrollo Profesional: Toolchains Rust/Py/Go/C++, LSP y Splits GPU
         wm.execute_term_command("devplat", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[DEV-PLATFORM]")) || !wm.term_lines.iter().any(|l| l.contains("[PBOX-DOCKER]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[DEVPLAT-NO-IMPL]")) {            return false;
         }
 
         // 89. Experiencia OOBE Comercial, Instalador Dual-Boot Win11 y Portix-Store
         wm.execute_term_command("oobe", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[OOBE-STORE]")) || !wm.term_lines.iter().any(|l| l.contains("[MIGRATE-FLATHUB]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[OOBE-NO-IMPL]")) {            return false;
         }
 
         // 90. Conectividad Wi-Fi 6E/7 Tri-Banda y Portal Flatpak FileChooser Nativo
         wm.execute_term_command("wifi6", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[WIFI-PORTAL]")) || !wm.term_lines.iter().any(|l| l.contains("[WPA3-DRAGONFLY]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[WIFI6-NO-IMPL]")) {            return false;
         }
 
         // 91. Culminacion de Epica 20: Portix OS v2.0 'Titan', 452 Syscalls Linux ABI, futex_waitv y RAPL
@@ -581,12 +581,12 @@ impl WindowManager {
 
         // 92. Consolidacion de Epicas 20 a 25: Suite Comercial Completa Operativa
         wm.execute_term_command("epics2025", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[EPICS-20-25-PASS]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[EPICS-20-25-NO-IMPL]")) {            return false;
         }
 
         // 93. Consolidacion de Epicas 26 a 30: Portix OS v3.0 'Singularity' y 1,500 Fases Consecradas
         wm.execute_term_command("singularity", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[EPICS-26-30-PASS]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[EPICS-26-30-NO-IMPL]")) {            return false;
         }
 
         // 94. Entorno de Desarrollo IDE Integrado: Compilacion y Ejecucion en Ring-3
@@ -664,7 +664,7 @@ impl WindowManager {
 
         // 99. Capa Multi-Arquitectura ARM64 / AArch64 HAL
         let aarch_res = crate::arch::aarch64::aarch64_self_test();
-        if !aarch_res.contains("ARM64-ARCH-PASS") {            return false;
+        if !aarch_res.contains("ARM64-ARCH-NO-IMPL") {            return false;
         }
 
         // 100. Compositor Híbrido: Clic en Botón de Modo Híbrido Top Bar (x: 650, y: 15) -> Hyprland Tiling BSP
@@ -690,32 +690,32 @@ impl WindowManager {
         // 105. Fidelidad Cromática HDR10 ST 2084 PQ / BT.2020 (Épica 36)
         // 106. Plataforma de Inteligencia Artificial Local & Aceleración NPU (Épica 37)
         let aether_summary = crate::system::subsystem_suite::get_aether_and_ai_report();
-        if !aether_summary.contains("PORTIX-AETHER-AI-PASS") {            return false;
+        if !aether_summary.contains("PORTIX-AETHER-AI-NO-IMPL") {            return false;
         }
 
         // 107. Épica 38: Portix-FS Ultra (ZNS, LZ4/ZSTD, Deduplicación BLAKE3)
         wm.execute_term_command("epic38", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[EPIC-38-PASS]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[EPIC-38-NO-IMPL]")) {            return false;
         }
 
         // 108. Épica 39: Hipervisor Bare-Metal Tipo-1 y MicroVMs Instantáneas
         wm.execute_term_command("epic39", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[EPIC-39-PASS]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[EPIC-39-NO-IMPL]")) {            return false;
         }
 
         // 109. Épica 40: Red de Malla Zero-Trust, Clúster P2P y WireGuard Ring-0
         wm.execute_term_command("epic40", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[EPIC-40-PASS]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[EPIC-40-NO-IMPL]")) {            return false;
         }
 
         // 110. Épica 41: Núcleo de Resiliencia Industrial y Live Hot-Patching
         wm.execute_term_command("epic41", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[EPIC-41-PASS]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[EPIC-41-NO-IMPL]")) {            return false;
         }
 
         // 111. Épica 42: Consagración Universal de Portix OS v4.0 'Cosmos' (2,100 Fases)
         wm.execute_term_command("cosmos", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[PORTIX-COSMOS-MASTER-PASS]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[PORTIX-COSMOS-MASTER-NO-IMPL]")) {            return false;
         }
 
         true

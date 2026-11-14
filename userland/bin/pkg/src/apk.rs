@@ -31,6 +31,8 @@ pub struct Paquete {
     pub version: String,
     pub checksum: String, // "Q1...."
     pub tamano: usize,
+    /// `I:` del APKINDEX: tamaño instalado en bytes (T-021).
+    pub instalado: u64,
     pub deps: Vec<String>,
     pub provides: Vec<String>,
     pub repo: String,
@@ -133,12 +135,13 @@ pub fn cargar_indice() -> Result<Indice, String> {
             }
             if linea.len() < 2 || linea[1] != b':' { continue; }
             let val = String::from_utf8_lossy(&linea[2..]).into_owned();
-            let p = cur.get_or_insert_with(|| Paquete { nombre: String::new(), version: String::new(), checksum: String::new(), tamano: 0, deps: Vec::new(), provides: Vec::new(), repo: r.clone() });
+            let p = cur.get_or_insert_with(|| Paquete { nombre: String::new(), version: String::new(), checksum: String::new(), tamano: 0, instalado: 0, deps: Vec::new(), provides: Vec::new(), repo: r.clone() });
             match linea[0] {
                 b'P' => p.nombre = val,
                 b'V' => p.version = val,
                 b'C' => p.checksum = val,
                 b'S' => p.tamano = val.parse().unwrap_or(0),
+                b'I' => p.instalado = val.parse().unwrap_or(0),
                 b'D' => p.deps = val.split_whitespace().map(|s| s.to_string()).collect(),
                 b'p' => p.provides = val.split_whitespace().map(|s| s.to_string()).collect(),
                 _ => {}
@@ -258,7 +261,8 @@ pub fn instalar(p: &Paquete) -> Result<usize, String> {
     let mut inst = instalados(); inst.retain(|(nm, _)| nm != &p.nombre); inst.push((p.nombre.clone(), p.version.clone()));
     let txt: String = inst.iter().map(|(a, b)| alloc::format!("{} {}\n", a, b)).collect();
     portix_rt::fs::write(&alloc::format!("{}/installed", BASE), txt.as_bytes()).map_err(|e| alloc::format!("base de datos: errno {}", e))?;
-    let _ = portix_rt::fs::unlink(&destino);
+    let rc = portix_rt::fs::unlink(&destino);
+    if rc != 0 { return Err(alloc::format!("instalado, pero no se pudo borrar {} de la cache: errno {}", destino, rc)); }
     Ok(n)
 }
 
@@ -360,6 +364,15 @@ pub fn anadir(objetivos: &[String]) -> i32 {
     let orden = match resolver(&ind, objetivos) { Ok(o) => o, Err(e) => { println!("[APK-FAIL] {}", e); return 1; } };
     if orden.is_empty() { println!("[APK-OK] nada que instalar"); return 0; }
     println!("[APK] plan ({}): {}", orden.len(), orden.join(" "));
+    // [T-021] La comprobación cubre todo el plan antes de la primera descarga.
+    let necesidades: Vec<crate::presupuesto::Necesidad> = orden.iter().map(|nombre| {
+        let p = &ind.paquetes[nombre];
+        crate::presupuesto::Necesidad::new(p.tamano as u64, p.instalado)
+    }).collect();
+    match crate::espacio::verificar_plan(&necesidades) {
+        Ok(e) => println!("[APK] espacio previo: {} MB requeridos, {} MB disponibles", crate::presupuesto::mb_redondeado(e.necesario), crate::presupuesto::mb_redondeado(e.disponible)),
+        Err(e) => { println!("[APK-FAIL] {}", e); return 1; }
+    }
     let mut resumen: Vec<String> = Vec::new();
     for nombre in &orden {
         let p = &ind.paquetes[nombre];
@@ -368,6 +381,10 @@ pub fn anadir(objetivos: &[String]) -> i32 {
             Err(e) => { println!("[APK-FAIL] {}: {}", nombre, e); return 1; }
         }
     }
+    if let Err(e) = crate::espacio::cache_sin_paquetes(&alloc::format!("{}/cache", BASE), ".apk") {
+        println!("[APK-FAIL] limpieza de cache: {}", e); return 1;
+    }
+    println!("[APK] cache sin .apk");
     println!("[APK-OK] instalados: {}", resumen.join(" "));
     0
 }

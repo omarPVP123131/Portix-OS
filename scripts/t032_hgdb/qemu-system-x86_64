@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""SHA-pinned GDB wrapper for one deliberately injected QEMU SRST race.
+
+Use only with the exact Debian QEMU 10.0.13 binary named below. This wrapper
+interposes on the qemu-system-x86_64 command placed first in PATH by the
+existing private-copy runner, then invokes host GDB and the exact binary.
+"""
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+EXPECTED_QEMU_SHA256 = "d3c1a558ad220e77a4412048c8d96b44f8c2b41c7ad2a4ecfe522a4b122fe067"
+ROOT = Path(__file__).resolve().parents[2]
+QEMU = Path(os.environ.get("T032_QEMU_BIN", "/usr/bin/qemu-system-x86_64"))
+SCRIPTS = Path(__file__).resolve().parent
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with Path(path).open("rb") as f:
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    try:
+        actual = sha256(QEMU)
+    except OSError as exc:
+        print(f"[FAIL] no se pudo leer QEMU {QEMU}: {exc}; GDB no se inicia", file=sys.stderr)
+        return 126
+    if actual != EXPECTED_QEMU_SHA256:
+        print(f"[FAIL] QEMU SHA-256 {actual}; esperado {EXPECTED_QEMU_SHA256}; GDB no se inicia", file=sys.stderr)
+        return 126
+    name = os.environ.get("T032_HGDB_SCRIPT", "inyeccion.gdb")
+    if name not in ("inyeccion.gdb", "inyeccion_firma_atapi.gdb"):
+        print("[FAIL] sólo se permiten los dos guiones GDB versionados", file=sys.stderr)
+        return 2
+    script = SCRIPTS / name
+    gdb = shutil.which("gdb")
+    if not gdb:
+        print("[FAIL] falta gdb", file=sys.stderr)
+        return 127
+    log = Path(os.environ.get("T032_HGDB_LOG", str(ROOT / "build/dist/t032-hgdb/gdb.log"))).resolve()
+    log.parent.mkdir(parents=True, exist_ok=True)
+    (ROOT / "build/dist/t032-hgdb").mkdir(parents=True, exist_ok=True)
+    # GDB's CLI does not honor shell-style quoting here; reject unsafe paths.
+    if any(c.isspace() for c in str(log)) or any(c in str(log) for c in '"\\\\'):
+        print("[FAIL] T032_HGDB_LOG must be an absolute path without whitespace or quotes", file=sys.stderr)
+        return 2
+    quoted = str(log)
+    with tempfile.NamedTemporaryFile("w", encoding="utf8", suffix=".gdb", dir=ROOT / "build/dist/t032-hgdb", delete=False) as f:
+        command_file = Path(f.name)
+        f.write(f"set logging file {quoted}\nsource {script}\n")
+    prefix = []
+    data_dir = os.environ.get("T032_QEMU_DATA_DIR")
+    bios = os.environ.get("T032_QEMU_BIOS")
+    if data_dir:
+        prefix += ["-L", str(Path(data_dir).resolve())]
+    if bios:
+        if not Path(bios).is_file():
+            print(f"[FAIL] QEMU BIOS no existe: {bios}", file=sys.stderr)
+            command_file.unlink(missing_ok=True)
+            return 2
+        prefix += ["-bios", str(Path(bios).resolve())]
+    try:
+        print(f"[INFO] SHA QEMU verificado {actual}; inyección deliberada: {name}", file=sys.stderr, flush=True)
+        return subprocess.call([gdb, "-q", "-nx", "--batch", "-x", str(command_file), "--args", str(QEMU), *prefix, *argv])
+    finally:
+        command_file.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

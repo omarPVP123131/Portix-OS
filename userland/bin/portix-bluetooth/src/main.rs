@@ -2,7 +2,7 @@
 #![no_main]
 
 extern crate alloc;
-use portix_rt::{println, print, File, O_WRONLY, O_RDONLY, O_CREAT, O_TRUNC};
+use portix_rt::println;
 
 pub struct BluetoothController {
     pub adapter_name: &'static str,

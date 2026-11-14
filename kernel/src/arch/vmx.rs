@@ -119,13 +119,11 @@ impl HypervisorManager {
             self.vmx_active = true;
         }
 
-        serial::write_str("[HYPERVISOR] Motor de virtualizacion nativo inicializado (Intel VMX=");
-        serial::write_str(if self.vmx_supported { "Si" } else { "No" });
+        serial::write_str("[HYPERVISOR] Experimental (Intel VMX=");
+        serial::write_str(if has_vmx { "Si" } else { "No" });
         serial::write_str(" | AMD SVM=");
-        serial::write_str(if self.svm_supported { "Si" } else { "No" });
-        serial::write_str(" | VMCS Rev=");
-        serial::write_hex(self.vmcs_revision_id as usize);
-        serial::write_str(")\n");
+        serial::write_str(if has_svm { "Si" } else { "No" });
+        serial::write_str("); motor nativo no certificado\n");
     }
 
     /// Emulación de vmwrite

@@ -1,5 +1,5 @@
-// kernel/src/system/sysinfo.rs — Release Management and ABI Freeze Verification
-// Guarantees reproducible build invariance and LTS ABI stability.
+// kernel/src/system/sysinfo.rs — Release metadata and verification status.
+// Reproducibility and ABI stability must come from external checks, not flags.
 
 #![allow(dead_code)]
 
@@ -19,22 +19,22 @@ impl SystemReleaseManager {
         SystemReleaseManager {
             release_name: "Genesis",
             version_semver: "1.0.0",
-            abi_frozen: true,
-            total_lts_syscalls: 360,
-            deterministic_sha512: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855GenesisV1OfficialRelease2026",
-            reproducible_build_ok: true,
+            abi_frozen: false,
+            total_lts_syscalls: 0,
+            deterministic_sha512: "",
+            reproducible_build_ok: false,
         }
     }
 
     pub fn verify_reproducible_image(&self) -> bool {
-        self.reproducible_build_ok && self.abi_frozen && (self.total_lts_syscalls == 360)
+        self.reproducible_build_ok && self.abi_frozen
     }
 }
 
 pub static GLOBAL_SYSINFO: Spinlock<SystemReleaseManager> = Spinlock::new(SystemReleaseManager::new());
 
 pub fn system_release_init() {
-    crate::drivers::serial::write_str("[SYSTEM-RELEASE] Inicializando subsistema v1.0.0 (i18n, a11y, ABI LTS)...\n");
+    crate::drivers::serial::write_str("[SYSTEM-RELEASE] Portix v1.0.0 experimental; ABI LTS y build reproducible no certificados\n");
     let mut i18n = crate::compat::i18n::GLOBAL_I18N.lock();
     i18n.set_language(crate::compat::i18n::SystemLanguage::Spanish);
     crate::drivers::serial::write_str("[GENESIS] i18n configurado: '");
@@ -43,11 +43,13 @@ pub fn system_release_init() {
 
     let mut gov = crate::power::governor::GLOBAL_GOVERNOR.lock();
     gov.set_mode(crate::power::governor::GovernorMode::Balanced);
-    crate::drivers::serial::write_str("[GENESIS] Governor configurado: Balanced (2400 MHz, CFS 100 Hz)\n");
+    crate::drivers::serial::write_str("[GENESIS] Perfil Balanced solicitado; frecuencia de CPU no medida\n");
 
     let sysinfo = GLOBAL_SYSINFO.lock();
     if sysinfo.verify_reproducible_image() {
-        crate::drivers::serial::write_str("[GENESIS] Compilacion reproducible verificada y ABI v1.0.0 LTS congelada (360 syscalls)\n");
+        crate::drivers::serial::write_str("[GENESIS] Verificacion externa de imagen y ABI registrada\n");
+    } else {
+        crate::drivers::serial::write_str("[GENESIS] Sin certificacion de reproducibilidad ni congelacion ABI\n");
     }
 
     crate::graphics::raytracing::raytracing_init();

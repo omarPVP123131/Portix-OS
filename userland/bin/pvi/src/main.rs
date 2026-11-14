@@ -7,7 +7,7 @@ extern crate alloc;
 
 use alloc::string::String;
 use alloc::vec::Vec;
-use portix_rt::{print, println};
+use portix_rt::println;
 
 #[no_mangle]
 pub fn main(argc: usize, argv: *const *const u8) -> i32 {

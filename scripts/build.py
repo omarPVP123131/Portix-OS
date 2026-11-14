@@ -3,19 +3,22 @@
 #
 # FIXES vs v5.2:
 #
-#   [FIX-SINGLE-ISO]   Una sola portix.iso que arranca en TODOS los entornos:
-#
-#                        VirtualBox BIOS  ✓  (El Torito no-emul + BIT)
-#                        VirtualBox UEFI  ✓  (El Torito EFI entry)
-#                        QEMU BIOS        ✓  (El Torito no-emul)
-#                        QEMU+OVMF        ✓  (El Torito EFI entry)
-#                        Hardware real    ✓  (ambas entradas)
+#   [ISO DUAL]         portix.iso ofrece entradas BIOS y UEFI (El Torito).
+#                      Validado en esta release solamente en QEMU:
+#                        BIOS + disco raw ext2:          5/5, PID 1
+#                        BIOS ISO + disco raw ext2:      5/5, PID 1
+#                        UEFI raw ext2:                  5/5, PID 1
+#                        UEFI EFI-only ISO + disco:     5/5, PID 1
+#                      La entrada UEFI de la ISO dual pasó 5/5 con raíz aparte.
+#                      Las ISO sin disco llegan al escritorio en modo degradado,
+#                      sin raíz ext2 ni PID 1. VBox y hardware físico pendientes;
+#                      el hardware físico no está certificado.
 #
 #                      Comando xorriso:
 #                        -b boot/boot_cd.img   -no-emul-boot
-#                        -boot-load-size <N>   -boot-info-table   ← dinámico segun kernel
+#                        -boot-load-size 4     -boot-info-table   ← stage1 lee stage2 por DAP/BIT
 #                        -eltorito-alt-boot
-#                        -b efi.img            -no-emul-boot      ← EFI entry
+#                        -e efi.img            -no-emul-boot      ← EFI entry
 #
 #   [FIX-VBOX-CD-BIOS] La ISO anterior fallaba en VBox BIOS porque VBox no
 #                      implementa INT 13h/48h. stage2 v9.9 detecta el CD
@@ -36,7 +39,7 @@
 #   [FIX-DUAL-RUN]     run_qemu() modo dual arranca DUAL_IMG en BIOS.
 #   [FIX-GP-DF]        ISRs con guardia valid==0 → VGA 0xB8000 fallback.
 
-import math, os, shutil, struct, subprocess, sys, threading, time, uuid, binascii
+import math, os, shutil, struct, subprocess, sys, tempfile, threading, time, uuid, binascii, shlex
 import glob
 import importlib
 from pathlib import Path
@@ -116,6 +119,9 @@ EXT2_PART_MB      = 2048                                 # [CICLO 51 / L3] RAIZ 
 EXT2_PART_IMG     = IMAGENES_TRABAJO / "portix-ext2-part.img"
 EXT2_STAGING      = BUILD / "rootfs-ext2"                # arbol exportado de la FAT para `mke2fs -d`
 HELLO_ELF         = BUILD / "hello.elf"
+# El userland reemplaza hello.elf después de compilar el kernel. El fallback
+# embebido necesita una entrada independiente y estable entre builds.
+HELLO_KERNEL_ELF  = BUILD / "hello-kernel-fallback.elf"
 
 TARGET_JSON_NAME = "x86_64-portix"
 TARGET_JSON_PATH = KERNEL_DIR / f"{TARGET_JSON_NAME}.json"
@@ -217,6 +223,32 @@ def arg_val(prefix):
     for a in sys.argv:
         if a.startswith(prefix+"="): return a.split("=",1)[1]
     return None
+
+BUILD_HELP = """Uso: python3 scripts/build.py [opciones]
+
+Construye el kernel, el userland y las imágenes de Portix OS. Sin --no-run,
+la construcción termina arrancando QEMU.
+
+Opciones:
+  -h, --help             Muestra esta ayuda y sale sin construir.
+  --clean                Elimina build/ y sale.
+  --no-run               Construye sin arrancar QEMU.
+  --no-iso               Omite las imágenes ISO.
+  --no-vm                Omite las conversiones VDI/VMDK.
+  --no-silicon           No añade dispositivos NVMe/AHCI/xHCI/HDA de QEMU.
+  --mode=MODO            raw (defecto), dual, uefi, iso, iso-uefi,
+                         ventoy-sim o both.
+  --vga=TIPO             Adaptador VGA de QEMU (defecto: std).
+  --display=MODO         Display de QEMU; none/headless para salida serie.
+  --persistence=MB       Crea o reutiliza un disco persistente en build/dist.
+
+Ejemplos:
+  python3 scripts/build.py --no-run --no-vm --no-iso
+  python3 scripts/build.py --mode=dual
+  python3 scripts/build.py --mode=uefi --display=headless
+
+Las opciones con valor usan la forma --opcion=valor.
+"""
 
 def _make_boot_cd_img():
     """Boot image para El Torito no-emul: portix.img LBA 0 hasta fin de kernel.
@@ -397,8 +429,8 @@ def _check_pyfatfs():
     # 4. Fallo
     log("[ERROR] pyfatfs no disponible y no se pudo instalar/localizar.")
     log("        Instala manualmente:")
-    log("          pip install pyfatfs")
-    log("          pip install pyfatfs --break-system-packages   (Linux moderno)")
+    log("          python3 -m pip install -r requirements-dev.txt")
+    log("          python3 -m pip install -r requirements-dev.txt --break-system-packages   (Linux moderno)")
     sys.exit(1)
 
 
@@ -418,10 +450,12 @@ def _fat_copy(fs, src, dst):
 
 def _build_esp_fat32(out_img):
     PyFat, PyFatFS = _check_pyfatfs()
+    _restaurar_fecha = _fat_fecha_fija()  # [T-010] fecha FAT constante
     size_bytes = ESP_SIZE_MB * 1024 * 1024
     with open(out_img, "wb") as f: f.truncate(size_bytes)
     fat = PyFat()
-    fat.mkfs(str(out_img), fat_type=PyFat.FAT_TYPE_FAT32, size=size_bytes, label="EFI")
+    fat.mkfs(str(out_img), fat_type=PyFat.FAT_TYPE_FAT32, size=size_bytes, label="EFI",
+             volume_id=_volumen_id_estable("EFI"))
     fat.close()
     log(f"  FAT32 formateada (label=EFI, {ESP_SIZE_MB} MB)")
     fs = PyFatFS(str(out_img), encoding="utf-8")
@@ -437,10 +471,382 @@ def _build_esp_fat32(out_img):
             f.write(b"\\EFI\\BOOT\\BOOTX64.EFI\r\n")
     finally:
         fs.close()
+        _restaurar_fecha()  # [T-010] devuelve DosDateTime a la libreria original
 
 # ─────────────────────────────────────────────────────────────────────────────
 # GPT wrapper
 # ─────────────────────────────────────────────────────────────────────────────
+
+# ─────────────────────────────────────────────────────────────────────────────
+# [T-010] REPRODUCIBILIDAD: fuentes de no determinismo neutralizadas
+#
+# Sin estas piezas, dos construcciones del mismo arbol producian imagenes
+# distintas en ~8 KB (17 paginas): GUID aleatorios del GPT, mtimes del staging,
+# UUID/hash_seed del ext2, hora de cada entrada FAT, serial de volumen FAT,
+# marcas de tiempo del superbloque ext2, y claves/seriales/validez de la PKI.
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _source_date_epoch() -> int:
+    """[T-010] Instante de referencia reproducible (por defecto 2026-01-01 UTC)."""
+    try:
+        return int(os.environ.get("SOURCE_DATE_EPOCH", "1767225600"))
+    except ValueError:
+        return 1767225600
+
+
+def _normalizar_mtimes(raiz, epoch: int) -> int:
+    """[T-010] Fija mtime/atime de todo un arbol a `epoch`. Devuelve cuantos toco.
+
+    `mke2fs -d` copia al inodo del volumen la marca de tiempo de cada fichero en el
+    momento de la copia, asi que el staging heredaba la hora de la construccion.
+    """
+    tocados = 0
+    try:
+        raiz = Path(raiz)
+        for ruta in [raiz] + sorted(raiz.rglob("*")):
+            try:
+                os.utime(ruta, (epoch, epoch), follow_symlinks=False)
+                tocados += 1
+            except (OSError, NotImplementedError):
+                pass
+    except Exception as exc:
+        log(f"[WARN]  no se normalizaron mtimes: {exc}")
+    return tocados
+
+
+def _guid_estable(etiqueta: str) -> "uuid.UUID":
+    """[T-010] GUID derivado del nombre, con los bits de version/variante de RFC 4122."""
+    import hashlib as _h
+    d = bytearray(_h.sha256(("portix-gpt:" + etiqueta).encode()).digest()[:16])
+    d[6] = (d[6] & 0x0F) | 0x40   # version 4
+    d[8] = (d[8] & 0x3F) | 0x80   # variante RFC 4122
+    return uuid.UUID(bytes=bytes(d))
+
+
+def _volumen_id_estable(etiqueta: str) -> int:
+    """[T-010] Serial de volumen FAT derivado del nombre, no de la hora."""
+    import hashlib as _h
+    d = _h.sha256(("portix-vol:" + etiqueta).encode()).digest()
+    v = int.from_bytes(d[:4], "big") & 0xFFFFFFFF
+    return v or 1
+
+
+def _fat_fecha_fija():
+    """[T-010] Fija la fecha que `pyfatfs` escribe en cada entrada FAT.
+
+    `DosDateTime.now()` mete la hora de la construccion en los campos de fecha de
+    CADA fichero del userland, asi que dos construcciones del mismo arbol diferian
+    en miles de bytes de la zona FAT. El parche es local a este proceso: no modifica
+    la libreria instalada. Devuelve la funcion que restaura el comportamiento.
+    """
+    try:
+        from pyfatfs.DosDateTime import DosDateTime
+    except Exception:
+        return lambda: None
+    epoch = _source_date_epoch()
+    originales = (DosDateTime.now, DosDateTime.fromtimestamp)
+    from datetime import timezone as _tz
+    fijo = DosDateTime(*datetime.fromtimestamp(epoch, _tz.utc).timetuple()[:6])
+
+    def _now(*_a, **_k):
+        return fijo
+
+    def _fromtimestamp(*_a, **_k):
+        return fijo
+
+    DosDateTime.now = staticmethod(_now)
+    DosDateTime.fromtimestamp = staticmethod(_fromtimestamp)
+
+    def _restaurar():
+        try:
+            DosDateTime.now = originales[0]
+            DosDateTime.fromtimestamp = originales[1]
+        except Exception:
+            pass
+    return _restaurar
+
+
+def _fechas_x509(epoch: int, dias: int = 3650):
+    """[T-010] Par `-not_before`/`-not_after` fijo para los certificados del build."""
+    from datetime import timezone as _tz, timedelta as _td
+    fmt = "%Y%m%d%H%M%SZ"
+    ini = datetime.fromtimestamp(epoch, _tz.utc)
+    return ini.strftime(fmt), (ini + _td(days=dias)).strftime(fmt)
+
+
+_OPENSSL = None  # [T-010] cache del binario de openssl
+
+
+def _config_openssl():
+    """[T-010] Configuracion minima para que `req -x509` respete `-set_serial`.
+
+    Sin fichero de configuracion, `openssl req -x509` ignora `-set_serial` e inventa
+    20 bytes aleatorios, asi que el serial de la CA cambiaba en cada construccion.
+    """
+    import tempfile as _tf
+    if not hasattr(_config_openssl, "_ruta"):
+        fd = _tf.NamedTemporaryFile("w", suffix=".cnf", delete=False)
+        fd.write("[req]\ndistinguished_name=dn\nprompt=no\n[dn]\n")
+        fd.close()
+        _config_openssl._ruta = fd.name
+    return _config_openssl._ruta
+
+
+def _ruta_openssl() -> str:
+    """[T-010] Binario de openssl a usar."""
+    global _OPENSSL
+    if _OPENSSL is None:
+        _OPENSSL = shutil.which("openssl") or "openssl"
+    return _OPENSSL
+
+
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# [T-010] PKI determinista: claves derivadas de semilla fija y firma RFC 6979
+#
+# `openssl genpkey`/`ecparam` usan el CSPRNG (clave distinta por construccion) y
+# `x509 -req` firma ECDSA con nonce aleatorio (firma de longitud variable), asi que
+# los PEM del almacen de pruebas cambiaban entre construcciones. Aqui la clave se
+# deriva de una semilla fija y la firma se recalcula con el nonce determinista de
+# RFC 6979. openssl sigue redactando el certificado: solo se reemplaza la firma.
+# ─────────────────────────────────────────────────────────────────────────────
+
+_P256_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
+_P256_A = _P256_P - 3
+_P256_B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
+_P256_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+_P256_GX = 0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296
+_P256_GY = 0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5
+
+
+def _p256_sumar(p1, p2):
+    """[T-010] Suma de puntos en P-256 (coordenadas afines)."""
+    if p1 is None:
+        return p2
+    if p2 is None:
+        return p1
+    (x1, y1), (x2, y2) = p1, p2
+    if x1 == x2 and (y1 + y2) % _P256_P == 0:
+        return None
+    if p1 == p2:
+        lam = (3 * x1 * x1 + _P256_A) * pow(2 * y1, -1, _P256_P) % _P256_P
+    else:
+        lam = (y2 - y1) * pow(x2 - x1, -1, _P256_P) % _P256_P
+    x3 = (lam * lam - x1 - x2) % _P256_P
+    return (x3, (lam * (x1 - x3) - y1) % _P256_P)
+
+
+def _p256_multiplicar(k, punto):
+    """[T-010] Multiplicacion escalar en P-256 (doble y suma)."""
+    resultado, base = None, punto
+    while k:
+        if k & 1:
+            resultado = _p256_sumar(resultado, base)
+        base = _p256_sumar(base, base)
+        k >>= 1
+    return resultado
+
+
+def _rfc6979_nonce(clave_privada: int, mensaje: bytes) -> int:
+    """[T-010] Nonce determinista de RFC 6979 (HMAC-SHA256, P-256)."""
+    import hashlib as _h, hmac as _hm
+    x = clave_privada.to_bytes(32, "big")
+    h1 = _h.sha256(mensaje).digest()
+    v, k = b"\x01" * 32, b"\x00" * 32
+    k = _hm.new(k, v + b"\x00" + x + h1, _h.sha256).digest()
+    v = _hm.new(k, v, _h.sha256).digest()
+    k = _hm.new(k, v + b"\x01" + x + h1, _h.sha256).digest()
+    v = _hm.new(k, v, _h.sha256).digest()
+    while True:
+        v = _hm.new(k, v, _h.sha256).digest()
+        candidato = int.from_bytes(v, "big")
+        if 1 <= candidato < _P256_N:
+            return candidato
+        k = _hm.new(k, v + b"\x00", _h.sha256).digest()
+        v = _hm.new(k, v, _h.sha256).digest()
+
+
+def _der_len(n: int) -> bytes:
+    """[T-010] Longitud DER (forma corta o larga)."""
+    if n < 0x80:
+        return bytes([n])
+    b = n.to_bytes((n.bit_length() + 7) // 8, "big")
+    return bytes([0x80 | len(b)]) + b
+
+
+def _der_entero(v: int) -> bytes:
+    """[T-010] INTEGER DER con signo positivo."""
+    b = v.to_bytes(max(1, (v.bit_length() + 7) // 8), "big")
+    if b[0] & 0x80:
+        b = b"\x00" + b
+    return b"\x02" + _der_len(len(b)) + b
+
+
+def _der_secuencia(cuerpo: bytes) -> bytes:
+    """[T-010] SEQUENCE DER."""
+    return b"\x30" + _der_len(len(cuerpo)) + cuerpo
+
+
+def _firmar_p256(clave_privada: int, tbs: bytes) -> bytes:
+    """[T-010] Firma DER (r,s) de `tbs` con ECDSA P-256 y nonce RFC 6979."""
+    import hashlib as _h
+    e = int.from_bytes(_h.sha256(tbs).digest(), "big")
+    k = _rfc6979_nonce(clave_privada, tbs)
+    punto = _p256_multiplicar(k, (_P256_GX, _P256_GY))
+    r = punto[0] % _P256_N
+    if r == 0:
+        raise ValueError("nonce degenerado")
+    s = (pow(k, -1, _P256_N) * (e + r * clave_privada)) % _P256_N
+    if s > _P256_N // 2:
+        s = _P256_N - s
+    return _der_secuencia(_der_entero(r) + _der_entero(s))
+
+
+def _d_de_semilla(semilla: str) -> int:
+    """[T-010] Escalar P-256 asociado a una semilla fija."""
+    import hashlib as _h
+    return (int.from_bytes(_h.sha256(("portix-pki:" + semilla).encode()).digest(), "big")
+            % (_P256_N - 1)) + 1
+
+
+def _es_primo(n: int) -> bool:
+    """[T-010] Miller-Rabin (bases fijas) para los primos de la CA RSA."""
+    if n < 2:
+        return False
+    for p in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37):
+        if n % p == 0:
+            return n == p
+    d, r = n - 1, 0
+    while d % 2 == 0:
+        d //= 2
+        r += 1
+    for a in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37):
+        x = pow(a, d, n)
+        if x in (1, n - 1):
+            continue
+        for _ in range(r - 1):
+            x = x * x % n
+            if x == n - 1:
+                break
+        else:
+            return False
+    return True
+
+
+def _clave_fija(salida, semilla: str, curva: bool = False) -> bool:
+    """[T-010] Deriva una clave TLS determinista a partir de una semilla fija.
+
+    Material exclusivo del laboratorio (runners de QEMU): no protege nada fuera de
+    la imagen de pruebas, pero deja de cambiar entre construcciones.
+    """
+    import hashlib as _h
+    try:
+        semilla_b = _h.sha256(("portix-pki:" + semilla).encode()).digest()
+        # La identidad se decide por lo que PIDE el llamante (`curva=False`), no por el
+        # nombre: "client-ed25519" no empieza por "ed" y salia P-256 mientras el
+        # servidor mTLS esperaba Ed25519 (CertificateVerify ilegible).
+        if not curva and "ed25519" in semilla:
+            # Ed25519: PKCS#8 con la semilla de 32 bytes (RFC 8410).
+            der = bytes.fromhex("302e020100300506032b657004220420") + semilla_b[:32]
+            import base64 as _b64
+            Path(salida).write_bytes(b"-----BEGIN PRIVATE KEY-----\n"
+                                     + _b64.encodebytes(der)
+                                     + b"-----END PRIVATE KEY-----\n")
+            Path(salida).chmod(0o600)
+            return True
+        if curva:
+            d = _d_de_semilla(semilla)
+            # ECPrivateKey { version, privateKey, [0] { OID prime256v1 } }. El OID
+            # importa: "2b8104000a" es secp256k1 y produce una clave que NO valida
+            # con las firmas P-256 (fallo silencioso y dificil de ver).
+            oid_curva = bytes([0x06, 0x08]) + bytes.fromhex("2a8648ce3d030107")
+            interno = (bytes([0x02, 0x01, 0x01])
+                       + bytes([0x04, 0x20]) + d.to_bytes(32, "big")
+                       + bytes([0xA0 | 0]) + _der_len(len(oid_curva)) + oid_curva)  # [0] CONSTRUIDO
+            der = bytes([0x30]) + _der_len(len(interno)) + interno
+            # openssl no lee DER desde /dev/stdin: hace falta un fichero real.
+            import tempfile as _tf
+            with _tf.NamedTemporaryFile(suffix=".der", delete=False) as _tmp:
+                _tmp.write(der)
+                _ruta_der = _tmp.name
+            r = subprocess.run([_ruta_openssl(), "ec", "-inform", "DER", "-in", _ruta_der,
+                                "-out", str(salida)], capture_output=True)
+            try:
+                os.unlink(_ruta_der)
+            except OSError:
+                pass
+            if r.returncode != 0:
+                log(f"[WARN]  openssl rechazo la clave EC {Path(salida).name}: "
+                    f"{r.stderr.decode('utf-8', 'replace').strip()[:160]}")
+            return r.returncode == 0
+        # RSA: dos primos fijos de 1024 bits -> modulo de 2048.
+        primo = (1 << 1023) + 643
+        while not _es_primo(primo):
+            primo += 2
+        d1 = primo
+        primo += 2
+        while not (_es_primo(primo) and primo != d1):
+            primo += 2
+        d2 = primo
+        e, n = 65537, d1 * d2
+        d = pow(e, -1, (d1 - 1) * (d2 - 1))
+        cuerpo = (_der_entero(0) + _der_entero(n) + _der_entero(e) + _der_entero(d)
+                  + _der_entero(d1) + _der_entero(d2) + _der_entero(d % (d1 - 1))
+                  + _der_entero(d % (d2 - 1)) + _der_entero(pow(d2, -1, d1)))
+        der = _der_secuencia(cuerpo)
+        import base64 as _b64
+        Path(salida).write_bytes(b"-----BEGIN RSA PRIVATE KEY-----\n"
+                                 + _b64.encodebytes(der)
+                                 + b"-----END RSA PRIVATE KEY-----\n")
+        Path(salida).chmod(0o600)
+        return True
+    except Exception as exc:
+        log(f"[WARN]  no se pudo derivar la clave {Path(salida).name}: {exc}")
+        return False
+
+
+def _refirmar_certificado_pem(ruta_pem, d: int) -> bool:
+    """[T-010] Sustituye la firma de un certificado PEM por ECDSA determinista.
+
+    openssl redacta el certificado (nombres, extensiones, SAN, AKI: todo lo que es
+    facil equivocar a mano) pero firma con un nonce ALEATORIO, de modo que el mismo
+    contenido daba PEM distintos en cada construccion. Aqui se copia el TBS tal cual
+    lo emitio openssl y solo se recalcula la firma con RFC 6979, determinista por
+    definicion. El certificado sigue siendo valido: cambia solo el nonce.
+    """
+    import base64 as _b64
+    try:
+        texto = Path(ruta_pem).read_text()
+        ini = texto.index("-----BEGIN CERTIFICATE-----") + len("-----BEGIN CERTIFICATE-----")
+        fin = texto.index("-----END CERTIFICATE-----")
+        der = _b64.b64decode("".join(texto[ini:fin].split()))
+        if not der or der[0] != 0x30:
+            return False
+
+        def _tlv(b, pos):
+            """(inicio del CONTENIDO, longitud) del TLV cuya etiqueta esta en `pos`."""
+            p = pos + 1
+            if b[p] & 0x80:
+                n = b[p] & 0x7F
+                return p + 1 + n, int.from_bytes(b[p + 1:p + 1 + n], "big")
+            return p + 1, b[p]
+
+        cont, _ = _tlv(der, 0)                        # contenido del Certificate
+        tbs_cont, tbs_largo = _tlv(der, cont)         # TBSCertificate
+        # el TBS se copia LITERAL, con su propia cabecera TLV (no se reencodea)
+        tbs_tlv = der[cont:cont + 1 + (tbs_cont - cont - 1) + tbs_largo]
+        firma = _firmar_p256(d, tbs_tlv)
+        alg = bytes([0x30, 0x0A, 0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x03, 0x02])
+        bits = b"\x03" + _der_len(len(firma) + 1) + b"\x00" + firma
+        nuevo = _der_secuencia(tbs_tlv + alg + bits)
+        Path(ruta_pem).write_text("-----BEGIN CERTIFICATE-----\n"
+                                  + _b64.encodebytes(nuevo).decode()
+                                  + "-----END CERTIFICATE-----\n")
+        return True
+    except Exception as exc:
+        log(f"[WARN]  no se pudo refirmar {Path(ruta_pem).name}: {exc}")
+        return False
 
 def _gpt_crc32(data): return binascii.crc32(data) & 0xFFFFFFFF
 
@@ -474,7 +880,7 @@ def _write_gpt(out_img, esp_data, ext2_data=b""):
     EFI_SYSTEM_GUID = bytes.fromhex("28732AC11FF8D211BA4B00A0C93EC93B")
     entry = bytearray(128)
     entry[0:16]  = EFI_SYSTEM_GUID
-    entry[16:32] = uuid.uuid4().bytes_le
+    entry[16:32] = _guid_estable("portix-esp").bytes_le   # [T-010] GUID fijo
     struct.pack_into("<Q", entry, 32, ESP_START_LBA)
     struct.pack_into("<Q", entry, 40, esp_end_lba)
     struct.pack_into("<Q", entry, 48, 0)
@@ -486,7 +892,7 @@ def _write_gpt(out_img, esp_data, ext2_data=b""):
         LINUX_FS_GUID = bytes.fromhex("AF3DC60F838472478E793D69D8477DE4")
         e2 = bytearray(128)
         e2[0:16]  = LINUX_FS_GUID
-        e2[16:32] = uuid.uuid4().bytes_le
+        e2[16:32] = _guid_estable("portix-ext2").bytes_le  # [T-010] GUID fijo
         struct.pack_into("<Q", e2, 32, ext2_start)
         struct.pack_into("<Q", e2, 40, ext2_end)
         nombre = "portix-local".encode("utf-16-le")
@@ -503,7 +909,7 @@ def _write_gpt(out_img, esp_data, ext2_data=b""):
     struct.pack_into("<Q", hdr, 32, backup_lba)
     struct.pack_into("<Q", hdr, 40, ESP_START_LBA)
     struct.pack_into("<Q", hdr, 48, ultimo_dato)
-    hdr[56:72] = uuid.uuid4().bytes_le
+    hdr[56:72] = _guid_estable("portix-disco").bytes_le    # [T-010] GUID de disco fijo
     struct.pack_into("<Q", hdr, 72, 2)
     struct.pack_into("<I", hdr, 80, 128)
     struct.pack_into("<I", hdr, 84, 128)
@@ -606,7 +1012,7 @@ def detectar_tautologias_test_posix(ruta):
 def check_tools():
     global _OBJCOPY
     step("VERIFICANDO HERRAMIENTAS")
-    for t in ["nasm","cargo","qemu-system-x86_64"]:
+    for t in ["nasm","cargo","qemu-system-x86_64","openssl"]:
         p = find_tool(t)
         if not p: log(f"[FALTA] {t}"); sys.exit(1)
         log(f"[OK]    {t} -> {p}")
@@ -687,12 +1093,45 @@ def assemble_boot():
              BOOT_DIR/"stage2.asm","-o",STAGE2BIN])
         log(f"[OK]    pre-stage2.bin — {STAGE2BIN.stat().st_size} bytes")
 
+def preparar_hello_kernel():
+    """Genera el ELF mínimo embebido sin depender del hello del userland.
+
+    Sólo reemplaza el destino si los bytes cambiaron: así una build incremental
+    no invalida Cargo por el mtime de un archivo idéntico. Si falla el generador,
+    el fallback anterior permanece intacto y se limpia el temporal.
+    """
+    BUILD.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(prefix=".hello-kernel-", suffix=".tmp",
+                                     dir=BUILD, delete=False) as archivo:
+        temporal = Path(archivo.name)
+    try:
+        run([sys.executable, ROOT / "scripts" / "mkhello.py", temporal])
+        contenido = temporal.read_bytes()
+        if len(contenido) < 64 or not contenido.startswith(b"\x7fELF"):
+            raise RuntimeError("El generador del fallback del kernel no produjo una cabecera ELF mínima")
+        if not HELLO_KERNEL_ELF.is_file() or HELLO_KERNEL_ELF.read_bytes() != contenido:
+            os.replace(temporal, HELLO_KERNEL_ELF)
+            log(f"[OK]    fallback del kernel actualizado — {len(contenido)} bytes")
+        else:
+            log(f"[OK]    fallback del kernel sin cambios — {len(contenido)} bytes")
+    finally:
+        temporal.unlink(missing_ok=True)
+
+
 def build_kernel():
+    preparar_hello_kernel()
     step("COMPILANDO KERNEL RUST")
     if not TARGET_JSON_PATH.exists():
         TARGET_JSON_PATH.write_text(TARGET_JSON_CONTENT)
     env = os.environ.copy()
-    env["CARGO_ENCODED_RUSTFLAGS"] = f"-C\x1flink-arg={ISROBJ}"
+    # Keep caller-supplied Rust flags (e.g. test-only cfgs) while adding the
+    # linker object required by the kernel build. Cargo prefers encoded flags.
+    extra_flags = shlex.split(env.pop("RUSTFLAGS", ""))
+    inherited_encoded = env.get("CARGO_ENCODED_RUSTFLAGS", "")
+    encoded_flags = [flag for flag in inherited_encoded.split("\x1f") if flag]
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(
+        encoded_flags + extra_flags + ["-C", f"link-arg={ISROBJ}"]
+    )
     run(["cargo","+nightly","build","--release",
          "-Z","build-std=core,alloc","-Z","json-target-spec",
          "--target",str(TARGET_JSON_PATH)], cwd=str(KERNEL_DIR), env=env)
@@ -741,13 +1180,56 @@ def build_efi_loader():
 
 def assemble_stage2(ks):
     step(f"ENSAMBLANDO STAGE2 (KERNEL_SECTORS={ks} KERNEL_LBA={KERNEL_LBA_START})")
-    run(["nasm","-f","bin","-w-implicit-abs-deprecated",
-         f"-DKERNEL_SECTORS={ks}", f"-DKERNEL_LBA={KERNEL_LBA_START}",
-         BOOT_DIR/"stage2.asm","-o",STAGE2BIN])
-    sz = STAGE2BIN.stat().st_size
-    exp = STAGE2_SECTORS*512
-    if sz != exp: log(f"[ERROR] stage2={sz}B (esperado {exp})"); sys.exit(1)
-    log(f"[OK]    stage2.bin — {sz}B ({STAGE2_SECTORS} sectores)")
+    # No invalidar include_bytes! por un mtime nuevo con bytes idénticos, y no
+    # destruir el stage2 anterior si falla NASM o produce un tamaño incorrecto.
+    with tempfile.NamedTemporaryFile(prefix=".stage2-", suffix=".tmp",
+                                     dir=BUILD, delete=False) as archivo:
+        temporal = Path(archivo.name)
+    try:
+        run(["nasm","-f","bin","-w-implicit-abs-deprecated",
+             f"-DKERNEL_SECTORS={ks}", f"-DKERNEL_LBA={KERNEL_LBA_START}",
+             BOOT_DIR/"stage2.asm","-o",temporal])
+        contenido = temporal.read_bytes()
+        sz = len(contenido)
+        exp = STAGE2_SECTORS*512
+        if sz != exp:
+            raise RuntimeError(f"stage2={sz}B (esperado {exp})")
+        if not STAGE2BIN.is_file() or STAGE2BIN.read_bytes() != contenido:
+            os.replace(temporal, STAGE2BIN)
+            cambio = "actualizado"
+        else:
+            cambio = "sin cambios"
+        log(f"[OK]    stage2.bin {cambio} — {sz}B ({STAGE2_SECTORS} sectores)")
+    finally:
+        temporal.unlink(missing_ok=True)
+
+
+def build_kernel_y_stage2(max_intentos=4):
+    """Construye hasta que el stage2 embebido corresponda al kernel final.
+
+    El instalador incorpora stage2 mediante include_bytes!, pero a la vez el
+    ensamblador necesita el tamaño del kernel. Una sola pasada puede incrustar
+    el tamaño anterior. La igualdad por bytes cierra ese ciclo; si no converge,
+    abortar antes de crear imágenes que parezcan válidas.
+    """
+    if max_intentos < 1:
+        raise ValueError("max_intentos debe ser positivo")
+    if not STAGE2BIN.is_file():
+        raise RuntimeError("Falta stage2 inicial; ejecutar assemble_boot primero")
+    for intento in range(1, max_intentos + 1):
+        entrada = STAGE2BIN.read_bytes()
+        sectores = build_kernel()
+        assemble_stage2(sectores)
+        if STAGE2BIN.read_bytes() == entrada:
+            # Cargo debe haber incorporado la entrada de esta pasada. Exigir
+            # el payload también en el binario evita un falso positivo si un
+            # fallo de caché/incremental dejó un include_bytes! anterior.
+            if not KERNELBIN.is_file() or not entrada or entrada not in KERNELBIN.read_bytes():
+                raise RuntimeError("El stage2 final no aparece embebido en kernel.bin")
+            log(f"[OK]    kernel/stage2 convergen en {intento} pasada(s), {sectores} sectores; payload verificado")
+            return sectores
+        log(f"[INFO]  stage2 cambió tras pasada {intento}; recompilando el kernel que lo embebe")
+    raise RuntimeError(f"kernel/stage2 no convergieron en {max_intentos} pasadas")
 
 def _find_xgcc():
     """Busca el cross-compiler x86_64-elf-gcc o gcc del sistema."""
@@ -766,7 +1248,7 @@ def _compile_userland_rust(fs):
     if not userland_dir.exists():
         return
 
-    log("=== COMPILANDO ESPACIO DE USUARIO RING-3 (100% RUST) ===")
+    log("=== COMPILANDO USERLAND PROPIO RING-3 EN RUST ===")
     cargo = find_tool("cargo") or "cargo"
     env = os.environ.copy()
 
@@ -1225,12 +1707,13 @@ def _build_data_part(ks):
     Retorna el numero de sectores de la particion.
     """
     PyFat, PyFatFS = _check_pyfatfs()
+    _restaurar_fecha = _fat_fecha_fija()  # [T-010] fecha FAT constante
     part_size = DATA_PART_MB * 1024 * 1024
     with open(DATA_PART_IMG, "wb") as f:
         f.truncate(part_size)
     fat = PyFat()
     fat.mkfs(str(DATA_PART_IMG), fat_type=PyFat.FAT_TYPE_FAT32,
-             size=part_size, label="PORTIX_DATA")
+             size=part_size, label="PORTIX_DATA", volume_id=_volumen_id_estable("PORTIX_DATA"))
     fat.close()
 
     fs = PyFatFS(str(DATA_PART_IMG), encoding="utf-8")
@@ -1264,14 +1747,20 @@ def _build_data_part(ks):
         if not (ca_crt.exists() and srv_crt.exists()):
             ext = tls_dir / "san.cnf"
             ext.write_text("subjectAltName=DNS:repo.portix.local,DNS:localhost,IP:10.0.2.2,IP:127.0.0.1,IP:::1,IP:fec0::2\nbasicConstraints=CA:FALSE\n")
+            # [T-010] clave derivada de semilla fija y serial fijo: sin esto la CA
+            # cambiaba en cada construccion (clave nueva y serial aleatorio).
+            _clave_fija(ca_key, "ca-rsa")
+            _clave_fija(srv_key, "srv-rsa")
+            _nb, _na = _fechas_x509(_source_date_epoch(), 3650)
             cmds = [
-                ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256", "-days", "3650",
-                 "-subj", "/CN=Portix Repo CA/O=Portix OS", "-keyout", str(ca_key), "-out", str(ca_crt),
+                [_ruta_openssl(), "req", "-x509", "-new", "-key", str(ca_key), "-nodes", "-sha256",
+                 "-set_serial", "0x1001", "-not_before", _nb, "-not_after", _na,
+                 "-subj", "/CN=Portix Repo CA/O=Portix OS", "-out", str(ca_crt),
                  "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=keyCertSign,cRLSign"],
-                ["openssl", "req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=repo.portix.local/O=Portix OS",
-                 "-keyout", str(srv_key), "-out", str(tls_dir / "server.csr")],
-                ["openssl", "x509", "-req", "-sha256", "-days", "825", "-in", str(tls_dir / "server.csr"),
-                 "-CA", str(ca_crt), "-CAkey", str(ca_key), "-CAcreateserial", "-out", str(srv_crt), "-extfile", str(ext)],
+                [_ruta_openssl(), "req", "-new", "-key", str(srv_key), "-nodes",
+                 "-subj", "/CN=repo.portix.local/O=Portix OS", "-out", str(tls_dir / "server.csr")],
+                ["openssl", "x509", "-req", "-sha256", "-not_before", _nb, "-not_after", _na, "-in", str(tls_dir / "server.csr"),
+                 "-CA", str(ca_crt), "-CAkey", str(ca_key), "-set_serial", "0x1337", "-out", str(srv_crt), "-extfile", str(ext)],
             ]
             for c in cmds:
                 r = _sp.run(c, capture_output=True, text=True)
@@ -1284,18 +1773,24 @@ def _build_data_part(ks):
         ec_ca_key, ec_ca_crt = tls_dir / "ec-ca.key", tls_dir / "ec-ca.crt"
         ec_key, ec_crt = tls_dir / "ec-server.key", tls_dir / "ec-server.crt"
         if not (ec_ca_crt.exists() and ec_crt.exists()):
+            _clave_fija(ec_ca_key, "ca-ec", curva=True)     # [T-010] no aleatorias
+            _clave_fija(ec_key, "srv-ec", curva=True)
             ext = tls_dir / "san.cnf"
             if not ext.exists():
                 ext.write_text("subjectAltName=DNS:repo.portix.local,DNS:localhost,IP:10.0.2.2,IP:127.0.0.1,IP:::1,IP:fec0::2\nbasicConstraints=CA:FALSE\n")
             cmds = [
-                ["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(ec_ca_key)],
-                ["openssl", "req", "-x509", "-new", "-key", str(ec_ca_key), "-sha256", "-days", "3650",
-                 "-subj", "/CN=Portix EC CA/O=Portix OS", "-out", str(ec_ca_crt)],
-                ["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(ec_key)],
+                [_ruta_openssl(), "req", "-x509", "-new", "-key", str(ec_ca_key), "-sha256",
+                 "-config", str(_config_openssl()), "-set_serial", "0x1002",
+                 "-not_before", _nb, "-not_after", _na,
+                 "-subj", "/CN=Portix EC CA/O=Portix OS", "-out", str(ec_ca_crt),
+                 # [T-010] sin estas extensiones la CA no es CA y el cliente TLS del
+                 # host rechaza la cadena ("invalid CA certificate").
+                 "-addext", "basicConstraints=critical,CA:TRUE",
+                 "-addext", "keyUsage=keyCertSign,cRLSign"],
                 ["openssl", "req", "-new", "-key", str(ec_key), "-subj", "/CN=ec.portix.local/O=Portix OS",
                  "-out", str(tls_dir / "ec-server.csr")],
-                ["openssl", "x509", "-req", "-sha256", "-days", "825", "-in", str(tls_dir / "ec-server.csr"),
-                 "-CA", str(ec_ca_crt), "-CAkey", str(ec_ca_key), "-CAcreateserial", "-out", str(ec_crt), "-extfile", str(ext)],
+                ["openssl", "x509", "-req", "-sha256", "-not_before", _nb, "-not_after", _na, "-in", str(tls_dir / "ec-server.csr"),
+                 "-CA", str(ec_ca_crt), "-CAkey", str(ec_ca_key), "-set_serial", "0x1337", "-out", str(ec_crt), "-extfile", str(ext)],
             ]
             for c in cmds:
                 r = _sp.run(c, capture_output=True, text=True)
@@ -1305,13 +1800,13 @@ def _build_data_part(ks):
         # [mTLS] certificado de CLIENTE firmado por 'Portix EC CA'
         cl_key, cl_crt = tls_dir / "client.key", tls_dir / "client.crt"
         if not cl_crt.exists():
+            _clave_fija(cl_key, "cl-ec", curva=True)
             cl_ext = tls_dir / "client.cnf"
             cl_ext.write_text("extendedKeyUsage=clientAuth\nbasicConstraints=CA:FALSE\n")
             cmds = [
-                ["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(cl_key)],
                 ["openssl", "req", "-new", "-key", str(cl_key), "-subj", "/CN=portix-client/O=Portix OS", "-out", str(tls_dir / "client.csr")],
-                ["openssl", "x509", "-req", "-sha256", "-days", "825", "-in", str(tls_dir / "client.csr"),
-                 "-CA", str(ec_ca_crt), "-CAkey", str(ec_ca_key), "-CAcreateserial", "-out", str(cl_crt), "-extfile", str(cl_ext)],
+                ["openssl", "x509", "-req", "-sha256", "-not_before", _nb, "-not_after", _na, "-in", str(tls_dir / "client.csr"),
+                 "-CA", str(ec_ca_crt), "-CAkey", str(ec_ca_key), "-set_serial", "0x1337", "-out", str(cl_crt), "-extfile", str(cl_ext)],
             ]
             for c in cmds:
                 r = _sp.run(c, capture_output=True, text=True)
@@ -1321,11 +1816,12 @@ def _build_data_part(ks):
         # [HTTPD-TLS] identidad de SERVIDOR Ed25519 (hoja con SAN) firmada por 'Portix EC CA'
         ed_key, ed_crt = tls_dir / "ed-server.key", tls_dir / "ed-server.crt"
         if not ed_crt.exists():
+            _clave_fija(ed_key, "ed25519-server")           # [T-010] nombre = tipo de clave
             cmds = [
-                ["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(ed_key)],
                 ["openssl", "req", "-new", "-key", str(ed_key), "-subj", "/CN=ed.portix.local/O=Portix OS", "-out", str(tls_dir / "ed-server.csr")],
-                ["openssl", "x509", "-req", "-days", "825", "-in", str(tls_dir / "ed-server.csr"),
-                 "-CA", str(ec_ca_crt), "-CAkey", str(ec_ca_key), "-CAcreateserial", "-out", str(ed_crt), "-extfile", str(tls_dir / "san.cnf")],
+                [_ruta_openssl(), "x509", "-req", "-sha256", "-not_before", _nb, "-not_after", _na,
+                 "-in", str(tls_dir / "ed-server.csr"),
+                 "-CA", str(ec_ca_crt), "-CAkey", str(ec_ca_key), "-set_serial", "0x1337", "-out", str(ed_crt), "-extfile", str(tls_dir / "san.cnf")],
             ]
             for cmd in cmds:
                 r = _sp.run(cmd, capture_output=True, text=True)
@@ -1334,17 +1830,16 @@ def _build_data_part(ks):
             log("    [PKI] certificado de servidor 'ed.portix.local' (Ed25519) generado y firmado por 'Portix EC CA'")
         # [mTLS] identidades de cliente RSA 2048 y Ed25519, firmadas por la misma 'Portix EC CA'
         extra_ids = []
-        for nombre, genkey in (("client-rsa", ["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"]),
-                               ("client-ed25519", ["openssl", "genpkey", "-algorithm", "ED25519"])):
+        for nombre in ("client-rsa", "client-ed25519"):
             k, c = tls_dir / f"{nombre}.key", tls_dir / f"{nombre}.crt"
             if not c.exists():
+                _clave_fija(k, nombre, curva=False)  # [T-010] RSA o Ed25519 segun la semilla
                 cl_ext = tls_dir / "client.cnf"
                 if not cl_ext.exists(): cl_ext.write_text("extendedKeyUsage=clientAuth\nbasicConstraints=CA:FALSE\n")
                 cmds = [
-                    genkey + ["-out", str(k)],
                     ["openssl", "req", "-new", "-key", str(k), "-subj", f"/CN=portix-{nombre}/O=Portix OS", "-out", str(tls_dir / f"{nombre}.csr")],
-                    ["openssl", "x509", "-req", "-sha256", "-days", "825", "-in", str(tls_dir / f"{nombre}.csr"),
-                     "-CA", str(ec_ca_crt), "-CAkey", str(ec_ca_key), "-CAcreateserial", "-out", str(c), "-extfile", str(cl_ext)],
+                    ["openssl", "x509", "-req", "-sha256", "-not_before", _nb, "-not_after", _na, "-in", str(tls_dir / f"{nombre}.csr"),
+                     "-CA", str(ec_ca_crt), "-CAkey", str(ec_ca_key), "-set_serial", "0x1337", "-out", str(c), "-extfile", str(cl_ext)],
                 ]
                 for cmd in cmds:
                     r = _sp.run(cmd, capture_output=True, text=True)
@@ -1352,6 +1847,17 @@ def _build_data_part(ks):
                         raise SystemExit(f"[PKI] openssl fallo: {' '.join(cmd[:3])}\n{r.stderr}")
                 log(f"    [PKI] certificado de cliente '{nombre}' (mTLS) generado y firmado por 'Portix EC CA'")
             extra_ids.append((nombre, k, c))
+        # [T-010] `openssl x509 -req` firma ECDSA con nonce aleatorio: la firma (y su
+        # longitud) cambia en cada construccion. Se recalcula con RFC 6979 conservando
+        # el TBS que redacto openssl. Solo la CA EC y sus hojas son ECDSA; los
+        # certificados Ed25519 y RSA ya son deterministas por construccion.
+        _refirmar_certificado_pem(ec_ca_crt, _d_de_semilla("ca-ec"))
+        # Las hojas las firma la CLAVE DE LA CA (no la suya): con la clave de la hoja
+        # el certificado seria ilegible para la cadena (openssl: signature failure).
+        for _crt in (ec_crt, cl_crt, ed_crt,
+                     tls_dir / "client-rsa.crt", tls_dir / "client-ed25519.crt"):
+            if _crt.exists():
+                _refirmar_certificado_pem(_crt, _d_de_semilla("ca-ec"))
         roots_dir = ROOT / "userland" / "etc" / "ssl" / "roots"
         ca_certs_pem = b""
         for pem in sorted(roots_dir.glob("*.pem")):
@@ -1608,6 +2114,50 @@ fn main() {
 
         # Compilar espacio de usuario (Ring 3) y modulos de kernel (100% RUST)
         _compile_userland_rust(fs)
+        # [FRENTE B / CIERRE B-4] Manifiestos firmados SHA-256 para build/packages.
+        # Incluye todos los .pkg, index.txt y el hash del kernel normal, firmados
+        # por 'Portix Repo CA' (RSA 2048, SHA-256). Verificación criptográfica
+        # con openssl dgst -verify usando la clave pública extraída del certificado.
+        # Se ejecuta DESPUÉS de _compile_userland_rust(fs) porque ahí se generan
+        # los .pkg, index.txt y los .crate que este manifiesto firma.
+        import subprocess as _sp2
+        import hashlib as _hashlib
+        _pkg_dir = BUILD / "packages"
+        _crates_dir = _pkg_dir / "crates"
+        _pkg_manifest_lines = []
+        for _pkg_file in sorted(_pkg_dir.glob("*.pkg")):
+            _d = _pkg_file.read_bytes()
+            _pkg_manifest_lines.append(f"{_pkg_file.name} {len(_d)} {_hashlib.sha256(_d).hexdigest()}")
+        _idx_bytes = (_pkg_dir / "index.txt").read_bytes()
+        _pkg_manifest_lines.append(f"index.txt {len(_idx_bytes)} {_hashlib.sha256(_idx_bytes).hexdigest()}")
+        _kb_bytes = KERNELBIN.read_bytes()
+        _pkg_manifest_lines.append(f"../kernel.bin {len(_kb_bytes)} {_hashlib.sha256(_kb_bytes).hexdigest()}")
+        _manifest_text = "\n".join(_pkg_manifest_lines) + "\n"
+        (_pkg_dir / "MANIFEST.sha256").write_text(_manifest_text)
+        _sp2.run(["openssl", "dgst", "-sha256", "-sign", str(ca_key),
+                  "-out", str(_pkg_dir / "MANIFEST.sha256.sig"),
+                  str(_pkg_dir / "MANIFEST.sha256")], check=True)
+        _pubkey_tmp = tls_dir / "ca.pub"
+        _sp2.run(["openssl", "x509", "-in", str(ca_crt), "-pubkey", "-noout", "-out", str(_pubkey_tmp)], check=True)
+        _sp2.run(["openssl", "dgst", "-sha256", "-verify", str(_pubkey_tmp),
+                  "-signature", str(_pkg_dir / "MANIFEST.sha256.sig"),
+                  str(_pkg_dir / "MANIFEST.sha256")], check=True)
+        log(f"    [PKG] Manifiesto firmado: MANIFEST.sha256 ({len(_pkg_manifest_lines)} entradas, firma Portix Repo CA)")
+        _crates_manifest_lines = []
+        for _crate_file in sorted(_crates_dir.glob("*.crate")):
+            _d = _crate_file.read_bytes()
+            _crates_manifest_lines.append(f"{_crate_file.name} {len(_d)} {_hashlib.sha256(_d).hexdigest()}")
+        _cidx_bytes = (_crates_dir / "index.txt").read_bytes()
+        _crates_manifest_lines.append(f"index.txt {len(_cidx_bytes)} {_hashlib.sha256(_cidx_bytes).hexdigest()}")
+        _crates_manifest_text = "\n".join(_crates_manifest_lines) + "\n"
+        (_crates_dir / "MANIFEST.sha256").write_text(_crates_manifest_text)
+        _sp2.run(["openssl", "dgst", "-sha256", "-sign", str(ca_key),
+                  "-out", str(_crates_dir / "MANIFEST.sha256.sig"),
+                  str(_crates_dir / "MANIFEST.sha256")], check=True)
+        _sp2.run(["openssl", "dgst", "-sha256", "-verify", str(_pubkey_tmp),
+                  "-signature", str(_crates_dir / "MANIFEST.sha256.sig"),
+                  str(_crates_dir / "MANIFEST.sha256")], check=True)
+        log(f"    [PKG] Manifiesto de crates firmado: crates/MANIFEST.sha256 ({len(_crates_manifest_lines)} entradas)")
         # T-029: se conserva _compile_c_userland como código histórico, pero
         # no se compilan ni distribuyen utilidades propias en C. La compatibilidad
         # se prueba con binarios de distro descargados y verificados, sin modificar.
@@ -1617,6 +2167,7 @@ fn main() {
         _exportar_arbol_fat(fs, EXT2_STAGING)
     finally:
         fs.close()
+        _restaurar_fecha()  # [T-010] restaurar DosDateTime
 
     part_sectors = DATA_PART_IMG.stat().st_size // 512
     log(f"[OK]    Particion FAT32: {DATA_PART_MB} MB ({part_sectors} sectores)")
@@ -1651,11 +2202,13 @@ def _build_boot_part():
     lectura): boot.bin, stage2.bin, kernel.bin, BOOTX64.EFI y una nota. Es la
     unica FAT del disco BIOS; el sistema de ficheros raiz es la particion ext2."""
     PyFat, PyFatFS = _check_pyfatfs()
+    _restaurar_fecha = _fat_fecha_fija()  # [T-010] fecha FAT constante
     size = BOOT_PART_MB * 1024 * 1024
     with open(BOOT_PART_IMG, "wb") as f:
         f.truncate(size)
     fat = PyFat()
-    fat.mkfs(str(BOOT_PART_IMG), fat_type=PyFat.FAT_TYPE_FAT32, size=size, label="PORTIX_BOOT")
+    fat.mkfs(str(BOOT_PART_IMG), fat_type=PyFat.FAT_TYPE_FAT32, size=size, label="PORTIX_BOOT",
+             volume_id=_volumen_id_estable("PORTIX_BOOT"))
     fat.close()
     fs = PyFatFS(str(BOOT_PART_IMG), encoding="utf-8")
     try:
@@ -1668,9 +2221,74 @@ def _build_boot_part():
                     b"El sistema de ficheros raiz es la particion ext2 (portix-root).\n")
     finally:
         fs.close()
+        _restaurar_fecha()  # [T-010] restaurar DosDateTime
     n = BOOT_PART_IMG.stat().st_size // 512
     log(f"[OK]    Particion FAT32 de arranque (/boot): {BOOT_PART_MB} MB ({n} sectores)")
     return n
+
+
+def _es_copia_de_superbloque(grupo: int) -> bool:
+    """[T-010] Copias de respaldo en grupos 1, potencias de 3, 5 y 7 (e2fsprogs)."""
+    if grupo <= 0:
+        return False
+    if grupo == 1:
+        return True
+    for base in (3, 5, 7):
+        n = base
+        while n < grupo:
+            n *= base
+        if n == grupo:
+            return True
+    return False
+
+
+def _fijar_fechas_superbloque(img, epoch: int):
+    """[T-010] Fija las fechas del superbloque ext2 (y de sus copias) a `epoch`.
+
+    `mke2fs` 1.47.2 no acepta una opcion de fecha: sella s_mkfs_time, s_wtime y
+    s_lastcheck con la hora de la construccion en la copia primaria y en cada copia
+    de respaldo. Las posiciones NO se suponen: se leen del superbloque primario y
+    cada candidata se valida por la firma 0xEF53 antes de escribir.
+    """
+    import struct as _struct
+    EXT2_MAGIC, SB_POS = 0xEF53, 1024
+    CAMPOS = (0x30, 0x40, 0x108)  # s_wtime, s_lastcheck, s_mkfs_time
+    try:
+        with open(img, "rb") as f:
+            f.seek(SB_POS)
+            prim = f.read(1024)
+        if len(prim) < 0x100 or _struct.unpack_from("<H", prim, 0x38)[0] != EXT2_MAGIC:
+            log("[WARN]  el volumen ext2 no presenta firma valida: fechas sin fijar")
+            return
+        bsz = 1024 << _struct.unpack_from("<I", prim, 0x18)[0]
+        bpg = _struct.unpack_from("<I", prim, 0x20)[0]
+        bloques = _struct.unpack_from("<I", prim, 0x04)[0]
+        bloques |= _struct.unpack_from("<I", prim, 0x150)[0] << 32
+        ro = _struct.unpack_from("<H", prim, 0x64)[0]  # s_feature_ro_compat
+        por_grupo = bpg * bsz
+        n_grupos = max(1, -(-bloques // bpg))
+        # El superbloque de respaldo arranca en el offset 0 del PRIMER bloque del
+        # grupo (verificado con dumpe2fs: bloques 32768, 98304... con 4 KiB).
+        candidatas = [SB_POS]
+        for g in range(1, n_grupos):
+            if (ro & 0x0001) and not _es_copia_de_superbloque(g):
+                continue
+            candidatas.append(g * por_grupo)
+        tocados = 0
+        with open(img, "r+b") as f:
+            for off in candidatas:
+                f.seek(off)
+                cab = f.read(0x54)
+                if len(cab) < 0x54 or _struct.unpack_from("<H", cab, 0x38)[0] != EXT2_MAGIC:
+                    continue
+                for campo in CAMPOS:
+                    f.seek(off + campo)
+                    f.write(_struct.pack("<I", epoch & 0xFFFFFFFF))
+                tocados += 1
+        log(f"  superbloque ext2: fechas fijadas a {epoch} en {tocados} copia(s)")
+    except Exception as exc:
+        log(f"[WARN]  no se pudieron fijar las fechas del superbloque: {exc}")
+
 
 def _build_ext2_part():
     """
@@ -1700,15 +2318,28 @@ def _build_ext2_part():
     for d in ("tmp", "dev", "dev/shm", "proc", "sys", "boot", "root", "mnt",
               "usr/bin", "usr/sbin", "sbin", "opt", "srv", "run", "var/tmp", "var/log"):
         (EXT2_STAGING / d).mkdir(parents=True, exist_ok=True)
+    # [T-010] `mke2fs -d` copia los mtimes del staging al inodo y e2fsprogs sella el
+    # superbloque con la hora: sin normalizar y sin SOURCE_DATE_EPOCH, dos
+    # construcciones desde limpio daban imagenes distintas. UUID y hash_seed fijos.
+    _epoch = _source_date_epoch()
+    _normalizar_mtimes(EXT2_STAGING, _epoch)
     ok = run_safe([mke2fs, "-q", "-F", "-t", "ext2", "-b", "4096", "-I", "128", "-L", "portix-root",
-                   "-O", "^resize_inode,^dir_index,^ext_attr", "-E", "root_owner=0:0",
-                   "-d", str(EXT2_STAGING), str(EXT2_PART_IMG)])
+                   "-U", "00000000-0000-4000-8000-000000000002",
+                   "-O", "^resize_inode,^dir_index,^ext_attr",
+                   "-E", "root_owner=0:0,hash_seed=00000000-0000-4000-8000-000000000003",
+                   "-d", str(EXT2_STAGING), str(EXT2_PART_IMG)],
+                  env={**os.environ, "SOURCE_DATE_EPOCH": str(_epoch)})
     if not ok or not EXT2_PART_IMG.exists():
         log("[WARN]  mke2fs fallo: sin particion ext2")
         return 0
     e2fsck = shutil.which("e2fsck") or next((p for p in ("/sbin/e2fsck", "/usr/sbin/e2fsck") if os.path.exists(p)), None)
+    # [T-010] las copias de respaldo del superbloque conservan la hora de la
+    # construccion: se reescriben antes de la comprobacion, para validar el estado
+    # final del volumen.
+    _fijar_fechas_superbloque(EXT2_PART_IMG, _epoch)
     if e2fsck:
-        r = subprocess.run([e2fsck, "-fn", str(EXT2_PART_IMG)], capture_output=True, text=True)
+        r = subprocess.run([e2fsck, "-fn", str(EXT2_PART_IMG)], capture_output=True, text=True,
+                           env={**os.environ, "SOURCE_DATE_EPOCH": str(_epoch)})
         log(f"  e2fsck -fn (recien creada): salida {r.returncode} — {(r.stdout.strip().splitlines() or [''])[-1]}")
     n = EXT2_PART_IMG.stat().st_size // 512
     log(f"[OK]    Particion ext2 RAIZ: {EXT2_PART_MB} MB ({n} sectores), bloque 4 KiB — {mke2fs}")
@@ -1866,10 +2497,10 @@ def _try_xorriso_dual():
         "-c",    "boot/boot.cat",
         "-b",    "boot/boot_cd.img",
         "-no-emul-boot",
-        "-boot-load-size", str(boot_sectors),
+        "-boot-load-size", "4",
         "-boot-info-table",
         "-eltorito-alt-boot",
-        "-b",    "efi.img",
+        "-e",    "efi.img",
         "-no-emul-boot",
         win_to_msys2(tree)])
 
@@ -1900,7 +2531,7 @@ def _try_xorriso_bios_only():
         "-c",  "boot/boot.cat",
         "-b",  "boot/boot_cd.img",
         "-no-emul-boot",
-        "-boot-load-size", str(boot_sectors),
+        "-boot-load-size", "4",
         "-boot-info-table",
         win_to_msys2(tree)])
     shutil.rmtree(tree, ignore_errors=True)
@@ -1933,10 +2564,10 @@ def _try_genisoimage_dual():
         "-c",  "boot/boot.cat",
         "-b",  "boot/boot_cd.img",
         "-no-emul-boot",
-        "-boot-load-size", str(boot_sectors),
+        "-boot-load-size", "4",
         "-boot-info-table",
         "-eltorito-alt-boot",
-        "-b",  "efi.img",
+        "-e",  "efi.img",
         "-no-emul-boot",
         str(tree)])
     shutil.rmtree(tree, ignore_errors=True)
@@ -1963,7 +2594,7 @@ def _try_xorriso_efi_only():
         "-V",  "PORTIX_UEFI", "-J", "-r",
         "-c",  "boot.cat",
         "-eltorito-alt-boot",
-        "-b",  "efi.img",
+        "-e",  "efi.img",
         "-no-emul-boot",
         win_to_msys2(tree)])
     shutil.rmtree(tree, ignore_errors=True)
@@ -2159,7 +2790,7 @@ LIB_CC = find_tool("x86_64-elf-gcc")
 LIB_OK = LIB_A.exists()
 
 def build_libportix():
-    step("VERIFICANDO USERLAND (100% RUST)")
+    step("VERIFICANDO USERLAND PROPIO EN RUST")
     log("  [INFO] Utilidades propias Rust; binarios de distro se instalan por separado")
     return
 
@@ -2186,7 +2817,7 @@ def summary():
 
     entries = [
         (RAW_COPY,      "IMG  ", "dd/Rufus->USB | QEMU --mode=raw"),
-        (ISO_IMG,       "ISO  ", "portix.iso = BIOS+UEFI (VBox BIOS, VBox UEFI, QEMU, HW)  ★"),
+        (ISO_IMG,       "ISO  ", "BIOS/UEFI dual QEMU verificado con raíz; hardware pendiente"),
         (VDI_IMG,       "VDI  ", "VirtualBox disco IDE / SATA (BIOS Legacy)"),
         (UEFI_VDI_IMG,  "UVDI ", "VirtualBox disco GPT+ESP (UEFI)"),
         (VMDK_IMG,      "VMDK ", "VMware / VirtualBox BIOS"),
@@ -2212,13 +2843,13 @@ def summary():
     print(row("  Userland propio: Rust; herramientas Linux externas se instalan por separado"))
     print(row(f"  Modo ISO:   {iso_desc}"))
     print(row(f"  Firmware:   {ovmf_s}"))
-    print(row(f"  Tiempo:     {el:.1f} segundos (Optimizado para compilación incremental)"))
+    print(row(f"  Tiempo:     {el:.1f} segundos en esta ejecución"))
     print(sep())
-    print(row("  Ejecución QEMU BIOS:  python3 scripts/build.py --mode=iso"))
-    print(row("  Ejecución QEMU UEFI:  python3 scripts/build.py --mode=iso-uefi"))
-    print(row("  VirtualBox BIOS:      Asignar portix.iso en Controlador Óptico"))
-    print(row("  VirtualBox UEFI:      Asignar portix.iso + Habilitar EFI en Sistema"))
-    print(row("  Hardware Físico:      Grabar portix.iso / portix.img en Pendrive USB (Rufus/dd)"))
+    print(row("  Ejecución QEMU BIOS:  python3 scripts/build.py --mode=dual"))
+    print(row("  Ejecución QEMU UEFI:  python3 scripts/build.py --mode=uefi"))
+    print(row("  Imágenes ISO/VM:      se muestran como OK solo cuando fueron generadas"))
+    print(row("  Hardware físico:      validar antes en QEMU; soporte físico no certificado"))
+    print(row("  Ayuda completa:       python3 scripts/build.py --help"))
     print("╚" + "═"*W + "╝")
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2226,9 +2857,12 @@ def summary():
 # ─────────────────────────────────────────────────────────────────────────────
 
 def main():
+    if arg("--help") or arg("-h"):
+        print(BUILD_HELP)
+        return
     global _t0; _t0 = time.monotonic()
     print("\n╔══════════════════════════════════════════════════════════════════════╗")
-    print("║               PORTIX OS MAESTRO DE CONSTRUCCION v6.0                 ║")
+    print("║          PORTIX OS v1.0.0 — CONSTRUCCION EXPERIMENTAL                ║")
     print("║         Kernel y utilidades Rust • Dual Boot BIOS/UEFI              ║")
     print("╚══════════════════════════════════════════════════════════════════════╝\n")
 
@@ -2238,8 +2872,7 @@ def main():
 
     assemble_boot()
     run(["python", str(ROOT / "scripts" / "mkhello.py")])
-    ks = build_kernel()
-    assemble_stage2(ks)
+    ks = build_kernel_y_stage2()
     create_raw(ks)
 
     build_libportix()

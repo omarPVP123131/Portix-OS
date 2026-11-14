@@ -142,11 +142,13 @@ pub fn setup_kernel_stack(proc: &mut Process) {
 
         proc.kernel_rsp = sp as u64;
 
-        serial::write_str("SCHED: setup_kernel_stack PID=");
-        serial::write_usize(proc.pid as usize);
-        serial::write_str(" rsp=");
-        serial::write_hex(sp as usize);
-        serial::write_str("\n");
+        if serial::trace_enabled() {
+            serial::write_str("SCHED: setup_kernel_stack PID=");
+            serial::write_usize(proc.pid as usize);
+            serial::write_str(" rsp=");
+            serial::write_hex(sp as usize);
+            serial::write_str("\n");
+        }
     }
 }
 
@@ -208,7 +210,7 @@ pub unsafe fn pick_next_ready() -> *mut Process {
         let aff = (*ptr).affinity_mask;
         let is_eligible = aff == 0 || (aff & cpu_mask) != 0;
         let mi_idx = crate::arch::percpu::indice_actual() as u8;
-        if (*ptr).state == ProcessState::Ready && (*ptr).pid != current_pid && is_eligible
+        if (*ptr).state == ProcessState::Ready && !(*ptr).retiro_reclamando && !(*ptr).exec_estacionado && !(*ptr).exec_retirando && (*ptr).pid != current_pid && is_eligible
             && (soy_bsp || ((*ptr).ring3_ret_addr == 0 && ((*ptr).ppid != 0 || (*ptr).es_hilo)))
             && !crate::arch::percpu::pid_en_otra_cpu((*ptr).pid)
             && ((*ptr).en_cpu == crate::process::types::SIN_CPU || (*ptr).en_cpu == mi_idx) {
@@ -229,7 +231,7 @@ pub unsafe fn pick_next_ready() -> *mut Process {
         let ptr = guard.processes[start].as_ptr() as *mut Process;
         let aff = (*ptr).affinity_mask;
         let is_eligible = aff == 0 || (aff & cpu_mask) != 0;
-        if (*ptr).pid == current_pid && (*ptr).state == ProcessState::Running && is_eligible {
+        if (*ptr).pid == current_pid && (*ptr).state == ProcessState::Running && !(*ptr).retiro_reclamando && is_eligible {
             (*ptr).last_cpu = cpu_id;
             return ptr;
         }
@@ -305,7 +307,6 @@ pub static WAKE_HUECOS_100: core::sync::atomic::AtomicU64 = core::sync::atomic::
 
 pub unsafe fn wake_blocked() {
     use core::sync::atomic::Ordering as O;
-    let now = crate::time::pit::ticks();
     WAKE_LLAMADAS.fetch_add(1, O::Relaxed);
     let Some(guard) = PROCESS_TABLE.try_lock() else {
         // Antes esto era un `if let` que no dejaba rastro: el barrido se
@@ -323,6 +324,11 @@ pub unsafe fn wake_blocked() {
         }
         return;
     };
+    // La hora debe tomarse con la tabla ya adquirida. Si se lee antes, otra
+    // CPU puede completar un barrido más reciente y este hilo calcularía
+    // `now - WAKE_ULTIMO_OK` con un `now` antiguo: wrapping_sub convertía ese
+    // -1 en u64::MAX y el máximo quedaba contaminado para toda la sesión.
+    let now = crate::time::pit::ticks();
     let mut con_plazo = 0u64;
     {
         for p in &guard.processes {
@@ -338,9 +344,11 @@ pub unsafe fn wake_blocked() {
                         (*ptr).state = ProcessState::Ready;
                         (*ptr).sleep_until = 0;
                         WAKE_DESPERTADOS.fetch_add(1, O::Relaxed);
-                        serial::write_str("SCHED: wake PID ");
-                        serial::write_usize((*ptr).pid as usize);
-                        serial::write_str("\n");
+                        if serial::trace_enabled() {
+                            serial::write_str("SCHED: wake PID ");
+                            serial::write_usize((*ptr).pid as usize);
+                            serial::write_str("\n");
+                        }
                     }
                 }
                 if (*ptr).alarm_ticks > 0 && now >= (*ptr).alarm_ticks {
@@ -356,12 +364,15 @@ pub unsafe fn wake_blocked() {
     }
     let previo = WAKE_ULTIMO_OK.load(O::Relaxed);
     if previo != 0 {
-        let hueco = now.wrapping_sub(previo);
-        if hueco > WAKE_PEOR_HUECO_TICKS.load(O::Relaxed) { WAKE_PEOR_HUECO_TICKS.store(hueco, O::Relaxed); }
-        if hueco > 20 { WAKE_HUECOS_20.fetch_add(1, O::Relaxed); }
-        if hueco > 100 { WAKE_HUECOS_100.fetch_add(1, O::Relaxed); }
+        // No convertir una anomalía de orden en un hueco gigante: las
+        // métricas deben descartarla, no afirmar una espera de 2^64 ticks.
+        if let Some(hueco) = now.checked_sub(previo) {
+            if hueco > WAKE_PEOR_HUECO_TICKS.load(O::Relaxed) { WAKE_PEOR_HUECO_TICKS.store(hueco, O::Relaxed); }
+            if hueco > 20 { WAKE_HUECOS_20.fetch_add(1, O::Relaxed); }
+            if hueco > 100 { WAKE_HUECOS_100.fetch_add(1, O::Relaxed); }
+        }
     }
-    WAKE_ULTIMO_OK.store(now, O::Relaxed);
+    WAKE_ULTIMO_OK.fetch_max(now, O::Relaxed);
     BLOQUEADOS_CON_PLAZO.store(con_plazo, O::Relaxed);
     WAKE_SEGUIDOS_SIN_CERROJO.store(0, O::Relaxed);
     AVISO_ESPERA.store(0, O::Relaxed);
@@ -478,6 +489,11 @@ pub extern "C" fn liberar_contexto_saliente() {
 
 #[no_mangle]
 pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
+    // [T-049] Despertares diferidos: un padre al que no se pudo despertar al
+    // publicar el Zombie de su hijo (tabla ocupada) se atiende aqui, donde el
+    // cerrojo se toma con `lock()` y no puede perderse.
+    crate::process::consumir_despertar_pendiente();
+
     let user_cs = (crate::arch::idt::USER_CS as u64) | 3;
     let in_user = saved_cs == user_cs;
     let kernel_preempt = !in_user && crate::arch::percpu::actual().preempt_ok.swap(false, core::sync::atomic::Ordering::SeqCst);
@@ -637,7 +653,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
         // estado global: bajo el cerrojo grande. Se suelta del todo antes de
         // abandonar este contexto (salto a la consola, conmutación o bucle ocioso).
         crate::arch::bkl::tomar();
-        let ret_addr = process_get_ring3_ret_addr();
+        let mut ret_addr = process_get_ring3_ret_addr();
 
         // Clean up current process or transition to Zombie
         let cur = current_raw();
@@ -654,12 +670,37 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 if kcr3 != 0 && paging::read_cr3() != kcr3 { paging::write_cr3(kcr3); }
             }
             crate::process::diferir_pila_propia(pid);
-            (*cur).en_cpu = crate::process::types::SIN_CPU;
-            if ppid != 0 {
+            {
+                let _table = PROCESS_TABLE.lock();
+                (*cur).en_cpu = crate::process::types::SIN_CPU;
+            }
+            // Fatal signals and remote group closure now converge here.
+            // Only the leader owns fds; cooperative exec must retain them.
+            if !(*cur).exec_retirando && !(*cur).es_hilo {
+                for fd in 0..MAX_FDS { super::fd_close(&mut *cur, fd); }
+            }
+            if (*cur).exec_retirando {
+                let _table = PROCESS_TABLE.lock();
+                // Secondary exec keeps the leader's identity, fds and mm.
+                // Its kernel stack was deferred on THIS CPU above, so the
+                // caller can later reap the slot without freeing our stack.
+                (*cur).exec_estacionado = true;
+                (*cur).state = ProcessState::Blocked;
+                (*cur).sleep_until = 0;
+                (*cur).sig_pending = 0;
+                ret_addr = 0; // console continuation transfers to exec caller
+                crate::arch::percpu::fijar_pid_actual(0);
+                serial::write_str("[T033-EXEC] leader quiesced; ownership retained\n");
+            } else if ppid != 0 {
                 // If it has a parent, mark it as Zombie so parent can reap via waitpid()
                 (*cur).state = ProcessState::Zombie;
                 // Wake up parent if blocked
-                if let Some(guard) = PROCESS_TABLE.try_lock() {
+                let _guard_padre = PROCESS_TABLE.try_lock();
+                if _guard_padre.is_none() {
+                    serial::write_str("[T-049] tabla ocupada al publicar Zombie: despertar diferido al tick\n");
+                    crate::process::apuntar_despertar(ppid);
+                }
+                if let Some(guard) = _guard_padre {
                     for p in &guard.processes {
                         let pp = p.as_ptr() as *mut Process;
                         if (*pp).pid == ppid {
@@ -725,7 +766,9 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 // ocioso (el BSP es quien vela por los bloqueados y la red).
                 if !crate::arch::smp::is_bsp() { crate::arch::smp::ap_ir_a_ocioso(); }
                 if quedan() {
-                    serial::write_str("SCHED: sin procesos listos; esperando a los bloqueados/detenidos\n");
+                    if serial::trace_enabled() {
+                        serial::write_str("SCHED: sin procesos listos; esperando a los bloqueados/detenidos\n");
+                    }
                     while next.is_null() {
                         core::arch::asm!("sti; hlt; cli", options(nomem, nostack));
                         { let _g = crate::arch::bkl::Guard::tomar(); crate::net::poll(); }
@@ -753,7 +796,9 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 switch_to_process_asm((*next).kernel_rsp);
             }
             if !crate::arch::smp::is_bsp() { crate::arch::smp::ap_ir_a_ocioso(); }
-            serial::write_str("SCHED: all processes exited, halting\n");
+            if serial::trace_enabled() {
+                serial::write_str("SCHED: all processes exited, halting\n");
+            }
             loop { core::arch::asm!("hlt"); }
         }
     }

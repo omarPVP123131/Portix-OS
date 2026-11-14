@@ -157,7 +157,7 @@ impl RtAudioEngine {
         let mut test_frames = [AudioFrame192k { left: 0.0, right: 0.0 }; RT_AUDIO_BUFFER_FRAMES];
         for (i, f) in test_frames.iter_mut().enumerate() {
             let t = i as f32 / RT_AUDIO_SAMPLE_RATE as f32;
-            let sample = (t * 440.0 * 6.28318).sin_approx() * 0.4;
+            let sample = (t * 440.0 * TAU_F32).sin_approx() * 0.4;
             f.left = sample;
             f.right = sample;
         }
@@ -192,13 +192,16 @@ impl RtAudioEngine {
 }
 
 // Aproximación polinómica de seno para cálculos de audio en no_std
+/// 2*pi: constante con nombre (clippy::approx_constant condena el literal).
+const TAU_F32: f32 = core::f32::consts::TAU;
+
 trait FastSin {
     fn sin_approx(self) -> f32;
 }
 
 impl FastSin for f32 {
     fn sin_approx(self) -> f32 {
-        let x = self % 6.2831853;
+        let x = self % TAU_F32;
         // Taylor truncado de 3er orden para audio en kernel
         x - (x * x * x) / 6.0
     }

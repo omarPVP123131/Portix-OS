@@ -174,6 +174,12 @@ pub fn tracing_enabled() -> bool {
 }
 
 /// Vuelca las últimas `n` trazas en orden cronológico.
+/// [Auditoria 12-11-2026] Cuántas trazas hay registradas de verdad. El informe
+/// de consagración lo usa para no aprobar el profiler por el texto del informe.
+pub fn muestras_profiler() -> usize {
+    recent_traces(usize::MAX).len()
+}
+
 pub fn recent_traces(n: usize) -> Vec<SyscallTrace> {
     let mut out = Vec::new();
     let guard = match TRACER.try_lock() {
@@ -614,7 +620,7 @@ pub fn get_tracer_report() -> String {
     out.push_str("    schedule_tick             : muestreo del planificador (100 Hz)\n");
     out.push_str("    Medida                    : rdtsc antes/despues del despacho, sin bloqueos\n");
 
-    out.push_str("\n[EPIC-59-PASS] Trazador de syscalls con TSC operativo.\n");
+    out.push_str("\n[DEVSUITE-OPERATIVO] Trazador de syscalls con TSC operativo.\n");
     out
 }
 
@@ -724,7 +730,7 @@ pub fn get_profiler_report() -> String {
     out.push_str("    funciones : atribucion con la tabla .symtab del ELF (/proc/<pid>/symbols)\n");
     out.push_str("    Ring 3    : solo las muestras de usuario pueden nombrar funciones del ELF\n");
 
-    out.push_str("\n[EPIC-59-PASS] Profiler de CPU por proceso operativo.\n");
+    out.push_str("\n[DEVSUITE-OPERATIVO] Profiler de CPU por proceso operativo.\n");
     out
 }
 
@@ -747,15 +753,15 @@ pub fn get_dbg_report() -> String {
     out.push_str("    profiler on | profiler off: controla el muestreo de CPU\n");
     out.push_str("    profiler                  : tabla de perfiles por proceso\n");
     out.push_str("    /bin/dbg <pid> [accion]   : depurador de Ring 3 (shell, maps, mem, syscalls)\n");
-    out.push_str("\n[EPIC-59-PASS] Canal de depuracion del kernel operativo.\n");
+    out.push_str("\n[DEVSUITE-OPERATIVO] Canal de depuracion del kernel operativo.\n");
     out
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Control de la suite desde espacio de usuario (escritura a /proc/*)
 // ─────────────────────────────────────────────────────────────────────────────
-/// Aplica un comando de control escrito en `/proc/syscalls`, `/proc/profiler`
-/// o `/proc/dbg`. Devuelve el número de bytes consumidos o un error negativo.
+/// Aplica un comando de control escrito en `/proc/syscalls`, `/proc/profiler`,
+/// `/proc/dbg` o `/proc/sys/portix/traza`. Devuelve bytes o un error negativo.
 pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
     let cmd = match core::str::from_utf8(data) {
         Ok(s) => s.trim(),
@@ -764,6 +770,12 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
     match (file_name, cmd) {
         ("syscalls", "on") | ("syscalls", "1") => { set_tracing(true); data.len() as i64 }
         ("syscalls", "off") | ("syscalls", "0") => { set_tracing(false); data.len() as i64 }
+        ("traza", "on") | ("traza", "1") => {
+            crate::drivers::serial::set_trace(true); data.len() as i64
+        }
+        ("traza", "off") | ("traza", "0") => {
+            crate::drivers::serial::set_trace(false); data.len() as i64
+        }
         ("syscalls", "clear") => {
             if let Some(mut g) = TRACER.try_lock() {
                 g.head = 0;
@@ -874,7 +886,7 @@ pub fn get_maps_report(pid: u64) -> String {
     out.push_str("    El binario se carga como ELF PIE en 0x0000555555554000 + load_bias;\n");
     out.push_str("    el mapa se obtiene recorriendo PML4 -> PDPT -> PD -> PT con el CR3 real.\n");
 
-    out.push_str("\n[EPIC-59-PASS] Mapa de memoria del proceso generado por recorrido real de tablas.\n");
+    out.push_str("\n[DEVSUITE-OPERATIVO] Mapa de memoria del proceso generado por recorrido real de tablas.\n");
     out
 }
 
@@ -939,7 +951,7 @@ pub fn get_devsuite_report() -> String {
 
     out.push_str(&format!("\n  >> RESULTADO: {}/{} comprobaciones correctas\n", pass, total));
     if pass == total {
-        out.push_str("\n[EPIC-59-PASS] Suite de desarrollo, trazador y profiler de silicio operativos.\n");
+        out.push_str("\n[DEVSUITE-OPERATIVO] Suite de desarrollo, trazador y profiler de silicio operativos.\n");
     } else {
         out.push_str("\n[EPIC-59-FAIL] Algun componente de la suite no esta operativo.\n");
     }

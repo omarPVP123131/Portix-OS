@@ -35,7 +35,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let test_path = "/usr/share/test.wav";
     println!("Abriendo archivo de audio real: {}...", test_path);
     match File::open(test_path, O_RDONLY) {
-        Ok(mut f) => {
+        Ok(f) => {
             let mut header_buf = [0u8; 44];
             match f.read(&mut header_buf) {
                 Ok(n) if n >= 44 => {
@@ -54,7 +54,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
                         println!("  • Tamaño de Audio: {} bytes PCM", data_size);
 
                         // Transmitir fragmentos al dispositivo /dev/dsp
-                        if let Ok(mut dsp) = File::open("/dev/dsp", O_RDWR) {
+                        if let Ok(dsp) = File::open("/dev/dsp", O_RDWR) {
                             let mut pcm_chunk = [0u8; 512];
                             let mut total_sent = 0;
                             while let Ok(read_bytes) = f.read(&mut pcm_chunk) {

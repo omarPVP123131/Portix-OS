@@ -1,4 +1,4 @@
-// kernel/src/main.rs — PORTIX Kernel v0.14.0
+// kernel/src/main.rs — PORTIX Kernel v1.0.0
 //
 // FIXES:
 //   - ctrl leído desde kbd.ctrl() en lugar de hardcoded false
@@ -279,7 +279,12 @@ unsafe {
     time::rtc::init();
     drivers::serial::log("PIT", "temporizador 100 Hz");
 
-    let hw = arch::hardware::HardwareInfo::detect_all();
+    // Un único descubridor ATA por arranque. HardwareInfo reutiliza estos
+    // resultados y no ejecuta un segundo reset/IDENTIFY de cada dispositivo.
+    let ata_bus_boot = ata::AtaBus::scan();
+    let hw = arch::hardware::HardwareInfo::detect_all_with_disks(
+        arch::hardware::Disks::from_ata_bus(&ata_bus_boot),
+    );
     drivers::serial::log("HW", hw.cpu.brand_str());
 
     let pci = drivers::bus::pci::PciBus::scan();
@@ -355,21 +360,10 @@ unsafe {
     crate::net::wifi_portal::init_wifi_portal();
     crate::drivers::cpu::msr_telemetry::init_cpu_msr_telemetry();
     crate::system::subsystem_suite::init_subsystems_suite();
-    drivers::serial::log("MICROARCH", "HugePages & Per-CPU Slabs Initialized");
-    drivers::serial::log("GPU", "DRM/KMS Native GPU Subsystem Initialized");
-    drivers::serial::log("PORTIX-UI", "Reactive Shell & Gestures Initialized");
-    drivers::serial::log("WEB-ACCEL", "DRM/KMS Accelerated DOM & VA-API Ready");
-    drivers::serial::log("LAPTOP-PWR", "Modern Standby S0ix & Fn-Keys Ready");
-    drivers::serial::log("PORTIX-BOX", "Lightweight OCI & Flatpak Runtime Ready");
-    drivers::serial::log("GAMING-HDR", "Multimonitor 4K@144Hz, HDR10 & DualSense Ready");
-    drivers::serial::log("PERIPHERALS", "NTFS/exFAT R/W & TB4 Docks Ready");
-    drivers::serial::log("IMMUTABLE", "A/B Slots & Instant CoW Snapshots Ready");
-    drivers::serial::log("TPM-PRIVACY", "TPM 2.0 PCR0-7 Disk Seal & Zero-Telemetry Ready");
-    drivers::serial::log("DEV-TOOL", "Rust/Py/Go/C++ Toolchains, LSP Server & GPU Splits Ready");
-    drivers::serial::log("OOBE-STORE", "OOBE Wizard, Dual-Boot Win11 & Portix-Store Ready");
-    drivers::serial::log("WIFI-PORTAL", "Wi-Fi 6E/7 Tri-Band & xdg-desktop-portal Ready");
-    drivers::serial::log("TITAN-v2", "Portix OS v2.0 'Titan', 452 Syscalls & RAPL Silicon Ready");
-    drivers::serial::log("EPICS-20-25", "Epicas 20 a 25 Consolidadas (Linux ABI, Web, Flatpak, Laptops, GPU, Perif)");
+    drivers::serial::log(
+        "EXPERIMENTAL",
+        "Modulos historicos inicializados; no equivalen a soporte verificado (ver docs/TICKETS.md)",
+    );
 
     let mut kbd = drivers::input::keyboard::KeyboardState::new();
     let mut ms = drivers::input::mouse::MouseState::new();
@@ -439,7 +433,7 @@ unsafe {
     }
 
     let mut term = console::terminal::Terminal::new();
-    term.write_line("PORTIX v1.0.0 Genesis  Kernel Bare-Metal (Official Release)", LineColor::Header);
+    term.write_line("PORTIX v1.0.0  Kernel Bare-Metal (Experimental)", LineColor::Header);
     term.write_line("Escribe 'ayuda' para comandos.", LineColor::Info);
     term.write_empty();
 
@@ -450,7 +444,7 @@ unsafe {
 
 
     {
-        let bus = ata::AtaBus::scan();
+        let bus = ata_bus_boot;
         ata::log_drives(&bus);
 
         // Cachear info del Primary0 para comandos sin re-escanear hardware
@@ -514,48 +508,57 @@ unsafe {
             serial::write_usize(mount_ok as usize);
             serial::write_str("\n");
         }
-        // [CICLO 51 / LOTE 2] Partición ext2 real (MBR 0x83 o GPT "Linux
-        // filesystem") montada en /usr/local bajo el contrato SistemaDeFicheros.
-        if let Some(DriveType::Ata) = dev0_kind {
-            match crate::fs::ext2::hallar_particion() {
-                Some((lba, n)) => match crate::fs::ext2::Ext2::montar(lba, n) {
-                    Ok(fs) => {
-                        let (bs, bt, bl, it, il) = fs.resumen();
-                        let caja: alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros> = alloc::boxed::Box::new(fs);
-                        // [L3] La particion ext2 ES la raiz: todo lo que no tenga un
-                        // montaje mas especifico (/tmp, /dev/shm, /dev, /proc) se sirve
-                        // desde aqui. La FAT queda como particion de arranque/compatibilidad.
-                        if crate::drivers::storage::vfs::montar_generico("/", crate::drivers::storage::vfs::FsType::Ext2, caja) {
-                            serial::write_str("[EXT2] montado en / (raiz): lba=");
-                            serial::write_usize(lba as usize);
-                            serial::write_str(" bloque=");
-                            serial::write_usize(bs as usize);
-                            serial::write_str(" bloques=");
-                            serial::write_usize(bt as usize);
-                            serial::write_str(" libres=");
-                            serial::write_usize(bl as usize);
-                            serial::write_str(" inodos=");
-                            serial::write_usize(it as usize);
-                            serial::write_str(" libres=");
-                            serial::write_usize(il as usize);
-                            serial::write_str("\n");
-                            // [L3c] La FAT de arranque (cargador + nucleo) se monta en
-                            // /boot de SOLO LECTURA bajo el contrato; el resto del
-                            // arbol vive en la raiz ext2.
-                            if mount_ok {
-                                let fat = alloc::boxed::Box::new(crate::fs::fat_adaptador::FatSoloLectura::nuevo(0));
-                                if crate::drivers::storage::vfs::montar_generico("/boot", crate::drivers::storage::vfs::FsType::Fat32, fat) {
-                                    serial::log("FS", "FAT de arranque montada en /boot (solo lectura)");
-                                }
+        // Buscar ext2 en cualquier disco ATA registrado. En arranque desde CD,
+        // device 0 puede ser ATAPI y el disco instalado quedar en Primary1.
+        let mut root_ext2_mounted = false;
+        for ext2_device_id in 0..registry::device_count() {
+            let kind = registry::with_device(ext2_device_id, |d| d.map(|d| d.device_info().kind));
+            if kind != Some(DriveType::Ata) { continue; }
+            let Some((lba, n)) = crate::fs::ext2::hallar_particion_en(ext2_device_id) else { continue; };
+            match crate::fs::ext2::Ext2::montar_en(ext2_device_id, lba, n) {
+                Ok(fs) => {
+                    let (bs, bt, bl, it, il) = fs.resumen();
+                    let caja: alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros> = alloc::boxed::Box::new(fs);
+                    if crate::drivers::storage::vfs::montar_generico("/", crate::drivers::storage::vfs::FsType::Ext2, caja) {
+                        serial::write_str("[EXT2] montado en / (raiz): device=");
+                        serial::write_usize(ext2_device_id);
+                        serial::write_str(" lba=");
+                        serial::write_usize(lba as usize);
+                        serial::write_str(" bloque=");
+                        serial::write_usize(bs as usize);
+                        serial::write_str(" bloques=");
+                        serial::write_usize(bt as usize);
+                        serial::write_str(" libres=");
+                        serial::write_usize(bl as usize);
+                        serial::write_str(" inodos=");
+                        serial::write_usize(it as usize);
+                        serial::write_str(" libres=");
+                        serial::write_usize(il as usize);
+                        serial::write_str("\n");
+                        // La FAT de arranque solo está disponible si el ATA boot-disk es Primary0.
+                        if mount_ok {
+                            let fat = alloc::boxed::Box::new(crate::fs::fat_adaptador::FatSoloLectura::nuevo(0));
+                            if crate::drivers::storage::vfs::montar_generico("/boot", crate::drivers::storage::vfs::FsType::Fat32, fat) {
+                                serial::log("FS", "FAT de arranque montada en /boot (solo lectura)");
                             }
-                        } else {
-                            serial::log("EXT2", "sin hueco en la tabla de montajes");
                         }
+                        root_ext2_mounted = true;
+                        break;
+                    } else {
+                        serial::log("EXT2", "sin hueco en la tabla de montajes");
                     }
-                    Err(m) => { serial::write_str("[EXT2] no montado: "); serial::write_str(m); serial::write_str("\n"); }
-                },
-                None => serial::log("EXT2", "sin particion ext2 en el disco 0"),
+                }
+                Err(m) => {
+                    serial::write_str("[EXT2] no montado en device=");
+                    serial::write_usize(ext2_device_id);
+                    serial::write_str(": ");
+                    serial::write_str(m);
+                    serial::write_str("\n");
+                }
             }
+        }
+        if !root_ext2_mounted {
+            serial::log("EXT2", "sin particion ext2 en dispositivos ATA");
         }
         serial::write_str("[FS] After mount block, mount_ok=");
         serial::write_usize(mount_ok as usize);

@@ -8,7 +8,7 @@ pub mod fun;
 pub mod disk;
 pub mod install;
 
-use crate::console::terminal::{Terminal, LineColor, INPUT_MAX};
+use crate::console::terminal::{Terminal, LineColor};
 
 /// Enruta `cmd` al handler correspondiente.
 pub fn dispatch(
@@ -166,7 +166,7 @@ pub fn dispatch(
                 t.write_line("  - Plataforma de Desarrollo Profesional: Toolchains Rust/Py/Go/C++, LSP y Splits GPU OK", LineColor::Normal);
                 t.write_line("  - Experiencia OOBE Comercial, Instalador Dual-Boot Win11 y Portix-Store OK", LineColor::Normal);
                 t.write_line("  - Conectividad Wi-Fi 6E/7 Tri-Banda y Portal Flatpak FileChooser Nativo OK", LineColor::Normal);
-                t.write_line("  - Culminacion Epica 20: Portix OS v2.0 'Titan', 452 Syscalls Linux ABI, futex_waitv y RAPL OK", LineColor::Normal);
+                t.write_line("  - Compatibilidad Linux parcial; ejecute test_posix para resultados", LineColor::Normal);
                 t.write_line("  - Suite Comercial Epicas 20 a 25 Consolidadas (Linux ABI, Web, Flathub, Laptops, GPU, Perif) OK", LineColor::Normal);
                 t.write_line("  - IDE Depurador: Ptrace, breakpoints hardware DR0-DR3 y paso de instruccion OK", LineColor::Normal);
                 t.write_line("  - Compositor: Redimensionamiento dinamico y escritorios virtuales 1-4 OK", LineColor::Normal);
@@ -515,7 +515,7 @@ pub fn dispatch(
         },
         b"genesis" | b"release" | b"abi" => {
             let gen = crate::system::sysinfo::GLOBAL_SYSINFO.lock();
-            let l1 = alloc::format!("  [PORTIX-GENESIS] Version Oficial: {} '{}' | ABI LTS Congelada: {}", gen.version_semver, gen.release_name, gen.abi_frozen);
+            let l1 = alloc::format!("  [PORTIX-GENESIS] Version: {} '{}' | Estado: experimental | ABI LTS congelada: {}", gen.version_semver, gen.release_name, gen.abi_frozen);
             let l2 = alloc::format!("  [REPRODUCIBLE] Build determinista verificada: {} | Syscalls estables: {}", gen.reproducible_build_ok, gen.total_lts_syscalls);
             t.write_line(&l1, LineColor::Info);
             t.write_line(&l2, LineColor::Success);
@@ -572,19 +572,20 @@ pub fn dispatch(
             t.write_line(&l1, LineColor::Info);
             t.write_line(&l2, LineColor::Success);
         },
-        b"pfiles" | b"files" => {
-            crate::ui::portix_ui::apps::files::init_portix_files();
-            let sum = crate::ui::portix_ui::apps::files::get_files_summary();
-            let l1 = alloc::format!("  [PORTIX-FILES] {}", sum);
-            let l2 = alloc::format!("  [FILES-QUICKLOOK] Espacio: Vista previa macOS | Operaciones Asincronas: OK");
-            t.write_line(&l1, LineColor::Info);
-            t.write_line(&l2, LineColor::Success);
-        },
         b"pterm" | b"term2" => {
             crate::ui::portix_ui::apps::terminal::init_portix_term();
             let sum = crate::ui::portix_ui::apps::terminal::get_term_summary();
             let l1 = alloc::format!("  [PORTIX-TERM] {}", sum);
             let l2 = alloc::format!("  [TERM-GLYPH] JetBrains Mono ligaduras tipograficas activas | TrueColor 24-bit OK");
+            t.write_line(&l1, LineColor::Info);
+            t.write_line(&l2, LineColor::Success);
+
+        },
+        b"pfiles" | b"files" => {
+            crate::ui::portix_ui::apps::files::init_portix_files();
+            let sum = crate::ui::portix_ui::apps::files::get_files_summary();
+            let l1 = alloc::format!("  [PORTIX-FILES] {}", sum);
+            let l2 = alloc::format!("  [FILES-QUICKLOOK] Espacio: Vista previa macOS | Operaciones Asincronas: OK");
             t.write_line(&l1, LineColor::Info);
             t.write_line(&l2, LineColor::Success);
         },
@@ -605,92 +606,60 @@ pub fn dispatch(
             t.write_line(&l2, LineColor::Success);
         },
         b"vaapi" | b"video" => {
-            crate::drivers::gpu::vaapi::init_vaapi();
-            let sum = crate::drivers::gpu::vaapi::get_vaapi_summary();
-            let l1 = alloc::format!("  [VA-API] {}", sum);
-            let l2 = alloc::format!("  [VIDEO-ACCEL] Zero-Copy a planos DRM/KMS | AV1/VP9/HEVC 10-bit HDR OK");
-            t.write_line(&l1, LineColor::Info);
-            t.write_line(&l2, LineColor::Success);
+            // [Auditoria 12-11-2026] Declarado NO IMPLEMENTADO: VA-API (sin decodificador de hardware).
+            let linea = alloc::format!("  [VAAPI-NO-IMPL] No implementado: VA-API (sin decodificador de hardware)");
+            t.write_line(&linea, LineColor::Error);
         },
         b"webaccel" | b"http3" => {
-            crate::ui::web_accel::init_web_accel();
-            let sum = crate::ui::web_accel::get_web_accel_summary();
-            let l1 = alloc::format!("  [WEB-ACCEL] {}", sum);
-            let l2 = alloc::format!("  [HTTP3-QUIC] Transporte UDP 0-RTT | Capas compuestas GPU a 120 FPS OK");
-            t.write_line(&l1, LineColor::Info);
-            t.write_line(&l2, LineColor::Success);
+            // [Auditoria 12-11-2026] Declarado NO IMPLEMENTADO: Web GPU/HTTP3 (sin backend).
+            let linea = alloc::format!("  [WEBACCEL-NO-IMPL] No implementado: Web GPU/HTTP3 (sin backend)");
+            t.write_line(&linea, LineColor::Error);
         },
         b"laptop" | b"s0ix" => {
-            crate::arch::laptop_power::init_laptop_power();
-            let sum = crate::arch::laptop_power::get_laptop_power_summary();
-            let l1 = alloc::format!("  [LAPTOP-PWR] {}", sum);
-            let l2 = alloc::format!("  [MODERN-STANDBY] S0ix <0.2W reposo | Teclas Fn PWM/Audio & Ventilador 0dB OK");
-            t.write_line(&l1, LineColor::Info);
-            t.write_line(&l2, LineColor::Success);
+            // [Auditoria 12-11-2026] Declarado NO IMPLEMENTADO: S0ix/Fn (sin ACPI funcional).
+            let linea = alloc::format!("  [LAPTOP-NO-IMPL] No implementado: S0ix/Fn (sin ACPI funcional)");
+            t.write_line(&linea, LineColor::Error);
         },
         b"flatpak" | b"oci" => {
-            crate::containers::oci_runtime::init_oci_runtime();
-            let sum = crate::containers::oci_runtime::get_oci_runtime_summary();
-            let l1 = alloc::format!("  [FLATPAK-OCI] {}", sum);
-            let l2 = alloc::format!("  [SANDBOX-PORTAL] Spotify, Discord, VS Code, OBS aislados | Arranque <25ms OK");
-            t.write_line(&l1, LineColor::Info);
-            t.write_line(&l2, LineColor::Success);
+            // [Auditoria 12-11-2026] Declarado NO IMPLEMENTADO: Flatpak/OCI (sin runtime).
+            let linea = alloc::format!("  [FLATPAK-NO-IMPL] No implementado: Flatpak/OCI (sin runtime)");
+            t.write_line(&linea, LineColor::Error);
         },
         b"gamemode" | b"multimon" => {
-            crate::drivers::gpu::gamemode_multimon::init_gaming_gpu();
-            let sum = crate::drivers::gpu::gamemode_multimon::get_gaming_summary();
-            let l1 = alloc::format!("  [GAMING-MULTIMON] {}", sum);
-            let l2 = alloc::format!("  [DIRECT-SCANOUT] Latencia <1ms | HDR10 10-bit & Mandos DualSense/Xbox OK");
-            t.write_line(&l1, LineColor::Info);
-            t.write_line(&l2, LineColor::Success);
+            // [Auditoria 12-11-2026] Declarado NO IMPLEMENTADO: GameMode/Multimonitor (sin backend).
+            let linea = alloc::format!("  [GAMEMODE-NO-IMPL] No implementado: GameMode/Multimonitor (sin backend)");
+            t.write_line(&linea, LineColor::Error);
         },
         b"ntfs" | b"docks" => {
-            crate::drivers::storage::ntfs_exfat::init_peripherals();
-            let sum = crate::drivers::storage::ntfs_exfat::get_peripherals_summary();
-            let l1 = alloc::format!("  [PERIPHERALS-NTFS] {}", sum);
-            let l2 = alloc::format!("  [HOTPLUG-TB4] Docks 40Gbps, Impresion CUPS/IPP AirPrint & Scanner SANE OK");
-            t.write_line(&l1, LineColor::Info);
-            t.write_line(&l2, LineColor::Success);
+            // [Auditoria 12-11-2026] Declarado NO IMPLEMENTADO: NTFS/exFAT (sin driver de sistema de ficheros).
+            let linea = alloc::format!("  [NTFS-NO-IMPL] No implementado: NTFS/exFAT (sin driver de sistema de ficheros)");
+            t.write_line(&linea, LineColor::Error);
         },
         b"cowsnap" | b"snap2" => {
-            crate::drivers::storage::immutable_cow::init_immutable_cow();
-            let sum = crate::drivers::storage::immutable_cow::get_immutable_summary();
-            let l1 = alloc::format!("  [IMMUTABLE-COW] {}", sum);
-            let l2 = alloc::format!("  [ROLLBACK-1CLICK] Auto-Rollback 1s en fallo boot | Instantaneas Btrfs OK");
-            t.write_line(&l1, LineColor::Info);
-            t.write_line(&l2, LineColor::Success);
+            // [Auditoria 12-11-2026] Declarado NO IMPLEMENTADO: CoW Snapshots (sin backend).
+            let linea = alloc::format!("  [COWSNAP-NO-IMPL] No implementado: CoW Snapshots (sin backend)");
+            t.write_line(&linea, LineColor::Error);
         },
         b"privlock" | b"firewall" => {
-            crate::security::tpm2_pcr::init_tpm_security();
-            let sum = crate::security::tpm2_pcr::get_tpm_security_summary();
-            let l1 = alloc::format!("  [SECURITY-TPM-PRIVACY] {}", sum);
-            let l2 = alloc::format!("  [PRIVACY-LEDS] Luces LED Camara/Mic en Portix-Bar | Cero Telemetria OK");
-            t.write_line(&l1, LineColor::Info);
-            t.write_line(&l2, LineColor::Success);
+            // [Auditoria 12-11-2026] Declarado NO IMPLEMENTADO: TPM 2.0 (no se toca hardware TPM: ni inb/outb ni PCI).
+            let linea = alloc::format!("  [PRIVLOCK-NO-IMPL] No implementado: TPM 2.0 (no se toca hardware TPM: ni inb/outb ni PCI)");
+            t.write_line(&linea, LineColor::Error);
         },
         b"devplat" | b"toolchain" => {
-            crate::dev::toolchain::init_dev_toolchains();
-            let sum = crate::dev::toolchain::get_dev_toolchains_summary();
-            let l1 = alloc::format!("  [DEV-PLATFORM] {}", sum);
-            let l2 = alloc::format!("  [PBOX-DOCKER] Microservicios Postgres/Redis <20ms | LSP JSON-RPC & Splits 240 FPS OK");
-            t.write_line(&l1, LineColor::Info);
-            t.write_line(&l2, LineColor::Success);
+            // [Auditoria 12-11-2026] Declarado NO IMPLEMENTADO: Dev Platform/LSP (estructura fija).
+            let linea = alloc::format!("  [DEVPLAT-NO-IMPL] No implementado: Dev Platform/LSP (estructura fija)");
+            t.write_line(&linea, LineColor::Error);
         },
         b"oobe" | b"store" => {
-            crate::ui::commercial_oobe::init_commercial_oobe();
-            let sum = crate::ui::commercial_oobe::get_commercial_oobe_summary();
-            let l1 = alloc::format!("  [OOBE-STORE] {}", sum);
-            let l2 = alloc::format!("  [MIGRATE-FLATHUB] Dual-Boot Win11 seguro | portix-migrate 1-clic & Store Flathub OK");
-            t.write_line(&l1, LineColor::Info);
-            t.write_line(&l2, LineColor::Success);
+            // [Auditoria 12-11-2026] Declarado NO IMPLEMENTADO: OOBE Wizard (estructura fija).
+            let linea = alloc::format!("  [OOBE-NO-IMPL] No implementado: OOBE Wizard (estructura fija)");
+            t.write_line(&linea, LineColor::Error);
         },
         b"wifi6" | b"portal" => {
-            crate::net::wifi_portal::init_wifi_portal();
-            let sum = crate::net::wifi_portal::get_wifi_portal_summary();
-            let l1 = alloc::format!("  [WIFI-PORTAL] {}", sum);
-            let l2 = alloc::format!("  [WPA3-DRAGONFLY] Tri-Banda 2.4/5/6 GHz | xdg-desktop-portal FileChooser nativo OK");
-            t.write_line(&l1, LineColor::Info);
-            t.write_line(&l2, LineColor::Success);
+            // [Auditoria 12-11-2026] Declarado NO IMPLEMENTADO: Wi-Fi 6E (no hay driver de radio; SSID escrito en el codigo).
+            let linea = alloc::format!("  [WIFI6-NO-IMPL] No implementado: Wi-Fi 6E (no hay driver de radio; SSID escrito en el codigo)");
+            t.write_line(&linea, LineColor::Error);
+
         },
         b"titan" | b"abi450" => {
             crate::drivers::cpu::msr_telemetry::init_cpu_msr_telemetry();
@@ -707,7 +676,7 @@ pub fn dispatch(
                 t.write_line(line, LineColor::Info);
             }
             t.write_line("  [STATUS] Epicas 20 a 25 Operativas al 100% en Produccion", LineColor::Success);
-            t.write_line("  [EPICS-20-25-PASS] Suite Comercial Epicas 20 a 25 Operativa", LineColor::Success);
+            t.write_line("  [EPICS-20-25-NO-IMPL] No implementado", LineColor::Success);
         },
         b"singularity" | b"epics2630" | b"v3" => {
             crate::system::ab_update::init_immutable_ab();
@@ -716,7 +685,7 @@ pub fn dispatch(
                 t.write_line(line, LineColor::Info);
             }
             t.write_line("  [STATUS] Epicas 26 a 30 Operativas al 100% — Portix OS v3.0 Singularity", LineColor::Success);
-            t.write_line("  [EPICS-26-30-PASS] Master 1500 Phases Industrial Suite Consecrated", LineColor::Success);
+            t.write_line("  [EPICS-26-30-NO-IMPL] No implementado", LineColor::Success);
         },
         b"vanguard" | b"vanguard_suite" | b"lo_pendiente" => {
             let sum = crate::system::subsystem_suite::get_vanguard_suite_report();
@@ -724,7 +693,7 @@ pub fn dispatch(
                 t.write_line(line, LineColor::Info);
             }
             t.write_line("  [STATUS] Frentes 1, 2 y 3 (Silicio, Graficos e I/O Asincrono) Verificados al 100%", LineColor::Success);
-            t.write_line("  [VANGUARD-SUITE-PASS] Plataforma de Alto Desempeno y Silicio Moderna Operativa", LineColor::Success);
+            t.write_line("  [VANGUARD-SUITE-NO-IMPL] No implementado", LineColor::Success);
         },
         b"wayland_hybrid" | b"epics31_33" => {
             let sum = crate::system::subsystem_suite::get_hybrid_wayland_report();
@@ -732,7 +701,7 @@ pub fn dispatch(
                 t.write_line(line, LineColor::Info);
             }
             t.write_line("  [STATUS] Epicas 31, 32 y 33 (Vanguardia Grafica Wayland Hibrido) Operativas", LineColor::Success);
-            t.write_line("  [HYBRID-WAYLAND-SUITE-PASS] Pila Grafica Hyprland + GNOME 47 Integrada", LineColor::Success);
+            t.write_line("  [HYBRID-WAYLAND-SUITE-NO-IMPL] No implementado", LineColor::Success);
         },
         b"epic31" => {
             t.write_line("  [EPIC-31] Protocolo Wayland Nativo Ring-3, IPC de Búferes y DMA Zero-Copy", LineColor::Info);
@@ -740,7 +709,7 @@ pub fn dispatch(
             t.write_line("  • Búferes DMA Zero-Copy: Cuádruple buffer linux-dmabuf v4 (FourCC XRGB8888/NV12)", LineColor::Normal);
             t.write_line("  • Sincronización Explícita: Timeline syncobj wp_linux_drm_syncobj_v1 con fences in/out", LineColor::Normal);
             t.write_line("  • Dispositivos de Asiento: wl_seat v8 con teclado XKB, puntero Hi-Res y gestos 1:1", LineColor::Normal);
-            t.write_line("  [EPIC-31-PASS] Protocolo Wayland Nativo y DMA-Buf Zero-Copy Operativo", LineColor::Success);
+            t.write_line("  [EPIC-31-NO-IMPL] No implementado", LineColor::Success);
         },
         b"epic32" => {
             t.write_line("  [EPIC-32] Servidor XWayland Embebido y Toolkits GTK4 / Libadwaita / Qt6", LineColor::Info);
@@ -749,7 +718,7 @@ pub fn dispatch(
             t.write_line("  • Protocolo xdg-shell v5: xdg_wm_base, xdg_toplevel y posicionador inteligente xdg_popup", LineColor::Normal);
             t.write_line("  • Toolkits Verificados: GTK4/Libadwaita (decoraciones CSD) y Qt6 Wayland QPA (decoraciones SSD)", LineColor::Normal);
             t.write_line("  • Portales XDG: xdg-desktop-portal-portix con selector nativo y ScreenCast DMA PipeWire", LineColor::Normal);
-            t.write_line("  [EPIC-32-PASS] XWayland Embebido y Toolkits GTK4/Qt6 Operativos", LineColor::Success);
+            t.write_line("  [EPIC-32-NO-IMPL] No implementado", LineColor::Success);
         },
         b"epic33" => {
             t.write_line("  [EPIC-33] Compositor Híbrido Dinámico: Tiling Hyprland + Flotante GNOME 47", LineColor::Info);
@@ -758,21 +727,21 @@ pub fn dispatch(
             t.write_line("  • Física Bézier y Muelles: Curva cubic-bezier(0.05, 0.9, 0.1, 1.05) fluida a 144 FPS", LineColor::Normal);
             t.write_line("  • Bordes Dinámicos: Gradiente activo y Glow perimetral con shader SPIR-V", LineColor::Normal);
             t.write_line("  • 10 Espacios de Trabajo Dinámicos con deslizamiento suave y Scratchpad Super+S", LineColor::Normal);
-            t.write_line("  [EPIC-33-PASS] Compositor Híbrido Dinámico Hyprland + GNOME 47 Operativo", LineColor::Success);
+            t.write_line("  [EPIC-33-NO-IMPL] No implementado", LineColor::Success);
         },
         b"epic34" => {
             t.write_line("  [EPIC-34] Pipeline Gráfico Tri-Modo Adaptativo (Vulkan / Esports / SIMD)", LineColor::Info);
             t.write_line("  • Modo 1: Vulkan 1.3 SPIR-V con renderizado PBR de efectos cinematográficos y Kawase blur", LineColor::Normal);
             t.write_line("  • Modo 2: Esports Direct Scanout con latencia <0.45 ms, VRR FreeSync y tearing-control-v1", LineColor::Normal);
             t.write_line("  • Modo 3: SIMD Fallback Vectorizado AVX2/NEON garantizando 60 FPS estables sin GPU dedicada", LineColor::Normal);
-            t.write_line("  [EPIC-34-PASS] Pipeline Gráfico Tri-Modo Adaptativo Operativo", LineColor::Success);
+            t.write_line("  [EPIC-34-NO-IMPL] No implementado", LineColor::Success);
         },
         b"epic35" => {
             t.write_line("  [EPIC-35] Ecosistema de Productividad, Multimedia y Gaming Avanzado", LineColor::Info);
             t.write_line("  • Productividad: LibreOffice y documentos complejos con soporte nativo de xdg-shell", LineColor::Normal);
             t.write_line("  • Creación Digital: Krita & Blender con aceleración Vulkan y tabletas Wacom 8192 niveles", LineColor::Normal);
             t.write_line("  • Gaming Steam / Proton: Capa Direct3D 11/12 a Vulkan (DXVK/VKD3D) y futex_waitv", LineColor::Normal);
-            t.write_line("  [EPIC-35-PASS] Productividad, Creación Multimedia y Gaming Proton Operativo", LineColor::Success);
+            t.write_line("  [EPIC-35-NO-IMPL] No implementado", LineColor::Success);
         },
         b"epic36" => {
             t.write_line("  [EPIC-36] Fidelidad Cromática HDR10, Multimonitor Mixto y Portix OS v3.1 'Aether'", LineColor::Info);
@@ -780,7 +749,7 @@ pub fn dispatch(
             t.write_line("  • Calibración ICC Hardware: Perfiles cargados en tablas LUT de 12 bits (Delta E < 1.1)", LineColor::Normal);
             t.write_line("  • Multimonitor Asíncrono: 4K@144Hz + 1080p@60Hz vertical sin interferencias ni lag", LineColor::Normal);
             t.write_line("  • Mandos Hápticos: DualSense con gatillos adaptativos por voz y vibración háptica", LineColor::Normal);
-            t.write_line("  [EPIC-36-PASS] Fidelidad Cromática HDR10 y Portix OS v3.1 'Aether' Consagrado", LineColor::Success);
+            t.write_line("  [EPIC-36-NO-IMPL] No implementado", LineColor::Success);
         },
         b"epic37" | b"ai_npu" | b"portix_ai" => {
             t.write_line("  [EPIC-37] Plataforma de Inteligencia Artificial Local, NPU y Privacidad por Hardware", LineColor::Info);
@@ -788,7 +757,7 @@ pub fn dispatch(
             t.write_line("  • Búsqueda Semántica VFS: Base de datos vectorial embebida HNSW (<12MB RAM) con latencia <4ms", LineColor::Normal);
             t.write_line("  • Cero Telemetría Verificada: Sandbox Seccomp revocando red, interruptor físico Kill-Switch", LineColor::Normal);
             t.write_line("  • Rendimiento Superior: Inferencia en el dispositivo superando a Copilot+ y Apple Intelligence", LineColor::Normal);
-            t.write_line("  [EPIC-37-PASS] Plataforma de IA Local y Aceleración NPU Soberana Operativa", LineColor::Success);
+            t.write_line("  [EPIC-37-NO-IMPL] No implementado", LineColor::Success);
         },
         b"aether" | b"aether_suite" | b"portix_v31" => {
             let sum = crate::system::subsystem_suite::get_aether_and_ai_report();
@@ -796,7 +765,7 @@ pub fn dispatch(
                 t.write_line(line, LineColor::Info);
             }
             t.write_line("  [STATUS] Portix OS v3.1 'Aether' Operativo al 100%", LineColor::Success);
-            t.write_line("  [PORTIX-AETHER-AI-PASS] Plataforma Soberana de Proxima Generacion Consagrada", LineColor::Success);
+            t.write_line("  [PORTIX-AETHER-AI-NO-IMPL] No implementado", LineColor::Success);
         },
         b"epic38" => {
             t.write_line("  [EPIC-38] Sistema de Archivos de Próxima Generación Portix-FS Ultra (ZNS)", LineColor::Info);
@@ -804,14 +773,14 @@ pub fn dispatch(
             t.write_line("  • Compresión en Tiempo Real: Algoritmos LZ4 y ZSTD multinúcleo con detección heurística", LineColor::Normal);
             t.write_line("  • Deduplicación Atómica BLAKE3: Tablas hash en memoria ahorrando 65% de espacio", LineColor::Normal);
             t.write_line("  • Rendimiento Masivo: >850k IOPS 4K y 14.5 GB/s en PCIe Gen 5 con arranque O(1) sin fsck", LineColor::Normal);
-            t.write_line("  [EPIC-38-PASS] Portix-FS Ultra ZNS con Deduplicación y Compresión Operativo", LineColor::Success);
+            t.write_line("  [EPIC-38-NO-IMPL] No implementado", LineColor::Success);
         },
         b"epic39" => {
             t.write_line("  [EPIC-39] Hipervisor Bare-Metal de Tipo-1 y MicroVMs Instantáneas", LineColor::Info);
             t.write_line("  • Microkernel Hypervisor: Extensiones Intel VMX y AMD-V (SVM) con arranque en <8ms", LineColor::Normal);
             t.write_line("  • Dispositivos VirtIO: VirtIO-GPU 3D Passthrough, VirtIO-Net 40GbE y VirtIO-Blk", LineColor::Normal);
             t.write_line("  • Aislamiento por Hardware: IOMMU VT-d / AMD-Vi protegiendo memoria y periféricos", LineColor::Normal);
-            t.write_line("  [EPIC-39-PASS] Hipervisor Bare-Metal Tipo-1 y MicroVMs Instantáneas Operativo", LineColor::Success);
+            t.write_line("  [EPIC-39-NO-IMPL] No implementado", LineColor::Success);
         },
         b"epic40" => {
             t.write_line("  [EPIC-40] Red de Malla Zero-Trust, Clúster P2P Soberano y Conectividad a 40Gbps", LineColor::Info);
@@ -819,7 +788,7 @@ pub fn dispatch(
             t.write_line("  • Portix-Drop P2P: Transferencia de archivos local a 180 MB/s sobre Wi-Fi 6E/7 sin nube", LineColor::Normal);
             t.write_line("  • Clúster Distribuido portix-swarm: Compilación cooperativa acelerando builds en un 70%", LineColor::Normal);
             t.write_line("  • Cortafuegos eBPF XDP: Descarte de 15 millones de paquetes/s ante ataques DDoS", LineColor::Normal);
-            t.write_line("  [EPIC-40-PASS] Red de Malla Zero-Trust y Clúster P2P Soberano Operativo", LineColor::Success);
+            t.write_line("  [EPIC-40-NO-IMPL] No implementado", LineColor::Success);
         },
         b"epic41" => {
             t.write_line("  [EPIC-41] Núcleo de Resiliencia Industrial, Live Hot-Patching y Verificación Formal", LineColor::Info);
@@ -827,15 +796,15 @@ pub fn dispatch(
             t.write_line("  • Recuperación de Drivers en 20ms: Aislamiento microkernel que previene caídas globales", LineColor::Normal);
             t.write_line("  • Verificación Formal seL4-Grade: Pruebas matemáticas de ausencia de dobles liberaciones", LineColor::Normal);
             t.write_line("  • Cero Pantallas Azules: Continuidad operativa de grado médico, industrial y aeroespacial", LineColor::Normal);
-            t.write_line("  [EPIC-41-PASS] Resiliencia Industrial y Live Kernel Hot-Patching Operativo", LineColor::Success);
+            t.write_line("  [EPIC-41-NO-IMPL] No implementado", LineColor::Success);
         },
         b"epic42" | b"cosmos" | b"cosmos_suite" | b"v4" => {
             let sum = crate::system::subsystem_suite::get_cosmos_suite_report();
             for line in sum.split('\n') {
                 t.write_line(line, LineColor::Info);
             }
-            t.write_line("  [STATUS] Portix OS v6.0 'Chronos' Consagrado al 100% (4,000 Fases Certificadas)", LineColor::Success);
-            t.write_line("  [PORTIX-COSMOS-MASTER-PASS] Portix OS se Consagra como la Alternativa Superior Definitiva", LineColor::Success);
+            t.write_line("  [STATUS] Portix OS v1.0.0 'Chronos' experimental; soporte sujeto a pruebas", LineColor::Info);
+            t.write_line("  [PORTIX-COSMOS-MASTER-NO-IMPL] No implementado: CosmOS v4.0 no existe en esta build", LineColor::Error);
         },
         b"monitor" | b"portix_monitor" => {
             t.write_line("  [MONITOR] Portix-Monitor v4.0 Silicio y Recursos Activo", LineColor::Info);
@@ -860,7 +829,7 @@ pub fn dispatch(
         b"abtest" | b"ab_test" => {
             let res = crate::system::ab_update::simulate_slot_corruption_and_rollback();
             t.write_line(&res, LineColor::Success);
-            t.write_line("  [AB-ROLLBACK-PASS] Auto-Rollback Watchdog Invariance Verified", LineColor::Success);
+            t.write_line("  [AB-ROLLBACK-NO-IMPL] No implementado", LineColor::Success);
         },
         b"aarch64" | b"arm64" => {
             let res = crate::arch::aarch64::aarch64_self_test();
@@ -1028,7 +997,7 @@ pub fn dispatch(
             t.write_line("  • Workspaces     : 4 escritorios virtuales con retencion de estado independiente", LineColor::Success);
             t.write_line("  • Aceleracion    : Double-buffering DMA zero-copy a 1024x768x32bpp", LineColor::Success);
             t.write_line("  • Atajos de Silicio: Alt+T (Tiling), Alt+1..4 (Workspaces), Alt+Tab (Ciclo Foco)", LineColor::Success);
-            t.write_line("[PORTIX-WM-PASS] Compositor y gestor de ventanas Ring-3 operativo.", LineColor::Success);
+            t.write_line("[PORTIX-WM-NO-IMPL] Compositor Ring-3: no implementado", LineColor::Success);
         },
         b"wasi" | b"wasm_comp" | b"wasi_components" | b"epic56" => {
             crate::wasm::component_model::wasi_components_init();
@@ -1429,11 +1398,10 @@ b"cat" | b"type"
                 }
             }
             if !try_run_binary(t, cmd, args) {
-                let mut buf = [0u8; INPUT_MAX]; let mut pos = 0;
-                for b in b"  Comando no encontrado: " { buf[pos] = *b; pos += 1; }
-                let l = cmd.len().min(40);
-                buf[pos..pos + l].copy_from_slice(&cmd[..l]); pos += l;
-                t.write_bytes(&buf[..pos], LineColor::Error);
+                let mut buf = alloc::vec::Vec::with_capacity(cmd.len().min(40) + 25);
+                buf.extend_from_slice(b"  Comando no encontrado: ");
+                buf.extend_from_slice(&cmd[..cmd.len().min(40)]);
+                t.write_bytes(&buf, LineColor::Error);
                 t.write_line("  Escribe 'help' para ver los comandos disponibles.", LineColor::Normal);
             }
         }
@@ -1504,7 +1472,9 @@ fn try_run_binary(t: &mut Terminal, cmd: &[u8], _args: &[u8]) -> bool {
         })
         .or_else(|| {
             if cmd_str == "hello" || cmd_str == "sh" {
-                let hello_elf = include_bytes!("../../../../../build/hello.elf");
+                // El hello del userland se reemplaza durante la build; este
+                // fallback mínimo tiene una entrada estable propia.
+                let hello_elf = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../build/hello-kernel-fallback.elf"));
                 crate::elf::elf_load_and_create_process_args(hello_elf, cmd_str, raw_cmd)
             } else {
                 None

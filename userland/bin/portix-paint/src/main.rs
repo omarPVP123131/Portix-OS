@@ -30,6 +30,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     println!("    │          /_/_/  \\_\\_\\                  │");
     println!("    └────────────────────────────────────────┘");
 
-    println!("\n[PORTIX-PAINT-PASS] Lienzo vectorial y motor de renderizado iniciados correctamente.");
-    0
+    println!("[PORTIX-PAINT-NO-IMPL] No implementado: lienzo vectorial y motor de renderizado.");
+    1
 }

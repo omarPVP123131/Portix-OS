@@ -46,7 +46,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     }
 
     let mut header = [0u8; 2048];
-    let is_opened = if let Ok(mut f) = File::open(target, O_RDONLY) {
+    let _is_opened = if let Ok(f) = File::open(target, O_RDONLY) {
         let _ = f.read(&mut header);
         true
     } else {

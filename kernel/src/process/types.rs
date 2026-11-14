@@ -51,6 +51,7 @@ pub enum DeviceType {
     Zero,
     Urandom,
     Dsp,
+    Drm,
 }
 
 #[derive(Copy, Clone)]
@@ -102,6 +103,10 @@ pub enum ProcFileType {
     PipesStatus,
     SignalsStatus,
     SyscallTrace,
+    /// [T-023] /proc/sys/portix/traza: trazas serie voluminosas.
+    SerialTrace,
+    /// [T-023] 0 = /proc/sys; 1 = /proc/sys/portix.
+    SysDirectory(u8),
     AbiFreeze,
     Certification,
     ReleaseInfo,
@@ -364,16 +369,22 @@ pub struct Process {
     pub egid: u32,
     pub pgid: u64,
     pub sid: u64,
+    /// PTY de control: id + 1; 0 = ninguno. Se hereda en fork y sobrevive exec.
+    pub ctty: i32,
     pub umask: u32,
     pub sig_actions: [usize; 65],
     pub sig_flags: [u32; 65],
     pub sig_masks: [u64; 65],
+    /// Restorer proporcionado por rt_sigaction Linux; la ABI nativa usa 0.
+    pub sig_restorers: [usize; 65],
     /// [CICLO 48] Origen de la ultima emision de cada senal (para `siginfo_t`).
     pub sig_src: [SigOrigen; 65],
     /// [CICLO 48] Cola FIFO real de senales de tiempo real (32..=63): cada
     /// instancia conserva su origen; `sig_rt_n` es el numero de entradas.
     pub sig_rt_cola: [(u8, SigOrigen); SIG_RT_COLA_MAX],
     pub sig_rt_n: u8,
+    /// Bits 1..63: señales nativas. Bit 0: sólo conserva la máscara Linux de
+    /// la señal 64; no implica soporte para generar ni entregar esa señal.
     pub sig_blocked: u64,
     pub sig_pending: u64,
     /// [T-001/FIFO] `rt_sigsuspend` en curso: máscara previa que debe quedar
@@ -493,6 +504,13 @@ pub struct Process {
     /// [T-017] El hilo muere SOLO: su SIGKILL (puesto por `execve_desde_hilo`
     /// o por otro cierre ordenado del grupo) no debe arrastrar al grupo entero.
     pub salir_solo: bool,
+    /// Leader quiesces for secondary exec; ownership transfers, not exit.
+    pub exec_retirando: bool,
+    pub exec_estacionado: bool,
+    /// Irreversible retirement claim: scheduler must not reserve this slot.
+    pub retiro_reclamando: bool,
+    /// Unique token owning this group's in-flight exec transaction (zero = free).
+    pub exec_transaccion: u64,
 }
 
 pub const SIN_CPU: u8 = 0xFF;

@@ -98,7 +98,10 @@ def pasada(imagen, salida, plazo, traza=None):
             if traza is not None and traza.exists() and traza.stat().st_size > 128 * 1024 * 1024:
                 detalle = "traza IDE superó 128 MiB: arranque interrumpido por seguridad"
                 break
-            if traza is not None and not traza_activada and "[ INF ] HW" in serie:
+            # AtaBus::scan ocurre antes de HardwareInfo y demasiado pronto
+            # para habilitar QMP al recibir PIT. Activar tras el marcador de CPU,
+            # antes de que arranque la inicialización del hardware.
+            if traza is not None and not traza_activada and "[CPU] CR4=" in serie:
                 traza_activada = conmutar_estado_alternativo(r, True)
                 traza_activa = traza_activada
                 if not traza_activada:
@@ -116,7 +119,7 @@ def pasada(imagen, salida, plazo, traza=None):
             if r.proc.poll() is not None:
                 detalle = "QEMU terminó antes de llegar a init"
                 break
-            time.sleep(0.05)
+            time.sleep(0.001 if traza is not None else 0.05)
         else:
             detalle = f"plazo de {plazo:g} s agotado: {detalle}"
     except Exception as exc:

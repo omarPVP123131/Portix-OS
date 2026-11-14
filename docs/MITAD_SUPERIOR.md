@@ -1,5 +1,7 @@
 # Núcleo en la mitad superior — diseño, fases y verificación
 
+> Documento de diseño del ciclo 49. Las fases posteriores modificaron partes del mapa de memoria; para el estado vigente consulta `ARCHITECTURE.md`, el código y `TICKETS.md`.
+
 Documento de ingeniería del ciclo 49 (opción 1 aprobada por el usuario:
 "Trabajemos la opción 1 pero con ultra cuidado").
 

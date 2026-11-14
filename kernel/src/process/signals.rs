@@ -115,7 +115,9 @@ pub const SIGRETURN_TRAMPOLINE: u64 = 0x0000_0000_7FF0_0000;
 /// Marca de validación del frame de señales (evita restauraciones espurias).
 /// [CICLO 48] Banderas de sigaction y codigos de `si_code` (ABI Linux x86_64).
 pub const SA_SIGINFO: u64 = 0x4;
+pub const SA_RESTORER: u64 = 0x0400_0000;
 pub const SA_NODEFER: u64 = 0x4000_0000;
+pub const SA_RESETHAND: u64 = 0x8000_0000;
 pub const SI_USER: i32 = 0;
 pub const SI_KERNEL: i32 = 0x80;
 pub const SI_QUEUE: i32 = -1;
@@ -185,6 +187,16 @@ pub struct SigFrame {
 
 pub const SIGFRAME_SIZE: usize = core::mem::size_of::<SigFrame>();
 
+/// [Auditoria 12-11-2026] Cuántas señales se han entregado realmente a un
+/// manejador de usuario (no cuántas se han pedido). Lo publica /proc y lo usa
+/// el informe de señales para no afirmar "verificado" sin ninguna entrega.
+static SENALES_ENTREGADAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Señales entregadas a un manejador de usuario desde el arranque.
+pub fn senales_entregadas() -> u64 {
+    SENALES_ENTREGADAS.load(core::sync::atomic::Ordering::Relaxed)
+}
+
 impl SigFrame {
     pub const fn empty() -> Self {
         SigFrame {
@@ -224,6 +236,14 @@ pub fn default_action(sig: u32) -> DefaultAction {
         32..=63 => DefaultAction::Terminate,
         _ => DefaultAction::Ignore,
     }
+}
+
+/// Política común al detectar una señal que interrumpe una espera: no contar
+/// SIG_IGN ni la acción predeterminada ignorada. KILL y STOP son inmutables.
+fn disposicion_interrumpe(sig: u32, disp: usize) -> bool {
+    if sig == SIGKILL || sig == SIGSTOP { return true; }
+    if disp == SIG_IGN { return false; }
+    !(disp == SIG_DFL && matches!(default_action(sig), DefaultAction::Ignore | DefaultAction::Continue))
 }
 
 /// Nombre canónico POSIX para reportes de telemetría y `kill -l`.
@@ -326,8 +346,10 @@ fn setup_user_handler(
     handler: u64,
     sa_mask: u64,
     old_blocked: u64,
+    active_blocked: u64,
     saved_rax: Option<u64>,
     sa_flags: u64,
+    restorer: usize,
     fallo: Option<InfoFallo>,
 ) -> Result<bool, i32> {
     let f = frame_rsp as *mut u64;
@@ -348,11 +370,11 @@ fn setup_user_handler(
 
     // Distribución del bloque en el stack de usuario:
     //
-    //   slot      -> dirección de retorno del manejador (trampolín sigreturn)
+    //   slot      -> dirección de retorno (restorer Linux o trampolín Portix)
     //   frame_ptr -> inicio del SigFrame (slot + 8), alineado a 16 bytes
     //
     // El manejador arranca con RSP = slot, de modo que un `ret` salta al
-    // trampolín y deja RSP = frame_ptr, justo donde espera `rt_sigreturn`.
+    // retorno y deja RSP = frame_ptr, justo donde espera `rt_sigreturn`.
     // Además slot ≡ 8 (mod 16) satisface la convención de alineación de la ABI.
     // [CICLO 48] Con SA_SIGINFO se reserva ademas un `siginfo_t` (128 bytes,
     // alineado a 16) por ENCIMA del SigFrame, de modo que el `ret` del
@@ -415,8 +437,14 @@ fn setup_user_handler(
     unsafe {
         core::ptr::copy_nonoverlapping(src.as_ptr(), frame_ptr as *mut u8, SIGFRAME_SIZE);
     }
-    // Dirección de retorno del manejador -> trampolín de sigreturn
-    if !uwrite_u64(slot, SIGRETURN_TRAMPOLINE) {
+    // Linux puede proporcionar su propio restorer; la ABI nativa y las
+    // acciones sin restorer usan el trampolín Portix resuelto por #PF.
+    let retorno = if (sa_flags & SA_RESTORER) != 0 && restorer != 0 {
+        restorer as u64
+    } else {
+        SIGRETURN_TRAMPOLINE
+    };
+    if !uwrite_u64(slot, retorno) {
         return Err(-14);
     }
     // [b191] ucontext_t con gregs, cs/ss, err/trapno/cr2, máscara previa y bloque FXSAVE
@@ -497,14 +525,30 @@ fn setup_user_handler(
         );
     }
 
-    // Bloqueo temporal: señal actual + sa_mask + máscara previa
+    // Bloqueo temporal y disposición de una sola entrega: ambos se fijan
+    // ANTES de entrar en Ring 3, tanto desde syscalls como desde excepciones.
     {
         let guard = PROCESS_TABLE.lock();
         if let Some(p) = guard.current_process_ref() {
-            p.sig_blocked = handler_mask(sig, sa_mask, old_blocked, (sa_flags & SA_NODEFER) != 0);
+            // Con pselect/sigsuspend la máscara durante el manejador parte de
+            // la temporal; el frame conserva la anterior para sigreturn.
+            p.sig_blocked = handler_mask(sig, sa_mask, active_blocked, (sa_flags & SA_NODEFER) != 0);
+            // Linux sólo reemplaza el handler por SIG_DFL: flags, máscara y
+            // restorer permanecen consultables. No borrar un registro distinto
+            // que haya sustituido la acción mientras se preparaba el frame.
+            let i = sig as usize;
+            if sa_flags & SA_RESETHAND != 0 && p.sig_actions[i] == handler as usize
+                && p.sig_flags[i] as u64 == sa_flags && p.sig_masks[i] == sa_mask
+                && p.sig_restorers[i] == restorer
+            {
+                p.sig_actions[i] = SIG_DFL;
+            }
         }
     }
 
+    // [Auditoria 12-11-2026] Solo se cuenta cuando el frame ya está construido
+    // en el stack de usuario: eso es una entrega, no un intento.
+    SENALES_ENTREGADAS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     Ok(true)
 }
 
@@ -545,6 +589,16 @@ fn terminate_current(sig: u32, pid: u64) -> ! {
     super::scheduler::process_exit_trampoline()
 }
 
+fn restaurar_mascara_suspendida() {
+    let guard = PROCESS_TABLE.lock();
+    if let Some(p) = guard.current_process_ref() {
+        if p.sig_suspend_activo {
+            p.sig_blocked = p.sig_suspend_prev;
+            p.sig_suspend_activo = false;
+        }
+    }
+}
+
 /// Despacha todas las señales pendientes no bloqueadas del proceso en curso
 /// escribiendo directamente sobre el frame guardado en el stack de kernel.
 ///
@@ -564,6 +618,20 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
     let saved_cs = unsafe { core::ptr::read_unaligned((frame_rsp as *const u64).add(FRAME_CS / 8)) };
     if (saved_cs & 3) != 3 {
         return false;
+    }
+
+    // Cooperative exec retirement is not a signal and must not consume or
+    // overwrite a user signal. BKL serializes acknowledgement with cancellation.
+    {
+        let cur = unsafe { super::current_raw() };
+        let requested = !cur.is_null() && super::with_process(
+            crate::arch::percpu::pid_actual(), |p| p.exec_retirando).unwrap_or(false);
+        if requested {
+            let _retire = crate::arch::bkl::Guard::tomar();
+            if unsafe { (*cur).exec_retirando } && super::exec_retiro_permitido() {
+                super::scheduler::process_exit_trampoline();
+            }
+        }
     }
 
     let (pending, blocked) = {
@@ -587,6 +655,7 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
 
         if sig == SIGKILL {
             // SIGKILL nunca puede ser capturado, ignorado ni bloqueado.
+            restaurar_mascara_suspendida();
             let pid = current_process_pid();
             consume_signal(sig);
             stat_bump(2);
@@ -601,10 +670,11 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
 
         // [CICLO 48] Antes se pasaba `sig_flags` como mascara (SA_RESTART
         // bloqueaba SIGWINCH y SA_SIGINFO bloqueaba SIGINT dentro del manejador).
-        let (handler, sa_mask, sa_flags) = {
+        let (handler, sa_mask, sa_flags, restorer) = {
             let guard = PROCESS_TABLE.lock();
             match guard.current_process_ref() {
-                Some(p) => (p.sig_actions[sig as usize], p.sig_masks[sig as usize], p.sig_flags[sig as usize] as u64),
+                Some(p) => (p.sig_actions[sig as usize], p.sig_masks[sig as usize],
+                            p.sig_flags[sig as usize] as u64, p.sig_restorers[sig as usize]),
                 None => return action_taken,
             }
         };
@@ -619,6 +689,7 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
         if handler == SIG_DFL {
             match default_action(sig) {
                 DefaultAction::Stop => {
+                    restaurar_mascara_suspendida();
                     // [CONTROL DE TRABAJOS] Parada real (POSIX): el proceso queda
                     // `Stopped` con la señal registrada; su padre la recoge con
                     // `waitpid(WUNTRACED)` como (señal << 8) | 0x7f y sólo
@@ -644,6 +715,7 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
                     continue;
                 }
                 DefaultAction::Terminate | DefaultAction::CoreDump => {
+                    restaurar_mascara_suspendida();
                     let pid = current_process_pid();
                     consume_signal(sig);
                     stat_bump(2);
@@ -661,17 +733,19 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
         }
 
         // Manejador de usuario registrado
-        let old_blocked = {
+        let (old_blocked, active_blocked) = {
             let guard = PROCESS_TABLE.lock();
             match guard.current_process_ref() {
-                // [T-001/FIFO] Dentro de `rt_sigsuspend` la máscara vigente es la
-                // temporal: el manejador debe devolver la PREVIA (POSIX).
-                Some(p) if p.sig_suspend_activo => { p.sig_suspend_activo = false; p.sig_suspend_prev }
-                Some(p) => p.sig_blocked,
-                None => 0,
+                // Dentro de `rt_sigsuspend`/pselect la máscara vigente es la
+                // temporal; sigreturn tiene que restaurar la PREVIA.
+                Some(p) if p.sig_suspend_activo => {
+                    p.sig_suspend_activo = false; (p.sig_suspend_prev, p.sig_blocked)
+                }
+                Some(p) => (p.sig_blocked, p.sig_blocked),
+                None => (0, 0),
             }
         };
-        match setup_user_handler(frame_rsp, sig, handler as u64, sa_mask, old_blocked, saved_rax, sa_flags, None) {
+        match setup_user_handler(frame_rsp, sig, handler as u64, sa_mask, old_blocked, active_blocked, saved_rax, sa_flags, restorer, None) {
             Ok(true) => {
                 consume_signal(sig);
                 stat_bump(0);
@@ -802,6 +876,17 @@ pub fn raise_for_pid_res(pid: u64, sig: u32, code: i32, value: u64) -> i32 {
                 } else if sig == SIGKILL && (*proc).state == ProcessState::Stopped {
                     (*proc).state = ProcessState::Ready; // un detenido también debe poder morir
                 }
+                let inmutable = sig == SIGKILL || sig == SIGSTOP;
+                let desbloqueada = inmutable || (*proc).sig_blocked & (1u64 << sig) == 0;
+                let interrumpe = disposicion_interrumpe(sig, (*proc).sig_actions[sig as usize]);
+                // [T-006] Durante sigsuspend o la espera poll/ppoll, una señal
+                // ignorada y desbloqueada no debe llenar la FIFO RT mientras se
+                // espera otro evento. SIGCONT ya aplicó su acción arriba. Si
+                // está bloqueada se conserva para sigtimedwait; no cambiar aquí
+                // la política general de señales fuera de estas esperas.
+                if (*proc).sig_suspend_activo && desbloqueada && !interrumpe {
+                    return 0;
+                }
                 let origen = super::types::SigOrigen { pid: emisor, uid: 0, code, value };
                 if sig >= 32 {
                     let n = (*proc).sig_rt_n as usize;
@@ -811,6 +896,15 @@ pub fn raise_for_pid_res(pid: u64, sig: u32, code: i32, value: u64) -> i32 {
                 }
                 (*proc).sig_pending |= 1u64 << sig;
                 (*proc).sig_src[sig as usize] = origen;
+                // `sigsuspend` (y la espera poll/ppoll) puede ceder la CPU con
+                // sleep_until=0. Una señal entregable lo despierta; las señales
+                // bloqueadas/ignoradas no interrumpen.
+                // La tabla está bloqueada y el planificador respeta en_cpu.
+                if (*proc).sig_suspend_activo && (*proc).state == ProcessState::Blocked &&
+                    desbloqueada && interrumpe &&
+                    (*proc).pid != crate::arch::percpu::pid_actual() {
+                    (*proc).state = ProcessState::Ready;
+                }
                 // Un SIGKILL externo dirigido al líder que ya hizo exit(2)
                 // debe despertar su espera en Ring 0 y conservar la semántica
                 // fatal de la señal; no es el SIGKILL interno de cierre.
@@ -971,10 +1065,11 @@ pub fn deliver_from_exception(
         core::ptr::write_unaligned(f.add(FRAME_R15 / 8), r15);
     }
 
-    let (handler, sa_mask, old_blocked, sa_flags) = {
+    let (handler, sa_mask, old_blocked, sa_flags, restorer) = {
         let guard = PROCESS_TABLE.lock();
         match guard.current_process_ref() {
-            Some(p) => (p.sig_actions[sig as usize], p.sig_masks[sig as usize], p.sig_blocked, p.sig_flags[sig as usize] as u64),
+            Some(p) => (p.sig_actions[sig as usize], p.sig_masks[sig as usize], p.sig_blocked,
+                        p.sig_flags[sig as usize] as u64, p.sig_restorers[sig as usize]),
             None => return false,
         }
     };
@@ -988,7 +1083,7 @@ pub fn deliver_from_exception(
         return false; // SIG_DFL -> el llamador aplica la acción por defecto
     }
 
-    match setup_user_handler(frame_rsp, sig, handler as u64, sa_mask, old_blocked, Some(rax), sa_flags, Some(fallo)) {
+    match setup_user_handler(frame_rsp, sig, handler as u64, sa_mask, old_blocked, old_blocked, Some(rax), sa_flags, restorer, Some(fallo)) {
         Ok(true) => {
             consume_signal(sig);
             stat_bump(0);
@@ -1117,19 +1212,22 @@ pub fn current_sig_pending() -> u64 {
 /// (p. ej. el SIGCHLD que recibe rustc cuando termina el enlazador) y devolvía
 /// 0 bytes: EOF falso con escritores vivos; el hilo ctrl-c de rustc moría con
 /// "Critical system error while waiting for Ctrl-C". SIGKILL/SIGSTOP siempre cuentan.
-pub fn senal_interrumpe() -> bool {
+pub fn senal_interrumpe() -> bool { senal_interrumpe_fuera_de(0) }
+
+/// Como `senal_interrumpe`, salvo las señales que una espera consume por sí
+/// misma. SIGKILL/SIGSTOP se consideran siempre, incluso si aparecen en ese
+/// conjunto: nunca se bloquean ni pueden consumirse mediante sigtimedwait.
+pub fn senal_interrumpe_fuera_de(excluir: u64) -> bool {
     let guard = PROCESS_TABLE.lock();
     let p = match guard.current_process_ref() { Some(p) => p, None => return false };
-    let mut set = p.sig_pending & !p.sig_blocked;
+    let mut set = p.sig_pending & !p.sig_blocked & !excluir;
     set |= p.sig_pending & ((1u64 << SIGKILL) | (1u64 << SIGSTOP));
     while set != 0 {
         let sig = set.trailing_zeros();
         set &= !(1u64 << sig);
         if sig as usize >= NSIG { continue; }
         let disp = p.sig_actions[sig as usize];
-        if disp == SIG_IGN { continue; }
-        if disp == SIG_DFL && matches!(default_action(sig), DefaultAction::Ignore) { continue; }
-        return true;
+        if disposicion_interrumpe(sig, disp) { return true; }
     }
     false
 }
@@ -1217,22 +1315,33 @@ pub fn sigpending() -> Result<u64, i32> {
     Ok(cur.sig_pending & cur.sig_blocked)
 }
 
-/// Registra/consulta la disposición de una señal.
-/// Devuelve `(handler, flags, mask)` previos.
+/// Registra/consulta la disposición de una señal por la ABI nativa.
+/// Una acción nativa no suministra restorer, por lo que usa el trampolín Portix.
 pub fn sigaction(signum: i32, act: Option<(usize, u32, u64)>) -> Result<(usize, u32, u64), i32> {
+    let act = act.map(|(handler, flags, mask)| (handler, flags, mask, 0));
+    sigaction_con_restorer(signum, act).map(|(handler, flags, mask, _)| (handler, flags, mask))
+}
+
+/// Disposición compartida con el adaptador Linux. La máscara ya está en la
+/// representación interna; el restorer se conserva también para consulta y fork.
+pub fn sigaction_con_restorer(signum: i32, act: Option<(usize, u32, u64, usize)>)
+    -> Result<(usize, u32, u64, usize), i32>
+{
     if signum <= 0 || signum > 63 {
-        return Err(-22); // -EINVAL
+        return Err(-22); // -EINVAL; entrega de señal 64 aún no implementada
     }
-    if signum == SIGKILL as i32 || signum == SIGSTOP as i32 {
-        return Err(-22); // SIGKILL y SIGSTOP no pueden capturarse ni ignorarse
+    if act.is_some() && (signum == SIGKILL as i32 || signum == SIGSTOP as i32) {
+        return Err(-22); // se permite consultar, pero no cambiar su disposición
     }
     let guard = PROCESS_TABLE.lock();
     let cur = guard.current_process_ref().ok_or(-3)?;
-    let old = (cur.sig_actions[signum as usize], cur.sig_flags[signum as usize], cur.sig_masks[signum as usize]);
-    if let Some((handler, flags, mask)) = act {
-        cur.sig_actions[signum as usize] = handler;
-        cur.sig_flags[signum as usize] = flags;
-        cur.sig_masks[signum as usize] = mask & !((1u64 << SIGKILL) | (1u64 << SIGSTOP));
+    let i = signum as usize;
+    let old = (cur.sig_actions[i], cur.sig_flags[i], cur.sig_masks[i], cur.sig_restorers[i]);
+    if let Some((handler, flags, mask, restorer)) = act {
+        cur.sig_actions[i] = handler;
+        cur.sig_flags[i] = flags;
+        cur.sig_masks[i] = mask & !((1u64 << SIGKILL) | (1u64 << SIGSTOP));
+        cur.sig_restorers[i] = restorer;
     }
     Ok(old)
 }
@@ -1334,7 +1443,14 @@ pub fn get_signals_report() -> String {
         out.push_str(&format!("    {:2} {:<10} {}\n", s, signal_name(s), act));
     }
 
-    out.push_str("\n[EPIC-58-PASS] Entrega de senales con salvaguarda y restauracion de contexto verificada.\n");
+    // [Auditoria 12-11-2026] El informe listaba la tabla de senales y aprobaba
+    // siempre. Ahora el PASS exige que se haya entregado alguna de verdad.
+    let entregadas = crate::process::signals::senales_entregadas();
+    if entregadas > 0 {
+        out.push_str(&format!("\n[SIGNALS-OPERATIVO] {} señales entregadas con salvaguarda y restauración de contexto.\n", entregadas));
+    } else {
+        out.push_str("\n[SIGNALS-SIN-ENTREGA] La tabla está compilada pero no se ha entregado ninguna señal todavía.\n");
+    }
     out
 }
 

@@ -191,6 +191,12 @@ impl KeyboardState {
         let hi = SHIFTED[idx];
         if lo == 0 { return 0; }
 
+        // Ctrl+letra produce los códigos C0 estándar (Ctrl+C → ETX). Esta
+        // ruta PS/2 no pasa por la disciplina ^C de la TTY serie.
+        if self.ctrl() && lo.is_ascii_alphabetic() {
+            return lo & 0x1f;
+        }
+
         if lo.is_ascii_alphabetic() {
             if up { hi } else { lo }
         } else {

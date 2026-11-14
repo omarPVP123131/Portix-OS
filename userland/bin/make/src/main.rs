@@ -255,7 +255,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         }
     }
 
-    let mut file = match File::open(&makefile_path, O_RDONLY) {
+    let file = match File::open(&makefile_path, O_RDONLY) {
         Ok(f) => f,
         Err(_) => {
             println!("make: *** Error opening '{}'.  Stop.", makefile_path);

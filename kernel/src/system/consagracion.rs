@@ -339,7 +339,10 @@ pub fn run_certification() -> (u32, u32) {
     if !skipped(4) {
 
         let nvme = crate::drivers::storage::nvme::GLOBAL_NVME.lock().generate_telemetry();
-        let nvme_ok = nvme.contains("EPIC-49-PASS");
+        // [Auditoria 12-11-2026] Antes: nvme.contains(banner EPIC-49). Eso es
+        // circular (aprueba si el informe de al lado dice PASS). Ahora se mira
+        // el estado del controlador.
+        let nvme_ok = nvme.contains("[NVME-OPERATIVO]");
         push_check(&mut c, "Almacenamiento", "Controlador NVMe bare-metal con colas DMA",
             if nvme_ok { CheckState::Pass } else { CheckState::Warn },
             if nvme_ok { "colas SQ/CQ y descriptores PRP operativos" } else { "dispositivo no presente; ruta ATA activa" });
@@ -384,32 +387,38 @@ pub fn run_certification() -> (u32, u32) {
     // ── 8. Señales POSIX (Épica 58) ─────────────────────────────────────────
     if !skipped(8) {
 
-        let rep = crate::process::signals::get_signals_report();
-        let ok = rep.contains("EPIC-58-PASS") || rep.contains("SIGNALS-POSIX-PASS");
+        // [Auditoria 12-11-2026] Antes bastaba con que el informe contuviera la
+        // cadena. Ahora exige entregas reales contadas en la entrega.
+        let entregadas = crate::process::signals::senales_entregadas();
+        let ok = entregadas > 0;
         push_check(&mut c, "Procesos", "Subsistema de senales POSIX con entrega real de contexto",
             if ok { CheckState::Pass } else { CheckState::Fail },
-            if ok { "SigFrame, trampolin de sigreturn y acciones por defecto operativos" } else { "reporte de senales incompleto" });
+            &format!("{} señales entregadas a manejador de usuario", entregadas));
     }
 
     // ── 9. Tuberías POSIX (Épica 54) ────────────────────────────────────────
     if !skipped(9) {
 
-        let rep = crate::process::get_pipes_report();
-        let ok = rep.contains("EPIC-54-PASS") || rep.contains("4096");
+        // [Auditoria 12-11-2026] "|| contains(\"4096\")" aprobaba con que el
+        // texto mencionara el tamaño del búfer, hubiera o no tuberías.
+        let (tuberias_en_uso, _, _) = crate::process::pipe_stats();
+        let ok = tuberias_en_uso > 0;
         push_check(&mut c, "Procesos", "Tuberias anonimas con bufer circular de 4096 B",
             if ok { CheckState::Pass } else { CheckState::Fail },
-            if ok { "bufer de 4 KiB, EOF/EPIPE y dup2/dup3 verificados" } else { "reporte de tuberias incompleto" });
+            &format!("{} tubería(s) abiertas ahora", tuberias_en_uso));
     }
 
     // ── 10. Suite de desarrollo (Épica 59) ──────────────────────────────────
     if !skipped(10) {
 
-        let rep = crate::system::devsuite::get_devsuite_report();
-        let ok = rep.contains("[EPIC-59-PASS]");
+        // [Auditoria 12-11-2026] Se elimina la dependencia del texto del informe:
+        // el criterio es que el TSC esté calibrado y haya muestras del profiler.
         let tsc = crate::system::devsuite::tsc_mhz();
+        let muestras = crate::system::devsuite::muestras_profiler();
+        let ok = tsc > 0 && muestras > 0;
         push_check(&mut c, "Depuracion", "Suite de desarrollo: trazador TSC y profiler de silicio",
             if ok && tsc > 0 { CheckState::Pass } else { CheckState::Fail },
-            &format!("TSC={} MHz, trazador y profiler en linea", tsc));
+            &format!("TSC={} MHz, {} muestras de profiler", tsc, muestras));
     }
 
     // ── 11. Compositor grafico en Ring 3 (Épica 55) ─────────────────────────
@@ -551,7 +560,7 @@ pub fn get_abi_report() -> String {
         out.push_str("    Detalle completo              : comando 'abi' / nodo /proc/abi\n");
     }
 
-    out.push_str("\n[EPIC-60-PASS] ABI multi-arquitectura congelada y verificada.\n");
+    out.push_str("\n[CONSAGRACION-OPERATIVA] ABI multi-arquitectura congelada y verificada.\n");
     out
 }
 
@@ -599,7 +608,7 @@ pub fn get_certification_report() -> String {
     out.push_str("    Estado reproducible         : misma huella ABI en cada arranque\n");
 
     if failed_now == 0 {
-        out.push_str("\n[EPIC-60-PASS] Estabilidad bare-metal certificada sin fallos.\n");
+        out.push_str("\n[CONSAGRACION-OPERATIVA] Estabilidad bare-metal certificada sin fallos.\n");
     } else {
         out.push_str("\n[EPIC-60-WARN] Certificacion con avisos o fallos pendientes.\n");
     }

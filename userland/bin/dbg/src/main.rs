@@ -35,7 +35,7 @@ use portix_rt::{
         PTRACE_CONT, PTRACE_SINGLESTEP, PTRACE_SETREGS,
         PTRACE_GETREGS, PTRACE_ATTACH, PTRACE_DETACH,
         PTRACE_SETWATCHPOINT, PTRACE_CLEARWATCHPOINTS, PTRACE_GETWATCHPOINTS,
-        watch_cfg, dr7_len_code, DR7_RW_WRITE, DR7_RW_RW, DR7_RW_EXEC,
+        watch_cfg, DR7_RW_WRITE, DR7_RW_RW, DR7_RW_EXEC,
         PTRACE_SETBPCOND, PTRACE_GETBPCOND, PTRACE_CLEARBPCOND, PTRACE_SETBPCIGNORE,
         PTRACE_SETBPCOND2, BpCond2, PTRACE_SETBPCONDN, BpCondN, CondClause,
         PTRACE_GETTRAPINFO, TrapInfo, repartir_vigilancia,
@@ -642,7 +642,9 @@ fn cmd_buftest(programa: &str) -> i32 {
     let ok_a = golpes.len() >= 2 && ranuras_distintas >= 2 && atribuidos_bien && activas.len() == trozos.len();
 
     // ── Fase B: sólo la mitad alta del búfer: la mitad baja debe callar ─────
+    println!("[SESSION-COND-FASE] arrancando fase B (condicion VERDADERA)");
     let hijo_b = match lanzar_trazado(programa, &mut st) { Some(h) => h, None => return 1 };
+    println!("[SESSION-COND-FASE] fase B: objetivo lanzado y detenido en execve (pid={})", hijo_b);
     let bajo_tocado: Vec<u64> = golpes.iter().filter(|g| g.1 < TAM / 2).map(|g| g.1).collect();
     for (a, l) in trozos.iter().filter(|(a, _)| *a >= marco + TAM / 2) {
         if sys_ptrace(PTRACE_SETWATCHPOINT, hijo_b as i64, *a as usize, watch_cfg(*l, DR7_RW_WRITE)) < 0 { return 1; }
@@ -1543,7 +1545,9 @@ fn cmd_wcondtest(programa: &str) -> i32 {
     }
 
     // ── Fase B: condición verdadera + condición encadenada ──────────────────
+    println!("[SESSION-COND-FASE] arrancando fase B (condicion VERDADERA)");
     let hijo_b = match lanzar_trazado(programa, &mut st) { Some(h) => h, None => return 1 };
+    println!("[SESSION-COND-FASE] fase B: objetivo lanzado y detenido en execve (pid={})", hijo_b);
     let pid_b = hijo_b;
     // (1) el watchpoint con la condición verdadera: rax == PID del objetivo
     if !armar_watch_cond(hijo_b, dato, CREG_RAX, COP_EQ, pid_b) {
@@ -1560,7 +1564,10 @@ fn cmd_wcondtest(programa: &str) -> i32 {
     }
     println!("[SESSION-WCOND-CHAIN] dos condiciones activas a la vez: watchpoint 0x{:016x} (rax == {:#x}, verdadera)", dato, pid_b);
     println!("                        y punto de parada de ejecución 0x{:016x} (rsp == 0, falsa)", main);
-    if sys_ptrace(PTRACE_CONT, hijo_b as i64, 0, 0) < 0 { return 1; }
+    if sys_ptrace(PTRACE_CONT, hijo_b as i64, 0, 0) < 0 {
+        println!("[SESSION-FAIL] fase B: PTRACE_CONT rechazado");
+        return 1;
+    }
     let r_b = waitpid(hijo_b as i32, &mut st, WUNTRACED);
     let st_b = st;
     if !(r_b == hijo_b as i64 && wifstopped(st_b)) {
@@ -1791,7 +1798,9 @@ fn cmd_rangetest(programa: &str) -> i32 {
     let _ = waitpid(hijo_a as i32, &mut st, 0);
 
     // ── Fase B: conjunción FALSA (segunda cláusula imposible) ───────────────
+    println!("[SESSION-COND-FASE] arrancando fase B (condicion VERDADERA)");
     let hijo_b = match lanzar_trazado(programa, &mut st) { Some(h) => h, None => return 1 };
+    println!("[SESSION-COND-FASE] fase B: objetivo lanzado y detenido en execve (pid={})", hijo_b);
     if sys_ptrace(PTRACE_SETWATCHPOINT, hijo_b as i64, dir_bp as usize, watch_cfg(1, DR7_RW_EXEC)) < 0 {
         return 1;
     }
@@ -1801,7 +1810,10 @@ fn cmd_rangetest(programa: &str) -> i32 {
     }
     println!("[SESSION-RANGE-ARMED] conjunción en 0x{:016x}: {} == {:#x} && {} == {:#x} (la 2ª imposible)",
              dir_bp, nombre_de_reg(reg0), v0, nombre_de_reg(reg1), v1.wrapping_add(0x1000));
-    if sys_ptrace(PTRACE_CONT, hijo_b as i64, 0, 0) < 0 { return 1; }
+    if sys_ptrace(PTRACE_CONT, hijo_b as i64, 0, 0) < 0 {
+        println!("[SESSION-FAIL] fase B: PTRACE_CONT rechazado");
+        return 1;
+    }
     let _ = waitpid(hijo_b as i32, &mut st, WUNTRACED);
     let st_b = st;
     let ok_falsa = wifexited(st_b);
@@ -2056,7 +2068,9 @@ fn cmd_ortest(programa: &str) -> i32 {
     let _ = waitpid(hijo_a as i32, &mut st, 0);
 
     // ── Fase B: conjunción de tres cláusulas en un grupo ───────────────────
+    println!("[SESSION-COND-FASE] arrancando fase B (condicion VERDADERA)");
     let hijo_b = match lanzar_trazado(programa, &mut st) { Some(h) => h, None => return 1 };
+    println!("[SESSION-COND-FASE] fase B: objetivo lanzado y detenido en execve (pid={})", hijo_b);
     if sys_ptrace(PTRACE_SETWATCHPOINT, hijo_b as i64, dir_bp as usize, watch_cfg(1, DR7_RW_EXEC)) < 0 { return 1; }
     let cl_tres = [
         CondClause { reg: reg0, op: COP_EQ, value: v0 },
@@ -2070,7 +2084,10 @@ fn cmd_ortest(programa: &str) -> i32 {
     }
     println!("[SESSION-OR-TRIPLE] 0x{:016x}: {} == {:#x} && {} == {:#x} && rsp >= {:#x}",
              dir_bp, nombre_de_reg(reg0), v0, nombre_de_reg(reg1), v1, PILA_BASE);
-    if sys_ptrace(PTRACE_CONT, hijo_b as i64, 0, 0) < 0 { return 1; }
+    if sys_ptrace(PTRACE_CONT, hijo_b as i64, 0, 0) < 0 {
+        println!("[SESSION-FAIL] fase B: PTRACE_CONT rechazado");
+        return 1;
+    }
     let (ok_tres, _venc_b) = esperar_parada_or("B-tres", hijo_b, &mut st, 15000);
     if let Some(x) = leer_condicion(hijo_b, dir_bp) {
         println!("[SESSION-OR-STATS] tres cláusulas: aciertos={} saltos={} condición={}", x.hits, x.skips, describir_condicion(&x));
@@ -2127,7 +2144,7 @@ fn cmd_ortest(programa: &str) -> i32 {
              marco, min, max, marco);
     if sys_ptrace(PTRACE_CONT, hijo_d as i64, 0, 0) < 0 { return 1; }
     let (primera, _venc_d) = esperar_parada_or("D-exacto", hijo_d, &mut st, 15000);
-    let st_d = st;
+    let _st_d = st;
     let mut regs_d = UserRegs::default();
     let _ = sys_ptrace(PTRACE_GETREGS, hijo_d as i64, 0, &mut regs_d as *mut UserRegs as usize);
     println!("[SESSION-OR-HIT-EXACT] el trazador despertó por la escritura en 0x{:016x} (antes filtrada): RIP=0x{:016x} <{}>",
@@ -2140,7 +2157,7 @@ fn cmd_ortest(programa: &str) -> i32 {
         if sys_ptrace(PTRACE_CONT, hijo_d as i64, 0, 0) == 0 {
             let (ok2, _venc_d2) = esperar_parada_or("D-tramo", hijo_d, &mut st, 15000);
             segunda = ok2;
-            let st_d2 = st;
+            let _st_d2 = st;
             let _ = sys_ptrace(PTRACE_GETREGS, hijo_d as i64, 0, &mut regs2 as *mut UserRegs as usize);
             println!("[SESSION-OR-HIT-RANGE] segunda parada: escritura DENTRO del tramo en 0x{:016x}: RIP=0x{:016x} <{}> (notificada={})",
                      marco + 8, regs2.rip, simbolizar(&syms, regs2.rip.wrapping_sub(1)).unwrap_or_else(|| String::from("?")), segunda);
@@ -2184,8 +2201,12 @@ fn lanzar_trazado(programa: &str, st: &mut i32) -> Option<u64> {
         return None;
     }
     if pid == 0 {
+        // [T-048] El hijo sale con `exit_group`, no con `sys_exit`. `sys_exit`
+        // termina SOLO el hilo llamador; el resto del grupo seguia vivo y el
+        // `waitpid` del trazador podia no recibir nunca la terminacion que
+        // esperaba: el ensayo moria mudo con codigo 1, sin linea [SESSION-FAIL].
         let code = hijo_trazado(programa);
-        portix_rt::syscall::sys_exit(code);
+        portix_rt::syscall::sys_exit_group(code);
     }
     let hijo = pid as u64;
     if !esperar_parada(hijo, st, "execve") {
@@ -2296,7 +2317,9 @@ fn cmd_condtest(programa: &str) -> i32 {
     let ok_skip = terminó;
 
     // ── Fase B: condición VERDADERA -> parada y notificación ────────────────
+    println!("[SESSION-COND-FASE] arrancando fase B (condicion VERDADERA)");
     let hijo_b = match lanzar_trazado(programa, &mut st) { Some(h) => h, None => return 1 };
+    println!("[SESSION-COND-FASE] fase B: objetivo lanzado y detenido en execve (pid={})", hijo_b);
     if sys_ptrace(PTRACE_SETWATCHPOINT, hijo_b as i64, bp_addr as usize,
                   watch_cfg(1, DR7_RW_EXEC)) < 0 {
         println!("[SESSION-FAIL] el kernel no aceptó el punto de parada de ejecución en 0x{:016x}", bp_addr);
@@ -2307,7 +2330,10 @@ fn cmd_condtest(programa: &str) -> i32 {
         return 1;
     }
     println!("[SESSION-COND-ARMED] DR de ejecución en 0x{:016x} con condición VERDADERA ({} == {:#x})", bp_addr, reg, valor);
-    if sys_ptrace(PTRACE_CONT, hijo_b as i64, 0, 0) < 0 { return 1; }
+    if sys_ptrace(PTRACE_CONT, hijo_b as i64, 0, 0) < 0 {
+        println!("[SESSION-FAIL] fase B: PTRACE_CONT rechazado");
+        return 1;
+    }
     let r_b = waitpid(hijo_b as i32, &mut st, WUNTRACED);
     let st_b = st;
     let detenido = r_b == hijo_b as i64 && wifstopped(st_b);
@@ -2354,8 +2380,12 @@ fn cmd_session(programa: &str, simbolo: &str, comandos: &str) -> i32 {
         return 1;
     }
     if pid == 0 {
+        // [T-048] El hijo sale con `exit_group`, no con `sys_exit`. `sys_exit`
+        // termina SOLO el hilo llamador; el resto del grupo seguia vivo y el
+        // `waitpid` del trazador podia no recibir nunca la terminacion que
+        // esperaba: el ensayo moria mudo con codigo 1, sin linea [SESSION-FAIL].
         let code = hijo_trazado(programa);
-        portix_rt::syscall::sys_exit(code);
+        portix_rt::syscall::sys_exit_group(code);
     }
     let hijo = pid as u64;
 

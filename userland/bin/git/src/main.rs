@@ -8,7 +8,7 @@ use alloc::vec::Vec;
 use alloc::format;
 use portix_rt::{
     println, print, File, O_RDONLY, O_WRONLY, O_CREAT, O_TRUNC,
-    mkdir, chdir, fs::Stat
+    mkdir, chdir
 };
 
 fn parse_args(argc: i32, argv: *const *const u8) -> Vec<String> {
@@ -101,14 +101,14 @@ fn to_hex(bytes: &[u8]) -> String {
 }
 
 fn read_file_string(path: &str) -> Option<String> {
-    let mut f = File::open(path, O_RDONLY).ok()?;
+    let f = File::open(path, O_RDONLY).ok()?;
     let mut buf = [0u8; 4096];
     let n = f.read(&mut buf).unwrap_or(0);
     core::str::from_utf8(&buf[..n]).ok().map(|s| s.to_string())
 }
 
 fn write_file_string(path: &str, content: &str) -> bool {
-    if let Ok(mut f) = File::open(path, O_WRONLY | O_CREAT | O_TRUNC) {
+    if let Ok(f) = File::open(path, O_WRONLY | O_CREAT | O_TRUNC) {
         let _ = f.write(content.as_bytes());
         true
     } else {

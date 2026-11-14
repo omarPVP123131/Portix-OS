@@ -481,6 +481,19 @@ static TLB_ACUSES: AtomicU64 = AtomicU64::new(0);
 /// para distinguir "tarde" de "nunca" (T-011: medir, no suponer).
 static TLB_TARDIOS: AtomicU64 = AtomicU64::new(0);
 static TLB_PEOR_US: AtomicU64 = AtomicU64::new(0);
+
+// Fault injection compiled only in the disposable TLB test image. The syscall
+// 499 arm is likewise cfg-gated and is absent from normal BIOS/UEFI builds.
+#[cfg(portix_tlb_fault_test)]
+static TLB_TEST_FALLAR_SIGUIENTE: AtomicBool = AtomicBool::new(false);
+#[cfg(portix_tlb_fault_test)]
+pub fn tlb_test_fallar_siguiente() {
+    TLB_TEST_FALLAR_SIGUIENTE.store(true, Ordering::SeqCst);
+}
+#[cfg(portix_tlb_fault_test)]
+pub fn tlb_test_fallo_pendiente() -> bool {
+    TLB_TEST_FALLAR_SIGUIENTE.load(Ordering::SeqCst)
+}
 pub fn tlb_estadisticas() -> (u64, u64, u64) {
     (TLB_ENVIADOS.load(Ordering::SeqCst), TLB_ACUSES.load(Ordering::SeqCst), TLB_SIN_ACUSE.load(Ordering::SeqCst))
 }
@@ -491,6 +504,8 @@ pub fn tlb_tardios() -> (u64, u64) { (TLB_TARDIOS.load(Ordering::SeqCst), TLB_PE
 /// AP incrementa `TLB_ACUSES` tras recargar CR3). Devuelve `true` si todos
 /// acusaron en 10 ms. Con un solo núcleo no hace nada y devuelve `true`.
 pub fn tlb_shootdown() -> bool {
+    #[cfg(portix_tlb_fault_test)]
+    if TLB_TEST_FALLAR_SIGUIENTE.swap(false, Ordering::SeqCst) { return false; }
     let aps = nucleos_en_linea().saturating_sub(1) as u64;
     if aps == 0 || !INICIALIZADO.load(Ordering::SeqCst) { return true; }
     let _g = TLB_LOCK.lock();
@@ -649,7 +664,20 @@ pub extern "C" fn ipi_handler_rust(vector: u32) {
                 }
                 crate::arch::idt::VECTOR_TEMPORIZADOR_LAPIC => {
                     // [E3b] Tick del temporizador LAPIC de este AP (no cuenta como IPI).
-                    n.ipi_recibidas.fetch_sub(1, Ordering::SeqCst);
+                    // [T-027] El temporal ya había incrementado `ipi_recibidas` al
+                    // entrar por el manejador común; aquí se deshace. `fetch_sub`
+                    // DESBORDA a u64::MAX si el contador está a 0 (el AP lleva
+                    // ticks de sobra sin IPIs), y entonces `/proc/smp` publica un
+                    // `FALLO` que no es del temporizador ni de la IPI: la prueba
+                    // `T-025: ninguna IPI sin respuesta` fallaba por esto. Se
+                    // satura en 0, que es lo que el contador significa.
+                    let mut v = n.ipi_recibidas.load(Ordering::SeqCst);
+                    while v != 0 {
+                        match n.ipi_recibidas.compare_exchange_weak(v, v - 1, Ordering::SeqCst, Ordering::SeqCst) {
+                            Ok(_) => break,
+                            Err(actual) => v = actual,
+                        }
+                    }
                     crate::arch::percpu::actual().ticks_lapic.fetch_add(1, Ordering::Relaxed);
                 }
                 _ => {}
@@ -950,6 +978,10 @@ pub fn init() {
 /// desde la 85ª parte (b199)**: la suite completa pasó dos veces seguidas con
 /// `smp on` (87a/87b, b198), así que el segundo núcleo planifica desde el
 /// arranque sin que nadie lo pida. `smp off` sigue siendo el control negativo.
+/// [T-027] Ticks del LAPIC de los AP que no se entregaron y hubo que compensar
+/// con el TSC (se publica en `/proc/smp` como `lapic_perdidos`).
+pub static LAPIC_TICKS_PERDIDOS: AtomicU64 = AtomicU64::new(0);
+
 static SMP_PLANIFICAR: AtomicBool = AtomicBool::new(true);
 pub fn planificacion_smp_activa() -> bool { SMP_PLANIFICAR.load(Ordering::SeqCst) }
 pub fn fijar_planificacion_smp(on: bool) { SMP_PLANIFICAR.store(on, Ordering::SeqCst); }
@@ -959,7 +991,30 @@ pub fn fijar_planificacion_smp(on: bool) { SMP_PLANIFICAR.store(on, Ordering::Se
 #[no_mangle]
 pub extern "C" fn ap_tick_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
     lapic_escribir(LAPIC_EOI, 0);
-    crate::arch::percpu::actual().ticks_lapic.fetch_add(1, Ordering::Relaxed);
+    // [T-027] Compensación de ticks perdidos, igual que `pit_tick` en el BSP.
+    // Medido en QEMU TCG: `ticks_lapic` del AP 16 % por debajo del PIT/TSC del
+    // BSP, y el desvío CRECE con el tiempo (0,8 % -> 4,3 % -> 16 %), que es la
+    // firma de perder interrupciones, no de medir mal. Sin esto, el reloj del AP
+    // se queda corto y lo hereda CLOCK_MONOTONIC de lo que corre allí.
+    {
+        let ahora = unsafe { core::arch::x86_64::_rdtsc() };
+        let antes = crate::arch::percpu::actual().tsc_ultimo_tick.swap(ahora, Ordering::Relaxed);
+        let hz = crate::time::pit::tsc_hz_estimate();
+        let mut sumar = 1u64;
+        if antes != 0 && hz > 0 {
+            // Ticks del LAPIC que deberían haber pasado en `ahora - antes`.
+            let por_tick = (hz / crate::time::pit::PIT_HZ as u64).max(1);
+            let hueco = ahora.wrapping_sub(antes);
+            if hueco * 2 >= por_tick * 3 {
+                let perdidos = (hueco / por_tick).saturating_sub(1).min(1_000_000);
+                if perdidos > 0 {
+                    LAPIC_TICKS_PERDIDOS.fetch_add(perdidos, Ordering::Relaxed);
+                    sumar += perdidos;
+                }
+            }
+        }
+        crate::arch::percpu::actual().ticks_lapic.fetch_add(sumar, Ordering::Relaxed);
+    }
     if !SMP_PLANIFICAR.load(Ordering::SeqCst) { return 0; }
     let pid = crate::arch::percpu::pid_actual();
     if pid != 0 {
@@ -974,6 +1029,8 @@ pub extern "C" fn ap_tick_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
     unsafe {
         let next = crate::process::pick_next_ready();
         if next.is_null() { return 0; }
+        #[cfg(portix_tlb_fault_test)]
+        crate::process::exec_test_dispatch_pause(next);
         NUCLEOS[idx.min(MAX_CORES - 1)].procesos_arrancados.fetch_add(1, Ordering::SeqCst);
         crate::process::preparar_cpu_para(next);
         crate::drivers::serial::write_str("SCHED[");

@@ -89,7 +89,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8, _envp: *const *const
     println!();
 
     println!("[DNS] Leyendo configuracion de servidores upstream en /etc/resolv.conf...");
-    let upstream_server = if let Ok(mut f) = File::open("/etc/resolv.conf", O_RDONLY) {
+    let upstream_server = if let Ok(f) = File::open("/etc/resolv.conf", O_RDONLY) {
         let mut buf = [0u8; 128];
         let n = f.read(&mut buf).unwrap_or(0);
         let s = core::str::from_utf8(&buf[..n]).unwrap_or("");
@@ -104,7 +104,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8, _envp: *const *const
     println!("[DNS] Servidor primario upstream: {} (Puerto 53 UDP)", upstream_server);
 
     println!("[DNS] Generando consulta estándar tipo A (Host Address) para: '{}'...", query_domain);
-    let header = DnsHeader {
+    let _header = DnsHeader {
         id: 0x4A12u16.to_be(),
         flags: 0x0100u16.to_be(), // Recursion Desired (RD)
         qdcount: 1u16.to_be(),

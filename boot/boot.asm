@@ -54,10 +54,9 @@ start_real:
     ; ══════════════════════════════════════════════════════════════════════════
     ; Detectar CD-ROM: DL = 0xE0-0xEF (El Torito estándar)
     ; ══════════════════════════════════════════════════════════════════════════
-    ; En CD, el BIOS ya cargó la boot image completa en RAM a 0x7C00
-    ; (con -boot-load-size <N>). Stage2 está en 0x7E00. Solo copiamos de RAM.
+    ; El Torito precarga 4 sectores; stage2 se lee por DAP usando bi_file del BIT.
     cmp  dl, 0xE0
-    jae  .cd_fallback_copy
+    jae  .cd_read_stage2
 
     ; ── Path HDD/USB (DL=0x00-0x9F) ──────────────────────────────────────
     ; Leer stage2 del disco a 0x8000 mediante INT 13h AH=0x42
@@ -146,21 +145,48 @@ start_real:
     jmp  0x0000:0x8000
 
 ; ══════════════════════════════════════════════════════════════════════════════
-; .cd_fallback_copy — Copia stage2 de RAM (El Torito carga boot image a 0x7C00)
-;
-; El BIOS ya cargó la boot image completa en RAM a 0x7C00 (incluyendo stage2
-; en 0x7E00). Solo copiamos a 0x8000 donde stage2 espera estar por ORG.
+; .cd_read_stage2 — Lee los 17 bloques ópticos que contienen el stage2 desde el BIT.
 ; ══════════════════════════════════════════════════════════════════════════════
-.cd_fallback_copy:
-    std                             ; DF=1 → backward (evita overlap)
-    mov  si, 0x7E00 + STAGE2_SECTORS * 512 - 2
-    mov  di, 0x8000 + STAGE2_SECTORS * 512 - 2
+.cd_read_stage2:
+    xor  eax, eax
+    mov  eax, [0x7C0C]           ; BIT bi_file: absolute ISO LBA (2048-byte blocks)
+    mov  [dap_lba_lo], eax
+    mov  dword [dap_lba_hi], 0
+    mov  word [dap_count], 16
+    mov  word [dap_segment], 0x1000
+    mov  word [dap_offset], 0
+    mov  si, dap
+    mov  ah, 0x42
+    mov  dl, [boot_drive]
+    int  0x13
+    jc   disk_error
+
+    mov  eax, [dap_lba_lo]
+    add  eax, 16
+    mov  [dap_lba_lo], eax
+    mov  word [dap_count], 1
+    mov  word [dap_segment], 0x1800
+    mov  si, dap
+    mov  ah, 0x42
+    mov  dl, [boot_drive]
+    int  0x13
+    jc   disk_error
+
+    ; Stage2 begins 512 bytes into El Torito boot image.
+    mov  ax, 0x1000
+    mov  ds, ax
+    xor  ax, ax
+    mov  es, ax
+    cld
+    mov  si, 0x0200
+    mov  di, 0x8000
     mov  cx, STAGE2_SECTORS * 512 / 2
     rep  movsw
-    cld
+    xor  ax, ax
+    mov  ds, ax
+    mov  es, ax
     mov  dl, [boot_drive_orig]
     jmp  0x0000:0x8000
-
 disk_error:
     mov  ah, 0x0E
     mov  al, 'X'

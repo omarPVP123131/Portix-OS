@@ -115,6 +115,6 @@ pub fn aarch64_self_test() -> &'static str {
     }
 
     serial::write_str("[ARM64-TEST] Controladores GICv2/v3 e Interfaz PL011 UART Verificados.\n");
-    serial::write_str("[ARM64-ARCH-PASS] AArch64/ARMv8-A Multi-Architecture Hardware Abstraction Verified\n");
-    "[ARM64-ARCH-PASS] AArch64/ARMv8-A Multi-Architecture Hardware Abstraction Verified"
+    serial::write_str("[ARM64-ARCH-NO-IMPL] HAL AArch64: no ejecutable en esta build (compilado para x86_64)\n");
+    "[ARM64-ARCH-NO-IMPL] HAL AArch64: no ejecutable en esta build (compilado para x86_64)"
 }

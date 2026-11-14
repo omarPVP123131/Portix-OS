@@ -70,7 +70,11 @@ def saneamiento(etiqueta):
 
 def run(cmd, timeout, env_extra=None):
     env = dict(os.environ)
-    env["PATH"] = os.path.expanduser("~/.cargo/bin") + ":" + env.get("PATH", "")
+    # [RECERT 12-11-2026] El toolchain puede vivir fuera del home (CARGO_HOME
+    # apunta a otra ruta cuando /home tiene techo de espacio). Se antepone el
+    # CARGO_HOME real y, si no hay, la ruta historica como respaldo.
+    _cargo = env.get("CARGO_HOME") or os.path.expanduser("~/.cargo")
+    env["PATH"] = os.path.join(_cargo, "bin") + ":" + env.get("PATH", "")
     if env_extra:
         env.update(env_extra)
     t0 = time.time()

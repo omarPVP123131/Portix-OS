@@ -1,9 +1,12 @@
 [package]
 name = "kernel"
-version = "0.9.5"
+version = "1.0.0"
 edition = "2021"
 
 [dependencies]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(portix_tlb_fault_test)'] }
 
 [profile.dev]
 panic = "abort"

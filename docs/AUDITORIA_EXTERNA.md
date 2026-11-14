@@ -1,5 +1,7 @@
 # Portix OS — Auditoría general del proyecto para un revisor externo
 
+> **Documento histórico.** Esta auditoría describe una fotografía del 25 de octubre de 2026. Varias afirmaciones quedaron desactualizadas por cambios posteriores. No debe usarse como estado actual; consulta `readme.md`, `TICKETS.md`, `ABI_SYSCALLS.md` y `PORTIX_STATUS_REAL_VERIFICADO.md`.
+
 **Fecha:** 25 de octubre de 2026 · **Estado de referencia:** build 180, suite headless 56b (3 593/3 593), recertificación 94 (`[PORTIX-CHRONOS-MASTER-PASS]`).
 **Autor:** el agente de desarrollo, a petición del responsable del proyecto. Este documento intenta ser tan útil para encontrar defectos como para presentar logros: cada afirmación de "funciona" va acompañada de cómo comprobarla desde fuera, y cada debilidad conocida está escrita sin suavizar.
 

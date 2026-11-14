@@ -1395,7 +1395,12 @@ impl XhciController {
                                       self.round_trip_lba));
             }
         }
-        out.push_str("\n[EPIC-49-PASS] Controlador xHCI operado por anillos TRB sobre hardware real.\n");
+        // [Auditoria 12-11-2026] El PASS solo si hubo ensayo real sobre el dispositivo.
+        if self.round_trip_ok {
+            out.push_str("\n[XHCI-OPERATIVO] Controlador xHCI operado por anillos TRB; ensayo superado.\n");
+        } else {
+            out.push_str("\n[XHCI-NO-VERIFICADO] Controlador presente sin ensayo: no se afirma operativo.\n");
+        }
         out
     }
 }

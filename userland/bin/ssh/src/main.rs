@@ -2,9 +2,7 @@
 #![no_main]
 
 extern crate alloc;
-use alloc::vec::Vec;
-use alloc::string::String;
-use portix_rt::{println, print, File, O_WRONLY, O_RDONLY, O_CREAT, O_TRUNC};
+use portix_rt::println;
 
 // Constantes SSH-2 Wire Protocol (RFC 4250, RFC 4253)
 pub const SSH_MSG_DISCONNECT: u8 = 1;

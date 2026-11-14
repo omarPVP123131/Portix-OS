@@ -57,7 +57,14 @@ class PortixInteractiveRunner:
         self.img_path = copia
         self._img_copia = copia
         self.base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        self.mon_sock_path = "/tmp/qemu-interactive-mon.sock"
+        # [T-048b] Ruta ÚNICA por proceso, igual que el QMP (`portix-qmp-<pid>.sock`).
+        # Con una ruta fija, dos instancias del runner se pisaban: `start_os()` borra
+        # el socket antes de arrancar, así que una segunda instancia podía eliminar el
+        # de la primera y dejar su QEMU con el monitor inalcanzable ("monitor QEMU no
+        # disponible en /tmp/qemu-interactive-mon.sock tras 3s"). Visto una vez en
+        # `recertify` (fase 2 FALLO, "sin patron de resultado") y no reproducible en
+        # solitario. Con ruta propia, dos runners concurrentes no se ven.
+        self.mon_sock_path = f"/tmp/qemu-interactive-mon-{os.getpid()}.sock"
         self.proc = None
         self.log = ""
         self.log_lock = threading.Lock()
@@ -280,16 +287,42 @@ class PortixInteractiveRunner:
         return found
 
     # ── [FRENTE B-3] Entrada REAL de raton/teclado por el monitor QEMU ──────
+    def _conectar_monitor(self, plazo=3.0):
+        """Conecta al socket HMP con reintentos.
+
+        [RECERT 12-11-2026] QEMU crea el socket UNIX de forma asincrona y puede
+        tardar bajo carga. Antes se conectaba una sola vez: si el socket aun no
+        existia, el `FileNotFoundError` subia hasta `main()` y ABORTABA la suite
+        entera (paso [7] auditoria visual), dejando la certificacion en FALLO
+        por "sin patron de resultado" aunque todo lo anterior hubiera pasado.
+        """
+        fin = time.monotonic() + plazo
+        ultimo = None
+        while time.monotonic() < fin:
+            try:
+                s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                s.connect(self.mon_sock_path)
+                return s
+            except (FileNotFoundError, ConnectionRefusedError, OSError) as exc:
+                ultimo = exc
+                try: s.close()
+                except Exception: pass
+                time.sleep(0.05)
+        raise ConnectionError(
+            f"monitor QEMU no disponible en {self.mon_sock_path} tras {plazo}s: {ultimo!r}"
+        )
+
     def monitor_cmd(self, cmd, wait=0.05):
         """Envia un comando HMP al monitor QEMU (socket UNIX)."""
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.connect(self.mon_sock_path)
+        s = self._conectar_monitor()
         time.sleep(0.1)
         try: _ = s.recv(4096)
         except Exception: pass
-        s.sendall(f"{cmd}\n".encode("utf-8"))
-        time.sleep(wait)
-        s.close()
+        try:
+            s.sendall(f"{cmd}\n".encode("utf-8"))
+            time.sleep(wait)
+        finally:
+            s.close()
 
     def send_raw(self, text):
         """Teclas sueltas por la consola serie (poll_key del WM)."""
@@ -376,8 +409,7 @@ class PortixInteractiveRunner:
             except OSError: pass
 
         try:
-            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            s.connect(self.mon_sock_path)
+            s = self._conectar_monitor()
             time.sleep(0.2)
             _ = s.recv(1024) # Leer banner
             s.sendall(f"screendump {ppm_path}\n".encode("utf-8"))

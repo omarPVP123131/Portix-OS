@@ -28,6 +28,15 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
         return Some((ProcFileType::Directory(0), true));
     }
     let rel = &p[6..]; // Salta "/proc/"
+    if rel == "sys" {
+        return Some((ProcFileType::SysDirectory(0), true));
+    }
+    if rel == "sys/portix" {
+        return Some((ProcFileType::SysDirectory(1), true));
+    }
+    if rel == "sys/portix/traza" {
+        return Some((ProcFileType::SerialTrace, false));
+    }
     if rel == "version" {
         return Some((ProcFileType::Version, false));
     }
@@ -159,6 +168,7 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
 pub fn node_name(ft: ProcFileType) -> &'static str {
     match ft {
         ProcFileType::SyscallTrace => "syscalls",
+        ProcFileType::SerialTrace => "traza",
         ProcFileType::CpuProfiler => "profiler",
         ProcFileType::Frames => "frames",
         ProcFileType::DebugChannel => "dbg",
@@ -265,6 +275,16 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 // encontró la entrada cambiada por otra CPU y rehízo la decisión.
                 let _ = write!(s, "pte: carreras {}\n",
                     crate::mem::paging::PTE_CARRERAS.load(core::sync::atomic::Ordering::Relaxed));
+                let _ = write!(s, "pte: tabla_peor_ciclos {}\n",
+                    crate::mem::paging::PTE_TABLA_PEOR_CICLOS.load(core::sync::atomic::Ordering::Relaxed));
+                let _ = write!(s, "pte: cerrojo rama_peor {}\n",
+                    crate::mem::paging::PTE_CERROJO_RAMA.load(core::sync::atomic::Ordering::Relaxed));
+                let _ = write!(s, "pte: cerrojo veces {} peor_ciclos {}\n",
+                    crate::mem::paging::PTE_CERROJO_VECES.load(core::sync::atomic::Ordering::Relaxed),
+                    crate::mem::paging::PTE_CERROJO_PEOR_CICLOS.load(core::sync::atomic::Ordering::Relaxed));
+                let _ = write!(s, "pte: materializadas {} ya_materializadas {}\n",
+                    crate::mem::paging::PTE_MATERIALIZADAS.load(core::sync::atomic::Ordering::Relaxed),
+                    crate::mem::paging::PTE_YA_MATERIALIZADA.load(core::sync::atomic::Ordering::Relaxed));
             }
             {
                 // [T-015] Sueños: cuántos, cuántos volvieron antes de tiempo y por
@@ -365,8 +385,22 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     let tsc = if hz > 0 { tsc_d / (hz / 100).max(1) } else { 0 };
                     let referencia = if tsc > 0 { tsc } else { pit };
                     let ok_reloj = referencia >= 50 && lapic * 100 >= referencia * 85 && lapic * 100 <= referencia * 115;
-                    let _ = write!(s, " ticks_lapic {} pit {} tsc {} pit_perdidos {} periodo {} reloj {}",
-                        lapic, pit, tsc, tsc.saturating_sub(pit), n.lapic_periodo.load(Ordering::SeqCst), if ok_reloj { "OK" } else { "FALLO" });
+                    // [T-027] El veredicto del reloj se publica como `reloj fuera`
+                    // en vez de `FALLO`. Motivo medido: la prueba «ninguna IPI sin
+                    // respuesta» buscaba la cadena `FALLO` en TODO el bloque de
+                    // `/proc/smp`, así que un desvío del temporizador LAPIC la
+                    // hacía fallar aunque no hubiera ninguna IPI perdida
+                    // (`ipi_recibidas` avanzando 134/136/140 y `ipi_prueba` OK).
+                    // Dos defectos distintos no deben compartir una sola palabra:
+                    // la prueba de IPIs vuelve a medir sólo IPIs.
+                    // [T-027] `lapic_perdidos`: ticks del LAPIC que no se entregaron y
+                    // se compensaron con el TSC. Debe ser 0 cuando la tolerancia es OK y
+                    // explica el desvío cuando no lo es; sin este número el desvío no
+                    // se puede atribuir a pérdida de interrupciones o a mala medida.
+                    let _ = write!(s, " ticks_lapic {} pit {} tsc {} pit_perdidos {} lapic_perdidos {} periodo {} reloj {}",
+                        lapic, pit, tsc, tsc.saturating_sub(pit),
+                        crate::arch::smp::LAPIC_TICKS_PERDIDOS.load(Ordering::SeqCst),
+                        n.lapic_periodo.load(Ordering::SeqCst), if ok_reloj { "OK" } else { "fuera" });
                 }
                 s.push('\n');
             }
@@ -442,6 +476,9 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         }
         ProcFileType::SyscallTrace => {
             crate::system::devsuite::get_tracer_report().into_bytes()
+        }
+        ProcFileType::SerialTrace => {
+            if crate::drivers::serial::trace_enabled() { Vec::from(&b"1\n"[..]) } else { Vec::from(&b"0\n"[..]) }
         }
         ProcFileType::CpuProfiler => {
             crate::system::devsuite::get_profiler_report().into_bytes()
@@ -546,7 +583,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 Vec::new()
             }
         }
-        ProcFileType::Directory(_) => Vec::new(),
+        ProcFileType::Directory(_) | ProcFileType::SysDirectory(_) => Vec::new(),
     }
 }
 
@@ -567,6 +604,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("mounts"), false));
         entries.push((String::from("modules"), false));
         entries.push((String::from("stat"), false));
+        entries.push((String::from("sys"), true));
         entries.push((String::from("nvme"), false));
         entries.push((String::from("pipes"), false));
         entries.push((String::from("signals"), false));
@@ -589,6 +627,14 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         for pid in process::get_all_active_pids() {
             entries.push((format!("{}", pid), true));
         }
+    } else if p == "/proc/sys" {
+        entries.push((String::from("."), true));
+        entries.push((String::from(".."), true));
+        entries.push((String::from("portix"), true));
+    } else if p == "/proc/sys/portix" {
+        entries.push((String::from("."), true));
+        entries.push((String::from(".."), true));
+        entries.push((String::from("traza"), false));
     } else if p == "/proc/self" || p.starts_with("/proc/") {
         let rel = &p[6..];
         let valid = if rel == "self" {
@@ -624,7 +670,7 @@ pub fn stat_proc(path: &str) -> Result<Stat, i32> {
         st.st_size = 0;
     } else {
         let content = generate_content(ft);
-        st.st_mode = 0o100444; // S_IFREG | 0444
+        st.st_mode = if matches!(ft, ProcFileType::SerialTrace) { 0o100644 } else { 0o100444 };
         st.st_nlink = 1;
         st.st_size = content.len() as i64;
     }

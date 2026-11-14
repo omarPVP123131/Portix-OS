@@ -6,8 +6,7 @@ extern crate alloc;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use portix_rt::{
-    println, print, File, O_RDONLY, O_WRONLY, O_CREAT, O_TRUNC, O_APPEND,
-    fs::Stat
+    println, File, O_WRONLY, O_CREAT, O_TRUNC, O_APPEND
 };
 use portix_rt::syscall::{sys_fork, sys_execve, sys_waitpid, sys_exit};
 
@@ -20,6 +19,8 @@ mod xz;
 mod sha256_estado;
 mod deb;
 mod pgp;
+mod presupuesto;
+mod espacio;
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  [FRENTE B] Repositorio real: descarga por HTTP, indice con SHA-256 y
@@ -245,16 +246,13 @@ fn is_installed(name: &str) -> bool {
     name == "libportix-dev" || name == "binutils"
 }
 
-fn mark_installed(name: &str, version: &str) {
-    if let Ok(mut f) = File::open("/var/pkg/installed.db", O_WRONLY | O_CREAT | O_APPEND) {
-        let entry = alloc::format!("{}:{}\n", name, version);
-        let _ = f.write(entry.as_bytes());
-    }
-}
+// `mark_installed` (nombre:version sin lista de ficheros) quedó sustituido por
+// `mark_installed_files`, que permite a `remove` borrar de verdad los ficheros.
+
 
 /// Registro `nombre:version:/ruta1,/ruta2` para que `remove` borre de verdad.
 fn mark_installed_files(name: &str, version: &str, files: &[String]) {
-    if let Ok(mut f) = File::open("/var/pkg/installed.db", O_WRONLY | O_CREAT | O_APPEND) {
+    if let Ok(f) = File::open("/var/pkg/installed.db", O_WRONLY | O_CREAT | O_APPEND) {
         let entry = alloc::format!("{}:{}:{}\n", name, version, files.join(","));
         let _ = f.write(entry.as_bytes());
     }
@@ -289,7 +287,7 @@ fn mark_removed(name: &str) {
             }
         }
     }
-    if let Ok(mut f) = File::open("/var/pkg/installed.db", O_WRONLY | O_CREAT | O_TRUNC) {
+    if let Ok(f) = File::open("/var/pkg/installed.db", O_WRONLY | O_CREAT | O_TRUNC) {
         let _ = f.write(new_content.as_bytes());
     }
 }

@@ -49,6 +49,12 @@ def ejecutar_en_vm(r):
         print("[FAIL] Contador inicial ausente o ambiguo; Java no se ejecutó", flush=True)
         return 1
     print(f"[T-033] Páginas iniciales: {antes}; se ejecuta sólo versión, sin clase previa", flush=True)
+    # El predicado de mapeos consume líneas [SYS] MMAP, que el núcleo solo
+    # emite cuando la traza está activa. Igual que la sección Java del runner,
+    # activarla alrededor de la JVM evita un FAIL falso por falta de telemetría.
+    if not r.traza_serie(True):
+        print("[FAIL] no se pudo activar la traza de syscalls antes de Java", flush=True)
+        return 1
     comienzo_java = r.get_log_len()
     comando, modo, limite = ordenes_java()[0]
     ok, disponible, _ = ejecutar_java(r, comando, modo, limite, progreso=True)
@@ -57,6 +63,9 @@ def ejecutar_en_vm(r):
         print("[INCOMPLETA] Contador final omitido: Java no terminó en la ventana diagnóstica", flush=True)
         return max(fallos, 1)
 
+    if not r.traza_serie(False):
+        print("[FAIL] no se pudo desactivar la traza de syscalls tras Java", flush=True)
+        fallos += 1
     idx = r.get_log_len()
     lectura = r.execute_and_verify("cat /proc/smp", "respiros: abiertos", "Contador después de Java", timeout=8)
     with r.log_lock:

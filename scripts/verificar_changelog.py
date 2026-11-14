@@ -21,7 +21,15 @@ RAIZ = Path(__file__).resolve().parents[1]
 MARCA = b"## [v1.0.0]"
 HUELLA_LEGADO = "033e3920776ab2f7ff4bd8802622cd169fcd313516bbf91f68c755e77131e183"
 PREFIJOS_RELEVANTES = ("kernel/", "userland/", "boot/", "scripts/", "docs/", ".github/workflows/")
-ARCHIVOS_RELEVANTES = {"AGENTS.md", "ROADMAP.md", "readme.md", "CONTRIBUTING.md"}
+ARCHIVOS_RELEVANTES = {
+    "docs/BITACORA_HISTORICA.md",
+    "ROADMAP.md",
+    "readme.md",
+    "CONTRIBUTING.md",
+    "QUICKSTART.md",
+    "PREREQUISITES.md",
+    "requirements-dev.txt",
+}
 
 
 def cabecera_actual(datos: bytes) -> bytes:
@@ -56,6 +64,16 @@ def comprobar_formato(raiz: Path, datos: bytes) -> list[str]:
             errores.append("fecha de última actualización inválida")
     if "no certific" not in texto.lower():
         errores.append("falta distinguir resultados parciales de una certificación")
+    # Enlaces locales. Los que apuntan a evidencia retirada a propósito
+    # (por decisión del usuario: docs/evidencias/** de lotes antiguos) no son
+    # enlaces rotos: el changelog debe conservarlos como referencia histórica.
+    retiradas = tuple(
+        (raiz / p).resolve() for p in (
+            "docs/evidencias/t006/",
+            "docs/evidencias/b203/",
+            "docs/evidencias/changelog/",
+        )
+    )
     for destino in re.findall(r"\]\(([^)]+)\)", texto):
         partes = urlsplit(destino)
         if partes.scheme or partes.netloc or not partes.path:
@@ -64,6 +82,9 @@ def comprobar_formato(raiz: Path, datos: bytes) -> list[str]:
         if not ruta.is_relative_to(raiz.resolve()):
             errores.append(f"enlace fuera del proyecto: {destino}")
         elif not ruta.exists():
+            if ruta.is_relative_to(raiz.resolve()) and any(
+                    ruta.is_relative_to(r) for r in retiradas):
+                continue  # evidencia retirada: se conserva la referencia
             errores.append(f"enlace local inexistente: {destino}")
     return errores
 

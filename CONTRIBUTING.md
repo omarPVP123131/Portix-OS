@@ -43,8 +43,9 @@ Es exigente. También es de los proyectos más interesantes en los que puedes tr
 Antes de abrir un PR, confirma que:
 
 - [ ] Leíste este documento completo
-- [ ] Tu cambio compila sin errores con `python scripts/build.py`
-- [ ] Probaste en QEMU (`--mode=bios o `--mode=`uefi`)
+- [ ] `python3 scripts/check_repo.py` termina sin errores
+- [ ] Tu cambio compila con `python3 scripts/build.py --no-run`
+- [ ] Probaste en QEMU (`--mode=dual` y, si afecta al arranque, `--mode=uefi`)
 - [ ] Los mensajes de tus commits siguen el formato definido abajo
 - [ ] No modificaste zonas de arquitectura crítica sin abrir un Issue primero
 
@@ -85,26 +86,42 @@ rustup default nightly
 rustup component add rust-src --toolchain nightly
 
 # Herramientas (Debian/Ubuntu)
-sudo apt install nasm qemu-system-x86 binutils xorriso ovmf
+sudo apt install nasm qemu-system-x86 qemu-utils binutils xorriso ovmf \
+  mtools dosfstools e2fsprogs openssl
 
-# pyfatfs (solo UEFI)
-pip3 install pyfatfs
+# Dependencias de build y pruebas
+python3 -m pip install -r requirements-dev.txt
 ```
 
 ### Compilar y probar
 
 ```sh
-# Compilar y lanzar en modo BIOS
-python scripts/build.py --mode=iso
+# Comprobaciones rápidas del repositorio
+python3 scripts/check_repo.py
 
-# Compilar y lanzar en modo UEFI
-python scripts/build.py --mode=uefi
+# Compilar sin lanzar QEMU
+python3 scripts/build.py --no-run
+
+# Compilar y lanzar en modo BIOS o UEFI
+python3 scripts/build.py --mode=dual
+python3 scripts/build.py --mode=uefi
 
 # Limpiar artefactos
-python scripts/build.py --clean
+python3 scripts/build.py --clean
 ```
 
 La salida serial de debug aparece en la terminal via `-serial stdio`.
+
+**Workspaces con cuota:** conserva una sola copia persistente del repositorio y únicamente su código/documentación fuente. No dejes imágenes, paquetes descargados, logs, `target/`, toolchains ni otros artefactos en ese Workspace. Ejecuta la build desde una copia temporal fuera de él y borra esa copia al terminar:
+
+```sh
+tmp=$(mktemp -d /var/tmp/portix-build.XXXXXX)
+tar --exclude=.git --exclude=build --exclude=target -cf - . | tar -xf - -C "$tmp"
+(cd "$tmp" && python3 scripts/build.py --no-run --no-vm --no-iso)
+# Los artefactos quedan en $tmp/build, fuera del Workspace.
+```
+
+`scripts/sonda_t021_espacio.py` aplica la misma regla y rechaza un `--work-dir` situado dentro del repositorio.
 
 ---
 

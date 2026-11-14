@@ -28,14 +28,14 @@ fn parse_args(argc: i32, argv: *const *const u8) -> Vec<String> {
 }
 
 fn read_file_string(path: &str) -> Option<String> {
-    let mut f = File::open(path, O_RDONLY).ok()?;
+    let f = File::open(path, O_RDONLY).ok()?;
     let mut buf = [0u8; 1024];
     let n = f.read(&mut buf).unwrap_or(0);
     core::str::from_utf8(&buf[..n]).ok().map(|s| s.to_string())
 }
 
 fn write_file_string(path: &str, content: &str) -> bool {
-    if let Ok(mut f) = File::open(path, O_WRONLY | O_CREAT | O_TRUNC) {
+    if let Ok(f) = File::open(path, O_WRONLY | O_CREAT | O_TRUNC) {
         let _ = f.write(content.as_bytes());
         true
     } else {
@@ -92,7 +92,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             return 1;
         }
         let dev = &args[2];
-        let mut db = read_file_string(LOOP_DB).unwrap_or_default();
+        let db = read_file_string(LOOP_DB).unwrap_or_default();
         let mut new_lines = Vec::new();
         for line in db.lines() {
             if !line.starts_with(dev) {

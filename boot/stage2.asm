@@ -64,6 +64,7 @@ ORG 0x8000
 ; ──────────────────────────────────────────────────────────────────────────────
 KERNEL_LOAD_SEG  equ 0x1000
 KERNEL_STAGING   equ 0x10000
+KERNEL_BOUNCE_STAGING equ 0x800000 ; shared BIOS/CD and BIOS/ATA bounce staging
 MAX_REAL_SECTORS equ 1152
 KERNEL_PHYS_ADDR equ 0x200000
 VESA_BUF         equ 0x6000
@@ -113,7 +114,7 @@ BOOTINFO_MEMMAP_ENTRY_SIZE equ 48
 BOOTINFO_MEMMAP_MAX      equ 128
 BOOTINFO_RANGES_OFFSET   equ 0x1900
 BOOTINFO_RANGE_ENTRY_SIZE equ 32
-BOOTINFO_RANGES_COUNT    equ 6
+BOOTINFO_RANGES_COUNT    equ 7
 BOOTINFO_FW_OFFSET       equ 0x1A00
 BOOTINFO_FW_ENTRY_SIZE   equ 24
 BOOTINFO_FW_COUNT        equ 0
@@ -1191,16 +1192,18 @@ do_cdrom_load:
     shr  eax, 2
     mov  [cd_remain], ax
 
+    ; BIOS CD: BIOS-safe bounce buffer in conventional memory below 640 KiB.
     mov  word [cdap_offset],  0x0000
-    mov  word [cdap_segment], KERNEL_LOAD_SEG
+    mov  word [cdap_segment], 0x5000
+    mov  dword [copy_dst], KERNEL_BOUNCE_STAGING
 
 .block:
     mov  ax, [cd_remain]
     test ax, ax
     jz   .ok
-    cmp  ax, 16
+    cmp  ax, 32
     jbe  .set_cnt
-    mov  ax, 16
+    mov  ax, 32
 .set_cnt:
     mov  [cdap_count], ax
 
@@ -1226,11 +1229,9 @@ do_cdrom_load:
     ret
 
 .blk_ok:
+    call  copy_cd_bounce
     movzx eax, word [cdap_count]
     add   [cdap_lba_lo], eax
-    movzx eax, word [cdap_count]
-    shl   eax, 7
-    add   [cdap_segment], ax
     mov   ax, [cdap_count]
     sub   [cd_remain], ax
     jmp   .block
@@ -1240,8 +1241,106 @@ do_cdrom_load:
     clc
     ret
 
+; BIOS CD: BIOS writes only to conventional memory. Relocate each block of up
+; to 64 KiB from 0x50000 into high staging via a short flat 32-bit mode window.
+copy_cd_bounce:
+    mov  [copy_saved_sp], sp
+    cli
+    lgdt [gdt64_desc]
+    mov  eax, cr0
+    or   eax, 1
+    mov  cr0, eax
+    jmp  dword 0x18:copy_cd_pm32
+
+BITS 32
+copy_cd_pm32:
+    mov  ax, 0x10
+    mov  ds, ax
+    mov  es, ax
+    mov  ss, ax
+    movzx esp, word [copy_saved_sp]
+    pushad
+    mov  esi, 0x00050000
+    mov  edi, [copy_dst]
+    movzx ecx, word [cdap_count]
+    shl  ecx, 9                  ; 512 dwords per 2048-byte optical block
+    rep  movsd
+    cmp  dword [copy_dst], KERNEL_BOUNCE_STAGING
+    jne  .copy_mirror_done
+    mov  esi, 0x00050000
+    mov  edi, KERNEL_LOAD_SEG * 16
+    movzx ecx, word [cdap_count]
+    shl  ecx, 9
+    rep  movsd
+.copy_mirror_done:
+    movzx eax, word [cdap_count]
+    shl  eax, 11
+    add  [copy_dst], eax
+    popad
+    mov  ax, 0x20
+    jmp  dword 0x20:copy_cd_pm16
+
+BITS 16
+; Reload a 16-bit protected CS before clearing PE, then enter real mode.
+copy_cd_pm16:
+    mov  eax, cr0
+    and  eax, 0xFFFFFFFE
+    mov  cr0, eax
+    jmp  word 0x0000:copy_cd_real
+
+copy_cd_real:
+    xor  ax, ax
+    mov  ds, ax
+    mov  es, ax
+    mov  ss, ax
+    mov  sp, [copy_saved_sp]
+    sti
+    ret
+
+; BIOS HDD: copiar sectores del bounce buffer convencional 0x50000 a staging
+; alto. Cada DAP trae hasta 64 sectores (32 KiB); mirror inicial para verificar.
+copy_disk_bounce:
+    mov  [copy_saved_sp], sp
+    cli
+    lgdt [gdt64_desc]
+    mov  eax, cr0
+    or   eax, 1
+    mov  cr0, eax
+    jmp  dword 0x18:copy_disk_pm32
+
+BITS 32
+copy_disk_pm32:
+    mov  ax, 0x10
+    mov  ds, ax
+    mov  es, ax
+    mov  ss, ax
+    movzx esp, word [copy_saved_sp]
+    pushad
+    mov  esi, 0x00050000
+    mov  edi, [copy_dst]
+    movzx ecx, word [dap_count]
+    shl  ecx, 7                  ; 128 dwords (512 bytes) per disk sector
+    rep  movsd
+    cmp  dword [copy_dst], KERNEL_BOUNCE_STAGING
+    jne  .copy_disk_mirror_done
+    mov  esi, 0x00050000
+    mov  edi, KERNEL_LOAD_SEG * 16
+    movzx ecx, word [dap_count]
+    shl  ecx, 7
+    rep  movsd
+.copy_disk_mirror_done:
+    movzx eax, word [dap_count]
+    shl  eax, 9                  ; sectors * 512 bytes
+    add  [copy_dst], eax
+    popad
+    mov  ax, 0x20
+    jmp  dword 0x20:copy_cd_pm16
+
+BITS 16
+
 ; ══════════════════════════════════════════════════════════════════════════════
-; do_lba_load
+; do_lba_load — leer el kernel completo por BIOS EDD a un bounce buffer seguro.
+; Evita asumir que el disco está en el canal IDE primario (1F0/1F7).
 ; ══════════════════════════════════════════════════════════════════════════════
 do_lba_load:
     pusha
@@ -1250,15 +1349,13 @@ do_lba_load:
     add  eax, KERNEL_LBA
     mov  [dap_lba_lo], eax
     mov  dword [dap_lba_hi], 0
-    mov  word [dap_segment], KERNEL_LOAD_SEG
+    mov  word [dap_segment], 0x5000
     mov  word [dap_offset],  0
+    mov  dword [copy_dst], KERNEL_BOUNCE_STAGING
+    mov  byte [is_disk_bounced], 0
+    mov  word [part1_sectors], 0
 
     mov  ax, KERNEL_SECTORS
-    cmp  ax, MAX_REAL_SECTORS
-    jbe  .set_sectors
-    mov  ax, MAX_REAL_SECTORS
-.set_sectors:
-    mov  [part1_sectors], ax
     mov  word [lba_remain], ax
 
 .block:
@@ -1293,19 +1390,20 @@ do_lba_load:
     ret
 
 .block_ok:
+    call  copy_disk_bounce
     movzx eax, word [dap_count]
     add   [dap_lba_lo], eax
     jnc   .no_carry
     inc   dword [dap_lba_hi]
 .no_carry:
-    mov   ax, [dap_count]
-    shl   ax, 5
-    add   word [dap_segment], ax
+    ; El DAP siempre reutiliza 0x5000:0000; copiar cada bloque antes de leer el siguiente.
     mov   ax, [dap_count]
     sub   word [lba_remain], ax
     jmp   .block
 
 .ok:
+    mov  word [part1_sectors], KERNEL_SECTORS
+    mov  byte [is_disk_bounced], 1
     popa
     clc
     ret
@@ -1510,6 +1608,7 @@ lba_drive       db 0x80
 chs_drive       db 0x80
 is_cdrom        db 0
 bit_valid       db 0
+is_disk_bounced db 0
 base_lba        dd 0
 lba_remain      dw 0
 part1_sectors   dw KERNEL_SECTORS
@@ -1541,6 +1640,8 @@ cdap_offset:  dw 0
 cdap_segment: dw KERNEL_LOAD_SEG
 cdap_lba_lo:  dd 0
 cdap_lba_hi:  dd 0
+copy_dst:     dd KERNEL_BOUNCE_STAGING
+copy_saved_sp: dw 0
 
 align 4
 drive_params_buf: times 66 db 0
@@ -1551,6 +1652,7 @@ gdt64:
     dq 0x00AF9A000000FFFF       ; 0x08 64-bit code
     dq 0x00CF92000000FFFF       ; 0x10 32/64-bit data
     dq 0x00CF9A000000FFFF       ; 0x18 32-bit code
+    dq 0x008F9A000000FFFF       ; 0x20 16-bit code selector
 gdt64_end:
 
 gdt64_desc:
@@ -1584,8 +1686,15 @@ long_mode_entry:
     mov  rsp, BOOT_STACK_TOP
     xor  rbp, rbp
 
-    ; Copiar parte 1 desde KERNEL_STAGING (0x10000) a KERNEL_PHYS_ADDR (0x200000)
+    ; BIOS EDD/CD copia el kernel completo al staging alto; CHS conserva el bajo.
     mov  rsi, KERNEL_STAGING
+    cmp  byte [is_cdrom], 1
+    je   .copy_source_bounced
+    cmp  byte [is_disk_bounced], 1
+    jne  .copy_source_ready
+.copy_source_bounced:
+    mov  rsi, KERNEL_BOUNCE_STAGING
+.copy_source_ready:
     mov  rdi, KERNEL_PHYS_ADDR
     movzx rax, word [part1_sectors]
     imul rax, 512
@@ -1593,8 +1702,8 @@ long_mode_entry:
     shr  rcx, 3
     rep  movsq
 
-    ; Nota: La parte 2 (si existe) ya fue leída directamente por ata_pio_read_32
-    ; a KERNEL_PHYS_ADDR + (part1_sectors * 512) en modo 32-bit sin usar staging.
+    ; El camino BIOS EDD marca todo KERNEL_SECTORS y no llega al PIO primario:
+    ; ya leyó el kernel completo por INT 13h, sin depender del canal IDE.
 
 .copy_done:
     call build_bootinfo
@@ -1805,6 +1914,7 @@ build_reserved_ranges:
     RANGE PML4_ADDR,         0x4000,               MEM_PAGE_TABLES,  OWNER_LOADER,  RECLAIM_AFTER_PAGING_TRANSITION, CACHE_WB
     RANGE 0x8000,            0x8000,               MEM_LOADER_CODE,  OWNER_LOADER,  RECLAIM_AFTER_KERNEL_INIT,       CACHE_WB
     RANGE KERNEL_STAGING,    KERNEL_SECTORS * 512, MEM_LOADER_DATA,  OWNER_LOADER,  RECLAIM_AFTER_KERNEL_INIT,       CACHE_WB
+    RANGE KERNEL_BOUNCE_STAGING, KERNEL_SECTORS * 512, MEM_LOADER_DATA,  OWNER_LOADER,  RECLAIM_AFTER_KERNEL_INIT,       CACHE_WB
     RANGE BOOT_STACK_TOP - 0x8000, 0x8000,         MEM_LOADER_STACK, OWNER_LOADER,  RECLAIM_AFTER_KERNEL_INIT,       CACHE_WB
     ret
 

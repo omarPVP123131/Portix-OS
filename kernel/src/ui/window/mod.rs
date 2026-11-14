@@ -13,8 +13,8 @@ impl WindowManager {
     pub fn new() -> Self {
         let mut term_lines = Vec::new();
         term_lines.push(String::from("PORTIX POSIX Shell v3.0 (/bin/sh)"));
-        term_lines.push(String::from("root@portix:~# vulkan-info"));
-        term_lines.push(String::from("[VULKAN] Pila Vulkan 1.3 activa (VirtIO 3D Venus)"));
+        term_lines.push(String::from("root@portix:~# uname -a"));
+        term_lines.push(String::from("PortixOS 1.0.0 x86_64 experimental"));
         term_lines.push(String::from("root@portix:~# calc 42 + 58"));
         term_lines.push(String::from("100"));
 
@@ -369,9 +369,9 @@ impl WindowManager {
 
             control_tab: 0,
             assistant_action_count: 0,
-            assistant_feedback: String::from("Sistema Operativo 64-bit en Rust Puro listo. Todo el software disponible."),
-            toast_title: String::from("❖ PORTIX OS v6.0 'CHRONOS'"),
-            toast_msg: String::from("Consagrado: 4,000 fases certificadas (ABI congelada)"),
+            assistant_feedback: String::from("Escritorio iniciado. Consulte docs/TICKETS.md para los limites conocidos."),
+            toast_title: String::from("❖ PORTIX OS v1.0.0 'CHRONOS'"),
+            toast_msg: String::from("Sistema experimental; consulte el estado y las pruebas disponibles"),
             toast_visible: true,
             toast_ticks: 0,
 

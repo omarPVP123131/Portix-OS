@@ -1,242 +1,166 @@
 # Portix OS
 
-<div align="center">
+[![CI](https://github.com/omarPVP123131/Portix-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/omarPVP123131/Portix-OS/actions/workflows/ci.yml)
+![Versión](https://img.shields.io/badge/versión-1.0.0-8A2BE2)
+![Estado](https://img.shields.io/badge/estado-experimental-orange)
+![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-green)
 
-![Versión](https://img.shields.io/badge/versión-1.0.0-8A2BE2?style=for-the-badge&logo=rocket)
-![Rust](https://img.shields.io/badge/Rust-nightly%20100%25%20(no__std)-orange?style=for-the-badge&logo=rust)
-![Arquitectura](https://img.shields.io/badge/arch-x86__64%20%7C%20aarch64-blue?style=for-the-badge)
-![Licencia](https://img.shields.io/badge/licencia-GPL--v3-green?style=for-the-badge)
-
-**Sistema operativo soberano de 64 bits, escrito 100% en Rust (`no_std`) desde cero.**
-*Sin Linux. Sin libc. Sin GRUB. Cero dependencias externas en el núcleo.*
+**Sistema operativo experimental x86_64 con núcleo en Rust `no_std`, cargadores BIOS/UEFI propios y espacio de usuario en Ring 3.**
 
 **Autor:** Omar Palomares Velasco
 
-[📋 Auditoría Técnica](docs/PORTIX_STATUS_REAL_VERIFICADO.md) • [📜 Changelog](CHANGELOG.md) • [🛠️ Bitácora](AGENTS.md) • [🐛 Tickets](docs/TICKETS.md)
+> **Estado y alcance.** Portix está en desarrollo activo. La validación publicada se realiza principalmente en QEMU; no equivale a validación en hardware físico. No es una distribución Linux, no ofrece compatibilidad universal con binarios Linux o Windows y todavía no debe considerarse un sistema para producción.
 
-</div>
+![Escritorio de Portix OS](public/img/portix-current.png)
 
----
+## Qué contiene
 
-## Tabla de contenidos
+- Núcleo *freestanding* en Rust, sin crates externas en `kernel/Cargo.toml`.
+- Ensamblador para el arranque BIOS, trampolín SMP y stubs de interrupciones; cargador UEFI en Rust.
+- Kernel en mitad superior, paginación x86_64, asignación de memoria y procesos Ring 3.
+- VFS, ext2, FAT32, ramfs y procfs.
+- Señales, hilos, futex, IPC y soporte SMP documentado en los tickets.
+- Pila de red y controladores para dispositivos emulados por QEMU.
+- Userland propio en Rust y una capa de compatibilidad para ejecutar **binarios Linux concretos sin modificarlos**.
+- Suites de pruebas de anfitrión, POSIX, arranque, memoria, red, UEFI y escritorio.
 
-- [¿Qué es Portix OS?](#qué-es-portix-os)
-- [Arquitectura](#arquitectura)
-- [Estructura del repositorio](#estructura-del-repositorio)
-- [Subsistemas del núcleo](#subsistemas-del-núcleo)
-- [Utilidades Ring 3](#utilidades-ring-3)
-- [Requisitos del anfitrión](#requisitos-del-anfitrión)
-- [Compilación](#compilación)
-- [Ejecución en QEMU](#ejecución-en-qemu)
-- [Pruebas automatizadas](#pruebas-automatizadas)
-- [Documentación](#documentación)
-- [Licencia](#licencia)
+Portix usa una **arquitectura híbrida**: hay servicios y programas en Ring 3, pero también controladores y subsistemas en Ring 0. No se describe como un microkernel puro.
 
----
+## Estado por área
 
-## Captura del sistema
-
-### Antes y después
-
-![Portix OS - Antes y después](public/img/2.jpeg)
-
-![Portix OS Desktop](public/img/desktop.png)
-
-## ¿Qué es Portix OS?
-
-Portix OS es un sistema operativo de 64 bits (x86_64) desarrollado desde cero en Rust freestanding
-(`#![no_std]`). No se basa en Linux, no usa GRUB ni libc: implementa su propio cargador BIOS
-(Stage 2 en ensamblador) y un cargador UEFI nativo (`BOOTX64.EFI`, en Rust puro).
-
-El núcleo no tiene dependencias externas (`[dependencies]` vacío en `kernel/Cargo.toml`).
-
-### Características verificadas
-
-- **Microkernel modular**: Ring 0 / Ring 3 con Fast-IPC en registros y VMOs en memoria compartida.
-- **Gestión de memoria**: Buddy allocator (64 MiB, órdenes 0-11), paginación de 4 niveles x86_64, COW en `fork` con conteo de referencias por marco físico, asignador de marcos físicos a partir del mapa del firmware.
-- **Compatibilidad binaria Linux**: 452 syscalls traducidas del ABI Linux x86_64 (verificable con `/bin/abi-linux` y `/proc/abi`).
-- **Sistemas de archivos**: FAT32 (arranque/datos), ext2 RW (raíz `/`), ramfs (`/tmp`, `/dev/shm`), procfs (`/proc`), FIFOs en ext2.
-- **Red**: pila TCP/IP propia sobre Intel e1000 (Ethernet, ARP, IPv4, ICMP, UDP, TCP, DNS, DHCP), IPv6 (SLAAC, NDP, ICMPv6, TCP/UDP sobre IPv6), TLS 1.3 real en Ring 3 (X25519, HKDF, ChaCha20-Poly1305, RSA, X.509).
-- **SMP real**: segundo núcleo arranca y planifica (AP con GDT/TSS/LAPIC propios).
-- **Señales POSIX**: SIG_DFL/SIG_IGN, sigaction, sigprocmask, entrega desde excepciones, SIGPIPE, SIGCHLD, SIGALRM.
-- **Hilos reales**: clone(CLONE_VM|CLONE_THREAD), futex con cola de espera, TLS por hilo.
-- **Entorno gráfico**: compositor Wayland en Ring 3 (`portix-wm`) con tiling y workspaces.
-- **Shell POSIX**: `/bin/sh` con tuberías, redirección, control de trabajos (`&`, `jobs`, `fg`, `bg`, `wait`).
-- **Toolchain propio**: `portix-cc` (compilador de C real), `portix-bench`, `dbg` (depurador con breakpoints por hardware).
-- **Gestor de paquetes**: `pkg` (`.apk` de Alpine, `.deb` de Debian) con verificación SHA-256/RSA/OpenPGP.
-- **Drivers bare-metal**: NVMe, AHCI/SATA, xHCI/USB, HDA/audio (verificados sobre QEMU con medidas reales).
-
-Consulte la [auditoría técnica honesta](docs/PORTIX_STATUS_REAL_VERIFICADO.md) para detalles de lo probado frente a lo emulado.
-
----
-
-## Arquitectura
-
-```
-kernel/
-├── src/
-│   ├── arch/          # CPU, IDT/ISR, paginación 4 niveles, SMP, per-CPU, MMIO, aarch64
-│   ├── compat/        # i18n (ES/EN/JA/DE)
-│   ├── console/       # Terminal del núcleo y comandos
-│   ├── containers/    # OCI / sandbox
-│   ├── crypto/        # Primitivas criptográficas del núcleo
-│   ├── dev/           # Dispositivos
-│   ├── drivers/       # ATA, FAT32, NVMe, e1000, xHCI, HDA, storage, mmio, silicon, bus
-│   ├── fs/            # Contrato VFS + adaptadores (ext2, ramfs, FAT)
-│   ├── graphics/      # Framebuffer, raytracing
-│   ├── lkm/           # Módulos cargables
-│   ├── mem/           # Buddy allocator, paging, marcos físicos
-│   ├── microkernel/   # eBPF
-│   ├── net/           # Pila de red (TCP/IP, ARP, ICMP, DHCP, DNS, IPv6)
-│   ├── power/         # ACPI
-│   ├── process/       # Procesos, señales, scheduler, futex, IPC
-│   ├── security/      # TPM, sandbox
-│   ├── syscall/       # Despachador nativo + traductor ABI Linux
-│   ├── system/        # devsuite, consagración, profiler, symbols
-│   ├── time/          # PIT, RTC
-│   ├── ui/            # Compositor de ventanas, terminal gráfica
-│   ├── util/          # Formateo
-│   └── wasm/          # WASM/WASI
-├── x86_64-portix.json # target spec para cargo
-└── Cargo.toml         # sin dependencias externas
-userland/
-├── bin/               # ~70 utilidades en Rust (no_std)
-└── crates/portix-rt/  # runtime compartido (syscalls, TLS 1.3, VFS, allocator)
-scripts/                # build.py, headless_runner.py, recertify.py, sondas
-boot/                   # stage2.asm, cargador EFI
-docs/                   # Documentación y bitácora
-```
-
----
-
-## Subsistemas del núcleo
-
-| Subsistema | Módulo | Estado |
+| Área | Estado público | Límite importante |
 |---|---|---|
-| Memoria (buddy + marcos) | `mem/` | Real y verificado |
-| Paginación 4 niveles | `mem/paging.rs` | Real y verificado |
-| Procesos / scheduler / SMP | `process/`, `arch/smp.rs` | Real y verificado (2 núcleos) |
-| Señales POSIX | `process/signals.rs` | Real y verificado |
-| Futex / hilos | `syscall/futex.rs` | Real y verificado |
-| VFS (FAT32/ext2/ramfs/procfs) | `fs/`, `drivers/storage/` | Real y verificado |
-| Red (TCP/IP, IPv6, TLS) | `net/`, `portix-rt/tls13/` | Real y verificado |
-| Drivers bare-metal (NVMe, AHCI, xHCI, HDA) | `drivers/` | Real sobre QEMU |
-| Compositor Wayland | `ui/`, `portix-wm` | Real |
-| eBPF | `microkernel/ebpf.rs` | Implementado |
-| WASM/WASI | `wasm/` | Implementado |
-| Raytracing (Vulkan) | `graphics/raytracing.rs` | Implementado |
-| AArch64 HAL | `arch/aarch64/` | Implementado (no verificado en silicio) |
+| Arranque BIOS y UEFI | Implementado | Validar cada imagen en QEMU; no implica soporte de cualquier firmware físico |
+| Memoria, procesos y Ring 3 | Implementado | La concurrencia y el aislamiento requieren pruebas continuas |
+| ABI Linux x86_64 | Compatibilidad parcial y medible | El inventario actual contiene **156 traducciones explícitas**; lo no traducido devuelve `ENOSYS` |
+| Binarios de Alpine/Debian | Casos concretos documentados | No significa compatibilidad con toda aplicación o distribución |
+| ext2 / FAT32 / ramfs / procfs | Implementado | No es una implementación completa de ext4 |
+| Red y controladores QEMU | Implementado en distinto grado | No equivale a una auditoría de seguridad ni a soporte de hardware real |
+| SMP | Implementado y probado en escenarios QEMU | No demuestra ausencia general de carreras |
+| AArch64 / RISC-V | Experimental | No es la plataforma principal validada |
+| Vulkan, WASM, contenedores y módulos “épicos” | Experimental o incompleto | No deben anunciarse como soporte terminado sin una prueba específica |
+| Hardware físico | Pendiente de validación sistemática | Las pruebas en QEMU no se denominan “silicio físico” |
 
----
+La fuente de verdad para las syscalls es [`docs/ABI_SYSCALLS.md`](docs/ABI_SYSCALLS.md), generada desde el código. El número de constantes de la ABI nativa no debe confundirse con el número de llamadas Linux traducidas.
 
-## Estructura del repositorio
+## Inicio rápido
 
-| Directorio | Contenido |
-|---|---|
-| `kernel/` | Núcleo Rust `no_std` |
-| `userland/` | Utilidades y runtime Ring 3 |
-| `boot/` | Cargador BIOS (stage2) y UEFI (BOOTX64.EFI) |
-| `scripts/` | Build, suites de prueba, sondas, verificación |
-| `docs/` | Bitácora, tickets, roadmap, auditoría |
-| `modules/` | Módulos cargables de ejemplo |
-
----
-
-## Requisitos del anfitrión
-
-**Obligatorios**
-
-- `rustc` + `cargo` nightly con `rust-src` (`rustup component add rust-src --toolchain nightly`)
-- `nasm`
-- `python3` (>= 3.10)
-- `qemu-system-x86_64` y `qemu-img`
-
-**Para imágenes ISO**
-
-- `xorriso` (o `mkisofs`/`genisoimage`)
-
-**Para verificación ext2 del host**
-
-- `mke2fs` (e2fsprogs) — el build usa el de Android SDK si está disponible
-- `e2fsck`, `debugfs` (opcionales)
-
-**Para FAT32 (pyfatfs)**
-
-- `pyfatfs` (`pip install pyfatfs`)
-
-**Para UEFI**
-
-- `OVMF` / `edk2-x86_64-code.fd`
-
-En Windows (MSYS2) instale: `xorriso`, `mtools`, `dosfstools` vía pacman. `e2fsprogs` no está en MSYS2; el build usa `mke2fs` del Android SDK como fallback.
-
----
-
-## Compilación
+Consulta [`QUICKSTART.md`](QUICKSTART.md) para la instalación detallada. En Debian/Ubuntu, el flujo básico es:
 
 ```bash
-# Construcción completa (kernel + userland + imágenes)
-python3 scripts/build.py
+# Herramientas del sistema
+sudo apt-get update
+sudo apt-get install -y \
+  nasm qemu-system-x86 qemu-utils binutils xorriso \
+  mtools dosfstools ovmf e2fsprogs openssl python3 python3-venv python3-pip
 
-# Sólo kernel y stage2 (más rápido)
-python3 scripts/build.py --no-run --no-vm --no-iso
+# Rust nightly y rust-src
+rustup toolchain install nightly --profile minimal --component rust-src,rustfmt
+rustup default nightly
 
-# Reconstrucción limpia
-python3 scripts/build.py --clean
+# Dependencias Python en un entorno local
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements-dev.txt
+
+# Comprobaciones rápidas, sin compilar el sistema
+python3 scripts/check_repo.py
+
+# Construcción completa sin lanzar QEMU
+python3 scripts/build.py --no-run
 ```
 
-Artefactos generados en `build/dist/`:
+Para una construcción más rápida sin ISO ni imágenes VDI/VMDK:
 
-- `portix.iso` — ISO dual BIOS+UEFI
-- `portix.img` — imagen raw BIOS (72 MB)
-- `portix-uefi.img` — disco GPT completo (UEFI)
-- `portix-dual.img` — imagen BIOS legacy
-- `portix.vdi`, `portix.vmdk` — para VirtualBox/VMware
+```bash
+python3 scripts/build.py --no-run --no-vm --no-iso
+```
 
----
+La ayuda del constructor no ejecuta ninguna compilación:
+
+```bash
+python3 scripts/build.py --help
+```
 
 ## Ejecución en QEMU
 
+Con la imagen ya construida:
+
 ```bash
 # BIOS
-qemu-system-x86_64 -cdrom build/dist/portix.iso -m 512 -smp 2
+qemu-system-x86_64 \
+  -drive format=raw,file=build/dist/portix.img,if=ide,index=0,media=disk \
+  -m 512 -smp 2
 
-# UEFI
-qemu-system-x86_64 -bios /usr/share/ovmf/OVMF.fd -cdrom build/dist/portix.iso -m 512 -smp 2
+# UEFI (ruta de OVMF en Debian/Ubuntu)
+qemu-system-x86_64 \
+  -bios /usr/share/ovmf/OVMF.fd \
+  -drive format=raw,file=build/dist/portix-uefi.img,if=ide,index=0,media=disk \
+  -m 512 -smp 2
 ```
 
----
-
-## Pruebas automatizadas
+También puedes compilar y arrancar mediante el constructor:
 
 ```bash
-# Suite headless completa
-python3 scripts/headless_runner.py
-
-# Suite interactiva (escritorio real)
-python3 scripts/interactive_runner.py
-
-# Recertificación (sin reconstruir)
-python3 scripts/recertify.py --no-build
-
-# Pipeline completo (Windows)
-.\scripts\run_pipeline.ps1 -Mode all
+python3 scripts/build.py --mode=dual
+python3 scripts/build.py --mode=uefi
 ```
 
-La suite exige dos pasadas consecutivas con 0 fallos + recertificación para cerrar un ciclo.
+## Pruebas
 
----
+### Anfitrión: rápidas y reproducibles
 
-## Documentación
+```bash
+python3 scripts/check_repo.py
+```
 
-- [Auditoría técnica honesta](docs/PORTIX_STATUS_REAL_VERIFICADO.md)
-- [Tickets abiertos y cerrados](docs/TICKETS.md)
-- [Arquitectura](docs/ARCHITECTURE.md) · [Compilación](docs/BUILD.md) · [Memoria](docs/MEMORY.md) · [Almacenamiento](docs/STORAGE.md) · [Arranque](docs/BOOT.md) · [Interfaz de usuario](docs/UI.md) · [Estándares de código](docs/CODING_STANDARDS.md)
-- [Bitácora de desarrollo](AGENTS.md)
-- [Historial de cambios](CHANGELOG.md)
+Este comando ejecuta las pruebas unitarias, la auditoría estática de `test_posix`, la estructura del changelog y los enlaces de la documentación. Algunas pruebas de registros históricos se omiten con un motivo visible si la evidencia no fue publicada.
 
----
+Para una auditoría estricta que **exija** esos registros:
+
+```bash
+PORTIX_REQUIRE_EVIDENCE=1 python3 -m unittest discover -s scripts -p 'test_*.py'
+```
+
+En ese modo, la ausencia de evidencia produce un fallo; nunca se convierte en un `PASS`.
+
+### QEMU: integración del sistema
+
+```bash
+python3 scripts/headless_runner.py --img build/dist/portix.img
+python3 scripts/interactive_runner.py
+python3 scripts/recertify.py --no-build
+```
+
+Las suites completas pueden tardar bastante y algunas descargan paquetes de terceros. Una pasada parcial con `--solo` es una herramienta de desarrollo, **no una certificación**.
+
+## Estructura
+
+```text
+boot/        Cargadores BIOS y UEFI
+kernel/      Núcleo Rust no_std y targets personalizados
+userland/    Runtime y utilidades Ring 3
+modules/     Módulos cargables de ejemplo
+scripts/     Build, pruebas, sondas y verificación
+docs/        Arquitectura, ABI, tickets y evidencias
+public/img/  Capturas del sistema
+```
+
+## Documentación y criterio de lectura
+
+- [`QUICKSTART.md`](QUICKSTART.md): instalación y primer arranque.
+- [`docs/TICKETS.md`](docs/TICKETS.md): estado técnico, defectos y criterios de cierre.
+- [`docs/ABI_SYSCALLS.md`](docs/ABI_SYSCALLS.md): inventario ABI generado desde el código.
+- [`CHANGELOG.md`](CHANGELOG.md): cambios actuales seguidos del historial congelado.
+- [`docs/BITACORA_HISTORICA.md`](docs/BITACORA_HISTORICA.md): bitácora histórica.
+- [`docs/AUDITORIA_EXTERNA.md`](docs/AUDITORIA_EXTERNA.md): fotografía histórica de una auditoría, no estado actual.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): arquitectura y decisiones de diseño.
+- [`docs/VERIFICACION_2026-11-02.md`](docs/VERIFICACION_2026-11-02.md): resultados y límites del mantenimiento local verificado.
+
+## Contribuir
+
+Lee [`CONTRIBUTING.md`](CONTRIBUTING.md). Un cambio debe incluir una prueba que pueda fallar, actualizar la documentación correspondiente y pasar CI. No se aceptan resultados inventados, pruebas tautológicas ni afirmaciones de soporte sin evidencia.
 
 ## Licencia
 
-GPL v3. Ver [LICENSE](LICENSE).
+[GPL v3](LICENSE).

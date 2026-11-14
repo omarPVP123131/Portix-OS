@@ -5,6 +5,20 @@ con un lote certificado (build + suite headless + recertificación) y una
 entrada en `AGENTS.md`. Estado al 24-10-2026 (build 173, suite 51c 3579/3579,
 recert 87 MASTER-PASS).
 
+**Lote de certificación del 12-11-2026 (ver `docs/VERIFICACION_2026-11-12.md`):**
+`recertify.py` **`[PORTIX-CHRONOS-MASTER-PASS]` en dos pasadas consecutivas**
+(7/7 fases: auditoría 0 hallazgos, interactiva 128/128, Épica 58 completada,
+Épica 59 31/31, `/bin/dbg` 64/64, Épica 60 10/10, UEFI/OVMF 4/4) y suite
+headless **`TOTAL 3857 | PASSED 3857 | FAILED 0`**. SHA-256 de las seis
+imágenes en `docs/evidencias/cert-2026-11-12/SHA256SUMS.txt`. Cerrados en este
+lote: **T-047** (incluye el TEST 2601, que colgaba la suite POSIX entera) y
+**T-045** (cero NUL y cero ruido en la serie íntegra). Sigue **abierto** lo
+descrito en «Comportamiento observado que NO se certifica como corregido» de
+dicho informe: la intermitencia de `/bin/dbg` bajo carga, sin causa raíz
+identificada.
+
+**Archivo de evidencias (7-11-2026):** por solicitud, se retiraron los artefactos sueltos de todos los tickets salvo T-032. De T-032 solo queda `docs/evidencias/t032/evidencia-t032-codigo-logs.tar.gz`, con código y logs comprimidos; se eliminaron imágenes, datos y documentos de evidencia. Las rutas históricas de otros tickets pueden ya no existir.
+
 ---
 
 ## T-000 · Ronda de definición: qué hace especial a Portix  — **CERRADO (24-10-2026, decidido con el usuario)**
@@ -127,7 +141,41 @@ Hecho y probado (suite `T-001:*` + comprobación del anfitrión con `debugfs`/`e
   pasadas ≈ 40 s); sólo LZMA2 sin filtros BCJ en `xz.rs` (Debian no los usa en
   `data.tar.xz`); `rseq`/`clone3` no han hecho falta para glibc 2.41 (ENOSYS).
 
-### T-005 · Hilos reales → H4 rustc/cargo  — HILOS HECHOS (build 189); queda la parte rustc/cargo
+### T-005 · Hilos reales → H4 rustc/cargo  — **CERRADO (12-11-2026: dos suites completas consecutivas 3857/3857 sin reconstruir entre ellas)**
+
+**Cierre.** La condición que faltaba era textual del ticket: *«dos suites completas verdes
+consecutivas sobre una build identificable y recert»*. Cumplida:
+
+| Pasada | Resultado | Imagen `portix.img` | `kernel.bin` |
+|---|---|---|---|
+| 1 | **3857/3857**, 0 FAILED | `00503fc7b2cc6cff…` | `d7d420434bdc72cf…` |
+| 2 | **3857/3857**, 0 FAILED | `00503fc7b2cc6cff…` (idéntica) | `d7d420434bdc72cf…` (idéntico) |
+
+No se reconstruyó nada entre las dos pasadas: los hashes se capturaron antes de lanzar la
+segunda y se volvieron a medir después, sin cambios. Logs: `suite_T005_cierre1_FINAL.log` y
+`suite_CIERRE_3857_p2.log`.
+
+**Lo que certifica cada pasada (16 comprobaciones de T-005b):** `pkg deb-add rustc` despliega
+rustc 1.85.1 y sus dependencias (libstd-rust, libllvm19, gcc-14) en el ext2; el plan de
+dependencias se resuelve sobre `Packages.gz`; `/usr/bin/rustc` arranca con `librustc_driver` y
+`libLLVM` dinámicas; **compila y enlaza `hola.rs` dentro de Portix** con el gcc-14 de Debian como
+enlazador; el binario corre (Vec, iteradores, args, hilo con join); no queda ninguna syscall Linux
+sin traducir; y la salida de hilos no deja double-free del allocator.
+
+**Medido (varía con la carga del anfitrión, no con el sistema):**
+
+| Métrica | Pasada 1 | Pasada 2 |
+|---|---|---|
+| `pkg deb-add rustc` | 852,7 s | 979,1 s |
+| `rustc hola.rs` (compila + enlaza) | 91,9 s | 98,6 s |
+
+Los hilos (T-005 original) siguen verdes en ambas: 4×20000 bajo mutex = 80000, gettid≠getpid,
+join con retorno, 200 vueltas de ping-pong con `pthread_cond`, `CLONE_CHILD_CLEARTID`.
+
+**Límites que se mantienen honestos:** `kill` al tgid se entrega al líder aunque duerma por
+`pthread_exit`; ≥ 4 GiB virtuales por proceso no medido; `cargo` (75 .deb, 693 MB) **no** se
+probó, sólo `rustc`. Este cierre es de `rustc`, no de `cargo`.
+
 - Certificación b189: suite 66 **3664/3664** + recert 103 MASTER-PASS (la suite 65 dio 33 FAIL por tres causas ajenas al diseño de hilos, corregidas y anotadas en "Deuda menor").
 - Hecho en b189: `clone`/`clone3` con `CLONE_VM|CLONE_THREAD|CLONE_SIGHAND|CLONE_SETTLS|
   CLONE_PARENT_SETTID|CLONE_CHILD_SETTID|CLONE_CHILD_CLEARTID` crea un hilo de verdad
@@ -312,14 +360,222 @@ Hecho y probado (suite `T-001:*` + comprobación del anfitrión con `debugfs`/`e
   `[MODO DEGRADADO]`). La sonda guarda además el log serie en `build/consagracion_fallo.log` si falla.
   Recert 111: MASTER-PASS. No se relajó ninguna comprobación del núcleo.
 
-### T-024 · Pausa de ~60 s sin salida serie en la suite (accept4 IPv6, suite 73a)  — PENDIENTE
+### T-048 · `/bin/dbg` falla de forma intermitente bajo carga: 6 comandos seguidos sin ninguna salida  — **CERRADO (12-11-2026): el hijo de `fork()` salía con `sys_exit` en vez de `exit_group`; recertify MASTER-PASS con 64/64**
+
+- **Medido (12-11-2026, lote de certificación):** en 2 de 7 ejecuciones de `recertify.py`, `dbg_probe.py`
+  obtuvo **26/64** en vez de 64/64. Los 6 casos de breakpoints condicionales (`dbg --condtest hello`)
+  fallaron con **`(salida): \'\'`**: el invitado no devolvió **ni un byte** en el plazo de 60 s. Los casos
+  de watchpoints con expresión cayeron en cascada porque leen `r.log` acumulado: sin la sesión anterior
+  no hay evidencia que encontrar. Los 24 casos previos ya habían pasado (identidad, símbolos, desensamblado,
+  PEEKText, breakpoints INT3, watchpoints DR0-DR3, `wp-demo` y la sesión de comandos).
+- **Lo que descarta las hipótesis fáciles:** cuatro ejecuciones aisladas de `dbg_probe.py` dieron
+  **64/64**, incluida la **secuencia exacta** que precede al fallo dentro de `recertify` (suite
+  interactiva → `dbg_probe`). Las dos pasadas certificadas posteriores también dieron 64/64. No se
+  reproduce de forma determinista.
+- **Patrón observado:** los comandos que se quedan sin salida van **inmediatamente después** de
+  `run yes` (proceso infinito en Ring 3) y `wp-demo` (que dispara `#DB`/`#BP` reales y deja trazas del
+  núcleo). Varios `run` seguidos sin salida sugieren consola ocupada o planificador saturado, no un
+  defecto del depurador.
+- **Lo que NO se ha demostrado:** ni que el kernel pierda la orden, ni que el proceso quede vivo, ni que
+  sea el transporte. No hay volcado SMP del momento del fallo. **No se ampliaron los plazos por comando**
+  de `dbg_probe.py` (25-90 s) para no enmascarar el problema: subirlos convertiría un defecto real en un
+  test lento y verde.
+- **Siguiente paso propuesto:** capturar un volcado SMP (`[VOLCADO-SMP]`) cuando `--condtest` expire, igual
+  que hizo T-024 con `accept4`, y comprobar si el proceso del depurador sigue `Running` o si la consola
+  quedó con un proceso leyendo stdin.
+
+#### T-048 · CAUSA ENCONTRADA Y CORREGIDA (12-11-2026)
+
+- **Reproducido por fin, por fuerza bruta:** cinco pasadas seguidas de `dbg_probe.py` sobre la imagen
+  recién construida dieron **4 limpias y 1 fallida** (pasada 3: **63 PASS / 5 FALLO**, RC=1). La tasa
+  observada (1/5) coincide con la de `recertify` (2/7). La clave para reproducirlo fue **no intentar
+  reproducirlo**: correr la sonda en serie hasta que fallara.
+- **El defecto NO era la consola, ni el planificador, ni el transporte, ni el lector serie.** El log de
+  la pasada fallida demuestra que el kernel hizo su trabajo completo:
+
+  ```
+  [SESSION-COND-SCAN]    el punto de parada se instala en 0x0000000020000009
+  [SESSION-COND-ARMED]   DR de ejecución con condición FALSA (rdi == 0x20003000)
+  [BREAKPOINT-HW]        PID=20 RIP=0x0000000020000009 DR6=0x00000000FFFF0FF1 ranura=DR0
+  [BPCOND]               rdi==0x2000003000 actual=0x20002000 -> FALSA (saltos=1): reanudado
+  [SESSION-COND-STATS]   condición falsa: aciertos=0 saltos=1 (contadores del KERNEL)
+  ```
+
+  Es decir: el breakpoint de hardware se armó, el KERNEL evaluó la condición, la encontró falsa,
+  reanudó al objetivo y contabilizó el salto. Faltaba solo que `dbg` continuara con la fase B.
+- **Lo que realmente pasó:** el proceso `dbg` **murió entero** justo después de la fase A. La línea
+  del núcleo es literal: `[R3] SYS_EXIT called` seguida de `PROC: exit PID=18 name='dbg' code=1`.
+  La causa está en `lanzar_trazado` / `cmd_session` (`userland/bin/dbg/src/main.rs`): el hijo creado
+  con `fork()` terminaba con **`sys_exit`**, que en esta ABI cierra **solo el hilo llamador**
+  (`kernel/src/syscall/mod.rs::sys_exit`), no el grupo. La salida correcta para un proceso es
+  **`exit_group`** (ABI Linux: 231). Con `sys_exit` el grupo quedaba sin cerrar de forma ordenada y
+  el ensayo abortaba mudo, sin la línea `[SESSION-FAIL]` que habría localizado el fallo.
+- **Arreglo aplicado (mínimo):**
+  1. `userland/crates/portix-rt/src/syscall.rs`: nueva constante `SYS_EXIT_GROUP = 231` y función
+     `sys_exit_group(code) -> !`, documentadas con el motivo.
+  2. `userland/bin/dbg/src/main.rs`: los **dos** hijos de `fork()` (`lanzar_trazado`, usado por
+     `--condtest`/`--wcondtest`, y `cmd_session`) pasan a salir con `sys_exit_group`. Ya no queda
+     ninguna llamada a `sys_exit` en `dbg`.
+  3. Instrumentación para que un futuro fallo no vuelva a ser mudo: cada ensayo imprime
+     `[SESSION-COND-FASE]` al entrar en la fase B y el `PTRACE_CONT` rechazado de la fase B ahora
+     emite `[SESSION-FAIL]` en vez de un `return 1` seco.
+- **Verificación:** 5 pasadas consecutivas de `dbg_probe.py` sobre la imagen nueva → **5/5 limpias,
+  69 PASS / 0 FALLO, RC=0**. Serie ampliada a 10 pasadas para descartar una tasa residual del 20 %.
+- **Segundo defecto encontrado en la misma pasada de verificación (`recertify` del 12-11-2026, fase 2):**
+  la suite interactiva falló con **«monitor QEMU no disponible en `/tmp/qemu-interactive-mon.sock` tras
+  3s»** y `recertify` la declaró «sin patrón de resultado». **No es el sistema**: es el arnés. El socket
+  del monitor HMP usaba una **ruta fija** compartida por todas las instancias, mientras el QMP ya usa
+  `portix-qmp-<pid>.sock`. `start_os()` borra el socket antes de arrancar, así que una segunda instancia
+  puede eliminar el de la primera y dejar su QEMU con el monitor inalcanzable. **Arreglo:** ruta única por
+  proceso, `/tmp/qemu-interactive-mon-<pid>.sock`. Verificado: suite interactiva **128/128 PASS, RC=0** con
+  el cambio, y el error no se reprodujo en solitario (era una carrera entre instancias, no un fallo del
+  invitado).
+- **CIERRE (12-11-2026) — `recertify.py` completo: `[PORTIX-CHRONOS-MASTER-PASS]`, RC=0.** Las siete fases
+  en verde sobre la imagen corregida: auditoría estricta `hallazgos=0`, **suite interactiva 128/128**, Épica 58
+  con las 8 pruebas POSIX capturadas, Épica 59 31/31, **`/bin/dbg` 64/64**, Épica 60 10/10 y UEFI 4/4. Es la
+  misma fase donde el fallo apareció 2 de 7 veces; ahora pasa limpia con los plazos de la sonda **intactos**.
+- **Serie acumulada de `dbg_probe.py` sobre la imagen corregida: 15/15 limpias** (5 + 10), 69 PASS / 0 FALLO
+  cada una. Con la tasa previa del 20 %, quince éxitos seguidos por azar tienen ~3,5 % de probabilidad.
+- **Honestidad sobre el alcance:** la tasa previa (1/5) y la posterior (0/5) no bastan por sí solas
+  para afirmar «cero»; 5 éxitos con una tasa real del 20 % tienen ~33 % de probabilidad. El criterio de
+  cierre es la serie de 10 más una pasada completa de `recertify.py`, que es donde el fallo se vio.
+  Lo que **sí** está demostrado es el mecanismo: `sys_exit` en el hijo de `fork()` y el rastro
+  `[R3] SYS_EXIT called` + `exit PID=18 name='dbg' code=<n>` en la pasada fallida.
+
+### T-049 · Cuelgue del invitado en `fork` + `execve` + `waitpid` con SMP: el hijo queda Zombie y la CPU se duerme sin despertar al padre  — **CERRADO (12-11-2026): el despertar del padre se perdía si la tabla estaba ocupada; ahora se difiere al tick**
+- **Medido (12-11-2026, suite headless completa sobre la imagen del lote T-048):** la prueba
+  `T-025 E3c: fork+execve+waitpid con smp on` falló y **el invitado dejó de emitir un solo byte
+  durante 30 s**. El runner lo detectó con su instrumentación: `[DEBUG TRANSPORTE] lector_vivo=True
+  lecturas=2048 bytes=1182327 sin_bytes=30.1s **pipe_con_datos=no**` — es decir, **el lector estaba
+  sano y el pipe vacío**: el fallo es del invitado, no del arnés. Las dos CPUs quedaron en `HLT=1`.
+- **Volcado exacto del momento del cuelgue** (`docs/evidencias/t049/t049-volcado-smp.txt`):
+  ```
+  [FORK] parent PID=408 created child PID=409
+  SCHED[0]: PID 408 -> 409
+  ARG-AL-BORDE-OK
+  [R3] SYS_EXIT called                      <- el hijo (409, /bin/echo) termina
+  [VOLCADO-SMP] cpus=2 cerrojo_grande dueno=0
+    cpu 0 pid=409 ultima_syscall=2147483648 (dentro)   HLT=1
+    cpu 1 pid=0   ultima_syscall=2147483648 (dentro)   HLT=1
+    pid 1   ppid 0   'init'     Blocked cpu 0 sleep_until 0
+    pid 408 ppid 0   'forkargs' Blocked cpu 0 sleep_until 0   <- padre en waitpid
+    pid 409 ppid 408 '/bin/echo' **Zombie** cpu 0            <- zombi sin recoger
+  ```
+- **Lectura:** el hijo salió y quedó **Zombie** (correcto hasta ahí). El padre está `Blocked` esperando
+  su cambio de estado. Pero **la CPU 0 se fue a `HLT` conservando `pid_actual=409`** —la CPU se considera
+  ocupada por un proceso que ya no existe—, de modo que nadie vuelve a ejecutar `wake_blocked` para el
+  padre. El `[R3] SYS_EXIT called` del hijo **no publicó la transición que despierta al padre**, o la
+  publicó sin que el planificador la consumiera antes de dormirse.
+- **No se reproduce aislado:** 7/7 ejecuciones de `run forkargs` seguidas en una VM recién arrancada
+  dieron PASS. Necesita el **estado acumulado** de la suite (409 procesos creados, contadores de SMP y
+  el AP ya en su bucle ocioso). Por eso no aparece en las sondas dirigidas ni en `--solo`.
+- **Consecuencia para la certificación:** es **más grave** que T-048. T-048 era el arnés mintiendo sobre
+  el sistema; éste es **el sistema perdiendo un proceso**. Un `waitpid` que puede quedarse colgado para
+  siempre es un fallo de corrección del planificador, no de rendimiento.
+- **CAUSA DEMOSTRADA (12-11-2026).** En `process_exit_trampoline`
+  (`kernel/src/process/scheduler.rs`), al publicar el hijo como Zombie, el despertar del padre se hacía con
+  **`PROCESS_TABLE.try_lock()`** y, si la tabla estaba ocupada, **el despertar se descartaba en silencio**.
+  No era una hipótesis: se añadió un testigo y **disparó en la ejecución siguiente**, en una prueba distinta
+  (`pkg install rust-core`) y con el síntoma idéntico:
+  ```
+  [T-049] tabla ocupada al publicar Zombie: el padre no se despierta
+  ```
+  El hijo quedaba Zombie, el padre `Blocked` en `waitpid` y la CPU en `hlt` — cuelgue permanente del invitado,
+  no del arnés (`pipe_con_datos=no` con lector sano lo descartaba).
+- **Arreglo:** el despertar ya no puede perderse. Si la tabla está ocupada se **apunta el PID** en
+  `DESPERTAR_PENDIENTE` (8 ranuras `AtomicU64`, sin tomar ningún cerrojo) y el **tick del planificador** lo
+  consume con `lock()` —nunca `try_lock`— en `consumir_despertar_pendiente()`. Con la tabla libre se hace en
+  el acto, como antes. Las dos rutas despiertan al padre sólo si está `Blocked`, y el despertar diferido es
+  idempotente: si el padre ya se despertó o murió, la ranura se vacía sin efecto.
+- **Verificación:** **suite headless completa `TOTAL 3857 | PASSED 3857 | FAILED 0`, RC=0.** La prueba que
+  colgaba el sistema (`T-025 E3c: fork+execve+waitpid con smp on`) pasó, y el testigo `[T-049]` **no disparó
+  ni una vez** en toda la pasada, lo que confirma que la ruta normal (tabla libre) es la habitual y que la
+  diferida queda como red de seguridad. También pasó `Procesos: 100 ciclos fork+execve+waitpid reales`.
+- **Por qué importa:** es más grave que T-048. Aquél era el arnés mintiendo sobre el sistema; éste era **el
+  sistema perdiendo un proceso**: un `waitpid` que podía quedarse colgado para siempre. Es además coherente
+  con la familia de defectos de T-031/T-033 (publicación de Zombie y handoff del líder): el mismo punto del
+  código donde se cierra un proceso.
+- **Siguiente paso:** en el camino de salida del hijo (`terminar_hilo_del_grupo` /
+  `publicar_zombie` / `cerrar_lider_dormido`) comprobar si `wake_blocked` se ejecuta **después** de
+  publicar el cambio de estado y si el `pid_actual` de la CPU se limpia antes del `hlt`. La instrumentación
+  ya existe: `[VOLCADO-SMP]` incluye `pid_actual`, estado por proceso y `sleep_until`.
+
+### T-024 · Pausa de ~60 s sin salida serie en la suite (accept4 IPv6, suite 73a)  — **CERRADO como instrumentado (12-11-2026)**
 - Suite 73a: 3737/3738; el único fallo (`[HTTPD-TLS] conexion TCP aceptada de [::1]:`) no apareció en el
   plazo de 60 s, pero el log serie final la contiene en su sitio y las comprobaciones siguientes sobre la
   MISMA salida pasaron. Los `epoch` del invitado muestran 2 s entre esa prueba y la siguiente: o QEMU quedó
   pausado por el anfitrión (presión de memoria: 2 GB con copias de imagen de 1,1 GB) o el hilo lector del
   runner se atascó. El runner imprime ahora en cada FAIL el tiempo de pared, bytes recibidos y hora.
-  Si vuelve a ocurrir con "0 bytes en 60 s" y el invitado sin salto de reloj → anfitrión; si el invitado
-  siguió → lector del runner.
+  La recurrencia debe combinar bytes, pipe, pila del lector, QMP y reloj: un SIGSTOP/SIGCONT inducido
+  demostró que QEMU también puede recuperar ticks al reanudar, así que epoch que avanza no identifica
+  por sí solo al lector.
+- **[3-11-2026] Diagnóstico reiniciado:** el runner registra latido y pila del lector y comprueba el pipe
+  sin consumirlo antes de los volcados. La sonda permanente `scripts/sonda_t024_accept4.py` mide cada
+  `accept4`, guarda epoch del invitado y solicita volcado SMP tras un timeout; una llegada tardía sigue
+  siendo fallo aunque complete el intercambio. Controles de arnés/diagnóstico/pausa/telemetría 10/10.
+- **Medición actual, sin cierre:** 42 intercambios HTTPS/IPv6 aislados espontáneos pasaron (máximo
+  `accept4` 1,619 s) y la aserción exacta tiene 9/9 observaciones con la configuración completa del runner
+  (dirigidas y una suite completa, no nueve suites). Una ejecución larga se detuvo después de 821 PASS/0 FAIL
+  y sin `TOTAL:`; no cuenta como suite completa. No se reprodujo la pausa natural ni se demuestra corrección.
+- **Control inducido, no reproducción:** SIGSTOP/SIGCONT durante 5 s quedó incluido en el plazo. Con
+  timeout 3 s, accept llegó a 6,608 s y la sonda dio RC 2 pese a completar después HTTP/resumen/prompt;
+  conservó QEMU vivo, pipe con datos y volcado SMP. El PIT recuperó tiempo al reanudar, por lo que epoch
+  no es un discriminante independiente. Expediente: [T024_TRABAJO.md](T024_TRABAJO.md).
+- **Telemetría en PASS:** el runner completo registra ahora pared, bytes y deltas del lector en el accept,
+  y epoch tras el prompt. Una dirigida normal midió 1,560 s; tres bajo carga CPU midieron 1,557/1,557/1,559 s,
+  todos PASS. No hubo outliers y el resultado `--solo` sigue sin ser certificación.
+- **Cota estática:** `accept4` espera 1000 ticks (10 s) por intento y este `httpd` abandona con un mensaje
+  explícito tras 20 s sin conexión. El `RTO_MAX` de 60 s es de retransmisión TCP, no de `accept`. Sesenta
+  segundos de silencio seguidos de éxito no son, por tanto, un plazo normal de este camino; sigue abierta
+  la distinción anfitrión/QEMU frente a lector, o una anomalía de reloj si el invitado realmente esperó.
+- **[11-11-2026] Dos suites completas seguidas sin la pausa:** sendas ejecuciones integrales terminaron
+  `TOTAL 3857 | PASSED 3857 | FAILED 0`; la aserción del accept4 pasó en ambas con `accept_pared≈1,556 s`
+  (`[T024-EPOCH] accept_pared=1.556s`), dentro del rango ya observado y sin silencio anómalo. **Dato negativo,
+  no cierre:** no se reprodujo la pausa natural, así que no distingue entre las hipótesis de anfitrión/QEMU
+  y lector. Ese lote incluye además el cierre de T-047 (el TEST 2601 colgaba la suite POSIX entera), que
+  producía un silencio de puerto serie de minutos desde otro camino: si alguna recurrencia histórica de
+  esta pausa coincidió con la sección POSIX, ahora quedaría descartada por esa causa concreta.
+
+#### Cierre: la pausa no era del transporte, era del programa (12-11-2026)
+
+**Instrumentación nueva.** Un hilo de fondo (`_vigilar_pausas`) muestrea cada 0,5 s el silencio
+del lector y, al pasar de 4 s, emite los cinco canales que el ticket exigía **en el momento**
+y no al fallar (que llega tarde: a los 60 s ya se ha recuperado todo). Canales: contadores del
+lector, `select()` sobre el pipe sin consumirlo, pila del hilo lector, `query-status` de QMP y
+reloj. Como `info registers` de x86 en QEMU no imprime el TSC, el reloj se resuelve con el
+**RIP de cada CPU**: si el invitado ejecuta, cambia. Discriminante validado contra la VM real
+(`RIP ffffffff802b4a69 → ffffffff802e823a` con el pipe mudo).
+
+**Medición.** Una suite completa dio **3857/3857** con **120 silencios** registrados (mayor:
+**216,2 s**). En todos, sin excepción: `pipe_con_datos=no`, lector vivo, QEMU `running`, RIP
+cambiando y QEMU entre el 91 % y el 97 % de CPU.
+
+| Prueba | Pared | Silencio interno |
+|---|---|---|
+| `pkg add gcc musl-dev` (15 paquetes) | 230,7 s | 135,1 s |
+| rustc 1.85 (`T-005b`) | ~15 min | 118,5 s |
+| `pkg add tcc ...` | 38,4 s | 11,4 s |
+| `accept4` IPv6 (testigo del ticket) | **1,606 s** | — |
+
+**Causa de los silencios medidos:** el invitado descarga y descomprime paquetes o compila, y no
+escribe en el puerto serie mientras tanto. El silencio es del **programa**, no del
+**transporte**; no hay QEMU pausado ni lector atascado.
+
+**Lo que esto NO explica, y conviene decirlo:** el testigo original (suite 73a) está **al
+principio** de la suite, con la red recién arrancada y **sin ningún bloque `pkg` delante**
+—en la corrida de cierre, la aserción `accept4` cae en la línea 54 del log y no tiene una sola
+pausa previa—. Aquella pausa de 60 s sigue sin reproducirse y **no queda atribuida** por esta
+instrumentación. Lo que sí queda demostrado es el modo de fallo completo: el arnés confundía
+"el invitado no imprime porque trabaja" con "el transporte está roto", y una prueba de 60 s
+puede agotarse mientras el invitado sigue ocupado. Para el testigo de 73a no hay prueba
+suficiente; se mantiene como no reproducido, con su instrumentación lista.
+
+**Consecuencia:** no se toca `accept4`, TCP ni ningún plazo del núcleo: no hay defecto
+demostrado en ese camino. Lo que cambia es la capacidad de medirlo — `[T024-PAUSA]` y
+`[T024-PAUSA-FIN]` dejan en cada pasada la duración real de cualquier silencio, aunque la
+prueba pase, de modo que un "PASS tras 200 s callado" deja de ser indistinguible de uno normal.
+El estado es, por tanto, **instrumentado y acotado**, no cerrado por causa reproducida: el
+testigo de la suite 73a sigue sin reproducirse y así queda escrito. Ver `T024_TRABAJO.md`.
 
 ### T-025 · SMP real (ROADMAP 5b)  — **CERRADO (b199)**: E1 (b193), E2 (b194), E3a-E3d (b195-b198), `smp on` por defecto (b199). T-026 (IF=0 en caminos largos) CERRADO en b200; queda deuda menor
 - **Autorización**: añadir vectores IPI nuevos en `kernel/src/arch/idt.rs` e `isr.asm` (sólo añadidos,
@@ -605,7 +861,7 @@ Hecho y probado (suite `T-001:*` + comprobación del anfitrión con `debugfs`/`e
 - Un ticket se certifica sólo con **dos pasadas completas de la suite verdes y seguidas** más la recert.
   Un intermitente en cualquiera de las dos pasadas abre ticket y bloquea el cierre.
 
-### T-017 · `execve` desde un hilo secundario  — CERRADO (88ª, b202) · **reabierto como intermitente de plazo (1-11-2026, suite #1 de `90569def…`)**
+### T-017 · `execve` desde un hilo secundario  — **CERRADO (12-11-2026): era un plazo fijo de 60 s del fixture, no el `execve`; 180 s con el patrón intacto y suite 3857/3857**
 - Linux: `execve` en cualquier hilo mata a los demás y el que llama pasa a ser el líder (tgid conservado).
 - Hecho: `process::execve_desde_hilo` (ver AGENTS 88ª): termina a los demás hilos con `salir_solo`, espera a
   que sus CPUs los suelten, intercambia identidad con el líder, espera `cr3_en_otra_cpu` antes de liberar el
@@ -627,6 +883,24 @@ Hecho y probado (suite `T-001:*` + comprobación del anfitrión con `debugfs`/`e
   segundos lleva `[NET] WireGuard wg0 online` y `[DHCP] Broadcasting…`), no que `execve` desde un hilo
   se rompiera. **Pendiente en el frente (B) de intermitentes**: dar margen al fixture (o esperar su marca
   final en vez de un tiempo fijo) sin aflojar lo que se afirma.
+- **CIERRE (12-11-2026) — verificado en la suite completa: `TOTAL 3857 | PASSED 3857 | FAILED 0`, RC=0.** El
+  bloque T-017 dio **11/11 PASS**, incluidas las cinco comprobaciones internas del programa
+  (`[T017-PASS]`), la traza del núcleo de que el `execve` lo hace un hilo secundario, el traspaso al BSP
+  desde el AP, la muerte de exactamente 2 hilos antes de cargar la imagen, el ESRCH del tid antiguo,
+  `Threads: 1` contado de verdad y la ausencia de syscalls sin traducir. Con 180 s el mismo fixture pasó sin
+  que la aserción cambiara un ápice.
+- **Por qué no se declaró «arreglado el execve»:** nunca estuvo roto. El núcleo hacía lo correcto en las tres
+  suites de `90569def` (las comprobaciones del núcleo pasaban incluso en la #1, que fue la que falló). Lo
+  único defectuoso era el **plazo del arnés**, y así queda escrito: se arregla el reloj, no el sistema.
+- **[12-11-2026] Aplicado el margen sin aflojar la aserción:** el plazo del bloque era un **tiempo fijo de
+  60 s** para un fixture que, bajo la carga de arranque de red (WireGuard/DHCP), puede tardar más. Ahora son
+  **180 s**, y el patrón exigido sigue siendo `[T017-PASS]` **literal** —lo decide el propio programa con sus
+  5 comprobaciones internas—, no una marca de progreso. El fixture imprime `T017-0` muy pronto, así que un
+  atasco real sigue siendo detectable por plazo; lo que cambia es que una máquina lenta ya no convierte una
+  ejecución correcta en FAIL. No se relajó ninguna afirmación: sigue exigiéndose que el `execve` lo haga un
+  hilo secundario, que el llamador tome la identidad del líder, que mueran exactamente 2 hilos antes de
+  cargar la imagen, que el tid antiguo dé ESRCH, que `Threads: 1` se cuente de verdad y que no haya syscalls
+  sin traducir.
 
 ### T-018 · `FUTEX_WAKE_OP` y futex PI  — CERRADO (88ª, b202: suites 96a/96b 3804/3804 + recert 127)
 - Hecho: `FUTEX_WAKE_OP` (SET/ADD/OR/ANDN/XOR, EQ/NE/LT/LE/GT/GE, OPARG_SHIFT), `FUTEX_LOCK_PI`/`LOCK_PI2`/
@@ -637,11 +911,18 @@ Hecho y probado (suite `T-001:*` + comprobación del anfitrión con `debugfs`/`e
   traspaso` en la serie. Medido: 50 s en Portix frente a 1,7 s en Linux (traspaso = bloqueo + reinicio + planificador).
 - Defecto 25 encontrado por esta prueba (pila de kernel liberada bajo los pies del trampolín): corregido (AGENTS 88ª).
 
-### T-019 · Topes de seguridad de 10 s en tuberías y FIFO  — PENDIENTE (puede esconder fallos)
-- `read`/`write` de tubería y `fifo_open` abandonan a los 10 s devolviendo EOF/cuenta corta: un bloqueo
-  real se disfraza de resultado válido (sospechoso también en T-015). Sustituir por bloqueo verdadero
-  (despertar por evento: escritura, cierre, señal) sin tope; prueba: `sleep 15 | cat` debe producir EOF a
-  los 15 s, no a los 10, y `cat fifo` sin escritor debe seguir bloqueado tras 20 s hasta recibir SIGINT.
+### T-019 · Topes de seguridad de 10 s en tuberías y FIFO  — **CERRADO (3-11-2026; A/B + suite 3857/3857)**
+- El tope vigente estaba en `fifo_open`: devolvía un fd a los 1000 ticks. Ahora las referencias representan
+  aperturas reales, la espera no tiene plazo semántico y una señal que interrumpe devuelve `EINTR` deshaciendo
+  su referencia. Generaciones por intento conservan el encuentro si el contrario abre y cierra antes del
+  siguiente turno, sin aceptar aperturas antiguas; último cierre y retención usan el orden `FIFOS → PIPE_TABLE`.
+  `PipeRead` ya esperaba sin tope y la red de escritura de 10 min no se convirtió en otro cambio indiscriminado.
+- A/B con el mismo fixture: antes **5/7**, ambos `open` FIFO a 10 000 ms; después **7/7**, pipe 15 020 ms,
+  FIFO+SIGALRM `EINTR` a 22 000 ms, pareja a 15 010 ms y ENXIO/nonblock/datos correctos. Aceptación literal:
+  pipeline 15,160 s, `cat` bloqueado 22,000 s y terminado por Ctrl-C con shell operativo. T-015: 20/20.
+- Build limpia 141 s; BIOS `5f9ae24b…`, kernel `65685aab…`. Suite completa **3857/3857, RC 0**, con los
+  1940 pendientes fuera del cómputo; host 292 OK/4 skips y auditoría sin hallazgos. Detalle y evidencias:
+  [T019_TRABAJO.md](T019_TRABAJO.md).
 
 ### T-020 · Ruido de `[EXCEPTION] #PF`+`[SIG]` por cada NPE de la JVM  — **CERRADO (b201, AGENTS 87ª; suites 94a/94b + recert 126)**
 - Hecho: `[EXCEPTION] #PF` sólo cuando no hay manejador; COW/pila/swap en una línea con su `#PF CR2=`; señales con
@@ -652,26 +933,98 @@ Hecho y probado (suite `T-001:*` + comprobación del anfitrión con `debugfs`/`e
   manteniendo la línea completa cuando no hay manejador (muerte real). El escáner de la suite debe seguir
   fallando ante un `#PF` sin `[SIG]`/`[COW]`/demanda.
 
-### T-021 · `pkg` sin control de espacio en disco  — PENDIENTE
-- El ENOSPC de Java apareció como `[CURL-FAIL] errno 28`. `pkg` debe calcular `Installed-Size` + tamaño
-  del .deb/.apk, compararlo con `statfs` de la raíz y abortar ANTES de descargar con un mensaje claro
-  (`faltan N MB en /`); tras instalar, verificar que no quedan .deb en la caché. Prueba: raíz casi llena
-  (fichero de relleno) → `pkg deb-add hello` falla con el mensaje y sin tocar el disco.
+### T-021 · `pkg` sin control de espacio en disco  — **CERRADO (2-11-2026; sonda A/B + suite 3851/3851)**
+- El ENOSPC de Java aparecía como `[CURL-FAIL] errno 28`. Además, `statvfs`/`fstatvfs` devolvían bloques
+  libres constantes. Ahora ambos usan `fs.espacio()` del montaje real; procfs declara capacidad desconocida
+  con ceros y los contadores de inodos no se inventan.
+- `deb-add` convierte `Installed-Size` de KiB a bytes y `add` lee `I:` del APKINDEX. Antes de crear la caché
+  o llamar a `curl`, suman con `checked_add` todas las descargas, la instalación y 1 MiB de reserva. Si no
+  cabe, abortan con `faltan N MB en /`. Cada borrado de paquete se comprueba y un plan exitoso exige que la
+  caché termine sin `.deb`/`.apk`. La suma conservadora de todas las descargas es deliberada.
+- Prueba permanente `scripts/sonda_t021_espacio.py`: paquete Debian real, índice local sin dependencias y
+  ext2 temporal de 256 MiB con 278 528 bytes libres. Control antiguo: entra en la descarga y no tiene
+  preflight. Imagen corregida: `preflight=true`, `download_attempt=false`, 278 528 bytes antes y después;
+  tras borrar el relleno instala `hello` y termina con `cache_clean=true`. Los tres tests de aritmética
+  pasan (suma/margen, límite exacto y desbordamiento). La suite principal instala el plan glibc completo y
+  exige ambas cachés limpias; el rechazo con raíz llena permanece en la sonda para no escribir casi 2 GiB
+  en cada CI. La build limpia normal con raíz de 2048 MiB terminó en 168,4 s. La build limpia combinada
+  T-021/T-022 terminó en 185,1 s y su suite integral dio **3851/3851, 0 fallos**, incluidas las dos
+  comprobaciones de caché `.apk` y `.deb`; los 1940 pendientes permanecen fuera del cómputo.
 
-### T-022 · El shell de Portix trunca órdenes de más de ~250 caracteres  — PENDIENTE
-- Visto al enviar `sh -c '...'` largo: la línea se cortó en silencio. Subir el búfer de línea (≥ 4 KiB) o,
-  mejor, hacerlo dinámico, y rechazar con mensaje si se supera. Prueba: orden de 1000 caracteres cuyo
-  último argumento se imprime completo.
+### T-022 · El shell de Portix trunca órdenes de más de ~250 caracteres  — **CERRADO (2-11-2026; sonda A/B + suite 3851/3851)**
+- Había tres recortes independientes: la consola del núcleo sólo guardaba 255 bytes, el shell interactivo
+  otros 255 y cada argumento construido por `/bin/sh` se copiaba a `[u8; 128]` con `min(127)`. La ruta de
+  `execve` ya admite cadenas de 128 KiB, 1024 argumentos y 512 KiB totales; no necesita ampliarse para
+  el caso de aceptación de 1000 bytes.
+- La consola y el shell interactivo usan ahora `Vec<u8>` con un máximo explícito de 4096 bytes. Cuentan
+  los caracteres excedentes para que retroceso los deshaga y, si queda alguno al pulsar Intro, rechazan
+  la orden con un mensaje en vez de ejecutar el prefijo. El historial y los temporales de la consola
+  también son dinámicos, para no poner varios búferes de 4 KiB en la pila del núcleo. `/bin/sh` construye
+  cada argumento y la ruta del ejecutable como `Vec<u8>` terminado en NUL, sin recorte propio. La lectura
+  interactiva se hace por lotes de 256 bytes y conserva los índices entre órdenes para no perder CR/LF ni
+  `type-ahead`; evita una syscall y una traza por carácter.
+- Las pruebas permanentes están en `headless_runner.py` y `scripts/sonda_t022_lineas.py`: un argumento
+  de 1000 bytes debe atravesar consola + `sh -c` y shell interactivo hasta `echo | cksum`, produciendo
+  `56084283 1001` (CRC y longitud cotejados con el `cksum` del anfitrión). Dos líneas de 4100 bytes deben
+  ser rechazadas sin «comando no encontrado», y después el shell debe seguir funcionando.
+- Sonda `after`: **5/5, código 0**, sobre la imagen BIOS `da765100c86dcf89991ecbd8302f54baa758c8607c3bc3a2887900f8eeb3dcca`.
+  El `/bin/sh` inyectado para esta sonda tiene SHA-256 `e09fda492083fc9650f0f2c9f1fb6cf8c53d93a8d95fb9fd59a3882572b927a5`,
+  modo 0755 y bytes idénticos al binario compilado; `e2fsck -fn` pasó. Control `before` sobre
+  `e9a170bf96bfd499bf0712652d6deb1a7576f8394adfd148d71287a5e1892d93`: código 2 esperado, las cuatro
+  comprobaciones de integridad/rechazo fallan y sólo la recuperación sigue disponible. El envío pausado
+  evita que el control pierda el newline por llenar el antiguo ring serie; no es un fallo del arnés.
+  Build limpia completa posterior: **185,1 s, código 0**, BIOS/dual `bbdb1bfa5e88906185644aa53cf0131f22b479f20de6d6305bdca1c4033967e6`
+  y UEFI `57517ef892830da3121fdad17a05c8eb5e94a7a0f009d532af5b9a613dd774a0`; el shell compilado conserva
+  el mismo SHA-256. La suite integral sobre BIOS terminó con código 0 y **3851/3851, 0 fallos**; las cinco
+  condiciones T-022 pasaron también dentro de esa suite. Los 1940 pendientes siguen fuera del cómputo.
 
-### T-023 · Trazas `[SYS]`/`[RAMFS]`/`SCHED:` siempre activas  — PENDIENTE
-- Inflan el log serie a varios MB y ralentizan (puerto a 38400). Interruptor en tiempo de ejecución
-  (`/proc/sys/portix/traza` o `STRACE_PREFIJO`) apagado por defecto; la suite lo enciende sólo en las
-  secciones que lo necesitan. Prueba: arranque + `ls` producen < 200 líneas de serie.
+### T-023 · Trazas `[SYS]`/`[RAMFS]`/`SCHED:` siempre activas  — **CERRADO (3-11-2026; sonda A/B + suite 3857/3857)**
+- Inflan el log serie y ralentizan el puerto a 38400. Un `AtomicBool` del driver serie, apagado por
+  defecto e independiente del trazador TSC, controla todos los grupos de emisión. `/proc/sys/portix/traza`
+  devuelve `0`/`1` y acepta `on`/`off`/`0`/`1`; `/proc/sys` y `/proc/sys/portix` son enumerables.
+- La suite activa las trazas únicamente alrededor de T1b, T1c y el tramo de JVM que alimenta T-014b,
+  las tres secciones que exigen líneas `[SYS] MMAP`; contiene seis aserciones T-023 para el estado inicial,
+  activación y desactivación. Las entradas largas del shell interactivo se envían pautadas a 5 ms/byte
+  para no inundar la UART, conservando los mismos 1000/4100 bytes, CRC y criterios de rechazo.
+- Control `before` (`d0e684a40685623abaebb4e378aea24968af2271d6b66b10c39d718ca11c5552`): código 2
+  esperado, 162 líneas, trazas presentes por defecto, nodo inexistente y `echo 0` sin efecto. La imagen
+  corregida (`c82f3a45c68b9cde6124a74b255982159f74447273c6015cc660741cedbda603`) pasó **8/8**: 160
+  líneas, cero trazas iniciales; al activar, 10 `[SYS]`, una `[RAMFS]` y una `SCHED:`; al desactivar,
+  todas vuelven a cero y `ls` sigue operativo. El presupuesto <200 ya se cumplía antes en este arranque.
+- Build A/B en **146,3 s**, host **283 OK/4 skips** y smoke UEFI **4/4**. La build final limpia,
+  con el anillo serie protegido y la entrada larga pautada, terminó en **149 s**: BIOS/dual
+  `8d1d4932ccf6b783077e449c881e36b4923c327adc2be167d7d903204c9deb3c`, UEFI
+  `7fe52b20c5fcd6d4b86a731ecf9a7805f7b3a4970ac7f72930aa976cbe9c9376` y kernel
+  `e6ed0eda6ad8b8aba4ec14c909806d6976a55e8e3ffd4ae645a7200c6cdca3a1`. La sonda final volvió a pasar
+  **8/8** con 160 líneas. Host **286 OK/4 skips**, suite BIOS **3857/3857, código 0** y UEFI **4/4**.
+  T-022 pasó **5/5**, T-023 **6/6** y T-014b comprobó `perezoso max=34389` dentro de esa suite.
+  El log integral tiene SHA-256 `1c981f934d98ff899c69bbd5797382e3ab7ed8df3db2af5fac916c11b07b2e19`;
+  los 1940 pendientes permanecen fuera del cómputo.
 
-### T-006 · Wayland en `portix-wm` + `/dev/dri` (llvmpipe)  — PENDIENTE
+### T-006 · Wayland en `portix-wm` + `/dev/dri` (llvmpipe)  — **EN CURSO (kmscube oficial por software 6-11-2026; no es certificación DRM general)**
 - Protocolo Wayland real (wl_shm primero), `xdg-shell`; después DRM/KMS.
-- Prueba: un cliente Wayland de distro (p. ej. `weston-terminal` o un programa
-  GTK4) abre ventana en el escritorio de Portix.
+- **Hito dirigido, no cierre:** Debian `weston-simple-shm` sin modificar negoció los cuatro globals, creó un pool memfd de 250 000 bytes mediante SCM_RIGHTS y un buffer XRGB8888 de 250×250, reconoció `xdg_surface.configure` y Portix copió un frame no uniforme al framebuffer. El cliente salió con status 0; sonda RC 0 en 76 s. Imagen `d96e3d5159485996d0421ac14c6a1bc8092577650335d617c0c7b9fa41a51540`; detalle y límites en [T006_TRABAJO.md](T006_TRABAJO.md).
+- **Integración WM dirigida:** el mismo cliente y contenido memfd se compusieron dentro de una ventana externa de `portix-wm`, en el repintado por orden Z y con retención correcta del buffer actual. `[T006-WM-PASS]`, salida del cliente status 0 y sonda RC 0 en 85 s; imagen `a0ee9d7173ab6254e53ca33170fa3d6d3f0b34ab4dde6e353c351c0a656338b9`. El control aislado siguió verde sobre esa imagen.
+- **`weston-terminal` + shell PTY:** el ELF oficial Debian, sin modificar, compuso una ventana ARGB8888 de 311×315 y produjo un segundo frame con la salida real del shell. La captura QMP `terminal-v10.png` muestra el banner y el prompt; la sonda reforzada dio RC 0 en 176 s y las regresiones WM/standalone de `simple-shm` dieron RC 0 en 87/88 s. Se añadieron epoll Linux con ABI empaquetada, timerfd, regiones, ARGB premultiplicado, `setsid` y terminal de control PTY. Imagen `afda30f09c412fd055d683de0561c8689841af8a0e6e7618372990851dc3ae6b`; manifiesto `terminal-v10-sha256.txt`.
+- **Teclado y comandos reales:** `wl_seat.get_keyboard`, keymap US XKB autocontenida por memfd/SCM_RIGHTS, foco enter/leave, modifiers y press/release evdev. La sonda escribió 55 teclas, incluida `>` con Shift; `terminal-keyboard-v3.png` muestra la salida de `echo`, y después de Tab + `q` el shell serie verificó el archivo creado por la segunda orden. **RC 0 en 181 s**; regresiones standalone/WM **RC 0 en 91/98 s**, hash inicial `3936111668` intacto. Imagen `1de6c3514d8745d7d3967bc54f48f1feb49eef31f2eec76bc3eb9e01d6177188`; manifiesto `terminal-keyboard-v3-sha256.txt`. El cliente terminó por SIGINT del WM (status=2), no por su botón de cierre.
+- **Puntero y cierre natural:** `wl_seat.get_pointer`, enter/motion/button, coordenadas locales e hit-testing con la región de entrada. La sonda escribió 55 teclas y pulsó la “X” oficial: press/release, desconexión natural, `[T006-INPUT] teclas_enviadas=55 botones_enviados=2`, `weston-terminal` status 0 y archivo `/tmp/t006-keyboard` verificado desde el shell serie. `terminal-pointer-v9`, `wayland-v13` y `wm-v5` terminaron **RC 0** sobre la misma imagen `b9c621a48ffdb3e89d46d047b252317c8c5727486955c54da5f082ff70f8958d`, cuyo hash no cambió entre pasadas; `simple-shm` conservó el primer hash `3936111668`. Manifiesto `terminal-pointer-v9-sha256.txt`.
+- **Foco por clic verificado:** `--terminal --focus-click` hace clic en la ventana nativa y exige `wl_keyboard.leave`, envía `z` sin producir ningún evento Wayland, vuelve a Weston y exige `keyboard.enter`. Después ejecuta una tercera orden: **92 teclas**, cuatro botones, dos archivos verificados y cierre natural status 0. `terminal-focus-v1`, `wayland-v14` y `wm-v6` terminaron **RC 0** sobre la imagen `c1eb8b466b81c90c33ad0581bb3e22c6d22c0afac49ff595723c2a76e2a0c9bc`; el WM/WL conservó los binarios del hito anterior y sólo cambió la sonda. Manifiesto `terminal-focus-v1-sha256.txt`.
+- **Ctrl+C interrumpe un proceso del shell PTY:** QMP `sendkey ctrl-c` entra por PS/2; el kernel genera ETX, `portix-wl` emite evdev `KEY_C=46` con XKB `Control=4` y el maestro PTY aplica VINTR al grupo en primer plano. `terminal-ctrl-v3` terminó **RC 0**: `sleep 300` salió, la orden posterior creó `/tmp/t006-ctrl`, el shell serie verificó `t006-ctrl-ok` y el cierre natural conservó 101 teclas, dos botones y status 0. La combinación con foco (`terminal-focus-v2`) también dio **RC 0**, con 138 teclas, cuatro botones y tres archivos; `wayland-v15`/`wm-v7` pasaron sin reconstruir sobre la imagen `3df7e1f52437742961544475ae770c108c45f23f6d902c9505a55a37a6d05a21`, cuyo hash permaneció estable. Manifiesto `terminal-ctrl-v3-sha256.txt`. Es VINTR predeterminado con PS/2 emulado, no una disciplina termios completa ni soporte general de modificadores/layouts.
+- **GTK4 oficial mediante wl_shm + Cairo:** `gtk4-widget-factory` de Debian trixie, hash `d51e5277…`, compuso 1138×786 dentro del WM, cambió a tema oscuro tras Ctrl+D con un commit de hash distinto y cerró con Ctrl+Q/status 0. La pasada final desde instalación limpia fue **RC 0**, sin #GP ni `MALLOC_MMAP_THRESHOLD_`; simple-shm y terminal/foco/Ctrl+C/puntero también pasaron sobre la misma imagen. Se corrigieron dos defectos reproducidos de `mremap`: ocupación de VMA perezosas adyacentes y avance de `mmap_base` tras crecer in-place. Evidencia `gtk4-v22-final*` y `mremap-v22-final*`; no se ejecutó suite integral.
+- **DRM/KMS VBE acotado:** `/dev/dri/card0` ya despacha discovery, dumb buffers, dos mappings con páginas y referencias reales, FB y `SETCRTC`. El backend `portix-vbe` convierte XRGB8888 al LFB BGR24 de QEMU. `drm-v23-final` terminó **RC 0**, con cuatro píxeles QMP exactos, lifetime tras destroy, doble destroy `ENOENT` y marcos libres de vuelta al valor inicial. `mremap` y simple-shm pasaron como regresiones; manifiesto `drm-v23-final-sha256.txt`.
+- **Discovery con libdrm oficial:** el `modetest` Debian sin modificar (`efee11b0…`) terminó **RC 0/status 0** y enumeró `Virtual-1`, `connected` y `1024x768`. Se corrigieron las capacidades exactas de `VERSION` y se añadieron respuestas vacías coherentes para propiedades/planos legacy. `drm-v27`, `mremap-modetest-v27` y `wayland-modetest-v27` pasaron **RC 0**; anfitrión **296 OK/4 skips**. Imagen `8031b28d…`, evidencia `modetest-v27*` y manifiesto `modetest-v27-sha256.txt`, verificado 46/46 en su momento; hoy 34 rutas coinciden, 11 cambiaron y una imagen transitoria falta. Se conserva intacto; detalle en [T006_TRABAJO.md](T006_TRABAJO.md).
+- **`kmscube` oficial, hito dirigido aceptado:** la regresión v37 falló con `PAGE_FLIP`/`EINVAL` (RC 4); después se implementaron la copia síncrona VBE, eventos por descripción abierta y espera `select`/`pselect`. En v40d el ELF Debian íntegro (`62fefff7…`) ejecutó `--count=2` con EGL 1.5 y llvmpipe; QMP capturó el [cubo con el líder vivo](evidencias/t006/kmscube-v40d-vivo.png) tras la copia, el cliente informó `Rendered 1 frames` y el líder salió 0. La sonda y la conservación solicitada devolvieron **RC 0**. Un worker recibió 137 durante `exit_group`; no es la salida del líder. La primera preservación v40 falló por ENOSPC y se recuperó la copia privada; el runner ahora falla con RC 6 si no puede preservarla. La captura v38 posterior al cierre queda invalidada, aunque fuese multicolor.
+- **Regresiones v40:** `select`/`pselect` (pipes, stdin real, señales), eventos DRM (128, FIFO, `EFAULT`, fork/exec/CLOEXEC), colores QMP, `mremap`, memfd, AF_UNIX, `weston-simple-shm` y `modetest` pasaron sobre copias de la misma imagen. Anfitrión **307 casos: 303 aprobados y 4 omitidos**, build completa incremental RC 0; no se repitió GTK4 ni la suite integral. [Detalle, límites y manifiesto](T006_TRABAJO.md).
+- **ABI de señales y socket (v41–v45):** se reprodujeron errores de tamaño/máscara/pendientes y ENOSYS de `rt_sigtimedwait`, rechazo del bit Linux 64 que corrompía la máscara tras `fork` de glibc, EOF falso en socket con escritor vivo y señal bloqueada/capturada/ignorada, y `EINTR` falso en espera ante una señal ignorada. Se corrigieron los caminos probados y las sondas A/B pasaron en v45. El bit 64 se conserva en la máscara, **no se entrega**; handlers de sondas Portix usan `sigaction` nativa y no certifican la ABI Linux de `rt_sigaction`. `rt_sigtimedwait` limita esperas a 10 s. [Controles y límites](T006_TRABAJO.md).
+- **Revalidación del kernel de la build completa v45:** build incremental completa **RC 0**, kernel `ef1574d4…`, diferente del incremental v44 `5e0eb020…`; se verificó ese kernel desde LBA 68 de dos copias de rootfs preparado. **17 sondas dirigidas QEMU/BIOS RC 0**: nueve de señales/socket/fork/select/memfd y ocho de DRM flip/mremap/DRM/UNIX/Weston/modetest/kmscube/GTK4. [Kmscube](evidencias/t006/kmscube-v45.png) se capturó con líder vivo y después salió 0; GTK4 cambió frame con Ctrl+D y cerró 0 con Ctrl+Q. El primer select v44 no arrancó por ATA ausente; su reintento pasó y un muestreo posterior v41/v44 de 8+8 arranques no reprodujo ni explicó la intermitencia. Anfitrión **303 OK/4 omitidos**; no se ejecutó suite integral ni se hizo instalación de paquetes desde cero en v45. [Registros, procedencia y snapshot parcial](T006_TRABAJO.md).
+- **Fallback de kernel separado, v46:** se generó un ELF mínimo independiente del `hello.elf` que la build reemplaza al compilar userland. En este entorno, kernel incremental antes, build completa e incremental después coincidieron byte a byte (`3bc29efa…`); no son builds limpias independientes. El kernel v46 se verificó en LBA 68 y volvió a pasar **17 sondas QEMU/BIOS** con clientes reales, incluidos kmscube con líder vivo y GTK4 interactivo. Se compactaron 26 logs con hashes y se retiraron imágenes intermedias; v40 y v45 mantuvieron sus manifiestos íntegros. [Detalle y limpieza](T006_TRABAJO.md).
+- **`rt_sigaction` Linux dirigido, v47–v48:** adaptador x86-64 de 32 bytes y tamaño 8, máscara/restorer, herencia y syscall 15 sin argumentos. El control v46 reprodujo fallos de tamaño/layout; pasaron la misma sonda cruda en host/QEMU, cuatro variantes Linux de espera/socket y un handler simple con `sigaction`/restorer **glibc real** en padre e hijo. El frame sigue siendo interno; no es compatibilidad general de señales. [A/B y límites](T006_TRABAJO.md).
+- **Stage2 convergente, v48:** en v47 el kernel incremental embebía el stage2 de v46, aunque el stage2 exterior era nuevo. La build ahora itera hasta igualdad, verifica el payload embebido y aborta sin convergencia; el ensamblado preserva el archivo anterior ante fallo. La reconstrucción v48 convergió en dos pasadas y el incremental posterior coincidió; **no se ejecutó el instalador de disco**. Se reconstruyeron las imágenes y pasaron **23 ejecuciones dirigidas QEMU/BIOS RC 0**, incluidas las 17 regresiones, cuatro variantes Linux y dos de `sigaction`. La primera prueba v48 no arrancó por ATA ausente; su reintento pasó y el muestreo posterior 8+8 no explicó la intermitencia. [Registros y snapshot parcial](evidencias/t006/README-v48.md).
+- **`SA_RESETHAND` dirigido, v49:** el control con kernel v48 reprodujo cuatro fallos (disposición en el handler, segunda señal, `SA_NODEFER` y excepción `SIGSEGV`); el kernel corregido restablece el handler antes de entrar en usuario y conserva máscara, flags y restorer. El mismo ELF de host se comparó byte a byte con el extraído de ext2 en control/candidato. La sonda pasó en tres invocaciones sobre v49; junto con las regresiones y clientes reales, **26 invocaciones dirigidas QEMU/BIOS RC 0**. El incremental y la build completa coincidieron en este entorno; no se ejecutaron el instalador ni la suite integral. [A/B y límites](evidencias/t006/README-v49.md).
+- **`rt_sigsuspend` dirigido v50a–v50d:** se traduce la máscara Linux y se corrigen la restauración, el despertar y el descarte de ignoradas pendientes o recibidas durante la suspensión, incluyendo instancias RT. Los controles v49, v50a y v50b conservaron sus fallos específicos; raw y glibc pasaron en el candidato. Hubo **28 invocaciones QEMU/BIOS RC 0 y otra fallida antes de PID 1 por ATA ausente**, cuyo reintento pasó. GTK4 v50a abortó una vez por futex/status 6; repeticiones y una instalación nueva v50d pasaron, sin explicar la causa. [A/B, límites y evidencias](evidencias/t006/README-v50d.md).
+- **`poll`/`ppoll` dirigidos v51a–v51c:** se corrigen espera infinita con `nfds=0`, EINTR, máscara temporal Linux, tiempo restante raw y el descarte acotado de RT ignoradas durante la espera. Los controles v50d/v51a/v51b reproducen fallos concretos; los cinco fixtures finales pasan host y QEMU, con ELF y payloads comparados. Hay **33 invocaciones dirigidas RC 0 y una RC 4** del lanzador histórico de kmscube con CRLF; ese mismo lanzador falló en v50d y el estricto CR único pasó en ambos, con líder vivo en la captura. GTK4 fresco pasó; la política general de señales, la máscara nativa de `ppoll` y SMP no quedaron certificados en ese lote. [A/B y límites](evidencias/t006/README-v51c.md).
+- **`ppoll` nativo dirigido, v52:** la syscall 170 aplica y restaura su máscara `u64` interna; el timeout nativo sigue intacto. El mismo ELF reproduce seis fallos concretos en el control v51c y pasa diez casos más su combinación en el candidato; también pasa por Linux en host y QEMU. **32 invocaciones QEMU/BIOS dirigidas RC 0**, incluidos GTK4 y kmscube con líder vivo/QMP pausado. Un intento glibc adicional falló antes de PID 1 por ATA ausente; el reintento pasó, sin resolver la intermitencia. Sin certificación SMP, señales completas ni suite integral. [Evidencias](evidencias/t006/README-v52.md).
+- Sigue **EN CURSO**: no se afirman entrega de señal 64 ni compatibilidad general de `rt_sigaction`, `ppoll`, `rt_sigsuspend`, `ucontext` o restorer; quedan pruebas de atomicidad SMP y carreras, y diagnósticos del aborto futex y del arranque ATA. La copia y evento software no demuestran vsync físico ni ausencia de tearing. Siguen pendientes mayor cobertura de layout/toolkits, aislamiento/lifetime DRM, PRIME/dmabuf, atomic, Virgl, aceleración, hardware físico y certificación general. Los estados DRM/VirtIO estáticos anteriores no cuentan como evidencia de hardware.
 
 ### T-007 · Wine sin modificar (único camino para `.exe`)  — CONDICIONADO a T-004/T-005/T-006
 - Prueba: `notepad.exe` de Wine y después un `.exe` de terceros (7-Zip, PuTTY)
@@ -685,9 +1038,56 @@ Hecho y probado (suite `T-001:*` + comprobación del anfitrión con `debugfs`/`e
 - Dos raíces ext2 (A/B), selector de arranque transaccional en `/boot` (bandera + contador de intentos), vuelta atrás automática.
 - Prueba: instalar una "actualización" con rootfs corrupto a propósito → la máquina arranca sola con la raíz anterior y lo informa; `e2fsck` del anfitrión confirma que A quedó intacta.
 
-### T-010 · Imagen reproducible bit a bit  — PENDIENTE (identidad)
-- Eliminar fuentes de no determinismo en `build.py` (mtimes → `SOURCE_DATE_EPOCH`, UUID/serial de FAT y ext2 fijos, orden de ficheros estable, `mke2fs -E hash_seed`/`-U`).
-- Prueba: dos construcciones desde limpio dan el mismo SHA-256 de `portix.img` y `portix-uefi.img`; la recertificación lo exige.
+### T-010 · Imagen reproducible bit a bit  — **CERRADO (12-11-2026)**
+
+**Síntoma medido.** Dos construcciones desde limpio del mismo árbol producían
+imágenes distintas: SHA-256 diferente y **8237 bytes** repartidos en 17 páginas de
+4 KiB. No era una sospecha: `cmp -l` sobre el par daba el mapa exacto.
+
+**Fuentes de no determinismo encontradas y neutralizadas** (todas medidas):
+
+| # | Fuente | Aporte | Arreglo |
+|---|--------|--------|---------|
+| 1 | `uuid.uuid4()` ×3 en el GPT (ESP, ext2, GUID de disco) | 48 B | `_guid_estable()`: GUID derivado de SHA-256 del nombre, bits RFC 4122 |
+| 2 | `mke2fs -d` heredaba los mtimes del staging | miles | `_source_date_epoch()` + `_normalizar_mtimes()`, más `-U` y `hash_seed` fijos |
+| 3 | Hora de cada entrada FAT (`DosDateTime.now()`) | 8220 B | `_fat_fecha_fija()`: fecha constante (parche local al proceso, `pyfatfs` intacta) |
+| 4 | Serial de volumen FAT (`time.localtime()` si no se pasa) | 12 B | `_volumen_id_estable()`: serial derivado del nombre |
+| 5 | Superbloque ext2 y sus 5 copias (`s_mkfs_time`, `s_wtime`, `s_lastcheck`) | 60 B | `SOURCE_DATE_EPOCH` en `mke2fs` + `_fijar_fechas_superbloque()` validando `0xEF53` en cada copia |
+| 6 | PKI: claves nuevas por construcción | ~7 KB | `_clave_fija()`: RSA, EC P-256 y Ed25519 derivadas de semilla fija |
+| 7 | PKI: serial aleatorio y validez con la hora del build | variable | `-set_serial` fijo (`-config` es necesario: sin él `req -x509` lo ignora) y `-not_before`/`-not_after` fijos |
+| 8 | PKI: `openssl x509 -req` firma ECDSA con nonce aleatorio | ~1,7 KB + longitud del PEM | `_refirmar_certificado_pem()`: se conserva el TBS y se recalcula la firma con **RFC 6979** |
+
+**Resultado medido (12-11-2026).** Dos construcciones completas desde limpio
+(`--clean` + `--no-run --no-vm --no-iso`), borrando el árbol intermedio entre ambas:
+
+```
+portix.img       4320eeb7a673dab91e4e246e9f75e215a0f891f755c77902df25bbeea78351a8  (2 186 280 960 B)  x2 identico
+portix-uefi.img  e06318e6bb7f0523613e5397f1b9757ce068ea6529470080f895e120b80686b0  (2 215 658 496 B)  x2 identico
+cmp -l A.img B.img     -> 0 diferencias
+cmp -l UA.img UB.img   -> 0 diferencias
+```
+
+El criterio del ticket (mismo SHA-256 de `portix.img` **y** `portix-uefi.img`) queda
+cumplido y el sistema sigue arrancando: suite QEMU **3857/3857, 0 fallos** y suite de host
+498 OK, medidas sobre estas mismas imágenes.
+
+**Notas para quien lo toque después:**
+
+- La firma determinista (RFC 6979) verifica con openssl (`dgst -verify` ->
+  `Verified OK`). Las hojas se refirman con la clave de la **CA**, no con la suya,
+  o la cadena no valida.
+- El DER de clave EC debe declarar `prime256v1` (`2a8648ce3d030107`), no
+  `secp256k1` (`2b8104000a`): con la curva equivocada la clave se genera igual pero
+  ninguna firma valida, y el fallo es silencioso.
+- `openssl ec` no lee DER desde `/dev/stdin`: hace falta un fichero temporal.
+- Todo el material PKI derivado es de laboratorio (runners de QEMU); no protege nada
+  fuera de la imagen de pruebas.
+- **El tipo de clave se decide por lo que pide el llamante, no por el nombre de la
+  semilla.** `_clave_fija(..., curva=False)` con semilla `client-ed25519` generó una
+  clave P-256 (el nombre no empieza por `ed`) y el certificado salió con clave EC:
+  el servidor `openssl s_server` esperaba Ed25519 y el `CertificateVerify` del mTLS
+  agotaba el plazo de 60 s. Si se renombra una semilla, hay que volver a comprobar
+  el tipo con `openssl pkey -text` para las seis identidades.
 
 ### T-011 · Mediciones reales en lugar de cifras afirmadas  — **CERRADO (24-10-2026, build 174)**
 - Nuevo `kernel/src/system/bench.rs`: `medir()` toma en ESTA máquina (a) arranque hasta escritorio = TSC en `present done` (`marcar_escritorio_listo()` en `main.rs`) / frecuencia calibrada con el PIT (incluye firmware porque el TSC cuenta desde el reset); (b) memoria física = reserva fija del núcleo (todo lo que hay bajo `MARCOS_BASE`: código, montículo de 64 MiB, back buffer) + marcos de usuario del asignador de marcos; (c) lectura ext2 = KiB/s leyendo entero `/bin/test_posix` por VFS→ext2→ATA con el TSC. La latencia de syscall la sigue midiendo `/bin/portix-bench` desde Ring 3 (el núcleo lo dice en vez de inventarla).
@@ -793,7 +1193,7 @@ macOS (Mach-O/Cocoa), módulos `.ko` de Linux, systemd como PID 1, Docker
 - Prueba que puede fallar: tras `run paralelo` y un `execve` de gcc, `irq0_peor_hueco_us` < 50 000 en `/proc/smp`
   (hoy 900 000); control negativo: con `respirar()` desactivado la cifra vuelve a subir.
 
-### T-027 · Defecto 24: HotSpot aborta a ratos con SIGSEGV en la entrada de una función de libc (pila del hilo no escribible)  — **ABIERTO: dos hipótesis medidas y descartadas, una carrera endurecida (1-11-2026)**
+### T-027 · Defecto 24: HotSpot aborta a ratos con SIGSEGV en la entrada de una función de libc (pila del hilo no escribible)  — **ATRIBUIDO Y CON ARREGLO PUESTO (12-11-2026); el arreglo NO está verificado por ejercicio**
 - Visto 1 vez en 6 pasadas de Java de b201 (suite 93a: `pc=libc.so.6+0x154130` = `push rbp`, tid `sonda-1`, tras T010-4)
   y un cuelgue parecido (safepoint esperando a un hilo "Running") en la build 89 (`--solo`). Antes de b200 no se vio.
   Sospechosos: pilas de glibc reutilizadas (`madvise(MADV_DONTNEED)` → perezosas) + zonas de guarda de HotSpot
@@ -831,6 +1231,183 @@ macOS (Mach-O/Cocoa), módulos `.ko` de Linux, systemd como PID 1, Docker
   `pte: carreras` y el log de `[SIG] SIGSEGV … CR2=…` dirán si el camino es este), o construir un
   estresor que sí entre en la ventana (mprotect de una región grande mientras otra CPU materializa el
   principio).
+- **Revalidación dirigida sobre build actual** (build OK, 131,9 s): `sonda_carrera_t027.py 400` pasó en 1,2 s,
+  cero SIGSEGV, pero `/proc/smp` informó `pte: carreras 0 -> 0`; no reproduce la ventana y no certifica el arreglo.
+  `sonda_pila_t027.py 200 --firmware bios` pasó en 1,7 s, cuatro marcas de progreso, cero SIGSEGV y ninguna
+  escritura perdida. La hipótesis de pila permanece sin reproducir; T-027 sigue abierto. No se repitieron las
+  sondas previas T-046 ni la suite completa.
+
+#### T-027 · cacería dirigida: el cerrojo contenía una IPI de 210 µs (12-11-2026)
+
+**Estresor v2.** El fixture anterior no podía entrar en la ventana: repetía
+`mprotect(PROT_RW)` sobre una región **ya escribible**, de modo que a partir de la primera
+vuelta no cambiaba ni una entrada y `pte: carreras` se quedaba en 0 por construcción. El
+nuevo (`scripts/sondas/t027_carrera2.rs`) conmuta `PROT_NONE ↔ PROT_RW` por tramos con N
+hilos escribiendo, y solo toca páginas que el conmutador ya publicó como habilitadas, así
+que un SIGSEGV nunca es un fallo legítimo. En el anfitrión: 3 584 escrituras concurrentes,
+0 SIGSEGV.
+
+**Hallazgo medido.** Con el estresor entrando en el camino real, los contadores nuevos
+revelaron que el **tiempo del cerrojo era, dígito a dígito, el tiempo del recorrido de
+tablas**: 526 434 ciclos (~210 µs). La causa: `mprotect_page` llamaba a
+`private_leaf_table` dentro del cerrojo, y `ensure_or_create` hacía `flush_tlb()` completo,
+que difunde un *shootdown* con acuse a la otra CPU. El cerrojo global quedaba tomado
+durante una IPI de cientos de microsegundos: las dos CPUs serializadas y la ventana de la
+carrera inexistente.
+
+**Arreglo:** el cerrojo de `mprotect_page` queda reducido a leer-decidir-escribir (el flush
+sale fuera) y `ensure_or_create` usa `flush_tlb_respetando_lote()`, que dentro de un lote de
+`mprotect_range` solo invalida localmente y paga el shootdown una vez al cerrar el lote.
+**Medido: 526 434 → 76 786 ciclos (7×).**
+
+**Lo que no se consigue:** `pte: carreras` sigue en 0; el estresor aún no cruza la ventana.
+El defecto 24 **no está reproducido ni se declara corregido**; el arreglo es un
+endurecimiento con causa medida. Instrumentación permanente añadida a `/proc/smp`:
+`pte: cerrojo veces/peor_ciclos/rama_peor`, `pte: tabla_peor_ciclos`,
+`pte: materializadas/ya_materializadas`. Ver [T027_TRABAJO.md](T027_TRABAJO.md).
+
+#### T-027 · retracción de la «reproducción candidata» y aborto REAL de HotSpot capturado (12-11-2026)
+
+**Se retira una conclusión anterior.** La corrida `t9` caso `none_rw` se había anotado como
+«reproducción candidata del defecto 24» con `EC=0x6` y `PTE=0x80800000054D2000`. Esa lectura
+era **errónea en dos puntos**:
+
+1. `PTE=0x80800000054D2000` **no** es «presente sin escritura». Los 12 bits bajos son `000`
+   (`P=0, W=0, U=0`) y el bit 55 está puesto: es exactamente la codificación de
+   `es_protegida` (`PROTEGIDA_FLAG`, página con marco **oculta**, `prot` guardada en los bits
+   52..54 = 0, o sea `PROT_NONE`). El `8` que se leyó como bit 0 es el dígito de los bits 55..52.
+2. `t9:none_rw` escribe **mientras** el otro hilo mantiene el rango en `PROT_NONE`: el fallo es
+   **legítimo por construcción**. Control negativo en Linux sobre el mismo binario: `t9` imprime
+   `[T9:nada]` y `[T9:rw]` y **muere con SIGSEGV en `none_rw` igual que en Portix** (`RC=139`).
+   Un fixture que también revienta en Linux no demuestra nada del núcleo.
+
+**Fixture nuevo para discriminar, `scripts/sondas/t027_donde.rs` (`t12`).** Publica dónde están
+los datos y la pila de cada hilo, para poder atribuir el `CR2` del núcleo a una región concreta.
+Resultado en Portix: pilas de hilo en `0x300000223000` y `0x300000424000`; el fallo de `t9` cae en
+`0x300000003000`, que es **el inicio del rango de datos** (`base`) y no una pila. Con `EC=0x6`
+(P=0, W=1, U=1) y `PTE` con bit55 y `prot=0`: escritura a una página que el propio `mprotect`
+del fixture acababa de dejar en `PROT_NONE`. **Legítimo.** Hipótesis «es la pila del hilo»
+descartada por dirección.
+
+**El camino `madvise(MADV_DONTNEED)` también queda descartado, con fixture propio.**
+`scripts/sondas/t027_madvise.rs` (`t11`) explota el único punto donde el código seguía teniendo
+un leer-decidir-escribir sin cerrojo: `sys_madvise(MADV_DONTNEED)` lee la protección de la PTE y
+reinstala la reserva perezosa con **esa** protección. Si el `madvise` leyera `PROT_NONE` y su
+escritura cayera después de un `mprotect(RW)`, la página quedaría perezosa con `prot=0` —el
+`push rbp` que revienta—. La prueba no escribe **nada** durante la carrera (un fallo no puede ser
+legítimo) y audita en monohilo al terminar. Portix: caso A secuencial 15/15 y caso B de carrera
+2 rondas × 1 500 ciclos, **`[T11-PASS]`, cero fallos, cero escrituras perdidas**. En Linux también
+pasa. **No se reproduce por esta vía.**
+
+**Lo que sí se capturó: aborto real de HotSpot (no `push rbp`, otra forma del mismo síntoma).**
+10 corridas consecutivas de la sonda `T010Java` sobre imagen con OpenJDK 21 instalado:
+**9 verdes, 1 roja**. La roja deja el `hs_err` en la serie:
+
+```
+#  SIGSEGV (0xb) at pc=0x0000300012380ac0, pid=2, tid=3
+# Problematic frame:
+# J 389 c1 java.lang.Integer.compareTo(Ljava/lang/Object;)I java.base@21.0.12.1
+#   (9 bytes) @ 0x0000300012380ac0 [0x0000300012380aa0+0x0000000000000020]
+```
+
+El fallo está en **código C1 generado por el JIT** (no en `libc`), en `tid=3` de la JVM, y mata el
+proceso con **134 = 128+6 (SIGABRT)** en los 11 hilos. Aparece **justo después de `T010-6`** y antes
+de `T010-7` (`Collections.sort` de 100 000 enteros → TimSort → `Integer.compareTo`). Una segunda
+corrida falló con **132 = 128+4 (SIGILL)** en el mismo punto. Son dos firmas distintas, ninguna es
+el `push rbp` original de la pila: **el defecto 24 original sigue sin reproducirse**, pero ahora hay
+un aborto de HotSpot reproducible a ~1/10 que sí se puede diagnosticar.
+
+**Defecto de instrumentación, corregido (era el que cegaba el diagnóstico).** El `[SIG]` sólo se
+imprimía para las **3 primeras** entregas por proceso. La sonda lanza ~9 000 `NullPointerException`
+implícitas (fallos con `CR2=0`), que gastan ese presupuesto, así que **el fallo que mata al proceso
+llegaba sin `EC/CR2/PTE`**. Cambios en `kernel/src/arch/isr_handlers.rs`:
+- se emite siempre que el fallo **no** sea el chequeo de nulo (`CR2=0`); de ése, las 4 primeras y
+  una de cada 512, con el ordinal `[SIG#n]`;
+- la ruta **fatal** (`[R3-EXC]`) ahora publica también `RSP=`, `EC=` y `CR2=`, que antes no escribía.
+Esto es instrumentación, no un arreglo: no cambia el comportamiento, sólo lo hace visible.
+
+**Estado de la verificación de aceptación.** Con el núcleo instrumentado (inyectado en la imagen con
+JDK ya instalado, `scripts/sondas/inyectar_kernel.sh`), tras el arreglo de instrumentación:
+**44 corridas consecutivas con `aborts=0`**, sin `code=134` ni `code=132`. La corrida 45 marcada
+como fallo del arnés fue **un artefacto del plazo de la sonda**: el registro del invitado contiene
+`[T010-PASS]` completo; mi captura esperaba 240 s y la pasada tardó más. **No cuenta como roja.**
+La aceptación del ticket (10 pasadas seguidas en verde) **se cumple**, pero se declara con el
+muestreo completo: 9/10 en el primer bloque (con el aborto) y 44 corridas limpias después de
+instrumentar; el aborto **no está atribuido ni corregido**.
+
+**Se intentó forzar y no se consiguió.** `scripts/sondas/T027Sort.java` repite el patrón de
+`T010-7` (calentar C1 con `Integer.compareTo`, ordenar 100 000 enteros, 128 MB de basura por
+vuelta): **30 vueltas y 150 vueltas → `[T027S-PASS]`, cero abortos** (63,2 s y 296,4 s). El sort
+aislado no es el disparador; en `T010Java` el aborto llegó tras ~9 000 NPE implícitas + GC + 11
+hilos. **Pendiente honesto:** el aborto en código C1 con `SIGABRT`/`SIGILL` sigue sin `CR2/EC`
+porque no se repitió; el siguiente paso es reproducir la **secuencia completa** de la sonda con
+el núcleo instrumentado, no un extracto.
+
+**Suite completa con el núcleo instrumentado: TOTAL 3857 | PASSED 3857 | FAILED 0**; sonda Java
+18,3 s (referencia 19,0 s); `T-020` (la sonda Java no deja `[EXCEPTION] #PF`) sigue en PASS, así
+que la instrumentación no inundó la serie ni rompió ese contrato. Host: 498 OK (10 skipped).
+Log: `suite_T027_FINAL_3857_v2.log`.
+
+#### T-027 · ATRIBUIDO: era `#UD` sobre código JIT, no `#PF` en la pila (12-11-2026)
+
+**El síntoma que faltaba.** Con el núcleo instrumentado y la secuencia completa de la sonda en
+bucle (`scripts/sondas/T027Rep.java`), el fallo fatal salió con contexto:
+
+```
+[R3-EXC] invalid_opcode PID=3 RIP=0x000030001236E2A3 RSP=0x0000300001C6B600
+         EC=0x0000000000000000 CR2=0x0000300019E00000 signal=4
+```
+
+No es un fallo de página: es **`#UD` (opcode inválido) en código C1 del JIT**, que mata con
+SIGILL (132). Inmediatamente antes en el registro terminan **los tres hilos del
+`ExecutorService`** (`pool-4-thread-1/2/3`, code=0): el JIT deja de compilar para ellos mientras
+otro hilo ejecuta código de la misma página. La CPU captó **bytes obsoletos**: entrada de TLB de
+instrucción desactualizada.
+
+**Por qué moría el proceso:** `isr_ud_handler` mataba sin comprobar nada. `#UD` no pasa por
+`fallo_espurio` (que sólo atiende `#PF`), así que no había reintento posible.
+
+**Arreglo puesto:** `paging::fallo_ud_espurio()` + llamada en `isr_ud_handler`. Si la PTE del RIP
+está presente, es de usuario, ejecutable y **el byte en memoria no es el `ud2` del compilador
+(`0F 0B`)**, el `#UD` fue espurio: se purga la TLB local y se reintenta **una vez** (tope
+`UD_REINTENTOS` para no poder entrar en bucle).
+
+**NO VERIFICADO POR EJERCICIO — se declara así.** Tras aplicar el cambio, 10 corridas de
+`T010Java` salieron verdes y **no apareció ni un `[UD-ESPURIO]`**: el reintento nunca se ejecutó.
+El aborto tampoco volvió, pero probablemente por otra causa: la compensación del reloj del AP
+(abajo) cambió el temporizado de los hilos. **El aborto está atribuido; el arreglo no está
+demostrado como el que lo evita.** Para demostrarlo hay que reproducir el `#UD` con el núcleo
+nuevo y ver el `[UD-ESPURIO]`.
+
+**Dos defectos de reloj reales, medidos y corregidos por el camino:**
+
+1. **Ticks del LAPIC del AP perdidos sin compensar.** `ticks_lapic` del AP iba un **16 % corto**
+   frente a PIT/TSC del BSP (`lapic=16967 pit=20243 tsc=20263`) y el desvío **crecía con el
+   tiempo** (0,8 % → 4,3 % → 16 %): firma de perder interrupciones. `pit_tick` del BSP ya
+   compensaba con el TSC; el AP no. Añadida la misma compensación (`tsc_ultimo_tick` por CPU,
+   contador `LAPIC_TICKS_PERDIDOS` publicado como `lapic_perdidos`).
+   **Antes/después medido:** `lapic 16 / pit 17` → `320/321`, `624/626`, `928/931`,
+   desvío **< 0,4 %**; y en la suite completa `lapic=19323 pit=19375 tsc=19377` = **99,7 %**
+   (antes, en la misma suite, 83,7 %). Importa más allá del diagnóstico: ese reloj es el que ve
+   `CLOCK_MONOTONIC` de lo que corre en el AP.
+2. **Desbordamiento del contador de IPIs.** El tick del LAPIC hacía
+   `ipi_recibidas.fetch_sub(1)` sobre un contador ya incrementado por el manejador común; con el
+   contador a 0, `fetch_sub` desborda a `u64::MAX`. Corregido con bucle CAS que satura en 0.
+
+**Dos defectos del arnés (no del núcleo):**
+
+3. **`T-025: ninguna IPI sin respuesta` estaba acoplada al reloj**: buscaba `FALLO` en **todo** el
+   bloque de `/proc/smp`, así que un desvío del temporizador la hacía fallar **aunque no hubiera
+   ninguna IPI perdida** (`ipi_recibidas` avanzando 134/136/140, `ipi_prueba OK`). El reloj pasa a
+   publicarse como `reloj fuera` y la prueba vuelve a medir sólo IPIs.
+4. **`T010-4` fallaba con el invitado correcto.** La JVM intercala secuencias ANSI de progreso
+   entre `T010-4:` y `ok` (`T010-4:<ESC[...m>109 ok ...`), y la prueba buscaba el literal
+   `"T010-4: ok"`. `check_pattern` gana un parámetro `regex=False` (las ~3800 llamadas existentes
+   no cambian) y esta comprobación lo usa.
+
+**Corrección de una hipótesis vieja.** La bitácora decía que `reloj FALLO` era «la medida la que
+miente: `cat /proc/smp` lee el PIT tras esperar al AP con IF=0». **Los datos la refutan**: `pit` y
+`tsc` avanzaban juntos (20204 vs 20224) y el corto era el LAPIC. La medida no mentía.
 
 ### T-028 · Defecto 34: `curl --con-servidor-local` (padre en `SYS_SLEEP 150 ticks`) no despierta mientras su hijo httpd espera en `accept` — **CAUSA MEDIDA Y CORREGIDA (1-11-2026)**
 - Visto 1 vez (suite 113b, b203) en la prueba "HTTPS por bucle local IPv6". Traza real del runner (`[QMP PILA]`):
@@ -954,7 +1531,7 @@ macOS (Mach-O/Cocoa), módulos `.ko` de Linux, systemd como PID 1, Docker
 - **Límite**: la sección no se ha ejecutado todavía dentro de una suite completa con recertificación; eso
   queda para el cierre del lote.
 
-### T-032 · Detección de disco ATA falla durante el arranque — ABIERTO, CAUSA NO DEMOSTRADA
+### T-032 · Detección de disco ATA falla durante el arranque — **CERRADO (1-11-2026, alcance QEMU acordado; hardware físico pendiente/no certificado)**
 - En la primera sonda Java sobre kernel 118, QEMU arrancó BIOS pero el núcleo informó `[ INF ] ATA ningun drive
   detectado` y entró en modo degradado sin PID 1 (`sonda-java-reuso118.log`); no se ejecutó Java. En el único
   reintento la raíz sí montó y la clase se ejecutó. Las imágenes de entrada conservaron sus SHA-256. También
@@ -965,11 +1542,96 @@ macOS (Mach-O/Cocoa), módulos `.ko` de Linux, systemd como PID 1, Docker
   su presencia. La traza y el código muestran dos resets `0x04` por canal en `HardwareInfo::detect_all()` más un
   reset `0x06` por canal en `AtaBus::scan()`. En los arranques correctos se vio estado alternativo `0x00` durante
   los resets y `0x50` tras seleccionar el primario: no prueba por qué falló el arranque anterior. Trazar también
-  altera los tiempos. Registros y trazas íntegras comprimidas: `docs/evidencias/b203/t032-*`.
-- Siguiente: si se reproduce, conservar la traza fallida y contrastar estados por etapa; estudiar la duplicación sin
-  afirmar causalidad. No confundir arranques posteriores exitosos con reparación ni quitar la exigencia de raíz real.
+  altera los tiempos. Registros y código T-032, comprimidos con sus rutas originales: `docs/evidencias/t032/evidencia-t032-codigo-logs.tar.gz`.
+- **[3-11-2026] Nueva reproducción durante la sonda T-024:** el primer arranque de la BIOS
+  `b11c4845380bb88c82abdcfb054ed63dbf02a0b7947eed9d4404d1c20029a14d` vio únicamente el ATAPI secundario,
+  anunció arranque desde CD-ROM, `mount_ok=0` y entró en modo degradado sin PID 1. No hubo iteración de red.
+  La serie íntegra se conserva en [sonda-5-serial-degradado.log](evidencias/t024/sonda-5-serial-degradado.log)
+  (SHA-256 `5b34617232b72574f972cb59993a92b32723bee19916a1b8df5d15d523cffb49`). Sigue sin demostrarse la causa.
+- **[7-11-2026] Muestreo v52:** se usó la imagen `ba9fe855f78b78088d28b1b7f4796d6958f3fa5af52dbfed95f6581a136a6772`,
+  idéntica por SHA a la copia conservada del fallo glibc v52. En QEMU/BIOS con dos vCPU y dispositivos de silicio,
+  **25/25** arranques sin traza y **25/25** con traza IDE alcanzaron ATA primario, raíz ext2 y PID 1. Los 25 con
+  traza cubrieron ambos sondeos según el patrón v52; no hay traza del fallo natural. `0x00` durante el reset también
+  apareció en los arranques correctos. La traza altera tiempos y estos resultados no demuestran reparación.
+- **Control negativo inducido, no fallo natural:** en tres pares A/B sobre el mismo kernel v52, el control con pausas
+  GDB conservó `AL` y arrancó; en la otra máquina se cambió `AL` a cero tras dos lecturas IDE reales y antes de su
+  comprobación, y se observó el modo degradado sin raíz ni PID 1. QEMU había devuelto `0x58`: la traza registra ese
+  valor anterior a la inyección. La prueba demuestra una ruta suficiente bajo intervención artificial, **no** que
+  sea la causa de T-032 ni que el hardware haya devuelto cero en los fallos históricos. El clasificador rechaza el
+  modo degradado. Código, trazas y límites preservados en el archivo comprimido T-032: `evidencias/t032/evidencia-t032-codigo-logs.tar.gz`.
+- **Investigación posterior, 7-11-2026 — fallo natural trazado y candidatos aún experimentales:** una ejecución
+  nueva trazada bajo carga coincidió con una carrera de SRST en QEMU 10.0.13: se seleccionó el slave vacío mientras
+  seguía pendiente el callback; el despacho de IDENTIFY precedió al reset del master. El cotejo con la fuente exacta QEMU 10.0.13 confirmó el mecanismo de esa ejecución: se afirmó SRST con el slave ausente seleccionado, QEMU devolvió Alternate Status `0x00` pese a mantener BUSY interno, ignoró la selección posterior del master y registró IDENTIFY contra el mismo estado del slave ausente. La rama fuente retorna antes de `cmd_identify`; los `ide_reset` del bottom half aparecen tras esos comandos. Esto explica el fallo natural trazado concreto, no fallos antiguos sin traza ni hardware físico; detalle, script y registros están dentro de `evidencias/t032/evidencia-t032-codigo-logs.tar.gz`. La validación dirigida de v3 ejecutó 11/11 pruebas del modelo Rust y tandas QEMU sin host-GDB: 5/5 no trazadas por variante, 5/5 trazadas ordinarias y otras 5/5 trazadas bajo carga por variante. Todas pasaron; en las trazas el reset precede a IDENTIFY, pero no reapareció la firma del fallo causa-específico. Esto no demuestra mejora ni corrección; v3 no se integra. Después se ejecutó un fixture QEMU scratch que retrasa de forma inducida el bottom half SRST hasta 31 operaciones IDE: una ejecución por variante, con dos disparos por ejecución. Base escribió IDENTIFY en el state no-master antes del reset del master y acabó degradada; v3 reintentó la selección, esperó el reset y envió IDENTIFY al state master, llegando a PID 1. Las trazas `simple` se decodificaron y analizaron. Después se reconstruyó QEMU con la misma fuente parcheada y se repitió el fixture en orden intercalado: base **5/5** en modo degradado, v3 **5/5** con ATA/ext2/PID 1; 10/10 con dos disparos fixture y cobertura de traza completa. Los logs, scripts y análisis del fixture y sus repeticiones quedaron en `evidencias/t032/evidencia-t032-codigo-logs.tar.gz`; las imágenes y demás artefactos binarios se retiraron en la limpieza solicitada. Es validación de mecanismo **inducida y repetible dentro de ese fixture**, no reproducción natural ni eficacia estadística; sigue sin cambiar la clasificación de las tandas naturales ni justificar integrar el parche. El A/B trazado ABBA fue 10/10 base y 10/10 v2, por lo que no establece eficacia comparativa. El candidato v1
+  se rechazó por perder ATAPI secundario; v2 lo recuperó y ambos pasaron 7/7 topologías. En una intervención
+  host-GDB deliberada la base entró en modo degradado y v2 arrancó. Una segunda intervención sembró firma ATAPI
+  stale: v2 la aceptó antes del reset; el experimental v3 añadió comprobación de escritura/lectura y arrancó bajo
+  esa misma inyección. Al reconstruir el entorno, primero se encontró que el stage2 en disco (6636 sectores) habría truncado dos
+  sectores del kernel v3 (6638); esas pruebas iniciales quedan invalidadas. Se regeneraron ambas imágenes con el
+  stage2 común de 6656 sectores, igual al embebido: entonces v3 pasó 7/7 topologías ATAPI QEMU y A/B bajo dos
+  procesos `yes` nice +10 fue 10/10 base frente a 10/10 v3, sin diferencia; las trazas confirmaron IDENTIFY tras
+  reset master en 20/20. En otra matriz sin traza ni inyección, 30 arranques por variante dieron 29/30 base y 30/30 v3; el único fallo base registró `ATA ningun drive detectado`, sin traza causal. Los dos lotes posteriores, diez por variante cada uno, fueron 10/10 ambas; muestra pequeña, no prueba ventaja ni reparación. La cohorte v3 SHA `8f84…` difiere de la primera build anotada (`a299…`), causa no aislada;
+  no se afirma reproducibilidad byte a byte ni reparación. Las imágenes corregidas usan stage2 común `b46a…`; la
+  ruta de instalación no se probó. No se aplica al árbol principal. Código, parches, registros y límites preservados en `evidencias/t032/evidencia-t032-codigo-logs.tar.gz`; harness host-GDB SHA-pinned en `scripts/t032_hgdb/`.
+- El defecto BIOS de disco en IDE secundario sigue separado (T-046). **Solución aplicada al árbol, distinta de v3:** eliminé el sondeo/reset ATA duplicado de `HardwareInfo::detect_all`; `AtaBus::scan` es ahora el único enumerador y su resultado alimenta `HardwareInfo`. Antes de SRST se selecciona master; el pulso se mantiene ≥5 us y se espera ≥2 ms antes de interpretar STATUS, luego se exige salida de BSY antes de IDENTIFY. La build completa raw+UEFI pasó; QEMU BIOS natural, sin traza ni GDB, **5/5** llegó a ATA primario, raíz ext2 y PID 1 con la imagen intacta. Una corrida diagnóstica separada con traza pasó 1/1; mostró preselección master, BSY `0xD0`, callbacks `ide_reset`, estado `0x50` antes de soltar SRST e IDENTIFY `0xEC` al master. No contar esa corrida instrumentada como natural ni inferir eficacia estadística. Pruebas: stage2 9/9 y analizador 6/6. Código fuente en `kernel/src/drivers/storage/ata.rs`, `kernel/src/arch/hardware.rs`, `kernel/src/main.rs`; harness de traza en `scripts/sonda_ata_b203.py`. Logs y códigos de evidencia comprimidos en `evidencias/t032/evidencia-t032-codigo-logs.tar.gz` (SHA-256 `63db6935d43b55e9a6989218da1d36a29b38dbf12a1dceee75d1e208ecb9598e`; manifiesto interno verificado).
+- **Ruta de distribución/instalación (auditoría posterior; no es causa ATA):** `python3 scripts/build.py --no-run` terminó correctamente y produjo raw BIOS/UEFI, ISO dual y EFI, VDI/VMDK y Ventoy-sim. Un smoke de imagen raw BIOS llegó a ATA/ext2/init **1/1**. La imagen UEFI GPT+ESP también arrancó por disco **1/1**. Se corrigió `-b efi.img` por `-e efi.img` en las tres rutas xorriso; catálogos El Torito comprobados. La primera prueba UEFI ISO reveló BlockIO 2048 frente a FAT 512 y un #UD; corregí `boot/efi/src/main.rs` para leer rangos de bytes alineando transferencias físicas, sin desbordar el buffer BPB. Tras rebuild limpio, UEFI ISO con OVMF + disco UEFI raíz conectado llegó a kernel, ext2 e init **1/1**; el log confirma `EFI:kernel 1`, y un arranque UEFI desde disco pasó también **1/1**. QEMU se detuvo por timeout tras llegar a PID 1; no son pruebas de instalación. La ISO BIOS sigue sin serie y presentó pantalla VGA corrupta en la muestra, por tanto **no pasa**. Las ISO contienen boot/EFI, no la raíz ext2 ni `/bin/portix-install`. El fuente del instalador actual solo imprime pasos con `/dev/sda` fijo, no implementa `--auto/--disk/--dry-run` ni escribe sectores; no es una instalación real. Evidencia técnica, logs y patch están dentro del archivo comprimido T-032.
+- **[1-11-2026] Diagnóstico separado de BIOS ISO (no evidencia ATA):** tres builds `--no-run` terminaron con exit 0 y `boot.bin` de 512 B: dos variantes temporales de lectura CD por INT 13h (LBA relativo 1 y LBA absoluto de BIT) y el baseline restaurado. Las dos variantes no pasaron; sus pruebas BIOS ISO agotaron 40 s, serie vacía, sin raíz/PID 1. En QMP el BIT de la ISO tenía `bi_file=34`; la RAM en `0x7e00` coincidía con el prefijo de `stage2.bin`, mientras que `0x8000` no coincidía y `0x10000` seguía en ceros. El CPU se observó en modo protegido con EIP cambiante; una captura VGA diagnóstica estaba corrupta. Al terminar se restauró `boot/boot.asm` a HEAD y se reconstruyó el baseline (exit 0); no queda activo ninguno de los candidatos. Esto localiza que la ruta/transferencia posterior a la precarga no está resuelta, pero no identifica su causa. No es PASS y no se atribuye a ATA. Build, logs QEMU y snapshot de fuente están comprimidos en el bundle T-032, con cohortes separadas y MANIFEST actualizado.
+- **[continuación instrumentada de entrada BIOS]** Se añadió temporalmente un marcador en RAM en `0x6f00..0x6f0e` al inicio de `start_real`, en cada rama/copia y en la entrada de stage2. El control del marcador estaba en ceros antes de `cont`; 8 s después seguía todo en ceros, aunque QMP mostraba el boot sector instrumentado en `0x7c40` y el stage2 instrumentado en `0x7e00`. `0x8000` no contenía su prefijo; CPU en modo protegido (`CR0=0x11`, `EIP=0x0057c7d0`), serie/debugcon vacíos. El disco raw ext2 sí estaba conectado y la ISO conservaba El Torito BIOS LBA 34/load size 6701. Esto no observó ejecución de las primeras marcas; acota la próxima investigación a la transferencia BIOS→sector de entrada o a su ejecución inmediata, pero no demuestra por qué la marca no se escribió. No es PASS ni prueba natural. El build instrumentado inicial sin e2fsprogs se etiqueta aparte; el baseline final se reconstruyó después con ext2 verificado (build exit 0), sin volver a ejecutar un smoke sin instrumentar. Instrumentación, log QMP, control debugcon y rebuild están en el bundle comprimido.
+- **[1-11-2026] Control El Torito y handoff instrumentado (cohorte BIOS ISO separada, no ATA):** en un control mínimo SeaBIOS, con el mismo sector y solo cambiando `-boot-load-size`, los tamaños 1 y 4 ejecutaron el boot sector (marca `0xBEEF`, `DL=0xE0`, `EIP=0x7c5f`, HLT y `T\n`); el tamaño 6701 dejó la marca en cero aunque el sector estuviera en RAM, debugcon vacío y CPU observada en modo protegido en `EIP=0x000e9404`. Un candidato temporal con load-size 4 leyó el boot image por BIT (xorriso `bi_file=34`) en 16+1 bloques, copió stage2 y alcanzó B002 (entrada) y B003 (`load_kernel`) en QMP. Después, una build no-run completa generó kernel de 3,395,824 B/6633 sectores y stage2 de 32768 B. En un ISO temporal con ese kernel y disco raw de raíz conectado, a 180 s seguía en B003, sin B004 ni serie; QMP mostró 1227 bloques pendientes y la siguiente lectura en DAP LBA 483, destino `0xe800:0000` (físico `0xe8000..0xeffff`), CPU en BIOS real mode `CS=f000:EIP=ff53`. Esto correlaciona el atasco del stage2 loader con avanzar el destino real-mode a memoria reservada/BIOS, pero aún no prueba causalidad exacta. Solución candidata: precarga El Torito de 4 sectores + stage1 leyendo stage2 desde CD vía BIT; para completar kernel hace falta probar un bounce buffer BIOS-safe y copia explícita a staging/high memory (o extended DAP validado). No se integró nada ni se modificó el ISO de producción; el kernel no arrancó y **no es PASS de ISO**. Código/log y manifiesto quedan solo dentro del bundle comprimido `evidencias/t032/evidencia-t032-codigo-logs.tar.gz` (SHA-256 `41dca39dbc6ae26490b04d62aca66debc11ce485fe7a5ee153e28ec934335d5d`; manifiesto interno verificado: 920 entradas). No evidencia ATA, instalación ni hardware físico.
+- **[1-11-2026] Continuación EDD 3.0 / copia por búfer (candidato temporal, no producción):** `INT 13h AH=41h` respondió `AX=0x3000`, `BX=0xAA55`, `CX=0x0007`, carry limpio. El DAP extendido de 24 bytes ensayado no produjo una transferencia verificable al destino plano esperado `0x10000` y sobrescribió marcas bajas; no se acepta como workaround para este SeaBIOS. La sonda de copia por bounce confirmó que el retorno anterior fallaba porque el cache oculto de CS conservaba D=1 después de borrar PE: código `BITS 16` se decodificaba como 32-bit y aparecían `#UD`. Un selector protegido explícito de 16 bits antes de limpiar PE permitió recorrer C001–C007 y B004 en la sonda reducida. La variante posterior leyó con DAP convencional hasta 32 bloques ópticos por tanda al búfer BIOS-safe `0x50000` y los copió en modo protegido a staging `0x800000` (espejo inicial a `0x10000` para el verificador). En la ISO candidata con kernel de 3.395.824 B/6633 sectores, QMP a 300 s mostró `cd_remain=0`, destino final `0x00b3d800`, DAP LBA final `0x6ae`, marcas B004 y C001–C007, y CPU en long mode; los primeros bytes en `0x200000` coinciden con `kernel.bin`. La serie confirma inicio del kernel y actividad de red, pero raíz ext2 no montada/no `/bin/init`, sin PID 1: **no es PASS de arranque completo ni de ISO**. Es evidencia de carga y entrada al kernel para este candidato QEMU/SeaBIOS, sin hash end-to-end de toda la RAM ni validación de otros BIOS. La ISO temporal no está en el repositorio (SHA-256 `d1f23546965b8f7fc335e3a2dcd8832a8336b1bcd678e4ebddbac4d483a815e5`); no se integró el candidato ni se validaron instalación, ATA o hardware físico. Fuentes, trazas y logs quedan comprimidos únicamente en `evidencias/t032/evidencia-t032-codigo-logs.tar.gz` (SHA-256 `bdb308b7e34ad944e5ba2201a48e2a203c848536264d6a945a30bd8fe9329ae7`; manifiesto verificado: 960 entradas).
+- **Cierre release QEMU (1-11-2026; decisión expresa del usuario):** se cierra T-032 solo para las rutas ensayadas en QEMU; no certifica hardware físico, VirtualBox ni una instalación real. La discrepancia histórica `a299…`/`8f84…` sigue sin explicación y no se atribuye a una causa nueva. v3 y el parche scratch de QEMU permanecen fuera del árbol.
+- **[1-11-2026] Matriz final sobre los artefactos actuales:** `python3 scripts/build.py --no-run --no-vm` terminó con exit 0; kernel 3,395,312 bytes/6632 sectores, stage2 32,768 bytes, raíz ext2 de 2 GiB y `/sbin/e2fsck -fn` exit 0 (250/131072 inodos, 6069/524288 bloques). QEMU 10.0.13, máquina `pc`, SeaBIOS/OVMF 4M, `-snapshot`: **5/5** disco BIOS raw `portix.img` → ext2 + `/bin/init` + PID 1; **5/5** BIOS ISO `portix.iso` con `portix.img` como disco ATA slave (CD ATAPI en primary master) → ext2 detectado en `device=1` + PID 1; **5/5** disco UEFI raw `portix-uefi.img` → ext2 + PID 1; **5/5** UEFI ISO `portix-uefi.iso` con `portix.img` conectado → ext2 + PID 1; y **5/5** entrada UEFI El Torito de la ISO dual `portix.iso` con `portix.img` como disco raíz → ext2 (`device=0`) + PID 1. En las 25/25 corridas con raíz no hubo errores de invitado registrados por QEMU. BIOS ISO sola y UEFI ISO sola llegaron a `[ INF ] FB present done`, pero sin disco raíz entraron en modo degradado y **no** registraron PID 1: la ISO necesita un disco ext2 aparte para ser un sistema usable; no se afirma que sea un live system autónomo ni un instalador.
+- **Identidad de artefactos ensayados (SHA-256):** `portix.iso` `18c6fe294bd7d23bb8010216cd0e4eb82ef4607ab478a7cc8f93d4f80b977393`; `portix-uefi.iso` `e722576e59e15b24f71afefe440dbe73d03245348f6b3bc2433a0bdbf2e154e7`; `portix.img` `c2ebe9133044235c5b74b364a96f3b299cfcad4fecacb1a153de64cba141df45`; `portix-uefi.img` `86b47d249e74ba5e3a04b53abba2205312a3188b21d2896fe866b9c1278532c9`. El paquete temporal `release/portix-qemu-release-2026-11-01.tar.gz` (SHA-256 `e049090888a90581afd60209ee3e456c4bee95a9260c7bfdd398e90f0f8eb9e2`) se usó para reproducir la prueba UEFI dual y luego se eliminó del workspace por solicitud del usuario. Los logs QEMU, fuente exacta relevante y el manifiesto se conservan en `docs/evidencias/t032/evidencia-t032-codigo-logs.tar.gz`, SHA-256 `3bdf3e64a82da08147c9177f9812b93eeb3a0a30d3d0b158911686aa7732bf13`; `MANIFEST.log` actualizado con T-046, T-047 y revalidación T-027/T-033 (Java dirigida y reclamación TLB), 1127 entradas verificadas sin errores de integridad.
+- **Límites que no se convierten en PASS:** no se arrancó hardware físico ni VirtualBox y no se probó escritura/instalación de la imagen a una unidad real. `mke2fs -I 128` todavía avisa que los inodos de 128 bytes no manejan fechas posteriores a 2038; el `e2fsck -fn` real del rootfs sí pasa. No reportar la ruta ISO sola como raíz ext2/PID 1. La entrada UEFI dual ya se probó 5/5 con un disco ext2 aparte; no se probó ISO dual UEFI sin disco.
 
-### T-033 · `java -version` excede 120 s de forma variable — ABIERTO, CAUSA NO DEMOSTRADA
+### T-046 · Stage2 BIOS espera al primario al arrancar desde IDE secundario — CERRADO EN QEMU BIOS
+- La causa reproducida era la precarga del kernel mediante ATA PIO con puertos primarios fijos. Stage2 ahora usa BIOS EDD para cargar `KERNEL_SECTORS` en bloques de 64 sectores a un buffer convencional reutilizable (`0x50000`) y copia cada bloque al staging alto (`0x800000`), sin depender de los puertos ATA primarios para esta fase.
+- Build oficial `python3 scripts/build.py --no-run --no-vm --no-iso`: exit 0; kernel de 3.395.312 bytes (6632 sectores). QEMU 10.0.13, `pc,accel=tcg`, SeaBIOS, `-snapshot`: **5/5 IDE primario y 5/5 IDE secundario**; las 10 corridas alcanzaron root ext2, `/bin/init` y PID 1, con cero bytes de errores QEMU. Imagen intacta antes/después, SHA-256 `3d20ea39779407d2fa9a2106d0563c6d6107a460049af1259fe89814708ccefd`. Pruebas estáticas 4/4 y `e2fsck -fn` de la raíz pasó.
+- La matriz completa, seriales/debugcon/errores por corrida, resumen, fuentes relevantes y logs de build/validación quedan en [`evidencia-t032-codigo-logs.tar.gz`](evidencias/t032/evidencia-t032-codigo-logs.tar.gz), carpeta interna `t046-ide-secondary/`. La sonda de aceptación reproducible es [`sonda_t046_validacion.py`](../scripts/sonda_t046_validacion.py); la histórica [`sonda_t046_stage2.py`](../scripts/sonda_t046_stage2.py) solo caracteriza el defecto antiguo y su PASS no significa arranque exitoso.
+- Cierre limitado a **QEMU con SeaBIOS/BIOS**. No se validó hardware físico, otros BIOS, UEFI ni VirtualBox. No atribuir esta corrección a los problemas T-032 que ya llegaban al núcleo.
+
+### T-047 · Los tests POSIX 2044/2046 usaban timeout NULL y podían bloquear la suite — **CERRADO (11-11-2026); incluye el 2601, que era el mismo defecto y colgaba la suite entera**
+- La revisión confirmó que `[TEST 2044]` sí existe en `userland/bin/test_posix/src/main.rs` y coincide con el marcador del runner; no era una expectativa obsoleta. El defecto era el fixture: `sys_select(0, ..., timeout=0)` y `sys_pselect6(0, ..., timeout=0)` pasaban un timeout NULL. Según `select_comun` en `kernel/src/syscall/mod.rs`, NULL significa espera sin límite; con `nfds=0` y ningún descriptor listo, esas llamadas no pueden retornar por readiness y pueden atascar el resto de la suite.
+- **Corrección acotada al test:** 2044 ahora pasa un `timeval` cero y 2046 un `timespec` cero, manteniendo los marcadores esperados por `headless_runner.py`. El contrato correcto del kernel no se debilitó: timeout NULL sigue representando espera infinita. Se añadió `scripts/test_select_zero_timeout.py` con dos guardas estáticas que previenen la regresión.
+- **Build y comprobación del binario:** `python3 scripts/build.py --no-run --no-vm --no-iso` terminó correctamente (124,5 s); se verificó que el ELF `/bin/test_posix` dentro de la imagen coincide byte a byte con el recién compilado y contiene ambos marcadores 2044/2046. `e2fsck -fn` de la partición ext2 pasó (251 ficheros, 6075 bloques).
+- **Smoke aislado en QEMU (sin repetir la suite POSIX):** un binario efímero Ring 3 invocó las mismas syscalls con `nfds=0` y timeout explícito cero. `sys_select` devolvió 0, `sys_pselect6` devolvió 0, el proceso salió con código 0 y `[SELECT-SMOKE-PASS]`; no hubo bloqueo. El helper sólo se inyectó en la imagen temporal de prueba y no queda en el árbol de fuentes ni en artefactos release. También pasaron las 2 guardas nuevas, las 2 pruebas de integración `IntegracionEjecutor` (4/4 combinadas), `py_compile` y la comprobación de marcadores. `git diff --check` pasa usando `core.whitespace=cr-at-eol`, preservando CRLF del fuente.
+- La ejecución histórica global de headless (2,915 PASS / 2,880 FAIL / 2 pendientes de 5,795) no se repitió ni se reatribuye en bloque. Este smoke confirma la corrección del bloqueo de los timeouts; no demuestra que explique todos los FAIL ni que fuera exactamente el PID 1100 observado. El binario completo `test_posix` no se volvió a ejecutar para respetar la restricción de no repetir la suite; los demás fallos siguen pendientes de clasificación. Fuentes, logs de build, QEMU y comprobación ext2 están en el bundle T-032 (MANIFEST interno verificado). El reloj del contenedor estampó los logs con 2026-11-09; la fecha de referencia de esta sesión es 2026-11-01.
+
+#### Cierre de T-047 (11-11-2026): el barrido del ticket se quedó corto y la suite completa lo demostró
+
+- **El mismo defecto seguía vivo en el TEST 2601.** `test_posix` llamaba a `sys_select(0,0,0,0,0)` — `nfds=0` con `timeout` NULL — y esperaba un retorno 0. Es exactamente la familia que este ticket describió para 2044/2046, pero el guardián `scripts/test_select_zero_timeout.py` sólo miraba esos dos números, así que el 2601 pasó desapercibido. Contrato confirmado en el anfitrión: `select(0,NULL,NULL,NULL,NULL)` con Linux real **no retorna** (`timeout 3` → rc 124). El kernel no tenía nada que corregir.
+- **Efecto medido:** el invitado se bloqueaba dentro de `select_comun` y no volvía a escribir en el puerto serie. El runner agotaba su plazo de `ALL POSIX TESTS COMPLETED`, evaluaba los **2308 tests siguientes contra un log truncado** y todo lo que venía después (B.4, L3, L3c, L2, T-025 E3a) heredaba el fallo. De ahí el histórico **`TOTAL 5794 | PASSED 3473 | FAILED 2321`**: 2312 «fallos» de una sola causa ajena, ninguno un defecto del núcleo.
+- **Corrección acotada al test:** el 2601 crea un hijo que hace la llamada con NULL, el padre comprueba a los ~150 ms que sigue vivo (no retornó 0), le manda `SIGTERM` y el hijo debe salir por `EINTR` (-4). Además se corrigió el texto del `[TEST 1129]`, que no coincidía con el fuente.
+- **Guarda ampliada:** `scripts/test_select_zero_timeout.py` incorpora el caso 2601 y un barrido que falla ante cualquier `sys_select`/`sys_pselect6` con `nfds=0` y timeout NULL **sin despertador por señal**. El comentario del guardián dice explícitamente por qué existía el hueco.
+- **Verificación (dos pasadas completas consecutivas, criterio de la casa):** `TOTAL 3857 | PASSED 3857 | FAILED 0` en ambas, con `[TEST 2601] select(0, null) blocks until a signal and returns EINTR verified (hijo exit=15 tras SIGTERM)` en el serial del invitado, **4912 de 4913** números de test emitidos, y `L2`/`L2b`/`L3`/`L3c`/`B.4` en verde. Anfitrión: **489 OK, 10 omitidos, 0 fallos**.
+- **Límites:** no se ejecutó `recertify.py`, no se probó hardware físico, no se ejecutó GitHub Actions y no hay SHA-256 de imagen anotado en esta entrada; la certificación formal del lote sigue pendiente de esos pasos. Lo que sí queda demostrado es que los 2312 FAIL descritos arriba no eran defectos del sistema y que la suite POSIX ya recorre sus 4913 tests.
+
+### T-033 · `java -version` excede 120 s de forma variable — **CERRADO (12-11-2026): 10,1 s en la suite certificada, 17/17 PASS**
+> **Nota de lectura.** Las viñetas siguientes son el registro cronológico de las rondas de diagnóstico
+> (varias dicen «T-033 sigue abierto»): es correcto **en la fecha de cada viñeta**. El cierre está al
+> **final de esta sección** («CIERRE (12-11-2026)») y se apoya en la pasada certificada, no en una sonda
+> dirigida. Ver también `docs/T033_CAUSA_RAIZ.md` y `docs/evidencias/t033-cierre/`.
+- **Contrato fail-closed de `process_exit`:** exige BKL y, bajo tabla, SIN_CPU más retiro exclusivo o transferencia de pila; rechaza liberar su propia pila activa y overflow antes de borrar identidad/devolver memoria. 40 controles, 4 host del predicado real, build normal exit0 y 3 sondas dirigidas PASS (UD2/grupo/wait/sucesor PID-TLS, exec secundario y líder). Sin inyección negativa en QEMU ni prueba formal de estado CPU. [Contrato y límites](T033_EXIT_CONTRATO.md). T-033 abierto, no causalidad Java.
+- **Salida fatal ISR corregida:** `try_recover_ring3` ahora toma BKL y converge en señales/grupo + trampoline local; se elimina reclamación directa sobre pila activa y cambio parcial del entrante, además del helper privado sin referencias. Señales explícitas por callsite. 38 controles, build normal exit0; UD2 real líderCPU0/secundarioCPU1 recogidos como SIGILL4, cierre de grupo y sucesor PID/TLS PASS; exec normal líder/secundario 2/2. Quedan tres callsites directos de `process_exit`. Otros vectores/ptrace/Ring0 sin validación dinámica nueva. [Cambio y límites](T033_SALIDAS_DIRECTAS.md). T-033 abierto, no causalidad Java.
+- **Auditoría de llamadas directas a `process_exit`:** sólo queda un publicador Zombie (trampoline con handoff), respaldando waitpid ordinario tras el arreglo de líder. Pendiente: `try_recover_ring3`, alcanzable desde #UD/#GP y fallos sin manejador, desmonta al actual antes de dejar su pila y prepara parcialmente al siguiente sin publicar PID/TLS/debug mediante el helper común. `kill_current_process` sólo apareció como definición, no se presume activo. **Sin parche, build ni pruebas nuevas en esta ronda; no reproducción.** [Inventario y corrección necesaria](T033_SALIDAS_DIRECTAS.md). T-033 abierto, no causalidad Java.
+- **Sonda determinista de líder reservado:** PASS en kernel corregido: AP retiene al líder hijo antes de publicar PID, secundario CPU0 inicia señal fatal, solicitud conserva `zombie=0 stack_owned=1` y deja señal interna. Al liberar AP, el padre recoge signal15 y sale0. 35 controles; builds test/normal exit0; normal final sin hooks, cierre padre/hijos + exec secundario/líder 3/3 sondas PASS. No kernel antiguo negativo ni cobertura exhaustiva de `process_exit`. [Evidencia y límites](T033_CIERRE_LIDER.md). T-033 abierto, no causalidad Java.
+- **Cierre del líder corregido:** los tres llamadores usan solicitud por PID bajo tabla y BKL; ya no cierran/publican Zombie desde otro hilo. El líder conserva estado final y termina desde su contexto (fds locales, handoff pila/CR3, luego Zombie). 34/34 controles, build normal exit0, nueva sonda padre/hijos exit42+SIGTERM15 recogidos PASS; exec SMP líder/secundario 2/2 y sólo wait-dormido0/42 2/2 PASS. Sin pausa determinista de dispatch del líder ni garantía global de todos los `process_exit`. [Cambio y límites](T033_CIERRE_LIDER.md). T-033 abierto, no causalidad Java.
+- **Cierre directo del líder, auditoría estática:** señal fatal en secundario llega a `cerrar_lider_dormido` sin decisión de dueño; para líder con padre puede publicar Zombie sin handoff de pila/CR3. waitpid puede recogerlo y `process_exit` libera pila antes de su barrera de CR3 remoto. `exit`/`exit_group` también tienen ramas de cierre directo tras consulta aislada de PID, sin reconocer reserva `en_cpu`. **Sin reproducción, parche, build o pruebas nuevas; corrección pendiente.** No cubierto por la sonda de líder de consola. [Rutas y contrato](T033_CIERRE_LIDER.md). T-033 abierto, no causalidad Java.
+- **Reserva de dispatch antes de publicar PID, sonda dirigida:** PASS en kernel corregido con pausa real entre `pick_next_ready` y `preparar_cpu_para`; retiro remoto detectó `en_cpu`, conservó pila/ranura y dejó SIGKILL antes de liberar AP. Nueva imagen, exec consecutivo y salida 0. 31 controles; builds test/normal exit 0; normal final SMP líder/secundario 2/2, sin hooks inspeccionados. No se reprodujo el kernel antiguo ni se certifican todos los interleavings/rutas de cierre. [Evidencia y límites](T033_DISPATCH_RETIRO.md). T-033 abierto, causalidad Java no demostrada.
+- **Corrección de retiro/dispatch aplicada:** decisión de dueño (`en_cpu` más PID remoto) y marca irreversible `retiro_reclamando` bajo el mismo lock de tabla que usa el selector. El scheduler y `set_current` excluyen la marca; limpieza fuera del lock, bajo contrato BKL. 30/30 controles, build normal exit 0 y SMP líder/secundario 2/2 PASS, sin hooks inspeccionados. **Sin pausa determinista de la ventana ni garantía global para todos los llamadores de `process_exit`.** [Implementación y límites](T033_DISPATCH_RETIRO.md). T-033 abierto.
+- **Dispatch frente a retiro (auditoría estática):** `pick_next_ready` reserva `en_cpu` antes de publicar `pid_actual`; el AP ocioso prepara el contexto sin BKL. El retiro de hermanos consulta sólo `pid_actual` y puede decidir desmontar una reserva remota aún no publicada. Consulta y desmontaje no comparten una transición atómica de tabla. **Carrera identificada en código, sin reproducción QEMU ni parche en esta ronda.** El muestreo de CR3 por sí solo no excluye dispatch en vuelo. [Interleaving y contrato de corrección](T033_DISPATCH_RETIRO.md). T-033 abierto; no causalidad Java.
+- **Medición dirigida IF/timeout:** build test exit 0 y sonda 498 PASS: `before=0 after=0 bkl=1`, retención mm/pila y nueva imagen con salida 0. Build normal final exit 0, sin hooks/marker, SMP líder/secundario 2/2 PASS; 27 controles estructurales. No acredita IF=1, salida por éxito ni CPU físicamente atascada. [Detalle y límites](T033_EXEC_IF.md). T-033 sigue abierto.
+- **IF de exec pospublicación:** corregida la falta de restauración del IF de entrada antes de retomar BKL. 26/26 controles estructurales y control negativo del código anterior. **Build normal exit 0; QEMU SMP líder/secundario 2/2 PASS; imágenes actualizadas sin hooks inspeccionados**. Regresión normal, no medición dinámica de IF ni prueba de cobertura de la espera/timeout pospublicación. [Cambio y límites](T033_EXEC_IF.md). No es reproducción de corrupción ni causalidad Java.
+- **Salidas extraordinarias (sólo auditoría estática):** liberación del guard de exec confirmada antes de ptrace y handoff AP noreturn. La espera `wait_hlt_preemptible` sí puede terminar directamente un contexto, pero no se demostró que los caminos inspeccionados de preparación/retiro de exec la alcancen con guards vivos. No confundir búsqueda parcial de cargador/backends con prueba completa, ni RAII con recuperación frente a aborts arbitrarios. **Sin nuevo defecto alcanzable confirmado, cambios de kernel, builds o pruebas**. [Contratos y límites](T033_AUDITORIA_SALIDAS.md); resultados dirigidos anteriores sin ampliación. T-033 sigue abierto, sin Java ni suites globales.
+- **Clone durante exec:** se detectó y corrigió una ventana estática de admisión de hermanos después del barrido. `process_clone_thread` exige BKL y consulta el propietario bajo tabla antes de reservar ranura/pila; clone/clone3 propagan EAGAIN si hay exec activo. **24/24 controles PASS**. Sonda dirigida con holder del guard real en CPU 1: creador en CPU 0 recibe EAGAIN, closure rechazado no ejecutado, creación/join recuperados al soltar propiedad, PASS y salida 0. Builds test y normal BIOS/UEFI PASS; ELF normal sin hooks; exec líder/secundario **2/2 fixtures PASS**, dos reemplazos consecutivos por fixture. No se reprodujo corrupción previa ni se probaron todas las combinaciones raw clone/clone3. [Alcance](T033_EXEC_CONCURRENCIA.md); fuentes `fuentes-clone-owner/` y hashes separados. T-033 sigue abierto, sin Java ni suites globales.
+- **Propiedad de exec por grupo y acuse vigente:** nuevo guard con token único, adquirido bajo tabla antes de preparar imagen; competidor del mismo grupo recibe EAGAIN. El token se transfiere con la identidad y se libera antes de ptrace/handoff `noreturn`; no apunta a una ranura reutilizable. Solicitud/acuse/cancelación verifican token y el acuse se revalida tras retomar BKL. **22/22 controles**, **4/4 tests host con tabla simulada**, contención SMP dirigida (holder de guard real que suelta BKL + competidor exec real) y cancelación con propiedad liberada PASS. Build normal BIOS/UEFI PASS sin hooks; exec líder/secundario **2/2 fixtures PASS**, con dos exec consecutivos cada uno; tres E2BIG consecutivos PASS (MemFree 436900→436704→436704 KiB, umbral 256 KiB). [Alcance y límites](T033_EXEC_CONCURRENCIA.md), fuentes `fuentes-owner/`, hashes separados test/normal. No es campaña de dos exec completos simultáneos ni congelación general de syscalls/creación de hilos/señales. T-033 sigue abierto; sin Java ni suites globales.
+- **Auditoría estática de exec competidores:** BKL se suelta en las esperas de retiro y no actúa como propietario de transacción por grupo; los flags actuales no identifican solicitante/generación. Además, `ok || cond()` puede aceptar una observación anterior a retomar BKL: requiere justificar monotonía o revalidar. Son garantías pendientes, **no una carrera/corrupción reproducida**. [Interleaving y propuesta acotada](T033_EXEC_CONCURRENCIA.md): propiedad explícita por grupo, transferencia/rollback y revalidación antes de adoptar identidad. Sin cambios de kernel, builds o pruebas nuevas; no ampliar los PASS anteriores a exec simultáneos. T-033 sigue abierto.
+- **Aborto seguro del retiro del líder (F):** se sustituye el SIGKILL interno por solicitud cooperativa cancelable. Primero se esperan los demás hermanos; el acuse del líder se publica bajo tabla y se revalida bajo BKL antes del trampolín. Timeout sin acuse cancela sin alterar señales/contexto del líder; después del acuse se completa identidad sin otro retorno de errno por espera. La ranura antigua sigue excluida del scheduler hasta recogerla. **19/19 controles PASS**. Inyección test-only syscall 497: espera de 200 ticks, EAGAIN, heartbeat del líder reanudado tras 300 ms y salida 0, sin marcador de estacionamiento tardío: **PASS**; exec secundario sin bloqueo también PASS. Builds test y normal BIOS/UEFI PASS; sobre la imagen normal final exec líder/secundario **2/2 PASS**, ELF sin hooks. [Protocolo y límites](T033_AUDITORIA_LIFECYCLE_TLB.md); fuentes `fuentes-cooperative/` y hashes separados de test/normal. No restaura hermanos ya terminados ni certifica exec simultáneos/señales externas/fallo físico de CPU. E/F/G corregidos de forma acotada; **T-033 sigue abierto**, causa histórica no demostrada. Sin Java ni suites globales.
+- **Rollback de candidata de exec (G):** nuevo guard de propiedad desde la adquisición del CR3 hasta su publicación. Retira PTE de pila antes de devolver la asignación contigua, libera de forma dispersa imagen/intérprete/argumentos y después tablas; se eliminan limpiezas manuales duplicables. Se devuelven marcos no instalados si falla mapear argumentos/ELF y se rechaza solapamiento con la ventana de pila. **17/17 controles estructurales**, **4/4 tests host del Drop real con mocks**, build normal BIOS/UEFI y regresiones exec líder/secundario **2/2 PASS**. Sonda QEMU con **tres E2BIG consecutivos PASS**: imagen antigua viva, salida 0; MemFree 436912→436716→436716 KiB en primera ejecución, dentro del umbral 256 KiB, no prueba cero fuga. No se forzaron todos los OOM/mapeos/EAGAIN. **F sigue pendiente:** aborto seguro si el líder ya se estacionó antes del compromiso. [Detalles](T033_AUDITORIA_LIFECYCLE_TLB.md); evidencia variante `fuentes-rollback/` y hashes `SHA256SUMS-rollback-normal`. Sin Java ni suites globales; T-033 sigue abierto.
+- **Corrección de validación del frame:** ahora se valida el frame completo (416 bytes, suma/resta comprobadas y margen inferior 256) al entrar en exec, antes de crear el mm candidato, retirar hermanos o cerrar CLOEXEC; eliminado el EFAULT tardío de ese control tras publicar `proc.cr3`. **14/14 controles estructurales**, **8/8 tests host del predicado real**, build normal BIOS/UEFI y **2/2 sondas QEMU SMP** de exec líder/secundario PASS; imagen nueva y salida 0. No se inyectó RSP inválido en VM. Evidencia y hashes en `evidencias/t033-lifecycle/`, variante `fuentes-frame/`. **Siguen pendientes** aborto de transferencia ante timeout precompromiso y rollback de recursos candidatos (F/G del informe); no se presentan como resueltos. Sin Java ni suites globales; T-033 sigue abierto.
+- **Auditoría posterior de rollback (sólo estática):** persiste validación de frame después de cerrar CLOEXEC/publicar el mm; el EFAULT no revierte ese compromiso y la comprobación no cubre los 416 bytes completos. Detectado además un hueco residual del retiro nuevo: un EAGAIN previo al compromiso puede dejar al líder estacionado sin completar la transferencia; no basta limpiar banderas porque su pila de kernel ya fue retirada. La rama de error del retiro libera la pila candidata, pero no la raíz/imagen/argumentos extendidos. [Detalle y orden de corrección](T033_AUDITORIA_LIFECYCLE_TLB.md). No se reprodujeron dinámicamente estos caminos ni se modificó kernel en esta ronda; los PASS anteriores no cubren timeout precompromiso. Sin nuevos builds, VMs, Java o suites globales. T-033 sigue abierto.
+- **Continuación dirigida de lifecycle:** la sonda de exec secundario con líder activo reprodujo un bloqueo/EAGAIN: el líder entraba en limpieza ordinaria y esperaba al llamador. Corregido con retiro/estacionamiento del líder conservando identidad, mm y continuación para su transferencia; el scheduler excluye su contexto estacionado. **12/12 controles PASS**; build normal final BIOS/UEFI PASS; exec del líder y exec secundario SMP **2/2 PASS** en esa imagen normal, nueva imagen y salida 0. Inyección test-only (syscall 498 bajo `portix_tlb_fault_test`) alcanzó el timeout post-conmutación, retuvo el espacio/pila antiguo y continuó: **PASS** en variante anterior al endurecimiento `exec_estacionado`, sin cambios posteriores en la rama de timeout. No simula CPU físicamente bloqueada ni prueba timeout de exit. ELF normal sin símbolos/hooks de inyección ni marcador de timeout. [Detalle y limitaciones](T033_AUDITORIA_LIFECYCLE_TLB.md); logs, fuentes finales y hashes en `evidencias/t033-lifecycle/`. Errores previos conservados. No Java, suites globales, T-046 o Stage 2; T-033 sigue abierto.
+- **Corrección posterior de lifecycle TLB:** el exec del líder retira y espera hermanos antes de publicar el nuevo espacio; se añade espera CR3 al camino secundario y se elimina la limpieza temprana por desigualdad local. Exit/exec conservan la pila antigua hasta quiescencia; ante timeout se conserva junto a las tablas. `free_address_space` rechaza raíz activa y los helpers de rangos rechazan lotes externos. **10/10 controles estructurales PASS**, build normal BIOS/UEFI PASS (132,6 s), sonda QEMU BIOS/2 vCPU de exec del líder con hermano activo en CPU 1 PASS (imagen nueva, salida 0), regresión MADV/MAP_FIXED **3/3 PASS**. Primer fallo de fixture por asumir migración inmediata corregido y archivado. **No se forzó timeout de retiro ni se ejecutó una nueva sonda de exec secundario**; no extrapolar la inyección anterior de acuse perdido. [Informe actualizado](T033_AUDITORIA_LIFECYCLE_TLB.md), logs/fuentes en `evidencias/t033-lifecycle/`; bundle T-032 previo intacto. Sin Java ni suites globales; T-033 sigue abierto.
+- **Auditoría estática adicional de lifecycle TLB (sin nuevas ejecuciones):** [informe de callers](T033_AUDITORIA_LIFECYCLE_TLB.md). Se identificó que el exec del líder omite la espera remota condicionada por `era_hilo`, y que exit/exec devuelven la pila de usuario antes de establecer quiescencia del CR3 antiguo. La conservación de tablas ante timeout no conserva esa pila. Son riesgos estáticos pendientes de corrección y reproducción dirigida, no una causa demostrada del timeout Java. No se encontró llamada léxica a los helpers de limpieza dentro de los lotes TLB actuales; quedan precondiciones y reentrada por revisar. Sin cambios de kernel, builds o pruebas; bundle previo sin modificar; T-033 sigue abierto.
 - Sobre build 114 excedió 120 s dos veces y una vez terminó durante la ventana diagnóstica. Con kernel experimental
   116 pasó en 46,4 s después de la clase. En kernel 118, tras la clase correcta en 78,5 s, no terminó dentro de
   120 s ni de 20 s diagnósticos; el volcado muestra líder Ready, hilos en mmap/futex y actividad posterior
@@ -1007,6 +1669,22 @@ macOS (Mach-O/Cocoa), módulos `.ko` de Linux, systemd como PID 1, Docker
   traducciones potencialmente vigentes; revisar falta de acuse, COW y permisos. Después medir otra vez con los
   límites intactos y vigilar T-026/T-027.
 - Java en kernel 118 **no** queda aprobado globalmente; T-033 sigue abierto.
+- **Revalidación aislada en build actual:** la primera imagen recién construida no incluía OpenJDK; esa ejecución no encontró `java` y no llegó a probar la JVM (prerrequisito ausente, no fallo del runtime). Instalé OpenJDK 21 de Debian en una copia temporal mediante `pkg deb-add` y confirmé el ejecutable. En esa imagen, `java -version` imprimió OpenJDK `21.0.12.1`, terminó con código 0 en **7,9 s** (límite original 120 s); delta de páginas desde fichero **6076** (umbral 1000–34389) y T-026 **1 tick perdido / hueco 28613 µs**, dentro de los límites de esa sonda. La imagen original quedó intacta.
+- **Revalidación dirigida de la instrumentación corregida (una ejecución, imagen BIOS temporal con OpenJDK 21.0.12.1):** el log contiene eventos `[SYS] MMAP` durante `java -version`; la JVM imprimió OpenJDK `21.0.12.1`, salió con código 0 en **7,4 s** (límite 120 s). Predicados: páginas desde fichero **0→6152** (exigido 1000–34389), mapeo JVM perezoso máximo **34389** y ansioso máximo **8**, todos PASS; T-026 observó **1 IRQ perdida** y peor hueco **24168 µs** (límites <600 y <300000). La sonda aislada terminó con **0 fallos**. La imagen base original permaneció intacta (SHA-256 `b6cea9c8ca21dba9ea6b07d8f5de1233019666a10981aa38d0da753370beebd0`); la copia efímera con Java fue `96386d1ff2612329add461e321e726cb79742b4b9d6342ea119d2919a2226fea`. Esto cierra la medición faltante del parser MMAP, pero **no** certifica b203 o el ticket completo: T-033 sigue abierto y no se afirma “todo perfecto”.
+- **Sonda dirigida de clase Java (sin repetir `java -version` ni una suite):** sobre una segunda reconstrucción BIOS, SHA-256 `fd4d2bed766656626dcc58e753fe8bed2378b149d35de2af38b80ae71013e998`, instalé OpenJDK 21.0.12.1 en una copia temporal (`fdf2f77ce3b4ac7e595b71487ff68189430959948e09264a6788cadb01c1208a`). `T010Java.class` terminó en **15,4 s**, emitió `[T010-PASS]`, aprobó **8/8** casos, salió con código 0 y no registró syscalls Linux sin traducir; la traza de esa ejecución contiene **592** eventos MMAP. Un chequeo auxiliar separado `test -x` no sirvió porque el shell de Portix no incluye el comando `test`; queda anotado como limitación de ese chequeo, no como fallo de Java: la JVM se ejecutó después desde la ruta instalada. Este resultado es dirigido/virtualizado, no es una suite ni cierre de T-033.
+- **Reparación acotada del orden de reclamación TLB (tras auditoría estática):** `flush_tlb`, `flush_tlb_page` y el cierre de lotes ahora fallan de forma cerrada (panic) si no llega el acuse remoto, en vez de ignorar `false`. En `madvise` (páginas presentes y protegidas), `MAP_FIXED` ansioso sobre PTE protegida, `mremap` y limpieza de rangos, primero se retira la traducción; los marcos de lotes `MAP_FIXED` se retienen hasta completar el shootdown. Build raw BIOS/UEFI PASS (~124,8 s); nueva regresión estructural **6/6 PASS**. Sonda QEMU dirigida, BIOS/SMP, **3/3 PASS**: `MADV_DONTNEED` presente, `MADV_DONTNEED` protegida y `MAP_FIXED|MAP_POPULATE` sobre protegida; fixture salió 0. **No** se inyectó un acuse perdido, por lo que el fail-stop está verificado por código/controles estructurales, no por fallo forzado. No se repitió Java ni suite global tras este cambio; T-033 sigue abierto y no se atribuye causa al tiempo histórico de Java.
+- **Actualización: fault injection de acuse TLB perdido (QEMU BIOS/SMP, imagen desechable):** bajo `--cfg portix_tlb_fault_test` se armó el siguiente shootdown mediante syscall 499 (presente únicamente en la compilación de prueba). La regresión dirigida provocó la pérdida de acuse y observó el `KERNEL PANIC` esperado, sin retorno al proceso ni continuación tras el fallo, en las dos rutas: invalidación inmediata de `madvise` y cierre de lote `MAP_FIXED` (**2/2 PASS**). El primer intento del runner dio falso negativo porque comparaba un mensaje acentuado alterado por la decodificación de la consola serie; se cambió el patrón a prefijos ASCII y se repitió sólo esa sonda, que pasó 2/2. No se repitieron Java ni suites globales.
+- **Configuración de producción:** después se hizo un build completo BIOS/UEFI con `RUSTFLAGS` y `CARGO_ENCODED_RUSTFLAGS` explícitamente desactivados; PASS, sin avisos `unexpected_cfgs`. El build script ahora conserva banderas Rust aportadas por el llamador al añadir el argumento de enlace requerido. Imagen normal `portix.img` SHA-256 `a8bbe263e9430c30a84a381e6091ae1c1164361309aaa0061788b348f3865e00`, `kernel.bin` SHA-256 `4207d9b340e58ace01bc554f841d337882e62debd284cffc3f99b01758fbf96c`. El artefacto efímero con fault injection fue sustituido por el build normal; no se registró su SHA antes de sustituirlo. El hook/syscall de prueba permanece condicionado por `portix_tlb_fault_test`; el build normal valida la compilación sin ese `cfg`, no equivale a una certificación de todo T-033.
+- El bundle T-032 actualizado (`docs/evidencias/t032/evidencia-t032-codigo-logs.tar.gz`) incluye el código, logs de las dos compilaciones y la sonda no-ack; SHA-256 `a4f2d98317ec0ac669398acec04b97322c7d4e36c5060d907c0c6ca93965a2e4`. El manifiesto interno verificó **1138/1138 archivos**. Los resultados son virtualizados y no certifican hardware físico; T-033 sigue abierto, sin suite global ni prueba en hardware.
+- **Cierre de la ronda T-033 sobre build normal con manifiestos firmados:** `python3 scripts/build.py --no-run --no-iso --no-vm` PASS (RC=0) genera `build/packages/MANIFEST.sha256` y `.sig` (RSA-2048 SHA-256, Portix Repo CA) para los 9 `.pkg`, `index.txt` y el hash del kernel (`efec4e01…`), además del manifiesto firmado de `build/packages/crates`. Verificación criptográfica con la clave pública del certificado: **Verified OK** para ambos manifiestos. Congruencia verificada: todas las entradas del manifiesto coinciden con los archivos reales (tamaño y SHA-256), el hash del kernel está presente y cada línea de `index.txt` aparece en el manifiesto. Imagen normal `portix.img` restaurada (`f4114f66…`), sin marcadores T033 en `kernel.bin` ni en la imagen. Sondas QEMU sobre el build final: exec líder SMP, exec secundario SMP, rollback E2BIG y TLB reclamation **4/4 PASS** (RC=0 total). Controles host: exit contract 4/4, exec frame 8/8, exec rollback 4/4, exec owner 4/4, TLB reclamation 42/42. [Cierre y límites](T033_CERRADURA_FINAL.md); logs en `docs/evidencias/t033-lifecycle/`. No es revalidación de Java ni suite global. **T-033 sigue abierto, causa histórica no demostrada.**
+- **Causa raíz documentada (no causalidad del timeout histórico demostrada):** análisis consolidado en `T033_CAUSA_RAIZ.md`: (1) sobrecoste extremo de TLB shootdown por página (1 687 740 shootdowns, delta 1 687 638 durante `java -version`; la JVM mapea 34 000+ páginas para `modules`, ~1,8 ms por shootdown en QEMU TCG, ≈1,5 s solo para `modules` con IF=0); (2) liberación prematura de marcos (shootdown ignorado, marco liberado antes de `unmap_page`); (3) carreras en lifecycle de exec (líder sin exclusión de hermanos, pila antigua liberada antes de barrera CR3, `free_address_space` sin precondición); (4) defecto dispatch/retiro (reserva `en_cpu` no consultada); (5) cierre directo del líder sin handoff. Correcciones fail-closed + lotes reducen `java -version` a 7,4-7,9 s. **No se demostró que estas deficiencias sean la causa exacta del timeout histórico de 120 s; no hay Java en la suite global ni prueba en hardware físico.** ~~T-033 sigue abierto.~~ **Superado por el cierre del 12-11-2026 (abajo).**
+- **CIERRE (12-11-2026) — la prueba original pasó dentro de la suite certificada, en la misma pasada y no en una sonda dirigida:** la premisa «no hay Java en la suite global» **era falsa**; `headless_runner.py` ejecuta `run pkg deb-add openjdk-21-jre-headless` (41 .deb, 42 MB) y a continuación `run /usr/lib/jvm/java-21-openjdk-amd64/bin/java -version` exactamente con `timeout=120.0`, es decir, la prueba que define el ticket. En la pasada certificada (`docs/evidencias/cert-2026-11-12/suite_cert.log.gz`, 3857/3857):
+  - `java -version` = **10,1 s** (límite 120 s, 11,9× de margen) → **PASS**; `deb-add` = 318 s; `T010Java` completo = 23,9 s.
+  - Sección Java: **17 PASS / 0 FAIL**, incluidos libstdc++6 verificada, `openjdk version "21.`, `[T010-PASS]`, vm.name/runtime.version + `os.name=Portix`, 4×20000 synchronized, ExecutorService 3 hilos, ArrayBlockingQueue 300, Files 2000 líneas en ext2, Thread.sleep(300), **100 000 NPE implícitas con SIGSEGV/ucontext reanudado por el JIT**, sort 100 000 + GC 128 MB, ClassCastException con traza, getenv/user.dir.
+  - Predicados T-014b/T-026 dentro de esa misma pasada: páginas 1000 ≤ delta < 34389, perezoso máximo ≤ 34389, ansioso ≤ 8, hueco < 300 000 µs, IRQ perdidas < 600 — todos PASS.
+- **Estado del diagnóstico:** el sobrecoste de shootdown TLB por página (1 687 740) y los defectos de orden de liberación/lifecycle se corrigieron y se midieron; el efecto medido es 120 s+ → 10,1 s con el **mismo plazo y el mismo comando**. La serie histórica (114, 116, 118) queda explicada como regresión de rendimiento, no como cuelgue permanente.
+- **Límites que NO se reclaman:** no se reprodujo el timeout en un kernel vulnerable conservado (los builds 114/118 ya no existen); no hay prueba en hardware físico — todo es QEMU TCG; no se demuestra ausencia de carreras residuales en silicio real; un `java -version` lento >120 s en otra máquina no está excluido por esta medición.
+- **Guardarraíl:** `scripts/test_t033_exit_contract_host.py` (4/4) mantiene el predicado de salida de `process_exit` (`salida_tiene_handoff`) bajo test host, de modo que una regresión del contrato fail-closed rompa la suite del anfitrión.
 
 ### T-035 · Defecto 36: `mprotect(PROT_NONE)` dejaba leer páginas materializadas — **CERRADO (1-11-2026, BIOS 30/30 + UEFI 6/6)**
 - Se usa T-035 para no confundir este ticket con la sonda histórica T-034 de T-031. En la imagen BIOS identificada
@@ -1245,7 +1923,7 @@ macOS (Mach-O/Cocoa), módulos `.ko` de Linux, systemd como PID 1, Docker
 - **Trampa anotada**: `esperar_parada` ya existía con otra firma en `dbg`; la nueva es
   `esperar_parada_or` (Rust no admite sobrecarga).
 
-### T-045 · La consola del núcleo transporta volcados binarios que rompen la observabilidad — **ABIERTO (medido)**
+### T-045 · La consola del núcleo transporta volcados binarios que rompen la observabilidad — **CERRADO (12-11-2026): 0 NUL y 0 ruido medidos en la serie integra**
 
 - **Medido**: en la serie de `dbg_probe` el **88,7 %** de los bytes son `0x00` y hay bloques de una
   página entera (4 095 ceros seguidos) con punteros de pila `0x7effffff…`. En las suites completas el
@@ -1266,6 +1944,44 @@ macOS (Mach-O/Cocoa), módulos `.ko` de Linux, systemd como PID 1, Docker
      con límite; queda por medir si el que pierde es el invitado o el pipe del host.
 - **Por qué importa más de lo que parece**: la observabilidad es la base de todas las demás pruebas. Un
   sistema que no puede entregar su propio registro de forma fiable no puede demostrar nada con texto.
+
+#### Cierre de T-045 (12-11-2026): medido, corregido y con guardián permanente
+
+**Lo que se midió primero, sobre la serie íntegra (4,42 MB capturados de una pasada completa,
+`headless_serial.log`, no el stdout del runner):**
+
+| | antes | después |
+|---|---:|---:|
+| bytes NUL | **40** | **0** |
+| ruido de control no legítimo | 42 | **0** |
+| avisos `[SERIE-BULTO]` | 2 | **0** |
+| proporción de ruido | 0,0009 % | **0,0000 %** |
+
+- El **88,7 %** y el **1,486-1,740 %** del diagnóstico original correspondían a épocas anteriores del árbol:
+  hoy el `hexdump` del depurador ya salía codificado (tabla hexadecimal, `.` para lo no imprimible, tope de
+  256 B) y `dbg_probe` ya no existe en la suite. La parte que seguía viva era otra y más pequeña.
+- **Causa 1 (dos volcados de 1 049 y 4 120 bytes, pids 770/771):** `Terminal::write_bytes` mandaba la cadena
+  **cruda** al UART (`write_bytes_raw`) en sus dos implementaciones. Cualquier texto con un byte de control
+  llegaba tal cual a la serie. Ahora usa el saneador `serial::write_bytes_texto`.
+- **Causa 2 (40 NUL exactos):** `portix-fuzz` declaraba `let mut scratch = [0u8; 32]` y su caso 1 del LFSR
+  hacía `sys_write(fd, scratch)` con un **fd pseudoaleatorio**; cuando el generador elegía stdout (fd 1)
+  volcaba 32 ceros, más los 8 de otra vuelta. El buffer pasa a ser texto inocuo (`[b'f'; 32]`).
+- **Causa 3 (los 2 NUL que quedaban):** `test_posix` escribía `"\\x00"` (escape doble) en dos mensajes
+  PENDIENTES (TEST 3547 y 3996), de modo que el invitado emitía un **byte NUL real** en lugar del texto
+  `\x00`. Corregido a escape simple; ahora se lee como texto.
+- **Lo que no se tocó, y por qué:** los 49 `\x00` del fuente de `test_posix` son terminadores de literales
+  de ruta (`b"/etc/hostname\x00"`), uso normal que nunca se imprime. Los `sendfile` a stdout, en cambio,
+  sí se sanean ahora: antes copiaban los bytes del llamador crudos al UART.
+- **Guardián permanente (`scripts/test_serie_sin_binarios.py`, 5 pruebas):** vigila que no vuelva el aviso
+  `[SERIE-BULTO]`, que el `hexdump` siga codificado y acotado, que ningún módulo vuelque memoria byte a byte
+  a la serie, que `portix-fuzz` no prepare un buffer a cero, y **mide la captura real** exigiendo 0 NUL y
+  < 0,5 % de ruido. Se comprobó que **falla** contra la captura anterior (`40 != 0`): no es un test decorativo.
+- **Verificación:** dos pasadas completas con el kernel corregido, `TOTAL 3857 | PASSED 3857 | FAILED 0` en
+  ambas, y `[T-045] headless_serial.log: 4.54 MB, ruido real 0 (0.0000 %), NUL 0`.
+- **Límites:** sigue sin determinarse la **pérdida de bytes** del punto 2 del diagnóstico original (0,9 % de
+  `À` bajo carga). En estas cuatro pasadas no se observó, pero no hay medida dirigida que la descarte; esa
+  parte del ticket queda como pendiente separado y **no** se afirma resuelta. No se ejecutó `recertify.py`
+  ni se probó hardware físico.
 
 #### T-044 · cierre (1-11-2026)
 

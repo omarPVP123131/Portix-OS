@@ -600,6 +600,9 @@ pub fn resolve_devfs(path: &str) -> Option<&'static str> {
     if name.starts_with("pts/") {
         return Some("pts");
     }
+    if name == "dri/card0" {
+        return Some("dri/card0");
+    }
     for entry in DEVFS_ENTRIES {
         if *entry == name {
             return Some(entry);

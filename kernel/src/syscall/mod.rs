@@ -1,3 +1,7 @@
+// Disposable-image hook: inject a retirement timeout, never in production.
+#[cfg(portix_tlb_fault_test)]
+static T033_RETIRE_TIMEOUT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 extern crate alloc;
 use crate::drivers::serial;
 use crate::drivers::storage::vfs;
@@ -225,6 +229,11 @@ fn syscall_dispatch_core(
         SYS_MKNOD                  => SyscallResult(sys_mknod(a1 as usize, a2 as u32, a3) as u64, 0),
         SYS_FCHDIR                 => SyscallResult(sys_fchdir(a1 as i32) as u64, 0),
         SYS_SYMLINKAT              => SyscallResult(sys_symlinkat(a1 as usize, a2 as i32, a3 as usize) as u64, 0),
+        // [ABI] Nativas declaradas en numbers.rs que caian en el brazo por defecto
+        // y devolvian ENOSYS: reutilizan la implementacion *at con dirfd=AT_FDCWD
+        // (rutas relativas al cwd del proceso, igual que symlink(2)/readlink(2)).
+        SYS_SYMLINK_FULL           => SyscallResult(sys_symlinkat(a1 as usize, -100, a2 as usize) as u64, 0),
+        SYS_READLINK_FULL          => SyscallResult(sys_readlink(a1 as usize, a2 as usize, a3 as usize) as u64, 0),
         SYS_LINKAT                 => SyscallResult(sys_linkat(a1 as i32, a2 as usize, a3 as i32, a4 as usize, a5 as i32) as u64, 0),
         SYS_RENAMEAT               => SyscallResult(sys_renameat(a1 as i32, a2 as usize, a3 as i32, a4 as usize) as u64, 0),
         SYS_FCHMODAT               => SyscallResult(sys_fchmodat(a1 as i32, a2 as usize, a3 as u32, a4 as i32) as u64, 0),
@@ -256,7 +265,7 @@ fn syscall_dispatch_core(
         SYS_PIDFD_SEND_SIGNAL      => SyscallResult(sys_pidfd_send_signal(a1 as i32, a2 as i32, a3 as usize, a4 as u32) as u64, 0),
         SYS_GETCPU                 => SyscallResult(sys_getcpu(a1 as usize, a2 as usize, a3 as usize) as u64, 0),
         SYS_MREMAP                 => SyscallResult(sys_mremap(a1 as usize, a2 as usize, a3 as usize, a4 as i32, a5 as usize) as u64, 0),
-        SYS_PPOLL                  => SyscallResult(sys_ppoll(a1 as usize, a2 as usize, a3 as usize, a4 as usize) as u64, 0),
+        SYS_PPOLL                  => SyscallResult(sys_ppoll_con_mascara(a1 as usize, a2 as usize, a3 as usize, a4 as usize, false, 0) as u64, 0),
         SYS_FSTATFS                => SyscallResult(sys_fstatfs(a1 as i32, a2 as usize) as u64, 0),
         SYS_READAHEAD              => SyscallResult(sys_readahead(a1 as i32, a2 as i64, a3 as usize) as u64, 0),
         SYS_EPOLL_PWAIT            => SyscallResult(sys_epoll_pwait(a1 as i32, a2 as usize, a3 as i32, a4 as i32, a5 as usize) as u64, 0),
@@ -396,7 +405,7 @@ fn syscall_dispatch_core(
         SYS_MKNODAT                => SyscallResult(sys_mknodat(a1 as i32, a2 as usize, a3 as u32, a4 as u64) as u64, 0),
         SYS_FUTIMESAT              => SyscallResult(sys_futimesat(a1 as i32, a2 as usize, a3 as usize) as u64, 0),
         SYS_SELECT                 => SyscallResult(sys_select(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize) as u64, 0),
-        SYS_PSELECT6               => SyscallResult(sys_pselect6(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize, 0) as u64, 0),
+        SYS_PSELECT6               => SyscallResult(sys_pselect6(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize, saved_r9_from_rsp(current_rsp) as usize, false) as u64, 0),
         SYS_ADJTIMEX               => SyscallResult(sys_adjtimex(a1 as usize) as u64, 0),
         SYS_CLOCK_ADJTIME          => SyscallResult(sys_clock_adjtime(a1 as i32, a2 as usize) as u64, 0),
         SYS_MIGRATE_PAGES          => SyscallResult(sys_migrate_pages(a1 as i32, a2 as usize, a3 as usize, a4 as usize) as u64, 0),
@@ -415,12 +424,12 @@ fn syscall_dispatch_core(
         SYS_FB_INFO                => SyscallResult(sys_fb_info(a1 as usize) as u64, 0),
         SYS_SIGALTSTACK            => SyscallResult(sys_sigaltstack(a1 as usize, a2 as usize) as u64, 0),
         SYS_RT_SIGSUSPEND          => {
-            let (res, sw) = sys_rt_sigsuspend(a1 as usize, a2 as usize, current_rsp);
+            let (res, sw) = sys_rt_sigsuspend(a1 as usize, a2 as usize, current_rsp, false);
             if res == SYSCALL_RESTART { SyscallResult(SYS_RT_SIGSUSPEND, sw) } else { SyscallResult(res as u64, sw) }
         }
         SYS_RT_SIGPENDING          => SyscallResult(sys_rt_sigpending(a1 as usize, a2 as usize) as u64, 0),
         SYS_RT_SIGQUEUEINFO        => SyscallResult(sys_rt_sigqueueinfo(a1 as i32, a2 as i32, a3 as usize) as u64, 0),
-        SYS_RT_SIGTIMEDWAIT        => SyscallResult(sys_rt_sigtimedwait(a1 as usize, a2 as usize, a3 as usize, a4 as usize) as u64, 0),
+        SYS_RT_SIGTIMEDWAIT        => SyscallResult(sys_rt_sigtimedwait(a1 as usize, a2 as usize, a3 as usize, a4 as usize, false) as u64, 0),
         SYS_ARCH_PRCTL             => SyscallResult(sys_arch_prctl(a1 as i32, a2 as usize) as u64, 0),
         SYS_FLOCK                  => SyscallResult(sys_flock(a1 as i32, a2 as i32) as u64, 0),
         SYS_LCHOWN                 => SyscallResult(sys_lchown(a1 as usize, a2 as u32, a3 as u32) as u64, 0),
@@ -600,17 +609,20 @@ fn linux_syscall_match(
         12 => { // sys_brk(brk)
             SyscallResult(sys_brk(a1 as usize) as u64, 0)
         }
-        13 => { // sys_rt_sigaction(sig, act, oact, sigsetsize)
-            SyscallResult(sys_sigaction(a1 as i32, a2 as usize, a3 as usize) as u64, 0)
+        13 => { // Linux rt_sigaction: handler, flags, restorer, mask (32 B)
+            SyscallResult(sys_linux_rt_sigaction(a1 as i32, a2 as usize, a3 as usize, a4 as usize) as u64, 0)
         }
-        14 => { // sys_rt_sigprocmask
-            SyscallResult(sys_sigprocmask(a1 as i32, a2 as usize, a3 as usize) as u64, 0)
+        14 => { // Linux rt_sigprocmask: sigset_t del kernel tiene 8 bytes
+            SyscallResult(sys_linux_rt_sigprocmask(a1 as i32, a2 as usize, a3 as usize, a4 as usize) as u64, 0)
         }
-        15 => { // sys_rt_sigreturn: restauración de contexto tras el manejador
-            sys_rt_sigreturn(a1 as usize, current_rsp)
+        15 => { // Linux rt_sigreturn no recibe argumentos; usa RSP de usuario
+            sys_rt_sigreturn(0, current_rsp)
         }
         16 => { // sys_ioctl
             SyscallResult(sys_ioctl(a1 as i32, a2 as u64, a3 as usize) as u64, 0)
+        }
+        23 => { // Linux select: timeval y fd_sets mutables
+            SyscallResult(sys_select(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize) as u64, 0)
         }
         17 => { // sys_pread64
             SyscallResult(sys_pread64(a1 as i32, a2 as usize, a3 as usize, a4 as i64) as u64, 0)
@@ -668,6 +680,12 @@ fn linux_syscall_match(
         }
         45 => { // sys_recvfrom
             SyscallResult(sys_recvfrom(a1 as i32, a2 as usize, a3 as usize, a4 as i32, a5 as usize, 0) as u64, 0)
+        }
+        46 => { // [T-006] sys_sendmsg: mensajes Wayland y SCM_RIGHTS
+            SyscallResult(sys_sendmsg(a1 as i32, a2 as usize, a3 as i32) as u64, 0)
+        }
+        47 => { // [T-006] sys_recvmsg: eventos Wayland y descriptores recibidos
+            SyscallResult(sys_recvmsg(a1 as i32, a2 as usize, a3 as i32) as u64, 0)
         }
         49 => { // sys_bind
             SyscallResult(sys_bind(a1 as i32, a2 as usize, a3 as u32) as u64, 0)
@@ -791,11 +809,14 @@ fn linux_syscall_match(
         110 => { // sys_getppid
             SyscallResult(sys_getppid(), 0)
         }
-        127 => { // sys_rt_sigpending(set, sigsetsize)
-            SyscallResult(sys_sigpending(a2 as usize) as u64, 0)
+        127 => { // Linux rt_sigpending(set, sigsetsize)
+            SyscallResult(sys_linux_rt_sigpending(a1 as usize, a2 as usize) as u64, 0)
+        }
+        128 => { // Linux rt_sigtimedwait(set, info, timeout, sigsetsize)
+            SyscallResult(sys_rt_sigtimedwait(a1 as usize, a2 as usize, a3 as usize, a4 as usize, true) as u64, 0)
         }
         130 => { // sys_rt_sigsuspend(mask, sigsetsize)
-            let (res, sw) = sys_rt_sigsuspend(a1 as usize, a2 as usize, current_rsp);
+            let (res, sw) = sys_rt_sigsuspend(a1 as usize, a2 as usize, current_rsp, true);
             if res == SYSCALL_RESTART { SyscallResult(130, sw) } else { SyscallResult(res as u64, sw) }
         }
         131 => { // sys_sigaltstack
@@ -894,6 +915,14 @@ fn linux_syscall_match(
         269 => { // sys_faccessat
             SyscallResult(sys_faccessat(a1 as i32, a2 as usize, a3 as i32, a4 as i32) as u64, 0)
         }
+        270 => { // Linux pselect6: el sexto argumento es el par {sigset*, size}
+            SyscallResult(sys_pselect6(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize,
+                saved_r9_from_rsp(current_rsp) as usize, true) as u64, 0)
+        }
+        271 => { // [T-006] sys_ppoll: bucle de eventos de GLib/GTK4
+            SyscallResult(sys_linux_ppoll(a1 as usize, a2 as usize, a3 as usize,
+                                          a4 as usize, a5 as usize) as u64, 0)
+        }
         73 => { // sys_flock [b191]: misma rutina nativa (valida fd y operación)
             SyscallResult(sys_flock(a1 as i32, a2 as i32) as u64, 0)
         }
@@ -902,6 +931,39 @@ fn linux_syscall_match(
         }
         274 => { // sys_get_robust_list
             SyscallResult(sys_get_robust_list(a1 as i32, a2 as usize, a3 as usize) as u64, 0)
+        }
+        112 => { // [T-006] setsid: forkpty/login_tty de weston-terminal
+            SyscallResult(match crate::process::setsid() { Ok(sid) => sid, Err(e) => e as u64 }, 0)
+        }
+        117 => { // sys_setresuid
+            SyscallResult(sys_setresuid(a1 as u32, a2 as u32, a3 as u32) as u64, 0)
+        }
+        118 => { // sys_getresuid: GLib comprueba credenciales al inicializar
+            SyscallResult(sys_getresuid(a1 as usize, a2 as usize, a3 as usize) as u64, 0)
+        }
+        119 => { // sys_setresgid
+            SyscallResult(sys_setresgid(a1 as u32, a2 as u32, a3 as u32) as u64, 0)
+        }
+        120 => { // sys_getresgid
+            SyscallResult(sys_getresgid(a1 as usize, a2 as usize, a3 as usize) as u64, 0)
+        }
+        232 => { // [T-006] epoll_wait: adaptador del evento Linux empaquetado
+            SyscallResult(sys_linux_epoll_wait(a1 as i32, a2 as usize, a3 as i32, a4 as i32) as u64, 0)
+        }
+        233 => { // [T-006] epoll_ctl
+            SyscallResult(sys_linux_epoll_ctl(a1 as i32, a2 as i32, a3 as i32, a4 as usize) as u64, 0)
+        }
+        283 => { // [T-006] timerfd_create: cursores/temporizadores de clientes Wayland
+            SyscallResult(sys_timerfd_create(a1 as i32, a2 as i32) as u64, 0)
+        }
+        285 => { // [T-006] sys_fallocate: posix_fallocate del pool wl_shm
+            SyscallResult(sys_fallocate(a1 as i32, a2 as i32, a3 as i64, a4 as i64) as u64, 0)
+        }
+        286 => { // [T-006] timerfd_settime
+            SyscallResult(sys_timerfd_settime(a1 as i32, a2 as i32, a3 as usize, a4 as usize) as u64, 0)
+        }
+        287 => { // [T-006] timerfd_gettime
+            SyscallResult(sys_timerfd_gettime(a1 as i32, a2 as usize) as u64, 0)
         }
         288 => { // sys_accept4
             SyscallResult(sys_accept4(a1 as i32, a2 as usize, a3 as usize, a4 as i32) as u64, 0)
@@ -960,6 +1022,9 @@ fn linux_syscall_match(
         318 => { // sys_getrandom
             SyscallResult(sys_getrandom(a1 as usize, a2 as usize, a3 as u32) as u64, 0)
         }
+        319 => { // [T-006] sys_memfd_create: objeto anónimo para wl_shm
+            SyscallResult(sys_memfd_create(a1 as usize, a2 as u32) as u64, 0)
+        }
         334 => { // sys_rseq
             SyscallResult(0, 0)
         }
@@ -968,6 +1033,42 @@ fn linux_syscall_match(
         }
         439 => { // sys_faccessat2
             SyscallResult(sys_faccessat2(a1 as i32, a2 as usize, a3 as i32, a4 as i32) as u64, 0)
+        }
+        #[cfg(portix_tlb_fault_test)]
+        491 => SyscallResult(process::exec_test_dispatch_arm(true) as u64, 0),
+        #[cfg(portix_tlb_fault_test)]
+        492 => SyscallResult(process::exec_test_dispatch_held(), 0),
+        #[cfg(portix_tlb_fault_test)]
+        493 => SyscallResult(process::exec_test_dispatch_arm(false) as u64, 0),
+        #[cfg(portix_tlb_fault_test)]
+        495 => SyscallResult(process::exec_test_propiedad_ocupada() as u64, 0),
+        #[cfg(portix_tlb_fault_test)]
+        496 => SyscallResult(process::exec_test_retener_propiedad() as u64, 0),
+        #[cfg(portix_tlb_fault_test)]
+        497 => {
+            process::exec_test_sin_acuse();
+            SyscallResult(0, 0)
+        }
+        #[cfg(portix_tlb_fault_test)]
+        498 => {
+            T033_RETIRE_TIMEOUT.store(true, core::sync::atomic::Ordering::SeqCst);
+            SyscallResult(0, 0)
+        }
+        #[cfg(portix_tlb_fault_test)]
+        499 => { // Sólo en imagen desechable: hacer fallar el próximo TLB shootdown.
+            crate::arch::smp::tlb_test_fallar_siguiente();
+            SyscallResult(0, 0)
+        }
+        #[cfg(portix_tlb_fault_test)]
+        500 => { // Disposable-image negative probe: current context has no handoff.
+            let pid = crate::arch::percpu::pid_actual();
+            assert!(pid != 0, "negative exit-contract probe requires a running process");
+            serial::write_str("[T033-EXIT-CONTRACT-TRIGGER] pid=");
+            serial::write_usize(pid as usize);
+            serial::write_str(" own_cpu=1 handoff=0\n");
+            process::process_exit(pid, 0);
+            serial::write_str("[T033-EXIT-CONTRACT-FAIL] process_exit returned\n");
+            SyscallResult(0, 0)
         }
         _ => {
             // [FRENTE C-5] Número Linux SIN traducción explícita. Antes se
@@ -1125,23 +1226,8 @@ fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
     serial::write_usize(tgid as usize);
     serial::write_str(")\n");
     if ultimo {
-        if let Some(l) = process::process_by_pid(tgid) {
-            if l.lider_salio {
-                if crate::arch::percpu::pid_en_otra_cpu(tgid) {
-                    // [T-025 E3d] El líder sigue EN OTRA CPU, dentro de su bucle
-                    // "espera al último" (sobre este mismo CR3): cerrarlo desde
-                    // aquí destruía su pila y sus tablas bajo sus pies (el BSP
-                    // esperaba 2 s a que el AP dejara el CR3, el AP esperaba al
-                    // BSP: #UD con RIP=3). Su propio bucle verá que ya no quedan
-                    // hilos y hará `exit` él mismo.
-                    serial::write_str("[T-005] lider en otra CPU: cierra el proceso el mismo\n");
-                } else {
-                    // Cierre del proceso entero: el líder se recoge como un exit normal.
-                    let code = l.exit_code;
-                    process::cerrar_lider_dormido(l, code, 0);
-                }
-            }
-        }
+        let code = process::with_process(tgid, |l| if l.lider_salio { Some(l.exit_code) } else { None }).flatten();
+        if let Some(code) = code { process::solicitar_cierre_lider(tgid, code, 0); }
     }
     unsafe { ring3_exit_trampoline(); }
     unreachable!()
@@ -1166,22 +1252,8 @@ fn sys_exit_group(status: usize) -> ! {
         if es_hilo {
             // El llamador es un hilo secundario: el proceso termina con su código.
             unsafe { limpiar_tid_y_despertar(&mut *cur); }
-            if let Some(l) = process::process_by_pid(tgid) {
-                if crate::arch::percpu::pid_en_otra_cpu(tgid) {
-                    // [T-025 E3d] El líder está EN OTRA CPU (en Ring 3 o en su bucle
-                    // "espera al último"): no se cierra desde aquí (se destruían su
-                    // pila y su CR3 bajo sus pies). Se le deja el código, SIGKILL
-                    // pendiente e IPI: su propia CPU lo termina.
-                    l.lider_salio = true;
-                    l.exit_code = status as i32;
-                    // exit_group es salida normal, no muerte por SIGKILL: la
-                    // señal interna sólo pide al líder terminar en su CPU.
-                    l.term_signal = 0;
-                    process::terminar_hilo_del_grupo(tgid, status as i32);
-                } else {
-                    process::cerrar_lider_dormido(l, status as i32, 0);
-                }
-            }
+            // Preserve normal exit status; leader performs its own handoff.
+            process::solicitar_cierre_lider(tgid, status as i32, 0);
             unsafe { ring3_exit_trampoline(); }
             unreachable!()
         }
@@ -1215,7 +1287,9 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
         if let Some(entry) = process::fd_get(proc, fd as usize) {
             match entry.fd_type {
                 process::FdType::Stdin | process::FdType::PipeRead(_) => {
-                    serial::write_str("[SYS] WRITE: read-only fd (EBADF)\n");
+                    if serial::trace_enabled() {
+                        serial::write_str("[SYS] WRITE: read-only fd (EBADF)\n");
+                    }
                     return -9;
                 }
                 process::FdType::Device(ref info) => {
@@ -1244,7 +1318,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                                 // [T-004] POSIX: write() sobre una tubería LLENA con lectores
                                 // vivos BLOQUEA hasta que el lector consuma (antes devolvía
                                 // EAGAIN/cuenta corta y `head -c 100000 /dev/zero | wc -c`
-                                // daba 4096 = PIPE_BUF_SIZE). Tope de seguridad 10 s.
+                                // daba 4096 = PIPE_BUF_SIZE). Red de seguridad: 10 min.
                                 if no_bloqueante { return if total == 0 { -11 } else { total as i64 }; }
                                 let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
                                 while !process::pipe_has_space(pipe_id)
@@ -1344,6 +1418,22 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                                     break;
                                 }
                                 for i in 0..to_read {
+                                    // Entrada del maestro hacia el esclavo: con la
+                                    // disciplina predeterminada, VINTR=^C no es dato;
+                                    // señaliza al grupo en primer plano de este PTY.
+                                    if kbuf[i] == 0x03 {
+                                        let pg = process::pty_fg_pgid(id).unwrap_or(0);
+                                        if pg != 0 {
+                                            let n = process::signals::kill_matching(
+                                                -(pg as i64), process::signals::SIGINT as i32, pg
+                                            ).unwrap_or(0);
+                                            serial::write_str(&alloc::format!(
+                                                "[PTY] VINTR -> SIGINT grupo={} procesos={}\n", pg, n
+                                            ));
+                                        }
+                                        total += 1;
+                                        continue;
+                                    }
                                     if !process::pipe_write_byte(pipe_id, kbuf[i]) {
                                         return if total == 0 { -11 } else { total as i64 };
                                     }
@@ -1493,6 +1583,7 @@ fn sys_write_device(_fd: i32, buf: usize, count: usize, info: &process::DeviceIn
         process::DeviceType::Dsp => {
             crate::drivers::audio::audio_write(buf, count)
         }
+        process::DeviceType::Drm => -22,
     }
 }
 
@@ -1621,6 +1712,12 @@ fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
 // ── SYS_READ ─────────────────────────────────────────────────────────────
 
 fn sys_read(fd: i32, buf: usize, count: usize, current_rsp: u64) -> (i64, u64) {
+    sys_read_impl(fd, buf, count, current_rsp, false)
+}
+
+// `force_nonblock` es el MSG_DONTWAIT de recvmsg: pertenece a una operación,
+// no al estado O_NONBLOCK compartido del descriptor.
+fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonblock: bool) -> (i64, u64) {
     if fd < 0 || fd as usize >= process::MAX_FDS { return (-9, 0); }
     if !verify_user_buffer(buf, count) {
         serial::write_str("[SYSCALL] sys_read: invalid user buffer buf=");
@@ -1643,11 +1740,30 @@ fn sys_read(fd: i32, buf: usize, count: usize, current_rsp: u64) -> (i64, u64) {
     match &entry.fd_type {
         FdType::Stdin              => sys_read_stdin(buf, count, current_rsp),
         FdType::Stdout | FdType::Stderr => {
-            serial::write_str("[SYS] READ: fd not readable\n");
+            if serial::trace_enabled() {
+                serial::write_str("[SYS] READ: fd not readable\n");
+            }
             (-9, 0)
         }
         FdType::FsFile(ref info) => {
             sys_read_ramfile(fd, buf, count, info)
+        }
+        FdType::Device(ref info) if info.dev_type == process::DeviceType::Drm => {
+            loop {
+                match crate::drivers::gpu::drm_device::leer_eventos(info.pos, buf, count) {
+                    Ok(n) => return (n as i64, 0),
+                    Err(-11) => {
+                        match crate::drivers::gpu::drm_device::flags_archivo(info.pos) {
+                            Ok(flags) if force_nonblock || flags & 0x800 != 0 => return (-11, 0),
+                            Ok(_) => {},
+                            Err(e) => return (e, 0),
+                        }
+                        if crate::process::signals::senal_interrumpe() { return (-4, 0); }
+                        crate::process::scheduler::wait_hlt_preemptible();
+                    }
+                    Err(e) => return (e, 0),
+                }
+            }
         }
         FdType::Device(ref info) => {
             sys_read_device(fd, buf, count, info)
@@ -1658,8 +1774,8 @@ fn sys_read(fd: i32, buf: usize, count: usize, current_rsp: u64) -> (i64, u64) {
             let mut kbuf = [0u8; 128];
             // [CICLO 47] Semantica POSIX: read() sobre una tuberia vacia con
             // escritores vivos BLOQUEA (cede la CPU por ticks) hasta que llegue
-            // un byte, se cierre el ultimo escritor, haya una senal pendiente o
-            // venza un tope de seguridad de 10 s. Antes devolvia 0 (EOF falso) y
+            // un byte, se cierre el ultimo escritor o una senal lo interrumpa.
+            // No hay tope de tiempo. Antes devolvia 0 (EOF falso) y
             // `cmd | cat` dependia del orden de planificacion.
             if (entry.flags & 0x800) == 0 {
                 // [T-005b, defecto 29] Bloqueo POSIX de verdad: sin tope de tiempo
@@ -1706,11 +1822,14 @@ fn sys_read(fd: i32, buf: usize, count: usize, current_rsp: u64) -> (i64, u64) {
             (total_read as i64, 0)
         }
         FdType::PipeWrite(_) => {
-            serial::write_str("[SYS] READ: write end of pipe not readable\n");
+            if serial::trace_enabled() {
+                serial::write_str("[SYS] READ: write end of pipe not readable\n");
+            }
             (-9, 0)
         }
         FdType::Socket(_) => {
-            let n = sys_recvfrom(fd, buf, count, 0, 0, 0);
+            let msg_flags = if force_nonblock { 0x40 } else { 0 }; // MSG_DONTWAIT
+            let n = sys_recvfrom(fd, buf, count, msg_flags, 0, 0);
             (n, 0)
         }
         FdType::SocketPairEnd { read_pipe, .. } => {
@@ -1718,19 +1837,21 @@ fn sys_read(fd: i32, buf: usize, count: usize, current_rsp: u64) -> (i64, u64) {
             let mut kbuf = [0u8; 128];
             let to_read = count.min(128);
             let mut read_bytes = 0;
-            // [CICLO 47-c] Misma semantica que PipeRead: un socket (socketpair o
-            // AF_UNIX aceptado) vacio con el par vivo BLOQUEA; antes devolvia 0.
-            if (entry.flags & 0x800) == 0 {
-                let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
+            // Como PipeRead: un socket vacío con el par vivo espera sin plazo
+            // artificial. Sólo una señal entregable y no ignorada interrumpe;
+            // SIGCHLD o una señal bloqueada nunca producen EOF falso.
+            if !force_nonblock && (entry.flags & 0x800) == 0 {
                 while !process::pipe_has_data(pid)
                     && process::pipe_has_writers(pid)
-                    && crate::time::pit::ticks() < tope
-                    && crate::process::signals::current_sig_pending() == 0
+                    && !crate::process::signals::senal_interrumpe()
                 {
                     crate::process::scheduler::wait_hlt_preemptible();
                 }
+                if !process::pipe_has_data(pid) && process::pipe_has_writers(pid) {
+                    return (-4, 0); // -EINTR; un escritor vivo no es EOF
+                }
             } else if !process::pipe_has_data(pid) && process::pipe_has_writers(pid) {
-                return (-11, 0); // -EAGAIN
+                return (-11, 0); // -EAGAIN (O_NONBLOCK o MSG_DONTWAIT)
             }
             while read_bytes < to_read {
                 match process::pipe_read_byte(pid) {
@@ -2034,6 +2155,45 @@ fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: process::FsFileI
 // KeyboardState del loop principal. SOLO procesa scancodes del ring buffer
 // de IRQ1 — nunca del hardware directamente.
 
+// Estado compartido entre read(stdin) y las consultas poll/select: la UART
+// suele haber sido drenada ya por la IRQ al anillo TTY, por eso rx_ready() por
+// sí solo no describe la disponibilidad real de caracteres.
+struct StdinState {
+    kbd: KeyboardState,
+    buf: [u8; 256],
+    head: usize,
+    tail: usize,
+}
+static STDIN: Spinlock<StdinState> = Spinlock::new(StdinState {
+    kbd: KeyboardState::new(), buf: [0; 256], head: 0, tail: 0,
+});
+
+fn stdin_tiene_datos() -> bool {
+    let mut guard = STDIN.lock();
+    loop {
+        let h = guard.head;
+        let next = (h + 1) % guard.buf.len();
+        if next == guard.tail { break; }
+        let b = match crate::process::tty_read_byte() { Some(b) => b, None => break };
+        guard.buf[h] = if b == b'\r' { b'\n' } else { b };
+        guard.head = next;
+    }
+    loop {
+        let h = guard.head;
+        let next = (h + 1) % guard.buf.len();
+        if next == guard.tail { break; }
+        let sc = match pop_ring3_scancode() { Some(sc) => sc, None => break };
+        if let Some(key) = guard.kbd.feed_byte(sc) {
+            let ch = match key {
+                Key::Char(c) => c, Key::Enter => b'\n', Key::Backspace => 0x08,
+                Key::Tab => b'\t', _ => 0,
+            };
+            if ch != 0 { guard.buf[h] = ch; guard.head = next; }
+        }
+    }
+    guard.head != guard.tail
+}
+
 fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64) -> (i64, u64) {
     if count == 0 { return (0, 0); }
     // [CONTROL DE TRABAJOS] Un trabajo en segundo plano que lee la terminal
@@ -2042,69 +2202,10 @@ fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64) -> (i64, u64) {
         return (err, 0);
     }
 
-    // KBD local para decodificar scancodes del ring buffer de IRQ1.
-    // No comparte estado con el KBD del kernel — correcto, son contextos
-    // distintos (ring-3 stdin vs UI del kernel).
-    struct StdinState {
-        kbd: KeyboardState,
-        buf: [u8; 256],
-        head: usize,
-        tail: usize,
-    }
-
-    static STDIN: Spinlock<StdinState> = Spinlock::new(StdinState {
-        kbd: KeyboardState::new(),
-        buf: [0u8; 256],
-        head: 0,
-        tail: 0,
-    });
-
     unsafe {
         // ── Fase 1: bombear scancodes → chars hasta tener al menos uno ──
         loop {
-            // Adquiere el lock UNA VEZ para drenar todos los scancodes,
-            // protegiendo secuencias multi-byte (0xE0, 0xE1) contra
-            // interleaving de otros procesos.
-            {
-                let mut guard = STDIN.lock();
-                // Drain any available characters from serial COM1
-                while let Some(b) = crate::process::tty_read_byte() {
-                    let ch = if b == b'\r' { b'\n' } else { b };
-                    let h = guard.head;
-                    let next = (h + 1) % guard.buf.len();
-                    if next != guard.tail {
-                        guard.buf[h] = ch;
-                        guard.head = next;
-                    }
-                }
-
-                loop {
-                    match pop_ring3_scancode() {
-                        Some(sc) => {
-                            if let Some(key) = guard.kbd.feed_byte(sc) {
-                                let ch: u8 = match key {
-                                    Key::Char(c)  => c,
-                                    Key::Enter    => b'\n',
-                                    Key::Backspace => 0x08,
-                                    Key::Tab      => b'\t',
-                                    _             => 0,
-                                };
-                                if ch != 0 {
-                                    let h = guard.head;
-                                    let next = (h + 1) % guard.buf.len();
-                                    if next != guard.tail {
-                                        guard.buf[h] = ch;
-                                        guard.head = next;
-                                    }
-                                }
-                            }
-                        }
-                        None => break,
-                    }
-                }
-
-                if guard.head != guard.tail { break; }
-            }
+            if stdin_tiene_datos() { break; }
 
             // Sin caracteres: bloquear el proceso y forzar reschedule.
             // IRQ1 → irq1_handler_rust → wake_stdin_blocked nos despertará
@@ -2155,9 +2256,11 @@ fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64) -> (i64, u64) {
         }
         drop(guard);
 
-        serial::write_str("[SYS] READ stdin chars=");
-        serial::write_usize(copied);
-        serial::write_str("\n");
+        if serial::trace_enabled() {
+            serial::write_str("[SYS] READ stdin chars=");
+            serial::write_usize(copied);
+            serial::write_str("\n");
+        }
 
         (copied as i64, 0)
     }
@@ -2187,7 +2290,7 @@ pub(crate) fn do_open_path(path: &str, flags: u32) -> i64 {
 
     // VFS routing: check if path belongs to devfs (/dev)
     if crate::drivers::storage::vfs::is_devfs_path(path) {
-        return sys_open_devfs(path, &path_buf, actual_len);
+        return sys_open_devfs(path, &path_buf, actual_len, flags);
     }
 
     // VFS routing: check if path belongs to procfs (/proc)
@@ -2234,7 +2337,9 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
     let is_dir = matches!(meta, Ok(m) if m.es_dir());
     if is_dir {
         if (flags & (0x0001 | 0x0002 | 0x0040 | 0x0200)) != 0 {
-            serial::write_str("[RAMFS] OPEN: path is a directory (EISDIR)\n");
+            if serial::trace_enabled() {
+                serial::write_str("[RAMFS] OPEN: path is a directory (EISDIR)\n");
+            }
             return -21i64;
         }
         let proc = match process::current_process() {
@@ -2270,7 +2375,9 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
     let exists = meta.is_ok();
     if exists && (flags & 0x0040) != 0 && (flags & 0x0080) != 0 {
         // O_CREAT | O_EXCL specified on existing file returns -EEXIST
-        serial::write_str("[RAMFS] OPEN: file exists with O_CREAT | O_EXCL (EEXIST)\n");
+        if serial::trace_enabled() {
+            serial::write_str("[RAMFS] OPEN: file exists with O_CREAT | O_EXCL (EEXIST)\n");
+        }
         return -17i64;
     }
     if !exists {
@@ -2305,14 +2412,21 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
     if let Some(proc) = process::current_process() {
         match process::fd_alloc(proc, fd_entry) {
             Some(fd) => {
-                serial::write_str("[RAMFS] OPEN -> fd=");
-                serial::write_usize(fd);
-                serial::write_str(" path='");
-                serial::write_str(path);
-                serial::write_str("'\n");
+                if serial::trace_enabled() {
+                    serial::write_str("[RAMFS] OPEN -> fd=");
+                    serial::write_usize(fd);
+                    serial::write_str(" path='");
+                    serial::write_str(path);
+                    serial::write_str("'\n");
+                }
                 return fd as i64;
             }
-            None => { serial::write_str("[RAMFS] OPEN: no free fd\n"); return -24; }
+            None => {
+                if serial::trace_enabled() {
+                    serial::write_str("[RAMFS] OPEN: no free fd\n");
+                }
+                return -24;
+            }
         }
     }
     -1
@@ -2349,11 +2463,13 @@ fn sys_read_ramfile(fd: i32, buf: usize, count: usize, info: &process::FsFileInf
         }
     }
 
-    serial::write_str("[RAMFS] READ fd=");
-    serial::write_usize(fd as usize);
-    serial::write_str(" bytes=");
-    serial::write_usize(n);
-    serial::write_str("\n");
+    if serial::trace_enabled() {
+        serial::write_str("[RAMFS] READ fd=");
+        serial::write_usize(fd as usize);
+        serial::write_str(" bytes=");
+        serial::write_usize(n);
+        serial::write_str("\n");
+    }
 
     (n as i64, 0)
 }
@@ -2387,28 +2503,37 @@ fn sys_getdents_ramfs(path: &str, buf: usize, count: usize) -> i64 {
         total += d_reclen;
     }
 
-    serial::write_str("[RAMFS] GETDIRENTS path='");
-    serial::write_str(path);
-    serial::write_str("' entries=");
-    serial::write_usize(entries.len());
-    serial::write_str(" bytes=");
-    serial::write_usize(total);
-    serial::write_str("\n");
+    if serial::trace_enabled() {
+        serial::write_str("[RAMFS] GETDIRENTS path='");
+        serial::write_str(path);
+        serial::write_str("' entries=");
+        serial::write_usize(entries.len());
+        serial::write_str(" bytes=");
+        serial::write_usize(total);
+        serial::write_str("\n");
+    }
 
     total as i64
 }
 
 fn sys_getdents_devfs(path: &str, buf: usize, count: usize) -> i64 {
-    let _ = path;
-    let devs = crate::drivers::storage::vfs::DEVFS_ENTRIES;
+    let es_raiz = path == "/dev" || path == "/dev/";
+    let es_dri = path == "/dev/dri" || path == "/dev/dri/";
+    if !es_raiz && !es_dri { return -2; }
+    let mut entries: alloc::vec::Vec<(&str, u8)> = alloc::vec::Vec::new();
+    if es_dri {
+        entries.push(("card0", 1));
+    } else {
+        for &name in crate::drivers::storage::vfs::DEVFS_ENTRIES { entries.push((name, 1)); }
+        entries.push(("dri", 2));
+    }
     let mut total = 0usize;
-    for name in devs {
+    for &(name, d_type) in &entries {
         let name_bytes = name.as_bytes();
         let name_len = name_bytes.len();
         let d_reclen = 19 + name_len + 1;
         if total + d_reclen > count { break; }
         let mut hdr = [0u8; 512];
-        let d_type: u8 = 1u8; // DT_FILE
         hdr[0..8].copy_from_slice(&0u64.to_le_bytes());
         hdr[8..16].copy_from_slice(&(total as u64).to_le_bytes());
         hdr[16..18].copy_from_slice(&(d_reclen as u16).to_le_bytes());
@@ -2419,7 +2544,7 @@ fn sys_getdents_devfs(path: &str, buf: usize, count: usize) -> i64 {
     }
 
     serial::write_str("[DEVFS] GETDIRENTS entries=");
-    serial::write_usize(devs.len());
+    serial::write_usize(entries.len());
     serial::write_str(" bytes=");
     serial::write_usize(total);
     serial::write_str("\n");
@@ -2472,6 +2597,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
     let writable_node = matches!(
         ft,
         process::ProcFileType::SyscallTrace
+            | process::ProcFileType::SerialTrace
             | process::ProcFileType::CpuProfiler
             | process::ProcFileType::DebugChannel
     );
@@ -2502,7 +2628,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
 
 // ── DevFS helpers (Phase 12) ──────────────────────────────────────────
 
-fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize) -> i64 {
+fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: u32) -> i64 {
     let name = match crate::drivers::storage::vfs::resolve_devfs(path) {
         Some(n) => n,
         None => {
@@ -2554,6 +2680,22 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize) -> i64 
         "zero" => process::DeviceType::Zero,
         "urandom" => process::DeviceType::Urandom,
         "dsp" | "audio" => process::DeviceType::Dsp,
+        "dri/card0" => {
+            if !crate::drivers::gpu::drm_device::disponible() {
+                let mode = *crate::graphics::driver::framebuffer::FB_MODE.lock();
+                serial::write_str("[DRM] card0 sin LFB24/32: phys=");
+                serial::write_hex(mode.phys as usize);
+                serial::write_str(" mode=");
+                serial::write_usize(mode.width);
+                serial::write_byte(b'x');
+                serial::write_usize(mode.height);
+                serial::write_str(" bpp=");
+                serial::write_usize(mode.bpp as usize);
+                serial::write_byte(b'\n');
+                return -19;
+            }
+            process::DeviceType::Drm
+        }
         _ => {
             serial::write_str("[DEVFS] unknown device: ");
             serial::write_str(name);
@@ -2562,8 +2704,18 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize) -> i64 
         }
     };
 
-    let info = process::DeviceInfo { dev_type, pos: 0 };
-    let fd_entry = process::FdEntry::new(process::FdType::Device(info));
+    // En DRM, pos identifica la apertura y su cola de eventos; dup/fork la
+    // comparten y close libera su referencia. Los demás dispositivos conservan
+    // su interpretación previa de pos.
+    let pos = if dev_type == process::DeviceType::Drm {
+        match crate::drivers::gpu::drm_device::abrir_archivo(flags) {
+            Ok(id) => id,
+            Err(e) => return e,
+        }
+    } else { 0 };
+    let info = process::DeviceInfo { dev_type, pos };
+    let mut fd_entry = process::FdEntry::new(process::FdType::Device(info));
+    if dev_type == process::DeviceType::Drm && flags & 0x80000 != 0 { fd_entry.flags |= 1; }
     if let Some(proc) = process::current_process() {
         match process::fd_alloc(proc, fd_entry) {
             Some(fd) => {
@@ -2575,11 +2727,13 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize) -> i64 
                 return fd as i64;
             }
             None => {
+                if dev_type == process::DeviceType::Drm { crate::drivers::gpu::drm_device::cerrar_archivo(pos); }
                 serial::write_str("[DEVFS] OPEN: no free fd\n");
                 return -24;
             }
         }
     }
+    if dev_type == process::DeviceType::Drm { crate::drivers::gpu::drm_device::cerrar_archivo(pos); }
     -1
 }
 
@@ -2589,13 +2743,17 @@ fn sys_close(fd: i32) -> i64 {
     if fd < 0 || fd as usize >= process::MAX_FDS { return -9; }
     if let Some(mut proc) = process::current_process() {
         if process::tabla_fds(proc)[fd as usize].is_none() {
-            serial::write_str("[SYS] CLOSE: fd not open (EBADF)\n");
+            if serial::trace_enabled() {
+                serial::write_str("[SYS] CLOSE: fd not open (EBADF)\n");
+            }
             return -9;
         }
         process::fd_close(&mut proc, fd as usize);
-        serial::write_str("[SYS] CLOSE fd=");
-        serial::write_usize(fd as usize);
-        serial::write_str("\n");
+        if serial::trace_enabled() {
+            serial::write_str("[SYS] CLOSE fd=");
+            serial::write_usize(fd as usize);
+            serial::write_str("\n");
+        }
         0
     } else {
         -1
@@ -2612,24 +2770,29 @@ fn sys_dup2(oldfd: i32, newfd: i32) -> i64 {
     if oldfd < 0 || oldfd as usize >= process::MAX_FDS { return -9; }
     if newfd < 0 || newfd as usize >= process::MAX_FDS { return -9; }
 
+    // dup2(fd, fd) valida el fd pero no duplica la descripción ni sus
+    // referencias; antes de clonar evita fugas en pipes, DRM y otros objetos.
+    if oldfd == newfd {
+        return if process::fd_get(proc, oldfd as usize).is_some() { newfd as i64 } else { -9 };
+    }
     let mut src = match process::fd_get(proc, oldfd as usize) {
         Some(e) => process::fd_clone_entry(e),
         None => return -9, // oldfd is not an open file descriptor
     };
     src.flags &= !1; // [defecto 33] POSIX: dup2 no hereda FD_CLOEXEC
 
-    if oldfd == newfd { return newfd as i64; }
-
     // Close newfd cleanly first if already open to prevent resource/pipe leaks
     process::fd_close(proc, newfd as usize);
 
     let _ = process::fd_alloc_at(proc, newfd as usize, src);
 
-    serial::write_str("[SYS] DUP2 oldfd=");
-    serial::write_usize(oldfd as usize);
-    serial::write_str(" newfd=");
-    serial::write_usize(newfd as usize);
-    serial::write_str("\n");
+    if serial::trace_enabled() {
+        serial::write_str("[SYS] DUP2 oldfd=");
+        serial::write_usize(oldfd as usize);
+        serial::write_str(" newfd=");
+        serial::write_usize(newfd as usize);
+        serial::write_str("\n");
+    }
 
     newfd as i64
 }
@@ -2649,14 +2812,16 @@ fn sys_dup(oldfd: i32) -> i64 {
 
     match process::fd_alloc(proc, src) {
         Some(newfd) => {
-            serial::write_str("[SYS] DUP oldfd=");
-            serial::write_usize(oldfd as usize);
-            serial::write_str(" newfd=");
-            serial::write_usize(newfd);
-            serial::write_str("\n");
+            if serial::trace_enabled() {
+                serial::write_str("[SYS] DUP oldfd=");
+                serial::write_usize(oldfd as usize);
+                serial::write_str(" newfd=");
+                serial::write_usize(newfd);
+                serial::write_str("\n");
+            }
             newfd as i64
         }
-        None => -24,
+        None => { process::fd_entry_release(src); -24 },
     }
 }
 
@@ -2701,15 +2866,18 @@ fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
             for i in min_fd..process::MAX_FDS {
                 if process::tabla_fds(proc)[i].is_none() {
                     process::tabla_fds(proc)[i] = Some(entry);
-                    serial::write_str("[SYS] FCNTL F_DUPFD fd=");
-                    serial::write_usize(fd as usize);
-                    serial::write_str(" -> newfd=");
-                    serial::write_usize(i);
-                    serial::write_str("\n");
+                    if serial::trace_enabled() {
+                        serial::write_str("[SYS] FCNTL F_DUPFD fd=");
+                        serial::write_usize(fd as usize);
+                        serial::write_str(" -> newfd=");
+                        serial::write_usize(i);
+                        serial::write_str("\n");
+                    }
                     return i as i64;
                 }
             }
-            -1 // EMFILE
+            process::fd_entry_release(entry);
+            -24 // EMFILE
         }
         1 => { // F_GETFD: Get descriptor flags (e.g. FD_CLOEXEC)
             match process::fd_get(proc, fd as usize) {
@@ -2733,6 +2901,12 @@ fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
                     FdType::PipeRead(_) | FdType::Stdin => 0, // O_RDONLY
                     FdType::PipeWrite(_) | FdType::Stdout | FdType::Stderr => 1, // O_WRONLY
                     FdType::Socket(_) | FdType::SocketPairEnd { .. } => 2, // O_RDWR
+                    FdType::Device(info) if info.dev_type == process::DeviceType::Drm => {
+                        match crate::drivers::gpu::drm_device::flags_archivo(info.pos) {
+                            Ok(flags) => flags as i64,
+                            Err(e) => e,
+                        }
+                    }
                     _ => 0,
                 },
                 None => -9,
@@ -2744,6 +2918,12 @@ fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
                     FdType::FsFile(ref mut info) => {
                         info.flags = arg as u32;
                         0
+                    }
+                    FdType::Device(info) if info.dev_type == process::DeviceType::Drm => {
+                        match crate::drivers::gpu::drm_device::cambiar_flags_archivo(info.pos, arg as u32) {
+                            Ok(()) => 0,
+                            Err(e) => e,
+                        }
                     }
                     // [T-037] Antes `_ => 0`: se devolvía éxito y NO se guardaba nada, así que
                     // `fcntl(fd, F_SETFL, O_NONBLOCK)` sobre una tubería o un socketpair no
@@ -2901,9 +3081,11 @@ fn sys_uname(buf_ptr: usize) -> i64 {
 
 fn sys_uptime() -> u64 {
     let ticks = crate::time::pit::ticks();
-    serial::write_str("[SYS] UPTIME ticks=");
-    serial::write_usize(ticks as usize);
-    serial::write_str("\n");
+    if serial::trace_enabled() {
+        serial::write_str("[SYS] UPTIME ticks=");
+        serial::write_usize(ticks as usize);
+        serial::write_str("\n");
+    }
     ticks
 }
 
@@ -2932,7 +3114,10 @@ fn sys_brk(addr: usize) -> i64 {
             let vaddr = start_page + i * PAGE_SIZE;
             let paddr = match alloc_page() {
                 Some(p) => p,
-                None    => { serial::write_str("[SYS] BRK: OOM\n"); return proc.program_break as i64; }
+                None    => {
+                    if serial::trace_enabled() { serial::write_str("[SYS] BRK: OOM\n"); }
+                    return proc.program_break as i64;
+                }
             };
             if paging::map_page_user(cr3, vaddr, paddr).is_err() {
                 return proc.program_break as i64;
@@ -2957,7 +3142,7 @@ fn sys_brk(addr: usize) -> i64 {
     // más que la propia syscall y era la mayor parte de los ~45 730 ciclos de
     // `alloc+free` medidos por portix-bench. Las ampliaciones reales de la
     // arena (nuevas páginas) sí se registran para auditoría.
-    if new_brk > current_end {
+    if new_brk > current_end && serial::trace_enabled() {
         serial::write_str("[SYS] BRK arena → ");
         serial::write_hex(proc.program_break_end);
         serial::write_str("\n");
@@ -2983,6 +3168,22 @@ pub struct SharedMmapEntry {
 static SHARED_MMAPS: crate::arch::Spinlock<alloc::vec::Vec<SharedMmapEntry>> =
     crate::arch::Spinlock::new(alloc::vec::Vec::new());
 
+/// fork conserva también los metadatos de escritura de vuelta/desmapeo. Las
+/// páginas memfd se comparten por shared_pages; estos registros gobiernan la
+/// sincronización con el archivo cuando el último proceso desmapea.
+pub(crate) fn duplicar_shared_mmaps(parent_pid: u64, child_pid: u64) {
+    let mut nuevos = alloc::vec::Vec::new();
+    {
+        let tabla = SHARED_MMAPS.lock();
+        for e in tabla.iter().filter(|e| e.pid == parent_pid) {
+            let mut copia = e.clone();
+            copia.pid = child_pid;
+            nuevos.push(copia);
+        }
+    }
+    if !nuevos.is_empty() { SHARED_MMAPS.lock().extend(nuevos); }
+}
+
 /// [CICLO 50 / T1b] Lee `kbuf.len()` bytes de un descriptor de fichero regular
 /// (RamFS o FAT32) a partir de `offset`, sin tocar la posición del descriptor.
 /// Es el lector que usa `mmap` para los mapeos respaldados por fichero: los
@@ -2995,6 +3196,60 @@ fn leer_fd_en(entry: &process::FdEntry, offset: usize, kbuf: &mut [u8]) -> Resul
                 .map_err(|_| -5i64)
         }
         _ => Err(-19), // -ENODEV: no es un fichero mapeable
+    }
+}
+
+/// Obtiene la página física común de un memfd. El candidato se rellena desde
+/// el archivo ANTES de publicarlo; una segunda CPU nunca ve una página a medias.
+fn pagina_memfd_compartida(entry: &process::FdEntry, pagina: u64) -> Result<usize, i64> {
+    let info = match &entry.fd_type {
+        process::FdType::FsFile(info) => info,
+        _ => return Err(-19),
+    };
+    let ruta = &info.path[..info.path_len];
+    if let Some(p) = crate::mem::shared_pages::buscar(ruta, pagina) { return Ok(p); }
+
+    let nuevo = alloc_page().ok_or(-12i64)?;
+    let dst = paging::phys_to_virt(nuevo) as *mut u8;
+    unsafe { core::ptr::write_bytes(dst, 0, PAGE_SIZE); }
+    let mut temp = [0u8; 256];
+    let mut hecho = 0usize;
+    while hecho < PAGE_SIZE {
+        let n = match leer_fd_en(entry, pagina as usize * PAGE_SIZE + hecho, &mut temp) {
+            Ok(n) => n,
+            Err(e) => { paging::liberar_marco_usuario(nuevo); return Err(e); }
+        };
+        if n == 0 { break; }
+        unsafe { core::ptr::copy_nonoverlapping(temp.as_ptr(), dst.add(hecho), n); }
+        hecho += n;
+        if n < temp.len() { break; }
+    }
+
+    match crate::mem::shared_pages::insertar(ruta, pagina, nuevo) {
+        Ok(p) => Ok(p),
+        Err(existente) => {
+            // Otro CPU publicó primero; el candidato no tiene referencias.
+            paging::liberar_marco_usuario(nuevo);
+            Ok(existente)
+        }
+    }
+}
+
+struct DrmMmapGuard {
+    pages: alloc::vec::Vec<usize>,
+    cr3: u64,
+    base: usize,
+    instaladas: usize,
+    armado: bool,
+}
+
+impl Drop for DrmMmapGuard {
+    fn drop(&mut self) {
+        if !self.armado { return; }
+        for i in 0..self.instaladas {
+            let _ = paging::unmap_page(self.cr3, self.base + i * PAGE_SIZE);
+        }
+        for &page in &self.pages { paging::liberar_marco_usuario(page); }
     }
 }
 
@@ -3050,9 +3305,30 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
     if let Some(e) = &fd_entry {
         match &e.fd_type {
             process::FdType::FsFile(_) => {}
+            process::FdType::Device(info) if info.dev_type == process::DeviceType::Drm => {}
             _ => return -19, // -ENODEV
         }
     }
+    let es_drm = fd_entry.as_ref().map_or(false, |e| match &e.fd_type {
+        process::FdType::Device(info) => info.dev_type == process::DeviceType::Drm,
+        _ => false,
+    });
+    if es_drm && ((flags & MAP_SHARED) == 0 || prot != 3 || fixed) { return -22; }
+    let mut drm_guard = if es_drm {
+        match crate::drivers::gpu::drm_device::retain_mapping(offset as u64, len) {
+            Ok(pages) => Some(DrmMmapGuard { pages, cr3: 0, base: 0, instaladas: 0, armado: true }),
+            Err(e) => return e,
+        }
+    } else { None };
+    // [T-006] wl_shm exige páginas comunes en memfd escriturable, no copias
+    // privadas sincronizadas en munmap. MAP_FIXED queda explícitamente fuera
+    // de este primer camino en vez de conservar semántica incorrecta.
+    let memfd_compartido = (flags & MAP_SHARED) != 0 && (prot & 2) != 0
+        && fd_entry.as_ref().map_or(false, |e| match &e.fd_type {
+            process::FdType::FsFile(info) => crate::mem::shared_pages::es_memfd(&info.path[..info.path_len]),
+            _ => false,
+        });
+    if memfd_compartido && fixed { return -22; }
 
     let pages = (len + PAGE_SIZE - 1) / PAGE_SIZE;
     let cr3 = proc.cr3;
@@ -3084,8 +3360,20 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
         proc.mmap_base += pages * PAGE_SIZE;
         base
     } else {
-        addr & !(PAGE_SIZE - 1)
+        let pista = addr & !(PAGE_SIZE - 1);
+        // [T-006/llvmpipe] Una pista no fija también consume espacio por encima
+        // del high-water. Si no se avanza, el siguiente mmap(0) —o una pista
+        // ocupada que vuelve a la base— reutiliza esta misma dirección y pisa el
+        // mapping anterior. LLVM separa así sus bloques de código y RO-data;
+        // solaparlos hacía que el mprotect(PROT_READ) de RO-data aplicara NX al
+        // código JIT que acababa de quedar RX.
+        if !fixed { proc.mmap_base = proc.mmap_base.max(pista + pages * PAGE_SIZE); }
+        pista
     };
+    if let Some(guard) = &mut drm_guard {
+        guard.cr3 = cr3;
+        guard.base = aligned_addr;
+    }
 
     // [b191 / T-014] Anónimo privado sin MAP_POPULATE: reserva perezosa, sin marcos.
     // Un mapeo presente previo (MAP_FIXED) se libera; una reserva previa se sustituye.
@@ -3144,22 +3432,33 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
         }
         paging::fin_lote_tlb();
         for k in 0..n_lib { paging::liberar_marco_usuario(lib[k]); }
-        serial::write_str("[SYS] MMAP perezoso addr=");
-        serial::write_hex(aligned_addr);
-        serial::write_str(" pages=");
-        serial::write_usize(pages);
-        serial::write_str(" prot=");
-        serial::write_usize(prot as usize);
-        if con_fichero { serial::write_str(" fd="); serial::write_usize(fd as usize); serial::write_str(" off="); serial::write_hex(offset as usize); }
-        serial::write_str("\n");
+        if serial::trace_enabled() {
+            serial::write_str("[SYS] MMAP perezoso addr=");
+            serial::write_hex(aligned_addr);
+            serial::write_str(" pages=");
+            serial::write_usize(pages);
+            serial::write_str(" prot=");
+            serial::write_usize(prot as usize);
+            if con_fichero { serial::write_str(" fd="); serial::write_usize(fd as usize); serial::write_str(" off="); serial::write_hex(offset as usize); }
+            serial::write_str("\n");
+        }
         return aligned_addr as i64;
     }
 
     let cero = [0u8; PAGE_SIZE];
-    // [T-026] Un solo shootdown para todo el lote (los `return` de error de
-    // este bucle terminan la syscall: `fin_lote_tlb` lo cierra en cada uno).
+    // [T-026] Cambios por lotes. Los marcos retirados se retienen hasta que
+    // `fin_lote_tlb` confirma el acuse remoto; un acuse ausente detiene el
+    // núcleo en fail-closed antes de que el asignador pueda reutilizarlos.
+    let mut marcos_retirados = [0usize; 128];
+    let mut n_retirados = 0usize;
     paging::inicio_lote_tlb();
     for i in 0..pages {
+        if i != 0 && i & 0x7F == 0 {
+            paging::fin_lote_tlb();
+            for k in 0..n_retirados { paging::liberar_marco_usuario(marcos_retirados[k]); }
+            n_retirados = 0;
+            paging::inicio_lote_tlb();
+        }
         let vaddr = aligned_addr + i * PAGE_SIZE;
         // [T-026] Al PRINCIPIO del cuerpo, para que cubra también la rama
         // MAP_FIXED sobre páginas ya mapeadas (`continue` más abajo): la JVM
@@ -3175,12 +3474,14 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
             // [b191] Reserva perezosa previa bajo un mapeo de fichero: se sustituye por marco.
             let _ = paging::unmap_page(cr3, vaddr);
         } else if let Some(pte) = paging::pte_cruda(cr3, vaddr) {
-            // [T-035] PROTEGIDA con marco bajo MAP_FIXED: su marco se devuelve
-            // antes de que este bucle coloque la página nueva.
+            // [T-035/T-033] PROTEGIDA con marco bajo MAP_FIXED: quitar la PTE,
+            // guardar el marco y liberarlo sólo tras el acuse al cerrar el lote.
             if paging::es_protegida(pte) {
                 let p = (pte & paging::PTE_ADDR_MASK) as usize;
-                if paging::is_dynamic_addr(p) { paging::liberar_marco_usuario(p); }
-                let _ = paging::unmap_page(cr3, vaddr);
+                if paging::unmap_page(cr3, vaddr).is_ok() && paging::is_dynamic_addr(p) {
+                    marcos_retirados[n_retirados] = p;
+                    n_retirados += 1;
+                }
             }
         }
         let t1 = unsafe { core::arch::x86_64::_rdtsc() };
@@ -3190,49 +3491,73 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
             // el marco existente (sustitución del contenido anterior).
             // [T1b.2] El marco puede venir de una reserva PROT_NONE/RO: se abre a
             // RW para volcar el contenido; el `prot` definitivo se aplica al final.
-            if paging::mprotect_page(cr3, vaddr, 3).is_err() { paging::fin_lote_tlb(); return -12; }
+            if paging::mprotect_page(cr3, vaddr, 3).is_err() { paging::fin_lote_tlb(); for k in 0..n_retirados { paging::liberar_marco_usuario(marcos_retirados[k]); } return -12; }
             let t2 = unsafe { core::arch::x86_64::_rdtsc() };
             MMAP_PERFIL[1].fetch_add(t2 - t1, core::sync::atomic::Ordering::Relaxed);
-            if paging::copy_to_user(vaddr, &cero).is_err() { paging::fin_lote_tlb(); return -14; }
+            if paging::copy_to_user(vaddr, &cero).is_err() { paging::fin_lote_tlb(); for k in 0..n_retirados { paging::liberar_marco_usuario(marcos_retirados[k]); } return -14; }
             let t3 = unsafe { core::arch::x86_64::_rdtsc() };
             MMAP_PERFIL[2].fetch_add(t3 - t2, core::sync::atomic::Ordering::Relaxed);
             MMAP_PERFIL[5].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             continue;
         }
-        let paddr = match alloc_page() {
-            Some(p) => p,
-            None    => { paging::fin_lote_tlb(); return -12; }
+        let paddr = if let Some(guard) = &drm_guard {
+            guard.pages[i]
+        } else if memfd_compartido {
+            match pagina_memfd_compartida(fd_entry.as_ref().unwrap(), (offset as usize / PAGE_SIZE + i) as u64) {
+                Ok(p) => p,
+                Err(e) => {
+                    paging::fin_lote_tlb();
+                    for k in 0..n_retirados { paging::liberar_marco_usuario(marcos_retirados[k]); }
+                    return e;
+                }
+            }
+        } else {
+            match alloc_page() {
+                Some(p) => p,
+                None    => { paging::fin_lote_tlb(); for k in 0..n_retirados { paging::liberar_marco_usuario(marcos_retirados[k]); } return -12; }
+            }
         };
         let t2 = unsafe { core::arch::x86_64::_rdtsc() };
         MMAP_PERFIL[3].fetch_add(t2 - t1, core::sync::atomic::Ordering::Relaxed);
-        if paging::map_page_user(cr3, vaddr, paddr).is_err() { paging::fin_lote_tlb(); return -12; }
+        if paging::map_page_user(cr3, vaddr, paddr).is_err() {
+            if memfd_compartido { paging::liberar_marco_usuario(paddr); }
+            paging::fin_lote_tlb();
+            for k in 0..n_retirados { paging::liberar_marco_usuario(marcos_retirados[k]); }
+            return -12;
+        }
+        if let Some(guard) = &mut drm_guard { guard.instaladas = i + 1; }
         let t3 = unsafe { core::arch::x86_64::_rdtsc() };
         MMAP_PERFIL[4].fetch_add(t3 - t2, core::sync::atomic::Ordering::Relaxed);
         MMAP_PERFIL[6].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     }
     paging::fin_lote_tlb();
+    for k in 0..n_retirados { paging::liberar_marco_usuario(marcos_retirados[k]); }
 
     // Mapeo respaldado por fichero: se copia fichero[offset .. offset+len].
     if let Some(entry) = &fd_entry {
         // [T-004] Por trozos de 256 KiB: `libcrypto.so.3` de Debian mapea 6,5 MiB de
         // golpe y `vec![0u8; len]` reventaba el montículo del núcleo (KERNEL PANIC
         // "memory allocation of 6528040 bytes failed" al arrancar `sha256sum`).
-        const TROZO: usize = 256 * 1024;
-        let mut temp = alloc::vec![0u8; TROZO.min(len)];
-        let mut hecho = 0usize;
-        while hecho < len {
-            let n_pedir = TROZO.min(len - hecho);
-            match leer_fd_en(entry, offset as usize + hecho, &mut temp[..n_pedir]) {
-                Ok(0) => break, // fin de fichero: el resto queda a cero (.bss sobre la cola del fichero)
-                Ok(n) => {
-                    if paging::copy_to_user(aligned_addr + hecho, &temp[..n]).is_err() { return -14; }
-                    hecho += n;
-                    paging::respirar(); // [T-026] 256 KiB copiados: pasan las IRQ pendientes
-                    if n < n_pedir { break; }
+        if !memfd_compartido && !es_drm {
+            const TROZO: usize = 256 * 1024;
+            let mut temp = alloc::vec![0u8; TROZO.min(len)];
+            let mut hecho = 0usize;
+            while hecho < len {
+                let n_pedir = TROZO.min(len - hecho);
+                match leer_fd_en(entry, offset as usize + hecho, &mut temp[..n_pedir]) {
+                    Ok(0) => break, // fin de fichero: el resto queda a cero (.bss sobre la cola del fichero)
+                    Ok(n) => {
+                        if paging::copy_to_user(aligned_addr + hecho, &temp[..n]).is_err() { return -14; }
+                        hecho += n;
+                        paging::respirar(); // [T-026] 256 KiB copiados: pasan las IRQ pendientes
+                        if n < n_pedir { break; }
+                    }
+                    Err(e) => return e,
                 }
-                Err(e) => return e,
             }
         }
+        // memfd_compartido ya inicializó sólo las páginas nuevas: copiar aquí
+        // desde el archivo sobrescribiría los bytes escritos por otro mapping.
         if (flags & MAP_SHARED) != 0 {
             if let process::FdType::FsFile(info) = &entry.fd_type {
                 let sm = SharedMmapEntry {
@@ -3270,23 +3595,26 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
         if paging::mprotect_range(cr3, aligned_addr, pages, prot as i32).is_err() { return -12; }
     }
 
-    serial::write_str("[SYS] MMAP addr=");
-    serial::write_hex(aligned_addr);
-    serial::write_str(" pages=");
-    serial::write_usize(pages);
-    if con_fichero {
-        serial::write_str(" fd=");
-        serial::write_usize(fd as usize);
-        serial::write_str(" off=");
-        serial::write_hex(offset as usize);
+    if serial::trace_enabled() {
+        serial::write_str("[SYS] MMAP addr=");
+        serial::write_hex(aligned_addr);
+        serial::write_str(" pages=");
+        serial::write_usize(pages);
+        if con_fichero {
+            serial::write_str(" fd=");
+            serial::write_usize(fd as usize);
+            serial::write_str(" off=");
+            serial::write_hex(offset as usize);
+        }
+        if fixed { serial::write_str(" FIXED"); }
+        { let (_, libres, _, _) = crate::mem::marcos::estadisticas(); serial::write_str(" libres="); serial::write_usize(libres); }
+        serial::write_str("\n");
     }
-    if fixed { serial::write_str(" FIXED"); }
-    { let (_, libres, _, _) = crate::mem::marcos::estadisticas(); serial::write_str(" libres="); serial::write_usize(libres); }
-    serial::write_str("\n");
 
     if cr3 == paging::read_cr3() {
         paging::flush_tlb();
     }
+    if let Some(guard) = &mut drm_guard { guard.armado = false; }
 
     aligned_addr as i64
 }
@@ -3315,7 +3643,9 @@ fn sys_munmap(addr: usize, len: usize) -> i32 {
         let heap = solapa(process::PROGRAM_BREAK_BASE, proc.program_break_end.max(process::PROGRAM_BREAK_BASE));
         let pila = solapa(process::USER_STACK_TOP - process::USER_STACK_SIZE, process::USER_STACK_TOP);
         if imagen || heap || pila {
-            serial::write_str("[SYS] MUNMAP rechazado: rango fuera de la region mmap (texto/heap/pila protegidos)\n");
+            if serial::trace_enabled() {
+                serial::write_str("[SYS] MUNMAP rechazado: rango fuera de la region mmap (texto/heap/pila protegidos)\n");
+            }
             return -22; // EINVAL
         }
     }
@@ -3481,7 +3811,70 @@ unsafe fn copy_user_str_array(arr_ptr: usize) -> alloc::vec::Vec<alloc::vec::Vec
     result
 }
 
+// Owns only a never-published exec candidate. Publication transfers ownership
+// to Process; every earlier Result/errno return runs this rollback.
+struct ExecCandidato {
+    cr3: u64,
+    pila: usize,
+}
+
+impl Drop for ExecCandidato {
+    fn drop(&mut self) {
+        if self.cr3 == 0 { return; }
+        assert!(self.cr3 != paging::read_cr3()
+            && !crate::arch::percpu::cr3_en_otra_cpu(self.cr3),
+            "exec rollback: candidate is active");
+        // The contiguous stack is one allocation, not sixteen independent
+        // frames. Remove its mapped prefix before releasing it exactly once.
+        if self.pila != 0 {
+            let base = process::USER_STACK_TOP - process::USER_STACK_SIZE;
+            for i in 0..process::USER_STACK_SIZE / PAGE_SIZE {
+                let va = base + i * PAGE_SIZE;
+                if paging::pte_cruda(self.cr3, va).map_or(false, |pte|
+                    pte & paging::PRESENT != 0 || paging::es_protegida(pte)) {
+                    paging::unmap_page(self.cr3, va).expect("exec rollback: stack unmap");
+                }
+            }
+            paging::liberar_marcos_usuario_contiguos(self.pila, process::USER_STACK_SIZE / PAGE_SIZE);
+        }
+        // Sparse walk of the lower canonical half: includes ELF/interpreter
+        // and extended arguments. PTE removal prevents duplicate ref releases
+        // when free_address_space subsequently destroys the private tables.
+        paging::free_user_pages_dispersos(self.cr3, 0, 0x0000_8000_0000_0000);
+        paging::free_address_space(self.cr3);
+    }
+}
+
+// Validate the whole saved frame, retaining 256 bytes of lower-stack margin.
+// Pure helper so boundary/overflow cases can be tested without a live kernel.
+fn exec_frame_valido(bottom: usize, top: usize, rsp: usize) -> bool {
+    if bottom >= top { return false; }
+    let Some(margen) = rsp.checked_sub(bottom) else { return false; };
+    if margen < 256 { return false; }
+    match rsp.checked_add(process::signals::KERNEL_FRAME_SIZE) {
+        Some(end) => end <= top,
+        None => false,
+    }
+}
+
 fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> SyscallResult {
+    // Reject an invalid frame before acquiring candidate resources or changing
+    // group identity, CLOEXEC descriptors or the published address space.
+    {
+        let Some(proc) = process::current_process() else {
+            return SyscallResult(-3i64 as u64, 0);
+        };
+        if !exec_frame_valido(proc.kernel_stack_base, proc.kernel_stack_top, current_rsp as usize) {
+            serial::write_str("[EXEC] CRITICAL: invalid current_rsp in IRET frame\n");
+            return SyscallResult(-14i64 as u64, 0);
+        }
+    }
+
+    let exec_transaccion = match process::iniciar_exec() {
+        Ok(owner) => owner,
+        Err(e) => return SyscallResult(e as u64, 0),
+    };
+
     // 1. Copy path from user
     let mut path_buf = [0u8; 256];
     let path_len = match paging::copy_cstr_from_user(&mut path_buf, path_ptr) {
@@ -3493,9 +3886,11 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     let actual_len = if raw_rel.is_empty() { 0 } else { resolver_con_cwd(&raw_rel, &mut path_buf) };
     let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
 
-    serial::write_str("[SYS] EXECVE path='");
-    serial::write_str(path);
-    serial::write_str("'\n");
+    if serial::trace_enabled() {
+        serial::write_str("[SYS] EXECVE path='");
+        serial::write_str(path);
+        serial::write_str("'\n");
+    }
 
     // 2. Leer el ELF: FAT32 o ramfs (/tmp). [CICLO 44] Antes solo FAT32, asi que
     // `sh` no podia ejecutar un binario recien compilado en /tmp por portix-cc
@@ -3518,12 +3913,13 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         None => { serial::write_str("[EXEC] OOM: new_address_space\n"); return SyscallResult(-12i64 as u64, 0); }
     };
 
+    let mut candidato = ExecCandidato { cr3: new_cr3, pila: 0 };
+
     // 5. Load ELF segments into new CR3
     if let Err(e) = crate::elf::load_segments_fuente(new_cr3, &mut fuente, info.load_bias) {
         serial::write_str("[EXEC] segment load failed: ");
         serial::write_str(e);
         serial::write_str("\n");
-        // Don't leak new_cr3 on failure, but this is best-effort during error
         return SyscallResult(-12i64 as u64, 0);
     }
     // [CICLO 50 / T1b] PT_INTERP: el RIP inicial es la entrada del cargador
@@ -3531,8 +3927,6 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     let rip_inicial = match crate::elf::cargar_interprete(new_cr3, &mut info) {
         Some(r) => r,
         None => { // ENOENT: liberar la imagen ya cargada en new_cr3 (ventana baja + tablas)
-            { let (lo, hi) = process::ventana_baja_libre(0); paging::free_user_pages_dispersos(new_cr3, lo, hi); }
-            paging::free_address_space(new_cr3);
             return SyscallResult(-2i64 as u64, 0);
         }
     };
@@ -3547,6 +3941,11 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     let mut envp_strs = unsafe { copy_user_str_array(envp) };
     argv_strs.truncate(MAX_ARGV);
     envp_strs.truncate(MAX_ENVP);
+
+    let mut pila_ocupada = false;
+    paging::for_each_user_page(new_cr3, process::USER_STACK_TOP - process::USER_STACK_SIZE,
+        process::USER_STACK_TOP, &mut |_, _, _| { pila_ocupada = true; });
+    if pila_ocupada { return SyscallResult(-8i64 as u64, 0); }
 
     // 7. Allocate and set up new user stack
     let us_size = crate::process::USER_STACK_SIZE;
@@ -3565,6 +3964,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
             return SyscallResult(-12i64 as u64, 0);
         }
     };
+    candidato.pila = us_base;
     let us_vaddr = crate::process::USER_STACK_TOP - us_size;
 
     // Map user stack in new CR3
@@ -3596,7 +3996,6 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     let mut total_cadenas: usize = 0;
     for s in envp_strs.iter().chain(argv_strs.iter()) { total_cadenas += s.len() + 1; }
     if total_cadenas > ARG_MAX_TOTAL {
-        paging::free_address_space(new_cr3);
         return SyscallResult(-7i64 as u64, 0); // E2BIG
     }
     let mut ext_paginas: alloc::vec::Vec<usize> = alloc::vec::Vec::new(); // marcos, de arriba abajo
@@ -3613,6 +4012,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
             unsafe { core::ptr::write_bytes(m as *mut u8, 0, paging::PAGE_SIZE); }
             if paging::map_page(new_cr3, v, m, paging::PRESENT | paging::WRITABLE | paging::USER | paging::NO_EXECUTE).is_err() {
                 serial::write_str("[EXEC] mapeo de paginas de argumentos fallo\n");
+                paging::liberar_marco_usuario(m); // not installed: guard cannot see it
                 return SyscallResult(-12i64 as u64, 0);
             }
             ext_paginas.push(m);
@@ -3716,10 +4116,9 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
 
     // [T-017] `execve` desde un hilo secundario: el llamador se convierte en
     // el líder (PID del proceso) y los demás hilos mueren antes de tocar nada.
-    let era_hilo = match process::execve_desde_hilo() {
+    let era_hilo = match process::execve_desde_hilo(exec_transaccion.token()) {
         Ok(h) => h,
         Err(e) => {
-            paging::liberar_marcos_usuario_contiguos(us_base, us_size / crate::mem::paging::PAGE_SIZE);
             return SyscallResult(e as u64, 0);
         }
     };
@@ -3750,6 +4149,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     }
 
     // Update process struct
+    candidato.cr3 = 0; // transfer ownership immediately before publication
     proc.cr3 = new_cr3;
     proc.user_rip = rip_inicial;
     proc.user_rsp = user_rsp;
@@ -3775,37 +4175,13 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     let pid_actual = proc.pid;
     if let Some(d) = fuente.imagen() { crate::system::symbols::register_for_pid(pid_actual, d, info.load_bias); }
 
-    // Free old resources
-    if old_us_phys != 0 {
-        // [Fase B.4] vuelve al asignador de marcos (o al montículo si era respaldo)
-        paging::liberar_marcos_usuario_contiguos(old_us_phys, us_size / crate::mem::paging::PAGE_SIZE);
-    }
-    // [FRENTE C-4] El espacio antiguo es el que esta cargado en CR3 durante
-    // este syscall, asi que esta condicion NUNCA se cumplia: cada execve
-    // dejaba huerfanos sus tablas de paginas, el monticulo y las referencias
-    // COW a la imagen heredada del fork (1200 retenciones sin liberar en 300
-    // ciclos fork+exec). Ahora se libera DESPUES de conmutar a `new_cr3`,
-    // mas abajo; aqui solo queda el caso (teorico) de un CR3 distinto.
+    // Conservar todos los recursos antiguos hasta conmutar y confirmar
+    // quiescencia remota. La desigualdad con CR3 local no basta.
     let mut old_cr3_pendiente = old_cr3;
-    if old_cr3 != 0 && old_cr3 != paging::read_cr3() {
-        paging::free_user_heap_pages(old_cr3, process::PROGRAM_BREAK_BASE, old_end_break);
-        paging::free_user_heap_pages(old_cr3, process::MMAP_BASE, old_mmap_end);
-        { let (lo, hi) = process::ventana_baja_libre(old_image_end); paging::free_user_pages_dispersos(old_cr3, lo, hi); } // [Fase B.4]
-        { let (lo, hi) = process::pila_extendida(); paging::free_user_pages_dispersos(old_cr3, lo, hi); } // [T-004]
-        paging::free_address_space(old_cr3);
-        old_cr3_pendiente = 0;
-    }
 
-    // 9. Validate current_rsp before modifying IRET frame
-    {
-        let stack_bottom = proc.kernel_stack_base;
-        let stack_top = proc.kernel_stack_top;
-        let rsp = current_rsp as usize;
-        if rsp <= stack_bottom || rsp >= stack_top || (rsp - stack_bottom) < 256 {
-            serial::write_str("[EXEC] CRITICAL: invalid current_rsp in IRET frame\n");
-            return SyscallResult(-14i64 as u64, 0);
-        }
-    }
+    // The caller's kernel stack survives identity transfer; its entire frame
+    // was validated before preparation/retirement. No fallible frame check
+    // after publication of proc.cr3 or closure of CLOEXEC descriptors.
 
     // 10. Modify IRET frame on current kernel stack:
     //     PUSH_REGS guarda 256 B de XMM + 15 GPR = 376 B, y encima vienen los
@@ -3841,15 +4217,38 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     }
     // [T-017] Los hilos terminados en otras CPUs pueden estar aún saliendo
     // sobre el CR3 antiguo: no se libera mientras alguna lo tenga cargado.
-    if era_hilo && old_cr3_pendiente != 0 && crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pendiente) {
+    #[cfg(portix_tlb_fault_test)]
+    let retiro_forzado = T033_RETIRE_TIMEOUT.swap(false, core::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(portix_tlb_fault_test))]
+    let retiro_forzado = false;
+    if old_cr3_pendiente != 0 && (retiro_forzado || crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pendiente)) {
+        // Preserve the caller's IF, as in exit and esperar_sin_cgn. The
+        // temporary IRQ window must not leak into old-mm reclamation.
+        let rf: u64;
+        unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem, preserves_flags)); }
         let d_cgn = crate::arch::bkl::soltar_todo();
         let t0 = crate::time::pit::ticks();
         unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
-        while crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pendiente) && crate::time::pit::ticks().wrapping_sub(t0) < 200 {
+        while (retiro_forzado || crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pendiente)) && crate::time::pit::ticks().wrapping_sub(t0) < 200 {
             core::hint::spin_loop();
         }
+        if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
         crate::arch::bkl::retomar(d_cgn);
-        if crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pendiente) {
+        #[cfg(portix_tlb_fault_test)]
+        if retiro_forzado {
+            let despues: u64;
+            unsafe { core::arch::asm!("pushfq; pop {}", out(reg) despues, options(nomem, preserves_flags)); }
+            assert_eq!(rf & 0x200, despues & 0x200, "exec retirement leaked IF");
+            assert!(crate::arch::bkl::soy_dueno(), "exec retirement lost BKL");
+            serial::write_str(if rf & 0x200 == 0 {
+                "[T033-RETIRE-IF] before=0 after=0 bkl=1\n"
+            } else {
+                "[T033-RETIRE-IF] before=1 after=1 bkl=1\n"
+            });
+        }
+        if retiro_forzado || crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pendiente) {
+            #[cfg(portix_tlb_fault_test)]
+            if retiro_forzado { serial::write_str("[T033-RETIRE-TIMEOUT] old_mm_and_stack_retained\n"); }
             serial::write_str("[T-017] execve: otra CPU sigue sobre el CR3 antiguo tras 2 s; tablas huerfanas\n");
             old_cr3_pendiente = 0;
         }
@@ -3859,6 +4258,9 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // se devuelve el espacio de direcciones anterior: marcos del monticulo,
     // de mmap, referencias COW de la imagen y tablas privadas.
     if old_cr3_pendiente != 0 && old_cr3_pendiente != new_cr3 {
+        if old_us_phys != 0 {
+            paging::liberar_marcos_usuario_contiguos(old_us_phys, us_size / crate::mem::paging::PAGE_SIZE);
+        }
         if old_end_break > process::PROGRAM_BREAK_BASE {
             paging::free_user_heap_pages(old_cr3_pendiente, process::PROGRAM_BREAK_BASE, old_end_break);
         }
@@ -3874,6 +4276,9 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // después de cargar la imagen nueva y antes de ejecutar su primera
     // instrucción, para que el trazador pueda inspeccionar el punto de entrada
     // e instalar puntos de parada simbólicos (misma semántica que Linux).
+    // Publication and old-mm retirement are complete. Release explicitly before
+    // ptrace waits or the AP's noreturn idle handoff (which do not unwind Rust).
+    drop(exec_transaccion);
     if proc.ptrace_traced {
         crate::process::stop_for_tracer(proc.pid, crate::process::signals::SIGTRAP as u8, rip_inicial);
         crate::drivers::serial::write_str("[EXEC-STOP] PID=");
@@ -3885,13 +4290,15 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         return SyscallResult(0, next);
     }
 
-    serial::write_str("[SYS] EXECVE done: entry=");
-    serial::write_hex(rip_inicial as usize);
-    serial::write_str(" rsp=");
-    serial::write_hex(user_rsp as usize);
-    serial::write_str(" argc=");
-    serial::write_usize(argc as usize);
-    serial::write_str("\n");
+    if serial::trace_enabled() {
+        serial::write_str("[SYS] EXECVE done: entry=");
+        serial::write_hex(rip_inicial as usize);
+        serial::write_str(" rsp=");
+        serial::write_hex(user_rsp as usize);
+        serial::write_str(" argc=");
+        serial::write_usize(argc as usize);
+        serial::write_str("\n");
+    }
 
     // [T-017] Regla E3d: la continuación de consola (`ring3_ret_addr`) nunca
     // vive en un AP. Si el hilo que hizo `execve` corría en un AP y heredó la
@@ -4273,6 +4680,7 @@ fn sys_read_device(fd: i32, buf: usize, count: usize, info: &process::DeviceInfo
         process::DeviceType::Dsp => {
             (0, 0)
         }
+        process::DeviceType::Drm => (-22, 0),
     }
 }
 
@@ -4676,7 +5084,7 @@ pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
         let mut st = Stat::default();
         st.st_blksize = 512;
         st.st_nlink = 1;
-        if path == "/dev" || path == "/dev/" {
+        if path == "/dev" || path == "/dev/" || path == "/dev/dri" || path == "/dev/dri/" {
             st.st_mode = 0o040755;
             st.st_size = 4096;
             st.st_nlink = 2;
@@ -4845,7 +5253,7 @@ fn sys_kill(target_pid_raw: u64, sig: i32) -> i32 {
     };
     match process::kill_matching(target_pid_raw as i64, sig, cur_pgid) {
         Ok(_) => 0,
-        Err(_) => -3,
+        Err(e) => e, // distinguir señal inválida (-EINVAL) de PID ausente (-ESRCH)
     }
 }
 
@@ -4982,13 +5390,15 @@ fn sys_pipe2(pipefd_ptr: usize, flags: i32) -> i32 {
         return -14;
     }
 
-    serial::write_str("[SYS] PIPE2 created fd0=");
-    serial::write_usize(fd0);
-    serial::write_str(" fd1=");
-    serial::write_usize(fd1);
-    serial::write_str(" flags=");
-    serial::write_usize(flags as usize);
-    serial::write_str("\n");
+    if serial::trace_enabled() {
+        serial::write_str("[SYS] PIPE2 created fd0=");
+        serial::write_usize(fd0);
+        serial::write_str(" fd1=");
+        serial::write_usize(fd1);
+        serial::write_str(" flags=");
+        serial::write_usize(flags as usize);
+        serial::write_str("\n");
+    }
     0
 }
 
@@ -5224,9 +5634,11 @@ fn sys_socket(domain: i32, sock_type: i32, protocol: i32) -> i64 {
             let fd_entry = FdEntry::new(FdType::Socket(sock_id));
             if let Some(proc) = process::current_process() {
                 if let Some(fd) = process::fd_alloc(proc, fd_entry) {
-                    serial::write_str("[SYS] SOCKET created fd=");
-                    serial::write_usize(fd);
-                    serial::write_str("\n");
+                    if serial::trace_enabled() {
+                        serial::write_str("[SYS] SOCKET created fd=");
+                        serial::write_usize(fd);
+                        serial::write_str("\n");
+                    }
                     return fd as i64;
                 }
             }
@@ -5282,11 +5694,13 @@ fn sys_bind(fd: i32, addr_ptr: usize, addrlen: u32) -> i64 {
         if let Some(entry) = process::fd_get(proc, fd as usize) {
             if let FdType::Socket(sock_id) = entry.fd_type {
                 if crate::net::socket::socket_bind(sock_id, port) {
-                    serial::write_str("[SYS] SOCKET fd=");
-                    serial::write_usize(fd as usize);
-                    serial::write_str(" bound to port ");
-                    serial::write_usize(port as usize);
-                    serial::write_str("\n");
+                    if serial::trace_enabled() {
+                        serial::write_str("[SYS] SOCKET fd=");
+                        serial::write_usize(fd as usize);
+                        serial::write_str(" bound to port ");
+                        serial::write_usize(port as usize);
+                        serial::write_str("\n");
+                    }
                     return 0;
                 }
             }
@@ -5644,9 +6058,7 @@ fn check_fd_poll(proc: &process::Process, fd: i32, events: i16) -> i16 {
 
     match entry.fd_type {
         process::FdType::Stdin => {
-            if crate::drivers::serial::rx_ready() {
-                revents |= POLLIN;
-            }
+            if events & POLLIN != 0 && stdin_tiene_datos() { revents |= POLLIN; }
         }
         process::FdType::Stdout | process::FdType::Stderr => {
             revents |= POLLOUT;
@@ -5660,6 +6072,9 @@ fn check_fd_poll(proc: &process::Process, fd: i32, events: i16) -> i16 {
                     if crate::drivers::serial::rx_ready() {
                         revents |= POLLIN;
                     }
+                }
+                process::DeviceType::Drm => {
+                    if crate::drivers::gpu::drm_device::tiene_eventos(info.pos) { revents |= POLLIN; }
                 }
                 process::DeviceType::Null | process::DeviceType::Fb | process::DeviceType::Sda | process::DeviceType::Zero | process::DeviceType::Urandom | process::DeviceType::Dsp => {
                     revents |= POLLIN | POLLOUT;
@@ -5796,77 +6211,89 @@ fn check_fd_poll(proc: &process::Process, fd: i32, events: i16) -> i16 {
     (revents & events) | (revents & (POLLERR | POLLHUP | POLLNVAL))
 }
 
-fn sys_poll(fds_ptr: usize, nfds: usize, timeout_ms: i32) -> i32 {
-    if nfds == 0 {
-        if timeout_ms > 0 {
-            let ticks = ((timeout_ms as u64) + 9) / 10;
-            let target = crate::time::pit::ticks().wrapping_add(ticks);
-            while crate::time::pit::ticks() < target {
-                crate::process::scheduler::wait_hlt_preemptible();
-            }
-        }
-        return 0;
-    }
-
-    if fds_ptr == 0 || !verify_user_buffer(fds_ptr, nfds * core::mem::size_of::<PollFd>()) {
-        return -14; // -EFAULT
-    }
-
-    if nfds > 256 {
-        return -22; // -EINVAL
-    }
-
-    let mut kfds = alloc::vec![PollFd::default(); nfds];
-    unsafe {
-        let src = fds_ptr as *const PollFd;
-        for i in 0..nfds {
-            kfds[i] = core::ptr::read_unaligned(src.add(i));
-        }
-    }
-
-    let proc_ptr = unsafe { process::current_raw() };
-    if proc_ptr.is_null() { return -3; }
-    let proc = unsafe { &*proc_ptr };
-
-    let start_ticks = crate::time::pit::ticks();
-    let wait_ticks = if timeout_ms > 0 {
-        ((timeout_ms as u64) + 9) / 10
-    } else {
-        0
-    };
-    let target_ticks = start_ticks.wrapping_add(wait_ticks);
-
+// Retirar TODAS las instancias RT ignoradas desbloqueadas antes de dormir.
+// Las bloqueadas se preservan para sigtimedwait; las llegadas posteriores se
+// descartan en signals.rs mientras sig_suspend_activo permanece marcado.
+fn poll_descartar_ignoradas() {
     loop {
-        let mut ready_count = 0;
-        for i in 0..nfds {
-            kfds[i].revents = check_fd_poll(proc, kfds[i].fd, kfds[i].events);
-            if kfds[i].revents != 0 {
-                ready_count += 1;
+        let (pendientes, bloqueadas) = process::signals::pendientes_y_bloqueadas();
+        let mut entregables = pendientes & !bloqueadas & !1u64;
+        let mut retirada = false;
+        while entregables != 0 {
+            let sig = entregables.trailing_zeros();
+            entregables &= !(1u64 << sig);
+            let disp = process::signals::current_disposition(sig);
+            if disp == process::signals::SIG_IGN || (disp == process::signals::SIG_DFL &&
+                matches!(process::signals::default_action(sig), process::signals::DefaultAction::Ignore | process::signals::DefaultAction::Continue)) {
+                let _ = process::signals::tomar_pendiente(1u64 << sig);
+                retirada = true;
+                break;
             }
         }
-
-        if ready_count > 0 || timeout_ms == 0 {
-            unsafe {
-                let dst = fds_ptr as *mut PollFd;
-                for i in 0..nfds {
-                    core::ptr::write_unaligned(dst.add(i), kfds[i]);
-                }
-            }
-            return ready_count;
-        }
-
-        if timeout_ms > 0 && crate::time::pit::ticks() >= target_ticks {
-            unsafe {
-                let dst = fds_ptr as *mut PollFd;
-                for i in 0..nfds {
-                    core::ptr::write_unaligned(dst.add(i), kfds[i]);
-                }
-            }
-            return 0;
-        }
-
-        crate::process::scheduler::wait_hlt_preemptible();
+        if !retirada { break; }
     }
+}
+
+fn poll_restaurar_temporal() {
+    if let Some(p) = process::current_process() {
+        if p.sig_suspend_activo {
+            p.sig_blocked = p.sig_suspend_prev;
+            p.sig_suspend_activo = false;
+        }
+    }
+}
+
+// Núcleo compartido por poll/ppoll. None significa espera infinita; incluso con
+// nfds=0 debe poder interrumpirse por una señal entregable. El reloj PIT tiene
+// resolución de 10 ms y los plazos positivos se redondean hacia arriba.
+// mascara_previa conserva la máscara anterior a ppoll; None indica que no hubo
+// reemplazo y se debe mantener la actual.
+fn poll_comun(fds_ptr: usize, nfds: usize, wait_ticks: Option<u64>, mascara_previa: Option<u64>) -> i32 {
+    if nfds > 256 { return -22; } // límite actual de Portix
+    let bytes_len = nfds * core::mem::size_of::<PollFd>();
+    let mut kfds = alloc::vec![PollFd::default(); nfds];
+    if bytes_len != 0 {
+        if fds_ptr == 0 || !verify_user_buffer(fds_ptr, bytes_len) { return -14; }
+        let bytes = unsafe { core::slice::from_raw_parts_mut(kfds.as_mut_ptr() as *mut u8, bytes_len) };
+        if paging::copy_from_user(bytes, fds_ptr, bytes_len).is_err() { return -14; }
+    }
+    {
+        let proc = match process::current_process() { Some(p) => p, None => return -3 };
+        proc.sig_suspend_prev = mascara_previa.unwrap_or(proc.sig_blocked);
+        proc.sig_suspend_activo = true;
+    }
+    let start = crate::time::pit::ticks();
+    let rc = loop {
+        let mut ready = 0;
+        if nfds != 0 {
+            let proc = match process::current_process() { Some(p) => p, None => break -3 };
+            for pfd in &mut kfds {
+                pfd.revents = check_fd_poll(proc, pfd.fd, pfd.events);
+                if pfd.revents != 0 { ready += 1; }
+            }
+        }
+        let elapsed = crate::time::pit::ticks().wrapping_sub(start);
+        // Al igual que poll Linux, descriptores listos o plazo cero preceden a
+        // la comprobación de señales; no escribir revents en la ruta EINTR.
+        if ready != 0 || wait_ticks.map(|t| elapsed >= t).unwrap_or(false) {
+            if bytes_len != 0 {
+                let bytes = unsafe { core::slice::from_raw_parts(kfds.as_ptr() as *const u8, bytes_len) };
+                if paging::copy_to_user(fds_ptr, bytes).is_err() { break -14; }
+            }
+            break ready;
+        }
+        if process::signals::senal_interrumpe() { break -4; }
+        poll_descartar_ignoradas();
+        crate::process::scheduler::wait_hlt_preemptible();
+    };
+    // En EINTR la máscara anterior se restaura al despachar la señal, no aquí.
+    if rc != -4 { poll_restaurar_temporal(); }
+    rc
+}
+
+fn sys_poll(fds_ptr: usize, nfds: usize, timeout_ms: i32) -> i32 {
+    let ticks = if timeout_ms < 0 { None } else { Some(((timeout_ms as u64) + 9) / 10) };
+    poll_comun(fds_ptr, nfds, ticks, None)
 }
 
 fn sys_clock_gettime(clk_id: i32, tp_ptr: usize) -> i32 {
@@ -5929,6 +6356,43 @@ fn sys_clock_getres(clk_id: i32, res_ptr: usize) -> i32 {
     0
 }
 
+/// [T-021] Rellena `statvfs` con la geometría del sistema que sirve `ruta`.
+/// Las cifras anteriores (16384 bloques, 12288 libres) eran constantes y podían
+/// autorizar una instalación sobre un ext2 ya lleno. procfs no almacena paquetes:
+/// conserva su tamaño de bloque y declara capacidad desconocida con ceros.
+fn statvfs_desde_fs(ruta: &str, buf_ptr: usize) -> i32 {
+    if buf_ptr == 0 || !verify_user_buffer(buf_ptr, core::mem::size_of::<Statvfs>()) {
+        return -14; // -EFAULT
+    }
+    let (libres, totales, bloque) = if crate::drivers::storage::procfs::is_procfs_path(ruta) {
+        (0, 0, 4096)
+    } else {
+        let Some(valores) = vfs::con_fs(ruta, |fs| fs.espacio()) else { return -2; };
+        valores
+    };
+    let bloque = bloque as u64;
+    let st = Statvfs {
+        f_bsize: bloque,
+        f_frsize: bloque,
+        f_blocks: totales,
+        f_bfree: libres,
+        f_bavail: libres,
+        // El contrato actual no expone inodos; cero significa desconocido, no
+        // una cantidad inventada como los antiguos 1024/1000.
+        f_files: 0,
+        f_ffree: 0,
+        f_favail: 0,
+        f_fsid: 0x505458, // 'PTX'
+        f_flag: 0,
+        f_namemax: 255,
+    };
+    let st_bytes = unsafe {
+        core::slice::from_raw_parts(&st as *const Statvfs as *const u8, core::mem::size_of::<Statvfs>())
+    };
+    if paging::copy_to_user(buf_ptr, st_bytes).is_err() { return -14; }
+    0
+}
+
 fn sys_statvfs(path_ptr: usize, buf_ptr: usize) -> i32 {
     if buf_ptr == 0 || !verify_user_buffer(buf_ptr, core::mem::size_of::<Statvfs>()) {
         return -14; // -EFAULT
@@ -5955,33 +6419,8 @@ fn sys_statvfs(path_ptr: usize, buf_ptr: usize) -> i32 {
     } else {
         false
     };
-
-    if !exists {
-        return -2; // -ENOENT
-    }
-
-    let bsize = 4096u64;
-    let st = Statvfs {
-        f_bsize: bsize,
-        f_frsize: bsize,
-        f_blocks: 16384,
-        f_bfree: 12288,
-        f_bavail: 12288,
-        f_files: 1024,
-        f_ffree: 1000,
-        f_favail: 1000,
-        f_fsid: 0x505458, // 'PTX'
-        f_flag: 0,
-        f_namemax: 255,
-    };
-
-    let st_bytes = unsafe {
-        core::slice::from_raw_parts(&st as *const Statvfs as *const u8, core::mem::size_of::<Statvfs>())
-    };
-    if paging::copy_to_user(buf_ptr, st_bytes).is_err() {
-        return -14;
-    }
-    0
+    if !exists { return -2; } // -ENOENT
+    statvfs_desde_fs(path, buf_ptr)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -6054,7 +6493,56 @@ fn sys_sigaction(signum: i32, act_ptr: usize, oldact_ptr: usize) -> i32 {
     }
 }
 
+// x86-64 Linux: handler u64, flags u64, restorer u64, máscara u64.
+// La ABI nativa SigAction es distinta (24 bytes y sin restorer).
+fn sys_linux_rt_sigaction(signum: i32, act_ptr: usize, oldact_ptr: usize, size: usize) -> i32 {
+    if size != 8 { return -22; }
+    let act = if act_ptr != 0 {
+        if !verify_user_buffer(act_ptr, 32) { return -14; }
+        let mut bytes = [0u8; 32];
+        if paging::copy_from_user(&mut bytes, act_ptr, 32).is_err() { return -14; }
+        let read = |offset: usize| u64::from_ne_bytes(bytes[offset..offset + 8].try_into().unwrap_or_default());
+        Some((read(0) as usize, read(8) as u32, linux_sigset_interna(read(24)), read(16) as usize))
+    } else {
+        None
+    };
+    match crate::process::signals::sigaction_con_restorer(signum, act) {
+        Ok((handler, flags, mask, restorer)) => {
+            if oldact_ptr != 0 {
+                if !verify_user_buffer(oldact_ptr, 32) { return -14; }
+                let mut out = [0u8; 32];
+                out[0..8].copy_from_slice(&(handler as u64).to_ne_bytes());
+                out[8..16].copy_from_slice(&(flags as u64).to_ne_bytes());
+                out[16..24].copy_from_slice(&(restorer as u64).to_ne_bytes());
+                out[24..32].copy_from_slice(&interna_sigset_linux(mask).to_ne_bytes());
+                if paging::copy_to_user(oldact_ptr, &out).is_err() { return -14; }
+            }
+            0
+        }
+        Err(e) => e,
+    }
+}
+
+// Portix usa el bit N para la señal N (1..63); Linux usa N-1 (1..64).
+// El bit interno 0, que no es ninguna señal nativa válida, conserva SOLO la
+// máscara Linux de la 64. Así una máscara completa de glibc se puede guardar,
+// heredar y restaurar sin perder bits; NO implementa la entrega de señal 64.
+#[inline]
+fn linux_sigset_interna(mask: u64) -> u64 { mask.rotate_left(1) }
+
+#[inline]
+fn interna_sigset_linux(mask: u64) -> u64 { mask.rotate_right(1) }
+
+fn sys_linux_rt_sigprocmask(how: i32, set_ptr: usize, oldset_ptr: usize, size: usize) -> i32 {
+    if size != 8 { return -22; }
+    sys_sigprocmask_comun(how, set_ptr, oldset_ptr, true)
+}
+
 fn sys_sigprocmask(how: i32, set_ptr: usize, oldset_ptr: usize) -> i32 {
+    sys_sigprocmask_comun(how, set_ptr, oldset_ptr, false)
+}
+
+fn sys_sigprocmask_comun(how: i32, set_ptr: usize, oldset_ptr: usize, linux: bool) -> i32 {
     let set = if set_ptr != 0 {
         if !verify_user_buffer(set_ptr, core::mem::size_of::<u64>()) {
             return -14;
@@ -6066,7 +6554,7 @@ fn sys_sigprocmask(how: i32, set_ptr: usize, oldset_ptr: usize) -> i32 {
         if paging::copy_from_user(kbytes, set_ptr, 8).is_err() {
             return -14;
         }
-        Some(kset)
+        if linux { Some(linux_sigset_interna(kset)) } else { Some(kset) }
     } else {
         None
     };
@@ -6077,7 +6565,7 @@ fn sys_sigprocmask(how: i32, set_ptr: usize, oldset_ptr: usize) -> i32 {
                 if !verify_user_buffer(oldset_ptr, core::mem::size_of::<u64>()) {
                     return -14;
                 }
-                let old_bytes = old.to_le_bytes();
+                let old_bytes = (if linux { interna_sigset_linux(old) } else { old }).to_ne_bytes();
                 if paging::copy_to_user(oldset_ptr, &old_bytes).is_err() {
                     return -14;
                 }
@@ -6098,6 +6586,22 @@ fn sys_sigpending(set_ptr: usize) -> i32 {
             if paging::copy_to_user(set_ptr, &bytes).is_err() {
                 return -14;
             }
+            0
+        }
+        Err(e) => e,
+    }
+}
+
+// Linux permite copiar de 0 a 8 bytes; el argumento 1 es el puntero,
+// el argumento 2 es el tamaño. Un tamaño cero no toca el puntero.
+fn sys_linux_rt_sigpending(set_ptr: usize, size: usize) -> i32 {
+    if size > 8 { return -22; }
+    if size == 0 { return 0; }
+    if !verify_user_buffer(set_ptr, size) { return -14; }
+    match crate::process::sigpending() {
+        Ok(pend) => {
+            let bytes = interna_sigset_linux(pend).to_ne_bytes();
+            if paging::copy_to_user(set_ptr, &bytes[..size]).is_err() { return -14; }
             0
         }
         Err(e) => e,
@@ -6515,11 +7019,16 @@ fn sys_fchown(fd: i32, owner: u32, group: u32) -> i64 {
 /// si no hay nadie más, se espera en el núcleo con `hlt` preemptible (idioma
 /// de `sleep`), porque un bucle de reinicio desde Ring 3 no deja correr al
 /// temporizador. Devuelve `(SYSCALL_RESTART|-EINTR, rsp_siguiente)`.
-fn esperar_senal(current_rsp: u64) -> (i64, u64) {
+fn esperar_senal(current_rsp: u64, filtrar_ignoradas: bool) -> (i64, u64) {
     unsafe {
         let cur = process::current_raw();
         if cur.is_null() { return (-3, 0); }
-        if (*cur).sig_pending & !(*cur).sig_blocked != 0 { return (-4, 0); }
+        let interrumpe = |p: *const process::Process| if filtrar_ignoradas {
+            process::signals::senal_interrumpe()
+        } else {
+            (*p).sig_pending & !(*p).sig_blocked != 0
+        };
+        if interrumpe(cur) { return (-4, 0); }
         (*cur).state = process::ProcessState::Blocked;
         let cs = saved_cs_from_rsp(current_rsp);
         let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
@@ -6529,7 +7038,7 @@ fn esperar_senal(current_rsp: u64) -> (i64, u64) {
         }
         (*cur).state = process::ProcessState::Running;
         loop {
-            if (*cur).sig_pending & !(*cur).sig_blocked != 0 { break; }
+            if interrumpe(cur) { break; }
             process::wait_hlt_preemptible();
             crate::net::poll();
             process::wake_blocked();
@@ -6544,7 +7053,7 @@ fn esperar_senal(current_rsp: u64) -> (i64, u64) {
 /// [T-001/FIFO] `pause` real: bloquea hasta que haya una señal entregable
 /// (antes cedía el procesador una vez y devolvía -EINTR sin esperar).
 fn sys_pause(current_rsp: u64) -> (i64, u64) {
-    esperar_senal(current_rsp)
+    esperar_senal(current_rsp, false)
 }
 
 fn sys_sched_yield(current_rsp: u64) -> u64 {
@@ -6899,11 +7408,13 @@ fn sys_socketpair(domain: i32, sock_type: i32, _protocol: i32, sv_ptr: usize) ->
         return -14;
     }
 
-    serial::write_str("[SYS] SOCKETPAIR fds=[");
-    serial::write_usize(fd0);
-    serial::write_str(", ");
-    serial::write_usize(fd1);
-    serial::write_str("]\n");
+    if serial::trace_enabled() {
+        serial::write_str("[SYS] SOCKETPAIR fds=[");
+        serial::write_usize(fd0);
+        serial::write_str(", ");
+        serial::write_usize(fd1);
+        serial::write_str("]\n");
+    }
 
     0
 }
@@ -7051,26 +7562,16 @@ fn sys_fstatvfs(fd: i32, buf: usize) -> i64 {
     if !verify_user_buffer(buf, core::mem::size_of::<Statvfs>()) {
         return -14; // -EFAULT
     }
-    let st = Statvfs {
-        f_bsize: 4096,
-        f_frsize: 4096,
-        f_blocks: 16384,
-        f_bfree: 14000,
-        f_bavail: 14000,
-        f_files: 1024,
-        f_ffree: 1000,
-        f_favail: 1000,
-        f_fsid: 42,
-        f_flag: 0,
-        f_namemax: 255,
-    };
-    let st_bytes = unsafe {
-        core::slice::from_raw_parts(&st as *const Statvfs as *const u8, core::mem::size_of::<Statvfs>())
-    };
-    if paging::copy_to_user(buf, st_bytes).is_err() {
-        return -14;
+    // Igual que statfs(2): un fichero hereda la geometría de su propio montaje;
+    // descriptores sin ruta de fichero conservan la raíz como referencia.
+    match process::fd_get(proc, fd as usize).map(|e| e.fd_type) {
+        Some(process::FdType::FsFile(info)) => {
+            let Ok(ruta) = core::str::from_utf8(&info.path[..info.path_len]) else { return -22; };
+            statvfs_desde_fs(ruta, buf) as i64
+        }
+        Some(_) => statvfs_desde_fs("/", buf) as i64,
+        None => -9,
     }
-    0
 }
 
 fn sys_eventfd2(initval: u32, flags: i32) -> i32 {
@@ -7092,9 +7593,11 @@ fn sys_eventfd2(initval: u32, flags: i32) -> i32 {
 
     match process::fd_alloc(proc, entry) {
         Some(fd) => {
-            serial::write_str("[SYS] EVENTFD created fd=");
-            serial::write_usize(fd);
-            serial::write_str("\n");
+            if serial::trace_enabled() {
+                serial::write_str("[SYS] EVENTFD created fd=");
+                serial::write_usize(fd);
+                serial::write_str("\n");
+            }
             fd as i32
         }
         None => {
@@ -7471,6 +7974,39 @@ fn sys_epoll_create1(flags: i32) -> i64 {
 }
 
 fn sys_epoll_ctl(epfd: i32, op: i32, fd: i32, event_ptr: usize) -> i64 {
+    let mut event = process::EpollEvent::default();
+    if op != EPOLL_CTL_DEL {
+        if !verify_user_buffer(event_ptr, core::mem::size_of::<process::EpollEvent>()) {
+            return -14;
+        }
+        let ev_bytes = unsafe {
+            core::slice::from_raw_parts_mut(&mut event as *mut process::EpollEvent as *mut u8,
+                                            core::mem::size_of::<process::EpollEvent>())
+        };
+        if paging::copy_from_user(ev_bytes, event_ptr, ev_bytes.len()).is_err() {
+            return -14;
+        }
+    }
+    epoll_ctl_impl(epfd, op, fd, event)
+}
+
+// [T-006] Linux x86-64 empaqueta epoll_event a 12 bytes (events + data),
+// mientras que la ABI nativa conserva repr(C) y 16 bytes.
+fn sys_linux_epoll_ctl(epfd: i32, op: i32, fd: i32, event_ptr: usize) -> i64 {
+    let mut event = process::EpollEvent::default();
+    if op != EPOLL_CTL_DEL {
+        if !verify_user_buffer(event_ptr, 12) { return -14; }
+        let mut raw = [0u8; 12];
+        if paging::copy_from_user(&mut raw, event_ptr, 12).is_err() { return -14; }
+        event.events = u32::from_ne_bytes([raw[0], raw[1], raw[2], raw[3]]);
+        event.data = u64::from_ne_bytes([
+            raw[4], raw[5], raw[6], raw[7], raw[8], raw[9], raw[10], raw[11],
+        ]);
+    }
+    epoll_ctl_impl(epfd, op, fd, event)
+}
+
+fn epoll_ctl_impl(epfd: i32, op: i32, fd: i32, event: process::EpollEvent) -> i64 {
     if epfd < 0 || epfd as usize >= process::MAX_FDS { return -9; }
     if fd < 0 || fd as usize >= process::MAX_FDS { return -9; }
     if epfd == fd { return -22; }
@@ -7490,19 +8026,6 @@ fn sys_epoll_ctl(epfd: i32, op: i32, fd: i32, event_ptr: usize) -> i64 {
 
     if process::fd_get(proc, fd as usize).is_none() {
         return -9;
-    }
-
-    let mut event = process::EpollEvent::default();
-    if op != EPOLL_CTL_DEL {
-        if !verify_user_buffer(event_ptr, core::mem::size_of::<process::EpollEvent>()) {
-            return -14; // -EFAULT
-        }
-        let ev_bytes = unsafe {
-            core::slice::from_raw_parts_mut(&mut event as *mut process::EpollEvent as *mut u8, core::mem::size_of::<process::EpollEvent>())
-        };
-        if paging::copy_from_user(ev_bytes, event_ptr, ev_bytes.len()).is_err() {
-            return -14;
-        }
     }
 
     let mut table = process::EPOLL_TABLE.lock();
@@ -7553,12 +8076,42 @@ fn sys_epoll_ctl(epfd: i32, op: i32, fd: i32, event_ptr: usize) -> i64 {
 
 fn sys_epoll_wait(epfd: i32, events_ptr: usize, maxevents: i32, timeout: i32) -> i64 {
     if maxevents <= 0 { return -22; }
-    if epfd < 0 || epfd as usize >= process::MAX_FDS { return -9; }
     let required_size = (maxevents as usize).saturating_mul(core::mem::size_of::<process::EpollEvent>());
-    if !verify_user_buffer(events_ptr, required_size) {
-        return -14; // -EFAULT
-    }
+    if !verify_user_buffer(events_ptr, required_size) { return -14; }
+    let mut events = [process::EpollEvent::default(); 16];
+    let capacity = (maxevents as usize).min(events.len());
+    let count = epoll_wait_impl(epfd, &mut events[..capacity], timeout);
+    if count <= 0 { return count; }
+    let bytes_to_copy = count as usize * core::mem::size_of::<process::EpollEvent>();
+    let slice = unsafe {
+        core::slice::from_raw_parts(events.as_ptr() as *const u8, bytes_to_copy)
+    };
+    if paging::copy_to_user(events_ptr, slice).is_err() { return -14; }
+    count
+}
 
+fn sys_linux_epoll_wait(epfd: i32, events_ptr: usize, maxevents: i32, timeout: i32) -> i64 {
+    if maxevents <= 0 { return -22; }
+    let required_size = (maxevents as usize).saturating_mul(12);
+    if !verify_user_buffer(events_ptr, required_size) { return -14; }
+    let mut events = [process::EpollEvent::default(); 16];
+    let capacity = (maxevents as usize).min(events.len());
+    let count = epoll_wait_impl(epfd, &mut events[..capacity], timeout);
+    if count <= 0 { return count; }
+    let mut packed = [0u8; 16 * 12];
+    for (idx, event) in events[..count as usize].iter().enumerate() {
+        let base = idx * 12;
+        packed[base..base + 4].copy_from_slice(&event.events.to_ne_bytes());
+        packed[base + 4..base + 12].copy_from_slice(&event.data.to_ne_bytes());
+    }
+    let bytes_to_copy = count as usize * 12;
+    if paging::copy_to_user(events_ptr, &packed[..bytes_to_copy]).is_err() { return -14; }
+    count
+}
+
+fn epoll_wait_impl(epfd: i32, events_out: &mut [process::EpollEvent], timeout: i32) -> i64 {
+    if epfd < 0 || epfd as usize >= process::MAX_FDS { return -9; }
+    let maxevents = events_out.len() as i32;
     let proc = match process::current_process() {
         Some(p) => p,
         None => return -9,
@@ -7604,13 +8157,7 @@ fn sys_epoll_wait(epfd: i32, events_ptr: usize, maxevents: i32, timeout: i32) ->
 
         if ready_count > 0 || timeout == 0 {
             if ready_count > 0 {
-                let bytes_to_copy = ready_count * core::mem::size_of::<process::EpollEvent>();
-                let slice = unsafe {
-                    core::slice::from_raw_parts(ready_events.as_ptr() as *const u8, bytes_to_copy)
-                };
-                if paging::copy_to_user(events_ptr, slice).is_err() {
-                    return -14;
-                }
+                events_out[..ready_count].copy_from_slice(&ready_events[..ready_count]);
             }
             return ready_count as i64;
         }
@@ -7806,6 +8353,333 @@ fn sys_memfd_create(name_ptr: usize, flags: u32) -> i64 {
     }
 }
 
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmVersion {
+    major: i32, minor: i32, patch: i32,
+    name_len: u64, name: u64, date_len: u64, date: u64, desc_len: u64, desc: u64,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmGetCap { capability: u64, value: u64 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmModeInfo {
+    clock: u32,
+    hdisplay: u16, hsync_start: u16, hsync_end: u16, htotal: u16, hskew: u16,
+    vdisplay: u16, vsync_start: u16, vsync_end: u16, vtotal: u16, vscan: u16,
+    vrefresh: u32, flags: u32, type_: u32, name: [u8; 32],
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmCardRes {
+    fb_ptr: u64, crtc_ptr: u64, connector_ptr: u64, encoder_ptr: u64,
+    count_fbs: u32, count_crtcs: u32, count_connectors: u32, count_encoders: u32,
+    min_width: u32, max_width: u32, min_height: u32, max_height: u32,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmConnector {
+    encoders_ptr: u64, modes_ptr: u64, props_ptr: u64, prop_values_ptr: u64,
+    count_modes: u32, count_props: u32, count_encoders: u32,
+    encoder_id: u32, connector_id: u32, connector_type: u32, connector_type_id: u32,
+    connection: u32, mm_width: u32, mm_height: u32, subpixel: u32, pad: u32,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmEncoder { encoder_id: u32, encoder_type: u32, crtc_id: u32, possible_crtcs: u32, possible_clones: u32 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmCrtc {
+    connectors_ptr: u64, count_connectors: u32, crtc_id: u32, fb_id: u32,
+    x: u32, y: u32, gamma_size: u32, mode_valid: u32, mode: DrmModeInfo,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmPageFlip { crtc_id: u32, fb_id: u32, flags: u32, reserved: u32, user_data: u64 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmFb { fb_id: u32, width: u32, height: u32, pitch: u32, bpp: u32, depth: u32, handle: u32 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmFb2 {
+    fb_id: u32, width: u32, height: u32, pixel_format: u32, flags: u32,
+    handles: [u32; 4], pitches: [u32; 4], offsets: [u32; 4], pad: u32,
+    modifier: [u64; 4],
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmCreateDumb { height: u32, width: u32, bpp: u32, flags: u32, handle: u32, pitch: u32, size: u64 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmMapDumb { handle: u32, pad: u32, offset: u64 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmDestroyDumb { handle: u32 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmGemClose { handle: u32, pad: u32 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmPlaneRes { plane_id_ptr: u64, count_planes: u32, pad: u32 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DrmObjProps {
+    props_ptr: u64, prop_values_ptr: u64, count_props: u32,
+    obj_id: u32, obj_type: u32, pad: u32,
+}
+
+const _: [(); 64] = [(); core::mem::size_of::<DrmVersion>()];
+const _: [(); 68] = [(); core::mem::size_of::<DrmModeInfo>()];
+const _: [(); 64] = [(); core::mem::size_of::<DrmCardRes>()];
+const _: [(); 80] = [(); core::mem::size_of::<DrmConnector>()];
+const _: [(); 104] = [(); core::mem::size_of::<DrmCrtc>()];
+const _: [(); 24] = [(); core::mem::size_of::<DrmPageFlip>()];
+const _: [(); 28] = [(); core::mem::size_of::<DrmFb>()];
+const _: [(); 104] = [(); core::mem::size_of::<DrmFb2>()];
+const _: [(); 32] = [(); core::mem::size_of::<DrmCreateDumb>()];
+const _: [(); 16] = [(); core::mem::size_of::<DrmMapDumb>()];
+const _: [(); 16] = [(); core::mem::size_of::<DrmPlaneRes>()];
+const _: [(); 32] = [(); core::mem::size_of::<DrmObjProps>()];
+
+const DRM_IOCTL_VERSION: u64 = 0xc0406400;
+const DRM_IOCTL_GET_CAP: u64 = 0xc010640c;
+const DRM_IOCTL_GEM_CLOSE: u64 = 0x40086409;
+const DRM_IOCTL_MODE_GETRESOURCES: u64 = 0xc04064a0;
+const DRM_IOCTL_MODE_GETCRTC: u64 = 0xc06864a1;
+const DRM_IOCTL_MODE_SETCRTC: u64 = 0xc06864a2;
+const DRM_IOCTL_MODE_GETENCODER: u64 = 0xc01464a6;
+const DRM_IOCTL_MODE_GETCONNECTOR: u64 = 0xc05064a7;
+const DRM_IOCTL_MODE_GETFB: u64 = 0xc01c64ad;
+const DRM_IOCTL_MODE_ADDFB: u64 = 0xc01c64ae;
+const DRM_IOCTL_MODE_RMFB: u64 = 0xc00464af;
+const DRM_IOCTL_MODE_PAGE_FLIP: u64 = 0xc01864b0;
+const DRM_IOCTL_MODE_ADDFB2: u64 = 0xc06864b8;
+const DRM_IOCTL_MODE_CREATE_DUMB: u64 = 0xc02064b2;
+const DRM_IOCTL_MODE_MAP_DUMB: u64 = 0xc01064b3;
+const DRM_IOCTL_MODE_DESTROY_DUMB: u64 = 0xc00464b4;
+const DRM_IOCTL_MODE_GETPLANERESOURCES: u64 = 0xc01064b5;
+const DRM_IOCTL_MODE_OBJ_GETPROPERTIES: u64 = 0xc02064b9;
+
+fn es_ioctl_drm(request: u64) -> bool {
+    matches!(request,
+        DRM_IOCTL_VERSION | DRM_IOCTL_GET_CAP | DRM_IOCTL_GEM_CLOSE |
+        DRM_IOCTL_MODE_GETRESOURCES | DRM_IOCTL_MODE_GETCRTC | DRM_IOCTL_MODE_SETCRTC |
+        DRM_IOCTL_MODE_GETENCODER | DRM_IOCTL_MODE_GETCONNECTOR | DRM_IOCTL_MODE_GETFB |
+        DRM_IOCTL_MODE_ADDFB | DRM_IOCTL_MODE_ADDFB2 | DRM_IOCTL_MODE_RMFB | DRM_IOCTL_MODE_PAGE_FLIP |
+        DRM_IOCTL_MODE_CREATE_DUMB | DRM_IOCTL_MODE_MAP_DUMB | DRM_IOCTL_MODE_DESTROY_DUMB |
+        DRM_IOCTL_MODE_GETPLANERESOURCES | DRM_IOCTL_MODE_OBJ_GETPROPERTIES)
+}
+
+fn drm_leer<T: Copy>(arg: usize) -> Result<T, i64> {
+    if !verify_user_buffer(arg, core::mem::size_of::<T>()) { return Err(-14); }
+    let mut value: T = unsafe { core::mem::zeroed() };
+    let bytes = unsafe { core::slice::from_raw_parts_mut(&mut value as *mut T as *mut u8, core::mem::size_of::<T>()) };
+    let len = bytes.len();
+    paging::copy_from_user(bytes, arg, len).map_err(|_| -14i64)?;
+    Ok(value)
+}
+
+fn drm_escribir<T>(arg: usize, value: &T) -> i64 {
+    if !verify_user_buffer(arg, core::mem::size_of::<T>()) { return -14; }
+    let bytes = unsafe { core::slice::from_raw_parts(value as *const T as *const u8, core::mem::size_of::<T>()) };
+    if paging::copy_to_user(arg, bytes).is_err() { -14 } else { 0 }
+}
+
+fn drm_cadena(ptr: u64, capacity: u64, text: &[u8]) -> i64 {
+    if capacity == 0 { return 0; }
+    if ptr == 0 || !verify_user_buffer(ptr as usize, capacity as usize) { return -14; }
+    // DRM_VERSION devuelve longitudes sin contar el NUL. libdrm reserva
+    // longitud + 1, pero pasa solo `longitud` como capacidad en el segundo
+    // ioctl y añade el NUL ella misma. Reservar otro byte aquí truncaba el
+    // último carácter del nombre ("portix-vbe" -> "portix-vb").
+    let n = (capacity as usize).min(text.len());
+    if paging::copy_to_user(ptr as usize, &text[..n]).is_err() { return -14; }
+    0
+}
+
+fn drm_ids(ptr: u64, capacity: u32, ids: &[u32]) -> i64 {
+    if ids.is_empty() || (capacity as usize) < ids.len() { return 0; }
+    let bytes = unsafe { core::slice::from_raw_parts(ids.as_ptr() as *const u8, ids.len() * 4) };
+    if ptr == 0 || !verify_user_buffer(ptr as usize, bytes.len()) { return -14; }
+    if paging::copy_to_user(ptr as usize, bytes).is_err() { -14 } else { 0 }
+}
+
+fn drm_modo() -> Result<DrmModeInfo, i64> {
+    let fb = *crate::graphics::driver::framebuffer::FB_MODE.lock();
+    if fb.phys == 0 || fb.width == 0 || fb.height == 0 || !matches!(fb.bpp, 24 | 32) { return Err(-19); }
+    let w = fb.width as u16;
+    let h = fb.height as u16;
+    let mut mode = DrmModeInfo {
+        clock: (fb.width * fb.height * 60 / 1000) as u32,
+        hdisplay: w, hsync_start: w, hsync_end: w, htotal: w, hskew: 0,
+        vdisplay: h, vsync_start: h, vsync_end: h, vtotal: h, vscan: 0,
+        vrefresh: 60, flags: 0, type_: (1 << 6) | (1 << 3), name: [0; 32],
+    };
+    let name = alloc::format!("{}x{}", fb.width, fb.height);
+    let n = name.len().min(mode.name.len() - 1);
+    mode.name[..n].copy_from_slice(&name.as_bytes()[..n]);
+    Ok(mode)
+}
+
+fn sys_drm_ioctl(file_id: u32, request: u64, arg: usize) -> i64 {
+    if !crate::drivers::gpu::drm_device::disponible() { return -19; }
+    match request {
+        DRM_IOCTL_VERSION => {
+            let mut v = match drm_leer::<DrmVersion>(arg) { Ok(v) => v, Err(e) => return e };
+            v.major = 1; v.minor = 0; v.patch = 0;
+            let name = b"portix-vbe";
+            let date = b"20261105";
+            let desc = b"Portix firmware framebuffer dumb KMS";
+            v.name_len = name.len() as u64; v.date_len = date.len() as u64; v.desc_len = desc.len() as u64;
+            let rc = drm_cadena(v.name, match drm_leer::<DrmVersion>(arg) { Ok(old) => old.name_len, Err(e) => return e }, name);
+            if rc != 0 { return rc; }
+            let old = match drm_leer::<DrmVersion>(arg) { Ok(old) => old, Err(e) => return e };
+            let rc = drm_cadena(v.date, old.date_len, date); if rc != 0 { return rc; }
+            let rc = drm_cadena(v.desc, old.desc_len, desc); if rc != 0 { return rc; }
+            drm_escribir(arg, &v)
+        }
+        DRM_IOCTL_GET_CAP => {
+            let mut cap = match drm_leer::<DrmGetCap>(arg) { Ok(v) => v, Err(e) => return e };
+            cap.value = match cap.capability { 1 => 1, 3 => 24, 4 => 1, _ => return -22 };
+            drm_escribir(arg, &cap)
+        }
+        DRM_IOCTL_MODE_OBJ_GETPROPERTIES => {
+            let mut p = match drm_leer::<DrmObjProps>(arg) { Ok(v) => v, Err(e) => return e };
+            let valid = p.obj_id == 1 && matches!(p.obj_type, 0xcccccccc | 0xc0c0c0c0);
+            if !valid { return -2; }
+            // El backend VBE legacy todavia no expone propiedades KMS.
+            p.count_props = 0;
+            drm_escribir(arg, &p)
+        }
+        DRM_IOCTL_MODE_GETPLANERESOURCES => {
+            let mut p = match drm_leer::<DrmPlaneRes>(arg) { Ok(v) => v, Err(e) => return e };
+            // SETCRTC es la ruta legacy real; no hay planos universales que enumerar.
+            p.count_planes = 0;
+            drm_escribir(arg, &p)
+        }
+        DRM_IOCTL_MODE_GETRESOURCES => {
+            let mut r = match drm_leer::<DrmCardRes>(arg) { Ok(v) => v, Err(e) => return e };
+            let fbs = crate::drivers::gpu::drm_device::fb_ids();
+            let crtcs = [1u32]; let connectors = [1u32]; let encoders = [1u32];
+            let rc = drm_ids(r.fb_ptr, r.count_fbs, &fbs); if rc != 0 { return rc; }
+            let rc = drm_ids(r.crtc_ptr, r.count_crtcs, &crtcs); if rc != 0 { return rc; }
+            let rc = drm_ids(r.connector_ptr, r.count_connectors, &connectors); if rc != 0 { return rc; }
+            let rc = drm_ids(r.encoder_ptr, r.count_encoders, &encoders); if rc != 0 { return rc; }
+            let fb = *crate::graphics::driver::framebuffer::FB_MODE.lock();
+            r.count_fbs = fbs.len() as u32; r.count_crtcs = 1; r.count_connectors = 1; r.count_encoders = 1;
+            r.min_width = fb.width as u32; r.max_width = fb.width as u32;
+            r.min_height = fb.height as u32; r.max_height = fb.height as u32;
+            drm_escribir(arg, &r)
+        }
+        DRM_IOCTL_MODE_GETCONNECTOR => {
+            let old = match drm_leer::<DrmConnector>(arg) { Ok(v) => v, Err(e) => return e };
+            if old.connector_id != 1 { return -2; }
+            let mode = match drm_modo() { Ok(v) => v, Err(e) => return e };
+            let mut c = old;
+            c.encoder_id = 1; c.connector_type = 15; c.connector_type_id = 1;
+            c.connection = 1; c.mm_width = 0; c.mm_height = 0; c.subpixel = 0; c.pad = 0;
+            if old.count_modes >= 1 {
+                if old.modes_ptr == 0 { return -14; }
+                let rc = drm_escribir(old.modes_ptr as usize, &mode); if rc != 0 { return rc; }
+            }
+            let rc = drm_ids(old.encoders_ptr, old.count_encoders, &[1]); if rc != 0 { return rc; }
+            c.count_modes = 1; c.count_props = 0; c.count_encoders = 1;
+            drm_escribir(arg, &c)
+        }
+        DRM_IOCTL_MODE_GETENCODER => {
+            let old = match drm_leer::<DrmEncoder>(arg) { Ok(v) => v, Err(e) => return e };
+            if old.encoder_id != 1 { return -2; }
+            let e = DrmEncoder { encoder_id: 1, encoder_type: 5, crtc_id: 1, possible_crtcs: 1, possible_clones: 0 };
+            drm_escribir(arg, &e)
+        }
+        DRM_IOCTL_MODE_GETCRTC => {
+            let old = match drm_leer::<DrmCrtc>(arg) { Ok(v) => v, Err(e) => return e };
+            if old.crtc_id != 1 { return -2; }
+            let mode = match drm_modo() { Ok(v) => v, Err(e) => return e };
+            let c = DrmCrtc { connectors_ptr: 0, count_connectors: 0, crtc_id: 1,
+                fb_id: crate::drivers::gpu::drm_device::current_fb(), x: 0, y: 0,
+                gamma_size: 0, mode_valid: 1, mode };
+            drm_escribir(arg, &c)
+        }
+        DRM_IOCTL_MODE_SETCRTC => {
+            let c = match drm_leer::<DrmCrtc>(arg) { Ok(v) => v, Err(e) => return e };
+            if c.count_connectors != 1 || c.connectors_ptr == 0 { return -22; }
+            let connector = match drm_leer::<u32>(c.connectors_ptr as usize) { Ok(v) => v, Err(e) => return e };
+            if connector != 1 { return -2; }
+            match crate::drivers::gpu::drm_device::set_crtc(c.crtc_id, c.fb_id, c.x, c.y,
+                c.mode_valid, c.mode.hdisplay, c.mode.vdisplay) {
+                Ok(()) => 0,
+                Err(e) => e,
+            }
+        }
+        DRM_IOCTL_MODE_PAGE_FLIP => {
+            let f = match drm_leer::<DrmPageFlip>(arg) { Ok(v) => v, Err(e) => return e };
+            match crate::drivers::gpu::drm_device::page_flip(file_id, f.crtc_id, f.fb_id, f.flags, f.reserved, f.user_data) {
+                Ok(()) => 0,
+                Err(e) => e,
+            }
+        }
+        DRM_IOCTL_MODE_ADDFB => {
+            let f = match drm_leer::<DrmFb>(arg) { Ok(v) => v, Err(e) => return e };
+            match crate::drivers::gpu::drm_device::add_fb(f.handle, f.width, f.height, f.pitch, f.bpp, f.depth) {
+                Ok(n) => drm_escribir(arg, &DrmFb { fb_id: n.id, width: n.width, height: n.height,
+                    pitch: n.pitch, bpp: n.bpp, depth: n.depth, handle: n.handle }),
+                Err(e) => e,
+            }
+        }
+        DRM_IOCTL_MODE_ADDFB2 => {
+            let mut f = match drm_leer::<DrmFb2>(arg) { Ok(v) => v, Err(e) => return e };
+            let linear = f.flags == 0 || (f.flags == 2 && f.modifier.iter().all(|&m| m == 0));
+            let one_plane = f.handles[1..].iter().all(|&v| v == 0)
+                && f.pitches[1..].iter().all(|&v| v == 0)
+                && f.offsets.iter().all(|&v| v == 0);
+            if f.pixel_format != 0x34325258 || !linear || !one_plane { return -22; }
+            match crate::drivers::gpu::drm_device::add_fb(
+                f.handles[0], f.width, f.height, f.pitches[0], 32, 24) {
+                Ok(n) => { f.fb_id = n.id; drm_escribir(arg, &f) },
+                Err(e) => e,
+            }
+        }
+        DRM_IOCTL_MODE_GETFB => {
+            let f = match drm_leer::<DrmFb>(arg) { Ok(v) => v, Err(e) => return e };
+            match crate::drivers::gpu::drm_device::get_fb(f.fb_id) {
+                Ok(n) => drm_escribir(arg, &DrmFb { fb_id: n.id, width: n.width, height: n.height,
+                    pitch: n.pitch, bpp: n.bpp, depth: n.depth, handle: n.handle }),
+                Err(e) => e,
+            }
+        }
+        DRM_IOCTL_MODE_RMFB => {
+            let id = match drm_leer::<u32>(arg) { Ok(v) => v, Err(e) => return e };
+            match crate::drivers::gpu::drm_device::rm_fb(id) { Ok(()) => 0, Err(e) => e }
+        }
+        DRM_IOCTL_MODE_CREATE_DUMB => {
+            let c = match drm_leer::<DrmCreateDumb>(arg) { Ok(v) => v, Err(e) => return e };
+            match crate::drivers::gpu::drm_device::create_dumb(c.width, c.height, c.bpp, c.flags) {
+                Ok(n) => drm_escribir(arg, &DrmCreateDumb { height: n.height, width: n.width, bpp: n.bpp,
+                    flags: 0, handle: n.handle, pitch: n.pitch, size: n.size }),
+                Err(e) => e,
+            }
+        }
+        DRM_IOCTL_MODE_MAP_DUMB => {
+            let m = match drm_leer::<DrmMapDumb>(arg) { Ok(v) => v, Err(e) => return e };
+            match crate::drivers::gpu::drm_device::map_dumb(m.handle) {
+                Ok(offset) => drm_escribir(arg, &DrmMapDumb { handle: m.handle, pad: 0, offset }),
+                Err(e) => e,
+            }
+        }
+        DRM_IOCTL_MODE_DESTROY_DUMB => {
+            let d = match drm_leer::<DrmDestroyDumb>(arg) { Ok(v) => v, Err(e) => return e };
+            match crate::drivers::gpu::drm_device::destroy_dumb(d.handle) { Ok(()) => 0, Err(e) => e }
+        }
+        DRM_IOCTL_GEM_CLOSE => {
+            let d = match drm_leer::<DrmGemClose>(arg) { Ok(v) => v, Err(e) => return e };
+            match crate::drivers::gpu::drm_device::destroy_dumb(d.handle) { Ok(()) => 0, Err(e) => e }
+        }
+        _ => -22,
+    }
+}
+
 fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
     if fd < 0 || fd as usize >= process::MAX_FDS {
         return -9; // -EBADF
@@ -7818,6 +8692,14 @@ fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
         Some(e) => e,
         None => return -9,
     };
+    if es_ioctl_drm(request) {
+        match &entry.fd_type {
+            process::FdType::Device(info) if info.dev_type == process::DeviceType::Drm => {
+                return sys_drm_ioctl(info.pos, request, arg);
+            }
+            _ => return -25,
+        }
+    }
 
     match request {
         // [b190] FIOCLEX / FIONCLEX: poner o quitar FD_CLOEXEC por ioctl. CPython los usa
@@ -7830,10 +8712,21 @@ fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
                 None => -9,
             }
         }
-        // [CONTROL DE TRABAJOS] grupo de procesos en primer plano de la consola.
+        0x540E => { // [T-006] TIOCSCTTY: login_tty tras setsid/forkpty
+            match entry.fd_type {
+                process::FdType::PtySlave(id) => process::tiocsctty(id),
+                _ => -25, // ENOTTY
+            }
+        }
+        // [CONTROL DE TRABAJOS] grupo en primer plano de consola o del PTY correspondiente.
         0x540F => { // TIOCGPGRP
             if !verify_user_buffer(arg, 4) { return -14; }
-            let pg = crate::process::fg_pgid() as u32;
+            let pg = match entry.fd_type {
+                process::FdType::PtyMaster(id) | process::FdType::PtySlave(id) => {
+                    process::pty_fg_pgid(id).unwrap_or(0)
+                }
+                _ => crate::process::fg_pgid(),
+            } as u32;
             if paging::copy_to_user(arg, &pg.to_le_bytes()).is_err() { return -14; }
             0
         }
@@ -7843,12 +8736,19 @@ fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
             if paging::copy_from_user(&mut b, arg, 4).is_err() { return -14; }
             let pg = u32::from_le_bytes(b) as u64;
             if pg == 0 { return -22; }
-            // Sólo el grupo de primer plano (o quien ignora SIGTTOU) puede ceder la terminal.
-            if let Some(err) = crate::process::signals::tty_access_check(crate::process::signals::SIGTTOU) {
-                return err;
+            match entry.fd_type {
+                process::FdType::PtyMaster(id) | process::FdType::PtySlave(id) => {
+                    process::pty_set_fg_pgid(id, pg)
+                }
+                _ => {
+                    // Sólo el grupo de primer plano (o quien ignora SIGTTOU) puede ceder la consola.
+                    if let Some(err) = crate::process::signals::tty_access_check(crate::process::signals::SIGTTOU) {
+                        return err;
+                    }
+                    crate::process::set_fg_pgid(pg);
+                    0
+                }
             }
-            crate::process::set_fg_pgid(pg);
-            0
         }
         TIOCGWINSZ => {
             match &entry.fd_type {
@@ -9517,20 +10417,26 @@ fn sys_mremap(old_address: usize, old_size: usize, new_size: usize, flags: i32, 
         for idx in new_pages..old_pages {
             let vaddr = old_address + idx * PAGE_SIZE;
             if let Some((paddr, flags_p)) = paging::translate(cr3, vaddr) {
-                if (flags_p & paging::USER != 0) && paging::is_dynamic_addr(paddr) {
+                // Quitar la traducción y esperar su shootdown antes de devolver
+                // el marco al asignador.
+                if paging::unmap_page(cr3, vaddr).is_ok()
+                    && (flags_p & paging::USER != 0) && paging::is_dynamic_addr(paddr) {
                     paging::liberar_marco_usuario(paddr);
                 }
-                let _ = paging::unmap_page(cr3, vaddr);
             }
         }
         return old_address as i64;
     }
 
-    // Expanding: check if adjacent virtual address space is free
+    // Expanding: una reserva perezosa/protegida ocupa espacio aunque no tenga
+    // marco y translate() devuelva None. Mirar sólo páginas presentes permitía
+    // crecer in-place sobre la VMA vecina y reemplazar sus PTE (T-006/GTK4).
     let mut contiguous = true;
     for idx in old_pages..new_pages {
         let vaddr = old_address + idx * PAGE_SIZE;
-        if paging::translate(cr3, vaddr).is_some() {
+        let ocupada = paging::translate(cr3, vaddr).is_some()
+            || paging::pte_cruda(cr3, vaddr).map_or(false, |pte| pte != 0);
+        if ocupada {
             contiguous = false;
             break;
         }
@@ -9551,6 +10457,10 @@ fn sys_mremap(old_address: usize, old_size: usize, new_size: usize, flags: i32, 
                 core::ptr::write_bytes(vaddr as *mut u8, 0, PAGE_SIZE);
             }
         }
+        // El espacio ampliado también deja de estar disponible para mmap(0).
+        // Sin avanzar este high-water, el siguiente mmap devolvía old+old_size
+        // y sustituía la primera página añadida por la reallocación (GTK4).
+        proc.mmap_base = proc.mmap_base.max(old_address + new_pages * PAGE_SIZE);
         return old_address as i64;
     }
 
@@ -9587,10 +10497,10 @@ fn sys_mremap(old_address: usize, old_size: usize, new_size: usize, flags: i32, 
     for idx in 0..old_pages {
         let vaddr = old_address + idx * PAGE_SIZE;
         if let Some((paddr, flags_p)) = paging::translate(cr3, vaddr) {
-            if (flags_p & paging::USER != 0) && paging::is_dynamic_addr(paddr) {
+            if paging::unmap_page(cr3, vaddr).is_ok()
+                && (flags_p & paging::USER != 0) && paging::is_dynamic_addr(paddr) {
                 paging::liberar_marco_usuario(paddr);
             }
-            let _ = paging::unmap_page(cr3, vaddr);
         }
     }
 
@@ -9599,27 +10509,81 @@ fn sys_mremap(old_address: usize, old_size: usize, new_size: usize, flags: i32, 
 
 // ── Syscalls 170-176: Advanced High-Performance Multiplexing & Vectored I/O ─
 
-fn sys_ppoll(fds_ptr: usize, nfds: usize, tmo_ptr: usize, sigmask_ptr: usize) -> i64 {
-    let _ = sigmask_ptr;
-    let timeout_ms = if tmo_ptr != 0 {
-        if !verify_user_buffer(tmo_ptr, core::mem::size_of::<Timespec>()) {
-            return -14; // -EFAULT
+fn sys_linux_ppoll(fds_ptr: usize, nfds: usize, tmo_ptr: usize,
+                   sigmask_ptr: usize, sigsetsize: usize) -> i64 {
+    sys_ppoll_con_mascara(fds_ptr, nfds, tmo_ptr, sigmask_ptr, true, sigsetsize)
+}
+
+// La ABI Linux usa señal N en bit N-1 y exige sigsetsize=8 si hay máscara;
+// la nativa recibe directamente la representación interna (señal N en bit N)
+// y no tiene argumento de tamaño. Ambas comparten instalación y restitución.
+fn sys_ppoll_con_mascara(fds_ptr: usize, nfds: usize, tmo_ptr: usize,
+                         sigmask_ptr: usize, linux: bool, sigsetsize: usize) -> i64 {
+    if sigmask_ptr == 0 {
+        return sys_ppoll(fds_ptr, nfds, tmo_ptr, linux, None);
+    }
+    // La syscall Linux, a diferencia del wrapper de glibc, exige el tamaño
+    // de la máscara del núcleo (8 bytes en x86-64), no sizeof(sigset_t)=128.
+    if linux && sigsetsize != core::mem::size_of::<u64>() { return -22; }
+    if !verify_user_buffer(sigmask_ptr, core::mem::size_of::<u64>()) { return -14; }
+    let mut mask = 0u64;
+    let bytes = unsafe { core::slice::from_raw_parts_mut(&mut mask as *mut u64 as *mut u8, 8) };
+    if paging::copy_from_user(bytes, sigmask_ptr, 8).is_err() { return -14; }
+    let mask = if linux { linux_sigset_interna(mask) } else { mask };
+    let old = match process::sigprocmask(2, Some(mask)) {
+        Ok((old, _)) => old,
+        Err(e) => return e as i64,
+    };
+    let rc = sys_ppoll(fds_ptr, nfds, tmo_ptr, linux, Some(old));
+    if rc == -4 {
+        // poll_comun dejó la máscara temporal activa para construir el frame;
+        // el handler la observa y sigreturn restaura la anterior.
+        rc
+    } else {
+        // También cubre errores anteriores a la entrada en poll_comun.
+        match process::sigprocmask(2, Some(old)) {
+            Ok(_) => rc,
+            Err(e) => e as i64,
         }
+    }
+}
+
+fn sys_ppoll(fds_ptr: usize, nfds: usize, tmo_ptr: usize,
+             actualizar_linux: bool, mascara_previa: Option<u64>) -> i64 {
+    let duration_ns = if tmo_ptr != 0 {
+        if !verify_user_buffer(tmo_ptr, core::mem::size_of::<Timespec>()) { return -14; }
         let mut ts = Timespec { tv_sec: 0, tv_nsec: 0 };
-        let ts_bytes = unsafe {
+        let bytes = unsafe {
             core::slice::from_raw_parts_mut(&mut ts as *mut Timespec as *mut u8, core::mem::size_of::<Timespec>())
         };
-        if paging::copy_from_user(ts_bytes, tmo_ptr, ts_bytes.len()).is_err() {
-            return -14;
+        if paging::copy_from_user(bytes, tmo_ptr, bytes.len()).is_err() { return -14; }
+        if ts.tv_nsec < 0 || ts.tv_nsec >= 1_000_000_000 || ts.tv_sec < 0 { return -22; }
+        // u128 evita que un plazo Linux válido se convierta en negativo al
+        // reducirlo a milisegundos i32. La espera se satura sólo en ticks.
+        Some((ts.tv_sec as u128) * 1_000_000_000 + (ts.tv_nsec as u128))
+    } else { None };
+    let ticks = duration_ns.map(|ns| {
+        let q = ns / (SELECT_TICK_NS as u128) + u128::from(ns % (SELECT_TICK_NS as u128) != 0);
+        q.min(u64::MAX as u128) as u64
+    });
+    let start = crate::time::pit::ticks();
+    let rc = poll_comun(fds_ptr, nfds, ticks, mascara_previa);
+    if actualizar_linux {
+        if let Some(ns) = duration_ns {
+            // La syscall raw Linux actualiza el tiempo restante; glibc usa
+            // una copia local y no modifica el timespec de su llamador.
+            let elapsed = crate::time::pit::ticks().wrapping_sub(start) as u128 * (SELECT_TICK_NS as u128);
+            let remain = ns.saturating_sub(elapsed);
+            let ts = Timespec { tv_sec: (remain / 1_000_000_000) as i64,
+                                tv_nsec: (remain % 1_000_000_000) as i64 };
+            let bytes = unsafe { core::slice::from_raw_parts(&ts as *const Timespec as *const u8, core::mem::size_of::<Timespec>()) };
+            // Linux conserva el resultado de poll si el timespec se pudo leer
+            // pero no escribir (sticky timeout), incluso si era EINTR. No
+            // cancelar la máscara temporal ni impedir el despacho del handler.
+            let _ = paging::copy_to_user(tmo_ptr, bytes);
         }
-        if ts.tv_nsec < 0 || ts.tv_nsec >= 1_000_000_000 || ts.tv_sec < 0 {
-            return -22; // -EINVAL
-        }
-        (ts.tv_sec * 1000) + ((ts.tv_nsec + 999_999) / 1_000_000)
-    } else {
-        -1
-    };
-    sys_poll(fds_ptr, nfds, timeout_ms as i32) as i64
+    }
+    rc as i64
 }
 
 fn sys_fstatfs(fd: i32, buf_ptr: usize) -> i64 {
@@ -9865,9 +10829,12 @@ fn sys_madvise(addr: usize, len: usize, advice: i32) -> i64 {
                         // deduce de la entrada actual, no se fija a lectura+escritura.
                         let mut prot = if flags & paging::WRITABLE != 0 { 1u32 | 2 } else { 1 };
                         if flags & paging::NO_EXECUTE == 0 { prot |= 4; }
+                        // Retirar la PTE y completar el shootdown antes de que
+                        // el marco pueda volver al asignador. Si no hay acuse,
+                        // paging se detiene en fail-closed y el marco no se libera.
+                        if paging::unmap_page(cr3, vaddr).is_err() { return -12; }
                         paging::liberar_marco_usuario(paddr);
-                        let _ = paging::unmap_page(cr3, vaddr);
-                        let _ = paging::mapear_perezosa(cr3, vaddr, prot);
+                        if paging::mapear_perezosa(cr3, vaddr, prot).is_err() { return -12; }
                     } else if flags & paging::WRITABLE != 0 {
                         unsafe { core::ptr::write_bytes(vaddr as *mut u8, 0, 4096); }
                     }
@@ -9881,9 +10848,9 @@ fn sys_madvise(addr: usize, len: usize, advice: i32) -> i64 {
                 if paging::es_protegida(pte) {
                     let prot = paging::prot_guardada(pte);
                     let p = (pte & paging::PTE_ADDR_MASK) as usize;
+                    if paging::unmap_page(cr3, vaddr).is_err() { return -12; }
                     if paging::is_dynamic_addr(p) { paging::liberar_marco_usuario(p); }
-                    let _ = paging::unmap_page(cr3, vaddr);
-                    let _ = paging::mapear_perezosa(cr3, vaddr, prot);
+                    if paging::mapear_perezosa(cr3, vaddr, prot).is_err() { return -12; }
                 }
             }
         }
@@ -10328,6 +11295,12 @@ fn sys_getdents64(fd: i32, buf_ptr: usize, count: usize) -> i64 {
                     } else {
                         crate::drivers::storage::procfs::list_proc_dir(&alloc::format!("/proc/{}", pid))
                     }
+                }
+                process::ProcFileType::SysDirectory(0) => {
+                    crate::drivers::storage::procfs::list_proc_dir("/proc/sys")
+                }
+                process::ProcFileType::SysDirectory(1) => {
+                    crate::drivers::storage::procfs::list_proc_dir("/proc/sys/portix")
                 }
                 _ => return -20, // -ENOTDIR
             }
@@ -11087,7 +12060,7 @@ fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
         if paging::copy_from_user(&mut iov_bytes, hdr.msg_iov + i * 16, 16).is_err() { break; }
         let iov = unsafe { *(iov_bytes.as_ptr() as *const IoVec) };
         if iov.iov_len == 0 { continue; }
-        let (r, _) = sys_read(sockfd, iov.iov_base, iov.iov_len, 0);
+        let (r, _) = sys_read_impl(sockfd, iov.iov_base, iov.iov_len, 0, (_flags & 0x40) != 0);
         if r < 0 { if total == 0 { return r; } break; }
         total += r;
         if (r as usize) < iov.iov_len { break; }
@@ -12500,9 +13473,12 @@ fn sys_sendfile(out_fd: i32, in_fd: i32, offset_ptr: usize, count: usize) -> i64
                 }
             }
             Some(process::FdType::Stdout) | Some(process::FdType::Stderr) => {
-                for i in 0..read_bytes {
-                    serial::write_byte(chunk[i]);
-                }
+                // [T-045] La consola sólo transporta texto: los bytes del
+                // llamador se sanean (no imprimibles -> '.') como en el resto
+                // de la consola. Antes se copiaban crudos al UART y un
+                // `sendfile` de un binario a stdout inundaba la serie con
+                // ceros, rompiendo las comprobaciones de texto.
+                serial::write_bytes_texto(&chunk[..read_bytes]);
                 read_bytes
             }
             _ => break,
@@ -13197,44 +14173,147 @@ fn sys_futimesat(dfd: i32, path_ptr: usize, _times_ptr: usize) -> i32 {
     0
 }
 
-fn sys_select(nfds: i32, _readfds_ptr: usize, _writefds_ptr: usize, _exceptfds_ptr: usize, timeout_ptr: usize) -> i32 {
-    if nfds < 0 || nfds > 1024 {
-        return -22; // -EINVAL
+// Select de propósito general sobre el mismo estado de readiness que poll.
+// Límite ABI de fd_set: 1024; Portix puede mantener MAX_FDS abiertos.
+const SELECT_MAX: usize = 1024;
+const SELECT_WORDS: usize = SELECT_MAX / 64;
+const SELECT_TICK_NS: u64 = 10_000_000; // PIT a 100 Hz
+
+fn select_leer_set(ptr: usize, nbytes: usize) -> Result<[u64; SELECT_WORDS], i32> {
+    let mut set = [0u64; SELECT_WORDS];
+    if ptr != 0 && nbytes != 0 {
+        if !verify_user_buffer(ptr, nbytes) { return Err(-14); }
+        let bytes = unsafe { core::slice::from_raw_parts_mut(set.as_mut_ptr() as *mut u8, nbytes) };
+        if paging::copy_from_user(bytes, ptr, nbytes).is_err() { return Err(-14); }
     }
-    if timeout_ptr != 0 {
-        if !verify_user_buffer(timeout_ptr, 16) {
-            return -14;
-        }
-        let mut buf = [0u8; 16];
-        if paging::copy_from_user(&mut buf, timeout_ptr, 16).is_err() {
-            return -14;
-        }
-        let usec = i64::from_ne_bytes(buf[8..16].try_into().unwrap_or_default());
-        if usec < 0 || usec >= 1_000_000 {
-            return -22;
-        }
-    }
-    0
+    Ok(set)
 }
 
-fn sys_pselect6(nfds: i32, _readfds_ptr: usize, _writefds_ptr: usize, _exceptfds_ptr: usize, timeout_ptr: usize, _sigmask_ptr: usize) -> i32 {
-    if nfds < 0 || nfds > 1024 {
-        return -22; // -EINVAL
+fn select_escribir_set(ptr: usize, nbytes: usize, set: &[u64; SELECT_WORDS]) -> Result<(), i32> {
+    if ptr != 0 && nbytes != 0 {
+        let bytes = unsafe { core::slice::from_raw_parts(set.as_ptr() as *const u8, nbytes) };
+        if paging::copy_to_user(ptr, bytes).is_err() { return Err(-14); }
     }
-    if timeout_ptr != 0 {
-        if !verify_user_buffer(timeout_ptr, 16) {
-            return -14;
+    Ok(())
+}
+
+fn select_timeout(ptr: usize, nanosegundos: bool) -> Result<Option<u64>, i32> {
+    if ptr == 0 { return Ok(None); }
+    let mut b = [0u8; 16];
+    if !verify_user_buffer(ptr, b.len()) || paging::copy_from_user(&mut b, ptr, 16).is_err() {
+        return Err(-14);
+    }
+    let secs = i64::from_ne_bytes(b[..8].try_into().unwrap_or_default());
+    let frac = i64::from_ne_bytes(b[8..].try_into().unwrap_or_default());
+    let base = if nanosegundos { 1_000_000_000 } else { 1_000_000 };
+    if secs < 0 || frac < 0 || frac >= base { return Err(-22); }
+    let ns = (secs as u64).saturating_mul(1_000_000_000)
+        .saturating_add(if nanosegundos { frac as u64 } else { (frac as u64) * 1000 });
+    Ok(Some(ns))
+}
+
+fn select_actualizar_timeout(ptr: usize, ns: u64, nanosegundos: bool) -> Result<(), i32> {
+    if ptr == 0 { return Ok(()); }
+    let secs = (ns / 1_000_000_000) as i64;
+    let frac = if nanosegundos { ns % 1_000_000_000 } else { (ns % 1_000_000_000) / 1000 } as i64;
+    let mut b = [0u8; 16];
+    b[..8].copy_from_slice(&secs.to_ne_bytes());
+    b[8..].copy_from_slice(&frac.to_ne_bytes());
+    if paging::copy_to_user(ptr, &b).is_err() { Err(-14) } else { Ok(()) }
+}
+
+fn select_comun(nfds: i32, rd: usize, wr: usize, ex: usize, timeout: usize, nano: bool) -> i32 {
+    if nfds < 0 || nfds as usize > SELECT_MAX { return -22; }
+    let n = nfds as usize;
+    let nbytes = ((n + 63) / 64) * 8;
+    let r = match select_leer_set(rd, nbytes) { Ok(v) => v, Err(e) => return e };
+    let w = match select_leer_set(wr, nbytes) { Ok(v) => v, Err(e) => return e };
+    let x = match select_leer_set(ex, nbytes) { Ok(v) => v, Err(e) => return e };
+    let duration = match select_timeout(timeout, nano) { Ok(v) => v, Err(e) => return e };
+    let start = crate::time::pit::ticks();
+    let wait = duration.map(|ns| ns / SELECT_TICK_NS + u64::from(ns % SELECT_TICK_NS != 0));
+    loop {
+        let proc = match process::current_process() { Some(p) => p, None => return -3 };
+        let mut rr = [0u64; SELECT_WORDS];
+        let mut ww = [0u64; SELECT_WORDS];
+        let mut xx = [0u64; SELECT_WORDS];
+        let mut ready = 0i32;
+        for fd in 0..n {
+            let word = fd / 64;
+            let bit = 1u64 << (fd % 64);
+            let want_r = r[word] & bit != 0;
+            let want_w = w[word] & bit != 0;
+            let want_x = x[word] & bit != 0;
+            if !(want_r || want_w || want_x) { continue; }
+            let events = (if want_r { POLLIN } else { 0 })
+                | (if want_w { POLLOUT } else { 0 })
+                | (if want_x { POLLPRI } else { 0 });
+            let got = check_fd_poll(proc, fd as i32, events);
+            if got & POLLNVAL != 0 { return -9; }
+            if want_r && got & (POLLIN | POLLHUP | POLLERR) != 0 { rr[word] |= bit; ready += 1; }
+            if want_w && got & (POLLOUT | POLLERR) != 0 { ww[word] |= bit; ready += 1; }
+            if want_x && got & POLLPRI != 0 { xx[word] |= bit; ready += 1; }
         }
-        let mut buf = [0u8; 16];
-        if paging::copy_from_user(&mut buf, timeout_ptr, 16).is_err() {
-            return -14;
+        let elapsed = crate::time::pit::ticks().wrapping_sub(start);
+        if ready != 0 || wait.map(|t| elapsed >= t).unwrap_or(false) {
+            if let Err(e) = select_escribir_set(rd, nbytes, &rr) { return e; }
+            if let Err(e) = select_escribir_set(wr, nbytes, &ww) { return e; }
+            if let Err(e) = select_escribir_set(ex, nbytes, &xx) { return e; }
+            if let Some(ns) = duration {
+                let remain = ns.saturating_sub(elapsed.saturating_mul(SELECT_TICK_NS));
+                if let Err(e) = select_actualizar_timeout(timeout, remain, nano) { return e; }
+            }
+            return ready;
         }
-        let nsec = i64::from_ne_bytes(buf[8..16].try_into().unwrap_or_default());
-        if nsec < 0 || nsec >= 1_000_000_000 {
-            return -22;
+        if process::signals::senal_interrumpe() {
+            if let Some(ns) = duration {
+                let remain = ns.saturating_sub(elapsed.saturating_mul(SELECT_TICK_NS));
+                if let Err(e) = select_actualizar_timeout(timeout, remain, nano) { return e; }
+            }
+            return -4; // EINTR; no destruir los conjuntos de entrada
+        }
+        crate::process::scheduler::wait_hlt_preemptible();
+    }
+}
+
+fn sys_select(nfds: i32, rd: usize, wr: usize, ex: usize, timeout: usize) -> i32 {
+    select_comun(nfds, rd, wr, ex, timeout, false)
+}
+
+// Linux pselect6 pasa {puntero a sigset, tamaño} como sexto argumento, no el
+// sigset directamente. La conversión Linux conserva también el bit de máscara
+// de la señal 64, pero esa señal aún no puede enviarse ni entregarse.
+fn sys_pselect6(nfds: i32, rd: usize, wr: usize, ex: usize, timeout: usize,
+                sigarg: usize, linux: bool) -> i32 {
+    let mut oldmask = None;
+    if sigarg != 0 {
+        let mut b = [0u8; 16];
+        if !verify_user_buffer(sigarg, 16) || paging::copy_from_user(&mut b, sigarg, 16).is_err() { return -14; }
+        let ptr = u64::from_ne_bytes(b[..8].try_into().unwrap_or_default()) as usize;
+        let size = u64::from_ne_bytes(b[8..].try_into().unwrap_or_default()) as usize;
+        if ptr != 0 {
+            if size != 8 { return -22; }
+            let mut m = [0u8; 8];
+            if !verify_user_buffer(ptr, 8) || paging::copy_from_user(&mut m, ptr, 8).is_err() { return -14; }
+            let mut mask = u64::from_ne_bytes(m);
+            if linux { mask = linux_sigset_interna(mask); }
+            oldmask = match process::sigprocmask(2, Some(mask)) {
+                Ok((old, _)) => Some(old), Err(e) => return e,
+            };
         }
     }
-    0
+    let result = select_comun(nfds, rd, wr, ex, timeout, true);
+    if let Some(old) = oldmask {
+        if result == -4 {
+            // Igual que sigsuspend: entregar bajo la máscara temporal, restaurar
+            // la anterior después del manejador, no antes de entregarlo.
+            if let Some(p) = process::current_process() {
+                p.sig_suspend_prev = old;
+                p.sig_suspend_activo = true;
+            } else { return -3; }
+        } else if let Err(e) = process::sigprocmask(2, Some(old)) { return e; }
+    }
+    result
 }
 
 fn sys_adjtimex(buf_ptr: usize) -> i32 {
@@ -13512,54 +14591,53 @@ fn sys_sigaltstack(uss_ptr: usize, uoss_ptr: usize) -> i32 {
 /// [T-001/FIFO] `rt_sigsuspend` REAL. Antes devolvía -EINTR en el acto sin
 /// esperar ni tocar la máscara: `busybox sh` (`wait`, y cualquier guion con
 /// `&`) giraba para siempre porque su manejador de SIGCHLD nunca corría.
-/// Semántica POSIX: la máscara pasa a `newset` de forma atómica, el proceso se
-/// bloquea hasta que haya una señal entregable, ésta se entrega al volver a
-/// Ring 3 y la máscara previa se restaura al salir del manejador (o aquí si
-/// la señal no tiene manejador). Devuelve siempre -EINTR.
-fn sys_rt_sigsuspend(unewset: usize, sigsetsize: usize, current_rsp: u64) -> (i64, u64) {
+/// La máscara temporal permanece activa hasta el despacho real; el manejador
+/// restaura la previa al retornar, y la acción predeterminada la restaura al
+/// despacharse. El retorno observable tras un manejador es -EINTR.
+fn sys_rt_sigsuspend(unewset: usize, sigsetsize: usize, current_rsp: u64, linux: bool) -> (i64, u64) {
     if sigsetsize != 8 { return (-22, 0); }
     if unewset == 0 || !verify_user_buffer(unewset, 8) { return (-14, 0); }
     let mut b = [0u8; 8];
     if paging::copy_from_user(&mut b, unewset, 8).is_err() { return (-14, 0); }
-    let newset = u64::from_ne_bytes(b) & !((1u64 << 9) | (1u64 << 19)); // SIGKILL/SIGSTOP inmutables
-    let proc = match process::current_process() { Some(p) => p, None => return (-3, 0) };
-    if !proc.sig_suspend_activo {
-        proc.sig_suspend_prev = proc.sig_blocked;
-        proc.sig_suspend_activo = true;
+    let recibida = u64::from_ne_bytes(b);
+    // Linux representa la señal N en el bit N-1; la ABI nativa usa N. El
+    // bit interno 0 conserva exclusivamente la sombra de la máscara Linux 64.
+    let interna = if linux { linux_sigset_interna(recibida) } else { recibida };
+    let newset = interna & !((1u64 << 9) | (1u64 << 19)); // SIGKILL/SIGSTOP inmutables
+    {
+        let proc = match process::current_process() { Some(p) => p, None => return (-3, 0) };
+        if !proc.sig_suspend_activo {
+            proc.sig_suspend_prev = proc.sig_blocked;
+            proc.sig_suspend_activo = true;
+        }
+        proc.sig_blocked = newset;
     }
-    proc.sig_blocked = newset;
-    let entregable = proc.sig_pending & !proc.sig_blocked;
-    if entregable != 0 {
+    loop {
+        // Volver a consultar bajo el cerrojo tras cada descarte: no conservar
+        // una referencia mutable al proceso a la vez que otra API lo modifica.
+        let (pendientes, bloqueadas) = process::signals::pendientes_y_bloqueadas();
+        let entregable = pendientes & !bloqueadas;
+        if entregable == 0 { break; }
         let sig = entregable.trailing_zeros();
         let disp = process::signals::current_disposition(sig);
-        if disp == 1 || (disp == 0 && matches!(process::signals::default_action(sig), process::signals::DefaultAction::Ignore)) {
-            // Señal ignorada: se descarta y se sigue esperando (POSIX).
-            let _ = process::signals::current_sig_consume(1u64 << sig);
-            return esperar_senal(current_rsp);
+        if disp == process::signals::SIG_IGN || (disp == process::signals::SIG_DFL &&
+            matches!(process::signals::default_action(sig), process::signals::DefaultAction::Ignore | process::signals::DefaultAction::Continue)) {
+            // La cola RT puede contener varias instancias del mismo signo: hay
+            // que retirar cada instancia, no sólo limpiar su bit pendiente.
+            let _ = process::signals::tomar_pendiente(1u64 << sig);
+            continue;
         }
-        if disp == 0 {
-            // Acción por defecto (terminar/parar): no habrá manejador que restaure
-            // la máscara; se restaura aquí antes de la entrega.
-            proc.sig_blocked = proc.sig_suspend_prev;
-            proc.sig_suspend_activo = false;
-        }
+        // No restaurar aquí: si la señal estaba bloqueada en la máscara PREVIA,
+        // volvería a bloquearse y la acción predeterminada nunca se entregaría.
         return (-4, 0);
     }
-    esperar_senal(current_rsp)
+    esperar_senal(current_rsp, true)
 }
 
 fn sys_rt_sigpending(uset_ptr: usize, sigsetsize: usize) -> i32 {
-    if sigsetsize != 8 {
-        return -22; // -EINVAL
-    }
-    if uset_ptr == 0 || !verify_user_buffer(uset_ptr, 8) {
-        return -14; // -EFAULT
-    }
-    let zero_mask = 0u64.to_ne_bytes();
-    if paging::copy_to_user(uset_ptr, &zero_mask).is_err() {
-        return -14;
-    }
-    0
+    if sigsetsize != 8 { return -22; }
+    // La ABI nativa conserva su mapa de bits propio, sin la traslación Linux.
+    sys_sigpending(uset_ptr)
 }
 
 fn sys_rt_sigqueueinfo(pid: i32, sig: i32, uinfo_ptr: usize) -> i32 {
@@ -13588,7 +14666,8 @@ fn sys_rt_sigqueueinfo(pid: i32, sig: i32, uinfo_ptr: usize) -> i32 {
     crate::process::signals::raise_for_pid_res(pid as u64, sig as u32, code, value)
 }
 
-fn sys_rt_sigtimedwait(uthese_ptr: usize, uinfo_ptr: usize, uts_ptr: usize, sigsetsize: usize) -> i32 {
+fn sys_rt_sigtimedwait(uthese_ptr: usize, uinfo_ptr: usize, uts_ptr: usize,
+                       sigsetsize: usize, linux: bool) -> i32 {
     if sigsetsize != 8 {
         return -22; // -EINVAL
     }
@@ -13613,7 +14692,13 @@ fn sys_rt_sigtimedwait(uthese_ptr: usize, uinfo_ptr: usize, uts_ptr: usize, sigs
     }
     let mut set_b = [0u8; 8];
     if paging::copy_from_user(&mut set_b, uthese_ptr, 8).is_err() { return -14; }
-    let set = u64::from_ne_bytes(set_b);
+    let mut set = u64::from_ne_bytes(set_b);
+    if linux {
+        // La 64 tiene almacenamiento de máscara, pero todavía no se puede
+        // encolar/entregar. No simular que sigtimedwait sabe consumirla.
+        if set & (1u64 << 63) != 0 { return -22; }
+        set = linux_sigset_interna(set);
+    }
     if uinfo_ptr != 0 && !verify_user_buffer(uinfo_ptr, 128) { return -14; }
     // [CICLO 48] Espera REAL sobre las senales pendientes (bitmap + cola RT):
     // consume la de menor numero del conjunto y entrega su siginfo (origen,
@@ -13634,9 +14719,10 @@ fn sys_rt_sigtimedwait(uthese_ptr: usize, uinfo_ptr: usize, uts_ptr: usize, sigs
             return sig as i32;
         }
         if espera_ticks == Some(0) || crate::time::pit::ticks() >= tope { return -11; } // -EAGAIN
-        // Una senal pendiente fuera del conjunto y no bloqueada interrumpe la espera.
-        let (pend, bloq) = crate::process::signals::pendientes_y_bloqueadas();
-        if (pend & !set & !bloq) != 0 { return -4; } // -EINTR
+        // Sólo una señal entregable, no ignorada y ajena al conjunto causa
+        // EINTR. La del conjunto se consume en la próxima vuelta; excluirla
+        // evita una carrera si llegó justo después de tomar_pendiente().
+        if crate::process::signals::senal_interrumpe_fuera_de(set) { return -4; }
         crate::process::scheduler::wait_hlt_preemptible();
     }
 }

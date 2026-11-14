@@ -64,6 +64,14 @@ pub struct PerCpu {
     ///     señal de una se entregaba con el RIP/RSP de la otra (la JVM en el
     ///     bucle de NPE implícitas del AP y C1 en el BSP: RIP=0x3000000010).
     pub crash_frame: [u64; 20],
+    /// [T-027] TSC del último tick del LAPIC de esta CPU. Va al FINAL a
+    /// propósito: `isr.asm` direcciona varios campos por desplazamiento fijo
+    /// desde `gs:` (con sus `assert`), así que no se puede insertar en medio.
+    /// Igual que `pit_tick` en el BSP, sirve para COMPENSAR los ticks que el
+    /// LAPIC no entregó. Medido: el temporizador del AP se quedaba un 16 % corto
+    /// frente al PIT/TSC del BSP en QEMU TCG, y ese desvío se propaga a
+    /// CLOCK_MONOTONIC de lo que corre en el AP.
+    pub tsc_ultimo_tick: AtomicU64,
 }
 pub const OFF_CRASH_FRAME: usize = 104;
 const _: () = assert!(core::mem::offset_of!(PerCpu, crash_frame) == OFF_CRASH_FRAME);
@@ -78,6 +86,7 @@ impl PerCpu {
             preempt_ok: AtomicBool::new(false),
             instalado: AtomicBool::new(false), en_syscall: AtomicBool::new(false),
             saliente: AtomicU64::new(0),
+            tsc_ultimo_tick: AtomicU64::new(0),
             crash_frame: [0; 20],
         }
     }
@@ -205,7 +214,7 @@ pub fn cr3_en_otra_cpu(cr3: u64) -> bool {
     for i in 0..MAX_CPUS {
         if i == yo { continue; }
         let b = por_indice(i);
-        if b.instalado.load(Ordering::Relaxed) && b.cr3_actual.load(Ordering::Relaxed) == cr3 { return true; }
+        if b.instalado.load(Ordering::Relaxed) && b.cr3_actual.load(Ordering::SeqCst) == cr3 { return true; }
     }
     false
 }

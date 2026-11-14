@@ -105,7 +105,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     println!("mkfs.fat 4.2 (2021-01-31)");
     let vbr = create_fat32_vbr(label);
 
-    if let Ok(mut f) = File::open(target, O_WRONLY | O_CREAT | O_TRUNC) {
+    if let Ok(f) = File::open(target, O_WRONLY | O_CREAT | O_TRUNC) {
         let _ = f.write(&vbr);
         println!("{}: successfully formatted as FAT32 (label '{}', 131072 sectors)", target, label);
         0

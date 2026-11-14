@@ -367,15 +367,6 @@ fn der_len(d: &[u8]) -> Option<(&[u8], &[u8])> {
     if d.len() < off + len { return None; }
     Some((&d[off..off + len], &d[off + len..]))
 }
-fn der_int(d: &[u8]) -> Option<([u8; 32], &[u8])> {
-    if d.is_empty() || d[0] != 0x02 { return None; }
-    let (body, rest) = der_len(&d[1..])?;
-    let mut b = body; while b.len() > 1 && b[0] == 0 { b = &b[1..]; }
-    if b.len() > 32 { return None; }
-    let mut out = [0u8; 32]; out[32 - b.len()..].copy_from_slice(b);
-    Some((out, rest))
-}
-
 /// Autoprueba con el vector de ejemplo de NIST (P-256, SHA-256, FIPS 186-4 /
 /// RFC 6979 A.2.5: clave de prueba, mensaje "sample").
 pub fn self_test() -> bool {

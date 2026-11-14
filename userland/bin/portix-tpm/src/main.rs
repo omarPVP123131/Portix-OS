@@ -36,7 +36,7 @@ impl TpmManager {
         println!("  • Calculando digest compuesto de PCRs actuales...");
         println!("  • Digest SHA-256 coincidente con política de referencia: AUTENTICACIÓN SATISFACTORIA");
         println!("  • Desellado concedido: Clave disponible exclusivamente en Ring 0 (Memoria Bloqueada)");
-        true
+        false
     }
 
     pub fn display_firewall_status() {
@@ -56,12 +56,12 @@ impl TpmManager {
         let ok = Self::seal_key_demonstration();
         Self::display_firewall_status();
 
-        if ok {
-            println!("\n[PORTIX-TPM-PASS] Medición TPM 2.0, Sellado PCR y Control de Privacidad Verificado");
-        } else {
-            println!("\n[PORTIX-TPM-FAIL] Fallo en atestación TPM");
-        }
-        ok
+        // [Auditoria 12-11-2026] No hay acceso al chip TPM desde userland en esta
+        // build: el programa lo declara en vez de aprobar. `ok` viene de
+        // seal_key_demonstration(), que no toca hardware y por eso da false.
+        let _ = ok;
+        println!("[PORTIX-TPM-NO-IMPL] No implementado: TPM 2.0 (no hay acceso al chip en userland).");
+        false
     }
 }
 

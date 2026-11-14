@@ -86,12 +86,15 @@ class Inventario(unittest.TestCase):
 
     # ── controles negativos: la comprobación puede fallar ───────────────
     def test_control_negativo_cifra_alterada(self):
-        alterado = self.doc.replace("| Linux **traducidas** por Portix | **141** |",
-                                    "| Linux **traducidas** por Portix | **140** |")
-        self.assertNotEqual(alterado, self.doc, "el control no encontró la fila que debía alterar")
+        real = len(self.inv["linux"]["traducidas"])
+        falso = real - 1
+        alterado, sustituciones = re.subn(
+            r"(\| Linux \*\*traducidas\*\* por Portix \| \*\*)\d+(\*\* \|)",
+            rf"\g<1>{falso}\g<2>", self.doc, count=1)
+        self.assertEqual(sustituciones, 1, "el control no encontró la fila que debía alterar")
         filas = re.findall(r"\| Linux \*\*traducidas\*\* por Portix \| \*\*(\d+)\*\* \|", alterado)
-        self.assertEqual(filas, ["140"])
-        self.assertNotEqual(int(filas[0]), len(self.inv["linux"]["traducidas"]))
+        self.assertEqual(filas, [str(falso)])
+        self.assertNotEqual(int(filas[0]), real)
 
     def test_control_negativo_numero_inventado(self):
         # un número que no existe en Linux no puede colarse en las listas

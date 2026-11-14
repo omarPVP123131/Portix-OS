@@ -7,6 +7,8 @@ extern crate alloc;
 
 mod font;
 mod store;
+#[path = "../../portix-wl/src/real.rs"]
+mod wayland;
 use store::{Store, StoreHit};
 
 // ── State for Interactive Calculator ─────────────────────────────────────────
@@ -1267,9 +1269,24 @@ fn draw_cursor(fb: &Framebuffer, mx: usize, my: usize) {
     }
 }
 
+fn argument_present(argc: i32, argv: *const *const u8, expected: &[u8]) -> bool {
+    if argc <= 1 || argv.is_null() { return false; }
+    for i in 1..argc as usize {
+        let arg = unsafe { *argv.add(i) };
+        if arg.is_null() { continue; }
+        let mut len = 0usize;
+        while len < 256 && unsafe { *arg.add(len) } != 0 { len += 1; }
+        if len == expected.len() {
+            let bytes = unsafe { core::slice::from_raw_parts(arg, len) };
+            if bytes == expected { return true; }
+        }
+    }
+    false
+}
+
 // ── Main Entry Point ────────────────────────────────────────────────────────
 #[no_mangle]
-pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const u8) -> i32 {
+pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
     let pid = getpid();
     println!("==========================================================");
     println!(" [PORTIX-WM] Iniciando Servidor de Ventanas Interactivo   ");
@@ -1286,6 +1303,43 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     println!("[PORTIX-WM] Framebuffer mapeado: {}x{}x{} pitch={} (modo real via SYS_FB_INFO)", fb.width, fb.height, fb.bpp, fb.pitch);
 
+    let mut wayland = match wayland::WaylandServer::new() {
+        Ok(server) => Some(server),
+        Err(e) => {
+            println!("[T006-WM-FAIL] socket Wayland rc={}", e);
+            None
+        }
+    };
+    let mut wayland_child = -1i32;
+    let launch_simple = argument_present(argc, argv, b"--wayland-client");
+    let launch_terminal = argument_present(argc, argv, b"--wayland-terminal");
+    let launch_gtk4 = argument_present(argc, argv, b"--wayland-gtk4");
+    if launch_simple || launch_terminal || launch_gtk4 {
+        if let Some(server) = wayland.as_ref() {
+            let launched = if launch_terminal {
+                server.launch_debian_terminal()
+            } else if launch_gtk4 {
+                server.launch_gtk4()
+            } else {
+                server.launch_debian_client()
+            };
+            match launched {
+                Ok(pid) => {
+                    wayland_child = pid;
+                    let nombre = if launch_terminal {
+                        "weston-terminal"
+                    } else if launch_gtk4 {
+                        "gtk4-widget-factory"
+                    } else {
+                        "weston-simple-shm"
+                    };
+                    println!("[T006-WM-CLIENT] Debian {} pid={}", nombre, pid);
+                }
+                Err(e) => println!("[T006-WM-FAIL] fork cliente rc={}", e),
+            }
+        }
+    }
+
     let has_client = portix_rt::File::open("/tmp/wm/client.win", portix_rt::O_RDONLY).is_ok();
     let mut wins = [
         Window::new(1, 60, 45, 460, 310, "Monitor del Sistema (Ring 3)", false, 1),
@@ -1298,7 +1352,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Window::new(8, 520, 50, 480, 340, "Pila Grafica Vulkan 1.3 (Venus 3D)", true, 3),
         Window::new(9, 20, 60, 470, 340, "Portix-Store (pkg real: HTTPS + SHA-256)", true, 4),
         Window::new(10, 500, 60, 480, 320, "Centro de Control de Hardware", true, 4),
+        Window::new(11, 340, 190, 254, 282, "Cliente Wayland (wl_shm)", true, 1),
     ];
+    wins[10].visible = false;
     wins[3].visible = has_client;
     if has_client {
         println!("[PORTIX-WM] Ventana de cliente externo detectada y compuesta en Ring 3.");
@@ -1321,6 +1377,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let win = &wins[i];
         if win.workspace == current_workspace {
             win.draw(&fb, &calc, &term, &store);
+            if win.id == 11 && win.visible {
+                if let Some(server) = wayland.as_ref() {
+                    server.composite_at(&fb, win.x + 2, win.y + 30);
+                }
+            }
         }
     }
     draw_taskbar(&fb, &wins, start_menu_open, current_workspace, tiling_mode);
@@ -1336,6 +1397,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let mut prev_lbtn = false;
     let mut prev_rbtn = false;
     let mut z_counter: usize = wins.len() + 1;
+    let mut wayland_had_frame = false;
+    let mut wayland_pass_pending = false;
     // [FRENTE B-3] La sesion se cierra tras IDLE_EXIT_MS reales sin entrada
     // (CLOCK_MONOTONIC), no tras N vueltas de bucle: asi un operador (o la
     // suite por serial) tiene tiempo real para interactuar con Portix-Store.
@@ -1348,18 +1411,44 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let mut last_input_ms = mono_ms();
 
     loop {
-                let mut user_active = false;
+        let mut user_active = false;
         let mut needs_redraw = false;
+
+        if let Some(server) = wayland.as_mut() {
+            match server.poll(&fb) {
+                Ok(changed) => { if changed { needs_redraw = true; } }
+                Err(e) => {
+                    println!("[T006-WM-FAIL] protocolo Wayland rc={}", e);
+                    needs_redraw = true;
+                }
+            }
+        }
+        let wayland_frame_now = wayland.as_ref().map(|s| s.has_frame()).unwrap_or(false);
+        if wayland_frame_now != wayland_had_frame {
+            wayland_had_frame = wayland_frame_now;
+            wins[10].visible = wayland_frame_now;
+            if wayland_frame_now {
+                z_counter += 1;
+                wins[10].z = z_counter;
+                for w in wins.iter_mut() { w.active = false; }
+                wins[10].active = true;
+                wayland_pass_pending = true;
+            }
+            needs_redraw = true;
+        }
+
+        let wayland_focused = wins[10].active && wins[10].visible && wins[10].workspace == current_workspace;
+        if let Some(server) = wayland.as_mut() {
+            if let Err(e) = server.set_keyboard_focus(wayland_focused) {
+                println!("[T006-WM-FAIL] foco Wayland rc={}", e);
+            }
+        }
 
         // 1. Process Keyboard input
         if let Some(ch) = poll_key() {
             user_active = true;
-            if ch == 'q' || ch == 'Q' || ch == '\x1B' {
-                break;
-            }
-
             if ch == '\t' {
-                // Ciclar foco de ventana en el workspace activo
+                // Tab siempre pertenece al WM: permite dejar el foco Wayland y salir con q.
                 let mut first_vis = None;
                 let mut found_active = false;
                 let mut next_active = None;
@@ -1381,61 +1470,72 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
                     }
                     needs_redraw = true;
                 }
-            }
-
-            // Teclado hacia Portix-Store (ventana 9) cuando esta visible y activa
-            if wins[8].active && wins[8].visible && wins[8].workspace == current_workspace {
-                if ch == 'u' { store.update(); needs_redraw = true; }
-                else if let Some(d) = ch.to_digit(10) { if d >= 1 { store.toggle((d - 1) as usize); needs_redraw = true; } }
-            }
-            // Keyboard input directed to active terminal window (Window id 2)
-            if wins[1].active && wins[1].visible && wins[1].workspace == current_workspace {
-                match ch {
-                    '\r' | '\n' => {
-                        let mut cmd_buf = [0u8; 48];
-                        let len = term.input_len;
-                        cmd_buf[..len].copy_from_slice(&term.input_buf[..len]);
-                        term.input_len = 0;
-                        if let Ok(cmd_str) = core::str::from_utf8(&cmd_buf[..len]) {
-                            let tr = cmd_str.trim();
-                            if tr == "tile" || tr == "tiling" {
-                                tiling_mode = !tiling_mode;
-                                if tiling_mode {
-                                    apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
-                                } else {
-                                    for w in wins.iter_mut() { w.restore_floating(); }
+            } else if wayland_focused {
+                if let Some(server) = wayland.as_mut() {
+                    match server.key_char(ch) {
+                        Ok(true) => needs_redraw = true,
+                        Ok(false) => {}
+                        Err(e) => println!("[T006-WM-FAIL] tecla Wayland rc={}", e),
+                    }
+                }
+            } else {
+                if ch == 'q' || ch == 'Q' || ch == '\x1B' {
+                    break;
+                }
+                // Teclado hacia Portix-Store (ventana 9) cuando esta visible y activa
+                if wins[8].active && wins[8].visible && wins[8].workspace == current_workspace {
+                    if ch == 'u' { store.update(); needs_redraw = true; }
+                    else if let Some(d) = ch.to_digit(10) { if d >= 1 { store.toggle((d - 1) as usize); needs_redraw = true; } }
+                }
+                // Keyboard input directed to active terminal window (Window id 2)
+                if wins[1].active && wins[1].visible && wins[1].workspace == current_workspace {
+                    match ch {
+                        '\r' | '\n' => {
+                            let mut cmd_buf = [0u8; 48];
+                            let len = term.input_len;
+                            cmd_buf[..len].copy_from_slice(&term.input_buf[..len]);
+                            term.input_len = 0;
+                            if let Ok(cmd_str) = core::str::from_utf8(&cmd_buf[..len]) {
+                                let tr = cmd_str.trim();
+                                if tr == "tile" || tr == "tiling" {
+                                    tiling_mode = !tiling_mode;
+                                    if tiling_mode {
+                                        apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height);
+                                    } else {
+                                        for w in wins.iter_mut() { w.restore_floating(); }
+                                    }
+                                } else if tr == "ws 1" {
+                                    current_workspace = 1;
+                                    if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
+                                } else if tr == "ws 2" {
+                                    current_workspace = 2;
+                                    if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
+                                } else if tr == "ws 3" {
+                                    current_workspace = 3;
+                                    if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
+                                } else if tr == "ws 4" {
+                                    current_workspace = 4;
+                                    if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
                                 }
-                            } else if tr == "ws 1" {
-                                current_workspace = 1;
-                                if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
-                            } else if tr == "ws 2" {
-                                current_workspace = 2;
-                                if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
-                            } else if tr == "ws 3" {
-                                current_workspace = 3;
-                                if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
-                            } else if tr == "ws 4" {
-                                current_workspace = 4;
-                                if tiling_mode { apply_tiling_layout(&mut wins, current_workspace, fb.width, fb.height); }
+                                term.execute_command(cmd_str);
                             }
-                            term.execute_command(cmd_str);
-                        }
-                        needs_redraw = true;
-                    }
-                    '\x08' => {
-                        if term.input_len > 0 {
-                            term.input_len -= 1;
                             needs_redraw = true;
                         }
-                    }
-                    _ if ch >= ' ' && ch <= '~' => {
-                        if term.input_len < 47 {
-                            term.input_buf[term.input_len] = ch as u8;
-                            term.input_len += 1;
-                            needs_redraw = true;
+                        '\x08' => {
+                            if term.input_len > 0 {
+                                term.input_len -= 1;
+                                needs_redraw = true;
+                            }
                         }
+                        _ if ch >= ' ' && ch <= '~' => {
+                            if term.input_len < 47 {
+                                term.input_buf[term.input_len] = ch as u8;
+                                term.input_len += 1;
+                                needs_redraw = true;
+                            }
+                        }
+                        _ => {}
                     }
-                    _ => {}
                 }
             }
         }
@@ -1446,6 +1546,24 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let my = (mouse.y as usize).min(fb.height.saturating_sub(1));
             let lbtn = mouse.buttons & 0x01 != 0;
             let lclick = lbtn && !prev_lbtn;
+            let mut wayland_consumed = false;
+            if (mx != prev_mx || my != prev_my || lbtn != prev_lbtn) &&
+                    wins[10].visible && wins[10].workspace == current_workspace {
+                let x0 = wins[10].x + 2;
+                let y0 = wins[10].y + 30;
+                if let Some(server) = wayland.as_mut() {
+                    match server.pointer_input(mx as i32, my as i32, x0 as i32, y0 as i32, lbtn, true) {
+                        Ok(consumed) => wayland_consumed = consumed,
+                        Err(e) => println!("[T006-WM-FAIL] puntero Wayland rc={}", e),
+                    }
+                }
+            }
+            if wayland_consumed && lclick {
+                for (idx, w) in wins.iter_mut().enumerate() { w.active = idx == 10; }
+                z_counter += 1;
+                wins[10].z = z_counter;
+                needs_redraw = true;
+            }
             if lclick { println!("[WM-CLICK] x={} y={} ws={}", mx, my, current_workspace); }
             // Boton derecho: informa la posicion real del puntero (sin accion en el escritorio).
             let rbtn = mouse.buttons & 0x02 != 0;
@@ -1461,7 +1579,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let bar_y = fb.height - bar_h - 4;
             let bar_x = 8;
             let bar_w = fb.width - 16;
-            if lclick && my >= bar_y {
+            if lclick && !wayland_consumed && my >= bar_y {
                 // Click on Start Button
                 if mx >= bar_x + 8 && mx <= bar_x + 118 {
                     start_menu_open = !start_menu_open;
@@ -1517,7 +1635,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             }
 
             // B. Check Start Menu Item Clicks
-            if lclick && start_menu_open {
+            if lclick && !wayland_consumed && start_menu_open {
                 let sm_w = 260;
                 let sm_h = 320;
                 let sm_x = 16;
@@ -1566,7 +1684,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             }
 
             // C. Check Desktop Icon Clicks
-            if lclick && !start_menu_open && mx >= 16 && mx <= 92 && my >= 32 && my < 32 + 6 * 68 {
+            if lclick && !wayland_consumed && !start_menu_open && mx >= 16 && mx <= 92 && my >= 32 && my < 32 + 6 * 68 {
                 let icon_idx = (my - 32) / 68;
                 let target_win = match icon_idx {
                     0 => Some(1), // Terminal
@@ -1594,7 +1712,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let mut clicked_win_idx = None;
             let mut need_tiling_recalc = false;
             // Z-order: sólo la ventana visible más alta bajo el puntero recibe el clic.
-            let top_hit = if lclick { top_window_at(&wins, current_workspace, mx, my) } else { None };
+            let top_hit = if lclick && !wayland_consumed { top_window_at(&wins, current_workspace, mx, my) } else { None };
 
             for (w_idx, win) in wins.iter_mut().enumerate() {
                 if !win.visible || win.workspace != current_workspace { continue; }
@@ -1767,7 +1885,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
                 } else if idle_ticks == 20 {
                     wins[3].client_counter += 1;
                     needs_redraw = true;
-                } else if idle_ticks >= 60 && mono_ms().wrapping_sub(last_input_ms) >= IDLE_EXIT_MS {
+                // Los clientes interactivos permanecen abiertos también mientras
+                // cargan, antes de aceptar su conexión; simple-shm conserva el
+                // cierre por inactividad usado por la regresión de una pasada.
+                } else if idle_ticks >= 60 && !((launch_terminal || launch_gtk4) && wayland_child > 0) &&
+                        mono_ms().wrapping_sub(last_input_ms) >= IDLE_EXIT_MS {
                     break;
                 }
             } else {
@@ -1783,6 +1905,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
                     let win = &wins[i];
                     if win.workspace == current_workspace {
                         win.draw(&fb, &calc, &term, &store);
+                        if win.id == 11 && win.visible {
+                            if let Some(server) = wayland.as_ref() {
+                                if server.composite_at(&fb, win.x + 2, win.y + 30) && wayland_pass_pending {
+                                    println!("[T006-WM-PASS] frame wl_shm real compuesto en ventana de portix-wm");
+                                    wayland_pass_pending = false;
+                                }
+                            }
+                        }
                     }
                 }
                 draw_start_menu(&fb, start_menu_open);
@@ -1798,6 +1928,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         yield_now();
     }
 
+    if let Some(server) = wayland.as_ref() {
+        println!("[T006-INPUT] teclas_enviadas={} botones_enviados={}", server.keys_sent(), server.buttons_sent());
+    }
+    if wayland_child > 0 {
+        let status = wayland::stop_child(wayland_child);
+        println!("[T006-WM-CLIENT] finalizado status={}", status);
+    }
+    if let Some(server) = wayland.as_mut() { server.shutdown(); }
     println!("[PORTIX-WM] Sesion grafica finalizada con exito.");
     0
 }

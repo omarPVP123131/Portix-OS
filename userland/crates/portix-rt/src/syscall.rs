@@ -1,6 +1,11 @@
 use core::arch::asm;
 
 pub const SYS_EXIT:   u64 = 0;
+/// [T-048] `exit_group` (ABI Linux x86-64: 231). `SYS_EXIT` termina SÓLO el hilo
+/// llamador; éste termina todos los hilos del grupo. Un proceso que sale por
+/// `SYS_EXIT` deja el resto del grupo vivo y su padre puede no recibir nunca el
+/// cambio de estado que `waitpid` espera.
+pub const SYS_EXIT_GROUP: u64 = 231;
 pub const SYS_WRITE:  u64 = 1;
 pub const SYS_GETPID: u64 = 2;
 pub const SYS_YIELD:  u64 = 3;
@@ -1087,6 +1092,15 @@ macro_rules! syscall {
 
 pub fn sys_exit(code: i32) -> ! {
     unsafe { syscall!(SYS_EXIT, code as u64); }
+    loop { unsafe { asm!("hlt", options(nostack)); } }
+}
+
+/// [T-048] Salida de TODO el grupo de procesos, como `exit()`/`_exit()` de Linux.
+/// Es la salida correcta para un proceso recién creado con `fork()`: con
+/// `sys_exit` sólo moría el hilo llamador y el resto del grupo quedaba vivo, de
+/// modo que el padre podía no ver nunca la terminación que `waitpid` aguarda.
+pub fn sys_exit_group(code: i32) -> ! {
+    unsafe { syscall!(SYS_EXIT_GROUP, code as u64); }
     loop { unsafe { asm!("hlt", options(nostack)); } }
 }
 

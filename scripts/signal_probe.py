@@ -22,7 +22,12 @@ if not ok:
 r.send_command("")
 idx = r.get_log_len()
 r.send_command("run test_posix")
-finished, log = r.wait_for_pattern("ALL POSIX TESTS COMPLETED SUCCESSFULLY", start_idx=idx, timeout=420.0)
+# [RECERT 12-11-2026] El plazo fijo de 420 s solo alcanzaba el ~0,85 % de la
+# suite en esta maquina (39 KB de 4,5 MB) y la sonda declaraba "no completada"
+# sin que hubiera fallo alguno. Se hace configurable y generoso; el valor por
+# defecto anterior queda como minimo, no como techo.
+_plazo = max(420.0, float(os.environ.get("PORTIX_POSIX_TIMEOUT", "1800")))
+finished, log = r.wait_for_pattern("ALL POSIX TESTS COMPLETED SUCCESSFULLY", start_idx=idx, timeout=_plazo)
 open("build/posix_full_log.txt", "w").write(log)
 print("[PROBE] suite completada:", finished, "| bytes:", len(log))
 

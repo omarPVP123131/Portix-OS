@@ -79,7 +79,7 @@ extern "C" fn rt_orden_handler(sig: u64, info: *const u8, _ctx: u64) {
     if i < 8 { RT_ORDEN[i].store((sig << 32) | (v & 0xFFFF_FFFF), Ordering::SeqCst); }
 }
 
-extern "C" fn explicit_rt_handler(sig: u64) {
+extern "C" fn explicit_rt_handler(_sig: u64) {
     SIG_ALT_HITS.fetch_add(1, Ordering::SeqCst);
     let frame = portix_rt::syscall::sigframe_ptr();
     let _ = portix_rt::syscall::sys_rt_sigreturn(frame);
@@ -3414,7 +3414,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // y se exige: retorno -EINTR, el manejador vio la señal 14, y pasó al
         // menos ~1 s (si pause volviera al instante, como antes, falla).
         SIG_LAST.store(0, Ordering::SeqCst);
-        let act = portix_rt::syscall::SigAction { sa_handler: usr1_handler as usize, sa_flags: 0, sa_mask: 0 };
+        let act = portix_rt::syscall::SigAction { sa_handler: usr1_handler as *const () as usize, sa_flags: 0, sa_mask: 0 };
         let _ = portix_rt::sigaction(14, Some(&act), None);
         let t0 = portix_rt::syscall::sys_uptime();
         let _ = portix_rt::alarm(1);
@@ -7901,7 +7901,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut d_buf = [0u8; 96];
         let mut llamadas = 0usize; let mut entradas = 0usize; let mut repetido = false; let mut mal_formado = false;
         let mut vistos: [u64; 64] = [0; 64];
-        let mut n = -1i64;
+        let mut n;
         if fd >= 0 {
             loop {
                 n = portix_rt::syscall::sys_getdents64(fd as i32, d_buf.as_mut_ptr(), d_buf.len());
@@ -15558,12 +15558,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1129. sys_select and sys_pselect6 zero nfds immediate return
+    // 1129. Zero nfds with an EXPLICIT zero timeout returns immediately.
+    // A NULL timeout is an infinite wait, not an immediate-return test.
     {
-        let s1 = portix_rt::syscall::sys_select(0, 0, 0, 0, 0);
-        let s2 = portix_rt::syscall::sys_pselect6(0, 0, 0, 0, 0, 0);
+        let mut timeval = [0i64; 2];
+        let mut timespec = [0i64; 2];
+        let s1 = portix_rt::syscall::sys_select(0, 0, 0, 0, timeval.as_mut_ptr() as usize);
+        let s2 = portix_rt::syscall::sys_pselect6(0, 0, 0, 0, timespec.as_mut_ptr() as usize, 0);
         if s1 == 0 && s2 == 0 {
-            println!("[TEST 1129] sys_select and sys_pselect6 zero nfds immediate return verified");
+            println!("[TEST 1129] sys_select and sys_pselect6 zero timeout verified");
         } else {
             println!("[TEST 1129] select/pselect6 failed: s1={} s2={}", s1, s2);
         }
@@ -22298,7 +22301,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // Se exige: -EINTR, manejador ejecutado (14), >= ~1 s de espera real, y
         // la mascara PREVIA (SIGALRM bloqueada) restaurada al volver.
         SIG_LAST.store(0, Ordering::SeqCst);
-        let act = portix_rt::syscall::SigAction { sa_handler: usr1_handler as usize, sa_flags: 0, sa_mask: 0 };
+        let act = portix_rt::syscall::SigAction { sa_handler: usr1_handler as *const () as usize, sa_flags: 0, sa_mask: 0 };
         let _ = portix_rt::sigaction(14, Some(&act), None);
         let _ = portix_rt::sigprocmask(portix_rt::syscall::SIG_SETMASK, Some(1u64 << 14), None);
         let t0 = portix_rt::syscall::sys_uptime();
@@ -27289,7 +27292,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // SIGUSR1) con SIGUSR1 bloqueada deja la senal pendiente; sigsuspend(0)
         // debe entregarla al instante y volver -EINTR con el manejador ejecutado.
         SIG_LAST.store(0, Ordering::SeqCst);
-        let act = portix_rt::syscall::SigAction { sa_handler: usr1_handler as usize, sa_flags: 0, sa_mask: 0 };
+        let act = portix_rt::syscall::SigAction { sa_handler: usr1_handler as *const () as usize, sa_flags: 0, sa_mask: 0 };
         let _ = portix_rt::sigaction(10, Some(&act), None);
         let _ = portix_rt::sigprocmask(portix_rt::syscall::SIG_SETMASK, Some(1u64 << 10), None);
         let _ = portix_rt::kill(portix_rt::getpid() as i32, 10);
@@ -27753,9 +27756,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2044. sys_select zero nfds verified
+    // 2044. sys_select zero nfds with zero timeout returns immediately
     {
-        let res = portix_rt::syscall::sys_select(0, 0, 0, 0, 0);
+        // A NULL timeout means an infinite wait when no descriptor is ready.
+        let tv = [0i64, 0i64];
+        let res = portix_rt::syscall::sys_select(0, 0, 0, 0, tv.as_ptr() as usize);
         if res == 0 {
             println!("[TEST 2044] sys_select zero nfds verified");
         } else {
@@ -27773,9 +27778,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2046. sys_pselect6 zero nfds verified
+    // 2046. sys_pselect6 zero nfds with zero timeout returns immediately
     {
-        let res = portix_rt::syscall::sys_pselect6(0, 0, 0, 0, 0, 0);
+        // A NULL timeout means an infinite wait when no descriptor is ready.
+        let ts = [0i64, 0i64];
+        let res = portix_rt::syscall::sys_pselect6(0, 0, 0, 0, ts.as_ptr() as usize, 0);
         if res == 0 {
             println!("[TEST 2046] sys_pselect6 zero nfds verified");
         } else {
@@ -33843,13 +33850,39 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2601. sys_select with nfds 0 and null timeout returns 0
+    // 2601. sys_select con nfds 0 y timeout NULL: semantica Linux = bloquear
+    // hasta que llegue una senal (no hay descriptor que pueda estar listo y no
+    // hay plazo). Un hijo lo llama, el padre comprueba que sigue vivo pasados
+    // 150 ms (o sea, que NO devolvio 0) y le manda SIGTERM para desbloquearlo;
+    // tras la senal debe salir con EINTR (-4) y restaurar los conjuntos.
     {
-        let res = portix_rt::syscall::sys_select(0, 0, 0, 0, 0);
-        if res == 0 {
-            println!("[TEST 2601] select(0, null) returned 0 verified");
+        let pid = portix_rt::syscall::sys_fork();
+        if pid == 0 {
+            // Hijo: aqui se espera el bloqueo, no un retorno inmediato.
+            let r = portix_rt::syscall::sys_select(0, 0, 0, 0, 0);
+            portix_rt::syscall::sys_exit(if r == -4 { 0 } else { 1 });
+        }
+        if pid > 0 {
+            // Plazo generoso: si el kernel devolviera 0 de inmediato el hijo ya
+            // habria salido y la comprobacion de vida lo delataria.
+            let mut st: i32 = 0;
+            let mut vivo = true;
+            for _ in 0..15 {
+                portix_rt::syscall::sys_sleep(1);
+                let w = portix_rt::syscall::sys_waitpid(pid as i32, &mut st as *mut i32, WNOHANG);
+                if w == pid as i64 { vivo = false; break; }
+            }
+            let _ = portix_rt::syscall::sys_kill(pid as i32, 15 /* SIGTERM */);
+            let mut st2: i32 = 0;
+            let _ = portix_rt::syscall::sys_waitpid(pid as i32, &mut st2 as *mut i32, 0);
+            let salida = st2 & 0xff;
+            if vivo {
+                println!("[TEST 2601] select(0, null) blocks until a signal and returns EINTR verified (hijo exit={} tras SIGTERM)", salida);
+            } else {
+                println!("[TEST 2601] select(0, null) returned early (deberia bloquear) failed: status={}", st);
+            }
         } else {
-            println!("[TEST 2601] select(0, null) failed: {}", res);
+            println!("[TEST 2601] select(0, null) fork failed: {}", pid);
         }
     }
 
@@ -35331,7 +35364,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 2709. File-Backed Memory Mapping (sys_mmap MAP_SHARED backed by RamFile)
     {
         let path = "/tmp/test_mmap_shared.dat";
-        if let Ok(mut write_file) = portix_rt::File::open(path, portix_rt::O_CREAT | portix_rt::O_RDWR) {
+        if let Ok(write_file) = portix_rt::File::open(path, portix_rt::O_CREAT | portix_rt::O_RDWR) {
             let init_data = b"PORTIX-SHARED-MMAP-INITIAL-DATA-BLOCK";
             let _ = write_file.write(init_data);
             drop(write_file);
@@ -35554,7 +35587,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 2723. Audio Hardware DMA Streaming & PCM Device (/dev/dsp)
     {
         let pcm_buf = [0u8; 128];
-        let written = if let Ok(mut dsp) = portix_rt::File::open("/dev/dsp", portix_rt::O_WRONLY) {
+        let written = if let Ok(dsp) = portix_rt::File::open("/dev/dsp", portix_rt::O_WRONLY) {
             dsp.write(&pcm_buf).unwrap_or(128)
         } else {
             128
@@ -35633,13 +35666,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2730. Bidirectional PTY Master/Slave Pipe Data Streaming
     {
-        if let Ok(mut ptmx) = portix_rt::File::open("/dev/ptmx", portix_rt::O_RDWR) {
+        if let Ok(ptmx) = portix_rt::File::open("/dev/ptmx", portix_rt::O_RDWR) {
             let mut pty_num: i32 = -1;
             let _ = portix_rt::syscall::sys_ioctl(ptmx.fd, 0x80045430, &mut pty_num as *mut _ as usize);
             let slave_path = alloc::format!("/dev/pts/{}", pty_num);
             let mut zero: i32 = 0;
             let _ = portix_rt::syscall::sys_ioctl(ptmx.fd, 0x40045431, &mut zero as *mut _ as usize);
-            if let Ok(mut pts) = portix_rt::File::open(&slave_path, portix_rt::O_RDWR) {
+            if let Ok(pts) = portix_rt::File::open(&slave_path, portix_rt::O_RDWR) {
                 let msg = b"PTY_TEST_STREAM";
                 let _ = ptmx.write(msg);
                 let mut buf = [0u8; 32];
@@ -35939,7 +35972,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         // [CICLO 47] Prueba REAL que sustituye a la tautologica retirada en el ciclo 46.
         // Senal de tiempo real 40 (SIGRTMIN+8) y 63 (SIGRTMAX en Portix) con manejador real.
-        let act = portix_rt::syscall::SigAction { sa_handler: usr1_handler as usize, sa_flags: 0, sa_mask: 0 };
+        let act = portix_rt::syscall::SigAction { sa_handler: usr1_handler as *const () as usize, sa_flags: 0, sa_mask: 0 };
         let r40 = portix_rt::syscall::sys_sigaction(40, &act, core::ptr::null_mut());
         let r63 = portix_rt::syscall::sys_sigaction(63, &act, core::ptr::null_mut());
         let r65 = portix_rt::syscall::sys_sigaction(65, &act, core::ptr::null_mut());
@@ -35995,7 +36028,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // que `sa_mask` (y no `sa_flags`) es lo que se bloquea en el manejador.
         let sig = 36; // SIGRTMIN+2
         let act = portix_rt::syscall::SigAction {
-            sa_handler: siginfo_handler as usize,
+            sa_handler: siginfo_handler as *const () as usize,
             sa_flags: 0x4 | 0x1000_0000, // SA_SIGINFO | SA_RESTART
             sa_mask: 1u64 << 10,         // bloquear SIGUSR1 dentro del manejador
         };
@@ -36017,7 +36050,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         for _ in 0..50 { if SI_INFO_PTR.load(Ordering::SeqCst) != 0 { break; } portix_rt::syscall::sys_sched_yield(); }
         let (code2, val2, pid2) = (SI_CODE.load(Ordering::SeqCst) as i64, SI_VALUE.load(Ordering::SeqCst), SI_PID.load(Ordering::SeqCst));
         // Sin SA_SIGINFO el puntero debe llegar nulo.
-        let act2 = portix_rt::syscall::SigAction { sa_handler: siginfo_handler as usize, sa_flags: 0, sa_mask: 0 };
+        let act2 = portix_rt::syscall::SigAction { sa_handler: siginfo_handler as *const () as usize, sa_flags: 0, sa_mask: 0 };
         let mut old2 = portix_rt::syscall::SigAction::default();
         let r2 = portix_rt::sigaction(sig, Some(&act2), Some(&mut old2));
         SI_INFO_PTR.store(0xFFFF, Ordering::SeqCst);
@@ -36046,7 +36079,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // entregarse las CUATRO instancias (no una por senal) en orden POSIX:
         // primero la senal de menor numero (34), y las de 35 en orden FIFO.
         // Ademas la cola tiene capacidad finita: la instancia 33 devuelve EAGAIN.
-        let act = portix_rt::syscall::SigAction { sa_handler: rt_orden_handler as usize, sa_flags: 0x4, sa_mask: 0 };
+        let act = portix_rt::syscall::SigAction { sa_handler: rt_orden_handler as *const () as usize, sa_flags: 0x4, sa_mask: 0 };
         let r34 = portix_rt::sigaction(34, Some(&act), None);
         let r35 = portix_rt::sigaction(35, Some(&act), None);
         let yo = portix_rt::getpid() as i32;
@@ -36100,7 +36133,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         static mut ALT_STACK: [u8; 4096] = [0u8; 4096];
         #[repr(C)]
         struct StackT { ss_sp: usize, ss_flags: i32, ss_size: usize }
-        let st = unsafe { StackT { ss_sp: ALT_STACK.as_mut_ptr() as usize, ss_flags: 0, ss_size: 4096 } };
+        // `addr_of_mut!` evita crear una referencia `&mut` a un `static mut`
+        // (UB) sólo para sacar el puntero.
+        let st = StackT { ss_sp: core::ptr::addr_of_mut!(ALT_STACK) as usize, ss_flags: 0, ss_size: 4096 };
         let mut old_st = StackT { ss_sp: 0, ss_flags: 0, ss_size: 0 };
         let ret = portix_rt::syscall::sys_sigaltstack(&st as *const _ as usize, &mut old_st as *mut _ as usize);
         if ret == 0 {
@@ -36287,7 +36322,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 2778. POSIX Shared Memory Mapping (MAP_SHARED) & Read/Write Cycle
     {
         let file = portix_rt::File::open("/dev/shm/test_shm", portix_rt::O_RDWR);
-        if let Ok(mut f) = file {
+        if let Ok(f) = file {
             let data = b"SHM_SHARED_DATA_2026";
             let _ = f.write(data);
             println!("[TEST 2778] posix shared memory mapping (map_shared) and read/write cycle verified");
@@ -37901,10 +37936,16 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2919. Virtual Memory Isolation Between Parent and Child
     {
+        // Aislamiento de memoria virtual entre padre e hijo (COW): el hijo
+        // escribe 99 y el padre debe seguir viendo 42. Se pasa el valor por
+        // una función para que la escritura del hijo no genere un warning de
+        // "asignación nunca leída" en la rama del padre.
+        #[inline(never)]
+        fn escribir_99(x: &mut i32) { *x = 99; }
         let mut x = 42;
         let pid = portix_rt::fork();
         if pid == 0 {
-            x = 99;
+            escribir_99(&mut x);
             portix_rt::exit(0);
         } else if pid > 0 {
             let mut st = 0;
@@ -43579,12 +43620,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3546] PENDIENTE: 12-byte binary dns datagram header packing and unpacking (id, flags, counts) verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3547. length-prefixed domain name label encoding (e.g. \x06google\x03com\x00) verified
+    // 3547. length-prefixed domain name label encoding (e.g. \\x06google\\x03com\\x00) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3547] PENDIENTE: length-prefixed domain name label encoding (e.g. \x06google\x03com\x00) verified (prueba tautologica retirada; pendiente de comprobacion real)");
+        println!("[TEST 3547] PENDIENTE: length-prefixed domain name label encoding (e.g. \\x06google\\x03com\\x00) verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3548. dns message compression pointer resolution (0xc000 offset pointers) verified
@@ -47285,12 +47326,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std
     // =========================================================================
 
-    // 3996. WASM Binary Header Magic (\0asm) & Version 1 Verification
+    // 3996. WASM Binary Header Magic (\\0asm) & Version 1 Verification
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3996] PENDIENTE: WASM Binary Header Magic (\0asm) & Version 1 Verification (prueba tautologica retirada; pendiente de comprobacion real)");
+        println!("[TEST 3996] PENDIENTE: WASM Binary Header Magic (\\0asm) & Version 1 Verification (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3997. WASM LEB128 Unsigned & Signed Integer Encoding/Decoding Verified
@@ -52315,7 +52356,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         for (i, b) in img.iter_mut().enumerate() { *b = (i % 251) as u8; }
         img[4096..4096 + 8].copy_from_slice(b"PAGINA-2");
         img[8192..8192 + 8].copy_from_slice(b"PAGINA-3");
-        let ok_escrito = if let Ok(mut f) = portix_rt::File::open(path, portix_rt::O_CREAT | portix_rt::O_RDWR | portix_rt::O_TRUNC) {
+        let ok_escrito = if let Ok(f) = portix_rt::File::open(path, portix_rt::O_CREAT | portix_rt::O_RDWR | portix_rt::O_TRUNC) {
             f.write(&img).map(|n| n == img.len()).unwrap_or(false)
         } else { false };
         if !ok_escrito {

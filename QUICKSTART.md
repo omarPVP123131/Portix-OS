@@ -1,113 +1,156 @@
-# 🚀 Guía de Inicio Rápido — Portix OS v1.0.0 'Cosmos'
+# Guía de inicio rápido — Portix OS
 
+Esta guía parte de un clon limpio en Debian o Ubuntu. Para otras plataformas consulta [`PREREQUISITES.md`](PREREQUISITES.md).
 
-> **En marcha en menos de 1 minuto.**  
-> Esta guía te enseña a clonar, compilar, probar interactivamente y arrancar Portix OS en tu máquina o en hardware real.
+> Portix es experimental. Las imágenes y pruebas se validan principalmente en QEMU. Graba imágenes en dispositivos físicos únicamente si entiendes los riesgos y has comprobado antes el arranque en una máquina virtual.
 
----
-
-## 📦 1. Prerrequisitos
-
-Para compilar Portix OS necesitas herramientas estándar presentes en cualquier distribución Linux moderna (Ubuntu, Debian, Fedora, Arch Linux) o en macOS / Windows (WSL2):
+## 1. Clonar
 
 ```bash
-# Ubuntu / Debian
+git clone https://github.com/omarPVP123131/Portix-OS.git
+cd Portix-OS
+```
+
+## 2. Instalar herramientas
+
+### Sistema
+
+```bash
 sudo apt-get update
-sudo apt-get install -y nasm qemu-system-x86 python3 python3-pip
-
-# Arch Linux
-sudo pacman -S nasm qemu-system-x86 python
-
-# macOS (Homebrew)
-brew install nasm qemu python
+sudo apt-get install -y \
+  git curl build-essential \
+  nasm qemu-system-x86 qemu-utils binutils xorriso \
+  mtools dosfstools ovmf e2fsprogs openssl \
+  python3 python3-venv python3-pip
 ```
 
-Asegúrate de contar con el compilador Rust en canal **nightly** con el target bare-metal instalado:
+### Rust
+
+Portix usa targets JSON y `build-std`; necesita nightly y el código fuente de Rust:
+
 ```bash
-rustup toolchain install nightly
-rustup target add x86_64-unknown-none --toolchain nightly
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+source "$HOME/.cargo/env"
+rustup toolchain install nightly --profile minimal --component rust-src,rustfmt
+rustup default nightly
 ```
 
----
+No es necesario añadir `x86_64-unknown-none` para el flujo normal.
 
-## 🔨 2. Compilación del Sistema (Sin Lanzar QEMU)
+### Python
 
-Para compilar el cargador BIOS MBR, el loader UEFI `BOOTX64.EFI`, el kernel en Rust puro (`no_std`) y empaquetar las imágenes booteables:
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install --upgrade pip
+python3 -m pip install -r requirements-dev.txt
+```
+
+El pin de `setuptools` mantiene compatibilidad con versiones de `fs` que todavía importan `pkg_resources`.
+
+## 3. Validar el clon antes de compilar
+
+```bash
+python3 scripts/build.py --help
+python3 scripts/check_repo.py
+```
+
+El primer comando solo muestra ayuda. El segundo ejecuta comprobaciones de anfitrión y no necesita Rust, QEMU ni imágenes generadas.
+
+## 4. Construir
+
+### Build de desarrollo
+
+Omite ISO, VDI y VMDK, pero genera las imágenes raw BIOS y UEFI:
+
+```bash
+python3 scripts/build.py --no-run --no-vm --no-iso
+```
+
+### Build completo
 
 ```bash
 python3 scripts/build.py --no-run
 ```
 
-Todos los artefactos terminados se generan limpiamente en el directorio **`build/dist/`**:
-- `portix-dual.img` (Imagen híbrida BIOS + UEFI)
-- `portix-uefi.iso` (Imagen ISO El Torito estándar)
-- `portix.vmdk` (Disco virtual compatible con VMware / VirtualBox)
+Los artefactos se escriben en `build/dist/`. El directorio `build/` es generado y no debe versionarse. Según el modo elegido encontrarás:
 
----
+- `portix.img`: imagen raw BIOS con particiones de arranque y raíz.
+- `portix-uefi.img`: disco GPT con ESP para UEFI.
+- `portix-dual.img`: imagen BIOS usada por el modo `dual`.
+- `portix.iso`: ISO, si no usaste `--no-iso`.
+- Variantes VDI/VMDK, si no usaste `--no-vm`.
 
-## 🖥️ 3. Ejecución en QEMU con Escritorio Interactivo
+La primera compilación puede tardar varios minutos y descargar paquetes de terceros. Las imágenes actuales ocupan varios gigabytes; reserva espacio suficiente.
 
-Para arrancar el sistema operativo directamente con la interfaz gráfica en resolución 1024×768:
+## 5. Arrancar en QEMU
+
+### Mediante el constructor
+
+El constructor vuelve a compilar antes de ejecutar:
 
 ```bash
-# Modo Dual (Híbrido BIOS / UEFI)
+# BIOS
 python3 scripts/build.py --mode=dual
 
-# Modo UEFI Puro (GPT + ESP con GOP Framebuffer)
-python3 scripts/build.py --mode=uefi --format=iso
+# UEFI
+python3 scripts/build.py --mode=uefi
+
+# Salida serie sin ventana gráfica
+python3 scripts/build.py --mode=dual --display=headless
 ```
 
----
+### Directamente con QEMU
 
-## 🧪 4. Ejecución de Pruebas Automatizadas
-
-Portix OS incluye suites de integración continua exhaustivas:
+Útil cuando no quieres reconstruir:
 
 ```bash
-# 1. Suite Interactiva de Escritorio (44 pruebas con eventos de ratón, teclado, audio y screenshot)
+# BIOS
+qemu-system-x86_64 \
+  -drive format=raw,file=build/dist/portix.img,if=ide,index=0,media=disk \
+  -m 512 -smp 2
+
+# UEFI
+qemu-system-x86_64 \
+  -bios /usr/share/ovmf/OVMF.fd \
+  -drive format=raw,file=build/dist/portix-uefi.img,if=ide,index=0,media=disk \
+  -m 512 -smp 2
+```
+
+Si OVMF está en otra ruta, localízala con `dpkg -L ovmf` en Debian/Ubuntu.
+
+## 6. Ejecutar pruebas del sistema
+
+```bash
+# Suite headless completa
+python3 scripts/headless_runner.py --img build/dist/portix.img
+
+# Suite interactiva
 python3 scripts/interactive_runner.py
 
-# 2. Suite CI Headless (5,279 pruebas de syscalls, VFS, módulos y kernel)
-python3 scripts/headless_runner.py
+# Recertificación sobre la build existente
+python3 scripts/recertify.py --no-build
 ```
 
----
-
-## 💾 5. Flasheo en un Pendrive USB para Hardware Real
-
-Para arrancar Portix OS en una laptop o PC de sobremesa física:
+Estas suites son más lentas que `check_repo.py` y algunas necesitan red. Para desarrollo puedes seleccionar secciones:
 
 ```bash
-# 1. Listar dispositivos extraíbles conectados
-python3 scripts/flash_usb.py --list
-
-# 2. Grabar la imagen oficial de forma segura en tu unidad USB
-python3 scripts/flash_usb.py --device /dev/sdX
+python3 scripts/headless_runner.py --img build/dist/portix.img --solo T-005
 ```
 
-> Para instrucciones detalladas de configuración de BIOS/UEFI y dual-boot, consulta la [Guía Maestra de Despliegue en Hardware Real](docs/GUIA_INSTALACION_BAREMETAL.md).
+Una ejecución con `--solo` no certifica el sistema completo.
 
----
-
-## 🛠️ 6. Desarrollo de Aplicaciones con el SDK
-
-Para crear tu primera aplicación nativa en Rust con aislamiento de memoria Ring 3:
+## 7. Limpiar
 
 ```bash
-# Crear proyecto nuevo
-python3 scripts/portix_sdk.py new mi_primera_app
-
-# Empaquetar para la Portix App Store P2P
-python3 scripts/portix_sdk.py package mi_primera_app
+python3 scripts/build.py --clean
 ```
 
-> Para conocer todas las APIs disponibles (`portix_rt::io`, `portix_rt::fs`, `portix_rt::net`, `portix_rt::ai`), consulta la [Guía Oficial del SDK para Desarrolladores](docs/PORTIX_SDK_GUIDE.md).
+Este comando elimina `build/`. Tu entorno `.venv` y el código fuente permanecen intactos.
 
----
+## Siguiente paso
 
-<div align="center">
-
-**🌌 Portix OS v1.0.0 'Cosmos'**  
-*El futuro soberano de la computación está en tus manos.*
-
-</div>
+- Estado técnico: [`docs/TICKETS.md`](docs/TICKETS.md)
+- ABI real generada desde el código: [`docs/ABI_SYSCALLS.md`](docs/ABI_SYSCALLS.md)
+- Arquitectura: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- Instalación física y advertencias: [`docs/GUIA_INSTALACION_BAREMETAL.md`](docs/GUIA_INSTALACION_BAREMETAL.md)

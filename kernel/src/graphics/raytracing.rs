@@ -181,5 +181,5 @@ pub static RAYTRACING_PIPELINE: Spinlock<VulkanRayTracingPipeline> = Spinlock::n
 pub fn raytracing_init() {
     let mut rt = RAYTRACING_PIPELINE.lock();
     rt.init();
-    crate::drivers::serial::write_str("[VULKAN-RT] Pipeline de trazado de rayos y BVH por hardware inicializados (VK_KHR)\n");
+    crate::drivers::serial::write_str("[VULKAN-RT] Estructuras experimentales inicializadas; sin aceleracion hardware verificada\n");
 }

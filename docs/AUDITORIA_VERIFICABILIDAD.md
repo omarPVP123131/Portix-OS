@@ -300,3 +300,54 @@ No es un banner: compara dos mediciones reales y discrepan 4 puntos. Es un fallo
 de atribución del profiler, **preexistente**, que la suite destapó al quitar el
 ruido. No lo he tocado porque requiere entender por qué el muestreo por PMC
 sobrecuenta ese símbolo. Queda como ticket abierto, no como número escondido.
+
+---
+
+## 10. Tercera pasada: el fallo que quedaba, y un test que se auto-aprobaba
+
+Suite `suite_CERTIFICADA.log`: **3857 | 3856 PASSED | 1 FAILED**.
+
+### El fallo
+
+```
+✗ Profiler: top de simbolos reales (quemar_fnv/quemar_collatz) coincide con TSC
+  (muestreo 47% vs TSC 46%, n=94/106)
+```
+
+Ese reintento no es un fallo: **47 % frente a 46 % y el test exige ±12**. Pasaba
+de sobra. Lo que falla está tres líneas antes, en el propio arnés:
+
+```python
+ok2, out2 = self.wait_for_pattern("[EPIC-59-PASS]", start_idx=idx, timeout=20.0)
+```
+
+### El test seguía buscando el banner que yo eliminé
+
+Al quitar `[EPIC-59-PASS]` del núcleo, `ok2` pasa a `False` siempre, y la
+condición final `ok and ok2 and ...` falla **aunque las mediciones coincidan**.
+
+Es decir: **este test no medía el profiler, medía que existiera un banner**. La
+coincidencia 47 %/46 % es la prueba: los números son correctos y el test los
+rechazaba igual.
+
+Arreglado: el test espera la salida real de `/proc/profiler` (la tabla que parsea
+después) y el token nuevo `[DEVSUITE-OPERATIVO]`.
+
+### Por qué esto importa más que el fallo
+
+Es el **tercer** test que encuentro con este patrón: la comprobación real está
+escrita y funciona, pero además exige un banner y se aprueba o reprueba por el
+banner. Quitarlos está destapando esos acoplamientos uno a uno. No son 51 sitios:
+son 51 sitios más las comprobaciones que dependían de ellos por dentro.
+
+### Estado del recuento, con honestidad
+
+| Pasada | Fallos | Qué eran |
+|---|---|---|
+| Antes de la limpieza | 2 | ruido del arnés (T-025, E3b) |
+| Tras la Fase 1 (parcial) | 36 | 1 real (test_ui) + 35 en cascada por banners |
+| Tras sincronizar WM y consola | 13 | 11 comandos NO-IMPL sin alinear + profiler + Rust |
+| Tras alinear el arnés | 1 | este, que era otro banner |
+
+El número baja porque el arnés deja de contar mentiras, no porque el sistema
+haga más. Eso hay que decirlo junto al número, siempre.

@@ -877,7 +877,11 @@ class PortixHeadlessRunner:
         self.wait_for_pattern("root@portix:", start_idx=self.get_log_len() - 1, timeout=5.0)
         idx = self.get_log_len()
         self.send_command("cat /proc/profiler")
-        ok2, out2 = self.wait_for_pattern("[EPIC-59-PASS]", start_idx=idx, timeout=20.0)
+        # [Auditoria 12-11-2026] Antes: wait_for_pattern("[EPIC-59-PASS]"). Ese
+        # banner se elimino del nucleo, asi que ok2 era False SIEMPRE y el test
+        # fallaba aunque las mediciones coincidieran (47% vs 46%). Ahora se espera
+        # el token real del subsistema de desarrollo.
+        ok2, out2 = self.wait_for_pattern("[DEVSUITE-OPERATIVO]", start_idx=idx, timeout=20.0)
         out2 = re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]", "", out2)
         hot = {}
         for mh in re.finditer(r"^\s*(\d+)\s+(\d+)\s+\d+\s+0x[0-9a-fA-F]+\s+(\S+)\s*$", out2, re.M):

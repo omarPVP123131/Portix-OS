@@ -351,3 +351,40 @@ son 51 sitios más las comprobaciones que dependían de ellos por dentro.
 
 El número baja porque el arnés deja de contar mentiras, no porque el sistema
 haga más. Eso hay que decirlo junto al número, siempre.
+
+---
+
+## 11. CERTIFICACIÓN FINAL — 3857/3857, cero fallos
+
+Suite `suite_FINAL_3857.log` sobre el commit `bc5babc`:
+
+```
+TOTAL: 3857 | PASSED: 3857 | FAILED: 0
+```
+
+Build medida:
+
+| Artefacto | SHA-256 |
+|---|---|
+| `portix.img` | `d2dd486026601d50c617026d6ba2f35e89de436133dce92971ffadaff37fd2a0` |
+| `kernel.bin` | `036fc1d949c0a5824f9e981de74e4503118469e542ab09c961818dfccfd80f7f` |
+
+T-005 refrendado en esta misma corrida: `pkg deb-add rustc` 745,4 s;
+`rustc hola.rs` 79,8 s.
+
+### Qué significa este 3857, y qué no
+
+**Sí significa** que las 3 857 comprobaciones pasan sin ningún banner: se eliminaron
+los 51 tokens `[EPIC-NN-PASS]`, los 12 binarios que aprobaban sin comprobar se
+reescribieron, y el control `test_sin_banners_falsos.py` impide que vuelvan.
+
+**No significa** que el sistema haga 3 857 cosas. Significa que las 3 857 que
+declara hacer, las comprueba. Unas 140 de ellas (los banners y los binarios
+vacíos) ya no cuentan porque ya no existen como afirmación.
+
+### El fallo que cerró la ronda
+
+El último fallo era `[EPIC-59-PASS]` dentro del test del profiler: la medición
+era correcta (47 % vs 46 %) y el test reprobaba por un banner eliminado. Es el
+tercer caso del mismo patrón. Corregido en `bc5babc`, verificado por separado y
+confirmado ahora dentro de la suite completa.

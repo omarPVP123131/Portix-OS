@@ -620,6 +620,7 @@ pub fn unix_connect(path: &[u8]) -> Result<(u32, u32), i32> {
         None => { crate::process::pipe_close_reader(a); crate::process::pipe_close_writer(a); return Err(-24); }
     };
     UNIX_PENDIENTES.lock().push((listener, a, b));
+    crate::drivers::serial::log("UNIX", "[UNIX-CONNECT] conexion encolada al listener");
     Ok((b, a))
 }
 
@@ -631,6 +632,7 @@ pub fn unix_accept(id: usize, block: bool) -> Result<(u32, u32), i32> {
             let mut cola = UNIX_PENDIENTES.lock();
             if let Some(pos) = cola.iter().position(|c| c.0 == id) {
                 let (_, a, b) = cola.remove(pos);
+                crate::drivers::serial::log("UNIX", "[UNIX-ACCEPT] conexion aceptada por el servidor");
                 return Ok((a, b));
             }
         }

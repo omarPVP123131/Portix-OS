@@ -8970,7 +8970,16 @@ fn sys_setsockopt(fd: i32, level: i32, optname: i32, optval: usize, optlen: u32)
             crate::net::socket::set_passcred(id, activo);
             return 0;
         }
-        return 0; // extremo aceptado / socketpair: el flag ya viene del listener
+        // [D-BUS] El extremo ACEPTADO tambien puede recibir SO_PASSCRED (libdbus
+        // lo pone en el socket de la conexion, no solo en el listener). Sin
+        // anotarlo aqui, recvmsg no adjuntaba SCM_CREDENTIALS y el handshake
+        // EXTERNAL del daemon se quedaba esperando: medido como "conecta y no
+        // recibe respuesta" y, en GTK, como cliente que arranca y no conecta.
+        if let process::FdType::SocketPairEnd { read_pipe, write_pipe } = entry.fd_type {
+            if activo { crate::net::socket::marcar_passcred(read_pipe, write_pipe); }
+            return 0;
+        }
+        return 0;
     }
     match optname {
         SO_REUSEADDR | SO_KEEPALIVE | SO_BROADCAST | SO_DEBUG | SO_DONTROUTE | SO_SNDBUF | SO_RCVBUF => 0,
@@ -12026,6 +12035,14 @@ fn sys_sendmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
             let level = i32::from_ne_bytes([ch[8],ch[9],ch[10],ch[11]]);
             let tipo = i32::from_ne_bytes([ch[12],ch[13],ch[14],ch[15]]);
             if cmsg_len < 16 || off + cmsg_len > hdr.msg_controllen { return -22; }
+            // [D-BUS] SCM_CREDENTIALS en el envio: libdbus manda sus
+            // credenciales en el primer mensaje de la autenticacion EXTERNAL y
+            // da por fallido el handshake si el kernel responde EPERM. El
+            // emisor no elige identidad: se ignora el contenido y vale la del
+            // proceso que escribe (igual que Linux).
+            if level == 1 && tipo == 2 {
+                continue;
+            }
             if level == 1 && tipo == 1 { // SOL_SOCKET / SCM_RIGHTS
                 if destino.is_none() { return -22; }
                 let n = (cmsg_len - 16) / 4;

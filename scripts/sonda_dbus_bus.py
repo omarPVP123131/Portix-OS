@@ -49,6 +49,7 @@ def volcar(texto: str, filtro, maximo=40):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--img", type=Path, default=ROOT / "build/dist/portix.img")
+    ap.add_argument("--rapido", action="store_true", help="solo mide hasta el paso 3 (bus)")
     ap.add_argument("--serial", type=Path,
                     default=ROOT / "docs/evidencias/dbus/SONDA-DBUS-BUS.serial.log")
     args = ap.parse_args()
@@ -138,6 +139,14 @@ def main() -> int:
         print("[MEDICION 3b] log del dbus-daemon:", flush=True)
         for l in tl2.splitlines():
             print("  " + l, flush=True)
+
+        if args.rapido:
+            if args.serial:
+                args.serial.parent.mkdir(parents=True, exist_ok=True)
+                with r.log_lock:
+                    args.serial.write_text(r.log)
+            print("[RESUMEN] " + " ".join(f"{k}={v}" for k, v in veredictos.items()), flush=True)
+            return 0
 
         # ── 4. GTK4 con el bus arriba ─────────────────────────────────────
         r.execute_and_verify(

@@ -184,3 +184,47 @@ que no es fatal: es su watcher del disco de configuración.
 
 Conclusión honesta: **el bus oficial arranca, escucha y es visible; la
 variable existe; el cliente todavía no la ve.**
+
+## Dónde está exactamente el corte (medido con el kernel instrumentado)
+
+Con logs en `unix_connect`/`unix_accept` (`docs/evidencias/dbus/RAPIDO.serial.log`):
+
+```
+[UNIX-BIND]    nodo S_IFSOCK creado en el VFS
+[UNIX-CONNECT] conexion encolada al listener     <- el cliente llega
+[UNIX-ACCEPT]  conexion aceptada por el servidor <- el daemon la recoge
+[UNIX-CONNECT] conexion encolada al listener     <- libdbus reintenta
+[UNIX-ACCEPT]  conexion aceptada por el servidor
+```
+
+Es decir: **transporte y aceptación funcionan**. Lo que no completa es el
+**handshake de autenticación D-Bus**: el cliente conecta, el daemon acepta,
+y no hay respuesta (`Did not receive a reply`). Descartado por medición, uno
+a uno:
+
+| Sospechoso | Estado medido |
+|---|---|
+| socket no visible | **OK** (nodo en el VFS, `ls /tmp`) |
+| cliente sin dirección | **OK** (el aviso pasó de *autolaunch* a *conectar*) |
+| `SO_PASSCRED` en el listener | **OK** (aceptado, guardado) |
+| `SO_PASSCRED` en el extremo aceptado | **OK** (se marca en el par) |
+| `SCM_CREDENTIALS` al enviar | **OK** (ya no da EPERM) |
+| `SCM_CREDENTIALS` al recibir | **OK** (se adjunta si el fd lo pide) |
+| `connect`→`accept` | **OK** (logs de arriba) |
+| `SO_PEERCRED` | devuelve pid/uid/gid del consultante (0/0/0) |
+| `inotify_init1` | **ENOSYS** (no fatal, sólo un aviso del daemon) |
+
+Queda por medir la traza de la propia autenticación (qué byte espera cada
+lado). Eso es lo siguiente, y no se declara cumplido hasta verlo.
+
+### Aviso de GTK: evolución medida (tres corridas)
+
+```
+1  Unable to acquire session bus: Cannot spawn a message bus without a machine-id
+2  Unable to acquire session bus: Cannot autolaunch D-Bus without X11 $DISPLAY
+3  Unable to acquire session bus: Error sending data: Operation not permitted
+4  (sin aviso de session bus; el cliente arranca hilos y no conecta a Wayland)
+```
+
+Cada paso es un avance real y distinto: identidad → descubrimiento → permiso
+de envío → handshake pendiente.

@@ -68,6 +68,7 @@ members = [
     "bin/unlink",
     "bin/truncate",
     "bin/cal",
+    "bin/machine-id",
     "bin/chmod",
     "bin/chown",
     "bin/tty",

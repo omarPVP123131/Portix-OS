@@ -1,0 +1,11 @@
+[package]
+name = "machine-id"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "machine-id"
+path = "src/main.rs"
+
+[dependencies]
+portix-rt = { path = "../../crates/portix-rt" }

@@ -1317,7 +1317,7 @@ def _compile_userland_rust(fs):
         "git", "dbg", "mount", "umount", "ln", "telnetd",
         "losetup", "fdisk", "mkfs_fat", "mkfs_ext2", "fsck",
         "portix-install", "portix-browser", "portix-synth", "portix-dns",
-        "portix-wl", "ssh", "sshd",
+        "portix-wl", "machine-id", "ssh", "sshd",
         "portix-pkg-p2p", "portix-bluetooth", "portix-wifi", "portix-trace",
         "portix-vulkan", "wasm", "portix-fuzz", "portix-bench",
         "pbox", "portix-lsp", "portix-snapper", "portix-tpm", "portix-migrate",

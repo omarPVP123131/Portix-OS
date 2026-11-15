@@ -278,3 +278,23 @@ python3 scripts/sonda_t006_gtk4.py
 ```
 
 La diferencia no es el resultado: es que ahora cualquiera puede comprobarlo.
+
+
+---
+
+## 8. Después de T-006: el bus de sesión (D-Bus)
+
+Con el criterio GTK4 cumplido, el siguiente cuello de botella apareció solo, en
+el propio log de la corrida certificada:
+
+```
+Gtk-WARNING: Unable to acquire session bus:
+  Cannot spawn a message bus without a machine-id
+```
+
+Se ha resuelto el `machine-id` (ver `docs/DBUS_TRABAJO.md`). El error ya cambió
+a `Cannot autolaunch D-Bus without X11 $DISPLAY`, lo que significa que **la
+identidad de máquina ya no es el problema** y el que queda es el bus.
+
+Ese trabajo es de kernel (nodo `S_IFSOCK` real en el VFS al hacer `bind`), no
+solo de userland, y está desglosado en `docs/DBUS_TRABAJO.md`.

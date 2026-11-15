@@ -402,6 +402,8 @@ pub const SO_BROADCAST: i32 = 6;
 pub const SO_SNDBUF: i32 = 7;
 pub const SO_RCVBUF: i32 = 8;
 pub const SO_KEEPALIVE: i32 = 9;
+/// [D-BUS] Credenciales del emisor en el dato auxiliar (SCM_CREDENTIALS).
+pub const SO_PASSCRED: i32 = 16;
 
 pub const ITIMER_REAL: i32 = 0;
 pub const ITIMER_VIRTUAL: i32 = 1;

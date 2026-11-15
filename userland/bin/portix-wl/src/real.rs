@@ -987,12 +987,17 @@ impl Client {
         self.rx.extend_from_slice(&data[..n as usize]);
         if self.frames == 0 { println!("[T006-RX] bytes={} control={}", n, msg.msg_controllen); }
 
+        // CMSG_NXTHDR real: se avanza con cmsg_len alineado y se ignoran los
+        // tipos que no son SCM_RIGHTS. Antes el bucle exigia off+16<=controllen
+        // y un cmsg de 20 bytes (SCM_CREDENTIALS) con el siguiente en off=24
+        // quedaba fuera, de modo que se perdia el descriptor del wl_shm.
         let mut off = 0usize;
-        while off + 16 <= msg.msg_controllen {
+        let total = msg.msg_controllen.min(control.0.len());
+        while off + 16 <= total {
             let len = usize::from_ne_bytes(control.0[off..off + 8].try_into().unwrap());
             let level = i32::from_ne_bytes(control.0[off + 8..off + 12].try_into().unwrap());
             let kind = i32::from_ne_bytes(control.0[off + 12..off + 16].try_into().unwrap());
-            if len < 16 || off + len > msg.msg_controllen { break; }
+            if len < 16 || off + len > total { break; }
             if level == 1 && kind == 1 { // SOL_SOCKET/SCM_RIGHTS
                 for p in (off + 16..off + len).step_by(4) {
                     if p + 4 <= control.0.len() {

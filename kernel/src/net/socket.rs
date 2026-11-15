@@ -40,6 +40,11 @@ pub struct Socket {
     /// [CICLO 47-c] AF_UNIX con nombre: ruta `sun_path` a la que esta ligado (bind).
     pub unix_path: [u8; 108],
     pub unix_path_len: u8,
+    /// [D-BUS] SO_PASSCRED: el socket pide que cada mensaje recibido traiga
+    /// las credenciales del emisor como dato auxiliar (SCM_CREDENTIALS). Sin
+    /// esto `setsockopt` devolvia EINVAL y dbus-daemon abortaba la
+    /// autenticacion EXTERNAL: el cliente conectaba y nunca recibia respuesta.
+    pub passcred: bool,
 }
 
 impl Socket {
@@ -64,6 +69,7 @@ impl Socket {
             pending_error: 0,
             unix_path: [0u8; 108],
             unix_path_len: 0,
+            passcred: false,
         }
     }
 }
@@ -528,6 +534,51 @@ pub fn unix_bind(id: usize, path: &[u8]) -> Result<(), i32> {
         _ => crate::drivers::serial::log("UNIX", "[UNIX-BIND] AVISO: nodo no visible en el VFS"),
     }
     Ok(())
+}
+
+/// [D-BUS] SO_PASSCRED por id de socket.
+pub fn set_passcred(id: usize, activo: bool) {
+    let mut table = SOCKETS.lock();
+    if id < MAX_SOCKETS && table.sockets[id].in_use {
+        table.sockets[id].passcred = activo;
+    }
+}
+
+/// [D-BUS] SO_PASSCRED de un par de tuberias AF_UNIX ya aceptado. Se guarda
+/// por par (read_pipe, write_pipe) en vez de por tipo de descriptor: el camino
+/// Wayland ya certificado sigue viendo SocketPairEnd y no cambia de forma.
+static PARES_PASSCRED: Spinlock<[(u32, u32); 32]> = Spinlock::new([(u32::MAX, u32::MAX); 32]);
+
+pub fn marcar_passcred(read_pipe: u32, write_pipe: u32) {
+    let mut t = PARES_PASSCRED.lock();
+    for e in t.iter_mut() {
+        if e.0 == read_pipe && e.1 == write_pipe { return; }
+    }
+    for e in t.iter_mut() {
+        if e.0 == u32::MAX { *e = (read_pipe, write_pipe); return; }
+    }
+}
+
+pub fn passcred_de_par(read_pipe: u32, write_pipe: u32) -> bool {
+    let t = PARES_PASSCRED.lock();
+    t.iter().any(|e| e.0 == read_pipe && e.1 == write_pipe)
+}
+
+pub fn olvidar_passcred(read_pipe: u32, write_pipe: u32) {
+    let mut t = PARES_PASSCRED.lock();
+    for e in t.iter_mut() {
+        if e.0 == read_pipe && e.1 == write_pipe { *e = (u32::MAX, u32::MAX); }
+    }
+}
+
+/// [D-BUS] SO_PASSCRED efectivo del extremo aceptado: lo hereda del listener.
+pub fn passcred_de_listener(id: usize) -> bool {
+    get_passcred(id)
+}
+
+pub fn get_passcred(id: usize) -> bool {
+    let table = SOCKETS.lock();
+    if id < MAX_SOCKETS && table.sockets[id].in_use { table.sockets[id].passcred } else { false }
 }
 
 pub fn unix_listen(id: usize, backlog: i32) -> Result<(), i32> {

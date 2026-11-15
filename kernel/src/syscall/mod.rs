@@ -1738,6 +1738,8 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
     // read de 0 bytes sobre un fd válido: 0 sin tocar nada (semántica Linux).
     if count == 0 { return (0, 0); }
     match &entry.fd_type {
+        // [D-BUS] extremo aceptado de AF_UNIX: se comporta como la tuberia de
+        // lectura del par, que es lo que era antes de tener tipo propio.
         FdType::Stdin              => sys_read_stdin(buf, count, current_rsp),
         FdType::Stdout | FdType::Stderr => {
             if serial::trace_enabled() {
@@ -8955,6 +8957,21 @@ fn sys_setsockopt(fd: i32, level: i32, optname: i32, optval: usize, optlen: u32)
     if optlen == 0 || !verify_user_buffer(optval, optlen as usize) {
         return -14; // -EFAULT
     }
+    // [D-BUS] SO_PASSCRED se guarda de verdad en el socket: dbus-daemon lo
+    // activa para autenticar por credenciales (EXTERNAL). Aceptarlo con un
+    // "0" sin efecto dejaria el handshake a medias y sin sintoma visible.
+    if optname == SO_PASSCRED {
+        let mut v = [0u8; 4];
+        if paging::copy_from_user(&mut v, optval, 4).is_err() {
+            return -14;
+        }
+        let activo = i32::from_ne_bytes(v) != 0;
+        if let process::FdType::Socket(id) = entry.fd_type {
+            crate::net::socket::set_passcred(id, activo);
+            return 0;
+        }
+        return 0; // extremo aceptado / socketpair: el flag ya viene del listener
+    }
     match optname {
         SO_REUSEADDR | SO_KEEPALIVE | SO_BROADCAST | SO_DEBUG | SO_DONTROUTE | SO_SNDBUF | SO_RCVBUF => 0,
         _ => -22, // -EINVAL
@@ -9020,6 +9037,12 @@ fn sys_getsockopt(fd: i32, level: i32, optname: i32, optval: usize, optlen_ptr: 
         SO_REUSEADDR => 1,
         SO_SNDBUF | SO_RCVBUF => 65536,
         SO_KEEPALIVE => 0,
+        SO_PASSCRED => match entry.fd_type {
+            process::FdType::Socket(id) => crate::net::socket::get_passcred(id) as i32,
+            process::FdType::SocketPairEnd { read_pipe, write_pipe } =>
+                crate::net::socket::passcred_de_par(read_pipe, write_pipe) as i32,
+            _ => 0,
+        },
         _ => return -22, // -EINVAL
     };
 
@@ -12081,6 +12104,39 @@ fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
             }
             v
         };
+        // [D-BUS] Con SO_PASSCRED el receptor espera SCM_CREDENTIALS junto a los
+        // datos; si no llega, la autenticacion EXTERNAL no termina nunca y el
+        // cliente se queda esperando sin error visible (medido: dbus-send
+        // "Did not receive a reply" con el bus arriba y el nodo en el VFS).
+        if recibidos.is_empty() {
+            let passcred = match process::fd_get(cur_proc, sockfd as usize) {
+                Some(e) => match e.fd_type {
+                    process::FdType::Socket(id) => crate::net::socket::get_passcred(id),
+                    process::FdType::SocketPairEnd { read_pipe, write_pipe } =>
+                        crate::net::socket::passcred_de_par(read_pipe, write_pipe),
+                    _ => false,
+                },
+                None => false,
+            };
+            if passcred && hdr.msg_control != 0 && hdr.msg_controllen >= 28
+                && verify_user_buffer(hdr.msg_control, hdr.msg_controllen) {
+                #[repr(C)]
+                struct Ucred { pid: i32, uid: u32, gid: u32 }
+                let mut ch = [0u8; 28];
+                ch[0..8].copy_from_slice(&28u64.to_ne_bytes());          // cmsg_len
+                ch[8..12].copy_from_slice(&1i32.to_ne_bytes());          // SOL_SOCKET
+                ch[12..16].copy_from_slice(&2i32.to_ne_bytes());         // SCM_CREDENTIALS
+                let (c_pid, c_uid, c_gid) = match process::current_process() {
+                    Some(p) => (p.pid as i32, p.uid, p.gid),
+                    None => (0, 0, 0),
+                };
+                let cred = Ucred { pid: c_pid, uid: c_uid, gid: c_gid };
+                let cb = unsafe { core::slice::from_raw_parts(&cred as *const _ as *const u8, 12) };
+                ch[16..28].copy_from_slice(cb);
+                if paging::copy_to_user(hdr.msg_control, &ch).is_err() { return -14; }
+                controllen_usado = 32;
+            }
+        }
         if !recibidos.is_empty() {
             let necesario = 16 + recibidos.len() * 4;
             let cabe = hdr.msg_control != 0 && hdr.msg_controllen >= 16 && verify_user_buffer(hdr.msg_control, hdr.msg_controllen);
@@ -13631,6 +13687,12 @@ fn sys_accept4(sockfd: i32, addr_ptr: usize, addrlen_ptr: usize, flags: i32) -> 
             if (flags & !(0x80000 | 0x800)) != 0 { return -22; }
             let is_nonblock = (flags & 0x800) != 0 || (entry.flags & 0x800) != 0;
             let (rd, wr) = match crate::net::socket::unix_accept(id, !is_nonblock) { Ok(x) => x, Err(e) => return e };
+            // El extremo aceptado hereda SO_PASSCRED del listener: se anota
+            // sobre sus tuberias (sin cambiar el tipo del descriptor, que el
+            // protocolo Wayland ya certificado usa como SocketPairEnd).
+            if crate::net::socket::passcred_de_listener(id) {
+                crate::net::socket::marcar_passcred(rd, wr);
+            }
             let mut nuevo = process::FdEntry::new(process::FdType::SocketPairEnd { read_pipe: rd, write_pipe: wr });
             if (flags & 0x80000) != 0 { nuevo.flags |= 1; }
             if addr_ptr != 0 && addrlen_ptr != 0 {

@@ -69,6 +69,7 @@ members = [
     "bin/truncate",
     "bin/cal",
     "bin/machine-id",
+    "bin/portix-bus",
     "bin/chmod",
     "bin/chown",
     "bin/tty",

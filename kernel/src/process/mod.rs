@@ -3052,9 +3052,16 @@ pub fn process_create_into_args_auxv(
         // [CICLO 47-b] Entorno de arranque REAL para los procesos creados por el
         // nucleo (consola de rescate / init): equivale a lo que `login` exporta
         // en un Unix. Los hijos lo heredan y modifican via execve(envp).
-        const ENTORNO_ARRANQUE: [&str; 6] = [
+        // [D-BUS] La direccion del bus de sesion viaja en el entorno REAL del
+        // arranque y no en una variable global del nucleo: asi `run` la hereda
+        // igual que PATH, y quien la necesite (GTK, libdbus) la lee de envp sin
+        // que el kernel tenga que saber nada del protocolo. `portix-bus` escucha
+        // en esta misma ruta por defecto, de modo que arranca el bus y la
+        // variable ya apunta a el.
+        const ENTORNO_ARRANQUE: [&str; 7] = [
             "PATH=/bin:/usr/bin", "HOME=/root", "USER=root",
             "SHELL=/bin/sh", "TERM=xterm-256color", "OS=Portix",
+            "DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-0",
         ];
         let mut env_vaddrs: alloc::vec::Vec<u64> = alloc::vec::Vec::new();
         for kv in ENTORNO_ARRANQUE.iter() {

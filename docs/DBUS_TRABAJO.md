@@ -119,3 +119,68 @@ run /bin/machine-id
 cat /etc/machine-id                    # 32 hex
 run /bin/machine-id                    # dice "existente: ... (se conserva)"
 ```
+
+## Paso 3 (segunda mitad) — el bus oficial arranca dentro de Portix
+
+`pkg deb-add dbus` instala el **dbus-daemon 1.16.2 oficial de trixie** sin
+parchear. Medido en `docs/evidencias/dbus/SONDA-DBUS.serial.log`:
+
+```
+[EXEC] Cargando: /usr/bin/dbus-daemon
+PROC: create PID=46 name='/usr/bin/dbus-daemon'
+[ UNIX-BIND] nodo S_IFSOCK creado en el VFS
+unix:path=/tmp/dbus-0,guid=053bd23d2baebc068e16c8d16af94daf
+dbus-daemon[46]: [session uid=0] Cannot initialize inotify: Function not implemented
+```
+
+Es decir: el binario **ejecuta** (`--version` sale con code=0), **binda** el
+socket, **imprime su dirección** y sigue vivo. El único aviso es `inotify`,
+que no es fatal: es su watcher del disco de configuración.
+
+### Lo que faltaba no era D-Bus, era el kernel
+
+| Hueco medido | Por qué rompía el bus |
+|---|---|
+| `setsockopt(SO_PASSCRED)` → `EINVAL` | dbus **autentica por credenciales** (EXTERNAL). Sin aceptar la opción, el handshake no llega a empezar. |
+| `recvmsg` sólo entregaba `SCM_RIGHTS` | libdbus espera `SCM_CREDENTIALS`; al no llegar nunca, el cliente caduca el plazo sin error visible. |
+| `run` es síncrono | el daemon no termina nunca y bloqueaba la consola para siempre. |
+| `ENTORNO_ARRANQUE` no llevaba dirección | ningún cliente podía *descubrir* el bus. |
+
+### Cambios
+
+- `kernel/src/net/socket.rs`: campo `passcred`, `set_passcred/get_passcred`
+  y `PARES_PASSCRED` (marca por par de tuberías) + `marcar/passcred_de_par`.
+- `kernel/src/syscall/mod.rs`: `SO_PASSCRED` real en `setsockopt`/`getsockopt`
+  y `SCM_CREDENTIALS` en `recvmsg` cuando el receptor lo pide.
+- `kernel/src/process/mod.rs`: `DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-0`
+  en `ENTORNO_ARRANQUE` (viaja en `envp`, no en una global del kernel).
+- `userland/bin/portix-bus/`: lo que hace `dbus-launch` — `fork`+`setsid`,
+  `stdin` a `/dev/null`, `stdout/stderr` a `/tmp/dbus-daemon.log`, `execve`
+  del daemon oficial. Garantiza antes el `machine-id`.
+- `userland/bin/portix-wl/src/real.rs`: el decodificador de `cmsgs` ahora es
+  `CMSG_NXTHDR` de verdad (antes se perdía el fd del `wl_shm` si no era el
+  primer cmsg).
+
+### Medido tras los cambios (`docs/evidencias/dbus/SONDA-DBUS-BUS.serial.log`)
+
+```
+[BUS] machine-id ausente: ejecutando /bin/machine-id
+[BUS-OK] bus de sesion escuchando en el socket
+[BUS-ENV] DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-0
+[MEDICION 2] nodo_dbus0_en_vfs=True      (ls /tmp → dbus-0 dbus-daemon.log)
+[T006-WM-PASS] frame wl_shm real compuesto en ventana de portix-wm
+```
+
+### Lo que NO está cumplido todavía (dicho tal cual)
+
+1. **`dbus-send` conecta y no recibe respuesta**:
+   `Did not receive a reply`. Ya no dice "cannot autolaunch": recorre el bus,
+   pregunta y espera, así que el transporte funciona; falta el diálogo.
+2. **GTK4 sigue avisando** al arrancar:
+   `Unable to acquire session bus: Cannot autolaunch D-Bus without X11 $DISPLAY`.
+   Causa encontrada: `portix-wm` lanza el cliente con un `envp` **propio** de
+   5 huecos (`launch_debian`), así que no hereda `DBUS_SESSION_BUS_ADDRESS`
+   aunque el kernel ya lo ponga. Es el siguiente cambio, y es pequeño.
+
+Conclusión honesta: **el bus oficial arranca, escucha y es visible; la
+variable existe; el cliente todavía no la ve.**

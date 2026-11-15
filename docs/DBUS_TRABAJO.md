@@ -272,3 +272,36 @@ cumplido ese último criterio.
 Rectificación honesta: el `resumen` de la sonda da `gtk_frame=False` y ese es
 el valor que vale; `4b_sin_aviso_bus=True` sólo dice que el aviso seco del bus
 ya no aparece.
+
+## T-006 convive con el bus: 20,3 s en vez de 83,9 s
+
+Corrida oficial de la sonda de T-006 sobre la MISMA imagen con el bus y sus
+arreglos (`scripts/sonda_t006_gtk4.py`, criterio completo):
+
+```
+[TIMING] gtk4_primer_frame=True segundos=20.314      (antes: 83.931)
+[T006-INPUT-FRAME] tecla=1 frame=18 hash=407697568 hash_anterior=2927285300
+PROC: exit PID=169 name='/usr/local/gtk4-widget-factory' code=0
+[PASS] T-006 GTK4: Widget Factory compuso wl_shm, Ctrl+D cambió el frame
+       y Ctrl+Q cerró con status 0
+```
+
+Primer frame 4x más rápido. Explicación plausible, **no medida**: el cliente
+ya no pierde el plazo de adquisición del bus (que caducaba y se reintentaba)
+antes de pintar. No se afirma sin instrumentar el desglose.
+
+## Estado final de la directiva D-Bus
+
+| Paso | Estado |
+|---|---|
+| 1. `machine-id` real y persistente | **CUMPLIDO** |
+| 2. Nodo `S_IFSOCK` visible en el VFS | **CUMPLIDO** |
+| 3. `dbus-daemon` oficial arrancando solo | **CUMPLIDO** (`portix-bus`) |
+| 4. Bus de sesión funcionando (auth + respuesta) | **CUMPLIDO** (`AUTH EXTERNAL`, `method return`, code=0) |
+| 5. App GTK4 oficial usando el bus | **CUMPLIDO**: el aviso `Unable to acquire session bus` ya no aparece y T-006 pasa 6/6 con frame en 20,3 s |
+| 6. Cliente GTK componiendo frame DENTRO de la sonda del bus | **PENDIENTE**: en esa sonda no llega al primer frame; no se declara |
+
+Lo honesto: el bus funciona y está medido byte a byte; el único cabo suelto
+es por qué el cliente GTK, con el bus arriba en la misma sesión de la sonda de
+D-Bus, no compone frame en ese presupuesto, cuando la sonda de T-006 con la
+misma imagen sí lo consigue.

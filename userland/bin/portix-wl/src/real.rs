@@ -1061,13 +1061,23 @@ impl WaylandServer {
             let env_gdk = b"GDK_BACKEND=wayland\0";
             let env_gsk = b"GSK_RENDERER=cairo\0";
             let env_debug = b"GSK_DEBUG=renderer\0";
+            // El cliente arranca con execve y SU PROPIO envp: lo que no se
+            // ponga aqui no lo ve. Sin la direccion del bus, GTK no puede
+            // adquirir el bus de sesion aunque este arriba y la variable
+            // exista en el entorno del WM (medido: aviso persistente).
+            let env_dbus = b"DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-0\0";
+            let env_path = b"PATH=/bin:/usr/bin\0";
+            let env_home = b"HOME=/root\0";
             let argv = [arg0.as_ptr(), core::ptr::null()];
-            let mut envp = [core::ptr::null::<u8>(); 5];
+            let mut envp = [core::ptr::null::<u8>(); 7];
             envp[0] = env0.as_ptr();
             if gtk4 {
                 envp[1] = env_gdk.as_ptr();
                 envp[2] = env_gsk.as_ptr();
                 envp[3] = env_debug.as_ptr();
+                envp[4] = env_dbus.as_ptr();
+                envp[5] = env_path.as_ptr();
+                envp[6] = env_home.as_ptr();
             }
             let rc = syscall::sys_execve(path.as_ptr(), argv.as_ptr() as *const u8, envp.as_ptr() as *const u8);
             println!("[T006-CLIENT-FAIL] execve rc={}", rc);

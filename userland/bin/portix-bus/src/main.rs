@@ -81,13 +81,14 @@ fn arrancar_daemon(ruta: &[u8]) -> i64 {
         }
     }
 
-    let argv: [*const u8; 8] = [
+    let argv: [*const u8; 9] = [
         DAEMON.as_ptr(),                                  // argv[0]
         b"--session\0".as_ptr(),
         b"--address\0".as_ptr(),
         dir.as_ptr(),
         b"--nofork\0".as_ptr(),
         b"--nopidfile\0".as_ptr(),
+        b"--syslog\0".as_ptr(),
         core::ptr::null(),
         core::ptr::null(),
     ];

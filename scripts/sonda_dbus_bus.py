@@ -125,8 +125,8 @@ def main() -> int:
         volcar(td, lambda l: ("dbus" in l.lower() or "ENOSYS" in l or "PROC:" in l
                               or "org.freedesktop" in l or "method return" in l
                               or "Error" in l or "error" in l))
-        veredictos["3_cliente_dbus"] = ("method return" in td.lower()
-                                        or "org.freedesktop.DBus" in td)
+        code0 = bool(re.search(r"PROC: exit PID=\d+ name='/usr/bin/dbus-send' code=0", td))
+        veredictos["3_cliente_dbus"] = ("method return" in td and code0)
         print(f"[MEDICION 3] cliente_dbus_recibe_respuesta="
               f"{veredictos['3_cliente_dbus']}", flush=True)
 

@@ -1361,6 +1361,19 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                     };
                 }
                 process::FdType::SocketPairEnd { write_pipe, .. } => {
+                    // [DBUS-TRAZA] temporal: que bytes cruzan y en que sentido.
+                    if count > 0 {
+                        let mut m = [0u8; 24];
+                        let n = count.min(24);
+                        if paging::copy_from_user(&mut m[..n], buf, n).is_ok() {
+                            let mut t = alloc::string::String::from("[DBUS-TX] '");
+                            for b in m[..n].iter() {
+                                if *b >= 0x20 && *b < 0x7f { t.push(*b as char); } else { t.push('.'); }
+                            }
+                            t.push_str("'\n");
+                            crate::drivers::serial::write_str(&t);
+                        }
+                    }
                     let mut kbuf = [0u8; 128];
                     let mut total = 0;
                     while total < count {
@@ -1854,6 +1867,30 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
                 }
             } else if !process::pipe_has_data(pid) && process::pipe_has_writers(pid) {
                 return (-11, 0); // -EAGAIN (O_NONBLOCK o MSG_DONTWAIT)
+            }
+            // [DBUS-TRAZA] temporal: que bytes llegan en sentido servidor->cliente.
+            {
+                let mut m = [0u8; 24];
+                let mut n = 0usize;
+                {
+                    let ptab = process::PIPE_TABLE.lock();
+                    if let Some(pp) = ptab.pipes.get(pid as usize) {
+                        let ini = pp.tail;
+                        let cnt = pp.count.min(24);
+                        for k in 0..cnt {
+                            m[n] = pp.buf[(ini + k) % process::PIPE_BUF_SIZE];
+                            n += 1;
+                        }
+                    }
+                }
+                if n > 0 {
+                    let mut t = alloc::string::String::from("[DBUS-RX] '");
+                    for b in m[..n].iter() {
+                        if *b >= 0x20 && *b < 0x7f { t.push(*b as char); } else { t.push('.'); }
+                    }
+                    t.push_str("'\n");
+                    crate::drivers::serial::write_str(&t);
+                }
             }
             while read_bytes < to_read {
                 match process::pipe_read_byte(pid) {
@@ -5749,6 +5786,33 @@ fn sys_sendto(
 
     if let Some(proc) = process::current_process() {
         if let Some(entry) = process::fd_get(proc, fd as usize) {
+            // [D-BUS] sendto() sobre un extremo AF_UNIX ya aceptado: caia en el
+            // `-1` final (ni siquiera EINVAL) y libdbus lo tomaba por un fallo
+            // sin traza. Se escribe en la tuberia del par, que es lo que es.
+            if let FdType::SocketPairEnd { write_pipe, .. } = entry.fd_type {
+                if !process::pipe_has_readers(write_pipe) { return -32; } // -EPIPE
+                let mut escrito = 0usize;
+                let mut kbuf = [0u8; 128];
+                while escrito < payload.len() {
+                    let trozo = (payload.len() - escrito).min(128);
+                    kbuf[..trozo].copy_from_slice(&payload[escrito..escrito + trozo]);
+                    let mut bien = true;
+                    for i in 0..trozo {
+                        if !process::pipe_write_byte(write_pipe, kbuf[i]) {
+                            let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
+                            while !process::pipe_has_space(write_pipe)
+                                && process::pipe_has_readers(write_pipe)
+                                && crate::time::pit::ticks() < tope {
+                                crate::process::scheduler::wait_hlt_preemptible();
+                            }
+                            if !process::pipe_write_byte(write_pipe, kbuf[i]) { bien = false; break; }
+                        }
+                    }
+                    if !bien { break; }
+                    escrito += trozo;
+                }
+                return escrito as i64;
+            }
             if let FdType::Socket(sock_id) = entry.fd_type {
                 if dest_addr_ptr == 0 {
                     return match crate::net::socket::socket_write(sock_id, &payload) {

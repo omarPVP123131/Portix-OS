@@ -228,3 +228,47 @@ lado). Eso es lo siguiente, y no se declara cumplido hasta verlo.
 
 Cada paso es un avance real y distinto: identidad → descubrimiento → permiso
 de envío → handshake pendiente.
+
+## CUMPLIDO — el bus de sesión funciona (medido)
+
+Causa final encontrada con trazas de bytes en el kernel (`sys/sendmsg`,
+`sys/sendto`, `sys_write`): **`sendto()` sobre un AF_UNIX ya aceptado devolvía
+`-1`** (no `sendmsg`, no `write`). libdbus usa `sendto` para sus mensajes, así
+que el cliente conectaba, no escribía nada y caducaba el plazo; de ahí el
+silencio absoluto del daemon, que aceptaba y esperaba.
+
+Implementado en `sys_sendto`: escribe en la tubería del par aceptado.
+
+### Evidencia (`docs/evidencias/dbus/TRAZA2.serial.log`)
+
+```
+[UNIX-CONNECT] conexion encolada al listener
+[UNIX-ACCEPT]  conexion aceptada por el servidor
+[DBUS-RX] '.AUTH EXTERNAL 30..'      <- el cliente se autentica
+[DBUS-RX] 'OK 6de0981b44fe97ba7c99f' <- el daemon AUTENTICA
+[DBUS-RX] 'NEGOTIATE_UNIX_FD..'
+[DBUS-RX] 'AGREE_UNIX_FD..'          <- Unix FD negociado
+[DBUS-RX] 'BEGIN..'
+[DBUS-TX] 'l...........n.....'        <- Hello
+[DBUS-TX] '....:1.0.'                 <- nombre :1.0 asignado
+method return time=... sender=org.freedesktop.DBus -> destination=:1.0 serial=3
+   array [ string "org.freedesktop.DBus"  string ":1.0" ]
+PROC: exit PID=170 name='/usr/bin/dbus-send' code=0
+```
+
+Es un bus de sesión **real y oficial**: handshake `EXTERNAL` completo, `OK`
+con el machine-id, Unix FD negociado, `method return` recibida y salida 0.
+No hay una reimplementación de D-Bus en el camino: el binario es el
+`dbus-daemon` 1.16.2 de Debian.
+
+### Client GTK4: sin aviso del bus, pero sin frame
+
+`aviso_session_bus=False`: el `Gtk-WARNING` de adquisición del bus
+**desapareció**. El cliente conecta a Wayland (`[UNIX-CONNECT]`) y sondea el
+bus, pero no compone frame dentro del presupuesto de la sonda, y no imprime
+ningún error (ni excepción ni aviso): se queda en su bucle. No se declara
+cumplido ese último criterio.
+
+Rectificación honesta: el `resumen` de la sonda da `gtk_frame=False` y ese es
+el valor que vale; `4b_sin_aviso_bus=True` sólo dice que el aviso seco del bus
+ya no aparece.

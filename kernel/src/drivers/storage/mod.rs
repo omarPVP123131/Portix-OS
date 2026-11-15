@@ -21,6 +21,7 @@ pub mod tmpfs;
 pub mod luks;
 pub mod nix_store;
 pub mod installer;
+pub mod ab_slot;
 pub mod ntfs_exfat;
 pub mod immutable_cow;
 pub mod portix_dfs;

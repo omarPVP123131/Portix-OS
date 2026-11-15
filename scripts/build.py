@@ -1288,7 +1288,7 @@ def _compile_userland_rust(fs):
     target_json = (userland_dir / "x86_64-userland.json").resolve()
     cmd = [
         cargo, "+nightly", "build", "--release", "--workspace",
-        "-j", "2",
+        "-j", os.environ.get("PORTIX_JOBS", "2"),
         "-Z", "build-std=core,alloc",
         "-Z", "json-target-spec",
         "--target", str(target_json)

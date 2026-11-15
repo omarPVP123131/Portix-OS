@@ -383,9 +383,19 @@ pub fn dispatch(
         b"installer" | b"setup" => {
             let inst = crate::drivers::storage::installer::INSTALLER.lock();
             let l1 = alloc::format!("  [INSTALLER] Instalador Portix-OS: {} discos detectados", inst.target_disks.len());
-            let l2 = alloc::format!("  [ROOTFS] Sistema objetivo: {} | Verificacion SHA-512: OK", inst.rootfs_type);
             t.write_line(&l1, LineColor::Info);
-            t.write_line(&l2, LineColor::Success);
+            // [Auditoria] Aqui decia "Verificacion SHA-512: OK" sin verificar
+            // nada: rootfs_type es una cadena fija. Se dice lo que se sabe.
+            let l2 = alloc::format!("  [ROOTFS] Sistema objetivo: {} | sin verificacion de imagen", inst.rootfs_type);
+            t.write_line(&l2, LineColor::Normal);
+            t.write_line("  [NOTA] El esquema A/B real se consulta con 'abstatus'", LineColor::Normal);
+        },
+        b"abstatus" | b"ab" => {
+            // [T-009] Estado A/B leido del DISCO, no de una variable en RAM.
+            let texto = crate::drivers::storage::ab_slot::texto_estado();
+            for linea in texto.lines() {
+                t.write_line(linea, LineColor::Info);
+            }
         },
         b"pbox" | b"containers" => {
             let ce = crate::arch::container::CONTAINER_ENGINE.lock();

@@ -399,15 +399,19 @@ impl WindowManager {
                 lines.push(format!("[POWER-MGMT] Perfil: {:?} | Alimentacion: {}", pm.current_profile, if pm.ac_online { "AC Online" } else { "Bateria" }));
                 lines.push(format!("[BATTERY] Carga: {}% | Frecuencia: {} MHz | Consumo: {}W", pm.battery_percent, pm.cpu_freq_mhz, pm.consumption_watts));
             }
-            "abslot" | "rollback" => {
-                let ab = crate::drivers::storage::installer::AB_UPDATE.lock();
-                lines.push(format!("[AB-SLOT] Slot Activo: {:?} | Actualizaciones: {} | Rollbacks: {}", ab.current_boot_slot, ab.updates_applied, ab.rollbacks_count));
-                lines.push(format!("[A/B HEALTH] SlotA: {:?} | SlotB: {:?}", ab.slots[0].status, ab.slots[1].status));
+            "abslot" | "rollback" | "abstatus" | "ab" => {
+                // [T-009] Estado leido del DISCO (ab_slot), no de una variable
+                // en RAM. El AB_UPDATE de installer.rs se conserva para no
+                // romper otras rutas, pero ya no es la fuente de verdad.
+                for linea in crate::drivers::storage::ab_slot::texto_estado().lines() {
+                    lines.push(format!("{}", linea));
+                }
             }
             "installer" | "setup" => {
                 let inst = crate::drivers::storage::installer::INSTALLER.lock();
                 lines.push(format!("[INSTALLER] Instalador Portix-OS: {} discos detectados", inst.target_disks.len()));
-                lines.push(format!("[ROOTFS] Sistema objetivo: {} | Verificacion SHA-512: OK", inst.rootfs_type));
+                // Antes decia "Verificacion SHA-512: OK" sin verificar nada.
+                lines.push(format!("[ROOTFS] Sistema objetivo: {} | sin verificacion de imagen", inst.rootfs_type));
             }
             "pbox" | "containers" => {
                 let ce = crate::arch::container::CONTAINER_ENGINE.lock();

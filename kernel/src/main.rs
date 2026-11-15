@@ -452,6 +452,11 @@ unsafe {
             ata::store_primary_drive_info(*info);
         }
 
+        // [T-009] Esquema A/B REAL. Va AQUI y no antes: necesita el cache de
+        // Primary0 que se acaba de poblar, y debe ocurrir antes de montar la
+        // raiz, para contar el intento incluso si el montaje falla.
+        crate::drivers::storage::ab_slot::init_arranque();
+
         // Registrar todos los drives en el DeviceRegistry
         for info in bus.iter() {
             let dev: Box<dyn BlockDevice> = if info.kind == DriveType::Atapi {

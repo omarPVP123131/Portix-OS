@@ -91,6 +91,19 @@ impl SistemaDeFicheros for RamFs {
         Ok(())
     }
 
+    /// [D-Bus] Nodo S_IFSOCK en ramfs: /tmp es ramfs, no ext2, asi que sin
+    /// esto el bind de /tmp/wayland-0 no dejaba nada visible en el arbol.
+    fn crear_nodo_socket(&mut self, ruta: &str) -> Resultado<bool> {
+        if self.find(limpiar(ruta)).is_some() { return Ok(false); }
+        self.comprobar_padre(ruta)?;
+        if !self.create(ruta) { return Err(errno::ENOSPC); }
+        // Se marca como socket para que `ls -l`/stat lo distingan de un fichero.
+        let _ = self.chmod(ruta, 0o777);
+        let idx = self.find(limpiar(ruta)).ok_or(errno::ENOENT)?;
+        self.files[idx].mode = (self.files[idx].mode & 0o7777) | 0o140000;
+        Ok(true)
+    }
+
     fn truncar(&mut self, ruta: &str, longitud: u64) -> Resultado<()> {
         match self.clasificar(ruta) {
             None => Err(errno::ENOENT),

@@ -71,6 +71,38 @@ socket por su ruta. Hay que crear un nodo `S_IFSOCK` real en el VFS al hacer
 `bind`, y borrarlo al cerrar. Ese es el siguiente trabajo, y es de kernel, no
 de userland.
 
+## Paso 3 — HECHO: nodo `S_IFSOCK` real en el VFS
+
+El hueco descrito arriba está cerrado. `unix_bind` ahora crea el nodo en el
+sistema de ficheros montado en esa ruta:
+
+```
+[ INF ] UNIX  [UNIX-BIND] nodo S_IFSOCK creado en el VFS
+[WM-SH] > wayland-0
+[WM-SH] 'ls /tmp' rc=0 (12 bytes capturados por la tuberia)
+```
+
+Antes: `ls /tmp` → `(directorio vacio)`. Ahora: `wayland-0`.
+
+Cambios:
+- `S_IFSOCK` (0o140000) y su tipo de entrada ext2 (0xC) en `fs/ext2.rs`.
+- `crear_nodo_socket` en el trait `SistemaDeFicheros`, con dos implementaciones
+  reales: `Ext2` y `RamFs`.
+- `unix_bind` llama al VFS tras apuntar el nombre en la tabla e informa por
+  serial de qué ha pasado.
+
+### Dos errores míos que esto destapó
+
+1. **`Ok(false)` es ambiguo.** Era a la vez "ya existía" y el valor por defecto
+   del trait para un FS que no lo implementa. Eso me hizo leer `nodo ya existia`
+   cuando en realidad el FS no lo soportaba. Corregido el mensaje.
+2. **`/tmp` es RamFs, no ext2.** Implementé sólo `Ext2` y daba `false`. Con la
+   implementación en `RamFs` es cuando aparece el nodo.
+
+Y un tercero, de método: di por bueno `ls /tmp` vacío tras leer un mensaje de
+log ambiguo, en vez de comprobar el inodo. Es el mismo error de siempre:
+creer una cadena en lugar de medir el efecto.
+
 ## Lo que NO se afirma
 
 - No hay bus de sesión funcionando todavía.

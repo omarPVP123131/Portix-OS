@@ -36,7 +36,9 @@ const S_IFDIR: u16 = 0o040000;
 const S_IFREG: u16 = 0o100000;
 const S_IFLNK: u16 = 0o120000;
 const S_IFIFO: u16 = 0o010000;
+const S_IFSOCK: u16 = 0o140000;
 const TIPO_REG: u8 = 1;
+const TIPO_SOCK: u8 = 12; // ext2 dir_entry file_type: 0xC = socket
 const TIPO_DIR: u8 = 2;
 const TIPO_LNK: u8 = 7;
 const TIPO_FIFO: u8 = 5;
@@ -774,7 +776,7 @@ impl Ext2 {
 
     fn tipo_entrada(&self, modo: u16) -> u8 {
         if !self.con_filetype { return 0; }
-        match modo & S_IFMT { S_IFDIR => TIPO_DIR, S_IFLNK => TIPO_LNK, S_IFREG => TIPO_REG, S_IFIFO => TIPO_FIFO, _ => 0 }
+        match modo & S_IFMT { S_IFDIR => TIPO_DIR, S_IFLNK => TIPO_LNK, S_IFREG => TIPO_REG, S_IFIFO => TIPO_FIFO, S_IFSOCK => TIPO_SOCK, _ => 0 }
     }
 
     fn anadir_entrada(&mut self, dnum: u32, dir: &mut Inodo, nombre: &str, ino: u32, tipo: u8) -> Resultado<()> {
@@ -1140,6 +1142,16 @@ impl SistemaDeFicheros for Ext2 {
         padre.enlaces += 1; padre.ctime = ahora();
         self.escribir_inodo(pnum, &padre)?;
         self.confirmar()
+    }
+
+    /// [D-Bus] Nodo S_IFSOCK real: sin el, un cliente no puede descubrir el
+    /// socket por su ruta y `ls /tmp` no muestra nada aunque haya bind().
+    fn crear_nodo_socket(&mut self, ruta: &str) -> Resultado<bool> {
+        match self.crear_nodo(ruta, S_IFSOCK | 0o777) {
+            Ok(_) => Ok(true),
+            Err(e) if e == errno::EEXIST => Ok(false),
+            Err(e) => Err(e),
+        }
     }
 
     fn eliminar_directorio(&mut self, ruta: &str) -> Resultado<()> {

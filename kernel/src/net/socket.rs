@@ -513,6 +513,20 @@ pub fn unix_bind(id: usize, path: &[u8]) -> Result<(), i32> {
     s.unix_path[..path.len()].copy_from_slice(path);
     s.unix_path_len = path.len() as u8;
     s.bound = true;
+    drop(table);
+
+    // [D-Bus] Crear el nodo S_IFSOCK REAL en el VFS. Antes solo se apuntaba el
+    // nombre en esta tabla: `ls /tmp` no mostraba nada y un cliente que
+    // descubriera el socket por su ruta (D-Bus lo hace asi) no lo encontraba.
+    let Ok(ruta_str) = core::str::from_utf8(path) else { return Ok(()); };
+    let creado = crate::drivers::storage::vfs::con_fs(ruta_str, |fs| fs.crear_nodo_socket(ruta_str));
+    match creado {
+        Some(Ok(true)) => crate::drivers::serial::log("UNIX", "[UNIX-BIND] nodo S_IFSOCK creado en el VFS"),
+        Some(Ok(false)) => crate::drivers::serial::log("UNIX", "[UNIX-BIND] nodo ya existia o FS sin soporte"),
+        // Un FS sin soporte devuelve Ok(false) por defecto; se avisa igual,
+        // porque el bind funciona pero el socket NO sera visible por ruta.
+        _ => crate::drivers::serial::log("UNIX", "[UNIX-BIND] AVISO: nodo no visible en el VFS"),
+    }
     Ok(())
 }
 

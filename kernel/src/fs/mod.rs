@@ -106,6 +106,14 @@ pub trait SistemaDeFicheros: Send {
     fn truncar(&mut self, ruta: &str, longitud: u64) -> Resultado<()>;
     fn eliminar(&mut self, ruta: &str) -> Resultado<()>;
     fn crear_directorio(&mut self, ruta: &str, modo: u32) -> Resultado<()>;
+
+    /// [D-Bus] Crea un nodo especial de tipo socket en la ruta indicada.
+    ///
+    /// Por defecto no hace nada: solo ext2 sabe representarlo. Un
+    /// `SistemaDeFicheros` que no lo soporte devuelve Ok para no romper
+    /// `bind()`, pero el nodo no aparecera. Se dice aquí para que nadie
+    /// asuma que todos los FS lo soportan.
+    fn crear_nodo_socket(&mut self, _ruta: &str) -> Resultado<bool> { Ok(false) }
     fn eliminar_directorio(&mut self, ruta: &str) -> Resultado<()>;
     fn listar(&self, ruta: &str) -> Resultado<Vec<EntradaDir>>;
     fn renombrar(&mut self, origen: &str, destino: &str) -> Resultado<()>;

@@ -216,7 +216,8 @@ def main() -> int:
                 print(linea, flush=True)
         requisitos = {
             "frame wl_shm compuesto": fin,
-            "app_id GTK4 oficial": "app_id=gtk4-widget-factory" in texto,
+            "app_id GTK4 oficial": ("app_id=gtk4-widget-factory" in texto
+                                    or "app_id=org.gtk.WidgetFactory4" in texto),
             "frame no uniforme": bool(hashes_antes),
             "cliente vivo antes de interactuar": vivo,
             "Ctrl+D evdev y Control": tecla_oscura,

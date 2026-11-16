@@ -4814,7 +4814,7 @@ pub fn clone_fd_from_pid(target_pid: u64, target_fd: usize) -> Option<FdEntry> {
         unsafe {
             let proc = &*p.as_ptr();
             if proc.pid == target_pid && proc.state != ProcessState::Dead {
-                let entry = proc.fds.get(target_fd)?.as_ref()?;
+                let entry = tabla_fds(proc).get(target_fd)?.as_ref()?;
                 return Some(fd_clone_entry(entry));
             }
         }

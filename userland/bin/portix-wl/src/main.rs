@@ -351,10 +351,12 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
     let mut serve = false;
     let mut once = false;
     let mut client = false;
-    for index in 1..argc {
+    let mut exec_args: Vec<&[u8]> = Vec::new();
+    let mut index = 1isize;
+    while index < argc {
         if argv.is_null() { break; }
         let arg = unsafe { *argv.offset(index) };
-        if arg.is_null() { continue; }
+        if arg.is_null() { index += 1; continue; }
         let mut len = 0isize;
         while unsafe { *arg.offset(len) } != 0 { len += 1; }
         let bytes = unsafe { core::slice::from_raw_parts(arg, len as usize) };
@@ -363,16 +365,35 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
             b"--serve" => serve = true,
             b"--once" => once = true,
             b"--client" => client = true,
+            b"--exec" => {
+                index += 1;
+                while index < argc {
+                    let sub = unsafe { *argv.offset(index) };
+                    if !sub.is_null() {
+                        let mut slen = 0isize;
+                        while unsafe { *sub.offset(slen) } != 0 { slen += 1; }
+                        exec_args.push(unsafe { core::slice::from_raw_parts(sub, slen as usize) });
+                    }
+                    index += 1;
+                }
+                break;
+            }
             b"--test" => {} // autotest histórico; no es la aceptación T-006
             _ => {
-                println!("portix-wl: argumento desconocido; use --serve [--once]");
+                println!("portix-wl: argumento desconocido; use --serve [--once] [--exec <ruta> [args...]]");
                 return 2;
             }
         }
+        index += 1;
     }
-    if serve { return real::run(once, client) as isize; }
-    if once || client {
-        println!("portix-wl: --once/--client requieren --serve");
+    if serve {
+        if !exec_args.is_empty() {
+            return real::run_exec(once, Some((exec_args[0], &exec_args[..])), false) as isize;
+        }
+        return real::run(once, client) as isize;
+    }
+    if once || client || !exec_args.is_empty() {
+        println!("portix-wl: --once/--client/--exec requieren --serve");
         return 2;
     }
     if show_version {

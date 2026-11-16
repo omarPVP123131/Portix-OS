@@ -1976,6 +1976,13 @@ def _build_data_part(ks):
         log("  FAT create /usr/src/prueba_t004b.sh")
         with fs.openbin("/usr/src/prueba_t004c.sh", "w") as f: f.write((ROOT / "scripts" / "prueba_t004c.sh").read_bytes())
         log("  FAT create /usr/src/prueba_t004c.sh")
+        fs.makedirs("/usr/src/linux-gui", recreate=True)
+        for _gui_name in ("portix_wayland_cairo.c", "portix_gtk4_studio.c", "Makefile", "compilar.sh"):
+            _gui_src = ROOT / "userland" / "linux-gui" / _gui_name
+            if _gui_src.is_file():
+                with fs.openbin(f"/usr/src/linux-gui/{_gui_name}", "w") as f:
+                    f.write(_gui_src.read_bytes())
+                log(f"  FAT create /usr/src/linux-gui/{_gui_name}")
         with fs.openbin("/usr/src/prueba_tcc.c", "w") as f: f.write((ROOT / "scripts" / "prueba_tcc.c").read_bytes())
         log("  FAT create /usr/src/prueba_tcc.c")
         with fs.openbin("/usr/src/Makefile", "w") as f: f.write((ROOT / "scripts" / "pcc_Makefile").read_bytes())

@@ -1361,8 +1361,8 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                     };
                 }
                 process::FdType::SocketPairEnd { write_pipe, .. } => {
-                    // [DBUS-TRAZA] temporal: que bytes cruzan y en que sentido.
-                    if count > 0 {
+                    // [DBUS-TRAZA] que bytes cruzan cuando trace_enabled() está activo.
+                    if count > 0 && serial::trace_enabled() {
                         let mut m = [0u8; 24];
                         let n = count.min(24);
                         if paging::copy_from_user(&mut m[..n], buf, n).is_ok() {
@@ -1868,8 +1868,8 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
             } else if !process::pipe_has_data(pid) && process::pipe_has_writers(pid) {
                 return (-11, 0); // -EAGAIN (O_NONBLOCK o MSG_DONTWAIT)
             }
-            // [DBUS-TRAZA] temporal: que bytes llegan en sentido servidor->cliente.
-            {
+            // [DBUS-TRAZA] que bytes llegan en sentido servidor->cliente con trace_enabled().
+            if serial::trace_enabled() {
                 let mut m = [0u8; 24];
                 let mut n = 0usize;
                 {
@@ -5840,12 +5840,26 @@ fn sys_recvfrom(
     addrlen_ptr: usize,
 ) -> i64 {
     if fd < 0 || fd as usize >= process::MAX_FDS { return -9; } // -EBADF
-    if len == 0 || !verify_user_buffer(buf_ptr, len) {
+    if len > 0 && !verify_user_buffer(buf_ptr, len) {
         return -14; // -EFAULT
     }
 
     if let Some(proc) = process::current_process() {
         if let Some(entry) = process::fd_get(proc, fd as usize) {
+            // [D-BUS / AF_UNIX] GIO/GDBus lee respuestas AUTH y mensajes sobre
+            // sockets AF_UNIX mediante recv()/recvfrom() (syscall 45), simétrico
+            // a sendto() (syscall 44). Antes caía al -9 (-EBADF) final.
+            if let FdType::SocketPairEnd { .. } = entry.fd_type {
+                if src_addr_ptr != 0 && addrlen_ptr != 0 {
+                    let _ = paging::copy_to_user(addrlen_ptr, &0u32.to_le_bytes());
+                }
+                if len == 0 { return 0; }
+                let (r, _) = sys_read_impl(fd, buf_ptr, len, 0, (flags & 0x40) != 0);
+                return r;
+            }
+            if len == 0 {
+                return -14;
+            }
             if let FdType::Socket(sock_id) = entry.fd_type {
                 crate::net::poll();
 
@@ -12105,6 +12119,10 @@ fn sys_sendmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
             // emisor no elige identidad: se ignora el contenido y vale la del
             // proceso que escribe (igual que Linux).
             if level == 1 && tipo == 2 {
+                // [D-BUS] Avanzar al siguiente cmsg: sin `off +=` un cmsg de
+                // credenciales (como envia GIO/GDBus en GTK4) dejaba a sendmsg
+                // en bucle infinito reteniendo el cerrojo del nucleo.
+                off += (cmsg_len + 7) & !7;
                 continue;
             }
             if level == 1 && tipo == 1 { // SOL_SOCKET / SCM_RIGHTS
@@ -12186,10 +12204,9 @@ fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
             v
         };
         // [D-BUS] Con SO_PASSCRED el receptor espera SCM_CREDENTIALS junto a los
-        // datos; si no llega, la autenticacion EXTERNAL no termina nunca y el
-        // cliente se queda esperando sin error visible (medido: dbus-send
-        // "Did not receive a reply" con el bus arriba y el nodo en el VFS).
-        if recibidos.is_empty() {
+        // datos (total > 0); si tambien viajan descriptores (SCM_RIGHTS), se
+        // encadenan ambos mensajes auxiliares en msg_control (CMSG_NXTHDR).
+        if total > 0 {
             let passcred = match process::fd_get(cur_proc, sockfd as usize) {
                 Some(e) => match e.fd_type {
                     process::FdType::Socket(id) => crate::net::socket::get_passcred(id),
@@ -12215,13 +12232,14 @@ fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
                 let cb = unsafe { core::slice::from_raw_parts(&cred as *const _ as *const u8, 12) };
                 ch[16..28].copy_from_slice(cb);
                 if paging::copy_to_user(hdr.msg_control, &ch).is_err() { return -14; }
-                controllen_usado = 32;
+                controllen_usado = 32usize.min(hdr.msg_controllen);
             }
         }
         if !recibidos.is_empty() {
-            let necesario = 16 + recibidos.len() * 4;
-            let cabe = hdr.msg_control != 0 && hdr.msg_controllen >= 16 && verify_user_buffer(hdr.msg_control, hdr.msg_controllen);
-            let max_fds = if cabe { ((hdr.msg_controllen - 16) / 4).min(recibidos.len()) } else { 0 };
+            let base_ctrl = hdr.msg_control + controllen_usado;
+            let disp_ctrl = hdr.msg_controllen.saturating_sub(controllen_usado);
+            let cabe = hdr.msg_control != 0 && disp_ctrl >= 20 && verify_user_buffer(base_ctrl, disp_ctrl);
+            let max_fds = if cabe { ((disp_ctrl - 16) / 4).min(recibidos.len()) } else { 0 };
             if max_fds < recibidos.len() { msg_flags |= 0x8; } // MSG_CTRUNC
             let cloexec = (_flags & 0x4000_0000) != 0; // MSG_CMSG_CLOEXEC
             let mut nuevos: alloc::vec::Vec<i32> = alloc::vec::Vec::new();
@@ -12242,12 +12260,11 @@ fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
                 ch[0..8].copy_from_slice(&cmsg_len.to_ne_bytes());
                 ch[8..12].copy_from_slice(&1i32.to_ne_bytes());
                 ch[12..16].copy_from_slice(&1i32.to_ne_bytes());
-                if paging::copy_to_user(hdr.msg_control, &ch).is_err() { return -14; }
+                if paging::copy_to_user(base_ctrl, &ch).is_err() { return -14; }
                 for (i, fd) in nuevos.iter().enumerate() {
-                    if paging::copy_to_user(hdr.msg_control + 16 + i * 4, &fd.to_ne_bytes()).is_err() { return -14; }
+                    if paging::copy_to_user(base_ctrl + 16 + i * 4, &fd.to_ne_bytes()).is_err() { return -14; }
                 }
-                controllen_usado = ((cmsg_len as usize) + 7) & !7;
-                let _ = necesario;
+                controllen_usado += (((cmsg_len as usize) + 7) & !7).min(disp_ctrl);
             }
         }
     }

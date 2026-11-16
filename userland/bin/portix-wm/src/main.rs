@@ -322,6 +322,7 @@ struct Window {
     orig_width: usize,
     orig_height: usize,
     title: &'static str,
+    dynamic_title: Option<alloc::string::String>,
     active: bool,
     /// Orden de apilamiento (mayor = más arriba). Decide quién recibe el clic y el orden de pintado.
     z: usize,
@@ -352,6 +353,7 @@ impl Window {
             orig_width: width,
             orig_height: height,
             title,
+            dynamic_title: None,
             active,
             z: id,
             visible: true,
@@ -441,11 +443,12 @@ impl Window {
         font::draw_str(fb, self.x + self.width - 19, self.y + 10, "x", 0xffffff);
 
         // Título de ventana centrado con sombra tipográfica
-        let title_len = self.title.len();
+        let title_str = self.dynamic_title.as_deref().unwrap_or(self.title);
+        let title_len = title_str.chars().count();
         let title_x = self.x + (self.width.saturating_sub(title_len * 8)) / 2;
         let title_fg = if self.active { 0xf8fafc } else { 0x94a3b8 };
-        font::draw_str(fb, title_x + 1, self.y + 11, self.title, 0x0b0e14);
-        font::draw_str(fb, title_x, self.y + 10, self.title, title_fg);
+        font::draw_str(fb, title_x + 1, self.y + 11, title_str, 0x0b0e14);
+        font::draw_str(fb, title_x, self.y + 10, title_str, title_fg);
 
         // Window Body Content based on window id
         match self.id {
@@ -1183,7 +1186,9 @@ fn draw_taskbar(fb: &Framebuffer, wins: &[Window], start_open: bool, current_ws:
 
         fb.fill_rect(tab_x, bar_y + 5, 114, 32, bg);
         fb.draw_rect(tab_x, bar_y + 5, 114, 32, border);
-        let title_cut = if win.title.len() > 11 { &win.title[..11] } else { win.title };
+        let full_title = win.dynamic_title.as_deref().unwrap_or(win.title);
+        let cut_end = full_title.char_indices().nth(11).map(|(i, _)| i).unwrap_or(full_title.len());
+        let title_cut = &full_title[..cut_end];
         font::draw_str(fb, tab_x + 10, bar_y + 14, title_cut, fg);
 
         let dot_col = if win.active { 0x38bdf8 } else { 0x64748b };
@@ -1284,6 +1289,34 @@ fn argument_present(argc: i32, argv: *const *const u8, expected: &[u8]) -> bool 
     false
 }
 
+fn argument_exec_slice<'a>(argc: i32, argv: *const *const u8) -> alloc::vec::Vec<&'a [u8]> {
+    let mut out = alloc::vec::Vec::new();
+    if argc <= 1 || argv.is_null() { return out; }
+    let mut i = 1usize;
+    while i < argc as usize {
+        let arg = unsafe { *argv.add(i) };
+        if arg.is_null() { i += 1; continue; }
+        let mut len = 0usize;
+        while len < 512 && unsafe { *arg.add(len) } != 0 { len += 1; }
+        let bytes = unsafe { core::slice::from_raw_parts(arg, len) };
+        if bytes == b"--wayland-exec" {
+            i += 1;
+            while i < argc as usize {
+                let sub = unsafe { *argv.add(i) };
+                if !sub.is_null() {
+                    let mut slen = 0usize;
+                    while slen < 512 && unsafe { *sub.add(slen) } != 0 { slen += 1; }
+                    out.push(unsafe { core::slice::from_raw_parts(sub, slen) });
+                }
+                i += 1;
+            }
+            break;
+        }
+        i += 1;
+    }
+    out
+}
+
 // ── Main Entry Point ────────────────────────────────────────────────────────
 #[no_mangle]
 pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
@@ -1311,12 +1344,16 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         }
     };
     let mut wayland_child = -1i32;
+    let exec_cmd = argument_exec_slice(argc, argv);
+    let launch_exec = !exec_cmd.is_empty();
     let launch_simple = argument_present(argc, argv, b"--wayland-client");
     let launch_terminal = argument_present(argc, argv, b"--wayland-terminal");
     let launch_gtk4 = argument_present(argc, argv, b"--wayland-gtk4");
-    if launch_simple || launch_terminal || launch_gtk4 {
+    if launch_exec || launch_simple || launch_terminal || launch_gtk4 {
         if let Some(server) = wayland.as_ref() {
-            let launched = if launch_terminal {
+            let launched = if launch_exec {
+                server.launch_exec(exec_cmd[0], &exec_cmd[..])
+            } else if launch_terminal {
                 server.launch_debian_terminal()
             } else if launch_gtk4 {
                 server.launch_gtk4()
@@ -1326,14 +1363,19 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             match launched {
                 Ok(pid) => {
                     wayland_child = pid;
-                    let nombre = if launch_terminal {
-                        "weston-terminal"
-                    } else if launch_gtk4 {
-                        "gtk4-widget-factory"
+                    if launch_exec {
+                        let nombre = core::str::from_utf8(exec_cmd[0]).unwrap_or("exec");
+                        println!("[T006-WM-CLIENT] Linux {} pid={}", nombre, pid);
                     } else {
-                        "weston-simple-shm"
-                    };
-                    println!("[T006-WM-CLIENT] Debian {} pid={}", nombre, pid);
+                        let nombre = if launch_terminal {
+                            "weston-terminal"
+                        } else if launch_gtk4 {
+                            "gtk4-widget-factory"
+                        } else {
+                            "weston-simple-shm"
+                        };
+                        println!("[T006-WM-CLIENT] Debian {} pid={}", nombre, pid);
+                    }
                 }
                 Err(e) => println!("[T006-WM-FAIL] fork cliente rc={}", e),
             }
@@ -1424,6 +1466,27 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             }
         }
         let wayland_frame_now = wayland.as_ref().map(|s| s.has_frame()).unwrap_or(false);
+        if wayland_frame_now {
+            if let Some(server) = wayland.as_ref() {
+                if let Some((cw, ch)) = server.client_size() {
+                    let target_w = (cw + 4).max(160).min(fb.width.saturating_sub(wins[10].x));
+                    let target_h = (ch + 32).max(120).min(fb.height.saturating_sub(wins[10].y));
+                    if wins[10].width != target_w || wins[10].height != target_h {
+                        wins[10].width = target_w;
+                        wins[10].height = target_h;
+                        wins[10].orig_width = target_w;
+                        wins[10].orig_height = target_h;
+                        needs_redraw = true;
+                    }
+                }
+                if let Some(t) = server.client_title() {
+                    if wins[10].dynamic_title.as_deref() != Some(t) {
+                        wins[10].dynamic_title = Some(alloc::string::String::from(t));
+                        needs_redraw = true;
+                    }
+                }
+            }
+        }
         if wayland_frame_now != wayland_had_frame {
             wayland_had_frame = wayland_frame_now;
             wins[10].visible = wayland_frame_now;
@@ -1888,7 +1951,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 // Los clientes interactivos permanecen abiertos también mientras
                 // cargan, antes de aceptar su conexión; simple-shm conserva el
                 // cierre por inactividad usado por la regresión de una pasada.
-                } else if idle_ticks >= 60 && !((launch_terminal || launch_gtk4) && wayland_child > 0) &&
+                } else if idle_ticks >= 60 && !((launch_terminal || launch_gtk4 || launch_exec) && wayland_child > 0) &&
                         mono_ms().wrapping_sub(last_input_ms) >= IDLE_EXIT_MS {
                     break;
                 }

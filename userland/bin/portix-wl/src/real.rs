@@ -24,8 +24,9 @@ const XKB_KEYMAP: &[u8] = include_bytes!("keymap.xkb");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
-    Display, Registry, Compositor, Region, Shm, Seat, Keyboard, Pointer, XdgWmBase,
-    Surface, XdgSurface, XdgToplevel, ShmPool, Buffer, Callback,
+    Display, Registry, Compositor, Subcompositor, Subsurface, Output,
+    Region, Shm, Seat, Keyboard, Pointer, XdgWmBase, XdgPositioner,
+    Surface, XdgSurface, XdgToplevel, XdgPopup, ShmPool, Buffer, Callback,
     DataDeviceManager, DataDevice, DataSource,
 }
 
@@ -97,6 +98,13 @@ struct Surface {
     id: u32,
     xdg: u32,
     toplevel: u32,
+    popup: u32,
+    popup_parent_xdg: u32,
+    popup_rect: Rect,
+    subsurface: u32,
+    parent_surface: u32,
+    sub_x: i32,
+    sub_y: i32,
     pending_buffer: Option<u32>,
     attached_buffer: Option<u32>,
     callbacks: Vec<u32>,
@@ -107,7 +115,17 @@ struct Surface {
     input_region: Option<Vec<Rect>>,
 }
 
-struct Pool { id: u32, ptr: usize, size: usize }
+struct Positioner {
+    id: u32,
+    width: i32,
+    height: i32,
+    anchor_x: i32,
+    anchor_y: i32,
+    offset_x: i32,
+    offset_y: i32,
+}
+
+struct Pool { id: u32, fd: i32, ptr: usize, size: usize, destroyed: bool }
 #[derive(Clone, Copy)]
 struct Buffer {
     id: u32,
@@ -127,9 +145,13 @@ impl<'a> Args<'a> {
         self.pos += 4;
         Some(v)
     }
+    fn i32(&mut self) -> Option<i32> {
+        self.u32().map(|v| v as i32)
+    }
     fn string(&mut self) -> Option<String> {
         let len = self.u32()? as usize;
-        if len == 0 || self.pos + len > self.data.len() { return None; }
+        if len == 0 { return Some(String::new()); }
+        if self.pos + len > self.data.len() { return None; }
         let raw = &self.data[self.pos..self.pos + len];
         let text = String::from_utf8_lossy(&raw[..len - 1]).into_owned();
         self.pos += (len + 3) & !3;
@@ -320,6 +342,7 @@ struct Client {
     fds: Vec<i32>,
     objects: Vec<Obj>,
     surfaces: Vec<Surface>,
+    positioners: Vec<Positioner>,
     regions: Vec<Region>,
     pools: Vec<Pool>,
     buffers: Vec<Buffer>,
@@ -340,6 +363,7 @@ struct Client {
     // (secuencia de tecla, frame y hash previos): acota la evidencia de un
     // commit visualmente distinto posterior a una entrada, sin seriar todos.
     input_frame_baseline: Option<(u32, u64, u32)>,
+    button_frame_baseline: Option<(u32, u64, u32)>,
     once: bool,
     done: bool,
     failed: bool,
@@ -350,13 +374,37 @@ impl Client {
         Self {
             fd, rx: Vec::new(), fds: Vec::new(),
             objects: alloc::vec![Obj { id: WL_DISPLAY, kind: Kind::Display }],
-            surfaces: Vec::new(), regions: Vec::new(), pools: Vec::new(), buffers: Vec::new(),
+            surfaces: Vec::new(), positioners: Vec::new(), regions: Vec::new(),
+            pools: Vec::new(), buffers: Vec::new(),
             keyboard: 0, pointer: 0, pointer_inside: false,
             pointer_down: false, pointer_x: i32::MIN, pointer_y: i32::MIN, buttons_sent: 0,
             focus_surface: 0, focused: false, keys_sent: 0,
             serial: 100, frames: 0, valid_frames: 0,
-            last_frame_hash: 0, input_frame_baseline: None, once,
+            last_frame_hash: 0, input_frame_baseline: None, button_frame_baseline: None, once,
             done: false, failed: false,
+        }
+    }
+
+    fn gc_pools(&mut self) {
+        let buffers = &self.buffers;
+        self.pools.retain(|p| {
+            if p.destroyed && !buffers.iter().any(|b| b.pool == p.id) {
+                let _ = syscall::sys_munmap(p.ptr, p.size);
+                if p.fd >= 0 { let _ = syscall::sys_close(p.fd); }
+                false
+            } else {
+                true
+            }
+        });
+    }
+
+    fn cleanup(&mut self) {
+        for p in self.pools.drain(..) {
+            let _ = syscall::sys_munmap(p.ptr, p.size);
+            if p.fd >= 0 { let _ = syscall::sys_close(p.fd); }
+        }
+        for fd in self.fds.drain(..) {
+            if fd >= 0 { let _ = syscall::sys_close(fd); }
         }
     }
 
@@ -375,8 +423,10 @@ impl Client {
             (1u32, "wl_compositor", 4u32),
             (2, "wl_shm", 1),
             (3, "wl_seat", 1),
-            (4, "xdg_wm_base", 1),
+            (4, "xdg_wm_base", 2),
             (5, "wl_data_device_manager", 3),
+            (6, "wl_subcompositor", 1),
+            (7, "wl_output", 3),
         ] {
             let mut event = Vec::new();
             put32(&mut event, name);
@@ -388,13 +438,15 @@ impl Client {
         out
     }
 
-    fn bind(&mut self, args: &mut Args<'_>) -> Option<Vec<u8>> {
+    fn bind(&mut self, args: &mut Args<'_>, fb: &Framebuffer) -> Option<Vec<u8>> {
         let _name = args.u32()?;
         let interface = args.string()?;
-        let _version = args.u32()?;
+        let version = args.u32()?;
         let id = args.u32()?;
         let kind = match interface.as_str() {
             "wl_compositor" => Kind::Compositor,
+            "wl_subcompositor" => Kind::Subcompositor,
+            "wl_output" => Kind::Output,
             "wl_shm" => Kind::Shm,
             "wl_seat" => Kind::Seat,
             "xdg_wm_base" => Kind::XdgWmBase,
@@ -415,6 +467,32 @@ impl Client {
                 // WL_SEAT_CAPABILITY_POINTER | WL_SEAT_CAPABILITY_KEYBOARD.
                 header(&mut out, id, 0, 12);
                 put32(&mut out, 3);
+            }
+            Kind::Output => {
+                // wl_output.geometry(x, y, phys_w, phys_h, subpixel, make, model, transform)
+                let mut geom = Vec::new();
+                put32(&mut geom, 0);
+                put32(&mut geom, 0);
+                put32(&mut geom, 270);
+                put32(&mut geom, 203);
+                put32(&mut geom, 0);
+                put_string(&mut geom, "Portix");
+                put_string(&mut geom, "VBE-LFB");
+                put32(&mut geom, 0);
+                header(&mut out, id, 0, (8 + geom.len()) as u16);
+                out.extend_from_slice(&geom);
+                // wl_output.mode(flags=CURRENT|PREFERRED=3, width, height, refresh=60000)
+                header(&mut out, id, 1, 24);
+                put32(&mut out, 3);
+                put32(&mut out, fb.width as u32);
+                put32(&mut out, fb.height as u32);
+                put32(&mut out, 60_000);
+                if version >= 2 {
+                    // wl_output.scale(1) y wl_output.done()
+                    header(&mut out, id, 3, 12);
+                    put32(&mut out, 1);
+                    header(&mut out, id, 2, 8);
+                }
             }
             _ => {}
         }
@@ -506,6 +584,15 @@ impl Client {
             }
             _ => None,
         };
+        let button_frame = match self.button_frame_baseline {
+            Some((btn_seq, frame_seq, previous_hash))
+                if self.frames > frame_seq && hash != previous_hash && nonuniform =>
+            {
+                self.button_frame_baseline = None;
+                Some((btn_seq, previous_hash))
+            }
+            _ => None,
+        };
         self.last_frame_hash = hash;
         let mut out = Vec::new();
         if draw {
@@ -530,6 +617,10 @@ impl Client {
         if let Some((key_seq, previous_hash)) = input_frame {
             println!("[T006-INPUT-FRAME] tecla={} frame={} hash={} hash_anterior={} no_uniforme=true",
                      key_seq, self.frames, hash, previous_hash);
+        }
+        if let Some((btn_seq, previous_hash)) = button_frame {
+            println!("[T006-BUTTON-FRAME] boton={} frame={} hash={} hash_anterior={} no_uniforme=true",
+                     btn_seq, self.frames, hash, previous_hash);
         }
         if nonuniform {
             self.valid_frames += 1;
@@ -692,6 +783,7 @@ impl Client {
             put32(&mut out, 0x110); // BTN_LEFT
             put32(&mut out, state);
             self.buttons_sent = self.buttons_sent.wrapping_add(1);
+            self.button_frame_baseline = Some((self.buttons_sent, self.frames, self.last_frame_hash));
             println!("[T006-BUTTON] state={} x={} y={} secuencia={}", state, lx, ly, self.buttons_sent);
         }
         if !inside && was_inside && was_down && !left {
@@ -710,11 +802,61 @@ impl Client {
         Ok(inside || was_down)
     }
 
-    fn commit_plain(&mut self, surface_id: u32) -> Option<Vec<u8>> {
-        // Sin wl_subcompositor en este corte, una superficie sin rol xdg es la
-        // superficie de cursor. No se compone como ventana ni exige configure.
+    fn configure_popup(&mut self, surface_id: u32) -> Option<Vec<u8>> {
         let i = self.surface_index(surface_id)?;
-        if self.surfaces[i].xdg != 0 { return None; }
+        let (xdg, popup, rect) = {
+            let s = &mut self.surfaces[i];
+            if s.configured || s.xdg == 0 || s.popup == 0 { return None; }
+            s.configured = true;
+            (s.xdg, s.popup, s.popup_rect)
+        };
+        self.serial = self.serial.wrapping_add(1);
+        let serial = self.serial;
+        let mut out = Vec::new();
+        // xdg_popup.configure(x, y, width, height)
+        header(&mut out, popup, 0, 24);
+        put32(&mut out, rect.x as u32);
+        put32(&mut out, rect.y as u32);
+        put32(&mut out, rect.width.max(1) as u32);
+        put32(&mut out, rect.height.max(1) as u32);
+        // xdg_surface.configure(serial)
+        header(&mut out, xdg, 0, 12);
+        put32(&mut out, serial);
+        println!("[T006-POPUP-CONFIGURE] surface={} serial={} {}x{}@({},{})",
+                 surface_id, serial, rect.width, rect.height, rect.x, rect.y);
+        Some(out)
+    }
+
+    fn commit_overlay(&mut self, surface_id: u32, draw: bool) -> Option<Vec<u8>> {
+        let i = self.surface_index(surface_id)?;
+        let previous = self.surfaces[i].attached_buffer;
+        if self.surfaces[i].pending_buffer.is_some() {
+            self.surfaces[i].attached_buffer = self.surfaces[i].pending_buffer.take();
+        }
+        let attached = self.surfaces[i].attached_buffer;
+        let callbacks = core::mem::take(&mut self.surfaces[i].callbacks);
+        let mut out = Vec::new();
+        if draw {
+            if let Some(buffer) = attached {
+                if self.kind(buffer).is_some() { header(&mut out, buffer, 0, 8); }
+            }
+        } else if let Some(prev) = previous {
+            if Some(prev) != attached && self.kind(prev).is_some() {
+                header(&mut out, prev, 0, 8);
+            }
+        }
+        let now = monotonic_ms();
+        for cb in callbacks {
+            callback_done(&mut out, cb, now);
+            self.remove(cb);
+        }
+        Some(out)
+    }
+
+    fn commit_plain(&mut self, surface_id: u32) -> Option<Vec<u8>> {
+        // Una superficie sin rol xdg ni subsuperficie es superficie de cursor o auxiliar.
+        let i = self.surface_index(surface_id)?;
+        if self.surfaces[i].xdg != 0 || self.surfaces[i].parent_surface != 0 { return None; }
         let previous = self.surfaces[i].attached_buffer.take();
         let pending = self.surfaces[i].pending_buffer.take();
         let callbacks = core::mem::take(&mut self.surfaces[i].callbacks);
@@ -752,7 +894,41 @@ impl Client {
                 self.add(registry, Kind::Registry);
                 Some(self.globals(registry))
             }
-            (Kind::Registry, 0) => self.bind(&mut a),
+            (Kind::Registry, 0) => self.bind(&mut a, fb),
+            (Kind::Output, 0) => { self.remove(id); Some(Vec::new()) } // release
+            (Kind::Subcompositor, 0) => { self.remove(id); Some(Vec::new()) } // destroy
+            (Kind::Subcompositor, 1) => { // get_subsurface(new id, surface, parent)
+                let sub = a.u32()?;
+                let sid = a.u32()?;
+                let parent = a.u32()?;
+                if sid == parent || self.surface_index(parent).is_none() {
+                    self.failed = true;
+                    return None;
+                }
+                let si = self.surface_index(sid)?;
+                self.add(sub, Kind::Subsurface);
+                self.surfaces[si].subsurface = sub;
+                self.surfaces[si].parent_surface = parent;
+                Some(Vec::new())
+            }
+            (Kind::Subsurface, 0) => { // destroy
+                self.remove(id);
+                if let Some(s) = self.surfaces.iter_mut().find(|s| s.subsurface == id) {
+                    s.subsurface = 0;
+                    s.parent_surface = 0;
+                }
+                Some(Vec::new())
+            }
+            (Kind::Subsurface, 1) => { // set_position(x, y)
+                let x = a.i32()?;
+                let y = a.i32()?;
+                if let Some(s) = self.surfaces.iter_mut().find(|s| s.subsurface == id) {
+                    s.sub_x = x;
+                    s.sub_y = y;
+                }
+                Some(Vec::new())
+            }
+            (Kind::Subsurface, 2..=5) => Some(Vec::new()), // place_above/below, set_sync/desync
             (Kind::DataDeviceManager, 0) => { // create_data_source(new id)
                 let source = a.u32()?;
                 self.add(source, Kind::DataSource);
@@ -765,7 +941,7 @@ impl Client {
                 self.add(device, Kind::DataDevice);
                 Some(Vec::new())
             }
-            (Kind::DataSource, 0) => { // offer(mime_type); no hay selección activa
+            (Kind::DataSource, 0) => { // offer(mime_type)
                 let _mime = a.string()?;
                 Some(Vec::new())
             }
@@ -774,19 +950,32 @@ impl Client {
                 let _actions = a.u32()?;
                 Some(Vec::new())
             }
-            (Kind::DataDevice, 2) => { self.remove(id); Some(Vec::new()) } // release
-            (Kind::DataDevice, 0) | (Kind::DataDevice, 1) => {
-                println!("[T006-FAIL] seleccion/DND wl_data_device opcode={} no soportada", opcode);
-                self.failed = true;
-                None
+            (Kind::DataDevice, 0) => { // start_drag(source, origin, icon, serial)
+                let source = a.u32()?;
+                let _origin = a.u32()?;
+                let _icon = a.u32()?;
+                let _serial = a.u32()?;
+                let mut out = Vec::new();
+                if source != 0 && self.kind(source) == Some(Kind::DataSource) {
+                    header(&mut out, source, 2, 8); // wl_data_source.cancelled
+                }
+                Some(out)
             }
+            (Kind::DataDevice, 1) => { // set_selection(source, serial)
+                let _source = a.u32()?;
+                let _serial = a.u32()?;
+                Some(Vec::new())
+            }
+            (Kind::DataDevice, 2) => { self.remove(id); Some(Vec::new()) } // release
             (Kind::Compositor, 0) => { // create_surface
                 let sid = a.u32()?;
                 self.add(sid, Kind::Surface);
                 self.surfaces.push(Surface {
-                    id: sid, xdg: 0, toplevel: 0, pending_buffer: None,
-                    attached_buffer: None, callbacks: Vec::new(), configured: false,
-                    title: String::new(), app_id: String::new(),
+                    id: sid, xdg: 0, toplevel: 0, popup: 0, popup_parent_xdg: 0,
+                    popup_rect: Rect { x: 0, y: 0, width: 120, height: 80 },
+                    subsurface: 0, parent_surface: 0, sub_x: 0, sub_y: 0,
+                    pending_buffer: None, attached_buffer: None, callbacks: Vec::new(),
+                    configured: false, title: String::new(), app_id: String::new(),
                     opaque_region: Vec::new(), input_region: None,
                 });
                 Some(Vec::new())
@@ -817,6 +1006,15 @@ impl Client {
                 Some(Vec::new())
             }
             (Kind::XdgWmBase, 0) => { self.remove(id); Some(Vec::new()) }
+            (Kind::XdgWmBase, 1) => { // create_positioner(new id)
+                let pid = a.u32()?;
+                self.add(pid, Kind::XdgPositioner);
+                self.positioners.push(Positioner {
+                    id: pid, width: 120, height: 80,
+                    anchor_x: 0, anchor_y: 0, offset_x: 0, offset_y: 0,
+                });
+                Some(Vec::new())
+            }
             (Kind::XdgWmBase, 2) => { // get_xdg_surface(new id, wl_surface)
                 let xdg = a.u32()?;
                 let sid = a.u32()?;
@@ -826,7 +1024,49 @@ impl Client {
                 Some(Vec::new())
             }
             (Kind::XdgWmBase, 3) => Some(Vec::new()), // pong
-            (Kind::XdgSurface, 0) => { self.remove(id); Some(Vec::new()) }
+            (Kind::XdgPositioner, 0) => {
+                self.remove(id);
+                self.positioners.retain(|p| p.id != id);
+                Some(Vec::new())
+            }
+            (Kind::XdgPositioner, 1) => { // set_size(width, height)
+                let w = a.i32()?;
+                let h = a.i32()?;
+                if let Some(p) = self.positioners.iter_mut().find(|p| p.id == id) {
+                    p.width = w.max(1);
+                    p.height = h.max(1);
+                }
+                Some(Vec::new())
+            }
+            (Kind::XdgPositioner, 2) => { // set_anchor_rect(x, y, width, height)
+                let x = a.i32()?;
+                let y = a.i32()?;
+                let _w = a.i32()?;
+                let _h = a.i32()?;
+                if let Some(p) = self.positioners.iter_mut().find(|p| p.id == id) {
+                    p.anchor_x = x;
+                    p.anchor_y = y;
+                }
+                Some(Vec::new())
+            }
+            (Kind::XdgPositioner, 6) => { // set_offset(x, y)
+                let ox = a.i32()?;
+                let oy = a.i32()?;
+                if let Some(p) = self.positioners.iter_mut().find(|p| p.id == id) {
+                    p.offset_x = ox;
+                    p.offset_y = oy;
+                }
+                Some(Vec::new())
+            }
+            (Kind::XdgPositioner, 3..=9) => Some(Vec::new()),
+            (Kind::XdgSurface, 0) => {
+                self.remove(id);
+                if let Some(s) = self.surfaces.iter_mut().find(|s| s.xdg == id) {
+                    s.xdg = 0;
+                    s.configured = false;
+                }
+                Some(Vec::new())
+            }
             (Kind::XdgSurface, 1) => { // get_toplevel
                 let top = a.u32()?;
                 let i = self.surfaces.iter().position(|s| s.xdg == id)?;
@@ -834,8 +1074,44 @@ impl Client {
                 self.surfaces[i].toplevel = top;
                 Some(Vec::new())
             }
+            (Kind::XdgSurface, 2) => { // get_popup(new id, parent, positioner)
+                let popup = a.u32()?;
+                let parent_xdg = a.u32()?;
+                let pos_id = a.u32()?;
+                let rect = match self.positioners.iter().find(|p| p.id == pos_id) {
+                    Some(p) => Rect {
+                        x: p.anchor_x + p.offset_x,
+                        y: p.anchor_y + p.offset_y,
+                        width: p.width.max(1),
+                        height: p.height.max(1),
+                    },
+                    None => Rect { x: 0, y: 0, width: 120, height: 80 },
+                };
+                let i = self.surfaces.iter().position(|s| s.xdg == id)?;
+                self.add(popup, Kind::XdgPopup);
+                self.surfaces[i].popup = popup;
+                self.surfaces[i].popup_parent_xdg = parent_xdg;
+                self.surfaces[i].popup_rect = rect;
+                Some(Vec::new())
+            }
+            (Kind::XdgSurface, 3) => Some(Vec::new()), // set_window_geometry
             (Kind::XdgSurface, 4) => Some(Vec::new()), // ack_configure(serial)
-            (Kind::XdgToplevel, 0) => { self.remove(id); Some(Vec::new()) }
+            (Kind::XdgPopup, 0) => {
+                self.remove(id);
+                if let Some(s) = self.surfaces.iter_mut().find(|s| s.popup == id) {
+                    s.popup = 0;
+                    s.popup_parent_xdg = 0;
+                }
+                Some(Vec::new())
+            }
+            (Kind::XdgPopup, 1..=2) => Some(Vec::new()), // grab, reposition
+            (Kind::XdgToplevel, 0) => {
+                self.remove(id);
+                if let Some(s) = self.surfaces.iter_mut().find(|s| s.toplevel == id) {
+                    s.toplevel = 0;
+                }
+                Some(Vec::new())
+            }
             (Kind::XdgToplevel, 2) => { // set_title
                 let title = a.string()?;
                 let i = self.surfaces.iter().position(|s| s.toplevel == id)?;
@@ -848,16 +1124,20 @@ impl Client {
                 self.surfaces[i].app_id = app;
                 Some(Vec::new())
             }
+            (Kind::XdgToplevel, 1) | (Kind::XdgToplevel, 4..=13) => Some(Vec::new()),
             (Kind::Shm, 0) => { // create_pool(new id, fd por SCM_RIGHTS, size)
                 let pool_id = a.u32()?;
                 let size = a.u32()? as usize;
                 if size == 0 || self.fds.is_empty() { self.failed = true; return None; }
                 let fd = self.fds.remove(0);
                 let ptr = syscall::sys_mmap_off(0, size, 3, 1, fd, 0);
-                let _ = syscall::sys_close(fd);
-                if ptr < 0 { self.failed = true; return None; }
+                if ptr < 0 {
+                    let _ = syscall::sys_close(fd);
+                    self.failed = true;
+                    return None;
+                }
                 self.add(pool_id, Kind::ShmPool);
-                self.pools.push(Pool { id: pool_id, ptr: ptr as usize, size });
+                self.pools.push(Pool { id: pool_id, fd, ptr: ptr as usize, size, destroyed: false });
                 println!("[T006-SHM] pool={} bytes={} mapping={}", pool_id, size, ptr);
                 Some(Vec::new())
             }
@@ -872,21 +1152,52 @@ impl Client {
                 self.buffers.push(Buffer { id: bid, pool: id, offset, width, height, stride, format });
                 Some(Vec::new())
             }
-            (Kind::ShmPool, 1) => { self.remove(id); Some(Vec::new()) }
-            (Kind::ShmPool, 2) => Some(Vec::new()), // resize: mapping inicial conservado en este corte
+            (Kind::ShmPool, 1) => { // destroy (la memoria persiste hasta destruir sus wl_buffer)
+                self.remove(id);
+                if let Some(p) = self.pools.iter_mut().find(|p| p.id == id) {
+                    p.destroyed = true;
+                    if p.fd >= 0 {
+                        let _ = syscall::sys_close(p.fd);
+                        p.fd = -1;
+                    }
+                }
+                self.gc_pools();
+                Some(Vec::new())
+            }
+            (Kind::ShmPool, 2) => { // resize(new_size)
+                let new_size = a.u32()? as usize;
+                let pool = self.pools.iter_mut().find(|p| p.id == id)?;
+                if new_size > pool.size {
+                    if pool.fd < 0 { self.failed = true; return None; }
+                    let new_ptr = syscall::sys_mmap_off(0, new_size, 3, 1, pool.fd, 0);
+                    if new_ptr < 0 { self.failed = true; return None; }
+                    let _ = syscall::sys_munmap(pool.ptr, pool.size);
+                    pool.ptr = new_ptr as usize;
+                    pool.size = new_size;
+                    println!("[T006-SHM-RESIZE] pool={} bytes={} mapping={}", id, new_size, new_ptr);
+                }
+                Some(Vec::new())
+            }
             (Kind::Buffer, 0) => {
                 self.remove(id);
                 self.buffers.retain(|b| b.id != id);
+                self.gc_pools();
                 Some(Vec::new())
             }
-            (Kind::Surface, 0) => { self.remove(id); Some(Vec::new()) }
+            (Kind::Surface, 0) => {
+                self.remove(id);
+                self.surfaces.retain(|s| s.id != id);
+                Some(Vec::new())
+            }
             (Kind::Surface, 1) => { // attach(buffer,x,y)
                 let buffer = a.u32()?;
                 let i = self.surface_index(id)?;
                 self.surfaces[i].pending_buffer = if buffer == 0 { None } else { Some(buffer) };
                 Some(Vec::new())
             }
-            (Kind::Surface, 2) | (Kind::Surface, 9) => Some(Vec::new()), // damage[_buffer]
+            (Kind::Surface, 2) | (Kind::Surface, 7) | (Kind::Surface, 8) | (Kind::Surface, 9) => {
+                Some(Vec::new()) // damage, set_buffer_transform, set_buffer_scale, damage_buffer
+            }
             (Kind::Surface, 3) => { // frame(new callback)
                 let cb = a.u32()?;
                 self.add(cb, Kind::Callback);
@@ -910,8 +1221,20 @@ impl Client {
                 Some(Vec::new())
             }
             (Kind::Surface, 6) => { // commit
-                let plain = self.surface_index(id).map(|i| self.surfaces[i].xdg == 0)?;
-                if plain { return self.commit_plain(id); }
+                let (xdg, popup, parent_surface) = self.surface_index(id).map(|i| {
+                    let s = &self.surfaces[i];
+                    (s.xdg, s.popup, s.parent_surface)
+                })?;
+                if parent_surface != 0 {
+                    return self.commit_overlay(id, draw);
+                }
+                if xdg == 0 {
+                    return self.commit_plain(id);
+                }
+                if popup != 0 {
+                    if let Some(out) = self.configure_popup(id) { return Some(out); }
+                    return self.commit_overlay(id, draw);
+                }
                 if let Some(out) = self.configure(id) { return Some(out); }
                 self.render(id, fb, draw)
             }
@@ -939,6 +1262,16 @@ impl Client {
                 let _hotspot_x = a.u32()?;
                 let _hotspot_y = a.u32()?;
                 // El WM dibuja su cursor nativo; la superficie de cursor no es una ventana.
+                Some(Vec::new())
+            }
+            (Kind::Pointer, 1) => {
+                if self.pointer == id { self.pointer = 0; }
+                self.remove(id);
+                Some(Vec::new())
+            }
+            (Kind::Keyboard, 0) => {
+                if self.keyboard == id { self.keyboard = 0; }
+                self.remove(id);
                 Some(Vec::new())
             }
             _ => {
@@ -1013,7 +1346,10 @@ impl Client {
 
 fn listener() -> Result<i32, i64> {
     let _ = fs::mkdir("/tmp", 0o1777);
+    let _ = fs::mkdir("/tmp/xdg-runtime", 0o700);
+    let _ = fs::chmod("/tmp/xdg-runtime", 0o700);
     let _ = fs::unlink("/tmp/wayland-0");
+    let _ = fs::unlink("/tmp/xdg-runtime/wayland-0");
     let raw_fd = syscall::sys_socket(1, 1, 0); // AF_UNIX/SOCK_STREAM
     if raw_fd < 0 { return Err(raw_fd); }
     let fd = raw_fd as i32;
@@ -1025,7 +1361,111 @@ fn listener() -> Result<i32, i64> {
     let rc = syscall::sys_listen(fd, 8);
     if rc < 0 { let _ = syscall::sys_close(fd); return Err(rc as i64); }
     let _ = syscall::sys_fcntl(fd, F_SETFL, O_NONBLOCK as usize);
+    let _ = fs::symlink("/tmp/wayland-0", "/tmp/xdg-runtime/wayland-0");
     Ok(fd)
+}
+
+fn cstr_vec(raw: &[u8]) -> Vec<u8> {
+    let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
+    let mut v = Vec::with_capacity(end + 1);
+    v.extend_from_slice(&raw[..end]);
+    v.push(0);
+    v
+}
+
+fn spawn_wayland_process(listener_fd: i32, path: &[u8], args: &[&[u8]], full_gui_env: bool, debug_wl: bool) -> Result<i32, i64> {
+    let path_c = cstr_vec(path);
+    let mut argv_storage: Vec<Vec<u8>> = Vec::new();
+    if args.is_empty() {
+        let base = match path_c[..path_c.len() - 1].iter().rposition(|&b| b == b'/') {
+            Some(idx) if idx + 1 < path_c.len() - 1 => &path_c[idx + 1..path_c.len() - 1],
+            _ => &path_c[..path_c.len() - 1],
+        };
+        argv_storage.push(cstr_vec(base));
+    } else {
+        for a in args {
+            argv_storage.push(cstr_vec(a));
+        }
+    }
+    let pid = syscall::sys_fork();
+    if pid == 0 {
+        if listener_fd >= 0 {
+            let _ = syscall::sys_close(listener_fd);
+        }
+        let mut argv_ptrs: Vec<*const u8> = Vec::with_capacity(argv_storage.len() + 1);
+        for item in &argv_storage {
+            argv_ptrs.push(item.as_ptr());
+        }
+        argv_ptrs.push(core::ptr::null());
+
+        let mut envp: Vec<*const u8> = Vec::with_capacity(12);
+        envp.push(b"WAYLAND_DISPLAY=/tmp/wayland-0\0".as_ptr());
+        envp.push(b"XDG_RUNTIME_DIR=/tmp/xdg-runtime\0".as_ptr());
+        if debug_wl {
+            envp.push(b"WAYLAND_DEBUG=1\0".as_ptr());
+        }
+        if full_gui_env {
+            // El cliente arranca con execve y SU PROPIO envp terminado en NULL:
+            // sin DBUS_SESSION_BUS_ADDRESS, GTK4 no adquiere el bus de sesión.
+            envp.push(b"GDK_BACKEND=wayland\0".as_ptr());
+            envp.push(b"GSK_RENDERER=cairo\0".as_ptr());
+            envp.push(b"GSK_DEBUG=renderer\0".as_ptr());
+            envp.push(b"GTK_A11Y=none\0".as_ptr());
+            envp.push(b"DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-0\0".as_ptr());
+            envp.push(b"PATH=/usr/local/bin:/usr/local:/usr/bin:/bin\0".as_ptr());
+            envp.push(b"HOME=/root\0".as_ptr());
+        }
+        envp.push(core::ptr::null());
+
+        let rc = syscall::sys_execve(
+            path_c.as_ptr(),
+            argv_ptrs.as_ptr() as *const u8,
+            envp.as_ptr() as *const u8,
+        );
+        println!("[T006-CLIENT-FAIL] execve rc={}", rc);
+        syscall::sys_exit(127);
+    }
+    if pid < 0 { Err(pid) } else { Ok(pid as i32) }
+}
+
+fn blit_surface_buffer(
+    fb: &Framebuffer,
+    s: &Surface,
+    b: &Buffer,
+    pool: &Pool,
+    origin_x: isize,
+    origin_y: isize,
+) -> bool {
+    if b.width == 0 || b.height == 0 || (b.format != 0 && b.format != 1) || b.stride < b.width * 4 {
+        return false;
+    }
+    let needed = match b.offset.checked_add((b.height - 1) * b.stride + b.width * 4) {
+        Some(n) if n <= pool.size => n,
+        _ => return false,
+    };
+    let _ = needed;
+    for y in 0..b.height {
+        let dy = origin_y + y as isize;
+        if dy < 0 { continue; }
+        let dy = dy as usize;
+        if dy >= fb.height { break; }
+        for x in 0..b.width {
+            let dx = origin_x + x as isize;
+            if dx < 0 { continue; }
+            let dx = dx as usize;
+            if dx >= fb.width { break; }
+            let p = unsafe { (pool.ptr as *const u8).add(b.offset + y * b.stride + x * 4) };
+            let (blue, green, red) = unsafe { (*p, *p.add(1), *p.add(2)) };
+            let color = ((red as u32) << 16) | ((green as u32) << 8) | blue as u32;
+            let alpha = if b.format == 1 || region_contains(&s.opaque_region, x, y) {
+                255
+            } else {
+                unsafe { *p.add(3) }
+            };
+            composite_pixel(fb, dx, dy, color, alpha);
+        }
+    }
+    true
 }
 
 /// Servidor embebible en portix-wm. El WM conserva la propiedad del framebuffer:
@@ -1046,44 +1486,16 @@ impl WaylandServer {
     }
 
     fn close_client(&mut self) {
-        if let Some(c) = self.client.take() {
+        if let Some(mut c) = self.client.take() {
             self.closed_keys_sent = c.keys_sent;
             self.closed_buttons_sent = c.buttons_sent;
+            c.cleanup();
             let _ = syscall::sys_close(c.fd);
         }
     }
 
     fn launch_debian(&self, path: &'static [u8], arg0: &'static [u8], gtk4: bool) -> Result<i32, i64> {
-        let pid = syscall::sys_fork();
-        if pid == 0 {
-            let _ = syscall::sys_close(self.listener);
-            let env0 = b"WAYLAND_DISPLAY=/tmp/wayland-0\0";
-            let env_gdk = b"GDK_BACKEND=wayland\0";
-            let env_gsk = b"GSK_RENDERER=cairo\0";
-            let env_debug = b"GSK_DEBUG=renderer\0";
-            // El cliente arranca con execve y SU PROPIO envp: lo que no se
-            // ponga aqui no lo ve. Sin la direccion del bus, GTK no puede
-            // adquirir el bus de sesion aunque este arriba y la variable
-            // exista en el entorno del WM (medido: aviso persistente).
-            let env_dbus = b"DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-0\0";
-            let env_path = b"PATH=/bin:/usr/bin\0";
-            let env_home = b"HOME=/root\0";
-            let argv = [arg0.as_ptr(), core::ptr::null()];
-            let mut envp = [core::ptr::null::<u8>(); 7];
-            envp[0] = env0.as_ptr();
-            if gtk4 {
-                envp[1] = env_gdk.as_ptr();
-                envp[2] = env_gsk.as_ptr();
-                envp[3] = env_debug.as_ptr();
-                envp[4] = env_dbus.as_ptr();
-                envp[5] = env_path.as_ptr();
-                envp[6] = env_home.as_ptr();
-            }
-            let rc = syscall::sys_execve(path.as_ptr(), argv.as_ptr() as *const u8, envp.as_ptr() as *const u8);
-            println!("[T006-CLIENT-FAIL] execve rc={}", rc);
-            syscall::sys_exit(127);
-        }
-        if pid < 0 { Err(pid) } else { Ok(pid as i32) }
+        spawn_wayland_process(self.listener, path, &[arg0], gtk4, false)
     }
 
     pub fn launch_debian_client(&self) -> Result<i32, i64> {
@@ -1096,6 +1508,10 @@ impl WaylandServer {
 
     pub fn launch_gtk4(&self) -> Result<i32, i64> {
         self.launch_debian(b"/usr/local/gtk4-widget-factory\0", b"gtk4-widget-factory\0", true)
+    }
+
+    pub fn launch_exec(&self, path: &[u8], args: &[&[u8]]) -> Result<i32, i64> {
+        spawn_wayland_process(self.listener, path, args, true, false)
     }
 
     /// Procesa como máximo una tanda ya disponible. Nunca espera por red/input.
@@ -1155,6 +1571,21 @@ impl WaylandServer {
         self.client.as_ref().map(|c| c.valid_frames > 0).unwrap_or(false)
     }
 
+    pub fn client_size(&self) -> Option<(usize, usize)> {
+        let c = self.client.as_ref()?;
+        if c.valid_frames == 0 { return None; }
+        let s = c.surfaces.iter().find(|s| s.toplevel != 0 && s.attached_buffer.is_some())?;
+        let bid = s.attached_buffer?;
+        let b = c.buffers.iter().find(|b| b.id == bid)?;
+        if b.width > 0 && b.height > 0 { Some((b.width, b.height)) } else { None }
+    }
+
+    pub fn client_title(&self) -> Option<&str> {
+        let c = self.client.as_ref()?;
+        let s = c.surfaces.iter().find(|s| s.toplevel != 0 && !s.title.is_empty())?;
+        Some(s.title.as_str())
+    }
+
     pub fn set_keyboard_focus(&mut self, active: bool) -> Result<bool, i64> {
         match self.client.as_mut() {
             Some(c) => c.set_focus(active),
@@ -1192,34 +1623,56 @@ impl WaylandServer {
         }
     }
 
-    /// Copia el buffer todavía retenido; no genera `release` ni altera protocolo.
+    /// Copia el buffer todavía retenido (toplevel + subsurfaces + popups); no genera `release`.
     pub fn composite_at(&self, fb: &Framebuffer, x0: usize, y0: usize) -> bool {
         let c = match self.client.as_ref() { Some(c) => c, None => return false };
-        for s in &c.surfaces {
-            let bid = match s.attached_buffer { Some(id) => id, None => continue };
-            let b = match c.buffers.iter().find(|b| b.id == bid) { Some(b) => b, None => continue };
-            let pool = match c.pools.iter().find(|p| p.id == b.pool) { Some(p) => p, None => continue };
-            if (b.format != 0 && b.format != 1) || b.stride < b.width * 4 { continue; }
-            for y in 0..b.height {
-                let dy = y0 + y;
-                if dy >= fb.height { break; }
-                for x in 0..b.width {
-                    let dx = x0 + x;
-                    if dx >= fb.width { break; }
-                    let p = unsafe { (pool.ptr as *const u8).add(b.offset + y * b.stride + x * 4) };
-                    let (blue, green, red) = unsafe { (*p, *p.add(1), *p.add(2)) };
-                    let color = ((red as u32) << 16) | ((green as u32) << 8) | blue as u32;
-                    let alpha = if b.format == 1 || region_contains(&s.opaque_region, x, y) {
-                        255
-                    } else {
-                        unsafe { *p.add(3) }
-                    };
-                    composite_pixel(fb, dx, dy, color, alpha);
+        let main = match c.surfaces.iter().find(|s| s.toplevel != 0 && s.attached_buffer.is_some())
+            .or_else(|| c.surfaces.iter().find(|s| s.parent_surface == 0 && s.popup == 0 && s.attached_buffer.is_some()))
+        {
+            Some(s) => s,
+            None => return false,
+        };
+        let bid = match main.attached_buffer { Some(id) => id, None => return false };
+        let b = match c.buffers.iter().find(|b| b.id == bid) { Some(b) => b, None => return false };
+        let pool = match c.pools.iter().find(|p| p.id == b.pool) { Some(p) => p, None => return false };
+        if !blit_surface_buffer(fb, main, b, pool, x0 as isize, y0 as isize) {
+            return false;
+        }
+        // Componer subsuperficies hijas encima de la ventana principal
+        for sub in &c.surfaces {
+            if sub.parent_surface == main.id {
+                if let Some(sbid) = sub.attached_buffer {
+                    if let Some(sb) = c.buffers.iter().find(|buf| buf.id == sbid) {
+                        if let Some(sp) = c.pools.iter().find(|p| p.id == sb.pool) {
+                            let _ = blit_surface_buffer(
+                                fb, sub, sb, sp,
+                                x0 as isize + sub.sub_x as isize,
+                                y0 as isize + sub.sub_y as isize,
+                            );
+                        }
+                    }
                 }
             }
-            return true;
         }
-        false
+        // Componer popups hijos encima
+        if main.xdg != 0 {
+            for pop in &c.surfaces {
+                if pop.popup != 0 && (pop.popup_parent_xdg == main.xdg || pop.popup_parent_xdg == 0) {
+                    if let Some(pbid) = pop.attached_buffer {
+                        if let Some(pb) = c.buffers.iter().find(|buf| buf.id == pbid) {
+                            if let Some(pp) = c.pools.iter().find(|p| p.id == pb.pool) {
+                                let _ = blit_surface_buffer(
+                                    fb, pop, pb, pp,
+                                    x0 as isize + pop.popup_rect.x as isize,
+                                    y0 as isize + pop.popup_rect.y as isize,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        true
     }
 
     pub fn shutdown(&mut self) {
@@ -1257,27 +1710,31 @@ fn serve(listener: i32, fb: Framebuffer, once: bool) -> i32 {
             Ok(true) => {}
             Ok(false) => {
                 println!("[T006-DISCONNECT] frames={} validos={}", c.frames, c.valid_frames);
+                c.cleanup();
                 let _ = syscall::sys_close(c.fd);
                 if once { let _ = syscall::sys_close(listener); return 1; }
                 client = None;
                 continue;
             }
-            Err(e) => { println!("[T006-FAIL] recvmsg rc={}", e); return 1; }
+            Err(e) => { println!("[T006-FAIL] recvmsg rc={}", e); c.cleanup(); return 1; }
         }
         let c = client.as_mut().unwrap();
         if let Err(e) = c.parse(&fb, true) {
             println!("[T006-FAIL] protocolo rc={}", e);
+            c.cleanup();
             let _ = syscall::sys_close(c.fd);
             let _ = syscall::sys_close(listener);
             return 1;
         }
         if c.failed {
+            c.cleanup();
             let _ = syscall::sys_close(c.fd);
             let _ = syscall::sys_close(listener);
             return 1;
         }
         if c.done {
             println!("[T006-PASS] ventana wl_shm real compuesta frames={}", c.valid_frames);
+            c.cleanup();
             let _ = syscall::sys_close(c.fd);
             let _ = syscall::sys_close(listener);
             return 0;
@@ -1301,7 +1758,7 @@ pub fn stop_child(pid: i32) -> i32 {
     status
 }
 
-pub fn run(once: bool, launch_client: bool) -> i32 {
+pub fn run_exec(once: bool, exec_cmd: Option<(&[u8], &[&[u8]])>, launch_default: bool) -> i32 {
     let fb = match Framebuffer::acquire() {
         Some(fb) => fb,
         None => { println!("[T006-FAIL] no hay framebuffer"); return 1; }
@@ -1311,39 +1768,52 @@ pub fn run(once: bool, launch_client: bool) -> i32 {
         Ok(fd) => fd,
         Err(e) => { println!("[T006-FAIL] socket AF_UNIX rc={}", e); return 1; }
     };
-    println!("[T006-READY] AF_UNIX /tmp/wayland-0 wl_shm+xdg-shell once={} cliente={}", once, launch_client);
+    let has_child = exec_cmd.is_some() || launch_default;
+    println!("[T006-READY] AF_UNIX /tmp/wayland-0 wl_shm+xdg-shell once={} cliente={}", once, has_child);
 
     let mut child = -1i32;
-    if launch_client {
-        let pid = syscall::sys_fork();
-        if pid == 0 {
-            let _ = syscall::sys_close(listener);
-            let path = b"/usr/local/weston-simple-shm\0";
-            let arg0 = b"weston-simple-shm\0";
-            let env0 = b"WAYLAND_DISPLAY=/tmp/wayland-0\0";
-            // La sonda standalone comprueba ack_configure/create_buffer en estas trazas reales.
-            let env1 = b"WAYLAND_DEBUG=1\0";
-            let argv = [arg0.as_ptr(), core::ptr::null()];
-            let envp = [env0.as_ptr(), env1.as_ptr(), core::ptr::null()];
-            let rc = syscall::sys_execve(path.as_ptr(), argv.as_ptr() as *const u8, envp.as_ptr() as *const u8);
-            println!("[T006-CLIENT-FAIL] execve rc={}", rc);
-            syscall::sys_exit(127);
+    if let Some((path, args)) = exec_cmd {
+        match spawn_wayland_process(listener, path, args, true, false) {
+            Ok(pid) => {
+                child = pid;
+                println!("[T006-CLIENT] lanzado exec pid={}", child);
+            }
+            Err(e) => {
+                println!("[T006-FAIL] fork cliente rc={}", e);
+                let _ = syscall::sys_close(listener);
+                return 1;
+            }
         }
-        if pid < 0 {
-            println!("[T006-FAIL] fork cliente rc={}", pid);
-            let _ = syscall::sys_close(listener);
-            return 1;
+    } else if launch_default {
+        match spawn_wayland_process(
+            listener,
+            b"/usr/local/weston-simple-shm",
+            &[b"weston-simple-shm"],
+            false,
+            true, // La sonda standalone comprueba ack_configure/create_buffer en WAYLAND_DEBUG=1
+        ) {
+            Ok(pid) => {
+                child = pid;
+                println!("[T006-CLIENT] lanzado Debian weston-simple-shm pid={}", child);
+            }
+            Err(e) => {
+                println!("[T006-FAIL] fork cliente rc={}", e);
+                let _ = syscall::sys_close(listener);
+                return 1;
+            }
         }
-        child = pid as i32;
-        println!("[T006-CLIENT] lanzado Debian weston-simple-shm pid={}", child);
     }
 
     let rc = serve(listener, fb, once);
     let status = stop_child(child);
     let _ = syscall::sys_close(listener);
-    if rc == 0 && launch_client && status != 0 {
+    if rc == 0 && has_child && status != 0 {
         println!("[T006-FAIL] cliente Debian status={}", status);
         return 1;
     }
     rc
+}
+
+pub fn run(once: bool, launch_client: bool) -> i32 {
+    run_exec(once, None, launch_client)
 }

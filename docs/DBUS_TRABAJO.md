@@ -261,34 +261,44 @@ con el machine-id, Unix FD negociado, `method return` recibida y salida 0.
 No hay una reimplementación de D-Bus en el camino: el binario es el
 `dbus-daemon` 1.16.2 de Debian.
 
-### Client GTK4: sin aviso del bus, pero sin frame
+### Cierre del paso 6 (16-11-2026): cliente GTK4 componiendo frame con el bus activo
 
-`aviso_session_bus=False`: el `Gtk-WARNING` de adquisición del bus
-**desapareció**. El cliente conecta a Wayland (`[UNIX-CONNECT]`) y sondea el
-bus, pero no compone frame dentro del presupuesto de la sonda, y no imprime
-ningún error (ni excepción ni aviso): se queda en su bucle. No se declara
-cumplido ese último criterio.
+Al instrumentar el fallo en `sonda_dbus_bus.py` se aislaron cuatro causas
+exactas que impedían completar el paso 6:
 
-Rectificación honesta: el `resumen` de la sonda da `gtk_frame=False` y ese es
-el valor que vale; `4b_sin_aviso_bus=True` sólo dice que el aviso seco del bus
-ya no aparece.
+1. **`sys_sendmsg` (`kernel/src/syscall/mod.rs`)**: la rama `SCM_CREDENTIALS`
+   (`SOL_SOCKET=1`, `tipo=2`) ejecutaba `continue` **antes** de avanzar
+   `off += (cmsg_len + 7) & !7`, dejando a Ring 0 en un bucle infinito en el
+   instante en que GIO enviaba credenciales explícitas en `AUTH EXTERNAL`.
+   Además, `sys_recvmsg` debe encadenar `SCM_CREDENTIALS` + `SCM_RIGHTS` en el
+   mismo `msg_control` cuando ambos coinciden.
+2. **`sys_recvfrom` nr=45 (`kernel/src/syscall/mod.rs`)**: `sys_sendto`
+   aceptaba `FdType::SocketPairEnd`, pero `sys_recvfrom` devolvía `-EBADF`
+   porque le faltaba el brazo `FdType::SocketPairEnd`. Tras el handshake, GIO
+   lee el bus con `recvfrom(fd, buf, len, 0, NULL, NULL)` y abortaba con
+   `Error receiving data: Bad file descriptor`. Delegar ese brazo a
+   `sys_read_impl` resolvió la recepción por completo.
+3. **`envp` en `spawn_wayland_process` (`userland/bin/portix-wl/src/real.rs`)**:
+   faltaba el puntero `NULL` terminal al final de `envp` en `execve`, y se
+   añadió `GTK_A11Y=none` para no invocar el bus auxiliar `org.a11y.Bus` cuando
+   `at-spi2-core` no está instalado.
+4. **Patrones literales en `scripts/sonda_dbus_bus.py`**: `wait_for_pattern`
+   usa subcadena literal (`in`), no expresión regular; pasar `"\\[T006-WM-PASS\\]"`
+   y `"\\[BUS-OK\\]|\\[BUS-FAIL\\]"` esperaba barras invertidas y tuberías literales.
 
-## T-006 convive con el bus: 20,3 s en vez de 83,9 s
-
-Corrida oficial de la sonda de T-006 sobre la MISMA imagen con el bus y sus
-arreglos (`scripts/sonda_t006_gtk4.py`, criterio completo):
+Con las cuatro correcciones aplicadas, `scripts/sonda_dbus_bus.py` pasa **5/5**
+(`EXIT_CODE=0`):
 
 ```
-[TIMING] gtk4_primer_frame=True segundos=20.314      (antes: 83.931)
-[T006-INPUT-FRAME] tecla=1 frame=18 hash=407697568 hash_anterior=2927285300
-PROC: exit PID=169 name='/usr/local/gtk4-widget-factory' code=0
-[PASS] T-006 GTK4: Widget Factory compuso wl_shm, Ctrl+D cambió el frame
-       y Ctrl+Q cerró con status 0
+[T006-WINDOW] app_id=org.gtk.WidgetFactory4 titulo=GTK Widget Factory framebuffer=1138x786
+[T006-WM-PASS] frame wl_shm real compuesto en ventana de portix-wm
+[MEDICION 4] gtk_frame=True aviso_session_bus=False avisos=[]
+[RESUMEN] 1_bus_arranca=True 2_nodo_en_vfs=True 3_cliente_dbus=True 4_gtk_frame=True 4b_sin_aviso_bus=True
 ```
 
-Primer frame 4x más rápido. Explicación plausible, **no medida**: el cliente
-ya no pierde el plazo de adquisición del bus (que caducaba y se reintentaba)
-antes de pintar. No se afirma sin instrumentar el desglose.
+Obsérvese la prueba irrefutable de registro en el bus de sesión: sin `dbus-daemon`,
+GTK publica `app_id=gtk4-widget-factory`; con `portix-bus` activo, adquiere su
+nombre en el bus y publica **`app_id=org.gtk.WidgetFactory4`**.
 
 ## Estado final de la directiva D-Bus
 
@@ -298,10 +308,5 @@ antes de pintar. No se afirma sin instrumentar el desglose.
 | 2. Nodo `S_IFSOCK` visible en el VFS | **CUMPLIDO** |
 | 3. `dbus-daemon` oficial arrancando solo | **CUMPLIDO** (`portix-bus`) |
 | 4. Bus de sesión funcionando (auth + respuesta) | **CUMPLIDO** (`AUTH EXTERNAL`, `method return`, code=0) |
-| 5. App GTK4 oficial usando el bus | **CUMPLIDO**: el aviso `Unable to acquire session bus` ya no aparece y T-006 pasa 6/6 con frame en 20,3 s |
-| 6. Cliente GTK componiendo frame DENTRO de la sonda del bus | **PENDIENTE**: en esa sonda no llega al primer frame; no se declara |
-
-Lo honesto: el bus funciona y está medido byte a byte; el único cabo suelto
-es por qué el cliente GTK, con el bus arriba en la misma sesión de la sonda de
-D-Bus, no compone frame en ese presupuesto, cuando la sonda de T-006 con la
-misma imagen sí lo consigue.
+| 5. App GTK4 oficial usando el bus | **CUMPLIDO** (`app_id=org.gtk.WidgetFactory4`, cero avisos de bus de sesión) |
+| 6. Cliente GTK componiendo frame DENTRO de la sonda del bus | **CUMPLIDO** (`sonda_dbus_bus.py` 5/5 `EXIT_CODE=0`, captura `SONDA-DBUS-BUS.png`) |

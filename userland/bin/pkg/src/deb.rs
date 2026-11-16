@@ -129,16 +129,15 @@ fn buscar(buscados: &BTreeSet<String>) -> Result<BTreeMap<String, Paquete>, Stri
         let procesar_linea = |l: &[u8], actual: &mut Option<Paquete>, encontrados: &mut BTreeMap<String, Paquete>, total: &mut usize| {
             if l.is_empty() {
                 if let Some(p) = actual.take() {
-                    if buscados.contains(&p.nombre) { encontrados.insert(p.nombre.clone(), p); }
-                    else {
-                        // Paquete virtual: se registra bajo el nombre buscado al mejor proveedor
-                        // (Priority más alta; a igualdad, el primero por orden del índice).
-                        for v in &p.provee {
-                            if !buscados.contains(v) { continue; }
-                            let mejor = match encontrados.get(v) { None => true, Some(e) => e.nombre != *v && p.prioridad > e.prioridad };
-                            if mejor { encontrados.insert(v.clone(), p.clone()); }
-                        }
+                    // Paquete virtual: se registra siempre aunque `p.nombre` también esté en
+                    // `buscados` en la misma pasada (p. ej. libgtk-4-dev pide a la vez
+                    // `libgdk-pixbuf-2.0-dev` y su virtual `gir1.2-gdkpixbuf-2.0-dev`).
+                    for v in &p.provee {
+                        if !buscados.contains(v) { continue; }
+                        let mejor = match encontrados.get(v) { None => true, Some(e) => e.nombre != *v && p.prioridad > e.prioridad };
+                        if mejor { encontrados.insert(v.clone(), p.clone()); }
                     }
+                    if buscados.contains(&p.nombre) { encontrados.insert(p.nombre.clone(), p); }
                 }
                 return;
             }
@@ -169,7 +168,7 @@ fn buscar(buscados: &BTreeSet<String>) -> Result<BTreeMap<String, Paquete>, Stri
         let mut sum = |t: &[u8]| -> Result<(), &'static str> {
             for &b in t {
                 if b == b'\n' { procesar_linea(&linea, &mut actual, &mut encontrados, &mut total); linea.clear(); }
-                else if linea.len() < 4096 { linea.push(b); }
+                else if linea.len() < 131_072 { linea.push(b); }
             }
             Ok(())
         };

@@ -34,9 +34,9 @@ static void write_state_file(const StudioState *st, const char *reason) {
             gtk_get_minor_version(),
             gtk_get_micro_version(),
             st->dbus_name[0] ? st->dbus_name : "none",
-            "ver-stdout", st->clipboard_text,
             st->events,
             st->alt_theme,
+            "ver-stdout", st->clipboard_text,
             reason);
     fclose(f);
 }

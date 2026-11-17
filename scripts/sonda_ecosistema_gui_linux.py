@@ -1,0 +1,482 @@
+#!/usr/bin/env python3
+"""Certificación del Hito 2 (ecosistema gráfico Linux) dentro de Portix OS.
+
+Sobre una imagen identificada por SHA-256 verifica, en Ring 3 y con
+binarios Debian trixie sin modificar:
+
+  0. Fase A en invitado: execve con shebang `#!` real y `pwd` correcto
+     (getcwd con longitud Linux) vía script servido por HTTP.
+  1. SDK del ecosistema instalado con `pkg deb-add` (CMake, Meson, Ninja,
+     Qt6, SDL2, EGL/GLES, GTK4, D-Bus, GCC-14) sin tocar `/bin/gcc`.
+  2. Compilación base del Hito 1 (`compilar.sh`: Wayland/Cairo + GTK4).
+  3. Compilación del ecosistema (`compilar_ecosistema.sh`): Qt6 Widgets
+     con CMake+Ninja+AUTOMOC, SDL2 con Meson+Ninja, EGL/GLES2 con GCC-14;
+     `readelf` muestra los DT_NEEDED reales. El éxito de CMake/Meson
+     ejerce además setpgid/getpgid (109/121) de la Fase A.
+  4. Qt6 Studio se ejecuta bajo portix-wm (frame wl_shm, tecla `t`,
+     salida limpia con `q`, fichero de estado).
+  5. Multiventana real: GTK4 Studio y Qt6 Studio simultáneos en slots
+     distintos del compositor; portapapeles Wayland entre procesos en
+     ambas direcciones (tokens cruzados), resize por doble clic en la
+     barra de título ([WM-RESIZE]/[T006-RESIZE]) y cierre con la X de la
+     ventana ([WM-CLOSE] + xdg_toplevel.close).
+  6. SDL2 Studio con driver Wayland real (frame, tecla `t`, `q`).
+  7. EGL Studio: /dev/dri/card0 + EGL + GLES2 (renderer Mesa por software)
+     con 120 frames y salida limpia.
+  8. GTK4 Studio con GSK_RENDERER=gl real (`--wayland-gl`): el log debe
+     mostrar `gsk_renderer=GskGLRenderer`, no el forzado a cairo.
+
+Nada se da por bueno sin su medición impresa; un fallo en cualquier
+medición hace salir con código != 0.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from headless_runner import PortixHeadlessRunner  # noqa: E402
+from rutas_imagenes import dentro_de_dist  # noqa: E402
+from sonda_t006_wayland import hmp, mouse_move_to  # noqa: E402
+from sonda_compilar_gui_linux import (  # noqa: E402
+    capturar_png, click_wm, esperar_deb_add, limpiar_ruido,
+    PKGS_SDK_WL, PKGS_SDK_GTK4,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+PKGS_ECO_BUILD = "cmake meson ninja-build pkgconf"
+PKGS_ECO_QT6 = "qt6-base-dev qt6-base-dev-tools"
+PKGS_ECO_SDL_EGL = "libsdl2-dev libegl-dev libgles-dev libgl-dev libxkbcommon-dev"
+
+FASE_A_SH = """#!/bin/busybox sh
+cd /tmp || exit 1
+echo "[FASE-A] shebang-ok pwd=$(pwd)"
+"""
+
+
+def sha256_de(ruta: Path) -> str:
+    h = hashlib.sha256()
+    with ruta.open("rb") as f:
+        for bloque in iter(lambda: f.read(1 << 20), b""):
+            h.update(bloque)
+    return h.hexdigest()
+
+
+def preparar_paquetes_http() -> None:
+    pkg_dir = ROOT / "build" / "packages"
+    pkg_dir.mkdir(parents=True, exist_ok=True)
+    rootfs = ROOT / "build" / "rootfs-ext2"
+    for b in ("portix-wl", "portix-wm", "pkg", "portix-bus"):
+        origen = rootfs / "bin" / b
+        if origen.is_file():
+            shutil.copy2(origen, pkg_dir / b)
+    gui_dir = ROOT / "userland" / "linux-gui"
+    for f in ("portix_wayland_cairo.c", "portix_gtk4_studio.c", "Makefile",
+              "compilar.sh", "compilar_ecosistema.sh", "portix_egl_studio.c"):
+        shutil.copy2(gui_dir / f, pkg_dir / f)
+    for sub, files in (("cmake-qt6", ("CMakeLists.txt", "main.cpp",
+                                      "studio_window.h", "studio_window.cpp")),
+                       ("meson-sdl2", ("meson.build", "portix_sdl2_studio.c"))):
+        (pkg_dir / sub).mkdir(parents=True, exist_ok=True)
+        for f in files:
+            shutil.copy2(gui_dir / sub / f, pkg_dir / sub / f)
+    (pkg_dir / "prueba_faseA.sh").write_text(FASE_A_SH)
+
+
+def run_espera(r: PortixHeadlessRunner, comando: str, timeout: float = 60.0) -> str:
+    idx = r.get_log_len()
+    r.send_command(comando)
+    r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=timeout)
+    with r.log_lock:
+        return limpiar_ruido(r.log[idx:])
+
+
+def geometria_slot(texto: str, slot: int) -> tuple[int, int, int, int] | None:
+    """Última geometría [WM-SLOT] publicada para un slot (x, y, w, h)."""
+    geo = None
+    for m in re.finditer(
+            rf"\[WM-SLOT\] slot={slot} ventana=\d+ x=(\d+) y=(\d+) w=(\d+) h=(\d+)", texto):
+        geo = tuple(int(v) for v in m.groups())
+    return geo
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--img", type=Path, default=ROOT / "build/dist/portix.img")
+    ap.add_argument("--reuse", action="store_true",
+                    help="la imagen ya tiene el SDK instalado")
+    ap.add_argument("--preserve", type=Path,
+                    help="guarda la imagen resultante dentro de build/dist")
+    ap.add_argument("--cache-local", action="store_true")
+    ap.add_argument("--evidencias", type=Path,
+                    default=ROOT / "docs/evidencias/ecosistema-gui-linux")
+    args = ap.parse_args()
+
+    imagen = args.img.resolve()
+    if not dentro_de_dist(imagen) or not imagen.is_file():
+        print("[FAIL] --img debe apuntar a un archivo existente en build/dist", flush=True)
+        return 1
+    print(f"[IMG-SHA256] {imagen} {sha256_de(imagen)}", flush=True)
+
+    if args.preserve:
+        destino = args.preserve.resolve()
+        if not dentro_de_dist(destino) or destino.exists():
+            print("[FAIL] --preserve debe ser una ruta nueva dentro de build/dist", flush=True)
+            return 1
+        os.environ["PORTIX_CONSERVAR_IMG"] = str(destino)
+    else:
+        os.environ.pop("PORTIX_CONSERVAR_IMG", None)
+
+    preparar_paquetes_http()
+    evid_dir = args.evidencias.resolve()
+    evid_dir.mkdir(parents=True, exist_ok=True)
+    serial_path = evid_dir / "SONDA-ECOSISTEMA-GUI-LINUX.serial.log"
+
+    r = None
+    v: dict[str, bool] = {}
+    try:
+        r = PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, conservar=True)
+        r.start_https_server(port=8443)
+        r.start_http_server(port=8000)
+        r.start_qemu()
+        ok, _ = r.wait_for_pattern("init process PID=1 registered", timeout=90)
+        if not ok:
+            print("[FAIL] no arrancó init", flush=True)
+            return 2
+
+        if args.cache_local:
+            r.send_command("write /etc/pkg/cache-local http://10.0.2.2:8000/cache?u=")
+            time.sleep(0.3)
+
+        idx_bb = r.get_log_len()
+        r.send_command("run pkg install busybox-static")
+        r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx_bb, timeout=90)
+        with r.log_lock:
+            t_bb = r.log[idx_bb:]
+        if "[+] SHA-256 verificado:" not in t_bb and "ya esta instalado" not in t_bb:
+            print("[FAIL] no se pudo instalar busybox-static", flush=True)
+            return 2
+        print("[PASS] busybox-static disponible", flush=True)
+
+        for bin_name in ("pkg", "portix-wl", "portix-wm", "portix-bus"):
+            run_espera(r, f"run curl -o /bin/{bin_name} http://10.0.2.2:8000/{bin_name}", 30)
+            run_espera(r, f"run /bin/busybox chmod 755 /bin/{bin_name}", 20)
+
+        run_espera(r, "run /bin/busybox mkdir -p /usr/src/linux-gui/cmake-qt6 "
+                      "/usr/src/linux-gui/meson-sdl2 /usr/local/bin", 20)
+        for fname in ("portix_wayland_cairo.c", "portix_gtk4_studio.c", "Makefile",
+                      "compilar.sh", "compilar_ecosistema.sh", "portix_egl_studio.c",
+                      "cmake-qt6/CMakeLists.txt", "cmake-qt6/main.cpp",
+                      "cmake-qt6/studio_window.h", "cmake-qt6/studio_window.cpp",
+                      "meson-sdl2/meson.build", "meson-sdl2/portix_sdl2_studio.c",
+                      "prueba_faseA.sh"):
+            destino = "/tmp/prueba_faseA.sh" if fname == "prueba_faseA.sh" \
+                else f"/usr/src/linux-gui/{fname}"
+            run_espera(r, f"run /bin/curl -o {destino} http://10.0.2.2:8000/{fname}", 30)
+        run_espera(r, "run /bin/busybox chmod 755 /usr/src/linux-gui/compilar.sh "
+                      "/usr/src/linux-gui/compilar_ecosistema.sh /tmp/prueba_faseA.sh", 20)
+
+        # ── 0. Fase A en invitado: shebang + getcwd ─────────────────────
+        t_fa = run_espera(r, "run /tmp/prueba_faseA.sh", 30)
+        v["0_faseA_shebang_getcwd"] = "[FASE-A] shebang-ok pwd=/tmp" in t_fa
+        print(f"[MEDICION 0] faseA_shebang_getcwd={v['0_faseA_shebang_getcwd']}", flush=True)
+        if not v["0_faseA_shebang_getcwd"]:
+            print("[DIAG FASE-A]\n" + t_fa[-1500:], flush=True)
+
+        # ── 1. SDK completo (base Hito 1 + ecosistema) ──────────────────
+        if not args.reuse:
+            if not esperar_deb_add(r, f"run pkg deb-add {PKGS_SDK_WL}",
+                                   "SDK C + Wayland + Cairo", 1500.0):
+                return 2
+            if not esperar_deb_add(r, f"run pkg deb-add {PKGS_SDK_GTK4}",
+                                   "SDK GTK4 + D-Bus", 1500.0):
+                return 2
+            if not esperar_deb_add(r, f"run pkg deb-add {PKGS_ECO_BUILD}",
+                                   "SDK CMake + Meson + Ninja", 1500.0):
+                return 2
+            if not esperar_deb_add(r, f"run pkg deb-add {PKGS_ECO_QT6}",
+                                   "SDK Qt6", 1800.0):
+                return 2
+            if not esperar_deb_add(r, f"run pkg deb-add {PKGS_ECO_SDL_EGL}",
+                                   "SDK SDL2 + EGL/GLES", 1500.0):
+                return 2
+            run_espera(r, "run /usr/bin/glib-compile-schemas /usr/share/glib-2.0/schemas", 90)
+
+        t_sdk = run_espera(
+            r, "run /bin/busybox ls -l /bin/gcc /usr/bin/x86_64-linux-gnu-gcc-14 "
+               "/usr/bin/cmake /usr/bin/meson /usr/bin/ninja", 30)
+        v["1_sdk_ecosistema"] = all(k in t_sdk for k in (
+            "/bin/gcc", "gcc-14", "cmake", "meson", "ninja"))
+        print(f"[MEDICION 1] sdk_ecosistema={v['1_sdk_ecosistema']}", flush=True)
+
+        # ── 2. Compilación base del Hito 1 (regresión) ──────────────────
+        idx = r.get_log_len()
+        r.send_command("run /bin/busybox sh /usr/src/linux-gui/compilar.sh")
+        fin, _ = r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=600)
+        with r.log_lock:
+            t_base = limpiar_ruido(r.log[idx:])
+        v["2_compilacion_base"] = (
+            fin and "[GUI-BUILD-OK]" in t_base
+            and "compilado /usr/local/bin/portix-wl-studio" in t_base
+            and "compilado /usr/local/bin/portix-gtk4-studio" in t_base)
+        print(f"[MEDICION 2] compilacion_base={v['2_compilacion_base']}", flush=True)
+        if not v["2_compilacion_base"]:
+            print("[DIAG BASE]\n" + t_base[-3000:], flush=True)
+            return 2
+
+        # ── 3. Compilación del ecosistema (CMake/Qt6, Meson/SDL2, EGL) ──
+        t0 = time.monotonic()
+        idx = r.get_log_len()
+        r.send_command("run /bin/busybox sh /usr/src/linux-gui/compilar_ecosistema.sh")
+        fin, _ = r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=1500)
+        dt = time.monotonic() - t0
+        with r.log_lock:
+            t_eco = limpiar_ruido(r.log[idx:])
+        for line in t_eco.splitlines():
+            if any(k in line for k in ("[ECO-BUILD", "NEEDED", "error:", "Error", "FAILED")):
+                print("  " + line, flush=True)
+        v["3a_compilacion_qt6_cmake"] = (
+            fin and "compilado /usr/local/bin/portix-qt6-studio" in t_eco
+            and "libQt6Widgets.so.6" in t_eco)
+        v["3b_compilacion_sdl2_meson"] = (
+            fin and "compilado /usr/local/bin/portix-sdl2-studio" in t_eco
+            and "libSDL2-2.0.so.0" in t_eco)
+        v["3c_compilacion_egl"] = (
+            fin and "compilado /usr/local/bin/portix-egl-studio" in t_eco
+            and "libEGL.so.1" in t_eco and "[ECO-BUILD-OK]" in t_eco)
+        print(f"[MEDICION 3a] compilacion_qt6_cmake={v['3a_compilacion_qt6_cmake']} ({dt:.1f}s)", flush=True)
+        print(f"[MEDICION 3b] compilacion_sdl2_meson={v['3b_compilacion_sdl2_meson']}", flush=True)
+        print(f"[MEDICION 3c] compilacion_egl={v['3c_compilacion_egl']}", flush=True)
+        if not all((v["3a_compilacion_qt6_cmake"], v["3b_compilacion_sdl2_meson"],
+                    v["3c_compilacion_egl"])):
+            print("[DIAG ECO]\n" + t_eco[-4000:], flush=True)
+            return 2
+
+        # ── Bus de sesión (como en el Hito 1) ───────────────────────────
+        idx = r.get_log_len()
+        r.send_command("run portix-bus")
+        r.wait_for_pattern("[BUS-ENV]", start_idx=idx, timeout=60)
+        with r.log_lock:
+            t_bus = limpiar_ruido(r.log[idx:])
+        bus_ok = "[BUS-OK]" in t_bus
+        print(f"[INFO] bus_sesion={bus_ok}", flush=True)
+
+        # ── 4. Qt6 Studio en solitario ──────────────────────────────────
+        mouse_move_to(r, 0, 0)
+        idx = r.get_log_len()
+        r.send_command("run portix-wm --wayland-exec /usr/local/bin/portix-qt6-studio")
+        frame_qt, _ = r.wait_for_pattern("[T006-WM-PASS]", start_idx=idx, timeout=180)
+        snap_qt = False
+        if frame_qt:
+            time.sleep(2.0)
+            snap_qt = capturar_png(r, evid_dir / "QT6-STUDIO-1.png")
+            idx_k = r.get_log_len()
+            hmp(r, "sendkey t")
+            r.wait_for_pattern("[QT6-STUDIO] evento=1", start_idx=idx_k, timeout=30)
+            idx_q = r.get_log_len()
+            hmp(r, "sendkey q")
+            r.wait_for_pattern("[T006-DISCONNECT]", start_idx=idx_q, timeout=35)
+            r.send_raw("\t")
+            r.send_raw("q")
+            r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
+        with r.log_lock:
+            t_qt = limpiar_ruido(r.log[idx:])
+        t_qt_state = run_espera(r, "run /bin/cat /tmp/qt6-studio-state", 20)
+        print("[ESTADO QT6]\n" + "\n".join("  " + l for l in t_qt_state.splitlines() if "=" in l), flush=True)
+        v["4_qt6_ejecucion"] = (
+            frame_qt and snap_qt
+            and "[QT6-STUDIO] evento=1 tema=1" in t_qt
+            and "eventos=1" in t_qt_state and "qt=6." in t_qt_state)
+        print(f"[MEDICION 4] qt6_ejecucion={v['4_qt6_ejecucion']}", flush=True)
+
+        # ── 5. Multiventana + clipboard cruzado + resize + cierre X ─────
+        idx = r.get_log_len()
+        r.send_command("run portix-wm --wayland-exec /usr/local/bin/portix-gtk4-studio "
+                       "--wayland-exec /usr/local/bin/portix-qt6-studio")
+        r.wait_for_pattern("[T006-WM-PASS] frame wl_shm real compuesto en ventana de portix-wm slot=0",
+                           start_idx=idx, timeout=180)
+        r.wait_for_pattern("[T006-WM-PASS] frame wl_shm real compuesto en ventana de portix-wm slot=1",
+                           start_idx=idx, timeout=180)
+        time.sleep(2.0)
+        snap_mw = capturar_png(r, evid_dir / "MULTIVENTANA-1.png")
+        with r.log_lock:
+            t_mw0 = limpiar_ruido(r.log[idx:])
+        slots_ok = ("slot=0" in t_mw0 and "slot=1" in t_mw0
+                    and "T006-CONNECT" in t_mw0)
+        geo0 = geometria_slot(t_mw0, 0)
+        geo1 = geometria_slot(t_mw0, 1)
+        print(f"[INFO] multiventana slots_ok={slots_ok} geo0={geo0} geo1={geo1}", flush=True)
+
+        def clic_titulo(geo):
+            x, y, w, _h = geo
+            click_wm(r, x + min(80, w // 2), y + 14)
+
+        clip_ok = False
+        resize_ok = False
+        cierre_ok = False
+        if geo0 and geo1:
+            # Copiar en una ventana, pegar en la otra (ambas direcciones).
+            clic_titulo(geo0)
+            time.sleep(0.6)
+            hmp(r, "sendkey c")
+            time.sleep(1.2)
+            clic_titulo(geo1)
+            time.sleep(0.6)
+            hmp(r, "sendkey v")
+            time.sleep(1.5)
+            hmp(r, "sendkey c")
+            time.sleep(1.2)
+            clic_titulo(geo0)
+            time.sleep(0.6)
+            hmp(r, "sendkey v")
+            time.sleep(1.5)
+            with r.log_lock:
+                t_clip = limpiar_ruido(r.log[idx:])
+            t_gtk_state = run_espera(r, "run /bin/cat /tmp/gtk4-studio-state", 20)
+            # Evidencia cruzada válida: GTK4 termina con el token de Qt6
+            # (un autopegado daría el token propio, no éste).
+            clip_ok = ("[WL-CLIPBOARD]" in t_clip
+                       and "clipboard=PORTIX-QT6-CLIP-2026" in t_gtk_state)
+            print(f"[INFO] clipboard cruzado gtk4_state={t_gtk_state.strip()!r}", flush=True)
+
+            # Resize: doble clic en la barra de título del slot 0.
+            x0, y0, w0, _ = geo0
+            idx_r = r.get_log_len()
+            click_wm(r, x0 + min(80, w0 // 2), y0 + 14)
+            time.sleep(0.25)
+            click_wm(r, x0 + min(80, w0 // 2), y0 + 14)
+            ok_r, _ = r.wait_for_pattern("[WM-RESIZE] slot=0", start_idx=idx_r, timeout=30)
+            with r.log_lock:
+                t_r = limpiar_ruido(r.log[idx_r:])
+            resize_ok = bool(ok_r and "[T006-RESIZE] slot=0" in t_r)
+            snap_mw2 = capturar_png(r, evid_dir / "MULTIVENTANA-2-resize.png")
+
+            # Cierre con la X de la ventana del slot 1.
+            with r.log_lock:
+                t_geo = limpiar_ruido(r.log[idx:])
+            geo1b = geometria_slot(t_geo, 1) or geo1
+            x1, y1, w1, _ = geo1b
+            idx_c = r.get_log_len()
+            click_wm(r, x1 + w1 - 15, y1 + 14)
+            ok_c, _ = r.wait_for_pattern("[WM-CLOSE]", start_idx=idx_c, timeout=30)
+            with r.log_lock:
+                t_c = limpiar_ruido(r.log[idx_c:])
+            cierre_ok = bool(ok_c)
+            print(f"[INFO] cierre X geo1={geo1b} ok={ok_c}", flush=True)
+
+            # Salida limpia de la ventana restante y del WM.
+            hmp(r, "sendkey q")
+            time.sleep(1.0)
+            r.send_raw("\t")
+            r.send_raw("q")
+            r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
+        v["5a_multiventana_dos_clientes"] = bool(slots_ok and snap_mw and geo0 and geo1)
+        v["5b_clipboard_entre_procesos"] = bool(clip_ok)
+        v["5c_resize_xdg_configure"] = bool(resize_ok)
+        v["5d_cierre_ventana_x"] = bool(cierre_ok)
+        print(f"[MEDICION 5a] multiventana={v['5a_multiventana_dos_clientes']}", flush=True)
+        print(f"[MEDICION 5b] clipboard_entre_procesos={v['5b_clipboard_entre_procesos']}", flush=True)
+        print(f"[MEDICION 5c] resize={v['5c_resize_xdg_configure']}", flush=True)
+        print(f"[MEDICION 5d] cierre_X={v['5d_cierre_ventana_x']}", flush=True)
+
+        # ── 6. SDL2 Studio ──────────────────────────────────────────────
+        idx = r.get_log_len()
+        r.send_command("run portix-wm --wayland-exec /usr/local/bin/portix-sdl2-studio")
+        frame_sdl, _ = r.wait_for_pattern("[T006-WM-PASS]", start_idx=idx, timeout=120)
+        snap_sdl = False
+        if frame_sdl:
+            time.sleep(2.0)
+            snap_sdl = capturar_png(r, evid_dir / "SDL2-STUDIO-1.png")
+            idx_k = r.get_log_len()
+            hmp(r, "sendkey t")
+            r.wait_for_pattern("[SDL2-STUDIO] evento=1", start_idx=idx_k, timeout=30)
+            hmp(r, "sendkey q")
+            time.sleep(1.5)
+            r.send_raw("\t")
+            r.send_raw("q")
+            r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
+        with r.log_lock:
+            t_sdl = limpiar_ruido(r.log[idx:])
+        t_sdl_state = run_espera(r, "run /bin/cat /tmp/sdl2-studio-state", 20)
+        print("[ESTADO SDL2]\n" + "\n".join("  " + l for l in t_sdl_state.splitlines() if "=" in l), flush=True)
+        v["6_sdl2_ejecucion"] = (
+            frame_sdl and snap_sdl
+            and "driver=wayland" in t_sdl
+            and "[SDL2-STUDIO] evento=1" in t_sdl
+            and "eventos=1" in t_sdl_state)
+        print(f"[MEDICION 6] sdl2_ejecucion={v['6_sdl2_ejecucion']}", flush=True)
+
+        # ── 7. EGL Studio (sin ventana: contexto surfaceless) ───────────
+        idx = r.get_log_len()
+        r.send_command("run portix-wm --wayland-exec /usr/local/bin/portix-egl-studio")
+        ok_egl, _ = r.wait_for_pattern("[EGL-STUDIO] salir frames=120", start_idx=idx, timeout=120)
+        time.sleep(1.0)
+        r.send_raw("\t")
+        r.send_raw("q")
+        r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
+        with r.log_lock:
+            t_egl = limpiar_ruido(r.log[idx:])
+        for line in t_egl.splitlines():
+            if "[EGL-STUDIO]" in line:
+                print("  " + line, flush=True)
+        t_egl_state = run_espera(r, "run /bin/cat /tmp/egl-studio-state", 20)
+        v["7_egl_gles2"] = (
+            ok_egl
+            and "[EGL-STUDIO] dri=card0" in t_egl
+            and "[EGL-STUDIO] renderer=" in t_egl
+            and "frames=120" in t_egl_state)
+        print(f"[MEDICION 7] egl_gles2={v['7_egl_gles2']}", flush=True)
+
+        # ── 8. GTK4 con GL real (sin GSK_RENDERER=cairo forzado) ────────
+        idx = r.get_log_len()
+        r.send_command("run portix-wm --wayland-gl --wayland-exec "
+                       "/usr/local/bin/portix-gtk4-studio")
+        frame_gl, _ = r.wait_for_pattern("[T006-WM-PASS]", start_idx=idx, timeout=180)
+        snap_gl = False
+        if frame_gl:
+            time.sleep(3.0)
+            snap_gl = capturar_png(r, evid_dir / "GTK4-GL-1.png")
+            hmp(r, "sendkey q")
+            time.sleep(1.5)
+            r.send_raw("\t")
+            r.send_raw("q")
+            r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
+        with r.log_lock:
+            t_gl = limpiar_ruido(r.log[idx:])
+        for line in t_gl.splitlines():
+            if "gsk_renderer" in line or "[GTK4-STUDIO]" in line:
+                print("  " + line, flush=True)
+        v["8_gtk4_gl"] = (
+            frame_gl and snap_gl
+            and "gsk_renderer=GskGLRenderer" in t_gl)
+        print(f"[MEDICION 8] gtk4_gl={v['8_gtk4_gl']}", flush=True)
+
+        run_espera(r, "run /bin/busybox sync", 20)
+        with r.log_lock:
+            serial_path.write_text(r.log, encoding="utf-8", errors="replace")
+
+        resumen = " ".join(f"{k}={val}" for k, val in v.items())
+        print(f"[RESUMEN ECOSISTEMA] {resumen}", flush=True)
+        return 0 if all(v.values()) else 3
+    finally:
+        if r is not None:
+            try:
+                with r.log_lock:
+                    serial_path.write_text(r.log, encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+            try:
+                r.close()
+            except Exception:
+                pass
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

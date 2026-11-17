@@ -1480,6 +1480,10 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     // [HITO2] Estado por slot (ventanas 11..14 = indices 10..13).
     let mut slot_had_frame = [false; 4];
     let mut slot_pass_pending = [false; 4];
+    // [HITO2] Doble clic en barra de titulo de ventana Wayland = resize.
+    let mut last_title_click_ms = 0u64;
+    let mut last_title_click_win = 0usize;
+    let mut slot_maximized = [false; 4];
     // [FRENTE B-3] La sesion se cierra tras IDLE_EXIT_MS reales sin entrada
     // (CLOCK_MONOTONIC), no tras N vueltas de bucle: asi un operador (o la
     // suite por serial) tiene tiempo real para interactuar con Portix-Store.
@@ -1519,6 +1523,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                             wins[wi].height = target_h;
                             wins[wi].orig_width = target_w;
                             wins[wi].orig_height = target_h;
+                            println!("[WM-SLOT] slot={} ventana={} x={} y={} w={} h={}", slot, wins[wi].id, wins[wi].x, wins[wi].y, target_w, target_h);
                             needs_redraw = true;
                         }
                     }
@@ -1850,6 +1855,30 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                         needs_redraw = true;
                         continue;
                     } else if win.contains_titlebar(mx, my) {
+                        // [HITO2] Doble clic en ventana Wayland: pedir resize
+                        // real al cliente (xdg_toplevel.configure).
+                        if (11..=14).contains(&win.id) {
+                            let ahora = mono_ms();
+                            if ahora.saturating_sub(last_title_click_ms) < 600 && last_title_click_win == win.id {
+                                let slot = win.id - 11;
+                                slot_maximized[slot] = !slot_maximized[slot];
+                                let (nw, nh) = if slot_maximized[slot] { (644usize, 452usize) } else { (win.orig_width, win.orig_height) };
+                                let cw = nw.saturating_sub(4) as u32;
+                                let ch = nh.saturating_sub(32) as u32;
+                                if let Some(server) = wayland.as_mut() {
+                                    match server.request_resize_slot(slot, cw, ch) {
+                                        Ok(true) => println!("[WM-RESIZE] slot={} -> {}x{}", slot, cw, ch),
+                                        Ok(false) => println!("[WM-RESIZE] slot={} sin cliente", slot),
+                                        Err(e) => println!("[WM-RESIZE] slot={} rc={}", slot, e),
+                                    }
+                                }
+                                last_title_click_ms = 0;
+                                needs_redraw = true;
+                                continue;
+                            }
+                            last_title_click_ms = ahora;
+                            last_title_click_win = win.id;
+                        }
                         if !tiling_mode {
                             win.dragging = true;
                             win.drag_dx = mx.saturating_sub(win.x);

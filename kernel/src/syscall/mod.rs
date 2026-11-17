@@ -947,6 +947,30 @@ fn linux_syscall_match(
         120 => { // sys_getresgid
             SyscallResult(sys_getresgid(a1 as usize, a2 as usize, a3 as usize) as u64, 0)
         }
+        109 => { // [HITO2] setpgid: los hijos de posix_spawn (ninja) lo exigen
+            SyscallResult(match process::set_pgid(a1 as u64, a2 as u64) {
+                Ok(()) => 0u64, Err(e) => e as u64,
+            }, 0)
+        }
+        121 => { // [HITO2] getpgid
+            SyscallResult(match process::get_pgid(a1 as u64) {
+                Some(v) => v, None => -3i64 as u64,
+            }, 0)
+        }
+        124 => { // [HITO2] getsid
+            SyscallResult(match process::getsid(a1 as u64) {
+                Some(v) => v, None => -3i64 as u64,
+            }, 0)
+        }
+        213 => { // [HITO2] epoll_create (glibc lo mapea a create1 con flags=0)
+            SyscallResult(sys_epoll_create1(0) as u64, 0)
+        }
+        281 => { // [HITO2] epoll_pwait (a5 = sigmask, ignorada como en wait)
+            SyscallResult(sys_linux_epoll_wait(a1 as i32, a2 as usize, a3 as i32, a4 as i32) as u64, 0)
+        }
+        425 => { SyscallResult(-38i64 as u64, 0) } // [HITO2] io_uring_setup: ENOSYS explicito
+        426 => { SyscallResult(-38i64 as u64, 0) } // [HITO2] io_uring_enter: ENOSYS explicito
+        427 => { SyscallResult(-38i64 as u64, 0) } // [HITO2] io_uring_register: ENOSYS explicito
         232 => { // [T-006] epoll_wait: adaptador del evento Linux empaquetado
             SyscallResult(sys_linux_epoll_wait(a1 as i32, a2 as usize, a3 as i32, a4 as i32) as u64, 0)
         }
@@ -3940,6 +3964,36 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         return SyscallResult(-2i64 as u64, 0);
     };
 
+    // [HITO2] Shebang (#!): resolver la cadena de interpretes (max. 4 niveles)
+    // y recordar (interprete, arg-opcional) para reescribir argv mas abajo,
+    // como hace Linux: [interp_final, optN, ..., interp1, opt1, script, args...]
+    let ruta_script: alloc::vec::Vec<u8> = alloc::vec::Vec::from(path.as_bytes());
+    let mut cadena_interp: alloc::vec::Vec<(alloc::vec::Vec<u8>, Option<alloc::vec::Vec<u8>>)> = alloc::vec::Vec::new();
+    loop {
+        if !fuente.cabecera().starts_with(b"#!") { break; }
+        if cadena_interp.len() >= 4 {
+            serial::write_str("[EXEC] shebang: cadena demasiado profunda\n");
+            return SyscallResult(-8i64 as u64, 0);
+        }
+        let cab = fuente.cabecera();
+        let fin = cab.iter().position(|&b| b == b'\n').unwrap_or(cab.len());
+        let linea = core::str::from_utf8(&cab[2..fin]).unwrap_or("").trim();
+        let mut partes = linea.splitn(2, |c: char| c.is_whitespace());
+        let interp = partes.next().unwrap_or("").trim();
+        if interp.is_empty() {
+            return SyscallResult(-8i64 as u64, 0); // -ENOEXEC
+        }
+        let optarg = partes.next().map(|t| t.trim())
+            .filter(|t| !t.is_empty())
+            .map(|t| alloc::vec::Vec::from(t.as_bytes()));
+        cadena_interp.push((alloc::vec::Vec::from(interp.as_bytes()), optarg));
+        let Some(f) = crate::elf::FuenteElf::abrir(interp) else {
+            serial::write_str("[EXEC] shebang: interprete no encontrado\n");
+            return SyscallResult(-2i64 as u64, 0);
+        };
+        fuente = f;
+    }
+
     // 3. Validate and parse ELF
     let mut info = match crate::elf::elf_load_raw(fuente.cabecera()) {
         Ok(i) => i,
@@ -3978,6 +4032,18 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     const MAX_ENVP: usize = 1024;
     let mut argv_strs = unsafe { copy_user_str_array(argv) };
     let mut envp_strs = unsafe { copy_user_str_array(envp) };
+    // [HITO2] Reescritura de argv para shebang (ver cadena_interp arriba).
+    if !cadena_interp.is_empty() {
+        let mut nuevo: alloc::vec::Vec<alloc::vec::Vec<u8>> = alloc::vec::Vec::new();
+        nuevo.push(cadena_interp[cadena_interp.len() - 1].0.clone());
+        for i in (0..cadena_interp.len()).rev() {
+            if let Some(opt) = &cadena_interp[i].1 { nuevo.push(opt.clone()); }
+            if i > 0 { nuevo.push(cadena_interp[i - 1].0.clone()); }
+            else { nuevo.push(ruta_script.clone()); }
+        }
+        for a in argv_strs.iter().skip(1) { nuevo.push(a.clone()); }
+        argv_strs = nuevo;
+    }
     argv_strs.truncate(MAX_ARGV);
     envp_strs.truncate(MAX_ENVP);
 
@@ -4185,6 +4251,18 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     for i in 0..process::MAX_FDS {
         let cerrar = match process::tabla_fds(proc)[i] { Some(ref e) => (e.flags & 1) != 0, None => false };
         if cerrar { process::fd_close(proc, i); }
+    }
+
+    // [HITO2] POSIX: execve restablece a SIG_DFL los manejadores CAPTURADOS
+    // (los ignorados SIG_IGN y la mascara de bloqueo se conservan). Sin esto
+    // un hijo heredaba el handler SIGCHLD del padre (p. ej. busybox sh) en
+    // una direccion de la imagen vieja y el padre moria con #PF al salir el hijo.
+    for i in 0..65 {
+        if proc.sig_actions[i] > process::signals::SIG_IGN {
+            proc.sig_actions[i] = process::signals::SIG_DFL;
+            proc.sig_flags[i] = 0;
+            proc.sig_restorers[i] = 0;
+        }
     }
 
     // Update process struct
@@ -5313,7 +5391,9 @@ fn sys_getcwd(buf_ptr: usize, size: usize) -> i64 {
     if paging::copy_to_user(buf_ptr, &slice).is_err() {
         return -14;
     }
-    buf_ptr as i64
+    // [HITO2] Linux devuelve la LONGITUD (con NUL), no el puntero: glibc
+    // comparaba el retorno con el bufer y cmake abortaba en getcwd.
+    (proc.cwd_len + 1) as i64
 }
 
 fn sys_chdir(path_ptr: usize) -> i32 {

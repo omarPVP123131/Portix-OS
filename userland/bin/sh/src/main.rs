@@ -323,6 +323,11 @@ fn execute_simple(cmd_line: &str) -> i32 {
         }
     }
 
+    // [HITO2] Builtins POSIX minimos: ':' y 'true' salen 0, 'false' sale 1.
+    // Las lineas de enlace de CMake son ': && gcc ... && :'.
+    if cmd == ":" || cmd == "true" { return 0; }
+    if cmd == "false" { return 1; }
+
     // Builtins
     if cmd == "cd" {
         let target = if parts.len() > 1 { &parts[1] } else { "/" };
@@ -511,11 +516,32 @@ fn execute_simple(cmd_line: &str) -> i32 {
     // External binary execution from /bin or path. La ruta también es dinámica:
     // una ruta absoluta larga no se sustituye silenciosamente por su prefijo.
     let mut resolved_path = Vec::new();
-    if cmd.starts_with('/') || cmd.starts_with('.') {
+    if cmd.starts_with('/') || cmd.starts_with('.') || cmd.contains('/') {
         resolved_path.extend_from_slice(cmd.as_bytes());
     } else {
-        resolved_path.extend_from_slice(b"/bin/");
-        resolved_path.extend_from_slice(cmd.as_bytes());
+        // [HITO2] Buscar en PATH (los compiladores del SDK viven en /usr/bin,
+        // no en /bin): primer candidato ejecutable; si ninguno, /bin/<cmd>.
+        let path_env = entorno_get("PATH")
+            .unwrap_or_else(|| alloc::string::String::from("/bin:/usr/bin"));
+        let mut encontrado = false;
+        for dir in path_env.split(':') {
+            if dir.is_empty() { continue; }
+            let mut cand = Vec::new();
+            cand.extend_from_slice(dir.as_bytes());
+            cand.push(b'/');
+            cand.extend_from_slice(cmd.as_bytes());
+            cand.push(0);
+            if portix_rt::syscall::sys_access(cand.as_ptr(), 1) == 0 {
+                cand.pop();
+                resolved_path = cand;
+                encontrado = true;
+                break;
+            }
+        }
+        if !encontrado {
+            resolved_path.extend_from_slice(b"/bin/");
+            resolved_path.extend_from_slice(cmd.as_bytes());
+        }
     }
     resolved_path.push(0);
 

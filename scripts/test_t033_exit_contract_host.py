@@ -38,6 +38,7 @@ fn deferred_stack_accepts_unowned_context() {
     }
 }
 '''
+(ROOT / "docs/evidencias/t033-lifecycle").mkdir(parents=True, exist_ok=True)
 (ROOT / "docs/evidencias/t033-lifecycle/exit-contract-host.rs").write_text(harness)
 with tempfile.TemporaryDirectory() as tmp:
     rust = Path(tmp) / "test.rs"

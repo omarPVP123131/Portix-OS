@@ -32,7 +32,7 @@ Portix usa una **arquitectura híbrida**: hay servicios y programas en Ring 3, p
 |---|---|---|
 | Arranque BIOS y UEFI | Implementado | Validar cada imagen en QEMU; no implica soporte de cualquier firmware físico |
 | Memoria, procesos y Ring 3 | Implementado | La concurrencia y el aislamiento requieren pruebas continuas |
-| ABI Linux x86_64 | Compatibilidad parcial y medible | El inventario actual contiene **156 traducciones explícitas**; lo no traducido devuelve `ENOSYS` |
+| ABI Linux x86_64 | Compatibilidad parcial y medible | El inventario actual contiene **159 traducciones explícitas**; lo no traducido devuelve `ENOSYS` |
 | Binarios de Alpine/Debian | Casos concretos documentados | No significa compatibilidad con toda aplicación o distribución |
 | ext2 / FAT32 / ramfs / procfs | Implementado | No es una implementación completa de ext4 |
 | Red y controladores QEMU | Implementado en distinto grado | No equivale a una auditoría de seguridad ni a soporte de hardware real |

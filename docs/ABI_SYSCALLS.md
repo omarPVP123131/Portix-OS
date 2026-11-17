@@ -17,8 +17,8 @@ es lo que el núcleo despacha hoy.
 | Constantes de la **ABI nativa** | 354 | dialecto propio de Portix (`numbers.rs`) |
 | Nativas con brazo en el despachador | 354 | sin brazo:  |
 | Llamadas **Linux x86-64** que existen | 375 | referencia del anfitrión |
-| Linux **traducidas** por Portix | **159** | con brazo explícito en `linux_syscall_match` |
-| Linux **sin traducir** | **216** | devuelven `-ENOSYS (38)` y se contabilizan |
+| Linux **traducidas** por Portix | **167** | con brazo explícito en `linux_syscall_match` |
+| Linux **sin traducir** | **208** | devuelven `-ENOSYS (38)` y se contabilizan |
 | Números nativos que en Linux son **otra llamada** | 333 | el motivo de la sección 1 |
 
 ---
@@ -177,9 +177,9 @@ ignoradas; no se certifica atomicidad SMP. [Control y límites](evidencias/t006/
 
 ---
 
-## 4. ABI Linux x86-64: las 159 traducidas
+## 4. ABI Linux x86-64: las 167 traducidas
 
-De las 375 llamadas de x86-64, el núcleo traduce **159**. La última columna sólo se
+De las 375 llamadas de x86-64, el núcleo traduce **167**. La última columna sólo se
 rellena donde el comportamiento es propio o se ha corregido con medida.
 
 | nr | llamada | comportamiento propio y notas |
@@ -272,6 +272,7 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 104 | `getgid` |  |
 | 107 | `geteuid` |  |
 | 108 | `getegid` |  |
+| 109 | `setpgid` |  |
 | 110 | `getppid` |  |
 | 111 | `getpgrp` |  |
 | 112 | `setsid` |  |
@@ -279,6 +280,8 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 118 | `getresuid` |  |
 | 119 | `setresgid` |  |
 | 120 | `getresgid` |  |
+| 121 | `getpgid` |  |
+| 124 | `getsid` |  |
 | 127 | `rt_sigpending` | `rt_sigpending`: máscara Linux real, admite copias parciales de 0 a 8 bytes (T-006) |
 | 128 | `rt_sigtimedwait` | `rt_sigtimedwait`: conjunto Linux traducido; espera limitada a 10 s y señal 64 rechazada (T-006) |
 | 130 | `rt_sigsuspend` | `rt_sigsuspend`: máscara Linux traducida; restauración y despertar probados en casos dirigidos, sin certificar SMP (T-006) |
@@ -297,6 +300,7 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 202 | `futex` | futex real con cola: WAIT/WAIT_BITSET/WAKE/WAKE_BITSET/REQUEUE/CMP_REQUEUE y variantes PI |
 | 203 | `sched_setaffinity` |  |
 | 204 | `sched_getaffinity` |  |
+| 213 | `epoll_create` |  |
 | 217 | `getdents64` |  |
 | 218 | `set_tid_address` |  |
 | 221 | `fadvise64` | `F_SETFL` guarda `O_NONBLOCK` (0x800) en tuberías y socketpair desde T-042; antes devolvía 0 sin guardar nada |
@@ -324,6 +328,7 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 273 | `set_robust_list` |  |
 | 274 | `get_robust_list` |  |
 | 280 | `utimensat` |  |
+| 281 | `epoll_pwait` |  |
 | 283 | `timerfd_create` |  |
 | 285 | `fallocate` |  |
 | 286 | `timerfd_settime` |  |
@@ -340,23 +345,25 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 319 | `memfd_create` |  |
 | 332 | `statx` |  |
 | 334 | `rseq` |  |
+| 425 | `io_uring_setup` |  |
+| 426 | `io_uring_enter` |  |
+| 427 | `io_uring_register` |  |
 | 435 | `clone3` | `clone3` (stack + stack_size) |
 | 436 | `close_range` |  |
 | 439 | `faccessat2` |  |
 
 ---
 
-## 5. Las 216 sin traducir, por riesgo real
+## 5. Las 208 sin traducir, por riesgo real
 
 Clasificadas por impacto en un binario de distro, no por rareza.
 
-### 5.1 Riesgo alto — 47 que un programa normal puede usar
+### 5.1 Riesgo alto — 44 que un programa normal puede usar
 
 - `40` sendfile · `48` shutdown · `58` vfork
 - `97` getrlimit · `100` times · `105` setuid
-- `106` setgid · `109` setpgid · `113` setreuid
-- `114` setregid · `115` getgroups · `116` setgroups
-- `121` getpgid · `124` getsid · `129` rt_sigqueueinfo
+- `106` setgid · `113` setreuid · `114` setregid
+- `115` getgroups · `116` setgroups · `129` rt_sigqueueinfo
 - `132` utime · `135` personality · `140` getpriority
 - `141` setpriority · `142` sched_setparam · `143` sched_getparam
 - `144` sched_setscheduler · `145` sched_getscheduler · `146` sched_get_priority_max
@@ -385,7 +392,7 @@ Clasificadas por impacto en un binario de distro, no por rareza.
   `129 rt_sigqueueinfo`, `135 personality`**: uso corriente en herramientas del
   sistema.
 
-### 5.2 Riesgo medio — 88 de subsistema
+### 5.2 Riesgo medio — 86 de subsistema
 
 - `27` mincore · `78` getdents · `103` syslog
 - `122` setfsuid · `123` setfsgid · `156` _sysctl
@@ -395,30 +402,29 @@ Clasificadas por impacto en un binario de distro, no por rareza.
 - `194` listxattr · `197` removexattr · `198` lremovexattr
 - `199` fremovexattr · `205` set_thread_area · `206` io_setup
 - `207` io_destroy · `208` io_getevents · `209` io_submit
-- `210` io_cancel · `211` get_thread_area · `213` epoll_create
-- `214` epoll_ctl_old · `215` epoll_wait_old · `216` remap_file_pages
-- `219` restart_syscall · `222` timer_create · `223` timer_settime
-- `224` timer_gettime · `225` timer_getoverrun · `226` timer_delete
-- `235` utimes · `236` vserver · `247` waitid
-- `253` inotify_init · `254` inotify_add_watch · `255` inotify_rm_watch
-- `261` futimesat · `272` unshare · `281` epoll_pwait
-- `282` signalfd · `284` eventfd · `289` signalfd4
-- `294` inotify_init1 · `295` preadv · `296` pwritev
-- `297` rt_tgsigqueueinfo · `300` fanotify_init · `301` fanotify_mark
-- `303` name_to_handle_at · `304` open_by_handle_at · `305` clock_adjtime
-- `308` setns · `314` sched_setattr · `315` sched_getattr
-- `316` renameat2 · `317` seccomp · `322` execveat
-- `325` mlock2 · `333` io_pgetevents · `335` uretprobe
-- `428` open_tree · `430` fsopen · `431` fsconfig
-- `433` fspick · `437` openat2 · `440` process_madvise
-- `441` epoll_pwait2 · `444` landlock_create_ruleset · `445` landlock_add_rule
-- `446` landlock_restrict_self · `448` process_mrelease · `449` futex_waitv
-- `451` cachestat · `452` fchmodat2 · `453` map_shadow_stack
-- `454` futex_wake · `455` futex_wait · `456` futex_requeue
-- `459` lsm_get_self_attr · `460` lsm_set_self_attr · `461` lsm_list_modules
-- `462` mseal
+- `210` io_cancel · `211` get_thread_area · `214` epoll_ctl_old
+- `215` epoll_wait_old · `216` remap_file_pages · `219` restart_syscall
+- `222` timer_create · `223` timer_settime · `224` timer_gettime
+- `225` timer_getoverrun · `226` timer_delete · `235` utimes
+- `236` vserver · `247` waitid · `253` inotify_init
+- `254` inotify_add_watch · `255` inotify_rm_watch · `261` futimesat
+- `272` unshare · `282` signalfd · `284` eventfd
+- `289` signalfd4 · `294` inotify_init1 · `295` preadv
+- `296` pwritev · `297` rt_tgsigqueueinfo · `300` fanotify_init
+- `301` fanotify_mark · `303` name_to_handle_at · `304` open_by_handle_at
+- `305` clock_adjtime · `308` setns · `314` sched_setattr
+- `315` sched_getattr · `316` renameat2 · `317` seccomp
+- `322` execveat · `325` mlock2 · `333` io_pgetevents
+- `335` uretprobe · `428` open_tree · `430` fsopen
+- `431` fsconfig · `433` fspick · `437` openat2
+- `440` process_madvise · `441` epoll_pwait2 · `444` landlock_create_ruleset
+- `445` landlock_add_rule · `446` landlock_restrict_self · `448` process_mrelease
+- `449` futex_waitv · `451` cachestat · `452` fchmodat2
+- `453` map_shadow_stack · `454` futex_wake · `455` futex_wait
+- `456` futex_requeue · `459` lsm_get_self_attr · `460` lsm_set_self_attr
+- `461` lsm_list_modules · `462` mseal
 
-### 5.3 Riesgo bajo — 81 exóticas o de kernel
+### 5.3 Riesgo bajo — 78 exóticas o de kernel
 
 - `29` shmget · `30` shmat · `31` shmctl
 - `64` semget · `65` semop · `66` semctl
@@ -442,8 +448,7 @@ Clasificadas por impacto en un binario de distro, no por rareza.
 - `320` kexec_file_load · `321` bpf · `323` userfaultfd
 - `324` membarrier · `326` copy_file_range · `327` preadv2
 - `328` pwritev2 · `329` pkey_mprotect · `330` pkey_alloc
-- `331` pkey_free · `424` pidfd_send_signal · `425` io_uring_setup
-- `426` io_uring_enter · `427` io_uring_register · `429` move_mount
+- `331` pkey_free · `424` pidfd_send_signal · `429` move_mount
 - `432` fsmount · `434` pidfd_open · `438` pidfd_getfd
 - `442` mount_setattr · `443` quotactl_fd · `447` memfd_secret
 - `450` set_mempolicy_home_node · `457` statmount · `458` listmount

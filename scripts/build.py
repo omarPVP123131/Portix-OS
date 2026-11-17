@@ -1977,12 +1977,25 @@ def _build_data_part(ks):
         with fs.openbin("/usr/src/prueba_t004c.sh", "w") as f: f.write((ROOT / "scripts" / "prueba_t004c.sh").read_bytes())
         log("  FAT create /usr/src/prueba_t004c.sh")
         fs.makedirs("/usr/src/linux-gui", recreate=True)
-        for _gui_name in ("portix_wayland_cairo.c", "portix_gtk4_studio.c", "Makefile", "compilar.sh"):
+        for _gui_name in ("portix_wayland_cairo.c", "portix_gtk4_studio.c", "Makefile", "compilar.sh",
+                          "compilar_ecosistema.sh", "portix_egl_studio.c"):
             _gui_src = ROOT / "userland" / "linux-gui" / _gui_name
             if _gui_src.is_file():
                 with fs.openbin(f"/usr/src/linux-gui/{_gui_name}", "w") as f:
                     f.write(_gui_src.read_bytes())
                 log(f"  FAT create /usr/src/linux-gui/{_gui_name}")
+        # [HITO2] Fuentes del ecosistema: Qt6/CMake y SDL2/Meson en subdirectorios.
+        for _eco_dir, _eco_files in (
+            ("cmake-qt6", ("CMakeLists.txt", "main.cpp", "studio_window.h", "studio_window.cpp")),
+            ("meson-sdl2", ("meson.build", "portix_sdl2_studio.c")),
+        ):
+            fs.makedirs(f"/usr/src/linux-gui/{_eco_dir}", recreate=True)
+            for _eco_name in _eco_files:
+                _eco_src = ROOT / "userland" / "linux-gui" / _eco_dir / _eco_name
+                if _eco_src.is_file():
+                    with fs.openbin(f"/usr/src/linux-gui/{_eco_dir}/{_eco_name}", "w") as f:
+                        f.write(_eco_src.read_bytes())
+                    log(f"  FAT create /usr/src/linux-gui/{_eco_dir}/{_eco_name}")
         with fs.openbin("/usr/src/prueba_tcc.c", "w") as f: f.write((ROOT / "scripts" / "prueba_tcc.c").read_bytes())
         log("  FAT create /usr/src/prueba_tcc.c")
         with fs.openbin("/usr/src/Makefile", "w") as f: f.write((ROOT / "scripts" / "pcc_Makefile").read_bytes())

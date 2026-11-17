@@ -15,6 +15,7 @@ typedef struct {
     int events;
     int alt_theme;
     char dbus_name[128];
+    char clipboard_text[128];
 } StudioState;
 
 static void write_state_file(const StudioState *st, const char *reason) {
@@ -28,11 +29,12 @@ static void write_state_file(const StudioState *st, const char *reason) {
             "dbus=%s\n"
             "eventos=%d\n"
             "tema=%d\n"
-            "motivo=%s\n",
+            "renderer=%s\n" "clipboard=%s\n" "motivo=%s\n",
             gtk_get_major_version(),
             gtk_get_minor_version(),
             gtk_get_micro_version(),
             st->dbus_name[0] ? st->dbus_name : "none",
+            "ver-stdout", st->clipboard_text,
             st->events,
             st->alt_theme,
             reason);
@@ -77,6 +79,16 @@ static void on_quit_clicked(GtkButton *btn, gpointer user_data) {
     g_application_quit(G_APPLICATION(st->app));
 }
 
+static void on_clipboard_text(GObject *source, GAsyncResult *res, gpointer user_data) {
+    StudioState *st = user_data;
+    char *txt = gdk_clipboard_read_text_finish(GDK_CLIPBOARD(source), res, NULL);
+    snprintf(st->clipboard_text, sizeof(st->clipboard_text), "%s", txt ? txt : "");
+    write_state_file(st, "clipboard_paste");
+    printf("[GTK4-STUDIO] clipboard_paste=%s\n", st->clipboard_text);
+    fflush(stdout);
+    g_free(txt);
+}
+
 static gboolean on_key_pressed(GtkEventControllerKey *ctrl,
                                guint keyval,
                                guint keycode,
@@ -87,6 +99,20 @@ static gboolean on_key_pressed(GtkEventControllerKey *ctrl,
     StudioState *st = user_data;
     if (keyval == GDK_KEY_t || keyval == GDK_KEY_T || keyval == GDK_KEY_space || keyval == GDK_KEY_plus) {
         on_step_clicked(NULL, st);
+        return TRUE;
+    }
+    if (keyval == GDK_KEY_c || keyval == GDK_KEY_C) {
+        GdkClipboard *clip = gdk_display_get_clipboard(gdk_display_get_default());
+        gdk_clipboard_set_text(clip, "PORTIX-GTK4-CLIP-2026");
+        snprintf(st->clipboard_text, sizeof(st->clipboard_text), "%s", "PORTIX-GTK4-CLIP-2026");
+        write_state_file(st, "clipboard_copy");
+        printf("[GTK4-STUDIO] clipboard_copy=PORTIX-GTK4-CLIP-2026\n");
+        fflush(stdout);
+        return TRUE;
+    }
+    if (keyval == GDK_KEY_v || keyval == GDK_KEY_V) {
+        GdkClipboard *clip = gdk_display_get_clipboard(gdk_display_get_default());
+        gdk_clipboard_read_text_async(clip, NULL, on_clipboard_text, st);
         return TRUE;
     }
     if (keyval == GDK_KEY_q || keyval == GDK_KEY_Q ||
@@ -138,6 +164,14 @@ static void install_css(void) {
         GTK_STYLE_PROVIDER(provider),
         GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     g_object_unref(provider);
+}
+
+static void on_window_map(GtkWidget *widget, gpointer user_data) {
+    (void)user_data;
+    GskRenderer *renderer = gtk_native_get_renderer(GTK_NATIVE(widget));
+    printf("[GTK4-STUDIO] gsk_renderer=%s\n",
+           renderer ? G_OBJECT_TYPE_NAME(renderer) : "none");
+    fflush(stdout);
 }
 
 static void on_activate(GtkApplication *app, gpointer user_data) {
@@ -215,6 +249,7 @@ static void on_activate(GtkApplication *app, gpointer user_data) {
     g_signal_connect(key_ctrl, "key-pressed", G_CALLBACK(on_key_pressed), st);
     gtk_widget_add_controller(st->window, key_ctrl);
 
+    g_signal_connect(st->window, "map", G_CALLBACK(on_window_map), st);
     refresh_widgets(st, "inicio");
     gtk_window_present(GTK_WINDOW(st->window));
 }

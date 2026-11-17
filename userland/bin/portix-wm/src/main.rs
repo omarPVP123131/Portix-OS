@@ -1290,8 +1290,13 @@ fn argument_present(argc: i32, argv: *const *const u8, expected: &[u8]) -> bool 
 }
 
 fn argument_exec_slice<'a>(argc: i32, argv: *const *const u8) -> alloc::vec::Vec<&'a [u8]> {
-    let mut out = alloc::vec::Vec::new();
-    if argc <= 1 || argv.is_null() { return out; }
+    argument_exec_multi(argc, argv).into_iter().next().unwrap_or_default()
+}
+
+// [HITO2] Todos los comandos tras cada --wayland-exec (multiventana).
+fn argument_exec_multi<'a>(argc: i32, argv: *const *const u8) -> alloc::vec::Vec<alloc::vec::Vec<&'a [u8]>> {
+    let mut grupos: alloc::vec::Vec<alloc::vec::Vec<&'a [u8]>> = alloc::vec::Vec::new();
+    if argc <= 1 || argv.is_null() { return grupos; }
     let mut i = 1usize;
     while i < argc as usize {
         let arg = unsafe { *argv.add(i) };
@@ -1300,22 +1305,26 @@ fn argument_exec_slice<'a>(argc: i32, argv: *const *const u8) -> alloc::vec::Vec
         while len < 512 && unsafe { *arg.add(len) } != 0 { len += 1; }
         let bytes = unsafe { core::slice::from_raw_parts(arg, len) };
         if bytes == b"--wayland-exec" {
+            let mut grupo: alloc::vec::Vec<&'a [u8]> = alloc::vec::Vec::new();
             i += 1;
             while i < argc as usize {
                 let sub = unsafe { *argv.add(i) };
-                if !sub.is_null() {
-                    let mut slen = 0usize;
-                    while slen < 512 && unsafe { *sub.add(slen) } != 0 { slen += 1; }
-                    out.push(unsafe { core::slice::from_raw_parts(sub, slen) });
-                }
+                if sub.is_null() { i += 1; continue; }
+                let mut slen = 0usize;
+                while slen < 512 && unsafe { *sub.add(slen) } != 0 { slen += 1; }
+                let sb = unsafe { core::slice::from_raw_parts(sub, slen) };
+                if sb == b"--wayland-exec" { break; }
+                grupo.push(sb);
                 i += 1;
             }
-            break;
+            if !grupo.is_empty() { grupos.push(grupo); }
+            continue;
         }
         i += 1;
     }
-    out
+    grupos
 }
+
 
 // ── Main Entry Point ────────────────────────────────────────────────────────
 #[no_mangle]
@@ -1344,14 +1353,34 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         }
     };
     let mut wayland_child = -1i32;
+    let mut wayland_children: alloc::vec::Vec<i32> = alloc::vec::Vec::new();
+    let exec_grupos = argument_exec_multi(argc, argv);
     let exec_cmd = argument_exec_slice(argc, argv);
     let launch_exec = !exec_cmd.is_empty();
     let launch_simple = argument_present(argc, argv, b"--wayland-client");
     let launch_terminal = argument_present(argc, argv, b"--wayland-terminal");
     let launch_gtk4 = argument_present(argc, argv, b"--wayland-gtk4");
+    let wayland_gl = argument_present(argc, argv, b"--wayland-gl");
     if launch_exec || launch_simple || launch_terminal || launch_gtk4 {
         if let Some(server) = wayland.as_ref() {
-            let launched = if launch_exec {
+            // [HITO2] Un hijo por cada --wayland-exec (slots 0..3 del servidor).
+            if launch_exec && exec_grupos.len() > 1 {
+                for grupo in &exec_grupos {
+                    match server.launch_exec(grupo[0], &grupo[..]) {
+                        Ok(pid) => {
+                            wayland_children.push(pid);
+                            let nombre = core::str::from_utf8(grupo[0]).unwrap_or("exec");
+                            println!("[T006-WM-CLIENT] Linux {} pid={}", nombre, pid);
+                        }
+                        Err(e) => println!("[T006-WM-FAIL] fork cliente rc={}", e),
+                    }
+                }
+            }
+            let launched = if wayland_gl && launch_exec && exec_grupos.len() <= 1 {
+                server.launch_exec_gl(exec_cmd[0], &exec_cmd[..])
+            } else if launch_exec && exec_grupos.len() > 1 {
+                Ok(wayland_children.first().copied().unwrap_or(-1))
+            } else if launch_exec {
                 server.launch_exec(exec_cmd[0], &exec_cmd[..])
             } else if launch_terminal {
                 server.launch_debian_terminal()
@@ -1363,6 +1392,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             match launched {
                 Ok(pid) => {
                     wayland_child = pid;
+                    if pid > 0 && wayland_children.is_empty() { wayland_children.push(pid); }
                     if launch_exec {
                         let nombre = core::str::from_utf8(exec_cmd[0]).unwrap_or("exec");
                         println!("[T006-WM-CLIENT] Linux {} pid={}", nombre, pid);
@@ -1395,8 +1425,14 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         Window::new(9, 20, 60, 470, 340, "Portix-Store (pkg real: HTTPS + SHA-256)", true, 4),
         Window::new(10, 500, 60, 480, 320, "Centro de Control de Hardware", true, 4),
         Window::new(11, 340, 190, 254, 282, "Cliente Wayland (wl_shm)", true, 1),
+        Window::new(12, 620, 210, 254, 282, "Cliente Wayland 2 (wl_shm)", false, 1),
+        Window::new(13, 60, 420, 254, 282, "Cliente Wayland 3 (wl_shm)", false, 1),
+        Window::new(14, 620, 420, 254, 282, "Cliente Wayland 4 (wl_shm)", false, 1),
     ];
     wins[10].visible = false;
+    wins[11].visible = false;
+    wins[12].visible = false;
+    wins[13].visible = false;
     wins[3].visible = has_client;
     if has_client {
         println!("[PORTIX-WM] Ventana de cliente externo detectada y compuesta en Ring 3.");
@@ -1419,9 +1455,9 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         let win = &wins[i];
         if win.workspace == current_workspace {
             win.draw(&fb, &calc, &term, &store);
-            if win.id == 11 && win.visible {
+            if (11..=14).contains(&win.id) && win.visible {
                 if let Some(server) = wayland.as_ref() {
-                    server.composite_at(&fb, win.x + 2, win.y + 30);
+                    server.composite_slot_at(win.id - 11, &fb, win.x + 2, win.y + 30);
                 }
             }
         }
@@ -1439,8 +1475,11 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     let mut prev_lbtn = false;
     let mut prev_rbtn = false;
     let mut z_counter: usize = wins.len() + 1;
-    let mut wayland_had_frame = false;
-    let mut wayland_pass_pending = false;
+    let wayland_had_frame = false;
+    let wayland_pass_pending = false;
+    // [HITO2] Estado por slot (ventanas 11..14 = indices 10..13).
+    let mut slot_had_frame = [false; 4];
+    let mut slot_pass_pending = [false; 4];
     // [FRENTE B-3] La sesion se cierra tras IDLE_EXIT_MS reales sin entrada
     // (CLOCK_MONOTONIC), no tras N vueltas de bucle: asi un operador (o la
     // suite por serial) tiene tiempo real para interactuar con Portix-Store.
@@ -1465,45 +1504,55 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 }
             }
         }
-        let wayland_frame_now = wayland.as_ref().map(|s| s.has_frame()).unwrap_or(false);
-        if wayland_frame_now {
-            if let Some(server) = wayland.as_ref() {
-                if let Some((cw, ch)) = server.client_size() {
-                    let target_w = (cw + 4).max(160).min(fb.width.saturating_sub(wins[10].x));
-                    let target_h = (ch + 32).max(120).min(fb.height.saturating_sub(wins[10].y));
-                    if wins[10].width != target_w || wins[10].height != target_h {
-                        wins[10].width = target_w;
-                        wins[10].height = target_h;
-                        wins[10].orig_width = target_w;
-                        wins[10].orig_height = target_h;
-                        needs_redraw = true;
+        // [HITO2] Estado por slot: ventana 11+slot por cliente simultaneo.
+        let mut slot_frames = [false; 4];
+        if let Some(server) = wayland.as_ref() {
+            for slot in 0..4usize {
+                let wi = 10 + slot;
+                slot_frames[slot] = server.slot_has_frame(slot);
+                if slot_frames[slot] {
+                    if let Some((cw, ch)) = server.slot_size(slot) {
+                        let target_w = (cw + 4).max(160).min(fb.width.saturating_sub(wins[wi].x));
+                        let target_h = (ch + 32).max(120).min(fb.height.saturating_sub(wins[wi].y));
+                        if wins[wi].width != target_w || wins[wi].height != target_h {
+                            wins[wi].width = target_w;
+                            wins[wi].height = target_h;
+                            wins[wi].orig_width = target_w;
+                            wins[wi].orig_height = target_h;
+                            needs_redraw = true;
+                        }
+                    }
+                    if let Some(t) = server.slot_title(slot) {
+                        if wins[wi].dynamic_title.as_deref() != Some(t) {
+                            wins[wi].dynamic_title = Some(alloc::string::String::from(t));
+                            needs_redraw = true;
+                        }
                     }
                 }
-                if let Some(t) = server.client_title() {
-                    if wins[10].dynamic_title.as_deref() != Some(t) {
-                        wins[10].dynamic_title = Some(alloc::string::String::from(t));
-                        needs_redraw = true;
+                if slot_frames[slot] != slot_had_frame[slot] {
+                    slot_had_frame[slot] = slot_frames[slot];
+                    wins[wi].visible = slot_frames[slot];
+                    if slot_frames[slot] {
+                        z_counter += 1;
+                        wins[wi].z = z_counter;
+                        for w in wins.iter_mut() { w.active = false; }
+                        wins[wi].active = true;
+                        slot_pass_pending[slot] = true;
                     }
+                    needs_redraw = true;
                 }
             }
         }
-        if wayland_frame_now != wayland_had_frame {
-            wayland_had_frame = wayland_frame_now;
-            wins[10].visible = wayland_frame_now;
-            if wayland_frame_now {
-                z_counter += 1;
-                wins[10].z = z_counter;
-                for w in wins.iter_mut() { w.active = false; }
-                wins[10].active = true;
-                wayland_pass_pending = true;
-            }
-            needs_redraw = true;
-        }
-
-        let wayland_focused = wins[10].active && wins[10].visible && wins[10].workspace == current_workspace;
+        let _wayland_frame_now = slot_frames.iter().any(|f| *f);
+        let _ = wayland_had_frame; let _ = wayland_pass_pending;
+        let focused_slot = (0..4usize).find(|&slot| wins[10 + slot].active && wins[10 + slot].visible && wins[10 + slot].workspace == current_workspace);
+        let wayland_focused = focused_slot.is_some();
         if let Some(server) = wayland.as_mut() {
-            if let Err(e) = server.set_keyboard_focus(wayland_focused) {
-                println!("[T006-WM-FAIL] foco Wayland rc={}", e);
+            for slot in 0..4usize {
+                let activo = focused_slot == Some(slot);
+                if let Err(e) = server.set_slot_focus(slot, activo) {
+                    println!("[T006-WM-FAIL] foco Wayland rc={}", e);
+                }
             }
         }
 
@@ -1535,7 +1584,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 }
             } else if wayland_focused {
                 if let Some(server) = wayland.as_mut() {
-                    match server.key_char(ch) {
+                    match server.slot_key_char(focused_slot.unwrap_or(0), ch) {
                         Ok(true) => needs_redraw = true,
                         Ok(false) => {}
                         Err(e) => println!("[T006-WM-FAIL] tecla Wayland rc={}", e),
@@ -1610,21 +1659,27 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             let lbtn = mouse.buttons & 0x01 != 0;
             let lclick = lbtn && !prev_lbtn;
             let mut wayland_consumed = false;
-            if (mx != prev_mx || my != prev_my || lbtn != prev_lbtn) &&
-                    wins[10].visible && wins[10].workspace == current_workspace {
-                let x0 = wins[10].x + 2;
-                let y0 = wins[10].y + 30;
-                if let Some(server) = wayland.as_mut() {
-                    match server.pointer_input(mx as i32, my as i32, x0 as i32, y0 as i32, lbtn, true) {
-                        Ok(consumed) => wayland_consumed = consumed,
-                        Err(e) => println!("[T006-WM-FAIL] puntero Wayland rc={}", e),
+            let mut consumed_slot: Option<usize> = None;
+            if mx != prev_mx || my != prev_my || lbtn != prev_lbtn {
+                for slot in 0..4usize {
+                    let wi = 10 + slot;
+                    if !wins[wi].visible || wins[wi].workspace != current_workspace { continue; }
+                    let x0 = wins[wi].x + 2;
+                    let y0 = wins[wi].y + 30;
+                    if let Some(server) = wayland.as_mut() {
+                        match server.slot_pointer_input(slot, mx as i32, my as i32, x0 as i32, y0 as i32, lbtn, true) {
+                            Ok(consumed) => { if consumed { wayland_consumed = true; consumed_slot = Some(slot); } }
+                            Err(e) => println!("[T006-WM-FAIL] puntero Wayland rc={}", e),
+                        }
                     }
+                    if wayland_consumed { break; }
                 }
             }
             if wayland_consumed && lclick {
-                for (idx, w) in wins.iter_mut().enumerate() { w.active = idx == 10; }
+                let wi = 10 + consumed_slot.unwrap_or(0);
+                for (idx, w) in wins.iter_mut().enumerate() { w.active = idx == wi; }
                 z_counter += 1;
-                wins[10].z = z_counter;
+                wins[wi].z = z_counter;
                 needs_redraw = true;
             }
             if lclick { println!("[WM-CLICK] x={} y={} ws={}", mx, my, current_workspace); }
@@ -1783,6 +1838,11 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
                 if lclick {
                     if win.contains_close(mx, my) {
+                        if (11..=14).contains(&win.id) {
+                            if let Some(server) = wayland.as_mut() {
+                                let _ = server.request_close_slot(win.id - 11);
+                            }
+                        }
                         win.visible = false;
                         if tiling_mode {
                             need_tiling_recalc = true;
@@ -1968,11 +2028,12 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                     let win = &wins[i];
                     if win.workspace == current_workspace {
                         win.draw(&fb, &calc, &term, &store);
-                        if win.id == 11 && win.visible {
+                        if (11..=14).contains(&win.id) && win.visible {
+                            let slot = win.id - 11;
                             if let Some(server) = wayland.as_ref() {
-                                if server.composite_at(&fb, win.x + 2, win.y + 30) && wayland_pass_pending {
-                                    println!("[T006-WM-PASS] frame wl_shm real compuesto en ventana de portix-wm");
-                                    wayland_pass_pending = false;
+                                if server.composite_slot_at(slot, &fb, win.x + 2, win.y + 30) && slot_pass_pending[slot] {
+                                    println!("[T006-WM-PASS] frame wl_shm real compuesto en ventana de portix-wm slot={}", slot);
+                                    slot_pass_pending[slot] = false;
                                 }
                             }
                         }

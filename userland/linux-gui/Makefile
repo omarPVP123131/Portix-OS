@@ -16,7 +16,11 @@ WL_LIBS     := $(shell $(PKG_CONFIG) --libs wayland-client cairo)
 GTK_CFLAGS  := $(shell $(PKG_CONFIG) --cflags gtk4)
 GTK_LIBS    := $(shell $(PKG_CONFIG) --libs gtk4)
 
-.PHONY: all wayland gtk4 clean
+.PHONY: all wayland gtk4 eco clean
+
+# Ecosistema (Qt6/CMake, SDL2/Meson, EGL): ver compilar_ecosistema.sh
+eco:
+	/bin/busybox sh compilar_ecosistema.sh
 
 all: wayland gtk4
 

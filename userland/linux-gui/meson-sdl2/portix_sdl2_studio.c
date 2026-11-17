@@ -1,0 +1,67 @@
+/*
+ * portix_sdl2_studio.c — Aplicación SDL2 real sobre Wayland dentro de Portix OS.
+ * Compilada con Meson + Ninja y GCC-14; ventana SDL con driver "wayland".
+ */
+#include <SDL.h>
+#include <stdio.h>
+
+static void write_state(int events, const char *reason) {
+    FILE *f = fopen("/tmp/sdl2-studio-state", "w");
+    if (!f) return;
+    fprintf(f, "app=org.portix.Sdl2Studio\nsdl=%d.%d.%d\ndriver=wayland\neventos=%d\nmotivo=%s\n",
+            SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_PATCHLEVEL, events, reason);
+    fclose(f);
+}
+
+int main(int argc, char *argv[]) {
+    (void)argc; (void)argv;
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+        printf("[SDL2-STUDIO] init fallo: %s\n", SDL_GetError());
+        return 1;
+    }
+    SDL_version v;
+    SDL_GetVersion(&v);
+    printf("[SDL2-STUDIO] sdl=%d.%d.%d driver=%s\n",
+           v.major, v.minor, v.patch, SDL_GetCurrentVideoDriver());
+    fflush(stdout);
+    SDL_Window *win = SDL_CreateWindow("Portix SDL2 Studio (Meson + SDL2)",
+        SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 420, 280, SDL_WINDOW_SHOWN);
+    if (!win) {
+        printf("[SDL2-STUDIO] ventana fallo: %s\n", SDL_GetError());
+        SDL_Quit();
+        return 1;
+    }
+    SDL_Renderer *ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+    int events = 0;
+    write_state(events, "inicio");
+    int running = 1;
+    while (running) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT) { running = 0; break; }
+            if (e.type == SDL_KEYDOWN) {
+                const char *name = SDL_GetKeyName(e.key.keysym.sym);
+                if (name[0] == 'T' || name[0] == 't') {
+                    events++;
+                    printf("[SDL2-STUDIO] evento=%d\n", events);
+                    fflush(stdout);
+                    write_state(events, "evento");
+                } else if (name[0] == 'Q' || name[0] == 'q') {
+                    running = 0;
+                }
+            }
+        }
+        if (ren) {
+            if (events % 2 == 0) SDL_SetRenderDrawColor(ren, 15, 23, 42, 255);
+            else SDL_SetRenderDrawColor(ren, 6, 78, 59, 255);
+            SDL_RenderClear(ren);
+            SDL_RenderPresent(ren);
+        }
+        SDL_Delay(16);
+    }
+    write_state(events, "salir");
+    if (ren) SDL_DestroyRenderer(ren);
+    SDL_DestroyWindow(win);
+    SDL_Quit();
+    return 0;
+}

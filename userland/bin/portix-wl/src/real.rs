@@ -27,7 +27,7 @@ enum Kind {
     Display, Registry, Compositor, Subcompositor, Subsurface, Output,
     Region, Shm, Seat, Keyboard, Pointer, XdgWmBase, XdgPositioner,
     Surface, XdgSurface, XdgToplevel, XdgPopup, ShmPool, Buffer, Callback,
-    DataDeviceManager, DataDevice, DataSource,
+    DataDeviceManager, DataDevice, DataSource, DataOffer, Viewporter, Viewport,
 }
 
 #[derive(Clone, Copy)]
@@ -113,6 +113,9 @@ struct Surface {
     app_id: String,
     opaque_region: Vec<Rect>,
     input_region: Option<Vec<Rect>>,
+    // [HITO2] wp_viewport: destino (px enteros) y origen (wl_fixed crudo).
+    vp_dest: Option<(i32, i32)>,
+    vp_src: Option<(i32, i32, i32, i32)>,
 }
 
 struct Positioner {
@@ -336,6 +339,31 @@ fn monotonic_ms() -> u32 {
     (ts.tv_sec as u32).wrapping_mul(1000).wrapping_add((ts.tv_nsec / 1_000_000) as u32)
 }
 
+// [HITO2] Estado del portapapeles compartido por TODOS los clientes de este
+// compositor (el WM es un unico proceso: clientes distintos, un solo ClipSel).
+// El dueno ofrece tipos MIME con wl_data_source.offer; el cliente enfocado
+// recibe wl_data_device.data_offer+selection y puede pedir el contenido con
+// wl_data_offer.receive(mime, fd); el compositor reenvia el fd al dueno con
+// wl_data_source.send. Los ids de oferta son >= 0xff000001 (nunca delete_id).
+struct ClipSel {
+    owner_fd: i32,
+    source: u32,
+    mimes: Vec<String>,
+    offers: Vec<(u32, i32, u32)>, // (offer_id, fd del destino, source del dueno)
+    enfocados: Vec<i32>,
+    reenvios: Vec<(i32, u32, String, i32)>, // (fd dueno, source, mime, fd a entregar)
+}
+static mut CLIP: Option<ClipSel> = None;
+fn clip() -> &'static mut ClipSel {
+    unsafe {
+        if CLIP.is_none() {
+            CLIP = Some(ClipSel { owner_fd: -1, source: 0, mimes: Vec::new(),
+                                  offers: Vec::new(), enfocados: Vec::new(), reenvios: Vec::new() });
+        }
+        CLIP.as_mut().unwrap()
+    }
+}
+
 struct Client {
     fd: i32,
     rx: Vec<u8>,
@@ -367,6 +395,11 @@ struct Client {
     once: bool,
     done: bool,
     failed: bool,
+    // [HITO2] Portapapeles entre procesos (ver ClipSel global).
+    viewports: Vec<(u32, u32)>,
+    data_device: u32,
+    data_sources: Vec<(u32, Vec<String>)>,
+    next_offer: u32,
 }
 
 impl Client {
@@ -382,6 +415,7 @@ impl Client {
             serial: 100, frames: 0, valid_frames: 0,
             last_frame_hash: 0, input_frame_baseline: None, button_frame_baseline: None, once,
             done: false, failed: false,
+            viewports: Vec::new(), data_device: 0, data_sources: Vec::new(), next_offer: 0xff000001,
         }
     }
 
@@ -422,11 +456,12 @@ impl Client {
         for (name, interface, version) in [
             (1u32, "wl_compositor", 4u32),
             (2, "wl_shm", 1),
-            (3, "wl_seat", 1),
+            (3, "wl_seat", 7),
             (4, "xdg_wm_base", 2),
             (5, "wl_data_device_manager", 3),
             (6, "wl_subcompositor", 1),
             (7, "wl_output", 3),
+            (8, "wp_viewporter", 1),
         ] {
             let mut event = Vec::new();
             put32(&mut event, name);
@@ -451,6 +486,7 @@ impl Client {
             "wl_seat" => Kind::Seat,
             "xdg_wm_base" => Kind::XdgWmBase,
             "wl_data_device_manager" => Kind::DataDeviceManager,
+            "wp_viewporter" => Kind::Viewporter,
             _ => { self.failed = true; return None; }
         };
         self.add(id, kind);
@@ -467,6 +503,14 @@ impl Client {
                 // WL_SEAT_CAPABILITY_POINTER | WL_SEAT_CAPABILITY_KEYBOARD.
                 header(&mut out, id, 0, 12);
                 put32(&mut out, 3);
+            }
+            Kind::DataDeviceManager => {
+                // [HITO2] wl_data_device_manager v3: sin eventos al enlazar.
+            }
+            Kind::XdgWmBase => {
+                // [HITO2] xdg_wm_base v2-v6 negociado por el cliente (Qt6 pide v6):
+                // solo cambia la version aceptada; el wire de v2 es compatible
+                // con get_xdg_surface/create_positioner ya implementados.
             }
             Kind::Output => {
                 // wl_output.geometry(x, y, phys_w, phys_h, subpixel, make, model, transform)
@@ -651,6 +695,38 @@ impl Client {
         put32(out, 0); // group
     }
 
+    // [HITO2] Entrega la seleccion vigente a ESTE cliente si esta enfocado:
+    // data_offer + offer(mime)* + selection en su wl_data_device.
+    fn entregar_seleccion(&mut self) -> Result<bool, i64> {
+        if self.data_device == 0 { return Ok(false); }
+        let (owner, source, mimes) = {
+            let c = clip();
+            (c.owner_fd, c.source, c.mimes.clone())
+        };
+        if owner < 0 || owner == self.fd || mimes.is_empty() { return Ok(false); }
+        let offer = self.next_offer;
+        self.next_offer = self.next_offer.wrapping_add(1);
+        self.add(offer, Kind::DataOffer);
+        clip().offers.push((offer, self.fd, source));
+        let mut out = Vec::new();
+        // wl_data_device.data_offer(new_id): cabecera + new_id.
+        header(&mut out, self.data_device, 0, 12);
+        put32(&mut out, offer);
+        for mime in &mimes {
+            // wl_data_offer.offer(mime)
+            let mut ev = Vec::new();
+            put_string(&mut ev, mime);
+            header(&mut out, offer, 0, (8 + ev.len()) as u16);
+            out.extend_from_slice(&ev);
+        }
+        // wl_data_device.selection(offer)
+        header(&mut out, self.data_device, 5, 12);
+        put32(&mut out, offer);
+        println!("[WL-CLIPBOARD] seleccion->fd={} offer={} mimes={}", self.fd, offer, mimes.len());
+        send_all(self.fd, &out)?;
+        Ok(true)
+    }
+
     fn set_focus(&mut self, active: bool) -> Result<bool, i64> {
         if !active {
             if !self.focused || self.keyboard == 0 { return Ok(false); }
@@ -660,6 +736,7 @@ impl Client {
             put32(&mut out, serial);
             put32(&mut out, self.focus_surface);
             self.focused = false;
+            clip().enfocados.retain(|f| *f != self.fd);
             println!("[T006-FOCUS] enter=0 surface={}", self.focus_surface);
             send_all(self.fd, &out)?;
             return Ok(true);
@@ -680,6 +757,8 @@ impl Client {
         self.focused = true;
         println!("[T006-FOCUS] enter=1 surface={} keyboard={}", surface, self.keyboard);
         send_all(self.fd, &out)?;
+        { let c = clip(); if !c.enfocados.contains(&self.fd) { c.enfocados.push(self.fd); } }
+        let _ = self.entregar_seleccion()?;
         Ok(true)
     }
 
@@ -932,6 +1011,7 @@ impl Client {
             (Kind::DataDeviceManager, 0) => { // create_data_source(new id)
                 let source = a.u32()?;
                 self.add(source, Kind::DataSource);
+                self.data_sources.push((source, Vec::new()));
                 Some(Vec::new())
             }
             (Kind::DataDeviceManager, 1) => { // get_data_device(new id, wl_seat)
@@ -939,10 +1019,16 @@ impl Client {
                 let seat = a.u32()?;
                 if self.kind(seat) != Some(Kind::Seat) { self.failed = true; return None; }
                 self.add(device, Kind::DataDevice);
+                self.data_device = device;
                 Some(Vec::new())
             }
             (Kind::DataSource, 0) => { // offer(mime_type)
-                let _mime = a.string()?;
+                let mime = a.string()?;
+                if let Some(src) = self.data_sources.iter_mut().find(|(sid, _)| *sid == id) {
+                    if !src.1.contains(&mime) { src.1.push(mime); }
+                } else {
+                    self.data_sources.push((id, alloc::vec![mime]));
+                }
                 Some(Vec::new())
             }
             (Kind::DataSource, 1) => { self.remove(id); Some(Vec::new()) } // destroy
@@ -962,11 +1048,52 @@ impl Client {
                 Some(out)
             }
             (Kind::DataDevice, 1) => { // set_selection(source, serial)
-                let _source = a.u32()?;
+                let source = a.u32()?;
                 let _serial = a.u32()?;
+                if source == 0 {
+                    let c = clip();
+                    if c.owner_fd == self.fd { c.owner_fd = -1; c.source = 0; c.mimes.clear(); }
+                    return Some(Vec::new());
+                }
+                let mimes = self.data_sources.iter().find(|(sid, _)| *sid == source)
+                    .map(|(_, m)| m.clone()).unwrap_or_default();
+                let c = clip();
+                c.owner_fd = self.fd;
+                c.source = source;
+                c.mimes = mimes;
+                println!("[WL-CLIPBOARD] oferta fd={} source={} mimes={}", self.fd, source, c.mimes.len());
                 Some(Vec::new())
             }
-            (Kind::DataDevice, 2) => { self.remove(id); Some(Vec::new()) } // release
+            (Kind::DataDevice, 2) => { // release
+                if self.data_device == id { self.data_device = 0; }
+                self.remove(id);
+                Some(Vec::new())
+            }
+            (Kind::DataOffer, 0) => { // receive(offer, mime, fd por SCM_RIGHTS)
+                let _offer = a.u32()?;
+                let mime = a.string()?;
+                if self.fds.is_empty() { self.failed = true; return None; }
+                let fd = self.fds.remove(0);
+                let dueno = clip().offers.iter()
+                    .find(|(oid, dfd, _)| *oid == id && *dfd == self.fd)
+                    .map(|(_, _, src)| *src);
+                match dueno {
+                    Some(_src) => {
+                        let owner = clip().owner_fd;
+                        let srcid = clip().source;
+                        clip().reenvios.push((owner, srcid, mime, fd));
+                        println!("[WL-CLIPBOARD] receive fd={} offer={}", self.fd, id);
+                    }
+                    None => { let _ = syscall::sys_close(fd); }
+                }
+                Some(Vec::new())
+            }
+            (Kind::DataOffer, 1..=3) => Some(Vec::new()), // send/finish/set_actions
+            (Kind::DataOffer, 4) => { // destroy: id del compositor, sin delete_id
+                clip().offers.retain(|(oid, _, _)| *oid != id);
+                self.objects.retain(|o| o.id != id);
+                Some(Vec::new())
+            }
             (Kind::Compositor, 0) => { // create_surface
                 let sid = a.u32()?;
                 self.add(sid, Kind::Surface);
@@ -977,6 +1104,7 @@ impl Client {
                     pending_buffer: None, attached_buffer: None, callbacks: Vec::new(),
                     configured: false, title: String::new(), app_id: String::new(),
                     opaque_region: Vec::new(), input_region: None,
+                    vp_dest: None, vp_src: None,
                 });
                 Some(Vec::new())
             }
@@ -984,6 +1112,48 @@ impl Client {
                 let region = a.u32()?;
                 self.add(region, Kind::Region);
                 self.regions.push(Region { id: region, rects: Vec::new() });
+                Some(Vec::new())
+            }
+            (Kind::Viewporter, 0) => { self.remove(id); Some(Vec::new()) } // destroy
+            (Kind::Viewporter, 1) => { // get_viewport(new_id, surface)
+                let vp = a.u32()?;
+                let surface = a.u32()?;
+                if self.kind(surface) != Some(Kind::Surface) { self.failed = true; return None; }
+                self.add(vp, Kind::Viewport);
+                self.viewports.push((vp, surface));
+                println!("[WL-VIEWPORT] get_viewport vp={} surface={}", vp, surface);
+                Some(Vec::new())
+            }
+            (Kind::Viewport, 0) => { // destroy
+                self.viewports.retain(|(v, _)| *v != id);
+                self.remove(id);
+                Some(Vec::new())
+            }
+            (Kind::Viewport, 1) => { // set_source(x, y, width, height) en wl_fixed
+                let (x, y, w, h) = (a.u32()? as i32, a.u32()? as i32, a.u32()? as i32, a.u32()? as i32);
+                // El viewport no referencia su superficie en el request: se
+                // aplica a la superficie cuyo viewport coincida por orden de
+                // creacion; guardamos en la primera superficie sin vp_src
+                // explicito marcado por el cliente actual. Simplificacion
+                // documentada: ultima superficie toplevel o la primera.
+                let sid = self.viewports.iter().find(|(v, _)| *v == id).map(|(_, sf)| *sf).unwrap_or(0);
+                let idx = self.surfaces.iter().position(|sf| sf.id == sid);
+                if let Some(idx) = idx {
+                    let surf = &mut self.surfaces[idx];
+                    surf.vp_src = if w <= 0 || h <= 0 { None } else { Some((x, y, w, h)) };
+                    println!("[WL-VIEWPORT] set_source {}.{} {}x{} (fixed)", x >> 8, (x & 0xff) * 100 / 256, w >> 8, h >> 8);
+                }
+                Some(Vec::new())
+            }
+            (Kind::Viewport, 2) => { // set_destination(width, height)
+                let (w, h) = (a.u32()? as i32, a.u32()? as i32);
+                let sid = self.viewports.iter().find(|(v, _)| *v == id).map(|(_, sf)| *sf).unwrap_or(0);
+                let idx = self.surfaces.iter().position(|sf| sf.id == sid);
+                if let Some(idx) = idx {
+                    let surf = &mut self.surfaces[idx];
+                    surf.vp_dest = if w <= 0 || h <= 0 { None } else { Some((w, h)) };
+                    println!("[WL-VIEWPORT] set_destination {}x{}", w, h);
+                }
                 Some(Vec::new())
             }
             (Kind::Region, 0) => {
@@ -1374,6 +1544,11 @@ fn cstr_vec(raw: &[u8]) -> Vec<u8> {
 }
 
 fn spawn_wayland_process(listener_fd: i32, path: &[u8], args: &[&[u8]], full_gui_env: bool, debug_wl: bool) -> Result<i32, i64> {
+    spawn_wayland_process_gl(listener_fd, path, args, full_gui_env, debug_wl, false)
+}
+
+// [HITO2] gl=true: NO se fuerza GSK_RENDERER=cairo (sesion GTK4 con GL real).
+fn spawn_wayland_process_gl(listener_fd: i32, path: &[u8], args: &[&[u8]], full_gui_env: bool, debug_wl: bool, gl: bool) -> Result<i32, i64> {
     let path_c = cstr_vec(path);
     let mut argv_storage: Vec<Vec<u8>> = Vec::new();
     if args.is_empty() {
@@ -1408,7 +1583,7 @@ fn spawn_wayland_process(listener_fd: i32, path: &[u8], args: &[&[u8]], full_gui
             // El cliente arranca con execve y SU PROPIO envp terminado en NULL:
             // sin DBUS_SESSION_BUS_ADDRESS, GTK4 no adquiere el bus de sesión.
             envp.push(b"GDK_BACKEND=wayland\0".as_ptr());
-            envp.push(b"GSK_RENDERER=cairo\0".as_ptr());
+            if !gl { envp.push(b"GSK_RENDERER=cairo\0".as_ptr()); }
             envp.push(b"GSK_DEBUG=renderer\0".as_ptr());
             envp.push(b"GTK_A11Y=none\0".as_ptr());
             envp.push(b"DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-0\0".as_ptr());
@@ -1444,16 +1619,29 @@ fn blit_surface_buffer(
         _ => return false,
     };
     let _ = needed;
-    for y in 0..b.height {
-        let dy = origin_y + y as isize;
+    // [HITO2] wp_viewport: rect origen (wl_fixed/256) y tamano destino.
+    let (src_x, src_y, src_w, src_h) = match s.vp_src {
+        Some((x, y, w, h)) if w > 0 && h > 0 => (
+            (x >> 8).max(0) as usize, (y >> 8).max(0) as usize,
+            ((w >> 8).max(1) as usize).min(b.width), ((h >> 8).max(1) as usize).min(b.height)),
+        _ => (0usize, 0usize, b.width, b.height),
+    };
+    let (dst_w, dst_h) = match s.vp_dest {
+        Some((w, h)) if w > 0 && h > 0 => (w as usize, h as usize),
+        _ => (src_w, src_h),
+    };
+    for dyi in 0..dst_h {
+        let dy = origin_y + dyi as isize;
         if dy < 0 { continue; }
         let dy = dy as usize;
         if dy >= fb.height { break; }
-        for x in 0..b.width {
-            let dx = origin_x + x as isize;
+        let y = src_y + dyi * src_h / dst_h.max(1);
+        for dxi in 0..dst_w {
+            let dx = origin_x + dxi as isize;
             if dx < 0 { continue; }
             let dx = dx as usize;
             if dx >= fb.width { break; }
+            let x = src_x + dxi * src_w / dst_w.max(1);
             let p = unsafe { (pool.ptr as *const u8).add(b.offset + y * b.stride + x * 4) };
             let (blue, green, red) = unsafe { (*p, *p.add(1), *p.add(2)) };
             let color = ((red as u32) << 16) | ((green as u32) << 8) | blue as u32;
@@ -1473,7 +1661,9 @@ fn blit_surface_buffer(
 /// cada repintado, dentro de la ventana y en su posición del orden Z.
 pub struct WaylandServer {
     listener: i32,
-    client: Option<Client>,
+    // [HITO2] Hasta 4 clientes simultaneos (slots 0..3): la multiventana real
+    // exige componer, enfocar y enrutar entrada por cliente, no en serie.
+    clients: Vec<Option<Client>>,
     closed_keys_sent: u32,
     closed_buttons_sent: u32,
 }
@@ -1482,15 +1672,33 @@ impl WaylandServer {
     pub fn new() -> Result<Self, i64> {
         let listener = listener()?;
         println!("[T006-WM-READY] AF_UNIX /tmp/wayland-0 wl_shm+xdg-shell");
-        Ok(Self { listener, client: None, closed_keys_sent: 0, closed_buttons_sent: 0 })
+        Ok(Self { listener, clients: alloc::vec![None, None, None, None], closed_keys_sent: 0, closed_buttons_sent: 0 })
     }
 
     fn close_client(&mut self) {
-        if let Some(mut c) = self.client.take() {
-            self.closed_keys_sent = c.keys_sent;
-            self.closed_buttons_sent = c.buttons_sent;
-            c.cleanup();
-            let _ = syscall::sys_close(c.fd);
+        for slot in self.clients.iter_mut() {
+            if let Some(mut c) = slot.take() {
+                self.closed_keys_sent = c.keys_sent;
+                self.closed_buttons_sent = c.buttons_sent;
+                c.cleanup();
+                let _ = syscall::sys_close(c.fd);
+            }
+        }
+    }
+
+    fn close_slot(&mut self, n: usize) {
+        if let Some(slot) = self.clients.get_mut(n) {
+            if let Some(mut c) = slot.take() {
+                self.closed_keys_sent = c.keys_sent;
+                self.closed_buttons_sent = c.buttons_sent;
+                let fd = c.fd;
+                c.cleanup();
+                let _ = syscall::sys_close(fd);
+                let cl = clip();
+                cl.offers.retain(|(_, dfd, _)| *dfd != fd);
+                cl.enfocados.retain(|f| *f != fd);
+                if cl.owner_fd == fd { cl.owner_fd = -1; cl.source = 0; cl.mimes.clear(); }
+            }
         }
     }
 
@@ -1514,65 +1722,101 @@ impl WaylandServer {
         spawn_wayland_process(self.listener, path, args, true, false)
     }
 
+    pub fn launch_exec_gl(&self, path: &[u8], args: &[&[u8]]) -> Result<i32, i64> {
+        spawn_wayland_process_gl(self.listener, path, args, true, false, true)
+    }
+
     /// Procesa como máximo una tanda ya disponible. Nunca espera por red/input.
     pub fn poll(&mut self, fb: &Framebuffer) -> Result<bool, i64> {
-        if self.client.is_none() {
+        let mut changed = false;
+        // Aceptar en un slot libre.
+        if self.clients.iter().any(|c| c.is_none()) {
             let mut p = PollFd { fd: self.listener, events: POLLIN, revents: 0 };
             let rc = syscall::sys_poll(&mut p, 1, 0);
             if rc < 0 && rc != -4 { return Err(rc as i64); }
-            if rc == 0 { return Ok(false); }
-            let fd = syscall::sys_accept(self.listener, core::ptr::null_mut(), core::ptr::null_mut());
-            if fd >= 0 {
-                let _ = syscall::sys_fcntl(fd, F_SETFL, O_NONBLOCK as usize);
-                println!("[T006-CONNECT] cliente fd={}", fd);
-                self.closed_keys_sent = 0;
-                self.closed_buttons_sent = 0;
-                self.client = Some(Client::new(fd, false));
-                return Ok(true);
-            }
-            return Ok(false);
-        }
-
-        let fd = self.client.as_ref().unwrap().fd;
-        let mut p = PollFd { fd, events: POLLIN, revents: 0 };
-        let rc = syscall::sys_poll(&mut p, 1, 0);
-        if rc < 0 && rc != -4 { return Err(rc as i64); }
-        if rc == 0 { return Ok(false); }
-
-        let mut disconnected = false;
-        let mut outcome = Ok(());
-        {
-            let c = self.client.as_mut().unwrap();
-            match c.receive() {
-                Ok(true) => {
-                    if let Err(e) = c.parse(fb, false) { outcome = Err(e); }
-                    else if c.failed { outcome = Err(-22); }
+            if rc > 0 {
+                let fd = syscall::sys_accept(self.listener, core::ptr::null_mut(), core::ptr::null_mut());
+                if fd >= 0 {
+                    let _ = syscall::sys_fcntl(fd, F_SETFL, O_NONBLOCK as usize);
+                    let slot = self.clients.iter().position(|c| c.is_none()).unwrap();
+                    println!("[T006-CONNECT] cliente fd={} slot={}", fd, slot);
+                    self.closed_keys_sent = 0;
+                    self.closed_buttons_sent = 0;
+                    self.clients[slot] = Some(Client::new(fd, false));
+                    changed = true;
                 }
-                Ok(false) => { disconnected = true; }
-                Err(e) => { outcome = Err(e); }
             }
         }
-        // El cliente puede cerrar justo después de su último commit. Una
-        // respuesta que encuentra EPIPE/HUP es desconexión, no corrupción.
-        if let Err(-32) = outcome { disconnected = true; }
-        if disconnected {
-            println!("[T006-DISCONNECT] cliente Wayland");
-            self.close_client();
-            return Ok(true);
+        // Atender a cada cliente conectado (una tanda por cliente y vuelta).
+        for slot in 0..self.clients.len() {
+            if self.clients[slot].is_none() { continue; }
+            let fd = self.clients[slot].as_ref().unwrap().fd;
+            let mut p = PollFd { fd, events: POLLIN, revents: 0 };
+            let rc = syscall::sys_poll(&mut p, 1, 0);
+            if rc < 0 && rc != -4 { return Err(rc as i64); }
+            if rc == 0 { continue; }
+            let mut disconnected = false;
+            let mut outcome = Ok(());
+            {
+                let c = self.clients[slot].as_mut().unwrap();
+                match c.receive() {
+                    Ok(true) => {
+                        if let Err(e) = c.parse(fb, false) { outcome = Err(e); }
+                        else if c.failed { outcome = Err(-22); }
+                    }
+                    Ok(false) => { disconnected = true; }
+                    Err(e) => { outcome = Err(e); }
+                }
+            }
+            if let Err(-32) = outcome { disconnected = true; }
+            if disconnected {
+                println!("[T006-DISCONNECT] cliente Wayland slot={}", slot);
+                self.close_slot(slot);
+                changed = true;
+                continue;
+            }
+            if let Err(e) = outcome {
+                self.close_slot(slot);
+                return Err(e);
+            }
+            changed = true;
         }
-        if let Err(e) = outcome {
-            self.close_client();
-            return Err(e);
+        // [HITO2] Reenvios del portapapeles: fd del destino al dueno (send).
+        loop {
+            let reenvio = { let c = clip(); if c.reenvios.is_empty() { None } else { Some(c.reenvios.remove(0)) } };
+            let Some((owner_fd, source, mime, fd)) = reenvio else { break };
+            let mut entregado = false;
+            for slot in self.clients.iter_mut().flatten() {
+                if slot.fd == owner_fd {
+                    let mut out = Vec::new();
+                    let mut ev = Vec::new();
+                    put_string(&mut ev, &mime);
+                    header(&mut out, source, 0, (8 + ev.len()) as u16);
+                    out.extend_from_slice(&ev);
+                    if send_with_fd(slot.fd, &out, fd).is_ok() {
+                        println!("[WL-CLIPBOARD] transfer mime={} ->fd={}", mime, owner_fd);
+                        entregado = true;
+                    }
+                    break;
+                }
+            }
+            let _ = syscall::sys_close(fd);
+            if !entregado { println!("[WL-CLIPBOARD] dueno ausente, transfer descartado"); }
+            changed = true;
+            let _ = entregado;
         }
-        Ok(true)
+        Ok(changed)
     }
 
     pub fn has_frame(&self) -> bool {
-        self.client.as_ref().map(|c| c.valid_frames > 0).unwrap_or(false)
+        self.clients.iter().flatten().any(|c| c.valid_frames > 0)
+    }
+    pub fn slot_has_frame(&self, n: usize) -> bool {
+        self.clients.get(n).and_then(|c| c.as_ref()).map(|c| c.valid_frames > 0).unwrap_or(false)
     }
 
     pub fn client_size(&self) -> Option<(usize, usize)> {
-        let c = self.client.as_ref()?;
+        let c = self.clients[0].as_ref()?;
         if c.valid_frames == 0 { return None; }
         let s = c.surfaces.iter().find(|s| s.toplevel != 0 && s.attached_buffer.is_some())?;
         let bid = s.attached_buffer?;
@@ -1581,20 +1825,40 @@ impl WaylandServer {
     }
 
     pub fn client_title(&self) -> Option<&str> {
-        let c = self.client.as_ref()?;
+        let c = self.clients[0].as_ref()?;
         let s = c.surfaces.iter().find(|s| s.toplevel != 0 && !s.title.is_empty())?;
         Some(s.title.as_str())
     }
 
+    pub fn slot_size(&self, n: usize) -> Option<(usize, usize)> {
+        let c = self.clients.get(n)?.as_ref()?;
+        if c.valid_frames == 0 { return None; }
+        let s = c.surfaces.iter().find(|s| s.toplevel != 0 && s.attached_buffer.is_some())?;
+        if let Some((w, h)) = s.vp_dest { if w > 0 && h > 0 { return Some((w as usize, h as usize)); } }
+        let bid = s.attached_buffer?;
+        let b = c.buffers.iter().find(|b| b.id == bid)?;
+        if b.width > 0 && b.height > 0 { Some((b.width, b.height)) } else { None }
+    }
+    pub fn slot_title(&self, n: usize) -> Option<&str> {
+        let c = self.clients.get(n)?.as_ref()?;
+        let s = c.surfaces.iter().find(|s| s.toplevel != 0 && !s.title.is_empty())?;
+        Some(s.title.as_str())
+    }
     pub fn set_keyboard_focus(&mut self, active: bool) -> Result<bool, i64> {
-        match self.client.as_mut() {
+        self.set_slot_focus(0, active)
+    }
+    pub fn set_slot_focus(&mut self, n: usize, active: bool) -> Result<bool, i64> {
+        match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
             Some(c) => c.set_focus(active),
             None => Ok(false),
         }
     }
 
     pub fn key_char(&mut self, ch: char) -> Result<bool, i64> {
-        match self.client.as_mut() {
+        self.slot_key_char(0, ch)
+    }
+    pub fn slot_key_char(&mut self, n: usize, ch: char) -> Result<bool, i64> {
+        match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
             Some(c) => c.key_char(ch),
             None => Ok(false),
         }
@@ -1604,28 +1868,79 @@ impl WaylandServer {
     /// consulta `self.client` directamente.
     #[allow(dead_code)]
     pub fn has_client(&self) -> bool {
-        self.client.is_some()
+        self.clients.iter().any(|c| c.is_some())
     }
 
     pub fn keys_sent(&self) -> u32 {
-        self.client.as_ref().map(|c| c.keys_sent).unwrap_or(self.closed_keys_sent)
+        self.clients[0].as_ref().map(|c| c.keys_sent).unwrap_or(self.closed_keys_sent)
     }
 
     pub fn buttons_sent(&self) -> u32 {
-        self.client.as_ref().map(|c| c.buttons_sent).unwrap_or(self.closed_buttons_sent)
+        self.clients[0].as_ref().map(|c| c.buttons_sent).unwrap_or(self.closed_buttons_sent)
     }
 
     pub fn pointer_input(&mut self, mx: i32, my: i32, x0: i32, y0: i32,
                          left: bool, enabled: bool) -> Result<bool, i64> {
-        match self.client.as_mut() {
+        self.slot_pointer_input(0, mx, my, x0, y0, left, enabled)
+    }
+    pub fn slot_pointer_input(&mut self, n: usize, mx: i32, my: i32, x0: i32, y0: i32,
+                              left: bool, enabled: bool) -> Result<bool, i64> {
+        match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
             Some(c) => c.pointer_input(mx, my, x0, y0, left, enabled),
+            None => Ok(false),
+        }
+    }
+
+    /// Cierre limpio pedido por el WM (boton X): xdg_toplevel.close.
+    pub fn request_close_slot(&mut self, n: usize) -> Result<bool, i64> {
+        let c = match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
+            Some(c) => c, None => return Ok(false),
+        };
+        let toplevel = c.surfaces.iter().find(|s| s.toplevel != 0).map(|s| s.toplevel);
+        match toplevel {
+            Some(t) => {
+                let mut out = Vec::new();
+                header(&mut out, t, 1, 8); // xdg_toplevel.close
+                send_all(c.fd, &out)?;
+                println!("[WM-CLOSE] slot={} toplevel={}", n, t);
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+
+    /// Redimension pedido por el WM (agarre): configure con el tamano nuevo.
+    pub fn request_resize_slot(&mut self, n: usize, w: u32, h: u32) -> Result<bool, i64> {
+        let c = match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
+            Some(c) => c, None => return Ok(false),
+        };
+        let ids = c.surfaces.iter().find(|s| s.toplevel != 0 && s.xdg != 0)
+            .map(|s| (s.xdg, s.toplevel));
+        match ids {
+            Some((xdg, toplevel)) => {
+                c.serial = c.serial.wrapping_add(1);
+                let serial = c.serial;
+                let mut out = Vec::new();
+                header(&mut out, toplevel, 0, 20); // xdg_toplevel.configure
+                put32(&mut out, w);
+                put32(&mut out, h);
+                put32(&mut out, 0); // states[]
+                header(&mut out, xdg, 0, 12); // xdg_surface.configure
+                put32(&mut out, serial);
+                send_all(c.fd, &out)?;
+                println!("[T006-RESIZE] slot={} {}x{}", n, w, h);
+                Ok(true)
+            }
             None => Ok(false),
         }
     }
 
     /// Copia el buffer todavía retenido (toplevel + subsurfaces + popups); no genera `release`.
     pub fn composite_at(&self, fb: &Framebuffer, x0: usize, y0: usize) -> bool {
-        let c = match self.client.as_ref() { Some(c) => c, None => return false };
+        self.composite_slot_at(0, fb, x0, y0)
+    }
+    pub fn composite_slot_at(&self, n: usize, fb: &Framebuffer, x0: usize, y0: usize) -> bool {
+        let c = match self.clients.get(n).and_then(|c| c.as_ref()) { Some(c) => c, None => return false };
         let main = match c.surfaces.iter().find(|s| s.toplevel != 0 && s.attached_buffer.is_some())
             .or_else(|| c.surfaces.iter().find(|s| s.parent_surface == 0 && s.popup == 0 && s.attached_buffer.is_some()))
         {
@@ -1816,4 +2131,43 @@ pub fn run_exec(once: bool, exec_cmd: Option<(&[u8], &[&[u8]])>, launch_default:
 
 pub fn run(once: bool, launch_client: bool) -> i32 {
     run_exec(once, None, launch_client)
+}
+
+pub fn run_gl(once: bool, launch_client: bool) -> i32 {
+    run_exec_gl(once, None, launch_client)
+}
+
+// [HITO2] Igual que run_exec pero el cliente NO recibe GSK_RENDERER=cairo.
+pub fn run_exec_gl(once: bool, exec_cmd: Option<(&[u8], &[&[u8]])>, launch_default: bool) -> i32 {
+    let fb = match Framebuffer::acquire() {
+        Some(fb) => fb,
+        None => { println!("[T006-FAIL] no hay framebuffer"); return 1; }
+    };
+    fb.clear(0x00101828);
+    let listener = match listener() {
+        Ok(fd) => fd,
+        Err(e) => { println!("[T006-FAIL] socket AF_UNIX rc={}", e); return 1; }
+    };
+    let has_child = exec_cmd.is_some() || launch_default;
+    println!("[T006-READY] AF_UNIX /tmp/wayland-0 wl_shm+xdg-shell (GL) once={} cliente={}", once, has_child);
+    let mut child = -1i32;
+    if let Some((path, args)) = exec_cmd {
+        match spawn_wayland_process_gl(listener, path, args, true, false, true) {
+            Ok(pid) => { child = pid; println!("[T006-CLIENT] lanzado exec pid={}", child); }
+            Err(e) => { println!("[T006-FAIL] fork cliente rc={}", e); let _ = syscall::sys_close(listener); return 1; }
+        }
+    } else if launch_default {
+        match spawn_wayland_process_gl(listener, b"/usr/local/weston-simple-shm", &[b"weston-simple-shm"], false, true, true) {
+            Ok(pid) => { child = pid; println!("[T006-CLIENT] lanzado Debian weston-simple-shm pid={}", child); }
+            Err(e) => { println!("[T006-FAIL] fork cliente rc={}", e); let _ = syscall::sys_close(listener); return 1; }
+        }
+    }
+    let rc = serve(listener, fb, once);
+    let status = stop_child(child);
+    let _ = syscall::sys_close(listener);
+    if rc == 0 && has_child && status != 0 {
+        println!("[T006-FAIL] cliente Debian status={}", status);
+        return 1;
+    }
+    rc
 }

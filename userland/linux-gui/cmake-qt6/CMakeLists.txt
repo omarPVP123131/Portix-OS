@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(portix_qt6_studio CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
+add_executable(portix-qt6-studio main.cpp studio_window.cpp)
+target_link_libraries(portix-qt6-studio PRIVATE Qt6::Widgets)

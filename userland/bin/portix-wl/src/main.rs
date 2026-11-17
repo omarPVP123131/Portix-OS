@@ -349,6 +349,7 @@ impl WaylandHybridCompositor {
 pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
     let mut show_version = false;
     let mut serve = false;
+    let mut gl = false;
     let mut once = false;
     let mut client = false;
     let mut exec_args: Vec<&[u8]> = Vec::new();
@@ -363,6 +364,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
         match bytes {
             b"--version" | b"-v" | b"version" => show_version = true,
             b"--serve" => serve = true,
+            b"--gl" => gl = true,
             b"--once" => once = true,
             b"--client" => client = true,
             b"--exec" => {
@@ -388,8 +390,10 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
     }
     if serve {
         if !exec_args.is_empty() {
+            if gl { return real::run_exec_gl(once, Some((exec_args[0], &exec_args[..])), false) as isize; }
             return real::run_exec(once, Some((exec_args[0], &exec_args[..])), false) as isize;
         }
+        if gl { return real::run_gl(once, client) as isize; }
         return real::run(once, client) as isize;
     }
     if once || client || !exec_args.is_empty() {

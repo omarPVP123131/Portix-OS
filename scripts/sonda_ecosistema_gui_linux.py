@@ -51,13 +51,20 @@ from sonda_compilar_gui_linux import (  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
-PKGS_ECO_BUILD = "cmake meson ninja-build pkgconf"
+PKGS_ECO_BUILD = "cmake meson ninja-build pkgconf g++-14"
 PKGS_ECO_QT6 = "qt6-base-dev qt6-base-dev-tools"
 PKGS_ECO_SDL_EGL = "libsdl2-dev libegl-dev libgles-dev libgl-dev libxkbcommon-dev"
 
 FASE_A_SH = """#!/bin/busybox sh
 cd /tmp || exit 1
 echo "[FASE-A] shebang-ok pwd=$(pwd)"
+"""
+
+# La consola `run` no pasa por execve (carga ELF directamente), así que el
+# shebang se ejerce desde un script intérprete: busybox sh sí hace
+# fork+execve de la ruta, y el kernel resuelve el `#!`.
+FASE_A_RUN_SH = """/tmp/prueba_faseA.sh
+echo "[FASE-A] inner-rc=$?"
 """
 
 
@@ -88,6 +95,7 @@ def preparar_paquetes_http() -> None:
         for f in files:
             shutil.copy2(gui_dir / sub / f, pkg_dir / sub / f)
     (pkg_dir / "prueba_faseA.sh").write_text(FASE_A_SH)
+    (pkg_dir / "prueba_faseA_run.sh").write_text(FASE_A_RUN_SH)
 
 
 def run_espera(r: PortixHeadlessRunner, comando: str, timeout: float = 60.0) -> str:
@@ -176,21 +184,26 @@ def main() -> int:
                       "cmake-qt6/CMakeLists.txt", "cmake-qt6/main.cpp",
                       "cmake-qt6/studio_window.h", "cmake-qt6/studio_window.cpp",
                       "meson-sdl2/meson.build", "meson-sdl2/portix_sdl2_studio.c",
-                      "prueba_faseA.sh"):
-            destino = "/tmp/prueba_faseA.sh" if fname == "prueba_faseA.sh" \
+                      "prueba_faseA.sh", "prueba_faseA_run.sh"):
+            destino = f"/tmp/{fname}" if fname.startswith("prueba_faseA") \
                 else f"/usr/src/linux-gui/{fname}"
             run_espera(r, f"run /bin/curl -o {destino} http://10.0.2.2:8000/{fname}", 30)
         run_espera(r, "run /bin/busybox chmod 755 /usr/src/linux-gui/compilar.sh "
                       "/usr/src/linux-gui/compilar_ecosistema.sh /tmp/prueba_faseA.sh", 20)
 
         # ── 0. Fase A en invitado: shebang + getcwd ─────────────────────
-        t_fa = run_espera(r, "run /tmp/prueba_faseA.sh", 30)
+        t_fa = run_espera(r, "run /bin/busybox sh /tmp/prueba_faseA_run.sh", 30)
         v["0_faseA_shebang_getcwd"] = "[FASE-A] shebang-ok pwd=/tmp" in t_fa
         print(f"[MEDICION 0] faseA_shebang_getcwd={v['0_faseA_shebang_getcwd']}", flush=True)
         if not v["0_faseA_shebang_getcwd"]:
             print("[DIAG FASE-A]\n" + t_fa[-1500:], flush=True)
 
         # ── 1. SDK completo (base Hito 1 + ecosistema) ──────────────────
+        if args.reuse:
+            # La imagen reutilizada puede no traer g++-14 (CXX del ecosistema).
+            if not esperar_deb_add(r, "run pkg deb-add g++-14",
+                                   "g++-14 (reuse)", 1200.0):
+                return 2
         if not args.reuse:
             if not esperar_deb_add(r, f"run pkg deb-add {PKGS_SDK_WL}",
                                    "SDK C + Wayland + Cairo", 1500.0):

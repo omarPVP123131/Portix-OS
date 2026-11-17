@@ -18,16 +18,20 @@ echo "[ECO-BUILD] cmake: $(/usr/bin/cmake --version | /bin/busybox head -n 1)"
 echo "[ECO-BUILD] meson: $(/usr/bin/meson --version) ninja: $(/usr/bin/ninja --version)"
 
 # ── 1. Qt6 con CMake + Ninja + AUTOMOC ───────────────────────────────────────
-/bin/busybox mkdir -p "$BUILD/qt6"
+/bin/busybox rm -rf "$BUILD/qt6"
+# Qt6_DIR explicito: en Portix el CMake invitado no detecta la arquitectura
+# multiarch (CMAKE_LIBRARY_ARCHITECTURE), asi que su busqueda por defecto no
+# recorre /usr/lib/x86_64-linux-gnu/cmake. Es la via estandar de CMake.
 /usr/bin/cmake -S "$SRC/cmake-qt6" -B "$BUILD/qt6" -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_TOOLCHAIN_FILE="$SRC/cmake-qt6/portix-toolchain.cmake"
 /usr/bin/cmake --build "$BUILD/qt6" -j1
 /bin/busybox cp "$BUILD/qt6/portix-qt6-studio" "$OUT/portix-qt6-studio"
 echo "[ECO-BUILD] compilado $OUT/portix-qt6-studio ($(/bin/busybox wc -c < "$OUT/portix-qt6-studio") bytes)"
 /usr/bin/readelf -d "$OUT/portix-qt6-studio" | /bin/busybox grep NEEDED
 
 # ── 2. SDL2 con Meson + Ninja ────────────────────────────────────────────────
-/bin/busybox mkdir -p "$BUILD/sdl2"
+/bin/busybox rm -rf "$BUILD/sdl2"
 /usr/bin/meson setup "$BUILD/sdl2" "$SRC/meson-sdl2"
 /usr/bin/meson compile -C "$BUILD/sdl2"
 /bin/busybox cp "$BUILD/sdl2/portix-sdl2-studio" "$OUT/portix-sdl2-studio"

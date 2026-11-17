@@ -89,7 +89,8 @@ def preparar_paquetes_http() -> None:
               "compilar.sh", "compilar_ecosistema.sh", "portix_egl_studio.c"):
         shutil.copy2(gui_dir / f, pkg_dir / f)
     for sub, files in (("cmake-qt6", ("CMakeLists.txt", "main.cpp",
-                                      "studio_window.h", "studio_window.cpp")),
+                                      "studio_window.h", "studio_window.cpp",
+                                      "portix-toolchain.cmake")),
                        ("meson-sdl2", ("meson.build", "portix_sdl2_studio.c"))):
         (pkg_dir / sub).mkdir(parents=True, exist_ok=True)
         for f in files:
@@ -182,6 +183,7 @@ def main() -> int:
         for fname in ("portix_wayland_cairo.c", "portix_gtk4_studio.c", "Makefile",
                       "compilar.sh", "compilar_ecosistema.sh", "portix_egl_studio.c",
                       "cmake-qt6/CMakeLists.txt", "cmake-qt6/main.cpp",
+                      "cmake-qt6/portix-toolchain.cmake",
                       "cmake-qt6/studio_window.h", "cmake-qt6/studio_window.cpp",
                       "meson-sdl2/meson.build", "meson-sdl2/portix_sdl2_studio.c",
                       "prueba_faseA.sh", "prueba_faseA_run.sh"):

@@ -30,9 +30,11 @@ pub struct Esperador {
     pub despertado: bool,
     /// tick absoluto del PIT en que vence, 0 = sin plazo
     pub plazo: u64,
+    /// [HITO2] tick en que se inscribió (vigilante de esperas sin plazo)
+    pub desde: u64,
 }
 
-const VACIO: Esperador = Esperador { pid: 0, cr3: 0, uaddr: 0, bitset: 0, despertado: false, plazo: 0 };
+const VACIO: Esperador = Esperador { pid: 0, cr3: 0, uaddr: 0, bitset: 0, despertado: false, plazo: 0, desde: 0 };
 
 static TABLA: Spinlock<[Esperador; MAX_ESPERADORES]> = Spinlock::new([VACIO; MAX_ESPERADORES]);
 
@@ -113,7 +115,7 @@ pub fn preparar_espera(pid: u64, cr3: u64, uaddr: usize, val: u32, valor_actual:
     }
     match tabla.iter().position(|e| e.pid == 0) {
         Some(i) => {
-            tabla[i] = Esperador { pid, cr3, uaddr, bitset, despertado: false, plazo };
+            tabla[i] = Esperador { pid, cr3, uaddr, bitset, despertado: false, plazo, desde: ahora };
             BLOQUEOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             Espera::Bloquear { plazo }
         }
@@ -167,7 +169,7 @@ pub fn despertar(cr3: u64, uaddr: usize, n: u32, mascara: u32) -> i64 {
         }
     }
     for &pid in pids.iter().take(k) {
-        poner_listo(pid);
+        poner_listo(pid, false);
     }
     DESPERTARES.fetch_add(k, core::sync::atomic::Ordering::Relaxed);
     k as i64
@@ -208,16 +210,52 @@ pub fn elegir_pi(cr3: u64, uaddr: usize) -> Option<(u64, bool)> {
 
 /// [T-018] Segunda mitad de `elegir_pi`: el elegido pasa a `Ready`.
 pub fn listo_pi(pid: u64) {
-    poner_listo(pid);
+    poner_listo(pid, false);
     DESPERTARES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
 }
 
-fn poner_listo(pid: u64) {
+/// [HITO2] Vigilante de esperas SIN plazo. Un `FUTEX_WAIT` sin plazo sólo
+/// despierta si otro hilo ejecuta `FUTEX_WAKE`, y eso no siempre pasa: si el que
+/// debía despertar murió, si se quedó esperando él también, o si nunca reconoció
+/// el estado, el esperador queda inscrito para siempre. Con dos CPUs y un `hlt`
+/// en cada una, el sistema se para entero sin un solo mensaje: es el cuelgue
+/// observado en AUTOMOC de CMake. Linux no necesita este vigilante porque el
+/// plazo lo pone glibc, pero un binario que no lo ponga no puede quedarse
+/// colgado: pasado un margen amplio se devuelve al esperador a `Ready` y su
+/// libc reevalúa la condición (si de verdad debía dormir, vuelve a entrar y se
+/// reinscribe: se pierde un poco de CPU, no la corrección).
+pub fn destrabar_sin_plazo(ahora: u64) -> u64 {
+    const MARGEN_TICKS: u64 = 400; // 4 s con PIT a 100 Hz
+    let mut despiertos: [(u64, usize, u64); 8] = [(0, 0, 0); 8];
+    let mut k = 0usize;
+    {
+        let mut tabla = TABLA.lock();
+        for e in tabla.iter_mut() {
+            if e.pid == 0 || e.despertado || e.plazo != 0 || e.desde == 0 { continue; }
+            let esperando = ahora.wrapping_sub(e.desde);
+            if esperando < MARGEN_TICKS { continue; }
+            // Los campos se copian ANTES de vaciar la entrada: si se vacía
+            // primero se despierta al pid 0 y el hilo se reinscribe sin que
+            // nadie lo despierte.
+            let (pid, uaddr) = (e.pid, e.uaddr);
+            *e = VACIO;
+            if k < despiertos.len() { despiertos[k] = (pid, uaddr, esperando); k += 1; }
+        }
+    }
+    for &(pid, _, _) in despiertos.iter().take(k) {
+        // `forzar`: no basta con `Blocked -> Ready`, porque el esperador puede
+        // estar en el bucle de `hlt` del núcleo con estado `Running`.
+        poner_listo(pid, true);
+    }
+    k as u64
+}
+
+fn poner_listo(pid: u64, forzar: bool) {
     if let Some(guard) = process::PROCESS_TABLE.try_lock() {
         for p in &guard.processes {
             let ptr = p.as_ptr() as *mut process::Process;
             unsafe {
-                if (*ptr).pid == pid && (*ptr).state == ProcessState::Blocked {
+                if (*ptr).pid == pid && (forzar || (*ptr).state == ProcessState::Blocked) && (*ptr).state != ProcessState::Dead {
                     (*ptr).state = ProcessState::Ready;
                     (*ptr).sleep_until = 0;
                 }

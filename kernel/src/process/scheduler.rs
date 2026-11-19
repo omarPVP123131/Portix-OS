@@ -362,6 +362,13 @@ pub unsafe fn wake_blocked() {
             }
         }
     }
+    // [HITO2] Antes de seguir se resuelven las esperas de futex SIN plazo: si el
+    // que debía despertarlas murió, nadie lo va a hacer y el sistema entero se
+    // queda en `hlt` (AUTOMOC de CMake). Se llama fuera del cerrojo de procesos
+    // porque el vigilante toma el de la tabla de futex y, al despertar a alguien,
+    // vuelve a entrar aquí.
+    core::mem::drop(guard);
+    crate::syscall::futex::destrabar_sin_plazo(now);
     let previo = WAKE_ULTIMO_OK.load(O::Relaxed);
     if previo != 0 {
         // No convertir una anomalía de orden en un hueco gigante: las

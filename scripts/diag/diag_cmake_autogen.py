@@ -132,6 +132,8 @@ def main():
     ap.add_argument("--cache-local", action="store_true",
                     help="caché de paquetes del anfitrión (GET /cache?u=)")
     ap.add_argument("--sin-mini", action="store_true", help="no construye el proyecto mínimo")
+    ap.add_argument("--sin-sdk", action="store_true",
+                    help="la imagen ya trae el SDK inyectado: no instala nada (ruta rápida)")
     ap.add_argument("--mini-qt", action="store_true",
                     help="construye un proyecto Qt6 con Q_OBJECT: dispara AUTOMOC "
                          "(el paso 1 real) sin arrastrar QtWidgets")

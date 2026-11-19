@@ -375,6 +375,7 @@ fn setup_user_handler(
     // la señal por defecto — que es justo lo que le pasaba a CMake: `sigaction`
     // devolvía EFAULT=14 y después moría con SIGCHLD (código 145 = 128 + 17).
     if saved_rsp < 0x1000 || saved_rsp >= USER_STACK_TOP as u64 {
+        crate::drivers::serial::write_str("[SIGX-A]\n");
         return Err(-14); // -EFAULT
     }
     if !crate::mem::paging::is_user_range_writable(saved_rsp as usize, ZONA_ROJA as usize) {
@@ -382,6 +383,7 @@ fn setup_user_handler(
         // zona de pila (el asignador perezoso ya se niega fuera de ella).
         let pagina = (saved_rsp as usize & !0xFFF).saturating_sub(0x1000);
         if !crate::mem::paging::is_user_range_writable(pagina, 8) {
+            crate::drivers::serial::write_str("[SIGX-B]\n");
             return Err(-14);
         }
 
@@ -401,6 +403,7 @@ fn setup_user_handler(
     // [b191] Se respeta la zona roja y SIEMPRE se construye un `ucontext_t` (Linux lo pasa
     // aunque no haya SA_SIGINFO); el siginfo sólo se rellena con SA_SIGINFO.
     if saved_rsp < ZONA_ROJA + UCONTEXT_SIZE as u64 + SIGINFO_SIZE as u64 + SIGFRAME_SIZE as u64 + 0x1000 {
+        crate::drivers::serial::write_str("[SIGX-C]\n");
         return Err(-14);
     }
     let uc_ptr = (saved_rsp - ZONA_ROJA - UCONTEXT_SIZE as u64) & !0xF_u64;
@@ -415,9 +418,11 @@ fn setup_user_handler(
     let slot = frame_ptr - 8;
 
     if !crate::mem::paging::is_user_range_writable(frame_ptr as usize, SIGFRAME_SIZE) {
+        crate::drivers::serial::write_str("[SIGX-D]\n");
         return Err(-14);
     }
     if !crate::mem::paging::is_user_range_writable(slot as usize, 8) {
+        crate::drivers::serial::write_str("[SIGX-E]\n");
         return Err(-14);
     }
 

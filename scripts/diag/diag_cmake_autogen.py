@@ -210,7 +210,18 @@ def main():
             print(t[-400:], flush=True)
             print("[MINI-OK]" if "hilos y condvar OK" in t else "[MINI-FALLO]", flush=True)
 
-        # ── 2b. Proyecto Qt6 mínimo: AUTOMOC de verdad ──────────────────
+        # ── 2a. Qt6 (sólo si se pide): imprescindible ANTES del proyecto Qt6 ──
+        if a.qt:
+            idx = r.get_log_len()
+            t0 = time.monotonic()
+            if not esperar_deb_add(r, "run pkg deb-add qt6-base-dev qt6-base-dev-tools",
+                                   "Qt6 base + tools", a.timeout_qt):
+                with r.log_lock:
+                    print("[QT-DIAG]", resumen_pkg(r.log[idx:]), flush=True)
+                return 2
+            print(f"[QT] listo en {time.monotonic() - t0:.0f}s", flush=True)
+
+        # ── 2b. Proyecto Qt6 mínimo: AUTOMOC de verdad (ya con Qt6 dentro) ──────────────────
         if a.mini_qt:
             for nombre, contenido in MIN_QT.items():
                 with open(os.path.join(PKGS, nombre), "w", encoding="utf-8") as fh:
@@ -226,20 +237,16 @@ def main():
             fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /root/miniqt/build "
                                        "-v", a.timeout_paso)
             print(f"[MINIQT-BUILD] fin={fin} dt={dt:.0f}s", flush=True)
-            print(t[-1500:], flush=True)
-            print("[MINIQT-AUTOMOC-OK]" if fin else "[MINIQT-AUTOMOC-CUELGA]", flush=True)
+            print(t[-2000:], flush=True)
+            # El criterio NO puede ser "volvió el prompt": eso también pasa
+            # cuando la configuración falló y Ninja no tiene nada que hacer.
+            # Tiene que aparecer la invocación de moc y el enlazado final.
+            hubo_moc = "moc" in t
+            hubo_link = ("Linking CXX executable miniqt" in t) or ("[10/" in t and "miniqt" in t)
+            print(f"[MINIQT] moc={hubo_moc} enlazado={hubo_link}", flush=True)
+            print("[MINIQT-AUTOMOC-OK]" if (fin and hubo_moc and hubo_link)
+                  else "[MINIQT-AUTOMOC-FALLO]", flush=True)
             print(f"[MINIQT] total {time.monotonic() - t0:.0f}s", flush=True)
-
-        # ── 3. Qt6 (sólo si se pide) ────────────────────────────────────
-        if a.qt:
-            idx = r.get_log_len()
-            t0 = time.monotonic()
-            if not esperar_deb_add(r, "run pkg deb-add qt6-base-dev qt6-base-dev-tools",
-                                   "Qt6 base + tools", a.timeout_qt):
-                with r.log_lock:
-                    print("[QT-DIAG]", resumen_pkg(r.log[idx:]), flush=True)
-                return 2
-            print(f"[QT] listo en {time.monotonic() - t0:.0f}s", flush=True)
 
         # ── 4. Proyecto CMake/Qt6 del ecosistema ────────────────────────
         for f in FICHEROS_CMake:

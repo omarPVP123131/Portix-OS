@@ -48,6 +48,8 @@ def main():
     ap.add_argument("--img", default="/var/tmp/portix_sdk.img")
     ap.add_argument("--timeout-configure", type=float, default=900.0)
     ap.add_argument("--timeout-autogen", type=float, default=600.0)
+    ap.add_argument("--qt", action="store_true",
+                    help="instala tambien qt6-base-dev (el CMakeLists lo necesita)")
     ap.add_argument("--log", default="/home/user/diag_cmake_autogen.log")
     a = ap.parse_args()
 
@@ -65,6 +67,10 @@ def main():
         if not esperar_deb_add(r, "run pkg deb-add cmake ninja-build g++-14",
                                "cmake + ninja + g++-14", 2400.0):
             return 2
+        if a.qt:
+            if not esperar_deb_add(r, "run pkg deb-add qt6-base-dev qt6-base-dev-tools",
+                                   "Qt6 base + tools", 2400.0):
+                return 2
         fin, t, _ = run_espera(r, "run /bin/ls -l /usr/bin/cmake /usr/bin/ninja "
                                   "/usr/bin/x86_64-linux-gnu-g++-14", 60)
         print("[SDK]\n" + t[-800:], flush=True)
@@ -85,20 +91,29 @@ def main():
         if not fin:
             print("[FAIL] la configuración de CMake no terminó", flush=True)
 
-        # 4. El paso que se colgaba: listar comandos y ejecutar el 1.
-        fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /tmp/eco-build/qt6 -t commands", 180)
-        lineas = [l for l in t.splitlines() if l.strip() and not l.startswith("[")]
+        # 4. El paso que se colgaba: listar comandos y ejecutarlos en orden.
+        # Se ejecutan TAL CUAL (sin prefijo `run` ni comillas): la consola ya
+        # ejecuta, y `sh -c '<linea>'` con `run` dentro daba "comando no
+        # encontrado" y el diagnóstico se quedaba sin datos.
+        run_espera(r, "run mkdir -p /tmp/cmds", 60)
+        fin, t, dt = run_espera(
+            r, "run /usr/bin/ninja -C /tmp/eco-build/qt6 -t commands > /tmp/cmds/lista.txt", 180)
+        _, t, _ = run_espera(r, "run /bin/cat /tmp/cmds/lista.txt", 120)
+        lineas = [l.strip() for l in t.splitlines()
+                  if l.strip() and "ED_COMPLET" not in l and not l.startswith("[")
+                  and not l.startswith("root@")]
         print(f"[NINJA-T-COMMANDS] fin={fin} lineas={len(lineas)}", flush=True)
-        for l in lineas[:4]:
-            print("   " + l[:200], flush=True)
-        if lineas:
-            primero = lineas[0].strip()
-            print(f"[AUTOGEN] ejecutando: {primero[:200]}", flush=True)
-            fin, t, dt = run_espera(r, "run /bin/sh -c '" + primero.replace("'", "'\\''") + "'",
-                                    a.timeout_autogen)
-            print(f"[AUTOGEN] fin={fin} dt={dt:.0f}s", flush=True)
-            print(t[-2500:], flush=True)
-            print("[AUTOGEN-OK]" if fin else "[AUTOGEN-CUELGA] el paso 1 no terminó", flush=True)
+        for i, l in enumerate(lineas[:4], 1):
+            print(f"   {i}: {l[:180]}", flush=True)
+        for i, comando in enumerate(lineas[:8], 1):
+            print(f"[AUTOGEN {i}] ejecutando: {comando[:170]}", flush=True)
+            fin, t, dt = run_espera(r, comando, a.timeout_autogen)
+            print(f"[AUTOGEN {i}] fin={fin} dt={dt:.0f}s", flush=True)
+            if not fin:
+                print(f"[AUTOGEN-CUELGA] el paso {i} no terminó en {a.timeout_autogen:.0f}s", flush=True)
+                break
+            print(t[-1200:], flush=True)
+            print(f"[AUTOGEN {i} OK]", flush=True)
     finally:
         try:
             if r is not None:

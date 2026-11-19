@@ -115,7 +115,11 @@ def main():
         print("boot PID1:", ok, flush=True)
         if not ok:
             return 2
-        run_espera(r, "run mkdir -p /usr/src/linux-gui/cmake-qt6 /root/mini /root/cmds /var/pkg/deb/cache", 60)
+        # OJO: el `mkdir` de Portix no entiende `-p` (creaba un directorio
+        # llamado "-p"), así que se crea cada ruta por separado y sin opciones.
+        for d in ("/usr/src", "/usr/src/linux-gui", "/usr/src/linux-gui/cmake-qt6",
+                  "/root/mini", "/root/cmds"):
+            run_espera(r, f"run mkdir {d}", 60)
         if a.cache_local:
             r.send_command("write /etc/pkg/cache-local http://10.0.2.2:8000/cache?u=")
             time.sleep(0.5)
@@ -174,7 +178,7 @@ def main():
         print(t[-1500:], flush=True)
 
         # ── 5. Los comandos de Ninja, en orden (el paso 1 es AUTOMOC) ────
-        run_espera(r, "run mkdir -p /root/cmds", 60)
+        run_espera(r, "run mkdir /root/cmds", 60)
         fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /tmp/eco-build/qt6 -t commands "
                                    "> /root/cmds/lista.txt", 180)
         _, t, _ = run_espera(r, "run /bin/cat /root/cmds/lista.txt", 120)

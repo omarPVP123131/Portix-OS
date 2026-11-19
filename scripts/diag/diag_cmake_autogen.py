@@ -55,6 +55,43 @@ int main() {
 """,
 }
 
+# Proyecto Qt6 mínimo: clases con Q_OBJECT + AUTOMOC. Es la misma cadena que
+# ejecuta `cmake -E cmake_autogen` en el ecosistema (moc, incluir el .moc,
+# recompilar) sin arrastrar QtWidgets.
+MIN_QT = {
+    "CMakeLists.txt": """cmake_minimum_required(VERSION 3.16)
+project(miniqt CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_AUTOMOC ON)
+find_package(Qt6 COMPONENTS Core REQUIRED)
+add_executable(miniqt main.cpp ventana.cpp ventana.h)
+target_link_libraries(miniqt PRIVATE Qt6::Core)
+""",
+    "ventana.h": """#pragma once
+#include <QObject>
+class Ventana : public QObject {
+    Q_OBJECT
+public:
+    explicit Ventana(QObject *padre = nullptr);
+signals:
+    void lista();
+};
+""",
+    "ventana.cpp": """#include "ventana.h"
+Ventana::Ventana(QObject *padre) : QObject(padre) { emit lista(); }
+""",
+    "main.cpp": """#include <QCoreApplication>
+#include <cstdio>
+#include "ventana.h"
+int main(int argc, char **argv) {
+    QCoreApplication app(argc, argv);
+    Ventana v;
+    std::puts("[MINIQT] objeto con Q_OBJECT creado y senal emitida");
+    return 0;
+}
+""",
+}
+
 
 def resumen_pkg(texto):
     """Cuántos paquetes se encolaron, cuántos se despacharon y cuáles fallaron."""
@@ -83,6 +120,9 @@ def main():
     ap.add_argument("--cache-local", action="store_true",
                     help="caché de paquetes del anfitrión (GET /cache?u=)")
     ap.add_argument("--sin-mini", action="store_true", help="no construye el proyecto mínimo")
+    ap.add_argument("--mini-qt", action="store_true",
+                    help="construye un proyecto Qt6 con Q_OBJECT: dispara AUTOMOC "
+                         "(el paso 1 real) sin arrastrar QtWidgets")
     ap.add_argument("--pasos", type=int, default=6, help="comandos de Ninja a ejecutar")
     ap.add_argument("--timeout-sdk", type=float, default=3000.0)
     ap.add_argument("--timeout-qt", type=float, default=3600.0)
@@ -133,7 +173,7 @@ def main():
         # OJO: el `mkdir` de Portix no entiende `-p` (creaba un directorio
         # llamado "-p"), así que se crea cada ruta por separado y sin opciones.
         for d in ("/usr/src", "/usr/src/linux-gui", "/usr/src/linux-gui/cmake-qt6",
-                  "/root/mini", "/root/cmds"):
+                  "/root/mini", "/root/miniqt", "/root/cmds"):
             run_espera(r, f"run mkdir {d}", 60)
         if a.cache_local:
             r.send_command("write /etc/pkg/cache-local http://10.0.2.2:8000/cache?u=")
@@ -169,6 +209,26 @@ def main():
             print(f"[MINI-RUN] fin={fin} dt={dt:.0f}s", flush=True)
             print(t[-400:], flush=True)
             print("[MINI-OK]" if "hilos y condvar OK" in t else "[MINI-FALLO]", flush=True)
+
+        # ── 2b. Proyecto Qt6 mínimo: AUTOMOC de verdad ──────────────────
+        if a.mini_qt:
+            for nombre, contenido in MIN_QT.items():
+                with open(os.path.join(PKGS, nombre), "w", encoding="utf-8") as fh:
+                    fh.write(contenido)
+                run_espera(r, f"run curl -o /root/miniqt/{nombre} "
+                              f"http://10.0.2.2:8000/{nombre}", 60)
+            t0 = time.monotonic()
+            fin, t, dt = run_espera(
+                r, "run /usr/bin/cmake -S /root/miniqt -B /root/miniqt/build -G Ninja "
+                   "-DCMAKE_BUILD_TYPE=Release", a.timeout_configure)
+            print(f"[MINIQT-CONFIGURE] fin={fin} dt={dt:.0f}s", flush=True)
+            print(t[-1200:], flush=True)
+            fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /root/miniqt/build "
+                                       "-v", a.timeout_paso)
+            print(f"[MINIQT-BUILD] fin={fin} dt={dt:.0f}s", flush=True)
+            print(t[-1500:], flush=True)
+            print("[MINIQT-AUTOMOC-OK]" if fin else "[MINIQT-AUTOMOC-CUELGA]", flush=True)
+            print(f"[MINIQT] total {time.monotonic() - t0:.0f}s", flush=True)
 
         # ── 3. Qt6 (sólo si se pide) ────────────────────────────────────
         if a.qt:

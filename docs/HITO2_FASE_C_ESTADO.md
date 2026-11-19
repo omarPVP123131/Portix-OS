@@ -113,8 +113,41 @@ invitado con el núcleo `a90ee81`. Evidencia:
 El manejador se instala con 8 KiB de `alloca`, es decir, con el puntero de pila
 pegado al límite de la página: la ventana exacta que antes mataba al proceso.
 
+## Reproducción con el arreglo puesto (2026-11-19 22:50)
+
+Con el núcleo que ya materializa la página de pila, la configuración de CMake/Qt6
+volvió a morir con **`code=145`**. Evidencia completa:
+`docs/evidencias/hito2-fase-c/cmake_qt6_code145_2026-11-19.serial.log.gz`.
+
+Lo que dice el serial, en orden:
+
+1. `-- Performing Test CMAKE_HAVE_LIBC_PTHREAD` (el `sigaction` funcionó: no hubo
+   ningún `[SIG-DIAG]` ni `[SIG-PILA]`, y `sig_test` pasa 5/5).
+2. CMake forka dos hijos (`ninja`, y el compilador de prueba) y **el padre muere
+   con SIGCHLD** al recibir el aviso del primero.
+3. No aparece `[SIG] Accion por defecto SIGCHLD -> terminacion`: la muerte no
+   viene de la acción por defecto, viene de la rama `Err` de
+   `setup_user_handler` (que termina el proceso cuando no puede construir el
+   marco de la señal).
+
+Es decir: el EFAULT de la pila se arregló, pero **queda al menos otra rama de
+rechazo** en el camino. Para señalarla sin gastar ranura se añadieron etiquetas
+de una línea por rama (`[SIGX-A]`..`[SIGX-E]`, ~10 B cada una, commit `78f41da`,
+núcleo 3,427,048 B con 1,304 B de margen) y se relanzó la reproducción.
+
+La repetición no llegó al punto de interés: el invitado volvió a **atascarse
+descargando el SDK** (última petición servida `libarchive13t64` y 21 minutos sin
+un byte más; traza en `docs/evidencias/hito2-fase-c/tcp_atasco_buzon_2026-11-19.log`).
+Es el defecto 7, y es lo único que impide hoy cerrar la Fase 3.
+
 ## Siguiente paso inmediato
 
+0. **Desatascar la descarga del SDK/TLS** (defecto 7): mientras el invitado deje
+   de cerrar el hueco TCP, cada repetición cuesta 25+ minutos y no llega al
+   punto de interés. Opciones: reintentar la descarga desde `pkg` (¿existe
+   `pkg retry`?), servir los `.deb` ya cacheados en `build/cache-pkgs` por HTTP
+   simple en vez de por `/cache`, o instalar los paquetes de una vez en la
+   imagen (preinstalarlos en `build/rootfs-ext2` con `mke2fs -d`).
 1. **Fase 3 (en curso)**: repetir la configuración de CMake/Qt6 completa con el
    núcleo `a90ee81` y llegar al paso 1 de Ninja (`cmake -E cmake_autogen`).
    Bloqueo actual: la descarga de paquetes grandes se atasca en TCP dentro del

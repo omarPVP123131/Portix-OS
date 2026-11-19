@@ -59,6 +59,23 @@ def main():
             with r.log_lock:
                 print(r.log[-3000:], flush=True)
         cmds = []
+        # El arreglo de senales (EFAULT con RSP bajo la zona roja) se verifica
+        # aparte del banco de hilos, con su propio binario estatico.
+        if a.guion == "sig":
+            cmds = ["run curl -o /tmp/sig_test http://10.0.2.2:8000/sig_test",
+                    "run /bin/chmod 755 /tmp/sig_test",
+                    "run /tmp/sig_test"]
+            for cmd in cmds[-1:]:
+                idx = r.get_log_len()
+                r.send_command(cmd)
+                fin, _ = r.wait_for_pattern("[RUN] de vuelta en la consola",
+                                            start_idx=idx, timeout=a.timeout)
+                with r.log_lock:
+                    t = r.log[idx:]
+                for l in t.splitlines():
+                    if "[SIGT]" in l:
+                        print("  ", l.strip()[:200], flush=True)
+            return
         # El binario va compilado estatico desde el anfitrion (no hace falta SDK).
         cmds.append("run curl -o /tmp/pth_test http://10.0.2.2:8000/pth_test")
 

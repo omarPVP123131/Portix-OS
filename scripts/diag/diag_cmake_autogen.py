@@ -93,6 +93,18 @@ int main(int argc, char **argv) {
 }
 
 
+def lineas_error(texto, maximo=25):
+    """Líneas que explican un fallo de CMake, sin el ruido del núcleo."""
+    claves = ("CMake Error", "Could not find", "not found", "error:", "Error at",
+              "incomplete", "No such file", "missing:", "Failed", "cannot find")
+    salida = []
+    for l in texto.splitlines():
+        limpia = l.strip()
+        if limpia and any(c in limpia for c in claves):
+            salida.append(limpia[:200])
+    return salida[-maximo:]
+
+
 def resumen_pkg(texto):
     """Cuántos paquetes se encolaron, cuántos se despacharon y cuáles fallaron."""
     cola = len(re.findall(r"^\[PKG\] (?:plan|encolad)", texto, re.M))
@@ -233,11 +245,14 @@ def main():
                 r, "run /usr/bin/cmake -S /root/miniqt -B /root/miniqt/build -G Ninja "
                    "-DCMAKE_BUILD_TYPE=Release", a.timeout_configure)
             print(f"[MINIQT-CONFIGURE] fin={fin} dt={dt:.0f}s", flush=True)
-            print(t[-1200:], flush=True)
+            for l in lineas_error(t):
+                print("   !", l, flush=True)
             fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /root/miniqt/build "
                                        "-v", a.timeout_paso)
             print(f"[MINIQT-BUILD] fin={fin} dt={dt:.0f}s", flush=True)
-            print(t[-2000:], flush=True)
+            for l in t.splitlines():
+                if any(k in l for k in ("moc", "Linking", "Building", "FAILED", "error")):
+                    print("   >", l.strip()[:200], flush=True)
             # El criterio NO puede ser "volvió el prompt": eso también pasa
             # cuando la configuración falló y Ninja no tiene nada que hacer.
             # Tiene que aparecer la invocación de moc y el enlazado final.

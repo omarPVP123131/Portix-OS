@@ -250,7 +250,7 @@ def main() -> int:
         t0 = time.monotonic()
         idx = r.get_log_len()
         r.send_command("run /bin/busybox sh /usr/src/linux-gui/compilar_ecosistema.sh")
-        fin, _ = r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=1500)
+        fin, _ = r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=3600)
         dt = time.monotonic() - t0
         with r.log_lock:
             t_eco = limpiar_ruido(r.log[idx:])

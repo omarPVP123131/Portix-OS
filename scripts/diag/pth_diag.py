@@ -23,7 +23,7 @@ DIAG = os.path.join(RAIZ, "scripts", "diag")
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--guion", default="pth_run.sh")
-    ap.add_argument("--img", default="/home/user/sdk3_test.img")
+    ap.add_argument("--img", default="/var/tmp/portix_test.img")
     ap.add_argument("--timeout", type=int, default=900)
     ap.add_argument("--log", default="/home/user/pth_live.log")
     a = ap.parse_args()
@@ -33,6 +33,10 @@ def main():
     for f in os.listdir(DIAG):
         if f.endswith((".sh", ".c")):
             shutil.copy(os.path.join(DIAG, f), os.path.join(paquetes, f))
+    binario = os.path.join(paquetes, "pth_test")
+    if not os.path.exists(binario):
+        raise SystemExit("falta build/packages/pth_test: compilar antes con "
+                         "gcc -static -O1 -pthread -o build/packages/pth_test scripts/diag/pth_test.c")
 
     r = PortixHeadlessRunner(a.img, verbose=False, silicon=True, conservar=True)
     parar = threading.Event()
@@ -54,11 +58,11 @@ def main():
         if not ok:
             with r.log_lock:
                 print(r.log[-3000:], flush=True)
-        cmds = ["run /bin/busybox mkdir -p /tmp"]
-        for f in sorted(os.listdir(DIAG)):
-            if f.endswith((".sh", ".c")):
-                cmds.append(f"run /bin/curl -o /tmp/{f} http://10.0.2.2:8000/{f}")
-        cmds.append(f"run /bin/busybox sh /tmp/{a.guion}")
+        cmds = []
+        # El binario va compilado estatico desde el anfitrion (no hace falta SDK).
+        cmds.append("run curl -o /tmp/pth_test http://10.0.2.2:8000/pth_test")
+
+        cmds.append("run /tmp/pth_test all")
         threading.Thread(target=volcador, daemon=True).start()
         for cmd in cmds:
             idx = r.get_log_len()

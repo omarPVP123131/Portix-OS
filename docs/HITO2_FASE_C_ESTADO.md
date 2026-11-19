@@ -46,13 +46,35 @@ Los cinco parches cubren los fallos de protocolo encontrados. Falta comprobar si
 son suficientes o si la secuencia concreta de CMake deja un estado de usuario
 inalcanzable: eso lo responde la Fase 2 del plan (banco de hilos).
 
+## Fase 2 (banco de hilos): **6/6 en verde dentro de Portix**
+
+`run /tmp/pth_test all`, con el binario compilado **estático en el anfitrión** y
+servido por HTTP (así no hace falta `pkg deb-add` del SDK, que tarda 15-30 min).
+Evidencia: `docs/evidencias/hito2-fase-c/pth_banco_2026-11-19.{log,serial.log}`.
+
+```
+[PT] caso 1: create+join              exit=0 OK
+[PT] caso 2: mutex entre hilos        exit=0 OK
+[PT] caso 3: condvar signal/wait      exit=0 OK
+[PT] caso 4: fork+waitpid             exit=0 OK   (hijo 11 rc=0)
+[PT] caso 5: fork+waitpid + SIGCHLD   exit=0 OK   (hijo rc=3)
+[PT] caso 6: dos rondas de condvar    exit=0 OK   (patrón CMake)
+```
+
+Conclusión de la Fase 2: **el núcleo mantiene hilos, futexes, condvars y
+`fork/waitpid`** en las secuencias canónicas, incluida la de dos rondas que usa
+AUTOMOC. El cuelgue no es "los hilos no funcionan"; hace falta reproducir la
+secuencia real de CMake.
+
 ## Siguiente paso inmediato
 
-1. Terminar la imagen y ejecutar `scripts/diag/pth_diag.py` (Fase 2): seis casos
-   de sincronización POSIX bajo `busybox timeout 20`.
-2. Si los seis pasan → el núcleo está sano y el problema es la secuencia de
-   CMake (Fase 3). Si alguno cuelga → el caso es el banco de pruebas.
-3. Reintentar `diag_step.sh` con los parches puestos.
+1. **Fase 3**: reproducir `cmake -E cmake_autogen` con los parches puestos
+   (`scripts/diag/diag_step.sh`). Requiere la imagen con el SDK del ecosistema
+   (`pkg deb-add`, ~15-30 min) o bien un `--reuse` de una imagen ya preparada.
+2. Si el paso 1 de Ninja se cuelga todavía: capturar con QMP los futexes de los
+   hilos, la palabra y `DESPERTARES`, y mirar los nuevos diagnósticos
+   `[TLB-ICR-FAIL]`/`[TLB-ACK-FAIL]` y `destrabar_sin_plazo`.
+3. Sólo después: suite de anfitrión (503) y certificación.
 
 ## Reglas de trabajo (recordatorio)
 

@@ -510,7 +510,20 @@ pub fn tlb_shootdown() -> bool {
     if aps == 0 || !INICIALIZADO.load(Ordering::SeqCst) { return true; }
     let _g = TLB_LOCK.lock();
     let antes = TLB_ACUSES.load(Ordering::SeqCst);
-    if broadcast_ipi(IPI_VECTOR_TLB_FLUSH) == 0 { return false; }
+    if broadcast_ipi(IPI_VECTOR_TLB_FLUSH) == 0 {
+        // [HITO2 diag] El fallo de emisión era mudo: se dejaba constancia del
+        // estado del ICR y del ESR de LAPIC para saber si la IPI no salió por
+        // destino ocupado, por vector inválido o porque el LAPIC no está
+        // habilitado (y no por un AP sordo).
+        crate::drivers::serial::write_str("[TLB-ICR-FAIL] icr_low=");
+        crate::drivers::serial::write_hex(lapic_leer(LAPIC_ICR_LOW) as usize);
+        crate::drivers::serial::write_str(" esr=");
+        crate::drivers::serial::write_hex(lapic_leer(LAPIC_ESR) as usize);
+        crate::drivers::serial::write_str(" aps=");
+        crate::drivers::serial::write_usize(aps as usize);
+        crate::drivers::serial::write_str("\n");
+        return false;
+    }
     TLB_ENVIADOS.fetch_add(1, Ordering::SeqCst);
     for i in 0..2000u64 {
         if TLB_ACUSES.load(Ordering::SeqCst).wrapping_sub(antes) >= aps {
@@ -530,6 +543,34 @@ pub fn tlb_shootdown() -> bool {
         esperar_us(100);
     }
     TLB_SIN_ACUSE.fetch_add(1, Ordering::SeqCst);
+    // [HITO2 diag] Sin acuse: se distinguen los dos modos de fallo posibles.
+    // (a) la IPI no se entregó (ICR/ESR), (b) se entregó pero el AP no la
+    // atendió (contador de IPI de un AP concreto sin avanzar).
+    {
+        let ahora = TLB_ACUSES.load(Ordering::SeqCst).wrapping_sub(antes);
+        let mut primer_ap: Option<usize> = None;
+        for i in 0..MAX_CORES {
+            if NUCLEOS[i].en_linea.load(Ordering::SeqCst) && !NUCLEOS[i].es_bsp.load(Ordering::SeqCst) {
+                primer_ap = Some(i);
+                break;
+            }
+        }
+        crate::drivers::serial::write_str("[TLB-ACK-FAIL] esperados=");
+        crate::drivers::serial::write_usize(aps as usize);
+        crate::drivers::serial::write_str(" acuses=");
+        crate::drivers::serial::write_usize(ahora as usize);
+        if let Some(i) = primer_ap {
+            crate::drivers::serial::write_str(" ap=");
+            crate::drivers::serial::write_usize(i);
+            crate::drivers::serial::write_str(" ipi_tlb=");
+            crate::drivers::serial::write_usize(NUCLEOS[i].ipi_tlb.load(Ordering::SeqCst) as usize);
+        }
+        crate::drivers::serial::write_str(" icr_low=");
+        crate::drivers::serial::write_hex(lapic_leer(LAPIC_ICR_LOW) as usize);
+        crate::drivers::serial::write_str(" esr=");
+        crate::drivers::serial::write_hex(lapic_leer(LAPIC_ESR) as usize);
+        crate::drivers::serial::write_str("\n");
+    }
     false
 }
 static TLB_LOCK: Spinlock<()> = Spinlock::new(());

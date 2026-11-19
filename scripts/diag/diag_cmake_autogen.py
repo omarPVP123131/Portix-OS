@@ -94,6 +94,21 @@ def main():
 
     r = None
     parar = threading.Event()
+    # [HITO2] Cierre ordenado a petición: `kill -USR1 <pid>` termina QEMU con
+    # `close()` (nunca a la fuerza) y conserva la imagen de trabajo, de modo que
+    # una pasada interrumpida no deja la imagen incoherente.
+    import signal
+
+    def _pedir_cierre(*_):
+        print("[CIERRE] petición recibida: cerrando QEMU de forma ordenada", flush=True)
+        parar.set()
+        try:
+            if r is not None:
+                r.close()
+        finally:
+            raise SystemExit(0)
+
+    signal.signal(signal.SIGUSR1, _pedir_cierre)
     try:
         r = PortixHeadlessRunner(a.img, verbose=False, silicon=True, conservar=True)
         r.start_http_server(port=8000)

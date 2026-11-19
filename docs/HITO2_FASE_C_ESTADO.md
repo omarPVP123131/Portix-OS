@@ -1,6 +1,6 @@
 # Hito 2 / Fase C — Estado
 
-Última actualización: 2026-11-19 07:26 (America/Mexico_City).
+Última actualización: 2026-11-19 23:30 (America/Mexico_City).
 Rama: `hito2-ecosistema-reintegracion`.
 
 ## Qué se perdió y qué se recuperó
@@ -19,17 +19,26 @@ reconstruido desde cero:
 ## Commits de esta sesión
 
 ```
+183af2e  Defecto 7: descartado el buzon del socket y el corte de conexion
+04c354e  documentada la reproduccion con el arreglo (code=145 persiste)
+78f41da  etiqueta por rama de rechazo al entregar senales (SIGX-A..E)
+f1a2360  la sonda imprime siempre los errores de configuracion
+f18deb3  Qt6 antes del proyecto Qt6; exito de AUTOMOC exige moc y enlazado
+794142d  reglas aprendidas en la segunda reanudacion
+2762460  proyecto Qt6 minimo con Q_OBJECT para disparar AUTOMOC
+e4e8b3b  verificacion del arreglo de senales en verde dentro de Portix
+d1a84e6  materializa la pagina de pila bajo RSP al entregar una senal  <- ARREGLO
+65f2616  causa raiz documentada (EFAULT al entregar senales)
 4050133  diagnosticos de TLB shootdown (ICR/ESR, acuses, contador del AP)
-e3238e2  banco de diagnostico de hilos/futex en scripts/diag (build/ esta ignorado)
 132d544  vigilante que reanuda esperas de futex sin plazo (4 s)
 1c52465  waitpid devuelve EINTR con senal entregable
 4672368  tras fijar Blocked se consume el aviso de futex ya llegado
 8d2cd72  FUTEX_WAIT relee la palabra bajo el cerrojo de la tabla
-999667f  (base) CMake dentro de Portix: toolchain con CMAKE_SYSTEM_NAME=Linux
+999667f  (base) CMake dentro de Portix
 ```
 
-Kernel: **3,426,916 B** (6,694 sectores), margen **1,436 B** en la ranura de
-6,696 sectores. Resumen completo del subsistema restaurado (sin recortes).
+Kernel actual: **3,427,048 B** (6,695 sectores), margen **1,304 B** en la ranura
+de 6,696 sectores.
 
 ## Diagnóstico acumulado del cuelgue de `cmake -E cmake_autogen`
 
@@ -140,27 +149,45 @@ descargando el SDK** (última petición servida `libarchive13t64` y 21 minutos s
 un byte más; traza en `docs/evidencias/hito2-fase-c/tcp_atasco_buzon_2026-11-19.log`).
 Es el defecto 7, y es lo único que impide hoy cerrar la Fase 3.
 
-## Siguiente paso inmediato
+## Qué sigue, en orden (a 2026-11-19 23:30)
 
-0. **Desatascar la descarga del SDK/TLS** (defecto 7): mientras el invitado deje
-   de cerrar el hueco TCP, cada repetición cuesta 25+ minutos y no llega al
-   punto de interés. Opciones: reintentar la descarga desde `pkg` (¿existe
-   `pkg retry`?), servir los `.deb` ya cacheados en `build/cache-pkgs` por HTTP
-   simple en vez de por `/cache`, o instalar los paquetes de una vez en la
-   imagen (preinstalarlos en `build/rootfs-ext2` con `mke2fs -d`).
-1. **Fase 3 (en curso)**: repetir la configuración de CMake/Qt6 completa con el
-   núcleo `a90ee81` y llegar al paso 1 de Ninja (`cmake -E cmake_autogen`).
-   Bloqueo actual: la descarga de paquetes grandes se atasca en TCP dentro del
-   invitado (ver `HITO2_DEFECTOS_COLATERALES.md`, punto 7); los paquetes ya
-   cacheados en `build/cache-pkgs` evitan repetir lo descargado.
-2. Si el paso 1 de Ninja se cuelga todavía: capturar con QMP los futexes de los
-   hilos, la palabra y `DESPERTARES`, y mirar los nuevos diagnósticos
-   `[TLB-ICR-FAIL]`/`[TLB-ACK-FAIL]` y `destrabar_sin_plazo`.
-3. Sólo después: suite de anfitrión (503) y certificación.
+### 1. Desatascar la red del invitado (defecto 7) — bloquea todo lo demás
+La descarga de `.deb` grandes se detiene sin error a mitad. Sin esto, cada
+repeticion cuesta 25+ minutos y no llega al punto de interes. Orden de intentos,
+del mas barato al mas caro:
+
+- a) Tras un atasco, lanzar un `pkg deb-add` corto en la **misma** sesion. Si
+  funciona, el estado roto es por conexion; si no, es la pila entera.
+- b) Servir los `.deb` ya cacheados (`build/cache-pkgs`, 191 MB, 236 ficheros)
+  por HTTP simple con un indice local, sin TLS ni `/cache`.
+- c) Preinstalar el SDK en la imagen (`build/rootfs-ext2` + `mke2fs -d`), de modo
+  que el invitado arranque con `cmake`/`ninja`/`g++`/Qt6 ya dentro.
+
+### 2. Cerrar la segunda rama de rechazo de senales
+La reproduccion con el arreglo puesto sigue muriendo con `code=145` y sin
+`[SIG] Accion por defecto`: hay otra comprobacion rechazando el marco. Las
+etiquetas `[SIGX-A]`..`[SIGX-E]` (commit `78f41da`) dicen cual en cuanto se pueda
+repetir la pasada. Criterio de cierre: `cmake -E cmake_autogen` termina con
+codigo 0 y `ninja` enlaza el binario.
+
+### 3. Ejecutar el paso 1 real de Ninja
+Con (1) y (2) resueltos: configurar el proyecto Qt6 del ecosistema y ejecutar los
+comandos de `ninja -t commands` en orden, comprobando `moc` y el enlazado (no
+solo que vuelva el prompt, que fue un falso positivo ya corregido en la sonda).
+
+### 4. Restaurar el resumen completo del subsistema y respetar la ranura
+El margen es de **1,304 B**: cualquier diagnostico nuevo hay que pagarlo. El
+resumen (`kernel/src/system/subsystem_suite.rs`, 8 funciones de informe) ya esta
+completo; falta verificar que entra con los parches nuevos y que el texto sale en
+consola (`sum`/`testsuite`).
+
+### 5. Suite de anfitrion y certificacion (503 / 87 pruebas de `run_tests`)
+Solo despues de lo anterior, y sin declarar PASS nada que no se haya ejecutado.
+Requiere imagen completa reconstruida y dos pasadas consecutivas.
 
 ## Reglas de trabajo (recordatorio)
 
 - Código siempre en el workspace y **commit por cambio**; bundle a Drive tras
-  cada commit (`portix-hito2-4050133.bundle` ya subido).
+  cada commit (`portix-hito2-183af2e.bundle` es el ultimo subido).
 - Imágenes sólo en `/tmp`; nada pesado dentro del workspace.
 - Ninguna certificación sin ejecución real en verde.

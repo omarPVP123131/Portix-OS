@@ -7883,6 +7883,21 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                         // trata distancias > 1000 ticks como vencidas: se acota.
                         (*cur).sleep_until = if plazo != 0 { plazo.min(ahora + 900) } else { 0 };
                     }
+                    // [HITO2] Ventana de despertar perdido (segunda mitad): entre
+                    // inscribirse en la tabla y quedar `Blocked` cabe un
+                    // `FUTEX_WAKE` de otra CPU. Ese WAKE marca la entrada
+                    // `despertado`, pero `poner_listo` sólo cambia
+                    // `Blocked -> Ready`: si el proceso todavía estaba
+                    // `Running`, el aviso se quedaba dentro de la tabla y, sin
+                    // plazo, no había nada que lo sacara nunca (dos hilos de
+                    // CMake durmiendo para siempre, uno esperando al otro). Se
+                    // consulta el aviso DESPUÉS de fijar `Blocked` y, si llegó,
+                    // se consume aquí mismo.
+                    if futex::fue_despertado(pid) {
+                        futex::retirar(pid);
+                        unsafe { (*cur).state = process::ProcessState::Running; }
+                        return (0, 0);
+                    }
                     let cs = saved_cs_from_rsp(current_rsp);
                     let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
                     if new_rsp != 0 {

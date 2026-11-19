@@ -115,7 +115,7 @@ def main():
         print("boot PID1:", ok, flush=True)
         if not ok:
             return 2
-        run_espera(r, "run mkdir -p /usr/src/linux-gui/cmake-qt6 /tmp/mini /var/pkg/deb/cache", 60)
+        run_espera(r, "run mkdir -p /usr/src/linux-gui/cmake-qt6 /root/mini /root/cmds /var/pkg/deb/cache", 60)
         if a.cache_local:
             r.send_command("write /etc/pkg/cache-local http://10.0.2.2:8000/cache?u=")
             time.sleep(0.5)
@@ -137,16 +137,16 @@ def main():
                 ruta = os.path.join(PKGS, nombre)
                 with open(ruta, "w", encoding="utf-8") as fh:
                     fh.write(contenido)
-                run_espera(r, f"run curl -o /tmp/mini/{nombre} http://10.0.2.2:8000/{nombre}", 60)
+                run_espera(r, f"run curl -o /root/mini/{nombre} http://10.0.2.2:8000/{nombre}", 60)
             fin, t, dt = run_espera(
-                r, "run /usr/bin/cmake -S /tmp/mini -B /tmp/mini/build -G Ninja "
+                r, "run /usr/bin/cmake -S /root/mini -B /root/mini/build -G Ninja "
                    "-DCMAKE_BUILD_TYPE=Release", a.timeout_configure)
             print(f"[MINI-CONFIGURE] fin={fin} dt={dt:.0f}s", flush=True)
             print(t[-600:], flush=True)
-            fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /tmp/mini/build", a.timeout_paso)
+            fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /root/mini/build", a.timeout_paso)
             print(f"[MINI-BUILD] fin={fin} dt={dt:.0f}s", flush=True)
             print(t[-800:], flush=True)
-            fin, t, dt = run_espera(r, "run /tmp/mini/build/mini", 120)
+            fin, t, dt = run_espera(r, "run /root/mini/build/mini", 120)
             print(f"[MINI-RUN] fin={fin} dt={dt:.0f}s", flush=True)
             print(t[-400:], flush=True)
             print("[MINI-OK]" if "hilos y condvar OK" in t else "[MINI-FALLO]", flush=True)
@@ -174,21 +174,28 @@ def main():
         print(t[-1500:], flush=True)
 
         # ── 5. Los comandos de Ninja, en orden (el paso 1 es AUTOMOC) ────
-        run_espera(r, "run mkdir -p /tmp/cmds", 60)
+        run_espera(r, "run mkdir -p /root/cmds", 60)
         fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /tmp/eco-build/qt6 -t commands "
-                                   "> /tmp/cmds/lista.txt", 180)
-        _, t, _ = run_espera(r, "run /bin/cat /tmp/cmds/lista.txt", 120)
-        lineas = [l.strip() for l in t.splitlines()
-                  if l.strip() and "[RUN]" not in l and not l.startswith("[")
-                  and not l.startswith("root@") and not l.startswith("[EXEC]")]
-        # Se descartan las líneas de eco de la propia consola.
-        lineas = [l for l in lineas if not l.startswith("run ")]
+                                   "> /root/cmds/lista.txt", 180)
+        _, t, _ = run_espera(r, "run /bin/cat /root/cmds/lista.txt", 120)
+        # La consola mezcla el eco del comando, los mensajes del núcleo y la
+        # salida de `cat`: se queda sólo con las líneas que parecen comandos.
+        ruido = ("[EXEC]", "[RUN]", "root@", "[R3]", "[ELF]", "PROC:", "[PILA]",
+                 "Cargando", "Completado", "Comando no encontrado", "Error:",
+                 "ADVERTENCIA", "warning")
+        lineas = []
+        for l in t.splitlines():
+            l = l.strip()
+            if not l or any(r in l for r in ruido) or l.startswith("run "):
+                continue
+            if "/usr/bin/" in l or l.startswith("cd ") or "cmake" in l:
+                lineas.append(l)
         print(f"[NINJA-T-COMMANDS] fin={fin} lineas={len(lineas)}", flush=True)
         for i, l in enumerate(lineas[:4], 1):
             print(f"   {i}: {l[:180]}", flush=True)
         for i, comando in enumerate(lineas[:a.pasos], 1):
             print(f"[PASO {i}] ejecutando: {comando[:170]}", flush=True)
-            fin, t, dt = run_espera(r, comando, a.timeout_paso)
+            fin, t, dt = run_espera(r, "run " + comando, a.timeout_paso)
             print(f"[PASO {i}] fin={fin} dt={dt:.0f}s", flush=True)
             if not fin:
                 print(f"[PASO {i} CUELGA] no terminó en {a.timeout_paso:.0f}s", flush=True)

@@ -364,8 +364,27 @@ fn setup_user_handler(
     if (saved_cs & 3) != 3 {
         return Ok(false);
     }
+    // [HITO2] Fuera del rango de pila el código no puede redirigir la señal:
+    // con la pila del núcleo (CS de Ring 0) eso lo decide la comprobación de
+    // abajo, y la pila de usuario todavía no se ha tocado, así que no hay nada
+    // que reparar. Aquí SÍ hay que hacerlo: si la interrupción llegó justo
+    // cuando la aplicación escribía bajo el puntero de pila (un `push`, el
+    // marco de `pthread_join`, el `alloca` de `glibc`), el valor guardado apunta
+    // unas decenas de bytes por debajo de la última página mapeada. Linux mapea
+    // esa página y entrega la señal; rechazarla con EFAULT mata al proceso con
+    // la señal por defecto — que es justo lo que le pasaba a CMake: `sigaction`
+    // devolvía EFAULT=14 y después moría con SIGCHLD (código 145 = 128 + 17).
     if saved_rsp < 0x1000 || saved_rsp >= USER_STACK_TOP as u64 {
         return Err(-14); // -EFAULT
+    }
+    if !crate::mem::paging::is_user_range_writable(saved_rsp as usize, ZONA_ROJA as usize) {
+        // Una página por debajo del puntero: se materializa si de verdad es
+        // zona de pila (el asignador perezoso ya se niega fuera de ella).
+        let pagina = (saved_rsp as usize & !0xFFF).saturating_sub(0x1000);
+        if !crate::mem::paging::is_user_range_writable(pagina, 8) {
+            return Err(-14);
+        }
+
     }
 
     // Distribución del bloque en el stack de usuario:
@@ -754,11 +773,12 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
             // Contexto de kernel: la señal queda pendiente y se reintenta al
             // volver a Ring 3.
             Ok(false) => return action_taken,
-            Err(_) => {
+            Err(e) => {
                 // Stack de usuario inutilizable -> terminación controlada
                 let pid = current_process_pid();
                 consume_signal(sig);
                 stat_bump(2);
+                let _ = e; // el error ya no se registra: no cabe en la ranura
                 if pid != 0 {
                     terminate_current(sig, pid);
                 }

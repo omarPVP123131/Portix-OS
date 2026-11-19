@@ -223,7 +223,7 @@ def main():
             print("[MINI-OK]" if "hilos y condvar OK" in t else "[MINI-FALLO]", flush=True)
 
         # ── 2a. Qt6 (sólo si se pide): imprescindible ANTES del proyecto Qt6 ──
-        if a.qt:
+        if a.qt and not a.sin_sdk:
             idx = r.get_log_len()
             t0 = time.monotonic()
             if not esperar_deb_add(r, "run pkg deb-add qt6-base-dev qt6-base-dev-tools",

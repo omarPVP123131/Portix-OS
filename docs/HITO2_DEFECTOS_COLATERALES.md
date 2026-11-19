@@ -54,3 +54,24 @@ antes. Se comprobó dos veces.
 Un proceso abandonado impide arrancar la siguiente pasada
 (`Could not set up host forwarding rule`). Antes de lanzar una sonda hay que
 comprobar que no queda ningún `qemu-system` ni `diag_cmake_autogen.py`.
+
+## 7. La descarga de un .deb grande se atasca en TCP dentro del invitado
+
+Con el SDK completo, `pkg deb-add qt6-base-dev ...` se queda sin avanzar tras
+decenas de MB: el registro del invitado termina en
+
+```
+[TCP-OOO] hueco de 38880 bytes: segmento fuera de orden guardado ...
+[TCP-SACK] hueco cerrado: 1440 bytes fusionados desde la cola fuera de orden
+```
+
+y no vuelve a pedir nada (la traza del buzón del socket,
+`/home/user/diag_http_socket.log`, confirma que el anfitrión ya entregó el
+fichero pedido y que no hay otra petición en curso). Es decir: no es el búfer del
+socket, es la pila TCP del invitado la que deja de cerrar el hueco.
+
+No bloquea el diagnóstico del cuelgue de CMake —la configuración ya se completó
+una vez con Qt6 y llegó al paso que importa—, pero sí impide repetir la
+instalación completa sin caché. Mitigación actual: `build/cache-pkgs` guarda los
+`.deb` ya descargados, y las pruebas que no necesitan Qt6 se hacen con el
+proyecto mínimo.

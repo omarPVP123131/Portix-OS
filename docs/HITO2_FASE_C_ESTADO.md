@@ -96,11 +96,30 @@ rechazar el marco se materializa la página de pila que queda por debajo de
 `RSP`; sólo si esa página tampoco es escribible se devuelve `-EFAULT`. Núcleo
 recompilado: 6,694 sectores (margen 1,432 B).
 
+## Verificación del arreglo (2026-11-19 20:54): **en verde dentro de Portix**
+
+Prueba dirigida `sig_test` (estática, servida por HTTP), ejecutada en el
+invitado con el núcleo `a90ee81`. Evidencia:
+`docs/evidencias/hito2-fase-c/sig_test_2026-11-19.{log,serial.log}`.
+
+```
+[SIGT] sigaction(SIGCHLD) ok            <- antes devolvía EFAULT (14)
+[SIGT] hijos recogidos=8 manejador=8    <- 8 SIGCHLD entregados al manejador
+[SIGT] SIGUSR1 entregada=1
+[SIGT] SIG_DFL ok rc=7
+[SIGT] TODO OK
+```
+
+El manejador se instala con 8 KiB de `alloca`, es decir, con el puntero de pila
+pegado al límite de la página: la ventana exacta que antes mataba al proceso.
+
 ## Siguiente paso inmediato
 
-1. **Fase 3**: reproducir `cmake -E cmake_autogen` con los parches puestos
-   (`scripts/diag/diag_step.sh`). Requiere la imagen con el SDK del ecosistema
-   (`pkg deb-add`, ~15-30 min) o bien un `--reuse` de una imagen ya preparada.
+1. **Fase 3 (en curso)**: repetir la configuración de CMake/Qt6 completa con el
+   núcleo `a90ee81` y llegar al paso 1 de Ninja (`cmake -E cmake_autogen`).
+   Bloqueo actual: la descarga de paquetes grandes se atasca en TCP dentro del
+   invitado (ver `HITO2_DEFECTOS_COLATERALES.md`, punto 7); los paquetes ya
+   cacheados en `build/cache-pkgs` evitan repetir lo descargado.
 2. Si el paso 1 de Ninja se cuelga todavía: capturar con QMP los futexes de los
    hilos, la palabra y `DESPERTARES`, y mirar los nuevos diagnósticos
    `[TLB-ICR-FAIL]`/`[TLB-ACK-FAIL]` y `destrabar_sin_plazo`.

@@ -33,6 +33,17 @@ FICHEROS = ["cmake-qt6/CMakeLists.txt", "cmake-qt6/main.cpp",
             "cmake-qt6/studio_window.cpp"]
 
 
+def resumen_pkg(texto):
+    """Extrae de la salida de `pkg deb-add` cuántos paquetes se encolaron, cuántos
+    se despacharon y cuáles fallaron. Sirve para no volver a esperar a ciegas."""
+    import re as _re
+    cola = len(_re.findall(r"^\[PKG\] (?:plan|encolad|dep)", texto, _re.M))
+    ok = len(_re.findall(r"^\[DEB-T\]", texto, _re.M))
+    fallos = _re.findall(r"\[DEB-FAIL\][^\n]*", texto)
+    hechos = _re.findall(r"\[DEB\] ([^:\n]+): Size OK", texto)
+    return {"cola": cola, "despachados": ok, "hechos": len(hechos), "fallos": fallos[:5]}
+
+
 def run_espera(r, comando, timeout):
     idx = r.get_log_len()
     t0 = time.monotonic()
@@ -55,6 +66,8 @@ def main():
                     help="volcado periodico del serial, para seguir el progreso")
     ap.add_argument("--qt", action="store_true",
                     help="instala tambien qt6-base-dev (el CMakeLists lo necesita)")
+    ap.add_argument("--solo-autogen", action="store_true",
+                    help="la imagen ya trae el SDK: salta `pkg deb-add` y va al paso 1")
     ap.add_argument("--log", default="/home/user/diag_cmake_autogen.log")
     a = ap.parse_args()
 
@@ -89,13 +102,17 @@ def main():
             time.sleep(0.5)
             print("[INFO] cache de paquetes del anfitrion activada", flush=True)
 
-        # 1. SDK mínimo: cmake, ninja y g++.
-        if not esperar_deb_add(r, "run pkg deb-add cmake ninja-build g++-14",
-                               "cmake + ninja + g++-14", 2400.0):
+        # 1. SDK mínimo: cmake, ninja y g++. Con --solo-autogen se da por hecho.
+        if not a.solo_autogen and not esperar_deb_add(
+                r, "run pkg deb-add cmake ninja-build g++-14",
+                "cmake + ninja + g++-14", 2400.0):
             return 2
         if a.qt:
+            idx_qt = r.get_log_len()
             if not esperar_deb_add(r, "run pkg deb-add qt6-base-dev qt6-base-dev-tools",
                                    "Qt6 base + tools", 2400.0):
+                with r.log_lock:
+                    print("[QT-DIAG]", resumen_pkg(r.log[idx_qt:]), flush=True)
                 return 2
         fin, t, _ = run_espera(r, "run /bin/ls -l /usr/bin/cmake /usr/bin/ninja "
                                   "/usr/bin/x86_64-linux-gnu-g++-14", 60)

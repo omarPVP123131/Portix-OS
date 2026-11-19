@@ -34,9 +34,10 @@ def main():
         if f.endswith((".sh", ".c")):
             shutil.copy(os.path.join(DIAG, f), os.path.join(paquetes, f))
     binario = os.path.join(paquetes, "pth_test")
+    if a.guion == "sig":
+        binario = os.path.join(paquetes, "sig_test")
     if not os.path.exists(binario):
-        raise SystemExit("falta build/packages/pth_test: compilar antes con "
-                         "gcc -static -O1 -pthread -o build/packages/pth_test scripts/diag/pth_test.c")
+        raise SystemExit(f"falta {binario}: compilar antes los binarios estaticos de scripts/diag (ver README)")
 
     r = PortixHeadlessRunner(a.img, verbose=False, silicon=True, conservar=True)
     parar = threading.Event()

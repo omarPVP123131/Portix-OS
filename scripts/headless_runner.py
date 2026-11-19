@@ -169,6 +169,15 @@ class PortixHeadlessRunner:
             def do_GET(self):
                 if not self.path.startswith("/cache?u="):
                     return super().do_GET()
+                # [HITO2 diag] Traza del camino TCP: un fichero grande que no
+                # termina deja de dar señales, y sin esto no se sabe si el
+                # anfitrion sigue enviando, si el invitado dejo de leer o si el
+                # buzon del socket (unix stream) se lleno y el invitado no lo
+                # vacia. Se registra cada tramo enviado y cada espera.
+                try:
+                    _traza = open("/home/user/diag_http_socket.log", "a", buffering=1)
+                except OSError:
+                    _traza = None
                 import urllib.request, urllib.parse, hashlib
                 url = urllib.parse.unquote(self.path[len("/cache?u="):])
                 if not (url.startswith("https://") or url.startswith("http://")) or not url.rsplit("/", 1)[-1].endswith((".apk", ".deb")):
@@ -188,11 +197,22 @@ class PortixHeadlessRunner:
                         except OSError: pass
                         self.send_error(502, f"espejo: {e}"); return
                 with open(ruta, "rb") as f: datos = f.read()
+                if _traza:
+                    import time as _t
+                    _traza.write(f"{_t.strftime('%H:%M:%S')} GET {url.rsplit('/',1)[-1]} {len(datos)} B\n")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/octet-stream")
                 self.send_header("Content-Length", str(len(datos)))
                 self.end_headers()
-                self.wfile.write(datos)
+                try:
+                    self.wfile.write(datos)
+                    if _traza:
+                        import time as _t
+                        _traza.write(f"{_t.strftime('%H:%M:%S')} SENT {len(datos)} B\n")
+                except Exception as _e:
+                    if _traza:
+                        _traza.write(f"ERROR enviando: {_e!r}\n")
+                    raise
         try:
             socketserver.TCPServer.allow_reuse_address = True
             # Doble pila: slirp entrega las conexiones IPv6 del invitado (fec0::2) a ::1 del host

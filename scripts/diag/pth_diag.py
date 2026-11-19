@@ -65,15 +65,16 @@ def main():
             cmds = ["run curl -o /tmp/sig_test http://10.0.2.2:8000/sig_test",
                     "run /bin/chmod 755 /tmp/sig_test",
                     "run /tmp/sig_test"]
-            for cmd in cmds[-1:]:
+            for cmd in cmds:
                 idx = r.get_log_len()
                 r.send_command(cmd)
                 fin, _ = r.wait_for_pattern("[RUN] de vuelta en la consola",
                                             start_idx=idx, timeout=a.timeout)
                 with r.log_lock:
                     t = r.log[idx:]
+                print("CMD:", cmd, "fin:", fin, flush=True)
                 for l in t.splitlines():
-                    if "[SIGT]" in l:
+                    if "[SIGT]" in l or "SIG-PILA" in l or "SIG-DIAG" in l:
                         print("  ", l.strip()[:200], flush=True)
             return
         # El binario va compilado estatico desde el anfitrion (no hace falta SDK).

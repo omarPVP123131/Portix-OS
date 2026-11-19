@@ -48,6 +48,11 @@ def main():
     ap.add_argument("--img", default="/var/tmp/portix_sdk.img")
     ap.add_argument("--timeout-configure", type=float, default=900.0)
     ap.add_argument("--timeout-autogen", type=float, default=600.0)
+    ap.add_argument("--cache-local", action="store_true",
+                    help="usa la cache de paquetes del anfitrion (GET /cache?u=): evita "
+                         "bajar los .deb por slirp en cada pasada")
+    ap.add_argument("--live", default="/home/user/diag_f3_live.log",
+                    help="volcado periodico del serial, para seguir el progreso")
     ap.add_argument("--qt", action="store_true",
                     help="instala tambien qt6-base-dev (el CMakeLists lo necesita)")
     ap.add_argument("--log", default="/home/user/diag_cmake_autogen.log")
@@ -62,6 +67,27 @@ def main():
         print("boot PID1:", ok, flush=True)
         if not ok:
             return 2
+
+        # Volcado periódico: el serial completo sólo se escribe al terminar, así
+        # que sin esto no hay forma de seguir un `pkg deb-add` de 10 minutos.
+        parar = threading.Event()
+
+        def volcador():
+            while not parar.wait(10):
+                try:
+                    with r.log_lock:
+                        datos = r.log
+                    with open(a.live, "w", encoding="utf-8", errors="replace") as fh:
+                        fh.write(datos)
+                except Exception:
+                    pass
+
+        threading.Thread(target=volcador, daemon=True).start()
+
+        if a.cache_local:
+            r.send_command("write /etc/pkg/cache-local http://10.0.2.2:8000/cache?u=")
+            time.sleep(0.5)
+            print("[INFO] cache de paquetes del anfitrion activada", flush=True)
 
         # 1. SDK mínimo: cmake, ninja y g++.
         if not esperar_deb_add(r, "run pkg deb-add cmake ninja-build g++-14",
@@ -115,6 +141,10 @@ def main():
             print(t[-1200:], flush=True)
             print(f"[AUTOGEN {i} OK]", flush=True)
     finally:
+        try:
+            parar.set()  # noqa: F821  (sólo existe si se llegó a arrancar QEMU)
+        except Exception:
+            pass
         try:
             if r is not None:
                 with r.log_lock:

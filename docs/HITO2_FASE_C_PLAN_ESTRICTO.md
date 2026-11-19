@@ -75,6 +75,27 @@ Reaplicados sobre `999667f`, cada uno en su commit, verificando que compila:
 - `python3 scripts/headless_runner.py --img <imagen>` (suite completa).
 - Registrar PASS/FAIL por prueba; ninguna certificación sin verde real.
 
+## Lo aprendido en esta ejecución (2026-11-19, segunda reanudación)
+
+Reglas nuevas, ganadas a base de perder tiempo:
+
+1. **Nunca matar QEMU.** Matarlo mientras el invitado escribe deja la imagen
+   incoherente y ya no arranca. La sonda atiende `SIGUSR1` y cierra con
+   `close()`; dentro del invitado se hace `sync` antes.
+2. **Una sola sesión por diagnóstico.** Instalar el SDK, configurar y ejecutar
+   deben ir en la misma pasada: la copia de trabajo vive en `build/dist/pruebas/run`
+   y se borra al cerrar; lo que se instala no sobrevive a un `pkill`.
+3. **El puerto 18443 no se libera** si queda un proceso abandonado: comprobar
+   `pgrep -af "qemu-system|diag_"` antes de lanzar.
+4. **Nada de `-p` con el `mkdir` del invitado**: crea un directorio llamado `-p`.
+5. **`/tmp` del invitado no admite `mkdir`**: los proyectos van en `/root`.
+6. **Binarios de prueba estáticos desde el anfitrión**, servidos por HTTP: evita
+   instalar un compilador para diagnosticar.
+7. **La ranura manda**: cada `write_str` de diagnóstico cuesta ~48 B de ranura;
+   antes de añadir trazas, comprobar el margen (hoy 1,432 B).
+8. **Bundle y Drive después de cada commit** (el sandbox se reinició dos veces
+   en esta sesión; el repositorio se recuperó porque todo estaba commiteado).
+
 ## Estado de artefactos
 
 | Artefacto | Dónde vive | Se versiona |

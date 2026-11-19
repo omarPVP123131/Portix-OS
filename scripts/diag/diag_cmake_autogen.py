@@ -195,13 +195,19 @@ def main():
             print("[INFO] caché de paquetes del anfitrión activada", flush=True)
 
         # ── 1. SDK mínimo ────────────────────────────────────────────────
-        idx = r.get_log_len()
         t0 = time.monotonic()
-        if not esperar_deb_add(r, "run pkg deb-add cmake ninja-build g++-14",
-                               "cmake + ninja + g++-14", a.timeout_sdk):
-            with r.log_lock:
-                print("[SDK-DIAG]", resumen_pkg(r.log[idx:]), flush=True)
-            return 2
+        if a.sin_sdk:
+            # La imagen trae el SDK inyectado en la ext2 (scripts/diag/inyectar_sdk.py):
+            # no se descarga nada y la pasada baja de ~25 min a ~2 min.
+            _, t, _ = run_espera(r, "run /usr/bin/cmake --version", 120)
+            print(f"[SDK] inyectado, cmake responde: {'version' in t.lower()}", flush=True)
+        else:
+            idx = r.get_log_len()
+            if not esperar_deb_add(r, "run pkg deb-add cmake ninja-build g++-14",
+                                   "cmake + ninja + g++-14", a.timeout_sdk):
+                with r.log_lock:
+                    print("[SDK-DIAG]", resumen_pkg(r.log[idx:]), flush=True)
+                return 2
         print(f"[SDK] listo en {time.monotonic() - t0:.0f}s", flush=True)
 
         # ── 2. Proyecto mínimo con hilos (independiente de Qt6) ──────────

@@ -5083,6 +5083,13 @@ fn sys_waitpid(target_pid: i64, status_ptr: usize, options: u32, current_rsp: u6
         return (0, 0);
     }
 
+    // [HITO2] Una senal entregable con manejador instalado (SIGCHLD de libuv, o
+    // cualquiera que la aplicacion haya puesto) rompe la espera con EINTR, como
+    // en Linux: el proceso vuelve a Ring 3, corre su manejador, recolecta al
+    // hijo y llama otra vez. Antes se dormia aqui y el SIGCHLD no lo sacaba
+    // (solo despertaba a quien estaba en `sig_suspend`), de modo que
+    // `cmake -E cmake_autogen` se quedaba esperando a un hijo ya muerto.
+    if process::signals::senal_interrumpe() { return (-4, 0); }
     if let Some(cur) = process::current_process() {
         cur.state = process::ProcessState::Blocked;
     }

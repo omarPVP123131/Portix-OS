@@ -56,6 +56,17 @@ pub enum Espera {
     Bloquear { plazo: u64 },
 }
 
+/// [HITO2] Relee la palabra del futex con la tabla ya bloqueada. Sólo se toca
+/// memoria de usuario si el espacio de direcciones de `cr3` es el que está
+/// activo en esta CPU (que es el caso normal: la syscall corre en el contexto
+/// del proceso que llama). Si no lo es, no se inventa un veredicto: se devuelve
+/// `None` y vale la lectura previa del llamador.
+fn releer_palabra(cr3: u64, uaddr: usize) -> Option<u32> {
+    if crate::mem::paging::read_cr3() != cr3 { return None; }
+    let mut v = [0u8; 4];
+    crate::mem::paging::copy_from_user(&mut v, uaddr, 4).ok().map(|_| u32::from_ne_bytes(v))
+}
+
 /// Primera fase de `FUTEX_WAIT`: inscribe (o resuelve) al proceso actual.
 /// `valor_actual` es lo que hay en `*uaddr` ahora mismo (lo lee el llamador
 /// con `copy_from_user`).
@@ -85,8 +96,17 @@ pub fn preparar_espera(pid: u64, cr3: u64, uaddr: usize, val: u32, valor_actual:
         }
         return Espera::Bloquear { plazo: e.plazo };
     }
-    if valor_actual != val {
-        return Espera::Inmediato(-11); // -EAGAIN
+    // [HITO2] Relectura BAJO EL CERROJO. La primera lectura la hizo el llamador
+    // con `copy_from_user` antes de entrar aquí, y entre esa lectura y el
+    // registro en la tabla cabía un `FUTEX_WAKE`: quien despertaba no veía
+    // ninguna entrada, devolvía 0 (nadie a quien despertar) y el que iba a
+    // dormir se inscribía justo después y dormía para siempre. Es el despertar
+    // perdido clásico, y aquí se cierra igual que en el núcleo de Linux: el
+    // valor se comprueba de nuevo con el cerrojo de la tabla tomado.
+    if let Some(actual2) = releer_palabra(cr3, uaddr) {
+        if actual2 != val {
+            return Espera::Inmediato(-11); // -EAGAIN
+        }
     }
     if plazo != 0 && ahora >= plazo {
         return Espera::Inmediato(-110);

@@ -70,6 +70,24 @@ y no vuelve a pedir nada (la traza del buzón del socket,
 fichero pedido y que no hay otra petición en curso). Es decir: no es el búfer del
 socket, es la pila TCP del invitado la que deja de cerrar el hueco.
 
+Lo que ya se descartó (medido, no supuesto):
+
+- **No es el búfer del socket del anfitrión**: la traza
+  (`docs/evidencias/hito2-fase-c/tcp_atasco_buzon_2026-11-19.log`) muestra que el
+  fichero pedido se entregó completo y que no queda ninguna petición en vuelo.
+- **No es un corte de la conexión**: el invitado no imprime
+  `[TCP] conexion abortada` ni `[TCP] datos retransmitidos por RTO` durante los
+  20+ minutos de silencio. Con datos sin confirmar, el temporizador de
+  retransmisión (`tcp_timer`, invocado desde `net::poll()`) debería dispararse:
+  si no lo hace, o no queda nada pendiente de confirmar —y el atasco está en el
+  consumidor— o `net::poll()` ha dejado de ejecutarse en ese camino.
+- **No es el disco**: el `pkg` anterior en la misma sesión terminó y sincronizó.
+
+Experimento siguiente (barato y decisivo): tras un atasco, lanzar un segundo
+`pkg deb-add` corto en la MISMA sesión. Si la descarga nueva funciona, el estado
+roto es por conexión (cola de retransmisión o ranura de conexión sin liberar); si
+tampoco arranca, el atasco es de la pila de red completa.
+
 No bloquea el diagnóstico del cuelgue de CMake —la configuración ya se completó
 una vez con Qt6 y llegó al paso que importa—, pero sí impide repetir la
 instalación completa sin caché. Mitigación actual: `build/cache-pkgs` guarda los

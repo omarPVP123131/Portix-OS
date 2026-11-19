@@ -66,6 +66,36 @@ Conclusión de la Fase 2: **el núcleo mantiene hilos, futexes, condvars y
 AUTOMOC. El cuelgue no es "los hilos no funcionan"; hace falta reproducir la
 secuencia real de CMake.
 
+## Causa raíz encontrada (2026-11-19 10:30, Fase 3)
+
+Con el SDK completo y Qt6 instalados, la configuración de CMake para Qt6 llegó
+hasta `-- Performing Test CMAKE_HAVE_LIBC_PTHREAD` y ahí **el proceso principal
+de CMake murió con código 145**, que es 128 + 17: terminado por **SIGCHLD**. La
+línea previa lo explica:
+
+```
+[SIG-DIAG] setup_user_handler Err=14 sig=17 PID=252
+PROC: exit PID=252 name='/usr/bin/cmake' code=145
+```
+
+`Err=14` es **EFAULT**: al entregar la señal, el núcleo comprobaba que el puntero
+de pila guardado en el marco de interrupción estuviera por encima de la zona
+roja. Cuando la interrupción llega mientras la aplicación escribe bajo `RSP`
+—un `push`, el marco de `pthread_join`, el `alloca` de glibc— ese valor cae unas
+decenas de bytes por debajo de la última página mapeada, la comprobación falla y
+el núcleo terminaba el proceso con la acción por defecto de la señal. Linux
+mapea esa página y entrega la señal; Portix no lo hacía.
+
+Consecuencia observable: cualquier `sigaction(SIGCHLD, …)` intermitentemente
+devolvía `EFAULT` y el proceso moría al recibir el SIGCHLD de un hijo que
+terminaba (los `uname`/`ninja` que CMake lanza durante la detección de pthread).
+Es exactamente el patrón del cuelgue/muerte de `cmake -E cmake_autogen`.
+
+**Arreglo** (`kernel/src/process/signals.rs`, commit `d1a84e6`): antes de
+rechazar el marco se materializa la página de pila que queda por debajo de
+`RSP`; sólo si esa página tampoco es escribible se devuelve `-EFAULT`. Núcleo
+recompilado: 6,694 sectores (margen 1,432 B).
+
 ## Siguiente paso inmediato
 
 1. **Fase 3**: reproducir `cmake -E cmake_autogen` con los parches puestos

@@ -93,3 +93,36 @@ una vez con Qt6 y llegó al paso que importa—, pero sí impide repetir la
 instalación completa sin caché. Mitigación actual: `build/cache-pkgs` guarda los
 `.deb` ya descargados, y las pruebas que no necesitan Qt6 se hacen con el
 proyecto mínimo.
+
+## 8. `moc`/AUTOMOC: `moc_predefs.h` se pide como `SRC:/build/...` (ruta incompleta)
+
+Con Qt6 ya instalado y AUTOMOC disparado, el primer paso del autogen falla:
+
+```
+#d<built-in>: fatal error: when writing output to : Resource temporarily unavailable
+The content generation command for "SRC:/build/miniqt_autogen/moc_predefs.h" failed.
+```
+
+La ruta que CMake pide es `/build/miniqt_autogen/moc_predefs.h`, no
+`/root/miniqt/build/...`: se ha perdido el prefijo. `SRC:` es la marca de CMake
+para rutas relativas a la fuente, así que alguna utilidad del SDK está
+devolviendo una ruta relativa/incompleta (sospechosos: `getcwd`, `realpath` o el
+`pwd` de `sh` cuando el camino es largo). Hay que reproducirlo aislado:
+
+```
+run /bin/sh -c 'pwd'          # ¿devuelve la ruta completa?
+run /usr/bin/realpath .       # ¿idem?
+```
+
+## 9. Ficheros que `curl` escribe y CMake no ve
+
+`curl` informa «Archivo descargado guardado exitosamente en
+'/root/miniqt/ventana.cpp' (89 bytes)» y, en la misma sesión, `cmake` responde
+`Cannot find source file: ventana.cpp` al configurar ese mismo directorio. Con
+los ficheros inyectados desde el anfitrión en la ext2 el build funciona, así que
+el sospechoso es la coherencia lectura-tras-escritura del VFS (caché de
+directorio o `stat` posterior a `open(O_CREAT)`).
+
+No se ha podido aislar todavía porque la sonda no imprime el resultado de `ls`
+en ese directorio; siguiente paso: `run /bin/ls -l /root/miniqt` justo después
+del `curl`, en la misma sesión.

@@ -253,7 +253,8 @@ def main():
             t0 = time.monotonic()
             fin, t, dt = run_espera(
                 r, "run /usr/bin/cmake -S /root/miniqt -B /root/miniqt/build -G Ninja "
-                   "-DCMAKE_BUILD_TYPE=Release", a.timeout_configure)
+                   "-DCMAKE_BUILD_TYPE=Release "
+                   "-DCMAKE_PREFIX_PATH=/usr/lib/x86_64-linux-gnu/cmake", a.timeout_configure)
             print(f"[MINIQT-CONFIGURE] fin={fin} dt={dt:.0f}s", flush=True)
             for l in lineas_error(t):
                 print("   !", l, flush=True)

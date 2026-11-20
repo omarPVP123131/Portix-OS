@@ -73,9 +73,31 @@ def descomprimir_debs(staging):
 
 
 def copiar_arbol(origen, destino):
-    """Copia sin sobrescribir enlaces simbólicos existentes ni seguir los que
-    apunten fuera; `dirs_exist_ok` para fusionar con la raíz de la imagen."""
-    shutil.copytree(origen, destino, symlinks=True, dirs_exist_ok=True)
+    """Fusiona `origen` en `destino` respetando los puentes de merged-/usr.
+
+    `shutil.copytree(dirs_exist_ok=True)` falla si el destino es un enlace
+    simbólico (los puentes `lib/x86_64-linux-gnu -> ../usr/lib/...` que crea
+    `marcar_usr_merged`), así que el recorrido se hace a mano y cualquier ruta
+    que ya sea un enlace se deja como está.
+    """
+    os.makedirs(destino, exist_ok=True)
+    for nombre in os.listdir(origen):
+        src = os.path.join(origen, nombre)
+        dst = os.path.join(destino, nombre)
+        if os.path.islink(dst):
+            continue  # puente ya tendido: no se pisa
+        if os.path.isdir(src) and not os.path.islink(src):
+            copiar_arbol(src, dst)
+        elif os.path.isdir(src) and os.path.islink(src):
+            if not os.path.lexists(dst):
+                os.symlink(os.readlink(src), dst)
+        else:
+            if os.path.lexists(dst) and os.path.isdir(dst):
+                continue
+            try:
+                shutil.copy2(src, dst, follow_symlinks=False)
+            except OSError as e:
+                print(f"[SDK] aviso: no se pudo copiar {src}: {e}")
 
 
 def marcar_usr_merged(staging):
@@ -107,6 +129,23 @@ def marcar_usr_merged(staging):
                 os.unlink(completo)
         os.symlink(destino, completo)
         print(f"[SDK] puente {ruta} -> {destino}")
+
+
+def tender_alternativas(staging):
+    """Nombres genéricos que en Debian crea `update-alternatives` y que los
+    paquetes NO traen: `gcc`, `g++`, `cc`, `c++`. Sin ellos, CMake no encuentra
+    compilador cuando no se le pasa un toolchain con rutas absolutas (el
+    proyecto del ecosistema sí lo pasa, por eso funcionaba)."""
+    binarios = os.path.join(staging, "usr", "bin")
+    pares = [("gcc", "x86_64-linux-gnu-gcc-14"), ("g++", "x86_64-linux-gnu-g++-14"),
+             ("cc", "gcc"), ("c++", "g++")]
+    for nombre, destino in pares:
+        ruta = os.path.join(binarios, nombre)
+        if os.path.lexists(ruta):
+            continue
+        if os.path.exists(os.path.join(binarios, destino)):
+            os.symlink(destino, ruta)
+            print(f"[SDK] alternativa {nombre} -> {destino}")
 
 
 def regenerar_ext2(staging, destino_img):
@@ -159,6 +198,7 @@ def main():
     if not a.solo_ficheros:
         sdk = descomprimir_debs(os.path.join(BUILD, ".sdk-staging"))
         marcar_usr_merged(sdk)
+        tender_alternativas(sdk)
         for nombre in os.listdir(sdk):
             copiar_arbol(os.path.join(sdk, nombre), os.path.join(staging, nombre))
         print(f"[SDK] copiado a {staging} "

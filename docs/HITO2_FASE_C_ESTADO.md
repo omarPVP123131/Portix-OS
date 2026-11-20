@@ -1,6 +1,6 @@
 # Hito 2 / Fase C — Estado
 
-Última actualización: 2026-11-19 23:30 (America/Mexico_City).
+Última actualización: 2026-11-20 01:10 (America/Mexico_City).
 Rama: `hito2-ecosistema-reintegracion`.
 
 ## Qué se perdió y qué se recuperó
@@ -149,9 +149,65 @@ descargando el SDK** (última petición servida `libarchive13t64` y 21 minutos s
 un byte más; traza en `docs/evidencias/hito2-fase-c/tcp_atasco_buzon_2026-11-19.log`).
 Es el defecto 7, y es lo único que impide hoy cerrar la Fase 3.
 
-## Qué sigue, en orden (a 2026-11-19 23:30)
+## AVANCE GRANDE (2026-11-20 01:00): el cuelgue de CMake está resuelto
 
-### 1. Desatascar la red del invitado (defecto 7) — bloquea todo lo demás
+Dos arreglos nuevos en el núcleo, y el bucle de diagnóstico pasa de ~25 min a
+~3 min:
+
+| Commit | Qué |
+|---|---|
+| `b7c11ec` | el marco de señal se escribe **materializando la pila** bajo `RSP` (`preparar_rango_de_pila`) |
+| (siguiente) | si esa zona es un **hueco**, se extiende con `crecer_pila` (la misma ruta que el #PF) |
+
+Con eso, en el invitado:
+
+```
+[CONFIGURE] fin=True dt=126s          <- cmake termina con code=0
+-- Generating done (1.1s)
+-- Build files have been written to: /tmp/eco-build/qt6
+[BUILD] fin=True dt=28s               <- ninja -v
+[1/2] /usr/bin/x86_64-linux-gnu-g++-14 ... -c main.cpp      (compila)
+[2/2] ... -o mini                                            (enlaza)
+PROC: exit PID=80 name='/usr/bin/ninja' code=0
+```
+
+Evidencia: `docs/evidencias/hito2-fase-c/build_completo_2026-11-20.{log,serial.log}`.
+
+**Cómo se ganó la velocidad**: `scripts/diag/inyectar_sdk.py` descomprime los 236
+`.deb` de `build/cache-pkgs` (191 MB) y los mete en la raíz ext2 de la imagen en
+**13 segundos**, con los puentes de merged-/usr (`lib64`,
+`lib/x86_64-linux-gnu`) y las `update-alternatives` que Debian crea y los
+paquetes no traen (`gcc`, `g++`, `cc`, `c++`). El invitado arranca con el SDK
+dentro: sin descargas, sin el atasco TCP del defecto 7.
+
+### Lo que queda del AUTOMOC
+
+El AUTOMOC ya **se ejecuta** (Qt6 encontrado, `Q_OBJECT` detectado, `moc` corre
+con `code=0`), pero falla al escribir su salida:
+
+```
+#d<built-in>: fatal error: when writing output to : Resource temporarily unavailable
+The content generation command for "SRC:/build/miniqt_autogen/moc_predefs.h" failed.
+```
+
+Dos defectos de usuario que hay que mirar antes de seguir:
+
+1. **La ruta del prefijo se pierde**: `moc_predefs.h` aparece como
+   `SRC:/build/...` en vez de `/root/miniqt/build/...` (se perdió `root/miniqt`).
+   Apunta a que `getcwd()`/`realpath` de alguna utilidad devuelve una ruta
+   incompleta cuando el directorio es largo.
+2. **El invitado no ve ficheros que `curl` dice haber escrito**: `curl` informa
+   «guardado exitosamente en /root/miniqt/ventana.cpp» y CMake responde
+   `Cannot find source file: ventana.cpp` sobre ese mismo directorio. Con los
+   ficheros inyectados desde el anfitrión (misma raíz ext2) el problema
+   desaparece, así que el sospechoso es la **sincronización escritura→lectura**
+   del VFS (¿caché de directorio? ¿`open` con O_CREAT y `stat` posterior?).
+
+## Qué sigue, en orden (a 2026-11-20 01:10)
+
+### 1. ~~Desatascar la red del invitado~~ — RESUELTO por la vía del SDK inyectado
+La red sigue teniendo el defecto 7, pero ya no bloquea: el SDK viaja en la imagen.
+Queda para más adelante como defecto propio.
 La descarga de `.deb` grandes se detiene sin error a mitad. Sin esto, cada
 repeticion cuesta 25+ minutos y no llega al punto de interes. Orden de intentos,
 del mas barato al mas caro:

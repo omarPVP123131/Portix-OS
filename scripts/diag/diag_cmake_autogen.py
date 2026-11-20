@@ -112,13 +112,32 @@ def codigo_proceso(texto, nombre):
     return int(hallados[-1]) if hallados else None
 
 
+def conteo_salidas_ok(texto, nombre):
+    """Cuántas veces el proceso `nombre` terminó con código 0 en el texto."""
+    patron = r"PROC: exit PID=\d+ name='" + re.escape(nombre) + r"' code=0\b"
+    return len(re.findall(patron, texto))
+
+
 def evidencias_miniqt(texto):
-    """No confundir 'moc' en una ruta/error con el proceso moc real."""
+    """Evidencias del build final de miniqt, sin falsos positivos.
+
+    No confundir 'moc' en una ruta/error con el proceso moc real, y no dar por
+    compilado/enlazado algo que sólo aparece en el configure: `texto` debe ser
+    el segmento de la invocación final de Ninja.
+    """
     moc_ok = codigo_proceso(texto, "/usr/lib/qt6/libexec/moc") == 0
-    # En Ninja -v el último comando de enlace muestra el objetivo -o miniqt.
-    enlace = bool(re.search(r"(?m)^\s*\[\d+/\d+\][^\n]*\s-o\s+(?:\S*/)?miniqt(?:\s|$)", texto))
+    # Compilación explícita: líneas de Ninja -v para main.cpp y ventana.cpp, o
+    # al menos tres invocaciones de /usr/bin/c++ con código 0 (main, ventana y
+    # mocs_compilation). El enlace es la cuarta invocación de c++.
+    compila_main = bool(re.search(r"/usr/bin/c\+\+[^\n]*main\.cpp", texto))
+    compila_ventana = bool(re.search(r"/usr/bin/c\+\+[^\n]*ventana\.cpp", texto))
+    cxx_ok = conteo_salidas_ok(texto, "/usr/bin/c++")
+    compilacion_ok = (compila_main and compila_ventana) or cxx_ok >= 3
+    # Enlace: comando con -o miniqt, o la cuarta invocación de c++ (el enlace).
+    enlace_cmd = bool(re.search(r"(?m)^\s*\[\d+/\d+\][^\n]*\s-o\s+(?:\S*/)?miniqt(?:\s|$)", texto))
+    enlace_ok = enlace_cmd or cxx_ok >= 4
     ninja_ok = codigo_proceso(texto, "/usr/bin/ninja") == 0
-    return moc_ok, enlace, ninja_ok
+    return moc_ok, compilacion_ok, enlace_ok, ninja_ok
 
 
 def resumen_pkg(texto):
@@ -158,6 +177,8 @@ def main():
     ap.add_argument("--solo-mini-qt", action="store_true",
                     help="termina tras mini-qt, con código 0 sólo si se ejecutan moc y el enlace")
     ap.add_argument("--pasos", type=int, default=6, help="comandos de Ninja a ejecutar")
+    ap.add_argument("--ninja-jobs", type=int, default=0,
+                    help="paralelismo de Ninja (0 = el que elija Ninja)")
     ap.add_argument("--timeout-sdk", type=float, default=3000.0)
     ap.add_argument("--timeout-qt", type=float, default=3600.0)
     ap.add_argument("--timeout-configure", type=float, default=900.0)
@@ -165,6 +186,7 @@ def main():
     ap.add_argument("--live", default="/home/user/diag_f3_live.log")
     ap.add_argument("--log", default="/home/user/diag_cmake_autogen.log")
     a = ap.parse_args()
+    sufijo_j = f" -j{a.ninja_jobs}" if a.ninja_jobs > 0 else ""
     if a.solo_mini_qt and not a.mini_qt:
         ap.error("--solo-mini-qt requiere --mini-qt")
 
@@ -244,7 +266,7 @@ def main():
                    "-DCMAKE_BUILD_TYPE=Release", a.timeout_configure)
             print(f"[MINI-CONFIGURE] fin={fin} dt={dt:.0f}s", flush=True)
             print(t[-600:], flush=True)
-            fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /root/mini/build", a.timeout_paso)
+            fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /root/mini/build" + sufijo_j, a.timeout_paso)
             print(f"[MINI-BUILD] fin={fin} dt={dt:.0f}s", flush=True)
             print(t[-800:], flush=True)
             fin, t, dt = run_espera(r, "run /root/mini/build/mini", 120)
@@ -271,27 +293,52 @@ def main():
                 run_espera(r, f"run curl -o /root/miniqt/{nombre} "
                               f"http://10.0.2.2:8000/{nombre}", 60)
             t0 = time.monotonic()
-            fin, t, dt = run_espera(
+            fin, t_config, dt = run_espera(
                 r, "run /usr/bin/cmake -S /root/miniqt -B /root/miniqt/build -G Ninja "
                    "-DCMAKE_BUILD_TYPE=Release -DCMAKE_AUTOGEN_VERBOSE=ON "
                    "-DCMAKE_PREFIX_PATH=/usr/lib/x86_64-linux-gnu/cmake", a.timeout_configure)
-            codigo_config = codigo_proceso(t, "/usr/bin/cmake")
+            codigo_config = codigo_proceso(t_config, "/usr/bin/cmake")
             config_ok = fin and codigo_config == 0
             print(f"[MINIQT-CONFIGURE] fin={fin} codigo={codigo_config} dt={dt:.0f}s", flush=True)
-            for l in lineas_error(t):
+            for l in lineas_error(t_config):
                 print("   !", l, flush=True)
             if not config_ok:
                 print("[MINIQT-AUTOMOC-FALLO] configure no comprobado", flush=True)
                 return 1
-            fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /root/miniqt/build "
-                                       "-v", a.timeout_paso)
+            fin, t_build, dt = run_espera(r, "run /usr/bin/ninja -C /root/miniqt/build"
+                                       + sufijo_j + " -v", a.timeout_paso)
             print(f"[MINIQT-BUILD] fin={fin} dt={dt:.0f}s", flush=True)
-            for l in t.splitlines():
+            for l in t_build.splitlines():
                 if any(k in l for k in ("moc", "Linking", "Building", "FAILED", "error", "-o miniqt")):
                     print("   >", l.strip()[:300], flush=True)
-            hubo_moc, hubo_link, ninja_ok = evidencias_miniqt(t)
-            miniqt_ok = fin and hubo_moc and hubo_link and ninja_ok
-            print(f"[MINIQT] moc={hubo_moc} enlace={hubo_link} ninja_rc0={ninja_ok}", flush=True)
+            moc_build, compilacion_ok, enlace_ok, ninja_ok = evidencias_miniqt(t_build)
+            # CMake ejecuta moc también en el generate del configure; se acepta
+            # en cualquiera de las dos fases, pero se registra dónde apareció.
+            moc_config = codigo_proceso(t_config, "/usr/lib/qt6/libexec/moc") == 0
+            moc_ok = moc_build or moc_config
+            # cmake_autogen (AUTOMOC) corre como hijo de Ninja en el build final.
+            autogen_ok = codigo_proceso(t_build, "/usr/bin/cmake") == 0
+            # Ejecutar el binario: sin el código generado por moc el enlace
+            # fallaría (metaobjeto indefinido), así que si corre y emite la
+            # señal, moc+compilación+enlace funcionaron en esta invocación.
+            binario_ok = False
+            codigo_run = None
+            if fin:
+                fin_run, t_run, dt_run = run_espera(
+                    r, "run /root/miniqt/build/miniqt -platform offscreen", 120)
+                codigo_run = codigo_proceso(t_run, "/root/miniqt/build/miniqt")
+                binario_ok = (fin_run and codigo_run == 0
+                              and "objeto con Q_OBJECT creado" in t_run)
+                print(f"[MINIQT-RUN] fin={fin_run} codigo={codigo_run} dt={dt_run:.0f}s", flush=True)
+                for l in t_run.splitlines():
+                    if "MINIQT" in l or "objeto" in l:
+                        print("   >", l.strip()[:300], flush=True)
+            enlace_ok = enlace_ok or binario_ok
+            miniqt_ok = (fin and ninja_ok and compilacion_ok and enlace_ok
+                         and moc_ok and binario_ok)
+            print(f"[MINIQT] moc_build={moc_build} moc_config={moc_config} "
+                  f"autogen={autogen_ok} compilacion={compilacion_ok} "
+                  f"enlace={enlace_ok} ninja_rc0={ninja_ok} binario={binario_ok}", flush=True)
             print("[MINIQT-AUTOMOC-OK]" if miniqt_ok else "[MINIQT-AUTOMOC-FALLO]", flush=True)
             print(f"[MINIQT] total {time.monotonic() - t0:.0f}s", flush=True)
             if a.solo_mini_qt:
@@ -316,7 +363,7 @@ def main():
         # objetivo de ninja), así que no se puede capturar `-t commands` a
         # fichero: se lanza `ninja -v` y se lee el orden real de construcción.
         t0 = time.monotonic()
-        fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /tmp/eco-build/qt6 -v",
+        fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /tmp/eco-build/qt6" + sufijo_j + " -v",
                                 a.timeout_paso)
         print(f"[BUILD] fin={fin} dt={dt:.0f}s", flush=True)
         for l in t.splitlines():

@@ -1,0 +1,217 @@
+[*] copia de la imagen sincronizada en el anfitrion: 0.0 s
+boot PID1: True
+[SDK] inyectado, cmake responde: True
+[SDK] listo en 4s
+    [T024-PAUSA] silencio=4.3s
+      canales: lecturas=116 bytes=28070 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=119 bytes=28534 sin_bytes=0.4s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=5.8s bytes_tras_reanudar=28587
+    [T024-PAUSA] silencio=4.3s
+      canales: lecturas=170 bytes=36663 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=171 bytes=36939 sin_bytes=0.0s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=5.8s bytes_tras_reanudar=36939
+    [T024-PAUSA] silencio=4.0s
+      canales: lecturas=171 bytes=36939 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=171 bytes=36939 sin_bytes=5.0s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=7.0s bytes_tras_reanudar=37133
+    [T024-PAUSA] silencio=4.0s
+      canales: lecturas=313 bytes=91347 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=313 bytes=91347 sin_bytes=5.0s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=7.5s bytes_tras_reanudar=91811
+    [T024-PAUSA] silencio=4.0s
+      canales: lecturas=558 bytes=149430 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=558 bytes=149430 sin_bytes=5.0s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=8.0s bytes_tras_reanudar=149894
+    [T024-PAUSA] silencio=4.0s
+      canales: lecturas=930 bytes=211123 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=930 bytes=211123 sin_bytes=5.0s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=9.0s bytes_tras_reanudar=211712
+[MINI-CONFIGURE] fin=True dt=97s
+0x0000555556201718 EC=0x0000000000000007 RIP=0x00005555558E4A9B PID=11 '/usr/bin/cmake' Page Fault resuelto exitosamente via Copy-On-Write
+[COW] #PF CR2=0x0000700000037A14 EC=0x0000000000000007 RIP=0x0000700000005BE0 PID=11 '/usr/bin/cmake' Page Fault resuelto exitosamente via Copy-On-Write
+[R3] SYS_EXIT called
+PROC: exit PID=11 name='/usr/bin/cmake' code=0 marcos_libres=101170/109782 pico=20270 respaldo_heap=0 liberados_ignorados=0
+  [OK] Proceso PID 11 finalizado
+[RUN] de vuelta en la consola: sincronizando ext2
+[RUN] ext2 sincronizado: prompt en camino
+
+root@portix:/home/user$ 
+
+    [T024-PAUSA] silencio=4.0s
+      canales: lecturas=1313 bytes=256336 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=1313 bytes=256336 sin_bytes=5.0s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=9.0s bytes_tras_reanudar=256952
+    [T024-PAUSA] silencio=4.0s
+      canales: lecturas=1319 bytes=257323 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=1319 bytes=257323 sin_bytes=5.1s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=5.6s bytes_tras_reanudar=257477
+[MINI-BUILD] fin=True dt=26s
+-On-Write
+[R3] SYS_EXIT called
+PROC: exit PID=69 name='/bin/sh' code=0 marcos_libres=106337/109782 pico=21534 respaldo_heap=0 liberados_ignorados=0
+[2/2] Linking CXX executable mini
+[COW] #PF CR2=0x0000700000036A98 EC=0x0000000000000007 RIP=0x000070000000AEFD PID=64 '/usr/bin/ninja' Page Fault resuelto exitosamente via Copy-On-Write
+[COW] #PF CR2=0x0000700000037A14 EC=0x0000000000000007 RIP=0x0000700000005BE0 PID=64 '/usr/bin/ninja' Page Fault resuelto exitosamente via Copy-On-Write
+[R3] SYS_EXIT called
+PROC: exit PID=64 name='/usr/bin/ninja' code=0 marcos_libres=106374/109782 pico=21534 respaldo_heap=0 liberados_ignorados=0
+  [OK] Proceso PID 64 finalizado
+[RUN] de vuelta en la consola: sincronizando ext2
+[RUN] ext2 sincronizado: prompt en camino
+
+root@portix:/home/user$ 
+
+[MINI-RUN] fin=True dt=0s
+629/109782 pico=21534 respaldo_heap=0 liberados_ignorados=0
+[MINI] hilos y condvar OK
+[R3] SYS_EXIT called
+PROC: exit PID=73 name='/root/mini/build/mini' code=0 marcos_libres=106603/109782 pico=21534 respaldo_heap=0 liberados_ignorados=0
+  [OK] Proceso PID 73 finalizado
+[RUN] de vuelta en la consola: sincronizando ext2
+[RUN] ext2 sincronizado: prompt en camino
+
+root@portix:/home/user$ 
+
+[MINI-OK]
+    [T024-PAUSA] silencio=4.2s
+      canales: lecturas=1607 bytes=334257 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=1607 bytes=334257 sin_bytes=5.2s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=8.8s bytes_tras_reanudar=334657
+    [T024-PAUSA] silencio=4.1s
+      canales: lecturas=1944 bytes=395560 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=1945 bytes=395964 sin_bytes=0.1s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=5.6s bytes_tras_reanudar=395964
+    [T024-PAUSA] silencio=4.1s
+      canales: lecturas=1945 bytes=395964 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=1945 bytes=395964 sin_bytes=5.1s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=6.1s bytes_tras_reanudar=396431
+    [T024-PAUSA] silencio=4.3s
+      canales: lecturas=2231 bytes=455388 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=2232 bytes=455792 sin_bytes=0.1s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=5.8s bytes_tras_reanudar=455792
+    [T024-PAUSA] silencio=4.1s
+      canales: lecturas=2232 bytes=455792 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=2232 bytes=455792 sin_bytes=5.1s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=6.6s bytes_tras_reanudar=456259
+[MINIQT-CONFIGURE] fin=True codigo=0 dt=83s
+   ! [EXEC] file not found
+   ! [EXEC] file not found
+   ! [EXEC] file not found
+   ! [EXEC] file not found
+    [T024-PAUSA] silencio=4.3s
+      canales: lecturas=2695 bytes=507316 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=2695 bytes=507316 sin_bytes=5.3s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=6.4s bytes_tras_reanudar=507793
+    [T024-PAUSA] silencio=4.1s
+      canales: lecturas=2696 bytes=507793 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=2698 bytes=507987 sin_bytes=0.0s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=5.6s bytes_tras_reanudar=508314
+    [T024-PAUSA] silencio=4.1s
+      canales: lecturas=3255 bytes=534221 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=3255 bytes=534221 sin_bytes=5.1s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=9.1s bytes_tras_reanudar=534688
+    [T024-PAUSA] silencio=4.1s
+      canales: lecturas=3259 bytes=535065 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=3259 bytes=535065 sin_bytes=5.1s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=10.1s bytes_tras_reanudar=535390
+    [T024-PAUSA] silencio=4.1s
+      canales: lecturas=3260 bytes=535390 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=3261 bytes=535545 sin_bytes=0.2s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=5.6s bytes_tras_reanudar=535545
+    [T024-PAUSA] silencio=4.2s
+      canales: lecturas=3261 bytes=535545 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=3262 bytes=535869 sin_bytes=0.2s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=5.7s bytes_tras_reanudar=535869
+    [T024-PAUSA] silencio=4.5s
+      canales: lecturas=3286 bytes=541206 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=3286 bytes=541206 sin_bytes=5.5s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=6.5s bytes_tras_reanudar=541999
+    [T024-PAUSA] silencio=4.4s
+      canales: lecturas=3291 bytes=542055 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=3291 bytes=542055 sin_bytes=5.4s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=9.9s bytes_tras_reanudar=542379
+    [T024-PAUSA] silencio=4.2s
+      canales: lecturas=3292 bytes=542379 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=3292 bytes=542379 sin_bytes=5.2s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=8.7s bytes_tras_reanudar=543464
+    [T024-PAUSA] silencio=4.2s
+      canales: lecturas=3299 bytes=543787 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=3305 bytes=544647 sin_bytes=0.2s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=5.7s bytes_tras_reanudar=545012
+    [T024-PAUSA] silencio=4.3s
+      canales: lecturas=3330 bytes=549858 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=3330 bytes=549858 sin_bytes=5.3s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=7.8s bytes_tras_reanudar=550181
+    [T024-PAUSA] silencio=4.2s
+      canales: lecturas=3331 bytes=550181 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=3331 bytes=550181 sin_bytes=5.2s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=8.2s bytes_tras_reanudar=550336
+    [T024-PAUSA] silencio=4.2s
+      canales: lecturas=3333 bytes=550659 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=3343 bytes=552368 sin_bytes=0.0s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=5.7s bytes_tras_reanudar=556013
+[MINIQT-BUILD] fin=True dt=145s
+   > PROC: exit PID=133 name='/usr/lib/qt6/libexec/moc' code=0 marcos_libres=92309/109782 pico=31801 respaldo_heap=0 liberados_ignorados=0
+   > AutoMoc: Generating "SRC:/build/miniqt_autogen/moc_predefs.h", because it doesn't exist.
+   > AutoMoc: Generating "SRC:/build/miniqt_autogen/EWIEGA46WW/moc_ventana.cpp", because it doesn't exist, from "SRC:/ventana.h"
+   > /usr/lib/qt6/libexec/moc -DQT_CORE_LIB -DQT_NO_DEBUG -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/usr/include/c++/14 -I/usr/include/x86_64-linux-gnu/c++/14 -I/usr/include/c++/14/backward -I/usr/lib/gcc/x86_64-linu
+   > AutoMoc: Reading dependencies from "SRC:/build/miniqt_autogen/EWIEGA46WW/moc_ventana.cpp.d"
+   > AutoMoc: Generating MOC compilation "SRC:/build/miniqt_autogen/mocs_compilation.cpp"
+   > [2/5] /usr/bin/c++ -DQT_CORE_LIB -DQT_NO_DEBUG -I/root/miniqt/build/miniqt_autogen/include -isystem /usr/include/x86_64-linux-gnu/qt6/QtCore -isystem /usr/include/x86_64-linux-gnu/qt6 -isystem /usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -O3 -DNDEBUG -std=gnu++17 -MD -MT CMakeFiles/miniqt.dir/min
+   > [5/5] : && /usr/bin/c++ -O3 -DNDEBUG  CMakeFiles/miniqt.dir/miniqt_autogen/mocs_compilation.cpp.obj CMakeFiles/miniqt.dir/main.cpp.obj CMakeFiles/miniqt.dir/ventana.cpp.obj -o miniqt  /usr/lib/x86_64-linux-gnu/libQt6Core.so.6.8.2 && :
+[MINIQT-RUN] fin=True codigo=0 dt=1s
+   > [MINIQT] objeto con Q_OBJECT creado y senal emitida
+[MINIQT] moc_build=True moc_config=True autogen=True compilacion=True enlace=True ninja_rc0=True binario=True
+[MINIQT-AUTOMOC-OK]
+[MINIQT] total 230s

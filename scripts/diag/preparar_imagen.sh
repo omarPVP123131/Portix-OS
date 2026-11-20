@@ -1,22 +1,30 @@
 #!/bin/sh
-# Prepara la imagen de trabajo del Hito 2 Fase C en UN paso.
-#
-# Por que existe: `scripts/build.py` BORRA `build/rootfs-ext2` cada vez que se
-# recompila el nucleo, y con el arbol se pierden los ficheros que se habian
-# inyectado (el SDK, /root/miniqt, las pruebas). Olvidarlo cuesta una pasada
-# entera de diagnostico (paso 2026-11-20 01:55).
-#
-# Uso:
-#   sh scripts/diag/preparar_imagen.sh [imagen]
-#
-# Por defecto /var/tmp/portix_qt.img. Deja siempre, dentro de la imagen:
-#   - el SDK de C/C++/CMake/Ninja/Qt6 (desde build/cache-pkgs)
-#   - /root/miniqt  (proyecto Qt6 con Q_OBJECT)
-#   - /root/p_tuberia2 (prueba de tuberias en Ring 3)
-set -e
+# Prepara la imagen de trabajo del Hito 2 Fase C en un paso.
+# `scripts/build.py` regenera build/rootfs-ext2 y build/packages: las fuentes
+# de miniqt se generan de MIN_QT y las pruebas se recompilan antes de inyectar.
+# Previo: compilar el proyecto y descargar el SDK con descargar_sdk_host.sh.
+# Uso: sh scripts/diag/preparar_imagen.sh [/var/tmp/portix_qt.img]
+set -eu
 IMG="${1:-/var/tmp/portix_qt.img}"
-RAIZ="$(cd "$(dirname "$0")/../.." && pwd)"
+RAIZ="$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)"
 cd "$RAIZ"
+
+echo "[PREP] generando proyecto Qt mínimo y compilando pruebas"
+python3 - <<'PY'
+import os
+import sys
+sys.path.insert(0, 'scripts/diag')
+from diag_cmake_autogen import MIN_QT
+os.makedirs('build/packages', exist_ok=True)
+for nombre, contenido in MIN_QT.items():
+    with open(os.path.join('build/packages', nombre), 'w', encoding='utf-8') as f:
+        f.write(contenido)
+PY
+mkdir -p build/diag-bin
+for nombre in p_tuberia2 p_socketpair p_sp_stdio p_epoll; do
+  gcc -O2 -nostdlib -static -fno-builtin -fno-stack-protector -no-pie \
+      -o "build/diag-bin/$nombre" "scripts/diag/$nombre.c"
+done
 
 echo "[PREP] imagen: $IMG"
 python3 scripts/diag/montar_imagen.py "$IMG"
@@ -28,9 +36,10 @@ python3 scripts/diag/inyectar_sdk.py --img "$IMG" \
             build/packages/ventana.cpp \
             build/packages/ventana.h \
   --destino /root/miniqt
-python3 scripts/diag/inyectar_sdk.py --img "$IMG" \
-  --incluir scripts/diag/p_tuberia2 scripts/diag/p_socketpair scripts/diag/p_sp_stdio scripts/diag/p_epoll --destino /root
+python3 scripts/diag/inyectar_sdk.py --img "$IMG" --solo-ficheros \
+  --incluir build/diag-bin/p_tuberia2 build/diag-bin/p_socketpair \
+            build/diag-bin/p_sp_stdio build/diag-bin/p_epoll --destino /root
 
-echo "[PREP] comprobacion"
+echo "[PREP] comprobación"
 ls -l build/rootfs-ext2/root/miniqt
 echo "[PREP] listo: $IMG"

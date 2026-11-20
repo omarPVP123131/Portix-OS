@@ -11,7 +11,7 @@ defecto del núcleo** cada uno. Todos se ejecutan dentro de Portix con
 | `p_socketpair.c` | `p_socketpair` | `socketpair(AF_UNIX)` + fork + 36 KB por el stdio + EOF + `waitpid` |
 | `p_sp_stdio.c` | `p_sp_stdio` | números de fd devueltos por `socketpair`, write/read directos y EOF |
 | `p_epoll.c` | `p_epoll` | `epoll_wait` frente a `poll` sobre un socketpair; exige 34.319 bytes, EOF, `waitpid` correcto y estado del hijo 0 en cada caso. Devuelve 1 si cualquiera falla. |
-| `p_fionbio.c` | `p_fionbio` | `ioctl(FIONBIO)`, `F_SETFL`, `SOCK_NONBLOCK` y `dup`: `F_GETFL` y lectura vacía con plazo; devuelve 1 si alguno falla. |
+| `p_fionbio.c` | `p_fionbio` | `ioctl(FIONBIO)`, `F_SETFL`, `SOCK_NONBLOCK` y `dup`: `F_GETFL` y lectura vacía con plazo; devuelve 1 si alguno falla. |\n| `p_clone_tid.c` | `p_clone_tid` | `CLONE_CHILD_SETTID`, `CLONE_CHILD_CLEARTID` y `CLONE_PARENT_SETTID` en pila y BSS/COW (7 casos, sin libc); falla si el hijo no nace con su TID. |\n| `p_rwlock_fork.c` | `p_rwlock_fork` | rwlock de glibc y TID de la TCB antes/después de `fork`; reproduce la corrupción de `CLONE_CHILD_SETTID` (PASS tras el arreglo `0c5c1d6`). |\n| `p_oom.c` | `p_oom` | Toca 512 MiB anónimos hasta agotar la RAM; exige muerte por **SIGKILL** con traza `[OOM]` del núcleo (`PROC: exit code=137`), nunca SIGSEGV. Ejecutar con `prueba_tuberia.py --binario /root/p_oom --codigo-esperado 9`; el runner acepta 9 o 137 (=128+SIGKILL) según el camino de terminación. |
 
 Compilar (en el anfitrión, sin libc):
 

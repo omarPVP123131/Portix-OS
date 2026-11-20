@@ -1,6 +1,6 @@
 # Hito 2 / Fase C — Estado
 
-Última actualización: 2026-11-20 01:10 (America/Mexico_City).
+Última actualización: 2026-11-20 22:15 (America/Mexico_City).
 Rama: `hito2-ecosistema-reintegracion`.
 
 ## Qué se perdió y qué se recuperó
@@ -13,32 +13,54 @@ reconstruido desde cero:
 |---|---|
 | Toolchain (Rust nightly + `rust-src`, nasm, QEMU, mtools, e2fsprogs) | **reinstalado** (`/home/user/entorno.sh`) |
 | Los 5 parches de la Fase C | **reintegrados y commiteados** (ver abajo) |
-| Imagen de pruebas | **regenerándose** con `scripts/diag/montar_imagen.py` |
+| Imagen de pruebas | **regenerada** con `scripts/diag/preparar_imagen.sh /var/tmp/portix_qt.img` (SDK inyectado, sondas y fuentes MiniQt) |
 | Plan anti-pérdida | `docs/HITO2_FASE_C_PLAN_ESTRICTO.md` |
 
-## Commits de esta sesión
+## Commits de la sesión
 
 ```
-183af2e  Defecto 7: descartado el buzon del socket y el corte de conexion
-04c354e  documentada la reproduccion con el arreglo (code=145 persiste)
-78f41da  etiqueta por rama de rechazo al entregar senales (SIGX-A..E)
-f1a2360  la sonda imprime siempre los errores de configuracion
-f18deb3  Qt6 antes del proyecto Qt6; exito de AUTOMOC exige moc y enlazado
-794142d  reglas aprendidas en la segunda reanudacion
-2762460  proyecto Qt6 minimo con Q_OBJECT para disparar AUTOMOC
-e4e8b3b  verificacion del arreglo de senales en verde dentro de Portix
-d1a84e6  materializa la pagina de pila bajo RSP al entregar una senal  <- ARREGLO
-65f2616  causa raiz documentada (EFAULT al entregar senales)
-4050133  diagnosticos de TLB shootdown (ICR/ESR, acuses, contador del AP)
-132d544  vigilante que reanuda esperas de futex sin plazo (4 s)
-1c52465  waitpid devuelve EINTR con senal entregable
-4672368  tras fijar Blocked se consume el aviso de futex ya llegado
-8d2cd72  FUTEX_WAIT relee la palabra bajo el cerrojo de la tabla
-999667f  (base) CMake dentro de Portix
+3897bd8  diag: sonda p_oom valida OOM con SIGKILL tras tocar 448 MiB (libres=0)
+3e3ce18  diag: AUTOMOC exige moc+compilacion+enlace+binario; --ninja-jobs; hito MINIQT-AUTOMOC-OK
+d671a60  diag: sondas p_clone_tid y p_rwlock_fork, runner verifica PID principal
+2ee2a54  OOM: acceso valido sin marcos termina en SIGKILL, no en SIGSEGV falso
+0c5c1d6  clone: CHILD_SETTID en el hijo, no en el padre; TLS y CLEARTID correctos   <- ARREGLO del atasco
+95cdea8  Fase C: aplicar modo no bloqueante a socketpair y tuberias anonimas
+4c5bbac  Fase C: exigir procesos moc y ninja exitosos en prueba AUTOMOC
+7fd3621  (cadena anterior de reintegración: SDK, epoll/poll, señales, futex)
+183af2e … 999667f  (base) — ver git log para el detalle histórico
 ```
 
-Kernel actual: **3,427,048 B** (6,695 sectores), margen **1,304 B** en la ranura
-de 6,696 sectores.
+Kernel actual: **3,432,088 B** (6,704 sectores). `build.py --no-run --no-vm
+--no-iso` completo con rc 0 y stage2 convergido; margen amplio en la ranura de
+8,124 sectores (4,159,488 B).
+
+## Estado al 2026-11-20 noche — AUTOMOC CERRADO
+
+**Hito logrado con ejecución real: `[MINIQT-AUTOMOC-OK]`.** El runner reforzado
+exige moc en el build final, compilación explícita, enlace y ejecución del
+binario. Resultado de la corrida `-j1` (evidencia `miniqt_automoc_ok_j1.log`):
+
+```
+[MINIQT-BUILD] fin=True dt=145s   (moc PID 133 code=0, AutoMoc completo)
+[5/5] : && /usr/bin/c++ … -o miniqt /usr/lib/x86_64-linux-gnu/libQt6Core.so.6.8.2
+[MINIQT-RUN] fin=True codigo=0    «objeto con Q_OBJECT creado y senal emitida»
+[MINIQT] moc_build=True autogen=True compilacion=True enlace=True ninja_rc0=True binario=True
+[MINIQT-AUTOMOC-OK]  total 230s
+```
+
+La corrida `-j2` posterior también cerró completa (227 s). Causa raíz del
+atasco previo: `CLONE_CHILD_SETTID` escribía en el padre (defecto 10, cerrado).
+Defecto nuevo hallado durante el hito y corregido en semántica: agotamiento de
+memoria terminaba en SIGSEGV falso (defecto 12, `2ee2a54`, validado con `p_oom`).
+
+### Pendiente inmediato (siguiente turno)
+
+1. Pruebas rigurosas de pipes/socketpair: `dup`/`fork`, `F_SETFD`, escrituras
+   parciales, EPIPE/SIGPIPE y `sendto`/`MSG_NOSIGNAL` (el `p_tuberia2` actual
+   no es riguroso y `sys_sendto` ignora flags).
+2. Regresiones y suites 503/87 en dos pasadas consecutivas con informe y slot.
+3. Retirar las trazas `[ATASCO]`/`[EXEC-F]` temporales y documentar.
+4. Commit final + bundle a Drive (regla 7 del plan).
 
 ## Diagnóstico acumulado del cuelgue de `cmake -E cmake_autogen`
 

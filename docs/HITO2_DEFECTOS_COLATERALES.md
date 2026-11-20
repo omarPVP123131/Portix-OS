@@ -127,9 +127,22 @@ No se ha podido aislar todavía porque la sonda no imprime el resultado de `ls`
 en ese directorio; siguiente paso: `run /bin/ls -l /root/miniqt` justo después
 del `curl`, en la misma sesión.
 
-## 10. AUTOMOC atascado: causa aún no identificada
+## 10. AUTOMOC atascado — RESUELTO: `CLONE_CHILD_SETTID` escribía en el padre
 
-**Estado: abierto; las observaciones no demuestran todavía un defecto de `execve`.**
+**Estado: cerrado (2026-11-20).** La causa raíz del atasco de AUTOMOC fue
+`sys_clone` no-hilo: escribía el TID del hijo en la TCB del **padre** (en vez de
+en el hijo, antes de publicarlo) y no registraba `CLONE_CHILD_CLEARTID`. La TID
+TLS de glibc quedaba corrupta tras `fork`/`posix_spawn` y los rwlock de libuv
+(que usa `cmake -E cmake_autogen`) se quedaban con contadores negativos y
+bloqueados para siempre. Reproducción: `p_clone_tid` (falló 3/4 antes; 7/7
+después) y `p_rwlock_fork` (`readers=0xfffffffb` antes; PASS después). Commits:
+`95cdea8`, `0c5c1d6`. Cierre demostrado con ejecución real: `[MINIQT-AUTOMOC-OK]`
+(moc dentro del build final, compilación, enlace y ejecución del binario con
+señal emitida), evidencias `miniqt_automoc_ok_j1.log` y corrida `-j2` equivalente.
+
+El diagnóstico original se conserva abajo como histórico.
+
+--- Histórico (causa aún no identificada) ---
 
 La última reproducción configuró el proyecto Qt, pero Ninja no terminó el
 build AUTOMOC. El vigilante produjo, entre otras, esta instantánea:
@@ -191,5 +204,54 @@ kernel previo, dentro de Portix, ioctl informa éxito pero la lectura vacía
 bloquea; `F_SETFL` sí hace que la lectura devuelva EAGAIN, aunque `F_GETFL`
 omite el bit; `SOCK_NONBLOCK` se ignora; y el caso `dup` también falla.
 La sonda limita cada lectura en un hijo y termina con código 1 al fallar.
-Evidencia: `docs/evidencias/hito2-fase-c/fionbio_antes.log`. Corregir y volver a
-probar AUTOMOC para saber si este defecto explica el atasco concreto.
+Evidencia: `docs/evidencias/hito2-fase-c/fionbio_antes.log`.
+
+**Estado: cerrado (2026-11-20).** Aplicado modo no bloqueante a socketpair y
+tuberías anónimas, preservación de los bits de `F_SETFD` y `O_NONBLOCK`
+compartido por extremo de pipe (commits `95cdea8` y anteriores). Tras el
+arreglo, `p_fionbio` PASS (F_GETFL=2050, lectura -11, SOCK_NONBLOCK y dup -11),
+`p_epoll` A/B PASS, `p_socketpair` y `p_sp_stdio` código 0.
+
+## 12. Agotamiento de memoria terminaba en SIGSEGV falso (cc1plus «internal compiler error»)
+
+**Estado: cerrado en semántica (2026-11-20); capacidad `-j2` sigue en el límite.**
+
+Al compilar el proyecto MiniQt con dos trabajos de Ninja en paralelo, los dos
+`cc1plus` consumieron hasta el último marco (`marcos_libres=0/109782`) y
+murieron con «internal compiler error: Segmentation fault». La traza lo
+confirmaba:
+
+```
+[SIG#1] SIGSEGV entregado a manejador de usuario PID=143 (page_fault)
+        RIP=0x1515CAE CR2=0x3000074AF000 EC=0x6 PTE=0x8030000000000406
+PROC: exit PID=144 ... code=11 marcos_libres=0/109782 pico=109782
+```
+
+El PTE (`0x8030…0406`) era una reserva **perezosa RW legítima**
+(`DEMAND_PAGING_FLAG`, prot RW): el acceso era válido y sólo falló la
+asignación del marco. Un SIGSEGV sobre memoria válida es mentira: gcc lo
+interpreta como bug interno y el diagnóstico apunta al compilador, no al
+núcleo. Linux hace OOM-kill («Killed signal terminated program cc1plus»).
+
+**Arreglo (commit `2ee2a54`)**: `ASIGNACION_DENEGADA_TOTAL` cuenta las
+asignaciones denegadas; el manejador de #PF toma una instantánea bajo el
+cerrojo grande y, si el contador avanza durante un fallo con todas las vías
+legítimas agotadas, termina al proceso con **SIGKILL** y una traza `[OOM]`, no
+con SIGSEGV. Validado con ejecución real (`p_oom`, commit `3897bd8`):
+la sonda tocó 448 MiB hasta `libres=0` y recibió
+
+```
+[OOM] #PF CR2=0x000030001D199000 EC=0x6 PID=2 '/root/p_oom'
+      acceso valido sin marcos: SIGKILL (OOM) libres=0
+```
+
+quedando muerta por SIGKILL (`PROC: exit code=137` = 128+SIGKILL). Evidencia:
+`docs/evidencias/hito2-fase-c/oom_sigkill_validacion.log`.
+
+Límites conocidos (abiertos): (a) no hay reclamación ni swap real (el
+`SwapManager` sólo tiene 1024 slots en el heap y `swap_page_out` no tiene
+llamadores; `zswap` es un stub de contadores), así que la capacidad máxima no
+cambia — con `-j2` el build de MiniQt está en el límite y pasó en las dos
+corridas posteriores, pero puede volver a agotarse; (b) la víctima del OOM es
+el proceso que falla, no el mayor consumidor; (c) las denegaciones del montículo
+del núcleo en `map_page` (tablas de páginas) no cuentan para la rama OOM.

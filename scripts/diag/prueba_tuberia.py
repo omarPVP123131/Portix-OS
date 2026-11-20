@@ -78,7 +78,11 @@ def main():
         print("---- cola ----", flush=True)
         for l in lineas[-6:]:
             print("   ", l.strip()[:200], flush=True)
-        exito = fin and codigo == a.codigo_esperado and marca_ok
+        acepta_codigo = codigo == a.codigo_esperado
+        if not acepta_codigo and 1 <= a.codigo_esperado <= 64:
+            # Convención shell: 128+señal. Ambas formas valen para muertes por señal.
+            acepta_codigo = codigo == a.codigo_esperado + 128
+        exito = fin and acepta_codigo and marca_ok
         # Si aún no ha vuelto el prompt, no introducir más comandos en un
         # programa vivo: podría interpretarlos como entrada del propio proceso.
         if not fin:

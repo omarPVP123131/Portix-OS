@@ -423,7 +423,11 @@ fn setup_user_handler(
     // RSP: con `alloca(8192)` en el manejador, `frame_ptr` quedaba sin mapear y
     // la rama D terminaba el proceso (code=145).
     if !crate::mem::paging::preparar_rango_de_pila(frame_ptr as usize, SIGFRAME_SIZE + 16) {
-        crate::drivers::serial::write_str("[SIGX-D]\n");
+        crate::drivers::serial::write_str("[SIGX-F] fp=");
+        crate::drivers::serial::write_hex(frame_ptr as usize);
+        crate::drivers::serial::write_str(" rsp=");
+        crate::drivers::serial::write_hex(saved_rsp as usize);
+        crate::drivers::serial::write_str("\n");
         return Err(-14);
     }
     if !crate::mem::paging::preparar_rango_de_pila(slot as usize, 8) {

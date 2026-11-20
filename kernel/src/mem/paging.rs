@@ -305,6 +305,14 @@ fn alloc_page_table() -> Option<usize> {
 /// fallo en `execve`). Mejor devolver ENOMEM al proceso que corromper el núcleo.
 pub const RESERVA_MONTICULO: usize = 24 * 1024 * 1024;
 
+/// [T-042] Asignaciones de marco de usuario denegadas por AGOTAMIENTO. El
+/// manejador de #PF toma una instantánea bajo el cerrojo grande y, si este
+/// contador avanza durante un fallo sobre un acceso legítimo, la terminación
+/// es OOM (SIGKILL), nunca un SIGSEGV falso: gcc reporta «internal compiler
+/// error» ante un SIGSEGV en memoria válida y el diagnóstico miente.
+pub static ASIGNACION_DENEGADA_TOTAL: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
 #[inline]
 fn monticulo_con_margen() -> bool {
     let en_uso = crate::mem::allocator::ALLOC_STATS.bytes_en_uso.load(Ordering::Relaxed);
@@ -317,10 +325,17 @@ pub fn asignar_marco_usuario() -> Option<usize> {
     }
     if !monticulo_con_margen() {
         crate::mem::marcos::RESPALDO_DENEGADO.fetch_add(1, Ordering::Relaxed);
+        ASIGNACION_DENEGADA_TOTAL.fetch_add(1, Ordering::Relaxed);
         return None;
     }
     crate::mem::marcos::RESPALDO_HEAP.fetch_add(1, Ordering::Relaxed);
-    alloc_page_table()
+    match alloc_page_table() {
+        Some(p) => Some(p),
+        None => {
+            ASIGNACION_DENEGADA_TOTAL.fetch_add(1, Ordering::Relaxed);
+            None
+        }
+    }
 }
 
 /// [Fase B.4] `n` marcos contiguos para la pila de usuario (alias alto).
@@ -330,12 +345,16 @@ pub fn asignar_marcos_usuario_contiguos(n: usize) -> Option<usize> {
     }
     if !monticulo_con_margen() {
         crate::mem::marcos::RESPALDO_DENEGADO.fetch_add(1, Ordering::Relaxed);
+        ASIGNACION_DENEGADA_TOTAL.fetch_add(1, Ordering::Relaxed);
         return None;
     }
     crate::mem::marcos::RESPALDO_HEAP.fetch_add(1, Ordering::Relaxed);
     let layout = Layout::from_size_align(n * PAGE_SIZE, PAGE_SIZE).ok()?;
     let ptr = unsafe { alloc::alloc::alloc_zeroed(layout) };
-    if ptr.is_null() { None } else { Some(ptr as usize) }
+    if ptr.is_null() {
+        ASIGNACION_DENEGADA_TOTAL.fetch_add(1, Ordering::Relaxed);
+        None
+    } else { Some(ptr as usize) }
 }
 
 /// [Fase B.4] Libera lo que entregó `asignar_marcos_usuario_contiguos`

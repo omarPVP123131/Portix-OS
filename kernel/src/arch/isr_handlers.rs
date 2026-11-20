@@ -994,6 +994,10 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
     // [T-025 E3d] COW, páginas perezosas (también las respaldadas por fichero),
     // crecimiento de pila y señales tocan tablas y VFS: bajo el cerrojo grande.
     let _cgn = crate::arch::bkl::Guard::tomar();
+    // [T-042] Instantánea de asignaciones denegadas: bajo el cerrojo grande
+    // nadie más puede mover este contador mientras se resuelve el fallo.
+    let asignaciones_inicio = crate::mem::paging::ASIGNACION_DENEGADA_TOTAL
+        .load(core::sync::atomic::Ordering::Relaxed);
 
     // [b191 / T-014] Reserva perezosa (mmap anónimo sin marco): se materializa en
     // silencio, es el camino normal de la memoria, no una excepción que registrar.
@@ -1073,6 +1077,26 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
             linea_pf("[SWAP]");
             crate::drivers::serial::write_str(" Page Fault resuelto exitosamente via Swap-In\n");
             return 0;
+        }
+    }
+    // [T-042] OOM: si las vías legítimas (perezosa, COW, pila, swap-in) fallaron
+    // por AGOTAMIENTO de marcos durante este fallo, el acceso era válido y la
+    // terminación debe ser SIGKILL —como el OOM-killer de Linux: «Killed signal
+    // terminated program cc1plus»— y no un SIGSEGV que gcc reporta como bug
+    // interno del compilador. Sólo con proceso de usuario actual: un fallo del
+    // núcleo sin proceso sigue siendo fatal.
+    if crate::mem::paging::ASIGNACION_DENEGADA_TOTAL
+        .load(core::sync::atomic::Ordering::Relaxed) > asignaciones_inicio
+    {
+        if let Some(p) = crate::process::current_process() {
+            linea_pf("[OOM]");
+            crate::drivers::serial::write_str(" acceso valido sin marcos: SIGKILL (OOM) libres=");
+            let (_, libres, _, _) = crate::mem::marcos::estadisticas();
+            crate::drivers::serial::write_usize(libres);
+            crate::drivers::serial::write_str("\n");
+            crate::process::signals::preparar_terminacion_por_senal(
+                crate::process::signals::SIGKILL, p.pid);
+            return crate::process::process_exit_trampoline();
         }
     }
     // Señal con manejador: la entrega se registra en `deliver_signal_from_exception`

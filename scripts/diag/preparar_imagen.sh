@@ -21,10 +21,13 @@ for nombre, contenido in MIN_QT.items():
         f.write(contenido)
 PY
 mkdir -p build/diag-bin
-for nombre in p_tuberia2 p_socketpair p_sp_stdio p_epoll p_fionbio; do
+for nombre in p_tuberia2 p_socketpair p_sp_stdio p_epoll p_fionbio p_clone_tid; do
   gcc -O2 -nostdlib -static -fno-builtin -fno-stack-protector -no-pie \
       -o "build/diag-bin/$nombre" "scripts/diag/$nombre.c"
 done
+# Igual glibc que el SDK inyectado: reproduce pthread_rwlock + fork de libuv.
+gcc -O2 -pthread -Wall -Wextra -Werror -o build/diag-bin/p_rwlock_fork \
+    scripts/diag/p_rwlock_fork.c
 
 echo "[PREP] imagen: $IMG"
 python3 scripts/diag/montar_imagen.py "$IMG"
@@ -39,7 +42,8 @@ python3 scripts/diag/inyectar_sdk.py --img "$IMG" \
 python3 scripts/diag/inyectar_sdk.py --img "$IMG" --solo-ficheros \
   --incluir build/diag-bin/p_tuberia2 build/diag-bin/p_socketpair \
             build/diag-bin/p_sp_stdio build/diag-bin/p_epoll \
-            build/diag-bin/p_fionbio --destino /root
+            build/diag-bin/p_fionbio build/diag-bin/p_clone_tid \
+            build/diag-bin/p_rwlock_fork --destino /root
 
 echo "[PREP] comprobación"
 ls -l build/rootfs-ext2/root/miniqt

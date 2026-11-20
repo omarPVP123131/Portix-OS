@@ -34,4 +34,7 @@ a partir de sus fuentes. Esto importa porque `scripts/build.py` **borra**
 
 `[T-EP] PASS` sólo certifica ese caso de socketpair; el retorno al prompt por sí
 solo no certifica ninguna prueba. La versión inicial de `p_tuberia2` también
-necesita corrección: sus casos 2 y 3 cerraban el lector en el primer EAGAIN.
+necesita corrección: los casos 2 y 3 dejan de leer ante cualquier retorno no
+positivo. En la corrida anterior, el caso 2 imprimió `-EAGAIN`; el caso 3 no
+imprimió el último retorno, por lo que no se sabe cuál fue. Además, aunque el
+comentario llama lento al lector del caso 3, el código no introduce la pausa.

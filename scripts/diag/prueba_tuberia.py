@@ -12,6 +12,8 @@ Uso:
 """
 import argparse
 import os
+import re
+import shlex
 import sys
 import time
 
@@ -32,11 +34,22 @@ def run_espera(r, comando, timeout):
     return fin, texto, time.monotonic() - t0
 
 
+def codigo_proceso(texto, ruta):
+    """Código del PID lanzado por la consola, no de un hijo con el mismo nombre."""
+    padre = re.search(r"\[OK\] Proceso PID (\d+) finalizado", texto)
+    if not padre:
+        return None
+    patron = r"PROC: exit PID=" + padre.group(1) + r" name='" + re.escape(ruta) + r"' code=(-?\d+)\b"
+    encontrado = re.search(patron, texto)
+    return int(encontrado.group(1)) if encontrado else None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--img", default="/var/tmp/portix_qt.img")
     ap.add_argument("--binario", default="/root/p_tuberia")
     ap.add_argument("--timeout", type=float, default=300.0)
+    ap.add_argument("--marca", default="", help="marca exacta exigida en la salida del binario principal")
     ap.add_argument("--comandos", default="",
                     help="comandos extra separados por ';' (se ejecutan tras el binario)")
     a = ap.parse_args()
@@ -49,24 +62,44 @@ def main():
         if not ok:
             return 2
         fin, texto, dt = run_espera(r, f"run {a.binario}", a.timeout)
-        print(f"[TUBERIA] fin={fin} dt={dt:.0f}s", flush=True)
+        codigo = codigo_proceso(texto, a.binario)
+        marca_ok = not a.marca or a.marca in texto
+        print(f"[TUBERIA] fin={fin} codigo={codigo} marca={marca_ok} dt={dt:.0f}s", flush=True)
         for l in texto.splitlines():
             limpia = l.strip()
-            if (limpia.startswith("[T-PIPE") or limpia.startswith("[T-SP") or limpia.startswith("[T-EP") or limpia.startswith("[T-SF") or limpia.startswith("[T-FIO") or limpia.startswith("[EPOLL") or limpia.startswith("[POLL")
+            if (limpia.startswith("[T-") or limpia.startswith("[EPOLL") or limpia.startswith("[POLL")
                     or limpia.startswith("[HIJO") or limpia.startswith("[GEN")
                     or "SIGPIPE" in limpia or "EAGAIN" in limpia):
-                print("   ", limpia[:160], flush=True)
+                print("   ", limpia[:200], flush=True)
         lineas = [l for l in texto.splitlines() if l.strip()]
         print("---- cola ----", flush=True)
         for l in lineas[-6:]:
-            print("   ", l.strip()[:160], flush=True)
+            print("   ", l.strip()[:200], flush=True)
+        exito = fin and codigo == 0 and marca_ok
+        # Si aún no ha vuelto el prompt, no introducir más comandos en un
+        # programa vivo: podría interpretarlos como entrada del propio proceso.
+        if not fin:
+            return 1
         for cmd in [c.strip() for c in a.comandos.split(";") if c.strip()]:
+            partes = shlex.split(cmd)
+            if len(partes) < 2 or partes[0] != "run":
+                print(f"[CMD] comando no soportado: {cmd!r}", flush=True)
+                exito = False
+                continue
             fin2, texto2, dt2 = run_espera(r, cmd, a.timeout)
-            print(f"[CMD] {cmd} fin={fin2} dt={dt2:.0f}s", flush=True)
-            for l in texto2.splitlines()[-12:]:
-                print("    |", l.strip()[:150], flush=True)
+            codigo2 = codigo_proceso(texto2, partes[1])
+            print(f"[CMD] {cmd} fin={fin2} codigo={codigo2} dt={dt2:.0f}s", flush=True)
+            for l in texto2.splitlines():
+                limpia = l.strip()
+                if limpia.startswith("[T-"):
+                    print("    |", limpia[:200], flush=True)
+            for l in texto2.splitlines()[-6:]:
+                print("    |", l.strip()[:200], flush=True)
+            exito = exito and fin2 and codigo2 == 0
+            if not fin2:
+                return 1
         run_espera(r, "run sync", 60)
-        return 0
+        return 0 if exito else 1
     finally:
         r.close()
 

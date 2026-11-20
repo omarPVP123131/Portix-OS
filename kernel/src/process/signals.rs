@@ -417,11 +417,16 @@ fn setup_user_handler(
     }
     let slot = frame_ptr - 8;
 
-    if !crate::mem::paging::is_user_range_writable(frame_ptr as usize, SIGFRAME_SIZE) {
+    // [HITO2] El marco (y el slot del retorno) caen por debajo de la pila ya
+    // tocada por el usuario: se materializan esas páginas en vez de rechazar la
+    // señal. Es lo que Linux hace y lo que faltaba tras arreglar la página de
+    // RSP: con `alloca(8192)` en el manejador, `frame_ptr` quedaba sin mapear y
+    // la rama D terminaba el proceso (code=145).
+    if !crate::mem::paging::preparar_rango_de_pila(frame_ptr as usize, SIGFRAME_SIZE + 16) {
         crate::drivers::serial::write_str("[SIGX-D]\n");
         return Err(-14);
     }
-    if !crate::mem::paging::is_user_range_writable(slot as usize, 8) {
+    if !crate::mem::paging::preparar_rango_de_pila(slot as usize, 8) {
         crate::drivers::serial::write_str("[SIGX-E]\n");
         return Err(-14);
     }

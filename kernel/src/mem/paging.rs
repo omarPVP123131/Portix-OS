@@ -1667,6 +1667,46 @@ pub fn is_user_range_safe(vaddr: usize, count: usize) -> bool {
     true
 }
 
+/// Igual que [`is_user_range_writable`], pero materializando las páginas que
+/// falten en vez de rechazar el rango.
+///
+/// [HITO2] Para entregar una señal hay que escribir un marco justo debajo del
+/// puntero de pila del usuario, y esa zona puede no estar mapeada todavía (el
+/// proceso no la ha tocado: es lo normal si la interrupción llega mientras
+/// empuja un marco pequeño). Linux mapea la pila bajo demanda también ahí; si se
+/// devuelve EFAULT, el proceso muere con la señal por defecto —el `code=145` de
+/// `cmake`—. `materializar_perezosa` ya se niega fuera de la zona de pila, así
+/// que esto no permite escribir en memoria arbitraria.
+pub fn preparar_rango_de_pila(vaddr: usize, count: usize) -> bool {
+    if count == 0 { return true; }
+    let end = match vaddr.checked_add(count) {
+        Some(e) => e,
+        None => return false,
+    };
+    if vaddr < 0x1000 || end > crate::process::USER_STACK_TOP {
+        return false;
+    }
+    let cr3 = read_cr3();
+    let start_page = vaddr & !(PAGE_SIZE - 1);
+    let end_page = (end - 1) & !(PAGE_SIZE - 1);
+    let mut page = start_page;
+    loop {
+        match translate(cr3, page) {
+            Some((_, flags)) => {
+                if flags & PRESENT == 0 || flags & USER == 0 || flags & WRITABLE == 0 {
+                    return false;
+                }
+            }
+            None => if !materializar_perezosa(cr3, page, true) { return false; },
+        }
+        if page == end_page {
+            break;
+        }
+        page += PAGE_SIZE;
+    }
+    true
+}
+
 pub fn is_user_range_writable(vaddr: usize, count: usize) -> bool {
     if count == 0 { return true; }
     let end = match vaddr.checked_add(count) {

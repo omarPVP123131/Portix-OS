@@ -126,3 +126,52 @@ directorio o `stat` posterior a `open(O_CREAT)`).
 No se ha podido aislar todavía porque la sonda no imprime el resultado de `ls`
 en ese directorio; siguiente paso: `run /bin/ls -l /root/miniqt` justo después
 del `curl`, en la misma sesión.
+
+## 10. `execve` no vuelve a Ring 3 cuando lo llama un proceso multihilo (cmake)
+
+**Estado: acotado, con marcadores en el núcleo, pendiente de causa raíz.**
+
+El autogen de AUTOMOC se atasca así (instantánea del vigilante `[ATASCO]`):
+
+```
+proc: 1B 57R(nr=271 ppoll) 58B(nr=59 execve) 59R(nr=202 epoll_pwait) 60B(nr=202) | tub: 0/1/4 1/1/1
+```
+
+* `57` es ninja esperando en `ppoll` a que cmake termine.
+* `59` es cmake girando en `epoll_pwait` esperando EOF de su hijo.
+* `58` es un **hilo de cmake** que lleva minutos dentro de `execve` (nr=59).
+
+Marcadores `[EXEC-F]` añadidos a `sys_execve` (temporales, retirar antes del
+commit final). Con ellos, el último marcador que aparece es:
+
+```
+[EXEC-F] cr3 cambiado y mm viejo liberado
+```
+
+Es decir: `execve` **completa** todas sus fases (hilos, segmentos, pila,
+argumentos, cambio de CR3, liberación del mm viejo y `drop` de la transacción)
+y devuelve `SyscallResult(0, 0)`, pero el proceso no llega a ejecutar la primera
+instrucción de la imagen nueva: no aparece `[R3] enter PID=…` para el PID
+reencarnado ni ningún `PROC: create` posterior.
+
+Qué se ha descartado por el camino (cada uno con su prueba en
+`docs/evidencias/hito2-fase-c/`):
+
+| Hipótesis | Prueba | Resultado |
+|---|---|---|
+| Tubería anónima llena devuelve EAGAIN al escritor | `p_tuberia2` | descartado: 36.717 B, hijo 0 |
+| socketpair + fork no ve EOF | `p_socketpair` | descartado: 34.319 B, EOF, hijo 0 |
+| `socketpair` entrega mal los números de fd | `p_sp_stdio` | descartado: write/read directos y EOF correctos |
+| `epoll_wait` no marca una tubería con datos | `p_epoll` | descartado: casos epoll y poll idénticos |
+| escritura bloqueante por socketpair devolvía EAGAIN sin mirar `O_NONBLOCK` | `miniqt4` (EAGAIN real de `c++ -dM -E`) | **corregido** (`sys_write` de `SocketPairEnd` ahora espera o devuelve EAGAIN sólo si el fd es no bloqueante) |
+
+**Ojo con una trampa**: los contadores sintéticos de `pipe_alloc()` (readers=1,
+writers=1 en el momento de crearla) hicieron pensar que sobraba una referencia
+en `socketpair`. Quitarla rompió el caso (escritor y lector en la misma
+tubería). Se revirtió y se documenta aquí para no repetirlo.
+
+Siguiente paso para el defecto 10: comprobar si el problema está en la vuelta a
+Ring 3 del proceso reencarnado (frame `iretq` de `sys_execve`) o en que la CPU
+que lo reanuda se queda en `hlt`. Los marcadores ya están puestos justo antes
+del `return`; falta un marcador en el retorno a usuario (en el despachador, tras
+`syscall_has_no_user_return`) y en la conmutación de contexto.

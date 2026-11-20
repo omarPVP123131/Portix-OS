@@ -22,7 +22,12 @@ IMAGEN = os.path.join(RAIZ, "build", "dist", "portix.img")
 KERNEL = os.path.join(RAIZ, "build", "kernel.bin")
 
 LBA_KERNEL = 68
-RANURA_SECTORES = 6696
+# La ranura va de LBA 68 a LBA 8191 (la partición 1 termina justo antes de la
+# FAT32 de arranque, que empieza en 8192): 8124 sectores = 4,159,488 B. El
+# `stage2.asm` no es el límite (carga por ATA PIO cuando el kernel pasa de 1152
+# sectores), y stage2 sólo lleva el tamaño en `-DKERNEL_SECTORS`. Antes eran
+# 6696 sectores (3,428,352 B) y el kernel del 2026-11-20 se quedó fuera por 240 B.
+RANURA_SECTORES = 8124
 
 
 def main():
@@ -55,9 +60,16 @@ def main():
             f.write(kernel)
             f.write(b"\0" * (RANURA_SECTORES * 512 - len(kernel)))
             print("kernel reescrito en la ranura")
-        f.seek((LBA_KERNEL + RANURA_SECTORES) * 512)
-        if f.read(1024) != b"\0" * 1024:
-            raise SystemExit("los 1,024 B detrás de la ranura no están a cero")
+        # Ahora la ranura termina justo en la partición 2, así que no hay cola
+        # que comprobar: lo que importa es que el hueco detrás del kernel
+        # (hasta LBA 8192) siga a cero, para detectar una ranura mal barrida.
+        f.seek(LBA_KERNEL * 512 + len(kernel))
+        resto = f.read(LBA_KERNEL * 512 + RANURA_SECTORES * 512 - (LBA_KERNEL * 512 + len(kernel)))
+        if resto.strip(b"\0"):
+            raise SystemExit("el hueco detrás del kernel en la ranura no está a cero")
+        # La ranura no puede invadir la partición 2 (FAT32 de arranque).
+        if LBA_KERNEL + RANURA_SECTORES > 8192:
+            raise SystemExit("la ranura del kernel invade la partición 2 (LBA 8192)")
 
     print(f"imagen de pruebas lista: {salida} "
           f"({os.path.getsize(salida) // 1048576} MB), kernel {len(kernel)} B "

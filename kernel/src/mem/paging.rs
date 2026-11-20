@@ -1697,7 +1697,13 @@ pub fn preparar_rango_de_pila(vaddr: usize, count: usize) -> bool {
                     return false;
                 }
             }
-            None => if !materializar_perezosa(cr3, page, true) { return false; },
+            // [HITO2] Hueco bajo la pila: se extiende con la misma ruta que el
+            // #PF (`crecer_pila`, que valida el límite de 8 MiB y la distancia).
+            // Sin esto, un manejador de señal que toca mucha pila —`alloca`,
+            // `pthread_join` de glibc— quedaba sin marco y el proceso moría con
+            // la señal por defecto (`code=145` de CMake).
+            None => if !materializar_perezosa(cr3, page, true)
+                       && !crecer_pila(cr3, page) { return false; },
         }
         if page == end_page {
             break;

@@ -1,0 +1,19 @@
+[*] copia de la imagen sincronizada en el anfitrion: 0.0 s
+boot PID1: True
+[TUBERIA] fin=True codigo=137 marca=True dt=1s
+    [OOM-P] mmap 512 MiB reservado, tocando
+    [OOM-P] tocados 64 MiB
+    [OOM-P] tocados 128 MiB
+    [OOM-P] tocados 192 MiB
+    [OOM-P] tocados 256 MiB
+    [OOM-P] tocados 320 MiB
+    [OOM-P] tocados 384 MiB
+    [OOM-P] tocados 448 MiB
+    [OOM] #PF CR2=0x000030001D199000 EC=0x0000000000000006 RIP=0x000055555555511B PID=2 '/root/p_oom' acceso valido sin marcos: SIGKILL (OOM) libres=0
+---- cola ----
+    [IPV6-DAD] enlace fe80::5054:ff:fe12:3456 verificada: sin respuesta al NS en 1080 ms; pasa a preferida y se emite la Router Solicitation
+    [IPV6] Router Solicitation enviada a ff02::2
+    [DHCP] Received Offer: IP 10.0.2.15 from server 10.0.2.2. Sending Request...
+    [IPV6] Router Advertisement de fe80::2: SLAAC fec0::5054:ff:fe12:3456/64 (tentativa, DAD en curso) via fe80::2
+    [IPV6-DAD] Neighbor Solicitation (origen ::) por fec0::5054:ff:fe12:3456 -> ff02::1:ff12:3456; escuchando 1000 ms
+    [DHCP] Lease Bound! Assigned IP: 10.0.2.15 Netmask: 255.255.255.0 Gateway: 10.0.2.2 DNS: 10.0.2.3

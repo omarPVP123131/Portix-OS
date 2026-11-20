@@ -28,6 +28,8 @@ done
 # Igual glibc que el SDK inyectado: reproduce pthread_rwlock + fork de libuv.
 gcc -O2 -pthread -Wall -Wextra -Werror -o build/diag-bin/p_rwlock_fork \
     scripts/diag/p_rwlock_fork.c
+gcc -O2 -Wall -Wextra -Werror -o build/diag-bin/p_oom \
+    scripts/diag/p_oom.c
 
 echo "[PREP] imagen: $IMG"
 python3 scripts/diag/montar_imagen.py "$IMG"
@@ -43,7 +45,7 @@ python3 scripts/diag/inyectar_sdk.py --img "$IMG" --solo-ficheros \
   --incluir build/diag-bin/p_tuberia2 build/diag-bin/p_socketpair \
             build/diag-bin/p_sp_stdio build/diag-bin/p_epoll \
             build/diag-bin/p_fionbio build/diag-bin/p_clone_tid \
-            build/diag-bin/p_rwlock_fork --destino /root
+            build/diag-bin/p_rwlock_fork build/diag-bin/p_oom --destino /root
 
 echo "[PREP] comprobación"
 ls -l build/rootfs-ext2/root/miniqt

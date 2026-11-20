@@ -50,6 +50,8 @@ def main():
     ap.add_argument("--binario", default="/root/p_tuberia")
     ap.add_argument("--timeout", type=float, default=300.0)
     ap.add_argument("--marca", default="", help="marca exacta exigida en la salida del binario principal")
+    ap.add_argument("--codigo-esperado", type=int, default=0,
+                    help="código de salida exigido al binario principal (9 = muerto por SIGKILL)")
     ap.add_argument("--comandos", default="",
                     help="comandos extra separados por ';' (se ejecutan tras el binario)")
     a = ap.parse_args()
@@ -69,13 +71,14 @@ def main():
             limpia = l.strip()
             if (limpia.startswith("[T-") or limpia.startswith("[EPOLL") or limpia.startswith("[POLL")
                     or limpia.startswith("[HIJO") or limpia.startswith("[GEN")
+                    or "OOM" in limpia
                     or "SIGPIPE" in limpia or "EAGAIN" in limpia):
                 print("   ", limpia[:200], flush=True)
         lineas = [l for l in texto.splitlines() if l.strip()]
         print("---- cola ----", flush=True)
         for l in lineas[-6:]:
             print("   ", l.strip()[:200], flush=True)
-        exito = fin and codigo == 0 and marca_ok
+        exito = fin and codigo == a.codigo_esperado and marca_ok
         # Si aún no ha vuelto el prompt, no introducir más comandos en un
         # programa vivo: podría interpretarlos como entrada del propio proceso.
         if not fin:

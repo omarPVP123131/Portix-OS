@@ -105,6 +105,22 @@ def lineas_error(texto, maximo=25):
     return salida[-maximo:]
 
 
+def codigo_proceso(texto, nombre):
+    """Último código de salida observado en la serie, o None si no existe."""
+    patron = r"PROC: exit PID=\d+ name='" + re.escape(nombre) + r"' code=(-?\d+)\b"
+    hallados = re.findall(patron, texto)
+    return int(hallados[-1]) if hallados else None
+
+
+def evidencias_miniqt(texto):
+    """No confundir 'moc' en una ruta/error con el proceso moc real."""
+    moc_ok = codigo_proceso(texto, "/usr/lib/qt6/libexec/moc") == 0
+    # En Ninja -v el último comando de enlace muestra el objetivo -o miniqt.
+    enlace = bool(re.search(r"(?m)^\s*\[\d+/\d+\][^\n]*\s-o\s+(?:\S*/)?miniqt(?:\s|$)", texto))
+    ninja_ok = codigo_proceso(texto, "/usr/bin/ninja") == 0
+    return moc_ok, enlace, ninja_ok
+
+
 def resumen_pkg(texto):
     """Cuántos paquetes se encolaron, cuántos se despacharon y cuáles fallaron."""
     cola = len(re.findall(r"^\[PKG\] (?:plan|encolad)", texto, re.M))
@@ -139,6 +155,8 @@ def main():
     ap.add_argument("--mini-qt", action="store_true",
                     help="construye un proyecto Qt6 con Q_OBJECT: dispara AUTOMOC "
                          "(el paso 1 real) sin arrastrar QtWidgets")
+    ap.add_argument("--solo-mini-qt", action="store_true",
+                    help="termina tras mini-qt, con código 0 sólo si se ejecutan moc y el enlace")
     ap.add_argument("--pasos", type=int, default=6, help="comandos de Ninja a ejecutar")
     ap.add_argument("--timeout-sdk", type=float, default=3000.0)
     ap.add_argument("--timeout-qt", type=float, default=3600.0)
@@ -147,6 +165,8 @@ def main():
     ap.add_argument("--live", default="/home/user/diag_f3_live.log")
     ap.add_argument("--log", default="/home/user/diag_cmake_autogen.log")
     a = ap.parse_args()
+    if a.solo_mini_qt and not a.mini_qt:
+        ap.error("--solo-mini-qt requiere --mini-qt")
 
     r = None
     parar = threading.Event()
@@ -253,26 +273,32 @@ def main():
             t0 = time.monotonic()
             fin, t, dt = run_espera(
                 r, "run /usr/bin/cmake -S /root/miniqt -B /root/miniqt/build -G Ninja "
-                   "-DCMAKE_BUILD_TYPE=Release "
+                   "-DCMAKE_BUILD_TYPE=Release -DCMAKE_AUTOGEN_VERBOSE=ON "
                    "-DCMAKE_PREFIX_PATH=/usr/lib/x86_64-linux-gnu/cmake", a.timeout_configure)
-            print(f"[MINIQT-CONFIGURE] fin={fin} dt={dt:.0f}s", flush=True)
+            codigo_config = codigo_proceso(t, "/usr/bin/cmake")
+            config_ok = fin and codigo_config == 0
+            print(f"[MINIQT-CONFIGURE] fin={fin} codigo={codigo_config} dt={dt:.0f}s", flush=True)
             for l in lineas_error(t):
                 print("   !", l, flush=True)
+            if not config_ok:
+                print("[MINIQT-AUTOMOC-FALLO] configure no comprobado", flush=True)
+                return 1
             fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /root/miniqt/build "
                                        "-v", a.timeout_paso)
             print(f"[MINIQT-BUILD] fin={fin} dt={dt:.0f}s", flush=True)
             for l in t.splitlines():
-                if any(k in l for k in ("moc", "Linking", "Building", "FAILED", "error")):
-                    print("   >", l.strip()[:200], flush=True)
-            # El criterio NO puede ser "volvió el prompt": eso también pasa
-            # cuando la configuración falló y Ninja no tiene nada que hacer.
-            # Tiene que aparecer la invocación de moc y el enlazado final.
-            hubo_moc = "moc" in t
-            hubo_link = ("Linking CXX executable miniqt" in t) or ("[10/" in t and "miniqt" in t)
-            print(f"[MINIQT] moc={hubo_moc} enlazado={hubo_link}", flush=True)
-            print("[MINIQT-AUTOMOC-OK]" if (fin and hubo_moc and hubo_link)
-                  else "[MINIQT-AUTOMOC-FALLO]", flush=True)
+                if any(k in l for k in ("moc", "Linking", "Building", "FAILED", "error", "-o miniqt")):
+                    print("   >", l.strip()[:300], flush=True)
+            hubo_moc, hubo_link, ninja_ok = evidencias_miniqt(t)
+            miniqt_ok = fin and hubo_moc and hubo_link and ninja_ok
+            print(f"[MINIQT] moc={hubo_moc} enlace={hubo_link} ninja_rc0={ninja_ok}", flush=True)
+            print("[MINIQT-AUTOMOC-OK]" if miniqt_ok else "[MINIQT-AUTOMOC-FALLO]", flush=True)
             print(f"[MINIQT] total {time.monotonic() - t0:.0f}s", flush=True)
+            if a.solo_mini_qt:
+                # No enviar órdenes por consola si Ninja sigue ejecutándose.
+                if fin:
+                    run_espera(r, "run sync", 120)
+                return 0 if miniqt_ok else 1
 
         # ── 4. Proyecto CMake/Qt6 del ecosistema ────────────────────────
         for f in FICHEROS_CMake:
@@ -319,4 +345,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

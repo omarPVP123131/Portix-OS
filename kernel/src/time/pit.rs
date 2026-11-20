@@ -236,6 +236,12 @@ pub extern "C" fn pit_tick() {
         }
     }
     TICKS.fetch_add(sumar, Ordering::Relaxed);
+    // [HITO2-DEFECTO10] Vigilante temporal: si el sistema se queda 10 s sin
+    // avanzar, volcar quién está vivo y cómo están las tuberías. Sirve para
+    // localizar el atasco del autogen de CMake sin adivinar.
+    if TICKS.load(Ordering::Relaxed) % 1000 == 0 {
+        crate::process::volcar_estado_atasco();
+    }
 }
 
 /// Atomically read current tick count.

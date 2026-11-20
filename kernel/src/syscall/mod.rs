@@ -1124,6 +1124,12 @@ pub extern "C" fn linux_syscall_dispatch(
     let _ventana_if0 = crate::time::pit::VentanaIf0::abrir_si_if0(num, 1, a1, a2, a3);
     let _cgn = crate::arch::bkl::Guard::tomar(); // [T-025 E3d]
     crate::system::devsuite::note_linux_call();
+    // [HITO2-DEFECTO10] Últimos syscalls del proceso (diagnóstico temporal).
+    if let Some(p) = crate::process::current_process() {
+        p.ultimo_nr3 = p.ultimo_nr2;
+        p.ultimo_nr2 = p.ultimo_nr;
+        p.ultimo_nr = num as u32;
+    }
     let tsc_start = crate::system::devsuite::trace_enter();
     let res = linux_syscall_dispatch_core(num, a1, a2, a3, a4, a5, current_rsp);
     crate::system::devsuite::trace_exit(tsc_start, num, a1, res.0 as i64, false);
@@ -1146,6 +1152,21 @@ pub extern "C" fn linux_syscall_dispatch(
         }
     }
     anotar_syscall(num, 2);
+    // [HITO2-DEFECTO8] Traza temporal: cualquier -EAGAIN que salga del núcleo
+    // por la ABI Linux, con pid, número de syscall y argumentos.
+    if res.0 as i64 == -11 {
+        serial::write_str("[EAGAIN] nr=");
+        serial::write_usize(num as usize);
+        serial::write_str(" pid=");
+        serial::write_usize(crate::process::current_pid() as usize);
+        serial::write_str(" a1=");
+        serial::write_hex(a1 as usize);
+        serial::write_str(" a2=");
+        serial::write_hex(a2 as usize);
+        serial::write_str(" a3=");
+        serial::write_hex(a3 as usize);
+        serial::write_str("\n");
+    }
     if res.0 as i64 == -14 {
         // [E3d] diagnóstico: EFAULT con PID, CPU y número de syscall Linux
         serial::write_str("[EFAULT] nr=");
@@ -1324,6 +1345,11 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                     // [ÉPICA 58] POSIX: escritura en tubería sin lectores ->
                     // SIGPIPE al escritor y error EPIPE.
                     if !process::pipe_has_readers(pipe_id) {
+                        serial::write_str("[PIPE-SIGPIPE] escritura sin lectores pid=");
+                        serial::write_usize(process::current_pid() as usize);
+                        serial::write_str(" flags=");
+                        serial::write_hex(entry.flags as usize);
+                        serial::write_str("\n");
                         crate::process::signals::raise_current(crate::process::signals::SIGPIPE);
                         crate::process::signals::note_sigpipe();
                         serial::write_str("[SIG] SIGPIPE: escritura en tuberia sin lectores (EPIPE)\n");
@@ -1343,7 +1369,17 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                                 // vivos BLOQUEA hasta que el lector consuma (antes devolvía
                                 // EAGAIN/cuenta corta y `head -c 100000 /dev/zero | wc -c`
                                 // daba 4096 = PIPE_BUF_SIZE). Red de seguridad: 10 min.
-                                if no_bloqueante { return if total == 0 { -11 } else { total as i64 }; }
+                                if no_bloqueante {
+                    // [HITO2-DEFECTO8] Traza temporal: escritura no bloqueante sin sitio.
+                    serial::write_str("[PIPE-EAGAIN] write no bloqueante pid=");
+                    serial::write_usize(process::current_pid() as usize);
+                    serial::write_str(" flags=");
+                    serial::write_hex(entry.flags as usize);
+                    serial::write_str(" lectores=");
+                    serial::write_usize(if process::pipe_has_readers(pipe_id) { 1 } else { 0 });
+                    serial::write_str("\n");
+                    return if total == 0 { -11 } else { total as i64 };
+                }
                                 let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
                                 while !process::pipe_has_space(pipe_id)
                                     && process::pipe_has_readers(pipe_id)
@@ -1400,6 +1436,14 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                     }
                     let mut kbuf = [0u8; 128];
                     let mut total = 0;
+                    // [HITO2-DEFECTO8] Igual que la tubería anónima: una escritura
+                    // BLOQUEANTE sobre el par lleno espera a que el lector consuma.
+                    // Antes devolvía -EAGAIN sin mirar O_NONBLOCK, y ahí moría el
+                    // `c++ -dM -E` de AUTOMOC: CMake conecta el stdio de sus hijos
+                    // con socketpair(), no con pipe(), y el escritor recibía EAGAIN
+                    // aunque nunca pidió no bloquear («Resource temporarily
+                    // unavailable» al escribir su salida).
+                    let no_bloqueante = (entry.flags & 0x800) != 0;
                     while total < count {
                         let to_read = (count - total).min(128);
                         if paging::copy_from_user(&mut kbuf[..to_read], buf + total, to_read).is_err() {
@@ -1407,7 +1451,23 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                         }
                         for i in 0..to_read {
                             if !process::pipe_write_byte(write_pipe, kbuf[i]) {
-                                return if total == 0 { -11 } else { total as i64 };
+                                if no_bloqueante {
+                                    return if total == 0 { -11 } else { total as i64 };
+                                }
+                                let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
+                                while !process::pipe_has_space(write_pipe)
+                                    && process::pipe_has_writers(write_pipe)
+                                    && crate::time::pit::ticks() < tope
+                                    && crate::process::signals::current_sig_pending() == 0
+                                {
+                                    crate::process::scheduler::wait_hlt_preemptible();
+                                }
+                                if !process::pipe_has_writers(write_pipe) {
+                                    return if total == 0 { -32 } else { total as i64 }; // EPIPE
+                                }
+                                if !process::pipe_write_byte(write_pipe, kbuf[i]) {
+                                    return if total == 0 { -4 } else { total as i64 }; // EINTR
+                                }
                             }
                             total += 1;
                         }
@@ -1856,6 +1916,8 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
                 }
             }
             if total_read == 0 && (entry.flags & 0x800) != 0 && process::pipe_has_writers(pid) {
+                // [HITO2-DEFECTO8] Traza temporal: quién y cuándo recibe EAGAIN.
+                serial::write_str("[PIPE-EAGAIN] read no bloqueante, sin datos\n");
                 return (-11, 0); // -EAGAIN on non-blocking pipe with active writers
             }
             (total_read as i64, 0)
@@ -2994,6 +3056,15 @@ fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
                     // pedido no bloquear. Se conserva el bit de close-on-exec (0x1) y se guarda
                     // O_NONBLOCK (0x800), que es lo que consultan sys_read y sys_write.
                     _ => {
+                        // [HITO2-DEFECTO8] Traza temporal: quién pide O_NONBLOCK y sobre qué.
+                        let pid_actual = process::current_pid();
+                        serial::write_str("[F_SETFL] pid=");
+                        serial::write_usize(pid_actual as usize);
+                        serial::write_str(" fd=");
+                        serial::write_usize(fd as usize);
+                        serial::write_str(" arg=");
+                        serial::write_hex(arg as usize);
+                        serial::write_str("\n");
                         e.flags = (e.flags & 0x1) | ((arg as u32) & 0x800);
                         0
                     }
@@ -3933,6 +4004,11 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         }
     }
 
+    serial::write_str("[EXEC-F] entrada pid=");
+    serial::write_usize(process::current_pid() as usize);
+    serial::write_str(" path_ptr=");
+    serial::write_hex(path_ptr);
+    serial::write_str("\n");
     let exec_transaccion = match process::iniciar_exec() {
         Ok(owner) => owner,
         Err(e) => return SyscallResult(e as u64, 0),
@@ -4008,6 +4084,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
 
     let mut candidato = ExecCandidato { cr3: new_cr3, pila: 0 };
 
+    serial::write_str("[EXEC-F] antes de cargar segmentos\n");
     // 5. Load ELF segments into new CR3
     if let Err(e) = crate::elf::load_segments_fuente(new_cr3, &mut fuente, info.load_bias) {
         serial::write_str("[EXEC] segment load failed: ");
@@ -4221,6 +4298,9 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
 
     // [T-017] `execve` desde un hilo secundario: el llamador se convierte en
     // el líder (PID del proceso) y los demás hilos mueren antes de tocar nada.
+    serial::write_str("[EXEC-F] fase hilos pid=");
+    serial::write_usize(process::current_pid() as usize);
+    serial::write_str("\n");
     let era_hilo = match process::execve_desde_hilo(exec_transaccion.token()) {
         Ok(h) => h,
         Err(e) => {
@@ -4228,6 +4308,12 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         }
     };
 
+    serial::write_str("[EXEC-F] hilos retirados pid=");
+    serial::write_usize(process::current_pid() as usize);
+    serial::write_str("\n");
+    serial::write_str("[EXEC-F] segmentos cargados, pila lista pid=");
+    serial::write_usize(process::current_pid() as usize);
+    serial::write_str("\n");
     // 8. Free old address space and user stack
     let proc = match process::current_process() {
         Some(p) => p,
@@ -4327,6 +4413,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         }
     }
 
+    serial::write_str("[EXEC-F] argumentos listos, cambiando cr3\n");
     // 10. Switch to new CR3
     let current_cr3 = paging::read_cr3();
     if new_cr3 != current_cr3 {
@@ -4395,6 +4482,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // e instalar puntos de parada simbólicos (misma semántica que Linux).
     // Publication and old-mm retirement are complete. Release explicitly before
     // ptrace waits or the AP's noreturn idle handoff (which do not unwind Rust).
+    serial::write_str("[EXEC-F] cr3 cambiado y mm viejo liberado\n");
     drop(exec_transaccion);
     if proc.ptrace_traced {
         crate::process::stop_for_tracer(proc.pid, crate::process::signals::SIGTRAP as u8, rip_inicial);
@@ -7575,8 +7663,10 @@ fn sys_socketpair(domain: i32, sock_type: i32, _protocol: i32, sv_ptr: usize) ->
         return -14;
     }
 
-    if serial::trace_enabled() {
-        serial::write_str("[SYS] SOCKETPAIR fds=[");
+    {
+        serial::write_str("[SP] pid=");
+        serial::write_usize(process::current_pid() as usize);
+        serial::write_str(" fds=[");
         serial::write_usize(fd0);
         serial::write_str(", ");
         serial::write_usize(fd1);

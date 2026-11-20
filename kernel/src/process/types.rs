@@ -349,6 +349,10 @@ pub struct Process {
     /// codificar el estado POSIX: `(código << 8)` o `señal` (WIFSIGNALED).
     pub term_signal: u8,
     pub ticks_used: u64,
+    /// [HITO2-DEFECTO10] Último número de syscall visto (diagnóstico temporal).
+    pub ultimo_nr: u32,
+    pub ultimo_nr2: u32,
+    pub ultimo_nr3: u32,
     pub sleep_until: u64,
     pub ring3_ret_rsp: u64,
     pub ring3_ret_addr: u64,

@@ -1784,6 +1784,43 @@ pub fn read_remote(cr3: u64, vaddr: usize, out: &mut [u8]) -> bool {
     true
 }
 
+/// Escritura equivalente a `put_user`, a diferencia de `write_remote` que es
+/// para ptrace y fuerza la escritura incluso sobre páginas de sólo lectura.
+/// El llamador debe mantener estable el espacio de direcciones; para el hijo de
+/// clone se usa ANTES de publicarlo al planificador. Materializa reservas de
+/// escritura y rompe COW antes de tocar el marco, nunca el del otro proceso.
+pub fn write_remote_user(cr3: u64, vaddr: usize, data: &[u8]) -> bool {
+    if !remote_range_ok(vaddr, data.len()) { return false; }
+    let mut done = 0usize;
+    while done < data.len() {
+        let va = vaddr + done;
+        if translate(cr3, va).is_none() && !materializar_perezosa(cr3, va, true) {
+            return false;
+        }
+        let (_, flags) = match translate(cr3, va) {
+            Some(p) => p,
+            None => return false,
+        };
+        if flags & (PRESENT | USER) != (PRESENT | USER) { return false; }
+        if flags & WRITABLE == 0 {
+            if flags & COW_FLAG == 0 || !handle_cow_fault(cr3, va) { return false; }
+        }
+        let (paddr, flags) = match translate(cr3, va) {
+            Some(p) => p,
+            None => return false,
+        };
+        if flags & (PRESENT | USER | WRITABLE) != (PRESENT | USER | WRITABLE) {
+            return false;
+        }
+        let chunk = (PAGE_SIZE - (va & (PAGE_SIZE - 1))).min(data.len() - done);
+        unsafe {
+            core::ptr::copy_nonoverlapping(data.as_ptr().add(done), phys_to_virt(paddr) as *mut u8, chunk);
+        }
+        done += chunk;
+    }
+    true
+}
+
 /// Escribe `data` en el espacio de direcciones `cr3` a partir de `vaddr`.
 pub fn write_remote(cr3: u64, vaddr: usize, data: &[u8]) -> bool {
     let n = data.len();

@@ -5043,48 +5043,28 @@ fn sys_clone(flags: u64, child_stack: usize, ptid_ptr: usize, ctid_ptr: usize, n
     if flags & CLONE_SIGHAND != 0 && flags & CLONE_VM == 0 { return -22; }
     let es_hilo = flags & CLONE_VM != 0 && flags & CLONE_THREAD != 0;
     if es_hilo && child_stack == 0 { return -22; }
+    let set_child_tid = if flags & CLONE_CHILD_SETTID != 0 { ctid_ptr } else { 0 };
+    let clear_child_tid = if flags & CLONE_CHILD_CLEARTID != 0 { ctid_ptr } else { 0 };
     let child_pid = if es_hilo {
         let tls = if flags & CLONE_SETTLS != 0 { new_tls as u64 } else {
             process::current_process().map(|p| p.fs_base).unwrap_or(0)
         };
-        match process::process_clone_thread(current_rsp, child_stack, tls) {
+        match process::process_clone_thread(current_rsp, child_stack, tls, set_child_tid, clear_child_tid) {
             Some(tid) => tid as i64,
             None => return -11,
         }
     } else {
-        match process::process_fork_with_stack(current_rsp, child_stack) {
+        let tls = if flags & CLONE_SETTLS != 0 { Some(new_tls as u64) } else { None };
+        match process::process_fork_with_stack(current_rsp, child_stack, set_child_tid, clear_child_tid, tls) {
             Some(pid) => pid as i64,
             None => return -11, // -EAGAIN
         }
     };
-    if es_hilo {
-        // El hilo comparte memoria: ctid/ptid se escriben una vez y los ve todo el grupo.
-        if (flags & CLONE_PARENT_SETTID) != 0 && ptid_ptr != 0 && verify_user_buffer(ptid_ptr, 4) {
-            let _ = paging::copy_to_user(ptid_ptr, &(child_pid as i32).to_le_bytes());
-        }
-        if (flags & CLONE_CHILD_SETTID) != 0 && ctid_ptr != 0 && verify_user_buffer(ctid_ptr, 4) {
-            let _ = paging::copy_to_user(ctid_ptr, &(child_pid as i32).to_le_bytes());
-        }
-        if (flags & CLONE_CHILD_CLEARTID) != 0 && ctid_ptr != 0 {
-            if let Some(h) = process::process_by_pid(child_pid as u64) { h.clear_child_tid = ctid_ptr as u64; }
-        }
-        return child_pid;
+    // PARENT_SETTID es la única escritura que pertenece al padre. Tras fork,
+    // el destino puede ser COW y hay que resolverlo antes de escribir.
+    if (flags & CLONE_PARENT_SETTID) != 0 && ptid_ptr != 0 {
+        let _ = paging::write_remote_user(paging::read_cr3(), ptid_ptr, &(child_pid as i32).to_le_bytes());
     }
-
-    if (flags & CLONE_PARENT_SETTID) != 0 && ptid_ptr != 0 && verify_user_buffer(ptid_ptr, 4) {
-        let tid_bytes = (child_pid as i32).to_le_bytes();
-        let _ = paging::copy_to_user(ptid_ptr, &tid_bytes);
-    }
-
-    if (flags & (CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID)) != 0 && ctid_ptr != 0 && verify_user_buffer(ctid_ptr, 4) {
-        let tid_bytes = (child_pid as i32).to_le_bytes();
-        let _ = paging::copy_to_user(ctid_ptr, &tid_bytes);
-    }
-
-    if (flags & CLONE_SETTLS) != 0 && new_tls != 0 {
-        process::set_process_tls(child_pid as u64, new_tls as u64);
-    }
-
     child_pid
 }
 

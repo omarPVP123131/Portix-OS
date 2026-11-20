@@ -3307,10 +3307,14 @@ pub fn process_create_into_args_auxv(
 }
 
 pub fn process_fork(parent_rsp: u64) -> Option<u64> {
-    process_fork_with_stack(parent_rsp, 0)
+    process_fork_with_stack(parent_rsp, 0, 0, 0, None)
 }
 
-pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize) -> Option<u64> {
+/// Los TID de `clone` se inicializan en el espacio correspondiente ANTES de
+/// publicar el hijo como Ready. `tls` es Some incluso si CLONE_SETTLS pide 0.
+pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
+                               set_child_tid: usize, clear_child_tid: usize,
+                               tls: Option<u64>) -> Option<u64> {
     let parent_ptr = unsafe { current_raw() };
     if parent_ptr.is_null() { return None; }
     let parent = unsafe { &*parent_ptr };
@@ -3500,6 +3504,13 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize) -> Option<u6
         if copiadas > 0 { paging::respirar(); }
     }
 
+    // CLONE_CHILD_SETTID actúa en el hijo, no en la TCB del padre. No se
+    // fuerza una página protegida como hace ptrace; si no es escribible,
+    // Linux ignora el error de esta escritura al devolver clone al hijo.
+    if set_child_tid != 0 {
+        let _ = paging::write_remote_user(child_cr3, set_child_tid, &(child_pid as i32).to_le_bytes());
+    }
+
     let child_kernel_rsp = unsafe {
         let frame_size = if parent.kernel_stack_top > (parent_rsp as usize)
             && parent.kernel_stack_top - (parent_rsp as usize) <= KERNEL_STACK_SIZE
@@ -3588,12 +3599,12 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize) -> Option<u6
     child.robust_list_len = 0;
     child.tgid = child_pid;     // [T-005] fork desde un hilo crea un proceso de un solo hilo
     child.es_hilo = false;
-    child.clear_child_tid = 0;
+    child.clear_child_tid = clear_child_tid as u64;
     child.lider_salio = false;
     child.en_cpu = crate::process::types::SIN_CPU;
     child.affinity_mask = parent.affinity_mask;
     child.last_cpu = parent.last_cpu;
-    child.fs_base = parent.fs_base;
+    child.fs_base = tls.unwrap_or(parent.fs_base);
     child.gs_base = parent.gs_base;
     child.ptrace_traced = false;
     child.ptrace_tracer = 0;
@@ -4319,7 +4330,8 @@ pub fn tids_del_grupo(tgid: u64, excepto: u64, salida: &mut [u64; 64]) -> usize 
 /// misma tabla de descriptores, pila de usuario `child_stack` provista por
 /// la libc, TLS propio (`FS_BASE = tls`), kernel stack propio. Devuelve el
 /// tid. El hilo arranca en la instrucción siguiente al `syscall` con RAX=0.
-pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64) -> Option<u64> {
+pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
+                            set_child_tid: usize, clear_child_tid: usize) -> Option<u64> {
     // BKL spans this check through publication: an exec claim cannot enter
     // between checking the group token and making the new thread Ready.
     assert!(crate::arch::bkl::soy_dueno(), "clone thread requires BKL");
@@ -4361,6 +4373,11 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64) -> Op
         child_rsp_ptr as u64
     };
 
+    // También para hilos compartidos: el nuevo hilo no debe ejecutar ni salir
+    // antes de que CHILD_SETTID/CLEARTID se hayan establecido.
+    if set_child_tid != 0 {
+        let _ = paging::write_remote_user(parent.cr3, set_child_tid, &(tid as i32).to_le_bytes());
+    }
     let mut guard = PROCESS_TABLE.lock();
     let child = unsafe { &mut *guard.processes[slot].as_mut_ptr() };
 
@@ -4368,7 +4385,7 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64) -> Op
     child.ppid = 0;                 // no es hijo de nadie: no se espera con waitpid ni manda SIGCHLD
     child.tgid = lider.pid;
     child.es_hilo = true;
-    child.clear_child_tid = 0;
+    child.clear_child_tid = clear_child_tid as u64;
     child.lider_salio = false;
     child.en_cpu = crate::process::types::SIN_CPU;
     child.state = ProcessState::Ready;

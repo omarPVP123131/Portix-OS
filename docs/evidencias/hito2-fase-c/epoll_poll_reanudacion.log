@@ -1,0 +1,49 @@
+[*] copia de la imagen sincronizada en el anfitrion: 0.0 s
+boot PID1: True
+[TUBERIA] fin=True dt=0s
+    [T-EP] caso A (epoll)
+    [T-EP] epfd=4
+    [T-EP] epoll_ctl=0
+    [T-EP] A leidos=34319
+    [T-EP] A estado hijo=0
+    [T-EP] A waitpid=3
+    [T-EP] A PASS
+    [T-EP] caso B (poll)
+    [T-EP] B leidos=34319
+    [T-EP] B estado hijo=0
+    [T-EP] B waitpid=4
+    [T-EP] B PASS
+    [T-EP] PASS
+---- cola ----
+    [R3] SYS_EXIT called
+    PROC: exit PID=2 name='/root/p_epoll' code=0 marcos_libres=109744/109782 pico=54 respaldo_heap=0 liberados_ignorados=0
+    [OK] Proceso PID 2 finalizado
+    [RUN] de vuelta en la consola: sincronizando ext2
+    [RUN] ext2 sincronizado: prompt en camino
+    root@portix:/home/user$
+[CMD] run /root/p_socketpair fin=True dt=0s
+    | [R3] SYS_EXIT called
+    | [T-SP] leidos=34319
+    | [T-SP] ultimo read=0
+    | PROC: exit PID=6 name='/root/p_socketpair' code=0 marcos_libres=109726/109782 pico=56 respaldo_heap=0 liberados_ignorados=0
+    | [T-SP] estado hijo=0
+    | [T-SP] fin
+    | [T-005] exit(2) del lider pid=5 sin hilos vivos
+    | [R3] SYS_EXIT called
+    | PROC: exit PID=5 name='/root/p_socketpair' code=0 marcos_libres=109743/109782 pico=56 respaldo_heap=0 liberados_ignorados=0
+    | [OK] Proceso PID 5 finalizado
+    |
+    | [RUN] de vuelta en la consola: sincronizando ext2
+[CMD] run /root/p_sp_stdio fin=True dt=0s
+    | [T-SF] fin
+    | [T-005] exit(2) del lider pid=7 sin hilos vivos
+    | [R3] SYS_EXIT called
+    | PROC: exit PID=7 name='/root/p_sp_stdio' code=0 marcos_libres=109744/109782 pico=56 respaldo_heap=0 liberados_ignorados=0
+    | [OK] Proceso PID 7 finalizado
+    |
+    | [RUN] de vuelta en la consola: sincronizando ext2
+    | [RUN] ext2 sincronizado: prompt en camino
+    |
+    |
+    | root@portix:/home/user$
+    |

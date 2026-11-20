@@ -127,51 +127,49 @@ No se ha podido aislar todavía porque la sonda no imprime el resultado de `ls`
 en ese directorio; siguiente paso: `run /bin/ls -l /root/miniqt` justo después
 del `curl`, en la misma sesión.
 
-## 10. `execve` no vuelve a Ring 3 cuando lo llama un proceso multihilo (cmake)
+## 10. AUTOMOC atascado: causa aún no identificada
 
-**Estado: acotado, con marcadores en el núcleo, pendiente de causa raíz.**
+**Estado: abierto; las observaciones no demuestran todavía un defecto de `execve`.**
 
-El autogen de AUTOMOC se atasca así (instantánea del vigilante `[ATASCO]`):
-
-```
-proc: 1B 57R(nr=271 ppoll) 58B(nr=59 execve) 59R(nr=202 epoll_pwait) 60B(nr=202) | tub: 0/1/4 1/1/1
-```
-
-* `57` es ninja esperando en `ppoll` a que cmake termine.
-* `59` es cmake girando en `epoll_pwait` esperando EOF de su hijo.
-* `58` es un **hilo de cmake** que lleva minutos dentro de `execve` (nr=59).
-
-Marcadores `[EXEC-F]` añadidos a `sys_execve` (temporales, retirar antes del
-commit final). Con ellos, el último marcador que aparece es:
+La última reproducción configuró el proyecto Qt, pero Ninja no terminó el
+build AUTOMOC. El vigilante produjo, entre otras, esta instantánea:
 
 ```
-[EXEC-F] cr3 cambiado y mm viejo liberado
+proc: 1B nr=0,0 57R nr=271,3 58B nr=59,14 59R nr=202,202 60B nr=202,202
 ```
 
-Es decir: `execve` **completa** todas sus fases (hilos, segmentos, pila,
-argumentos, cambio de CR3, liberación del mm viejo y `drop` de la transacción)
-y devuelve `SyscallResult(0, 0)`, pero el proceso no llega a ejecutar la primera
-instrucción de la imagen nueva: no aparece `[R3] enter PID=…` para el PID
-reencarnado ni ningún `PROC: create` posterior.
+El campo `nr` es únicamente la **última syscall observada** y no prueba que el
+proceso siga ejecutándola cuando aparece el volcado. `271` es `ppoll`; `202` es
+`futex` (no `epoll_pwait`, que es `281`). En otra instantánea el 59 sí mostró
+281. PID 58 nació de un `fork` de Ninja, ejecutó `/bin/sh` y creó el proceso
+59, que ejecutó CMake; no está demostrado que 58 sea un hilo de CMake.
 
-Qué se ha descartado por el camino (cada uno con su prueba en
-`docs/evidencias/hito2-fase-c/`):
+Los últimos marcadores `[EXEC-F]` pertenecen al PID 62, y más tarde el serial
+muestra que ese proceso terminó con código 0. El marcador de liberación del mm
+se imprime **antes** de `drop(exec_transaccion)` y no certifica la vuelta a
+Ring 3 del PID sospechoso. La afirmación anterior de que `execve` estaba
+comprobado como causa raíz se retira.
 
-| Hipótesis | Prueba | Resultado |
+### Qué se observó realmente en las pruebas
+
+| Prueba | Observación | Alcance |
 |---|---|---|
-| Tubería anónima llena devuelve EAGAIN al escritor | `p_tuberia2` | descartado: 36.717 B, hijo 0 |
-| socketpair + fork no ve EOF | `p_socketpair` | descartado: 34.319 B, EOF, hijo 0 |
-| `socketpair` entrega mal los números de fd | `p_sp_stdio` | descartado: write/read directos y EOF correctos |
-| `epoll_wait` no marca una tubería con datos | `p_epoll` | descartado: casos epoll y poll idénticos |
-| escritura bloqueante por socketpair devolvía EAGAIN sin mirar `O_NONBLOCK` | `miniqt4` (EAGAIN real de `c++ -dM -E`) | **corregido** (`sys_write` de `SocketPairEnd` ahora espera o devuelve EAGAIN sólo si el fd es no bloqueante) |
+| `p_tuberia2`, caso 1 | 36.717 B, EOF, hijo 0 | Una transmisión bloqueante salió bien. Los casos 2 y 3 dieron `read=-EAGAIN` y el hijo murió por SIGPIPE: el lector de la sonda cerró al recibir EAGAIN; no son una prueba válida de fallo ni de éxito. |
+| `p_socketpair` | 34.319 B, EOF, hijo 0 | Un caso de `fork` + `dup2` salió bien; no cubre todos los estados. |
+| `p_sp_stdio` | write/read directos, EOF y `dup2` correctos | Descarta números de fd incorrectos en ese caso aislado. |
+| `p_epoll`, pasada anterior | ambos casos 0 B, estado de hijo 768 (salida 3) | **Inválida para descartar epoll/poll**. Fue ejecutada con un cambio de `socketpair` que se revirtió. El programa también salía 0 aunque fallaran sus hijos. |
+| `p_epoll`, repetición corregida | 34.319 B, EOF y estado 0 tanto con epoll como con poll | PASS para ese caso concreto en Linux y en Portix; no descarta todos los usos de epoll de CMake. Evidencia: `epoll_poll_reanudacion.log`. |
+| salida de `c++ -dM -E` | se observó EAGAIN al llenar el socketpair | Hay un parche experimental para escrituras bloqueantes; requiere regresiones y una nueva ejecución completa. |
 
-**Ojo con una trampa**: los contadores sintéticos de `pipe_alloc()` (readers=1,
-writers=1 en el momento de crearla) hicieron pensar que sobraba una referencia
-en `socketpair`. Quitarla rompió el caso (escritor y lector en la misma
-tubería). Se revirtió y se documenta aquí para no repetirlo.
+Los dos conductos de `socketpair` nacen con los contadores que representan sus
+extremos existentes; `fd_alloc` no hace otra retención. Descontar las cuatro
+referencias inmediatamente tras `pipe_alloc` destruyó los conductos y fue
+revertido. No repetir ese cambio sin un modelo de referencias demostrado.
 
-Siguiente paso para el defecto 10: comprobar si el problema está en la vuelta a
-Ring 3 del proceso reencarnado (frame `iretq` de `sys_execve`) o en que la CPU
-que lo reanuda se queda en `hlt`. Los marcadores ya están puestos justo antes
-del `return`; falta un marcador en el retorno a usuario (en el despachador, tras
-`syscall_has_no_user_return`) y en la conmutación de contexto.
+### Siguiente diagnóstico
+
+Repetir `p_epoll` con criterios de éxito efectivos, en el kernel que no tiene el
+cambio revertido; comprobar por PID el estado real de espera y los fds abiertos,
+y sólo entonces formular y probar la causa raíz. Mantener `[EXEC-F]`,
+`[ATASCO]` y demás instrumentación identificada como temporal y retirarla antes
+del cierre de la fase. Nunca declarar éxito por volver al prompt.

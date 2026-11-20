@@ -10,7 +10,7 @@ defecto del núcleo** cada uno. Todos se ejecutan dentro de Portix con
 | `p_tuberia2.c` | `p_tuberia2` | `pipe()` + fork: lectura bloqueante, lectura en `O_NONBLOCK` y EOF |
 | `p_socketpair.c` | `p_socketpair` | `socketpair(AF_UNIX)` + fork + 36 KB por el stdio + EOF + `waitpid` |
 | `p_sp_stdio.c` | `p_sp_stdio` | números de fd devueltos por `socketpair`, write/read directos y EOF |
-| `p_epoll.c` | `p_epoll` | `epoll_wait` frente a `poll` sobre la misma tubería |
+| `p_epoll.c` | `p_epoll` | `epoll_wait` frente a `poll` sobre un socketpair; exige 34.319 bytes, EOF, `waitpid` correcto y estado del hijo 0 en cada caso. Devuelve 1 si cualquiera falla. |
 
 Compilar (en el anfitrión, sin libc):
 
@@ -19,11 +19,18 @@ gcc -O2 -nostdlib -static -fno-builtin -fno-stack-protector -no-pie \
     -o scripts/diag/p_epoll scripts/diag/p_epoll.c
 ```
 
-Inyectar en la imagen de trabajo (junto con el SDK y el proyecto Qt6):
+Tras una reconstrucción limpia, descargar el SDK al caché regenerable del
+anfitrión (usa índices APT de Debian y no instala paquetes en el anfitrión):
 
 ```sh
+sh scripts/diag/descargar_sdk_host.sh
 sh scripts/diag/preparar_imagen.sh /var/tmp/portix_qt.img
 ```
 
-`preparar_imagen.sh` existe porque `scripts/build.py` **borra**
+La preparación genera las fuentes Qt desde `MIN_QT` y recompila las pruebas
+a partir de sus fuentes. Esto importa porque `scripts/build.py` **borra**
 `build/rootfs-ext2` en cada recompilación y con él todo lo inyectado.
+
+`[T-EP] PASS` sólo certifica ese caso de socketpair; el retorno al prompt por sí
+solo no certifica ninguna prueba. La versión inicial de `p_tuberia2` también
+necesita corrección: sus casos 2 y 3 cerraban el lector en el primer EAGAIN.

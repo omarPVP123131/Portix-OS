@@ -21,7 +21,7 @@ for nombre, contenido in MIN_QT.items():
         f.write(contenido)
 PY
 mkdir -p build/diag-bin
-for nombre in p_tuberia2 p_socketpair p_sp_stdio p_epoll; do
+for nombre in p_tuberia2 p_socketpair p_sp_stdio p_epoll p_fionbio; do
   gcc -O2 -nostdlib -static -fno-builtin -fno-stack-protector -no-pie \
       -o "build/diag-bin/$nombre" "scripts/diag/$nombre.c"
 done
@@ -38,7 +38,8 @@ python3 scripts/diag/inyectar_sdk.py --img "$IMG" \
   --destino /root/miniqt
 python3 scripts/diag/inyectar_sdk.py --img "$IMG" --solo-ficheros \
   --incluir build/diag-bin/p_tuberia2 build/diag-bin/p_socketpair \
-            build/diag-bin/p_sp_stdio build/diag-bin/p_epoll --destino /root
+            build/diag-bin/p_sp_stdio build/diag-bin/p_epoll \
+            build/diag-bin/p_fionbio --destino /root
 
 echo "[PREP] comprobación"
 ls -l build/rootfs-ext2/root/miniqt

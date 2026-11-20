@@ -52,7 +52,7 @@ def main():
         print(f"[TUBERIA] fin={fin} dt={dt:.0f}s", flush=True)
         for l in texto.splitlines():
             limpia = l.strip()
-            if (limpia.startswith("[T-PIPE") or limpia.startswith("[T-SP") or limpia.startswith("[T-EP") or limpia.startswith("[T-SF") or limpia.startswith("[EPOLL") or limpia.startswith("[POLL")
+            if (limpia.startswith("[T-PIPE") or limpia.startswith("[T-SP") or limpia.startswith("[T-EP") or limpia.startswith("[T-SF") or limpia.startswith("[T-FIO") or limpia.startswith("[EPOLL") or limpia.startswith("[POLL")
                     or limpia.startswith("[HIJO") or limpia.startswith("[GEN")
                     or "SIGPIPE" in limpia or "EAGAIN" in limpia):
                 print("   ", limpia[:160], flush=True)

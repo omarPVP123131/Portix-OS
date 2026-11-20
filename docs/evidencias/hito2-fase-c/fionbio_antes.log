@@ -1,0 +1,31 @@
+[*] copia de la imagen sincronizada en el anfitrion: 0.0 s
+boot PID1: True
+[TUBERIA] fin=True dt=9s
+    [T-FIO] caso ioctl FIONBIO
+    [T-FIO] activar rc=0
+    [T-FIO] F_GETFL=2
+    [T-FIO] read bloqueo: timeout
+    [T-FIO] desactivar rc=0
+    [T-FIO] F_GETFL desactivado=2
+    [T-FIO] caso fcntl F_SETFL
+    [T-FIO] activar rc=0
+    [T-FIO] F_GETFL=2
+    [EAGAIN] nr=0 pid=4 a1=0x0000000000000003 a2=0x00007EFFFFFFFD80 a3=0x0000000000000001
+    [T-FIO] read vacio=-11
+    [T-FIO] caso SOCK_NONBLOCK
+    [T-FIO] activar rc=0
+    [T-FIO] F_GETFL=2
+    [T-FIO] read bloqueo: timeout
+    [T-FIO] caso dup + FIONBIO
+    [T-FIO] activar rc=0
+    [T-FIO] F_GETFL=2
+    [T-FIO] read bloqueo: timeout
+    [T-FIO] fallos=4
+    [T-FIO] FAIL
+---- cola ----
+    [T-FIO] FAIL
+    [T-005] exit(2) del lider pid=2 sin hilos vivos
+    [R3] SYS_EXIT called
+    PROC: exit PID=2 name='/root/p_fionbio' code=1 marcos_libres=109744/109782 pico=54 respaldo_heap=0 liberados_ignorados=0
+    [OK] Proceso PID 2 finalizado
+    [RUN] de vuelta en la consola: sincronizando ext2

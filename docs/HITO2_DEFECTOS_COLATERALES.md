@@ -173,3 +173,23 @@ cambio revertido; comprobar por PID el estado real de espera y los fds abiertos,
 y sólo entonces formular y probar la causa raíz. Mantener `[EXEC-F]`,
 `[ATASCO]` y demás instrumentación identificada como temporal y retirarla antes
 del cierre de la fase. Nunca declarar éxito por volver al prompt.
+
+## 11. `FIONBIO` finge activar el modo no bloqueante
+
+**Reproducido; posible relación con AUTOMOC, aún sin demostrar causalidad.**
+`sys_ioctl(FIONBIO)` valida el puntero y devuelve 0 sin modificar el descriptor.
+En el SDK reconstruido, CMake 3.31.6 usa `libuv1t64` 1.50.0; en Linux,
+`uv__nonblock` utiliza `ioctl(FIONBIO)` y `uv__process_open_stream` lo llama
+para el extremo de lectura del socketpair del hijo. Por tanto, una biblioteca
+puede creer que el descriptor es no bloqueante y quedarse bloqueada al vaciarlo.
+Fuentes del código de esa versión: `libuv` [`internal.h`](https://github.com/libuv/libuv/blob/v1.50.0/src/unix/internal.h),
+[`core.c`](https://github.com/libuv/libuv/blob/v1.50.0/src/unix/core.c) y
+[`process.c`](https://github.com/libuv/libuv/blob/v1.50.0/src/unix/process.c).
+
+Nueva sonda `scripts/diag/p_fionbio.c`: en Linux pasan sus cuatro casos. Con el
+kernel previo, dentro de Portix, ioctl informa éxito pero la lectura vacía
+bloquea; `F_SETFL` sí hace que la lectura devuelva EAGAIN, aunque `F_GETFL`
+omite el bit; `SOCK_NONBLOCK` se ignora; y el caso `dup` también falla.
+La sonda limita cada lectura en un hijo y termina con código 1 al fallar.
+Evidencia: `docs/evidencias/hito2-fase-c/fionbio_antes.log`. Corregir y volver a
+probar AUTOMOC para saber si este defecto explica el atasco concreto.

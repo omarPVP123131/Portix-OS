@@ -11,6 +11,7 @@ defecto del núcleo** cada uno. Todos se ejecutan dentro de Portix con
 | `p_socketpair.c` | `p_socketpair` | `socketpair(AF_UNIX)` + fork + 36 KB por el stdio + EOF + `waitpid` |
 | `p_sp_stdio.c` | `p_sp_stdio` | números de fd devueltos por `socketpair`, write/read directos y EOF |
 | `p_epoll.c` | `p_epoll` | `epoll_wait` frente a `poll` sobre un socketpair; exige 34.319 bytes, EOF, `waitpid` correcto y estado del hijo 0 en cada caso. Devuelve 1 si cualquiera falla. |
+| `p_fionbio.c` | `p_fionbio` | `ioctl(FIONBIO)`, `F_SETFL`, `SOCK_NONBLOCK` y `dup`: `F_GETFL` y lectura vacía con plazo; devuelve 1 si alguno falla. |
 
 Compilar (en el anfitrión, sin libc):
 

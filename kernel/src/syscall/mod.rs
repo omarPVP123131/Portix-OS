@@ -1342,6 +1342,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                     return sys_write_device(fd, buf, count, &info_clone);
                 }
                 process::FdType::PipeWrite(pipe_id) => {
+                    if count == 0 { return 0; }
                     // [ÉPICA 58] POSIX: escritura en tubería sin lectores ->
                     // SIGPIPE al escritor y error EPIPE.
                     if !process::pipe_has_readers(pipe_id) {
@@ -1357,7 +1358,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                     }
                     let mut kbuf = [0u8; 128];
                     let mut total = 0;
-                    let no_bloqueante = (entry.flags & 0x800) != 0; // O_NONBLOCK
+                    let no_bloqueante = process::fd_no_bloqueante(entry);
                     while total < count {
                         let to_read = (count - total).min(128);
                         if paging::copy_from_user(&mut kbuf[..to_read], buf + total, to_read).is_err() {
@@ -1365,6 +1366,11 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                         }
                         for i in 0..to_read {
                             if !process::pipe_write_byte(pipe_id, kbuf[i]) {
+                                if !process::pipe_has_readers(pipe_id) {
+                                    crate::process::signals::raise_current(crate::process::signals::SIGPIPE);
+                                    crate::process::signals::note_sigpipe();
+                                    return if total > 0 { total as i64 } else { -32 };
+                                }
                                 // [T-004] POSIX: write() sobre una tubería LLENA con lectores
                                 // vivos BLOQUEA hasta que el lector consuma (antes devolvía
                                 // EAGAIN/cuenta corta y `head -c 100000 /dev/zero | wc -c`
@@ -1389,9 +1395,9 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                                     crate::process::scheduler::wait_hlt_preemptible();
                                 }
                                 if !process::pipe_has_readers(pipe_id) {
-                                    if total > 0 { return total as i64; }
+                                    crate::process::signals::raise_current(crate::process::signals::SIGPIPE);
                                     crate::process::signals::note_sigpipe();
-                                    return -32; // EPIPE
+                                    return if total > 0 { total as i64 } else { -32 }; // EPIPE
                                 }
                                 if !process::pipe_write_byte(pipe_id, kbuf[i]) {
                                     return if total == 0 { -4 } else { total as i64 }; // EINTR / cuenta corta
@@ -1421,6 +1427,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                     };
                 }
                 process::FdType::SocketPairEnd { write_pipe, .. } => {
+                    if count == 0 { return 0; }
                     // [DBUS-TRAZA] que bytes cruzan cuando trace_enabled() está activo.
                     if count > 0 && serial::trace_enabled() {
                         let mut m = [0u8; 24];
@@ -1443,7 +1450,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                     // con socketpair(), no con pipe(), y el escritor recibía EAGAIN
                     // aunque nunca pidió no bloquear («Resource temporarily
                     // unavailable» al escribir su salida).
-                    let no_bloqueante = (entry.flags & 0x800) != 0;
+                    let no_bloqueante = process::fd_no_bloqueante(entry);
                     while total < count {
                         let to_read = (count - total).min(128);
                         if paging::copy_from_user(&mut kbuf[..to_read], buf + total, to_read).is_err() {
@@ -1451,19 +1458,28 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                         }
                         for i in 0..to_read {
                             if !process::pipe_write_byte(write_pipe, kbuf[i]) {
+                                // Una tubería sin lectores no tiene espacio escribible;
+                                // comprobar EPIPE antes de EAGAIN incluso en modo no bloqueante.
+                                if !process::pipe_has_readers(write_pipe) {
+                                    crate::process::signals::raise_current(crate::process::signals::SIGPIPE);
+                                    crate::process::signals::note_sigpipe();
+                                    return if total > 0 { total as i64 } else { -32 }; // EPIPE
+                                }
                                 if no_bloqueante {
                                     return if total == 0 { -11 } else { total as i64 };
                                 }
                                 let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
                                 while !process::pipe_has_space(write_pipe)
-                                    && process::pipe_has_writers(write_pipe)
+                                    && process::pipe_has_readers(write_pipe)
                                     && crate::time::pit::ticks() < tope
                                     && crate::process::signals::current_sig_pending() == 0
                                 {
                                     crate::process::scheduler::wait_hlt_preemptible();
                                 }
-                                if !process::pipe_has_writers(write_pipe) {
-                                    return if total == 0 { -32 } else { total as i64 }; // EPIPE
+                                if !process::pipe_has_readers(write_pipe) {
+                                    crate::process::signals::raise_current(crate::process::signals::SIGPIPE);
+                                    crate::process::signals::note_sigpipe();
+                                    return if total > 0 { total as i64 } else { -32 }; // EPIPE
                                 }
                                 if !process::pipe_write_byte(write_pipe, kbuf[i]) {
                                     return if total == 0 { -4 } else { total as i64 }; // EINTR
@@ -1876,7 +1892,8 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
             // un byte, se cierre el ultimo escritor o una senal lo interrumpa.
             // No hay tope de tiempo. Antes devolvia 0 (EOF falso) y
             // `cmd | cat` dependia del orden de planificacion.
-            if (entry.flags & 0x800) == 0 {
+            let no_bloqueante = process::fd_no_bloqueante(&entry);
+            if !no_bloqueante {
                 // [T-005b, defecto 29] Bloqueo POSIX de verdad: sin tope de tiempo
                 // (un `read` sobre una tubería con escritores vivos espera lo que haga
                 // falta; el hilo ctrl-c de rustc vive así toda la compilación) y sólo
@@ -1915,7 +1932,7 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
                     break;
                 }
             }
-            if total_read == 0 && (entry.flags & 0x800) != 0 && process::pipe_has_writers(pid) {
+            if total_read == 0 && no_bloqueante && process::pipe_has_writers(pid) {
                 // [HITO2-DEFECTO8] Traza temporal: quién y cuándo recibe EAGAIN.
                 serial::write_str("[PIPE-EAGAIN] read no bloqueante, sin datos\n");
                 return (-11, 0); // -EAGAIN on non-blocking pipe with active writers
@@ -1941,7 +1958,7 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
             // Como PipeRead: un socket vacío con el par vivo espera sin plazo
             // artificial. Sólo una señal entregable y no ignorada interrumpe;
             // SIGCHLD o una señal bloqueada nunca producen EOF falso.
-            if !force_nonblock && (entry.flags & 0x800) == 0 {
+            if !force_nonblock && !process::fd_no_bloqueante(&entry) {
                 while !process::pipe_has_data(pid)
                     && process::pipe_has_writers(pid)
                     && !crate::process::signals::senal_interrumpe()
@@ -3013,7 +3030,7 @@ fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
         2 => { // F_SETFD: Set descriptor flags
             match process::fd_get_mut(proc, fd as usize) {
                 Some(e) => {
-                    e.flags = (arg as u32) & 1;
+                    e.flags = (e.flags & !1) | ((arg as u32) & 1);
                     0
                 }
                 None => -9,
@@ -3023,9 +3040,15 @@ fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
             match process::fd_get(proc, fd as usize) {
                 Some(e) => match &e.fd_type {
                     FdType::FsFile(info) => info.flags as i64,
-                    FdType::PipeRead(_) | FdType::Stdin => 0, // O_RDONLY
-                    FdType::PipeWrite(_) | FdType::Stdout | FdType::Stderr => 1, // O_WRONLY
-                    FdType::Socket(_) | FdType::SocketPairEnd { .. } => 2, // O_RDWR
+                    FdType::PipeRead(_) | FdType::Stdin => {
+                        if process::fd_no_bloqueante(e) { 0x800 } else { 0 } // O_RDONLY
+                    }
+                    FdType::PipeWrite(_) | FdType::Stdout | FdType::Stderr => {
+                        1 | if process::fd_no_bloqueante(e) { 0x800 } else { 0 } // O_WRONLY
+                    }
+                    FdType::Socket(_) | FdType::SocketPairEnd { .. } => {
+                        2 | if process::fd_no_bloqueante(e) { 0x800 } else { 0 } // O_RDWR
+                    }
                     FdType::Device(info) if info.dev_type == process::DeviceType::Drm => {
                         match crate::drivers::gpu::drm_device::flags_archivo(info.pos) {
                             Ok(flags) => flags as i64,
@@ -3050,22 +3073,10 @@ fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
                             Err(e) => e,
                         }
                     }
-                    // [T-037] Antes `_ => 0`: se devolvía éxito y NO se guardaba nada, así que
-                    // `fcntl(fd, F_SETFL, O_NONBLOCK)` sobre una tubería o un socketpair no
-                    // surtía efecto y el siguiente read BLOQUEABA aunque el programa hubiera
-                    // pedido no bloquear. Se conserva el bit de close-on-exec (0x1) y se guarda
-                    // O_NONBLOCK (0x800), que es lo que consultan sys_read y sys_write.
+                    // Conservar FD_CLOEXEC y otros bits por descriptor; el bit
+                    // de socketpair se guarda además en su objeto compartido.
                     _ => {
-                        // [HITO2-DEFECTO8] Traza temporal: quién pide O_NONBLOCK y sobre qué.
-                        let pid_actual = process::current_pid();
-                        serial::write_str("[F_SETFL] pid=");
-                        serial::write_usize(pid_actual as usize);
-                        serial::write_str(" fd=");
-                        serial::write_usize(fd as usize);
-                        serial::write_str(" arg=");
-                        serial::write_hex(arg as usize);
-                        serial::write_str("\n");
-                        e.flags = (e.flags & 0x1) | ((arg as u32) & 0x800);
+                        process::fd_fijar_no_bloqueante(e, (arg as u32 & 0x800) != 0);
                         0
                     }
                 },
@@ -5561,6 +5572,7 @@ fn sys_pipe2(pipefd_ptr: usize, flags: i32) -> i32 {
         Some(id) => id,
         None => return -24, // -EMFILE
     };
+    process::pipe_marcar_anonima(pipe_id);
     let proc = match process::current_process() {
         Some(p) => p,
         None => return -3,
@@ -5574,6 +5586,7 @@ fn sys_pipe2(pipefd_ptr: usize, flags: i32) -> i32 {
 
     let mut entry0 = process::FdEntry::new(process::FdType::PipeRead(pipe_id));
     entry0.flags = fd_flags;
+    process::fd_fijar_no_bloqueante(&mut entry0, (fd_flags & 0x800) != 0);
     let fd0 = match process::fd_alloc(proc, entry0) {
         Some(fd) => fd,
         None => {
@@ -5585,6 +5598,7 @@ fn sys_pipe2(pipefd_ptr: usize, flags: i32) -> i32 {
 
     let mut entry1 = process::FdEntry::new(process::FdType::PipeWrite(pipe_id));
     entry1.flags = fd_flags;
+    process::fd_fijar_no_bloqueante(&mut entry1, (fd_flags & 0x800) != 0);
     let fd1 = match process::fd_alloc(proc, entry1) {
         Some(fd) => fd,
         None => {
@@ -7620,6 +7634,7 @@ fn sys_socketpair(domain: i32, sock_type: i32, _protocol: i32, sv_ptr: usize) ->
         None => return -3,
     };
     let cloexec = (sock_type & 0x80000) != 0;
+    let no_bloqueante = (sock_type & 0x800) != 0; // SOCK_NONBLOCK
     let fd_flags = if cloexec { 1 } else { 0 };
 
     let mut entry0 = process::FdEntry::new(process::FdType::SocketPairEnd {
@@ -7627,6 +7642,7 @@ fn sys_socketpair(domain: i32, sock_type: i32, _protocol: i32, sv_ptr: usize) ->
         write_pipe: pipe_b,
     });
     entry0.flags = fd_flags;
+    process::fd_fijar_no_bloqueante(&mut entry0, no_bloqueante);
     let fd0 = match process::fd_alloc(proc, entry0) {
         Some(f) => f,
         None => {
@@ -7643,6 +7659,7 @@ fn sys_socketpair(domain: i32, sock_type: i32, _protocol: i32, sv_ptr: usize) ->
         write_pipe: pipe_a,
     });
     entry1.flags = fd_flags;
+    process::fd_fijar_no_bloqueante(&mut entry1, no_bloqueante);
     let fd1 = match process::fd_alloc(proc, entry1) {
         Some(f) => f,
         None => {
@@ -9177,10 +9194,15 @@ fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
             0
         }
         FIONBIO => {
-            if !verify_user_buffer(arg, 4) {
-                return -14;
+            if !verify_user_buffer(arg, 4) { return -14; }
+            let mut raw = [0u8; 4];
+            if paging::copy_from_user(&mut raw, arg, 4).is_err() { return -14; }
+            let activo = i32::from_ne_bytes(raw) != 0;
+            let proc = match process::current_process() { Some(p) => p, None => return -9 };
+            match process::fd_get_mut(proc, fd as usize) {
+                Some(e) => { process::fd_fijar_no_bloqueante(e, activo); 0 }
+                None => -9,
             }
-            0
         }
         0x4C00 => { // LOOP_SET_FD
             0
@@ -13783,7 +13805,7 @@ fn sys_sendfile(out_fd: i32, in_fd: i32, offset_ptr: usize, count: usize) -> i64
         let written = match process::fd_get(proc, out_fd as usize).map(|e| e.fd_type) {
             Some(process::FdType::PipeWrite(pipe_id)) => {
                 let mut wr = 0;
-                let no_bloqueante = process::fd_get(proc, out_fd as usize).map(|e| (e.flags & 0x800) != 0).unwrap_or(false);
+                let no_bloqueante = process::fd_get(proc, out_fd as usize).map(process::fd_no_bloqueante).unwrap_or(false);
                 for i in 0..read_bytes {
                     if process::pipe_write_byte(pipe_id, chunk[i]) {
                         wr += 1;
@@ -13878,6 +13900,7 @@ fn sys_connect(sockfd: i32, addr_ptr: usize, addrlen: u32) -> i32 {
             process::fd_close(proc, sockfd as usize);
             let mut nuevo = process::FdEntry::new(process::FdType::SocketPairEnd { read_pipe: rd, write_pipe: wr });
             nuevo.flags = flags;
+            process::fd_fijar_no_bloqueante(&mut nuevo, (flags & 0x800) != 0);
             let _ = process::fd_alloc_at(proc, sockfd as usize, nuevo);
             return 0;
         }
@@ -13985,6 +14008,7 @@ fn sys_accept4(sockfd: i32, addr_ptr: usize, addrlen_ptr: usize, flags: i32) -> 
             }
             let mut nuevo = process::FdEntry::new(process::FdType::SocketPairEnd { read_pipe: rd, write_pipe: wr });
             if (flags & 0x80000) != 0 { nuevo.flags |= 1; }
+            process::fd_fijar_no_bloqueante(&mut nuevo, (flags & 0x800) != 0);
             if addr_ptr != 0 && addrlen_ptr != 0 {
                 let fam: [u8; 2] = 1u16.to_ne_bytes();
                 let _ = paging::copy_to_user(addr_ptr, &fam);

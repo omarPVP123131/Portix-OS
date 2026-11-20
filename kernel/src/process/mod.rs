@@ -184,6 +184,17 @@ pub struct Pipe {
     /// [CICLO 48] Bytes acumulados escritos/leidos (anclan los SCM_RIGHTS a su mensaje).
     pub total_in: u64,
     pub total_out: u64,
+    /// O_NONBLOCK de un extremo SocketPairEnd cuya tubería de lectura es
+    /// ésta. Está en el objeto compartido: dup, fork y SCM_RIGHTS conservan
+    /// la misma descripción abierta, no copias independientes del bit.
+    pub socket_no_bloqueante: bool,
+    /// En una pipe anónima hay exactamente una descripción abierta inicial
+    /// por extremo. Sus copias por dup/fork/SCM comparten el estado.
+    /// Una FIFO nombrada puede tener varias aperturas independientes y NO
+    /// debe compartir estos bits indiscriminadamente.
+    pub pipe_anonima: bool,
+    pub pipe_lectura_no_bloqueante: bool,
+    pub pipe_escritura_no_bloqueante: bool,
 }
 
 impl Pipe {
@@ -198,6 +209,10 @@ impl Pipe {
             in_use: false,
             total_in: 0,
             total_out: 0,
+            socket_no_bloqueante: false,
+            pipe_anonima: false,
+            pipe_lectura_no_bloqueante: false,
+            pipe_escritura_no_bloqueante: false,
         }
     }
 }
@@ -228,10 +243,23 @@ pub fn pipe_alloc() -> Option<u32> {
             p.writers = 1;
             p.total_in = 0;
             p.total_out = 0;
+            p.socket_no_bloqueante = false;
+            p.pipe_anonima = false;
+            p.pipe_lectura_no_bloqueante = false;
+            p.pipe_escritura_no_bloqueante = false;
             return Some(i as u32);
         }
     }
     None
+}
+
+/// Identifica la tubería anónima para compartir por extremo los flags de su
+/// única descripción abierta. La FIFO nombrada sigue distinguiéndose.
+pub fn pipe_marcar_anonima(pipe_id: u32) {
+    let mut tabla = PIPE_TABLE.lock();
+    if let Some(p) = tabla.pipes.get_mut(pipe_id as usize) {
+        if p.in_use { p.pipe_anonima = true; }
+    }
 }
 
 /// Una FIFO con nombre retiene su tubería desde FIFOS, no mediante un lector y
@@ -4834,6 +4862,60 @@ pub fn clone_fd_from_pid(target_pid: u64, target_fd: usize) -> Option<FdEntry> {
 pub fn fd_get_mut(proc: &mut Process, fd: usize) -> Option<&mut FdEntry> {
     if fd >= MAX_FDS { return None; }
     tabla_fds(proc)[fd].as_mut()
+}
+
+/// Estado O_NONBLOCK de la descripción abierta. Se comparte para cada
+/// extremo de pipe anónima y AF_UNIX (dup, fork y SCM_RIGHTS). La FIFO
+/// nombrada y los demás tipos conservan por ahora el flag por entrada.
+pub fn fd_no_bloqueante(entry: &FdEntry) -> bool {
+    let tabla = PIPE_TABLE.lock();
+    match entry.fd_type {
+        FdType::SocketPairEnd { read_pipe, write_pipe } if read_pipe != write_pipe => {
+            return tabla.pipes.get(read_pipe as usize)
+                .map(|p| p.in_use && p.socket_no_bloqueante).unwrap_or(false);
+        }
+        FdType::PipeRead(id) => {
+            if let Some(p) = tabla.pipes.get(id as usize) {
+                if p.in_use && p.pipe_anonima { return p.pipe_lectura_no_bloqueante; }
+            }
+        }
+        FdType::PipeWrite(id) => {
+            if let Some(p) = tabla.pipes.get(id as usize) {
+                if p.in_use && p.pipe_anonima { return p.pipe_escritura_no_bloqueante; }
+            }
+        }
+        _ => {}
+    }
+    (entry.flags & 0x800) != 0
+}
+
+/// Cambia sólo O_NONBLOCK; FD_CLOEXEC y los demás bits son independientes.
+pub fn fd_fijar_no_bloqueante(entry: &mut FdEntry, activar: bool) {
+    if activar { entry.flags |= 0x800; } else { entry.flags &= !0x800; }
+    match &mut entry.fd_type {
+        FdType::SocketPairEnd { read_pipe, write_pipe } if read_pipe != write_pipe => {
+            let mut tabla = PIPE_TABLE.lock();
+            if let Some(p) = tabla.pipes.get_mut(*read_pipe as usize) {
+                if p.in_use { p.socket_no_bloqueante = activar; }
+            }
+        }
+        FdType::PipeRead(id) => {
+            let mut tabla = PIPE_TABLE.lock();
+            if let Some(p) = tabla.pipes.get_mut(*id as usize) {
+                if p.in_use && p.pipe_anonima { p.pipe_lectura_no_bloqueante = activar; }
+            }
+        }
+        FdType::PipeWrite(id) => {
+            let mut tabla = PIPE_TABLE.lock();
+            if let Some(p) = tabla.pipes.get_mut(*id as usize) {
+                if p.in_use && p.pipe_anonima { p.pipe_escritura_no_bloqueante = activar; }
+            }
+        }
+        FdType::FsFile(info) => {
+            if activar { info.flags |= 0x800; } else { info.flags &= !0x800; }
+        }
+        _ => {}
+    }
 }
 
 pub fn fd_close(proc: &mut Process, fd: usize) {

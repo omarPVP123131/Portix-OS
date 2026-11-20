@@ -132,6 +132,8 @@ def main():
     ap.add_argument("--cache-local", action="store_true",
                     help="caché de paquetes del anfitrión (GET /cache?u=)")
     ap.add_argument("--sin-mini", action="store_true", help="no construye el proyecto mínimo")
+    ap.add_argument("--sin-descarga", action="store_true",
+                    help="los ficheros de prueba ya están en la imagen (inyectados)")
     ap.add_argument("--sin-sdk", action="store_true",
                     help="la imagen ya trae el SDK inyectado: no instala nada (ruta rápida)")
     ap.add_argument("--mini-qt", action="store_true",
@@ -243,7 +245,7 @@ def main():
 
         # ── 2b. Proyecto Qt6 mínimo: AUTOMOC de verdad (ya con Qt6 dentro) ──────────────────
         if a.mini_qt:
-            for nombre, contenido in MIN_QT.items():
+            for nombre, contenido in ([] if a.sin_descarga else MIN_QT.items()):
                 with open(os.path.join(PKGS, nombre), "w", encoding="utf-8") as fh:
                     fh.write(contenido)
                 run_espera(r, f"run curl -o /root/miniqt/{nombre} "

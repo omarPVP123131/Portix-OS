@@ -282,35 +282,24 @@ def main():
         print(f"[CONFIGURE] fin={fin} dt={dt:.0f}s", flush=True)
         print(t[-1500:], flush=True)
 
-        # ── 5. Los comandos de Ninja, en orden (el paso 1 es AUTOMOC) ────
-        run_espera(r, "run mkdir /root/cmds", 60)
-        fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /tmp/eco-build/qt6 -t commands "
-                                   "> /root/cmds/lista.txt", 180)
-        _, t, _ = run_espera(r, "run /bin/cat /root/cmds/lista.txt", 120)
-        # La consola mezcla el eco del comando, los mensajes del núcleo y la
-        # salida de `cat`: se queda sólo con las líneas que parecen comandos.
-        ruido = ("[EXEC]", "[RUN]", "root@", "[R3]", "[ELF]", "PROC:", "[PILA]",
-                 "Cargando", "Completado", "Comando no encontrado", "Error:",
-                 "ADVERTENCIA", "warning")
-        lineas = []
+        # ── 5. El paso 1 real: `ninja` construye el proyecto ─────────────
+        # La consola del invitado no interpreta redirecciones (`>` acaba como
+        # objetivo de ninja), así que no se puede capturar `-t commands` a
+        # fichero: se lanza `ninja -v` y se lee el orden real de construcción.
+        t0 = time.monotonic()
+        fin, t, dt = run_espera(r, "run /usr/bin/ninja -C /tmp/eco-build/qt6 -v",
+                                a.timeout_paso)
+        print(f"[BUILD] fin={fin} dt={dt:.0f}s", flush=True)
         for l in t.splitlines():
-            l = l.strip()
-            if not l or any(r in l for r in ruido) or l.startswith("run "):
-                continue
-            if "/usr/bin/" in l or l.startswith("cd ") or "cmake" in l:
-                lineas.append(l)
-        print(f"[NINJA-T-COMMANDS] fin={fin} lineas={len(lineas)}", flush=True)
-        for i, l in enumerate(lineas[:4], 1):
-            print(f"   {i}: {l[:180]}", flush=True)
-        for i, comando in enumerate(lineas[:a.pasos], 1):
-            print(f"[PASO {i}] ejecutando: {comando[:170]}", flush=True)
-            fin, t, dt = run_espera(r, "run " + comando, a.timeout_paso)
-            print(f"[PASO {i}] fin={fin} dt={dt:.0f}s", flush=True)
-            if not fin:
-                print(f"[PASO {i} CUELGA] no terminó en {a.timeout_paso:.0f}s", flush=True)
-                break
-            print(t[-1000:], flush=True)
-            print(f"[PASO {i} OK]", flush=True)
+            s2 = l.strip()
+            if any(k in s2 for k in ("moc", "Linking", "Building", "FAILED", "error",
+                                     "ninja: build stopped", "Automatic MOC")):
+                print("   >", s2[:200], flush=True)
+        hubo_moc = " moc " in t or "moc " in t or "_autogen" in t
+        hubo_link = "Linking CXX executable" in t
+        print(f"[BUILD] moc={hubo_moc} enlazado={hubo_link}", flush=True)
+        print("[BUILD-AUTOGEN-OK]" if (fin and hubo_moc and hubo_link)
+              else "[BUILD-AUTOGEN-FALLO]", flush=True)
 
         # ── 6. Dejar el disco coherente para poder reutilizar la imagen ──
         run_espera(r, "run sync", 120)

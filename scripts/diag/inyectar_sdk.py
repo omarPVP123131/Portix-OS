@@ -79,21 +79,34 @@ def copiar_arbol(origen, destino):
 
 
 def marcar_usr_merged(staging):
-    """Debian es merged-/usr: el intérprete de los ELF es
-    /lib64/ld-linux-x86-64.so.2, pero los paquetes lo dejan en usr/lib64.
-    En la imagen hay que crear `lib64` como directorio real con el loader (el
-    núcleo necesita resolverlo sin seguir un enlace de raíz)."""
-    src = os.path.join(staging, "usr", "lib64", "ld-linux-x86-64.so.2")
-    if not os.path.exists(src):
-        print("[SDK] aviso: no hay usr/lib64/ld-linux-x86-64.so.2 en el staging")
-        return
-    for nombre in ("lib", "lib64"):
-        dst_dir = os.path.join(staging, nombre)
-        os.makedirs(dst_dir, exist_ok=True)
-        dst = os.path.join(dst_dir, "ld-linux-x86-64.so.2")
-        if not os.path.exists(dst):
-            shutil.copy2(src, dst)
-            print(f"[SDK] loader copiado a {nombre}/ld-linux-x86-64.so.2")
+    """Debian es merged-/usr: los binarios usan /lib/x86_64-linux-gnu/... y el
+    intérprete es /lib64/ld-linux-x86-64.so.2, pero los paquetes lo dejan todo
+    bajo usr/. En Portix hay que tender los puentes y NO copiar nada:
+
+      /lib64 -> usr/lib64                  (el loader)
+      /lib/x86_64-linux-gnu -> ../usr/lib/x86_64-linux-gnu
+
+    La raíz /lib de la imagen ya existe (`ld-portix.so`, `modules/`), así que no
+    se puede convertir en enlace: sólo se añade el puente de la arquitectura.
+    Sin esto, `ld` falla con `cannot find /lib/x86_64-linux-gnu/libc.so.6`.
+    """
+    enlaces = [("lib64", "usr/lib64"),
+               ("lib/x86_64-linux-gnu", "../usr/lib/x86_64-linux-gnu")]
+    for ruta, destino in enlaces:
+        completo = os.path.join(staging, ruta)
+        os.makedirs(os.path.dirname(completo), exist_ok=True)
+        if os.path.islink(completo) or os.path.exists(completo):
+            # Si ya hay un directorio real (de una pasada anterior sin puentes),
+            # se retira sólo si está vacío; si tiene contenido, se respeta.
+            if os.path.isdir(completo) and not os.path.islink(completo):
+                if os.listdir(completo):
+                    print(f"[SDK] aviso: {ruta} existe con contenido, no se toca")
+                    continue
+                os.rmdir(completo)
+            else:
+                os.unlink(completo)
+        os.symlink(destino, completo)
+        print(f"[SDK] puente {ruta} -> {destino}")
 
 
 def regenerar_ext2(staging, destino_img):

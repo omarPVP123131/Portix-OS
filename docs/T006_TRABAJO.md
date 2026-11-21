@@ -705,3 +705,37 @@ raíces independientes; kmscube exigió CR único, QMP pausado y líder vivo.
 5. Si se recuperan los artefactos originales v27, volver a contrastar su manifiesto histórico sin sobrescribirlo; hoy doce de sus rutas ya no reproducen esa verificación.
 
 Limitaciones conocidas: `wl_seat` anuncia teclado y puntero, pero la keymap es US fija; las órdenes de la sonda se escriben por UART y Ctrl+C se inyecta como tecla PS/2 mediante QMP, sin probar hardware/USB físico. VINTR quedó validado con la configuración termios predeterminada, no como disciplina termios completa. El foco automático inicial, su recuperación con Tab y el ciclo Weston → nativo → Weston por clic están medidos; no se ha certificado recorte por solape ni foco entre varios clientes Wayland. `xdg_surface.set_window_geometry` y `wl_shm_pool.resize` todavía no tienen implementación completa. Fontconfig sigue emitiendo avisos de configuración aunque la captura demuestra glifos, salida del shell y comandos con la alternativa cargada. El `MAP_FIXED` escriturable sobre memfd sigue rechazado con `EINVAL`; el camino dirigido que pasó no lo requiere. Los clientes dirigidos `weston-simple-shm`, `weston-terminal` y `gtk4-widget-factory` no equivalen a compatibilidad Wayland/GTK general.
+
+## Regresión T-006 sobre kernel certificado (2026-11-21)
+
+Imagen: `build/dist/portix.img` reconstruida con `build.py` sobre el árbol
+`a902a5a` (kernel+userland certificados 3857/3857/0 × 2). Clientes Weston
+14.0.2-1 (SHA verificados) y DRM reconstruidos con `preparar_t006_weston.sh` /
+`preparar_t006_drm_clients.sh`; `portix-wl` y `portix-wm` recompilados
+(`build/rootfs-ext2/bin/` → `build/packages/`).
+
+**Verificado en esta pasada** (log `/home/user/sonda_t006.log`, capturas
+`/home/user/t006_wm_terminal*.png`):
+- `[T006-WM-READY] AF_UNIX /tmp/wayland-0 wl_shm+xdg-shell` — el servidor embebido
+  de `portix-wm` acepta clientes Debian sin modificar.
+- `[T006-WM-CLIENT] Debian weston-terminal pid=63` — cliente real de Debian.
+- `[T006-WM-PASS] frame wl_shm real compuesto en ventana de portix-wm slot=0`
+  (`frames_observados=4`, buffers no uniformes) — composición wl_shm real.
+- Teclado XKB → PTY → `/bin/sh` real: 55 teclas, `echo t006-pty-ok > /tmp/t006-keyboard`
+  verificado con `cat` tras el cierre. El shell de la captura muestra `uname`,
+  `calc 42 + 58` → `100` y el `echo` final.
+
+**NO verificado — cierre natural por wl_pointer**: la sonda pulsa coordenadas
+fijas del botón de cierre (sign_close) y el escritorio CHRONOS actual coloca las
+ventanas de forma no determinista entre arranques (modo Shell con la ventana en
+(105,45) vs modo FLOAT con la ventana en (355,205), ventanas del sistema
+apareciendo tras el arranque): el clic no acierta el botón ni se observa
+`[T006-DISCONNECT]`. La mecánica wl_pointer (press/release, foco por clic) sí
+responde. Pendiente: localizar el botón dinámicamente (screendump + detección del
+punto rojo de cierre) o estabilizar la colocación de ventanas del WM; NO fijar
+coordenadas nuevas a ciegas.
+
+**Gaps históricos sin cambio**: vsync físico, GPU real, atomic KMS, PRIME/dmabuf,
+Virgl real, hardware físico. `sonda_t006_wayland.py` adaptada al contrato POSIX
+de mkdir (éxito silencioso, verificación con `ls`) y con el clic de cierre
+documentado como dependiente del layout.

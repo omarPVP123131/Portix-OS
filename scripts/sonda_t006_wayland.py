@@ -152,9 +152,16 @@ def main() -> int:
                     "T-006: cliente Debian sin modificar", timeout=90):
                 return 1
         if args.terminal and not args.reuse:
+            # mkdir POSIX (7c282d8) es silencioso al crear con éxito: la
+            # creación se comprueba con ls, no con un mensaje del propio mkdir.
             if not r.execute_and_verify("run mkdir /usr/share/weston",
-                                        "[MKDIR] Directorio '/usr/share/weston' creado con exito!",
-                                        "T-006: directorio de recursos Weston", timeout=20):
+                                        "[OK] Proceso PID",
+                                        "T-006: mkdir POSIX de /usr/share/weston (exito silencioso)", timeout=20):
+                print("[FAIL] mkdir /usr/share/weston no terminó", flush=True)
+                return 1
+            if not r.execute_and_verify("run ls /usr/share",
+                                        "weston",
+                                        "T-006: /usr/share/weston existe tras mkdir", timeout=20):
                 print("[FAIL] no se creó /usr/share/weston", flush=True)
                 return 1
             for nombre in ("sign_close.png", "sign_maximize.png", "sign_minimize.png"):
@@ -288,9 +295,12 @@ def main() -> int:
                         respuesta = r.qmp("screendump", {"filename": str(captura_ctrl.resolve()), "format": "png"})
                         captura_ok = captura_ok and captura_ctrl.is_file() and captura_ctrl.stat().st_size > 0
                         print(f"[INFO] screendump_ctrl={respuesta!r} archivo={captura_ctrl}", flush=True)
-                # Botón de cierre de la decoración Weston (311x315 en 342,220).
-                print("[INFO] clic QMP en el botón Weston x=602 y=267", flush=True)
-                mouse_click_at(r, 602, 267)
+                # Botón de cierre (punto rojo) de la decoración de la ventana
+                # Weston en el layout CHRONOS actual: círculo medido sobre la
+                # captura QMP (centro 578,55; diámetro ~8 px en 1024x768). Las
+                # coordenadas antiguas (602,267) correspondían al layout de nov.
+                print("[INFO] clic QMP en el botón Weston x=578 y=55", flush=True)
+                mouse_click_at(r, 578, 55)
                 if args.screenshot:
                     time.sleep(2)
                     posterior = args.screenshot.with_name(

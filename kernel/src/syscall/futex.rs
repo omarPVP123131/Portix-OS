@@ -74,7 +74,7 @@ fn releer_palabra(cr3: u64, uaddr: usize) -> Option<u32> {
 /// con `copy_from_user`).
 pub fn preparar_espera(pid: u64, cr3: u64, uaddr: usize, val: u32, valor_actual: u32, bitset: u32,
                        plazo: u64, hay_senal: bool, ahora: u64) -> Espera {
-    let mut tabla = TABLA.lock();
+    let mut tabla = TABLA.lock_irqsave();
     if let Some(i) = buscar(&tabla, pid) {
         // Reentrada tras un despertar: ¿fue un WAKE de verdad?
         let e = tabla[i];
@@ -126,7 +126,7 @@ pub fn preparar_espera(pid: u64, cr3: u64, uaddr: usize, val: u32, valor_actual:
 /// `true` si la entrada del proceso ya fue despertada por un WAKE (se usa
 /// en el bucle de espera en núcleo cuando no hay otro proceso listo).
 pub fn fue_despertado(pid: u64) -> bool {
-    let tabla = TABLA.lock();
+    let tabla = TABLA.lock_irqsave();
     match buscar(&tabla, pid) {
         Some(i) => tabla[i].despertado,
         None => true,
@@ -135,14 +135,14 @@ pub fn fue_despertado(pid: u64) -> bool {
 
 /// [T-018] ¿Tiene `pid` una inscripción viva (reentrada tras dormir)?
 pub fn inscrito(pid: u64) -> bool {
-    let tabla = TABLA.lock();
+    let tabla = TABLA.lock_irqsave();
     buscar(&tabla, pid).is_some()
 }
 
 /// Retira la inscripción del proceso (salida, señal fatal) devolviendo si
 /// había sido despertado.
 pub fn retirar(pid: u64) -> bool {
-    let mut tabla = TABLA.lock();
+    let mut tabla = TABLA.lock_irqsave();
     if let Some(i) = buscar(&tabla, pid) {
         let d = tabla[i].despertado;
         tabla[i] = VACIO;
@@ -158,7 +158,7 @@ pub fn despertar(cr3: u64, uaddr: usize, n: u32, mascara: u32) -> i64 {
     let mut pids = [0u64; MAX_ESPERADORES];
     let mut k = 0usize;
     {
-        let mut tabla = TABLA.lock();
+        let mut tabla = TABLA.lock_irqsave();
         for e in tabla.iter_mut() {
             if k as u32 >= n { break; }
             if e.pid != 0 && e.cr3 == cr3 && e.uaddr == uaddr && !e.despertado && (e.bitset & mascara) != 0 {
@@ -181,7 +181,7 @@ pub fn despertar(cr3: u64, uaddr: usize, n: u32, mascara: u32) -> i64 {
 pub fn reencolar(cr3: u64, uaddr: usize, n: u32, uaddr2: usize, n2: u32) -> i64 {
     let despiertos = despertar(cr3, uaddr, n, !0);
     let mut movidos = 0u32;
-    let mut tabla = TABLA.lock();
+    let mut tabla = TABLA.lock_irqsave();
     for e in tabla.iter_mut() {
         if movidos >= n2 { break; }
         if e.pid != 0 && e.cr3 == cr3 && e.uaddr == uaddr && !e.despertado {
@@ -197,7 +197,7 @@ pub fn reencolar(cr3: u64, uaddr: usize, n: u32, uaddr2: usize, n2: u32) -> i64 
 /// antes su tid en la palabra del futex, o el elegido podría correr en otra
 /// CPU, ver que no es dueño y fallar). Devuelve `(pid, quedan_mas_esperando)`.
 pub fn elegir_pi(cr3: u64, uaddr: usize) -> Option<(u64, bool)> {
-    let mut tabla = TABLA.lock();
+    let mut tabla = TABLA.lock_irqsave();
     let mut elegido = 0u64;
     let mut quedan = false;
     for e in tabla.iter_mut() {
@@ -229,7 +229,7 @@ pub fn destrabar_sin_plazo(ahora: u64) -> u64 {
     let mut despiertos: [(u64, usize, u64); 8] = [(0, 0, 0); 8];
     let mut k = 0usize;
     {
-        let mut tabla = TABLA.lock();
+        let mut tabla = TABLA.lock_irqsave();
         for e in tabla.iter_mut() {
             if e.pid == 0 || e.despertado || e.plazo != 0 || e.desde == 0 { continue; }
             let esperando = ahora.wrapping_sub(e.desde);

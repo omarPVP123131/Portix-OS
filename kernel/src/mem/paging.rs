@@ -1750,7 +1750,17 @@ pub fn is_user_range_writable(vaddr: usize, count: usize) -> bool {
     loop {
         match translate(cr3, page) {
             Some((_, flags)) => {
-                if flags & PRESENT == 0 || flags & USER == 0 || flags & WRITABLE == 0 {
+                if flags & PRESENT == 0 || flags & USER == 0 {
+                    return false;
+                }
+                if flags & COW_FLAG != 0 {
+                    // [T-044] Una página COW es escribible de verdad: quien
+                    // escriba (marco de señal, copy_to_user de un read/recv…)
+                    // rompe la copia, igual que el #PF de usuario. Antes se
+                    // rechazaba como sólo lectura y todo read/recv del hijo de
+                    // un fork acababa en -EFAULT.
+                    if !handle_cow_fault(cr3, page) { return false; }
+                } else if flags & WRITABLE == 0 {
                     return false;
                 }
             }

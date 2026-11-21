@@ -4546,9 +4546,6 @@ pub fn solicitar_cierre_lider(pid: u64, code: i32, term_signal: u8) {
 /// cierta o pasen `max_ticks` del PIT. Devuelve `true` si se cumplió.
 fn esperar_sin_cgn(max_ticks: u64, mut cond: impl FnMut() -> bool) -> bool {
     if cond() { return true; }
-    serial::write_str("[EXEC-F] esperar_sin_cgn entra pid=");
-    serial::write_usize(crate::arch::percpu::pid_actual() as usize);
-    serial::write_str("\n");
     let d_cgn = crate::arch::bkl::soltar_todo();
     let rf: u64; unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
     let t0 = crate::time::pit::ticks();
@@ -4560,9 +4557,6 @@ fn esperar_sin_cgn(max_ticks: u64, mut cond: impl FnMut() -> bool) -> bool {
     }
     if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
     crate::arch::bkl::retomar(d_cgn);
-    serial::write_str("[EXEC-F] esperar_sin_cgn sale ok=");
-    serial::write_str(if ok { "1" } else { "0" });
-    serial::write_str("\n");
     ok || cond()
 }
 
@@ -5015,70 +5009,3 @@ pub use signals::*;
 pub mod scheduler;
 pub use scheduler::*;
 
-/// [HITO2-DEFECTO10] Volcado temporal de estado cuando el sistema parece
-/// atascado. Toma una instantánea bajo el cerrojo y la imprime DESPUÉS de
-/// soltarlo: imprimir con el cerrojo de la tabla tomado se quedaba a medias.
-pub fn volcar_estado_atasco() {
-    use crate::drivers::serial;
-    let mut pids = [0u64; 8];
-    let mut ests = ['?'; 8];
-    let mut nrs = [(0u32, 0u32, 0u64, 0u64); 8];
-    let mut n = 0usize;
-    {
-        let guard = PROCESS_TABLE.lock();
-        for p in &guard.processes {
-            unsafe {
-                let pr = p.as_ptr();
-                if (*pr).state == ProcessState::Dead || (*pr).pid == 0 { continue; }
-                if n >= 8 { break; }
-                pids[n] = (*pr).pid;
-                ests[n] = match (*pr).state {
-                    ProcessState::Running => 'R',
-                    ProcessState::Ready => 'r',
-                    ProcessState::Blocked => 'B',
-                    ProcessState::Zombie => 'Z',
-                    ProcessState::Stopped => 'T',
-                    _ => '?',
-                };
-                nrs[n] = ((*pr).ultimo_nr, (*pr).ultimo_nr2, (*pr).user_rip, (*pr).user_rsp);
-                n += 1;
-            }
-        }
-    }
-    let mut tub = [(0usize, 0usize, 0usize); 6];
-    let mut m = 0usize;
-    {
-        let tabla = PIPE_TABLE.lock();
-        for p in tabla.pipes.iter() {
-            if p.in_use && m < 6 {
-                tub[m] = (p.count, p.readers as usize, p.writers as usize);
-                m += 1;
-            }
-        }
-    }
-    serial::write_str("[ATASCO] proc:");
-    for i in 0..n {
-        serial::write_str(" ");
-        serial::write_usize(pids[i] as usize);
-        let e = [ests[i] as u8];
-        serial::write_str(core::str::from_utf8(&e).unwrap_or("?"));
-        serial::write_str(" nr=");
-        serial::write_usize(nrs[i].0 as usize);
-        serial::write_str(",");
-        serial::write_usize(nrs[i].1 as usize);
-        serial::write_str(" rip=");
-        serial::write_hex(nrs[i].2 as usize);
-        serial::write_str(" rsp=");
-        serial::write_hex(nrs[i].3 as usize);
-    }
-    serial::write_str(" | tub:");
-    for i in 0..m {
-        serial::write_str(" ");
-        serial::write_usize(tub[i].0);
-        serial::write_str("/");
-        serial::write_usize(tub[i].1);
-        serial::write_str("/");
-        serial::write_usize(tub[i].2);
-    }
-    serial::write_str("\n");
-}

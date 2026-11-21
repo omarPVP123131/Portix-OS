@@ -4015,11 +4015,6 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         }
     }
 
-    serial::write_str("[EXEC-F] entrada pid=");
-    serial::write_usize(process::current_pid() as usize);
-    serial::write_str(" path_ptr=");
-    serial::write_hex(path_ptr);
-    serial::write_str("\n");
     let exec_transaccion = match process::iniciar_exec() {
         Ok(owner) => owner,
         Err(e) => return SyscallResult(e as u64, 0),
@@ -4095,7 +4090,6 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
 
     let mut candidato = ExecCandidato { cr3: new_cr3, pila: 0 };
 
-    serial::write_str("[EXEC-F] antes de cargar segmentos\n");
     // 5. Load ELF segments into new CR3
     if let Err(e) = crate::elf::load_segments_fuente(new_cr3, &mut fuente, info.load_bias) {
         serial::write_str("[EXEC] segment load failed: ");
@@ -4309,9 +4303,6 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
 
     // [T-017] `execve` desde un hilo secundario: el llamador se convierte en
     // el líder (PID del proceso) y los demás hilos mueren antes de tocar nada.
-    serial::write_str("[EXEC-F] fase hilos pid=");
-    serial::write_usize(process::current_pid() as usize);
-    serial::write_str("\n");
     let era_hilo = match process::execve_desde_hilo(exec_transaccion.token()) {
         Ok(h) => h,
         Err(e) => {
@@ -4319,12 +4310,6 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         }
     };
 
-    serial::write_str("[EXEC-F] hilos retirados pid=");
-    serial::write_usize(process::current_pid() as usize);
-    serial::write_str("\n");
-    serial::write_str("[EXEC-F] segmentos cargados, pila lista pid=");
-    serial::write_usize(process::current_pid() as usize);
-    serial::write_str("\n");
     // 8. Free old address space and user stack
     let proc = match process::current_process() {
         Some(p) => p,
@@ -4424,7 +4409,6 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         }
     }
 
-    serial::write_str("[EXEC-F] argumentos listos, cambiando cr3\n");
     // 10. Switch to new CR3
     let current_cr3 = paging::read_cr3();
     if new_cr3 != current_cr3 {
@@ -4493,7 +4477,6 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // e instalar puntos de parada simbólicos (misma semántica que Linux).
     // Publication and old-mm retirement are complete. Release explicitly before
     // ptrace waits or the AP's noreturn idle handoff (which do not unwind Rust).
-    serial::write_str("[EXEC-F] cr3 cambiado y mm viejo liberado\n");
     drop(exec_transaccion);
     if proc.ptrace_traced {
         crate::process::stop_for_tracer(proc.pid, crate::process::signals::SIGTRAP as u8, rip_inicial);
@@ -5921,12 +5904,17 @@ fn sys_sendto(
     fd: i32,
     buf_ptr: usize,
     len: usize,
-    _flags: i32,
+    flags: i32,
     dest_addr_ptr: usize,
     addrlen: u32,
 ) -> i64 {
     if fd < 0 || fd as usize >= process::MAX_FDS { return -9; }
-    if len == 0 || !verify_user_buffer(buf_ptr, len) {
+    // [T-043] POSIX: sendto de longitud 0 es una operación válida (incluso con
+    // búfer NULL) y devuelve 0. Antes devolvía -14 (-EFAULT).
+    if len == 0 {
+        return 0;
+    }
+    if !verify_user_buffer(buf_ptr, len) {
         return -14;
     }
     let mut payload = alloc::vec![0u8; len];
@@ -5959,26 +5947,60 @@ fn sys_sendto(
             // `-1` final (ni siquiera EINVAL) y libdbus lo tomaba por un fallo
             // sin traza. Se escribe en la tuberia del par, que es lo que es.
             if let FdType::SocketPairEnd { write_pipe, .. } = entry.fd_type {
-                if !process::pipe_has_readers(write_pipe) { return -32; } // -EPIPE
+                // [T-043] Misma semántica que sys_write (PipeWrite) y que Linux
+                // send(2): cuenta por byte real (un parcial nunca se pierde),
+                // SIGPIPE+EPIPE sin lectores salvo MSG_NOSIGNAL (0x4000),
+                // O_NONBLOCK/MSG_DONTWAIT (0x40) con cuenta corta o -EAGAIN, y
+                // espera de espacio interrumpible por señales. Antes: flags
+                // ignorados, cuenta por trozo de 128 (parciales perdidos) y
+                // espera muda de hasta 10 minutos.
+                let sin_sigpipe = (flags & 0x4000) != 0; // MSG_NOSIGNAL
+                if !process::pipe_has_readers(write_pipe) {
+                    if !sin_sigpipe {
+                        crate::process::signals::raise_current(crate::process::signals::SIGPIPE);
+                        crate::process::signals::note_sigpipe();
+                    }
+                    return -32; // -EPIPE
+                }
+                let no_bloqueante = (flags & 0x40) != 0 || process::fd_no_bloqueante(&entry);
                 let mut escrito = 0usize;
                 let mut kbuf = [0u8; 128];
                 while escrito < payload.len() {
                     let trozo = (payload.len() - escrito).min(128);
                     kbuf[..trozo].copy_from_slice(&payload[escrito..escrito + trozo]);
-                    let mut bien = true;
                     for i in 0..trozo {
                         if !process::pipe_write_byte(write_pipe, kbuf[i]) {
+                            if !process::pipe_has_readers(write_pipe) {
+                                if !sin_sigpipe {
+                                    crate::process::signals::raise_current(crate::process::signals::SIGPIPE);
+                                    crate::process::signals::note_sigpipe();
+                                }
+                                return if escrito > 0 { escrito as i64 } else { -32 };
+                            }
+                            if no_bloqueante {
+                                return if escrito == 0 { -11 } else { escrito as i64 };
+                            }
                             let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
                             while !process::pipe_has_space(write_pipe)
                                 && process::pipe_has_readers(write_pipe)
-                                && crate::time::pit::ticks() < tope {
+                                && crate::time::pit::ticks() < tope
+                                && crate::process::signals::current_sig_pending() == 0 {
                                 crate::process::scheduler::wait_hlt_preemptible();
                             }
-                            if !process::pipe_write_byte(write_pipe, kbuf[i]) { bien = false; break; }
+                            if !process::pipe_has_readers(write_pipe) {
+                                if !sin_sigpipe {
+                                    crate::process::signals::raise_current(crate::process::signals::SIGPIPE);
+                                    crate::process::signals::note_sigpipe();
+                                }
+                                return if escrito > 0 { escrito as i64 } else { -32 };
+                            }
+                            if !process::pipe_write_byte(write_pipe, kbuf[i]) {
+                                // Sin espacio: cuenta corta si ya hubo escritura.
+                                return if escrito == 0 { -4 } else { escrito as i64 };
+                            }
                         }
+                        escrito += 1;
                     }
-                    if !bien { break; }
-                    escrito += trozo;
                 }
                 return escrito as i64;
             }

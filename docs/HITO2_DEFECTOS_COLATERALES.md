@@ -255,3 +255,76 @@ cambia — con `-j2` el build de MiniQt está en el límite y pasó en las dos
 corridas posteriores, pero puede volver a agotarse; (b) la víctima del OOM es
 el proceso que falla, no el mayor consumidor; (c) las denegaciones del montículo
 del núcleo en `map_page` (tablas de páginas) no cuentan para la rama OOM.
+
+## 13. `sendto` sobre socketpair no cumplía POSIX (longitud 0, SIGPIPE, no bloqueo, parciales)
+
+**Estado: CERRADO** (sonda `p_sendto`, 6/6 PASS en Linux y Portix).
+
+Descubierto con la sonda rigurosa `scripts/diag/p_sendto.c` (casos
+`[T-SND-1..6]`, ejecución real en Portix). `sys_sendto` (syscall 44) tenía
+cuatro desviaciones frente a Linux `send(2)`/`sendto(2)` y frente a su propia
+`sys_write` sobre socketpair:
+
+1. **`len == 0` devolvía -14 (-EFAULT)** aunque el puntero fuese NULL, cuando
+   POSIX dice que una operación de longitud cero es válida y devuelve 0.
+2. **Los flags se ignoraban** (`_flags`): sin lectores devolvía -32 (-EPIPE)
+   **sin levantar SIGPIPE**, y `MSG_NOSIGNAL` (0x4000) no existía. `T-SND-4`
+   observó `sendto=-1 errno=32 sigpipe=0` (esperado: señal entregada).
+3. **`MSG_DONTWAIT`/`O_NONBLOCK` no se respetaban**: el llenado con envíos no
+   bloqueantes se atascaba en la espera de espacio (plazo de 10 min) y la
+   sonda entera colgaba (`[ATASCO]` mostraba el proceso en `nr=44`).
+4. **La cuenta de escritos era por trozo de 128 B** (`escrito += trozo` sólo
+   al completarse): los parciales se perdían y los bytes ya metidos en la
+   tubería se reescribirían al reintentar (enviados=4024 por llamadas de
+   3000 B). `T-SND-2` exige conteo exacto.
+
+**Arreglo**: se replicó la semántica de `sys_write` (PipeWrite) en la rama
+SocketPairEnd de `sys_sendto`: cuenta por byte real, `MSG_NOSIGNAL` suprime la
+señal pero no el EPIPE, `MSG_DONTWAIT`/`O_NONBLOCK` → cuenta corta o -11, la
+espera de espacio se interrumpe con señal pendiente, y `len == 0` → 0.
+
+## 14. `read`/`recv` en el hijo de un `fork` devolvían -EFAULT (páginas COW)
+
+**Estado: CERRADO** (caso `[T-SND-2]` de `p_sendto`: 262 144 B exactos).
+
+`copy_to_user` exige `is_user_range_writable`, que rechazaba toda página
+**COW** (sólo lectura + `COW_FLAG`): cualquier transferencia del núcleo hacia
+la memoria de un hijo recién bifurcado (read, recv, marco de señal, getcwd…)
+fallaba con -EFAULT aunque la página era perfectamente escribible. En
+usuario el mismo acceso funciona: el #PF rompe la COW. Por eso las sondas
+monoproceso (T-P3-2 con `read`) pasaban y el hijo de `p_sendto` (`recv`)
+recibía `err=14` con `total=0` nada más nacer.
+
+**Arreglo** (`kernel/src/mem/paging.rs`): `is_user_range_writable` resuelve la
+COW con `handle_cow_fault` antes de validar — exactamente lo que hace el #PF
+de usuario — en lugar de rechazar la página. Efecto colateral sano: la
+entrega de señales a hijos de fork (marco sobre la pila COW) también se
+arregló.
+
+## 15. Auto-deadlock del cerrojo de `futex::TABLA` con el temporizador
+
+**Estado: CERRADO** (`lock_irqsave` en las 8 adquisiciones de TABLA).
+
+Síntoma en la regresión 503/87: el invitado se callaba de golpe (series de
+`sin_bytes=1503 s`), con reintentos de «la orden llego corrupta» y fallos en
+racimos de fork/exec/waitpid. Inspección en vivo por QMP sobre el sistema
+congelado:
+
+```
+CPU0: RIP=ffffffff8030f112  lock cmpxchgb  →  futex::destrabar_sin_plazo
+      cadenas: schedule_tick → wake_blocked → destrabar_sin_plazo
+CPU1: ap_bucle_ocioso (HLT) — ociosa, sin ser la culpable
+```
+
+CPU0 giraba para tomar el cerrojo de `static TABLA: Spinlock<[Esperador;128]>`
+(0xffffffff805d3f10) **que ya estaba tomado por el propio hilo interrumpido**:
+una syscall futex en contexto de proceso adquiría `TABLA.lock()` (sin apagar
+interrupciones), el tic del PIT interrumpía en mitad de la sección crítica y
+`schedule_tick → wake_blocked → destrabar_sin_plazo` intentaba el mismo
+cerrojo con IF=0 → nadie podía soltarlo jamás. Es el mismo veneno que
+`poner_listo` ya evitaba para `PROCESS_TABLE` con `try_lock`, pero para TABLA
+no había protección.
+
+**Arreglo**: las 8 adquisiciones de `TABLA` en `kernel/src/syscall/futex.rs`
+usan ahora `lock_irqsave()`. Posible explicación de atascos previos
+intermitentes (incluido el AUTOMOC de CMake con dos CPUs en `hlt`).

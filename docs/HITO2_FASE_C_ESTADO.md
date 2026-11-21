@@ -34,6 +34,44 @@ Kernel actual: **3,432,088 B** (6,704 sectores). `build.py --no-run --no-vm
 --no-iso` completo con rc 0 y stage2 convergido; margen amplio en la ranura de
 8,124 sectores (4,159,488 B).
 
+## Estado al 2026-11-22 — Pendiente 1 CERRADO (3 defectos nuevos corregidos)
+
+**Pruebas rigurosas de pipes/socketpair ejecutadas en Linux y Portix con PASS
+completo.** Nuevas sondas `scripts/diag/p_tuberia3.c` (7 casos `[T-P3-1..7]`:
+capacidad+EAGAIN, integridad de 100 000 B con parciales de 7 B, SIGPIPE ×3,
+flags compartidos `dup`/`fork`, `FD_CLOEXEC` con exec real) y
+`scripts/diag/p_sendto.c` (6 casos `[T-SND-1..6]`: longitud cero, 256 KiB con
+conteo exacto desde el hijo, `MSG_NOSIGNAL`, SIGPIPE+EPIPE, llenar-hasta-EAGAIN
+con `MSG_DONTWAIT`, recepción `MSG_DONTWAIT`). Linux 7/7 y 6/6; Portix 7/7 y
+6/6 (`prueba_tuberia.py`, una sesión por sonda).
+
+La observación inicial en Portix destapó **tres defectos, todos cerrados**:
+
+1. **Defecto 13** — `sys_sendto` incumplía POSIX (longitud 0 → EFAULT, flags
+   ignorados: sin SIGPIPE/`MSG_NOSIGNAL`, `MSG_DONTWAIT`/`O_NONBLOCK` sin
+   efecto con espera muda de 10 min, cuenta por trozo de 128 que perdía
+   parciales). Arreglado replicando la semántica de `sys_write`.
+2. **Defecto 14** — `read`/`recv` en el hijo de `fork` devolvían -EFAULT:
+   `is_user_range_writable` rechazaba las páginas COW en vez de romper la
+   copia. Arreglado con `handle_cow_fault` en la propia validación.
+3. **Defecto 15** — auto-deadlock del cerrojo de `futex::TABLA` (el tic del PIT
+   reentraba `destrabar_sin_plazo` sobre el lock tomado por el propio hilo
+   interrumpido). Cerrado con `lock_irqsave` en las 8 adquisiciones. Hallado
+   por la regresión 503/87 (sistema congelado verificado por QMP: CPU0 en el
+   `cmpxchgb` del lock, CPU1 ociosa) — probable explicación de atascos previos
+   intermitentes.
+
+Las trazas temporales `[ATASCO]`/`[EXEC-F]` ya están retiradas del núcleo.
+En curso: regresión 503/87 en dos pasadas consecutivas con este kernel.
+
+### Pendiente inmediato (siguiente turno)
+
+1. ~~Pruebas rigurosas de pipes/socketpair~~ **HECHO** (ver arriba).
+2. Regresiones y suites 503/87 en dos pasadas consecutivas con informe y slot
+   (pasada 1 en curso con el fix de futex; pasada 2 a continuación).
+3. ~~Retirar las trazas `[ATASCO]`/`[EXEC-F]`~~ **HECHO**.
+4. Commit final + bundle a Drive (regla 7 del plan).
+
 ## Estado al 2026-11-20 noche — AUTOMOC CERRADO
 
 **Hito logrado con ejecución real: `[MINIQT-AUTOMOC-OK]`.** El runner reforzado

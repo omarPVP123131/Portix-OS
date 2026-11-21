@@ -431,7 +431,16 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
         println!("[CURL] cuerpo completo: {}/{} bytes", cuerpo.len(), cl);
     }
     if let Some(ref out) = out_file {
-        if let Err(e) = portix_rt::fs::write(out, cuerpo) { println!("[CURL-FAIL] no se pudo escribir '{}' (errno {})", out, -e); return 1; }
+        if let Err(e) = portix_rt::fs::write(out, cuerpo) {
+            // [Defecto 2] el diagnóstico debe nombrar la causa real: ENOENT casi
+            // siempre es que el directorio padre no existe, no un fallo de escritura.
+            if -e == 2 {
+                println!("[CURL-FAIL] no se pudo guardar '{}': el directorio destino no existe (ENOENT); creelo antes con mkdir -p", out);
+            } else {
+                println!("[CURL-FAIL] no se pudo escribir '{}' (errno {})", out, -e);
+            }
+            return 1;
+        }
         println!("[CURL] Archivo descargado guardado exitosamente en '{}' ({} bytes)", out, cuerpo.len());
     } else {
         if let Ok(t) = core::str::from_utf8(cuerpo) { print!("{}", t); } else { println!("[CURL] cuerpo binario de {} bytes (use -o)", cuerpo.len()); }

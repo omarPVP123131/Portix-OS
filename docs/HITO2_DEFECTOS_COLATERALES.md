@@ -367,3 +367,83 @@ intermitentes (incluido el AUTOMOC de CMake con dos CPUs en `hlt`).
 - **Evidencia**: `excepcion [Errno 28] No space left on device` al copiar la imagen de prueba
   (`build/dist/pruebas/run/*.img` acumuladas, 4.1 GB).
 - **Corrección operativa**: borrar las imágenes de prueba entre pasadas. NO es defecto del sistema.
+
+## Triage 2026-11-21 (petición del usuario): estado de los defectos 1-9 y /bin/dbg
+
+### 1. `mkdir` ignora las opciones — **RESUELTO**
+`userland/bin/mkdir/src/main.rs` reescrito: interpreta `-p`, `-m MODO` (pegado o
+como argumento, octal) y `--`, acepta varias rutas, `-p` crea padres tolerando
+EEXIST y no da éxito si alguna ruta falla. Compatibilidad: sin operandos crea
+`testdir` (la prueba ELF `run mkdir` espera "creado con exito"). Verificado en
+invitado: `mkdir -p /root/miniqt`, `mkdir /tmp/mini`, `mkdir -p /tmp/a/b` → rc 0
+y `ls` los ve.
+
+### 2. `curl -o` pierde el diagnóstico de ENOENT — **RESUELTO**
+Ahora distingue ENOENT ("el directorio destino no existe (ENOENT); creelo antes
+con mkdir -p") del resto de errores de escritura.
+
+### 3. `/tmp` no admite `mkdir` — **CERRADO (no reproducible)**
+En el estado actual `/tmp` acepta `mkdir`, `mkdir -p` (con padres) y `ls` ve los
+entradas de forma persistente (`mini/  a/`, `a/ → b/`). El trabajo VFS/ramfs del
+Hito 2 lo cerró de facto; la regla "los proyectos viven fuera de /tmp" queda como
+preferencia de diagnóstico, no como limitación.
+
+### 4. `pkg` "despacha sin extraer" sin espacio — **CERRADO (reinterpretado)**
+El síntoma leído era un falso: `g++-14` de Debian es un METAPAQUETE (22 KB,
+5 ficheros es su contenido completo) y "[DEB] cache sin .deb" es el mensaje
+normal de limpieza de caché al terminar, no un error. El fallo real de aquella
+pasada era instalar sobre la imagen de 72 MB (disco equivocado). En el código
+actual la marca de instalado sólo se escribe tras la extracción correcta, la
+extracción captura ENOSPC en `desp.error` y `[T-021]` verifica el espacio del
+plan completo ANTES de descargar nada.
+
+### 5. Matar QEMU corrompe la imagen — **MITIGADO (límite documentado)**
+El runner ya cerraba con `terminate`→`wait`→`kill` y sincroniza el ext2 tras
+cada `run`. Se añadió además: SIGTERM/SIGHUP convierten en SystemExit para que
+`ejecutar_con_limpieza` cierre QEMU ordenadamente, `atexit` como red, y el
+arranque retira QEMU huérfanos del arnés (ver 6). **Límite**: SIGKILL al runner
+durante una escritura del invitado puede dejar la copia privada incoherente
+(ningún proceso puede interceptarlo); la copia privada por pasada ya protege la
+imagen de trabajo.
+
+### 6. El runner no libera el puerto 18443 — **RESUELTO**
+Además de la limpieza por señales (5), `start_qemu` detecta el puerto 18443
+ocupado y retira los QEMU que lleven la marca exacta del arnés
+(`hostfwd=tcp:127.0.0.1:18443-10.0.2.15:8443`), imprimiendo qué retiró; si el
+ocupante es ajeno al arnés, avisa sin tocarlo (política: jamás matar procesos
+ajenos).
+
+### 7. Atasco TCP con .deb grandes — **DIAGNÓSTICO EN CURSO**
+Hipótesis refinada tras leer la pila: la actualización de ventana tras leer
+(`tcp.rs`, recv) sólo se envía al cruzar `TCP_MSS` con bytes "sin escalar"
+(`antes < TCP_MSS && despues >= TCP_MSS`) mientras `adv_bytes()` devuelve bytes
+escalados (window scaling): en conexiones escaladas el umbral puede no
+dispararse nunca y el emisor queda en ventana cero. Pistas para el experimento:
+contadores `RX_WND_STATS` (st.0 = anuncios de ventana cero, st.1 = actualizaciones
+enviadas). **Experimento decisivo lanzado**: `pkg deb-add qt6-base-dev` hasta el
+atasco y, en la MISMA sesión, `pkg deb-add hello`: si el segundo funciona el
+estado roto es por conexión (cola de retransmisión/ranura); si no, la pila entera
+(`net::poll`/temporizador).
+
+### 8. `moc_predefs` con ruta perdida (`SRC:/build/...`) — **RESUELTO (causa raíz)**
+El terminal del núcleo mantiene su PROPIO cwd ("`/home/user`", estado de la
+consola) y los procesos que lanza con `run` heredaban el `proc.cwd` por defecto
+("/"): `getcwd`/`realpath` devolvían "/" y las rutas relativas de cmake/moc se
+resolvían contra la raíz → `/build/miniqt_autogen/moc_predefs.h`. Fix:
+`try_run_binary` transfiere `t.cwd`/`t.cwd_len` al proceso hijo
+(`process::with_process_mut`, nuevo). Verificado: `sh -c pwd` y `realpath .`
+devuelven `/home/user`. (TEST 44 no lo veía porque `chdir` sí sincronizaba.)
+
+### 9. Ficheros de `curl` invisibles para CMake — **CERRADO (era el defecto 8)**
+La coherencia lectura-tras-escritura del VFS es correcta: tras `curl -o
+/root/miniqt/ventana.cpp`, `ls /root/miniqt` lista el fichero inmediatamente.
+El "Cannot find source file" de CMake era el cwd roto (defecto 8) buscando en el
+directorio equivocado. Se añade además que `/bin/ls` no interpretaba opciones
+(`ls -l /tmp` listaba un directorio llamado "-l"): corregido, acepta opciones
+(`-l`, `-a`, ...) y las ignora, y el error de listado ahora incluye el errno.
+
+### `/bin/dbg` intermitente bajo carga — **NO REPRODUCIDO (en observación)**
+T-048 (causa conocida: `sys_exit` en vez de `exit_group`) está cerrado. Las tres
+pasadas certificadas de esta sesión (pre-reset + R1 + R2) tienen los tests de
+dbg en verde (Debugger Identity, DR0-DR7, TEST 3007). Se mantiene como punto de
+vigilancia sin causa raíz abierta.

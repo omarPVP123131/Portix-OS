@@ -517,6 +517,19 @@ pub fn with_process<R>(pid: u64, f: impl FnOnce(&Process) -> R) -> Option<R> {
     None
 }
 
+/// Ejecuta `f` con una referencia mutable al proceso `pid` (bajo el mismo
+/// cerrojo de la tabla). Devuelve `None` si el proceso no existe o está muerto.
+pub fn with_process_mut<R>(pid: u64, f: impl FnOnce(&mut Process) -> R) -> Option<R> {
+    let guard = PROCESS_TABLE.lock();
+    for p in &guard.processes {
+        let proc = unsafe { &mut *(p.as_ptr() as *mut Process) };
+        if proc.pid == pid && proc.state != ProcessState::Dead {
+            return Some(f(proc));
+        }
+    }
+    None
+}
+
 /// [Auditoria 12-11-2026] Estado de tuberías sin formatear, para que quien
 /// compruebe no tenga que buscar cadenas dentro de un informe.
 /// Devuelve (tuberías en uso, bytes en tránsito, capacidad total).

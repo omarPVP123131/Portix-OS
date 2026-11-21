@@ -579,6 +579,38 @@ class PortixHeadlessRunner:
             except Exception: pass
         time.sleep(0.2)
 
+        # [Defecto 6] Si una pasada anterior mató al runner a secas, su QEMU puede
+        # seguir vivo con el hostfwd 18443 ocupado ("Could not set up host forwarding
+        # rule"). Sólo se retiran QEMU que lleven la marca EXACTA de este arnés
+        # (el hostfwd fijo de Portix): jamás procesos ajenos.
+        try:
+            _s = socket.socket()
+            _ocupado = _s.connect_ex(("127.0.0.1", 18443)) == 0
+            _s.close()
+        except Exception:
+            _ocupado = False
+        if _ocupado:
+            import signal as _signal
+            _marca = "hostfwd=tcp:127.0.0.1:18443-10.0.2.15:8443"
+            _ps = subprocess.run(["ps", "-eo", "pid=,args="], capture_output=True, text=True).stdout
+            _limpiados = []
+            for _linea in _ps.splitlines():
+                if "qemu-system" in _linea and _marca in _linea:
+                    _pid = int(_linea.split(None, 1)[0])
+                    try:
+                        os.kill(_pid, _signal.SIGTERM)
+                        _limpiados.append(_pid)
+                    except Exception:
+                        pass
+            if _limpiados:
+                time.sleep(1.0)
+                for _pid in _limpiados:
+                    try: os.kill(_pid, _signal.SIGKILL)
+                    except Exception: pass
+                print(f"[RUNNER] QEMU huérfano(s) del arnés retirado(s) {_limpiados}: puerto 18443 libre")
+            else:
+                print("[RUNNER] AVISO: el puerto 18443 está ocupado por un proceso AJENO al arnés; el arranque puede fallar")
+
         if self.is_iso:
             drive_args = [
                 "-drive", f"file={self._disco_iso},format=raw,index=0,media=disk",
@@ -8696,6 +8728,15 @@ def main():
     try: os.remove(os.path.join("build", "headless_serial.log"))  # [b190] solo el log serie de ESTA pasada
     except OSError: pass
     runner = PortixHeadlessRunner(img_target, is_iso=args.iso, timeout=args.timeout, verbose=args.verbose)
+    # [Defectos 5/6] SIGTERM/SIGHUP al runner no deben dejar QEMU huérfanos (puerto
+    # 18443 ocupado, imagen privada sin sincronizar): se convierten en SystemExit
+    # para que ejecutar_con_limpieza cierre QEMU de forma ordenada. atexit cubre el
+    # resto de salidas. (SIGKILL es irrecuperable: el arranque ya retira huérfanos.)
+    import atexit
+    import signal
+    atexit.register(runner.close)
+    for _s in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(_s, lambda *_sig, **_k: sys.exit(1))
     if args.solo:
         runner.solo = [p.strip().lower() for p in args.solo.split(",") if p.strip()]
         import builtins

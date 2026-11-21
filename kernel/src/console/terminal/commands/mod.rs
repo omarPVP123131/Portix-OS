@@ -1492,6 +1492,15 @@ fn try_run_binary(t: &mut Terminal, cmd: &[u8], _args: &[u8]) -> bool {
         });
 
     if let Some(pid) = pid_opt {
+        // [Defecto 8] El proceso hereda el CWD del terminal: el terminal mantiene
+        // su propio cwd (estado de la consola) y sin este traspaso el proceso
+        // arranca con "/", getcwd devuelve "/" y las rutas relativas de las
+        // herramientas (cmake/moc: "SRC:/build/...") se resuelven contra la raíz.
+        crate::process::with_process_mut(pid, |p| {
+            let l = t.cwd_len.min(p.cwd.len());
+            p.cwd[..l].copy_from_slice(&t.cwd[..l]);
+            p.cwd_len = l;
+        });
         t.write_line(&alloc::format!("  [RUN] Ejecutando PID {} en Ring 3...", pid), LineColor::Success);
         crate::process::set_current(pid);
         // [CONTROL DE TRABAJOS] el proceso lanzado es el grupo de primer plano

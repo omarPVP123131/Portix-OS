@@ -819,14 +819,15 @@ class PortixHeadlessRunner:
         # contenga la palabra ("[FUSE] Canal /dev/fuse") sigue contando.
         return "\n".join(l for l in tail.split("\n") if not l.rstrip("\r ").endswith(cmd_str))
 
-    def wait_for_pattern(self, pattern, start_idx=0, timeout=12.0, ignorar_eco=None):
+    def wait_for_pattern(self, pattern, start_idx=0, timeout=12.0, ignorar_eco=None, regex=False):
         if not self._seccion_activa():
             return False, ""  # [--solo] seccion omitida: no se espera nada
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             with self.log_lock:
                 tail = self.log[start_idx:]
-                if pattern in self._sin_eco(tail, ignorar_eco):
+                limpio = self._sin_eco(tail, ignorar_eco)
+                if (re.search(pattern, limpio) if regex else pattern in limpio):
                     return True, tail
             if self.proc.poll() is not None:
                 break
@@ -1233,7 +1234,7 @@ class PortixHeadlessRunner:
             flush=True,
         )
 
-    def execute_and_verify(self, cmd_str, pattern, label, timeout=3.0, _reintento=True, telemetria=None):
+    def execute_and_verify(self, cmd_str, pattern, label, timeout=3.0, _reintento=True, telemetria=None, regex=False):
         if not self._seccion_activa():
             self.omitidas += 1; return True
         if not pattern:
@@ -1249,14 +1250,14 @@ class PortixHeadlessRunner:
             with self.log_lock:
                 _t024_contadores = (self._reader_lecturas, self._reader_bytes)
         self.send_command(cmd_str)
-        found, tail = self.wait_for_pattern(pattern, start_idx=idx, timeout=timeout, ignorar_eco=cmd_str)
+        found, tail = self.wait_for_pattern(pattern, start_idx=idx, timeout=timeout, ignorar_eco=cmd_str, regex=regex)
         # [b189] Si el propio kernel avisa de que el disco del anfitrion tarda
         # ("[ATA] el dispositivo tarda mas de lo habitual: se espera hasta 10 s")
         # la orden sigue en curso: se amplia el plazo UNA vez hasta 12 s. El
         # patron exigido no cambia, solo el tiempo; un fallo real sigue fallando.
         if not found and "[ATA] el dispositivo tarda mas de lo habitual" in tail:
             print(f"  {YELLOW}⏳{RESET} {label:42} [disco del anfitrion lento: plazo ampliado 12 s]")
-            found, tail = self.wait_for_pattern(pattern, start_idx=idx, timeout=12.0, ignorar_eco=cmd_str)
+            found, tail = self.wait_for_pattern(pattern, start_idx=idx, timeout=12.0, ignorar_eco=cmd_str, regex=regex)
         # [CICLO 46] Si la orden llego corrupta por el puerto serie (eco distinto
         # de lo tecleado: "ciurl", "servdor"…) se repite UNA vez. Solo se
         # reintenta cuando el eco no coincide; un fallo real nunca se enmascara.
@@ -1270,17 +1271,22 @@ class PortixHeadlessRunner:
                 print(f"  {YELLOW}↻{RESET} {label:42} [REINTENTO: la orden llego corrupta por el puerto serie]")
                 self.wait_for_pattern("root@portix:", start_idx=idx, timeout=5.0)
                 time.sleep(0.3)
-                return self.execute_and_verify(cmd_str, pattern, label, timeout=timeout, _reintento=False, telemetria=telemetria)
+                return self.execute_and_verify(cmd_str, pattern, label, timeout=timeout, _reintento=False, telemetria=telemetria, regex=regex)
         if found:
             _t024_pared = None
             if telemetria == "t024-accept4":
                 _t024_pared = self._telemetria_t024_accept(idx, _t_ini, tail, _t024_contadores)
             print(f"  {GREEN}✓{RESET} {label:42} [PASS]")
             self.results[label] = True
-            pattern_pos = tail.find(pattern, max(0, tail.rfind(cmd_str) + len(cmd_str)))
+            if regex:
+                _m = re.search(pattern, tail)
+                pattern_pos, _plen = (_m.start(), _m.end() - _m.start()) if _m else (-1, len(pattern))
+            else:
+                pattern_pos = tail.find(pattern, max(0, tail.rfind(cmd_str) + len(cmd_str)))
+                _plen = len(pattern)
             if pattern_pos < 0:
-                pattern_pos = tail.find(pattern)
-            idx_after = idx + pattern_pos + len(pattern)
+                pattern_pos = tail.find(pattern) if not regex else pattern_pos
+            idx_after = idx + pattern_pos + _plen
             self.wait_for_pattern("root@portix:", start_idx=idx_after, timeout=timeout)
             time.sleep(0.08)
             if _t024_pared is not None:
@@ -2419,7 +2425,7 @@ class PortixHeadlessRunner:
         # scripts/sonda_t021_espacio.py: materializar casi 2 GiB dentro de cada
         # CI sería lento y frágil. Esta suite comprueba la integración normal y
         # la limpieza de caché; la sonda comprueba el ENOSPC previo a la red.
-        self.execute_and_verify("run pkg deb-add hello", "[DEB-OK] instalados: gcc-14-base_14.2.0-19 libgcc-s1_14.2.0-19 libc6_2.41-12+deb13u4 hello_2.10-5", "T-004: pkg deb-add hello (4 .deb de deb.debian.org, orden topologico)", timeout=400.0)
+        self.execute_and_verify("run pkg deb-add hello", r"\[DEB-OK\] instalados: gcc-14-base_[^ ]+ libgcc-s1_[^ ]+ libc6_[^ ]+ hello_2.10-5", "T-004: pkg deb-add hello (4 .deb de deb.debian.org, orden topologico)", timeout=400.0, regex=True)
         self.check_pattern("[DEB] cache sin .deb", "T-021: cache sin .deb despues de instalar todo el plan", start_idx=idx_deb, timeout=2.0)
         if getattr(self, "cache_pkgs", False):
             _sin_cache = "servido por la cache local" not in self.log[idx_deb:]
@@ -2431,13 +2437,13 @@ class PortixHeadlessRunner:
         self.check_pattern("[DEB] InRelease de trixie verificado: firma OpenPGP RSA-4096 SHA-256 de la clave B8E5F13176D2A7A75220028078DBA3BC47EF2265", "T-004: InRelease verificado con la clave OpenPGP del archivo de Debian (13/trixie, subclave de firma)", start_idx=idx_deb, timeout=2.0)
         self.check_pattern("coincide con el InRelease firmado; guardado en", "T-004: Packages.gz anclado por SHA-256 al InRelease firmado", start_idx=idx_deb, timeout=2.0)
         self.check_pattern("[DEB] plan (4): gcc-14-base libgcc-s1 libc6 hello", "T-004: resolucion de dependencias sobre Packages.gz (68825 paquetes)", start_idx=idx_deb, timeout=2.0)
-        self.check_pattern("[DEB] libc6_2.41-12+deb13u4_amd64.deb: Size OK, SHA256 967aa62605721081 OK", "T-004: libc6 verificado (Size + SHA-256 del indice)", start_idx=idx_deb, timeout=2.0)
+        self.check_pattern(r"\[DEB\] libc6_[^:]+: Size OK, SHA256 [0-9a-f]+ OK", "T-004: libc6 verificado (Size + SHA-256 del indice)", start_idx=idx_deb, timeout=2.0, regex=True)
         self.check_pattern("[DEB] /lib64 -> usr/lib64 (merged /usr)", "T-004: enlace /lib64 -> usr/lib64 creado para el interprete", start_idx=idx_deb, timeout=2.0)
         self.check_pattern("[DEB] /lib/x86_64-linux-gnu -> /usr/lib/x86_64-linux-gnu (merged /usr, multiarch)", "T-004: enlace multiarch /lib/x86_64-linux-gnu (los guiones de enlazado de libc6-dev nombran /lib/...)", start_idx=idx_deb, timeout=2.0)
         idx_t004 = self.get_log_len()
         self.execute_and_verify("run /bin/busybox sh /usr/src/prueba_t004.sh", "[T004-PASS] glibc de Debian (ld-linux + libc.so.6) ejecuta un .deb de la distro dentro de Portix", "T-004: guion busybox: ld-linux, libc.so.6, GNU Hello x3 y pila extendida (PASS condicional)", timeout=120.0)
         self.check_pattern("T004 ld-linux: 225672 bytes libc.so.6: 1995216 bytes", "T-004: ld-linux-x86-64.so.2 (225672 B) y libc.so.6 (1995216 B) de Debian en el ext2", start_idx=idx_t004, timeout=2.0)
-        self.check_pattern("T004 libc: GNU C Library (Debian GLIBC 2.41-12+deb13u4) stable release version 2.41.", "T-004: libc.so.6 ejecutada directamente imprime su version", start_idx=idx_t004, timeout=2.0)
+        self.check_pattern(r"T004 libc: GNU C Library \(Debian GLIBC [^)]+\) stable release version 2\.41.", "T-004: libc.so.6 ejecutada directamente imprime su version", start_idx=idx_t004, timeout=2.0, regex=True)
         self.check_pattern("T004 saludo desde glibc en Portix", "T-004: /usr/bin/hello --greeting (getopt_long + gettext + stdio de glibc)", start_idx=idx_t004, timeout=2.0)
         self.check_pattern("T004 lineas de --version: 2", "T-004: hello --version imprime el mismo texto que en un Linux anfitrion", start_idx=idx_t004, timeout=2.0)
         self.check_pattern("T004 pila: 100001 bytes (argumento de 100000 bytes via pila extendida)", "T-004: argumento de 100 KB (> 64 KiB iniciales) sobre la pila de usuario extensible", start_idx=idx_t004, timeout=2.0)
@@ -2450,7 +2456,7 @@ class PortixHeadlessRunner:
         # dirfd real, statfs de 120 B), stat relativo, ls -la, bash {1..5} | tr y date.
         idx_t004c = self.get_log_len()
         _t0_t004c = time.monotonic()
-        self.execute_and_verify("run pkg deb-add bash coreutils grep sed findutils diffutils", "[DEB-OK] instalados: mawk_1.3.4.20250131-1 base-files_13.8+deb13u7 debianutils_5.23.2 libtinfo6_6.5+20250216-2 bash_5.2.37-2+b10", "T-004c: pkg deb-add bash coreutils grep sed findutils diffutils (21 .deb, awk virtual -> mawk)", timeout=500.0)
+        self.execute_and_verify("run pkg deb-add bash coreutils grep sed findutils diffutils", r"\[DEB-OK\] instalados: mawk_[^ ]+ base-files_[^ ]+ debianutils_[^ ]+ libtinfo6_[^ ]+ bash_[^ ]+", "T-004c: pkg deb-add bash coreutils grep sed findutils diffutils (21 .deb, awk virtual -> mawk)", timeout=500.0, regex=True)
         print(f"    [T-004c] medido: pkg deb-add de 6 paquetes + dependencias = {time.monotonic() - _t0_t004c:.1f} s de pared")
         self.check_pattern("[DEB] 'awk' es virtual: lo provee mawk 1.3.4.20250131-1", "T-004c: dependencia virtual (Provides) resuelta por prioridad", start_idx=idx_t004c, timeout=2.0)
         self.check_pattern("[APK] /bin -> usr/bin omitido: /bin es un directorio real (como hace dpkg)", "T-004c: base-files no sustituye /bin por un enlace (merged-/usr respetado)", start_idx=idx_t004c, timeout=2.0)
@@ -2464,7 +2470,7 @@ class PortixHeadlessRunner:
         self.check_pattern("T004C ls: -rwxr-xr-x 1 root root 35544", "T-004c: ls -la de coreutils (statx, getxattr tolerado) muestra modo y tamano reales", start_idx=idx_t004c2, timeout=2.0)
         self.check_pattern("T004C bash: 1,2,3,4,5", "T-004c: bash 5.2 de Debian expande {1..5} y encadena tr por tuberia", start_idx=idx_t004c2, timeout=2.0)
         self.check_pattern("T004C cp+cmp: identicos", "T-004c: cp (copy_file_range ENOSYS -> read/write) y cmp de diffutils", start_idx=idx_t004c2, timeout=2.0)
-        self.execute_and_verify("run pkg deb-list", "libc6 2.41-12+deb13u4", "T-004: base de datos /var/pkg/deb/installed registra los paquetes", timeout=15.0)
+        self.execute_and_verify("run pkg deb-list", r"libc6 [0-9]", "T-004: base de datos /var/pkg/deb/installed registra los paquetes", timeout=15.0, regex=True)
         self.execute_and_verify("run pkg deb-add paquete-que-no-existe-xyz", "[DEB-FAIL] 'paquete-que-no-existe-xyz' no existe en trixie/main amd64", "T-004: paquete inexistente -> fallo explicito", timeout=120.0)
         self.check_pattern("[TCC-RUN] fib(20)=6765 strlen=6 argc=2", "T-002: el ejecutable compilado por el tcc de pkg add corre via el ld-musl 1.2.5-r13 de pkg add", start_idx=idx_t002, timeout=2.0)
         self.execute_and_verify("run pkg apk-list", "tcc-libs 0.9.27_git20250106-r0", "T-002: base de datos /var/pkg/apk/installed registra los paquetes", timeout=15.0)
@@ -3240,9 +3246,9 @@ class PortixHeadlessRunner:
         print(f"  {GREEN}✓{RESET} Python: t009_python.py publicado para el invitado [PASS]" if _ok_py else f"  {RED}✗{RESET} Python: no se pudo publicar t009_python.py [FAIL]")
         idx_t009 = self.get_log_len()
         _t0_deb_py = time.monotonic()
-        self.execute_and_verify("run pkg deb-add python3", "python3.13_3.13.5-2+deb13u5 python3-minimal_3.13.5-1 python3_3.13.5-1", "Python: pkg deb-add python3 instala CPython 3.13 de Debian trixie (35 .deb, orden topologico, SHA-256)", timeout=900.0)
+        self.execute_and_verify("run pkg deb-add python3", r"python3\.13_[^ ]+ python3-minimal_[^ ]+ python3_[^ ]+", "Python: pkg deb-add python3 instala CPython 3.13 de Debian trixie (35 .deb, orden topologico, SHA-256)", timeout=900.0, regex=True)
         print(f"    [Python] medido: deb-add python3 = {time.monotonic() - _t0_deb_py:.0f} s de pared")
-        self.check_pattern("libpython3.13-stdlib_3.13.5-2+deb13u5", "Python: la biblioteca estandar completa (libpython3.13-stdlib) quedo instalada", start_idx=idx_t009, timeout=2.0)
+        self.check_pattern(r"libpython3\.13-stdlib_[^ ]+", "Python: la biblioteca estandar completa (libpython3.13-stdlib) quedo instalada", start_idx=idx_t009, timeout=2.0, regex=True)
         self.execute_and_verify("run curl -o /usr/local/t009.py http://10.0.2.2:8000/t009_python.py", "guardado exitosamente en '/usr/local/t009.py'", "Python: script de la sonda descargado al ext2 del invitado", timeout=60.0)
         idx_t009b = self.get_log_len()
         _t0_t009 = time.monotonic()

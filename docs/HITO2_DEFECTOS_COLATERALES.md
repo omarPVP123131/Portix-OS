@@ -447,3 +447,25 @@ T-048 (causa conocida: `sys_exit` en vez de `exit_group`) está cerrado. Las tre
 pasadas certificadas de esta sesión (pre-reset + R1 + R2) tienen los tests de
 dbg en verde (Debugger Identity, DR0-DR7, TEST 3007). Se mantiene como punto de
 vigilancia sin causa raíz abierta.
+
+**Resultado del experimento (2026-11-21): NO reproducido en esta pasada.**
+`pkg deb-add qt6-base-dev` completo bajó e instaló en 960 s sin atasco, y el
+segundo `pkg deb-add hello` en la MISMA sesión terminó en 12 s (`[DEB-OK]`). El
+atasco sigue siendo **intermitente**: cuando ocurre, el discriminador (segundo
+pkg tras el silencio) decidirá si es estado por conexión o pila entera. El
+experimento queda como herramienta reutilizable en
+`scripts/diag/experimento_tcp_defecto7.py` (y `scripts/diag/sonda_comandos_full.py`
+imprime la salida completa de comandos `run` para diagnósticos). Pista vigente a
+comprobar en la próxima reproducción: contadores `RX_WND_STATS` y el umbral de
+actualización de ventana (`antes < TCP_MSS`) frente a ventanas escaladas.
+
+**Certificación posterior al triaje (2026-11-21): 3857/3857/0 × 2 consecutivas**
+(cwd heredado + mkdir/curl/ls + runner endurecido + pines de versiones Debian
+relajados a regex `regex=True` validadas contra líneas reales). Nota de proceso:
+el primer intento de certificación amaneció con 8 fallos de red falsos: un
+servidor `python3 -m http.server 8000` de las sondas seguía vivo y robaba el
+puerto 8000 al servidor de la suite; y T-004/T-004c fallaron por la deriva
+upstream de Debian (libc6 u4→u5, base-files u7→u8, publicadas ese mismo día) —
+las expectativas ya no pinnean versiones exactas salvo donde la versión ES la
+afirmación (hello_2.10-5). Lección: matar los servidores de sonda al terminar y
+no fijar versiones de Debian en las expectativas.

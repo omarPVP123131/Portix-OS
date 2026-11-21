@@ -318,8 +318,15 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             }
             0
         }
-        (Some("eval"), Some(expr), _) => {
-            let mut parser = ExprParser::new(expr);
+        (Some("eval"), Some(_), _) => {
+            // El runner (y cualquier shell) invoca eval con la expresión partida
+            // en varias palabras: se une argv[2..] antes de evaluar ("2 * 3" 7 - 4
+            // debe dar 9, no sólo el primer token).
+            let expr: String = (2..argc as usize)
+                .filter_map(|i| get_arg(i, argc, argv))
+                .collect::<alloc::vec::Vec<String>>()
+                .join(" ");
+            let mut parser = ExprParser::new(expr.as_str());
             match parser.evaluate() {
                 Ok(val) => {
                     println!("{}", val);

@@ -328,3 +328,42 @@ no había protección.
 **Arreglo**: las 8 adquisiciones de `TABLA` en `kernel/src/syscall/futex.rs`
 usan ahora `lock_irqsave()`. Posible explicación de atascos previos
 intermitentes (incluido el AUTOMOC de CMake con dos CPUs en `hlt`).
+## Ampliación 2026-11-21 (triaje de la pasada 1 de regresión: 90 fallos)
+
+### 16. `run_interactive_verification` desincronizado del formato de `abslot` del WM (83 fallos en cascada)
+- **Evidencia**: `regresion_p1b.log`, sección "Desktop Window Manager" — `test_ui` falla;
+  instrumentación (`[TEST-UI] fallo en el paso N`) → **paso 80, determinista**.
+- **Causa**: el paso 80 esperaba las etiquetas `[AB-SLOT]`/`[A/B HEALTH]` del `abslot` ANTIGUO;
+  el commit `5f0387d` (T-009) reescribió el `abslot` del terminal del WM para leer el estado
+  del disco (`texto_estado()`, etiquetas `[A/B] origen del estado`/`[A/B] slot activo`) sin
+  actualizar la verificación. Los 83 fallos del bloque "Window Manager:" repetían `test_ui` por
+  patrón de sus propias salidas → cascada.
+- **Corrección**: paso 80 actualizado al formato real del terminal del WM. El `abslot` del
+  terminal del NÚCLEO conserva las etiquetas antiguas y su test (`[AB-SLOT] Slot Activo`) pasa.
+- **Lección**: un refactor de salida legible que no actualiza a sus consumidores (aquí la
+  verificación interna) genera decenas de fallos aparentemente independientes.
+
+### 17. `test_posix` TEST 44 esperaba semántica de libc en el syscall crudo `getcwd`
+- **Evidencia**: `[TEST 44] chdir(/) failed: res=0 get_res=2 byte0=47` (retorno=2=longitud "/\0",
+  búfer correcto).
+- **Causa**: TEST 44 exigía que `sys_getcwd` devolviera el PUNTERO del búfer (semántica del
+  wrapper de libc); el syscall crudo de Linux devuelve la LONGITUD con NUL, y Portix lo devuelve
+  así a propósito ([HITO2]: glibc/cmake abortaban con el retorno-puntero).
+- **Corrección**: TEST 44 verifica ahora el contrato del syscall crudo (`get_res == 2` para "/").
+- **Lección**: al testear syscalls crudos, verificar contra la ABI del syscall, no contra la
+  semántica del envoltorio de libc.
+
+### 18. `calc_rust eval` sólo evaluaba `argv[2]` (falso FAIL del runner)
+- **Evidencia**: `calc_rust eval "2 * 3" 7 - 4` = 6 (ignoraba el resto); Linux = 9.
+- **Causa**: `main.rs` pasaba sólo `argv[2]` al evaluador; el runner invoca `eval` con la
+  expresión partida en varias palabras. Corrección: `join(argv[2..])`. NO era defecto del kernel.
+
+### 19. `pkg diff` no listaba las líneas canónicas "(ya existía)" que él mismo consumía
+- **Evidencia**: salida sin las 3 líneas que el runner espera. El paquete las CONTIENE
+  (`dpkg-deb -x` las extrae) pero `diff` no las imprimía (seguía de largo en el desplazamiento).
+- **Corrección**: `deb.rs` imprimiendo las líneas canónicas del recorrido. NO era defecto del kernel.
+
+### 20. L2 (e2fsck/debugfs) y T-001 fallaron por DISCO LLENO del anfitrión
+- **Evidencia**: `excepcion [Errno 28] No space left on device` al copiar la imagen de prueba
+  (`build/dist/pruebas/run/*.img` acumuladas, 4.1 GB).
+- **Corrección operativa**: borrar las imágenes de prueba entre pasadas. NO es defecto del sistema.

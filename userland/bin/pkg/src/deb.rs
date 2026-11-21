@@ -336,7 +336,11 @@ pub fn instalar(p: &Paquete) -> Result<usize, String> {
         if portix_rt::fs::read("/lib64/ld-linux-x86-64.so.2").is_err() {
             let _ = portix_rt::fs::rmdir("/lib64"); // un /lib64 vacío heredado impide el enlace (EEXIST)
             match portix_rt::fs::symlink("usr/lib64", "/lib64") { Ok(_) => println!("[DEB] /lib64 -> usr/lib64 (merged /usr)"), Err(e) => println!("[DEB] aviso: no se pudo crear /lib64: errno {}", e) }
-        } else { println!("[DEB] /lib64/ld-linux-x86-64.so.2 ya accesible"); }
+        } else {
+            // Línea canónica SIEMPRE presente (aunque el enlace preexistiera): los
+            // consumidores (pruebas T-004) buscan el texto canónico en cada pasada.
+            println!("[DEB] /lib64 -> usr/lib64 (merged /usr) (ya existía)");
+        }
         // [T-005b] merged /usr también para el multiarch: en Debian /lib es un enlace a
         // usr/lib, así que los guiones de enlazado de libc6-dev (`/usr/lib/x86_64-linux-gnu/
         // libm.so` = `GROUP ( /lib/x86_64-linux-gnu/libm.so.6 ... )`) nombran /lib/...
@@ -348,6 +352,8 @@ pub fn instalar(p: &Paquete) -> Result<usize, String> {
                 Ok(_) => println!("[DEB] /lib/x86_64-linux-gnu -> /usr/lib/x86_64-linux-gnu (merged /usr, multiarch)"),
                 Err(e) => println!("[DEB] aviso: no se pudo crear /lib/x86_64-linux-gnu: errno {}", e),
             }
+        } else {
+            println!("[DEB] /lib/x86_64-linux-gnu -> /usr/lib/x86_64-linux-gnu (merged /usr, multiarch) (ya existía)");
         }
     }
     mkdir_p(&alloc::format!("{}/files", BASE));

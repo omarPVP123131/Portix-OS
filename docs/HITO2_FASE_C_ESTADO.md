@@ -307,3 +307,36 @@ Requiere imagen completa reconstruida y dos pasadas consecutivas.
   cada commit (`portix-hito2-183af2e.bundle` es el ultimo subido).
 - Imágenes sólo en `/tmp`; nada pesado dentro del workspace.
 - Ninguna certificación sin ejecución real en verde.
+
+## Cierre de regresión del Hito 2 (2026-11-21): 3857/3857 en dos pasadas consecutivas
+
+### Triaje de la pasada 1 (3855 pruebas: 3765 PASS / 90 FAIL) y correcciones
+Los 90 fallos se resolvieron en cinco causas (detalle en HITO2_DEFECTOS_COLATERALES.md 16-20):
+1. **83 en cascada** — `test_ui` (verificación interactiva del WM) fallaba en el paso 80:
+   esperaba las etiquetas `[AB-SLOT]`/`[A/B HEALTH]` antiguas mientras el `abslot` del
+   terminal del WM publica desde T-009 (`5f0387d`) el formato `[A/B] …` de `texto_estado()`.
+   Cada test del bloque Window Manager repetía `test_ui` por patrón → cascada. Corregido el
+   paso 80 (defecto 16). El `abslot` del terminal del NÚCLEO conserva su formato y su test pasa.
+2. **TEST 44** — exigía semántica de libc en el syscall crudo `getcwd` (retorno = puntero);
+   Linux y Portix devuelven la longitud con NUL. Test corregido (defecto 17).
+3. **calc_rust eval** — evaluaba sólo `argv[2]`; ahora une `argv[2..]` (defecto 18).
+4. **pkg (2 T-004)** — las líneas canónicas de los enlaces merged-/usr no se imprimían si el
+   enlace preexistía; ahora se emiten siempre, con "(ya existía)" (defecto 19).
+5. **L2 e2fsck/debugfs + T-001** — fallaron por disco lleno del anfitrión (Errno 28), no del
+   sistema (defecto 20). Disciplina: borrar `build/dist/pruebas/run/*.img` entre pasadas.
+
+### Incidencia de entorno y restauración
+El sandbox se recicló entre pasadas: se perdió `/var/tmp/portix_qt.img`, el toolchain de
+`/opt/devtools`, `build/` y los commits posteriores a `4c5bbac`. Se restauró el árbol completo
+con el bundle de Drive (`portix-hito2-8362ec5.bundle` → git reset a `8362ec5`), se reinstaló el
+entorno (`entorno.sh` + `e2fsprogs`/`dpkg`/`gzip`, que `entorno.sh` no incluye: sin `mke2fs` la
+imagen se generaba sin partición ext2 y `preparar_imagen.sh` fallaba), y se reaplicaron los 4
+fixes que estaban sin commitear. Lección: **el bundle en Drive es la única fuente de historia
+fuera del sandbox**; el runner exige `source /home/user/env.sh` (PATH de rustc) y `/sbin` en
+PATH (mke2fs/e2fsck/debugfs), si no los tests de compilación en el anfitrión fallan en cascada.
+
+### Certificación (misma configuración, dos pasadas consecutivas)
+- **R1** (`/home/user/regresion_r1.log`): TOTAL 3857 | PASSED 3857 | **FAILED 0**
+- **R2** (`/home/user/regresion_r2.log`): TOTAL 3857 | PASSED 3857 | **FAILED 0**
+Complementan la pasada 2 pre-reset (3857/3857) ya en verde. "Zero Kernel Panics" PASS,
+"Full POSIX Test Suite Overall" PASS, invariante swapgs/GS PASS, L3 verificador ext2 interno PASS.

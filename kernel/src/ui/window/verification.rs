@@ -373,9 +373,13 @@ impl WindowManager {
         if !wm.term_lines.iter().any(|l| l.contains("[POWER-MGMT]")) || !wm.term_lines.iter().any(|l| l.contains("[BATTERY]")) {            return false;
         }
 
-        // 51. Esquema de Particionado y Actualizaciones Atómicas A/B
+        // 51. Esquema de Particionado y Actualizaciones Atomicas A/B
+        // [T-009] el abslot del terminal del WM lee el estado del disco
+        // (texto_estado): sus etiquetas canonicas son [A/B] ..., no las del
+        // terminal del nucleo ([AB-SLOT]/[A/B HEALTH], que conserva ab_slot del
+        // instalador para el test del runner).
         wm.execute_term_command("abslot", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("[AB-SLOT]")) || !wm.term_lines.iter().any(|l| l.contains("[A/B HEALTH]")) {            return false;
+        if !wm.term_lines.iter().any(|l| l.contains("[A/B] origen del estado")) || !wm.term_lines.iter().any(|l| l.contains("[A/B] slot activo")) {            return false;
         }
 
         // 52. Instalador de Sistema Asistido y Deteccion de Discos

@@ -1114,17 +1114,29 @@ pub fn tcp_recv(conn_id: usize, buf: &mut [u8]) -> Result<usize, i32> {
     }
 
     let antes = conn.adv_bytes();
+    let campo_antes = conn.adv_window();
     let count = buf.len().min(conn.rx_buffer.len());
     for i in 0..count {
         if let Some(b) = conn.rx_buffer.pop_front() {
             buf[i] = b;
         }
     }
-    // Actualización de ventana (RFC 9293 §3.8.6.2): si la lectura reabre una
-    // ventana que estaba cerrada o casi cerrada, se avisa al emisor para que
-    // no dependa de sus sondas de persistencia.
+    // Actualización de ventana (RFC 9293 §3.8.6.2): se avisa al emisor cuando
+    // la lectura reabre la ventana. Tres casos (defecto #7):
+    //  1) reabrir una ventana casi cerrada (antes < 1 MSS y ahora ≥ 1 MSS);
+    //  2) drenaje de ≥ 1 MSS de golpe aunque la ventana no estuviera cerrada;
+    //  3) el campo de cable era 0 y ahora admite algo: con escalado
+    //     (RCV_WSCALE=1), libre=1 ⇒ campo=0, y la regla (1) sola no se
+    //     disparaba si la lectura dejaba menos de 1 MSS libre — punto muerto
+    //     permanente si además se perdía el único ACK de actualización (no hay
+    //     temporizador de persistencia propio; la recuperación dependía de las
+    //     sondas del par).
     let despues = conn.adv_bytes();
-    if conn.state == TcpState::Established && antes < TCP_MSS as usize && despues >= TCP_MSS as usize {
+    let campo_despues = conn.adv_window();
+    let reabre = antes < TCP_MSS as usize && despues >= TCP_MSS as usize;
+    let gran_drenaje = despues.saturating_sub(antes) >= TCP_MSS as usize;
+    let campo_cero = campo_antes == 0 && campo_despues > 0;
+    if conn.state == TcpState::Established && (reabre || gran_drenaje || campo_cero) {
         { let mut st = RX_WND_STATS.lock(); st.1 += 1; }
         conn.xmit(conn.seq_num, conn.ack_num, TCP_FLAG_ACK, &[], None, &[]);
     }

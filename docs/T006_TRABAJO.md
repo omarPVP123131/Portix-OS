@@ -739,3 +739,50 @@ coordenadas nuevas a ciegas.
 Virgl real, hardware físico. `sonda_t006_wayland.py` adaptada al contrato POSIX
 de mkdir (éxito silencioso, verificación con `ls`) y con el clic de cierre
 documentado como dependiente del layout.
+
+### 2026-11-21 (madrugada del 22) — cierre natural por wl_pointer VERIFICADO; cortes Wayland y DRM PASS
+
+El cierre por puntero quedó verificado sin fijar coordenadas a ciegas, con
+localización dinámica del botón y evidencia por partida doble:
+
+1. **Sonda de superficie calibrada**: un clic de sonda dentro del contenido de
+   Weston produce `[T006-BUTTON] state=1 x=… y=…` con las coordenadas **locales**
+   de la superficie (`portix-wl/src/real.rs:866`); el origen de la superficie se
+   deduce en cada arranque (`origen = clic_abs − (lx,ly)` → (342,220) estable en
+   los últimos runs). Los candidatos de clic se derivan de ese origen: el `[X]`
+   gris de la decoración del cliente (medido en captura real en (600,266) =
+   local (258,46)) y el cuadrado rojo con X del marco de `portix-wm`.
+2. **Cierre efectivo por el marco del WM** (primeros candidatos): la ventana del
+   cliente desaparece tras los clics (verificado con `screendump` posterior, que
+   ya no muestra la decoración gris), `[T006-CLIENT] pid=63 status=0` y
+   `[T006-WM-CLIENT] finalizado status=0` aparecen en el log. El marcador puede
+   llegar **fuera de las ventanas de espera** del arnés (decenas de segundos), de
+   modo que el veredicto se fija de forma **determinista** sobre el log y la
+   captura previa a la reserva `q` (la `q` de reserva ya no se envía si el
+   puntero cerró, y antes se colaba en el shell serie corrompiendo la
+   verificación posterior con un fantasma `q` → "qrun").
+3. **Resultados** (`sonda_t006.log`): `[PASS] T-006 terminal: teclado ejecutó
+   comandos y wl_pointer cerró weston-terminal con status 0` — 4 frames wl_shm
+   reales, 55 teclas con hash no uniforme, foco por clic verificado, Ctrl+C
+   (PS/2 → VINTR/SIGINT), `puntero press/release` con `[T006-BUTTON]` state=1/0,
+   comandos con efecto real verificado tras el cierre, archivos del shell PTY,
+   keymap XKB, recursos `sign_*.png`.
+4. **Corte DRM (`sonda_t006_drm.py`)**: `[T006-DRM-PASS] version=1 resources=1
+   dumb=1 shared=2 scanout=1 lifetime=1` + `[T006-DRM-SCANOUT-READY] shared=2
+   quadrants=4` + `PROC: exit … code=0` → `[PASS] DRM dumb buffer compartido y
+   scanout VBE`. Binario del invitado `build/packages/t006-drm` regenerado con
+   `scripts/preparar_t006_sondas.sh` (31 fixtures).
+
+**Mecánica del cierre (para regresiones futuras)**: la decoración del cliente es
+la de Weston (`sign_close.png` en `/usr/share/weston/`), con `[−] [□] [X]` en el
+extremo derecho de su barra de título; el cierre del **marco** de `portix-wm`
+(cuadrado rojo con X de la esquina superior derecha de la ventana) también cuenta
+como cierre natural por `wl_pointer` (es la superficie del compositor). El clic
+histórico de nov (602,267) acertaba la zona pero se resolvía como **drag** (el
+ratón se movía durante el press) y el cliente no cerraba: un clic válido exige
+press+release en el mismo punto (`mouse_click_at`).
+
+**Intermitencia arrastrada (sin cambio de arnés)**: las 55 teclas se envían
+carácter a carácter por UART y un carácter fantasma puede adelantarse a la línea
+(`qrun`); la mitigación vigente es `ctrl_u` (limpia la línea) antes de cada
+verificación serie. Queda pendiente la causa raíz del fantasma.

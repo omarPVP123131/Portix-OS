@@ -39,6 +39,34 @@ Total fuera del cómputo: **1936** (cifra de la suite 48f) (ciclo 46: 1 605; en 
 
 Defectos reales destapados por este lote: ausencia total de entorno de proceso (`envp` NULL, `env` fijo, sin `export`/`$VAR`), `echo` con espacio final, `cut`/`seq`/`date` sin formas POSIX, afinidad a CPUs inexistentes aceptada. 3141 (AF_UNIX con nombre) se convirtió en el lote 3, tras implementar `bind`/`listen`/`connect`/`accept` sobre `sun_path` en el kernel (lote 8: 3142 SCM_RIGHTS, 615 reescrita, 2760 ampliada con sigtimedwait; lote 7: 2813 inotify real; lote 6: 3143 FIFO con nombre, 4231/4232 eventfd; lote 5: 2760 cola FIFO real de señales RT; lote 4: 2759 `SA_SIGINFO` convertido; defecto destapado: `sa_flags` usado como `sa_mask`) (defectos destapados: purga prematura de la cola de conexiones al cerrar el socket heredado por el hijo; `read()` no bloqueante en `SocketPairEnd`).
 
+## Lote 9 (ciclo 48, 2026-11-21): PENDIENTE → pruebas reales
+
+Conversión por lotes de las 1349 `PENDIENTE` restantes en pruebas que puedan
+**fallar**, empezando por las de sustrato más claro (calculadora
+`/bin/calc_rust`, CLI `eval`/`sqrt`/`fact`):
+
+| TEST | Comprobación real |
+|---|---|
+| 2673 | `calc_rust eval` con las cuatro operaciones reales vía `sh -c` + lectura del fichero: `2 + 3` = 5, `10 - 4` = 6, `6 * 7` = 42, división = 9 |
+| 2674 | `calc_rust` avanzado (potencia, módulo, `sqrt`, `fact`): 1024 / 2 / 12 / 120 |
+| 2675 | `calc_rust` expresiones compuestas (precedencia de operadores): 14 / 50 / 9 / 4 (`18 / 3 - 2` = 4: división antes que resta) |
+| 2151 → 2151+2155 | El test acumulado 2151 («varias llamadas con un solo hilo») se **divide** en dos pruebas independientes que pueden fallar por separado: 2151 (primera tanda) y 2155 (`socketpair` con dominio inválido → `-EAFNOSUPPORT`) |
+
+Criterio del lote: ninguna comprobación es tautológica — cada una compara la
+salida real de `/bin/calc_rust` (valores calculados que no aparecen en la orden
+tecleada: libres de eco) y todas llevan rama de fallo explícita
+(`[TEST NNNN] … failed: …`). Lotes siguientes (10+): seguir descendiendo por
+categorías con sustrato (fs, señales, red) hasta agotar las convertibles.
+
+**Certificado**: las tres pruebas (2673/2674/2675) y la división 2151/2155
+pasaron en las dos pasadas consecutivas **3860/3860/0** del MASTER-PASS del
+22-11-2026 (`/home/user/cert_p1.log`, `/home/user/cert_p2.log`). Nota: las
+cadenas de éxito imprimen la identidad registrada del arnés
+(`[TEST 2673] native rust calculator basic arithmetic verified` etc.,
+`headless_runner.py:6082`); una expectativa errónea del lote (`18/3-2 = 2` en
+2675) se detectó en la primera pasada y se corrigió contra el comportamiento
+real de la CLI (`= 4`), sin tocar el programa.
+
 ## Defectos reales encontrados al convertirlas (y corregidos)
 
 1. **`isr.asm` (ISR_ERR)**: `pop rdi` antes de `PUSH_REGS` dejaba el código de error en la ranura RDI del frame; tras cualquier #PF resuelto (COW/paginación por demanda) el usuario recuperaba un RDI corrupto. Detectado porque el manejador de la señal 40 recibía `7` (= EC del fallo COW al escribir el `static`).

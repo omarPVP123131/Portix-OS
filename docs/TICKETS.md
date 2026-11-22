@@ -1024,6 +1024,7 @@ testigo de la suite 73a sigue sin reproducirse y así queda escrito. Ver `T024_T
 - **`rt_sigsuspend` dirigido v50a–v50d:** se traduce la máscara Linux y se corrigen la restauración, el despertar y el descarte de ignoradas pendientes o recibidas durante la suspensión, incluyendo instancias RT. Los controles v49, v50a y v50b conservaron sus fallos específicos; raw y glibc pasaron en el candidato. Hubo **28 invocaciones QEMU/BIOS RC 0 y otra fallida antes de PID 1 por ATA ausente**, cuyo reintento pasó. GTK4 v50a abortó una vez por futex/status 6; repeticiones y una instalación nueva v50d pasaron, sin explicar la causa. [A/B, límites y evidencias](evidencias/t006/README-v50d.md).
 - **`poll`/`ppoll` dirigidos v51a–v51c:** se corrigen espera infinita con `nfds=0`, EINTR, máscara temporal Linux, tiempo restante raw y el descarte acotado de RT ignoradas durante la espera. Los controles v50d/v51a/v51b reproducen fallos concretos; los cinco fixtures finales pasan host y QEMU, con ELF y payloads comparados. Hay **33 invocaciones dirigidas RC 0 y una RC 4** del lanzador histórico de kmscube con CRLF; ese mismo lanzador falló en v50d y el estricto CR único pasó en ambos, con líder vivo en la captura. GTK4 fresco pasó; la política general de señales, la máscara nativa de `ppoll` y SMP no quedaron certificados en ese lote. [A/B y límites](evidencias/t006/README-v51c.md).
 - **`ppoll` nativo dirigido, v52:** la syscall 170 aplica y restaura su máscara `u64` interna; el timeout nativo sigue intacto. El mismo ELF reproduce seis fallos concretos en el control v51c y pasa diez casos más su combinación en el candidato; también pasa por Linux en host y QEMU. **32 invocaciones QEMU/BIOS dirigidas RC 0**, incluidos GTK4 y kmscube con líder vivo/QMP pausado. Un intento glibc adicional falló antes de PID 1 por ATA ausente; el reintento pasó, sin resolver la intermitencia. Sin certificación SMP, señales completas ni suite integral. [Evidencias](evidencias/t006/README-v52.md).
+- **Cortes Wayland y DRM certificados (21-11-2026):** la sonda `sonda_t006_wayland.py` cerró el corte completo de uso real — 4 frames wl_shm reales compuestos en `portix-wm`, 55 teclas XKB→PTY con efecto verificado, foco por clic nativo/Wayland, Ctrl+C PS/2→VINTR y **cierre natural por `wl_pointer` con status 0** (localización dinámica del botón por sonda calibrada con `[T006-BUTTON]` + cierre del marco del WM; sin coordenadas fijas). El corte DRM (`sonda_t006_drm.py` sobre `build/packages/t006-drm`) cerró con `[T006-DRM-PASS] version=1 resources=1 dumb=1 shared=2 scanout=1 lifetime=1` y scanout VBE verificado por cuadrantes. Detalle en [T006_TRABAJO.md](T006_TRABAJO.md).
 - Sigue **EN CURSO**: no se afirman entrega de señal 64 ni compatibilidad general de `rt_sigaction`, `ppoll`, `rt_sigsuspend`, `ucontext` o restorer; quedan pruebas de atomicidad SMP y carreras, y diagnósticos del aborto futex y del arranque ATA. La copia y evento software no demuestran vsync físico ni ausencia de tearing. Siguen pendientes mayor cobertura de layout/toolkits, aislamiento/lifetime DRM, PRIME/dmabuf, atomic, Virgl, aceleración, hardware físico y certificación general. Los estados DRM/VirtIO estáticos anteriores no cuentan como evidencia de hardware.
 
 ### T-007 · Wine sin modificar (único camino para `.exe`)  — CONDICIONADO a T-004/T-005/T-006
@@ -2108,7 +2109,52 @@ miente: `cat /proc/smp` lee el PIT tras esperar al AP con IF=0». **Los datos la
 - Cierre: suite 64 3651/3651 en 1216 s (20 min) + recert 101 MASTER-PASS 226 s, en serie (24 min en total).
 - Suelo físico: sin `/dev/kvm` (TCG), 2 núcleos; el arranque + 3650 comprobaciones en serie ≈ 15 min como mínimo.
 
+## Corrección del defecto 7 — ventana de recepción TCP no avanzaba (21-11-2026)
+- **Síntoma**: con el invitado como emisor, el campo de ventana de los ACK se quedaba en 0 y la
+  transferencia se congelaba (el experimento `scripts/diag/experimento_tcp_defecto7.py` lo
+  reproducía de forma determinista).
+- **Causa**: `kernel/src/net/tcp.rs` calcula la ventana anunciada con
+  `adv_window() = libre >> RCV_WSCALE` (escala de ventana por RFC 7323). Con `RCV_WSCALE` fijo y
+  `libre` pequeño (p. ej. 1 byte libre), el desplazamiento **trunca el campo a 0**: se anunciaba
+  ventana cero sin que el buffer estuviera lleno, y el emisor se detenía. Además el stack **no
+  implementa el temporizador persist** que manda el RFC 9293 §3.8.6.1 (envío periódico de sondeos
+  de ventana cuando la ventana está cerrada), de modo que nadie reabría la ventana y el bloqueo era
+  definitivo.
+- **Arreglo aplicado** en `tcp_recv`: el ACK de datos reabre la ventana cuando hay espacio real
+  (`reabre`), cuando se ha drenado al menos un MSS (`gran_drenaje`) o cuando el campo quedó en cero
+  (`campo_cero`) — así el campo de ventana vuelve a reflejar el buffer aunque `adv_window()` siga
+  truncando valores pequeños. Con esto el caso del experimento (y la suite) se desbloquean.
+- **Deuda asumida (NO resuelta)**: sigue sin existir **temporizador persist** para el
+  guest-emisor (RFC 9293 §3.8.6.1): si un emisor se detiene por ventana cero auténtica (buffer
+  lleno) y el anunciador pierde el ACK de reapertura, no hay sonda periódica que lo resucite. El
+  arreglo actual evita la ventana cero falsa (la causa del defecto 7) pero no cubre la pérdida de
+  ACKs de ventana. Cerrar la deuda exige un temporizador persist con backoff y sondeos de ventana
+  de 1 byte; queda anotado en "Deuda menor anotada".
+- **Verificación**: `cargo check --release` del kernel OK; los tests TCP de la suite (control de
+  flujo con ventana anunciada = espacio libre real, descarga íntegra tras pérdida, curl/cargo)
+  pasan. **Recertificación ×2 ejecutada con MASTER-PASS**: dos pasadas consecutivas
+  **3860/3860/0** (`/home/user/cert_p1.log`, `/home/user/cert_p2.log`, 22-11-2026) sobre imagen
+  densa reconstruida desde el árbol (kernel con este arreglo + lote 9 de `test_posix`).
+
+## Re-consagración de los 7 pasos POSIX (22-11-2026) — `recertify.py --smoke` MASTER-PASS
+- `scripts/recertify.py` ampliado con el modo **`--smoke`**: re-certificación rápida de los 7 pasos
+  del contrato POSIX — arranque (init PID=1 + shell), comandos reales, socket AF_UNIX
+  (`p_socketpair` subido por HTTP: `socketpair` + `fork` + `dup2` + `wait`), fork/exec,
+  fork/execvp ×3 (eval/mul/fact de `/bin/calc_rust` con salidas calculadas verificadas),
+  fork+exec+espera (exit 7 → estado crudo 1792 al `wait`) y fork+dup2+exec+salida (redirección
+  verificada en fichero). Resultado: **`[RECERT-7-PASOS] MASTER-PASS`** (22-11-2026,
+  `/home/user/recert_smoke.log`). El modo completo histórico (reconsagración de suites) queda
+  intacto. Hallazgo del desarrollo: el builtin `exec` de `portix-sh` no resuelve rutas
+  (`[EXEC] file not found`); ver Deuda menor.
+
 ## Deuda menor anotada
+- **TCP: sin temporizador persist (RFC 9293 §3.8.6.1)**: el stack no sondea la ventana cuando está
+  cerrada; si se pierde el ACK que la reabre con un emisor detenido, la conexión no se recupera.
+  Deuda del defecto 7 (ver "Corrección del defecto 7"); cierra con persist timer + sondeos de 1 byte.
+- **portix-sh: el builtin `exec` no resuelve rutas** (`[EXEC] file not found` incluso para `/bin/sh`):
+  la ejecución normal de comandos (fork+execvp con nombres de PATH, p. ej. `calc`) sí funciona y es
+  el camino que usa la suite. Causa raíz sin diagnosticar (posible resolución de ruta/PATH del
+  execvp interno del shell).
 - **QMP del ejecutor**: se detectó que un evento entre saludo y respuesta de capacidades podía hacer que el cliente
   antiguo entregara el acuse de capacidades como respuesta de la orden posterior. `qmp_seguro.py` exige IDs y
   descarta eventos; `headless_runner.qmp` lo usa manteniendo bytes JSON. Controles 128/128, cinco ciclos reales

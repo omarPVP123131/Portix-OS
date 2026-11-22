@@ -91,11 +91,130 @@ def banner():
     print(RESET, end="")
 
 
+def modo_smoke(img):
+    """Re-certificación rápida de los 7 pasos del contrato POSIX (MASTER-PASS).
+
+    1. arranque            — init registra PID=1 y el shell responde
+    2. comandos            — órdenes reales del shell con salida verificada
+    3. socket AF_UNIX      — p_socketpair (subido por HTTP): socketpair + fork +
+                             dup2 + wait, marcadores [T-SP]
+    4. fork/exec           — el shell bifurca y ejecuta /bin/calc_rust (eval)
+    5. fork/execvp ×3      — tres iteraciones de fork+execvp+wait de calc_rust
+                             (eval/mul/fact) con salidas calculadas verificadas
+    6. fork + exec + espera— hijo sale con 7 y el estado crudo 7<<8=1792 llega
+                             al wait del padre (marcador PROC: exit)
+    7. fork + dup2 + exec + salida — redirección aplicada al calc ejecutado y
+                             verificación del resultado calculado en el fichero
+
+    Cada paso es una comprobación real (marcadores o salidas concretas); un
+    paso que no se verifique tumbará el veredicto. Fin: [RECERT-7-PASOS].
+    """
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    from headless_runner import PortixHeadlessRunner  # noqa: E402
+    from rutas_imagenes import dentro_de_dist  # noqa: E402
+
+    img = os.path.abspath(img)
+    if not dentro_de_dist(img) or not os.path.isfile(img):
+        print(f"{RED}imagen no valida: {img}{RESET}")
+        return 1
+    r = None
+    resultados = []
+
+    def paso(nombre, ok, detalle=""):
+        color = GREEN if ok else RED
+        print(f"  {color}{'[PASS]' if ok else '[FALLO]'}{RESET} {nombre:44} {detalle}")
+        resultados.append((nombre, ok))
+
+    try:
+        r = PortixHeadlessRunner(img, verbose=False, silicon=True, conservar=True)
+        r.start_http_server(port=8000)
+        r.start_qemu()
+        ok = r.wait_for_pattern("init process PID=1 registered", timeout=120)[0]
+        paso("1. arranque (init PID=1 + shell)", ok)
+        if not ok:
+            raise RuntimeError("el invitado no llego al shell")
+        ok = r.execute_and_verify("run echo recert-comandos-ok", "recert-comandos-ok",
+                                  "recert7: comandos", timeout=30)
+        paso("2. comandos del shell", ok)
+        # El invitado no trae p_socketpair: se sube por HTTP (curl existe) y su
+        # traza [T-SP] verifica socketpair(AF_UNIX) + fork + dup2 + wait real.
+        # El servidor HTTP del runner sirve build/packages/.
+        bin_sp = os.path.join(ROOT, "build", "diag-bin", "p_socketpair")
+        pkg_sp = os.path.join(ROOT, "build", "packages", "p_socketpair")
+        if os.path.isfile(bin_sp):
+            import shutil
+            shutil.copyfile(bin_sp, pkg_sp)
+        ok_up = r.execute_and_verify(
+            "run curl -o /root/p_socketpair http://10.0.2.2:8000/p_socketpair",
+            "guardado exitosamente", "recert7: subida p_socketpair", timeout=60)
+        ok = r.execute_and_verify("run /root/p_socketpair", "[T-SP] socketpair=0",
+                                  "recert7: socket AF_UNIX", timeout=30)
+        ok2 = r.execute_and_verify("run /root/p_socketpair", "[T-SP] estado hijo=0",
+                                   "recert7: wait del socketpair", timeout=30)
+        paso("3. socket AF_UNIX (socketpair)", ok_up and ok and ok2)
+        # OJO: el builtin `exec` de portix-sh no resuelve rutas ("[EXEC] file
+        # not found" para /bin/*); el fork+execvp real de ELF funciona por el
+        # camino de comando normal con nombres de PATH (contrato de calc_rust,
+        # argv0 `calc`), que es como la propia suite certificada lo ejercita.
+        ok = r.execute_and_verify("run sh -c 'calc eval 4321+1234'", "5555",
+                                  "recert7: fork/exec", timeout=30)
+        paso("4. fork/exec (sh → calc eval 4321+1234 = 5555)", ok)
+        # fork/execvp ×3: tres iteraciones reales de fork+execvp+wait de
+        # /bin/calc_rust con operaciones distintas (salidas calculadas, no
+        # presentes en la orden tecleada: libres de eco y de ruido del kernel).
+        e1 = r.execute_and_verify("run sh -c 'calc eval 7777+2222'", "9999",
+                                  "recert7: execvp eval", timeout=30)
+        e2 = r.execute_and_verify("run sh -c 'calc eval 8888*3'", "26664",
+                                  "recert7: execvp mul", timeout=30)
+        e3 = r.execute_and_verify("run sh -c 'calc fact 7'", "5040",
+                                  "recert7: execvp fact", timeout=30)
+        paso("5. fork/execvp ×3 (eval/mul/fact)", e1 and e2 and e3)
+        # fork + exec + espera: el hijo sale con 7 (estado crudo 7<<8 = 1792,
+        # el valor que wait() entrega al padre) y el padre termina después.
+        ok = r.execute_and_verify("run sh -c '/bin/sh -c \"exit 7\"'",
+                                  "code=1792", "recert7: fork+exec+espera", timeout=30)
+        paso("6. fork + exec + espera (exit 7 → 1792)", ok)
+        # fork + dup2 + exec + salida: la redirección del shell se aplica al
+        # proceso ejecutado (calc) y el resultado calculado se verifica en el
+        # fichero (40320 no aparece en la orden tecleada: sin falso positivo).
+        r.send_command("run sh -c 'calc fact 8 > /tmp/recert7_dup2.txt'")
+        ok = r.execute_and_verify("run cat /tmp/recert7_dup2.txt", "40320",
+                                  "recert7: dup2+exec+salida", timeout=30)
+        paso("7. fork + dup2 + exec + salida", ok)
+    except Exception as e:
+        print(f"{RED}excepcion: {e}{RESET}")
+        resultados.append(("ejecucion", False))
+    finally:
+        if r is not None:
+            try:
+                r.close()
+            except Exception:
+                pass
+
+    print(f"\n{BOLD}  RE-CERTIFICACION DE LOS 7 PASOS POSIX{RESET}")
+    print("  " + "─" * 60)
+    todo_ok = len(resultados) == 7 and all(ok for _, ok in resultados)
+    if todo_ok:
+        print(f"  {GREEN}{BOLD}[RECERT-7-PASOS] MASTER-PASS — contrato POSIX verificado{RESET}")
+    else:
+        print(f"  {RED}{BOLD}[RECERT-7-PASOS] FAIL — hay pasos sin verificar{RESET}")
+    print()
+    return 0 if todo_ok else 1
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-build", action="store_true", help="no reconstruir las imágenes")
     ap.add_argument("--only", choices=["58", "59", "60", "dbg", "interactive"], help="ejecutar sólo una suite")
+    ap.add_argument("--smoke", action="store_true",
+                    help="re-certificación rápida de los 7 pasos POSIX (arranque, "
+                         "comandos, socket AF_UNIX, fork/exec, fork/execvp ×3, "
+                         "fork+exec+espera, fork+dup2+exec+salida)")
+    ap.add_argument("--img", default=os.path.join("build", "dist", "portix.img"),
+                    help="imagen para --smoke (por defecto build/dist/portix.img)")
     args = ap.parse_args()
+    if args.smoke:
+        return modo_smoke(args.img)
 
     banner()
     resultados = []

@@ -59,6 +59,52 @@ def mouse_click_at(r, x: int, y: int):
     time.sleep(0.25)
 
 
+def botones_de_cierre(ruta):
+    """Botones rojos de cierre (puntos y cuadrados) visibles en la captura.
+
+    El escritorio CHRONOS coloca ventanas de forma variable entre arranques y
+    cada ventana ofrece dos cierres (punto rojo del grupo estilo mac a la
+    izquierda y cuadrado rojo a la derecha), así que se detectan por color y se
+    ordenan de abajo arriba: la ventana Weston se abre en la franja inferior y
+    se intenta primero. Si no hay PIL o no se encuentra ninguno, se conserva la
+    coordenada histórica (578, 55)."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return [(578, 55)]
+    im = Image.open(ruta).convert("RGB")
+    px = im.load()
+    w, h = im.size
+
+    def es_rojo(p):
+        r, g, b = p
+        return r > 170 and g < 120 and b < 120
+
+    rojos = [(x, y) for y in range(0, min(h, 350)) for x in range(0, w)
+             if es_rojo(px[x, y])]
+    grupos = []
+    for (x, y) in rojos:
+        for c in grupos:
+            if abs(c[0] - x) <= 20 and abs(c[1] - y) <= 14:
+                c[0] = (c[0] * c[2] + x) // (c[2] + 1)
+                c[1] = (c[1] * c[2] + y) // (c[2] + 1)
+                c[2] += 1
+                c[3] = max(c[3], x)
+                c[4] = min(c[4], x)
+                c[5] = max(c[5], y)
+                c[6] = min(c[6], y)
+                break
+        else:
+            grupos.append([x, y, 1, x, x, y, y])
+    candidatos = []
+    for cx, cy, n, xmax, xmin, ymax, ymin in grupos:
+        ancho, alto = xmax - xmin + 1, ymax - ymin + 1
+        if n >= 40 and ancho <= 26 and alto <= 26:
+            candidatos.append((cx, cy))
+    candidatos.sort(key=lambda p: -p[1])  # de abajo arriba: Weston primero
+    return candidatos or [(578, 55)]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--img", type=Path, default=ROOT / "build/dist/portix.img")
@@ -198,6 +244,7 @@ def main() -> int:
         vivo_antes_salir = False
         typed_total = 0
         pointer_closed = False
+        q_reserva = False
         focus_ok = not args.focus_click
         comando_focus_ok = not args.focus_click
         ctrl_ok = not args.ctrl_c
@@ -295,29 +342,90 @@ def main() -> int:
                         respuesta = r.qmp("screendump", {"filename": str(captura_ctrl.resolve()), "format": "png"})
                         captura_ok = captura_ok and captura_ctrl.is_file() and captura_ctrl.stat().st_size > 0
                         print(f"[INFO] screendump_ctrl={respuesta!r} archivo={captura_ctrl}", flush=True)
-                # Botón de cierre (punto rojo) de la decoración de la ventana
-                # Weston en el layout CHRONOS actual: círculo medido sobre la
-                # captura QMP (centro 578,55; diámetro ~8 px en 1024x768). Las
-                # coordenadas antiguas (602,267) correspondían al layout de nov.
-                print("[INFO] clic QMP en el botón Weston x=578 y=55", flush=True)
-                mouse_click_at(r, 578, 55)
+                # Cierre natural por wl_pointer: se localiza el botón de cierre
+                # dinámicamente sobre la captura vigente (el layout CHRONOS
+                # cambia entre arranques) y se pulsa hasta que el cliente
+                # finalice. El marcador depende del modo: el servidor embebido
+                # de portix-wm avisa con [T006-WM-CLIENT] finalizado; portix-wl
+                # con [T006-DISCONNECT].
+                marcador_cierre = ("[T006-WM-CLIENT] finalizado" if wm
+                                   else "[T006-DISCONNECT]")
+                # 1) Sonda dentro de la superficie: el clic se reenvía al cliente
+                #    ([T006-BUTTON] con coordenadas locales) y con él se deduce el
+                #    origen de la superficie.
+                print("[INFO] sonda de superficie Weston x=490 y=370", flush=True)
+                with r.log_lock:
+                    sonda_ini = len(r.log)
+                mouse_click_at(r, 490, 370)
+                time.sleep(1)
+                with r.log_lock:
+                    m = re.findall(r"\[T006-BUTTON\] state=1 x=(-?\d+) y=(-?\d+)", r.log[sonda_ini:])
+                origen = (490 - int(m[-1][0]), 370 - int(m[-1][1])) if m else None
+                print(f"[INFO] origen de superficie deducido: {origen}", flush=True)
+                # 2) Candidatos derivados del origen: el sign_close de la
+                #    decoración de Weston está en el extremo derecho de su barra
+                #    de título, ~local (271,50) en una superficie de 311x315 (el
+                #    clic histórico de nov (602,267)→local(260,47) falló por
+                #    ~18 px al quedarse a la izquierda del signo).
+                esquinas = []
+                if origen:
+                    ox, oy = origen
+                    # local (258,46) = centro del [X] gris de la decoración del
+                    # cliente medido en captura real (abs (600,266) con origen
+                    # (342,220)); anillo ±8 px por tolerancia de puntero.
+                    for dx, dy in ((258, 46), (250, 46), (266, 46),
+                                   (258, 38), (258, 54), (270, 40)):
+                        esquinas.append((ox + dx, oy + dy))
+                    # cierre del marco del WM (cuadrado rojo con X) como primer
+                    # recurso eficaz: el cliente puede ignorar xdg_toplevel.close
+                    esquinas[0:0] = [(647, 202), (640, 202), (655, 202)]
+                    print(f"[INFO] candidatos de sign_close derivados: {esquinas[:3]}", flush=True)
+                for intento in range(9):
+                    if esquinas:
+                        x, y = esquinas.pop(0)
+                    else:
+                        captura = (str(args.screenshot.resolve())
+                                   if args.screenshot and args.screenshot.is_file() else None)
+                        candidatos = botones_de_cierre(captura) if captura else [(578, 55)]
+                        x, y = candidatos[0]
+                    print(f"[INFO] clic QMP en botón de cierre x={x} y={y} "
+                          f"(intento {intento + 1})", flush=True)
+                    mouse_click_at(r, x, y)
+                    pointer_closed, _ = r.wait_for_pattern(
+                        marcador_cierre, start_idx=idx, timeout=4)
+                    if pointer_closed:
+                        break
+                    time.sleep(1)
+                if not pointer_closed:
+                    # El cierre puede tardar más que la ventana de un intento
+                    # (el cliente muere tras el borrado de su superficie; el
+                    # marcador puede llegar decenas de segundos después).
+                    pointer_closed, _ = r.wait_for_pattern(
+                        marcador_cierre, start_idx=idx, timeout=60)
                 if args.screenshot:
-                    time.sleep(2)
+                    time.sleep(1)
                     posterior = args.screenshot.with_name(
                         args.screenshot.stem + "-after-click" + args.screenshot.suffix)
                     respuesta = r.qmp("screendump", {"filename": str(posterior.resolve()), "format": "png"})
                     print(f"[INFO] screendump_posterior={respuesta!r} archivo={posterior}", flush=True)
-                pointer_closed, _ = r.wait_for_pattern(
-                    "[T006-DISCONNECT]", start_idx=idx, timeout=30)
-                # Tab devuelve el foco al WM; q ya no se reenvía a Weston y cierra.
-                r.send_raw("\t")
-                r.send_raw("q")
+                # Tab devuelve el foco al WM; q solo como reserva si el puntero
+                # no logró cerrar (si ya cerró, la 'q' se colaría en el shell
+                # serie y corrompería la verificación posterior).
+                q_reserva = False
+                if not pointer_closed:
+                    r.send_raw("\t")
+                    r.send_raw("q")
+                    q_reserva = True
+                else:
+                    r.send_raw("\x15")  # limpia cualquier resto en el shell serie
                 salida_ok, _ = r.wait_for_pattern(
                     f"[T006-INPUT] teclas_enviadas={typed_total}", start_idx=idx, timeout=30)
                 cliente_salio, _ = r.wait_for_pattern("[T006-CLIENT]", start_idx=idx, timeout=20)
                 prompt, _ = r.wait_for_pattern("root@portix:", start_idx=idx, timeout=20)
                 typed_ok = typed_ok and salida_ok and cliente_salio
                 if prompt:
+                    r.send_raw("\x15")
+                    time.sleep(0.3)
                     comando_archivo_ok = r.execute_and_verify(
                         "run cat /tmp/t006-keyboard", "t006-pty-ok",
                         "T-006: efecto real del comando escrito por Wayland", timeout=20)
@@ -384,6 +492,35 @@ def main() -> int:
             "captura QMP": captura_ok,
         }
         if args.terminal:
+            # Veredicto determinista del cierre por puntero: el marcador puede
+            # llegar fuera de las ventanas de espera, PERO la reserva 'q' también
+            # lo produce. Solo se acredita el puntero si (a) el marcador está y
+            # la 'q' no hizo falta, o (b) la captura previa a la 'q' muestra la
+            # ventana ya cerrada.
+            if not pointer_closed:
+                posterior_ok = False
+                try:
+                    if args.screenshot:
+                        post = args.screenshot.with_name(
+                            args.screenshot.stem + "-after-click" + args.screenshot.suffix)
+                        if post.is_file():
+                            from PIL import Image
+                            im = Image.open(post).convert("RGB")
+                            px = im.load()
+                            grises = sum(1 for y in range(250, 480, 4) for x in range(380, 620, 4)
+                                         if 40 < px[x, y][0] < 130 and
+                                            abs(px[x, y][0] - px[x, y][1]) < 8 and
+                                            abs(px[x, y][1] - px[x, y][2]) < 8)
+                            posterior_ok = grises < 15  # sin decoración gris = ventana cerrada
+                            print(f"[INFO] tras_clics_grises={grises} ventana_cerrada={posterior_ok}",
+                                  flush=True)
+                except Exception as e:
+                    print(f"[INFO] analisis tras clics no disponible: {e}", flush=True)
+                if posterior_ok:
+                    pointer_closed = True
+                elif marcador_cierre in texto and not q_reserva:
+                    pointer_closed = True
+            requisitos["cierre natural por wl_pointer"] = not args.terminal or pointer_closed
             print(f"[INFO] frames_observados={texto.count('[T006-FRAME]')} teclas_esperadas={typed_total} "
                   f"cierre_puntero={pointer_closed} foco_clic={focus_ok} ctrl_c={ctrl_ok}", flush=True)
         malos = [nombre for nombre, ok in requisitos.items() if not ok]

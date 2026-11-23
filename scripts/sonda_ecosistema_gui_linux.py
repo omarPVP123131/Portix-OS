@@ -280,7 +280,7 @@ def main() -> int:
         # ── 3. Compilación del ecosistema (CMake/Qt6, Meson/SDL2, EGL) ──
         t0 = time.monotonic()
         fin, t_eco = _ejecutar_sincronizado(
-            r, "run /bin/busybox sh /usr/src/linux-gui/compilar_ecosistema.sh", 3600)
+            r, "run /bin/busybox sh /usr/src/linux-gui/compilar_ecosistema.sh", 7200)
         dt = time.monotonic() - t0
         for line in t_eco.splitlines():
             if any(k in line for k in ("[ECO-BUILD", "NEEDED", "error:", "Error", "FAILED")):

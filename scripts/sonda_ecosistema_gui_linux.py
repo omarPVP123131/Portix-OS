@@ -121,7 +121,7 @@ def _ejecutar_sincronizado(r: PortixHeadlessRunner, comando: str,
                                     start_idx=idx, timeout=restante)
         with r.log_lock:
             t = limpiar_ruido(r.log[idx:])
-        propia = ("[EXEC]" in t) or ("Error:" in t) or (comando[:30] in t)
+        propia = ("[EXEC]" in t) or ("Error:" in t)
         if (not fin) or propia or time.monotonic() >= limite:
             with r.log_lock:
                 return fin and propia, limpiar_ruido(r.log[idx:])

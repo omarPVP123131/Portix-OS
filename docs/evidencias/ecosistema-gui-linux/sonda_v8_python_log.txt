@@ -1,0 +1,70 @@
+[IMG-SHA256] /home/user/portix-os/build/dist/eco_work.img 29ec39cf1a4722c7139131adb772ec053adcdb41232e4985e1e8756a67be29b9
+[*] copia de la imagen sincronizada en el anfitrion: 0.0 s
+[PASS] busybox-static disponible
+    [PASO] run curl -o /bin/pkg http://10.0.2.2:8000/pkg fin=True dt=2s
+    [PASO] run /bin/busybox chmod 755 /bin/pkg fin=True dt=0s
+    [PASO] run curl -o /bin/portix-wl http://10.0.2.2:8000/portix-wl fin=True dt=1s
+    [PASO] run /bin/busybox chmod 755 /bin/portix-wl fin=True dt=0s
+    [PASO] run curl -o /bin/portix-wm http://10.0.2.2:8000/portix-wm fin=True dt=2s
+    [PASO] run /bin/busybox chmod 755 /bin/portix-wm fin=True dt=0s
+    [PASO] run curl -o /bin/portix-bus http://10.0.2.2:8000/portix-bus fin=True dt=0s
+    [PASO] run /bin/busybox chmod 755 /bin/portix-bus fin=True dt=0s
+    [PASO] run /bin/busybox mkdir -p /usr/src/linux-gui/cmake-qt6 /usr/src/linux- fin=True dt=0s
+    [PASO] run /bin/curl -o /usr/src/linux-gui/portix_wayland_cairo.c http://10.0 fin=True dt=0s
+    [PASO] run /bin/curl -o /usr/src/linux-gui/portix_gtk4_studio.c http://10.0.2 fin=True dt=0s
+    [PASO] run /bin/curl -o /usr/src/linux-gui/Makefile http://10.0.2.2:8000/Make fin=True dt=0s
+    [PASO] run /bin/curl -o /usr/src/linux-gui/compilar.sh http://10.0.2.2:8000/c fin=True dt=0s
+    [PASO] run /bin/curl -o /usr/src/linux-gui/compilar_ecosistema.sh http://10.0 fin=True dt=0s
+    [PASO] run /bin/curl -o /usr/src/linux-gui/portix_egl_studio.c http://10.0.2. fin=True dt=0s
+    [PASO] run /bin/curl -o /usr/src/linux-gui/cmake-qt6/CMakeLists.txt http://10 fin=True dt=0s
+    [PASO] run /bin/curl -o /usr/src/linux-gui/cmake-qt6/main.cpp http://10.0.2.2 fin=True dt=0s
+    [PASO] run /bin/curl -o /usr/src/linux-gui/cmake-qt6/portix-toolchain.cmake h fin=True dt=0s
+    [PASO] run /bin/curl -o /usr/src/linux-gui/cmake-qt6/studio_window.h http://1 fin=True dt=0s
+    [PASO] run /bin/curl -o /usr/src/linux-gui/cmake-qt6/studio_window.cpp http:/ fin=True dt=0s
+    [PASO] run /bin/curl -o /usr/src/linux-gui/meson-sdl2/meson.build http://10.0 fin=True dt=0s
+    [PASO] run /bin/curl -o /usr/src/linux-gui/meson-sdl2/portix_sdl2_studio.c ht fin=True dt=0s
+    [PASO] run /bin/curl -o /tmp/prueba_faseA.sh http://10.0.2.2:8000/prueba_fase fin=True dt=0s
+    [PASO] run /bin/curl -o /tmp/prueba_faseA_run.sh http://10.0.2.2:8000/prueba_ fin=True dt=0s
+    [PASO] run /bin/busybox chmod 755 /usr/src/linux-gui/compilar.sh /usr/src/lin fin=True dt=0s
+    [PASO] run /bin/busybox sh /tmp/prueba_faseA_run.sh fin=True dt=0s
+[MEDICION 0] faseA_shebang_getcwd=True
+    [T024-PAUSA] silencio=4.4s
+      canales: lecturas=240 bytes=58837 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=240 bytes=58837 sin_bytes=5.4s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=7.4s bytes_tras_reanudar=59230
+[PASS] g++-14 (reuse)
+    [PASO] run /bin/busybox ls -l /bin/gcc /usr/bin/x86_64-linux-gnu-gcc-14 /usr/ fin=True dt=0s
+[MEDICION 1] sdk_ecosistema=True
+    [T024-PAUSA] silencio=4.3s
+      canales: lecturas=304 bytes=67355 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=306 bytes=67622 sin_bytes=0.3s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=5.8s bytes_tras_reanudar=67622
+    [T024-PAUSA] silencio=4.3s
+      canales: lecturas=306 bytes=67622 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=312 bytes=68262 sin_bytes=0.5s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=5.8s bytes_tras_reanudar=68262
+    [T024-PAUSA] silencio=4.5s
+      canales: lecturas=312 bytes=68262 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=312 bytes=68262 sin_bytes=5.5s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=6.0s bytes_tras_reanudar=68530
+    [T024-PAUSA] silencio=4.5s
+      canales: lecturas=338 bytes=71244 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=338 bytes=71244 sin_bytes=5.5s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=9.0s bytes_tras_reanudar=71437
+    [T024-PAUSA] silencio=4.5s
+      canales: lecturas=340 bytes=71512 lector_vivo=True qemu=running
+      reloj: host=1.000s rip_inicio=None rip_fin=None -> rip-no-disponible
+    [DEBUG TRANSPORTE]: lector_vivo=True lecturas=340 bytes=71512 sin_bytes=5.5s pipe_con_datos=no
+    [DEBUG LECTOR PILA]: File "/usr/local/lib/python3.13/threading.py", line 1015, in _bootstrap ;     self._bootstrap_inner() | File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner ;     self.run() | File "/usr/local/lib/python3.13/threading.py", line 995, in run ;     self._target(*self._args, **self._kwargs) | File "/home/user/portix-os/scripts/headless_runner.py", line 478, in _reader ;     time.sleep(0.005)
+    [T024-PAUSA-FIN] duro=10.0s bytes_tras_reanudar=71874
+[MEDICION 2] compilacion_base=True

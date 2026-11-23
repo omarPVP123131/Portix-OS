@@ -39,8 +39,12 @@ en wait4) cuelga a 0 % CPU para siempre.
 - El sistema NO está muerto: las RAs IPv6 (temporizador/red) siguen imprimiéndose.
 - No es disco (ext2 del invitado: 890 MB libres en el momento del cuelgue, comprobado
   montando la copia privada de la run en solo lectura) ni memoria (95K marcos libres).
-- Reproducible: v7 y v8 (kernels distintos en las trazas, misma lógica de exit) cuelgan
-  en el MISMO punto. El cambio de supresión de trazas [PILA]/[COW] no toca la lógica.
+- Reproducido en dos ejecuciones: v7 (serial completo, evidencia directa de la línea
+  `[R3] SYS_EXIT called` sin su `PROC: exit`) y v8 (kernel con las trazas [PILA]/[COW]
+  ya suprimidas: mismos síntomas — el flujo de bytes se detiene tras la fase Qt6, QEMU
+  al ~10 % de CPU, sin prompt — aunque su serial no llegó a volcarse al matar el proceso;
+  su evidencia es `sonda_v8_python_log.txt`). La supresión de trazas no toca la lógica
+  de exit ni de COW.
 
 ## Repro
 

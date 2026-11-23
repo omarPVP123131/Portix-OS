@@ -117,11 +117,11 @@ def _ejecutar_sincronizado(r: PortixHeadlessRunner, comando: str,
     limite = time.monotonic() + timeout
     while True:
         restante = max(1.0, limite - time.monotonic())
-        fin, _ = r.wait_for_pattern("[RUN] de vuelta en la consola",
-                                    start_idx=idx, timeout=restante)
-        with r.log_lock:
-            t = limpiar_ruido(r.log[idx:])
-        propia = ("[EXEC]" in t) or ("Error:" in t)
+        fin, bruto = r.wait_for_pattern("[RUN] de vuelta en la consola",
+                                        start_idx=idx, timeout=restante)
+        # La propiedad se testea sobre el CRUDO: limpiar_ruido borra «[EXEC]».
+        # El eco del comando NO cuenta (aparece dos veces y cegaría el descarte).
+        propia = ("[EXEC]" in bruto) or ("Error:" in bruto)
         if (not fin) or propia or time.monotonic() >= limite:
             with r.log_lock:
                 return fin and propia, limpiar_ruido(r.log[idx:])

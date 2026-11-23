@@ -503,6 +503,18 @@ pub fn es_ruta_fs(path: &str) -> bool {
 /// [CICLO 51] Ejecuta `f` sobre el sistema de ficheros que sirve `path`
 /// (como `&mut dyn SistemaDeFicheros`). `None` si la ruta no pertenece a un
 /// sistema bajo el contrato (FAT32 raíz, devfs, procfs).
+/// usrmerge (Debian): /bin, /sbin, /lib y /lib64 son enlaces a /usr/* en las
+/// distribuciones modernas. Portix los conserva como directorios reales (como
+/// dpkg en sistemas no combinados), así que las rutas combinadas — p. ej.
+/// /bin/bash, /lib64/ld-linux-x86-64.so.2 — se resuelven con caída a /usr+ruta
+/// cuando la ruta combinada no existe pero la /usr sí. Devuelve el sufijo.
+pub fn sufijo_usrmerge(path: &str) -> Option<&str> {
+    for pref in ["/bin/", "/sbin/", "/lib/", "/lib64/"] {
+        if path.starts_with(pref) { return Some(&path[1..]); } // "bin/..."
+    }
+    None
+}
+
 pub fn con_fs<R>(path: &str, f: impl FnOnce(&mut dyn crate::fs::SistemaDeFicheros) -> R) -> Option<R> {
     if es_ruta_virtual(path) { return None; }
     let mut g = VFS.lock();
@@ -578,7 +590,7 @@ pub fn is_devfs_path(path: &str) -> bool {
 /// Known device names under /dev/
 pub const DEVFS_ENTRIES: &[&str] = &[
     "kbd", "fb0", "sda0", "null", "zero", "urandom", "ptmx", "dsp", "audio",
-    "loop0", "loop1", "loop2", "loop3", "loop-control"
+    "loop0", "loop1", "loop2", "loop3", "loop-control", "tty"
 ];
 
 /// Check if a devfs path is valid and return the device name (static)

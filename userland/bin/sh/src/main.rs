@@ -74,12 +74,20 @@ fn expandir_variables(token: &str) -> String {
             let (nombre, fin) = if b[i + 1] == b'{' {
                 let mut j = i + 2; while j < b.len() && b[j] != b'}' { j += 1; }
                 (&token[i + 2..j], (j + 1).min(b.len()))
+            } else if b[i + 1] == b'?' {
+                // `$?` (status del último comando) también en posición inline:
+                // `ST=$?` debe expandirse, no quedarse literal.
+                out.push_str(&LAST_STATUS.load(Ordering::Relaxed).to_string());
+                i += 2;
+                continue;
             } else {
                 let mut j = i + 1; while j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'_') { j += 1; }
                 (&token[i + 1..j], j)
             };
             if nombre.is_empty() { out.push('$'); i += 1; continue; }
-            if let Some(v) = entorno_get(nombre) { out.push_str(&v); }
+            if nombre == "?" {
+                out.push_str(&LAST_STATUS.load(Ordering::Relaxed).to_string());
+            } else if let Some(v) = entorno_get(nombre) { out.push_str(&v); }
             i = fin;
         } else {
             out.push(b[i] as char); i += 1;

@@ -331,6 +331,17 @@ impl Terminal {
             self.write_line(&alloc::format!("  [OK] Proceso iniciado con PID {}", pid), LineColor::Success);
             return true;
         }
+        // PATH del sistema: los paquetes (pkg) instalan en /usr/bin.
+        if !cmd_str.starts_with('/') {
+            let alt_path = alloc::format!("/usr/bin/{}", cmd_str);
+            if let Some(pid) = crate::elf::elf_load_from_path_and_create_args(&alt_path, cmd_str, raw_cmd) {
+                if let Some(proc) = crate::process::process_by_pid(pid) {
+                    proc.state = crate::process::ProcessState::Ready;
+                }
+                self.write_line(&alloc::format!("  [OK] Proceso iniciado con PID {}", pid), LineColor::Success);
+                return true;
+            }
+        }
 
         // Secondary search: check /PORTIX/<cmd> (UEFI path)
         let alt_path = alloc::format!("/PORTIX/{}", cmd_str);

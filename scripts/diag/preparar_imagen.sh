@@ -34,6 +34,8 @@ gcc -O2 -Wall -Wextra -Werror -o build/diag-bin/p_tuberia3 \
     scripts/diag/p_tuberia3.c
 gcc -O2 -Wall -Wextra -Werror -o build/diag-bin/p_sendto \
     scripts/diag/p_sendto.c
+gcc -O2 -Wall -Wextra -Werror -o build/diag-bin/p_pty \
+    scripts/diag/p_pty.c
 
 echo "[PREP] imagen: $IMG"
 python3 scripts/diag/montar_imagen.py "$IMG"
@@ -50,7 +52,8 @@ python3 scripts/diag/inyectar_sdk.py --img "$IMG" --solo-ficheros \
             build/diag-bin/p_sp_stdio build/diag-bin/p_epoll \
             build/diag-bin/p_fionbio build/diag-bin/p_clone_tid \
             build/diag-bin/p_rwlock_fork build/diag-bin/p_oom \
-            build/diag-bin/p_tuberia3 build/diag-bin/p_sendto --destino /root
+            build/diag-bin/p_tuberia3 build/diag-bin/p_sendto \
+            build/diag-bin/p_pty scripts/diag/t3.sh --destino /root
 
 echo "[PREP] comprobación"
 ls -l build/rootfs-ext2/root/miniqt

@@ -52,6 +52,8 @@ pub enum DeviceType {
     Urandom,
     Dsp,
     Drm,
+    /// `/dev/tty`: terminal de control del proceso (lee stdin, escribe stdout).
+    Tty,
 }
 
 #[derive(Copy, Clone)]

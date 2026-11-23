@@ -73,6 +73,7 @@ members = [
     "bin/chmod",
     "bin/chown",
     "bin/tty",
+    "bin/stty",
     "bin/groups",
     "bin/du",
     "bin/df",

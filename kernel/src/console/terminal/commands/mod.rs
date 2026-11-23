@@ -1477,6 +1477,12 @@ fn try_run_binary(t: &mut Terminal, cmd: &[u8], _args: &[u8]) -> bool {
 
     let pid_opt = crate::elf::elf_load_from_path_and_create_args(&path_buf, cmd_str, raw_cmd)
         .or_else(|| {
+            // PATH del sistema: los paquetes (pkg) instalan en /usr/bin.
+            if cmd_str.starts_with('/') { return None; }
+            let alt_path = alloc::format!("/usr/bin/{}", cmd_str);
+            crate::elf::elf_load_from_path_and_create_args(&alt_path, cmd_str, raw_cmd)
+        })
+        .or_else(|| {
             let alt_path = alloc::format!("/PORTIX/{}", cmd_str);
             crate::elf::elf_load_from_path_and_create_args(&alt_path, cmd_str, raw_cmd)
         })

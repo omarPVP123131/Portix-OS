@@ -1310,7 +1310,7 @@ def _compile_userland_rust(fs):
         "paste", "cut", "tr", "nl", "uniq",
         "expand", "unexpand", "rev", "tac", "strings",
         "base64", "cksum", "printenv", "realpath", "sync",
-        "nproc", "hostid", "logname", "unlink", "truncate", "groups", "tty", "chown", "chmod", "cal",
+        "nproc", "hostid", "logname", "unlink", "truncate", "groups", "tty", "stty", "chown", "chmod", "cal",
         "du", "df", "who", "grep", "which", "calc_rust",
         "python", "ld-portix", "aplay", "httpd", "java", "pvi", "less",
         "strace", "netstat", "lscpu", "ar", "pkg",

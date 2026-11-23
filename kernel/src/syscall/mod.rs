@@ -1531,23 +1531,9 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                                     break;
                                 }
                                 for i in 0..to_read {
-                                    // Entrada del maestro hacia el esclavo: con la
-                                    // disciplina predeterminada, VINTR=^C no es dato;
-                                    // señaliza al grupo en primer plano de este PTY.
-                                    if kbuf[i] == 0x03 {
-                                        let pg = process::pty_fg_pgid(id).unwrap_or(0);
-                                        if pg != 0 {
-                                            let n = process::signals::kill_matching(
-                                                -(pg as i64), process::signals::SIGINT as i32, pg
-                                            ).unwrap_or(0);
-                                            serial::write_str(&alloc::format!(
-                                                "[PTY] VINTR -> SIGINT grupo={} procesos={}\n", pg, n
-                                            ));
-                                        }
-                                        total += 1;
-                                        continue;
-                                    }
-                                    if !process::pipe_write_byte(pipe_id, kbuf[i]) {
+                                    // Disciplina termios del PTY (ISIG/ICANON/ECHO/ICRNL);
+                                    // el estado por defecto reproduce el VINTR histórico.
+                                    if !process::pty_entrada_disiplina(id, kbuf[i]) {
                                         return if total == 0 { -11 } else { total as i64 };
                                     }
                                     total += 1;
@@ -1695,6 +1681,26 @@ fn sys_write_device(_fd: i32, buf: usize, count: usize, info: &process::DeviceIn
         }
         process::DeviceType::Dsp => {
             crate::drivers::audio::audio_write(buf, count)
+        }
+        process::DeviceType::Tty => {
+            // /dev/tty: la salida va al mismo destino que stdout (consola/serie).
+            let mut kbuf = [0u8; 256];
+            let mut total = 0usize;
+            while total < count {
+                let to_copy = (count - total).min(256);
+                match paging::copy_from_user(&mut kbuf[..to_copy], buf + total, to_copy) {
+                    Ok(copied) => {
+                        if copied == 0 { break; }
+                        for &b in &kbuf[..copied] { serial::write_byte(b); }
+                        total += copied;
+                    }
+                    Err(()) => {
+                        if total > 0 { return total as i64; }
+                        return -14;
+                    }
+                }
+            }
+            total as i64
         }
         process::DeviceType::Drm => -22,
     }
@@ -1879,6 +1885,10 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
                     Err(e) => return (e, 0),
                 }
             }
+        }
+        FdType::Device(ref info) if info.dev_type == process::DeviceType::Tty => {
+            // /dev/tty: terminal de control — misma cola que stdin (bloqueante).
+            sys_read_stdin(buf, count, current_rsp)
         }
         FdType::Device(ref info) => {
             sys_read_device(fd, buf, count, info)
@@ -2163,9 +2173,37 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
         FdType::PtySlave(id) => {
             let ptab = process::PTY_TABLE.lock();
             let slave_pipe = ptab.ptys.get(*id as usize).map(|p| p.slave_pipe);
+            let (icanon, vmin, eof_pend) = match ptab.ptys.get(*id as usize) {
+                Some(p) => {
+                    let lflag = u32::from_le_bytes([p.termios[12], p.termios[13], p.termios[14], p.termios[15]]);
+                    (lflag & process::TTY_ICANON != 0, p.termios[23], p.eof_pend) // cc[6]=VMIN
+                }
+                None => (false, 0u8, false),
+            };
             drop(ptab);
             match slave_pipe {
                 Some(pipe_id) => {
+                    // VEOF: sin datos pendientes, una lectura devuelve EOF (0).
+                    if eof_pend && !process::pipe_has_data(pipe_id) {
+                        let mut ptab2 = process::PTY_TABLE.lock();
+                        if let Some(p) = ptab2.ptys.get_mut(*id as usize) { p.eof_pend = false; }
+                        return (0, 0);
+                    }
+                    // Bloqueo sólo cuando la disciplina lo pide (ICANON o VMIN>=1)
+                    // y el fd no es no-bloqueante; por defecto (VMIN=0) se
+                    // conserva el comportamiento histórico no bloqueante.
+                    let no_bloqueante = process::fd_no_bloqueante(&entry) || force_nonblock;
+                    if !no_bloqueante && (icanon || vmin >= 1) {
+                        while !process::pipe_has_data(pipe_id)
+                            && process::pipe_has_writers(pipe_id)
+                            && !crate::process::signals::senal_interrumpe()
+                        {
+                            crate::process::scheduler::wait_hlt_preemptible();
+                        }
+                        if !process::pipe_has_data(pipe_id) {
+                            return (-4, 0); // -EINTR (o EOF del escritor)
+                        }
+                    }
                     let mut kbuf = [0u8; 128];
                     let to_read = count.min(128);
                     let mut read_bytes = 0;
@@ -2821,6 +2859,7 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
         "null" => process::DeviceType::Null,
         "zero" => process::DeviceType::Zero,
         "urandom" => process::DeviceType::Urandom,
+        "tty" => process::DeviceType::Tty,
         "dsp" | "audio" => process::DeviceType::Dsp,
         "dri/card0" => {
             if !crate::drivers::gpu::drm_device::disponible() {
@@ -4798,6 +4837,7 @@ fn sys_mmap_device(phys: usize, size: usize) -> i64 {
 fn sys_read_device(fd: i32, buf: usize, count: usize, info: &process::DeviceInfo) -> (i64, u64) {
     match info.dev_type {
         process::DeviceType::Null => (0, 0),
+        process::DeviceType::Tty => sys_read_stdin(buf, count, 0),
         process::DeviceType::Zero => {
             let chunk = [0u8; 128];
             let mut total = 0;
@@ -6347,7 +6387,7 @@ fn check_fd_poll(proc: &process::Process, fd: i32, events: i16) -> i16 {
                 process::DeviceType::Drm => {
                     if crate::drivers::gpu::drm_device::tiene_eventos(info.pos) { revents |= POLLIN; }
                 }
-                process::DeviceType::Null | process::DeviceType::Fb | process::DeviceType::Sda | process::DeviceType::Zero | process::DeviceType::Urandom | process::DeviceType::Dsp => {
+                process::DeviceType::Null | process::DeviceType::Fb | process::DeviceType::Sda | process::DeviceType::Zero | process::DeviceType::Urandom | process::DeviceType::Dsp | process::DeviceType::Tty => {
                     revents |= POLLIN | POLLOUT;
                 }
             }
@@ -8971,6 +9011,19 @@ fn sys_drm_ioctl(file_id: u32, request: u64, arg: usize) -> i64 {
     }
 }
 
+/// Estado termios real de la consola (tty de control de los procesos `run`).
+/// Valores iniciales = los que TCGETS ha reportado siempre (TEST 315/2862
+/// dependen de B38400, VMIN=1 y VEOF=4). TCSETS lo actualiza y TCGETS lo
+/// devuelve: `stty` puede leer y fijar banderas con persistencia real.
+static TERMIOS_CONSOLA: Spinlock<[u8; 36]> = Spinlock::new([
+    0x00, 0x45, 0x00, 0x00, // c_iflag  = ICRNL|IXON|IUTF8 (0x4500)
+    0x05, 0x00, 0x00, 0x00, // c_oflag  = OPOST|ONLCR (0x5)
+    0xbf, 0x04, 0x00, 0x00, // c_cflag  = B38400|CS8|CREAD|HUPCL (0x4bf)
+    0x3b, 0x8a, 0x00, 0x00, // c_lflag  = ISIG|ICANON|ECHO|ECHOE|ECHOK|ECHOCTL|ECHOKE|IEXTEN
+    0x00,                   // c_line
+    3, 28, 127, 21, 4, 0, 1, 0, 17, 19, 26, 0, 18, 15, 23, 22, 0, 0, 0, // c_cc[19]
+]);
+
 fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
     if fd < 0 || fd as usize >= process::MAX_FDS {
         return -9; // -EBADF
@@ -9082,21 +9135,14 @@ fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
                     if !verify_user_buffer(arg, TERMIOS_NUCLEO) {
                         return -14; // -EFAULT
                     }
-                    // [T-004] TCGETS copia el `struct termios` DEL NÚCLEO Linux: 4 banderas
-                    // de 32 bits + c_line + c_cc[19] = 36 bytes, SIN velocidades (la
-                    // velocidad va en CBAUD de c_cflag: 0x0F = B38400). Antes se
-                    // escribían 60 bytes (la estructura de musl): glibc reserva 36 en la
-                    // pila y abortaba con "*** stack smashing detected ***".
-                    let mut raw = [0u8; TERMIOS_NUCLEO];
-                    raw[0..4].copy_from_slice(&0x4500u32.to_le_bytes());  // c_iflag
-                    raw[4..8].copy_from_slice(&0x5u32.to_le_bytes());     // c_oflag
-                    raw[8..12].copy_from_slice(&0x4bfu32.to_le_bytes());  // c_cflag (B38400|CS8|CREAD|HUPCL)
-                    raw[12..16].copy_from_slice(&0x8a3bu32.to_le_bytes()); // c_lflag
-                    // c_cc por defecto de Linux: VINTR ^C, VQUIT ^\, VERASE DEL, VKILL ^U, VEOF ^D,
-                    // VTIME 0, VMIN 1, VSTART ^Q, VSTOP ^S, VSUSP ^Z, VREPRINT ^R, VDISCARD ^O,
-                    // VWERASE ^W, VLNEXT ^V
-                    let cc: [u8; 19] = [3, 28, 127, 21, 4, 0, 1, 0, 17, 19, 26, 0, 18, 15, 23, 22, 0, 0, 0];
-                    raw[17..36].copy_from_slice(&cc);
+                    // [T-004] struct termios del NUCLEO Linux: 4 banderas de 32 bits
+                    // + c_line + c_cc[19] = 36 bytes, SIN velocidades (la velocidad va
+                    // en CBAUD de c_cflag: 0x0F = B38400). El estado es REAL: lo
+                    // actualiza TCSETS y lo respeta la disciplina del PTY.
+                    let raw = match &entry.fd_type {
+                        process::FdType::PtyMaster(id) | process::FdType::PtySlave(id) => process::pty_termios(*id),
+                        _ => *TERMIOS_CONSOLA.lock(),
+                    };
                     if paging::copy_to_user(arg, &raw).is_err() {
                         return -14;
                     }
@@ -9108,8 +9154,16 @@ fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
         TCSETS | TCSETSW | TCSETSF => {
             match &entry.fd_type {
                 process::FdType::Stdin | process::FdType::Stdout | process::FdType::Stderr | process::FdType::Device(_) | process::FdType::PtyMaster(_) | process::FdType::PtySlave(_) => {
-                    if !verify_user_buffer(arg, 36) { // [T-004] termios del núcleo Linux: 36 bytes
+                    if !verify_user_buffer(arg, 36) { // [T-004] termios del nucleo Linux: 36 bytes
                         return -14;
+                    }
+                    let mut raw = [0u8; 36];
+                    if paging::copy_from_user(&mut raw, arg, 36).is_err() {
+                        return -14;
+                    }
+                    match &entry.fd_type {
+                        process::FdType::PtyMaster(id) | process::FdType::PtySlave(id) => process::pty_set_termios(*id, &raw),
+                        _ => { *TERMIOS_CONSOLA.lock() = raw; }
                     }
                     0
                 }

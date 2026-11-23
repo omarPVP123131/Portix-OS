@@ -101,6 +101,22 @@ pub enum FuenteElf<'a> {
 impl<'a> FuenteElf<'a> {
     /// Abre `path`: entero en memoria si es pequeño, por trozos si es grande.
     pub fn abrir(path: &str) -> Option<FuenteElf<'static>> {
+        // usrmerge (Debian): los .deb instalan en /usr/bin|/usr/lib... y las rutas
+        // combinadas (/bin/bash, /lib64/ld-...) viven como enlaces /bin -> usr/bin.
+        // Portix conserva esos directorios como reales (como dpkg en sistemas sin
+        // combinar), así que al CARGAR se intenta /usr+ruta si la combinada no está.
+        // Sólo aquí (lectura): en crear/eliminar/metadatos la ruta se respeta tal cual.
+        match Self::abrir_directo(path) {
+            Some(f) => Some(f),
+            None => {
+                let suf = crate::drivers::storage::vfs::sufijo_usrmerge(path)?;
+                let alt = alloc::format!("/usr/{}", suf);
+                Self::abrir_directo(&alt)
+            }
+        }
+    }
+
+    fn abrir_directo(path: &str) -> Option<FuenteElf<'static>> {
         if !crate::drivers::storage::vfs::es_ruta_fs(path) { crate::syscall::sin_raiz(path); return None; }
         let tam = crate::drivers::storage::vfs::tam_fs(path).unwrap_or(0);
         if tam == 0 { return None; }

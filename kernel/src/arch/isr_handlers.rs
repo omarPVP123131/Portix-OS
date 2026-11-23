@@ -980,6 +980,28 @@ fn try_recover_ring3(reason: &str, ec: u64, sig: u32) -> u64 {
 //  PAGE FAULT  #PF
 // ═══════════════════════════════════════════════════════════════════════════════
 
+// [H2] Trazas de resolución de #PF limitadas: una compilación ninja/make en
+// Ring 3 genera miles de fallos COW y de crecimiento de pila (stack-clash), y
+// cada uno imprimía DOS líneas al serial (2460 [PILA] + 1638 [COW] en una sola
+// compilación de Qt6): el transporte serie se saturaba (2-5 kB/s) y todo iba a
+// paso de tortuga. El escáner de la suite no exige que APAREZCAN todos los
+// fallos: sólo que todo «#PF CR2=» impreso tenga su resolución — suprimir las
+// dos líneas juntas tras las primeras 8 es neutro para él.
+static PF_COW_TRAZAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static PF_PILA_TRAZAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static PF_SWAP_TRAZAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+fn pf_traza_permitida(contador: &core::sync::atomic::AtomicU64, etiqueta: &str) -> bool {
+    use core::sync::atomic::Ordering;
+    const LIMITE: u64 = 8;
+    let n = contador.fetch_add(1, Ordering::Relaxed);
+    if n == LIMITE {
+        crate::drivers::serial::write_str(etiqueta);
+        crate::drivers::serial::write_str(" #PF: trazas de resolucion suprimidas tras 8 ocurrencias\n");
+    }
+    n < LIMITE
+}
+
 #[no_mangle]
 extern "C" fn isr_page_fault(ec: u64) -> u64 {
     let cr2: u64;
@@ -1051,8 +1073,10 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
     let current_cr3 = crate::mem::paging::read_cr3();
     if (ec & 2 != 0) && (ec & 4 != 0) { // User write access -> COW
         if crate::mem::paging::handle_cow_fault(current_cr3, cr2 as usize) {
-            linea_pf("[COW]");
-            crate::drivers::serial::write_str(" Page Fault resuelto exitosamente via Copy-On-Write\n");
+            if pf_traza_permitida(&PF_COW_TRAZAS, "[COW]") {
+                linea_pf("[COW]");
+                crate::drivers::serial::write_str(" Page Fault resuelto exitosamente via Copy-On-Write\n");
+            }
             return 0;
         }
     }
@@ -1067,15 +1091,19 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
         .map_or(true, |pte| pte == 0);
     if ec & 1 == 0 && ec & 4 != 0 && hueco_de_verdad { // [T-004] pila de usuario extensible (8 MiB)
         if crate::mem::paging::crecer_pila(current_cr3, cr2 as usize) {
-            linea_pf("[PILA]");
-            crate::drivers::serial::write_str(" pagina de pila extendida mapeada\n");
+            if pf_traza_permitida(&PF_PILA_TRAZAS, "[PILA]") {
+                linea_pf("[PILA]");
+                crate::drivers::serial::write_str(" pagina de pila extendida mapeada\n");
+            }
             return 0;
         }
     }
     if ec & 1 == 0 { // Page not present -> Demand Paging o Swap-In
         if crate::mem::paging::swap_page_in(current_cr3, cr2 as usize).is_ok() {
-            linea_pf("[SWAP]");
-            crate::drivers::serial::write_str(" Page Fault resuelto exitosamente via Swap-In\n");
+            if pf_traza_permitida(&PF_SWAP_TRAZAS, "[SWAP]") {
+                linea_pf("[SWAP]");
+                crate::drivers::serial::write_str(" Page Fault resuelto exitosamente via Swap-In\n");
+            }
             return 0;
         }
     }

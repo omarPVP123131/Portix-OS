@@ -982,6 +982,7 @@ fn handle_icmpv6(src: &Ipv6Addr, dst: &Ipv6Addr, icmp: &[u8], src_mac: [u8; 6]) 
             ndp_insert(*src, rmac);
             let mut st = IPV6_STATE.lock();
             st.ra_rx += 1;
+            let d_antes = st.dns; let r_antes = st.router;
             if router_lifetime > 0 { st.router = Some(*src); st.routing_table.retain(|r| r.prefix_len != 0); st.routing_table.push(Ipv6Route { prefix: Ipv6Addr::UNSPECIFIED, prefix_len: 0, gateway: Some(*src), metric: 1024, is_dynamic: true, lifetime_secs: router_lifetime as u32 }); }
             if let Some((pf, plen, valid)) = prefix {
                 // SLAAC (RFC 4862 §5.5.3): prefijo anunciado + identificador EUI-64 de la MAC real
@@ -998,13 +999,21 @@ fn handle_icmpv6(src: &Ipv6Addr, dst: &Ipv6Addr, icmp: &[u8], src_mac: [u8; 6]) 
                 st.routing_table.push(Ipv6Route { prefix: pf, prefix_len: plen, gateway: None, metric: 256, is_dynamic: true, lifetime_secs: valid });
             }
             if dns.is_some() { st.dns = dns; }
-            let (g, r, d) = (dad_pending.or(st.global_addr).or(st.tentative), st.router, st.dns); drop(st);
-            crate::drivers::serial::write_str("[IPV6] Router Advertisement de "); crate::drivers::serial::write_str(&src.to_string());
-            if let Some(g) = g { crate::drivers::serial::write_str(": SLAAC "); crate::drivers::serial::write_str(&g.to_string()); crate::drivers::serial::write_str("/64"); }
-            if dad_pending.is_some() { crate::drivers::serial::write_str(" (tentativa, DAD en curso)"); }
-            if let Some(r) = r { crate::drivers::serial::write_str(" via "); crate::drivers::serial::write_str(&r.to_string()); }
-            if let Some(d) = d { crate::drivers::serial::write_str(" dns "); crate::drivers::serial::write_str(&d.to_string()); }
-            crate::drivers::serial::write_str("\n");
+            let (g, r, d) = (dad_pending.or(st.global_addr).or(st.tentative), st.router, st.dns);
+            // [H2] El RA periódico de QEMU llega cada pocos segundos y repetía
+            // la misma línea al serial para siempre (saturación del transporte).
+            // Sólo se informa cuando el RA CAMBIA el estado: DAD de una
+            // dirección nueva, router nuevo o dns nuevo.
+            let cambio = dad_pending.is_some() || r_antes != st.router || d_antes != st.dns;
+            drop(st);
+            if cambio {
+                crate::drivers::serial::write_str("[IPV6] Router Advertisement de "); crate::drivers::serial::write_str(&src.to_string());
+                if let Some(g) = g { crate::drivers::serial::write_str(": SLAAC "); crate::drivers::serial::write_str(&g.to_string()); crate::drivers::serial::write_str("/64"); }
+                if dad_pending.is_some() { crate::drivers::serial::write_str(" (tentativa, DAD en curso)"); }
+                if let Some(r) = r { crate::drivers::serial::write_str(" via "); crate::drivers::serial::write_str(&r.to_string()); }
+                if let Some(d) = d { crate::drivers::serial::write_str(" dns "); crate::drivers::serial::write_str(&d.to_string()); }
+                crate::drivers::serial::write_str("\n");
+            }
             if let Some(g) = dad_pending { let _ = send_dad_solicitation(&g); }
         }
         ICMPV6_ECHO_REQUEST => {

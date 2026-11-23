@@ -129,7 +129,10 @@ def _ejecutar_sincronizado(r: PortixHeadlessRunner, comando: str,
 
 
 def run_espera(r: PortixHeadlessRunner, comando: str, timeout: float = 60.0) -> str:
-    _, texto = _ejecutar_sincronizado(r, comando, timeout)
+    t0 = time.monotonic()
+    fin, texto = _ejecutar_sincronizado(r, comando, timeout)
+    print(f"    [PASO] {comando[:70]} fin={fin} dt={time.monotonic() - t0:.0f}s",
+          flush=True)
     return texto
 
 
@@ -201,7 +204,7 @@ def main() -> int:
         print("[PASS] busybox-static disponible", flush=True)
 
         for bin_name in ("pkg", "portix-wl", "portix-wm", "portix-bus"):
-            run_espera(r, f"run curl -o /bin/{bin_name} http://10.0.2.2:8000/{bin_name}", 30)
+            run_espera(r, f"run curl -o /bin/{bin_name} http://10.0.2.2:8000/{bin_name}", 120)
             run_espera(r, f"run /bin/busybox chmod 755 /bin/{bin_name}", 20)
 
         run_espera(r, "run /bin/busybox mkdir -p /usr/src/linux-gui/cmake-qt6 "
@@ -215,7 +218,7 @@ def main() -> int:
                       "prueba_faseA.sh", "prueba_faseA_run.sh"):
             destino = f"/tmp/{fname}" if fname.startswith("prueba_faseA") \
                 else f"/usr/src/linux-gui/{fname}"
-            run_espera(r, f"run /bin/curl -o {destino} http://10.0.2.2:8000/{fname}", 30)
+            run_espera(r, f"run /bin/curl -o {destino} http://10.0.2.2:8000/{fname}", 120)
         run_espera(r, "run /bin/busybox chmod 755 /usr/src/linux-gui/compilar.sh "
                       "/usr/src/linux-gui/compilar_ecosistema.sh /tmp/prueba_faseA.sh", 20)
 

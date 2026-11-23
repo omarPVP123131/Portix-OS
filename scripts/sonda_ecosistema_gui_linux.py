@@ -99,12 +99,38 @@ def preparar_paquetes_http() -> None:
     (pkg_dir / "prueba_faseA_run.sh").write_text(FASE_A_RUN_SH)
 
 
-def run_espera(r: PortixHeadlessRunner, comando: str, timeout: float = 60.0) -> str:
-    idx = r.get_log_len()
+def _ejecutar_sincronizado(r: PortixHeadlessRunner, comando: str,
+                           timeout: float) -> tuple[bool, str]:
+    """Ejecuta `comando` y espera SU PROPIA salida.
+
+    Si un paso anterior rebasó su timeout, su línea «[RUN] de vuelta» llega
+    tarde y casaría en la ventana de este comando (fallo observado: glib-
+    compile-schemas >90 s desalineó todos los pasos siguientes). La ventana se
+    abre tras el eco del comando propio y se descartan las líneas tardías que
+    no correspondan a esta ejecución (sin «[EXEC]» ni «Error:» propios).
+    """
+    pre = r.get_log_len()
     r.send_command(comando)
-    r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=timeout)
-    with r.log_lock:
-        return limpiar_ruido(r.log[idx:])
+    eco = comando.strip()[:60]
+    r.wait_for_pattern(eco, start_idx=pre, timeout=30.0)
+    idx = r.get_log_len()
+    limite = time.monotonic() + timeout
+    while True:
+        restante = max(1.0, limite - time.monotonic())
+        fin, _ = r.wait_for_pattern("[RUN] de vuelta en la consola",
+                                    start_idx=idx, timeout=restante)
+        with r.log_lock:
+            t = limpiar_ruido(r.log[idx:])
+        propia = ("[EXEC]" in t) or ("Error:" in t) or (comando[:30] in t)
+        if (not fin) or propia or time.monotonic() >= limite:
+            with r.log_lock:
+                return fin and propia, limpiar_ruido(r.log[idx:])
+        idx = r.get_log_len()  # línea tardía de un paso anterior: seguir esperando
+
+
+def run_espera(r: PortixHeadlessRunner, comando: str, timeout: float = 60.0) -> str:
+    _, texto = _ejecutar_sincronizado(r, comando, timeout)
+    return texto
 
 
 def geometria_slot(texto: str, slot: int) -> tuple[int, int, int, int] | None:
@@ -222,7 +248,7 @@ def main() -> int:
             if not esperar_deb_add(r, f"run pkg deb-add {PKGS_ECO_SDL_EGL}",
                                    "SDK SDL2 + EGL/GLES", 1500.0):
                 return 2
-            run_espera(r, "run /usr/bin/glib-compile-schemas /usr/share/glib-2.0/schemas", 90)
+            run_espera(r, "run /usr/bin/glib-compile-schemas /usr/share/glib-2.0/schemas", 600)
 
         t_sdk = run_espera(
             r, "run /bin/busybox ls -l /bin/gcc /usr/bin/x86_64-linux-gnu-gcc-14 "
@@ -232,11 +258,8 @@ def main() -> int:
         print(f"[MEDICION 1] sdk_ecosistema={v['1_sdk_ecosistema']}", flush=True)
 
         # ── 2. Compilación base del Hito 1 (regresión) ──────────────────
-        idx = r.get_log_len()
-        r.send_command("run /bin/busybox sh /usr/src/linux-gui/compilar.sh")
-        fin, _ = r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=600)
-        with r.log_lock:
-            t_base = limpiar_ruido(r.log[idx:])
+        fin, t_base = _ejecutar_sincronizado(
+            r, "run /bin/busybox sh /usr/src/linux-gui/compilar.sh", 600)
         v["2_compilacion_base"] = (
             fin and "[GUI-BUILD-OK]" in t_base
             and "compilado /usr/local/bin/portix-wl-studio" in t_base
@@ -248,12 +271,9 @@ def main() -> int:
 
         # ── 3. Compilación del ecosistema (CMake/Qt6, Meson/SDL2, EGL) ──
         t0 = time.monotonic()
-        idx = r.get_log_len()
-        r.send_command("run /bin/busybox sh /usr/src/linux-gui/compilar_ecosistema.sh")
-        fin, _ = r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=3600)
+        fin, t_eco = _ejecutar_sincronizado(
+            r, "run /bin/busybox sh /usr/src/linux-gui/compilar_ecosistema.sh", 3600)
         dt = time.monotonic() - t0
-        with r.log_lock:
-            t_eco = limpiar_ruido(r.log[idx:])
         for line in t_eco.splitlines():
             if any(k in line for k in ("[ECO-BUILD", "NEEDED", "error:", "Error", "FAILED")):
                 print("  " + line, flush=True)

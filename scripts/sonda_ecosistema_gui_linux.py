@@ -103,29 +103,34 @@ def _ejecutar_sincronizado(r: PortixHeadlessRunner, comando: str,
                            timeout: float) -> tuple[bool, str]:
     """Ejecuta `comando` y espera SU PROPIA salida.
 
-    Si un paso anterior rebasó su timeout, su línea «[RUN] de vuelta» llega
-    tarde y casaría en la ventana de este comando (fallo observado: glib-
-    compile-schemas >90 s desalineó todos los pasos siguientes). La ventana se
-    abre tras el eco del comando propio y se descartan las líneas tardías que
-    no correspondan a esta ejecución (sin «[EXEC]» ni «Error:» propios).
+    La ventana se abre ANTES de enviar: el eco y toda la salida del comando
+    llegan en una sola ráfaga del serial, así que cualquier índice tomado tras
+    el eco ya pasa de «[RUN] de vuelta» y la ventana queda vacía (fallo
+    observado en TODOS los pasos). Si el paso anterior rebasó su timeout, su
+    línea «[RUN] de vuelta» tardía llega antes que nuestro «[EXEC]»: se salta
+    hasta el final de esa línea y se sigue esperando la marca propia.
     """
-    pre = r.get_log_len()
+    marca = "[RUN] de vuelta en la consola"
+    pos = r.get_log_len()
     r.send_command(comando)
-    eco = comando.strip()[:60]
-    r.wait_for_pattern(eco, start_idx=pre, timeout=30.0)
-    idx = r.get_log_len()
     limite = time.monotonic() + timeout
     while True:
         restante = max(1.0, limite - time.monotonic())
-        fin, bruto = r.wait_for_pattern("[RUN] de vuelta en la consola",
-                                        start_idx=idx, timeout=restante)
+        fin, bruto = r.wait_for_pattern(marca, start_idx=pos, timeout=restante)
+        if not fin:
+            with r.log_lock:
+                return False, limpiar_ruido(r.log[pos:])
+        k = bruto.find(marca)
+        fin_ventana = pos + k + len(marca)
+        with r.log_lock:
+            ventana = r.log[pos:fin_ventana]
         # La propiedad se testea sobre el CRUDO: limpiar_ruido borra «[EXEC]».
         # El eco del comando NO cuenta (aparece dos veces y cegaría el descarte).
-        propia = ("[EXEC]" in bruto) or ("Error:" in bruto)
-        if (not fin) or propia or time.monotonic() >= limite:
-            with r.log_lock:
-                return fin and propia, limpiar_ruido(r.log[idx:])
-        idx = r.get_log_len()  # línea tardía de un paso anterior: seguir esperando
+        if ("[EXEC]" in ventana) or ("Error:" in ventana):
+            return True, limpiar_ruido(ventana)
+        if time.monotonic() >= limite:
+            return False, limpiar_ruido(ventana)
+        pos = fin_ventana  # línea tardía de un paso anterior: saltarla
 
 
 def run_espera(r: PortixHeadlessRunner, comando: str, timeout: float = 60.0) -> str:

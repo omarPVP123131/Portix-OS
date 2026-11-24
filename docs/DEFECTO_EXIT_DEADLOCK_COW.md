@@ -2,6 +2,53 @@
 
 **Fecha**: 2026-11-23 · **Bloqueante para**: MEDICION 3 (compilar_ecosistema.sh) del Hito 2
 **Severidad**: alta — impide completar builds pesados (ninja/make con procesos grandes) dentro del invitado.
+**Estado (v4)**: **CAUSA RAÍZ ENCONTRADA Y CORREGIDA** (`af3364e`); verificación en curso (sonda v11).
+
+## Causa raíz (v4, 2026-11-24)
+
+El hang es un **lost wakeup** (no un deadlock de spinlock: la CPU queda ociosa a ~10 %,
+sin giro de cerrojos). El camino normal del `process_exit_trampoline` hace TRES cosas
+al publicar el Zombie del hijo:
+
+1. `(*pp).sig_pending |= 1 << 17` (SIGCHLD al padre),
+2. `signals::note_sigchld()`,
+3. `if padre == Blocked → Ready`.
+
+Cuando `PROCESS_TABLE.try_lock()` falla (tabla ocupada por otra CPU), el camino
+**diferido [T-049]** apunta el PID en `DESPERTAR_PENDIENTE` y el tick lo consume en
+`consumir_despertar_pendiente()` — pero ese consumidor **sólo hacía `Blocked → Ready`,
+sin generar SIGCHLD**. Un padre dormido en `rt_sigsuspend`/`poll` (`busybox sh`,
+ninja — el propio comentario del trampolín explica que `sh` espera en `rt_sigsuspend`
+a que corra su manejador de SIGCHLD) se despertaba **sin señal**, no encontraba nada
+que lo sacara del `sigsuspend` y **volvía a dormirse para siempre**: el hijo queda
+Zombie sin recoger, el padre Blocked, y toda la cadena de `wait` (sh → ninja → sh del
+script) se congela con la CPU ociosa.
+
+La v10 lo capturó con las migas de pan `[EXIT-FD]/[EXIT-TR]` (commit de migas): el
+último evento antes del silencio fue literalmente
+
+```
+[EXIT-TR] bkl tomado
+[T-049] tabla ocupada al publicar Zombie: despertar diferido al tick
+[EXIT-TR] zombie publicado … bkl liberado … cr3 consola
+```
+
+— el exit del proceso 643 (gcc del link de ninja) tomó el camino diferido y **el
+despertar se perdió**. Los exits anteriores (camino normal) eran correctos, lo que
+explica por qué la mayoría de los procesos mueren bien y sólo uno dispara el hang.
+
+**Fix (`af3364e`)**: `consumir_despertar_pendiente()` ahora genera SIGCHLD
+(`sig_pending |= 1 << 17` + `note_sigchld()`) **sea cual sea el estado del padre**
+(el bit es nivel y además cubre la carrera de consumir el despertar antes de que el
+padre entre en `sigsuspend`) y despierta `Blocked → Ready` como antes. Además:
+`DESPERTAR_PENDIENTE` crece de 8 a 32 ranuras y `apuntar_despertar` imprime
+`[T-049] SIN RANURA…` si se llena (antes descartaba el pid en silencio = otro lost
+wakeup posible).
+
+**Defecto menor observado (no corregido aquí)**: los `write_str` del serial no están
+serializados entre CPUs — la v10 muestra fragmentos de `SCHED[…]: PID …` intercalados
+de dos CPUs escribiendo a la vez. Sólo corrompe trazas, no cuelga (la CPU queda
+ociosa, no girando).
 
 ## Síntoma
 
@@ -46,23 +93,26 @@ en wait4) cuelga a 0 % CPU para siempre.
   su evidencia es `sonda_v8_python_log.txt`). La supresión de trazas no toca la lógica
   de exit ni de COW.
 
-## Repro
+## Repro (histórico — antes del fix `af3364e`)
 
 1. `python3 scripts/sonda_ecosistema_gui_linux.py --img build/dist/eco_work.img --reuse`
    (imagen = eco_sdk.img + kernel actual; SDKs ya instalados).
 2. Esperar al paso 3 (`compilar_ecosistema.sh`): la fase Qt6 completa (hasta `[5/5]`)
    y el run nunca devuelve el prompt.
-3. Comprobar el serial: falta `PROC: exit` del PID de ninja tras su `SYS_EXIT`.
+3. Con las migas de pan (v10): buscar `[T-049] tabla ocupada al publicar Zombie`
+   seguido de silencio — ese exit tomó el camino diferido y el SIGCHLD se perdió.
 
-## Dónde mirar
+## Dónde mirar (ya inspeccionado)
 
-- `kernel/src/arch/isr_handlers.rs` — `handle_cow_fault` (cerrojos que toma/libera).
-- El path de exit del kernel (donde se imprime `[R3] SYS_EXIT called` y después
-  `PROC: exit`): qué cerrojo espera y quién puede retenerlo.
+- `kernel/src/process/mod.rs` — `consumir_despertar_pendiente()` (corregido en `af3364e`)
+  y `apuntar_despertar()` (32 ranuras + miga de saturación).
+- `kernel/src/process/scheduler.rs` — `process_exit_trampoline` (camino normal vs. T-049).
+- Defecto menor pendiente: serial `write_str` sin serializar entre CPUs (trazas
+  intercaladas, ver v4 arriba).
 - Relacionado con los pendings conocidos: `posix_spawn: Bad address`, `sin_acuse: 3 TLB`,
   T-027/defecto 24.
 
 ## Paliativo mientras tanto
 
-Reintentar el paso 3 (el deadlock es intermitente según el estado de COW del proceso que
-sale) o partir la fase Qt6 en builds más pequeños. Ninguno sustituye al fix del kernel.
+Ya no procede: el fix del kernel (`af3364e`) está aplicado. Queda re-certificar el
+Hito 2 (3860 puntos) tras confirmar la sonda v11.

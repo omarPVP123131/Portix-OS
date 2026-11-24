@@ -1253,6 +1253,15 @@ pub fn senal_interrumpe() -> bool { senal_interrumpe_fuera_de(0) }
 /// conjunto: nunca se bloquean ni pueden consumirse mediante sigtimedwait.
 pub fn senal_interrumpe_fuera_de(excluir: u64) -> bool {
     let guard = PROCESS_TABLE.lock();
+    senal_interrumpe_guardada(&guard, excluir)
+}
+
+/// [FIX EXIT-DEADLOCK-2] Variante para contextos que YA tienen la tabla
+/// tomada (el re-escaneo atómico de `sys_waitpid`). Misma lógica, sin tocar
+/// el cerrojo.
+pub fn senal_interrumpe_guardada(
+    guard: &crate::process::ProcessTable, excluir: u64,
+) -> bool {
     let p = match guard.current_process_ref() { Some(p) => p, None => return false };
     let mut set = p.sig_pending & !p.sig_blocked & !excluir;
     set |= p.sig_pending & ((1u64 << SIGKILL) | (1u64 << SIGSTOP));

@@ -5225,8 +5225,37 @@ fn sys_waitpid(target_pid: i64, status_ptr: usize, options: u32, current_rsp: u6
     // (solo despertaba a quien estaba en `sig_suspend`), de modo que
     // `cmake -E cmake_autogen` se quedaba esperando a un hijo ya muerto.
     if process::signals::senal_interrumpe() { return (-4, 0); }
-    if let Some(cur) = process::current_process() {
-        cur.state = process::ProcessState::Blocked;
+    // [FIX EXIT-DEADLOCK-2] Re-escaneo + dormir ATÓMICOS bajo la tabla. Sin
+    // esto, un hijo que publica su Zombie entre el `find_waitable` inicial y el
+    // `Blocked` ve al padre Running, no lo despierta, y el padre duerme para
+    // siempre (lost wakeup; firma v11: el exit de ninja completa todo su camino
+    // pero nunca llega `PROC: exit` del reap). La publicación de Zombie y los
+    // kills ocurren bajo la tabla: o los vemos aquí (re-escaneo/señal) o nos
+    // verán `Blocked` y nos despertarán. `lock_irqsave` porque el tick puede
+    // tomar la tabla (`consumir_despertar_pendiente`).
+    {
+        let guard = process::PROCESS_TABLE.lock_irqsave();
+        let (_hallado, waitable) = process::find_waitable_guardado(
+            &guard, cur_pid, target_pid, cur_pgid, want_stops,
+        );
+        if let Some((wpid, status, es_parada)) = waitable {
+            drop(guard);
+            if status_ptr != 0 && verify_user_buffer(status_ptr, core::mem::size_of::<i32>()) {
+                let code_bytes = status.to_le_bytes();
+                let _ = paging::copy_to_user(status_ptr, &code_bytes);
+            }
+            if !es_parada {
+                process::process_exit(wpid, status);
+            }
+            return (wpid as i64, 0);
+        }
+        if process::signals::senal_interrumpe_guardada(&guard, 0) {
+            drop(guard);
+            return (-4, 0);
+        }
+        if let Some(cur) = guard.current_process_ref() {
+            cur.state = process::ProcessState::Blocked;
+        }
     }
     // [FRENTE C-4] Al despertar, el proceso repetira `waitpid` desde el
     // principio y recogera al zombi por la via rapida de arriba.

@@ -137,14 +137,20 @@ pub fn apuntar_despertar(pid: u64) {
 }
 
 /// [T-049] Consume los despertares pendientes. Se llama desde el tick del
-/// planificador, donde la tabla se toma con `lock()` (nunca `try_lock`).
+/// planificador. [FIX EXIT-DEADLOCK-2] `try_lock`, nunca `lock()`: si la tabla
+/// está ocupada —incluso por el código interrumpido en ESTE CPU, en cuyo caso
+/// `lock()` giraría para siempre con IF=0 (auto-deadlock de ISR)— los slots se
+/// conservan intactos y el próximo tick reintenta: ningún despertar se pierde.
 pub fn consumir_despertar_pendiente() {
     let mut alguno = false;
     for r in DESPERTAR_PENDIENTE.iter() {
         if r.load(core::sync::atomic::Ordering::SeqCst) != 0 { alguno = true; break; }
     }
     if !alguno { return; }
-    let guard = PROCESS_TABLE.lock();
+    let guard = match PROCESS_TABLE.try_lock() {
+        Some(g) => g,
+        None => return,
+    };
     for r in DESPERTAR_PENDIENTE.iter() {
         let pid = r.swap(0, core::sync::atomic::Ordering::SeqCst);
         if pid == 0 { continue; }
@@ -2375,11 +2381,21 @@ pub fn switch_away() -> u64 {
 pub fn find_waitable(
     parent_pid: u64, target_pid: i64, caller_pgid: u64, want_stops: bool,
 ) -> (bool, Option<(u64, i32, bool)>) {
-    let mut ptab = PROCESS_TABLE.lock();
+    let ptab = PROCESS_TABLE.lock();
+    find_waitable_guardado(&ptab, parent_pid, target_pid, caller_pgid, want_stops)
+}
+
+/// [FIX EXIT-DEADLOCK-2] Variante con la tabla YA tomada: `sys_waitpid` la usa
+/// para re-escanear y bloquearse de forma atómica (sin la ventana de lost
+/// wakeup entre el escaneo y el `Blocked`).
+pub fn find_waitable_guardado(
+    ptab: &ProcessTable,
+    parent_pid: u64, target_pid: i64, caller_pgid: u64, want_stops: bool,
+) -> (bool, Option<(u64, i32, bool)>) {
     let mut has_children = false;
-    for p in ptab.processes.iter_mut() {
+    for p in ptab.processes.iter() {
         unsafe {
-            let proc = &mut *p.as_mut_ptr();
+            let proc = &mut *(p.as_ptr() as *mut Process);
             if proc.state == ProcessState::Dead { continue; }
             let es_hijo = proc.ppid == parent_pid;
             let es_trazado_por_mi = proc.ptrace_traced && proc.ptrace_tracer == parent_pid;

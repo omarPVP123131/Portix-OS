@@ -1190,9 +1190,42 @@ fn sys_exit(status: usize) -> ! {
     serial::write_str("[R3] SYS_EXIT called\n");
     if let Some(proc) = process::current_process() {
         proc.exit_code = status as i32;
+        // [H2-DIAG] Miga de pan: en qué fd del bucle de cierre se atasca el
+        // exit-deadlock (ninja tras el link de Qt6). Rare-path: sólo al morir.
+        let pid_dbg = proc.pid;
         for i in 0..process::MAX_FDS {
+            let hay = process::tabla_fds(proc)[i].is_some();
+            if hay {
+                serial::write_str("[EXIT-FD] pid=");
+                serial::write_usize(pid_dbg as usize);
+                serial::write_str(" fd=");
+                serial::write_usize(i);
+                serial::write_str(" tipo=");
+                match process::tabla_fds(proc)[i].as_ref().map(|e| &e.fd_type) {
+                    Some(process::FdType::PipeRead(_)) => serial::write_str("pipeR"),
+                    Some(process::FdType::PipeWrite(_)) => serial::write_str("pipeW"),
+                    Some(process::FdType::Socket(_)) => serial::write_str("sock"),
+                    Some(process::FdType::SocketPairEnd { .. }) => serial::write_str("sockpair"),
+                    Some(process::FdType::Device(_)) => serial::write_str("dev"),
+                    Some(process::FdType::EventFd(_)) => serial::write_str("eventfd"),
+                    Some(process::FdType::Epoll(_)) => serial::write_str("epoll"),
+                    Some(process::FdType::TimerFd(_)) => serial::write_str("timerfd"),
+                    Some(process::FdType::SignalFd(_)) => serial::write_str("signalfd"),
+                    Some(process::FdType::PtyMaster(_)) => serial::write_str("ptyM"),
+                    Some(process::FdType::PtySlave(_)) => serial::write_str("ptyS"),
+                    Some(process::FdType::Mq(_)) => serial::write_str("mq"),
+                    Some(process::FdType::Fanotify(_)) => serial::write_str("fanotify"),
+                    Some(process::FdType::Inotify(_)) => serial::write_str("inotify"),
+                    Some(_) => serial::write_str("otro"),
+                    None => {}
+                }
+                serial::write_str("\n");
+            }
             process::fd_close(proc, i);
         }
+        serial::write_str("[EXIT-FD] bucle de cierre completado pid=");
+        serial::write_usize(pid_dbg as usize);
+        serial::write_str("\n");
     }
     unsafe { ring3_exit_trampoline(); }
     unreachable!()

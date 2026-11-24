@@ -660,6 +660,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
         // estado global: bajo el cerrojo grande. Se suelta del todo antes de
         // abandonar este contexto (salto a la consola, conmutación o bucle ocioso).
         crate::arch::bkl::tomar();
+        serial::write_str("[EXIT-TR] bkl tomado\n");
         let mut ret_addr = process_get_ring3_ret_addr();
 
         // Clean up current process or transition to Zombie
@@ -732,8 +733,10 @@ pub extern "C" fn process_exit_trampoline() -> ! {
         // abajo heredan ranuras fantasma de un proceso muerto. Se vio en
         // `dbg --watch self 32`: "sólo quedan 2 libres" tras un objetivo que
         // salió con dos ranuras armadas.
+        serial::write_str("[EXIT-TR] zombie publicado\n");
         crate::arch::debug_regs::disable_all();
         crate::arch::bkl::soltar_todo();
+        serial::write_str("[EXIT-TR] bkl liberado\n");
         // [T-025 E3d] Esta CPU deja de pertenecer al proceso que sale: vuelve al
         // CR3 del núcleo. Con una sola CPU daba igual seguir sobre las tablas del
         // muerto (nadie reutilizaba sus marcos hasta el siguiente `run`); con dos,
@@ -746,9 +749,11 @@ pub extern "C" fn process_exit_trampoline() -> ! {
             let kcr3 = paging::cr3_consola();
             if kcr3 != 0 && paging::read_cr3() != kcr3 { paging::write_cr3(kcr3); }
         }
+        serial::write_str("[EXIT-TR] cr3 consola\n");
         if ret_addr != 0 {
             let r3 = crate::arch::percpu::ring3_ret_rsp_actual();
             let saved_rsp = if r3 != 0 { r3 } else { core::ptr::addr_of!(crate::__stack_top) as u64 };
+            serial::write_str("[EXIT-TR] salto a la consola\n");
             core::arch::asm!("
                 mov rsp, {0}
                 jmp {1}

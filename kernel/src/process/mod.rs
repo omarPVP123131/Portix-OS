@@ -103,7 +103,19 @@ impl ProcessTable {
 /// siempre (sintoma: hijo Zombie, padre Blocked, CPU en `hlt`). Ahora el PID se
 /// apunta aqui (atomico, sin tocar la tabla) y el tick del planificador lo
 /// consume en cuanto puede tomar el cerrojo. 0 = ranura libre.
-pub static DESPERTAR_PENDIENTE: [core::sync::atomic::AtomicU64; 8] = [
+pub static DESPERTAR_PENDIENTE: [core::sync::atomic::AtomicU64; 32] = [
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
     core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
     core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
     core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0),
@@ -119,6 +131,9 @@ pub fn apuntar_despertar(pid: u64) {
             return;
         }
     }
+    // Sin ranura libre el despertar se perdería (lost wakeup total). Debe
+    // quedar en el serial para poder diagnosticarlo si reaparece el hang.
+    serial::write_str("[T-049] SIN RANURA para despertar diferido\n");
 }
 
 /// [T-049] Consume los despertares pendientes. Se llama desde el tick del
@@ -136,8 +151,20 @@ pub fn consumir_despertar_pendiente() {
         for p in &guard.processes {
             let pp = p.as_ptr() as *mut Process;
             unsafe {
-                if (*pp).pid == pid && (*pp).state == ProcessState::Blocked {
-                    (*pp).state = ProcessState::Ready;
+                if (*pp).pid == pid {
+                    // [FIX EXIT-DEADLOCK] El camino diferido (T-049) sólo hacía
+                    // Blocked→Ready y NO generaba SIGCHLD. Un padre dormido en
+                    // rt_sigsuspend/poll (`busybox sh`, ninja) se despertaba sin
+                    // señal y volvía a dormirse para siempre: lost wakeup (firma:
+                    // [T-049] ... luego silencio y CPU ociosa). El camino normal
+                    // del trampolín SIEMPRE marca SIGCHLD al padre sea cual sea su
+                    // estado — el bit es nivel y además cubre la carrera de
+                    // consumir el despertar antes de que el padre se duerma.
+                    (*pp).sig_pending |= 1u64 << 17;
+                    crate::process::signals::note_sigchld();
+                    if (*pp).state == ProcessState::Blocked {
+                        (*pp).state = ProcessState::Ready;
+                    }
                 }
             }
         }

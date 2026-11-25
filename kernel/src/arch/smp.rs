@@ -516,23 +516,22 @@ pub fn tlb_shootdown() -> bool {
     if aps == 0 || !INICIALIZADO.load(Ordering::SeqCst) { return true; }
     let _g = TLB_LOCK.lock();
     let antes = TLB_ACUSES.load(Ordering::SeqCst);
-    // [FIX DEFECTO-24 v2] Reintentos con re-difusión y línea base ÚNICA. El
-    // acuse del AP puede tardar más de 500 ms bajo carga TCG (en la v17 los 16
-    // acuses LLEGARON, pero cada intento reponía su línea base y siempre se
-    // esperaba 500 ms < latencia del acuse: ninguno contaba). Un solo contador
-    // de referencia tomado antes de la primera difusión, y cada recepción
-    // posterior (de cualquier intento) cuenta: el handler es idempotente y su
-    // recarga de CR3 cubre todos los cambios difundidos. Se re-difunde cada
-    // ronda por si la primera IPI se perdió.
+    // [FIX DEFECTO-24 v4] El conjunto de espera es "todas las CPUs online
+    // menos YO", no "menos el BSP": la difusión es ALL_EXCLUDING_SELF, así que
+    // cuando el EMISOR es el AP (el mmap/exit corriendo en él durante los
+    // builds), el chequeo esperaba el acuse del propio AP —que nunca llega— y
+    // el disparo "fallaba" con todos los acuses reales recibidos (el global sí
+    // los contaba: eran del BSP). Línea base única + re-difusión por ronda.
+    let yo = crate::arch::percpu::indice_actual().min(MAX_CORES - 1);
     let mut antes_cpu = [0u64; MAX_CORES];
     for i in 0..MAX_CORES {
-        if NUCLEOS[i].en_linea.load(Ordering::SeqCst) && !NUCLEOS[i].es_bsp.load(Ordering::SeqCst) {
+        if i != yo && NUCLEOS[i].en_linea.load(Ordering::SeqCst) {
             antes_cpu[i] = TLB_ACUSES_CPU[i].load(Ordering::SeqCst);
         }
     }
     let todos_acusaron = || {
         for i in 0..MAX_CORES {
-            if NUCLEOS[i].en_linea.load(Ordering::SeqCst) && !NUCLEOS[i].es_bsp.load(Ordering::SeqCst) {
+            if i != yo && NUCLEOS[i].en_linea.load(Ordering::SeqCst) {
                 if TLB_ACUSES_CPU[i].load(Ordering::SeqCst) == antes_cpu[i] { return false; }
             }
         }
@@ -585,7 +584,7 @@ pub fn tlb_shootdown() -> bool {
         let ahora = TLB_ACUSES.load(Ordering::SeqCst).wrapping_sub(antes);
         let mut primer_ap: Option<usize> = None;
         for i in 0..MAX_CORES {
-            if NUCLEOS[i].en_linea.load(Ordering::SeqCst) && !NUCLEOS[i].es_bsp.load(Ordering::SeqCst) {
+            if i != yo && NUCLEOS[i].en_linea.load(Ordering::SeqCst) {
                 primer_ap = Some(i);
                 break;
             }

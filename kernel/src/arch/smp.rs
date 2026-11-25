@@ -516,9 +516,14 @@ pub fn tlb_shootdown() -> bool {
     if aps == 0 || !INICIALIZADO.load(Ordering::SeqCst) { return true; }
     let _g = TLB_LOCK.lock();
     let antes = TLB_ACUSES.load(Ordering::SeqCst);
-    // [FIX DEFECTO-24] Instantánea de acuses POR CPU ANTES del disparo: tomada
-    // después, un acuse rápido ya contabilizado se veía como "sin avanzar" y
-    // el disparo se daba por fallido (pánico de retención de marcos).
+    // [FIX DEFECTO-24 v2] Reintentos con re-difusión. Bajo carga TCG el acuse
+    // del AP puede tardar más de 500 ms (o la primera IPI perderse): el pánico
+    // de "sin acuse" con un AP vivo era un falso positivo. Cada intento toma
+    // la instantánea de acuses por CPU JUSTO ANTES de SU difusión y exige un
+    // acuse NUEVO: un acuse tardío de un disparo anterior no cuenta como
+    // válido de este (el contador global sí lo hacía). El handler de la IPI es
+    // idempotente (recarga CR3 y acusa en cada recepción).
+    for intento in 0..16u64 {
     let mut antes_cpu = [0u64; MAX_CORES];
     for i in 0..MAX_CORES {
         if NUCLEOS[i].en_linea.load(Ordering::SeqCst) && !NUCLEOS[i].es_bsp.load(Ordering::SeqCst) {
@@ -564,6 +569,12 @@ pub fn tlb_shootdown() -> bool {
             return true;
         }
         esperar_us(100);
+    }
+        // Sin acuse en este intento: re-difundir (miga que distingue lentitud
+        // de sordera real del AP).
+        crate::drivers::serial::write_str("[TLB-REINTENTO] intento=");
+        crate::drivers::serial::write_usize(intento as usize + 1);
+        crate::drivers::serial::write_str("\n");
     }
     TLB_SIN_ACUSE.fetch_add(1, Ordering::SeqCst);
     // [HITO2 diag] Sin acuse: se distinguen los dos modos de fallo posibles.

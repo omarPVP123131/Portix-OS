@@ -116,3 +116,64 @@ en wait4) cuelga a 0 % CPU para siempre.
 
 Ya no procede: el fix del kernel (`af3364e`) está aplicado. Queda re-certificar el
 Hito 2 (3860 puntos) tras confirmar la sonda v11.
+
+---
+
+## Ampliación (v5, 2026-06-07) — la familia completa de lost-wakeups
+
+El fix `af3364e` (variante T-049) resultó **insuficiente**: las corridas v11-v13
+destaparon tres variantes más de la misma familia. Todas comparten el patrón
+"un proceso queda aparcado en una espera del kernel que ya no recibe su wake, y
+el planificador se queda sin nadie Ready". Estado: **corregidas** (4 commits),
+verificación final en curso (sonda v16).
+
+### Variante 2 — reap sin ventana atómica (v11) · fix `ef0d6bd`
+
+`sys_waitpid` escaneaba la tabla, la soltaba y DESPUÉS se bloqueaba: entre el
+escaneo y el `Blocked` cabía la publicación del Zombie, y el wake (que exige
+`Blocked`) se perdía. Fix: bloque `lock_irqsave` con re-escaneo atómico
+(`find_waitable_guardado`) + `Blocked`/`rebobinar_syscall`/`schedule_desde_syscall`;
+`consumir_despertar_pendiente` con `try_lock` (auto-deadlock si el tick tomaba
+el cerrojo grande).
+
+### Variante 3 — `epoll_wait` sin EINTR + AP muerto (v12) · fix `07d2764`
+
+Forensia QMP sobre la v12 congelada (volcado de pila 16 KB + `nm -n -C`): el
+padre (cmake) estaba aparcado en `epoll_wait_impl → wait_hlt_preemptible`, con
+estado `Running` sin `Blocked` (invisible para los wakes de evento) y **sin
+comprobación de señales** (el SIGCHLD del hijo zombie no interrumpía el
+`epoll_wait`, violando POSIX). Prueba fría: el LAPIC del AP había dejado de
+entregar ticks en vivo (T-027 extremo bajo carga TCG), así que el bucle de
+re-chequeo del epoll tampoco corría. Tres piezas:
+
+1. `epoll_wait_impl`: `senal_interrumpe()` → EINTR; aparcamiento con
+   `Blocked`/`Running` (convención de espera por evento).
+2. Los wakes del Zombie rescatan también al padre huérfano `Running` sin CPU
+   (switch incompleto) → `Ready`.
+3. **Watchdog del BSP**: `pit_tick` vigila `ticks_lapic` por AP; 50 ticks de
+   silencio → `send_ipi(apic_id, IPI_VECTOR_PRUEBA)` (los IPIs se entregan por
+   mensaje, independientes del temporizador muerto) y el handler rearma
+   `LAPIC_LVT_TIMER` + `LAPIC_TIMER_INIT`.
+
+### Variante 4 — acuse global de TLB: `fuword` obsoleto (v13) · fix `e65f656`+`d32dd03`
+
+La v13 congeló en un interbloqueo de dos hilos de CMake (uno en `epoll_wait`,
+otro en `sys_futex`) **con ambos CPUs latiendo a 100 Hz**. Cadena causal:
+`tlb_shootdown()` contaba los acuses en un contador **GLOBAL**, de modo que un
+acuse tardío de un disparo anterior se sumaba como válido del siguiente → el
+disparo devolvía `true` con el TLB del AP aún rancio → la lectura del `fuword`
+en `FUTEX_WAIT` veía el valor antiguo → la pareja futex se perdía el wake y
+ambos hilos dormían para siempre. Fix: `TLB_ACUSES_CPU[i]` por núcleo y espera
+de acuse individual de cada AP online. Corrección `d32dd03`: la instantánea de
+acuses debe tomarse **ANTES** del `broadcast_ipi` (tomada después, un acuse
+rápido parecía "sin avanzar" y el kernel panickeaba reteniendo marcos en
+`paging.rs:212`).
+
+### Relación con los pendientes
+
+- `sin_acuse: 3` TLB → **corregido** por la v5 (acuses por CPU).
+- T-027 (pérdida de ticks del LAPIC) → **mitigado** por el watchdog del BSP
+  (kick por IPI + rearme). La causa última del paro del LAPIC bajo carga TCG
+  sigue abierta.
+- `posix_spawn: Bad address` → sigue abierto (independiente de esta familia).
+- Serial `write_str` sin serializar entre CPUs → defecto menor, sigue abierto.

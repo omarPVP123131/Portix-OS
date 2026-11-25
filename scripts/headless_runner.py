@@ -162,6 +162,9 @@ class PortixHeadlessRunner:
         cache_dir = os.path.join(base_dir, "build", "cache-pkgs")
         os.makedirs(cache_dir, exist_ok=True)
         class Handler(http.server.SimpleHTTPRequestHandler):
+            # [HITO2 fix] Conexiones muertas (curl del invitado que expira) no
+            # deben bloquear el servidor para siempre: socket con timeout.
+            timeout = 60
             def __init__(self, *args, **kwargs):
                 super().__init__(*args, directory=pkg_dir, **kwargs)
             def log_message(self, format, *args):
@@ -216,7 +219,11 @@ class PortixHeadlessRunner:
         try:
             socketserver.TCPServer.allow_reuse_address = True
             # Doble pila: slirp entrega las conexiones IPv6 del invitado (fec0::2) a ::1 del host
-            class DualStackServer(socketserver.TCPServer):
+            # [HITO2 fix] ThreadingMixIn: una conexión bloqueada no detiene las
+            # demás descargas del invitado (antes era mono-hilo y un curl muerto
+            # se llevaba por delante todo el staging).
+            class DualStackServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+                daemon_threads = True
                 address_family = socket.AF_INET6
                 def server_bind(self):
                     self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
@@ -261,6 +268,7 @@ class PortixHeadlessRunner:
             print(f"[HTTPS] AVISO: no existe {crt}; las pruebas https fallaran")
             return
         class Handler(http.server.SimpleHTTPRequestHandler):
+            timeout = 60
             def __init__(self, *args, **kwargs):
                 super().__init__(*args, directory=pkg_dir, **kwargs)
             def log_message(self, format, *args):
@@ -270,7 +278,9 @@ class PortixHeadlessRunner:
             ctx.minimum_version = ssl.TLSVersion.TLSv1_3
             ctx.load_cert_chain(crt, key)
             socketserver.TCPServer.allow_reuse_address = True
-            httpsd = socketserver.TCPServer(("0.0.0.0", port), Handler)
+            class ThreadingServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+                daemon_threads = True
+            httpsd = ThreadingServer(("0.0.0.0", port), Handler)
             httpsd.socket = ctx.wrap_socket(httpsd.socket, server_side=True)
             threading.Thread(target=httpsd.serve_forever, daemon=True).start()
             self.httpsds.append(httpsd)

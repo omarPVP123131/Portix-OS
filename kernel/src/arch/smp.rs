@@ -476,6 +476,12 @@ pub fn esperar_tarea(idx: usize, timeout_us: u64) -> Option<u64> {
 static TLB_ENVIADOS: AtomicU64 = AtomicU64::new(0);
 static TLB_SIN_ACUSE: AtomicU64 = AtomicU64::new(0);
 static TLB_ACUSES: AtomicU64 = AtomicU64::new(0);
+// [FIX DEFECTO-24] Acuses POR CPU. Con un contador global, los acuses tardíos
+// de un disparo anterior se contaban como válidos del siguiente: el disparo
+// "devolvía true" con el TLB del AP aún rancio y las lecturas de usuario (p.
+// ej. el `fuword` de un FUTEX_WAIT) veían valores obsoletos, reabriendo la
+// ventana de lost-wakeup (dos hilos de CMake durmiendo para siempre).
+static TLB_ACUSES_CPU: [AtomicU64; MAX_CORES] = [const { AtomicU64::new(0) }; MAX_CORES];
 /// [85ª] Acuses que llegaron después de los 10 ms pero antes de 500 ms: el IPI
 /// no se perdió, el AP tardó (el anfitrión desalojó su vCPU). Se cuentan aparte
 /// para distinguir "tarde" de "nunca" (T-011: medir, no suponer).
@@ -525,8 +531,26 @@ pub fn tlb_shootdown() -> bool {
         return false;
     }
     TLB_ENVIADOS.fetch_add(1, Ordering::SeqCst);
+    // [FIX DEFECTO-24] El acuse se exige POR CPU: el contador global admitía
+    // como válidos de este disparo los acuses tardíos de uno anterior, y se
+    // devolvía `true` con el TLB del AP aún rancio (lecturas de usuario
+    // obsoletas → lost-wakeup en futex).
+    let mut antes_cpu = [0u64; MAX_CORES];
+    for i in 0..MAX_CORES {
+        if NUCLEOS[i].en_linea.load(Ordering::SeqCst) && !NUCLEOS[i].es_bsp.load(Ordering::SeqCst) {
+            antes_cpu[i] = TLB_ACUSES_CPU[i].load(Ordering::SeqCst);
+        }
+    }
+    let todos_acusaron = || {
+        for i in 0..MAX_CORES {
+            if NUCLEOS[i].en_linea.load(Ordering::SeqCst) && !NUCLEOS[i].es_bsp.load(Ordering::SeqCst) {
+                if TLB_ACUSES_CPU[i].load(Ordering::SeqCst) == antes_cpu[i] { return false; }
+            }
+        }
+        true
+    };
     for i in 0..2000u64 {
-        if TLB_ACUSES.load(Ordering::SeqCst).wrapping_sub(antes) >= aps {
+        if todos_acusaron() {
             TLB_PEOR_US.fetch_max(i * 5, Ordering::SeqCst);
             return true;
         }
@@ -535,7 +559,7 @@ pub fn tlb_shootdown() -> bool {
     // Pasados 10 ms: ¿tarde o nunca? Se espera hasta 500 ms más antes de darlo
     // por perdido (seguir sin el acuse dejaría un TLB rancio en el AP).
     for i in 0..4900u64 {
-        if TLB_ACUSES.load(Ordering::SeqCst).wrapping_sub(antes) >= aps {
+        if todos_acusaron() {
             TLB_TARDIOS.fetch_add(1, Ordering::SeqCst);
             TLB_PEOR_US.fetch_max(10_000 + i * 100, Ordering::SeqCst);
             return true;
@@ -673,7 +697,7 @@ static ESTRES_LOCK: Spinlock<()> = Spinlock::new(());
 #[no_mangle]
 pub extern "C" fn ipi_handler_rust(vector: u32) {
     let yo = apic_id_actual();
-    for n in NUCLEOS.iter() {
+    for (idx, n) in NUCLEOS.iter().enumerate() {
         if n.apic_id.load(Ordering::Relaxed) == yo {
             n.ipi_recibidas.fetch_add(1, Ordering::SeqCst);
             match vector as u8 {
@@ -696,6 +720,7 @@ pub extern "C" fn ipi_handler_rust(vector: u32) {
                     n.ipi_tlb.fetch_add(1, Ordering::SeqCst);
                     unsafe { core::arch::asm!("mov {0}, cr3; mov cr3, {0}", out(reg) _, options(nostack)); }
                     TLB_ACUSES.fetch_add(1, Ordering::SeqCst);
+                    TLB_ACUSES_CPU[idx].fetch_add(1, Ordering::SeqCst); // [FIX DEFECTO-24]
                 }
                 IPI_VECTOR_RESCHEDULE => {
                     n.ipi_replanificar.fetch_add(1, Ordering::SeqCst);

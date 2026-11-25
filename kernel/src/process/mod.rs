@@ -168,7 +168,11 @@ pub fn consumir_despertar_pendiente() {
                     // consumir el despertar antes de que el padre se duerma.
                     (*pp).sig_pending |= 1u64 << 17;
                     crate::process::signals::note_sigchld();
-                    if (*pp).state == ProcessState::Blocked {
+                    // [FIX EXIT-DEADLOCK-3] Rescata también al padre huérfano
+                    // (`Running` sin CPU), como en el camino normal.
+                    if (*pp).state == ProcessState::Blocked
+                        || ((*pp).state == ProcessState::Running
+                            && (*pp).en_cpu == crate::process::types::SIN_CPU) {
                         (*pp).state = ProcessState::Ready;
                     }
                 }

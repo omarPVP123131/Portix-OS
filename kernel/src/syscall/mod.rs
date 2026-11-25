@@ -8559,7 +8559,28 @@ fn epoll_wait_impl(epfd: i32, events_out: &mut [process::EpollEvent], timeout: i
             return 0;
         }
 
+        // [FIX EXIT-DEADLOCK-3] POSIX: una señal entregable (p. ej. el SIGCHLD
+        // de un hijo que acaba de morir) interrumpe la espera con EINTR. Sin
+        // esto, un padre (cmake/libuv) en epoll_wait no volvía a usuario, no
+        // corría su manejador y el self-pipe de despertar nunca se llenaba:
+        // lost wakeup total aunque los ticks siguieran re-chequeando.
+        if process::signals::senal_interrumpe() {
+            return -4;
+        }
+
+        // [FIX EXIT-DEADLOCK-3] Aparcar en `Blocked` (convención de las esperas
+        // con despertar por evento): un wake clásico (`Blocked -> Ready`, p. ej.
+        // el SIGCHLD de un hijo zombie) rescata al durmiente aunque el bucle no
+        // llegue a re-chequear; además lo hace reclamable desde otra CPU.
+        unsafe {
+            let cur = process::current_raw();
+            if !cur.is_null() { (*cur).state = process::ProcessState::Blocked; }
+        }
         crate::process::scheduler::wait_hlt_preemptible();
+        unsafe {
+            let cur = process::current_raw();
+            if !cur.is_null() { (*cur).state = process::ProcessState::Running; }
+        }
     }
 }
 

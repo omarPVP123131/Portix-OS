@@ -718,7 +718,15 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                             // al reap (process_exit) el `wait` del shell no volvía.
                             (*pp).sig_pending |= 1u64 << 17;
                             crate::process::signals::note_sigchld();
-                            if (*pp).state == ProcessState::Blocked { (*pp).state = ProcessState::Ready; }
+                            // [FIX EXIT-DEADLOCK-3] Además de `Blocked`, se
+                            // rescata al padre huérfano (`Running` sin CPU: un
+                            // switch que no llegó a completarse lo dejó sin
+                            // ejecutar y ningún wake lo tocaba).
+                            if (*pp).state == ProcessState::Blocked
+                                || ((*pp).state == ProcessState::Running
+                                    && (*pp).en_cpu == crate::process::types::SIN_CPU) {
+                                (*pp).state = ProcessState::Ready;
+                            }
                         }
                     }
                 }

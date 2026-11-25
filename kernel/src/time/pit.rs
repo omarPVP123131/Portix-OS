@@ -236,6 +236,9 @@ pub extern "C" fn pit_tick() {
         }
     }
     TICKS.fetch_add(sumar, Ordering::Relaxed);
+    // [FIX EXIT-DEADLOCK-3] El BSP vigila el latido de los AP y los reanima
+    // con un IPI si su temporizador dejó de entregar (ver `vigilar_ap_inactivos`).
+    crate::arch::smp::vigilar_ap_inactivos();
 }
 
 /// Atomically read current tick count.

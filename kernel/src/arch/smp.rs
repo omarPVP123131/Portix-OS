@@ -677,7 +677,21 @@ pub extern "C" fn ipi_handler_rust(vector: u32) {
         if n.apic_id.load(Ordering::Relaxed) == yo {
             n.ipi_recibidas.fetch_add(1, Ordering::SeqCst);
             match vector as u8 {
-                IPI_VECTOR_PRUEBA => { n.ipi_prueba.fetch_add(1, Ordering::SeqCst); }
+                IPI_VECTOR_PRUEBA => {
+                    n.ipi_prueba.fetch_add(1, Ordering::SeqCst);
+                    // [FIX EXIT-DEADLOCK-3] Patada del watchdog del BSP: este
+                    // IPI ya despertó al AP del `hlt`; aquí se rearma además su
+                    // temporizador LAPIC por si quedó parado (INIT=0) o en un
+                    // estado que ya no dispara.
+                    let p = n.lapic_periodo.load(Ordering::SeqCst);
+                    if p > 0 {
+                        lapic_escribir(
+                            LAPIC_LVT_TIMER,
+                            (1 << 17) | crate::arch::idt::VECTOR_TEMPORIZADOR_LAPIC as u32,
+                        );
+                        lapic_escribir(LAPIC_TIMER_INIT, p as u32);
+                    }
+                }
                 IPI_VECTOR_TLB_FLUSH => {
                     n.ipi_tlb.fetch_add(1, Ordering::SeqCst);
                     unsafe { core::arch::asm!("mov {0}, cr3; mov cr3, {0}", out(reg) _, options(nostack)); }
@@ -1022,6 +1036,43 @@ pub fn init() {
 /// [T-027] Ticks del LAPIC de los AP que no se entregaron y hubo que compensar
 /// con el TSC (se publica en `/proc/smp` como `lapic_perdidos`).
 pub static LAPIC_TICKS_PERDIDOS: AtomicU64 = AtomicU64::new(0);
+
+// [FIX EXIT-DEADLOCK-3] Watchdog del BSP sobre el latido de los AP. Si un AP
+// deja de entregar ticks de su LAPIC (T-027 llevado al extremo bajo carga del
+// anfitrión: el temporizador deja de disparar y la CPU se queda en `hlt`), los
+// contextos que allí aparcan (p. ej. un padre en `epoll_wait`) no re-chequean
+// jamás y todo el sistema se congela con la CPU ociosa. El PIT del BSP es
+// fiable (360k ticks/h sin pérdidas): cada tick vigila y, ante el silencio,
+// manda un IPI de prueba —los IPIs se entregan por mensaje, no por el
+// temporizador muerto— que despierta al AP y rearma su LAPIC.
+static AP_LATIDO: [AtomicU64; MAX_CORES] = [const { AtomicU64::new(0) }; MAX_CORES];
+static AP_SILENCIO: [AtomicU32; MAX_CORES] = [const { AtomicU32::new(0) }; MAX_CORES];
+pub static AP_PATADAS: AtomicU64 = AtomicU64::new(0);
+
+/// Llamada desde `pit_tick` (sólo el BSP). `ticks_lapic` es el latido real de
+/// cada AP (lo incrementa `ap_tick_rust`); si un AP online deja de avanzar en
+/// 50 ticks (0,5 s) se le espabila, y después cada 500 (5 s) mientras siga mudo.
+pub fn vigilar_ap_inactivos() {
+    for i in 0..MAX_CORES {
+        let n = &NUCLEOS[i];
+        if !n.en_linea.load(Ordering::SeqCst) || n.es_bsp.load(Ordering::SeqCst) {
+            continue;
+        }
+        let t = crate::arch::percpu::por_indice(i).ticks_lapic.load(Ordering::SeqCst);
+        if t != AP_LATIDO[i].load(Ordering::SeqCst) {
+            AP_LATIDO[i].store(t, Ordering::SeqCst);
+            AP_SILENCIO[i].store(0, Ordering::SeqCst);
+            continue;
+        }
+        let s = AP_SILENCIO[i].fetch_add(1, Ordering::SeqCst) + 1;
+        if s == 50 || s % 500 == 0 {
+            let apic = n.apic_id.load(Ordering::SeqCst) as u8;
+            if apic != 0 && send_ipi(apic, IPI_VECTOR_PRUEBA) {
+                AP_PATADAS.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+    }
+}
 
 static SMP_PLANIFICAR: AtomicBool = AtomicBool::new(true);
 pub fn planificacion_smp_activa() -> bool { SMP_PLANIFICAR.load(Ordering::SeqCst) }

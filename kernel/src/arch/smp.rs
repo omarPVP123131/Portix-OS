@@ -516,20 +516,29 @@ pub fn tlb_shootdown() -> bool {
     if aps == 0 || !INICIALIZADO.load(Ordering::SeqCst) { return true; }
     let _g = TLB_LOCK.lock();
     let antes = TLB_ACUSES.load(Ordering::SeqCst);
-    // [FIX DEFECTO-24 v2] Reintentos con re-difusión. Bajo carga TCG el acuse
-    // del AP puede tardar más de 500 ms (o la primera IPI perderse): el pánico
-    // de "sin acuse" con un AP vivo era un falso positivo. Cada intento toma
-    // la instantánea de acuses por CPU JUSTO ANTES de SU difusión y exige un
-    // acuse NUEVO: un acuse tardío de un disparo anterior no cuenta como
-    // válido de este (el contador global sí lo hacía). El handler de la IPI es
-    // idempotente (recarga CR3 y acusa en cada recepción).
-    for intento in 0..16u64 {
+    // [FIX DEFECTO-24 v2] Reintentos con re-difusión y línea base ÚNICA. El
+    // acuse del AP puede tardar más de 500 ms bajo carga TCG (en la v17 los 16
+    // acuses LLEGARON, pero cada intento reponía su línea base y siempre se
+    // esperaba 500 ms < latencia del acuse: ninguno contaba). Un solo contador
+    // de referencia tomado antes de la primera difusión, y cada recepción
+    // posterior (de cualquier intento) cuenta: el handler es idempotente y su
+    // recarga de CR3 cubre todos los cambios difundidos. Se re-difunde cada
+    // ronda por si la primera IPI se perdió.
     let mut antes_cpu = [0u64; MAX_CORES];
     for i in 0..MAX_CORES {
         if NUCLEOS[i].en_linea.load(Ordering::SeqCst) && !NUCLEOS[i].es_bsp.load(Ordering::SeqCst) {
             antes_cpu[i] = TLB_ACUSES_CPU[i].load(Ordering::SeqCst);
         }
     }
+    let todos_acusaron = || {
+        for i in 0..MAX_CORES {
+            if NUCLEOS[i].en_linea.load(Ordering::SeqCst) && !NUCLEOS[i].es_bsp.load(Ordering::SeqCst) {
+                if TLB_ACUSES_CPU[i].load(Ordering::SeqCst) == antes_cpu[i] { return false; }
+            }
+        }
+        true
+    };
+    for intento in 0..16u64 {
     if broadcast_ipi(IPI_VECTOR_TLB_FLUSH) == 0 {
         // [HITO2 diag] El fallo de emisión era mudo: se dejaba constancia del
         // estado del ICR y del ESR de LAPIC para saber si la IPI no salió por
@@ -545,14 +554,6 @@ pub fn tlb_shootdown() -> bool {
         return false;
     }
     TLB_ENVIADOS.fetch_add(1, Ordering::SeqCst);
-    let todos_acusaron = || {
-        for i in 0..MAX_CORES {
-            if NUCLEOS[i].en_linea.load(Ordering::SeqCst) && !NUCLEOS[i].es_bsp.load(Ordering::SeqCst) {
-                if TLB_ACUSES_CPU[i].load(Ordering::SeqCst) == antes_cpu[i] { return false; }
-            }
-        }
-        true
-    };
     for i in 0..2000u64 {
         if todos_acusaron() {
             TLB_PEOR_US.fetch_max(i * 5, Ordering::SeqCst);

@@ -516,6 +516,15 @@ pub fn tlb_shootdown() -> bool {
     if aps == 0 || !INICIALIZADO.load(Ordering::SeqCst) { return true; }
     let _g = TLB_LOCK.lock();
     let antes = TLB_ACUSES.load(Ordering::SeqCst);
+    // [FIX DEFECTO-24] Instantánea de acuses POR CPU ANTES del disparo: tomada
+    // después, un acuse rápido ya contabilizado se veía como "sin avanzar" y
+    // el disparo se daba por fallido (pánico de retención de marcos).
+    let mut antes_cpu = [0u64; MAX_CORES];
+    for i in 0..MAX_CORES {
+        if NUCLEOS[i].en_linea.load(Ordering::SeqCst) && !NUCLEOS[i].es_bsp.load(Ordering::SeqCst) {
+            antes_cpu[i] = TLB_ACUSES_CPU[i].load(Ordering::SeqCst);
+        }
+    }
     if broadcast_ipi(IPI_VECTOR_TLB_FLUSH) == 0 {
         // [HITO2 diag] El fallo de emisión era mudo: se dejaba constancia del
         // estado del ICR y del ESR de LAPIC para saber si la IPI no salió por
@@ -531,16 +540,6 @@ pub fn tlb_shootdown() -> bool {
         return false;
     }
     TLB_ENVIADOS.fetch_add(1, Ordering::SeqCst);
-    // [FIX DEFECTO-24] El acuse se exige POR CPU: el contador global admitía
-    // como válidos de este disparo los acuses tardíos de uno anterior, y se
-    // devolvía `true` con el TLB del AP aún rancio (lecturas de usuario
-    // obsoletas → lost-wakeup en futex).
-    let mut antes_cpu = [0u64; MAX_CORES];
-    for i in 0..MAX_CORES {
-        if NUCLEOS[i].en_linea.load(Ordering::SeqCst) && !NUCLEOS[i].es_bsp.load(Ordering::SeqCst) {
-            antes_cpu[i] = TLB_ACUSES_CPU[i].load(Ordering::SeqCst);
-        }
-    }
     let todos_acusaron = || {
         for i in 0..MAX_CORES {
             if NUCLEOS[i].en_linea.load(Ordering::SeqCst) && !NUCLEOS[i].es_bsp.load(Ordering::SeqCst) {

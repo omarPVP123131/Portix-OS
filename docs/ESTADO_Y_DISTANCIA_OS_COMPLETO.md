@@ -25,6 +25,12 @@ Base certificada: suite completa **2× 3860/3860/0** sobre `04f11fd`.
 - CPython, bash (login shell), busybox, coreutils.
 
 ### Escritorio gráfico (Hito 2 — en curso)
+
+Escritorio CHRONOS del sistema (screendump real del framebuffer durante la
+demostración en vivo; el núcleo dibuja el escritorio y `portix-wm` compone
+encima las ventanas de los clientes):
+
+![Escritorio de Portix OS](evidencias/demo/demo-escritorio.png)
 - `portix-wm`: **compositor Wayland real** (xdg-shell, wl_shm memfd+SCM_RIGHTS,
   wl_seat XKB→PTY/puntero, clipboard bidireccional, viewporter, 4 ventanas,
   resize/cierre). Clientes verificados: weston-simple-shm, weston-terminal,
@@ -39,9 +45,15 @@ Base certificada: suite completa **2× 3860/3860/0** sobre `04f11fd`.
 
 ### Infraestructura
 - Sonda de certificación Fase C (`scripts/sonda_ecosistema_gui_linux.py`) con
-  arnés de windows sincronizado; MEDICION 0/1/2 = True en ejecución real.
+  arnés de windows sincronizado. Estado 16-11-2026: MEDICION 0/1/2 = True de
+  forma estable; el paso 3 (compilacion del ecosistema Qt6/SDL2/EGL dentro del
+  invitado) es el activo, con la familia de deadlocks de salida cerrada ya
+  corregida (ver `docs/DEFECTO_EXIT_DEADLOCK_COW.md`).
+- Suite completa de extremo a extremo certificada: **3860/3860, 0 fallos**,
+  dos ciclos seguidos (`docs/evidencias/cert_full_2.log`, `cert_full_3.log`).
 - Imágenes con SHA-256: `portix.img`, `eco_sdk.img` (SDK precargado, `--reuse`),
-  `eco_work.img` (SDK + kernel actual).
+  `eco_work.img` (SDK + kernel actual). Politica de imagenes y versionado en
+  `docs/VERSIONADO.md`.
 
 ---
 
@@ -59,14 +71,14 @@ pesadas, que es justo lo que estamos cazando).
 ### a) Usuario cotidiano (casa: archivos, web, ofimática) — ~15-20 %
 | Necesidad | Estado |
 |---|---|
-| Shell/terminal usable | ✅ bash login + PTY + weston-terminal |
-| Gestor de archivos | ❌ **no existe** (ni CLI `mc`/`ranger` ni GUI) |
-| Navegador web | ❌ no existe (el trabajo más lejano: WebKit/Blink es enorme) |
-| Ofimática | ❌ (a favor: los .deb de Debian/LibreOffice *podrían* arrancar si la compatibilidad madura) |
-| Reproductor/visor imágenes | ❌ parcial (hay demos gráficas; falta un visor real) |
-| Audio/impresión/WiFi/USB | ❌ sin pila de audio visible, sin CUPS, sin gestión WiFi GUI |
-| Tienda de apps | 🟡 Portix-Store CLI existe; sin GUI ni catálogo real |
-| Instalador/configuración del sistema | 🟡 imágenes arrancables (BIOS+UEFI+Ventoy); sin instalador GUI |
+| Shell/terminal usable | OK bash login + PTY + weston-terminal |
+| Gestor de archivos | X **no existe** (ni CLI `mc`/`ranger` ni GUI) |
+| Navegador web | X no existe (el trabajo más lejano: WebKit/Blink es enorme) |
+| Ofimática | X (a favor: los .deb de Debian/LibreOffice *podrían* arrancar si la compatibilidad madura) |
+| Reproductor/visor imágenes | X parcial (hay demos gráficas; falta un visor real) |
+| Audio/impresión/WiFi/USB | X sin pila de audio visible, sin CUPS, sin gestión WiFi GUI |
+| Tienda de apps | Medio Portix-Store CLI existe; sin GUI ni catálogo real |
+| Instalador/configuración del sistema | Medio imágenes arrancables (BIOS+UEFI+Ventoy); sin instalador GUI |
 
 **Lo que falta aquí es sobre todo APLICACIÓN, no kernel.** El atajo realista es la
 capa de compatibilidad Debian: en vez de escribir un gestor de archivos, portar uno
@@ -77,13 +89,13 @@ Dillo (viabilidad media), o asumirlo como fase tardía.
 ### b) Desarrollador (compilar, depurar, versionar) — ~55-65 %
 | Necesidad | Estado |
 |---|---|
-| Toolchain C/C++ completo in-guest | ✅ gcc-14/g++-14, make, cmake, meson, ninja, pkg-config |
-| Compilar Qt6/GTK4/SDL2 apps dentro del OS | ✅ **probado esta semana** (MEDICION 2/3a) |
-| Editor | 🟡 falta vi/nano (esperable vía busybox o .deb; no probado) |
-| git | ❌ (debería instalarse como .deb; pendiente de probar) |
-| Depurador | 🟡 `dbg` propio + gdb vía .deb probable |
-| Python | 🟡 CPython corre; ecosistema pip sin verificar |
-| Terminal multiplexada, ssh | ✅ ssh/sshd propios |
+| Toolchain C/C++ completo in-guest | OK gcc-14/g++-14, make, cmake, meson, ninja, pkg-config |
+| Compilar Qt6/GTK4/SDL2 apps dentro del OS | OK **probado esta semana** (MEDICION 2/3a) |
+| Editor | Medio falta vi/nano (esperable vía busybox o .deb; no probado) |
+| git | X (debería instalarse como .deb; pendiente de probar) |
+| Depurador | Medio `dbg` propio + gdb vía .deb probable |
+| Python | Medio CPython corre; ecosistema pip sin verificar |
+| Terminal multiplexada, ssh | OK ssh/sshd propios |
 
 **Este es hoy el perfil más fuerte y el que mejor justifica el proyecto**: un dev
 de sistemas ya puede trabajar en el OS, y con git+editor resueltos (ambos vía
@@ -92,13 +104,13 @@ compatibilidad .deb) el perfil queda prácticamente cerrado.
 ### c) Escritorio gráfico avanzado — ~30-40 %
 | Necesidad | Estado |
 |---|---|
-| Compositor Wayland con ventanas reales | ✅ portix-wm (xdg-shell, seat, clipboard, resize) |
-| GTK4/Qt6/SDL2 corriendo | ✅ (falta cerrar MEDICION 3-8: multiventana, EGL 120 f, GSK_RENDERER=gl) |
-| Shell de escritorio (barra, menús, escritorio, notificaciones) | ❌ **no existe** (roadmap 300: "shell GNOME-style") |
-| Aceleración GPU | ❌ llvmpipe software; sin Vulkan/dmabuf/PRIME (roadmap 1501-1800) |
-| Multi-monitor, escalado HiDPI, HDR | ❌ (roadmap: HDR10+multimonitor) |
-| XWayland (apps X11) | ❌ planificado |
-| Decoraciones/tema/polish | 🟡 básicos (cierre/resize); sin theming |
+| Compositor Wayland con ventanas reales | OK portix-wm (xdg-shell, seat, clipboard, resize) |
+| GTK4/Qt6/SDL2 corriendo | OK (falta cerrar MEDICION 3-8: multiventana, EGL 120 f, GSK_RENDERER=gl) |
+| Shell de escritorio (barra, menús, escritorio, notificaciones) | X **no existe** (roadmap 300: "shell GNOME-style") |
+| Aceleración GPU | X llvmpipe software; sin Vulkan/dmabuf/PRIME (roadmap 1501-1800) |
+| Multi-monitor, escalado HiDPI, HDR | X (roadmap: HDR10+multimonitor) |
+| XWayland (apps X11) | X planificado |
+| Decoraciones/tema/polish | Medio básicos (cierre/resize); sin theming |
 
 **El compositor es real pero es un "plano" sin muebles**: falta el shell (barra de
 tareas, lanzador, bandeja, switcher), que es trabajo de UI puro, y la aceleración

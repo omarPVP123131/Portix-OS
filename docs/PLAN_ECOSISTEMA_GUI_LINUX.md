@@ -6,6 +6,17 @@
 > solo dentro de `/home/user/portix-os`, con commits por fase y respaldo en
 > Drive `Portix-Os/respaldos-codigo`. Los artefactos pesados (imágenes,
 > scratch QEMU) van fuera del árbol de código y se limpian al terminar.
+>
+> Estado al 16-11-2026: sonda de certificación en marcha. MEDICION 0/1/2
+> (Fase A: shebang+pwd, SDKs con `pkg deb-add`, compilación base) **pasan de
+> forma estable**; el paso 3 (compilación de Qt6/SDL2/EGL dentro del invitado)
+> es el activo. La familia de deadlocks de salida cerrada que bloqueaba las
+> cargas pesadas quedó corregida y documentada en
+> `docs/DEFECTO_EXIT_DEADLOCK_COW.md` (v5). Suite completa 3860/3860 x2.
+>
+> Captura real del escritorio del sistema durante la demostración en vivo:
+
+![Escritorio de Portix OS](evidencias/demo/demo-escritorio.png)
 
 ## Objetivo
 Que Portix compile y ejecute, en Ring 3 y con binarios de distro sin

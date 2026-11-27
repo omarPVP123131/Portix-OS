@@ -444,6 +444,7 @@ impl AtaDrive {
     pub fn info(&self) -> &DriveInfo { &self.info }
 
     pub fn read_sectors(&mut self, lba: u64, count: usize, buf: &mut [u8]) -> AtaResult<()> {
+        let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
         self.check(lba, count, buf.len())?;
         if count == 0 { return Ok(()); }
         if self.info.lba48 || lba >= (1 << 28) {
@@ -454,6 +455,7 @@ impl AtaDrive {
     }
 
     pub fn write_sectors(&mut self, lba: u64, count: usize, buf: &[u8]) -> AtaResult<()> {
+        let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
         self.check(lba, count, buf.len())?;
         if count == 0 { return Ok(()); }
         if self.info.lba48 || lba >= (1 << 28) {
@@ -464,6 +466,7 @@ impl AtaDrive {
     }
 
     pub fn flush(&mut self) -> AtaResult<()> {
+        let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
         unsafe {
             let c = self.chan;
             let head = if self.is_slave { 0xB0u8 } else { 0xA0u8 };

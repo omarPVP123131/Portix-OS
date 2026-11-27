@@ -1,9 +1,14 @@
 # Estado, verificación y límites de Portix OS
 
-**Actualizado:** 2026-11-02
+**Actualizado:** 2026-11-16
 **Versión del árbol:** 1.0.0
 **Madurez:** experimental
 **Plataforma principal:** x86_64
+
+> Nota de actualización: la suite completa de extremo a extremo cierra
+> 3860/3860 con 0 fallos (dos ciclos, commit `d32c4a1`, evidencias en
+> `docs/evidencias/cert_full_2.log` y `cert_full_3.log`). El Hito 2
+> (ecosistema GUI Linux) está en certificación por pasos.
 
 Este documento define cómo debe interpretarse el estado del proyecto. No sustituye los resultados de una ejecución ni convierte una funcionalidad presente en el código en una garantía de soporte.
 

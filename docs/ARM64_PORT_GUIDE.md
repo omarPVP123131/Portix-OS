@@ -1,4 +1,4 @@
-# ⚡ Guía de Arquitectura y Portabilidad Nativa ARM64 (AArch64) — Portix OS v4.0 'Cosmos'
+#  Guía de Arquitectura y Portabilidad Nativa ARM64 (AArch64) — Portix OS v4.0 'Cosmos'
 
 > **Fecha de Publicación**: Septiembre de 2026  
 > **Versión del Sistema**: Portix OS v4.0.0 "Cosmos"  
@@ -7,7 +7,7 @@
 
 ---
 
-## 📑 Índice de Contenidos
+##  Índice de Contenidos
 
 1. [Visión General de la Arquitectura AArch64](#1-visión-general-de-la-arquitectura-aarch64)
 2. [Modelo de Excepción y Aislamiento de Privilegios](#2-modelo-de-excepción-y-aislamiento-de-privilegios)

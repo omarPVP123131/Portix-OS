@@ -1,4 +1,4 @@
-# 🖥️ Guía Maestra de Despliegue en Hardware Real Bare-Metal — Portix OS v4.0 'Cosmos'
+#  Guía Maestra de Despliegue en Hardware Real Bare-Metal — Portix OS v4.0 'Cosmos'
 
 > **Fecha de Publicación**: Septiembre de 2026  
 > **Versión del Sistema**: Portix OS v4.0.0 "Cosmos"  
@@ -7,7 +7,7 @@
 
 ---
 
-## 📑 Índice de Contenidos
+##  Índice de Contenidos
 
 1. [Requisitos de Hardware y Matriz de Compatibilidad](#1-requisitos-de-hardware-y-matriz-de-compatibilidad)
 2. [Preparación del Medio USB Booteable](#2-preparación-del-medio-usb-booteable)
@@ -90,7 +90,7 @@ Para garantizar un arranque inmediato y sin bloqueos de seguridad del fabricante
    - *Razón*: Portix OS utiliza su propio cargador de arranque en Rust puro (`BOOTX64.EFI`) y no depende de claves shim firmadas por Microsoft.
 2. **SATA Operation / Storage Configuration**:
    - Ajuste: **AHCI** o **NVMe Native**.
-   - ⚠️ **Importante**: Desactiva configuraciones como *Intel RST (Rapid Storage Technology)*, *RAID On* o *Intel VMD (Volume Management Device)*, ya que ocultan los discos PCIe tras controladores propietarios no estándar.
+   - Aviso **Importante**: Desactiva configuraciones como *Intel RST (Rapid Storage Technology)*, *RAID On* o *Intel VMD (Volume Management Device)*, ya que ocultan los discos PCIe tras controladores propietarios no estándar.
 3. **Boot Mode**:
    - Ajuste: **UEFI Only** (recomendado para laptops modernas) o **Dual / UEFI with CSM**.
 4. **Fast Boot / Quick Boot**:
@@ -117,7 +117,7 @@ Para garantizar un arranque inmediato y sin bloqueos de seguridad del fabricante
    - **Gigabyte**: `F12`
 3. Selecciona la entrada que corresponde a la unidad USB (por ejemplo: `UEFI: Kingston DataTraveler` o `Portix OS Bootloader`).
 4. **En menos de 500 milisegundos**, la pantalla presentará la inicialización gráfica en resolución 1024×768 a 32 bits por píxel con el escritorio interactivo Cosmos v4.0:
-   - Notificación de bienvenida: `❖ PORTIX OS v4.0 'COSMOS'`.
+   - Notificación de bienvenida: `- PORTIX OS v4.0 'COSMOS'`.
    - Barra superior con telemetría de silicio en vivo: NPU, Malla WireGuard, latencia de audio y reloj 60 FPS.
    - Terminal Starship lista para recibir comandos.
    - Centro de Control con monitoreo de temperatura de CPU mediante MSRs, interfaz e1000 y asignación de memoria física Buddy Allocator.

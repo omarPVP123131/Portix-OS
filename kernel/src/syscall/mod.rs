@@ -837,6 +837,10 @@ fn linux_syscall_match(
         186 => { // sys_gettid: el tid propio (distinto por hilo desde T-005)
             SyscallResult(sys_gettid(), 0)
         }
+        27 => { // sys_mincore(addr, len, vec): SDL2/glibc lo consultan; existia
+                // como syscall nativo pero sin entrada en el traductor Linux.
+            SyscallResult(sys_mincore(a1 as usize, a2 as usize, a3 as usize) as u64, 0)
+        }
         28 => { // sys_madvise(addr, len, advice): glibc lo emite al liberar pilas de hilos
             SyscallResult(sys_madvise(a1 as usize, a2 as usize, a3 as i32) as u64, 0)
         }
@@ -8572,14 +8576,30 @@ fn epoll_wait_impl(epfd: i32, events_out: &mut [process::EpollEvent], timeout: i
         // con despertar por evento): un wake clásico (`Blocked -> Ready`, p. ej.
         // el SIGCHLD de un hijo zombie) rescata al durmiente aunque el bucle no
         // llegue a re-chequear; además lo hace reclamable desde otra CPU.
+        //
+        // Park with a one-tick deadline instead of `sleep_until == 0`:
+        // `wake_blocked` (the per-tick sweep) only revives Blocked processes
+        // whose deadline expired, so a waiter parked with no deadline that
+        // loses the CPU here is never rescheduled: pipe/sockpair data, closes
+        // and EOFs do not target generic epoll waiters, and the watched fds
+        // would never be re-scanned (this is the ninja/CMake AUTOMOC hang).
+        // The one-tick deadline makes the sweep revive the waiter every tick
+        // so the loop re-scans the fds with level-triggered semantics; an
+        // explicit wake (SIGCHLD, futex) only makes it faster.
         unsafe {
             let cur = process::current_raw();
-            if !cur.is_null() { (*cur).state = process::ProcessState::Blocked; }
+            if !cur.is_null() {
+                (*cur).state = process::ProcessState::Blocked;
+                (*cur).sleep_until = crate::time::pit::ticks().wrapping_add(1);
+            }
         }
         crate::process::scheduler::wait_hlt_preemptible();
         unsafe {
             let cur = process::current_raw();
-            if !cur.is_null() { (*cur).state = process::ProcessState::Running; }
+            if !cur.is_null() {
+                (*cur).sleep_until = 0;
+                (*cur).state = process::ProcessState::Running;
+            }
         }
     }
 }

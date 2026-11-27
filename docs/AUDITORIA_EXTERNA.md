@@ -149,17 +149,17 @@ Deuda menor anotada: MMIO con PD alto UC, `PROT_NONE` estricto, `inotify` en ext
 
 | Área | Madurez | Comentario |
 |---|---|---|
-| Arranque BIOS/UEFI, memoria, paginación | 🟢 | Certificado en cada build; zona protegida |
-| Procesos, señales, ABI Linux (musl) | 🟢 | Software ajeno real funciona; tabla Linux incompleta pero medible |
-| ext2 raíz | 🟢 | Verificado por e2fsprogs; rendimiento aún modesto |
-| Red (QEMU) | 🟡 | Funciona y descarga de Internet; sin auditoría de seguridad ni pruebas de carga |
-| Gráficos/ventanas | 🟡 | Real y probado por entrada emulada; protocolo propio, sin Wayland |
-| Herramientas de desarrollo dentro del sistema | 🟡 | tcc real sí; gcc/rustc no (T-003/T-005) |
-| Gestión de paquetes | 🟡 | Descarga y SHA-256 reales; formato propio, no `.apk` |
-| Controladores NVMe/AHCI/USB/HDA | 🟡 | Hablan con dispositivos emulados; no son el camino de la raíz; sin hardware físico |
-| Módulos "épicos" (GPU, LUKS, WireGuard, Vulkan, Java, TPM…) | 🔴 | No considerar implementados; pendientes de poda o reescritura |
-| Microkernel (drivers fuera de Ring 0), SMP, hilos | 🔴 | No existen todavía |
-| Proceso (git, CI, revisión externa, licencias) | 🔴 | Sin control de versiones ni CI |
+| Arranque BIOS/UEFI, memoria, paginación | Bajo | Certificado en cada build; zona protegida |
+| Procesos, señales, ABI Linux (musl) | Bajo | Software ajeno real funciona; tabla Linux incompleta pero medible |
+| ext2 raíz | Bajo | Verificado por e2fsprogs; rendimiento aún modesto |
+| Red (QEMU) | Medio | Funciona y descarga de Internet; sin auditoría de seguridad ni pruebas de carga |
+| Gráficos/ventanas | Medio | Real y probado por entrada emulada; protocolo propio, sin Wayland |
+| Herramientas de desarrollo dentro del sistema | Medio | tcc real sí; gcc/rustc no (T-003/T-005) |
+| Gestión de paquetes | Medio | Descarga y SHA-256 reales; formato propio, no `.apk` |
+| Controladores NVMe/AHCI/USB/HDA | Medio | Hablan con dispositivos emulados; no son el camino de la raíz; sin hardware físico |
+| Módulos "épicos" (GPU, LUKS, WireGuard, Vulkan, Java, TPM…) | Alto | No considerar implementados; pendientes de poda o reescritura |
+| Microkernel (drivers fuera de Ring 0), SMP, hilos | Alto | No existen todavía |
+| Proceso (git, CI, revisión externa, licencias) | Alto | Sin control de versiones ni CI |
 
 ---
 

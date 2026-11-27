@@ -2327,7 +2327,10 @@ pub fn saved_frame_of(pid: u64) -> Option<u64> {
 /// `schedule_tick`: 0 = continuar el proceso actual).
 pub fn switch_away() -> u64 {
     unsafe {
-        let cur = current_raw();
+        // [T-015/28 huérfanos] Identidad estricta (ver `current_estricto`): el
+        // fallback de `current_raw` podía des-promover y "liberar" un proceso
+        // ajeno si el lookup por pid fallaba.
+        let cur = crate::process::scheduler::current_estricto();
         let next = pick_next_ready();
         if next.is_null() {
             return 0;
@@ -2346,7 +2349,25 @@ pub fn switch_away() -> u64 {
         serial::write_str("\n");
         (*next).state = ProcessState::Running;
         (*next).ticks_used = 0;
-        if !cur.is_null() { crate::process::scheduler::diferir_liberacion(cur); } // [E3d]
+        if !cur.is_null() {
+            // Park the outgoing process at its syscall entry frame, which the
+            // ISR/syscall stubs always build at top - KERNEL_FRAME_SIZE (that
+            // is exactly what setup_kernel_stack initializes kernel_rsp to).
+            // Its kernel_rsp may still hold a deep continuation address saved
+            // by a kernel-mode preemption; once that continuation finishes the
+            // region is reused by later syscalls (argv staging, locals), and
+            // resuming from it executes unrelated data as a register frame.
+            // That was the orphan factory (T-015/28): a claimed process
+            // "resumed" into garbage and left Running with en_cpu set while no
+            // CPU was executing it. The entry frame holds the syscall result
+            // the stub stored in its RAX slot, so a later resume returns to
+            // user space (or restarts the syscall) exactly as intended.
+            let top = (*cur).kernel_stack_top as u64;
+            if top >= crate::process::signals::KERNEL_FRAME_SIZE as u64 {
+                (*cur).kernel_rsp = top - crate::process::signals::KERNEL_FRAME_SIZE as u64;
+            }
+            crate::process::scheduler::diferir_liberacion(cur);
+        } // [E3d]
         (*next).en_cpu = crate::arch::percpu::indice_actual() as u8;
         set_tss_rsp0((*next).kernel_stack_top as u64);
         crate::arch::percpu::fijar_pid_actual((*next).pid);

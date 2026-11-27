@@ -176,6 +176,23 @@ def escribir_en_imagen(img, ext2_lba, ext2_sectores, ext2_tmp):
           f"({ext2_sectores} sectores) de {img}")
 
 
+def require_base_rootfs(work_tree):
+    """Abort if the work tree lost the base system exported by build.py.
+
+    `build/rootfs-ext2` is the base rootfs (with /bin/init and /bin/sh) that
+    scripts/build.py exports and the SDK merges into. Deleting it and letting
+    the SDK rebuild it from .deb files alone yields a rootfs with no init: the
+    kernel drops to degraded mode and the probe fails with "no arrancó init".
+    """
+    if not (os.path.exists(os.path.join(work_tree, "bin", "init"))
+            or os.path.exists(os.path.join(work_tree, "bin", "sh"))):
+        raise SystemExit(
+            f"[SDK] {work_tree} has no /bin/init or /bin/sh: the base rootfs is "
+            "missing. Run `python3 scripts/build.py --no-run --no-vm --no-iso` "
+            "first (it exports the base system into build/rootfs-ext2), then "
+            "re-run this script without deleting that directory.")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--img", required=True)
@@ -195,6 +212,7 @@ def main():
     print(f"[SDK] partición {idx} (tipo {tipo:#x}) en LBA {lba}, {sectores} sectores")
 
     staging = os.path.join(BUILD, "rootfs-ext2")
+    require_base_rootfs(staging)
     if not a.solo_ficheros:
         sdk = descomprimir_debs(os.path.join(BUILD, ".sdk-staging"))
         marcar_usr_merged(sdk)

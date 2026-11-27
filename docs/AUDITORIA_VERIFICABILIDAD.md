@@ -192,7 +192,7 @@ Esta limpieza está terminada cuando:
 
 ## 8. Ejecución del plan — lo hecho el 12-11-2026
 
-### Fase 0 — suelo firme ✅
+### Fase 0 — suelo firme OK
 
 - Auditoría congelada en este documento.
 - Lista reproducible en `scripts/auditoria/banners.json` (38 comandos, 51 tokens),
@@ -201,7 +201,7 @@ Esta limpieza está terminada cuando:
   negativos que garantizan que el detector puede fallar. Se engancha en las
   pruebas de host (502 en total).
 
-### Fase 1 — banners a NO IMPLEMENTADO ✅
+### Fase 1 — banners a NO IMPLEMENTADO OK
 
 - `[EPIC-NN-PASS]` → `[EPIC-NN-NO-IMPL]` en el núcleo: **0 quedan**
   (`grep -rn "EPIC-[0-9]*-PASS" kernel/src/` → solo comentarios explicativos).
@@ -217,7 +217,7 @@ Esta limpieza está terminada cuando:
   comandos de UI que sí leen estado del driver (`gpurings`, `pm on`…). Se
   detectó antes de compilar. Queda anotado porque fue un error real.
 
-### Fase 2 — binarios que aprobaban sin comprobar ✅ (los cuatro peores)
+### Fase 2 — binarios que aprobaban sin comprobar OK (los cuatro peores)
 
 | Binario | Antes | Ahora |
 |---|---|---|
@@ -292,7 +292,7 @@ propio cambio mal hecho** en vez de dejarlo pasar.
 ### El único fallo que queda, y por qué no lo toco
 
 ```
-✗ Profiler: top de simbolos reales (quemar_fnv/quemar_collatz) coincide con TSC
+X Profiler: top de simbolos reales (quemar_fnv/quemar_collatz) coincide con TSC
   (muestreo 55% vs TSC 51%, n=110/89)
 ```
 
@@ -310,7 +310,7 @@ Suite `suite_CERTIFICADA.log`: **3857 | 3856 PASSED | 1 FAILED**.
 ### El fallo
 
 ```
-✗ Profiler: top de simbolos reales (quemar_fnv/quemar_collatz) coincide con TSC
+X Profiler: top de simbolos reales (quemar_fnv/quemar_collatz) coincide con TSC
   (muestreo 47% vs TSC 46%, n=94/106)
 ```
 

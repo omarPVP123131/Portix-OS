@@ -53,12 +53,12 @@ pide dividirlos.
 
 | Comprobación | Resultado |
 |---|---|
-| Inspección de código y conteos | ✅ Hecha (tablas de arriba salen del árbol) |
-| Suite de host `python3 -m unittest discover -s scripts -p 'test_*.py'` | ⚠️ **503 tests: 496 OK, 6 *skipped*, 1 ERROR** (ver §10.1) |
-| Inventario ABI `scripts.test_abi_inventario` | ✅ **8/8 OK** |
-| Compilación completa `scripts/build.py --no-run --no-vm --no-iso` | ✅ **RC=0 hoy** — genera `portix.img`, `portix-uefi.img`, `portix-dual.img`, `portix-ventoy-sim.img` |
-| Suite completa QEMU (la histórica **3857/3857**) | ⏸️ **No re-ejecutada hoy**; es un resultado histórico registrado en `CHANGELOG.md`, no una medición de esta auditoría |
-| Hardware físico | ❌ No probado |
+| Inspección de código y conteos | OK Hecha (tablas de arriba salen del árbol) |
+| Suite de host `python3 -m unittest discover -s scripts -p 'test_*.py'` | Aviso **503 tests: 496 OK, 6 *skipped*, 1 ERROR** (ver §10.1) |
+| Inventario ABI `scripts.test_abi_inventario` | OK **8/8 OK** |
+| Compilación completa `scripts/build.py --no-run --no-vm --no-iso` | OK **RC=0 hoy** — genera `portix.img`, `portix-uefi.img`, `portix-dual.img`, `portix-ventoy-sim.img` |
+| Suite completa QEMU (la histórica **3857/3857**) | ⏸ **No re-ejecutada hoy**; es un resultado histórico registrado en `CHANGELOG.md`, no una medición de esta auditoría |
+| Hardware físico | X No probado |
 
 > El toolchain (Rust nightly en `/opt/devtools`, QEMU, NASM) **no forma parte
 > del repo** y debe reinstalarse en cada entorno nuevo (`bootstrap.sh` /
@@ -320,13 +320,13 @@ Vulkan, WASM y contenedores permanecen **en investigación**.
 
 ## 13. Qué se puede decir en público (y qué no)
 
-✅ «Un sistema operativo x86_64 experimental, desde cero, en Rust, que
+OK «Un sistema operativo x86_64 experimental, desde cero, en Rust, que
 arranca en BIOS y UEFI, ejecuta binarios Linux reales concretos sin
 modificarlos, instala paquetes Debian/Alpine reales y compila y ejecuta
 aplicaciones Wayland/GTK4 dentro de sí mismo — todo verificado en QEMU
 con sondas reproducibles.»
 
-❌ «Compatible con Linux/Windows», «listo para producción», «probado en
+X «Compatible con Linux/Windows», «listo para producción», «probado en
 hardware real», «aceleración gráfica/Vulkan», «Qt6/SDL2/CMake certificados»,
 «microkernel», «auditado en seguridad», «suite 100 % verde en clon limpio
 hoy». Ninguna de esas frases está respaldada por el árbol auditado.

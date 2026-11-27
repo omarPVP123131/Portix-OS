@@ -58,6 +58,34 @@ def click_wm(r: PortixHeadlessRunner, x: int, y: int) -> None:
     hmp(r, "mouse_button 0")
     time.sleep(0.25)
 
+
+def double_click_wm(r: PortixHeadlessRunner, x: int, y: int) -> None:
+    """Click (x, y) twice inside the compositor's double-click window.
+
+    A full `click_wm` spends ~2 s recalibrating the PS/2 cursor and sleeps
+    0.5 s after each click, so two of them land ~0.5 s apart — too marginal
+    for the window manager's 600 ms window once HMP round-trips are added.
+    Calibrate once, then press twice with a tight gap.
+    """
+    for _ in range(24):
+        hmp(r, "mouse_move -50 -50")
+        time.sleep(0.035)
+    for axis, target in ((0, x), (1, y)):
+        cur = 0
+        while cur != target:
+            step = max(-50, min(50, target - cur))
+            dx, dy = (step, 0) if axis == 0 else (0, step)
+            hmp(r, f"mouse_move {dx} {dy}")
+            cur += step
+            time.sleep(0.035)
+    time.sleep(0.15)
+    for _ in range(2):
+        hmp(r, "mouse_button 1")
+        time.sleep(0.05)
+        hmp(r, "mouse_button 0")
+        time.sleep(0.12)
+    time.sleep(0.25)
+
 ROOT = Path(__file__).resolve().parents[1]
 
 PKGS_SDK_WL = (
@@ -97,6 +125,9 @@ def esperar_deb_add(r: PortixHeadlessRunner, comando: str, etiqueta: str, timeou
 
 def capturar_png(r: PortixHeadlessRunner, ruta: Path) -> bool:
     ruta.parent.mkdir(parents=True, exist_ok=True)
+    # Drop any stale capture first: a leftover file from a previous run would
+    # satisfy the is_file/size check even if this screendump failed.
+    ruta.unlink(missing_ok=True)
     resp = r.qmp("screendump", {"filename": str(ruta.resolve()), "format": "png"})
     ok = ruta.is_file() and ruta.stat().st_size > 0
     print(f"[SCREENSHOT] {ruta.name} ok={ok} bytes={ruta.stat().st_size if ok else 0} qmp={resp!r}", flush=True)

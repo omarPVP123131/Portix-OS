@@ -40,13 +40,15 @@ int main(int argc, char *argv[]) {
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) { running = 0; break; }
             if (e.type == SDL_KEYDOWN) {
-                const char *name = SDL_GetKeyName(e.key.keysym.sym);
-                if (name[0] == 'T' || name[0] == 't') {
+                /* Comparacion directa del keysym: SDL_GetKeyName puede
+                 * devolver NULL y el acceso name[0] provocaba un #PF. */
+                SDL_Keycode sym = e.key.keysym.sym;
+                if (sym == SDLK_t || sym == SDLK_T) {
                     events++;
                     printf("[SDL2-STUDIO] evento=%d\n", events);
                     fflush(stdout);
                     write_state(events, "evento");
-                } else if (name[0] == 'Q' || name[0] == 'q') {
+                } else if (sym == SDLK_q || sym == SDLK_Q) {
                     running = 0;
                 }
             }

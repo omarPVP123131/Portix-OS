@@ -135,6 +135,7 @@ impl AtapiDrive {
 
 impl BlockDevice for AtapiDrive {
     fn read_sectors(&mut self, lba: u64, count: usize, buf: &mut [u8]) -> Result<(), AtaError> {
+        let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
         if buf.len() != count * CD_SECTOR_SIZE {
             return Err(AtaError::BadBuffer);
         }

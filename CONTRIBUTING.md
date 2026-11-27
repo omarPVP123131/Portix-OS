@@ -30,8 +30,8 @@ Es exigente. También es de los proyectos más interesantes en los que puedes tr
     - [`unsafe` — documentar siempre](#unsafe--documentar-siempre)
     - [Formato y estilo](#formato-y-estilo)
   - [Reglas de arquitectura — qué NO tocar](#reglas-de-arquitectura--qué-no-tocar)
-    - [🔴 Crítico — requiere Issue + aprobación previa](#-crítico--requiere-issue--aprobación-previa)
-    - [🟡 Sensible — discutir antes si el cambio es estructural](#-sensible--discutir-antes-si-el-cambio-es-estructural)
+    - [Alto Crítico — requiere Issue + aprobación previa](#-crítico--requiere-issue--aprobación-previa)
+    - [Medio Sensible — discutir antes si el cambio es estructural](#-sensible--discutir-antes-si-el-cambio-es-estructural)
   - [Áreas de interés](#áreas-de-interés)
   - [Reportar bugs](#reportar-bugs)
   - [Comunicación](#comunicación)
@@ -60,13 +60,13 @@ Si es tu primera contribución a Portix, estas áreas son el mejor punto de entr
 
 | Área | Dificultad | Dónde |
 |------|-----------|-------|
-| Nuevos comandos de terminal | 🟢 Baja | `kernel/src/console/terminal/commands/` |
-| Mejoras en mensajes de error del kernel | 🟢 Baja | `kernel/src/util/` |
-| Documentación de funciones existentes | 🟢 Baja | cualquier módulo |
-| Optimización del renderizado de fuentes | 🟡 Media | `kernel/src/graphics/render/` |
-| Nuevos comandos de disco | 🟡 Media | `kernel/src/console/terminal/commands/` |
-| Mejoras en el manejo de interrupciones | 🔴 Alta | `kernel/src/arch/` |
-| Soporte ACPI básico | 🔴 Alta | `kernel/src/drivers/bus/` |
+| Nuevos comandos de terminal | Bajo Baja | `kernel/src/console/terminal/commands/` |
+| Mejoras en mensajes de error del kernel | Bajo Baja | `kernel/src/util/` |
+| Documentación de funciones existentes | Bajo Baja | cualquier módulo |
+| Optimización del renderizado de fuentes | Medio Media | `kernel/src/graphics/render/` |
+| Nuevos comandos de disco | Medio Media | `kernel/src/console/terminal/commands/` |
+| Mejoras en el manejo de interrupciones | Alto Alta | `kernel/src/arch/` |
+| Soporte ACPI básico | Alto Alta | `kernel/src/drivers/bus/` |
 
 Busca issues etiquetados con `good first issue` en el repositorio para tareas concretas y acotadas.
 
@@ -226,11 +226,11 @@ Todo el código del kernel debe funcionar sin la librería estándar de Rust.
 No uses `std::`, `println!` (fuera del módulo serial), ni ningún tipo que dependa del sistema operativo host.
 
 ```rust
-// ❌ Prohibido
+// X Prohibido
 use std::vec::Vec;
 use std::string::String;
 
-// ✅ Correcto
+// OK Correcto
 use alloc::vec::Vec;         // Solo si el allocator está inicializado
 use core::fmt::Write;
 ```
@@ -240,12 +240,12 @@ use core::fmt::Write;
 `unsafe` en un kernel es inevitable. Lo que no es aceptable es `unsafe` sin explicación.
 
 ```rust
-// ❌ Inaceptable
+// X Inaceptable
 unsafe {
     ptr::write(addr as *mut u32, value);
 }
 
-// ✅ Correcto
+// OK Correcto
 // SAFETY: `addr` es una dirección de framebuffer mapeada en PortixBootInfo,
 // garantizada como válida y alineada a 4 bytes antes de llamar esta función.
 unsafe {
@@ -267,7 +267,7 @@ unsafe {
 Estas áreas afectan la estabilidad fundamental del kernel.
 **Cualquier cambio aquí requiere abrir un Issue primero** y esperar aprobación antes de escribir código.
 
-### 🔴 Crítico — requiere Issue + aprobación previa
+### Alto Crítico — requiere Issue + aprobación previa
 
 | Área | Motivo |
 |------|--------|
@@ -278,7 +278,7 @@ Estas áreas afectan la estabilidad fundamental del kernel.
 | Mapa de memoria (`0x100000`, `0x200000`) | Las direcciones del backbuffer y del kernel están hardcodeadas en múltiples sitios |
 | `boot/efi/src/main.rs` (loader UEFI) | Cambios incorrectos aquí rompen el arranque UEFI completamente |
 
-### 🟡 Sensible — discutir antes si el cambio es estructural
+### Medio Sensible — discutir antes si el cambio es estructural
 
 - `kernel/src/drivers/storage/` — el VFS y FAT32 tienen dependencias cruzadas
 - `kernel/src/graphics/driver/` — el framebuffer es compartido por toda la UI

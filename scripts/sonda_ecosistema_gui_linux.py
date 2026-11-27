@@ -45,7 +45,7 @@ from headless_runner import PortixHeadlessRunner  # noqa: E402
 from rutas_imagenes import dentro_de_dist  # noqa: E402
 from sonda_t006_wayland import hmp, mouse_move_to  # noqa: E402
 from sonda_compilar_gui_linux import (  # noqa: E402
-    capturar_png, click_wm, esperar_deb_add, limpiar_ruido,
+    capturar_png, click_wm, double_click_wm, esperar_deb_add, limpiar_ruido,
     PKGS_SDK_WL, PKGS_SDK_GTK4,
 )
 
@@ -150,6 +150,14 @@ def geometria_slot(texto: str, slot: int) -> tuple[int, int, int, int] | None:
     return geo
 
 
+def slot_client_fd(texto: str, slot: int) -> int | None:
+    """Server-side fd of the Wayland client bound to `slot` (last [T006-CONNECT])."""
+    fd = None
+    for m in re.finditer(rf"\[T006-CONNECT\] cliente fd=(\d+) slot={slot}\b", texto):
+        fd = int(m.group(1))
+    return fd
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--img", type=Path, default=ROOT / "build/dist/portix.img")
@@ -163,6 +171,13 @@ def main() -> int:
     args = ap.parse_args()
 
     imagen = args.img.resolve()
+    # limpieza de copias privadas de corridas anteriores (cada una pesa ~2.1 GB)
+    import glob as _glob
+    for _vieja in _glob.glob(str(ROOT / "build/dist/pruebas/run/*.img")):
+        try:
+            os.remove(_vieja)
+        except OSError:
+            pass
     if not dentro_de_dist(imagen) or not imagen.is_file():
         print("[FAIL] --img debe apuntar a un archivo existente en build/dist", flush=True)
         return 1
@@ -186,6 +201,20 @@ def main() -> int:
     v: dict[str, bool] = {}
     try:
         r = PortixHeadlessRunner(str(imagen), verbose=False, silicon=True, conservar=True)
+        # Persistencia del serial cada 30 s: si el proceso muere (reinicio del
+        # sandbox, OOM), el detalle del invitado no se pierde.
+        import threading as _threading
+
+        def _guardar_serial_periodico():
+            while True:
+                time.sleep(30)
+                try:
+                    with r.log_lock:
+                        serial_path.write_text(r.log, encoding="utf-8", errors="replace")
+                except Exception:
+                    pass
+
+        _threading.Thread(target=_guardar_serial_periodico, daemon=True).start()
         r.start_https_server(port=8443)
         r.start_http_server(port=8000)
         r.start_qemu()
@@ -237,9 +266,17 @@ def main() -> int:
         # ── 1. SDK completo (base Hito 1 + ecosistema) ──────────────────
         if args.reuse:
             # La imagen reutilizada puede no traer g++-14 (CXX del ecosistema).
-            if not esperar_deb_add(r, "run pkg deb-add g++-14",
-                                   "g++-14 (reuse)", 1200.0):
-                return 2
+            # Si el binario ya está (SDK inyectado en el anfitrión), no se
+            # invoca pkg deb-add: la base dpkg del invitado no registra los
+            # .deb inyectados y el reintento gastaría el espacio en disco.
+            t_chk = run_espera(r, "run /bin/busybox ls /usr/bin/g++-14", 20)
+            if "g++-14" not in t_chk:
+                if not esperar_deb_add(r, "run pkg deb-add g++-14",
+                                       "g++-14 (reuse)", 1200.0):
+                    return 2
+            else:
+                print("[INFO] g++-14 ya presente (SDK inyectado): se omite deb-add",
+                      flush=True)
         if not args.reuse:
             if not esperar_deb_add(r, f"run pkg deb-add {PKGS_SDK_WL}",
                                    "SDK C + Wayland + Cairo", 1500.0):
@@ -355,7 +392,8 @@ def main() -> int:
                     and "T006-CONNECT" in t_mw0)
         geo0 = geometria_slot(t_mw0, 0)
         geo1 = geometria_slot(t_mw0, 1)
-        print(f"[INFO] multiventana slots_ok={slots_ok} geo0={geo0} geo1={geo1}", flush=True)
+        print(f"[INFO] multiventana slots_ok={slots_ok} snap={snap_mw} "
+              f"geo0={geo0} geo1={geo1}", flush=True)
 
         def clic_titulo(geo):
             x, y, w, _h = geo
@@ -365,36 +403,71 @@ def main() -> int:
         resize_ok = False
         cierre_ok = False
         if geo0 and geo1:
-            # Copiar en una ventana, pegar en la otra (ambas direcciones).
-            clic_titulo(geo0)
-            time.sleep(0.6)
-            hmp(r, "sendkey c")
-            time.sleep(1.2)
-            clic_titulo(geo1)
-            time.sleep(0.6)
-            hmp(r, "sendkey v")
-            time.sleep(1.5)
-            hmp(r, "sendkey c")
-            time.sleep(1.2)
-            clic_titulo(geo0)
-            time.sleep(0.6)
-            hmp(r, "sendkey v")
-            time.sleep(1.5)
+            # Copy/paste both ways, one verified step at a time. A click alone
+            # is not enough: window mapping steals activation and keystrokes
+            # race the mouse calibration, so each key is only sent once the
+            # compositor confirms the focus on the intended client's fd.
+            with r.log_lock:
+                t_con = limpiar_ruido(r.log[idx:])
+            fd0 = slot_client_fd(t_con, 0)
+            fd1 = slot_client_fd(t_con, 1)
+            print(f"[INFO] fds de slot: slot0={fd0} slot1={fd1}", flush=True)
+
+            def foco_actual():
+                """Ultimo fd con [T006-FOCUS] enter=1 y sin leave posterior."""
+                with r.log_lock:
+                    lineas = r.log.splitlines()
+                fd = None
+                for line in lineas:
+                    if "[T006-FOCUS]" not in line:
+                        continue
+                    if "enter=1 fd=" in line:
+                        try:
+                            fd = int(line.split("enter=1 fd=")[1].split()[0])
+                        except Exception:
+                            pass
+                    elif "enter=0 " in line:
+                        fd = None
+                return fd
+
+            def paso_clip(geo, fd, tecla, etiqueta):
+                i = r.get_log_len()
+                clic_titulo(geo)
+                # Si el foco ya estaba en el slot objetivo, el click no genera
+                # un nuevo enter=1: esperarlo agotaba el timeout y la tecla se
+                # enviaba tarde. Verificamos el foco actual primero.
+                if foco_actual() != fd:
+                    ok, _ = r.wait_for_pattern(
+                        f"[T006-FOCUS] enter=1 fd={fd} ", start_idx=i, timeout=15)
+                    if not ok:
+                        print(f"[WARN] foco no confirmado fd={fd} ({etiqueta})", flush=True)
+                # La tecla debe dejar eco en el serial ([T006-KEY] o
+                # [T006-KEY-DROP]); si no aparece, reenviar hasta 3 veces.
+                for intento in range(3):
+                    ik = r.get_log_len()
+                    hmp(r, f"sendkey {tecla}")
+                    okk, _ = r.wait_for_pattern("[T006-KEY", start_idx=ik, timeout=3)
+                    if okk:
+                        break
+                    print(f"[WARN] tecla {tecla!r} sin eco [{intento+1}/3] ({etiqueta})",
+                          flush=True)
+                    time.sleep(0.5)
+                time.sleep(1.5)
+
+            paso_clip(geo0, fd0, "c", "copiar en slot 0")
+            paso_clip(geo1, fd1, "v", "pegar en slot 1")
+            paso_clip(geo1, fd1, "c", "copiar en slot 1")
+            paso_clip(geo0, fd0, "v", "pegar en slot 0")
             with r.log_lock:
                 t_clip = limpiar_ruido(r.log[idx:])
-            t_gtk_state = run_espera(r, "run /bin/cat /tmp/gtk4-studio-state", 20)
-            # Evidencia cruzada válida: GTK4 termina con el token de Qt6
-            # (un autopegado daría el token propio, no éste).
-            clip_ok = ("[WL-CLIPBOARD]" in t_clip
-                       and "clipboard=PORTIX-QT6-CLIP-2026" in t_gtk_state)
-            print(f"[INFO] clipboard cruzado gtk4_state={t_gtk_state.strip()!r}", flush=True)
 
-            # Resize: doble clic en la barra de título del slot 0.
+            # Resize: double-click on the title bar of slot 0. Both clicks
+            # must land inside the window manager's 600 ms double-click
+            # window, so the second click cannot afford a full click_wm
+            # recalibration (~2 s of PS/2 motion packets).
             x0, y0, w0, _ = geo0
             idx_r = r.get_log_len()
-            click_wm(r, x0 + min(80, w0 // 2), y0 + 14)
-            time.sleep(0.25)
-            click_wm(r, x0 + min(80, w0 // 2), y0 + 14)
+            double_click_wm(r, x0 + min(80, w0 // 2), y0 + 14)
             ok_r, _ = r.wait_for_pattern("[WM-RESIZE] slot=0", start_idx=idx_r, timeout=30)
             with r.log_lock:
                 t_r = limpiar_ruido(r.log[idx_r:])
@@ -420,6 +493,16 @@ def main() -> int:
             r.send_raw("\t")
             r.send_raw("q")
             r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
+
+            # State files are only readable once the WM session has returned
+            # to the console: typing `run cat ...` earlier fed the command
+            # text to the GUI as keystrokes and poisoned every later step.
+            t_gtk_state = run_espera(r, "run /bin/cat /tmp/gtk4-studio-state", 20)
+            # Evidencia cruzada válida: GTK4 termina con el token de Qt6
+            # (un autopegado daría el token propio, no éste).
+            clip_ok = ("[WL-CLIPBOARD]" in t_clip
+                       and "clipboard=PORTIX-QT6-CLIP-2026" in t_gtk_state)
+            print(f"[INFO] clipboard cruzado gtk4_state={t_gtk_state.strip()!r}", flush=True)
         v["5a_multiventana_dos_clientes"] = bool(slots_ok and snap_mw and geo0 and geo1)
         v["5b_clipboard_entre_procesos"] = bool(clip_ok)
         v["5c_resize_xdg_configure"] = bool(resize_ok)
@@ -442,9 +525,13 @@ def main() -> int:
             r.wait_for_pattern("[SDL2-STUDIO] evento=1", start_idx=idx_k, timeout=30)
             hmp(r, "sendkey q")
             time.sleep(1.5)
-            r.send_raw("\t")
-            r.send_raw("q")
-            r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
+        # La sesion del WM debe cerrarse SIEMPRE antes de teclear el cat de
+        # estado: si no, el comando cae dentro del GUI y envenena las fases
+        # siguientes (aun sin frame, el WM puede seguir vivo tras un crash
+        # del cliente o un timeout del patron).
+        r.send_raw("\t")
+        r.send_raw("q")
+        r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
         with r.log_lock:
             t_sdl = limpiar_ruido(r.log[idx:])
         t_sdl_state = run_espera(r, "run /bin/cat /tmp/sdl2-studio-state", 20)

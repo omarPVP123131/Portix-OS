@@ -6,6 +6,14 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
+**FAMILIA DE DEADLOCKS DE SALIDA CERRADA (16-11-2026): lost-wakeups, acuse TLB y servidor de staging.** La serie de congelaciones de `compilar_ecosistema.sh` (v7-v12: builds pesados con la CPU ociosa) queda descrita, corregida y verificada en sus cuatro variantes; el detalle completo en `docs/DEFECTO_EXIT_DEADLOCK_COW.md` (v5). Resumen: (1) variante T-049, el consumidor diferido del despertar no generaba SIGCHLD (`af3364e`); (2) `sys_waitpid` dejaba una ventana entre el escaneo y el bloqueo (`ef0d6bd`, reap atomico con `find_waitable_guardado`); (3) `epoll_wait` no interrumpia con senales y aparcaba sin `Blocked`, y un AP cuyo LAPIC dejaba de entregar ticks dejaba el bucle sin re-chequeo (`07d2764`: EINTR POSIX + `Blocked` + watchdog del BSP con kick por IPI y rearme del LAPIC); (4) el acuse del shootdown de TLB se contaba en un registro global (los acuses tardios valian por el siguiente disparo: TLB rancio, `fuword` obsoleto y pareja futex interbloqueada) y, tras corregirlo, el conjunto de espera incluia al propio AP emisor cuando la difusion es `ALL_EXCLUDING_SELF` (`e65f656`, `d32dd03`, `ea8f93d`, `d0dbe7f`). El chequeo final exige acuse de todas las CPUs salvo la emisora, con linea base unica y re-difusion por ronda. Verificacion: contadores en vivo por QMP con acuses de 70 us y cero perdidas; la sonda pasa el paso 2 (compilacion base) que mataba a las corridas anteriores. Corrige ademas el defecto pendiente `sin_acuse: 3` TLB y mitiga T-027 (el watchdog reanima APs con el temporizador parado).
+
+**Runner: servidor de paquetes con hilos y timeout (16-11-2026).** El servidor HTTP de staging era mono-hilo: una conexion muerta (un curl del invitado expirado) dejaba la escritura bloqueada y todas las descargas posteriores agotaban su plazo a 120 s. `ThreadingMixIn` con `daemon_threads` y timeout de 60 s en los servidores HTTP y HTTPS (`23547a2`).
+
+**Esquema de versionado y politica de releases (16-11-2026).** `docs/VERSIONADO.md`: `v1.0.0` apunta al estado certificado (MASTER-PASS 3860/3860/0 x2, commit `d32c4a1`); `v2.0.0` se etiqueta al cerrar el Hito 2 (sonda con pasos 0-8 y re-certificacion 3860). El repositorio publica solo codigo; las imagenes del sistema se generan con el flujo de build y se adjuntan como assets de las releases de GitHub.
+
+**Documentacion revisada y sin emojis (16-11-2026).** Simbolos decorativos sustituidos por texto en todos los documentos; README rehecho en tono formal con la demostracion en vivo de capacidades (GNU bash, gcc, TinyCC, Java, pkg, red) y su evidencia en `docs/evidencias/demo/`.
+
 **T-024 INSTRUMENTADO (12-11-2026): los silencios de serie son trabajo del invitado.**
 
 Un vigilante nuevo muestrea cinco canales (bytes, pipe, pila del lector, QMP y reloj) **durante**
@@ -602,8 +610,8 @@ Las entradas desde **v1.0.0 y anteriores** se conservan sin modificar, como pidi
 ### Añadido
 - **Entorno de Escritorio Flotante Moderno (WindowManager)**:
   - Eliminación completa de la antigua interfaz estática por pestañas.
-  - Gestor de ventanas con Z-order dinámico, arrastre libre por coordenadas `(x, y)` y decoraciones nativas (`—`, `□`, `✕`).
-  - Barra de tareas inferior (Dock) con botón de inicio estilizado `[❖ PORTIX]`, pestañas de ventanas activas con indicador cian y bandeja del sistema (Systray con Ethernet, RAM y Reloj).
+  - Gestor de ventanas con Z-order dinámico, arrastre libre por coordenadas `(x, y)` y decoraciones nativas (`—`, `□`, `X`).
+  - Barra de tareas inferior (Dock) con botón de inicio estilizado `[- PORTIX]`, pestañas de ventanas activas con indicador cian y bandeja del sistema (Systray con Ethernet, RAM y Reloj).
   - Menú de inicio flotante de 400px con tarjeta de perfil de usuario (`root`), accesos directos y acciones de energía.
   - Atajo de teclado `Tab` para conmutar foco entre ventanas (Alt+Tab).
   - Explorador de archivos dinámico interactuando con el Editor de Texto.

@@ -1,4 +1,4 @@
-# 🛠️ Guía Oficial del SDK para Desarrolladores — Portix OS v4.0 'Cosmos'
+#  Guía Oficial del SDK para Desarrolladores — Portix OS v4.0 'Cosmos'
 
 > **Fecha de Publicación**: Septiembre de 2026  
 > **Versión del SDK**: Portix SDK v4.0  
@@ -7,7 +7,7 @@
 
 ---
 
-## 📑 Índice de Contenidos
+##  Índice de Contenidos
 
 1. [Introducción y Filosofía del SDK](#1-introducción-y-filosofía-del-sdk)
 2. [Estructura de un Proyecto Nativo](#2-estructura-de-un-proyecto-nativo)

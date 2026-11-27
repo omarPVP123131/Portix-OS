@@ -1543,6 +1543,12 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                         for w in wins.iter_mut() { w.active = false; }
                         wins[wi].active = true;
                         slot_pass_pending[slot] = true;
+                        // Always announce the geometry when a slot maps its
+                        // first frame: a surface whose size equals the slot's
+                        // default (254x282) would otherwise never be reported
+                        // (the size-change branch above stays silent) and the
+                        // test harness could not see the window at all.
+                        println!("[WM-SLOT] slot={} ventana={} x={} y={} w={} h={}", slot, wins[wi].id, wins[wi].x, wins[wi].y, wins[wi].width, wins[wi].height);
                     }
                     needs_redraw = true;
                 }
@@ -1687,7 +1693,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 wins[wi].z = z_counter;
                 needs_redraw = true;
             }
-            if lclick { println!("[WM-CLICK] x={} y={} ws={}", mx, my, current_workspace); }
+            if lclick { println!("[WM-CLICK] x={} y={} ws={} consumido={}", mx, my, current_workspace, wayland_consumed); }
             // Boton derecho: informa la posicion real del puntero (sin accion en el escritorio).
             let rbtn = mouse.buttons & 0x02 != 0;
             if rbtn && !prev_rbtn { println!("[WM-POINTER] x={} y={}", mx, my); }
@@ -1842,10 +1848,15 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 let lclick = lclick && top_hit == Some(w_idx);
 
                 if lclick {
+                    println!("[WM-DBG] clic w_idx={} id={} close={} px={} py={} top_hit={:?}",
+                             w_idx, win.id, win.contains_close(mx, my), mx, my, top_hit);
                     if win.contains_close(mx, my) {
                         if (11..=14).contains(&win.id) {
                             if let Some(server) = wayland.as_mut() {
-                                let _ = server.request_close_slot(win.id - 11);
+                                match server.request_close_slot(win.id - 11) {
+                                    Ok(sent) => println!("[WM-DBG] request_close_slot({}) -> {}", win.id - 11, sent),
+                                    Err(e) => println!("[WM-DBG] request_close_slot({}) rc={}", win.id - 11, e),
+                                }
                             }
                         }
                         win.visible = false;

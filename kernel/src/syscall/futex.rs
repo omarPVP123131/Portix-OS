@@ -255,7 +255,19 @@ fn poner_listo(pid: u64, forzar: bool) {
         for p in &guard.processes {
             let ptr = p.as_ptr() as *mut process::Process;
             unsafe {
-                if (*ptr).pid == pid && (forzar || (*ptr).state == ProcessState::Blocked) && (*ptr).state != ProcessState::Dead {
+                // Never touch a Running process (T-015/28 orphan factory): a
+                // force-wake used to flip a process that was still executing to
+                // Ready, carrying the last tick's kernel_rsp snapshot. Once the
+                // stack region of that snapshot was reused (argv staging of a
+                // later syscall), the next claim "resumed" it into unrelated
+                // data and the CPU lost the process (Running + claimed, no CPU
+                // executing it). `forzar` bypasses the Blocked check for
+                // stopped/waiters, never the Running one.
+                if (*ptr).pid == pid
+                    && (*ptr).state != ProcessState::Dead
+                    && (*ptr).state != ProcessState::Running
+                    && (forzar || (*ptr).state == ProcessState::Blocked)
+                {
                     (*ptr).state = ProcessState::Ready;
                     (*ptr).sleep_until = 0;
                 }

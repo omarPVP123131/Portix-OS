@@ -180,6 +180,31 @@ pub unsafe fn current_raw() -> *mut Process {
     core::ptr::null_mut()
 }
 
+/// [T-015/28 huérfanos] Identidad actual ESTRICTA: sólo el lookup por `pid`,
+/// sin el fallback "primer proceso Running" de `current_raw`. Ese fallback está
+/// pensado para la ventana de publicación, pero en el planificador hace daño:
+/// cuando el lookup falla (CPU ociosa con `pid==0`, o pid reciclado) devuelve
+/// un proceso AJENO y `schedule_tick` le guarda un `kernel_rsp` foráneo (se vio
+/// como texto de argv en la pila de ninja(92)), lo des-promueve a `Ready` sin
+/// liberar su `en_cpu`, y `liberar_contexto_saliente` saltaba la liberación
+/// (`p == current_raw()`): proceso `Ready` reclamado por una CPU que no lo
+/// ejecuta — huérfano permanente. Sólo se usa en los puntos de daño
+/// (`schedule_tick`, `switch_away`, `liberar_contexto_saliente`); el resto de
+/// llamadores conservan `current_raw` con su fallback de publicación.
+pub unsafe fn current_estricto() -> *mut Process {
+    let pid = crate::arch::percpu::pid_actual();
+    if pid != 0 {
+        let tabla = &*PROCESS_TABLE.as_mut_ptr();
+        for p in &tabla.processes {
+            let ptr = p.as_ptr() as *mut Process;
+            if (*ptr).pid == pid && (*ptr).state != ProcessState::Dead {
+                return ptr;
+            }
+        }
+    }
+    core::ptr::null_mut()
+}
+
 pub unsafe fn pick_next_ready() -> *mut Process {
     let guard = match PROCESS_TABLE.try_lock() {
         Some(g) => g,
@@ -488,7 +513,16 @@ pub extern "C" fn liberar_contexto_saliente() {
     let p = pc.saliente.swap(0, core::sync::atomic::Ordering::SeqCst) as *mut Process;
     if p.is_null() { return; }
     unsafe {
-        if (*p).en_cpu == crate::arch::percpu::indice_actual() as u8 && p != current_raw() {
+        // [T-015/28 huérfanos] "¿Sigo siendo el proceso de esta CPU?" por el
+        // REGISTRO de pid, no por `current_raw()`: con el fallback de éste, una
+        // CPU ociosa (`pid==0`) creía estar ejecutando a `p` (el primer
+        // `Running` de la tabla) y saltaba la liberación: `p` quedaba reclamado
+        // (`en_cpu`) sin CPU que lo ejecutara. Sólo se salta la liberación si el
+        // pid de esta CPU sigue nombrando a `p` (conmutación abortada, caso
+        // legítimo).
+        if (*p).en_cpu == crate::arch::percpu::indice_actual() as u8
+            && crate::arch::percpu::pid_actual() != (*p).pid
+        {
             (*p).en_cpu = crate::process::types::SIN_CPU;
         }
     }
@@ -542,11 +576,19 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         return 0; // Skip if not from user mode
     }
     unsafe {
-        let cur = current_raw();
+        // [T-015/28 huérfanos] Identidad estricta: con el fallback de
+        // `current_raw`, una CPU sin proceso (pid==0) atribuía este tick al
+        // primer `Running` de la tabla: le guardaba un `kernel_rsp` foráneo y lo
+        // des-promovía sin liberar su `en_cpu` (huérfano Ready+reclamado).
+        let cur = current_estricto();
         if cur.is_null() {
             return 0;
         }
-        (*cur).kernel_rsp = current_rsp;
+        // NOTE: cur.kernel_rsp is saved further below, only on the switching
+        // path. Saving it on every tick left a stale frame pointer whenever
+        // the process continued running (that stack region is then reused by
+        // later syscalls) and a later claim could "resume" into unrelated
+        // data (T-015/28 orphan factory).
         (*cur).ticks_used += 1;
         if saved_cs == user_cs {
             (*cur).utime += 1;
@@ -583,6 +625,10 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         if (*cur).state == ProcessState::Running {
             (*cur).state = ProcessState::Ready;
         }
+        // Save the outgoing context NOW that this CPU really abandons it (the
+        // remaining epilogue plus the stub's `mov rsp`): a fresh live frame,
+        // deep or at the syscall entry, never a stale snapshot.
+        (*cur).kernel_rsp = current_rsp;
         // [E3d] Esta CPU abandona el contexto de `cur` (quedan sólo el epílogo
         // de esta función y el `mov rsp` del stub): otra CPU ya puede tomarlo.
         diferir_liberacion(cur);

@@ -17,6 +17,28 @@ descrito en «Comportamiento observado que NO se certifica como corregido» de
 dicho informe: la intermitencia de `/bin/dbg` bajo carga, sin causa raíz
 identificada.
 
+**Lote de cierre del Hito 2 (16-11-2026): causa raíz de la familia de
+intermitencias multi-CPU.** El DEFECTO-24 (acuses de shootdown de TLB
+contados en un registro global: los acuses tardios valían por el disparo
+siguiente, dejando TLB rancio en alguna CPU) es la causa raíz probable de la
+familia de síntomas intermitentes registrada abajo, todos ellos «algo que
+debería estar presente/escribible no lo estaba en una CPU»:
+
+| Síntoma registrado | Ticket | Encaje con TLB rancio |
+|---|---|---|
+| SIGSEGV de escritura en la pila de un hilo recién creada (`push rbp`) | T-027 | la CPU seguía con la PTE vieja (PROT_NONE/perezosa) |
+| Captación espuria `CR2 == RIP` sobre texto recién materializado | defecto 26 (T-027) | ídem sobre PTE de texto |
+| `posix_spawn: Bad address` (EFAULT) de la glibc 2.41 | abierto | lectura de usuario con traducción vieja |
+| `/bin/dbg` intermitente bajo carga | T-048 | familia multi-CPU bajo carga |
+
+Corregido en `d0dbe7f` (conjunto de espera = CPUs online menos el emisor,
+contadores por CPU) con verificación en vivo: ENVIADOS = ACUSES, SIN_ACUSE = 0
+en las corridas de la sonda Fase C. **Lo que NO se declara cerrado por esto:**
+ninguno de esos síntomas se reprodujo después del arreglo (siguen sin
+reproducirse), así que el cierre de cada uno exige su propio ejercicio (para
+T-027: 10 pasadas seguidas de la sonda Java en verde). La causa raíz queda
+documentada y los tickets actualizados en sus entradas.
+
 **Archivo de evidencias (7-11-2026):** por solicitud, se retiraron los artefactos sueltos de todos los tickets salvo T-032. De T-032 solo queda `docs/evidencias/t032/evidencia-t032-codigo-logs.tar.gz`, con código y logs comprimidos; se eliminaron imágenes, datos y documentos de evidencia. Las rutas históricas de otros tickets pueden ya no existir.
 
 ---
@@ -812,7 +834,7 @@ testigo de la suite 73a sigue sin reproducirse y así queda escrito. Ver `T024_T
   19. Medida E3c "algún hijo terminó en la CPU 1" miraba sólo el `getcpu` final del hijo: con `smp on` el hijo
       migra al BSP al final y la prueba fallaba con aceleración real 1,55 (87a-prev). `/bin/paralelo` muestrea
       `getcpu` 64 veces en el bucle y publica `cpus_vistas=0x..`; el runner exige el bit 1 en la unión (T-011).
-  - **E3d CERRADA (b198, build 70)**: suites 87a y 87b con `PORTIX_SMP_ON=1` **3769/3769 consecutivas** (0 ✗,
+  - **E3d CERRADA (b198, build 70)**: suites 87a y 87b con `PORTIX_SMP_ON=1` **3769/3769 consecutivas** (0 X,
     0 `[EXCEPTION-K]`, 0 `[DOBLE]`, 0 `[VOLCADO-SMP]` en los dos logs serie) + recert 121 MASTER-PASS. Medido en
     la 87b: `tlb_shootdowns: 1645429 acuses: 1645424 sin_acuse: 5` (3 ppm, abierto menor); 0 `[EFAULT]` (el
     `posix_spawn: Bad address` no reapareció en 2 suites; sigue armada la traza). Quedan abiertos menores:
@@ -1237,6 +1259,21 @@ macOS (Mach-O/Cocoa), módulos `.ko` de Linux, systemd como PID 1, Docker
   `sonda_pila_t027.py 200 --firmware bios` pasó en 1,7 s, cuatro marcas de progreso, cero SIGSEGV y ninguna
   escritura perdida. La hipótesis de pila permanece sin reproducir; T-027 sigue abierto. No se repitieron las
   sondas previas T-046 ni la suite completa.
+
+#### T-027 · causa raíz de la familia: acuses de TLB perdidos (16-11-2026)
+
+El DEFECTO-24 v4 (`d0dbe7f`, `docs/DEFECTO-24-CORRECCION-MEMORIA.md`) es la
+causa raíz probable de este síntoma y de sus parientes (tabla del bloque de
+cierre del Hito 2 en la cabecera): un acuse tardío del shootdown de TLB valía
+por el disparo siguiente, y alguna CPU podía quedarse con la traducción vieja
+de una pila que acababa de pasar a escribible — exactamente el `push rbp` de
+este ticket. El chequeo actual exige acuse de cada CPU online por disparo
+(contadores por CPU), verificado en vivo: ENVIADOS = ACUSES, SIN_ACUSE = 0.
+
+**Criterio de cierre (sin cambios):** 10 pasadas seguidas de la sonda Java en
+verde sobre un build con el arreglo. Mientras tanto, estado = causa raíz
+identificada y corregida en la familia, síntoma sin reproducir desde entonces,
+cierre pendiente del ejercicio.
 
 #### T-027 · cacería dirigida: el cerrojo contenía una IPI de 210 µs (12-11-2026)
 

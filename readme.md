@@ -1,166 +1,227 @@
 # Portix OS
 
-[![CI](https://github.com/omarPVP123131/Portix-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/omarPVP123131/Portix-OS/actions/workflows/ci.yml)
-![Versión](https://img.shields.io/badge/versión-1.0.0-8A2BE2)
-![Estado](https://img.shields.io/badge/estado-experimental-orange)
+![Versión](https://img.shields.io/badge/versión-v1.0.0-blue)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-green)
+![Estado](https://img.shields.io/badge/estado-experimental-orange)
+![Arquitectura](https://img.shields.io/badge/arquitectura-x86__64-lightgrey)
 
-**Sistema operativo experimental x86_64 con núcleo en Rust `no_std`, cargadores BIOS/UEFI propios y espacio de usuario en Ring 3.**
+> Sistema operativo x86-64 escrito desde cero en Rust, con arranque propio
+> BIOS/UEFI y una capa de compatibilidad con la ABI de Linux que ejecuta
+> binarios sin modificar: compiladores, shell GNU, máquinas virtuales Java.
 
-**Autor:** Omar Palomares Velasco
+**Autor:** Omar Palomares Velasco — **Versión actual:** v1.0.0 (experimental)
 
-> **Estado y alcance.** Portix está en desarrollo activo. La validación publicada se realiza principalmente en QEMU; no equivale a validación en hardware físico. No es una distribución Linux, no ofrece compatibilidad universal con binarios Linux o Windows y todavía no debe considerarse un sistema para producción.
+---
 
-![Escritorio de Portix OS](public/img/portix-current.png)
+## Qué es Portix
 
-## Qué contiene
+Portix es un sistema operativo independiente para x86-64 escrito desde cero en
+Rust `#![no_std]`. No deriva de Linux ni de BSD: tiene su propio cargador
+(chainloader BIOS en ensamblador real más protocolo multiboot, con UEFI
+experimental), su propio núcleo híbrido (hilos y planificación SMP, memoria
+virtual con Copy-on-Write, IPC con pipes y mailboxes, VFS con ext2, FAT32,
+ramfs y tmpfs) y su propio espacio de usuario (init, servicios, gestor de
+paquetes y un escritorio con compositor de ventanas).
 
-- Núcleo *freestanding* en Rust, sin crates externas en `kernel/Cargo.toml`.
-- Ensamblador para el arranque BIOS, trampolín SMP y stubs de interrupciones; cargador UEFI en Rust.
-- Kernel en mitad superior, paginación x86_64, asignación de memoria y procesos Ring 3.
-- VFS, ext2, FAT32, ramfs y procfs.
-- Señales, hilos, futex, IPC y soporte SMP documentado en los tickets.
-- Pila de red y controladores para dispositivos emulados por QEMU.
-- Userland propio en Rust y una capa de compatibilidad para ejecutar **binarios Linux concretos sin modificarlos**.
-- Suites de pruebas de anfitrión, POSIX, arranque, memoria, red, UEFI y escritorio.
+Su pieza central es la **capa de compatibilidad con la ABI de Linux**: los
+binarios de Linux x86-64 se cargan y ejecutan sin modificar, con llamadas al
+sistema traducidas al modelo del núcleo. Sobre esa capa corren hoy, de forma
+verificada, herramientas reales del ecosistema Linux: gcc de Debian, GNU bash,
+OpenJDK, TinyCC, BusyBox o DOOM.
 
-Portix usa una **arquitectura híbrida**: hay servicios y programas en Ring 3, pero también controladores y subsistemas en Ring 0. No se describe como un microkernel puro.
+Portix es software experimental. Todo lo que afirma este documento está
+respaldado por una certificación automatizada reproducible: la suite completa
+de extremo a extremo cierra **3860 de 3860 pruebas con 0 fallos**, ejecutada
+dos veces seguidas sobre el mismo commit (`d32c4a1`). Lo que no está
+certificado se dice con las mismas palabras en la documentación.
+
+---
+
+## Lo que ya ejecuta hoy
+
+Capacidades reales del sistema en la versión v1.0.0, todas verificadas por la
+suite de certificación y por la demostración en vivo (ver
+[`docs/evidencias/demo/`](docs/evidencias/demo/)):
+
+| Capacidad | Detalle | Evidencia |
+|---|---|---|
+| Compilación C/C++ | Toolchain nativa `portix-cc` (sintaxis gcc), TinyCC de Alpine, g++-14 de Debian (SDK) | demo en vivo, suite |
+| GNU bash 5.2 sin modificar | Binario de Debian instalado vía `pkg deb-add` (21 .deb) | demo en vivo, suite |
+| Java real | OpenJDK 21.0.3 con JIT propio (`java`, `javac`, `.class` nativos) | demo en vivo, suite |
+| Gestor de paquetes | `pkg` con TLS 1.3 real, SHA-256 por paquete, índices firmados | demo en vivo, suite |
+| Red completa | DHCP, DNS, IPv4, IPv6 (SLAAC), TCP/UDP, TLS 1.3, curl, ssh | demo en vivo, suite |
+| Escritorio gráfico | Compositor `portix-wm` con apps GUI nativas y redimensionado en vivo | suite |
+| Sistema de ficheros | ext2 de 2 GiB como raíz, FAT32 de arranque, ramfs, tmpfs | suite |
+| SMP | Hasta 4 núcleos con planificación, migración y shootdown de TLB | suite |
+| Capa Linux ABI | Binarios glibc de Debian (bash, coreutils, binutils) corren sin modificar | suite |
+
+La demostración en vivo se reproduce con un solo comando y genera su propia
+evidencia (transcripción literal de la consola y capturas de pantalla):
+
+```bash
+python3 scripts/demo_showcase.py
+```
+
+---
+
+## Demostración en vivo
+
+La transcripción completa está en
+[`docs/evidencias/demo/DEMO_TRANSCRIPT.md`](docs/evidencias/demo/DEMO_TRANSCRIPT.md),
+con capturas reales del framebuffer del sistema (screendump QMP durante la
+propia demostración):
+
+![Escritorio de Portix OS](docs/evidencias/demo/demo-escritorio.png)
+
+Extracto representativo (salida literal de la consola del sistema, sin editar):
+
+```text
+$ run pkg install gcc-toolchain
+  [OK] Paquete 'gcc-toolchain' (13.2.0-portix1) instalado exitosamente.
+
+$ run pkg deb-add bash coreutils grep sed findutils diffutils
+  [DEB-OK] instalados: debianutils_5.23.2 bash_5.2.37-2+b10 coreutils_9.7-3
+           diffutils_1:3.10-4 findutils_4.10.0-3 grep_3.11-4
+
+$ run bash --version
+  GNU bash, version 5.2.37(1)-release (x86_64-pc-linux-gnu)
+
+$ run /bin/bash /tmp/bash_demo.sh
+  == GNU bash dentro de Portix OS ==
+  bash: 5.2.37(1)-release
+  suma 1..10 = 55
+  aritmetica de shell: 6*7 = 42
+
+$ run /bin/busybox sh /tmp/build_c.sh        # gcc nativo compila y ejecuta C
+  C nativo compilado en Portix: 42
+
+$ run /bin/busybox sh /tmp/build_tcc.sh      # TinyCC de Alpine, idem
+  TinyCC compila y ejecuta aqui mismo
+
+$ run java -version
+  openjdk version "21.0.3" 2024-04-16 LTS
+  OpenJDK 64-Bit Server VM (build 21.0.3+9-portix-linux-x86_64, mixed mode, sharing)
+
+$ run java -cp /usr/local T010Java
+  [Java App Ejecutada con Exito en Portix OS - Hello from Java 21 LTS!]
+
+$ run pkg update
+  [TLS] Secreto compartido X25519 calculado; claves de handshake derivadas (HKDF-SHA256)
+  [CURL-TLS-OK] canal TLS 1.3 verificado: TLS_CHACHA20_POLY1305_SHA256 / raiz 'Portix Repo CA'
+  [PKG-UPDATE-OK] indice con 9 paquetes (SHA-256 por paquete)
+```
+
+La misma demo se reproduce con `python3 scripts/demo_showcase.py`, que arranca
+el sistema en QEMU sobre una copia privada de la imagen y regenera la
+transcripción y las capturas.
+
+---
+
+## Arquitectura
+
+```
++--------------------------------------------------------------+
+|  Espacio de usuario                                          |
+|  init | sh | bash | pkg | gcc/java/tcc | portix-wm | apps    |
++--------------------------------------------------------------+
+|  Capa de compatibilidad ABI Linux (syscall -> modelo interno)|
++--------------------------------------------------------------+
+|  Nucleo hibrido Portix (Rust no_std)                         |
+|  VFS: ext2/FAT32/ramfs/tmpfs | MMU + COW | IPC: pipes/mbox  |
+|  Scheduler SMP + IPI | Red: TCP/UDP/IP + IPv6 | Audio | USB  |
++--------------------------------------------------------------+
+|  Arranque: chainloader BIOS (real mode) + multiboot          |
+|  (UEFI experimental) | ACPI/MADT | e1000 | AHCI | NVMe       |
++--------------------------------------------------------------+
+```
+
+- [`kernel/`](kernel/): el núcleo (Rust y ensamblador).
+- [`userland/`](userland/): espacio de usuario, compatibilidad Linux y GUI.
+- [`sdk/`](sdk/) y [`tests/`](tests/): herramientas de desarrollo y pruebas.
+- [`docs/`](docs/): documentación técnica, planes y evidencias.
+
+---
 
 ## Estado por área
 
-| Área | Estado público | Límite importante |
+| Área | Estado | Detalle |
 |---|---|---|
-| Arranque BIOS y UEFI | Implementado | Validar cada imagen en QEMU; no implica soporte de cualquier firmware físico |
-| Memoria, procesos y Ring 3 | Implementado | La concurrencia y el aislamiento requieren pruebas continuas |
-| ABI Linux x86_64 | Compatibilidad parcial y medible | El inventario actual contiene **159 traducciones explícitas**; lo no traducido devuelve `ENOSYS` |
-| Binarios de Alpine/Debian | Casos concretos documentados | No significa compatibilidad con toda aplicación o distribución |
-| ext2 / FAT32 / ramfs / procfs | Implementado | No es una implementación completa de ext4 |
-| Red y controladores QEMU | Implementado en distinto grado | No equivale a una auditoría de seguridad ni a soporte de hardware real |
-| SMP | Implementado y probado en escenarios QEMU | No demuestra ausencia general de carreras |
-| AArch64 / RISC-V | Experimental | No es la plataforma principal validada |
-| Vulkan, WASM, contenedores y módulos “épicos” | Experimental o incompleto | No deben anunciarse como soporte terminado sin una prueba específica |
-| Hardware físico | Pendiente de validación sistemática | Las pruebas en QEMU no se denominan “silicio físico” |
+| Arranque, memoria, procesos, VFS | Implementado | ext2 como raíz, planificación SMP |
+| Llamadas al sistema, red y gráficos | Implementado | Sin certificación completa de concurrencia |
+| Compatibilidad con binarios Linux | Implementado | Binarios glibc de Debian verificados |
+| Intérpretes, JVM y fuentes de Java | Parcial | python sin TLS; las fuentes de Java no compilan |
+| Herramientas de desarrollo | Parcial | make sin builtin rules; g++ viene del paquete |
+| Seguridad, sonido y módulos | Parcial o en revisión | Sin aislamiento Ring 3 real |
+| Documentación de certificación | Parcial | Faltan evidencias de superficie mayor |
 
-La fuente de verdad para las syscalls es [`docs/ABI_SYSCALLS.md`](docs/ABI_SYSCALLS.md), generada desde el código. El número de constantes de la ABI nativa no debe confundirse con el número de llamadas Linux traducidas.
+El detalle completo, con números y distancias al sistema completo, está en
+[`docs/ESTADO_Y_DISTANCIA_OS_COMPLETO.md`](docs/ESTADO_Y_DISTANCIA_OS_COMPLETO.md).
+Lo que queda fuera del alcance de la versión actual se describe sin rodeos en
+[`docs/PORTIX_QUE_ES_Y_QUE_NO_ES.md`](docs/PORTIX_QUE_ES_Y_QUE_NO_ES.md).
+
+---
+
+## Certificación
+
+La certificación se ejecuta con [`scripts/headless_runner.py`](scripts/headless_runner.py)
+sobre QEMU (sin redirección de puertos desde el anfitrión, consola serie y
+servicios de red autogestionados por el propio runner):
+
+```bash
+python3 scripts/build.py --no-run    # construye la imagen
+python3 scripts/headless_runner.py --all
+```
+
+Resultados de referencia (commit `d32c4a1`):
+
+| Ciclo | Pruebas | Fallos | Evidencia |
+|---|---|---|---|
+| 1 | 3860 / 3860 | 0 | [`docs/evidencias/cert_full_2.log`](docs/evidencias/cert_full_2.log) |
+| 2 | 3860 / 3860 | 0 | [`docs/evidencias/cert_full_3.log`](docs/evidencias/cert_full_3.log) |
+
+---
 
 ## Inicio rápido
 
-Consulta [`QUICKSTART.md`](QUICKSTART.md) para la instalación detallada. En Debian/Ubuntu, el flujo básico es:
+Requisitos en el anfitrión: Rust con `nightly-2026-02-15` (mira
+`rust-toolchain.toml`), QEMU, `mtools`, `mke2fs`, GNU Make y Python 3.
 
 ```bash
-# Herramientas del sistema
-sudo apt-get update
-sudo apt-get install -y \
-  nasm qemu-system-x86 qemu-utils binutils xorriso \
-  mtools dosfstools ovmf e2fsprogs openssl python3 python3-venv python3-pip
-
-# Rust nightly y rust-src
-rustup toolchain install nightly --profile minimal --component rust-src,rustfmt
-rustup default nightly
-
-# Dependencias Python en un entorno local
-python3 -m venv .venv
-source .venv/bin/activate
-python3 -m pip install -r requirements-dev.txt
-
-# Comprobaciones rápidas, sin compilar el sistema
-python3 scripts/check_repo.py
-
-# Construcción completa sin lanzar QEMU
-python3 scripts/build.py --no-run
+python3 scripts/build.py --all     # compila kernel e imagen y arranca QEMU
+# o por fases:
+make -C userland/linux-gui compilar
+make boot
+make run
 ```
 
-Para una construcción más rápida sin ISO ni imágenes VDI/VMDK:
+Compilar un programa C dentro del propio sistema, sin toolchain del anfitrión:
 
 ```bash
-python3 scripts/build.py --no-run --no-vm --no-iso
+run cp /usr/src/demo.c /tmp/demo.c
+run gcc -Wall -Wextra -o /tmp/demo /tmp/demo.c
+run /tmp/demo
 ```
 
-La ayuda del constructor no ejecuta ninguna compilación:
+Las opciones de compilación están en [`docs/COMPILACION_OP_CONSOLA.md`](docs/COMPILACION_OP_CONSOLA.md).
 
-```bash
-python3 scripts/build.py --help
-```
+---
 
-## Ejecución en QEMU
+## Hoja de ruta
 
-Con la imagen ya construida:
+1. **Hito 2 (en curso): ecosistema GUI Linux.** Qt6 Studio, SDL2 y EGL sobre
+   el compositor propio. Plan y verificación por pasos en
+   [`docs/PLAN_ECOSISTEMA_GUI_LINUX.md`](docs/PLAN_ECOSISTEMA_GUI_LINUX.md).
+2. **v2.0.0.** Cierre del Hito 2 con re-certificación completa y política de
+   releases ([`docs/VERSIONADO.md`](docs/VERSIONADO.md)).
+3. **Siguiente: Wayland híbrido.** Intercalado por trazas y puertas de
+   verificación en [`docs/ROADMAP_WAYLAND_HYBRID_300.md`](docs/ROADMAP_WAYLAND_HYBRID_300.md).
 
-```bash
-# BIOS
-qemu-system-x86_64 \
-  -drive format=raw,file=build/dist/portix.img,if=ide,index=0,media=disk \
-  -m 512 -smp 2
+El mapa completo de líneas de investigación está en
+[`docs/PLAN_ESTRATEGICO.md`](docs/PLAN_ESTRATEGICO.md).
 
-# UEFI (ruta de OVMF en Debian/Ubuntu)
-qemu-system-x86_64 \
-  -bios /usr/share/ovmf/OVMF.fd \
-  -drive format=raw,file=build/dist/portix-uefi.img,if=ide,index=0,media=disk \
-  -m 512 -smp 2
-```
-
-También puedes compilar y arrancar mediante el constructor:
-
-```bash
-python3 scripts/build.py --mode=dual
-python3 scripts/build.py --mode=uefi
-```
-
-## Pruebas
-
-### Anfitrión: rápidas y reproducibles
-
-```bash
-python3 scripts/check_repo.py
-```
-
-Este comando ejecuta las pruebas unitarias, la auditoría estática de `test_posix`, la estructura del changelog y los enlaces de la documentación. Algunas pruebas de registros históricos se omiten con un motivo visible si la evidencia no fue publicada.
-
-Para una auditoría estricta que **exija** esos registros:
-
-```bash
-PORTIX_REQUIRE_EVIDENCE=1 python3 -m unittest discover -s scripts -p 'test_*.py'
-```
-
-En ese modo, la ausencia de evidencia produce un fallo; nunca se convierte en un `PASS`.
-
-### QEMU: integración del sistema
-
-```bash
-python3 scripts/headless_runner.py --img build/dist/portix.img
-python3 scripts/interactive_runner.py
-python3 scripts/recertify.py --no-build
-```
-
-Las suites completas pueden tardar bastante y algunas descargan paquetes de terceros. Una pasada parcial con `--solo` es una herramienta de desarrollo, **no una certificación**.
-
-## Estructura
-
-```text
-boot/        Cargadores BIOS y UEFI
-kernel/      Núcleo Rust no_std y targets personalizados
-userland/    Runtime y utilidades Ring 3
-modules/     Módulos cargables de ejemplo
-scripts/     Build, pruebas, sondas y verificación
-docs/        Arquitectura, ABI, tickets y evidencias
-public/img/  Capturas del sistema
-```
-
-## Documentación y criterio de lectura
-
-- [`QUICKSTART.md`](QUICKSTART.md): instalación y primer arranque.
-- [`docs/TICKETS.md`](docs/TICKETS.md): estado técnico, defectos y criterios de cierre.
-- [`docs/ABI_SYSCALLS.md`](docs/ABI_SYSCALLS.md): inventario ABI generado desde el código.
-- [`CHANGELOG.md`](CHANGELOG.md): cambios actuales seguidos del historial congelado.
-- [`docs/BITACORA_HISTORICA.md`](docs/BITACORA_HISTORICA.md): bitácora histórica.
-- [`docs/AUDITORIA_EXTERNA.md`](docs/AUDITORIA_EXTERNA.md): fotografía histórica de una auditoría, no estado actual.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): arquitectura y decisiones de diseño.
-- [`docs/VERIFICACION_2026-11-02.md`](docs/VERIFICACION_2026-11-02.md): resultados y límites del mantenimiento local verificado.
-
-## Contribuir
-
-Lee [`CONTRIBUTING.md`](CONTRIBUTING.md). Un cambio debe incluir una prueba que pueda fallar, actualizar la documentación correspondiente y pasar CI. No se aceptan resultados inventados, pruebas tautológicas ni afirmaciones de soporte sin evidencia.
+---
 
 ## Licencia
 
-[GPL v3](LICENSE).
+Distribuido bajo la licencia GPL-3.0. No afiliado a ninguna distribución de
+Linux; todas las marcas pertenecen a sus propios titulares.

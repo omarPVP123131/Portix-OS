@@ -153,7 +153,9 @@ impl<'a> Args<'a> {
     }
     fn string(&mut self) -> Option<String> {
         let len = self.u32()? as usize;
-        if len == 0 { return Some(String::new()); }
+        // Wire format: length includes the trailing NUL. 0 = empty string and
+        // 0xFFFFFFFF is the NULL sentinel (wl arguments flagged allow-null).
+        if len == 0 || len == 0xFFFF_FFFF { return Some(String::new()); }
         if self.pos + len > self.data.len() { return None; }
         let raw = &self.data[self.pos..self.pos + len];
         let text = String::from_utf8_lossy(&raw[..len - 1]).into_owned();
@@ -548,6 +550,18 @@ impl Client {
         self.surfaces.iter().position(|s| s.id == id)
     }
 
+    /// Complete a skipped frame: release the replaced buffer if any, exactly
+    /// like the tail of `render`, so buffer pools never stall.
+    fn solo_liberar(&self, previous: Option<u32>, buffer_id: u32) -> Option<Vec<u8>> {
+        let mut out = Vec::new();
+        if let Some(prev) = previous {
+            if prev != buffer_id && self.kind(prev).is_some() {
+                header(&mut out, prev, 0, 8); // wl_buffer.release
+            }
+        }
+        Some(out)
+    }
+
     fn configure(&mut self, surface_id: u32) -> Option<Vec<u8>> {
         let i = self.surface_index(surface_id)?;
         let (xdg, toplevel) = {
@@ -575,15 +589,34 @@ impl Client {
         let (buffer_id, previous_buffer, callbacks, title, app_id, opaque_region) = {
             let i = self.surface_index(surface_id)?;
             let s = &mut self.surfaces[i];
-            if !s.configured { return None; }
+            // State-only commits (before the first configure, or with no buffer
+            // attached or pending) are legal Wayland traffic — GTK4 emits one
+            // on every internal state change. Complete their frame callbacks
+            // and keep the connection; treating them as parse errors (None)
+            // tore the client down with -22.
+            if !s.configured || (s.attached_buffer.is_none() && s.pending_buffer.is_none()) {
+                let cbs = core::mem::take(&mut s.callbacks);
+                let now = monotonic_ms();
+                let mut out = Vec::new();
+                for cb in cbs { callback_done(&mut out, cb, now); self.remove(cb); }
+                return Some(out);
+            }
             let previous = s.attached_buffer;
             if s.pending_buffer.is_some() { s.attached_buffer = s.pending_buffer.take(); }
-            let attached = s.attached_buffer?;
-            (attached, previous, core::mem::take(&mut s.callbacks), s.title.clone(),
+            let attached = s.attached_buffer;
+            (attached.unwrap(), previous, core::mem::take(&mut s.callbacks), s.title.clone(),
              s.app_id.clone(), s.opaque_region.clone())
         };
-        let b = *self.buffers.iter().find(|b| b.id == buffer_id)?;
-        let pool = self.pools.iter().find(|p| p.id == b.pool)?;
+        let b = match self.buffers.iter().find(|b| b.id == buffer_id) {
+            Some(b) => *b,
+            // wl_buffer.destroy after attach is legal; skip the frame but keep
+            // the client alive and release the previous buffer as usual.
+            None => return self.solo_liberar(previous_buffer, buffer_id),
+        };
+        let pool = match self.pools.iter().find(|p| p.id == b.pool) {
+            Some(p) => p,
+            None => return self.solo_liberar(previous_buffer, buffer_id),
+        };
         if b.width == 0 || b.height == 0 || b.stride < b.width * 4 || (b.format != 0 && b.format != 1) {
             self.failed = true;
             return None;
@@ -723,6 +756,7 @@ impl Client {
         header(&mut out, self.data_device, 5, 12);
         put32(&mut out, offer);
         println!("[WL-CLIPBOARD] seleccion->fd={} offer={} mimes={}", self.fd, offer, mimes.len());
+        println!("[CLIP-TX] fd={} bytes={} hash={}", self.fd, out.len(), hash_bytes(&out));
         send_all(self.fd, &out)?;
         Ok(true)
     }
@@ -753,9 +787,9 @@ impl Client {
         put32(&mut out, surface);
         put32(&mut out, 0); // wl_array keys.length: no hay teclas retenidas
         self.push_modifiers(&mut out, 0);
-        self.focus_surface = surface;
-        self.focused = true;
-        println!("[T006-FOCUS] enter=1 surface={} keyboard={}", surface, self.keyboard);
+            self.focus_surface = surface;
+            self.focused = true;
+            println!("[T006-FOCUS] enter=1 fd={} surface={} keyboard={}", self.fd, surface, self.keyboard);
         send_all(self.fd, &out)?;
         { let c = clip(); if !c.enfocados.contains(&self.fd) { c.enfocados.push(self.fd); } }
         let _ = self.entregar_seleccion()?;
@@ -772,7 +806,10 @@ impl Client {
     }
 
     fn key_char(&mut self, ch: char) -> Result<bool, i64> {
-        if !self.focused || self.keyboard == 0 { return Ok(false); }
+        if !self.focused || self.keyboard == 0 {
+            println!("[T006-KEY-DROP] fd={} ascii={} focused={}", self.fd, ch as u32, self.focused);
+            return Ok(false);
+        }
         let (key, modifiers) = match ascii_to_evdev(ch) {
             Some(v) => v,
             None => return Ok(false),
@@ -790,7 +827,7 @@ impl Client {
         send_all(self.fd, &out)?;
         self.keys_sent = self.keys_sent.wrapping_add(1);
         self.input_frame_baseline = Some((self.keys_sent, self.frames, self.last_frame_hash));
-        println!("[T006-KEY] ascii={} key={} modificadores={} secuencia={}", ch as u32, key, modifiers, self.keys_sent);
+        println!("[T006-KEY] fd={} ascii={} key={} modificadores={} secuencia={}", self.fd, ch as u32, key, modifiers, self.keys_sent);
         Ok(true)
     }
 
@@ -1069,8 +1106,17 @@ impl Client {
                 self.remove(id);
                 Some(Vec::new())
             }
-            (Kind::DataOffer, 0) => { // receive(offer, mime, fd por SCM_RIGHTS)
-                let _offer = a.u32()?;
+            // wl_data_offer requests: accept=0, receive=1, destroy=2,
+            // finish=3, set_actions=4. The old mapping read accept as receive
+            // and treated set_actions as destroy: any client that answered a
+            // selection (GTK4, Qt) hit "receive without SCM_RIGHTS fd" and was
+            // torn down with failed=true.
+            (Kind::DataOffer, 0) => { // accept(serial, mime_type may be NULL)
+                let _serial = a.u32()?;
+                let _mime = a.string()?;
+                Some(Vec::new())
+            }
+            (Kind::DataOffer, 1) => { // receive(mime_type, fd via SCM_RIGHTS)
                 let mime = a.string()?;
                 if self.fds.is_empty() { self.failed = true; return None; }
                 let fd = self.fds.remove(0);
@@ -1088,12 +1134,12 @@ impl Client {
                 }
                 Some(Vec::new())
             }
-            (Kind::DataOffer, 1..=3) => Some(Vec::new()), // send/finish/set_actions
-            (Kind::DataOffer, 4) => { // destroy: id del compositor, sin delete_id
+            (Kind::DataOffer, 2) => { // destroy: server-allocated id, no delete_id
                 clip().offers.retain(|(oid, _, _)| *oid != id);
                 self.objects.retain(|o| o.id != id);
                 Some(Vec::new())
             }
+            (Kind::DataOffer, 3..=4) => Some(Vec::new()), // finish / set_actions (drag-n-drop only)
             (Kind::Compositor, 0) => { // create_surface
                 let sid = a.u32()?;
                 self.add(sid, Kind::Surface);
@@ -1462,7 +1508,22 @@ impl Client {
             if self.rx.len() < size { return Ok(true); }
             let message: Vec<u8> = self.rx.drain(..size).collect();
             if self.frames == 0 { println!("[T006-REQUEST] id={} opcode={} size={}", object, opcode, size); }
-            let out = self.request(object, opcode, &message[8..], fb, draw).ok_or(-22)?;
+            // [DIAG-CLIP] Trace every clipboard-family request and every parse
+            // failure: a silent None here used to kill the client with no trace.
+            let kdbg = self.kind(object);
+            if matches!(kdbg, Some(Kind::DataOffer) | Some(Kind::DataDevice)
+                        | Some(Kind::DataSource) | Some(Kind::DataDeviceManager)) {
+                println!("[CLIP-REQ] id={} kind={:?} opcode={} size={} fds={}",
+                         object, kdbg, opcode, size, self.fds.len());
+            }
+            let out = match self.request(object, opcode, &message[8..], fb, draw) {
+                Some(o) => o,
+                None => {
+                    println!("[CLIP-FAIL] id={} kind={:?} opcode={} size={} fds={}",
+                             object, kdbg, opcode, size, self.fds.len());
+                    return Err(-22);
+                }
+            };
             if !out.is_empty() {
                 if self.frames == 0 { println!("[T006-TX] bytes={} hash={}", out.len(), hash_bytes(&out)); }
                 send_all(self.fd, &out)?;
@@ -1496,6 +1557,7 @@ impl Client {
         // quedaba fuera, de modo que se perdia el descriptor del wl_shm.
         let mut off = 0usize;
         let total = msg.msg_controllen.min(control.0.len());
+        let fds_antes = self.fds.len();
         while off + 16 <= total {
             let len = usize::from_ne_bytes(control.0[off..off + 8].try_into().unwrap());
             let level = i32::from_ne_bytes(control.0[off + 8..off + 12].try_into().unwrap());
@@ -1509,6 +1571,10 @@ impl Client {
                 }
             }
             off += (len + 7) & !7;
+        }
+        if self.fds.len() != fds_antes {
+            println!("[CLIP-FDS] fd={} recvmsg n={} control={} fds={} ({} nuevos)",
+                     self.fd, n, total, self.fds.len(), self.fds.len() - fds_antes);
         }
         Ok(true)
     }
@@ -1860,7 +1926,10 @@ impl WaylandServer {
     pub fn slot_key_char(&mut self, n: usize, ch: char) -> Result<bool, i64> {
         match self.clients.get_mut(n).and_then(|c| c.as_mut()) {
             Some(c) => c.key_char(ch),
-            None => Ok(false),
+            None => {
+                println!("[T006-KEY-DROP] slot={} ascii={} sin cliente", n, ch as u32);
+                Ok(false)
+            }
         }
     }
 
@@ -1905,7 +1974,10 @@ impl WaylandServer {
                 println!("[WM-CLOSE] slot={} toplevel={}", n, t);
                 Ok(true)
             }
-            None => Ok(false),
+            None => {
+                println!("[WM-DBG] close slot={} sin toplevel (surfaces={})", n, c.surfaces.len());
+                Ok(false)
+            }
         }
     }
 

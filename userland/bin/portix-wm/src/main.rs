@@ -1433,6 +1433,14 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     wins[11].visible = false;
     wins[12].visible = false;
     wins[13].visible = false;
+    // [HITO2] Con clientes Wayland (--wayland-exec y afines) el escritorio
+    // arranca SIN las ventanas demo builtin: solapaban los marcos de los
+    // slots (la Terminal en (530,45,470,310) cubria todo el slot 1) y los
+    // clics de titulo/X caian en las builtin segun el z-order, impidiendo
+    // enfocar o cerrar los clientes reales (sondas 5b/5d/6).
+    if launch_exec || launch_simple || launch_terminal || launch_gtk4 {
+        for w in wins.iter_mut().take(10) { w.visible = false; }
+    }
     wins[3].visible = has_client;
     if has_client {
         println!("[PORTIX-WM] Ventana de cliente externo detectada y compuesta en Ring 3.");
@@ -1677,13 +1685,22 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                     if !wins[wi].visible || wins[wi].workspace != current_workspace { continue; }
                     let x0 = wins[wi].x + 2;
                     let y0 = wins[wi].y + 30;
-                    if let Some(server) = wayland.as_mut() {
-                        match server.slot_pointer_input(slot, mx as i32, my as i32, x0 as i32, y0 as i32, lbtn, true) {
-                            Ok(consumed) => { if consumed { wayland_consumed = true; consumed_slot = Some(slot); } }
-                            Err(e) => println!("[T006-WM-FAIL] puntero Wayland rc={}", e),
+                if let Some(server) = wayland.as_mut() {
+                    match server.slot_pointer_input(slot, mx as i32, my as i32, x0 as i32, y0 as i32, lbtn, true) {
+                        Ok(consumed) => {
+                            if consumed {
+                                if !wayland_consumed { consumed_slot = Some(slot); }
+                                wayland_consumed = true;
+                            }
                         }
+                        Err(e) => println!("[T006-WM-FAIL] puntero Wayland rc={}", e),
                     }
-                    if wayland_consumed { break; }
+                }
+                // SIN break: el evento debe llegar a TODOS los slots para que
+                // cada cliente actualice su estado de puntero (enter/leave).
+                // Cortar en el primer consumidor dejaba al cliente anterior
+                // con pointer_inside=true para siempre y sus clics futuros se
+                // descartaban por la region/estado obsoleto.
                 }
             }
             if wayland_consumed && lclick {
@@ -1693,7 +1710,21 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 wins[wi].z = z_counter;
                 needs_redraw = true;
             }
-            if lclick { println!("[WM-CLICK] x={} y={} ws={} consumido={}", mx, my, current_workspace, wayland_consumed); }
+            // Z-order: sólo la ventana visible más alta bajo el puntero recibe el clic.
+            let top_hit = if lclick && !wayland_consumed { top_window_at(&wins, current_workspace, mx, my) } else { None };
+            if lclick {
+                let mut det = [0u32; 20];
+                let mut n = 0usize;
+                for w in wins.iter() {
+                    if (11..=14).contains(&w.id) && w.visible && n + 4 <= det.len() {
+                        det[n] = w.id as u32; det[n+1] = w.x as u32;
+                        det[n+2] = w.y as u32; det[n+3] = (w.width as u32) << 16 | w.height as u32;
+                        n += 4;
+                    }
+                }
+                println!("[WM-CLICK] x={} y={} ws={} consumido={} top={:?} slots={:x?}",
+                         mx, my, current_workspace, wayland_consumed, top_hit, &det[..n]);
+            }
             // Boton derecho: informa la posicion real del puntero (sin accion en el escritorio).
             let rbtn = mouse.buttons & 0x02 != 0;
             if rbtn && !prev_rbtn { println!("[WM-POINTER] x={} y={}", mx, my); }
@@ -1840,8 +1871,6 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             // D. Window Dragging & Client Area Interaction
             let mut clicked_win_idx = None;
             let mut need_tiling_recalc = false;
-            // Z-order: sólo la ventana visible más alta bajo el puntero recibe el clic.
-            let top_hit = if lclick && !wayland_consumed { top_window_at(&wins, current_workspace, mx, my) } else { None };
 
             for (w_idx, win) in wins.iter_mut().enumerate() {
                 if !win.visible || win.workspace != current_workspace { continue; }

@@ -3545,11 +3545,17 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
     // [T-006] wl_shm exige páginas comunes en memfd escriturable, no copias
     // privadas sincronizadas en munmap. MAP_FIXED queda explícitamente fuera
     // de este primer camino en vez de conservar semántica incorrecta.
-    let memfd_compartido = (flags & MAP_SHARED) != 0 && (prot & 2) != 0
-        && fd_entry.as_ref().map_or(false, |e| match &e.fd_type {
-            process::FdType::FsFile(info) => crate::mem::shared_pages::es_memfd(&info.path[..info.path_len]),
-            _ => false,
-        });
+    // [HITO2] CUALQUIER memfd (también MAP_PRIVATE/PROT_READ) mapea sus
+    // páginas comunes: el camino perezoso registra el VMA por RUTA y lo lee
+    // del VFS en el #PF, pero un memfd NO vive en el VFS (su contenido está
+    // en shared_pages). mmap(PROT_READ, MAP_PRIVATE, fd_de_memfd) devolvía
+    // ceros y xkbcommon no compilaba el keymap de wl_keyboard: GTK4 y SDL2
+    // perdían TODAS las teclas (eventos=0) y sólo los clientes de codigos
+    // crudos funcionaban.
+    let memfd_compartido = fd_entry.as_ref().map_or(false, |e| match &e.fd_type {
+        process::FdType::FsFile(info) => crate::mem::shared_pages::es_memfd(&info.path[..info.path_len]),
+        _ => false,
+    });
     if memfd_compartido && fixed { return -22; }
 
     let pages = (len + PAGE_SIZE - 1) / PAGE_SIZE;

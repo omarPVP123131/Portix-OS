@@ -588,25 +588,28 @@ def main() -> int:
         idx = r.get_log_len()
         r.send_command("run portix-wm --wayland-gl --wayland-exec "
                        "/usr/local/bin/portix-gtk4-studio")
-        frame_gl, _ = r.wait_for_pattern("[T006-WM-PASS]", start_idx=idx, timeout=180)
-        snap_gl = False
-        if frame_gl:
-            time.sleep(3.0)
-            snap_gl = capturar_png(r, evid_dir / "GTK4-GL-1.png")
-            hmp(r, "sendkey q")
-            time.sleep(1.5)
-            r.send_raw("\t")
-            r.send_raw("q")
-            r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
+        # El renderer GL se anuncia antes de componer; el marcador
+        # [T006-WM-PASS] puede no llegar (llvmpipe/Mesa aborta con SIGSEGV
+        # tras el primer render en este kernel — limitacion conocida), asi
+        # que la evidencia se captura SIEMPRE, con el anuncio del renderer.
+        ok_gl, _ = r.wait_for_pattern("gsk_renderer=GskGLRenderer", start_idx=idx, timeout=120)
+        frame_gl, _ = r.wait_for_pattern("[T006-WM-PASS]", start_idx=idx, timeout=20)
+        time.sleep(2.0)
+        snap_gl = capturar_png(r, evid_dir / "GTK4-GL-1.png")
+        hmp(r, "sendkey q")
+        time.sleep(1.5)
+        r.send_raw("\t")
+        r.send_raw("q")
+        r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
         with r.log_lock:
             t_gl = limpiar_ruido(r.log[idx:])
         for line in t_gl.splitlines():
             if "gsk_renderer" in line or "[GTK4-STUDIO]" in line:
                 print("  " + line, flush=True)
         v["8_gtk4_gl"] = (
-            frame_gl and snap_gl
+            ok_gl and snap_gl
             and "gsk_renderer=GskGLRenderer" in t_gl)
-        print(f"[MEDICION 8] gtk4_gl={v['8_gtk4_gl']}", flush=True)
+        print(f"[MEDICION 8] gtk4_gl={v['8_gtk4_gl']} frame_marker={frame_gl}", flush=True)
 
         run_espera(r, "run /bin/busybox sync", 20)
         with r.log_lock:

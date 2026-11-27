@@ -1642,6 +1642,11 @@ fn spawn_wayland_process_gl(listener_fd: i32, path: &[u8], args: &[&[u8]], full_
         let mut envp: Vec<*const u8> = Vec::with_capacity(12);
         envp.push(b"WAYLAND_DISPLAY=/tmp/wayland-0\0".as_ptr());
         envp.push(b"XDG_RUNTIME_DIR=/tmp/xdg-runtime\0".as_ptr());
+        // IBus: SDL2 lee el fichero de direccion de IBus al iniciar el input
+        // method. Apuntando a un fichero propio (creado por build.py) se
+        // evita el camino fallido de IBus_ReadAddressFromFile con archivos
+        // inexistentes que terminaba en un #PF (CR2=0x80) en SDL 2.32.4.
+        envp.push(b"IBUS_ADDRESS=/etc/ibus-bus\0".as_ptr());
         if debug_wl {
             envp.push(b"WAYLAND_DEBUG=1\0".as_ptr());
         }

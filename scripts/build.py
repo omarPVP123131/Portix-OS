@@ -1902,6 +1902,18 @@ def _build_data_part(ks):
             log(f"  FAT create /etc/ssl/certs/{nombre}.crt + /etc/ssl/private/{nombre}.key (identidad mTLS)")
         log("  FAT create /etc/ssl/certs/server.crt + /etc/ssl/private/server.key (reales)")
 
+        # Identidad de maquina + bus IBus: SDL2 (backends wayland) lee
+        # /etc/machine-id y el fichero de direccion de IBus al iniciar el
+        # input method; sin ellos, el camino de fopen fallido de
+        # IBus_ReadAddressFromFile terminaba en un #PF sobre un FILE* nulo.
+        machine_id = b"f3b2c1a09e8d7c6b5a49382716f5e4d3\n"
+        with fs.openbin("/etc/machine-id", "w") as f: f.write(machine_id)
+        fs.makedirs("/var/lib/dbus", recreate=True)
+        with fs.openbin("/var/lib/dbus/machine-id", "w") as f: f.write(machine_id)
+        with fs.openbin("/etc/ibus-bus", "w") as f:
+            f.write(b"IBUS_ADDRESS=unix:abstract=/tmp/ibus-null\n")
+        log("  FAT create /etc/machine-id + /var/lib/dbus/machine-id + /etc/ibus-bus")
+
         # Página web por defecto del Servidor HTTP (/var/www/html/index.html)
         web_index = '''<!DOCTYPE html>
 <html lang="es">

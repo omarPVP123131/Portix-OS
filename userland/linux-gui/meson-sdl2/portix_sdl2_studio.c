@@ -41,14 +41,16 @@ int main(int argc, char *argv[]) {
             if (e.type == SDL_QUIT) { running = 0; break; }
             if (e.type == SDL_KEYDOWN) {
                 /* Comparacion directa del keysym: SDL_GetKeyName puede
-                 * devolver NULL y el acceso name[0] provocaba un #PF. */
+                 * devolver NULL y el acceso name[0] provocaba un #PF.
+                 * En SDL2 las letras son SDLK_a..SDLK_z en minusculas; el
+                 * shift viaja en keysym.mod, no en el keycode. */
                 SDL_Keycode sym = e.key.keysym.sym;
-                if (sym == SDLK_t || sym == SDLK_T) {
+                if (sym == SDLK_t) {
                     events++;
                     printf("[SDL2-STUDIO] evento=%d\n", events);
                     fflush(stdout);
                     write_state(events, "evento");
-                } else if (sym == SDLK_q || sym == SDLK_Q) {
+                } else if (sym == SDLK_q) {
                     running = 0;
                 }
             }

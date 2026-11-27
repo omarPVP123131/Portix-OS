@@ -262,8 +262,15 @@ fn send_keymap(sock: i32, keyboard: u32) -> Result<(), i64> {
     }
     if result.is_ok() {
         let mut event = Vec::new();
-        header(&mut event, keyboard, 0, 16); // wl_keyboard.keymap(uint, fd, uint)
+        // wl_keyboard.keymap(format: uint, fd: fd, size: uint) = 8 + 12 = 20.
+        // La palabra del fd (indice SCM_RIGHTS) es OBLIGATORIA en el cuerpo:
+        // sin ella el cliente interpretaba `size` como indice de fd, no
+        // recibia keymap valido y xkbcommon descartaba TODAS las teclas
+        // (GTK4/SDL2/Qt6 no generaban eventos; solo EGL, que usa codigos
+        // crudos, reaccionaba).
+        header(&mut event, keyboard, 0, 20); // wl_keyboard.keymap(uint, fd, uint)
         put32(&mut event, 1); // WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1
+        put32(&mut event, 0); // slot 0 del fd en el SCM_RIGHTS
         put32(&mut event, size as u32);
         result = send_with_fd(sock, &event, fd);
     }
@@ -950,6 +957,19 @@ impl Client {
             self.surfaces[i].attached_buffer = self.surfaces[i].pending_buffer.take();
         }
         let attached = self.surfaces[i].attached_buffer;
+        // Contabilizar frames de SUBSUPERFICIES/popup (GTK4 con GSK-GL compone
+        // en una subsuperficie). Sin esto valid_frames se quedaba en 0: el
+        // slot no anunciaba ventana ([WM-SLOT]/[T006-WM-PASS] no aparecian),
+        // el puntero quedaba bloqueado y las sondas no podian certificar la
+        // fase 8 pese a que la ventana SI se componia.
+        if attached.is_some() {
+            self.frames += 1;
+            self.valid_frames += 1;
+            if self.frames <= 4 {
+                println!("[T006-FRAME] seq={} via=sub surface={} buffer={}",
+                         self.frames, surface_id, attached.unwrap_or(0));
+            }
+        }
         let callbacks = core::mem::take(&mut self.surfaces[i].callbacks);
         let mut out = Vec::new();
         if draw {

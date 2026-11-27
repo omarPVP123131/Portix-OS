@@ -396,8 +396,21 @@ def main() -> int:
               f"geo0={geo0} geo1={geo1}", flush=True)
 
         def clic_titulo(geo):
-            x, y, w, _h = geo
+            x, y, w, h = geo
+            # 1) Clic en la SUPERFICIE del cliente (wayland_consumed=true)
+            #    para elevar la ventana de forma determinista: las ventanas
+            #    builtin (Terminal/Monitor) solapan las barras de titulo y
+            #    el z-order empatado favorece al indice mas bajo.
+            click_wm(r, x + w // 2, y + 30 + max(1, (h - 30) // 2))
+            time.sleep(0.25)
+            # 2) Clic en la barra de titulo (enfoca + arrastre con umbral).
             click_wm(r, x + min(80, w // 2), y + 14)
+
+        def clic_superficie(geo):
+            """Eleva la ventana del slot (clic en su superficie Wayland)."""
+            x, y, w, h = geo
+            click_wm(r, x + w // 2, y + 30 + max(1, (h - 30) // 2))
+            time.sleep(0.25)
 
         clip_ok = False
         resize_ok = False
@@ -471,6 +484,7 @@ def main() -> int:
                 t_geo = limpiar_ruido(r.log[idx:])
             geo1b = geometria_slot(t_geo, 1) or geo1
             x1, y1, w1, _ = geo1b
+            clic_superficie(geo1b)  # elevar slot 1 antes de pulsar su X
             idx_c = r.get_log_len()
             click_wm(r, x1 + w1 - 15, y1 + 14)
             ok_c, _ = r.wait_for_pattern("[WM-CLOSE]", start_idx=idx_c, timeout=30)
@@ -484,6 +498,7 @@ def main() -> int:
             # window, so the second click cannot afford a full click_wm
             # recalibration (~2 s of PS/2 motion packets).
             x0, y0, w0, _ = geo0
+            clic_superficie(geo0)  # elevar slot 0 antes del doble clic
             idx_r = r.get_log_len()
             double_click_wm(r, x0 + min(80, w0 // 2), y0 + 14)
             ok_r, _ = r.wait_for_pattern("[WM-RESIZE] slot=0", start_idx=idx_r, timeout=30)

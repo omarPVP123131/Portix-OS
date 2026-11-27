@@ -1848,8 +1848,8 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 let lclick = lclick && top_hit == Some(w_idx);
 
                 if lclick {
-                    println!("[WM-DBG] clic w_idx={} id={} close={} px={} py={} top_hit={:?}",
-                             w_idx, win.id, win.contains_close(mx, my), mx, my, top_hit);
+                    println!("[WM-DBG] clic w_idx={} id={} close={} px={} py={} win=({},{}) top_hit={:?}",
+                             w_idx, win.id, win.contains_close(mx, my), mx, my, win.x, win.y, top_hit);
                     if win.contains_close(mx, my) {
                         if (11..=14).contains(&win.id) {
                             if let Some(server) = wayland.as_mut() {
@@ -1859,6 +1859,9 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                                 }
                             }
                         }
+                        // Marcador estable que las sondas usan como veredicto
+                        // del cierre por la boton X de la barra de titulo.
+                        println!("[WM-CLOSE] slot={} visible=false", win.id.saturating_sub(11));
                         win.visible = false;
                         if tiling_mode {
                             need_tiling_recalc = true;
@@ -1996,12 +1999,21 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                         }
                     }
                 } else if lbtn && win.dragging && !tiling_mode {
-                    let new_x = mx.saturating_sub(win.drag_dx).min(fb.width.saturating_sub(win.width));
-                    let new_y = my.saturating_sub(win.drag_dy).min(fb.height.saturating_sub(win.height));
-                    win.target_x = new_x;
-                    win.target_y = new_y;
-                    if win.update_physics() {
-                        needs_redraw = true;
+                    // Umbral de arrastre: un clic estatico en la barra de
+                    // titulo no debe mover la ventana (la calibracion del
+                    // puntero PS/2 del siguiente clic la arrastraba y los
+                    // clics de la sonda perdian su objetivo). Solo se mueve
+                    // cuando el puntero se aleja >4 px del punto de pulsacion.
+                    let px = win.x + win.drag_dx;
+                    let py = win.y + win.drag_dy;
+                    if mx.abs_diff(px) > 4 || my.abs_diff(py) > 4 {
+                        let new_x = mx.saturating_sub(win.drag_dx).min(fb.width.saturating_sub(win.width));
+                        let new_y = my.saturating_sub(win.drag_dy).min(fb.height.saturating_sub(win.height));
+                        win.target_x = new_x;
+                        win.target_y = new_y;
+                        if win.update_physics() {
+                            needs_redraw = true;
+                        }
                     }
                 } else if !lbtn && win.dragging {
                     win.dragging = false;

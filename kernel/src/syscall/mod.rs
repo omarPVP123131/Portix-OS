@@ -2894,6 +2894,7 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
         "fb0" => process::DeviceType::Fb,
         "sda0" => process::DeviceType::Sda,
         "null" => process::DeviceType::Null,
+        "udmabuf" => process::DeviceType::Null, // stub: open OK, ioctl ENOTTY
         "zero" => process::DeviceType::Zero,
         "urandom" => process::DeviceType::Urandom,
         "tty" => process::DeviceType::Tty,

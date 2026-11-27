@@ -8,7 +8,13 @@
 
 StudioWindow::StudioWindow(QWidget *parent) : QMainWindow(parent) {
     setWindowTitle("Portix Qt6 Studio (CMake + Qt6)");
-    resize(460, 300);
+    // Tamano FIJO: con resize() libre, Qt eleva la ventana al minimo de su
+    // contenido (622x316 con las fuentes del invitado) y tapaba por completo
+    // la ventana del slot 1 (titulo y boton X): los clics de la sonda en
+    // (700,224) y (859,224) se consumian como input del cliente Qt6 y las
+    // fases 5b/5d no podian tocar GTK4. Con 320x250 en (340,190) el borde
+    // derecho queda en x=660, lejos de ambos puntos.
+    setFixedSize(320, 250);
     auto *central = new QWidget(this);
     auto *layout = new QVBoxLayout(central);
     info_ = new QLabel(QString("Qt %1 | Wayland wl_shm | AUTOMOC").arg(qVersion()), central);

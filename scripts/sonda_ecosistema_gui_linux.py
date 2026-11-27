@@ -441,15 +441,17 @@ def main() -> int:
                         f"[T006-FOCUS] enter=1 fd={fd} ", start_idx=i, timeout=15)
                     if not ok:
                         print(f"[WARN] foco no confirmado fd={fd} ({etiqueta})", flush=True)
-                # La tecla debe dejar eco en el serial ([T006-KEY] o
-                # [T006-KEY-DROP]); si no aparece, reenviar hasta 3 veces.
+                # La tecla debe dejar eco del cliente correcto
+                # ([T006-KEY] fd=N); si el eco es de otro fd o no aparece,
+                # reenviar hasta 3 veces.
                 for intento in range(3):
                     ik = r.get_log_len()
                     hmp(r, f"sendkey {tecla}")
-                    okk, _ = r.wait_for_pattern("[T006-KEY", start_idx=ik, timeout=3)
+                    okk, _ = r.wait_for_pattern(
+                        f"[T006-KEY] fd={fd} ", start_idx=ik, timeout=3)
                     if okk:
                         break
-                    print(f"[WARN] tecla {tecla!r} sin eco [{intento+1}/3] ({etiqueta})",
+                    print(f"[WARN] tecla {tecla!r} sin eco fd={fd} [{intento+1}/3] ({etiqueta})",
                           flush=True)
                     time.sleep(0.5)
                 time.sleep(1.5)
@@ -460,6 +462,22 @@ def main() -> int:
             paso_clip(geo0, fd0, "v", "pegar en slot 0")
             with r.log_lock:
                 t_clip = limpiar_ruido(r.log[idx:])
+
+            # Cierre con la X de la ventana del slot 1 — ANTES del maximize de
+            # la fase 5c: la ventana maximizada de slot 0 cubre el boton X de
+            # slot 1 y el clic se consumia como input del cliente Qt6
+            # ([WM-CLICK] consumido=true, sin [WM-CLOSE]).
+            with r.log_lock:
+                t_geo = limpiar_ruido(r.log[idx:])
+            geo1b = geometria_slot(t_geo, 1) or geo1
+            x1, y1, w1, _ = geo1b
+            idx_c = r.get_log_len()
+            click_wm(r, x1 + w1 - 15, y1 + 14)
+            ok_c, _ = r.wait_for_pattern("[WM-CLOSE]", start_idx=idx_c, timeout=30)
+            with r.log_lock:
+                t_c = limpiar_ruido(r.log[idx_c:])
+            cierre_ok = bool(ok_c)
+            print(f"[INFO] cierre X geo1={geo1b} ok={ok_c}", flush=True)
 
             # Resize: double-click on the title bar of slot 0. Both clicks
             # must land inside the window manager's 600 ms double-click
@@ -473,19 +491,6 @@ def main() -> int:
                 t_r = limpiar_ruido(r.log[idx_r:])
             resize_ok = bool(ok_r and "[T006-RESIZE] slot=0" in t_r)
             snap_mw2 = capturar_png(r, evid_dir / "MULTIVENTANA-2-resize.png")
-
-            # Cierre con la X de la ventana del slot 1.
-            with r.log_lock:
-                t_geo = limpiar_ruido(r.log[idx:])
-            geo1b = geometria_slot(t_geo, 1) or geo1
-            x1, y1, w1, _ = geo1b
-            idx_c = r.get_log_len()
-            click_wm(r, x1 + w1 - 15, y1 + 14)
-            ok_c, _ = r.wait_for_pattern("[WM-CLOSE]", start_idx=idx_c, timeout=30)
-            with r.log_lock:
-                t_c = limpiar_ruido(r.log[idx_c:])
-            cierre_ok = bool(ok_c)
-            print(f"[INFO] cierre X geo1={geo1b} ok={ok_c}", flush=True)
 
             # Salida limpia de la ventana restante y del WM.
             hmp(r, "sendkey q")

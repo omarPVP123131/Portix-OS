@@ -2930,7 +2930,7 @@ def main():
     check_tools()
 
     assemble_boot()
-    run(["python", str(ROOT / "scripts" / "mkhello.py")])
+    run([sys.executable, str(ROOT / "scripts" / "mkhello.py")])
     ks = build_kernel_y_stage2()
     create_raw(ks)
 

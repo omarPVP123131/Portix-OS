@@ -1,16 +1,21 @@
 # Imágenes y release de Portix OS.
 #
 # Cada push a master, cada pull request y cada ejecución manual construyen
-# TODAS las imágenes de scripts/build.py (IMG BIOS/UEFI/dual/ventoy, ISO
-# híbrida y UEFI, VDI y VMDK) con GNU bash + nano ya inyectados, más el código
-# fuente (`git archive`), y los suben como artefactos del workflow.
+# las cuatro imágenes de scripts/build.py (portix.img BIOS+UEFI, portix.iso
+# híbrida, portix.vdi y portix.vmdk) con GNU bash + nano ya inyectados, el
+# núcleo con símbolos (kernel.elf) y el código fuente (`git archive`); las
+# ARRANCAN de verdad en QEMU (img e iso, BIOS y UEFI, exigiendo raíz ext2 y
+# PID 1) y las suben como artefactos con atestación de procedencia (Sigstore):
+#
+#     gh attestation verify portix.iso --repo omarPVP123131/Portix-OS
 #
 # Con un tag v* se crea (o actualiza) el GitHub Release con notas generadas y
 # se adjuntan todos esos ficheros. En una ejecución manual se construye SIEMPRE
 # el ref elegido en «Use workflow from» (p. ej. master) y, si se rellena `tag`,
 # las imágenes se adjuntan a esa release ya existente (backfill de assets).
 #
-# Sólo acciones oficiales de GitHub (checkout, upload/download-artifact) y `gh`.
+# Sólo acciones oficiales de GitHub (checkout, cache, upload/download-artifact,
+# attest-build-provenance) y `gh`.
 name: Imagenes y release
 
 on:
@@ -27,6 +32,10 @@ on:
 
 permissions:
   contents: write
+  # Atestación de procedencia (actions/attest-build-provenance): token OIDC
+  # para Sigstore y escritura de la atestación en el repositorio.
+  id-token: write
+  attestations: write
 
 concurrency:
   group: imagenes-${{ github.ref }}-${{ inputs.tag }}
@@ -86,8 +95,19 @@ jobs:
           path: build/cache-base
           key: debian-base-trixie-${{ hashFiles('scripts/paquetes_base.py') }}
 
-      - name: Construir (kernel, userland, bash/nano y todas las imágenes)
+      - name: Construir (kernel, userland, bash/nano y las cuatro imágenes)
         run: python3 scripts/build.py --no-run
+
+      - name: KVM para QEMU (si el runner lo ofrece)
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          fi
+          ls -l /dev/kvm || echo "sin KVM: QEMU usará TCG (más lento)"
+
+      - name: Arranque real en QEMU (img e iso, BIOS y UEFI, hasta PID 1)
+        run: python3 scripts/ci_arranque.py
 
       - name: Diagnóstico de la construcción (sólo si falla)
         if: failure()
@@ -111,12 +131,28 @@ jobs:
           ls -la "$RUNNER_TEMP/release"
           echo "dir=$RUNNER_TEMP/release" >> "$GITHUB_OUTPUT"
 
+      - name: Atestación de procedencia (Sigstore)
+        # En PR desde forks no hay token OIDC: sólo se atesta lo construido en el repo.
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            ${{ steps.paquete.outputs.dir }}/*.img.xz
+            ${{ steps.paquete.outputs.dir }}/*.elf.xz
+            ${{ steps.paquete.outputs.dir }}/*.iso
+            ${{ steps.paquete.outputs.dir }}/*.vdi
+            ${{ steps.paquete.outputs.dir }}/*.vmdk
+            ${{ steps.paquete.outputs.dir }}/*-src.tar.gz
+            ${{ steps.paquete.outputs.dir }}/*-src.zip
+            ${{ steps.paquete.outputs.dir }}/SHA256SUMS
+
       - name: Artefacto — imágenes
         uses: actions/upload-artifact@v4
         with:
           name: portix-os-imagenes-${{ github.sha }}
           path: |
             ${{ steps.paquete.outputs.dir }}/*.img.xz
+            ${{ steps.paquete.outputs.dir }}/*.elf.xz
             ${{ steps.paquete.outputs.dir }}/*.iso
             ${{ steps.paquete.outputs.dir }}/*.vdi
             ${{ steps.paquete.outputs.dir }}/*.vmdk

@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Arranque REAL de las imágenes publicadas en QEMU, como lo haría un usuario.
+
+Para cada medio y firmware (portix.img y portix.iso, BIOS y UEFI) arranca QEMU
+sin pantalla, con 1 GiB de RAM y el puerto serie a un fichero, y exige en el
+log del núcleo:
+
+  * la raíz ext2 montada  — «[EXT2] montado en / (raiz)»
+  * PID 1 desde esa raíz   — «init process PID=1 registered»
+
+Falla si el núcleo entra en pánico, declara [MODO DEGRADADO], QEMU termina
+antes de tiempo (triple fallo con -no-reboot) o no se llega a PID 1 dentro del
+plazo. Las imágenes se abren con -snapshot: no se modifican.
+
+    python3 scripts/ci_arranque.py                  # los cuatro casos
+    python3 scripts/ci_arranque.py --caso iso-uefi  # uno solo
+    python3 scripts/ci_arranque.py --plazo 600      # sin KVM (TCG) va más lento
+
+Lo usa la CI (.github/workflows/build.yml) tras construir; en local sirve igual
+después de `python3 scripts/build.py --no-run`. Los logs quedan en
+build/logs/arranque-<caso>.log.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[1]
+DIST = RAIZ / "build" / "dist"
+LOGS = RAIZ / "build" / "logs"
+
+EXITO = ("[EXT2] montado en / (raiz)", "init process PID=1 registered")
+FALLO = ("=== KERNEL PANIC ===", "[MODO DEGRADADO]", "EXCEPCION NO RECUPERABLE")
+
+OVMF = (
+    "/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "/usr/share/OVMF/OVMF_CODE.fd",
+    "/usr/share/ovmf/OVMF.fd",
+    "/usr/share/edk2/ovmf/OVMF_CODE.fd",
+    "/usr/share/qemu/OVMF.fd",
+)
+
+
+def ovmf() -> str | None:
+    for c in OVMF:
+        if Path(c).is_file():
+            return c
+    return None
+
+
+def acelerador() -> list[str]:
+    if os.access("/dev/kvm", os.R_OK | os.W_OK):
+        return ["-accel", "kvm", "-cpu", "host"]
+    return ["-accel", "tcg", "-cpu", "max"]
+
+
+def comando(caso: str, log: Path, memoria: str) -> list[str]:
+    img, iso = DIST / "portix.img", DIST / "portix.iso"
+    base = ["qemu-system-x86_64", *acelerador(), "-m", memoria, "-smp", "2",
+            "-display", "none", "-vga", "std", "-no-reboot", "-snapshot",
+            "-serial", f"file:{log}", "-monitor", "none"]
+    medio, firmware = caso.split("-")
+    if medio == "img":
+        base += ["-drive", f"format=raw,file={img},if=ide,index=0,media=disk"]
+    else:
+        base += ["-drive", f"format=raw,file={iso},media=cdrom", "-boot", "order=d"]
+    if firmware == "uefi":
+        fw = ovmf()
+        if not fw:
+            raise SystemExit("[ARRANQUE] OVMF no encontrado (apt install ovmf)")
+        base += ["-drive", f"if=pflash,format=raw,readonly=on,file={fw}"]
+    return base
+
+
+def probar(caso: str, plazo: float, memoria: str) -> tuple[bool, str, float]:
+    LOGS.mkdir(parents=True, exist_ok=True)
+    log = LOGS / f"arranque-{caso}.log"
+    log.unlink(missing_ok=True)
+    cmd = comando(caso, log, memoria)
+    print(f"[ARRANQUE] {caso}: {' '.join(cmd)}", flush=True)
+    t0 = time.monotonic()
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    motivo = "plazo agotado sin llegar a PID 1"
+    ok = False
+    try:
+        while time.monotonic() - t0 < plazo:
+            texto = log.read_text(errors="replace") if log.exists() else ""
+            malo = next((m for m in FALLO if m in texto), None)
+            if malo:
+                motivo = f"el núcleo registró «{malo}»"
+                break
+            if all(m in texto for m in EXITO):
+                ok, motivo = True, "raíz ext2 montada y PID 1 registrado"
+                break
+            if proc.poll() is not None:
+                salida = proc.stdout.read().decode(errors="replace").strip() if proc.stdout else ""
+                motivo = f"QEMU terminó (código {proc.returncode}) antes de PID 1" + (f": {salida[-300:]}" if salida else "")
+                break
+            time.sleep(1)
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    return ok, motivo, time.monotonic() - t0
+
+
+def main() -> int:
+    casos = ["img-bios", "img-uefi", "iso-bios", "iso-uefi"]
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--caso", action="append", choices=casos, help="caso a probar (repetible; defecto: todos)")
+    ap.add_argument("--plazo", type=float, default=None, help="segundos por caso (defecto: 240 con KVM, 600 sin)")
+    ap.add_argument("--memoria", default="1G", help="RAM de la VM (defecto 1G)")
+    a = ap.parse_args()
+    if not shutil.which("qemu-system-x86_64"):
+        print("[ARRANQUE] falta qemu-system-x86_64", file=sys.stderr)
+        return 2
+    plazo = a.plazo or (240.0 if "kvm" in acelerador() else 600.0)
+    print(f"[ARRANQUE] acelerador: {acelerador()[1]}, plazo {plazo:.0f} s, RAM {a.memoria}", flush=True)
+    resultados = []
+    for caso in a.caso or casos:
+        ok, motivo, t = probar(caso, plazo, a.memoria)
+        resultados.append((caso, ok, motivo, t))
+        print(f"[ARRANQUE] {'OK  ' if ok else 'FALLO'} {caso} en {t:.0f} s: {motivo}", flush=True)
+        if not ok:
+            log = LOGS / f"arranque-{caso}.log"
+            if log.exists():
+                print(f"── últimas 40 líneas de {log} ──")
+                print("\n".join(log.read_text(errors="replace").splitlines()[-40:]))
+    resumen = ["| Caso | Resultado | Tiempo | Detalle |", "|---|---|---|---|"]
+    resumen += [f"| {c} | {'✅' if ok else '❌'} | {t:.0f} s | {m} |" for c, ok, m, t in resultados]
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write("\n## Arranque real en QEMU\n\n" + "\n".join(resumen) + "\n")
+    print("\n".join(resumen))
+    return 0 if all(ok for _, ok, _, _ in resultados) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

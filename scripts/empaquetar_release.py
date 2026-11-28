@@ -8,11 +8,12 @@ Lo usa la CI (.github/workflows/build.yml) y sirve igual en local:
 
 Qué produce en --salida (fuera del repositorio):
 
-  * portix*.img.xz      imágenes de disco crudas (BIOS, UEFI, dual, ventoy-sim)
-                        comprimidas: los .img son de 2 GB casi vacíos y GitHub
-                        limita cada asset a 2 GiB. Rufus/Etcher leen .xz directo.
-  * portix*.iso         ISO híbrida BIOS+UEFI e ISO solo-UEFI.
-  * portix*.vdi/.vmdk   discos de VirtualBox / VMware.
+  * portix.img.xz       disco crudo BIOS+UEFI comprimido: el .img es de 2 GB casi
+                        vacío y GitHub limita cada asset a 2 GiB. Rufus/Etcher
+                        leen .xz directo.
+  * portix.iso          ISO híbrida BIOS+UEFI con la raíz en RAM.
+  * portix.vdi/.vmdk    portix.img para VirtualBox / VMware.
+  * kernel.elf.xz       núcleo con símbolos, para depurar (gdb, addr2line).
   * portix-os-<ver>-src.tar.gz y .zip   `git archive` del commit construido.
   * SHA256SUMS          sumas de todo lo anterior.
   * LEEME-ARTEFACTOS.md qué es cada fichero y cómo arrancarlo.
@@ -35,16 +36,11 @@ DIST = RAIZ / "build" / "dist"
 
 # (fichero, ¿comprimir?, descripción). Es el inventario de build.py sin --no-iso/--no-vm.
 INVENTARIO = [
-    ("portix.img", True, "Disco crudo BIOS (MBR). `dd`/Rufus/Etcher a USB, o QEMU: -drive format=raw,file=portix.img"),
-    ("portix-uefi.img", True, "Disco crudo UEFI (GPT + ESP). QEMU con OVMF o USB en equipos UEFI"),
-    ("portix-dual.img", True, "Disco crudo BIOS legacy para el modo --mode=dual"),
-    ("portix-ventoy-sim.img", True, "Simulación de arranque desde Ventoy (imagen en LBA 2048)"),
-    ("portix.iso", False, "ISO híbrida BIOS+UEFI (CD/DVD, Ventoy). Lleva la raíz con bash y nano cargada en RAM (cambios no persistentes; VM con 512 MB de RAM o más)"),
-    ("portix-uefi.iso", False, "ISO solo UEFI (como portix.iso: raíz con bash y nano en RAM, cambios no persistentes)"),
-    ("portix.vdi", False, "VirtualBox, BIOS (controlador IDE/SATA)"),
-    ("portix-uefi.vdi", False, "VirtualBox, UEFI (activar EFI en la VM)"),
-    ("portix.vmdk", False, "VMware / VirtualBox, BIOS"),
-    ("portix-uefi.vmdk", False, "VMware / VirtualBox, UEFI"),
+    ("portix.img", True, "Disco crudo BIOS+UEFI (MBR con partición EFI). `dd`/Rufus/Etcher a USB, o QEMU: -drive format=raw,file=portix.img (añade OVMF para UEFI)"),
+    ("portix.iso", False, "ISO híbrida BIOS+UEFI (CD/DVD, USB, Ventoy). Raíz con bash, nano y coreutils en RAM (256 MB de RAM o más); `persistencia` guarda los cambios en un disco e `install` instala en disco"),
+    ("portix.vdi", False, "VirtualBox (controlador IDE o SATA; con o sin EFI)"),
+    ("portix.vmdk", False, "VMware / VirtualBox (BIOS o EFI)"),
+    ("kernel.elf", True, "Núcleo con símbolos y tablas de líneas: `addr2line -f -e kernel.elf <RIP>` o `gdb kernel.elf` con QEMU -s"),
 ]
 
 
@@ -149,7 +145,9 @@ def main() -> int:
         "",
         "Los `.img.xz` se descomprimen con `xz -d` (o `unxz`); Rufus y balenaEtcher los aceptan tal cual.",
         "Arranque rápido en QEMU: `qemu-system-x86_64 -m 512M -smp 2 -drive format=raw,file=portix.img`.",
-        "Con las imágenes de disco (.img/.vdi/.vmdk), el icono **Bash** del escritorio o `Ctrl+Alt+T` abren GNU bash; `ayuda` lista nano, pkg y cómo instalar un compilador de C.",
+        "Con cualquiera de las imágenes, el icono **Bash** del escritorio o `Ctrl+Alt+T` abren GNU bash; `ayuda` lista nano, pkg y cómo instalar un compilador de C.",
+        "Procedencia: cada fichero lleva una atestación de GitHub (Sigstore). Compruébala con",
+        "`gh attestation verify <fichero> --repo omarPVP123131/Portix-OS`.",
         "",
     ]
     (salida / "LEEME-ARTEFACTOS.md").write_text("\n".join(lineas), encoding="utf-8")

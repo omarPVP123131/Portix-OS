@@ -120,7 +120,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8, _envp: *const *const
     }
 
     if show_version {
-        println!("portix-synth v1.0.0 (Portix Sovereign Polyphonic MIDI Synthesizer)");
+        println!("portix-synth v2.0.0 (Portix Sovereign Polyphonic MIDI Synthesizer)");
         println!("Motor de sintesis sustractiva/FM y generador ADSR nativo en 100% Rust");
         return 0;
     }
@@ -137,7 +137,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8, _envp: *const *const
     }
 
     println!("======================================================================");
-    println!("           PORTIX OS POLYPHONIC MIDI SYNTHESIZER v1.0.0               ");
+    println!("           PORTIX OS POLYPHONIC MIDI SYNTHESIZER v2.0.0               ");
     println!("     Sintesis Multi-Onda - 16 Voces - Envolvente ADSR - /dev/dsp      ");
     println!("======================================================================");
     println!();

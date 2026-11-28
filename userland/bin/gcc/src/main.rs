@@ -21,7 +21,7 @@ use alloc::vec::Vec;
 use portix_rt::{println, syscall};
 
 const PCC: &str = "/bin/portix-cc";
-const VERSION_DRIVER: &str = "1.0.0";
+const VERSION_DRIVER: &str = "2.0.0";
 
 fn get_arg(idx: usize, argc: i32, argv: *const *const u8) -> Option<String> {
     if idx >= argc as usize || argv.is_null() {

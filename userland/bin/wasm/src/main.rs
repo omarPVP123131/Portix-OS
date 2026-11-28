@@ -115,7 +115,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
     }
 
     if show_version {
-        println!("portix-wasm 1.0.0 (Portix OS WebAssembly MVP Runtime)");
+        println!("portix-wasm 2.0.0 (Portix OS WebAssembly MVP Runtime)");
         return 0;
     }
 

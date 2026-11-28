@@ -41,7 +41,7 @@ pub fn dispatch(
         b"neofetch" | b"fetch"
             => system::cmd_neofetch(t, hw, pci),
         b"uname"
-            => t.write_line("  PORTIX 1.0.0 x86_64 bare-metal #1", LineColor::Normal),
+            => t.write_line("  PORTIX 2.0.0 x86_64 bare-metal #1", LineColor::Normal),
         // [CICLO 51] verificador de invariantes de cada sistema de ficheros
         // montado bajo el contrato SistemaDeFicheros (ext2: mapas de bits,
         // contadores, arbol de directorios y enlaces). Imprime una linea por
@@ -145,7 +145,7 @@ pub fn dispatch(
                 t.write_line("  - Internacionalizacion: Motor i18n multilingue y accesibilidad universal OK", LineColor::Normal);
                 t.write_line("  - Migracion y Telemetria: Asistente portix-migrate y diagnostico etico opt-in OK", LineColor::Normal);
                 t.write_line("  - Regulador de Energia: Governor CPU dinamico y latencia ultra-baja OK", LineColor::Normal);
-                t.write_line("  - Portix OS v1.0.0 Chronos: ABI LTS congelada (huella FNV-1a) y compilacion reproducible OK", LineColor::Normal);
+                t.write_line("  - Portix OS v2.0.0 Chronos: ABI LTS congelada (huella FNV-1a) y compilacion reproducible OK", LineColor::Normal);
                 t.write_line("  - Microarquitectura de Silicio, PMC/PMU y Aceleracion SIMD OK", LineColor::Normal);
                 t.write_line("  - Transparent Huge Pages (2MB/1GB) y Optimizacion TLB OK", LineColor::Normal);
                 t.write_line("  - DRM/KMS Nativo, Modos Atomicos y VRR Adaptativo OK", LineColor::Normal);
@@ -813,7 +813,7 @@ pub fn dispatch(
             for line in sum.split('\n') {
                 t.write_line(line, LineColor::Info);
             }
-            t.write_line("  [STATUS] Portix OS v1.0.0 'Chronos' experimental; soporte sujeto a pruebas", LineColor::Info);
+            t.write_line("  [STATUS] Portix OS v2.0.0 'Chronos' experimental; soporte sujeto a pruebas", LineColor::Info);
             t.write_line("  [PORTIX-COSMOS-MASTER-NO-IMPL] No implementado: CosmOS v4.0 no existe en esta build", LineColor::Error);
         },
         b"monitor" | b"portix_monitor" => {

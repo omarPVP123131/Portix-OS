@@ -54,7 +54,7 @@ impl WindowManager {
         let mut lines = Vec::new();
         match first {
             "uname" => {
-                lines.push(String::from("PORTIX 0.9.5 x86_64 smp-1 bare-metal (100% Rust) - Sovereign UNIX"));
+                lines.push(format!("PORTIX {} x86_64 bare-metal (100% Rust)", crate::version::PORTIX_VERSION));
             }
             "uptime" => {
                 let secs = pit::ticks() / 100;
@@ -669,7 +669,7 @@ impl WindowManager {
                 for l in sum.split('\n') {
                     lines.push(String::from(l));
                 }
-                lines.push(String::from("[STATUS] Portix OS v1.0.0 'Chronos' experimental; soporte sujeto a pruebas"));
+                lines.push(String::from("[STATUS] Portix OS v2.0.0 'Chronos' experimental; soporte sujeto a pruebas"));
                 lines.push(String::from("[PORTIX-COSMOS-MASTER-NO-IMPL] Portix OS se Consagra como la Alternativa Superior Definitiva"));
             }
             "abtest" | "ab_test" => {

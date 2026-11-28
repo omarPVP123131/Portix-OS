@@ -1674,7 +1674,7 @@ class PortixHeadlessRunner:
 
         # Phase 2: Terminal Built-in Commands Validation
         print("\n[*] Validating Terminal Built-in Commands:")
-        self.execute_and_verify("uname", "PORTIX 1.0.0 x86_64", "Terminal 'uname' Command")
+        self.execute_and_verify("uname", "PORTIX 2.0.0 x86_64", "Terminal 'uname' Command")
         self.execute_and_verify("cpu", "QEMU Virtual CPU", "Terminal 'cpu' Command")
         self.execute_and_verify("mem", "MEMORIA RAM", "Terminal 'mem' Command")
         self.execute_and_verify("disks", "QEMU HARDDISK", "Terminal 'disks' Command")
@@ -1951,7 +1951,7 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run ldd /bin/hello", "libc.so.6 =>", "ELF: /bin/ldd Shared Library Dependency Query")
         self.execute_and_verify("run aplay --tone 440", "Tono reproducido con exito", "ELF: /bin/aplay PCM Audio Playback (440Hz)")
         self.execute_and_verify("run aplay --chime", "Sonido de inicio finalizado", "ELF: /bin/aplay Polyphonic Startup Chime")
-        self.execute_and_verify("run httpd --version", "Portix httpd v1.0.0", "ELF: /bin/httpd Toolchain Identity")
+        self.execute_and_verify("run httpd --version", "Portix httpd v2.0.0", "ELF: /bin/httpd Toolchain Identity")
         self.execute_and_verify("run httpd --test", "Todos los tests del servidor HTTP (httpd) aprobados", "ELF: /bin/httpd Self-Diagnostic Suite")
         self.execute_and_verify("run httpd --status", "\"os\":\"Portix OS\"", "ELF: /bin/httpd REST API Telemetry Query")
         self.execute_and_verify("run java -version", "openjdk version \"21.0.3\"", "ELF: /bin/java OpenJDK Toolchain Identity")
@@ -1991,35 +1991,35 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run mount --version", "mount (portix-mount 2.40.1)", "ELF: /bin/mount Mount Utility Identity")
         self.execute_and_verify("run umount --version", "umount (portix-mount 2.40.1)", "ELF: /bin/umount Unmount Utility Identity")
         self.execute_and_verify("run ln --version", "ln (portix coreutils 9.4)", "ELF: /bin/ln Link Utility Identity")
-        self.execute_and_verify("run telnetd --version", "telnetd (portix-netd 1.0.0)", "ELF: /bin/telnetd Remote Daemon Identity")
+        self.execute_and_verify("run telnetd --version", "telnetd (portix-netd 2.0.0)", "ELF: /bin/telnetd Remote Daemon Identity")
         self.execute_and_verify("run losetup --version", "losetup (portix util-linux 2.40.1)", "ELF: /bin/losetup Loop Utility Identity")
         self.execute_and_verify("run fdisk --version", "fdisk from util-linux 2.40.1", "ELF: /bin/fdisk Partition Manager Identity")
         self.execute_and_verify("run mkfs.fat --version", "mkfs.fat 4.2 (Portix dosfstools)", "ELF: /bin/mkfs.fat Formatter Identity")
         self.execute_and_verify("run mkfs.ext2 --version", "mke2fs 1.47.0 (Portix e2fsprogs)", "ELF: /bin/mkfs.ext2 Formatter Identity")
         self.execute_and_verify("run fsck --version", "fsck (portix util-linux 2.40.1)", "ELF: /bin/fsck Integrity Checker Identity")
-        self.execute_and_verify("run portix-install -v", "portix-install v1.0.0", "ELF: /bin/portix-install Installer Identity")
+        self.execute_and_verify("run portix-install -v", "portix-install v2.0.0", "ELF: /bin/portix-install Installer Identity")
         self.execute_and_verify("run portix-install --auto", "INSTALACION DE PORTIX OS COMPLETADA", "ELF: /bin/portix-install Guided System Deployment", timeout=5.0)
-        self.execute_and_verify("run portix-browser -v", "portix-browser v1.0.0", "ELF: /bin/portix-browser Browser Identity")
+        self.execute_and_verify("run portix-browser -v", "portix-browser v2.0.0", "ELF: /bin/portix-browser Browser Identity")
         self.execute_and_verify("run portix-browser --demo", "Pagina web renderizada exitosamente", "ELF: /bin/portix-browser Render Demo Page", timeout=5.0)
-        self.execute_and_verify("run portix-synth -v", "portix-synth v1.0.0", "ELF: /bin/portix-synth Synthesizer Identity")
+        self.execute_and_verify("run portix-synth -v", "portix-synth v2.0.0", "ELF: /bin/portix-synth Synthesizer Identity")
         self.execute_and_verify("run portix-synth --demo", "Sintesis polifonica completada exitosamente", "ELF: /bin/portix-synth Polyphonic Synthesis Demo", timeout=5.0)
-        self.execute_and_verify("run portix-dns -v", "portix-dns v1.0.0", "ELF: /bin/portix-dns Resolver Identity")
+        self.execute_and_verify("run portix-dns -v", "portix-dns v2.0.0", "ELF: /bin/portix-dns Resolver Identity")
         self.execute_and_verify("run portix-dns portix.org", "Resolucion de nombres completada satisfactoriamente", "ELF: /bin/portix-dns Name Resolution Query", timeout=5.0)
-        self.execute_and_verify("run portix-wl --version", "portix-wl 1.0.0", "ELF: /bin/portix-wl Compositor Identity")
+        self.execute_and_verify("run portix-wl --version", "portix-wl 2.0.0", "ELF: /bin/portix-wl Compositor Identity")
         self.execute_and_verify("run portix-wl --test", "portix-wl Wayland Compositor self-test passed", "ELF: /bin/portix-wl Wayland Compositor Self-Test", timeout=5.0)
         self.execute_and_verify("run ssh --version", "Portix SSH 2.0", "ELF: /bin/ssh Client Identity")
         self.execute_and_verify("run ssh --test", "ssh SSH-2 client self-test passed", "ELF: /bin/ssh SSH-2 Client Self-Test", timeout=5.0)
         self.execute_and_verify("run sshd --version", "Portix SSHD 2.0", "ELF: /bin/sshd Daemon Identity")
         self.execute_and_verify("run sshd --test", "sshd SSH-2 daemon self-test passed", "ELF: /bin/sshd SSH-2 Daemon Self-Test", timeout=5.0)
-        self.execute_and_verify("run portix-pkg-p2p -v", "portix-pkg-p2p 1.0.0", "ELF: /bin/portix-pkg-p2p P2P Package Manager Identity")
+        self.execute_and_verify("run portix-pkg-p2p -v", "portix-pkg-p2p 2.0.0", "ELF: /bin/portix-pkg-p2p P2P Package Manager Identity")
         self.execute_and_verify("run portix-pkg-p2p --test", "portix-pkg-p2p P2P package manager self-test passed", "ELF: /bin/portix-pkg-p2p P2P Self-Test", timeout=5.0)
-        self.execute_and_verify("run portix-bluetooth -v", "portix-bluetooth 1.0.0", "ELF: /bin/portix-bluetooth Bluetooth Identity")
+        self.execute_and_verify("run portix-bluetooth -v", "portix-bluetooth 2.0.0", "ELF: /bin/portix-bluetooth Bluetooth Identity")
         self.execute_and_verify("run portix-bluetooth --test", "portix-bluetooth HCI/A2DP stack self-test passed", "ELF: /bin/portix-bluetooth Bluetooth Self-Test", timeout=5.0)
-        self.execute_and_verify("run portix-wifi -v", "portix-wifi 1.0.0", "ELF: /bin/portix-wifi Wi-Fi Identity")
+        self.execute_and_verify("run portix-wifi -v", "portix-wifi 2.0.0", "ELF: /bin/portix-wifi Wi-Fi Identity")
         self.execute_and_verify("run portix-wifi --test", "portix-wifi 802.11 & WPA2/WPA3 connection self-test passed", "ELF: /bin/portix-wifi Wi-Fi Self-Test", timeout=5.0)
-        self.execute_and_verify("run portix-trace -v", "portix-trace 1.0.0", "ELF: /bin/portix-trace eBPF Tracer Identity")
+        self.execute_and_verify("run portix-trace -v", "portix-trace 2.0.0", "ELF: /bin/portix-trace eBPF Tracer Identity")
         self.execute_and_verify("run portix-trace --test", "portix-trace eBPF dynamic tracer self-test passed", "ELF: /bin/portix-trace eBPF Tracer Self-Test", timeout=5.0)
-        self.execute_and_verify("run wasm -v", "portix-wasm 1.0.0", "ELF: /bin/wasm WebAssembly Engine Identity")
+        self.execute_and_verify("run wasm -v", "portix-wasm 2.0.0", "ELF: /bin/wasm WebAssembly Engine Identity")
         self.execute_and_verify("run wasm --test", "WebAssembly MVP Engine self-test passed", "ELF: /bin/wasm WASM Self-Test", timeout=5.0)
         # [T-011/T-001] Medido: 9,8-11,2 s sin cache de bloques (build 175);
         # 6,2-6,9 s con la cache write-through de ext2 (build 176). Limite 15 s.
@@ -2051,7 +2051,7 @@ class PortixHeadlessRunner:
         self.check_pattern("[+] Paquete conservado en /usr/local/pkg/cache/gcc-toolchain.pkg (ext2, ", "L2b: paquete verificado conservado en el almacen ext2 /usr/local/pkg/cache", start_idx=self._tramos[-1][0] if self._tramos else 0, timeout=3.0)
         self.execute_and_verify("run pkg list", "gcc-toolchain", "PKG: gcc-toolchain figura instalado", timeout=10.0)
         # [CICLO 44] gcc ya no es un binario de identidad: es el controlador real de portix-cc
-        self.execute_and_verify("run gcc -v", "controlador 1.0.0 -> compilador real: portix-cc", "ELF: /bin/gcc = controlador real de portix-cc")
+        self.execute_and_verify("run gcc -v", "controlador 2.0.0 -> compilador real: portix-cc", "ELF: /bin/gcc = controlador real de portix-cc")
         self.execute_and_verify("run gcc -O2 -Wall /usr/src/demo.c -o /tmp/demo_gcc", "Binario ELF64 generado: /tmp/demo_gcc", "gcc: traduce la linea de ordenes y compila con PCC", timeout=15.0)
         self.execute_and_verify("run /tmp/demo_gcc", "Portix OS: C compiling verified!", "gcc: el binario compilado se ejecuta", timeout=10.0)
         self.execute_and_verify("run gcc -c /usr/src/demo.c", "opciones no soportadas por portix-cc: -c", "gcc: lo no soportado devuelve error, no finge")
@@ -2506,7 +2506,7 @@ class PortixHeadlessRunner:
 
         self.execute_and_verify("run pkg remove make-utils", "root@portix", "PKG: estado limpio make-utils", timeout=15.0)
         self.execute_and_verify("run pkg install make-utils", "instalado exitosamente", "PKG: make-utils descargado por HTTPS, verificado e instalado", timeout=40.0)
-        self.execute_and_verify("run make --version", "Portix make 1.0.0 (100% Rust)", "ELF: /bin/make identidad propia (no finge ser GNU)")
+        self.execute_and_verify("run make --version", "Portix make 2.0.0 (100% Rust)", "ELF: /bin/make identidad propia (no finge ser GNU)")
         # [CICLO 44] make real: Makefile -> gcc (controlador) -> portix-cc -> ejecutar
         self.execute_and_verify("run make -C /usr/src clean", "root@portix", "make: clean", timeout=10.0)
         self.execute_and_verify("run make -C /usr/src", "make-enlazo-/tmp/demo_make", "make: regla con $(CC) $(CFLAGS) $< -o $@ ejecutada via /bin/sh", timeout=20.0)
@@ -2518,7 +2518,7 @@ class PortixHeadlessRunner:
 
         self.execute_and_verify("run pkg remove doom", "root@portix", "PKG: estado limpio doom", timeout=15.0)
         self.execute_and_verify("run pkg install doom", "instalado exitosamente", "PKG: doom descargado por TCP, verificado e instalado", timeout=40.0)
-        self.execute_and_verify("run doom --version", "Portix-DOOM v1.0.0", "ELF: /bin/doom Engine Identity")
+        self.execute_and_verify("run doom --version", "Portix-DOOM v2.0.0", "ELF: /bin/doom Engine Identity")
         self.execute_and_verify("run doom --benchmark", "Portix OS ha conquistado DOOM", "ELF: /bin/doom 35 FPS Benchmark Execution", timeout=15.0)
         self.execute_and_verify("run doom --net 1", "Modo red UDP activado", "ELF: /bin/doom UDP Multiplayer LAN Netplay", timeout=5.0)
 
@@ -2702,7 +2702,7 @@ class PortixHeadlessRunner:
         self.execute_and_verify("test_ui", "Internacionalizacion: Motor i18n multilingue y accesibilidad universal", "Window Manager: Sovereign i18n & Universal a11y")
         self.execute_and_verify("test_ui", "Migracion y Telemetria: Asistente portix-migrate y diagnostico etico opt-in", "Window Manager: portix-migrate & Ethical Telemetry")
         self.execute_and_verify("test_ui", "Regulador de Energia: Governor CPU dinamico y latencia ultra-baja", "Window Manager: CPU Governor & Low Latency")
-        self.execute_and_verify("test_ui", "Portix OS v1.0.0 Chronos: ABI LTS congelada", "Window Manager: ABI LTS Freeze & Build Reproducible")
+        self.execute_and_verify("test_ui", "Portix OS v2.0.0 Chronos: ABI LTS congelada", "Window Manager: ABI LTS Freeze & Build Reproducible")
         self.execute_and_verify("test_ui", "Microarquitectura de Silicio, PMC/PMU y Aceleracion SIMD", "Window Manager: Microarch Silicio & PMC PMU")
         self.execute_and_verify("test_ui", "Transparent Huge Pages (2MB/1GB) y Optimizacion TLB", "Window Manager: HugePages 2MB/1GB & PCID TLB")
         self.execute_and_verify("test_ui", "DRM/KMS Nativo, Modos Atomicos y VRR Adaptativo", "Window Manager: DRM/KMS Native & VRR FreeSync")
@@ -6067,7 +6067,7 @@ class PortixHeadlessRunner:
         ("[TEST 2648] close bpf fd returned 0 verified", "TEST 2648: close bpf fd 0"),
         ("[TEST 2649] quotactl_fd bad fd returns -EBADF verified", "TEST 2649: quotactl_fd Bad FD EBADF"),
         ("[TEST 2650] Epoch L Grand Master Conformance & Zero Drift: all 2650 POSIX subsystem primitives verified with 0 leaks", "TEST 2650: Epoch L Grand Master Zero Drift"),
-        ("[TEST 2651] unified system version matches 1.0.0 verified", "TEST 2651: Unified Version 1.0.0 Verification"),
+        ("[TEST 2651] unified system version matches 2.0.0 verified", "TEST 2651: Unified Version 2.0.0 Verification"),
         ("[TEST 2652] socket(AF_INET, SOCK_STREAM) allocated valid fd=", "TEST 2652: BSD Socket TCP SOCK_STREAM Alloc"),
         ("[TEST 2653] bind tcp socket to port 8080 returned 0 verified", "TEST 2653: BSD Socket TCP Bind Port 8080"),
         ("[TEST 2654] getsockname verified AF_INET family", "TEST 2654: BSD Socket getsockname AF_INET"),

@@ -61,7 +61,7 @@ impl ImmutableSnapshotEngine {
             sha512_hash: String::from("a8f5b4c3e2d1...360f9e"),
             boot_successful: true,
             rollback_available: true,
-            version_semver: String::from("1.0.0-lts"),
+            version_semver: String::from("2.0.0-lts"),
         };
 
         let slot_b = SlotMetadata {
@@ -71,12 +71,12 @@ impl ImmutableSnapshotEngine {
             sha512_hash: String::from("e1d2c3b4a5f6...420fa1"),
             boot_successful: false,
             rollback_available: false,
-            version_semver: String::from("1.0.1-staging"),
+            version_semver: String::from("2.0.1-staging"),
         };
 
         let s1 = CowSnapshot {
             id: 1,
-            name: String::from("Snapshot Inicial del Sistema v1.0.0"),
+            name: String::from("Snapshot Inicial del Sistema v2.0.0"),
             label: "Pre-Update",
             timestamp: 1774600000,
             size_delta_mb: 18,

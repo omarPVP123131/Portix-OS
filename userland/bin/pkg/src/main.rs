@@ -199,7 +199,7 @@ static CORE_PACKAGES: &[PkgMeta] = &[
     },
     PkgMeta {
         name: "libportix-dev",
-        version: "1.0.0",
+        version: "2.0.0",
         arch: "x86_64",
         desc: "Portix OS native Ring-3 runtime headers and static library",
         size_kb: 512,
@@ -315,7 +315,7 @@ fn parse_args(argc: i32, argv: *const *const u8) -> Vec<String> {
 pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
     let args = parse_args(argc, argv);
     if args.len() < 2 {
-        println!("Gestor de Paquetes de Portix OS (pkg) v1.0.0");
+        println!("Gestor de Paquetes de Portix OS (pkg) v2.0.0");
         println!("Uso: pkg <comando> [argumentos]");
         println!("Comandos disponibles:");
         println!("  list                  Listar paquetes instalados y disponibles");
@@ -340,7 +340,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     let cmd = &args[1];
 
     if cmd == "version" || cmd == "-v" || cmd == "--version" {
-        println!("Portix Package Manager (pkg) 1.0.0 (x86_64-portix-elf)");
+        println!("Portix Package Manager (pkg) 2.0.0 (x86_64-portix-elf)");
         println!("Copyright (C) 2026 Portix OS Project. 100% Rust.");
         return 0;
     } else if cmd == "add" {

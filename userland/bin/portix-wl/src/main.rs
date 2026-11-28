@@ -401,7 +401,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
         return 2;
     }
     if show_version {
-        println!("portix-wl 1.0.0 (Portix OS Hybrid Wayland Compositor 2.0 — Hyprland + GNOME 47)");
+        println!("portix-wl 2.0.0 (Portix OS Hybrid Wayland Compositor 2.0 — Hyprland + GNOME 47)");
         return 0;
     }
 

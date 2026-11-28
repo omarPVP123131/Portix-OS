@@ -87,7 +87,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
     }
 
     if show_version {
-        println!("portix-pkg-p2p 1.0.0 (Portix OS Sovereign P2P Package Manager)");
+        println!("portix-pkg-p2p 2.0.0 (Portix OS Sovereign P2P Package Manager)");
         return 0;
     }
 

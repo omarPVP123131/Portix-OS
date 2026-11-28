@@ -50,7 +50,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
     }
 
     if show_version {
-        println!("portix-trace 1.0.0 (Portix OS eBPF Runtime & Dynamic Kernel Tracer)");
+        println!("portix-trace 2.0.0 (Portix OS eBPF Runtime & Dynamic Kernel Tracer)");
         return 0;
     }
 

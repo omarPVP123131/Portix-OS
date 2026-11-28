@@ -14,7 +14,7 @@ impl WindowManager {
         let mut term_lines = Vec::new();
         term_lines.push(String::from("PORTIX POSIX Shell v3.0 (/bin/sh)"));
         term_lines.push(String::from("root@portix:~# uname -a"));
-        term_lines.push(String::from("PortixOS 1.0.0 x86_64 experimental"));
+        term_lines.push(String::from("PortixOS 2.0.0 x86_64 experimental"));
         term_lines.push(String::from("root@portix:~# calc 42 + 58"));
         term_lines.push(String::from("100"));
 
@@ -370,7 +370,7 @@ impl WindowManager {
             control_tab: 0,
             assistant_action_count: 0,
             assistant_feedback: String::from("Escritorio iniciado. Consulte docs/TICKETS.md para los limites conocidos."),
-            toast_title: String::from("❖ PORTIX OS v1.0.0 'CHRONOS'"),
+            toast_title: String::from("❖ PORTIX OS v2.0.0 'CHRONOS'"),
             toast_msg: String::from("Sistema experimental; consulte el estado y las pruebas disponibles"),
             toast_visible: true,
             toast_ticks: 0,

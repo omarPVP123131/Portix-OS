@@ -1,4 +1,4 @@
-// kernel/src/main.rs — PORTIX Kernel v1.0.0
+// kernel/src/main.rs — PORTIX Kernel v2.0.0
 //
 // FIXES:
 //   - ctrl leído desde kbd.ctrl() en lugar de hardcoded false
@@ -433,7 +433,7 @@ unsafe {
     }
 
     let mut term = console::terminal::Terminal::new();
-    term.write_line("PORTIX v1.0.0  Kernel Bare-Metal (Experimental)", LineColor::Header);
+    term.write_line("PORTIX v2.0.0  Kernel Bare-Metal (Experimental)", LineColor::Header);
     term.write_line("Escribe 'ayuda' para comandos.", LineColor::Info);
     term.write_empty();
 

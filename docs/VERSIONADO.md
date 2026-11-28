@@ -21,7 +21,7 @@ La suite comprueba que coinciden (`uname`, `run uname`, `cat /etc/os-release`,
 | Tag | Commit | Contenido |
 |---|---|---|
 | `v1.0.0` | `d32c4a1` | Estado **certificado** de referencia: triaje + saneamiento + T-006 + Shell real + entorno. MASTER-PASS 3860/3860/0 ×2 (logs `cert_full_2/3` en Drive). |
-| `v2.0.0` | `187ee46` (2026-11-28) | Sonda `sonda_ecosistema_gui_linux.py` con pasos 0-8 certificados (SDKs, compilación base, ecosistema Qt6/SDL2/EGL, Qt6 Studio en portix-wm, multiventana+portapapeles, SDL2 Wayland, EGL 120 fps, `GSK_RENDERER=gl`) + re-certificación 3860 limpia + familia de deadlocks cerrada. |
+| `v2.0.0` | ver abajo (2026-11-28) | Sonda `sonda_ecosistema_gui_linux.py` con pasos 0-8 certificados (SDKs, compilación base, ecosistema Qt6/SDL2/EGL, Qt6 Studio en portix-wm, multiventana+portapapeles, SDL2 Wayland, EGL 120 fps, `GSK_RENDERER=gl`) + re-certificación 3860 limpia + familia de deadlocks cerrada. |
 
 ### Línea 2.0.x
 
@@ -94,5 +94,7 @@ ese commit es anterior a la CI.
 pero ese commit todavía declaraba `1.0.0` y no tenía bash ni la CI de
 imágenes. El 2026-11-28 se re-creó sobre `187ee46`, que incluye la
 unificación a 2.0.0, bash/nano preinstalados, la CI y la documentación
-auditada; la release v2.0.0 lleva las imágenes que generó `build.yml` para
-ese commit. Ver `CHANGELOG.md`.
+auditada. Al probar esa release en VirtualBox salieron un `#PF` al arrancar
+en BIOS y unas ISO sin bash; tras corregirlos, el mismo día el tag se movió al
+commit de esos arreglos y la release v2.0.0 lleva las imágenes que generó
+`build.yml` para él. Ver `CHANGELOG.md`.

@@ -28,7 +28,7 @@ con núcleo *freestanding* en **Rust `no_std`** (sin crates externas en
 
 - **Versión del producto y del núcleo** (al 2026-11-16): `1.0.0`. **Vigente:
   `2.0.0` «Chronos»** (`kernel/src/version.rs`, tags `v1.0.0`
-  (`d32c4a1`) y `v2.0.0` (`187ee46`, con imágenes en la release); ver
+  (`d32c4a1`) y `v2.0.0` (con imágenes en la release); ver
   `docs/VERSIONADO.md`).
 - **Autor:** Omar Palomares Velasco. **Licencia:** GPL-3.0.
 - **Madurez: experimental.** No es una distribución Linux, **no es un sistema

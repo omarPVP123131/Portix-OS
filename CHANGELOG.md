@@ -6,17 +6,17 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Lo que sigue queda **no certificado** con la suite completa 3860 hasta su recertificación; se verificó arrancando las imágenes reales en QEMU y usándolas como un usuario (escritorio, icono Bash, `Ctrl+Alt+T`, nano).
+**Última actualización: 2026-11-28.** Nada pendiente: todo lo anterior se publicó en `v2.0.0`. Lo que se añada aquí queda **no certificado** con la suite completa 3860 hasta su recertificación.
+
+## [v2.0.0] - 2026-11-28 «Chronos» (cierre del Hito 2)
+
+**Tag re-creado el 2026-11-28 (segunda vez) sobre el commit de los arreglos de BIOS e ISO.** El primer `v2.0.0` (`e736bf9`) se creó al cerrar el Hito 2, antes de bash/nano, la unificación de versión y la CI de imágenes; se re-creó sobre `187ee46` para que la release llevara todo eso y sus imágenes (IMG/ISO/VDI/VMDK + código fuente, generadas por `build.yml`). Probando esa release en VirtualBox aparecieron un `#PF` al arrancar en BIOS y unas ISO sin bash; se corrigieron (tres entradas siguientes) y el tag se movió de nuevo para que la release lleve imágenes que funcionan. Los arreglos de BIOS/ISO se verificaron arrancando las imágenes reales en QEMU y usándolas como un usuario; **no** se repitió la suite completa 3860 (la recertificación 3860 corresponde al cierre del Hito 2).
 
 **`#PF` al arrancar en BIOS corregido (2026-11-28).** En BIOS el núcleo sólo tiene mapeados por identidad los primeros 96 MiB y el framebuffer; las tablas ACPI (RSDT/MADT, al final de la RAM: `0xBFFE…` en QEMU, `0xDFFF…` en VirtualBox) se leían sin mapear y el arranque moría con `#PF` (CR3 `0x1000`). `arch/smp.rs` mapea ahora bajo demanda cada página ACPI antes de leerla (`asegurar_fisico`, lecturas acotadas) y libera esos mapeos al terminar. UEFI no fallaba porque su cargador mapea 8 GiB.
 
 **Las ISO llevan bash y nano (2026-11-28).** Antes eran un arranque mínimo sin la raíz ext2: el escritorio arrancaba en MODO DEGRADADO y bash no existía. `build.py` empaqueta la raíz como `rootfs.pxr` (formato PXRDISK1: sólo los bloques de 4 KiB con datos, ~24 MB de 2 GiB) y la añade a las ISO; `stage2` (CD BIOS) y el cargador EFI (`\PORTIX\ROOTFS.PXR`) la copian a `0x6000000` y la declaran como módulo en la bootinfo (`0x1A80`, nuevo campo de módulos). El núcleo la valida (firma, suma del índice, límites, que caiga en RAM declarada por el firmware), reserva sus marcos y la monta como disco en RAM escribible (`drivers/storage/ramdisk.rs`); los cambios no persisten. Verificado: `portix.iso` en BIOS IDE, BIOS AHCI y UEFI, y `portix-uefi.iso` en UEFI, todos con PID 1 y bash `5.2.37`; nano edita y guarda. Requiere ≥ 512 MB de RAM en la VM (con 112 MB el núcleo rechaza el blob y lo explica). `portix-uefi.img` y `portix.img` siguen usando su raíz de disco.
 
 **Mensajes de la terminal corregidos (2026-11-28).** Escribir `bash`/`nano` o pulsar el icono sin raíz decía siempre «construida con --sin-base» y aconsejaba `run pkg deb-add`, que sin raíz tampoco existe. Ahora distingue: sin raíz (con el motivo del rechazo del disco en RAM si lo hubo), sin `pkg` o paquete no instalado, en líneas que caben en la ventana.
-
-## [v2.0.0] - 2026-11-28 «Chronos» (cierre del Hito 2)
-
-**Tag re-creado el 2026-11-28 sobre `187ee46`.** El primer `v2.0.0` (`e736bf9`) se creó al cerrar el Hito 2, antes de bash/nano, la unificación de versión y la CI de imágenes; se sustituyó para que la release lleve todo eso y sus imágenes (IMG/ISO/VDI/VMDK + código fuente, generadas por `build.yml`). Verificado en QEMU sobre una imagen construida desde el árbol; la recertificación 3860 corresponde al cierre del Hito 2.
 
 **GNU bash y nano preinstalados (2026-11-28).** `scripts/paquetes_base.py` inyecta en la raíz ext2, durante `build.py`, bash 5.2.37, nano 8.4, glibc 2.41, ncurses/terminfo y libgcc de Debian 13 «trixie» (~16 MB). `InRelease` se verifica con `gpgv` contra `userland/etc/deb-keys/`, `Packages.xz` y cada `.deb` contra su SHA-256. Genera `/etc/bash.bashrc` (prompt, `PATH`, `ayuda`), `/etc/profile`, `/etc/shells` y pone `/bin/bash` como shell de `root` y `user`; conserva los avisos `usr/share/doc/*/copyright`. Nuevas opciones: `build.py --sin-base`, `PORTIX_EXIGIR_BASE=1`, `PORTIX_EXIGIR_FIRMA=1`, `PORTIX_CACHE_BASE`. Los paquetes no se registran en la base de datos de `pkg` (las expectativas de la suite sobre `pkg` no cambian).
 

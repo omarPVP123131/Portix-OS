@@ -6,7 +6,13 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Nada pendiente: todo lo anterior se publicó en `v2.0.0`. Lo que se añada aquí queda **no certificado** con la suite completa 3860 hasta su recertificación.
+**Última actualización: 2026-11-28.** Lo que sigue queda **no certificado** con la suite completa 3860 hasta su recertificación; se verificó arrancando las imágenes reales en QEMU y usándolas como un usuario (escritorio, icono Bash, `Ctrl+Alt+T`, nano).
+
+**`#PF` al arrancar en BIOS corregido (2026-11-28).** En BIOS el núcleo sólo tiene mapeados por identidad los primeros 96 MiB y el framebuffer; las tablas ACPI (RSDT/MADT, al final de la RAM: `0xBFFE…` en QEMU, `0xDFFF…` en VirtualBox) se leían sin mapear y el arranque moría con `#PF` (CR3 `0x1000`). `arch/smp.rs` mapea ahora bajo demanda cada página ACPI antes de leerla (`asegurar_fisico`, lecturas acotadas) y libera esos mapeos al terminar. UEFI no fallaba porque su cargador mapea 8 GiB.
+
+**Las ISO llevan bash y nano (2026-11-28).** Antes eran un arranque mínimo sin la raíz ext2: el escritorio arrancaba en MODO DEGRADADO y bash no existía. `build.py` empaqueta la raíz como `rootfs.pxr` (formato PXRDISK1: sólo los bloques de 4 KiB con datos, ~24 MB de 2 GiB) y la añade a las ISO; `stage2` (CD BIOS) y el cargador EFI (`\PORTIX\ROOTFS.PXR`) la copian a `0x6000000` y la declaran como módulo en la bootinfo (`0x1A80`, nuevo campo de módulos). El núcleo la valida (firma, suma del índice, límites, que caiga en RAM declarada por el firmware), reserva sus marcos y la monta como disco en RAM escribible (`drivers/storage/ramdisk.rs`); los cambios no persisten. Verificado: `portix.iso` en BIOS IDE, BIOS AHCI y UEFI, y `portix-uefi.iso` en UEFI, todos con PID 1 y bash `5.2.37`; nano edita y guarda. Requiere ≥ 512 MB de RAM en la VM (con 112 MB el núcleo rechaza el blob y lo explica). `portix-uefi.img` y `portix.img` siguen usando su raíz de disco.
+
+**Mensajes de la terminal corregidos (2026-11-28).** Escribir `bash`/`nano` o pulsar el icono sin raíz decía siempre «construida con --sin-base» y aconsejaba `run pkg deb-add`, que sin raíz tampoco existe. Ahora distingue: sin raíz (con el motivo del rechazo del disco en RAM si lo hubo), sin `pkg` o paquete no instalado, en líneas que caben en la ventana.
 
 ## [v2.0.0] - 2026-11-28 «Chronos» (cierre del Hito 2)
 

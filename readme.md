@@ -77,9 +77,9 @@ con las mismas palabras.
 
 ## Usar bash y compilar C dentro de Portix
 
-Arranca una imagen de disco (`portix.img`, `.vdi` o `.vmdk`; las `.iso` son un
-arranque mínimo sin la raíz ext2 y no llevan bash), espera al escritorio y pulsa
-el icono **Bash** (o `Ctrl+Alt+T`). Salida real de la terminal del sistema:
+Arranca una imagen de disco (`portix.img`, `.vdi` o `.vmdk`) o una `.iso` (lleva
+la raíz en RAM: sin persistencia, VM con 512 MB o más), espera al escritorio y
+pulsa el icono **Bash** (o `Ctrl+Alt+T`). Salida real de la terminal del sistema:
 
 ```text
 root@portix:~# echo $BASH_VERSION

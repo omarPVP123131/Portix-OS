@@ -84,7 +84,8 @@ Los artefactos se escriben en `build/dist/`. El directorio `build/` es generado 
 - `portix-uefi.img`: disco GPT con ESP para UEFI.
 - `portix-dual.img`: imagen BIOS usada por el modo `dual`.
 - `portix.iso`: ISO, si no usaste `--no-iso`.
-- `portix-uefi.iso`, si no usaste `--no-iso` (las ISO no llevan la raíz ext2 ni bash).
+- `portix-uefi.iso`, si no usaste `--no-iso`. Las ISO llevan la raíz (bash, nano)
+  y la cargan en RAM: los cambios no persisten y la VM necesita 512 MB o más.
 - `portix-ventoy-sim.img`: simulación de arranque desde Ventoy.
 - Variantes VDI/VMDK (BIOS y UEFI), si no usaste `--no-vm`.
 

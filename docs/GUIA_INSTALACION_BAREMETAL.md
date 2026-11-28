@@ -76,8 +76,9 @@ Rufus o balenaEtcher en modo **DD / imagen** con `portix-dual.img`.
 
 ### Ventoy
 
-Ventoy arranca `portix.iso`, pero las ISO **no traen bash** (ver tabla). Para
-el sistema completo graba la imagen de disco directamente.
+Ventoy arranca `portix.iso`. La ISO lleva la raíz (bash, nano) y
+la carga en RAM al arrancar: funciona, pero lo que escribas se pierde al
+apagar. Para un sistema persistente graba la imagen de disco directamente.
 
 ---
 
@@ -113,7 +114,7 @@ instalador ni gestor de dual-boot; no toques el disco del equipo.
 | Pantalla negra tras el cargador | Sin modo VESA/GOP compatible. Prueba la otra ruta de firmware. |
 | Teclado o ratón muertos | Sin emulación PS/2 del firmware; el driver xHCI sólo se ha probado en QEMU. |
 | Sin red | El único driver de red cableada es Intel e1000, probado sólo en QEMU. |
-| No hay bash | Arrancaste una ISO; usa `portix-dual.img` o `portix-uefi.img`. |
+| No hay bash (MODO DEGRADADO) | Con la ISO: poca RAM para cargar la raíz (la terminal da el motivo; hacen falta 512 MB o más). Con disco: mira `[EXT2]` en el log serie. |
 
 **Consola serie:** el núcleo escribe su log en **COM1 a 38400 8N1**. Con un
 cable serie o un adaptador USB-serie:

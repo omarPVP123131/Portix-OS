@@ -87,7 +87,10 @@ de instalación en Windows y Linux.
 | OVMF                 | Solo UEFI    | Carpeta share de QEMU (OVMF.fd) | `apt install ovmf`         |
 
 > **Nota**: las ISO necesitan `xorriso` (o `genisoimage`/`mkisofs` como
-> alternativa); sin ninguno se omiten y la build continúa. `--mode=dual`
+> alternativa); sin ninguno se omiten y la build continúa. Las ISO llevan la
+> raíz empaquetada (`rootfs.pxr`, sólo los bloques con datos de la ext2) y el
+> cargador la copia a RAM en 0x6000000; el núcleo la monta como disco en RAM
+> (escribible, no persistente). `--mode=dual`
 > arranca `portix-dual.img` (BIOS), no una ISO.
 
 ---
@@ -99,8 +102,8 @@ de instalación en Windows y Linux.
 | `portix.img` | 2,1 GB (disperso) | MBR + FAT32 + raíz ext2 de 2 GiB | BIOS | sí |
 | `portix-uefi.img` | 2,1 GB (disperso) | GPT + ESP FAT32 + raíz ext2 | UEFI | sí |
 | `portix-dual.img` | 2,1 GB (disperso) | copia de `portix.img` | BIOS (modo dual) | sí |
-| `portix.iso` | 68 MB | ISO9660 El Torito BIOS+UEFI | BIOS + UEFI | no (sin raíz ext2) |
-| `portix-uefi.iso` | 64 MB | ISO9660 El Torito EFI | UEFI | no |
+| `portix.iso` | 92 MB | ISO9660 El Torito BIOS+UEFI | BIOS + UEFI | sí (raíz en RAM, ≥ 512 MB) |
+| `portix-uefi.iso` | 64 MB | ISO9660 El Torito EFI | UEFI | sí (raíz en RAM, ≥ 512 MB) |
 | `portix.vdi` / `portix-uefi.vdi` | 46-48 MB | VirtualBox (disperso) | BIOS / UEFI | sí |
 | `portix.vmdk` / `portix-uefi.vmdk` | 28-30 MB | VMware (disperso) | BIOS / UEFI | sí |
 | `portix-ventoy-sim.img` | 64 MB | simulación de Ventoy | BIOS | — |

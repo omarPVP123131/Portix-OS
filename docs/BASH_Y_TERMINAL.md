@@ -27,9 +27,11 @@ repinta tal como estaba.
 El prompt es `root@portix:<directorio>#`. La sesión abierta con el icono o
 `Ctrl+Alt+T` empieza en `/home/user`; `cd` lleva a `/root` (`$HOME`).
 
-> Las imágenes **ISO** (`portix.iso`, `portix-uefi.iso`) son un arranque mínimo
-> sin la raíz ext2 de 2 GiB, así que **no** contienen bash ni nano. Usa
-> `portix.img`, `portix-uefi.img`, `.vdi` o `.vmdk`.
+> Las imágenes **ISO** (`portix.iso`, `portix-uefi.iso`) llevan la raíz con bash
+> y nano y el cargador la deja en RAM (BIOS y UEFI): todo funciona, pero lo que
+> escribas se pierde al apagar y la VM necesita **512 MB de RAM o más**. Si no
+> cabe, el escritorio arranca en MODO DEGRADADO y la terminal lo explica. Para
+> persistencia usa `portix.img`, `portix-uefi.img`, `.vdi` o `.vmdk`.
 
 ---
 

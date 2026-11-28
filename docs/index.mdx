@@ -1,0 +1,50 @@
+---
+title: "Portix OS 2.0.0"
+description: "Núcleo x86-64 en Rust no_std que ejecuta binarios de Debian sin modificar."
+---
+
+Portix OS es un núcleo propio para x86-64 escrito en Rust `no_std`, con una
+capa de compatibilidad con la ABI de Linux que ejecuta binarios glibc de
+Debian sin modificar. La versión vigente es **2.0.0 «Chronos»** (2026-11-28),
+que cierra el Hito 2: ecosistema gráfico Linux (Qt6, SDL2, EGL, GTK4) sobre el
+compositor `portix-wm`.
+
+<CardGroup cols={2}>
+  <Card title="Compilar y arrancar" icon="hammer" href="/BUILD">
+    `scripts/build.py` genera todas las imágenes (IMG, ISO, VDI, VMDK).
+  </Card>
+  <Card title="Bash y terminal" icon="terminal" href="/BASH_Y_TERMINAL">
+    GNU bash 5.2 y nano vienen de serie: Ctrl+Alt+T o el icono Bash.
+  </Card>
+  <Card title="Arquitectura" icon="sitemap" href="/ARCHITECTURE">
+    Arranque, memoria, planificador, VFS y capa ABI de Linux.
+  </Card>
+  <Card title="Estado verificado" icon="circle-check" href="/PORTIX_STATUS_REAL_VERIFICADO">
+    Lo que funciona de verdad, con evidencia reproducible.
+  </Card>
+</CardGroup>
+
+## Inicio rápido
+
+```bash
+git clone https://github.com/omarPVP123131/Portix-OS.git
+cd Portix-OS
+python3 scripts/build.py          # compila y arranca en QEMU
+```
+
+Las imágenes ya compiladas están en la
+[página de releases](https://github.com/omarPVP123131/Portix-OS/releases) y en
+los artefactos de cada ejecución de CI.
+
+## Documentos de la raíz del repositorio
+
+Estos documentos viven fuera de `docs/` y se leen en GitHub:
+
+- [README](https://github.com/omarPVP123131/Portix-OS/blob/master/readme.md)
+- [QUICKSTART](https://github.com/omarPVP123131/Portix-OS/blob/master/QUICKSTART.md) y [PREREQUISITES](https://github.com/omarPVP123131/Portix-OS/blob/master/PREREQUISITES.md)
+- [ROADMAP](https://github.com/omarPVP123131/Portix-OS/blob/master/ROADMAP.md)
+- [CHANGELOG](https://github.com/omarPVP123131/Portix-OS/blob/master/CHANGELOG.md)
+- [CONTRIBUTING](https://github.com/omarPVP123131/Portix-OS/blob/master/CONTRIBUTING.md)
+
+El resto de documentos de trabajo (tickets, defectos, hitos) está en
+[`docs/`](https://github.com/omarPVP123131/Portix-OS/tree/master/docs).

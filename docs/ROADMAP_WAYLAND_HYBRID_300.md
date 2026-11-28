@@ -4,7 +4,7 @@
 >
 > **Pilares de Ingeniería Visual**:
 > 1. **Compatibilidad Universal Dual**: Wayland nativo para toolkits modernos (GTK4 / Libadwaita y Qt6) junto con un servidor **XWayland embebido** y seguro para software heredado y videojuegos.
-> 2. **Pipeline Gráfico Triple Híbrido**: Efectos cinematográficos por shaders Vulkan 1.3 / SPIR-V (desenfoque acrílico, sombras volumétricas PBR, esquinas redondeadas SDF) + Bypass de latencia ultra-baja *Direct Scanout* (< 0.5 ms para esports con VRR FreeSync/G-Sync y `tearing-control`) + Rasterizador por software SIMD (AVX2/NEON) adaptativo a 60 FPS.
+> 2. **Pipeline Gráfico Triple Híbrido**: Efectos cinematográficos por shaders Vulkan 1.3 / SPIR-V (desenfoque acrílico, sombras volumétricas PBR, esquinas redondeadas SDF) + Bypass de latencia ultra-baja *Direct Scanout* (\< 0.5 ms para esports con VRR FreeSync/G-Sync y `tearing-control`) + Rasterizador por software SIMD (AVX2/NEON) adaptativo a 60 FPS.
 > 3. **Fidelidad Cromática y Multimonitor de Grado Profesional**: HDR10 real (ST 2084 PQ / BT.2020), perfiles de color ICC por hardware, y composición multimonitor heterogénea asíncrona (tasas de refresco mixtas de 240Hz/144Hz/60Hz sin tirones cruzados).
 
 ---

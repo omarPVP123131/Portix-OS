@@ -1,0 +1,76 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Portix OS",
+  "description": "Núcleo x86-64 en Rust no_std con capa de compatibilidad ABI de Linux. Versión 2.0.0 «Chronos».",
+  "colors": {
+    "primary": "#2563EB",
+    "light": "#60A5FA",
+    "dark": "#1D4ED8"
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Inicio",
+        "pages": ["index", "VERSIONADO"]
+      },
+      {
+        "group": "Usar Portix",
+        "pages": ["BUILD", "BASH_Y_TERMINAL", "GUIA_INSTALACION_BAREMETAL", "UI"]
+      },
+      {
+        "group": "Arquitectura",
+        "pages": [
+          "ARCHITECTURE",
+          "BOOT",
+          "MEMORY",
+          "STORAGE",
+          "GRAPHICS",
+          "ABI_SYSCALLS",
+          "RUST_MIGRATION_AND_ARCHITECTURE"
+        ]
+      },
+      {
+        "group": "Desarrollo",
+        "pages": [
+          "PORTIX_SDK_GUIDE",
+          "COMPILACION_GUI_LINUX",
+          "CODING_STANDARDS",
+          "METODOLOGIA_DEPURACION"
+        ]
+      },
+      {
+        "group": "Estado y auditoría",
+        "pages": [
+          "PORTIX_STATUS_REAL_VERIFICADO",
+          "ESTADO_Y_DISTANCIA_OS_COMPLETO",
+          "AUDITORIA_EXTERNA",
+          "AUDITORIA_PRUEBAS",
+          "AUDITORIA_VERIFICABILIDAD",
+          "TICKETS"
+        ]
+      },
+      {
+        "group": "Hoja de ruta e investigación",
+        "pages": [
+          "ROADMAP_WAYLAND_HYBRID_300",
+          "PLAN_ECOSISTEMA_GUI_LINUX",
+          "PLAN_WAYLAND_HIBRIDO_ARRANQUE",
+          "PLAN_GTK4",
+          "ARM64_PORT_GUIDE"
+        ]
+      }
+    ]
+  },
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/omarPVP123131/Portix-OS"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/omarPVP123131/Portix-OS"
+    }
+  }
+}

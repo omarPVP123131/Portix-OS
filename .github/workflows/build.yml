@@ -38,11 +38,15 @@ env:
   # La CI nunca publica una imagen sin bash ni con un índice de Debian sin firma válida.
   PORTIX_EXIGIR_BASE: "1"
   PORTIX_EXIGIR_FIRMA: "1"
+  # Sin búfer: las líneas de build.py salen en orden con las de cargo.
+  PYTHONUNBUFFERED: "1"
 
 jobs:
   imagenes:
     name: Construir imágenes
-    runs-on: ubuntu-24.04
+    # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en
+    # `openssl req`/`x509`); ubuntu-24.04 trae 3.0.13 y la build falla.
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
       - name: Checkout
@@ -64,6 +68,8 @@ jobs:
 
       - name: Rust nightly (rust-src)
         run: |
+          openssl version
+          python3 --version
           rustup toolchain install nightly --profile minimal --component rust-src
           rustc +nightly -V
           cargo +nightly -V
@@ -82,6 +88,18 @@ jobs:
 
       - name: Construir (kernel, userland, bash/nano y todas las imágenes)
         run: python3 scripts/build.py --no-run
+
+      - name: Diagnóstico de la construcción (sólo si falla)
+        if: failure()
+        run: |
+          LOG=build/logs/build.log
+          if [ ! -f "$LOG" ]; then echo "::error title=build.py::sin $LOG"; exit 0; fi
+          echo "── últimas 120 líneas de $LOG ──"
+          tail -n 120 "$LOG"
+          # Anotaciones: visibles en el resumen del run y por la API sin token.
+          grep -E '\[(ERROR|FALTA)\]|Traceback|Error:|error\[' "$LOG" | tail -n 15 | while IFS= read -r l; do
+            echo "::error title=build.py::${l:0:900}"
+          done
 
       - name: Empaquetar imágenes y código fuente
         id: paquete
@@ -124,14 +142,16 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: build-log-${{ github.sha }}
-          path: build/*.log
+          path: build/logs/*.log
           if-no-files-found: ignore
 
   release:
     name: Publicar release
     needs: imagenes
     if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
-    runs-on: ubuntu-24.04
+    # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en
+    # `openssl req`/`x509`); ubuntu-24.04 trae 3.0.13 y la build falla.
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout (para `gh`)
         uses: actions/checkout@v4

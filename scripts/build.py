@@ -41,6 +41,7 @@
 
 import math, os, shutil, struct, subprocess, sys, tempfile, threading, time, uuid, binascii, shlex
 import glob
+import re
 import importlib
 from pathlib import Path
 from datetime import datetime
@@ -1011,6 +1012,24 @@ def detectar_tautologias_test_posix(ruta):
             malos.append(n)
     return malos
 
+def _verificar_openssl():
+    """La PKI reproducible del build ([T-010]) pasa -not_before/-not_after a
+    `openssl req` y `openssl x509`; esas opciones existen desde OpenSSL 3.4.
+    Con una versión anterior (p. ej. 3.0 de Ubuntu 24.04) openssl rechaza la
+    orden a mitad de la build con un error poco claro: mejor avisar aquí."""
+    try:
+        salida = subprocess.run([_ruta_openssl(), "version"], capture_output=True,
+                                text=True, check=True).stdout.strip()
+    except Exception as e:
+        log(f"[FALTA] openssl no ejecutable: {e}"); sys.exit(1)
+    m = re.match(r"OpenSSL (\d+)\.(\d+)", salida)
+    if m and (int(m.group(1)), int(m.group(2))) < (3, 4):
+        log(f"[ERROR] {salida}: se necesita OpenSSL >= 3.4 (-not_before/-not_after).")
+        log("        Ubuntu 26.04+ o Debian 13+ lo traen; ver PREREQUISITES.md")
+        sys.exit(1)
+    log(f"[OK]    {salida}")
+
+
 def check_tools():
     global _OBJCOPY
     step("VERIFICANDO HERRAMIENTAS")
@@ -1018,6 +1037,7 @@ def check_tools():
         p = find_tool(t)
         if not p: log(f"[FALTA] {t}"); sys.exit(1)
         log(f"[OK]    {t} -> {p}")
+    _verificar_openssl()
     oc = find_tool("objcopy","x86_64-w64-mingw32-objcopy","x86_64-linux-gnu-objcopy")
     if not oc: log("[FALTA] objcopy"); sys.exit(1)
     _OBJCOPY = oc; log(f"[OK]    objcopy -> {oc}")

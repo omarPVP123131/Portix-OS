@@ -39,7 +39,7 @@ Variables de entorno:
 
 ```
 1.  check_tools()            obligatorias: nasm, cargo, qemu-system-x86_64,
-                             openssl, objcopy; opcionales: qemu-img,
+                             openssl (>= 3.4), objcopy; opcionales: qemu-img,
                              xorriso / genisoimage, OVMF
 2.  assemble_boot()          nasm boot.asm / isr.asm
 3.  build_kernel_y_stage2()  cargo +nightly -Z build-std --target x86_64-portix.json

@@ -30,7 +30,7 @@
 | **NASM** | 2.15+ | ensamblador x86 |
 | **QEMU** | 7.0+ | emulación / pruebas |
 | **binutils** (`objcopy`) | 2.38+ | conversión de binarios ELF → raw |
-| **OpenSSL** | 1.1.1+ | generar la PKI y los certificados de prueba |
+| **OpenSSL** | **3.4+** | generar la PKI reproducible y los certificados de prueba (`-not_before`/`-not_after`); `build.py` se detiene con un aviso si es más antiguo |
 | **xorriso** | 1.5+ | generar imágenes ISO El Torito |
 | **Dependencias Python** | `requirements-dev.txt` | imágenes FAT/UEFI, pruebas y capturas |
 | **OVMF** | — | *(sólo UEFI)* firmware EFI para QEMU |
@@ -148,7 +148,12 @@ C:\Program Files\qemu\share\edk2-x86_64-code.fd
 
 ## Linux — Debian / Ubuntu
 
-> Incluye: Ubuntu 22.04+, Debian 11+, Linux Mint, Pop!_OS, elementary OS, Kali Linux.
+> Incluye: Ubuntu, Debian, Linux Mint, Pop!_OS, elementary OS, Kali Linux.
+>
+> **OpenSSL ≥ 3.4:** lo traen Debian 13 «trixie» y Ubuntu 26.04. Ubuntu 24.04
+> y Debian 12 traen OpenSSL 3.0 y la build se detiene en la comprobación de
+> herramientas; usa una de las versiones anteriores, un contenedor
+> `debian:trixie` o un OpenSSL ≥ 3.4 propio delante en el `PATH`.
 
 ```bash
 # Rust nightly

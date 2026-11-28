@@ -1,6 +1,6 @@
 # T-006 — trabajo y evidencia
 
-**Estado: EN CURSO.** Los hitos dirigidos de `wl_shm` + `xdg-shell`, composición en `portix-wm`, terminal/entrada, GTK4/Cairo, DRM/VBE y `modetest` oficial pasaron entre el 4 y el 5 de noviembre de 2026. El 6 de noviembre también pasó **`kmscube` Debian sin modificar con EGL/GBM y Mesa llvmpipe por software**, captura del cubo con el proceso vivo y salida 0 del líder. Esto **no cierra T-006**: es una ruta VBE emulada y acotada, sin vsync físico, aceleración GPU, atomic KMS, PRIME/dmabuf ni Virgl; no certifica compatibilidad general Wayland/GTK/DRM. No se ejecutaron la suite integral del sistema ni pruebas en hardware físico con este kernel. Para respetar el límite de workspace, parte de los logs T-006 no enlazados individualmente desde Markdown se conserva sin pérdida en el [archivo xz y su manifiesto](evidencias/t006/ARCHIVO-LOGS-2026-11-07.md); los logs citados directamente siguen en su ruta.
+**Estado: EN CURSO.** Los hitos dirigidos de `wl_shm` + `xdg-shell`, composición en `portix-wm`, terminal/entrada, GTK4/Cairo, DRM/VBE y `modetest` oficial pasaron entre el 4 y el 5 de noviembre de 2026. El 6 de noviembre también pasó **`kmscube` Debian sin modificar con EGL/GBM y Mesa llvmpipe por software**, captura del cubo con el proceso vivo y salida 0 del líder. Esto **no cierra T-006**: es una ruta VBE emulada y acotada, sin vsync físico, aceleración GPU, atomic KMS, PRIME/dmabuf ni Virgl; no certifica compatibilidad general Wayland/GTK/DRM. No se ejecutaron la suite integral del sistema ni pruebas en hardware físico con este kernel. Para respetar el límite de workspace, parte de los logs T-006 no enlazados individualmente desde Markdown se conserva sin pérdida en el archivo xz y su manifiesto (`evidencias/t006/ARCHIVO-LOGS-2026-11-07.md`, evidencia retirada); los logs citados directamente siguen en su ruta.
 
 ## Hito observado: Debian `weston-simple-shm`
 
@@ -307,32 +307,32 @@ Huellas v37: kernel `ed9e90b967cc39175a1d57f2fe9d75e02079cdd98706dd9463eb900ea32
 
 El cliente Debian íntegro `/usr/bin/kmscube`, SHA-256 `62fefff785138c95d54affbfeca03feb7eb9682e2ad98046d41e38c8473e15df`, ejecutó `-D /dev/dri/card0 --count=2` sobre copias privadas de la imagen v40. El ELF se comprobó **también dentro del invitado**; no se modificó el cliente ni se sustituyeron sus píxeles. El cliente inicializó EGL 1.5, GBM y el renderizador **llvmpipe (LLVM 19.1.7, 128 bits)**. Los mensajes `MESA-LOADER: failed to retrieve device information` y `Modifiers failed!` aparecieron, pero no impidieron la ruta lineal observada.
 
-En la pasada final [`kmscube-v40d-vivo.log`](evidencias/t006/kmscube-v40d-vivo.log) y su [serie](evidencias/t006/kmscube-v40d-vivo-serial.log):
+En la pasada final `evidencias/t006/kmscube-v40d-vivo.log` (evidencia retirada) y su serie (`evidencias/t006/kmscube-v40d-vivo-serial.log`, evidencia retirada):
 
 1. La sonda [`sonda_t006_kmscube_cr.py`](../scripts/sonda_t006_kmscube_cr.py) envió **un solo CR** y esperó a `[DRM] PAGE_FLIP copia software completada`. Ese marcador se emite sólo después de copiar un BO real al framebuffer VBE.
-2. QMP respondió a `stop` y a `query-status` con `paused`; la serie drenada aún no contenía `exit` para el **PID líder 3** ni retorno a consola. Se capturó entonces [`kmscube-v40d-vivo.png`](evidencias/t006/kmscube-v40d-vivo.png): 1024×768, 686 colores en la rejilla y un cubo coloreado claramente visible. Su SHA-256 es `e531b84a4ec8da0c2ec22143e49b70b7bb37880b85e91430a536fc152fd3d553`. Las pasadas independientes v40b y v40c también dieron RC 0 y la misma captura.
+2. QMP respondió a `stop` y a `query-status` con `paused`; la serie drenada aún no contenía `exit` para el **PID líder 3** ni retorno a consola. Se capturó entonces `evidencias/t006/kmscube-v40d-vivo.png` (evidencia retirada): 1024×768, 686 colores en la rejilla y un cubo coloreado claramente visible. Su SHA-256 es `e531b84a4ec8da0c2ec22143e49b70b7bb37880b85e91430a536fc152fd3d553`. Las pasadas independientes v40b y v40c también dieron RC 0 y la misma captura.
 3. Tras `cont`, el cliente informó `Rendered 1 frames`, no `user interrupted!`; el líder salió **code=0** y volvió la consola. El runner terminó **RC 0**. Aunque se solicitó `--count=2`, se cita literalmente lo que informó el cliente, sin convertirlo en una medición de rendimiento o de refresco.
 4. Durante `exit_group` un hilo llvmpipe aún activo recibió SIGKILL y terminó con **137**; no se presenta ese valor como salida del líder ni se afirma que todos los hilos salieran 0. Los registros contienen ambos resultados.
 
 ### Qué se implementó y qué cubren las sondas
 
 - El `PAGE_FLIP` legacy acepta el caso normal y la bandera de evento; valida CRTC, FB y flags y copia de inmediato el XRGB8888 lineal del BO al LFB BGR24. Cuando se solicita, genera un evento DRM de 32 bytes **después** de la copia. Es una cola acotada de **128 eventos por descripción abierta**; sus duplicados y descendientes comparten la descripción y los eventos, mientras aperturas independientes tienen sus propias colas.
-- `read`, `poll`, `select` y `pselect` observan la cola; se añadieron gestión de `O_NONBLOCK`, `FD_CLOEXEC`, `dup`/fork/exec y limpieza de referencias. La sonda [`drmflip-v40.log`](evidencias/t006/drmflip-v40.log) terminó RC 0 y comprobó bloqueo y despertar, FIFO/capacidad, conservación ante `EFAULT`, fork con cierre del padre, exec con CLOEXEC/herencia, `EMFILE` y salida 0 del líder. La [captura QMP](evidencias/t006/drmflip-v40.png) verificó amarillo `(255,255,0)`, cian `(0,255,255)`, magenta `(255,0,255)` y negro `(0,0,0)` en el segundo BO. No certifica en general ausencia de fugas.
-- `select` Linux 23 y `pselect6` Linux 270 se traducen a la implementación nativa, basada en `poll`; se comprueban conjuntos, timeout, `EBADF`/`EFAULT`/`EINVAL`, pipes, EOF y despertar. La sonda [`select-v40.log`](evidencias/t006/select-v40.log) pasó con salida 0, incluyendo stdin real, señal, handler, `EINTR` y restauración de máscara; los timeouts nativos cero también se probaron. Como control negativo, [`select-v37-control.log`](evidencias/t006/select-v37-control.log) detectó `ENOSYS` y salió 2 con el kernel anterior. La prueba de señales configura la máscara base mediante la ABI **nativa**: no demuestra todavía interoperabilidad completa con las demás syscalls de máscaras Linux ni la atomicidad POSIX frente a carreras.
-- Las regresiones sobre copias del mismo invitado v40 pasaron con **RC 0**: [`mremap`](evidencias/t006/mremap-v40.log) y pistas `mmap`, [`drm`](evidencias/t006/drm-v40.log) con [RGB/blanco QMP exactos](evidencias/t006/drm-v40.png), [`memfd`](evidencias/t006/shm-v40.log), [`AF_UNIX`](evidencias/t006/unix-v40.log), [`weston-simple-shm`](evidencias/t006/wayland-v40.log) con frame no uniforme/hash `3936111668` y status 0, y [`modetest`](evidencias/t006/modetest-v40.log) oficial, `Virtual-1`/`1024x768` y status 0. No son una nueva prueba de GTK4 ni la suite integral.
+- `read`, `poll`, `select` y `pselect` observan la cola; se añadieron gestión de `O_NONBLOCK`, `FD_CLOEXEC`, `dup`/fork/exec y limpieza de referencias. La sonda `evidencias/t006/drmflip-v40.log` (evidencia retirada) terminó RC 0 y comprobó bloqueo y despertar, FIFO/capacidad, conservación ante `EFAULT`, fork con cierre del padre, exec con CLOEXEC/herencia, `EMFILE` y salida 0 del líder. La captura QMP (`evidencias/t006/drmflip-v40.png`, evidencia retirada) verificó amarillo `(255,255,0)`, cian `(0,255,255)`, magenta `(255,0,255)` y negro `(0,0,0)` en el segundo BO. No certifica en general ausencia de fugas.
+- `select` Linux 23 y `pselect6` Linux 270 se traducen a la implementación nativa, basada en `poll`; se comprueban conjuntos, timeout, `EBADF`/`EFAULT`/`EINVAL`, pipes, EOF y despertar. La sonda `evidencias/t006/select-v40.log` (evidencia retirada) pasó con salida 0, incluyendo stdin real, señal, handler, `EINTR` y restauración de máscara; los timeouts nativos cero también se probaron. Como control negativo, `evidencias/t006/select-v37-control.log` (evidencia retirada) detectó `ENOSYS` y salió 2 con el kernel anterior. La prueba de señales configura la máscara base mediante la ABI **nativa**: no demuestra todavía interoperabilidad completa con las demás syscalls de máscaras Linux ni la atomicidad POSIX frente a carreras.
+- Las regresiones sobre copias del mismo invitado v40 pasaron con **RC 0**: `mremap` (`evidencias/t006/mremap-v40.log`, evidencia retirada) y pistas `mmap`, `drm` (`evidencias/t006/drm-v40.log`, evidencia retirada) con RGB/blanco QMP exactos (`evidencias/t006/drm-v40.png`, evidencia retirada), `memfd` (`evidencias/t006/shm-v40.log`, evidencia retirada), `AF_UNIX` (`evidencias/t006/unix-v40.log`, evidencia retirada), `weston-simple-shm` (`evidencias/t006/wayland-v40.log`, evidencia retirada) con frame no uniforme/hash `3936111668` y status 0, y `modetest` (`evidencias/t006/modetest-v40.log`, evidencia retirada) oficial, `Virtual-1`/`1024x768` y status 0. No son una nueva prueba de GTK4 ni la suite integral.
 
 **Límites de implementación:** la copia VBE es síncrona y el evento significa que la copia software acabó, **no** que se haya observado vblank físico ni que la imagen esté libre de tearing. Secuencia y timestamp son software, no una medición del refresco. La ruta ensayada es legacy, lineal de un plano y con un solo CRTC/conector; no prueba atomic KMS, PRIME/dmabuf, modificadores generales, múltiples CRTC, Virgl, aceleración GPU, aislamiento completo de recursos DRM entre procesos ni compatibilidad DRM general. Los fd sets se limitan a 1024 bits y el proceso tiene actualmente `MAX_FDS=32`; el reloj de espera tiene granularidad del PIT. Las reservas dumb también son acotadas. No se ejecutaron pruebas físicas ni una suite QEMU integral con v40.
 
 ### Controles de evidencia y conservación
 
-- La sonda histórica [`sonda_t006_kmscube.py`](../scripts/sonda_t006_kmscube.py) envía CRLF y toma la foto **después** de la salida; se conserva por historia, pero **no es segura para aceptar nuevas pasadas**. El CR despacha la orden y el LF restante queda como entrada real: el cliente oficial imprime `user interrupted!`. El [control de stdin](evidencias/t006/stdin-v38-control.log) compara ambos casos. No se suprimió la entrada legítima ni se alteró `kmscube`.
-- [`kmscube-v38-cr.png`](evidencias/t006/kmscube-v38-cr.png) y su log original se preservan como **evidencia invalidada**: la captura posterior al cierre muestra el escritorio, no el cubo, aunque tenga 77 colores y el log histórico haya impreso PASS. Una imagen no uniforme, por sí sola, no identifica qué proceso la produjo. Ver [`kmscube-v38-cr-invalidado.txt`](evidencias/t006/kmscube-v38-cr-invalidado.txt). La sonda nueva exige la ventana temporal de proceso vivo, borra una captura anterior antes de pedir otra y comprueba QMP/exit; once pruebas unitarias incluyen un cierre anterior al `stop` y el fallo de conservación con RC 6. Los tests QMP simulados no sustituyen QEMU real.
-- La primera instalación/render v40 llegó a imagen viva y líder 0, pero al intentar `--preserve` falló la copia por **ENOSPC**; el runner de entonces devolvió erróneamente RC 0. Se recuperó mediante `rename` la copia privada ya detenida y se comprobó su SHA antes y después de recuperar bloques vacíos ([registro](evidencias/t006/recuperar-imagen-v40.log)). No se oculta ese fallo: la aceptación se repitió sobre dicha imagen en v40b/v40c/v40d. El runner corregido devuelve **RC 6** si falla la conservación solicitada, y v40d comprobó además una **conservación real exitosa** ([registro](evidencias/t006/preservacion-v40d.log)).
-- La build completa reutilizó artefactos de compilación, terminó **RC 0 en 56,7 s** ([log](evidencias/t006/build-v39-completa.log)); no se presenta como build limpia. Kernel `f97aa9e3950d5025f4b55639434e837f6f0d6bbaa075cfa9c78a1b3ef283b113`; BIOS base `7b798ec391848c307ea810d85893a09f6ee640f812b9087dfaf330be3c67470a`; imagen con paquetes v40 `9fae2236e82a27d594a61a7a0e3b7a74fbc7ca2b3be9b75155097b486c90b1a4`. Se leyó el kernel desde la propia imagen y coincidió con el binario compilado ([procedencia](evidencias/t006/procedencia-v40.log)); el hash de la imagen fuente permaneció estable en las regresiones.
+- La sonda histórica [`sonda_t006_kmscube.py`](../scripts/sonda_t006_kmscube.py) envía CRLF y toma la foto **después** de la salida; se conserva por historia, pero **no es segura para aceptar nuevas pasadas**. El CR despacha la orden y el LF restante queda como entrada real: el cliente oficial imprime `user interrupted!`. El control de stdin (`evidencias/t006/stdin-v38-control.log`, evidencia retirada) compara ambos casos. No se suprimió la entrada legítima ni se alteró `kmscube`.
+- `evidencias/t006/kmscube-v38-cr.png` (evidencia retirada) y su log original se preservan como **evidencia invalidada**: la captura posterior al cierre muestra el escritorio, no el cubo, aunque tenga 77 colores y el log histórico haya impreso PASS. Una imagen no uniforme, por sí sola, no identifica qué proceso la produjo. Ver `evidencias/t006/kmscube-v38-cr-invalidado.txt` (evidencia retirada). La sonda nueva exige la ventana temporal de proceso vivo, borra una captura anterior antes de pedir otra y comprueba QMP/exit; once pruebas unitarias incluyen un cierre anterior al `stop` y el fallo de conservación con RC 6. Los tests QMP simulados no sustituyen QEMU real.
+- La primera instalación/render v40 llegó a imagen viva y líder 0, pero al intentar `--preserve` falló la copia por **ENOSPC**; el runner de entonces devolvió erróneamente RC 0. Se recuperó mediante `rename` la copia privada ya detenida y se comprobó su SHA antes y después de recuperar bloques vacíos (registro (`evidencias/t006/recuperar-imagen-v40.log`, evidencia retirada)). No se oculta ese fallo: la aceptación se repitió sobre dicha imagen en v40b/v40c/v40d. El runner corregido devuelve **RC 6** si falla la conservación solicitada, y v40d comprobó además una **conservación real exitosa** (registro (`evidencias/t006/preservacion-v40d.log`, evidencia retirada)).
+- La build completa reutilizó artefactos de compilación, terminó **RC 0 en 56,7 s** (log (`evidencias/t006/build-v39-completa.log`, evidencia retirada)); no se presenta como build limpia. Kernel `f97aa9e3950d5025f4b55639434e837f6f0d6bbaa075cfa9c78a1b3ef283b113`; BIOS base `7b798ec391848c307ea810d85893a09f6ee640f812b9087dfaf330be3c67470a`; imagen con paquetes v40 `9fae2236e82a27d594a61a7a0e3b7a74fbc7ca2b3be9b75155097b486c90b1a4`. Se leyó el kernel desde la propia imagen y coincidió con el binario compilado (procedencia (`evidencias/t006/procedencia-v40.log`, evidencia retirada)); el hash de la imagen fuente permaneció estable en las regresiones.
 - La ABI inventariada incluye **158 traducciones Linux**; ocho pruebas del inventario pasaron. Las comprobaciones rápidas finales del anfitrión dieron **307 casos: 303 aprobados y 4 omitidos**, auditoría sin hallazgos y enlaces correctos. Incluyen controles negativos que imprimen `[FAIL]` de forma esperada; el resultado de `unittest` y del checker es OK. No reemplazan la compilación ni la suite integral.
-- El manifiesto v37 se revalidó sin cambios ([resultado](evidencias/t006/kmscube-v37-reverificacion-v40.log)). El manifiesto histórico v27 se mantiene intacto —SHA-256 `5df1dee8c8804eb46383187ec62ece9e18bc263f8aa539d8f3710ec09091a03e`—; su **46/46 es histórico**, no verificable hoy en las mismas rutas: 34 OK, 11 archivos modificados y una imagen ausente ([reverificación](evidencias/t006/modetest-v27-reverificacion-v40.log)).
+- El manifiesto v37 se revalidó sin cambios (resultado (`evidencias/t006/kmscube-v37-reverificacion-v40.log`, evidencia retirada)). El manifiesto histórico v27 se mantiene intacto —SHA-256 `5df1dee8c8804eb46383187ec62ece9e18bc263f8aa539d8f3710ec09091a03e`—; su **46/46 es histórico**, no verificable hoy en las mismas rutas: 34 OK, 11 archivos modificados y una imagen ausente (reverificación (`evidencias/t006/modetest-v27-reverificacion-v40.log`, evidencia retirada)).
 
-El nuevo [manifiesto v40](evidencias/t006/t006-v40-evidencias-sha256.txt) cubre logs, capturas y una [instantánea parcial](evidencias/t006/t006-v40-snapshot.tar.gz) de las fuentes y binarios relevantes. La lista interna de hashes permite cotejar ese contenido al extraerlo; no es un snapshot completo del repositorio. **Los discos/imágenes bajo `build/` son transitorios y no se guardan en los snapshots del workspace**; la captura, registros, manifiestos y archivo parcial sí quedan en `docs/evidencias/t006/`. La preservación v40d se observó en la sesión, pero no garantiza que esa imagen generada sobreviva a un reinicio del entorno.
+El nuevo manifiesto v40 (`evidencias/t006/t006-v40-evidencias-sha256.txt`, evidencia retirada) cubre logs, capturas y una instantánea parcial (`evidencias/t006/t006-v40-snapshot.tar.gz`, evidencia retirada) de las fuentes y binarios relevantes. La lista interna de hashes permite cotejar ese contenido al extraerlo; no es un snapshot completo del repositorio. **Los discos/imágenes bajo `build/` son transitorios y no se guardan en los snapshots del workspace**; la captura, registros, manifiestos y archivo parcial sí quedan en `docs/evidencias/t006/`. La preservación v40d se observó en la sesión, pero no garantiza que esa imagen generada sobreviva a un reinicio del entorno.
 
 Para repetir con una imagen ya preparada y aún disponible, desde la raíz:
 
@@ -351,21 +351,21 @@ Tras perder `build/`, hay que reconstruir la imagen y volver a preparar/instalar
 
 ### Controles negativos y correcciones
 
-- **Máscaras y espera de señales:** en el [control v40](evidencias/t006/sigmask-v40-control.log) cuatro ejecuciones separadas del ELF de prueba fallaron con códigos 41–44: tamaño de `rt_sigprocmask`, representación de bits Linux, argumentos/valor de `rt_sigpending` y `rt_sigtimedwait` 128 ausente. Las rutas Linux 14, 127, 128 y la máscara de `pselect6` 270 ahora traducen sus argumentos y representación; `rt_sigpending` nativo también consulta las pendientes en vez de escribir cero. La prueba del anfitrión confirmó que Linux acepta tamaños de 0 a 8 bytes para `rt_sigpending` y copia exactamente esa cantidad. El caso dirigido v45 pasó tamaño, punteros, máscaras, pendientes, `EAGAIN`, envío, espera y restauración ([registro y líder 0](evidencias/t006/sigmask-v45.log)).
-- **Bit 64 y `fork` de glibc:** el [control v41](evidencias/t006/sigmask64-v41-control.log) rechazó la máscara que incluye la señal Linux 64. En el [control de fork](evidencias/t006/forkmask-v41-traza-mask-serial.log) glibc intentó una máscara completa, recibió `-EINVAL` y el padre y el hijo acabaron con máscara `1` en vez de `0xa00` (líder 53). Se conservan los 64 bits mediante conversión de representación: el bit interno 0, que no representa una señal nativa, almacena como sombra el bit Linux 64. Las sondas actuales comparan máscara en padre e hijo tanto con ese bit apagado como encendido y prueban alias/restauración de `pselect`; [v45 pasó](evidencias/t006/forkmask-v45.log). **Conservar un bit de máscara no implementa la entrega de la señal 64:** la prueba separada exige que esa entrega no se atribuya al sistema y que `rt_sigtimedwait` la rechace. En el [control v42](evidencias/t006/badsig-v42-control.log), señal 65 devolvía el errno equivocado; ahora `kill` propaga `EINVAL`, comprobado junto con `tkill`/`tgkill` en v45.
-- **EOF falso en socket:** `memfd` falló dos veces en v41 después de pasar en v40. La [traza](evidencias/t006/shm-v41-traza.log) observó `SIGCHLD` bloqueada y pendiente, un escritor aún vivo y `read=0`; no era prueba de que el otro extremo hubiese cerrado. Sondas independientes en el anfitrión y en Portix reprodujeron el EOF falso en v40/v41 ante [señal bloqueada](evidencias/t006/socksig-v41-control.log), y en v41 ante [señal capturada](evidencias/t006/sockeintr-v41-control.log) o [ignorada](evidencias/t006/sockign-v41-control.log). La lectura de `SocketPairEnd` ahora espera datos/cierre o señal entregable no ignorada, devuelve `EINTR` cuando corresponde y conserva `EAGAIN` en no bloqueante; no se usa un timeout artificial como EOF. Las tres [sondas v45](evidencias/t006/pruebas-nucleo-v45-resumen.log) pasaron con cierres reales, igual que memfd entre procesos independientes, herencia `fork` y 16 remaps. Las sondas de handlers en Portix usan la disposición **nativa**, no demuestran `rt_sigaction` Linux.
-- **Espera con señal ajena al conjunto:** el [control v43](evidencias/t006/sigwaitign-v43-control.log) produjo `EINTR` falso para una señal ignorada (líder 61), mientras el anfitrión esperó y recibió la señal del conjunto. El filtrado de interrupciones de `rt_sigtimedwait` excluye señales ignoradas y las propias del conjunto esperado; la sonda de v45 recibió `SIGUSR1` sin `EINTR` y otra comprobó que una señal **capturada fuera del conjunto** sí causa `EINTR` y ejecuta el handler. El límite actual de espera es **10 segundos**.
+- **Máscaras y espera de señales:** en el control v40 (`evidencias/t006/sigmask-v40-control.log`, evidencia retirada) cuatro ejecuciones separadas del ELF de prueba fallaron con códigos 41–44: tamaño de `rt_sigprocmask`, representación de bits Linux, argumentos/valor de `rt_sigpending` y `rt_sigtimedwait` 128 ausente. Las rutas Linux 14, 127, 128 y la máscara de `pselect6` 270 ahora traducen sus argumentos y representación; `rt_sigpending` nativo también consulta las pendientes en vez de escribir cero. La prueba del anfitrión confirmó que Linux acepta tamaños de 0 a 8 bytes para `rt_sigpending` y copia exactamente esa cantidad. El caso dirigido v45 pasó tamaño, punteros, máscaras, pendientes, `EAGAIN`, envío, espera y restauración (registro y líder 0 (`evidencias/t006/sigmask-v45.log`, evidencia retirada)).
+- **Bit 64 y `fork` de glibc:** el control v41 (`evidencias/t006/sigmask64-v41-control.log`, evidencia retirada) rechazó la máscara que incluye la señal Linux 64. En el control de fork (`evidencias/t006/forkmask-v41-traza-mask-serial.log`, evidencia retirada) glibc intentó una máscara completa, recibió `-EINVAL` y el padre y el hijo acabaron con máscara `1` en vez de `0xa00` (líder 53). Se conservan los 64 bits mediante conversión de representación: el bit interno 0, que no representa una señal nativa, almacena como sombra el bit Linux 64. Las sondas actuales comparan máscara en padre e hijo tanto con ese bit apagado como encendido y prueban alias/restauración de `pselect`; v45 pasó (`evidencias/t006/forkmask-v45.log`, evidencia retirada). **Conservar un bit de máscara no implementa la entrega de la señal 64:** la prueba separada exige que esa entrega no se atribuya al sistema y que `rt_sigtimedwait` la rechace. En el control v42 (`evidencias/t006/badsig-v42-control.log`, evidencia retirada), señal 65 devolvía el errno equivocado; ahora `kill` propaga `EINVAL`, comprobado junto con `tkill`/`tgkill` en v45.
+- **EOF falso en socket:** `memfd` falló dos veces en v41 después de pasar en v40. La traza (`evidencias/t006/shm-v41-traza.log`, evidencia retirada) observó `SIGCHLD` bloqueada y pendiente, un escritor aún vivo y `read=0`; no era prueba de que el otro extremo hubiese cerrado. Sondas independientes en el anfitrión y en Portix reprodujeron el EOF falso en v40/v41 ante señal bloqueada (`evidencias/t006/socksig-v41-control.log`, evidencia retirada), y en v41 ante señal capturada (`evidencias/t006/sockeintr-v41-control.log`, evidencia retirada) o ignorada (`evidencias/t006/sockign-v41-control.log`, evidencia retirada). La lectura de `SocketPairEnd` ahora espera datos/cierre o señal entregable no ignorada, devuelve `EINTR` cuando corresponde y conserva `EAGAIN` en no bloqueante; no se usa un timeout artificial como EOF. Las tres sondas v45 (`evidencias/t006/pruebas-nucleo-v45-resumen.log`, evidencia retirada) pasaron con cierres reales, igual que memfd entre procesos independientes, herencia `fork` y 16 remaps. Las sondas de handlers en Portix usan la disposición **nativa**, no demuestran `rt_sigaction` Linux.
+- **Espera con señal ajena al conjunto:** el control v43 (`evidencias/t006/sigwaitign-v43-control.log`, evidencia retirada) produjo `EINTR` falso para una señal ignorada (líder 61), mientras el anfitrión esperó y recibió la señal del conjunto. El filtrado de interrupciones de `rt_sigtimedwait` excluye señales ignoradas y las propias del conjunto esperado; la sonda de v45 recibió `SIGUSR1` sin `EINTR` y otra comprobó que una señal **capturada fuera del conjunto** sí causa `EINTR` y ejecuta el handler. El límite actual de espera es **10 segundos**.
 
 ### Resultados y procedencia
 
 - **v43:** tras el A/B, pasaron máscaras, las tres clases de señal en sockets, fork, select, memfd, DRM flip, mremap, DRM y AF_UNIX; también Weston, modetest, kmscube y GTK4. Los controles de bit 64 apagado/encendido se ampliaron y pasaron en v43b. La prueba de señal ignorada en `sigtimedwait` encontró después el defecto v43 descrito arriba.
-- **v44 incremental:** pasó el mismo conjunto y las dos pruebas nuevas de espera de señales ([núcleo](evidencias/t006/pruebas-nucleo-v44-resumen.log), [gráficos/clientes](evidencias/t006/regresiones-v44-resumen.log)). El primer intento de `select` **no llegó a ejecutar el fixture**: no se detectó el disco ATA y el sistema quedó sin PID 1 ([serie](evidencias/t006/select-v44-serial.log)); el [reintento](evidencias/t006/select-v44-reintento.log) pasó. Antes, `shm-v42` también había fallado al arrancar init. Para no confundir el arranque con la semántica de la prueba, se alternaron ocho arranques del control v41 reconstruido y ocho de v44: **8/8 y 8/8** alcanzaron PID 1 y los hashes de ambas fuentes permanecieron intactos ([registro](evidencias/t006/arranque-ab-v44.log), seriales individuales en `arranque-ab-v44/`). La muestra no reproduce ni explica la intermitencia y no la descarta.
-- La [build completa](evidencias/t006/build-v44-completa.log) terminó **RC 0 en 50,1 s**, reutilizando artefactos: no fue una build limpia. Su kernel `ef1574d410ba12451d676a22f7898a3c107d9926a856e2b1c9c2d12cc046fc5b` es **distinto** del incremental v44 `5e0eb0202c2fbe64edc38a2b0bc7e042d99abb97a45795765d82b421ac548eb7`. La [comparación](evidencias/t006/kernel-hello-diagnostico-v45.log) encontró en el primero el `hello.elf` embebido de 256 bytes generado al comenzar la build, y en el segundo el ELF de userland de 17 576 bytes generado después; no demuestra que sea la única diferencia ni reproducibilidad. Ambos binarios de kernel y esos ELF se conservan en `docs/evidencias/t006/`.
-- **v45 prueba exactamente el kernel de la build completa:** se inyectaron su kernel y stage2 en copias de las imágenes ya preparadas v44, y se verificó el SHA del kernel extraído desde LBA 68 en ambas ([procedencia](evidencias/t006/procedencia-v45.log)). La imagen Debian fue `94f835025de7203e7bc2ddab01ca7f149a3412ff690cdcf3bbd0d96c062580b3` y la GTK4 `7aadf6f43a0275316d53feaa083029a9fa6aa921dcc4d9ec056b9f6709379382`; sus hashes permanecieron estables tras las sondas. **Esto no es una instalación desde cero:** se reutilizó el rootfs con paquetes de la imagen v43/v44.
-- En QEMU/BIOS, **17 sondas v45 devolvieron RC 0**: `sigwaitign`, `sigwaiteintr`, `sigmask`, `socksig`, `sockeintr`, `sockign`, `forkmask`, `select`, `shm`, `drmflip`, `mremap`, `drm`, `unix`, Weston `simple-shm`, `modetest`, `kmscube` y GTK4 ([núcleo](evidencias/t006/pruebas-nucleo-v45-resumen.log), [gráficos/clientes](evidencias/t006/regresiones-v45-resumen.log); cada una tiene log y serie propios). Weston produjo frame no uniforme 250×250 y status 0; `modetest` descubrió `Virtual-1` a 1024×768. En [kmscube](evidencias/t006/kmscube-v45.log), QMP capturó el [cubo](evidencias/t006/kmscube-v45.png) con VM pausada y PID 3 vivo, 686 colores; luego el líder salió 0 y un worker 137 durante `exit_group`. GTK4 compuso su primer frame en 42,344 s, [Ctrl+D cambió el frame](evidencias/t006/gtk4-v45-dark.png) y Ctrl+Q cerró con status 0 ([registro](evidencias/t006/gtk4-v45.log)). Los clientes son los ELF Debian oficiales, sin modificación; se reutilizaron sus instalaciones ya preparadas donde el runner lo permite.
+- **v44 incremental:** pasó el mismo conjunto y las dos pruebas nuevas de espera de señales (núcleo (`evidencias/t006/pruebas-nucleo-v44-resumen.log`, evidencia retirada), gráficos/clientes (`evidencias/t006/regresiones-v44-resumen.log`, evidencia retirada)). El primer intento de `select` **no llegó a ejecutar el fixture**: no se detectó el disco ATA y el sistema quedó sin PID 1 (serie (`evidencias/t006/select-v44-serial.log`, evidencia retirada)); el reintento (`evidencias/t006/select-v44-reintento.log`, evidencia retirada) pasó. Antes, `shm-v42` también había fallado al arrancar init. Para no confundir el arranque con la semántica de la prueba, se alternaron ocho arranques del control v41 reconstruido y ocho de v44: **8/8 y 8/8** alcanzaron PID 1 y los hashes de ambas fuentes permanecieron intactos (registro (`evidencias/t006/arranque-ab-v44.log`, evidencia retirada), seriales individuales en `arranque-ab-v44/`). La muestra no reproduce ni explica la intermitencia y no la descarta.
+- La build completa (`evidencias/t006/build-v44-completa.log`, evidencia retirada) terminó **RC 0 en 50,1 s**, reutilizando artefactos: no fue una build limpia. Su kernel `ef1574d410ba12451d676a22f7898a3c107d9926a856e2b1c9c2d12cc046fc5b` es **distinto** del incremental v44 `5e0eb0202c2fbe64edc38a2b0bc7e042d99abb97a45795765d82b421ac548eb7`. La comparación (`evidencias/t006/kernel-hello-diagnostico-v45.log`, evidencia retirada) encontró en el primero el `hello.elf` embebido de 256 bytes generado al comenzar la build, y en el segundo el ELF de userland de 17 576 bytes generado después; no demuestra que sea la única diferencia ni reproducibilidad. Ambos binarios de kernel y esos ELF se conservan en `docs/evidencias/t006/`.
+- **v45 prueba exactamente el kernel de la build completa:** se inyectaron su kernel y stage2 en copias de las imágenes ya preparadas v44, y se verificó el SHA del kernel extraído desde LBA 68 en ambas (procedencia (`evidencias/t006/procedencia-v45.log`, evidencia retirada)). La imagen Debian fue `94f835025de7203e7bc2ddab01ca7f149a3412ff690cdcf3bbd0d96c062580b3` y la GTK4 `7aadf6f43a0275316d53feaa083029a9fa6aa921dcc4d9ec056b9f6709379382`; sus hashes permanecieron estables tras las sondas. **Esto no es una instalación desde cero:** se reutilizó el rootfs con paquetes de la imagen v43/v44.
+- En QEMU/BIOS, **17 sondas v45 devolvieron RC 0**: `sigwaitign`, `sigwaiteintr`, `sigmask`, `socksig`, `sockeintr`, `sockign`, `forkmask`, `select`, `shm`, `drmflip`, `mremap`, `drm`, `unix`, Weston `simple-shm`, `modetest`, `kmscube` y GTK4 (núcleo (`evidencias/t006/pruebas-nucleo-v45-resumen.log`, evidencia retirada), gráficos/clientes (`evidencias/t006/regresiones-v45-resumen.log`, evidencia retirada); cada una tiene log y serie propios). Weston produjo frame no uniforme 250×250 y status 0; `modetest` descubrió `Virtual-1` a 1024×768. En kmscube (`evidencias/t006/kmscube-v45.log`, evidencia retirada), QMP capturó el cubo (`evidencias/t006/kmscube-v45.png`, evidencia retirada) con VM pausada y PID 3 vivo, 686 colores; luego el líder salió 0 y un worker 137 durante `exit_group`. GTK4 compuso su primer frame en 42,344 s, Ctrl+D cambió el frame (`evidencias/t006/gtk4-v45-dark.png`, evidencia retirada) y Ctrl+Q cerró con status 0 (registro (`evidencias/t006/gtk4-v45.log`, evidencia retirada)). Los clientes son los ELF Debian oficiales, sin modificación; se reutilizaron sus instalaciones ya preparadas donde el runner lo permite.
 - Comprobaciones del anfitrión: **307 casos, 303 OK y 4 omitidos**, auditoría de `test_posix` sin hallazgos y enlaces correctos; 19 pruebas ABI/runner pasaron. Una primera invocación de unittest usó un nombre de módulo incorrecto y falló por `ImportError`; se conserva por separado y se repitió con el nombre correcto. Inventario ABI generado: **159 traducciones Linux**, sin implicar compatibilidad completa. `git diff --check` no informó errores. Estas comprobaciones no son la suite integral ni prueban hardware físico.
 
-Los [manifiestos e instantánea parcial v45](evidencias/t006/README-v45.md) preservan los registros, capturas, binarios relevantes y fuentes seleccionadas, sin sobrescribir v27/v40. El manifiesto v40 se revalidó 68/68; el 46/46 del v27 sigue siendo histórico (hoy 34 coinciden, 11 cambiaron y una imagen falta). Las imágenes de disco bajo `build/` son transitorias y **no** están dentro de la instantánea persistente.
+Los manifiestos e instantánea parcial v45 (`evidencias/t006/README-v45.md`, evidencia retirada) preservan los registros, capturas, binarios relevantes y fuentes seleccionadas, sin sobrescribir v27/v40. El manifiesto v40 se revalidó 68/68; el 46/46 del v27 sigue siendo histórico (hoy 34 coinciden, 11 cambiaron y una imagen falta). Las imágenes de disco bajo `build/` son transitorias y **no** están dentro de la instantánea persistente.
 
 ## Build incremental coherente y limpieza del workspace (6 de noviembre, v46)
 
@@ -373,7 +373,7 @@ La diferencia v44/v45 se localizó en el ELF de fallback: la build completa
 compilaba el kernel con el `hello.elf` mínimo de 256 bytes y después reemplazaba
 esa misma ruta por el binario de userland de 17 576 bytes. Una compilación
 posterior de sólo kernel embebía el segundo. Los dos hashes del
-[diagnóstico v45](evidencias/t006/kernel-hello-diagnostico-v45.log) son reales;
+diagnóstico v45 (`evidencias/t006/kernel-hello-diagnostico-v45.log`, evidencia retirada) son reales;
 la diferencia observada no certifica que esa fuera la única diferencia entre
 los binarios.
 
@@ -381,13 +381,13 @@ Se separó la entrada del fallback a `build/hello-kernel-fallback.elf` y se
 genera desde `mkhello.py` al inicio de `build_kernel()`, tanto en la build
 completa como en `solo_kernel.py`. El `hello.elf` de userland queda independiente.
 El generador escribe en un temporal y sólo reemplaza el fallback si cambian los
-bytes; un error no destruye el anterior. Cinco [pruebas de anfitrión](evidencias/t006/fallback-v46-unittest.log)
+bytes; un error no destruye el anterior. Cinco pruebas de anfitrión (`evidencias/t006/fallback-v46-unittest.log`, evidencia retirada)
 cubren separación, mtime estable, reparación de corrupción, fallo/temporal y
 orden de ejecución.
 
 **A/B medido en este entorno, no garantía general de reproducibilidad:** el
-kernel incremental antes de la build, el de la [build completa](evidencias/t006/fallback-v46-build-completa.log)
-y el [incremental después](evidencias/t006/fallback-v46-build-solo-despues.log)
+kernel incremental antes de la build, el de la build completa (`evidencias/t006/fallback-v46-build-completa.log`, evidencia retirada)
+y el incremental después (`evidencias/t006/fallback-v46-build-solo-despues.log`, evidencia retirada)
 coincidieron byte a byte y tuvieron SHA-256
 `3bc29efae240e7ce3964a8412458e302dd6875f73497e03a85dccb8bed32db34`.
 La build completa reutilizó artefactos, terminó **RC 0 en 46,3 s**, y dejó el
@@ -397,12 +397,12 @@ entornos. El kernel v46 difiere del v45 y se volvió a probar, en lugar de
 atribuirle automáticamente los resultados anteriores.
 
 El kernel v46 se inyectó en copias de los rootfs v45, con verificación desde
-LBA 68 ([procedencia](evidencias/t006/procedencia-v46.log)). En QEMU/BIOS
+LBA 68 (procedencia (`evidencias/t006/procedencia-v46.log`, evidencia retirada)). En QEMU/BIOS
 pasaron **17 sondas dirigidas**: las nueve de señales, sockets, `fork`,
 `select` y memfd; y DRM flip, mremap, DRM, AF_UNIX, Weston, modetest, kmscube
-y GTK4 ([núcleo](evidencias/t006/pruebas-nucleo-v46-resumen.log),
-[gráficos/clientes](evidencias/t006/regresiones-v46-resumen.log)). La
-[captura de kmscube](evidencias/t006/kmscube-v46.png) se tomó con QMP pausado
+y GTK4 (núcleo (`evidencias/t006/pruebas-nucleo-v46-resumen.log`, evidencia retirada),
+gráficos/clientes (`evidencias/t006/regresiones-v46-resumen.log`, evidencia retirada)). La
+captura de kmscube (`evidencias/t006/kmscube-v46.png`, evidencia retirada) se tomó con QMP pausado
 y el líder vivo; luego éste salió 0. GTK4 compuso el primer frame en 43,844 s,
 Ctrl+D lo cambió y Ctrl+Q terminó con status 0. No son pruebas limpias de
 instalación, suite integral, vsync físico ni validación de hardware.
@@ -411,8 +411,8 @@ Para respetar el presupuesto del workspace, 26 logs antiguos sin referencias
 por nombre se guardaron en gzip y se cotejaron sus hashes sin perder contenido;
 se eliminaron imágenes generadas intermedias y se preservaron los kernels de
 control v41–v43 en un archivo comprimido. Los manifiestos v40 y v45 siguen
-verificando 68/68 y 267/267, respectivamente. [Detalle, recuperación y
-verificación](evidencias/t006/README-limpieza-2026-11-06.md). `build/` sigue
+verificando 68/68 y 267/267, respectivamente. Detalle, recuperación y
+verificación (`evidencias/t006/README-limpieza-2026-11-06.md`, evidencia retirada). `build/` sigue
 siendo transitorio y no se incluye en el snapshot persistente.
 
 ## `rt_sigaction` Linux, construcción convergente y revalidación (v47–v48)
@@ -430,15 +430,15 @@ concurrencia ni todos los restorers.
 
 La sonda cruda [`t006_sigaction_linux.c`](../scripts/sondas/t006_sigaction_linux.c)
 utiliza el **mismo ELF** estático en Linux y Portix, SHA-256 `bc2da889…`. En el
-[control v46](evidencias/t006/sigaction-v46-control.log), los casos de tamaño y
-layout fallaron con líder 41 y 42; el anfitrión y [v47](evidencias/t006/sigaction-v47.log)
+control v46 (`evidencias/t006/sigaction-v46-control.log`, evidencia retirada), los casos de tamaño y
+layout fallaron con líder 41 y 42; el anfitrión y v47 (`evidencias/t006/sigaction-v47.log`, evidencia retirada)
 pasaron tamaño/EFAULT, layout/alias, handler/restorer, máscara y herencia por
 `fork`. El restorer dirigido deja RDI no nulo antes de la syscall 15.
 Una segunda sonda es un ELF **dinámico glibc real**: consulta e instala un
 handler, comprueba la máscara dentro y después del handler, repite en el hijo y
-verifica `SIG_IGN`. Pasó en el [anfitrión](evidencias/t006/sigaction-glibc-host.log),
-en [v47](evidencias/t006/sigaction-glibc-v47.log) y en
-[v48](evidencias/t006/sigaction_glibc-v48.log), con dos retornos de señal
+verifica `SIG_IGN`. Pasó en el anfitrión (`evidencias/t006/sigaction-glibc-host.log`, evidencia retirada),
+en v47 (`evidencias/t006/sigaction-glibc-v47.log`, evidencia retirada) y en
+v48 (`evidencias/t006/sigaction_glibc-v48.log`, evidencia retirada), con dos retornos de señal
 por syscall y líderes 0. Esto prueba **ese caso simple**, no una certificación
 general del restorer de libc. Las cuatro sondas de espera/socket se ejecutaron
 además con disposición Linux, además de las variantes nativas anteriores.
@@ -446,7 +446,7 @@ además con disposición Linux, además de las variantes nativas anteriores.
 Al comprobar la compilación se encontró un **segundo ciclo distinto del ELF
 fallback**: el instalador embebe `build/stage2.bin`, pero antes se compilaba
 el kernel *antes* de regenerar ese stage2 con el tamaño del propio kernel. El
-[control v47](evidencias/t006/kernel-stage2-v47-control.log) encontró en el
+control v47 (`evidencias/t006/kernel-stage2-v47-control.log`, evidencia retirada) encontró en el
 kernel incremental el stage2 v46 (6562 sectores), mientras el stage2 exterior
 cargaba 6628; la build completa posterior embebió el nuevo. Ambos kernels
 medían lo mismo y diferían en nueve bytes, exactamente los nueve bytes de sus
@@ -458,67 +458,67 @@ generado coincidan; además exige encontrar ese payload en `kernel.bin`. Aborta
 si no converge en cuatro pasadas. NASM escribe en temporal y no reemplaza el
 stage2 anterior si falla o tiene tamaño erróneo; si los bytes no cambian,
 conserva su mtime. Ambos caminos, `build.py` y `solo_kernel.py`, usan el mismo
-ciclo. Las [pruebas unitarias](evidencias/t006/stage2-v48-unittest-final.log)
+ciclo. Las pruebas unitarias (`evidencias/t006/stage2-v48-unittest-final.log`, evidencia retirada)
 incluyen ausencia, oscilación, payload obsoleto, preservación ante fallos y
 mtime estable. También se reforzó la sonda AF_UNIX para exigir **salida 0 del
 líder**, no sólo un marcador o la salida del hijo; seis controles negativos y
-el [resultado QEMU](evidencias/t006/unix-v48-final.log) pasan.
+el resultado QEMU (`evidencias/t006/unix-v48-final.log`, evidencia retirada) pasan.
 
 Tras renovarse el sandbox se reconstruyeron `build/` y los `target`; se sembró
 sólo el stage2 v46 extraído de la instantánea como control. La primera
-[build](evidencias/t006/stage2-v48-build-completa.log) terminó en `SIGKILL` al
+build (`evidencias/t006/stage2-v48-build-completa.log`, evidencia retirada) terminó en `SIGKILL` al
 compilar `core`; `/tmp` estaba casi lleno en tmpfs, sin que se haya confirmado
 la causa del SIGKILL. Con toolchain en disco y `CARGO_BUILD_JOBS=1`, el
-[reintento](evidencias/t006/stage2-v48-build-reintento.log) completó la build
+reintento (`evidencias/t006/stage2-v48-build-reintento.log`, evidencia retirada) completó la build
 RC 0 y convergió en dos pasadas a 6629 sectores. El kernel v48 es
 `8b968c636f35a184aa3b813350ccfee0d77d73a5db10467249ba58fe2a97cbc7`, el
 stage2 `858782c6c9b6023a724341e4b3b03dd32cc36e327e0705756d955faadbd76e78`;
-la compilación [sólo kernel posterior](evidencias/t006/stage2-v48-build-solo-final.log)
+la compilación sólo kernel posterior (`evidencias/t006/stage2-v48-build-solo-final.log`, evidencia retirada)
 coincidió byte a byte reutilizando artefactos. No se afirman dos builds limpias
 independientes ni reproducibilidad entre entornos. El primer intento de
 verificar el MBR completo falló porque la build inserta la tabla de particiones;
-la [verificación corregida](evidencias/t006/procedencia-v48.log) comparó código
+la verificación corregida (`evidencias/t006/procedencia-v48.log`, evidencia retirada) comparó código
 0–445 y firma, stage2 y kernel desde LBA 68.
 
 Sobre ese kernel, con imágenes nuevas construidas desde el rootfs base e
 instalaciones Debian por etapas, pasaron **23 ejecuciones dirigidas
 QEMU/BIOS**: las 17 regresiones previas, cuatro variantes con disposición
 Linux y las sondas cruda y glibc de `sigaction`. Cada resultado y su imagen
-están en el [resumen global](evidencias/t006/v48-resumen-global.log); los
+están en el resumen global (`evidencias/t006/v48-resumen-global.log`, evidencia retirada); los
 cinco payloads de kernel y stage2 se compararon con las imágenes en
-[procedencia](evidencias/t006/procedencia-v48-gtk4.log). El ELF oficial de
-`kmscube` produjo el [cubo](evidencias/t006/kmscube-v48.png) con QMP pausado y
+procedencia (`evidencias/t006/procedencia-v48-gtk4.log`, evidencia retirada). El ELF oficial de
+`kmscube` produjo el cubo (`evidencias/t006/kmscube-v48.png`, evidencia retirada) con QMP pausado y
 PID líder 52 aún vivo, 686 colores, `Rendered 1 frames` y líder 0; un worker
 salió 137 durante `exit_group`. GTK4 compuso su primer frame en 24,319 s;
-[Ctrl+D](evidencias/t006/gtk4-v48-dark.png) cambió el frame y Ctrl+Q cerró el
+Ctrl+D (`evidencias/t006/gtk4-v48-dark.png`, evidencia retirada) cambió el frame y Ctrl+Q cerró el
 cliente con status 0. Las imágenes temporales no se incluyen en el snapshot.
 
 No se ocultó el primer intento de `sigaction` v48: no arrancó PID 1 por
 `ATA: ningun drive detectado`, por lo que el fixture **no se ejecutó**
-([log](evidencias/t006/sigaction-v48.log), [serie](evidencias/t006/sigaction-v48-serial.log));
-[el reintento](evidencias/t006/sigaction-v48-reintento.log) pasó. Un muestreo
+(log (`evidencias/t006/sigaction-v48.log`, evidencia retirada), serie (`evidencias/t006/sigaction-v48-serial.log`, evidencia retirada));
+el reintento (`evidencias/t006/sigaction-v48-reintento.log`, evidencia retirada) pasó. Un muestreo
 posterior alternado de 8 arranques por imagen base/Debian alcanzó PID 1 en
-**8/8 y 8/8** con hashes intactos ([registro](evidencias/t006/arranque-ab-v48.log));
+**8/8 y 8/8** con hashes intactos (registro (`evidencias/t006/arranque-ab-v48.log`, evidencia retirada));
 no explica ni descarta la intermitencia. En el anfitrión,
-[`check_repo.py`](evidencias/t006/check-repo-v48.log) ejecutó **327 pruebas, con
+`check_repo.py` (`evidencias/t006/check-repo-v48.log`, evidencia retirada) ejecutó **327 pruebas, con
 4 omitidas**, auditoría sin hallazgos (1941 pendientes) y enlaces correctos;
 39 unittest focalizados y `git diff --check` también pasaron
-([detalle](evidencias/t006/verificaciones-host-v48.log)). La
-[instantánea parcial y manifiesto v48](evidencias/t006/README-v48.md) conservan
+(detalle (`evidencias/t006/verificaciones-host-v48.log`, evidencia retirada)). La
+instantánea parcial y manifiesto v48 (`evidencias/t006/README-v48.md`, evidencia retirada) conservan
 fuentes, pruebas, payloads y trazas; no equivalen a discos completos.
 
 ## `SA_RESETHAND` con controles de host y QEMU (v49, 6 de noviembre)
 
 El ELF estático Linux x86-64 [`t006_sigreset.c`](../scripts/sondas/t006_sigreset.c)
 (SHA-256 `589f598b63e92a6eace61211c64716ddb2ba5f45115149b673adb73f7ab43837`)
-pasó en el [anfitrión](evidencias/t006/sigreset-host-v49.log). El kernel v48
+pasó en el anfitrión (`evidencias/t006/sigreset-host-v49.log`, evidencia retirada). El kernel v48
 exacto (`8b968c63…`) reprodujo cuatro fallos independientes, con los códigos del
 líder esperados **51/52/53/54**: la consulta dentro del handler aún veía la
 acción anterior; la segunda señal se capturaba en vez de terminar al hijo; con
 `SA_NODEFER` el handler reingresaba; y el handler de una excepción `SIGSEGV`
 aún veía la acción anterior. Se exigieron marcadores específicos y, para los
-últimos tres, el estado de salida del hijo. El [control](evidencias/t006/sigreset-v49-control-v48.log)
-y su [revalidación](evidencias/t006/sigreset-v49-control-revalidacion.log)
+últimos tres, el estado de salida del hijo. El control (`evidencias/t006/sigreset-v49-control-v48.log`, evidencia retirada)
+y su revalidación (`evidencias/t006/sigreset-v49-control-revalidacion.log`, evidencia retirada)
 tienen RC 0 por reproducir esos fallos, **no** porque v48 los resuelva.
 
 `setup_user_handler` restablece ahora únicamente el handler a `SIG_DFL` antes
@@ -526,17 +526,17 @@ de entrar en Ring 3, tanto para señales pendientes como para la ruta de
 excepciones, conservando flags, máscara y restorer consultables. No pisa una
 acción distinta que se hubiese registrado mientras se preparaba el frame. En
 v49 pasaron `inspect`, `repeat`, `nodefer`, `fault` y `all`, primero con
-[imagen inyectada](evidencias/t006/sigreset-v49.log) y después con
-[imagen completa](evidencias/t006/sigreset-v49-completa.log); otra pasada de
+imagen inyectada (`evidencias/t006/sigreset-v49.log`, evidencia retirada) y después con
+imagen completa (`evidencias/t006/sigreset-v49-completa.log`, evidencia retirada); otra pasada de
 esta última preservó el disco para comprobar los bytes. La comparación posterior
 extrajo de ext2 el fixture de control y candidato y ambos coincidieron byte a
-byte con el anfitrión ([verificación](evidencias/t006/sigreset-v49-integridad-guest.log)).
+byte con el anfitrión (verificación (`evidencias/t006/sigreset-v49-integridad-guest.log`, evidencia retirada)).
 La prueba de excepción verifica el valor de la disposición antes de que el
 handler salga, no un `ucontext` Linux completo ni la recuperación de la falta.
 
 El primer arnés rechazó el control `repeat` porque el log de `wait4` registra el
 estado desplazado y no el argumento crudo de `exit`; quedó
-[conservado](evidencias/t006/sigreset-v49-control-v48-harness-inicial.log), se
+conservado (`evidencias/t006/sigreset-v49-control-v48-harness-inicial.log`, evidencia retirada), se
 corrigió la comparación y nueve unittest del arnés pasaron. La primera inyección
 no se ejecutó por permisos del script; el reintento con `bash` y la inspección de
 LBA pasaron. Un primer `debugfs` tampoco estaba en PATH; la verificación con ruta
@@ -550,25 +550,25 @@ los payloads desde LBA 1/68 en las imágenes de prueba. No son dos builds limpia
 independientes ni una ejecución del instalador.
 
 Sobre v49 pasaron **26 invocaciones dirigidas QEMU/BIOS**, enumeradas en el
-[resumen](evidencias/t006/v49-resumen-global.log): la nueva sonda en tres
+resumen (`evidencias/t006/v49-resumen-global.log`, evidencia retirada): la nueva sonda en tres
 pasadas, 15 regresiones estáticas, cuatro glibc, Weston, `modetest`, `kmscube`
-y GTK4. El [cubo](evidencias/t006/kmscube-v49.png) se capturó con el líder
+y GTK4. El cubo (`evidencias/t006/kmscube-v49.png`, evidencia retirada) se capturó con el líder
 vivo y QMP pausado (686 colores); después informó `Rendered 1 frames` y el
 líder salió 0, mientras un worker recibió 137 en `exit_group`. GTK4 mostró un
-primer frame en 19,316 s, [cambió de tema](evidencias/t006/gtk4-v49-dark.png)
+primer frame en 19,316 s, cambió de tema (`evidencias/t006/gtk4-v49-dark.png`, evidencia retirada)
 con Ctrl+D y cerró 0 con Ctrl+Q. Esto no demuestra vsync ni compatibilidad
 general. Los discos se eliminan tras verificar sus hashes para respetar el
-límite del workspace. El [README v49](evidencias/t006/README-v49.md) describe
+límite del workspace. El README v49 (`evidencias/t006/README-v49.md`, evidencia retirada) describe
 el snapshot parcial, los manifiestos y cómo repetir las pruebas.
 
-Tras la limpieza, [`check_repo.py`](evidencias/t006/check-repo-v49-poslimpieza.log)
+Tras la limpieza, `check_repo.py` (`evidencias/t006/check-repo-v49-poslimpieza.log`, evidencia retirada)
 ejecutó **336 pruebas con 4 omitidas**, auditoría sin hallazgos (1941 pendientes)
 y comprobación de enlaces; los `[FAIL]` intercalados en el log son salidas de
 casos negativos de los propios unittest, no fallos globales. Otras 40 pruebas
 focalizadas, `git diff --check` y sintaxis de scripts pasaron
-([detalle](evidencias/t006/verificaciones-host-v49-poslimpieza.log)). Los
+(detalle (`evidencias/t006/verificaciones-host-v49-poslimpieza.log`, evidencia retirada)). Los
 manifiestos históricos v40, v45, v46 y v48 siguen verificando completos. El
-[registro de limpieza](evidencias/t006/limpieza-v49-workspace.log) documenta el
+registro de limpieza (`evidencias/t006/limpieza-v49-workspace.log`, evidencia retirada) documenta el
 espacio recuperado y la preservación de `.git`, fuentes y evidencias.
 
 ## `rt_sigsuspend` dirigido y cola de señales ignoradas — v50a–v50d
@@ -589,19 +589,19 @@ Los controles conservan fallos concretos, **no son éxitos del kernel antiguo**:
 
 | Control / prueba | Resultado observado |
 |---|---|
-| v49 raw, mismo ELF con padre e hijo fijados a una CPU | `size`/nativa 0; máscara Linux 42, despertar 43, ignorada 44 y acción mortal 45; las dos esperas defectuosas usaron alarma de seguridad. [Control](evidencias/t006/sigsuspend-v50-control.log). |
-| v49 glibc, misma afinidad | máscara 51 y despertar 52 por alarma. [Control](evidencias/t006/sigsuspend-glibc-v50-control.log). Antes de fijar afinidad, el caso de despertar pasó con el hijo en la otra CPU; se [conserva](evidencias/t006/sigsuspend-glibc-v50-control-preafinidad.log), por lo que no se presenta el fallo como universal. |
-| v49 / v50a, ignoradas ya pendientes | v49: dos estándar interrumpieron antes de la alarma (61) y quedaron instancias RT en la cola (62). v50a: primera corregida, segunda aún falló (62). [v49](evidencias/t006/sigsuspend-ignpend-v50-v49.log), [v50a](evidencias/t006/sigsuspend-ignpend-v50a-revalidacion.log). |
-| v50b, ignorada RT recibida durante la espera | 40 envíos desde el hijo agotaron la FIFO (hijo 91, líder 63); las dos ignoradas **bloqueadas** sí fueron consumidas por `sigtimedwait`. [Control estricto](evidencias/t006/sigsuspend-ignarrival-v50c-control-v50b.log). |
-| v50c / v50d, corregido | ignoradas pendientes `multi`, `rtqueue`, `all`; ignorada al llegar; siete casos raw y tres glibc, líderes 0. [Ignoradas pendientes](evidencias/t006/sigsuspend-ignpend-v50d.log), [al llegar](evidencias/t006/sigsuspend-ignarrival-v50d.log), [raw](evidencias/t006/sigsuspend-v50d.log), [glibc](evidencias/t006/sigsuspend-glibc-v50d.log). |
+| v49 raw, mismo ELF con padre e hijo fijados a una CPU | `size`/nativa 0; máscara Linux 42, despertar 43, ignorada 44 y acción mortal 45; las dos esperas defectuosas usaron alarma de seguridad. Control (`evidencias/t006/sigsuspend-v50-control.log`, evidencia retirada). |
+| v49 glibc, misma afinidad | máscara 51 y despertar 52 por alarma. Control (`evidencias/t006/sigsuspend-glibc-v50-control.log`, evidencia retirada). Antes de fijar afinidad, el caso de despertar pasó con el hijo en la otra CPU; se conserva (`evidencias/t006/sigsuspend-glibc-v50-control-preafinidad.log`, evidencia retirada), por lo que no se presenta el fallo como universal. |
+| v49 / v50a, ignoradas ya pendientes | v49: dos estándar interrumpieron antes de la alarma (61) y quedaron instancias RT en la cola (62). v50a: primera corregida, segunda aún falló (62). v49 (`evidencias/t006/sigsuspend-ignpend-v50-v49.log`, evidencia retirada), v50a (`evidencias/t006/sigsuspend-ignpend-v50a-revalidacion.log`, evidencia retirada). |
+| v50b, ignorada RT recibida durante la espera | 40 envíos desde el hijo agotaron la FIFO (hijo 91, líder 63); las dos ignoradas **bloqueadas** sí fueron consumidas por `sigtimedwait`. Control estricto (`evidencias/t006/sigsuspend-ignarrival-v50c-control-v50b.log`, evidencia retirada). |
+| v50c / v50d, corregido | ignoradas pendientes `multi`, `rtqueue`, `all`; ignorada al llegar; siete casos raw y tres glibc, líderes 0. Ignoradas pendientes (`evidencias/t006/sigsuspend-ignpend-v50d.log`, evidencia retirada), al llegar (`evidencias/t006/sigsuspend-ignarrival-v50d.log`, evidencia retirada), raw (`evidencias/t006/sigsuspend-v50d.log`, evidencia retirada), glibc (`evidencias/t006/sigsuspend-glibc-v50d.log`, evidencia retirada). |
 
 El control v50b y el candidato v50c ejecutaron el **mismo ELF extraído de
 ambos invitados y comparado con el host**
-([integridad A/B](evidencias/t006/sigsuspend-ignarrival-v50c-integridad-ab.log));
+(integridad A/B (`evidencias/t006/sigsuspend-ignarrival-v50c-integridad-ab.log`, evidencia retirada));
 la sonda exige READY, cesión al hijo concreto, estado de ambos y ausencia de
 fallos ajenos. Los otros tres ELF del candidato también se extrajeron y
-compararon ([raw](evidencias/t006/sigsuspend-v50d-integridad-guest.log),
-[glibc](evidencias/t006/sigsuspend-glibc-v50d-integridad-guest.log)). La
+compararon (raw (`evidencias/t006/sigsuspend-v50d-integridad-guest.log`, evidencia retirada),
+glibc (`evidencias/t006/sigsuspend-glibc-v50d-integridad-guest.log`, evidencia retirada)). La
 reconstrucción v50d tras reanudarse la sesión produjo el mismo SHA-256 de kernel
 que v50c (`a72e91fb4cee0b994b5ab3b91cdc1e5ea0d764783ad5c983a7e9404c9428e766`),
 con imagen nueva `24db528c0dfcf659a6c8ae7774b4bff3646d6e8784c70afa2218fc600843dea1`.
@@ -610,35 +610,35 @@ verificados. Una build completa recién reconstruida y un incremental posterior
 coincidieron en este entorno; **no** se afirma reproducibilidad limpia general.
 Al reanudarse faltaban `build/` y el intérprete temporal: tres intentos dieron
 RC 127 **sin ejecutar QEMU**, conservados en sus logs v50c, y después se
-reconstruyó ([registro](evidencias/t006/v50c-reanudacion-entorno.log)).
+reconstruyó (registro (`evidencias/t006/v50c-reanudacion-entorno.log`, evidencia retirada)).
 
 En v50d se obtuvieron **28 invocaciones dirigidas QEMU/BIOS RC 0 y una fallida
 adicional**: 4 sondas de `sigsuspend`, 16 categorías estáticas, cuatro glibc
 y Weston, `modetest`, `kmscube` y GTK4. La primera sonda nativa de socket no
 llegó a PID 1: `[ATA] ningun drive detectado`, RC 1
-([serial](evidencias/t006/sockeintr-v50d-serial.log)); su
-[reintento](evidencias/t006/sockeintr-v50d-reintento.log) pasó. No se oculta
+(serial (`evidencias/t006/sockeintr-v50d-serial.log`, evidencia retirada)); su
+reintento (`evidencias/t006/sockeintr-v50d-reintento.log`, evidencia retirada) pasó. No se oculta
 el intento fallido ni se considera resuelta la intermitencia. Las
-[regresiones estáticas](evidencias/t006/regresiones-estaticas-v50d-resumen.log)
-y [glibc](evidencias/t006/regresiones-glibc-v50d-resumen.log) están separadas.
+regresiones estáticas (`evidencias/t006/regresiones-estaticas-v50d-resumen.log`, evidencia retirada)
+y glibc (`evidencias/t006/regresiones-glibc-v50d-resumen.log`, evidencia retirada) están separadas.
 `kmscube` oficial fue capturado con el líder vivo y QMP pausado, 686 colores,
-y después salió 0 ([captura](evidencias/t006/kmscube-v50d.png)); esto es copia
+y después salió 0 (captura (`evidencias/t006/kmscube-v50d.png`, evidencia retirada)); esto es copia
 VBE software, no prueba de vsync físico. La instalación nueva de GTK4 produjo
 un primer frame en 18,313 s, cambió de tema con Ctrl+D y cerró 0 con Ctrl+Q
-([log](evidencias/t006/gtk4-v50d-instalacion.log)).
+(log (`evidencias/t006/gtk4-v50d-instalacion.log`, evidencia retirada)).
 
 En cambio, la **instalación inicial GTK4 con v50a falló**: tras el primer frame
 y el cambio de tema apareció `The futex facility returned an unexpected error
 code`, SIGABRT/status 6 y sonda RC 2
-([fallo](evidencias/t006/gtk4-v50-instalacion.log)). Dos repeticiones con v49
+(fallo (`evidencias/t006/gtk4-v50-instalacion.log`, evidencia retirada)). Dos repeticiones con v49
 y dos con v50a sobre rootfs reutilizados pasaron; una instalación nueva con
 v50b y otra con v50d también pasaron. No son suficientes para explicar la causa
 ni descartar una intermitencia o una relación con el kernel. En host,
-[`check_repo.py`](evidencias/t006/check-repo-v50d.log) ejecutó 360 pruebas con
+`check_repo.py` (`evidencias/t006/check-repo-v50d.log`, evidencia retirada) ejecutó 360 pruebas con
 4 omitidas y la auditoría no tuvo hallazgos (1941 pendientes); otras 64 pruebas
 focalizadas y 13 ejecuciones de fixtures Linux pasaron. Los `[FAIL]` intercalados
 son casos negativos de los propios tests, no el resultado global. El
-[README v50d](evidencias/t006/README-v50d.md) reúne condiciones, controles,
+README v50d (`evidencias/t006/README-v50d.md`, evidencia retirada) reúne condiciones, controles,
 snapshot parcial y límites.
 
 ## `poll`/`ppoll` y señales dirigidos — v51a–v51c
@@ -652,7 +652,7 @@ esos casos pero devolvía `EFAULT` para un timeout legible de solo lectura,
 incluso cuando la señal debía despacharse. El kernel v51c pasó los cinco
 fixtures raw/glibc, incluidas esas condiciones, sin afirmar atomicidad SMP.
 Los controles conservaron códigos antiguos específicos y sus ELF fueron
-comparados con los extraídos del invitado. [Tabla A/B y hashes](evidencias/t006/README-v51c.md).
+comparados con los extraídos del invitado. Tabla A/B y hashes (`evidencias/t006/README-v51c.md`, evidencia retirada).
 
 El núcleo compartido ahora espera con `nfds=0`, responde a señales entregables,
 traduce la máscara temporal Linux y conserva/restaura la anterior, actualiza el
@@ -664,13 +664,13 @@ v51c la ABI nativa `ppoll` todavía ignoraba su máscara; v52 la aborda abajo.
 
 El candidato final pasó **33 invocaciones dirigidas QEMU/BIOS**: cinco sondas
 `poll`/`ppoll`, 24 regresiones de señales, select, DRM y glibc, y cuatro
-clientes oficiales. [GTK4](evidencias/t006/gtk4-v51c-instalacion.log) se instaló
-de nuevo y cerró con status 0; [kmscube estricto](evidencias/t006/kmscube-v51c-estricto-reuse.log)
+clientes oficiales. GTK4 (`evidencias/t006/gtk4-v51c-instalacion.log`, evidencia retirada) se instaló
+de nuevo y cerró con status 0; kmscube estricto (`evidencias/t006/kmscube-v51c-estricto-reuse.log`, evidencia retirada)
 se ejecutó sobre raíz reutilizada con líder vivo y QMP pausado. Un intento
 adicional de kmscube dio RC 4 porque usó el lanzador antiguo CRLF y apareció
 `user interrupted!`; el control v50d con ese mismo lanzador también falló y
 la sonda estricta CR único pasó en ambas versiones. Se conserva el resultado
-fallido y no se modifica su criterio. [Detalle y limitaciones](evidencias/t006/README-v51c.md).
+fallido y no se modifica su criterio. Detalle y limitaciones (`evidencias/t006/README-v51c.md`, evidencia retirada).
 Las pruebas dirigidas no explican el aborto GTK4 v50a ni la intermitencia ATA.
 
 ## Máscara temporal de `ppoll` nativo — v52
@@ -678,13 +678,13 @@ Las pruebas dirigidas no explican el aborto GTK4 v50a ni la intermitencia ATA.
 La llamada nativa 170 aplica su `*const u64` opcional en representación interna
 (bit N para señal N), sin argumento de tamaño, mediante el mismo mecanismo de
 instalación/restauración que la syscall Linux. El `*const Timespec` nativo no
-se modifica. En el [control v51c](evidencias/t006/ppoll-nativo-v52-control-v51c.log)
+se modifica. En el control v51c (`evidencias/t006/ppoll-nativo-v52-control-v51c.log`, evidencia retirada)
 el mismo ELF reprodujo seis fallos precisos: puntero de máscara ignorado,
 pendiente no desbloqueada, bloqueo y desbloqueo asíncronos, agotamiento de
 cola RT y acción fatal bloqueada. El perfil de control devuelve RC 0 por
 **reconocer** esos fallos, no porque v51c los pase.
 
-El [candidato v52](evidencias/t006/ppoll-nativo-v52-candidato.log) pasó diez
+El candidato v52 (`evidencias/t006/ppoll-nativo-v52-candidato.log`, evidencia retirada) pasó diez
 casos nativos y su combinación; el mismo ELF pasó en modo Linux en el anfitrión
 y en QEMU, sobre control y candidato. Se contrastaron los ELF invitados y los
 payloads en LBA 1/68; las raíces A/B eran idénticas antes de arrancar. Hubo
@@ -694,7 +694,7 @@ cuatro clientes reales. Una invocación glibc adicional terminó RC 1 **antes de
 PID 1 por ATA ausente**; el fixture no corrió y el reintento pasó. Weston,
 GTK4, modetest y kmscube se instalaron sucesivamente en copias, no en cuatro
 raíces independientes; kmscube exigió CR único, QMP pausado y líder vivo.
-[Resultados, integridad y límites](evidencias/t006/README-v52.md).
+Resultados, integridad y límites (`evidencias/t006/README-v52.md`, evidencia retirada).
 
 ## Pendientes sin afirmar cierre
 

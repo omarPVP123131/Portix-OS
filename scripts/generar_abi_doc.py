@@ -146,7 +146,7 @@ máscara nativa usa el bit **N** para la señal N; el bit 0 conserva la sombra
 del bit 64 Linux, sin implementar la entrega de esa señal. El timeout nativo
 no se escribe; Linux raw sí recibe el tiempo restante. En casos dirigidos se
 comprobaron instalación/restauración de máscara, EINTR, errores y señales
-ignoradas; no se certifica atomicidad SMP. [Control y límites](evidencias/t006/README-v52.md).
+ignoradas; no se certifica atomicidad SMP. Control y límites (`evidencias/t006/README-v52.md`, evidencia retirada).
 
 ---
 

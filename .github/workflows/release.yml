@@ -8,6 +8,12 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag a publicar (para backfill/manual; si se omite usa el ref actual)"
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -24,7 +30,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="$GITHUB_REF_NAME"
+          TAG="${{ inputs.tag }}"
+          TAG="${TAG:-$GITHUB_REF_NAME}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG ya existe; nada que hacer."
           else

@@ -27,9 +27,9 @@ con núcleo *freestanding* en **Rust `no_std`** (sin crates externas en
 (Rust), y un espacio de usuario en **Ring 3** también en Rust.
 
 - **Versión del producto y del núcleo** (al 2026-11-16): `1.0.0`. **Vigente:
-  `2.0.0` «Chronos»** (`kernel/src/version.rs`, tag `v2.0.0`
-  publicado; `v1.0.0` corresponde al commit `d32c4a1` pero su tag no se subió;
-  ver `docs/VERSIONADO.md`).
+  `2.0.0` «Chronos»** (`kernel/src/version.rs`, tags `v1.0.0`
+  (`d32c4a1`) y `v2.0.0` (`187ee46`, con imágenes en la release); ver
+  `docs/VERSIONADO.md`).
 - **Autor:** Omar Palomares Velasco. **Licencia:** GPL-3.0.
 - **Madurez: experimental.** No es una distribución Linux, **no es un sistema
   para producción** y **no ofrece compatibilidad universal** con binarios

@@ -182,7 +182,7 @@ python3 scripts/check_repo.py           # pruebas de anfitrión, auditoría y en
 
 | Referencia | Resultado |
 |---|---|
-| 1.0.0 (commit `d32c4a1`; tag sin publicar) | Suite completa 3860/3860, 0 fallos, dos ciclos seguidos |
+| v1.0.0 (`d32c4a1`) | Suite completa 3860/3860, 0 fallos, dos ciclos seguidos |
 | v2.0.0 (cierre del Hito 2) | Sonda del ecosistema GUI 8/8 + recertificación 3860/3860, 0 fallos |
 
 Los registros completos de las suites (cientos de MB) no se versionan; la

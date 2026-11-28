@@ -20,8 +20,8 @@ La suite comprueba que coinciden (`uname`, `run uname`, `cat /etc/os-release`,
 
 | Tag | Commit | Contenido |
 |---|---|---|
-| `v1.0.0` (tag **no publicado**) | `d32c4a1` | Estado **certificado** de referencia: triaje + saneamiento + T-006 + Shell real + entorno. MASTER-PASS 3860/3860/0 ×2 (logs `cert_full_2/3` en Drive). |
-| `v2.0.0` | cierre del Hito 2 (2026-11-28) | Sonda `sonda_ecosistema_gui_linux.py` con pasos 0-8 certificados (SDKs, compilación base, ecosistema Qt6/SDL2/EGL, Qt6 Studio en portix-wm, multiventana+portapapeles, SDL2 Wayland, EGL 120 fps, `GSK_RENDERER=gl`) + re-certificación 3860 limpia + familia de deadlocks cerrada. |
+| `v1.0.0` | `d32c4a1` | Estado **certificado** de referencia: triaje + saneamiento + T-006 + Shell real + entorno. MASTER-PASS 3860/3860/0 ×2 (logs `cert_full_2/3` en Drive). |
+| `v2.0.0` | `187ee46` (2026-11-28) | Sonda `sonda_ecosistema_gui_linux.py` con pasos 0-8 certificados (SDKs, compilación base, ecosistema Qt6/SDL2/EGL, Qt6 Studio en portix-wm, multiventana+portapapeles, SDL2 Wayland, EGL 120 fps, `GSK_RENDERER=gl`) + re-certificación 3860 limpia + familia de deadlocks cerrada. |
 
 ### Línea 2.0.x
 
@@ -86,12 +86,13 @@ ya no los usan desde el 2026-11-28.
 
 ## Nota
 
-`v1.0.0` es el commit exacto del MASTER-PASS (`d32c4a1`, 22-11-2026), pero
-**el tag nunca se subió**: en GitHub sólo existen `v0.7.7` y `v2.0.0`
-(comprobado el 2026-11-28). Para publicarlo:
-`git tag -a v1.0.0 d32c4a1 -m "Portix OS 1.0.0" && git push origin v1.0.0`.
-`v2.0.0` se etiquetó sobre
-`e736bf9` al quedar certificado el Hito 2; ese commit todavía declaraba
-`1.0.0` en el código y no tenía el workflow de imágenes. La unificación de la
-versión a 2.0.0, bash/nano preinstalados y la CI de imágenes llegan después
-del tag; ver `CHANGELOG.md`.
+`v1.0.0` es el commit exacto del MASTER-PASS (`d32c4a1`, 22-11-2026). El
+tag no se subió en su momento; se publicó el 2026-11-28. No tiene imágenes:
+ese commit es anterior a la CI.
+
+`v2.0.0` se creó primero sobre `e736bf9` al quedar certificado el Hito 2,
+pero ese commit todavía declaraba `1.0.0` y no tenía bash ni la CI de
+imágenes. El 2026-11-28 se re-creó sobre `187ee46`, que incluye la
+unificación a 2.0.0, bash/nano preinstalados, la CI y la documentación
+auditada; la release v2.0.0 lleva las imágenes que generó `build.yml` para
+ese commit. Ver `CHANGELOG.md`.

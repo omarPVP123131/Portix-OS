@@ -226,17 +226,84 @@ fn esperar_us(us: u64) {
 }
 
 // ── ACPI: RSDP → XSDT/RSDT → MADT ───────────────────────────────────────────
+// El firmware deja las tablas ACPI al final de la RAM baja: con SeaBIOS y 4 GiB
+// la RSDT cae en 0xBFFE0000 y en VirtualBox en 0xDFFF0000. El mapa físico
+// directo del núcleo sólo cubre el primer GiB y la identidad del stage2 BIOS
+// sólo 96 MiB + LFB, así que leerlas sin mapear daba #PF al arrancar en BIOS
+// con más de 1 GiB de RAM (en UEFI el cargador mapea toda la memoria). Las
+// páginas que hagan falta se mapean en identidad, de sólo lectura y NX, en el
+// PML4 maestro, y `liberar_mapeos_acpi` las quita al terminar la fase ACPI
+// para no dejar mapeos del núcleo en la mitad baja que comparten los procesos.
+const MAX_PAGINAS_ACPI: usize = 64;
+static PAGINAS_ACPI: Spinlock<([usize; MAX_PAGINAS_ACPI], usize)> = Spinlock::new(([0; MAX_PAGINAS_ACPI], 0));
+
+/// `true` si `[p, p+len)` es legible por `phys_to_virt` (mapeándolo si hace falta).
+fn asegurar_fisico(p: usize, len: usize) -> bool {
+    if len == 0 { return true; }
+    let fin = match p.checked_add(len) { Some(f) => f, None => return false };
+    if fin <= paging::MAPA_FISICO_DIRECTO_LEN { return true; }
+    if fin > 0x1_0000_0000 { return false; }
+    let cr3 = paging::read_cr3();
+    let mut pag = p & !(paging::PAGE_SIZE - 1);
+    while pag < fin {
+        if pag >= paging::MAPA_FISICO_DIRECTO_LEN && paging::translate(cr3, pag).is_none() {
+            let mut reg = PAGINAS_ACPI.lock();
+            if reg.1 >= MAX_PAGINAS_ACPI { return false; }
+            if paging::map_page(cr3, pag, pag, paging::PRESENT | paging::nx_bit()).is_err() {
+                return false;
+            }
+            paging::flush_tlb_page(pag);
+            let n = reg.1;
+            reg.0[n] = pag;
+            reg.1 = n + 1;
+        }
+        pag += paging::PAGE_SIZE;
+    }
+    true
+}
+
+/// Quita los mapeos temporales que `asegurar_fisico` creó para leer ACPI.
+fn liberar_mapeos_acpi() {
+    let cr3 = paging::read_cr3();
+    let mut reg = PAGINAS_ACPI.lock();
+    let n = reg.1;
+    for i in 0..n {
+        let _ = paging::unmap_page(cr3, reg.0[i]);
+    }
+    reg.1 = 0;
+    if n != 0 {
+        serial::write_str("[SMP] tablas ACPI leidas fuera del mapa directo: ");
+        serial::write_usize(n);
+        serial::write_str(" paginas mapeadas y liberadas\n");
+    }
+}
+
 #[inline]
-fn leer_u8(p: usize) -> u8 { unsafe { core::ptr::read_volatile(paging::phys_to_virt(p) as *const u8) } }
+fn legible(p: usize, n: usize) -> bool { asegurar_fisico(p, n) }
 #[inline]
-fn leer_u16(p: usize) -> u16 { unsafe { core::ptr::read_unaligned(paging::phys_to_virt(p) as *const u16) } }
+fn leer_u8(p: usize) -> u8 {
+    if !legible(p, 1) { return 0; }
+    unsafe { core::ptr::read_volatile(paging::phys_to_virt(p) as *const u8) }
+}
 #[inline]
-fn leer_u32(p: usize) -> u32 { unsafe { core::ptr::read_unaligned(paging::phys_to_virt(p) as *const u32) } }
+fn leer_u16(p: usize) -> u16 {
+    if !legible(p, 2) { return 0; }
+    unsafe { core::ptr::read_unaligned(paging::phys_to_virt(p) as *const u16) }
+}
 #[inline]
-fn leer_u64(p: usize) -> u64 { unsafe { core::ptr::read_unaligned(paging::phys_to_virt(p) as *const u64) } }
+fn leer_u32(p: usize) -> u32 {
+    if !legible(p, 4) { return 0; }
+    unsafe { core::ptr::read_unaligned(paging::phys_to_virt(p) as *const u32) }
+}
+#[inline]
+fn leer_u64(p: usize) -> u64 {
+    if !legible(p, 8) { return 0; }
+    unsafe { core::ptr::read_unaligned(paging::phys_to_virt(p) as *const u64) }
+}
 
 fn suma_cero(p: usize, len: usize) -> bool {
     if len == 0 || len > 1 << 20 { return false; }
+    if !asegurar_fisico(p, len) { return false; }
     let mut s: u8 = 0;
     for i in 0..len { s = s.wrapping_add(leer_u8(p + i)); }
     s == 0
@@ -927,6 +994,7 @@ pub fn init() {
     let (rsdp, origen) = match buscar_rsdp() {
         Some(r) => r,
         None => {
+            liberar_mapeos_acpi();
             NUCLEOS[0].apic_id.store((cpuid1.ebx >> 24) & 0xFF, Ordering::SeqCst);
             declarar_un_nucleo("sin RSDP (ni del cargador, ni en EBDA/0xE0000)");
             return;
@@ -935,6 +1003,7 @@ pub fn init() {
     let madt = match buscar_madt(rsdp) {
         Some(m) => m,
         None => {
+            liberar_mapeos_acpi();
             NUCLEOS[0].apic_id.store((cpuid1.ebx >> 24) & 0xFF, Ordering::SeqCst);
             declarar_un_nucleo("RSDP valida pero sin MADT en XSDT/RSDT");
             return;
@@ -945,6 +1014,7 @@ pub fn init() {
     // Los registros de la MADT pueden listar el BSP en cualquier posición: se
     // parsea a una lista temporal y luego se coloca el BSP en la ranura 0.
     let n = parsear_madt(madt);
+    liberar_mapeos_acpi();
     N_MADT.store(n, Ordering::SeqCst);
     let base = LAPIC_BASE.load(Ordering::SeqCst);
     serial::write_str("[SMP] RSDP (");

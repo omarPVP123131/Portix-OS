@@ -2,7 +2,8 @@
 
 **Fecha**: 2026-11-23 · **Bloqueante para**: MEDICION 3 (compilar_ecosistema.sh) del Hito 2
 **Severidad**: alta — impide completar builds pesados (ninja/make con procesos grandes) dentro del invitado.
-**Estado (v4)**: **CAUSA RAÍZ ENCONTRADA Y CORREGIDA** (`af3364e`); verificación en curso (sonda v11).
+**Estado actual**: **CERRADO.** La familia completa (cuatro variantes) quedó corregida y verificada; ver la [ampliación v5](#ampliación-v5-2026-06-07--la-familia-completa-de-lost-wakeups) y el `CHANGELOG.md` («Familia de deadlocks de salida cerrada»). Portix 2.0.0 la incluye.
+**Estado (v4, histórico)**: causa raíz encontrada y corregida (`af3364e`); verificación entonces en curso (sonda v11).
 
 ## Causa raíz (v4, 2026-11-24)
 

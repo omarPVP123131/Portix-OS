@@ -315,7 +315,7 @@ Antes de abrir un issue de bug, comprueba que no existe ya uno similar abierto.
 Usa esta plantilla al reportar:
 
 ```
-**Versión de Portix:** (ej. v0.8.0)
+**Versión de Portix:** (ej. v2.0.0; la muestra `uname` o el banner de arranque)
 **Sistema host:** (ej. Ubuntu 22.04 / Windows 11)
 **Modo de arranque:** (BIOS / UEFI / ambos)
 

@@ -1,5 +1,10 @@
 # Defectos colaterales encontrados durante la Fase C
 
+> **Estado final (2026-11-28): Hito 2 CERRADO en v2.0.0.** Sonda
+> `scripts/sonda_ecosistema_gui_linux.py` 8/8 y recertificación 3860/3860.
+> Este documento conserva el registro de trabajo del hito; las menciones a
+> pasos «en curso» o pendientes describen el estado de su fecha.
+
 Registro de fallos que no son el cuelgue de CMake pero que estorban al
 diagnóstico (y que en un ecosistema real también estorban al usuario). Se
 anotan aquí para no perderlos; cada uno lleva el sitio del código y la línea.

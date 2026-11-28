@@ -2,7 +2,9 @@
 
 ## Estado actual
 
-**Versión del árbol: 1.0.0 · madurez: experimental · plataforma principal: x86_64.**
+**Versión del árbol: 2.0.0 «Chronos» (2026-11-28) · madurez: experimental · plataforma principal: x86_64.**
+
+v2.0.0 cerró el Hito 2 (ecosistema gráfico Linux: sonda 8/8 y recertificación 3860/3860). La línea 2.0.x añade GNU bash y nano preinstalados con terminal real en el escritorio, y CI que construye y publica todas las imágenes.
 
 Portix contiene un núcleo Rust `no_std`, arranque BIOS/UEFI, memoria y procesos Ring 3, sistemas de archivos, red, SMP y compatibilidad parcial con binarios Linux. La validación publicada se centra en QEMU. La lista de capacidades y sus límites se mantiene en [`readme.md`](readme.md) y [`docs/TICKETS.md`](docs/TICKETS.md).
 
@@ -11,10 +13,11 @@ Este roadmap no convierte objetivos en funciones disponibles. Una tarea solo se 
 ## Prioridades de mantenimiento
 
 1. **Reproducibilidad desde un clon limpio**
-   - Conservar CI de pruebas de anfitrión y build BIOS/UEFI.
+   - Hecho en 2.0.x: la CI (`.github/workflows/build.yml`) construye todas las imágenes y el código fuente en cada push y los publica en cada tag.
+   - Añadir a la CI las pruebas de anfitrión (`scripts/check_repo.py`).
    - Añadir ejecuciones QEMU periódicas sobre imágenes identificadas por SHA-256.
    - Reducir dependencias de artefactos locales no generados por la build.
-   - Trabajar hacia imágenes reproducibles bit a bit; todavía no se afirma esa propiedad.
+   - Imágenes reproducibles bit a bit: logrado en local (T-010); falta comprobarlo entre la CI y una máquina local.
 
 2. **Documentación coherente**
    - Mantener `docs/ABI_SYSCALLS.md` generado desde el código.
@@ -32,7 +35,7 @@ Este roadmap no convierte objetivos en funciones disponibles. Una tarea solo se 
 
 ### H1 — Validación QEMU continua
 
-- Build limpio en CI en cada cambio.
+- Build limpio en CI en cada cambio (hecho en 2.0.x).
 - Smoke test BIOS y UEFI en las ramas principales.
 - Suites completas programadas o bajo demanda, conservando logs e identidad de la imagen.
 - Controles negativos para confirmar que la infraestructura detecta un boot roto.

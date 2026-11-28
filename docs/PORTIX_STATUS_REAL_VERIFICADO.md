@@ -1,14 +1,17 @@
 # Estado, verificación y límites de Portix OS
 
-**Actualizado:** 2026-11-16
-**Versión del árbol:** 1.0.0
+**Actualizado:** 2026-11-28
+**Versión del árbol:** 2.0.0 «Chronos»
 **Madurez:** experimental
 **Plataforma principal:** x86_64
 
-> Nota de actualización: la suite completa de extremo a extremo cierra
-> 3860/3860 con 0 fallos (dos ciclos, commit `d32c4a1`, evidencias en
-> `docs/evidencias/cert_full_2.log` y `cert_full_3.log`). El Hito 2
-> (ecosistema GUI Linux) está en certificación por pasos.
+> Nota de actualización (2026-11-28): v2.0.0 cierra el Hito 2 (ecosistema GUI
+> Linux) con la sonda `sonda_ecosistema_gui_linux.py` en 8/8 y recertificación
+> 3860/3860 con 0 fallos. La referencia v1.0.0 sigue siendo la suite 3860/3860
+> ×2 del commit `d32c4a1` (registros `cert_full_2/3`, conservados en Drive, no
+> en el repositorio). Después del tag, la imagen trae GNU bash y nano y el
+> escritorio abre una terminal real (`docs/BASH_Y_TERMINAL.md`), verificado en
+> QEMU pero aún no recertificado con la suite completa.
 
 Este documento define cómo debe interpretarse el estado del proyecto. No sustituye los resultados de una ejecución ni convierte una funcionalidad presente en el código en una garantía de soporte.
 
@@ -118,4 +121,4 @@ Deben conservarse los logs, el hash de la imagen y cualquier fallo. Dos pasadas 
 - [`ABI_SYSCALLS.md`](ABI_SYSCALLS.md): ABI generada desde el código.
 - [`AUDITORIA_PRUEBAS.md`](AUDITORIA_PRUEBAS.md): reglas contra pruebas tautológicas.
 - [`BITACORA_HISTORICA.md`](BITACORA_HISTORICA.md): contexto histórico.
-- [`VERIFICACION_2026-11-02.md`](VERIFICACION_2026-11-02.md): resultados locales identificados y sus límites.
+- [`VERIFICACION_2026-11-02.md`](historico/VERIFICACION_2026-11-02.md): resultados locales identificados y sus límites.

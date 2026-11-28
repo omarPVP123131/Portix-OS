@@ -34,6 +34,10 @@
 | **xorriso** | 1.5+ | generar imágenes ISO El Torito |
 | **Dependencias Python** | `requirements-dev.txt` | imágenes FAT/UEFI, pruebas y capturas |
 | **OVMF** | — | *(sólo UEFI)* firmware EFI para QEMU |
+| **e2fsprogs** (`mke2fs`) | 1.46+ | crear la raíz ext2 de 2 GiB con `mke2fs -d` |
+| **qemu-utils** (`qemu-img`) | 7.0+ | convertir a VDI/VMDK |
+| **gpgv** | — | verificar la firma de Debian al inyectar bash/nano (sin él sólo se avisa; la CI lo exige) |
+| **Red** | — | la primera build descarga ~16 MB de `deb.debian.org` (bash, nano, glibc); `--sin-base` lo omite |
 
 > Desde la raíz del clon, instala el conjunto completo con `python3 -m pip install -r requirements-dev.txt` (en Windows, `python -m pip install -r requirements-dev.txt`). Incluye `fs`, `pyfatfs`, el pin `setuptools<81` necesario para `pkg_resources` y Pillow. Se recomienda un entorno virtual en `.venv` en lugar de modificar el Python del sistema.
 
@@ -150,7 +154,7 @@ C:\Program Files\qemu\share\edk2-x86_64-code.fd
 # Rust nightly
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"
-rustup toolchain install nightly
+rustup toolchain install nightly --component rust-src
 rustup default nightly
 
 # Dependencias del sistema
@@ -158,12 +162,18 @@ sudo apt update
 sudo apt install -y \
     python3 \
     python3-pip \
+    python3-venv \
     nasm \
     qemu-system-x86 \
+    qemu-utils \
     binutils \
     xorriso \
+    mtools \
+    e2fsprogs \
     ovmf \
-    openssl
+    openssl \
+    gpgv \
+    xz-utils
 
 # Dependencias Python (desde la raíz del clon)
 python3 -m pip install -r requirements-dev.txt

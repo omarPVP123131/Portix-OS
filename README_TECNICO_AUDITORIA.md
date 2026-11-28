@@ -1,5 +1,15 @@
 # Portix OS — README Técnico Completo y Auditoría Honesta
 
+> **Actualización 2026-11-28 (v2.0.0).** Esta auditoría es una foto del
+> 2026-11-16 y se conserva como tal. Desde entonces: la versión del producto
+> es **2.0.0 «Chronos»** (tag `v2.0.0` publicado; núcleo y `portix-rt`
+> unificados a `2.0.0`); el **Hito 2 está cerrado** con la sonda del
+> ecosistema GUI en 8/8 y recertificación 3860/3860 (la sección 8 describe el
+> estado previo, ya superado); la imagen trae GNU bash 5.2 y nano 8.4 con una
+> terminal real en el escritorio (`docs/BASH_Y_TERMINAL.md`); la ABI Linux
+> traduce 168 llamadas (`docs/ABI_SYSCALLS.md`), y la CI construye y publica
+> todas las imágenes (`.github/workflows/build.yml`).
+
 > **Documento de auditoría generado el 2026-11-16** sobre el árbol commiteado en
 > `/home/user/portix-os`, rama `wayland-gtk4-gui-sdk`, commit
 > `09869ee62c4eb4e7750cfc01f300234a71d681dc`.
@@ -16,8 +26,10 @@ con núcleo *freestanding* en **Rust `no_std`** (sin crates externas en
 `kernel/Cargo.toml`), cargadores propios **BIOS** (ensamblador) y **UEFI**
 (Rust), y un espacio de usuario en **Ring 3** también en Rust.
 
-- **Versión del producto y del núcleo: `1.0.0`** (`kernel/src/version.rs`,
-  `PORTIX_VERSION = "1.0.0"`). Sin *codename*. Sin tags de git publicados.
+- **Versión del producto y del núcleo** (al 2026-11-16): `1.0.0`. **Vigente:
+  `2.0.0` «Chronos»** (`kernel/src/version.rs`, tag `v2.0.0`
+  publicado; `v1.0.0` corresponde al commit `d32c4a1` pero su tag no se subió;
+  ver `docs/VERSIONADO.md`).
 - **Autor:** Omar Palomares Velasco. **Licencia:** GPL-3.0.
 - **Madurez: experimental.** No es una distribución Linux, **no es un sistema
   para producción** y **no ofrece compatibilidad universal** con binarios
@@ -239,6 +251,10 @@ De 48 tickets, los relevantes aún abiertos (texto literal de `docs/TICKETS.md`)
   la compatibilidad JVM ha sido frágil históricamente y debe vigilarse.
 
 ## 8. Hito 2 (ecosistema Qt6/CMake/Meson/SDL2/EGL/multiventana): estado real
+
+> **Superado el 2026-11-28:** el trabajo se reintegró en el repositorio y la
+> sonda completa certificó 8/8 (release v2.0.0). Lo siguiente es el estado
+> del 2026-11-16.
 
 **Esto es lo más importante para promocionar con verdad:**
 

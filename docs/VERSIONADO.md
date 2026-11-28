@@ -1,28 +1,97 @@
 # Versionado y releases de Portix OS
 
-Decisión (2026-06-07): esquema semántico simple con dos marcas históricas.
+Decisión (2026-06-07, actualizada 2026-11-28): esquema semántico simple con
+dos marcas históricas y una línea `2.0.x` de mantenimiento.
+
+## Versión vigente
+
+**2.0.0 «Chronos»**, publicada el 2026-11-28. La versión vive en un único
+sitio por lado y el resto la toma de ahí:
+
+| Fuente | Constante |
+|---|---|
+| `kernel/src/version.rs` | `PORTIX_VERSION = "2.0.0"`, `PORTIX_VERSION_MAJOR = 2` (banner, `uname`, `/etc/os-release`, escritorio) |
+| `userland/crates/portix-rt/src/version.rs` | `PORTIX_VERSION = "2.0.0"` (herramientas de usuario: `pkg`, `httpd`, `gcc`, `make`…) |
+
+La suite comprueba que coinciden (`uname`, `run uname`, `cat /etc/os-release`,
+`test_ui` y el TEST 2651 de `test_posix`).
 
 ## Esquema
 
 | Tag | Commit | Contenido |
 |---|---|---|
-| `v1.0.0` | `d32c4a1` | Estado **certificado** de referencia: triaje + saneamiento + T-006 + Shell real + entorno. MASTER-PASS 3860/3860/0 ×2 (logs `cert_full_2/3` en Drive). |
-| `v2.0.0` | cierre del Hito 2 | Sonda `sonda_ecosistema_gui_linux.py` con pasos 0-8 certificados (SDKs, compilación base, ecosistema Qt6/SDL2/EGL, Qt6 Studio en portix-wm, multiventana+portapapeles, SDL2 Wayland, EGL 120 fps, `GSK_RENDERER=gl`) + re-certificación 3860 limpia + familia de deadlocks cerrada. |
+| `v1.0.0` (tag **no publicado**) | `d32c4a1` | Estado **certificado** de referencia: triaje + saneamiento + T-006 + Shell real + entorno. MASTER-PASS 3860/3860/0 ×2 (logs `cert_full_2/3` en Drive). |
+| `v2.0.0` | cierre del Hito 2 (2026-11-28) | Sonda `sonda_ecosistema_gui_linux.py` con pasos 0-8 certificados (SDKs, compilación base, ecosistema Qt6/SDL2/EGL, Qt6 Studio en portix-wm, multiventana+portapapeles, SDL2 Wayland, EGL 120 fps, `GSK_RENDERER=gl`) + re-certificación 3860 limpia + familia de deadlocks cerrada. |
 
-Después de `v2.0.0`, el trabajo continúa con el roadmap gráfico
-(`docs/ROADMAP_WAYLAND_HYBRID_300.md`, fases 1501-1800) y los tags siguen
-semántica `v2.x` (hitos intermedios) hasta el siguiente salto mayor.
+### Línea 2.0.x
+
+Después de `v2.0.0` los tags siguen `v2.0.x` para mantenimiento compatible
+(sin romper la ABI ni la suite) y `v2.x.0` para hitos intermedios del roadmap
+gráfico (`docs/ROADMAP_WAYLAND_HYBRID_300.md`, fases 1501-1800) hasta el
+siguiente salto mayor. El trabajo posterior al tag se acumula en la sección
+`[Sin publicar]` del `CHANGELOG.md` hasta su release.
+
+## Cómo se publica una release
+
+1. Actualizar ambas constantes de versión y las aserciones de la suite que la
+   citan; mover las entradas de `[Sin publicar]` a una sección con versión y
+   fecha en `CHANGELOG.md`.
+2. `python3 scripts/check_repo.py` en verde.
+3. `git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z`.
+4. El workflow `.github/workflows/build.yml` construye en GitHub **todas** las
+   imágenes de `scripts/build.py` y el código fuente, y los adjunta a la
+   release (que crea con notas generadas si no existe):
+
+| Asset | Contenido |
+|---|---|
+| `portix.img.xz`, `portix-uefi.img.xz`, `portix-dual.img.xz`, `portix-ventoy-sim.img.xz` | discos crudos (2 GB descomprimidos; xz por el límite de 2 GiB por asset) |
+| `portix.iso`, `portix-uefi.iso` | ISO híbrida BIOS+UEFI y solo-UEFI (arranque mínimo, sin raíz ext2) |
+| `portix.vdi`, `portix-uefi.vdi`, `portix.vmdk`, `portix-uefi.vmdk` | VirtualBox / VMware |
+| `portix-os-X.Y.Z-src.tar.gz`, `.zip` | `git archive` del commit construido |
+| `SHA256SUMS`, `LEEME-ARTEFACTOS.md` | sumas e instrucciones |
+
+Para adjuntar imágenes a una release ya existente (backfill), lanzar el
+workflow a mano («Run workflow») sobre la rama deseada y rellenar `tag`. Las
+imágenes se construyen desde esa rama, no desde el commit del tag.
+
+Cada push a `master` y cada pull request dejan los mismos ficheros como
+artefactos del workflow durante 14 días.
 
 ## Política de GitHub
 
 - **El repo publica sólo código** (kernel, boot, scripts, docs, tests).
-- **Las imágenes del sistema (~2 GB) NO van al repo**: el mantenedor genera las
-  imágenes con `python3 scripts/build.py --no-run` + `scripts/diag/montar_imagen.py`
-  (o las copia de Drive) y las adjunta como **GitHub Release assets**.
+- **Las imágenes del sistema (~2 GB) NO van al repo** (`*.img`, `*.iso`,
+  `*.vdi`, `*.vmdk` y `build/` están en `.gitignore`): las genera la CI y se
+  publican como assets de la release.
 - Cada tag lleva notas de release con: estado de certificación (puntos de la
   sonda), defectos conocidos abiertos y enlaces a los logs de evidencia (Drive).
 
+## Etiquetas de épicas que no son versiones
+
+Varias cadenas del núcleo, de `userland/bin/*` y de los ejecutores de pruebas
+(`interactive_runner.py`, `recertify.py`, `consagracion_probe.py`,
+`riscv64_runner.py`, `arm64_runner.py`, `build_aarch64.py`) usan rótulos como
+«v3.1 Aether», «v4.0 Cosmos», «v5.0 Hyperion» o «v6.0 Chronos». Son **nombres
+de bloques de épicas** de la etapa de roadmap de 4.000 fases (ver
+[`AUDITORIA_EXTERNA.md`](AUDITORIA_EXTERNA.md) §5.1 y
+[`BITACORA_HISTORICA.md`](BITACORA_HISTORICA.md)), **no versiones del
+producto**: nunca se publicó una 3.x, 4.x, 5.x ni 6.x. La versión del producto
+es siempre la de la tabla de arriba.
+
+Se conservan porque la re-certificación compara la salida de esos comandos;
+renombrarlos exige recompilar y volver a certificar. Las herramientas y guías
+orientadas al usuario (`portix_sdk.py`, `flash_usb.py`, `portix-paint`,
+`PORTIX_SDK_GUIDE.md`, `GUIA_INSTALACION_BAREMETAL.md`, `ARM64_PORT_GUIDE.md`)
+ya no los usan desde el 2026-11-28.
+
 ## Nota
 
-Las ramas de trabajo pueden moverse entre tags (`v1.0.0` apunta al commit exacto
-del MASTER-PASS; `v2.0.0` se crea cuando el Hito 2 quede certificado).
+`v1.0.0` es el commit exacto del MASTER-PASS (`d32c4a1`, 22-11-2026), pero
+**el tag nunca se subió**: en GitHub sólo existen `v0.7.7` y `v2.0.0`
+(comprobado el 2026-11-28). Para publicarlo:
+`git tag -a v1.0.0 d32c4a1 -m "Portix OS 1.0.0" && git push origin v1.0.0`.
+`v2.0.0` se etiquetó sobre
+`e736bf9` al quedar certificado el Hito 2; ese commit todavía declaraba
+`1.0.0` en el código y no tenía el workflow de imágenes. La unificación de la
+versión a 2.0.0, bash/nano preinstalados y la CI de imágenes llegan después
+del tag; ver `CHANGELOG.md`.

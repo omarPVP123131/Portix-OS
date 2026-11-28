@@ -1,0 +1,153 @@
+# GNU bash, nano y la terminal del escritorio
+
+Desde v2.0.0 la imagen de disco de Portix trae **GNU bash 5.2.37** y **GNU nano
+8.4** de Debian 13 «trixie», sin modificar, y el escritorio tiene una terminal
+real a pantalla completa para usarlos. Este documento explica cómo se usa, qué
+hay dentro de la imagen, cómo se construye y qué límites tiene.
+
+Verificado en QEMU (`-m 512M -smp 2 -vga std`) sobre la imagen `portix.img`
+generada por `scripts/build.py --no-run` el 2026-11-28.
+
+---
+
+## 1. Abrir la terminal
+
+Cualquiera de estas tres acciones abre GNU bash a pantalla completa:
+
+| Acción | Dónde |
+|---|---|
+| Clic en el icono **Bash** (`$_`) | escritorio, columna derecha |
+| `Ctrl+Alt+T` | en cualquier momento con el escritorio activo |
+| Escribir `bash` (o `nano fichero`, `exec <programa>`, cualquier ELF del `PATH`) | ventana **Terminal** del escritorio |
+
+La barra superior recuerda `Portix OS | bash | escribe 'exit' para volver al
+escritorio`. Al salir (`exit` o `Ctrl+D` en una línea vacía) el escritorio se
+repinta tal como estaba.
+
+El prompt es `root@portix:<directorio>#`. La sesión abierta con el icono o
+`Ctrl+Alt+T` empieza en `/home/user`; `cd` lleva a `/root` (`$HOME`).
+
+> Las imágenes **ISO** (`portix.iso`, `portix-uefi.iso`) son un arranque mínimo
+> sin la raíz ext2 de 2 GiB, así que **no** contienen bash ni nano. Usa
+> `portix.img`, `portix-uefi.img`, `.vdi` o `.vmdk`.
+
+---
+
+## 2. Qué se puede hacer
+
+```text
+root@portix:~# ayuda                       # chuleta de Portix
+root@portix:~# nano hola.c                 # editor con resaltado de sintaxis
+root@portix:~# pkg deb-update              # índice firmado de Debian 13
+root@portix:~# pkg deb-add tcc libc6-dev   # compilador C + cabeceras de glibc
+root@portix:~# tcc -o hola hola.c && ./hola
+hola
+```
+
+Todo lo anterior se ejecutó tal cual en la sesión de verificación. Tiempos
+medidos con red NAT de QEMU: `pkg deb-update` descarga y verifica unos 13 MB
+(InRelease firmado + `Packages.gz`) en menos de 2,5 minutos; `pkg deb-add tcc`
+(con `libc6` y `libgcc-s1`) en menos de 3 minutos; `libc6-dev` (6 paquetes)
+en menos de 4 minutos.
+
+### Atajos de nano
+
+`Ctrl+O` y `Enter` guardan, `Ctrl+X` sale, `Ctrl+K`/`Ctrl+U` cortan y pegan
+líneas, `Ctrl+W` busca. Las flechas, Inicio/Fin, RePág/AvPág y Supr funcionan.
+
+### Otros lenguajes y herramientas
+
+`pkg deb-add <paquete>` instala cualquier paquete `amd64` de Debian 13 con sus
+dependencias (resolución recursiva, `Size` y SHA-256 comprobados contra el
+índice firmado). Probados en la suite o en sondas: `coreutils`, `grep`, `sed`,
+`findutils`, `diffutils`, `make`, `python3`, `gcc-14`, `g++-14`, `cmake`,
+`meson`, `ninja-build`. Los scripts de mantenedor (`postinst`…) **no** se
+ejecutan: Portix lo avisa en cada paquete.
+
+---
+
+## 3. Qué lleva la imagen
+
+`scripts/paquetes_base.py` (llamado por `build.py`) inyecta en la raíz ext2:
+
+| Paquete Debian 13 | Para qué |
+|---|---|
+| `bash` 5.2.37-2+b10 | shell (`/bin/bash`, `/bin/rbash`) |
+| `nano` 8.4-1+deb13u1 | editor |
+| `libc6` 2.41 | glibc y `ld-linux-x86-64.so.2` |
+| `libtinfo6`, `libncursesw6`, `ncurses-base` | terminfo (`xterm-256color`) y ncurses |
+| `libgcc-s1`, `gcc-14-base` | `libgcc_s.so.1` |
+
+Unos 16 MB en total. Además genera:
+
+- `/etc/bash.bashrc` (prompt con colores, `PATH`, alias `ayuda`) y `/etc/profile`.
+- `/etc/shells` y la shell de `root` y `user` en `/etc/passwd` a `/bin/bash`.
+- Raíz *merged-/usr* (`/lib64`, `/lib/x86_64-linux-gnu` → `/usr/...`).
+- Los avisos de licencia `usr/share/doc/<paquete>/copyright` (el resto de
+  `doc`, `man`, `info` y `locale` se poda).
+
+Estos paquetes **no** se registran en la base de datos de `pkg`; por eso
+`pkg deb-add` puede volver a descargar `libc6` al resolver dependencias (la
+reinstala idéntica).
+
+---
+
+## 4. Construcción e integridad
+
+1. `InRelease` de `deb.debian.org` se verifica con `gpgv` contra las claves de
+   `userland/etc/deb-keys/` (las mismas que confía `pkg` dentro del sistema).
+2. `Packages.xz` se compara con el SHA-256 publicado en el `InRelease`.
+3. Cada `.deb` se compara con el SHA-256 del índice antes de extraerse.
+
+La extracción es Python puro (`ar` + `tar`), sin `dpkg`.
+
+| Variable / opción | Efecto |
+|---|---|
+| `--sin-base` | `build.py` no inyecta bash/nano (imagen como la de v1.0.0) |
+| `PORTIX_EXIGIR_BASE=1` | si la inyección falla, la construcción falla (si no, sólo avisa) |
+| `PORTIX_EXIGIR_FIRMA=1` | sin `gpgv` o con firma inválida, error en vez de aviso |
+| `PORTIX_CACHE_BASE=<dir>` | caché de `.deb` (por defecto `build/cache-base/`, ignorado por git) |
+
+La CI (`.github/workflows/build.yml`) activa `PORTIX_EXIGIR_BASE=1` y
+`PORTIX_EXIGIR_FIRMA=1`: ninguna imagen publicada sale sin bash ni con un
+índice sin firma válida.
+
+---
+
+## 5. Cómo funciona por dentro
+
+- **Lanzamiento** — `kernel/src/ui/window/terminal_exec.rs` resuelve el
+  programa en el `PATH` y deja la orden en `pending_exec`; el bucle principal
+  (`kernel/src/main.rs`) llama a `ui::terminal_r3::sesion`, que crea el proceso
+  Ring 3 y bloquea el escritorio hasta que termina.
+- **Emulador** — `kernel/src/ui/terminal_r3.rs` interpreta la salida de fd 1/2
+  como xterm: CSI de cursor y borrado, regiones de desplazamiento, SGR de
+  16/256/24 bits, pantalla alternativa `?1049`, modos `?1`, `?7`, `?25`, y
+  responde a DSR/DA. Rejilla de celdas 8×16 sobre todo el framebuffer;
+  `TIOCGWINSZ` devuelve su tamaño real. La salida sigue copiándose al puerto
+  serie (la suite la lee).
+- **Teclado** — las teclas especiales se traducen a secuencias xterm. La
+  disciplina de línea de `kernel/src/syscall/mod.rs` respeta `termios`: en modo
+  canónico hace eco y edición de línea, `ICRNL` sólo se aplica si está activo
+  (nano lo desactiva y recibe `CR` para Enter), e `ISIG` convierte `Ctrl+C`,
+  `Ctrl+Z` y `Ctrl+\` en señales al grupo de primer plano. El eco de `^C` se
+  pinta en el acto aunque el programa no esté leyendo (por ejemplo, `sleep`).
+- **Entorno** — `TERM=xterm-256color`, `HOME=/root`, `PATH` con
+  `/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`.
+
+---
+
+## 6. Límites conocidos
+
+- Teclado **US** fijo (no hay selector de distribución).
+- La fuente es ASCII de 8×8 escalada a 8×16: los caracteres fuera de ASCII se
+  ven como `?`.
+- Sin scrollback, pestañas ni ratón dentro de la terminal; una sola sesión a
+  la vez y el escritorio queda en pausa mientras dura.
+- El `ls` del sistema es el nativo de Portix (no acepta ficheros como
+  argumento, sólo directorios). `pkg deb-add coreutils` instala el de GNU.
+- `pkg install`/`pkg update` usan el repositorio de paquetes de Portix que
+  sirve el runner de pruebas (`10.0.2.2:8443`); fuera de la suite, usa
+  `pkg deb-update` + `pkg deb-add`.
+- Mientras bash hace crecer su pila, el núcleo registra en serie una línea
+  `[PILA] #PF ... pagina de pila extendida mapeada` por página: es informativo.

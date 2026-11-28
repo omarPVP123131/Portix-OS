@@ -1,7 +1,9 @@
-# Portix OS — Estado y distancia a un OS completo (2026-11-23)
+# Portix OS — Estado y distancia a un OS completo (actualizado 2026-11-28)
 
-Rama `hito2-ecosistema-reintegracion`, HEAD `b3fdbef` (bundle `portix-hito2-b3fdbef.bundle`).
-Base certificada: suite completa **2× 3860/3860/0** sobre `04f11fd`.
+Versión **2.0.0 «Chronos»** (rama `master`, tag `v2.0.0`). Hito 2 cerrado: sonda
+del ecosistema GUI **8/8** y recertificación **3860/3860/0**. El análisis original
+es del 2026-11-23 (rama `hito2-ecosistema-reintegracion`, HEAD `b3fdbef`); las
+filas que han cambiado desde entonces se marcan con la fecha.
 
 ---
 
@@ -12,10 +14,11 @@ Base certificada: suite completa **2× 3860/3860/0** sobre `04f11fd`.
   paging y swap, ext2, red completa (TCP/UDP/IPv6 con SLAAC real, sockets, RA/DAD),
   PTY/stty, epoll/timerfd, DRM/KMS (`/dev/dri/card0` + `portix-vbe`).
 - Suite de certificación: 3860/3860/0 en dos runs seguidos. Estabilidad de base: alta.
-- **Defectos abiertos conocidos** (todos con repro): exit-deadlock tras COW en
-  `exit` (`docs/DEFECTO_EXIT_DEADLOCK_COW.md`), `posix_spawn: Bad address`,
-  `sin_acuse: 3 TLB`, intermitencia ATA/PID 1, `set_window_geometry`/`wl_shm_pool.resize`
-  sin implementar, keymap US fija, MAP_FIXED memfd EINVAL.
+- **Defectos abiertos conocidos** (todos con repro): `posix_spawn: Bad address`,
+  intermitencia ATA/PID 1, `set_window_geometry`/`wl_shm_pool.resize` sin
+  implementar, keymap US fija, MAP_FIXED memfd EINVAL. **Cerrados antes de
+  v2.0.0:** la familia del exit-deadlock tras COW
+  (`docs/DEFECTO_EXIT_DEADLOCK_COW.md`) y `sin_acuse: 3` del shootdown de TLB.
 
 ### Compatibilidad Linux (la joya estratégica)
 - **Corre .debs reales de Debian trixie**: glibc (ld-linux + libc.so.6) ejecuta
@@ -23,8 +26,11 @@ Base certificada: suite completa **2× 3860/3860/0** sobre `04f11fd`.
 - 56 paquetes Debian instalados (deb56.log): gcc-14, g++-14, cmake 3.31.6, meson,
   ninja, Qt6 base, GTK4, SDL2, EGL/GLES/Mesa, wayland, cairo, fontconfig…
 - CPython, bash (login shell), busybox, coreutils.
+- **2026-11-28:** bash 5.2 y nano 8.4 vienen **preinstalados** en la imagen y
+  el escritorio abre una terminal xterm real (`docs/BASH_Y_TERMINAL.md`); desde
+  ella `pkg deb-add tcc libc6-dev` deja un compilador C funcionando.
 
-### Escritorio gráfico (Hito 2 — en curso)
+### Escritorio gráfico (Hito 2 — cerrado en v2.0.0)
 
 Escritorio CHRONOS del sistema (screendump real del framebuffer durante la
 demostración en vivo; el núcleo dibuja el escritorio y `portix-wm` compone
@@ -45,12 +51,12 @@ encima las ventanas de los clientes):
 
 ### Infraestructura
 - Sonda de certificación Fase C (`scripts/sonda_ecosistema_gui_linux.py`) con
-  arnés de windows sincronizado. Estado 16-11-2026: MEDICION 0/1/2 = True de
-  forma estable; el paso 3 (compilacion del ecosistema Qt6/SDL2/EGL dentro del
-  invitado) es el activo, con la familia de deadlocks de salida cerrada ya
-  corregida (ver `docs/DEFECTO_EXIT_DEADLOCK_COW.md`).
-- Suite completa de extremo a extremo certificada: **3860/3860, 0 fallos**,
-  dos ciclos seguidos (`docs/evidencias/cert_full_2.log`, `cert_full_3.log`).
+  arnés de windows sincronizado: **8/8 fases en verde** (2026-11-28), capturas
+  en `docs/evidencias/ecosistema-gui-linux/`.
+- Suite completa de extremo a extremo certificada: **3860/3860, 0 fallos**
+  (dos ciclos en v1.0.0 y recertificación en v2.0.0; registros en Drive).
+- **2026-11-28:** CI (`.github/workflows/build.yml`) que construye todas las
+  imágenes y el código fuente y los adjunta a las releases.
 - Imágenes con SHA-256: `portix.img`, `eco_sdk.img` (SDK precargado, `--reuse`),
   `eco_work.img` (SDK + kernel actual). Politica de imagenes y versionado en
   `docs/VERSIONADO.md`.
@@ -71,7 +77,7 @@ pesadas, que es justo lo que estamos cazando).
 ### a) Usuario cotidiano (casa: archivos, web, ofimática) — ~15-20 %
 | Necesidad | Estado |
 |---|---|
-| Shell/terminal usable | OK bash login + PTY + weston-terminal |
+| Shell/terminal usable | OK bash + nano preinstalados, terminal real desde el escritorio (icono Bash / Ctrl+Alt+T), PTY, weston-terminal |
 | Gestor de archivos | X **no existe** (ni CLI `mc`/`ranger` ni GUI) |
 | Navegador web | X no existe (el trabajo más lejano: WebKit/Blink es enorme) |
 | Ofimática | X (a favor: los .deb de Debian/LibreOffice *podrían* arrancar si la compatibilidad madura) |
@@ -91,7 +97,7 @@ Dillo (viabilidad media), o asumirlo como fase tardía.
 |---|---|
 | Toolchain C/C++ completo in-guest | OK gcc-14/g++-14, make, cmake, meson, ninja, pkg-config |
 | Compilar Qt6/GTK4/SDL2 apps dentro del OS | OK **probado esta semana** (MEDICION 2/3a) |
-| Editor | Medio falta vi/nano (esperable vía busybox o .deb; no probado) |
+| Editor | OK nano 8.4 preinstalado (2026-11-28); vim vía `pkg deb-add`, no probado |
 | git | X (debería instalarse como .deb; pendiente de probar) |
 | Depurador | Medio `dbg` propio + gdb vía .deb probable |
 | Python | Medio CPython corre; ecosistema pip sin verificar |
@@ -105,7 +111,7 @@ compatibilidad .deb) el perfil queda prácticamente cerrado.
 | Necesidad | Estado |
 |---|---|
 | Compositor Wayland con ventanas reales | OK portix-wm (xdg-shell, seat, clipboard, resize) |
-| GTK4/Qt6/SDL2 corriendo | OK (falta cerrar MEDICION 3-8: multiventana, EGL 120 f, GSK_RENDERER=gl) |
+| GTK4/Qt6/SDL2 corriendo | OK sonda 8/8: multiventana, EGL 120 fps, GSK_RENDERER=gl (v2.0.0) |
 | Shell de escritorio (barra, menús, escritorio, notificaciones) | X **no existe** (roadmap 300: "shell GNOME-style") |
 | Aceleración GPU | X llvmpipe software; sin Vulkan/dmabuf/PRIME (roadmap 1501-1800) |
 | Multi-monitor, escalado HiDPI, HDR | X (roadmap: HDR10+multimonitor) |
@@ -120,12 +126,11 @@ gráfica, que es trabajo de driver/pipeline (Vulkan) y es lo más largo del road
 
 ## 3. Camino más corto a "OS que un usuario podría usar" (orden recomendado)
 
-1. **Cerrar los defectos del kernel** (exit-deadlock, posix_spawn, TLB): son el
-   techo actual — sin ellos el sistema ya soporta builds pesados y cargas reales.
-2. **Fase C steps 3-8** de la sonda (multiventana, portapapeles, SDL2, EGL, GSK gl):
-   certifica que el escritorio aguanta apps reales.
-3. **Gestor de archivos + editor + git** (portados como .debs/GTK4): cierra el
-   perfil dev y da al usuario su primera herramienta real.
+1. ~~**Cerrar los defectos del kernel** (exit-deadlock, TLB)~~ — hecho antes de
+   v2.0.0; queda `posix_spawn`.
+2. ~~**Fase C steps 3-8** de la sonda~~ — hecho: 8/8 en v2.0.0.
+3. **Gestor de archivos + git** (portados como .debs/GTK4): cierra el perfil
+   dev. El editor (nano) y la terminal ya vienen en la imagen desde 2.0.x.
 4. **Shell de escritorio** (barra+menú+launcher+bandeja sobre portix-wm): el salto
    de "compositor" a "escritorio".
 5. **Terminal + configuración (red/fecha/tema) + Portix-Store GUI**: sistema usable
@@ -151,6 +156,6 @@ merece ya el nombre de "OS de escritorio funcional para uso ligero". Con 6-7,
 
 ## 5. Siguiente paso inmediato
 
-Fix del exit-deadlock (cerrojos de `handle_cow_fault` vs. path de exit en
-`kernel/src/arch/isr_handlers.rs` + módulo de proceso), re-lanzar la sonda para
-MEDICION 3-8, y re-certificar la suite 3860 sobre el kernel modificado.
+Recertificar la suite 3860 sobre la imagen 2.0.x con bash/nano y la terminal
+del escritorio; después, scrollback y distribución de teclado en la terminal,
+git y un gestor de archivos vía `.deb`, y el roadmap Wayland híbrido.

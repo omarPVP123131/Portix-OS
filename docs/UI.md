@@ -52,7 +52,9 @@ Layout {
 | `echo`     | Imprime los argumentos                             |
 | `ls`       | Lista el contenido de un directorio                |
 | `cat`      | Muestra el contenido de un archivo                 |
-| `nano`     | Abre el editor de texto en línea de comandos       |
+| `bash`     | Abre GNU bash en la terminal real a pantalla completa (también icono **Bash** o `Ctrl+Alt+T`) |
+| `nano`     | Abre GNU nano en la terminal real (`nano fichero`)  |
+| `exec X`   | Ejecuta cualquier ELF del `PATH` en la terminal real |
 | `sysinfo`  | Información del sistema (CPU, RAM, disco)          |
 | `meminfo`  | Estadísticas del buddy allocator                   |
 | `pci`      | Lista los dispositivos PCI detectados              |
@@ -62,6 +64,17 @@ Layout {
 > **`apagado`**: implementado en `drivers/bus/acpi.rs`. Envía el comando
 > de apagado ACPI S5 escribiendo `0x2000` al puerto `0x604`
 > (método compatible con QEMU).
+
+---
+
+## Terminal real (GNU bash)
+
+Desde v2.0.0 el escritorio puede ceder el framebuffer a un programa Ring 3: el
+icono **Bash** (`$_`), `Ctrl+Alt+T` o las órdenes `bash`, `nano`, `exec X` (o
+el nombre de cualquier ELF del `PATH`) en la ventana Terminal abren una
+terminal xterm a pantalla completa (`kernel/src/ui/terminal_r3.rs`). `exit`
+devuelve al escritorio. Uso, internos y límites en
+[`BASH_Y_TERMINAL.md`](BASH_Y_TERMINAL.md).
 
 ---
 
@@ -161,7 +174,9 @@ El sistema incorpora un entorno de ventanas flotantes con compositor desacoplado
 
 ---
 
-## Componentes Gráficos Avanzados (v0.9.5)
+## Componentes gráficos avanzados (módulos históricos de v0.9.5)
+
+> Descripción heredada; el estado real de cada módulo está en [`TICKETS.md`](TICKETS.md) y en [`ESTADO_Y_DISTANCIA_OS_COMPLETO.md`](ESTADO_Y_DISTANCIA_OS_COMPLETO.md).
 
 - **Compositor Wayland Nativo (`xdg-shell`)**: Gestión de superficies de aplicación, buffers de memoria compartida `wl_shm` y socket proxy X11 XWayland.
 - **Efectos Visuales en Tiempo Real (`wayland_effects`)**:

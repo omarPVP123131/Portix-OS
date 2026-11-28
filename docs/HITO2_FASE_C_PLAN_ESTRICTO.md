@@ -1,5 +1,10 @@
 # Plan estricto — Hito 2 / Fase C (para no volver a perder código)
 
+> **Estado final (2026-11-28): Hito 2 CERRADO en v2.0.0.** Sonda
+> `scripts/sonda_ecosistema_gui_linux.py` 8/8 y recertificación 3860/3860.
+> Este documento conserva el registro de trabajo del hito; las menciones a
+> pasos «en curso» o pendientes describen el estado de su fecha.
+
 ## Regla que originó este plan
 
 El 2026-11-19 el sandbox se reinició por completo: se perdieron el toolchain,

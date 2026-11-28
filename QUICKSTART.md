@@ -20,7 +20,7 @@ sudo apt-get update
 sudo apt-get install -y \
   git curl build-essential \
   nasm qemu-system-x86 qemu-utils binutils xorriso \
-  mtools dosfstools ovmf e2fsprogs openssl \
+  mtools dosfstools ovmf e2fsprogs openssl gpgv xz-utils \
   python3 python3-venv python3-pip
 ```
 
@@ -73,13 +73,23 @@ python3 scripts/build.py --no-run --no-vm --no-iso
 python3 scripts/build.py --no-run
 ```
 
+La construcción descarga de `deb.debian.org` GNU bash, nano y sus bibliotecas
+(~16 MB, firma y SHA-256 verificados) y los instala en la raíz ext2; la caché
+queda en `build/cache-base/`. Sin red, o con `--sin-base`, la imagen sale sin
+bash (`docs/BASH_Y_TERMINAL.md`).
+
 Los artefactos se escriben en `build/dist/`. El directorio `build/` es generado y no debe versionarse. Según el modo elegido encontrarás:
 
 - `portix.img`: imagen raw BIOS con particiones de arranque y raíz.
 - `portix-uefi.img`: disco GPT con ESP para UEFI.
 - `portix-dual.img`: imagen BIOS usada por el modo `dual`.
 - `portix.iso`: ISO, si no usaste `--no-iso`.
-- Variantes VDI/VMDK, si no usaste `--no-vm`.
+- `portix-uefi.iso`, si no usaste `--no-iso` (las ISO no llevan la raíz ext2 ni bash).
+- `portix-ventoy-sim.img`: simulación de arranque desde Ventoy.
+- Variantes VDI/VMDK (BIOS y UEFI), si no usaste `--no-vm`.
+
+¿Prefieres no compilar? Cada [release de GitHub](https://github.com/omarPVP123131/Portix-OS/releases)
+trae estos mismos ficheros (los `.img` comprimidos con xz) y `SHA256SUMS`.
 
 La primera compilación puede tardar varios minutos y descargar paquetes de terceros. Las imágenes actuales ocupan varios gigabytes; reserva espacio suficiente.
 
@@ -119,6 +129,10 @@ qemu-system-x86_64 \
 
 Si OVMF está en otra ruta, localízala con `dpkg -L ovmf` en Debian/Ubuntu.
 
+Cuando aparezca el escritorio (unos 40 s en QEMU), pulsa el icono **Bash** o
+`Ctrl+Alt+T` para abrir GNU bash; `ayuda` muestra cómo editar con nano e
+instalar un compilador de C. `exit` vuelve al escritorio.
+
 ## 6. Ejecutar pruebas del sistema
 
 ```bash
@@ -150,6 +164,7 @@ Este comando elimina `build/`. Tu entorno `.venv` y el código fuente permanecen
 
 ## Siguiente paso
 
+- Bash, nano y la terminal: [`docs/BASH_Y_TERMINAL.md`](docs/BASH_Y_TERMINAL.md)
 - Estado técnico: [`docs/TICKETS.md`](docs/TICKETS.md)
 - ABI real generada desde el código: [`docs/ABI_SYSCALLS.md`](docs/ABI_SYSCALLS.md)
 - Arquitectura: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)

@@ -1,5 +1,10 @@
 # Plan — Ecosistema gráfico Linux completo (Hito 2, reintegración)
 
+> **Estado final (2026-11-28): Hito 2 CERRADO en v2.0.0.** Sonda
+> `scripts/sonda_ecosistema_gui_linux.py` 8/8 y recertificación 3860/3860.
+> Este documento conserva el registro de trabajo del hito; las menciones a
+> pasos «en curso» o pendientes describen el estado de su fecha.
+
 > Estado al 2026-11-16: **Fase A integrada y verificada en host** en la rama
 > `hito2-ecosistema-reintegracion`. El desarrollo original de este hito se
 > perdió al vivir fuera del repo persistente; esta reintegración trabaja

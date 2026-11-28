@@ -899,8 +899,7 @@ impl WindowManager {
                 if ruta_ejecutable(first).is_some() {
                     self.solicitar_ejecucion(trimmed, &mut lines);
                 } else if first == "bash" || first == "nano" {
-                    lines.push(format!("sh: {}: no esta instalado en esta imagen.", first));
-                    lines.push(String::from("    Construye sin --sin-base o, desde la consola: run pkg deb-add bash nano"));
+                    lines.extend(diagnostico_falta_programa(first));
                 } else {
                     lines.push(format!("sh: {}: command not found", first));
                 }
@@ -992,6 +991,33 @@ pub fn ruta_ejecutable(nombre: &str) -> Option<String> {
     None
 }
 
+/// Por qué no está `programa` (bash/nano) y qué puede hacer el usuario. Antes
+/// se afirmaba siempre «construida con --sin-base» y se aconsejaba
+/// `run pkg deb-add`, que sin raíz ext2 tampoco existe («pkg: command not
+/// found»): el caso real era arrancar sin raíz (la ISO, hasta 2.0.0).
+fn diagnostico_falta_programa(programa: &str) -> Vec<String> {
+    // Líneas de <= 54 columnas: es lo que cabe en la ventana Terminal POSIX.
+    let mut l = Vec::new();
+    if crate::drivers::storage::vfs::en_modo_degradado() || !crate::drivers::storage::vfs::es_ruta_fs("/bin") {
+        l.push(format!("sh: {}: sin raiz ext2 (MODO DEGRADADO).", programa));
+        l.push(String::from("  Sin raiz no hay bash, nano ni pkg."));
+        if let Some(m) = crate::drivers::storage::ramdisk::motivo_rechazo() {
+            l.push(String::from("  La ISO trae la raiz, pero no se pudo cargar:"));
+            l.push(format!("  {}.", m));
+            l.push(String::from("  Dale a la VM 512 MB de RAM o mas y reinicia."));
+        } else {
+            l.push(String::from("  Arranca portix.img / .vdi / .vmdk o la ISO;"));
+            l.push(String::from("  el log serie ([EXT2]/[RAMDISK]) da el motivo."));
+        }
+    } else if ruta_ejecutable("pkg").is_none() {
+        l.push(format!("sh: {}: no esta instalado y no hay /bin/pkg.", programa));
+    } else {
+        l.push(format!("sh: {}: no esta instalado (build --sin-base?).", programa));
+        l.push(String::from("  Instalalo (con red): run pkg deb-add bash nano"));
+    }
+    l
+}
+
 impl WindowManager {
     /// Encola `comando` para el terminal real; el bucle principal lo lanza.
     pub fn solicitar_ejecucion(&mut self, comando: &str, lines: &mut Vec<String>) {
@@ -1010,8 +1036,7 @@ impl WindowManager {
         if ruta_ejecutable("bash").is_some() {
             self.solicitar_ejecucion("bash", &mut lineas);
         } else {
-            lineas.push(String::from("bash no esta instalado en esta imagen (construida con --sin-base)."));
-            lineas.push(String::from("Instalalo desde la consola: run pkg deb-add bash nano"));
+            lineas.extend(diagnostico_falta_programa("bash"));
             self.restore_window(0);
         }
         self.term_lines.extend(lineas);

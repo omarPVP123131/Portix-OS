@@ -59,6 +59,17 @@ int main(int argc, char *argv[]) {
             if (events % 2 == 0) SDL_SetRenderDrawColor(ren, 15, 23, 42, 255);
             else SDL_SetRenderDrawColor(ren, 6, 78, 59, 255);
             SDL_RenderClear(ren);
+            /* [T006-WM-PASS] El WM exige que el primer frame NO sea
+             * uniforme: un clear sólido parece un buffer sin renderizar
+             * y se rechaza ([T006-FAIL] buffer uniforme → rc=-22).
+             * Dibujamos una escena mínima cuyo byte azul (248/21)
+             * difiere del clear (42/59) en cualquier muestreo. */
+            SDL_SetRenderDrawColor(ren, 56, 189, 248, 255);
+            SDL_Rect barra = { 0, 0, 420, 32 };
+            SDL_RenderFillRect(ren, &barra);
+            SDL_SetRenderDrawColor(ren, 250, 204, 21, 255);
+            SDL_Rect caja = { 48, 72, 324, 140 };
+            SDL_RenderFillRect(ren, &caja);
             SDL_RenderPresent(ren);
         }
         SDL_Delay(16);

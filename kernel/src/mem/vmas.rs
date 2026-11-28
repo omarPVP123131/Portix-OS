@@ -36,6 +36,19 @@ pub static PAGINAS_DESDE_FICHERO: AtomicU64 = AtomicU64::new(0);
 pub static BYTES_DESDE_FICHERO: AtomicU64 = AtomicU64::new(0);
 pub static VMAS_REGISTRADAS: AtomicU64 = AtomicU64::new(0);
 
+/// VMA que contiene `addr` en el espacio `cr3` → (inicio, fin, path,
+/// path_len, offset de fichero). Diagnóstico #PF: nombra la imagen en la
+/// que cae un RIP (fase6: offset real en libgallium sin asumir base).
+pub fn buscar(cr3: u64, addr: usize) -> Option<(usize, usize, [u8; 256], usize, u64)> {
+    let t = TABLA.lock();
+    for v in t.iter() {
+        if v.cr3 == cr3 && addr >= v.inicio && addr < v.fin {
+            return Some((v.inicio, v.fin, v.path, v.path_len, v.offset));
+        }
+    }
+    None
+}
+
 /// Registra `[inicio, fin)` como respaldado por `path` desde `offset`. Recorta
 /// cualquier tramo previo del mismo espacio que se solape (MAP_FIXED encima).
 pub fn registrar(cr3: u64, inicio: usize, fin: usize, path: &[u8], offset: u64, compartido: bool) {

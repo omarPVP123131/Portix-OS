@@ -181,6 +181,22 @@ fn put_string(out: &mut Vec<u8>, text: &str) {
     while out.len() & 3 != 0 { out.push(0); }
 }
 fn send_all(fd: i32, bytes: &[u8]) -> Result<(), i64> {
+    // [DIAG-TX] Cabeceras de cada mensaje saliente: en el serial se ve
+    // exactamente que (id, opcode, tamaño) recibió el cliente justo antes
+    // de abortar (caso GDK "Error reading events: Invalid argument").
+    let mut off = 0usize;
+    while off + 8 <= bytes.len() {
+        let id = u32::from_ne_bytes(bytes[off..off + 4].try_into().unwrap());
+        let w = u32::from_ne_bytes(bytes[off + 4..off + 8].try_into().unwrap());
+        let op = (w & 0xffff) as u16;
+        let sz = (w >> 16) as usize;
+        if sz < 8 || off + sz > bytes.len() {
+            println!("[TXH] fd={} off={} id={} op={} sz={} INVALIDA", fd, off, id, op, sz);
+            break;
+        }
+        println!("[TXH] fd={} id={} op={} sz={}", fd, id, op, sz);
+        off += sz;
+    }
     let mut done = 0usize;
     while done < bytes.len() {
         let mut iov = [IoVec { iov_base: bytes[done..].as_ptr() as *mut u8, iov_len: bytes.len() - done }];
@@ -353,7 +369,7 @@ fn monotonic_ms() -> u32 {
 // El dueno ofrece tipos MIME con wl_data_source.offer; el cliente enfocado
 // recibe wl_data_device.data_offer+selection y puede pedir el contenido con
 // wl_data_offer.receive(mime, fd); el compositor reenvia el fd al dueno con
-// wl_data_source.send. Los ids de oferta son >= 0xff000001 (nunca delete_id).
+// wl_data_source.send. Los ids de oferta son >= 0xff000000 (nunca delete_id).
 struct ClipSel {
     owner_fd: i32,
     source: u32,
@@ -361,13 +377,15 @@ struct ClipSel {
     offers: Vec<(u32, i32, u32)>, // (offer_id, fd del destino, source del dueno)
     enfocados: Vec<i32>,
     reenvios: Vec<(i32, u32, String, i32)>, // (fd dueno, source, mime, fd a entregar)
+    cancel_pend: Vec<(i32, u32)>, // (fd dueno, source) -> wl_data_source.cancelled
 }
 static mut CLIP: Option<ClipSel> = None;
 fn clip() -> &'static mut ClipSel {
     unsafe {
         if CLIP.is_none() {
             CLIP = Some(ClipSel { owner_fd: -1, source: 0, mimes: Vec::new(),
-                                  offers: Vec::new(), enfocados: Vec::new(), reenvios: Vec::new() });
+                                  offers: Vec::new(), enfocados: Vec::new(), reenvios: Vec::new(),
+                                  cancel_pend: Vec::new() });
         }
         CLIP.as_mut().unwrap()
     }
@@ -424,7 +442,11 @@ impl Client {
             serial: 100, frames: 0, valid_frames: 0,
             last_frame_hash: 0, input_frame_baseline: None, button_frame_baseline: None, once,
             done: false, failed: false,
-            viewports: Vec::new(), data_device: 0, data_sources: Vec::new(), next_offer: 0xff000001,
+            // WL_SERVER_ID_START=0xff000000: el mapa del cliente inserta el
+            // primer id de servidor en el índice 0; empezar en 0xff000001
+            // (índice 1 con count=0) hacía fallar wl_map_insert_at con EINVAL
+            // silencioso → create_proxies → GDK "Error reading events".
+            viewports: Vec::new(), data_device: 0, data_sources: Vec::new(), next_offer: 0xff000000,
         }
     }
 
@@ -762,7 +784,7 @@ impl Client {
         // wl_data_device.selection(offer)
         header(&mut out, self.data_device, 5, 12);
         put32(&mut out, offer);
-        println!("[WL-CLIPBOARD] seleccion->fd={} offer={} mimes={}", self.fd, offer, mimes.len());
+        println!("[WL-CLIPBOARD] seleccion->fd={} device={} offer={} mimes={}", self.fd, self.data_device, offer, mimes.len());
         println!("[CLIP-TX] fd={} bytes={} hash={}", self.fd, out.len(), hash_bytes(&out));
         send_all(self.fd, &out)?;
         Ok(true)
@@ -883,6 +905,10 @@ impl Client {
         }
         if inside && !was_inside {
             let serial = self.next_serial();
+            // wl_pointer.enter(serial, surface, surface_x: fixed, surface_y: fixed)
+            // — firma "uoff", 24 bytes (wayland.xml). NO es un wl_array:
+            // mandarlo con 20 B provocaba "message too short, object (N),
+            // message enter(uoff)" → EINVAL → GDK "Error reading events".
             header(&mut out, self.pointer, 0, 24); // wl_pointer.enter
             put32(&mut out, serial);
             put32(&mut out, surface);
@@ -1077,6 +1103,7 @@ impl Client {
                 if self.kind(seat) != Some(Kind::Seat) { self.failed = true; return None; }
                 self.add(device, Kind::DataDevice);
                 self.data_device = device;
+                println!("[CLIP-DEV] fd={} device={} seat={}", self.fd, device, seat);
                 Some(Vec::new())
             }
             (Kind::DataSource, 0) => { // offer(mime_type)
@@ -1109,12 +1136,25 @@ impl Client {
                 let _serial = a.u32()?;
                 if source == 0 {
                     let c = clip();
-                    if c.owner_fd == self.fd { c.owner_fd = -1; c.source = 0; c.mimes.clear(); }
+                    if c.owner_fd == self.fd {
+                        if c.source != 0 { c.cancel_pend.push((c.owner_fd, c.source)); }
+                        c.owner_fd = -1; c.source = 0; c.mimes.clear();
+                    }
                     return Some(Vec::new());
                 }
                 let mimes = self.data_sources.iter().find(|(sid, _)| *sid == source)
                     .map(|(_, m)| m.clone()).unwrap_or_default();
                 let c = clip();
+                // [HITO2] wl_data_source.cancelled a la fuente anterior cuando
+                // otro cliente (o la misma con source nuevo) toma el
+                // portapapeles: sin ese evento el cliente antiguo seguía
+                // creyéndose dueño y clipboard()->text() devolvía su caché
+                // local en vez de pedir los datos (fase 5b, dirección inversa).
+                let prev_fd = c.owner_fd;
+                let prev_src = c.source;
+                if prev_src != 0 && prev_fd >= 0 && (prev_fd != self.fd || prev_src != source) {
+                    c.cancel_pend.push((prev_fd, prev_src));
+                }
                 c.owner_fd = self.fd;
                 c.source = source;
                 c.mimes = mimes;
@@ -1478,6 +1518,7 @@ impl Client {
                 let pointer = a.u32()?;
                 self.add(pointer, Kind::Pointer);
                 self.pointer = pointer;
+                println!("[T006-POINTER-ID] fd={} id={}", self.fd, pointer);
                 Some(Vec::new())
             }
             (Kind::Seat, 1) => { // get_keyboard(new wl_keyboard)
@@ -1527,7 +1568,9 @@ impl Client {
             if size < 8 || size & 3 != 0 { return Err(-22); }
             if self.rx.len() < size { return Ok(true); }
             let message: Vec<u8> = self.rx.drain(..size).collect();
-            if self.frames == 0 { println!("[T006-REQUEST] id={} opcode={} size={}", object, opcode, size); }
+            if self.frames == 0 {
+                println!("[T006-REQUEST] id={} kind={:?} opcode={} size={}", object, self.kind(object), opcode, size);
+            }
             // [DIAG-CLIP] Trace every clipboard-family request and every parse
             // failure: a silent None here used to kill the client with no trace.
             let kdbg = self.kind(object);
@@ -1872,18 +1915,43 @@ impl WaylandServer {
             }
             changed = true;
         }
+        // [HITO2] wl_data_source.cancelled pendiente a la fuente anterior
+        // (otro cliente tomo el portapapeles). send_all deja rastro TXH.
+        loop {
+            let item = { let c = clip(); if c.cancel_pend.is_empty() { None } else { Some(c.cancel_pend.remove(0)) } };
+            let Some((fd, src)) = item else { break };
+            let mut enviado = false;
+            for slot in self.clients.iter_mut().flatten() {
+                if slot.fd == fd {
+                    let mut out = Vec::new();
+                    header(&mut out, src, 2, 8); // wl_data_source.cancelled
+                    if send_all(slot.fd, &out).is_ok() {
+                        println!("[WL-CLIPBOARD] cancelled source={} ->fd={}", src, fd);
+                        enviado = true;
+                    }
+                    break;
+                }
+            }
+            if !enviado {
+                println!("[WL-CLIPBOARD] cancelled descartado source={} fd={}", src, fd);
+            }
+            changed = true;
+        }
         // [HITO2] Reenvios del portapapeles: fd del destino al dueno (send).
         loop {
             let reenvio = { let c = clip(); if c.reenvios.is_empty() { None } else { Some(c.reenvios.remove(0)) } };
             let Some((owner_fd, source, mime, fd)) = reenvio else { break };
             let mut entregado = false;
-            for slot in self.clients.iter_mut().flatten() {
-                if slot.fd == owner_fd {
-                    let mut out = Vec::new();
-                    let mut ev = Vec::new();
-                    put_string(&mut ev, &mime);
-                    header(&mut out, source, 0, (8 + ev.len()) as u16);
-                    out.extend_from_slice(&ev);
+                for slot in self.clients.iter_mut().flatten() {
+                    if slot.fd == owner_fd {
+                        let mut out = Vec::new();
+                        let mut ev = Vec::new();
+                        put_string(&mut ev, &mime);
+                        // wl_data_source.send = evento opcode 1 (0 es target:
+                        // con opcode 0 el dueno nunca escribia el contenido y
+                        // el receptor se quedaba sin datos — fase 5b).
+                        header(&mut out, source, 1, (8 + ev.len()) as u16);
+                        out.extend_from_slice(&ev);
                     if send_with_fd(slot.fd, &out, fd).is_ok() {
                         println!("[WL-CLIPBOARD] transfer mime={} ->fd={}", mime, owner_fd);
                         entregado = true;

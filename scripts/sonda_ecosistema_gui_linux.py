@@ -518,11 +518,17 @@ def main() -> int:
             # to the console: typing `run cat ...` earlier fed the command
             # text to the GUI as keystrokes and poisoned every later step.
             t_gtk_state = run_espera(r, "run /bin/cat /tmp/gtk4-studio-state", 20)
-            # Evidencia cruzada válida: GTK4 termina con el token de Qt6
-            # (un autopegado daría el token propio, no éste).
-            clip_ok = ("[WL-CLIPBOARD]" in t_clip
-                       and "clipboard=PORTIX-QT6-CLIP-2026" in t_gtk_state)
-            print(f"[INFO] clipboard cruzado gtk4_state={t_gtk_state.strip()!r}", flush=True)
+            # Evidencia bidireccional en la traza: cada studio imprime el
+            # token que RECIBIÓ del otro proceso (un autopegado daría el
+            # token propio). El state final de GTK4 ya no sirve como
+            # criterio: el paso3 (copia en GTK4) lo sobreescribe con su
+            # propio token antes de que termine la fase.
+            gtk_paste = "[GTK4-STUDIO] clipboard_paste=PORTIX-QT6-CLIP-2026" in t_clip
+            qt_paste = "[QT6-STUDIO] clipboard_paste=PORTIX-GTK4-CLIP-2026" in t_clip
+            clip_ok = ("[WL-CLIPBOARD]" in t_clip and gtk_paste and qt_paste)
+            print(f"[INFO] clipboard bidireccional gtk4_paste_qt6={gtk_paste} "
+                  f"qt6_paste_gtk4={qt_paste} gtk4_state={t_gtk_state.strip()!r}",
+                  flush=True)
         v["5a_multiventana_dos_clientes"] = bool(slots_ok and snap_mw and geo0 and geo1)
         v["5b_clipboard_entre_procesos"] = bool(clip_ok)
         v["5c_resize_xdg_configure"] = bool(resize_ok)
@@ -602,13 +608,18 @@ def main() -> int:
         r.send_raw("q")
         r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
         with r.log_lock:
-            t_gl = limpiar_ruido(r.log[idx:])
-        for line in t_gl.splitlines():
+            # Criterio sobre el CRUDO: limpiar_ruido borra las líneas
+            # SCHED, y el serial puede traer `gsk_renderer=` fusionado
+            # tras un prefijo SCHED (escrituras intercaladas) — v48 lo
+            # perdió así y la fase8 cayó en falso.
+            t_gl_raw = r.log[idx:]
+        t_gl = limpiar_ruido(t_gl_raw)
+        for line in t_gl_raw.splitlines():
             if "gsk_renderer" in line or "[GTK4-STUDIO]" in line:
                 print("  " + line, flush=True)
         v["8_gtk4_gl"] = (
             ok_gl and snap_gl
-            and "gsk_renderer=GskGLRenderer" in t_gl)
+            and "gsk_renderer=GskGLRenderer" in t_gl_raw)
         print(f"[MEDICION 8] gtk4_gl={v['8_gtk4_gl']} frame_marker={frame_gl}", flush=True)
 
         run_espera(r, "run /bin/busybox sync", 20)

@@ -1132,6 +1132,46 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
     let con_manejador = is_from_ring3() && crate::process::signals::tiene_manejador(crate::process::signals::SIGSEGV);
     if !con_manejador {
         linea_pf("[EXCEPTION]");
+        // [HITO2-DIAG] Imagen que contiene el RIP: los offsets en libgallium
+        // exigían la base de carga real (fase6 #PF CR2=0x1B en SDL2/GTK4);
+        // offset de fichero = vma.offset + (rip - vma.inicio).
+        if let Some((ini, _fin, path, plen, off)) =
+            crate::mem::vmas::buscar(current_cr3, f.rip as usize)
+        {
+            crate::drivers::serial::write_str(" mapa=[");
+            crate::drivers::serial::write_str(
+                unsafe { core::str::from_utf8(&path[..plen]) }.unwrap_or("?"),
+            );
+            crate::drivers::serial::write_str("] base=0x");
+            crate::drivers::serial::write_hex(ini);
+            crate::drivers::serial::write_str(" off=0x");
+            crate::drivers::serial::write_hex(off as usize);
+            crate::drivers::serial::write_str(" +0x");
+            crate::drivers::serial::write_hex(f.rip as usize - ini);
+        }
+        // [HITO2-DIAG] pila de usuario: los slots0..3 incluyen la dirección
+        // de retorno al llamador (fase6: qué call-site de Mesa invocó
+        // wl_proxy_create_wrapper con el puntero corrupto0x3).
+        for k in 0..4usize {
+            let mut buf = [0u8; 8];
+            if crate::mem::paging::copy_from_user(&mut buf, f.rsp as usize + k * 8, 8).is_ok() {
+                let val = u64::from_ne_bytes(buf);
+                crate::drivers::serial::write_str(" pila");
+                crate::drivers::serial::write_usize(k);
+                crate::drivers::serial::write_str("=0x");
+                crate::drivers::serial::write_hex(val as usize);
+                if let Some((ini, _fin, path, plen, _off)) =
+                    crate::mem::vmas::buscar(current_cr3, val as usize)
+                {
+                    crate::drivers::serial::write_str("[");
+                    crate::drivers::serial::write_str(
+                        unsafe { core::str::from_utf8(&path[..plen]) }.unwrap_or("?"),
+                    );
+                    crate::drivers::serial::write_str("]+0x");
+                    crate::drivers::serial::write_hex(val as usize - ini);
+                }
+            }
+        }
         crate::drivers::serial::write_str("\n");
     }
 

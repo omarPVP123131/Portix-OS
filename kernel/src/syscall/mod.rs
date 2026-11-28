@@ -1893,6 +1893,18 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
     };
     // read de 0 bytes sobre un fd válido: 0 sin tocar nada (semántica Linux).
     if count == 0 { return (0, 0); }
+    // [HITO2-DIAG] /dev/udmabuf comparte DeviceType::Null con /dev/null
+    // (leer null no es rutina): registrar para ver si Mesa sondea el fd
+    // tras el open — escenario de la fase6.
+    if let FdType::Device(info) = &entry.fd_type {
+        if info.dev_type == process::DeviceType::Null {
+            serial::write_str("[NULL-READ] fd=");
+            serial::write_usize(fd as usize);
+            serial::write_str(" count=");
+            serial::write_usize(count);
+            serial::write_str("\n");
+        }
+    }
     match &entry.fd_type {
         // [D-BUS] extremo aceptado de AF_UNIX: se comporta como la tuberia de
         // lectura del par, que es lo que era antes de tener tipo propio.
@@ -3528,6 +3540,16 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
         match &e.fd_type {
             process::FdType::FsFile(_) => {}
             process::FdType::Device(info) if info.dev_type == process::DeviceType::Drm => {}
+            process::FdType::Device(info) if info.dev_type == process::DeviceType::Null => {
+                // [HITO2-DIAG] mmap del stub /dev/udmabuf (fase6): ¿Mesa
+                // mapea el ctrl fd tras el open? Comportamiento = ENODEV.
+                serial::write_str("[NULL-MMAP] fd=");
+                serial::write_usize(fd as usize);
+                serial::write_str(" len=");
+                serial::write_usize(len);
+                serial::write_str("\n");
+                return -19; // -ENODEV
+            }
             _ => return -19, // -ENODEV
         }
     }
@@ -9146,6 +9168,18 @@ fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
         Some(e) => e,
         None => return -9,
     };
+    // [HITO2-DIAG] TODO ioctl sobre Null (/dev/udmabuf comparte tipo con
+    // /dev/null): el guard solo capturaba UDMABUF_CREATE (0x7542) y en
+    // v46+ hubo 0 llamadas — ver qué cmd real hace Mesa tras el open.
+    if let process::FdType::Device(info) = &entry.fd_type {
+        if info.dev_type == process::DeviceType::Null {
+            serial::write_str("[NULL-IOCTL] fd=");
+            serial::write_usize(fd as usize);
+            serial::write_str(" req=");
+            serial::write_hex(request as usize);
+            serial::write_str("\n");
+        }
+    }
     if es_ioctl_drm(request) {
         match &entry.fd_type {
             process::FdType::Device(info) if info.dev_type == process::DeviceType::Drm => {
@@ -9153,6 +9187,45 @@ fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
             }
             _ => return -25,
         }
+    }
+
+    // [HITO2] /dev/udmabuf: UDMABUF_CREATE devuelve el NUEVO fd como valor
+    // del ioctl (asi lo hace el driver real de Linux). El stub anterior caia
+    // en el default del match (-EINVAL) y Mesa (libgallium), que sondea
+    // /dev/udmabuf al iniciar junto a /proc/stat, desreferenciaba el
+    // resultado NULL (#PF CR2=0x1B, RIP en libgallium) y mataba a SDL2 con
+    // SIGSEGV en la fase 6 de la sonda. Devolvemos un clon del memfd
+    // origen: sus paginas son comunes y el mmap del cliente las resuelve
+    // eager (fix de memfd_compartido en sys_mmap).
+    const UDMABUF_CREATE: u64 = 0x4018_7542; // _IOW('u', 0x42, 24 B: memfd, flags, offset, size)
+    if request == UDMABUF_CREATE || (request & 0xffff) == 0x7542 {
+        serial::write_str("[UDMABUF] CREATE pid=");
+        serial::write_usize(proc.pid as usize);
+        serial::write_str(" req=");
+        serial::write_hex(request as usize);
+        serial::write_str("\n");
+        if arg == 0 || !verify_user_buffer(arg, 24) { return -14; }
+        let mut raw = [0u8; 24];
+        if paging::copy_from_user(&mut raw, arg, 24).is_err() { return -14; }
+        let memfd = i32::from_ne_bytes(raw[0..4].try_into().unwrap());
+        let offset = u64::from_ne_bytes(raw[8..16].try_into().unwrap());
+        let size = u64::from_ne_bytes(raw[16..24].try_into().unwrap());
+        if memfd < 0 || size == 0 { return -22; }
+        let e = match process::fd_get(proc, memfd as usize) { Some(e) => *e, None => return -9 };
+        let tam = match &e.fd_type {
+            process::FdType::FsFile(info) => {
+                if !crate::mem::shared_pages::es_memfd(&info.path[..info.path_len]) { return -22; }
+                info.size
+            }
+            _ => return -22,
+        };
+        if offset > tam || size > tam - offset { return -22; }
+        let clon = process::fd_clone_entry(&e);
+        let p2 = match process::current_process() { Some(p) => p, None => return -9 };
+        return match process::fd_alloc(p2, clon) {
+            Some(n) => n as i64,
+            None => -24, // -EMFILE
+        };
     }
 
     match request {
@@ -11276,10 +11349,27 @@ fn sys_mincore(addr: usize, len: usize, vec_ptr: usize) -> i64 {
     let cr3 = proc.cr3;
     for (i, item) in vec_bytes.iter_mut().enumerate().take(pages) {
         let vaddr = addr + i * 4096;
-        if paging::translate(cr3, vaddr).is_some() {
-            *item = 1; // page is resident in RAM
-        } else {
-            *item = 0;
+        // [Fase6 / Mesa25] Semántica Linux de mincore(2): devuelve -ENOMEM si
+        // ALGUNA página del rango no está mapeada ("addr..addr+len-1 contained
+        // unmapped memory"). Mesa25 llama a mincore sobre la página 0 para
+        // decidir si `wl_egl_window->version` (=3) es dereferenceable; si el
+        // mincore tiene ÉXITO, Mesa trata el 3 como puntero a wl_surface y
+        // `wl_proxy_create_wrapper(0x3)` revienta en libwayland-client con
+        // #PF CR2=0x1B. En Linux real mincore(0) falla con ENOMEM y Mesa lee
+        // correctamente `window->surface`. Un PTE nulo (Some(0)) o una tabla
+        // ausente (None) = página no mapeada.
+        match paging::pte_cruda(cr3, vaddr) {
+            None => return -12, // -ENOMEM
+            Some(0) => return -12, // -ENOMEM
+            Some(p) => {
+                // Bit de residencia: presente y materializada = 1; perezosa
+                // (lazy) o protegida (mprotect) = 0, como Linux.
+                *item = if !paging::es_perezosa(p) && !paging::es_protegida(p) {
+                    1
+                } else {
+                    0
+                };
+            }
         }
     }
     if paging::copy_to_user(vec_ptr, &vec_bytes).is_err() {
@@ -12563,7 +12653,9 @@ fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
         let iov = unsafe { *(iov_bytes.as_ptr() as *const IoVec) };
         if iov.iov_len == 0 { continue; }
         let (r, _) = sys_read_impl(sockfd, iov.iov_base, iov.iov_len, 0, (_flags & 0x40) != 0);
-        if r < 0 { if total == 0 { return r; } break; }
+        if r < 0 {
+            if total == 0 { return r; } break;
+        }
         total += r;
         if (r as usize) < iov.iov_len { break; }
     }

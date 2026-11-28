@@ -1,0 +1,35 @@
+# Release automática: al pushear un tag v* se crea el GitHub Release
+# con notas generadas (body vía API `--generate-notes`).
+# Sin acciones de terceros: sólo `gh` (preinstalado en los runners) y el
+# GITHUB_TOKEN con permiso contents:write.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Crear GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="$GITHUB_REF_NAME"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG ya existe; nada que hacer."
+          else
+            gh release create "$TAG" \
+              --title "Portix OS $TAG" \
+              --generate-notes
+            echo "Release $TAG creada."
+          fi

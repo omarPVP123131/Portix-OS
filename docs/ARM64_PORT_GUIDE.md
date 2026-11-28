@@ -1,9 +1,16 @@
-#  Guía de Arquitectura y Portabilidad Nativa ARM64 (AArch64) — Portix OS v4.0 'Cosmos'
+# Guía de portabilidad ARM64 (AArch64) — documento de investigación
 
-> **Fecha de Publicación**: Septiembre de 2026  
-> **Versión del Sistema**: Portix OS v4.0.0 "Cosmos"  
-> **Arquitectura**: ARMv8-A / ARMv9-A (AArch64 de 64 bits)  
-> **Plataformas Objetivo**: QEMU Virt, Raspberry Pi 5 y Apple Silicon (M1/M2/M3)  
+> **Estado en Portix OS 2.0.0: NO SOPORTADO.** Portix sólo arranca en x86_64.
+> Revisado el 2026-11-28: `scripts/build_aarch64.py` genera **artefactos de
+> marcador** (una cabecera de imagen ARM64 de 64 bytes seguida de relleno y
+> una cadena de firma), no un núcleo ARM64 que arranque, y
+> `boot/efi/BOOTAA64.EFI` es un PE32+ ARM64 de 8 KB sin núcleo detrás. El
+> resto del documento (redactado en septiembre de 2026 como «v4.0 Cosmos», una
+> versión que nunca existió) describe el **diseño previsto**, no capacidades
+> verificadas. ARM64 figura en «En investigación» en [`ROADMAP.md`](../ROADMAP.md).
+>
+> **Arquitectura objetivo del diseño:** ARMv8-A / ARMv9-A (AArch64) ·
+> **Plataformas consideradas:** QEMU virt, Raspberry Pi 5, Apple Silicon (m1n1).
 
 ---
 
@@ -122,7 +129,7 @@ En ordenadores Mac con chips de la serie M:
 
 ### D. Arranque UEFI Estándar (BOOTAA64.EFI)
 Para servidores ARM64 empresariales (Ampere Altra, AWS Graviton) o laptops con Snapdragon X Elite:
-- El artefacto oficial `build/dist/BOOTAA64.EFI` se instala en la partición `/EFI/BOOT/BOOTAA64.EFI`, cargando la tabla GOP del firmware para renderizar de inmediato el escritorio Cosmos v4.0.
+- El artefacto oficial `build/dist/BOOTAA64.EFI` se instala en la partición `/EFI/BOOT/BOOTAA64.EFI`, con la intención de obtener el framebuffer GOP del firmware (no implementado).
 
 ---
 
@@ -130,7 +137,7 @@ Para servidores ARM64 empresariales (Ampere Altra, AWS Graviton) o laptops con S
 
 Para generar todos los binarios y comprobar la conformidad arquitectónica:
 ```bash
-# Generar todos los artefactos ARM64 oficiales
+# Generar los artefactos ARM64 de marcador (no arrancan un núcleo)
 python3 scripts/build_aarch64.py
 
 # Ejecutar la suite de verificación arquitectónica
@@ -141,7 +148,6 @@ python3 scripts/arm64_runner.py
 
 <div align="center">
 
-**Portix OS v4.0 'Cosmos'**  
-*Una base de software universal desde x86_64 hasta ARM64.*
+**Portix OS 2.0.0** — ARM64 en investigación, no soportado.
 
 </div>

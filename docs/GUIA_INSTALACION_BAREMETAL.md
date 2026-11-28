@@ -1,189 +1,126 @@
-#  Guía Maestra de Despliegue en Hardware Real Bare-Metal — Portix OS v4.0 'Cosmos'
+# Arranque en hardware real (bare-metal) — Portix OS 2.0.0
 
-> **Fecha de Publicación**: Septiembre de 2026  
-> **Versión del Sistema**: Portix OS v4.0.0 "Cosmos"  
-> **Arquitectura Objetivo**: x86_64 (Intel 64 / AMD64) & Preparación ARM64  
-> **Tiempo de Arranque Típico**: ~450 ms en frío  
+> **Versión:** Portix OS 2.0.0 «Chronos» · **Arquitectura:** x86_64 únicamente
+> **Revisada:** 2026-11-28 contra `scripts/build.py`, `scripts/flash_usb.py` y
+> `kernel/src/drivers/`.
+>
+> **Estado: EXPERIMENTAL, sin verificar.** Toda la certificación de Portix
+> (MASTER-PASS 3860/3860, sonda GUI 8/8) se hace en **QEMU**; el hardware real
+> no se ha probado en este ciclo (ver [`AUDITORIA_EXTERNA.md`](AUDITORIA_EXTERNA.md)).
+> Grabar un USB es seguro para el equipo si eliges bien el dispositivo, pero
+> espera que falte soporte de drivers. La versión anterior de esta guía («v4.0
+> Cosmos») prometía MicroVMs, WireGuard, NPU, arranque en 450 ms y dual-boot
+> con Starship: nada de eso existe y se ha retirado.
 
----
-
-##  Índice de Contenidos
-
-1. [Requisitos de Hardware y Matriz de Compatibilidad](#1-requisitos-de-hardware-y-matriz-de-compatibilidad)
-2. [Preparación del Medio USB Booteable](#2-preparación-del-medio-usb-booteable)
-   - [Opción A: Herramienta Oficial `scripts/flash_usb.py` (Linux / macOS)](#opción-a-herramienta-oficial-scriptsflash_usbpy-linux--macos)
-   - [Opción B: Despliegue con Ventoy (Recomendado para Multi-Boot)](#opción-b-despliegue-con-ventoy-recomendado-para-multi-boot)
-   - [Opción C: Grabación con Rufus (Windows)](#opción-c-grabación-con-rufus-windows)
-   - [Opción D: Volcado Directo con `dd` (UNIX CLI)](#opción-d-volcado-directo-con-dd-unix-cli)
-3. [Configuración del Firmware de la Placa Madre (BIOS / UEFI)](#3-configuración-del-firmware-de-la-placa-madre-bios--uefi)
-4. [Proceso de Arranque y Primer Contacto (Bare-Metal OOBE)](#4-proceso-de-arranque-y-primer-contacto-bare-metal-oobe)
-5. [Estrategias de Coexistencia y Dual-Boot](#5-estrategias-de-coexistencia-y-dual-boot)
-   - [Dual-Boot con Windows 11](#dual-boot-con-windows-11)
-   - [Dual-Boot con Distribuciones Linux](#dual-boot-con-distribuciones-linux)
-6. [Diagnóstico de Hardware y Resolución de Problemas (Troubleshooting)](#6-diagnóstico-de-hardware-y-resolución-de-problemas-troubleshooting)
+Para uso diario recomendamos una máquina virtual:
+[`QUICKSTART.md`](../QUICKSTART.md) (QEMU) o las imágenes `.vdi`/`.vmdk`
+(VirtualBox / VMware) de la [release](https://github.com/omarPVP123131/Portix-OS/releases).
 
 ---
 
-## 1. Requisitos de Hardware y Matriz de Compatibilidad
+## 1. Requisitos
 
-Portix OS v4.0 'Cosmos' ha sido diseñado para operar con una eficiencia extrema tanto en equipos modernos de alta gama como en ordenadores portátiles y de sobremesa de generaciones anteriores:
+| Componente | Mínimo | Notas |
+|---|---|---|
+| CPU | x86_64 | Se desarrolla con `-cpu max`; CPUs antiguas sin SSE4/AVX pueden fallar con binarios de Debian. |
+| RAM | 512 MB | Es la configuración de QEMU con la que se certifica. |
+| Firmware | BIOS legacy (o UEFI con CSM) | La imagen de disco con bash es BIOS. La ruta UEFI existe (`portix-uefi.img`) pero está menos probada. |
+| Vídeo | Framebuffer VESA (BIOS) o GOP (UEFI) | No hay drivers de GPU nativos para hardware real. |
+| Teclado / ratón | PS/2, o USB con emulación legacy del firmware | |
+| USB | Memoria de ≥ 4 GB | La imagen raw ocupa ~2,1 GB (dispersa). **Se borra entera.** |
 
-| Componente | Requisito Mínimo | Configuración Recomendada | Notas de Compatibilidad |
+---
+
+## 2. Qué imagen usar
+
+Todas salen de `python3 scripts/build.py --no-run` en `build/dist/`, o
+comprimidas de la página de releases / artefactos de CI (`.img.xz`).
+
+| Imagen | Firmware | Incluye bash/nano | Uso |
 |---|---|---|---|
-| **Procesador (CPU)** | Intel Core 2 Duo / AMD Athlon 64 (x86_64) | Intel Core (10ª a 14ª gen) o AMD Ryzen (Serie 3000 a 8000) | Soporte de virtualización por hardware (VT-x / AMD-V) para MicroVMs. |
-| **Memoria RAM** | 256 MB | 4 GB – 16 GB DDR4/DDR5 | El sistema base consume apenas 14 a 16 MB en reposo. |
-| **Almacenamiento** | 128 MB (arranque directo) / 2 GB (persistente) | SSD NVMe M.2 (PCIe Gen 3/4/5) o SSD SATA AHCI | Soporte nativo para ZNS, NVMe y particionado GPT/MBR. |
-| **Pantalla y GPU** | VESA / GOP Framebuffer (1024×768×32) | Intel UHD/Iris Xe, AMD Radeon Graphics (RDNA), NVIDIA | Direct Scanout y búfer doble acelerado en RAM. |
-| **Teclado / Ratón** | PS/2 nativo o USB con emulación BIOS Legacy | Teclado y ratón USB estándar | Se apoya en el hand-off xHCI/EHCI del firmware. |
-| **Red** | Sin conexión requerida | Intel Gigabit (e1000/e1000e), Realtek r8169, Wi-Fi 6E | Soporte DHCP automático y cifrado WireGuard Ring-0. |
+| `portix.img` / `portix-dual.img` | BIOS | Sí | Recomendada. `portix-dual.img` es una copia de `portix.img`. |
+| `portix-uefi.img` | UEFI | Sí (misma raíz ext2) | Disco GPT para firmware UEFI. |
+| `portix.iso`, `portix-uefi.iso` | BIOS+UEFI / UEFI | **No** | Sólo `boot/` + `efi.img`; arrancan el escritorio sin raíz ext2. |
+| `portix-ventoy-sim.img` | BIOS | No | Simulación del arranque desde Ventoy, para pruebas. |
+
+Si descargaste un `.img.xz`, descomprímelo primero (`xz -dk portix-dual.img.xz`)
+y comprueba la suma con `sha256sum -c SHA256SUMS`.
 
 ---
 
-## 2. Preparación del Medio USB Booteable
+## 3. Grabar el USB
 
-Las imágenes oficiales de Portix OS se encuentran ubicadas en `build/dist/`:
-- **`portix-dual.img`**: Imagen híbrida con tabla de particiones MBR + GPT booteable tanto en máquinas BIOS Legacy antiguas como en plataformas UEFI modernas.
-- **`portix-uefi.iso`**: Imagen ISO El Torito optimizada para UEFI GOP y herramientas multi-arranque.
-
-### Opción A: Herramienta Oficial `scripts/flash_usb.py` (Linux / macOS)
-El repositorio incluye una herramienta inteligente que verifica la integridad criptográfica de la imagen y evita sobreescribir discos de sistema por error:
+### Opción A: `scripts/flash_usb.py` (Linux)
 
 ```bash
-# 1. Listar dispositivos extraíbles conectados:
-python3 scripts/flash_usb.py --list
-
-# 2. Simulación segura previa (Dry Run):
-python3 scripts/flash_usb.py --device /dev/sdX --dry-run
-
-# 3. Grabación definitiva en la unidad USB seleccionada:
-python3 scripts/flash_usb.py --device /dev/sdX
+python3 scripts/flash_usb.py --list                              # unidades extraíbles
+python3 scripts/flash_usb.py --device /dev/sdX --dry-run         # simulación
+sudo python3 scripts/flash_usb.py --device /dev/sdX              # graba build/dist/portix-dual.img
+sudo python3 scripts/flash_usb.py -i build/dist/portix-uefi.img -d /dev/sdX
 ```
 
-### Opción B: Despliegue con Ventoy (Recomendado para Multi-Boot)
-Si utilizas una unidad USB formateada con [Ventoy](https://www.ventoy.net/):
-1. Conecta tu pendrive Ventoy a tu equipo.
-2. Copia directamente el archivo `build/dist/portix-dual.img` o `build/dist/portix-uefi.iso` en la partición de datos de Ventoy.
-3. Desmonta y extrae la unidad con seguridad. Al encender tu PC, selecciona Portix en el menú interactivo de Ventoy.
+Calcula el SHA-512 de la imagen, pide confirmación (salvo `--force`) y graba
+con `dd`.
 
-### Opción C: Grabación con Rufus (Windows)
-1. Abre Rufus en Windows.
-2. Selecciona tu unidad USB en el campo **Dispositivo**.
-3. En **Elección de arranque**, haz clic en *Seleccionar* y elige `portix-dual.img` (asegúrate de mostrar "Todos los archivos `*.*`").
-4. Si Rufus solicita el modo de grabación, selecciona **"Escribir en modo imagen DD"**.
-5. Pulsa **Empezar**.
+### Opción B: `dd`
 
-### Opción D: Volcado Directo con `dd` (UNIX CLI)
 ```bash
-# Asegúrate de reemplazar /dev/sdX por tu pendrive USB (¡NO selecciones tu disco del sistema!)
-sudo dd if=build/dist/portix-dual.img of=/dev/sdX bs=4M status=progress conv=fsync
-sudo sync
+lsblk                                   # identifica el USB; NO te equivoques de disco
+sudo dd if=build/dist/portix-dual.img of=/dev/sdX bs=4M conv=fsync status=progress
+sync
 ```
 
----
+### Opción C: Windows
 
-## 3. Configuración del Firmware de la Placa Madre (BIOS / UEFI)
+Rufus o balenaEtcher en modo **DD / imagen** con `portix-dual.img`.
 
-Para garantizar un arranque inmediato y sin bloqueos de seguridad del fabricante, ingresa a la BIOS de tu equipo pulsando la tecla correspondiente al encender (Lenovo: `F1` o `Enter`; Dell: `F2`; HP: `F10` o `Esc`; ASUS: `F2` o `Del`; MSI: `Del`; Framework: `F12`):
+### Ventoy
 
-1. **Secure Boot**:
-   - Ajuste: **Disabled** (Desactivado).
-   - *Razón*: Portix OS utiliza su propio cargador de arranque en Rust puro (`BOOTX64.EFI`) y no depende de claves shim firmadas por Microsoft.
-2. **SATA Operation / Storage Configuration**:
-   - Ajuste: **AHCI** o **NVMe Native**.
-   - Aviso **Importante**: Desactiva configuraciones como *Intel RST (Rapid Storage Technology)*, *RAID On* o *Intel VMD (Volume Management Device)*, ya que ocultan los discos PCIe tras controladores propietarios no estándar.
-3. **Boot Mode**:
-   - Ajuste: **UEFI Only** (recomendado para laptops modernas) o **Dual / UEFI with CSM**.
-4. **Fast Boot / Quick Boot**:
-   - Ajuste: **Disabled** (Desactivado).
-   - Permite que el firmware inicialice correctamente los controladores USB y las controladoras PCI al encender.
-5. **Virtualización por Hardware (Intel VT-x / AMD SVM)**:
-   - Ajuste: **Enabled** (Activado).
-   - Necesario para aprovechar las MicroVMs instantáneas del Hipervisor Tipo-1 de Portix OS.
-6. **USB Legacy Support**:
-   - Ajuste: **Enabled** (Activado).
-   - Asegura la captura de eventos de teclado y ratón durante las fases tempranas de inicio.
+Ventoy arranca `portix.iso`, pero las ISO **no traen bash** (ver tabla). Para
+el sistema completo graba la imagen de disco directamente.
 
 ---
 
-## 4. Proceso de Arranque y Primer Contacto (Bare-Metal OOBE)
+## 4. Firmware
 
-1. Conecta la unidad USB preparada en un puerto USB directo del equipo (preferentemente USB 3.0 en el panel trasero o lateral principal).
-2. Enciende el equipo y pulsa reiteradamente la tecla del menú de arranque rápido (**Boot Menu**):
-   - **Lenovo ThinkPad / IdeaPad**: `F12`
-   - **Dell**: `F12`
-   - **HP**: `F9` o `Esc`
-   - **ASUS**: `F8` o `Esc`
-   - **MSI / ASRock**: `F11`
-   - **Gigabyte**: `F12`
-3. Selecciona la entrada que corresponde a la unidad USB (por ejemplo: `UEFI: Kingston DataTraveler` o `Portix OS Bootloader`).
-4. **En menos de 500 milisegundos**, la pantalla presentará la inicialización gráfica en resolución 1024×768 a 32 bits por píxel con el escritorio interactivo Cosmos v4.0:
-   - Notificación de bienvenida: `- PORTIX OS v4.0 'COSMOS'`.
-   - Barra superior con telemetría de silicio en vivo: NPU, Malla WireGuard, latencia de audio y reloj 60 FPS.
-   - Terminal Starship lista para recibir comandos.
-   - Centro de Control con monitoreo de temperatura de CPU mediante MSRs, interfaz e1000 y asignación de memoria física Buddy Allocator.
+- **BIOS / CSM:** activa el arranque legacy y elige el USB en el menú de
+  arranque (F12, F11, Esc o F8 según el fabricante).
+- **UEFI puro:** usa `portix-uefi.img` y **desactiva Secure Boot** (el cargador
+  EFI no está firmado).
+- Si el teclado USB no responde, activa «USB Legacy Support» / «Port 60/64
+  emulation».
 
 ---
 
-## 5. Estrategias de Coexistencia y Dual-Boot
+## 5. Qué esperar al arrancar
 
-### Dual-Boot con Windows 11
-Portix OS puede convivir en la misma máquina que Windows 11 sin alterar la partición NTFS del sistema operativo de Microsoft:
+1. Stage 1/2 cargan el núcleo; se ve el log de arranque y luego el escritorio.
+2. En la VM de referencia el escritorio está listo en ~45 s.
+3. **Ctrl+Alt+T** o el icono **Bash** abren GNU bash 5.2 a pantalla completa;
+   escribe `ayuda` para la guía rápida. Detalles en
+   [`BASH_Y_TERMINAL.md`](BASH_Y_TERMINAL.md).
 
-1. **Liberar espacio no asignado**:
-   - En Windows 11, pulsa `Win + X` y selecciona **Administración de discos** (`diskmgmt.msc`).
-   - Haz clic derecho sobre tu volumen principal `C:` y selecciona **Reducir volumen**.
-   - Reserva al menos 4 GB de espacio libre sin particionar.
-2. **Copia de seguridad de la clave BitLocker**:
-   - Si tienes cifrado BitLocker activo, suspéndelo temporalmente o respalda tu clave de recuperación de 48 dígitos.
-3. **Configurar el arranque**:
-   - Puedes arrancar Portix OS conectando tu USB cuando desees utilizarlo (pulsando `F12`), o bien copiar el cargador `BOOTX64.EFI` a una subcarpeta `/EFI/PORTIX/` dentro de la partición ESP del sistema (`EFI System Partition`) y añadir la entrada mediante herramientas como `efibootmgr` o `EasyUEFI`.
-
-### Dual-Boot con Distribuciones Linux
-Si ya cuentas con una instalación de Linux (Ubuntu, Fedora, Debian, Arch Linux) administrada por GRUB 2:
-
-1. Monta la partición ESP (generalmente en `/boot/efi`).
-2. Copia el archivo `boot/efi/BOOTX64.EFI` a `/boot/efi/EFI/portix/bootx64.efi`.
-3. Añade una entrada personalizada en `/etc/grub.d/40_custom`:
-   ```bash
-   menuentry "Portix OS v4.0 'Cosmos' (Bare-Metal)" {
-       insmod fat
-       insmod chain
-       search --no-floppy --set=root --file /EFI/portix/bootx64.efi
-       chainloader /EFI/portix/bootx64.efi
-   }
-   ```
-4. Actualiza GRUB ejecutando `sudo update-grub` o `sudo grub-mkconfig -o /boot/grub/grub.cfg`.
+Portix **no se instala** en el disco interno: se ejecuta desde el USB. No hay
+instalador ni gestor de dual-boot; no toques el disco del equipo.
 
 ---
 
-## 6. Diagnóstico de Hardware y Resolución de Problemas (Troubleshooting)
+## 6. Diagnóstico
 
-### A. Pantalla en negro tras seleccionar el arranque
-- **Causa**: El firmware UEFI de la máquina no expuso el protocolo GOP en el modo nativo seleccionado.
-- **Solución**: En el menú de la BIOS, activa el soporte CSM (*Compatibility Support Module*) o arranca en modo BIOS Legacy seleccionando la entrada no-UEFI de la unidad USB. Portix conmutará automáticamente a su driver VESA BIOS Extensions a 1024×768.
+| Síntoma | Causa probable |
+|---|---|
+| El firmware no ve el USB | Imagen UEFI en modo BIOS o al revés; Secure Boot activo. |
+| Pantalla negra tras el cargador | Sin modo VESA/GOP compatible. Prueba la otra ruta de firmware. |
+| Teclado o ratón muertos | Sin emulación PS/2 del firmware; el driver xHCI sólo se ha probado en QEMU. |
+| Sin red | El único driver de red cableada es Intel e1000, probado sólo en QEMU. |
+| No hay bash | Arrancaste una ISO; usa `portix-dual.img` o `portix-uefi.img`. |
 
-### B. El teclado o ratón USB no responden en el escritorio
-- **Causa**: La controladora xHCI no realizó el traspaso de emulación PS/2 legacy al kernel.
-- **Solución**:
-  - Ingresa a la BIOS y asegúrate de activar **"Legacy USB Emulation"** o **"Port 60/64 Emulation"**.
-  - Conecta el periférico a un puerto USB 2.0 (habitualmente de color negro) en lugar de un puerto USB 3.2 Gen 2 / Tipo-C.
+**Consola serie:** el núcleo escribe su log en **COM1 a 38400 8N1**. Con un
+cable serie o un adaptador USB-serie:
 
-### C. No se detecta el disco SSD NVMe
-- **Causa**: La controladora de almacenamiento está configurada en modo Intel VMD o Intel RST.
-- **Solución**: Ingresa al menú de la placa madre y cambia el modo de almacenamiento a **AHCI / NVMe Direct**.
+```bash
+screen /dev/ttyUSB0 38400
+```
 
-### D. Captura de registros seriales de depuración en vivo
-Portix OS envía telemetría de diagnóstico continua a través del puerto serie estándar **COM1 (UART 16550) a 38400 baudios, 8 bits de datos, sin paridad y 1 bit de parada (38400 8N1)**.
-- En placas base de sobremesa con cabezal serie o mediante un cable adaptador USB-UART FTDI conectado a los pines TX/RX/GND, puedes capturar la traza completa de arranque con PuTTY, Minicom o screen:
-  ```bash
-  screen /dev/ttyUSB0 38400
-  ```
-
----
-
-<div align="center">
-
-**Portix OS v4.0 'Cosmos'**  
-*Ingeniería soberana en Rust directo al silicio.*
-
-</div>
+Si lo pruebas en hardware real, abre un issue con el modelo del equipo y el
+log serie: es la información que falta para quitar la etiqueta experimental.

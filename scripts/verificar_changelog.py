@@ -19,7 +19,11 @@ from urllib.parse import unquote, urlsplit
 
 RAIZ = Path(__file__).resolve().parents[1]
 MARCA = b"## [v1.0.0]"
-HUELLA_LEGADO = "033e3920776ab2f7ff4bd8802622cd169fcd313516bbf91f68c755e77131e183"
+# Revisión explícita 2026-11-28: la purga de emojis del 16-11-2026 (decisión
+# documentada en el changelog) cambió dos símbolos decorativos del tramo
+# v1.0.0 ("✕" -> "X", "❖" -> "-"); el contenido histórico es el mismo.
+# Huella anterior: 033e3920776ab2f7ff4bd8802622cd169fcd313516bbf91f68c755e77131e183
+HUELLA_LEGADO = "774b0089653ab5fa1f621becb0047645b6a62a13922989c4325252efb75ded6f"
 PREFIJOS_RELEVANTES = ("kernel/", "userland/", "boot/", "scripts/", "docs/", ".github/workflows/")
 ARCHIVOS_RELEVANTES = {
     "docs/BITACORA_HISTORICA.md",

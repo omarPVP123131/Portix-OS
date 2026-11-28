@@ -330,6 +330,17 @@ const BI_FW_ESIZE: u32 = 24;
 
 const FLAG_FB_VALID: u64 = 1;
 const FLAG_MEM_VALID: u64 = 2;
+const FLAG_MODULES_PRESENT: u64 = 1 << 8;
+
+// [ISO-RAIZ] Tabla de módulos del bootinfo (misma posición que stage2.asm).
+const BI_MOD_OFF: u32 = 0x1A80;
+const MODULE_ROOTFS: u32 = 1;
+/// Dirección preferida del blob PXRDISK1 (\PORTIX\ROOTFS.PXR): tras el back
+/// buffer del núcleo y dentro de su mapa físico directo de 1 GiB.
+const RAMDISK_PHYS: u64 = 0x0600_0000;
+const RAMDISK_MAX: usize = 0x3000_0000;
+/// Lectura por tramos: no pedir al firmware un pool del tamaño del blob.
+const TRAMO_LECTURA: usize = 4 * 1024 * 1024;
 
 const MEM_USABLE_MAPPED: u32 = 1;
 const MEM_USABLE: u32 = 2;
@@ -591,6 +602,9 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
     // LBA 0 = partition start = FAT32 VBR.
     let mut kernel_data: *mut u8 = core::ptr::null_mut();
     let mut kernel_size: usize = 0;
+    // [ISO-RAIZ] Raíz ext2 empaquetada (sólo existe en el ESP de las ISO).
+    let mut rootfs_phys: u64 = 0;
+    let mut rootfs_len: u64 = 0;
 
     if !bio_io.is_null() {
         let bio = bio_io;
@@ -708,9 +722,11 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                     }
                     unsafe { serial_puts(b"EFI:portix_cl="); hex64(portix_cl as u64); }
 
-                    // Find KERNEL.BIN in PORTIX
+                    // Find KERNEL.BIN (y ROOTFS.PXR, si está) in PORTIX
                     let mut kcl = 0u32;
                     let mut ksz = 0u32;
+                    let mut rcl = 0u32;
+                    let mut rsz = 0u32;
                     if portix_cl != 0 {
                         let mut fc = portix_cl;
                         loop {
@@ -722,16 +738,16 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                                 if fb == 0xE5 { continue; }
                                 if dirs[i+11] == 0x0F { continue; }
                                 let sn = &dirs[i..i+11];
-                                if sn[0] == b'K' && sn[1] == b'E' && sn[2] == b'R' && sn[3] == b'N' && sn[4] == b'E' && sn[5] == b'L'
-                                    && sn[6] == 0x20 && sn[7] == 0x20
-                                    && sn[8] == b'B' && sn[9] == b'I' && sn[10] == b'N'
-                                {
+                                if sn == b"KERNEL  BIN" {
                                     kcl = u32::from_le_bytes([dirs[i+26], dirs[i+27], dirs[i+20], dirs[i+21]]);
                                     ksz = u32::from_le_bytes([dirs[i+28], dirs[i+29], dirs[i+30], dirs[i+31]]);
-                                    break;
+                                } else if sn == b"ROOTFS  PXR" {
+                                    rcl = u32::from_le_bytes([dirs[i+26], dirs[i+27], dirs[i+20], dirs[i+21]]);
+                                    rsz = u32::from_le_bytes([dirs[i+28], dirs[i+29], dirs[i+30], dirs[i+31]]);
                                 }
+                                if kcl != 0 && rcl != 0 { break; }
                             }
-                            if kcl != 0 { break; }
+                            if kcl != 0 && rcl != 0 { break; }
                             if fc == 0 { break; }
                             let n = read_fat_entry(fc);
                             if n < 2 || n >= 0x0FFFFFF8 { break; }
@@ -742,10 +758,12 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                     unsafe {
                         serial_puts(b"EFI:kcl="); hex64(kcl as u64);
                         serial_puts(b"EFI:ksz="); hex64(ksz as u64);
+                        serial_puts(b"EFI:rcl="); hex64(rcl as u64);
+                        serial_puts(b"EFI:rsz="); hex64(rsz as u64);
                     }
                     free_pool(cbuf);
 
-                    if kcl != 0 && ksz > 0 && ksz < 4 * 1024 * 1024 {
+                    if kcl != 0 && ksz > 0 && ksz < 12 * 1024 * 1024 { // imagen en 0x200000, bootinfo en 0xE00000
                         kernel_size = ksz as usize;
                         let kpages = (kernel_size + 4095) / 4096;
                         let mut kphys = KERNEL_PHYS;
@@ -764,6 +782,50 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                             if rb_st == EFI_SUCCESS {
                                 kernel_data = kphys as *mut u8;
                             }
+                        }
+                    }
+                    // [ISO-RAIZ] ROOTFS.PXR: build.py comprueba que sus clústeres
+                    // son contiguos (igual que KERNEL.BIN), así que basta con
+                    // leer `rsz` bytes desde el primero.
+                    if !kernel_data.is_null() && rcl >= 2 && rsz as usize >= 8192 && (rsz as usize) <= RAMDISK_MAX {
+                        let rlen = rsz as usize;
+                        let rpages = (rlen + 4095) / 4096;
+                        let mut rphys = RAMDISK_PHYS;
+                        let mut ap_r = allocate_pages(ALLOCATE_ADDRESS, EFI_LOADER_DATA, rpages, &mut rphys);
+                        if ap_r != EFI_SUCCESS {
+                            // Cualquier hueco por debajo de 1 GiB (mapa directo del
+                            // núcleo); el núcleo recibe la dirección en el bootinfo.
+                            rphys = 0x3FFF_FFFF;
+                            ap_r = allocate_pages(1, EFI_LOADER_DATA, rpages, &mut rphys);
+                        }
+                        unsafe { serial_puts(b"EFI:rootfs_ap="); hex64(ap_r as u64); serial_puts(b"EFI:rootfs_phys="); hex64(rphys); }
+                        // Nunca encima del núcleo, su bootinfo, su montículo ni el back buffer.
+                        let solapa = rphys < 0x0530_0000;
+                        if ap_r == EFI_SUCCESS && !solapa && rphys + rlen as u64 <= 0x4000_0000 {
+                            let base = (data_lba + (rcl as u64 - 2) * spc as u64) * fat_sector_size as u64;
+                            let mut hecho = 0usize;
+                            let mut ok = true;
+                            while hecho < rlen {
+                                let n = (rlen - hecho).min(TRAMO_LECTURA);
+                                let st = unsafe {
+                                    read_block_io_bytes(
+                                        bio, mid, bsiz, base + hecho as u64, n,
+                                        (rphys as *mut u8).add(hecho), allocate_pool, free_pool,
+                                    )
+                                };
+                                if st != EFI_SUCCESS {
+                                    unsafe { serial_puts(b"EFI:rootfs_rd="); hex64(st as u64); }
+                                    ok = false;
+                                    break;
+                                }
+                                hecho += n;
+                            }
+                            let firma_ok = ok && unsafe { core::slice::from_raw_parts(rphys as *const u8, 8) } == b"PXRDISK1";
+                            if firma_ok {
+                                rootfs_phys = rphys;
+                                rootfs_len = rlen as u64;
+                            }
+                            unsafe { serial_puts(b"EFI:rootfs "); serial_putc(if firma_ok { b'1' } else { b'0' }); serial_putc(b'\n'); }
                         }
                     }
                     if !fat_buf.is_null() {
@@ -853,6 +915,7 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
     // Flags
     let mut flags: u64 = FLAG_MEM_VALID;
     if fb_ok { flags |= FLAG_FB_VALID; }
+    if rootfs_len != 0 { flags |= FLAG_MODULES_PRESENT; }
     core::ptr::write_unaligned(bi.add(0x20) as *mut u64, flags);
 
     // Boot source / protocol
@@ -994,6 +1057,18 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
         }
     }
     core::ptr::write_unaligned(bi.add(0xC4) as *mut u32, fc);
+
+    // ── [ISO-RAIZ] Módulos: raíz ext2 en RAM ─────────────────────────────
+    if rootfs_len != 0 {
+        core::ptr::write_unaligned(bi.add(0xCC) as *mut u32, BI_MOD_OFF);
+        core::ptr::write_unaligned(bi.add(0xD0) as *mut u32, 1);
+        let mp = bi.add(BI_MOD_OFF as usize);
+        core::ptr::write_unaligned(mp.add(0) as *mut u64, rootfs_phys);
+        core::ptr::write_unaligned(mp.add(8) as *mut u64, rootfs_len);
+        core::ptr::write_unaligned(mp.add(16) as *mut u32, MODULE_ROOTFS);
+        core::ptr::write_unaligned(mp.add(20) as *mut u32, 0);
+        core::ptr::write_unaligned(mp.add(24) as *mut u64, 0);
+    }
 
     // ── Calculate checksum ──────────────────────────────────────────────
     core::ptr::write_unaligned(bi.add(0x1C) as *mut u32, 0);

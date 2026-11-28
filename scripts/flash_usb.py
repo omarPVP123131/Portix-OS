@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-scripts/flash_usb.py — Herramienta Segura de Grabación y Flasheo de Medios USB para Portix OS v4.0 'Cosmos'
+scripts/flash_usb.py — Herramienta Segura de Grabación y Flasheo de Medios USB para Portix OS 2.x
 
 Permite escribir de manera confiable las imágenes oficiales de Portix OS (portix-dual.img,
 portix-uefi.iso o portix.img) en unidades USB físicas o discos externos para arranque
@@ -24,7 +24,7 @@ RESET = "\033[0m"
 
 def print_banner():
     print(f"{BOLD}{CYAN}╔══════════════════════════════════════════════════════════════════════╗{RESET}")
-    print(f"{BOLD}{CYAN}║    PORTIX OS v5.0 'HYPERION' — HERRAMIENTA OFICIAL DE FLASHEO USB    ║{RESET}")
+    print(f"{BOLD}{CYAN}║          PORTIX OS 2.x — HERRAMIENTA DE GRABACION DE USB             ║{RESET}")
     print(f"{BOLD}{CYAN}║         Grabación Bare-Metal Segura • Verificación SHA-512           ║{RESET}")
     print(f"{BOLD}{CYAN}╚══════════════════════════════════════════════════════════════════════╝{RESET}\n")
 

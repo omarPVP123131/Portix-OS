@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """
-scripts/portix_sdk.py — SDK Oficial y Generador de Aplicaciones para Portix OS v4.0 'Cosmos'
+scripts/portix_sdk.py — Generador de aplicaciones nativas para Portix OS 2.x
 
 Herramienta para desarrolladores que permite:
-  - Crear nuevas aplicaciones nativas en Rust (`new <nombre>`)
-  - Compilar para la ABI nativa de Portix OS (`build [--release]`)
-  - Empaquetar y firmar con BLAKE3/Ed25519 para la App Store P2P (`package <nombre>`)
-  - Ejecutar en simulación directa (`run <nombre>`)
+  - Crear una aplicación nativa en Rust `no_std` sobre portix-rt (`new <nombre>`)
+  - Empaquetar el proyecto en un `.pkg` con su suma SHA-256 (`package [dir]`).
+    El paquete NO lleva firma criptográfica: la suma sólo detecta corrupción.
+  - Listar los módulos reales de portix-rt (`list`)
+
+La compilación de la aplicación se hace con el mismo target que el userland
+(`userland/x86_64-userland.json`); ver docs/PORTIX_SDK_GUIDE.md.
 """
 
 import os
-import sys
 import argparse
-import subprocess
 import hashlib
 import json
 
@@ -22,11 +23,45 @@ YELLOW = "\033[33m"
 BOLD = "\033[1m"
 RESET = "\033[0m"
 
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _version_portix():
+    """Versión del producto: única fuente en kernel/src/version.rs."""
+    ruta = os.path.join(RAIZ, "kernel", "src", "version.rs")
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            for linea in f:
+                if linea.startswith("pub const PORTIX_VERSION:"):
+                    return linea.split('"')[1]
+    except OSError:
+        pass
+    return "2.x"
+
+
+PORTIX_VERSION = _version_portix()
+
+# Módulos públicos de userland/crates/portix-rt/src/lib.rs (2.0.0).
+APIS = [
+    ("portix_rt::io", "print!/println!/eprint!/eprintln! sobre fd 1 y 2"),
+    ("portix_rt::fs", "open, read, write, stat, mkdir, unlink, chdir, getcwd, pipe, dup, fcntl"),
+    ("portix_rt::process", "fork, waitpid, exit, getpid, uname, sleep, uptime"),
+    ("portix_rt::env", "getenv, environ"),
+    ("portix_rt::net", "sockets TCP/UDP, IPv4/IPv6, gethostbyname, ntp_query"),
+    ("portix_rt::tls / tls13", "SHA-256, HMAC, HKDF, ChaCha20 y cliente TLS 1.3 (X25519, P-256, Ed25519, X.509)"),
+    ("portix_rt::ipc", "mensajes del núcleo entre procesos: send_message, recv_message"),
+    ("portix_rt::gfx", "acceso básico a framebuffer, ratón y teclado"),
+    ("portix_rt::lkm", "init_module, delete_module, query_module"),
+    ("portix_rt::syscall", "llamadas al sistema en crudo (sys_*)"),
+]
+
+
 def print_banner():
     print(f"{BOLD}{CYAN}╔══════════════════════════════════════════════════════════════════════╗{RESET}")
-    print(f"{BOLD}{CYAN}║      PORTIX OS v4.0 'COSMOS' — SDK OFICIAL PARA DESARROLLADORES      ║{RESET}")
-    print(f"{BOLD}{CYAN}║     Plantillas Rust • Fast-IPC • Linux ABI • App Store Packaging     ║{RESET}")
+    print(f"{BOLD}{CYAN}║{f'PORTIX OS {PORTIX_VERSION} — SDK PARA DESARROLLADORES':^70}║{RESET}")
+    print(f"{BOLD}{CYAN}║{'Plantillas Rust no_std • portix-rt • paquetes .pkg':^70}║{RESET}")
     print(f"{BOLD}{CYAN}╚══════════════════════════════════════════════════════════════════════╝{RESET}\n")
+
 
 CARGO_TOML_TEMPLATE = """[package]
 name = "{app_name}"
@@ -41,8 +76,9 @@ name = "{app_name}"
 path = "src/main.rs"
 """
 
-MAIN_RS_TEMPLATE = """//! Aplicación Nativa para Portix OS v4.0 'Cosmos'
-//! Desarrollada con el SDK oficial de Portix
+# Plantilla con llaves de Rust escapadas ({{ }}) para str.format.
+MAIN_RS_TEMPLATE = """//! Aplicación nativa para Portix OS {portix_version}
+//! Generada con scripts/portix_sdk.py
 
 #![no_std]
 #![no_main]
@@ -51,17 +87,14 @@ extern crate alloc;
 use portix_rt::println;
 
 #[no_mangle]
-pub extern "C" fn main(_argc: isize, _argv: *const *const u8) -> isize {
-    println!("╔══════════════════════════════════════════════════════════════════╗");
-    println!("║       Bienvenido a {app_name_upper} en Portix OS v4.0 'Cosmos'        ║");
-    println!("╚══════════════════════════════════════════════════════════════════╝");
-    println!("Aplicacion nativa ejecutandose en Ring 3 con aislamiento de memoria.");
-    println!("Fast-IPC sincronico, VFS transaccional y compatibilidad total.");
-
+pub extern "C" fn main(_argc: isize, _argv: *const *const u8) -> isize {{
+    println!("Hola desde {app_name} en Portix OS {{}}", portix_rt::PORTIX_VERSION);
+    println!("Aplicacion nativa en Ring 3 enlazada con portix-rt.");
     // Codigo principal de la aplicacion aqui
     0
-}
+}}
 """
+
 
 def cmd_new(app_name, target_dir):
     """Crea un nuevo proyecto de aplicación nativa en Rust para Portix OS."""
@@ -71,119 +104,94 @@ def cmd_new(app_name, target_dir):
         return False
 
     os.makedirs(os.path.join(app_dir, "src"), exist_ok=True)
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    rt_path = os.path.join(base_dir, "userland", "crates", "portix-rt")
+    rt_path = os.path.join(RAIZ, "userland", "crates", "portix-rt")
 
-    # Escribir Cargo.toml
-    with open(os.path.join(app_dir, "Cargo.toml"), "w") as f:
+    with open(os.path.join(app_dir, "Cargo.toml"), "w", encoding="utf-8") as f:
         f.write(CARGO_TOML_TEMPLATE.format(app_name=app_name, rt_path=rt_path))
+    with open(os.path.join(app_dir, "src", "main.rs"), "w", encoding="utf-8") as f:
+        f.write(MAIN_RS_TEMPLATE.format(app_name=app_name, portix_version=PORTIX_VERSION))
 
-    # Escribir src/main.rs
-    with open(os.path.join(app_dir, "src", "main.rs"), "w") as f:
-        f.write(MAIN_RS_TEMPLATE.format(app_name=app_name, app_name_upper=app_name.upper()))
-
-    # Escribir manifest portix-app.json para la App Store
     manifest = {
         "name": app_name,
         "version": "0.1.0",
         "description": f"Aplicacion nativa {app_name} para Portix OS",
         "category": "Desarrollo",
-        "author": "Desarrollador Soberano",
+        "author": "",
         "license": "GPL-3.0",
-        "capabilities": ["CAP_FS_READ", "CAP_FS_WRITE"],
-        "target_arch": ["x86_64", "aarch64"]
+        "portix_min_version": PORTIX_VERSION,
+        "target_arch": ["x86_64"],
     }
-    with open(os.path.join(app_dir, "portix-app.json"), "w") as f:
-        json.dump(manifest, f, indent=2)
+    with open(os.path.join(app_dir, "portix-app.json"), "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2, ensure_ascii=False)
 
-    print(f"  {GREEN}✓{RESET} Proyecto '{BOLD}{app_name}{RESET}' creado con éxito en: {app_dir}")
-    print(f"    • Cargo.toml (configuración de dependencias)")
-    print(f"    • src/main.rs (código fuente Rust `no_std`)")
-    print(f"    • portix-app.json (manifiesto para la Portix App Store)")
-    print(f"\nPara compilar tu app:")
-    print(f"  cd {app_name}")
-    print(f"  python3 {__file__} build")
+    print(f"  {GREEN}✓{RESET} Proyecto '{BOLD}{app_name}{RESET}' creado en: {app_dir}")
+    print("    • Cargo.toml (dependencia de portix-rt)")
+    print("    • src/main.rs (código fuente Rust `no_std`)")
+    print("    • portix-app.json (manifiesto del paquete)")
+    print("\nCompilación: ver docs/PORTIX_SDK_GUIDE.md (target userland/x86_64-userland.json).")
     return True
 
+
 def cmd_package(app_dir, dist_dir):
-    """Empaqueta una aplicación en formato .pkg firmado para la App Store P2P."""
+    """Empaqueta un proyecto en un .pkg con suma SHA-256 (sin firma)."""
     manifest_path = os.path.join(app_dir, "portix-app.json")
     if not os.path.exists(manifest_path):
         print(f"{YELLOW}[ERROR] No se encontró 'portix-app.json' en {app_dir}{RESET}")
         return False
 
-    with open(manifest_path, "r") as f:
+    with open(manifest_path, "r", encoding="utf-8") as f:
         manifest = json.load(f)
 
     app_name = manifest.get("name", "app")
-    pkg_name = f"{app_name}.pkg"
-    pkg_path = os.path.join(dist_dir, pkg_name)
+    pkg_path = os.path.join(dist_dir, f"{app_name}.pkg")
+    print(f"[*] Empaquetando '{app_name}'...")
 
-    print(f"[*] Empaquetando aplicación '{app_name}' para la Portix App Store...")
-    # Crear archivo comprimido .pkg con cabecera y hash BLAKE3/SHA-256
     pkg_data = bytearray()
     header = f"PORTIX-PACKAGE-V1.0\nNAME={app_name}\nVERSION={manifest.get('version', '1.0.0')}\n".encode("utf-8")
     pkg_data.extend(header)
-
-    # Inyectar binario si existe
     src_main = os.path.join(app_dir, "src", "main.rs")
     if os.path.exists(src_main):
         with open(src_main, "rb") as f:
             pkg_data.extend(f.read())
 
-    # Calcular hash de integridad
     h = hashlib.sha256(pkg_data).hexdigest()
+    os.makedirs(dist_dir, exist_ok=True)
     with open(pkg_path, "wb") as f:
         f.write(pkg_data)
 
     print(f"  {GREEN}✓{RESET} Paquete generado en: {pkg_path} ({len(pkg_data)} bytes)")
-    print(f"  {GREEN}✓{RESET} Firma de Integridad SHA-256: {h[:24]}... [PASS]")
-    print(f"  {GREEN}✓{RESET} Listo para publicación en `/var/pkg/p2p_cache` de Portix OS.")
+    print(f"  {GREEN}✓{RESET} SHA-256: {h} (suma de integridad; el paquete no va firmado)")
     return True
+
 
 def main():
     print_banner()
-    parser = argparse.ArgumentParser(description="Portix OS Developer SDK CLI")
+    parser = argparse.ArgumentParser(description=f"SDK de Portix OS {PORTIX_VERSION}")
     subparsers = parser.add_subparsers(dest="subcommand", help="Comandos disponibles")
 
-    # Comando 'new'
     p_new = subparsers.add_parser("new", help="Crear un nuevo proyecto nativo")
     p_new.add_argument("name", help="Nombre de la nueva aplicación")
-    p_new.add_argument("--path", default=".", help="Directorio destino (default: actual)")
+    p_new.add_argument("--path", default=".", help="Directorio destino (por defecto: actual)")
 
-    # Comando 'package'
-    p_pkg = subparsers.add_parser("package", help="Empaquetar para la App Store P2P")
+    p_pkg = subparsers.add_parser("package", help="Empaquetar un proyecto en build/dist/<nombre>.pkg")
     p_pkg.add_argument("path", default=".", nargs="?", help="Directorio del proyecto")
 
-    # Comando 'list'
-    p_list = subparsers.add_parser("list", help="Listar APIs del sistema disponibles")
+    subparsers.add_parser("list", help="Listar los módulos de portix-rt")
 
     args = parser.parse_args()
-
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    dist_dir = os.path.join(base_dir, "build", "dist")
-    os.makedirs(dist_dir, exist_ok=True)
+    dist_dir = os.path.join(RAIZ, "build", "dist")
 
     if args.subcommand == "new":
         cmd_new(args.name, args.path)
     elif args.subcommand == "package":
         cmd_package(args.path, dist_dir)
     elif args.subcommand == "list":
-        print(f"{BOLD}[*] APIs y Subsistemas del SDK de Portix OS v4.0:{RESET}\n")
-        apis = [
-            ("portix_rt::io", "E/S estándar, consola ANSI y formateo de texto"),
-            ("portix_rt::fs", "Acceso al sistema de archivos VFS (read, write, stat, mkdir)"),
-            ("portix_rt::ipc", "Fast-IPC sincrónico en registros y buffers de memoria compartida"),
-            ("portix_rt::net", "Sockets BSD TCP/UDP, cliente HTTPS TLS 1.3 y DNS nativo"),
-            ("portix_rt::audio", "Mezclador de audio PCM, grabación dúplex y síntesis polifónica"),
-            ("portix_rt::gui", "Conexión con el servidor Wayland y dibujo de ventanas con aceleración"),
-            ("portix_rt::tpm", "Sellado criptográfico y atestación de seguridad TPM 2.0 PCR0-7"),
-            ("portix_rt::ai", "Inferencia de modelos de IA locales acelerados por NPU (38 TOPS)")
-        ]
-        for name, desc in apis:
-            print(f"  • {CYAN}{name:<20}{RESET} : {desc}")
+        print(f"{BOLD}[*] Módulos de portix-rt {PORTIX_VERSION}:{RESET}\n")
+        for name, desc in APIS:
+            print(f"  • {CYAN}{name:<24}{RESET} : {desc}")
     else:
         parser.print_help()
+
 
 if __name__ == "__main__":
     main()

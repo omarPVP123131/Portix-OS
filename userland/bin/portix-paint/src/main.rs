@@ -26,7 +26,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     println!("    │              /  \\                      │");
     println!("    │             / /\\ \\                     │");
     println!("    │            / /  \\ \\     PORTIX OS      │");
-    println!("    │           / / /\\ \\ \\    COSMOS v4.0    │");
+    println!("    │           / / /\\ \\ \\   v2.0.0 Chronos  │");
     println!("    │          /_/_/  \\_\\_\\                  │");
     println!("    └────────────────────────────────────────┘");
 

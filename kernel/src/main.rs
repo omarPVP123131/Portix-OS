@@ -776,6 +776,11 @@ unsafe {
                         needs_draw = true;
                     }
 
+                    // [TERM-R3] Ctrl+Alt+T: GNU bash real (terminal Ring 3).
+                    Key::Char(ch) if kbd.ctrl() && kbd.alt() && (ch == 0x14 || ch == b't' || ch == b'T') => {
+                        win_mgr.abrir_bash();
+                        needs_draw = true;
+                    }
                     // Escritorio: Despacho de caracteres a la ventana enfocada
                     Key::Char(ch) => {
                         if win_mgr.handle_key_char(ch) {
@@ -855,6 +860,25 @@ unsafe {
             if win_mgr.handle_right_click(ms.x, ms.y) {
                 needs_draw = true;
             }
+        }
+
+        // ── [TERM-R3] Terminal real: programa Ring 3 pedido por el escritorio ─
+        // (icono Bash, Ctrl+Alt+T, `bash`/`nano`/`exec` en la ventana Terminal).
+        // Bloquea hasta que el programa termina; luego se repinta todo.
+        if let Some(cmd) = win_mgr.tomar_ejecucion() {
+            let cwd = alloc::string::String::from(win_mgr.term_cwd.as_str());
+            if !ui::terminal_r3::sesion(&mut c, &cmd, &cwd) {
+                win_mgr.term_lines.push(alloc::format!("sh: {}: no se pudo cargar el ejecutable", cmd));
+            } else {
+                win_mgr.term_lines.push(alloc::format!("[EXEC] '{}' terminado; de vuelta al escritorio", cmd));
+            }
+            kbd = drivers::input::keyboard::KeyboardState::new();
+            unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+            win_mgr.draw(&mut c, &lay, &hw);
+            if ms.present { c.draw_cursor(ms.x, ms.y); }
+            c.present_full();
+            needs_draw = false;
+            needs_present = false;
         }
 
         // ── Cursor parpadeante ────────────────────────────────────────────

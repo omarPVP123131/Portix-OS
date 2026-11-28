@@ -1623,7 +1623,13 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
             }
         }
     }
-    if fd != 1 && fd != 2 {
+    // [TERM-R3] Un duplicado de stdout/stderr (bash guarda los suyos con
+    // F_DUPFD >= 10) escribe en el mismo terminal que el original.
+    let es_salida_consola = fd == 1 || fd == 2 || process::current_process()
+        .and_then(|p| process::fd_get(p, fd as usize))
+        .map(|e| matches!(e.fd_type, process::FdType::Stdout | process::FdType::Stderr))
+        .unwrap_or(false);
+    if !es_salida_consola {
         return -9;
     }
     let mut total_copied: usize = 0;
@@ -1634,6 +1640,8 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
             Ok(copied) => {
                 if copied == 0 { break; }
                 for &b in &kbuf[..copied] { serial::write_byte(b); }
+                // [TERM-R3] Terminal real del escritorio (framebuffer) si hay sesión.
+                crate::ui::terminal_r3::escribir(&kbuf[..copied]);
                 total_copied += copied;
             }
             Err(()) => {
@@ -1729,6 +1737,7 @@ fn sys_write_device(_fd: i32, buf: usize, count: usize, info: &process::DeviceIn
                     Ok(copied) => {
                         if copied == 0 { break; }
                         for &b in &kbuf[..copied] { serial::write_byte(b); }
+                        crate::ui::terminal_r3::escribir(&kbuf[..copied]);
                         total += copied;
                     }
                     Err(()) => {
@@ -2392,35 +2401,219 @@ struct StdinState {
     buf: [u8; 256],
     head: usize,
     tail: usize,
+    // [TERM-R3] Disciplina canónica para el teclado PS/2 cuando hay una sesión
+    // del terminal del escritorio (ui::terminal_r3): línea en edición y EOF.
+    linea: [u8; 256],
+    linea_len: usize,
+    eof: bool,
+    // Eco producido desde la IRQ del temporizador: se pinta en la próxima lectura.
+    eco_pend: [u8; 64],
+    eco_pend_n: usize,
 }
 static STDIN: Spinlock<StdinState> = Spinlock::new(StdinState {
     kbd: KeyboardState::new(), buf: [0; 256], head: 0, tail: 0,
+    linea: [0; 256], linea_len: 0, eof: false, eco_pend: [0; 64], eco_pend_n: 0,
 });
 
-fn stdin_tiene_datos() -> bool {
-    let mut guard = STDIN.lock();
-    loop {
-        let h = guard.head;
-        let next = (h + 1) % guard.buf.len();
-        if next == guard.tail { break; }
-        let b = match crate::process::tty_read_byte() { Some(b) => b, None => break };
-        guard.buf[h] = if b == b'\r' { b'\n' } else { b };
-        guard.head = next;
+impl StdinState {
+    fn meter(&mut self, b: u8) -> bool {
+        let next = (self.head + 1) % self.buf.len();
+        if next == self.tail { return false; }
+        self.buf[self.head] = b;
+        self.head = next;
+        true
     }
+}
+
+const ECO_MAX: usize = 64;
+
+/// Bombea scancodes del anillo Ring 3 al búfer de stdin. Sin sesión del
+/// terminal del escritorio el comportamiento es el histórico (sólo caracteres,
+/// Enter, Retroceso y Tab). Con sesión: teclas especiales como secuencias
+/// xterm, ^C/^Z/^\ como señales (ISIG) y modo canónico con eco (ICANON/ECHO),
+/// según el termios real de la consola. El eco se devuelve al llamante para
+/// pintarlo FUERA del cerrojo de STDIN.
+fn bombear_teclado(guard: &mut StdinState, eco: &mut [u8; ECO_MAX], neco: &mut usize) {
+    let sesion = crate::ui::terminal_r3::activa();
+    let (iflag, lflag, cc) = if sesion {
+        let t = *TERMIOS_CONSOLA.lock();
+        (u32::from_le_bytes([t[0], t[1], t[2], t[3]]),
+         u32::from_le_bytes([t[12], t[13], t[14], t[15]]), [t[17], t[18], t[19], t[20], t[21]])
+    } else { (0, 0, [0; 5]) };
+    let (vintr, vquit, verase, vkill, veof) = (cc[0], cc[1], cc[2], cc[3], cc[4]);
+    const ISIG: u32 = 0x1; const ICANON: u32 = 0x2; const ECHO: u32 = 0x8;
+    let mut eco_byte = |b: u8, eco: &mut [u8; ECO_MAX], neco: &mut usize| {
+        if *neco < ECO_MAX { eco[*neco] = b; *neco += 1; }
+    };
     loop {
-        let h = guard.head;
-        let next = (h + 1) % guard.buf.len();
+        let next = (guard.head + 1) % guard.buf.len();
         if next == guard.tail { break; }
         let sc = match pop_ring3_scancode() { Some(sc) => sc, None => break };
-        if let Some(key) = guard.kbd.feed_byte(sc) {
+        let Some(key) = guard.kbd.feed_byte(sc) else { continue };
+        if !sesion {
             let ch = match key {
                 Key::Char(c) => c, Key::Enter => b'\n', Key::Backspace => 0x08,
                 Key::Tab => b'\t', _ => 0,
             };
-            if ch != 0 { guard.buf[h] = ch; guard.head = next; }
+            if ch != 0 { guard.buf[guard.head] = ch; guard.head = next; }
+            continue;
+        }
+        let app = crate::ui::terminal_r3::cursor_aplicacion();
+        let seq: &[u8] = match key {
+            Key::Up => if app { b"\x1bOA" } else { b"\x1b[A" },
+            Key::Down => if app { b"\x1bOB" } else { b"\x1b[B" },
+            Key::Right => if app { b"\x1bOC" } else { b"\x1b[C" },
+            Key::Left => if app { b"\x1bOD" } else { b"\x1b[D" },
+            Key::Home => if app { b"\x1bOH" } else { b"\x1b[H" },
+            Key::End => if app { b"\x1bOF" } else { b"\x1b[F" },
+            Key::Insert => b"\x1b[2~", Key::Delete => b"\x1b[3~",
+            Key::PageUp => b"\x1b[5~", Key::PageDown => b"\x1b[6~",
+            Key::F1 => b"\x1bOP", Key::F2 => b"\x1bOQ", Key::F3 => b"\x1bOR", Key::F4 => b"\x1bOS",
+            Key::Escape => b"\x1b",
+            _ => b"",
+        };
+        if !seq.is_empty() {
+            // Las secuencias pasan tal cual (en modo canónico, como en Linux).
+            for &b in seq { if !guard.meter(b) { break; } }
+            continue;
+        }
+        let ch = match key {
+            Key::Char(c) => c, Key::Enter => b'\r', Key::Backspace => 0x7F, Key::Tab => b'\t',
+            _ => continue,
+        };
+        // ICRNL (activo por defecto en la consola): Enter -> NL. Los programas
+        // en modo crudo (nano, ncurses) lo desactivan y reciben CR, como en Linux.
+        const ICRNL: u32 = 0x100;
+        let ch = if ch == b'\r' && iflag & ICRNL != 0 { b'\n' } else { ch };
+        if lflag & ISIG != 0 && ch != 0 && (ch == vintr || ch == vquit || ch == 0x1A) {
+            let sig = if ch == vintr { crate::process::signals::SIGINT }
+                else if ch == vquit { 3 } else { crate::process::signals::SIGTSTP };
+            let pg = crate::process::fg_pgid();
+            if pg != 0 { let _ = crate::process::signals::kill_matching(-(pg as i64), sig as i32, pg); }
+            if lflag & ECHO != 0 {
+                eco_byte(b'^', eco, neco); eco_byte(ch + 0x40, eco, neco); eco_byte(b'\n', eco, neco);
+            }
+            guard.linea_len = 0;
+            continue;
+        }
+        if lflag & ICANON == 0 {
+            if !guard.meter(ch) { break; }
+            if lflag & ECHO != 0 { eco_byte(ch, eco, neco); }
+            continue;
+        }
+        // Modo canónico: la línea se entrega entera al pulsar Enter.
+        if ch == verase || ch == 0x08 {
+            if guard.linea_len > 0 {
+                guard.linea_len -= 1;
+                if lflag & ECHO != 0 { eco_byte(8, eco, neco); eco_byte(b' ', eco, neco); eco_byte(8, eco, neco); }
+            }
+        } else if ch == vkill {
+            while guard.linea_len > 0 {
+                guard.linea_len -= 1;
+                if lflag & ECHO != 0 { eco_byte(8, eco, neco); eco_byte(b' ', eco, neco); eco_byte(8, eco, neco); }
+            }
+        } else if ch == veof && veof != 0 {
+            if guard.linea_len == 0 { guard.eof = true; }
+            let n = guard.linea_len;
+            for i in 0..n { let b = guard.linea[i]; guard.meter(b); }
+            guard.linea_len = 0;
+        } else if ch == b'\n' {
+            let n = guard.linea_len;
+            for i in 0..n { let b = guard.linea[i]; guard.meter(b); }
+            guard.meter(b'\n');
+            guard.linea_len = 0;
+            if lflag & ECHO != 0 { eco_byte(b'\n', eco, neco); }
+        } else if guard.linea_len < guard.linea.len() - 1 {
+            let n = guard.linea_len;
+            guard.linea[n] = ch;
+            guard.linea_len += 1;
+            if lflag & ECHO != 0 {
+                if ch < 0x20 && ch != b'\t' { eco_byte(b'^', eco, neco); eco_byte(ch + 0x40, eco, neco); }
+                else { eco_byte(ch, eco, neco); }
+            }
         }
     }
-    guard.head != guard.tail
+}
+
+fn stdin_tiene_datos() -> bool {
+    let mut eco = [0u8; ECO_MAX];
+    let mut neco = 0usize;
+    let hay = {
+        let mut guard = STDIN.lock();
+        loop {
+            let h = guard.head;
+            let next = (h + 1) % guard.buf.len();
+            if next == guard.tail { break; }
+            let b = match crate::process::tty_read_byte() { Some(b) => b, None => break };
+            guard.buf[h] = if b == b'\r' { b'\n' } else { b };
+            guard.head = next;
+        }
+        let pend = guard.eco_pend_n;
+        eco[..pend].copy_from_slice(&guard.eco_pend[..pend]);
+        neco = pend;
+        guard.eco_pend_n = 0;
+        bombear_teclado(&mut guard, &mut eco, &mut neco);
+        guard.head != guard.tail || guard.eof
+    };
+    if neco > 0 { crate::ui::terminal_r3::escribir(&eco[..neco]); }
+    hay
+}
+
+/// [TERM-R3] Descarta todo lo pendiente en stdin de consola (anillo Ring 3,
+/// búfer y línea canónica). Lo usa el terminal del escritorio al abrir y
+/// cerrar una sesión para que no se cuelen teclas pulsadas en el escritorio.
+pub fn vaciar_stdin() {
+    while pop_ring3_scancode().is_some() {}
+    let mut g = STDIN.lock();
+    g.kbd = KeyboardState::new();
+    g.tail = g.head;
+    g.linea_len = 0;
+    g.eof = false;
+    g.eco_pend_n = 0;
+}
+
+/// [TERM-R3] Respuestas del terminal (p. ej. DSR «ESC[6n» -> posición del
+/// cursor) como si se hubieran tecleado.
+pub fn inyectar_stdin(bytes: &[u8]) {
+    {
+        let mut g = STDIN.lock();
+        for &b in bytes { if !g.meter(b) { break; } }
+    }
+    crate::arch::isr_handlers::wake_stdin_blocked();
+}
+
+/// [TERM-R3] Lo consulta el terminal del escritorio: con OPOST|ONLCR (estado por
+/// defecto) un LF de la salida también vuelve al margen izquierdo.
+pub fn consola_onlcr() -> bool {
+    let t = TERMIOS_CONSOLA.lock();
+    let oflag = u32::from_le_bytes([t[4], t[5], t[6], t[7]]);
+    oflag & 0x1 != 0 && oflag & 0x4 != 0
+}
+
+/// [TERM-R3] Llamada desde el temporizador: con una sesión del terminal del
+/// escritorio, ^C/^Z deben llegar aunque ningún proceso esté leyendo stdin
+/// (p. ej. `sleep 100` lanzado desde bash). Nunca bloquea.
+pub fn bombear_teclado_desde_irq() {
+    if !crate::ui::terminal_r3::activa() { return; }
+    let mut eco = [0u8; ECO_MAX];
+    let mut neco = 0usize;
+    let hay = match STDIN.try_lock() {
+        Some(mut g) => {
+            bombear_teclado(&mut g, &mut eco, &mut neco);
+            // Eco inmediato si el terminal está libre (como el «^C» de Linux
+            // con `sleep` en primer plano); si no, se pinta en la próxima lectura.
+            if neco > 0 && g.eco_pend_n == 0 && crate::ui::terminal_r3::escribir_si_libre(&eco[..neco]) {
+                neco = 0;
+            }
+            let ini = g.eco_pend_n;
+            let n = neco.min(g.eco_pend.len() - ini);
+            g.eco_pend[ini..ini + n].copy_from_slice(&eco[..n]);
+            g.eco_pend_n += n;
+            g.head != g.tail || g.eof
+        }
+        None => return,
+    };
+    if hay { crate::arch::isr_handlers::wake_stdin_blocked(); }
 }
 
 fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64) -> (i64, u64) {
@@ -2476,6 +2669,10 @@ fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64) -> (i64, u64) {
 
         // ── Fase 2: copiar caracteres al buffer de usuario ───────────────
         let mut guard = STDIN.lock();
+        if guard.tail == guard.head && guard.eof {
+            guard.eof = false; // VEOF (^D) en línea vacía: read() devuelve 0
+            return (0, 0);
+        }
         let mut copied = 0usize;
         while guard.tail != guard.head && copied < count {
             let ch = guard.buf[guard.tail];
@@ -9283,11 +9480,17 @@ fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
                     if !verify_user_buffer(arg, core::mem::size_of::<WinSize>()) {
                         return -14; // -EFAULT
                     }
+                    // [TERM-R3] Con una sesión del terminal del escritorio, el tamaño
+                    // real de la rejilla (readline y ncurses ajustan a él).
+                    let (filas, cols) = match &entry.fd_type {
+                        process::FdType::PtyMaster(_) | process::FdType::PtySlave(_) => (25, 80),
+                        _ => crate::ui::terminal_r3::tamano().unwrap_or((25, 80)),
+                    };
                     let ws = WinSize {
-                        ws_row: 25,
-                        ws_col: 80,
-                        ws_xpixel: 1024,
-                        ws_ypixel: 768,
+                        ws_row: filas,
+                        ws_col: cols,
+                        ws_xpixel: cols.saturating_mul(8),
+                        ws_ypixel: filas.saturating_mul(16),
                     };
                     let ws_bytes = unsafe {
                         core::slice::from_raw_parts(&ws as *const WinSize as *const u8, core::mem::size_of::<WinSize>())

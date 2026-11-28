@@ -209,6 +209,9 @@ pub struct Window {
     pub workspace: usize,
 }
 
+/// [TERM-R3] Identificador del icono «Bash» (terminal real Ring 3).
+pub const ICONO_BASH: usize = 11;
+
 #[derive(Clone, Copy)]
 pub struct DesktopIcon {
     pub id: usize,
@@ -248,8 +251,12 @@ pub struct WindowManager {
     pub drag_oy: i32,
 
     // Iconos de escritorio
-    pub icons: [DesktopIcon; 11],
+    pub icons: [DesktopIcon; 12],
     pub selected_icon: Option<usize>,
+
+    // [TERM-R3] Programa Ring 3 pendiente de abrir en el terminal real
+    // (ui::terminal_r3). Lo recoge el bucle principal de main.rs.
+    pub pending_exec: Option<String>,
 
     // Menú contextual de click derecho
     pub context_menu: ContextMenu,

@@ -148,6 +148,7 @@ impl WindowManager {
             }
             "help" => {
                 lines.push(String::from("Comandos: uname, uptime, free, ps, ls, cd, pwd, cat, echo, clear, edit, doom, vulkan, browser, calc, files, help, ssh, sshd, netstat, mount, cache"));
+                lines.push(String::from("Terminal real: bash, nano <fichero>, exec <programa> (cualquier ELF de /bin o /usr/bin). Ctrl+Alt+T abre bash."));
             }
             "cpu" => {
                 lines.push(format!("CPU: {}", hw.cpu.brand_str()));
@@ -889,10 +890,17 @@ impl WindowManager {
                     lines.push(String::from(l));
                 }
             }
+            // [TERM-R3] Programas REALES: se ejecutan en Ring 3 con la pantalla
+            // como terminal (ui::terminal_r3) al volver al bucle del escritorio.
+            "exec" | "run" if !rest.is_empty() => {
+                self.solicitar_ejecucion(rest, &mut lines);
+            }
             _ => {
-                if first.starts_with("/bin/") || first == "hello" || first == "uptime" || first == "sh" || first == "top" || first == "python" || first == "calc_c" || first == "hello_c" {
-                    lines.push(format!("[EXEC] Ejecutando {} en Ring 3...", trimmed));
-                    lines.push(String::from("[OK] Proceso completado exitosamente con codigo 0"));
+                if ruta_ejecutable(first).is_some() {
+                    self.solicitar_ejecucion(trimmed, &mut lines);
+                } else if first == "bash" || first == "nano" {
+                    lines.push(format!("sh: {}: no esta instalado en esta imagen.", first));
+                    lines.push(String::from("    Construye sin --sin-base o, desde la consola: run pkg deb-add bash nano"));
                 } else {
                     lines.push(format!("sh: {}: command not found", first));
                 }
@@ -967,4 +975,48 @@ impl WindowManager {
     // ── Renderizado Principal del Escritorio Adwaita Shell / GNOME 45 ─────────
 
 
+}
+
+/// [TERM-R3] Ruta del ELF que ejecutaría `nombre` (PATH del sistema: /bin,
+/// /usr/bin y /usr/local/bin; o una ruta absoluta).
+pub fn ruta_ejecutable(nombre: &str) -> Option<String> {
+    if nombre.is_empty() { return None; }
+    if nombre.starts_with('/') {
+        return if crate::drivers::storage::vfs::es_ruta_fs(nombre) { Some(String::from(nombre)) } else { None };
+    }
+    if nombre.contains('/') { return None; }
+    for dir in ["/bin/", "/usr/bin/", "/usr/local/bin/"] {
+        let ruta = format!("{}{}", dir, nombre);
+        if crate::drivers::storage::vfs::es_ruta_fs(&ruta) { return Some(ruta); }
+    }
+    None
+}
+
+impl WindowManager {
+    /// Encola `comando` para el terminal real; el bucle principal lo lanza.
+    pub fn solicitar_ejecucion(&mut self, comando: &str, lines: &mut Vec<String>) {
+        let primero = comando.split_whitespace().next().unwrap_or("");
+        if ruta_ejecutable(primero).is_none() {
+            lines.push(format!("sh: {}: command not found", primero));
+            return;
+        }
+        lines.push(format!("[EXEC] {} -> terminal real a pantalla completa ('exit' o Ctrl+D para volver)", comando));
+        self.pending_exec = Some(String::from(comando));
+    }
+
+    /// [TERM-R3] Icono «Bash», Ctrl+Alt+T y menú contextual: GNU bash real.
+    pub fn abrir_bash(&mut self) {
+        let mut lineas = Vec::new();
+        if ruta_ejecutable("bash").is_some() {
+            self.solicitar_ejecucion("bash", &mut lineas);
+        } else {
+            lineas.push(String::from("bash no esta instalado en esta imagen (construida con --sin-base)."));
+            lineas.push(String::from("Instalalo desde la consola: run pkg deb-add bash nano"));
+            self.restore_window(0);
+        }
+        self.term_lines.extend(lineas);
+    }
+
+    /// [TERM-R3] El bucle principal recoge aquí el programa a ejecutar.
+    pub fn tomar_ejecucion(&mut self) -> Option<String> { self.pending_exec.take() }
 }

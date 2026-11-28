@@ -670,6 +670,11 @@ impl WindowManager {
         for icon in self.icons {
             if mx >= icon.x && mx <= icon.x + icon.w && my >= icon.y && my <= icon.y + icon.h {
                 self.selected_icon = Some(icon.id);
+                if icon.id == ICONO_BASH {
+                    // [TERM-R3] Bash real: el bucle principal abre el terminal Ring 3.
+                    self.abrir_bash();
+                    return true;
+                }
                 self.restore_window(icon.target_window);
                 return true;
             }

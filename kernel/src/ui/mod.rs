@@ -4,6 +4,7 @@ pub mod exception;
 pub mod input;
 pub mod protocol;
 pub mod window;
+pub mod terminal_r3;
 pub mod font_ttf;
 pub mod widgets;
 pub mod wayland_server;

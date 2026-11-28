@@ -17,6 +17,7 @@ impl WindowManager {
         term_lines.push(String::from("PortixOS 2.0.0 x86_64 experimental"));
         term_lines.push(String::from("root@portix:~# calc 42 + 58"));
         term_lines.push(String::from("100"));
+        term_lines.push(String::from("bash real: escribe 'bash' o pulsa Ctrl+Alt+T"));
 
         let mut editor_lines = Vec::new();
         editor_lines.push(String::from("// Portix OS Sovereign Desktop Editor"));
@@ -186,8 +187,12 @@ impl WindowManager {
                 DesktopIcon { id: 8, label: "Vulkan 3D",  icon_glyph: "VK", target_window: 8, x: 20, y: 610, w: 74, h: 62 },
                 DesktopIcon { id: 9, label: "Tienda P2P", icon_glyph: "P2P", target_window: 9, x: 104, y: 50,  w: 74, h: 62 },
                 DesktopIcon { id: 10, label: "Sintetizador", icon_glyph: "SYN", target_window: 10, x: 104, y: 120, w: 74, h: 62 },
+                // [TERM-R3] GNU bash real (Ring 3) a pantalla completa. target_window 0
+                // sólo se usa para el resaltado; el clic lo trata input.rs aparte.
+                DesktopIcon { id: ICONO_BASH, label: "Bash", icon_glyph: "$_", target_window: 0, x: 930, y: 480, w: 74, h: 62 },
             ],
             selected_icon: None,
+            pending_exec: None,
 
             context_menu: ContextMenu { visible: false, x: 0, y: 0, w: 180, h: 180 },
             start_menu_open: false,

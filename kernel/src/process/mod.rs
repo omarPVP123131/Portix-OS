@@ -2065,6 +2065,8 @@ pub fn tty_pump_from_irq() {
     use core::sync::atomic::Ordering;
     let pend = TTY_SIG_PENDING.swap(0, Ordering::Relaxed);
     if pend != 0 && !tty_try_signal(pend) { TTY_SIG_PENDING.store(pend, Ordering::Relaxed); }
+    // [TERM-R3] Teclado PS/2 del terminal del escritorio (^C sin lector de stdin).
+    crate::syscall::bombear_teclado_desde_irq();
     let mut nuevos = false;
     while crate::drivers::serial::rx_ready() {
         // Comprobar el cupo ANTES de extraer: si el anillo está lleno, el byte

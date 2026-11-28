@@ -1,6 +1,6 @@
 // kernel/src/drivers/storage/ramdisk.rs — Raíz ext2 en RAM para el arranque desde ISO
 //
-// Al arrancar desde CD (portix.iso / portix-uefi.iso) no hay disco con la raíz
+// Al arrancar desde CD (portix.iso, BIOS o UEFI) no hay disco con la raíz
 // ext2: el núcleo arrancaba sin /bin/init, sin bash ni nano. El núcleo tampoco
 // puede leer el CD por su cuenta en todos los entornos (AHCI no implementa
 // ATAPI, y VirtualBox suele poner el lector en SATA). Por eso el CARGADOR, que
@@ -25,7 +25,9 @@
 // unos 40 MiB), así que el disco lógico es grande y el blob pequeño. Los
 // bloques ausentes se leen como ceros; la primera escritura en uno de ellos le
 // asigna un marco físico propio (`mem::marcos`). La raíz es escribible durante
-// la sesión y se pierde al apagar, como en cualquier sistema «live».
+// la sesión y se pierde al apagar, como en cualquier sistema «live», salvo que
+// haya un disco de persistencia (`persistencia.rs`): entonces cada bloque
+// escrito se guarda también allí y se recupera en el siguiente arranque.
 
 extern crate alloc;
 
@@ -42,6 +44,25 @@ pub const FIRMA: &[u8; 8] = b"PXRDISK1";
 static RECHAZO: crate::arch::spinlock::Spinlock<Option<&'static str>> = crate::arch::spinlock::Spinlock::new(None);
 
 pub fn motivo_rechazo() -> Option<&'static str> { *RECHAZO.lock() }
+
+/// El ramdisk registrado (el registro nunca libera sus dispositivos).
+static INSTANCIA: core::sync::atomic::AtomicPtr<RamDisk> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+
+/// Bloques lógicos que tienen contenido en la raíz en RAM (los del blob más
+/// los escritos en esta sesión), en orden.
+pub fn bloques_con_datos() -> alloc::vec::Vec<u32> {
+    let p = INSTANCIA.load(core::sync::atomic::Ordering::Acquire);
+    if p.is_null() { return alloc::vec::Vec::new(); }
+    let rd = unsafe { &*p };
+    let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
+    let mut v: alloc::vec::Vec<u32> = (0..rd.cab.presentes)
+        .map(|i| leer_u32(rd.cab.fisica, TAM_BLOQUE + i * 4))
+        .collect();
+    v.extend(rd.nuevos.keys().copied());
+    v.sort_unstable();
+    v.dedup();
+    v
+}
 pub const TAM_BLOQUE: usize = 4096;
 const SECTOR: usize = 512;
 const SECTORES_POR_BLOQUE: usize = TAM_BLOQUE / SECTOR;
@@ -54,6 +75,9 @@ pub struct Cabecera {
     pub presentes: usize,
     pub total: usize,
     pub datos: usize,
+    /// Suma del índice: junto con `presentes` y `bloques_logicos` identifica
+    /// la raíz exacta (la persistencia no se aplica sobre otra versión).
+    pub suma: u32,
 }
 
 fn leer_u32(fis: usize, off: usize) -> u32 {
@@ -121,7 +145,7 @@ pub fn validar(fisica: usize, longitud: usize) -> Result<Cabecera, &'static str>
         s = s.wrapping_add(b);
     }
     if s != suma { return Err("suma del indice incorrecta"); }
-    Ok(Cabecera { fisica, bloques_logicos: logicos, presentes, total, datos })
+    Ok(Cabecera { fisica, bloques_logicos: logicos, presentes, total, datos, suma })
 }
 
 pub struct RamDisk {
@@ -190,6 +214,20 @@ impl RamDisk {
     }
 
     pub fn bloques_nuevos(&self) -> usize { self.nuevos.len() }
+
+    pub fn cabecera(&self) -> &Cabecera { &self.cab }
+
+    /// Copia un bloque completo (lo usa la persistencia al arrancar).
+    pub fn cargar_bloque(&mut self, bloque: u32, datos: &[u8]) -> bool {
+        if (bloque as u64) >= self.cab.bloques_logicos || datos.len() < TAM_BLOQUE { return false; }
+        match self.bloque_virt_escritura(bloque) {
+            Ok(v) => {
+                unsafe { core::ptr::copy_nonoverlapping(datos.as_ptr(), v as *mut u8, TAM_BLOQUE); }
+                true
+            }
+            Err(_) => false,
+        }
+    }
 }
 
 impl BlockDevice for RamDisk {
@@ -213,16 +251,29 @@ impl BlockDevice for RamDisk {
 
     fn write_sectors(&mut self, lba: u64, count: usize, buf: &[u8]) -> Result<(), AtaError> {
         self.comprobar(lba, count, buf.len())?;
-        let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
-        for s in 0..count {
-            let sec = lba as usize + s;
-            let bloque = (sec / SECTORES_POR_BLOQUE) as u32;
-            let off = (sec % SECTORES_POR_BLOQUE) * SECTOR;
-            let src = &buf[s * SECTOR..(s + 1) * SECTOR];
-            // Escribir ceros en un bloque ausente no necesita marco.
-            if self.bloque_virt(bloque).is_none() && src.iter().all(|&b| b == 0) { continue; }
-            let v = self.bloque_virt_escritura(bloque)?;
-            unsafe { core::ptr::copy_nonoverlapping(src.as_ptr(), (v + off) as *mut u8, SECTOR); }
+        let mut tocados: alloc::vec::Vec<u32> = alloc::vec::Vec::new();
+        {
+            let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
+            for s in 0..count {
+                let sec = lba as usize + s;
+                let bloque = (sec / SECTORES_POR_BLOQUE) as u32;
+                let off = (sec % SECTORES_POR_BLOQUE) * SECTOR;
+                let src = &buf[s * SECTOR..(s + 1) * SECTOR];
+                // Escribir ceros en un bloque ausente no necesita marco.
+                if self.bloque_virt(bloque).is_none() && src.iter().all(|&b| b == 0) { continue; }
+                let v = self.bloque_virt_escritura(bloque)?;
+                unsafe { core::ptr::copy_nonoverlapping(src.as_ptr(), (v + off) as *mut u8, SECTOR); }
+                if tocados.last() != Some(&bloque) { tocados.push(bloque); }
+            }
+        }
+        // Fuera de IO_BLOQUE: el disco de persistencia (ATA) lo vuelve a tomar.
+        if crate::drivers::storage::persistencia::activa() {
+            for b in tocados {
+                if let Some(v) = self.bloque_virt(b) {
+                    let datos = unsafe { core::slice::from_raw_parts(v as *const u8, TAM_BLOQUE) };
+                    crate::drivers::storage::persistencia::guardar_bloque(b, datos);
+                }
+            }
         }
         Ok(())
     }
@@ -266,7 +317,13 @@ pub fn registrar_desde_bootinfo() -> Option<usize> {
     serial::write_str(" bloques presentes (");
     serial::write_usize(cab.total / (1024 * 1024));
     serial::write_str(" MiB en RAM)\n");
-    let id = crate::drivers::storage::registry::register_device(alloc::boxed::Box::new(RamDisk::nuevo(cab)));
+    let mut rd = RamDisk::nuevo(cab);
+    // Disco de persistencia de esta raíz, si lo hay: sus bloques encima del blob.
+    crate::drivers::storage::persistencia::cargar_en_arranque(&mut rd);
+    let caja = alloc::boxed::Box::new(rd);
+    let ptr = alloc::boxed::Box::into_raw(caja);
+    INSTANCIA.store(ptr, core::sync::atomic::Ordering::Release);
+    let id = crate::drivers::storage::registry::register_device(unsafe { alloc::boxed::Box::from_raw(ptr) });
     if id.is_none() {
         serial::write_str("[RAMDISK] sin hueco en el registro de dispositivos\n");
     }

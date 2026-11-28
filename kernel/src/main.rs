@@ -466,6 +466,14 @@ unsafe {
             };
             registry::register_device(dev);
         }
+        // Discos SATA (AHCI): VirtualBox y el hardware actual los ponen ahí.
+        for disco in crate::drivers::storage::ahci::discos_sata() {
+            if let Some(id) = registry::register_device(Box::new(disco)) {
+                serial::write_str("[AHCI] disco SATA registrado como device=");
+                serial::write_usize(id);
+                serial::write_str("\n");
+            }
+        }
 
         // Montar FAT32 o formatear si no existe (usa device 0 = Primary0)
         let dev0_kind = registry::with_device(0, |d| d.map(|d| d.device_info().kind));
@@ -525,6 +533,8 @@ unsafe {
                 Ok(fs) => {
                     let caja: alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros> = alloc::boxed::Box::new(fs);
                     if crate::drivers::storage::vfs::montar_generico("/", crate::drivers::storage::vfs::FsType::Ext2, caja) {
+                        crate::drivers::storage::vfs::fijar_origen("/", "/dev/ram0");
+                        crate::drivers::storage::vfs::fijar_raiz_dispositivo(rd, 0, n);
                         serial::write_str("[EXT2] montado en / (raiz): ramdisk de la ISO device=");
                         serial::write_usize(rd);
                         serial::write_str("\n");
@@ -548,6 +558,9 @@ unsafe {
                     let (bs, bt, bl, it, il) = fs.resumen();
                     let caja: alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros> = alloc::boxed::Box::new(fs);
                     if crate::drivers::storage::vfs::montar_generico("/", crate::drivers::storage::vfs::FsType::Ext2, caja) {
+                        let disco = (b'a' + ext2_device_id.min(25) as u8) as char;
+                        crate::drivers::storage::vfs::fijar_origen("/", &alloc::format!("/dev/sd{}", disco));
+                        crate::drivers::storage::vfs::fijar_raiz_dispositivo(ext2_device_id, lba, n);
                         serial::write_str("[EXT2] montado en / (raiz): device=");
                         serial::write_usize(ext2_device_id);
                         serial::write_str(" lba=");
@@ -587,6 +600,8 @@ unsafe {
         }
         if !root_ext2_mounted {
             serial::log("EXT2", "sin particion ext2 en dispositivos ATA");
+        } else {
+            crate::system::dmesg::aplicar_interruptor();
         }
         serial::write_str("[FS] After mount block, mount_ok=");
         serial::write_usize(mount_ok as usize);
@@ -649,6 +664,8 @@ unsafe {
         term.write_line("No hay PID 1 ni programas de usuario; solo la consola del nucleo.", console::terminal::LineColor::Error);
         needs_draw = true;
     }
+    // Registro del arranque en /var/log/dmesg (visible desde bash sin puerto serie).
+    if r3_loaded { crate::system::dmesg::guardar_arranque(); }
 
     loop {
         // [T-026, defecto 23] La consola vuelve aquí tras cada proceso por la

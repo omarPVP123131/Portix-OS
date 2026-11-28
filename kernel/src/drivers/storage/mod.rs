@@ -7,6 +7,8 @@ pub mod iso9660;
 pub mod mkfs;
 pub mod ramfs;
 pub mod ramdisk;
+pub mod persistencia;
+pub mod instalador;
 pub mod registry;
 pub mod traits;
 pub mod vfs;

@@ -709,3 +709,99 @@ impl AhciController {
         true
     }
 }
+
+// ── Disco SATA como `BlockDevice` ──────────────────────────────────────────
+//
+// Hasta 2.0.0 el controlador AHCI sólo se usaba en el ensayo de silicio: los
+// discos SATA no entraban en el registro, así que una VM con el disco en un
+// controlador SATA (lo habitual en VirtualBox) arrancaba portix.img sin raíz
+// ext2. Cada puerto con disco identificado se registra como dispositivo `Ata`
+// (para el resto del núcleo es un disco más). Las transferencias van por el
+// búfer DMA del controlador (4 KiB), en tramos de 8 sectores.
+
+use crate::drivers::storage::ata::{AtaError, DriveId, DriveInfo, DriveType};
+
+pub struct AhciDisco {
+    puerto: usize,
+    info: DriveInfo,
+}
+
+const SECTORES_TRAMO: usize = 8;
+
+impl AhciDisco {
+    fn transferir(&mut self, lba: u64, count: usize, leer: Option<&mut [u8]>, escribir: Option<&[u8]>) -> Result<(), AtaError> {
+        match lba.checked_add(count as u64) {
+            Some(fin) if fin <= self.info.total_sectors => {}
+            _ => return Err(AtaError::OutOfRange),
+        }
+        let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
+        let mut c = GLOBAL_AHCI.lock();
+        let previo = c.disco_activo;
+        c.disco_activo = self.puerto as i8;
+        let mut r = Ok(());
+        let mut hecho = 0usize;
+        let mut leer = leer;
+        while hecho < count {
+            let n = (count - hecho).min(SECTORES_TRAMO);
+            let rango = hecho * 512..(hecho + n) * 512;
+            let ok = if let Some(buf) = leer.as_deref_mut() {
+                c.read_blocks(lba + hecho as u64, n as u16, &mut buf[rango])
+            } else if let Some(buf) = escribir {
+                c.write_blocks(lba + hecho as u64, n as u16, &buf[rango])
+            } else { true };
+            if !ok {
+                c.puertos[self.puerto].errores += 1;
+                r = Err(AtaError::DriveFault);
+                break;
+            }
+            hecho += n;
+        }
+        c.disco_activo = previo;
+        r
+    }
+}
+
+impl crate::drivers::storage::traits::BlockDevice for AhciDisco {
+    fn read_sectors(&mut self, lba: u64, count: usize, buf: &mut [u8]) -> Result<(), AtaError> {
+        if buf.len() < count * 512 { return Err(AtaError::BadBuffer); }
+        self.transferir(lba, count, Some(buf), None)
+    }
+    fn write_sectors(&mut self, lba: u64, count: usize, buf: &[u8]) -> Result<(), AtaError> {
+        if buf.len() < count * 512 { return Err(AtaError::BadBuffer); }
+        self.transferir(lba, count, None, Some(buf))
+    }
+    fn flush_cache(&mut self) -> Result<(), AtaError> { Ok(()) }
+    fn total_sectors(&self) -> u64 { self.info.total_sectors }
+    fn device_info(&self) -> DriveInfo { self.info }
+}
+
+/// Discos SATA identificados por `ahci_init`, listos para el registro.
+pub fn discos_sata() -> alloc::vec::Vec<AhciDisco> {
+    let c = GLOBAL_AHCI.lock();
+    let mut v = alloc::vec::Vec::new();
+    if !c.is_hardware_present { return v; }
+    for p in 0..MAX_PUERTOS {
+        let pu = &c.puertos[p];
+        if !pu.presente || pu.es_atapi || pu.sectores_lba48 == 0 { continue; }
+        let mut model = [b' '; 40];
+        for (i, &b) in pu.modelo.iter().enumerate() { model[i] = if b == 0 { b' ' } else { b }; }
+        let mut serial = [b' '; 20];
+        for (i, &b) in pu.serie.iter().enumerate() { serial[i] = if b == 0 { b' ' } else { b }; }
+        let mut firmware = [b' '; 8];
+        for (i, &b) in pu.firmware.iter().enumerate() { firmware[i] = if b == 0 { b' ' } else { b }; }
+        v.push(AhciDisco {
+            puerto: p,
+            info: DriveInfo {
+                id: DriveId::Primary0,
+                kind: DriveType::Ata,
+                total_sectors: pu.sectores_lba48,
+                capacity_mib: pu.sectores_lba48 / 2048,
+                lba48: pu.soporta_lba48,
+                model,
+                firmware,
+                serial,
+            },
+        });
+    }
+    v
+}

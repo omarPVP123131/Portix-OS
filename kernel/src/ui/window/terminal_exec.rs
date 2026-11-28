@@ -147,14 +147,17 @@ impl WindowManager {
                 self.term_lines.clear();
             }
             "help" => {
-                lines.push(String::from("Comandos: uname, uptime, free, ps, ls, cd, pwd, cat, echo, clear, edit, doom, vulkan, browser, calc, files, help, ssh, sshd, netstat, mount, cache"));
+                lines.push(String::from("Comandos: uname, uptime, free, ps, ls, cd, pwd, cat, echo, clear, edit, doom, vulkan, browser, calc, files, help, mount, date, cache"));
+                lines.push(String::from("Sistema: install N, persistencia, dmesg [N|-g TEXTO], depuracion on|off"));
                 lines.push(String::from("Terminal real: bash, nano <fichero>, exec <programa> (cualquier ELF de /bin o /usr/bin). Ctrl+Alt+T abre bash."));
             }
             "cpu" => {
                 lines.push(format!("CPU: {}", hw.cpu.brand_str()));
             }
             "date" => {
-                lines.push(String::from("Vie 25 Sep 2026 23:20:00 UTC (Sovereign Portix RTC)"));
+                // [2.1.0] RTC CMOS real (antes una fecha fija de 2026-09-25).
+                let (y, mo, d, h, mi, se) = crate::time::rtc::civil_from_epoch(crate::time::rtc::now_epoch());
+                lines.push(format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02} UTC", y, mo, d, h, mi, se));
             }
             "whoami" => {
                 lines.push(String::from("root"));
@@ -192,10 +195,14 @@ impl WindowManager {
                 lines.push(format!("[SSH] Sesion PTY segura establecida con {}", target));
             }
             "mount" => {
-                lines.push(String::from("/dev/sda2 on / type fat32 (rw,relatime)"));
-                lines.push(String::from("ramfs on /tmp type ramfs (rw,nosuid,nodev)"));
-                lines.push(String::from("ramfs on /dev/shm type ramfs (rw,nosuid)"));
-                lines.push(String::from("/dev/sda3 on /mnt/ext2 type ext2 (rw,relatime)"));
+                // [2.1.0] la tabla real (la misma de /proc/mounts); antes era
+                // un texto fijo que decía que la raíz era FAT32.
+                for l in crate::drivers::storage::vfs::proc_mounts().lines() {
+                    let c: Vec<&str> = l.split(' ').collect();
+                    if c.len() >= 4 {
+                        lines.push(format!("{} on {} type {} ({})", c[0], c[1], c[2], c[3]));
+                    }
+                }
             }
             "cache" => {
                 let (hits, misses, ratio) = crate::drivers::storage::cache::cache_get_stats();
@@ -892,6 +899,18 @@ impl WindowManager {
             }
             // [TERM-R3] Programas REALES: se ejecutan en Ring 3 con la pantalla
             // como terminal (ui::terminal_r3) al volver al bucle del escritorio.
+            "dmesg" => {
+                lines.extend(crate::system::dmesg::orden_dmesg(rest));
+            }
+            "depuracion" | "debug" => {
+                lines.extend(crate::system::dmesg::orden_depuracion(rest));
+            }
+            "install" | "instalar" => {
+                lines.extend(crate::drivers::storage::instalador::orden_install(rest));
+            }
+            "persistencia" | "persistence" => {
+                lines.extend(crate::drivers::storage::instalador::orden_persistencia(rest));
+            }
             "exec" | "run" if !rest.is_empty() => {
                 self.solicitar_ejecucion(rest, &mut lines);
             }

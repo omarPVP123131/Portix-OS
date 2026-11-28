@@ -122,7 +122,43 @@ pub fn read_byte() -> Option<u8> {
     }
 }
 
+// ── [2.1.0] Registro del núcleo en memoria (dmesg) ─────────────────────────
+// Todo lo que el núcleo escribe en el puerto serie queda también en este anillo
+// de 128 KiB, AUNQUE NO HAYA PUERTO SERIE (VirtualBox sin COM1, portátiles):
+// `dmesg` en la terminal lo muestra y /var/log/dmesg lo guarda al terminar el
+// arranque. Antes, sin cable serie no había forma de ver el log de arranque.
+const KMSG_TAM: usize = 128 * 1024;
+static mut KMSG: [u8; KMSG_TAM] = [0; KMSG_TAM];
+/// Bytes escritos desde el arranque (la posición en el anillo es `% KMSG_TAM`).
+static KMSG_POS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+#[inline(always)]
+fn kmsg_guardar(b: u8) {
+    if b == b'\r' { return; }
+    let p = KMSG_POS.fetch_add(1, Ordering::Relaxed);
+    unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(KMSG).cast::<u8>().add(p % KMSG_TAM), b); }
+}
+
+/// Copia del registro del núcleo (como mucho los últimos 128 KiB), en orden.
+pub fn kmsg_copia() -> alloc::vec::Vec<u8> {
+    let fin = KMSG_POS.load(Ordering::Acquire);
+    let ini = fin.saturating_sub(KMSG_TAM);
+    let mut v = alloc::vec::Vec::with_capacity(fin - ini);
+    let base = core::ptr::addr_of!(KMSG).cast::<u8>();
+    for i in ini..fin {
+        v.push(unsafe { core::ptr::read_volatile(base.add(i % KMSG_TAM)) });
+    }
+    v
+}
+
+/// Bytes escritos desde el arranque y cuántos se perdieron por el tamaño del anillo.
+pub fn kmsg_estado() -> (usize, usize) {
+    let fin = KMSG_POS.load(Ordering::Relaxed);
+    (fin, fin.saturating_sub(KMSG_TAM))
+}
+
 pub fn write_byte(b: u8) {
+    kmsg_guardar(b);
     if !SERIAL_OK.load(Ordering::Relaxed) {
         return;
     }

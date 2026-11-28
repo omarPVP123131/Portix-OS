@@ -13,6 +13,9 @@ panic = "abort"
 
 [profile.release]
 panic = "abort"
+# Tablas de líneas en el ELF (build/dist/kernel.elf) para addr2line y gdb. No
+# cambian kernel.bin: objcopy --strip-all las descarta.
+debug = "line-tables-only"
 
 [[bin]]
 name = "kernel"

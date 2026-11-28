@@ -1310,8 +1310,14 @@ pub fn dispatch(
         // ── Archivos ─────────────────────────────────────────────────────────
 
         // ── Instalación (CD → HDD) ────────────────────────────────────────
-        b"install"
+        b"install" | b"instalar"
             => install::cmd_install(t, args),
+        b"persistencia" | b"persistence"
+            => install::cmd_persistencia(t, args),
+        b"dmesg"
+            => install::cmd_lineas(t, crate::system::dmesg::orden_dmesg(core::str::from_utf8(args).unwrap_or(""))),
+        b"depuracion"
+            => install::cmd_lineas(t, crate::system::dmesg::orden_depuracion(core::str::from_utf8(args).unwrap_or(""))),
 
 b"cat" | b"type"
     => disk::cmd_cat(t, args),

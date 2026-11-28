@@ -8,6 +8,7 @@ pub mod migration;
 pub mod sysinfo;
 pub mod subsystem_suite;
 pub mod symbols;
+pub mod dmesg;
 pub mod ab_update;
 pub mod singularity;
 

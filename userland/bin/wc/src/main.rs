@@ -35,22 +35,20 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
     }
     if !show_l && !show_w && !show_c { show_l = true; show_w = true; show_c = true; }
 
-    let path = match file_path {
-        Some(p) => p,
-        None => {
-            println!("Uso: wc <archivo>");
+    // Sin fichero (o con "-") lee la entrada estándar: `ls | wc`.
+    let path = file_path.unwrap_or("-");
+    let fd: isize = if path == "-" {
+        0
+    } else {
+        let mut path_cstr = alloc::string::String::from(path);
+        path_cstr.push('\0');
+        let fd = portix_rt::syscall::sys_open(path_cstr.as_ptr(), 0) as isize;
+        if fd < 0 {
+            println!("wc: no se puede abrir '{}'", path);
             return 1;
         }
+        fd
     };
-
-    let mut path_cstr = alloc::string::String::from(path);
-    path_cstr.push('\0');
-
-    let fd = portix_rt::syscall::sys_open(path_cstr.as_ptr(), 0);
-    if fd < 0 {
-        println!("wc: no se puede abrir '{}'", path);
-        return 1;
-    }
 
     let mut lines = 0usize;
     let mut words = 0usize;
@@ -80,12 +78,12 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
         }
     }
 
-    let _ = portix_rt::syscall::sys_close(fd as i32);
+    if fd > 0 { let _ = portix_rt::syscall::sys_close(fd as i32); }
 
     let mut out = alloc::string::String::new();
     if show_l { out.push_str(&alloc::format!(" {:4}", lines)); }
     if show_w { out.push_str(&alloc::format!(" {:4}", words)); }
     if show_c { out.push_str(&alloc::format!(" {:4}", bytes)); }
-    println!("{} {}", out, path);
+    if path == "-" { println!("{}", out); } else { println!("{} {}", out, path); }
     0
 }

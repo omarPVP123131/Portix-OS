@@ -1,67 +1,62 @@
 #![no_std]
 #![no_main]
 
-use portix_rt::{println, print, File, O_RDONLY};
+use portix_rt::{println, File, O_RDONLY};
+
+/// Copia `fd` a la salida estándar tal cual, byte a byte: binarios incluidos.
+/// (Hasta 2.0.0 cada bloque de 512 bytes pasaba por `from_utf8` y los que no
+/// eran UTF-8 válido se descartaban: `cat bash > copia` daba un fichero roto.)
+fn volcar(fd: i32) -> bool {
+    let mut buf = [0u8; 4096];
+    loop {
+        let n = portix_rt::syscall::sys_read(fd, buf.as_mut_ptr(), buf.len());
+        if n == 0 { return true; }
+        if n < 0 { return false; }
+        let mut off = 0usize;
+        while off < n as usize {
+            let w = portix_rt::syscall::sys_write(1, buf[off..].as_ptr(), n as usize - off);
+            if w <= 0 { return false; }
+            off += w as usize;
+        }
+    }
+}
+
+fn arg<'a>(argv: *const *const u8, i: usize) -> Option<&'a str> {
+    unsafe {
+        let ptr = *argv.add(i);
+        if ptr.is_null() { return None; }
+        let mut len = 0;
+        while *ptr.add(len) != 0 { len += 1; }
+        core::str::from_utf8(core::slice::from_raw_parts(ptr, len)).ok()
+    }
+}
 
 #[no_mangle]
 pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
-    // [CICLO 47] Comportamiento POSIX: sin argumentos (o con "-") cat copia
-    // su entrada estandar (fd 0) a la salida, lo que habilita tuberias reales.
-    let mut path = "-";
-    if argc >= 2 {
-        unsafe {
-            let ptr = *argv.offset(1);
-            if !ptr.is_null() {
-                let mut len = 0;
-                while *ptr.add(len) != 0 {
-                    len += 1;
-                }
-                if let Ok(s) = core::str::from_utf8(core::slice::from_raw_parts(ptr, len)) {
-                    if !s.is_empty() {
-                        path = s;
-                    }
-                }
-            }
-        }
+    // POSIX: sin argumentos (o con "-") copia la entrada estándar; con varios
+    // ficheros los concatena en orden.
+    if argc < 2 {
+        return if volcar(0) { 0 } else { 1 };
     }
-
-    if path == "-" {
-        let mut buf = [0u8; 512];
-        loop {
-            let n = portix_rt::syscall::sys_read(0, buf.as_mut_ptr(), buf.len());
-            if n <= 0 { break; }
-            let mut off = 0usize;
-            while off < n as usize {
-                let w = portix_rt::syscall::sys_write(1, buf[off..].as_ptr(), n as usize - off);
-                if w <= 0 { break; }
-                off += w as usize;
-            }
+    let mut rc = 0;
+    for i in 1..argc as usize {
+        let Some(path) = arg(argv, i) else { rc = 1; continue; };
+        if path == "-" || path.is_empty() {
+            if !volcar(0) { rc = 1; }
+            continue;
         }
-        return 0;
-    }
-
-    let f = match File::open(path, O_RDONLY) {
-        Ok(file) => file,
-        Err(e) => {
-            println!("cat: no se pudo abrir '{}' (err={})", path, e);
-            return 1;
-        }
-    };
-
-    let mut buf = [0u8; 512];
-    loop {
-        match f.read(&mut buf) {
-            Ok(0) => break,
-            Ok(n) => {
-                if let Ok(s) = core::str::from_utf8(&buf[..n]) {
-                    print!("{}", s);
+        match File::open(path, O_RDONLY) {
+            Ok(f) => {
+                if !volcar(f.fd) {
+                    println!("cat: error leyendo '{}'", path);
+                    rc = 1;
                 }
             }
             Err(e) => {
-                println!("cat: error leyendo '{}' (err={})", path, e);
-                return 1;
+                println!("cat: no se pudo abrir '{}' (err={})", path, e);
+                rc = 1;
             }
         }
     }
-    0
+    rc
 }

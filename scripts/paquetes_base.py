@@ -11,6 +11,9 @@ módulo antes de `mke2fs -d` y la raíz ext2 nace con:
   * GNU bash (`/bin/bash` -> `/usr/bin/bash`) como shell de root,
   * GNU nano como editor de terminal,
   * terminfo (`ncurses-base`) para que nano y readline sepan pintar,
+  * desde 2.1.0, las herramientas GNU de uso diario (coreutils: cp, mv, rm,
+    od, sort...; grep, sed, find, diff y less) en `/usr/bin`. El PATH de bash
+    las antepone; la shell propia (`/bin/sh`) sigue usando `/bin` de Portix,
   * `/etc/bash.bashrc` de Portix (prompt, PATH y ayuda para instalar compiladores).
 
 Los compiladores NO se meten en la imagen: desde bash se instalan con
@@ -61,7 +64,9 @@ COMPONENTE = "main"
 ARCH = "amd64"
 
 # Lo que pide el usuario final. Las dependencias se resuelven solas.
-PAQUETES = ["bash", "nano", "ncurses-base"]
+PAQUETES = ["bash", "nano", "ncurses-base",
+            # 2.1.0: sin cp/mv/rm/od la terminal bash no servía para trabajar.
+            "coreutils", "grep", "sed", "findutils", "diffutils", "less"]
 
 # Dependencias declaradas que no hacen falta para EJECUTAR bash/nano en
 # Portix y que pisarían ficheros propios del sistema (os-release, which...).
@@ -98,7 +103,8 @@ Portix OS - terminal GNU bash
   pkg deb-update                descargar el indice firmado de Debian 13 (red)
   pkg deb-add tcc libc6-dev     compilador C (TinyCC) con cabeceras de glibc
   tcc -o hola hola.c && ./hola  compilar y ejecutar C aqui mismo
-  pkg deb-add <paquete>         cualquier otro .deb: make, python3, coreutils...
+  pkg deb-add <paquete>         cualquier otro .deb: make, python3, git...
+  cp mv rm od sort grep sed     herramientas GNU (coreutils, grep, sed, find, diff)
   exit                          cerrar la terminal y volver al escritorio
 EOF
 }
@@ -310,6 +316,11 @@ def extraer_deb(deb: bytes, destino: Path) -> int:
                 if not ruta or (ruta.startswith(PODAR) and not licencia) or ".." in Path(ruta).parts:
                     continue
                 final = destino / ruta
+                # `/bin` y `/sbin` de Portix son directorios reales con las
+                # herramientas propias: un .deb nunca las sustituye.
+                if ruta.split("/", 1)[0] in ("bin", "sbin") and not m.isdir() \
+                        and (final.exists() or final.is_symlink()):
+                    continue
                 if m.isdir():
                     if final.is_symlink():
                         continue  # puente merged-/usr ya tendido
@@ -412,8 +423,9 @@ def inyectar(destino: Path, paquetes: list[str] | None = None) -> list[str]:
         log(f"{campos['Package']} {campos['Version']}: {n} entradas")
     enlaces_bin(destino)
     configurar(destino)
-    if not (destino / "usr" / "bin" / "bash").exists():
-        raise SystemExit("[BASE] ERROR: tras la extracción no existe usr/bin/bash")
+    for imprescindible in ("bash", "nano", "cp", "mv", "rm", "od", "grep", "sed"):
+        if not (destino / "usr" / "bin" / imprescindible).exists():
+            raise SystemExit(f"[BASE] ERROR: tras la extracción no existe usr/bin/{imprescindible}")
     log(f"[BASE-OK] {' '.join(hechos)}")
     return hechos
 

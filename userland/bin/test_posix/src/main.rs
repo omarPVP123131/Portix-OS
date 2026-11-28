@@ -7412,7 +7412,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let n = if fd >= 0 { portix_rt::syscall::sys_read(fd as i32, buf.as_mut_ptr(), buf.len()) } else { -1 };
         if fd >= 0 { portix_rt::syscall::sys_close(fd as i32); }
         let s = core::str::from_utf8(&buf[..n.max(0) as usize]).unwrap_or("");
-        if n > 0 && s.contains("/dev/sda0") && s.contains("/proc") {
+        if n > 0 && s.lines().any(|l| l.split(' ').nth(1) == Some("/")) && s.contains(" /proc ") {
             println!("[TEST 492] /proc/mounts verified active VFS mount hierarchy");
         } else {
             println!("[TEST 492] /proc/mounts failed: fd={} n={}", fd, n);

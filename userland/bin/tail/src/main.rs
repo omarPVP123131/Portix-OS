@@ -42,22 +42,20 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
         }
     }
 
-    let path = match file_path {
-        Some(p) => p,
-        None => {
-            println!("Uso: tail [-n lineas] <archivo>");
+    // Sin fichero (o con "-") lee la entrada estándar: `ls | tail`.
+    let path = file_path.unwrap_or("-");
+    let fd: isize = if path == "-" {
+        0
+    } else {
+        let mut path_cstr = alloc::string::String::from(path);
+        path_cstr.push('\0');
+        let fd = portix_rt::syscall::sys_open(path_cstr.as_ptr(), 0) as isize;
+        if fd < 0 {
+            println!("tail: no se puede abrir '{}'", path);
             return 1;
         }
+        fd
     };
-
-    let mut path_cstr = alloc::string::String::from(path);
-    path_cstr.push('\0');
-
-    let fd = portix_rt::syscall::sys_open(path_cstr.as_ptr(), 0);
-    if fd < 0 {
-        println!("tail: no se puede abrir '{}'", path);
-        return 1;
-    }
 
     let mut content = Vec::new();
     let mut buf = [0u8; 1024];
@@ -68,7 +66,7 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
         }
         content.extend_from_slice(&buf[..n as usize]);
     }
-    let _ = portix_rt::syscall::sys_close(fd as i32);
+    if fd > 0 { let _ = portix_rt::syscall::sys_close(fd as i32); }
 
     if content.is_empty() {
         return 0;

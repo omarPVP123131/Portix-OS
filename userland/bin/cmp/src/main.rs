@@ -5,76 +5,106 @@ extern crate alloc;
 
 use portix_rt::println;
 
+/// Lector con búfer: compara por bytes aunque cada `read` devuelva un tamaño
+/// distinto (tuberías). Antes se comparaban lecturas de 512 bytes y, si una
+/// tubería devolvía menos, `cmp` declaraba EOF en ficheros iguales.
+struct Lector {
+    fd: i32,
+    buf: [u8; 4096],
+    pos: usize,
+    len: usize,
+    eof: bool,
+}
+
+impl Lector {
+    fn new(fd: i32) -> Self {
+        Lector { fd, buf: [0; 4096], pos: 0, len: 0, eof: false }
+    }
+
+    fn siguiente(&mut self) -> Option<u8> {
+        if self.pos == self.len {
+            if self.eof { return None; }
+            let n = portix_rt::syscall::sys_read(self.fd, self.buf.as_mut_ptr(), self.buf.len());
+            if n <= 0 {
+                self.eof = true;
+                return None;
+            }
+            self.pos = 0;
+            self.len = n as usize;
+        }
+        let b = self.buf[self.pos];
+        self.pos += 1;
+        Some(b)
+    }
+}
+
+fn argumento(argv: *const *const u8, i: usize) -> Option<&'static str> {
+    let p = unsafe { *argv.add(i) };
+    if p.is_null() { return None; }
+    let mut l = 0;
+    while unsafe { *p.add(l) } != 0 { l += 1; }
+    core::str::from_utf8(unsafe { core::slice::from_raw_parts(p, l) }).ok()
+}
+
+/// "-" es la entrada estándar (`ls | cmp - lista.txt`).
+fn abrir(ruta: &str) -> Option<i32> {
+    if ruta == "-" { return Some(0); }
+    let mut c = alloc::string::String::from(ruta);
+    c.push('\0');
+    let fd = portix_rt::syscall::sys_open(c.as_ptr(), 0);
+    if fd < 0 { None } else { Some(fd as i32) }
+}
+
 #[no_mangle]
 pub fn main(argc: usize, argv: *const *const u8) -> i32 {
-    if argc < 3 || argv.is_null() {
-        println!("Uso: cmp <archivo1> <archivo2>");
+    if argv.is_null() || argc < 2 {
+        println!("Uso: cmp <archivo1> [archivo2]   (\"-\" o sin archivo2: entrada estandar)");
         return 2;
     }
-
-    let p1 = unsafe { *argv.add(1) };
-    let p2 = unsafe { *argv.add(2) };
-    if p1.is_null() || p2.is_null() {
+    let (Some(s1), s2) = (argumento(argv, 1), if argc >= 3 { argumento(argv, 2) } else { Some("-") }) else {
+        return 2;
+    };
+    let Some(s2) = s2 else { return 2 };
+    if s1 == "-" && s2 == "-" {
+        println!("cmp: los dos argumentos son la entrada estandar");
         return 2;
     }
-
-    let mut l1 = 0; while unsafe { *p1.add(l1) } != 0 { l1 += 1; }
-    let mut l2 = 0; while unsafe { *p2.add(l2) } != 0 { l2 += 1; }
-    let s1 = match core::str::from_utf8(unsafe { core::slice::from_raw_parts(p1, l1) }) { Ok(s) => s, Err(_) => return 2 };
-    let s2 = match core::str::from_utf8(unsafe { core::slice::from_raw_parts(p2, l2) }) { Ok(s) => s, Err(_) => return 2 };
-
-    let mut cstr1 = alloc::string::String::from(s1); cstr1.push('\0');
-    let mut cstr2 = alloc::string::String::from(s2); cstr2.push('\0');
-
-    let fd1 = portix_rt::syscall::sys_open(cstr1.as_ptr(), 0);
-    if fd1 < 0 {
+    let Some(fd1) = abrir(s1) else {
         println!("cmp: no se puede abrir '{}'", s1);
         return 2;
-    }
-    let fd2 = portix_rt::syscall::sys_open(cstr2.as_ptr(), 0);
-    if fd2 < 0 {
-        let _ = portix_rt::syscall::sys_close(fd1 as i32);
+    };
+    let Some(fd2) = abrir(s2) else {
+        if fd1 != 0 { let _ = portix_rt::syscall::sys_close(fd1); }
         println!("cmp: no se puede abrir '{}'", s2);
         return 2;
-    }
+    };
 
-    let mut buf1 = [0u8; 512];
-    let mut buf2 = [0u8; 512];
+    let mut a = Lector::new(fd1);
+    let mut b = Lector::new(fd2);
     let mut byte_idx = 1usize;
     let mut line_idx = 1usize;
-
-    loop {
-        let n1 = portix_rt::syscall::sys_read(fd1 as i32, buf1.as_mut_ptr(), buf1.len());
-        let n2 = portix_rt::syscall::sys_read(fd2 as i32, buf2.as_mut_ptr(), buf2.len());
-
-        if n1 <= 0 && n2 <= 0 {
-            break;
-        }
-
-        let common = if n1 > 0 && n2 > 0 { (n1 as usize).min(n2 as usize) } else { 0 };
-
-        for i in 0..common {
-            if buf1[i] != buf2[i] {
-                println!("{} {} difieren: byte {}, linea {}", s1, s2, byte_idx, line_idx);
-                let _ = portix_rt::syscall::sys_close(fd1 as i32);
-                let _ = portix_rt::syscall::sys_close(fd2 as i32);
-                return 1;
+    let resultado = loop {
+        match (a.siguiente(), b.siguiente()) {
+            (None, None) => break 0,
+            (Some(x), Some(y)) => {
+                if x != y {
+                    println!("{} {} difieren: byte {}, linea {}", s1, s2, byte_idx, line_idx);
+                    break 1;
+                }
+                if x == b'\n' { line_idx += 1; }
+                byte_idx += 1;
             }
-            if buf1[i] == b'\n' {
-                line_idx += 1;
+            (None, Some(_)) => {
+                println!("cmp: EOF en {} tras el byte {}", s1, byte_idx - 1);
+                break 1;
             }
-            byte_idx += 1;
+            (Some(_), None) => {
+                println!("cmp: EOF en {} tras el byte {}", s2, byte_idx - 1);
+                break 1;
+            }
         }
-
-        if n1 != n2 {
-            println!("cmp: EOF alcanzado en uno de los archivos");
-            let _ = portix_rt::syscall::sys_close(fd1 as i32);
-            let _ = portix_rt::syscall::sys_close(fd2 as i32);
-            return 1;
-        }
-    }
-
-    let _ = portix_rt::syscall::sys_close(fd1 as i32);
-    let _ = portix_rt::syscall::sys_close(fd2 as i32);
-    0
+    };
+    if fd1 != 0 { let _ = portix_rt::syscall::sys_close(fd1); }
+    if fd2 != 0 { let _ = portix_rt::syscall::sys_close(fd2); }
+    resultado
 }

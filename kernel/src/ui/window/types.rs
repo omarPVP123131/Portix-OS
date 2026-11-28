@@ -257,6 +257,9 @@ pub struct WindowManager {
     // [TERM-R3] Programa Ring 3 pendiente de abrir en el terminal real
     // (ui::terminal_r3). Lo recoge el bucle principal de main.rs.
     pub pending_exec: Option<String>,
+    /// Último icono activado y el tick del PIT en que se activó: los iconos se
+    /// abren con un clic, y el segundo clic de un doble clic no debe relanzar.
+    pub ultimo_icono: Option<(usize, u64)>,
 
     // Menú contextual de click derecho
     pub context_menu: ContextMenu,

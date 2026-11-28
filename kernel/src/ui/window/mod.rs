@@ -193,6 +193,7 @@ impl WindowManager {
             ],
             selected_icon: None,
             pending_exec: None,
+            ultimo_icono: None,
 
             context_menu: ContextMenu { visible: false, x: 0, y: 0, w: 180, h: 180 },
             start_menu_open: false,

@@ -350,6 +350,7 @@ const MEM_ACPI_NVS: u32 = 5;
 const MEM_FRAMEBUFFER: u32 = 7;
 const MEM_KERNEL: u32 = 8;
 const MEM_LOADER_DATA: u32 = 12;
+const MEM_MMIO: u32 = 6;
 
 const OWNER_FIRMWARE: u32 = 1;
 const OWNER_LOADER: u32 = 2;
@@ -979,18 +980,21 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                     let desc_ref = unsafe { &*desc };
                     let base = desc_ref.physical_start;
                     let len = desc_ref.num_pages * 4096;
+                    // Tipos de la especificación UEFI (EFI_MEMORY_TYPE). Hasta 2.0.0
+                    // esta tabla iba desplazada: runtime (5/6) pasaba por RAM libre,
+                    // ACPI NVS (10) por recuperable y MMIO (11) por ACPI NVS.
                     let portix_type = match desc_ref.mem_type {
-                        1 | 4 | 5 | 6 | 7 => MEM_USABLE,    // loader/boot/conventional
-                        2 => MEM_RESERVED,                   // ACPI reclaim -> treat as reserved for now
-                        10 => MEM_ACPI_RECLAIM,
-                        11 => MEM_ACPI_NVS,
-                        13 | 14 => MEM_RESERVED,             // runtime services
-                        17 => MEM_FRAMEBUFFER,
-                        _ => MEM_RESERVED,
+                        1 | 3 | 4 | 7 => MEM_USABLE,      // LoaderCode, BootServices*, Conventional: libres tras ExitBootServices
+                        2 => MEM_LOADER_DATA,             // LoaderData: núcleo, bootinfo, tablas de páginas, ROOTFS.PXR
+                        9 => MEM_ACPI_RECLAIM,            // ACPIReclaimMemory: tablas ACPI
+                        10 => MEM_ACPI_NVS,               // ACPIMemoryNVS: nunca reutilizable
+                        11 | 12 => MEM_MMIO,              // MemoryMappedIO / MemoryMappedIOPortSpace
+                        _ => MEM_RESERVED,                // 0, 5/6 runtime, 8 inutilizable, 13 PAL, 14 persistente...
                     };
 
-                    let mapped = if (base + len) <= 0x6000000 { MEM_USABLE_MAPPED } else { portix_type };
-                    let actual_type = if mapped == MEM_USABLE_MAPPED { MEM_USABLE_MAPPED } else { portix_type };
+                    // Sólo la RAM libre bajo la identidad inicial (96 MiB) es «mapeada»;
+                    // antes TODO lo que quedaba por debajo lo era, reservado incluido.
+                    let actual_type = if portix_type == MEM_USABLE && (base + len) <= 0x6000000 { MEM_USABLE_MAPPED } else { portix_type };
 
                     // Skip zero-length entries
                     if len == 0 { continue; }

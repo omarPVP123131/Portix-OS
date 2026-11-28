@@ -436,9 +436,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             format!("0.02 0.01 0.00 1/{} 10\n", active).into_bytes()
         }
         ProcFileType::Mounts => {
-            String::from(
-                "/dev/sda0 / fat32 rw,relatime 0 0\nproc /proc procfs rw,nosuid,nodev,noexec,relatime 0 0\ndevfs /dev devfs rw,nosuid,noexec,relatime 0 0\nramfs /tmp ramfs rw,nosuid,nodev,relatime 0 0\n"
-            ).into_bytes()
+            crate::drivers::storage::vfs::proc_mounts().into_bytes()
         }
         ProcFileType::Modules => {
             let mut out = String::new();

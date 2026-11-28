@@ -5612,6 +5612,7 @@ pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
             Some(nombre) => {
                 let es_bloque = nombre.starts_with("sda") || nombre.starts_with("loop") && nombre != "loop-control";
                 st.st_mode = if es_bloque { 0o060660 } else { 0o020666 };
+                identidad_devfs(&mut st, nombre);
                 Ok(st)
             }
             None => Err(-2),
@@ -5666,6 +5667,38 @@ fn sys_stat(path_ptr: usize, statbuf_ptr: usize) -> i32 {
     }
 }
 
+/// [2.1.0] Identidad (st_dev, st_ino, st_rdev) de los nodos de /dev con los números
+/// mayor/menor de Linux. Antes todos valían 0: la terminal y /dev/null eran el
+/// «mismo fichero» para fstat, y GNU grep, que trata `> /dev/null` como `-q`
+/// comparando dev+ino, no imprimía nada en la terminal (`grep x f` salía mudo).
+const DEVFS_ST_DEV: u64 = 5;
+fn identidad_devfs(st: &mut Stat, nombre: &str) {
+    let (mayor, menor): (u64, u64) = match nombre {
+        "null" | "udmabuf" => (1, 3),
+        "zero" => (1, 5),
+        "urandom" => (1, 9),
+        "tty" => (5, 0),
+        "ptmx" => (5, 2),
+        "pts" => (136, 0),
+        "kbd" => (13, 64),
+        "fb0" => (29, 0),
+        "sda0" => (8, 0),
+        "dsp" | "audio" => (14, 3),
+        "dri/card0" => (226, 0),
+        "loop-control" => (10, 237),
+        n if n.starts_with("loop") => (7, n[4..].parse().unwrap_or(0)),
+        _ => (1, 0),
+    };
+    st.st_dev = DEVFS_ST_DEV;
+    st.st_rdev = ((mayor & 0xfff) << 8) | (menor & 0xff) | ((menor & !0xff) << 12);
+    st.st_ino = match nombre {
+        "pts" => 100,
+        "dri/card0" => 101,
+        _ => crate::drivers::storage::vfs::DEVFS_ENTRIES
+            .iter().position(|e| *e == nombre).map(|i| i as u64 + 1).unwrap_or(99),
+    };
+}
+
 fn sys_fstat(fd: i32, statbuf_ptr: usize) -> i32 {
     if !verify_user_buffer(statbuf_ptr, core::mem::size_of::<Stat>()) {
         return -14;
@@ -5696,7 +5729,8 @@ fn fstat_interno(fd: i32) -> Result<Stat, i32> {
     let mut st = Stat::default();
     match &entry.fd_type {
         process::FdType::Stdin | process::FdType::Stdout | process::FdType::Stderr => {
-            st.st_mode = 0o020666;
+            st.st_mode = 0o020620;
+            identidad_devfs(&mut st, "pts");
         }
         process::FdType::FsFile(info) => {
             let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("");
@@ -5726,8 +5760,15 @@ fn fstat_interno(fd: i32) -> Result<Stat, i32> {
                 st.st_nlink = 1;
             }
         }
-        process::FdType::Device(_) => {
-            st.st_mode = 0o020666;
+        process::FdType::Device(info) => {
+            use process::DeviceType as D;
+            let nombre = match info.dev_type {
+                D::Kbd => "kbd", D::Fb => "fb0", D::Sda => "sda0", D::Null => "null",
+                D::Zero => "zero", D::Urandom => "urandom", D::Dsp => "dsp",
+                D::Drm => "dri/card0", D::Tty => "tty",
+            };
+            st.st_mode = if matches!(info.dev_type, D::Sda) { 0o060660 } else { 0o020666 };
+            identidad_devfs(&mut st, nombre);
         }
         process::FdType::PipeRead(_) | process::FdType::PipeWrite(_) => {
             st.st_mode = 0o010666;
@@ -11044,6 +11085,11 @@ fn sys_statx(dirfd: i32, path_ptr: usize, flags: i32, mask: u32, statxbuf_ptr: u
     sx.stx_gid = st.st_gid;
     sx.stx_mode = st.st_mode as u16;
     sx.stx_ino = st.st_ino;
+    // [2.1.0] dev/rdev: sin ellos la terminal y /dev/null eran indistinguibles.
+    sx.stx_dev_major = ((st.st_dev >> 8) & 0xfff) as u32;
+    sx.stx_dev_minor = ((st.st_dev & 0xff) | ((st.st_dev >> 12) & !0xff)) as u32;
+    sx.stx_rdev_major = ((st.st_rdev >> 8) & 0xfff) as u32;
+    sx.stx_rdev_minor = ((st.st_rdev & 0xff) | ((st.st_rdev >> 12) & !0xff)) as u32;
     sx.stx_size = st.st_size as u64;
     sx.stx_blocks = st.st_blocks as u64;
     sx.stx_atime.tv_sec = st.st_atime;

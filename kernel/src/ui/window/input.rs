@@ -670,6 +670,15 @@ impl WindowManager {
         for icon in self.icons {
             if mx >= icon.x && mx <= icon.x + icon.w && my >= icon.y && my <= icon.y + icon.h {
                 self.selected_icon = Some(icon.id);
+                // Doble clic = un solo lanzamiento (antes, dos bash o dos avisos).
+                let ahora = crate::time::pit::ticks() as u64;
+                let ventana = (crate::time::pit::PIT_HZ as u64) / 2; // 500 ms
+                if let Some((id, t)) = self.ultimo_icono {
+                    if id == icon.id && ahora.wrapping_sub(t) < ventana {
+                        return true;
+                    }
+                }
+                self.ultimo_icono = Some((icon.id, ahora));
                 if icon.id == ICONO_BASH {
                     // [TERM-R3] Bash real: el bucle principal abre el terminal Ring 3.
                     self.abrir_bash();

@@ -425,6 +425,61 @@ static VFS: Spinlock<VfsState> = Spinlock::new(VfsState::new());
 
 /// [T-001] Modo degradado: el arranque no encontró raíz ext2 (o no tenía
 /// /bin/init). No hay PID 1 ni rescate FAT; sólo la consola del núcleo.
+/// Dispositivo de origen de cada montaje (`/dev/ram0`, `/dev/sda3`...), para
+/// `/proc/mounts` y `df`. Lo fija quien monta; sin entrada se usa el tipo.
+static ORIGENES: Spinlock<Vec<(String, String)>> = Spinlock::new(Vec::new());
+
+pub fn fijar_origen(punto: &str, origen: &str) {
+    let mut g = ORIGENES.lock();
+    g.retain(|(p, _)| p != punto);
+    g.push((String::from(punto), String::from(origen)));
+}
+
+/// Dispositivo que sirve la raíz ext2: (id en el registro, LBA, sectores).
+static RAIZ_DISPOSITIVO: Spinlock<Option<(usize, u64, u64)>> = Spinlock::new(None);
+
+pub fn fijar_raiz_dispositivo(id: usize, lba: u64, sectores: u64) {
+    *RAIZ_DISPOSITIVO.lock() = Some((id, lba, sectores));
+}
+
+pub fn raiz_dispositivo() -> Option<(usize, u64, u64)> {
+    *RAIZ_DISPOSITIVO.lock()
+}
+
+pub fn origen_de(punto: &str) -> Option<String> {
+    ORIGENES.lock().iter().find(|(p, _)| p == punto).map(|(_, o)| o.clone())
+}
+
+/// Contenido real de `/proc/mounts` (formato de Linux: origen, punto, tipo,
+/// opciones, 0 0). Hasta 2.0.0 era un texto fijo que decía `/` en FAT32.
+pub fn proc_mounts() -> String {
+    let mut out = String::new();
+    let guard = VFS.lock();
+    let mut montajes: Vec<(String, &'static str)> = Vec::new();
+    for i in 0..guard.count {
+        let plen = guard.table[i].path_len;
+        if let Ok(p) = core::str::from_utf8(&guard.table[i].path[..plen]) {
+            let t = match guard.table[i].fs_type {
+                FsType::Fat32 => "vfat",
+                FsType::RamFs => "ramfs",
+                FsType::Ext2  => "ext2",
+            };
+            montajes.push((String::from(p), t));
+        }
+    }
+    drop(guard);
+    // La raíz primero, como en Linux.
+    montajes.sort_by_key(|(p, _)| if p == "/" { 0 } else { 1 });
+    for (p, t) in montajes {
+        let origen = origen_de(&p).unwrap_or_else(|| String::from(t));
+        let ro = if p == "/boot" { "ro" } else { "rw" };
+        out.push_str(&alloc::format!("{} {} {} {},relatime 0 0\n", origen, p, t, ro));
+    }
+    out.push_str("proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0\n");
+    out.push_str("devfs /dev devtmpfs rw,nosuid,relatime 0 0\n");
+    out
+}
+
 static MODO_DEGRADADO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 pub fn marcar_modo_degradado() { MODO_DEGRADADO.store(true, core::sync::atomic::Ordering::Relaxed); }
 pub fn en_modo_degradado() -> bool { MODO_DEGRADADO.load(core::sync::atomic::Ordering::Relaxed) }

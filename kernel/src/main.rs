@@ -477,7 +477,7 @@ unsafe {
         }
 
         serial::write_str("[FS] dev0_kind=");
-        serial::write_usize(match dev0_kind { Some(DriveType::Ata) => 1, Some(DriveType::Atapi) => 2, None => 0 });
+        serial::write_usize(match dev0_kind { Some(DriveType::Ata) => 1, Some(DriveType::Atapi) => 2, Some(DriveType::RamDisk) => 3, None => 0 });
         serial::write_str("\n");
         if let Some(DriveType::Ata) = dev0_kind {
             serial::write_str("[FS] Attempting FAT32 mount...\n");
@@ -516,7 +516,30 @@ unsafe {
         // Buscar ext2 en cualquier disco ATA registrado. En arranque desde CD,
         // device 0 puede ser ATAPI y el disco instalado quedar en Primary1.
         let mut root_ext2_mounted = false;
+        // Arranque desde ISO: el cargador dejó la raíz ext2 en RAM (módulo
+        // MODULE_ROOTFS). Tiene prioridad sobre cualquier disco: es el sistema
+        // con el que se arrancó.
+        if let Some(rd) = crate::drivers::storage::ramdisk::registrar_desde_bootinfo() {
+            let n = registry::with_device(rd, |d| d.map(|d| d.total_sectors()).unwrap_or(0));
+            match crate::fs::ext2::Ext2::montar_en(rd, 0, n) {
+                Ok(fs) => {
+                    let caja: alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros> = alloc::boxed::Box::new(fs);
+                    if crate::drivers::storage::vfs::montar_generico("/", crate::drivers::storage::vfs::FsType::Ext2, caja) {
+                        serial::write_str("[EXT2] montado en / (raiz): ramdisk de la ISO device=");
+                        serial::write_usize(rd);
+                        serial::write_str("\n");
+                        root_ext2_mounted = true;
+                    }
+                }
+                Err(m) => {
+                    serial::write_str("[EXT2] ramdisk de la ISO no montado: ");
+                    serial::write_str(m);
+                    serial::write_str("\n");
+                }
+            }
+        }
         for ext2_device_id in 0..registry::device_count() {
+            if root_ext2_mounted { break; }
             let kind = registry::with_device(ext2_device_id, |d| d.map(|d| d.device_info().kind));
             if kind != Some(DriveType::Ata) { continue; }
             let Some((lba, n)) = crate::fs::ext2::hallar_particion_en(ext2_device_id) else { continue; };

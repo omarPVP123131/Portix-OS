@@ -1613,7 +1613,7 @@ pub fn cmd_diskpart(t: &mut Terminal) {
                 DriveId::Secondary0 => b"ATA1-Master ",
                 DriveId::Secondary1 => b"ATA1-Slave  ",
             };
-            let tipo: &[u8]  = if info.kind == DriveType::Atapi { b"ATAPI" } else { b"ATA  " };
+            let tipo: &[u8]  = match info.kind { DriveType::Atapi => b"ATAPI", DriveType::RamDisk => b"RAM  ", DriveType::Ata => b"ATA  " };
             let modo: &[u8]  = if info.lba48 { b"LBA48" } else { b"LBA28" };
 
             let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
@@ -1644,7 +1644,7 @@ pub fn cmd_diskpart(t: &mut Terminal) {
         for i in 0..reg_count {
             let info = registry::with_device(i, |d| d.map(|d| d.device_info()));
             if let Some(info) = info {
-                let kind_s: &[u8] = if info.kind == DriveType::Atapi { b"ATAPI" } else { b"ATA  " };
+                let kind_s: &[u8] = match info.kind { DriveType::Atapi => b"ATAPI", DriveType::RamDisk => b"RAM  ", DriveType::Ata => b"ATA  " };
                 let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
                 append_str(&mut buf, &mut pos, b"  ");
                 append_u32(&mut buf, &mut pos, i as u32);
@@ -1963,6 +1963,11 @@ pub fn cmd_mkfs(t: &mut Terminal, args: &[u8]) {
         let info = drive.device_info();
         if info.kind == DriveType::Atapi {
             t.write_line("  Error: no se puede formatear un CD-ROM (ATAPI).", LineColor::Error);
+            t.write_line("  Especifica un device ATA valido (ej: 'mkfs 1').", LineColor::Normal);
+            return;
+        }
+        if info.kind == DriveType::RamDisk {
+            t.write_line("  Error: ese device es la raiz en RAM de la ISO (sistema en uso).", LineColor::Error);
             t.write_line("  Especifica un device ATA valido (ej: 'mkfs 1').", LineColor::Normal);
             return;
         }

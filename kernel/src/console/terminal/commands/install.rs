@@ -147,6 +147,9 @@ fn find_hdd_target(requested: Option<usize>) -> Result<usize, &'static str> {
             if dev.device_info().kind == DriveType::Atapi {
                 return Err("El dispositivo es un CD-ROM (ATAPI). El destino debe ser ATA.");
             }
+            if dev.device_info().kind == DriveType::RamDisk {
+                return Err("El dispositivo es la raiz en RAM de la ISO. El destino debe ser ATA.");
+            }
             if dev.total_sectors() < 8192 {
                 return Err("El dispositivo tiene menos de 4 MiB de capacidad.");
             }
@@ -162,7 +165,7 @@ fn find_hdd_target(requested: Option<usize>) -> Result<usize, &'static str> {
     for id in 0..count {
         let valid = registry::with_device(id, |d| {
             match d {
-                Some(dev) if dev.device_info().kind != DriveType::Atapi && dev.total_sectors() > 8192 => true,
+                Some(dev) if dev.device_info().kind == DriveType::Ata && dev.total_sectors() > 8192 => true,
                 _ => false,
             }
         });
@@ -178,7 +181,11 @@ fn show_devices(t: &mut Terminal) {
     for i in 0..count {
         let info = registry::with_device(i, |d| d.map(|d| d.device_info()));
         if let Some(info) = info {
-            let kind_s = if info.kind == DriveType::Atapi { b"CD-ROM " } else { b"DISCO  " };
+            let kind_s: &[u8; 7] = match info.kind {
+                DriveType::Atapi => b"CD-ROM ",
+                DriveType::RamDisk => b"RAM    ",
+                DriveType::Ata => b"DISCO  ",
+            };
             let mut buf = [0u8; TERM_COLS];
             let mut pos = 0;
             append_str(&mut buf, &mut pos, b"    ");

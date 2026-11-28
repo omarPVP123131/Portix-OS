@@ -77,6 +77,10 @@ pub const FW_TABLE_EFI_RUNTIME_SERVICES: u32 = 4;
 pub const FW_TABLE_MP_TABLE: u32 = 5;
 pub const FW_TABLE_DEVICE_TREE: u32 = 6;
 
+/// Módulo cargado por el cargador (tabla en `modules_offset`).
+/// `MODULE_ROOTFS`: blob PXRDISK1 con la raíz ext2 (arranque desde ISO).
+pub const MODULE_ROOTFS: u32 = 1;
+
 static BOOTINFO_PTR: AtomicUsize = AtomicUsize::new(0);
 
 #[repr(C, align(16))]
@@ -254,6 +258,35 @@ pub fn firmware_tables(info: &PortixBootInfo) -> &'static [FirmwareTableEntry] {
             (info as *const _ as usize + info.firmware_tables_offset as usize)
                 as *const FirmwareTableEntry,
             info.firmware_tables_count as usize,
+        )
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct BootModule {
+    pub base: u64,
+    pub length: u64,
+    pub kind: u32,
+    pub flags: u32,
+    pub reserved: u64,
+}
+
+/// Módulos que entregó el cargador (vacío si no declaró ninguno).
+pub fn modules(info: &PortixBootInfo) -> &'static [BootModule] {
+    if info.flags & FLAG_MODULES_PRESENT == 0 || info.modules_offset == 0 || info.modules_count == 0 {
+        return &[];
+    }
+    let end_offset = (info.modules_offset as usize)
+        .checked_add(info.modules_count as usize * size_of::<BootModule>())
+        .unwrap_or(usize::MAX);
+    if end_offset > info.total_size as usize {
+        return &[];
+    }
+    unsafe {
+        core::slice::from_raw_parts(
+            (info as *const _ as usize + info.modules_offset as usize) as *const BootModule,
+            info.modules_count as usize,
         )
     }
 }

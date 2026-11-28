@@ -6,6 +6,7 @@ pub mod file_handle;
 pub mod iso9660;
 pub mod mkfs;
 pub mod ramfs;
+pub mod ramdisk;
 pub mod registry;
 pub mod traits;
 pub mod vfs;

@@ -112,6 +112,24 @@ pub fn init() -> usize {
             }
         }
     }
+    // Los módulos del cargador (raíz ext2 en RAM al arrancar desde ISO) viven
+    // en RAM que el firmware declara utilizable: no pueden entregarse.
+    if let Some(boot) = crate::bootinfo::get() {
+        for m in crate::bootinfo::modules(boot) {
+            let ini = (m.base as usize) & !(PAGE_SIZE - 1);
+            let fin = (m.base as usize).saturating_add(m.length as usize);
+            let mut p = ini.max(MARCOS_BASE);
+            while p < fin.min(MARCOS_LIMITE) {
+                let i = indice(p);
+                if e.existe[i / 64] & (1u64 << (i % 64)) != 0 {
+                    e.libre[i / 64] &= !(1u64 << (i % 64));
+                    e.existe[i / 64] &= !(1u64 << (i % 64));
+                    registrados -= 1;
+                }
+                p += PAGE_SIZE;
+            }
+        }
+    }
     e.total = registrados;
     e.libres = registrados;
     e.iniciado = true;

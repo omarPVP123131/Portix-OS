@@ -126,6 +126,8 @@ pub enum DriveId {
 pub enum DriveType {
     Ata,
     Atapi,
+    /// Raíz ext2 en RAM que entrega el cargador al arrancar desde ISO.
+    RamDisk,
 }
 
 #[derive(Clone, Copy)]
@@ -867,7 +869,7 @@ pub fn log_drives(bus: &AtaBus) {
             DriveId::Secondary0 => "sec/master",
             DriveId::Secondary1 => "sec/slave ",
         };
-        let kind_s = if info.kind == DriveType::Atapi { "ATAPI" } else { "ATA  " };
+        let kind_s = match info.kind { DriveType::Atapi => "ATAPI", DriveType::RamDisk => "RAM  ", DriveType::Ata => "ATA  " };
         let lba_s  = if info.lba48 { "LBA48" } else { "LBA28" };
 
         let mut tmp = [0u8; 20];

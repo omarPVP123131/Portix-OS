@@ -226,7 +226,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             println!("  -v, --version   Mostrar la version del programa.");
             return 0;
         } else if arg == "-v" || arg == "--version" {
-            println!("Portix make 2.0.0 (100% Rust) - compatible con el subconjunto basico de la sintaxis de GNU Make");
+            println!("Portix make 2.1.0 (100% Rust) - compatible con el subconjunto basico de la sintaxis de GNU Make");
             println!("reglas, prerequisitos por mtime, variables $(X) $@ $< $^, -f -C -n -B; recetas via /bin/sh -c");
             println!("Copyright (C) 2026 Free Software Foundation / Portix Project");
             println!("Este es software libre; consulte el codigo fuente para condiciones de copia.");

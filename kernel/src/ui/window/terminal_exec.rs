@@ -677,7 +677,7 @@ impl WindowManager {
                 for l in sum.split('\n') {
                     lines.push(String::from(l));
                 }
-                lines.push(String::from("[STATUS] Portix OS v2.0.0 'Chronos' experimental; soporte sujeto a pruebas"));
+                lines.push(String::from("[STATUS] Portix OS v2.1.0 'Chronos' experimental; soporte sujeto a pruebas"));
                 lines.push(String::from("[PORTIX-COSMOS-MASTER-NO-IMPL] Portix OS se Consagra como la Alternativa Superior Definitiva"));
             }
             "abtest" | "ab_test" => {

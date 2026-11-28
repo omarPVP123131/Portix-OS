@@ -211,7 +211,7 @@ impl Terminal {
             b"neofetch" | b"fetch"
                 => self.cmd_neofetch(hw, pci),
             b"uname"
-                => self.write_line("  PORTIX 2.0.0 x86_64 bare-metal #1", LineColor::Normal),
+                => self.write_line("  PORTIX 2.1.0 x86_64 bare-metal #1", LineColor::Normal),
             b"whoami"
                 => self.write_line("  root", LineColor::Success),
             b"hostname"

@@ -85,7 +85,7 @@ impl WindowManager {
 
         // Línea sutil de horizonte digital y marcadores de silicio
         draw_h_line(c, 0, 520, 1024, rgb(24, 38, 60));
-        draw_text(c, "PORTIX OS v2.0.0  «CHRONOS»", 160, 642, rgb(56, 189, 248));
+        draw_text(c, "PORTIX OS v2.1.0  «CHRONOS»", 160, 642, rgb(56, 189, 248));
         draw_text(c, "Kernel hibrido Rust no_std | Estado experimental | Sin certificacion LTS", 160, 662, rgb(148, 163, 184));
         draw_text(c, "El soporte se define por pruebas; los modulos historicos no son garantias", 160, 680, rgb(71, 85, 105));
     }
@@ -431,12 +431,12 @@ impl WindowManager {
         draw_box(c, cx + 4, in_y, cw - 8, 24, rgb(11, 16, 27));
         draw_outline(c, cx + 4, in_y, cw - 8, 24, 1, rgb(30, 41, 59));
 
-        // Prompt Starship: portix > ~/vfs > v2.0.0 >
+        // Prompt Starship: portix > ~/vfs > v2.1.0 >
         let p_host = "portix";
         let p_arrow1 = " > ";
         let p_cwd = if self.term_cwd == "/home/user" { "~" } else { &self.term_cwd };
         let p_arrow2 = " > ";
-        let p_ver = "v2.0.0";
+        let p_ver = "v2.1.0";
         let p_prompt = " > ";
 
         let mut px = cx + 10;
@@ -836,7 +836,7 @@ impl WindowManager {
             0 => { // Estado verificable de la versión experimental.
                 draw_rounded(c, cx + 8, content_y, cw - 16, 44, 4, rgb(20, 30, 48));
                 draw_outline(c, cx + 8, content_y, cw - 16, 44, 1, rgb(56, 189, 248));
-                draw_text(c, "PORTIX OS v2.0.0 'CHRONOS'", cx + 16, content_y + 8, rgb(56, 189, 248));
+                draw_text(c, "PORTIX OS v2.1.0 'CHRONOS'", cx + 16, content_y + 8, rgb(56, 189, 248));
                 draw_text(c, "Experimental | ABI Linux parcial | Ring 3", cx + 16, content_y + 24, rgb(226, 232, 240));
 
                 let actions = [

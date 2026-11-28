@@ -733,7 +733,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     }
 
     if show_version {
-        println!("Portix-DOOM v2.0.0 (Classic 3D Engine for Portix OS)");
+        println!("Portix-DOOM v2.1.0 (Classic 3D Engine for Portix OS)");
         println!("Built 100% in Rust no_std • Raycasting BSP • 35 FPS Real-Time");
         return 0;
     }

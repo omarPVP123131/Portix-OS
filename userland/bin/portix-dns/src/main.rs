@@ -66,7 +66,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8, _envp: *const *const
     }
 
     if show_version {
-        println!("portix-dns v2.0.0 (Portix Sovereign Caching DNS Resolver)");
+        println!("portix-dns v2.1.0 (Portix Sovereign Caching DNS Resolver)");
         println!("Resolvedor recursivo y servidor de nombres RFC 1035 nativo en 100% Rust");
         return 0;
     }
@@ -83,7 +83,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8, _envp: *const *const
     }
 
     println!("======================================================================");
-    println!("             PORTIX OS CACHING DNS RESOLVER v2.0.0                    ");
+    println!("             PORTIX OS CACHING DNS RESOLVER v2.1.0                    ");
     println!("      Protocolo Binario RFC 1035 - Cache LRU - Soporte IPv4/IPv6      ");
     println!("======================================================================");
     println!();

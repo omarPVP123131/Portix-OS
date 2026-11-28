@@ -52,7 +52,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
     }
 
     if show_version {
-        println!("portix-wifi 2.0.0 (Portix OS 802.11 Wi-Fi & WPA2/WPA3 Manager)");
+        println!("portix-wifi 2.1.0 (Portix OS 802.11 Wi-Fi & WPA2/WPA3 Manager)");
         return 0;
     }
 

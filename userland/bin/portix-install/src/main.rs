@@ -29,7 +29,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     }
 
     if show_version {
-        println!("portix-install v2.0.0 (Portix OS Guided System Installer)");
+        println!("portix-install v2.1.0 (Portix OS Guided System Installer)");
         println!("Instalador oficial de Portix OS para discos físicos, VirtualBox y VMware");
         return 0;
     }

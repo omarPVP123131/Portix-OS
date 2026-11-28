@@ -332,7 +332,7 @@ fn list_dependencies(bin_path: &str) -> i32 {
 // ── Verificación de Relocaciones y Símbolos ───────────────────────────────────
 
 fn verify_binary(bin_path: &str) -> i32 {
-    println!("=== Enlazador Dinámico Portix (ld-portix.so v2.0.0) ===");
+    println!("=== Enlazador Dinámico Portix (ld-portix.so v2.1.0) ===");
     println!("Analizando y resolviendo símbolos dinámicos para: {}", bin_path);
 
     let buf = match read_binary_file(bin_path) {
@@ -451,7 +451,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
     match arg1.as_deref() {
         Some("-v") | Some("--version") => {
-            println!("ld-portix (Portix Dynamic Linker / Loader) 2.0.0");
+            println!("ld-portix (Portix Dynamic Linker / Loader) 2.1.0");
             println!("Soporte ELF64 ABI System V x86_64 (Linux ABI compatible)");
             0
         }

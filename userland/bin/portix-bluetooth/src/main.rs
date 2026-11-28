@@ -52,7 +52,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8) -> isize {
     }
 
     if show_version {
-        println!("portix-bluetooth 2.0.0 (Portix OS Bluetooth HCI & A2DP Stack)");
+        println!("portix-bluetooth 2.1.0 (Portix OS Bluetooth HCI & A2DP Stack)");
         return 0;
     }
 

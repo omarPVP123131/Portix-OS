@@ -118,6 +118,9 @@ BOOT_PART_MB      = 33                                   # [CICLO 51 / L3c] FAT3
 BOOT_PART_IMG     = IMAGENES_TRABAJO / "portix-boot-part.img"
 EXT2_PART_MB      = 2048                                 # [CICLO 51 / L3] RAIZ ext2 real (rootfs completo); 384 desde b187: gcc+tcc+musl-dev+25 .deb no cabian en 256 (ENOSPC en coreutils); 1024 desde b191: OpenJDK 21 (199 MB) + python3 + gcc no cabian en 384 (ENOSPC al descargar el .deb de 42 MB); 2048 desde b204: rustc 1.85 (639 MB instalados) no cabia en 1024 junto a gcc+python3+java
 EXT2_PART_IMG     = IMAGENES_TRABAJO / "portix-ext2-part.img"
+# [ISO-RAIZ] Raiz ext2 empaquetada (PXRDISK1) que las ISO llevan para arrancar
+# con el sistema completo (bash, nano...) sin disco: ver _empaquetar_raiz_ram.
+ROOTFS_PXR        = IMAGENES_TRABAJO / "rootfs.pxr"
 EXT2_STAGING      = BUILD / "rootfs-ext2"                # arbol exportado de la FAT para `mke2fs -d`
 HELLO_ELF         = BUILD / "hello.elf"
 # El userland reemplaza hello.elf después de compilar el kernel. El fallback
@@ -261,6 +264,10 @@ def _make_boot_cd_img():
     desde CD via INT 13h/42h con LDA = BIT_BOOT_LBA + KERNEL_LBA/4,
     ya que los datos del kernel están en sectores CD consecutivos tras la
     boot image.
+
+    [ISO-RAIZ] Tras el kernel, alineado a sector de CD (4 sectores de 512),
+    va el blob PXRDISK1 con la raiz ext2: stage2 (`load_ramdisk_cd`) lo lee
+    justo a continuacion del kernel y lo entrega al nucleo como modulo.
     """
     if not DISK_IMG.exists():
         log("[ERROR] portix.img no existe, no se puede crear boot_cd.img")
@@ -268,9 +275,130 @@ def _make_boot_cd_img():
     ks = sectors_of(KERNELBIN)
     total_sectors = KERNEL_LBA_START + ks
     total_bytes = total_sectors * 512
-    with open(DISK_IMG, "rb") as _f: raw = _f.read(total_bytes)
-    log(f"  Boot CD img: {len(raw)}B ({total_sectors} sectores, LBA 0-{total_sectors-1})")
+    with open(DISK_IMG, "rb") as _f: raw = bytearray(_f.read(total_bytes))
+    if ROOTFS_PXR.exists():
+        # El kernel se lee en sectores de CD de 2048 B: el blob empieza en el
+        # siguiente sector de CD completo tras el kernel.
+        alineado = (KERNEL_LBA_START + (ks + 3) // 4 * 4) * 512
+        raw.extend(b"\0" * (alineado - len(raw)))
+        raw.extend(ROOTFS_PXR.read_bytes())
+        log(f"  Boot CD img: raiz ext2 PXRDISK1 en el byte {alineado} ({human(ROOTFS_PXR)})")
+    log(f"  Boot CD img: {len(raw)}B (kernel en LBA {KERNEL_LBA_START}-{total_sectors-1})")
     return bytes(raw), total_sectors
+
+
+def _tramos_con_datos(f, tam):
+    """Tramos [ini, fin) del fichero que no son huecos (SEEK_DATA/SEEK_HOLE)."""
+    fd = f.fileno()
+    if not hasattr(os, "SEEK_DATA"):
+        return [(0, tam)]
+    tramos, pos = [], 0
+    try:
+        while pos < tam:
+            try:
+                ini = os.lseek(fd, pos, os.SEEK_DATA)
+            except OSError:
+                break                       # ENXIO: no quedan datos
+            fin = os.lseek(fd, ini, os.SEEK_HOLE)
+            tramos.append((ini, min(fin, tam)))
+            pos = fin
+    except OSError:
+        return [(0, tam)]
+    return tramos
+
+
+def _empaquetar_raiz_ram():
+    """[ISO-RAIZ] Empaqueta la raiz ext2 final (con bash/nano) para las ISO.
+
+    Al arrancar desde CD no hay disco con la raiz: sin esto la ISO arrancaba
+    en MODO DEGRADADO, sin /bin/init ni bash. El cargador (stage2 o UEFI) deja
+    este blob en RAM y el nucleo lo monta como raiz (drivers/storage/ramdisk.rs).
+
+    Formato PXRDISK1: cabecera de 4 KiB, indice u32 de los bloques de 4 KiB que
+    no son todo ceros y, a continuacion, esos bloques. La raiz de 2 GiB ocupa
+    asi lo que tiene escrito (~40 MiB) y el resto se lee como ceros.
+    """
+    if not EXT2_PART_IMG.exists():
+        log("[WARN]  sin particion ext2: las ISO arrancaran sin raiz (modo degradado)")
+        ROOTFS_PXR.unlink(missing_ok=True)
+        return None
+    BS = 4096
+    cero = bytes(BS)
+    tam = EXT2_PART_IMG.stat().st_size
+    logicos = tam // BS
+    indice, bloques = [], []
+    with open(EXT2_PART_IMG, "rb") as f:
+        for ini, fin in _tramos_con_datos(f, tam):
+            b0, b1 = ini // BS, min((fin + BS - 1) // BS, logicos)
+            f.seek(b0 * BS)
+            for b in range(b0, b1):
+                blk = f.read(BS)
+                if len(blk) == BS and blk != cero:
+                    indice.append(b)
+                    bloques.append(blk)
+    n = len(indice)
+    datos = (BS + 4 * n + BS - 1) // BS * BS
+    total = datos + n * BS
+    cab = bytearray(BS)
+    cab[0:8] = b"PXRDISK1"
+    struct.pack_into("<IIQQQII", cab, 8, 1, BS, logicos, n, total, datos, sum(indice) & 0xFFFFFFFF)
+    with open(ROOTFS_PXR, "wb") as g:
+        g.write(cab)
+        g.write(struct.pack(f"<{n}I", *indice))
+        g.write(b"\0" * (datos - BS - 4 * n))
+        for blk in bloques:
+            g.write(blk)
+    assert ROOTFS_PXR.stat().st_size == total
+    log(f"[OK]    rootfs.pxr — raiz ext2 para las ISO: {tam // 1048576} MiB logicos, "
+        f"{n} bloques con datos ({human(ROOTFS_PXR)})")
+    return ROOTFS_PXR
+
+
+def _comprobar_contiguo_fat32(img, directorio, nombre83):
+    """[ISO-RAIZ] El cargador UEFI lee KERNEL.BIN y ROOTFS.PXR como un tramo
+    contiguo desde su primer cluster: se verifica la cadena FAT de verdad."""
+    with open(img, "rb") as f:
+        vbr = f.read(512)
+        bps = struct.unpack_from("<H", vbr, 11)[0]
+        spc = vbr[13]
+        rsv = struct.unpack_from("<H", vbr, 14)[0]
+        nfats = vbr[16]
+        spf = struct.unpack_from("<I", vbr, 36)[0]
+        root = struct.unpack_from("<I", vbr, 44)[0]
+        f.seek(rsv * bps)
+        fat = f.read(spf * bps)
+        datos = (rsv + nfats * spf) * bps
+        csize = spc * bps
+
+        def cadena(c):
+            out = []
+            while 2 <= c < 0x0FFFFFF8 and len(out) < 1 << 22:
+                out.append(c)
+                c = struct.unpack_from("<I", fat, c * 4)[0] & 0x0FFFFFFF
+            return out
+
+        def buscar(dir_cl, n83):
+            for c in cadena(dir_cl):
+                f.seek(datos + (c - 2) * csize)
+                buf = f.read(csize)
+                for i in range(0, csize, 32):
+                    if buf[i] == 0:
+                        return None
+                    if buf[i] == 0xE5 or buf[i + 11] == 0x0F:
+                        continue
+                    if buf[i:i + 11] == n83:
+                        cl = struct.unpack_from("<H", buf, i + 20)[0] << 16 | struct.unpack_from("<H", buf, i + 26)[0]
+                        return cl, struct.unpack_from("<I", buf, i + 28)[0]
+            return None
+
+        d = buscar(root, directorio)
+        e = buscar(d[0], nombre83) if d else None
+        if not e:
+            raise RuntimeError(f"{nombre83!r} no encontrado en el ESP {img}")
+        cl, tam = e
+        cs = cadena(cl)
+        if len(cs) * csize < tam or any(b != a + 1 for a, b in zip(cs, cs[1:])):
+            raise RuntimeError(f"{nombre83.decode()} no es contiguo en {img}: el cargador UEFI no podria leerlo")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -451,16 +579,22 @@ def _fat_copy(fs, src, dst):
     with fs.openbin(dst, "w") as f: f.write(data)
     log(f"  FAT copy {src.name} -> {dst}  ({len(data)} bytes)")
 
-def _build_esp_fat32(out_img):
+def _build_esp_fat32(out_img, raiz_ram=None):
+    """ESP FAT32 con BOOTX64.EFI y el kernel. Con `raiz_ram` (solo las ISO)
+    lleva tambien \\PORTIX\\ROOTFS.PXR, la raiz ext2 que carga el cargador UEFI."""
     PyFat, PyFatFS = _check_pyfatfs()
     _restaurar_fecha = _fat_fecha_fija()  # [T-010] fecha FAT constante
-    size_bytes = ESP_SIZE_MB * 1024 * 1024
+    size_mb = ESP_SIZE_MB
+    if raiz_ram is not None:
+        necesario = KERNELBIN.stat().st_size + EFIBIN.stat().st_size + raiz_ram.stat().st_size
+        size_mb = max(ESP_SIZE_MB, math.ceil(necesario / 1048576) + 16)
+    size_bytes = size_mb * 1024 * 1024
     with open(out_img, "wb") as f: f.truncate(size_bytes)
     fat = PyFat()
     fat.mkfs(str(out_img), fat_type=PyFat.FAT_TYPE_FAT32, size=size_bytes, label="EFI",
              volume_id=_volumen_id_estable("EFI"))
     fat.close()
-    log(f"  FAT32 formateada (label=EFI, {ESP_SIZE_MB} MB)")
+    log(f"  FAT32 formateada (label=EFI, {size_mb} MB)")
     fs = PyFatFS(str(out_img), encoding="utf-8")
     try:
         _fat_mkdir(fs, "/EFI")
@@ -472,9 +606,15 @@ def _build_esp_fat32(out_img):
             _fat_copy(fs, HELLO_ELF, f"/PORTIX{dst}")
         with fs.open("/startup.nsh", "wb") as f:
             f.write(b"\\EFI\\BOOT\\BOOTX64.EFI\r\n")
+        if raiz_ram is not None:
+            _fat_copy(fs, raiz_ram, "/PORTIX/ROOTFS.PXR")
     finally:
         fs.close()
         _restaurar_fecha()  # [T-010] devuelve DosDateTime a la libreria original
+    _comprobar_contiguo_fat32(out_img, b"PORTIX     ", b"KERNEL  BIN")
+    if raiz_ram is not None:
+        _comprobar_contiguo_fat32(out_img, b"PORTIX     ", b"ROOTFS  PXR")
+        log("  ESP: KERNEL.BIN y ROOTFS.PXR contiguos (verificado en la FAT)")
 
 # ─────────────────────────────────────────────────────────────────────────────
 # GPT wrapper
@@ -2565,7 +2705,7 @@ def _try_xorriso_dual():
     bc.write_bytes(ib)
 
     esp_tmp = IMAGENES_TRABAJO / "portix-iso-dual-esp.img"
-    _build_esp_fat32(esp_tmp)
+    _build_esp_fat32(esp_tmp, raiz_ram=_raiz_iso())
     efi_in_tree = tree / "efi.img"
     shutil.copy2(esp_tmp, efi_in_tree)
 
@@ -2634,7 +2774,7 @@ def _try_genisoimage_dual():
     ib, boot_sectors = _make_boot_cd_img()
     bc.write_bytes(ib)
     esp_tmp = IMAGENES_TRABAJO / "portix-iso-dual-esp.img"
-    _build_esp_fat32(esp_tmp)
+    _build_esp_fat32(esp_tmp, raiz_ram=_raiz_iso())
     efi_in_tree = tree / "efi.img"
     shutil.copy2(esp_tmp, efi_in_tree)
     ok = run_safe([t,
@@ -2663,7 +2803,7 @@ def _try_xorriso_efi_only():
     if not EFIBIN.exists(): return False
     log("  [ISO-EFI] xorriso EFI-only ISO...")
     esp_tmp = IMAGENES_TRABAJO / "portix-iso-esp.img"
-    _build_esp_fat32(esp_tmp)
+    _build_esp_fat32(esp_tmp, raiz_ram=_raiz_iso())
     tree = IMAGENES_TRABAJO / "_isotree_efi"
     if tree.exists(): shutil.rmtree(tree)
     tree.mkdir(parents=True, exist_ok=True)
@@ -2688,9 +2828,14 @@ def _iso_fallback(out, label):
     log(f"[OK]    {out.name} — {human(out)} (disco raw, sin xorriso)")
     log(f"        AVISO: NO es CD-ROM. VBox: adjuntar como DISCO DURO IDE.")
 
+def _raiz_iso():
+    return ROOTFS_PXR if ROOTFS_PXR.exists() else None
+
 def create_all_isos():
     global _ISO_MODE
     step("CREANDO ISO DUAL BIOS+UEFI")
+    # [ISO-RAIZ] La ISO arranca con la misma raiz ext2 que portix.img.
+    _empaquetar_raiz_ram()
     made_dual = (
         _try_xorriso_dual() or
         _try_genisoimage_dual()
@@ -2706,6 +2851,7 @@ def create_all_isos():
 
     if not _try_xorriso_efi_only():
         log("[INFO]  portix-uefi.iso no generada (sin xorriso o sin EFI loader)")
+    ROOTFS_PXR.unlink(missing_ok=True)
 
 def create_vdi():
     step("CREANDO VDI")

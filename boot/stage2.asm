@@ -118,7 +118,20 @@ BOOTINFO_RANGES_COUNT    equ 7
 BOOTINFO_FW_OFFSET       equ 0x1A00
 BOOTINFO_FW_ENTRY_SIZE   equ 24
 BOOTINFO_FW_COUNT        equ 0
-BOOTINFO_TOTAL_SIZE      equ 0x1A00
+; [ISO-RAIZ] Tabla de módulos (una entrada de 32 bytes: base, longitud, tipo,
+; flags, reservado). Mismo tamaño total que el cargador UEFI (0x1B00).
+BOOTINFO_MOD_OFFSET      equ 0x1A80
+BOOTINFO_MOD_ENTRY_SIZE  equ 32
+BOOTINFO_TOTAL_SIZE      equ 0x1B00
+MODULE_ROOTFS            equ 1
+BI_FLAG_MODULES          equ 0x00000100
+
+; [ISO-RAIZ] Raíz ext2 empaquetada (blob PXRDISK1) que sigue al núcleo dentro
+; de boot_cd.img. Se copia aquí: tras el back buffer del núcleo (0x5000000 +
+; 3 MiB) y dentro del mapa físico directo de 1 GiB. El núcleo lo recibe como
+; módulo MODULE_ROOTFS en el bootinfo y lo excluye del asignador de marcos.
+RAMDISK_PHYS             equ 0x06000000
+RAMDISK_MAX              equ 0x30000000
 
 BOOT_MAGIC_LO equ 0x424F4F54
 BOOT_MAGIC_HI equ 0x50525458
@@ -237,6 +250,7 @@ start2:
     jmp  error_disk
 
 .kernel_loaded:
+    call load_ramdisk_cd
     mov  al, 'B'
     call print_char
     mov  si, msg_kernel_ok
@@ -1237,8 +1251,108 @@ do_cdrom_load:
     jmp   .block
 
 .ok:
+    mov  byte [kernel_from_cd], 1
     popa
     clc
+    ret
+
+; ══════════════════════════════════════════════════════════════════════════════
+; load_ramdisk_cd — [ISO-RAIZ]
+;
+; Si el núcleo se leyó del CD, `cdap_lba_lo` apunta al sector justo después de
+; él: ahí build.py deja el blob PXRDISK1 con la raíz ext2. Se lee con la misma
+; INT 13h/42h que el núcleo (vale para IDE, SATA/AHCI o lo que emule el BIOS)
+; y se copia a RAMDISK_PHYS por el mismo puente a modo plano de 32 bits.
+; Sin blob (o con error) `rd_size` queda a 0 y no se declara ningún módulo.
+; ══════════════════════════════════════════════════════════════════════════════
+load_ramdisk_cd:
+    pusha
+    mov  dword [rd_size], 0
+    cmp  byte [kernel_from_cd], 1
+    jne  .fin
+
+    ; Cabecera: un sector de 2048 bytes en 0x50000.
+    mov  word [cdap_count],   1
+    mov  word [cdap_offset],  0x0000
+    mov  word [cdap_segment], 0x5000
+    mov  si, cdap
+    mov  ah, 0x42
+    mov  dl, [boot_drive]
+    int  0x13
+    jc   .fin
+
+    push es
+    mov  ax, 0x5000
+    mov  es, ax
+    cmp  dword [es:0], 'PXRD'
+    jne  .no_blob
+    cmp  dword [es:4], 'ISK1'
+    jne  .no_blob
+    cmp  dword [es:36], 0          ; tamaño total < 4 GiB
+    jne  .no_blob
+    mov  eax, [es:32]
+    pop  es
+    cmp  eax, 8192
+    jb   .fin
+    cmp  eax, RAMDISK_MAX
+    ja   .fin
+    mov  [rd_total], eax
+    add  eax, 2047
+    shr  eax, 11
+    mov  [rd_remain], eax
+
+    mov  si, msg_rd_load
+    call print
+
+    mov  dword [copy_dst], RAMDISK_PHYS
+.bloque:
+    call copy_cd_bounce            ; copia cdap_count sectores de 0x50000
+    movzx eax, word [cdap_count]
+    add  [cdap_lba_lo], eax
+    sub  [rd_remain], eax
+    jz   .hecho
+    ; Un punto cada 64 lecturas (4 MiB).
+    inc  word [rd_lecturas]
+    test word [rd_lecturas], 63
+    jnz  .sin_punto
+    mov  al, '.'
+    call print_char
+.sin_punto:
+    mov  eax, [rd_remain]
+    cmp  eax, 32
+    jbe  .cnt
+    mov  eax, 32
+.cnt:
+    mov  [cdap_count], ax
+    mov  cx, 3
+.retry:
+    push cx
+    mov  si, cdap
+    mov  ah, 0x42
+    mov  dl, [boot_drive]
+    int  0x13
+    pop  cx
+    jnc  .bloque
+    push cx
+    xor  ah, ah
+    mov  dl, [boot_drive]
+    int  0x13
+    pop  cx
+    loop .retry
+    mov  si, msg_rd_err
+    call print
+    jmp  .fin
+
+.hecho:
+    mov  eax, [rd_total]
+    mov  [rd_size], eax
+    mov  si, msg_rd_ok
+    call print
+    jmp  .fin
+.no_blob:
+    pop  es
+.fin:
+    popa
     ret
 
 ; BIOS CD: BIOS writes only to conventional memory. Relocate each block of up
@@ -1601,6 +1715,9 @@ msg_stack_smash  db "STACK WARN", 13, 10, 0
 msg_cdrom_native db "CD INT13", 13, 10, 0
 msg_cdrom_bit    db "CD BIT OK", 13, 10, 0
 msg_crlf         db 13, 10, 0
+msg_rd_load      db "Raiz ext2 (ISO) ", 0
+msg_rd_ok        db " OK", 13, 10, 0
+msg_rd_err       db " ERROR DE LECTURA", 13, 10, 0
 str_0x           db "0x", 0
 
 boot_drive      db 0
@@ -1616,6 +1733,12 @@ cd_remain       dw 0
 chs_cur_lba     dw 0
 chs_dest_seg    dw KERNEL_LOAD_SEG
 disk_err_code   db 0
+kernel_from_cd  db 0
+align 4
+rd_size         dd 0
+rd_total        dd 0
+rd_remain       dd 0
+rd_lecturas     dw 0
 vesa_mode       dw 0
 spt             dw 63
 heads           dw 255
@@ -1818,6 +1941,18 @@ build_bootinfo:
     mov  dword [BOOTINFO_BASE + 0xC0], BOOTINFO_FW_OFFSET
     mov  dword [BOOTINFO_BASE + 0xC4], BOOTINFO_FW_COUNT
     mov  dword [BOOTINFO_BASE + 0xC8], BOOTINFO_FW_ENTRY_SIZE
+
+    ; [ISO-RAIZ] Módulo MODULE_ROOTFS si se cargó la raíz desde el CD.
+    mov  eax, [rd_size]
+    test eax, eax
+    jz   .sin_modulo
+    or   qword [BOOTINFO_BASE + 0x20], BI_FLAG_MODULES
+    mov  dword [BOOTINFO_BASE + 0xCC], BOOTINFO_MOD_OFFSET
+    mov  dword [BOOTINFO_BASE + 0xD0], 1
+    mov  qword [BOOTINFO_BASE + BOOTINFO_MOD_OFFSET + 0], RAMDISK_PHYS
+    mov  [BOOTINFO_BASE + BOOTINFO_MOD_OFFSET + 8], rax
+    mov  dword [BOOTINFO_BASE + BOOTINFO_MOD_OFFSET + 16], MODULE_ROOTFS
+.sin_modulo:
 
     call build_memory_map
     call build_reserved_ranges

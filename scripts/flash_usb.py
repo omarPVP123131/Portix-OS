@@ -2,8 +2,8 @@
 """
 scripts/flash_usb.py — Herramienta Segura de Grabación y Flasheo de Medios USB para Portix OS 2.x
 
-Permite escribir de manera confiable las imágenes oficiales de Portix OS (portix-dual.img,
-portix-uefi.iso o portix.img) en unidades USB físicas o discos externos para arranque
+Permite escribir de manera confiable las imágenes oficiales de Portix OS (portix.img,
+portix.iso) en unidades USB físicas o discos externos para arranque
 bare-metal en hardware real (BIOS Legacy y UEFI x86_64).
 """
 
@@ -141,7 +141,7 @@ def flash_image(img_path, target_dev, dry_run=False):
 def main():
     print_banner()
     parser = argparse.ArgumentParser(description="Grabador de imágenes USB para Portix OS")
-    parser.add_argument("--image", "-i", default="build/dist/portix-dual.img", help="Ruta a la imagen (default: build/dist/portix-dual.img)")
+    parser.add_argument("--image", "-i", default="build/dist/portix.img", help="Ruta a la imagen (default: build/dist/portix.img)")
     parser.add_argument("--device", "-d", default=None, help="Dispositivo USB destino (ej: /dev/sdb)")
     parser.add_argument("--list", "-l", action="store_true", help="Listar unidades USB conectadas")
     parser.add_argument("--dry-run", action="store_true", help="Simular sin escribir datos reales")

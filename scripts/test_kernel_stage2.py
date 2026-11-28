@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pruebas unitarias del ciclo kernel/stage2; no prueban el instalador ni QEMU."""
+"""Pruebas unitarias de kernel/stage2 (una pasada desde 2.1.0); no prueban QEMU."""
 from contextlib import ExitStack
 import os
 from pathlib import Path
@@ -28,57 +28,18 @@ class Stage2Kernel(unittest.TestCase):
     def assert_no_tmp(self):
         self.assertEqual(list(self.dir.glob(".stage2-*.tmp")), [])
 
-    def test_estable_una_pasada(self):
+    def test_una_pasada(self):
         self.stage2.write_bytes(b"actual")
-        def compilar():
-            self.kernel.write_bytes(b"cabecera" + self.stage2.read_bytes() + b"cola")
-            return 6628
-        with mock.patch.object(build, "build_kernel", side_effect=compilar) as kernel, \
+        with mock.patch.object(build, "build_kernel", return_value=6628) as kernel, \
              mock.patch.object(build, "assemble_stage2") as assembler:
             self.assertEqual(build.build_kernel_y_stage2(), 6628)
         kernel.assert_called_once_with()
         assembler.assert_called_once_with(6628)
 
-    def test_stage2_cambiado_recompila_y_usa_ultimo_payload(self):
-        self.stage2.write_bytes(b"anterior")
-        incrustados = []
-        def kernel():
-            incrustados.append(self.stage2.read_bytes())
-            self.kernel.write_bytes(b"cabecera" + incrustados[-1] + b"cola")
-            return 6628
-        def assembler(sectores):
-            self.assertEqual(sectores, 6628)
-            self.stage2.write_bytes(b"actual")
-        with mock.patch.object(build, "build_kernel", side_effect=kernel), \
-             mock.patch.object(build, "assemble_stage2", side_effect=assembler):
-            self.assertEqual(build.build_kernel_y_stage2(), 6628)
-        self.assertEqual(incrustados, [b"anterior", b"actual"])
-        self.assertEqual(incrustados[-1], self.stage2.read_bytes())
-
-    def test_bytes_estables_pero_payload_obsoleto_no_pasan(self):
-        self.stage2.write_bytes(b"nuevo")
-        self.kernel.write_bytes(b"cabecera" + b"anterior" + b"cola")
-        with mock.patch.object(build, "build_kernel", return_value=1), \
-             mock.patch.object(build, "assemble_stage2"):
-            with self.assertRaisesRegex(RuntimeError, "no aparece embebido"):
-                build.build_kernel_y_stage2()
-
-    def test_no_convergencia_aborta(self):
-        self.stage2.write_bytes(b"A")
-        def cambiar(_):
-            self.stage2.write_bytes(b"B" if self.stage2.read_bytes() == b"A" else b"A")
-        with mock.patch.object(build, "build_kernel", return_value=1) as kernel, \
-             mock.patch.object(build, "assemble_stage2", side_effect=cambiar):
-            with self.assertRaisesRegex(RuntimeError, "no convergieron"):
-                build.build_kernel_y_stage2(max_intentos=4)
-        self.assertEqual(kernel.call_count, 4)
-
-    def test_sin_stage2_no_compila_y_max_intentos_se_valida(self):
+    def test_sin_stage2_no_compila(self):
         with mock.patch.object(build, "build_kernel") as kernel:
             with self.assertRaisesRegex(RuntimeError, "Falta stage2"):
                 build.build_kernel_y_stage2()
-            with self.assertRaises(ValueError):
-                build.build_kernel_y_stage2(max_intentos=0)
         kernel.assert_not_called()
 
     def test_ensamblado_identico_conserva_mtime(self):

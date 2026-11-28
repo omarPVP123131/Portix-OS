@@ -143,3 +143,7 @@ OVMF.fd
 
 # Backup git\n.git_backup*/
 
+
+# Binarios de diagnostico: se compilan desde su .c en build/diag-bin (scripts/diag/preparar_imagen.sh)
+/scripts/diag/p_*
+!/scripts/diag/p_*.c

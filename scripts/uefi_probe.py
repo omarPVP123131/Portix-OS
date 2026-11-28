@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """[CICLO 49] Sonda de arranque UEFI real (QEMU + OVMF).
 
-Arranca build/dist/portix-uefi.img con el firmware OVMF y exige, por el puerto
+Arranca build/dist/portix.img con el firmware OVMF y exige, por el puerto
 serie, que el cargador EFI entregue el control, que el núcleo ejecute en la
 mitad superior ([HH] ...) y que llegue al escritorio ("present done").
 Si no hay OVMF instalado la sonda FALLA (no se finge el arranque UEFI).
@@ -23,7 +23,7 @@ def find_ovmf():
     return None
 
 def main():
-    img = ROOT / "build" / "dist" / "portix-uefi.img"
+    img = ROOT / "build" / "dist" / "portix.img"
     ovmf = find_ovmf()
     comprobaciones = [
         ("EFI:entry", "cargador portix-efi-loader (BOOTX64.EFI) toma el control"),

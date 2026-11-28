@@ -26,8 +26,11 @@
 #                      Con la ISO dual el BIT se parcha correctamente para
 #                      ambas entradas.
 #
-#   [FIX-VBOX-UEFI]    portix-uefi.iso (solo EFI) se mantiene para compatib.
-#                      La ISO dual tiene la entrada EFI integrada.
+#   [2.1.0]            Cuatro imágenes: portix.img (BIOS+UEFI: la FAT de
+#                      arranque es una ESP tipo 0xEF en el MBR), portix.iso
+#                      (híbrida, raíz en RAM) y portix.vdi/.vmdk. Eliminadas
+#                      portix-uefi.{img,iso,vdi,vmdk}, portix-dual.img y
+#                      portix-ventoy-sim.img.
 #
 #   [REMOVED]          portix-vbox.iso eliminada. Ya no se necesita:
 #                      la ISO dual reemplaza portix.iso y portix-vbox.iso
@@ -35,11 +38,9 @@
 #
 # Heredado de v5.2:
 #   [FIX-ALL-IMAGES]   main() siempre genera todas las imágenes.
-#   [FIX-UEFI-BOOT]    ESP FAT32 envuelta en disco GPT completo.
-#   [FIX-DUAL-RUN]     run_qemu() modo dual arranca DUAL_IMG en BIOS.
 #   [FIX-GP-DF]        ISRs con guardia valid==0 → VGA 0xB8000 fallback.
 
-import math, os, shutil, struct, subprocess, sys, tempfile, threading, time, uuid, binascii, shlex
+import math, os, shutil, struct, subprocess, sys, tempfile, time, shlex
 import glob
 import re
 import importlib
@@ -78,21 +79,19 @@ TRAMPOLINBIN = BUILD / "smp_trampolin.bin"
 EFIBIN     = BUILD / "BOOTX64.EFI"
 
 PERSISTENT_DISK = DIST / "portix-persistent.img"
-PERSISTENT_MB   = 8192
+PERSISTENT_MB   = 2304   # raíz ext2 de 2048 MiB + cabecera y margen (persistencia.rs)
 
-# ── Imágenes de distribución ──────────────────────────────────────────────────
-# [FIX-SINGLE-ISO] Una sola ISO dual BIOS+UEFI
-ISO_IMG      = DIST / "portix.iso"          # ISO dual BIOS+UEFI (TODOS los entornos)
-ISO_UEFI_IMG = DIST / "portix-uefi.iso"     # EFI-only fallback (legacy, QEMU+OVMF)
+# ── Imágenes de distribución (2.1.0: cuatro, todas BIOS+UEFI) ────────────────
+# portix.img arranca en BIOS (MBR + stage2) y en UEFI (la FAT de arranque es
+# una partición de sistema EFI, tipo 0xEF, con \EFI\BOOT\BOOTX64.EFI); la
+# ISO es híbrida con la raíz en RAM; VDI y VMDK son portix.img convertida.
+# Hasta 2.0.0 había además portix-uefi.{img,iso,vdi,vmdk}, portix-dual.img y
+# portix-ventoy-sim.img: copias o variantes que el disco único hace innecesarias.
+ISO_IMG      = DIST / "portix.iso"          # ISO híbrida BIOS+UEFI, raíz en RAM
 VDI_IMG      = DIST / "portix.vdi"
-UEFI_VDI_IMG = DIST / "portix-uefi.vdi"
 VMDK_IMG     = DIST / "portix.vmdk"
-UEFI_VMDK_IMG = DIST / "portix-uefi.vmdk"
-RAW_COPY     = DIST / "portix.img"
-VSIM_IMG     = DIST / "portix-ventoy-sim.img"
-UEFI_IMG     = DIST / "portix-uefi.img"     # disco GPT completo
-ESP_IMG      = IMAGENES_TRABAJO / "portix-esp.img"     # ESP FAT32 temporal
-DUAL_IMG     = DIST / "portix-dual.img"
+RAW_COPY     = DIST / "portix.img"          # disco BIOS+UEFI
+KERNEL_ELF   = DIST / "kernel.elf"          # núcleo con símbolos (gdb / addr2line)
 
 BUILD_LOG  = LOGS / "build.log"
 SERIAL_LOG = LOGS / "serial.log"
@@ -109,12 +108,9 @@ ESP_SIZE_MB        = 64
 
 assert KERNEL_LBA_START % 4 == 0
 
-VENTOY_SIM_OFFSET_SECTORS = 2048
-VENTOY_SIM_DISK_MB        = 64
-
 DATA_PART_MB      = 64
 DATA_PART_IMG     = IMAGENES_TRABAJO / "portix-data-part.img"
-BOOT_PART_MB      = 33                                   # [CICLO 51 / L3c] FAT32 de ARRANQUE (/boot): cargador + nucleo
+BOOT_PART_MB      = 33                                   # [CICLO 51 / L3c] FAT32 de ARRANQUE (/boot): cargador + nucleo; minimo (crece con el nucleo)
 BOOT_PART_IMG     = IMAGENES_TRABAJO / "portix-boot-part.img"
 EXT2_PART_MB      = 2048                                 # [CICLO 51 / L3] RAIZ ext2 real (rootfs completo); 384 desde b187: gcc+tcc+musl-dev+25 .deb no cabian en 256 (ENOSPC en coreutils); 1024 desde b191: OpenJDK 21 (199 MB) + python3 + gcc no cabian en 384 (ENOSPC al descargar el .deb de 42 MB); 2048 desde b204: rustc 1.85 (639 MB instalados) no cabia en 1024 junto a gcc+python3+java
 EXT2_PART_IMG     = IMAGENES_TRABAJO / "portix-ext2-part.img"
@@ -122,6 +118,10 @@ EXT2_PART_IMG     = IMAGENES_TRABAJO / "portix-ext2-part.img"
 # con el sistema completo (bash, nano...) sin disco: ver _empaquetar_raiz_ram.
 ROOTFS_PXR        = IMAGENES_TRABAJO / "rootfs.pxr"
 EXT2_STAGING      = BUILD / "rootfs-ext2"                # arbol exportado de la FAT para `mke2fs -d`
+# [2.1.0] Área de arranque de portix.img (sectores 0 .. inicio de la ext2) dentro
+# de la propia raíz: la orden `install` del núcleo la copia tal cual al disco
+# destino (kernel/src/drivers/storage/instalador.rs, RUTA_ARRANQUE).
+ARRANQUE_EN_RAIZ  = "usr/lib/portix/arranque.img"
 HELLO_ELF         = BUILD / "hello.elf"
 # El userland reemplaza hello.elf después de compilar el kernel. El fallback
 # embebido necesita una entrada independiente y estable entre builds.
@@ -240,18 +240,23 @@ Opciones:
   --no-iso               Omite las imágenes ISO.
   --no-vm                Omite las conversiones VDI/VMDK.
   --no-silicon           No añade dispositivos NVMe/AHCI/xHCI/HDA de QEMU.
-  --mode=MODO            raw (defecto), dual, uefi, iso, iso-uefi,
-                         ventoy-sim o both.
+  --mode=MODO            raw (defecto: portix.img en BIOS), uefi (portix.img
+                         con OVMF), iso (portix.iso en BIOS) o iso-uefi.
   --vga=TIPO             Adaptador VGA de QEMU (defecto: std).
   --display=MODO         Display de QEMU; none/headless para salida serie.
-  --persistence=MB       Crea o reutiliza un disco persistente en build/dist.
+  --persistence[=MB]     Crea o reutiliza build/dist/portix-persistent.img, un
+                         disco de persistencia para la ISO (defecto 2304 MB),
+                         y lo conecta a QEMU. Ver docs/BOOT.md.
   --sin-base             No inyecta bash/nano de Debian en la raiz ext2
                          (por defecto se inyectan; requiere red la 1.a vez).
 
 Ejemplos:
   python3 scripts/build.py --no-run --no-vm --no-iso
-  python3 scripts/build.py --mode=dual
   python3 scripts/build.py --mode=uefi --display=headless
+  python3 scripts/build.py --mode=iso --persistence
+
+Además de las imágenes deja build/dist/kernel.elf: el núcleo con símbolos,
+para `gdb` o para traducir el RIP de un fallo (`addr2line -e kernel.elf RIP`).
 
 Las opciones con valor usan la forma --opcion=valor.
 """
@@ -657,15 +662,6 @@ def _normalizar_mtimes(raiz, epoch: int) -> int:
     return tocados
 
 
-def _guid_estable(etiqueta: str) -> "uuid.UUID":
-    """[T-010] GUID derivado del nombre, con los bits de version/variante de RFC 4122."""
-    import hashlib as _h
-    d = bytearray(_h.sha256(("portix-gpt:" + etiqueta).encode()).digest()[:16])
-    d[6] = (d[6] & 0x0F) | 0x40   # version 4
-    d[8] = (d[8] & 0x3F) | 0x80   # variante RFC 4122
-    return uuid.UUID(bytes=bytes(d))
-
-
 def _volumen_id_estable(etiqueta: str) -> int:
     """[T-010] Serial de volumen FAT derivado del nombre, no de la hora."""
     import hashlib as _h
@@ -991,115 +987,6 @@ def _refirmar_certificado_pem(ruta_pem, d: int) -> bool:
         log(f"[WARN]  no se pudo refirmar {Path(ruta_pem).name}: {exc}")
         return False
 
-def _gpt_crc32(data): return binascii.crc32(data) & 0xFFFFFFFF
-
-def _write_gpt(out_img, esp_data, ext2_data=b""):
-    SECTOR = 512
-    ESP_START_LBA = 34
-    esp_sectors   = math.ceil(len(esp_data) / SECTOR)
-    esp_end_lba   = ESP_START_LBA + esp_sectors - 1
-    # [CICLO 51] segunda particion GPT "Linux filesystem" con el ext2 de /usr/local
-    _ext2_len = os.path.getsize(ext2_data) if isinstance(ext2_data, (str, os.PathLike)) else len(ext2_data)
-    ext2_sectors  = math.ceil(_ext2_len / SECTOR)
-    ext2_start    = (esp_end_lba + 1 + 2047) // 2048 * 2048 if ext2_sectors else 0
-    ext2_end      = ext2_start + ext2_sectors - 1 if ext2_sectors else 0
-    ultimo_dato   = ext2_end if ext2_sectors else esp_end_lba
-    total_sectors = ultimo_dato + 1 + 33 + 1
-    total_size    = total_sectors * SECTOR
-    # [b188] Sin bytearray del disco entero: con la raiz ext2 de 384 MB el proceso
-    # llegaba a ~1,3 GB (disco + ext2_data + bytes(disk)) y el sandbox lo mataba.
-    # Se escribe un fichero disperso y se vuelcan las zonas con seek.
-    disk = bytearray(SECTOR * 3)  # MBR protector + cabecera GPT + inicio de la tabla (solo para empaquetar)
-    _f = open(out_img, "wb"); _f.truncate(total_size)
-    def _vuelca(off, datos):
-        _f.seek(off); _f.write(datos)
-
-    disk[446]=0x00; disk[447]=0xFE; disk[448]=0xFF; disk[449]=0xFF
-    disk[450]=0xEE; disk[451]=0xFE; disk[452]=0xFF; disk[453]=0xFF
-    struct.pack_into("<I", disk, 454, 1)
-    struct.pack_into("<I", disk, 458, min(total_sectors-1, 0xFFFFFFFF))
-    disk[510]=0x55; disk[511]=0xAA
-
-    EFI_SYSTEM_GUID = bytes.fromhex("28732AC11FF8D211BA4B00A0C93EC93B")
-    entry = bytearray(128)
-    entry[0:16]  = EFI_SYSTEM_GUID
-    entry[16:32] = _guid_estable("portix-esp").bytes_le   # [T-010] GUID fijo
-    struct.pack_into("<Q", entry, 32, ESP_START_LBA)
-    struct.pack_into("<Q", entry, 40, esp_end_lba)
-    struct.pack_into("<Q", entry, 48, 0)
-    entry[56:56+len("EFI System".encode("utf-16-le"))] = "EFI System".encode("utf-16-le")
-
-    part_array = bytearray(128*128)
-    part_array[0:128] = entry
-    if ext2_sectors:
-        LINUX_FS_GUID = bytes.fromhex("AF3DC60F838472478E793D69D8477DE4")
-        e2 = bytearray(128)
-        e2[0:16]  = LINUX_FS_GUID
-        e2[16:32] = _guid_estable("portix-ext2").bytes_le  # [T-010] GUID fijo
-        struct.pack_into("<Q", e2, 32, ext2_start)
-        struct.pack_into("<Q", e2, 40, ext2_end)
-        nombre = "portix-local".encode("utf-16-le")
-        e2[56:56+len(nombre)] = nombre
-        part_array[128:256] = e2
-    part_array_crc = _gpt_crc32(bytes(part_array))
-    _vuelca(2*SECTOR, part_array)
-
-    backup_lba = total_sectors - 1
-    hdr = bytearray(92)
-    hdr[0:8]=b"EFI PART"; hdr[8:12]=b"\x00\x00\x01\x00"
-    struct.pack_into("<I", hdr, 12, 92)
-    struct.pack_into("<Q", hdr, 24, 1)
-    struct.pack_into("<Q", hdr, 32, backup_lba)
-    struct.pack_into("<Q", hdr, 40, ESP_START_LBA)
-    struct.pack_into("<Q", hdr, 48, ultimo_dato)
-    hdr[56:72] = _guid_estable("portix-disco").bytes_le    # [T-010] GUID de disco fijo
-    struct.pack_into("<Q", hdr, 72, 2)
-    struct.pack_into("<I", hdr, 80, 128)
-    struct.pack_into("<I", hdr, 84, 128)
-    struct.pack_into("<I", hdr, 88, part_array_crc)
-    struct.pack_into("<I", hdr, 16, _gpt_crc32(bytes(hdr)))
-    _vuelca(0, disk[:SECTOR])
-    _vuelca(SECTOR, hdr)
-
-    esp_off = ESP_START_LBA * SECTOR
-    _vuelca(esp_off, esp_data)
-    if ext2_sectors:
-        if isinstance(ext2_data, (str, os.PathLike)):
-            _f.seek(ext2_start*SECTOR)
-            with open(ext2_data, "rb") as _src:
-                while True:
-                    t = _src.read(8 << 20)
-                    if not t: break
-                    _f.write(t)
-        else:
-            _vuelca(ext2_start*SECTOR, ext2_data)
-
-    bpe_lba = backup_lba - 33
-    _vuelca(bpe_lba*SECTOR, part_array)
-
-    bhdr = bytearray(hdr)
-    struct.pack_into("<I", bhdr, 16, 0)
-    struct.pack_into("<Q", bhdr, 24, backup_lba)
-    struct.pack_into("<Q", bhdr, 32, 1)
-    struct.pack_into("<Q", bhdr, 72, bpe_lba)
-    struct.pack_into("<I", bhdr, 16, _gpt_crc32(bytes(bhdr)))
-    _vuelca(backup_lba*SECTOR, bhdr)
-    _f.close()
-    log(f"  GPT: {total_sectors} sectores ({total_size//1048576} MB), "
-        f"ESP LBA {ESP_START_LBA}-{esp_end_lba}" + (f", ext2 LBA {ext2_start}-{ext2_end}" if ext2_sectors else ""))
-
-def create_uefi_image(out_img):
-    step(f"CREANDO DISCO GPT+ESP UEFI ({out_img.name})")
-    if not EFIBIN.exists(): build_efi_loader()
-    if not KERNELBIN.exists(): log("[ERROR] kernel.bin no existe"); sys.exit(1)
-    _build_esp_fat32(ESP_IMG)
-    if not EXT2_PART_IMG.exists():
-        _build_ext2_part()
-    ext2_data = EXT2_PART_IMG if EXT2_PART_IMG.exists() else b""  # ruta: se copia en flujo
-    _write_gpt(out_img, ESP_IMG.read_bytes(), ext2_data)
-    ESP_IMG.unlink(missing_ok=True)
-    log(f"[OK]    {out_img.name} — {human(out_img)}  (GPT + ESP FAT32)")
-
 # ─────────────────────────────────────────────────────────────────────────────
 # check_tools
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1303,6 +1190,11 @@ def build_kernel():
         if not cands: log("[ERROR] ELF no encontrado"); sys.exit(1)
         elf = cands[0]
     run([_OBJCOPY,"-I","elf64-x86-64","-O","binary","--strip-all",str(elf),str(KERNELBIN)])
+    # [2.1.0] Núcleo con símbolos y tablas de líneas (profile.release, debug =
+    # "line-tables-only") para depurar: `addr2line -f -e kernel.elf <RIP>` traduce
+    # el RIP de un #PF/#GP del log serie; `gdb kernel.elf` + `qemu -s -S`.
+    KERNEL_ELF.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(elf, KERNEL_ELF)
     # [T-025 E3b] Guardia del protocolo de arranque: el cargador deja el
     # `bootinfo` en 0xE00000 físico (antes 0x600000) y el `.bss` del núcleo (cargado en 0x200000)
     # crece hacia él. Si `__bss_end` lo alcanza, el núcleo lo pisa al poner a
@@ -1366,32 +1258,19 @@ def assemble_stage2(ks):
         temporal.unlink(missing_ok=True)
 
 
-def build_kernel_y_stage2(max_intentos=4):
-    """Construye hasta que el stage2 embebido corresponda al kernel final.
+def build_kernel_y_stage2():
+    """Compila el núcleo y ensambla stage2 con su tamaño en sectores.
 
-    El instalador incorpora stage2 mediante include_bytes!, pero a la vez el
-    ensamblador necesita el tamaño del kernel. Una sola pasada puede incrustar
-    el tamaño anterior. La igualdad por bytes cierra ese ciclo; si no converge,
-    abortar antes de crear imágenes que parezcan válidas.
+    Hasta 2.0.0 el núcleo incrustaba stage2 (para la orden `install`) y había
+    que iterar hasta que ambos convergieran. Desde 2.1.0 `install` copia el área
+    de arranque desde la raíz (/usr/lib/portix/arranque.img): una pasada basta.
     """
-    if max_intentos < 1:
-        raise ValueError("max_intentos debe ser positivo")
     if not STAGE2BIN.is_file():
         raise RuntimeError("Falta stage2 inicial; ejecutar assemble_boot primero")
-    for intento in range(1, max_intentos + 1):
-        entrada = STAGE2BIN.read_bytes()
-        sectores = build_kernel()
-        assemble_stage2(sectores)
-        if STAGE2BIN.read_bytes() == entrada:
-            # Cargo debe haber incorporado la entrada de esta pasada. Exigir
-            # el payload también en el binario evita un falso positivo si un
-            # fallo de caché/incremental dejó un include_bytes! anterior.
-            if not KERNELBIN.is_file() or not entrada or entrada not in KERNELBIN.read_bytes():
-                raise RuntimeError("El stage2 final no aparece embebido en kernel.bin")
-            log(f"[OK]    kernel/stage2 convergen en {intento} pasada(s), {sectores} sectores; payload verificado")
-            return sectores
-        log(f"[INFO]  stage2 cambió tras pasada {intento}; recompilando el kernel que lo embebe")
-    raise RuntimeError(f"kernel/stage2 no convergieron en {max_intentos} pasadas")
+    sectores = build_kernel()
+    assemble_stage2(sectores)
+    log(f"[OK]    kernel {sectores} sectores; stage2 ensamblado para ese tamano")
+    return sectores
 
 def _find_xgcc():
     """Busca el cross-compiler x86_64-elf-gcc o gcc del sistema."""
@@ -2393,11 +2272,14 @@ def _exportar_arbol_fat(fatfs, destino):
 
 def _build_boot_part():
     """[CICLO 51 / L3c] FAT32 de arranque montada por el nucleo en /boot (solo
-    lectura): boot.bin, stage2.bin, kernel.bin, BOOTX64.EFI y una nota. Es la
-    unica FAT del disco BIOS; el sistema de ficheros raiz es la particion ext2."""
+    lectura). Desde 2.1.0 es tambien la particion de sistema EFI (tipo 0xEF):
+    \\EFI\\BOOT\\BOOTX64.EFI y \\PORTIX\\KERNEL.BIN (contiguo, el cargador
+    UEFI lo lee por clusteres), de modo que portix.img arranca en BIOS y en UEFI.
+    El sistema de ficheros raiz es la particion ext2."""
     PyFat, PyFatFS = _check_pyfatfs()
     _restaurar_fecha = _fat_fecha_fija()  # [T-010] fecha FAT constante
-    size = BOOT_PART_MB * 1024 * 1024
+    necesario = 2 * KERNELBIN.stat().st_size + (EFIBIN.stat().st_size if EFIBIN.exists() else 0)
+    size = max(BOOT_PART_MB, math.ceil(necesario / 1048576) + 8) * 1024 * 1024
     with open(BOOT_PART_IMG, "wb") as f:
         f.truncate(size)
     fat = PyFat()
@@ -2409,15 +2291,26 @@ def _build_boot_part():
         for src, dst in ((BOOTBIN, "/boot.bin"), (STAGE2BIN, "/stage2.bin"), (KERNELBIN, "/kernel.bin")):
             with fs.openbin(dst, "w") as f: f.write(src.read_bytes())
         if EFIBIN.exists():
-            with fs.openbin("/BOOTX64.EFI", "w") as f: f.write(EFIBIN.read_bytes())
+            _fat_mkdir(fs, "/EFI")
+            _fat_mkdir(fs, "/EFI/BOOT")
+            _fat_mkdir(fs, "/PORTIX")
+            _fat_copy(fs, EFIBIN, "/EFI/BOOT/BOOTX64.EFI")
+            _fat_copy(fs, KERNELBIN, "/PORTIX/KERNEL.BIN")
+            with fs.openbin("/startup.nsh", "w") as f:
+                f.write(b"\\EFI\\BOOT\\BOOTX64.EFI\r\n")
+        else:
+            log("[WARN]  BOOTX64.EFI no existe: portix.img solo arrancara en BIOS")
         with fs.openbin("/portix-boot.txt", "w") as f:
             f.write(b"Portix OS - particion de arranque (FAT32, solo lectura, montada en /boot)\n"
+                    b"Arranque BIOS: MBR + stage2. Arranque UEFI: \\EFI\\BOOT\\BOOTX64.EFI.\n"
                     b"El sistema de ficheros raiz es la particion ext2 (portix-root).\n")
     finally:
         fs.close()
         _restaurar_fecha()  # [T-010] restaurar DosDateTime
+    if EFIBIN.exists():
+        _comprobar_contiguo_fat32(BOOT_PART_IMG, b"PORTIX     ", b"KERNEL  BIN")
     n = BOOT_PART_IMG.stat().st_size // 512
-    log(f"[OK]    Particion FAT32 de arranque (/boot): {BOOT_PART_MB} MB ({n} sectores)")
+    log(f"[OK]    Particion de arranque FAT32/EFI (/boot): {n // 2048} MB ({n} sectores)")
     return n
 
 
@@ -2576,11 +2469,13 @@ def _inject_pt(img_path, data_lba_start, data_sectors, ext2_lba_start=0, ext2_se
     struct.pack_into('<I', part1, 12, data_lba_start - 1)
     data[0x1BE:0x1BE+16] = part1
 
-    # Partition 2: FAT32 data partition
+    # Partition 2: FAT32 de arranque = partición de sistema EFI (0xEF): el
+    # firmware UEFI la reconoce y arranca \EFI\BOOT\BOOTX64.EFI; el núcleo la
+    # monta en /boot (fat32::find_fat32_partition acepta 0xEF).
     ts = tam_img // 512
     part2 = bytearray(16)
     part2[0] = 0x00
-    part2[4] = 0x0C           # FAT32 LBA
+    part2[4] = 0xEF           # EFI System Partition
     ss = data_lba_start
     el = min(ts - 1, data_lba_start + data_sectors - 1)
     if ss <= el:
@@ -2598,7 +2493,7 @@ def _inject_pt(img_path, data_lba_start, data_sectors, ext2_lba_start=0, ext2_se
 
     with open(img_path, "r+b") as _f: _f.write(bytes(data))
     log(f"  Tabla de particiones: P1@1-{data_lba_start-1} (boot) P2@{data_lba_start}+{data_sectors}s (FAT32) "
-        f"P3@{ext2_lba_start}+{ext2_sectors}s (ext2)")
+        f"P3@{ext2_lba_start}+{ext2_sectors}s (ext2)  [P2 tipo 0xEF: arranque UEFI]")
 
 def create_raw(ks):
     step("CREANDO IMAGEN RAW + FAT32")
@@ -2636,50 +2531,64 @@ def create_raw(ks):
         f.seek(kernel_end_lba * 512)
         f.write(part_data)
 
-    # [CICLO 51] particion ext2 a continuacion de la FAT32, alineada a 1 MB
-    ext2_sectors = _build_ext2_part()
-    ext2_lba = 0
-    if ext2_sectors:
-        ext2_lba = (kernel_end_lba + part_sectors + 2047) // 2048 * 2048
-        with open(DISK_IMG, "r+b") as f, open(EXT2_PART_IMG, "rb") as g:
-            f.seek(ext2_lba * 512)
-            shutil.copyfileobj(g, f, 8 * 1048576)
-
+    # [CICLO 51] particion ext2 a continuacion de la FAT32, alineada a 1 MB.
+    # [2.1.0] La tabla de particiones se escribe ANTES de crear la ext2: el área
+    # de arranque completa (MBR con la tabla, stage2, núcleo, FAT/EFI) viaja
+    # dentro de la raíz para que `install` la copie tal cual.
+    ext2_lba = (kernel_end_lba + part_sectors + 2047) // 2048 * 2048
+    ext2_sectors = EXT2_PART_MB * 2048
+    with open(DISK_IMG, "r+b") as f:
+        f.truncate((ext2_lba + ext2_sectors) * 512)
     _inject_pt(DISK_IMG, kernel_end_lba, part_sectors, ext2_lba, ext2_sectors)
+    arranque = EXT2_STAGING / ARRANQUE_EN_RAIZ
+    arranque.parent.mkdir(parents=True, exist_ok=True)
+    with open(DISK_IMG, "rb") as f:
+        arranque.write_bytes(f.read(ext2_lba * 512))
+    log(f"  Area de arranque para `install`: /{ARRANQUE_EN_RAIZ} ({ext2_lba * 512 // 1048576} MB, dispersa en la ext2)")
+    if _build_ext2_part() != ext2_sectors:
+        log("[ERROR] sin particion ext2 (mke2fs): portix.img no tendria raiz"); sys.exit(1)
+    with open(DISK_IMG, "r+b") as f, open(EXT2_PART_IMG, "rb") as g:
+        f.seek(ext2_lba * 512)
+        shutil.copyfileobj(g, f, 8 * 1048576)
     shutil.copy2(DISK_IMG, RAW_COPY)
     total_mb = len(part_data) // 1048576
-    log(f"[OK]    portix.img — {human(DISK_IMG)} (boot + kernel + FAT32 {total_mb} MB)")
-
-def create_ventoy_sim():
-    step("CREANDO DISCO VENTOY-SIM")
-    if not DISK_IMG.exists(): log("[ERROR] portix.img no existe"); return
-    isects=DISK_IMG.stat().st_size//512
-    cont=bytearray(VENTOY_SIM_DISK_MB*1048576)
-    off=VENTOY_SIM_OFFSET_SECTORS*512
-    with open(DISK_IMG,"rb") as _f: img=_f.read(len(cont)-off)   # [T-003] solo lo que cabe en el contenedor
-    cont[off:off+len(img)]=img
-    pls=VENTOY_SIM_OFFSET_SECTORS
-    pe=bytearray(16); pe[0]=0x80; pe[1:4]=b'\xFE\xFF\xFF'; pe[4]=0x0B; pe[5:8]=b'\xFE\xFF\xFF'
-    struct.pack_into('<I',pe,8,pls); struct.pack_into('<I',pe,12,isects)
-    stub=bytearray()
-    stub+=b'\xFA\x31\xC0\x8E\xD8\x8E\xC0\x8E\xD0\xBC\x00\x7C\xFB'
-    lo=pls&0xFFFF; hi=(pls>>16)&0xFFFF
-    stub+=b'\xB8'+struct.pack('<H',lo)+b'\xA3\x00\x7E'
-    stub+=b'\xB8'+struct.pack('<H',hi)+b'\xA3\x02\x7E'
-    stub+=b'\xC7\x06\x04\x7E\x00\x00'
-    doff=0x80; dphs=0x7C00+doff; dd=bytearray(16)
-    dd[0]=0x10; struct.pack_into('<H',dd,2,1); struct.pack_into('<H',dd,6,0x07C0)
-    struct.pack_into('<I',dd,8,pls)
-    stub+=b'\xBE'+struct.pack('<H',dphs&0xFFFF)+b'\xB4\x42\xCD\x13\x73\x03\xFA\xF4\xEB\xFD\xEA\x00\x7C\x00\x00'
-    mbr=bytearray(512); mbr[:len(bytes(stub)[:446])]=bytes(stub)[:446]
-    mbr[doff:doff+16]=dd; mbr[0x1BE:0x1BE+16]=pe; mbr[0x1FE]=0x55; mbr[0x1FF]=0xAA
-    cont[0:512]=mbr; VSIM_IMG.parent.mkdir(parents=True,exist_ok=True)
-    VSIM_IMG.write_bytes(bytes(cont))
-    log(f"[OK]    portix-ventoy-sim.img — {VENTOY_SIM_DISK_MB}MB (img en LBA {pls})")
+    log(f"[OK]    portix.img — {human(DISK_IMG)} (BIOS+UEFI: MBR, stage2, nucleo, FAT/EFI {total_mb} MB, raiz ext2)")
 
 # ─────────────────────────────────────────────────────────────────────────────
 # [FIX-SINGLE-ISO]  Una sola ISO dual BIOS+UEFI para todos los entornos
 # ─────────────────────────────────────────────────────────────────────────────
+
+def _parchear_bit(iso, boot_len):
+    """Escribe la El Torito Boot Information Table en el boot image de la ISO.
+
+    stage2 lee en ella (0x7C0C, bi_file) el LBA del boot image para cargar el
+    núcleo y la raíz en RAM que van detrás. `-boot-info-table` de xorriso la
+    escribe, pero libisofs se niega con boot images de más de 32 MiB («Boot
+    image to large to buffer») y la raíz con coreutils ya los supera: se escribe
+    aquí, leyendo el LBA del catálogo de arranque. Formato (offset 8 del boot
+    image): bi_pvd=16, bi_file, bi_length, bi_csum = suma u32 desde el byte 64.
+    """
+    with open(iso, "r+b") as f:
+        f.seek(17 * 2048)
+        brvd = f.read(2048)
+        if brvd[0] != 0 or brvd[1:6] != b"CD001" or not brvd[7:30].startswith(b"EL TORITO"):
+            raise RuntimeError("ISO sin descriptor El Torito")
+        cat_lba = struct.unpack_from("<I", brvd, 0x47)[0]
+        f.seek(cat_lba * 2048)
+        cat = f.read(64)
+        if cat[0] != 1 or cat[30:32] != b"\x55\xAA" or cat[32] != 0x88:
+            raise RuntimeError("catalogo El Torito invalido")
+        boot_lba = struct.unpack_from("<I", cat, 32 + 8)[0]
+        f.seek(boot_lba * 2048)
+        img = bytearray(f.read(boot_len))
+        if len(img) < 64:
+            raise RuntimeError("boot image truncado en la ISO")
+        cola = img[64:] + b"\0" * (-len(img[64:]) % 4)
+        csum = sum(struct.unpack_from(f"<{len(cola) // 4}I", cola)) & 0xFFFFFFFF
+        f.seek(boot_lba * 2048 + 8)
+        f.write(struct.pack("<IIII", 16, boot_lba, boot_len, csum))
+    log(f"  Boot Information Table: boot image en LBA {boot_lba} ({boot_len} B), csum={csum:#010x}")
+
 
 def _xorriso_path():
     return find_tool("xorriso")
@@ -2717,7 +2626,6 @@ def _try_xorriso_dual():
         "-b",    "boot/boot_cd.img",
         "-no-emul-boot",
         "-boot-load-size", "4",
-        "-boot-info-table",
         "-eltorito-alt-boot",
         "-e",    "efi.img",
         "-no-emul-boot",
@@ -2728,6 +2636,7 @@ def _try_xorriso_dual():
 
     if not (ok and ISO_IMG.exists() and ISO_IMG.stat().st_size > 0):
         log("  [WARN] xorriso dual ISO falló"); return False
+    _parchear_bit(ISO_IMG, len(ib))
 
     _ISO_METHOD = "xorriso-dual"
     log(f"[OK]    portix.iso — {human(ISO_IMG)} (dual BIOS+UEFI, boot={boot_sectors}s)")
@@ -2751,11 +2660,11 @@ def _try_xorriso_bios_only():
         "-b",  "boot/boot_cd.img",
         "-no-emul-boot",
         "-boot-load-size", "4",
-        "-boot-info-table",
         win_to_msys2(tree)])
     shutil.rmtree(tree, ignore_errors=True)
     if not (ok and ISO_IMG.exists() and ISO_IMG.stat().st_size > 0):
         log("  [WARN] xorriso BIOS-only falló"); return False
+    _parchear_bit(ISO_IMG, len(ib))
     _ISO_METHOD = "xorriso"
     log(f"[OK]    portix.iso — {human(ISO_IMG)} (BIOS only, boot={boot_sectors}s)")
     return True
@@ -2784,7 +2693,6 @@ def _try_genisoimage_dual():
         "-b",  "boot/boot_cd.img",
         "-no-emul-boot",
         "-boot-load-size", "4",
-        "-boot-info-table",
         "-eltorito-alt-boot",
         "-e",  "efi.img",
         "-no-emul-boot",
@@ -2793,40 +2701,16 @@ def _try_genisoimage_dual():
     esp_tmp.unlink(missing_ok=True)
     if not (ok and ISO_IMG.exists() and ISO_IMG.stat().st_size > 0):
         log(f"  [WARN] {tn} dual ISO falló"); return False
+    _parchear_bit(ISO_IMG, len(ib))
     _ISO_METHOD = "genisoimage-dual"
     log(f"[OK]    portix.iso — {human(ISO_IMG)} ({tn}, dual BIOS+UEFI, boot={boot_sectors}s)")
     return True
 
-def _try_xorriso_efi_only():
-    t = _xorriso_path()
-    if not t: return False
-    if not EFIBIN.exists(): return False
-    log("  [ISO-EFI] xorriso EFI-only ISO...")
-    esp_tmp = IMAGENES_TRABAJO / "portix-iso-esp.img"
-    _build_esp_fat32(esp_tmp, raiz_ram=_raiz_iso())
-    tree = IMAGENES_TRABAJO / "_isotree_efi"
-    if tree.exists(): shutil.rmtree(tree)
-    tree.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(esp_tmp, tree / "efi.img")
-    ok = run_safe([t, "-as", "mkisofs",
-        "-o",  win_to_msys2(ISO_UEFI_IMG),
-        "-V",  "PORTIX_UEFI", "-J", "-r",
-        "-c",  "boot.cat",
-        "-eltorito-alt-boot",
-        "-e",  "efi.img",
-        "-no-emul-boot",
-        win_to_msys2(tree)])
-    shutil.rmtree(tree, ignore_errors=True)
-    esp_tmp.unlink(missing_ok=True)
-    if not (ok and ISO_UEFI_IMG.exists() and ISO_UEFI_IMG.stat().st_size > 0):
-        log("  [WARN] xorriso EFI-only falló"); return False
-    log(f"[OK]    portix-uefi.iso — {human(ISO_UEFI_IMG)} (EFI-only)")
-    return True
-
 def _iso_fallback(out, label):
-    shutil.copy2(DISK_IMG, out)
-    log(f"[OK]    {out.name} — {human(out)} (disco raw, sin xorriso)")
-    log(f"        AVISO: NO es CD-ROM. VBox: adjuntar como DISCO DURO IDE.")
+    # [2.1.0] Antes se copiaba portix.img con el nombre portix.iso: un disco
+    # crudo que no arranca como CD y que la CI publicaba como si fuera la ISO.
+    log(f"[ERROR] no se pudo crear {out.name} (xorriso/genisoimage fallaron; ver el log)")
+    sys.exit(1)
 
 def _raiz_iso():
     return ROOTFS_PXR if ROOTFS_PXR.exists() else None
@@ -2849,8 +2733,6 @@ def create_all_isos():
     else:
         _ISO_MODE = "cdrom"
 
-    if not _try_xorriso_efi_only():
-        log("[INFO]  portix-uefi.iso no generada (sin xorriso o sin EFI loader)")
     ROOTFS_PXR.unlink(missing_ok=True)
 
 def create_vdi():
@@ -2859,11 +2741,7 @@ def create_vdi():
     if not qi: log("[WARN] qemu-img no disponible"); return
     if VDI_IMG.exists(): VDI_IMG.unlink()
     if run_safe([qi,"convert","-U","-f","raw","-O","vdi",str(DISK_IMG),str(VDI_IMG)]) and VDI_IMG.exists():
-        log(f"[OK]    portix.vdi — {human(VDI_IMG)} (VirtualBox BIOS)")
-    if UEFI_IMG.exists():
-        if UEFI_VDI_IMG.exists(): UEFI_VDI_IMG.unlink()
-        if run_safe([qi,"convert","-U","-f","raw","-O","vdi",str(UEFI_IMG),str(UEFI_VDI_IMG)]) and UEFI_VDI_IMG.exists():
-            log(f"[OK]    portix-uefi.vdi — {human(UEFI_VDI_IMG)} (VirtualBox UEFI)")
+        log(f"[OK]    portix.vdi — {human(VDI_IMG)} (VirtualBox, BIOS o EFI)")
 
 def create_vmdk():
     step("CREANDO VMDK")
@@ -2871,11 +2749,7 @@ def create_vmdk():
     if not qi: log("[WARN] qemu-img no disponible"); return
     if VMDK_IMG.exists(): VMDK_IMG.unlink()
     if run_safe([qi,"convert","-U","-f","raw","-O","vmdk",str(DISK_IMG),str(VMDK_IMG)]) and VMDK_IMG.exists():
-        log(f"[OK]    portix.vmdk — {human(VMDK_IMG)} (VMware/VBox BIOS)")
-    if UEFI_IMG.exists():
-        if UEFI_VMDK_IMG.exists(): UEFI_VMDK_IMG.unlink()
-        if run_safe([qi,"convert","-U","-f","raw","-O","vmdk",str(UEFI_IMG),str(UEFI_VMDK_IMG)]) and UEFI_VMDK_IMG.exists():
-            log(f"[OK]    portix-uefi.vmdk — {human(UEFI_VMDK_IMG)} (VMware/VBox UEFI)")
+        log(f"[OK]    portix.vmdk — {human(VMDK_IMG)} (VMware/VirtualBox, BIOS o EFI)")
 
 # ─────────────────────────────────────────────────────────────────────────────
 # run_qemu
@@ -2962,20 +2836,13 @@ def run_qemu():
             "-boot",  "order=d",
         ] + persist_drive)
 
-    def vsim():
-        if not VSIM_IMG.exists(): create_ventoy_sim()
-        if not VSIM_IMG.exists(): log("[ERROR] No ventoy-sim.img"); return
-        subprocess.run(["qemu-system-x86_64",
-            "-drive", f"format=raw,file={VSIM_IMG},if=ide,index=0,media=disk"
-        ] + persist_drive + base)
-
     def uefi():
         ovmf = find_ovmf()
         if not ovmf:
             log("[ERROR] OVMF no encontrado.")
             log(f"        Copiar a: {ROOT / 'OVMF.fd'}")
             log("        Linux: apt install ovmf"); return
-        tgt = UEFI_IMG if UEFI_IMG.exists() else DISK_IMG
+        tgt = DISK_IMG   # el mismo disco que en BIOS: arranca por la partición 0xEF
         log(f"  OVMF:  {ovmf}")
         log(f"  Disco: {tgt}")
         subprocess.run(["qemu-system-x86_64"] + base + [
@@ -2983,26 +2850,17 @@ def run_qemu():
             "-drive", f"format=raw,file={tgt},if=ide,index=0,media=disk",
         ] + persist_drive)
 
-    def dual():
-        tgt = DUAL_IMG if DUAL_IMG.exists() else DISK_IMG
-        log(f"  Modo dual: arrancando imagen BIOS ({tgt.name})")
-        subprocess.run(["qemu-system-x86_64",
-            "-drive", f"format=raw,file={tgt},if=ide,index=0,media=disk"
-        ] + persist_drive + base)
-
     dispatch = {
+        "raw":        raw,
         "iso":        iso,
         "iso-uefi":   iso_uefi,
-        "ventoy-sim": vsim,
         "uefi":       uefi,
-        "dual":       dual,
     }
-    if mode == "both":
-        t1 = threading.Thread(target=raw, daemon=True)
-        t2 = threading.Thread(target=iso, daemon=True)
-        t1.start(); t2.start(); t1.join(); t2.join()
-    else:
-        dispatch.get(mode, raw)()
+    if mode not in dispatch:
+        log(f"[ERROR] --mode={mode} no existe (raw, uefi, iso, iso-uefi). Los modos dual,")
+        log("        ventoy-sim y both desaparecieron en 2.1.0: portix.img ya es BIOS+UEFI.")
+        return
+    dispatch[mode]()
 
 # ─────────────────────────────────────────────────────────────────────────────
 # summary
@@ -3041,14 +2899,11 @@ def summary():
         return "╠" + "═"*W + "╣"
 
     entries = [
-        (RAW_COPY,      "IMG  ", "dd/Rufus->USB | QEMU --mode=raw"),
-        (ISO_IMG,       "ISO  ", "BIOS/UEFI dual QEMU verificado con raíz; hardware pendiente"),
-        (VDI_IMG,       "VDI  ", "VirtualBox disco IDE / SATA (BIOS Legacy)"),
-        (UEFI_VDI_IMG,  "UVDI ", "VirtualBox disco GPT+ESP (UEFI)"),
-        (VMDK_IMG,      "VMDK ", "VMware / VirtualBox BIOS"),
-        (UEFI_VMDK_IMG, "UVMDK", "VMware / VirtualBox UEFI"),
-        (UEFI_IMG,      "UIMG ", "GPT+ESP disco UEFI — QEMU --mode=uefi"),
-        (DUAL_IMG,      "DUAL ", "BIOS legacy — QEMU --mode=dual"),
+        (RAW_COPY,      "IMG  ", "disco BIOS+UEFI: dd->USB | QEMU --mode=raw / --mode=uefi"),
+        (ISO_IMG,       "ISO  ", "híbrida BIOS+UEFI, raíz en RAM, install y persistencia"),
+        (VDI_IMG,       "VDI  ", "VirtualBox (IDE o SATA; BIOS o EFI)"),
+        (VMDK_IMG,      "VMDK ", "VMware / VirtualBox (BIOS o EFI)"),
+        (KERNEL_ELF,    "ELF  ", "núcleo con símbolos: gdb / addr2line"),
     ]
 
     print()
@@ -3070,7 +2925,7 @@ def summary():
     print(row(f"  Firmware:   {ovmf_s}"))
     print(row(f"  Tiempo:     {el:.1f} segundos en esta ejecución"))
     print(sep())
-    print(row("  Ejecución QEMU BIOS:  python3 scripts/build.py --mode=dual"))
+    print(row("  Ejecución QEMU BIOS:  python3 scripts/build.py --mode=raw"))
     print(row("  Ejecución QEMU UEFI:  python3 scripts/build.py --mode=uefi"))
     print(row("  Imágenes ISO/VM:      se muestran como OK solo cuando fueron generadas"))
     print(row("  Hardware físico:      validar antes en QEMU; soporte físico no certificado"))
@@ -3098,14 +2953,11 @@ def main():
     assemble_boot()
     run([sys.executable, str(ROOT / "scripts" / "mkhello.py")])
     ks = build_kernel_y_stage2()
+    # El cargador UEFI va dentro de portix.img (partición 0xEF): antes del disco.
+    build_efi_loader()
     create_raw(ks)
 
     build_libportix()
-
-    build_efi_loader()
-    create_uefi_image(UEFI_IMG)
-    shutil.copy2(DISK_IMG, DUAL_IMG)
-    log(f"[OK]    portix-dual.img — {human(DUAL_IMG)}  (BIOS legacy)")
 
     if not arg("--no-iso"):
         create_all_isos()
@@ -3118,8 +2970,6 @@ def main():
     else:
         log("[SKIP] VDI/VMDK omitidos (--no-vm)")
 
-    create_ventoy_sim()
-
     # La directiva de ubicación no autoriza borrar directorios ajenos en /home.
     if arg_val("--persistence") is not None and (PERSISTENT_DISK.is_symlink() or not dentro_de_dist(PERSISTENT_DISK)):
         raise RuntimeError("El disco persistente debe ser un archivo dentro de build/dist")
@@ -3127,12 +2977,22 @@ def main():
         step("CREANDO DISCO PERSISTENTE")
         raw = arg_val("--persistence")
         mb = int(raw) if raw is not None and raw.isdigit() else PERSISTENT_MB
+        minimo = EXT2_PART_MB + 2
+        if mb < minimo:
+            log(f"[ERROR] --persistence={mb}: la raiz ocupa {EXT2_PART_MB} MB; hacen falta al menos {minimo}")
+            sys.exit(1)
         PERSISTENT_DISK.parent.mkdir(parents=True, exist_ok=True)
         size = mb * 1024 * 1024
-        # Archivo disperso, ceros lógicos, sin reservar 8 GiB de RAM.
+        # Archivo disperso, ceros lógicos. La cabecera PXPERS01 sin vincular
+        # (bloques lógicos = 0) hace que el núcleo lo adopte en el primer
+        # arranque de la ISO (kernel/src/drivers/storage/persistencia.rs).
+        cab = bytearray(512)
+        cab[0:8] = b"PXPERS01"
+        struct.pack_into("<II", cab, 8, 1, 4096)
         with PERSISTENT_DISK.open("xb") as f:
             f.truncate(size)
-        log(f"[OK]    {PERSISTENT_DISK.name} — {mb} MB")
+            f.write(bytes(cab))
+        log(f"[OK]    {PERSISTENT_DISK.name} — {mb} MB (persistencia de la ISO, sin vincular)")
 
     summary()
 

@@ -41,7 +41,7 @@ from sonda_t035_uefi import (  # noqa: E402
 
 BINARIO = ROOT / "build/packages/t034_exit_group"
 NOMBRE = "/usr/local/t034"
-UEFI = ROOT / "build/dist/portix-uefi.img"
+UEFI = ROOT / "build/dist/portix.img"
 BIOS = ROOT / "build/dist/portix.img"
 CODIGO_GRUPO = "7"          # exit_group(7) del modo `futex-lider`
 LIMITE_GRUPO = 40           # s: el caso bueno tarda ~3 s

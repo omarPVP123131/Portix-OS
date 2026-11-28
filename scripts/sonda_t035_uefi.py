@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """T-035 bajo UEFI real (QEMU + OVMF), con el fixture inyectado en el ext2.
 
-Complementa a `uefi_probe.py` (sólo arranque). Arranca `portix-uefi.img` con
+Complementa a `uefi_probe.py` (sólo arranque). Arranca `portix.img` en UEFI con
 OVMF, ejecuta los modos del fixture por la consola serie y los valida con los
 MISMOS predicados que la sonda BIOS. El ELF se escribe en la partición GPT+ext2
 con `debugfs` sobre una COPIA PRIVADA (nunca sobre la imagen de build/dist).
@@ -30,7 +30,7 @@ from verificaciones_t035_memoria import MODOS, NOMBRE, resultado_vm  # noqa: E40
 
 BINARIO = ROOT / "build/packages/t035_memoria"
 FUENTE = ROOT / "scripts/sondas/t035_memoria.rs"
-UEFI = ROOT / "build/dist/portix-uefi.img"
+UEFI = ROOT / "build/dist/portix.img"
 BIOS = ROOT / "build/dist/portix.img"
 # Etiqueta del firmware en curso: la misma batería se ejecuta en ambos.
 ETQ = "UEFI"

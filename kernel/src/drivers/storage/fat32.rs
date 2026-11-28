@@ -215,7 +215,9 @@ impl<'a> Fat32Volume<'a> {
         for i in 0..4usize {
             let off   = 0x1BE + i * 16;
             let ptype = mbr[off + 4];
-            if ptype == 0x0B || ptype == 0x0C || ptype == 0x0E {
+            // 0xEF: partición de sistema EFI (la FAT de arranque de portix.img
+            // desde 2.1.0, para que el mismo disco arranque también en UEFI).
+            if ptype == 0x0B || ptype == 0x0C || ptype == 0x0E || ptype == 0xEF {
                 let lba = u32::from_le_bytes([mbr[off+8], mbr[off+9], mbr[off+10], mbr[off+11]]) as u64;
                 if lba > 0 { return Ok(lba); }
             }

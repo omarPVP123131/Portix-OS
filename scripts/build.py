@@ -241,6 +241,8 @@ Opciones:
   --vga=TIPO             Adaptador VGA de QEMU (defecto: std).
   --display=MODO         Display de QEMU; none/headless para salida serie.
   --persistence=MB       Crea o reutiliza un disco persistente en build/dist.
+  --sin-base             No inyecta bash/nano de Debian en la raiz ext2
+                         (por defecto se inyectan; requiere red la 1.a vez).
 
 Ejemplos:
   python3 scripts/build.py --no-run --no-vm --no-iso
@@ -2322,6 +2324,30 @@ def _fijar_fechas_superbloque(img, epoch: int):
         log(f"[WARN]  no se pudieron fijar las fechas del superbloque: {exc}")
 
 
+def _inyectar_sistema_base():
+    """[SISTEMA-BASE] Sistema base usable desde el primer arranque: GNU bash, nano y
+    terminfo de Debian trixie (firmados y con SHA-256) en la raiz ext2, para que
+    el icono Terminal del escritorio abra bash. Ver scripts/paquetes_base.py.
+
+    --sin-base lo omite. Sin red el build sigue (aviso) salvo con
+    PORTIX_EXIGIR_BASE=1, que la CI activa para no publicar imagenes sin bash."""
+    if arg("--sin-base"):
+        log("[INFO]  --sin-base: la raiz ext2 NO lleva bash/nano")
+        return
+    step("SISTEMA BASE (bash + nano de Debian trixie)")
+    sys.path.insert(0, str(ROOT / "scripts"))
+    try:
+        import paquetes_base
+        paquetes_base.inyectar(EXT2_STAGING)
+    except (Exception, SystemExit) as e:
+        if os.environ.get("PORTIX_EXIGIR_BASE") == "1":
+            log(f"[ERROR] sistema base: {e}")
+            sys.exit(1)
+        log(f"[WARN]  sistema base no inyectado ({e}); la imagen arrancara sin bash."
+            " Instalalo dentro con `pkg deb-add bash nano`.")
+    finally:
+        sys.path.remove(str(ROOT / "scripts"))
+
 def _build_ext2_part():
     """
     [CICLO 51 / LOTE 2] Crea la particion ext2 de /usr/local con el mke2fs del
@@ -2350,6 +2376,7 @@ def _build_ext2_part():
     for d in ("tmp", "dev", "dev/shm", "proc", "sys", "boot", "root", "mnt",
               "usr/bin", "usr/sbin", "sbin", "opt", "srv", "run", "var/tmp", "var/log"):
         (EXT2_STAGING / d).mkdir(parents=True, exist_ok=True)
+    _inyectar_sistema_base()
     # [T-010] `mke2fs -d` copia los mtimes del staging al inodo y e2fsprogs sella el
     # superbloque con la hora: sin normalizar y sin SOURCE_DATE_EPOCH, dos
     # construcciones desde limpio daban imagenes distintas. UUID y hash_seed fijos.

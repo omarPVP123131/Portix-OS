@@ -23,9 +23,9 @@ El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_A
 ### v2.1.1 — Seguridad, pendientes y línea base
 
 - ✅ *(hecho, sin publicar)* Portix no escribe en discos ajenos: el autotest de NVMe, AHCI y USB sólo escribe (y restaura) en los discos de prueba firmados, y el registro A/B sólo en discos con la distribución de Portix, fuera de la ext2.
-- `setfsuid`/`setfsgid` correctos (la versión nativa cambia el uid real) y traducidos para Linux.
-- `ls /dev` en la terminal integrada; devfs con nombres de Linux (sin `sda0`).
-- Lectura de FAT por bloques: `cp` de `/boot` tarda minutos.
+- ✅ *(hecho, sin publicar)* `setfsuid`/`setfsgid` con la semántica de Linux (la versión nativa cambiaba el uid real: cualquier proceso se hacía root) y traducidos para Linux (122/123); `chmod`/`chown` comprueban la propiedad con el fsuid.
+- ✅ *(hecho, sin publicar)* `ls /dev` en la terminal integrada; devfs con nombres de Linux (`/dev/sda`, ya sin `sda0`).
+- ✅ *(hecho, sin publicar)* Lectura de FAT por bloques: `cp /boot/kernel.bin` pasa de minutos a ~1 s.
 - ✅ *(hecho, sin publicar)* Red con la tarjeta por defecto de VirtualBox (PCnet) y con virtio-net; errores de red claros; DNS del DHCP.
 - **Escritorio simple y real** ([`docs/ESCRITORIO.md`](docs/ESCRITORIO.md)): seis iconos claros, una sola terminal (bash), Monitor con datos reales, Ayuda en lugar del Asistente; lo decorativo se retira y queda apuntado.
 - Prueba en VirtualBox de `portix.vdi`.
@@ -34,6 +34,7 @@ El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_A
 ### v2.2.0 — Dos ABI, un solo sistema
 
 - **Usuario:** un solo icono Terminal (bash); `instalar`, `persistencia`, `dmesg` y `depuracion` como programas normales; la terminal integrada pasa a consola de recuperación; ningún nombre repetido entre lo nativo y GNU; errores legibles.
+- **Credenciales como Linux:** `setgid` concede el cambio con egid 0 en lugar de euid 0 (CAP_SETGID), `setuid` siendo root no fija el uid guardado y `settimeofday`, `pivot_root`, `move_mount` y `capget` miran el uid real en vez del efectivo; `test_posix` depende hoy de esos atajos y hay que rehacer sus pruebas encadenadas.
 - **Núcleo:** personalidad por proceso decidida en `execve` (nota ELF `Portix`), frontera en modo `vigilar` con contador en `/proc/abi`, árbol `/portix`, *merged /usr* (`/bin → usr/bin`) y migración de rutas fijas del núcleo, el escritorio y la suite.
 
 ### v2.3.0 — Rendimiento y perfiles

@@ -5,7 +5,8 @@
 # híbrida, portix.vdi y portix.vmdk) con GNU bash + nano ya inyectados, el
 # núcleo con símbolos (kernel.elf) y el código fuente (`git archive`); las
 # ARRANCAN de verdad en QEMU (img e iso, BIOS y UEFI, exigiendo raíz ext2 y
-# PID 1) y las suben como artefactos con atestación de procedencia (Sigstore):
+# PID 1), pasan la suite completa con KVM (3860 comprobaciones; sin ella no
+# hay release) y las suben como artefactos con atestación de procedencia (Sigstore):
 #
 #     gh attestation verify portix.iso --repo omarPVP123131/Portix-OS
 #
@@ -56,7 +57,7 @@ jobs:
     # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en
     # `openssl req`/`x509`); ubuntu-24.04 trae 3.0.13 y la build falla.
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    timeout-minutes: 240
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -108,6 +109,26 @@ jobs:
 
       - name: Arranque real en QEMU (img e iso, BIOS y UEFI, hasta PID 1)
         run: python3 scripts/ci_arranque.py
+
+      # [2.1.1] Certificación en la CI: la suite completa (3860) con KVM. La
+      # release depende de este job, así que sólo se publica si pasa entera.
+      - name: Suite completa (3860 comprobaciones, KVM)
+        timeout-minutes: 120
+        run: |
+          mkdir -p build/logs
+          set +e
+          python3 scripts/headless_runner.py 2>&1 | tee build/logs/suite.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          total=$(grep -a "TOTAL:" build/logs/suite.log | tail -1 | sed 's/\x1b\[[0-9;]*m//g')
+          echo "## Suite completa" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "${total:-sin resumen: la suite no terminó}" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=suite::${total:-sin resumen}"
+          if [ -s build/failed_tests.txt ]; then
+            head -n 30 build/failed_tests.txt | while IFS= read -r l; do echo "::error title=suite (fallo)::${l:0:300}"; done
+          fi
+          exit $rc
 
       - name: Diagnóstico de la construcción (sólo si falla)
         if: failure()

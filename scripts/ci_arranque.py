@@ -134,6 +134,13 @@ def main() -> int:
             if log.exists():
                 print(f"── últimas 40 líneas de {log} ──")
                 print("\n".join(log.read_text(errors="replace").splitlines()[-40:]))
+            # Anotaciones: se leen por la API pública sin token (los logs no).
+            print(f"::error title=arranque {caso}::{motivo}")
+            if log.exists():
+                for l in log.read_text(errors="replace").splitlines()[-12:]:
+                    l = l.strip().replace("%", "%25").replace("\r", "")
+                    if l:
+                        print(f"::error title=arranque {caso} (serie)::{l[:300]}")
     resumen = ["| Caso | Resultado | Tiempo | Detalle |", "|---|---|---|---|"]
     resumen += [f"| {c} | {'✅' if ok else '❌'} | {t:.0f} s | {m} |" for c, ok, m, t in resultados]
     if os.environ.get("GITHUB_STEP_SUMMARY"):

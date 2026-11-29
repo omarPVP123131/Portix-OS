@@ -110,6 +110,10 @@ jobs:
       - name: Arranque real en QEMU (img e iso, BIOS y UEFI, hasta PID 1)
         run: python3 scripts/ci_arranque.py
 
+      - name: Red con las tres tarjetas (e1000, PCnet de VirtualBox, virtio-net)
+        timeout-minutes: 20
+        run: python3 scripts/prueba_red.py
+
       # [2.1.1] Certificación en la CI: la suite completa (3860) con KVM. La
       # release depende de este job, así que sólo se publica si pasa entera.
       - name: Suite completa (3860 comprobaciones, KVM)

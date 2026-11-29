@@ -201,6 +201,9 @@ pub(crate) struct Channel {
     pub(crate) control: u16,
 }
 
+/// [2.1.1] Sectores por orden de lectura PIO (cabe en el contador de 8 bits).
+const SECTORES_POR_ORDEN: usize = 128;
+
 impl Channel {
     pub(crate) const fn primary()   -> Self { Channel { base: 0x1F0, control: 0x3F6 } }
     pub(crate) const fn secondary() -> Self { Channel { base: 0x170, control: 0x376 } }
@@ -228,6 +231,21 @@ impl Channel {
         core::arch::asm!("out dx, ax",
             in("dx") self.base + reg::DATA, in("ax") v,
             options(nostack, nomem));
+    }
+    /// [2.1.1] Un sector (256 palabras) con `rep insw`. Con KVM o VirtualBox
+    /// cada `in` suelto es una salida de la máquina virtual (256 por sector);
+    /// la E/S de cadena el hipervisor la agrupa. Es también lo que hace Linux.
+    #[inline] pub(crate) unsafe fn insw_sector(&self, dst: *mut u8) {
+        core::arch::asm!("cld", "rep insw",
+            in("dx") self.base + reg::DATA,
+            inout("rdi") dst => _, inout("rcx") 256usize => _,
+            options(nostack));
+    }
+    #[inline] pub(crate) unsafe fn outsw_sector(&self, src: *const u8) {
+        core::arch::asm!("cld", "rep outsw",
+            in("dx") self.base + reg::DATA,
+            inout("rsi") src => _, inout("rcx") 256usize => _,
+            options(nostack, readonly));
     }
     #[inline] pub(crate) unsafe fn ctrl_inb(&self) -> u8 {
         let v: u8;
@@ -491,26 +509,22 @@ impl AtaDrive {
     unsafe fn read28(&mut self, lba: u64, count: usize, buf: &mut [u8]) -> AtaResult<()> {
         let c = self.chan;
         let slave_bit = if self.is_slave { 0x10u8 } else { 0x00u8 };
-        for s in 0..count {
+        // [2.1.1] Hasta SECTORES_POR_ORDEN sectores por comando (antes uno):
+        // la preparación del comando son ~12 accesos a puertos por orden.
+        let mut s = 0usize;
+        while s < count {
+            let n = (count - s).min(SECTORES_POR_ORDEN);
             let cur = lba + s as u64;
             c.select_drive(0xE0 | slave_bit | ((cur >> 24) as u8 & 0x0F))?;
             c.outb(reg::FEATURES,    0);
-            c.outb(reg::SECTOR_CNT,  1);
+            c.outb(reg::SECTOR_CNT,  n as u8);
             c.outb(reg::LBA_LO,      cur as u8);
             c.outb(reg::LBA_MID,    (cur >>  8) as u8);
             c.outb(reg::LBA_HI,     (cur >> 16) as u8);
             c.outb(reg::COMMAND,     cmd::READ_PIO);
             c.delay400ns();
-            c.wait_drq()?;
-            Self::pio_read_sector(c, buf, s * 512);
-            crate::mem::paging::respirar(); // [T-026] un sector leído: pasan las IRQ pendientes
-            let st = c.inb(reg::STATUS);
-            if st & status::ERR != 0 {
-                return Err(AtaError::DeviceError(c.inb(reg::ERROR)));
-            }
-            if st & status::DF != 0 {
-                return Err(AtaError::DriveFault);
-            }
+            Self::leer_sectores_orden(c, buf, s, n)?;
+            s += n;
         }
         Ok(())
     }
@@ -542,31 +556,25 @@ impl AtaDrive {
     unsafe fn read48(&mut self, lba: u64, count: usize, buf: &mut [u8]) -> AtaResult<()> {
         let c = self.chan;
         let slave_bit = if self.is_slave { 0x10u8 } else { 0x00u8 };
-        for s in 0..count {
+        let mut s = 0usize;
+        while s < count {
+            let n = (count - s).min(SECTORES_POR_ORDEN);
             let cur = lba + s as u64;
             c.select_drive(0xE0 | slave_bit)?;
             c.outb(reg::FEATURES,    0);
-            c.outb(reg::SECTOR_CNT,  0);
+            c.outb(reg::SECTOR_CNT,  0); // byte alto del contador (n <= 128)
             c.outb(reg::LBA_LO,     (cur >> 24) as u8);
             c.outb(reg::LBA_MID,    (cur >> 32) as u8);
             c.outb(reg::LBA_HI,     (cur >> 40) as u8);
             c.outb(reg::FEATURES,    0);
-            c.outb(reg::SECTOR_CNT,  1);
+            c.outb(reg::SECTOR_CNT,  n as u8);
             c.outb(reg::LBA_LO,      cur as u8);
             c.outb(reg::LBA_MID,    (cur >>  8) as u8);
             c.outb(reg::LBA_HI,     (cur >> 16) as u8);
             c.outb(reg::COMMAND,     cmd::READ_PIO_EXT);
             c.delay400ns();
-            c.wait_drq()?;
-            Self::pio_read_sector(c, buf, s * 512);
-            crate::mem::paging::respirar(); // [T-026] un sector leído: pasan las IRQ pendientes
-            let st = c.inb(reg::STATUS);
-            if st & status::ERR != 0 {
-                return Err(AtaError::DeviceError(c.inb(reg::ERROR)));
-            }
-            if st & status::DF != 0 {
-                return Err(AtaError::DriveFault);
-            }
+            Self::leer_sectores_orden(c, buf, s, n)?;
+            s += n;
         }
         Ok(())
     }
@@ -602,22 +610,33 @@ impl AtaDrive {
 
     #[inline]
     unsafe fn pio_read_sector(c: &Channel, buf: &mut [u8], offset: usize) {
-        for i in 0..256usize {
-            let w = c.inw();
-            buf[offset + i * 2]     = w as u8;
-            buf[offset + i * 2 + 1] = (w >> 8) as u8;
-        }
+        let dst = &mut buf[offset..offset + 512]; // comprueba los límites
+        c.insw_sector(dst.as_mut_ptr());
         c.delay400ns();
+    }
+
+    /// Recoge los `n` sectores de una orden de lectura PIO: el disco levanta DRQ
+    /// para cada uno. Tras cada sector pasan las IRQ pendientes ([T-026]).
+    unsafe fn leer_sectores_orden(c: &Channel, buf: &mut [u8], primero: usize, n: usize) -> AtaResult<()> {
+        for k in 0..n {
+            c.wait_drq()?;
+            Self::pio_read_sector(c, buf, (primero + k) * 512);
+            crate::mem::paging::respirar(); // [T-026] un sector leído: pasan las IRQ pendientes
+            let st = c.inb(reg::STATUS);
+            if st & status::ERR != 0 {
+                return Err(AtaError::DeviceError(c.inb(reg::ERROR)));
+            }
+            if st & status::DF != 0 {
+                return Err(AtaError::DriveFault);
+            }
+        }
+        Ok(())
     }
 
     #[inline]
     unsafe fn pio_write_sector(c: &Channel, buf: &[u8], offset: usize) {
-        for i in 0..256usize {
-            let lo = buf[offset + i * 2]     as u16;
-            let hi = buf[offset + i * 2 + 1] as u16;
-            c.outw(lo | (hi << 8));
-            c.tiny_pause();
-        }
+        let src = &buf[offset..offset + 512];
+        c.outsw_sector(src.as_ptr()); // [2.1.1] sin pausa por palabra (ATA no la pide)
         c.delay400ns();
     }
 

@@ -134,9 +134,16 @@ jobs:
           fi
           if [ "$rc" != 0 ]; then
             # El log no se puede leer sin token; las anotaciones sí.
-            sed 's/\x1b\[[0-9;]*m//g' build/logs/suite.log | grep -av '^\s*$' | tail -n 25 | while IFS= read -r l; do
-              echo "::error title=suite (final del log)::${l:0:300}"
+            # GitHub admite 10 anotaciones de cada nivel por paso: warnings para
+            # el runner y errors para el serie del núcleo (dónde se paró).
+            sed 's/\x1b\[[0-9;]*m//g' build/logs/suite.log | grep -av '^\s*$' | grep -av 'DEBUG\|T024\|canales:\|reloj:' | tail -n 10 | while IFS= read -r l; do
+              echo "::warning title=suite (runner)::${l:0:300}"
             done
+            if [ -f build/headless_serial.log ]; then
+              tr -d '\r' < build/headless_serial.log | sed 's/\x1b\[[0-9;]*m//g' | grep -av '^\s*$' | tail -n 9 | while IFS= read -r l; do
+                echo "::error title=suite (serie del núcleo)::${l:0:300}"
+              done
+            fi
           fi
           exit $rc
 

@@ -6,7 +6,9 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Nada pendiente: todo lo anterior se publicó en `v2.1.0`. Lo que se añada aquí queda **no certificado** con la suite completa 3860 hasta su recertificación.
+**Última actualización: 2026-11-29.** Lo que se añada aquí queda **no certificado** con la suite completa 3860 hasta su recertificación.
+
+**Dirección aprobada.** [`docs/MODELO_DOS_ABIS.md`](docs/MODELO_DOS_ABIS.md) fija el modelo de dos ABI (una personalidad por proceso, núcleo común con semántica Linux, el usuario ve un solo sistema), las reglas de rendimiento y consumo y los perfiles `servidor`/`desarrollo` separados como en Linux (compilación, objetivo de arranque y metapaquetes). [`ROADMAP.md`](ROADMAP.md) lo reparte en v2.1.1 (seguridad y línea base), v2.2.0 (dos ABI), v2.3.0 (rendimiento y perfiles) y v2.4.0 (armonía). Sólo documentación: nada de esto está implementado todavía.
 
 ## [v2.1.0] - 2026-11-28 «Chronos» (imágenes unificadas, ISO con persistencia e instalador)
 

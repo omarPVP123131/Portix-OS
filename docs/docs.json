@@ -22,6 +22,7 @@
         "group": "Arquitectura",
         "pages": [
           "ARCHITECTURE",
+          "MODELO_DOS_ABIS",
           "BOOT",
           "MEMORY",
           "STORAGE",

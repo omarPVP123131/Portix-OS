@@ -4,68 +4,72 @@
 
 **Versión del árbol: 2.1.0 «Chronos» (2026-11-28) · madurez: experimental · plataforma principal: x86_64.**
 
-v2.0.0 cerró el Hito 2 (ecosistema gráfico Linux: sonda 8/8 y recertificación 3860/3860). La línea 2.0.x añadió GNU bash y nano preinstalados con terminal real en el escritorio. v2.1.0 corrige fallos reales del userland (`cat` binario, stdin en `head`/`tail`/`wc`, `cp` y `od`, `df` sobre dispositivos), unifica las imágenes en cuatro (`portix.img` BIOS+UEFI, `portix.iso` híbrida con raíz en RAM, `portix.vdi` y `portix.vmdk`), añade persistencia opcional e instalación desde la ISO, `dmesg`/`depuracion` y kernel con símbolos, y una CI que arranca las imágenes en QEMU y publica atestaciones de procedencia (Sigstore).
+v2.0.0 cerró el Hito 2 (ecosistema gráfico Linux: sonda 8/8 y recertificación 3860/3860). La línea 2.0.x añadió GNU bash y nano preinstalados con terminal real en el escritorio. v2.1.0 corrige fallos reales del userland y de la ABI (`cat` binario, stdin en `head`/`tail`/`wc`, `cp` y `od`, `df` y `mountinfo`, `chmod` de GNU, fechas de ficheros, xattr), unifica las imágenes en cuatro (`portix.img` BIOS+UEFI, `portix.iso` híbrida con raíz en RAM, `portix.vdi` y `portix.vmdk`), añade persistencia opcional e instalación desde la ISO, `dmesg`/`depuracion` y kernel con símbolos, y una CI que arranca las imágenes en QEMU y publica atestaciones de procedencia (Sigstore).
 
 Portix contiene un núcleo Rust `no_std`, arranque BIOS/UEFI, memoria y procesos Ring 3, sistemas de archivos, red, SMP y compatibilidad parcial con binarios Linux. La validación publicada se centra en QEMU. La lista de capacidades y sus límites se mantiene en [`readme.md`](readme.md) y [`docs/TICKETS.md`](docs/TICKETS.md).
 
 Este roadmap no convierte objetivos en funciones disponibles. Una tarea solo se considera terminada cuando tiene una prueba específica que puede fallar y la documentación indica sobre qué imagen se ejecutó.
 
-## Prioridades de mantenimiento
+## Dirección (aprobada el 2026-11-29)
 
-1. **Reproducibilidad desde un clon limpio**
-   - Hecho en 2.0.x: la CI (`.github/workflows/build.yml`) construye todas las imágenes y el código fuente en cada push y los publica en cada tag.
-   - Añadir a la CI las pruebas de anfitrión (`scripts/check_repo.py`).
-   - Añadir ejecuciones QEMU periódicas sobre imágenes identificadas por SHA-256.
-   - Reducir dependencias de artefactos locales no generados por la build.
-   - Imágenes reproducibles bit a bit: logrado en local (T-010); falta comprobarlo entre la CI y una máquina local.
+1. **Rápido y ligero ante todo.** Portix debe estar entre los sistemas más rápidos y de menor consumo, pensado primero para desarrollo y después para servidores mínimos. Toda afirmación de rendimiento se respalda con mediciones reproducibles frente a Debian y Alpine en la misma máquina.
+2. **Dos ABI, un solo sistema.** El software nativo y el de Linux conviven en los mismos ficheros, procesos y escritorio; cada proceso habla una sola ABI; el usuario no ve la diferencia. Por ahora el software diario es el de Linux, el más estable.
+3. **Perfiles como en Linux:** qué se compila en el núcleo (`servidor` / `desarrollo`), qué arranca (`consola` / `grafico`) y qué software trae la imagen (metapaquetes).
 
-2. **Documentación coherente**
-   - Mantener `docs/ABI_SYSCALLS.md` generado desde el código.
-   - Separar claramente implementado, experimental y planeado.
-   - Conservar el historial sin usarlo como prueba del estado actual.
-   - No reintroducir comparativas de rendimiento sin metodología y mediciones equivalentes.
+El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_ABIS.md`](docs/MODELO_DOS_ABIS.md).
 
-3. **Mantenibilidad del núcleo y las pruebas**
-   - Dividir progresivamente `kernel/src/syscall/mod.rs` por subsistemas.
-   - Separar `userland/bin/test_posix/src/main.rs` en suites por área.
-   - Revisar y acotar las regiones `unsafe`, documentando sus invariantes.
-   - Evitar cambios de arquitectura grandes sin una regresión automatizada asociada.
+## Etapas
 
-## Próximos hitos técnicos
+### v2.1.1 — Seguridad, pendientes y línea base
 
-### H1 — Validación QEMU continua
+- El autotest de AHCI no escribe en el disco (hoy escribe en el último sector: en un disco real puede pisar la GPT de respaldo u otros datos).
+- `setfsuid`/`setfsgid` correctos (la versión nativa cambia el uid real) y traducidos para Linux.
+- `ls /dev` en la terminal integrada; devfs con nombres de Linux (sin `sda0`).
+- Lectura de FAT por bloques: `cp` de `/boot` tarda minutos.
+- Prueba en VirtualBox de `portix.vdi`.
+- **Banco de pruebas y línea base** (arranque, memoria en reposo, latencias de syscall, `fork`+`exec`, E/S, compilación, HTTP) frente a Debian y Alpine, antes de optimizar nada.
 
-- Build limpio en CI en cada cambio (hecho en 2.0.x).
-- Smoke test BIOS y UEFI en las ramas principales.
-- Suites completas programadas o bajo demanda, conservando logs e identidad de la imagen.
-- Controles negativos para confirmar que la infraestructura detecta un boot roto.
-- T-032: resolver la diferencia de SHA entre builds v3, verificar la ruta de instalación con stage2 de 6656 sectores y ampliar captura natural sin GDB. Las pruebas iniciales con stage2 de 6636 quedaron invalidadas; con imágenes corregidas, 7/7 topologías y A/B trazado 10/10 por variante. En 30 arranques no trazados por variante hubo 29/30 base y 30/30 v3 (una degradación base sin ATA); dos lotes posteriores de 10 por variante fueron 10/10. Resultado pequeño e inconcluso, sin causalidad demostrada. No integrar hasta aclarar procedencia; mantener aparte la inyección host-GDB y T-046.
+### v2.2.0 — Dos ABI, un solo sistema
 
-### H2 — Compatibilidad medible, no universal
+- **Usuario:** un solo icono Terminal (bash); `instalar`, `persistencia`, `dmesg` y `depuracion` como programas normales; la terminal integrada pasa a consola de recuperación; ningún nombre repetido entre lo nativo y GNU; errores legibles.
+- **Núcleo:** personalidad por proceso decidida en `execve` (nota ELF `Portix`), frontera en modo `vigilar` con contador en `/proc/abi`, árbol `/portix`, *merged /usr* (`/bin → usr/bin`) y migración de rutas fijas del núcleo, el escritorio y la suite.
 
-- Ampliar la ABI Linux según necesidades de programas reales.
-- Registrar explícitamente qué binarios, versiones y cargadores se probaron.
-- Mantener `ENOSYS` y la telemetría de llamadas faltantes.
-- No utilizar el número de syscalls como sustituto de compatibilidad funcional.
+### v2.3.0 — Rendimiento y perfiles
 
-### H3 — Estabilidad de memoria, señales y SMP
+- Perfiles de compilación `servidor` y `desarrollo`, objetivos de arranque `consola` y `grafico`, metapaquetes e imagen por perfil.
+- vDSO para la hora (hoy cada `clock_gettime` de Linux entra al núcleo).
+- Núcleo sin tick en reposo con temporizador de alta resolución (hoy 100 Hz fijos).
+- ISO en vivo con menos RAM (raíz comprimida o leída bajo demanda).
+- Umbrales de regresión de rendimiento en la CI.
 
-- Cerrar los defectos abiertos en `docs/TICKETS.md` con reproducción y prueba A/B.
-- Aumentar escenarios de estrés y controles negativos.
-- Revisar carreras, invalidación TLB, COW y validación de punteros de usuario.
+### v2.4.0 — Armonía y estabilidad
 
-### H4 — Hardware físico
+- Pruebas de convivencia en la suite: tuberías y `exec` cruzados, señales, ficheros, frontera y ventanas nativas y Wayland a la vez.
+- Frontera `estricto` por defecto.
+- `posix_spawn: Bad address` intermitente al compilar con gcc y TLB shootdowns sin acuse.
+- Ejecutar la suite en los dos perfiles.
 
-- Definir una matriz pequeña de equipos y dispositivos.
-- Probar arranque, almacenamiento, entrada, red y recuperación de fallos.
-- Publicar resultados por máquina; no generalizar desde QEMU.
+### Después
+
+- División de `kernel/src/syscall/` por la frontera (`linux/`, `portix/` y núcleo común) y de `test_posix` por áreas.
+- Imagen de servidor mínima publicada.
+- Hardware físico: matriz pequeña de equipos, resultados por máquina, sin generalizar desde QEMU.
+- Sacar el escritorio del núcleo (cambio de arquitectura; se decidirá con mediciones).
+
+## Mantenimiento continuo
+
+- **Reproducibilidad:** la CI construye y arranca todas las imágenes en cada push (hecho en 2.1.0); falta ejecutar `scripts/check_repo.py` en la CI, suites QEMU periódicas sobre imágenes identificadas por SHA-256 y comprobar la reproducibilidad bit a bit entre la CI y una máquina local (lograda en local, T-010).
+- **Documentación:** `docs/ABI_SYSCALLS.md` generado desde el código; separar implementado, experimental y planeado; no usar el historial como prueba del estado actual; no publicar comparativas de rendimiento sin metodología y mediciones equivalentes.
+- **Núcleo y pruebas:** acotar las regiones `unsafe` documentando sus invariantes; ningún cambio de arquitectura grande sin una regresión automatizada asociada.
+- **T-032:** resolver la diferencia de SHA entre builds v3, verificar la ruta de instalación con stage2 de 6656 sectores y ampliar la captura natural sin GDB. Resultado actual pequeño e inconcluso (29/30 base y 30/30 v3 en arranques no trazados; lotes posteriores 10/10); no integrar hasta aclarar procedencia; mantener aparte la inyección host-GDB y T-046.
 
 ## En investigación o experimental
 
-AArch64, RISC-V, Wayland completo, aceleración gráfica, Vulkan, WASM, contenedores y otros módulos históricos permanecen fuera de la ruta estable hasta que tengan alcance, criterios de aceptación y pruebas independientes.
+AArch64, RISC-V, Wayland completo, aceleración gráfica, Vulkan, WASM, contenedores y otros módulos históricos permanecen fuera de la ruta estable hasta que tengan alcance, criterios de aceptación y pruebas independientes. En el perfil `servidor` no se compilan.
 
 ## Referencias
 
+- [`docs/MODELO_DOS_ABIS.md`](docs/MODELO_DOS_ABIS.md): modelo de dos ABI, perfiles y reglas de rendimiento.
 - [`docs/TICKETS.md`](docs/TICKETS.md): trabajo técnico detallado y deuda conocida.
 - [`CHANGELOG.md`](CHANGELOG.md): cambios y resultados acotados por build.
 - [`docs/ABI_SYSCALLS.md`](docs/ABI_SYSCALLS.md): inventario ABI actual.

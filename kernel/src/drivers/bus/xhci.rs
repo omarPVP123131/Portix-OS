@@ -520,7 +520,10 @@ impl XhciController {
         self.op_write32(XHCI_OP_USBCMD, cmd & !XHCI_CMD_RS);
         let _ = mmio::mmio_wait(|| (self.op32(XHCI_OP_USBSTS) & XHCI_STS_HCH) != 0, 10_000_000);
         self.op_write32(XHCI_OP_USBCMD, XHCI_CMD_HCRST);
-        let _ = mmio::mmio_wait(|| (self.op32(XHCI_OP_USBSTS) & XHCI_STS_HCRST) != 0, 10_000_000);
+        // [2.1.1] Sin esperar a que HCRST se ponga a 1: el controlador puede
+        // completar el reset antes de la primera lectura (QEMU lo hace al
+        // instante) y la espera agotaba siempre su límite. La especificación
+        // (xHCI 1.2 §4.22.1) sólo pide esperar a que HCRST y CNR vuelvan a 0.
         let reset_ok = mmio::mmio_wait(
             || {
                 let sts = self.op32(XHCI_OP_USBSTS);

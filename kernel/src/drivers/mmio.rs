@@ -233,12 +233,27 @@ pub fn mmio_write64(base: u64, off: usize, val: u64) {
 /// Espera a que una condición de un registro MMIO se cumpla, con límite de
 /// iteraciones. Devuelve `false` si el dispositivo no responde (jamás se cuelga
 /// el kernel esperando a hardware que no existe).
+///
+/// [2.1.1] Además del límite de iteraciones, un plazo en tiempo real de
+/// `PLAZO_MAX_MS` (si el TSC ya está calibrado). Con KVM cada lectura de un
+/// registro del dispositivo sale de la VM y cuesta microsegundos: 10 millones
+/// de iteraciones eran minutos, y el arranque de la suite en la CI se daba por
+/// colgado en el reset del xHCI.
+pub const PLAZO_MAX_MS: u64 = 2000;
+
 pub fn mmio_wait(mut cond: impl FnMut() -> bool, limite: u32) -> bool {
-    for _ in 0..limite {
+    // Sin calibrar todavía (los drivers arrancan antes): se supone 4 GHz, así
+    // que el plazo real sólo puede ser MÁS largo que PLAZO_MAX_MS, nunca más corto.
+    let hz = match crate::time::pit::tsc_hz_cacheado() { 0 => 4_000_000_000, v => v };
+    let limite_tsc = unsafe { core::arch::x86_64::_rdtsc() }.saturating_add(hz / 1000 * PLAZO_MAX_MS);
+    for i in 0..limite {
         if cond() {
             return true;
         }
         core::hint::spin_loop();
+        if i & 0xFF == 0 && unsafe { core::arch::x86_64::_rdtsc() } > limite_tsc {
+            return cond();
+        }
     }
     false
 }

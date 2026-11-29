@@ -1321,7 +1321,16 @@ impl XhciController {
         true
     }
 
-    /// Ensayo de ida y vuelta sobre el pen drive: escribir y releer un sector.
+    /// [2.1.1] Lectura del último sector, SIN escribir (pen drives que no son de
+    /// prueba, incluido aquel desde el que arranca Portix).
+    pub fn prueba_lectura(&mut self) -> bool {
+        if !self.es_mass_storage || self.capacidad_sectores < 8 { return false; }
+        let mut b = [0u8; 512];
+        self.read_sector((self.capacidad_sectores - 1) as u32, &mut b)
+    }
+
+    /// Ensayo de ida y vuelta sobre el pen drive. [2.1.1] Sólo en discos de
+    /// prueba (firma del anfitrión en el sector 0); restaura el sector original.
     pub fn self_test(&mut self) -> bool {
         if !self.es_mass_storage || self.capacidad_sectores < 8 {
             return false;
@@ -1332,14 +1341,15 @@ impl XhciController {
         for (i, b) in patron.iter_mut().enumerate() {
             *b = ((i as u32 * 13 + 0x77) & 0xFF) as u8;
         }
+        let mut original = [0u8; 512];
+        if !self.read_sector(lba, &mut original) {
+            return false;
+        }
         let mut leido = [0u8; 512];
-        if !self.write_sector(lba, &patron) {
-            return false;
-        }
-        if !self.read_sector(lba, &mut leido) {
-            return false;
-        }
-        self.round_trip_ok = patron == leido;
+        let escrito = self.write_sector(lba, &patron);
+        let releido = escrito && self.read_sector(lba, &mut leido);
+        let restaurado = !escrito || self.write_sector(lba, &original);
+        self.round_trip_ok = releido && restaurado && patron == leido;
         self.round_trip_ok
     }
 

@@ -98,6 +98,20 @@ impl ResultadoSilicio {
     }
 }
 
+/// [2.1.1] El ensayo corre en CADA arranque. Antes escribía un patrón en el
+/// último sector de todo disco NVMe, SATA y USB: en un disco real con GPT ahí
+/// está la cabecera de respaldo, y en un pen drive puede estar el propio
+/// Portix. Ahora sólo se escribe (y se restaura) si el sector 0 lleva la firma
+/// que el anfitrión de la suite pone en sus discos de prueba; en cualquier
+/// otro disco se lee el último sector y no se escribe nada.
+fn informar_solo_lectura(dispositivo: &str, ok: bool) {
+    serial::write_str("[SILICIO-");
+    serial::write_str(dispositivo);
+    serial::write_str("-LECTURA] disco sin firma de prueba: ultimo sector leido, nada escrito -> ");
+    serial::write_str(if ok { "OK" } else { "FALLO" });
+    serial::write_str("\n");
+}
+
 /// Ejecuta el ensayo completo y publica los marcadores en el registro del kernel.
 pub fn ejecutar_ensayo() -> ResultadoSilicio {
     let mut r = ResultadoSilicio::vacio();
@@ -120,12 +134,16 @@ pub fn ejecutar_ensayo() -> ResultadoSilicio {
                 serial::write_str(if r.nvme_firma_ok { "COINCIDE" } else { "NO COINCIDE" });
                 serial::write_str(")\n");
             }
-            r.nvme_round_trip = nvme.self_test();
-            serial::write_str("[SILICIO-NVME-ROUNDTRIP] patron escrito y releido en el bloque ");
-            serial::write_u64(nvme.round_trip_lba);
-            serial::write_str(" -> ");
-            serial::write_str(if r.nvme_round_trip { "COINCIDE" } else { "NO COINCIDE" });
-            serial::write_str("\n");
+            if r.nvme_firma_ok {
+                r.nvme_round_trip = nvme.self_test();
+                serial::write_str("[SILICIO-NVME-ROUNDTRIP] patron escrito, releido y restaurado en el bloque ");
+                serial::write_u64(nvme.round_trip_lba);
+                serial::write_str(" -> ");
+                serial::write_str(if r.nvme_round_trip { "COINCIDE" } else { "NO COINCIDE" });
+                serial::write_str("\n");
+            } else {
+                informar_solo_lectura("NVME", nvme.prueba_lectura());
+            }
         }
         serial::write_str("[SILICIO-NVME] presente=");
         serial::write_str(if r.nvme_presente { "SI" } else { "NO" });
@@ -155,12 +173,16 @@ pub fn ejecutar_ensayo() -> ResultadoSilicio {
                 serial::write_str(if r.sata_firma_ok { "COINCIDE" } else { "NO COINCIDE" });
                 serial::write_str(")\n");
             }
-            r.sata_round_trip = ahci.self_test();
-            serial::write_str("[SILICIO-SATA-ROUNDTRIP] patron escrito y releido en el bloque ");
-            serial::write_u64(ahci.puertos[p].sectores_lba48.saturating_sub(1));
-            serial::write_str(" -> ");
-            serial::write_str(if r.sata_round_trip { "COINCIDE" } else { "NO COINCIDE" });
-            serial::write_str("\n");
+            if r.sata_firma_ok {
+                r.sata_round_trip = ahci.self_test();
+                serial::write_str("[SILICIO-SATA-ROUNDTRIP] patron escrito, releido y restaurado en el bloque ");
+                serial::write_u64(ahci.puertos[p].sectores_lba48.saturating_sub(1));
+                serial::write_str(" -> ");
+                serial::write_str(if r.sata_round_trip { "COINCIDE" } else { "NO COINCIDE" });
+                serial::write_str("\n");
+            } else {
+                informar_solo_lectura("SATA", ahci.prueba_lectura());
+            }
         }
         serial::write_str("[SILICIO-SATA] controlador=");
         serial::write_str(if r.sata_presente { "SI" } else { "NO" });
@@ -204,12 +226,16 @@ pub fn ejecutar_ensayo() -> ResultadoSilicio {
                 serial::write_str(if r.usb_firma_ok { "COINCIDE" } else { "NO COINCIDE" });
                 serial::write_str(")\n");
             }
-            r.usb_round_trip = usb.self_test();
-            serial::write_str("[SILICIO-USB-ROUNDTRIP] patron escrito y releido en el bloque ");
-            serial::write_u32(usb.round_trip_lba);
-            serial::write_str(" -> ");
-            serial::write_str(if r.usb_round_trip { "COINCIDE" } else { "NO COINCIDE" });
-            serial::write_str("\n");
+            if r.usb_firma_ok {
+                r.usb_round_trip = usb.self_test();
+                serial::write_str("[SILICIO-USB-ROUNDTRIP] patron escrito, releido y restaurado en el bloque ");
+                serial::write_u32(usb.round_trip_lba);
+                serial::write_str(" -> ");
+                serial::write_str(if r.usb_round_trip { "COINCIDE" } else { "NO COINCIDE" });
+                serial::write_str("\n");
+            } else {
+                informar_solo_lectura("USB", usb.prueba_lectura());
+            }
         }
         serial::write_str("[SILICIO-USB] controlador=");
         serial::write_str(if r.usb_presente { "SI" } else { "NO" });

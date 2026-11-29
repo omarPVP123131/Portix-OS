@@ -688,8 +688,15 @@ impl NvmeControllerState {
         ok
     }
 
-    /// Ensayo de ida y vuelta sobre el silicio: escribe un patrón derivado de la
-    /// dirección, lo relee y lo compara. No toca el bloque 0 (datos del usuario).
+    /// [2.1.1] Lectura del último bloque, SIN escribir (discos que no son de prueba).
+    pub fn prueba_lectura(&mut self) -> bool {
+        if !self.is_initialized || self.nsze_blocks < 16 { return false; }
+        let mut b = [0u8; 512];
+        self.read_blocks(self.nsze_blocks - 1, 1, &mut b)
+    }
+
+    /// Ensayo de ida y vuelta sobre el último bloque. [2.1.1] Sólo en discos de
+    /// prueba (firma del anfitrión en el bloque 0); restaura el contenido original.
     pub fn self_test(&mut self) -> bool {
         if !self.is_initialized || self.nsze_blocks < 16 {
             return false;
@@ -700,14 +707,15 @@ impl NvmeControllerState {
         for (i, b) in patron.iter_mut().enumerate() {
             *b = ((i as u32 * 7 + 0xA5) & 0xFF) as u8;
         }
+        let mut original = [0u8; 512];
+        if !self.read_blocks(lba, 1, &mut original) {
+            return false;
+        }
         let mut leido = [0u8; 512];
-        if !self.write_blocks(lba, 1, &patron) {
-            return false;
-        }
-        if !self.read_blocks(lba, 1, &mut leido) {
-            return false;
-        }
-        self.round_trip_ok = patron == leido;
+        let escrito = self.write_blocks(lba, 1, &patron);
+        let releido = escrito && self.read_blocks(lba, 1, &mut leido);
+        let restaurado = !escrito || self.write_blocks(lba, 1, &original);
+        self.round_trip_ok = releido && restaurado && patron == leido;
         self.round_trip_ok
     }
 

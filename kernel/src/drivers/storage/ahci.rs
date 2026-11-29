@@ -458,7 +458,19 @@ impl AhciController {
         }
     }
 
-    /// Ensayo de ida y vuelta sobre el último sector del disco (no toca el inicio).
+    /// [2.1.1] Lectura del último sector, SIN escribir: lo que se ejecuta en un
+    /// disco que no es de prueba (un disco real con GPT guarda ahí la cabecera
+    /// de respaldo).
+    pub fn prueba_lectura(&mut self) -> bool {
+        if self.disco_activo < 0 { return false; }
+        let lba = self.puertos[self.disco_activo as usize].sectores_lba48.saturating_sub(1);
+        let mut b = [0u8; 512];
+        lba != 0 && self.read_blocks(lba, 1, &mut b)
+    }
+
+    /// Ensayo de ida y vuelta sobre el último sector del disco. [2.1.1] Sólo se
+    /// llama en discos de prueba (firma del anfitrión en el sector 0) y deja el
+    /// sector como estaba: lee el original, escribe el patrón, relee y restaura.
     pub fn self_test(&mut self) -> bool {
         if self.disco_activo < 0 {
             return false;
@@ -472,14 +484,15 @@ impl AhciController {
         for (i, b) in patron.iter_mut().enumerate() {
             *b = ((i as u32 * 11 + 0x5C) & 0xFF) as u8;
         }
+        let mut original = [0u8; 512];
+        if !self.read_blocks(lba, 1, &mut original) {
+            return false;
+        }
         let mut leido = [0u8; 512];
-        if !self.write_blocks(lba, 1, &patron) {
-            return false;
-        }
-        if !self.read_blocks(lba, 1, &mut leido) {
-            return false;
-        }
-        self.puertos[puerto].round_trip_ok = patron == leido;
+        let escrito = self.write_blocks(lba, 1, &patron);
+        let releido = escrito && self.read_blocks(lba, 1, &mut leido);
+        let restaurado = !escrito || self.write_blocks(lba, 1, &original);
+        self.puertos[puerto].round_trip_ok = releido && restaurado && patron == leido;
         self.puertos[puerto].round_trip_ok
     }
 

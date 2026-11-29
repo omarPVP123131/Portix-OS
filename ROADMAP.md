@@ -50,9 +50,14 @@ El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_A
 - Frontera `estricto` por defecto.
 - `posix_spawn: Bad address` intermitente al compilar con gcc y TLB shootdowns sin acuse.
 - Ejecutar la suite en los dos perfiles.
+- Prototipo mínimo de `pxc`: el compilador propio genera C y lo compila el `gcc` de Debian (prueba de armonía de referencia; ver «Identidad» en [`docs/MODELO_DOS_ABIS.md`](docs/MODELO_DOS_ABIS.md)).
 
 ### Después
 
+- **Compatibilidad medida:** LTP (Linux Test Project) en la CI y cifra publicada; catálogo de paquetes probados.
+- **Otras distribuciones:** cada una en su propia raíz detrás de `pkg` (Alpine primero, luego Arch y Ubuntu), con lista de paquetes verificados y aviso antes de instalar uno no verificado.
+- **Lenguaje propio** completo, con `pxc` como compilador.
+- **Compatibilidad total (nivel 2):** máquina virtual ligera con un núcleo Linux real para lo que la personalidad Linux aún no cubra; opcional.
 - División de `kernel/src/syscall/` por la frontera (`linux/`, `portix/` y núcleo común) y de `test_posix` por áreas.
 - Imagen de servidor mínima publicada.
 - Hardware físico: matriz pequeña de equipos, resultados por máquina, sin generalizar desde QEMU.

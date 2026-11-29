@@ -8,6 +8,33 @@ Portix ejecuta dos tipos de programa: los **nativos** (escritos para Portix) y l
 (Debian, sin modificar). Eso es un detalle interno. La parte A dice lo que ve quien usa Portix; la
 parte B, cómo se consigue por dentro.
 
+## Identidad (aprobada el 2026-11-29)
+
+> **Portix es el sistema del desarrollador: rápido y mínimo, con herramientas propias que trabajan
+> en equipo con el software de Linux.**
+
+Portix no se define como «un Linux»: se define por su propósito. Se apoya en tres pilares:
+
+| Pilar | Qué es |
+|---|---|
+| Núcleo compatible y muy rápido | El software de Linux funciona sin modificar, y mejor que en Linux en arranque y consumo. La compatibilidad se publica con una cifra medida (LTP y catálogo de paquetes probados), no se promete implícitamente |
+| Herramientas propias | Lo que Linux no da de serie: `pkg` como puerta única al software de cualquier distribución, entornos por proyecto, perfiles, actualizaciones A/B, el escritorio y, más adelante, un lenguaje propio con su compilador |
+| Para quién | Desarrolladores primero; servidores mínimos después, con el mismo sistema |
+
+**Regla que une los tres pilares: lo propio y lo de Linux cooperan a través de interfaces estándar
+(ficheros, tuberías, código C, ELF, DWARF) y nunca se mezclan dentro de un proceso.** Ejemplo
+de referencia: el compilador propio (`pxc`, nativo) traduce su lenguaje a C con directivas `#line` y
+lanza el `gcc` de Debian (Linux, sin modificar) para optimizar y generar el binario. Para el usuario
+es una sola orden; por dentro, un programa nativo ejecuta uno de Linux a través de la frontera de la
+sección 3. El lenguaje se define más adelante; un prototipo mínimo de `pxc` es la prueba de
+armonía de la v2.4.0.
+
+**Compatibilidad en dos niveles.** Nivel 1: la personalidad Linux del núcleo (la vía rápida, que crece
+guiada por LTP, el catálogo y el modo `vigilar`). Nivel 2, futuro y opcional: una máquina virtual
+ligera con un núcleo Linux real para lo que el nivel 1 todavía no cubra. Software de otras
+distribuciones (Alpine, Arch, Ubuntu): cada una en su propia raíz, detrás de `pkg`, con su lista de
+paquetes verificados en la CI y aviso antes de instalar uno no verificado.
+
 **Objetivo que manda sobre todo lo demás:** Portix debe estar entre los sistemas más rápidos y
 ligeros que existen, pensado primero para desarrollo y después para servidores mínimos. Cada regla
 de este documento se juzga también por lo que cuesta en tiempo, memoria y disco, y ese coste se

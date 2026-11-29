@@ -133,6 +133,12 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
         let cur = process::current_pid();
         return Some((ProcFileType::ProcessStatus(cur), false));
     }
+    if rel == "self/mounts" {
+        return Some((ProcFileType::Mounts, false));
+    }
+    if rel == "self/mountinfo" {
+        return Some((ProcFileType::MountInfo, false));
+    }
     if rel == "self/cmdline" {
         let cur = process::current_pid();
         return Some((ProcFileType::ProcessCmdline(cur), false));
@@ -151,6 +157,8 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
             "status" => Some((ProcFileType::ProcessStatus(pid), false)),
             "cmdline" => Some((ProcFileType::ProcessCmdline(pid), false)),
             "maps" => Some((ProcFileType::ProcessMaps(pid), false)),
+            "mounts" => Some((ProcFileType::Mounts, false)),
+            "mountinfo" => Some((ProcFileType::MountInfo, false)),
             "symbols" | "symtab" => Some((ProcFileType::ProcessSymbols(pid), false)),
             _ => None,
         }
@@ -438,6 +446,9 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         ProcFileType::Mounts => {
             crate::drivers::storage::vfs::proc_mounts().into_bytes()
         }
+        ProcFileType::MountInfo => {
+            crate::drivers::storage::vfs::proc_mountinfo().into_bytes()
+        }
         ProcFileType::Modules => {
             let mut out = String::new();
             let text = crate::lkm::list_modules_text();
@@ -650,6 +661,8 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
             entries.push((String::from("cmdline"), false));
             entries.push((String::from("maps"), false));
             entries.push((String::from("symbols"), false));
+            entries.push((String::from("mounts"), false));
+            entries.push((String::from("mountinfo"), false));
         }
     }
     entries

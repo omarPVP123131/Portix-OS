@@ -5569,6 +5569,7 @@ fn lstat_path_internal(path: &str) -> Result<Stat, i32> {
             st.st_gid = m.gid;
             st.st_size = m.tam as i64;
             st.st_ino = m.ino;
+            st.st_dev = vfs::st_dev_de(path);
             st.st_nlink = m.nlink as u64;
             st.st_blksize = 4096;
             st.st_blocks = if m.bloques > 0 || m.tam == 0 { m.bloques as i64 } else { (st.st_size + 511) / 512 };
@@ -5584,7 +5585,11 @@ pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
     }
     let norm_path_str = crate::drivers::storage::vfs::normalize_path(path);
     let path = norm_path_str.as_str();
-    if path == "/" {
+    // Sin raíz montada (modo degradado) «/» es un directorio sintético; con
+    // raíz, sus metadatos reales (inodo 2, st_dev del montaje): GNU df/stat
+    // suben con stat("..") hasta que dev o inodo cambian, y un «/» con
+    // dev=0 ino=0 los paraba en el primer nivel (`df /usr` -> «- /usr»).
+    if path == "/" && !vfs::es_ruta_fs("/") {
         let mut st = Stat::default();
         st.st_mode = 0o040755;
         st.st_size = 4096;
@@ -5628,6 +5633,7 @@ pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
                 st.st_gid = m.gid;
                 st.st_size = m.tam as i64;
                 st.st_ino = m.ino;
+                st.st_dev = vfs::st_dev_de(path);
                 st.st_blksize = 4096;
                 // [T-001] bloques reales asignados (ficheros dispersos); ramfs no los cuenta
                 st.st_blocks = if m.bloques > 0 || m.tam == 0 { m.bloques as i64 } else { (st.st_size + 511) / 512 };
@@ -5741,6 +5747,7 @@ fn fstat_interno(fd: i32) -> Result<Stat, i32> {
                 st.st_gid = m.gid;
                 st.st_size = m.tam as i64;
                 st.st_ino = m.ino;
+                st.st_dev = vfs::st_dev_de(path_str);
                 st.st_blksize = 4096;
                 st.st_blocks = if m.bloques > 0 || m.tam == 0 { m.bloques as i64 } else { (st.st_size + 511) / 512 };
                 st.st_nlink = m.nlink as u64;
@@ -5752,6 +5759,7 @@ fn fstat_interno(fd: i32) -> Result<Stat, i32> {
                 st.st_blksize = 512;
                 st.st_blocks = (st.st_size + 511) / 512;
                 st.st_nlink = if is_dir { 2 } else { 1 };
+                st.st_dev = vfs::st_dev_de(path_str);
             } else {
                 st.st_mode = 0o100644;
                 st.st_size = info.size as i64;
@@ -7404,6 +7412,7 @@ fn sys_lstat(path_ptr: usize, statbuf_ptr: usize) -> i64 {
                 st.st_gid = m.gid;
                 st.st_size = m.tam as i64;
                 st.st_ino = m.ino;
+                st.st_dev = vfs::st_dev_de(path);
                 st.st_nlink = m.nlink as u64;
                 st.st_blksize = 4096;
                 st.st_blocks = if m.bloques > 0 || m.tam == 0 { m.bloques as i64 } else { (st.st_size + 511) / 512 };

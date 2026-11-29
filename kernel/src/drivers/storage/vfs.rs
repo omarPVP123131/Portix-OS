@@ -450,12 +450,20 @@ pub fn origen_de(punto: &str) -> Option<String> {
     ORIGENES.lock().iter().find(|(p, _)| p == punto).map(|(_, o)| o.clone())
 }
 
-/// Contenido real de `/proc/mounts` (formato de Linux: origen, punto, tipo,
-/// opciones, 0 0). Hasta 2.0.0 era un texto fijo que decía `/` en FAT32.
-pub fn proc_mounts() -> String {
-    let mut out = String::new();
+/// [2.1.0] `st_dev` del sistema de ficheros que sirve `path`: makedev(0, 16+i),
+/// con i el índice del montaje. Hasta 2.1.0 todos los ficheros tenían st_dev 0:
+/// GNU df/find/cp no distinguían /boot ni /tmp de la raíz (y dos ficheros de
+/// sistemas distintos con el mismo inodo parecían el mismo). Coincide con el
+/// MAJ:MIN de `/proc/self/mountinfo`.
+pub fn st_dev_de(path: &str) -> u64 {
+    let (_, i) = VFS.lock().resolve_fs(path);
+    if i == usize::MAX { 0 } else { 16 + i as u64 }
+}
+
+/// (índice, punto, tipo) de los montajes de la tabla, la raíz primero.
+fn montajes_tabla() -> Vec<(usize, String, &'static str)> {
     let guard = VFS.lock();
-    let mut montajes: Vec<(String, &'static str)> = Vec::new();
+    let mut montajes = Vec::new();
     for i in 0..guard.count {
         let plen = guard.table[i].path_len;
         if let Ok(p) = core::str::from_utf8(&guard.table[i].path[..plen]) {
@@ -464,19 +472,43 @@ pub fn proc_mounts() -> String {
                 FsType::RamFs => "ramfs",
                 FsType::Ext2  => "ext2",
             };
-            montajes.push((String::from(p), t));
+            montajes.push((i, String::from(p), t));
         }
     }
     drop(guard);
     // La raíz primero, como en Linux.
-    montajes.sort_by_key(|(p, _)| if p == "/" { 0 } else { 1 });
-    for (p, t) in montajes {
+    montajes.sort_by_key(|(_, p, _)| if p == "/" { 0 } else { 1 });
+    montajes
+}
+
+/// Contenido real de `/proc/mounts` (formato de Linux: origen, punto, tipo,
+/// opciones, 0 0). Hasta 2.0.0 era un texto fijo que decía `/` en FAT32.
+pub fn proc_mounts() -> String {
+    let mut out = String::new();
+    for (_, p, t) in montajes_tabla() {
         let origen = origen_de(&p).unwrap_or_else(|| String::from(t));
         let ro = if p == "/boot" { "ro" } else { "rw" };
         out.push_str(&alloc::format!("{} {} {} {},relatime 0 0\n", origen, p, t, ro));
     }
     out.push_str("proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0\n");
     out.push_str("devfs /dev devtmpfs rw,nosuid,relatime 0 0\n");
+    out
+}
+
+/// `/proc/self/mountinfo` (formato de Linux): lo que leen GNU df y findmnt.
+/// `ID PADRE MAJ:MIN RAIZ PUNTO OPCIONES - TIPO ORIGEN OPCIONES_SB`.
+pub fn proc_mountinfo() -> String {
+    let mut out = String::new();
+    let raiz_id = 20u64;
+    let mut siguiente = 21u64;
+    for (i, p, t) in montajes_tabla() {
+        let origen = origen_de(&p).unwrap_or_else(|| String::from(t));
+        let ro = if p == "/boot" { "ro" } else { "rw" };
+        let (id, padre) = if p == "/" { (raiz_id, 1) } else { let id = siguiente; siguiente += 1; (id, raiz_id) };
+        out.push_str(&alloc::format!("{} {} 0:{} / {} {},relatime - {} {} {}\n", id, padre, 16 + i, p, ro, t, origen, ro));
+    }
+    out.push_str(&alloc::format!("{} {} 0:0 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw\n", siguiente, raiz_id));
+    out.push_str(&alloc::format!("{} {} 0:5 / /dev rw,nosuid,relatime - devtmpfs devfs rw\n", siguiente + 1, raiz_id));
     out
 }
 

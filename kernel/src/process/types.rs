@@ -99,6 +99,8 @@ pub enum ProcFileType {
     SmpEstres,
     Loadavg,
     Mounts,
+    /// `/proc/self/mountinfo` (GNU df, findmnt).
+    MountInfo,
     Modules,
     Stat,
     NvmeStatus,

@@ -1,5 +1,7 @@
 # T-035: diseño de memoria protegida y seguridad SMP
 
+> **Nota (2.1.0, 2026-11-28).** Registro fechado: se conserva tal cual. Las imágenes `portix-uefi.{img,iso,vdi,vmdk}`, `portix-dual.img` y `portix-ventoy-sim.img` que cita se eliminaron en 2.1.0; hoy `portix.img` arranca en BIOS y en UEFI y `portix.iso` es híbrida (ver [`docs/BOOT.md`](BOOT.md)).
+
 **Estado: corrección experimental medida en BIOS, sin certificar.** Este documento distingue hechos medidos de condiciones de diseño. La protección de páginas materializadas ya no falla en las pruebas acotadas descritas abajo; siguen abiertos T-036 a T-038, las carreras de TLB, UEFI, el hardware físico y la certificación. No se autoriza ninguna optimización de TLB.
 
 ## Evidencia actual

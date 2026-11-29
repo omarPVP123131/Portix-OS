@@ -1,6 +1,6 @@
 # Portix OS — Estado y distancia a un OS completo (actualizado 2026-11-28)
 
-Versión **2.0.0 «Chronos»** (rama `master`, tag `v2.0.0`). Hito 2 cerrado: sonda
+Versión **2.1.0 «Chronos»** (rama `master`, tag `v2.1.0`). Hito 2 cerrado: sonda
 del ecosistema GUI **8/8** y recertificación **3860/3860/0**. El análisis original
 es del 2026-11-23 (rama `hito2-ecosistema-reintegracion`, HEAD `b3fdbef`); las
 filas que han cambiado desde entonces se marcan con la fecha.
@@ -84,7 +84,7 @@ pesadas, que es justo lo que estamos cazando).
 | Reproductor/visor imágenes | X parcial (hay demos gráficas; falta un visor real) |
 | Audio/impresión/WiFi/USB | X sin pila de audio visible, sin CUPS, sin gestión WiFi GUI |
 | Tienda de apps | Medio Portix-Store CLI existe; sin GUI ni catálogo real |
-| Instalador/configuración del sistema | Medio imágenes arrancables (BIOS+UEFI+Ventoy); sin instalador GUI |
+| Instalador/configuración del sistema | Medio (2026-11-28, v2.1.0): `portix.img` y `portix.iso` arrancan en BIOS y UEFI; la ISO tiene persistencia opcional e `install N` (orden de texto, probada en QEMU con IDE); sin instalador gráfico |
 
 **Lo que falta aquí es sobre todo APLICACIÓN, no kernel.** El atajo realista es la
 capa de compatibilidad Debian: en vez de escribir un gestor de archivos, portar uno

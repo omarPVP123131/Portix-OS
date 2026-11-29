@@ -1,6 +1,6 @@
-# Arranque en hardware real (bare-metal) — Portix OS 2.0.0
+# Arranque en hardware real (bare-metal) — Portix OS 2.1.0
 
-> **Versión:** Portix OS 2.0.0 «Chronos» · **Arquitectura:** x86_64 únicamente
+> **Versión:** Portix OS 2.1.0 «Chronos» · **Arquitectura:** x86_64 únicamente
 > **Revisada:** 2026-11-28 contra `scripts/build.py`, `scripts/flash_usb.py` y
 > `kernel/src/drivers/`.
 >
@@ -23,8 +23,8 @@ Para uso diario recomendamos una máquina virtual:
 | Componente | Mínimo | Notas |
 |---|---|---|
 | CPU | x86_64 | Se desarrolla con `-cpu max`; CPUs antiguas sin SSE4/AVX pueden fallar con binarios de Debian. |
-| RAM | 512 MB | Es la configuración de QEMU con la que se certifica. |
-| Firmware | BIOS legacy (o UEFI con CSM) | La imagen de disco con bash es BIOS. La ruta UEFI existe (`portix-uefi.img`) pero está menos probada. |
+| RAM | 512 MB | Es la configuración de QEMU con la que se certifica (la ISO arranca desde unos 256 MB). |
+| Firmware | BIOS legacy o UEFI (sin Secure Boot) | `portix.img` y `portix.iso` arrancan con los dos. |
 | Vídeo | Framebuffer VESA (BIOS) o GOP (UEFI) | No hay drivers de GPU nativos para hardware real. |
 | Teclado / ratón | PS/2, o USB con emulación legacy del firmware | |
 | USB | Memoria de ≥ 4 GB | La imagen raw ocupa ~2,1 GB (dispersa). **Se borra entera.** |
@@ -36,14 +36,13 @@ Para uso diario recomendamos una máquina virtual:
 Todas salen de `python3 scripts/build.py --no-run` en `build/dist/`, o
 comprimidas de la página de releases / artefactos de CI (`.img.xz`).
 
-| Imagen | Firmware | Incluye bash/nano | Uso |
-|---|---|---|---|
-| `portix.img` / `portix-dual.img` | BIOS | Sí | Recomendada. `portix-dual.img` es una copia de `portix.img`. |
-| `portix-uefi.img` | UEFI | Sí (misma raíz ext2) | Disco GPT para firmware UEFI. |
-| `portix.iso`, `portix-uefi.iso` | BIOS+UEFI / UEFI | **No** | Sólo `boot/` + `efi.img`; arrancan el escritorio sin raíz ext2. |
-| `portix-ventoy-sim.img` | BIOS | No | Simulación del arranque desde Ventoy, para pruebas. |
+| Imagen | Firmware | Uso |
+|---|---|---|
+| `portix.img` | BIOS y UEFI | **Recomendada para el USB.** Sistema completo y persistente: la raíz ext2 vive en el propio USB. |
+| `portix.iso` | BIOS y UEFI | Sistema vivo (Ventoy, CD, VM): carga la raíz en RAM. Cambios persistentes opcionales en otro disco y `install` para instalar. |
+| `portix.vdi` / `portix.vmdk` | BIOS y UEFI | `portix.img` para VirtualBox / VMware. |
 
-Si descargaste un `.img.xz`, descomprímelo primero (`xz -dk portix-dual.img.xz`)
+Si descargaste un `.img.xz`, descomprímelo primero (`xz -dk portix.img.xz`)
 y comprueba la suma con `sha256sum -c SHA256SUMS`.
 
 ---
@@ -55,8 +54,8 @@ y comprueba la suma con `sha256sum -c SHA256SUMS`.
 ```bash
 python3 scripts/flash_usb.py --list                              # unidades extraíbles
 python3 scripts/flash_usb.py --device /dev/sdX --dry-run         # simulación
-sudo python3 scripts/flash_usb.py --device /dev/sdX              # graba build/dist/portix-dual.img
-sudo python3 scripts/flash_usb.py -i build/dist/portix-uefi.img -d /dev/sdX
+sudo python3 scripts/flash_usb.py --device /dev/sdX              # graba build/dist/portix.img
+sudo python3 scripts/flash_usb.py -i portix.img -d /dev/sdX      # una imagen descargada
 ```
 
 Calcula el SHA-512 de la imagen, pide confirmación (salvo `--force`) y graba
@@ -66,19 +65,22 @@ con `dd`.
 
 ```bash
 lsblk                                   # identifica el USB; NO te equivoques de disco
-sudo dd if=build/dist/portix-dual.img of=/dev/sdX bs=4M conv=fsync status=progress
+sudo dd if=build/dist/portix.img of=/dev/sdX bs=4M conv=fsync status=progress
 sync
 ```
 
 ### Opción C: Windows
 
-Rufus o balenaEtcher en modo **DD / imagen** con `portix-dual.img`.
+Rufus o balenaEtcher en modo **DD / imagen** con `portix.img`.
 
 ### Ventoy
 
-Ventoy arranca `portix.iso`. La ISO lleva la raíz (bash, nano) y
-la carga en RAM al arrancar: funciona, pero lo que escribas se pierde al
-apagar. Para un sistema persistente graba la imagen de disco directamente.
+Ventoy arranca `portix.iso`. La ISO lleva la raíz (bash, nano, coreutils) y la
+carga en RAM. Para conservar los cambios, conecta otro disco y ejecuta
+`persistencia` (lista los discos) y `persistencia crear N confirmar` en la
+terminal del escritorio: **borra ese disco** y desde el siguiente arranque la
+ISO guarda en él lo que escribas. Para un sistema persistente sin ISO, graba
+`portix.img` directamente.
 
 ---
 
@@ -86,8 +88,8 @@ apagar. Para un sistema persistente graba la imagen de disco directamente.
 
 - **BIOS / CSM:** activa el arranque legacy y elige el USB en el menú de
   arranque (F12, F11, Esc o F8 según el fabricante).
-- **UEFI puro:** usa `portix-uefi.img` y **desactiva Secure Boot** (el cargador
-  EFI no está firmado).
+- **UEFI:** la misma `portix.img` (o la ISO) arranca desde la partición EFI;
+  **desactiva Secure Boot** (el cargador EFI no está firmado).
 - Si el teclado USB no responde, activa «USB Legacy Support» / «Port 60/64
   emulation».
 
@@ -101,8 +103,20 @@ apagar. Para un sistema persistente graba la imagen de disco directamente.
    escribe `ayuda` para la guía rápida. Detalles en
    [`BASH_Y_TERMINAL.md`](BASH_Y_TERMINAL.md).
 
-Portix **no se instala** en el disco interno: se ejecuta desde el USB. No hay
-instalador ni gestor de dual-boot; no toques el disco del equipo.
+### Instalar en un disco
+
+Desde la ISO (o desde `portix.img`), la orden `install` de la terminal del
+escritorio instala Portix en otro disco ATA/IDE o SATA:
+
+```text
+install                  # lista los discos
+install 1 confirmar      # BORRA el disco 1 y escribe Portix (BIOS + UEFI)
+```
+
+Copia el área de arranque, la ESP y la raíz viva (con tus cambios). No hay
+gestor de dual-boot: **el disco entero se borra**. No la uses sobre el disco
+interno de un equipo con datos. Se ha probado en QEMU (IDE); en hardware real
+no.
 
 ---
 
@@ -114,7 +128,7 @@ instalador ni gestor de dual-boot; no toques el disco del equipo.
 | Pantalla negra tras el cargador | Sin modo VESA/GOP compatible. Prueba la otra ruta de firmware. |
 | Teclado o ratón muertos | Sin emulación PS/2 del firmware; el driver xHCI sólo se ha probado en QEMU. |
 | Sin red | El único driver de red cableada es Intel e1000, probado sólo en QEMU. |
-| No hay bash (MODO DEGRADADO) | Con la ISO: poca RAM para cargar la raíz (la terminal da el motivo; hacen falta 512 MB o más). Con disco: mira `[EXT2]` en el log serie. |
+| No hay bash (MODO DEGRADADO) | Con la ISO: poca RAM para cargar la raíz (la terminal da el motivo). Con disco: mira `[EXT2]` en `dmesg -g ext2` o en el log serie. |
 
 **Consola serie:** el núcleo escribe su log en **COM1 a 38400 8N1**. Con un
 cable serie o un adaptador USB-serie:
@@ -122,6 +136,10 @@ cable serie o un adaptador USB-serie:
 ```bash
 screen /dev/ttyUSB0 38400
 ```
+
+Sin cable serie, el mismo registro está en la terminal del escritorio (`dmesg`,
+`dmesg -g error`) y, una vez arrancado, en `/var/log/dmesg`. `depuracion on`
+añade trazas detalladas.
 
 Si lo pruebas en hardware real, abre un issue con el modelo del equipo y el
 log serie: es la información que falta para quitar la etiqueta experimental.

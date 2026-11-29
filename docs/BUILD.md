@@ -14,14 +14,14 @@ final (si no se pasa `--no-run`).
 | Opción | Efecto |
 |---|---|
 | `--no-run` | Construye sin arrancar QEMU (lo que usa la CI) |
-| `--no-iso` | Omite `portix.iso` y `portix-uefi.iso` |
+| `--no-iso` | Omite `portix.iso` |
 | `--no-vm` | Omite las conversiones VDI/VMDK |
 | `--sin-base` | No inyecta GNU bash/nano de Debian en la raíz ext2 |
 | `--no-silicon` | No añade a QEMU los discos NVMe/AHCI/xHCI ni el audio HDA |
-| `--mode=MODO` | `raw` (defecto), `dual`, `uefi`, `iso`, `iso-uefi`, `ventoy-sim` o `both` |
+| `--mode=MODO` | `raw` (defecto: `portix.img` en BIOS), `uefi` (`portix.img` con OVMF), `iso` (`portix.iso` en BIOS) o `iso-uefi` |
 | `--vga=TIPO` | Valor de `-vga` que se pasa a QEMU tal cual (`std` por defecto; p. ej. `virtio`) |
 | `--display=MODO` | Display de QEMU; `none`/`headless` para sólo consola serie |
-| `--persistence=MB` | Crea o reutiliza un disco persistente en `build/dist/` |
+| `--persistence[=MB]` | Crea o reutiliza `build/dist/portix-persistent.img` (disco de persistencia de la ISO, 2304 MB por defecto) y lo conecta a QEMU |
 | `--clean` | Elimina `build/` y sale |
 
 Variables de entorno:
@@ -43,22 +43,19 @@ Variables de entorno:
                              xorriso / genisoimage, OVMF
 2.  assemble_boot()          nasm boot.asm / isr.asm
 3.  build_kernel_y_stage2()  cargo +nightly -Z build-std --target x86_64-portix.json
-                             objcopy -> kernel.bin; nasm stage2.asm
-4.  create_raw()             partición FAT32 con el userland Rust (portix-rt +
-                             /bin, compilado en _build_data_part); raíz ext2 de
-                             2 GiB desde build/rootfs-ext2 con el sistema base
-                             de Debian (scripts/paquetes_base.py: bash, nano,
-                             glibc, ncurses), mtimes normalizados, mke2fs -d;
-                             boot + stage2 + kernel + tabla MBR -> portix.img
-5.  build_libportix()        sólo registra el paso (el userland ya está en 4)
-6.  build_efi_loader()       cargo para x86_64-unknown-uefi
-    create_uefi_image()      GPT + ESP (pyfatfs) + la misma raíz ext2
-                             -> portix-uefi.img
-7.  portix-dual.img          copia de portix.img (arranque BIOS del modo dual)
-8.  create_all_isos()        xorriso: ISO híbrida BIOS+UEFI y solo-UEFI
-9.  create_vdi/vmdk()        qemu-img convert (BIOS y UEFI)
-10. create_ventoy_sim()      imagen de simulación de Ventoy
-11. run_qemu()               sólo sin --no-run
+                             -> kernel.elf (con símbolos) y kernel.bin; nasm stage2.asm
+4.  build_efi_loader()       cargo para x86_64-unknown-uefi -> BOOTX64.EFI
+5.  create_raw()             un solo disco para BIOS y UEFI:
+                               LBA 0-67  boot + stage2 + kernel (BIOS)
+                               P2 0xEF   FAT32: ESP (BOOTX64.EFI, /PORTIX/KERNEL.BIN)
+                               P3 0x83   raíz ext2 de 2 GiB (userland Rust + sistema
+                                         base de Debian: bash, nano, coreutils, grep...)
+                             -> portix.img; además rootfs.pxr (la raíz para la ISO)
+6.  create_all_isos()        xorriso: portix.iso híbrida BIOS+UEFI con la raíz en
+                             RAM; la Boot Information Table se escribe tras xorriso
+                             (_parchear_bit). Si xorriso falla, la build falla.
+7.  create_vdi/vmdk()        qemu-img convert de portix.img
+8.  run_qemu()               sólo sin --no-run
 ```
 
 Para publicar, `scripts/empaquetar_release.py --salida DIR` comprime los
@@ -83,30 +80,31 @@ de instalación en Windows y Linux.
 | QEMU                 | Sí           | qemu.org                        | `apt install qemu-system-x86` |
 | objcopy (binutils)   | Sí           | MSYS2 mingw64                   | `apt install binutils`     |
 | xorriso              | Recomendada  | MSYS2: `pacman -S libisoburn`   | `apt install xorriso`      |
-| pyfatfs              | Solo UEFI    | `pip install pyfatfs`           | `pip install pyfatfs`      |
-| OVMF                 | Solo UEFI    | Carpeta share de QEMU (OVMF.fd) | `apt install ovmf`         |
+| pyfatfs              | Sí           | `pip install pyfatfs`           | `pip install pyfatfs`      |
+| OVMF                 | Probar UEFI  | Carpeta share de QEMU (OVMF.fd) | `apt install ovmf`         |
 
 > **Nota**: las ISO necesitan `xorriso` (o `genisoimage`/`mkisofs` como
-> alternativa); sin ninguno se omiten y la build continúa. Las ISO llevan la
-> raíz empaquetada (`rootfs.pxr`, sólo los bloques con datos de la ext2) y el
-> cargador la copia a RAM en 0x6000000; el núcleo la monta como disco en RAM
-> (escribible, no persistente). `--mode=dual`
-> arranca `portix-dual.img` (BIOS), no una ISO.
+> alternativa). La ISO lleva la raíz empaquetada (`rootfs.pxr`, sólo los
+> bloques con datos de la ext2); el cargador la copia a RAM en 0x6000000 y el
+> núcleo la monta como disco en RAM. Es escribible y, si hay un disco de
+> persistencia (`persistencia crear N` o `--persistence`), los cambios se
+> guardan en él. Desde la ISO, `install N` instala Portix en un disco.
 
 ---
 
 ## Archivos de salida
 
-| Archivo (`build/dist/`) | Tamaño aprox. | Formato | Arranque | Bash/nano |
+| Archivo (`build/dist/`) | Tamaño aprox. | Formato | Arranque | Uso |
 |---|---|---|---|---|
-| `portix.img` | 2,1 GB (disperso) | MBR + FAT32 + raíz ext2 de 2 GiB | BIOS | sí |
-| `portix-uefi.img` | 2,1 GB (disperso) | GPT + ESP FAT32 + raíz ext2 | UEFI | sí |
-| `portix-dual.img` | 2,1 GB (disperso) | copia de `portix.img` | BIOS (modo dual) | sí |
-| `portix.iso` | 92 MB | ISO9660 El Torito BIOS+UEFI | BIOS + UEFI | sí (raíz en RAM, ≥ 512 MB) |
-| `portix-uefi.iso` | 64 MB | ISO9660 El Torito EFI | UEFI | sí (raíz en RAM, ≥ 512 MB) |
-| `portix.vdi` / `portix-uefi.vdi` | 46-48 MB | VirtualBox (disperso) | BIOS / UEFI | sí |
-| `portix.vmdk` / `portix-uefi.vmdk` | 28-30 MB | VMware (disperso) | BIOS / UEFI | sí |
-| `portix-ventoy-sim.img` | 64 MB | simulación de Ventoy | BIOS | — |
+| `portix.img` | 2,1 GB (disperso) | MBR + ESP FAT32 + raíz ext2 de 2 GiB | BIOS y UEFI | USB (`dd`), QEMU, disco persistente |
+| `portix.iso` | 126 MB | ISO9660 híbrida, El Torito BIOS + UEFI | BIOS y UEFI | sistema vivo con la raíz en RAM (≥ 256 MB), persistencia opcional, `install` |
+| `portix.vdi` | 80 MB | VirtualBox (disperso), sacado de `portix.img` | BIOS y UEFI | VirtualBox |
+| `portix.vmdk` | 60 MB | VMware (disperso), sacado de `portix.img` | BIOS y UEFI | VMware / QEMU |
+| `kernel.elf` | 11 MB | ELF con tablas de líneas | — | depuración: `addr2line`, `gdb` |
+
+Hasta 2.0.0 había además `portix-uefi.{img,iso,vdi,vmdk}`, `portix-dual.img`
+y `portix-ventoy-sim.img`: copias o variantes que `portix.img` y `portix.iso`
+ya cubren.
 
 Medido en la build del 2026-11-28. El disco necesario para una build completa
 ronda los 8-9 GB (targets de cargo, raíz ext2 e imágenes).

@@ -1,5 +1,12 @@
 # Portix OS — README Técnico Completo y Auditoría Honesta
 
+> **Actualización 2026-11-28 (v2.1.0).** Versión vigente **2.1.0**: cuatro
+> imágenes (`portix.img` BIOS+UEFI, `portix.iso` híbrida con persistencia e
+> `install`, `.vdi`, `.vmdk`), `dmesg`, `kernel.elf` con símbolos, arranque real
+> en QEMU en la CI y atestación de procedencia (`CHANGELOG.md`). Las
+> referencias a `portix-uefi.img`, `portix-dual.img` o `portix-ventoy-sim.img`
+> de más abajo son de la foto del 2026-11-16: esas imágenes ya no existen.
+
 > **Actualización 2026-11-28 (v2.0.0).** Esta auditoría es una foto del
 > 2026-11-16 y se conserva como tal. Desde entonces: la versión del producto
 > es **2.0.0 «Chronos»** (tag `v2.0.0` publicado; núcleo y `portix-rt`
@@ -27,8 +34,8 @@ con núcleo *freestanding* en **Rust `no_std`** (sin crates externas en
 (Rust), y un espacio de usuario en **Ring 3** también en Rust.
 
 - **Versión del producto y del núcleo** (al 2026-11-16): `1.0.0`. **Vigente:
-  `2.0.0` «Chronos»** (`kernel/src/version.rs`, tags `v1.0.0`
-  (`d32c4a1`) y `v2.0.0` (con imágenes en la release); ver
+  `2.1.0` «Chronos»** (`kernel/src/version.rs`, tags `v1.0.0`
+  (`d32c4a1`), `v2.0.0` y `v2.1.0` (con imágenes en la release); ver
   `docs/VERSIONADO.md`).
 - **Autor:** Omar Palomares Velasco. **Licencia:** GPL-3.0.
 - **Madurez: experimental.** No es una distribución Linux, **no es un sistema

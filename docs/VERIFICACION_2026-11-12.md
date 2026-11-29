@@ -1,5 +1,7 @@
 # Certificación local — 2026-11-12
 
+> **Nota (2.1.0, 2026-11-28).** Registro fechado: se conserva tal cual. Las imágenes `portix-uefi.{img,iso,vdi,vmdk}`, `portix-dual.img` y `portix-ventoy-sim.img` que cita se eliminaron en 2.1.0; hoy `portix.img` arranca en BIOS y en UEFI y `portix.iso` es híbrida (ver [`docs/BOOT.md`](BOOT.md)).
+
 Este informe registra **únicamente resultados observados en este Workspace**. Los archivos de
 `build/` son artefactos locales; su presencia aquí no equivale a publicar evidencia en el
 repositorio ni a ejecutar el workflow remoto de GitHub Actions.

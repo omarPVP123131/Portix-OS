@@ -1,6 +1,6 @@
-# Guía del SDK para desarrolladores — Portix OS 2.0.0
+# Guía del SDK para desarrolladores — Portix OS 2.1.0
 
-> **Versión:** Portix OS 2.0.0 «Chronos» · `portix-rt` 2.0.0
+> **Versión:** Portix OS 2.1.0 «Chronos» · `portix-rt` 2.1.0
 > **Lenguaje:** Rust nightly, `#![no_std]`
 > **Entorno de ejecución:** Ring 3 (espacio de usuario)
 >
@@ -92,7 +92,7 @@ cargo +nightly build --release -p mi_aplicacion   # usa .cargo/config.toml (buil
 | `portix_rt::gfx` | utilidades de framebuffer, `get_mouse`, `poll_key` |
 | `portix_rt::lkm` | `init_module`, `delete_module`, `query_module` |
 | `portix_rt::syscall` | llamadas al sistema en crudo (`sys_*`), p. ej. `sys_sysinfo(&mut SysInfo)` |
-| `portix_rt::PORTIX_VERSION` | `"2.0.0"` |
+| `portix_rt::PORTIX_VERSION` | `"2.1.0"` |
 
 Ejemplo de lectura y escritura de ficheros:
 

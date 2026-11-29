@@ -1,6 +1,6 @@
 # Portix OS — Arquitectura
 
-**Versión del árbol:** 2.0.0 «Chronos» (2026-11-28)
+**Versión del árbol:** 2.1.0 «Chronos» (2026-11-28)
 **Plataforma principal:** x86_64
 **Estado:** experimental
 

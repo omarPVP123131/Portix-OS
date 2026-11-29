@@ -1,5 +1,7 @@
 # Tickets abiertos de Portix OS
 
+> **Nota (2.1.0, 2026-11-28).** Registro fechado: se conserva tal cual. Las imágenes `portix-uefi.{img,iso,vdi,vmdk}`, `portix-dual.img` y `portix-ventoy-sim.img` que cita se eliminaron en 2.1.0; hoy `portix.img` arranca en BIOS y en UEFI y `portix.iso` es híbrida (ver [`docs/BOOT.md`](BOOT.md)).
+
 Registro de trabajo pendiente acordado con el usuario. Cada ticket se cierra
 con un lote certificado (build + suite headless + recertificación) y una
 entrada en `AGENTS.md`. Estado al 24-10-2026 (build 173, suite 51c 3579/3579,
@@ -117,7 +119,7 @@ Hecho y probado (suite `T-001:*` + comprobación del anfitrión con `debugfs`/`e
 
 ### T-004 · H3 — glibc (abre "cualquier distro")  — CERRADO (build 186 esencial; build 187: firma OpenPGP de `InRelease` + glibc en ancho, suite 63 3650/3650, recert 100 MASTER-PASS; `.rpm` queda fuera, ver abajo)
 - **Build 187 (26-10-2026)**: (B) `InRelease` verificado con la clave OpenPGP del archivo de Debian (`pgp.rs`, RSA-4096 PKCS#1 v1.5, `pkg deb-verify`, `prueba_t004b.sh` rechaza un byte cambiado); (C) `pkg deb-add bash coreutils grep sed findutils diffutils` (21 `.deb` más, `Provides` virtuales) y `prueba_t004c.sh` → `[T004C-PASS]` con 11 utilidades de Debian. Arreglos de núcleo: `sysinfo` 112 B (era 128 → stack smashing en `sort`), `mmap` de fichero por trozos (PANIC con libcrypto 6,5 MiB), **`dirfd` real en las `*at`** (`con_dirfd`; `find` daba vacío), `fchdir`/`statfs`/`fstatfs` (120 B)/`tgkill`/`tkill`/`fadvise64`/`getpeername`/`getpgrp` en el dispatch Linux.
-- Deuda de T-004 (no bloquea): las señales no se entregan sobre la pila de `sigaltstack` (sólo se registra por PID); `linkat`/`renameat` con dos `dirfd` distintos siguen resolviendo contra `cwd`; `cwd` del proceso es de 64 B (PATH_MAX 4096 → ENAMETOOLONG); `df` imprime `-` sin `/proc/self/mountinfo`; quedan `vec![0u8; len]` con `len` de usuario en `syscall/mod.rs` (~L3435, 3677, 4648, 4710, 4816) que pueden hacer PANIC con tamaños grandes; OpenPGP: no se validan caducidad/revocación ni firmas Ed25519 (basta una firma RSA de clave confiada); `#!/bin/bash` no resuelve (bash sólo en `/usr/bin/bash`: merged-/usr sin `/bin -> usr/bin`); 27 `mincore`, 326 `copy_file_range`, 192/195 `*xattr` → ENOSYS (inocuos).
+- Deuda de T-004 (no bloquea): las señales no se entregan sobre la pila de `sigaltstack` (sólo se registra por PID); `linkat`/`renameat` con dos `dirfd` distintos siguen resolviendo contra `cwd`; `cwd` del proceso es de 64 B (PATH_MAX 4096 → ENAMETOOLONG); `df` imprimía `-` sin `/proc/self/mountinfo` (resuelto en 2.1.0: `mountinfo`, `st_dev` por montaje y `stat("/")` real); quedan `vec![0u8; len]` con `len` de usuario en `syscall/mod.rs` (~L3435, 3677, 4648, 4710, 4816) que pueden hacer PANIC con tamaños grandes; OpenPGP: no se validan caducidad/revocación ni firmas Ed25519 (basta una firma RSA de clave confiada); `#!/bin/bash` no resuelve (bash sólo en `/usr/bin/bash`: merged-/usr sin `/bin -> usr/bin`); 27 `mincore`, 326 `copy_file_range`, 192/195 `*xattr` → ENOSYS (inocuos; las xattr 188-199 se traducen desde 2.1.0).
 - Prueba de aceptación cumplida: **`pkg deb-add hello`** descarga por HTTPS de
   `deb.debian.org` el índice `trixie/main/amd64/Packages.gz` (13,3 MB, 68 825
   paquetes, recorrido en flujo), resuelve dependencias en orden topológico

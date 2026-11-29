@@ -6,7 +6,33 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Nada pendiente: todo lo anterior se publicó en `v2.0.0`. Lo que se añada aquí queda **no certificado** con la suite completa 3860 hasta su recertificación.
+**Última actualización: 2026-11-28.** Nada pendiente: todo lo anterior se publicó en `v2.1.0`. Lo que se añada aquí queda **no certificado** con la suite completa 3860 hasta su recertificación.
+
+## [v2.1.0] - 2026-11-28 «Chronos» (imágenes unificadas, ISO con persistencia e instalador)
+
+**Imágenes: cuatro, todas útiles.** `portix.img` es un único disco que arranca en BIOS y en UEFI (MBR + stage2 en los primeros sectores, ESP FAT32 de tipo 0xEF con `BOOTX64.EFI` y la raíz ext2 de 2 GiB); `portix.iso` es híbrida BIOS+UEFI y carga la raíz completa en RAM; `portix.vdi` y `portix.vmdk` salen de `portix.img`. Desaparecen `portix-uefi.{img,iso,vdi,vmdk}`, `portix-dual.img` y `portix-ventoy-sim.img` (copias o variantes ya cubiertas) y los modos `dual`, `ventoy-sim` y `both` de `build.py`. Un solo paso de compilación núcleo/stage2 (el núcleo ya no incrusta stage2).
+
+**ISO: Boot Information Table escrita por `build.py`.** Con la raíz dentro, el boot image El Torito mide ~57 MB y libisofs rechaza `-boot-info-table` («Boot image too large to buffer»); `build.py` caía entonces en silencio a copiar el disco crudo con el nombre `portix.iso`. Ahora xorriso genera la ISO sin esa opción, `_parchear_bit` escribe la tabla (PVD, LBA y longitud del boot image, suma) leyendo el catálogo de arranque, y si no se puede crear una ISO de verdad la build falla.
+
+**ISO: persistencia opcional e instalación.** `persistencia crear N confirmar` prepara un disco (firma `PXPERS01`) donde la ISO guarda los bloques modificados de la raíz; se recuperan en cada arranque (`build.py --persistence` lo crea para QEMU). `install N confirmar` escribe en un disco ATA o SATA el diseño de `portix.img` (área de arranque desde `/usr/lib/portix/arranque.img`, ESP y la raíz viva). Sustituye al `install` de la v0.8, que creaba una raíz FAT32 sin ext2. Rechaza el disco de la raíz y el de persistencia.
+
+**Arreglos encontrados usando el sistema:**
+- `cat` corrompía binarios (pasaba cada bloque por UTF-8): ahora copia bytes; `cat /bin/cat | cmp - /bin/cat` da igual.
+- `grep` no imprimía nada en la terminal: `fstat` daba a la terminal y a `/dev/null` el mismo `st_dev`/`st_ino`/modo, y GNU grep trata `> /dev/null` como `-q`. Los nodos de `/dev` y los descriptores de terminal tienen ya identidad propia con los números mayor/menor de Linux (`stat`, `fstat`, `statx`).
+- `head`, `tail`, `wc` y `cmp` leen de stdin (`cmp -`); el sistema base incluye `cp`, `od` y el resto de coreutils.
+- Doble clic en el icono Bash lanzaba dos sesiones.
+- `df` aceptaba sólo rutas: ahora también dispositivos y muestra los montajes reales; `/proc/mounts` y la orden `mount` del escritorio salen de la tabla del VFS (antes un texto fijo que decía que la raíz era FAT32). `date` del escritorio lee el RTC (era una fecha fija).
+- Mapa de memoria UEFI: la traducción de `EFI_MEMORY_TYPE` iba desplazada (la memoria de *runtime services* pasaba por libre, ACPI NVS por recuperable, MMIO por ACPI NVS).
+- GNU `df` y `stat -c %m` daban `-` o se quedaban en el primer nivel: faltaba `/proc/self/mountinfo` (ahora existe, con `/proc/<pid>/mountinfo`), todos los ficheros tenían `st_dev` 0 en lugar del de su montaje y `stat("/")` devolvía un directorio sintético con dispositivo e inodo 0. `df -h . /usr/bin/bash /boot/kernel.bin /tmp` muestra ya `/dev/sda`, `vfat /boot` y `ramfs /tmp`; el `df` de Portix y `statfs` informan del espacio libre real de la ESP FAT32.
+- GNU `chmod` fallaba con «Invalid argument» en cualquier fichero: `fchmodat` (268) y `faccessat` (269) tienen tres argumentos en Linux, pero el núcleo leía `r10` como `flags` y rechazaba la basura. Se añaden `fchmodat2` (452) y `AT_EMPTY_PATH` en `newfstatat`.
+- `ls -l`, `find` y `tar` veían todas las fechas en 1970: `lstat`, `fstat` y `newfstatat` con `AT_SYMLINK_NOFOLLOW` no copiaban `mtime`, `atime`/`ctime` no se rellenaban nunca y FAT no leía la fecha de escritura de sus entradas. Todas las rutas comparten ahora una sola conversión.
+- Las llamadas xattr de Linux (188-199) no estaban traducidas aunque el núcleo las implementaba: `ls -l` recibía `ENOSYS` en `lgetxattr`/`llistxattr` por cada fichero.
+
+**Depuración.** `dmesg [N | -g TEXTO]` en la terminal del escritorio (anillo de 128 KiB que se llena aunque no haya puerto serie), `/var/log/dmesg` al llegar a PID 1, `depuracion on|off` y `/etc/portix/depuracion` para trazas desde el arranque. `build/dist/kernel.elf` (en la release, `kernel.elf.xz`) conserva las tablas de líneas: `addr2line -f -e kernel.elf <RIP>` o `gdb` con `qemu -s -S`.
+
+**Calidad y firma.** `scripts/ci_arranque.py` arranca `portix.img` y `portix.iso` en BIOS y UEFI y falla si no se monta la raíz ext2 o no llega PID 1 (o si hay pánico o MODO DEGRADADO); la CI lo ejecuta antes de empaquetar. Cada asset de la release lleva atestación de procedencia de GitHub (Sigstore, sin claves): `gh attestation verify <fichero> --repo omarPVP123131/Portix-OS`.
+
+**Verificación.** Imágenes reales arrancadas en QEMU y usadas como un usuario: img en BIOS y UEFI, ISO en BIOS y UEFI; en la ISO, crear la persistencia, escribir ficheros, reiniciar y recuperarlos; `install` a un disco IDE y arrancar el disco instalado; `cat`/`cmp`/`cp`/`od`/`grep`/`df`/`chmod`/`ls -l`/`stat`/`dmesg` y el doble clic. Suite completa: 3860/3860, 0 fallos (QEMU TCG, build local del código de esta versión; los assets de la release los construye la CI). No probado: VirtualBox, hardware real.
 
 ## [v2.0.0] - 2026-11-28 «Chronos» (cierre del Hito 2)
 

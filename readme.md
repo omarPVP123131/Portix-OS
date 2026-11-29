@@ -1,6 +1,6 @@
 # Portix OS
 
-![Versión](https://img.shields.io/badge/versión-v2.0.0-blue)
+![Versión](https://img.shields.io/badge/versión-v2.1.0-blue)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-green)
 ![Estado](https://img.shields.io/badge/estado-experimental-orange)
 ![Arquitectura](https://img.shields.io/badge/arquitectura-x86__64-lightgrey)
@@ -9,8 +9,8 @@
 > BIOS/UEFI y una capa de compatibilidad con la ABI de Linux que ejecuta
 > binarios sin modificar: GNU bash, nano, compiladores, Qt6, GTK4, SDL2, Java.
 
-**Autor:** Omar Palomares Velasco — **Versión actual:** v2.0.0 «Chronos» (experimental),
-publicada el 2026-11-28 con el cierre del Hito 2.
+**Autor:** Omar Palomares Velasco — **Versión actual:** v2.1.0 «Chronos» (experimental),
+publicada el 2026-11-28.
 
 ---
 
@@ -34,6 +34,25 @@ por pruebas automatizadas reproducibles; lo que no está certificado se dice
 con las mismas palabras.
 
 ---
+
+## Novedades de v2.1.0
+
+- **Cuatro imágenes, todas útiles.** `portix.img` arranca en BIOS y en UEFI
+  (antes había una variante por firmware y copias repetidas); `portix.iso` es
+  híbrida BIOS+UEFI; `portix.vdi` y `portix.vmdk` salen de `portix.img`.
+- **ISO con persistencia e instalador.** La ISO carga la raíz completa en RAM;
+  `persistencia crear N` guarda los cambios en un disco y `install N` instala
+  Portix (BIOS+UEFI) en un disco ATA o SATA.
+- **Arreglos de uso real:** `cat` ya no corrompe binarios; `grep` imprime en la
+  terminal (la confundía con `/dev/null`); `head`, `tail`, `wc` y `cmp` leen de
+  stdin; `cp` y `od` de coreutils; el icono Bash ya no se lanza dos veces;
+  `df` y `mount` muestran los montajes reales; el mapa de memoria UEFI se
+  traduce bien.
+- **Depuración:** `dmesg` (también sin puerto serie), `/var/log/dmesg`,
+  `depuracion on|off` y `kernel.elf` con símbolos en cada release.
+- **Calidad y firma:** la CI arranca las imágenes en QEMU (img e ISO, BIOS y
+  UEFI) antes de publicar, y cada fichero lleva atestación de procedencia
+  verificable con `gh attestation verify`.
 
 ## Novedades de v2.0.0
 
@@ -77,8 +96,8 @@ con las mismas palabras.
 
 ## Usar bash y compilar C dentro de Portix
 
-Arranca una imagen de disco (`portix.img`, `.vdi` o `.vmdk`) o una `.iso` (lleva
-la raíz en RAM: sin persistencia, VM con 512 MB o más), espera al escritorio y
+Arranca `portix.img` (o su `.vdi`/`.vmdk`) o `portix.iso` (raíz en RAM, con
+persistencia opcional en otro disco), espera al escritorio y
 pulsa el icono **Bash** (o `Ctrl+Alt+T`). Salida real de la terminal del sistema:
 
 ```text
@@ -100,9 +119,11 @@ root@portix:~# exit                        # vuelve al escritorio
 ## Descargar o construir
 
 **Imágenes ya construidas:** cada release de
-[GitHub](https://github.com/omarPVP123131/Portix-OS/releases) adjunta todas
-las imágenes (`portix*.img.xz`, `portix*.iso`, `.vdi`, `.vmdk`), el código
-fuente (`portix-os-*-src.tar.gz`/`.zip`) y `SHA256SUMS`. Cada push a `master`
+[GitHub](https://github.com/omarPVP123131/Portix-OS/releases) adjunta
+`portix.img.xz`, `portix.iso`, `portix.vdi`, `portix.vmdk`, `kernel.elf.xz`, el
+código fuente (`portix-os-*-src.tar.gz`/`.zip`) y `SHA256SUMS`. Para comprobar
+que un fichero lo construyó este repositorio:
+`gh attestation verify portix.iso --repo omarPVP123131/Portix-OS`. Cada push a `master`
 deja los mismos ficheros como artefactos del workflow
 [`Imagenes y release`](.github/workflows/build.yml).
 
@@ -110,7 +131,8 @@ deja los mismos ficheros como artefactos del workflow
 [`PREREQUISITES.md`](PREREQUISITES.md)):
 
 ```bash
-python3 scripts/build.py --no-run     # kernel, userland, bash/nano y todas las imágenes
+python3 scripts/build.py --no-run     # kernel, userland, sistema base y las imágenes
+python3 scripts/ci_arranque.py        # arranca img e ISO en BIOS y UEFI (como la CI)
 qemu-system-x86_64 -m 512M -smp 2 \
   -drive format=raw,file=build/dist/portix.img,if=ide,index=0,media=disk
 ```
@@ -184,6 +206,7 @@ python3 scripts/check_repo.py           # pruebas de anfitrión, auditoría y en
 |---|---|
 | v1.0.0 (`d32c4a1`) | Suite completa 3860/3860, 0 fallos, dos ciclos seguidos |
 | v2.0.0 (cierre del Hito 2) | Sonda del ecosistema GUI 8/8 + recertificación 3860/3860, 0 fallos |
+| v2.1.0 | Suite completa 3860/3860, 0 fallos (2026-11-28) + arranque real en QEMU (img/ISO × BIOS/UEFI), persistencia e `install` probados a mano |
 
 Los registros completos de las suites (cientos de MB) no se versionan; la
 política está en [`docs/VERSIONADO.md`](docs/VERSIONADO.md).
@@ -192,7 +215,7 @@ política está en [`docs/VERSIONADO.md`](docs/VERSIONADO.md).
 
 ## Hoja de ruta
 
-1. **v2.0.x:** pulir la terminal del escritorio (scrollback, distribución de
+1. **v2.1.x:** probar las imágenes de 2.1.0 en VirtualBox y hardware real; pulir la terminal del escritorio (scrollback, distribución de
    teclado) y ampliar el sistema base sin romper la suite.
 2. **Wayland híbrido:** intercalado por trazas y puertas de verificación en
    [`docs/ROADMAP_WAYLAND_HYBRID_300.md`](docs/ROADMAP_WAYLAND_HYBRID_300.md)

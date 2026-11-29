@@ -403,7 +403,7 @@ python scripts/build.py --mode=iso
 python scripts/build.py --mode=uefi
 
 # Compilar ambos modos en un solo paso
-python scripts/build.py --mode=dual
+python scripts/build.py
 ```
 
 La salida serial de debug de QEMU aparece directamente en la terminal gracias a `-serial stdio`.

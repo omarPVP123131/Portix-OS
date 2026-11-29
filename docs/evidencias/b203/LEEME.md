@@ -1,5 +1,7 @@
 # Evidencias de b203
 
+> **Nota (2.1.0, 2026-11-28).** Registro fechado: se conserva tal cual. Las imágenes `portix-uefi.{img,iso,vdi,vmdk}`, `portix-dual.img` y `portix-ventoy-sim.img` que cita se eliminaron en 2.1.0; hoy `portix.img` arranca en BIOS y en UEFI y `portix.iso` es híbrida (ver [`docs/BOOT.md`](../../BOOT.md)).
+
 Este directorio conserva registros **de texto**, no imágenes. Se guardan aquí porque `build/` y `/tmp` no están garantizados en las instantáneas del entorno. `SHA256SUMS` permite detectar cambios en los archivos enumerados; no autentica su origen.
 
 | Pasada | Resultado registrado | Observaciones |

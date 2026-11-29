@@ -2,9 +2,9 @@
 
 ## Estado actual
 
-**Versión del árbol: 2.0.0 «Chronos» (2026-11-28) · madurez: experimental · plataforma principal: x86_64.**
+**Versión del árbol: 2.1.0 «Chronos» (2026-11-28) · madurez: experimental · plataforma principal: x86_64.**
 
-v2.0.0 cerró el Hito 2 (ecosistema gráfico Linux: sonda 8/8 y recertificación 3860/3860). La línea 2.0.x añade GNU bash y nano preinstalados con terminal real en el escritorio, y CI que construye y publica todas las imágenes.
+v2.0.0 cerró el Hito 2 (ecosistema gráfico Linux: sonda 8/8 y recertificación 3860/3860). La línea 2.0.x añadió GNU bash y nano preinstalados con terminal real en el escritorio. v2.1.0 corrige fallos reales del userland (`cat` binario, stdin en `head`/`tail`/`wc`, `cp` y `od`, `df` sobre dispositivos), unifica las imágenes en cuatro (`portix.img` BIOS+UEFI, `portix.iso` híbrida con raíz en RAM, `portix.vdi` y `portix.vmdk`), añade persistencia opcional e instalación desde la ISO, `dmesg`/`depuracion` y kernel con símbolos, y una CI que arranca las imágenes en QEMU y publica atestaciones de procedencia (Sigstore).
 
 Portix contiene un núcleo Rust `no_std`, arranque BIOS/UEFI, memoria y procesos Ring 3, sistemas de archivos, red, SMP y compatibilidad parcial con binarios Linux. La validación publicada se centra en QEMU. La lista de capacidades y sus límites se mantiene en [`readme.md`](readme.md) y [`docs/TICKETS.md`](docs/TICKETS.md).
 

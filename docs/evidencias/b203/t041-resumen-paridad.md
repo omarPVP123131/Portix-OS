@@ -1,5 +1,7 @@
 # T-041 · Paridad BIOS/UEFI restablecida — resumen verificable
 
+> **Nota (2.1.0, 2026-11-28).** Registro fechado: se conserva tal cual. Las imágenes `portix-uefi.{img,iso,vdi,vmdk}`, `portix-dual.img` y `portix-ventoy-sim.img` que cita se eliminaron en 2.1.0; hoy `portix.img` arranca en BIOS y en UEFI y `portix.iso` es híbrida (ver [`docs/BOOT.md`](../../BOOT.md)).
+
 **Fecha:** 31 de octubre de 2026 · **Lote:** b203 (en curso) · **Entorno:** QEMU 10.0.13, TCG (sin KVM),
 2 vCPU, 512 MiB, OVMF para UEFI y BIOS legacy para el otro arranque.
 

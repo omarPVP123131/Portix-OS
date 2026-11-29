@@ -1,17 +1,19 @@
 ---
-title: "Portix OS 2.0.0"
+title: "Portix OS 2.1.0"
 description: "Núcleo x86-64 en Rust no_std que ejecuta binarios de Debian sin modificar."
 ---
 
 Portix OS es un núcleo propio para x86-64 escrito en Rust `no_std`, con una
 capa de compatibilidad con la ABI de Linux que ejecuta binarios glibc de
-Debian sin modificar. La versión vigente es **2.0.0 «Chronos»** (2026-11-28),
-que cierra el Hito 2: ecosistema gráfico Linux (Qt6, SDL2, EGL, GTK4) sobre el
-compositor `portix-wm`.
+Debian sin modificar. La versión vigente es **2.1.0 «Chronos»** (2026-11-28):
+un solo disco para BIOS y UEFI, ISO híbrida con persistencia e instalador,
+`dmesg` y núcleo con símbolos, arranque real en QEMU en la CI y atestación de
+procedencia. La 2.0.0 cerró el Hito 2: ecosistema gráfico Linux (Qt6, SDL2,
+EGL, GTK4) sobre el compositor `portix-wm`.
 
 <CardGroup cols={2}>
   <Card title="Compilar y arrancar" icon="hammer" href="/BUILD">
-    `scripts/build.py` genera todas las imágenes (IMG, ISO, VDI, VMDK).
+    `scripts/build.py` genera `portix.img` (BIOS+UEFI), `portix.iso`, VDI y VMDK.
   </Card>
   <Card title="Bash y terminal" icon="terminal" href="/BASH_Y_TERMINAL">
     GNU bash 5.2 y nano vienen de serie: Ctrl+Alt+T o el icono Bash.

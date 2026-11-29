@@ -3,16 +3,33 @@
 
 ## Visión general
 
-Portix soporta dos rutas de arranque. Ambas producen la misma estructura
+Portix soporta dos rutas de arranque (BIOS y UEFI). Ambas producen la misma estructura
 `PortixBootInfo` en la dirección física `0x600000` y saltan al kernel en
 `0x200000`.
 
-| Ruta  | Imagen                          | Cargador                       | Firmware                      |
-|-------|---------------------------------|--------------------------------|-------------------------------|
-| BIOS  | `portix.iso` (ISO9660 El Torito)| `stage2.asm`                   | BIOS legacy vía INT 13h       |
-| BIOS  | `portix.img` (MBR raw)          | `boot.asm` + `stage2.asm`      | BIOS legacy vía INT 13h       |
-| UEFI  | `portix-uefi.img` (GPT + ESP)   | `BOOTX64.EFI` (Rust)           | UEFI vía OVMF / hardware real |
-| Mixta | `portix-dual.iso` (híbrida)     | `stage2.asm` + `BOOTX64.EFI`   | BIOS El Torito + UEFI El Torito|
+Desde 2.1.0 hay **dos imágenes de arranque**, y las dos sirven para BIOS y
+para UEFI (`portix.vdi` y `portix.vmdk` son `portix.img` convertida):
+
+| Imagen | Firmware | Cargador | Raíz |
+|---|---|---|---|
+| `portix.img` (MBR + ESP 0xEF + ext2) | BIOS | `boot.asm` (LBA 0) + `stage2.asm` (LBA 1-64) | ext2 de la partición 3 |
+| `portix.img` | UEFI | `\EFI\BOOT\BOOTX64.EFI` de la partición 2 (ESP) | ext2 de la partición 3 |
+| `portix.iso` (ISO9660, El Torito BIOS + EFI) | BIOS | `boot_cd.img` (boot + stage2 + núcleo + raíz) | `rootfs.pxr` copiada a RAM |
+| `portix.iso` | UEFI | `BOOTX64.EFI` de `efi.img` | `\PORTIX\ROOTFS.PXR` copiada a RAM |
+
+Disposición de `portix.img`:
+
+```
+LBA 0          boot.asm (MBR con la tabla de particiones)
+LBA 1-64       stage2.asm
+LBA 68-...     kernel.bin (BIOS)
+P1 0x83        LBA 1-8191: protege la zona de arranque
+P2 0xEF        LBA 8192, 33 MB: FAT32, ESP (BOOTX64.EFI, /PORTIX/KERNEL.BIN)
+P3 0x83        LBA 75776, 2 GiB: raíz ext2 (incluye /usr/lib/portix/arranque.img)
+```
+
+No se usa GPT: el MBR más stage2 desde el LBA 1 pisarían la cabecera GPT. El
+firmware UEFI arranca desde la partición MBR de tipo 0xEF.
 
 ---
 
@@ -21,14 +38,22 @@ Portix soporta dos rutas de arranque. Ambas producen la misma estructura
 ### `boot.asm` (LBA 0)
 
 - MBR estándar con tabla de particiones
-- Carga stage2 desde LBA 1–67 a `0x7E00` vía INT 13h/42h
-- Salta a `0x7E00`
+- En disco: lee stage2 (64 sectores desde el LBA 1) a `0x8000` vía INT 13h/42h
+  y deja `0` en `0x7E00` (LBA base)
+- En CD: usa `bi_file` de la Boot Information Table para leer stage2 del boot
+  image
+- Salta a `0x8000`
 
 ### `stage2.asm` (32 KB)
 
-- **Detección de CD**: usa INT 13h/48h para detectar CD/DVD (sectores de
-  2 048 bytes). Copia hacia atrás de `0x7E00` a `0x8000` al arrancar
-  desde El Torito.
+- **Detección de CD**: por la El Torito Boot Information Table (offset 8 del
+  boot image, `0x7C08`-`0x7C17`): si `bi_file` es válido, el núcleo se lee del
+  CD en `bi_file + KERNEL_LBA/4`. La tabla la escribe `build.py`
+  (`_parchear_bit`) después de xorriso: `-boot-info-table` no admite boot
+  images de más de 32 MiB y el de la ISO (con la raíz) mide unos 57 MB.
+- **Raíz de la ISO**: detrás del núcleo, en el mismo boot image, va el blob
+  PXRDISK1 (`rootfs.pxr`); stage2 lo copia a `0x6000000` y lo anuncia como
+  módulo en la bootinfo (`0x1A80`).
 - **Carga del kernel**: lee `kernel.bin` a `0x200000` vía INT 13h/42h (LBA48).
 - **Puerta A20**: habilitada vía puerto `0x92`.
 - **VESA**: INT 10h/4F01 (info de modo), INT 10h/4F02 (seleccionar modo
@@ -57,11 +82,17 @@ Usa la convención de llamada `extern "efiapi"` (Microsoft x64: RCX, RDX, R8, R9
 3. `OpenProtocol(280)` → abrir GOP en el handle candidato
 4. Leer modo GOP: `interface+8 → mode; mode+24 → fb_base; mode+32 → fb_size`
 5. Leer info de modo: `mode+8 → info; info+4 → width; info+12 → pixel_format; info+32 → pixels_per_scanline`
-6. Abrir Block I/O en el handle del dispositivo → leer partición FAT32
-7. Parsear VBR FAT32 → recorrer clústeres hasta `/PORTIX/KERNEL.BIN`
+6. Abrir Block I/O en el handle del dispositivo → leer la ESP FAT32
+7. Parsear VBR FAT32 → recorrer clústeres hasta `/PORTIX/KERNEL.BIN` (y, en
+   la ISO, `/PORTIX/ROOTFS.PXR`, que se carga como módulo de raíz en RAM)
 8. Reservar páginas en `0x200000` vía `AllocatePages(40)`
 9. Leer clústeres del kernel en memoria
-10. Construir `PortixBootInfo` en `0x600000`
+10. Construir `PortixBootInfo` en `0x600000`, traduciendo el mapa de memoria
+    UEFI: `LoaderCode`, `BootServices*` y `Conventional` → libre; `LoaderData`
+    → del cargador (núcleo, raíz); `ACPIReclaim` → ACPI recuperable;
+    `ACPINVS` → ACPI NVS; MMIO → MMIO; runtime y el resto → reservado (hasta
+    2.0.0 la tabla iba desplazada y la memoria de *runtime services* se daba
+    por libre)
 11. `ExitBootServices(232)` → saltar al kernel
 
 **Si GOP no está disponible** (OVMF en Windows): el cargador EFI establece
@@ -115,37 +146,50 @@ de la cabecera debe ser 0).
 
 ---
 
+## Raíz en RAM, persistencia e instalación (ISO)
+
+Al arrancar la ISO, el núcleo monta la raíz ext2 desde el disco en RAM
+(`[EXT2] montado en / (raiz): ramdisk de la ISO`). Es escribible; por defecto
+los cambios se pierden al apagar.
+
+**Persistencia opcional.** Un disco sin particiones cuyo sector 0 lleva la
+firma `PXPERS01` guarda los bloques modificados de la raíz
+(`kernel/src/drivers/storage/persistencia.rs`). Se crea desde el propio sistema
+con `persistencia crear N confirmar` (N = número de disco de `persistencia`) o
+en QEMU con `build.py --mode=iso --persistence`. En cada arranque de la ISO el
+núcleo lo detecta y recupera los bloques (`[PERSIST] ... N bloques
+recuperados`). Formato: cabecera en el sector 0 (firma, versión, bloque de
+4096, bloques lógicos, suma, presentes), mapa de bits desde el sector 8 y el
+bloque N en el sector 2048 + N×8.
+
+**Instalación.** `install N confirmar` escribe en el disco ATA o SATA N el
+mismo diseño que `portix.img` (área de arranque desde
+`/usr/lib/portix/arranque.img`, ESP y raíz ext2 copiada de la raíz viva, con
+los cambios persistentes incluidos). El disco resultante arranca en BIOS y en
+UEFI. Se niega a escribir en el disco de la raíz o en el de persistencia.
+
+---
+
+## Depuración del arranque
+
+- `dmesg [N | -g TEXTO]` en la terminal del escritorio muestra el registro del
+  núcleo (anillo de 128 KiB; funciona sin puerto serie). Al llegar a PID 1 se
+  guarda en `/var/log/dmesg`.
+- `depuracion on` activa las trazas detalladas; para tenerlas desde el
+  arranque, crea `/etc/portix/depuracion`.
+- `build/dist/kernel.elf` (también en cada release como `kernel.elf.xz`) tiene
+  las tablas de líneas: `addr2line -f -e kernel.elf <RIP>` traduce el RIP de un
+  `#PF` o de un pánico; con `qemu ... -s -S` se puede usar `gdb kernel.elf`.
+- `scripts/ci_arranque.py` arranca las cuatro combinaciones (img/iso × BIOS/UEFI)
+  y falla si no se monta la raíz o no llega PID 1. Lo ejecuta la CI.
+
+---
+
 ## Problemas conocidos
 
-### VirtualBox BIOS — cursor parpadeante tras "S2 v9.8 OK"
-
-**Síntoma**: VBox BIOS arranca la ISO, muestra "S2 v9.8 OK" / "CD NATIVE" /
-"Kernel OK", luego la pantalla muestra un cursor parpadeante. Sin salida por
-framebuffer.
-
-**Causa raíz**: `stage2.asm` → `do_cdrom_load` lee el kernel desde LBA de CD
-`(base_lba + KERNEL_LBA) / 4 = 17` (sectores CD de 2 048 bytes). En
-QEMU/SeaBIOS la unidad virtual El Torito mapea LBA 0 al inicio de la imagen,
-así que LBA 17 = byte 34 816 = datos del kernel. En VBox BIOS (basado en Bochs
-BIOS) la unidad virtual usa LBAs absolutos de CD o sectores de 512 bytes, por
-lo que stage2 lee datos incorrectos → basura/crash → el kernel nunca entra en
-modo largo.
-
-**Corrección necesaria** (`boot/stage2.asm`): en `detect_cdrom`, leer el LBA
-de la imagen de arranque BIT de `[0x7DFC]` (parcheado por xorriso con
-`-boot-info-table`) y sumarlo a `base_lba`. Alternativamente, en
-`do_cdrom_load`, usar el LBA absoluto de CD directamente:
-`CD_LBA = BIT_resp + KERNEL_LBA / 4`.
-
-**Solución temporal**: usar `portix-dual.iso` con UEFI habilitado en VBox
-(Configuración → Sistema → Placa base → Habilitar EFI). La ISO híbrida contiene
-entradas El Torito tanto para BIOS como para UEFI; el firmware UEFI de VBox
-arrancará el cargador EFI correctamente.
-
-### VirtualBox UEFI — "Not Found" al arrancar
-
-**Síntoma**: VBox UEFI intenta arrancar desde CD pero muestra "Not Found".
-
-**Causa raíz**: flags incorrectos de xorriso en `create_uefi_iso()`. Corregido
-en v0.8.0: se usan `-e esp.img -no-emul-boot -isohybrid-gpt-basdat
---efi-boot-part` en lugar de `--efi-boot`.
+- **VirtualBox**: el arranque BIOS de la ISO depende de la Boot Information
+  Table; hasta 2.0.0 se probaba sólo en QEMU. Pendiente de confirmar en
+  VirtualBox con la ISO de 2.1.0.
+- **Secure Boot**: `BOOTX64.EFI` no está firmado; desactiva Secure Boot.
+- **RAM**: la ISO necesita unos 256 MB (la raíz ocupa ~51 MB en RAM a partir de
+  `0x6000000`).

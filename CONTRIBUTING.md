@@ -45,7 +45,7 @@ Antes de abrir un PR, confirma que:
 - [ ] Leíste este documento completo
 - [ ] `python3 scripts/check_repo.py` termina sin errores
 - [ ] Tu cambio compila con `python3 scripts/build.py --no-run`
-- [ ] Probaste en QEMU (`--mode=dual` y, si afecta al arranque, `--mode=uefi`)
+- [ ] Probaste en QEMU (`python3 scripts/build.py` y, si afecta al arranque, `--mode=uefi`, `--mode=iso` y `python3 scripts/ci_arranque.py`)
 - [ ] Los mensajes de tus commits siguen el formato definido abajo
 - [ ] No modificaste zonas de arquitectura crítica sin abrir un Issue primero
 
@@ -103,7 +103,7 @@ python3 scripts/check_repo.py
 python3 scripts/build.py --no-run
 
 # Compilar y lanzar en modo BIOS o UEFI
-python3 scripts/build.py --mode=dual
+python3 scripts/build.py
 python3 scripts/build.py --mode=uefi
 
 # Limpiar artefactos
@@ -315,7 +315,7 @@ Antes de abrir un issue de bug, comprueba que no existe ya uno similar abierto.
 Usa esta plantilla al reportar:
 
 ```
-**Versión de Portix:** (ej. v2.0.0; la muestra `uname` o el banner de arranque)
+**Versión de Portix:** (ej. v2.1.0; la muestra `uname` o el banner de arranque)
 **Sistema host:** (ej. Ubuntu 22.04 / Windows 11)
 **Modo de arranque:** (BIOS / UEFI / ambos)
 

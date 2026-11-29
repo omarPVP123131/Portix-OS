@@ -73,21 +73,24 @@ python3 scripts/build.py --no-run --no-vm --no-iso
 python3 scripts/build.py --no-run
 ```
 
-La construcción descarga de `deb.debian.org` GNU bash, nano y sus bibliotecas
-(~16 MB, firma y SHA-256 verificados) y los instala en la raíz ext2; la caché
+La construcción descarga de `deb.debian.org` el sistema base (GNU bash, nano,
+coreutils, grep, sed y sus bibliotecas: 25 paquetes, ~61 MB, firma y SHA-256
+verificados) y los instala en la raíz ext2; la caché
 queda en `build/cache-base/`. Sin red, o con `--sin-base`, la imagen sale sin
 bash (`docs/BASH_Y_TERMINAL.md`).
 
 Los artefactos se escriben en `build/dist/`. El directorio `build/` es generado y no debe versionarse. Según el modo elegido encontrarás:
 
-- `portix.img`: imagen raw BIOS con particiones de arranque y raíz.
-- `portix-uefi.img`: disco GPT con ESP para UEFI.
-- `portix-dual.img`: imagen BIOS usada por el modo `dual`.
-- `portix.iso`: ISO, si no usaste `--no-iso`.
-- `portix-uefi.iso`, si no usaste `--no-iso`. Las ISO llevan la raíz (bash, nano)
-  y la cargan en RAM: los cambios no persisten y la VM necesita 512 MB o más.
-- `portix-ventoy-sim.img`: simulación de arranque desde Ventoy.
-- Variantes VDI/VMDK (BIOS y UEFI), si no usaste `--no-vm`.
+- `portix.img`: el disco de Portix. Arranca en BIOS y en UEFI (MBR con una ESP
+  FAT32 y la raíz ext2 con bash, nano y coreutils). Es la imagen para grabar en
+  un USB.
+- `portix.iso`: ISO híbrida BIOS+UEFI, si no usaste `--no-iso`. Carga la raíz en
+  RAM (la VM necesita 256 MB o más). Puede guardar los cambios en un disco de
+  persistencia (`persistencia crear N`) e instalar Portix en un disco
+  (`install N`).
+- `portix.vdi` y `portix.vmdk`: `portix.img` convertida para VirtualBox y
+  VMware, si no usaste `--no-vm`.
+- `kernel.elf`: el núcleo con símbolos, para depurar (`docs/METODOLOGIA_DEPURACION.md`).
 
 ¿Prefieres no compilar? Cada [release de GitHub](https://github.com/omarPVP123131/Portix-OS/releases)
 trae estos mismos ficheros (los `.img` comprimidos con xz) y `SHA256SUMS`.
@@ -102,13 +105,16 @@ El constructor vuelve a compilar antes de ejecutar:
 
 ```bash
 # BIOS
-python3 scripts/build.py --mode=dual
+python3 scripts/build.py
 
 # UEFI
 python3 scripts/build.py --mode=uefi
 
 # Salida serie sin ventana gráfica
-python3 scripts/build.py --mode=dual --display=headless
+python3 scripts/build.py --display=headless
+
+# La ISO, con un disco de persistencia
+python3 scripts/build.py --mode=iso --persistence
 ```
 
 ### Directamente con QEMU
@@ -124,15 +130,19 @@ qemu-system-x86_64 \
 # UEFI
 qemu-system-x86_64 \
   -bios /usr/share/ovmf/OVMF.fd \
-  -drive format=raw,file=build/dist/portix-uefi.img,if=ide,index=0,media=disk \
+  -drive format=raw,file=build/dist/portix.img,if=ide,index=0,media=disk \
   -m 512 -smp 2
+
+# ISO (BIOS; para UEFI añade -bios /usr/share/ovmf/OVMF.fd)
+qemu-system-x86_64 -cdrom build/dist/portix.iso -boot d -m 512 -smp 2
 ```
 
 Si OVMF está en otra ruta, localízala con `dpkg -L ovmf` en Debian/Ubuntu.
 
 Cuando aparezca el escritorio (unos 40 s en QEMU), pulsa el icono **Bash** o
 `Ctrl+Alt+T` para abrir GNU bash; `ayuda` muestra cómo editar con nano e
-instalar un compilador de C. `exit` vuelve al escritorio.
+instalar TinyCC desde Debian (`pkg deb-update` y `pkg deb-add tcc libc6-dev`,
+con red). `exit` vuelve al escritorio.
 
 ## 6. Ejecutar pruebas del sistema
 

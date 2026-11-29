@@ -160,3 +160,19 @@ escribe la siguiente estructura en disco:
 Tras el formato, el kernel intenta montar el volumen recién creado.
 Si el montaje falla de nuevo, `ExplorerState` se inicializa con clúster 2
 como fallback.
+
+---
+
+## Raíz en RAM, persistencia e instalador (2.1.0)
+
+| Fichero | Papel |
+|---|---|
+| `drivers/storage/ramdisk.rs` | Disco en RAM con la raíz de la ISO (blob PXRDISK1 que deja el cargador en `0x6000000`, anunciado en la bootinfo). Sólo los bloques con datos ocupan RAM; los demás leen ceros. |
+| `drivers/storage/persistencia.rs` | Disco de persistencia `PXPERS01`: cada bloque de 4096 B que se escribe en el disco en RAM se copia a él; al arrancar se recuperan. Cabecera en el sector 0 (firma, versión, tamaño de bloque, bloques lógicos —0 = sin vincular—, suma, presentes), mapa de bits desde el sector 8 y el bloque N en el sector `2048 + N×8`. |
+| `drivers/storage/instalador.rs` | `install N`: escribe el diseño de `portix.img` (área de arranque de `/usr/lib/portix/arranque.img`, ESP, raíz ext2 copiada bloque a bloque de la raíz viva) en un disco ATA (`ata.rs`) o SATA (`ahci.rs`, `AhciDisco`). |
+
+Órdenes de la terminal del escritorio: `persistencia`, `persistencia crear N
+confirmar`, `install`, `install N confirmar`. El instalador y la persistencia
+se niegan a usar el disco de la raíz, y cada uno rechaza el disco del otro. Cerrojos: en
+`AhciDisco` el orden es `IO_BLOQUE` → `GLOBAL_AHCI` (`IO_BLOQUE` no es
+reentrante).

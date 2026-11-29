@@ -27,11 +27,12 @@ repinta tal como estaba.
 El prompt es `root@portix:<directorio>#`. La sesión abierta con el icono o
 `Ctrl+Alt+T` empieza en `/home/user`; `cd` lleva a `/root` (`$HOME`).
 
-> Las imágenes **ISO** (`portix.iso`, `portix-uefi.iso`) llevan la raíz con bash
-> y nano y el cargador la deja en RAM (BIOS y UEFI): todo funciona, pero lo que
-> escribas se pierde al apagar y la VM necesita **512 MB de RAM o más**. Si no
-> cabe, el escritorio arranca en MODO DEGRADADO y la terminal lo explica. Para
-> persistencia usa `portix.img`, `portix-uefi.img`, `.vdi` o `.vmdk`.
+> La **ISO** (`portix.iso`) lleva la raíz con bash, nano y coreutils y el
+> cargador la deja en RAM (BIOS y UEFI). Lo que escribas se pierde al apagar
+> salvo que tengas un disco de persistencia (`persistencia crear N confirmar`
+> en la terminal del escritorio; ver `docs/BOOT.md`). Si la RAM no basta, el
+> escritorio arranca en MODO DEGRADADO y la terminal lo explica. `portix.img`,
+> `.vdi` y `.vmdk` guardan los cambios en su propia raíz ext2.
 
 ---
 

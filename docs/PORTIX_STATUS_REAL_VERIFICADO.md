@@ -1,7 +1,7 @@
 # Estado, verificación y límites de Portix OS
 
 **Actualizado:** 2026-11-28
-**Versión del árbol:** 2.0.0 «Chronos»
+**Versión del árbol:** 2.1.0 «Chronos»
 **Madurez:** experimental
 **Plataforma principal:** x86_64
 
@@ -12,6 +12,12 @@
 > en el repositorio). Después del tag, la imagen trae GNU bash y nano y el
 > escritorio abre una terminal real (`docs/BASH_Y_TERMINAL.md`), verificado en
 > QEMU pero aún no recertificado con la suite completa.
+>
+> v2.1.0 (2026-11-28): cuatro imágenes (`portix.img` BIOS+UEFI, `portix.iso`
+> híbrida con persistencia e `install`, `.vdi`, `.vmdk`), arreglos de
+> coreutils/`grep`/doble clic/`df`/mapa UEFI y `dmesg`. Verificado arrancando
+> las imágenes reales en QEMU (BIOS y UEFI, `scripts/ci_arranque.py`, también
+> en la CI) y usándolas como un usuario; suite completa 3860/3860, 0 fallos (2026-11-28, QEMU TCG).
 
 Este documento define cómo debe interpretarse el estado del proyecto. No sustituye los resultados de una ejecución ni convierte una funcionalidad presente en el código en una garantía de soporte.
 

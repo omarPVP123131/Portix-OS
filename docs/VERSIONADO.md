@@ -1,17 +1,18 @@
 # Versionado y releases de Portix OS
 
 Decisión (2026-06-07, actualizada 2026-11-28): esquema semántico simple con
-dos marcas históricas y una línea `2.0.x` de mantenimiento.
+dos marcas históricas y la línea `2.x` (`2.0.x` mantenimiento, `2.x.0` hitos).
 
 ## Versión vigente
 
-**2.0.0 «Chronos»**, publicada el 2026-11-28. La versión vive en un único
+**2.1.0 «Chronos»** (2026-11-28): imágenes unificadas, ISO con persistencia
+e instalador, depuración y firma por atestación. Ver `CHANGELOG.md`. La versión vive en un único
 sitio por lado y el resto la toma de ahí:
 
 | Fuente | Constante |
 |---|---|
-| `kernel/src/version.rs` | `PORTIX_VERSION = "2.0.0"`, `PORTIX_VERSION_MAJOR = 2` (banner, `uname`, `/etc/os-release`, escritorio) |
-| `userland/crates/portix-rt/src/version.rs` | `PORTIX_VERSION = "2.0.0"` (herramientas de usuario: `pkg`, `httpd`, `gcc`, `make`…) |
+| `kernel/src/version.rs` | `PORTIX_VERSION = "2.1.0"`, `PORTIX_VERSION_MAJOR = 2`, `PORTIX_VERSION_MINOR = 1` (banner, `uname`, `/etc/os-release`, escritorio) |
+| `userland/crates/portix-rt/src/version.rs` | `PORTIX_VERSION = "2.1.0"` (herramientas de usuario: `pkg`, `httpd`, `gcc`, `make`…) |
 
 La suite comprueba que coinciden (`uname`, `run uname`, `cat /etc/os-release`,
 `test_ui` y el TEST 2651 de `test_posix`).
@@ -21,9 +22,10 @@ La suite comprueba que coinciden (`uname`, `run uname`, `cat /etc/os-release`,
 | Tag | Commit | Contenido |
 |---|---|---|
 | `v1.0.0` | `d32c4a1` | Estado **certificado** de referencia: triaje + saneamiento + T-006 + Shell real + entorno. MASTER-PASS 3860/3860/0 ×2 (logs `cert_full_2/3` en Drive). |
+| `v2.1.0` | 2026-11-28 | Cuatro imágenes (`portix.img` BIOS+UEFI, `portix.iso` híbrida con persistencia e `install`, `.vdi`, `.vmdk`) + `kernel.elf` con símbolos; arreglos de `cat`, `grep`, `head`/`wc` con stdin, `cp`/`od`, doble clic, `df`, mapa de memoria UEFI; `dmesg`; arranque real en QEMU en la CI; atestación Sigstore. Re-certificación 3860. |
 | `v2.0.0` | ver abajo (2026-11-28) | Sonda `sonda_ecosistema_gui_linux.py` con pasos 0-8 certificados (SDKs, compilación base, ecosistema Qt6/SDL2/EGL, Qt6 Studio en portix-wm, multiventana+portapapeles, SDL2 Wayland, EGL 120 fps, `GSK_RENDERER=gl`) + re-certificación 3860 limpia + familia de deadlocks cerrada. |
 
-### Línea 2.0.x
+### Línea 2.x
 
 Después de `v2.0.0` los tags siguen `v2.0.x` para mantenimiento compatible
 (sin romper la ABI ni la suite) y `v2.x.0` para hitos intermedios del roadmap
@@ -38,15 +40,19 @@ siguiente salto mayor. El trabajo posterior al tag se acumula en la sección
    fecha en `CHANGELOG.md`.
 2. `python3 scripts/check_repo.py` en verde.
 3. `git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z`.
-4. El workflow `.github/workflows/build.yml` construye en GitHub **todas** las
-   imágenes de `scripts/build.py` y el código fuente, y los adjunta a la
-   release (que crea con notas generadas si no existe):
+4. El workflow `.github/workflows/build.yml` construye en GitHub las imágenes
+   de `scripts/build.py`, **las arranca en QEMU** (`scripts/ci_arranque.py`:
+   img y la ISO, BIOS y UEFI; si no llegan a PID 1 con la raíz montada, no hay
+   release), genera la **atestación de procedencia** (Sigstore) y lo adjunta
+   todo, con el código fuente, a la release (que crea con notas generadas si no
+   existe y nunca deja en borrador):
 
 | Asset | Contenido |
 |---|---|
-| `portix.img.xz`, `portix-uefi.img.xz`, `portix-dual.img.xz`, `portix-ventoy-sim.img.xz` | discos crudos (2 GB descomprimidos; xz por el límite de 2 GiB por asset) |
-| `portix.iso`, `portix-uefi.iso` | ISO híbrida BIOS+UEFI y solo-UEFI (arranque mínimo, sin raíz ext2) |
-| `portix.vdi`, `portix-uefi.vdi`, `portix.vmdk`, `portix-uefi.vmdk` | VirtualBox / VMware |
+| `portix.img.xz` | el disco (BIOS y UEFI; 2 GB descomprimido, xz por el límite de 2 GiB por asset) |
+| `portix.iso` | ISO híbrida BIOS+UEFI con la raíz en RAM, persistencia opcional e `install` |
+| `portix.vdi`, `portix.vmdk` | `portix.img` para VirtualBox / VMware |
+| `kernel.elf.xz` | núcleo con símbolos (`addr2line`, `gdb`) |
 | `portix-os-X.Y.Z-src.tar.gz`, `.zip` | `git archive` del commit construido |
 | `SHA256SUMS`, `LEEME-ARTEFACTOS.md` | sumas e instrucciones |
 
@@ -56,6 +62,17 @@ imágenes se construyen desde esa rama, no desde el commit del tag.
 
 Cada push a `master` y cada pull request dejan los mismos ficheros como
 artefactos del workflow durante 14 días.
+
+### Verificar una descarga
+
+Las sumas comprueban que el fichero no se corrompió; la atestación, que lo
+construyó este repositorio en GitHub Actions a partir de un commit concreto
+(sin claves que custodiar: Sigstore firma con la identidad OIDC del workflow):
+
+```bash
+sha256sum -c SHA256SUMS --ignore-missing
+gh attestation verify portix.iso --repo omarPVP123131/Portix-OS
+```
 
 ## Política de GitHub
 

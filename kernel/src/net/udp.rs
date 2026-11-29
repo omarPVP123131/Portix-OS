@@ -1,7 +1,7 @@
 // kernel/src/net/udp.rs — UDP Protocol Implementation & Pseudo-Header Checksum
 #![allow(dead_code)]
 
-use crate::drivers::net::e1000;
+use crate::drivers::net::nic;
 use super::{checksum, ETHERTYPE_IPV4, IP_PROTO_UDP};
 
 pub struct UdpHeader {
@@ -47,11 +47,11 @@ pub fn send_udp(
     dst_port: u16,
     payload: &[u8],
 ) -> Result<(), &'static str> {
-    if !e1000::is_active() {
-        return Err("e1000 inactive");
+    if !nic::is_active() {
+        return Err(crate::drivers::net::nic::ERR_SIN_NIC);
     }
 
-    let my_mac = e1000::get_mac();
+    let my_mac = nic::get_mac();
     let is_broadcast = dst_ip == [255, 255, 255, 255];
     let loopback = super::is_loopback_v4(dst_ip);
     // [BUCLE LOCAL] destino 127/8: el origen tambien es 127.0.0.1 para que el receptor vea el mismo par
@@ -118,7 +118,7 @@ pub fn send_udp(
     frame[udp_off + 7] = (udp_csum & 0xFF) as u8;
 
     if loopback { return super::loopback_enqueue(&frame); }
-    e1000::send_packet(&frame)?;
+    nic::send_packet(&frame)?;
     Ok(())
 }
 

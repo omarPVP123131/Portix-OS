@@ -215,13 +215,44 @@ pub fn parse_ipv4(s: &str) -> Option<[u8; 4]> {
     Some(octets)
 }
 
+/// [2.1.1] Primer `nameserver` IPv4 de /etc/resolv.conf (el núcleo lo escribe
+/// con el DNS del DHCP); 10.0.2.3 (QEMU y NAT de VirtualBox) si no hay.
+pub fn servidor_dns() -> [u8; 4] {
+    let mut buf = [0u8; 1024];
+    if let Ok(f) = crate::fs::File::open("/etc/resolv.conf", 0) {
+        let n = f.read(&mut buf).unwrap_or(0);
+        if let Ok(texto) = core::str::from_utf8(&buf[..n]) {
+            for linea in texto.lines() {
+                let mut p = linea.split_whitespace();
+                if p.next() == Some("nameserver") {
+                    if let Some(ip) = p.next().and_then(parse_ipv4) {
+                        return ip;
+                    }
+                }
+            }
+        }
+    }
+    [10, 0, 2, 3]
+}
+
+/// [2.1.1] Texto para el usuario según el error de `sendto`/`connect`.
+pub fn explicar_error_red(e: i64) -> &'static str {
+    match e {
+        -101 => "no hay red: Portix no encontro ninguna tarjeta de red compatible (reconoce Intel PRO/1000, AMD PCnet y virtio-net; en VirtualBox: Configuracion > Red > Avanzado > Tipo de adaptador)",
+        -113 => "destino inalcanzable",
+        -111 => "conexion rechazada",
+        -110 => "se agoto el tiempo de espera",
+        _ => "error de red",
+    }
+}
+
 pub fn gethostbyname(host: &str) -> Option<[u8; 4]> {
     if let Some(ip) = parse_ipv4(host) {
         return Some(ip);
     }
 
     let sock = UdpSocket::bind([0, 0, 0, 0], 0).ok()?;
-    let dns_server = [10, 0, 2, 3]; // QEMU SLIRP DNS / /etc/resolv.conf
+    let dns_server = servidor_dns();
 
     let mut query = [0u8; 256];
     query[0] = 0x54; query[1] = 0x32; // Query ID

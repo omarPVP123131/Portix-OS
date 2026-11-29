@@ -6410,6 +6410,9 @@ fn sys_sendto(
                 } else {
                     match crate::net::socket::socket_sendto(sock_id, &payload, dst_ip, dst_port) {
                         Ok(sent) => return sent as i64,
+                        // [2.1.1] Sin tarjeta: ENETUNREACH (como Linux sin ruta),
+                        // no EINVAL, para que el programa pueda explicarlo.
+                        Err(e) if e == crate::drivers::net::nic::ERR_SIN_NIC => return -101,
                         Err(_) => return -22,
                     }
                 }
@@ -14505,6 +14508,14 @@ fn sys_connect(sockfd: i32, addr_ptr: usize, addrlen: u32) -> i32 {
         _ => return -97, // -EAFNOSUPPORT
     };
 
+    // [2.1.1] Sin tarjeta de red sólo hay bucle local: ENETUNREACH.
+    let local = match ip {
+        crate::net::IpAddr::V4(a) => a[0] == 127,
+        crate::net::IpAddr::V6(a) => a.0 == [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    };
+    if !local && !crate::drivers::net::nic::is_active() {
+        return -101;
+    }
     match entry.fd_type {
         process::FdType::Socket(id) => {
             match crate::net::socket::socket_connect(id, ip, port) {

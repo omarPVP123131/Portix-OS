@@ -80,7 +80,11 @@ fn parse_dns_answer(rx: &[u8], qtype: u16, rdlen_esperado: usize) -> Option<Vec<
 
 fn resolve_dns(sock: &UdpSocket, host: &str, dns_server: [u8; 4]) -> Option<[u8; 4]> {
     let query = build_dns_query(host, 1);
-    if sock.send_to(&query, dns_server, 53).is_err() { return None; }
+    if let Err(e) = sock.send_to(&query, dns_server, 53) {
+        // [2.1.1] Decir la causa real: sin tarjeta no es «sin respuesta DNS».
+        println!("[CURL-SIN-RED] {}", portix_rt::net::explicar_error_red(e));
+        return None;
+    }
     // [FRENTE B] Respuesta DNS REAL: se espera (recvfrom bloqueante, 5 s) y se
     // extrae el primer registro A; si no hay, None.
     let mut rx = [0u8; 512];
@@ -290,10 +294,11 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
     } else if dest_ip6.is_some() {
         [0, 0, 0, 0]
     } else {
-        println!("[CURL] Resolviendo DNS para host '{}' via UDP 10.0.2.3:53...", host);
-        match resolve_dns(&sock, host, [10, 0, 2, 3]) {
+        let dns = portix_rt::net::servidor_dns();
+        println!("[CURL] Resolviendo DNS para host '{}' via UDP {}.{}.{}.{}:53...", host, dns[0], dns[1], dns[2], dns[3]);
+        match resolve_dns(&sock, host, dns) {
             Some(ip) => { println!("[CURL] DNS: '{}' -> {}.{}.{}.{} (registro A recibido)", host, ip[0], ip[1], ip[2], ip[3]); ip }
-            None => { println!("[CURL-DNS-FAIL] sin respuesta A para '{}'", host); return 1; }
+            None => { println!("[CURL-DNS-FAIL] sin respuesta A para '{}' (servidor {}.{}.{}.{}, de /etc/resolv.conf)", host, dns[0], dns[1], dns[2], dns[3]); return 1; }
         }
     };
 
@@ -325,7 +330,9 @@ fn curl_main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 
         (fd, portix_rt::syscall::sys_connect(fd, &addr as *const _ as *const u8, core::mem::size_of::<portix_rt::net::SockAddrIn>() as u32))
     };
     if rc < 0 {
-        println!("[CURL-FAIL] connect() fallo (err={}): sin SYN-ACK del servidor", rc);
+        // [2.1.1] La causa según el errno (antes, siempre «sin SYN-ACK»).
+        let causa = if rc == -110 || rc == -1 { "sin SYN-ACK del servidor" } else { portix_rt::net::explicar_error_red(rc as i64) };
+        println!("[CURL-FAIL] connect() fallo (err={}): {}", rc, causa);
         portix_rt::syscall::sys_close(fd);
         return 1;
     }

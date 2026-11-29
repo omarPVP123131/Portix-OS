@@ -603,8 +603,8 @@ pub fn raw_socket_dispatch(protocol: u8, src: Ipv6Addr, packet: &[u8]) {
 /// dirección global, el encaminador y el DNS se aprenden del Router
 /// Advertisement que responde a nuestra Router Solicitation (RFC 4861 §6.3.7).
 pub fn ipv6_init() {
-    if !crate::drivers::net::e1000::is_active() { return; }
-    let mac = crate::drivers::net::e1000::get_mac();
+    if !crate::drivers::net::nic::is_active() { return; }
+    let mac = crate::drivers::net::nic::get_mac();
     let ll = Ipv6Addr::from_mac_link_local(&mac);
     {
         let mut state = IPV6_STATE.lock();
@@ -663,7 +663,7 @@ pub fn pick_source(dst: &Ipv6Addr) -> Ipv6Addr {
 /// hay encaminador, reenvía la Router Solicitation y procesa la red hasta
 /// `timeout_ticks`. Devuelve true si hay dirección global/encaminador.
 pub fn ensure_configured(timeout_ticks: u64) -> bool {
-    if !crate::drivers::net::e1000::is_active() { return false; }
+    if !crate::drivers::net::nic::is_active() { return false; }
     let t0 = crate::time::pit::ticks();
     let mut solicitado = false;
     loop {
@@ -699,7 +699,7 @@ fn emit_ipv6(dst_mac: [u8; 6], src: &Ipv6Addr, dst: &Ipv6Addr, next_hdr: u8, hop
         if st.ll_dad_status == 3 { return Err("IPv6 deshabilitado: direccion de enlace duplicada"); }
         if st.ll_dad_status == 1 && *src == st.link_local { return Err("direccion de enlace tentativa: aun no puede usarse como origen"); }
     }
-    let my_mac = crate::drivers::net::e1000::get_mac();
+    let my_mac = crate::drivers::net::nic::get_mac();
     if is_local_v6(dst) {
         // [LOOPBACK] la trama no sale por el e1000: se encola para `poll()`
         let mut f = Vec::with_capacity(14 + IPV6_HEADER_LEN + payload.len());
@@ -715,14 +715,14 @@ fn emit_ipv6(dst_mac: [u8; 6], src: &Ipv6Addr, dst: &Ipv6Addr, next_hdr: u8, hop
     f.push(next_hdr); f.push(hop_limit);
     f.extend_from_slice(&src.0); f.extend_from_slice(&dst.0);
     f.extend_from_slice(payload);
-    crate::drivers::net::e1000::send_packet(&f)?;
+    crate::drivers::net::nic::send_packet(&f)?;
     IPV6_STATE.lock().packets_tx += 1;
     Ok(())
 }
 
 /// Neighbor Solicitation (RFC 4861 §4.3) hacia la multidifusión de nodo solicitado.
 fn send_neighbor_solicitation(target: &Ipv6Addr) -> Result<(), &'static str> {
-    let my_mac = crate::drivers::net::e1000::get_mac();
+    let my_mac = crate::drivers::net::nic::get_mac();
     let src = pick_source(target);
     let dst = target.to_solicited_node_multicast();
     let mut p = Vec::with_capacity(32);
@@ -810,7 +810,7 @@ pub fn dad_in_progress() -> bool { let st = IPV6_STATE.lock(); st.tentative.is_s
 
 /// Router Solicitation (RFC 4861 §4.1) a ff02::2.
 pub fn send_router_solicitation() -> Result<(), &'static str> {
-    let my_mac = crate::drivers::net::e1000::get_mac();
+    let my_mac = crate::drivers::net::nic::get_mac();
     let src = IPV6_STATE.lock().link_local;
     let mut p = Vec::with_capacity(16);
     p.extend_from_slice(&[ICMPV6_ROUTER_SOLICIT, 0, 0, 0, 0, 0, 0, 0]);
@@ -840,7 +840,7 @@ pub fn ndp_resolve(ip: &Ipv6Addr, timeout_ticks: u64) -> Option<[u8; 6]> {
 
 /// Envía un datagrama IPv6 resolviendo el siguiente salto por NDP.
 pub fn send_ipv6(dst: &Ipv6Addr, next_hdr: u8, payload: &[u8]) -> Result<(), &'static str> {
-    if !crate::drivers::net::e1000::is_active() { return Err("e1000 inactivo"); }
+    if !crate::drivers::net::nic::is_active() { return Err(crate::drivers::net::nic::ERR_SIN_NIC); }
     let src = pick_source(dst);
     if is_local_v6(dst) { return emit_ipv6([0; 6], &src, dst, next_hdr, 64, payload); }
     let hop = next_hop_v6(dst).ok_or("sin encaminador IPv6 (no se recibio Router Advertisement)")?;
@@ -930,7 +930,7 @@ pub fn handle_ipv6(pkt: &[u8], src_mac: &[u8]) {
 fn handle_icmpv6(src: &Ipv6Addr, dst: &Ipv6Addr, icmp: &[u8], src_mac: [u8; 6]) {
     if icmp.len() < 8 { return; }
     if checksum_v6(src, dst, NEXT_HEADER_ICMPV6, icmp) != 0 { return; } // suma inválida: se descarta
-    let my_mac = crate::drivers::net::e1000::get_mac();
+    let my_mac = crate::drivers::net::nic::get_mac();
     match icmp[0] {
         ICMPV6_NEIGHBOR_SOLICIT => {
             if icmp.len() < 24 { return; }

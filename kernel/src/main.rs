@@ -678,6 +678,7 @@ unsafe {
 
         // ── Poll Network (e1000 / ARP / ICMP / IPv4) ─────────────────────
         crate::net::poll();
+        crate::net::dhcp::escribir_resolv_pendiente();
 
         // ── Drenado IRQ1 teclado ─────────────────────────────────────────
         // IRQ1 handler buffers scancodes into SCANCODE_BUF.

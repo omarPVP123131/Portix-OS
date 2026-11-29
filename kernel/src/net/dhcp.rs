@@ -1,7 +1,7 @@
 // kernel/src/net/dhcp.rs — DHCP Dynamic IP Configuration Client (RFC 2131)
 #![allow(dead_code)]
 
-use crate::drivers::net::e1000;
+use crate::drivers::net::nic;
 use crate::drivers::serial;
 use super::udp::send_udp;
 use super::{set_ip, set_netmask, set_gateway, set_dns};
@@ -39,7 +39,7 @@ pub fn is_bound() -> bool {
 }
 
 fn send_dhcp_discover() -> Result<(), &'static str> {
-    let mac = e1000::get_mac();
+    let mac = nic::get_mac();
     let mut pkt = [0u8; 300];
 
     pkt[0] = 1; // Opcode: BootRequest
@@ -80,7 +80,7 @@ fn send_dhcp_discover() -> Result<(), &'static str> {
 }
 
 fn send_dhcp_request(offered_ip: [u8; 4], server_ip: [u8; 4]) -> Result<(), &'static str> {
-    let mac = e1000::get_mac();
+    let mac = nic::get_mac();
     let mut pkt = [0u8; 300];
 
     pkt[0] = 1; // BootRequest
@@ -177,6 +177,9 @@ pub fn handle_packet(payload: &[u8]) {
                 set_netmask(netmask);
                 set_gateway(router);
                 set_dns(dns);
+                if dns != [0, 0, 0, 0] {
+                    RESOLV_PENDIENTE.store(true, core::sync::atomic::Ordering::SeqCst);
+                }
                 serial::write_str("[DHCP] Lease Bound! Assigned IP: ");
                 print_ip(&yiaddr);
                 serial::write_str(" Netmask: ");
@@ -196,5 +199,24 @@ fn print_ip(ip: &[u8]) {
     for i in 0..4 {
         serial::write_usize(ip[i] as usize);
         if i < 3 { serial::write_byte(b'.'); }
+    }
+}
+
+// [2.1.1] El DNS que da el DHCP llega a /etc/resolv.conf, donde lo buscan glibc
+// y los programas nativos. Antes el fichero decía siempre 10.0.2.3 (el de QEMU
+// y el NAT de VirtualBox) y fuera de ese caso no había resolución de nombres.
+// Se escribe desde el bucle principal, fuera del procesado de paquetes, en el
+// mismo contexto en que se guarda /var/log/dmesg.
+static RESOLV_PENDIENTE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+pub fn escribir_resolv_pendiente() {
+    if !RESOLV_PENDIENTE.swap(false, core::sync::atomic::Ordering::SeqCst) { return; }
+    if !crate::drivers::storage::vfs::es_dir_fs("/etc") { return; }
+    let d = super::get_dns();
+    let texto = alloc::format!(
+        "# Generado por Portix con el DNS que dio el DHCP.\nnameserver {}.{}.{}.{}\n",
+        d[0], d[1], d[2], d[3]);
+    if crate::drivers::storage::vfs::escribir_fichero_fs("/etc/resolv.conf", texto.as_bytes()) {
+        serial::write_str("[DHCP] /etc/resolv.conf actualizado\n");
     }
 }

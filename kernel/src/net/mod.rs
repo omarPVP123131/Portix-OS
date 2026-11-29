@@ -14,7 +14,7 @@ pub mod wifi_80211;
 pub mod smb_thunderbolt;
 pub mod wifi_portal;
 
-use crate::drivers::net::e1000;
+use crate::drivers::net::nic;
 use crate::drivers::serial;
 use crate::arch::Spinlock;
 
@@ -83,7 +83,7 @@ fn arp_learn(ip: [u8; 4], mac: [u8; 6]) {
 }
 
 fn arp_send_request(target_ip: [u8; 4]) -> Result<(), &'static str> {
-    let my_mac = e1000::get_mac(); let my_ip = get_ip();
+    let my_mac = nic::get_mac(); let my_ip = get_ip();
     let mut req = [0u8; 42];
     req[0..6].copy_from_slice(&[0xFF; 6]); req[6..12].copy_from_slice(&my_mac);
     req[12] = (ETHERTYPE_ARP >> 8) as u8; req[13] = (ETHERTYPE_ARP & 0xFF) as u8;
@@ -91,7 +91,7 @@ fn arp_send_request(target_ip: [u8; 4]) -> Result<(), &'static str> {
     req[22..28].copy_from_slice(&my_mac); req[28..32].copy_from_slice(&my_ip);
     req[38..42].copy_from_slice(&target_ip);
     ARP_STATS.lock().requests += 1;
-    e1000::send_packet(&req)
+    nic::send_packet(&req)
 }
 
 /// Siguiente salto IP para `dst` (destino directo en la subred o pasarela).
@@ -203,7 +203,7 @@ pub fn init() {
     ipv6::ipv6_init();
     wireguard::wireguard_init();
     xdp::xdp_init();
-    if e1000::is_active() {
+    if nic::is_active() {
         serial::write_str("[NET] Stack online. Local IP: 10.0.2.15 Netmask: 255.255.255.0 Gateway: 10.0.2.2\n");
         serial::write_str("[NET] IPv6: direccion de enlace ");
         serial::write_str(&ipv6::IPV6_STATE.lock().link_local.to_string());
@@ -225,9 +225,9 @@ static DEFERRED: Spinlock<DeferredFrames> = Spinlock::new(DeferredFrames { n: 0,
 /// Procesa sólo tramas de resolución de enlace (ARP y NDP/ICMPv6) y difiere el
 /// resto: se usa mientras el emisor tiene tomado el cerrojo de TCP/UDP.
 pub(crate) fn poll_arp_only() {
-    if !e1000::is_active() { return; }
+    if !nic::is_active() { return; }
     let mut buf = [0u8; 1518];
-    while let Some(len) = e1000::poll_packet(&mut buf) {
+    while let Some(len) = nic::poll_packet(&mut buf) {
         if len < 14 { continue; }
         let ethertype = ((buf[12] as u16) << 8) | (buf[13] as u16);
         if ethertype == 0x0806 { handle_ethernet_frame(&buf[..len]); continue; }
@@ -253,7 +253,7 @@ pub fn loopback_enqueue(frame: &[u8]) -> Result<(), &'static str> {
 pub fn is_loopback_v4(ip: [u8; 4]) -> bool { ip[0] == 127 || ip == get_ip() }
 
 pub fn poll() {
-    if !e1000::is_active() { return; }
+    if !nic::is_active() { return; }
     ipv6::dad_tick();
 
     // Primero las tramas diferidas por arp_resolve()
@@ -269,7 +269,7 @@ pub fn poll() {
     tcp::tcp_timer();
 
     let mut buf = [0u8; 1518];
-    while let Some(len) = e1000::poll_packet(&mut buf) {
+    while let Some(len) = nic::poll_packet(&mut buf) {
         if len < 14 { continue; }
         // Gancho XDP temprano en capa de enlace
         let xdp_action = xdp::XDP_ENGINE.lock().process_packet(&buf[..len]);
@@ -281,7 +281,7 @@ pub fn poll() {
 }
 
 fn handle_ethernet_frame(frame: &[u8]) {
-    let my_mac = e1000::get_mac();
+    let my_mac = nic::get_mac();
     let dst_mac = &frame[0..6];
     let is_broadcast = dst_mac == [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
     let is_for_me = dst_mac == my_mac;
@@ -326,7 +326,7 @@ fn handle_arp(arp: &[u8]) {
         arp_learn(sip, sm);
     }
     if opcode == 1 && target_ip == my_ip {
-        let my_mac = e1000::get_mac();
+        let my_mac = nic::get_mac();
         let mut reply = [0u8; 42];
 
         reply[0..6].copy_from_slice(sender_mac);
@@ -344,7 +344,7 @@ fn handle_arp(arp: &[u8]) {
         reply[32..38].copy_from_slice(sender_mac);
         reply[38..42].copy_from_slice(sender_ip);
 
-        let _ = e1000::send_packet(&reply);
+        let _ = nic::send_packet(&reply);
         serial::write_str("[NET] ARP Reply sent to ");
         print_ip(sender_ip);
         serial::write_str("\n");
@@ -416,7 +416,7 @@ fn handle_icmp(icmp: &[u8], sender_ip: &[u8], sender_mac: &[u8]) {
     }
 
     if icmp_type == 8 && icmp_code == 0 {
-        let my_mac = e1000::get_mac();
+        let my_mac = nic::get_mac();
         let my_ip = get_ip();
         let payload_len = icmp.len();
         let ip_total_len = 20 + payload_len;
@@ -460,7 +460,7 @@ fn handle_icmp(icmp: &[u8], sender_ip: &[u8], sender_mac: &[u8]) {
         frame[icmp_offset + 3] = (icmp_csum & 0xFF) as u8;
 
         if lo { let _ = loopback_enqueue(&frame[..frame_len]); } else {
-            let _ = e1000::send_packet(&frame[..frame_len]); }
+            let _ = nic::send_packet(&frame[..frame_len]); }
 
         let seq = ((icmp[6] as u16) << 8) | (icmp[7] as u16);
         serial::write_str("[NET] ICMP Echo Reply sent to ");
@@ -472,12 +472,12 @@ fn handle_icmp(icmp: &[u8], sender_ip: &[u8], sender_mac: &[u8]) {
 }
 
 pub fn send_ipv4(dst_ip: [u8; 4], protocol: u8, payload: &[u8]) -> Result<(), &'static str> {
-    if !e1000::is_active() {
-        return Err("e1000 inactive");
+    if !nic::is_active() {
+        return Err(crate::drivers::net::nic::ERR_SIN_NIC);
     }
 
     let my_ip = get_ip();
-    let my_mac = e1000::get_mac();
+    let my_mac = nic::get_mac();
     let is_broadcast = dst_ip == [255, 255, 255, 255];
     let loopback = is_loopback_v4(dst_ip);
     let dest_mac = if is_broadcast || loopback {
@@ -525,7 +525,7 @@ pub fn send_ipv4(dst_ip: [u8; 4], protocol: u8, payload: &[u8]) -> Result<(), &'
     frame[34..frame_len].copy_from_slice(payload);
 
     if loopback { return loopback_enqueue(&frame); }
-    e1000::send_packet(&frame)?;
+    nic::send_packet(&frame)?;
     Ok(())
 }
 
@@ -550,9 +550,9 @@ pub fn ping_rtt(target_ip: [u8; 4], seq: u16, timeout_ticks: u64) -> Result<(usi
 }
 
 pub fn send_ping(target_ip: [u8; 4], seq: u16) -> Result<(), &'static str> {
-    if !e1000::is_active() { return Err("e1000 inactive"); }
+    if !nic::is_active() { return Err(crate::drivers::net::nic::ERR_SIN_NIC); }
 
-    let my_mac = e1000::get_mac();
+    let my_mac = nic::get_mac();
     let my_ip = get_ip();
     let loopback = is_loopback_v4(target_ip);
     let gateway_mac = if loopback { my_mac } else { match arp_resolve(next_hop(target_ip), 100) { Some(m) => m, None => return Err("ARP sin resolver: siguiente salto no responde") } };
@@ -599,7 +599,7 @@ pub fn send_ping(target_ip: [u8; 4], seq: u16) -> Result<(), &'static str> {
     frame[icmp_off + 3] = (icmp_csum & 0xFF) as u8;
 
     if loopback { return loopback_enqueue(&frame[..frame_len]); }
-    e1000::send_packet(&frame[..frame_len])?;
+    nic::send_packet(&frame[..frame_len])?;
     serial::write_str("[NET] PING sent to ");
     print_ip(&target_ip);
     serial::write_str(" seq=");

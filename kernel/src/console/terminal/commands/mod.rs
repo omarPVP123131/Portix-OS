@@ -242,7 +242,7 @@ pub fn dispatch(
         b"ip6" | b"ipv6" => {
             // [IPv6 REAL] todo lo mostrado procede de la MAC del e1000 y del
             // Router Advertisement recibido; si no hubo RA, se dice "ninguna".
-            if !crate::drivers::net::e1000::is_active() { t.write_line("  ip6: dispositivo de red no disponible", LineColor::Error); return; }
+            if !crate::drivers::net::nic::is_active() { t.write_line("  ip6: dispositivo de red no disponible", LineColor::Error); return; }
             // DAD de la de enlace en curso: esperar antes de solicitar el encaminador
             let t0 = crate::time::pit::ticks();
             while crate::net::ipv6::link_local_tentative() && crate::time::pit::ticks().wrapping_sub(t0) < crate::net::ipv6::DAD_TICKS + 10 { crate::net::poll(); unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); } }
@@ -275,7 +275,7 @@ pub fn dispatch(
             }
         },
         b"ping6" => {
-            if !crate::drivers::net::e1000::is_active() { t.write_line("  ping6: dispositivo de red no disponible", LineColor::Error); return; }
+            if !crate::drivers::net::nic::is_active() { t.write_line("  ping6: dispositivo de red no disponible", LineColor::Error); return; }
             let host_str = core::str::from_utf8(args).unwrap_or("").trim();
             let target = if host_str.is_empty() { crate::net::ipv6::IPV6_STATE.lock().router } else { crate::net::ipv6::parse_ipv6(host_str) };
             let target = match target { Some(a) => a, None => { t.write_line(&alloc::format!("ping6: direccion IPv6 invalida o sin encaminador: '{}'", host_str), LineColor::Error); return; } };
@@ -1129,20 +1129,23 @@ pub fn dispatch(
         b"ticks"
             => system::cmd_ticks(t),
         b"ifconfig" | b"ip" => {
-            if crate::drivers::net::e1000::is_active() {
-                let mac = crate::drivers::net::e1000::get_mac();
-                let (rx, tx) = crate::drivers::net::e1000::get_stats();
+            if crate::drivers::net::nic::is_active() {
+                let mac = crate::drivers::net::nic::get_mac();
+                let (rx, tx) = crate::drivers::net::nic::get_stats();
                 t.write_line("eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500", LineColor::Success);
                 let (ip, nm, gw) = (crate::net::get_ip(), crate::net::get_netmask(), crate::net::get_gateway());
                 let l = alloc::format!("        inet {}.{}.{}.{}  netmask {}.{}.{}.{}  gateway {}.{}.{}.{}", ip[0], ip[1], ip[2], ip[3], nm[0], nm[1], nm[2], nm[3], gw[0], gw[1], gw[2], gw[3]);
                 t.write_line(&l, LineColor::Normal);
-                let mac_str = alloc::format!("        ether {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}  (Intel 82540EM Gigabit Ethernet)",
-                    mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+                let mac_str = alloc::format!("        ether {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}  ({})",
+                    mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], crate::drivers::net::nic::nombre());
                 t.write_line(&mac_str, LineColor::Normal);
-                let stats_str = alloc::format!("        RX packets {}  bytes {} | TX packets {}  bytes {}", rx, rx * 64, tx, tx * 64);
+                let stats_str = alloc::format!("        RX packets {} | TX packets {}", rx, tx);
                 t.write_line(&stats_str, LineColor::Info);
             } else {
-                t.write_line("  No network interface found (e1000 inactive)", LineColor::Warning);
+                t.write_line("  Sin red: no hay ninguna tarjeta de red compatible.", LineColor::Warning);
+                let l = alloc::format!("  Portix reconoce: {}.", crate::drivers::net::nic::RECONOCIDAS);
+                t.write_line(&l, LineColor::Warning);
+                t.write_line("  En VirtualBox: Configuracion > Red > Avanzado > Tipo de adaptador.", LineColor::Warning);
             }
         }
         b"smp" => {
@@ -1227,7 +1230,7 @@ pub fn dispatch(
             t.write_line(&l, LineColor::Success);
         }
         b"ping" => {
-            if crate::drivers::net::e1000::is_active() {
+            if crate::drivers::net::nic::is_active() {
                 let host_str = core::str::from_utf8(args).unwrap_or("").trim();
                 let target_ip = if host_str.is_empty() {
                     crate::net::get_gateway()

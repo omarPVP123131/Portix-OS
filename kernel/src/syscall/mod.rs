@@ -1748,7 +1748,7 @@ fn sys_write_device(_fd: i32, buf: usize, count: usize, info: &process::DeviceIn
             to_copy as i64
         }
         process::DeviceType::Sda => {
-            serial::write_str("[DEV] write not supported on /dev/sda0\n");
+            serial::write_str("[DEV] write not supported on /dev/sda\n");
             -1
         }
         process::DeviceType::Dsp => {
@@ -3128,7 +3128,7 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
     let dev_type = match name {
         "kbd" => process::DeviceType::Kbd,
         "fb0" => process::DeviceType::Fb,
-        "sda0" => process::DeviceType::Sda,
+        "sda" => process::DeviceType::Sda,
         "null" => process::DeviceType::Null,
         "udmabuf" => process::DeviceType::Null, // stub: open OK, ioctl ENOTTY
         "zero" => process::DeviceType::Zero,
@@ -5122,7 +5122,7 @@ fn sys_mmap_device(phys: usize, size: usize) -> i64 {
     vaddr as i64
 }
 
-// ── Device file read (for /dev/kbd, /dev/sda0) ─────────────────────────
+// ── Device file read (for /dev/kbd, /dev/sda) ─────────────────────────
 
 fn sys_read_device(fd: i32, buf: usize, count: usize, info: &process::DeviceInfo) -> (i64, u64) {
     match info.dev_type {
@@ -5195,7 +5195,7 @@ fn sys_read_device(fd: i32, buf: usize, count: usize, info: &process::DeviceInfo
                     }
                 }
             }
-            serial::write_str("[DEV] /dev/sda0 read LBA=");
+            serial::write_str("[DEV] /dev/sda read LBA=");
             serial::write_usize(lba as usize);
             serial::write_str(" bytes=");
             serial::write_usize(to_copy);
@@ -5718,7 +5718,7 @@ fn identidad_devfs(st: &mut Stat, nombre: &str) {
         "pts" => (136, 0),
         "kbd" => (13, 64),
         "fb0" => (29, 0),
-        "sda0" => (8, 0),
+        "sda" => (8, 0),
         "dsp" | "audio" => (14, 3),
         "dri/card0" => (226, 0),
         "loop-control" => (10, 237),
@@ -5793,7 +5793,7 @@ fn fstat_interno(fd: i32) -> Result<Stat, i32> {
         process::FdType::Device(info) => {
             use process::DeviceType as D;
             let nombre = match info.dev_type {
-                D::Kbd => "kbd", D::Fb => "fb0", D::Sda => "sda0", D::Null => "null",
+                D::Kbd => "kbd", D::Fb => "fb0", D::Sda => "sda", D::Null => "null",
                 D::Zero => "zero", D::Urandom => "urandom", D::Dsp => "dsp",
                 D::Drm => "dri/card0", D::Tty => "tty",
             };

@@ -50,7 +50,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     }
 
     if args[1] == "-l" || args[1] == "--list" {
-        let dev = if args.len() > 2 { args[2].as_str() } else { "/dev/sda0" };
+        let dev = if args.len() > 2 { args[2].as_str() } else { "/dev/sda" };
         print_partition_table(dev);
         return 0;
     }

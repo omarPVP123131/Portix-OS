@@ -37,7 +37,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         return 0;
     }
 
-    let mut target = "/dev/sda0p2";
+    let mut target = "/dev/sda2";
     for arg in &args[1..] {
         if !arg.starts_with('-') {
             target = arg;

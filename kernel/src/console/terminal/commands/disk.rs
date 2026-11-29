@@ -315,6 +315,28 @@ pub fn cmd_ls(t: &mut Terminal, args: &[u8]) {
     };
     let abs_str = core::str::from_utf8(&abs[..abs_len]).unwrap_or("/");
 
+    // [2.1.1] /dev: los dispositivos que el núcleo publica (antes «ls /dev»
+    // caía en la FAT y decía que no existía).
+    if abs_str == "/dev" || abs_str == "/dev/" {
+        t.write_line("  Directorio: /dev", LineColor::Info);
+        let mut n = 0u32;
+        for &nombre in crate::drivers::storage::vfs::DEVFS_ENTRIES.iter().chain(["dri", "pts", "shm"].iter()) {
+            let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
+            let es_dir = matches!(nombre, "dri" | "pts" | "shm");
+            append_str(&mut buf, &mut pos, if es_dir { b"  [DIR]  " } else { b"  [DEV]  " });
+            append_str(&mut buf, &mut pos, nombre.as_bytes());
+            t.write_bytes(&buf[..pos], if es_dir { LineColor::Info } else { LineColor::Normal });
+            n += 1;
+        }
+        let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
+        append_str(&mut buf, &mut pos, b"  ");
+        append_u32(&mut buf, &mut pos, n);
+        append_str(&mut buf, &mut pos, b" entradas en /dev");
+        t.write_bytes(&buf[..pos], LineColor::Success);
+        t.write_empty();
+        return;
+    }
+
     if crate::drivers::storage::vfs::es_ruta_fs(abs_str) {
         {
             let mut buf = [0u8; TERM_COLS]; let mut pos = 0;

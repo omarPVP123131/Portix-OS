@@ -121,14 +121,25 @@ jobs:
         run: |
           mkdir -p build/logs
           set +e
-          python3 scripts/headless_runner.py 2>&1 | tee build/logs/suite.log
+          # timeout propio por debajo del límite del paso: si GitHub mata el
+          # paso no queda ninguna anotación y no se sabe dónde se paró.
+          timeout --signal=INT --kill-after=60s 100m python3 -u scripts/headless_runner.py 2>&1 | tee build/logs/suite.log
           rc=${PIPESTATUS[0]}
+          [ "$rc" = 124 ] && echo "::notice title=suite::cortada por el timeout de 100 min"
           set -e
           total=$(grep -a "TOTAL:" build/logs/suite.log | tail -1 | sed 's/\x1b\[[0-9;]*m//g')
           echo "## Suite completa" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "${total:-sin resumen: la suite no terminó}" >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=suite::${total:-sin resumen}"
+          limpio=$(sed 's/\x1b\[[0-9;]*m//g' build/logs/suite.log)
+          npass=$(grep -ac '\[PASS\]' <<<"$limpio" || true)
+          nfail=$(grep -ac '\[FAIL\]' <<<"$limpio" || true)
+          echo "::notice title=suite (progreso)::PASS=${npass} FAIL=${nfail}"
+          # Los primeros fallos suelen ser la causa; los siguientes, su eco.
+          grep -a '\[FAIL\]' <<<"$limpio" | head -n 7 | while IFS= read -r l; do
+            echo "::notice title=suite (primeros fallos)::${l:0:300}"
+          done
           if [ -s build/failed_tests.txt ]; then
             head -n 30 build/failed_tests.txt | while IFS= read -r l; do echo "::error title=suite (fallo)::${l:0:300}"; done
           fi

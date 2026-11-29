@@ -94,8 +94,8 @@ impl Inodo {
         let mut i = Inodo::de_bytes(&alloc::vec![0u8; tam_inodo.max(128)]);
         i.modo = modo; i.atime = t; i.ctime = t; i.mtime = t; i.enlaces = 1;
         // [T-001] el nodo pertenece a quien lo crea (euid/egid del proceso), como en Linux
-        i.uid = crate::process::current_euid().min(0xFFFF) as u16;
-        i.gid = crate::process::current_egid().min(0xFFFF) as u16;
+        i.uid = crate::process::current_fsuid().min(0xFFFF) as u16;
+        i.gid = crate::process::current_fsgid().min(0xFFFF) as u16;
         i
     }
     fn a_bytes(&self) -> Vec<u8> {

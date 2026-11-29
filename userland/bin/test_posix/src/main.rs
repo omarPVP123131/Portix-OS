@@ -13661,13 +13661,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 996. sys_setfsuid restore
+    // 996. [2.1.1] sys_setfsuid sin privilegios: el cambio a 2002 de la prueba
+    // anterior se rechaza y el fsuid sigue siendo el uid propio (1001). Antes
+    // se aceptaba y cambiaba el uid real: una escalada de privilegios.
     {
         let prev = portix_rt::syscall::sys_setfsuid(1001);
-        if prev == 2002 {
-            println!("[TEST 996] sys_setfsuid restored root UID and returned 1001 verified");
+        if prev == 1001 {
+            println!("[TEST 996] sys_setfsuid rejected unprivileged change to 2002 (fsuid still 1001) verified");
         } else {
-            println!("[TEST 996] sys_setfsuid restore failed: {}", prev);
+            println!("[TEST 996] sys_setfsuid unprivileged change not rejected: {}", prev);
         }
     }
 
@@ -16528,6 +16530,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let pkey = portix_rt::syscall::sys_pkey_alloc(0, 0);
         let pkey_ok = if pkey >= 0 { portix_rt::syscall::sys_pkey_free(pkey) == 0 } else { false };
         let arch_ok = portix_rt::syscall::sys_arch_prctl(0x1002, 0) == 0;
+        // [2.1.1] El uid/gid real 0 se recupera por la via legitima: el guardado
+        // sigue siendo 0. Antes lo hacia setfsuid(0), que era una escalada.
+        let _ = portix_rt::setresuid(0, u32::MAX, u32::MAX);
+        let _ = portix_rt::setresgid(0, u32::MAX, u32::MAX);
         let fsuid_ok = portix_rt::syscall::sys_setfsuid(0) >= 0;
         let fsgid_ok = portix_rt::syscall::sys_setfsgid(0) >= 0;
         let vhangup_ok = portix_rt::syscall::sys_vhangup() == 0;
@@ -20368,9 +20374,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1446. sys_setfsgid updates filesystem GID and returns previous GID
     {
-        let prev = portix_rt::syscall::sys_setfsgid(1001);
+        // [2.1.1] Valores permitidos a un proceso con euid 1001/egid 1002 (Linux
+        // rechaza los demas sin privilegios; antes se aceptaba cualquiera).
+        let prev = portix_rt::syscall::sys_setfsgid(1002);
         let prev2 = portix_rt::syscall::sys_setfsgid(0);
-        if prev == 0 && prev2 == 1001 {
+        if prev == 0 && prev2 == 1002 {
             println!("[TEST 1446] sys_setfsgid transition verified");
         } else {
             println!("[TEST 1446] sys_setfsgid failed: prev={} prev2={}", prev, prev2);
@@ -22938,9 +22946,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1647. sys_setfsuid identity update verified
     {
-        let prev_uid = portix_rt::syscall::sys_setfsuid(1000);
+        // [2.1.1] Valores permitidos a un proceso con euid 1001/egid 1002 (Linux
+        // rechaza los demas sin privilegios; antes se aceptaba cualquiera).
+        let prev_uid = portix_rt::syscall::sys_setfsuid(1001);
         let curr_uid = portix_rt::syscall::sys_setfsuid(prev_uid as u32);
-        if curr_uid == 1000 {
+        if curr_uid == 1001 {
             println!("[TEST 1647] sys_setfsuid identity update verified");
         } else {
             println!("[TEST 1647] sys_setfsuid failed: prev={}, curr={}", prev_uid, curr_uid);
@@ -22949,9 +22959,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1648. sys_setfsgid identity update verified
     {
-        let prev_gid = portix_rt::syscall::sys_setfsgid(1000);
+        // [2.1.1] Valores permitidos a un proceso con euid 1001/egid 1002 (Linux
+        // rechaza los demas sin privilegios; antes se aceptaba cualquiera).
+        let prev_gid = portix_rt::syscall::sys_setfsgid(1002);
         let curr_gid = portix_rt::syscall::sys_setfsgid(prev_gid as u32);
-        if curr_gid == 1000 {
+        if curr_gid == 1002 {
             println!("[TEST 1648] sys_setfsgid identity update verified");
         } else {
             println!("[TEST 1648] sys_setfsgid failed: prev={}, curr={}", prev_gid, curr_gid);
@@ -27196,7 +27208,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1993. sys_setfsuid transition verified
     {
-        let old_uid = portix_rt::syscall::sys_setfsuid(1000);
+        // [2.1.1] Valores permitidos a un proceso con euid 1001/egid 1002 (Linux
+        // rechaza los demas sin privilegios; antes se aceptaba cualquiera).
+        let old_uid = portix_rt::syscall::sys_setfsuid(1001);
         if old_uid == 0 {
             println!("[TEST 1993] sys_setfsuid transition verified");
         } else {
@@ -27207,7 +27221,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 1994. sys_setfsuid restoration verified
     {
         let restored = portix_rt::syscall::sys_setfsuid(0);
-        if restored == 1000 {
+        if restored == 1001 {
             println!("[TEST 1994] sys_setfsuid restoration verified");
         } else {
             println!("[TEST 1994] sys_setfsuid restoration failed: {}", restored);
@@ -27216,7 +27230,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1995. sys_setfsgid transition verified
     {
-        let old_gid = portix_rt::syscall::sys_setfsgid(1000);
+        // [2.1.1] Valores permitidos a un proceso con euid 1001/egid 1002 (Linux
+        // rechaza los demas sin privilegios; antes se aceptaba cualquiera).
+        let old_gid = portix_rt::syscall::sys_setfsgid(1002);
         if old_gid == 0 {
             println!("[TEST 1995] sys_setfsgid transition verified");
         } else {
@@ -27227,7 +27243,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 1996. sys_setfsgid restoration verified
     {
         let restored = portix_rt::syscall::sys_setfsgid(0);
-        if restored == 1000 {
+        if restored == 1002 {
             println!("[TEST 1996] sys_setfsgid restoration verified");
         } else {
             println!("[TEST 1996] sys_setfsgid restoration failed: {}", restored);

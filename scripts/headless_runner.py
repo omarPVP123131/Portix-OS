@@ -4415,7 +4415,7 @@ class PortixHeadlessRunner:
             ("[TEST 993] sys_modify_ldt null pointer returns -EFAULT verified", "TEST 993: sys_modify_ldt Null Pointer EFAULT"),
             ("[TEST 994] sys_modify_ldt valid query returns 0 verified", "TEST 994: sys_modify_ldt Valid Query Success"),
             ("[TEST 995] sys_setfsuid updated UID and returned previous root UID verified", "TEST 995: sys_setfsuid Update UID Success"),
-            ("[TEST 996] sys_setfsuid restored root UID and returned 1001 verified", "TEST 996: sys_setfsuid Restore UID Success"),
+            ("[TEST 996] sys_setfsuid rejected unprivileged change to 2002 (fsuid still 1001) verified", "TEST 996: sys_setfsuid Rejects Unprivileged Change"),
             ("[TEST 997] Pipe 256-byte pattern saturation & zero-leak drain verified", "TEST 997: Pipe Saturation & Drain"),
             ("[TEST 998] VFS dup3 O_CLOEXEC flag inheritance verified", "TEST 998: VFS dup3 O_CLOEXEC Inheritance"),
             ("[TEST 999] Ring-3 Signal mask mutation & pending state preservation verified", "TEST 999: Ring-3 Signal Mask Mutation"),

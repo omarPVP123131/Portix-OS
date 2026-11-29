@@ -2981,12 +2981,57 @@ pub fn current_egid() -> u32 {
     guard.current_process_ref().map(|p| p.egid).unwrap_or(0)
 }
 
+/// [2.1.1] uid con el que se comprueban los permisos de ficheros (fsuid):
+/// el efectivo salvo que setfsuid lo haya cambiado.
+pub fn current_fsuid() -> u32 {
+    let guard = PROCESS_TABLE.lock();
+    guard.current_process_ref()
+        .map(|p| if p.fsuid_desvio == 0 { p.euid } else { (p.fsuid_desvio - 1) as u32 })
+        .unwrap_or(0)
+}
+
+pub fn current_fsgid() -> u32 {
+    let guard = PROCESS_TABLE.lock();
+    guard.current_process_ref()
+        .map(|p| if p.fsgid_desvio == 0 { p.egid } else { (p.fsgid_desvio - 1) as u32 })
+        .unwrap_or(0)
+}
+
+/// setfsuid(2) con la semántica de Linux: devuelve SIEMPRE el fsuid anterior
+/// y sólo lo cambia si el proceso es privilegiado (euid 0) o el valor pedido
+/// es uno de sus uid real, efectivo, guardado o el fsuid actual. Antes
+/// cambiaba el uid real sin comprobar nada: cualquier proceso se hacía root.
+pub fn setfsuid(nuevo: u32) -> u32 {
+    let guard = PROCESS_TABLE.lock();
+    let Some(p) = guard.current_process_ref() else { return u32::MAX };
+    let actual = if p.fsuid_desvio == 0 { p.euid } else { (p.fsuid_desvio - 1) as u32 };
+    if nuevo != u32::MAX
+        && (p.euid == 0 || nuevo == p.uid || nuevo == p.euid || nuevo == p.suid || nuevo == actual)
+    {
+        p.fsuid_desvio = if nuevo == p.euid { 0 } else { nuevo as u64 + 1 };
+    }
+    actual
+}
+
+pub fn setfsgid(nuevo: u32) -> u32 {
+    let guard = PROCESS_TABLE.lock();
+    let Some(p) = guard.current_process_ref() else { return u32::MAX };
+    let actual = if p.fsgid_desvio == 0 { p.egid } else { (p.fsgid_desvio - 1) as u32 };
+    if nuevo != u32::MAX
+        && (p.euid == 0 || nuevo == p.gid || nuevo == p.egid || nuevo == p.sgid || nuevo == actual)
+    {
+        p.fsgid_desvio = if nuevo == p.egid { 0 } else { nuevo as u64 + 1 };
+    }
+    actual
+}
+
 pub fn set_current_uid(uid: u32) -> bool {
     let guard = PROCESS_TABLE.lock();
     if let Some(p) = guard.current_process_ref() {
         if p.euid == 0 || p.uid == uid {
             p.uid = uid;
             p.euid = uid;
+            p.fsuid_desvio = 0; // Linux: fsuid = euid tras cualquier cambio de credenciales
             return true;
         }
     }
@@ -2996,9 +3041,13 @@ pub fn set_current_uid(uid: u32) -> bool {
 pub fn set_current_gid(gid: u32) -> bool {
     let guard = PROCESS_TABLE.lock();
     if let Some(p) = guard.current_process_ref() {
+        // Pendiente (apuntado en el ROADMAP): en Linux el privilegio lo da el
+        // uid efectivo (CAP_SETGID), no el gid efectivo; test_posix depende hoy
+        // de este comportamiento.
         if p.egid == 0 || p.gid == gid {
             p.gid = gid;
             p.egid = gid;
+            p.fsgid_desvio = 0;
             return true;
         }
     }
@@ -3250,6 +3299,7 @@ pub fn setresuid(ruid: u32, euid: u32, suid: u32) -> Result<(), i32> {
     if ruid != 0xFFFFFFFF { cur.uid = ruid; }
     if euid != 0xFFFFFFFF { cur.euid = euid; }
     if suid != 0xFFFFFFFF { cur.suid = suid; }
+    cur.fsuid_desvio = 0;
     Ok(())
 }
 
@@ -3275,6 +3325,7 @@ pub fn setresgid(rgid: u32, egid: u32, sgid: u32) -> Result<(), i32> {
     if rgid != 0xFFFFFFFF { cur.gid = rgid; }
     if egid != 0xFFFFFFFF { cur.egid = egid; }
     if sgid != 0xFFFFFFFF { cur.sgid = sgid; }
+    cur.fsgid_desvio = 0;
     Ok(())
 }
 
@@ -3515,6 +3566,8 @@ pub fn process_create_into_args_auxv(
     proc.ngroups = 0;
     proc.suid = 0;
     proc.sgid = 0;
+    proc.fsuid_desvio = 0;
+    proc.fsgid_desvio = 0;
     proc.alarm_ticks = 0;
     proc.robust_list_head = 0;
     proc.robust_list_len = 0;
@@ -3858,6 +3911,8 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
     child.ngroups = parent.ngroups;
     child.suid = parent.suid;
     child.sgid = parent.sgid;
+    child.fsuid_desvio = parent.fsuid_desvio;
+    child.fsgid_desvio = parent.fsgid_desvio;
     child.alarm_ticks = 0; // POSIX alarm timer is cleared across fork
     child.robust_list_head = 0;
     child.robust_list_len = 0;
@@ -4708,6 +4763,8 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.ngroups = parent.ngroups;
     child.suid = parent.suid;
     child.sgid = parent.sgid;
+    child.fsuid_desvio = parent.fsuid_desvio;
+    child.fsgid_desvio = parent.fsgid_desvio;
     child.alarm_ticks = 0;
     child.robust_list_head = 0;
     child.robust_list_len = 0;
@@ -5019,6 +5076,7 @@ pub fn execve_desde_hilo(token: u64) -> Result<bool, i64> {
             cp.pgid = lp.pgid; cp.sid = lp.sid; cp.ctty = lp.ctty;
             cp.uid = lp.uid; cp.gid = lp.gid; cp.euid = lp.euid; cp.egid = lp.egid;
             cp.suid = lp.suid; cp.sgid = lp.sgid; cp.umask = lp.umask;
+            cp.fsuid_desvio = lp.fsuid_desvio; cp.fsgid_desvio = lp.fsgid_desvio;
             cp.groups = lp.groups; cp.ngroups = lp.ngroups;
             cp.cwd = lp.cwd; cp.cwd_len = lp.cwd_len;
             cp.rlimit_nofile = lp.rlimit_nofile; cp.rlimit_nofile_max = lp.rlimit_nofile_max;

@@ -954,6 +954,12 @@ fn linux_syscall_match(
         120 => { // sys_getresgid
             SyscallResult(sys_getresgid(a1 as usize, a2 as usize, a3 as usize) as u64, 0)
         }
+        122 => { // [2.1.1] setfsuid: devuelve siempre el fsuid anterior (nunca -errno)
+            SyscallResult(process::setfsuid(a1 as u32) as u64, 0)
+        }
+        123 => { // [2.1.1] setfsgid
+            SyscallResult(process::setfsgid(a1 as u32) as u64, 0)
+        }
         109 => { // [HITO2] setpgid: los hijos de posix_spawn (ninja) lo exigen
             SyscallResult(match process::set_pgid(a1 as u64, a2 as u64) {
                 Ok(()) => 0u64, Err(e) => e as u64,
@@ -7560,8 +7566,9 @@ fn sys_chmod(path_ptr: usize, mode: u32) -> i64 {
     // devuelve EROFS); antes solo ramfs y la raiz ext2 "aceptaba" sin hacer nada.
     if vfs::es_ruta_fs(path) {
         let cur_euid = process::current_euid();
+        let cur_fsuid = process::current_fsuid(); // [2.1.1] privilegio por euid; propiedad por fsuid, como Linux
         let res = match vfs::meta_fs(path) {
-            Some((_m, uid, ..)) if cur_euid != 0 && cur_euid != uid => Err(-1), // -EPERM
+            Some((_m, uid, ..)) if cur_euid != 0 && cur_fsuid != uid => Err(-1), // -EPERM
             Some(_) => vfs::chmod_fs(path, mode),
             None => Err(-2), // -ENOENT
         };
@@ -7597,8 +7604,9 @@ fn sys_fchmod(fd: i32, mode: u32) -> i64 {
                 Err(_) => return -22,
             };
             let cur_euid = process::current_euid();
+            let cur_fsuid = process::current_fsuid(); // [2.1.1] privilegio por euid; propiedad por fsuid, como Linux
             let res = match vfs::meta_fs(path_str) {
-                Some((_m, uid, ..)) if cur_euid != 0 && cur_euid != uid => Err(-1), // -EPERM
+                Some((_m, uid, ..)) if cur_euid != 0 && cur_fsuid != uid => Err(-1), // -EPERM
                 Some(_) => vfs::chmod_fs(path_str, mode),
                 None => Err(-2), // -ENOENT
             };
@@ -7623,15 +7631,16 @@ fn sys_chown(path_ptr: usize, owner: u32, group: u32) -> i64 {
     // [T-001] Regla POSIX (como Linux sin CAP_CHOWN): root puede todo; el
     // propietario solo puede "cambiar" el uid a si mismo y el gid a su egid.
     let cur_euid = process::current_euid();
+    let cur_fsuid = process::current_fsuid(); // [2.1.1] privilegio por euid; propiedad por fsuid, como Linux
     if cur_euid != 0 {
         let m = match vfs::con_fs(path, |fs| fs.metadatos(path)) {
             Some(Ok(m)) => m,
             Some(Err(e)) => return -(e as i64),
             None => return if stat_path_internal(path).is_err() { -2 } else { -30 },
         };
-        if m.uid != cur_euid { return -1; } // -EPERM: no es el dueño
+        if m.uid != cur_fsuid { return -1; } // -EPERM: no es el dueño
         if owner != u32::MAX && owner != m.uid { return -1; }
-        if group != u32::MAX && group != process::current_egid() && group != m.gid { return -1; }
+        if group != u32::MAX && group != process::current_fsgid() && group != m.gid { return -1; }
     }
 
     // [T-001] Por el contrato: ramfs y ext2. Nada de "0 sin hacer nada".
@@ -16066,23 +16075,11 @@ fn sys_modify_ldt(func: i32, ptr: usize, bytecount: usize) -> i32 {
 }
 
 fn sys_setfsuid(fsuid: u32) -> i32 {
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    let old_uid = proc.uid;
-    proc.uid = fsuid;
-    old_uid as i32
+    process::setfsuid(fsuid) as i32
 }
 
 fn sys_setfsgid(fsgid: u32) -> i32 {
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    let old_gid = proc.gid;
-    proc.gid = fsgid;
-    old_gid as i32
+    process::setfsgid(fsgid) as i32
 }
 
 pub const PTRACE_TRACEME: i64 = 0;

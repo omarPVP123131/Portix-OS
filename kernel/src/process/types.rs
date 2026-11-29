@@ -410,6 +410,11 @@ pub struct Process {
     pub ngroups: usize,
     pub suid: u32,
     pub sgid: u32,
+    /// [2.1.1] uid/gid de sistema de ficheros fijados con setfsuid/setfsgid.
+    /// 0 = siguen al efectivo (lo normal); si no, valor + 1. Así un proceso
+    /// con la memoria a cero nunca hereda «fsuid = root» por accidente.
+    pub fsuid_desvio: u64,
+    pub fsgid_desvio: u64,
     pub alarm_ticks: u64,
     pub robust_list_head: usize,
     pub robust_list_len: usize,

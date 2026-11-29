@@ -92,8 +92,8 @@ impl RamFs {
         let name_bytes = clean.as_bytes();
         let name_len = name_bytes.len().min(MAX_NAME);
         let umask = crate::process::current_umask();
-        let euid = crate::process::current_euid();
-        let egid = crate::process::current_egid();
+        let euid = crate::process::current_fsuid();
+        let egid = crate::process::current_fsgid();
         self.files.push(RamFile {
             name: {
                 let mut n = [0u8; MAX_NAME];
@@ -136,8 +136,8 @@ impl RamFs {
         let name_bytes = clean.as_bytes();
         let name_len = name_bytes.len().min(MAX_NAME);
         let umask = crate::process::current_umask();
-        let euid = crate::process::current_euid();
-        let egid = crate::process::current_egid();
+        let euid = crate::process::current_fsuid();
+        let egid = crate::process::current_fsgid();
         self.files.push(RamFile {
             name: {
                 let mut n = [0u8; MAX_NAME];
@@ -435,8 +435,8 @@ impl RamFs {
         if clean.len() > MAX_NAME { return false; } // [HITO2] idem
         let name_bytes = clean.as_bytes();
         let name_len = name_bytes.len().min(MAX_NAME);
-        let euid = crate::process::current_euid();
-        let egid = crate::process::current_egid();
+        let euid = crate::process::current_fsuid();
+        let egid = crate::process::current_fsgid();
         self.files.push(RamFile {
             name: {
                 let mut n = [0u8; MAX_NAME];

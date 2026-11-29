@@ -913,11 +913,14 @@ fn linux_syscall_match(
         262 => { // sys_newfstatat
             SyscallResult(sys_fstatat(a1 as i32, a2 as usize, a3 as usize, a4 as i32) as u64, 0)
         }
+        452 => { // [2.1.0] fchmodat2 (Linux 6.6): glibc >= 2.39 lo prueba primero en fchmodat con flags
+            SyscallResult(sys_fchmodat2(a1 as i32, a2 as usize, a3 as u32, a4 as i32) as i64 as u64, 0)
+        }
         267 => { // sys_readlinkat
             SyscallResult(sys_readlinkat(a1 as i32, a2 as usize, a3 as usize, a4 as usize) as u64, 0)
         }
-        269 => { // sys_faccessat
-            SyscallResult(sys_faccessat(a1 as i32, a2 as usize, a3 as i32, a4 as i32) as u64, 0)
+        269 => { // sys_faccessat: TRES argumentos en Linux (flags sólo en faccessat2, 439)
+            SyscallResult(sys_faccessat(a1 as i32, a2 as usize, a3 as i32, 0) as u64, 0)
         }
         270 => { // Linux pselect6: el sexto argumento es el par {sigset*, size}
             SyscallResult(sys_pselect6(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize,
@@ -1036,7 +1039,25 @@ fn linux_syscall_match(
         264 => SyscallResult(sys_renameat(a1 as i32, a2 as usize, a3 as i32, a4 as usize) as i64 as u64, 0),
         265 => SyscallResult(sys_linkat(a1 as i32, a2 as usize, a3 as i32, a4 as usize, a5 as i32) as i64 as u64, 0),
         266 => SyscallResult(sys_symlinkat(a1 as usize, a2 as i32, a3 as usize) as i64 as u64, 0),
-        268 => SyscallResult(sys_fchmodat(a1 as i32, a2 as usize, a3 as u32, a4 as i32) as i64 as u64, 0),
+        // [2.1.0] fchmodat de Linux tiene TRES argumentos (los flags llegaron con
+        // fchmodat2, nr 452): leer r10 como flags daba EINVAL con basura en r10
+        // y GNU chmod fallaba («changing permissions of ...: Invalid argument»).
+        268 => SyscallResult(sys_fchmodat(a1 as i32, a2 as usize, a3 as u32, 0) as i64 as u64, 0),
+        // [2.1.0] xattr con numeración Linux (188-199). Los manejadores existían
+        // sólo en la tabla nativa (SYS_*XATTR 295-306): `ls -l` de coreutils
+        // recibía ENOSYS en lgetxattr/llistxattr por cada fichero listado.
+        188 => SyscallResult(sys_setxattr(a1 as usize, a2 as usize, a3 as usize, a4 as usize, a5 as i32) as i64 as u64, 0),
+        189 => SyscallResult(sys_lsetxattr(a1 as usize, a2 as usize, a3 as usize, a4 as usize, a5 as i32) as i64 as u64, 0),
+        190 => SyscallResult(sys_fsetxattr(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as i32) as i64 as u64, 0),
+        191 => SyscallResult(sys_getxattr(a1 as usize, a2 as usize, a3 as usize, a4 as usize) as u64, 0),
+        192 => SyscallResult(sys_lgetxattr(a1 as usize, a2 as usize, a3 as usize, a4 as usize) as u64, 0),
+        193 => SyscallResult(sys_fgetxattr(a1 as i32, a2 as usize, a3 as usize, a4 as usize) as u64, 0),
+        194 => SyscallResult(sys_listxattr(a1 as usize, a2 as usize, a3 as usize) as u64, 0),
+        195 => SyscallResult(sys_llistxattr(a1 as usize, a2 as usize, a3 as usize) as u64, 0),
+        196 => SyscallResult(sys_flistxattr(a1 as i32, a2 as usize, a3 as usize) as u64, 0),
+        197 => SyscallResult(sys_removexattr(a1 as usize, a2 as usize) as i64 as u64, 0),
+        198 => SyscallResult(sys_lremovexattr(a1 as usize, a2 as usize) as i64 as u64, 0),
+        199 => SyscallResult(sys_fremovexattr(a1 as i32, a2 as usize) as i64 as u64, 0),
         306 => SyscallResult(sys_syncfs(a1 as i32) as u64, 0),
         292 => { // sys_dup3
             SyscallResult(sys_dup3(a1 as i32, a2 as i32, a3 as i32) as u64, 0)
@@ -5558,21 +5579,34 @@ fn sys_lseek(fd: i32, offset: i64, whence: i32) -> i64 {
     }
 }
 
+/// [2.1.0] `Stat` a partir de los metadatos del contrato `SistemaDeFicheros`.
+/// Única copia para stat, lstat y fstat: antes eran tres y sólo stat copiaba
+/// mtime, así que `ls -l`, `find -newer` o `tar` (lstat/statx NOFOLLOW) veían
+/// todas las fechas en 1970. `Metadatos` sólo guarda mtime: atime y ctime lo
+/// reutilizan (mejor que 0, que hacía a `make` recompilarlo todo).
+fn stat_de_metadatos(st: &mut Stat, path: &str, m: &crate::fs::Metadatos) {
+    st.st_mode = m.modo;
+    st.st_uid = m.uid;
+    st.st_gid = m.gid;
+    st.st_size = m.tam as i64;
+    st.st_ino = m.ino;
+    st.st_dev = vfs::st_dev_de(path);
+    st.st_blksize = 4096;
+    // [T-001] bloques reales asignados (ficheros dispersos); ramfs no los cuenta
+    st.st_blocks = if m.bloques > 0 || m.tam == 0 { m.bloques as i64 } else { (st.st_size + 511) / 512 };
+    st.st_nlink = m.nlink as u64;
+    st.st_mtime = m.mtime as i64;
+    st.st_atime = st.st_mtime;
+    st.st_ctime = st.st_mtime;
+}
+
 /// [T-005b] `lstat` por ruta absoluta sin copia al usuario (metadatos del propio nodo,
 /// sin seguir el enlace); fuera de los sistemas de ficheros del contrato cae en `stat`.
 fn lstat_path_internal(path: &str) -> Result<Stat, i32> {
     if !path.is_empty() && vfs::es_ruta_fs(path) {
         if let Some(Ok(m)) = vfs::con_fs(path, |fs| fs.metadatos_sin_seguir(path)) {
             let mut st = Stat::default();
-            st.st_mode = m.modo;
-            st.st_uid = m.uid;
-            st.st_gid = m.gid;
-            st.st_size = m.tam as i64;
-            st.st_ino = m.ino;
-            st.st_dev = vfs::st_dev_de(path);
-            st.st_nlink = m.nlink as u64;
-            st.st_blksize = 4096;
-            st.st_blocks = if m.bloques > 0 || m.tam == 0 { m.bloques as i64 } else { (st.st_size + 511) / 512 };
+            stat_de_metadatos(&mut st, path, &m);
             return Ok(st);
         }
     }
@@ -5628,17 +5662,7 @@ pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
         // [CICLO 51] metadatos por el contrato `SistemaDeFicheros`; errno exacto.
         return match vfs::con_fs(path, |fs| fs.metadatos(path)) {
             Some(Ok(m)) => {
-                st.st_mode = m.modo;
-                st.st_uid = m.uid;
-                st.st_gid = m.gid;
-                st.st_size = m.tam as i64;
-                st.st_ino = m.ino;
-                st.st_dev = vfs::st_dev_de(path);
-                st.st_blksize = 4096;
-                // [T-001] bloques reales asignados (ficheros dispersos); ramfs no los cuenta
-                st.st_blocks = if m.bloques > 0 || m.tam == 0 { m.bloques as i64 } else { (st.st_size + 511) / 512 };
-                st.st_nlink = m.nlink as u64;
-                st.st_mtime = m.mtime as i64;
+                stat_de_metadatos(&mut st, path, &m);
                 Ok(st)
             }
             Some(Err(e)) => Err(-e),
@@ -5742,15 +5766,7 @@ fn fstat_interno(fd: i32) -> Result<Stat, i32> {
             let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("");
             // [T-001] fstat por el contrato: inodo, nlink y bloques reales (no inventados).
             if let Some(Ok(m)) = crate::drivers::storage::vfs::con_fs(path_str, |fs| fs.metadatos(path_str)) {
-                st.st_mode = m.modo;
-                st.st_uid = m.uid;
-                st.st_gid = m.gid;
-                st.st_size = m.tam as i64;
-                st.st_ino = m.ino;
-                st.st_dev = vfs::st_dev_de(path_str);
-                st.st_blksize = 4096;
-                st.st_blocks = if m.bloques > 0 || m.tam == 0 { m.bloques as i64 } else { (st.st_size + 511) / 512 };
-                st.st_nlink = m.nlink as u64;
+                stat_de_metadatos(&mut st, path_str, &m);
             } else if let Some((mode, uid, gid, sz, is_dir, _is_symlink)) = crate::drivers::storage::vfs::meta_fs(path_str) {
                 st.st_mode = mode;
                 st.st_uid = uid;
@@ -7407,15 +7423,7 @@ fn sys_lstat(path_ptr: usize, statbuf_ptr: usize) -> i64 {
         let stat_res = match vfs::con_fs(path, |fs| fs.metadatos_sin_seguir(path)) {
             Some(Ok(m)) => {
                 let mut st = Stat::default();
-                st.st_mode = m.modo;
-                st.st_uid = m.uid;
-                st.st_gid = m.gid;
-                st.st_size = m.tam as i64;
-                st.st_ino = m.ino;
-                st.st_dev = vfs::st_dev_de(path);
-                st.st_nlink = m.nlink as u64;
-                st.st_blksize = 4096;
-                st.st_blocks = if m.bloques > 0 || m.tam == 0 { m.bloques as i64 } else { (st.st_size + 511) / 512 };
+                stat_de_metadatos(&mut st, path, &m);
                 Some(st)
             }
             _ => None,
@@ -8979,12 +8987,41 @@ fn sys_readlinkat(dirfd: i32, path_ptr: usize, buf_ptr: usize, bufsiz: usize) ->
 }
 
 fn sys_fstatat(dirfd: i32, path_ptr: usize, stat_ptr: usize, flags: i32) -> i32 {
+    const AT_NO_AUTOMOUNT: i32 = 0x800;
     if dirfd != AT_FDCWD && (dirfd < 0 || dirfd as usize >= process::MAX_FDS) {
         return -9; // -EBADF
     }
-    if (flags & !AT_SYMLINK_NOFOLLOW) != 0 {
+    if (flags & !(AT_SYMLINK_NOFOLLOW | AT_EMPTY_PATH | AT_NO_AUTOMOUNT)) != 0 {
         return -22; // -EINVAL
     }
+    // [2.1.0] `fstatat(fd, "", AT_EMPTY_PATH)` es fstat(fd) (fstat(AT_FDCWD) es
+    // el cwd): glibc lo usa en la emulación de fchmodat con AT_SYMLINK_NOFOLLOW
+    // sobre un descriptor O_PATH. Antes devolvía EINVAL.
+    if (flags & AT_EMPTY_PATH) != 0 && path_ptr != 0 {
+        let mut b = [0u8; 1];
+        if paging::copy_from_user(&mut b, path_ptr, 1).is_ok() && b[0] == 0 {
+            if !verify_user_buffer(stat_ptr, core::mem::size_of::<Stat>()) { return -14; }
+            let st = if dirfd == AT_FDCWD {
+                match process::current_process() {
+                    Some(p) => {
+                        let cwd = alloc::string::String::from(core::str::from_utf8(&p.cwd[..p.cwd_len]).unwrap_or("/"));
+                        stat_path_internal(if cwd.is_empty() { "/" } else { &cwd })
+                    }
+                    None => Err(-3),
+                }
+            } else {
+                fstat_interno(dirfd)
+            };
+            return match st {
+                Ok(st) => {
+                    let bytes = unsafe { core::slice::from_raw_parts(&st as *const Stat as *const u8, core::mem::size_of::<Stat>()) };
+                    if paging::copy_to_user(stat_ptr, bytes).is_ok() { 0 } else { -14 }
+                }
+                Err(e) => if e < 0 { e } else { -2 },
+            };
+        }
+    }
+    let flags = flags & AT_SYMLINK_NOFOLLOW;
     match con_dirfd(dirfd, || if (flags & AT_SYMLINK_NOFOLLOW) != 0 { sys_lstat(path_ptr, stat_ptr) as i32 } else { sys_stat(path_ptr, stat_ptr) as i32 }) { Ok(r) => r, Err(e) => e }
 }
 
@@ -10142,6 +10179,31 @@ fn sys_fchmodat(dirfd: i32, path_ptr: usize, mode: u32, flags: i32) -> i32 {
         return -22;
     }
     match con_dirfd(dirfd, || sys_chmod(path_ptr, mode) as i32) { Ok(r) => r, Err(e) => e }
+}
+
+/// fchmodat2 (Linux 6.6): como fchmodat, más AT_EMPTY_PATH (= fchmod(dirfd)).
+/// Con AT_SYMLINK_NOFOLLOW sobre un enlace simbólico Linux devuelve EOPNOTSUPP
+/// (los enlaces no tienen modo propio); sobre el resto equivale a chmod.
+fn sys_fchmodat2(dirfd: i32, path_ptr: usize, mode: u32, flags: i32) -> i32 {
+    if (flags & !(AT_SYMLINK_NOFOLLOW | AT_EMPTY_PATH)) != 0 { return -22; }
+    if (flags & AT_EMPTY_PATH) != 0 && path_ptr != 0 {
+        let mut b = [0u8; 1];
+        if paging::copy_from_user(&mut b, path_ptr, 1).is_ok() && b[0] == 0 {
+            if dirfd == AT_FDCWD { return -22; }
+            return sys_fchmod(dirfd, mode) as i32;
+        }
+    }
+    if (flags & AT_SYMLINK_NOFOLLOW) != 0 {
+        let mut pb = [0u8; 256];
+        let es_enlace = match con_dirfd(dirfd, || {
+            match read_user_path(path_ptr, &mut pb) {
+                Some(p) => matches!(lstat_path_internal(p), Ok(st) if (st.st_mode & 0o170000) == 0o120000) as i32,
+                None => 0,
+            }
+        }) { Ok(r) => r == 1, Err(_) => false };
+        if es_enlace { return -95; } // -EOPNOTSUPP
+    }
+    sys_fchmodat(dirfd, path_ptr, mode, 0)
 }
 
 fn sys_fchownat(dirfd: i32, path_ptr: usize, owner: u32, group: u32, flags: i32) -> i32 {

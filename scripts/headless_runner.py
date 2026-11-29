@@ -8765,9 +8765,29 @@ def main():
     atexit.register(runner.close)
     for _s in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(_s, lambda *_sig, **_k: sys.exit(1))
+    # [2.1.1] Tiempo de cada fase ("[*] ..."), escrito línea a línea en
+    # build/tiempos_secciones.txt (segundos desde el inicio <TAB> fase) para que
+    # sobreviva aunque un timeout corte la suite. Sólo observa: no cambia nada.
+    import builtins
+    _t_ini = time.monotonic()
+    _ruta_tiempos = os.path.join(ROOT_PROYECTO, "build", "tiempos_secciones.txt")
+    try:
+        os.makedirs(os.path.dirname(_ruta_tiempos), exist_ok=True)
+        open(_ruta_tiempos, "w").close()
+    except OSError:
+        _ruta_tiempos = None
+    _print_base = builtins.print
+    def _print_tiempos(*a, **k):
+        if _ruta_tiempos and a and isinstance(a[0], str) and a[0].lstrip().startswith("[*]"):
+            try:
+                with open(_ruta_tiempos, "a", encoding="utf-8") as _f:
+                    _f.write(f"{time.monotonic() - _t_ini:.1f}\t{re.sub(chr(27) + r'\[[0-9;]*m', '', a[0]).strip()[:100]}\n")
+            except OSError:
+                pass
+        _print_base(*a, **k)
+    builtins.print = _print_tiempos
     if args.solo:
         runner.solo = [p.strip().lower() for p in args.solo.split(",") if p.strip()]
-        import builtins
         _print = builtins.print
         def _print_seccion(*a, **k):
             if a and isinstance(a[0], str) and "[*] Validating" in a[0]:

@@ -22,7 +22,7 @@ El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_A
 
 ### v2.1.1 — Seguridad, pendientes y línea base
 
-- El autotest de AHCI no escribe en el disco (hoy escribe en el último sector: en un disco real puede pisar la GPT de respaldo u otros datos).
+- ✅ *(hecho, sin publicar)* Portix no escribe en discos ajenos: el autotest de NVMe, AHCI y USB sólo escribe (y restaura) en los discos de prueba firmados, y el registro A/B sólo en discos con la distribución de Portix, fuera de la ext2.
 - `setfsuid`/`setfsgid` correctos (la versión nativa cambia el uid real) y traducidos para Linux.
 - `ls /dev` en la terminal integrada; devfs con nombres de Linux (sin `sda0`).
 - Lectura de FAT por bloques: `cp` de `/boot` tarda minutos.

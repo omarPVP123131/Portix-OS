@@ -32,6 +32,15 @@
 //
 // Todo lo que este modulo afirma queda escrito en el disco y se puede leer
 // despues con debugfs o volviendo a arrancar.
+//
+// [2.1.1] Este modulo escribe en CADA arranque. Hasta 2.1.0 lo hacia en los
+// ultimos 4 sectores de cualquier disco ATA primario: en hardware real con
+// SATA en modo IDE ese disco puede ser el del usuario (con GPT, ahi estan las
+// entradas de respaldo), y en portix.img esos sectores eran los ultimos de la
+// raiz ext2. Ahora solo se escribe si el disco tiene la distribucion de
+// Portix (P1 0x83 en LBA 1, P2 0xEF, P3 0x83) y P3 termina antes del
+// registro; build.py deja 1 MiB libre detras de P3 para eso. En otro disco el
+// estado vive en memoria y se informa con [AB-DISCO-AJENO].
 
 #![allow(dead_code)]
 
@@ -92,6 +101,9 @@ pub enum OrigenEstado {
     Corrupto,
     /// No hay disco accesible.
     SinDisco,
+    /// [2.1.1] Hay disco, pero no es de Portix (o P3 llega al final): no se
+    /// escribe nada en el.
+    DiscoAjeno,
 }
 
 impl AbEstado {
@@ -172,6 +184,28 @@ fn escribir_sector(d: &mut crate::drivers::storage::ata::AtaDrive, lba: u64, dat
     d.write_sectors(lba, 1, datos).is_ok() && d.flush().is_ok()
 }
 
+/// [2.1.1] True si el disco tiene la distribucion de portix.img y la zona del
+/// registro (los ultimos SEC_CAB1 sectores) queda fuera de toda particion.
+fn disco_es_portix(d: &mut crate::drivers::storage::ata::AtaDrive, cap: u64) -> bool {
+    let Some(mbr) = leer_sector(d, 0) else { return false; };
+    if mbr[510] != 0x55 || mbr[511] != 0xAA { return false; }
+    let ent = |i: usize| {
+        let o = 0x1BE + i * 16;
+        let ini = u32::from_le_bytes([mbr[o + 8], mbr[o + 9], mbr[o + 10], mbr[o + 11]]) as u64;
+        let n = u32::from_le_bytes([mbr[o + 12], mbr[o + 13], mbr[o + 14], mbr[o + 15]]) as u64;
+        (mbr[o + 4], ini, n)
+    };
+    let (t1, i1, _) = ent(0);
+    let (t2, _, _) = ent(1);
+    let (t3, _, n3) = ent(2);
+    let (t4, _, _) = ent(3);
+    if t1 != 0x83 || i1 != 1 || t2 != 0xEF || t3 != 0x83 || t4 != 0 || n3 == 0 {
+        return false;
+    }
+    // Ninguna particion puede llegar a la zona del registro.
+    (0..3).all(|i| { let (_, ini, n) = ent(i); ini + n <= cap - SEC_CAB1 })
+}
+
 /// Lee el registro del disco. Devuelve el registro y de donde salio.
 fn leer_registro() -> (Registro, OrigenEstado, u64) {
     let Some(mut d) = disco() else {
@@ -180,6 +214,9 @@ fn leer_registro() -> (Registro, OrigenEstado, u64) {
     let cap = { let i = d.info().clone(); i.total_sectors };
     if cap < SEC_CAB1 + 8 {
         return (Registro::default(), OrigenEstado::SinDisco, 0);
+    }
+    if !disco_es_portix(&mut d, cap) {
+        return (Registro::default(), OrigenEstado::DiscoAjeno, 0);
     }
     let base = cap - SEC_CAB1;
 
@@ -210,6 +247,12 @@ fn leer_registro() -> (Registro, OrigenEstado, u64) {
 /// Escribe el registro en las dos copias. Devuelve true si AMBAS se escribieron.
 fn escribir_registro(reg: &Registro, base: u64) -> bool {
     let Some(mut d) = disco() else { return false; };
+    // [2.1.1] Se vuelve a comprobar aqui para que commit y conmutar_slot
+    // tampoco puedan escribir en un disco ajeno.
+    let cap = { let i = d.info().clone(); i.total_sectors };
+    if base == 0 || cap < SEC_CAB1 + 8 || base != cap - SEC_CAB1 || !disco_es_portix(&mut d, cap) {
+        return false;
+    }
     let datos = serializar(reg);
     let a = escribir_sector(&mut d, base, &datos);
     let b = escribir_sector(&mut d, base + 1, &datos);
@@ -230,8 +273,12 @@ pub fn init_arranque() {
     let mut rollback = false;
     let mut motivo = "";
 
-    if origen == OrigenEstado::SinDisco {
-        serial::log("A/B", "[AB-SIN-DISCO] no hay disco primario; A/B no puede persistir");
+    if origen == OrigenEstado::SinDisco || origen == OrigenEstado::DiscoAjeno {
+        serial::log("A/B", if origen == OrigenEstado::SinDisco {
+            "[AB-SIN-DISCO] no hay disco primario; A/B no puede persistir"
+        } else {
+            "[AB-DISCO-AJENO] el disco primario no tiene la distribucion de Portix; A/B en memoria, nada escrito"
+        });
         let mut st = AB.lock();
         st.reg = reg; st.origen = origen; st.lba_base = base;
         return;
@@ -284,6 +331,7 @@ pub fn init_arranque() {
 /// Marca el arranque actual como bueno: intentos a 0 y se persiste.
 pub fn commit_arranque() {
     let mut st = AB.lock();
+    if st.origen == OrigenEstado::DiscoAjeno { return; }
     if !st.reg.valido && st.origen == OrigenEstado::SinDisco { return; }
     let base = st.lba_base;
     let mut reg = st.reg;
@@ -322,6 +370,7 @@ pub fn texto_estado() -> alloc::string::String {
         OrigenEstado::PrimerArranque => "creado en este arranque (disco nuevo)",
         OrigenEstado::Corrupto => "CORRUPTO: ambas copias ilegibles",
         OrigenEstado::SinDisco => "SIN DISCO: no se pudo persistir",
+        OrigenEstado::DiscoAjeno => "EN MEMORIA: el disco primario no es de Portix y no se toca",
     };
     let _ = write!(s, "[A/B] origen del estado: {}\n", origen);
     let _ = write!(s, "[A/B] slot activo: {}\n", if st.reg.slot_activo == 0 { "A" } else { "B" });

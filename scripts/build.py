@@ -101,6 +101,7 @@ DATA_PART_IMG     = IMAGENES_TRABAJO / "portix-data-part.img"
 BOOT_PART_MB      = 33                                   # [CICLO 51 / L3c] FAT32 de ARRANQUE (/boot): cargador + nucleo; minimo (crece con el nucleo)
 BOOT_PART_IMG     = IMAGENES_TRABAJO / "portix-boot-part.img"
 EXT2_PART_MB      = 2048                                 # [CICLO 51 / L3] RAIZ ext2 real (rootfs completo); 384 desde b187: gcc+tcc+musl-dev+25 .deb no cabian en 256 (ENOSPC en coreutils); 1024 desde b191: OpenJDK 21 (199 MB) + python3 + gcc no cabian en 384 (ENOSPC al descargar el .deb de 42 MB); 2048 desde b204: rustc 1.85 (639 MB instalados) no cabia en 1024 junto a gcc+python3+java
+COLA_AB_SECTORES  = 2048                                 # [2.1.1] 1 MiB tras P3 para el registro A/B (ab_slot.rs)
 EXT2_PART_IMG     = IMAGENES_TRABAJO / "portix-ext2-part.img"
 # [ISO-RAIZ] Raiz ext2 empaquetada (PXRDISK1) que las ISO llevan para arrancar
 # con el sistema completo (bash, nano...) sin disco: ver _empaquetar_raiz_ram.
@@ -2524,8 +2525,11 @@ def create_raw(ks):
     # dentro de la raíz para que `install` la copie tal cual.
     ext2_lba = (kernel_end_lba + part_sectors + 2047) // 2048 * 2048
     ext2_sectors = EXT2_PART_MB * 2048
+    # [2.1.1] 1 MiB libre detras de P3: el registro A/B (ab_slot.rs) vive en
+    # los ultimos sectores del disco y antes caia DENTRO de la raiz ext2. El
+    # nucleo no escribe el registro si alguna particion llega a esa zona.
     with open(DISK_IMG, "r+b") as f:
-        f.truncate((ext2_lba + ext2_sectors) * 512)
+        f.truncate((ext2_lba + ext2_sectors + COLA_AB_SECTORES) * 512)
     _inject_pt(DISK_IMG, kernel_end_lba, part_sectors, ext2_lba, ext2_sectors)
     arranque = EXT2_STAGING / ARRANQUE_EN_RAIZ
     arranque.parent.mkdir(parents=True, exist_ok=True)

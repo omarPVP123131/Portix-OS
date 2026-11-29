@@ -93,13 +93,24 @@ struct DirEntry83 {
     _crt_date: u16,
     _acc_date: u16,
     clus_hi:   u16,
-    _wrt_time: u16,
-    _wrt_date: u16,
+    wrt_time:  u16,
+    wrt_date:  u16,
     clus_lo:   u16,
     file_size: u32,
 }
 
 impl DirEntry83 {
+    /// [2.1.0] Fecha de escritura FAT -> epoch Unix. FAT guarda hora local sin
+    /// zona; Portix la trata como UTC (igual que su RTC). Fecha 0 = sin fecha.
+    fn mtime(&self) -> u64 {
+        let d: u16 = unsafe { core::ptr::read_unaligned(core::ptr::addr_of!(self.wrt_date)) };
+        let t: u16 = unsafe { core::ptr::read_unaligned(core::ptr::addr_of!(self.wrt_time)) };
+        let (y, m, dia) = (1980 + (d >> 9) as i64, ((d >> 5) & 0xF) as i64, (d & 0x1F) as i64);
+        if d == 0 || !(1..=12).contains(&m) || dia == 0 { return 0; }
+        let (h, mi, se) = ((t >> 11) as i64, ((t >> 5) & 0x3F) as i64, ((t & 0x1F) * 2) as i64);
+        let e = crate::time::rtc::days_from_civil(y, m, dia) * 86400 + h * 3600 + mi * 60 + se;
+        if e < 0 { 0 } else { e as u64 }
+    }
     fn cluster(&self) -> u32 {
         let hi: u16 = unsafe { core::ptr::read_unaligned(core::ptr::addr_of!(self.clus_hi)) };
         let lo: u16 = unsafe { core::ptr::read_unaligned(core::ptr::addr_of!(self.clus_lo)) };
@@ -140,6 +151,8 @@ pub struct DirEntryInfo {
     pub cluster:    u32,
     pub dir_sector: u64,
     pub dir_offset: usize,
+    /// Fecha de última escritura (epoch Unix, UTC; 0 si la entrada no tiene fecha válida).
+    pub mtime:      u64,
 }
 
 impl DirEntryInfo {
@@ -329,6 +342,34 @@ impl<'a> Fat32Volume<'a> {
 
     pub fn root_cluster(&self) -> u32 { self.root_clus }
 
+    /// (clústeres libres, clústeres de datos, bytes por clúster), contando las
+    /// entradas a cero de la primera FAT (para statvfs/`df`). No se fía del
+    /// FSInfo, que puede estar desfasado.
+    pub fn espacio(&mut self) -> FatResult<(u64, u64, u32)> {
+        let total = self.clus_count as u64;
+        let mut libres = 0u64;
+        let por_sector = (self.bytes_per_sec as u64) / 4;
+        let mut buf = [0u8; 4096];
+        let sectores_buf = (buf.len() / self.bytes_per_sec as usize) as u64;
+        let mut cluster = 0u64; // índice de entrada FAT
+        let ultimo = total + 2; // entradas 2..total+2 describen datos
+        let mut lba = self.part_lba + self.reserved_secs as u64;
+        while cluster < ultimo {
+            let n = sectores_buf.min((ultimo - cluster + por_sector - 1) / por_sector).max(1);
+            self.drive.read_sectors(lba, n as usize, &mut buf[..(n as usize) * self.bytes_per_sec as usize])
+                .map_err(FatError::Ata)?;
+            for i in 0..(n * por_sector) as usize {
+                let c = cluster + i as u64;
+                if c < 2 || c >= ultimo { continue; }
+                let v = u32::from_le_bytes([buf[i * 4], buf[i * 4 + 1], buf[i * 4 + 2], buf[i * 4 + 3]]) & 0x0FFF_FFFF;
+                if v == 0 { libres += 1; }
+            }
+            cluster += n * por_sector;
+            lba += n;
+        }
+        Ok((libres, total, self.sec_per_clus * self.bytes_per_sec as u32))
+    }
+
     pub fn list_dir<F>(&mut self, dir_cluster: u32, mut cb: F) -> FatResult<()>
     where F: FnMut(&DirEntryInfo)
     {
@@ -502,7 +543,7 @@ impl<'a> Fat32Volume<'a> {
         let mut nb = [0u8; 256];
         let nl = name.len().min(255);
         nb[..nl].copy_from_slice(name.as_bytes());
-        Ok(DirEntryInfo { name: nb, name_len: nl, is_dir, size: 0, cluster: clus, dir_sector, dir_offset })
+        Ok(DirEntryInfo { name: nb, name_len: nl, is_dir, size: 0, cluster: clus, dir_sector, dir_offset, mtime: 0 })
     }
 
     pub fn delete_entry(&mut self, entry: &DirEntryInfo) -> FatResult<()> {
@@ -655,6 +696,7 @@ fn build_entry(raw: &DirEntry83, lfn: &[u16; 256], lfn_len: usize, dir_sector: u
         cluster:    raw.cluster(),
         dir_sector,
         dir_offset,
+        mtime:      raw.mtime(),
     }
 }
 

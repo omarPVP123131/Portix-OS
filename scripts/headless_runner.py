@@ -640,7 +640,9 @@ class PortixHeadlessRunner:
             *drive_args,
             *self._silicon_args(),
             "-netdev", "user,id=u1,hostfwd=tcp:127.0.0.1:18443-10.0.2.15:8443",
-            "-device", "e1000,netdev=u1",
+            # [2.1.1] PORTIX_NIC=e1000|pcnet|virtio-net-pci: la misma suite
+            # sobre las tres tarjetas que reconoce el núcleo.
+            "-device", f"{os.environ.get('PORTIX_NIC', 'e1000')},netdev=u1",
             # [CIERRE TCP] filtro de red REAL de QEMU (desactivado por defecto):
             # al activarlo por QMP retiene las tramas que el invitado transmite,
             # lo que obliga a la pila TCP de Portix a retransmitir de verdad.
@@ -654,6 +656,7 @@ class PortixHeadlessRunner:
             *(["-object", f"filter-dump,id=volcado,netdev=u1,file={os.environ['PORTIX_PCAP']}"] if os.environ.get("PORTIX_PCAP") else []),
             "-display", "none",
             "-serial", "stdio",
+            *_aceleracion(),
             *qemu_args,
         ]
 
@@ -8725,6 +8728,15 @@ def ejecutar_con_limpieza(runner):
         except Exception as exc:
             print(f"[ERROR] Falló el cierre tras la interrupción: {exc}")
         raise
+
+
+def _aceleracion():
+    """[2.1.1] KVM si el anfitrión lo ofrece (los runners Linux de GitHub lo
+    tienen). PORTIX_ACCEL=tcg fuerza la emulación (lo único que había hasta
+    2.1.0)."""
+    if os.environ.get("PORTIX_ACCEL", "auto") != "tcg" and os.access("/dev/kvm", os.R_OK | os.W_OK):
+        return ["-accel", "kvm", "-cpu", "host"]
+    return []
 
 
 def main():

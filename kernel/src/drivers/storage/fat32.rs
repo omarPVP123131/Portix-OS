@@ -463,24 +463,71 @@ impl<'a> Fat32Volume<'a> {
         if offset >= entry.size as usize { return Ok(0); }
         let to_read = buf.len().min((entry.size as usize).saturating_sub(offset));
         if to_read == 0 { return Ok(0); }
-        let bpc = self.bpc();
-        let mut clus = entry.cluster;
-        let mut pos = 0usize;
-        while pos + bpc <= offset && !self.is_eoc(clus) && clus >= 2 {
-            pos += bpc;
-            clus = self.read_fat(clus)?;
+        // [2.1.1] Un sector de FAT por cada 128 clústeres (antes uno por clúster
+        // en cada llamada) y lecturas agrupadas por tramos contiguos.
+        let cadena = self.cadena(entry.cluster)?;
+        self.leer_cadena(&cadena, offset, &mut buf[..to_read])
+    }
+
+    /// [2.1.1] Cadena completa de clústeres a partir de `primero`. Cada sector
+    /// de la FAT se lee una sola vez mientras la cadena siga dentro de él
+    /// (128 entradas por sector), en lugar de un sector por clúster.
+    pub fn cadena(&mut self, primero: u32) -> FatResult<alloc::vec::Vec<u32>> {
+        let mut v = alloc::vec::Vec::new();
+        let mut clus = primero;
+        let mut sec = [0u8; 512];
+        let mut sec_lba = u64::MAX;
+        while clus >= 2 && !self.is_eoc(clus) {
+            if v.len() as u64 > self.clus_count as u64 + 2 { return Err(FatError::Corrupt); }
+            v.push(clus);
+            let lba = self.fat_lba(clus);
+            if lba != sec_lba {
+                self.drive.read_sectors(lba, 1, &mut sec)?;
+                sec_lba = lba;
+            }
+            let off = self.fat_offset(clus);
+            clus = u32::from_le_bytes([sec[off], sec[off + 1], sec[off + 2], sec[off + 3]]) & 0x0FFF_FFFF;
         }
+        Ok(v)
+    }
+
+    /// [2.1.1] Lee desde `offset` con la cadena ya conocida. Los sectores
+    /// completos van directos a `buf` y los clústeres contiguos se piden en una
+    /// sola orden; sólo los bordes no alineados pasan por un sector temporal.
+    /// `buf` ya viene recortado al tamaño del fichero.
+    pub fn leer_cadena(&mut self, cadena: &[u32], offset: usize, buf: &mut [u8]) -> FatResult<usize> {
+        const MAX_SECTORES: usize = 256; // 128 KiB por orden
+        let bps = self.bytes_per_sec as usize;
+        let spc = self.sec_per_clus as usize;
+        let bpc = bps * spc;
         let mut done = 0usize;
-        while done < to_read && !self.is_eoc(clus) && clus >= 2 {
-            let mut cb = ClusterBuf::new(bpc);
-            self.read_cluster(clus, &mut cb)?;
-            let skip_in_cluster = offset.saturating_sub(pos);
-            let avail = bpc - skip_in_cluster;
-            let chunk = (to_read - done).min(avail);
-            buf[done..done + chunk].copy_from_slice(&cb.data[skip_in_cluster..skip_in_cluster + chunk]);
-            done += chunk;
-            pos += bpc;
-            clus = self.read_fat(clus)?;
+        while done < buf.len() {
+            let pos = offset + done;
+            let idx = pos / bpc;
+            if idx >= cadena.len() { break; }
+            let dentro = pos % bpc;
+            let mut tramo = 1usize; // clústeres contiguos desde idx
+            while idx + tramo < cadena.len()
+                && cadena[idx + tramo] == cadena[idx] + tramo as u32
+                && tramo * spc < MAX_SECTORES + spc
+            {
+                tramo += 1;
+            }
+            let lba = self.cluster_lba(cadena[idx]) + (dentro / bps) as u64;
+            let quedan_tramo = tramo * spc - dentro / bps; // sectores hasta el fin del tramo
+            let resto = buf.len() - done;
+            if dentro % bps == 0 && resto >= bps {
+                let n = (resto / bps).min(quedan_tramo).min(MAX_SECTORES);
+                self.drive.read_sectors(lba, n, &mut buf[done..done + n * bps])?;
+                done += n * bps;
+            } else {
+                let mut sec = [0u8; 512];
+                self.drive.read_sectors(lba, 1, &mut sec[..bps.min(512)])?;
+                let ini = dentro % bps;
+                let n = (bps - ini).min(resto);
+                buf[done..done + n].copy_from_slice(&sec[ini..ini + n]);
+                done += n;
+            }
         }
         Ok(done)
     }

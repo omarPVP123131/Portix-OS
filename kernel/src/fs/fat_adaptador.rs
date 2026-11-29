@@ -20,11 +20,16 @@ use super::{errno, EntradaDir, InformeVerificacion, Metadatos, Resultado, Sistem
 pub struct FatSoloLectura {
     prefijo: String,
     dispositivo: usize,
+    /// [2.1.1] Cadena de clústeres del último fichero leído: (ruta, primer
+    /// clúster, tamaño, cadena). Sin ella cada `read` recorría la FAT desde el
+    /// principio y copiar `kernel.bin` costaba minutos. Si el fichero se
+    /// reescribe (desde la consola) cambian el primer clúster o el tamaño.
+    cache: Option<(String, u32, u32, Vec<u32>)>,
 }
 
 impl FatSoloLectura {
     pub fn nuevo(dispositivo: usize) -> Self {
-        FatSoloLectura { prefijo: String::from("/boot"), dispositivo }
+        FatSoloLectura { prefijo: String::from("/boot"), dispositivo, cache: None }
     }
 
     /// Ruta relativa al punto de montaje, sin barras sobrantes ("" = raíz).
@@ -77,15 +82,24 @@ impl SistemaDeFicheros for FatSoloLectura {
     }
 
     fn leer(&mut self, ruta: &str, desplazamiento: u64, buf: &mut [u8]) -> Resultado<usize> {
-        let rel = self.relativa(ruta);
-        self.con_volumen(|vol| {
-            let e = Self::buscar(vol, rel)?.ok_or(errno::EISDIR)?;
+        let rel = String::from(self.relativa(ruta));
+        let mut cache = self.cache.take();
+        let r = self.con_volumen(|vol| {
+            let e = Self::buscar(vol, &rel)?.ok_or(errno::EISDIR)?;
             if e.is_dir { return Err(errno::EISDIR); }
             let tam = e.size as u64;
             if desplazamiento >= tam { return Ok(0); }
             let n = ((tam - desplazamiento) as usize).min(buf.len());
-            vol.read_file_at(&e, desplazamiento as usize, &mut buf[..n]).map_err(|_| errno::EIO)
-        })
+            let vale = matches!(&cache, Some((r, c, t, _)) if *r == rel && *c == e.cluster && *t == e.size);
+            if !vale {
+                let cadena = vol.cadena(e.cluster).map_err(|_| errno::EIO)?;
+                cache = Some((rel.clone(), e.cluster, e.size, cadena));
+            }
+            let cadena = &cache.as_ref().unwrap().3;
+            vol.leer_cadena(cadena, desplazamiento as usize, &mut buf[..n]).map_err(|_| errno::EIO)
+        });
+        self.cache = cache;
+        r
     }
 
     fn escribir(&mut self, _ruta: &str, _d: u64, _datos: &[u8]) -> Resultado<usize> { Err(errno::EROFS) }

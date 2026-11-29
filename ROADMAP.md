@@ -27,6 +27,7 @@ El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_A
 - `ls /dev` en la terminal integrada; devfs con nombres de Linux (sin `sda0`).
 - Lectura de FAT por bloques: `cp` de `/boot` tarda minutos.
 - ✅ *(hecho, sin publicar)* Red con la tarjeta por defecto de VirtualBox (PCnet) y con virtio-net; errores de red claros; DNS del DHCP.
+- **Escritorio simple y real** ([`docs/ESCRITORIO.md`](docs/ESCRITORIO.md)): seis iconos claros, una sola terminal (bash), Monitor con datos reales, Ayuda en lugar del Asistente; lo decorativo se retira y queda apuntado.
 - Prueba en VirtualBox de `portix.vdi`.
 - **Banco de pruebas y línea base** (arranque, memoria en reposo, latencias de syscall, `fork`+`exec`, E/S, compilación, HTTP) frente a Debian y Alpine, antes de optimizar nada.
 

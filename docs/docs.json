@@ -12,17 +12,26 @@
     "groups": [
       {
         "group": "Inicio",
-        "pages": ["index", "VERSIONADO"]
+        "pages": [
+          "index",
+          "VERSIONADO"
+        ]
       },
       {
         "group": "Usar Portix",
-        "pages": ["BUILD", "BASH_Y_TERMINAL", "GUIA_INSTALACION_BAREMETAL", "UI"]
+        "pages": [
+          "BUILD",
+          "BASH_Y_TERMINAL",
+          "GUIA_INSTALACION_BAREMETAL",
+          "UI"
+        ]
       },
       {
         "group": "Arquitectura",
         "pages": [
           "ARCHITECTURE",
           "MODELO_DOS_ABIS",
+          "ESCRITORIO",
           "BOOT",
           "MEMORY",
           "STORAGE",

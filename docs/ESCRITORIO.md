@@ -1,0 +1,48 @@
+# Escritorio de Portix: simple y real
+
+**Estado:** plan aprobado el 2026-11-29 para la v2.1.1. Sustituye al escritorio de la v2.1.0.
+
+El usuario probó la v2.1.0 en VirtualBox y lo resumió así: «el escritorio y la terminal en general son muy confusos». La decisión fue rehacerlo **más simple y con todo real**. Lo que hoy es decorado se retira y queda apuntado aquí, para volver cuando se pueda cumplir de verdad.
+
+## 1. Reglas
+
+1. **Todo lo que se ve es real.** Una cifra, un estado o un botón del escritorio sale del sistema en ese momento. Si un dato no se puede medir, no se muestra: tampoco una cifra «de ejemplo».
+2. **Un nombre claro por cosa.** Nada de siglas como etiqueta (DM, VK, P2P, SYN, CP): el icono dice lo que abre.
+3. **Una sola terminal.** «Terminal» abre GNU bash. La terminal integrada del núcleo pasa a llamarse **Consola de recuperación** y sólo se abre desde el menú, porque sirve cuando la raíz falla.
+4. **Nada se abre solo**, salvo la Ayuda en el primer arranque.
+5. **Sin jerga en pantalla.** Los tickets, la ABI, ENOSYS o «Ring 3» van a la documentación, no al escritorio.
+
+## 2. Diseño
+
+| Zona | Contenido |
+|---|---|
+| Barra superior | Botón **Portix** (menú), hora del RTC, estado de red real («Red: 10.0.2.15», «Sin red» o «Sin tarjeta de red») y distribución de teclado |
+| Iconos | **Terminal** (bash), **Archivos**, **Editor**, **Calculadora**, **Monitor**, **Ayuda** |
+| Barra inferior | El botón del menú y sólo las ventanas abiertas |
+| Menú Portix | Los seis de arriba, **Consola de recuperación**, Reiniciar y Apagar |
+| Monitor | CPU (núcleos reales y carga medida), memoria (total y libre reales), procesos (tabla real) y red (tarjeta, IP, MAC y paquetes reales) |
+| Ayuda | Guía de una pantalla: abrir la terminal, instalar programas, dónde están los ficheros, cómo instalar Portix en un disco y dónde informar de un fallo |
+
+## 3. Lo que se retira (para cuando se pueda cumplir)
+
+| Elemento de la v2.1.0 | Qué era en realidad | Qué haría falta para volver |
+|---|---|---|
+| Monitor: pestaña «Clúster SSI» | Cuatro nodos, 64 vCPU y 128 GB inventados | Un clúster de verdad: red entre nodos Portix y memoria distribuida |
+| Monitor: «Procesos» | Seis procesos fijos (`portix-wm`, `telnetd`…) | Nada: se sustituye por la tabla real |
+| Monitor: «RAM» | Siempre «64 MB» | Nada: se sustituye por el total real del mapa de memoria |
+| Monitor: «Red» | IP, MAC y paquetes fijos, «1000 Mbps Full Duplex» | Nada: se sustituye por los datos de `nic` |
+| Barra: `[MIC DUPLEX]`, `[REC WAV]`, `VOL 100%`, `EXP · NET` | Etiquetas sin función | Mezclador y captura de audio reales (HDA) con volumen que se pueda cambiar |
+| Navegador | No hace HTTP: muestra ficheros del VFS y un JSON generado con «HTTP/1.1 200 OK» delante | Un navegador sobre la pila TCP/TLS real (la que ya usa `curl`), con HTML básico |
+| Vulkan 3D | No hay GPU ni Vulkan: dibuja por CPU con rótulos de «Venus VirtIO» | Driver virtio-gpu con virgl/Venus y una aplicación de ejemplo |
+| Tienda P2P | Lista fija de paquetes; no hay red P2P | Una tienda gráfica sobre `pkg` (repositorios reales); lo P2P, después |
+| Sintetizador | Rótulos de «AV1 8K HDR10+» y «4000 nits» | Sintetizador sobre el driver HDA real, sin rótulos de vídeo |
+| DOOM 3D | Demo de *raycasting*, no es DOOM | Portar DOOM de verdad (doomgeneric) como programa de usuario |
+| Asistente | Jerga para desarrolladores (tickets, ABI, ENOSYS) | Lo sustituye la Ayuda; lo técnico va a `docs/` |
+| Texto de fondo | «Kernel híbrido Rust no_std · Sin certificación LTS…» | Se quita |
+| Terminal del escritorio como «Terminal POSIX (/bin/sh)» | No es un shell: es la consola del núcleo con órdenes propias | Se queda como Consola de recuperación (sección 1, regla 3) |
+
+## 4. Pruebas
+
+- `ui/window/verification.rs` recorre el escritorio con clics y teclas sintéticos; se reescribe para el diseño nuevo (menú, iconos y pestañas del Monitor).
+- Las comprobaciones de la suite que dependen de lo retirado se sustituyen por otras sobre lo real: el Monitor muestra el PID 1 y la tarjeta de red activa, y el reloj coincide con el RTC.
+- Prueba manual en QEMU y en VirtualBox: arrancar, abrir cada icono y comprobar que ningún texto es fijo.

@@ -37,7 +37,7 @@ def main() -> int:
     ap.add_argument("--firmware", choices=("bios", "uefi"), default="bios")
     ap.add_argument("--img", default=None)
     args = ap.parse_args()
-    imagen = Path(args.img) if args.img else ROOT / ("build/dist/portix.img" if args.firmware == "uefi" else "build/dist/portix.img")
+    imagen = Path(args.img) if args.img else ROOT / "build/dist/portix.img"  # BIOS y UEFI usan el mismo disco
     if not dentro_de_dist(imagen) or not imagen.is_file():
         print(f"[FAIL] imagen fuera de build/dist o inexistente: {imagen}", flush=True)
         return 1

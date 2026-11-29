@@ -1,43 +1,31 @@
 #!/usr/bin/env python3
 # scripts/build.py — PORTIX Build System v5.3
 #
-# FIXES vs v5.2:
+# Imágenes que produce (2.1.0, en build/dist/):
 #
-#   [ISO DUAL]         portix.iso ofrece entradas BIOS y UEFI (El Torito).
-#                      Validado en esta release solamente en QEMU:
-#                        BIOS + disco raw ext2:          5/5, PID 1
-#                        BIOS ISO + disco raw ext2:      5/5, PID 1
-#                        UEFI raw ext2:                  5/5, PID 1
-#                        UEFI EFI-only ISO + disco:     5/5, PID 1
-#                      La entrada UEFI de la ISO dual pasó 5/5 con raíz aparte.
-#                      Las ISO sin disco llegan al escritorio en modo degradado,
-#                      sin raíz ext2 ni PID 1. VBox y hardware físico pendientes;
-#                      el hardware físico no está certificado.
+#   portix.img         Disco único BIOS+UEFI. MBR con stage1/stage2 y kernel en
+#                      LBA 68; P2 = FAT32 tipo 0xEF (ESP con BOOTX64.EFI y
+#                      /PORTIX/KERNEL.BIN); P3 = raíz ext2.
+#   portix.iso         Híbrida BIOS+UEFI (El Torito no-emul + entrada EFI) con
+#                      la raíz en RAM (PXRDISK1). xorriso se invoca SIN
+#                      -boot-info-table: la BIT (bytes 8-23 del boot image,
+#                      que stage2 lee en 0x7C08-0x7C17) la escribe
+#                      _parchear_bit(). Si xorriso falla, el build aborta; no
+#                      hay respaldo raw.
+#   portix.vdi/.vmdk   Conversión de portix.img para VirtualBox/VMware.
+#   kernel.elf         Kernel con tablas de líneas (addr2line).
 #
-#                      Comando xorriso:
-#                        -b boot/boot_cd.img   -no-emul-boot
-#                        -boot-load-size 4     -boot-info-table   ← stage1 lee stage2 por DAP/BIT
-#                        -eltorito-alt-boot
-#                        -e efi.img            -no-emul-boot      ← EFI entry
+#   --persistence crea aparte build/dist/portix-persistent.img (PXPERS01) para
+#   probar la persistencia de la ISO en QEMU; no forma parte de la release.
 #
-#   [FIX-VBOX-CD-BIOS] La ISO anterior fallaba en VBox BIOS porque VBox no
-#                      implementa INT 13h/48h. stage2 v9.9 detecta el CD
-#                      leyendo el BIT parchado por xorriso en [0x7C0C].
-#                      Con la ISO dual el BIT se parcha correctamente para
-#                      ambas entradas.
+#   Eliminadas en 2.1.0: portix-uefi.{img,iso,vdi,vmdk}, portix-dual.img,
+#   portix-ventoy-sim.img (y antes portix-vbox.iso).
 #
-#   [2.1.0]            Cuatro imágenes: portix.img (BIOS+UEFI: la FAT de
-#                      arranque es una ESP tipo 0xEF en el MBR), portix.iso
-#                      (híbrida, raíz en RAM) y portix.vdi/.vmdk. Eliminadas
-#                      portix-uefi.{img,iso,vdi,vmdk}, portix-dual.img y
-#                      portix-ventoy-sim.img.
-#
-#   [REMOVED]          portix-vbox.iso eliminada. Ya no se necesita:
-#                      la ISO dual reemplaza portix.iso y portix-vbox.iso
-#                      con una sola ISO que funciona en todos.
+#   Validación: QEMU (BIOS y UEFI, disco e ISO) en local y en la CI
+#   (scripts/ci_arranque.py). VirtualBox y hardware físico no certificados.
 #
 # Heredado de v5.2:
-#   [FIX-ALL-IMAGES]   main() siempre genera todas las imágenes.
+#   [FIX-ALL-IMAGES]   main() siempre genera las cuatro imágenes.
 #   [FIX-GP-DF]        ISRs con guardia valid==0 → VGA 0xB8000 fallback.
 
 import math, os, shutil, struct, subprocess, sys, tempfile, time, shlex
@@ -1127,7 +1115,7 @@ def assemble_boot():
     run(["nasm","-f","bin", BOOT_DIR/"boot.asm","-o",BOOTBIN])
     sz = BOOTBIN.stat().st_size
     if sz != 512: log(f"[ERROR] boot.bin={sz}B (esperado 512)"); sys.exit(1)
-    log(f"[OK]    boot.bin — 512 bytes")
+    log("[OK]    boot.bin — 512 bytes")
     run(["nasm","-f","elf64", KERNEL_DIR/"src"/"arch"/"isr.asm","-o",ISROBJ])
     log(f"[OK]    isr.o — {ISROBJ.stat().st_size} bytes")
     # T-025: trampolín de arranque de los AP (binario plano, lo embebe smp.rs)
@@ -2250,7 +2238,6 @@ def _exportar_arbol_fat(fatfs, destino):
     """Copia recursivamente el contenido de la FAT recien poblada a `destino`
     (directorio del anfitrion), conservando la jerarquia. Los ejecutables de
     /bin y /lib quedan 0755; el resto 0644."""
-    import stat as _stat
     if destino.exists():
         shutil.rmtree(destino)
     destino.mkdir(parents=True)
@@ -2785,7 +2772,7 @@ def run_qemu():
             "-device", "intel-hda,id=hda",
             "-device", "hda-duplex,bus=hda.0,audiodev=snd0",
         ]
-        log(f"  Silicio: NVMe + AHCI/SATA + xHCI/USB + HDA (QEMU)")
+        log("  Silicio: NVMe + AHCI/SATA + xHCI/USB + HDA (QEMU)")
     else:
         log("  Silicio: desactivado (--no-silicon): el kernel debe reportar [SILICIO-AUSENTE]")
 
@@ -2919,7 +2906,7 @@ def summary():
             info = "(no generado)"
         print(row(f"  {st} {lbl} {info}"))
     print(sep())
-    print(row(f"  Núcleo:     Rust Puro no_std (0 crates externas)"))
+    print(row("  Núcleo:     Rust Puro no_std (0 crates externas)"))
     print(row("  Userland propio: Rust; herramientas Linux externas se instalan por separado"))
     print(row(f"  Modo ISO:   {iso_desc}"))
     print(row(f"  Firmware:   {ovmf_s}"))

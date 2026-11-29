@@ -2,43 +2,20 @@
 ; nasm -f bin -DKERNEL_SECTORS=N [-DKERNEL_LBA=N] stage2.asm -o stage2.bin
 ;
 ; ══════════════════════════════════════════════════════════════════════════════
-; CAMBIOS vs v9.9
+; NOTAS
 ; ══════════════════════════════════════════════════════════════════════════════
 ;
-;   [FIX-BIT-OFFSETS]  Los defines BIT_* estaban desplazados 8 bytes.
+;   Disco (portix.img/.vdi/.vmdk): stage2 en LBA 1-64, kernel desde KERNEL_LBA.
+;   CD (portix.iso, El Torito no-emul): stage2 detecta el CD por la Boot
+;   Information Table (BIT) en los bytes 8-23 del boot image (0x7C08-0x7C17
+;   en RAM). scripts/build.py (_parchear_bit) la escribe a mano tras xorriso;
+;   no se usa -boot-info-table (falla con boot images grandes).
 ;
-;                      El Torito Boot Information Table (spec):
-;                        xorriso con -boot-info-table parcha el boot image
-;                        a partir del byte 0 del boot image (= 0x7C00 en RAM).
-;
-;                        offset +0x00  bi_pvd    LBA del PVD         (u32 LE)
-;                        offset +0x04  bi_file   LBA del boot image  (u32 LE)  ← el que importa
-;                        offset +0x08  bi_length longitud en bytes   (u32 LE)
-;                        offset +0x0C  bi_csum   checksum            (u32 LE)
-;
-;                      Antes (v9.9) — INCORRECTO:
-;                        BIT_PVD_LBA   equ 0x7C08  ← era bi_length, siempre != 0
-;                        BIT_BOOT_LBA  equ 0x7C0C  ← era bi_csum, valor basura
-;                        BIT_IMAGE_LEN equ 0x7C10  ← fuera del BIT
-;                        BIT_CHECKSUM  equ 0x7C14  ← fuera del BIT
-;
-;                      Ahora (v9.10) — CORRECTO:
-;                        BIT_PVD_LBA   equ 0x7C00
-;                        BIT_BOOT_LBA  equ 0x7C04  ← LBA real del boot image
-;                        BIT_IMAGE_LEN equ 0x7C08
-;                        BIT_CHECKSUM  equ 0x7C0C
-;
-;                      Consecuencia del bug anterior:
-;                        - [0x7C0C] = bi_csum podía ser != 0 → bit_valid=1
-;                        - cdap_lba = bi_csum + 17  → LBA completamente incorrecto
-;                        - Kernel leído de posición basura → pantalla negra
-;                        - VDI/VMDK funcionaban porque no usan esta ruta
-;
-; Heredado de v9.9:
-;   [FIX-VBOX-CD-BIOS]  Detección de CD por BIT, no INT 13h/48h.
-;   [FIX-VBOX-UEFI]     BOOTX64.EFI para la entrada EFI de la ISO.
-;   [FIX-PAGING-CRASH]  Page tables en 0x1000..0x4FFF.
-;   [FIX-ISO-HDEMU]     ISO usa El Torito no-emul.
+;   Historial: v9.10 movió los offsets a 0x7C00-0x7C0C y rompió el arranque
+;   desde CD (kernel leído de un LBA basura). Los valores de abajo son los de
+;   la especificación El Torito y están verificados contra ISOs reales.
+;   Otros arreglos heredados: detección de CD por BIT y no por INT 13h/48h
+;   (VirtualBox), page tables en 0x1000..0x4FFF.
 ;
 ; ══════════════════════════════════════════════════════════════════════════════
 
@@ -76,17 +53,15 @@ CANARY_VAL       equ 0xDEAD
 ; ──────────────────────────────────────────────────────────────────────────────
 ; BIT (Boot Information Table) — offsets VERIFICADOS contra ISO real
 ;
-; xorriso -boot-info-table parcha el boot image en bytes 8-23 (NO byte 0).
-; El boot image se carga en 0x7C00. Verificado empíricamente: xorriso 1.5.6
-; escribe BIT en bytes 8-23 del boot image, por tanto en RAM:
+; La BIT ocupa los bytes 8-23 del boot image (NO el byte 0). El boot image se
+; carga en 0x7C00, así que en RAM queda en:
 ;
 ;   0x7C08  bi_pvd    LBA del PVD en el CD       (u32 LE)
 ;   0x7C0C  bi_file   LBA absoluto del boot image (u32 LE, sectores 2048B)
 ;   0x7C10  bi_length longitud del boot image     (u32 LE, bytes)
 ;   0x7C14  bi_csum   checksum del boot image     (u32 LE)
 ;
-; IMPORTANTE: v9.10 "fix" cambió estos valores a 0x7C00/0x7C04/0x7C08/0x7C0C,
-; pero eso fue INCORRECTO. El BIT REAL está en bytes 8-23 (0x7C08-0x7C17).
+; La escribe scripts/build.py (_parchear_bit); no cambiar estos offsets.
 ; ──────────────────────────────────────────────────────────────────────────────
 BIT_PVD_LBA   equ 0x7C08   ; bi_pvd
 BIT_BOOT_LBA  equ 0x7C0C   ; bi_file  (LBA del boot image en CD)

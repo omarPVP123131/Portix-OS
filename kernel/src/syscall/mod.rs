@@ -1670,7 +1670,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
         match paging::copy_from_user(&mut kbuf[..to_copy], buf + total_copied, to_copy) {
             Ok(copied) => {
                 if copied == 0 { break; }
-                for &b in &kbuf[..copied] { serial::write_byte(b); }
+                serial::write_bytes_usuario(&kbuf[..copied]);
                 // [TERM-R3] Terminal real del escritorio (framebuffer) si hay sesión.
                 crate::ui::terminal_r3::escribir(&kbuf[..copied]);
                 total_copied += copied;
@@ -1767,7 +1767,7 @@ fn sys_write_device(_fd: i32, buf: usize, count: usize, info: &process::DeviceIn
                 match paging::copy_from_user(&mut kbuf[..to_copy], buf + total, to_copy) {
                     Ok(copied) => {
                         if copied == 0 { break; }
-                        for &b in &kbuf[..copied] { serial::write_byte(b); }
+                        serial::write_bytes_usuario(&kbuf[..copied]);
                         crate::ui::terminal_r3::escribir(&kbuf[..copied]);
                         total += copied;
                     }

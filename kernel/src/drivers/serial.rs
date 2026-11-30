@@ -280,6 +280,22 @@ pub fn write_bytes_raw(s: &[u8]) {
     }
 }
 
+/// [2.1.1] Salida de procesos (stdout, stderr y /dev/tty) hacia la serie.
+/// Antes `write`/`writev` llamaban a `write_byte` byte a byte sin el cerrojo y,
+/// con dos CPU reales (KVM), las trazas de la otra CPU se intercalaban carácter
+/// a carácter con la salida del programa (`ClassCastExcepti` + `SCHED[1]`), lo
+/// que rompía T-022, T010 y T-004c sólo en la CI. Toma el turno por bloque y,
+/// a diferencia de `write_bytes_raw`, sin el rastro `[SERIE-BULTO]` (un bloque
+/// de usuario de 256 B es normal) y sin descartar nunca los datos: si no hay
+/// turno se escribe igual, porque perder salida de usuario es peor.
+pub fn write_bytes_usuario(s: &[u8]) {
+    let _g = tomar();
+    if _g.is_some() { anunciar_perdidas(); } else { PERDIDAS.fetch_add(1, Ordering::Relaxed); }
+    for &b in s {
+        write_byte(b);
+    }
+}
+
 /// [T-045] Escribe datos de usuario en la consola sustituyendo lo no imprimible
 /// por `.`, con la misma política que el hexdump y el resto de la consola.
 ///

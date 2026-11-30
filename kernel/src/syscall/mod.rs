@@ -1226,7 +1226,9 @@ fn sys_exit(status: usize) -> ! {
         let pid_dbg = proc.pid;
         for i in 0..process::MAX_FDS {
             let hay = process::tabla_fds(proc)[i].is_some();
-            if hay {
+            // [2.1.1] Miga de diagnóstico sólo con trazas activas (T-023): son
+            // ~35 KB por pasada de test_posix y, con KVM, una salida por byte.
+            if hay && serial::trace_enabled() {
                 serial::write_str("[EXIT-FD] pid=");
                 serial::write_usize(pid_dbg as usize);
                 serial::write_str(" fd=");
@@ -1254,9 +1256,11 @@ fn sys_exit(status: usize) -> ! {
             }
             process::fd_close(proc, i);
         }
-        serial::write_str("[EXIT-FD] bucle de cierre completado pid=");
-        serial::write_usize(pid_dbg as usize);
-        serial::write_str("\n");
+        if serial::trace_enabled() {
+            serial::write_str("[EXIT-FD] bucle de cierre completado pid=");
+            serial::write_usize(pid_dbg as usize);
+            serial::write_str("\n");
+        }
     }
     unsafe { ring3_exit_trampoline(); }
     unreachable!()
@@ -2996,11 +3000,13 @@ fn sys_getdents_devfs(path: &str, buf: usize, count: usize) -> i64 {
         total += d_reclen;
     }
 
-    serial::write_str("[DEVFS] GETDIRENTS entries=");
-    serial::write_usize(entries.len());
-    serial::write_str(" bytes=");
-    serial::write_usize(total);
-    serial::write_str("\n");
+    if serial::trace_enabled() {
+        serial::write_str("[DEVFS] GETDIRENTS entries=");
+        serial::write_usize(entries.len());
+        serial::write_str(" bytes=");
+        serial::write_usize(total);
+        serial::write_str("\n");
+    }
 
     total as i64
 }
@@ -3174,11 +3180,13 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
     if let Some(proc) = process::current_process() {
         match process::fd_alloc(proc, fd_entry) {
             Some(fd) => {
-                serial::write_str("[DEVFS] OPEN '");
-                serial::write_str(path);
-                serial::write_str("' -> fd=");
-                serial::write_usize(fd);
-                serial::write_str("\n");
+                if serial::trace_enabled() {
+                    serial::write_str("[DEVFS] OPEN '");
+                    serial::write_str(path);
+                    serial::write_str("' -> fd=");
+                    serial::write_usize(fd);
+                    serial::write_str("\n");
+                }
                 return fd as i64;
             }
             None => {

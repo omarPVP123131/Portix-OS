@@ -260,9 +260,13 @@ impl Channel {
             options(nostack, nomem));
     }
 
-    /// 400 ns de espera (4× lectura del registro de control alternativo).
+    /// 400 ns de espera. [2.1.1] Medidos con el TSC si ya está calibrado: las 4
+    /// lecturas del estado alternativo de antes son 4 salidas de la máquina
+    /// virtual con KVM/VirtualBox (más de 1 µs cada una). Sin TSC, como antes.
     #[inline] pub(crate) unsafe fn delay400ns(&self) {
-        for _ in 0..4 { let _ = self.ctrl_inb(); }
+        if !espera_ns(400) {
+            for _ in 0..4 { let _ = self.ctrl_inb(); }
+        }
     }
 
     /// Pausa mínima entre palabras en escritura PIO (≈ "jmp $+2").
@@ -404,14 +408,46 @@ impl Channel {
 /// degradado, de forma intermitente). Ahora: mínimo el presupuesto antiguo y,
 /// agotado, se sigue esperando hasta ~30·10⁹ ciclos de TSC (10 s a 3 GHz).
 /// Un dispositivo colgado sigue dando `Timeout`: el plazo es finito.
+///
+/// [2.1.1] Con *backoff*: los 16 primeros sondeos van seguidos y luego se
+/// intercalan pausas de 1, 2, 4… hasta 64 µs medidas con el TSC (cada 16
+/// sondeos se dobla). QEMU completa las lecturas del fichero imagen en otro
+/// hilo; sondear sin pausa eran ~220 lecturas de 0x3F6 por orden y, con KVM,
+/// cada una una salida de la VM que además disputa el cerrojo de QEMU al hilo
+/// que debe terminar la lectura.
 pub(crate) struct PlazoAta { iter: u32, tsc_ini: u64, etiqueta: &'static str }
 
+/// [2.1.1] Espera activa de `ns` nanosegundos con el TSC (sin E/S: con KVM no
+/// sale de la VM). Devuelve `false`, sin esperar, si el TSC aún no está calibrado.
+#[inline]
+pub(crate) fn espera_ns(ns: u64) -> bool {
+    let hz = crate::time::pit::tsc_hz_cacheado();
+    if hz == 0 { return false; }
+    let ciclos = (hz / 1_000_000).max(1) * ns / 1000;
+    let t0 = unsafe { core::arch::x86_64::_rdtsc() };
+    while unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0) < ciclos {
+        core::hint::spin_loop();
+    }
+    true
+}
+
 impl PlazoAta {
+    /// Sondeos antes de avisar de lentitud: ~1 s con *backoff* (TSC calibrado)
+    /// o el presupuesto antiguo, sin pausas, si aún no lo está.
     const ITER_RAPIDAS: u32 = 1_000_000;
+    const ITER_RAPIDAS_CON_PAUSAS: u32 = 16_000;
     const CICLOS_MAX: u64 = 30_000_000_000;
     #[inline] pub(crate) fn nuevo(etiqueta: &'static str) -> Self { PlazoAta { iter: 0, tsc_ini: 0, etiqueta } }
     #[inline] pub(crate) fn sigue(&mut self) -> bool {
-        if self.iter < Self::ITER_RAPIDAS { self.iter += 1; return true; }
+        let calibrado = crate::time::pit::tsc_hz_cacheado() != 0;
+        let limite = if calibrado { Self::ITER_RAPIDAS_CON_PAUSAS } else { Self::ITER_RAPIDAS };
+        if self.iter < limite {
+            self.iter += 1;
+            if self.iter > 16 && calibrado {
+                let _ = espera_ns(1000u64 << ((self.iter - 16) / 16).min(6));
+            }
+            return true;
+        }
         let ahora = unsafe { core::arch::x86_64::_rdtsc() };
         if self.tsc_ini == 0 {
             self.tsc_ini = ahora;
@@ -420,6 +456,8 @@ impl PlazoAta {
             crate::drivers::serial::write_str(")\n");
             return true;
         }
+        // Fase larga (más de ~1 s): pausa máxima entre sondeos.
+        if calibrado { let _ = espera_ns(64_000); }
         ahora.wrapping_sub(self.tsc_ini) < Self::CICLOS_MAX
     }
 }
@@ -532,19 +570,21 @@ impl AtaDrive {
     unsafe fn write28(&mut self, lba: u64, count: usize, buf: &[u8]) -> AtaResult<()> {
         let c = self.chan;
         let slave_bit = if self.is_slave { 0x10u8 } else { 0x00u8 };
-        for s in 0..count {
+        // [2.1.1] Hasta SECTORES_POR_ORDEN sectores por orden (antes uno).
+        let mut s = 0usize;
+        while s < count {
+            let n = (count - s).min(SECTORES_POR_ORDEN);
             let cur = lba + s as u64;
             c.select_drive(0xE0 | slave_bit | ((cur >> 24) as u8 & 0x0F))?;
             c.outb(reg::FEATURES,    0);
-            c.outb(reg::SECTOR_CNT,  1);
+            c.outb(reg::SECTOR_CNT,  n as u8);
             c.outb(reg::LBA_LO,      cur as u8);
             c.outb(reg::LBA_MID,    (cur >>  8) as u8);
             c.outb(reg::LBA_HI,     (cur >> 16) as u8);
             c.outb(reg::COMMAND,     cmd::WRITE_PIO);
             c.delay400ns();
-            c.wait_drq()?;
-            Self::pio_write_sector(c, buf, s * 512);
-            crate::mem::paging::respirar(); // [T-026]
+            Self::escribir_sectores_orden(c, buf, s, n)?;
+            s += n;
         }
         // [T-012, 89ª] Sin FLUSH CACHE por cada escritura: era un fsync del fichero
         // imagen en el anfitrión por cada bloque de 4 KiB (y por cada copia del
@@ -582,24 +622,25 @@ impl AtaDrive {
     unsafe fn write48(&mut self, lba: u64, count: usize, buf: &[u8]) -> AtaResult<()> {
         let c = self.chan;
         let slave_bit = if self.is_slave { 0x10u8 } else { 0x00u8 };
-        for s in 0..count {
+        let mut s = 0usize;
+        while s < count {
+            let n = (count - s).min(SECTORES_POR_ORDEN);
             let cur = lba + s as u64;
             c.select_drive(0xE0 | slave_bit)?;
             c.outb(reg::FEATURES,    0);
-            c.outb(reg::SECTOR_CNT,  0);
+            c.outb(reg::SECTOR_CNT,  0); // byte alto del contador (n <= 128)
             c.outb(reg::LBA_LO,     (cur >> 24) as u8);
             c.outb(reg::LBA_MID,    (cur >> 32) as u8);
             c.outb(reg::LBA_HI,     (cur >> 40) as u8);
             c.outb(reg::FEATURES,    0);
-            c.outb(reg::SECTOR_CNT,  1);
+            c.outb(reg::SECTOR_CNT,  n as u8);
             c.outb(reg::LBA_LO,      cur as u8);
             c.outb(reg::LBA_MID,    (cur >>  8) as u8);
             c.outb(reg::LBA_HI,     (cur >> 16) as u8);
             c.outb(reg::COMMAND,     cmd::WRITE_PIO_EXT);
             c.delay400ns();
-            c.wait_drq()?;
-            Self::pio_write_sector(c, buf, s * 512);
-            crate::mem::paging::respirar(); // [T-026]
+            Self::escribir_sectores_orden(c, buf, s, n)?;
+            s += n;
         }
         // [T-012, 89ª] Sin FLUSH CACHE por cada escritura: era un fsync del fichero
         // imagen en el anfitrión por cada bloque de 4 KiB (y por cada copia del
@@ -629,6 +670,26 @@ impl AtaDrive {
             if st & status::DF != 0 {
                 return Err(AtaError::DriveFault);
             }
+        }
+        Ok(())
+    }
+
+    /// [2.1.1] Entrega los `n` sectores de una orden de escritura PIO: el disco
+    /// pide cada uno con DRQ. Tras el último se espera a que lo grabe y se mira
+    /// el estado (antes, con un sector por orden, el error del último no se veía
+    /// hasta la orden siguiente).
+    unsafe fn escribir_sectores_orden(c: &Channel, buf: &[u8], primero: usize, n: usize) -> AtaResult<()> {
+        for k in 0..n {
+            c.wait_drq()?;
+            Self::pio_write_sector(c, buf, (primero + k) * 512);
+            crate::mem::paging::respirar(); // [T-026]
+        }
+        let st = c.wait_not_busy()?;
+        if st & status::ERR != 0 {
+            return Err(AtaError::DeviceError(c.inb(reg::ERROR)));
+        }
+        if st & status::DF != 0 {
+            return Err(AtaError::DriveFault);
         }
         Ok(())
     }

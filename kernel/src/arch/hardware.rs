@@ -185,7 +185,9 @@ impl CpuInfo {
     /// Returns brand string as &str (trimmed)
     pub fn brand_str(&self) -> &str {
         let end = self.brand.iter().position(|&b| b == 0).unwrap_or(48);
-        core::str::from_utf8(&self.brand[..end]).unwrap_or("Unknown CPU")
+        // [2.1.1] Sin los espacios de relleno del CPUID (Intel justifica la marca
+        // a la derecha), como el "model name" de Linux.
+        core::str::from_utf8(&self.brand[..end]).map(str::trim).unwrap_or("Unknown CPU")
     }
 
     /// Returns vendor string as &str

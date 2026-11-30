@@ -300,6 +300,7 @@ isr_%1:
 ; ISR_NOERR_FATAL -- excepcion SIN error code que NO puede reanudar en ring-0
 ;
 ; Si handler devuelve 0 desde ring-0: cli + hlt permanente.
+; Si devuelve 0 desde ring-3: reintento (iretq al mismo RIP, ya validado).
 ; Si handler devuelve != 0: context-switch normal -> iretq.
 ;
 ; Uso obligatorio para #UD (vector 6): hacer iretq al mismo RIP faulting
@@ -315,6 +316,16 @@ isr_%1:
     call    %2
     test    rax, rax
     jnz     .ctx_%1
+    ; [2.1.1] 0 desde ring 3 = reintento pedido por el manejador (#UD espurio
+    ; de T-027: codigo reescrito por un JIT en otra CPU). Antes caia en el
+    ; cli+hlt de abajo y la CPU quedaba congelada (CI con KVM, run #34:
+    ; CPU1 en .hlt_6 con IF=0 y 106 FAIL detras). Solo ring 0 se detiene.
+    test    qword [rsp + 384], 3
+    jz      .fatal_%1
+    SWAPGS_SALIDA
+    POP_REGS
+    iretq
+.fatal_%1:
     cli
 .hlt_%1:
     hlt

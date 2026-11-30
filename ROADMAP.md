@@ -32,7 +32,7 @@ El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_A
 - ✅ *(hecho, sin publicar)* Certificación sin frenar el desarrollo: suite rápida en cada push (~5 min de suite) y completa (3860) en tag, a mano, cada noche o con `[suite completa]` en el commit; la release sigue exigiendo la completa.
 - ✅ *(hecho, sin publicar)* Suite completa en 4 trozos paralelos (`--trozo`), cada uno con su VM y KVM; el job `certificacion` exige que su unión dé las 3860 comprobaciones distintas sin fallos (medido en local: ~5 min por trozo frente a 16 min en serie).
 - ✅ *(hecho, sin publicar)* La raíz ext2 es de root (antes, del usuario que construía la imagen: en local la cuenta `user` era dueña de `/etc/passwd` y `/bin`); `/tmp` y `/var/tmp` 1777, `/root` 0700.
-- **Fallos que sólo salen con KVM** (65 en la completa del 30-11). Resueltos en local, pendientes de confirmar con KVM: la orden `cpu` (ya pasa en la CI), RFC 7323 (pasa) y los SIGILL de los glibc estáticos (T-005, C++, T-015/T-028), por AVX sin habilitar y sin estado FPU por proceso. Queda el `ls -la` intermitente de T-004c, que ya lleva diagnóstico. Bloquean la certificación de la 2.1.1.
+- **Fallos que sólo salen con KVM** (65 en la completa del 30-11). Resueltos en local, pendientes de confirmar con KVM: la orden `cpu` (ya pasa en la CI), RFC 7323 (pasa) y los SIGILL de los glibc estáticos (T-005, C++, T-015/T-028), por AVX sin habilitar y sin estado FPU por proceso. Quedan el `ls -la` intermitente de T-004c, que ya lleva diagnóstico, y el #GP del arranque real con KVM y 1 GiB que apareció con XSAVE, ya instrumentado. Bloquean la certificación de la 2.1.1.
 
 ### v2.2.0 — Dos ABI, un solo sistema
 

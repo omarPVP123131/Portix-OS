@@ -8892,10 +8892,12 @@ def _lineas_parecidas(patron, texto, regex=False, maximo=3):
     # Corta en el primer número suelto («35544», «0x…»), no en el de una
     # palabra como «T004C».
     base = re.split(r"(?<![A-Za-z0-9])\d", base)[0].strip()
+    if len(base) < 4:
+        return []
     lineas = texto.splitlines()
     # Si nada empieza así, se acorta palabra a palabra («T004C ls: -rwx» →
     # «T004C ls:»): lo que salió en lugar de lo esperado también informa.
-    while len(base) >= 6:
+    while len(base) >= 4:
         vistas = [l.strip()[:300] for l in lineas if base in l]
         if vistas:
             return vistas[-maximo:]

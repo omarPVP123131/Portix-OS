@@ -1577,6 +1577,28 @@ extern "C" fn isr_ud_handler() -> u64 {
         let f = frame();
         let rip = f.rip as usize;
         let pid = crate::process::current_process().map(|p| p.pid).unwrap_or(0);
+        // [2.1.1] Los bytes de la instrucción rechazada: con KVM (-cpu host) los
+        // programas glibc estáticos morían por SIGILL sin saber qué instrucción
+        // era. Se decodifican fuera (objdump) con esta línea.
+        {
+            let mut cod = [0u8; 16];
+            let n = crate::mem::paging::leer_codigo(crate::mem::paging::read_cr3(), rip, &mut cod);
+            crate::drivers::serial::write_str("[UD-BYTES] pid=");
+            crate::drivers::serial::write_usize(pid as usize);
+            crate::drivers::serial::write_str(" rip=");
+            crate::drivers::serial::write_hex(rip);
+            crate::drivers::serial::write_str(" bytes=");
+            for b in &cod[..n] {
+                const H: &[u8; 16] = b"0123456789abcdef";
+                let par = [H[(b >> 4) as usize], H[(b & 15) as usize], b' '];
+                crate::drivers::serial::write_str(core::str::from_utf8(&par).unwrap_or("?? "));
+            }
+            crate::drivers::serial::write_str("cr4=");
+            let cr4: usize;
+            unsafe { core::arch::asm!("mov {}, cr4", out(reg) cr4, options(nomem, nostack, preserves_flags)); }
+            crate::drivers::serial::write_hex(cr4);
+            crate::drivers::serial::write_str("\n");
+        }
         // (pid, rip) empaquetados en u64: pid en los bits altos no cabe con RIP de
         // 64 bits, así que se usa un hash simple y estable del par.
         let clave = (pid.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (rip as u64)).wrapping_add(0x1234_5678);

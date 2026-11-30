@@ -1086,6 +1086,22 @@ pub fn fallo_ud_espurio(cr3: u64, rip: usize) -> bool {
     true
 }
 
+/// [2.1.1] Copia hasta `out.len()` bytes del espacio `cr3` desde `va` por la
+/// ventana física (para diagnosticar un #UD: qué instrucción rechazó la CPU).
+/// Se detiene en la primera página no traducible; devuelve los bytes leídos.
+pub fn leer_codigo(cr3: u64, va: usize, out: &mut [u8]) -> usize {
+    let mut n = 0;
+    while n < out.len() {
+        let (paddr, _) = match translate(cr3, va + n) {
+            Some(t) => t,
+            None => break,
+        };
+        out[n] = unsafe { core::ptr::read_volatile((paddr as usize) as *const u8) };
+        n += 1;
+    }
+    n
+}
+
 /// [T-027] #UD que resultaron ser código obsoleto en la TLB (publicado en /proc/smp).
 pub static UD_ESPURIOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 

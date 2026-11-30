@@ -1179,8 +1179,18 @@ impl AtaDrive {
         let mut fin = false;
         let mut st_bm = 0u8;
         let mut sondeos = 0u32;
+        // [2.1.1] Con KVM cada lectura de estado es una salida de la VM. Antes
+        // del primer sondeo se espera (por TSC, sin salidas) lo que tardaría la
+        // orden a ~2 GB/s, muy por encima de un IDE real; después, sondeos
+        // espaciados de 1 a 32 µs. PlazoAta sigue marcando el límite.
+        let _ = espera_ns((n as u64) * 256);
+        let mut pausa_ns = 1000u64;
         while plazo.sigue() {
             sondeos += 1;
+            if sondeos > 1 {
+                let _ = espera_ns(pausa_ns);
+                pausa_ns = (pausa_ns * 2).min(32_000);
+            }
             st_bm = port_inb(bmb + bm::STATUS);
             if st_bm & 0x02 != 0 { break; }
             if (st_bm & 0x01 == 0 || st_bm & 0x04 != 0) && c.ctrl_inb() & status::BSY == 0 {

@@ -27,9 +27,11 @@ on:
     branches: [master]
     tags: ["v*"]
   pull_request:
-  # Certificación nocturna (suite completa) sobre master: 08:00 UTC = 02:00 en México.
+  # Certificación nocturna (suite completa) sobre master: 08:23 UTC = 02:23 en México.
+  # Nunca en el minuto 0: GitHub retrasa y DESCARTA los schedule de la hora en
+  # punto cuando hay carga (la del 30-11-2026 a las 08:00 no llegó a lanzarse).
   schedule:
-    - cron: "0 8 * * *"
+    - cron: "23 8 * * *"
   workflow_dispatch:
     inputs:
       tag:

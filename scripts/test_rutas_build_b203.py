@@ -193,7 +193,7 @@ class RutasBuild(unittest.TestCase):
         r.close()
         self.assertFalse(copia.exists())
         self.assertEqual(origen.read_bytes(), b"ORIGINAL")
-        with mock.patch("shutil.copyfile", side_effect=OSError("sin espacio")):
+        with mock.patch.object(rutas_imagenes, "copiar_dispersa", side_effect=OSError("sin espacio")):
             with self.assertRaisesRegex(RuntimeError, "no se pudo copiar"):
                 PortixInteractiveRunner(str(origen))
         self.assertEqual(origen.read_bytes(), b"ORIGINAL")

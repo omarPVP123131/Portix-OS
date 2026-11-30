@@ -4,6 +4,7 @@
 import contextlib
 import io
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -45,7 +46,10 @@ class RutasHeadless(unittest.TestCase):
         self.assertTrue(self.origen.exists())
 
     def test_fallo_al_copiar_no_usa_original(self):
-        with mock.patch("shutil.copyfile", side_effect=OSError("sin espacio")):
+        # [2.1.1] copia_privada copia con copiar_dispersa (sin escribir ceros)
+        hr = sys.modules[PortixHeadlessRunner.__module__]
+        modulo = sys.modules[hr.copia_privada.__module__]
+        with mock.patch.object(modulo, "copiar_dispersa", side_effect=OSError("sin espacio")):
             with self.assertRaisesRegex(RuntimeError, "no se pudo copiar"):
                 self.crear_ejecutor()
         self.assertEqual(self.origen.read_bytes(), b"PORTIX-TEST-ORIGINAL")

@@ -421,6 +421,7 @@ class PortixHeadlessRunner:
 
     def mtls_clients_to_portix(self, delay=2.5):
         """Hilo: 1) sin certificado (debe ser rechazado), 2) X448:X25519 → HRR + cert, 3) P-256 + cert."""
+        if not self._seccion_activa(): return  # [2.1.1] sección omitida: sin clientes contra el invitado
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         T = os.path.join(base_dir, "build", "packages", "tls")
         cert = ["-cert", os.path.join(T, "client.crt"), "-key", os.path.join(T, "client.key")]
@@ -1522,10 +1523,15 @@ class PortixHeadlessRunner:
                 f.seek(ini * 512)
                 restante = n * 512
                 with open(parte, "wb") as g:
+                    _cero = bytes(8 << 20)
                     while restante > 0:
                         trozo = f.read(min(restante, 8 << 20))
                         if not trozo: break
-                        g.write(trozo); restante -= len(trozo)
+                        # [2.1.1] los trozos de ceros quedan como huecos (se leen como ceros)
+                        if trozo == _cero[:len(trozo)]: g.seek(len(trozo), os.SEEK_CUR)
+                        else: g.write(trozo)
+                        restante -= len(trozo)
+                    g.truncate()
             r = _sp.run([e2fsck, "-fn", parte], capture_output=True, text=True, timeout=120)
             ultima = (r.stdout.strip().splitlines() or [""])[-1]
             if r.returncode == 0: exito(etiqueta_fsck, ultima)
@@ -2010,7 +2016,8 @@ class PortixHeadlessRunner:
             self.s_client_to_portix(["-sigalgs", "ed25519"], "sig-ed25519"); time.sleep(0.5)
             self.s_client_to_portix(["-sigalgs", "rsa_pss_rsae_sha256"], "sig-rsa", cafile="ca.crt"); time.sleep(0.5)
             self.s_client_to_portix(["-sigalgs", "ECDSA+SHA256"], "sig-p256")
-        threading.Thread(target=_sig_go, daemon=True).start()
+        if self._seccion_activa():  # [2.1.1] sección omitida: sin clientes contra el invitado
+            threading.Thread(target=_sig_go, daemon=True).start()
         self.execute_and_verify("run httpd --https 8443 3 60 - todas", "[HTTPD-TLS-RESUMEN] atendidas=3 ", "httpd con tres identidades (P-256 principal + RSA + Ed25519): tres clientes openssl con sigalgs distintos atendidos", timeout=90.0)
         for _ in range(100):
             if len(getattr(self, "s_client_results", [])) >= 3: break
@@ -3052,12 +3059,9 @@ class PortixHeadlessRunner:
             """Lee `huecos_20` (contador aditivo) de /proc/smp, o -1 si no está."""
             _i = self.get_log_len()
             self.send_command("cat /proc/smp")
-            _t = time.monotonic()
-            while time.monotonic() - _t < 20:
-                with self.log_lock:
-                    if "huecos_20 " in self.log[_i:]:
-                        break
-                time.sleep(0.3)
+            # [2.1.1] wait_for_pattern y no un bucle con sleep: en una sección
+            # omitida (--solo/--rapida) sleep no duerme y el bucle giraba 20 s.
+            self.wait_for_pattern("huecos_20 ", start_idx=_i, timeout=20)
             with self.log_lock:
                 _m = _re_h.search(r"huecos_20 (\d+) huecos_100 (\d+)", self.log[_i:])
             return (int(_m.group(1)), int(_m.group(2))) if _m else (-1, -1)
@@ -3101,12 +3105,7 @@ class PortixHeadlessRunner:
         # que el resultado no dependa de lo que corriese antes.
         _idx_bb = self.get_log_len()
         self.send_command("run /bin/busybox true")
-        _t_bb = time.monotonic()
-        while time.monotonic() - _t_bb < 20:
-            with self.log_lock:
-                if "ejecutable no encontrado" in self.log[_idx_bb:] or "code=0" in self.log[_idx_bb:]:
-                    break
-            time.sleep(0.5)
+        self.wait_for_pattern("ejecutable no encontrado|code=0", start_idx=_idx_bb, timeout=20, regex=True)
         with self.log_lock:
             _falta_bb = "ejecutable no encontrado" in self.log[_idx_bb:]
         if _falta_bb:
@@ -3119,12 +3118,7 @@ class PortixHeadlessRunner:
         import re as _re_t015
         _idx_hueco = self.get_log_len()
         self.send_command("cat /proc/smp")
-        _t_h = time.monotonic()
-        while time.monotonic() - _t_h < 20:
-            with self.log_lock:
-                if "reloj: ticks " in self.log[_idx_hueco:]:
-                    break
-            time.sleep(0.3)
+        self.wait_for_pattern("reloj: ticks ", start_idx=_idx_hueco, timeout=20)
         with self.log_lock:
             _m_reloj = _re_t015.findall(r"reloj: ticks \d+ ultimo_barrido \d+ llamadas \d+ sin_cerrojo \d+ seguidos_sin_cerrojo \d+ despertados \d+ atascada \d+ peor_seguidos (\d+) peor_hueco (\d+)", self.log[_idx_hueco:])
         _peor_hueco = max((int(h) for _, h in _m_reloj), default=10**6)

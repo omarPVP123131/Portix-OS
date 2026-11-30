@@ -9,6 +9,7 @@
 
 pub mod halt;
 pub mod debug_regs;
+pub mod fpu;
 pub mod idt;
 pub mod percpu;
 pub mod hardware;

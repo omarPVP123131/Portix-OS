@@ -292,6 +292,7 @@ pub unsafe fn preparar_cpu_para(next: *mut Process) {
     set_tss_rsp0((*next).kernel_stack_top as u64);
     crate::arch::percpu::fijar_pid_actual((*next).pid);
     crate::arch::debug_regs::apply_for(&*next);
+    crate::arch::fpu::entrar(next);
     let current_cr3 = paging::read_cr3();
     if (*next).cr3 != current_cr3 {
         paging::write_cr3((*next).cr3);
@@ -501,6 +502,7 @@ pub fn wait_hlt_preemptible() {
 /// [E3d] Anota que esta CPU abandona el contexto de `cur`; `en_cpu` se limpia
 /// en `liberar_contexto_saliente`, una vez sobre la pila del entrante.
 pub fn diferir_liberacion(cur: *mut Process) {
+    unsafe { crate::arch::fpu::salir(cur); }
     crate::arch::percpu::actual().saliente.store(cur as u64, core::sync::atomic::Ordering::SeqCst);
 }
 
@@ -643,6 +645,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         // [CICLO v6.x] Los registros de depuración son por CPU: se cargan los
         // del proceso entrante (o se desactivan si no tiene watchpoints).
         crate::arch::debug_regs::apply_for(&*next);
+        crate::arch::fpu::entrar(next);
 
 
         let current_cr3 = paging::read_cr3();

@@ -4815,6 +4815,8 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // Publication and old-mm retirement are complete. Release explicitly before
     // ptrace waits or the AP's noreturn idle handoff (which do not unwind Rust).
     drop(exec_transaccion);
+    // Imagen nueva: estado x87/SSE/AVX inicial (FCW 0x037F, MXCSR 0x1F80), como Linux.
+    unsafe { crate::arch::fpu::reiniciar_actual(proc as *mut _); }
     if proc.ptrace_traced {
         crate::process::stop_for_tracer(proc.pid, crate::process::signals::SIGTRAP as u8, rip_inicial);
         crate::drivers::serial::write_str("[EXEC-STOP] PID=");

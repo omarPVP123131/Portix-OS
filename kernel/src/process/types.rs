@@ -524,6 +524,11 @@ pub struct Process {
     pub retiro_reclamando: bool,
     /// Unique token owning this group's in-flight exec transaction (zero = free).
     pub exec_transaccion: u64,
+    /// Estado x87/SSE/AVX guardado al abandonar la CPU (ver `arch::fpu`).
+    pub fpu: crate::arch::fpu::AreaFpu,
+    /// `false` = el proceso arranca con el estado inicial (ranura recién
+    /// creada o tras exec); `true` = `fpu` contiene su estado.
+    pub fpu_lista: bool,
 }
 
 pub const SIN_CPU: u8 = 0xFF;

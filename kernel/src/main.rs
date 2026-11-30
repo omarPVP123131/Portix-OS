@@ -185,6 +185,8 @@ unsafe fn init_cpu_features() {
     core::arch::asm!("mov {}, cr4", out(reg) cr4, options(nostack, nomem));
     cr4 |= (1 << 9) | (1 << 10); // OSFXSR + OSXMMEXCPT
     core::arch::asm!("mov cr4, {}", in(reg) cr4, options(nostack, nomem));
+    // XSAVE + AVX (CR4.OSXSAVE, XCR0): sin esto un binario x86-64-v3 muere por SIGILL.
+    arch::fpu::iniciar_cpu();
 
     // [CICLO 50 / T1b.2] NX por página: EFER.NXE sólo si CPUID 0x80000001.EDX[20]
     // lo anuncia. Sin NXE el bit 63 de una PTE es reservado y provocaría #PF.

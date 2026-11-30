@@ -440,6 +440,8 @@ pub extern "C" fn ap_entrada_rust(indice: u64) -> ! {
     // [T-025 E3a] GS por CPU del AP antes de cualquier escritura por la serie
     // (cerrojo por índice de CPU) o ISR/IPI que lo consulte.
     crate::arch::percpu::instalar(idx, apic_id_actual());
+    // XCR0 es por CPU (el trampolín sólo copia el CR4 del BSP).
+    crate::arch::fpu::iniciar_cpu();
     // LAPIC del AP: habilitar (SVR.bit8) con vector espurio 0xFF, TPR = 0,
     // LINT0/LINT1 enmascarados (el PIC sólo llega al BSP), temporizador parado.
     lapic_escribir(LAPIC_SVR, 0x100 | crate::arch::idt::VECTOR_IPI_ESPURIO as u32);

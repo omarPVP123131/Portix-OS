@@ -2374,6 +2374,7 @@ pub fn switch_away() -> u64 {
         set_tss_rsp0((*next).kernel_stack_top as u64);
         crate::arch::percpu::fijar_pid_actual((*next).pid);
         crate::arch::debug_regs::apply_for(&*next);
+        crate::arch::fpu::entrar(next);
 
         let current_cr3 = crate::mem::paging::read_cr3();
         if (*next).cr3 != current_cr3 {
@@ -3509,6 +3510,7 @@ pub fn process_create_into_args_auxv(
     proc.name[..name_len].copy_from_slice(&name.as_bytes()[..name_len]);
     proc.name_len = name_len;
     proc.set_exe_path(name);
+    proc.fpu_lista = false; // ranura reutilizada: estado FPU inicial
     proc.pid = pid;
     proc.state = ProcessState::Ready;
     proc.cr3 = cr3;
@@ -3854,6 +3856,7 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
     let child = unsafe { &mut *guard.processes[slot].as_mut_ptr() };
 
     child.pid = child_pid;
+    unsafe { crate::arch::fpu::heredar(child); }
     crate::syscall::duplicar_shared_mmaps(parent.pid, child_pid);
     child.ppid = parent.pid;
     child.state = ProcessState::Ready;
@@ -4029,12 +4032,14 @@ pub fn set_current(pid: u64) -> Option<()> {
         unsafe {
             let pp = p.as_ptr() as *mut Process;
             if (*pp).state == ProcessState::Running && (*pp).pid == mio {
+                if mio != pid { crate::arch::fpu::salir(pp); }
                 (*pp).state = ProcessState::Ready;
                 (*pp).en_cpu = crate::process::types::SIN_CPU;
             }
         }
     }
     unsafe {
+        if mio != pid { crate::arch::fpu::entrar(target); }
         (*target).state = ProcessState::Running;
         (*target).en_cpu = crate::arch::percpu::indice_actual() as u8;
         set_tss_rsp0((*target).kernel_stack_top as u64);
@@ -4701,6 +4706,7 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     let child = unsafe { &mut *guard.processes[slot].as_mut_ptr() };
 
     child.pid = tid;
+    unsafe { crate::arch::fpu::heredar(child); }
     child.ppid = 0;                 // no es hijo de nadie: no se espera con waitpid ni manda SIGCHLD
     child.tgid = lider.pid;
     child.es_hilo = true;

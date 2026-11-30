@@ -254,7 +254,7 @@ def main() -> int:
             if nombre == "bench":
                 m = re.findall(r"[^\n]*(?:KiB/s|MiB/s)[^\n]*", vm.texto(ini))
                 if m:
-                    lineas.append("bench: " + " | ".join(x.strip()[:90] for x in m[:4]))
+                    lineas += ["bench: " + x.strip()[max(0, x.strip().find("[BENCH-REAL]")):][:400] for x in m[:4]]
             informe.append(lineas)
             print("\n  ".join(lineas), flush=True)
             if ci:

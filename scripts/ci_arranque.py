@@ -129,6 +129,16 @@ def main() -> int:
         ok, motivo, t = probar(caso, plazo, a.memoria)
         resultados.append((caso, ok, motivo, t))
         print(f"[ARRANQUE] {'OK  ' if ok else 'FALLO'} {caso} en {t:.0f} s: {motivo}", flush=True)
+        # [T-025] Núcleos y DMA de cada caso como aviso (la API pública lee
+        # anotaciones, no logs): con KVM dice si el AP arrancó o no, y si los
+        # fallos de T-025 en la suite son reales o una cascada.
+        log_c = LOGS / f"arranque-{caso}.log"
+        if log_c.exists():
+            claves = ("[SMP]", "[ATA-DMA]")
+            vistas = [l.strip().replace("\r", "")[:220] for l in log_c.read_text(errors="replace").splitlines()
+                      if any(k in l for k in claves)][:16]
+            if vistas:
+                print(f"::notice title=smp {caso}::" + "%0A".join(v.replace("%", "%25") for v in vistas))
         if not ok:
             log = LOGS / f"arranque-{caso}.log"
             if log.exists():

@@ -172,6 +172,7 @@ impl RamDisk {
             model,
             firmware: *b"2.1.0   ",
             serial,
+            modo_dma: 0,
         };
         RamDisk { cab, nuevos: BTreeMap::new(), info }
     }

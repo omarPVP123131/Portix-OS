@@ -813,6 +813,7 @@ pub fn discos_sata() -> alloc::vec::Vec<AhciDisco> {
                 model,
                 firmware,
                 serial,
+                modo_dma: 0,
             },
         });
     }

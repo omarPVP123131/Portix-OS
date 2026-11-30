@@ -101,6 +101,10 @@ mod dctl {
 }
 
 pub(crate) mod cmd {
+    pub const READ_DMA:        u8 = 0xC8;
+    pub const READ_DMA_EXT:    u8 = 0x25;
+    pub const WRITE_DMA:       u8 = 0xCA;
+    pub const WRITE_DMA_EXT:   u8 = 0x35;
     pub const READ_PIO:        u8 = 0x20;
     pub const READ_PIO_EXT:    u8 = 0x24;
     pub const WRITE_PIO:       u8 = 0x30;
@@ -140,6 +144,10 @@ pub struct DriveInfo {
     pub model:         [u8; 40],
     pub firmware:      [u8; 8],
     pub serial:        [u8; 20],
+    /// [2.1.1] DMA según IDENTIFY: 0 = no lo declara (o no es un disco IDE),
+    /// 1 = lo declara sin modo seleccionado, 2 = con un modo (MWDMA/UDMA)
+    /// ya seleccionado (lo deja la BIOS en hardware real).
+    pub modo_dma:      u8,
 }
 
 impl DriveInfo {
@@ -553,6 +561,10 @@ impl AtaDrive {
         while s < count {
             let n = (count - s).min(SECTORES_POR_ORDEN);
             let cur = lba + s as u64;
+            if self.dma_usable() && self.dma_orden(cur, n, buf.as_mut_ptr(), s, false, false).is_ok() {
+                s += n;
+                continue;
+            }
             c.select_drive(0xE0 | slave_bit | ((cur >> 24) as u8 & 0x0F))?;
             c.outb(reg::FEATURES,    0);
             c.outb(reg::SECTOR_CNT,  n as u8);
@@ -575,6 +587,10 @@ impl AtaDrive {
         while s < count {
             let n = (count - s).min(SECTORES_POR_ORDEN);
             let cur = lba + s as u64;
+            if self.dma_usable() && self.dma_orden(cur, n, buf.as_ptr() as *mut u8, s, true, false).is_ok() {
+                s += n;
+                continue;
+            }
             c.select_drive(0xE0 | slave_bit | ((cur >> 24) as u8 & 0x0F))?;
             c.outb(reg::FEATURES,    0);
             c.outb(reg::SECTOR_CNT,  n as u8);
@@ -600,6 +616,10 @@ impl AtaDrive {
         while s < count {
             let n = (count - s).min(SECTORES_POR_ORDEN);
             let cur = lba + s as u64;
+            if self.dma_usable() && self.dma_orden(cur, n, buf.as_mut_ptr(), s, false, true).is_ok() {
+                s += n;
+                continue;
+            }
             c.select_drive(0xE0 | slave_bit)?;
             c.outb(reg::FEATURES,    0);
             c.outb(reg::SECTOR_CNT,  0); // byte alto del contador (n <= 128)
@@ -626,6 +646,10 @@ impl AtaDrive {
         while s < count {
             let n = (count - s).min(SECTORES_POR_ORDEN);
             let cur = lba + s as u64;
+            if self.dma_usable() && self.dma_orden(cur, n, buf.as_ptr() as *mut u8, s, true, true).is_ok() {
+                s += n;
+                continue;
+            }
             c.select_drive(0xE0 | slave_bit)?;
             c.outb(reg::FEATURES,    0);
             c.outb(reg::SECTOR_CNT,  0); // byte alto del contador (n <= 128)
@@ -838,6 +862,7 @@ const DUMMY_INFO: DriveInfo = DriveInfo {
     model:         [b' '; 40],
     firmware:      [b' ';  8],
     serial:        [b' '; 20],
+    modo_dma:      0,
 };
 
 static CACHED_DRIVE: Spinlock<CachedDrive> = Spinlock::new(CachedDrive {
@@ -926,10 +951,20 @@ fn parse_identify(words: [u16; 256], id: DriveId) -> DriveInfo {
         (words[60] as u64) | ((words[61] as u64) << 16)
     };
 
+    // Palabra 49 bit 8: DMA. Modo seleccionado: palabra 63 bits 10:8 (MWDMA) o,
+    // si la 88 es válida (palabra 53 bit 2), sus bits 14:8 (UDMA).
+    let modo_dma = if words[49] & (1 << 8) == 0 {
+        0
+    } else if words[63] & 0x0700 != 0 || (words[53] & (1 << 2) != 0 && words[88] & 0x7F00 != 0) {
+        2
+    } else {
+        1
+    };
+
     DriveInfo {
         id, kind, total_sectors,
         capacity_mib: total_sectors / 2048,
-        lba48, model, firmware, serial,
+        lba48, model, firmware, serial, modo_dma,
     }
 }
 
@@ -961,5 +996,211 @@ pub fn log_drives(bus: &AtaBus) {
         serial::write_str("  ");    serial::write_str(mib_s);
         serial::write_str(" MiB  ");serial::write_str(info.model_str());
         serial::write_str("\n");
+    }
+}
+
+// ── [2.1.1] DMA de bus maestro (SFF-8038i) ────────────────────────────────────
+// Con PIO cada palabra del sector es un acceso a puerto: con KVM `rep outsw`
+// sale de la VM una vez por palabra (256 por sector; medido en la CI: 1,2
+// millones de salidas para escribir 2,4 MB en `test_posix`). Con DMA el
+// controlador IDE PCI copia los datos solo y una orden de hasta 64 KiB cuesta
+// unos diez accesos a puertos. Se usa si:
+//   * hay un controlador IDE PCI con bus maestro (prog-if bit 7, BAR4 de E/S),
+//   * el búfer intermedio de 64 KiB es contiguo y está por debajo de 4 GiB,
+//   * el disco declara DMA y, o bien la BIOS ya dejó un modo seleccionado
+//     (hardware real), o bien Portix corre en un hipervisor (CPUID.1:ECX.31),
+//     donde no hay tiempos del bus que programar.
+// Cualquier fallo lo desactiva para siempre (queda en el registro) y la orden
+// se repite por PIO. Todo acceso ocurre con `IO_BLOQUE` tomado.
+
+const DMA_SIN_PROBAR: u8 = 0;
+const DMA_ACTIVO: u8 = 1;
+const DMA_NO: u8 = 2;
+static DMA_ESTADO: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(DMA_SIN_PROBAR);
+static DMA_BM_BASE: core::sync::atomic::AtomicU16 = core::sync::atomic::AtomicU16::new(0);
+static DMA_ORDENES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static mut DMA_PRD: crate::drivers::mmio::DmaBuffer = crate::drivers::mmio::DmaBuffer::empty();
+static mut DMA_BUF: crate::drivers::mmio::DmaBuffer = crate::drivers::mmio::DmaBuffer::empty();
+const DMA_BYTES: usize = SECTORES_POR_ORDEN * 512; // 64 KiB: una entrada PRD (cuenta 0 = 64 KiB)
+
+mod bm {
+    pub const CMD: u16 = 0;      // bit 0 = arrancar, bit 3 = hacia memoria (lectura del disco)
+    pub const STATUS: u16 = 2;   // bit 0 = activo, bit 1 = error, bit 2 = interrupción
+    pub const PRD: u16 = 4;
+}
+
+#[inline] unsafe fn port_inb(p: u16) -> u8 {
+    let v: u8; core::arch::asm!("in al, dx", out("al") v, in("dx") p, options(nostack, nomem)); v
+}
+#[inline] unsafe fn port_outb(p: u16, v: u8) {
+    core::arch::asm!("out dx, al", in("dx") p, in("al") v, options(nostack, nomem));
+}
+#[inline] unsafe fn port_outl(p: u16, v: u32) {
+    core::arch::asm!("out dx, eax", in("dx") p, in("eax") v, options(nostack, nomem));
+}
+
+fn dma_desactivar(motivo: &str) {
+    DMA_ESTADO.store(DMA_NO, core::sync::atomic::Ordering::SeqCst);
+    serial::write_str("[ATA-DMA] desactivado, se sigue por PIO: ");
+    serial::write_str(motivo);
+    serial::write_str("\n");
+}
+
+/// Dirección física de un búfer del núcleo si es contiguo y < 4 GiB.
+fn dma_fisico_contiguo(b: &crate::drivers::mmio::DmaBuffer) -> Option<u32> {
+    let cr3 = crate::mem::paging::read_cr3();
+    let mut pag = 0usize;
+    while pag < b.len {
+        let (p, _) = crate::mem::paging::translate(cr3, b.vaddr + pag)?;
+        if p as u64 != b.paddr + pag as u64 { return None; }
+        pag += 4096;
+    }
+    if b.paddr + b.len as u64 > 0x1_0000_0000 { return None; }
+    Some(b.paddr as u32)
+}
+
+/// Prepara el DMA la primera vez. Devuelve si está activo.
+fn dma_preparar() -> bool {
+    use core::sync::atomic::Ordering;
+    match DMA_ESTADO.load(Ordering::SeqCst) {
+        DMA_ACTIVO => return true,
+        DMA_NO => return false,
+        _ => {}
+    }
+    let pci = crate::drivers::bus::pci::PciBus::scan();
+    let ide = pci.devices[..pci.count].iter()
+        .find(|d| d.class_code == 0x01 && d.subclass == 0x01 && d.prog_if & 0x80 != 0);
+    let Some(d) = ide else { dma_desactivar("sin controlador IDE PCI con bus maestro"); return false; };
+    let bar4 = unsafe { crate::drivers::bus::pci::pci_read32(d.bus, d.device, d.function, 0x20) };
+    let base = (bar4 & 0xFFFC) as u16;
+    if bar4 & 1 == 0 || base == 0 { dma_desactivar("BAR4 del IDE no es de E/S"); return false; }
+    unsafe {
+        let cmd = crate::drivers::bus::pci::pci_read32(d.bus, d.device, d.function, 0x04);
+        // E/S + bus maestro.
+        crate::drivers::bus::pci::pci_write16(d.bus, d.device, d.function, 0x04, (cmd as u16) | 0x0005);
+    }
+    let (Some(prd), Some(buf)) = (
+        crate::drivers::mmio::dma_alloc(4096, 4096),
+        crate::drivers::mmio::dma_alloc(DMA_BYTES, DMA_BYTES),
+    ) else { dma_desactivar("sin memoria para el búfer DMA"); return false; };
+    if dma_fisico_contiguo(&prd).is_none() || dma_fisico_contiguo(&buf).is_none() {
+        dma_desactivar("búfer DMA no contiguo o por encima de 4 GiB");
+        return false;
+    }
+    unsafe { DMA_PRD = prd; DMA_BUF = buf; }
+    DMA_BM_BASE.store(base, Ordering::SeqCst);
+    DMA_ESTADO.store(DMA_ACTIVO, Ordering::SeqCst);
+    serial::write_str("[ATA-DMA] bus maestro en E/S ");
+    serial::write_hex(base as usize);
+    serial::write_str(" (IDE PCI ");
+    serial::write_hex(d.vendor_id as usize);
+    serial::write_str(":");
+    serial::write_hex(d.device_id as usize);
+    serial::write_str(")\n");
+    true
+}
+
+fn en_hipervisor() -> bool {
+    core::arch::x86_64::__cpuid(1).ecx & (1 << 31) != 0
+}
+
+/// Órdenes atendidas por DMA desde el arranque (para `/proc` y diagnóstico).
+pub fn dma_ordenes() -> u64 { DMA_ORDENES.load(core::sync::atomic::Ordering::Relaxed) }
+
+impl AtaDrive {
+    fn dma_usable(&self) -> bool {
+        match self.info.modo_dma {
+            2 => {}
+            1 if en_hipervisor() => {}
+            _ => return false,
+        }
+        dma_preparar()
+    }
+
+    /// Una orden DMA de `n` (1..=128) sectores desde `lba`, sobre
+    /// `buf[primero*512 ..]`. `Err` = no se pudo por DMA (el llamante repite
+    /// por PIO); el DMA queda desactivado.
+    unsafe fn dma_orden(&mut self, lba: u64, n: usize, buf: *mut u8, primero: usize,
+                        escribir: bool, ext: bool) -> Result<(), ()> {
+        use core::sync::atomic::Ordering;
+        let c = self.chan;
+        let bmb = DMA_BM_BASE.load(Ordering::SeqCst) + if c.base == 0x170 { 8 } else { 0 };
+        let bytes = n * 512;
+        let (prd, dbuf) = (&*core::ptr::addr_of!(DMA_PRD), &*core::ptr::addr_of!(DMA_BUF));
+        if escribir {
+            core::ptr::copy_nonoverlapping(buf.add(primero * 512), dbuf.vaddr as *mut u8, bytes);
+        }
+        // Una entrada PRD: dirección física, bytes (0 = 64 KiB) y fin de tabla.
+        let ent = prd.vaddr as *mut u32;
+        core::ptr::write_volatile(ent, dbuf.paddr as u32);
+        core::ptr::write_volatile(ent.add(1), (bytes as u32 & 0xFFFF) | 0x8000_0000);
+        core::sync::atomic::fence(Ordering::SeqCst);
+        let hacia_memoria: u8 = if escribir { 0 } else { 0x08 };
+        port_outb(bmb + bm::CMD, 0);
+        port_outl(bmb + bm::PRD, prd.paddr as u32);
+        port_outb(bmb + bm::STATUS, port_inb(bmb + bm::STATUS) | 0x06); // limpia error e interrupción
+        port_outb(bmb + bm::CMD, hacia_memoria);
+
+        let slave_bit = if self.is_slave { 0x10u8 } else { 0x00u8 };
+        let r = (|| -> AtaResult<()> {
+            if ext {
+                c.select_drive(0xE0 | slave_bit)?;
+                c.outb(reg::FEATURES,    0);
+                c.outb(reg::SECTOR_CNT,  0);
+                c.outb(reg::LBA_LO,     (lba >> 24) as u8);
+                c.outb(reg::LBA_MID,    (lba >> 32) as u8);
+                c.outb(reg::LBA_HI,     (lba >> 40) as u8);
+            } else {
+                c.select_drive(0xE0 | slave_bit | ((lba >> 24) as u8 & 0x0F))?;
+            }
+            c.outb(reg::FEATURES,    0);
+            c.outb(reg::SECTOR_CNT,  n as u8);
+            c.outb(reg::LBA_LO,      lba as u8);
+            c.outb(reg::LBA_MID,    (lba >>  8) as u8);
+            c.outb(reg::LBA_HI,     (lba >> 16) as u8);
+            c.outb(reg::COMMAND, match (escribir, ext) {
+                (false, false) => cmd::READ_DMA,
+                (false, true)  => cmd::READ_DMA_EXT,
+                (true,  false) => cmd::WRITE_DMA,
+                (true,  true)  => cmd::WRITE_DMA_EXT,
+            });
+            Ok(())
+        })();
+        if r.is_err() {
+            port_outb(bmb + bm::CMD, 0);
+            dma_desactivar("el disco no aceptó la orden");
+            return Err(());
+        }
+        port_outb(bmb + bm::CMD, hacia_memoria | 0x01);
+        c.delay400ns();
+        // Fin: el bus maestro deja de estar activo (o avisa de interrupción) y
+        // el disco suelta BSY. Con el mismo backoff que el resto de esperas.
+        let mut plazo = PlazoAta::nuevo("DMA");
+        let mut fin = false;
+        let mut st_bm = 0u8;
+        while plazo.sigue() {
+            st_bm = port_inb(bmb + bm::STATUS);
+            if st_bm & 0x02 != 0 { break; }
+            if (st_bm & 0x01 == 0 || st_bm & 0x04 != 0) && c.ctrl_inb() & status::BSY == 0 {
+                fin = true;
+                break;
+            }
+        }
+        drop(plazo);
+        port_outb(bmb + bm::CMD, 0);
+        let st = c.inb(reg::STATUS);
+        port_outb(bmb + bm::STATUS, port_inb(bmb + bm::STATUS) | 0x06);
+        crate::mem::paging::respirar(); // [T-026]
+        if !fin || st_bm & 0x02 != 0 || st & (status::ERR | status::DF | status::DRQ) != 0 {
+            if !fin { c.volcar_estado_timeout(); }
+            dma_desactivar(if !fin { "plazo agotado" } else if st_bm & 0x02 != 0 { "error del bus maestro" } else { "error del disco" });
+            return Err(());
+        }
+        if !escribir {
+            core::sync::atomic::fence(Ordering::SeqCst);
+            core::ptr::copy_nonoverlapping(dbuf.vaddr as *const u8, buf.add(primero * 512), bytes);
+        }
+        DMA_ORDENES.fetch_add(1, Ordering::Relaxed);
+        Ok(())
     }
 }

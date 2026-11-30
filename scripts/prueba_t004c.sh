@@ -14,6 +14,9 @@ echo "T004C sed: $(echo 'abc def' | /usr/bin/sed 's/def/XYZ/')"
 echo "T004C find: $(/usr/bin/find /tmp/a -type f)"
 echo "T004C stat relativo: $(cd /tmp/a && /usr/bin/stat -c %n b/c/f)"
 /usr/bin/ls -la /usr/bin/hello | $B sed 's/^/T004C ls: /'
+# Diagnóstico (no se comprueba): con KVM la línea anterior faltó alguna vez sin
+# más pista. Repetido sin tubería: si aquí sale bien, el fallo es de la tubería.
+/usr/bin/ls -la /usr/bin/hello > /tmp/ls.out 2> /tmp/ls.err; echo "T004C ls: (diag) rc=$? bytes=$($B wc -c < /tmp/ls.out) err=$($B head -c 120 /tmp/ls.err)"
 echo "T004C bash: $(/usr/bin/bash -c 'echo {1..5} | /usr/bin/tr " " ,')"
 echo "T004C date: $(/usr/bin/date +%Y)"
 [ "$(/usr/bin/find /tmp/a -type f)" = "/tmp/a/b/c/f" ] || F=1

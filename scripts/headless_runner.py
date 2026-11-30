@@ -8889,17 +8889,28 @@ def _lineas_parecidas(patron, texto, regex=False, maximo=3):
     número). Distingue "no salió" de "salió distinto o partido" (p. ej. dos CPU
     escribiendo a la vez en el serie con KVM). Sólo informa."""
     base = re.split(r"[\\(\[.*+?{|^$]", patron)[0] if regex else patron
-    base = re.split(r"\d", base)[0].strip()
-    if len(base) < 6:
-        return []
-    vistas = [l.strip()[:300] for l in texto.splitlines() if base in l]
-    return vistas[-maximo:]
+    # Corta en el primer número suelto («35544», «0x…»), no en el de una
+    # palabra como «T004C».
+    base = re.split(r"(?<![A-Za-z0-9])\d", base)[0].strip()
+    lineas = texto.splitlines()
+    # Si nada empieza así, se acorta palabra a palabra («T004C ls: -rwx» →
+    # «T004C ls:»): lo que salió en lugar de lo esperado también informa.
+    while len(base) >= 6:
+        vistas = [l.strip()[:300] for l in lineas if base in l]
+        if vistas:
+            return vistas[-maximo:]
+        if " " not in base:
+            break
+        base = base.rsplit(" ", 1)[0].strip()
+    return []
 
 
 def _marca_cpu_esperada():
     """[2.1.1] Lo que la orden `cpu` de Portix debe leer del CPUID: con TCG la
     CPU de QEMU; con KVM (-cpu host) la del anfitrión (/proc/cpuinfo), de la que
     se exigen los primeros 20 caracteres (Portix recorta la marca a 36)."""
+    if os.environ.get("PORTIX_ACCEL") == "tcg-max":
+        return "QEMU TCG CPU"
     if _aceleracion():
         try:
             for l in open("/proc/cpuinfo", encoding="utf-8", errors="replace"):
@@ -8913,8 +8924,12 @@ def _marca_cpu_esperada():
 def _aceleracion():
     """[2.1.1] KVM si el anfitrión lo ofrece (los runners Linux de GitHub lo
     tienen). PORTIX_ACCEL=tcg fuerza la emulación (lo único que había hasta
-    2.1.0)."""
-    if os.environ.get("PORTIX_ACCEL", "auto") != "tcg" and os.access("/dev/kvm", os.R_OK | os.W_OK):
+    2.1.0). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
+    probar sin KVM el camino que usan los binarios x86-64-v3."""
+    modo = os.environ.get("PORTIX_ACCEL", "auto")
+    if modo == "tcg-max":
+        return ["-cpu", "max"]
+    if modo != "tcg" and os.access("/dev/kvm", os.R_OK | os.W_OK):
         return ["-accel", "kvm", "-cpu", "host"]
     return []
 

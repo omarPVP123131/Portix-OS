@@ -283,6 +283,7 @@ isr_%1:
     PUSH_REGS
     mov     rax, [rsp + 384]
     mov     [gs:48], rax            ; [E3b] PerCpu.exception_cs (GS ya intercambiado)
+    mov     rsi, rsp                ; [2.1.1] 2º argumento: el marco (RIP en +376), útil sin GS
     call    %2
     test    rax, rax
     jnz     .ctx_%1
@@ -313,6 +314,7 @@ isr_%1:
     PUSH_REGS
     mov     rax, [rsp + 384]
     mov     [gs:48], rax            ; [E3b] PerCpu.exception_cs (GS ya intercambiado)
+    mov     rsi, rsp                ; [2.1.1] 2º argumento: el marco (RIP en +376), útil sin GS
     call    %2
     test    rax, rax
     jnz     .ctx_%1
@@ -357,6 +359,7 @@ isr_%1:
     mov     [rsp + 288], rax
     mov     rax, [rsp + 384]
     mov     [gs:48], rax            ; [E3b] PerCpu.exception_cs (GS ya intercambiado)
+    mov     rsi, rsp                ; [2.1.1] 2º argumento: el marco (RIP en +376), útil sin GS
     call    %2
     test    rax, rax
     jnz     .ctx_%1

@@ -1303,10 +1303,21 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 #[no_mangle]
-extern "C" fn isr_gp_handler(ec: u64) -> u64 {
+extern "C" fn isr_gp_handler(ec: u64, marco: u64) -> u64 {
     crate::drivers::serial::write_str("[EXCEPTION] #GP EC=");
     crate::drivers::serial::write_hex(ec as usize);
     let f = frame();
+    // [2.1.1] Sin GS por CPU (arranque temprano) `frame()` no es válido: el
+    // marco hardware que deja el stub dice igualmente dónde saltó.
+    if f.valid == 0 && marco >= 0x1000 {
+        let l = |o: u64| unsafe { core::ptr::read_volatile((marco + o) as *const u64) };
+        crate::drivers::serial::write_str(" hw_rip=");
+        crate::drivers::serial::write_hex(l(376) as usize);
+        crate::drivers::serial::write_str(" hw_cs=");
+        crate::drivers::serial::write_hex(l(384) as usize);
+        crate::drivers::serial::write_str(" hw_rsp=");
+        crate::drivers::serial::write_hex(l(400) as usize);
+    }
     // [E3d] Datos mínimos por serie (la pantalla de pánico no llega al log de la suite).
     crate::drivers::serial::write_str(" RIP=");
     crate::drivers::serial::write_hex(f.rip as usize);

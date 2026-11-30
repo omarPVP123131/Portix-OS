@@ -59,9 +59,12 @@ def acelerador() -> list[str]:
     return ["-accel", "tcg", "-cpu", "max"]
 
 
-def comando(caso: str, log: Path, memoria: str) -> list[str]:
+def comando(caso: str, log: Path, memoria: str, cpu: str | None = None) -> list[str]:
     img, iso = DIST / "portix.img", DIST / "portix.iso"
-    base = ["qemu-system-x86_64", *acelerador(), "-m", memoria, "-smp", "2",
+    acel = acelerador()
+    if cpu:
+        acel = acel[:-1] + [cpu]
+    base = ["qemu-system-x86_64", *acel, "-m", memoria, "-smp", "2",
             "-display", "none", "-vga", "std", "-no-reboot", "-snapshot",
             "-serial", f"file:{log}", "-monitor", "none"]
     medio, firmware = caso.split("-")
@@ -77,11 +80,11 @@ def comando(caso: str, log: Path, memoria: str) -> list[str]:
     return base
 
 
-def probar(caso: str, plazo: float, memoria: str) -> tuple[bool, str, float]:
+def probar(caso: str, plazo: float, memoria: str, cpu: str | None = None, sufijo: str = "") -> tuple[bool, str, float]:
     LOGS.mkdir(parents=True, exist_ok=True)
-    log = LOGS / f"arranque-{caso}.log"
+    log = LOGS / f"arranque-{caso}{sufijo}.log"
     log.unlink(missing_ok=True)
-    cmd = comando(caso, log, memoria)
+    cmd = comando(caso, log, memoria, cpu)
     print(f"[ARRANQUE] {caso}: {' '.join(cmd)}", flush=True)
     t0 = time.monotonic()
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -154,6 +157,19 @@ def main() -> int:
                            for l in log.read_text(errors="replace").splitlines()[-30:] if l.strip()]
             msg = "%0A".join(l.replace("%", "%25") for l in lineas)
             print(f"::error title=arranque {caso}::{msg[:6000]}")
+    # [2.1.1] Clasificación (sólo informa): si un caso falla con KVM, se repite
+    # con menos RAM (la suite usa 512M) y sin XSAVE. Un solo run dice de qué
+    # depende el fallo, sin esperar a otra vuelta de la CI.
+    fallido = next((c for c, ok, _, _ in resultados if not ok), None)
+    if fallido and "kvm" in acelerador():
+        for etiqueta, mem, cpu in (("512M", "512M", None), ("sin-xsave", a.memoria, "host,-xsave")):
+            ok, motivo, t = probar(fallido, min(plazo, 120.0), mem, cpu, f"-{etiqueta}")
+            ultimas = ""
+            log_v = LOGS / f"arranque-{fallido}-{etiqueta}.log"
+            if not ok and log_v.exists():
+                ultimas = "%0A" + "%0A".join(l.strip().replace("\r", "")[:200].replace("%", "%25")
+                                             for l in log_v.read_text(errors="replace").splitlines()[-6:] if l.strip())
+            print(f"::notice title=variante {fallido} {etiqueta}::{'OK' if ok else 'FALLO'} en {t:.0f} s: {motivo}{ultimas}")
     resumen = ["| Caso | Resultado | Tiempo | Detalle |", "|---|---|---|---|"]
     resumen += [f"| {c} | {'✅' if ok else '❌'} | {t:.0f} s | {m} |" for c, ok, m, t in resultados]
     if os.environ.get("GITHUB_STEP_SUMMARY"):

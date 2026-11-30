@@ -8784,9 +8784,9 @@ class PortixHeadlessRunner:
         # [2.1.1] Resultado legible por máquina: comprobación -> PASS/FAIL y su
         # sección. Es lo que juntará el job final cuando la completa vaya en trozos.
         try:
-            import json as _json
-            _secc = lambda k: re.sub(r"\x1b\[[0-9;]*m", "", self.seccion_de.get(k, "")).strip().removeprefix("[*] Validating ").rstrip(":")
-            with open("build/resultados.json", "w", encoding="utf-8") as f:
+            import json as _json, re as _re  # `re` es local más abajo en esta función
+            _secc = lambda k: _re.sub(r"\x1b\[[0-9;]*m", "", self.seccion_de.get(k, "")).strip().removeprefix("[*] Validating ").rstrip(":")
+            with open("build/resultados.json.tmp", "w", encoding="utf-8") as f:
                 _json.dump({
                     "modo": "rapida" if self.rapida else ("solo" if self.solo else "completa"),
                     "solo": self.solo or [],
@@ -8796,6 +8796,7 @@ class PortixHeadlessRunner:
                     "pendientes": len(getattr(self, "pendientes", [])),
                     "comprobaciones": [{"nombre": k, "ok": bool(v), "seccion": _secc(k)} for k, v in self.results.items()],
                 }, f, ensure_ascii=False, indent=0)
+            os.replace("build/resultados.json.tmp", "build/resultados.json")  # nunca a medias
         except Exception as exc:
             print(f"[resultados.json] no se pudo escribir: {exc}")
 

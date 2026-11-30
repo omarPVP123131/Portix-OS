@@ -105,10 +105,17 @@ class Inventario(unittest.TestCase):
     # ── el generador es determinista y reproducible ─────────────────────
     def test_documento_regenerado_identico(self):
         antes = DOC.read_bytes()
-        subprocess.run([sys.executable, str(ROOT / "scripts/generar_abi_doc.py")],
-                       capture_output=True, text=True, check=True)
-        self.assertEqual(DOC.read_bytes(), antes,
-                         "regenerar el documento cambia su contenido: código y documento están desincronizados")
+        try:
+            subprocess.run([sys.executable, str(ROOT / "scripts/generar_abi_doc.py")],
+                           capture_output=True, text=True, check=True)
+            despues = DOC.read_bytes()
+        finally:
+            # [2.1.1] El control no corrige: antes dejaba el documento regenerado y
+            # la segunda ejecución pasaba sin que nadie revisara el cambio.
+            DOC.write_bytes(antes)
+        self.assertEqual(despues, antes,
+                         "regenerar el documento cambia su contenido: código y documento están "
+                         "desincronizados (python3 scripts/generar_abi_doc.py y revisar el diff)")
 
 
 if __name__ == "__main__":

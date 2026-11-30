@@ -17,8 +17,8 @@ es lo que el núcleo despacha hoy.
 | Constantes de la **ABI nativa** | 354 | dialecto propio de Portix (`numbers.rs`) |
 | Nativas con brazo en el despachador | 354 | sin brazo:  |
 | Llamadas **Linux x86-64** que existen | 375 | referencia del anfitrión |
-| Linux **traducidas** por Portix | **181** | con brazo explícito en `linux_syscall_match` |
-| Linux **sin traducir** | **194** | devuelven `-ENOSYS (38)` y se contabilizan |
+| Linux **traducidas** por Portix | **183** | con brazo explícito en `linux_syscall_match` |
+| Linux **sin traducir** | **192** | devuelven `-ENOSYS (38)` y se contabilizan |
 | Números nativos que en Linux son **otra llamada** | 333 | el motivo de la sección 1 |
 
 ---
@@ -177,9 +177,9 @@ ignoradas; no se certifica atomicidad SMP. Control y límites (`evidencias/t006/
 
 ---
 
-## 4. ABI Linux x86-64: las 181 traducidas
+## 4. ABI Linux x86-64: las 183 traducidas
 
-De las 375 llamadas de x86-64, el núcleo traduce **181**. La última columna sólo se
+De las 375 llamadas de x86-64, el núcleo traduce **183**. La última columna sólo se
 rellena donde el comportamiento es propio o se ha corregido con medida.
 
 | nr | llamada | comportamiento propio y notas |
@@ -282,6 +282,8 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 119 | `setresgid` |  |
 | 120 | `getresgid` |  |
 | 121 | `getpgid` |  |
+| 122 | `setfsuid` |  |
+| 123 | `setfsgid` |  |
 | 124 | `getsid` |  |
 | 127 | `rt_sigpending` | `rt_sigpending`: máscara Linux real, admite copias parciales de 0 a 8 bytes (T-006) |
 | 128 | `rt_sigtimedwait` | `rt_sigtimedwait`: conjunto Linux traducido; espera limitada a 10 s y señal 64 rechazada (T-006) |
@@ -368,7 +370,7 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 
 ---
 
-## 5. Las 194 sin traducir, por riesgo real
+## 5. Las 192 sin traducir, por riesgo real
 
 Clasificadas por impacto en un binario de distro, no por rareza.
 
@@ -404,34 +406,33 @@ Clasificadas por impacto en un binario de distro, no por rareza.
   `129 rt_sigqueueinfo`, `135 personality`**: uso corriente en herramientas del
   sistema.
 
-### 5.2 Riesgo medio — 77 de subsistema
+### 5.2 Riesgo medio — 75 de subsistema
 
-- `78` getdents · `103` syslog · `122` setfsuid
-- `123` setfsgid · `156` _sysctl · `160` setrlimit
-- `174` create_module · `177` get_kernel_syms · `178` query_module
-- `183` afs_syscall · `185` security · `205` set_thread_area
-- `206` io_setup · `207` io_destroy · `208` io_getevents
-- `209` io_submit · `210` io_cancel · `211` get_thread_area
-- `214` epoll_ctl_old · `215` epoll_wait_old · `216` remap_file_pages
-- `219` restart_syscall · `222` timer_create · `223` timer_settime
-- `224` timer_gettime · `225` timer_getoverrun · `226` timer_delete
-- `235` utimes · `236` vserver · `247` waitid
-- `253` inotify_init · `254` inotify_add_watch · `255` inotify_rm_watch
-- `261` futimesat · `272` unshare · `282` signalfd
-- `284` eventfd · `289` signalfd4 · `294` inotify_init1
-- `295` preadv · `296` pwritev · `297` rt_tgsigqueueinfo
-- `300` fanotify_init · `301` fanotify_mark · `303` name_to_handle_at
-- `304` open_by_handle_at · `305` clock_adjtime · `308` setns
-- `314` sched_setattr · `315` sched_getattr · `316` renameat2
-- `317` seccomp · `322` execveat · `325` mlock2
-- `333` io_pgetevents · `335` uretprobe · `428` open_tree
-- `430` fsopen · `431` fsconfig · `433` fspick
-- `437` openat2 · `440` process_madvise · `441` epoll_pwait2
-- `444` landlock_create_ruleset · `445` landlock_add_rule · `446` landlock_restrict_self
-- `448` process_mrelease · `449` futex_waitv · `451` cachestat
-- `453` map_shadow_stack · `454` futex_wake · `455` futex_wait
-- `456` futex_requeue · `459` lsm_get_self_attr · `460` lsm_set_self_attr
-- `461` lsm_list_modules · `462` mseal
+- `78` getdents · `103` syslog · `156` _sysctl
+- `160` setrlimit · `174` create_module · `177` get_kernel_syms
+- `178` query_module · `183` afs_syscall · `185` security
+- `205` set_thread_area · `206` io_setup · `207` io_destroy
+- `208` io_getevents · `209` io_submit · `210` io_cancel
+- `211` get_thread_area · `214` epoll_ctl_old · `215` epoll_wait_old
+- `216` remap_file_pages · `219` restart_syscall · `222` timer_create
+- `223` timer_settime · `224` timer_gettime · `225` timer_getoverrun
+- `226` timer_delete · `235` utimes · `236` vserver
+- `247` waitid · `253` inotify_init · `254` inotify_add_watch
+- `255` inotify_rm_watch · `261` futimesat · `272` unshare
+- `282` signalfd · `284` eventfd · `289` signalfd4
+- `294` inotify_init1 · `295` preadv · `296` pwritev
+- `297` rt_tgsigqueueinfo · `300` fanotify_init · `301` fanotify_mark
+- `303` name_to_handle_at · `304` open_by_handle_at · `305` clock_adjtime
+- `308` setns · `314` sched_setattr · `315` sched_getattr
+- `316` renameat2 · `317` seccomp · `322` execveat
+- `325` mlock2 · `333` io_pgetevents · `335` uretprobe
+- `428` open_tree · `430` fsopen · `431` fsconfig
+- `433` fspick · `437` openat2 · `440` process_madvise
+- `441` epoll_pwait2 · `444` landlock_create_ruleset · `445` landlock_add_rule
+- `446` landlock_restrict_self · `448` process_mrelease · `449` futex_waitv
+- `451` cachestat · `453` map_shadow_stack · `454` futex_wake
+- `455` futex_wait · `456` futex_requeue · `459` lsm_get_self_attr
+- `460` lsm_set_self_attr · `461` lsm_list_modules · `462` mseal
 
 ### 5.3 Riesgo bajo — 78 exóticas o de kernel
 

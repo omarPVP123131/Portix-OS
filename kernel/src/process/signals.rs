@@ -124,11 +124,12 @@ pub const SI_QUEUE: i32 = -1;
 pub const SIGINFO_SIZE: usize = 128;
 
 /// [b191] `ucontext_t` Linux x86-64 entregado en RDX al manejador (antes RDX=0: el JVM de
-/// OpenJDK leía pc=0 y abortaba). Bloque de 1024 bytes en la pila de usuario:
+/// OpenJDK leía pc=0 y abortaba). Bloque de 1536 bytes en la pila de usuario (2.1.1: el
+/// `fpstate` lleva el área XSAVE completa, hasta 1 KB + `magic2`, como Linux):
 ///   +0 uc_flags, +8 uc_link, +16 uc_stack{ss_sp,ss_flags,ss_size}, +40 gregs[23],
 ///   +224 fpstate*, +232 reserved[8], +296 uc_sigmask (glibc reserva 128 B → +424),
 ///   +432 bloque FXSAVE de 512 B (XMM0-15 en +160..+416) al que apunta `fpstate`.
-pub const UCONTEXT_SIZE: usize = 1024;
+pub const UCONTEXT_SIZE: usize = 1536;
 pub const UC_GREGS: usize = 40;
 pub const UC_FPSTATE_PTR: usize = 224;
 pub const UC_SIGMASK: usize = 296;
@@ -509,10 +510,13 @@ fn setup_user_handler(
         w(&mut uc, g(REG_OLDMASK), old_blocked);
         w(&mut uc, UC_SIGMASK, old_blocked);
         w(&mut uc, UC_FPSTATE_PTR, uc_ptr + UC_FXSAVE as u64);
-        // Cabecera FXSAVE mínima: FCW=0x37F, MXCSR=0x1F80, MXCSR_MASK=0xFFFF
-        uc[UC_FXSAVE..UC_FXSAVE + 2].copy_from_slice(&0x037Fu16.to_ne_bytes());
-        uc[UC_FXSAVE + 24..UC_FXSAVE + 28].copy_from_slice(&0x1F80u32.to_ne_bytes());
-        uc[UC_FXSAVE + 28..UC_FXSAVE + 32].copy_from_slice(&0xFFFFu32.to_ne_bytes());
+        // [2.1.1] Estado real x87/MXCSR/YMM del contexto interrumpido (formato de
+        // Linux); el manejador arranca con el inicial. Antes: FCW y MXCSR fijos y
+        // sin YMM, y un manejador con AVX (vzeroupper) borraba las mitades altas
+        // del código interrumpido (el JIT del JVM).
+        if unsafe { crate::arch::fpu::volcar_para_senal(&mut uc[UC_FXSAVE..]) } {
+            w(&mut uc, 0, 1); // uc_flags = UC_FP_XSTATE
+        }
         let xmm = unsafe { core::slice::from_raw_parts(frame_rsp as *const u8, 256) };
         uc[UC_FXSAVE + FX_XMM..UC_FXSAVE + FX_XMM + 256].copy_from_slice(xmm);
         unsafe { core::ptr::copy_nonoverlapping(uc.as_ptr(), uc_ptr as *mut u8, UCONTEXT_SIZE); }
@@ -1191,7 +1195,16 @@ pub fn sigreturn_restore(user_rsp: u64) -> Result<(), i32> {
         sf.old_blocked = u64::from_ne_bytes(m);
         let fp = r((UC_FPSTATE_PTR - UC_GREGS) / 8);
         if fp != 0 && crate::mem::paging::is_user_range_safe(fp as usize, 512) {
-            unsafe { core::ptr::copy_nonoverlapping((fp as usize + FX_XMM) as *const u8, frame_rsp as *mut u8, 256); }
+            // [2.1.1] x87/MXCSR/YMM saneados con XRSTOR; los XMM bajos, al marco.
+            let mut n = crate::arch::fpu::tam_senal();
+            if !crate::mem::paging::is_user_range_safe(fp as usize, n) { n = 512; }
+            let mut buf = [0u8; crate::arch::fpu::TAM_AREA + 4];
+            let n = n.min(buf.len());
+            unsafe {
+                core::ptr::copy_nonoverlapping(fp as *const u8, buf.as_mut_ptr(), n);
+                crate::arch::fpu::restaurar_de_senal(&buf[..n]);
+                core::ptr::copy_nonoverlapping((fp as usize + FX_XMM) as *const u8, frame_rsp as *mut u8, 256);
+            }
         }
     }
 

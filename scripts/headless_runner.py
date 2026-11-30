@@ -855,6 +855,57 @@ class PortixHeadlessRunner:
         # contenga la palabra ("[FUSE] Canal /dev/fuse") sigue contando.
         return "\n".join(l for l in tail.split("\n") if not l.rstrip("\r ").endswith(cmd_str))
 
+    # ── [2.1.1] Sondas Rust que compila el rustc del anfitrión ───────────────
+    # Se compilaban en serie, a mitad de la suite y con la VM parada esperando
+    # (~80 s sólo t015/t028 en un anfitrión de 2 CPU), y también cuando su
+    # sección estaba omitida (--rapida, --solo). Ahora `precompilar_sondas`
+    # lanza al empezar, en segundo plano, las de las secciones que van a
+    # correr, y cada sección recoge su resultado. Mismos argumentos de rustc y
+    # misma comprobación (código de salida y binario presente).
+    _SECCIONES_SONDA = {
+        "t015_sueno": "[*] Validating T-015/T-028 (el reloj de las esperas: despertador en cada tick, sueños exactos, FIFO+wait sin cuelgues):",
+        "t028_reloj": "[*] Validating T-015/T-028 (el reloj de las esperas: despertador en cada tick, sueños exactos, FIFO+wait sin cuelgues):",
+        "t034_exit_group": "[*] Validating T-031 (exit_group y SIGKILL con el lider en espera, hilo en CPU 1):",
+        "t007_rust": "[*] Validating Rust con hilos (rustc +crt-static: std::thread, Condvar, mpsc, scope, panic en hilo):",
+    }
+
+    def _args_sonda(self, nombre):
+        base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        src = os.path.join(base, "scripts", "sondas", nombre + ".rs")
+        out = os.path.join(base, "build", "packages", nombre)
+        if nombre in ("t015_sueno", "t028_reloj"):
+            return ["rustc", "-O", "-C", "target-feature=+crt-static", "-C", "strip=symbols", src, "-o", out], 180
+        if nombre == "t034_exit_group":
+            return ["rustc", "-O", "-C", "target-feature=+crt-static", "-C", "strip=symbols", "-o", out, src], 300
+        return ["rustc", "--edition", "2021", "-O", "-C", "target-feature=+crt-static", "-o", out, src], 300
+
+    def precompilar_sondas(self):
+        import concurrent.futures as _cf
+        import shutil as _sh
+        self._rustc_futuros = {}
+        if not _sh.which("rustc"):
+            return
+        pendientes = [n for n, t in self._SECCIONES_SONDA.items()
+                      if not self.solo or any(pat in t.lower() for pat in self.solo)]
+        if not pendientes:
+            return
+        ex = _cf.ThreadPoolExecutor(max_workers=1)  # una CPU: no frenar a la VM
+        for n in pendientes:
+            args, plazo = self._args_sonda(n)
+            self._rustc_futuros[n] = ex.submit(subprocess.run, args, capture_output=True, text=True, timeout=plazo)
+        ex.shutdown(wait=False)
+
+    def _rustc_sonda(self, nombre):
+        """Resultado (CompletedProcess) de compilar la sonda; lanza la excepción
+        de subprocess.run si la hubo, como antes. Sección omitida: no compila."""
+        if not self._seccion_activa():
+            raise RuntimeError("seccion omitida: la sonda no se compila")
+        fut = getattr(self, "_rustc_futuros", {}).pop(nombre, None)
+        if fut is not None:
+            return fut.result()
+        args, plazo = self._args_sonda(nombre)
+        return subprocess.run(args, capture_output=True, text=True, timeout=plazo)
+
     def wait_for_pattern(self, pattern, start_idx=0, timeout=12.0, ignorar_eco=None, regex=False):
         if not self._seccion_activa():
             return False, ""  # [--solo] seccion omitida: no se espera nada
@@ -3020,8 +3071,7 @@ class PortixHeadlessRunner:
                 ("t028_reloj", os.path.join(_base_dir, "scripts", "sondas", "t028_reloj.rs"), "t028_reloj", "/usr/local/t028")):
             _bin = os.path.join(_base_dir, "build", "packages", _dst)
             try:
-                _cc = subprocess.run(["rustc", "-O", "-C", "target-feature=+crt-static", "-C", "strip=symbols", _src, "-o", _bin],
-                                     capture_output=True, text=True, timeout=180)
+                _cc = self._rustc_sonda(_nombre)  # [2.1.1] precompilada en segundo plano
                 _ok_cc = _cc.returncode == 0 and os.path.isfile(_bin)
             except Exception:
                 _ok_cc = False
@@ -3132,8 +3182,7 @@ class PortixHeadlessRunner:
         _t031_bin = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "packages", "t034_exit_group")
         _ok_t031_cc = False
         try:
-            _r031 = subprocess.run(["rustc", "-O", "-C", "target-feature=+crt-static", "-C", "strip=symbols",
-                                    "-o", _t031_bin, _t031_src], capture_output=True, text=True, timeout=300)
+            _r031 = self._rustc_sonda("t034_exit_group")  # [2.1.1] precompilada en segundo plano
             _ok_t031_cc = _r031.returncode == 0 and os.path.isfile(_t031_bin)
         except Exception:
             _ok_t031_cc = False
@@ -3226,7 +3275,7 @@ class PortixHeadlessRunner:
         _t007_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "sondas", "t007_rust.rs")
         _t007_bin = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "packages", "t007_rust")
         try:
-            _rc = subprocess.run(["rustc", "--edition", "2021", "-O", "-C", "target-feature=+crt-static", "-o", _t007_bin, _t007_src], capture_output=True, text=True, timeout=300)
+            _rc = self._rustc_sonda("t007_rust")  # [2.1.1] precompilada en segundo plano
             _ok_rc = _rc.returncode == 0 and os.path.isfile(_t007_bin)
         except Exception:
             _ok_rc = False
@@ -8851,6 +8900,7 @@ def main():
             if threading.current_thread() is not threading.main_thread() or runner._seccion_activa(): _sleep(t)
         time.sleep = _sleep_seccion
         print(f"{YELLOW}[--solo] modo de desarrollo: solo secciones que contengan {runner.solo}; el resultado no certifica nada.{RESET}")
+    runner.precompilar_sondas()  # [2.1.1] sondas Rust en segundo plano mientras arranca la VM
     success = ejecutar_con_limpieza(runner)
     if args.solo and not runner.rapida: success = False  # nunca un exit 0 "certificable" en modo parcial
     sys.exit(0 if success else 1)

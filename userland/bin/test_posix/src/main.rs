@@ -27424,7 +27424,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 2011. sys_lchown existing file verified
     {
         let res = portix_rt::syscall::sys_lchown(b"/etc/passwd\0".as_ptr(), 0, 0);
-        let esp = if portix_rt::getresuid().map(|(_, e, _)| e == 0).unwrap_or(false) { 0 } else { -1 }; // [T-001] EPERM sin privilegios
+        // [T-001] EPERM sin privilegios. [2.1.1] Mismo criterio que 1546: el
+        // dueño (por fsuid; /etc/passwd es de root desde que la imagen deja la
+        // raíz a root:root) puede "cambiarlo" a su uid y a su grupo (0:0).
+        let fsuid_2011 = portix_rt::syscall::sys_setfsuid(u32::MAX); // -1: solo consulta
+        let euid0_2011 = portix_rt::getresuid().map(|(_, e, _)| e == 0).unwrap_or(false);
+        let esp = if euid0_2011 || fsuid_2011 == 0 { 0 } else { -1 };
         if res == esp {
             println!("[TEST 2011] sys_lchown existing file verified");
         } else {

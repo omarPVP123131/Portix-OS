@@ -2317,6 +2317,57 @@ def _es_copia_de_superbloque(grupo: int) -> bool:
     return False
 
 
+# [2.1.1] Dueños y modos de la raíz ext2. `mke2fs -d` copia el uid/gid de cada
+# fichero del staging, es decir, el del usuario que construye: en local la
+# cuenta `user` (1000) quedaba dueña de /etc/passwd, /bin y /root, y en la CI
+# era el 1001. Ahora todo es de root salvo el hogar de `user`, y los
+# directorios temporales son 1777 y /root 0700, como en Linux. La imagen ya no depende de
+# quién la construya (T-010).
+USUARIO_PORTIX = (1000, 1000)          # user:x:1000:1000 de /etc/passwd
+HOGARES = {"home/user": USUARIO_PORTIX}
+TEMPORALES_1777 = ("tmp", "var/tmp", "dev/shm")
+
+
+def _guion_propietarios(raiz: Path) -> str:
+    """Órdenes de debugfs (sif) para dejar dueños y modos de la raíz ext2."""
+    lineas = []
+    for ruta in sorted(raiz.rglob("*")):
+        rel = ruta.relative_to(raiz).as_posix()
+        if '"' in rel or "\n" in rel:
+            raise ValueError(f"nombre no admitido en la raiz ext2: {rel!r}")
+        uid, gid = 0, 0
+        for hogar, ids in HOGARES.items():
+            if rel == hogar or rel.startswith(hogar + "/"):
+                uid, gid = ids
+        lineas.append(f'sif "/{rel}" uid {uid}')
+        lineas.append(f'sif "/{rel}" gid {gid}')
+    for d in TEMPORALES_1777:
+        if (raiz / d).is_dir():
+            lineas.append(f'sif "/{d}" mode 041777')
+    if (raiz / "root").is_dir():
+        lineas.append('sif "/root" mode 040700')  # el hogar de root, sólo para root
+    return "\n".join(lineas) + "\n"
+
+
+def _fijar_propietarios(img: Path, raiz: Path, epoch: int) -> bool:
+    debugfs = shutil.which("debugfs") or next((p for p in ("/sbin/debugfs", "/usr/sbin/debugfs") if os.path.exists(p)), None)
+    if not debugfs:
+        log("[ERROR] debugfs no disponible: la raiz ext2 quedaria con el uid de quien construye")
+        return False
+    guion = BUILD / "propietarios-ext2.debugfs"
+    guion.write_text(_guion_propietarios(raiz))
+    r = subprocess.run([debugfs, "-w", "-f", str(guion), str(img)], capture_output=True, text=True,
+                       env={**os.environ, "SOURCE_DATE_EPOCH": str(epoch)})
+    # debugfs sale 0 aunque una orden falle: los errores van a stderr.
+    errores = [l for l in r.stderr.splitlines() if l.strip() and not l.startswith("debugfs ")]
+    if r.returncode != 0 or errores:
+        log(f"[ERROR] debugfs (propietarios): salida {r.returncode}; {errores[:3]}")
+        return False
+    n = guion.read_text().count("\n")
+    log(f"  raiz ext2: root:root salvo /home/user (1000:1000), temporales 1777 — {n} ordenes debugfs")
+    return True
+
+
 def _fijar_fechas_superbloque(img, epoch: int):
     """[T-010] Fija las fechas del superbloque ext2 (y de sus copias) a `epoch`.
 
@@ -2432,6 +2483,8 @@ def _build_ext2_part():
     if not ok or not EXT2_PART_IMG.exists():
         log("[WARN]  mke2fs fallo: sin particion ext2")
         return 0
+    if not _fijar_propietarios(EXT2_PART_IMG, EXT2_STAGING, _epoch):
+        raise SystemExit("[ERROR] no se pudieron fijar los propietarios de la raiz ext2")
     e2fsck = shutil.which("e2fsck") or next((p for p in ("/sbin/e2fsck", "/usr/sbin/e2fsck") if os.path.exists(p)), None)
     # [T-010] las copias de respaldo del superbloque conservan la hora de la
     # construccion: se reescriben antes de la comprobacion, para validar el estado

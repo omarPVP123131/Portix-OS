@@ -120,13 +120,23 @@ impl Inodo {
 }
 
 /// [T-001] Caché de bloques: `tags[i]` = número de bloque + 1 (0 = vacía).
+/// [2.1.1] Asociativa por conjuntos (VIAS huecos por conjunto, se expulsa el
+/// menos usado recientemente). Era de correspondencia directa (`b % ranuras`):
+/// con bloques de 4 KiB el mapa de bits (bloque 32) y la tabla de inodos
+/// (bloque 2080) caían en el MISMO hueco y cada write() releía los dos del
+/// disco (146 lecturas de cada uno al escribir 72 bloques con dd).
 struct CacheBloques {
     datos: Vec<u8>,
     tags: Vec<u32>,
+    usos: Vec<u32>,
+    reloj: u32,
     ranuras: usize,
+    conjuntos: usize,
     aciertos: u64,
     fallos: u64,
 }
+
+const VIAS: usize = 8;
 
 const CACHE_BYTES: usize = 2 * 1024 * 1024;
 
@@ -136,37 +146,59 @@ const CACHE_BYTES: usize = 2 * 1024 * 1024;
 /// de la VM; leer un ELF de 1,4 MB pasa de ~700 órdenes a ~25.
 const TRAMO_BYTES: usize = 64 * 1024;
 
+/// [2.1.1] Tope de un lote de escrituras antes de volcarlo a mitad de operación.
+const LOTE_MAX_BYTES: usize = 1024 * 1024;
+
 /// [2.1.1] Entradas de la caché ruta -> número de inodo de `leer`.
 const RUTAS_CACHE: usize = 16;
 
 impl CacheBloques {
     fn nueva(bs: usize) -> CacheBloques {
-        let ranuras = (CACHE_BYTES / bs).max(16);
-        CacheBloques { datos: alloc::vec![0u8; ranuras * bs], tags: alloc::vec![0u32; ranuras], ranuras, aciertos: 0, fallos: 0 }
+        let ranuras = ((CACHE_BYTES / bs).max(16) / VIAS).max(1) * VIAS;
+        CacheBloques {
+            datos: alloc::vec![0u8; ranuras * bs], tags: alloc::vec![0u32; ranuras],
+            usos: alloc::vec![0u32; ranuras], reloj: 0, ranuras, conjuntos: ranuras / VIAS,
+            aciertos: 0, fallos: 0,
+        }
     }
-    #[inline] fn ranura(&self, b: u32) -> usize { (b as usize) % self.ranuras }
+    /// Hueco que contiene el bloque `b`, si está.
+    #[inline] fn hallar(&self, b: u32) -> Option<usize> {
+        let base = ((b as usize) % self.conjuntos) * VIAS;
+        let t = b.wrapping_add(1);
+        (base..base + VIAS).find(|&r| self.tags[r] == t)
+    }
+    #[inline] fn tocar(&mut self, r: usize) {
+        self.reloj = self.reloj.wrapping_add(1);
+        self.usos[r] = self.reloj;
+    }
+    /// Hueco libre del conjunto de `b` o, si no hay, el menos usado.
+    fn victima(&self, b: u32) -> usize {
+        let base = ((b as usize) % self.conjuntos) * VIAS;
+        if let Some(r) = (base..base + VIAS).find(|&r| self.tags[r] == 0) { return r; }
+        (base..base + VIAS).max_by_key(|&r| self.reloj.wrapping_sub(self.usos[r])).unwrap_or(base)
+    }
     fn buscar(&mut self, b: u32, bs: usize, out: &mut [u8]) -> bool {
-        let r = self.ranura(b);
-        if self.tags[r] == b.wrapping_add(1) {
-            out[..bs].copy_from_slice(&self.datos[r * bs..(r + 1) * bs]);
-            self.aciertos += 1;
-            true
-        } else {
-            self.fallos += 1;
-            false
+        match self.hallar(b) {
+            Some(r) => {
+                out[..bs].copy_from_slice(&self.datos[r * bs..(r + 1) * bs]);
+                self.tocar(r);
+                self.aciertos += 1;
+                true
+            }
+            None => { self.fallos += 1; false }
         }
     }
     fn guardar(&mut self, b: u32, bs: usize, src: &[u8]) {
-        let r = self.ranura(b);
+        let r = match self.hallar(b) { Some(r) => r, None => self.victima(b) };
         self.datos[r * bs..(r + 1) * bs].copy_from_slice(&src[..bs]);
         self.tags[r] = b.wrapping_add(1);
+        self.tocar(r);
     }
     fn descartar_todo(&mut self) { for t in self.tags.iter_mut() { *t = 0; } }
     /// [2.1.1] ¿Está el bloque en caché? Sin copiarlo ni contar estadística.
-    #[inline] fn contiene(&self, b: u32) -> bool { self.tags[self.ranura(b)] == b.wrapping_add(1) }
+    #[inline] fn contiene(&self, b: u32) -> bool { self.hallar(b).is_some() }
     fn invalidar(&mut self, b: u32) {
-        let r = self.ranura(b);
-        if self.tags[r] == b.wrapping_add(1) { self.tags[r] = 0; }
+        if let Some(r) = self.hallar(b) { self.tags[r] = 0; }
     }
 }
 
@@ -198,6 +230,11 @@ pub struct Ext2 {
     /// viejos) y se vacía en toda operación que cambia el árbol.
     rutas: Vec<(String, u32)>,
     rutas_turno: usize,
+    /// [2.1.1] Lote de escrituras de la operación en curso: bloque -> contenido.
+    /// `None` fuera de una operación (escritura inmediata, como antes).
+    lote: crate::arch::spinlock::Spinlock<Option<alloc::collections::BTreeMap<u32, Vec<u8>>>>,
+    /// [2.1.1] Por grupo: índice desde el que buscar el siguiente bloque libre.
+    pista: Vec<u32>,
 }
 
 // ─── Descubrimiento de la partición ────────────────────────────────────────
@@ -287,6 +324,9 @@ impl Ext2 {
             return Err(errno::EIO);
         }
         let bs = self.bs as usize;
+        if let Some(m) = self.lote.lock().as_ref() {
+            if let Some(d) = m.get(&b) { buf[..bs].copy_from_slice(&d[..bs]); return Ok(()); }
+        }
         if self.cache.lock().buscar(b, bs, buf) { return Ok(()); }
         let lba = self.lba_base + b as u64 * self.spb();
         let r = registry::with_device(self.device_id, |d| match d {
@@ -309,7 +349,7 @@ impl Ext2 {
     /// Si el tramo falla, no pasa nada: `leer_bloque` reintenta bloque a bloque.
     fn leer_tramo(&self, ino: &Inodo, lb: u32, b: u32, ult_lb: u32,
                   cache_ind: &mut (u32, Vec<u8>), tramo: &mut Vec<u8>) {
-        if self.cache.lock().contiene(b) { return; }
+        if self.cache.lock().contiene(b) || self.lote.lock().is_some() { return; }
         let bs = self.bs as usize;
         let max = (TRAMO_BYTES / bs).max(1) as u32;
         let mut n = 1u32;
@@ -352,11 +392,95 @@ impl Ext2 {
         Ok((num, ino))
     }
 
+    /// [2.1.1] Ejecuta una operación que modifica el volumen con las escrituras
+    /// de bloques aplazadas: cada bloque (mapa de bits, indirecto, tabla de
+    /// inodos, directorio, datos) se escribe UNA vez al final, ordenado y en
+    /// tramos contiguos de hasta TRAMO_BYTES, en vez de una vez por cada
+    /// cambio. Todo llega al disco antes de volver, como antes; si el volcado
+    /// falla, la operación devuelve EIO.
+    fn en_lote<T>(&mut self, f: impl FnOnce(&mut Ext2) -> Resultado<T>) -> Resultado<T> {
+        let anidado = self.lote.lock().is_some();
+        if !anidado { *self.lote.lock() = Some(alloc::collections::BTreeMap::new()); }
+        let r = f(self);
+        if anidado { return r; }
+        let v = self.vaciar_lote();
+        *self.lote.lock() = None;
+        match (r, v) {
+            (Err(e), _) => Err(e),
+            (Ok(_), Err(e)) => Err(e),
+            (Ok(x), Ok(())) => Ok(x),
+        }
+    }
+
+    /// [2.1.1] Escribe los bloques pendientes del lote (sigue abierto).
+    fn vaciar_lote(&self) -> Resultado<()> {
+        let pend = match self.lote.lock().as_mut() {
+            Some(m) => core::mem::take(m),
+            None => return Ok(()),
+        };
+        if pend.is_empty() { return Ok(()); }
+        let bs = self.bs as usize;
+        let max = (TRAMO_BYTES / bs).max(1) as u32;
+        let mut it = pend.into_iter().peekable();
+        let mut tramo: Vec<u8> = Vec::new();
+        let mut error = false;
+        while let Some((b0, d0)) = it.next() {
+            tramo.clear();
+            tramo.extend_from_slice(&d0[..bs]);
+            let mut n = 1u32;
+            while n < max {
+                match it.peek() {
+                    Some((b, _)) if *b == b0 + n => {
+                        let (_, d) = it.next().unwrap();
+                        tramo.extend_from_slice(&d[..bs]);
+                        n += 1;
+                    }
+                    _ => break,
+                }
+            }
+            let lba = self.lba_base + b0 as u64 * self.spb();
+            let r = registry::with_device(self.device_id, |d| match d {
+                Some(d) => d.write_sectors(lba, n as usize * self.spb() as usize, &tramo).is_ok(),
+                None => false,
+            });
+            let mut c = self.cache.lock();
+            for i in 0..n as usize {
+                // Misma regla que la escritura inmediata: la caché refleja el disco.
+                if r { c.guardar(b0 + i as u32, bs, &tramo[i * bs..(i + 1) * bs]); } else { c.invalidar(b0 + i as u32); }
+            }
+            if !r {
+                error = true;
+                crate::drivers::serial::write_str("[EXT2] fallo al volcar el lote en el bloque ");
+                crate::drivers::serial::write_usize(b0 as usize);
+                crate::drivers::serial::write_str("\n");
+            }
+        }
+        if error { Err(errno::EIO) } else { Ok(()) }
+    }
+
     /// [2.1.1] El árbol cambia: la caché de rutas deja de valer.
     #[inline] fn olvidar_rutas(&mut self) { self.rutas.clear(); }
 
     fn escribir_bloque(&self, b: u32, buf: &[u8]) -> Resultado<()> {
         if b >= self.bloques_total || b < self.primer_dato { return Err(errno::EIO); }
+        let bs = self.bs as usize;
+        let lleno = {
+            let mut l = self.lote.lock();
+            match l.as_mut() {
+                Some(m) => {
+                    match m.get_mut(&b) {
+                        Some(d) => d[..bs].copy_from_slice(&buf[..bs]),
+                        None => { m.insert(b, buf[..bs].to_vec()); }
+                    }
+                    Some(m.len() * bs >= LOTE_MAX_BYTES)
+                }
+                None => None,
+            }
+        };
+        if let Some(lleno) = lleno {
+            if lleno { self.vaciar_lote()?; }
+            return Ok(());
+        }
         let lba = self.lba_base + b as u64 * self.spb();
         let r = registry::with_device(self.device_id, |d| match d {
             Some(d) => d.write_sectors(lba, self.spb() as usize, &buf[..self.bs as usize]).map_err(|_| errno::EIO),
@@ -378,6 +502,7 @@ impl Ext2 {
     /// Escritura de bytes a un desplazamiento arbitrario de la partición
     /// (sólo para el superbloque, que vive a 1024 bytes).
     fn escribir_bytes(&self, off: u64, datos: &[u8]) -> Resultado<()> {
+        self.vaciar_lote()?; // [2.1.1] nada pendiente puede solaparse
         let lba0 = self.lba_base + off / 512;
         let n = ((off % 512) as usize + datos.len() + 511) / 512;
         {
@@ -449,6 +574,8 @@ impl Ext2 {
             ultimo_volcado: 0,
             rutas: Vec::new(),
             rutas_turno: 0,
+            lote: crate::arch::spinlock::Spinlock::new(None),
+            pista: alloc::vec![0u32; grupos as usize],
         };
         fs.inodos_total = rd32(&fs.sb, 0);
         if rev >= 1 { fs.primer_inodo = rd32(&fs.sb, 84).max(11); }
@@ -513,6 +640,7 @@ impl Ext2 {
                 self.escribir_bloque(ini + 1 + i, &self.gdt[o..o + self.bs as usize])?;
             }
         }
+        self.vaciar_lote()?; // [2.1.1] antes del FLUSH CACHE del disco
         self.vaciar_cache_disco()?;
         self.sucio = false;
         Ok(())
@@ -617,8 +745,23 @@ impl Ext2 {
             let mut mapa = alloc::vec![0u8; self.bs as usize];
             self.leer_bloque(mapa_b, &mut mapa)?;
             let n = self.bloques_en_grupo(g) as usize;
-            for i in 0..n {
-                if mapa[i / 8] & (1 << (i % 8)) == 0 {
+            // [2.1.1] Se busca desde la pista del grupo (el siguiente al último
+            // asignado; liberar la baja) y se saltan bytes llenos: antes cada
+            // asignación recorría el mapa desde el bit 0 (hasta 32768 bits).
+            let pista = (self.pista.get(g as usize).copied().unwrap_or(0) as usize).min(n);
+            let mut hallado: Option<usize> = None;
+            for (desde, hasta) in [(pista, n), (0, pista)] {
+                let mut i = desde;
+                while i < hasta {
+                    if i % 8 == 0 && i + 8 <= hasta && mapa[i / 8] == 0xFF { i += 8; continue; }
+                    if mapa[i / 8] & (1 << (i % 8)) == 0 { hallado = Some(i); break; }
+                    i += 1;
+                }
+                if hallado.is_some() { break; }
+            }
+            if let Some(i) = hallado {
+                {
+                    if let Some(p) = self.pista.get_mut(g as usize) { *p = (i + 1) as u32; }
                     mapa[i / 8] |= 1 << (i % 8);
                     self.escribir_bloque(mapa_b, &mapa)?;
                     let lb = self.gd(g, 12) as u16 - 1;
@@ -648,6 +791,7 @@ impl Ext2 {
         if mapa[i / 8] & (1 << (i % 8)) == 0 { return Err(errno::EIO); }
         mapa[i / 8] &= !(1 << (i % 8));
         self.escribir_bloque(mapa_b, &mapa)?;
+        if let Some(p) = self.pista.get_mut(g as usize) { if (i as u32) < *p { *p = i as u32; } }
         let lb = self.gd(g, 12) as u16 + 1;
         self.gd_set16(g, 12, lb);
         let sl = self.sb_libres_bloques() + 1;
@@ -1073,6 +1217,235 @@ impl Ext2 {
 
 // ─── Contrato ──────────────────────────────────────────────────────────────
 
+
+/// [2.1.1] Operaciones que modifican el volumen. El contrato las llama a
+/// través de envolturas que abren un lote de escrituras (ver `en_lote`).
+impl Ext2 {
+    fn escribir_lote(&mut self, ruta: &str, desplazamiento: u64, datos: &[u8]) -> Resultado<usize> {
+        let (num, mut ino) = self.resolver(ruta)?;
+        if ino.es_dir() { return Err(errno::EISDIR); }
+        if !ino.es_reg() { return Err(errno::EINVAL); }
+        let mut hecho = 0usize;
+        let mut bloque = alloc::vec![0u8; self.bs as usize];
+        let resultado: Resultado<()> = (|| {
+            while hecho < datos.len() {
+                let pos = desplazamiento + hecho as u64;
+                if pos >= (u32::MAX as u64) << 1 { return Err(errno::EFBIG); }
+                let lb = (pos / self.bs as u64) as u32;
+                let o = (pos % self.bs as u64) as usize;
+                let n = (self.bs as usize - o).min(datos.len() - hecho);
+                let b = self.mapear_o_asignar(num, &mut ino, lb)?;
+                if n == self.bs as usize {
+                    bloque.copy_from_slice(&datos[hecho..hecho + n]);
+                } else {
+                    self.leer_bloque(b, &mut bloque)?;
+                    bloque[o..o + n].copy_from_slice(&datos[hecho..hecho + n]);
+                }
+                self.escribir_bloque(b, &bloque)?;
+                hecho += n;
+            }
+            Ok(())
+        })();
+        let fin = desplazamiento + hecho as u64;
+        if fin > ino.tamano() { ino.tam = fin as u32; ino.tam_alto = (fin >> 32) as u32; }
+        ino.mtime = ahora(); ino.ctime = ino.mtime;
+        self.escribir_inodo(num, &ino)?;
+        self.confirmar()?;
+        match resultado { Ok(()) => Ok(hecho), Err(e) if hecho > 0 => { let _ = e; Ok(hecho) } Err(e) => Err(e) }
+    }
+    fn crear_lote(&mut self, ruta: &str, modo: u32) -> Resultado<()> {
+        self.olvidar_rutas();
+        let perm = if modo & 0o7777 == 0 { 0o644 } else { (modo & 0o7777) as u16 };
+        // [T-001] El contrato admite el tipo en `modo`: sin tipo (open O_CREAT) o
+        // S_IFREG -> fichero regular; S_IFIFO -> tubería con nombre persistente
+        // (inodo sin bloques, d_type FIFO; `open` la enruta a la tubería).
+        // Dispositivos (char/block) requieren rdev y no se admiten: EPERM.
+        let tipo = match (modo & 0o170000) as u16 {
+            0 | S_IFREG => S_IFREG,
+            S_IFIFO => S_IFIFO,
+            _ => return Err(errno::EPERM),
+        };
+        self.crear_nodo(ruta, tipo | perm)?;
+        self.confirmar()
+    }
+    fn truncar_lote(&mut self, ruta: &str, longitud: u64) -> Resultado<()> {
+        let (num, mut ino) = self.resolver(ruta)?;
+        if ino.es_dir() { return Err(errno::EISDIR); }
+        if !ino.es_reg() { return Err(errno::EINVAL); }
+        if longitud >= (u32::MAX as u64) << 1 { return Err(errno::EFBIG); }
+        let actual = ino.tamano();
+        if longitud < actual {
+            let desde = ((longitud + self.bs as u64 - 1) / self.bs as u64) as u32;
+            self.liberar_desde(&mut ino, desde)?;
+            // Cero en la cola del último bloque parcial (lo que `read` devolvería).
+            let o = (longitud % self.bs as u64) as usize;
+            if o != 0 {
+                let b = self.mapear(&ino, (longitud / self.bs as u64) as u32)?;
+                if b != 0 {
+                    let mut bloque = alloc::vec![0u8; self.bs as usize];
+                    self.leer_bloque(b, &mut bloque)?;
+                    for x in bloque[o..].iter_mut() { *x = 0; }
+                    self.escribir_bloque(b, &bloque)?;
+                }
+            }
+        }
+        ino.tam = longitud as u32; ino.tam_alto = (longitud >> 32) as u32;
+        ino.mtime = ahora(); ino.ctime = ino.mtime;
+        self.escribir_inodo(num, &ino)?;
+        self.confirmar()
+    }
+    fn eliminar_lote(&mut self, ruta: &str) -> Resultado<()> {
+        self.olvidar_rutas();
+        let (pnum, mut padre, nombre) = self.resolver_padre(ruta)?;
+        let num = self.buscar(&padre, nombre)?.ok_or(errno::ENOENT)?;
+        let mut ino = self.leer_inodo(num)?;
+        if ino.es_dir() { return Err(errno::EISDIR); }
+        self.quitar_entrada(pnum, &mut padre, nombre)?;
+        ino.enlaces = ino.enlaces.saturating_sub(1);
+        if ino.enlaces == 0 { self.destruir_inodo(num, &mut ino)?; } else { ino.ctime = ahora(); self.escribir_inodo(num, &ino)?; }
+        self.confirmar()
+    }
+    fn crear_directorio_lote(&mut self, ruta: &str, modo: u32) -> Resultado<()> {
+        self.olvidar_rutas();
+        if self.relativa(ruta)? == "/" { return Err(errno::EEXIST); }
+        let perm = if modo & 0o7777 == 0 { 0o755 } else { (modo & 0o7777) as u16 };
+        let nombre = String::from(self.resolver_padre(ruta)?.2);
+        let (num, mut ino, pnum, mut padre) = self.crear_nodo(ruta, S_IFDIR | perm)?;
+        // Bloque inicial con "." y "..".
+        let b = match self.mapear_o_asignar(num, &mut ino, 0) {
+            Ok(b) => b,
+            Err(e) => { let _ = self.quitar_entrada(pnum, &mut padre, &nombre); let _ = self.liberar_inodo(num, true); let _ = self.confirmar(); return Err(e); }
+        };
+        let mut buf = alloc::vec![0u8; self.bs as usize];
+        wr32(&mut buf, 0, num); wr16(&mut buf, 4, 12); buf[6] = 1; buf[7] = if self.con_filetype { TIPO_DIR } else { 0 }; buf[8] = b'.';
+        wr32(&mut buf, 12, pnum); wr16(&mut buf, 16, (self.bs - 12) as u16); buf[18] = 2; buf[19] = buf[7]; buf[20] = b'.'; buf[21] = b'.';
+        self.escribir_bloque(b, &buf)?;
+        ino.tam = self.bs; ino.enlaces = 2;
+        self.escribir_inodo(num, &ino)?;
+        padre.enlaces += 1; padre.ctime = ahora();
+        self.escribir_inodo(pnum, &padre)?;
+        self.confirmar()
+    }
+    fn crear_nodo_socket_lote(&mut self, ruta: &str) -> Resultado<bool> {
+        self.olvidar_rutas();
+        match self.crear_nodo(ruta, S_IFSOCK | 0o777) {
+            Ok(_) => Ok(true),
+            Err(e) if e == errno::EEXIST => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+    fn eliminar_directorio_lote(&mut self, ruta: &str) -> Resultado<()> {
+        self.olvidar_rutas();
+        if self.relativa(ruta)? == "/" { return Err(errno::EPERM); }
+        let (pnum, mut padre, nombre) = self.resolver_padre(ruta)?;
+        let num = self.buscar(&padre, nombre)?.ok_or(errno::ENOENT)?;
+        let mut ino = self.leer_inodo(num)?;
+        if !ino.es_dir() { return Err(errno::ENOTDIR); }
+        if !self.dir_vacio(&ino)? { return Err(errno::ENOTEMPTY); }
+        self.quitar_entrada(pnum, &mut padre, nombre)?;
+        padre.enlaces = padre.enlaces.saturating_sub(1);
+        self.escribir_inodo(pnum, &padre)?;
+        self.destruir_inodo(num, &mut ino)?;
+        self.confirmar()
+    }
+    fn renombrar_lote(&mut self, origen: &str, destino: &str) -> Resultado<()> {
+        self.olvidar_rutas();
+        let (po, mut padre_o, nombre_o) = self.resolver_padre(origen)?;
+        let num = self.buscar(&padre_o, nombre_o)?.ok_or(errno::ENOENT)?;
+        let ino = self.leer_inodo(num)?;
+        let (pd, mut padre_d, nombre_d) = self.resolver_padre(destino)?;
+        if ino.es_dir() {
+            // No se puede mover un directorio dentro de sí mismo.
+            let ro = self.relativa(origen)?; let rd = self.relativa(destino)?;
+            if rd.starts_with(ro) && rd[ro.len()..].starts_with('/') { return Err(errno::EINVAL); }
+        }
+        if let Some(existente) = self.buscar(&padre_d, nombre_d)? {
+            if existente == num { return Ok(()); }
+            let mut ex = self.leer_inodo(existente)?;
+            if ex.es_dir() {
+                if !ino.es_dir() { return Err(errno::EISDIR); }
+                if !self.dir_vacio(&ex)? { return Err(errno::ENOTEMPTY); }
+                self.quitar_entrada(pd, &mut padre_d, nombre_d)?;
+                padre_d.enlaces = padre_d.enlaces.saturating_sub(1);
+                self.destruir_inodo(existente, &mut ex)?;
+            } else {
+                if ino.es_dir() { return Err(errno::ENOTDIR); }
+                self.quitar_entrada(pd, &mut padre_d, nombre_d)?;
+                ex.enlaces = ex.enlaces.saturating_sub(1);
+                if ex.enlaces == 0 { self.destruir_inodo(existente, &mut ex)?; } else { self.escribir_inodo(existente, &ex)?; }
+            }
+        }
+        let tipo = self.tipo_entrada(ino.modo);
+        self.anadir_entrada(pd, &mut padre_d, nombre_d, num, tipo)?;
+        if po == pd { padre_o = self.leer_inodo(po)?; }
+        self.quitar_entrada(po, &mut padre_o, nombre_o)?;
+        if ino.es_dir() && po != pd {
+            self.fijar_padre(&ino, pd)?;
+            padre_o.enlaces = padre_o.enlaces.saturating_sub(1);
+            self.escribir_inodo(po, &padre_o)?;
+            let mut pdn = self.leer_inodo(pd)?;
+            pdn.enlaces += 1;
+            self.escribir_inodo(pd, &pdn)?;
+        } else if po == pd {
+            // `quitar_entrada` ya escribió `padre_o`; nada más.
+        } else {
+            self.escribir_inodo(po, &padre_o)?;
+        }
+        self.confirmar()
+    }
+    fn enlace_simbolico_lote(&mut self, destino: &str, ruta: &str) -> Resultado<()> {
+        self.olvidar_rutas();
+        if destino.is_empty() || destino.len() > self.bs as usize { return Err(errno::ENAMETOOLONG); }
+        let (num, mut ino, _p, _pi) = self.crear_nodo(ruta, S_IFLNK | 0o777)?;
+        if destino.len() < 60 {
+            let mut crudo = [0u8; 60];
+            crudo[..destino.len()].copy_from_slice(destino.as_bytes());
+            for i in 0..15 { ino.bloque[i] = rd32(&crudo, i * 4); }
+        } else {
+            let b = self.mapear_o_asignar(num, &mut ino, 0)?;
+            let mut buf = alloc::vec![0u8; self.bs as usize];
+            buf[..destino.len()].copy_from_slice(destino.as_bytes());
+            self.escribir_bloque(b, &buf)?;
+        }
+        ino.tam = destino.len() as u32;
+        self.escribir_inodo(num, &ino)?;
+        self.confirmar()
+    }
+    fn cambiar_modo_lote(&mut self, ruta: &str, modo: u32) -> Resultado<()> {
+        let (num, mut ino) = self.resolver(ruta)?;
+        ino.modo = (ino.modo & S_IFMT) | (modo as u16 & 0o7777);
+        ino.ctime = ahora();
+        self.escribir_inodo(num, &ino)?;
+        self.confirmar()
+    }
+    fn cambiar_propietario_lote(&mut self, ruta: &str, uid: u32, gid: u32) -> Resultado<()> {
+        let (num, mut ino) = self.resolver(ruta)?;
+        // ext2 rev1 guarda 16 bits (los altos viven en osd2; no los usamos).
+        if uid != u32::MAX { if uid > 0xFFFF { return Err(errno::EINVAL); } ino.uid = uid as u16; }
+        if gid != u32::MAX { if gid > 0xFFFF { return Err(errno::EINVAL); } ino.gid = gid as u16; }
+        // POSIX: chown borra setuid/setgid de ficheros regulares.
+        if ino.es_reg() { ino.modo &= !0o6000; }
+        ino.ctime = ahora();
+        self.escribir_inodo(num, &ino)?;
+        self.confirmar()
+    }
+    fn enlazar_lote(&mut self, existente: &str, nuevo: &str) -> Resultado<()> {
+        self.olvidar_rutas();
+        let (num, mut ino) = self.resolver_con(existente, false)?; // link(2) no sigue el enlace final
+        if ino.es_dir() { return Err(errno::EPERM); }
+        if ino.enlaces == u16::MAX { return Err(errno::EMLINK); }
+        let (pnum, mut padre, nombre) = self.resolver_padre(nuevo)?;
+        if self.buscar(&padre, nombre)?.is_some() { return Err(errno::EEXIST); }
+        let nombre = String::from(nombre);
+        let tipo = if ino.es_lnk() { TIPO_LNK } else { TIPO_REG };
+        self.anadir_entrada(pnum, &mut padre, &nombre, num, tipo)?;
+        ino.enlaces += 1;
+        ino.ctime = ahora();
+        self.escribir_inodo(num, &ino)?;
+        self.confirmar()
+    }
+}
+
 impl SistemaDeFicheros for Ext2 {
     fn tipo(&self) -> &'static str { "ext2" }
     fn montado_en(&self) -> &str { &self.prefijo }
@@ -1119,141 +1492,21 @@ impl SistemaDeFicheros for Ext2 {
         Ok(hecho)
     }
 
-    fn escribir(&mut self, ruta: &str, desplazamiento: u64, datos: &[u8]) -> Resultado<usize> {
-        let (num, mut ino) = self.resolver(ruta)?;
-        if ino.es_dir() { return Err(errno::EISDIR); }
-        if !ino.es_reg() { return Err(errno::EINVAL); }
-        let mut hecho = 0usize;
-        let mut bloque = alloc::vec![0u8; self.bs as usize];
-        let resultado: Resultado<()> = (|| {
-            while hecho < datos.len() {
-                let pos = desplazamiento + hecho as u64;
-                if pos >= (u32::MAX as u64) << 1 { return Err(errno::EFBIG); }
-                let lb = (pos / self.bs as u64) as u32;
-                let o = (pos % self.bs as u64) as usize;
-                let n = (self.bs as usize - o).min(datos.len() - hecho);
-                let b = self.mapear_o_asignar(num, &mut ino, lb)?;
-                if n == self.bs as usize {
-                    bloque.copy_from_slice(&datos[hecho..hecho + n]);
-                } else {
-                    self.leer_bloque(b, &mut bloque)?;
-                    bloque[o..o + n].copy_from_slice(&datos[hecho..hecho + n]);
-                }
-                self.escribir_bloque(b, &bloque)?;
-                hecho += n;
-            }
-            Ok(())
-        })();
-        let fin = desplazamiento + hecho as u64;
-        if fin > ino.tamano() { ino.tam = fin as u32; ino.tam_alto = (fin >> 32) as u32; }
-        ino.mtime = ahora(); ino.ctime = ino.mtime;
-        self.escribir_inodo(num, &ino)?;
-        self.confirmar()?;
-        match resultado { Ok(()) => Ok(hecho), Err(e) if hecho > 0 => { let _ = e; Ok(hecho) } Err(e) => Err(e) }
-    }
+    fn escribir(&mut self, ruta: &str, desplazamiento: u64, datos: &[u8]) -> Resultado<usize> { self.en_lote(|s| s.escribir_lote(ruta, desplazamiento, datos)) }
 
-    fn crear(&mut self, ruta: &str, modo: u32) -> Resultado<()> {
-        self.olvidar_rutas();
-        let perm = if modo & 0o7777 == 0 { 0o644 } else { (modo & 0o7777) as u16 };
-        // [T-001] El contrato admite el tipo en `modo`: sin tipo (open O_CREAT) o
-        // S_IFREG -> fichero regular; S_IFIFO -> tubería con nombre persistente
-        // (inodo sin bloques, d_type FIFO; `open` la enruta a la tubería).
-        // Dispositivos (char/block) requieren rdev y no se admiten: EPERM.
-        let tipo = match (modo & 0o170000) as u16 {
-            0 | S_IFREG => S_IFREG,
-            S_IFIFO => S_IFIFO,
-            _ => return Err(errno::EPERM),
-        };
-        self.crear_nodo(ruta, tipo | perm)?;
-        self.confirmar()
-    }
+    fn crear(&mut self, ruta: &str, modo: u32) -> Resultado<()> { self.en_lote(|s| s.crear_lote(ruta, modo)) }
 
-    fn truncar(&mut self, ruta: &str, longitud: u64) -> Resultado<()> {
-        let (num, mut ino) = self.resolver(ruta)?;
-        if ino.es_dir() { return Err(errno::EISDIR); }
-        if !ino.es_reg() { return Err(errno::EINVAL); }
-        if longitud >= (u32::MAX as u64) << 1 { return Err(errno::EFBIG); }
-        let actual = ino.tamano();
-        if longitud < actual {
-            let desde = ((longitud + self.bs as u64 - 1) / self.bs as u64) as u32;
-            self.liberar_desde(&mut ino, desde)?;
-            // Cero en la cola del último bloque parcial (lo que `read` devolvería).
-            let o = (longitud % self.bs as u64) as usize;
-            if o != 0 {
-                let b = self.mapear(&ino, (longitud / self.bs as u64) as u32)?;
-                if b != 0 {
-                    let mut bloque = alloc::vec![0u8; self.bs as usize];
-                    self.leer_bloque(b, &mut bloque)?;
-                    for x in bloque[o..].iter_mut() { *x = 0; }
-                    self.escribir_bloque(b, &bloque)?;
-                }
-            }
-        }
-        ino.tam = longitud as u32; ino.tam_alto = (longitud >> 32) as u32;
-        ino.mtime = ahora(); ino.ctime = ino.mtime;
-        self.escribir_inodo(num, &ino)?;
-        self.confirmar()
-    }
+    fn truncar(&mut self, ruta: &str, longitud: u64) -> Resultado<()> { self.en_lote(|s| s.truncar_lote(ruta, longitud)) }
 
-    fn eliminar(&mut self, ruta: &str) -> Resultado<()> {
-        self.olvidar_rutas();
-        let (pnum, mut padre, nombre) = self.resolver_padre(ruta)?;
-        let num = self.buscar(&padre, nombre)?.ok_or(errno::ENOENT)?;
-        let mut ino = self.leer_inodo(num)?;
-        if ino.es_dir() { return Err(errno::EISDIR); }
-        self.quitar_entrada(pnum, &mut padre, nombre)?;
-        ino.enlaces = ino.enlaces.saturating_sub(1);
-        if ino.enlaces == 0 { self.destruir_inodo(num, &mut ino)?; } else { ino.ctime = ahora(); self.escribir_inodo(num, &ino)?; }
-        self.confirmar()
-    }
+    fn eliminar(&mut self, ruta: &str) -> Resultado<()> { self.en_lote(|s| s.eliminar_lote(ruta)) }
 
-    fn crear_directorio(&mut self, ruta: &str, modo: u32) -> Resultado<()> {
-        self.olvidar_rutas();
-        if self.relativa(ruta)? == "/" { return Err(errno::EEXIST); }
-        let perm = if modo & 0o7777 == 0 { 0o755 } else { (modo & 0o7777) as u16 };
-        let nombre = String::from(self.resolver_padre(ruta)?.2);
-        let (num, mut ino, pnum, mut padre) = self.crear_nodo(ruta, S_IFDIR | perm)?;
-        // Bloque inicial con "." y "..".
-        let b = match self.mapear_o_asignar(num, &mut ino, 0) {
-            Ok(b) => b,
-            Err(e) => { let _ = self.quitar_entrada(pnum, &mut padre, &nombre); let _ = self.liberar_inodo(num, true); let _ = self.confirmar(); return Err(e); }
-        };
-        let mut buf = alloc::vec![0u8; self.bs as usize];
-        wr32(&mut buf, 0, num); wr16(&mut buf, 4, 12); buf[6] = 1; buf[7] = if self.con_filetype { TIPO_DIR } else { 0 }; buf[8] = b'.';
-        wr32(&mut buf, 12, pnum); wr16(&mut buf, 16, (self.bs - 12) as u16); buf[18] = 2; buf[19] = buf[7]; buf[20] = b'.'; buf[21] = b'.';
-        self.escribir_bloque(b, &buf)?;
-        ino.tam = self.bs; ino.enlaces = 2;
-        self.escribir_inodo(num, &ino)?;
-        padre.enlaces += 1; padre.ctime = ahora();
-        self.escribir_inodo(pnum, &padre)?;
-        self.confirmar()
-    }
+    fn crear_directorio(&mut self, ruta: &str, modo: u32) -> Resultado<()> { self.en_lote(|s| s.crear_directorio_lote(ruta, modo)) }
 
     /// [D-Bus] Nodo S_IFSOCK real: sin el, un cliente no puede descubrir el
     /// socket por su ruta y `ls /tmp` no muestra nada aunque haya bind().
-    fn crear_nodo_socket(&mut self, ruta: &str) -> Resultado<bool> {
-        self.olvidar_rutas();
-        match self.crear_nodo(ruta, S_IFSOCK | 0o777) {
-            Ok(_) => Ok(true),
-            Err(e) if e == errno::EEXIST => Ok(false),
-            Err(e) => Err(e),
-        }
-    }
+    fn crear_nodo_socket(&mut self, ruta: &str) -> Resultado<bool> { self.en_lote(|s| s.crear_nodo_socket_lote(ruta)) }
 
-    fn eliminar_directorio(&mut self, ruta: &str) -> Resultado<()> {
-        self.olvidar_rutas();
-        if self.relativa(ruta)? == "/" { return Err(errno::EPERM); }
-        let (pnum, mut padre, nombre) = self.resolver_padre(ruta)?;
-        let num = self.buscar(&padre, nombre)?.ok_or(errno::ENOENT)?;
-        let mut ino = self.leer_inodo(num)?;
-        if !ino.es_dir() { return Err(errno::ENOTDIR); }
-        if !self.dir_vacio(&ino)? { return Err(errno::ENOTEMPTY); }
-        self.quitar_entrada(pnum, &mut padre, nombre)?;
-        padre.enlaces = padre.enlaces.saturating_sub(1);
-        self.escribir_inodo(pnum, &padre)?;
-        self.destruir_inodo(num, &mut ino)?;
-        self.confirmar()
-    }
+    fn eliminar_directorio(&mut self, ruta: &str) -> Resultado<()> { self.en_lote(|s| s.eliminar_directorio_lote(ruta)) }
 
     fn listar(&self, ruta: &str) -> Resultado<Vec<EntradaDir>> {
         let (_num, dir) = self.resolver(ruta)?;
@@ -1273,70 +1526,9 @@ impl SistemaDeFicheros for Ext2 {
         Ok(salida)
     }
 
-    fn renombrar(&mut self, origen: &str, destino: &str) -> Resultado<()> {
-        self.olvidar_rutas();
-        let (po, mut padre_o, nombre_o) = self.resolver_padre(origen)?;
-        let num = self.buscar(&padre_o, nombre_o)?.ok_or(errno::ENOENT)?;
-        let ino = self.leer_inodo(num)?;
-        let (pd, mut padre_d, nombre_d) = self.resolver_padre(destino)?;
-        if ino.es_dir() {
-            // No se puede mover un directorio dentro de sí mismo.
-            let ro = self.relativa(origen)?; let rd = self.relativa(destino)?;
-            if rd.starts_with(ro) && rd[ro.len()..].starts_with('/') { return Err(errno::EINVAL); }
-        }
-        if let Some(existente) = self.buscar(&padre_d, nombre_d)? {
-            if existente == num { return Ok(()); }
-            let mut ex = self.leer_inodo(existente)?;
-            if ex.es_dir() {
-                if !ino.es_dir() { return Err(errno::EISDIR); }
-                if !self.dir_vacio(&ex)? { return Err(errno::ENOTEMPTY); }
-                self.quitar_entrada(pd, &mut padre_d, nombre_d)?;
-                padre_d.enlaces = padre_d.enlaces.saturating_sub(1);
-                self.destruir_inodo(existente, &mut ex)?;
-            } else {
-                if ino.es_dir() { return Err(errno::ENOTDIR); }
-                self.quitar_entrada(pd, &mut padre_d, nombre_d)?;
-                ex.enlaces = ex.enlaces.saturating_sub(1);
-                if ex.enlaces == 0 { self.destruir_inodo(existente, &mut ex)?; } else { self.escribir_inodo(existente, &ex)?; }
-            }
-        }
-        let tipo = self.tipo_entrada(ino.modo);
-        self.anadir_entrada(pd, &mut padre_d, nombre_d, num, tipo)?;
-        if po == pd { padre_o = self.leer_inodo(po)?; }
-        self.quitar_entrada(po, &mut padre_o, nombre_o)?;
-        if ino.es_dir() && po != pd {
-            self.fijar_padre(&ino, pd)?;
-            padre_o.enlaces = padre_o.enlaces.saturating_sub(1);
-            self.escribir_inodo(po, &padre_o)?;
-            let mut pdn = self.leer_inodo(pd)?;
-            pdn.enlaces += 1;
-            self.escribir_inodo(pd, &pdn)?;
-        } else if po == pd {
-            // `quitar_entrada` ya escribió `padre_o`; nada más.
-        } else {
-            self.escribir_inodo(po, &padre_o)?;
-        }
-        self.confirmar()
-    }
+    fn renombrar(&mut self, origen: &str, destino: &str) -> Resultado<()> { self.en_lote(|s| s.renombrar_lote(origen, destino)) }
 
-    fn enlace_simbolico(&mut self, destino: &str, ruta: &str) -> Resultado<()> {
-        self.olvidar_rutas();
-        if destino.is_empty() || destino.len() > self.bs as usize { return Err(errno::ENAMETOOLONG); }
-        let (num, mut ino, _p, _pi) = self.crear_nodo(ruta, S_IFLNK | 0o777)?;
-        if destino.len() < 60 {
-            let mut crudo = [0u8; 60];
-            crudo[..destino.len()].copy_from_slice(destino.as_bytes());
-            for i in 0..15 { ino.bloque[i] = rd32(&crudo, i * 4); }
-        } else {
-            let b = self.mapear_o_asignar(num, &mut ino, 0)?;
-            let mut buf = alloc::vec![0u8; self.bs as usize];
-            buf[..destino.len()].copy_from_slice(destino.as_bytes());
-            self.escribir_bloque(b, &buf)?;
-        }
-        ino.tam = destino.len() as u32;
-        self.escribir_inodo(num, &ino)?;
-        self.confirmar()
-    }
+    fn enlace_simbolico(&mut self, destino: &str, ruta: &str) -> Resultado<()> { self.en_lote(|s| s.enlace_simbolico_lote(destino, ruta)) }
 
     fn leer_enlace(&self, ruta: &str) -> Resultado<String> {
         let (_num, ino) = self.resolver_con(ruta, false)?;
@@ -1349,41 +1541,11 @@ impl SistemaDeFicheros for Ext2 {
         Ok(self.metadatos_de(num, &ino))
     }
 
-    fn cambiar_modo(&mut self, ruta: &str, modo: u32) -> Resultado<()> {
-        let (num, mut ino) = self.resolver(ruta)?;
-        ino.modo = (ino.modo & S_IFMT) | (modo as u16 & 0o7777);
-        ino.ctime = ahora();
-        self.escribir_inodo(num, &ino)?;
-        self.confirmar()
-    }
+    fn cambiar_modo(&mut self, ruta: &str, modo: u32) -> Resultado<()> { self.en_lote(|s| s.cambiar_modo_lote(ruta, modo)) }
 
-    fn cambiar_propietario(&mut self, ruta: &str, uid: u32, gid: u32) -> Resultado<()> {
-        let (num, mut ino) = self.resolver(ruta)?;
-        // ext2 rev1 guarda 16 bits (los altos viven en osd2; no los usamos).
-        if uid != u32::MAX { if uid > 0xFFFF { return Err(errno::EINVAL); } ino.uid = uid as u16; }
-        if gid != u32::MAX { if gid > 0xFFFF { return Err(errno::EINVAL); } ino.gid = gid as u16; }
-        // POSIX: chown borra setuid/setgid de ficheros regulares.
-        if ino.es_reg() { ino.modo &= !0o6000; }
-        ino.ctime = ahora();
-        self.escribir_inodo(num, &ino)?;
-        self.confirmar()
-    }
+    fn cambiar_propietario(&mut self, ruta: &str, uid: u32, gid: u32) -> Resultado<()> { self.en_lote(|s| s.cambiar_propietario_lote(ruta, uid, gid)) }
 
-    fn enlazar(&mut self, existente: &str, nuevo: &str) -> Resultado<()> {
-        self.olvidar_rutas();
-        let (num, mut ino) = self.resolver_con(existente, false)?; // link(2) no sigue el enlace final
-        if ino.es_dir() { return Err(errno::EPERM); }
-        if ino.enlaces == u16::MAX { return Err(errno::EMLINK); }
-        let (pnum, mut padre, nombre) = self.resolver_padre(nuevo)?;
-        if self.buscar(&padre, nombre)?.is_some() { return Err(errno::EEXIST); }
-        let nombre = String::from(nombre);
-        let tipo = if ino.es_lnk() { TIPO_LNK } else { TIPO_REG };
-        self.anadir_entrada(pnum, &mut padre, &nombre, num, tipo)?;
-        ino.enlaces += 1;
-        ino.ctime = ahora();
-        self.escribir_inodo(num, &ino)?;
-        self.confirmar()
-    }
+    fn enlazar(&mut self, existente: &str, nuevo: &str) -> Resultado<()> { self.en_lote(|s| s.enlazar_lote(existente, nuevo)) }
 
     fn sincronizar(&mut self) -> Resultado<()> {
         self.sucio = true;

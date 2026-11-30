@@ -1178,7 +1178,9 @@ impl AtaDrive {
         let mut plazo = PlazoAta::nuevo("DMA");
         let mut fin = false;
         let mut st_bm = 0u8;
+        let mut sondeos = 0u32;
         while plazo.sigue() {
+            sondeos += 1;
             st_bm = port_inb(bmb + bm::STATUS);
             if st_bm & 0x02 != 0 { break; }
             if (st_bm & 0x01 == 0 || st_bm & 0x04 != 0) && c.ctrl_inb() & status::BSY == 0 {
@@ -1191,6 +1193,20 @@ impl AtaDrive {
         let st = c.inb(reg::STATUS);
         port_outb(bmb + bm::STATUS, port_inb(bmb + bm::STATUS) | 0x06);
         crate::mem::paging::respirar(); // [T-026]
+        // Las tres primeras órdenes dejan constancia (diagnóstico en la CI).
+        if DMA_ORDENES.load(Ordering::Relaxed) < 3 {
+            serial::write_str(if escribir { "[ATA-DMA] escritura lba=" } else { "[ATA-DMA] lectura lba=" });
+            serial::write_usize(lba as usize);
+            serial::write_str(" n=");
+            serial::write_usize(n);
+            serial::write_str(" bm=");
+            serial::write_hex(st_bm as usize);
+            serial::write_str(" estado=");
+            serial::write_hex(st as usize);
+            serial::write_str(" sondeos=");
+            serial::write_usize(sondeos as usize);
+            serial::write_str(if fin { " fin\n" } else { " SIN FIN\n" });
+        }
         if !fin || st_bm & 0x02 != 0 || st & (status::ERR | status::DF | status::DRQ) != 0 {
             if !fin { c.volcar_estado_timeout(); }
             dma_desactivar(if !fin { "plazo agotado" } else if st_bm & 0x02 != 0 { "error del bus maestro" } else { "error del disco" });

@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""Perfil de Portix bajo KVM: por qué una carga es lenta.
+
+Arranca ``portix.img`` (KVM si el anfitrión lo ofrece; si no, TCG) y ejecuta
+unas cargas cortas por la consola serie. Para cada carga mide:
+
+* el tiempo real;
+* los accesos a dispositivos (``memory_region_ops_read/write`` de QEMU),
+  agrupados por dispositivo y registro: con KVM cada uno de ellos es una
+  salida de la máquina virtual, que es lo que cuesta;
+* con KVM, las salidas al espacio de usuario de QEMU por motivo
+  (``kvm_run_exit``) y, si se puede leer con sudo, los contadores globales
+  de KVM en ``/sys/kernel/debug/kvm`` (exits, io_exits, halt_exits...).
+
+Sólo observa: no cambia la imagen (``-snapshot``) ni certifica nada. En la CI
+publica cada carga como una anotación (los logs no se leen sin token).
+
+    python3 scripts/perfil_kvm.py                 # todas las cargas
+    python3 scripts/perfil_kvm.py --carga bench   # una sola
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+IMG = RAIZ / "build" / "dist" / "portix.img"
+LOGS = RAIZ / "build" / "logs"
+PROMPT = "root@portix:"
+
+# (nombre, orden en la consola, texto que marca el final, plazo en s). Sin texto
+# de final se teclea además un Intro vacío: la consola lo atiende (y escribe el
+# prompt) sólo cuando la orden ha terminado.
+CARGAS = [
+    ("reposo", None, None, 5),
+    ("help", "help", None, 60),
+    ("ls_bin", "run /usr/bin/ls /usr/bin", None, 120),
+    ("elf_echo", "run echo hola-perfil", None, 120),
+    ("bench", "bench", None, 300),
+    ("test_posix", "run test_posix", "ALL POSIX TESTS COMPLETED", 900),
+]
+KVM_STATS = ["exits", "io_exits", "mmio_exits", "halt_exits", "halt_wakeup",
+             "irq_exits", "irq_window_exits", "insn_emulation", "signal_exits",
+             "request_irq_exits", "hypercalls", "pf_taken", "tlb_flush"]
+MOTIVOS_KVM = {2: "IO", 6: "MMIO", 7: "IRQ_WINDOW", 8: "SHUTDOWN", 9: "FAIL_ENTRY",
+               10: "INTR", 17: "INTERNAL_ERROR", 24: "SYSTEM_EVENT"}
+
+
+def con_kvm() -> bool:
+    return os.environ.get("PORTIX_ACCEL", "auto") != "tcg" and os.access("/dev/kvm", os.R_OK | os.W_OK)
+
+
+def leer_kvm_stats() -> dict[str, int] | None:
+    """Contadores globales de KVM (suma de todas las VM). Requieren root."""
+    base = "/sys/kernel/debug/kvm"
+    try:
+        r = subprocess.run(["sudo", "-n", "sh", "-c",
+                            f"cd {base} && for f in {' '.join(KVM_STATS)}; do [ -f $f ] && echo $f $(cat $f); done"],
+                           capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    d = {}
+    for l in r.stdout.splitlines():
+        p = l.split()
+        if len(p) == 2 and p[1].isdigit():
+            d[p[0]] = int(p[1])
+    return d or None
+
+
+class Vm:
+    def __init__(self, traza: Path, hmp: Path):
+        acel = ["-accel", "kvm", "-cpu", "host"] if con_kvm() else ["-accel", "tcg", "-cpu", "max"]
+        self.cmd = ["qemu-system-x86_64", *acel, "-m", "512M", "-smp", "2",
+                    "-drive", f"format=raw,file={IMG},if=ide,index=0,media=disk", "-snapshot",
+                    "-netdev", "user,id=u1", "-device", "e1000,netdev=u1",
+                    "-display", "none", "-vga", "std", "-serial", "stdio",
+                    "-monitor", f"unix:{hmp},server,nowait", "-D", str(traza)]
+        self.log = bytearray()
+        self.lock = threading.Lock()
+        self.hmp_path = hmp
+        self.proc = subprocess.Popen(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT, bufsize=0)
+        threading.Thread(target=self._leer, daemon=True).start()
+
+    def _leer(self):
+        while True:
+            b = self.proc.stdout.read(4096)
+            if not b:
+                return
+            with self.lock:
+                self.log += b
+
+    def texto(self, desde=0) -> str:
+        with self.lock:
+            return self.log[desde:].decode(errors="replace")
+
+    def largo(self) -> int:
+        with self.lock:
+            return len(self.log)
+
+    def esperar(self, patron: str, desde: int, plazo: float) -> bool:
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < plazo:
+            if patron in self.texto(desde):
+                return True
+            if self.proc.poll() is not None:
+                return False
+            time.sleep(0.05)
+        return False
+
+    def esperar_n(self, patron: str, n: int, desde: int, plazo: float) -> bool:
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < plazo:
+            if self.texto(desde).count(patron) >= n:
+                return True
+            if self.proc.poll() is not None:
+                return False
+            time.sleep(0.02)
+        return False
+
+    def teclear(self, orden: str):
+        for c in orden + "\r":
+            self.proc.stdin.write(c.encode())
+            self.proc.stdin.flush()
+            time.sleep(0.003)
+
+    def hmp(self, orden: str):
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(5)
+        s.connect(str(self.hmp_path))
+        time.sleep(0.1)
+        s.sendall(orden.encode() + b"\n")
+        time.sleep(0.2)
+        s.close()
+
+    def trazar(self, activa: bool):
+        estado = "on" if activa else "off"
+        eventos = ["memory_region_ops_read", "memory_region_ops_write"]
+        if con_kvm():
+            eventos.append("kvm_run_exit")
+        for ev in eventos:
+            self.hmp(f"trace-event {ev} {estado}")
+
+    def cerrar(self):
+        if self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+
+
+RE_MR = re.compile(r"memory_region_ops_(read|write) .*?addr (0x[0-9a-f]+) .*?size (\d+) name '([^']*)'")
+RE_EXIT = re.compile(r"kvm_run_exit cpu_index (\d+), reason (\d+)")
+
+
+def analizar(traza: Path, desde: int) -> tuple[collections.Counter, collections.Counter, collections.Counter, int]:
+    por_disp = collections.Counter()
+    por_reg = collections.Counter()
+    salidas = collections.Counter()
+    n = 0
+    with open(traza, "rb") as f:
+        f.seek(desde)
+        for linea in f:
+            l = linea.decode(errors="replace")
+            m = RE_MR.search(l)
+            if m:
+                n += 1
+                op, addr, _size, nombre = m.groups()
+                por_disp[nombre] += 1
+                por_reg[f"{nombre}+{addr} {op[0]}"] += 1
+                continue
+            m = RE_EXIT.search(l)
+            if m:
+                salidas[MOTIVOS_KVM.get(int(m.group(2)), m.group(2))] += 1
+    return por_disp, por_reg, salidas, n
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--carga", action="append", choices=[c[0] for c in CARGAS])
+    a = ap.parse_args()
+    if not IMG.exists() or not shutil.which("qemu-system-x86_64"):
+        print(f"[PERFIL] falta {IMG} o qemu-system-x86_64", file=sys.stderr)
+        return 2
+    LOGS.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="perfil-"))
+    traza, hmp = tmp / "traza.log", tmp / "hmp.sock"
+    acel = "kvm" if con_kvm() else "tcg"
+    print(f"[PERFIL] acelerador {acel}", flush=True)
+    vm = Vm(traza, hmp)
+    informe = []
+    ci = bool(os.environ.get("GITHUB_ACTIONS"))
+    try:
+        t0 = time.monotonic()
+        if not vm.esperar("init process PID=1 registered", 0, 120 if acel == "kvm" else 400):
+            print("[PERFIL] no llegó a PID 1", flush=True)
+            print(vm.texto()[-2000:])
+            return 1
+        time.sleep(2)
+        for _ in range(5):  # el prompt sólo sale por el serie tras una orden
+            ini = vm.largo()
+            vm.teclear("")
+            if vm.esperar(PROMPT, ini, 10):
+                break
+        else:
+            print("[PERFIL] la consola no contesta", flush=True)
+            print(vm.texto()[-2000:])
+            return 1
+        print(f"[PERFIL] prompt en {time.monotonic() - t0:.1f} s", flush=True)
+        time.sleep(3)
+        for nombre, orden, fin, plazo in CARGAS:
+            if a.carga and nombre not in a.carga:
+                continue
+            tam = traza.stat().st_size if traza.exists() else 0
+            k0 = leer_kvm_stats() if acel == "kvm" else None
+            vm.trazar(True)
+            ini = vm.largo()
+            t = time.monotonic()
+            if orden is None:
+                time.sleep(plazo)
+                ok = True
+            else:
+                vm.teclear(orden)
+                if fin is None:
+                    vm.teclear("")
+                    ok = vm.esperar_n(PROMPT, 2, ini, plazo)
+                else:
+                    ok = vm.esperar(orden, ini, 10) and vm.esperar(fin, ini + len(orden) + 2, plazo)
+            dur = time.monotonic() - t
+            vm.trazar(False)
+            k1 = leer_kvm_stats() if acel == "kvm" else None
+            time.sleep(0.5)
+            por_disp, por_reg, salidas, n = analizar(traza, tam)
+            lineas = [f"{nombre}: {dur:.1f} s ({'ok' if ok else 'SIN TERMINAR'}), {n} accesos a dispositivos "
+                      f"({n / dur if dur else 0:.0f}/s), acelerador {acel}"]
+            if salidas:
+                lineas.append("salidas a QEMU: " + ", ".join(f"{k}={v}" for k, v in salidas.most_common()))
+            if k0 and k1:
+                dif = {s: k1.get(s, 0) - k0.get(s, 0) for s in KVM_STATS if s in k1}
+                lineas.append("KVM: " + ", ".join(f"{s}={v}" for s, v in dif.items() if v))
+            lineas.append("dispositivos: " + ", ".join(f"{k}={v}" for k, v in por_disp.most_common(8)))
+            lineas.append("registros: " + ", ".join(f"{k}={v}" for k, v in por_reg.most_common(10)))
+            if nombre == "bench":
+                m = re.findall(r"[^\n]*(?:KiB/s|MiB/s)[^\n]*", vm.texto(ini))
+                if m:
+                    lineas.append("bench: " + " | ".join(x.strip()[:90] for x in m[:4]))
+            informe.append(lineas)
+            print("\n  ".join(lineas), flush=True)
+            if ci:
+                msg = "%0A".join(x.replace("%", "%25") for x in lineas)
+                print(f"::notice title=perfil {acel} {nombre}::{msg[:3500]}", flush=True)
+    finally:
+        vm.cerrar()
+        (LOGS / "perfil_serie.log").write_text(vm.texto(), errors="replace")
+        shutil.rmtree(tmp, ignore_errors=True)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(f"\n## Perfil ({acel})\n\n```\n" + "\n\n".join("\n".join(l) for l in informe) + "\n```\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

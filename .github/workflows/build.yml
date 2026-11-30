@@ -120,6 +120,14 @@ jobs:
       - name: Arranque real en QEMU (img e iso, BIOS y UEFI, hasta PID 1)
         run: python3 scripts/ci_arranque.py
 
+      # [2.1.1] Perfil con KVM: tiempo y salidas de la VM (accesos a puertos y
+      # MMIO por dispositivo) de unas cargas cortas. Sólo informa, no falla: es
+      # lo que permitió ver que la consola ociosa sondeaba la UART sin parar.
+      - name: Perfil con KVM (salidas de la VM por carga)
+        continue-on-error: true
+        timeout-minutes: 20
+        run: timeout 900 python3 -u scripts/perfil_kvm.py
+
       - name: Red con las tres tarjetas (e1000, PCnet de VirtualBox, virtio-net)
         timeout-minutes: 20
         run: python3 scripts/prueba_red.py

@@ -160,7 +160,11 @@ class PortixHeadlessRunner:
             def __setitem__(self, k, v):
                 if not _runner._seccion_activa():
                     _runner.omitidas += 1; return
+                # [2.1.1] sección en la que se registró cada comprobación (para
+                # build/resultados.json y el reparto de la suite en trozos)
+                _runner.seccion_de.setdefault(k, _runner.seccion_actual)
                 super().__setitem__(k, v)
+        self.seccion_de = {}
         self.results = _Resultados()
         self.httpd = None
         self.http_thread = None
@@ -8777,6 +8781,23 @@ class PortixHeadlessRunner:
         with open("build/failed_tests.txt", "w") as f:
             for item in failed_list:
                 f.write(item + "\n")
+        # [2.1.1] Resultado legible por máquina: comprobación -> PASS/FAIL y su
+        # sección. Es lo que juntará el job final cuando la completa vaya en trozos.
+        try:
+            import json as _json
+            _secc = lambda k: re.sub(r"\x1b\[[0-9;]*m", "", self.seccion_de.get(k, "")).strip().removeprefix("[*] Validating ").rstrip(":")
+            with open("build/resultados.json", "w", encoding="utf-8") as f:
+                _json.dump({
+                    "modo": "rapida" if self.rapida else ("solo" if self.solo else "completa"),
+                    "solo": self.solo or [],
+                    "total": len(self.results),
+                    "pasan": sum(1 for v in self.results.values() if v),
+                    "omitidas": self.omitidas,
+                    "pendientes": len(getattr(self, "pendientes", [])),
+                    "comprobaciones": [{"nombre": k, "ok": bool(v), "seccion": _secc(k)} for k, v in self.results.items()],
+                }, f, ensure_ascii=False, indent=0)
+        except Exception as exc:
+            print(f"[resultados.json] no se pudo escribir: {exc}")
 
         # Summary Table
         print(f"\n{BOLD}{CYAN}======================================================================{RESET}")

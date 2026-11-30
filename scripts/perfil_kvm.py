@@ -33,6 +33,9 @@ import threading
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ntp_suite  # noqa: E402  [2.1.1] NTP real para TEST 2754/2755 de test_posix
+
 RAIZ = Path(__file__).resolve().parent.parent
 IMG = RAIZ / "build" / "dist" / "portix.img"
 LOGS = RAIZ / "build" / "logs"
@@ -79,6 +82,7 @@ def leer_kvm_stats() -> dict[str, int] | None:
 
 class Vm:
     def __init__(self, traza: Path, hmp: Path):
+        ntp_suite.iniciar()
         acel = ["-accel", "kvm", "-cpu", "host"] if con_kvm() else ["-accel", "tcg", "-cpu", "max"]
         self.cmd = ["qemu-system-x86_64", *acel, "-m", "512M", "-smp", "2",
                     "-drive", f"format=raw,file={IMG},if=ide,index=0,media=disk", "-snapshot",

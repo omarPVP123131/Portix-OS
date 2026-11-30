@@ -34,6 +34,7 @@ if __package__:
                                  crear_disco_patron, dentro_de_dist)
     from .verificaciones_t029 import ejecutar_busybox, registrar_paquete_busybox
     from .qmp_seguro import consultar_qmp
+    from . import ntp_suite
 else:
     from verificaciones_b203 import (verificar_libstdcpp, paginas_desde_fichero,
                                      verificar_delta, verificar_mapeos_java)
@@ -41,6 +42,7 @@ else:
                                crear_disco_patron, dentro_de_dist)
     from verificaciones_t029 import ejecutar_busybox, registrar_paquete_busybox
     from qmp_seguro import consultar_qmp
+    import ntp_suite
 
 RESET = "\033[0m"
 BOLD = "\033[1m"
@@ -601,6 +603,7 @@ class PortixHeadlessRunner:
         return self.qmp("qom-set", {"path": "/objects/retenedor", "property": "status", "value": "on" if activo else "off"})
 
     def start_qemu(self, qemu_args=()):
+        ntp_suite.iniciar()  # [2.1.1] NTP real para TEST 2754/2755 (antes del arranque)
         # Argumentos adicionales de diagnóstico del anfitrión (p. ej. trazas
         # del controlador); la suite normal no cambia sus opciones de QEMU.
         self.qmp_path = f"/tmp/portix-qmp-{os.getpid()}.sock"
@@ -3499,6 +3502,7 @@ class PortixHeadlessRunner:
         posix_finished, posix_log = self.wait_for_pattern("ALL POSIX TESTS COMPLETED SUCCESSFULLY", start_idx=idx_posix, timeout=float(os.environ.get("PORTIX_POSIX_TIMEOUT", "420")))
         with open("build/posix_log.txt", "w") as f:
             f.write(posix_log)
+        print(f"  [NTP] servidor de la suite (10.0.2.2:{ntp_suite.PUERTO}): {ntp_suite.consultas()} consultas atendidas")
 
         # [CICLO 50 / Fase B.4] Tras toda la suite POSIX (miles de fork/exec/mmap) ningun
         # marco de usuario ha tenido que salir del monticulo: el asignador fisico los sirvio todos.

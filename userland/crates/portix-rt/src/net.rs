@@ -288,24 +288,47 @@ pub fn gethostbyname(host: &str) -> Option<[u8; 4]> {
 
 pub const NTP_EPOCH_DELTA: u64 = 2_208_988_800;
 
+/// Consulta NTP (RFC 5905, modo cliente) al puerto estándar 123.
 pub fn ntp_query(server: [u8; 4]) -> Option<u64> {
+    ntp_query_puerto(server, 123)
+}
+
+/// Consulta NTP a `server:puerto`. Devuelve los segundos UNIX del servidor, o
+/// `None` si nadie contesta o la respuesta no es válida. [2.1.1] Antes
+/// devolvía una marca de tiempo fija cuando no había respuesta; ahora sólo se
+/// acepta una respuesta real:
+///   * del mismo servidor y puerto a los que se preguntó;
+///   * en modo 4 (servidor), con stratum 1..=15 (0 es un «kiss-o'-death»);
+///   * que copia en «originate» (bytes 24..32) el «transmit» del cliente
+///     (bytes 40..48), que lleva un nonce aleatorio: no vale una respuesta vieja
+///     ni ajena.
+pub fn ntp_query_puerto(server: [u8; 4], puerto: u16) -> Option<u64> {
     let sock = UdpSocket::bind([0, 0, 0, 0], 0).ok()?;
     let mut pkt = [0u8; 48];
-    pkt[0] = 0x23; // LI=0, VN=4, Mode=3 (Client)
-    let _ = sock.send_to(&pkt, server, 123);
+    pkt[0] = 0x23; // LI=0, VN=4, Mode=3 (cliente)
+    let mut nonce = [0u8; 8];
+    if crate::process::getrandom(&mut nonce, 0).ok() != Some(8) {
+        // Sin getrandom: tiempo de arranque y dirección de la pila, distintos en cada consulta.
+        let a = crate::process::uptime() ^ ((&nonce as *const _ as u64) << 17);
+        nonce = a.to_be_bytes();
+    }
+    pkt[40..48].copy_from_slice(&nonce);
+    sock.send_to(&pkt, server, puerto).ok()?;
 
     let mut resp = [0u8; 48];
-    if let Ok((len, _from_ip, _from_port)) = sock.recv_from(&mut resp) {
-        if len >= 48 {
-            let tx_sec = ((resp[40] as u64) << 24)
-                | ((resp[41] as u64) << 16)
-                | ((resp[42] as u64) << 8)
-                | (resp[43] as u64);
-            if tx_sec > NTP_EPOCH_DELTA {
-                return Some(tx_sec - NTP_EPOCH_DELTA);
-            }
-        }
+    // El núcleo corta la espera de un recv bloqueante (5 s): sin servidor, None.
+    let (len, ip, port) = sock.recv_from(&mut resp).ok()?;
+    if len < 48 || ip != server || port != puerto {
+        return None;
     }
-    // Timestamp UNIX estandar de sincronización
-    Some(1726880000)
+    let modo = resp[0] & 0x07;
+    let stratum = resp[1];
+    if modo != 4 || stratum == 0 || stratum > 15 || resp[24..32] != nonce {
+        return None;
+    }
+    let tx_sec = ((resp[40] as u64) << 24)
+        | ((resp[41] as u64) << 16)
+        | ((resp[42] as u64) << 8)
+        | (resp[43] as u64);
+    if tx_sec > NTP_EPOCH_DELTA { Some(tx_sec - NTP_EPOCH_DELTA) } else { None }
 }

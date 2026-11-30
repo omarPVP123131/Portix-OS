@@ -86,7 +86,7 @@ cargo +nightly build --release -p mi_aplicacion   # usa .cargo/config.toml (buil
 | `portix_rt::fs` | `open`, `read`, `write`, `stat`, `fstat`, `mkdir`, `rmdir`, `unlink`, `chdir`, `getcwd`, `pipe`, `dup`, `fcntl`, `truncate` |
 | `portix_rt::process` | `fork`, `waitpid` (+ `wifexited`/`wexitstatus`…), `exit`, `getpid`, `getppid`, `uname`, `sleep`, `uptime` |
 | `portix_rt::env` | `getenv`, `environ` |
-| `portix_rt::net` | sockets TCP/UDP, `parse_ipv4`/`parse_ipv6`, `gethostbyname`, `ntp_query`, `setsockopt` |
+| `portix_rt::net` | sockets TCP/UDP, `parse_ipv4`/`parse_ipv6`, `gethostbyname`, `ntp_query`/`ntp_query_puerto` (`None` si no hay respuesta NTP válida), `setsockopt` |
 | `portix_rt::tls`, `portix_rt::tls13` | SHA-256, HMAC, HKDF, ChaCha20; cliente TLS 1.3 con X25519, P-256, Ed25519 y validación X.509 (lo usa `curl`) |
 | `portix_rt::ipc` | mensajes del núcleo entre procesos: `send_message`, `recv_message`, `try_recv_message` (`KernelMessage` de 40 bytes) |
 | `portix_rt::gfx` | utilidades de framebuffer, `get_mouse`, `poll_key` |

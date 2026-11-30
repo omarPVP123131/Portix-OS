@@ -36008,19 +36008,25 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // [2.1.1] Una sola consulta NTP para 2754 y 2755 (cada una espera hasta 5 s).
-    let ntp_consulta = portix_rt::net::ntp_query([10, 0, 2, 2]);
+    // [2.1.1] Una sola consulta NTP para 2754 y 2755, a un servidor REAL: el
+    // runner de la suite atiende NTP en el anfitrión (127.0.0.1:10123, que la red
+    // de usuario de QEMU publica como 10.0.2.2:10123; el 123 exige root en el
+    // anfitrión). Antes ntp_query devolvía una marca fija si nadie contestaba.
+    let ntp_consulta = portix_rt::net::ntp_query_puerto([10, 0, 2, 2], 10123);
     // 2754. Kernel Clock Synchronization via NTP
     {
-        let ntp_ts = ntp_consulta;
-        if let Some(ts) = ntp_ts {
-            if ts > 1700000000 {
-                println!("[TEST 2754] kernel clock synchronization via ntp verified (timestamp={}s)", ts);
+        let mut reloj = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
+        let local = if portix_rt::clock_gettime(0, &mut reloj).is_ok() { reloj.tv_sec } else { -1 };
+        if let Some(ts) = ntp_consulta {
+            // La hora del servidor y la del reloj de Portix (RTC) deben coincidir.
+            let diferencia = (ts as i64 - local).abs();
+            if ts > 1700000000 && local > 0 && diferencia <= 300 {
+                println!("[TEST 2754] kernel clock synchronization via ntp verified (timestamp={}s, reloj local={}s, diferencia={}s)", ts, local, diferencia);
             } else {
-                println!("[TEST 2754] invalid ntp timestamp: {}", ts);
+                println!("[TEST 2754] ntp timestamp does not match the kernel clock: ntp={} local={}", ts, local);
             }
         } else {
-            println!("[TEST 2754] ntp query returned none");
+            println!("[TEST 2754] ntp query returned none (sin respuesta NTP valida de 10.0.2.2:10123)");
         }
     }
 

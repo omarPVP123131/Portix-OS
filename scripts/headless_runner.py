@@ -141,6 +141,9 @@ class PortixHeadlessRunner:
         self.idx_paquetes = len([l for l in _idx.decode("utf-8", "replace").splitlines() if l.strip()])
         self._tramos = []   # (offset en self.log, etiqueta) por comprobación
         self.log_lock = threading.Lock()
+        # [2.1.1] El lector avisa al llegar datos: las esperas despiertan al
+        # instante en vez de sondear cada 0,05 s (~0,1 s por orden de la suite).
+        self.log_cond = threading.Condition(self.log_lock)
         # [T-024] Latido del lector para distinguir pipe sin datos de lector
         # bloqueado. Son diagnósticos, no alteran ningún plazo ni veredicto.
         self._reader_lecturas = 0
@@ -482,6 +485,7 @@ class PortixHeadlessRunner:
                 self._reader_bytes += len(data)
                 self._reader_ultima = time.monotonic()
                 self.log += text
+                self.log_cond.notify_all()
             if self.verbose:
                 sys.stdout.write(text)
                 sys.stdout.flush()
@@ -855,15 +859,21 @@ class PortixHeadlessRunner:
         if not self._seccion_activa():
             return False, ""  # [--solo] seccion omitida: no se espera nada
         deadline = time.monotonic() + timeout
+        visto = -1
         while time.monotonic() < deadline:
             with self.log_lock:
-                tail = self.log[start_idx:]
-                limpio = self._sin_eco(tail, ignorar_eco)
-                if (re.search(pattern, limpio) if regex else pattern in limpio):
-                    return True, tail
-            if self.proc.poll() is not None:
-                break
-            time.sleep(0.05)
+                # Sólo se vuelve a buscar si llegó salida nueva (el registro
+                # puede medir megabytes y _sin_eco lo recorre entero).
+                if len(self.log) != visto:
+                    visto = len(self.log)
+                    tail = self.log[start_idx:]
+                    limpio = self._sin_eco(tail, ignorar_eco)
+                    if (re.search(pattern, limpio) if regex else pattern in limpio):
+                        return True, tail
+                if self.proc.poll() is not None:
+                    break
+                # Despierta con datos nuevos (notify del lector) o a los 0,05 s.
+                self.log_cond.wait(max(0.0, min(0.05, deadline - time.monotonic())))
         with self.log_lock:
             return False, self.log[start_idx:]
 

@@ -83,10 +83,18 @@ jobs:
 
       - name: Dependencias del sistema
         run: |
-          sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            nasm qemu-system-x86 qemu-utils xorriso mtools e2fsprogs ovmf \
-            openssl binutils gpgv zstd xz-utils python3-venv
+          # Un mirror de Ubuntu a medio sincronizar tumbó un run (exit 100 de
+          # apt-get el 30-11-2026): reintentos de apt y tres vueltas completas.
+          paquetes="nasm qemu-system-x86 qemu-utils xorriso mtools e2fsprogs ovmf openssl binutils gpgv zstd xz-utils python3-venv"
+          for intento in 1 2 3; do
+            if sudo apt-get -o Acquire::Retries=3 update -qq &&
+               sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends $paquetes; then
+              exit 0
+            fi
+            echo "::warning title=apt::intento $intento fallido; reintentando en 20 s"
+            sleep 20
+          done
+          exit 1
 
       - name: Rust nightly (rust-src)
         run: |

@@ -14,6 +14,11 @@
  *  T018-5  segunda WAKE_OP con la misma condicion sobre B (ahora 1): la
  *          comparacion no se cumple y solo despierta a los de A (4).
  *  T018-6  pthread_cond_broadcast con 8 esperadores: los 8 salen.
+ *  T018-7  traspaso DETERMINISTA: main tiene un mutex PI, otro hilo se bloquea
+ *          en FUTEX_LOCK_PI (bit FUTEX_WAITERS en la palabra) y main lo suelta:
+ *          al volver de unlock la palabra ya lleva el tid del esperador (el
+ *          nucleo traspaso la propiedad; sin traspaso valdria 0). T018-1 no lo
+ *          garantiza: si los 8 hilos no llegan a coincidir no hay traspaso.
  *
  * Compilado con el gcc del ANFITRION: gcc -O1 -static -pthread (glibc sin modificar).
  */
@@ -60,6 +65,19 @@ static void *hilo_busy(void *a) {
     struct timespec ts = { 0, 200 * 1000 * 1000 };
     nanosleep(&ts, NULL);
     pthread_mutex_unlock(&m_busy);
+    return NULL;
+}
+
+/* ---------- T018-7: traspaso determinista ---------- */
+static pthread_mutex_t m_tras;
+static volatile int tid_esperador = 0, tras_adquirido = 0;
+static void *hilo_tras(void *a) {
+    (void)a;
+    tid_esperador = (int)syscall(SYS_gettid);
+    __sync_synchronize();
+    pthread_mutex_lock(&m_tras);           /* main lo tiene: FUTEX_LOCK_PI bloquea */
+    tras_adquirido = 1;
+    pthread_mutex_unlock(&m_tras);
     return NULL;
 }
 
@@ -161,6 +179,25 @@ int main(void) {
     pthread_mutex_lock(&mc); cond_listo = 1; pthread_cond_broadcast(&cv); pthread_mutex_unlock(&mc);
     for (int i = 0; i < 8; i++) pthread_join(hc[i], NULL);
     OK(cond_salidos == 8, 6, "pthread_cond_broadcast despierta a los 8 (%d)", cond_salidos);
+
+    /* 7 */
+    pthread_mutex_init(&m_tras, &at);
+    pthread_mutex_lock(&m_tras);
+    pthread_t ht;
+    pthread_create(&ht, NULL, hilo_tras, NULL);
+    int bit_visto = 0;
+    for (int i = 0; i < 500 && !bit_visto; i++) {   /* hasta 5 s */
+        if (__atomic_load_n(&m_tras.__data.__lock, __ATOMIC_SEQ_CST) & FUTEX_WAITERS) bit_visto = 1;
+        else { struct timespec t1 = { 0, 10 * 1000 * 1000 }; nanosleep(&t1, NULL); }
+    }
+    /* el bit se pone antes de encolarse en el nucleo: margen para que duerma */
+    struct timespec t2 = { 0, 300 * 1000 * 1000 }; nanosleep(&t2, NULL);
+    pthread_mutex_unlock(&m_tras);
+    int palabra = __atomic_load_n(&m_tras.__data.__lock, __ATOMIC_SEQ_CST);
+    pthread_join(ht, NULL);
+    OK(bit_visto && (palabra & FUTEX_TID_MASK) == tid_esperador && tras_adquirido, 7,
+       "traspaso en UNLOCK_PI: FUTEX_WAITERS=%d, palabra tras unlock=0x%x, tid esperador=%d",
+       bit_visto, palabra, tid_esperador);
 
     if (fallos == 0) printf("[T018-PASS] FUTEX_WAKE_OP y mutex PI (LOCK/UNLOCK/TRYLOCK_PI con traspaso) correctos\n");
     else printf("[T018-FAIL] %d comprobaciones fallidas\n", fallos);

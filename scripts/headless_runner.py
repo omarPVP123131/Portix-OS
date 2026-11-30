@@ -3155,7 +3155,7 @@ class PortixHeadlessRunner:
         idx_t018 = self.get_log_len()
         self.execute_and_verify("run curl -o /usr/local/t018 http://10.0.2.2:8000/t018_futex_pi", "guardado exitosamente en '/usr/local/t018'", "T-018: binario de la sonda descargado al ext2", timeout=60.0)
         _t0_t018 = time.monotonic()
-        self.execute_and_verify("run /usr/local/t018", "[T018-PASS] FUTEX_WAKE_OP y mutex PI (LOCK/UNLOCK/TRYLOCK_PI con traspaso) correctos", "T-018: las 6 comprobaciones pasan (el programa lo decide, no la suite)", timeout=180.0)
+        self.execute_and_verify("run /usr/local/t018", "[T018-PASS] FUTEX_WAKE_OP y mutex PI (LOCK/UNLOCK/TRYLOCK_PI con traspaso) correctos", "T-018: las 7 comprobaciones pasan, traspaso determinista incluido (el programa lo decide, no la suite)", timeout=180.0)
         print(f"    [T-018] medido: t018 completo = {time.monotonic() - _t0_t018:.1f} s de pared")
         self.check_pattern("T018-1: ok (8 hilos x 5000 con mutex PI: contador=40000)", "T-018: 40000 secciones criticas bajo mutex PRIO_INHERIT con contencion", start_idx=idx_t018, timeout=2.0)
         self.check_pattern("[FUTEX] UNLOCK_PI traspaso tid=", "T-018: el nucleo traspasa la propiedad del mutex PI a un esperador real", start_idx=idx_t018, timeout=2.0)

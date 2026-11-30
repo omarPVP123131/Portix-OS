@@ -1500,7 +1500,11 @@ class PortixHeadlessRunner:
         else:
             print(f"  {RED}✗{RESET} {label:42} [FAIL]")
             with self.log_lock:
-                print(f"    [DEBUG FAIL LOG]: {repr(self.log[start_idx:][-1500:])}")
+                tramo = self.log[start_idx:]
+                print(f"    [DEBUG FAIL LOG]: {repr(tramo[-1500:])}")
+                parecidas = _lineas_parecidas(pattern, tramo, regex)
+            if parecidas:
+                print(f"    [DEBUG PARECIDO]: {' ⏎ '.join(parecidas)}")
         self.results[label] = found
         return found
 
@@ -1806,7 +1810,9 @@ class PortixHeadlessRunner:
         # Phase 2: Terminal Built-in Commands Validation
         print("\n[*] Validating Terminal Built-in Commands:")
         self.execute_and_verify("uname", "PORTIX 2.1.0 x86_64", "Terminal 'uname' Command")
-        self.execute_and_verify("cpu", "QEMU Virtual CPU", "Terminal 'cpu' Command")
+        # [2.1.1] Con KVM (-cpu host) el invitado ve la marca del procesador del
+        # anfitrión, no "QEMU Virtual CPU": se exige la que toca en cada caso.
+        self.execute_and_verify("cpu", f"Modelo     : {_marca_cpu_esperada()}", "Terminal 'cpu' Command")
         self.execute_and_verify("mem", "MEMORIA RAM", "Terminal 'mem' Command")
         self.execute_and_verify("disks", "QEMU HARDDISK", "Terminal 'disks' Command")
         self.execute_and_verify("uptime", "Ticks:", "Terminal 'uptime' Command")
@@ -8875,6 +8881,33 @@ def ejecutar_con_limpieza(runner):
         except Exception as exc:
             print(f"[ERROR] Falló el cierre tras la interrupción: {exc}")
         raise
+
+
+def _lineas_parecidas(patron, texto, regex=False, maximo=3):
+    """[2.1.1] Diagnóstico de un check_pattern fallido: líneas del tramo que
+    empiezan como el patrón esperado (su primer trozo literal, hasta el primer
+    número). Distingue "no salió" de "salió distinto o partido" (p. ej. dos CPU
+    escribiendo a la vez en el serie con KVM). Sólo informa."""
+    base = re.split(r"[\\(\[.*+?{|^$]", patron)[0] if regex else patron
+    base = re.split(r"\d", base)[0].strip()
+    if len(base) < 6:
+        return []
+    vistas = [l.strip()[:300] for l in texto.splitlines() if base in l]
+    return vistas[-maximo:]
+
+
+def _marca_cpu_esperada():
+    """[2.1.1] Lo que la orden `cpu` de Portix debe leer del CPUID: con TCG la
+    CPU de QEMU; con KVM (-cpu host) la del anfitrión (/proc/cpuinfo), de la que
+    se exigen los primeros 20 caracteres (Portix recorta la marca a 36)."""
+    if _aceleracion():
+        try:
+            for l in open("/proc/cpuinfo", encoding="utf-8", errors="replace"):
+                if l.startswith("model name"):
+                    return " ".join(l.split(":", 1)[1].split())[:20]
+        except OSError:
+            pass
+    return "QEMU Virtual CPU"
 
 
 def _aceleracion():

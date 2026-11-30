@@ -40,17 +40,18 @@ for i, l in enumerate(lineas):
     if not m or m.group(1) in vistos:
         continue
     vistos.add(m.group(1))
-    ctx = ""
-    for s in lineas[i + 1:i + 12]:
+    ctx = parecido = ""
+    for s in lineas[i + 1:i + 14]:
         if re.match(r"\s*[✓✗] ", s):
-            break  # siguiente comprobación: ésta no dejó contexto
+            break  # siguiente comprobación
         for marca in ("[DEBUG FAIL LOG]:", "--> ACTUAL LOG:"):
-            if marca in s:
+            if marca in s and not ctx:
                 ctx = s.split(marca, 1)[-1].strip()
-                break
-        if ctx:
-            break
-    ctx = ctx.replace("\\r", "").replace("\\n", " ⏎ ")[-700:]
+        if "[DEBUG PARECIDO]:" in s:
+            parecido = s.split("[DEBUG PARECIDO]:", 1)[-1].strip()[:500]
+    ctx = ctx.replace("\\r", "").replace("\\n", " ⏎ ")[-(700 - len(parecido)):]
+    if parecido:
+        ctx = f"parecido: {parecido}%0Avisto: {ctx}"
     msg = f"{m.group(1).strip()[:200]}%0A{ctx}".replace("\r", "")
     print(f"::error title=suite (fallo)::{msg}")
 PY

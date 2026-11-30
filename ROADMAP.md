@@ -30,6 +30,9 @@ El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_A
 - **Escritorio simple y real** ([`docs/ESCRITORIO.md`](docs/ESCRITORIO.md)): seis iconos claros, una sola terminal (bash), Monitor con datos reales, Ayuda en lugar del Asistente; lo decorativo se retira y queda apuntado.
 - Prueba en VirtualBox de `portix.vdi`.
 - ✅ *(hecho, sin publicar)* Certificación sin frenar el desarrollo: suite rápida en cada push (~5 min de suite) y completa (3860) en tag, a mano, cada noche o con `[suite completa]` en el commit; la release sigue exigiendo la completa.
+- ✅ *(hecho, sin publicar)* Suite completa en 4 trozos paralelos (`--trozo`), cada uno con su VM y KVM; el job `certificacion` exige que su unión dé las 3860 comprobaciones distintas sin fallos (medido en local: ~5 min por trozo frente a 16 min en serie).
+- ✅ *(hecho, sin publicar)* La raíz ext2 es de root (antes, del usuario que construía la imagen: en local la cuenta `user` era dueña de `/etc/passwd` y `/bin`); `/tmp` y `/var/tmp` 1777, `/root` 0700.
+- **Fallos que sólo salen con KVM** (65 en la completa del 30-11): hilos de T-005, `ls -la` de T-004c, RFC 7323 y la orden `cpu`. Bloquean la certificación de la 2.1.1.
 
 ### v2.2.0 — Dos ABI, un solo sistema
 

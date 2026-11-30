@@ -10,8 +10,10 @@
 #     gh attestation verify portix.iso --repo omarPVP123131/Portix-OS
 #
 # Suite: en cada push a master y PR, la RÁPIDA (minutos, no certifica); con un
-# tag v*, a mano y cada noche, la COMPLETA (3860 comprobaciones; sin ella no
-# hay release). Un push nuevo cancela el run anterior de master.
+# tag v*, a mano, cada noche o con «[suite completa]» en el commit, la COMPLETA
+# repartida en 4 trozos paralelos (job `suite`, cada uno con su VM y KVM) que el
+# job `certificacion` junta: 3860 comprobaciones distintas y 0 fallos, o no hay
+# release. Un push nuevo cancela el run anterior de master.
 #
 # Con un tag v* se crea (o actualiza) el GitHub Release con notas generadas y
 # se adjuntan todos esos ficheros. En una ejecución manual se construye SIEMPRE
@@ -55,6 +57,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master') }}
 
 env:
+  # Suite completa (en trozos): tag, manual, nocturna o «[suite completa]».
+  COMPLETA: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[suite completa]')) }}
   CARGO_TERM_COLOR: always
   PORTIX_JOBS: "4"
   # La CI nunca publica una imagen sin bash ni con un índice de Debian sin firma válida.
@@ -76,56 +80,8 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Liberar disco (las imágenes crudas ocupan ~2 GB cada una)
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-          df -h /
-
-      - name: Dependencias del sistema
-        run: |
-          # Un mirror de Ubuntu a medio sincronizar tumbó un run (exit 100 de
-          # apt-get el 30-11-2026): reintentos de apt y tres vueltas completas.
-          paquetes="nasm qemu-system-x86 qemu-utils xorriso mtools e2fsprogs ovmf openssl binutils gpgv zstd xz-utils python3-venv"
-          for intento in 1 2 3; do
-            if sudo apt-get -o Acquire::Retries=3 update -qq &&
-               sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends $paquetes; then
-              exit 0
-            fi
-            echo "::warning title=apt::intento $intento fallido; reintentando en 20 s"
-            sleep 20
-          done
-          exit 1
-
-      - name: Rust nightly (rust-src)
-        run: |
-          openssl version
-          python3 --version
-          rustup toolchain install nightly --profile minimal --component rust-src
-          rustc +nightly -V
-          cargo +nightly -V
-
-      - name: Dependencias de Python
-        run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/venv/bin/pip" install -q -r requirements-dev.txt
-
-      - name: Caché de paquetes Debian del sistema base
-        uses: actions/cache@v4
-        with:
-          path: build/cache-base
-          key: debian-base-trixie-${{ hashFiles('scripts/paquetes_base.py') }}
-
-      - name: Construir (kernel, userland, bash/nano y las cuatro imágenes)
-        run: python3 scripts/build.py --no-run
-
-      - name: KVM para QEMU (si el runner lo ofrece)
-        run: |
-          if [ -e /dev/kvm ]; then
-            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-            sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          fi
-          ls -l /dev/kvm || echo "sin KVM: QEMU usará TCG (más lento)"
+      - name: Preparar y construir (dependencias, build.py, KVM)
+        uses: ./.github/actions/preparar
 
       - name: Arranque real en QEMU (img e iso, BIOS y UEFI, hasta PID 1)
         run: python3 scripts/ci_arranque.py
@@ -143,80 +99,27 @@ jobs:
         run: python3 scripts/prueba_red.py
 
       # [2.1.1] Dos niveles para no frenar el desarrollo:
-      #   - push a master y PR: suite RÁPIDA (secciones sin toolchains, POSIX
-      #     incluido). Da el aviso en minutos; no certifica.
-      #   - tag v*, ejecución manual y nocturna: suite COMPLETA (3860). La
-      #     release depende de este job, así que sólo se publica si pasa entera.
-      #   - un push cuyo último commit diga «[suite completa]» también la pide
-      #     (para medirla o comprobar un arreglo sin esperar a la nocturna).
-      - name: Suite (rápida en cada push; completa en tag, manual y nocturna)
-        timeout-minutes: 230
+      #   - push a master y PR: suite RÁPIDA aquí (secciones sin toolchains,
+      #     POSIX incluido). Da el aviso en minutos; no certifica.
+      #   - tag v*, manual, nocturna o «[suite completa]» en el último commit:
+      #     la COMPLETA, en el job `suite` (4 trozos en paralelo) y el job
+      #     `certificacion`, del que depende la release.
+      - name: Suite rápida (cada push y PR; no certifica)
+        if: env.COMPLETA != 'true'
+        timeout-minutes: 45
+        # La rápida va con TCG: es como se certificó la 2.1.0 y no depende de
+        # los fallos que aún tiene Portix con KVM (SMP); la completa usa KVM.
         env:
-          MODO_SUITE: ${{ (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/') && !contains(github.event.head_commit.message, '[suite completa]')) || github.event_name == 'pull_request' }}
-        run: |
-          mkdir -p build/logs
-          # La rápida va con TCG: es como se certificó la 2.1.0 y no depende de los
-          # fallos que aún tiene Portix con KVM (SMP); la completa usa KVM y los destapa.
-          if [ "$MODO_SUITE" = true ]; then modo=rapida; args=--rapida; limite=40m; export PORTIX_ACCEL=tcg
-          else modo=completa; args=; limite=220m; fi
-          echo "::notice title=suite::modo $modo (límite $limite)"
-          set +e
-          # timeout propio por debajo del límite del paso: si GitHub mata el
-          # paso no queda ninguna anotación y no se sabe dónde se paró.
-          timeout --signal=INT --kill-after=60s $limite python3 -u scripts/headless_runner.py $args 2>&1 | tee build/logs/suite.log
-          rc=${PIPESTATUS[0]}
-          [ "$rc" = 124 ] && echo "::notice title=suite::cortada por el timeout de $limite"
-          set -e
-          total=$(grep -a "TOTAL:" build/logs/suite.log | tail -1 | sed 's/\x1b\[[0-9;]*m//g')
-          echo "## Suite $modo" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "${total:-sin resumen: la suite no terminó}" >> "$GITHUB_STEP_SUMMARY"
-          echo "::notice title=suite::${total:-sin resumen}"
-          limpio=$(sed 's/\x1b\[[0-9;]*m//g' build/logs/suite.log)
-          npass=$(grep -ac '\[PASS\]' <<<"$limpio" || true)
-          nfail=$(grep -ac '\[FAIL\]' <<<"$limpio" || true)
-          echo "::notice title=suite (progreso)::PASS=${npass} FAIL=${nfail}"
-          # Los primeros fallos suelen ser la causa; los siguientes, su eco.
-          grep -a '\[FAIL\]' <<<"$limpio" | head -n 7 | while IFS= read -r l; do
-            echo "::notice title=suite (primeros fallos)::${l:0:300}"
-          done
-          if [ -s build/failed_tests.txt ]; then
-            head -n 30 build/failed_tests.txt | while IFS= read -r l; do echo "::error title=suite (fallo)::${l:0:300}"; done
-          fi
-          if [ "$rc" != 0 ]; then
-            # El log no se puede leer sin token; las anotaciones sí.
-            # GitHub admite 10 anotaciones de cada nivel por paso: warnings para
-            # el runner y errors para el serie del núcleo (dónde se paró).
-            sed 's/\x1b\[[0-9;]*m//g' build/logs/suite.log | grep -av '^\s*$' | grep -av 'DEBUG\|T024\|canales:\|reloj:' | tail -n 10 | while IFS= read -r l; do
-              echo "::warning title=suite (runner)::${l:0:300}"
-            done
-            if [ -f build/headless_serial.log ]; then
-              tr -d '\r' < build/headless_serial.log | sed 's/\x1b\[[0-9;]*m//g' | grep -av '^\s*$' | tail -n 9 | while IFS= read -r l; do
-                echo "::error title=suite (serie del núcleo)::${l:0:300}"
-              done
-            fi
-          fi
-          exit $rc
+          PORTIX_ACCEL: tcg
+        run: scripts/ci_suite.sh rapida 40m --rapida
+
+      - name: Serie del núcleo (si la suite falla)
+        if: failure() && env.COMPLETA != 'true'
+        run: scripts/ci_suite_serie.sh
 
       - name: Tiempos de la suite por sección
-        if: always()
-        run: |
-          f=build/tiempos_secciones.txt
-          [ -s "$f" ] || { echo "sin $f"; exit 0; }
-          # Duración de cada fase = inicio de la siguiente - su inicio (la última,
-          # hasta el final del fichero de log o del paso).
-          python3 - "$f" > build/logs/tiempos.txt <<'PY'
-          import sys
-          filas = [l.rstrip("\n").split("\t", 1) for l in open(sys.argv[1], encoding="utf-8") if "\t" in l]
-          t = [(float(a), b) for a, b in filas]
-          dur = [(t[i + 1][0] - t[i][0] if i + 1 < len(t) else 0.0, t[i][1]) for i in range(len(t))]
-          total = t[-1][0] if t else 0
-          print(f"TOTAL hasta la última fase: {total/60:.1f} min ({len(t)} fases; la última, sin medir)")
-          for d, n in sorted(dur, reverse=True):
-              print(f"{d/60:6.1f} min  {n}")
-          PY
-          { echo "## Tiempos de la suite"; echo ""; echo '```'; head -n 45 build/logs/tiempos.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          head -n 10 build/logs/tiempos.txt | while IFS= read -r l; do echo "::notice title=suite (tiempos)::${l:0:200}"; done
+        if: always() && env.COMPLETA != 'true'
+        run: scripts/ci_tiempos.sh
 
       - name: Diagnóstico de la construcción (sólo si falla)
         if: failure()
@@ -290,9 +193,94 @@ jobs:
           path: build/logs/*.log
           if-no-files-found: ignore
 
+  # [2.1.1] Suite completa en trozos (headless_runner.py --trozo): cada uno
+  # construye y arranca su propia VM con KVM, en paralelo con `imagenes`.
+  # Medido con TCG en local: ~5 min por trozo frente a 16 min en serie.
+  suite:
+    name: Suite completa — ${{ matrix.trozo }}
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[suite completa]'))
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false        # un trozo que falla no debe esconder los demás
+      matrix:
+        trozo: [base, ecosistema, rust-hilos, lenguajes]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Preparar y construir (dependencias, build.py, KVM)
+        uses: ./.github/actions/preparar
+
+      # .apk/.deb que bajan los paquetes de la suite (rustc, Java, Python...):
+      # se sirven desde el anfitrión y Portix los verifica igual (SHA-256/firma).
+      - name: Caché de paquetes de la suite
+        uses: actions/cache@v4
+        with:
+          path: build/cache-pkgs
+          key: suite-pkgs-${{ matrix.trozo }}-${{ hashFiles('scripts/headless_runner.py', 'scripts/paquetes_base.py') }}
+          restore-keys: suite-pkgs-${{ matrix.trozo }}-
+
+      - name: Suite (trozo ${{ matrix.trozo }})
+        timeout-minutes: 100
+        run: scripts/ci_suite.sh "trozo ${{ matrix.trozo }}" 90m --trozo ${{ matrix.trozo }}
+
+      - name: Serie del núcleo (si la suite falla)
+        if: failure()
+        run: scripts/ci_suite_serie.sh
+
+      - name: Tiempos de la suite por sección
+        if: always()
+        run: scripts/ci_tiempos.sh ${{ matrix.trozo }}
+
+      - name: Resultado del trozo
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trozo-${{ matrix.trozo }}-${{ github.sha }}
+          path: |
+            build/resultados.json
+            build/logs/suite.log
+            build/logs/tiempos.txt
+            build/headless_serial.log
+          retention-days: 14
+          if-no-files-found: warn
+
+  certificacion:
+    name: Certificación (unión de los trozos)
+    needs: suite
+    if: always() && needs.suite.result != 'skipped'
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Resultados de los trozos
+        uses: actions/download-artifact@v4
+        with:
+          pattern: trozo-*-${{ github.sha }}
+          path: trozos
+
+      - name: 3860 comprobaciones distintas y 0 fallos
+        run: |
+          set +e
+          python3 scripts/agregar_trozos.py trozos/*/resultados.json > certificacion.txt 2>&1
+          rc=$?
+          set -e
+          cat certificacion.txt
+          { echo "## Certificación"; echo ""; echo '```'; cat certificacion.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep -a "TOTAL:\|CERTIFICA" certificacion.txt | while IFS= read -r l; do echo "::notice title=certificacion::$l"; done
+          exit $rc
+
   release:
     name: Publicar release
-    needs: imagenes
+    # Sólo con la certificación completa: imágenes construidas Y la unión de
+    # los trozos con las 3860 comprobaciones en verde.
+    needs: [imagenes, certificacion]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
     # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en
     # `openssl req`/`x509`); ubuntu-24.04 trae 3.0.13 y la build falla.

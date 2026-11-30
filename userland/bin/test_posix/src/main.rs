@@ -8985,7 +8985,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let ret = portix_rt::syscall::sys_recvmsg(sv[0], &mut rmsg, 0);
         portix_rt::syscall::sys_close(sv[0]); portix_rt::syscall::sys_close(sv[1]);
         let sock = portix_rt::syscall::sys_socket(2, 2, 0);
-        let udp = if sock >= 0 { portix_rt::syscall::sys_recvmsg(sock as i32, &mut rmsg, 0) } else { -1 };
+        // [2.1.1] MSG_DONTWAIT: bloqueante, Linux esperaría para siempre (Portix 5 s).
+        let udp = if sock >= 0 { portix_rt::syscall::sys_recvmsg(sock as i32, &mut rmsg, 0x40) } else { -1 };
         if sock >= 0 { portix_rt::syscall::sys_close(sock as i32); }
         if rsp == 0 && sent == 7 && ret == 7 && &r1 == b"abcd" && &r2[..3] == b"efg" && udp == -11 {
             println!("[TEST 615] sys_recvmsg real: scatter/gather de 7 bytes en dos iovec (abcd|efg) por socketpair y EAGAIN en UDP sin datos verified");
@@ -27379,7 +27380,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 2007. sys_rt_sigtimedwait timeout returns -EAGAIN
     {
         let mask: u64 = 0;
-        let res = portix_rt::syscall::sys_rt_sigtimedwait(&mask as *const u64 as usize, 0, 0, 8);
+        // [2.1.1] Plazo {0,0} = consulta inmediata (Linux: -EAGAIN). Con NULL
+        // Linux espera para siempre; Portix lo cortaba a los 10 s.
+        let ts0 = [0i64; 2];
+        let res = portix_rt::syscall::sys_rt_sigtimedwait(&mask as *const u64 as usize, 0, ts0.as_ptr() as usize, 8);
         if res == -11 {
             println!("[TEST 2007] sys_rt_sigtimedwait timeout returns -EAGAIN verified");
         } else {
@@ -36004,9 +36008,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [2.1.1] Una sola consulta NTP para 2754 y 2755 (cada una espera hasta 5 s).
+    let ntp_consulta = portix_rt::net::ntp_query([10, 0, 2, 2]);
     // 2754. Kernel Clock Synchronization via NTP
     {
-        let ntp_ts = portix_rt::net::ntp_query([10, 0, 2, 2]);
+        let ntp_ts = ntp_consulta;
         if let Some(ts) = ntp_ts {
             if ts > 1700000000 {
                 println!("[TEST 2754] kernel clock synchronization via ntp verified (timestamp={}s)", ts);
@@ -36022,7 +36028,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let sock_ok = portix_rt::net::UdpSocket::bind([0, 0, 0, 0], 8090).is_ok();
         let resolv_ok = portix_rt::File::open("/etc/resolv.conf", portix_rt::O_RDONLY).is_ok();
-        let ntp_ok = portix_rt::net::ntp_query([10, 0, 2, 2]).is_some();
+        let ntp_ok = ntp_consulta.is_some();
         if sock_ok && resolv_ok && ntp_ok {
             println!("[TEST 2755] Epoch LXI Grand Master Conformance: Advanced Network Stack (UDP nonblocking, DHCP & NTP) verified");
         } else {
@@ -36239,7 +36245,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 2764. sys_rt_sigtimedwait Timeout Boundary Handling (EAGAIN)
     {
         let mut sigset: u64 = 0xFF;
-        let ret = portix_rt::syscall::sys_rt_sigtimedwait(&mut sigset as *mut _ as usize, 0, 0, 8);
+        let ts0 = [0i64; 2]; // [2.1.1] plazo cero, no NULL (ver TEST 2007)
+        let ret = portix_rt::syscall::sys_rt_sigtimedwait(&mut sigset as *mut _ as usize, 0, ts0.as_ptr() as usize, 8);
         if ret == -11 {
             println!("[TEST 2764] sys_rt_sigtimedwait timeout boundary handling (eagain) verified");
         } else {

@@ -252,8 +252,11 @@ pub fn loopback_enqueue(frame: &[u8]) -> Result<(), &'static str> {
 
 pub fn is_loopback_v4(ip: [u8; 4]) -> bool { ip[0] == 127 || ip == get_ip() }
 
-pub fn poll() {
-    if !nic::is_active() { return; }
+/// Devuelve cuántas tramas se procesaron (la consola ociosa lo usa para no
+/// dormirse con tráfico en curso).
+pub fn poll() -> usize {
+    if !nic::is_active() { return 0; }
+    let mut tramas = 0usize;
     ipv6::dad_tick();
 
     // Primero las tramas diferidas por arp_resolve()
@@ -261,6 +264,7 @@ pub fn poll() {
         // FIFO: con LIFO los segmentos TCP del bucle local llegaban desordenados
         let frame = { let mut d = DEFERRED.lock(); if d.n == 0 { break; } let l = d.len[0]; let mut f = [0u8; 1518]; f[..l].copy_from_slice(&d.buf[0][..l]);
             let n = d.n; for i in 1..n { let li = d.len[i]; d.len[i-1] = li; let (a, b) = d.buf.split_at_mut(i); a[i-1][..li].copy_from_slice(&b[0][..li]); } d.n -= 1; (f, l) };
+        tramas += 1;
         let xdp_action = xdp::XDP_ENGINE.lock().process_packet(&frame.0[..frame.1]);
         if xdp_action != xdp::XDP_DROP { handle_ethernet_frame(&frame.0[..frame.1]); }
     }
@@ -270,6 +274,7 @@ pub fn poll() {
 
     let mut buf = [0u8; 1518];
     while let Some(len) = nic::poll_packet(&mut buf) {
+        tramas += 1;
         if len < 14 { continue; }
         // Gancho XDP temprano en capa de enlace
         let xdp_action = xdp::XDP_ENGINE.lock().process_packet(&buf[..len]);
@@ -278,6 +283,7 @@ pub fn poll() {
         }
         handle_ethernet_frame(&buf[..len]);
     }
+    tramas
 }
 
 fn handle_ethernet_frame(frame: &[u8]) {

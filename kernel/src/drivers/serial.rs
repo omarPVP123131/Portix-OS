@@ -70,6 +70,11 @@ pub fn init() {
 
         // Hardware OK → modo normal
         outb(COM1 + 4, 0x0B); // RTS/DSR activos
+        // [2.1.1] ¿FIFO de 16 bytes operativa? (16550A: IIR bits 7:6 = 11 tras FCR).
+        // Con ella, THRE=1 significa FIFO de transmisión vacía: caben 16 bytes.
+        let fifo = inb(COM1 + 2) & 0xC0 == 0xC0;
+        TX_HUECOS_FIFO.store(if fifo { 16 } else { 1 }, Ordering::Relaxed);
+        TX_CREDITO.store(0, Ordering::Relaxed);
         SERIAL_OK.store(true, Ordering::Release);
     }
 
@@ -157,16 +162,29 @@ pub fn kmsg_estado() -> (usize, usize) {
     (fin, fin.saturating_sub(KMSG_TAM))
 }
 
+/// [2.1.1] Bytes que aún caben en la FIFO de transmisión desde la última vez que
+/// se vio THRE=1. Antes se leía el LSR dos veces por byte: con KVM o VirtualBox
+/// cada lectura es una salida de la máquina virtual (~2 por carácter escrito).
+/// Ahora se pregunta una vez cada 16 bytes (o cada byte si no hay FIFO).
+static TX_CREDITO: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static TX_HUECOS_FIFO: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(1);
+
 pub fn write_byte(b: u8) {
     kmsg_guardar(b);
     if !SERIAL_OK.load(Ordering::Relaxed) {
         return;
     }
-    let mut limit = 1_000_000u32;
-    while !tx_ready() && limit > 0 {
-        limit -= 1;
+    let credito = TX_CREDITO.load(Ordering::Relaxed);
+    if credito == 0 {
+        let mut limit = 1_000_000u32;
+        while !tx_ready() {
+            if limit == 0 { return; }
+            limit -= 1;
+        }
+        TX_CREDITO.store(TX_HUECOS_FIFO.load(Ordering::Relaxed) - 1, Ordering::Relaxed);
+    } else {
+        TX_CREDITO.store(credito - 1, Ordering::Relaxed);
     }
-    if !tx_ready() { return; }
     unsafe { outb(COM1, b); }
 }
 

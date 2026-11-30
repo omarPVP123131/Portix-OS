@@ -667,6 +667,9 @@ unsafe {
     // Registro del arranque en /var/log/dmesg (visible desde bash sin puerto serie).
     if r3_loaded { crate::system::dmesg::guardar_arranque(); }
 
+    // [2.1.1] Último tick con actividad (entrada, ratón, red o repintado): tras
+    // 2 ticks sin nada, la consola duerme en `hlt` hasta la siguiente IRQ.
+    let mut ultima_actividad: u64 = 0;
     loop {
         // [T-026, defecto 23] La consola vuelve aquí tras cada proceso por la
         // continuación `ring3_ret_addr`, que llega desde el camino de salida de
@@ -677,7 +680,7 @@ unsafe {
         let now = time::pit::ticks();
 
         // ── Poll Network (e1000 / ARP / ICMP / IPv4) ─────────────────────
-        crate::net::poll();
+        let tramas = crate::net::poll();
         crate::net::dhcp::escribir_resolv_pendiente();
 
         // ── Drenado IRQ1 teclado ─────────────────────────────────────────
@@ -713,7 +716,9 @@ unsafe {
         }
 
         // ── Drenado de entrada serie COM1 (Terminal interactiva / Headless) ──
+        let mut bytes_serie = 0usize;
         while let Some(b) = process::tty_read_byte() {
+            bytes_serie += 1;
             needs_draw = true;
             match b {
                 b'\r' | b'\n' => {
@@ -928,6 +933,12 @@ unsafe {
             needs_draw = true;
         }
 
+        // Sólo la entrada y la red mantienen la consola despierta: un repintado
+        // (p. ej. el parpadeo del cursor) se hace en esta misma vuelta.
+        if kbd_n > 0 || ms_n > 0 || bytes_serie > 0 || tramas > 0 {
+            ultima_actividad = now;
+        }
+
         // ── Render Escritorio Real Moderno ────────────────────────────────
         if needs_draw {
             win_mgr.draw(&mut c, &lay, &hw);
@@ -945,8 +956,17 @@ unsafe {
             needs_present = false;
         }
 
-        unsafe {
-            core::arch::asm!("pause", options(nostack, nomem));
+        // [2.1.1] Sin actividad desde hace 2 ticks: dormir hasta la siguiente
+        // interrupción (el PIT a 100 Hz vacía la UART en el anillo, IRQ1/IRQ12
+        // traen teclado y ratón). Antes la consola ociosa giraba con `pause`
+        // leyendo la UART (0x3FD) y el PS/2 (0x64) ~300 000 veces por segundo:
+        // con KVM o VirtualBox cada lectura es una salida de la máquina virtual
+        // y el sistema iba más lento que emulado. `sti; hlt` es atómico (la
+        // sombra de `sti` cubre `hlt`): una IRQ no se pierde entre ambos.
+        if !needs_draw && now.wrapping_sub(ultima_actividad) >= 2 {
+            unsafe { core::arch::asm!("sti; hlt", options(nomem, nostack)); }
+        } else {
+            unsafe { core::arch::asm!("pause", options(nostack, nomem)); }
         }
     }
 }

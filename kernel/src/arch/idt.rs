@@ -379,8 +379,10 @@ pub unsafe fn configurar_msrs_syscall(imprimir: bool) {
 
     // STAR[47:32] = KERNEL_CS(0x08) → SYSCALL loads CS=0x08, SS=0x08+8=0x10 ✓
     // STAR[63:48] = KERNEL_DS(0x10) → SYSRET loads CS=(0x10+16)|3=0x23, SS=(0x10+8)|3=0x1B ✓
-    let star = (KERNEL_CS as u64) << 16 | (KERNEL_CS as u64) << 32
-             | (KERNEL_DS as u64) << 48;
+    // [2.1.1] STAR[31:0] (EIP de SYSCALL en modo legado) a 0, como Linux: antes
+    // llevaba KERNEL_CS<<16 por error. AMD lo acepta; un anfitrión Intel con KVM
+    // respondía #GP en este wrmsr y los 4 arranques reales morían aquí.
+    let star = (KERNEL_CS as u64) << 32 | (KERNEL_DS as u64) << 48;
     // DEBUG: print star before wrmsr
     if imprimir {
     crate::drivers::serial::write_str("star=");

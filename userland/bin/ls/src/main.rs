@@ -1,6 +1,8 @@
 #![no_std]
 #![no_main]
 
+extern crate alloc;
+
 use portix_rt::{print, println};
 
 // [Defecto 9/1] ls acepta opciones (-l, -a, ...) y rutas: las opciones se
@@ -50,19 +52,31 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             break;
         }
     }
+    // [2.1.1] Sin ruta se lista el directorio actual, como en cualquier ls
+    // (antes "/": `run ls` en /home/user enseñaba la raíz).
     let path: &[u8] = if path_len == 0 {
-        b"/\0"
+        b".\0"
     } else {
         &path_buf[..path_len]
     };
 
-    let mut buf = [0u8; 2048];
-    let ret = portix_rt::syscall::sys_getdents(path.as_ptr(), buf.as_mut_ptr(), buf.len());
-    if ret < 0 {
-        println!("ls: fallo al listar directorio (errno {})", -ret);
-        return 1;
-    }
-    let n = ret as usize;
+    // [2.1.1] getdents nativo no tiene desplazamiento y corta en silencio cuando
+    // el búfer se llena (antes 2 KiB: /usr/bin salía a medias). Se dobla el
+    // búfer mientras no quepa con holgura una entrada más (máx. 512 B).
+    let mut cap = 16 * 1024usize;
+    let (buf, n) = loop {
+        let mut buf = alloc::vec![0u8; cap];
+        let ret = portix_rt::syscall::sys_getdents(path.as_ptr(), buf.as_mut_ptr(), buf.len());
+        if ret < 0 {
+            println!("ls: fallo al listar directorio (errno {})", -ret);
+            return 1;
+        }
+        let n = ret as usize;
+        if n + 512 <= cap || cap >= 4 * 1024 * 1024 {
+            break (buf, n);
+        }
+        cap *= 2;
+    };
     if n == 0 {
         println!("(directorio vacio)");
         return 0;

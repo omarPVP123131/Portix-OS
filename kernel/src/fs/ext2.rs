@@ -130,6 +130,15 @@ struct CacheBloques {
 
 const CACHE_BYTES: usize = 2 * 1024 * 1024;
 
+/// [2.1.1] Tamaño máximo de un tramo leído de una vez (= el búfer DMA del IDE):
+/// los bloques físicamente contiguos que faltan en caché se piden en UNA orden
+/// al disco en vez de una por bloque. Con KVM cada orden ATA cuesta ~15 salidas
+/// de la VM; leer un ELF de 1,4 MB pasa de ~700 órdenes a ~25.
+const TRAMO_BYTES: usize = 64 * 1024;
+
+/// [2.1.1] Entradas de la caché ruta -> número de inodo de `leer`.
+const RUTAS_CACHE: usize = 16;
+
 impl CacheBloques {
     fn nueva(bs: usize) -> CacheBloques {
         let ranuras = (CACHE_BYTES / bs).max(16);
@@ -153,6 +162,8 @@ impl CacheBloques {
         self.tags[r] = b.wrapping_add(1);
     }
     fn descartar_todo(&mut self) { for t in self.tags.iter_mut() { *t = 0; } }
+    /// [2.1.1] ¿Está el bloque en caché? Sin copiarlo ni contar estadística.
+    #[inline] fn contiene(&self, b: u32) -> bool { self.tags[self.ranura(b)] == b.wrapping_add(1) }
     fn invalidar(&mut self, b: u32) {
         let r = self.ranura(b);
         if self.tags[r] == b.wrapping_add(1) { self.tags[r] = 0; }
@@ -181,6 +192,12 @@ pub struct Ext2 {
     sucio: bool,
     /// [T-012] tick del PIT del último volcado de superbloque/GDT (debounce).
     ultimo_volcado: u64,
+    /// [2.1.1] ruta -> número de inodo de las últimas lecturas: cada `read()`
+    /// volvía a recorrer todos los directorios de la ruta. Sólo guarda el
+    /// NÚMERO (el inodo se relee siempre: tamaño y bloques nunca quedan
+    /// viejos) y se vacía en toda operación que cambia el árbol.
+    rutas: Vec<(String, u32)>,
+    rutas_turno: usize,
 }
 
 // ─── Descubrimiento de la partición ────────────────────────────────────────
@@ -285,6 +302,59 @@ impl Ext2 {
         r
     }
 
+    /// [2.1.1] Si el bloque físico `b` (lógico `lb`) falta en caché, lee de una
+    /// vez los bloques físicamente contiguos que le siguen en el fichero, hasta
+    /// TRAMO_BYTES o el primero ya cacheado, y los deja en la caché. Hace a la
+    /// vez de lectura adelantada para lecturas secuenciales con `read()` corto.
+    /// Si el tramo falla, no pasa nada: `leer_bloque` reintenta bloque a bloque.
+    fn leer_tramo(&self, ino: &Inodo, lb: u32, b: u32, ult_lb: u32,
+                  cache_ind: &mut (u32, Vec<u8>), tramo: &mut Vec<u8>) {
+        if self.cache.lock().contiene(b) { return; }
+        let bs = self.bs as usize;
+        let max = (TRAMO_BYTES / bs).max(1) as u32;
+        let mut n = 1u32;
+        while n < max && lb + n <= ult_lb {
+            let b2 = match self.mapear_cacheado(ino, lb + n, cache_ind) { Ok(x) => x, Err(_) => break };
+            if b2 != b + n || b2 >= self.bloques_total || self.cache.lock().contiene(b2) { break; }
+            n += 1;
+        }
+        if n < 2 || b + n > self.bloques_total { return; }
+        let bytes = n as usize * bs;
+        if tramo.len() < bytes { tramo.resize(bytes, 0); }
+        let lba = self.lba_base + b as u64 * self.spb();
+        let sectores = n as usize * self.spb() as usize;
+        let r = registry::with_device(self.device_id, |d| match d {
+            Some(d) => d.read_sectors(lba, sectores, &mut tramo[..bytes]).is_ok(),
+            None => false,
+        });
+        if !r { return; }
+        let mut c = self.cache.lock();
+        for i in 0..n as usize { c.guardar(b + i as u32, bs, &tramo[i * bs..(i + 1) * bs]); }
+    }
+
+    /// [2.1.1] Resolución para `leer` con la caché ruta -> inodo.
+    fn resolver_lectura(&mut self, ruta: &str) -> Resultado<(u32, Inodo)> {
+        if let Some(&(_, num)) = self.rutas.iter().find(|(r, _)| r == ruta) {
+            if let Ok(ino) = self.leer_inodo(num) {
+                // Defensa: un inodo liberado (enlaces 0 / modo 0) no se sirve.
+                if ino.enlaces > 0 && ino.modo != 0 && !ino.es_lnk() { return Ok((num, ino)); }
+            }
+            self.rutas.retain(|(r, _)| r != ruta);
+        }
+        let (num, ino) = self.resolver(ruta)?;
+        if self.rutas.len() < RUTAS_CACHE {
+            self.rutas.push((String::from(ruta), num));
+        } else {
+            let t = self.rutas_turno % RUTAS_CACHE;
+            self.rutas[t] = (String::from(ruta), num);
+            self.rutas_turno = self.rutas_turno.wrapping_add(1);
+        }
+        Ok((num, ino))
+    }
+
+    /// [2.1.1] El árbol cambia: la caché de rutas deja de valer.
+    #[inline] fn olvidar_rutas(&mut self) { self.rutas.clear(); }
+
     fn escribir_bloque(&self, b: u32, buf: &[u8]) -> Resultado<()> {
         if b >= self.bloques_total || b < self.primer_dato { return Err(errno::EIO); }
         let lba = self.lba_base + b as u64 * self.spb();
@@ -377,6 +447,8 @@ impl Ext2 {
             sparse: ro_compat & ROCOMPAT_SPARSE_SUPER != 0,
             sucio: false,
             ultimo_volcado: 0,
+            rutas: Vec::new(),
+            rutas_turno: 0,
         };
         fs.inodos_total = rd32(&fs.sb, 0);
         if rev >= 1 { fs.primer_inodo = rd32(&fs.sb, 84).max(11); }
@@ -612,7 +684,9 @@ impl Ext2 {
         let (nivel, idx) = self.geometria(n)?;
         if nivel == 0 { return Ok(ino.bloque[idx[0] as usize]); }
         let mut b = ino.bloque[11 + nivel];
-        let mut buf = alloc::vec![0u8; self.bs as usize];
+        // [2.1.1] sólo los niveles 2 y 3 lo necesitan (antes: una reserva y
+        // puesta a cero de un bloque por CADA bloque leído).
+        let mut buf: Vec<u8> = Vec::new();
         for paso in 0..nivel {
             if b == 0 { return Ok(0); }
             if paso + 1 == nivel {
@@ -624,6 +698,7 @@ impl Ext2 {
                 }
                 return Ok(rd32(&cache.1, (idx[paso] * 4) as usize));
             }
+            if buf.is_empty() { buf = alloc::vec![0u8; self.bs as usize]; }
             self.leer_bloque(b, &mut buf)?;
             b = rd32(&buf, (idx[paso] * 4) as usize);
         }
@@ -1001,7 +1076,7 @@ impl Ext2 {
 impl SistemaDeFicheros for Ext2 {
     fn tipo(&self) -> &'static str { "ext2" }
     fn montado_en(&self) -> &str { &self.prefijo }
-    fn fijar_montaje(&mut self, prefijo: &str) { self.prefijo = String::from(limpiar(prefijo)); }
+    fn fijar_montaje(&mut self, prefijo: &str) { self.prefijo = String::from(limpiar(prefijo)); self.olvidar_rutas(); }
 
     fn metadatos(&self, ruta: &str) -> Resultado<Metadatos> {
         let (num, ino) = self.resolver(ruta)?;
@@ -1009,14 +1084,16 @@ impl SistemaDeFicheros for Ext2 {
     }
 
     fn leer(&mut self, ruta: &str, desplazamiento: u64, buf: &mut [u8]) -> Resultado<usize> {
-        let (_num, ino) = self.resolver(ruta)?;
+        let (_num, ino) = self.resolver_lectura(ruta)?;
         if ino.es_dir() { return Err(errno::EISDIR); }
         let tam = ino.tamano();
         if desplazamiento >= tam { return Ok(0); }
         let total = ((tam - desplazamiento) as usize).min(buf.len());
         let mut hecho = 0usize;
-        let mut bloque = alloc::vec![0u8; self.bs as usize];
+        let mut bloque: Vec<u8> = Vec::new();
+        let mut tramo: Vec<u8> = Vec::new();
         let mut cache_ind: (u32, Vec<u8>) = (0, Vec::new());
+        let ult_lb = ((tam - 1) / self.bs as u64).min(u32::MAX as u64) as u32;
         while hecho < total {
             let pos = desplazamiento + hecho as u64;
             let lb = (pos / self.bs as u64) as u32;
@@ -1025,10 +1102,15 @@ impl SistemaDeFicheros for Ext2 {
             let b = self.mapear_cacheado(&ino, lb, &mut cache_ind)?;
             if b == 0 {
                 for x in buf[hecho..hecho + n].iter_mut() { *x = 0; }
-            } else if o == 0 && n == self.bs as usize {
+                hecho += n;
+                continue;
+            }
+            self.leer_tramo(&ino, lb, b, ult_lb, &mut cache_ind, &mut tramo);
+            if o == 0 && n == self.bs as usize {
                 // bloque completo: directamente al destino, sin copia intermedia
                 self.leer_bloque(b, &mut buf[hecho..hecho + n])?;
             } else {
+                if bloque.is_empty() { bloque = alloc::vec![0u8; self.bs as usize]; }
                 self.leer_bloque(b, &mut bloque)?;
                 buf[hecho..hecho + n].copy_from_slice(&bloque[o..o + n]);
             }
@@ -1071,6 +1153,7 @@ impl SistemaDeFicheros for Ext2 {
     }
 
     fn crear(&mut self, ruta: &str, modo: u32) -> Resultado<()> {
+        self.olvidar_rutas();
         let perm = if modo & 0o7777 == 0 { 0o644 } else { (modo & 0o7777) as u16 };
         // [T-001] El contrato admite el tipo en `modo`: sin tipo (open O_CREAT) o
         // S_IFREG -> fichero regular; S_IFIFO -> tubería con nombre persistente
@@ -1113,6 +1196,7 @@ impl SistemaDeFicheros for Ext2 {
     }
 
     fn eliminar(&mut self, ruta: &str) -> Resultado<()> {
+        self.olvidar_rutas();
         let (pnum, mut padre, nombre) = self.resolver_padre(ruta)?;
         let num = self.buscar(&padre, nombre)?.ok_or(errno::ENOENT)?;
         let mut ino = self.leer_inodo(num)?;
@@ -1124,6 +1208,7 @@ impl SistemaDeFicheros for Ext2 {
     }
 
     fn crear_directorio(&mut self, ruta: &str, modo: u32) -> Resultado<()> {
+        self.olvidar_rutas();
         if self.relativa(ruta)? == "/" { return Err(errno::EEXIST); }
         let perm = if modo & 0o7777 == 0 { 0o755 } else { (modo & 0o7777) as u16 };
         let nombre = String::from(self.resolver_padre(ruta)?.2);
@@ -1147,6 +1232,7 @@ impl SistemaDeFicheros for Ext2 {
     /// [D-Bus] Nodo S_IFSOCK real: sin el, un cliente no puede descubrir el
     /// socket por su ruta y `ls /tmp` no muestra nada aunque haya bind().
     fn crear_nodo_socket(&mut self, ruta: &str) -> Resultado<bool> {
+        self.olvidar_rutas();
         match self.crear_nodo(ruta, S_IFSOCK | 0o777) {
             Ok(_) => Ok(true),
             Err(e) if e == errno::EEXIST => Ok(false),
@@ -1155,6 +1241,7 @@ impl SistemaDeFicheros for Ext2 {
     }
 
     fn eliminar_directorio(&mut self, ruta: &str) -> Resultado<()> {
+        self.olvidar_rutas();
         if self.relativa(ruta)? == "/" { return Err(errno::EPERM); }
         let (pnum, mut padre, nombre) = self.resolver_padre(ruta)?;
         let num = self.buscar(&padre, nombre)?.ok_or(errno::ENOENT)?;
@@ -1187,6 +1274,7 @@ impl SistemaDeFicheros for Ext2 {
     }
 
     fn renombrar(&mut self, origen: &str, destino: &str) -> Resultado<()> {
+        self.olvidar_rutas();
         let (po, mut padre_o, nombre_o) = self.resolver_padre(origen)?;
         let num = self.buscar(&padre_o, nombre_o)?.ok_or(errno::ENOENT)?;
         let ino = self.leer_inodo(num)?;
@@ -1232,6 +1320,7 @@ impl SistemaDeFicheros for Ext2 {
     }
 
     fn enlace_simbolico(&mut self, destino: &str, ruta: &str) -> Resultado<()> {
+        self.olvidar_rutas();
         if destino.is_empty() || destino.len() > self.bs as usize { return Err(errno::ENAMETOOLONG); }
         let (num, mut ino, _p, _pi) = self.crear_nodo(ruta, S_IFLNK | 0o777)?;
         if destino.len() < 60 {
@@ -1281,6 +1370,7 @@ impl SistemaDeFicheros for Ext2 {
     }
 
     fn enlazar(&mut self, existente: &str, nuevo: &str) -> Resultado<()> {
+        self.olvidar_rutas();
         let (num, mut ino) = self.resolver_con(existente, false)?; // link(2) no sigue el enlace final
         if ino.es_dir() { return Err(errno::EPERM); }
         if ino.enlaces == u16::MAX { return Err(errno::EMLINK); }
@@ -1300,7 +1390,7 @@ impl SistemaDeFicheros for Ext2 {
         self.volcar_ahora()
     }
 
-    fn descartar_cache_bloques(&mut self) { self.cache.lock().descartar_todo(); }
+    fn descartar_cache_bloques(&mut self) { self.cache.lock().descartar_todo(); self.olvidar_rutas(); }
 
     fn cache_bloques(&self) -> Option<(u64, u64, usize)> {
         let (a, f, _, bytes) = self.estadisticas_cache();

@@ -5,10 +5,13 @@
 # híbrida, portix.vdi y portix.vmdk) con GNU bash + nano ya inyectados, el
 # núcleo con símbolos (kernel.elf) y el código fuente (`git archive`); las
 # ARRANCAN de verdad en QEMU (img e iso, BIOS y UEFI, exigiendo raíz ext2 y
-# PID 1), pasan la suite completa con KVM (3860 comprobaciones; sin ella no
-# hay release) y las suben como artefactos con atestación de procedencia (Sigstore):
+# PID 1), pasan la suite con KVM y las suben como artefactos con atestación de procedencia (Sigstore):
 #
 #     gh attestation verify portix.iso --repo omarPVP123131/Portix-OS
+#
+# Suite: en cada push a master y PR, la RÁPIDA (minutos, no certifica); con un
+# tag v*, a mano y cada noche, la COMPLETA (3860 comprobaciones; sin ella no
+# hay release). Un push nuevo cancela el run anterior de master.
 #
 # Con un tag v* se crea (o actualiza) el GitHub Release con notas generadas y
 # se adjuntan todos esos ficheros. En una ejecución manual se construye SIEMPRE
@@ -24,6 +27,9 @@ on:
     branches: [master]
     tags: ["v*"]
   pull_request:
+  # Certificación nocturna (suite completa) sobre master: 08:00 UTC = 02:00 en México.
+  schedule:
+    - cron: "0 8 * * *"
   workflow_dispatch:
     inputs:
       tag:
@@ -39,11 +45,12 @@ permissions:
   attestations: write
 
 concurrency:
-  group: imagenes-${{ github.ref }}-${{ inputs.tag }}
+  group: imagenes-${{ github.ref }}-${{ github.event_name }}-${{ inputs.tag }}
   # Un push nuevo a master deja obsoleto el run anterior: se cancela en vez de
   # esperar detrás de él (la suite completa dura mucho). Los tags y las
   # ejecuciones manuales nunca se cancelan.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/master' }}
+  # La nocturna va en su propio grupo (event_name) y nunca la cancela un push.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master') }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -60,7 +67,7 @@ jobs:
     # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en
     # `openssl req`/`x509`); ubuntu-24.04 trae 3.0.13 y la build falla.
     runs-on: ubuntu-26.04
-    timeout-minutes: 240
+    timeout-minutes: 300
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -117,21 +124,31 @@ jobs:
         timeout-minutes: 20
         run: python3 scripts/prueba_red.py
 
-      # [2.1.1] Certificación en la CI: la suite completa (3860) con KVM. La
-      # release depende de este job, así que sólo se publica si pasa entera.
-      - name: Suite completa (3860 comprobaciones, KVM)
-        timeout-minutes: 120
+      # [2.1.1] Dos niveles para no frenar el desarrollo:
+      #   - push a master y PR: suite RÁPIDA (secciones sin toolchains, POSIX
+      #     incluido). Da el aviso en minutos; no certifica.
+      #   - tag v*, ejecución manual y nocturna: suite COMPLETA (3860). La
+      #     release depende de este job, así que sólo se publica si pasa entera.
+      - name: Suite (rápida en cada push; completa en tag, manual y nocturna)
+        timeout-minutes: 230
+        env:
+          MODO_SUITE: ${{ (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')) || github.event_name == 'pull_request' }}
         run: |
           mkdir -p build/logs
+          # La rápida va con TCG: es como se certificó la 2.1.0 y no depende de los
+          # fallos que aún tiene Portix con KVM (SMP); la completa usa KVM y los destapa.
+          if [ "$MODO_SUITE" = true ]; then modo=rapida; args=--rapida; limite=40m; export PORTIX_ACCEL=tcg
+          else modo=completa; args=; limite=220m; fi
+          echo "::notice title=suite::modo $modo (límite $limite)"
           set +e
           # timeout propio por debajo del límite del paso: si GitHub mata el
           # paso no queda ninguna anotación y no se sabe dónde se paró.
-          timeout --signal=INT --kill-after=60s 100m python3 -u scripts/headless_runner.py 2>&1 | tee build/logs/suite.log
+          timeout --signal=INT --kill-after=60s $limite python3 -u scripts/headless_runner.py $args 2>&1 | tee build/logs/suite.log
           rc=${PIPESTATUS[0]}
-          [ "$rc" = 124 ] && echo "::notice title=suite::cortada por el timeout de 100 min"
+          [ "$rc" = 124 ] && echo "::notice title=suite::cortada por el timeout de $limite"
           set -e
           total=$(grep -a "TOTAL:" build/logs/suite.log | tail -1 | sed 's/\x1b\[[0-9;]*m//g')
-          echo "## Suite completa" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Suite $modo" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "${total:-sin resumen: la suite no terminó}" >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=suite::${total:-sin resumen}"

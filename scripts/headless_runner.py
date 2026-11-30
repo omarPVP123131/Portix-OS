@@ -56,6 +56,24 @@ DIST_IMAGENES = os.path.join(ROOT_PROYECTO, "build", "dist")
 RUN_IMAGENES = os.path.join(DIST_IMAGENES, "pruebas", "run")
 
 
+# [2.1.1] Suite rápida (cada push): secciones que no descargan ni compilan
+# toolchains. Patrones como los de --solo (subcadena del título, en minúsculas).
+# La certificación sigue siendo la suite completa.
+SECCIONES_RAPIDAS = [
+    "kernel boot", "t-025", "terminal built-in", "ring-3 elf binary loader",
+    "real http ingest", "fat32 file persistence", "runtime loadable",
+    "unified kernel shell", "ring-3 cli", "ring-3 interactive", "t-022", "t-023",
+    "decoupled ring-3 window protocol",  # crea /tmp/wm/client.win (lo lee ring-3 cli)
+    "posix conformance",
+]
+# Pruebas de test_posix que comprueban gcc/make/DOOM instalados por secciones
+# lentas (T-003, T-004, DOOM...). En la suite rápida se omiten; en la completa cuentan.
+POSIX_REQUIEREN_TOOLCHAIN = {
+    2879, 2889, 2895, 2896, 2905, 2946, 2950, 2955, 3010,
+    3111, 3116, 3125, 3127, 3133, 3135, 3176,
+}
+
+
 def imagen_dentro_de_dist(ruta):
     """Rechaza rutas externas, '..' y enlaces que salgan de build/dist/."""
     return dentro_de_dist(ruta)
@@ -109,6 +127,7 @@ class PortixHeadlessRunner:
         # desarrollo: el resultado NO certifica nada; la suite completa sigue siendo
         # obligatoria antes de cerrar un lote.
         self.solo = None
+        self.rapida = False  # [2.1.1] --rapida: lista fija de secciones rápidas para cada push
         self.seccion_actual = "arranque"
         self.omitidas = 0
         # [CICLO 50] Tamaño y número de paquetes del índice REAL del repo servido
@@ -1447,6 +1466,14 @@ class PortixHeadlessRunner:
             ultima = (r.stdout.strip().splitlines() or [""])[-1]
             if r.returncode == 0: exito(etiqueta_fsck, ultima)
             else: fallo(etiqueta_fsck, f"e2fsck salida {r.returncode}: {ultima} {r.stderr.strip()[:200]}")
+            if self.rapida:
+                # Huella, T-001 y L2b leen lo que escriben secciones que la suite
+                # rápida no ejecuta: se omiten (no cuentan ni como PASS ni como FAIL).
+                print(f"  {YELLOW}[--rapida] omitidas: huella L2, T-001 y L2b (dependen de secciones lentas){RESET}")
+                self.omitidas += 3
+                try: os.unlink(parte)
+                except OSError: pass
+                return
             r2 = _sp.run([debugfs, "-R", "cat /usr/local/pkg/huella-4912.txt", parte], capture_output=True, text=True, timeout=60)
             if r2.stdout == "portix escribio esto en ext2\n": exito(etiqueta_huella, "pkg/huella-4912.txt")
             else: fallo(etiqueta_huella, f"contenido {r2.stdout!r}")
@@ -8423,6 +8450,9 @@ class PortixHeadlessRunner:
         self.pendientes_cat = getattr(self, "pendientes_cat", {})
         for pattern, label in posix_checks:
             _m = _re.search(r'TEST (\d+)\]', pattern)
+            if self.rapida and _m and int(_m.group(1)) in POSIX_REQUIEREN_TOOLCHAIN:
+                self.omitidas += 1  # necesitan gcc/make/DOOM de las secciones lentas
+                continue
             if _m and _m.group(1) in _no_verificadas:
                 self.pendientes.append(label)
                 _c = _cats[_m.group(1)]
@@ -8705,7 +8735,9 @@ class PortixHeadlessRunner:
 
         print(f"{BOLD}{CYAN}----------------------------------------------------------------------{RESET}")
         print(f"  TOTAL: {total} | {GREEN}PASSED: {passed}{RESET} | {RED if failed else GREEN}FAILED: {failed}{RESET}")
-        if self.solo:
+        if self.rapida:
+            print(f"  {YELLOW}SUITE RAPIDA: {total} comprobaciones de las secciones rapidas ({self.omitidas} omitidas). Sirve para cada push; NO certifica: la release exige la suite completa.{RESET}")
+        elif self.solo:
             print(f"  {YELLOW}--solo {','.join(self.solo)}: {self.omitidas} comprobaciones OMITIDAS. Resultado parcial, NO certificable: la suite completa es obligatoria antes de cerrar.{RESET}")
         _pend = len(getattr(self, "pendientes", []))
         if _pend:
@@ -8745,6 +8777,7 @@ def main():
     parser.add_argument("--iso", action="store_true", help="Boot as CD-ROM ISO")
     parser.add_argument("--timeout", type=int, default=30, help="Max test timeout")
     parser.add_argument("--verbose", "-v", action="store_true", help="Stream raw QEMU output")
+    parser.add_argument("--rapida", action="store_true", help="suite rapida para cada push: secciones de SECCIONES_RAPIDAS + el cierre. Sale 0 si todo lo ejecutado pasa; NO certifica")
     parser.add_argument("--solo", default=None, help="[desarrollo] ejecutar solo las secciones cuyo titulo contenga estos patrones (coma): p. ej. --solo T-004,T-005. Resultado NO certificable")
     args = parser.parse_args()
 
@@ -8786,6 +8819,9 @@ def main():
                 pass
         _print_base(*a, **k)
     builtins.print = _print_tiempos
+    if args.rapida and not args.solo:
+        args.solo = ",".join(SECCIONES_RAPIDAS)
+        runner.rapida = True
     if args.solo:
         runner.solo = [p.strip().lower() for p in args.solo.split(",") if p.strip()]
         _print = builtins.print
@@ -8806,7 +8842,7 @@ def main():
         time.sleep = _sleep_seccion
         print(f"{YELLOW}[--solo] modo de desarrollo: solo secciones que contengan {runner.solo}; el resultado no certifica nada.{RESET}")
     success = ejecutar_con_limpieza(runner)
-    if args.solo: success = False  # nunca un exit 0 "certificable" en modo parcial
+    if args.solo and not runner.rapida: success = False  # nunca un exit 0 "certificable" en modo parcial
     sys.exit(0 if success else 1)
 
 if __name__ == "__main__":

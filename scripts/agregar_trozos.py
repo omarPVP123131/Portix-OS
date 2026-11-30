@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Une los resultados de los trozos de la suite completa y decide si certifican.
+
+La CI reparte la suite completa en trozos paralelos (``headless_runner.py
+--trozo NOMBRE``); cada uno deja ``build/resultados.json``. Este script los junta:
+
+* tienen que estar TODOS los trozos de ``TROZOS``, cada uno una sola vez;
+* una comprobación que aparezca en varios trozos (arranque, cierre) tiene que
+  pasar en todos;
+* el número de comprobaciones distintas tiene que ser exactamente el esperado
+  (``--esperadas``, por defecto el de la completa).
+
+``--reparto`` comprueba sin ejecutar nada que cada sección "[*] Validating" del
+runner cae en algún trozo: una sección nueva sin trozo no se ejecutaría nunca.
+
+Uso:
+    python3 scripts/agregar_trozos.py --reparto
+    python3 scripts/agregar_trozos.py trozo-*/resultados.json [--esperadas 3860]
+Sale 0 sólo si certifica.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+RUNNER = os.path.join(AQUI, "headless_runner.py")
+ESPERADAS = 3860  # comprobaciones de la suite completa (la release exige todas)
+
+
+def cargar_trozos():
+    """TROZOS del runner sin importarlo (no arrastra QEMU ni sus dependencias)."""
+    fuente = open(RUNNER, encoding="utf-8").read()
+    ns = {}
+    for nombre in ("SECCIONES_RAPIDAS", "TROZOS"):
+        m = re.search(rf"^{nombre} = ([\[{{].*?^[\]}}])", fuente, re.S | re.M)
+        if not m:
+            raise SystemExit(f"no encuentro {nombre} en {RUNNER}")
+        exec(f"{nombre} = {m.group(1)}", ns)
+    return ns["TROZOS"]
+
+
+def secciones_del_runner():
+    fuente = open(RUNNER, encoding="utf-8").read()
+    return sorted(set(re.findall(r'print\(f?"\\n\[\*\] Validating ([^"]+)"', fuente)))
+
+
+def comprobar_reparto(trozos):
+    huerfanas = [t for t in secciones_del_runner()
+                 if not any(p in t.lower() for tr in trozos.values() for p in tr["secciones"])]
+    for t in huerfanas:
+        print(f"[FALTA] sección sin trozo: {t}")
+    # Un patrón que no casa con ninguna sección es una errata en TROZOS.
+    titulos = [t.lower() for t in secciones_del_runner()]
+    sueltos = [(n, p) for n, tr in trozos.items() for p in tr["secciones"] if not any(p in t for t in titulos)]
+    for n, p in sueltos:
+        print(f"[FALTA] el patrón {p!r} del trozo {n} no casa con ninguna sección")
+    dep = [n for n, tr in trozos.items() if tr["dependientes"]]
+    if len(dep) != 1:
+        print(f"[FALTA] debe haber exactamente un trozo con dependientes (hay {dep})")
+    ok = not huerfanas and not sueltos and len(dep) == 1
+    print(f"[{'PASS' if ok else 'FAIL'}] reparto: {len(titulos)} secciones en {len(trozos)} trozos")
+    return ok
+
+
+def agregar(rutas, esperadas, trozos):
+    vistos = {}
+    resultado = {}  # nombre -> (ok en todos, trozos donde aparece)
+    errores = []
+    for ruta in rutas:
+        try:
+            d = json.load(open(ruta, encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            errores.append(f"{ruta}: ilegible ({exc})")
+            continue
+        if d.get("modo") != "trozo" or d.get("trozo") not in trozos:
+            errores.append(f"{ruta}: no es un trozo válido (modo={d.get('modo')!r}, trozo={d.get('trozo')!r})")
+            continue
+        if d["trozo"] in vistos:
+            errores.append(f"{ruta}: el trozo {d['trozo']} ya venía en {vistos[d['trozo']]}")
+            continue
+        vistos[d["trozo"]] = ruta
+        for c in d.get("comprobaciones", []):
+            ok_prev, donde = resultado.get(c["nombre"], (True, []))
+            resultado[c["nombre"]] = (ok_prev and bool(c["ok"]), donde + [d["trozo"]])
+        print(f"  trozo {d['trozo']:<11} {d.get('pasan')}/{d.get('total')} ({d.get('omitidas')} omitidas)")
+    faltan = sorted(set(trozos) - set(vistos))
+    if faltan:
+        errores.append(f"faltan trozos: {', '.join(faltan)}")
+    fallos = sorted(n for n, (ok, _) in resultado.items() if not ok)
+    total = len(resultado)
+    pasan = total - len(fallos)
+    for n in fallos[:40]:
+        print(f"  ✗ {n}  [{', '.join(resultado[n][1])}]")
+    for e in errores:
+        print(f"[ERROR] {e}")
+    print(f"  TOTAL: {total} | PASSED: {pasan} | FAILED: {len(fallos)}  (esperadas: {esperadas})")
+    ok = not errores and not fallos and total == esperadas
+    if total != esperadas and not errores:
+        print(f"[ERROR] {total} comprobaciones distintas; la completa tiene {esperadas}"
+              " (¿una sección sin trozo o un trozo que no llegó al final?)")
+    print("CERTIFICA: la unión de los trozos equivale a la suite completa" if ok else "NO CERTIFICA")
+    return ok
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("resultados", nargs="*", help="build/resultados.json de cada trozo")
+    ap.add_argument("--esperadas", type=int, default=ESPERADAS)
+    ap.add_argument("--reparto", action="store_true", help="sólo comprobar que cada sección tiene trozo")
+    a = ap.parse_args()
+    trozos = cargar_trozos()
+    ok = comprobar_reparto(trozos)
+    if not a.reparto:
+        ok = agregar(a.resultados, a.esperadas, trozos) and ok
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()

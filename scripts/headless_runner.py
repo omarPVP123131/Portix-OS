@@ -68,6 +68,29 @@ SECCIONES_RAPIDAS = [
     "decoupled ring-3 window protocol",  # crea /tmp/wm/client.win (lo lee ring-3 cli)
     "posix conformance",
 ]
+# [2.1.1] Suite COMPLETA repartida en trozos que corren en paralelo (CI). Cada
+# trozo arranca su VM desde la imagen limpia, así que lleva consigo las secciones
+# de las que depende. Unidos cubren las comprobaciones de la completa y el job
+# final (scripts/agregar_trozos.py) exige el total exacto y cero fallos.
+# "dependientes": si el trozo ejecuta las comprobaciones que leen lo que dejan
+# varias secciones (huella L2, T-001, L2b y las pruebas POSIX de toolchain).
+# Medido con TCG en local, cada trozo suelto (s): base 294, ecosistema ~300,
+# rust-hilos 314 y lenguajes ~250, frente a 976 de la completa en serie.
+# Portix-Store va con ecosistema: lee el índice del `pkg update` de Real HTTP.
+TROZOS = {
+    "base": {"secciones": [p for p in SECCIONES_RAPIDAS if p != "posix conformance"], "dependientes": False},
+    "ecosistema": {"secciones": [
+        "real http ingest", "t-029", "t1 y t-001", "t1b", "t1c", "fase b.1",
+        "t-002", "t-003", "t-004", "portix-store", "posix conformance",
+    ], "dependientes": True},
+    "rust-hilos": {"secciones": [
+        "t-005b", "rust con hilos", "t-005 (", "t-017", "t-018", "t-031",
+    ], "dependientes": False},
+    "lenguajes": {"secciones": [
+        "python (", "java (", "c++ con hilos", "nasm (", "t-015/t-028",
+        "desktop window manager", "advanced terminal",
+    ], "dependientes": False},
+}
 # Pruebas de test_posix que comprueban gcc/make/DOOM instalados por secciones
 # lentas (T-003, T-004, DOOM...). En la suite rápida se omiten; en la completa cuentan.
 POSIX_REQUIEREN_TOOLCHAIN = {
@@ -130,6 +153,10 @@ class PortixHeadlessRunner:
         # obligatoria antes de cerrar un lote.
         self.solo = None
         self.rapida = False  # [2.1.1] --rapida: lista fija de secciones rápidas para cada push
+        self.trozo = None    # [2.1.1] --trozo: parte de la completa (ver TROZOS)
+        # Omitir las comprobaciones que dependen de secciones que no corren aquí
+        # (rápida y trozos sin "dependientes"): ni PASS ni FAIL, cuentan como omitidas.
+        self.omitir_dependientes = False
         self.seccion_actual = "arranque"
         self.omitidas = 0
         # [CICLO 50] Tamaño y número de paquetes del índice REAL del repo servido
@@ -1540,10 +1567,10 @@ class PortixHeadlessRunner:
             ultima = (r.stdout.strip().splitlines() or [""])[-1]
             if r.returncode == 0: exito(etiqueta_fsck, ultima)
             else: fallo(etiqueta_fsck, f"e2fsck salida {r.returncode}: {ultima} {r.stderr.strip()[:200]}")
-            if self.rapida:
+            if self.omitir_dependientes:
                 # Huella, T-001 y L2b leen lo que escriben secciones que la suite
                 # rápida no ejecuta: se omiten (no cuentan ni como PASS ni como FAIL).
-                print(f"  {YELLOW}[--rapida] omitidas: huella L2, T-001 y L2b (dependen de secciones lentas){RESET}")
+                print(f"  {YELLOW}[--rapida/--trozo] omitidas: huella L2, T-001 y L2b (dependen de secciones de otro trozo){RESET}")
                 self.omitidas += 3
                 try: os.unlink(parte)
                 except OSError: pass
@@ -3113,8 +3140,14 @@ class PortixHeadlessRunner:
         with self.log_lock:
             _falta_bb = "ejecutable no encontrado" in self.log[_idx_bb:]
         if _falta_bb:
-            self.execute_and_verify("run pkg install busybox-static", "[+] SHA-256 verificado: ",
-                                    "T-015: busybox-static instalado para el guion FIFO", timeout=90.0)
+            # [2.1.1] Preparación, no comprobación: sólo pasa si T-029 no corrió antes
+            # (--solo, --trozo). Puntuarla hacía que el número de comprobaciones
+            # dependiera del reparto. Si falla, el guion FIFO de abajo falla igual.
+            _idx_inst = self.get_log_len()
+            self.send_command("run pkg install busybox-static")
+            _ok_inst, _ = self.wait_for_pattern("[+] SHA-256 verificado: ", start_idx=_idx_inst, timeout=90.0)
+            print(f"    [T-015] preparación: pkg install busybox-static {'hecho' if _ok_inst else 'FALLÓ (el guion FIFO no podrá correr)'}")
+            self.wait_for_pattern("root@portix:", start_idx=_idx_inst, timeout=10.0)
         self.execute_and_verify("run /bin/busybox sh /usr/src/prueba_t015.sh 10",
                                 "[T015-FIFO-PASS] el paso FIFO de T-001 completo 10 veces seguidas",
                                 "T-015: el paso FIFO de T-001 (cat fifo & + wait) repetido 10 veces sin cuelgue", timeout=120.0)
@@ -8511,7 +8544,7 @@ class PortixHeadlessRunner:
         self.pendientes_cat = getattr(self, "pendientes_cat", {})
         for pattern, label in posix_checks:
             _m = _re.search(r'TEST (\d+)\]', pattern)
-            if self.rapida and _m and int(_m.group(1)) in POSIX_REQUIEREN_TOOLCHAIN:
+            if self.omitir_dependientes and _m and int(_m.group(1)) in POSIX_REQUIEREN_TOOLCHAIN:
                 self.omitidas += 1  # necesitan gcc/make/DOOM de las secciones lentas
                 continue
             if _m and _m.group(1) in _no_verificadas:
@@ -8788,7 +8821,8 @@ class PortixHeadlessRunner:
             _secc = lambda k: _re.sub(r"\x1b\[[0-9;]*m", "", self.seccion_de.get(k, "")).strip().removeprefix("[*] Validating ").rstrip(":")
             with open("build/resultados.json.tmp", "w", encoding="utf-8") as f:
                 _json.dump({
-                    "modo": "rapida" if self.rapida else ("solo" if self.solo else "completa"),
+                    "modo": "rapida" if self.rapida else ("trozo" if self.trozo else ("solo" if self.solo else "completa")),
+                    "trozo": self.trozo,
                     "solo": self.solo or [],
                     "total": len(self.results),
                     "pasan": sum(1 for v in self.results.values() if v),
@@ -8814,7 +8848,9 @@ class PortixHeadlessRunner:
 
         print(f"{BOLD}{CYAN}----------------------------------------------------------------------{RESET}")
         print(f"  TOTAL: {total} | {GREEN}PASSED: {passed}{RESET} | {RED if failed else GREEN}FAILED: {failed}{RESET}")
-        if self.rapida:
+        if self.trozo:
+            print(f"  {YELLOW}TROZO {self.trozo}: {total} comprobaciones ({self.omitidas} omitidas, de otros trozos). Sólo certifica unido a los demás (scripts/agregar_trozos.py).{RESET}")
+        elif self.rapida:
             print(f"  {YELLOW}SUITE RAPIDA: {total} comprobaciones de las secciones rapidas ({self.omitidas} omitidas). Sirve para cada push; NO certifica: la release exige la suite completa.{RESET}")
         elif self.solo:
             print(f"  {YELLOW}--solo {','.join(self.solo)}: {self.omitidas} comprobaciones OMITIDAS. Resultado parcial, NO certificable: la suite completa es obligatoria antes de cerrar.{RESET}")
@@ -8857,6 +8893,7 @@ def main():
     parser.add_argument("--timeout", type=int, default=30, help="Max test timeout")
     parser.add_argument("--verbose", "-v", action="store_true", help="Stream raw QEMU output")
     parser.add_argument("--rapida", action="store_true", help="suite rapida para cada push: secciones de SECCIONES_RAPIDAS + el cierre. Sale 0 si todo lo ejecutado pasa; NO certifica")
+    parser.add_argument("--trozo", default=None, choices=sorted(TROZOS), help="parte de la suite completa (CI en paralelo). Sale 0 si todo lo ejecutado pasa; certifica sólo unido a los demás trozos con scripts/agregar_trozos.py")
     parser.add_argument("--solo", default=None, help="[desarrollo] ejecutar solo las secciones cuyo titulo contenga estos patrones (coma): p. ej. --solo T-004,T-005. Resultado NO certificable")
     args = parser.parse_args()
 
@@ -8898,9 +8935,16 @@ def main():
                 pass
         _print_base(*a, **k)
     builtins.print = _print_tiempos
+    if args.trozo and (args.rapida or args.solo):
+        parser.error("--trozo no se combina con --rapida ni --solo")
+    if args.trozo:
+        args.solo = ",".join(TROZOS[args.trozo]["secciones"])
+        runner.trozo = args.trozo
+        runner.omitir_dependientes = not TROZOS[args.trozo]["dependientes"]
     if args.rapida and not args.solo:
         args.solo = ",".join(SECCIONES_RAPIDAS)
         runner.rapida = True
+        runner.omitir_dependientes = True
     if args.solo:
         runner.solo = [p.strip().lower() for p in args.solo.split(",") if p.strip()]
         _print = builtins.print
@@ -8922,7 +8966,7 @@ def main():
         print(f"{YELLOW}[--solo] modo de desarrollo: solo secciones que contengan {runner.solo}; el resultado no certifica nada.{RESET}")
     runner.precompilar_sondas()  # [2.1.1] sondas Rust en segundo plano mientras arranca la VM
     success = ejecutar_con_limpieza(runner)
-    if args.solo and not runner.rapida: success = False  # nunca un exit 0 "certificable" en modo parcial
+    if args.solo and not (runner.rapida or runner.trozo): success = False  # nunca un exit 0 "certificable" en modo parcial
     sys.exit(0 if success else 1)
 
 if __name__ == "__main__":

@@ -21654,7 +21654,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 1546. sys_lchown valid path returns 0
     {
         let r = portix_rt::syscall::sys_lchown(b"/etc/hostname\0".as_ptr(), 0, 0);
-        let esp = if portix_rt::getresuid().map(|(_, e, _)| e == 0).unwrap_or(false) { 0 } else { -1 }; // [T-001] EPERM sin privilegios
+        // [T-001] EPERM sin privilegios. [2.1.1] Como en Linux, el dueno del
+        // inodo (por fsuid; /etc/hostname es de root) puede "cambiarlo" a su
+        // propio uid y a su grupo actual (0:0) aunque el euid no sea 0.
+        let fsuid_actual = portix_rt::syscall::sys_setfsuid(u32::MAX); // -1: solo consulta
+        let euid0 = portix_rt::getresuid().map(|(_, e, _)| e == 0).unwrap_or(false);
+        let esp = if euid0 || fsuid_actual == 0 { 0 } else { -1 };
         if r == esp {
             println!("[TEST 1546] sys_lchown valid path returns 0 verified");
         } else {

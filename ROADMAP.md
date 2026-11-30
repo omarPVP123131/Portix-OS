@@ -20,7 +20,7 @@ El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_A
 
 ## Etapas
 
-### v2.1.1 — Seguridad, pendientes y línea base
+### v2.1.1 — Seguridad y pendientes
 
 - ✅ *(hecho, sin publicar)* Portix no escribe en discos ajenos: el autotest de NVMe, AHCI y USB sólo escribe (y restaura) en los discos de prueba firmados, y el registro A/B sólo en discos con la distribución de Portix, fuera de la ext2.
 - ✅ *(hecho, sin publicar)* `setfsuid`/`setfsgid` con la semántica de Linux (la versión nativa cambiaba el uid real: cualquier proceso se hacía root) y traducidos para Linux (122/123); `chmod`/`chown` comprueban la propiedad con el fsuid.
@@ -29,10 +29,11 @@ El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_A
 - ✅ *(hecho, sin publicar)* Red con la tarjeta por defecto de VirtualBox (PCnet) y con virtio-net; errores de red claros; DNS del DHCP.
 - **Escritorio simple y real** ([`docs/ESCRITORIO.md`](docs/ESCRITORIO.md)): seis iconos claros, una sola terminal (bash), Monitor con datos reales, Ayuda en lugar del Asistente; lo decorativo se retira y queda apuntado.
 - Prueba en VirtualBox de `portix.vdi`.
-- **Banco de pruebas y línea base** (arranque, memoria en reposo, latencias de syscall, `fork`+`exec`, E/S, compilación, HTTP) frente a Debian y Alpine, antes de optimizar nada.
+- ✅ *(hecho, sin publicar)* Certificación sin frenar el desarrollo: suite rápida en cada push (~5 min de suite) y completa (3860) en tag, a mano, cada noche o con `[suite completa]` en el commit; la release sigue exigiendo la completa.
 
 ### v2.2.0 — Dos ABI, un solo sistema
 
+- **Banco de pruebas y línea base** (arranque, memoria en reposo, latencias de syscall, `fork`+`exec`, E/S, compilación, HTTP) frente a Debian y Alpine, antes de optimizar nada. *(Pasó de la 2.1.1 a la 2.2.0 para publicar antes la 2.1.1.)*
 - **Usuario:** un solo icono Terminal (bash); `instalar`, `persistencia`, `dmesg` y `depuracion` como programas normales; la terminal integrada pasa a consola de recuperación; ningún nombre repetido entre lo nativo y GNU; errores legibles.
 - **Credenciales como Linux:** `setgid` concede el cambio con egid 0 en lugar de euid 0 (CAP_SETGID), `setuid` siendo root no fija el uid guardado y `settimeofday`, `pivot_root`, `move_mount` y `capget` miran el uid real en vez del efectivo; `test_posix` depende hoy de esos atajos y hay que rehacer sus pruebas encadenadas.
 - **Núcleo:** personalidad por proceso decidida en `execve` (nota ELF `Portix`), frontera en modo `vigilar` con contador en `/proc/abi`, árbol `/portix`, *merged /usr* (`/bin → usr/bin`) y migración de rutas fijas del núcleo, el escritorio y la suite.

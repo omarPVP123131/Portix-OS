@@ -267,8 +267,8 @@ núcleo común con la lógica real. Así se trocea de paso `syscall/mod.rs` (~16
 
 | Etapa | Contenido |
 |---|---|
-| v2.1.1 | Seguridad y pendientes (autotest AHCI, `setfsuid`, `ls /dev`, `sda0`, `cp` desde FAT, VirtualBox) y **banco de pruebas con línea base** antes de optimizar. |
-| v2.2.0 | Parte A (una terminal, órdenes de la integrada como programas, sin nombres repetidos, errores legibles) y parte B (personalidad por proceso, nota ELF, frontera en `vigilar`, árbol `/portix`, *merged /usr*, migración de rutas). |
+| v2.1.1 | Seguridad y pendientes (autotest AHCI, `setfsuid`, `ls /dev` con `/dev/sda`, `cp` desde FAT, red en VirtualBox, escritorio simple y real). |
+| v2.2.0 | **Banco de pruebas con línea base** antes de optimizar (pasó de la 2.1.1 a la 2.2.0). Parte A (una terminal, órdenes de la integrada como programas, sin nombres repetidos, errores legibles) y parte B (personalidad por proceso, nota ELF, frontera en `vigilar`, árbol `/portix`, *merged /usr*, migración de rutas). |
 | v2.3.0 | Perfiles `servidor`/`desarrollo` en sus tres capas, vDSO, núcleo sin tick en reposo, ISO con menos RAM, umbrales de regresión en la CI. |
 | v2.4.0 | Pruebas de armonía, frontera `estricto` por defecto, `posix_spawn` intermitente, suite en los dos perfiles. |
 | Después | División de `syscall/` por la frontera, imagen de servidor mínima, hardware real. |

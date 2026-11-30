@@ -135,12 +135,15 @@ def main() -> int:
                 print(f"── últimas 40 líneas de {log} ──")
                 print("\n".join(log.read_text(errors="replace").splitlines()[-40:]))
             # Anotaciones: se leen por la API pública sin token (los logs no).
-            print(f"::error title=arranque {caso}::{motivo}")
+            # GitHub admite 10 por nivel y paso: UNA por caso, con el motivo y
+            # las últimas líneas del serie unidas por %0A (antes una por línea:
+            # se perdían justo las últimas y los demás casos).
+            lineas = [motivo]
             if log.exists():
-                for l in log.read_text(errors="replace").splitlines()[-12:]:
-                    l = l.strip().replace("%", "%25").replace("\r", "")
-                    if l:
-                        print(f"::error title=arranque {caso} (serie)::{l[:300]}")
+                lineas += [l.strip().replace("\r", "")[:200]
+                           for l in log.read_text(errors="replace").splitlines()[-30:] if l.strip()]
+            msg = "%0A".join(l.replace("%", "%25") for l in lineas)
+            print(f"::error title=arranque {caso}::{msg[:6000]}")
     resumen = ["| Caso | Resultado | Tiempo | Detalle |", "|---|---|---|---|"]
     resumen += [f"| {c} | {'✅' if ok else '❌'} | {t:.0f} s | {m} |" for c, ok, m, t in resultados]
     if os.environ.get("GITHUB_STEP_SUMMARY"):

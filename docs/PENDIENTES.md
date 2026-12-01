@@ -1,0 +1,133 @@
+# Pendientes de Portix OS
+
+Lista de trabajo viva: todo lo que está decidido y falta por hacer, en el orden
+acordado. Se marca `[x]` al terminar (con el commit) y se borra al publicar la
+versión que lo incluye; lo que se publica pasa al `CHANGELOG.md`.
+
+**Última actualización: 2026-12-01.** Versión en curso: **2.2.0**, «sin nada
+falso, estable y medido» (ver [`ROADMAP.md`](../ROADMAP.md)).
+
+Reglas que se aplican a todo:
+
+- Un commit por tema; los que cambian el total certificado llevan
+  `[suite completa]` y fijan `ESPERADAS` en `scripts/agregar_trozos.py`.
+- Lo que se retira queda apuntado en
+  [`ESTADO_Y_DISTANCIA_OS_COMPLETO.md`](ESTADO_Y_DISTANCIA_OS_COMPLETO.md) §2 bis
+  para cuando se pueda hacer de verdad.
+- La release sólo se publica con la suite completa entera en verde en la CI.
+
+---
+
+## 1. Limpieza de lo falso
+
+### Etapa 1a: programas de demostración (hecha)
+
+- [x] 23 programas borrados, catálogo de `pkg` honesto; total 3860 → **3816**
+  (`759b684`, certificado en la CI: run 46699716680).
+
+### Etapa 1b: órdenes y módulos inventados del núcleo
+
+- [ ] **Terminal del escritorio** (`kernel/src/ui/window/terminal_exec.rs`):
+  quitar las ~100 órdenes que imprimen subsistemas inexistentes (`vulkan`,
+  `wasm`, `pbox`, `ebpf`, `fx`, `ukernel`, `kvm`, `tpm`, `wifi`, `zswap`,
+  `epic38`…`epic60`, `singularity`, `cosmos`, `chronos`…). Se quedan las que
+  leen datos reales (`uname`, `free`, `ps`, `ls`, `cat`, `mount`, `dmesg`,
+  `install`, `persistencia`…).
+- [ ] **`netstat`** del escritorio: tabla fija inventada → datos reales de la
+  pila de red o fuera.
+- [ ] **Consola del núcleo** (`kernel/src/console/terminal/commands/mod.rs`):
+  las mismas órdenes falsas y la lista de «OK» de `test_ui` (líneas 87-150).
+- [ ] **`test_ui` / `run_interactive_verification`**
+  (`kernel/src/ui/window/verification.rs`): quitar las comprobaciones de
+  órdenes falsas; se queda lo que prueba el escritorio real.
+- [ ] **Suite**: fuera las ~140 comprobaciones que buscan esas salidas
+  (82 épicas de `test_ui` y ~60 órdenes de consola en `headless_runner.py`).
+- [ ] **Módulos del núcleo que sólo alimentan esas órdenes** (~60): `wasm/`,
+  `graphics::vulkan_icd`, `arch::container`, `arch::microkernel`,
+  `arch::vmx_hypervisor`, `arch::tpm_secure`, `arch::riscv64`,
+  `microkernel::ebpf`, `ui::web_engine`, `ui::wayland_effects`,
+  `ui::commercial_oobe`, `system::subsystem_suite` (llamado en `main.rs`),
+  `system::singularity`, `system::consagracion`, `system::migration`,
+  `net::wifi_80211`, `net::wireguard`, `net::smb_thunderbolt`, `mem::zswap`…
+  Cada uno se comprueba antes de borrar: si algo real lo usa, se queda.
+- [ ] **`/dev/fb0` falso** (`syscall/mod.rs`, ~l. 1749, 3136, 5730, 5806):
+  `write` sólo registra bytes. Fuera hasta que sea real (punto 4).
+- [ ] **`ab_update`**: la «v2.5.0-titan» y `simulate_slot_corruption_and_rollback`.
+- [ ] **`/bin/sh` propio**: órdenes `formal_verify`, `vulkan_rt`,
+  `video_engine`, `jit_transpiler`, `driver_sandbox`, `hyperion` que leen
+  ficheros `/proc` inventados.
+- [ ] Nuevo total certificado, documentación (§2 bis, ROADMAP, CHANGELOG).
+
+### Etapa 1c: identidades falsas
+
+- [ ] Programas propios que se presentan como software conocido: `/bin/git`
+  («git version 2.44.0»), `ar` («GNU ar … Native Binutils»), `ln`/`mount`
+  («portix coreutils 9.4», «portix-mount 2.40.1»), `lscpu` («GenuineIntel»
+  fijo?), `dbg` («v3.6.0»)… Cada uno: identidad honesta o fuera si ya existe
+  el de Debian.
+
+### Etapa 2: lo falso de la suite
+
+- [ ] Los `[TEST N] … verified` de `test_posix` que no comprueban nada
+  (`println!` incondicionales que escaparon al detector).
+- [ ] `portix-wm`: terminal y listado de `/bin` inventados
+  (`userland/bin/portix-wm/src/main.rs` l. 170-180 y 570-575), editor con
+  contenido fijo.
+- [ ] Monitor de `portix-wm` y otras pantallas con cifras fijas.
+- [ ] `scripts/interactive_runner.py`: suite antigua con cadenas obsoletas
+  (la usan `recertify.py` y `test_rutas_build_b203.py`); decidir si se retira.
+
+---
+
+## 2. Estabilidad del núcleo
+
+- [x] Watchpoints perdidos al reanudar en un AP sin cambio de contexto
+  (`4ff62e5`). Pendiente: confirmar en la CI con KVM que el fallo intermitente
+  del trozo ring3 (`dbg --buftest`) no vuelve.
+- [ ] Escrituras a la serie sin cerrojo: `idt.rs` l. 219/263, `silicon.rs`
+  l. 313, eco del teclado en `main.rs`. Toda traza que busque la suite debe ser
+  una sola escritura (`serial::linea`).
+- [ ] `posix_spawn: Bad address` intermitente al compilar con gcc (familia TLB
+  rancio; `scripts/sonda_spawn_cierre.py`).
+- [ ] TLB shootdowns sin acuse entre CPUs.
+- [ ] ATA en TCG que a veces da TIMEOUT.
+- [ ] Avisos de compilación (`unused variable: slot`, `pipe_id`).
+
+## 3. Rendimiento y medición
+
+- [ ] **Banco de pruebas con línea base** frente a Debian y Alpine en la misma
+  VM: arranque, memoria en reposo, latencia de syscalls, `fork`+`exec`, E/S de
+  disco, compilación con gcc, HTTP. Script reproducible y tabla en `docs/`.
+- [ ] Optimizar sólo lo que la línea base señale, con la cifra antes y después.
+- [ ] Consumo mínimo: memoria en reposo y tamaño de la imagen (la 1b ya
+  reduce el núcleo).
+
+## 4. DOOM real
+
+- [ ] `/dev/fb0` real: `mmap` del framebuffer e `ioctl`
+  `FBIOGET_VSCREENINFO`/`FBIOGET_FSCREENINFO`.
+- [ ] Teclado en crudo para programas de Linux (pulsar/soltar, sin eco).
+- [ ] doomgeneric + Freedoom compilado con el gcc de Debian dentro de Portix.
+- [ ] Prueba en la suite (fotogramas dibujados, entrada, temporización).
+- [ ] Sonido, después (sin pila de audio comprobada).
+
+## 5. CI
+
+- [ ] Caché de los paquetes de apt: un runner tardó 414 s en `apt` (lo normal
+  ~15 s) y alargó el run a 10,7 min.
+- [ ] Acciones en Node.js 20 obsoleto (`actions/cache`, `checkout`,
+  `upload-artifact`, `download-artifact` v4): subir de versión.
+
+## 6. Versiones siguientes (ver `ROADMAP.md`)
+
+- 2.3.0: dos ABI, un solo sistema ([`MODELO_DOS_ABIS.md`](MODELO_DOS_ABIS.md)).
+- 2.4.0: rendimiento y perfiles «como en Linux» (desarrollo, servidor mínimo).
+- 2.5.0: armonía entre el software propio (`/portix/bin`) y el de Linux.
+- Lenguaje propio: se definirá después.
+
+## 7. Pendiente del usuario
+
+- [ ] Probar `portix.vdi` en VirtualBox.
+- [ ] Borrar las deploy keys antiguas de GitHub (y `portix-deploy-20261202` al
+  terminar la sesión).
+- [ ] Publicar el borrador de la release v2.0.0.

@@ -39,6 +39,8 @@ El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_A
 
 *(Decidido el 2026-12-01: limpiar y estabilizar antes de añadir funciones. Las dos ABI pasan a la 2.3.0 y las etapas siguientes se desplazan una versión.)*
 
+Lista de trabajo detallada, con lo hecho y lo que falta: [`docs/PENDIENTES.md`](docs/PENDIENTES.md).
+
 - ✅ **CI más rápida:** caché de compilación de cargo entre runs (sólo se recompila lo que cambió de contenido; el núcleo ya no se recompila en cada build), disco liberado en segundo plano, la suite completa en 6 trozos en lugar de 4 y `check_repo.py` en cada push. Tiempos medidos en el `CHANGELOG.md`; el mínimo lo marca el trozo ecosistema (T-004, ~4,5 min de suite).
 - **Etapa 1, lo falso que ve el usuario:** ✅ 1a, fuera 23 programas de demostración que aparentan funciones inexistentes (`doom`, `portix-wifi`, `portix-bluetooth`, `portix-browser`, `portix-synth`, `portix-trace`, `wasm`, `portix-pkg-p2p`, `pbox`, `ssh`/`sshd`, el `java` de banner y 12 más; `portix-wl` se queda: es el compositor Wayland real que usa la sonda gráfica del Hito 2). 1b, las órdenes de la consola del núcleo que imprimen subsistemas inventados, el `/dev/fb0` que acepta escrituras sin pintar y la «v2.5.0-titan» de `ab_update`. Cada cosa retirada queda apuntada para cuando se pueda cumplir de verdad ([`docs/ESTADO_Y_DISTANCIA_OS_COMPLETO.md`](docs/ESTADO_Y_DISTANCIA_OS_COMPLETO.md) §2 bis).
 - **Etapa 2, lo falso de la suite:** las épicas de `test_ui`, los `[TEST N] verified` que no comprueban nada y los `println` incondicionales. La suite queda en menos comprobaciones, todas reales; cada etapa fija el nuevo total certificado.

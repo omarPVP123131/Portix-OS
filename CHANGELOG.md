@@ -6,7 +6,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3816 desde la etapa 1a de la limpieza; 3860 hasta entonces) hasta su recertificación.
+**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3658 desde la etapa 1b de la limpieza; 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
 
 **Plan renumerado.** La 2.2.0 pasa a ser «sin nada falso, estable y medido»: retirar por etapas lo que aparenta funciones que no existen (primero los programas y dispositivos que ve el usuario, después las comprobaciones de la suite que no comprueban nada), la línea base frente a Debian y Alpine, la estabilidad y DOOM de verdad como primera función nueva. Las dos ABI pasan a la 2.3.0, rendimiento y perfiles a la 2.4.0 y la armonía a la 2.5.0 ([`ROADMAP.md`](ROADMAP.md)).
 
@@ -17,6 +17,14 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 - *Arreglos que destapó:* la build borra los `.pkg` de builds anteriores (el índice anunciaba `doom` aunque ya no se generase); la Portix-Store se prueba con la fila real de `make-utils` en el índice en vez de la tecla 4 fija; el detector de pruebas tautológicas de `build.py` toma el contexto desde la cabecera `// N.` de cada prueba (con un corte ciego de 2500 caracteres marcaba como tautológica la TEST 3136 al desaparecer su vecina).
 - *Nuevo total certificado: 3816* (antes 3860): 34 comprobaciones del runner y 10 de `test_posix` que comprobaban esos programas. En local, los seis trozos en verde (base 177, ring3 152, ecosistema 3203, rust-hilos 82, lenguajes 283, python-java 50) y su unión 3816/3816.
 - *Pendiente (1b):* unas cien órdenes de la consola del núcleo y de la terminal del escritorio (`vulkan`, `wasm`, `pbox`, `ebpf`, `epic38`…`epic60`, `singularity`…) que imprimen subsistemas inventados, el `/dev/fb0` que no pinta y la «v2.5.0-titan» de `ab_update`.
+
+**Limpieza de lo falso, etapa 1b (primera parte): órdenes inventadas de las consolas.**
+- *Fuera unas cien órdenes* de la consola del núcleo y de la terminal del escritorio que imprimían subsistemas que no existen o cifras fijas: `vulkan`, `wasm`, `pbox`, `ebpf`, `kvm`, `tpm`, `wifi`, `zswap`, `wayland`, `cfs`, `luks`, `audio`, `microvm`, `crypto`, `pty`, `fuse`, `riscv64`, `aarch64`, `epic31`…`epic42`, `epic60`, `singularity`, `cosmos`, `chronos`, `titan`… Ahora responden «command not found», como cualquier orden que no existe.
+- *Terminal del escritorio:* `ifconfig`, `ping` y `netstat` eran tablas fijas (una conexión a `10.0.2.2:443` que nunca existió); se quitan, y las reales siguen en la consola del núcleo. `monitor` y `files` abren el Monitor y Archivos de verdad en vez de imprimir un banner, y `cache` ya no añade una línea fija («Lineas activas: 64 | LRU…»).
+- *`test_ui` sólo comprueba el escritorio:* fuera de `verification.rs` las 70 «épicas» que ejecutaban esas órdenes y de la lista de `test_ui` las líneas «OK» que las anunciaban (Render 3D, WASM, Ext4, Vulkan, Hipervisor…). Se queda lo que se recorre de verdad: menú, Calculadora, Monitor, Archivos, Editor, ventanas, consola de recuperación, redirección, tuberías y montaje ext2.
+- *Se quedan las que leen datos reales:* `cow` (contadores de COW y del asignador de marcos), `usb` (registros del xHCI), `ip6`/`ping6`, `smp`, `tcp`, `arp` y `abstatus` (estado A/B leído del disco).
+- *Nuevo total certificado: 3658* (antes 3816): 158 comprobaciones del runner (71 de `test_ui` y 87 de órdenes) que sólo buscaban esas salidas. En local, los seis trozos en verde (base 177, ring3 152, ecosistema 3203, rust-hilos 82, lenguajes 125, python-java 50) y su unión 3658/3658.
+- *Pendiente (resto de la 1b):* los módulos del núcleo que sólo alimentaban esas órdenes, los `/proc` inventados (`/proc/ebpf`, `/proc/portix_dfs`, `/proc/release`…), el `/dev/fb0` que no pinta, la «v2.5.0-titan» de `ab_update`, las órdenes falsas del `/bin/sh` propio y `interactive_runner.py`.
 
 **Estabilidad del núcleo.**
 - *Los watchpoints del depurador se perdían si el proceso se reanudaba en una CPU secundaria.* Un proceso detenido para su trazador (tras `execve`, en un watchpoint o por SIGSTOP) que estaba en un AP sin nadie más listo esperaba en el sitio (`sti; hlt`) y, al reanudarse, seguía sin cambio de contexto: los DR0-DR3 que el trazador había armado desde la otra CPU se quedaban en el `Process` y nunca llegaban al hardware. `dbg --buftest` fallaba (`paradas=0`) cuando el hijo caía en la CPU 1; era el fallo intermitente del trozo ring3. Ahora la espera en el sitio recarga los DR al salir.

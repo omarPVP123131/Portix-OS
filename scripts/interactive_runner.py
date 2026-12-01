@@ -504,18 +504,6 @@ def main():
         runner.execute_and_assert("run portix-wl --test", "portix-wl Wayland Compositor self-test passed", "Ring-3: Compositor Hibrido Wayland (Hyprland + GNOME 47)", timeout=6.0)
         runner.execute_and_assert("run ps", "init", "Ring-3: Listado de Procesos Activos (/bin/ps)", timeout=4.0)
         runner.execute_and_assert("run free", "Mem:", "Ring-3: Telemetría de Memoria Real (/bin/free)", timeout=4.0)
-        runner.execute_and_assert("vanguard", "[VANGUARD-SUITE-PASS]", "Kernel: Frentes 1, 2 y 3 (Silicio, NVMe, S0ix, io_uring)", timeout=4.0)
-        runner.execute_and_assert("wayland_hybrid", "[HYBRID-WAYLAND-SUITE-PASS]", "Kernel: Epicas 31, 32 y 33 (Wayland Hibrido)", timeout=4.0)
-        runner.execute_and_assert("epic34", "[EPIC-34-PASS]", "Kernel: Epica 34 (Pipeline Tri-Modo Vulkan/DirectScanout)", timeout=4.0)
-        runner.execute_and_assert("epic35", "[EPIC-35-PASS]", "Kernel: Epica 35 (Productividad y Gaming Proton)", timeout=4.0)
-        runner.execute_and_assert("epic36", "[EPIC-36-PASS]", "Kernel: Epica 36 (HDR10 PQ/BT.2020 & Portix v3.1 Aether)", timeout=4.0)
-        runner.execute_and_assert("epic37", "[EPIC-37-PASS]", "Kernel: Epica 37 (IA Local, NPU & Cero Telemetria)", timeout=4.0)
-        runner.execute_and_assert("epic38", "[EPIC-38-PASS]", "Kernel: Epica 38 (Portix-FS Ultra, ZNS, LZ4/ZSTD & BLAKE3)", timeout=4.0)
-        runner.execute_and_assert("epic39", "[EPIC-39-PASS]", "Kernel: Epica 39 (Hipervisor Bare-Metal Tipo-1 & MicroVMs)", timeout=4.0)
-        runner.execute_and_assert("epic40", "[EPIC-40-PASS]", "Kernel: Epica 40 (Red Malla Zero-Trust, WireGuard Ring-0 & P2P)", timeout=4.0)
-        runner.execute_and_assert("epic41", "[EPIC-41-PASS]", "Kernel: Epica 41 (Resiliencia Industrial & Live Hot-Patching)", timeout=4.0)
-        runner.execute_and_assert("cosmos", "[PORTIX-COSMOS-MASTER-PASS]", "Kernel: Epica 42 & Portix OS v4.0 'Cosmos' Consagrado (historico)", timeout=4.0)
-        runner.execute_and_assert("aether", "[PORTIX-AETHER-AI-PASS]", "Kernel: Portix OS v3.1 'Aether' & v4.0 'Cosmos' Suite", timeout=4.0)
         runner.execute_and_assert("run python /home/user/calculadora.py", "Calculadora Python ejecutada exitosamente", "Ring-3: Intérprete Python ejecutando script real", timeout=5.0)
         # T-029: compatibilidad C con ELF externo real, no utilidades C propias.
         idx_paquete_t029 = len(runner.get_log())
@@ -531,17 +519,8 @@ def main():
         runner.execute_and_assert("run portix-monitor", "[PORTIX-MONITOR-PASS]", "Ring-3 SDK App: portix-monitor (Silicio & Buddy Allocator)", timeout=4.0)
         runner.execute_and_assert("run portix-calc", "[PORTIX-CALC-PASS]", "Ring-3 SDK App: portix-calc (Calculadora Científica 64-bit)", timeout=4.0)
         runner.execute_and_assert("run portix-player", "[PORTIX-PLAYER-PASS]", "Ring-3 SDK App: portix-player (Reproductor WAV /dev/dsp)", timeout=4.0)
-        runner.execute_and_assert("vulkan_rt", "[VULKAN-RAYTRACING-PASS]", "Gráficos: Pipeline Vulkan Rasterizer y BVH Ray-Tracing", timeout=4.0)
-        runner.execute_and_assert("driver_sandbox", "[EPIC-47-PASS]", "Drivers: Aislamiento y Carga de Drivers Linux en Ring 3 (IOMMU)", timeout=4.0)
-        runner.execute_and_assert("riscv64", "[RISCV64-ARCH-PASS]", "Multi-Arch: HAL Nativa RISC-V 64-bit (RV64GCBH, Sv48)", timeout=4.0)
-        runner.execute_and_assert("pqc", "[PQC-QUANTUM-PASS]", "Seguridad: Criptografía Post-Cuántica (ML-KEM & ML-DSA)", timeout=4.0)
-        runner.execute_and_assert("ebpf", "[EBPF-PORTIX-PASS]", "Kernel: Motor eBPF Soberano, Kprobes y Verificador DAG", timeout=4.0)
-        runner.execute_and_assert("rtaudio", "[RT-AUDIO-PASS]", "Audio: Audio Profesional Determinista RT (192kHz) y MIDI 2.0", timeout=4.0)
-        runner.execute_and_assert("wasi", "[WASI-COMPONENTS-PASS]", "Aislamiento: Sandbox WASI Component Model de Alta Densidad", timeout=4.0)
-        runner.execute_and_assert("dfs", "[PORTIX-DFS-PASS]", "Almacenamiento: Sistema de Archivos Distribuido Portix-DFS & CRDT", timeout=4.0)
         runner.execute_and_assert("nvme", "[EPIC-49-PASS]", "Épica 49: Controladores NVMe Bare-Metal DMA Zero-Copy", timeout=4.0)
         runner.execute_and_assert("pipes", "[EPIC-54-PASS]", "Épica 54: Tuberías Anónimas POSIX (4KB Buffer, dup2/dup3)", timeout=4.0)
-        runner.execute_and_assert("wm", "[PORTIX-WM-PASS]", "Épica 55: Pipeline Gráfico y Gestor portix-wm con Tiling y Workspaces", timeout=4.0)
         runner.execute_and_assert("signals", "[EPIC-58-PASS]", "Épica 58: Señales POSIX (Entrega Real, SigFrame y sigreturn)", timeout=4.0)
         runner.execute_and_assert("devreport", "[EPIC-59-PASS]", "Épica 59: Suite de Desarrollo, Trazador TSC y Profiler de Silicio", timeout=4.0)
         runner.execute_and_assert("trace", "TRAZADOR DE LLAMADAS AL SISTEMA", "Épica 59: Trazador de Syscalls con marcas de tiempo TSC", timeout=4.0)
@@ -554,7 +533,6 @@ def main():
         runner.execute_and_assert("cat /proc/abi", "[EPIC-60-PASS]", "VFS ProcFS: ABI congelada y compatibilidad binaria Linux", timeout=4.0)
         runner.execute_and_assert("certify", "Estabilidad bare-metal certificada sin fallos", "Épica 60: Certificación final de estabilidad bare-metal", timeout=6.0)
         runner.execute_and_assert("cat /proc/certification", "Correctas:", "VFS ProcFS: Batería de certificación en vivo por subsistema", timeout=6.0)
-        runner.execute_and_assert("epic60", "[PORTIX-CHRONOS-MASTER-PASS]", "Épica 60: Lanzamiento maestro de las 4,000 fases", timeout=4.0)
         runner.execute_and_assert("cat /proc/release", "[PORTIX-CHRONOS-MASTER-PASS]", "VFS ProcFS: Reporte de lanzamiento v6.0 'Chronos'", timeout=4.0)
         runner.execute_and_assert("uname", "PORTIX 2.1.1 x86_64", "Identidad: version unificada del kernel (v2.1.1 'Chronos')", timeout=4.0)
         runner.execute_and_assert("run uname", "Portix 2.1.1 x86_64", "Identidad: /bin/uname coherente con el producto v2.1.1", timeout=4.0)
@@ -567,9 +545,6 @@ def main():
         runner.execute_and_assert("cat /proc/portix_dfs", "[PORTIX-DFS]", "VFS ProcFS: Malla Distribuida Portix-DFS y Replicación", timeout=4.0)
         runner.execute_and_assert("cat /proc/meminfo", "MemTotal", "VFS ProcFS: Inspección de Memoria Física y Buddy Allocator", timeout=4.0)
         runner.execute_and_assert("cat /proc/cpuinfo", "processor", "VFS ProcFS: Inspección de Procesadores x86_64 SMP", timeout=4.0)
-        runner.execute_and_assert("chronos", "[PORTIX-CHRONOS-MASTER-PASS]", "Portix OS v6.0 'Chronos': Bloque Real Consolidado", timeout=4.0)
-        runner.execute_and_assert("i18n", "[I18N]", "i18n: Motor de Internacionalización Multilingüe (ES, EN, JA, DE)", timeout=4.0)
-        runner.execute_and_assert("aarch64", "[ARM64-ARCH-PASS]", "Multi-Arch: HAL ARM64/AArch64 (MMU, GIC, PL011)", timeout=4.0)
 
         # ── Épica 58: verificación end-to-end del subsistema de señales ──
         print(f"\n{BOLD}[2b] ÉPICA 58: SEÑALES POSIX — VERIFICACIÓN END-TO-END EN /bin/test_posix{RESET}")
@@ -683,7 +658,6 @@ def main():
         runner.results["Certificación bare-metal sin fallos (>=12 comprobaciones)"] = cert_ok
         print(f"  {'✓' if cert_ok else '✗'} {'Certificacion en vivo sin fallos':50} [{'PASS' if cert_ok else 'FAIL'}] ({m2.group(1) if m2 else '?'} correctas)", flush=True)
         v6_checks = [
-            ("epic60", "LANZAMIENTO MAESTRO", "Lanzamiento maestro v6.0 con trazabilidad de 4,000 fases"),
             ("cat /proc/release", "Fases certificadas", "Reporte de release con fases certificadas al 100%"),
         ]
         for cmd, pat, label in v6_checks:

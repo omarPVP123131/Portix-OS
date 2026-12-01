@@ -27,21 +27,22 @@ Reglas que se aplican a todo:
 
 ### Etapa 1b: órdenes y módulos inventados del núcleo
 
-- [ ] **Terminal del escritorio** (`kernel/src/ui/window/terminal_exec.rs`):
-  quitar las ~100 órdenes que imprimen subsistemas inexistentes (`vulkan`,
-  `wasm`, `pbox`, `ebpf`, `fx`, `ukernel`, `kvm`, `tpm`, `wifi`, `zswap`,
-  `epic38`…`epic60`, `singularity`, `cosmos`, `chronos`…). Se quedan las que
-  leen datos reales (`uname`, `free`, `ps`, `ls`, `cat`, `mount`, `dmesg`,
-  `install`, `persistencia`…).
-- [ ] **`netstat`** del escritorio: tabla fija inventada → datos reales de la
-  pila de red o fuera.
-- [ ] **Consola del núcleo** (`kernel/src/console/terminal/commands/mod.rs`):
-  las mismas órdenes falsas y la lista de «OK» de `test_ui` (líneas 87-150).
-- [ ] **`test_ui` / `run_interactive_verification`**
-  (`kernel/src/ui/window/verification.rs`): quitar las comprobaciones de
-  órdenes falsas; se queda lo que prueba el escritorio real.
-- [ ] **Suite**: fuera las ~140 comprobaciones que buscan esas salidas
-  (82 épicas de `test_ui` y ~60 órdenes de consola en `headless_runner.py`).
+- [x] **Órdenes inventadas de las dos consolas** (`terminal_exec.rs` y
+  `commands/mod.rs`): fuera ~100 (`vulkan`, `wasm`, `pbox`, `ebpf`, `kvm`,
+  `epic31`…`epic42`, `epic60`, `singularity`, `cosmos`, `chronos`…), más
+  `ifconfig`/`ping`/`netstat` fijos del escritorio. `monitor` y `files`
+  abren las ventanas reales. Total 3816 → **3658** (commit «limpieza 1b»).
+- [x] **`test_ui`** (`verification.rs` y la lista de «OK»): sólo el
+  escritorio real; fuera 71 comprobaciones del runner y 87 de órdenes.
+- [ ] **Órdenes dudosas de la consola del núcleo:** revisar qué leen de
+  verdad `nvme`, `pipes`, `trace`, `profiler`, `dbginfo`, `maps`, `signals`,
+  `devreport`, `abifreeze`, `abicoverage`, `certify` y `certskip`
+  (`system::devsuite`, `system::consagracion`). Quitar lo inventado.
+- [ ] **`/proc` inventados:** `/proc/ebpf`, `/proc/portix_dfs`,
+  `/proc/release`, `/proc/certification`… (los que no lean datos reales).
+- [ ] **Herramientas viejas de la suite:** `scripts/interactive_runner.py`
+  («v6.0 Chronos», marcas `-PASS` que ya no existen), `recertify.py` y
+  `consagracion_probe.py`: arreglar o retirar (no están en la CI).
 - [ ] **Módulos del núcleo que sólo alimentan esas órdenes** (~60): `wasm/`,
   `graphics::vulkan_icd`, `arch::container`, `arch::microkernel`,
   `arch::vmx_hypervisor`, `arch::tpm_secure`, `arch::riscv64`,

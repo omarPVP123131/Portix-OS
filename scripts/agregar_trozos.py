@@ -15,7 +15,7 @@ runner cae en algún trozo: una sección nueva sin trozo no se ejecutaría nunca
 
 Uso:
     python3 scripts/agregar_trozos.py --reparto
-    python3 scripts/agregar_trozos.py trozo-*/resultados.json [--esperadas 3816]
+    python3 scripts/agregar_trozos.py trozo-*/resultados.json [--esperadas 3658]
 Sale 0 sólo si certifica.
 """
 import argparse
@@ -26,8 +26,9 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3816  # comprobaciones de la suite completa (la release exige todas).
-# 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a).
+ESPERADAS = 3658  # comprobaciones de la suite completa (la release exige todas).
+# 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
+# 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 
 
 def cargar_tablas():

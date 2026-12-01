@@ -735,7 +735,7 @@ impl WindowManager {
                 lines.push(format!("{}: retirado del escritorio hasta que sea real (docs/ESCRITORIO.md).", first));
             }
             "doom" | "run doom" | "/bin/doom" => {
-                lines.push(String::from("doom: la demo se retiro. El DOOM real (doomgeneric) se ejecuta desde la terminal: run doom."));
+                lines.push(String::from("doom: la ventana se retiro. /bin/doom es una demo de raycasting, no el DOOM original (docs/ESCRITORIO.md)."));
             }
             "pkg" | "portix-pkg-p2p" | "store" => {
                 lines.push(String::from("pkg se usa desde la terminal (icono Terminal): pkg deb-update, pkg deb-add <paquete>."));

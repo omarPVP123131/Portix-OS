@@ -35359,7 +35359,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let mut buf = [0u8; 1024];
             let n = file.read(&mut buf).unwrap_or(0);
             let text = core::str::from_utf8(&buf[..n]).unwrap_or("");
-            if text.contains("processor") && (text.contains("GenuinePortix") || text.contains("Portix Virtual Processor")) {
+            // [2.1.1] El fabricante es el del CPUID (antes un "GenuinePortix" inventado).
+            if text.contains("processor") && text.contains("apicid") && (text.contains("GenuineIntel") || text.contains("AuthenticAMD") || text.contains("HygonGenuine") || text.contains("CentaurHauls") || text.contains("TCGTCGTCGTCG") || text.contains("KVMKVMKVM")) {
                 println!("[TEST 2704] acpi madt multiprocessor topology & local apic core discovery verified (/proc/cpuinfo)");
             } else {
                 println!("[TEST 2704] /proc/cpuinfo content unexpected: len={}", n);

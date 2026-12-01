@@ -216,16 +216,20 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         ProcFileType::Cpuinfo => {
             // T-025: sólo los núcleos planificables (hoy 1), con el APIC ID
             // real leído de la LAPIC y la frecuencia medida del TSC.
+            // [2.1.1] Fabricante, modelo y flags reales del CPUID (antes
+            // «GenuinePortix», «Portix x86_64» y una lista fija sin AVX).
+            // `flags` tiene que caer en los primeros 256 B (TEST 490 lee eso).
             let count = crate::arch::smp::cpu_count();
             let mhz = crate::time::pit::tsc_hz_cacheado() / 1_000_000;
+            let (vendor, marca, familia, modelo, paso, flags) = cpuinfo_real();
             let mut info = String::new();
             for i in 0..count {
                 use core::fmt::Write;
                 let apic = crate::arch::smp::get_core(i).map(|c| c.apic_id as u32).unwrap_or(0);
                 let _ = write!(
                     info,
-                    "processor\t: {}\nvendor_id\t: GenuinePortix\ncpu family\t: 6\nmodel\t\t: 1\nmodel name\t: Portix x86_64 (APIC ID {})\nstepping\t: 1\ncpu MHz\t\t: {}.000\napicid\t\t: {}\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss syscall nx lm\n\n",
-                    i, apic, mhz, apic
+                    "processor\t: {}\nvendor_id\t: {}\ncpu family\t: {}\nmodel\t\t: {}\nmodel name\t: {}\nstepping\t: {}\ncpu MHz\t\t: {}.000\nphysical id\t: 0\nsiblings\t: {}\ncore id\t\t: {}\ncpu cores\t: {}\napicid\t\t: {}\nflags\t\t: {}\n\n",
+                    i, vendor, familia, modelo, marca, paso, mhz, count, i, count, apic, flags
                 );
             }
             info.into_bytes()
@@ -688,4 +692,74 @@ pub fn stat_proc(path: &str) -> Result<Stat, i32> {
     st.st_blksize = 512;
     st.st_blocks = (st.st_size + 511) / 512;
     Ok(st)
+}
+
+
+/// [2.1.1] Datos de `/proc/cpuinfo` leídos del CPUID, con los nombres de flags
+/// de Linux. `avx`, `avx2`, `fma`, `xsave` y `osxsave` sólo aparecen si Portix
+/// los habilitó (XCR0), como hace Linux: un programa que los vea puede usarlos.
+fn cpuinfo_real() -> (String, String, u32, u32, u32, String) {
+    use core::arch::x86_64::{__cpuid, __cpuid_count, CpuidResult};
+    let cero = CpuidResult { eax: 0, ebx: 0, ecx: 0, edx: 0 };
+    let l0 = __cpuid(0);
+    let mut v = [0u8; 12];
+    v[0..4].copy_from_slice(&l0.ebx.to_le_bytes());
+    v[4..8].copy_from_slice(&l0.edx.to_le_bytes());
+    v[8..12].copy_from_slice(&l0.ecx.to_le_bytes());
+    let vendor = String::from(core::str::from_utf8(&v).unwrap_or("desconocido"));
+    let l1 = __cpuid(1);
+    let base_fam = (l1.eax >> 8) & 0xF;
+    let familia = if base_fam == 0xF { base_fam + ((l1.eax >> 20) & 0xFF) } else { base_fam };
+    let mut modelo = (l1.eax >> 4) & 0xF;
+    if base_fam == 0x6 || base_fam == 0xF { modelo |= ((l1.eax >> 16) & 0xF) << 4; }
+    let paso = l1.eax & 0xF;
+    let ext = __cpuid(0x8000_0000).eax;
+    let l7 = if l0.eax >= 7 { __cpuid_count(7, 0) } else { cero };
+    let e1 = if ext >= 0x8000_0001 { __cpuid(0x8000_0001) } else { cero };
+    let marca = {
+        let hw = crate::arch::hardware::HardwareInfo::detect_all();
+        let b = hw.cpu.brand_str();
+        if b.is_empty() { String::from("x86_64") } else { String::from(b) }
+    };
+    let avx = crate::arch::fpu::avx_activo();
+    let osxsave = l1.ecx & (1 << 27) != 0;
+    let bit = |r: u32, n: u32| r & (1 << n) != 0;
+    let mut f = String::new();
+    let mut add = |nombre: &str, si: bool| { if si { if !f.is_empty() { f.push(' '); } f.push_str(nombre); } };
+    // CPUID.1:EDX
+    for (n, nom) in [(0, "fpu"), (1, "vme"), (2, "de"), (3, "pse"), (4, "tsc"), (5, "msr"), (6, "pae"), (7, "mce"),
+                     (8, "cx8"), (9, "apic"), (11, "sep"), (12, "mtrr"), (13, "pge"), (14, "mca"), (15, "cmov"),
+                     (16, "pat"), (17, "pse36"), (19, "clflush"), (23, "mmx"), (24, "fxsr"), (25, "sse"), (26, "sse2"),
+                     (27, "ss"), (28, "ht")] {
+        add(nom, bit(l1.edx, n));
+    }
+    add("syscall", bit(e1.edx, 11));
+    add("nx", bit(e1.edx, 20));
+    add("pdpe1gb", bit(e1.edx, 26));
+    add("rdtscp", bit(e1.edx, 27));
+    add("lm", bit(e1.edx, 29));
+    // CPUID.1:ECX
+    for (n, nom) in [(0, "pni"), (1, "pclmulqdq"), (9, "ssse3"), (13, "cx16"), (19, "sse4_1"), (20, "sse4_2"),
+                     (22, "movbe"), (23, "popcnt"), (25, "aes"), (29, "f16c"), (30, "rdrand"), (31, "hypervisor")] {
+        add(nom, bit(l1.ecx, n));
+    }
+    add("fma", avx && bit(l1.ecx, 12));
+    add("xsave", osxsave && bit(l1.ecx, 26));
+    add("avx", avx && bit(l1.ecx, 28));
+    add("osxsave", osxsave);
+    add("lahf_lm", bit(e1.ecx, 0));
+    add("abm", bit(e1.ecx, 5));
+    // CPUID.7.0:EBX
+    add("fsgsbase", bit(l7.ebx, 0));
+    add("bmi1", bit(l7.ebx, 3));
+    add("avx2", avx && bit(l7.ebx, 5));
+    add("smep", bit(l7.ebx, 7));
+    add("bmi2", bit(l7.ebx, 8));
+    add("erms", bit(l7.ebx, 9));
+    add("rdseed", bit(l7.ebx, 18));
+    add("adx", bit(l7.ebx, 19));
+    add("smap", bit(l7.ebx, 20));
+    add("clflushopt", bit(l7.ebx, 23));
+    add("sha_ni", bit(l7.ebx, 29));
+    (vendor, marca, familia, modelo, paso, f)
 }

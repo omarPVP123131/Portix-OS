@@ -1,5 +1,4 @@
-// kernel/src/process/signals.rs — Subsistema de Señales POSIX Estándar (Épica 58)
-// portix OS v6.0 'Chronos' — Fases 3766 a 3850
+// kernel/src/process/signals.rs — Subsistema de señales POSIX.
 //
 // Implementación REAL y completa de entrega de señales con salvaguarda y
 // restauración de contexto de usuario:
@@ -1460,7 +1459,7 @@ pub fn get_signals_report() -> String {
     let mut out = String::new();
     out.push_str("==============================================================\n");
     out.push_str("  SUBSISTEMA DE SENALES POSIX ESTANDAR (SIGNALS & SIGACTION)\n");
-    out.push_str("  Epica 58 (Fases 3766-3850) - SigFrame + trampolin sigreturn\n");
+    out.push_str("  SigFrame + trampolin sigreturn\n");
     out.push_str("==============================================================\n\n");
 
     out.push_str("  >> MODELO DE ENTREGA\n");

@@ -268,14 +268,14 @@ impl WindowManager {
             "pkg" | "store" => {
                 lines.push(String::from("pkg se usa desde la terminal (icono Terminal): pkg deb-update, pkg deb-add <paquete>."));
             }
-            "nvme" | "epic49" => {
+            "nvme" => {
                 crate::drivers::storage::nvme::nvme_init();
                 let rep = crate::drivers::storage::nvme::GLOBAL_NVME.lock().generate_telemetry();
                 for l in rep.split('\n') {
                     lines.push(String::from(l));
                 }
             }
-            "pipes" | "pipe" | "epic54" => {
+            "pipes" | "pipe" => {
                 let rep = crate::process::get_pipes_report();
                 for l in rep.split('\n') {
                     lines.push(String::from(l));
@@ -317,13 +317,13 @@ impl WindowManager {
                     lines.push(String::from(l));
                 }
             }
-            "devreport" | "epic59" => {
+            "devreport" => {
                 let rep = crate::system::devsuite::get_devsuite_report();
                 for l in rep.split('\n') {
                     lines.push(String::from(l));
                 }
             }
-            "signals" | "signal" | "epic58" => {
+            "signals" | "signal" => {
                 let rep = crate::process::signals::get_signals_report();
                 for l in rep.split('\n') {
                     lines.push(String::from(l));

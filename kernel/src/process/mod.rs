@@ -599,7 +599,6 @@ pub fn get_pipes_report() -> alloc::string::String {
 
     let mut out = String::from("╔══════════════════════════════════════════════════════════════════════╗\n");
     out.push_str("║       SUBSISTEMA DE TUBERÍAS POSIX (PIPES & DUP2/DUP3)               ║\n");
-    out.push_str("║    Épica 54 (Fases 3426 a 3510) • Búfer Circular 4KB • Multi-Etapa   ║\n");
     out.push_str("╚══════════════════════════════════════════════════════════════════════╝\n\n");
     out.push_str(&format!("Capacidad de Tuberías : {} instancias simultáneas\n", MAX_PIPES));
     out.push_str(&format!("Tamaño de Búfer Pipe  : {} bytes por tubería (Circular Ring)\n", PIPE_BUF_SIZE));
@@ -4358,7 +4357,7 @@ pub fn process_exit(pid: u64, code: i32) {
                     if (*parent_p).pid == ppid && (*parent_p).state != ProcessState::Dead {
                         (*parent_p).cutime += u_ticks;
                         (*parent_p).cstime += s_ticks;
-                        // Épica 58: notificación SIGCHLD al progenitor (POSIX)
+                        // Notificación SIGCHLD al progenitor (POSIX)
                         (*parent_p).sig_pending |= 1u64 << 17;
                         signals::note_sigchld();
                         break;

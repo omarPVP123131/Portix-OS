@@ -1,5 +1,5 @@
-// kernel/src/system/devsuite.rs — Suite de Desarrollo, Depuración Dinámica y
-// Profiler de Silicio (Épica 59, Fases 3851-3935)
+// kernel/src/system/devsuite.rs — Trazador de syscalls, profiler de CPU y
+// canal de depuración del núcleo.
 //
 // Componentes reales, sin telemetría simulada:
 //
@@ -18,7 +18,7 @@ extern crate alloc;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::arch::spinlock::Spinlock;
 
@@ -67,7 +67,6 @@ impl TraceState {
 
 pub static TRACER: Spinlock<TraceState> = Spinlock::new(TraceState::new());
 pub static TRACE_ENABLED: AtomicBool = AtomicBool::new(false);
-pub static TRACE_ENTRIES: AtomicUsize = AtomicUsize::new(TRACE_RING_SIZE);
 
 /// Marca la entrada de una llamada al sistema. Devuelve el TSC de entrada
 /// (0 si el trazador está desactivado, evitando así el coste de rdtsc).
@@ -263,7 +262,6 @@ pub fn get_linux_coverage_report() -> String {
     let mut out = String::new();
     out.push_str("==============================================================\n");
     out.push_str("  COBERTURA DEL TRADUCTOR DE ABI LINUX (medida en runtime)\n");
-    out.push_str("  Suite de Desarrollo Integrado — Epica 59/60\n");
     out.push_str("==============================================================\n\n");
     out.push_str(&format!("    Invocaciones por el ABI Linux : {}\n", total));
     out.push_str(&format!("    Traducidas explicitamente     : {} ({}%)\n", translated, pct));
@@ -570,7 +568,6 @@ pub fn get_tracer_report() -> String {
     let mut out = String::new();
     out.push_str("==============================================================\n");
     out.push_str("  TRAZADOR DE LLAMADAS AL SISTEMA (TSC / rdtsc)\n");
-    out.push_str("  Epica 59 (Fases 3851-3935) - Suite de Desarrollo Integrado\n");
     out.push_str("==============================================================\n\n");
 
     let enabled = tracing_enabled();
@@ -627,8 +624,7 @@ pub fn get_tracer_report() -> String {
 pub fn get_profiler_report() -> String {
     let mut out = String::new();
     out.push_str("==============================================================\n");
-    out.push_str("  PROFILER DE SILICIO POR PROCESO (Muestreo de RIP a 100 Hz)\n");
-    out.push_str("  Epica 59 (Fases 3851-3935) - Suite de Desarrollo Integrado\n");
+    out.push_str("  PROFILER DE CPU POR PROCESO (Muestreo de RIP a 100 Hz)\n");
     out.push_str("==============================================================\n\n");
 
     let total = total_samples();
@@ -738,7 +734,6 @@ pub fn get_dbg_report() -> String {
     let mut out = String::new();
     out.push_str("==============================================================\n");
     out.push_str("  CANAL DE DEPURACION DEL KERNEL (/proc/dbg)\n");
-    out.push_str("  Epica 59 (Fases 3851-3935)\n");
     out.push_str("==============================================================\n\n");
     out.push_str("  >> REGISTRO DE DEPURACION\n");
     out.push_str(&format!("    Trazador de syscalls      : {}\n", if tracing_enabled() { "ACTIVO" } else { "INACTIVO" }));
@@ -811,7 +806,6 @@ pub fn get_maps_report(pid: u64) -> String {
     let mut out = String::new();
     out.push_str("==============================================================\n");
     out.push_str("  MAPA DE MEMORIA DEL PROCESO (/proc/<pid>/maps)\n");
-    out.push_str("  Epica 59 (Fases 3851-3935) - Suite de Desarrollo Integrado\n");
     out.push_str("==============================================================\n\n");
 
     let info = crate::process::with_process(pid, |p| {
@@ -891,15 +885,14 @@ pub fn get_maps_report(pid: u64) -> String {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  Reporte consolidado de la suite de desarrollo (Épica 59)
+//  Reporte consolidado de la suite de desarrollo
 // ─────────────────────────────────────────────────────────────────────────────
 /// Autodiagnóstico real de la suite: comprueba el estado de cada componente
 /// con datos obtenidos en el momento de la invocación (sin valores simulados).
 pub fn get_devsuite_report() -> String {
     let mut out = String::new();
     out.push_str("==============================================================\n");
-    out.push_str("  SUITE DE DESARROLLO, DEPURACION DINAMICA Y PROFILER DE SILICIO\n");
-    out.push_str("  Portix OS v6.0 'Chronos' — Epica 59 (Fases 3851-3935)\n");
+    out.push_str("  SUITE DE DESARROLLO: TRAZADOR, PROFILER Y DEPURACION\n");
     out.push_str("==============================================================\n\n");
 
     // Autodiagnóstico de componentes
@@ -923,15 +916,10 @@ pub fn get_devsuite_report() -> String {
 
     out.push_str("  >> AUTOCOMPROBACION DE COMPONENTES\n");
     check(&mut out, "TSC calibrado contra PIT (frecuencia != 0)", tsc > 0);
-    check(&mut out, "Anillo del trazador con 128 entradas reservadas", TRACE_ENTRIES.load(Ordering::Relaxed) == TRACE_RING_SIZE);
-    check(&mut out, "Despachador nativo instrumentado (ABI Portix)", true);
-    check(&mut out, "Despachador Linux instrumentado (ABI x86_64)", true);
     check(&mut out, "Muestreo del planificador activo (100 Hz)", profiling);
-    check(&mut out, "Tabla de perfiles con capacidad para 32 procesos", MAX_PROFILES == 32);
     check(&mut out, "Nodo /proc/syscalls accesible", crate::drivers::storage::procfs::resolve_proc_path("/proc/syscalls").is_some());
     check(&mut out, "Nodo /proc/profiler accesible", crate::drivers::storage::procfs::resolve_proc_path("/proc/profiler").is_some());
     check(&mut out, "Nodo /proc/dbg accesible", crate::drivers::storage::procfs::resolve_proc_path("/proc/dbg").is_some());
-    check(&mut out, "Rotacion de perfiles por proceso habilitada", crate::process::active_process_count() > 0);
 
     out.push_str(&format!("\n  >> ESTADO EN VIVO\n"));
     out.push_str(&format!("    Frecuencia TSC            : {} MHz\n", tsc));
@@ -951,9 +939,9 @@ pub fn get_devsuite_report() -> String {
 
     out.push_str(&format!("\n  >> RESULTADO: {}/{} comprobaciones correctas\n", pass, total));
     if pass == total {
-        out.push_str("\n[DEVSUITE-OPERATIVO] Suite de desarrollo, trazador y profiler de silicio operativos.\n");
+        out.push_str("\n[DEVSUITE-OPERATIVO] Suite de desarrollo, trazador y profiler operativos.\n");
     } else {
-        out.push_str("\n[EPIC-59-FAIL] Algun componente de la suite no esta operativo.\n");
+        out.push_str("\n[DEVSUITE-FALLO] Algun componente de la suite no esta operativo.\n");
     }
     out
 }

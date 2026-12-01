@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Sonda dirigida Épica 59: arranca Portix OS headless y verifica en runtime la
-suite de desarrollo integrada (trazador de syscalls con TSC, profiler de silicio
-por proceso, canal /proc/dbg, mapa de memoria por recorrido de tablas y /bin/dbg)."""
+"""Sonda de la suite de desarrollo: arranca Portix OS headless y verifica en
+ejecución el trazador de syscalls con TSC, el profiler de CPU por proceso, canal /proc/dbg, mapa de memoria por recorrido de tablas y /bin/dbg)."""
 import sys, os, re, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from headless_runner import PortixHeadlessRunner
@@ -9,12 +8,12 @@ from headless_runner import PortixHeadlessRunner
 CMDS = [
     ("trace on",           "[TRACE] Comando 'on' aplicado"),
     ("trace",              "TRAZADOR DE LLAMADAS AL SISTEMA"),
-    ("profiler",           "PROFILER DE SILICIO POR PROCESO"),
-    ("cat /proc/syscalls", "[EPIC-59-PASS] Trazador de syscalls con TSC operativo"),
-    ("cat /proc/profiler", "[EPIC-59-PASS] Profiler de CPU por proceso operativo"),
-    ("cat /proc/dbg",      "[EPIC-59-PASS] Canal de depuracion del kernel operativo"),
-    ("maps 1",             "[EPIC-59-PASS] Mapa de memoria del proceso generado por recorrido real de tablas"),
-    ("devreport",          "[EPIC-59-PASS] Suite de desarrollo, trazador y profiler de silicio operativos"),
+    ("profiler",           "PROFILER DE CPU POR PROCESO"),
+    ("cat /proc/syscalls", "[DEVSUITE-OPERATIVO] Trazador de syscalls con TSC operativo"),
+    ("cat /proc/profiler", "[DEVSUITE-OPERATIVO] Profiler de CPU por proceso operativo"),
+    ("cat /proc/dbg",      "[DEVSUITE-OPERATIVO] Canal de depuracion del kernel operativo"),
+    ("maps 1",             "[DEVSUITE-OPERATIVO] Mapa de memoria del proceso generado por recorrido real de tablas"),
+    ("devreport",          "[DEVSUITE-OPERATIVO] Suite de desarrollo, trazador y profiler operativos"),
     ("run dbg",            "Portix Debugger (dbg) v3.6.0"),
     ("run yes",            "yes"),
     ("run dbg --version",  "portix-dbg v3.6.0"),

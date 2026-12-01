@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """[FRENTE C-4] Sonda: N ciclos fork+execve+waitpid desde Ring 3 y /proc/frames antes/despues (uso: forkexec_probe.py [N])."""
 import sys, os, re, time
-sys.path.insert(0, '/home/user/portix/scripts'); os.chdir('/home/user/portix')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from headless_runner import PortixHeadlessRunner
 ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
 N = sys.argv[1] if len(sys.argv) > 1 else "200"

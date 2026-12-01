@@ -50,15 +50,19 @@ Reglas que se aplican a todo:
   Chronos», «4000 fases», la ABI «multi-arquitectura», la comprobación que
   pasaba siempre, `certskip` y `/proc/release`; `certify` y `/proc/abi` sólo
   con datos medidos.
-- [ ] **Quedan por revisar:** `system::devsuite` (rótulos «Épica 59») y
-  `graphics::driver::vga`.
+- [x] **`system::devsuite`:** las mediciones eran reales (trazador TSC,
+  profiler por muestreo, cobertura del ABI Linux); fuera «v6.0 Chronos»,
+  «Épica 59», «profiler de silicio» y cuatro comprobaciones de su informe que
+  pasaban siempre. Arregladas las sondas que buscaban `[EPIC-59-PASS]`.
+- [ ] **Queda por revisar:** `graphics::driver::vga`.
 - [x] **`/dev/fb0` falso** (`syscall/mod.rs`, ~l. 1749, 3136, 5730, 5806):
   `write` sólo registra bytes. Fuera hasta que sea real (punto 4).
 - [x] **`ab_update`**: la «v2.5.0-titan» y `simulate_slot_corruption_and_rollback` (borrado con los módulos).
 - [x] **`/bin/sh` propio**: órdenes `formal_verify`, `vulkan_rt`,
   `video_engine`, `jit_transpiler`, `driver_sandbox`, `hyperion` que leen
   ficheros `/proc` inventados.
-- [ ] Nuevo total certificado, documentación (§2 bis, ROADMAP, CHANGELOG).
+- [x] Nuevo total certificado, documentación (§2 bis, ROADMAP, CHANGELOG):
+  3658/3658 en la CI (run 46722229955, `7b690b5`).
 
 ### Etapa 1c: identidades falsas
 
@@ -73,6 +77,11 @@ Reglas que se aplican a todo:
 - [ ] Rótulos de épicas en sondas y núcleo: «Épica 59» de `devsuite` y
   `devsuite_probe.py`, `[EPIC-58-PASS]`… y las órdenes `epic*` que quedan
   como alias (`epic49`, `epic54`, `epic58`, `epic59`).
+
+- [ ] Documentos que presentan como hechas las «4.000 fases» o las épicas
+  (`ROADMAP_WAYLAND_HYBRID_300.md`, `ESTADO_Y_DISTANCIA_OS_COMPLETO.md`,
+  `AUDITORIA_EXTERNA.md`…): marcarlos como históricos o corregirlos, junto
+  con la auditoría de la documentación.
 
 ### Etapa 2: lo falso de la suite
 

@@ -192,21 +192,21 @@ pub fn dispatch(
                 t.write_line(linea, LineColor::Info);
             }
         },
-        b"nvme" | b"epic49" => {
+        b"nvme" => {
             crate::drivers::storage::nvme::nvme_init();
             let rep = crate::drivers::storage::nvme::GLOBAL_NVME.lock().generate_telemetry();
             for line in rep.split('\n') {
                 t.write_line(line, LineColor::Info);
             }
         },
-        b"pipes" | b"pipe" | b"epic54" => {
+        b"pipes" | b"pipe" => {
             let rep = crate::process::get_pipes_report();
             for line in rep.split('\n') {
                 t.write_line(line, LineColor::Success);
             }
         },
         b"trace" | b"syscalls" | b"tracer" => {
-            // Control del trazador de llamadas al sistema (Épica 59).
+            // Control del trazador de llamadas al sistema.
             let arg = core::str::from_utf8(args).unwrap_or("").trim();
             if arg.is_empty() {
                 let rep = crate::system::devsuite::get_tracer_report();
@@ -275,13 +275,13 @@ pub fn dispatch(
                 t.write_line(line, LineColor::Success);
             }
         },
-        b"devreport" | b"epic59" => {
+        b"devreport" => {
             let rep = crate::system::devsuite::get_devsuite_report();
             for line in rep.split('\n') {
                 t.write_line(line, LineColor::Info);
             }
         },
-        b"signals" | b"signal" | b"epic58" => {
+        b"signals" | b"signal" => {
             let rep = crate::process::signals::get_signals_report();
             for line in rep.split('\n') {
                 t.write_line(line, LineColor::Info);

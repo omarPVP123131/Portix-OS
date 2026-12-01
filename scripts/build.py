@@ -2197,7 +2197,7 @@ fn main() {
         with fs.openbin("/etc/hosts", "w") as f: f.write(hosts_content)
         log("  FAT create /etc/hosts")
 
-        os_release = b'NAME="Portix OS"\nVERSION="2.1.1 Chronos"\nID=portix\nPRETTY_NAME="Portix OS 2.1.1 Chronos (100% Rust Bare-Metal, 4,000 Fases)"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
+        os_release = b'NAME="Portix OS"\nVERSION="2.1.1 Chronos"\nVERSION_ID="2.1.1"\nID=portix\nPRETTY_NAME="Portix OS 2.1.1 Chronos"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
         with fs.openbin("/etc/os-release", "w") as f: f.write(os_release)
         log("  FAT create /etc/os-release")
 

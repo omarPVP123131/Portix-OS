@@ -1,6 +1,6 @@
 import sys, os, re, time
-sys.path.insert(0, '/home/user/portix/scripts')
-os.chdir('/home/user/portix')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from headless_runner import PortixHeadlessRunner
 ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
 r = PortixHeadlessRunner("build/dist/portix.img", is_iso=False, verbose=False)

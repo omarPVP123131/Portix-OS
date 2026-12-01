@@ -66,14 +66,21 @@ runs:
     - name: Caché de compilación (target/ de cargo)
       uses: actions/cache@v4
       with:
+        # El registro de cargo también: con 0 crates que compilar, «compilando
+        # kernel» seguía tardando 27-40 s en la CI descargando de crates.io las
+        # dependencias de build-std (core/alloc) y del núcleo, el cargador UEFI
+        # y el userland. Las dependencias del registro no se comparan por fecha.
         path: |
           kernel/target
           userland/target
           boot/efi/target
           modules/*/target
-        key: cargo-target-v1-${{ steps.rust.outputs.version }}-${{ hashFiles('kernel/Cargo.lock', 'userland/Cargo.lock', 'boot/efi/Cargo.lock', 'kernel/x86_64-portix.json') }}-${{ github.sha }}
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+        key: cargo-target-v2-${{ steps.rust.outputs.version }}-${{ hashFiles('kernel/Cargo.lock', 'userland/Cargo.lock', 'boot/efi/Cargo.lock', 'kernel/x86_64-portix.json') }}-${{ github.sha }}
         restore-keys: |
-          cargo-target-v1-${{ steps.rust.outputs.version }}-${{ hashFiles('kernel/Cargo.lock', 'userland/Cargo.lock', 'boot/efi/Cargo.lock', 'kernel/x86_64-portix.json') }}-
+          cargo-target-v2-${{ steps.rust.outputs.version }}-${{ hashFiles('kernel/Cargo.lock', 'userland/Cargo.lock', 'boot/efi/Cargo.lock', 'kernel/x86_64-portix.json') }}-
 
     - name: Construir (kernel, userland, bash/nano y las cuatro imágenes)
       shell: bash

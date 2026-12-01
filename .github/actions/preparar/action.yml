@@ -83,6 +83,7 @@ runs:
         python3 scripts/build.py --no-run 2>&1 | tee "$RUNNER_TEMP/build.out"
         python3 scripts/ci_cache_fuentes.py guardar
         compilados=$(grep -ac '^ *Compiling .* v[0-9]' "$RUNNER_TEMP/build.out" || true)
+        echo "::notice title=build.py (fases más lentas)::$(python3 scripts/ci_fases_build.py "$RUNNER_TEMP/build.out" 5)"
         echo "::notice title=preparar (tiempos)::apt ${PREPARAR_APT} s · rust, python y cachés $(( t - PREPARAR_T0 - PREPARAR_APT )) s · build.py $(( $(date +%s) - t )) s (${compilados} crates compilados) · total $(( $(date +%s) - PREPARAR_T0 )) s · $(grep -o 'liberar disco: [0-9]* s' "$RUNNER_TEMP/liberar.log" || echo 'liberar disco: aún en curso')"
 
     - name: KVM para QEMU (si el runner lo ofrece)

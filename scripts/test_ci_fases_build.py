@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""Pruebas de ci_fases_build.py."""
+import importlib.util
+import unittest
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("ci_fases_build", Path(__file__).resolve().parent / "ci_fases_build.py")
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+
+class Fases(unittest.TestCase):
+    def test_duracion_entre_marcas(self):
+        texto = ("[1] === A  (0.0s) ===\nx\n[2] === B (STAGE2 X=1)  (2.5s) ===\n"
+                 "[3] === SIN TIEMPO ===\n[4] === C  (10.0s) ===\n")
+        self.assertEqual(mod.fases(texto), [("A", 2.5), ("B (STAGE2 X=1)", 7.5)])
+
+    def test_sin_marcas(self):
+        self.assertEqual(mod.fases("nada"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

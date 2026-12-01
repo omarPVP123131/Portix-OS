@@ -43,6 +43,12 @@ runs:
         rustc +nightly -V
         cargo +nightly -V
         echo "version=$(rustc +nightly -V | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        # [2.2.0] rustup extrae rust-src con la fecha de ahora en cada job, y
+        # build-std compara core/alloc/compiler_builtins por fecha contra esas
+        # fuentes: con la caché restaurada, las 150 unidades se recompilaban
+        # «sólo por fecha» (huellas idénticas). El contenido de rust-src queda
+        # fijado por la versión del nightly, que va en la clave de la caché.
+        find "$(rustc +nightly --print sysroot)/lib/rustlib/src" -exec touch -h -d @946684800 {} +
 
     - name: Dependencias de Python
       shell: bash

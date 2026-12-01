@@ -36,7 +36,7 @@ El usuario probó la v2.1.0 en VirtualBox y lo resumió así: «el escritorio y 
 | Vulkan 3D | No hay GPU ni Vulkan: dibuja por CPU con rótulos de «Venus VirtIO» | Driver virtio-gpu con virgl/Venus y una aplicación de ejemplo |
 | Tienda P2P | Lista fija de paquetes; no hay red P2P | Una tienda gráfica sobre `pkg` (repositorios reales); lo P2P, después |
 | Sintetizador | Rótulos de «AV1 8K HDR10+» y «4000 nits» | Sintetizador sobre el driver HDA real, sin rótulos de vídeo |
-| DOOM 3D | Demo de *raycasting*, no es DOOM | Portar DOOM de verdad (doomgeneric) como programa de usuario |
+| DOOM 3D | Demo de *raycasting*, no es DOOM (el programa `/bin/doom` se borró en la 2.2.0) | Portar DOOM de verdad (doomgeneric) como programa de usuario |
 | Asistente | Jerga para desarrolladores (tickets, ABI, ENOSYS) | Lo sustituye la Ayuda; lo técnico va a `docs/` |
 | Texto de fondo | «Kernel híbrido Rust no_std · Sin certificación LTS…» | Se quita |
 | Terminal del escritorio como «Terminal POSIX (/bin/sh)» | No es un shell: es la consola del núcleo con órdenes propias | Se queda como Consola de recuperación (sección 1, regla 3) |

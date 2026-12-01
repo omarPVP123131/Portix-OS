@@ -82,10 +82,10 @@ sistema para uso diario.** Estimación honesta (2026-12-01):
 |---|---|
 | Shell/terminal usable | OK GNU bash + nano preinstalados; icono Terminal o Ctrl+Alt+T |
 | Gestor de archivos | Básico (2026-12-01): ventana **Archivos** (navegar, abrir texto en el Editor, ejecutar programas); sin copiar/mover/borrar con el ratón |
-| Navegador web | X no existe (`portix-browser` es una demo; ver 2 bis) |
+| Navegador web | X no existe (la demo `portix-browser` se retiró en la 2.2.0) |
 | Ofimática | X |
 | Visor de imágenes, reproductor | X |
-| Audio, impresión, WiFi, USB | X sin pila de audio comprobada, sin CUPS; WiFi y Bluetooth son demos (2 bis) |
+| Audio, impresión, WiFi, USB | X sin pila de audio comprobada, sin CUPS; sin WiFi ni Bluetooth (las demos se retiraron en la 2.2.0) |
 | Paquetes | Medio: `pkg deb-add` instala `.deb` de Debian verificando la firma; sin interfaz gráfica |
 | Instalador | Medio: `install N` desde la ISO (texto, probado en QEMU con IDE) |
 
@@ -118,20 +118,34 @@ funcionara y no lo hace; es la lista de partida de la etapa «quitar lo falso».
 
 | Qué | Qué hace en realidad |
 |---|---|
-| `/bin/doom` | Demo de *raycasting* propia, no el DOOM original: `--benchmark` dibuja 5 fotogramas e imprime «35 FPS», `--net` sólo imprime «Modo red UDP activado». Comprobado por la suite (TEST 3111-3176, 3717-3719). |
 | `/dev/fb0` | `write` sólo registra los bytes en el log; no dibuja nada. Sin `mmap` ni `FBIOGET_*`. |
-| `portix-browser`, `portix-wifi`, `portix-bluetooth`, `portix-synth`, `portix-trace`, `wasm`, `portix-pkg-p2p`, `portix-wl` | Programas de 80 a 420 líneas que imprimen su identidad y pantallas de demostración (un «runtime WebAssembly» o un «compositor Hyprland + GNOME 47» sin ninguna llamada al sistema); la suite comprueba la identidad (`-v`), no la función. |
+| Consola del núcleo y terminal del escritorio | Unas cien órdenes (`vulkan`, `wasm`, `pbox`, `ebpf`, `fx`, `epic38`…`epic60`, `singularity`…) que imprimen subsistemas inventados desde módulos del núcleo que no hacen nada. Etapa 1b. |
+| `portix-wm` | Pinta una terminal y un listado de `/bin` inventados (`pbox`, `portix-lsp`, TPM). Etapa 2. |
 | `test_ui` y las cadenas `[EPIC-xx]` | Líneas que la suite busca literalmente y que el núcleo imprime sin comprobar nada (épicas del roadmap de 4000 fases). |
 | Cientos de `[TEST N] … verified` de `test_posix` | Parte son `println!` incondicionales; algunos ya se marcaron `PENDIENTE` (CICLO 47). Hay que auditar el resto. |
 | `ab_update` | Declara una «v2.5.0-titan» que no existe. |
 
-Quitar esto **cambia el total certificado** (hoy 3860): cada comprobación falsa
+**Retirado en la etapa 1 (2.2.0):** 23 programas de demostración que no
+hacían lo que decían: `doom` (*raycasting* propio con «35 FPS» fijos),
+`portix-wifi`, `portix-bluetooth`, `wasm`, `portix-browser`, `portix-synth`,
+`portix-trace`, `portix-pkg-p2p`, `portix-vanguard`, `portix-tpm`,
+`portix-snapper`, `pbox`, `ssh`, `sshd`, `portix-paint`, `portix-vulkan`,
+`portix-probe`, `java` (banner de OpenJDK falso; el Java de verdad es el de
+Debian), `portix-dns` (respondía siempre 10.0.2.15 sin consultar),
+`portix-install`, `portix-lsp`, `portix-chat` y `portix-migrate`. Con ellos se
+fueron las 48 pruebas de `test_posix` que los usaban (10 contaban), el paquete
+`doom.pkg` y las entradas del catálogo de `pkg` sin paquete detrás (`binutils`,
+`python3`, `libportix-dev`); las versiones del catálogo ya no imitan a GNU.
+Se quedan `aplay` (escribe PCM real en `/dev/dsp`), `portix-wl` (compositor
+Wayland real de la sonda gráfica) y `wp-demo`.
+
+Quitar esto **cambia el total certificado** (antes 3860): cada comprobación falsa
 que se retira baja el número, y el número nuevo pasa a ser el que exige la
 release.
 
 ### ¿DOOM de verdad? (2026-12-01)
 
-Hoy **no** corre DOOM: lo que hay es la demo de la tabla anterior. Lo que
+Hoy **no** corre DOOM (la demo de *raycasting* se retiró en la 2.2.0). Lo que
 faltaría para el DOOM original (doomgeneric o Chocolate Doom con el WAD libre
 de Freedoom):
 

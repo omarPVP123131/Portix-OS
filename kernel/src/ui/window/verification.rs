@@ -199,10 +199,6 @@ impl WindowManager {
             return false;
         }
 
-        // 21. Servicios de Red y Puertos de Escucha (netstat & sshd)
-        wm.execute_term_command("netstat", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("LISTEN (sshd)")) {            return false;
-        }
 
         // 22. Montaje Ext2 y Telemetria de Page Cache
         wm.execute_term_command("mount", &hw);

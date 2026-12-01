@@ -115,11 +115,11 @@ struct PkgMeta {
 static CORE_PACKAGES: &[PkgMeta] = &[
     PkgMeta {
         name: "gcc-toolchain",
-        version: "13.2.0-portix1",
+        version: portix_rt::version::PORTIX_VERSION,
         arch: "x86_64",
-        desc: "GNU Compiler Collection C/C++ native compilers & headers",
-        size_kb: 1420,
-        deps: "binutils, libc-dev",
+        desc: "portix-cc (compilador de un subconjunto de C) y su driver gcc; no es GNU GCC",
+        size_kb: 214,
+        deps: "",
     },
     // [CICLO 49 / T1] Binario estático de Alpine Linux (musl, no-PIE), sin
     // modificar: prueba real de compatibilidad binaria. El SHA-256 del .pkg lo
@@ -167,50 +167,18 @@ static CORE_PACKAGES: &[PkgMeta] = &[
     },
     PkgMeta {
         name: "make-utils",
-        version: "4.4.1-portix1",
+        version: portix_rt::version::PORTIX_VERSION,
         arch: "x86_64",
-        desc: "GNU Make build automation tool for compilation pipelines",
-        size_kb: 280,
-        deps: "sh",
-    },
-    PkgMeta {
-        name: "binutils",
-        version: "2.42-portix1",
-        arch: "x86_64",
-        desc: "GNU Binutils: ar, ld, objcopy static library tools",
-        size_kb: 890,
-        deps: "libc-dev",
-    },
-    PkgMeta {
-        name: "rust-core",
-        version: "1.78.0-nightly",
-        arch: "x86_64",
-        desc: "Rust toolchain compiler and standard core/alloc packages",
-        size_kb: 3400,
-        deps: "binutils",
-    },
-    PkgMeta {
-        name: "python3",
-        version: "3.12.0-portix1",
-        arch: "x86_64",
-        desc: "Python programming language interpreter and runtime",
-        size_kb: 1200,
-        deps: "libc-dev",
-    },
-    PkgMeta {
-        name: "libportix-dev",
-        version: "2.1.1",
-        arch: "x86_64",
-        desc: "Portix OS native Ring-3 runtime headers and static library",
-        size_kb: 512,
+        desc: "Portix make: subconjunto de make en Rust (reglas, variables, mtime); no es GNU make",
+        size_kb: 61,
         deps: "",
     },
     PkgMeta {
-        name: "doom",
-        version: "1.0.0-portix1",
+        name: "rust-core",
+        version: portix_rt::version::PORTIX_VERSION,
         arch: "x86_64",
-        desc: "Classic DOOM engine ported natively to Portix OS Ring 3",
-        size_kb: 58,
+        desc: "cargo-portix (descarga de crates) y aviso de rustc; sin compilador de Rust nativo",
+        size_kb: 67,
         deps: "",
     },
 ];
@@ -242,7 +210,7 @@ fn is_installed(name: &str) -> bool {
         }
     }
     // Only core runtime library and base utilities are preinstalled.
-    // Compilers (gcc, rustc, make) and doom are on-demand packages.
+    // Compilers (gcc, rustc, make) are on-demand packages.
     name == "libportix-dev" || name == "binutils"
 }
 
@@ -439,7 +407,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             }
             println!("[+] Resolviendo dependencias para '{}'...", pkg.name);
             if !pkg.deps.is_empty() {
-                println!("    Dependencias verificadas: {}", pkg.deps);
+                println!("    Dependencias declaradas: {}", pkg.deps);
             }
             println!("[+] Localizando archivo de paquete: {} ({}.pkg)...", pkg.name, pkg.name);
             let tmp_path = alloc::format!("{}/{}.pkg", directorio_cache(), pkg.name);

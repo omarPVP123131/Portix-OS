@@ -1,4 +1,6 @@
 # Auditoría de verificabilidad — Portix OS
+
+> **2.2.0:** los programas que se citan aquí (`portix-migrate`, `portix-tpm`, `portix-chat`, `portix-paint`, `portix-probe`, `portix-vanguard`…) se borraron en la etapa 1 de la limpieza; ver `docs/ESTADO_Y_DISTANCIA_OS_COMPLETO.md` §2 bis.
 **12-11-2026 · base `90bd225` · build `00503fc7…`**
 
 Pregunta que responde este documento: **de las 3857 comprobaciones de la suite, ¿cuántas

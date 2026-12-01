@@ -6,9 +6,17 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa 3860 hasta su recertificación.
+**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3816 desde la etapa 1a de la limpieza; 3860 hasta entonces) hasta su recertificación.
 
 **Plan renumerado.** La 2.2.0 pasa a ser «sin nada falso, estable y medido»: retirar por etapas lo que aparenta funciones que no existen (primero los programas y dispositivos que ve el usuario, después las comprobaciones de la suite que no comprueban nada), la línea base frente a Debian y Alpine, la estabilidad y DOOM de verdad como primera función nueva. Las dos ABI pasan a la 2.3.0, rendimiento y perfiles a la 2.4.0 y la armonía a la 2.5.0 ([`ROADMAP.md`](ROADMAP.md)).
+
+**Limpieza de lo falso, etapa 1a: programas de demostración** ([`docs/ESTADO_Y_DISTANCIA_OS_COMPLETO.md`](docs/ESTADO_Y_DISTANCIA_OS_COMPLETO.md) §2 bis).
+- *Borrados 23 programas que aparentaban funciones que no existen:* `doom` (un *raycasting* propio que imprimía «35 FPS» fijos), `portix-wifi`, `portix-bluetooth`, `wasm`, `portix-browser`, `portix-synth`, `portix-trace`, `portix-pkg-p2p`, `portix-vanguard`, `portix-tpm`, `portix-snapper`, `pbox`, `ssh`, `sshd`, `portix-paint`, `portix-vulkan`, `portix-probe`, `java` (un banner de OpenJDK; el Java de verdad es el de Debian y sus pruebas siguen), `portix-dns` (respondía siempre 10.0.2.15 sin consultar), `portix-install`, `portix-lsp`, `portix-chat` y `portix-migrate`. Se quedan `aplay` (escribe PCM real en `/dev/dsp`), `portix-wl` y `wp-demo`.
+- *Con ellos se van* las 48 pruebas de `test_posix` que los usaban (10 contaban; las otras 38 ya estaban fuera del cómputo), las comprobaciones `run <programa>` del runner, el paquete `doom.pkg`, las órdenes de la terminal del escritorio que los anunciaban (`ssh`, `sshd`, `chat`, `paint`, `doom`…) y las líneas `sshd`/`portix-dns` del `netstat` del escritorio.
+- *Catálogo de `pkg` honesto:* fuera `binutils`, `python3` y `libportix-dev`, que no tenían paquete detrás; `gcc-toolchain`, `make-utils` y `rust-core` ya no se presentan como GNU GCC 13.2, GNU Make 4.4.1 ni Rust 1.78 (son `portix-cc`, el make propio y `cargo-portix`), y «Dependencias verificadas» pasa a «declaradas», porque no se verifican.
+- *Arreglos que destapó:* la build borra los `.pkg` de builds anteriores (el índice anunciaba `doom` aunque ya no se generase); la Portix-Store se prueba con la fila real de `make-utils` en el índice en vez de la tecla 4 fija; el detector de pruebas tautológicas de `build.py` toma el contexto desde la cabecera `// N.` de cada prueba (con un corte ciego de 2500 caracteres marcaba como tautológica la TEST 3136 al desaparecer su vecina).
+- *Nuevo total certificado: 3816* (antes 3860): 34 comprobaciones del runner y 10 de `test_posix` que comprobaban esos programas. En local, los seis trozos en verde (base 177, ring3 152, ecosistema 3203, rust-hilos 82, lenguajes 283, python-java 50) y su unión 3816/3816.
+- *Pendiente (1b):* unas cien órdenes de la consola del núcleo y de la terminal del escritorio (`vulkan`, `wasm`, `pbox`, `ebpf`, `epic38`…`epic60`, `singularity`…) que imprimen subsistemas inventados, el `/dev/fb0` que no pinta y la «v2.5.0-titan» de `ab_update`.
 
 **CI más rápida.**
 - *Los fallos salen con nombre.* Cada fallo de la suite es una anotación aunque lleve el motivo detrás (`[FAIL] (motivo)`; antes sólo se anotaban los que acababan en `[FAIL]`), y la certificación anota qué comprobaciones fallan. El run de `b8ceaab` dio 3859/3860 en el trozo ring3 sin decir cuál.

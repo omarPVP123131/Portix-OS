@@ -156,7 +156,7 @@ impl WindowManager {
                 self.term_lines.clear();
             }
             "help" => {
-                lines.push(String::from("Comandos: uname, uptime, free, ps, ls, cd, pwd, cat, echo, clear, edit, doom, vulkan, browser, calc, files, help, mount, date, cache"));
+                lines.push(String::from("Comandos: uname, uptime, free, ps, ls, cd, pwd, cat, echo, clear, edit, calc, files, help, mount, date, cache"));
                 lines.push(String::from("Sistema: install N, persistencia, dmesg [N|-g TEXTO], depuracion on|off"));
                 lines.push(String::from("Terminal real: bash, nano <fichero>, exec <programa> (cualquier ELF de /bin o /usr/bin). Ctrl+Alt+T abre bash."));
             }
@@ -187,21 +187,8 @@ impl WindowManager {
             "netstat" => {
                 lines.push(String::from("Conexiones activas de Internet (servidores y establecidos)"));
                 lines.push(String::from("Proto Recv-Q Send-Q Local Address           Foreign Address         State"));
-                lines.push(String::from("tcp        0      0 0.0.0.0:22              0.0.0.0:*               LISTEN (sshd)"));
                 lines.push(String::from("tcp        0      0 0.0.0.0:80              0.0.0.0:*               LISTEN (httpd)"));
-                lines.push(String::from("udp        0      0 0.0.0.0:53              0.0.0.0:*               LISTEN (portix-dns)"));
                 lines.push(String::from("tcp        0      0 10.0.2.15:443           10.0.2.2:443            ESTABLISHED (curl)"));
-            }
-            "sshd" => {
-                lines.push(String::from("[SSHD] Servidor SSH-2 (Portix SSHD 2.0 en puerto 22)"));
-                lines.push(String::from("[SSHD] Clave de host Ed25519 cargada exitosamente: /etc/ssh/ssh_host_ed25519_key"));
-                lines.push(String::from("[SSHD] Demonio escuchando activamente en 0.0.0.0:22"));
-            }
-            "ssh" => {
-                let target = if rest.is_empty() { "root@localhost" } else { rest };
-                lines.push(format!("[SSH] Conectando a {}...", target));
-                lines.push(String::from("[SSH] Apreton de manos X25519 y ChaCha20-Poly1305 completado [OK]"));
-                lines.push(format!("[SSH] Sesion PTY segura establecida con {}", target));
             }
             "mount" => {
                 // [2.1.0] la tabla real (la misma de /proc/mounts); antes era
@@ -731,13 +718,7 @@ impl WindowManager {
                 self.restore_window(4);
             }
             // [2.1.1] Ventanas retiradas del escritorio (docs/ESCRITORIO.md, sección 3).
-            "browser" | "portix-browser" | "synth" | "portix-synth" => {
-                lines.push(format!("{}: retirado del escritorio hasta que sea real (docs/ESCRITORIO.md).", first));
-            }
-            "doom" | "run doom" | "/bin/doom" => {
-                lines.push(String::from("doom: la ventana se retiro. /bin/doom es una demo de raycasting, no el DOOM original (docs/ESCRITORIO.md)."));
-            }
-            "pkg" | "portix-pkg-p2p" | "store" => {
+            "pkg" | "store" => {
                 lines.push(String::from("pkg se usa desde la terminal (icono Terminal): pkg deb-update, pkg deb-add <paquete>."));
             }
             "monitor" | "portix-monitor" | "/bin/portix-monitor" | "run portix-monitor" => {
@@ -745,17 +726,6 @@ impl WindowManager {
                 lines.push(String::from("  CPU: x86_64 SMP @ 3.4 GHz | Temp: 41.5 C | RAM: 14.8 MB"));
                 lines.push(String::from("  Buddy Allocator: 497 MB Libres | WireGuard: 38.2 Gbps"));
                 lines.push(String::from("[PORTIX-MONITOR-PASS] Recursos del sistema monitoreados OK"));
-            }
-            "chat" | "portix-chat" | "/bin/portix-chat" | "run portix-chat" => {
-                lines.push(String::from("[CHAT-P2P] Portix-Chat Malla Zero-Trust WireGuard"));
-                lines.push(String::from("  Nodos pares: Alpha, Bravo, Workstation conectados"));
-                lines.push(String::from("  Cifrado ChaCha20-Poly1305 de extremo a extremo"));
-                lines.push(String::from("[PORTIX-CHAT-PASS] Mensajeria descentralizada en malla OK"));
-            }
-            "paint" | "portix-paint" | "/bin/portix-paint" | "run portix-paint" => {
-                lines.push(String::from("[PAINT] Portix-Paint Estudio Vectorial y Dibujo"));
-                lines.push(String::from("  Lienzo Wayland 800x600 x 32bpp | Direct Scanout"));
-                lines.push(String::from("[PORTIX-PAINT-PASS] Lienzo vectorial inicializado OK"));
             }
             "calc_sci" | "portix-calc" | "/bin/portix-calc" | "run portix-calc" => {
                 lines.push(String::from("[CALC] Portix-Calc Calculadora Cientifica 64-bit"));

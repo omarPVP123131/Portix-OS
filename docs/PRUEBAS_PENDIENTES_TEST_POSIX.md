@@ -1,12 +1,12 @@
 # Pruebas de `/bin/test_posix` fuera del cómputo (segunda pasada de credibilidad, ciclo 47)
 
-Total fuera del cómputo: **1936** (cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
+Total fuera del cómputo: **1898** (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
 
 | Categoría | Cantidad | Significado |
 |---|---|---|
-| `PENDIENTE` | 1349 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
-| `SIN-SUSTRATO` | 403 | No existe el hardware/subsistema en Portix (Wayland, Vulkan, KVM, cgroups, namespaces, seccomp, io_uring, Bluetooth, Wi-Fi, DRM, hugepages, PCID…). **No verificables**: sus fases del roadmap quedan marcadas como NO completadas. |
-| `RESUMEN-DE-EPOCA` | 184 | Bloques «Grand Master/Epoch» sin prueba propia. Retirados; el avance de una época lo certifican sus pruebas individuales. |
+| `PENDIENTE` | 1322 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
+| `SIN-SUSTRATO` | 396 | No existe el hardware/subsistema en Portix (Wayland, Vulkan, KVM, cgroups, namespaces, seccomp, io_uring, Bluetooth, Wi-Fi, DRM, hugepages, PCID…). **No verificables**: sus fases del roadmap quedan marcadas como NO completadas. |
+| `RESUMEN-DE-EPOCA` | 180 | Bloques «Grand Master/Epoch» sin prueba propia. Retirados; el avance de una época lo certifican sus pruebas individuales. |
 
 ## Convertidas en pruebas reales en el ciclo 47 (18)
 
@@ -305,7 +305,6 @@ real de la CLI (`= 4`), sin tocar el programa.
 | 3108 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Non-Destructive 2px Vertical Cursor Inversion |
 | 3109 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Elimination of Destructive Solid Box Blink |
 | 3112 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Input Buffer Line Editing & Backspace Handling |
-| 3113 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Terminal Quick Action Button Matrix (doom added) |
 | 3114 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Zero Artifact Scrolling under Rapid Output |
 | 3115 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch XCVII Grand Master Flicker-Free Terminal |
 | 3117 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | E1M1 Hangar Map Matrix & Cell Types |
@@ -315,13 +314,11 @@ real de la CLI (`= 4`), sin tocar el programa.
 | 3121 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Depth Diminishing Light Shading Calculation |
 | 3122 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Sprite Z-Buffer Distance Sorting & Occlusion |
 | 3123 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Weapons 1-7 Arsenal & Muzzle Flash Animation |
-| 3124 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Status Bar HUD & Doomguy Face Animation |
 | 3126 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Closed-Loop PDP Display Server & Client Workflow |
 | 3128 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Standalone OS Identity: Non-Linux Core with Full Linux ABI Support |
 | 3129 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Multi-Core SMP Graphic Stress Stability |
 | 3130 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Framebuffer Memory Zero-Leak Audit |
 | 3131 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Unmodified Linux Toolchain Graphic Conformance |
-| 3132 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | 35 FPS Real-Time Doom Engine Autonomous Benchmark |
 | 3134 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Full Freestanding Autonomous OS Operating System |
 | 3145 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch C Grand Master 100th Epoch Milestone: Advanced IPC & Sockets |
 | 3155 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CI Grand Master Virtual Memory Subsystem |
@@ -523,7 +520,6 @@ real de la CLI (`= 4`), sin tocar el programa.
 | 3363 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | seamless optical media mounting into vfs namespace under /mnt/cdrom verified |
 | 3364 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | 2048-byte sector read cache with multi-block continuous read optimization verified |
 | 3365 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CXXII Grand Master ISO 9660 Joliet & Rock Ridge Extensions verified |
-| 3366 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | native /bin/portix-install binary discovery and execution in ring 3 verified |
 | 3367 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | automated storage device enumeration (/dev/sda, /dev/sdb, /dev/nvme0n1) verified |
 | 3368 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | dual-boot partitioning scheme generation (mbr for bios / gpt for uefi) verified |
 | 3369 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | esp fat32 (64 mb) & root filesystem partition creation and layout verified |
@@ -672,7 +668,6 @@ real de la CLI (`= 4`), sin tocar el programa.
 | 3513 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | digital delay and echo effect line with configurable feedback verified |
 | 3514 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | unified audio mixing device /dev/audio_mix exposed in vfs namespace verified |
 | 3515 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CXXXVII Grand Master Multichannel Kernel Audio Mixer verified |
-| 3516 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | native /bin/portix-synth binary execution in ring 3 verified |
 | 3517 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | mathematical oscillator bank (sine, square, sawtooth, triangle waves) verified |
 | 3518 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | 4-stage adsr (attack, decay, sustain, release) acoustic envelope generator verified |
 | 3519 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | 16-voice polyphonic allocation with oldest-voice stealing algorithm verified |
@@ -712,7 +707,6 @@ real de la CLI (`= 4`), sin tocar el programa.
 | 3553 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | canonical name (cname) alias resolution and hierarchical recursion verified |
 | 3554 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | standard dns error response codes handling (nxdomain, servfail, formerr) verified |
 | 3555 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CXLI Grand Master Binary DNS Protocol Engine verified |
-| 3556 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | native /bin/portix-dns caching resolver daemon binary execution verified |
 | 3557 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | in-memory lru dns cache table with automatic oldest eviction verified |
 | 3558 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | deterministic cache expiration tracking based on record time-to-live (ttl) verified |
 | 3559 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | recursive upstream dns query dispatch to servers defined in /etc/resolv.conf verified |
@@ -734,7 +728,6 @@ real de la CLI (`= 4`), sin tocar el programa.
 | 3575 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CXLIII Grand Master Peer-to-Peer Discovery Protocol verified |
 | 3576 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | simultaneous virtio-gpu rendering while midi synth streams multichannel pcm verified |
 | 3577 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | secure hardware virtualization isolation between vmx guest and host kernel verified |
-| 3578 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | system-wide transparent dns resolution for portix-browser and curl utilities verified |
 | 3579 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | smp real-time core dedication for audio mixing threads eliminating jitter verified |
 | 3580 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | lockless audio ring buffer synchronization between mixer and dma output drivers verified |
 | 3581 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | virtqueue coexistence with sata ahci, nvme and cow filesystem storage verified |
@@ -822,12 +815,9 @@ real de la CLI (`= 4`), sin tocar el programa.
 | 3665 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CLII Grand Master Lockless IPIs, Dynamic Thread Migration & TLB Shootdown verified |
 | 3666 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | simultaneous execution of portix-wl on cpu 0 and sshd on cpu 1 via affinity pinning verified |
 | 3667 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | streaming of wayland surface display buffers over secure encrypted ssh tunnels verified |
-| 3668 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | fetching and verifying tls 1.3 remote web resources from portix-browser with virgl 3d acceleration verified |
 | 3669 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | multiplexing of concurrent interactive ssh terminals attached to multiple virtual consoles verified |
-| 3670 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | coexistence of polyphonic /bin/portix-synth audio playback with heavy concurrent ssh network traffic verified |
 | 3671 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | total memory isolation between wayland client buffers, ssh descriptors and tls 1.3 key material verified |
 | 3672 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | sustained 60 fps wayland compositor rendering under heavy multi-core secondary cpu workloads verified |
-| 3673 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | seamless name resolution via /bin/portix-dns caching resolver for outbound ssh and tls sessions verified |
 | 3675 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CLIII Grand Master Unified Sovereign Services: 3D Wayland, SSH-2 PTY & Multi-Core SMP verified |
 | 3676 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | sovereign kernel invariant: zero external crate dependencies in kernel/Cargo.toml verified |
 | 3677 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | sovereign language invariant: 100% pure rust in kernel and core system utilities verified |
@@ -859,7 +849,6 @@ real de la CLI (`= 4`), sin tocar el programa.
 | 3703 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb mass storage 13-byte command status wrapper (csw) verification with zero residue verified |
 | 3704 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | vfs dynamic mount point /mnt/usb mounting usb fat32 storage volume verified |
 | 3705 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CLVI Grand Master USB HID & SCSI Mass Storage Subsystem verified |
-| 3706 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | native /bin/portix-pkg-p2p binary execution in ring 3 verified |
 | 3707 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | decentralized p2p package repository index discovery via local udp beacons verified |
 | 3708 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | cryptographic package signature verification using ed25519 maintainer public keys verified |
 | 3709 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | chunked p2p package payload transfer with per-block sha-256 integrity verification verified |
@@ -870,23 +859,13 @@ real de la CLI (`= 4`), sin tocar el programa.
 | 3714 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | cryptographic package revocation list (crl) audit rejecting tampered packages verified |
 | 3715 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CLVII Grand Master Decentralized P2P Package Manager verified |
 | 3716 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | linux software packaging repository metadata and multi-architecture specification verified |
-| 3717 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | removal of prior doom binaries from local disk verifying pristine state verified |
-| 3718 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | network download of packaged linux doom binary payload via http and p2p channels verified |
-| 3719 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | package installation of doom-linux via pkg and portix-pkg-p2p verified |
 | 3720 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | linux elf binary header validation (EI_OSABI, PT_LOAD, PT_DYNAMIC) for downloaded binaries verified |
-| 3722 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | framebuffer mapping and double buffering for downloaded doom linux binary verified |
 | 3723 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | sound driver audio buffer binding (/dev/dsp) for real-time sound effects verified |
-| 3724 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | doom engine execution benchmark reaching solid 35 fps rendering verified |
-| 3725 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CLVIII Grand Master Linux Software Network Ingest & Doom Deployment verified |
-| 3727 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | doomcom network communication buffer structure setup in userland verified |
 | 3728 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ticcmd_t player input packet packing and transmission across local network verified |
 | 3729 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | deterministic lockstep network synchronization running at 35 tics per second verified |
-| 3730 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | p2p mesh discovery for up to 4 concurrent doom multiplayer players verified |
 | 3731 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | deathmatch and cooperative game mode packet negotiation over udp verified |
 | 3732 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | packet loss detection and adaptive packet redundancy buffering verified |
 | 3734 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | graceful player disconnect handling without game freeze or kernel panic verified |
-| 3735 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CLIX Grand Master Doom UDP LAN Multiplayer Gaming Engine verified |
-| 3736 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | native /bin/portix-bluetooth binary execution in ring 3 verified |
 | 3737 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | bluetooth host controller interface (hci) transport over usb bulk endpoints verified |
 | 3738 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | hci reset command and local bd_addr MAC query (00:1A:7D:DA:71:13) verified |
 | 3739 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | logical link control and adaptation protocol (l2cap) channel multiplexing verified |
@@ -896,7 +875,6 @@ real de la CLI (`= 4`), sin tocar el programa.
 | 3743 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | low-complexity subband codec (sbc) real-time audio frame compression verified |
 | 3744 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | virtual bluetooth audio sink device exposed in /dev/bluetooth_audio verified |
 | 3745 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CLX Grand Master Bluetooth HCI, L2CAP & A2DP Wireless Audio verified |
-| 3746 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | native /bin/portix-wifi binary execution in ring 3 verified |
 | 3747 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ieee 802.11 mac frame header formatting and radiotap header parsing verified |
 | 3748 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | passive beacon scanning and ssid discovery with rssi signal strength calculation verified |
 | 3749 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | 802.11 authentication and association state machine transition verified |
@@ -906,14 +884,12 @@ real de la CLI (`= 4`), sin tocar el programa.
 | 3753 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | dhcp lease acquisition over wireless interface wlan0 verified |
 | 3754 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | roaming and automatic wireless link re-association on signal degradation verified |
 | 3755 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CLXI Grand Master IEEE 802.11 Wi-Fi & WPA2/WPA3 Security verified |
-| 3756 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | native /bin/portix-trace binary execution in ring 3 verified |
 | 3757 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | kernel ring 0 ebpf register file (r0-r10) and 64-bit instruction interpreter verified |
 | 3758 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ebpf instruction set: alu64 operations, jump conditions and atomic memory additions verified |
 | 3759 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | formal in-kernel bytecode safety verifier: bounded loops, valid memory access and stack depth verified |
 | 3760 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ebpf generic maps: bpf_map_type_hash and bpf_map_type_array for lockless userspace telemetry verified |
 | 3761 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | dynamic kprobe attachment to kernel syscall entry points (sys_enter_write, sys_enter_read) verified |
 | 3762 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | bpf helper function calls (bpf_ktime_get_ns, bpf_probe_read, bpf_map_update_elem) verified |
-| 3763 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ring buffer event streaming from kernel ring 0 to userspace portix-trace daemon verified |
 | 3764 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | zero-overhead unhooking and detachment of ebpf filters on process termination verified |
 | 3765 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CLXII Grand Master Ring-0 eBPF Virtual Machine & Dynamic Tracer verified |
 | 3766 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | cryptographic zero-knowledge filesystem (zk-fs) superblock and metadata design verified |
@@ -930,12 +906,10 @@ real de la CLI (`= 4`), sin tocar el programa.
 | 3777 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | sovereign language invariant: 100% pure rust across all kernel and system utilities verified |
 | 3778 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | system resilience invariant: zero unhandled panics, zero unwrap faults across all 164 epochs verified |
 | 3779 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | storage cleanliness invariant: zero artifact contamination in /home, exclusive consolidation in build/dist verified |
-| 3780 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | seamless coexistence of usb xhci, p2p packaging, doom udp, bluetooth, wifi and ebpf verified |
 | 3781 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | dual-boot firmware compatibility: legacy bios x86_64 and native uefi gpt+esp verified |
 | 3782 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | fully deterministic headless ci/cd pipeline execution across all 3,785 posix tests |
 | 3783 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | physical memory allocation efficiency: buddy allocator maintaining zero fragmentation verified |
 | 3784 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | complete backwards compatibility preservation across all 163 preceding epochs (#1 to #3685) verified |
-| 3785 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CLXIV Centennial Sovereign Grand Master: USB xHCI/HID/Storage, P2P Packages, Doom UDP Netplay, Bluetooth, Wi-Fi 802.11, eBPF & ZK-FS verified |
 | 3786 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | vkCreateInstance validates VkApplicationInfo with apiVersion = VK_API_VERSION_1_3 |
 | 3787 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | vkEnumeratePhysicalDevices discovers VirtIO-GPU Venus / Virgl 3D device verified |
 | 3788 | `SIN-SUSTRATO` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | vkGetPhysicalDeviceProperties reports deviceType = VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU verified |
@@ -1139,16 +1113,6 @@ real de la CLI (`= 4`), sin tocar el programa.
 | 3993 | `SIN-SUSTRATO` | Época CLXXXV (Tests #3986 - #3995): Namespaces y Contenedores Ligeros (Aislamiento y Cgrou | Cgroups CPU Bandwidth Quota & Period Scheduling Throttle Verified |
 | 3994 | `SIN-SUSTRATO` | Época CLXXXV (Tests #3986 - #3995): Namespaces y Contenedores Ligeros (Aislamiento y Cgrou | Container Sandbox Lifecycle (Create, Isolation, Teardown) Verified |
 | 3995 | `RESUMEN-DE-EPOCA` | Época CLXXXV (Tests #3986 - #3995): Namespaces y Contenedores Ligeros (Aislamiento y Cgrou | Epoch CLXXXV Grand Master: Process Namespaces & Lightweight Containers Verified |
-| 3996 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | WASM Binary Header Magic ( asm) & Version 1 Verification |
-| 3997 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | WASM LEB128 Unsigned & Signed Integer Encoding/Decoding Verified |
-| 3998 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | WASM Type Section (FuncType) Parameter & Result Parsing Verified |
-| 3999 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | WASM Export Section Function Binding by Symbol Name Verified |
-| 4000 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | WASM Code Section Local Variable Initialization & Execution Stack Verified |
-| 4001 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | WASM Arithmetic Instructions (i32.add, i32.sub, i32.mul, i32.div_s) Verified |
-| 4002 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | WASM Bitwise & Comparison Instructions (i32.and, i32.or, i32.xor, i32.eq) Verified |
-| 4003 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | WASM Linear Memory Page Allocation & Load/Store (i32.load, i32.store) Verified |
-| 4004 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | WASM Function Call Stack Frame Dispatch & Return Verified |
-| 4005 | `RESUMEN-DE-EPOCA` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Epoch CLXXXVI Grand Master: Pure Rust WebAssembly (WASM) Runtime Engine Verified |
 | 4006 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Virtual Memory COW Flag & Bit 9 PTE Allocation |
 | 4008 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Page Fault (#PF) Vector 14 Interception for COW |
 | 4009 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | On-Demand Physical Frame Duplication & Copy |
@@ -1414,11 +1378,9 @@ real de la CLI (`= 4`), sin tocar el programa.
 | 4274 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | sys_pivot_root Atomic Chroot and Old Root Stashing |
 | 4275 | `RESUMEN-DE-EPOCA` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Epoch CCXIII Grand Master: Kernel Namespaces & Chroot Jails Verified |
 | 4276 | `SIN-SUSTRATO` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | PortixContainer Definition and Initialization Lifecycle |
-| 4277 | `SIN-SUSTRATO` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | pbox RootFS Container Sandbox Deployment |
 | 4278 | `SIN-SUSTRATO` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | cgroups v2 cpu.max Quota and Period Enforcement |
 | 4279 | `SIN-SUSTRATO` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | cgroups v2 memory.max High Watermark Limit Accounting |
 | 4280 | `SIN-SUSTRATO` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | cgroups v2 pids.max Fork Bomb Prevention Guard |
-| 4281 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | pbox Isolated Virtual Bridge IP Assignment (172.20.0.0/24) |
 | 4282 | `SIN-SUSTRATO` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Container State Transitions (Stopped -> Running -> Stopped) |
 | 4283 | `SIN-SUSTRATO` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | cgroups v2 Memory Reclamation on Container Teardown |
 | 4284 | `SIN-SUSTRATO` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Zero-Overhead Ephemeral Container Execution Pipeline |

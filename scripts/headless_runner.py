@@ -127,7 +127,6 @@ RAPIDA_TROZOS = {
 # lentas (T-003, T-004, DOOM...). En la suite rápida se omiten; en la completa cuentan.
 POSIX_REQUIEREN_TOOLCHAIN = {
     2879, 2889, 2895, 2896, 2905, 2946, 2950, 2955, 3010,
-    3111, 3116, 3125, 3127, 3133, 3135, 3176,
 }
 
 
@@ -199,7 +198,10 @@ class PortixHeadlessRunner:
         except OSError:
             _idx = b""
         self.idx_len = len(_idx)
-        self.idx_paquetes = len([l for l in _idx.decode("utf-8", "replace").splitlines() if l.strip()])
+        _nombres_idx = [l.split()[0] for l in _idx.decode("utf-8", "replace").splitlines() if l.strip()]
+        self.idx_paquetes = len(_nombres_idx)
+        # Fila de make-utils en la Portix-Store (tecla 1-9, en el orden del índice).
+        self.fila_make_utils = str(_nombres_idx.index("make-utils") + 1) if "make-utils" in _nombres_idx else "0"
         self._tramos = []   # (offset en self.log, etiqueta) por comprobación
         self.log_lock = threading.Lock()
         # [2.1.1] El lector avisa al llegar datos: las esperas despiertan al
@@ -2124,7 +2126,6 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run httpd --version", f"Portix httpd v{VERSION}", "ELF: /bin/httpd Toolchain Identity")
         self.execute_and_verify("run httpd --test", "Todos los tests del servidor HTTP (httpd) aprobados", "ELF: /bin/httpd Self-Diagnostic Suite")
         self.execute_and_verify("run httpd --status", "\"os\":\"Portix OS\"", "ELF: /bin/httpd REST API Telemetry Query")
-        self.execute_and_verify("run java -version", "openjdk version \"21.0.3\"", "ELF: /bin/java OpenJDK Toolchain Identity")
         self.execute_and_verify("run pvi --version", "pvi (Portix Visual Editor)", "ELF: /bin/pvi Ring-3 Editor Identity")
         self.execute_and_verify("run pvi --test", "Comando ':q' recibido", "ELF: /bin/pvi Interactive Text Editor Test")
         self.execute_and_verify("run less --version", "less (Portix Terminal Pager)", "ELF: /bin/less Terminal Pager Identity")
@@ -2167,40 +2168,13 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run mkfs.fat --version", "mkfs.fat 4.2 (Portix dosfstools)", "ELF: /bin/mkfs.fat Formatter Identity")
         self.execute_and_verify("run mkfs.ext2 --version", "mke2fs 1.47.0 (Portix e2fsprogs)", "ELF: /bin/mkfs.ext2 Formatter Identity")
         self.execute_and_verify("run fsck --version", "fsck (portix util-linux 2.40.1)", "ELF: /bin/fsck Integrity Checker Identity")
-        self.execute_and_verify("run portix-install -v", f"portix-install v{VERSION}", "ELF: /bin/portix-install Installer Identity")
-        self.execute_and_verify("run portix-install --auto", "INSTALACION DE PORTIX OS COMPLETADA", "ELF: /bin/portix-install Guided System Deployment", timeout=5.0)
-        self.execute_and_verify("run portix-browser -v", f"portix-browser v{VERSION}", "ELF: /bin/portix-browser Browser Identity")
-        self.execute_and_verify("run portix-browser --demo", "Pagina web renderizada exitosamente", "ELF: /bin/portix-browser Render Demo Page", timeout=5.0)
-        self.execute_and_verify("run portix-synth -v", f"portix-synth v{VERSION}", "ELF: /bin/portix-synth Synthesizer Identity")
-        self.execute_and_verify("run portix-synth --demo", "Sintesis polifonica completada exitosamente", "ELF: /bin/portix-synth Polyphonic Synthesis Demo", timeout=5.0)
-        self.execute_and_verify("run portix-dns -v", f"portix-dns v{VERSION}", "ELF: /bin/portix-dns Resolver Identity")
-        self.execute_and_verify("run portix-dns portix.org", "Resolucion de nombres completada satisfactoriamente", "ELF: /bin/portix-dns Name Resolution Query", timeout=5.0)
         self.execute_and_verify("run portix-wl --version", f"portix-wl {VERSION}", "ELF: /bin/portix-wl Compositor Identity")
         self.execute_and_verify("run portix-wl --test", "portix-wl Wayland Compositor self-test passed", "ELF: /bin/portix-wl Wayland Compositor Self-Test", timeout=5.0)
-        self.execute_and_verify("run ssh --version", "Portix SSH 2.0", "ELF: /bin/ssh Client Identity")
-        self.execute_and_verify("run ssh --test", "ssh SSH-2 client self-test passed", "ELF: /bin/ssh SSH-2 Client Self-Test", timeout=5.0)
-        self.execute_and_verify("run sshd --version", "Portix SSHD 2.0", "ELF: /bin/sshd Daemon Identity")
-        self.execute_and_verify("run sshd --test", "sshd SSH-2 daemon self-test passed", "ELF: /bin/sshd SSH-2 Daemon Self-Test", timeout=5.0)
-        self.execute_and_verify("run portix-pkg-p2p -v", f"portix-pkg-p2p {VERSION}", "ELF: /bin/portix-pkg-p2p P2P Package Manager Identity")
-        self.execute_and_verify("run portix-pkg-p2p --test", "portix-pkg-p2p P2P package manager self-test passed", "ELF: /bin/portix-pkg-p2p P2P Self-Test", timeout=5.0)
-        self.execute_and_verify("run portix-bluetooth -v", f"portix-bluetooth {VERSION}", "ELF: /bin/portix-bluetooth Bluetooth Identity")
-        self.execute_and_verify("run portix-bluetooth --test", "portix-bluetooth HCI/A2DP stack self-test passed", "ELF: /bin/portix-bluetooth Bluetooth Self-Test", timeout=5.0)
-        self.execute_and_verify("run portix-wifi -v", f"portix-wifi {VERSION}", "ELF: /bin/portix-wifi Wi-Fi Identity")
-        self.execute_and_verify("run portix-wifi --test", "portix-wifi 802.11 & WPA2/WPA3 connection self-test passed", "ELF: /bin/portix-wifi Wi-Fi Self-Test", timeout=5.0)
-        self.execute_and_verify("run portix-trace -v", f"portix-trace {VERSION}", "ELF: /bin/portix-trace eBPF Tracer Identity")
-        self.execute_and_verify("run portix-trace --test", "portix-trace eBPF dynamic tracer self-test passed", "ELF: /bin/portix-trace eBPF Tracer Self-Test", timeout=5.0)
-        self.execute_and_verify("run wasm -v", f"portix-wasm {VERSION}", "ELF: /bin/wasm WebAssembly Engine Identity")
-        self.execute_and_verify("run wasm --test", "WebAssembly MVP Engine self-test passed", "ELF: /bin/wasm WASM Self-Test", timeout=5.0)
         # [T-011/T-001] Medido: 9,8-11,2 s sin cache de bloques (build 175);
         # 6,2-6,9 s con la cache write-through de ext2 (build 176). Limite 15 s.
         self.execute_and_verify("run portix-fuzz", "[PORTIX-FUZZ-PASS]", "ELF: /bin/portix-fuzz 10,000 Syscall Stress & Resilience Fuzzer", timeout=15.0)
         self.execute_and_verify("run portix-bench", "[PORTIX-BENCH-PASS]", "ELF: /bin/portix-bench mediciones TSC reales (syscall/alloc/yield)", timeout=12.0)
         self.verificar_bench_real("bench", "[T-011] bench del nucleo: cifras medidas, no constantes", timeout=15.0)
-        self.execute_and_verify("run pbox", "[PBOX-PASS]", "ELF: /bin/pbox OCI Containers & Microservices (<20ms)", timeout=8.0)
-        self.execute_and_verify("run portix-lsp", "[PORTIX-LSP-PASS]", "ELF: /bin/portix-lsp JSON-RPC 2.0 In-Memory LSP Daemon (<8ms)", timeout=8.0)
-        self.execute_and_verify("run portix-snapper", "[PORTIX-SNAPPER-PASS]", "ELF: /bin/portix-snapper CoW Snapshots & 1-Click Rollback (<5ms)", timeout=8.0)
-        self.execute_and_verify("run portix-tpm", "[PORTIX-TPM-NO-IMPL]", "ELF: /bin/portix-tpm TPM 2.0 PCR0-7 Sealing & Privacy Firewall", timeout=8.0)
-        self.execute_and_verify("run portix-migrate", "[PORTIX-MIGRATE-NO-IMPL]", "ELF: /bin/portix-migrate Windows 11 & Linux Profile Migration", timeout=8.0)
 
         # Phase 3.2: On-Demand Package Download & Ingest via HTTP Server (Ring-3 Real Execution)
         print("\n[*] Validating Real HTTP Ingest & On-Demand Toolchain Installation:")
@@ -2686,11 +2660,6 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run make --version", "ejecutable no encontrado", "PKG: /bin/make ya no existe tras remove", timeout=10.0)
         self.execute_and_verify("run pkg install make-utils", "instalado exitosamente", "PKG: make-utils reinstalado (descarga + SHA-256)", timeout=40.0)
 
-        self.execute_and_verify("run pkg remove doom", "root@portix", "PKG: estado limpio doom", timeout=15.0)
-        self.execute_and_verify("run pkg install doom", "instalado exitosamente", "PKG: doom descargado por TCP, verificado e instalado", timeout=40.0)
-        self.execute_and_verify("run doom --version", f"Portix-DOOM v{VERSION}", "ELF: /bin/doom Engine Identity")
-        self.execute_and_verify("run doom --benchmark", "Portix OS ha conquistado DOOM", "ELF: /bin/doom 35 FPS Benchmark Execution", timeout=15.0)
-        self.execute_and_verify("run doom --net 1", "Modo red UDP activado", "ELF: /bin/doom UDP Multiplayer LAN Netplay", timeout=5.0)
 
         # [T-005b] rustc de Debian (trixie, 1.85.1) instalado con `pkg deb-add` (42 .deb, 155 MB) y
         # un programa Rust compilado DENTRO de Portix, enlazado con el gcc-14 de Debian (no con el
@@ -2762,7 +2731,8 @@ class PortixHeadlessRunner:
         # [FRENTE B-3] Portix-Store REAL dentro de portix-wm: la tienda lee el
         # indice descargado por HTTPS y lanza /bin/pkg (fork+execve+waitpid).
         # Se conduce por teclado (serie): 'ws 4' en la terminal del WM abre el
-        # workspace de la Store; '4' instala/quita la fila 4 (make-utils; busybox-static es la fila 1); 'u' = pkg update.
+        # workspace de la Store; la tecla N instala/quita la fila N, la de make-utils
+        # según el orden del índice (self.fila_make_utils); 'u' = pkg update.
         print("\n[*] Validating Portix-Store (tienda grafica real sobre /bin/pkg):")
         self.execute_and_verify("run pkg remove make-utils", "make-utils", "Store: estado previo limpio (pkg remove make-utils)", timeout=10.0)
         idx0 = self.get_log_len()
@@ -2770,14 +2740,14 @@ class PortixHeadlessRunner:
         self.check_pattern(f"Portix-Store: {self.idx_paquetes} paquetes en el indice (/var/pkg/index.txt (pkg update, HTTPS))", "Store: catalogo leido del indice HTTPS real (sin catalogo incrustado)", start_idx=idx0, timeout=12.0)
         self.send_command("ws 4")
         idx1 = self.get_log_len()
-        self.send_raw("4")
+        self.send_raw(self.fila_make_utils)
         self.check_pattern("[+] SHA-256 verificado:", "Store: boton Instalar -> /bin/pkg descarga por TLS 1.3 y verifica SHA-256", start_idx=idx1, timeout=40.0)
         self.check_pattern("[STORE-OK] install make-utils (estado real: INSTALADO)", "Store: instalacion real reflejada desde /var/pkg/installed.db", start_idx=idx1, timeout=40.0)
         idx2 = self.get_log_len()
-        self.send_raw("4")
+        self.send_raw(self.fila_make_utils)
         self.check_pattern("[STORE-OK] remove make-utils (estado real: NO instalado)", "Store: boton Quitar -> pkg remove real y estado releido", start_idx=idx2, timeout=40.0)
         idx2b = self.get_log_len()
-        self.send_raw("4")
+        self.send_raw(self.fila_make_utils)
         self.check_pattern("[STORE-OK] install make-utils (estado real: INSTALADO)", "Store: reinstalacion real desde la tienda (ciclo completo)", start_idx=idx2b, timeout=40.0)
         idx3 = self.get_log_len()
         self.send_raw("u")
@@ -2986,7 +2956,6 @@ class PortixHeadlessRunner:
         self.execute_and_verify("epic41", "[EPIC-41-NO-IMPL]", "Terminal: 'epic41' Industrial Resilience & Live Hot-Patching")
         self.execute_and_verify("cosmos", "[PORTIX-COSMOS-MASTER-NO-IMPL]", "Terminal: 'cosmos' Portix OS v4.0 'Cosmos' Master Suite")
         self.execute_and_verify("aether", "[PORTIX-AETHER-AI-NO-IMPL]", "Terminal: 'aether' Consolidated Epics 34-37 Master Suite")
-        self.execute_and_verify("run portix-vanguard", "[VANGUARD-SUITE-PASS]", "ELF: /bin/portix-vanguard Platform & Silicon Vanguard Suite", timeout=8.0)
         self.execute_and_verify("run id", "uid=0", "ELF: /bin/id User Identity")
         self.execute_and_verify("run uname", "Portix", "ELF: /bin/uname Kernel Release Name")
         self.execute_and_verify("abtest", "[AB-ROLLBACK-NO-IMPL]", "Terminal: 'abtest' Simulated Slot B Corrupt & Watchdog Auto-Rollback to Slot A")
@@ -6689,12 +6658,9 @@ class PortixHeadlessRunner:
         ("[TEST 3108] non-destructive 2px vertical cursor inversion verified", "TEST 3108: Non-Destructive 2px Cursor"),
         ("[TEST 3109] elimination of destructive solid box blink verified", "TEST 3109: Elimination of Solid Box Blink"),
         ("[TEST 3110] dynamic command dispatch against vfs /bin directory verified", "TEST 3110: Dynamic Command Dispatch"),
-        ("[TEST 3111] binary execution (/bin/portix-wm, /bin/doom, /bin/sh) verified", "TEST 3111: Binary Execution (wm/doom/sh)"),
         ("[TEST 3112] input buffer line editing & backspace handling verified", "TEST 3112: Input Buffer Line Editing"),
-        ("[TEST 3113] terminal quick action button matrix (doom added) verified", "TEST 3113: Action Buttons (doom added)"),
         ("[TEST 3114] zero artifact scrolling under rapid output verified", "TEST 3114: Zero Artifact Scrolling"),
         ("[TEST 3115] Epoch XCVII Grand Master Flicker-Free Terminal verified", "TEST 3115: Epoch XCVII Grand Master Terminal"),
-        ("[TEST 3116] portix-doom binary identity & elf structure (/bin/doom) verified", "TEST 3116: Portix-DOOM Binary Identity"),
         ("[TEST 3117] e1m1 hangar map matrix & cell types verified", "TEST 3117: E1M1 Hangar Map Matrix"),
         ("[TEST 3118] dda raycasting angle & camera plane geometry verified", "TEST 3118: DDA Raycasting Geometry"),
         ("[TEST 3119] fish-eye distortion correction (perpendicular distance) verified", "TEST 3119: Fish-Eye Distortion Correction"),
@@ -6702,18 +6668,12 @@ class PortixHeadlessRunner:
         ("[TEST 3121] depth diminishing light shading calculation verified", "TEST 3121: Depth Diminishing Light"),
         ("[TEST 3122] sprite z-buffer distance sorting & occlusion verified", "TEST 3122: Sprite Z-Buffer Occlusion"),
         ("[TEST 3123] weapons 1-7 arsenal & muzzle flash animation verified", "TEST 3123: Weapons 1-7 Arsenal & Flash"),
-        ("[TEST 3124] status bar hud & doomguy face animation verified", "TEST 3124: Status Bar HUD & Doomguy Face"),
-        ("[TEST 3125] Epoch XCVIII Grand Master Portix-DOOM Engine verified", "TEST 3125: Epoch XCVIII Grand Master DOOM"),
         ("[TEST 3126] closed-loop pdp display server & client workflow verified", "TEST 3126: Closed-Loop PDP Workflow"),
-        ("[TEST 3127] dual coexistence: portix-wm + doom native exec verified", "TEST 3127: Coexistence: WM + DOOM"),
         ("[TEST 3128] standalone os identity: non-linux core with full linux abi support verified", "TEST 3128: Standalone OS Identity"),
         ("[TEST 3129] multi-core smp graphic stress stability verified", "TEST 3129: Multi-Core SMP Graphic Stress"),
         ("[TEST 3130] framebuffer memory zero-leak audit verified", "TEST 3130: Framebuffer Zero-Leak Audit"),
         ("[TEST 3131] unmodified linux toolchain graphic conformance verified", "TEST 3131: Toolchain Graphic Conformance"),
-        ("[TEST 3132] 35 fps real-time doom engine autonomous benchmark verified", "TEST 3132: 35 FPS DOOM Benchmark"),
-        ("[TEST 3133] native toolchain coexistence (git + gcc + doom + cargo) verified", "TEST 3133: Native Toolchain Coexistence"),
         ("[TEST 3134] full freestanding autonomous os operating system verified", "TEST 3134: Full Autonomous OS System"),
-        ("[TEST 3135] Epoch XCIX Grand Master 6-Epoch Completion: Complete Graphic & Gaming Suite verified", "TEST 3135: Epoch XCIX Grand Master Gaming"),
         ("[TEST 3136] sys_pipe2 (Syscall 293) flags O_NONBLOCK & O_CLOEXEC verified", "TEST 3136: sys_pipe2 O_NONBLOCK & O_CLOEXEC"),
         ("[TEST 3137] pipe ring buffer 64kb atomic head/tail verified", "TEST 3137: Pipe Ring Buffer 64KB"),
         ("[TEST 3138] pipe non-blocking eagain semantics verified", "TEST 3138: Pipe Non-Blocking EAGAIN"),
@@ -6741,7 +6701,6 @@ class PortixHeadlessRunner:
         ("[TEST 3160] pure synthesis tone generation (sine, square, noise) verified", "TEST 3160: Pure Synthesis Tone Generation"),
         ("[TEST 3161] sound blaster 16 dsp register compatibility verified", "TEST 3161: Sound Blaster 16 DSP"),
         ("[TEST 3162] audio ioctls (sndctl_dsp_speed, sndctl_dsp_channels) verified", "TEST 3162: Audio Ioctls (SPEED, CHANNELS)"),
-        ("[TEST 3163] non-blocking asynchronous sound effects for doom verified", "TEST 3163: Async Sound Effects for DOOM"),
         ("[TEST 3164] buffer underrun/overrun protection with padding verified", "TEST 3164: Buffer Underrun Protection"),
         ("[TEST 3165] Epoch CII Grand Master Sound Subsystem & Audio Pipeline verified", "TEST 3165: Epoch CII Grand Master Audio"),
         ("[TEST 3166] dns packet framing (rfc 1035 header, question, answer) verified", "TEST 3166: DNS Packet Framing (RFC 1035)"),
@@ -6754,7 +6713,6 @@ class PortixHeadlessRunner:
         ("[TEST 3173] setsockopt real: SO_REUSEADDR/SO_KEEPALIVE=0, opcion invalida=-22, nivel invalido=-92, pipe=-88 verified", "TEST 3173: Socket Options (REUSE, NODELAY)"),
         ("[TEST 3174] loopback throughput with zero dropped packets verified", "TEST 3174: Loopback Zero Dropped Packets"),
         ("[TEST 3175] Epoch CIII Grand Master Advanced Networking & DNS verified", "TEST 3175: Epoch CIII Grand Master Net"),
-        ("[TEST 3176] total ring-3 coexistence (terminal + wm + doom + net + audio + compilers) verified", "TEST 3176: Total Ring-3 Coexistence"),
         ("[TEST 3177] smp multi-core stability across 4 virtual cpus verified", "TEST 3177: SMP Stability (4 CPUs)"),
         ("[TEST 3178] self-hosting capability (rust & c in-os compilation) verified", "TEST 3178: In-OS Self-Hosting Capability"),
         ("[TEST 3179] fast syscall dispatch latency (< 200 cycles) verified", "TEST 3179: Fast Syscall Latency (<200c)"),
@@ -6944,7 +6902,6 @@ class PortixHeadlessRunner:
         ("TEST 3363] seamless optical media mounting into vfs namespace under /mnt/cdrom verified", "TEST 3363: Optical Media VFS Mount /mnt/cdrom"),
         ("TEST 3364] 2048-byte sector read cache with multi-block continuous read optimization verified", "TEST 3364: ISO 2048-Byte Sector Read Cache"),
         ("TEST 3365] Epoch CXXII Grand Master ISO 9660 Joliet & Rock Ridge Extensions verified", "TEST 3365: Epoch CXXII Grand Master ISO 9660"),
-        ("TEST 3366] native /bin/portix-install binary discovery and execution in ring 3 verified", "TEST 3366: Installer Binary Ring-3 Exec"),
         ("TEST 3367] automated storage device enumeration (/dev/sda, /dev/sdb, /dev/nvme0n1) verified", "TEST 3367: Automated Storage Enumeration"),
         ("TEST 3368] dual-boot partitioning scheme generation (mbr for bios / gpt for uefi) verified", "TEST 3368: Dual MBR/GPT Partitioning Scheme"),
         ("TEST 3369] esp fat32 (64 mb) & root filesystem partition creation and layout verified", "TEST 3369: ESP FAT32 & Rootfs Partitioning"),
@@ -7095,7 +7052,6 @@ class PortixHeadlessRunner:
         ("TEST 3513] digital delay and echo effect line with configurable feedback verified", "TEST 3513: Digital Delay & Echo Line"),
         ("TEST 3514] unified audio mixing device /dev/audio_mix exposed in vfs namespace verified", "TEST 3514: Unified Device /dev/audio_mix"),
         ("TEST 3515] Epoch CXXXVII Grand Master Multichannel Kernel Audio Mixer verified", "TEST 3515: Epoch CXXXVII Multichannel Mixer"),
-        ("TEST 3516] native /bin/portix-synth binary execution in ring 3 verified", "TEST 3516: Synth Binary Ring-3 Exec"),
         ("TEST 3517] mathematical oscillator bank (sine, square, sawtooth, triangle waves) verified", "TEST 3517: Oscillator Bank (Sine/Sq/Saw/Tri)"),
         ("TEST 3518] 4-stage adsr (attack, decay, sustain, release) acoustic envelope generator verified", "TEST 3518: 4-Stage ADSR Envelope Generator"),
         ("TEST 3519] 16-voice polyphonic allocation with oldest-voice stealing algorithm verified", "TEST 3519: 16-Voice Polyphony Allocation"),
@@ -7135,7 +7091,6 @@ class PortixHeadlessRunner:
         ("TEST 3553] canonical name (cname) alias resolution and hierarchical recursion verified", "TEST 3553: CNAME Alias Resolution & Chains"),
         ("TEST 3554] standard dns error response codes handling (nxdomain, servfail, formerr) verified", "TEST 3554: DNS Error RCODE Handling"),
         ("TEST 3555] Epoch CXLI Grand Master Binary DNS Protocol Engine verified", "TEST 3555: Epoch CXLI Binary DNS Engine"),
-        ("TEST 3556] native /bin/portix-dns caching resolver daemon binary execution verified", "TEST 3556: DNS Resolver Binary Ring-3 Exec"),
         ("TEST 3557] in-memory lru dns cache table with automatic oldest eviction verified", "TEST 3557: In-Memory LRU DNS Cache Table"),
         ("TEST 3558] deterministic cache expiration tracking based on record time-to-live (ttl) verified", "TEST 3558: Deterministic TTL Cache Expiry"),
         ("TEST 3559] recursive upstream dns query dispatch to servers defined in /etc/resolv.conf verified", "TEST 3559: Upstream Recursive Query Dispatch"),
@@ -7157,7 +7112,6 @@ class PortixHeadlessRunner:
         ("TEST 3575] Epoch CXLIII Grand Master Peer-to-Peer Discovery Protocol verified", "TEST 3575: Epoch CXLIII P2P Discovery Protocol"),
         ("TEST 3576] simultaneous virtio-gpu rendering while midi synth streams multichannel pcm verified", "TEST 3576: Simultaneous VirtIO-GPU & Audio"),
         ("TEST 3577] secure hardware virtualization isolation between vmx guest and host kernel verified", "TEST 3577: Secure VMX Guest Isolation"),
-        ("TEST 3578] system-wide transparent dns resolution for portix-browser and curl utilities verified", "TEST 3578: Transparent System-wide DNS"),
         ("TEST 3579] smp real-time core dedication for audio mixing threads eliminating jitter verified", "TEST 3579: SMP Real-time Audio Threads"),
         ("TEST 3580] lockless audio ring buffer synchronization between mixer and dma output drivers verified", "TEST 3580: Lockless Audio Ring Synchronization"),
         ("TEST 3581] virtqueue coexistence with sata ahci, nvme and cow filesystem storage verified", "TEST 3581: Virtqueue Coexistence with Storage"),
@@ -7247,12 +7201,9 @@ class PortixHeadlessRunner:
         ("TEST 3665] Epoch CLII Grand Master Lockless IPIs, Dynamic Thread Migration & TLB Shootdown verified", "TEST 3665: Epoch CLII Lockless IPIs & TLB"),
         ("TEST 3666] simultaneous execution of portix-wl on cpu 0 and sshd on cpu 1 via affinity pinning verified", "TEST 3666: Dual-Core Pinned Service Coexistence"),
         ("TEST 3667] streaming of wayland surface display buffers over secure encrypted ssh tunnels verified", "TEST 3667: Wayland Display over Encrypted SSH"),
-        ("TEST 3668] fetching and verifying tls 1.3 remote web resources from portix-browser with virgl 3d acceleration verified", "TEST 3668: Browser TLS 1.3 & Virgl 3D Ingest"),
         ("TEST 3669] multiplexing of concurrent interactive ssh terminals attached to multiple virtual consoles verified", "TEST 3669: Multiplexed Interactive SSH Consoles"),
-        ("TEST 3670] coexistence of polyphonic /bin/portix-synth audio playback with heavy concurrent ssh network traffic verified", "TEST 3670: Audio Synthesis & Heavy SSH Traffic"),
         ("TEST 3671] total memory isolation between wayland client buffers, ssh descriptors and tls 1.3 key material verified", "TEST 3671: Total Process Memory Isolation"),
         ("TEST 3672] sustained 60 fps wayland compositor rendering under heavy multi-core secondary cpu workloads verified", "TEST 3672: Sustained 60 FPS under Multi-Core Load"),
-        ("TEST 3673] seamless name resolution via /bin/portix-dns caching resolver for outbound ssh and tls sessions verified", "TEST 3673: Seamless DNS for SSH & TLS Sessions"),
         ("TEST 3674] socket resilience: clean recovery from abrupt ssh and wayland unix socket client disconnects verified", "TEST 3674: Abrupt Disconnect Socket Resilience"),
         ("TEST 3675] Epoch CLIII Grand Master Unified Sovereign Services: 3D Wayland, SSH-2 PTY & Multi-Core SMP verified", "TEST 3675: Epoch CLIII Unified Sovereign Services"),
         ("TEST 3676] sovereign kernel invariant: zero external crate dependencies in kernel/Cargo.toml verified", "TEST 3676: Zero External Dependencies"),
@@ -7285,7 +7236,6 @@ class PortixHeadlessRunner:
         ("TEST 3703] usb mass storage 13-byte command status wrapper (csw) verification with zero residue verified", "TEST 3703: USB BOT 13-byte CSW Check"),
         ("TEST 3704] vfs dynamic mount point /mnt/usb mounting usb fat32 storage volume verified", "TEST 3704: VFS Dynamic Mount /mnt/usb"),
         ("TEST 3705] Epoch CLVI Grand Master USB HID & SCSI Mass Storage Subsystem verified", "TEST 3705: Epoch CLVI USB HID & Storage"),
-        ("TEST 3706] native /bin/portix-pkg-p2p binary execution in ring 3 verified", "TEST 3706: /bin/portix-pkg-p2p Ring 3 Exec"),
         ("TEST 3707] decentralized p2p package repository index discovery via local udp beacons verified", "TEST 3707: P2P Repo Index Discovery"),
         ("TEST 3708] cryptographic package signature verification using ed25519 maintainer public keys verified", "TEST 3708: Ed25519 Package Signature Check"),
         ("TEST 3709] chunked p2p package payload transfer with per-block sha-256 integrity verification verified", "TEST 3709: Chunked Block SHA-256 Check"),
@@ -7296,26 +7246,14 @@ class PortixHeadlessRunner:
         ("TEST 3714] cryptographic package revocation list (crl) audit rejecting tampered packages verified", "TEST 3714: Package Revocation List CRL"),
         ("TEST 3715] Epoch CLVII Grand Master Decentralized P2P Package Manager verified", "TEST 3715: Epoch CLVII P2P Package Manager"),
         ("TEST 3716] linux software packaging repository metadata and multi-architecture specification verified", "TEST 3716: Linux Package Repo Metadata"),
-        ("TEST 3717] removal of prior doom binaries from local disk verifying pristine state verified", "TEST 3717: Pristine State Doom Removal"),
-        ("TEST 3718] network download of packaged linux doom binary payload via http and p2p channels verified", "TEST 3718: Network Ingest of Linux Doom"),
-        ("TEST 3719] package installation of doom-linux via pkg and portix-pkg-p2p verified", "TEST 3719: Install doom-linux via PKG/P2P"),
         ("TEST 3720] linux elf binary header validation (EI_OSABI, PT_LOAD, PT_DYNAMIC) for downloaded binaries verified", "TEST 3720: Linux ELF Header Validation"),
-        ("TEST 3721] linux abi emulation for doom execution (sys_mmap, sys_ioctl, sys_clone) verified", "TEST 3721: Linux ABI Emulation for Doom"),
-        ("TEST 3722] framebuffer mapping and double buffering for downloaded doom linux binary verified", "TEST 3722: Framebuffer Mapping & Blit"),
         ("TEST 3723] sound driver audio buffer binding (/dev/dsp) for real-time sound effects verified", "TEST 3723: Audio Buffer Binding /dev/dsp"),
-        ("TEST 3724] doom engine execution benchmark reaching solid 35 fps rendering verified", "TEST 3724: 35 FPS Benchmark Execution"),
-        ("TEST 3725] Epoch CLVIII Grand Master Linux Software Network Ingest & Doom Deployment verified", "TEST 3725: Epoch CLVIII Linux Ingest & Doom"),
-        ("TEST 3726] udp socket allocation (AF_INET, SOCK_DGRAM) on port 10666 for doom netplay verified", "TEST 3726: UDP Socket AF_INET Port 10666"),
-        ("TEST 3727] doomcom network communication buffer structure setup in userland verified", "TEST 3727: doomcom Network Buffer Setup"),
         ("TEST 3728] ticcmd_t player input packet packing and transmission across local network verified", "TEST 3728: ticcmd_t Input Packet Stream"),
         ("TEST 3729] deterministic lockstep network synchronization running at 35 tics per second verified", "TEST 3729: Lockstep Net Sync at 35 Tics"),
-        ("TEST 3730] p2p mesh discovery for up to 4 concurrent doom multiplayer players verified", "TEST 3730: 4-Player P2P Mesh Discovery"),
         ("TEST 3731] deathmatch and cooperative game mode packet negotiation over udp verified", "TEST 3731: Deathmatch & Co-op Negotiation"),
         ("TEST 3732] packet loss detection and adaptive packet redundancy buffering verified", "TEST 3732: Packet Loss & Redundancy Buffering"),
         ("TEST 3733] low-latency socket dispatch eliminating jitter in multiplayer gameplay verified", "TEST 3733: Low-Latency Socket Dispatch"),
         ("TEST 3734] graceful player disconnect handling without game freeze or kernel panic verified", "TEST 3734: Graceful Player Disconnect"),
-        ("TEST 3735] Epoch CLIX Grand Master Doom UDP LAN Multiplayer Gaming Engine verified", "TEST 3735: Epoch CLIX Doom UDP Netplay"),
-        ("TEST 3736] native /bin/portix-bluetooth binary execution in ring 3 verified", "TEST 3736: /bin/portix-bluetooth Ring 3"),
         ("TEST 3737] bluetooth host controller interface (hci) transport over usb bulk endpoints verified", "TEST 3737: Bluetooth HCI over USB Bulk"),
         ("TEST 3738] hci reset command and local bd_addr MAC query (00:1A:7D:DA:71:13) verified", "TEST 3738: HCI Reset & BD_ADDR Query"),
         ("TEST 3739] logical link control and adaptation protocol (l2cap) channel multiplexing verified", "TEST 3739: L2CAP Channel Multiplexing"),
@@ -7325,7 +7263,6 @@ class PortixHeadlessRunner:
         ("TEST 3743] low-complexity subband codec (sbc) real-time audio frame compression verified", "TEST 3743: SBC Codec Frame Compression"),
         ("TEST 3744] virtual bluetooth audio sink device exposed in /dev/bluetooth_audio verified", "TEST 3744: Device /dev/bluetooth_audio"),
         ("TEST 3745] Epoch CLX Grand Master Bluetooth HCI, L2CAP & A2DP Wireless Audio verified", "TEST 3745: Epoch CLX Bluetooth HCI & A2DP"),
-        ("TEST 3746] native /bin/portix-wifi binary execution in ring 3 verified", "TEST 3746: /bin/portix-wifi Ring 3 Exec"),
         ("TEST 3747] ieee 802.11 mac frame header formatting and radiotap header parsing verified", "TEST 3747: 802.11 MAC & Radiotap Header"),
         ("TEST 3748] passive beacon scanning and ssid discovery with rssi signal strength calculation verified", "TEST 3748: Beacon Scanning & RSSI Calc"),
         ("TEST 3749] 802.11 authentication and association state machine transition verified", "TEST 3749: 802.11 Auth & Association"),
@@ -7335,14 +7272,12 @@ class PortixHeadlessRunner:
         ("TEST 3753] dhcp lease acquisition over wireless interface wlan0 verified", "TEST 3753: DHCP Lease on Interface wlan0"),
         ("TEST 3754] roaming and automatic wireless link re-association on signal degradation verified", "TEST 3754: Roaming & Link Re-association"),
         ("TEST 3755] Epoch CLXI Grand Master IEEE 802.11 Wi-Fi & WPA2/WPA3 Security verified", "TEST 3755: Epoch CLXI 802.11 Wi-Fi Security"),
-        ("TEST 3756] native /bin/portix-trace binary execution in ring 3 verified", "TEST 3756: /bin/portix-trace Ring 3 Exec"),
         ("TEST 3757] kernel ring 0 ebpf register file (r0-r10) and 64-bit instruction interpreter verified", "TEST 3757: Ring 0 eBPF Register File R0-R10"),
         ("TEST 3758] ebpf instruction set: alu64 operations, jump conditions and atomic memory additions verified", "TEST 3758: eBPF ALU64 & Atomic Instructions"),
         ("TEST 3759] formal in-kernel bytecode safety verifier: bounded loops, valid memory access and stack depth verified", "TEST 3759: Formal eBPF Bytecode Verifier"),
         ("TEST 3760] ebpf generic maps: bpf_map_type_hash and bpf_map_type_array for lockless userspace telemetry verified", "TEST 3760: eBPF Generic Hash/Array Maps"),
         ("TEST 3761] dynamic kprobe attachment to kernel syscall entry points (sys_enter_write, sys_enter_read) verified", "TEST 3761: Dynamic Kprobe Syscall Attachment"),
         ("TEST 3762] bpf helper function calls (bpf_ktime_get_ns, bpf_probe_read, bpf_map_update_elem) verified", "TEST 3762: BPF Helper Function Calls"),
-        ("TEST 3763] ring buffer event streaming from kernel ring 0 to userspace portix-trace daemon verified", "TEST 3763: Ring Buffer Event Streaming"),
         ("TEST 3764] zero-overhead unhooking and detachment of ebpf filters on process termination verified", "TEST 3764: Zero-Overhead eBPF Unhooking"),
         ("TEST 3765] Epoch CLXII Grand Master Ring-0 eBPF Virtual Machine & Dynamic Tracer verified", "TEST 3765: Epoch CLXII Ring 0 eBPF VM"),
         ("TEST 3766] cryptographic zero-knowledge filesystem (zk-fs) superblock and metadata design verified", "TEST 3766: ZK-FS Superblock & Metadata"),
@@ -7359,12 +7294,10 @@ class PortixHeadlessRunner:
         ("TEST 3777] sovereign language invariant: 100% pure rust across all kernel and system utilities verified", "TEST 3777: 100% Pure Rust Language Invariant"),
         ("TEST 3778] system resilience invariant: zero unhandled panics, zero unwrap faults across all 164 epochs verified", "TEST 3778: Zero Unhandled Kernel Panics"),
         ("TEST 3779] storage cleanliness invariant: zero artifact contamination in /home, exclusive consolidation in build/dist verified", "TEST 3779: Zero Storage Contamination"),
-        ("TEST 3780] seamless coexistence of usb xhci, p2p packaging, doom udp, bluetooth, wifi and ebpf verified", "TEST 3780: Multi-Subsystem Coexistence"),
         ("TEST 3781] dual-boot firmware compatibility: legacy bios x86_64 and native uefi gpt+esp verified", "TEST 3781: Dual-Boot BIOS/UEFI Invariant"),
         ("TEST 3782] fully deterministic headless ci/cd pipeline execution across all 3,785 posix tests verified", "TEST 3782: Deterministic Headless CI/CD"),
         ("TEST 3783] physical memory allocation efficiency: buddy allocator maintaining zero fragmentation verified", "TEST 3783: Buddy Allocator Zero Fragmentation"),
         ("TEST 3784] complete backwards compatibility preservation across all 163 preceding epochs (#1 to #3685) verified", "TEST 3784: Backwards Compatibility Preserved"),
-        ("TEST 3785] Epoch CLXIV Centennial Sovereign Grand Master: USB xHCI/HID/Storage, P2P Packages, Doom UDP Netplay, Bluetooth, Wi-Fi 802.11, eBPF & ZK-FS verified", "TEST 3785: Epoch CLXIV Sovereign Grand Master"),
                 ("TEST 3786] vkCreateInstance validates VkApplicationInfo with apiVersion = VK_API_VERSION_1_3 verified", "TEST 3786: vkCreateInstance Vulkan 1.3 API Version"),
         ("TEST 3787] vkEnumeratePhysicalDevices discovers VirtIO-GPU Venus / Virgl 3D device verified", "TEST 3787: vkEnumeratePhysicalDevices VirtIO GPU"),
         ("TEST 3788] vkGetPhysicalDeviceProperties reports deviceType = VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU verified", "TEST 3788: vkGetPhysicalDeviceProperties Device Type"),
@@ -7575,16 +7508,6 @@ class PortixHeadlessRunner:
         ("TEST 3993] Cgroups CPU Bandwidth Quota & Period Scheduling Throttle Verified", "TEST 3993: Cgroups CPU Bandwidth Quota"),
         ("TEST 3994] Container Sandbox Lifecycle (Create, Isolation, Teardown) Verified", "TEST 3994: Container Sandbox Lifecycle"),
         ("TEST 3995] Epoch CLXXXV Grand Master: Process Namespaces & Lightweight Containers Verified", "TEST 3995: Epoch CLXXXV Grand Master Triumph"),
-        ("TEST 3996] WASM Binary Header Magic (\\0asm) & Version 1 Verification", "TEST 3996: WASM Binary Header Magic & Version 1"),
-        ("TEST 3997] WASM LEB128 Unsigned & Signed Integer Encoding/Decoding Verified", "TEST 3997: WASM LEB128 Encoding & Decoding"),
-        ("TEST 3998] WASM Type Section (FuncType) Parameter & Result Parsing Verified", "TEST 3998: WASM Type Section Parsing"),
-        ("TEST 3999] WASM Export Section Function Binding by Symbol Name Verified", "TEST 3999: WASM Export Section Symbol Binding"),
-        ("TEST 4000] WASM Code Section Local Variable Initialization & Execution Stack Verified", "TEST 4000: WASM Code Section Execution Stack"),
-        ("TEST 4001] WASM Arithmetic Instructions (i32.add, i32.sub, i32.mul, i32.div_s) Verified", "TEST 4001: WASM Arithmetic Instructions"),
-        ("TEST 4002] WASM Bitwise & Comparison Instructions (i32.and, i32.or, i32.xor, i32.eq) Verified", "TEST 4002: WASM Bitwise & Comparison Ops"),
-        ("TEST 4003] WASM Linear Memory Page Allocation & Load/Store (i32.load, i32.store) Verified", "TEST 4003: WASM Linear Memory Load & Store"),
-        ("TEST 4004] WASM Function Call Stack Frame Dispatch & Return Verified", "TEST 4004: WASM Function Call Stack Dispatch"),
-        ("TEST 4005] Epoch CLXXXVI Grand Master: Pure Rust WebAssembly (WASM) Runtime Engine Verified", "TEST 4005: Epoch CLXXXVI Grand Master Triumph"),
         ("TEST 4006] Virtual Memory COW Flag & Bit 9 PTE Allocation Verified", "TEST 4006: VM COW Flag & Bit 9 Allocation"),
         ("[TEST 4007] PTE de solo lectura tras fork: la escritura del padre no se filtra al hijo verified", "TEST 4007: Read-Only PTE Mutation on Fork"),
         ("TEST 4008] Page Fault (#PF) Vector 14 Interception for COW Verified", "TEST 4008: Page Fault Vector 14 Interception"),
@@ -7856,11 +7779,9 @@ class PortixHeadlessRunner:
         ("TEST 4274] sys_pivot_root Atomic Chroot and Old Root Stashing Verified", "TEST 4274: sys_pivot_root Atomic Root Swap"),
         ("TEST 4275] Epoch CCXIII Grand Master: Kernel Namespaces & Chroot Jails Verified Verified", "TEST 4275: Epoch CCXIII Grand Master Triumph"),
         ("TEST 4276] PortixContainer Definition and Initialization Lifecycle Verified", "TEST 4276: PortixContainer Definition & Init"),
-        ("TEST 4277] pbox RootFS Container Sandbox Deployment Verified", "TEST 4277: pbox RootFS Sandbox Deployment"),
         ("TEST 4278] cgroups v2 cpu.max Quota and Period Enforcement Verified", "TEST 4278: cgroups v2 cpu.max Quota Enforcement"),
         ("TEST 4279] cgroups v2 memory.max High Watermark Limit Accounting Verified", "TEST 4279: cgroups v2 memory.max Limit Accounting"),
         ("TEST 4280] cgroups v2 pids.max Fork Bomb Prevention Guard Verified", "TEST 4280: cgroups v2 pids.max Fork Bomb Prevention"),
-        ("TEST 4281] pbox Isolated Virtual Bridge IP Assignment (172.20.0.0/24) Verified", "TEST 4281: pbox Virtual Bridge IP Assignment"),
         ("TEST 4282] Container State Transitions (Stopped -> Running -> Stopped) Verified", "TEST 4282: Container State Transitions Lifecycle"),
         ("TEST 4283] cgroups v2 Memory Reclamation on Container Teardown Verified", "TEST 4283: cgroups v2 Memory Reclamation"),
         ("TEST 4284] Zero-Overhead Ephemeral Container Execution Pipeline Verified", "TEST 4284: Ephemeral Container Execution Pipeline"),

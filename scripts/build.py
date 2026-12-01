@@ -1012,9 +1012,14 @@ def detectar_tautologias_test_posix(ruta):
             continue
         # Buscamos el contexto: lineas previas al println hasta el bloque anterior.
         ini = src.find(parte)
-        ctx = src[max(0, ini - 2500):ini + len(parte)]
+        # [2.2.0] Si la prueba tiene su cabecera `// N.`, el contexto empieza
+        # ahí. Cortar 2500 caracteres a ciegas podía caer dentro de una cadena
+        # y, al quitar las cadenas, tragarse el código real (TEST 3136 al
+        # retirar la 3135, que hacía de ancla).
+        _cab = src.rfind("\n    // %d. " % n, 0, ini)
+        ctx = src[_cab if _cab != -1 and ini - _cab < 20000 else max(0, ini - 2500):ini + len(parte)]
         _ant = "[TEST %d]" % (n - 1)
-        if _ant in ctx:
+        if _cab == -1 and _ant in ctx:
             _k = ctx.rfind(_ant)
             _salto = ctx.find("\n", _k)
             ctx = ctx[_salto + 1 if _salto != -1 else _k:]
@@ -1376,18 +1381,13 @@ def _compile_userland_rust(fs):
         "base64", "cksum", "printenv", "realpath", "sync",
         "nproc", "hostid", "logname", "unlink", "truncate", "groups", "tty", "stty", "chown", "chmod", "cal",
         "du", "df", "who", "grep", "which", "calc_rust",
-        "python", "ld-portix", "aplay", "httpd", "java", "pvi", "less",
+        "python", "ld-portix", "aplay", "httpd", "pvi", "less",
         "strace", "netstat", "lscpu", "ar", "pkg",
         "git", "dbg", "mount", "umount", "ln", "telnetd",
         "losetup", "fdisk", "mkfs_fat", "mkfs_ext2", "fsck",
-        "portix-install", "portix-browser", "portix-synth", "portix-dns",
-        "portix-wl", "machine-id", "portix-bus", "ssh", "sshd",
-        "portix-pkg-p2p", "portix-bluetooth", "portix-wifi", "portix-trace",
-        "portix-vulkan", "wasm", "portix-fuzz", "portix-bench",
-        "pbox", "portix-lsp", "portix-snapper", "portix-tpm", "portix-migrate",
-        "portix-vanguard",
-        "portix-monitor", "portix-chat", "portix-paint", "portix-calc",
-        "portix-player", "portix-probe", "abi-linux", "wp-demo", "forkargs", "paralelo"
+        "portix-wl", "machine-id", "portix-bus", "portix-fuzz", "portix-bench",
+        "portix-monitor", "portix-calc",
+        "portix-player", "abi-linux", "wp-demo", "forkargs", "paralelo"
     ]
 
     for b in bins:
@@ -1425,6 +1425,10 @@ def _compile_userland_rust(fs):
 
     pkg_dir = BUILD / "packages"
     pkg_dir.mkdir(parents=True, exist_ok=True)
+    # [2.2.0] El índice se genera con todos los *.pkg del directorio: se borran
+    # los de builds anteriores para no anunciar paquetes retirados (doom.pkg).
+    for _viejo in pkg_dir.glob("*.pkg"):
+        _viejo.unlink()
     if not fs.exists("/var/pkg/repo"):
         fs.makedir("/var/pkg/repo")
 
@@ -1464,17 +1468,6 @@ def _compile_userland_rust(fs):
         with fs.openbin("/var/pkg/repo/make-utils.pkg", "w") as f:
             f.write(pkg_data)
         log(f"    [PKG] Paquete generado: make-utils.pkg ({len(pkg_data)}B)")
-
-    # 4. doom: doom engine
-    doom_entries = []
-    if (target_dir / "doom").exists():
-        doom_entries.append(("/bin/doom", (target_dir / "doom").read_bytes()))
-    if doom_entries:
-        pkg_data = make_portix_pkg(doom_entries)
-        (pkg_dir / "doom.pkg").write_bytes(pkg_data)
-        with fs.openbin("/var/pkg/repo/doom.pkg", "w") as f:
-            f.write(pkg_data)
-        log(f"    [PKG] Paquete generado: doom.pkg ({len(pkg_data)}B)")
 
     # [CICLO 49 / T1] busybox-static de Alpine Linux: binario musl ESTÁTICO y
     # no-PIE (enlazado en 0x400000), sin modificar, descargado del espejo de la

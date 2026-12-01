@@ -10,7 +10,7 @@ import subir_version as sv  # noqa: E402
 
 class Sellos(unittest.TestCase):
     def test_sellos(self):
-        for linea in ('println!("portix-dns v2.1.0 (resolver)");',
+        for linea in ('println!("portix-wm v2.1.0 (gestor de ventanas)");',
                       'version = "2.1.0"',
                       'pub const PORTIX_VERSION: &str = "2.1.0";',
                       "Server: Portix-httpd/2.1.0\\r\\n"):

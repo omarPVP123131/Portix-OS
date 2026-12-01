@@ -511,8 +511,7 @@ fn execute_simple(cmd_line: &str) -> i32 {
         println!("Comandos integrados:");
         println!("  cd, pwd, whoami, id, uname, uptime, hello, clear, jobs, fg, bg, wait, kill, history,");
         println!("  formal_verify, vulkan_rt, video_engine, jit_transpiler, driver_sandbox, hyperion, exit, help");
-        println!("Comandos en /bin/ (118+ binarios disponibles):");
-        println!("  doom, portix-wm, git, dbg, make, gcc, cargo, python, fdisk, mkfs.fat, fsck, ls, cat...");
+        println!("Programas: los de /bin, /usr/bin y /portix/bin (bash es la shell completa).");
         println!("Soporte de tuberias y control de flujo:");
         println!("  cmd1 | cmd2 | cmd3   (tuberias multiples)");
         println!("  cmd1 && cmd2         (conector logico Y)");

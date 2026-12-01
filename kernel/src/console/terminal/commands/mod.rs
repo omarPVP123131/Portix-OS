@@ -821,16 +821,6 @@ pub fn dispatch(
             t.write_line("  [CPU] x86_64 SMP @ 3.4 GHz | Temp: 41.5 C | RAM en uso: 14.8 MB", LineColor::Success);
             t.write_line("  [PORTIX-MONITOR-PASS] Monitoreo de silicio completado exitosamente", LineColor::Success);
         },
-        b"chat" | b"portix_chat" => {
-            t.write_line("  [CHAT-P2P] Portix-Chat Malla Zero-Trust WireGuard", LineColor::Info);
-            t.write_line("  [STATUS] 3 Nodos pares conectados con cifrado ChaCha20-Poly1305", LineColor::Success);
-            t.write_line("  [PORTIX-CHAT-PASS] Mensajeria descentralizada en malla verificada", LineColor::Success);
-        },
-        b"paint" | b"portix_paint" => {
-            t.write_line("  [PAINT] Portix-Paint Estudio de Dibujo y Vectorial", LineColor::Info);
-            t.write_line("  [SURFACE] Superficie Wayland 800x600 x 32bpp inicializada", LineColor::Success);
-            t.write_line("  [PORTIX-PAINT-PASS] Motor grafico vectorial verificado", LineColor::Success);
-        },
         b"calc_sci" | b"portix_calc" => {
             t.write_line("  [CALC] Portix-Calc Calculadora Cientifica de Alta Precision", LineColor::Info);
             t.write_line("  [MATH] 2^60 = 1152921504606846976 | sqrt(144M) = 12000 | 14! = 87178291200", LineColor::Success);

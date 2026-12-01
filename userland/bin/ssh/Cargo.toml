@@ -1,7 +1,0 @@
-[package]
-name = "ssh"
-version = "2.1.1"
-edition = "2021"
-
-[dependencies]
-portix-rt = { path = "../../crates/portix-rt" }

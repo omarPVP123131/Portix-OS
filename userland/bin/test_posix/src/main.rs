@@ -39864,17 +39864,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3111. Binary Execution (/bin/portix-wm, /bin/doom, /bin/sh)
-    {
-        let bin_exec = portix_rt::File::open("/bin/portix-wm", portix_rt::O_RDONLY).is_ok() &&
-                       portix_rt::File::open("/bin/doom", portix_rt::O_RDONLY).is_ok() &&
-                       portix_rt::File::open("/bin/sh", portix_rt::O_RDONLY).is_ok();
-        if bin_exec {
-            println!("[TEST 3111] binary execution (/bin/portix-wm, /bin/doom, /bin/sh) verified");
-        } else {
-            println!("[TEST 3111] bin exec failed");
-        }
-    }
 
     // 3112. Input Buffer Line Editing & Backspace Handling
     {
@@ -39884,13 +39873,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3112] SIN-SUSTRATO: Input Buffer Line Editing & Backspace Handling (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3113. Terminal Quick Action Button Matrix (doom added)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3113] PENDIENTE: Terminal Quick Action Button Matrix (doom added) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3114. Zero Artifact Scrolling under Rapid Output
     {
@@ -39908,15 +39890,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3115] RESUMEN-DE-EPOCA: Epoch XCVII Grand Master Flicker-Free Terminal (bloque resumen sin prueba propia: retirado del computo)");
     }
 
-    // 3116. Portix-DOOM Binary Identity & ELF Structure (/bin/doom)
-    {
-        let doom_bin = portix_rt::File::open("/bin/doom", portix_rt::O_RDONLY).is_ok();
-        if doom_bin {
-            println!("[TEST 3116] portix-doom binary identity & elf structure (/bin/doom) verified");
-        } else {
-            println!("[TEST 3116] doom bin missing");
-        }
-    }
 
     // 3117. E1M1 Hangar Map Matrix & Cell Types
     {
@@ -39974,23 +39947,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3123] PENDIENTE: Weapons 1-7 Arsenal & Muzzle Flash Animation (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3124. Status Bar HUD & Doomguy Face Animation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3124] SIN-SUSTRATO: Status Bar HUD & Doomguy Face Animation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3125. Epoch XCVIII Grand Master Portix-DOOM Engine
-    {
-        let epoch98 = portix_rt::File::open("/bin/doom", portix_rt::O_RDONLY).is_ok();
-        if epoch98 {
-            println!("[TEST 3125] Epoch XCVIII Grand Master Portix-DOOM Engine verified");
-        } else {
-            println!("[TEST 3125] epoch98 failed");
-        }
-    }
 
     // 3126. Closed-Loop PDP Display Server & Client Workflow
     {
@@ -40000,16 +39957,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3126] PENDIENTE: Closed-Loop PDP Display Server & Client Workflow (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3127. Dual Coexistence: Portix-WM + Doom Native Exec
-    {
-        let coexistence = portix_rt::File::open("/bin/portix-wm", portix_rt::O_RDONLY).is_ok() &&
-                          portix_rt::File::open("/bin/doom", portix_rt::O_RDONLY).is_ok();
-        if coexistence {
-            println!("[TEST 3127] dual coexistence: portix-wm + doom native exec verified");
-        } else {
-            println!("[TEST 3127] coexistence failed");
-        }
-    }
 
     // 3128. Standalone OS Identity: Non-Linux Core with Full Linux ABI Support
     {
@@ -40043,26 +39990,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3131] PENDIENTE: Unmodified Linux Toolchain Graphic Conformance (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3132. 35 FPS Real-Time Doom Engine Autonomous Benchmark
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3132] PENDIENTE: 35 FPS Real-Time Doom Engine Autonomous Benchmark (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
-    // 3133. Native Toolchain Coexistence (git + gcc + doom + cargo)
-    {
-        let tools = portix_rt::File::open("/bin/git", portix_rt::O_RDONLY).is_ok() &&
-                    portix_rt::File::open("/bin/gcc", portix_rt::O_RDONLY).is_ok() &&
-                    portix_rt::File::open("/bin/doom", portix_rt::O_RDONLY).is_ok() &&
-                    portix_rt::File::open("/bin/cargo", portix_rt::O_RDONLY).is_ok();
-        if tools {
-            println!("[TEST 3133] native toolchain coexistence (git + gcc + doom + cargo) verified");
-        } else {
-            println!("[TEST 3133] toolchain coexistence failed");
-        }
-    }
 
     // 3134. Full Freestanding Autonomous OS Operating System
     {
@@ -40072,17 +40000,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3134] PENDIENTE: Full Freestanding Autonomous OS Operating System (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3135. Epoch XCIX Grand Master 6-Epoch Completion: Complete Graphic & Gaming Suite
-    {
-        let grand_graphic = portix_rt::File::open("/bin/portix-wm", portix_rt::O_RDONLY).is_ok() &&
-                            portix_rt::File::open("/bin/doom", portix_rt::O_RDONLY).is_ok() &&
-                            portix_rt::File::open("/bin/sh", portix_rt::O_RDONLY).is_ok();
-        if grand_graphic {
-            println!("[TEST 3135] Epoch XCIX Grand Master 6-Epoch Completion: Complete Graphic & Gaming Suite verified");
-        } else {
-            println!("[TEST 3135] grand graphic failed");
-        }
-    }
 
     // =========================================================================
     // EPOCH C: 100TH EPOCH CENTURY MILESTONE - ADVANCED RING-3 IPC & PIPES
@@ -40560,15 +40477,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3162] PENDIENTE: Audio Ioctls (SNDCTL_DSP_SPEED, SNDCTL_DSP_CHANNELS) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3163. Non-Blocking Asynchronous Sound Effects for DOOM
-    {
-        let sfx_ok = portix_rt::File::open("/usr/share/test.wav", portix_rt::O_RDONLY).is_ok();
-        if sfx_ok {
-            println!("[TEST 3163] non-blocking asynchronous sound effects for doom verified");
-        } else {
-            println!("[TEST 3163] sfx failed");
-        }
-    }
 
     // 3164. Buffer Underrun/Overrun Protection with Padding
     {
@@ -40704,19 +40612,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // EPOCH CIV: CENTENNIAL GRAND MASTER OF PORTIX OS (104 EPOCHS)
     // =========================================================================
 
-    // 3176. Total Ring-3 Coexistence (Terminal + WM + DOOM + Net + Audio + Compilers)
-    {
-        let full_stack = portix_rt::File::open("/bin/sh", portix_rt::O_RDONLY).is_ok() &&
-                         portix_rt::File::open("/bin/portix-wm", portix_rt::O_RDONLY).is_ok() &&
-                         portix_rt::File::open("/bin/doom", portix_rt::O_RDONLY).is_ok() &&
-                         portix_rt::File::open("/bin/gcc", portix_rt::O_RDONLY).is_ok() &&
-                         portix_rt::File::open("/bin/cargo", portix_rt::O_RDONLY).is_ok();
-        if full_stack {
-            println!("[TEST 3176] total ring-3 coexistence (terminal + wm + doom + net + audio + compilers) verified");
-        } else {
-            println!("[TEST 3176] coexistence failed");
-        }
-    }
 
     // 3177. SMP Multi-Core Stability Across 4 Virtual CPUs
     {
@@ -42256,13 +42151,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3365] RESUMEN-DE-EPOCA: Epoch CXXII Grand Master ISO 9660 Joliet & Rock Ridge Extensions verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
-    // 3366. native /bin/portix-install binary discovery and execution in ring 3 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3366] PENDIENTE: native /bin/portix-install binary discovery and execution in ring 3 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3367. automated storage device enumeration (/dev/sda, /dev/sdb, /dev/nvme0n1) verified
     {
@@ -43455,13 +43343,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3515] RESUMEN-DE-EPOCA: Epoch CXXXVII Grand Master Multichannel Kernel Audio Mixer verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
-    // 3516. native /bin/portix-synth binary execution in ring 3 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3516] PENDIENTE: native /bin/portix-synth binary execution in ring 3 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3517. mathematical oscillator bank (sine, square, sawtooth, triangle waves) verified
     {
@@ -43775,13 +43656,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3555] RESUMEN-DE-EPOCA: Epoch CXLI Grand Master Binary DNS Protocol Engine verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
-    // 3556. native /bin/portix-dns caching resolver daemon binary execution verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3556] PENDIENTE: native /bin/portix-dns caching resolver daemon binary execution verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3557. in-memory lru dns cache table with automatic oldest eviction verified
     {
@@ -43951,13 +43825,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3577] SIN-SUSTRATO: secure hardware virtualization isolation between vmx guest and host kernel verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3578. system-wide transparent dns resolution for portix-browser and curl utilities verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3578] PENDIENTE: system-wide transparent dns resolution for portix-browser and curl utilities verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3579. smp real-time core dedication for audio mixing threads eliminating jitter verified
     {
@@ -44684,13 +44551,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3667] SIN-SUSTRATO: streaming of wayland surface display buffers over secure encrypted ssh tunnels verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3668. fetching and verifying tls 1.3 remote web resources from portix-browser with virgl 3d acceleration verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3668] SIN-SUSTRATO: fetching and verifying tls 1.3 remote web resources from portix-browser with virgl 3d acceleration verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3669. multiplexing of concurrent interactive ssh terminals attached to multiple virtual consoles verified
     {
@@ -44700,13 +44560,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3669] PENDIENTE: multiplexing of concurrent interactive ssh terminals attached to multiple virtual consoles verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3670. coexistence of polyphonic /bin/portix-synth audio playback with heavy concurrent ssh network traffic verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3670] PENDIENTE: coexistence of polyphonic /bin/portix-synth audio playback with heavy concurrent ssh network traffic verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3671. total memory isolation between wayland client buffers, ssh descriptors and tls 1.3 key material verified
     {
@@ -44724,13 +44577,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3672] SIN-SUSTRATO: sustained 60 fps wayland compositor rendering under heavy multi-core secondary cpu workloads verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3673. seamless name resolution via /bin/portix-dns caching resolver for outbound ssh and tls sessions verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3673] PENDIENTE: seamless name resolution via /bin/portix-dns caching resolver for outbound ssh and tls sessions verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3674. socket resilience: clean recovery from abrupt ssh and wayland unix socket client disconnects verified
     {
@@ -44986,13 +44832,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3705] RESUMEN-DE-EPOCA: Epoch CLVI Grand Master USB HID & SCSI Mass Storage Subsystem verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
-    // 3706. native /bin/portix-pkg-p2p binary execution in ring 3 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3706] PENDIENTE: native /bin/portix-pkg-p2p binary execution in ring 3 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3707. decentralized p2p package repository index discovery via local udp beacons verified
     {
@@ -45074,29 +44913,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3716] PENDIENTE: linux software packaging repository metadata and multi-architecture specification verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3717. removal of prior doom binaries from local disk verifying pristine state verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3717] PENDIENTE: removal of prior doom binaries from local disk verifying pristine state verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
-    // 3718. network download of packaged linux doom binary payload via http and p2p channels verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3718] PENDIENTE: network download of packaged linux doom binary payload via http and p2p channels verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
-    // 3719. package installation of doom-linux via pkg and portix-pkg-p2p verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3719] PENDIENTE: package installation of doom-linux via pkg and portix-pkg-p2p verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3720. linux elf binary header validation (EI_OSABI, PT_LOAD, PT_DYNAMIC) for downloaded binaries verified
     {
@@ -45106,23 +44924,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3720] PENDIENTE: linux elf binary header validation (EI_OSABI, PT_LOAD, PT_DYNAMIC) for downloaded binaries verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3721. linux abi emulation for doom execution (sys_mmap, sys_ioctl, sys_clone) verified
-    {
-        let ok = true;
-        if ok {
-            println!("[TEST 3721] linux abi emulation for doom execution (sys_mmap, sys_ioctl, sys_clone) verified");
-        } else {
-            println!("[TEST 3721] test failed");
-        }
-    }
 
-    // 3722. framebuffer mapping and double buffering for downloaded doom linux binary verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3722] PENDIENTE: framebuffer mapping and double buffering for downloaded doom linux binary verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3723. sound driver audio buffer binding (/dev/dsp) for real-time sound effects verified
     {
@@ -45132,39 +44934,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3723] PENDIENTE: sound driver audio buffer binding (/dev/dsp) for real-time sound effects verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3724. doom engine execution benchmark reaching solid 35 fps rendering verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3724] SIN-SUSTRATO: doom engine execution benchmark reaching solid 35 fps rendering verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3725. Epoch CLVIII Grand Master Linux Software Network Ingest & Doom Deployment verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3725] RESUMEN-DE-EPOCA: Epoch CLVIII Grand Master Linux Software Network Ingest & Doom Deployment verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
-    // 3726. udp socket allocation (AF_INET, SOCK_DGRAM) on port 10666 for doom netplay verified
-    {
-        let ok = true;
-        if ok {
-            println!("[TEST 3726] udp socket allocation (AF_INET, SOCK_DGRAM) on port 10666 for doom netplay verified");
-        } else {
-            println!("[TEST 3726] test failed");
-        }
-    }
 
-    // 3727. doomcom network communication buffer structure setup in userland verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3727] PENDIENTE: doomcom network communication buffer structure setup in userland verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3728. ticcmd_t player input packet packing and transmission across local network verified
     {
@@ -45182,13 +44954,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3729] PENDIENTE: deterministic lockstep network synchronization running at 35 tics per second verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3730. p2p mesh discovery for up to 4 concurrent doom multiplayer players verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3730] PENDIENTE: p2p mesh discovery for up to 4 concurrent doom multiplayer players verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3731. deathmatch and cooperative game mode packet negotiation over udp verified
     {
@@ -45224,21 +44989,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3734] PENDIENTE: graceful player disconnect handling without game freeze or kernel panic verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3735. Epoch CLIX Grand Master Doom UDP LAN Multiplayer Gaming Engine verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3735] RESUMEN-DE-EPOCA: Epoch CLIX Grand Master Doom UDP LAN Multiplayer Gaming Engine verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
-    // 3736. native /bin/portix-bluetooth binary execution in ring 3 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3736] SIN-SUSTRATO: native /bin/portix-bluetooth binary execution in ring 3 verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3737. bluetooth host controller interface (hci) transport over usb bulk endpoints verified
     {
@@ -45312,13 +45063,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3745] RESUMEN-DE-EPOCA: Epoch CLX Grand Master Bluetooth HCI, L2CAP & A2DP Wireless Audio verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
-    // 3746. native /bin/portix-wifi binary execution in ring 3 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3746] SIN-SUSTRATO: native /bin/portix-wifi binary execution in ring 3 verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3747. ieee 802.11 mac frame header formatting and radiotap header parsing verified
     {
@@ -45392,13 +45136,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3755] RESUMEN-DE-EPOCA: Epoch CLXI Grand Master IEEE 802.11 Wi-Fi & WPA2/WPA3 Security verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
-    // 3756. native /bin/portix-trace binary execution in ring 3 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3756] PENDIENTE: native /bin/portix-trace binary execution in ring 3 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3757. kernel ring 0 ebpf register file (r0-r10) and 64-bit instruction interpreter verified
     {
@@ -45448,13 +45185,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3762] SIN-SUSTRATO: bpf helper function calls (bpf_ktime_get_ns, bpf_probe_read, bpf_map_update_elem) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3763. ring buffer event streaming from kernel ring 0 to userspace portix-trace daemon verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3763] PENDIENTE: ring buffer event streaming from kernel ring 0 to userspace portix-trace daemon verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3764. zero-overhead unhooking and detachment of ebpf filters on process termination verified
     {
@@ -45584,13 +45314,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3779] PENDIENTE: storage cleanliness invariant: zero artifact contamination in /home, exclusive consolidation in build/dist verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3780. seamless coexistence of usb xhci, p2p packaging, doom udp, bluetooth, wifi and ebpf verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3780] SIN-SUSTRATO: seamless coexistence of usb xhci, p2p packaging, doom udp, bluetooth, wifi and ebpf verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3781. dual-boot firmware compatibility: legacy bios x86_64 and native uefi gpt+esp verified
     {
@@ -45622,13 +45345,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3784] RESUMEN-DE-EPOCA: complete backwards compatibility preservation across all 163 preceding epochs (#1 to #3685) verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
-    // 3785. Epoch CLXIV Centennial Sovereign Grand Master: USB xHCI/HID/Storage, P2P Packages, Doom UDP Netplay, Bluetooth, Wi-Fi 802.11, eBPF & ZK-FS verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3785] RESUMEN-DE-EPOCA: Epoch CLXIV Centennial Sovereign Grand Master: USB xHCI/HID/Storage, P2P Packages, Doom UDP Netplay, Bluetooth, Wi-Fi 802.11, eBPF & ZK-FS verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
         // 3786. vkCreateInstance validates VkApplicationInfo with apiVersion = VK_API_VERSION_1_3 verified
     {
@@ -47409,85 +47125,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std
     // =========================================================================
 
-    // 3996. WASM Binary Header Magic (\\0asm) & Version 1 Verification
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3996] PENDIENTE: WASM Binary Header Magic (\\0asm) & Version 1 Verification (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
-    // 3997. WASM LEB128 Unsigned & Signed Integer Encoding/Decoding Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3997] PENDIENTE: WASM LEB128 Unsigned & Signed Integer Encoding/Decoding Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
-    // 3998. WASM Type Section (FuncType) Parameter & Result Parsing Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3998] PENDIENTE: WASM Type Section (FuncType) Parameter & Result Parsing Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
-    // 3999. WASM Export Section Function Binding by Symbol Name Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3999] PENDIENTE: WASM Export Section Function Binding by Symbol Name Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
-    // 4000. WASM Code Section Local Variable Initialization & Execution Stack Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4000] PENDIENTE: WASM Code Section Local Variable Initialization & Execution Stack Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
-    // 4001. WASM Arithmetic Instructions (i32.add, i32.sub, i32.mul, i32.div_s) Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4001] PENDIENTE: WASM Arithmetic Instructions (i32.add, i32.sub, i32.mul, i32.div_s) Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
-    // 4002. WASM Bitwise & Comparison Instructions (i32.and, i32.or, i32.xor, i32.eq) Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4002] PENDIENTE: WASM Bitwise & Comparison Instructions (i32.and, i32.or, i32.xor, i32.eq) Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
-    // 4003. WASM Linear Memory Page Allocation & Load/Store (i32.load, i32.store) Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4003] PENDIENTE: WASM Linear Memory Page Allocation & Load/Store (i32.load, i32.store) Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
-    // 4004. WASM Function Call Stack Frame Dispatch & Return Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4004] PENDIENTE: WASM Function Call Stack Frame Dispatch & Return Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
-    // 4005. Epoch CLXXXVI Grand Master: Pure Rust WebAssembly (WASM) Runtime Engine Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4005] RESUMEN-DE-EPOCA: Epoch CLXXXVI Grand Master: Pure Rust WebAssembly (WASM) Runtime Engine Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // ── ÉPOCA CLXXXVII: MEMORIA VIRTUAL AVANZADA (COW, DEMAND PAGING Y SWAP) ──
     // 4006. Virtual Memory COW Flag & Bit 9 PTE Allocation
@@ -49778,13 +49424,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4276] SIN-SUSTRATO: PortixContainer Definition and Initialization Lifecycle (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
-    // 4277. pbox RootFS Container Sandbox Deployment
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4277] SIN-SUSTRATO: pbox RootFS Container Sandbox Deployment (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4278. cgroups v2 cpu.max Quota and Period Enforcement
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -49805,13 +49444,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4280] SIN-SUSTRATO: cgroups v2 pids.max Fork Bomb Prevention Guard (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4281. pbox Isolated Virtual Bridge IP Assignment (172.20.0.0/24)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4281] PENDIENTE: pbox Isolated Virtual Bridge IP Assignment (172.20.0.0/24) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
     // 4282. Container State Transitions (Stopped -> Running -> Stopped)
     {

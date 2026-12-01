@@ -36,7 +36,8 @@ t = re.sub(r"\x1b\[[0-9;]*m", "", open(sys.argv[1], encoding="utf-8", errors="re
 lineas = t.splitlines()
 vistos = set()
 for i, l in enumerate(lineas):
-    m = re.match(r"\s*✗ (.+?) \[FAIL\]\s*$", l)
+    # Con o sin motivo detrás: «✗ etiqueta [FAIL] (motivo)».
+    m = re.match(r"\s*✗ (.+?) \[FAIL\]\s*(.*)$", l)
     if not m or m.group(1) in vistos:
         continue
     vistos.add(m.group(1))
@@ -52,7 +53,8 @@ for i, l in enumerate(lineas):
     ctx = ctx.replace("\\r", "").replace("\\n", " ⏎ ")[-(700 - len(parecido)):]
     if parecido:
         ctx = f"parecido: {parecido}%0Avisto: {ctx}"
-    msg = f"{m.group(1).strip()[:200]}%0A{ctx}".replace("\r", "")
+    motivo = f" {m.group(2).strip()[:200]}" if m.group(2).strip() else ""
+    msg = f"{m.group(1).strip()[:200]}{motivo}%0A{ctx}".replace("\r", "")
     print(f"::error title=suite (fallo)::{msg}")
 PY
 

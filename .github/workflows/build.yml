@@ -334,6 +334,7 @@ jobs:
           cat certificacion.txt
           { echo "## Certificación"; echo ""; echo '```'; cat certificacion.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           grep -a "TOTAL:\|CERTIFICA" certificacion.txt | while IFS= read -r l; do echo "::notice title=certificacion::$l"; done
+          grep -a "^  ✗ \|\[ERROR\]" certificacion.txt | head -n 10 | while IFS= read -r l; do echo "::error title=certificacion (fallo)::${l:0:300}"; done
           exit $rc
 
   release:

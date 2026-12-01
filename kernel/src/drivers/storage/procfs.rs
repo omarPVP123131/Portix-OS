@@ -94,9 +94,6 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "certification" || rel == "certify" {
         return Some((ProcFileType::Certification, false));
     }
-    if rel == "release" || rel == "chronos" || rel == "version_full" {
-        return Some((ProcFileType::ReleaseInfo, false));
-    }
     if rel == "self" {
         let cur = process::current_pid();
         return Some((ProcFileType::Directory(cur), true));
@@ -455,13 +452,10 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             crate::process::signals::get_signals_report().into_bytes()
         }
         ProcFileType::AbiFreeze => {
-            crate::system::consagracion::get_abi_report().into_bytes()
+            crate::system::autocomprobacion::get_abi_report().into_bytes()
         }
         ProcFileType::Certification => {
-            crate::system::consagracion::get_certification_report().into_bytes()
-        }
-        ProcFileType::ReleaseInfo => {
-            crate::system::consagracion::get_release_report().into_bytes()
+            crate::system::autocomprobacion::get_certification_report().into_bytes()
         }
         ProcFileType::SyscallTrace => {
             crate::system::devsuite::get_tracer_report().into_bytes()
@@ -569,7 +563,6 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("dbg"), false));
         entries.push((String::from("abi"), false));
         entries.push((String::from("certification"), false));
-        entries.push((String::from("release"), false));
         entries.push((String::from("self"), true));
         for pid in process::get_all_active_pids() {
             entries.push((format!("{}", pid), true));

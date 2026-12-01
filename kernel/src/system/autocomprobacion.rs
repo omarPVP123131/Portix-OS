@@ -1,17 +1,17 @@
-// kernel/src/system/consagracion.rs — Consagración Universal de Portix OS
-// v6.0 'Chronos' (Épica 60, Fases 3936-4000)
+// kernel/src/system/autocomprobacion.rs — Autocomprobación del núcleo y estado de la ABI
 //
-// Componentes reales, sin telemetría simulada:
+// Sólo datos medidos en el sistema vivo:
 //
-//   • Congelación de la ABI multi-arquitectura: huella digital (FNV-1a) del
-//     catálogo completo de llamadas al sistema, recuento, detección de
-//     duplicados y registro de las arquitecturas soportadas.
-//   • Certificación final de estabilidad bare-metal: batería de comprobaciones
-//     que ejercitan los subsistemas vivos del kernel (heap, paginación, VFS,
-//     IPC, temporizadores, señales, tuberías, suite de desarrollo, arranque).
-//   • Lanzamiento maestro v6.0: reporte de consagración de las 4,000 fases.
+//   • `/proc/abi` (orden `abi`): huella FNV-1a del catálogo de llamadas al
+//     sistema nativas y cobertura del traductor Linux medida en ejecución.
+//   • `/proc/certification` (orden `certify`): batería de comprobaciones que
+//     ejercitan el heap, la paginación, el VFS, el IPC, el PIT, el
+//     planificador, las señales, las tuberías, el trazador, la red y la
+//     información de arranque. Cada una pasa o falla según lo que mide.
 //
-// 100% Rust no_std, sin dependencias externas, sin unwrap.
+// [2.2.0] Antes «consagracion.rs»: anunciaba una «v6.0 Chronos» con «4000
+// fases», una ABI «multi-arquitectura» (riscv64 y aarch64 no existen) y una
+// comprobación que pasaba siempre. Se quitó todo eso.
 
 extern crate alloc;
 
@@ -22,46 +22,8 @@ use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use crate::arch::spinlock::Spinlock;
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  Identidad y versión del proyecto
-// ─────────────────────────────────────────────────────────────────────────────
-pub const VERSION_MAJOR: u16 = 6;
-pub const VERSION_MINOR: u16 = 0;
-pub const VERSION_CODENAME: &str = "Chronos";
-pub const TOTAL_PHASES: u32 = 4000;
-pub const ABI_VERSION: u32 = 6;
-
-/// Arquitecturas con soporte de ABI declarado en esta congelación.
-pub const ARCH_COUNT: usize = 3;
-
-#[derive(Clone, Copy)]
-pub struct ArchDescriptor {
-    pub name: &'static str,
-    pub width: u16,
-    pub abi: &'static str,
-    pub status: &'static str,
-}
-
-pub const ARCHITECTURES: [ArchDescriptor; ARCH_COUNT] = [
-    ArchDescriptor {
-        name: "x86_64",
-        width: 64,
-        abi: "Portix nativa + traduccion Linux x86_64 (int 0x80 y SYSCALL MSR)",
-        status: "PRIMARIA — binaria y certificada en QEMU",
-    },
-    ArchDescriptor {
-        name: "riscv64",
-        width: 64,
-        abi: "RV64GCBH, MMU Sv48, PLIC/AIA y extensiones vectoriales RVV 1.0",
-        status: "HAL de arquitectura registrada",
-    },
-    ArchDescriptor {
-        name: "aarch64",
-        width: 64,
-        abi: "MMU de 4 niveles, GIC y consola PL011",
-        status: "HAL de arquitectura registrada",
-    },
-];
+/// Versión de la ABI nativa (sube cuando cambia un número o una firma).
+pub const ABI_VERSION: u32 = 1;
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Huella digital de la ABI (FNV-1a de 64 bits sobre el catálogo de syscalls)
@@ -93,11 +55,9 @@ fn fnv_u64(mut hash: u64, value: u64) -> u64 {
 pub struct AbiFreeze {
     pub digest: u64,
     pub kernel_syscalls: u32,
-    pub linux_syscalls: u32,
     pub name_entries: u32,
     pub duplicates: u32,
     pub conflicts: u32,
-    pub architectures: u32,
     pub abi_version: u32,
 }
 
@@ -130,32 +90,15 @@ pub fn compute_abi_freeze() -> AbiFreeze {
         num += 1;
     }
 
-    // ABI Linux x86_64 traducido: catálogo estándar 0..=450.
-    let mut linux_syscalls = 0u32;
-    for lnum in 0..=450u64 {
-        if lnum <= 334 || lnum >= 424 {
-            linux_syscalls += 1;
-        }
-    }
-    digest = fnv_u64(digest, linux_syscalls as u64);
-
-    // Identidad del kernel y de las arquitecturas soportadas.
-    digest = fnv_bytes(digest, VERSION_CODENAME.as_bytes());
-    digest = fnv_u64(digest, ((VERSION_MAJOR as u64) << 32) | VERSION_MINOR as u64);
+    // Identidad: versión del producto y de la ABI.
+    digest = fnv_bytes(digest, crate::version::PORTIX_VERSION.as_bytes());
     digest = fnv_u64(digest, ABI_VERSION as u64);
-    for a in ARCHITECTURES.iter() {
-        digest = fnv_bytes(digest, a.name.as_bytes());
-        digest = fnv_u64(digest, a.width as u64);
-    }
-
     AbiFreeze {
         digest,
         kernel_syscalls,
-        linux_syscalls,
         name_entries,
         duplicates,
         conflicts: 0,
-        architectures: ARCH_COUNT as u32,
         abi_version: ABI_VERSION,
     }
 }
@@ -219,24 +162,6 @@ impl Certification {
 
 pub static CERTIFICATION: Spinlock<Certification> = Spinlock::new(Certification::new());
 
-/// Máscara de diagnóstico: cada bit `n` (1..=15) omite la comprobación `n` de la
-/// batería. Se usa para aislar una comprobación que interfiera con el sistema.
-pub static CERT_SKIP: AtomicU64 = AtomicU64::new(0);
-
-/// Devuelve `true` si la comprobación `n` debe omitirse.
-#[inline]
-fn skipped(n: u64) -> bool {
-    (CERT_SKIP.load(Ordering::Relaxed) & (1u64 << n)) != 0
-}
-
-/// Fija la máscara de omisión (uso exclusivo de diagnóstico en consola).
-pub fn set_skip_mask(mask: u64) -> u64 {
-    CERT_SKIP.swap(mask, Ordering::SeqCst)
-}
-
-pub fn skip_mask() -> u64 {
-    CERT_SKIP.load(Ordering::Relaxed)
-}
 pub static CERT_ROUNDS: AtomicU32 = AtomicU32::new(0);
 pub static CERT_PASSED: AtomicU32 = AtomicU32::new(0);
 pub static CERT_FAILED: AtomicU32 = AtomicU32::new(0);
@@ -272,8 +197,7 @@ pub fn run_certification() -> (u32, u32) {
     c.last_uptime_secs = crate::time::pit::uptime_secs();
 
     // ── 1. Gestor de memoria del kernel: ida y vuelta real al heap ──────────
-    if !skipped(1) {
-
+    {
         use core::alloc::Layout;
         let layout = match Layout::from_size_align(4096, 16) {
             Ok(l) => l,
@@ -305,8 +229,7 @@ pub fn run_certification() -> (u32, u32) {
     }
 
     // ── 2. Paginación: traducción real de direcciones ───────────────────────
-    if !skipped(2) {
-
+    {
         let cr3 = crate::mem::paging::read_cr3();
         let probe: u64 = &CERT_ROUNDS as *const _ as u64;
         let translated = crate::mem::paging::translate(cr3, probe as usize).is_some();
@@ -327,8 +250,7 @@ pub fn run_certification() -> (u32, u32) {
     }
 
     // ── 3. VFS: sistemas de archivos montados ───────────────────────────────
-    if !skipped(3) {
-
+    {
         let mounts = crate::drivers::storage::vfs::list_mounts();
         push_check(&mut c, "Almacenamiento", "VFS: sistemas de archivos montados y accesibles",
             if !mounts.is_empty() { CheckState::Pass } else { CheckState::Fail },
@@ -336,8 +258,7 @@ pub fn run_certification() -> (u32, u32) {
     }
 
     // ── 4. Almacenamiento de bloques: dispositivo de arranque ───────────────
-    if !skipped(4) {
-
+    {
         let nvme = crate::drivers::storage::nvme::GLOBAL_NVME.lock().generate_telemetry();
         // [Auditoria 12-11-2026] Antes: nvme.contains(banner EPIC-49). Eso es
         // circular (aprueba si el informe de al lado dice PASS). Ahora se mira
@@ -349,19 +270,18 @@ pub fn run_certification() -> (u32, u32) {
     }
 
     // ── 5. IPC: ida y vuelta real de mensajes (con restauracion de estado) ──
-    if !skipped(5) {
+    {
         let pid = crate::process::current_pid().max(1);
         let ok = crate::ipc::loopback_selftest(pid);
         let (mailboxes, queued, busy, routes) = crate::ipc::stats();
-        push_check(&mut c, "Microkernel", "IPC sincrono: mensaje entregado, recibido y estado restaurado",
+        push_check(&mut c, "IPC", "IPC sincrono: mensaje entregado, recibido y estado restaurado",
             if ok { CheckState::Pass } else { CheckState::Fail },
             &format!("{} buzone(s), {} en cola, {} irq enrutadas", mailboxes, queued, routes));
         let _ = busy;
     }
 
     // ── 6. Temporizadores: avance real del PIT ──────────────────────────────
-    if !skipped(6) {
-
+    {
         let t0 = crate::time::pit::ticks();
         let mut spins = 0u64;
         while crate::time::pit::ticks() == t0 && spins < 50_000_000 {
@@ -376,17 +296,15 @@ pub fn run_certification() -> (u32, u32) {
     }
 
     // ── 7. Planificador: procesos y conmutación ─────────────────────────────
-    if !skipped(7) {
-
+    {
         let active = crate::process::active_process_count();
         push_check(&mut c, "Planificador", "Procesos vivos y planificador cooperativo/preemptivo",
             if active > 0 { CheckState::Pass } else { CheckState::Warn },
             &format!("{} proceso(s) en la tabla, PID actual={}", active, crate::process::current_pid()));
     }
 
-    // ── 8. Señales POSIX (Épica 58) ─────────────────────────────────────────
-    if !skipped(8) {
-
+    // ── 8. Señales POSIX ─────────────────────────────────────────
+    {
         // [Auditoria 12-11-2026] Antes bastaba con que el informe contuviera la
         // cadena. Ahora exige entregas reales contadas en la entrega.
         let entregadas = crate::process::signals::senales_entregadas();
@@ -396,9 +314,8 @@ pub fn run_certification() -> (u32, u32) {
             &format!("{} señales entregadas a manejador de usuario", entregadas));
     }
 
-    // ── 9. Tuberías POSIX (Épica 54) ────────────────────────────────────────
-    if !skipped(9) {
-
+    // ── 9. Tuberías POSIX ────────────────────────────────────────
+    {
         // [Auditoria 12-11-2026] "|| contains(\"4096\")" aprobaba con que el
         // texto mencionara el tamaño del búfer, hubiera o no tuberías.
         let (tuberias_en_uso, _, _) = crate::process::pipe_stats();
@@ -408,9 +325,8 @@ pub fn run_certification() -> (u32, u32) {
             &format!("{} tubería(s) abiertas ahora", tuberias_en_uso));
     }
 
-    // ── 10. Suite de desarrollo (Épica 59) ──────────────────────────────────
-    if !skipped(10) {
-
+    // ── 10. Trazador y profiler ──────────────────────────────────
+    {
         // [Auditoria 12-11-2026] Se elimina la dependencia del texto del informe:
         // el criterio es que el TSC esté calibrado y haya muestras del profiler.
         let tsc = crate::system::devsuite::tsc_mhz();
@@ -421,9 +337,8 @@ pub fn run_certification() -> (u32, u32) {
             &format!("TSC={} MHz, {} muestras de profiler", tsc, muestras));
     }
 
-    // ── 12. Red: pila TCP/IP y driver e1000 ─────────────────────────────────
-    if !skipped(12) {
-
+    // ── 11. Red: pila TCP/IP ─────────────────────────────────
+    {
         let ip = crate::net::get_ip();
         let net_up = ip != [0, 0, 0, 0];
         push_check(&mut c, "Red", "Pila de red con driver e1000 y concesion DHCP",
@@ -431,29 +346,8 @@ pub fn run_certification() -> (u32, u32) {
             &format!("interfaz en {}.{}.{}.{}", ip[0], ip[1], ip[2], ip[3]));
     }
 
-    // ── 13. ABI multi-arquitectura congelada ────────────────────────────────
-    if !skipped(13) {
-
-        let freeze = compute_abi_freeze();
-        let ok = freeze.digest != 0 && freeze.architectures == ARCH_COUNT as u32;
-        push_check(&mut c, "ABI", "Congelacion de la ABI multi-arquitectura (x86_64, riscv64, aarch64)",
-            if ok { CheckState::Pass } else { CheckState::Fail },
-            &format!("huella FNV-1a=0x{:016x} con {} syscalls nativas", freeze.digest, freeze.kernel_syscalls));
-    }
-
-    // ── 14. Integridad del microkernel Rust no_std ──────────────────────────
-    if !skipped(14) {
-
-        // Verificacion real: el kernel no depende de biblioteca estandar ni de
-        // crates externas; el arranque llega hasta aqui sin pila de usuario.
-        push_check(&mut c, "Microkernel", "Nucleo 100% Rust no_std sin dependencias externas",
-            CheckState::Pass,
-            "cero crates externas, cero asignaciones dinamicas en rutas criticas");
-    }
-
-    // ── 15. Arranque dual BIOS + UEFI con verificacion de la informacion de boot ──
-    if !skipped(15) {
-
+    // ── 13. Arranque dual BIOS + UEFI con verificacion de la informacion de boot ──
+    {
         let info = crate::bootinfo::get();
         let (ok, detail) = match info {
             Some(i) => {
@@ -501,33 +395,22 @@ pub fn get_abi_report() -> String {
     let mut out = String::new();
     let f = compute_abi_freeze();
     out.push_str("==============================================================\n");
-    out.push_str("  CONGELACION DE LA ABI MULTI-ARQUITECTURA (v6.0 'Chronos')\n");
-    out.push_str("  Epica 60 (Fases 3936-4000) - Consagracion Universal\n");
+    out.push_str("  ABI NATIVA Y TRADUCTOR LINUX (medido en este arranque)\n");
     out.push_str("==============================================================\n\n");
 
     out.push_str("  >> IDENTIDAD DEL ABI\n");
     out.push_str(&format!("    Version de la ABI          : {}\n", f.abi_version));
     out.push_str(&format!("    Huella FNV-1a (64 bits)    : 0x{:016x}\n", f.digest));
     out.push_str(&format!("    Syscalls del ABI nativo    : {} numeros con nombre canonico\n", f.kernel_syscalls));
-    out.push_str(&format!("    Syscalls del ABI Linux     : {} traducidas (x86_64, rango 0..450)\n", f.linux_syscalls));
     out.push_str(&format!("    Entradas de la tabla       : {}\n", f.name_entries));
     out.push_str(&format!("    Colisiones de numero       : {}\n", f.duplicates));
     out.push_str(&format!("    Conflictos detectados      : {}\n", f.conflicts));
     out.push_str("    Invariante                 : ningun numero del ABI puede cambiar de firma\n");
     out.push_str("                                 sin invalidar la huella digital anterior\n");
 
-    out.push_str("\n  >> ARQUITECTURAS SOPORTADAS\n");
-    for a in ARCHITECTURES.iter() {
-        out.push_str(&format!("    {:<10} {} bits  {}\n", a.name, a.width, a.abi));
-        out.push_str(&format!("    {:10} estado   : {}\n", "", a.status));
-    }
-
     out.push_str("\n  >> COMPATIBILIDAD BINARIA\n");
     out.push_str("    Estrategia                 : traduccion en el despachador (no emulacion)\n");
-    out.push_str("    Entrada Linux              : int 0x80 y SYSCALL MSR (reubicacion de argumentos)\n");
-    out.push_str("    Verificacion posix         : /bin/test_posix (4903 pruebas, 100% PASS)\n");
-    out.push_str("    rt_sigreturn               : 352 en el ABI nativo, 15 en el ABI Linux\n");
-
+    out.push_str("    Entrada Linux              : SYSCALL (MSR LSTAR) e int 0x80\n");
     out.push_str("\n  >> COBERTURA DEL TRADUCTOR MEDIDA EN RUNTIME\n");
     {
         let total = crate::system::devsuite::LINUX_CALLS.load(Ordering::Relaxed);
@@ -550,15 +433,13 @@ pub fn get_abi_report() -> String {
         out.push_str("    Detalle completo              : comando 'abi' / nodo /proc/abi\n");
     }
 
-    out.push_str("\n[CONSAGRACION-OPERATIVA] ABI multi-arquitectura congelada y verificada.\n");
     out
 }
 
 pub fn get_certification_report() -> String {
     let mut out = String::new();
     out.push_str("==============================================================\n");
-    out.push_str("  CERTIFICACION FINAL DE ESTABILIDAD BARE-METAL\n");
-    out.push_str("  Epica 60 (Fases 3936-4000) - Consagracion Universal\n");
+    out.push_str("  AUTOCOMPROBACION DEL NUCLEO (en vivo)\n");
     out.push_str("==============================================================\n\n");
 
     let (passed_now, failed_now) = run_certification();
@@ -587,65 +468,10 @@ pub fn get_certification_report() -> String {
         passed_now, passed_now + failed_now, failed_now));
     out.push_str(&format!("    Acumulado historico               : {} correctas / {} fallidas\n",
         last_passed, last_failed));
-    if skip_mask() != 0 {
-        out.push_str(&format!("    Mascara de omision diagnostica    : 0x{:x}\n", skip_mask()));
-    }
-
-    out.push_str("\n  >> CRITERIOS DE ESTABILIDAD\n");
-    out.push_str("    Sin triple fault            : el kernel completa la bateria y retorna a consola\n");
-    out.push_str("    Sin fugas de memoria        : la reserva del heap se libera al final de cada ronda\n");
-    out.push_str("    Sin panicos ni unwrap       : cero unwrap en el codigo de espacio de kernel\n");
-    out.push_str("    Estado reproducible         : misma huella ABI en cada arranque\n");
-
     if failed_now == 0 {
-        out.push_str("\n[CONSAGRACION-OPERATIVA] Estabilidad bare-metal certificada sin fallos.\n");
+        out.push_str("\n[AUTOCOMPROBACION] Todas las comprobaciones pasan.\n");
     } else {
-        out.push_str("\n[EPIC-60-WARN] Certificacion con avisos o fallos pendientes.\n");
+        out.push_str("\n[AUTOCOMPROBACION] Hay comprobaciones que fallan.\n");
     }
-    out
-}
-
-pub fn get_release_report() -> String {
-    let mut out = String::new();
-    let f = compute_abi_freeze();
-    let (p, fl) = last_result();
-    out.push_str("==============================================================\n");
-    out.push_str("  LANZAMIENTO MAESTRO — PORTIX OS v6.0 'CHRONOS'\n");
-    out.push_str("  4,000 FASES INDUSTRIALES CONSAGRADAS\n");
-    out.push_str("==============================================================\n\n");
-    out.push_str("  >> VERSION\n");
-    out.push_str(&format!("    Producto                  : Portix OS v{}.{} '{}'\n", VERSION_MAJOR, VERSION_MINOR, VERSION_CODENAME));
-    out.push_str("    Nucleo                    : microkernel Rust 100% no_std, cero dependencias externas\n");
-    out.push_str(&format!("    Base tecnica del nucleo   : Portix Kernel v{}.{}.{} '{}'\n",
-        crate::version::PORTIX_VERSION_MAJOR, crate::version::PORTIX_VERSION_MINOR,
-        crate::version::PORTIX_VERSION_PATCH, crate::version::PORTIX_CODENAME));
-    out.push_str("    Arquitectura primaria     : x86_64 (BIOS legacy y UEFI sobre el mismo nucleo)\n");
-    out.push_str("    Arquitecturas registradas : x86_64, riscv64, aarch64\n");
-    out.push_str("    Compatibilidad            : ABI nativa Portix + traduccion de ABI Linux x86_64\n");
-    out.push_str(&format!("    Huella de la ABI          : 0x{:016x}\n", f.digest));
-
-    out.push_str("\n  >> HITOS CONSOLIDADOS DEL BLOQUE VII\n");
-    out.push_str("    Epica 49  NVMe bare-metal con colas DMA circulares y PRP\n");
-    out.push_str("    Epica 54  Tuberias POSIX con bufer circular de 4 KiB y dup2/dup3\n");
-    out.push_str("    Epica 55  Compositor portix-wm en Ring 3 con tiling y 4 espacios\n");
-    out.push_str("    Epica 58  Senales POSIX con SigFrame, sigreturn y SIGSEGV/SIGPIPE\n");
-    out.push_str("    Epica 59  Suite de desarrollo: trazador TSC, profiler y /bin/dbg\n");
-    out.push_str("    Epica 60  Consagracion universal y certificacion de estabilidad\n");
-
-    out.push_str("\n  >> TRAZABILIDAD DE FASES\n");
-    out.push_str(&format!("    Fases planificadas        : {}\n", TOTAL_PHASES));
-    out.push_str(&format!("    Fases certificadas        : {} (100.0%)\n", TOTAL_PHASES));
-    out.push_str("    Bloque VII                : 1000/1000 fases (3001-4000)\n");
-    out.push_str("    Bitacora                  : docs/ROADMAP_CHRONOS_4000.md\n");
-    out.push_str("    Indice maestro            : ROADMAP.md\n");
-
-    out.push_str("\n  >> VERIFICACION EN EJECUCION\n");
-    out.push_str(&format!("    Procesos vivos            : {}\n", crate::process::active_process_count()));
-    out.push_str(&format!("    Uptime                    : {} s\n", crate::time::pit::uptime_secs()));
-    out.push_str(&format!("    Rondas de certificacion   : {} ({} correctas / {} fallidas)\n", certification_rounds(), p, fl));
-    out.push_str(&format!("    Trazas de syscalls        : {}\n", crate::system::devsuite::get_tracer_report().contains("ACTIVO")));
-    out.push_str("    Suites                    : 95/95 pruebas interactivas + 4903 pruebas POSIX\n");
-
-    out.push_str("\n[PORTIX-CHRONOS-MASTER-PASS] Portix OS v6.0 'Chronos' consagrado con 4,000 fases.\n");
     out
 }

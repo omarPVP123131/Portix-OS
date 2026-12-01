@@ -40,16 +40,18 @@ Reglas que se aplican a todo:
   (`system::devsuite`, `system::consagracion`). Quitar lo inventado.
 - [ ] **`/proc` inventados:** `/proc/ebpf`, `/proc/portix_dfs`,
   `/proc/release`, `/proc/certification`… (los que no lean datos reales).
-- [ ] **Herramientas viejas de la suite:** `scripts/interactive_runner.py`
-  («v6.0 Chronos», marcas `-PASS` que ya no existen), `recertify.py` y
-  `consagracion_probe.py`: arreglar o retirar (no están en la CI).
+- [x] **Herramientas viejas de la suite:** retirados `interactive_runner.py`,
+  `recertify.py` y `consagracion_probe.py` (no estaban en la CI).
 - [x] **Módulos del núcleo que sólo alimentaban esas órdenes:** fuera 101
   ficheros (~14 600 líneas), sus inicializaciones en `main.rs`, XDP del
   camino de cada trama y 8 `/proc` (commit «limpieza 1b: módulos»). Se
   queda `drivers::gpu::drm_device` (DRM real, para DOOM).
-- [ ] **Quedan por revisar:** `system::consagracion` (`certify`, `certskip`,
-  `abifreeze`, `/proc/release`, `/proc/certification`), `system::devsuite`
-  y `graphics::driver::vga`.
+- [x] **`system::consagracion` → `system::autocomprobacion`:** fuera «v6.0
+  Chronos», «4000 fases», la ABI «multi-arquitectura», la comprobación que
+  pasaba siempre, `certskip` y `/proc/release`; `certify` y `/proc/abi` sólo
+  con datos medidos.
+- [ ] **Quedan por revisar:** `system::devsuite` (rótulos «Épica 59») y
+  `graphics::driver::vga`.
 - [x] **`/dev/fb0` falso** (`syscall/mod.rs`, ~l. 1749, 3136, 5730, 5806):
   `write` sólo registra bytes. Fuera hasta que sea real (punto 4).
 - [x] **`ab_update`**: la «v2.5.0-titan» y `simulate_slot_corruption_and_rollback` (borrado con los módulos).
@@ -65,6 +67,12 @@ Reglas que se aplican a todo:
   («portix coreutils 9.4», «portix-mount 2.40.1»), `lscpu` («GenuineIntel»
   fijo?), `dbg` («v3.6.0»)… Cada uno: identidad honesta o fuera si ya existe
   el de Debian.
+- [ ] Ficción multi-arquitectura: `scripts/riscv64_runner.py`,
+  `scripts/arm64_runner.py`, `scripts/build_aarch64.py` y
+  `docs/ARM64_PORT_GUIDE.md` (no hay núcleo RISC-V ni AArch64).
+- [ ] Rótulos de épicas en sondas y núcleo: «Épica 59» de `devsuite` y
+  `devsuite_probe.py`, `[EPIC-58-PASS]`… y las órdenes `epic*` que quedan
+  como alias (`epic49`, `epic54`, `epic58`, `epic59`).
 
 ### Etapa 2: lo falso de la suite
 

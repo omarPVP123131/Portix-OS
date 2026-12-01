@@ -112,7 +112,6 @@ pub enum ProcFileType {
     SysDirectory(u8),
     AbiFreeze,
     Certification,
-    ReleaseInfo,
     CpuProfiler,
     DebugChannel,
     ProcessStat(u64),

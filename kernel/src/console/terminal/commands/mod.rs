@@ -257,18 +257,11 @@ pub fn dispatch(
                 t.write_line(line, LineColor::Info);
             }
         },
-        b"abifreeze" | b"abi_v6" => {
-            let rep = crate::system::consagracion::get_abi_report();
+        b"abi" | b"abifreeze" => {
+            let rep = crate::system::autocomprobacion::get_abi_report();
             for line in rep.split('\n') {
                 t.write_line(line, LineColor::Info);
             }
-        },
-        b"certskip" => {
-            let arg = core::str::from_utf8(args).unwrap_or("").trim();
-            let mask = u64::from_str_radix(arg.trim_start_matches("0x"), 16).unwrap_or(0);
-            let prev = crate::system::consagracion::set_skip_mask(mask);
-            let l = alloc::format!("  [CERT] Mascara de omision: 0x{:x} -> 0x{:x}", prev, mask);
-            t.write_line(&l, LineColor::Warning);
         },
         b"abicoverage" | b"cobertura" => {
             let rep = crate::system::devsuite::get_linux_coverage_report();
@@ -276,8 +269,8 @@ pub fn dispatch(
                 t.write_line(line, LineColor::Info);
             }
         },
-        b"certify" | b"certificacion" => {
-            let rep = crate::system::consagracion::get_certification_report();
+        b"certify" | b"autocomprobacion" => {
+            let rep = crate::system::autocomprobacion::get_certification_report();
             for line in rep.split('\n') {
                 t.write_line(line, LineColor::Success);
             }

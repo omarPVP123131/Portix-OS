@@ -1,6 +1,6 @@
 // kernel/src/system/mod.rs — Core System Management and Diagnostics
 
-pub mod consagracion;
+pub mod autocomprobacion;
 pub mod devsuite;
 pub mod bench;
 pub mod symbols;

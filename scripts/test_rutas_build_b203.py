@@ -2,7 +2,6 @@
 """Pruebas de rutas y limpieza del constructor; sin QEMU ni imágenes reales."""
 
 import struct
-import contextlib
 import io
 import os
 import tempfile
@@ -12,10 +11,8 @@ from unittest import mock
 
 if __package__:
     from . import build, rutas_imagenes
-    from .interactive_runner import PortixInteractiveRunner
 else:
     import build, rutas_imagenes
-    from interactive_runner import PortixInteractiveRunner
 
 
 class RutasBuild(unittest.TestCase):
@@ -181,22 +178,6 @@ class RutasBuild(unittest.TestCase):
         self.assertEqual(ruta.stat().st_size, 1024 * 1024)
         with ruta.open("rb") as f:
             self.assertEqual(f.read(5), b"FIRMA")
-
-    def test_interactivo_aisla_y_no_usa_original_si_falla(self):
-        origen = self.base / "original.img"
-        origen.write_bytes(b"ORIGINAL")
-        with contextlib.redirect_stdout(io.StringIO()):
-            r = PortixInteractiveRunner(str(origen))
-        copia = Path(r.img_path)
-        self.assertTrue(rutas_imagenes.dentro_de_dist(copia))
-        self.assertNotEqual(copia, origen)
-        r.close()
-        self.assertFalse(copia.exists())
-        self.assertEqual(origen.read_bytes(), b"ORIGINAL")
-        with mock.patch.object(rutas_imagenes, "copiar_dispersa", side_effect=OSError("sin espacio")):
-            with self.assertRaisesRegex(RuntimeError, "no se pudo copiar"):
-                PortixInteractiveRunner(str(origen))
-        self.assertEqual(origen.read_bytes(), b"ORIGINAL")
 
 
 if __name__ == "__main__":

@@ -299,8 +299,8 @@ impl WindowManager {
                     lines.push(String::from(l));
                 }
             }
-            "abifreeze" | "abi_v6" => {
-                let rep = crate::system::consagracion::get_abi_report();
+            "abi" | "abifreeze" => {
+                let rep = crate::system::autocomprobacion::get_abi_report();
                 for l in rep.split('\n') {
                     lines.push(String::from(l));
                 }
@@ -311,8 +311,8 @@ impl WindowManager {
                     lines.push(String::from(l));
                 }
             }
-            "certify" | "certificacion" => {
-                let rep = crate::system::consagracion::get_certification_report();
+            "certify" | "autocomprobacion" => {
+                let rep = crate::system::autocomprobacion::get_certification_report();
                 for l in rep.split('\n') {
                     lines.push(String::from(l));
                 }

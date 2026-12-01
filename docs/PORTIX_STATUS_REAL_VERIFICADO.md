@@ -110,8 +110,7 @@ Una build correcta demuestra que el árbol compila y que se pueden generar imág
 
 ```bash
 python3 scripts/headless_runner.py --img build/dist/portix.img
-python3 scripts/interactive_runner.py
-python3 scripts/recertify.py --no-build
+python3 scripts/headless_runner.py --rapida   # la de cada push
 ```
 
 Deben conservarse los logs, el hash de la imagen y cualquier fallo. Dos pasadas verdes no eliminan los límites de cobertura ni validan hardware físico.

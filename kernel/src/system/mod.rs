@@ -2,6 +2,7 @@
 
 pub mod autocomprobacion;
 pub mod devsuite;
+pub mod nombres_linux;
 pub mod bench;
 pub mod symbols;
 pub mod dmesg;

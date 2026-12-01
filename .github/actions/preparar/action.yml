@@ -15,6 +15,7 @@ runs:
     - name: Dependencias del sistema
       shell: bash
       run: |
+        echo "PREPARAR_T0=$(date +%s)" >> "$GITHUB_ENV"
         # Un mirror de Ubuntu a medio sincronizar tumbó un run (exit 100 de
         # apt-get el 30-11-2026): reintentos de apt y tres vueltas completas.
         paquetes="nasm qemu-system-x86 qemu-utils xorriso mtools e2fsprogs ovmf openssl binutils gpgv zstd xz-utils python3-venv"
@@ -29,13 +30,16 @@ runs:
         exit 1
 
     - name: Rust nightly (rust-src)
+      id: rust
       shell: bash
       run: |
+        echo "PREPARAR_APT=$(( $(date +%s) - PREPARAR_T0 ))" >> "$GITHUB_ENV"
         openssl version
         python3 --version
         rustup toolchain install nightly --profile minimal --component rust-src
         rustc +nightly -V
         cargo +nightly -V
+        echo "version=$(rustc +nightly -V | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
     - name: Dependencias de Python
       shell: bash
@@ -50,9 +54,32 @@ runs:
         path: build/cache-base
         key: debian-base-trixie-${{ hashFiles('scripts/paquetes_base.py') }}
 
+    # [2.2.0] Caché de compilación: los target/ de cargo del último commit
+    # construido con el mismo nightly y los mismos Cargo.lock. Sin
+    # ci_cache_fuentes.py no serviría (el checkout deja todas las fuentes con
+    # fecha de ahora y cargo lo recompilaría todo) y con fechas antiguas para
+    # todo se colarían compilaciones viejas: el script pone fecha antigua sólo a
+    # lo que no cambió de contenido.
+    - name: Caché de compilación (target/ de cargo)
+      uses: actions/cache@v4
+      with:
+        path: |
+          kernel/target
+          userland/target
+          boot/efi/target
+          modules/*/target
+        key: cargo-target-v1-${{ steps.rust.outputs.version }}-${{ hashFiles('kernel/Cargo.lock', 'userland/Cargo.lock', 'boot/efi/Cargo.lock', 'kernel/x86_64-portix.json') }}-${{ github.sha }}
+        restore-keys: |
+          cargo-target-v1-${{ steps.rust.outputs.version }}-${{ hashFiles('kernel/Cargo.lock', 'userland/Cargo.lock', 'boot/efi/Cargo.lock', 'kernel/x86_64-portix.json') }}-
+
     - name: Construir (kernel, userland, bash/nano y las cuatro imágenes)
       shell: bash
-      run: python3 scripts/build.py --no-run
+      run: |
+        t=$(date +%s)
+        python3 scripts/ci_cache_fuentes.py restaurar
+        python3 scripts/build.py --no-run
+        python3 scripts/ci_cache_fuentes.py guardar
+        echo "::notice title=preparar (tiempos)::apt ${PREPARAR_APT} s · build.py $(( $(date +%s) - t )) s · total hasta aquí $(( $(date +%s) - PREPARAR_T0 )) s"
 
     - name: KVM para QEMU (si el runner lo ofrece)
       shell: bash

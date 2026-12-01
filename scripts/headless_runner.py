@@ -116,18 +116,19 @@ TROZOS = {
 }
 # [2.2.0] La suite RÁPIDA (cada push) también en trozos paralelos: en un solo
 # job tardaba 4,9 min detrás de la preparación, el arranque, el perfil y la red
-# (8,4 min el run). Unidos son exactamente SECCIONES_RAPIDAS. POSIX necesita
-# el gcc-toolchain/portix-cc que instala Real HTTP (TEST 2876, 2884, 2885), así
-# que van juntos, como en ecosistema en la completa.
+# (8,4 min el run). Unidos son exactamente SECCIONES_RAPIDAS. POSIX va detrás
+# de Real HTTP porque usa el índice y los paquetes que esa sección instala, como
+# en ecosistema en la completa.
 RAPIDA_TROZOS = {
     "base": [p for p in TROZOS["base"]["secciones"] if p != "real http ingest"],
     "ring3": SECCIONES_RING3 + ["real http ingest", "posix conformance"],
 }
 # Pruebas de test_posix que comprueban gcc/make/DOOM instalados por secciones
 # lentas (T-003, T-004, DOOM...). En la suite rápida se omiten; en la completa cuentan.
-POSIX_REQUIEREN_TOOLCHAIN = {
-    2879, 2889, 2895, 2896, 2905, 2946, 2950, 2955, 3010,
-}
+# Vacío desde la limpieza 2a: las nueve que había (2879, 2889, 2895, 2896, 2905,
+# 2946, 2950, 2955 y 3010) solo miraban si existía un fichero y ahora son
+# PENDIENTE o RESUMEN-DE-EPOCA, que no cuentan en ninguna suite.
+POSIX_REQUIEREN_TOOLCHAIN = set()
 
 
 def imagen_dentro_de_dist(ruta):

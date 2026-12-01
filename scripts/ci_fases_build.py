@@ -31,6 +31,18 @@ def main(argv):
         print(f"{len(compilados)} crates compilados ({', '.join(compilados[:8])}{'…' if len(compilados) > 8 else ''}),"
               f" {len(descargados)} descargados")
         return
+    if len(argv) > 2 and argv[2] == "--motivos":
+        # Con CARGO_LOG=cargo::compiler::fingerprint=info, cargo explica
+        # por qué una unidad está obsoleta («stale: ...», «dirty: ...»).
+        limpio = re.sub(r"\x1b\[[0-9;]*m", "", texto)
+        vistos = []
+        for l in limpio.splitlines():
+            m = re.search(r"(stale|dirty)\b.*", l)
+            if m and m.group(0)[:160] not in vistos:
+                vistos.append(m.group(0)[:160])
+        for v in vistos[:6]:
+            print(v)
+        return
     n = int(argv[2]) if len(argv) > 2 else 4
     lentas = sorted(fases(texto), key=lambda f: -f[1])[:n]
     print(" · ".join(f"{nombre.lower()[:40]} {d:.0f} s" for nombre, d in lentas) or "sin fases")

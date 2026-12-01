@@ -1355,6 +1355,9 @@ def _compile_userland_rust(fs):
         "--target", str(target_json)
     ]
     res = subprocess.run(cmd, cwd=str(userland_dir), capture_output=True, text=True, env=env)
+    # [2.2.0] La salida se captura: sin esto no se ve si la caché de la CI sirve.
+    compilados_ul = re.findall(r"^\s*Compiling (\S+) v[0-9]", re.sub(r"\x1b\[[0-9;]*m", "", res.stderr), re.M)
+    log(f"  [CARGO] userland: {len(compilados_ul)} crates compilados")
     if res.returncode != 0:
         log(f"  [ERROR] Fallo al compilar userland en Rust:\n{res.stderr}")
         raise RuntimeError("Userland Rust build failed")

@@ -73,17 +73,31 @@ Reglas que se aplican a todo:
 
 ### Etapa 1c: identidades falsas
 
-- [ ] Programas propios que se presentan como software conocido: `/bin/git`
-  («git version 2.44.0»), `ar` («GNU ar … Native Binutils»), `ln`/`mount`
-  («portix coreutils 9.4», «portix-mount 2.40.1»), `lscpu` («GenuineIntel»
-  fijo?), `dbg` («v3.6.0»)… Cada uno: identidad honesta o fuera si ya existe
-  el de Debian.
-- [ ] Ficción multi-arquitectura: `scripts/riscv64_runner.py`,
-  `scripts/arm64_runner.py`, `scripts/build_aarch64.py` y
-  `docs/ARM64_PORT_GUIDE.md` (no hay núcleo RISC-V ni AArch64).
-- [ ] Rótulos de épicas en sondas y núcleo: «Épica 59» de `devsuite` y
-  `devsuite_probe.py`, `[EPIC-58-PASS]`… y las órdenes `epic*` que quedan
-  como alias (`epic49`, `epic54`, `epic58`, `epic59`).
+- [x] **Programas con identidad o salida inventada** (ver CHANGELOG, etapa
+  1c): `strace`, `netstat`, `lscpu`, `uname`, `mount`, `fdisk`, `fsck`, `top`
+  y `vmstat` leen datos reales (`/proc/syscalls`, `/proc/net/{tcp,dev}` nuevos,
+  `/proc/cpuinfo`, `sys_uname`, `/proc/mounts`, la MBR, el superbloque);
+  `git`, `ar`, `ln`, `mount`, `losetup`, `mkfs.*`, `telnetd`, `dbg`,
+  `cargo-portix` y `python` con identidad de Portix. Fuera el autotest de
+  maqueta de `portix-wl`, `portix-monitor`, `portix-calc`, `legacy_v6_demo.rs`
+  y el «Test 6» de `httpd`.
+- [x] Ficción multi-arquitectura: fuera `riscv64_runner.py`, `arm64_runner.py`,
+  `build_aarch64.py` y `boot/efi/BOOTAA64.EFI`; `ARM64_PORT_GUIDE.md` queda
+  como diseño, sin órdenes que ejecutar.
+- [x] Rótulos «Épica 58/59» del núcleo, `portix-rt` y las sondas → «[Señales]»
+  y «[Trazador]». (Quedan en comentarios de `test_posix`, etapa 2.)
+- [ ] **`losetup` y los dispositivo loop:** las `ioctl` `LOOP_SET_FD`/`CLR_FD`
+  del núcleo devuelven 0 sin hacer nada y `losetup` sólo apunta la asociación
+  en un fichero; `-f` responde siempre `/dev/loop0`. Hacerlos reales (bloques
+  sobre un fichero) o retirarlos.
+- [ ] **`mkfs.ext2` y `mkfs.fat`** sólo escriben el superbloque / sector de
+  arranque (ahora lo dicen). Formateadores completos o retirarlos en favor de
+  los de Debian (`e2fsprogs`, `dosfstools` con `pkg deb-add`).
+- [ ] **`fdisk`** no lee GPT (lo avisa) y **`git`** propio es un subconjunto
+  (lo dice): valorar retirarlos cuando los de Debian funcionen en Portix.
+- [ ] **`/proc/meminfo` sospechoso:** con 428,8 MiB da 428,6 libres (0,3 MiB
+  usados) nada más arrancar; no parece contar el montón del núcleo ni las
+  cachés. Revisar con el banco de pruebas (§3).
 
 - [ ] Documentos que presentan como hechas las «4.000 fases» o las épicas
   (`ROADMAP_WAYLAND_HYBRID_300.md`, `ESTADO_Y_DISTANCIA_OS_COMPLETO.md`,

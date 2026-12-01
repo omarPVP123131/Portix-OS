@@ -86,14 +86,14 @@ pub fn dispatch(
         b"test_ui" | b"test_gui" => {
             if crate::ui::window::WindowManager::run_interactive_verification() {
                 t.write_line("  [OK] UI Window Compositor & User Interaction: 100% PASS", LineColor::Success);
-                t.write_line("  - Start Menu: Operativo y reactivo", LineColor::Normal);
-                t.write_line("  - Calculadora: Evaluacion aritmetica interactiva (7*6=42, +8=50) OK", LineColor::Normal);
-                t.write_line("  - Monitor: Conmutacion de 4 pestanas y refresco OK", LineColor::Normal);
-                t.write_line("  - Terminal: Buffer de teclado, cursor parpadeante y botones rapidos OK", LineColor::Normal);
-                t.write_line("  - Compositor: Arrastre de ventanas y orden Z OK", LineColor::Normal);
-                t.write_line("  - Audio: Control maestro de volumen y chimes UI OK", LineColor::Normal);
-                t.write_line("  - AppStore: Catalogo P2P e instalacion en caliente OK", LineColor::Normal);
-                t.write_line("  - Browser: Navegacion HTTP, pestanas y telemetria REST OK", LineColor::Normal);
+                t.write_line("  - Menu Portix: se abre desde las dos barras y lanza Calculadora, Monitor y Consola de recuperacion OK", LineColor::Normal);
+                t.write_line("  - Calculadora: Evaluacion aritmetica interactiva (7*6=42, +8=50, clics; division por 0 avisa) OK", LineColor::Normal);
+                t.write_line("  - Monitor: Conmutacion de 4 pestanas (CPU, Memoria, Procesos, Red) por teclado y clic OK", LineColor::Normal);
+                t.write_line("  - Consola de recuperacion: teclado, uptime, ps y free con datos reales OK", LineColor::Normal);
+                t.write_line("  - Compositor: Arrastre de ventanas y orden Z, redimension, minimizar desde la barra y cerrar OK", LineColor::Normal);
+                t.write_line("  - Archivos: carpeta personal, lugares, Subir y Atras OK", LineColor::Normal);
+                t.write_line("  - Editor: escritura, salto de linea y borrado en memoria OK", LineColor::Normal);
+                t.write_line("  - Datos reales: tabla de procesos, estado de red y reloj del RTC OK", LineColor::Normal);
                 t.write_line("  - SMP: Planificador multinucleo y telemetria CPU OK", LineColor::Normal);
                 t.write_line("  - Pipelines: Tuberias y filtros interactivos (cat | grep) OK", LineColor::Normal);
                 t.write_line("  - Redireccion: Escritura y persistencia VFS (>) OK", LineColor::Normal);

@@ -86,7 +86,9 @@ Reglas que se aplican a todo:
   como diseño, sin órdenes que ejecutar.
 - [x] Rótulos «Épica 58/59» del núcleo, `portix-rt` y las sondas → «[Señales]»
   y «[Trazador]». (Quedan en comentarios de `test_posix`, etapa 2.)
-- [ ] **`losetup` y los dispositivo loop:** las `ioctl` `LOOP_SET_FD`/`CLR_FD`
+- [x] Nuevo total certificado: **3661/3661** en la CI (run 46766828961,
+  `9bfc7de`).
+- [ ] **`losetup` y los dispositivos loop:** las `ioctl` `LOOP_SET_FD`/`CLR_FD`
   del núcleo devuelven 0 sin hacer nada y `losetup` sólo apunta la asociación
   en un fichero; `-f` responde siempre `/dev/loop0`. Hacerlos reales (bloques
   sobre un fichero) o retirarlos.
@@ -106,8 +108,20 @@ Reglas que se aplican a todo:
 
 ### Etapa 2: lo falso de la suite
 
-- [ ] Los `[TEST N] … verified` de `test_posix` que no comprueban nada
-  (`println!` incondicionales que escaparon al detector).
+- [x] **Etapa 2a:** 104 `[TEST N] … verified` de `test_posix` que no
+  comprobaban nada (sólo `File::open(...).is_ok()`, `let ok = true;` o
+  resúmenes «Grand Master» con `getpid`) pasan a `PENDIENTE` /
+  `RESUMEN-DE-EPOCA`; 36 resúmenes reales con mensaje honesto; el detector de
+  `build.py` ignora comentarios y rechaza la «sólo existencia». Total
+  3661 → **3557** (pendiente de certificar en la CI).
+- [ ] **Etapa 2b:** revisar a mano las ~2 870 pruebas de `test_posix` que sí
+  llaman al sistema: hay nombres que prometen más de lo que comprueban (p. ej.
+  TEST 2672 «math crate persistence» sólo escribe un fichero; TEST 2924 «100+
+  cycles» hace 10). Renombrar o convertir.
+- [ ] Las 1 385 `PENDIENTE` de `test_posix`: convertirlas en pruebas que puedan
+  fallar o borrarlas (lista en `docs/PRUEBAS_PENDIENTES_TEST_POSIX.md`).
+- [ ] Comprobaciones del runner fuera de `test_posix` que buscan sólo un
+  rótulo (`[...-PASS]` de programas propios): revisarlas con `banners.json`.
 - [ ] `portix-wm`: terminal y listado de `/bin` inventados
   (`userland/bin/portix-wm/src/main.rs` l. 170-180 y 570-575), editor con
   contenido fijo.

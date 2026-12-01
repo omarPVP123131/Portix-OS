@@ -19,8 +19,8 @@ bis («Lo que todavía es falso»), no en las cifras.
   epoll/timerfd, SMP con dos núcleos reales bajo KVM, XSAVE/AVX y estado FPU por
   proceso (2.1.1), disco IDE por DMA (2.1.1).
 - Suite de certificación: 3860/3860/0 en la v2.1.1; en `master` (camino de la
-  2.2.0) **3658/3658/0** tras quitar las comprobaciones de lo falso (run
-  46722229955). En la CI con KVM, en seis trozos paralelos (~12 min por run).
+  2.2.0) **3661/3661/0** tras quitar las comprobaciones de lo falso (etapa 1c,
+  run 46766828961); 3557 esperadas tras la etapa 2a, pendientes de la CI. En la CI con KVM, en seis trozos paralelos (~12 min por run).
 - **Defectos abiertos conocidos** (todos con repro): `posix_spawn: Bad address`
   intermitente, timeout ATA intermitente con TCG en local (`[MODO DEGRADADO]`;
   no se ha visto con KVM), `set_window_geometry`/`wl_shm_pool.resize` sin
@@ -140,7 +140,7 @@ fueron las 48 pruebas de `test_posix` que los usaban (10 contaban), el paquete
 Se quedan `aplay` (escribe PCM real en `/dev/dsp`), `portix-wl` (compositor
 Wayland real de la sonda gráfica) y `wp-demo`.
 
-Quitar esto **cambia el total certificado** (3860 → 3816 → 3658, certificado en la CI): cada comprobación falsa
+Quitar esto **cambia el total certificado** (3860 → 3816 → 3658 → 3661, certificado en la CI; 3557 tras la etapa 2a): cada comprobación falsa
 que se retira baja el número, y el número nuevo pasa a ser el que exige la
 release.
 

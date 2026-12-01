@@ -1029,7 +1029,17 @@ def detectar_tautologias_test_posix(ruta):
         if _fin_linea != -1:
             ctx = ctx[:_fin_linea]
         ctx_sin_cadenas = _re.sub(r'"(?:[^"\\]|\\.)*"', '""', ctx)
+        # [2.2.0 etapa 2] Los comentarios no cuentan como llamada: una cabecera
+        # «// … socket client …» bastaba para colar un `let ok = true;`.
+        ctx_sin_cadenas = _re.sub(r'//[^\n]*', '', ctx_sin_cadenas)
         if not any(k in ctx_sin_cadenas for k in _LLAMADAS_REALES):
+            malos.append(n)
+            continue
+        # [2.2.0 etapa 2] Tampoco basta con que un fichero exista: un veredicto
+        # que sólo depende de `File::open(...).is_ok()` no prueba la función
+        # que anuncia (TEST 2826 «strace … execution verified» sólo abría /bin/strace).
+        _sin_open = _re.sub(r'(?:portix_rt::)?File::open\(\s*"",\s*[\w:| ]+\)\s*\.is_ok\(\)', 'true', ctx_sin_cadenas)
+        if _sin_open != ctx_sin_cadenas and not any(k in _sin_open for k in _LLAMADAS_REALES):
             malos.append(n)
     return malos
 

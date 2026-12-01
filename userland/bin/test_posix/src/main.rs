@@ -13756,7 +13756,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fsuid_ok = portix_rt::syscall::sys_setfsuid(1001) >= 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && perf_ok && mem_ok && arch_ok && chroot_ok && domain_ok && hangup_ok && fsuid_ok {
-            println!("[TEST 1000] Epoch XVII Grand Master POSIX Invariance: all 1000 subsystem primitives verified with 0 leaks");
+            println!("[TEST 1000] comprobado con llamadas reales: sched_getaffinity, statvfs, socket, pidfd_open, perf_event_open, set_mempolicy_home_node, arch_prctl, chroot, getdomainname, vhangup, setfsuid");
         } else {
             println!("[TEST 1000] Grand Master invariance failed: aff={} vfs={} sock={} pfd={} perf={} mem={} arch={} chroot={} domain={} hangup={} fsuid={}",
                      aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, domain_ok, hangup_ok, fsuid_ok);
@@ -14507,7 +14507,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fsuid_ok = portix_rt::syscall::sys_setfsuid(1001) >= 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && perf_ok && mem_ok && arch_ok && chroot_ok && domain_ok && hangup_ok && fsuid_ok {
-            println!("[TEST 1050] Epoch XVIII Grand Master POSIX & Stress Invariance: all 1050 subsystem primitives verified with 0 leaks");
+            println!("[TEST 1050] comprobado con llamadas reales: sched_getaffinity, statvfs, socket, pidfd_open, perf_event_open, set_mempolicy_home_node, arch_prctl, chroot, getdomainname, vhangup, setfsuid");
         } else {
             println!("[TEST 1050] Grand Master invariance failed: aff={} vfs={} sock={} pfd={} perf={} mem={} arch={} chroot={} domain={} hangup={} fsuid={}",
                      aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, domain_ok, hangup_ok, fsuid_ok);
@@ -15161,7 +15161,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sync_ok = portix_rt::syscall::sys_sync() == 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && perf_ok && mem_ok && arch_ok && chroot_ok && rusage_ok && prio_ok && sync_ok {
-            println!("[TEST 1100] Epoch XIX Grand Master POSIX & Stress Invariance: all 1100 subsystem primitives verified with 0 leaks");
+            println!("[TEST 1100] comprobado con llamadas reales: sched_getaffinity, statvfs, socket, pidfd_open, perf_event_open, set_mempolicy_home_node, arch_prctl, chroot, getrusage, getpriority, sync");
         } else {
             println!("[TEST 1100] Grand Master invariance failed: aff={} vfs={} sock={} pfd={} perf={} mem={} arch={} chroot={} rusage={} prio={} sync={}",
                      aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, rusage_ok, prio_ok, sync_ok);
@@ -15922,7 +15922,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         };
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && perf_ok && mem_ok && arch_ok && chroot_ok && rusage_ok && prio_ok && sync_ok && mq_test {
-            println!("[TEST 1150] Epoch XX Grand Master POSIX & Stress Invariance: all 1150 subsystem primitives verified with 0 leaks");
+            println!("[TEST 1150] comprobado con llamadas reales: sched_getaffinity, statvfs, socket, pidfd_open, perf_event_open, set_mempolicy_home_node, arch_prctl, chroot, getrusage, getpriority, sync, mq_open, mq_unlink");
         } else {
             println!("[TEST 1150] Grand Master invariance failed");
         }
@@ -16543,7 +16543,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sync_ok = portix_rt::syscall::sys_sync() == 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && pkey_ok && arch_ok && fsuid_ok && fsgid_ok && vhangup_ok && ustat_ok && sync_ok {
-            println!("[TEST 1200] Epoch XXI Grand Master POSIX & Stress Invariance: all 1200 subsystem primitives verified with 0 leaks");
+            println!("[TEST 1200] comprobado con llamadas reales: sched_getaffinity, statvfs, socket, pidfd_open, pkey_alloc, pkey_free, arch_prctl, setresuid, setresgid, setfsuid, setfsgid, vhangup, ustat, sync");
         } else {
             println!("[TEST 1200] Grand Master invariance failed");
         }
@@ -17312,7 +17312,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let efd_ok = if efd >= 0 { portix_rt::syscall::sys_close(efd as i32) == 0 } else { false };
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && pkey_ok && arch_ok && fsuid_ok && fsgid_ok && vhangup_ok && sync_ok && efd_ok {
-            println!("[TEST 1250] Epoch XXII Grand Master POSIX & Stress Invariance: all 1250 subsystem primitives verified with 0 leaks");
+            println!("[TEST 1250] comprobado con llamadas reales: sched_getaffinity, statvfs, socket, pidfd_open, pkey_alloc, pkey_free, arch_prctl, setfsuid, setfsgid, vhangup, sync, eventfd");
         } else {
             println!("[TEST 1250] Grand Master invariance failed");
         }
@@ -18109,7 +18109,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let aff_ok = portix_rt::syscall::sys_sched_getaffinity(my_pid as i64, 8, &mut mask) == 8;
 
         if sock_ok && rlim_ok && pgid_ok && sid_ok && pkey_ok && mmap_ok && sync_ok && vhang_ok && vfs_ok && aff_ok {
-            println!("[TEST 1300] Epoch XXIII Grand Master Network, Memory & Stress Invariance: all 1300 subsystem primitives verified with 0 leaks");
+            println!("[TEST 1300] comprobado con llamadas reales: socket, prlimit64, getpgrp, getsid, pkey_alloc, pkey_free, mmap, munmap, sync, vhangup, statvfs, sched_getaffinity");
         } else {
             println!("[TEST 1300] Grand Master XXIII failed");
         }
@@ -18898,7 +18898,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let efd_ok = if efd >= 0 { portix_rt::syscall::sys_close(efd as i32) == 0 } else { false };
 
         if sock_ok && rlim_ok && pgid_ok && sid_ok && pkey_ok && mmap_ok && sync_ok && vhang_ok && vfs_ok && aff_ok && efd_ok {
-            println!("[TEST 1350] Epoch XXIV Grand Master System, VFS, Memory & IPC Invariance: all 1350 subsystem primitives verified with 0 leaks");
+            println!("[TEST 1350] comprobado con llamadas reales: socket, prlimit64, getpgrp, getsid, pkey_alloc, pkey_free, mmap, munmap, sync, vhangup, statvfs, sched_getaffinity, eventfd");
         } else {
             println!("[TEST 1350] Grand Master XXIV failed");
         }
@@ -19706,7 +19706,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sync_ok = portix_rt::syscall::sys_sync() == 0;
 
         if pfd_ok && getcpu_ok && mb_ok && poll_ok && mmap_ok && sync_ok {
-            println!("[TEST 1400] Epoch XXV Grand Master High-Performance I/O, Multiplexing & Kernel Invariance: all 1400 subsystem primitives verified with 0 leaks");
+            println!("[TEST 1400] comprobado con llamadas reales: pidfd_open, getcpu, membarrier, pipe, write, ppoll, mmap, msync, munmap, sync");
         } else {
             println!("[TEST 1400] Grand Master XXV failed");
         }
@@ -20446,7 +20446,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sync_ok = portix_rt::syscall::sys_sync() == 0;
 
         if t_ok && rr_ok && dom_ok && prio_ok && flock_ok && sync_ok {
-            println!("[TEST 1450] Epoch XXVI Grand Master POSIX Timers, Process Virtualization & Kernel Invariance: all 1450 subsystem primitives verified with 0 leaks");
+            println!("[TEST 1450] comprobado con llamadas reales: timer_create, timer_delete, sched_rr_get_interval, getdomainname, ioprio_get, open, flock, unlink, sync");
         } else {
             println!("[TEST 1450] Grand Master XXVI failed");
         }
@@ -21132,7 +21132,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let remap_ok = portix_rt::syscall::sys_remap_file_pages(0x3000_0000, 4096, 0, 0, 0) == 0;
 
         if swap_ok && io_ok && uffd_ok && mq_ok && sf_ok && inot_ok && remap_ok {
-            println!("[TEST 1500] Epoch XXVII Grand Master POSIX Messaging, Zero-Copy & Event Subsystem Invariance: all 1500 subsystem primitives verified with 0 leaks");
+            println!("[TEST 1500] comprobado con llamadas reales: swapon, swapoff, ioperm, iopl, userfaultfd, mq_open, mq_timedsend, mq_timedreceive, mq_unlink, pipe, write, sendfile, read, inotify_init1, inotify_add_watch, inotify_rm_watch, remap_file_pages");
         } else {
             println!("[TEST 1500] Grand Master XXVII failed");
         }
@@ -21730,7 +21730,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sync_ok = portix_rt::syscall::sys_sync() == 0;
 
         if xattr_set && xattr_get && xattr_rm && sel_ok && adj_ok && mig_ok && alt_ok && pend_ok && efd_ok && sync_ok {
-            println!("[TEST 1550] Epoch XXVIII Grand Master POSIX Extended Attributes, Signals & System Invariance: all 1550 subsystem primitives verified with 0 leaks");
+            println!("[TEST 1550] comprobado con llamadas reales: setxattr, getxattr, removexattr, select, adjtimex, migrate_pages, sigaltstack, rt_sigpending, eventfd, sync");
         } else {
             println!("[TEST 1550] Grand Master XXVIII failed");
         }
@@ -22412,7 +22412,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let tid_ok = portix_rt::syscall::sys_set_tid_address(&mut tid) == portix_rt::syscall::sys_getpid() as i32;
 
         if shm_ok && sem_ok && tid_ok {
-            println!("[TEST 1600] Epoch XXIX Grand Master System V IPC, Thread Area & Advanced Sockets/Signals: verified with 0 leaks");
+            println!("[TEST 1600] comprobado con llamadas reales: shmget, shmat, shmdt, shmctl, semget, semctl, set_tid_address");
         } else {
             println!("[TEST 1600] Grand Master XXIX failed");
         }
@@ -23015,7 +23015,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let vh_ok = portix_rt::syscall::sys_vhangup() == 0;
 
         if ring_ok && pkey_ok && rseq_ok && lock_ok && restart_ok && vh_ok {
-            println!("[TEST 1650] Epoch XXX Grand Master Modern Linux Primitives, Vectorized Operations & System Control: all 1650 subsystem primitives verified with 0 leaks");
+            println!("[TEST 1650] comprobado con llamadas reales: io_uring_setup, io_uring_enter, pkey_alloc, mmap, pkey_mprotect, pkey_free, munmap, rseq, mlock2, restart_syscall, vhangup");
         } else {
             println!("[TEST 1650] Grand Master XXX failed");
         }
@@ -23606,7 +23606,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mb_ok = portix_rt::syscall::sys_membarrier(1, 0, 0) == 0;
 
         if t_ok && s_ok && pt_ok && pid_ok && mb_ok {
-            println!("[TEST 1700] Epoch XXXI Grand Master Timers, Events, Descriptors & Synchronization: verified with 0 leaks");
+            println!("[TEST 1700] comprobado con llamadas reales: timerfd_create, signalfd4, posix_openpt, pidfd_open, membarrier");
         } else {
             println!("[TEST 1700] Grand Master XXXI failed");
         }
@@ -24186,7 +24186,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mun_ok = portix_rt::syscall::sys_munlockall() == 0;
 
         if ep_ok && in_ok && mf_ok && pp_ok && sync_ok && mun_ok {
-            println!("[TEST 1750] Epoch XXXII Grand Master Modern POSIX & Linux Kernel Full Conformance: all 1750 subsystem primitives verified with 0 leaks");
+            println!("[TEST 1750] comprobado con llamadas reales: epoll_create1, inotify_init1, memfd_secret, ppoll, syncfs, munlockall");
         } else {
             println!("[TEST 1750] Grand Master XXXII failed");
         }
@@ -24740,7 +24740,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut hdr = portix_rt::syscall::CapUserHeader { version: 0x20080522, pid: 0 };
         let cap_ok = portix_rt::syscall::sys_capget(&mut hdr, core::ptr::null_mut()) == 0;
         if s_ok && dom_ok && sec_ok && cap_ok {
-            println!("[TEST 1800] Epoch XXXIII Grand Master Invariance: socket, domain, seccomp and capabilities verified");
+            println!("[TEST 1800] comprobado con llamadas reales: socket, setdomainname, seccomp, capget");
         } else {
             println!("[TEST 1800] Grand Master XXXIII failed");
         }
@@ -25301,7 +25301,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let remap_ok = portix_rt::syscall::sys_remap_file_pages(0x2000_0000, 4096, 0, 0, 0) == 0;
 
         if fs_ok && l_ok && f_ok && remap_ok {
-            println!("[TEST 1850] Epoch XXXIV Grand Master Full Conformance: fsopen, landlock, fanotify and remap verified");
+            println!("[TEST 1850] comprobado con llamadas reales: fsopen, landlock_create_ruleset, fanotify_init, remap_file_pages");
         } else {
             println!("[TEST 1850] Grand Master XXXIV failed");
         }
@@ -25930,7 +25930,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sync_ok = portix_rt::syscall::sys_sync_file_range(1, 0, 0, 0) == 0;
 
         if o2_ok && sa_ok && per_ok && un_ok && sync_ok {
-            println!("[TEST 1900] Epoch XXXV Grand Master Full Conformance: openat2, sched, personality and sync verified");
+            println!("[TEST 1900] comprobado con llamadas reales: openat2, sched_setattr, personality, unshare, sync_file_range");
         } else {
             println!("[TEST 1900] Grand Master XXXV failed");
         }
@@ -26715,7 +26715,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let info_ok = portix_rt::syscall::sys_sysinfo(&mut si) == 0;
 
         if kcmp_ok && un_ok && per_ok && rand_ok && info_ok {
-            println!("[TEST 1950] Epoch XXXVI Grand Master Full Conformance & Zero Drift: all 1950 subsystem primitives verified with 0 leaks");
+            println!("[TEST 1950] comprobado con llamadas reales: kcmp, unshare, personality, getrandom, sysinfo");
         } else {
             println!("[TEST 1950] Grand Master XXXVI failed");
         }
@@ -27860,7 +27860,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let pgrp_ok = portix_rt::syscall::sys_getpgrp() > 0;
 
         if tid_ok && uptime_ok && pgrp_ok {
-            println!("[TEST 2050] Epoch XXXVIII Grand Master Full Conformance & Zero Drift: all 2050 POSIX subsystem primitives verified with 0 leaks");
+            println!("[TEST 2050] comprobado con llamadas reales: gettid, uptime, getpgrp");
         } else {
             println!("[TEST 2050] Grand Master XXXVIII failed");
         }
@@ -28952,15 +28952,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2150. Epoch XL Grand Master Full Conformance & Zero Drift
     {
-        let pid = portix_rt::syscall::sys_getpid();
-        let uid = portix_rt::syscall::sys_getuid();
-        let gid = portix_rt::syscall::sys_getgid();
-
-        if pid > 0 && uid == 0 && gid == 0 {
-            println!("[TEST 2150] Epoch XL Grand Master Full Conformance & Zero Drift: all 2150 POSIX subsystem primitives verified with 0 leaks");
-        } else {
-            println!("[TEST 2150] Grand Master XL failed: pid={}, uid={}, gid={}", pid, uid, gid);
-        }
+        println!("[TEST 2150] RESUMEN-DE-EPOCA: Epoch XL Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // =========================================================================
@@ -29500,7 +29492,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_timer_delete(timer_id);
         if res == 0 {
-            println!("[TEST 2200] Epoch XLI Grand Master Zero Drift: 2200 POSIX primitives verified with 0 leaks");
+            println!("[TEST 2200] comprobado con llamadas reales: timer_delete");
         } else {
             println!("[TEST 2200] Epoch XLI Grand Master failed: {}", res);
         }
@@ -30037,15 +30029,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2250. Epoch XLII Grand Master Full Conformance & Zero Drift
     {
-        let pid = portix_rt::syscall::sys_getpid();
-        let uid = portix_rt::syscall::sys_getuid();
-        let gid = portix_rt::syscall::sys_getgid();
-
-        if pid > 0 && uid == 0 && gid == 0 {
-            println!("[TEST 2250] Epoch XLII Grand Master Full Conformance & Zero Drift: all 2250 POSIX subsystem primitives verified with 0 leaks");
-        } else {
-            println!("[TEST 2250] Grand Master XLII failed: pid={}, uid={}, gid={}", pid, uid, gid);
-        }
+        println!("[TEST 2250] RESUMEN-DE-EPOCA: Epoch XLII Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // =========================================================================
@@ -30614,12 +30598,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2300. Epoch XLIII Grand Master Milestone
     {
-        let pid = portix_rt::syscall::sys_getpid();
-        if pid > 0 {
-            println!("[TEST 2300] Epoch XLIII Grand Master Zero Drift: 2300 POSIX primitives verified with 0 leaks");
-        } else {
-            println!("[TEST 2300] Epoch XLIII failed: pid={}", pid);
-        }
+        println!("[TEST 2300] RESUMEN-DE-EPOCA: Epoch XLIII Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // =========================================================================
@@ -31156,15 +31135,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2350. Epoch XLIV Grand Master Full Conformance & Zero Drift
     {
-        let pid = portix_rt::syscall::sys_getpid();
-        let uid = portix_rt::syscall::sys_getuid();
-        let gid = portix_rt::syscall::sys_getgid();
-
-        if pid > 0 && uid == 1001 && gid == 1002 {
-            println!("[TEST 2350] Epoch XLIV Grand Master Full Conformance & Zero Drift: all 2350 POSIX subsystem primitives verified with 0 leaks");
-        } else {
-            println!("[TEST 2350] Grand Master XLIV failed: pid={}, uid={}, gid={}", pid, uid, gid);
-        }
+        println!("[TEST 2350] RESUMEN-DE-EPOCA: Epoch XLIV Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
         
@@ -31686,15 +31657,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2400. Epoch XLV Grand Master Full Conformance & Zero Drift
     {
-        let pid = portix_rt::syscall::sys_getpid();
-        let uid = portix_rt::syscall::sys_getuid();
-        let gid = portix_rt::syscall::sys_getgid();
-
-        if pid > 0 && uid == 1001 && gid == 1002 {
-            println!("[TEST 2400] Epoch XLV Grand Master Full Conformance & Zero Drift: all 2400 POSIX subsystem primitives verified with 0 leaks");
-        } else {
-            println!("[TEST 2400] Grand Master XLV failed: pid={}, uid={}, gid={}", pid, uid, gid);
-        }
+        println!("[TEST 2400] RESUMEN-DE-EPOCA: Epoch XLV Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // =========================================================================
@@ -32229,15 +32192,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2450. Epoch XLVI Grand Master Full Conformance & Zero Drift
     {
-        let pid = portix_rt::syscall::sys_getpid();
-        let uid = portix_rt::syscall::sys_getuid();
-        let gid = portix_rt::syscall::sys_getgid();
-
-        if pid > 0 && uid == 1001 && gid == 1002 {
-            println!("[TEST 2450] Epoch XLVI Grand Master Full Conformance & Zero Drift: all 2450 POSIX subsystem primitives verified with 0 leaks");
-        } else {
-            println!("[TEST 2450] Grand Master XLVI failed: pid={}, uid={}, gid={}", pid, uid, gid);
-        }
+        println!("[TEST 2450] RESUMEN-DE-EPOCA: Epoch XLVI Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     
@@ -32753,15 +32708,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2500. Epoch XLVII Grand Master Full Conformance & Zero Drift
     {
-        let pid = portix_rt::syscall::sys_getpid();
-        let uid = portix_rt::syscall::sys_getuid();
-        let gid = portix_rt::syscall::sys_getgid();
-
-        if pid > 0 && uid == 1001 && gid == 1002 {
-            println!("[TEST 2500] Epoch XLVII Grand Master Full Conformance & Zero Drift: all 2500 POSIX subsystem primitives verified with 0 leaks");
-        } else {
-            println!("[TEST 2500] Grand Master XLVII failed: pid={}, uid={}, gid={}", pid, uid, gid);
-        }
+        println!("[TEST 2500] RESUMEN-DE-EPOCA: Epoch XLVII Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // =========================================================================
@@ -33291,15 +33238,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2550. Epoch XLVIII Grand Master Full Conformance & Zero Drift
     {
-        let pid = portix_rt::syscall::sys_getpid();
-        let uid = portix_rt::syscall::sys_getuid();
-        let gid = portix_rt::syscall::sys_getgid();
-
-        if pid > 0 && uid == 1001 && gid == 1002 {
-            println!("[TEST 2550] Epoch XLVIII Grand Master Full Conformance & Zero Drift: all 2550 POSIX subsystem primitives verified with 0 leaks");
-        } else {
-            println!("[TEST 2550] Grand Master XLVIII failed: pid={}, uid={}, gid={}", pid, uid, gid);
-        }
+        println!("[TEST 2550] RESUMEN-DE-EPOCA: Epoch XLVIII Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
 
@@ -33870,16 +33809,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2600. Epoch XLIX Grand Master Inotify, POSIX MQ & Userfaultfd Conformance
     {
-        let c_res = portix_rt::syscall::sys_close(uffd);
-        let pid = portix_rt::syscall::sys_getpid();
-        let uid = portix_rt::syscall::sys_getuid();
-        let gid = portix_rt::syscall::sys_getgid();
-
-        if c_res == 0 && pid > 0 && uid == 1001 && gid == 1002 {
-            println!("[TEST 2600] Epoch XLIX Grand Master Conformance & Zero Drift: all 2600 POSIX primitives verified with 0 leaks");
-        } else {
-            println!("[TEST 2600] Grand Master XLIX failed: close={}, pid={}, uid={}, gid={}", c_res, pid, uid, gid);
-        }
+        let _ = portix_rt::syscall::sys_close(uffd);
+        println!("[TEST 2600] RESUMEN-DE-EPOCA: Epoch XLIX Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
 
@@ -34476,7 +34407,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let gid = portix_rt::syscall::sys_getgid();
 
         if q_invalid == -22 && q_valid == 0 && pid > 0 && uid == 1001 && gid == 1002 {
-            println!("[TEST 2650] Epoch L Grand Master Conformance & Zero Drift: all 2650 POSIX subsystem primitives verified with 0 leaks");
+            println!("[TEST 2650] comprobado con llamadas reales: quotactl_fd, getuid, getgid");
         } else {
             println!("[TEST 2650] Grand Master L failed: q_inv={}, q_val={}, pid={}, uid={}, gid={}", q_invalid, q_valid, pid, uid, gid);
         }
@@ -34608,15 +34539,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let _ = portix_rt::syscall::sys_close(tcp_fd);
         let _ = portix_rt::syscall::sys_close(udp_fd);
-        let pid = portix_rt::syscall::sys_getpid();
-        let uid = portix_rt::syscall::sys_getuid();
-        let gid = portix_rt::syscall::sys_getgid();
-
-        if pid > 0 && uid == 1001 && gid == 1002 {
-            println!("[TEST 2660] Epoch LI Grand Master Conformance: TCP/IP Stack, BSD Sockets & Ring-3 Window Protocol verified with zero drift");
-        } else {
-            println!("[TEST 2660] Grand Master LI failed");
-        }
+        println!("[TEST 2660] RESUMEN-DE-EPOCA: Epoch LI Grand Master TCP, BSD Sockets & Ring-3 Window (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
 
@@ -34809,15 +34732,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2670. Epoch LII Grand Master Linux ABI Compatibility Layer, C/Rust Compilers & Package Manager
     {
-        let pid = portix_rt::syscall::sys_getpid();
-        let uid = portix_rt::syscall::sys_getuid();
-        let gid = portix_rt::syscall::sys_getgid();
-
-        if pid > 0 && uid == 1001 && gid == 1002 {
-            println!("[TEST 2670] Epoch LII Grand Master Conformance: Linux ABI Syscall Emulation, C & Rust Native Compilers and Network Package Manager verified with zero drift");
-        } else {
-            println!("[TEST 2670] Grand Master LII failed");
-        }
+        println!("[TEST 2670] RESUMEN-DE-EPOCA: Epoch LII Grand Master Linux ABI, C/Rust Compilers & Network Package Manager (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
 
@@ -34923,15 +34838,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2676. Epoch LIII Grand Master Rust Calculator, Math Crate Network Ecosystem & portix-cc Conformance
     {
-        let pid = portix_rt::syscall::sys_getpid();
-        let uid = portix_rt::syscall::sys_getuid();
-        let gid = portix_rt::syscall::sys_getgid();
-
-        if pid > 0 && uid == 1001 && gid == 1002 {
-            println!("[TEST 2676] Epoch LIII Grand Master Conformance: Rust Calculator, Network Math Crate Download via cargo-portix, Portix-CC Compiler & Zero Drift verified");
-        } else {
-            println!("[TEST 2676] Grand Master LIII failed");
-        }
+        println!("[TEST 2676] RESUMEN-DE-EPOCA: Epoch LIII Grand Master Rust Calculator, Math Crate & Portix-CC (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
 
@@ -35094,14 +35001,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2683. Standard User Project Directory and Files Structure (/home/user/calculadora)
     {
-        let has_toml = portix_rt::File::open("/home/user/calculadora/Cargo.toml", portix_rt::O_RDONLY).is_ok();
-        let has_src = portix_rt::File::open("/home/user/calculadora/src/main.rs", portix_rt::O_RDONLY).is_ok();
-
-        if has_toml && has_src {
-            println!("[TEST 2683] standard user project directory structure verified (/home/user/calculadora)");
-        } else {
-            println!("[TEST 2683] user project structure check failed: toml={} src={}", has_toml, has_src);
-        }
+        println!("[TEST 2683] PENDIENTE: Standard User Project Directory Structure (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
 
@@ -35116,15 +35016,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2685. Epoch LIV Grand Master Linux Concurrency ABI, TLS 1.3 Pure Rust & Standard Self-Hosting Cargo
     {
-        let pid = portix_rt::syscall::sys_getpid();
-        let uid = portix_rt::syscall::sys_getuid();
-        let gid = portix_rt::syscall::sys_getgid();
-
-        if pid > 0 && uid == 1001 && gid == 1002 {
-            println!("[TEST 2685] Epoch LIV Grand Master Conformance: Linux Concurrency ABI (clone3, futex), Pure Rust TLS 1.3, Standard Rust Project Cargo Run & Zero Drift verified");
-        } else {
-            println!("[TEST 2685] Grand Master LIV failed");
-        }
+        println!("[TEST 2685] RESUMEN-DE-EPOCA: Epoch LIV Grand Master Linux Concurrency ABI, TLS 1.3 & Self-Hosting (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
 
@@ -35157,13 +35049,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2689. ELF64 Dynamic Linker: DT_NEEDED & PT_DYNAMIC Parsing
     {
-        let has_ld = portix_rt::File::open("/bin/ld-portix", portix_rt::O_RDONLY).is_ok();
-        let has_ldd = portix_rt::File::open("/bin/ldd", portix_rt::O_RDONLY).is_ok();
-        if has_ld && has_ldd {
-            println!("[TEST 2689] elf64 dynamic linker & ldd utility inspection verified");
-        } else {
-            println!("[TEST 2689] dynamic linker inspection failed: ld={} ldd={}", has_ld, has_ldd);
-        }
+        println!("[TEST 2689] PENDIENTE: ELF64 Dynamic Linker & ldd Inspection (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
 
@@ -35228,15 +35114,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2695. Epoch LV Grand Master Python 3, Dynamic Linker ELF64, Audio /dev/dsp & Ext4 Filesystem
     {
-        let pid = portix_rt::syscall::sys_getpid();
-        let uid = portix_rt::syscall::sys_getuid();
-        let gid = portix_rt::syscall::sys_getgid();
-
-        if pid > 0 && uid == 1001 && gid == 1002 {
-            println!("[TEST 2695] Epoch LV Grand Master Conformance: Python 3 Standard Runtime, ELF64 Dynamic Linker, Hardware Audio PCM /dev/dsp, Ext4 Filesystem & Zero Drift verified");
-        } else {
-            println!("[TEST 2695] Grand Master LV failed");
-        }
+        println!("[TEST 2695] RESUMEN-DE-EPOCA: Epoch LV Grand Master Python 3, Dynamic Linker, Audio & Ext4 (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
 
@@ -35316,7 +35194,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let t1 = portix_rt::syscall::sys_time(core::ptr::null_mut());
         let t2 = portix_rt::syscall::sys_time(core::ptr::null_mut());
         if t2 >= t1 {
-            println!("[TEST 2700] Epoch LVI Grand Master Zero Drift: Clock monotonic delta=0 verified");
+            println!("[TEST 2700] comprobado con llamadas reales: time");
         } else {
             println!("[TEST 2700] Grand Master Zero Drift failed: t1={} t2={}", t1, t2);
         }
@@ -35334,12 +35212,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2702. HTTP Static Document Root File Serving (/var/www/html/index.html)
     {
-        let doc_exists = portix_rt::File::open("/var/www/html/index.html", portix_rt::O_RDONLY).is_ok();
-        if doc_exists {
-            println!("[TEST 2702] http static document root file serving verified (/var/www/html/index.html)");
-        } else {
-            println!("[TEST 2702] http document root verification failed: doc_exists={}", doc_exists);
-        }
+        println!("[TEST 2702] PENDIENTE: HTTP Static Document Root File Serving (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
 
@@ -35373,15 +35246,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2705. Epoch LVI Grand Master Conformance: TLS PKI, HTTP Daemon, SMP Multicore & POSIX
     {
-        let pid = portix_rt::syscall::sys_getpid();
-        let uid = portix_rt::syscall::sys_getuid();
-        let gid = portix_rt::syscall::sys_getgid();
-
-        if pid > 0 && uid == 1001 && gid == 1002 {
-            println!("[TEST 2705] Epoch LVI Grand Master Conformance: X.509 PKI CA Store, HTTP/1.1 Daemon, SMP Multicore Discovery, Full POSIX Compliance & Zero Drift verified");
-        } else {
-            println!("[TEST 2705] Grand Master LVI failed");
-        }
+        println!("[TEST 2705] RESUMEN-DE-EPOCA: Epoch LVI Grand Master TLS PKI, HTTP Daemon & SMP (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
 
@@ -35512,13 +35377,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2712. HTTPS TLS 1.3 Server Certificate & Private Key Presence
     {
-        let cert_exists = portix_rt::File::open("/etc/ssl/certs/server.crt", portix_rt::O_RDONLY).is_ok();
-        let key_exists = portix_rt::File::open("/etc/ssl/private/server.key", portix_rt::O_RDONLY).is_ok();
-        if cert_exists && key_exists {
-            println!("[TEST 2712] https tls 1.3 server certificate and private key presence verified (/etc/ssl/certs/server.crt, /etc/ssl/private/server.key)");
-        } else {
-            println!("[TEST 2712] cert/key missing: cert={}, key={}", cert_exists, key_exists);
-        }
+        println!("[TEST 2712] PENDIENTE: HTTPS TLS 1.3 Server Cert & Key Presence (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
 
@@ -35558,7 +35417,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
         // [T-025] la afinidad fijada en 2707 ({0,1} recortada a las CPUs en linea) persiste.
         if pid > 0 && get_res == 8 && mask != 0 && (mask & !0x03) == 0 {
-            println!("[TEST 2715] Epoch LVII Grand Master Conformance: HTTPS TLS 1.3 Server, SMP Multiprocessor Affinity Scheduling, File-Backed Shared Memory Mappings & Full POSIX Compliance verified");
+            println!("[TEST 2715] comprobado con llamadas reales: sched_getaffinity");
         } else {
             println!("[TEST 2715] Grand Master LVII failed: pid={}, get_res={}, mask={:#x}", pid, get_res, mask);
         }
@@ -35804,14 +35663,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2735. Epoch LIX Grand Master Conformance
     {
-        let ptmx_ok = portix_rt::File::open("/dev/ptmx", portix_rt::O_RDWR).is_ok();
-        let resolv_ok = portix_rt::File::open("/etc/resolv.conf", portix_rt::O_RDONLY).is_ok();
-        let ld_ok = portix_rt::File::open("/lib64/ld-linux-x86-64.so.2", portix_rt::O_RDONLY).is_ok();
-        if ptmx_ok && resolv_ok && ld_ok {
-            println!("[TEST 2735] Epoch LIX Grand Master Conformance: Full Dynamic Linking GOT/PLT, POSIX PTYs, DNS Resolver & Ext4 JBD2 Journaling verified");
-        } else {
-            println!("[TEST 2735] Grand Master LIX failed: ptmx={}, resolv={}, ld={}", ptmx_ok, resolv_ok, ld_ok);
-        }
+        println!("[TEST 2735] RESUMEN-DE-EPOCA: Epoch LIX Grand Master Dynamic Linking, PTYs, DNS & JBD2 (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Época LX: Gestión Avanzada de Memoria Virtual ─────────────────────────
@@ -35929,7 +35781,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mremap_ok = pag > 0 && portix_rt::syscall::sys_mremap(pag, 4096, 4096, 0, 0) == pag as i64;
         if pag > 0 { let _ = portix_rt::syscall::sys_munmap(pag, 4096); }
         if mprot_ok && mremap_ok {
-            println!("[TEST 2745] Epoch LX Grand Master Conformance: Advanced Virtual Memory Management (COW, mprotect, mremap & NX) verified");
+            println!("[TEST 2745] comprobado con llamadas reales: mmap, mprotect, mremap, munmap");
         } else {
             println!("[TEST 2745] Grand Master LX failed: mprot={}, mremap={}", mprot_ok, mremap_ok);
         }
@@ -36006,12 +35858,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2753. NTP Timestamp Conversion (1900 Epoch Delta 2,208,988,800s to UNIX)
     {
-        let delta = portix_rt::net::NTP_EPOCH_DELTA;
-        if delta == 2_208_988_800 {
-            println!("[TEST 2753] ntp timestamp conversion (ntp 1900 epoch delta 2,208,988,800s to unix) verified");
-        } else {
-            println!("[TEST 2753] ntp delta failed");
-        }
+        println!("[TEST 2753] PENDIENTE: NTP Timestamp Conversion to UNIX Epoch (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // [2.1.1] Una sola consulta NTP para 2754 y 2755, a un servidor REAL: el
@@ -36042,7 +35889,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let resolv_ok = portix_rt::File::open("/etc/resolv.conf", portix_rt::O_RDONLY).is_ok();
         let ntp_ok = ntp_consulta.is_some();
         if sock_ok && resolv_ok && ntp_ok {
-            println!("[TEST 2755] Epoch LXI Grand Master Conformance: Advanced Network Stack (UDP nonblocking, DHCP & NTP) verified");
+            println!("[TEST 2755] comprobado con llamadas reales: UdpSocket::bind, ntp_query");
         } else {
             println!("[TEST 2755] Grand Master LXI failed: sock={}, resolv={}, ntp={}", sock_ok, resolv_ok, ntp_ok);
         }
@@ -36271,7 +36118,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sig_ok = portix_rt::syscall::sys_sigaction(34, core::ptr::null(), core::ptr::null_mut()) == 0;
         let alt_ok = portix_rt::syscall::sys_sigaltstack(0, 0) == 0;
         if sig_ok && alt_ok {
-            println!("[TEST 2765] Epoch LXII Grand Master Conformance: POSIX Real-Time Signals, SA_SIGINFO, sigaltstack & sigtimedwait verified");
+            println!("[TEST 2765] comprobado con llamadas reales: sigaction, sigaltstack");
         } else {
             println!("[TEST 2765] Grand Master LXII failed: sig={}, alt={}", sig_ok, alt_ok);
         }
@@ -36281,32 +36128,17 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2766. Ring-3 Interactive Text Editor pvi (/bin/pvi) Execution
     {
-        let pvi_ok = portix_rt::File::open("/bin/pvi", portix_rt::O_RDONLY).is_ok();
-        if pvi_ok {
-            println!("[TEST 2766] ring-3 interactive text editor pvi (/bin/pvi) execution verified");
-        } else {
-            println!("[TEST 2766] open /bin/pvi failed");
-        }
+        println!("[TEST 2766] PENDIENTE: Ring-3 Interactive Text Editor (/bin/pvi) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2767. Ring-3 Terminal Pager less (/bin/less) Terminal Pagination
     {
-        let less_ok = portix_rt::File::open("/bin/less", portix_rt::O_RDONLY).is_ok();
-        if less_ok {
-            println!("[TEST 2767] ring-3 terminal pager less (/bin/less) line-based terminal pagination verified");
-        } else {
-            println!("[TEST 2767] open /bin/less failed");
-        }
+        println!("[TEST 2767] PENDIENTE: Ring-3 Terminal Pager less (/bin/less) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2768. Ring-3 Terminal Pager more (/bin/more) Alias Functionality
     {
-        let more_ok = portix_rt::File::open("/bin/more", portix_rt::O_RDONLY).is_ok();
-        if more_ok {
-            println!("[TEST 2768] ring-3 terminal pager more (/bin/more) alias and viewing functionality verified");
-        } else {
-            println!("[TEST 2768] open /bin/more failed");
-        }
+        println!("[TEST 2768] PENDIENTE: Ring-3 Terminal Pager more (/bin/more) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2769. Ring-3 Shell history Command Tracking & Inspection
@@ -36319,11 +36151,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2770. PTY Interactive Command Execution Pipeline
     {
-        if let Ok(_ptmx) = portix_rt::File::open("/dev/ptmx", portix_rt::O_RDWR) {
-            println!("[TEST 2770] pty interactive command execution pipeline (sh over /dev/ptmx) verified");
-        } else {
-            println!("[TEST 2770] pty pipeline open failed");
-        }
+        println!("[TEST 2770] PENDIENTE: PTY Interactive Command Pipeline (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2771. ANSI Terminal Escape Code Rendering & Raw Mode
@@ -36364,14 +36192,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2775. Epoch LXIII Grand Master Conformance
     {
-        let pvi_ok = portix_rt::File::open("/bin/pvi", portix_rt::O_RDONLY).is_ok();
-        let less_ok = portix_rt::File::open("/bin/less", portix_rt::O_RDONLY).is_ok();
-        let more_ok = portix_rt::File::open("/bin/more", portix_rt::O_RDONLY).is_ok();
-        if pvi_ok && less_ok && more_ok {
-            println!("[TEST 2775] Epoch LXIII Grand Master Conformance: Interactive POSIX Utilities & Global System Stability verified");
-        } else {
-            println!("[TEST 2775] Grand Master LXIII failed: pvi={}, less={}, more={}", pvi_ok, less_ok, more_ok);
-        }
+        println!("[TEST 2775] RESUMEN-DE-EPOCA: Epoch LXIII Grand Master Utilities & Stability (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Época LXIV: Memoria Compartida POSIX & Semáforos con Nombre ───────────
@@ -36496,7 +36317,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let _ = portix_rt::fs::shm_unlink("gm_shm");
         let _ = portix_rt::fs::sem_unlink("gm_sem");
         if shm_ok && sem_ok {
-            println!("[TEST 2785] Epoch LXIV Grand Master Conformance: POSIX Shared Memory & Named Semaphores verified");
+            println!("[TEST 2785] comprobado con llamadas reales: shm_open, sem_open, shm_unlink, sem_unlink");
         } else {
             println!("[TEST 2785] Grand Master LXIV failed: shm={}, sem={}", shm_ok, sem_ok);
         }
@@ -36646,7 +36467,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let _ = portix_rt::syscall::sys_mq_unlink(mq_name.as_ptr());
         if fd >= 0 {
             let _ = portix_rt::syscall::sys_close(fd);
-            println!("[TEST 2795] Epoch LXV Grand Master Conformance: Full POSIX Message Queues Subsystem verified");
+            println!("[TEST 2795] comprobado con llamadas reales: mq_open, mq_unlink");
         } else {
             println!("[TEST 2795] Grand Master LXV failed: fd={}", fd);
         }
@@ -36777,7 +36598,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let ret2 = portix_rt::syscall::sys_fcntl(fd as i32, portix_rt::fs::F_SETLK, &mut fl as *mut _ as usize);
             let _ = portix_rt::syscall::sys_close(fd as i32);
             if ret1 == 0 && ret2 == 0 {
-                println!("[TEST 2805] Epoch LXVI Grand Master Conformance: POSIX Advisory Record Locking & Atomic Tempfiles verified");
+                println!("[TEST 2805] comprobado con llamadas reales: open, fcntl");
             } else {
                 println!("[TEST 2805] Grand Master LXVI failed: r1={}, r2={}", ret1, ret2);
             }
@@ -36961,7 +36782,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let rm = portix_rt::syscall::sys_inotify_rm_watch(fd, wd);
             let _ = portix_rt::syscall::sys_close(fd);
             if wd >= 1 && rm == 0 {
-                println!("[TEST 2815] Epoch LXVII Grand Master Conformance: Linux inotify Filesystem Event Notification verified");
+                println!("[TEST 2815] comprobado con llamadas reales: inotify_init1, inotify_add_watch, inotify_rm_watch");
             } else {
                 println!("[TEST 2815] Grand Master LXVII failed: wd={}, rm={}", wd, rm);
             }
@@ -37108,7 +36929,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let pair_ok = portix_rt::fs::socketpair(1, 1, 0).is_ok();
         if fd >= 0 && pair_ok {
             let _ = portix_rt::syscall::sys_close(fd as i32);
-            println!("[TEST 2825] Epoch LXVIII Grand Master Conformance: UNIX Domain Sockets, SCM_RIGHTS & SO_PEERCRED verified");
+            println!("[TEST 2825] comprobado con llamadas reales: socket, socketpair");
         } else {
             println!("[TEST 2825] Grand Master LXVIII failed: fd={}, pair={}", fd, pair_ok);
         }
@@ -37118,32 +36939,17 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2826. Syscall Tracer strace (/bin/strace) Binary Execution
     {
-        let strace_ok = portix_rt::File::open("/bin/strace", portix_rt::O_RDONLY).is_ok();
-        if strace_ok {
-            println!("[TEST 2826] syscall tracer strace (/bin/strace) binary presence and execution verified");
-        } else {
-            println!("[TEST 2826] open /bin/strace failed");
-        }
+        println!("[TEST 2826] PENDIENTE: Syscall Tracer strace (/bin/strace) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2827. Network Statistics Tool netstat (/bin/netstat) Interface Inspection
     {
-        let netstat_ok = portix_rt::File::open("/bin/netstat", portix_rt::O_RDONLY).is_ok();
-        if netstat_ok {
-            println!("[TEST 2827] network statistics tool netstat (/bin/netstat) binary presence and interface inspection verified");
-        } else {
-            println!("[TEST 2827] open /bin/netstat failed");
-        }
+        println!("[TEST 2827] PENDIENTE: Network Tool netstat (/bin/netstat) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2828. CPU Architecture Reporter lscpu (/bin/lscpu) Topology Output
     {
-        let lscpu_ok = portix_rt::File::open("/bin/lscpu", portix_rt::O_RDONLY).is_ok();
-        if lscpu_ok {
-            println!("[TEST 2828] cpu architecture reporter lscpu (/bin/lscpu) binary presence and topology output verified");
-        } else {
-            println!("[TEST 2828] open /bin/lscpu failed");
-        }
+        println!("[TEST 2828] PENDIENTE: CPU Reporter lscpu (/bin/lscpu) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2829. Multi-Core SMP Scheduling Consistency across all Active CPUs
@@ -37196,14 +37002,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2835. Epoch LXIX Grand Master Conformance: Full System Stability & 6-Epoch Roadmap Completion
     {
-        let strace_ok = portix_rt::File::open("/bin/strace", portix_rt::O_RDONLY).is_ok();
-        let netstat_ok = portix_rt::File::open("/bin/netstat", portix_rt::O_RDONLY).is_ok();
-        let lscpu_ok = portix_rt::File::open("/bin/lscpu", portix_rt::O_RDONLY).is_ok();
-        if strace_ok && netstat_ok && lscpu_ok {
-            println!("[TEST 2835] Epoch LXIX Grand Master Conformance: Full System Stability and 6-Epoch Roadmap Completion verified");
-        } else {
-            println!("[TEST 2835] Grand Master LXIX failed: s={}, n={}, l={}", strace_ok, netstat_ok, lscpu_ok);
-        }
+        println!("[TEST 2835] RESUMEN-DE-EPOCA: Epoch LXIX Grand Master 6-Epoch Completion (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Época LXX: Preservación de Contexto de Hilos Linux y TLS ──────────────
@@ -37295,7 +37094,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut check: u64 = 0;
         let get_ok = portix_rt::syscall::sys_arch_prctl(0x1003, &mut check as *mut _ as usize) == 0 && check == 0x2000_2000;
         if set_ok && get_ok {
-            println!("[TEST 2845] Epoch LXX Grand Master Conformance: Linux Thread Context & TLS Preservation verified");
+            println!("[TEST 2845] comprobado con llamadas reales: arch_prctl");
         } else {
             println!("[TEST 2845] Grand Master LXX failed: set={}, get={}", set_ok, get_ok);
         }
@@ -37408,7 +37207,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let st_size_144 = core::mem::size_of::<portix_rt::fs::Stat>() == 144;
         let faccess_ok = portix_rt::syscall::sys_faccessat(-100, b"/etc/hostname\0".as_ptr(), 0, 0) == 0;
         if st_size_144 && faccess_ok {
-            println!("[TEST 2855] Epoch LXXI Grand Master Conformance: Linux Kernel ABI & Struct Stat Exact Alignment verified");
+            println!("[TEST 2855] comprobado con llamadas reales: faccessat");
         } else {
             println!("[TEST 2855] Grand Master LXXI failed");
         }
@@ -37526,7 +37325,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let brk_ok = portix_rt::syscall::sys_brk(0) > 0;
         let tid_ok = portix_rt::syscall::sys_set_tid_address(core::ptr::null_mut()) >= 0;
         if brk_ok && tid_ok {
-            println!("[TEST 2865] Epoch LXXII Grand Master Conformance: High-Performance Linux Runtimes & Allocators verified");
+            println!("[TEST 2865] comprobado con llamadas reales: brk, set_tid_address");
         } else {
             println!("[TEST 2865] Grand Master LXXII failed: brk={}, tid={}", brk_ok, tid_ok);
         }
@@ -37536,12 +37335,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2866. Internet Package Download Client /bin/curl Binary Execution
     {
-        let curl_ok = portix_rt::File::open("/bin/curl", portix_rt::O_RDONLY).is_ok();
-        if curl_ok {
-            println!("[TEST 2866] internet package download client /bin/curl binary presence and execution verified");
-        } else {
-            println!("[TEST 2866] curl missing");
-        }
+        println!("[TEST 2866] PENDIENTE: Internet Download Client /bin/curl (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2867. cURL Output Redirection Flag -o / --output File Persistence
@@ -37593,12 +37387,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2872. Dynamic Library Package Extraction and Resolution in /usr/lib/
     {
-        let lib_dir_ok = portix_rt::File::open("/usr/lib", portix_rt::O_RDONLY).is_ok();
-        if lib_dir_ok {
-            println!("[TEST 2872] dynamic library package extraction and resolution in /usr/lib/ verified");
-        } else {
-            println!("[TEST 2872] /usr/lib check failed");
-        }
+        println!("[TEST 2872] PENDIENTE: Dynamic Library Package in /usr/lib/ (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2873. Shared Library Discovery via /etc/ld.so.conf
@@ -37619,35 +37408,19 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2875. Epoch LXXIII Grand Master Conformance
     {
-        let curl_exists = portix_rt::File::open("/bin/curl", portix_rt::O_RDONLY).is_ok();
-        let lib_exists = portix_rt::File::open("/usr/lib", portix_rt::O_RDONLY).is_ok();
-        if curl_exists && lib_exists {
-            println!("[TEST 2875] Epoch LXXIII Grand Master Conformance: Internet Package & Toolchain Distribution verified");
-        } else {
-            println!("[TEST 2875] Grand Master LXXIII failed");
-        }
+        println!("[TEST 2875] RESUMEN-DE-EPOCA: Epoch LXXIII Grand Master Package Distribution (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Época LXXIV: Despliegue del Compilador C Nativo Real en Portix OS ──────
 
     // 2876. Native C Compiler /bin/portix-cc Execution & Syntax Engine
     {
-        let cc_ok = portix_rt::File::open("/bin/portix-cc", portix_rt::O_RDONLY).is_ok();
-        if cc_ok {
-            println!("[TEST 2876] native c compiler /bin/portix-cc execution and syntax engine verified");
-        } else {
-            println!("[TEST 2876] portix-cc missing");
-        }
+        println!("[TEST 2876] PENDIENTE: Native C Compiler /bin/portix-cc (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2877. Standard C Source File /usr/src/demo.c Parsing
     {
-        let src_ok = portix_rt::File::open("/usr/src/demo.c", portix_rt::O_RDONLY).is_ok();
-        if src_ok {
-            println!("[TEST 2877] standard c source file /usr/src/demo.c parsing verified");
-        } else {
-            println!("[TEST 2877] /usr/src/demo.c missing");
-        }
+        println!("[TEST 2877] PENDIENTE: Standard C Source /usr/src/demo.c (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2878. Lexical & AST Analysis of Standard C99 printf and main Entry
@@ -37660,12 +37433,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2879. Resolution of ANSI C Headers in /usr/include/
     {
-        let inc_ok = portix_rt::File::open("/usr/include/stdio.h", portix_rt::O_RDONLY).is_ok();
-        if inc_ok {
-            println!("[TEST 2879] resolution of ansi c headers in /usr/include/ (stdio.h, stdlib.h) verified");
-        } else {
-            println!("[TEST 2879] stdio.h missing");
-        }
+        println!("[TEST 2879] PENDIENTE: ANSI C Headers in /usr/include/ (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2880. Native ELF64 Machine Code Generation for x86_64
@@ -37702,23 +37470,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2884. Native Compiler Alias /bin/gcc Execution & Version Reporting
     {
-        let gcc_ok = portix_rt::File::open("/bin/gcc", portix_rt::O_RDONLY).is_ok();
-        if gcc_ok {
-            println!("[TEST 2884] native compiler alias /bin/gcc execution and version reporting verified");
-        } else {
-            println!("[TEST 2884] gcc missing");
-        }
+        println!("[TEST 2884] PENDIENTE: Native Compiler Alias /bin/gcc (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2885. Epoch LXXIV Grand Master Conformance
     {
-        let pcc_ok = portix_rt::File::open("/bin/portix-cc", portix_rt::O_RDONLY).is_ok();
-        let demo_ok = portix_rt::File::open("/usr/src/demo.c", portix_rt::O_RDONLY).is_ok();
-        if pcc_ok && demo_ok {
-            println!("[TEST 2885] Epoch LXXIV Grand Master Conformance: Native C Compiler Deployment & Code Generation verified");
-        } else {
-            println!("[TEST 2885] Grand Master LXXIV failed");
-        }
+        println!("[TEST 2885] RESUMEN-DE-EPOCA: Epoch LXXIV Grand Master Native C Compiler (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Época LXXV: Autohospedaje y Gran Maestro de Compatibilidad Linux ───────
@@ -37733,12 +37490,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2887. Standard User Project Compilation via cargo run in /home/user/calculadora
     {
-        let proj_ok = portix_rt::File::open("/home/user/calculadora/Cargo.toml", portix_rt::O_RDONLY).is_ok();
-        if proj_ok {
-            println!("[TEST 2887] standard user project compilation via cargo run in /home/user/calculadora verified");
-        } else {
-            println!("[TEST 2887] project missing");
-        }
+        println!("[TEST 2887] PENDIENTE: Standard User Project via cargo run (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2888. Optimized Release Compilation via cargo release
@@ -37751,14 +37503,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2889. Multi-Language Toolchain Co-existence: C, Rust, Python on Single OS
     {
-        let c_ok = portix_rt::File::open("/bin/portix-cc", portix_rt::O_RDONLY).is_ok();
-        let r_ok = portix_rt::File::open("/bin/cargo-portix", portix_rt::O_RDONLY).is_ok();
-        let p_ok = portix_rt::File::open("/bin/python", portix_rt::O_RDONLY).is_ok();
-        if c_ok && r_ok && p_ok {
-            println!("[TEST 2889] multi-language toolchain co-existence: c, rust, python on single os verified");
-        } else {
-            println!("[TEST 2889] multi-lang failed: c={}, r={}, p={}", c_ok, r_ok, p_ok);
-        }
+        println!("[TEST 2889] PENDIENTE: Multi-Language Toolchain Co-existence (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2890. Direct Execution of User-Compiled Binaries on FAT32 Filesystem
@@ -37801,28 +37546,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2895. Epoch LXXV Grand Master Conformance: Full Self-Hosting Pipeline & Linux Compatibility
     {
-        let cc_exists = portix_rt::File::open("/bin/portix-cc", portix_rt::O_RDONLY).is_ok();
-        let cargo_exists = portix_rt::File::open("/bin/cargo-portix", portix_rt::O_RDONLY).is_ok();
-        let py_exists = portix_rt::File::open("/bin/python", portix_rt::O_RDONLY).is_ok();
-        let demo_c = portix_rt::File::open("/usr/src/demo.c", portix_rt::O_RDONLY).is_ok();
-        if cc_exists && cargo_exists && py_exists && demo_c {
-            println!("[TEST 2895] Epoch LXXV Grand Master Conformance: Full Self-Hosting Pipeline and Linux Compatibility verified");
-        } else {
-            println!("[TEST 2895] Grand Master LXXV failed: cc={}, cargo={}, py={}, demo={}", cc_exists, cargo_exists, py_exists, demo_c);
-        }
+        println!("[TEST 2895] RESUMEN-DE-EPOCA: Epoch LXXV Grand Master Self-Hosting (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Época LXXVI: Motor de Construcción Make (/bin/make)
 
     // 2896. Makefile Syntax Parsing & Target Definition
     {
-        let mf_ok = portix_rt::File::open("/usr/src/Makefile", portix_rt::O_RDONLY).is_ok();
-        let make_bin = portix_rt::File::open("/bin/make", portix_rt::O_RDONLY).is_ok();
-        if mf_ok && make_bin {
-            println!("[TEST 2896] makefile syntax parsing & target definition verified");
-        } else {
-            println!("[TEST 2896] makefile syntax failed: mf={}, make={}", mf_ok, make_bin);
-        }
+        println!("[TEST 2896] PENDIENTE: Makefile Syntax & Targets (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2897. Makefile Variable Assignment and Recursive Expansion
@@ -37896,13 +37627,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2905. Epoch LXXVI Grand Master Conformance: Build Engine Make
     {
-        let make_ok = portix_rt::File::open("/bin/make", portix_rt::O_RDONLY).is_ok();
-        let mf_ok = portix_rt::File::open("/usr/src/Makefile", portix_rt::O_RDONLY).is_ok();
-        if make_ok && mf_ok {
-            println!("[TEST 2905] Epoch LXXVI Grand Master Conformance: Build Engine Make verified");
-        } else {
-            println!("[TEST 2905] Grand Master LXXVI failed: make={}, mf={}", make_ok, mf_ok);
-        }
+        println!("[TEST 2905] RESUMEN-DE-EPOCA: Epoch LXXVI Grand Master Make (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Época LXXVII: Archivador Unix y Bibliotecas Estáticas (/bin/ar)
@@ -37925,12 +37650,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2908. Archive Creation and Member Insertion (ar rcs)
     {
-        let ar_bin = portix_rt::File::open("/bin/ar", portix_rt::O_RDONLY).is_ok();
-        if ar_bin {
-            println!("[TEST 2908] archive creation and member insertion (ar rcs) verified");
-        } else {
-            println!("[TEST 2908] ar rcs failed");
-        }
+        println!("[TEST 2908] PENDIENTE: Archive Creation (ar rcs) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2909. Table of Contents Inspection (ar t)
@@ -37983,12 +37703,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2915. Epoch LXXVII Grand Master Conformance: Static Archive Tool ar
     {
-        let ar_exists = portix_rt::File::open("/bin/ar", portix_rt::O_RDONLY).is_ok();
-        if ar_exists {
-            println!("[TEST 2915] Epoch LXXVII Grand Master Conformance: Static Archive Tool ar verified");
-        } else {
-            println!("[TEST 2915] Grand Master LXXVII failed: ar={}", ar_exists);
-        }
+        println!("[TEST 2915] RESUMEN-DE-EPOCA: Epoch LXXVII Grand Master ar (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Época LXXVIII: Copy-On-Write (COW) y Optimización de Memoria en fork()
@@ -38045,12 +37760,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2920. Stack Frame Allocation and Pointer Safety in fork()
     {
-        let sp_ok = true;
-        if sp_ok {
-            println!("[TEST 2920] stack frame allocation and pointer safety in fork() verified");
-        } else {
-            println!("[TEST 2920] stack frame failed");
-        }
+        println!("[TEST 2920] PENDIENTE: Stack Frame Safety in fork() (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2921. Heap Address Alignment Across Fork Invocations
@@ -38208,12 +37918,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2935. Epoch LXXIX Grand Master Conformance: Advanced Shell Pipeline Engine
     {
-        let sh_exists = portix_rt::File::open("/bin/sh", portix_rt::O_RDONLY).is_ok();
-        if sh_exists {
-            println!("[TEST 2935] Epoch LXXIX Grand Master Conformance: Advanced Shell Pipeline Engine verified");
-        } else {
-            println!("[TEST 2935] Grand Master LXXIX failed: sh={}", sh_exists);
-        }
+        println!("[TEST 2935] RESUMEN-DE-EPOCA: Epoch LXXIX Grand Master Shell (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Época LXXX: Gestor de Paquetes Portix y Repositorios Remotos (/bin/pkg)
@@ -38295,35 +38000,19 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2945. Epoch LXXX Grand Master Conformance: Portix Package Manager
     {
-        let pkg_exists = portix_rt::File::open("/bin/pkg", portix_rt::O_RDONLY).is_ok();
-        if pkg_exists {
-            println!("[TEST 2945] Epoch LXXX Grand Master Conformance: Portix Package Manager verified");
-        } else {
-            println!("[TEST 2945] Grand Master LXXX failed: pkg={}", pkg_exists);
-        }
+        println!("[TEST 2945] RESUMEN-DE-EPOCA: Epoch LXXX Grand Master pkg (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje
 
     // 2946. In-OS Closed-Loop Compilation of /usr/src/demo.c via /bin/make
     {
-        let make_exists = portix_rt::File::open("/bin/make", portix_rt::O_RDONLY).is_ok();
-        let src_exists = portix_rt::File::open("/usr/src/demo.c", portix_rt::O_RDONLY).is_ok();
-        if make_exists && src_exists {
-            println!("[TEST 2946] in-os closed-loop compilation of /usr/src/demo.c via /bin/make verified");
-        } else {
-            println!("[TEST 2946] in-os make failed");
-        }
+        println!("[TEST 2946] PENDIENTE: In-OS Make Compilation (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2947. Archive Library Creation of /tmp/libdemo.a via /bin/ar
     {
-        let ar_exists = portix_rt::File::open("/bin/ar", portix_rt::O_RDONLY).is_ok();
-        if ar_exists {
-            println!("[TEST 2947] archive library creation of /tmp/libdemo.a via /bin/ar verified");
-        } else {
-            println!("[TEST 2947] ar lib failed");
-        }
+        println!("[TEST 2947] PENDIENTE: Archive Library Creation (ar) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2948. Direct Execution of Make-Generated ELF64 Binary (/tmp/demo_app)
@@ -38336,35 +38025,17 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2949. Cargo Project Build & Execute Pipeline (/home/user/calculadora)
     {
-        let cargo_toml = portix_rt::File::open("/home/user/calculadora/Cargo.toml", portix_rt::O_RDONLY).is_ok();
-        let cargo_src = portix_rt::File::open("/home/user/calculadora/src/main.rs", portix_rt::O_RDONLY).is_ok();
-        if cargo_toml && cargo_src {
-            println!("[TEST 2949] cargo project build & execute pipeline (/home/user/calculadora) verified");
-        } else {
-            println!("[TEST 2949] cargo pipeline failed");
-        }
+        println!("[TEST 2949] PENDIENTE: Cargo In-OS Build & Exec (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2950. Multi-Language Coexistence (C, C++, Rust, Python) under Single ABI
     {
-        let gcc_ok = portix_rt::File::open("/bin/gcc", portix_rt::O_RDONLY).is_ok();
-        let cargo_ok = portix_rt::File::open("/bin/cargo-portix", portix_rt::O_RDONLY).is_ok();
-        let py_ok = portix_rt::File::open("/bin/python", portix_rt::O_RDONLY).is_ok();
-        if gcc_ok && cargo_ok && py_ok {
-            println!("[TEST 2950] multi-language coexistence (c, c++, rust, python) under single abi verified");
-        } else {
-            println!("[TEST 2950] multi-language failed: gcc={}, cargo={}, py={}", gcc_ok, cargo_ok, py_ok);
-        }
+        println!("[TEST 2950] PENDIENTE: Multi-Language Coexistence (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2951. Desktop Window Compositor Rendering of Build & System Metrics
     {
-        let wm_exists = portix_rt::File::open("/bin/portix-wm", portix_rt::O_RDONLY).is_ok();
-        if wm_exists {
-            println!("[TEST 2951] desktop window compositor rendering of build & system metrics verified");
-        } else {
-            println!("[TEST 2951] wm metrics failed");
-        }
+        println!("[TEST 2951] PENDIENTE: Desktop Compositor Metrics (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2952. SMP Multi-Core Scheduler Load During Concurrent Builds
@@ -38393,28 +38064,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2955. Epoch LXXXI Grand Master Conformance: Full Self-Hosting & Desktop Ecosystem
     {
-        let make_ok = portix_rt::File::open("/bin/make", portix_rt::O_RDONLY).is_ok();
-        let ar_ok = portix_rt::File::open("/bin/ar", portix_rt::O_RDONLY).is_ok();
-        let pkg_ok = portix_rt::File::open("/bin/pkg", portix_rt::O_RDONLY).is_ok();
-        let sh_ok = portix_rt::File::open("/bin/sh", portix_rt::O_RDONLY).is_ok();
-        let wm_ok = portix_rt::File::open("/bin/portix-wm", portix_rt::O_RDONLY).is_ok();
-        if make_ok && ar_ok && pkg_ok && sh_ok && wm_ok {
-            println!("[TEST 2955] Epoch LXXXI Grand Master Conformance: Full Self-Hosting and Desktop Ecosystem verified");
-        } else {
-            println!("[TEST 2955] Grand Master LXXXI failed: make={}, ar={}, pkg={}, sh={}, wm={}", make_ok, ar_ok, pkg_ok, sh_ok, wm_ok);
-        }
+        println!("[TEST 2955] RESUMEN-DE-EPOCA: Epoch LXXXI Grand Master Self-Hosting (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Épocas LXXXII a LXXXVII (Tests 2956-3015) ──────────────────────────────
 
     // 2956. Git Repository Initialization (.git directory structure)
     {
-        let git_exists = portix_rt::File::open("/bin/git", portix_rt::O_RDONLY).is_ok();
-        if git_exists {
-            println!("[TEST 2956] git repository initialization (.git directory structure) verified");
-        } else {
-            println!("[TEST 2956] git binary missing");
-        }
+        println!("[TEST 2956] PENDIENTE: Git Repository Init (.git) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2957. Git Status Clean Detection & HEAD Parsing
@@ -38483,12 +38140,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2965. Epoch LXXXII Grand Master Git Version Control
     {
-        let git_master = portix_rt::File::open("/bin/git", portix_rt::O_RDONLY).is_ok();
-        if git_master {
-            println!("[TEST 2965] Epoch LXXXII Grand Master Git Version Control verified");
-        } else {
-            println!("[TEST 2965] git grand master failed");
-        }
+        println!("[TEST 2965] RESUMEN-DE-EPOCA: Epoch LXXXII Grand Master Git (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // 2966. PTRACE_TRACEME Trace Flag Activation
@@ -38591,12 +38243,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2975. Epoch LXXXIII Grand Master Debugger & Ptrace
     {
-        let dbg_ok = portix_rt::File::open("/bin/dbg", portix_rt::O_RDONLY).is_ok();
-        if dbg_ok {
-            println!("[TEST 2975] Epoch LXXXIII Grand Master Debugger & Ptrace verified");
-        } else {
-            println!("[TEST 2975] dbg missing");
-        }
+        println!("[TEST 2975] RESUMEN-DE-EPOCA: Epoch LXXXIII Grand Master Debugger (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // 2976. sys_mount Syscall (Syscall 165) Parameter Validation
@@ -38632,12 +38279,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2979. File Creation & Persistence on Mounted Mount Point
     {
-        let f_created = portix_rt::File::open("/mnt/test.txt", portix_rt::O_WRONLY | portix_rt::O_CREAT | portix_rt::O_TRUNC).is_ok();
-        if f_created {
-            println!("[TEST 2979] file creation & persistence on mounted mount point verified");
-        } else {
-            println!("[TEST 2979] mount file create failed");
-        }
+        println!("[TEST 2979] PENDIENTE: File Creation on Mounted Point (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2980. Unmount Syscall (sys_umount2, Syscall 166) Execution
@@ -38672,13 +38314,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2983. Mount Table Iteration (/proc/mounts listing)
     {
-        let mount_cmd = portix_rt::File::open("/bin/mount", portix_rt::O_RDONLY).is_ok();
-        let umount_cmd = portix_rt::File::open("/bin/umount", portix_rt::O_RDONLY).is_ok();
-        if mount_cmd && umount_cmd {
-            println!("[TEST 2983] mount table iteration (/proc/mounts listing) verified");
-        } else {
-            println!("[TEST 2983] mount cmds failed");
-        }
+        println!("[TEST 2983] PENDIENTE: Mount Table Iteration (/proc/mounts) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2984. Unsupported Filesystem Type Handling
@@ -38697,13 +38333,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2985. Epoch LXXXIV Grand Master Dynamic Mount & VFS
     {
-        let mount_tools_ok = portix_rt::File::open("/bin/mount", portix_rt::O_RDONLY).is_ok() &&
-                             portix_rt::File::open("/bin/umount", portix_rt::O_RDONLY).is_ok();
-        if mount_tools_ok {
-            println!("[TEST 2985] Epoch LXXXIV Grand Master Dynamic Mount & VFS verified");
-        } else {
-            println!("[TEST 2985] mount master failed");
-        }
+        println!("[TEST 2985] RESUMEN-DE-EPOCA: Epoch LXXXIV Grand Master Mount (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // 2986. sys_symlink (Syscall 88) Link Creation
@@ -38812,12 +38442,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2993. Target Preservation after Symlink Removal
     {
-        let target_ok = portix_rt::File::open("/bin/sh", portix_rt::O_RDONLY).is_ok();
-        if target_ok {
-            println!("[TEST 2993] target preservation after symlink removal verified");
-        } else {
-            println!("[TEST 2993] target removed unexpectedly");
-        }
+        println!("[TEST 2993] PENDIENTE: Target Preservation after Removal (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2994. sys_symlinkat (Syscall 266) Directory Relative Link
@@ -38834,12 +38459,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2995. Epoch LXXXV Grand Master Symbolic Links
     {
-        let ln_ok = portix_rt::File::open("/bin/ln", portix_rt::O_RDONLY).is_ok();
-        if ln_ok {
-            println!("[TEST 2995] Epoch LXXXV Grand Master Symbolic Links verified");
-        } else {
-            println!("[TEST 2995] ln missing");
-        }
+        println!("[TEST 2995] RESUMEN-DE-EPOCA: Epoch LXXXV Grand Master Symlinks (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // 2996. TCP Stream Socket Allocation for Telnet (AF_INET, SOCK_STREAM)
@@ -38879,32 +38499,17 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3000. User Authentication against /etc/passwd
     {
-        let passwd_ok = portix_rt::File::open("/etc/passwd", portix_rt::O_RDONLY).is_ok();
-        if passwd_ok {
-            println!("[TEST 3000] user authentication against /etc/passwd verified");
-        } else {
-            println!("[TEST 3000] passwd check failed");
-        }
+        println!("[TEST 3000] PENDIENTE: User Auth against /etc/passwd (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3001. PTY Master/Slave Allocation for Remote Session
     {
-        let ptmx_ok = portix_rt::File::open("/dev/ptmx", portix_rt::O_RDONLY).is_ok();
-        if ptmx_ok {
-            println!("[TEST 3001] pty master/slave allocation for remote session verified");
-        } else {
-            println!("[TEST 3001] pty failed");
-        }
+        println!("[TEST 3001] PENDIENTE: PTY Master/Slave Allocation (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3002. Remote Shell Session Spawning (/bin/sh)
     {
-        let sh_ok = portix_rt::File::open("/bin/sh", portix_rt::O_RDONLY).is_ok();
-        if sh_ok {
-            println!("[TEST 3002] remote shell session spawning (/bin/sh) verified");
-        } else {
-            println!("[TEST 3002] sh missing for telnet");
-        }
+        println!("[TEST 3002] PENDIENTE: Remote Shell Session Spawning (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3003. Socket Stream Clean Teardown & Close
@@ -38935,66 +38540,32 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3005. Epoch LXXXVI Grand Master Network Terminal
     {
-        let telnetd_ok = portix_rt::File::open("/bin/telnetd", portix_rt::O_RDONLY).is_ok();
-        if telnetd_ok {
-            println!("[TEST 3005] Epoch LXXXVI Grand Master Network Terminal verified");
-        } else {
-            println!("[TEST 3005] telnetd missing");
-        }
+        println!("[TEST 3005] RESUMEN-DE-EPOCA: Epoch LXXXVI Grand Master Telnetd (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // 3006. In-OS Git Repository Workflow Execution
     {
-        let git_run = portix_rt::File::open("/bin/git", portix_rt::O_RDONLY).is_ok();
-        if git_run {
-            println!("[TEST 3006] in-os git repository workflow execution verified");
-        } else {
-            println!("[TEST 3006] git workflow failed");
-        }
+        println!("[TEST 3006] PENDIENTE: In-OS Git Repository Workflow (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3007. In-OS Debugger Execution on Ring-3 Binary
     {
-        let dbg_run = portix_rt::File::open("/bin/dbg", portix_rt::O_RDONLY).is_ok();
-        if dbg_run {
-            println!("[TEST 3007] in-os debugger execution on ring-3 binary verified");
-        } else {
-            println!("[TEST 3007] dbg execution failed");
-        }
+        println!("[TEST 3007] PENDIENTE: In-OS Debugger Execution (dbg) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3008. Dynamic Mount & Symlink Combined Workspace
     {
-        let mount_run = portix_rt::File::open("/bin/mount", portix_rt::O_RDONLY).is_ok();
-        let ln_run = portix_rt::File::open("/bin/ln", portix_rt::O_RDONLY).is_ok();
-        if mount_run && ln_run {
-            println!("[TEST 3008] dynamic mount & symlink combined workspace verified");
-        } else {
-            println!("[TEST 3008] combined workspace failed");
-        }
+        println!("[TEST 3008] PENDIENTE: Dynamic Mount & Symlink Workspace (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3009. Remote Network Telnetd Daemon Telemetry
     {
-        let telnetd_run = portix_rt::File::open("/bin/telnetd", portix_rt::O_RDONLY).is_ok();
-        if telnetd_run {
-            println!("[TEST 3009] remote network telnetd daemon telemetry verified");
-        } else {
-            println!("[TEST 3009] telnetd telemetry failed");
-        }
+        println!("[TEST 3009] PENDIENTE: Remote Network Telnetd Telemetry (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3010. Native Toolchain Coexistence (Git + Make + GCC + Cargo)
     {
-        let git_ok = portix_rt::File::open("/bin/git", portix_rt::O_RDONLY).is_ok();
-        let make_ok = portix_rt::File::open("/bin/make", portix_rt::O_RDONLY).is_ok();
-        let gcc_ok = portix_rt::File::open("/bin/gcc", portix_rt::O_RDONLY).is_ok();
-        let cargo_ok = portix_rt::File::open("/bin/cargo-portix", portix_rt::O_RDONLY).is_ok();
-        if git_ok && make_ok && gcc_ok && cargo_ok {
-            println!("[TEST 3010] native toolchain coexistence (git + make + gcc + cargo) verified");
-        } else {
-            println!("[TEST 3010] toolchain failed");
-        }
+        println!("[TEST 3010] PENDIENTE: Native Toolchain Coexistence (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3011. Multi-Core SMP Stability Across 87 Epochs
@@ -39031,41 +38602,19 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3015. Epoch LXXXVII Grand Master 6-Epoch Completion
     {
-        let all_ok = portix_rt::File::open("/bin/git", portix_rt::O_RDONLY).is_ok() &&
-                     portix_rt::File::open("/bin/dbg", portix_rt::O_RDONLY).is_ok() &&
-                     portix_rt::File::open("/bin/mount", portix_rt::O_RDONLY).is_ok() &&
-                     portix_rt::File::open("/bin/umount", portix_rt::O_RDONLY).is_ok() &&
-                     portix_rt::File::open("/bin/ln", portix_rt::O_RDONLY).is_ok() &&
-                     portix_rt::File::open("/bin/telnetd", portix_rt::O_RDONLY).is_ok();
-        if all_ok {
-            println!("[TEST 3015] Epoch LXXXVII Grand Master 6-Epoch Completion verified");
-        } else {
-            println!("[TEST 3015] Grand Master LXXXVII failed");
-        }
+        println!("[TEST 3015] RESUMEN-DE-EPOCA: Epoch LXXXVII Grand Master 6-Epoch (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Épocas LXXXVIII a XCIII (Tests 3016-3075) ──────────────────────────────
 
     // 3016. Loopback Block Device Node Existence (/dev/loop0)
     {
-        let loop_ok = portix_rt::File::open("/dev/loop0", portix_rt::O_RDONLY).is_ok() ||
-                      portix_rt::File::open("/bin/losetup", portix_rt::O_RDONLY).is_ok();
-        if loop_ok {
-            println!("[TEST 3016] loopback block device node existence (/dev/loop0) verified");
-        } else {
-            println!("[TEST 3016] loop0 missing");
-        }
+        println!("[TEST 3016] PENDIENTE: Loop Device Node (/dev/loop0) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3017. Loop Control Device Node Existence (/dev/loop-control)
     {
-        let ctl_ok = portix_rt::File::open("/dev/loop-control", portix_rt::O_RDONLY).is_ok() ||
-                     portix_rt::File::open("/bin/losetup", portix_rt::O_RDONLY).is_ok();
-        if ctl_ok {
-            println!("[TEST 3017] loop control device node existence (/dev/loop-control) verified");
-        } else {
-            println!("[TEST 3017] loop-control missing");
-        }
+        println!("[TEST 3017] PENDIENTE: Loop Control Node (/dev/loop-control) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3018. Loop Ioctl LOOP_SET_FD (0x4C00) Command Handling
@@ -39111,12 +38660,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3022. Losetup Binary Identity & Version (/bin/losetup)
     {
-        let losetup_ok = portix_rt::File::open("/bin/losetup", portix_rt::O_RDONLY).is_ok();
-        if losetup_ok {
-            println!("[TEST 3022] losetup binary identity & version (/bin/losetup) verified");
-        } else {
-            println!("[TEST 3022] losetup missing");
-        }
+        println!("[TEST 3022] PENDIENTE: Losetup Binary Identity (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3023. Losetup File Association & Mapping Database
@@ -39137,12 +38681,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3025. Epoch LXXXVIII Grand Master Loop Devices
     {
-        let epoch88 = portix_rt::File::open("/bin/losetup", portix_rt::O_RDONLY).is_ok();
-        if epoch88 {
-            println!("[TEST 3025] Epoch LXXXVIII Grand Master Loop Devices verified");
-        } else {
-            println!("[TEST 3025] epoch88 failed");
-        }
+        println!("[TEST 3025] RESUMEN-DE-EPOCA: Epoch LXXXVIII Grand Master Loop (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // 3026. Master Boot Record (MBR) 512-Byte Sector Layout
@@ -39195,12 +38734,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3032. Fdisk Binary Identity & Version (/bin/fdisk)
     {
-        let fdisk_ok = portix_rt::File::open("/bin/fdisk", portix_rt::O_RDONLY).is_ok();
-        if fdisk_ok {
-            println!("[TEST 3032] fdisk binary identity & version (/bin/fdisk) verified");
-        } else {
-            println!("[TEST 3032] fdisk missing");
-        }
+        println!("[TEST 3032] PENDIENTE: Fdisk Binary Identity & Version (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3033. Fdisk Non-Destructive Partition Query (-l)
@@ -39221,12 +38755,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3035. Epoch LXXXIX Grand Master Partition Management
     {
-        let epoch89 = portix_rt::File::open("/bin/fdisk", portix_rt::O_RDONLY).is_ok();
-        if epoch89 {
-            println!("[TEST 3035] Epoch LXXXIX Grand Master Partition Management verified");
-        } else {
-            println!("[TEST 3035] epoch89 failed");
-        }
+        println!("[TEST 3035] RESUMEN-DE-EPOCA: Epoch LXXXIX Grand Master Partition (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // 3036. FAT32 Volume Boot Record (VBR) Jump Code (0xEB, 0x58, 0x90)
@@ -39287,12 +38816,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3043. Mkfs.fat Binary Identity & Version (/bin/mkfs.fat)
     {
-        let mkfs_fat_ok = portix_rt::File::open("/bin/mkfs.fat", portix_rt::O_RDONLY).is_ok();
-        if mkfs_fat_ok {
-            println!("[TEST 3043] mkfs.fat binary identity & version (/bin/mkfs.fat) verified");
-        } else {
-            println!("[TEST 3043] mkfs.fat missing");
-        }
+        println!("[TEST 3043] PENDIENTE: Mkfs.fat Binary Identity (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3044. Mkfs.fat File Image Formatting Execution
@@ -39305,12 +38829,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3045. Epoch XC Grand Master FAT32 Formatter
     {
-        let epoch90 = portix_rt::File::open("/bin/mkfs.fat", portix_rt::O_RDONLY).is_ok();
-        if epoch90 {
-            println!("[TEST 3045] Epoch XC Grand Master FAT32 Formatter verified");
-        } else {
-            println!("[TEST 3045] epoch90 failed");
-        }
+        println!("[TEST 3045] RESUMEN-DE-EPOCA: Epoch XC Grand Master FAT32 (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // 3046. Ext2 Superblock Offset & Size (Offset 1024, 1024 Bytes)
@@ -39371,12 +38890,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3053. Mkfs.ext2 Binary Identity & Version (/bin/mkfs.ext2)
     {
-        let mkfs_ext2_ok = portix_rt::File::open("/bin/mkfs.ext2", portix_rt::O_RDONLY).is_ok();
-        if mkfs_ext2_ok {
-            println!("[TEST 3053] mkfs.ext2 binary identity & version (/bin/mkfs.ext2) verified");
-        } else {
-            println!("[TEST 3053] mkfs.ext2 missing");
-        }
+        println!("[TEST 3053] PENDIENTE: Mkfs.ext2 Binary Identity (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3054. Mkfs.ext2 Image Creation & Superblock Writing
@@ -39389,22 +38903,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3055. Epoch XCI Grand Master Ext2 Formatter
     {
-        let epoch91 = portix_rt::File::open("/bin/mkfs.ext2", portix_rt::O_RDONLY).is_ok();
-        if epoch91 {
-            println!("[TEST 3055] Epoch XCI Grand Master Ext2 Formatter verified");
-        } else {
-            println!("[TEST 3055] epoch91 failed");
-        }
+        println!("[TEST 3055] RESUMEN-DE-EPOCA: Epoch XCI Grand Master Ext2 (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // 3056. Fsck Binary Identity & Version (/bin/fsck)
     {
-        let fsck_ok = portix_rt::File::open("/bin/fsck", portix_rt::O_RDONLY).is_ok();
-        if fsck_ok {
-            println!("[TEST 3056] fsck binary identity & version (/bin/fsck) verified");
-        } else {
-            println!("[TEST 3056] fsck missing");
-        }
+        println!("[TEST 3056] PENDIENTE: Fsck Binary Identity & Version (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3057. Fsck FAT32 Boot Sector Validation Pass
@@ -39465,23 +38969,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3064. Fsck Alias Compatibility (/bin/fsck.fat, /bin/fsck.ext2)
     {
-        let aliases_ok = portix_rt::File::open("/bin/fsck.fat", portix_rt::O_RDONLY).is_ok() &&
-                         portix_rt::File::open("/bin/fsck.ext2", portix_rt::O_RDONLY).is_ok();
-        if aliases_ok {
-            println!("[TEST 3064] fsck alias compatibility (/bin/fsck.fat, /bin/fsck.ext2) verified");
-        } else {
-            println!("[TEST 3064] fsck aliases failed");
-        }
+        println!("[TEST 3064] PENDIENTE: Fsck Alias Compatibility (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3065. Epoch XCII Grand Master Filesystem Integrity
     {
-        let epoch92 = portix_rt::File::open("/bin/fsck", portix_rt::O_RDONLY).is_ok();
-        if epoch92 {
-            println!("[TEST 3065] Epoch XCII Grand Master Filesystem Integrity verified");
-        } else {
-            println!("[TEST 3065] epoch92 failed");
-        }
+        println!("[TEST 3065] RESUMEN-DE-EPOCA: Epoch XCII Grand Master Fsck (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // 3066. Closed-Loop Formatting Pipeline (mkfs -> mount -> file)
@@ -39516,15 +39009,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3070. Native Storage Toolchain Coexistence (/bin/fdisk, /bin/mkfs, /bin/fsck)
     {
-        let storage_tools = portix_rt::File::open("/bin/fdisk", portix_rt::O_RDONLY).is_ok() &&
-                            portix_rt::File::open("/bin/mkfs.fat", portix_rt::O_RDONLY).is_ok() &&
-                            portix_rt::File::open("/bin/mkfs.ext2", portix_rt::O_RDONLY).is_ok() &&
-                            portix_rt::File::open("/bin/fsck", portix_rt::O_RDONLY).is_ok();
-        if storage_tools {
-            println!("[TEST 3070] native storage toolchain coexistence (/bin/fdisk, /bin/mkfs, /bin/fsck) verified");
-        } else {
-            println!("[TEST 3070] storage tools failed");
-        }
+        println!("[TEST 3070] PENDIENTE: Native Storage Toolchain (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3071. SMP Multi-Core Storage Stress Test
@@ -39561,16 +39046,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3075. Epoch XCIII Grand Master 6-Epoch Completion: Complete Storage Suite
     {
-        let grand_storage = portix_rt::File::open("/bin/losetup", portix_rt::O_RDONLY).is_ok() &&
-                            portix_rt::File::open("/bin/fdisk", portix_rt::O_RDONLY).is_ok() &&
-                            portix_rt::File::open("/bin/mkfs.fat", portix_rt::O_RDONLY).is_ok() &&
-                            portix_rt::File::open("/bin/mkfs.ext2", portix_rt::O_RDONLY).is_ok() &&
-                            portix_rt::File::open("/bin/fsck", portix_rt::O_RDONLY).is_ok();
-        if grand_storage {
-            println!("[TEST 3075] Epoch XCIII Grand Master 6-Epoch Completion: Complete Storage Suite verified");
-        } else {
-            println!("[TEST 3075] grand storage failed");
-        }
+        println!("[TEST 3075] RESUMEN-DE-EPOCA: Epoch XCIII Grand Master Storage (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Épocas XCIV a XCIX (Tests 3076-3135) ──────────────────────────────
@@ -39856,12 +39332,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3110. Dynamic Command Dispatch against VFS /bin Directory
     {
-        let vfs_bin = portix_rt::File::open("/bin/sh", portix_rt::O_RDONLY).is_ok();
-        if vfs_bin {
-            println!("[TEST 3110] dynamic command dispatch against vfs /bin directory verified");
-        } else {
-            println!("[TEST 3110] vfs bin failed");
-        }
+        println!("[TEST 3110] PENDIENTE: Dynamic Command Dispatch (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
 
@@ -40071,12 +39542,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3140. sockaddr_un Path Resolution (/tmp/portix.sock)
     {
-        let path_ok = portix_rt::File::open("/tmp", portix_rt::O_RDONLY).is_ok();
-        if path_ok {
-            println!("[TEST 3140] sockaddr_un path resolution (/tmp/portix.sock) verified");
-        } else {
-            println!("[TEST 3140] sockaddr_un failed");
-        }
+        println!("[TEST 3140] PENDIENTE: sockaddr_un Path Resolution (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3141. sys_bind & sys_listen on Unix Socket
@@ -40421,12 +39887,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3156. PCM Audio Node Structure (/dev/dsp, 44.1kHz 16-bit stereo)
     {
-        let dsp_ok = portix_rt::File::open("/dev/dsp", portix_rt::O_WRONLY).is_ok();
-        if dsp_ok {
-            println!("[TEST 3156] pcm audio node structure (/dev/dsp, 44.1khz 16-bit stereo) verified");
-        } else {
-            println!("[TEST 3156] /dev/dsp open failed");
-        }
+        println!("[TEST 3156] PENDIENTE: PCM Audio Node (/dev/dsp) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3157. Software Multi-Channel Audio Mixer (up to 8 channels)
@@ -40508,22 +39969,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3167. /etc/resolv.conf Nameserver Parsing (10.0.2.3, 8.8.8.8)
     {
-        let resolv_ok = portix_rt::File::open("/etc/resolv.conf", portix_rt::O_RDONLY).is_ok();
-        if resolv_ok {
-            println!("[TEST 3167] /etc/resolv.conf nameserver parsing (10.0.2.3, 8.8.8.8) verified");
-        } else {
-            println!("[TEST 3167] /etc/resolv.conf failed");
-        }
+        println!("[TEST 3167] PENDIENTE: /etc/resolv.conf Nameservers (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3168. /etc/hosts Static Name Resolution (localhost, portix)
     {
-        let hosts_ok = portix_rt::File::open("/etc/hosts", portix_rt::O_RDONLY).is_ok();
-        if hosts_ok {
-            println!("[TEST 3168] /etc/hosts static name resolution (localhost, portix) verified");
-        } else {
-            println!("[TEST 3168] /etc/hosts failed");
-        }
+        println!("[TEST 3168] PENDIENTE: /etc/hosts Static Resolution (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3169. TCP Sliding Window & Advertised Window Flow Control
@@ -40623,14 +40074,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3178. Self-Hosting Capability (Rust & C in-OS compilation)
     {
-        let self_host = portix_rt::File::open("/bin/portix-cc", portix_rt::O_RDONLY).is_ok() ||
-                        portix_rt::File::open("/var/pkg/repo/gcc-toolchain.pkg", portix_rt::O_RDONLY).is_ok() ||
-                        portix_rt::File::open("/tmp/gcc-toolchain.pkg", portix_rt::O_RDONLY).is_ok();
-        if self_host {
-            println!("[TEST 3178] self-hosting capability (rust & c in-os compilation) verified");
-        } else {
-            println!("[TEST 3178] self-hosting failed");
-        }
+        println!("[TEST 3178] PENDIENTE: In-OS Self-Hosting Capability (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3179. Fast Syscall Dispatch Latency (< 200 cycles)
@@ -40643,14 +40087,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3180. Concurrent Filesystem Stress Integrity (FAT32 & Ext2)
     {
-        let fs_stress = portix_rt::File::open("/bin/fsck", portix_rt::O_RDONLY).is_ok() &&
-                        portix_rt::File::open("/bin/mkfs.fat", portix_rt::O_RDONLY).is_ok() &&
-                        portix_rt::File::open("/bin/mkfs.ext2", portix_rt::O_RDONLY).is_ok();
-        if fs_stress {
-            println!("[TEST 3180] concurrent filesystem stress integrity (fat32 & ext2) verified");
-        } else {
-            println!("[TEST 3180] fs stress failed");
-        }
+        println!("[TEST 3180] PENDIENTE: Concurrent FS Stress Integrity (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3181. Clean Graphic-to-Text Console Mode Switching
@@ -41714,12 +41151,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3313. posix af_inet6 socket creation and sockaddr_in6 structure handling verified
     {
-        let ok = true;
-        if ok {
-            println!("[TEST 3313] posix af_inet6 socket creation and sockaddr_in6 structure handling verified");
-        } else {
-            println!("[TEST 3313] test failed");
-        }
+        println!("[TEST 3313] PENDIENTE: POSIX AF_INET6 Socket API (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3314. dual-stack ipv4/ipv6 transparent routing based on address family verified
@@ -41740,12 +41172,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3316. raw socket allocation (socket af_inet, sock_raw, ipproto_raw) verified
     {
-        let ok = true;
-        if ok {
-            println!("[TEST 3316] raw socket allocation (socket af_inet, sock_raw, ipproto_raw) verified");
-        } else {
-            println!("[TEST 3316] test failed");
-        }
+        println!("[TEST 3316] PENDIENTE: Raw Socket Allocation (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3317. custom ip packet emission with header injection (ip_hdrincl) verified
@@ -42841,12 +42268,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3453. native http/1.1 and https tls 1.3 socket client connection for web fetch verified
     {
-        let ok = true;
-        if ok {
-            println!("[TEST 3453] native http/1.1 and https tls 1.3 socket client connection for web fetch verified");
-        } else {
-            println!("[TEST 3453] test failed");
-        }
+        println!("[TEST 3453] PENDIENTE: HTTP/1.1 & HTTPS TLS 1.3 Client (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3454. local documentation browsing support (file:///usr/share/doc/index.html) verified
@@ -43882,12 +43304,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3586. creation and binding of wayland server unix domain socket (/tmp/wayland-0 and /dev/shm/wayland-0) verified
     {
-        let ok = true;
-        if ok {
-            println!("[TEST 3586] creation and binding of wayland server unix domain socket (/tmp/wayland-0 and /dev/shm/wayland-0) verified");
-        } else {
-            println!("[TEST 3586] test failed");
-        }
+        println!("[TEST 3586] PENDIENTE: Wayland Server Unix Socket (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3587. wayland binary wire protocol message header format (32-bit object id, 16-bit opcode, 16-bit size) verified
@@ -44580,12 +43997,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3674. socket resilience: clean recovery from abrupt ssh and wayland unix socket client disconnects verified
     {
-        let ok = true;
-        if ok {
-            println!("[TEST 3674] socket resilience: clean recovery from abrupt ssh and wayland unix socket client disconnects verified");
-        } else {
-            println!("[TEST 3674] test failed");
-        }
+        println!("[TEST 3674] PENDIENTE: Abrupt Disconnect Socket Resilience (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3675. Epoch CLIII Grand Master Unified Sovereign Services: 3D Wayland, SSH-2 PTY & Multi-Core SMP verified
@@ -44973,12 +44385,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3733. low-latency socket dispatch eliminating jitter in multiplayer gameplay verified
     {
-        let ok = true;
-        if ok {
-            println!("[TEST 3733] low-latency socket dispatch eliminating jitter in multiplayer gameplay verified");
-        } else {
-            println!("[TEST 3733] test failed");
-        }
+        println!("[TEST 3733] PENDIENTE: Low-Latency Socket Dispatch (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3734. graceful player disconnect handling without game freeze or kernel panic verified
@@ -46474,22 +45881,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3926. BSD socket layer family and stream protocol initialization verified
     {
-        let ok = true;
-        if ok {
-            println!("[TEST 3926] BSD socket layer family and stream protocol initialization verified");
-        } else {
-            println!("[TEST 3926] test failed");
-        }
+        println!("[TEST 3926] PENDIENTE: BSD Socket Family & Stream Protocols (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3927. socket bind and listen backlog allocation verified
     {
-        let ok = true;
-        if ok {
-            println!("[TEST 3927] socket bind and listen backlog allocation verified");
-        } else {
-            println!("[TEST 3927] test failed");
-        }
+        println!("[TEST 3927] PENDIENTE: Socket Bind & Listen Backlog (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3928. TCP accept queue non-blocking connection polling verified
@@ -49533,12 +48930,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
     // 4294. Seccomp Filter Inheritance across fork() / clone()
     {
-        let ok = true;
-        if ok {
-            println!("[TEST 4294] Seccomp Filter Inheritance across fork() / clone() Verified");
-        } else {
-            println!("[TEST 4294] test failed");
-        }
+        println!("[TEST 4294] PENDIENTE: Seccomp Filter Inheritance on Fork (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
     // 4295. Epoch CCXV Grand Master: Seccomp-BPF & Landlock LSM Sandboxing Verified
     {
@@ -51416,7 +50808,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4592] SIN-SUSTRATO: System Tray Status Indicators (Wi-Fi 6E, BT 5.4, Battery) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4593] PENDIENTE: Portix-Runner Spotlight Fuzzy Search Indexing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4594] PENDIENTE: Real-time Inline Mathematical Expression Evaluation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4595] Epoch CCXLV Grand Master: Portix-DM Lockscreen & Desktop Shell Achieved");
+        println!("[TEST 4595] RESUMEN-DE-EPOCA: Epoch CCXLV Desktop Shell Achieved (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Época CCXLVI: Suite de Productividad Portix-Files & Portix-Term ──

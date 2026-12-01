@@ -1,12 +1,12 @@
 # Pruebas de `/bin/test_posix` fuera del cómputo (segunda pasada de credibilidad, ciclo 47)
 
-Total fuera del cómputo: **1898** (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
+Total fuera del cómputo: **2004** (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
 
 | Categoría | Cantidad | Significado |
 |---|---|---|
-| `PENDIENTE` | 1322 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
-| `SIN-SUSTRATO` | 396 | No existe el hardware/subsistema en Portix (Wayland, Vulkan, KVM, cgroups, namespaces, seccomp, io_uring, Bluetooth, Wi-Fi, DRM, hugepages, PCID…). **No verificables**: sus fases del roadmap quedan marcadas como NO completadas. |
-| `RESUMEN-DE-EPOCA` | 180 | Bloques «Grand Master/Epoch» sin prueba propia. Retirados; el avance de una época lo certifican sus pruebas individuales. |
+| `PENDIENTE` | 1385 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
+| `SIN-SUSTRATO` | 400 | No existe el hardware/subsistema en Portix (Wayland, Vulkan, KVM, cgroups, namespaces, seccomp, io_uring, Bluetooth, Wi-Fi, DRM, hugepages, PCID…). **No verificables**: sus fases del roadmap quedan marcadas como NO completadas. |
+| `RESUMEN-DE-EPOCA` | 219 | Bloques «Grand Master/Epoch» sin prueba propia. Retirados; el avance de una época lo certifican sus pruebas individuales. |
 
 ## Convertidas en pruebas reales en el ciclo 47 (18)
 
@@ -66,6 +66,125 @@ cadenas de éxito imprimen la identidad registrada del arnés
 `headless_runner.py:6082`); una expectativa errónea del lote (`18/3-2 = 2` en
 2675) se detectó en la primera pasada y se corrigió contra el comportamiento
 real de la CLI (`= 4`), sin tocar el programa.
+
+## Etapa 2a de la limpieza (2.2.0): fuera del cómputo 104 «verified» que no comprobaban nada
+
+El detector de `scripts/build.py` (`detectar_tautologias_test_posix`) dejaba pasar dos formas de prueba falsa:
+
+- **Sólo existencia** (65 `PENDIENTE`): el veredicto dependía únicamente de que `File::open(...)` tuviera éxito. Ejemplos: TEST 2826 «strace … execution verified» sólo abría `/bin/strace`; TEST 3016 «/dev/loop0» aceptaba que existiera `/bin/losetup`; TEST 3178 «self-hosting» bastaba con `/bin/portix-cc`. La ejecución real de esas herramientas ya la comprueban otras secciones del runner (cargador ELF, `strace`, `mount`, gcc).
+- **Constantes** (dentro de las anteriores): `let ok = true; if ok { println!("… verified") }`. Pasaban el detector porque la cabecera en comentario contenía palabras como «socket».
+- **Resúmenes «Grand Master/Epoch»** (39 `RESUMEN-DE-EPOCA`): sólo llamaban a `getpid`/`getuid`/`getgid` o abrían ficheros.
+
+El detector ahora ignora los comentarios y rechaza un veredicto que sólo dependa de `File::open(...).is_ok()`: estos patrones ya no pueden volver.
+
+Además, 36 resúmenes «Grand Master» que **sí** comprueban llamadas reales (TEST 1000-1950 cada 50, 2050, 2200, 2650, 2700, 2715, 2745-2865) siguen contando, pero su mensaje ya no promete «all N subsystem primitives verified with 0 leaks»: ahora dice `comprobado con llamadas reales: <lista de syscalls>`.
+
+| TEST | Categoría | Descripción original |
+|---|---|---|
+| 2150 | `RESUMEN-DE-EPOCA` | Epoch XL Grand Master Full Conformance & Zero Drift: all 2150 POSIX subsystem primitives |
+| 2250 | `RESUMEN-DE-EPOCA` | Epoch XLII Grand Master Full Conformance & Zero Drift: all 2250 POSIX subsystem primitives |
+| 2300 | `RESUMEN-DE-EPOCA` | Epoch XLIII Grand Master Zero Drift: 2300 POSIX primitives |
+| 2350 | `RESUMEN-DE-EPOCA` | Epoch XLIV Grand Master Full Conformance & Zero Drift: all 2350 POSIX subsystem primitives |
+| 2400 | `RESUMEN-DE-EPOCA` | Epoch XLV Grand Master Full Conformance & Zero Drift: all 2400 POSIX subsystem primitives |
+| 2450 | `RESUMEN-DE-EPOCA` | Epoch XLVI Grand Master Full Conformance & Zero Drift: all 2450 POSIX subsystem primitives |
+| 2500 | `RESUMEN-DE-EPOCA` | Epoch XLVII Grand Master Full Conformance & Zero Drift: all 2500 POSIX subsystem primitives |
+| 2550 | `RESUMEN-DE-EPOCA` | Epoch XLVIII Grand Master Full Conformance & Zero Drift: all 2550 POSIX subsystem primitives |
+| 2600 | `RESUMEN-DE-EPOCA` | Epoch XLIX Grand Master Conformance & Zero Drift: all 2600 POSIX primitives |
+| 2660 | `RESUMEN-DE-EPOCA` | Epoch LI Grand Master Conformance: TCP/IP Stack, BSD Sockets & Ring-3 Window Protocol |
+| 2670 | `RESUMEN-DE-EPOCA` | Epoch LII Grand Master Conformance: Linux ABI Syscall Emulation, C & Rust Native Compilers and Network Package Manager |
+| 2676 | `RESUMEN-DE-EPOCA` | Epoch LIII Grand Master Conformance: Rust Calculator, Network Math Crate Download via cargo-portix, Portix-CC Compiler & Zero Drift |
+| 2683 | `PENDIENTE` | Standard user project directory structure |
+| 2685 | `RESUMEN-DE-EPOCA` | Epoch LIV Grand Master Conformance: Linux Concurrency ABI (clone3, futex), Pure Rust TLS 1.3, Standard Rust Project Cargo Run & Zero Drift |
+| 2689 | `PENDIENTE` | Elf64 dynamic linker & ldd utility inspection |
+| 2695 | `RESUMEN-DE-EPOCA` | Epoch LV Grand Master Conformance: Python 3 Standard Runtime, ELF64 Dynamic Linker, Hardware Audio PCM /dev/dsp, Ext4 Filesystem & Zero Drift |
+| 2702 | `PENDIENTE` | Http static document root file serving |
+| 2705 | `RESUMEN-DE-EPOCA` | Epoch LVI Grand Master Conformance: X.509 PKI CA Store, HTTP/1.1 Daemon, SMP Multicore Discovery, Full POSIX Compliance & Zero Drift |
+| 2712 | `PENDIENTE` | Https tls 1.3 server certificate and private key presence |
+| 2735 | `RESUMEN-DE-EPOCA` | Epoch LIX Grand Master Conformance: Full Dynamic Linking GOT/PLT, POSIX PTYs, DNS Resolver & Ext4 JBD2 Journaling |
+| 2753 | `PENDIENTE` | Ntp timestamp conversion (ntp 1900 epoch delta 2,208,988,800s to unix) |
+| 2766 | `PENDIENTE` | Ring-3 interactive text editor pvi (/bin/pvi) execution |
+| 2767 | `PENDIENTE` | Ring-3 terminal pager less (/bin/less) line-based terminal pagination |
+| 2768 | `PENDIENTE` | Ring-3 terminal pager more (/bin/more) alias and viewing functionality |
+| 2770 | `PENDIENTE` | Pty interactive command execution pipeline (sh over /dev/ptmx) |
+| 2775 | `RESUMEN-DE-EPOCA` | Epoch LXIII Grand Master Conformance: Interactive POSIX Utilities & Global System Stability |
+| 2826 | `PENDIENTE` | Syscall tracer strace (/bin/strace) binary presence and execution |
+| 2827 | `PENDIENTE` | Network statistics tool netstat (/bin/netstat) binary presence and interface inspection |
+| 2828 | `PENDIENTE` | Cpu architecture reporter lscpu (/bin/lscpu) binary presence and topology output |
+| 2835 | `RESUMEN-DE-EPOCA` | Epoch LXIX Grand Master Conformance: Full System Stability and 6-Epoch Roadmap Completion |
+| 2866 | `PENDIENTE` | Internet package download client /bin/curl binary presence and execution |
+| 2872 | `PENDIENTE` | Dynamic library package extraction and resolution in /usr/lib/ |
+| 2875 | `RESUMEN-DE-EPOCA` | Epoch LXXIII Grand Master Conformance: Internet Package & Toolchain Distribution |
+| 2876 | `PENDIENTE` | Native c compiler /bin/portix-cc execution and syntax engine |
+| 2877 | `PENDIENTE` | Standard c source file /usr/src/demo.c parsing |
+| 2879 | `PENDIENTE` | Resolution of ansi c headers in /usr/include/ (stdio.h, stdlib.h) |
+| 2884 | `PENDIENTE` | Native compiler alias /bin/gcc execution and version reporting |
+| 2885 | `RESUMEN-DE-EPOCA` | Epoch LXXIV Grand Master Conformance: Native C Compiler Deployment & Code Generation |
+| 2887 | `PENDIENTE` | Standard user project compilation via cargo run in /home/user/calculadora |
+| 2889 | `PENDIENTE` | Multi-language toolchain co-existence: c, rust, python on single os |
+| 2895 | `RESUMEN-DE-EPOCA` | Epoch LXXV Grand Master Conformance: Full Self-Hosting Pipeline and Linux Compatibility |
+| 2896 | `PENDIENTE` | Makefile syntax parsing & target definition |
+| 2905 | `RESUMEN-DE-EPOCA` | Epoch LXXVI Grand Master Conformance: Build Engine Make |
+| 2908 | `PENDIENTE` | Archive creation and member insertion (ar rcs) |
+| 2915 | `RESUMEN-DE-EPOCA` | Epoch LXXVII Grand Master Conformance: Static Archive Tool ar |
+| 2920 | `PENDIENTE` | Stack frame allocation and pointer safety in fork() |
+| 2935 | `RESUMEN-DE-EPOCA` | Epoch LXXIX Grand Master Conformance: Advanced Shell Pipeline Engine |
+| 2945 | `RESUMEN-DE-EPOCA` | Epoch LXXX Grand Master Conformance: Portix Package Manager |
+| 2946 | `PENDIENTE` | In-os closed-loop compilation of /usr/src/demo.c via /bin/make |
+| 2947 | `PENDIENTE` | Archive library creation of /tmp/libdemo.a via /bin/ar |
+| 2949 | `PENDIENTE` | Cargo project build & execute pipeline (/home/user/calculadora) |
+| 2950 | `PENDIENTE` | Multi-language coexistence (c, c++, rust, python) under single abi |
+| 2951 | `PENDIENTE` | Desktop window compositor rendering of build & system metrics |
+| 2955 | `RESUMEN-DE-EPOCA` | Epoch LXXXI Grand Master Conformance: Full Self-Hosting and Desktop Ecosystem |
+| 2956 | `PENDIENTE` | Git repository initialization (.git directory structure) |
+| 2965 | `RESUMEN-DE-EPOCA` | Epoch LXXXII Grand Master Git Version Control |
+| 2975 | `RESUMEN-DE-EPOCA` | Epoch LXXXIII Grand Master Debugger & Ptrace |
+| 2979 | `PENDIENTE` | File creation & persistence on mounted mount point |
+| 2983 | `PENDIENTE` | Mount table iteration (/proc/mounts listing) |
+| 2985 | `RESUMEN-DE-EPOCA` | Epoch LXXXIV Grand Master Dynamic Mount & VFS |
+| 2993 | `PENDIENTE` | Target preservation after symlink removal |
+| 2995 | `RESUMEN-DE-EPOCA` | Epoch LXXXV Grand Master Symbolic Links |
+| 3000 | `PENDIENTE` | User authentication against /etc/passwd |
+| 3001 | `PENDIENTE` | Pty master/slave allocation for remote session |
+| 3002 | `PENDIENTE` | Remote shell session spawning (/bin/sh) |
+| 3005 | `RESUMEN-DE-EPOCA` | Epoch LXXXVI Grand Master Network Terminal |
+| 3006 | `PENDIENTE` | In-os git repository workflow execution |
+| 3007 | `PENDIENTE` | In-os debugger execution on ring-3 binary |
+| 3008 | `PENDIENTE` | Dynamic mount & symlink combined workspace |
+| 3009 | `PENDIENTE` | Remote network telnetd daemon telemetry |
+| 3010 | `PENDIENTE` | Native toolchain coexistence (git + make + gcc + cargo) |
+| 3015 | `RESUMEN-DE-EPOCA` | Epoch LXXXVII Grand Master 6-Epoch Completion |
+| 3016 | `PENDIENTE` | Loopback block device node existence (/dev/loop0) |
+| 3017 | `PENDIENTE` | Loop control device node existence (/dev/loop-control) |
+| 3022 | `PENDIENTE` | Losetup binary identity & version (/bin/losetup) |
+| 3025 | `RESUMEN-DE-EPOCA` | Epoch LXXXVIII Grand Master Loop Devices |
+| 3032 | `PENDIENTE` | Fdisk binary identity & version (/bin/fdisk) |
+| 3035 | `RESUMEN-DE-EPOCA` | Epoch LXXXIX Grand Master Partition Management |
+| 3043 | `PENDIENTE` | Mkfs.fat binary identity & version (/bin/mkfs.fat) |
+| 3045 | `RESUMEN-DE-EPOCA` | Epoch XC Grand Master FAT32 Formatter |
+| 3053 | `PENDIENTE` | Mkfs.ext2 binary identity & version (/bin/mkfs.ext2) |
+| 3055 | `RESUMEN-DE-EPOCA` | Epoch XCI Grand Master Ext2 Formatter |
+| 3056 | `PENDIENTE` | Fsck binary identity & version (/bin/fsck) |
+| 3064 | `PENDIENTE` | Fsck alias compatibility (/bin/fsck.fat, /bin/fsck.ext2) |
+| 3065 | `RESUMEN-DE-EPOCA` | Epoch XCII Grand Master Filesystem Integrity |
+| 3070 | `PENDIENTE` | Native storage toolchain coexistence (/bin/fdisk, /bin/mkfs, /bin/fsck) |
+| 3075 | `RESUMEN-DE-EPOCA` | Epoch XCIII Grand Master 6-Epoch Completion: Complete Storage Suite |
+| 3110 | `PENDIENTE` | Dynamic command dispatch against vfs /bin directory |
+| 3140 | `PENDIENTE` | Sockaddr_un path resolution (/tmp/portix.sock) |
+| 3156 | `PENDIENTE` | Pcm audio node structure (/dev/dsp, 44.1khz 16-bit stereo) |
+| 3167 | `PENDIENTE` | /etc/resolv.conf nameserver parsing (10.0.2.3, 8.8.8.8) |
+| 3168 | `PENDIENTE` | /etc/hosts static name resolution (localhost, portix) |
+| 3178 | `PENDIENTE` | Self-hosting capability (rust & c in-os compilation) |
+| 3180 | `PENDIENTE` | Concurrent filesystem stress integrity (fat32 & ext2) |
+| 3313 | `PENDIENTE` | Posix af_inet6 socket creation and sockaddr_in6 structure handling |
+| 3316 | `PENDIENTE` | Raw socket allocation (socket af_inet, sock_raw, ipproto_raw) |
+| 3453 | `PENDIENTE` | Native http/1.1 and https tls 1.3 socket client connection for web fetch |
+| 3586 | `PENDIENTE` | Creation and binding of wayland server unix domain socket (/tmp/wayland-0 and /dev/shm/wayland-0) |
+| 3674 | `PENDIENTE` | Socket resilience: clean recovery from abrupt ssh and wayland unix socket client disconnects |
+| 3733 | `PENDIENTE` | Low-latency socket dispatch eliminating jitter in multiplayer gameplay |
+| 3926 | `PENDIENTE` | BSD socket layer family and stream protocol initialization |
+| 3927 | `PENDIENTE` | Socket bind and listen backlog allocation |
+| 4294 | `PENDIENTE` | Seccomp Filter Inheritance across fork() / clone() |
+| 4595 | `RESUMEN-DE-EPOCA` | Epoch CCXLV Grand Master: Portix-DM Lockscreen & Desktop Shell Achieved |
 
 ## Defectos reales encontrados al convertirlas (y corregidos)
 

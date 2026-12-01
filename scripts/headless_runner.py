@@ -2436,6 +2436,10 @@ class PortixHeadlessRunner:
             okh = _m is not None and (_hueco < 200_000 or _dentro == "0")
             self.results[lab] = okh
             _det = f"peor_hueco_us={_m.group(2) if _m else '?'} dentro_if0={_dentro}"
+            # Sitio del hueco y la peor ventana IF=0 en el motivo: en la CI sólo
+            # llega a las anotaciones la línea del FAIL (los logs piden token).
+            if _m: _det += f" sitio=pid {_m.group(3)} syscall {_m.group(4)} rip {_m.group(5)}"
+            if _vent: _det += f" peor_ventana={_vent.group(2)}us pid {_vent.group(3)} {_vent.group(4)} nr {_vent.group(5)}"
             print(f"  {GREEN}✓{RESET} {lab:42} [PASS] ({_det})" if okh else f"  {RED}✗{RESET} {lab:42} [FAIL] ({_det})")
             # La instrumentacion tiene que estar publicada: sin ventanas medidas, el
             # veredicto de arriba no valdria nada (prueba que puede fallar).
@@ -3349,6 +3353,8 @@ class PortixHeadlessRunner:
         _huecoj = int(_mj.group(2)) if _mj else 0
         okh = _mj is not None and (_huecoj < 300_000 or _dentroj == "0")
         _detj = f"peor_hueco_us={_mj.group(2) if _mj else '?'} dentro_if0={_dentroj}"
+        if _mj: _detj += f" sitio=pid {_mj.group(3)} syscall {_mj.group(4)} rip {_mj.group(5)}"
+        if _ventj: _detj += f" peor_ventana={_ventj.group(2)}us pid {_ventj.group(3)} {_ventj.group(4)} nr {_ventj.group(5)}"
         self.results[lab] = okh; print(f"  {GREEN}✓{RESET} {lab:42} [PASS] ({_detj})" if okh else f"  {RED}✗{RESET} {lab:42} [FAIL] ({_detj})")
         # [86ª, T-014b] `modules` de la JVM (34 389 páginas, MAP_SHARED de sólo lectura) se mapea perezoso y sólo se
         # leen del fichero las páginas tocadas. Build 91: `[SYS] MMAP addr=… pages=34389 fd=` ansioso y sin la línea de /proc/smp.

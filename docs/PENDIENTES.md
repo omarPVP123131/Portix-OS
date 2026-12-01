@@ -144,6 +144,14 @@ Reglas que se aplican a todo:
 - [ ] `posix_spawn: Bad address` intermitente al compilar con gcc (familia TLB
   rancio; `scripts/sonda_spawn_cierre.py`).
 - [ ] TLB shootdowns sin acuse entre CPUs.
+- [ ] **T-026 intermitente:** en el run 46772074373 (`cfdeef3`, núcleo idéntico
+  al certificado en 46766828961) el BSP tuvo un hueco de **216 ms con IF=0
+  dentro de una syscall** (`dentro_if0=1`; umbral 200 ms, lo normal 49-65 ms)
+  en la sección «T1 y T-001», antes de `test_posix` y del WM. Puede ser el
+  anfitrión quitando la CPU al vCPU en mitad de un tramo `cli`, o un camino
+  largo del núcleo sin respiro. El motivo del FAIL nombra ya la syscall y la
+  peor ventana IF=0: con el siguiente fallo, acortar ese camino. No subir el
+  umbral.
 - [ ] ATA en TCG que a veces da TIMEOUT.
 - [ ] Avisos de compilación (`unused variable: slot`, `pipe_id`).
 

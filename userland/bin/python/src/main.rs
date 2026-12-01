@@ -1,4 +1,10 @@
-// userland/bin/python/src/main.rs — Intérprete Python Estándar para Portix OS en 100% Rust
+// userland/bin/python/src/main.rs — Intérprete pequeño de un subconjunto de
+// Python, propio de Portix.
+//
+// [2.2.0] No es CPython. Antes decía ser «Python 3.12.0» y su «modo
+// interactivo» no leía nada: ejecutaba una demo fija y salía. Ahora se presenta
+// como lo que es y el REPL lee la entrada de verdad. El Python completo es el
+// CPython de Debian: `pkg deb-add python3` y `/usr/bin/python3`.
 #![no_std]
 #![no_main]
 
@@ -1112,13 +1118,27 @@ fn read_file_string(path: &str) -> Option<String> {
     String::from_utf8(content).ok()
 }
 
+/// Una línea de la entrada estándar (sin el salto); None en EOF.
+fn leer_linea() -> Option<String> {
+    let mut linea: Vec<u8> = Vec::new();
+    let mut b = [0u8; 1];
+    loop {
+        let n = portix_rt::syscall::sys_read(0, b.as_mut_ptr(), 1);
+        if n <= 0 {
+            return if linea.is_empty() { None } else { String::from_utf8(linea).ok() };
+        }
+        if b[0] == b'\n' { return String::from_utf8(linea).ok(); }
+        linea.push(b[0]);
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
     let arg1 = get_arg(1, argc, argv);
 
     match arg1.as_deref() {
         Some("-V") | Some("--version") => {
-            println!("Python 3.12.0 (main, Sep 20 2026, 03:00:00) [Portix OS 64-bit (x86_64)]");
+            println!("portix-python {} (subconjunto de Python propio de Portix; no es CPython)", portix_rt::PORTIX_VERSION);
             0
         }
         Some("--test") => {
@@ -1159,12 +1179,22 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             }
         }
         None => {
-            // Modo Interactivo REPL
-            println!("Python 3.12.0 (main, Sep 20 2026, 03:00:00) [Portix OS 64-bit (x86_64)]");
-            println!("Type \"help\", \"copyright\", \"credits\" or \"license\" for more information.");
+            // Modo interactivo: una línea, una ejecución, hasta EOF o exit().
+            println!("portix-python {} (subconjunto de Python; el completo: pkg deb-add python3)", portix_rt::PORTIX_VERSION);
+            println!("exit() o Ctrl-D para salir.");
             let mut interp = PyInterpreter::new();
-            let demo_eval = "print('Portix OS Python 3.12 REPL listo.')\na = 42\nb = 58\nprint('Calculo interactivo:', a, '+', b, '=', a + b)";
-            let _ = interp.execute_code(demo_eval);
+            loop {
+                portix_rt::print!(">>> ");
+                let Some(linea) = leer_linea() else { println!(""); break; };
+                let l = linea.trim();
+                if l.is_empty() { continue; }
+                if l == "exit()" || l == "quit()" { break; }
+                match interp.execute_code(l) {
+                    Ok(Some(v)) if v != PyValue::None => println!("{}", v.to_str()),
+                    Ok(_) => {}
+                    Err(e) => println!("{}", e),
+                }
+            }
             0
         }
     }

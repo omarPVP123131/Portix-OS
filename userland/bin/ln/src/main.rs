@@ -33,7 +33,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     }
 
     if args[1] == "--version" || args[1] == "version" {
-        println!("ln (portix coreutils 9.4)");
+        println!("ln de Portix {}", portix_rt::PORTIX_VERSION);
         return 0;
     }
 

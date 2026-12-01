@@ -2517,7 +2517,7 @@ fn control_tracer(arg: &str) -> i32 {
 }
 
 fn ayuda() -> i32 {
-    println!("Portix Debugger (dbg) v3.6.0 — depurador de Ring 3 simbolizado");
+    println!("Portix Debugger (dbg) {} — depurador de Ring 3 simbolizado", portix_rt::PORTIX_VERSION);
     println!("usage: dbg <executable> [args]        lanza un binario bajo el depurador (ptrace)");
     println!("       dbg -p <pid>                   se engancha a un proceso vivo (PTRACE_ATTACH)");
     println!("       dbg <pid|self|nombre> [accion]    inspecciona un proceso vivo via /proc");
@@ -2547,7 +2547,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     }
 
     if args[1] == "--version" || args[1] == "version" {
-        println!("portix-dbg v3.6.0 (depurador simbolizado de Ring 3 + telemetria del kernel)");
+        println!("portix-dbg {} (depurador simbolizado de Ring 3 + telemetria del kernel)", portix_rt::PORTIX_VERSION);
         println!("  simbolos            : /proc/<pid>/symbols (tabla .symtab del ELF en runtime)");
         println!("  memoria del objetivo: PTRACE_PEEKTEXT/POKEDATA sobre el CR3 del proceso");
         println!("  puntos de parada    : INT3 persistente en la imagen (/tmp/dbg-<pid>.bps)");

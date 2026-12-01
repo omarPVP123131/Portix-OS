@@ -346,7 +346,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
     match args[1].as_str() {
         "--version" | "version" => {
-            println!("git version 2.44.0 (Portix OS native git)");
+            println!("git de Portix {} (subconjunto: init, status, add, commit, log, branch, checkout, diff; no es git de git-scm)", portix_rt::PORTIX_VERSION);
             0
         }
         "init" => {

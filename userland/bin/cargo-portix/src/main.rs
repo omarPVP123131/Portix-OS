@@ -104,7 +104,7 @@ fn hex32(h: &[u8; 32]) -> String {
 /// el servidor fallan, el comando falla. La integridad se comprueba con
 /// SHA-256 real contra `crates/index.txt` (tambien descargado).
 fn download_crate_over_network(crate_name: &str) -> bool {
-    println!("[CARGO] cargo-portix v6.1.0 - gestor de crates (HTTP/1.1 real sobre TCP)");
+    println!("[CARGO] cargo-portix {} - gestor de crates (HTTP/1.1 real sobre TCP)", portix_rt::PORTIX_VERSION);
     println!("[CARGO] Solicitando crate: '{}'", crate_name);
     if crate_name.starts_with("https://") {
         println!("[CARGO-TLS-NO-IMPLEMENTADO] HTTPS no disponible todavia; use el repositorio http://");
@@ -202,7 +202,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             0
         }
         Some("-v") | Some("--version") => {
-            println!("cargo-portix 6.1.0 (Portix OS): gestor de crates por HTTP/1.1 con SHA-256 verificado");
+            println!("cargo-portix {} (Portix OS): gestor de crates por HTTP/1.1 con SHA-256 verificado", portix_rt::PORTIX_VERSION);
             println!("Sin compilador de Rust nativo: build/run/check no compilan (devuelven 101).");
             0
         }

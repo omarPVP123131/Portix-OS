@@ -202,8 +202,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
     let op = &args[1];
     if op == "--version" || op == "-v" {
-        println!("GNU ar (Portix OS Native Binutils, 100% Rust) 2.42.0");
-        println!("Copyright (C) 2026 Free Software Foundation / Portix Project");
+        println!("ar de Portix {} (archivos !<arch> de System V/GNU)", portix_rt::PORTIX_VERSION);
         return 0;
     }
 

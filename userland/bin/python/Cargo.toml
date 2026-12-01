@@ -1,6 +1,6 @@
 [package]
 name = "python"
-version = "3.12.0"
+version = "0.1.0"
 edition = "2021"
 
 [dependencies]

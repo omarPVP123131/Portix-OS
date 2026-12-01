@@ -57,6 +57,16 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 - *Arreglo que destapó:* dos resúmenes retirados (TEST 2600 y 2660) cerraban los descriptores de pruebas anteriores (`userfaultfd`, sockets TCP/UDP); el cierre se conserva.
 - *Total esperado: 3557* (antes 3661). Pendiente de certificar en la CI.
 
+**Limpieza de lo falso, etapa 2b: el escritorio `portix-wm` sin maquetas.**
+- *Fuera tres ventanas inventadas:* «Navegador Web Portix (HTML5 & DOM)» (una página fija que anunciaba Vulkan 1.3 y TLS), «Pila Gráfica Vulkan 1.3 (Venus 3D)» (dos rectángulos y una telemetría fija de 60 FPS y 256 MB de VRAM) y «Centro de Control de Hardware» (S0ix, curva de ventilador, HDR10 y «0,16 W en reposo» sin hardware detrás), con sus entradas del menú y el icono «Vulkan 3D».
+- *Monitor con datos de `/proc`:* Sistema (`uname`, CPU de `/proc/cpuinfo`, tiempo encendido, resolución real), Memoria (`/proc/meminfo` y barra proporcional), Procesos (`/proc/<pid>/status`: pid, estado, RSS, nombre) y Red (`/proc/net/dev` y conexiones de `/proc/net/tcp`). Antes: «64 MB», cuatro procesos fijos, «14 Transmitidos / 18 Recibidos» y «100% Estable (0 Panics, 0 Leaks)». Se relee al abrir, al cambiar de pestaña y con Refrescar.
+- *Archivos real:* lista el directorio con `getdents`, entra en las carpetas y tiene Subir (antes, siete líneas fijas con `/bin/pbox` y un botón de «rollback de snapshot» que sólo cambiaba un texto). *El editor de contenido fijo* pasa a *Visor de texto* de solo lectura sobre `/etc/os-release`.
+- *Terminal:* fuera las líneas de arranque inventadas (`pbox run redis`, `portix-lsp`, TPM, «Portix OS 3.0 Singularity») y el panel dividido que mostraba siempre las mismas cinco; las órdenes siguen yendo a `/bin/sh -c`.
+- *Fuera la «auto-interacción demostrativa»:* cada vez que el ratón se quedaba quieto el WM tecleaba `uptime`, pulsaba 7×6 en la calculadora y volvía a la pestaña Memoria, pisando lo que el usuario había elegido. La calculadora arranca en 0 (antes, 100).
+- *Bandeja:* sólo el reloj del RTC; fuera «[FW] [CAM] [MIC] Wi-Fi 7 Vol 85% S0ix» y la hora fija «20:50». La tarjeta del fondo explica cómo se usa en vez de anunciar un «Win32 PE Loader» y «48 ns de syscall frente a Linux/Windows».
+- *Validado con capturas* de la VM (las cuatro pestañas, Archivos dentro de `/bin`, el visor y la terminal).
+- *`portix_rt`: el pánico dice qué y dónde.* El manejador imprimía «fatal error» para todo mensaje con formato; ahora escribe el mensaje y `fichero:línea:columna` (así salió el índice desfasado de las ranuras Wayland al quitar las ventanas).
+
 **Estabilidad del núcleo.**
 - *Los watchpoints del depurador se perdían si el proceso se reanudaba en una CPU secundaria.* Un proceso detenido para su trazador (tras `execve`, en un watchpoint o por SIGSTOP) que estaba en un AP sin nadie más listo esperaba en el sitio (`sti; hlt`) y, al reanudarse, seguía sin cambio de contexto: los DR0-DR3 que el trazador había armado desde la otra CPU se quedaban en el `Process` y nunca llegaban al hardware. `dbg --buftest` fallaba (`paradas=0`) cuando el hijo caía en la CPU 1; era el fallo intermitente del trozo ring3. Ahora la espera en el sitio recarga los DR al salir.
 

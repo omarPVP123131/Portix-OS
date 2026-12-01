@@ -148,10 +148,6 @@ struct InteractiveTerminal {
     count: usize,
     input_buf: [u8; 48],
     input_len: usize,
-    pub split_mode: bool,
-    split_lines: [[u8; 64]; 8],
-    split_lens: [usize; 8],
-    split_count: usize,
 }
 
 impl InteractiveTerminal {
@@ -162,22 +158,9 @@ impl InteractiveTerminal {
             count: 0,
             input_buf: [0u8; 48],
             input_len: 0,
-            split_mode: false,
-            split_lines: [[0u8; 64]; 8],
-            split_lens: [0; 8],
-            split_count: 0,
         };
-        t.add_line("Portix OS 3.0 Singularity Shell (Ring 3)");
-        t.add_line("root@portix:~# pbox run redis:7-alpine");
-        t.add_line("[PBOX] Redis Up en 14ms (PID/MNT Namespaces OK)");
-        t.add_line("root@portix:~# portix-lsp --daemon");
-        t.add_line("[LSP] JSON-RPC 2.0 en escucha (latencia <8ms)");
-
-        t.add_split_line("[LSP] JSON-RPC 2.0 daemon activo en memoria");
-        t.add_split_line("[LSP] textDocument/completion -> 5 sugerencias");
-        t.add_split_line("[PBOX] microservicio 'redis' en 172.18.0.3:6379");
-        t.add_split_line("[TPM] PCR0-7 sellado criptografico SHA-256 OK");
-        t.add_split_line("[COW] B-Tree Snapshot #4 creado en 2ms");
+        t.add_line("Terminal de portix-wm: cada orden va a /bin/sh -c.");
+        t.add_line("Escribe help para ver las ordenes propias del WM.");
         t
     }
 
@@ -196,32 +179,9 @@ impl InteractiveTerminal {
         self.count += 1;
     }
 
-    fn add_split_line(&mut self, s: &str) {
-        if self.split_count >= 8 {
-            for i in 1..8 {
-                self.split_lines[i - 1] = self.split_lines[i];
-                self.split_lens[i - 1] = self.split_lens[i];
-            }
-            self.split_count = 7;
-        }
-        let bytes = s.as_bytes();
-        let copy_len = bytes.len().min(63);
-        self.split_lines[self.split_count][..copy_len].copy_from_slice(&bytes[..copy_len]);
-        self.split_lens[self.split_count] = copy_len;
-        self.split_count += 1;
-    }
-
     fn get_line(&self, idx: usize) -> &str {
         if idx < self.count {
             core::str::from_utf8(&self.lines[idx][..self.line_lens[idx]]).unwrap_or("")
-        } else {
-            ""
-        }
-    }
-
-    fn get_split_line(&self, idx: usize) -> &str {
-        if idx < self.split_count {
-            core::str::from_utf8(&self.split_lines[idx][..self.split_lens[idx]]).unwrap_or("")
         } else {
             ""
         }
@@ -247,11 +207,7 @@ impl InteractiveTerminal {
 
         if trimmed == "help" {
             self.add_line("Terminal real: cada orden se ejecuta con /bin/sh -c (salida por tuberia).");
-            self.add_line("Locales del WM: help, clear, split, tile, ws 1..4");
-        } else if trimmed == "split" {
-            self.split_mode = !self.split_mode;
-            let msg = if self.split_mode { "[SPLIT] Pantalla dividida ACTIVADA" } else { "[SPLIT] Pantalla dividida DESACTIVADA" };
-            self.add_line(msg);
+            self.add_line("Propias del WM: help, clear, tile, ws 1..4");
         } else if trimmed == "clear" {
             self.clear();
         } else if trimmed == "tile" || trimmed == "tiling" || trimmed.starts_with("ws ") {
@@ -308,6 +264,12 @@ impl InteractiveTerminal {
 }
 
 // ── Window Definition ────────────────────────────────────────────────────────
+// Posiciones en `wins` (el `id` de cada ventana no cambia).
+const IDX_ARCHIVOS: usize = 4;
+const IDX_VISOR: usize = 5;
+const IDX_STORE: usize = 6;
+const IDX_WL0: usize = 7; // primera de las cuatro ranuras Wayland (ids 11-14)
+
 #[derive(Clone)]
 struct Window {
     id: usize,
@@ -335,7 +297,14 @@ struct Window {
     tab_idx: usize,
     metric_refresh_cnt: usize,
     client_counter: usize,
-    pub snapshot_state: usize,
+    /// Directorio que muestra Archivos (ventana 5).
+    ruta: alloc::string::String,
+    /// Contenido leído del sistema (monitor, archivos, visor): texto y color.
+    lineas: alloc::vec::Vec<(alloc::string::String, u32)>,
+    /// Entradas de Archivos: nombre y si es directorio.
+    entradas: alloc::vec::Vec<(alloc::string::String, bool)>,
+    /// Memoria usada en % (pestaña Memoria del monitor).
+    pct_mem: usize,
 }
 
 impl Window {
@@ -364,7 +333,10 @@ impl Window {
             tab_idx: 0,
             metric_refresh_cnt: 1,
             client_counter: 0,
-            snapshot_state: 0,
+            ruta: alloc::string::String::from("/"),
+            lineas: alloc::vec::Vec::new(),
+            entradas: alloc::vec::Vec::new(),
+            pct_mem: 0,
         }
     }
 
@@ -458,160 +430,54 @@ impl Window {
             4 => self.draw_client_window(fb),
             5 => self.draw_files_explorer(fb),
             6 => self.draw_text_editor(fb),
-            7 => self.draw_browser_window(fb),
-            8 => self.draw_vulkan_window(fb),
             9 => store.draw(fb, self.x, self.y, self.width, self.height),
-            10 => self.draw_control_center(fb),
             _ => {}
         }
     }
 
-    fn draw_browser_window(&self, fb: &Framebuffer) {
-        fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, self.height - 46, 0x16161e);
-        // Browser tab & address bar
-        fb.fill_rect(self.x + 10, self.y + 36, 180, 22, 0x24283b);
-        font::draw_str(fb, self.x + 18, self.y + 42, "🌐 Portix OS Docs", 0xffffff);
-
-        fb.fill_rect(self.x + 10, self.y + 60, self.width - 20, 24, 0x1f2335);
-        font::draw_str(fb, self.x + 18, self.y + 66, "<  >  R  URL: https://portix.org/welcome (TLS 1.3)", 0x7aa2f7);
-
-        // Content
-        let cy = self.y + 90;
-        fb.fill_rect(self.x + 18, cy, self.width - 36, 45, 0x24283b);
-        font::draw_str(fb, self.x + 28, cy + 8, "PORTIX SOVEREIGN OS — VULKAN 1.3 & POSIX", 0xffffff);
-        font::draw_str(fb, self.x + 28, cy + 26, "Plataforma 100% Rust independiente con aceleracion GPU nativa.", 0x7dcfff);
-
-        let cy2 = cy + 55;
-        fb.fill_rect(self.x + 18, cy2, self.width - 36, 45, 0x1f2335);
-        font::draw_str(fb, self.x + 28, cy2 + 8, "🎨 Pila Grafica Vulkan 1.3 & VirtIO-GPU Venus", 0xf7768e);
-        font::draw_str(fb, self.x + 28, cy2 + 26, "Renderizado 3D por shaders SPIR-V con Z-Buffer a 60 FPS.", 0x9ece6a);
-    }
-
-    fn draw_vulkan_window(&self, fb: &Framebuffer) {
-        fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, self.height - 46, 0x101216);
-        // Left: 3D Wireframe Viewport
-        let vp_w = (self.width - 40) / 2;
-        fb.fill_rect(self.x + 16, self.y + 44, vp_w, self.height - 64, 0x16161e);
-        fb.draw_rect(self.x + 16, self.y + 44, vp_w, self.height - 64, 0x414868);
-
-        let cx = self.x + 16 + vp_w / 2;
-        let cy = self.y + 44 + (self.height - 64) / 2;
-        fb.draw_rect(cx - 30, cy - 30, 60, 60, 0x7aa2f7);
-        fb.draw_rect(cx - 15, cy - 45, 60, 60, 0xf7768e);
-        font::draw_str(fb, cx - 25, cy - 5, "VULKAN 3D", 0x73daca);
-
-        // Right: Telemetry HUD
-        let rx = self.x + 24 + vp_w;
-        font::draw_str(fb, rx, self.y + 48, "Vulkan 1.3.268 Driver", 0xf7768e);
-        font::draw_str(fb, rx, self.y + 70, "Device: VirtIO-GPU Venus", 0xffffff);
-        font::draw_str(fb, rx, self.y + 92, "Shader: SPIR-V 1.3 MVP", 0x7aa2f7);
-        font::draw_str(fb, rx, self.y + 114, "Z-Buffer: 16-bit Depth OK", 0x9ece6a);
-        font::draw_str(fb, rx, self.y + 136, "Swapchain: Mailbox 60 FPS", 0xe0af68);
-        font::draw_str(fb, rx, self.y + 158, "Blob VRAM: 256 MB Mapped", 0xbb9af7);
-    }
-
-    fn draw_control_center(&self, fb: &Framebuffer) {
-        fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, self.height - 46, 0x16161e);
-        fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, 26, 0x1f2335);
-        font::draw_str(fb, self.x + 18, self.y + 42, "Centro de Control de Hardware, Pantalla y Energia", 0xbb9af7);
-
-        // Power profile
-        font::draw_str(fb, self.x + 18, self.y + 70, "Perfil de Energia:", 0x7aa2f7);
-        fb.fill_rect(self.x + 170, self.y + 68, 190, 18, 0x24283b);
-        fb.draw_rect(self.x + 170, self.y + 68, 190, 18, 0x7aa2f7);
-        font::draw_str(fb, self.x + 176, self.y + 71, "Modern Standby S0ix *", 0x9ece6a);
-
-        // Fan curve
-        font::draw_str(fb, self.x + 18, self.y + 96, "Curva Ventilador:", 0x7aa2f7);
-        fb.fill_rect(self.x + 170, self.y + 94, 230, 18, 0x24283b);
-        font::draw_str(fb, self.x + 176, self.y + 97, "0 dB Fan-Stop (<50C) Silencioso", 0x73daca);
-
-        // Brightness PWM
-        font::draw_str(fb, self.x + 18, self.y + 122, "Brillo Pantalla:", 0x7aa2f7);
-        fb.fill_rect(self.x + 170, self.y + 124, 180, 10, 0x24283b);
-        fb.fill_rect(self.x + 170, self.y + 124, 144, 10, 0xe0af68); // 80%
-        font::draw_str(fb, self.x + 360, self.y + 122, "80% (PWM 24kHz)", 0xe0af68);
-
-        // Color calibration
-        font::draw_str(fb, self.x + 18, self.y + 148, "Espacio de Color:", 0x7aa2f7);
-        font::draw_str(fb, self.x + 170, self.y + 148, "[ sRGB Rec.709 ]  [ HDR10 BT.2020 * ]", 0xff9e64);
-
-        // Battery / Power telemetry
-        font::draw_str(fb, self.x + 18, self.y + 174, "Consumo Estimado:", 0x7aa2f7);
-        font::draw_str(fb, self.x + 170, self.y + 174, "0.16 W en Reposo (Bateria: 14.5 horas)", 0x9ece6a);
-    }
-
     fn draw_files_explorer(&self, fb: &Framebuffer) {
         fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, self.height - 46, 0x1a1b26);
-        font::draw_str(fb, self.x + 18, self.y + 42, "VFS B-Tree CoW Root", 0x7aa2f7);
-
-        // Snapshot Rollback Button
-        let btn_x = self.x + self.width - 210;
-        let btn_y = self.y + 38;
-        let is_rolled = self.snapshot_state > 0;
-        let btn_bg = if is_rolled { 0x10b981 } else { 0x3b82f6 };
-        fb.fill_rect(btn_x, btn_y, 196, 20, btn_bg);
-        fb.draw_rect(btn_x, btn_y, 196, 20, 0x60a5fa);
-        if is_rolled {
-            font::draw_str(fb, btn_x + 8, btn_y + 4, "Snap #3 [Deshecho OK]", 0xffffff);
-        } else {
-            font::draw_str(fb, btn_x + 8, btn_y + 4, "Deshacer (Rollback 1-Clic)", 0xffffff);
-        }
-
+        font::draw_str(fb, self.x + 18, self.y + 42, &self.ruta, 0x7aa2f7);
+        // Boton Subir (al directorio padre)
+        let btn_x = self.x + self.width - 90;
+        fb.fill_rect(btn_x, self.y + 38, 76, 20, 0x3b82f6);
+        font::draw_str(fb, btn_x + 14, self.y + 42, "Subir", 0xffffff);
         fb.fill_rect(self.x + 18, self.y + 60, self.width - 36, 1, 0x3b4261);
-
-        if is_rolled {
-            fb.fill_rect(self.x + 18, self.y + 64, self.width - 36, 22, 0x064e3b);
-            font::draw_str(fb, self.x + 24, self.y + 68, "[ATOMIC ROLLBACK] Revertido a Snapshot #3 en 1.8ms (Sin reinicio)", 0x34d399);
+        if self.entradas.is_empty() {
+            font::draw_str(fb, self.x + 24, self.y + 70, "(directorio vacio o ilegible)", 0x565f89);
         }
-
-        let base_y = if is_rolled { self.y + 90 } else { self.y + 68 };
-        let files = [
-            ("[DIR]  /bin           -- Ejecutables Ring-3 (pbox, portix-lsp, tpm)", 0x7dcfff),
-            ("[DIR]  /etc           -- Configuracion (passwd, os-release)", 0x7dcfff),
-            ("[DIR]  /var/snapshots -- Instantaneas CoW Inmutables (#1 a #4)", 0x9ece6a),
-            ("[DIR]  /home/user     -- Perfil migrado de usuario (Docs, SSH)", 0x7dcfff),
-            ("[FILE] /etc/os-release -- 102 B (Portix OS v3.0 Singularity)", 0x9ece6a),
-            ("[FILE] /bin/pbox       -- 68 KB (Contenedores OCI en Ring 3)", 0xe0af68),
-            ("[FILE] /bin/portix-wm  -- 82 KB (Display Server en Rust)", 0xbb9af7),
-        ];
-
-        for (i, &(entry, col)) in files.iter().enumerate() {
-            let row_y = base_y + i * 20;
+        let filas = (self.height.saturating_sub(80)) / 18;
+        for (i, (nombre, es_dir)) in self.entradas.iter().take(filas).enumerate() {
+            let row_y = self.y + 66 + i * 18;
             if i % 2 == 0 {
                 fb.fill_rect(self.x + 18, row_y - 2, self.width - 36, 18, 0x1f2335);
             }
-            font::draw_str(fb, self.x + 24, row_y + 1, entry, col);
+            let (pre, col) = if *es_dir { ("[DIR]  ", 0x7dcfff) } else { ("       ", 0xc0caf5) };
+            font::draw_str(fb, self.x + 24, row_y + 1, pre, col);
+            font::draw_str(fb, self.x + 24 + 7 * 8, row_y + 1, nombre, col);
+        }
+        if self.entradas.len() > filas {
+            let mas = alloc::format!("... y {} mas", self.entradas.len() - filas);
+            font::draw_str(fb, self.x + 24, self.y + self.height - 18, &mas, 0x565f89);
         }
     }
 
     fn draw_text_editor(&self, fb: &Framebuffer) {
         fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, self.height - 46, 0x1a1b26);
-        // Header
         fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, 24, 0x24283b);
-        font::draw_str(fb, self.x + 20, self.y + 42, "Archivo: /home/user/main.c | Portix-Edit v2.1.1", 0x7aa2f7);
-
-        let code_lines = [
-            ("01 | #include <stdio.h>", 0xbb9af7),
-            ("02 | #include <stdlib.h>", 0xbb9af7),
-            ("03 | ", 0xc0caf5),
-            ("04 | int main(int argc, char** argv) {", 0x7dcfff),
-            ("05 |     printf(\"Hola desde Portix OS v2.1.1\\n\");", 0x9ece6a),
-            ("06 |     void* ptr = malloc(1024);", 0xe0af68),
-            ("07 |     free(ptr);", 0xe0af68),
-            ("08 |     return 0;", 0xf7768e),
-            ("09 | }", 0x7dcfff),
-        ];
-
-        for (i, &(line, col)) in code_lines.iter().enumerate() {
-            let ly = self.y + 70 + i * 20;
-            font::draw_str(fb, self.x + 20, ly, line, col);
+        let cab = alloc::format!("{} (solo lectura)", self.ruta);
+        font::draw_str(fb, self.x + 20, self.y + 42, &cab, 0x7aa2f7);
+        let max_c = (self.width.saturating_sub(40)) / 8;
+        let filas = (self.height.saturating_sub(80)) / 18;
+        for (i, (linea, col)) in self.lineas.iter().take(filas).enumerate() {
+            let fin = linea.char_indices().nth(max_c).map(|(k, _)| k).unwrap_or(linea.len());
+            font::draw_str(fb, self.x + 20, self.y + 68 + i * 18, &linea[..fin], *col);
         }
     }
 
     fn draw_system_monitor(&self, fb: &Framebuffer) {
         // Tab buttons inside window
-        let tabs = ["Sistema", "Memoria", "Procesos", "Red e1000"];
+        let tabs = ["Sistema", "Memoria", "Procesos", "Red"];
         for (i, &t) in tabs.iter().enumerate() {
             let bx = self.x + 12 + i * 86;
             let by = self.y + 32;
@@ -634,56 +500,35 @@ impl Window {
         fb.fill_rect(self.x + 12, panel_y, self.width - 24, self.height - 72, 0x1a1b26);
         fb.draw_rect(self.x + 12, panel_y, self.width - 24, self.height - 72, 0x24283b);
 
-        match self.tab_idx {
-            0 => {
-                font::draw_str(fb, self.x + 24, panel_y + 14, "PORTIX OS - Micro-Hybrid Core v2.1.1 (64-bit)", 0x7aa2f7);
-                font::draw_str(fb, self.x + 24, panel_y + 38, "Arquitectura: Rust Bare-Metal [Ring 0 + Ring 3]", 0x9ece6a);
-                font::draw_str(fb, self.x + 24, panel_y + 62, "Servidor Grafico: /bin/portix-wm (Desacoplado)", 0xbb9af7);
-                font::draw_str(fb, self.x + 24, panel_y + 86, "Resolucion VBE: 1024x768x32 bpp MMIO Directo", 0xe0af68);
-                font::draw_str(fb, self.x + 24, panel_y + 110, "Auto-Hospedaje: make + gcc + ar + cargo + pkg (Activo)", 0x7dcfff);
-                font::draw_str(fb, self.x + 24, panel_y + 134, "Aislamiento: Paginacion x86_64 y COW en fork()", 0xa9b1d6);
-                font::draw_str(fb, self.x + 24, panel_y + 158, "Estado del Sistema: 100% Estable (0 Panics, 0 Leaks)", 0x9ece6a);
-            }
-            1 => {
-                font::draw_str(fb, self.x + 24, panel_y + 14, "Muestreo de Memoria Fisica (Buddy Allocator):", 0x7aa2f7);
-                font::draw_str(fb, self.x + 24, panel_y + 38, "Total Instalada: 64 MB (16,384 Marcos de 4KB)", 0xc0caf5);
-                font::draw_str(fb, self.x + 24, panel_y + 60, "Memoria Usada:   14.8 MB [Kernel + VFS + Ring-3]", 0xe0af68);
-                font::draw_str(fb, self.x + 24, panel_y + 82, "Memoria Libre:   49.2 MB Disponibles", 0x9ece6a);
-
-                // Visual Memory Bar
-                fb.fill_rect(self.x + 24, panel_y + 110, 360, 20, 0x16161e);
-                fb.fill_rect(self.x + 24, panel_y + 110, 84, 20, 0x7aa2f7); // ~23% used
-                fb.draw_rect(self.x + 24, panel_y + 110, 360, 20, 0x3b4261);
-                font::draw_str(fb, self.x + 26, panel_y + 135, "Uso: 23% | Heap Allocator: Buddy System Ring 0", 0xa9b1d6);
-            }
-            2 => {
-                font::draw_str(fb, self.x + 24, panel_y + 12, "PID   PROCESO          ANILLO  ESTADO    MEMORIA", 0x7aa2f7);
-                font::draw_str(fb, self.x + 24, panel_y + 34, "  1   /bin/init        Ring 3  ESPERA     32 KB", 0xc0caf5);
-                font::draw_str(fb, self.x + 24, panel_y + 54, "  2   /bin/sh          Ring 3  DURMIENDO  48 KB", 0xc0caf5);
-                font::draw_str(fb, self.x + 24, panel_y + 74, "  3   /bin/portix-wm   Ring 3  EJECUCION 128 KB", 0x9ece6a);
-                font::draw_str(fb, self.x + 24, panel_y + 94, "  4   /bin/winclient   Ring 3  ACTIVO     36 KB", 0xbb9af7);
-                font::draw_str(fb, self.x + 24, panel_y + 120, "Planificador: Preemptivo PIT 100Hz Multitarea OK", 0x7dcfff);
-            }
-            3 => {
-                font::draw_str(fb, self.x + 24, panel_y + 14, "Adaptador de Red: Intel e1000 Gigabit NIC", 0x7aa2f7);
-                font::draw_str(fb, self.x + 24, panel_y + 38, "Direccion IPv4:   10.0.2.15 / 24", 0x9ece6a);
-                font::draw_str(fb, self.x + 24, panel_y + 62, "Puerta de Enlace: 10.0.2.2 (QEMU Virtual NAT)", 0xc0caf5);
-                font::draw_str(fb, self.x + 24, panel_y + 86, "Servidor DHCP:    10.0.2.2 [Estado: CONECTADO]", 0x7dcfff);
-                font::draw_str(fb, self.x + 24, panel_y + 110, "Paquetes TX/RX:   14 Transmitidos / 18 Recibidos", 0xe0af68);
-                font::draw_str(fb, self.x + 24, panel_y + 134, "Pila de Red:      ARP + IPv4 + UDP + ICMP Echo OK", 0x9ece6a);
-            }
-            _ => {}
+        let max_c = (self.width.saturating_sub(48)) / 8;
+        let mut y = panel_y + 14;
+        for (linea, col) in self.lineas.iter() {
+            if y + 16 > panel_y + self.height - 72 { break; }
+            let fin = linea.char_indices().nth(max_c).map(|(k, _)| k).unwrap_or(linea.len());
+            font::draw_str(fb, self.x + 24, y, &linea[..fin], *col);
+            y += 20;
+        }
+        if self.tab_idx == 0 {
+            let res = alloc::format!("Pantalla: {}x{} a {} bpp", fb.width, fb.height, fb.bpp);
+            font::draw_str(fb, self.x + 24, y, &res, 0xe0af68);
+        }
+        if self.tab_idx == 1 {
+            // Barra de memoria usada, proporcional al dato leido.
+            let bw = 360usize.min(self.width.saturating_sub(60));
+            fb.fill_rect(self.x + 24, y + 6, bw, 20, 0x16161e);
+            fb.fill_rect(self.x + 24, y + 6, bw * self.pct_mem.min(100) / 100, 20, 0x7aa2f7);
+            fb.draw_rect(self.x + 24, y + 6, bw, 20, 0x3b4261);
         }
     }
 
     fn draw_interactive_terminal(&self, fb: &Framebuffer, term: &InteractiveTerminal) {
         // Quick Action Buttons
-        let cmds = ["uname", "uptime", "free", "ps", "ls", "split", "clear"];
+        let cmds = ["uname", "uptime", "free", "ps", "ls", "clear"];
         for (i, &cmd) in cmds.iter().enumerate() {
             let bx = self.x + 10 + i * 58;
             let by = self.y + 30;
-            let bg = if cmd == "split" && term.split_mode { 0x38bdf8 } else { 0x1f2335 };
-            let fg = if cmd == "split" && term.split_mode { 0x0f172a } else { 0x7aa2f7 };
+            let bg = 0x1f2335;
+            let fg = 0x7aa2f7;
             fb.fill_rect(bx, by, 54, 20, bg);
             fb.draw_rect(bx, by, 54, 20, 0x414868);
             font::draw_str(fb, bx + 5, by + 4, cmd, fg);
@@ -693,46 +538,15 @@ impl Window {
         let term_y = self.y + 54;
         let term_h = self.height - 90;
 
-        if !term.split_mode {
-            fb.fill_rect(self.x + 10, term_y, self.width - 20, term_h, 0x16161e);
-            fb.draw_rect(self.x + 10, term_y, self.width - 20, term_h, 0x24283b);
+        fb.fill_rect(self.x + 10, term_y, self.width - 20, term_h, 0x16161e);
+        fb.draw_rect(self.x + 10, term_y, self.width - 20, term_h, 0x24283b);
 
-            // Render terminal output lines
-            let mut cur_y = term_y + 8;
-            for i in 0..term.count {
-                let line = term.get_line(i);
-                font::draw_str(fb, self.x + 16, cur_y, line, 0xc0caf5);
-                cur_y += 18;
-            }
-        } else {
-            // Split Terminal Layout (Dual Panes: Shell + LSP/Containers)
-            let half_w = (self.width - 24) / 2;
-            // Left Pane
-            fb.fill_rect(self.x + 10, term_y, half_w, term_h, 0x16161e);
-            fb.draw_rect(self.x + 10, term_y, half_w, term_h, 0x38bdf8);
-            font::draw_str(fb, self.x + 16, term_y + 4, "[Panel 1: CLI Shell]", 0x38bdf8);
-
-            let mut cur_y = term_y + 24;
-            for i in 0..term.count {
-                let line = term.get_line(i);
-                let cut_line = if line.len() > 26 { &line[..26] } else { line };
-                font::draw_str(fb, self.x + 14, cur_y, cut_line, 0xc0caf5);
-                cur_y += 18;
-            }
-
-            // Right Pane
-            let right_x = self.x + 14 + half_w;
-            fb.fill_rect(right_x, term_y, half_w, term_h, 0x11131a);
-            fb.draw_rect(right_x, term_y, half_w, term_h, 0xa855f7);
-            font::draw_str(fb, right_x + 6, term_y + 4, "[Panel 2: LSP/PBox]", 0xa855f7);
-
-            let mut cur_y2 = term_y + 24;
-            for i in 0..term.split_count {
-                let line = term.get_split_line(i);
-                let cut_line = if line.len() > 26 { &line[..26] } else { line };
-                font::draw_str(fb, right_x + 6, cur_y2, cut_line, 0x34d399);
-                cur_y2 += 18;
-            }
+        // Render terminal output lines
+        let mut cur_y = term_y + 8;
+        for i in 0..term.count {
+            let line = term.get_line(i);
+            font::draw_str(fb, self.x + 16, cur_y, line, 0xc0caf5);
+            cur_y += 18;
         }
 
         // Command Prompt Input Line
@@ -789,14 +603,14 @@ impl Window {
 
     fn draw_client_window(&self, fb: &Framebuffer) {
         fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, self.height - 46, 0x1a1b26);
-        font::draw_str(fb, self.x + 20, self.y + 50, "Aplicacion Cliente en Ring 3 (IPC Activo)", 0x7aa2f7);
-        font::draw_str(fb, self.x + 20, self.y + 75, "Protocolo de Ventanas Desacoplado: CONECTADO", 0x9ece6a);
+        font::draw_str(fb, self.x + 20, self.y + 50, "Cliente externo registrado por winclient", 0x7aa2f7);
+        font::draw_str(fb, self.x + 20, self.y + 75, "Manifiesto: /tmp/wm/client.win", 0x9ece6a);
 
         // Interactive Clicker Button
         let btn_y = self.y + 105;
         fb.fill_rect(self.x + 20, btn_y, 240, 32, 0xbb9af7);
         fb.draw_rect(self.x + 20, btn_y, 240, 32, 0x414868);
-        font::draw_str(fb, self.x + 30, btn_y + 10, "Boton de Accion: Click Me!", 0x1a1b26);
+        font::draw_str(fb, self.x + 30, btn_y + 10, "Boton (cuenta los clics)", 0x1a1b26);
 
         // Display Click Count
         let mut cnt_str = [b'0'; 8];
@@ -821,7 +635,137 @@ impl Window {
         font::draw_str(fb, self.x + 280, btn_y + 10, "Clicks: ", 0xe0af68);
         font::draw_str(fb, self.x + 344, btn_y + 10, core::str::from_utf8(&cnt_str[..pos]).unwrap_or("0"), 0x73daca);
 
-        font::draw_str(fb, self.x + 20, self.y + 155, "Control bidireccional de mouse y teclado Ring 3: OK", 0x9ece6a);
+    }
+}
+
+// ── Datos reales para el monitor, Archivos y el visor ────────────────────────
+// [2.2.0 etapa 2] Antes estas ventanas pintaban cifras y listados fijos
+// («64 MB», «14 Transmitidos / 18 Recibidos», «/bin/pbox 68 KB»...). Ahora todo
+// sale de /proc y del VFS en el momento de abrir, cambiar de pestaña o refrescar.
+use alloc::string::String;
+use alloc::vec::Vec;
+
+fn leer_texto(ruta: &str) -> String {
+    portix_rt::fs::read_to_string(ruta).unwrap_or_default()
+}
+
+/// Entradas de un directorio (nombre, es_directorio), directorios primero.
+fn listar(ruta: &str) -> Vec<(String, bool)> {
+    let mut c = Vec::with_capacity(ruta.len() + 1);
+    c.extend_from_slice(ruta.as_bytes());
+    c.push(0);
+    let mut buf = alloc::vec![0u8; 32 * 1024];
+    let n = portix_rt::syscall::sys_getdents(c.as_ptr(), buf.as_mut_ptr(), buf.len());
+    let mut v: Vec<(String, bool)> = Vec::new();
+    if n <= 0 { return v; }
+    let n = n as usize;
+    let mut pos = 0usize;
+    while pos + 19 < n {
+        let rl = u16::from_le_bytes([buf[pos + 16], buf[pos + 17]]) as usize;
+        if rl == 0 || pos + rl > n { break; }
+        let nb = &buf[pos + 19..pos + rl];
+        let l = nb.iter().position(|&b| b == 0).unwrap_or(nb.len());
+        if let Ok(nombre) = core::str::from_utf8(&nb[..l]) {
+            if !nombre.is_empty() && nombre != "." && nombre != ".." {
+                v.push((String::from(nombre), buf[pos + 18] == 2));
+            }
+        }
+        pos += rl;
+    }
+    v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    v
+}
+
+fn campo_kb(texto: &str, clave: &str) -> u64 {
+    texto.lines().find(|l| l.starts_with(clave))
+        .and_then(|l| l[clave.len()..].split_whitespace().next())
+        .and_then(|x| x.parse().ok()).unwrap_or(0)
+}
+
+fn cstr(b: &[u8]) -> &str {
+    let l = b.iter().position(|&c| c == 0).unwrap_or(b.len());
+    core::str::from_utf8(&b[..l]).unwrap_or("?")
+}
+
+impl Window {
+    /// Vuelve a leer del sistema lo que muestra la ventana.
+    fn refrescar(&mut self) {
+        match self.id {
+            1 => self.refrescar_monitor(),
+            5 => self.entradas = listar(&self.ruta),
+            6 => {
+                let t = leer_texto(&self.ruta);
+                self.lineas = if t.is_empty() {
+                    alloc::vec![(alloc::format!("No se pudo leer {}", self.ruta), 0xf7768e)]
+                } else {
+                    t.lines().map(|l| (String::from(l), 0xc0caf5)).collect()
+                };
+            }
+            _ => {}
+        }
+    }
+
+    fn refrescar_monitor(&mut self) {
+        let mut v: Vec<(String, u32)> = Vec::new();
+        match self.tab_idx {
+            0 => {
+                let mut u = portix_rt::syscall::UtsName { sysname: [0; 65], nodename: [0; 65], release: [0; 65], version: [0; 65], machine: [0; 65], domainname: [0; 65] };
+                if portix_rt::uname(&mut u) == 0 {
+                    v.push((alloc::format!("{} {} ({})", cstr(&u.sysname), cstr(&u.release), cstr(&u.machine)), 0x7aa2f7));
+                    v.push((alloc::format!("Equipo: {}", cstr(&u.nodename)), 0xc0caf5));
+                }
+                let cpu = leer_texto("/proc/cpuinfo");
+                let n = cpu.lines().filter(|l| l.starts_with("processor")).count();
+                let modelo = cpu.lines().find(|l| l.starts_with("model name"))
+                    .and_then(|l| l.split(':').nth(1)).map(|x| x.trim()).unwrap_or("?");
+                v.push((alloc::format!("CPU: {} x {}", n, modelo), 0x9ece6a));
+                let up: f64 = leer_texto("/proc/uptime").split_whitespace().next()
+                    .and_then(|x| x.parse().ok()).unwrap_or(0.0);
+                let s = up as u64;
+                v.push((alloc::format!("Encendido: {} h {} min {} s", s / 3600, (s / 60) % 60, s % 60), 0xbb9af7));
+            }
+            1 => {
+                let m = leer_texto("/proc/meminfo");
+                let total = campo_kb(&m, "MemTotal:");
+                let libre = campo_kb(&m, "MemAvailable:").max(campo_kb(&m, "MemFree:"));
+                let usada = total.saturating_sub(libre);
+                self.pct_mem = if total > 0 { (usada * 100 / total) as usize } else { 0 };
+                v.push((String::from("Leido de /proc/meminfo:"), 0x7aa2f7));
+                v.push((alloc::format!("Total:  {} KiB ({} MiB)", total, total / 1024), 0xc0caf5));
+                v.push((alloc::format!("Usada:  {} KiB ({} %)", usada, self.pct_mem), 0xe0af68));
+                v.push((alloc::format!("Libre:  {} KiB", libre), 0x9ece6a));
+            }
+            2 => {
+                v.push((String::from("  PID  EST  RSS(KiB)  NOMBRE"), 0x7aa2f7));
+                let mut pids: Vec<u64> = listar("/proc").into_iter()
+                    .filter(|(n, d)| *d && n.bytes().all(|b| b.is_ascii_digit()))
+                    .filter_map(|(n, _)| n.parse().ok()).collect();
+                pids.sort();
+                for pid in pids {
+                    let st = leer_texto(&alloc::format!("/proc/{}/status", pid));
+                    if st.is_empty() { continue; }
+                    let campo = |k: &str| st.lines().find(|l| l.starts_with(k)).map(|l| l[k.len()..].trim()).unwrap_or("");
+                    let est = campo("State:").chars().next().unwrap_or('?');
+                    v.push((alloc::format!("{:5}   {}   {:8}  {}", pid, est, campo_kb(&st, "VmRSS:"), campo("Name:")), 0xc0caf5));
+                }
+            }
+            _ => {
+                let d = leer_texto("/proc/net/dev");
+                v.push((String::from("Leido de /proc/net/dev:"), 0x7aa2f7));
+                for l in d.lines().skip(2) {
+                    let mut it = l.split(':');
+                    let (Some(nom), Some(resto)) = (it.next(), it.next()) else { continue };
+                    let c: Vec<u64> = resto.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+                    if c.len() >= 10 {
+                        v.push((alloc::format!("{}: RX {} paquetes ({} B)", nom.trim(), c[1], c[0]), 0x9ece6a));
+                        v.push((alloc::format!("{}  TX {} paquetes ({} B)", " ".repeat(nom.trim().len()), c[9], c[8]), 0xe0af68));
+                    }
+                }
+                let tcp = leer_texto("/proc/net/tcp").lines().skip(1).filter(|l| !l.trim().is_empty()).count();
+                v.push((alloc::format!("Conexiones TCP (/proc/net/tcp): {}", tcp), 0xc0caf5));
+            }
+        }
+        self.lineas = v;
     }
 }
 
@@ -920,18 +864,16 @@ fn draw_wallpaper(fb: &Framebuffer) {
 
     draw_circle(fb, ac_x + 18, ac_y + 14, 8, 0x2563eb, 0x38bdf8);
     font::draw_str(fb, ac_x + 14, ac_y + 10, "*", 0xffffff);
-    font::draw_str(fb, ac_x + 34, ac_y + 10, "ASISTENTE PORTIX OS -- SEGUNDO UNO", 0x38bdf8);
-    font::draw_str(fb, ac_x + ac_w - 110, ac_y + 10, "100% LISTO", 0x22c55e);
+    font::draw_str(fb, ac_x + 34, ac_y + 10, "PORTIX-WM -- COMO SE USA", 0x38bdf8);
 
-    font::draw_str(fb, ac_x + 16, ac_y + 38, "Todo el software integrado esta disponible y listo para usar:", 0xf8fafc);
-    font::draw_str(fb, ac_x + 16, ac_y + 54, "Rust Puro - 0 Crates - Win32 PE Loader - Benchmarks - VFS FAT32", 0x94a3b8);
+    font::draw_str(fb, ac_x + 16, ac_y + 38, "Gestor de ventanas en Ring 3. Lo que muestra se lee del sistema.", 0xf8fafc);
+    font::draw_str(fb, ac_x + 16, ac_y + 54, "Clientes Wayland reales: portix-wm --wayland-exec <programa>", 0x94a3b8);
 
-    // 4 Balas de inicio rápido
     let tiles = [
-        ("Terminal /bin/sh", "Consola POSIX y herramientas Ring 3", 0x38bdf8),
-        ("Cargador Win32 PE", "Ejecuta .exe de 64 bits en Ring 3", 0xa855f7),
-        ("Benchmarks Sistema", "48ns syscall TSC vs Linux/Windows", 0xf59e0b),
-        ("Explorador Archivos", "VFS FAT32: /bin, /home, /etc", 0x10b981),
+        ("Terminal", "Ordenes a /bin/sh -c; help", 0x38bdf8),
+        ("Archivos", "Navega el VFS; Subir", 0x10b981),
+        ("Monitor", "/proc: memoria, procesos, red", 0xf59e0b),
+        ("Portix-Store", "ws 4: instala con /bin/pkg", 0xa855f7),
     ];
 
     for (i, (t_title, t_desc, col)) in tiles.iter().enumerate() {
@@ -943,14 +885,12 @@ fn draw_wallpaper(fb: &Framebuffer) {
         font::draw_str(fb, tx + 10, ty + 26, t_desc, 0xc0caf5);
     }
 
-    // Pie de la tarjeta con estado y feedback
     fb.fill_rect(ac_x + 12, ac_y + 200, ac_w - 24, 28, 0x16161e);
     fb.draw_rect(ac_x + 12, ac_y + 200, ac_w - 24, 28, 0x334155);
-    font::draw_str(fb, ac_x + 20, ac_y + 208, "ESTADO: Sistema Operacional - Haz clic en el Dock o Ventanas", 0x38bdf8);
+    font::draw_str(fb, ac_x + 20, ac_y + 208, "Tab cambia de ventana - ws 1..4 escritorios - tile - q sale", 0x38bdf8);
 
-    // Marca de agua institucional y logotipo estilizado
-    let brand = "PORTIX OS v3.0  SINGULARITY";
-    let sub = "Pure Rust Freestanding Microkernel  Fast-IPC & CoW Restores";
+    let brand = "PORTIX OS";
+    let sub = "Nucleo en Rust con ABI propia y compatibilidad con Linux";
     let bx = (fb.width.saturating_sub(brand.len() * 8)) / 2;
     let by = 375;
     font::draw_str(fb, bx + 1, by + 1, brand, 0x050810);
@@ -965,9 +905,8 @@ fn draw_desktop_icons(fb: &Framebuffer) {
         ("Terminal ", ">_", 0x38bdf8),
         ("Archivos ", "FL", 0xf59e0b),
         ("Calculad ", "+-", 0x10b981),
-        ("Editor   ", "ED", 0x818cf8),
+        ("Visor    ", "TX", 0x818cf8),
         ("Monitor  ", "CPU", 0xec4899),
-        ("Vulkan 3D", "VK", 0xf43f5e),
     ];
 
     for (i, &(name, glyph, col)) in icons.iter().enumerate() {
@@ -1004,25 +943,22 @@ fn draw_start_menu(fb: &Framebuffer, is_open: bool) {
     draw_circle(fb, sm_x + 24, sm_y + 24, 12, 0x2563eb, 0x60a5fa);
     font::draw_str(fb, sm_x + 18, sm_y + 20, "PX", 0xffffff);
     font::draw_str(fb, sm_x + 44, sm_y + 16, "root (Administrador)", 0xf8fafc);
-    font::draw_str(fb, sm_x + 44, sm_y + 28, "Portix OS v3.0 Singularity", 0x38bdf8);
+    font::draw_str(fb, sm_x + 44, sm_y + 28, "Portix - escritorio portix-wm", 0x38bdf8);
 
     fb.fill_rect(sm_x + 12, sm_y + 44, sm_w - 24, 20, 0x1e293b);
     fb.draw_rect(sm_x + 12, sm_y + 44, sm_w - 24, 20, 0x475569);
-    font::draw_str(fb, sm_x + 20, sm_y + 50, "Buscar aplicaciones...", 0x94a3b8);
+    font::draw_str(fb, sm_x + 20, sm_y + 50, "Aplicaciones", 0x94a3b8);
 
     fb.fill_rect(sm_x + 12, sm_y + 70, sm_w - 24, 1, 0x334155);
 
     let apps = [
         ("Terminal /bin/sh", 0x60a5fa),
-        ("Explorador Archivos", 0xfbbf24),
+        ("Archivos", 0xfbbf24),
         ("Portix-Store", 0x34d399),
-        ("Centro de Control", 0xa78bfa),
-        ("Navegador Web Portix", 0x38bdf8),
-        ("Pila Grafica Vulkan", 0xf87171),
-        ("Editor de Codigo", 0x818cf8),
-        ("Calculadora Cientifica", 0xa3e635),
+        ("Visor de texto", 0x818cf8),
+        ("Calculadora", 0xa3e635),
         ("Monitor del Sistema", 0x93c5fd),
-        ("Demostracion IPC / PDP", 0xf472b6),
+        ("Cliente externo (IPC)", 0xf472b6),
     ];
 
     for (i, &(name, col)) in apps.iter().enumerate() {
@@ -1199,13 +1135,14 @@ fn draw_taskbar(fb: &Framebuffer, wins: &[Window], start_open: bool, current_ws:
     }
 
     let tray_x = bar_x + bar_w - 430;
-    font::draw_str(fb, tray_x, bar_y + 16, "[FW]", 0x10b981);
-    font::draw_str(fb, tray_x + 36, bar_y + 16, "[CAM]", 0x38bdf8);
-    font::draw_str(fb, tray_x + 82, bar_y + 16, "[MIC]", 0xa855f7);
-    font::draw_str(fb, tray_x + 130, bar_y + 16, "Wi-Fi 7", 0x10b981);
-    font::draw_str(fb, tray_x + 194, bar_y + 16, "Vol 85%", 0x38bdf8);
-    font::draw_str(fb, tray_x + 260, bar_y + 16, "S0ix", 0xa855f7);
-    font::draw_str(fb, tray_x + 304, bar_y + 16, "20:50", 0xf8fafc);
+    // Reloj del RTC (CLOCK_REALTIME, UTC). Antes: iconos de Wi-Fi 7, camara,
+    // volumen y S0ix que no existen, y la hora fija «20:50».
+    let mut ts = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
+    if portix_rt::clock_gettime(0, &mut ts).is_ok() && ts.tv_sec > 0 {
+        let d = ts.tv_sec as u64 % 86400;
+        let hora = alloc::format!("{:02}:{:02} UTC", d / 3600, (d / 60) % 60);
+        font::draw_str(fb, tray_x + 304, bar_y + 16, &hora, 0xf8fafc);
+    }
     fb.fill_rect(bar_x + bar_w - 48, bar_y + 6, 40, 30, 0xef4444);
     font::draw_str(fb, bar_x + bar_w - 38, bar_y + 16, "OFF", 0xffffff);
 }
@@ -1418,28 +1355,24 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         Window::new(2, 530, 45, 470, 310, "Terminal Interactiva /bin/sh", true, 1),
         Window::new(3, 60, 370, 420, 290, "Calculadora Nativa en Rust (Ring 3)", true, 1),
         Window::new(4, 500, 370, 480, 290, "Cliente Externo (IPC Window Protocol)", false, 1),
-        Window::new(5, 70, 50, 480, 320, "Explorador de Archivos (VFS)", true, 2),
-        Window::new(6, 560, 50, 440, 320, "Editor de Texto (Portix-Edit)", true, 2),
-        Window::new(7, 80, 50, 520, 340, "Navegador Web Portix (HTML5 & DOM)", true, 3),
-        Window::new(8, 520, 50, 480, 340, "Pila Grafica Vulkan 1.3 (Venus 3D)", true, 3),
+        Window::new(5, 70, 50, 480, 320, "Archivos", true, 2),
+        Window::new(6, 560, 50, 440, 320, "Visor de texto", false, 2),
         Window::new(9, 20, 60, 470, 340, "Portix-Store (pkg real: HTTPS + SHA-256)", true, 4),
-        Window::new(10, 500, 60, 480, 320, "Centro de Control de Hardware", true, 4),
         Window::new(11, 340, 190, 254, 282, "Cliente Wayland (wl_shm)", true, 1),
         Window::new(12, 620, 210, 254, 282, "Cliente Wayland 2 (wl_shm)", false, 1),
         Window::new(13, 60, 420, 254, 282, "Cliente Wayland 3 (wl_shm)", false, 1),
         Window::new(14, 620, 420, 254, 282, "Cliente Wayland 4 (wl_shm)", false, 1),
     ];
-    wins[10].visible = false;
-    wins[11].visible = false;
-    wins[12].visible = false;
-    wins[13].visible = false;
+    for w in wins.iter_mut().skip(IDX_WL0) { w.visible = false; }
+    wins[IDX_VISOR].ruta = alloc::string::String::from("/etc/os-release");
+    for w in wins.iter_mut() { w.refrescar(); }
     // [HITO2] Con clientes Wayland (--wayland-exec y afines) el escritorio
     // arranca SIN las ventanas demo builtin: solapaban los marcos de los
     // slots (la Terminal en (530,45,470,310) cubria todo el slot 1) y los
     // clics de titulo/X caian en las builtin segun el z-order, impidiendo
     // enfocar o cerrar los clientes reales (sondas 5b/5d/6).
     if launch_exec || launch_simple || launch_terminal || launch_gtk4 {
-        for w in wins.iter_mut().take(10) { w.visible = false; }
+        for w in wins.iter_mut().take(IDX_WL0) { w.visible = false; }
     }
     wins[3].visible = has_client;
     if has_client {
@@ -1450,7 +1383,6 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     let mut tiling_mode = false;
 
     let mut calc = Calculator::new();
-    calc.set_val(100);
     let mut term = InteractiveTerminal::new();
     let mut store = Store::new();
     println!("[PORTIX-WM] Portix-Store: {} paquetes en el indice ({}), {} instalados", store.pkgs.len(), store.index_source, store.pkgs.iter().filter(|p| p.installed).count());
@@ -1520,7 +1452,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         let mut slot_frames = [false; 4];
         if let Some(server) = wayland.as_ref() {
             for slot in 0..4usize {
-                let wi = 10 + slot;
+                let wi = IDX_WL0 + slot;
                 slot_frames[slot] = server.slot_has_frame(slot);
                 if slot_frames[slot] {
                     if let Some((cw, ch)) = server.slot_size(slot) {
@@ -1564,7 +1496,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         }
         let _wayland_frame_now = slot_frames.iter().any(|f| *f);
         let _ = wayland_had_frame; let _ = wayland_pass_pending;
-        let focused_slot = (0..4usize).find(|&slot| wins[10 + slot].active && wins[10 + slot].visible && wins[10 + slot].workspace == current_workspace);
+        let focused_slot = (0..4usize).find(|&slot| wins[IDX_WL0 + slot].active && wins[IDX_WL0 + slot].visible && wins[IDX_WL0 + slot].workspace == current_workspace);
         let wayland_focused = focused_slot.is_some();
         if let Some(server) = wayland.as_mut() {
             for slot in 0..4usize {
@@ -1614,7 +1546,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                     break;
                 }
                 // Teclado hacia Portix-Store (ventana 9) cuando esta visible y activa
-                if wins[8].active && wins[8].visible && wins[8].workspace == current_workspace {
+                if wins[IDX_STORE].active && wins[IDX_STORE].visible && wins[IDX_STORE].workspace == current_workspace {
                     if ch == 'u' { store.update(); needs_redraw = true; }
                     else if let Some(d) = ch.to_digit(10) { if d >= 1 { store.toggle((d - 1) as usize); needs_redraw = true; } }
                 }
@@ -1681,7 +1613,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             let mut consumed_slot: Option<usize> = None;
             if mx != prev_mx || my != prev_my || lbtn != prev_lbtn {
                 for slot in 0..4usize {
-                    let wi = 10 + slot;
+                    let wi = IDX_WL0 + slot;
                     if !wins[wi].visible || wins[wi].workspace != current_workspace { continue; }
                     let x0 = wins[wi].x + 2;
                     let y0 = wins[wi].y + 30;
@@ -1704,7 +1636,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 }
             }
             if wayland_consumed && lclick {
-                let wi = 10 + consumed_slot.unwrap_or(0);
+                let wi = IDX_WL0 + consumed_slot.unwrap_or(0);
                 for (idx, w) in wins.iter_mut().enumerate() { w.active = idx == wi; }
                 z_counter += 1;
                 wins[wi].z = z_counter;
@@ -1803,30 +1735,16 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
                 if mx >= sm_x && mx < sm_x + sm_w && my >= sm_y && my < sm_y + sm_h {
                     let mut target_win = None;
-                    if my >= sm_y + 76 && my < sm_y + 98 {
-                        target_win = Some(1); // Terminal
-                    } else if my >= sm_y + 98 && my < sm_y + 120 {
-                        target_win = Some(4); // Files
-                    } else if my >= sm_y + 120 && my < sm_y + 142 {
-                        target_win = Some(8); // Store
-                    } else if my >= sm_y + 142 && my < sm_y + 164 {
-                        target_win = Some(9); // Control Center
-                    } else if my >= sm_y + 164 && my < sm_y + 186 {
-                        target_win = Some(6); // Web
-                    } else if my >= sm_y + 186 && my < sm_y + 208 {
-                        target_win = Some(7); // Vulkan
-                    } else if my >= sm_y + 208 && my < sm_y + 230 {
-                        target_win = Some(5); // Editor
-                    } else if my >= sm_y + 230 && my < sm_y + 252 {
-                        target_win = Some(2); // Calc
-                    } else if my >= sm_y + 252 && my < sm_y + 274 {
-                        target_win = Some(0); // Monitor
-                    } else if my >= sm_y + 274 && my < sm_y + 296 {
-                        target_win = Some(3); // Client
+                    // Mismo orden que `apps` en draw_start_menu (filas de 22 px desde sm_y + 76).
+                    const MENU: [usize; 7] = [1, IDX_ARCHIVOS, IDX_STORE, IDX_VISOR, 2, 0, 3];
+                    if my >= sm_y + 76 && my < sm_y + 76 + 22 * MENU.len() {
+                        target_win = Some(MENU[(my - sm_y - 76) / 22]);
                     } else if my >= sm_y + 296 && my < sm_y + 320 {
                         break;
                     }
 
+                    // El cliente externo sólo existe si winclient dejó su manifiesto.
+                    if target_win == Some(3) && !has_client { target_win = None; }
                     if let Some(t_idx) = target_win {
                         current_workspace = wins[t_idx].workspace;
                         wins[t_idx].visible = true;
@@ -1844,15 +1762,14 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             }
 
             // C. Check Desktop Icon Clicks
-            if lclick && !wayland_consumed && !start_menu_open && mx >= 16 && mx <= 92 && my >= 32 && my < 32 + 6 * 68 {
+            if lclick && !wayland_consumed && !start_menu_open && mx >= 16 && mx <= 92 && my >= 32 && my < 32 + 5 * 68 {
                 let icon_idx = (my - 32) / 68;
                 let target_win = match icon_idx {
                     0 => Some(1), // Terminal
-                    1 => Some(4), // Files
-                    2 => Some(2), // Calc
-                    3 => Some(5), // Editor
+                    1 => Some(IDX_ARCHIVOS),
+                    2 => Some(2), // Calculadora
+                    3 => Some(IDX_VISOR),
                     4 => Some(0), // Monitor
-                    5 => Some(7), // Vulkan
                     _ => None,
                 };
                 if let Some(t_idx) = target_win {
@@ -1942,6 +1859,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                                     let bx = win.x + 12 + i * 86;
                                     if mx >= bx && mx < bx + 80 {
                                         win.tab_idx = i;
+                                        win.refrescar();
                                         needs_redraw = true;
                                         break;
                                     }
@@ -1950,6 +1868,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                                 let r_btn_x = win.x + win.width - 100;
                                 if mx >= r_btn_x && mx < r_btn_x + 88 {
                                     win.metric_refresh_cnt += 1;
+                                    win.refrescar();
                                     needs_redraw = true;
                                 }
                             }
@@ -1959,7 +1878,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                         if win.id == 2 {
                             let btns_y = win.y + 30;
                             if my >= btns_y && my < btns_y + 20 {
-                                let cmds = ["uname", "uptime", "free", "ps", "ls", "split", "clear"];
+                                let cmds = ["uname", "uptime", "free", "ps", "ls", "clear"];
                                 for (i, &cmd) in cmds.iter().enumerate() {
                                     let bx = win.x + 10 + i * 58;
                                     if mx >= bx && mx < bx + 54 {
@@ -2008,13 +1927,23 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                             }
                         }
 
-                        // ── Interaction with Window 5: Files Explorer Snapshot Rollback ──
+                        // ── Ventana 5: Archivos (Subir y entrar en directorios) ──
                         if win.id == 5 {
-                            let btn_x = win.x + win.width - 210;
-                            let btn_y = win.y + 38;
-                            if mx >= btn_x && mx < btn_x + 196 && my >= btn_y && my < btn_y + 22 {
-                                win.snapshot_state = (win.snapshot_state + 1) % 2;
+                            let btn_x = win.x + win.width - 90;
+                            if mx >= btn_x && mx < btn_x + 76 && my >= win.y + 38 && my < win.y + 58 {
+                                let r = win.ruta.trim_end_matches('/');
+                                let padre = match r.rfind('/') { Some(0) | None => "/", Some(k) => &r[..k] };
+                                win.ruta = alloc::string::String::from(padre);
+                                win.refrescar();
                                 needs_redraw = true;
+                            } else if my >= win.y + 64 {
+                                let fila = (my - win.y - 64) / 18;
+                                if let Some((nombre, true)) = win.entradas.get(fila).cloned() {
+                                    let base = win.ruta.trim_end_matches('/');
+                                    win.ruta = alloc::format!("{}/{}", base, nombre);
+                                    win.refrescar();
+                                    needs_redraw = true;
+                                }
                             }
                         }
 
@@ -2071,28 +2000,17 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             if store.poll() { needs_redraw = true; }
             if store.busy { user_active = true; }
 
-            // Auto-interaccion demostrativa / CI cuando no hay accion humana directa
+            // [2.2.0 etapa 2] Fuera la «auto-interaccion demostrativa»: cada vez
+            // que el raton se quedaba quieto tecleaba `uptime`, pulsaba 7*6 en la
+            // calculadora y forzaba la pestaña Memoria, pisando lo que el usuario
+            // habia elegido. Sin entrada sólo cuenta el tiempo para la salida por
+            // inactividad (la suite cierra así la sesion de una pasada).
             if !user_active {
                 idle_ticks += 1;
-                if idle_ticks == 5 {
-                    term.execute_command("uptime");
-                    needs_redraw = true;
-                } else if idle_ticks == 10 {
-                    wins[0].tab_idx = 1;
-                    needs_redraw = true;
-                } else if idle_ticks == 15 {
-                    calc.click_btn("7");
-                    calc.click_btn("*");
-                    calc.click_btn("6");
-                    calc.click_btn("=");
-                    needs_redraw = true;
-                } else if idle_ticks == 20 {
-                    wins[3].client_counter += 1;
-                    needs_redraw = true;
                 // Los clientes interactivos permanecen abiertos también mientras
                 // cargan, antes de aceptar su conexión; simple-shm conserva el
                 // cierre por inactividad usado por la regresión de una pasada.
-                } else if idle_ticks >= 60 && !((launch_terminal || launch_gtk4 || launch_exec) && wayland_child > 0) &&
+                if idle_ticks >= 60 && !((launch_terminal || launch_gtk4 || launch_exec) && wayland_child > 0) &&
                         mono_ms().wrapping_sub(last_input_ms) >= IDLE_EXIT_MS {
                     break;
                 }

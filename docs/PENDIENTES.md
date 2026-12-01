@@ -122,10 +122,12 @@ Reglas que se aplican a todo:
   fallar o borrarlas (lista en `docs/PRUEBAS_PENDIENTES_TEST_POSIX.md`).
 - [ ] Comprobaciones del runner fuera de `test_posix` que buscan sólo un
   rótulo (`[...-PASS]` de programas propios): revisarlas con `banners.json`.
-- [ ] `portix-wm`: terminal y listado de `/bin` inventados
-  (`userland/bin/portix-wm/src/main.rs` l. 170-180 y 570-575), editor con
-  contenido fijo.
-- [ ] Monitor de `portix-wm` y otras pantallas con cifras fijas.
+- [x] **Etapa 2b, `portix-wm`:** fuera Navegador, Vulkan y Centro de Control
+  inventados, la auto-interacción y la bandeja falsa; monitor, Archivos y
+  visor con datos reales (validado con capturas).
+- [ ] `portix-wm`: el Visor es de solo lectura; un editor real (guardar con
+  `write`) queda pendiente. La ventana «Cliente externo» sólo cuenta clics:
+  conectarla al protocolo de `winclient` o retirarla.
 - [ ] `scripts/interactive_runner.py`: suite antigua con cadenas obsoletas
   (la usan `recertify.py` y `test_rutas_build_b203.py`); decidir si se retira.
 

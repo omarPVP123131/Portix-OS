@@ -553,7 +553,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
     let in_user = saved_cs == user_cs;
     let kernel_preempt = !in_user && crate::arch::percpu::actual().preempt_ok.swap(false, core::sync::atomic::Ordering::SeqCst);
 
-    // [ÉPICA 59] Muestreo del contador de programa para el profiler de silicio.
+    // [Trazador] Muestreo del contador de programa para el profiler de silicio.
     // El frame capturado por isr_timer tiene el RIP en +376 y el RSP
     // interrumpido en +400, sea cual sea el anillo en el que se tomó la muestra.
     if current_rsp >= 0x1000 {
@@ -614,7 +614,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
 
         // (el barrido de vencimientos ya se hizo al entrar al tick)
 
-        // [ÉPICA 58] Entrega de señales pendientes antes de decidir el cambio
+        // [Señales] Entrega de señales pendientes antes de decidir el cambio
         // de contexto: el frame de Ring 3 ya está en el stack del kernel.
         // [T-025 E3a] Sólo desde IRQ0: si `schedule_tick` lo llamó una syscall
         // (sleep, yield, futex, waitpid…) el frame es el de la syscall y su RAX

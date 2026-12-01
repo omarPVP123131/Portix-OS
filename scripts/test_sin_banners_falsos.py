@@ -22,11 +22,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATOS = ROOT / "scripts" / "auditoria" / "banners.json"
 RUNNER = ROOT / "scripts" / "headless_runner.py"
-FUENTES = [
-    ROOT / "kernel" / "src" / "console" / "terminal" / "commands" / "mod.rs",
-    ROOT / "kernel" / "src" / "system" / "subsystem_suite.rs",
-    ROOT / "kernel" / "src" / "ui" / "window" / "terminal_exec.rs",
-]
+# [2.2.0] Todo el código Rust del núcleo y del userland (antes, tres ficheros
+# de la consola: así se colaban `[EPIC-3x-PASS]` en `portix-wl`). `test_posix`
+# no emite tokens *PASS*; sus `[TEST N]` se tratan en la etapa 2.
+FUENTES = sorted(
+    p for base in (ROOT / "kernel" / "src", ROOT / "userland" / "bin", ROOT / "userland" / "crates")
+    for p in base.rglob("*.rs") if "target" not in p.parts
+)
 
 TOKEN = re.compile(r"\[[A-Z0-9][A-Z0-9_-]*PASS\]")
 
@@ -66,7 +68,7 @@ class ListaAlDia(unittest.TestCase):
 
     def test_no_hay_tokens_sin_clasificar(self):
         datos = cargar_datos()
-        conocidos = set(datos["banners_nucleo"]["tokens"])
+        conocidos = set(datos["banners_nucleo"]["tokens"]) | set(datos.get("reales", {}))
         en_codigo = tokens_en_codigo()
         nuevos = en_codigo - conocidos
         self.assertEqual(
@@ -82,6 +84,34 @@ class ListaAlDia(unittest.TestCase):
         self.assertNotIn("[EPIC-99-PASS]", conocidos)
         # simulación: un token inventado sería detectado como nuevo
         self.assertTrue({"[EPIC-99-PASS]"} - conocidos)
+
+
+class RealesCondicionados(unittest.TestCase):
+    """Un token «real» sólo vale si se emite tras una comprobación."""
+
+    def test_reales_tras_un_if(self):
+        reales = set(cargar_datos().get("reales", {}))
+        sueltos, vistos = [], set()
+        for ruta in FUENTES:
+            lineas = ruta.read_text(encoding="utf-8", errors="replace").splitlines()
+            for i, l in enumerate(lineas):
+                if l.lstrip().startswith("//"):
+                    continue
+                for m in TOKEN.finditer(l):
+                    tok = m.group(0)
+                    if tok not in reales:
+                        continue
+                    vistos.add(tok)
+                    previo = "\n".join(lineas[max(0, i - 12):i + 1])
+                    if not re.search(r"\bif\b|\bmatch\b|=>", previo):
+                        sueltos.append(f"{ruta.relative_to(ROOT)}:{i + 1} {tok}")
+        self.assertEqual(sueltos, [], "Tokens PASS «reales» sin condición delante: " + "; ".join(sueltos))
+        self.assertEqual(reales - vistos, set(), "banners.json lista como reales tokens que ya no están en el código")
+
+    def test_control_negativo_un_pass_suelto_se_ve(self):
+        lineas = ["fn main() {", '    println!("x");', '    println!("[NUEVO-PASS] siempre");', "}"]
+        previo = "\n".join(lineas[:3])
+        self.assertIsNone(re.search(r"\bif\b|\bmatch\b|=>", previo))
 
 
 class RunnerNoAceptaBanners(unittest.TestCase):

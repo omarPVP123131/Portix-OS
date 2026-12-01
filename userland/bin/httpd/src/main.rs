@@ -376,14 +376,9 @@ fn run_self_diagnostic() -> i32 {
         }
     }
 
-    // 6. Servidor HTTPS TLS 1.3 (RFC 8446) con certificados X.509
-    let https_server = HttpServer::new_tls("/var/www/html", 443, "/etc/ssl/certs/server.crt", "/etc/ssl/private/server.key");
-    if !https_server.is_tls || https_server.port != 443 {
-        println!("  [FAIL] Test 6: Configuracion HTTPS invalida");
-        return 1;
-    }
-    println!("  [OK] Test 6: Configuracion del Servidor HTTPS TLS 1.3 en puerto 443 inicializada");
-
+    // [2.2.0] Fuera el antiguo «Test 6»: construía la configuración HTTPS y
+    // comprobaba que tenía el puerto que se le acababa de dar. El TLS real lo
+    // prueban los tests 7-9 (certificado, clave y firma) y `--https`.
     // 7. [CIERRE B-3] Certificado y clave del servidor REALES en el rootfs:
     //    se parsea /etc/ssl/certs/server.crt con el X.509 de `tls13` (el mismo
     //    que valida cadenas en `curl`). Antes aquí había un "ServerHello" y un

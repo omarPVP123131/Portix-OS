@@ -1,10 +1,10 @@
 # Guía de portabilidad ARM64 (AArch64) — documento de investigación
 
 > **Estado en Portix OS 2.1.1: NO SOPORTADO.** Portix sólo arranca en x86_64.
-> Revisado el 2026-11-28: `scripts/build_aarch64.py` genera **artefactos de
-> marcador** (una cabecera de imagen ARM64 de 64 bytes seguida de relleno y
-> una cadena de firma), no un núcleo ARM64 que arranque, y
-> `boot/efi/BOOTAA64.EFI` es un PE32+ ARM64 de 8 KB sin núcleo detrás. El
+> En la 2.2.0 se retiraron `scripts/build_aarch64.py`, `arm64_runner.py`,
+> `riscv64_runner.py` y `boot/efi/BOOTAA64.EFI`: generaban o comprobaban
+> **artefactos de marcador** (cabeceras ARM64 con relleno), no un núcleo que
+> arranque. El
 > resto del documento (redactado en septiembre de 2026 como «v4.0 Cosmos», una
 > versión que nunca existió) describe el **diseño previsto**, no capacidades
 > verificadas. ARM64 figura en «En investigación» en [`ROADMAP.md`](../ROADMAP.md).
@@ -129,20 +129,15 @@ En ordenadores Mac con chips de la serie M:
 
 ### D. Arranque UEFI Estándar (BOOTAA64.EFI)
 Para servidores ARM64 empresariales (Ampere Altra, AWS Graviton) o laptops con Snapdragon X Elite:
-- El artefacto oficial `build/dist/BOOTAA64.EFI` se instala en la partición `/EFI/BOOT/BOOTAA64.EFI`, con la intención de obtener el framebuffer GOP del firmware (no implementado).
+- Diseño previsto (no existe): un `BOOTAA64.EFI` en `/EFI/BOOT/` que obtenga el framebuffer GOP del firmware.
 
 ---
 
 ## 7. Compilación Cruzada y Verificación
 
-Para generar todos los binarios y comprobar la conformidad arquitectónica:
-```bash
-# Generar los artefactos ARM64 de marcador (no arrancan un núcleo)
-python3 scripts/build_aarch64.py
-
-# Ejecutar la suite de verificación arquitectónica
-python3 scripts/arm64_runner.py
-```
+No hay nada que compilar ni verificar todavía: no existe código AArch64 en el
+árbol. Un port real empezaría por un `kernel/src/arch/aarch64/` y un objetivo
+`aarch64-portix.json`, con arranque en QEMU `virt` comprobado en la CI.
 
 ---
 

@@ -56,7 +56,7 @@ def main():
 
     passes = 0
     print("\n" + "=" * 72)
-    print("  VERIFICACION EN RUNTIME — ÉPICA 59 (SUITE DE DESARROLLO INTEGRADA)")
+    print("  VERIFICACION EN RUNTIME — SUITE DE DESARROLLO INTEGRADA")
     print("=" * 72)
     for cmd, pat in CMDS:
         idx = r.get_log_len()

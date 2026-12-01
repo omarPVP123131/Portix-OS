@@ -191,7 +191,7 @@ pub fn clock_getres(clk_id: i32, res: &mut syscall::Timespec) -> Result<(), i64>
     }
 }
 
-/// [Épica 58] Instala un manejador de señales de usuario.
+/// [Señales] Instala un manejador de señales de usuario.
 ///
 /// El manejador recibe el número de señal como primer argumento y puede
 /// retornar normalmente: el kernel ha colocado el trampolín de sigreturn como
@@ -206,7 +206,7 @@ pub fn install_handler(signum: i32, handler: extern "C" fn(u64)) -> Result<(), i
     sigaction(signum, Some(&act), None)
 }
 
-/// [Épica 58] Restaura la acción por defecto (SIG_DFL) de una señal.
+/// [Señales] Restaura la acción por defecto (SIG_DFL) de una señal.
 pub fn sysaction_default(signum: i32) -> Result<(), i64> {
     let act = syscall::SigAction {
         sa_handler: syscall::SIG_DFL,
@@ -216,7 +216,7 @@ pub fn sysaction_default(signum: i32) -> Result<(), i64> {
     sigaction(signum, Some(&act), None)
 }
 
-/// [Épica 58] Consulta el manejador instalado para una señal.
+/// [Señales] Consulta el manejador instalado para una señal.
 pub fn get_handler(signum: i32) -> Result<usize, i64> {
     let mut old = syscall::SigAction::default();
     sigaction(signum, None, Some(&mut old))?;

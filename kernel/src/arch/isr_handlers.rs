@@ -621,7 +621,7 @@ fn is_from_ring3() -> bool {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  [ÉPICA 58] Entrega de SIGSEGV / SIGFPE desde excepciones de CPU
+//  [Señales] Entrega de SIGSEGV / SIGFPE desde excepciones de CPU
 // ─────────────────────────────────────────────────────────────────────────────
 /// Reencauza el contexto de Ring 3 hacia el manejador de señales registrado
 /// (si existe). Devuelve `true` si el proceso dispone de manejador de usuario
@@ -1007,7 +1007,7 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
     let cr2: u64;
     unsafe { core::arch::asm!("mov {r}, cr2", r = out(reg) cr2, options(nostack, preserves_flags)); }
 
-    // [ÉPICA 58] Trampolín de retorno de manejador de señales (rt_sigreturn).
+    // [Señales] Trampolín de retorno de manejador de señales (rt_sigreturn).
     // Se resuelve antes de cualquier otra estrategia de paginación: la página
     // del trampolín nunca debe mapearse ni resolverse por demanda.
     if try_sigreturn_trampoline(cr2) {
@@ -1175,7 +1175,7 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
         crate::drivers::serial::write_str("\n");
     }
 
-    // [ÉPICA 58] SIGSEGV: si el proceso instaló manejador, se le entrega el
+    // [Señales] SIGSEGV: si el proceso instaló manejador, se le entrega el
     // fallo en lugar de terminar el proceso de inmediato.
     // [T-035c] El bit P de hardware no distingue una dirección no mapeada de
     // una reserva PROT_NONE: ambas usan una PTE no presente. Linux informa
@@ -1472,7 +1472,7 @@ extern "C" fn isr_double_fault(_ec: u64) {
 
 #[no_mangle]
 extern "C" fn isr_divide_by_zero() -> u64 {
-    // [ÉPICA 58] SIGFPE: el proceso puede capturar la división por cero
+    // [Señales] SIGFPE: el proceso puede capturar la división por cero
     let fallo = crate::process::signals::InfoFallo {
         code: crate::process::signals::FPE_INTDIV, addr: frame().rip, err: 0, trapno: 0,
     };

@@ -111,9 +111,6 @@ members = [
     "bin/portix-wl",
     "bin/portix-fuzz",
     "bin/portix-bench",
-    "bin/portix-monitor",
-    "bin/portix-calc",
-    "bin/portix-player",
 ]
 resolver = "2"
 

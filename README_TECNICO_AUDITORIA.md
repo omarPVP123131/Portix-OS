@@ -105,8 +105,8 @@ pide dividirlos.
   2 MiB, instala PML4[511], recarga CR3 y salta a la dirección virtual alta;
   `verificar_mitad_superior()` detiene la CPU con `[HH-FALLO]` si el mapa es
   incoherente.
-- También existe `boot/efi/BOOTAA64.EFI`: un artefacto AArch64 **experimental**,
-  no la plataforma validada.
+- Sólo x86_64. El antiguo `boot/efi/BOOTAA64.EFI` (un PE32+ ARM64 de marcador
+  sin núcleo detrás) se retiró en la 2.2.0.
 
 ### 3.2 Núcleo (`kernel/src/`, híbrido Ring 0 + servicios Ring 3)
 

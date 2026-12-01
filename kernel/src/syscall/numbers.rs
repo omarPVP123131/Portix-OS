@@ -352,7 +352,7 @@ pub const SYS_MOUNT:                    u64 = 348;
 pub const SYS_UMOUNT2:                  u64 = 349;
 pub const SYS_SYMLINK_FULL:             u64 = 350;
 pub const SYS_READLINK_FULL:            u64 = 351;
-// [ÉPICA 58] Restauración de contexto tras un manejador de señales.
+// [Señales] Restauración de contexto tras un manejador de señales.
 // Equivalente a rt_sigreturn(2) de Linux x86_64 (número 15 en el ABI Linux).
 pub const SYS_RT_SIGRETURN:             u64 = 352;
 

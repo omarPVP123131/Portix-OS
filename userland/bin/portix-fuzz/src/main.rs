@@ -107,7 +107,18 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         iterations += 1;
     }
 
-    println!("  -> Completed {} fuzzing rounds successfully.", iterations);
-    println!("\n[PORTIX-FUZZ-PASS] 10,000 Syscall Invocations Fuzzed with Zero Kernel Panics");
-    0
+    println!("  -> Completed {} fuzzing rounds.", iterations);
+    // [2.2.0] Antes el PASS se imprimía siempre. Ahora exige que el núcleo
+    // haya rechazado las 24 llamadas con punteros inválidos y las 24 con
+    // descriptores fuera de rango (llegar aquí ya prueba que no hubo pánico).
+    let (esperado_p, esperado_fd) = (bad_ptrs.len() as u32 * 3, bad_fds.len() as u32 * 3);
+    if rejected_faults == esperado_p && rejected_ebadf == esperado_fd && iterations == 10_000 {
+        println!("\n[PORTIX-FUZZ-PASS] {} llamadas: {}/{} punteros invalidos y {}/{} fd fuera de rango rechazados, sin panico",
+                 iterations + esperado_p + esperado_fd, rejected_faults, esperado_p, rejected_ebadf, esperado_fd);
+        0
+    } else {
+        println!("\n[PORTIX-FUZZ-FAIL] rechazados {}/{} punteros invalidos y {}/{} fd fuera de rango",
+                 rejected_faults, esperado_p, rejected_ebadf, esperado_fd);
+        1
+    }
 }

@@ -123,8 +123,9 @@ gh attestation verify portix.iso --repo omarPVP123131/Portix-OS
 
 ## Etiquetas de épicas que no son versiones
 
-Varias cadenas del núcleo, de `userland/bin/*` y de los ejecutores de pruebas
-(`riscv64_runner.py`, `arm64_runner.py`, `build_aarch64.py`) usan rótulos como
+Varias cadenas del núcleo, de `userland/bin/*` y de los antiguos ejecutores de
+pruebas (`riscv64_runner.py`, `arm64_runner.py`, `build_aarch64.py`, retirados
+en la 2.2.0) usaban rótulos como
 «v3.1 Aether», «v4.0 Cosmos», «v5.0 Hyperion» o «v6.0 Chronos». Son **nombres
 de bloques de épicas** de la etapa de roadmap de 4.000 fases (ver
 [`AUDITORIA_EXTERNA.md`](AUDITORIA_EXTERNA.md) §5.1 y
@@ -132,7 +133,8 @@ de bloques de épicas** de la etapa de roadmap de 4.000 fases (ver
 producto**: nunca se publicó una 3.x, 4.x, 5.x ni 6.x. La versión del producto
 es siempre la de la tabla de arriba.
 
-En la 2.2.0 (limpieza de lo falso) se retiran: `interactive_runner.py`,
+En la 2.2.0 (limpieza de lo falso) se retiran: los tres ejecutores
+multiarquitectura y `boot/efi/BOOTAA64.EFI`, `interactive_runner.py`,
 `recertify.py` y `consagracion_probe.py` ya no existen y `consagracion.rs`
 pasa a `autocomprobacion.rs` sin esos rótulos; lo que queda está en
 [`PENDIENTES.md`](PENDIENTES.md) (etapa 1c). Las herramientas y guías

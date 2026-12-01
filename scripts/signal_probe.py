@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sonda dirigida Épica 58: arranca Portix OS headless, ejecuta /bin/test_posix
+"""Sonda dirigida de señales: arranca Portix OS headless, ejecuta /bin/test_posix
 y captura los resultados de las pruebas 4896-4903 (señales POSIX)."""
 import sys, os, re, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -32,7 +32,7 @@ open("build/posix_full_log.txt", "w").write(log)
 print("[PROBE] suite completada:", finished, "| bytes:", len(log))
 
 print("\n" + "=" * 72)
-print("  RESULTADOS ÉPICA 58 (ENTREGA REAL DE SEÑALES)")
+print("  RESULTADOS: ENTREGA REAL DE SEÑALES")
 print("=" * 72)
 hits = re.findall(r"\[TEST 489[6-9]\][^\r\n]*|\[TEST 490[0-3]\][^\r\n]*", log)
 for h in hits:
@@ -47,5 +47,5 @@ for s in seen[:25]:
     print("  " + s.strip())
 
 fails = [h for h in hits if "fallid" in h or "failed" in h]
-print("\n  pruebas Épica 58 capturadas:", len(hits), "| con fallo:", len(fails))
+print("\n  pruebas de señales capturadas:", len(hits), "| con fallo:", len(fails))
 r.close()

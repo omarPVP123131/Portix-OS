@@ -96,5 +96,26 @@
    "[WASI-COMPONENTS-PASS]"
   ]
  },
- "nota": "Tokens que el nucleo emite como cadena fija y que el arnes NO debe aceptar como prueba."
+ "nota": "Tokens que el nucleo emite como cadena fija y que el arnes NO debe aceptar como prueba.",
+ "reales": {
+  "[BP-SET-PASS]": "dbg: breakpoint puesto y alcanzado",
+  "[BREAKPOINT-PASS]": "wp-demo: int3 real atrapado",
+  "[CODESPATCH-PASS]": "wp-demo: PTRACE_POKEDATA sobre el codigo",
+  "[DBGSUITE-PASS]": "wp-demo: solo si las tres anteriores pasan",
+  "[FORKEXEC-PASS]": "portix-bench: ciclos fork+execve+waitpid sin fallos",
+  "[LINUX-ABI-PASS]": "abi-linux: 7/7 llamadas con sus resultados",
+  "[PORTIX-BENCH-PASS]": "portix-bench: tres mediciones TSC no nulas",
+  "[PORTIX-FUZZ-PASS]": "portix-fuzz: 24+24 rechazos esperados y sin panico",
+  "[SESSION-BUF-PASS]": "dbg: bufer repartido entre DR0-DR3 (DR6 real)",
+  "[SESSION-COND-PASS]": "dbg: watchpoint condicional",
+  "[SESSION-OR-PASS]": "dbg: condicion OR",
+  "[SESSION-PASS]": "dbg: sesion de watchpoint",
+  "[SESSION-RANGE-PASS]": "dbg: rango",
+  "[SESSION-WCOND-PASS]": "dbg: condicion de escritura",
+  "[SILICIO-PASS]": "silicon.rs: solo con los cuatro controladores verificados",
+  "[T006-PASS]": "portix-wl --serve: cliente Wayland real atendido",
+  "[T006-WM-PASS]": "portix-wm/portix-wl: cliente en el escritorio",
+  "[WATCHPOINT-PASS]": "wp-demo: DR0 real disparado"
+ },
+ "nota_reales": "Tokens *PASS* que se emiten solo tras una comprobacion; test_sin_banners_falsos.py exige que cada uno vaya tras un if/match."
 }

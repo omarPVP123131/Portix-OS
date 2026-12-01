@@ -63,19 +63,13 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     }
 
     if args[1] == "--version" || args[1] == "version" {
-        println!("mke2fs 1.47.0 (Portix e2fsprogs)");
+        println!("mkfs.ext2 de Portix {}", portix_rt::PORTIX_VERSION);
         return 0;
     }
 
     let target = &args[1];
-    println!("mke2fs 1.47.0 (5-Feb-2023)");
-    println!("Creating filesystem with 32768 1k blocks and 8192 inodes");
-    println!("Filesystem UUID: a7d38e21-4f89-4912-9c12-32bcaef50912");
-    println!("Superblock backups stored on blocks:");
-    println!("    8193, 24577\n");
-    println!("Allocating group tables: done                            ");
-    println!("Writing inode tables: done                            ");
-    println!("Writing superblocks and filesystem accounting information: done\n");
+    // [2.2.0] Antes anunciaba UUID, copias del superbloque, tablas de grupos e
+    // inodos que nunca escribía: sólo escribe el superbloque.
 
     let sb = create_ext2_superblock();
     let mut image = Vec::with_capacity(2048);
@@ -84,7 +78,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
     if let Ok(f) = File::open(target, O_WRONLY | O_CREAT | O_TRUNC) {
         let _ = f.write(&image);
-        println!("{}: successfully formatted as Ext2 (32768 blocks, 8192 inodes)", target);
+        println!("{}: escrito el superbloque ext2 (32768 bloques de 1 KiB, 8192 inodos); tablas de grupos e inodos no se inicializan", target);
         0
     } else {
         println!("mkfs.ext2: failed to write to '{}'", target);

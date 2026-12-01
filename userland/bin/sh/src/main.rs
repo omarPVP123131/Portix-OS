@@ -364,7 +364,11 @@ fn execute_simple(cmd_line: &str) -> i32 {
         println!("uid={}(root) gid={}(root) groups={}(root)", u, g, g);
         return 0;
     } else if cmd == "uname" {
-        println!("Portix 2.1.1 x86_64 GNU/Portix (100% Rust Bare-Metal)");
+        // [2.2.0] Datos reales del núcleo (antes, cadena fija con «GNU/Portix»).
+        let mut u = portix_rt::syscall::UtsName { sysname: [0; 65], nodename: [0; 65], release: [0; 65], version: [0; 65], machine: [0; 65], domainname: [0; 65] };
+        if portix_rt::syscall::sys_uname(&mut u) < 0 { println!("uname: fallo"); return 1; }
+        let c = |b: &[u8; 65]| -> String { let n = b.iter().position(|&x| x == 0).unwrap_or(65); String::from_utf8_lossy(&b[..n]).into_owned() };
+        println!("{} {} {}", c(&u.sysname), c(&u.release), c(&u.machine));
         return 0;
     } else if cmd == "uptime" {
         let t = uptime();
@@ -853,7 +857,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8
     // Interactive Mode
     // Shell interactivo: dueño de la terminal, inmune a ^C/^Z (POSIX 2.11).
     disposicion_tty(true);
-    println!("Portix OS — Ring-3 Shell v3.5 (100% Rust)");
+    println!("Portix OS — Ring-3 Shell {}", portix_rt::PORTIX_VERSION);
     println!("Escribe 'help' para comandos disponibles o 'exit' para salir.");
 
     let mut line_buf: Vec<u8> = Vec::new();

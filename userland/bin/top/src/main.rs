@@ -82,13 +82,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let l15 = load_parts.next().unwrap_or("0.00");
 
     let meminfo_str = read_file_string(b"/proc/meminfo\0").unwrap_or_else(|| String::from(""));
-    let mut mem_total_kb = 65536u64;
-    let mut mem_free_kb = 48128u64;
+    let mut mem_total_kb = 0u64;
+    let mut mem_free_kb = 0u64;
     for line in meminfo_str.lines() {
         if line.starts_with("MemTotal:") {
-            mem_total_kb = line[9..].trim().split_whitespace().next().and_then(|s| s.parse().ok()).unwrap_or(65536);
+            mem_total_kb = line[9..].trim().split_whitespace().next().and_then(|s| s.parse().ok()).unwrap_or(0);
         } else if line.starts_with("MemFree:") {
-            mem_free_kb = line[8..].trim().split_whitespace().next().and_then(|s| s.parse().ok()).unwrap_or(48128);
+            mem_free_kb = line[8..].trim().split_whitespace().next().and_then(|s| s.parse().ok()).unwrap_or(0);
         }
     }
     let mem_used_kb = mem_total_kb.saturating_sub(mem_free_kb);
@@ -127,19 +127,22 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let running_count = procs.iter().filter(|p| p.state == 'R').count();
     let sleeping_count = procs.iter().filter(|p| p.state == 'S').count();
 
-    println!("top - {:02}:{:02}:{:02} up {} min,  1 user,  load average: {}, {}, {}",
-             (uptime_secs / 3600) % 24, (uptime_secs / 60) % 60, uptime_secs % 60,
-             uptime_secs / 60, l1, l5, l15);
-    println!("Tasks: {} total, {} running, {} sleeping, 0 stopped, 0 zombie",
+    // [2.2.0] Antes: hora inventada (era el uptime), «1 user», una línea
+    // %Cpu fija (99.8 id), «4.0 buff/cache» y %CPU/%MEM/TIME+ iguales para
+    // todos. Sólo se muestra lo que da el núcleo; el uso de CPU por proceso
+    // llegará con los contadores de /proc/stat (docs/PENDIENTES.md §3).
+    println!("top - up {} min {} s,  load average: {}, {}, {}",
+             uptime_secs / 60, uptime_secs % 60, l1, l5, l15);
+    println!("Tasks: {} total, {} running, {} sleeping",
              procs.len(), running_count, sleeping_count);
-    println!("%Cpu(s):  0.1 us,  0.1 sy,  0.0 ni, 99.8 id,  0.0 wa,  0.0 hi,  0.0 si");
-    println!("MiB Mem :  {:5.1} total,  {:5.1} free,  {:5.1} used,    4.0 buff/cache",
+    println!("MiB Mem :  {:5.1} total,  {:5.1} free,  {:5.1} used",
              mem_total_kb as f32 / 1024.0, mem_free_kb as f32 / 1024.0, mem_used_kb as f32 / 1024.0);
     println!("");
-    println!("  PID USER      PR  NI    VIRT    RES  S  %CPU  %MEM     TIME+ COMMAND");
+    println!("  PID USER        VIRT    RES  S  %MEM COMMAND");
     for p in &procs {
-        println!("{:5} root      20   0   {:5}   {:5}  {}   0.0   0.4   0:00.01 {}",
-                 p.pid, p.vmsize_kb, p.rss_kb, p.state, p.name);
+        let pmem = if mem_total_kb > 0 { p.rss_kb as f32 * 100.0 / mem_total_kb as f32 } else { 0.0 };
+        println!("{:5} root      {:6} {:6}  {}  {:4.1} {}",
+                 p.pid, p.vmsize_kb, p.rss_kb, p.state, pmem, p.name);
     }
 
     0

@@ -28,17 +28,22 @@ fn parse_args(argc: i32, argv: *const *const u8) -> Vec<String> {
 pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
     let args = parse_args(argc, argv);
     if args.len() == 1 {
-        // List mounts
-        println!("/dev/ata0 on / type fat32 (rw,relatime)");
-        println!("ramfs on /tmp type ramfs (rw,relatime)");
-        println!("devfs on /dev type devfs (rw,nosuid)");
-        println!("procfs on /proc type procfs (rw,nosuid,nodev)");
-        println!("shm on /dev/shm type tmpfs (rw,nosuid,nodev)");
-        return 0;
+        // [2.2.0] Lista real (/proc/mounts); antes, cinco montajes fijos con
+        // «/dev/ata0 on / type fat32» aunque la raíz es ext2.
+        match portix_rt::fs::read_to_string("/proc/mounts") {
+            Ok(t) => {
+                for l in t.lines() {
+                    let c: Vec<&str> = l.split_whitespace().collect();
+                    if c.len() >= 4 { println!("{} on {} type {} ({})", c[0], c[1], c[2], c[3]); }
+                }
+                return 0;
+            }
+            Err(e) => { println!("mount: no se pudo leer /proc/mounts (error {})", e); return 1; }
+        }
     }
 
     if args[1] == "--version" || args[1] == "version" {
-        println!("mount (portix-mount 2.40.1)");
+        println!("mount de Portix {}", portix_rt::PORTIX_VERSION);
         return 0;
     }
 

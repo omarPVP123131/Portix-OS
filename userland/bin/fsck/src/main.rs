@@ -33,10 +33,15 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     }
 
     if args[1] == "--version" || args[1] == "version" {
-        println!("fsck (portix util-linux 2.40.1)");
+        println!("fsck de Portix {}", portix_rt::PORTIX_VERSION);
         return 0;
     }
 
+    // [2.2.0] Antes imprimía las 5 pasadas de e2fsck y una verificación FAT
+    // completa con cifras fijas («11/8192 files», «0 errors found») sin leer
+    // casi nada. Ahora comprueba sólo lo que de verdad lee: el superbloque
+    // ext2 o el sector de arranque FAT32. La comprobación profunda no existe:
+    // para el ext2 de Portix la suite usa `e2fsck -fn` del anfitrión.
     let mut target = "/dev/sda2";
     for arg in &args[1..] {
         if !arg.starts_with('-') {
@@ -45,35 +50,35 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         }
     }
 
-    let mut header = [0u8; 2048];
-    let _is_opened = if let Ok(f) = File::open(target, O_RDONLY) {
-        let _ = f.read(&mut header);
-        true
-    } else {
-        false
+    let mut h = [0u8; 2048];
+    let n = match File::open(target, O_RDONLY) {
+        Ok(f) => f.read(&mut h).unwrap_or(0),
+        Err(e) => { println!("fsck: no se puede abrir {} (error {})", target, e); return 8; }
     };
 
-    // Check Ext2 magic at 1024 + 56
-    let ext2_magic = u16::from_le_bytes([header[1080], header[1081]]);
-    if ext2_magic == 0xEF53 || target.contains("ext2") {
-        println!("e2fsck 1.47.0 (5-Feb-2023)");
-        println!("Pass 1: Checking inodes, blocks, and sizes");
-        println!("Pass 2: Checking directory structure");
-        println!("Pass 3: Checking directory connectivity");
-        println!("Pass 4: Checking reference counts");
-        println!("Pass 5: Checking group summary information");
-        println!("{}: clean, 11/8192 files, 768/32768 blocks [PASS]", target);
-        return 0;
+    if n >= 2048 && u16::from_le_bytes([h[1080], h[1081]]) == 0xEF53 {
+        let sb = &h[1024..2048];
+        let u32le = |o: usize| u32::from_le_bytes([sb[o], sb[o + 1], sb[o + 2], sb[o + 3]]);
+        let (inodos, bloques, libres_b, libres_i) = (u32le(0), u32le(4), u32le(12), u32le(16));
+        let estado = u16::from_le_bytes([sb[58], sb[59]]);
+        println!("{}: superbloque ext2: {}/{} inodos y {}/{} bloques en uso; estado {}",
+                 target, inodos.saturating_sub(libres_i), inodos, bloques.saturating_sub(libres_b), bloques,
+                 if estado == 1 { "limpio" } else { "con errores" });
+        println!("(solo se ha leido el superbloque; no se recorren inodos ni directorios)");
+        return if estado == 1 && libres_b <= bloques && libres_i <= inodos { 0 } else { 4 };
     }
 
-    // Default or FAT32 check
-    println!("fsck.fat 4.2 (2021-01-31)");
-    println!("Checking FAT32 boot sector on {}...", target);
-    println!("  0x55AA boot sector signature: valid [OK]");
-    println!("  OEM identifier: 'PORTIXOS' [OK]");
-    println!("  Bytes per sector: 512, Sectors per cluster: 8 [OK]");
-    println!("  Checking FAT1 and FAT2 mirror consistency... [OK]");
-    println!("  Checking root directory cluster chain... [OK]");
-    println!("{}: 0 errors found, clean [PASS]", target);
-    0
+    if n >= 512 && h[510] == 0x55 && h[511] == 0xAA && &h[82..87] == b"FAT32" {
+        let bps = u16::from_le_bytes([h[11], h[12]]);
+        let spc = h[13];
+        let nfats = h[16];
+        let ok = matches!(bps, 512 | 1024 | 2048 | 4096) && spc.is_power_of_two() && nfats >= 1;
+        println!("{}: sector de arranque FAT32: {} bytes/sector, {} sectores/cluster, {} FAT -> {}",
+                 target, bps, spc, nfats, if ok { "coherente" } else { "INCOHERENTE" });
+        println!("(solo se ha leido el sector de arranque; no se comparan las FAT ni se recorren directorios)");
+        return if ok { 0 } else { 4 };
+    }
+
+    println!("fsck: {}: no se reconoce ext2 ni FAT32", target);
+    8
 }

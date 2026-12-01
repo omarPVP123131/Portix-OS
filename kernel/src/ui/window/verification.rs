@@ -1,167 +1,180 @@
+// kernel/src/ui/window/verification.rs — Recorrido sintético del escritorio
+//
+// `test_ui` crea un WindowManager aparte (sin pintar ni tocar el disco: con
+// `persistir = false` no escribe la marca de la Ayuda ni apaga) y lo recorre
+// con clics y teclas en las mismas coordenadas que pinta `render.rs`.
+// Después ejecuta las órdenes de la Consola de recuperación.
+
+use super::render::{calc_tecla, estado_red, texto_reloj, CALC_TECLAS};
 use super::types::*;
+
+/// Centro de la entrada `n` del menú (contando el separador como entrada).
+fn y_menu(wm: &WindowManager, n: usize) -> i32 {
+    let (_, y, _) = wm.rect_menu();
+    let mut iy = y + 4;
+    for e in MENU.iter().take(n) {
+        iy += if e.is_some() { MENU_ITEM_H } else { MENU_SEP_H };
+    }
+    iy + MENU_ITEM_H / 2
+}
+
+fn solo_enfocada(wm: &WindowManager, idx: usize) -> bool {
+    wm.windows[idx].visible && wm.windows[idx].is_focused
+        && wm.windows.iter().filter(|w| w.is_focused).count() == 1
+}
 
 impl WindowManager {
     pub fn run_interactive_verification() -> bool {
         let hw = crate::arch::hardware::HardwareInfo::detect_all();
         let mut wm = WindowManager::new();
-        if wm.windows.len() < 5 { return false; }
-        if !wm.windows[0].visible || !wm.windows[0].is_focused { return false; }
+        wm.persistir = false;
+        // Punto de partida fijo: si es el primer arranque la Ayuda está abierta.
+        wm.close_window(V_AYUDA);
 
-        // 2. Click en Boton de Inicio [PORTIX] (x=50, y=740)
-        let _ = wm.handle_mouse_down(50, 740, &hw);
-        if !wm.start_menu_open {            return false;
-        }
+        // 1. Seis ventanas y seis iconos con nombre claro; nada abierto.
+        if wm.windows.len() != N_VENTANAS || wm.icons.len() != 6 { return false; }
+        if wm.windows.iter().any(|w| w.visible) { return false; }
+        if wm.icons.iter().any(|i| i.label.len() < 4) { return false; }
 
-        // 3. Click en item 2 del menu: Calculadora (y = 440 + 2 * 28 + 14 = 510)
-        let _ = wm.handle_mouse_down(50, 510, &hw);
-        if wm.start_menu_open {            return false;
-        }
-        if !wm.windows[2].visible || !wm.windows[2].is_focused {            return false;
-        }
+        // 2. Menú desde la barra inferior: abre, y la entrada Calculadora la abre.
+        let _ = wm.handle_mouse_down(40, BARRA_INF_Y + 14, &hw);
+        if !wm.start_menu_open || !wm.menu_abajo { return false; }
+        let y = y_menu(&wm, 3);
+        let _ = wm.handle_mouse_down(40, y, &hw);
+        if wm.start_menu_open || !solo_enfocada(&wm, V_CALC) { return false; }
 
-        // 4. Interaccion con la calculadora via teclado: 7 * 6 = 42
-        let _ = wm.handle_key_char(b'c');
-        let _ = wm.handle_key_char(b'7');
-        let _ = wm.handle_key_char(b'*');
-        let _ = wm.handle_key_char(b'6');
-        let _ = wm.handle_key_char(b'=');
-        if wm.calc_display != "42" {            return false;
-        }
-
-        // 5. Evaluacion acumulativa via Enter: + 8 Enter = 50
+        // 3. Calculadora por teclado: 7*6=42 y +8 Enter = 50.
+        for &ch in b"c7*6=" { let _ = wm.handle_key_char(ch); }
+        if wm.calc_display != "42" { return false; }
         let _ = wm.handle_key_char(b'+');
         let _ = wm.handle_key_char(b'8');
         let _ = wm.handle_enter(&hw);
-        if wm.calc_display != "50" {            return false;
-        }
+        if wm.calc_display != "50" { return false; }
 
-        // 6. Enfocar Monitor del Sistema (Ventana 1)
-        wm.bring_to_front(1);
-        if !wm.windows[1].is_focused {            return false;
+        // 4. Calculadora con clics en las teclas pintadas: C 9 / 0 = -> aviso, no pánico.
+        let w = &wm.windows[V_CALC];
+        let (cx, cy, cw, ch) = (w.x + 6, w.y + 30, w.w as i32 - 12, w.h as i32 - 36);
+        let (kw, kh) = calc_tecla(cw as usize, ch as usize);
+        let tecla = |t: &str| -> (i32, i32) {
+            for (r, fila) in CALC_TECLAS.iter().enumerate() {
+                for (k, x) in fila.iter().enumerate() {
+                    if *x == t {
+                        return (cx + 4 + k as i32 * (kw + 6) + kw / 2, cy + 44 + r as i32 * (kh + 6) + kh / 2);
+                    }
+                }
+            }
+            (0, 0)
+        };
+        for t in ["C", "9", "/", "0", "="] {
+            let (x, y) = tecla(t);
+            let _ = wm.handle_mouse_down(x, y, &hw);
         }
+        if !wm.calc_display.starts_with("Error") { return false; }
 
-        // 7. Navegacion por pestañas del monitor via teclado
-        let _ = wm.handle_key_char(b'2');
-        if wm.monitor_tab != 1 {            return false;
+        // 5. Menú desde la barra superior: Monitor; pestañas por teclado y por clic.
+        let _ = wm.handle_mouse_down(40, 14, &hw);
+        if !wm.start_menu_open || wm.menu_abajo { return false; }
+        let y = y_menu(&wm, 4);
+        let _ = wm.handle_mouse_down(40, y, &hw);
+        if !solo_enfocada(&wm, V_MONITOR) { return false; }
+        for (k, t) in [(b'2', 1), (b'3', 2), (b'4', 3), (b'1', 0)] {
+            let _ = wm.handle_key_char(k);
+            if wm.monitor_tab != t { return false; }
         }
-        let _ = wm.handle_key_char(b'3');
-        if wm.monitor_tab != 2 {            return false;
-        }
-        let _ = wm.handle_key_char(b'4');
-        if wm.monitor_tab != 3 {            return false;
-        }
-        let _ = wm.handle_key_char(b'1');
-        if wm.monitor_tab != 0 {            return false;
-        }
+        let (mx, my) = (wm.windows[V_MONITOR].x + 6, wm.windows[V_MONITOR].y + 30);
+        let _ = wm.handle_mouse_down(mx + 2 * 112 + 20, my + 10, &hw);
+        if wm.monitor_tab != 2 { return false; }
 
-        // 8. Click en Icono de Escritorio: Archivos (Icono 3 en y: 260..322)
-        let _ = wm.handle_mouse_down(40, 280, &hw);
-        if !wm.windows[3].visible || !wm.windows[3].is_focused {            return false;
-        }
+        // 6. Datos reales: la tabla de procesos del Monitor lee la del planificador,
+        //    el estado de red sale de la tarjeta y el reloj del RTC.
+        let pids = crate::process::get_all_active_pids();
+        if pids.iter().any(|&p| crate::process::get_process_snapshot(p).is_none()) { return false; }
+        let red = estado_red();
+        let hay_nic = crate::drivers::net::nic::tarjeta() != crate::drivers::net::nic::Tarjeta::Ninguna;
+        if hay_nic == (red == "Sin tarjeta de red") { return false; }
+        if red.starts_with("Red: ") && crate::net::get_ip() == [0, 0, 0, 0] { return false; }
+        let reloj = texto_reloj(crate::time::rtc::now_epoch());
+        if !reloj.ends_with(" UTC") || texto_reloj(0) != "01-01-1970  00:00 UTC" { return false; }
+        crate::drivers::serial::log("UI", &alloc::format!("test_ui: red='{}' reloj='{}' procesos={}", red, reloj, pids.len()));
 
-        // 9. Click en Icono de Escritorio: Editor (Icono 4 en y: 330..392)
-        let _ = wm.handle_mouse_down(40, 350, &hw);
-        if !wm.windows[4].visible || !wm.windows[4].is_focused {            return false;
-        }
+        // 7. Iconos: Archivos abre la carpeta del usuario; el segundo clic de un
+        //    doble clic no relanza nada.
+        let ic = wm.icons[1];
+        let _ = wm.handle_mouse_down(ic.x + 10, ic.y + 10, &hw);
+        if !solo_enfocada(&wm, V_ARCHIVOS) || wm.explorer_path != "/home/user" { return false; }
+        wm.bring_to_front(V_CALC);
+        let _ = wm.handle_mouse_down(ic.x + 10, ic.y + 10, &hw);
+        if !solo_enfocada(&wm, V_CALC) { return false; }
 
-        // 10. Enfocar Terminal (Ventana 0)
-        wm.bring_to_front(0);
-        if !wm.windows[0].is_focused {            return false;
-        }
+        // 8. Archivos: lugares, subir y atrás.
+        let w = &wm.windows[V_ARCHIVOS];
+        let (ax, ay) = (w.x + 6, w.y + 30);
+        wm.bring_to_front(V_ARCHIVOS);
+        let lug = super::render::lugares();
+        let n = lug.len() as i32 - 1;
+        let _ = wm.handle_mouse_down(ax + 20, ay + 30 + 6 + 24 * n + 4, &hw);
+        if wm.explorer_path != lug[n as usize].0 { return false; }
+        wm.explorer_navigate("/home/user");
+        let _ = wm.handle_mouse_down(ax + 90, ay + 10, &hw); // Subir
+        if wm.explorer_path != "/home" { return false; }
+        let _ = wm.handle_mouse_down(ax + 20, ay + 10, &hw); // Atrás
+        if wm.explorer_path != "/home/user" { return false; }
 
-        // 11. Click en boton rapido "uptime" de la terminal
-        let cx = wm.windows[0].x + 6;
-        let cy = wm.windows[0].y + 28;
-        let _ = wm.handle_terminal_click(cx + 70, cy + 15, cx, cy, &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("PIT ticks")) {            return false;
-        }
-
-        // 12. Entrada por teclado en la terminal: comando "free" y Enter
-        for &ch in b"free" {
-            let _ = wm.handle_key_char(ch);
-        }
-        if wm.term_input != "free" {            return false;
-        }
+        // 9. Editor: escribir, mover el cursor, borrar y salto de línea en memoria.
+        let ic = wm.icons[2];
+        let _ = wm.handle_mouse_down(ic.x + 10, ic.y + 10, &hw);
+        if !solo_enfocada(&wm, V_EDITOR) { return false; }
+        for &c in b"hola" { let _ = wm.handle_key_char(c); }
         let _ = wm.handle_enter(&hw);
-        if !wm.term_input.is_empty() {            return false;
-        }
-        if !wm.term_lines.iter().any(|l| l.contains("Buddy Allocator")) {            return false;
-        }
+        for &c in b"mundoX" { let _ = wm.handle_key_char(c); }
+        let _ = wm.handle_backspace();
+        if wm.editor_lines.len() != 2 || wm.editor_lines[0] != "hola" || wm.editor_lines[1] != "mundo"
+            || !wm.editor_modified { return false; }
 
-        // 13. Arrastre de ventana simulado
-        let _ = wm.handle_mouse_down(150, 60, &hw);
-        if wm.dragging_window != Some(0) {            return false;
-        }
-        wm.dragging_window = None;
+        // 10. Ventanas: arrastrar, redimensionar, minimizar desde la barra y cerrar.
+        let (x0, y0, w0, h0) = (wm.windows[V_EDITOR].x, wm.windows[V_EDITOR].y, wm.windows[V_EDITOR].w, wm.windows[V_EDITOR].h);
+        let _ = wm.handle_mouse_down(x0 + 40, y0 + 12, &hw);
+        if wm.dragging_window != Some(V_EDITOR) { return false; }
+        let _ = wm.handle_mouse_move(x0 + 70, y0 + 32);
+        let _ = wm.handle_mouse_up();
+        if wm.windows[V_EDITOR].x != x0 + 30 || wm.windows[V_EDITOR].y != y0 + 20 { return false; }
+        let (x1, y1) = (wm.windows[V_EDITOR].x, wm.windows[V_EDITOR].y);
+        let (ex, ey) = (x1 + w0 as i32 - 5, y1 + h0 as i32 - 5);
+        let _ = wm.handle_mouse_down(ex, ey, &hw);
+        if wm.resizing_window != Some(V_EDITOR) { return false; }
+        let _ = wm.handle_mouse_move(ex - 40, ey - 30);
+        let _ = wm.handle_mouse_up();
+        if wm.windows[V_EDITOR].w != w0 - 40 || wm.windows[V_EDITOR].h != h0 - 30 { return false; }
+        let pos = match wm.ventanas_en_barra().iter().position(|&i| i == V_EDITOR) { Some(p) => p as i32, None => return false };
+        let _ = wm.handle_mouse_down(100 + pos * 160 + 20, BARRA_INF_Y + 14, &hw);
+        if !wm.windows[V_EDITOR].is_minimized { return false; }
+        let _ = wm.handle_mouse_down(100 + pos * 160 + 20, BARRA_INF_Y + 14, &hw);
+        if wm.windows[V_EDITOR].is_minimized || !wm.windows[V_EDITOR].is_focused { return false; }
+        let cerrar = (wm.windows[V_EDITOR].x + wm.windows[V_EDITOR].w as i32 - 16, wm.windows[V_EDITOR].y + 12);
+        let _ = wm.handle_mouse_down(cerrar.0, cerrar.1, &hw);
+        if wm.windows[V_EDITOR].visible { return false; }
 
-        // 14. Rotacion de volumen y mute en Top Bar
-        let _ = wm.handle_mouse_down(900, 15, &hw);
-        if wm.master_vol_level != 75 || crate::drivers::audio::audio_get_master_volume() != 75 {            return false;
-        }
-        let _ = wm.handle_mouse_down(900, 15, &hw);
-        if wm.master_vol_level != 50 || crate::drivers::audio::audio_get_master_volume() != 50 {            return false;
-        }
-        let _ = wm.handle_mouse_down(900, 15, &hw);
-        if wm.master_vol_level != 25 || crate::drivers::audio::audio_get_master_volume() != 25 {            return false;
-        }
-        let _ = wm.handle_mouse_down(900, 15, &hw);
-        if wm.master_vol_level != 0 || crate::drivers::audio::audio_get_master_volume() != 0 {            return false;
-        }
-        let _ = wm.handle_mouse_down(900, 15, &hw);
-        if wm.master_vol_level != 100 || crate::drivers::audio::audio_get_master_volume() != 100 {            return false;
-        }
+        // 11. Apagar pide confirmación (y en la verificación nunca apaga).
+        let _ = wm.handle_mouse_down(40, BARRA_INF_Y + 14, &hw);
+        let y = y_menu(&wm, 9);
+        let _ = wm.handle_mouse_down(40, y, &hw);
+        if wm.confirmar_energia.is_none() || !wm.toast_visible || !wm.start_menu_open { return false; }
+        let _ = wm.handle_mouse_down(950, 700, &hw);
+        if wm.start_menu_open { return false; }
 
-        // 15. Tienda P2P: Navegacion por categoria e instalacion en caliente
-        wm.bring_to_front(9);
-        if !wm.windows[9].is_focused {            return false;
-        }
-        let cx_store = wm.windows[9].x + 6;
-        let cy_store = wm.windows[9].y + 28;
-        // Filtrar por categoria 1 ("Sistema")
-        let _ = wm.handle_appstore_click(cx_store + 8 + 85 + 20, cy_store + 15, cx_store, cy_store);
-        if wm.store_category != 1 {            return false;
-        }
-        // Clic en instalar para portix-httpd (fila 2 de Sistema)
-        let btn_x = cx_store + (wm.windows[9].w as i32) - 60;
-        let btn_y = cy_store + 34 + 10 + 2 * 55 + 16;
-        let _ = wm.handle_appstore_click(btn_x, btn_y, cx_store, cy_store);
-        let httpd_pkg = wm.store_packages.iter().find(|p| p.name == "portix-httpd");
-        if httpd_pkg.map_or(false, |p| !p.is_installed) {            return false;
-        }
-
-        // 16. Navegador Web: Navegacion de pestañas y endpoint de telemetria REST
-        wm.bring_to_front(6);
-        if !wm.windows[6].is_focused {            return false;
-        }
-        let cx_wb = wm.windows[6].x + 6;
-        let cy_wb = wm.windows[6].y + 28;
-        // Navegar a Pestaña 2 (Telemetria REST)
-        let _ = wm.handle_browser_click(cx_wb + 8 + 2 * 125 + 20, cy_wb + 14, cx_wb, cy_wb);
-        if wm.browser_tab != 2 {            return false;
-        }
-        if !wm.browser_content.iter().any(|l| l.contains("smp_cores")) {            return false;
-        }
-        // Navegar a Pestaña 3 (Repositorio P2P)
-        let _ = wm.handle_browser_click(cx_wb + 8 + 3 * 125 + 20, cy_wb + 14, cx_wb, cy_wb);
-        if wm.browser_tab != 3 {            return false;
-        }
-        if !wm.browser_content.iter().any(|l| l.contains("gcc-toolchain.pkg")) {            return false;
-        }
-
-        // 17. Sintetizador de Audio: Ejecucion de notas MIDI y cambio de oscilador
-        wm.bring_to_front(10);
-        if !wm.windows[10].is_focused {            return false;
-        }
-        let cx_syn = wm.windows[10].x + 6;
-        let cy_syn = wm.windows[10].y + 28;
-        // Tecla 5 (La 440 Hz)
-        let _ = wm.handle_synth_click(cx_syn + 14 + 5 * 34 + 10, cy_syn + 200, cx_syn, cy_syn);
-        if wm.synth_active_note != Some(65) {            return false;
-        }
-        // Cambio a forma de onda Cuadrada
-        let _ = wm.handle_synth_click(cx_syn + 14 + 68 + 20, cy_syn + 140, cx_syn, cy_syn);
-        if wm.synth_wave != 1 {            return false;
-        }
+        // 12. Consola de recuperación (sólo desde el menú): teclado y una orden real.
+        let _ = wm.handle_mouse_down(40, 14, &hw);
+        let y = y_menu(&wm, 7);
+        let _ = wm.handle_mouse_down(40, y, &hw);
+        if !solo_enfocada(&wm, V_CONSOLA) { return false; }
+        for &ch in b"uptime" { let _ = wm.handle_key_char(ch); }
+        if wm.term_input != "uptime" { return false; }
+        let _ = wm.handle_enter(&hw);
+        if !wm.term_input.is_empty() || !wm.term_lines.iter().any(|l| l.contains("PIT ticks")) { return false; }
+        wm.execute_term_command("ps", &hw);
+        if !wm.term_lines.iter().any(|l| l.contains("PID") && l.contains("COMMAND")) { return false; }
+        wm.execute_term_command("free", &hw);
+        if !wm.term_lines.iter().any(|l| l.starts_with("Memoria: Total")) { return false; }
 
         // 18. Multiprocesamiento SMP: Nucleos y balanceo de carga
         if crate::arch::smp::smp_online_count() == 0 {            return false;
@@ -197,25 +210,6 @@ impl WindowManager {
         }
         wm.execute_term_command("cache", &hw);
         if !wm.term_lines.iter().any(|l| l.contains("Page Cache")) {            return false;
-        }
-
-        // 23. Renderizado 3D Vulkan Interactivo en UI
-        wm.bring_to_front(8);
-        if !wm.windows[8].is_focused {            return false;
-        }
-        let cx_vk = wm.windows[8].x + 6;
-        let cy_vk = wm.windows[8].y + 28;
-        // Alternar modo malla de alambre
-        let _ = wm.handle_vulkan_click(cx_vk + 20, cy_vk + 14, cx_vk, cy_vk);
-        if !wm.vulkan_wireframe {            return false;
-        }
-        // Alternar auto-rotacion (cambia de true a false)
-        let _ = wm.handle_vulkan_click(cx_vk + 250, cy_vk + 14, cx_vk, cy_vk);
-        if wm.vulkan_auto_rotate {            return false;
-        }
-        // Reset camara
-        let _ = wm.handle_vulkan_click(cx_vk + 350, cy_vk + 14, cx_vk, cy_vk);
-        if wm.vulkan_rot_x != 25 || wm.vulkan_rot_y != 45 {            return false;
         }
 
         // 24. Aislamiento de Procesos y Contenedores (sandbox / cgroups)
@@ -593,100 +587,9 @@ impl WindowManager {
         if !wm.term_lines.iter().any(|l| l.contains("[EPICS-26-30-NO-IMPL]")) {            return false;
         }
 
-        // 94. Entorno de Desarrollo IDE Integrado: Compilacion y Ejecucion en Ring-3
-        wm.bring_to_front(4);
-        if !wm.windows[4].is_focused {            return false;
-        }
-        let cx_ed = wm.windows[4].x + 6;
-        let cy_ed = wm.windows[4].y + 28;
-        let _ = wm.handle_editor_click(cx_ed + 20, cy_ed + 14, cx_ed, cy_ed);
-        if !wm.editor_output.iter().any(|l| l.contains("[IDE]")) || !wm.editor_output.iter().any(|l| l.contains("[EXIT]")) {            return false;
-        }
-
-        // 95. Motor Clasico DOOM 3D: Interaccion de Raycasting y Disparo
-        wm.bring_to_front(7);
-        if !wm.windows[7].is_focused {            return false;
-        }
-        let ammo_before = wm.doom_ammo;
-        let score_before = wm.doom_score;
-        let cx_dm = wm.windows[7].x + 6;
-        let cy_dm = wm.windows[7].y + 28;
-        let _ = wm.handle_doom_click(cx_dm + 200, cy_dm + 200, cx_dm, cy_dm);
-        if wm.doom_ammo >= ammo_before || wm.doom_score <= score_before {            return false;
-        }
-
-        // 96. IDE Depurador Visual: Ptrace, GDB Stub, Registros y Step en Ring-3
-        wm.bring_to_front(4);
-        // Clic en [🐛 Debug] (x: cx_ed + 8 + 78 + 20)
-        let _ = wm.handle_editor_click(cx_ed + 8 + 78 + 20, cy_ed + 14, cx_ed, cy_ed);
-        if !wm.editor_debugger_active || wm.editor_debug_tab != 0 {            return false;
-        }
-        // Clic en [⏭ Step] (x: cx_ed + 8 + 2*78 + 20)
-        let rip_before = wm.editor_reg_rip;
-        let _ = wm.handle_editor_click(cx_ed + 8 + 2 * 78 + 20, cy_ed + 14, cx_ed, cy_ed);
-        if wm.editor_step_count == 0 || wm.editor_reg_rip <= rip_before {            return false;
-        }
-
-        // 97. Múltiples Escritorios Virtuales (Workspaces) y Redimensionamiento Dinámico
-        // Clic en Workspace 2 (x: 124 + 1*36 + 10 = 170, y: 15 en Top Bar)
-        let _ = wm.handle_mouse_down(170, 15, &hw);
-        if wm.active_workspace != 1 {            return false;
-        }
-        // Regresar a Workspace 1
-        let _ = wm.handle_mouse_down(135, 15, &hw);
-        if wm.active_workspace != 0 {            return false;
-        }
-        // Redimensionamiento de ventana via esquina inferior derecha
-        wm.bring_to_front(0);
-        let w_old = wm.windows[0].w;
-        let h_old = wm.windows[0].h;
-        let corner_x = wm.windows[0].x + wm.windows[0].w as i32 - 8;
-        let corner_y = wm.windows[0].y + wm.windows[0].h as i32 - 8;
-        let _ = wm.handle_mouse_down(corner_x, corner_y, &hw);
-        if wm.resizing_window != Some(0) {            return false;
-        }
-        let _ = wm.handle_mouse_move(corner_x + 50, corner_y + 30);
-        if wm.windows[0].w <= w_old || wm.windows[0].h <= h_old {            return false;
-        }
-        let _ = wm.handle_mouse_up();
-        if wm.resizing_window.is_some() {            return false;
-        }
-
-        // 98. Audio Duplex, Espectro FFT y Grabadora WAV Persistente en VFS
-        wm.bring_to_front(10);
-        let cx_syn = wm.windows[10].x + 6;
-        let cy_syn = wm.windows[10].y + 28;
-        // Clic en botón [🎤 Mic Duplex] (x: cx_syn + 250, y: cy_syn + 130)
-        let mic_before = wm.synth_mic_active;
-        let _ = wm.handle_synth_click(cx_syn + 250, cy_syn + 130, cx_syn, cy_syn);
-        if wm.synth_mic_active == mic_before {            return false;
-        }
-        // Clic en botón [🔴 Grabar WAV] (x: cx_syn + 350, y: cy_syn + 130)
-        let _ = wm.handle_synth_click(cx_syn + 350, cy_syn + 130, cx_syn, cy_syn);
-        if !wm.synth_recording {            return false;
-        }
-
         // 99. Capa Multi-Arquitectura ARM64 / AArch64 HAL
         let aarch_res = crate::arch::aarch64::aarch64_self_test();
         if !aarch_res.contains("ARM64-ARCH-NO-IMPL") {            return false;
-        }
-
-        // 100. Compositor Híbrido: Clic en Botón de Modo Híbrido Top Bar (x: 650, y: 15) -> Hyprland Tiling BSP
-        let _ = wm.handle_mouse_down(650, 15, &hw);
-        if !wm.hybrid_mode_tiling {            return false;
-        }
-
-        // 101. Compositor Híbrido: Segundo Clic en Botón Top Bar -> GNOME 47 Flotante
-        let _ = wm.handle_mouse_down(650, 15, &hw);
-        if wm.hybrid_mode_tiling {            return false;
-        }
-
-        // 102. Compositor Híbrido: Conmutador por Teclado F4 / Super+V
-        let _ = wm.handle_key_special(crate::drivers::input::keyboard::Key::F4);
-        if !wm.hybrid_mode_tiling {            return false;
-        }
-        let _ = wm.handle_key_special(crate::drivers::input::keyboard::Key::F4);
-        if wm.hybrid_mode_tiling {            return false;
         }
 
         // 103. Pipeline Gráfico Tri-Modo (Épica 34)
@@ -722,7 +625,7 @@ impl WindowManager {
         if !wm.term_lines.iter().any(|l| l.contains("[PORTIX-COSMOS-MASTER-NO-IMPL]")) {            return false;
         }
 
+
         true
     }
-
 }

@@ -138,11 +138,21 @@ impl RescueConsole {
                 String::from("OK")
             },
             "mem" => {
-                self.write_line("Memoria: Buddy Allocator 4-Level Paging Activo | HugePages 2MB/1GB OK");
+                // [2.1.1] Cifras reales (antes, un rotulo fijo).
+                let (total, libres, _, _) = crate::mem::marcos::estadisticas();
+                self.write_line(&format!("Memoria: {} KB libres de {} KB (marcos de 4 KB)", libres * 4, total * 4));
                 String::from("OK")
             },
             "ps" => {
-                self.write_line("PID 0 [Kernel Idle] | PID 1 [/bin/init] | PID 2 [/bin/portix-wm]");
+                // [2.1.1] Tabla real del planificador (antes, tres procesos fijos).
+                let mut pids = crate::process::get_all_active_pids();
+                pids.sort_unstable();
+                for pid in pids {
+                    if let Some(p) = crate::process::get_process_snapshot(pid) {
+                        let nombre = core::str::from_utf8(&p.name[..p.name_len.min(32)]).unwrap_or("?");
+                        self.write_line(&format!("PID {} (padre {}) {}", p.pid, p.ppid, nombre));
+                    }
+                }
                 String::from("OK")
             },
             "vt 1" => {

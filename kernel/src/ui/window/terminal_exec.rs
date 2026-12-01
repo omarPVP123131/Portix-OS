@@ -63,19 +63,28 @@ impl WindowManager {
                 lines.push(format!("Portix OS v{} up {}h {}m {}s (PIT ticks: {})", crate::version::PORTIX_VERSION, hrs, mins % 60, secs % 60, pit::ticks()));
             }
             "free" | "mem" => {
-                let total_kb = 65536;
-                let free_blks = crate::mem::alloc_stats_free_total();
-                let free_kb = (free_blks * 16).min(total_kb);
-                let used_kb = total_kb.saturating_sub(free_kb).max(14336);
-                lines.push(format!("Buddy Allocator: Total {} KB, Used {} KB, Free {} KB", total_kb, used_kb, total_kb - used_kb));
+                // [2.1.1] Marcos reales de 4 KB (antes, cifras fijas).
+                let (total, libres, _, _) = crate::mem::marcos::estadisticas();
+                let kb = |m: usize| m * 4;
+                lines.push(format!("Memoria: Total {} KB, Usada {} KB, Libre {} KB",
+                    kb(total), kb(total.saturating_sub(libres)), kb(libres)));
             }
             "ps" => {
-                lines.push(String::from("PID  PPID USER   STATE TIME  COMMAND"));
-                lines.push(String::from("  1     0 root   SLEEP 00:01 /bin/init"));
-                lines.push(String::from("  2     1 root   RUN   00:03 /bin/sh"));
-                lines.push(String::from("  3     1 root   RUN   00:08 portix-wm (Adwaita Shell)"));
-                lines.push(String::from("  4     1 root   RUN   00:02 portix-browser"));
-                lines.push(String::from("  5     1 root   RUN   00:04 portix-vulkan"));
+                // [2.1.1] Tabla real de procesos (antes, cinco filas fijas).
+                lines.push(String::from("  PID  PPID USER   STATE   TIME COMMAND"));
+                let mut pids = crate::process::get_all_active_pids();
+                pids.sort_unstable();
+                for pid in pids {
+                    if let Some(p) = crate::process::get_process_snapshot(pid) {
+                        use crate::process::ProcessState as E;
+                        let st = match p.state { E::Running => "RUN", E::Ready => "READY", E::Blocked => "SLEEP",
+                            E::Zombie => "ZOMB", E::Stopped => "STOP", E::Dead => "-" };
+                        let user = if p.uid == 0 { String::from("root") } else { format!("{}", p.uid) };
+                        let s = p.cpu_ticks / 100;
+                        let nombre = core::str::from_utf8(&p.name[..p.name_len.min(32)]).unwrap_or("?");
+                        lines.push(format!("{:>5} {:>5} {:<6} {:<5} {:02}:{:02} {}", p.pid, p.ppid, user, st, s / 60, s % 60, nombre));
+                    }
+                }
             }
             "pwd" => {
                 lines.push(self.term_cwd.clone());
@@ -355,7 +364,6 @@ impl WindowManager {
                 let vk = crate::graphics::vulkan_icd::VULKAN_ICD.lock();
                 lines.push(format!("[VULKAN] Driver ICD v1.3.268 activo | Dispositivos: {}", vk.devices.len()));
                 lines.push(format!("[SPIR-V] Pipelines activos: {} | Shaders: {} compilados | Frames: 60 FPS Lock", vk.active_pipelines, vk.spirv_shaders_compiled));
-                self.restore_window(8);
             }
             "fx" | "wayland-fx" => {
                 let fx = crate::ui::wayland_effects::WAYLAND_EFFECTS.lock();
@@ -703,21 +711,17 @@ impl WindowManager {
             "calc" | "calculadora" => {
                 self.restore_window(2);
             }
-            "asistente" | "welcome" | "panel" => {
-                self.restore_window(5);
-                self.control_tab = 0;
-                self.set_assistant_feedback("Asistente de Bienvenida Portix OS activado");
-                lines.push(String::from("[ASISTENTE] Abriendo Centro de Control y Asistente de Inicio..."));
+            "asistente" | "welcome" | "panel" | "ayuda-escritorio" => {
+                // [2.1.1] El asistente se retiró: la Ayuda del escritorio lo sustituye.
+                self.restore_window(V_AYUDA);
+                lines.push(String::from("[AYUDA] Abriendo la Ayuda del escritorio."));
             }
             "win32" | "portix-win32" | "/bin/portix-win32" => {
                 lines.push(String::from("win32: retirado. Portix no ejecuta PE de Windows (camino previsto: Wine sobre la ABI Linux)."));
             }
             "bench" | "benchmarks" | "portix-bench" | "/bin/portix-bench" => {
-                self.restore_window(5);
-                self.control_tab = 2;
                 // [T-011] medidas reales, las mismas que el mando `bench` del nucleo
                 let m = crate::system::bench::medir();
-                self.set_assistant_feedback("[OK] Mediciones reales completadas (ver panel Benchmarks)");
                 for l in crate::system::bench::lineas(&m).iter() { lines.push(l.clone()); }
             }
             "explorer" => {
@@ -726,17 +730,15 @@ impl WindowManager {
             "editor" | "notepad" => {
                 self.restore_window(4);
             }
-            "browser" | "portix-browser" => {
-                self.restore_window(6);
+            // [2.1.1] Ventanas retiradas del escritorio (docs/ESCRITORIO.md, sección 3).
+            "browser" | "portix-browser" | "synth" | "portix-synth" => {
+                lines.push(format!("{}: retirado del escritorio hasta que sea real (docs/ESCRITORIO.md).", first));
             }
             "doom" | "run doom" | "/bin/doom" => {
-                self.restore_window(7);
+                lines.push(String::from("doom: la demo se retiro. El DOOM real (doomgeneric) se ejecuta desde la terminal: run doom."));
             }
             "pkg" | "portix-pkg-p2p" | "store" => {
-                self.restore_window(9);
-            }
-            "synth" | "portix-synth" => {
-                self.restore_window(10);
+                lines.push(String::from("pkg se usa desde la terminal (icono Terminal): pkg deb-update, pkg deb-add <paquete>."));
             }
             "monitor" | "portix-monitor" | "/bin/portix-monitor" | "run portix-monitor" => {
                 lines.push(String::from("[MONITOR] Portix-Monitor v4.0 Silicio y Recursos"));
@@ -995,17 +997,24 @@ impl WindowManager {
 
 }
 
+/// Fichero (no carpeta) que existe. Antes se usaba `es_ruta_fs`, que sólo dice
+/// qué sistema de ficheros atendería la ruta: «sh: x: command not found» no
+/// salía nunca y la orden se mandaba a la terminal real igualmente.
+fn es_programa(ruta: &str) -> bool {
+    matches!(crate::drivers::storage::vfs::meta_fs(ruta), Some((_, _, _, _, false, _)))
+}
+
 /// [TERM-R3] Ruta del ELF que ejecutaría `nombre` (PATH del sistema: /bin,
 /// /usr/bin y /usr/local/bin; o una ruta absoluta).
 pub fn ruta_ejecutable(nombre: &str) -> Option<String> {
     if nombre.is_empty() { return None; }
     if nombre.starts_with('/') {
-        return if crate::drivers::storage::vfs::es_ruta_fs(nombre) { Some(String::from(nombre)) } else { None };
+        return if es_programa(nombre) { Some(String::from(nombre)) } else { None };
     }
     if nombre.contains('/') { return None; }
     for dir in ["/bin/", "/usr/bin/", "/usr/local/bin/"] {
         let ruta = format!("{}{}", dir, nombre);
-        if crate::drivers::storage::vfs::es_ruta_fs(&ruta) { return Some(ruta); }
+        if es_programa(&ruta) { return Some(ruta); }
     }
     None
 }
@@ -1015,9 +1024,9 @@ pub fn ruta_ejecutable(nombre: &str) -> Option<String> {
 /// `run pkg deb-add`, que sin raíz ext2 tampoco existe («pkg: command not
 /// found»): el caso real era arrancar sin raíz (la ISO, hasta 2.0.0).
 fn diagnostico_falta_programa(programa: &str) -> Vec<String> {
-    // Líneas de <= 54 columnas: es lo que cabe en la ventana Terminal POSIX.
+    // Líneas de <= 54 columnas: lo que cabe en la Consola de recuperación.
     let mut l = Vec::new();
-    if crate::drivers::storage::vfs::en_modo_degradado() || !crate::drivers::storage::vfs::es_ruta_fs("/bin") {
+    if crate::drivers::storage::vfs::en_modo_degradado() || !crate::drivers::storage::vfs::es_dir_fs("/bin") {
         l.push(format!("sh: {}: sin raiz ext2 (MODO DEGRADADO).", programa));
         l.push(String::from("  Sin raiz no hay bash, nano ni pkg."));
         if let Some(m) = crate::drivers::storage::ramdisk::motivo_rechazo() {
@@ -1049,14 +1058,14 @@ impl WindowManager {
         self.pending_exec = Some(String::from(comando));
     }
 
-    /// [TERM-R3] Icono «Bash», Ctrl+Alt+T y menú contextual: GNU bash real.
+    /// [TERM-R3] Icono y menú «Terminal» y Ctrl+Alt+T: GNU bash real.
     pub fn abrir_bash(&mut self) {
         let mut lineas = Vec::new();
         if ruta_ejecutable("bash").is_some() {
             self.solicitar_ejecucion("bash", &mut lineas);
         } else {
             lineas.extend(diagnostico_falta_programa("bash"));
-            self.restore_window(0);
+            self.restore_window(V_CONSOLA);
         }
         self.term_lines.extend(lineas);
     }

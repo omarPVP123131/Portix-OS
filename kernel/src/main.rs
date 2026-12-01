@@ -755,73 +755,20 @@ unsafe {
                     continue;
                 }
 
-                // Escape cierra el menú de inicio si está abierto
-                if key == Key::Escape {
-                    if win_mgr.start_menu_open {
-                        win_mgr.start_menu_open = false;
-                        needs_draw = true;
-                    }
-                    continue;
-                }
-
+                // [2.1.1] Sin atajos F1-F12 (abrían ventanas por índice, varias
+                // falsas). Escape cierra el menú; Tab cambia de ventana (en el
+                // Editor inserta espacios).
                 match key {
-                    // Teclas de acceso rápido a ventanas del escritorio
-                    Key::F1 => {
-                        win_mgr.windows[0].visible = true;
-                        win_mgr.bring_to_front(0);
-                        needs_draw = true;
-                    }
-                    Key::F2 => {
-                        win_mgr.windows[1].visible = true;
-                        win_mgr.bring_to_front(1);
-                        needs_draw = true;
-                    }
-                    Key::F3 => {
-                        win_mgr.windows[2].visible = true;
-                        win_mgr.bring_to_front(2);
-                        needs_draw = true;
-                    }
-                    Key::F4 => {
-                        win_mgr.windows[3].visible = true;
-                        win_mgr.bring_to_front(3);
-                        needs_draw = true;
-                    }
-                    Key::F5 => {
-                        win_mgr.restore_window(4);
-                        needs_draw = true;
-                    }
-                    Key::F6 => {
-                        win_mgr.restore_window(5);
-                        needs_draw = true;
-                    }
-                    Key::F7 => {
-                        win_mgr.restore_window(6); // Navegador Web
-                        needs_draw = true;
-                    }
-                    Key::F8 => {
-                        win_mgr.restore_window(7); // DOOM
-                        needs_draw = true;
-                    }
-                    Key::F9 => {
-                        win_mgr.restore_window(8); // Vulkan 3D
-                        needs_draw = true;
-                    }
-                    Key::F10 => {
-                        win_mgr.restore_window(9); // Tienda P2P
-                        needs_draw = true;
-                    }
-                    Key::F11 => {
-                        win_mgr.restore_window(10); // Sintetizador Audio
-                        needs_draw = true;
-                    }
-                    Key::F12 => {
-                        win_mgr.start_menu_open = !win_mgr.start_menu_open;
-                        needs_draw = true;
+                    Key::Escape => {
+                        if win_mgr.handle_key_special(key) {
+                            needs_draw = true;
+                        }
                     }
 
                     Key::Tab => {
-                        win_mgr.cycle_focus();
-                        needs_draw = true;
+                        if win_mgr.handle_tab() {
+                            needs_draw = true;
+                        }
                     }
 
                     // [TERM-R3] Ctrl+Alt+T: GNU bash real (terminal Ring 3).
@@ -846,7 +793,7 @@ unsafe {
                         }
                     }
 
-                    Key::Up | Key::Down | Key::Left | Key::Right | Key::Escape => {
+                    Key::Up | Key::Down | Key::Left | Key::Right => {
                         if win_mgr.handle_key_special(key) {
                             needs_draw = true;
                         }
@@ -911,7 +858,7 @@ unsafe {
         }
 
         // ── [TERM-R3] Terminal real: programa Ring 3 pedido por el escritorio ─
-        // (icono Bash, Ctrl+Alt+T, `bash`/`nano`/`exec` en la ventana Terminal).
+        // (icono Terminal, Ctrl+Alt+T, Archivos, o `bash`/`nano`/`exec` en la Consola de recuperacion).
         // Bloquea hasta que el programa termina; luego se repinta todo.
         if let Some(cmd) = win_mgr.tomar_ejecucion() {
             let cwd = alloc::string::String::from(win_mgr.term_cwd.as_str());

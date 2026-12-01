@@ -311,7 +311,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             if run_self_tests() { 0 } else { 1 }
         }
         (Some("-v"), _, _) | (Some("--version"), _, _) => {
-            println!("calc_rust v2.1.0 — Calculadora Nativa en Rust Puro para Portix OS");
+            println!("calc_rust v2.1.1 — Calculadora Nativa en Rust Puro para Portix OS");
             println!("Arquitectura: x86_64 freestanding (Ring 3)");
             if has_math_lib {
                 println!("Libreria externa 'math' vinculada (descargada con cargo-portix)");
@@ -406,7 +406,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         }
         _ => {
             println!("╔══════════════════════════════════════════════════════════════════╗");
-            println!("║      CALCULADORA NATIVA EN RUST — PORTIX OS v2.1.0 (Ring 3)      ║");
+            println!("║      CALCULADORA NATIVA EN RUST — PORTIX OS v2.1.1 (Ring 3)      ║");
             println!("╚══════════════════════════════════════════════════════════════════╝");
             if has_math_lib {
                 println!("[INFO] Modulo matematico acelerado 'libmath' cargado (cargo-portix)");

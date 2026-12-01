@@ -18,7 +18,7 @@ impl SystemReleaseManager {
     pub const fn new() -> Self {
         SystemReleaseManager {
             release_name: "Genesis",
-            version_semver: "2.1.0",
+            version_semver: "2.1.1",
             abi_frozen: false,
             total_lts_syscalls: 0,
             deterministic_sha512: "",
@@ -34,7 +34,7 @@ impl SystemReleaseManager {
 pub static GLOBAL_SYSINFO: Spinlock<SystemReleaseManager> = Spinlock::new(SystemReleaseManager::new());
 
 pub fn system_release_init() {
-    crate::drivers::serial::write_str("[SYSTEM-RELEASE] Portix v2.1.0 experimental; ABI LTS y build reproducible no certificados\n");
+    crate::drivers::serial::write_str("[SYSTEM-RELEASE] Portix v2.1.1 experimental; ABI LTS y build reproducible no certificados\n");
     let mut i18n = crate::compat::i18n::GLOBAL_I18N.lock();
     i18n.set_language(crate::compat::i18n::SystemLanguage::Spanish);
     crate::drivers::serial::write_str("[GENESIS] i18n configurado: '");

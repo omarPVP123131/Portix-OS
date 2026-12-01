@@ -22,7 +22,7 @@ pub fn main(argc: usize, argv: *const *const u8) -> i32 {
                 while unsafe { *arg_ptr.add(len) } != 0 { len += 1; }
                 if let Ok(s) = core::str::from_utf8(unsafe { core::slice::from_raw_parts(arg_ptr, len) }) {
                     if s == "--version" {
-                        println!("pvi (Portix Visual Editor) v2.1.0 — 100% Rust Ring 3");
+                        println!("pvi (Portix Visual Editor) v2.1.1 — 100% Rust Ring 3");
                         return 0;
                     } else if s == "--help" {
                         println!("Uso: pvi [archivo]");

@@ -589,14 +589,14 @@ impl Window {
         fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, self.height - 46, 0x1a1b26);
         // Header
         fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, 24, 0x24283b);
-        font::draw_str(fb, self.x + 20, self.y + 42, "Archivo: /home/user/main.c | Portix-Edit v2.1.0", 0x7aa2f7);
+        font::draw_str(fb, self.x + 20, self.y + 42, "Archivo: /home/user/main.c | Portix-Edit v2.1.1", 0x7aa2f7);
 
         let code_lines = [
             ("01 | #include <stdio.h>", 0xbb9af7),
             ("02 | #include <stdlib.h>", 0xbb9af7),
             ("03 | ", 0xc0caf5),
             ("04 | int main(int argc, char** argv) {", 0x7dcfff),
-            ("05 |     printf(\"Hola desde Portix OS v2.1.0\\n\");", 0x9ece6a),
+            ("05 |     printf(\"Hola desde Portix OS v2.1.1\\n\");", 0x9ece6a),
             ("06 |     void* ptr = malloc(1024);", 0xe0af68),
             ("07 |     free(ptr);", 0xe0af68),
             ("08 |     return 0;", 0xf7768e),
@@ -636,7 +636,7 @@ impl Window {
 
         match self.tab_idx {
             0 => {
-                font::draw_str(fb, self.x + 24, panel_y + 14, "PORTIX OS - Micro-Hybrid Core v2.1.0 (64-bit)", 0x7aa2f7);
+                font::draw_str(fb, self.x + 24, panel_y + 14, "PORTIX OS - Micro-Hybrid Core v2.1.1 (64-bit)", 0x7aa2f7);
                 font::draw_str(fb, self.x + 24, panel_y + 38, "Arquitectura: Rust Bare-Metal [Ring 0 + Ring 3]", 0x9ece6a);
                 font::draw_str(fb, self.x + 24, panel_y + 62, "Servidor Grafico: /bin/portix-wm (Desacoplado)", 0xbb9af7);
                 font::draw_str(fb, self.x + 24, panel_y + 86, "Resolucion VBE: 1024x768x32 bpp MMIO Directo", 0xe0af68);

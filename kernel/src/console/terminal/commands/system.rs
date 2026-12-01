@@ -10,7 +10,7 @@ use crate::console::terminal::fmt::*;
 pub fn cmd_help(t: &mut Terminal) {
     t.write_empty();
     t.write_line("  +=========================================================+", LineColor::Header);
-    t.write_line("  |       PORTIX v2.1.0  -  Referencia de Comandos          |", LineColor::Header);
+    t.write_line("  |       PORTIX v2.1.1  -  Referencia de Comandos          |", LineColor::Header);
     t.write_line("  +=========================================================+", LineColor::Header);
     t.write_empty();
 
@@ -89,7 +89,7 @@ pub fn cmd_help(t: &mut Terminal) {
 
 pub fn cmd_ver(t: &mut Terminal) {
     t.separador("VERSION DEL SISTEMA");
-    t.write_line("  PORTIX Kernel v2.1.0 'Chronos'  -  x86_64 bare-metal",                 LineColor::Success);
+    t.write_line("  PORTIX Kernel v2.1.1 'Chronos'  -  x86_64 bare-metal",                 LineColor::Success);
     t.write_line("  Compilacion: 2026 / Rust nightly (no_std) + NASM",           LineColor::Normal);
     t.write_line("  Subsistemas: PIT  Teclado PS/2  Raton PS/2  ATA  VESA  DblBuf", LineColor::Info);
     t.write_line("               PCI  ACPI  Serial COM1  E820  IDT",             LineColor::Info);
@@ -424,7 +424,7 @@ pub fn cmd_neofetch(
         }}
     }
 
-    iline!(b"SO       ", "PORTIX v2.1.0 bare-metal");
+    iline!(b"SO       ", "PORTIX v2.1.1 bare-metal");
     iline!(b"Arq      ", "x86_64");
     iline!(b"Kernel   ", "Rust nightly (no_std) + NASM");
     iline!(b"Video    ", "VESA LFB (doble buffer @ 0x600000)");

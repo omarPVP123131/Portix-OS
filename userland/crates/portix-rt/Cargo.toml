@@ -1,6 +1,6 @@
 [package]
 name = "portix-rt"
-version = "2.1.0"
+version = "2.1.1"
 edition = "2021"
 description = "Standard Ring-3 Runtime Library for Portix OS (100% Rust)"
 

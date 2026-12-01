@@ -13,6 +13,7 @@ COMPROBACIONES = [
     ("Auditoría estricta de test_posix", [PYTHON, "scripts/auditoria_pruebas.py", "--estricto"]),
     ("Estructura y enlaces del changelog", [PYTHON, "scripts/verificar_changelog.py"]),
     ("Enlaces de la documentación", [PYTHON, "scripts/verificar_enlaces.py"]),
+    ("Sellos de versión en el código", [PYTHON, "scripts/subir_version.py", "--comprobar"]),
 ]
 
 

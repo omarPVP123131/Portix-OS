@@ -41,7 +41,7 @@ def _version_portix():
 
 PORTIX_VERSION = _version_portix()
 
-# Módulos públicos de userland/crates/portix-rt/src/lib.rs (2.1.0).
+# Módulos públicos de userland/crates/portix-rt/src/lib.rs (2.1.1).
 APIS = [
     ("portix_rt::io", "print!/println!/eprint!/eprintln! sobre fd 1 y 2"),
     ("portix_rt::fs", "open, read, write, stat, mkdir, unlink, chdir, getcwd, pipe, dup, fcntl"),

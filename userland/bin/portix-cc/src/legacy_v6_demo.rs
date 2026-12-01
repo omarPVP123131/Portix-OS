@@ -217,7 +217,7 @@ fn extract_rust_strings(src: &str) -> String {
 
 fn compile_c(src: &str, out: &str) -> bool {
     println!("╔══════════════════════════════════════════════════════════════════╗");
-    println!("║       PORTIX C COMPILER (PCC v2.1.0) — C99 / POSIX ENGINE        ║");
+    println!("║       PORTIX C COMPILER (PCC v2.1.1) — C99 / POSIX ENGINE        ║");
     println!("╚══════════════════════════════════════════════════════════════════╝");
     println!("[PCC] Analizando archivo fuente C: {}", src);
 
@@ -250,7 +250,7 @@ fn compile_c(src: &str, out: &str) -> bool {
 
 fn compile_rust(src: &str, out: &str) -> bool {
     println!("╔══════════════════════════════════════════════════════════════════╗");
-    println!("║     PORTIX RUST COMPILER (RUSTC-PORTIX v2.1.0) — no_std ENGINE   ║");
+    println!("║     PORTIX RUST COMPILER (RUSTC-PORTIX v2.1.1) — no_std ENGINE   ║");
     println!("╚══════════════════════════════════════════════════════════════════╝");
     println!("[RUSTC] Analizando archivo fuente Rust: {}", src);
 
@@ -290,7 +290,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
     match arg1.as_deref() {
         Some("-v") | Some("--version") => {
-            println!("Portix Native Compiler & Build Engine v2.1.0 (100% Rust)");
+            println!("Portix Native Compiler & Build Engine v2.1.1 (100% Rust)");
             println!("Arquitectura: x86_64-portix-elf");
             println!("Lenguajes soportados: C99 (Portix libc) y Rust no_std (portix-rt)");
             0

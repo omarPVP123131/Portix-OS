@@ -364,7 +364,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8, _envp: *const *const
     }
 
     if show_version {
-        println!("portix-browser v2.1.0 (Portix Sovereign Graphic Web Browser)");
+        println!("portix-browser v2.1.1 (Portix Sovereign Graphic Web Browser)");
         println!("Motor de renderizado DOM/CSS y conexion HTTP/HTTPS nativo en 100% Rust");
         return 0;
     }
@@ -382,7 +382,7 @@ pub extern "C" fn main(argc: isize, argv: *const *const u8, _envp: *const *const
     }
 
     println!("======================================================================");
-    println!("             PORTIX OS GRAPHIC WEB BROWSER v2.1.0                     ");
+    println!("             PORTIX OS GRAPHIC WEB BROWSER v2.1.1                     ");
     println!("      Motor DOM/CSS Ligero - Renderizado Vectorial - Pila HTTP/TLS    ");
     println!("======================================================================");
     println!();

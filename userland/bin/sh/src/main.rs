@@ -364,7 +364,7 @@ fn execute_simple(cmd_line: &str) -> i32 {
         println!("uid={}(root) gid={}(root) groups={}(root)", u, g, g);
         return 0;
     } else if cmd == "uname" {
-        println!("Portix 2.1.0 x86_64 GNU/Portix (100% Rust Bare-Metal)");
+        println!("Portix 2.1.1 x86_64 GNU/Portix (100% Rust Bare-Metal)");
         return 0;
     } else if cmd == "uptime" {
         let t = uptime();

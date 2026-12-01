@@ -134,7 +134,7 @@ impl HttpResponse {
     pub fn to_bytes(&self) -> Vec<u8> {
         let conn_hdr = if self.keep_alive { "keep-alive" } else { "close" };
         let header = format!(
-            "HTTP/1.1 {} {}\r\nServer: Portix-httpd/2.1.0\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: {}\r\n\r\n",
+            "HTTP/1.1 {} {}\r\nServer: Portix-httpd/2.1.1\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: {}\r\n\r\n",
             self.status_code, self.status_text, self.content_type, self.body.len(), conn_hdr
         );
 
@@ -191,7 +191,7 @@ impl HttpServer {
         // Endpoint REST API: /api/status
         if req.path == "/api/status" {
             let json = format!(
-                "{{\"status\":\"online\",\"os\":\"Portix OS\",\"version\":\"2.1.0\",\"arch\":\"x86_64\",\"kernel\":\"Rust no_std\",\"web_server\":\"Portix httpd/2.1.0\",\"http_version\":\"HTTP/1.1\",\"cores\":4,\"smp\":true}}\n"
+                "{{\"status\":\"online\",\"os\":\"Portix OS\",\"version\":\"2.1.1\",\"arch\":\"x86_64\",\"kernel\":\"Rust no_std\",\"web_server\":\"Portix httpd/2.1.1\",\"http_version\":\"HTTP/1.1\",\"cores\":4,\"smp\":true}}\n"
             );
             return HttpResponse::ok_json(json.into_bytes());
         }
@@ -252,7 +252,7 @@ impl HttpServer {
 
         // Si es / y no existe el archivo, servir dashboard embebido de fábrica
         if rel_path == "/index.html" {
-            let default_html = b"<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Portix OS Web Server</title><style>body{font-family:sans-serif;margin:40px;background:#0d1117;color:#c9d1d9;}h1{color:#58a6ff;}pre{background:#161b22;padding:16px;border-radius:6px;}</style></head><body><h1>Portix OS HTTP/1.1 Server</h1><p>Servidor web concurrente en Ring 3 ejecutando en Rust puro.</p><pre>Estado: Activo\nVersion: 2.1.0\nKernel: 100% Rust no_std\n</pre></body></html>";
+            let default_html = b"<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Portix OS Web Server</title><style>body{font-family:sans-serif;margin:40px;background:#0d1117;color:#c9d1d9;}h1{color:#58a6ff;}pre{background:#161b22;padding:16px;border-radius:6px;}</style></head><body><h1>Portix OS HTTP/1.1 Server</h1><p>Servidor web concurrente en Ring 3 ejecutando en Rust puro.</p><pre>Estado: Activo\nVersion: 2.1.1\nKernel: 100% Rust no_std\n</pre></body></html>";
             return HttpResponse::ok_html(default_html.to_vec());
         }
 
@@ -341,7 +341,7 @@ fn run_self_diagnostic() -> i32 {
     };
     let api_resp = server.handle_request(&api_req);
     let api_str = core::str::from_utf8(&api_resp.body).unwrap_or("");
-    if api_resp.status_code != 200 || !api_str.contains("\"os\":\"Portix OS\"") || !api_str.contains("\"version\":\"2.1.0\"") {
+    if api_resp.status_code != 200 || !api_str.contains("\"os\":\"Portix OS\"") || !api_str.contains("\"version\":\"2.1.1\"") {
         println!("  [FAIL] Test 3: Endpoint REST API /api/status fallo");
         return 1;
     }
@@ -446,7 +446,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
     match arg1.as_deref() {
         Some("-V") | Some("--version") => {
-            println!("Portix httpd v2.1.0 (x86_64-portix-elf) [Rust 100% no_std HTTP/1.1 & HTTPS TLS 1.3 Server]");
+            println!("Portix httpd v2.1.1 (x86_64-portix-elf) [Rust 100% no_std HTTP/1.1 & HTTPS TLS 1.3 Server]");
             0
         }
         Some("--test") => {
@@ -491,7 +491,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             0
         }
         _ => {
-            println!("Portix HTTP Daemon v2.1.0 (httpd)");
+            println!("Portix HTTP Daemon v2.1.1 (httpd)");
             println!("Iniciando servidor web en 0.0.0.0:80 (docroot=/var/www/html)...");
             let server = HttpServer::new("/var/www/html", 80);
             match server.bind_and_listen() {
@@ -533,7 +533,7 @@ fn cargar_config_tls(cert_path: &str, key_path: &str) -> Result<portix_rt::tls13
 }
 
 fn serve_https(port: u16, max_conn: u32, espera_s: i64, mtls: bool, ident: &str) -> i32 {
-    println!("Portix HTTPS Daemon v2.1.0 (httpd TLS 1.3 RFC 8446, ChaCha20-Poly1305)");
+    println!("Portix HTTPS Daemon v2.1.1 (httpd TLS 1.3 RFC 8446, ChaCha20-Poly1305)");
     let (cp, kp) = match ident {
         "rsa" => ("/etc/ssl/certs/server.crt", "/etc/ssl/private/server.key"),
         "ed25519" => ("/etc/ssl/certs/ed-server.crt", "/etc/ssl/private/ed-server.key"),

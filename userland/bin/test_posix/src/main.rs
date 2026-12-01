@@ -34483,10 +34483,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2651. System Unified Version Verification (2.1.0 Chronos)
+    // 2651. System Unified Version Verification (2.1.1 Chronos)
     {
-        if portix_rt::PORTIX_VERSION == "2.1.0" {
-            println!("[TEST 2651] unified system version matches 2.1.0 verified");
+        if portix_rt::PORTIX_VERSION == "2.1.1" {
+            println!("[TEST 2651] unified system version matches 2.1.1 verified");
         } else {
             println!("[TEST 2651] unified system version mismatch: {}", portix_rt::PORTIX_VERSION);
         }

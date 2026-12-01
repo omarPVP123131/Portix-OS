@@ -401,7 +401,7 @@ fn draw_bottom_bar(c: &mut Console, l: Color, r: Color, label: &str) {
     c.fill_rect(20, by + 6, 7, 7, r.dim(160));
     c.fill_rect(32, by + 6, 7, 7, pal::MID);
     c.write_at(label, 48, by + 6, pal::MID);
-    c.write_at("PORTIX-OS  v2.1.0", w.saturating_sub(155), by + 6, pal::MID.dim(90));
+    c.write_at("PORTIX-OS  v2.1.1", w.saturating_sub(155), by + 6, pal::MID.dim(90));
 }
 
 fn draw_corner_rip(c: &mut Console, rip: u64, valid: u8) {

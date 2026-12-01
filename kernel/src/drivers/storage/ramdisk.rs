@@ -170,7 +170,7 @@ impl RamDisk {
             capacity_mib: total_sectores * SECTOR as u64 / (1024 * 1024),
             lba48: true,
             model,
-            firmware: *b"2.1.0   ",
+            firmware: *b"2.1.1   ",
             serial,
             modo_dma: 0,
         };

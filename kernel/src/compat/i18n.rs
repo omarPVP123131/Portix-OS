@@ -51,7 +51,7 @@ impl I18nEngine {
     pub fn translate<'a>(&self, key: &str) -> &'a str {
         match self.current_lang {
             SystemLanguage::Spanish => match key {
-                "welcome" => "Bienvenido a Portix OS v2.1.0 (experimental)",
+                "welcome" => "Bienvenido a Portix OS v2.1.1 (experimental)",
                 "ready" => "Sistema operativo soberano listo para produccion",
                 "storage" => "Almacenamiento VFS, NVMe y CoW montados correctamente",
                 "network" => "Pila de red IPv6, SMB3, WireGuard y XDP activa",
@@ -65,7 +65,7 @@ impl I18nEngine {
                 _ => "Cadena no encontrada",
             },
             SystemLanguage::English => match key {
-                "welcome" => "Welcome to Portix OS v2.1.0 (experimental)",
+                "welcome" => "Welcome to Portix OS v2.1.1 (experimental)",
                 "ready" => "Sovereign operating system ready for production",
                 "storage" => "VFS, NVMe, and CoW storage mounted successfully",
                 "network" => "IPv6, SMB3, WireGuard, and XDP network stack active",
@@ -79,7 +79,7 @@ impl I18nEngine {
                 _ => "String not found",
             },
             SystemLanguage::Japanese => match key {
-                "welcome" => "Portix OS v2.1.0（実験版）へようこそ",
+                "welcome" => "Portix OS v2.1.1（実験版）へようこそ",
                 "ready" => "独立したOSの本番環境準備完了",
                 "storage" => "VFS、NVMeおよびCoWストレージが正常にマウントされました",
                 "network" => "IPv6、SMB3、WireGuardおよびXDPネットワーク有効",
@@ -93,7 +93,7 @@ impl I18nEngine {
                 _ => "文字列が見つかりません",
             },
             SystemLanguage::German => match key {
-                "welcome" => "Willkommen bei Portix OS v2.1.0 (experimentell)",
+                "welcome" => "Willkommen bei Portix OS v2.1.1 (experimentell)",
                 "ready" => "Souveränes Betriebssystem betriebsbereit",
                 "storage" => "VFS, NVMe und CoW erfolgreich eingehängt",
                 "network" => "IPv6, SMB3, WireGuard und XDP aktiv",

@@ -1338,7 +1338,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     let fb = match Framebuffer::acquire() {
         Some(fb) => fb,
         None => {
-            println!("[PORTIX-WM] Error: No se pudo mapear /dev/fb0 via MMIO");
+            println!("[PORTIX-WM] Error: No se pudo mapear el framebuffer");
             return 1;
         }
     };

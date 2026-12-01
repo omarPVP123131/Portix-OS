@@ -45,7 +45,6 @@ pub struct FsFileInfo {
 #[derive(Copy, Clone, PartialEq)]
 pub enum DeviceType {
     Kbd,
-    Fb,
     Sda,
     Null,
     Zero,

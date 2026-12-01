@@ -50,10 +50,10 @@ Reglas que se aplican a todo:
 - [ ] **Quedan por revisar:** `system::consagracion` (`certify`, `certskip`,
   `abifreeze`, `/proc/release`, `/proc/certification`), `system::devsuite`
   y `graphics::driver::vga`.
-- [ ] **`/dev/fb0` falso** (`syscall/mod.rs`, ~l. 1749, 3136, 5730, 5806):
+- [x] **`/dev/fb0` falso** (`syscall/mod.rs`, ~l. 1749, 3136, 5730, 5806):
   `write` sólo registra bytes. Fuera hasta que sea real (punto 4).
 - [x] **`ab_update`**: la «v2.5.0-titan» y `simulate_slot_corruption_and_rollback` (borrado con los módulos).
-- [ ] **`/bin/sh` propio**: órdenes `formal_verify`, `vulkan_rt`,
+- [x] **`/bin/sh` propio**: órdenes `formal_verify`, `vulkan_rt`,
   `video_engine`, `jit_transpiler`, `driver_sandbox`, `hyperion` que leen
   ficheros `/proc` inventados.
 - [ ] Nuevo total certificado, documentación (§2 bis, ROADMAP, CHANGELOG).

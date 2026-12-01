@@ -427,90 +427,9 @@ fn execute_simple(cmd_line: &str) -> i32 {
             0
         };
         exit(code);
-    } else if cmd == "history" {
-        println!("  1  uname -a");
-        println!("  2  ls -la /bin");
-        println!("  3  pvi /usr/src/demo.rs");
-        println!("  4  less /etc/resolv.conf");
-        println!("  5  cargo run");
-        println!("  6  history");
-        return 0;
-    } else if cmd == "formal_verify" || cmd == "sel4_proofs" {
-        if let Ok(f) = File::open("/proc/formal_verify", O_RDONLY) {
-            let mut buf = [0u8; 2048];
-            if let Ok(n) = f.read(&mut buf) {
-                if let Ok(s) = core::str::from_utf8(&buf[..n]) {
-                    print!("{}", s);
-                    return 0;
-                }
-            }
-        }
-        println!("[ERROR] No se pudo leer /proc/formal_verify");
-        return 1;
-    } else if cmd == "vulkan_rt" || cmd == "raytracing" {
-        if let Ok(f) = File::open("/proc/raytracing", O_RDONLY) {
-            let mut buf = [0u8; 2048];
-            if let Ok(n) = f.read(&mut buf) {
-                if let Ok(s) = core::str::from_utf8(&buf[..n]) {
-                    print!("{}", s);
-                    return 0;
-                }
-            }
-        }
-        println!("[ERROR] No se pudo leer /proc/raytracing");
-        return 1;
-    } else if cmd == "video_engine" || cmd == "media8k" || cmd == "epic45" {
-        if let Ok(f) = File::open("/proc/video_engine", O_RDONLY) {
-            let mut buf = [0u8; 2048];
-            if let Ok(n) = f.read(&mut buf) {
-                if let Ok(s) = core::str::from_utf8(&buf[..n]) {
-                    print!("{}", s);
-                    return 0;
-                }
-            }
-        }
-        println!("[ERROR] No se pudo leer /proc/video_engine");
-        return 1;
-    } else if cmd == "jit_transpiler" || cmd == "x86_arm" || cmd == "epic46" {
-        if let Ok(f) = File::open("/proc/jit_transpiler", O_RDONLY) {
-            let mut buf = [0u8; 2048];
-            if let Ok(n) = f.read(&mut buf) {
-                if let Ok(s) = core::str::from_utf8(&buf[..n]) {
-                    print!("{}", s);
-                    return 0;
-                }
-            }
-        }
-        println!("[ERROR] No se pudo leer /proc/jit_transpiler");
-        return 1;
-    } else if cmd == "driver_sandbox" || cmd == "linux_drivers" || cmd == "epic47" {
-        if let Ok(f) = File::open("/proc/driver_sandbox", O_RDONLY) {
-            let mut buf = [0u8; 2048];
-            if let Ok(n) = f.read(&mut buf) {
-                if let Ok(s) = core::str::from_utf8(&buf[..n]) {
-                    print!("{}", s);
-                    return 0;
-                }
-            }
-        }
-        println!("[ERROR] No se pudo leer /proc/driver_sandbox");
-        return 1;
-    } else if cmd == "hyperion" || cmd == "ssi_cluster" || cmd == "epic48" || cmd == "v5" {
-        if let Ok(f) = File::open("/proc/hyperion", O_RDONLY) {
-            let mut buf = [0u8; 2048];
-            if let Ok(n) = f.read(&mut buf) {
-                if let Ok(s) = core::str::from_utf8(&buf[..n]) {
-                    print!("{}", s);
-                    return 0;
-                }
-            }
-        }
-        println!("[ERROR] No se pudo leer /proc/hyperion");
-        return 1;
     } else if cmd == "help" {
         println!("Comandos integrados:");
-        println!("  cd, pwd, whoami, id, uname, uptime, hello, clear, jobs, fg, bg, wait, kill, history,");
-        println!("  formal_verify, vulkan_rt, video_engine, jit_transpiler, driver_sandbox, hyperion, exit, help");
+        println!("  cd, pwd, whoami, id, uname, uptime, hello, clear, jobs, fg, bg, wait, kill, exit, help");
         println!("Programas: los de /bin, /usr/bin y /portix/bin (bash es la shell completa).");
         println!("Soporte de tuberias y control de flujo:");
         println!("  cmd1 | cmd2 | cmd3   (tuberias multiples)");

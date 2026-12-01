@@ -1738,19 +1738,6 @@ fn sys_write_device(_fd: i32, buf: usize, count: usize, info: &process::DeviceIn
             serial::write_str(" bytes\n");
             to_copy as i64
         }
-        process::DeviceType::Fb => {
-            // Write to framebuffer via VGA text mode (0xB8000) or direct mapping
-            let mut kbuf = alloc::vec![0u8; count.min(4096)];
-            let to_copy = count.min(4096);
-            if paging::copy_from_user(&mut kbuf[..to_copy], buf, to_copy).is_err() {
-                return -14;
-            }
-            // For now, just log it
-            serial::write_str("[DEV] /dev/fb0 write ");
-            serial::write_usize(to_copy);
-            serial::write_str(" bytes\n");
-            to_copy as i64
-        }
         process::DeviceType::Sda => {
             serial::write_str("[DEV] write not supported on /dev/sda\n");
             -1
@@ -3133,7 +3120,6 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
 
     let dev_type = match name {
         "kbd" => process::DeviceType::Kbd,
-        "fb0" => process::DeviceType::Fb,
         "sda" => process::DeviceType::Sda,
         "null" => process::DeviceType::Null,
         "udmabuf" => process::DeviceType::Null, // stub: open OK, ioctl ENOTTY
@@ -5212,10 +5198,6 @@ fn sys_read_device(fd: i32, buf: usize, count: usize, info: &process::DeviceInfo
             serial::write_str("\n");
             (to_copy as i64, 0)
         }
-        process::DeviceType::Fb => {
-            // Reading from framebuffer: return 0 bytes
-            (0, 0)
-        }
         process::DeviceType::Dsp => {
             (0, 0)
         }
@@ -5727,7 +5709,6 @@ fn identidad_devfs(st: &mut Stat, nombre: &str) {
         "ptmx" => (5, 2),
         "pts" => (136, 0),
         "kbd" => (13, 64),
-        "fb0" => (29, 0),
         "sda" => (8, 0),
         "dsp" | "audio" => (14, 3),
         "dri/card0" => (226, 0),
@@ -5803,7 +5784,7 @@ fn fstat_interno(fd: i32) -> Result<Stat, i32> {
         process::FdType::Device(info) => {
             use process::DeviceType as D;
             let nombre = match info.dev_type {
-                D::Kbd => "kbd", D::Fb => "fb0", D::Sda => "sda", D::Null => "null",
+                D::Kbd => "kbd", D::Sda => "sda", D::Null => "null",
                 D::Zero => "zero", D::Urandom => "urandom", D::Dsp => "dsp",
                 D::Drm => "dri/card0", D::Tty => "tty",
             };
@@ -6763,7 +6744,7 @@ fn check_fd_poll(proc: &process::Process, fd: i32, events: i16) -> i16 {
                 process::DeviceType::Drm => {
                     if crate::drivers::gpu::drm_device::tiene_eventos(info.pos) { revents |= POLLIN; }
                 }
-                process::DeviceType::Null | process::DeviceType::Fb | process::DeviceType::Sda | process::DeviceType::Zero | process::DeviceType::Urandom | process::DeviceType::Dsp | process::DeviceType::Tty => {
+                process::DeviceType::Null | process::DeviceType::Sda | process::DeviceType::Zero | process::DeviceType::Urandom | process::DeviceType::Dsp | process::DeviceType::Tty => {
                     revents |= POLLIN | POLLOUT;
                 }
             }

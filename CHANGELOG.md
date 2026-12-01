@@ -30,7 +30,9 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 - *XDP fuera del camino de cada trama:* cada paquete recibido pasaba por un «cortafuegos eBPF» que no era eBPF; ahora va directo a la pila.
 - *Fuera los `/proc` que leían esos módulos:* `/proc/ebpf`, `/proc/portix_dfs`, `/proc/raytracing`, `/proc/driver_sandbox`, `/proc/riscv64_hal`, `/proc/pqc_status`, `/proc/rt_audio` y `/proc/wasi_components`.
 - *Se queda* el DRM real (`drivers::gpu::drm_device`, dumb buffers y KMS), base del DOOM de la 2.2.0. `abslot`/`rollback` pasan a ser alias de `abstatus`, que lee el A/B del disco. La consola de rescate pierde `status`, que imprimía la «suite de subsistemas».
-- *Pendiente (resto de la 1b):* los `/proc` inventados que quedan (`/proc/release`, `/proc/certification`…) y `system::consagracion`, el `/dev/fb0` que no pinta, las órdenes falsas del `/bin/sh` propio e `interactive_runner.py`.
+- *`/bin/sh` propio:* fuera `formal_verify`, `vulkan_rt`, `video_engine`, `jit_transpiler`, `driver_sandbox` y `hyperion` (leían `/proc` que no existen) y un `history` que imprimía siempre la misma lista inventada.
+- *Fuera `/dev/fb0`:* se abría, pero lo escrito se descartaba (sólo dejaba una traza en la serie) y leer daba 0 bytes. Volverá de verdad con DOOM; el escritorio no lo usaba (mapea el framebuffer con su propia llamada).
+- *Pendiente (resto de la 1b):* `system::consagracion` y los `/proc` que alimenta (`/proc/release`, `/proc/certification`) e `interactive_runner.py`.
 
 **Estabilidad del núcleo.**
 - *Los watchpoints del depurador se perdían si el proceso se reanudaba en una CPU secundaria.* Un proceso detenido para su trazador (tras `execve`, en un watchpoint o por SIGSTOP) que estaba en un AP sin nadie más listo esperaba en el sitio (`sti; hlt`) y, al reanudarse, seguía sin cambio de contexto: los DR0-DR3 que el trazador había armado desde la otra CPU se quedaban en el `Process` y nunca llegaban al hardware. `dbg --buftest` fallaba (`paradas=0`) cuando el hijo caía en la CPU 1; era el fallo intermitente del trozo ring3. Ahora la espera en el sitio recarga los DR al salir.

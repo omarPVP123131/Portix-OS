@@ -43,17 +43,16 @@ Reglas que se aplican a todo:
 - [ ] **Herramientas viejas de la suite:** `scripts/interactive_runner.py`
   («v6.0 Chronos», marcas `-PASS` que ya no existen), `recertify.py` y
   `consagracion_probe.py`: arreglar o retirar (no están en la CI).
-- [ ] **Módulos del núcleo que sólo alimentan esas órdenes** (~60): `wasm/`,
-  `graphics::vulkan_icd`, `arch::container`, `arch::microkernel`,
-  `arch::vmx_hypervisor`, `arch::tpm_secure`, `arch::riscv64`,
-  `microkernel::ebpf`, `ui::web_engine`, `ui::wayland_effects`,
-  `ui::commercial_oobe`, `system::subsystem_suite` (llamado en `main.rs`),
-  `system::singularity`, `system::consagracion`, `system::migration`,
-  `net::wifi_80211`, `net::wireguard`, `net::smb_thunderbolt`, `mem::zswap`…
-  Cada uno se comprueba antes de borrar: si algo real lo usa, se queda.
+- [x] **Módulos del núcleo que sólo alimentaban esas órdenes:** fuera 101
+  ficheros (~14 600 líneas), sus inicializaciones en `main.rs`, XDP del
+  camino de cada trama y 8 `/proc` (commit «limpieza 1b: módulos»). Se
+  queda `drivers::gpu::drm_device` (DRM real, para DOOM).
+- [ ] **Quedan por revisar:** `system::consagracion` (`certify`, `certskip`,
+  `abifreeze`, `/proc/release`, `/proc/certification`), `system::devsuite`
+  y `graphics::driver::vga`.
 - [ ] **`/dev/fb0` falso** (`syscall/mod.rs`, ~l. 1749, 3136, 5730, 5806):
   `write` sólo registra bytes. Fuera hasta que sea real (punto 4).
-- [ ] **`ab_update`**: la «v2.5.0-titan» y `simulate_slot_corruption_and_rollback`.
+- [x] **`ab_update`**: la «v2.5.0-titan» y `simulate_slot_corruption_and_rollback` (borrado con los módulos).
 - [ ] **`/bin/sh` propio**: órdenes `formal_verify`, `vulkan_rt`,
   `video_engine`, `jit_transpiler`, `driver_sandbox`, `hyperion` que leen
   ficheros `/proc` inventados.

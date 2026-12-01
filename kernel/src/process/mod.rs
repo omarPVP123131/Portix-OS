@@ -5334,9 +5334,6 @@ pub fn init() {
     serial::write_str(" slots)\n");
 }
 
-pub mod isolation;
-pub use isolation::*;
-
 
 pub mod signals;
 pub use signals::*;

@@ -122,19 +122,11 @@ impl RescueConsole {
             "help" => {
                 self.write_line("Comandos de Recuperacion de Emergencia (Ring 0):");
                 self.write_line("  help    - Muestra este menu de asistencia");
-                self.write_line("  status  - Diagnostico de CPU, Memoria, VFS y subsistemas");
-                self.write_line("  mem     - Estadisticas del Buddy Allocator y HugePages");
+                self.write_line("  mem     - Memoria libre y total (marcos de 4 KB)");
                 self.write_line("  ps      - Lista procesos y descriptores en ejecucion");
                 self.write_line("  dmesg   - Vuelca ultimas lineas del buffer de rescate");
                 self.write_line("  vt 1    - Conmuta a VT1 (Escritorio /bin/portix-wm)");
                 self.write_line("  reboot  - Reinicia la maquina de forma segura");
-                String::from("OK")
-            },
-            "status" => {
-                let s = crate::system::subsystem_suite::get_suite_report();
-                for l in s.split('\n') {
-                    self.write_line(l);
-                }
                 String::from("OK")
             },
             "mem" => {

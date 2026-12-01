@@ -8,11 +8,6 @@ pub mod dhcp;
 pub mod dns;
 pub mod ipv6;
 pub mod firewall;
-pub mod wireguard;
-pub mod xdp;
-pub mod wifi_80211;
-pub mod smb_thunderbolt;
-pub mod wifi_portal;
 
 use crate::drivers::net::nic;
 use crate::drivers::serial;
@@ -201,14 +196,11 @@ pub fn checksum(data: &[u8]) -> u16 {
 pub fn init() {
     crate::drivers::net::init();
     ipv6::ipv6_init();
-    wireguard::wireguard_init();
-    xdp::xdp_init();
     if nic::is_active() {
         serial::write_str("[NET] Stack online. Local IP: 10.0.2.15 Netmask: 255.255.255.0 Gateway: 10.0.2.2\n");
         serial::write_str("[NET] IPv6: direccion de enlace ");
         serial::write_str(&ipv6::IPV6_STATE.lock().link_local.to_string());
         serial::write_str(" (EUI-64 de la MAC real); global pendiente de Router Advertisement\n");
-        serial::write_str("[NET] WireGuard/XDP experimentales; tunel y hook L2 no verificados\n");
         // Iniciar negociación DHCP en background
         dhcp::start();
     } else {
@@ -265,8 +257,7 @@ pub fn poll() -> usize {
         let frame = { let mut d = DEFERRED.lock(); if d.n == 0 { break; } let l = d.len[0]; let mut f = [0u8; 1518]; f[..l].copy_from_slice(&d.buf[0][..l]);
             let n = d.n; for i in 1..n { let li = d.len[i]; d.len[i-1] = li; let (a, b) = d.buf.split_at_mut(i); a[i-1][..li].copy_from_slice(&b[0][..li]); } d.n -= 1; (f, l) };
         tramas += 1;
-        let xdp_action = xdp::XDP_ENGINE.lock().process_packet(&frame.0[..frame.1]);
-        if xdp_action != xdp::XDP_DROP { handle_ethernet_frame(&frame.0[..frame.1]); }
+        handle_ethernet_frame(&frame.0[..frame.1]);
     }
 
     // [CIERRE TCP] temporizador de retransmisión de datos
@@ -276,11 +267,6 @@ pub fn poll() -> usize {
     while let Some(len) = nic::poll_packet(&mut buf) {
         tramas += 1;
         if len < 14 { continue; }
-        // Gancho XDP temprano en capa de enlace
-        let xdp_action = xdp::XDP_ENGINE.lock().process_packet(&buf[..len]);
-        if xdp_action == xdp::XDP_DROP {
-            continue;
-        }
         handle_ethernet_frame(&buf[..len]);
     }
     tramas

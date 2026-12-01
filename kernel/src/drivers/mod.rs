@@ -7,5 +7,3 @@ pub mod storage;
 pub mod net;
 pub mod audio;
 pub mod gpu;
-pub mod cpu;
-pub mod sandbox;

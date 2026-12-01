@@ -97,30 +97,6 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "release" || rel == "chronos" || rel == "version_full" {
         return Some((ProcFileType::ReleaseInfo, false));
     }
-    if rel == "raytracing" || rel == "vulkan_rt" {
-        return Some((ProcFileType::RayTracing, false));
-    }
-    if rel == "driver_sandbox" || rel == "ring3_drivers" {
-        return Some((ProcFileType::DriverSandbox, false));
-    }
-    if rel == "riscv64_hal" || rel == "riscv64" || rel == "rv64" {
-        return Some((ProcFileType::Riscv64Hal, false));
-    }
-    if rel == "pqc_status" || rel == "pqc" || rel == "quantum" {
-        return Some((ProcFileType::PqcStatus, false));
-    }
-    if rel == "ebpf" || rel == "probe" || rel == "portix_probe" {
-        return Some((ProcFileType::EbpfProbe, false));
-    }
-    if rel == "rt_audio" || rel == "rtaudio" || rel == "audio_rt" {
-        return Some((ProcFileType::RtAudio, false));
-    }
-    if rel == "wasi_components" || rel == "wasi" || rel == "wasm_comp" {
-        return Some((ProcFileType::WasiComponents, false));
-    }
-    if rel == "portix_dfs" || rel == "dfs" || rel == "crdt" {
-        return Some((ProcFileType::PortixDfs, false));
-    }
     if rel == "self" {
         let cur = process::current_pid();
         return Some((ProcFileType::Directory(cur), true));
@@ -499,40 +475,6 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         ProcFileType::DebugChannel => {
             crate::system::devsuite::get_dbg_report().into_bytes()
         }
-        ProcFileType::RayTracing => {
-            crate::graphics::raytracing::RAYTRACING_PIPELINE.lock().get_status_report().into_bytes()
-        }
-        ProcFileType::DriverSandbox => {
-            crate::drivers::sandbox::DRIVER_SANDBOX_MANAGER.lock().get_status_report().into_bytes()
-        }
-        ProcFileType::Riscv64Hal => {
-            let mut guard = crate::arch::riscv64::GLOBAL_RISCV64.lock();
-            if guard.is_none() {
-                let mut h = crate::arch::riscv64::Riscv64Hal::new();
-                h.init();
-                *guard = Some(h);
-            }
-            match guard.as_ref() { Some(h) => h.generate_telemetry().into_bytes(), None => alloc::vec::Vec::new() }
-        }
-        ProcFileType::PqcStatus => {
-            crate::arch::post_quantum::POST_QUANTUM.lock().generate_telemetry().into_bytes()
-        }
-        ProcFileType::EbpfProbe => {
-            crate::microkernel::ebpf::ebpf_init();
-            crate::microkernel::ebpf::GLOBAL_EBPF.lock().generate_telemetry().into_bytes()
-        }
-        ProcFileType::RtAudio => {
-            crate::drivers::audio::rt_audio::rt_audio_init();
-            crate::drivers::audio::rt_audio::GLOBAL_RT_AUDIO.lock().generate_telemetry().into_bytes()
-        }
-        ProcFileType::WasiComponents => {
-            crate::wasm::component_model::wasi_components_init();
-            crate::wasm::component_model::GLOBAL_WASI_COMPONENTS.lock().generate_telemetry().into_bytes()
-        }
-        ProcFileType::PortixDfs => {
-            crate::drivers::storage::portix_dfs::portix_dfs_init();
-            crate::drivers::storage::portix_dfs::GLOBAL_PORTIX_DFS.lock().generate_telemetry().into_bytes()
-        }
         ProcFileType::ProcessStat(pid) => {
             if let Some(snap) = process::get_process_snapshot(pid) {
                 let name = core::str::from_utf8(&snap.name[..snap.name_len]).unwrap_or("unknown");
@@ -628,14 +570,6 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("abi"), false));
         entries.push((String::from("certification"), false));
         entries.push((String::from("release"), false));
-        entries.push((String::from("raytracing"), false));
-        entries.push((String::from("driver_sandbox"), false));
-        entries.push((String::from("riscv64_hal"), false));
-        entries.push((String::from("pqc_status"), false));
-        entries.push((String::from("ebpf"), false));
-        entries.push((String::from("rt_audio"), false));
-        entries.push((String::from("wasi_components"), false));
-        entries.push((String::from("portix_dfs"), false));
         entries.push((String::from("self"), true));
         for pid in process::get_all_active_pids() {
             entries.push((format!("{}", pid), true));

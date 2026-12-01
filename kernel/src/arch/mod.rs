@@ -18,24 +18,6 @@ pub mod ring3;
 pub mod spinlock;
 pub mod bkl;
 pub mod smp;
-pub mod aarch64;
-pub mod vmx;
-pub mod debugger;
-pub mod microvm;
-pub mod cfs;
-pub mod microkernel;
-pub mod io_uring;
-pub mod power;
-pub mod container;
-pub mod acpi_sleep;
-pub mod vmx_hypervisor;
-pub mod backlight;
-pub mod post_quantum;
-pub mod sovereign_boot;
-pub mod tpm_secure;
-pub mod deployment_profile;
-pub mod laptop_power;
-pub mod riscv64;
 
 // Re-export spinlock for convenient access
 pub use spinlock::Spinlock;

@@ -6,8 +6,6 @@ pub mod frames;
 pub mod shared_pages;
 pub mod marcos;
 pub mod vmas;
-pub mod zswap;
-pub mod hugepages;
 
 use core::sync::atomic::Ordering;
 

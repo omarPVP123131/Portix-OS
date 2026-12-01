@@ -4,7 +4,6 @@
 pub mod hda;
 pub mod multichannel;
 pub mod duplex;
-pub mod rt_audio;
 
 use crate::drivers::serial;
 use crate::arch::spinlock::Spinlock;

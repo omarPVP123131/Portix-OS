@@ -185,14 +185,7 @@ pub fn dispatch(
             }
             t.write_line(&alloc::format!("[PING6] {} paquetes transmitidos, {} recibidos, {}% perdidos", 3, recibidos, (3 - recibidos) * 100 / 3), if recibidos == 3 { LineColor::Success } else { LineColor::Warning });
         },
-        b"abslot" | b"rollback" => {
-            let ab = crate::drivers::storage::installer::AB_UPDATE.lock();
-            let l1 = alloc::format!("  [AB-SLOT] Slot Activo: {:?} | Actualizaciones: {} | Rollbacks: {}", ab.current_boot_slot, ab.updates_applied, ab.rollbacks_count);
-            let l2 = alloc::format!("  [A/B HEALTH] SlotA: {:?} (Intentos: {}/{}) | SlotB: {:?}", ab.slots[0].status, ab.slots[0].boot_attempts, ab.slots[0].max_attempts, ab.slots[1].status);
-            t.write_line(&l1, LineColor::Info);
-            t.write_line(&l2, LineColor::Success);
-        },
-        b"abstatus" | b"ab" => {
+        b"abstatus" | b"ab" | b"abslot" | b"rollback" => {
             // [T-009] Estado A/B leido del DISCO, no de una variable en RAM.
             let texto = crate::drivers::storage::ab_slot::texto_estado();
             for linea in texto.lines() {

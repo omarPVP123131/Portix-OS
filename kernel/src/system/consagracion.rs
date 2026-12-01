@@ -421,16 +421,6 @@ pub fn run_certification() -> (u32, u32) {
             &format!("TSC={} MHz, {} muestras de profiler", tsc, muestras));
     }
 
-    // ── 11. Compositor grafico en Ring 3 (Épica 55) ─────────────────────────
-    if !skipped(11) {
-
-        let rep = crate::graphics::raytracing::RAYTRACING_PIPELINE.lock().get_status_report();
-        let ok = rep.contains("PASS") || rep.contains("raytracing");
-        push_check(&mut c, "Graficos", "Motor grafico: pipeline de trazado de rayos y framebuffer",
-            if ok { CheckState::Pass } else { CheckState::Warn },
-            if ok { "pipeline Vulkan RT sobre framebuffer lineal operativo" } else { "pipeline grafico sin telemetria" });
-    }
-
     // ── 12. Red: pila TCP/IP y driver e1000 ─────────────────────────────────
     if !skipped(12) {
 

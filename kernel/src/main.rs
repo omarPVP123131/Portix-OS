@@ -34,15 +34,8 @@ pub mod util;
 pub mod net;
 pub mod lkm;
 pub mod version;
-pub mod wasm;
 pub mod crypto;
-pub mod microkernel;
-pub mod compat;
-pub mod power;
 pub mod system;
-pub mod containers;
-pub mod security;
-pub mod dev;
 
 use console::terminal::LineColor;
 use core::arch::global_asm;
@@ -308,64 +301,6 @@ unsafe {
     let silicio = crate::drivers::silicon::ejecutar_ensayo();
     crate::drivers::silicon::registrar_resultado(silicio);
     crate::arch::smp::init();
-    crate::arch::aarch64::aarch64_hal_init();
-    crate::drivers::storage::cow::cow_init();
-    crate::drivers::storage::luks::init();
-    crate::drivers::storage::nix_store::init();
-    crate::ui::font_ttf::init();
-    crate::ui::widgets::init();
-    crate::ui::wayland_server::init();
-    crate::drivers::bus::virtio_gpu::virtio_gpu_init();
-    crate::arch::vmx::vmx_init();
-    crate::arch::microvm::init();
-    crate::arch::cfs::init();
-    crate::graphics::vulkan_icd::vulkan_init();
-    crate::ui::wayland_effects::wayland_effects_init();
-    crate::arch::microkernel::microkernel_init();
-    crate::ui::tiling_wm::tiling_wm_init();
-    crate::ui::wayland_seat::wayland_seat_init();
-    crate::arch::io_uring::io_uring_init();
-    crate::arch::power::power_init();
-    crate::drivers::storage::installer::installer_init();
-    crate::arch::container::container_init();
-    crate::arch::acpi_sleep::acpi_sleep_init();
-    crate::arch::vmx_hypervisor::vmx_hypervisor_init();
-    crate::arch::backlight::backlight_init();
-    crate::arch::post_quantum::post_quantum_init();
-    crate::arch::riscv64::riscv64_init();
-    crate::microkernel::ebpf::ebpf_init();
-    crate::drivers::audio::rt_audio::rt_audio_init();
-    crate::wasm::component_model::wasi_components_init();
-    crate::drivers::storage::portix_dfs::portix_dfs_init();
-    crate::ui::web_engine::web_engine_init();
-    crate::net::wifi_80211::wifi_init();
-    crate::mem::zswap::zswap_init();
-    crate::arch::sovereign_boot::sovereign_boot_init();
-    crate::arch::tpm_secure::tpm_secure_init();
-    crate::net::smb_thunderbolt::smb_thunderbolt_init();
-    crate::arch::deployment_profile::deployment_profile_init();
-    crate::system::sysinfo::system_release_init();
-
-    // Paquetes 1, B y C: Silicio HugePages, GPU DRM/KMS y Portix-UI Desktop Shell
-    let _ = crate::mem::hugepages::allocate_huge_page_2mb(0x2000_0000, 1, false);
-    crate::drivers::gpu::init_gpu_subsystem();
-    crate::ui::portix_ui::init_portix_ui();
-    crate::ui::web_accel::init_web_accel();
-    crate::arch::laptop_power::init_laptop_power();
-    crate::containers::oci_runtime::init_oci_runtime();
-    crate::drivers::storage::ntfs_exfat::init_peripherals();
-    crate::drivers::storage::immutable_cow::init_immutable_cow();
-    crate::security::tpm2_pcr::init_tpm_security();
-    crate::security::packet_filter::init_packet_filter();
-    crate::dev::toolchain::init_dev_toolchains();
-    crate::ui::commercial_oobe::init_commercial_oobe();
-    crate::net::wifi_portal::init_wifi_portal();
-    crate::drivers::cpu::msr_telemetry::init_cpu_msr_telemetry();
-    crate::system::subsystem_suite::init_subsystems_suite();
-    drivers::serial::log(
-        "EXPERIMENTAL",
-        "Modulos historicos inicializados; no equivalen a soporte verificado (ver docs/TICKETS.md)",
-    );
 
     let mut kbd = drivers::input::keyboard::KeyboardState::new();
     let mut ms = drivers::input::mouse::MouseState::new();

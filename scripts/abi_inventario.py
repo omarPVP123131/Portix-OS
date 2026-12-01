@@ -19,7 +19,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 NUMEROS = ROOT / "kernel/src/syscall/numbers.rs"
 DESPACHO = ROOT / "kernel/src/syscall/mod.rs"
+# [2.2.0] Primero la referencia versionada (Linux 6.12 de Debian 13): con la
+# del anfitrión, el documento generado dependía de la máquina que lo generaba.
 CABECERAS = (
+    str(ROOT / "scripts/referencia/linux-6.12-unistd_64.h"),
     "/usr/include/x86_64-linux-gnu/asm/unistd_64.h",
     "/usr/include/asm/unistd_64.h",
     "/usr/include/asm-generic/unistd.h",

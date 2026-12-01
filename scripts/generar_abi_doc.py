@@ -65,7 +65,7 @@ PLANTILLA = r"""# ABI de syscalls de Portix — inventario, traducción y guía 
 
 **Estado:** 7 de noviembre de 2026 · inventario T-006.
 **Fuente:** generado a partir del código (`kernel/src/syscall/numbers.rs`, `kernel/src/syscall/mod.rs`,
-`kernel/src/arch/isr.asm`) y de `unistd_64.h` del anfitrión. **No** es una declaración de intenciones:
+`kernel/src/arch/isr.asm`) y de `unistd_64.h` de Linux 6.12 (`scripts/referencia/`). **No** es una declaración de intenciones:
 es lo que el núcleo despacha hoy.
 
 > Regenerar: `python3 scripts/generar_abi_doc.py`
@@ -79,7 +79,7 @@ es lo que el núcleo despacha hoy.
 |---|---:|---|
 | Constantes de la **ABI nativa** | @@NAT_CONST@@ | dialecto propio de Portix (`numbers.rs`) |
 | Nativas con brazo en el despachador | @@NAT_BRAZO@@ | sin brazo: @@NAT_SIN_BRAZO@@ |
-| Llamadas **Linux x86-64** que existen | @@LIN_TOTAL@@ | referencia del anfitrión |
+| Llamadas **Linux x86-64** que existen | @@LIN_TOTAL@@ | referencia: Linux 6.12 (Debian 13) |
 | Linux **traducidas** por Portix | **@@LIN_IMPL@@** | con brazo explícito en `linux_syscall_match` |
 | Linux **sin traducir** | **@@LIN_FALTAN@@** | devuelven `-ENOSYS (38)` y se contabilizan |
 | Números nativos que en Linux son **otra llamada** | @@CHOQUES@@ | el motivo de la sección 1 |

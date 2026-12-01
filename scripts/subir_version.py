@@ -25,7 +25,7 @@ VERSION_RS = RAIZ / "kernel/src/version.rs"
 
 # Ficheros con sellos: código y configuración, no documentación.
 EXTENSIONES = {".rs", ".py", ".toml", ".sh", ".json", ".c", ".h", ".S", ".asm"}
-EXCLUIR = ("docs/", "Cargo.lock", "scripts/subir_version.py")
+EXCLUIR = ("docs/", "Cargo.lock", "scripts/subir_version.py", "scripts/test_subir_version.py")
 
 # Una mención histórica: se respeta.
 HISTORICA = re.compile(

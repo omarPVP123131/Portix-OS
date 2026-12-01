@@ -17,12 +17,14 @@ fn es_e1000(v: u16, d: u16) -> bool {
 }
 
 pub(crate) fn escribir_mac(mac: &[u8; 6]) {
+    // «AA:BB:CC:DD:EE:FF» de una sola escritura (no se intercala con la otra CPU).
     let h = b"0123456789ABCDEF";
+    let mut t = [b':'; 17];
     for (i, b) in mac.iter().enumerate() {
-        serial::write_byte(h[(b >> 4) as usize]);
-        serial::write_byte(h[(b & 0xF) as usize]);
-        if i < 5 { serial::write_byte(b':'); }
+        t[i * 3] = h[(b >> 4) as usize];
+        t[i * 3 + 1] = h[(b & 0xF) as usize];
     }
+    serial::linea(format_args!("{}", core::str::from_utf8(&t).unwrap_or("??:??:??:??:??:??")));
 }
 
 pub fn init() {

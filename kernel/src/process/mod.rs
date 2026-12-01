@@ -1643,6 +1643,7 @@ pub fn get_process_snapshot(pid: u64) -> Option<ProcessSnapshot> {
                     ticks_used: proc.ticks_used,
                     exit_code: proc.exit_code,
                     vmsize_kb: (vmsize.max(64)) as u64,
+                    cpu_ticks: proc.utime + proc.stime,
                 });
             }
         }

@@ -1042,6 +1042,33 @@ impl Console {
         self.cursor_x = ox; self.cursor_y = oy; self.margin_x = om;
     }
 
+    /// [2.1.1] Como `write_at`, pero sin pintar el fondo de cada carácter: el
+    /// escritorio escribe sobre botones y paneles de colores distintos y la caja
+    /// del color de fondo de la consola dejaba un recuadro oscuro detrás del texto.
+    pub fn write_at_transparente(&mut self, s: &str, x: usize, y: usize, color: Color) {
+        let fw = self.font_w + 1;
+        let mut cx = x;
+        for ch in s.chars() {
+            let a = ch as usize;
+            if (32..=127).contains(&a) {
+                let glyph = crate::graphics::render::font::FONT_8X8[a - 32];
+                for (row, &byte) in glyph.iter().enumerate() {
+                    for col in 0..8usize {
+                        if byte & (1u8 << col) != 0 {
+                            let (px, py) = (cx + col, y + row);
+                            if px < self.fb.width && py < self.fb.height {
+                                unsafe { self.fb.draw_pixel(px, py, color); }
+                            }
+                        }
+                    }
+                }
+                self.fb.dirty.mark(cx, y, 8, 8);
+            }
+            cx += fw;
+            if cx + fw >= self.fb.width { break; }
+        }
+    }
+
     pub fn write_at_tall(&mut self, s: &str, x: usize, y: usize, color: Color) {
         let bg  = self.bg_color;
         let mut cx = x;

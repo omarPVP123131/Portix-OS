@@ -744,6 +744,12 @@ pub fn tam_fs(path: &str) -> Option<usize> {
     match con_fs(path, |fs| fs.metadatos(path)) { Some(Ok(m)) if !m.es_dir() => Some(m.tam as usize), _ => None }
 }
 
+/// `true` si `path` existe en un sistema bajo el contrato (fichero, carpeta o
+/// enlace). `es_ruta_fs` sólo dice qué sistema atendería la ruta, no si existe.
+pub fn existe_fs(path: &str) -> bool {
+    matches!(con_fs(path, |fs| fs.metadatos(path)), Some(Ok(_)))
+}
+
 pub fn es_dir_fs(path: &str) -> bool {
     matches!(con_fs(path, |fs| fs.metadatos(path)), Some(Ok(m)) if m.es_dir())
 }
@@ -781,6 +787,21 @@ pub fn listar_fs_tam(path: &str) -> Result<Vec<(String, bool, u64)>, i32> {
 }
 
 /// Escribe un fichero completo (crea si no existe, trunca) por el contrato.
+/// [2.1.1] `mkdir -p` sobre el contrato (el escritorio guarda aquí sus marcas).
+pub fn crear_directorios(path: &str) -> bool {
+    let mut actual = String::new();
+    for parte in path.split('/').filter(|p| !p.is_empty()) {
+        actual.push('/');
+        actual.push_str(parte);
+        if es_dir_fs(&actual) { continue; }
+        match con_fs(&actual, |fs| fs.crear_directorio(&actual, 0o755)) {
+            Some(Ok(())) => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
 pub fn escribir_fichero_fs(path: &str, datos: &[u8]) -> bool {
     match con_fs(path, |fs| {
         if fs.metadatos(path).is_err() { fs.crear(path, 0o644)?; }

@@ -1,9 +1,21 @@
 // ── Scheduler and Context Switching Subsystem ─────────────────────────────
 
 use crate::drivers::serial;
+
 use crate::mem::paging;
 use super::types::*;
 use super::{PROCESS_TABLE, process_exit};
+
+/// [2.1.1] Ticks de reloj atendidos por todas las CPU y, de ellos, los que
+/// cayeron con un proceso en ejecución. El Monitor del escritorio calcula la
+/// carga real con la diferencia entre dos lecturas (no hay otra fuente honesta:
+/// `ticks_used` se reinicia en cada rodaja).
+pub static TICKS_CPU_TOTALES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static TICKS_CPU_OCUPADOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub fn ticks_cpu() -> (u64, u64) {
+    (TICKS_CPU_TOTALES.load(core::sync::atomic::Ordering::Relaxed),
+     TICKS_CPU_OCUPADOS.load(core::sync::atomic::Ordering::Relaxed))
+}
 
 pub fn set_tss_rsp0(rsp0: u64) {
     unsafe {
@@ -572,6 +584,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
     // plazo esperando. Es el mecanismo de T-028: dos plazos independientes que
     // no vencen a la vez. Despertar es barato (try_lock + recorrido) y no
     // cambia de contexto: sólo marca `Ready`.
+    TICKS_CPU_TOTALES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     unsafe { wake_blocked(); }
     if !in_user && !kernel_preempt {
         vigilar_reloj_de_esperas();
@@ -592,6 +605,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         // later syscalls) and a later claim could "resume" into unrelated
         // data (T-015/28 orphan factory).
         (*cur).ticks_used += 1;
+        TICKS_CPU_OCUPADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         if saved_cs == user_cs {
             (*cur).utime += 1;
         } else {

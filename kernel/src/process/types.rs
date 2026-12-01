@@ -565,6 +565,8 @@ pub struct ProcessSnapshot {
     pub uid: u32,
     pub gid: u32,
     pub vmsize_kb: u64,
+    /// [2.1.1] utime+stime en ticks del reloj (tiempo de CPU real).
+    pub cpu_ticks: u64,
 }
 
 #[repr(C)]

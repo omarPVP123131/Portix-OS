@@ -138,27 +138,11 @@ jobs:
         run: python3 scripts/prueba_red.py
 
       # [2.1.1] Dos niveles para no frenar el desarrollo:
-      #   - push a master y PR: suite RÁPIDA aquí (secciones sin toolchains,
-      #     POSIX incluido). Da el aviso en minutos; no certifica.
+      #   - push a master y PR: suite RÁPIDA (job `rapida`, secciones sin
+      #     toolchains, POSIX incluido). Da el aviso en minutos; no certifica.
       #   - tag v*, manual, nocturna o «[suite completa]» en el último commit:
       #     la COMPLETA, en el job `suite` (6 trozos en paralelo) y el job
       #     `certificacion`, del que depende la release.
-      - name: Suite rápida (cada push y PR; no certifica)
-        if: env.COMPLETA != 'true'
-        timeout-minutes: 45
-        # [2.2.0] Con KVM, como la completa. Iba con TCG por los fallos que sólo
-        # salían con KVM (SMP), resueltos desde la 2.1.1 (3860/3860 con KVM);
-        # medido: 4,9 min con KVM frente a 4,7 con TCG (su tiempo son esperas,
-        # no CPU). PORTIX_ACCEL=tcg la devuelve a TCG si hiciera falta.
-        run: scripts/ci_suite.sh rapida 40m --rapida
-
-      - name: Serie del núcleo (si la suite falla)
-        if: failure() && env.COMPLETA != 'true'
-        run: scripts/ci_suite_serie.sh
-
-      - name: Tiempos de la suite por sección
-        if: always() && env.COMPLETA != 'true'
-        run: scripts/ci_tiempos.sh
 
       - name: Diagnóstico de la construcción (sólo si falla)
         if: failure()
@@ -231,6 +215,41 @@ jobs:
           name: build-log-${{ github.sha }}
           path: build/logs/*.log
           if-no-files-found: ignore
+
+  # [2.2.0] Suite rápida (cada push y PR) en dos trozos paralelos
+  # (RAPIDA_TROZOS en headless_runner.py), en su propio job: en `imagenes`
+  # iba detrás de la preparación, el arranque, el perfil y la red, y el run
+  # de cada push tardaba 8,4 min (4,9 de suite). Con KVM, como la completa
+  # (PORTIX_ACCEL=tcg la devuelve a TCG). No certifica.
+  rapida:
+    name: Suite rápida — ${{ matrix.trozo }}
+    if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[suite completa]'))) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        trozo: [base, ring3]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Preparar y construir (dependencias, build.py, KVM)
+        uses: ./.github/actions/preparar
+
+      - name: Suite rápida (trozo ${{ matrix.trozo }})
+        timeout-minutes: 45
+        run: scripts/ci_suite.sh "rapida ${{ matrix.trozo }}" 40m --rapida --trozo ${{ matrix.trozo }}
+
+      - name: Serie del núcleo (si la suite falla)
+        if: failure()
+        run: scripts/ci_suite_serie.sh
+
+      - name: Tiempos de la suite por sección
+        if: always()
+        run: scripts/ci_tiempos.sh "rapida ${{ matrix.trozo }}"
 
   # [2.1.1] Suite completa en trozos (headless_runner.py --trozo): cada uno
   # construye y arranca su propia VM con KVM, en paralelo con `imagenes`.

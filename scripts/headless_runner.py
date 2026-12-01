@@ -99,16 +99,29 @@ TROZOS = {
     "ring3": {"secciones": SECCIONES_RING3, "dependientes": False},
     "ecosistema": {"secciones": [
         "real http ingest", "t-029", "t1 y t-001", "t1b", "t1c", "fase b.1",
-        "t-002", "t-003", "t-004", "portix-store", "posix conformance",
+        "t-002", "t-003", "t-004", "posix conformance",
     ], "dependientes": True},
     "rust-hilos": {"secciones": [
         "t-005b", "rust con hilos", "t-005 (", "t-017", "t-018", "t-031",
     ], "dependientes": False},
+    # [2.2.0] Portix-Store (0,5 min) sale de ecosistema, el trozo más largo
+    # (5,8 min en el run 46599767478), al más corto (2,6): sólo necesita el
+    # índice que deja el `pkg update` de Real HTTP, que viene con ella.
     "lenguajes": {"secciones": [
         "c++ con hilos", "nasm (", "t-015/t-028",
         "desktop window manager", "advanced terminal",
+        "real http ingest", "portix-store",
     ], "dependientes": False},
     "python-java": {"secciones": ["python (", "java ("], "dependientes": False},
+}
+# [2.2.0] La suite RÁPIDA (cada push) también en trozos paralelos: en un solo
+# job tardaba 4,9 min detrás de la preparación, el arranque, el perfil y la red
+# (8,4 min el run). Unidos son exactamente SECCIONES_RAPIDAS. POSIX necesita
+# el gcc-toolchain/portix-cc que instala Real HTTP (TEST 2876, 2884, 2885), así
+# que van juntos, como en ecosistema en la completa.
+RAPIDA_TROZOS = {
+    "base": [p for p in TROZOS["base"]["secciones"] if p != "real http ingest"],
+    "ring3": SECCIONES_RING3 + ["real http ingest", "posix conformance"],
 }
 # Pruebas de test_posix que comprueban gcc/make/DOOM instalados por secciones
 # lentas (T-003, T-004, DOOM...). En la suite rápida se omiten; en la completa cuentan.
@@ -8962,7 +8975,7 @@ def main():
     parser.add_argument("--timeout", type=int, default=30, help="Max test timeout")
     parser.add_argument("--verbose", "-v", action="store_true", help="Stream raw QEMU output")
     parser.add_argument("--rapida", action="store_true", help="suite rapida para cada push: secciones de SECCIONES_RAPIDAS + el cierre. Sale 0 si todo lo ejecutado pasa; NO certifica")
-    parser.add_argument("--trozo", default=None, choices=sorted(TROZOS), help="parte de la suite completa (CI en paralelo). Sale 0 si todo lo ejecutado pasa; certifica sólo unido a los demás trozos con scripts/agregar_trozos.py")
+    parser.add_argument("--trozo", default=None, choices=sorted(TROZOS), help="parte de la suite completa (CI en paralelo). Sale 0 si todo lo ejecutado pasa; certifica sólo unido a los demás trozos con scripts/agregar_trozos.py. Con --rapida, parte de la rápida (RAPIDA_TROZOS)")
     parser.add_argument("--solo", default=None, help="[desarrollo] ejecutar solo las secciones cuyo titulo contenga estos patrones (coma): p. ej. --solo T-004,T-005. Resultado NO certificable")
     args = parser.parse_args()
 
@@ -9004,9 +9017,15 @@ def main():
                 pass
         _print_base(*a, **k)
     builtins.print = _print_tiempos
-    if args.trozo and (args.rapida or args.solo):
-        parser.error("--trozo no se combina con --rapida ni --solo")
-    if args.trozo:
+    if args.trozo and args.solo:
+        parser.error("--trozo no se combina con --solo")
+    if args.trozo and args.rapida:
+        if args.trozo not in RAPIDA_TROZOS:
+            parser.error(f"--rapida --trozo admite {', '.join(sorted(RAPIDA_TROZOS))}")
+        args.solo = ",".join(RAPIDA_TROZOS[args.trozo])
+        runner.rapida = True
+        runner.omitir_dependientes = True
+    elif args.trozo:
         args.solo = ",".join(TROZOS[args.trozo]["secciones"])
         runner.trozo = args.trozo
         runner.omitir_dependientes = not TROZOS[args.trozo]["dependientes"]

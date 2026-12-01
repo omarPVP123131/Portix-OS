@@ -29,16 +29,39 @@ RUNNER = os.path.join(AQUI, "headless_runner.py")
 ESPERADAS = 3860  # comprobaciones de la suite completa (la release exige todas)
 
 
-def cargar_trozos():
-    """TROZOS del runner sin importarlo (no arrastra QEMU ni sus dependencias)."""
+def cargar_tablas():
+    """Tablas de reparto del runner sin importarlo (no arrastra QEMU)."""
     fuente = open(RUNNER, encoding="utf-8").read()
     ns = {}
-    for nombre in ("SECCIONES_RAPIDAS", "SECCIONES_RING3", "TROZOS"):
+    for nombre in ("SECCIONES_RAPIDAS", "SECCIONES_RING3", "TROZOS", "RAPIDA_TROZOS"):
         m = re.search(rf"^{nombre} = ([\[{{].*?^[\]}}])", fuente, re.S | re.M)
         if not m:
             raise SystemExit(f"no encuentro {nombre} en {RUNNER}")
         exec(f"{nombre} = {m.group(1)}", ns)
-    return ns["TROZOS"]
+    return ns
+
+
+def cargar_trozos():
+    """TROZOS del runner sin importarlo (no arrastra QEMU ni sus dependencias)."""
+    return cargar_tablas()["TROZOS"]
+
+
+def comprobar_rapida():
+    """[2.2.0] Los trozos de la rápida, unidos, son SECCIONES_RAPIDAS sin repetir."""
+    t = cargar_tablas()
+    union = [p for secc in t["RAPIDA_TROZOS"].values() for p in secc]
+    faltan = sorted(set(t["SECCIONES_RAPIDAS"]) - set(union))
+    sobran = sorted(set(union) - set(t["SECCIONES_RAPIDAS"]))
+    repetidas = sorted({p for p in union if union.count(p) > 1})
+    for p in faltan:
+        print(f"[FALTA] la rápida no ejecuta {p!r} en ningún trozo")
+    for p in sobran:
+        print(f"[FALTA] {p!r} está en un trozo de la rápida pero no en SECCIONES_RAPIDAS")
+    for p in repetidas:
+        print(f"[FALTA] {p!r} está en varios trozos de la rápida")
+    ok = not (faltan or sobran or repetidas)
+    print(f"[{'PASS' if ok else 'FAIL'}] rápida: {len(union)} secciones en {len(t['RAPIDA_TROZOS'])} trozos")
+    return ok
 
 
 def secciones_del_runner():
@@ -111,7 +134,7 @@ def main():
     ap.add_argument("--reparto", action="store_true", help="sólo comprobar que cada sección tiene trozo")
     a = ap.parse_args()
     trozos = cargar_trozos()
-    ok = comprobar_reparto(trozos)
+    ok = comprobar_reparto(trozos) and comprobar_rapida()
     if not a.reparto:
         ok = agregar(a.resultados, a.esperadas, trozos) and ok
     sys.exit(0 if ok else 1)

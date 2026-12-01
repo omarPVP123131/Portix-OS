@@ -41,6 +41,10 @@ class AgregarTrozos(unittest.TestCase):
             ok = ag.agregar(rutas, esperadas, self.trozos)
         return ok, salida.getvalue()
 
+    def test_rapida_del_runner(self):
+        with redirect_stdout(io.StringIO()):
+            self.assertTrue(ag.comprobar_rapida())
+
     def test_reparto_del_runner(self):
         with redirect_stdout(io.StringIO()):
             self.assertTrue(ag.comprobar_reparto(self.trozos))

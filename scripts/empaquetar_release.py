@@ -145,7 +145,7 @@ def main() -> int:
         "",
         "Los `.img.xz` se descomprimen con `xz -d` (o `unxz`); Rufus y balenaEtcher los aceptan tal cual.",
         "Arranque rápido en QEMU: `qemu-system-x86_64 -m 512M -smp 2 -drive format=raw,file=portix.img`.",
-        "Con cualquiera de las imágenes, el icono **Bash** del escritorio o `Ctrl+Alt+T` abren GNU bash; `ayuda` lista nano, pkg y cómo instalar un compilador de C.",
+        "Con cualquiera de las imágenes, el icono **Terminal** del escritorio o `Ctrl+Alt+T` abren GNU bash; la ventana **Ayuda** explica el resto.",
         "Procedencia: cada fichero lleva una atestación de GitHub (Sigstore). Compruébala con",
         "`gh attestation verify <fichero> --repo omarPVP123131/Portix-OS`.",
         "",

@@ -15,8 +15,11 @@
 # job `certificacion` junta: 3860 comprobaciones distintas y 0 fallos, o no hay
 # release. Un push nuevo cancela el run anterior de master.
 #
-# Con un tag v* se crea (o actualiza) el GitHub Release con notas generadas y
-# se adjuntan todos esos ficheros. En una ejecución manual se construye SIEMPRE
+# Con un tag v* se crea el GitHub Release con notas generadas y se adjuntan
+# todos esos ficheros. Repetir el tag (`git tag -f v2.1.1 && git push -f origin
+# v2.1.1`) ACTUALIZA las imágenes de esa versión: se reconstruyen, se certifican
+# y sustituyen a las anteriores (docs/VERSIONADO.md, «Actualizar una versión»).
+# El tag tiene que coincidir con kernel/src/version.rs. En una ejecución manual se construye SIEMPRE
 # el ref elegido en «Use workflow from» (p. ej. master) y, si se rellena `tag`,
 # las imágenes se adjuntan a esa release ya existente (backfill de assets).
 #
@@ -79,6 +82,23 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+
+      # [2.1.1] Antes de gastar una hora: el tag (o `tag` de la ejecución
+      # manual) tiene que ser la versión del código, y no puede quedar ningún
+      # sello de una versión anterior. Así una release nunca lleva imágenes que
+      # dicen otra versión (p. ej. re-etiquetar v2.1.1 sobre un master 2.2.0).
+      - name: Versión del tag = versión del código
+        run: |
+          ETIQUETA="${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}"
+          python3 scripts/subir_version.py --comprobar
+          if [ -n "$ETIQUETA" ]; then
+            CODIGO="$(sed -n 's/^pub const PORTIX_VERSION: &str = "\(.*\)";/\1/p' kernel/src/version.rs)"
+            if [ "${ETIQUETA#v}" != "$CODIGO" ]; then
+              echo "::error title=version::el tag es $ETIQUETA pero kernel/src/version.rs dice $CODIGO (scripts/subir_version.py)"
+              exit 1
+            fi
+            echo "::notice title=version::$ETIQUETA = versión del código"
+          fi
 
       - name: Preparar y construir (dependencias, build.py, KVM)
         uses: ./.github/actions/preparar
@@ -299,6 +319,15 @@ jobs:
           merge-multiple: true
 
       - name: Crear o actualizar el GitHub Release
+        # [2.1.1] Repetir una versión ACTUALIZA sus imágenes. Para corregir la
+        # v2.1.1 sin subir el número:
+        #     git tag -f v2.1.1 <commit> && git push -f origin v2.1.1
+        # (o una ejecución manual con `tag`). Este run reconstruye, pasa la
+        # certificación completa y, si la release ya existe, sustituye los
+        # ficheros (--clobber), BORRA los que ya no se generan, regenera
+        # SHA256SUMS (va en el paquete) y anota en la descripción de qué commit
+        # salen las imágenes. Cada fichero lleva una atestación nueva.
+        # Política completa en docs/VERSIONADO.md («Actualizar una versión»).
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -306,7 +335,34 @@ jobs:
           TAG="${{ inputs.tag }}"
           TAG="${TAG:-$GITHUB_REF_NAME}"
           ls -la release
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
+          # Si el tag se movió otra vez mientras este run trabajaba, publica el
+          # run del commit nuevo (va detrás en la cola): éste no pisa nada.
+          if [ "${{ github.event_name }}" = "push" ]; then
+            AHORA="$(git ls-remote origin "refs/tags/$TAG^{}" | cut -f1)"
+            AHORA="${AHORA:-$(git ls-remote origin "refs/tags/$TAG" | cut -f1)}"
+            if [ -n "$AHORA" ] && [ "$AHORA" != "$GITHUB_SHA" ]; then
+              echo "::warning title=release::$TAG apunta ya a ${AHORA:0:12}, no a ${GITHUB_SHA:0:12}; publica el run de ese commit."
+              exit 0
+            fi
+          fi
+          ACCION="creada"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            ACCION="actualizada"
+            # Ficheros de la release que este run ya no genera (p. ej. un
+            # fuente con otro nombre o una imagen retirada): fuera, para que no
+            # queden mezcladas imágenes de dos commits.
+            gh release view "$TAG" --json assets -q '.assets[].name' > viejos.txt || true
+            RETIRADOS=0
+            while IFS= read -r n; do
+              [ -z "$n" ] && continue
+              if [ ! -e "release/$n" ]; then
+                echo "retiro $n (ya no se genera)"
+                gh release delete-asset "$TAG" "$n" --yes
+                RETIRADOS=$((RETIRADOS + 1))
+              fi
+            done < viejos.txt
+            echo "Ficheros viejos retirados: $RETIRADOS"
+          else
             gh release create "$TAG" --title "Portix OS $TAG" --generate-notes --verify-tag
           fi
           gh release upload "$TAG" release/* --clobber
@@ -315,4 +371,26 @@ jobs:
           if [ "$(gh release view "$TAG" --json isDraft -q .isDraft)" = "true" ]; then
             gh release edit "$TAG" --draft=false --tag "$TAG" --verify-tag
           fi
-          echo "Release $TAG con $(ls release | wc -l) ficheros adjuntos."
+          # Procedencia visible en la descripción: una sola sección marcada que
+          # se sustituye en cada actualización (el resto de las notas se queda).
+          gh release view "$TAG" --json body -q .body > notas.md
+          python3 - "$ACCION" <<'PY'
+          import os, sys, datetime
+          marca_i, marca_f = "<!-- portix-imagenes -->", "<!-- /portix-imagenes -->"
+          cuerpo = open("notas.md", encoding="utf-8").read().rstrip("\n")
+          if marca_i in cuerpo and marca_f in cuerpo:
+              cuerpo = (cuerpo[:cuerpo.index(marca_i)] + cuerpo[cuerpo.index(marca_f) + len(marca_f):]).rstrip("\n")
+          sha = os.environ["GITHUB_SHA"]
+          run = f'{os.environ["GITHUB_SERVER_URL"]}/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{os.environ["GITHUB_RUN_ID"]}'
+          fecha = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+          seccion = (f"{marca_i}\n### Imágenes\n\nConstruidas desde `{sha[:12]}` el {fecha} "
+                     f"([run]({run}), certificación completa). Integridad: `sha256sum -c SHA256SUMS`; "
+                     f"procedencia: `gh attestation verify <fichero> --repo {os.environ['GITHUB_REPOSITORY']}`."
+                     + ("\n\n> Imágenes **actualizadas** sin cambiar el número de versión (tag repetido)."
+                        if sys.argv[1] == "actualizada" else "")
+                     + f"\n{marca_f}")
+          open("notas.md", "w", encoding="utf-8").write((cuerpo + "\n\n" if cuerpo else "") + seccion + "\n")
+          PY
+          gh release edit "$TAG" --notes-file notas.md
+          echo "::notice title=release::$TAG $ACCION con $(ls release | wc -l) ficheros (commit ${GITHUB_SHA:0:12})."
+          { echo "## Release $TAG $ACCION"; echo ""; echo "Commit \`${GITHUB_SHA:0:12}\`, $(ls release | wc -l) ficheros."; } >> "$GITHUB_STEP_SUMMARY"

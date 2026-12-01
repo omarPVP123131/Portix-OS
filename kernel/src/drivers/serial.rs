@@ -404,6 +404,29 @@ pub fn write_hex(n: usize) {
     }
 }
 
+/// [2.1.1] Una línea de traza entera de una vez. Una traza hecha con varias
+/// llamadas (`write_str` + `write_hex` + …) toma el turno en cada trozo: con
+/// dos CPU reales (KVM) otra CPU se cuela entre medias y, si el turno está
+/// ocupado, el trozo se descarta. La suite busca algunas trazas literalmente
+/// (T1b `[SYS] MMAP perezoso … off=`) y fallaba de vez en cuando sólo en la CI.
+/// Formatea en la pila (hasta 192 bytes, sin montículo) y escribe sin perder.
+pub fn linea(args: core::fmt::Arguments) {
+    struct Buf { b: [u8; 192], n: usize }
+    impl core::fmt::Write for Buf {
+        fn write_str(&mut self, s: &str) -> core::fmt::Result {
+            for &c in s.as_bytes() {
+                if self.n + 2 > self.b.len() { break; }
+                if c == b'\n' { self.b[self.n] = b'\r'; self.n += 1; }
+                self.b[self.n] = c; self.n += 1;
+            }
+            Ok(())
+        }
+    }
+    let mut buf = Buf { b: [0; 192], n: 0 };
+    let _ = core::fmt::write(&mut buf, args);
+    write_bytes_usuario(&buf.b[..buf.n]);
+}
+
 /// Mensaje simple — compatibilidad con el código existente: log("TAG", "msg")
 pub fn log(tag: &str, msg: &str) {
     write_str("[ INF ] ");

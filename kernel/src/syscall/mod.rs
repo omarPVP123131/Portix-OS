@@ -3915,14 +3915,14 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
         paging::fin_lote_tlb();
         for k in 0..n_lib { paging::liberar_marco_usuario(lib[k]); }
         if serial::trace_enabled() {
-            serial::write_str("[SYS] MMAP perezoso addr=");
-            serial::write_hex(aligned_addr);
-            serial::write_str(" pages=");
-            serial::write_usize(pages);
-            serial::write_str(" prot=");
-            serial::write_usize(prot as usize);
-            if con_fichero { serial::write_str(" fd="); serial::write_usize(fd as usize); serial::write_str(" off="); serial::write_hex(offset as usize); }
-            serial::write_str("\n");
+            // Una sola escritura: T1b busca esta línea literalmente (ver serial::linea).
+            if con_fichero {
+                serial::linea(format_args!("[SYS] MMAP perezoso addr=0x{:016X} pages={} prot={} fd={} off=0x{:016X}\n",
+                    aligned_addr, pages, prot as usize, fd as usize, offset as usize));
+            } else {
+                serial::linea(format_args!("[SYS] MMAP perezoso addr=0x{:016X} pages={} prot={}\n",
+                    aligned_addr, pages, prot as usize));
+            }
         }
         return aligned_addr as i64;
     }

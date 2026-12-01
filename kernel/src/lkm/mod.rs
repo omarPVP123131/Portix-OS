@@ -447,6 +447,18 @@ pub fn list_modules_text() -> String {
     out
 }
 
+/// `/proc/modules` con el formato de Linux (nombre, tamaño, referencias,
+/// dependencias, estado y dirección) a partir de los módulos cargados.
+pub fn proc_modules_text() -> String {
+    let guard = MODULES.lock();
+    let mut out = String::new();
+    for m in guard.iter() {
+        let nombre = m.name.strip_suffix(".ko").unwrap_or(&m.name);
+        out.push_str(&alloc::format!("{} {} {} - Live 0x{:016x}\n", nombre, m.size, m.ref_count, m.base_addr));
+    }
+    out
+}
+
 pub fn module_count() -> usize {
     MODULES.lock().len()
 }

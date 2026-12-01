@@ -161,7 +161,9 @@ pub fn node_name(ft: ProcFileType) -> &'static str {
 pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
     match ft {
         ProcFileType::Version => {
-            String::from("Linux version 6.6.0-portix (portix-dev@buildhost) (rustc 1.80.0-nightly) #1 SMP Sun Sep 20 2026\n").into_bytes()
+            // [2.2.0] Antes, un «Linux 6.6.0» con compilador y fecha inventados.
+            // Lo mismo que da uname: sistema Portix y su versión.
+            alloc::format!("Portix version {} (root@portix) (rustc nightly, no_std) #1 SMP\n", crate::version::PORTIX_VERSION).into_bytes()
         }
         ProcFileType::Uptime => {
             let ticks = crate::time::pit::ticks();
@@ -182,7 +184,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             let total_kb = total_m * 4;
             let free_kb = libres_m * 4;
             format!(
-                "MemTotal:       {:8} kB\nMemFree:        {:8} kB\nMemAvailable:   {:8} kB\nBuffers:               0 kB\nCached:             4096 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\n",
+                "MemTotal:       {:8} kB\nMemFree:        {:8} kB\nMemAvailable:   {:8} kB\nBuffers:               0 kB\nCached:                0 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\n",
                 total_kb, free_kb, free_kb
             ).into_bytes()
         }
@@ -427,12 +429,9 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             crate::drivers::storage::vfs::proc_mountinfo().into_bytes()
         }
         ProcFileType::Modules => {
-            let mut out = String::new();
-            let text = crate::lkm::list_modules_text();
-            if !text.starts_with("No hay") {
-                out.push_str("demo_mod 2888 1 - Live 0x0\n");
-            }
-            out.into_bytes()
+            // [2.2.0] Antes escribía siempre «demo_mod 2888 1 - Live 0x0» si
+            // había algún módulo cargado, fuera cual fuera.
+            crate::lkm::proc_modules_text().into_bytes()
         }
         ProcFileType::Stat => {
             let ticks = crate::time::pit::ticks();

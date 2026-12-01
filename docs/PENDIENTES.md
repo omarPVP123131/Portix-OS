@@ -34,10 +34,10 @@ Reglas que se aplican a todo:
   abren las ventanas reales. Total 3816 → **3658** (commit «limpieza 1b»).
 - [x] **`test_ui`** (`verification.rs` y la lista de «OK»): sólo el
   escritorio real; fuera 71 comprobaciones del runner y 87 de órdenes.
-- [ ] **Órdenes dudosas de la consola del núcleo:** revisar qué leen de
-  verdad `nvme`, `pipes`, `trace`, `profiler`, `dbginfo`, `maps`, `signals`,
-  `devreport`, `abifreeze`, `abicoverage`, `certify` y `certskip`
-  (`system::devsuite`, `system::consagracion`). Quitar lo inventado.
+- [x] **Órdenes dudosas de la consola del núcleo:** `nvme`, `pipes`,
+  `signals`, `trace`, `profiler`, `dbginfo`, `maps` y `abicoverage` leen datos
+  reales; `devreport`, `abi` y `certify` sin sus comprobaciones de adorno;
+  `certskip` fuera.
 - [ ] **`/proc` inventados:** `/proc/ebpf`, `/proc/portix_dfs`,
   `/proc/release`, `/proc/certification`… (los que no lean datos reales).
 - [x] **Herramientas viejas de la suite:** retirados `interactive_runner.py`,
@@ -54,7 +54,14 @@ Reglas que se aplican a todo:
   profiler por muestreo, cobertura del ABI Linux); fuera «v6.0 Chronos»,
   «Épica 59», «profiler de silicio» y cuatro comprobaciones de su informe que
   pasaban siempre. Arregladas las sondas que buscaban `[EPIC-59-PASS]`.
-- [ ] **Queda por revisar:** `graphics::driver::vga`.
+- [x] **`graphics::driver::vga`:** no lo usaba nadie (decía ser el respaldo
+  si faltaba VESA); borrado.
+- [x] **`/proc` inventados:** `/proc/version` (un «Linux 6.6.0» con rustc y
+  fecha inventados) y `/proc/modules` (`demo_mod` fijo) dan datos reales;
+  `Cached` de `/proc/meminfo` ya no es 4096 fijo. `loadavg` y `stat`, en el
+  punto 3.
+- [x] **`ping` del terminal del escritorio:** inventaba las respuestas; ahora
+  envía ICMP de verdad, como la consola del núcleo.
 - [x] **`/dev/fb0` falso** (`syscall/mod.rs`, ~l. 1749, 3136, 5730, 5806):
   `write` sólo registra bytes. Fuera hasta que sea real (punto 4).
 - [x] **`ab_update`**: la «v2.5.0-titan» y `simulate_slot_corruption_and_rollback` (borrado con los módulos).
@@ -112,6 +119,12 @@ Reglas que se aplican a todo:
 
 ## 3. Rendimiento y medición
 
+- [ ] **`/proc/loadavg` y `/proc/stat` reales.** Hoy `loadavg` da siempre
+  «0.02 0.01 0.00 … 10» y `stat` inventa los contextos (`ticks*2`), el
+  arranque (`btime 1700000000`) y el reparto user/system/idle. Hace falta:
+  media exponencial de la cola de ejecución en el tick, contadores por CPU
+  (usuario, núcleo, inactivo), cambios de contexto contados y `btime` del RTC.
+  (`top`, `uptime` y `vmstat` de Debian los leen.)
 - [ ] **Banco de pruebas con línea base** frente a Debian y Alpine en la misma
   VM: arranque, memoria en reposo, latencia de syscalls, `fork`+`exec`, E/S de
   disco, compilación con gcc, HTTP. Script reproducible y tabla en `docs/`.

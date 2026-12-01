@@ -172,11 +172,36 @@ impl WindowManager {
                 lines.push(String::from("root"));
             }
             "ping" => {
-                let target = if rest.is_empty() { "10.0.2.2" } else { rest };
-                lines.push(format!("PING {} ({}): 56 data bytes", target, target));
-                lines.push(format!("64 bytes from {}: icmp_seq=1 ttl=64 time=0.8 ms", target));
-                lines.push(format!("64 bytes from {}: icmp_seq=2 ttl=64 time=0.7 ms", target));
-                lines.push(format!("--- {} ping statistics: 2 packets transmitted, 2 received, 0% packet loss ---", target));
+                // [2.2.0] Antes inventaba dos respuestas («time=0.8 ms») sin
+                // enviar nada. Ahora, como la consola del núcleo: ICMP Echo
+                // real con el RTT medido y sin respuesta se dice.
+                if !crate::drivers::net::nic::is_active() {
+                    lines.push(String::from("ping: no hay tarjeta de red activa"));
+                } else {
+                    let ip = if rest.is_empty() {
+                        Some(crate::net::get_gateway())
+                    } else {
+                        crate::net::dns::resolve(rest)
+                    };
+                    match ip {
+                        None => lines.push(format!("ping: no se pudo resolver el host '{}'", rest)),
+                        Some(ip) => {
+                            let ip_str = format!("{}.{}.{}.{}", ip[0], ip[1], ip[2], ip[3]);
+                            lines.push(format!("PING {} ({}): 28 data bytes", if rest.is_empty() { &ip_str } else { rest }, ip_str));
+                            let mut recibidos = 0u32;
+                            for seq in 1..=3 {
+                                match crate::net::ping_rtt(ip, seq, 100) {
+                                    Ok((bytes, us)) => {
+                                        recibidos += 1;
+                                        lines.push(format!("{} bytes from {}: icmp_seq={} time={}.{:03} ms", bytes, ip_str, seq, us / 1000, us % 1000));
+                                    }
+                                    Err(e) => lines.push(format!("icmp_seq={}: {}", seq, e)),
+                                }
+                            }
+                            lines.push(format!("[PING] 3 paquetes transmitidos, {} recibidos, {}% perdidos", recibidos, (3 - recibidos) * 100 / 3));
+                        }
+                    }
+                }
             }
             "mount" => {
                 // [2.1.0] la tabla real (la misma de /proc/mounts); antes era

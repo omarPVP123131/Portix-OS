@@ -35,14 +35,24 @@ El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_A
 - ✅ **Fallos que sólo salen con KVM** (65 en la completa del 30-11), todos resueltos y confirmados en la CI: AVX sin habilitar y sin estado FPU por proceso (SIGILL de los glibc estáticos), STAR[31:0] (#GP al arrancar con Intel), la salida de los programas intercalada con las trazas de la otra CPU y las trazas en varios trozos que se perdían.
 - ✅ Repetir el tag de una versión actualiza sus imágenes sin subir el número; el tag tiene que coincidir con la versión del código (`scripts/subir_version.py`). `/proc/cpuinfo` con los datos reales del CPUID.
 
-### v2.2.0 — Dos ABI, un solo sistema
+### v2.2.0 — Sin nada falso, estable y medido
 
-- **Banco de pruebas y línea base** (arranque, memoria en reposo, latencias de syscall, `fork`+`exec`, E/S, compilación, HTTP) frente a Debian y Alpine, antes de optimizar nada. *(Pasó de la 2.1.1 a la 2.2.0 para publicar antes la 2.1.1.)*
+*(Decidido el 2026-12-01: limpiar y estabilizar antes de añadir funciones. Las dos ABI pasan a la 2.3.0 y las etapas siguientes se desplazan una versión.)*
+
+- **CI más rápida:** caché de compilación de cargo entre runs (sólo se recompila lo que cambió de contenido) y la suite completa en 6 trozos en lugar de 4; objetivo, ~5-6 min por run.
+- **Etapa 1, lo falso que ve el usuario:** fuera los programas de demostración que aparentan funciones inexistentes (`doom`, `portix-wifi`, `portix-bluetooth`, `portix-browser`, `portix-synth`, `portix-trace`, `wasm`, `portix-pkg-p2p`, `portix-wl`), el `/dev/fb0` que acepta escrituras sin pintar y la «v2.5.0-titan» de `ab_update`. Cada cosa retirada queda apuntada para cuando se pueda cumplir de verdad ([`docs/ESTADO_Y_DISTANCIA_OS_COMPLETO.md`](docs/ESTADO_Y_DISTANCIA_OS_COMPLETO.md) §2 bis).
+- **Etapa 2, lo falso de la suite:** las épicas de `test_ui`, los `[TEST N] verified` que no comprueban nada y los `println` incondicionales. La suite queda en menos comprobaciones, todas reales; cada etapa fija el nuevo total certificado.
+- **Banco de pruebas y línea base** (arranque, memoria en reposo, latencias de syscall, `fork`+`exec`, E/S, compilación, HTTP) frente a Debian y Alpine, antes de optimizar nada.
+- **Estabilidad y consumo:** las escrituras a la serie sin cerrojo que quedan, `posix_spawn: Bad address` intermitente al compilar con gcc, TLB shootdowns sin acuse y las optimizaciones que la línea base señale.
+- **DOOM de verdad**, la primera función nueva tras estabilizar: `/dev/fb0` real (`mmap` e `ioctl` FBIOGET), teclado en crudo y doomgeneric con Freedoom compilado con el gcc de Debian, sin sonido al principio. Sirve de prueba real de gráficos, entrada y temporización.
+
+### v2.3.0 — Dos ABI, un solo sistema
+
 - **Usuario:** un solo icono Terminal (bash); `instalar`, `persistencia`, `dmesg` y `depuracion` como programas normales; la terminal integrada pasa a consola de recuperación; ningún nombre repetido entre lo nativo y GNU; errores legibles.
 - **Credenciales como Linux:** `setgid` concede el cambio con egid 0 en lugar de euid 0 (CAP_SETGID), `setuid` siendo root no fija el uid guardado y `settimeofday`, `pivot_root`, `move_mount` y `capget` miran el uid real en vez del efectivo; `test_posix` depende hoy de esos atajos y hay que rehacer sus pruebas encadenadas.
 - **Núcleo:** personalidad por proceso decidida en `execve` (nota ELF `Portix`), frontera en modo `vigilar` con contador en `/proc/abi`, árbol `/portix`, *merged /usr* (`/bin → usr/bin`) y migración de rutas fijas del núcleo, el escritorio y la suite.
 
-### v2.3.0 — Rendimiento y perfiles
+### v2.4.0 — Rendimiento y perfiles
 
 - Perfiles de compilación `servidor` y `desarrollo`, objetivos de arranque `consola` y `grafico`, metapaquetes e imagen por perfil.
 - vDSO para la hora (hoy cada `clock_gettime` de Linux entra al núcleo).
@@ -50,11 +60,10 @@ El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_A
 - ISO en vivo con menos RAM (raíz comprimida o leída bajo demanda).
 - Umbrales de regresión de rendimiento en la CI.
 
-### v2.4.0 — Armonía y estabilidad
+### v2.5.0 — Armonía
 
 - Pruebas de convivencia en la suite: tuberías y `exec` cruzados, señales, ficheros, frontera y ventanas nativas y Wayland a la vez.
 - Frontera `estricto` por defecto.
-- `posix_spawn: Bad address` intermitente al compilar con gcc y TLB shootdowns sin acuse.
 - Ejecutar la suite en los dos perfiles.
 - Prototipo mínimo de `pxc`: el compilador propio genera C y lo compila el `gcc` de Debian (prueba de armonía de referencia; ver «Identidad» en [`docs/MODELO_DOS_ABIS.md`](docs/MODELO_DOS_ABIS.md)).
 

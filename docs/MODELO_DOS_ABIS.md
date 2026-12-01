@@ -27,7 +27,7 @@ de referencia: el compilador propio (`pxc`, nativo) traduce su lenguaje a C con 
 lanza el `gcc` de Debian (Linux, sin modificar) para optimizar y generar el binario. Para el usuario
 es una sola orden; por dentro, un programa nativo ejecuta uno de Linux a través de la frontera de la
 sección 3. El lenguaje se define más adelante; un prototipo mínimo de `pxc` es la prueba de
-armonía de la v2.4.0.
+armonía de la v2.5.0.
 
 **Compatibilidad en dos niveles.** Nivel 1: la personalidad Linux del núcleo (la vía rápida, que crece
 guiada por LTP, el catálogo y el modo `vigilar`). Nivel 2, futuro y opcional: una máquina virtual
@@ -104,7 +104,7 @@ usan los valores de Linux en las dos ABI; el userland nativo (`portix-rt`, la li
   evolucionar la ABI nativa sin romper Linux.
 - En Linux real, `int 0x80` desde 64 bits es la ABI de **32 bits**; Portix no la ofrece, así que
   `ENOSYS` es lo correcto. Hoy, en cambio, ejecutaría llamadas nativas al azar.
-- **Transición:** la v2.2.0 arranca en modo `vigilar` (se permite, se registra y se cuenta en
+- **Transición:** la v2.3.0 arranca en modo `vigilar` (se permite, se registra y se cuenta en
   `/proc/abi`); con la suite limpia pasa a `estricto`. `abi=vigilar` en el arranque o
   `/etc/portix/abi` lo reactivan para depurar.
 
@@ -268,9 +268,10 @@ núcleo común con la lógica real. Así se trocea de paso `syscall/mod.rs` (~16
 | Etapa | Contenido |
 |---|---|
 | v2.1.1 | Seguridad y pendientes (autotest AHCI, `setfsuid`, `ls /dev` con `/dev/sda`, `cp` desde FAT, red en VirtualBox, escritorio simple y real). |
-| v2.2.0 | **Banco de pruebas con línea base** antes de optimizar (pasó de la 2.1.1 a la 2.2.0). Parte A (una terminal, órdenes de la integrada como programas, sin nombres repetidos, errores legibles) y parte B (personalidad por proceso, nota ELF, frontera en `vigilar`, árbol `/portix`, *merged /usr*, migración de rutas). |
-| v2.3.0 | Perfiles `servidor`/`desarrollo` en sus tres capas, vDSO, núcleo sin tick en reposo, ISO con menos RAM, umbrales de regresión en la CI. |
-| v2.4.0 | Pruebas de armonía, frontera `estricto` por defecto, `posix_spawn` intermitente, suite en los dos perfiles. |
+| v2.2.0 | Sin nada falso (programas y dispositivos de demostración, comprobaciones de la suite que no comprueban), CI con caché y 6 trozos, **banco de pruebas con línea base** antes de optimizar, estabilidad y DOOM real como primera función nueva. |
+| v2.3.0 | Parte A (una terminal, órdenes de la integrada como programas, sin nombres repetidos, errores legibles) y parte B (personalidad por proceso, nota ELF, frontera en `vigilar`, árbol `/portix`, *merged /usr*, migración de rutas). |
+| v2.4.0 | Perfiles `servidor`/`desarrollo` en sus tres capas, vDSO, núcleo sin tick en reposo, ISO con menos RAM, umbrales de regresión en la CI. |
+| v2.5.0 | Pruebas de armonía, frontera `estricto` por defecto, suite en los dos perfiles. |
 | Después | División de `syscall/` por la frontera, imagen de servidor mínima, hardware real. |
 
 El detalle y su estado se mantienen en [`ROADMAP.md`](../ROADMAP.md).

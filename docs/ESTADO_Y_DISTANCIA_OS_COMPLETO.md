@@ -57,7 +57,7 @@ CPU, memoria, procesos y red reales, y **Ayuda**). Lo decorativo se retiró.
 - CI (`.github/workflows/build.yml`): en cada push construye las cuatro
   imágenes, las arranca en QEMU (img e ISO, BIOS y UEFI), prueba la red con las
   tres tarjetas y pasa la suite rápida; con un tag, a mano, cada noche o con
-  `[suite completa]`, la completa en cuatro trozos con KVM. Repetir el tag de una
+  `[suite completa]`, la completa en seis trozos paralelos con KVM. Repetir el tag de una
   versión actualiza sus imágenes ([`VERSIONADO.md`](VERSIONADO.md)).
 - Atestación de procedencia (Sigstore) en cada fichero publicado.
 

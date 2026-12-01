@@ -82,11 +82,21 @@ SECCIONES_RAPIDAS = [
 # final (scripts/agregar_trozos.py) exige el total exacto y cero fallos.
 # "dependientes": si el trozo ejecuta las comprobaciones que leen lo que dejan
 # varias secciones (huella L2, T-001, L2b y las pruebas POSIX de toolchain).
-# Medido con TCG en local, cada trozo suelto (s): base 294, ecosistema ~300,
-# rust-hilos 314 y lenguajes ~250, frente a 976 de la completa en serie.
+# [2.2.0] Seis trozos, repartidos con los tiempos de la CI con KVM (run
+# 46574972735, minutos de suite): base 4,8 (cargador ELF 2,0), ecosistema 4,4
+# (T-004 2,1), rust-hilos 3,7 (T-005b 3,1) y lenguajes 3,5 (Python y Java 1,2
+# cada uno). Base se parte en base + ring3 y lenguajes en lenguajes +
+# python-java; T-004 y T-005b no se pueden partir y marcan el mínimo.
 # Portix-Store va con ecosistema: lee el índice del `pkg update` de Real HTTP.
+# ring3: el protocolo de ventanas crea /tmp/wm/client.win, que lee Ring-3 CLI.
+SECCIONES_RING3 = [
+    "ring-3 elf binary loader", "decoupled ring-3 window protocol",
+    "ring-3 cli", "ring-3 interactive",
+]
 TROZOS = {
-    "base": {"secciones": [p for p in SECCIONES_RAPIDAS if p != "posix conformance"], "dependientes": False},
+    "base": {"secciones": [p for p in SECCIONES_RAPIDAS
+                           if p != "posix conformance" and p not in SECCIONES_RING3], "dependientes": False},
+    "ring3": {"secciones": SECCIONES_RING3, "dependientes": False},
     "ecosistema": {"secciones": [
         "real http ingest", "t-029", "t1 y t-001", "t1b", "t1c", "fase b.1",
         "t-002", "t-003", "t-004", "portix-store", "posix conformance",
@@ -95,9 +105,10 @@ TROZOS = {
         "t-005b", "rust con hilos", "t-005 (", "t-017", "t-018", "t-031",
     ], "dependientes": False},
     "lenguajes": {"secciones": [
-        "python (", "java (", "c++ con hilos", "nasm (", "t-015/t-028",
+        "c++ con hilos", "nasm (", "t-015/t-028",
         "desktop window manager", "advanced terminal",
     ], "dependientes": False},
+    "python-java": {"secciones": ["python (", "java ("], "dependientes": False},
 }
 # Pruebas de test_posix que comprueban gcc/make/DOOM instalados por secciones
 # lentas (T-003, T-004, DOOM...). En la suite rápida se omiten; en la completa cuentan.

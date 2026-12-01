@@ -33,7 +33,7 @@ def cargar_trozos():
     """TROZOS del runner sin importarlo (no arrastra QEMU ni sus dependencias)."""
     fuente = open(RUNNER, encoding="utf-8").read()
     ns = {}
-    for nombre in ("SECCIONES_RAPIDAS", "TROZOS"):
+    for nombre in ("SECCIONES_RAPIDAS", "SECCIONES_RING3", "TROZOS"):
         m = re.search(rf"^{nombre} = ([\[{{].*?^[\]}}])", fuente, re.S | re.M)
         if not m:
             raise SystemExit(f"no encuentro {nombre} en {RUNNER}")

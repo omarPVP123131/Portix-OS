@@ -13,7 +13,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 **CI más rápida.**
 - *Caché de compilación.* Los `target/` de cargo (núcleo, userland, cargador UEFI y módulos) se guardan entre runs, con la clave del nightly y los `Cargo.lock`. Como el checkout deja todas las fuentes con la fecha de ahora y cargo decide por fechas, `scripts/ci_cache_fuentes.py` pone una fecha antigua sólo a los ficheros cuyo contenido coincide con el último build y deja los cambiados con la de ahora: cargo recompila lo que cambió y nada más. Probado en local sobre un checkout simulado: sin cambios sólo se reenlaza el núcleo, y un cambio en `uname` llega a la imagen.
 - *Seis trozos en lugar de cuatro*, repartidos con los tiempos medidos con KVM: `base` se parte en `base` y `ring3` (cargador ELF, protocolo de ventanas y CLI) y `lenguajes` en `lenguajes` y `python-java`. En local, cada trozo pasa por sí solo y su unión da 3860/3860.
-- *`check_repo.py` en la CI* (~10 s: pruebas de los scripts, sellos de versión, enlaces, CHANGELOG). Hasta ahora sólo se pasaba a mano.
+- *`check_repo.py` en la CI*, en un job propio que no espera al build (~10 s: pruebas de los scripts, auditoría de `test_posix`, sellos de versión, enlaces, CHANGELOG); la release también lo exige. Hasta ahora sólo se pasaba a mano. Si falla, el motivo sale como anotación del run.
 - *Tiempos de la preparación* como anotación (apt, `build.py` y total) para medir lo que ahorra la caché.
 
 ## [v2.1.1] - 2026-12-01 (red en VirtualBox, escritorio simple y real, Portix no toca discos ajenos)

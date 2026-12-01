@@ -2,6 +2,8 @@
 """Ejecuta todas las comprobaciones rápidas que no requieren una build."""
 from __future__ import annotations
 
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -17,11 +19,32 @@ COMPROBACIONES = [
 ]
 
 
+# Líneas que explican un fallo: cabeceras de unittest (FAIL:/ERROR:), la
+# excepción final de cada traza y los [FAIL] de los verificadores.
+_MOTIVO = re.compile(r"^(FAIL|ERROR): |^\w*(Error|Exception)\b|^\[FAIL\] ")
+
+
+def anotar_fallo(nombre: str, salida: str) -> None:
+    """En GitHub Actions, el porqué del fallo como anotaciones ::error (los
+    logs de los jobs sólo los ven los administradores del repositorio)."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    motivos = [l.strip() for l in salida.splitlines() if _MOTIVO.search(l.strip())]
+    if nombre.startswith("Pruebas unitarias"):
+        # Los [FAIL] que imprimen las pruebas de los verificadores son esperados.
+        motivos = [l for l in motivos if not l.startswith("[FAIL]")]
+    for linea in (motivos or salida.strip().splitlines()[-5:])[:9]:
+        print(f"::error title=check_repo ({nombre})::{linea[:400]}")
+
+
 def main() -> int:
     for nombre, comando in COMPROBACIONES:
         print(f"\n=== {nombre} ===", flush=True)
-        resultado = subprocess.run(comando, cwd=RAIZ, check=False)
+        resultado = subprocess.run(comando, cwd=RAIZ, check=False,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        print(resultado.stdout, end="", flush=True)
         if resultado.returncode:
+            anotar_fallo(nombre, resultado.stdout)
             print(f"[FAIL] {nombre}: código {resultado.returncode}", file=sys.stderr)
             return resultado.returncode
     print("\n[PASS] Todas las comprobaciones rápidas del repositorio")

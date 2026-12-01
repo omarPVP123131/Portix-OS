@@ -71,6 +71,25 @@ env:
   PYTHONUNBUFFERED: "1"
 
 jobs:
+  # [2.2.0] Comprobaciones rápidas del repositorio (~10 s, sin build): pruebas
+  # de los scripts, auditoría de test_posix, CHANGELOG, enlaces y sellos de
+  # versión. Antes sólo se pasaban a mano y llegaron a fallar sin que la CI lo
+  # viera. Un fallo sale como anotación (los logs sólo los ven administradores).
+  repositorio:
+    name: Comprobaciones del repositorio
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: check_repo.py
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q -r requirements-dev.txt
+          "$RUNNER_TEMP/venv/bin/python" scripts/check_repo.py
+
   imagenes:
     name: Construir imágenes
     # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en
@@ -102,12 +121,6 @@ jobs:
 
       - name: Preparar y construir (dependencias, build.py, KVM)
         uses: ./.github/actions/preparar
-
-      # [2.2.0] Comprobaciones rápidas del repositorio (~10 s): pruebas de los
-      # scripts, sellos de versión, enlaces y CHANGELOG. Antes sólo se pasaban
-      # a mano y llegaron a fallar dos sin que la CI lo viera.
-      - name: Comprobaciones del repositorio (check_repo.py)
-        run: python3 scripts/check_repo.py
 
       - name: Arranque real en QEMU (img e iso, BIOS y UEFI, hasta PID 1)
         run: python3 scripts/ci_arranque.py
@@ -307,8 +320,8 @@ jobs:
   release:
     name: Publicar release
     # Sólo con la certificación completa: imágenes construidas Y la unión de
-    # los trozos con las 3860 comprobaciones en verde.
-    needs: [imagenes, certificacion]
+    # los trozos con las 3860 comprobaciones en verde, y check_repo en verde.
+    needs: [repositorio, imagenes, certificacion]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
     # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en
     # `openssl req`/`x509`); ubuntu-24.04 trae 3.0.13 y la build falla.

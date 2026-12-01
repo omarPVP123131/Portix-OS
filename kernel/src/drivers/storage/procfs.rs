@@ -34,6 +34,15 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "sys/portix" {
         return Some((ProcFileType::SysDirectory(1), true));
     }
+    if rel == "net" {
+        return Some((ProcFileType::SysDirectory(2), true));
+    }
+    if rel == "net/tcp" {
+        return Some((ProcFileType::NetTcp, false));
+    }
+    if rel == "net/dev" {
+        return Some((ProcFileType::NetDev, false));
+    }
     if rel == "sys/portix/traza" {
         return Some((ProcFileType::SerialTrace, false));
     }
@@ -418,6 +427,8 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             let _ = write!(s, "resultado: {}\n", if ok { "OK" } else { "FALLO" });
             s.into_bytes()
         }
+        ProcFileType::NetTcp => proc_net_tcp().into_bytes(),
+        ProcFileType::NetDev => proc_net_dev().into_bytes(),
         ProcFileType::Loadavg => {
             let active = process::active_process_count();
             format!("0.02 0.01 0.00 1/{} 10\n", active).into_bytes()
@@ -553,6 +564,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("modules"), false));
         entries.push((String::from("stat"), false));
         entries.push((String::from("sys"), true));
+        entries.push((String::from("net"), true));
         entries.push((String::from("nvme"), false));
         entries.push((String::from("pipes"), false));
         entries.push((String::from("signals"), false));
@@ -570,6 +582,11 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("."), true));
         entries.push((String::from(".."), true));
         entries.push((String::from("portix"), true));
+    } else if p == "/proc/net" {
+        entries.push((String::from("."), true));
+        entries.push((String::from(".."), true));
+        entries.push((String::from("tcp"), false));
+        entries.push((String::from("dev"), false));
     } else if p == "/proc/sys/portix" {
         entries.push((String::from("."), true));
         entries.push((String::from(".."), true));
@@ -688,4 +705,45 @@ fn cpuinfo_real() -> (String, String, u32, u32, u32, String) {
     add("clflushopt", bit(l7.ebx, 23));
     add("sha_ni", bit(l7.ebx, 29));
     (vendor, marca, familia, modelo, paso, f)
+}
+
+/// `/proc/net/tcp` con el formato de Linux (lo leen `netstat` y `ss`): una
+/// fila por conexión TCP viva del núcleo. Direcciones y puertos en hex como
+/// en Linux; `tx_queue` = bytes en vuelo, `rx_queue` = bytes por leer y
+/// `retrnsmt` = retransmisiones por RTO. Lo que Portix no lleva (temporizador,
+/// uid distinto de root, inodo) va a 0. Sólo IPv4, como el fichero de Linux.
+fn proc_net_tcp() -> String {
+    use crate::net::tcp::TcpState;
+    let mut out = String::from("  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n");
+    for (i, c) in crate::net::tcp::tcp_snapshot().iter().filter(|c| !c.local_ip.is_v6()).enumerate() {
+        let st = match c.state {
+            TcpState::Established => 0x01, TcpState::SynSent => 0x02, TcpState::SynReceived => 0x03,
+            TcpState::FinWait1 => 0x04, TcpState::FinWait2 => 0x05, TcpState::TimeWait => 0x06,
+            TcpState::Closed => 0x07, TcpState::CloseWait => 0x08, TcpState::LastAck => 0x09,
+            TcpState::Listen => 0x0A, TcpState::Closing => 0x0B,
+        };
+        let hex = |ip: [u8; 4]| u32::from_le_bytes(ip);
+        out.push_str(&format!(
+            "{:4}: {:08X}:{:04X} {:08X}:{:04X} {:02X} {:08X}:{:08X} 00:00000000 {:08X}     0        0 0\n",
+            i, hex(c.local_ip.v4()), c.local_port, hex(c.remote_ip.v4()), c.remote_port, st,
+            c.in_flight, c.rx, c.retx_rto
+        ));
+    }
+    out
+}
+
+/// `/proc/net/dev` con el formato de Linux. Sólo la tarjeta activa (eth0):
+/// paquetes (del driver), bytes y errores de envío (de `nic`). Las columnas que
+/// Portix no mide (descartes, fifo, trama, colisiones…) van a 0.
+fn proc_net_dev() -> String {
+    let mut out = String::from("Inter-|   Receive                                                |  Transmit\n face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n");
+    if crate::drivers::net::nic::is_active() {
+        let (rxp, txp) = crate::drivers::net::nic::get_stats();
+        let (rxb, txb, txe) = crate::drivers::net::nic::contadores_bytes();
+        out.push_str(&format!(
+            "  eth0: {:>8} {:>7}    0    0    0     0          0         0 {:>8} {:>7} {:>4}    0    0     0       0          0\n",
+            rxb, rxp, txb, txp, txe
+        ));
+    }
+    out
 }

@@ -47,7 +47,7 @@ pub use numbers::*;
 pub use types::*;
 
 
-/// [ÉPICA 58] Núcleo del despachador nativo de llamadas al sistema.
+/// [Señales] Núcleo del despachador nativo de llamadas al sistema.
 /// La entrega de señales pendientes se realiza en el envoltorio público
 /// `syscall_dispatch` una vez conocido el resultado del syscall.
 /// [T-025 E3d] Tope de seguridad de las esperas bloqueantes (tuberías, sockets,
@@ -465,7 +465,7 @@ fn syscall_dispatch_core(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  [ÉPICA 58] Entrega de señales en el retorno de syscall
+//  [Señales] Entrega de señales en el retorno de syscall
 // ─────────────────────────────────────────────────────────────────────────────
 /// Syscalls que no regresan al contexto de usuario invocado (el frame de
 /// Ring 3 desaparece), por lo que no admiten entrega de señales en el retorno.
@@ -498,7 +498,7 @@ pub extern "C" fn syscall_dispatch(
     // [T-025 E3d] Cerrojo grande del núcleo durante toda la syscall (se suelta
     // en los puntos de espera; ver `arch::bkl`).
     let _cgn = crate::arch::bkl::Guard::tomar();
-    // [ÉPICA 59] Trazador de llamadas al sistema con marcas de tiempo TSC.
+    // [Trazador] Trazador de llamadas al sistema con marcas de tiempo TSC.
     let tsc_start = crate::system::devsuite::trace_enter();
     let res = syscall_dispatch_core(num, a1, a2, a3, a4, a5, current_rsp);
     crate::system::devsuite::trace_exit(tsc_start, num, a1, res.0 as i64, true);
@@ -527,7 +527,7 @@ pub extern "C" fn syscall_dispatch(
 
 // ── Linux ABI x86_64 Compatibility Layer (Syscall Translation) ──────────
 
-/// [ÉPICA 58] Núcleo del traductor de ABI Linux x86_64.
+/// [Señales] Núcleo del traductor de ABI Linux x86_64.
 fn linux_syscall_dispatch_core(
     num: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64,
     current_rsp: u64,
@@ -1142,14 +1142,14 @@ fn linux_syscall_match(
     }
 }
 
-/// [ÉPICA 58] Envoltorio del traductor Linux: entrega señales pendientes al
+/// [Señales] Envoltorio del traductor Linux: entrega señales pendientes al
 /// regresar a Ring 3 (equivalente al `prepare_exit_to_usermode` de Linux).
 #[no_mangle]
 pub extern "C" fn linux_syscall_dispatch(
     num: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64,
     current_rsp: u64,
 ) -> SyscallResult {
-    // [ÉPICA 59] Trazador de llamadas al sistema (ABI Linux x86_64).
+    // [Trazador] Trazador de llamadas al sistema (ABI Linux x86_64).
     anotar_syscall(num, 1);
     // [T-026] Ventana con IF=0 (ABI Linux). Se cierra al salir de la función.
     let _ventana_if0 = crate::time::pit::VentanaIf0::abrir_si_if0(num, 1, a1, a2, a3);
@@ -1411,7 +1411,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                 }
                 process::FdType::PipeWrite(pipe_id) => {
                     if count == 0 { return 0; }
-                    // [ÉPICA 58] POSIX: escritura en tubería sin lectores ->
+                    // [Señales] POSIX: escritura en tubería sin lectores ->
                     // SIGPIPE al escritor y error EPIPE.
                     if !process::pipe_has_readers(pipe_id) {
                         serial::write_str("[PIPE-SIGPIPE] escritura sin lectores pid=");
@@ -1638,7 +1638,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                     }
                 }
                 process::FdType::ProcFile(info) => {
-                    // [ÉPICA 59] Los nodos de control de la suite de desarrollo
+                    // [Trazador] Los nodos de control de la suite de desarrollo
                     // (/proc/syscalls, /proc/profiler) admiten escritura.
                     let node = crate::drivers::storage::procfs::node_name(info.file_type);
                     let mut kbuf = [0u8; 32];
@@ -3038,7 +3038,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
         Some(x) => x,
         None => return -2, // -ENOENT
     };
-    // [ÉPICA 59] Los nodos de control de la suite de desarrollo admiten
+    // [Trazador] Los nodos de control de la suite de desarrollo admiten
     // escritura (trazador y profiler); el resto de /proc es de solo lectura.
     let writable_node = matches!(
         ft,
@@ -7092,7 +7092,7 @@ fn sys_statvfs(path_ptr: usize, buf_ptr: usize) -> i32 {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  [ÉPICA 58] rt_sigreturn — restauración del contexto tras un manejador
+//  [Señales] rt_sigreturn — restauración del contexto tras un manejador
 // ─────────────────────────────────────────────────────────────────────────────
 /// Retorno desde un manejador de señales. `user_frame` es la dirección del
 /// `SigFrame` en el stack de usuario (0 = deducirla del RSP guardado).
@@ -12204,6 +12204,9 @@ fn sys_getdents64(fd: i32, buf_ptr: usize, count: usize) -> i64 {
                 }
                 process::ProcFileType::SysDirectory(1) => {
                     crate::drivers::storage::procfs::list_proc_dir("/proc/sys/portix")
+                }
+                process::ProcFileType::SysDirectory(2) => {
+                    crate::drivers::storage::procfs::list_proc_dir("/proc/net")
                 }
                 _ => return -20, // -ENOTDIR
             }

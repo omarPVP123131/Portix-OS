@@ -108,8 +108,11 @@ pub enum ProcFileType {
     SyscallTrace,
     /// [T-023] /proc/sys/portix/traza: trazas serie voluminosas.
     SerialTrace,
-    /// [T-023] 0 = /proc/sys; 1 = /proc/sys/portix.
+    /// [T-023] 0 = /proc/sys; 1 = /proc/sys/portix; 2 = /proc/net.
     SysDirectory(u8),
+    /// [2.2.0] /proc/net/tcp y /proc/net/dev con el formato de Linux.
+    NetTcp,
+    NetDev,
     AbiFreeze,
     Certification,
     CpuProfiler,

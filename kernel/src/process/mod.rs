@@ -2203,6 +2203,12 @@ pub fn esperar_mientras_detenido() -> u64 {
     }
     crate::arch::bkl::retomar(d_cgn);
     unsafe { let cur = current_raw(); if !cur.is_null() && (*cur).state == ProcessState::Ready { (*cur).state = ProcessState::Running; } }
+    // [2.2.0] Si se reanuda aquí mismo (un AP sin nadie más listo: no hubo
+    // cambio de contexto ni `preparar_cpu_para`), los watchpoints que el
+    // trazador armó desde otra CPU mientras estaba detenido sólo están en el
+    // `Process`: hay que cargarlos en los DR de esta CPU. Sin esto la sesión de
+    // `dbg --buftest` no veía ninguna parada cuando el hijo caía en un AP.
+    unsafe { let cur = current_raw(); if !cur.is_null() { crate::arch::debug_regs::apply_for(&*cur); } }
     0
 }
 

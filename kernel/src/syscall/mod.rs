@@ -518,7 +518,7 @@ pub extern "C" fn syscall_dispatch(
                 if !crate::process::current_is_stopped() { break; }
             }
             crate::arch::bkl::retomar(d_cgn);
-            unsafe { let cur = crate::process::current_raw(); if !cur.is_null() { (*cur).state = crate::process::ProcessState::Running; } }
+            unsafe { let cur = crate::process::current_raw(); if !cur.is_null() { (*cur).state = crate::process::ProcessState::Running; crate::arch::debug_regs::apply_for(&*cur); } } // [2.2.0] reanudado sin cambio de contexto: DR del trazador
         }
     }
     anotar_syscall(num, 2);
@@ -1179,7 +1179,7 @@ pub extern "C" fn linux_syscall_dispatch(
                 if !crate::process::current_is_stopped() { break; }
             }
             crate::arch::bkl::retomar(d_cgn);
-            unsafe { let cur = crate::process::current_raw(); if !cur.is_null() { (*cur).state = crate::process::ProcessState::Running; } }
+            unsafe { let cur = crate::process::current_raw(); if !cur.is_null() { (*cur).state = crate::process::ProcessState::Running; crate::arch::debug_regs::apply_for(&*cur); } } // [2.2.0] reanudado sin cambio de contexto: DR del trazador
         }
     }
     anotar_syscall(num, 2);

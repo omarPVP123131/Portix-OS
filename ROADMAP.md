@@ -27,7 +27,7 @@ El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_A
 - ✅ *(hecho, sin publicar)* `ls /dev` en la terminal integrada; devfs con nombres de Linux (`/dev/sda`, ya sin `sda0`).
 - ✅ *(hecho, sin publicar)* Lectura de FAT por bloques: `cp /boot/kernel.bin` pasa de minutos a ~1 s.
 - ✅ *(hecho, sin publicar)* Red con la tarjeta por defecto de VirtualBox (PCnet) y con virtio-net; errores de red claros; DNS del DHCP.
-- **Escritorio simple y real** ([`docs/ESCRITORIO.md`](docs/ESCRITORIO.md)): seis iconos claros, una sola terminal (bash), Monitor con datos reales, Ayuda en lugar del Asistente; lo decorativo se retira y queda apuntado.
+- ✅ *(hecho, sin publicar)* **Escritorio simple y real** ([`docs/ESCRITORIO.md`](docs/ESCRITORIO.md)): seis iconos claros, una sola terminal (bash), Monitor con datos reales (CPU, memoria, procesos y red), Ayuda en lugar del Asistente; lo decorativo se retira y queda apuntado. Probado en QEMU con clics reales; falta VirtualBox.
 - Prueba en VirtualBox de `portix.vdi`.
 - ✅ *(hecho, sin publicar)* Certificación sin frenar el desarrollo: suite rápida en cada push (~5 min de suite) y completa (3860) en tag, a mano, cada noche o con `[suite completa]` en el commit; la release sigue exigiendo la completa.
 - ✅ *(hecho, sin publicar)* Suite completa en 4 trozos paralelos (`--trozo`), cada uno con su VM y KVM; el job `certificacion` exige que su unión dé las 3860 comprobaciones distintas sin fallos (medido en local: ~5 min por trozo frente a 16 min en serie).

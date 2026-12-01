@@ -16,9 +16,9 @@ Cualquiera de estas tres acciones abre GNU bash a pantalla completa:
 
 | Acción | Dónde |
 |---|---|
-| Clic en el icono **Bash** (`$_`) | escritorio, columna derecha |
+| Clic en el icono **Terminal** (`>_`), o menú **Portix** > Terminal | escritorio, columna izquierda |
 | `Ctrl+Alt+T` | en cualquier momento con el escritorio activo |
-| Escribir `bash` (o `nano fichero`, `exec <programa>`, cualquier ELF del `PATH`) | ventana **Terminal** del escritorio |
+| Escribir `bash` (o `nano fichero`, `exec <programa>`, cualquier ELF del `PATH`) | **Consola de recuperación** (menú **Portix**) |
 
 La barra superior recuerda `Portix OS | bash | escribe 'exit' para volver al
 escritorio`. Al salir (`exit` o `Ctrl+D` en una línea vacía) el escritorio se

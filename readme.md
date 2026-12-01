@@ -98,7 +98,7 @@ con las mismas palabras.
 
 Arranca `portix.img` (o su `.vdi`/`.vmdk`) o `portix.iso` (raíz en RAM, con
 persistencia opcional en otro disco), espera al escritorio y
-pulsa el icono **Bash** (o `Ctrl+Alt+T`). Salida real de la terminal del sistema:
+pulsa el icono **Terminal** (o `Ctrl+Alt+T`). Salida real de la terminal del sistema:
 
 ```text
 root@portix:~# echo $BASH_VERSION

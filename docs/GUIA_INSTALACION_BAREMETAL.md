@@ -99,7 +99,7 @@ ISO guarda en él lo que escribas. Para un sistema persistente sin ISO, graba
 
 1. Stage 1/2 cargan el núcleo; se ve el log de arranque y luego el escritorio.
 2. En la VM de referencia el escritorio está listo en ~45 s.
-3. **Ctrl+Alt+T** o el icono **Bash** abren GNU bash 5.2 a pantalla completa;
+3. **Ctrl+Alt+T** o el icono **Terminal** abren GNU bash 5.2 a pantalla completa;
    escribe `ayuda` para la guía rápida. Detalles en
    [`BASH_Y_TERMINAL.md`](BASH_Y_TERMINAL.md).
 

@@ -1,6 +1,6 @@
 # Escritorio de Portix: simple y real
 
-**Estado:** plan aprobado el 2026-11-29 para la v2.1.1. Sustituye al escritorio de la v2.1.0.
+**Estado:** plan aprobado el 2026-11-29 para la v2.1.1 e implementado (`kernel/src/ui/window/`). Sustituye al escritorio de la v2.1.0.
 
 El usuario probó la v2.1.0 en VirtualBox y lo resumió así: «el escritorio y la terminal en general son muy confusos». La decisión fue rehacerlo **más simple y con todo real**. Lo que hoy es decorado se retira y queda apuntado aquí, para volver cuando se pueda cumplir de verdad.
 
@@ -40,9 +40,15 @@ El usuario probó la v2.1.0 en VirtualBox y lo resumió así: «el escritorio y 
 | Asistente | Jerga para desarrolladores (tickets, ABI, ENOSYS) | Lo sustituye la Ayuda; lo técnico va a `docs/` |
 | Texto de fondo | «Kernel híbrido Rust no_std · Sin certificación LTS…» | Se quita |
 | Terminal del escritorio como «Terminal POSIX (/bin/sh)» | No es un shell: es la consola del núcleo con órdenes propias | Se queda como Consola de recuperación (sección 1, regla 3) |
+| Menú del botón derecho | Repetía el menú con entradas a ventanas falsas | Nada: el botón Portix es el único menú |
+| Modo híbrido (mosaico/flotante) y escritorios virtuales 1-4 | Botones que cambiaban un indicador; las ventanas no se reorganizaban | Un gestor de mosaico de verdad y escritorios con su propia lista de ventanas |
+| Atajos F1-F12 | Abrían ventanas por número, varias de ellas falsas | Atajos configurables con nombre (p. ej. Super+T para la terminal) |
+| Teclado | Se muestra «Teclado: US» fijo: el núcleo sólo tiene la distribución estadounidense | Distribuciones de teclado (es, latam…) y poder cambiarlas desde la barra |
+| `ps`, `free` y `mem` de la consola | Tabla de procesos y cifras de memoria fijas | Nada: leen el planificador y el asignador de marcos |
 
 ## 4. Pruebas
 
 - `ui/window/verification.rs` recorre el escritorio con clics y teclas sintéticos; se reescribe para el diseño nuevo (menú, iconos y pestañas del Monitor).
 - Las comprobaciones de la suite que dependen de lo retirado se sustituyen por otras sobre lo real: el Monitor muestra el PID 1 y la tarjeta de red activa, y el reloj coincide con el RTC.
+- Hecho en la v2.1.1: `test_ui` (órdenes de la consola aparte) comprueba menú, iconos, Calculadora, pestañas del Monitor, Archivos, Editor, arrastrar, redimensionar, minimizar, cerrar y la confirmación de apagado, y compara el estado de red con la tarjeta y la tabla de procesos con el planificador. Las cinco comprobaciones del runner que hablaban de volumen, tienda, navegador y la terminal vieja se sustituyen 1 por 1, así que el total sigue en 3860. **Pendiente:** el resto de líneas de `test_ui` (épicas, «Render 3D», «Audio Duplex»…) no describen el escritorio y se revisarán aparte.
 - Prueba manual en QEMU y en VirtualBox: arrancar, abrir cada icono y comprobar que ningún texto es fijo.

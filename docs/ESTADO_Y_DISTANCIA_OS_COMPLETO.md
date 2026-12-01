@@ -77,7 +77,7 @@ pesadas, que es justo lo que estamos cazando).
 ### a) Usuario cotidiano (casa: archivos, web, ofimática) — ~15-20 %
 | Necesidad | Estado |
 |---|---|
-| Shell/terminal usable | OK bash + nano preinstalados, terminal real desde el escritorio (icono Bash / Ctrl+Alt+T), PTY, weston-terminal |
+| Shell/terminal usable | OK bash + nano preinstalados, terminal real desde el escritorio (icono Terminal / Ctrl+Alt+T), PTY, weston-terminal |
 | Gestor de archivos | X **no existe** (ni CLI `mc`/`ranger` ni GUI) |
 | Navegador web | X no existe (el trabajo más lejano: WebKit/Blink es enorme) |
 | Ofimática | X (a favor: los .deb de Debian/LibreOffice *podrían* arrancar si la compatibilidad madura) |

@@ -85,11 +85,60 @@ def restaurar() -> int:
     return 0
 
 
+# Diagnóstico: por qué cargo recompila con la caché restaurada. `restaurar`
+# guarda las huellas de cada unidad (fingerprint/*.json: rustc, target,
+# profile, rustflags, config…) y la fecha de su dep-info; `guardar` las compara
+# tras el build y dice qué campo cambió, o «fecha» si la huella es la misma.
+OBJETIVOS = ("kernel/target", "userland/target", "boot/efi/target")
+HUELLAS = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "portix-huellas.json"
+
+
+def huellas() -> dict:
+    res = {}
+    for obj in OBJETIVOS:
+        for js in (RAIZ / obj).glob("**/fingerprint/*.json"):
+            try:
+                dep = next(js.parent.glob("dep-*"), None)
+                res[str(js.relative_to(RAIZ))] = {"json": json.loads(js.read_text()),
+                                                   "dep": dep.stat().st_mtime if dep else None}
+            except (OSError, ValueError):
+                pass
+    return res
+
+
+def comparar_huellas() -> None:
+    if not HUELLAS.exists():
+        return
+    antes, ahora = json.loads(HUELLAS.read_text()), huellas()
+    nuevas = [k for k in ahora if k not in antes]
+    campos, por_fecha, ejemplo = {}, [], {}
+    for k, v in ahora.items():
+        if k not in antes:
+            continue
+        a, b = antes[k]["json"], v["json"]
+        distintos = [c for c in sorted(set(a) | set(b)) if a.get(c) != b.get(c)]
+        for c in distintos:
+            campos[c] = campos.get(c, 0) + 1
+            ejemplo.setdefault(c, f"{Path(k).parent.parent.parent.name}: {str(a.get(c))[:70]} -> {str(b.get(c))[:70]}")
+        if not distintos and antes[k]["dep"] != v["dep"]:
+            por_fecha.append(Path(k).parent.parent.parent.name)
+    print(f"::notice title=cargo (huellas)::{len(antes)} unidades restauradas, {len(nuevas)} nuevas"
+          f" (ej. {', '.join(Path(k).parent.parent.parent.name for k in nuevas[:4])}); campos cambiados: "
+          f"{campos or 'ninguno'}; recompiladas sólo por fecha: {len(por_fecha)} ({', '.join(por_fecha[:5])})")
+    for c, e in list(ejemplo.items())[:4]:
+        print(f"::notice title=cargo (huella: {c})::{e}")
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2 or argv[1] not in ("guardar", "restaurar"):
         print(__doc__)
         return 2
-    return guardar() if argv[1] == "guardar" else restaurar()
+    if argv[1] == "restaurar":
+        HUELLAS.write_text(json.dumps(huellas()))
+        return restaurar()
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        comparar_huellas()
+    return guardar()
 
 
 if __name__ == "__main__":

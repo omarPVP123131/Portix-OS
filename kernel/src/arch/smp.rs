@@ -1124,11 +1124,8 @@ pub fn init() {
         }
     }
     let en_linea = N_EN_LINEA.load(Ordering::SeqCst);
-    serial::write_str("[SMP] ");
-    serial::write_usize(en_linea);
-    serial::write_str(" de ");
-    serial::write_usize(total);
-    serial::write_str(" nucleos en linea (planificacion SMP encendida por defecto; `smp off` la apaga)\n");
+    serial::linea(format_args!("[SMP] {} de {} nucleos en linea (planificacion SMP encendida por defecto; `smp off` la apaga)\n",
+        en_linea, total));
     if en_linea <= 1 {
         declarar_un_nucleo("ningun AP de la MADT respondio al INIT-SIPI-SIPI");
     }

@@ -300,15 +300,11 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
     }
 
     if por_trozos {
-        serial::write_str("[ELF] imagen cargada por trozos desde disco: ");
-        serial::write_usize(fuente.len()); serial::write_str(" bytes");
         let (tot, libres, pico, respaldo) = crate::mem::marcos::estadisticas();
-        serial::write_str(" marcos="); serial::write_usize(libres); serial::write_str("/"); serial::write_usize(tot);
-        serial::write_str(" pico="); serial::write_usize(pico);
-        serial::write_str(" respaldo_heap="); serial::write_usize(respaldo as usize);
-        serial::write_str(" refs_pico="); serial::write_usize(crate::mem::frames::PICO_RASTREADOS.load(core::sync::atomic::Ordering::Relaxed) as usize);
-        serial::write_str(" tabla_llena="); serial::write_usize(crate::mem::frames::TABLA_LLENA.load(core::sync::atomic::Ordering::Relaxed) as usize);
-        serial::write_str("\n");
+        serial::linea(format_args!("[ELF] imagen cargada por trozos desde disco: {} bytes marcos={}/{} pico={} respaldo_heap={} refs_pico={} tabla_llena={}\n",
+            fuente.len(), libres, tot, pico, respaldo as usize,
+            crate::mem::frames::PICO_RASTREADOS.load(core::sync::atomic::Ordering::Relaxed) as usize,
+            crate::mem::frames::TABLA_LLENA.load(core::sync::atomic::Ordering::Relaxed) as usize));
     }
     Ok(())
 }
@@ -429,15 +425,9 @@ fn crear_proceso_desde_fuente(fuente: &mut FuenteElf, name: &str, cmdline: &str)
     let mut info = elf_load_raw(fuente.cabecera()).ok()?;
     let cr3 = paging::new_address_space()?;
 
-    serial::write_str("[ELF] loading ");
-    serial::write_str(name);
-    serial::write_str(if info.is_pie { " (PIE): entry=" } else { ": entry=" });
-    serial::write_hex(info.entry as usize);
-    serial::write_str(" segments=");
-    serial::write_usize(info.segment_count);
-    serial::write_str(" stack=");
-    serial::write_usize(info.stack_size / 1024);
-    serial::write_str("K\n");
+    serial::linea(format_args!("[ELF] loading {}{}0x{:016X} segments={} stack={}K\n",
+        name, if info.is_pie { " (PIE): entry=" } else { ": entry=" },
+        info.entry as usize, info.segment_count, info.stack_size / 1024));
 
     if let Err(e) = load_segments_fuente(cr3, fuente, info.load_bias) {
         serial::write_str("[ELF] segment load failed: "); serial::write_str(e); serial::write_str("\n");
@@ -480,9 +470,7 @@ pub fn cargar_interprete(cr3: u64, info: &mut ElfLoader) -> Option<u64> {
     let mut cargado = info.interp_path.is_none();
     // Comprobar si requiere intérprete dinámico (PT_INTERP: ld-linux-x86-64.so.2 o ld-portix.so)
     if let Some(ref interp) = info.interp_path {
-        serial::write_str("[ELF] PT_INTERP requested: ");
-        serial::write_str(interp);
-        serial::write_str("\n");
+        serial::linea(format_args!("[ELF] PT_INTERP requested: {}\n", interp));
 
         // Intentar leer el intérprete dinámico
         // [T-004] Sólo la ruta pedida (más /usr para raíces merged-/usr sin el
@@ -504,11 +492,8 @@ pub fn cargar_interprete(cr3: u64, info: &mut ElfLoader) -> Option<u64> {
                     initial_rip = interp_bias + (interp_info.entry - interp_info.load_bias);
                     info.auxv.base = interp_bias;
                     cargado = true;
-                    serial::write_str("[ELF] Dynamic linker mapped @ ");
-                    serial::write_hex(interp_bias as usize);
-                    serial::write_str(" entry=");
-                    serial::write_hex(initial_rip as usize);
-                    serial::write_str("\n");
+                    serial::linea(format_args!("[ELF] Dynamic linker mapped @ 0x{:016X} entry=0x{:016X}\n",
+                        interp_bias as usize, initial_rip as usize));
                 }
             }
         }

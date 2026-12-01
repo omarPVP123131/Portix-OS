@@ -394,11 +394,7 @@ impl Framebuffer {
             serial::write_byte(b'x');
             serial::write_usize(bpp as usize);
             serial::write_byte(b'\n');
-            serial::write_str("[VBE] framebuffer activo ");
-            serial::write_usize(w); serial::write_byte(b'x'); serial::write_usize(h);
-            serial::write_byte(b'x'); serial::write_usize(bpp as usize);
-            serial::write_str(" pitch_bytes="); serial::write_usize(lfb_pitch);
-            serial::write_byte(b'\n');
+            serial::linea(format_args!("[VBE] framebuffer activo {}x{}x{} pitch_bytes={}\n", w, h, bpp as usize, lfb_pitch));
             // [FRENTE B-3] Modo real publicado para Ring 3 (SYS_FB_INFO): el
             // compositor portix-wm no debe suponer 32 bpp ni pitch = ancho*4.
             FB_MODE.lock().set(lfb, w, h, bpp, lfb_pitch);

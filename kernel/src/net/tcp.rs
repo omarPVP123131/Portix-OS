@@ -630,10 +630,13 @@ pub fn handle_tcp_packet(src_ip: IpAddr, dst_ip: IpAddr, payload: &[u8]) {
                         if let Some(w) = opts.wscale { conn.ws_ok = true; conn.snd_wscale = w; ts_stat(0); }
                         if let Some((v, _)) = opts.ts { conn.ts_ok = true; conn.ts_recent = v; conn.ts_recent_set = true; ts_stat(1); }
                         if conn.ws_ok || conn.ts_ok {
-                            crate::drivers::serial::write_str("[TCP-7323] el par acepta");
-                            if conn.ws_ok { crate::drivers::serial::write_str(" escalado de ventana (factor del par 2^"); crate::drivers::serial::write_usize(conn.snd_wscale as usize); crate::drivers::serial::write_str(", local 2^1)"); }
-                            if conn.ts_ok { crate::drivers::serial::write_str(" marcas de tiempo (RTTM+PAWS)"); }
-                            crate::drivers::serial::write_str("\n");
+                            // Una sola escritura: la suite busca la línea entera (falló con KVM).
+                            let ts = if conn.ts_ok { " marcas de tiempo (RTTM+PAWS)" } else { "" };
+                            if conn.ws_ok {
+                                crate::drivers::serial::linea(format_args!("[TCP-7323] el par acepta escalado de ventana (factor del par 2^{}, local 2^1){}\n", conn.snd_wscale, ts));
+                            } else {
+                                crate::drivers::serial::linea(format_args!("[TCP-7323] el par acepta{}\n", ts));
+                            }
                         }
                         if conn.syn_retries == 0 { let r = crate::time::pit::ticks().wrapping_sub(conn.syn_sent_ticks); conn.update_rtt(r); }
 
@@ -674,9 +677,7 @@ pub fn handle_tcp_packet(src_ip: IpAddr, dst_ip: IpAddr, payload: &[u8]) {
                         if let Some((v, _)) = opts.ts {
                             if (v.wrapping_sub(conn.ts_recent) as i32) < 0 {
                                 ts_stat(3);
-                                crate::drivers::serial::write_str("[TCP-7323] PAWS: segmento con marca de tiempo antigua descartado (seq=");
-                                crate::drivers::serial::write_usize(seg_seq as usize);
-                                crate::drivers::serial::write_str(")\n");
+                                crate::drivers::serial::linea(format_args!("[TCP-7323] PAWS: segmento con marca de tiempo antigua descartado (seq={})\n", seg_seq as usize));
                                 conn.xmit(conn.seq_num, conn.ack_num, TCP_FLAG_ACK, &[], None, &[]);
                                 return;
                             }
@@ -948,11 +949,7 @@ pub fn tcp_retransmit_syn_if_due(conn_id: usize) -> bool {
     let (lip, rip, lp, rp, seq, retries) = (conn.local_ip, conn.remote_ip, conn.local_port, conn.remote_port, conn.seq_num.wrapping_sub(1), conn.syn_retries);
     drop(table); // el envio puede necesitar ARP (poll -> handle_tcp_packet -> TCP_TABLE)
     let _ = send_tcp_segment_full(lip, rip, lp, rp, seq, 0, TCP_FLAG_SYN, &[], RX_WINDOW_MAX, &syn_options(true, true, Some(0)));
-    crate::drivers::serial::write_str("[TCP] SYN retransmitido (intento ");
-    crate::drivers::serial::write_usize(retries as usize);
-    crate::drivers::serial::write_str(", RTO ");
-    crate::drivers::serial::write_usize((rto * 10) as usize);
-    crate::drivers::serial::write_str(" ms)\n");
+    crate::drivers::serial::linea(format_args!("[TCP] SYN retransmitido (intento {}, RTO {} ms)\n", retries as usize, (rto * 10) as usize));
     true
 }
 
@@ -1150,13 +1147,8 @@ pub fn tcp_close(conn_id: usize) {
         let conn = &mut table.conns[conn_id];
         { let mut g = TCP_STATS.lock(); g.0 += conn.retx_rto; g.1 += conn.retx_fast; conn.retx_rto = 0; conn.retx_fast = 0; }
         if conn.ts_ok && conn.ws_ok && conn.ts_rtt_samples > 0 {
-            crate::drivers::serial::write_str("[TCP-7323] cierre con marcas de tiempo verificadas: ");
-            crate::drivers::serial::write_usize(conn.ts_rtt_samples as usize);
-            crate::drivers::serial::write_str(" muestras RTT por TSecr, ventana del par escalada (2^");
-            crate::drivers::serial::write_usize(conn.snd_wscale as usize);
-            crate::drivers::serial::write_str(") = ");
-            crate::drivers::serial::write_usize(conn.remote_window as usize);
-            crate::drivers::serial::write_str(" bytes\n");
+            crate::drivers::serial::linea(format_args!("[TCP-7323] cierre con marcas de tiempo verificadas: {} muestras RTT por TSecr, ventana del par escalada (2^{}) = {} bytes\n",
+                conn.ts_rtt_samples as usize, conn.snd_wscale as usize, conn.remote_window as usize));
         }
         if conn.state == TcpState::Established || conn.state == TcpState::CloseWait {
             // Cierre activo (FIN-WAIT-1) o pasivo tras el FIN del par (LAST-ACK).

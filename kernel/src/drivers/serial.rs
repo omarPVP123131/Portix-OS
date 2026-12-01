@@ -411,19 +411,25 @@ pub fn write_hex(n: usize) {
 /// (T1b `[SYS] MMAP perezoso … off=`) y fallaba de vez en cuando sólo en la CI.
 /// Formatea en la pila (hasta 192 bytes, sin montículo) y escribe sin perder.
 pub fn linea(args: core::fmt::Arguments) {
-    struct Buf { b: [u8; 192], n: usize }
+    // 256 B en la pila; si la línea no cabe se corta pero conserva el salto
+    // final (si no, la siguiente traza quedaría pegada a ésta).
+    struct Buf { b: [u8; 256], n: usize, cortada: bool, salto: bool }
     impl core::fmt::Write for Buf {
         fn write_str(&mut self, s: &str) -> core::fmt::Result {
             for &c in s.as_bytes() {
-                if self.n + 2 > self.b.len() { break; }
+                if self.n + 4 > self.b.len() { self.cortada = true; break; }
                 if c == b'\n' { self.b[self.n] = b'\r'; self.n += 1; }
                 self.b[self.n] = c; self.n += 1;
+                self.salto = c == b'\n';
             }
             Ok(())
         }
     }
-    let mut buf = Buf { b: [0; 192], n: 0 };
+    let mut buf = Buf { b: [0; 256], n: 0, cortada: false, salto: false };
     let _ = core::fmt::write(&mut buf, args);
+    if buf.cortada && !buf.salto {
+        buf.b[buf.n] = b'\r'; buf.b[buf.n + 1] = b'\n'; buf.n += 2;
+    }
     write_bytes_usuario(&buf.b[..buf.n]);
 }
 

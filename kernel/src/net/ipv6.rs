@@ -781,9 +781,8 @@ pub fn dad_tick() {
         } else { None }
     };
     if let Some((ll, ms, rs)) = ll_done {
-        crate::drivers::serial::write_str("[IPV6-DAD] enlace "); crate::drivers::serial::write_str(&ll.to_string());
-        crate::drivers::serial::write_str(" verificada: sin respuesta al NS en "); crate::drivers::serial::write_usize(ms as usize);
-        crate::drivers::serial::write_str(" ms; pasa a preferida y se emite la Router Solicitation\n");
+        crate::drivers::serial::linea(format_args!("[IPV6-DAD] enlace {} verificada: sin respuesta al NS en {} ms; pasa a preferida y se emite la Router Solicitation\n",
+            ll.to_string(), ms as usize));
         if rs { let _ = send_router_solicitation(); }
     }
     // 2) DAD de la dirección global (SLAAC)
@@ -799,9 +798,8 @@ pub fn dad_tick() {
         }
     };
     if let Some((g, ms)) = done {
-        crate::drivers::serial::write_str("[IPV6-DAD] "); crate::drivers::serial::write_str(&g.to_string());
-        crate::drivers::serial::write_str(" verificada: sin respuesta al NS en "); crate::drivers::serial::write_usize(ms as usize);
-        crate::drivers::serial::write_str(" ms (sin duplicados); pasa a preferida\n");
+        crate::drivers::serial::linea(format_args!("[IPV6-DAD] {} verificada: sin respuesta al NS en {} ms (sin duplicados); pasa a preferida\n",
+            g.to_string(), ms as usize));
     }
 }
 
@@ -960,8 +958,8 @@ fn handle_icmpv6(src: &Ipv6Addr, dst: &Ipv6Addr, icmp: &[u8], src_mac: [u8; 6]) 
             let mut mac = src_mac; let mut i = 24;
             while i + 8 <= icmp.len() { let l = icmp[i + 1] as usize * 8; if l == 0 { break; } if icmp[i] == 2 && l >= 8 { mac.copy_from_slice(&icmp[i + 2..i + 8]); } i += l; }
             ndp_insert(Ipv6Addr(t), mac);
-            crate::drivers::serial::write_str("[IPV6] NDP resuelto "); crate::drivers::serial::write_str(&Ipv6Addr(t).to_string());
-            crate::drivers::serial::write_str(" -> "); super::print_mac(&mac); crate::drivers::serial::write_str("\n");
+            crate::drivers::serial::linea(format_args!("[IPV6] NDP resuelto {} -> {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}\n",
+                Ipv6Addr(t).to_string(), mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]));
         }
         ICMPV6_ROUTER_ADVERT => {
             if icmp.len() < 16 { return; }

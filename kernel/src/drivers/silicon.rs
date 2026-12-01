@@ -184,15 +184,9 @@ pub fn ejecutar_ensayo() -> ResultadoSilicio {
                 informar_solo_lectura("SATA", ahci.prueba_lectura());
             }
         }
-        serial::write_str("[SILICIO-SATA] controlador=");
-        serial::write_str(if r.sata_presente { "SI" } else { "NO" });
-        serial::write_str(" disco=");
-        serial::write_str(if r.sata_disco { "SI" } else { "NO" });
-        serial::write_str(" comandos=");
-        serial::write_u64(ahci.comandos_emitidos);
-        serial::write_str(" timeouts=");
-        serial::write_u64(ahci.timeouts);
-        serial::write_str("\n");
+        serial::linea(format_args!("[SILICIO-SATA] controlador={} disco={} comandos={} timeouts={}\n",
+            if r.sata_presente { "SI" } else { "NO" }, if r.sata_disco { "SI" } else { "NO" },
+            ahci.comandos_emitidos, ahci.timeouts));
     }
 
     // ── xHCI/USB ────────────────────────────────────────────────────────────
@@ -237,15 +231,9 @@ pub fn ejecutar_ensayo() -> ResultadoSilicio {
                 informar_solo_lectura("USB", usb.prueba_lectura());
             }
         }
-        serial::write_str("[SILICIO-USB] controlador=");
-        serial::write_str(if r.usb_presente { "SI" } else { "NO" });
-        serial::write_str(" descriptor=");
-        serial::write_str(if r.usb_descriptor { "SI" } else { "NO" });
-        serial::write_str(" almacenamiento=");
-        serial::write_str(if r.usb_mass_storage { "SI" } else { "NO" });
-        serial::write_str(" puertos_conectados=");
-        serial::write_u32(usb.connected_ports);
-        serial::write_str("\n");
+        serial::linea(format_args!("[SILICIO-USB] controlador={} descriptor={} almacenamiento={} puertos_conectados={}\n",
+            if r.usb_presente { "SI" } else { "NO" }, if r.usb_descriptor { "SI" } else { "NO" },
+            if r.usb_mass_storage { "SI" } else { "NO" }, usb.connected_ports));
     }
 
     // ── HDA ─────────────────────────────────────────────────────────────────
@@ -253,15 +241,9 @@ pub fn ejecutar_ensayo() -> ResultadoSilicio {
         let hda = crate::drivers::audio::hda::INTEL_HDA.lock();
         r.hda_presente = hda.is_hardware_present;
         r.hda_codec = hda.verbo_ok;
-        serial::write_str("[SILICIO-HDA] controlador=");
-        serial::write_str(if r.hda_presente { "SI" } else { "NO" });
-        serial::write_str(" codecs=");
-        serial::write_u32(hda.codecs_detected.count_ones());
-        serial::write_str(" identidad_por_verbos=");
-        serial::write_str(if r.hda_codec { "SI" } else { "NO" });
-        serial::write_str(" vendor=");
-        serial::write_hex(hda.codec_vendor_id as usize);
-        serial::write_str("\n");
+        serial::linea(format_args!("[SILICIO-HDA] controlador={} codecs={} identidad_por_verbos={} vendor=0x{:016X}\n",
+            if r.hda_presente { "SI" } else { "NO" }, hda.codecs_detected.count_ones(),
+            if r.hda_codec { "SI" } else { "NO" }, hda.codec_vendor_id as usize));
     }
 
     // ── Veredicto ───────────────────────────────────────────────────────────

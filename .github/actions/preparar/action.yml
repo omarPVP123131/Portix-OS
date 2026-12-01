@@ -16,15 +16,50 @@ runs:
         # build.py (las imágenes). Lo que tarde sale en la anotación de tiempos.
         nohup bash -c 't=$(date +%s); sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; echo "liberar disco: $(( $(date +%s) - t )) s"; df -h /' > "$RUNNER_TEMP/liberar.log" 2>&1 &
 
+    - name: Identidad de la imagen del runner (clave de la caché de apt)
+      id: imagen
+      shell: bash
+      run: |
+        # La lista de paquetes vive aquí: forma parte de la clave de la caché.
+        paquetes="nasm qemu-system-x86 qemu-utils xorriso mtools e2fsprogs ovmf openssl binutils gpgv zstd xz-utils python3-venv"
+        echo "PAQUETES_APT=$paquetes" >> "$GITHUB_ENV"
+        echo "id=${ImageOS:-desconocida}-${ImageVersion:-0}-$(echo "$paquetes" | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+    # [2.2.0] apt tardó 400-500 s en algunos runners (mirror lento). Con los
+    # .deb y las listas en la caché, la instalación no toca la red; la clave
+    # cambia con la imagen del runner y con la lista de paquetes.
+    - name: Caché de apt
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache-apt
+        key: apt-v1-${{ steps.imagen.outputs.id }}
+
     - name: Dependencias del sistema
       shell: bash
       run: |
         # Un mirror de Ubuntu a medio sincronizar tumbó un run (exit 100 de
         # apt-get el 30-11-2026): reintentos de apt y tres vueltas completas.
-        paquetes="nasm qemu-system-x86 qemu-utils xorriso mtools e2fsprogs ovmf openssl binutils gpgv zstd xz-utils python3-venv"
+        paquetes="$PAQUETES_APT"
+        cache="$HOME/.cache-apt"
+        mkdir -p "$cache/archives/partial" "$cache/lists"
+        opciones="-o Acquire::Retries=3 -o Dir::Cache::Archives=$cache/archives -o APT::Keep-Downloaded-Packages=true -o APT::Sandbox::User=root"
+        instalar() { sudo DEBIAN_FRONTEND=noninteractive apt-get $opciones install -y -qq --no-install-recommends $paquetes; }
+        guardar() {
+          # Listas y .deb a la caché (sin los cerrojos ni lo descargado a medias).
+          sudo rm -rf "$cache/lists" && sudo cp -a /var/lib/apt/lists "$cache/lists"
+          sudo rm -rf "$cache/lists/lock" "$cache/lists/partial" "$cache/archives/lock"
+          sudo chown -R "$(id -u):$(id -g)" "$cache"
+          echo "::notice title=apt::$(ls "$cache/archives"/*.deb 2>/dev/null | wc -l) paquetes y $(du -sh "$cache" | cut -f1) en la caché ($1)"
+        }
+        # Con la caché llena: listas guardadas y todos los .deb a mano, sin red.
+        if [ -n "$(ls "$cache/lists" 2>/dev/null)" ]; then
+          sudo cp -r "$cache/lists/." /var/lib/apt/lists/   # como root: dueño root
+          if instalar; then guardar "desde la caché"; exit 0; fi
+          echo "::warning title=apt::la caché no bastó; se actualizan las listas"
+        fi
         for intento in 1 2 3; do
-          if sudo apt-get -o Acquire::Retries=3 update -qq &&
-             sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends $paquetes; then
+          if sudo apt-get $opciones update -qq && instalar; then
+            guardar "descargados"
             exit 0
           fi
           echo "::warning title=apt::intento $intento fallido; reintentando en 20 s"

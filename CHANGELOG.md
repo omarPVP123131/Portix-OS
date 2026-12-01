@@ -49,6 +49,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 - *Inventario de la ABI con referencia fija.* `docs/ABI_SYSCALLS.md` se generaba con el `unistd_64.h` del anfitrión: en ubuntu-26.04 (cabeceras más nuevas, 385 llamadas en lugar de 375) el documento salía distinto y `check_repo` fallaba en la CI. La referencia es ahora el `unistd_64.h` de Linux 6.12 (Debian 13, la base que ejecuta Portix), versionado en `scripts/referencia/`.
 - *`check_repo.py` en la CI*, en un job propio que no espera al build (~10 s: pruebas de los scripts, auditoría de `test_posix`, sellos de versión, enlaces, CHANGELOG); la release también lo exige. Hasta ahora sólo se pasaba a mano. Si falla, el motivo sale como anotación del run.
 - *Tiempos de la preparación* como anotación (apt, `build.py` y total) para medir lo que ahorra la caché.
+- *Caché de apt.* Algunos runners tardan 400-500 s en `apt` por un mirror lento (en el run 46722229955, la preparación del trozo ring3 duró ~9 min frente a ~4 en los demás). Los `.deb` y las listas de paquetes se guardan entre runs, con la imagen del runner y la lista de paquetes en la clave: con la caché llena, la instalación no toca la red; si no basta, se actualizan las listas como antes. Probado en local: segunda instalación en 2,4 s y sin red.
 
 ## [v2.1.1] - 2026-12-01 (red en VirtualBox, escritorio simple y real, Portix no toca discos ajenos)
 

@@ -121,8 +121,9 @@ Reglas que se aplican a todo:
 
 ## 5. CI
 
-- [ ] Caché de los paquetes de apt: un runner tardó 414 s en `apt` (lo normal
-  ~15 s) y alargó el run a 10,7 min.
+- [x] Caché de los paquetes de apt: un runner tardó 414 s en `apt` (lo normal
+  ~15 s) y alargó el run a 10,7 min; el run 46722229955 tardó ~9 min en
+  preparar `ring3`. Ahora los `.deb` y las listas van en la caché.
 - [ ] Acciones en Node.js 20 obsoleto (`actions/cache`, `checkout`,
   `upload-artifact`, `download-artifact` v4): subir de versión.
 

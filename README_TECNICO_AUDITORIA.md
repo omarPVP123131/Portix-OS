@@ -1,5 +1,10 @@
 # Portix OS — README Técnico Completo y Auditoría Honesta
 
+> **Actualización 2026-12-01 (v2.1.1).** Versión vigente **2.1.1**: red en
+> VirtualBox (PCnet) y KVM (virtio-net), escritorio simple y real (lo decorativo
+> se retiró: `docs/ESCRITORIO.md`), Portix ya no escribe en discos ajenos, disco
+> IDE por DMA y certificación 3860/3860 en la CI con KVM (`CHANGELOG.md`).
+
 > **Actualización 2026-11-28 (v2.1.0).** Versión vigente **2.1.0**: cuatro
 > imágenes (`portix.img` BIOS+UEFI, `portix.iso` híbrida con persistencia e
 > `install`, `.vdi`, `.vmdk`), `dmesg`, `kernel.elf` con símbolos, arranque real
@@ -34,8 +39,8 @@ con núcleo *freestanding* en **Rust `no_std`** (sin crates externas en
 (Rust), y un espacio de usuario en **Ring 3** también en Rust.
 
 - **Versión del producto y del núcleo** (al 2026-11-16): `1.0.0`. **Vigente:
-  `2.1.0` «Chronos»** (`kernel/src/version.rs`, tags `v1.0.0`
-  (`d32c4a1`), `v2.0.0` y `v2.1.0` (con imágenes en la release); ver
+  `2.1.1`** (`kernel/src/version.rs`, tags `v1.0.0`
+  (`d32c4a1`), `v2.0.0`, `v2.1.0` y `v2.1.1` (con imágenes en la release); ver
   `docs/VERSIONADO.md`).
 - **Autor:** Omar Palomares Velasco. **Licencia:** GPL-3.0.
 - **Madurez: experimental.** No es una distribución Linux, **no es un sistema

@@ -2,9 +2,9 @@
 
 ## Estado actual
 
-**Versión del árbol: 2.1.0 «Chronos» (2026-11-28) · madurez: experimental · plataforma principal: x86_64.**
+**Versión del árbol: 2.1.1 (2026-12-01) · madurez: experimental · plataforma principal: x86_64.**
 
-v2.0.0 cerró el Hito 2 (ecosistema gráfico Linux: sonda 8/8 y recertificación 3860/3860). La línea 2.0.x añadió GNU bash y nano preinstalados con terminal real en el escritorio. v2.1.0 corrige fallos reales del userland y de la ABI (`cat` binario, stdin en `head`/`tail`/`wc`, `cp` y `od`, `df` y `mountinfo`, `chmod` de GNU, fechas de ficheros, xattr), unifica las imágenes en cuatro (`portix.img` BIOS+UEFI, `portix.iso` híbrida con raíz en RAM, `portix.vdi` y `portix.vmdk`), añade persistencia opcional e instalación desde la ISO, `dmesg`/`depuracion` y kernel con símbolos, y una CI que arranca las imágenes en QEMU y publica atestaciones de procedencia (Sigstore).
+v2.0.0 cerró el Hito 2 (ecosistema gráfico Linux: sonda 8/8 y recertificación 3860/3860). La línea 2.0.x añadió GNU bash y nano preinstalados con terminal real en el escritorio. v2.1.0 corrige fallos reales del userland y de la ABI (`cat` binario, stdin en `head`/`tail`/`wc`, `cp` y `od`, `df` y `mountinfo`, `chmod` de GNU, fechas de ficheros, xattr), unifica las imágenes en cuatro (`portix.img` BIOS+UEFI, `portix.iso` híbrida con raíz en RAM, `portix.vdi` y `portix.vmdk`), añade persistencia opcional e instalación desde la ISO, `dmesg`/`depuracion` y kernel con símbolos, y una CI que arranca las imágenes en QEMU y publica atestaciones de procedencia (Sigstore). v2.1.1 añade red en VirtualBox (PCnet) y KVM (virtio-net), un escritorio simple en el que todo lo que se ve es real, deja de escribir en discos ajenos, acelera el disco y el ext2 con KVM y certifica en la CI con KVM (3860/3860 en cuatro trozos paralelos).
 
 Portix contiene un núcleo Rust `no_std`, arranque BIOS/UEFI, memoria y procesos Ring 3, sistemas de archivos, red, SMP y compatibilidad parcial con binarios Linux. La validación publicada se centra en QEMU. La lista de capacidades y sus límites se mantiene en [`readme.md`](readme.md) y [`docs/TICKETS.md`](docs/TICKETS.md).
 
@@ -20,19 +20,20 @@ El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_A
 
 ## Etapas
 
-### v2.1.1 — Seguridad y pendientes
+### v2.1.1 — Seguridad y pendientes (publicada el 2026-12-01)
 
-- ✅ *(hecho, sin publicar)* Portix no escribe en discos ajenos: el autotest de NVMe, AHCI y USB sólo escribe (y restaura) en los discos de prueba firmados, y el registro A/B sólo en discos con la distribución de Portix, fuera de la ext2.
-- ✅ *(hecho, sin publicar)* `setfsuid`/`setfsgid` con la semántica de Linux (la versión nativa cambiaba el uid real: cualquier proceso se hacía root) y traducidos para Linux (122/123); `chmod`/`chown` comprueban la propiedad con el fsuid.
-- ✅ *(hecho, sin publicar)* `ls /dev` en la terminal integrada; devfs con nombres de Linux (`/dev/sda`, ya sin `sda0`).
-- ✅ *(hecho, sin publicar)* Lectura de FAT por bloques: `cp /boot/kernel.bin` pasa de minutos a ~1 s.
-- ✅ *(hecho, sin publicar)* Red con la tarjeta por defecto de VirtualBox (PCnet) y con virtio-net; errores de red claros; DNS del DHCP.
-- ✅ *(hecho, sin publicar)* **Escritorio simple y real** ([`docs/ESCRITORIO.md`](docs/ESCRITORIO.md)): seis iconos claros, una sola terminal (bash), Monitor con datos reales (CPU, memoria, procesos y red), Ayuda en lugar del Asistente; lo decorativo se retira y queda apuntado. Probado en QEMU con clics reales; falta VirtualBox.
-- Prueba en VirtualBox de `portix.vdi`.
-- ✅ *(hecho, sin publicar)* Certificación sin frenar el desarrollo: suite rápida en cada push (~5 min de suite) y completa (3860) en tag, a mano, cada noche o con `[suite completa]` en el commit; la release sigue exigiendo la completa.
-- ✅ *(hecho, sin publicar)* Suite completa en 4 trozos paralelos (`--trozo`), cada uno con su VM y KVM; el job `certificacion` exige que su unión dé las 3860 comprobaciones distintas sin fallos (medido en local: ~5 min por trozo frente a 16 min en serie).
-- ✅ *(hecho, sin publicar)* La raíz ext2 es de root (antes, del usuario que construía la imagen: en local la cuenta `user` era dueña de `/etc/passwd` y `/bin`); `/tmp` y `/var/tmp` 1777, `/root` 0700.
-- **Fallos que sólo salen con KVM** (65 en la completa del 30-11). Resueltos en local, pendientes de confirmar con KVM: la orden `cpu` (ya pasa en la CI), RFC 7323 (pasa) y los SIGILL de los glibc estáticos (T-005, C++, T-015/T-028), por AVX sin habilitar y sin estado FPU por proceso. El #GP del arranque real era STAR[31:0] (resuelto). La salida corrupta con KVM (T-004c, T010, T-022) venía de que `write` a stdout/tty no tomaba el cerrojo de la serie: con dos CPU reales se intercalaba byte a byte con las trazas de la otra CPU (resuelto). Bloquean la certificación de la 2.1.1.
+- ✅ Portix no escribe en discos ajenos: el autotest de NVMe, AHCI y USB sólo escribe (y restaura) en los discos de prueba firmados, y el registro A/B sólo en discos con la distribución de Portix, fuera de la ext2.
+- ✅ `setfsuid`/`setfsgid` con la semántica de Linux (la versión nativa cambiaba el uid real: cualquier proceso se hacía root) y traducidos para Linux (122/123); `chmod`/`chown` comprueban la propiedad con el fsuid.
+- ✅ `ls /dev` en la terminal integrada; devfs con nombres de Linux (`/dev/sda`, ya sin `sda0`).
+- ✅ Lectura de FAT por bloques: `cp /boot/kernel.bin` pasa de minutos a ~1 s.
+- ✅ Red con la tarjeta por defecto de VirtualBox (PCnet) y con virtio-net; errores de red claros; DNS del DHCP.
+- ✅ **Escritorio simple y real** ([`docs/ESCRITORIO.md`](docs/ESCRITORIO.md)): seis iconos claros, una sola terminal (bash), Monitor con datos reales (CPU, memoria, procesos y red), Ayuda en lugar del Asistente; lo decorativo se retira y queda apuntado. Probado en QEMU con clics reales.
+- Prueba en VirtualBox de `portix.vdi`: la hace el usuario con las imágenes de la release (la red con PCnet ya se probó en QEMU con la misma tarjeta).
+- ✅ Certificación sin frenar el desarrollo: suite rápida en cada push (~5 min de suite) y completa (3860) en tag, a mano, cada noche o con `[suite completa]` en el commit; la release sigue exigiendo la completa.
+- ✅ Suite completa en 4 trozos paralelos (`--trozo`), cada uno con su VM y KVM; el job `certificacion` exige que su unión dé las 3860 comprobaciones distintas sin fallos (medido en local: ~5 min por trozo frente a 16 min en serie).
+- ✅ La raíz ext2 es de root (antes, del usuario que construía la imagen: en local la cuenta `user` era dueña de `/etc/passwd` y `/bin`); `/tmp` y `/var/tmp` 1777, `/root` 0700.
+- ✅ **Fallos que sólo salen con KVM** (65 en la completa del 30-11), todos resueltos y confirmados en la CI: AVX sin habilitar y sin estado FPU por proceso (SIGILL de los glibc estáticos), STAR[31:0] (#GP al arrancar con Intel), la salida de los programas intercalada con las trazas de la otra CPU y las trazas en varios trozos que se perdían.
+- ✅ Repetir el tag de una versión actualiza sus imágenes sin subir el número; el tag tiene que coincidir con la versión del código (`scripts/subir_version.py`). `/proc/cpuinfo` con los datos reales del CPUID.
 
 ### v2.2.0 — Dos ABI, un solo sistema
 
@@ -70,7 +71,7 @@ El diseño completo, con reglas, riesgos y pruebas, está en [`docs/MODELO_DOS_A
 
 ## Mantenimiento continuo
 
-- **Reproducibilidad:** la CI construye y arranca todas las imágenes en cada push (hecho en 2.1.0); falta ejecutar `scripts/check_repo.py` en la CI, suites QEMU periódicas sobre imágenes identificadas por SHA-256 y comprobar la reproducibilidad bit a bit entre la CI y una máquina local (lograda en local, T-010).
+- **Reproducibilidad:** la CI construye y arranca todas las imágenes en cada push (hecho en 2.1.0) y certifica con KVM (2.1.1); falta ejecutar `scripts/check_repo.py` completo en la CI (hoy sólo los sellos de versión), suites QEMU periódicas sobre imágenes identificadas por SHA-256 y comprobar la reproducibilidad bit a bit entre la CI y una máquina local (lograda en local, T-010).
 - **Documentación:** `docs/ABI_SYSCALLS.md` generado desde el código; separar implementado, experimental y planeado; no usar el historial como prueba del estado actual; no publicar comparativas de rendimiento sin metodología y mediciones equivalentes.
 - **Núcleo y pruebas:** acotar las regiones `unsafe` documentando sus invariantes; ningún cambio de arquitectura grande sin una regresión automatizada asociada.
 - **T-032:** resolver la diferencia de SHA entre builds v3, verificar la ruta de instalación con stage2 de 6656 sectores y ampliar la captura natural sin GDB. Resultado actual pequeño e inconcluso (29/30 base y 30/30 v3 en arranques no trazados; lotes posteriores 10/10); no integrar hasta aclarar procedencia; mantener aparte la inyección host-GDB y T-046.

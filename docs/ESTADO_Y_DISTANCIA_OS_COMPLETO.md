@@ -1,9 +1,12 @@
-# Portix OS — Estado y distancia a un OS completo (actualizado 2026-11-28)
+# Portix OS — Estado y distancia a un OS completo (actualizado 2026-12-01)
 
-Versión **2.1.0 «Chronos»** (rama `master`, tag `v2.1.0`). Hito 2 cerrado: sonda
-del ecosistema GUI **8/8** y recertificación **3860/3860/0**. El análisis original
-es del 2026-11-23 (rama `hito2-ecosistema-reintegracion`, HEAD `b3fdbef`); las
-filas que han cambiado desde entonces se marcan con la fecha.
+Versión **2.1.1** (rama `master`, tag `v2.1.1`). Certificación **3860/3860, 0
+fallos** con KVM en la CI (dos CPU reales). El análisis original es del
+2026-11-23; las filas que han cambiado desde entonces llevan la fecha.
+
+**Regla de este documento:** sólo cuenta lo que se puede usar y comprobar. Lo
+que el código o la suite «afirmaban» sin hacerlo de verdad está en la sección 2
+bis («Lo que todavía es falso»), no en las cifras.
 
 ---
 
@@ -11,14 +14,16 @@ filas que han cambiado desde entonces se marcan con la fecha.
 
 ### Núcleo (certificado)
 - Kernel propio en Rust (x86_64): procesos (fork/exec/señales), VM con COW, demand
-  paging y swap, ext2, red completa (TCP/UDP/IPv6 con SLAAC real, sockets, RA/DAD),
-  PTY/stty, epoll/timerfd, DRM/KMS (`/dev/dri/card0` + `portix-vbe`).
-- Suite de certificación: 3860/3860/0 en dos runs seguidos. Estabilidad de base: alta.
-- **Defectos abiertos conocidos** (todos con repro): `posix_spawn: Bad address`,
-  intermitencia ATA/PID 1, `set_window_geometry`/`wl_shm_pool.resize` sin
-  implementar, keymap US fija, MAP_FIXED memfd EINVAL. **Cerrados antes de
-  v2.0.0:** la familia del exit-deadlock tras COW
-  (`docs/DEFECTO_EXIT_DEADLOCK_COW.md`) y `sin_acuse: 3` del shootdown de TLB.
+  paging, ext2 (lectura por tramos y escritura por lotes desde 2.1.1), red
+  (TCP/UDP/IPv6 con SLAAC, sockets) con e1000, PCnet y virtio-net (2.1.1), PTY,
+  epoll/timerfd, SMP con dos núcleos reales bajo KVM, XSAVE/AVX y estado FPU por
+  proceso (2.1.1), disco IDE por DMA (2.1.1).
+- Suite de certificación: 3860/3860/0, ahora en la CI con KVM en cuatro trozos
+  paralelos (~10 min por run).
+- **Defectos abiertos conocidos** (todos con repro): `posix_spawn: Bad address`
+  intermitente, timeout ATA intermitente con TCG en local (`[MODO DEGRADADO]`;
+  no se ha visto con KVM), `set_window_geometry`/`wl_shm_pool.resize` sin
+  implementar, keymap US fija, MAP_FIXED memfd EINVAL.
 
 ### Compatibilidad Linux (la joya estratégica)
 - **Corre .debs reales de Debian trixie**: glibc (ld-linux + libc.so.6) ejecuta
@@ -30,118 +35,133 @@ filas que han cambiado desde entonces se marcan con la fecha.
   el escritorio abre una terminal xterm real (`docs/BASH_Y_TERMINAL.md`); desde
   ella `pkg deb-add tcc libc6-dev` deja un compilador C funcionando.
 
-### Escritorio gráfico (Hito 2 — cerrado en v2.0.0)
+### Escritorio (2026-12-01: simple y real)
 
-Escritorio CHRONOS del sistema (screendump real del framebuffer durante la
-demostración en vivo; el núcleo dibuja el escritorio y `portix-wm` compone
-encima las ventanas de los clientes):
+El escritorio del núcleo se rehízo en la 2.1.1 ([`ESCRITORIO.md`](ESCRITORIO.md)):
+barra superior con el botón Portix, la hora del RTC, el estado de red real y el
+teclado; barra inferior con las ventanas; seis iconos (**Terminal** = GNU bash a
+pantalla completa, **Archivos**, **Editor**, **Calculadora**, **Monitor** con
+CPU, memoria, procesos y red reales, y **Ayuda**). Lo decorativo se retiró.
 
-![Escritorio de Portix OS](evidencias/demo/demo-escritorio.png)
-- `portix-wm`: **compositor Wayland real** (xdg-shell, wl_shm memfd+SCM_RIGHTS,
-  wl_seat XKB→PTY/puntero, clipboard bidireccional, viewporter, 4 ventanas,
-  resize/cierre). Clientes verificados: weston-simple-shm, weston-terminal,
+### Ecosistema gráfico Linux (Hito 2, v2.0.0)
+- `portix-wm`: compositor Wayland (xdg-shell, wl_shm memfd+SCM_RIGHTS,
+  wl_seat, portapapeles, viewporter, redimensionar y cerrar). Clientes
+  verificados en la sonda: weston-simple-shm, weston-terminal,
   gtk4-widget-factory.
-- Toolkits que compilan **dentro del invitado** y arrancan en portix-wm:
-  - GTK4 + Cairo (C, make) → `portix-gtk4-studio`, `portix-wl-studio`
-  - **Qt6 Widgets con CMake+Ninja+AUTOMOC** → `portix-qt6-studio` (link OK)
-  - SDL2 con Meson → `portix-sdl2-studio`
-  - EGL/GLES2 (Mesa llvmpipe) → `portix-egl-studio`
-- 60+ herramientas propias en `userland/bin` (dbg, strace, top, ssh/sshd, wasm,
-  doom, wp-demo, winclient, Portix-Store…).
+- Toolkits que compilan **dentro del invitado** y arrancan en portix-wm: GTK4 +
+  Cairo, Qt6 Widgets (CMake+Ninja+AUTOMOC), SDL2 (Meson), EGL/GLES2 (Mesa
+  llvmpipe). Sonda `sonda_ecosistema_gui_linux.py` 8/8, capturas en
+  `docs/evidencias/ecosistema-gui-linux/`.
 
 ### Infraestructura
-- Sonda de certificación Fase C (`scripts/sonda_ecosistema_gui_linux.py`) con
-  arnés de windows sincronizado: **8/8 fases en verde** (2026-11-28), capturas
-  en `docs/evidencias/ecosistema-gui-linux/`.
-- Suite completa de extremo a extremo certificada: **3860/3860, 0 fallos**
-  (dos ciclos en v1.0.0 y recertificación en v2.0.0; registros en Drive).
-- **2026-11-28:** CI (`.github/workflows/build.yml`) que construye todas las
-  imágenes y el código fuente y los adjunta a las releases.
-- Imágenes con SHA-256: `portix.img`, `eco_sdk.img` (SDK precargado, `--reuse`),
-  `eco_work.img` (SDK + kernel actual). Politica de imagenes y versionado en
-  `docs/VERSIONADO.md`.
+- CI (`.github/workflows/build.yml`): en cada push construye las cuatro
+  imágenes, las arranca en QEMU (img e ISO, BIOS y UEFI), prueba la red con las
+  tres tarjetas y pasa la suite rápida; con un tag, a mano, cada noche o con
+  `[suite completa]`, la completa en cuatro trozos con KVM. Repetir el tag de una
+  versión actualiza sus imágenes ([`VERSIONADO.md`](VERSIONADO.md)).
+- Atestación de procedencia (Sigstore) en cada fichero publicado.
 
 ---
 
 ## 2. Qué tan lejos estamos — análisis por perfil
 
 ### Criterio global
-En franqueza: esto ya **no es un experimento** — es un OS que arranca, tiene red,
-sistema de ficheros, multitarea, shell, tienda de paquetes y un compositor Wayland
-que corre toolkits reales. Pero **todavía no es un OS para usar a diario**.
-Estimación global honesta: **~35 % de un OS de escritorio completo y usable**,
-**~60 % de un OS de servidor/desarrollo CLI**, y el núcleo por sí solo está al
-**~80 %** de lo que un POSIX básico exige (pero con defectos que bloquean cargas
-pesadas, que es justo lo que estamos cazando).
+Portix arranca, tiene red, sistema de ficheros, multitarea, GNU bash, paquetes
+de Debian y un compositor Wayland que corre toolkits reales. **No es todavía un
+sistema para uso diario.** Estimación honesta (2026-12-01):
 
-### a) Usuario cotidiano (casa: archivos, web, ofimática) — ~15-20 %
+| Perfil | Distancia | Lo que más falta |
+|---|---|---|
+| Desarrollador de sistemas (CLI) | **~50-60 %** | git, vim y gdb probados; hardware real; rendimiento medido |
+| Usuario común (archivos, web, ofimática) | **~15 %** | navegador, ofimática, audio, instalador gráfico |
+| Escritorio tipo GNOME/KDE | **~5-10 %** | DRM/KMS y GPU reales, logind, D-Bus, PipeWire, libinput, XWayland |
+| Juegos de Windows (Wine/Proton) | **~5 %** | Wine, Vulkan, audio, entrada de mandos |
+
+### a) Usuario cotidiano — ~15 %
 | Necesidad | Estado |
 |---|---|
-| Shell/terminal usable | OK bash + nano preinstalados, terminal real desde el escritorio (icono Terminal / Ctrl+Alt+T), PTY, weston-terminal |
-| Gestor de archivos | X **no existe** (ni CLI `mc`/`ranger` ni GUI) |
-| Navegador web | X no existe (el trabajo más lejano: WebKit/Blink es enorme) |
-| Ofimática | X (a favor: los .deb de Debian/LibreOffice *podrían* arrancar si la compatibilidad madura) |
-| Reproductor/visor imágenes | X parcial (hay demos gráficas; falta un visor real) |
-| Audio/impresión/WiFi/USB | X sin pila de audio visible, sin CUPS, sin gestión WiFi GUI |
-| Tienda de apps | Medio Portix-Store CLI existe; sin GUI ni catálogo real |
-| Instalador/configuración del sistema | Medio (2026-11-28, v2.1.0): `portix.img` y `portix.iso` arrancan en BIOS y UEFI; la ISO tiene persistencia opcional e `install N` (orden de texto, probada en QEMU con IDE); sin instalador gráfico |
+| Shell/terminal usable | OK GNU bash + nano preinstalados; icono Terminal o Ctrl+Alt+T |
+| Gestor de archivos | Básico (2026-12-01): ventana **Archivos** (navegar, abrir texto en el Editor, ejecutar programas); sin copiar/mover/borrar con el ratón |
+| Navegador web | X no existe (`portix-browser` es una demo; ver 2 bis) |
+| Ofimática | X |
+| Visor de imágenes, reproductor | X |
+| Audio, impresión, WiFi, USB | X sin pila de audio comprobada, sin CUPS; WiFi y Bluetooth son demos (2 bis) |
+| Paquetes | Medio: `pkg deb-add` instala `.deb` de Debian verificando la firma; sin interfaz gráfica |
+| Instalador | Medio: `install N` desde la ISO (texto, probado en QEMU con IDE) |
 
-**Lo que falta aquí es sobre todo APLICACIÓN, no kernel.** El atajo realista es la
-capa de compatibilidad Debian: en vez de escribir un gestor de archivos, portar uno
-GTK4 ligero (p. ej. pcmanfm-gtk3 o un FM mínimo en GTK4) y un visor de imágenes.
-El navegador sigue siendo el muro: meses de trabajo en solitario, o portar Netsurf/
-Dillo (viabilidad media), o asumirlo como fase tardía.
-
-### b) Desarrollador (compilar, depurar, versionar) — ~55-65 %
+### b) Desarrollador — ~50-60 %
 | Necesidad | Estado |
 |---|---|
-| Toolchain C/C++ completo in-guest | OK gcc-14/g++-14, make, cmake, meson, ninja, pkg-config |
-| Compilar Qt6/GTK4/SDL2 apps dentro del OS | OK **probado esta semana** (MEDICION 2/3a) |
-| Editor | OK nano 8.4 preinstalado (2026-11-28); vim vía `pkg deb-add`, no probado |
-| git | X (debería instalarse como .deb; pendiente de probar) |
-| Depurador | Medio `dbg` propio + gdb vía .deb probable |
-| Python | Medio CPython corre; ecosistema pip sin verificar |
-| Terminal multiplexada, ssh | OK ssh/sshd propios |
+| Toolchain C/C++ dentro del sistema | OK gcc-14/g++-14, make, cmake, meson, ninja, pkg-config (`.deb`) |
+| Compilar apps Qt6/GTK4/SDL2 dentro | OK (sonda del Hito 2) |
+| Editor | OK nano; vim vía `.deb` sin probar |
+| git | X sin probar (el `git` de `userland/bin` es propio y mínimo) |
+| Depurador | Medio: `dbg` propio; gdb vía `.deb` sin probar |
+| Python, Java, Rust | OK en la suite (CPython, OpenJDK, rustc de Alpine) |
+| ssh | Medio: `ssh`/`sshd` propios, sin auditar |
 
-**Este es hoy el perfil más fuerte y el que mejor justifica el proyecto**: un dev
-de sistemas ya puede trabajar en el OS, y con git+editor resueltos (ambos vía
-compatibilidad .deb) el perfil queda prácticamente cerrado.
-
-### c) Escritorio gráfico avanzado — ~30-40 %
+### c) Escritorio gráfico avanzado — ~5-10 %
 | Necesidad | Estado |
 |---|---|
-| Compositor Wayland con ventanas reales | OK portix-wm (xdg-shell, seat, clipboard, resize) |
-| GTK4/Qt6/SDL2 corriendo | OK sonda 8/8: multiventana, EGL 120 fps, GSK_RENDERER=gl (v2.0.0) |
-| Shell de escritorio (barra, menús, escritorio, notificaciones) | X **no existe** (roadmap 300: "shell GNOME-style") |
-| Aceleración GPU | X llvmpipe software; sin Vulkan/dmabuf/PRIME (roadmap 1501-1800) |
-| Multi-monitor, escalado HiDPI, HDR | X (roadmap: HDR10+multimonitor) |
-| XWayland (apps X11) | X planificado |
-| Decoraciones/tema/polish | Medio básicos (cierre/resize); sin theming |
-
-**El compositor es real pero es un "plano" sin muebles**: falta el shell (barra de
-tareas, lanzador, bandeja, switcher), que es trabajo de UI puro, y la aceleración
-gráfica, que es trabajo de driver/pipeline (Vulkan) y es lo más largo del roadmap.
+| Compositor Wayland | OK portix-wm (cliente a cliente, en software) |
+| Shell de escritorio | Básico (2026-12-01): barras, menú, iconos y ventanas del núcleo; sin notificaciones ni bandeja |
+| Aceleración GPU | X llvmpipe en software; sin DRM/KMS real, Vulkan ni dmabuf |
+| Multi-monitor, HiDPI | X |
+| XWayland | X |
 
 ---
 
-## 3. Camino más corto a "OS que un usuario podría usar" (orden recomendado)
+## 2 bis. Lo que todavía es falso
 
-1. ~~**Cerrar los defectos del kernel** (exit-deadlock, TLB)~~ — hecho antes de
-   v2.0.0; queda `posix_spawn`.
-2. ~~**Fase C steps 3-8** de la sonda~~ — hecho: 8/8 en v2.0.0.
-3. **Gestor de archivos + git** (portados como .debs/GTK4): cierra el perfil
-   dev. El editor (nano) y la terminal ya vienen en la imagen desde 2.0.x.
-4. **Shell de escritorio** (barra+menú+launcher+bandeja sobre portix-wm): el salto
-   de "compositor" a "escritorio".
-5. **Terminal + configuración (red/fecha/tema) + Portix-Store GUI**: sistema usable
-   para tareas básicas.
-6. **Visor de imágenes, reproductor, bloc de notas** (apps GTK4 pequeñas).
-7. **Navegador** (Netsurf/Dillo primero; WebKit solo si hay presupuesto de meses).
-8. **Aceleración GPU (Vulkan/dmabuf) y multi-monitor** (roadmap 300 fases 1501-1800).
+Inventario honesto (2026-12-01). Cada fila es algo que se presenta como si
+funcionara y no lo hace; es la lista de partida de la etapa «quitar lo falso».
 
-Con 1-5 completados (todo factible con lo que ya existe como base), el sistema
-merece ya el nombre de "OS de escritorio funcional para uso ligero". Con 6-7,
-"OS cotidiano creíble". El 8 es el diferenciador de gama alta.
+| Qué | Qué hace en realidad |
+|---|---|
+| `/bin/doom` | Demo de *raycasting* propia, no el DOOM original: `--benchmark` dibuja 5 fotogramas e imprime «35 FPS», `--net` sólo imprime «Modo red UDP activado». Comprobado por la suite (TEST 3111-3176, 3717-3719). |
+| `/dev/fb0` | `write` sólo registra los bytes en el log; no dibuja nada. Sin `mmap` ni `FBIOGET_*`. |
+| `portix-browser`, `portix-wifi`, `portix-bluetooth`, `portix-synth`, `portix-trace`, `wasm`, `portix-pkg-p2p`, `portix-wl` | Programas de 80 a 420 líneas que imprimen su identidad y pantallas de demostración (un «runtime WebAssembly» o un «compositor Hyprland + GNOME 47» sin ninguna llamada al sistema); la suite comprueba la identidad (`-v`), no la función. |
+| `test_ui` y las cadenas `[EPIC-xx]` | Líneas que la suite busca literalmente y que el núcleo imprime sin comprobar nada (épicas del roadmap de 4000 fases). |
+| Cientos de `[TEST N] … verified` de `test_posix` | Parte son `println!` incondicionales; algunos ya se marcaron `PENDIENTE` (CICLO 47). Hay que auditar el resto. |
+| `ab_update` | Declara una «v2.5.0-titan» que no existe. |
+
+Quitar esto **cambia el total certificado** (hoy 3860): cada comprobación falsa
+que se retira baja el número, y el número nuevo pasa a ser el que exige la
+release.
+
+### ¿DOOM de verdad? (2026-12-01)
+
+Hoy **no** corre DOOM: lo que hay es la demo de la tabla anterior. Lo que
+faltaría para el DOOM original (doomgeneric o Chocolate Doom con el WAD libre
+de Freedoom):
+
+1. **`/dev/fb0` real** (la pieza más grande): `mmap` del framebuffer e `ioctl`
+   `FBIOGET_VSCREENINFO`/`FBIOGET_FSCREENINFO`, o un backend de doomgeneric que
+   dibuje con la ABI nativa.
+2. **Teclado en crudo** para un programa de Linux (la tty ya funciona para bash
+   y nano; falta comprobar el modo sin eco con pulsar/soltar).
+3. **Reloj y esperas** (`clock_gettime`, `nanosleep`): ya existen.
+4. **Compilarlo**: el gcc de Debian ya compila dentro de Portix.
+5. **Sonido**: opcional; sin pila de audio comprobada, primero sin sonido.
+
+Estimación: **unos días de trabajo** para DOOM jugable sin sonido, casi todo en
+el punto 1, que además sirve a cualquier programa de Linux que dibuje en
+`/dev/fb0`. Chocolate Doom por Wayland (SDL2) podría ir antes si la ruta SDL2 de
+la sonda aguanta un juego a 35 fps, pero no se ha probado.
+
+---
+
+## 3. Camino recomendado (2026-12-01)
+
+1. **Quitar lo falso** (sección 2 bis) y fijar el nuevo total certificado.
+2. **Estabilizar y medir el núcleo:** línea base de rendimiento y consumo frente
+   a Debian y Alpine, y después optimizar con números (ver `ROADMAP.md`).
+3. **Cerrar el perfil desarrollador:** git, vim y gdb de Debian probados;
+   hardware real.
+4. **Framebuffer real y DOOM** como primera función nueva: prueba gráfica,
+   de entrada y de temporización con un programa conocido.
+5. Después: navegador ligero (Netsurf/Dillo), audio y, en la 3.x, DRM/KMS y
+   Vulkan.
 
 ---
 
@@ -156,6 +176,5 @@ merece ya el nombre de "OS de escritorio funcional para uso ligero". Con 6-7,
 
 ## 5. Siguiente paso inmediato
 
-Recertificar la suite 3860 sobre la imagen 2.0.x con bash/nano y la terminal
-del escritorio; después, scrollback y distribución de teclado en la terminal,
-git y un gestor de archivos vía `.deb`, y el roadmap Wayland híbrido.
+Probar `portix.vdi` de la release v2.1.1 en VirtualBox y empezar la etapa
+«quitar lo falso» con el alcance que apruebe el usuario.

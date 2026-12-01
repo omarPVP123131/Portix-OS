@@ -1,6 +1,6 @@
 # Guía de portabilidad ARM64 (AArch64) — documento de investigación
 
-> **Estado en Portix OS 2.1.0: NO SOPORTADO.** Portix sólo arranca en x86_64.
+> **Estado en Portix OS 2.1.1: NO SOPORTADO.** Portix sólo arranca en x86_64.
 > Revisado el 2026-11-28: `scripts/build_aarch64.py` genera **artefactos de
 > marcador** (una cabecera de imagen ARM64 de 64 bytes seguida de relleno y
 > una cadena de firma), no un núcleo ARM64 que arranque, y
@@ -148,6 +148,6 @@ python3 scripts/arm64_runner.py
 
 <div align="center">
 
-**Portix OS 2.1.0** — ARM64 en investigación, no soportado.
+**Portix OS 2.1.1** — ARM64 en investigación, no soportado.
 
 </div>

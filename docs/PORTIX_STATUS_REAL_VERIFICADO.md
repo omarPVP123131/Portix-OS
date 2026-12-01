@@ -1,7 +1,7 @@
 # Estado, verificación y límites de Portix OS
 
-**Actualizado:** 2026-11-28
-**Versión del árbol:** 2.1.0 «Chronos»
+**Actualizado:** 2026-12-01
+**Versión del árbol:** 2.1.1
 **Madurez:** experimental
 **Plataforma principal:** x86_64
 
@@ -18,6 +18,11 @@
 > coreutils/`grep`/doble clic/`df`/mapa UEFI y `dmesg`. Verificado arrancando
 > las imágenes reales en QEMU (BIOS y UEFI, `scripts/ci_arranque.py`, también
 > en la CI) y usándolas como un usuario; suite completa 3860/3860, 0 fallos (2026-11-28, QEMU TCG).
+>
+> v2.1.1 (2026-12-01): red con PCnet y virtio-net, escritorio simple y real,
+> sin escrituras en discos ajenos, disco IDE por DMA. Suite completa 3860/3860,
+> 0 fallos, **con KVM** en la CI (cuatro trozos paralelos, dos CPU reales).
+> Aún sin probar por el proyecto en VirtualBox ni en hardware físico.
 
 Este documento define cómo debe interpretarse el estado del proyecto. No sustituye los resultados de una ejecución ni convierte una funcionalidad presente en el código en una garantía de soporte.
 

@@ -1,6 +1,6 @@
 # Portix OS
 
-![Versión](https://img.shields.io/badge/versión-v2.1.0-blue)
+![Versión](https://img.shields.io/badge/versión-v2.1.1-blue)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-green)
 ![Estado](https://img.shields.io/badge/estado-experimental-orange)
 ![Arquitectura](https://img.shields.io/badge/arquitectura-x86__64-lightgrey)
@@ -9,8 +9,8 @@
 > BIOS/UEFI y una capa de compatibilidad con la ABI de Linux que ejecuta
 > binarios sin modificar: GNU bash, nano, compiladores, Qt6, GTK4, SDL2, Java.
 
-**Autor:** Omar Palomares Velasco — **Versión actual:** v2.1.0 «Chronos» (experimental),
-publicada el 2026-11-28.
+**Autor:** Omar Palomares Velasco — **Versión actual:** v2.1.1 (experimental),
+publicada el 2026-12-01.
 
 ---
 
@@ -34,6 +34,25 @@ por pruebas automatizadas reproducibles; lo que no está certificado se dice
 con las mismas palabras.
 
 ---
+
+## Novedades de v2.1.1
+
+- **Escritorio simple y real.** Seis iconos con nombre claro (Terminal,
+  Archivos, Editor, Calculadora, Monitor y Ayuda); todo lo que se ve sale del
+  sistema en ese momento: el Monitor lee el planificador, los marcos de memoria
+  y la tarjeta de red. Lo decorativo (navegador, tienda, «Vulkan 3D», la demo
+  «DOOM»…) se retiró y está apuntado en [`docs/ESCRITORIO.md`](docs/ESCRITORIO.md).
+  La terminal es GNU bash.
+- **Red en VirtualBox y KVM:** drivers PCnet (la tarjeta por defecto de
+  VirtualBox) y virtio-net, DNS del DHCP y mensajes claros cuando no hay red.
+- **Seguridad:** el autotest de discos y el registro A/B ya no escriben en
+  discos que no son de Portix; `setfsuid` ya no permite hacerse root.
+- **Más rápido con KVM y VirtualBox:** disco IDE por DMA, ext2 leído por tramos
+  y escrito por lotes, consola que duerme en reposo, AVX y estado FPU por
+  proceso.
+- **Certificación en la CI con KVM** (3860/3860 en cuatro trozos paralelos) y
+  suite rápida en cada push. Repetir el tag de una versión actualiza sus
+  imágenes sin subir el número ([`docs/VERSIONADO.md`](docs/VERSIONADO.md)).
 
 ## Novedades de v2.1.0
 
@@ -207,6 +226,7 @@ python3 scripts/check_repo.py           # pruebas de anfitrión, auditoría y en
 | v1.0.0 (`d32c4a1`) | Suite completa 3860/3860, 0 fallos, dos ciclos seguidos |
 | v2.0.0 (cierre del Hito 2) | Sonda del ecosistema GUI 8/8 + recertificación 3860/3860, 0 fallos |
 | v2.1.0 | Suite completa 3860/3860, 0 fallos (2026-11-28) + arranque real en QEMU (img/ISO × BIOS/UEFI), persistencia e `install` probados a mano |
+| v2.1.1 | Suite completa 3860/3860, 0 fallos, en la CI con KVM (2026-12-01) + arranque real en QEMU (img/ISO × BIOS/UEFI) y red con e1000, PCnet y virtio-net |
 
 Los registros completos de las suites (cientos de MB) no se versionan; la
 política está en [`docs/VERSIONADO.md`](docs/VERSIONADO.md).
@@ -215,8 +235,9 @@ política está en [`docs/VERSIONADO.md`](docs/VERSIONADO.md).
 
 ## Hoja de ruta
 
-1. **v2.1.x:** probar las imágenes de 2.1.0 en VirtualBox y hardware real; pulir la terminal del escritorio (scrollback, distribución de
-   teclado) y ampliar el sistema base sin romper la suite.
+1. **Siguiente (propuesta):** quitar lo falso que queda y estabilizar el núcleo (más rápido,
+   menos consumo) con una línea base medida frente a Debian y Alpine; probar
+   las imágenes en VirtualBox y hardware real. Detalle en [`ROADMAP.md`](ROADMAP.md).
 2. **Wayland híbrido:** intercalado por trazas y puertas de verificación en
    [`docs/ROADMAP_WAYLAND_HYBRID_300.md`](docs/ROADMAP_WAYLAND_HYBRID_300.md)
    y [`docs/PLAN_WAYLAND_HIBRIDO_ARRANQUE.md`](docs/PLAN_WAYLAND_HIBRIDO_ARRANQUE.md).

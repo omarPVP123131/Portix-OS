@@ -1,6 +1,6 @@
-# Arranque en hardware real (bare-metal) — Portix OS 2.1.0
+# Arranque en hardware real (bare-metal) — Portix OS 2.1.1
 
-> **Versión:** Portix OS 2.1.0 «Chronos» · **Arquitectura:** x86_64 únicamente
+> **Versión:** Portix OS 2.1.1 · **Arquitectura:** x86_64 únicamente
 > **Revisada:** 2026-11-28 contra `scripts/build.py`, `scripts/flash_usb.py` y
 > `kernel/src/drivers/`.
 >
@@ -127,7 +127,7 @@ no.
 | El firmware no ve el USB | Imagen UEFI en modo BIOS o al revés; Secure Boot activo. |
 | Pantalla negra tras el cargador | Sin modo VESA/GOP compatible. Prueba la otra ruta de firmware. |
 | Teclado o ratón muertos | Sin emulación PS/2 del firmware; el driver xHCI sólo se ha probado en QEMU. |
-| Sin red | El único driver de red cableada es Intel e1000, probado sólo en QEMU. |
+| Sin red | Drivers de red cableada: Intel e1000, AMD PCnet y virtio-net, probados sólo en QEMU. El arranque dice qué tarjetas ve (`[NET-SIN-TARJETA]`). |
 | No hay bash (MODO DEGRADADO) | Con la ISO: poca RAM para cargar la raíz (la terminal da el motivo). Con disco: mira `[EXT2]` en `dmesg -g ext2` o en el log serie. |
 
 **Consola serie:** el núcleo escribe su log en **COM1 a 38400 8N1**. Con un

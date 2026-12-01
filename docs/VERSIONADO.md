@@ -5,23 +5,31 @@ dos marcas históricas y la línea `2.x` (`2.0.x` mantenimiento, `2.x.0` hitos).
 
 ## Versión vigente
 
-**2.1.0 «Chronos»** (2026-11-28): imágenes unificadas, ISO con persistencia
-e instalador, depuración y firma por atestación. Ver `CHANGELOG.md`. La versión vive en un único
-sitio por lado y el resto la toma de ahí:
+**2.1.1** (2026-12-01): red en VirtualBox (PCnet y virtio-net), escritorio
+simple y real, Portix no escribe en discos ajenos, certificación en la CI con
+KVM. Ver `CHANGELOG.md`. La versión vive en un único sitio por lado:
 
 | Fuente | Constante |
 |---|---|
-| `kernel/src/version.rs` | `PORTIX_VERSION = "2.1.0"`, `PORTIX_VERSION_MAJOR = 2`, `PORTIX_VERSION_MINOR = 1` (banner, `uname`, `/etc/os-release`, escritorio) |
-| `userland/crates/portix-rt/src/version.rs` | `PORTIX_VERSION = "2.1.0"` (herramientas de usuario: `pkg`, `httpd`, `gcc`, `make`…) |
+| `kernel/src/version.rs` | `PORTIX_VERSION = "2.1.1"`, `PORTIX_VERSION_MAJOR/MINOR/PATCH` (banner, `uname`, `/etc/os-release`, escritorio). Es la referencia. |
+| `userland/crates/portix-rt/src/version.rs` | `PORTIX_VERSION = "2.1.1"` (herramientas de usuario: `pkg`, `httpd`, `gcc`, `make`…) |
 
-La suite comprueba que coinciden (`uname`, `run uname`, `cat /etc/os-release`,
-`test_ui` y el TEST 2651 de `test_posix`).
+Muchos programas imprimen además su versión (`httpd --version`, `pkg`,
+`uname`…). **No se cambian a mano:** `python3 scripts/subir_version.py X.Y.Z`
+sustituye todos los sellos del código (núcleo, userland, `Cargo.toml` y
+`Cargo.lock`, `build.py`) y respeta las menciones históricas («[2.1.0]»,
+«desde 2.1.0»); `--simular` enseña qué cambiaría y `--comprobar` falla si queda
+algún sello de una versión anterior (lo ejecutan la CI y `check_repo.py`).
+`headless_runner.py` lee la versión de `version.rs`. La suite comprueba que
+todo coincide (`uname`, `run uname`, `cat /etc/os-release`, `test_ui` y el
+TEST 2651 de `test_posix`).
 
 ## Esquema
 
 | Tag | Commit | Contenido |
 |---|---|---|
 | `v1.0.0` | `d32c4a1` | Estado **certificado** de referencia: triaje + saneamiento + T-006 + Shell real + entorno. MASTER-PASS 3860/3860/0 ×2 (logs `cert_full_2/3` en Drive). |
+| `v2.1.1` | 2026-12-01 | Red con PCnet (VirtualBox) y virtio-net, DNS del DHCP; escritorio simple y real (seis iconos, Monitor con datos reales, bash como terminal); el autotest de discos y el registro A/B ya no escriben en discos ajenos; `setfsuid` seguro; disco IDE por DMA, ext2 por tramos y por lotes; CI con suite rápida y completa en 4 trozos con KVM; `/proc/cpuinfo` real; repetir el tag actualiza las imágenes. Certificación 3860 con KVM. |
 | `v2.1.0` | 2026-11-28 | Cuatro imágenes (`portix.img` BIOS+UEFI, `portix.iso` híbrida con persistencia e `install`, `.vdi`, `.vmdk`) + `kernel.elf` con símbolos; arreglos de `cat`, `grep`, `head`/`wc` con stdin, `cp`/`od`, doble clic, `df`, mapa de memoria UEFI; `dmesg`; arranque real en QEMU en la CI; atestación Sigstore. Re-certificación 3860. |
 | `v2.0.0` | ver abajo (2026-11-28) | Sonda `sonda_ecosistema_gui_linux.py` con pasos 0-8 certificados (SDKs, compilación base, ecosistema Qt6/SDL2/EGL, Qt6 Studio en portix-wm, multiventana+portapapeles, SDL2 Wayland, EGL 120 fps, `GSK_RENDERER=gl`) + re-certificación 3860 limpia + familia de deadlocks cerrada. |
 
@@ -35,11 +43,14 @@ siguiente salto mayor. El trabajo posterior al tag se acumula en la sección
 
 ## Cómo se publica una release
 
-1. Actualizar ambas constantes de versión y las aserciones de la suite que la
-   citan; mover las entradas de `[Sin publicar]` a una sección con versión y
-   fecha en `CHANGELOG.md`.
-2. `python3 scripts/check_repo.py` en verde.
-3. `git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z`.
+1. `python3 scripts/subir_version.py X.Y.Z` (y compilar: actualiza los
+   `Cargo.lock`); mover las entradas de `[Sin publicar]` a una sección con
+   versión y fecha en `CHANGELOG.md`; poner al día `ROADMAP.md`, `readme.md` y
+   esta página.
+2. `python3 scripts/check_repo.py` en verde, y una suite completa en la CI sobre
+   ese commit (`[suite completa]` en el mensaje) para no gastar el tag.
+3. `git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z`. El primer paso de la
+   CI exige que el tag sea la versión de `kernel/src/version.rs`.
 4. El workflow `.github/workflows/build.yml` construye en GitHub las imágenes
    de `scripts/build.py`, **las arranca en QEMU** (`scripts/ci_arranque.py`:
    img y la ISO, BIOS y UEFI; si no llegan a PID 1 con la raíz montada, no hay
@@ -56,9 +67,36 @@ siguiente salto mayor. El trabajo posterior al tag se acumula en la sección
 | `portix-os-X.Y.Z-src.tar.gz`, `.zip` | `git archive` del commit construido |
 | `SHA256SUMS`, `LEEME-ARTEFACTOS.md` | sumas e instrucciones |
 
-Para adjuntar imágenes a una release ya existente (backfill), lanzar el
-workflow a mano («Run workflow») sobre la rama deseada y rellenar `tag`. Las
-imágenes se construyen desde esa rama, no desde el commit del tag.
+### Actualizar una versión
+
+Para corregir una versión ya publicada **sin subir el número** (un arreglo que
+no merece una 2.1.2, unas imágenes que salieron mal), se repite el tag:
+
+```bash
+git tag -f v2.1.1 <commit>            # normalmente, el master con el arreglo
+git push -f origin refs/tags/v2.1.1
+```
+
+La CI hace lo mismo que la primera vez (construir, arrancar en QEMU, suite
+completa y certificación 3860) y, como la release ya existe:
+
+- sustituye cada fichero por el nuevo (`gh release upload --clobber`);
+- **borra** los ficheros de la release que este run ya no genera, para que
+  nunca convivan imágenes de dos commits;
+- sube el `SHA256SUMS` nuevo y una atestación nueva para cada fichero;
+- deja las notas de la release y sustituye la sección «Imágenes» por otra con
+  el commit, la fecha y el run, y el aviso «Imágenes **actualizadas** sin
+  cambiar el número de versión».
+
+Si la certificación falla, la release se queda como estaba. Si el tag se mueve
+otra vez mientras el run trabaja, ese run no publica y lo hace el del commit
+nuevo. El código del commit tiene que seguir diciendo esa versión (un master que
+ya es 2.2.0 no se puede etiquetar como v2.1.1). Cuando el cambio altera lo que
+el usuario ve o la ABI, es una versión nueva, no una actualización.
+
+Lo mismo se consigue sin mover el tag con «Run workflow» sobre una rama y el
+campo `tag` relleno: las imágenes se construyen desde esa rama y se adjuntan a
+la release de ese tag con las mismas reglas.
 
 Cada push a `master` y cada pull request dejan los mismos ficheros como
 artefactos del workflow durante 14 días.

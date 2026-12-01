@@ -9,13 +9,16 @@ runs:
     - name: Liberar disco (las imágenes crudas ocupan ~2 GB cada una)
       shell: bash
       run: |
-        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+        echo "PREPARAR_T0=$(date +%s)" >> "$GITHUB_ENV"
         df -h /
+        # [2.2.0] En segundo plano: borrar ~10 GB de ficheros pequeños puede
+        # costar más de un minuto por job y el espacio sólo hace falta al final de
+        # build.py (las imágenes). Lo que tarde sale en la anotación de tiempos.
+        nohup bash -c 't=$(date +%s); sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; echo "liberar disco: $(( $(date +%s) - t )) s"; df -h /' > "$RUNNER_TEMP/liberar.log" 2>&1 &
 
     - name: Dependencias del sistema
       shell: bash
       run: |
-        echo "PREPARAR_T0=$(date +%s)" >> "$GITHUB_ENV"
         # Un mirror de Ubuntu a medio sincronizar tumbó un run (exit 100 de
         # apt-get el 30-11-2026): reintentos de apt y tres vueltas completas.
         paquetes="nasm qemu-system-x86 qemu-utils xorriso mtools e2fsprogs ovmf openssl binutils gpgv zstd xz-utils python3-venv"
@@ -77,9 +80,10 @@ runs:
       run: |
         t=$(date +%s)
         python3 scripts/ci_cache_fuentes.py restaurar
-        python3 scripts/build.py --no-run
+        python3 scripts/build.py --no-run 2>&1 | tee "$RUNNER_TEMP/build.out"
         python3 scripts/ci_cache_fuentes.py guardar
-        echo "::notice title=preparar (tiempos)::apt ${PREPARAR_APT} s · build.py $(( $(date +%s) - t )) s · total hasta aquí $(( $(date +%s) - PREPARAR_T0 )) s"
+        compilados=$(grep -ac '^ *Compiling .* v[0-9]' "$RUNNER_TEMP/build.out" || true)
+        echo "::notice title=preparar (tiempos)::apt ${PREPARAR_APT} s · rust, python y cachés $(( t - PREPARAR_T0 - PREPARAR_APT )) s · build.py $(( $(date +%s) - t )) s (${compilados} crates compilados) · total $(( $(date +%s) - PREPARAR_T0 )) s · $(grep -o 'liberar disco: [0-9]* s' "$RUNNER_TEMP/liberar.log" || echo 'liberar disco: aún en curso')"
 
     - name: KVM para QEMU (si el runner lo ofrece)
       shell: bash

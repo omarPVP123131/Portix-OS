@@ -86,11 +86,55 @@ class FallbackKernel(unittest.TestCase):
             raise RuntimeError("cargo simulado")
         self.run.side_effect = interrumpe_cargo
         with mock.patch.object(build, "TARGET_JSON_PATH", target), \
+             mock.patch.object(build, "enlazar_si_cambia_lo_que_cargo_no_ve"), \
              mock.patch.object(build, "step"), \
              mock.patch.object(build, "preparar_hello_kernel", side_effect=lambda: eventos.append("fallback")):
             with self.assertRaisesRegex(RuntimeError, "cargo simulado"):
                 build.build_kernel()
         self.assertEqual(eventos, ["fallback", "cargo"])
+
+
+class FechasDeLoGenerado(unittest.TestCase):
+    """[2.2.0] Lo generado no invalida el núcleo; isr.o/linker.ld sí lo reenlazan."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="portix-fechas-test-")
+        self.addCleanup(self.tmp.cleanup)
+        d = Path(self.tmp.name)
+        (d / "src").mkdir()
+        self.main = d / "src" / "main.rs"
+        self.elf = d / "kernel"
+        self.isr = d / "isr.o"
+        for f in (self.main, self.elf, self.isr, d / "linker.ld", d / "t.json"):
+            f.write_text("x")
+            os.utime(f, (1_000_000_000, 1_000_000_000))
+        os.utime(self.elf, (1_500_000_000, 1_500_000_000))
+        self.stack = ExitStack()
+        self.addCleanup(self.stack.close)
+        for nombre, valor in (("KERNEL_DIR", d), ("ISROBJ", self.isr), ("TARGET_JSON_PATH", d / "t.json")):
+            self.stack.enter_context(mock.patch.object(build, nombre, valor))
+        self.stack.enter_context(mock.patch.object(build, "log"))
+
+    def test_fecha_de_la_fuente(self):
+        fuente = Path(self.tmp.name) / "fuente.asm"
+        fuente.write_text("y")
+        os.utime(fuente, (946_684_800, 946_684_800))
+        build.fecha_de_la_fuente(self.isr, fuente)
+        self.assertEqual(self.isr.stat().st_mtime, 946_684_800)
+
+    def test_sin_cambios_no_toca_main(self):
+        build.enlazar_si_cambia_lo_que_cargo_no_ve(self.elf)
+        self.assertEqual(self.main.stat().st_mtime, 1_000_000_000)
+
+    def test_isr_mas_nuevo_reenlaza(self):
+        os.utime(self.isr, (1_600_000_000, 1_600_000_000))
+        build.enlazar_si_cambia_lo_que_cargo_no_ve(self.elf)
+        self.assertGreater(self.main.stat().st_mtime, 1_600_000_000)
+
+    def test_sin_nucleo_enlazado_no_hace_nada(self):
+        self.elf.unlink()
+        build.enlazar_si_cambia_lo_que_cargo_no_ve(self.elf)
+        self.assertEqual(self.main.stat().st_mtime, 1_000_000_000)
 
 
 if __name__ == "__main__":

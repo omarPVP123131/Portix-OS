@@ -1111,6 +1111,32 @@ def clean():
 # Compilación
 # ─────────────────────────────────────────────────────────────────────────────
 
+def fecha_de_la_fuente(generado, *fuentes):
+    """[2.2.0] El fichero generado toma la fecha de su fuente más reciente.
+
+    cargo decide por fechas: `smp_trampolin.bin` (include_bytes! de smp.rs)
+    reensamblado con fecha de ahora recompilaba el núcleo entero en cada build,
+    y en la CI siempre (build/ empieza vacío). Con la fecha de la fuente, sólo
+    un cambio real en el .asm lo invalida (ver scripts/ci_cache_fuentes.py)."""
+    t = max(Path(f).stat().st_mtime for f in fuentes)
+    os.utime(generado, (t, t))
+
+
+def enlazar_si_cambia_lo_que_cargo_no_ve(elf):
+    """[2.2.0] isr.o y linker.ld entran al enlace por `link-arg`/`-T`, que cargo
+    no vigila: si alguno es más nuevo que el núcleo enlazado, se marca main.rs
+    para que cargo lo vuelva a compilar y enlazar. (Antes lo tapaba que el
+    núcleo se recompilaba siempre.)"""
+    if not elf.exists():
+        return
+    hecho = elf.stat().st_mtime
+    for f in (ISROBJ, KERNEL_DIR/"linker.ld", TARGET_JSON_PATH):
+        if Path(f).exists() and Path(f).stat().st_mtime > hecho:
+            log(f"  {Path(f).name} cambió: se vuelve a enlazar el núcleo")
+            os.utime(KERNEL_DIR/"src"/"main.rs")
+            return
+
+
 def assemble_boot():
     step("ENSAMBLANDO BOOT + ISR")
     run(["nasm","-f","bin", BOOT_DIR/"boot.asm","-o",BOOTBIN])
@@ -1118,9 +1144,11 @@ def assemble_boot():
     if sz != 512: log(f"[ERROR] boot.bin={sz}B (esperado 512)"); sys.exit(1)
     log("[OK]    boot.bin — 512 bytes")
     run(["nasm","-f","elf64", KERNEL_DIR/"src"/"arch"/"isr.asm","-o",ISROBJ])
+    fecha_de_la_fuente(ISROBJ, KERNEL_DIR/"src"/"arch"/"isr.asm")
     log(f"[OK]    isr.o — {ISROBJ.stat().st_size} bytes")
     # T-025: trampolín de arranque de los AP (binario plano, lo embebe smp.rs)
     run(["nasm","-f","bin", KERNEL_DIR/"src"/"arch"/"smp_trampolin.asm","-o",TRAMPOLINBIN])
+    fecha_de_la_fuente(TRAMPOLINBIN, KERNEL_DIR/"src"/"arch"/"smp_trampolin.asm")
     tsz = TRAMPOLINBIN.stat().st_size
     if tsz != 4096: log(f"[ERROR] smp_trampolin.bin={tsz}B (esperado 4096)"); sys.exit(1)
     log(f"[OK]    smp_trampolin.bin — {tsz} bytes")
@@ -1149,6 +1177,8 @@ def preparar_hello_kernel():
             raise RuntimeError("El generador del fallback del kernel no produjo una cabecera ELF mínima")
         if not HELLO_KERNEL_ELF.is_file() or HELLO_KERNEL_ELF.read_bytes() != contenido:
             os.replace(temporal, HELLO_KERNEL_ELF)
+            # Sólo depende de mkhello.py: en la CI (build/ vacío) no invalida el núcleo.
+            fecha_de_la_fuente(HELLO_KERNEL_ELF, ROOT / "scripts" / "mkhello.py")
             log(f"[OK]    fallback del kernel actualizado — {len(contenido)} bytes")
         else:
             log(f"[OK]    fallback del kernel sin cambios — {len(contenido)} bytes")
@@ -1170,6 +1200,7 @@ def build_kernel():
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(
         encoded_flags + extra_flags + ["-C", f"link-arg={ISROBJ}"]
     )
+    enlazar_si_cambia_lo_que_cargo_no_ve(KERNEL_DIR/"target"/TARGET_JSON_NAME/"release"/"kernel")
     run(["cargo","+nightly","build","--release",
          "-Z","build-std=core,alloc","-Z","json-target-spec",
          "--target",str(TARGET_JSON_PATH)], cwd=str(KERNEL_DIR), env=env)

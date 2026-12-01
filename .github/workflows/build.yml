@@ -146,10 +146,10 @@ jobs:
       - name: Suite rápida (cada push y PR; no certifica)
         if: env.COMPLETA != 'true'
         timeout-minutes: 45
-        # La rápida va con TCG: es como se certificó la 2.1.0 y no depende de
-        # los fallos que aún tiene Portix con KVM (SMP); la completa usa KVM.
-        env:
-          PORTIX_ACCEL: tcg
+        # [2.2.0] Con KVM, como la completa. Iba con TCG por los fallos que sólo
+        # salían con KVM (SMP), resueltos desde la 2.1.1 (3860/3860 con KVM);
+        # con TCG la rápida tardaba 4,7 min y el run de cada push, 8,5 (más que
+        # la completa). PORTIX_ACCEL=tcg la devuelve a TCG si hiciera falta.
         run: scripts/ci_suite.sh rapida 40m --rapida
 
       - name: Serie del núcleo (si la suite falla)

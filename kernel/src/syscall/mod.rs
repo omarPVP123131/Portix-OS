@@ -4627,6 +4627,8 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
             proc.sig_restorers[i] = 0;
         }
     }
+    // [2.2.0] POSIX: execve borra los temporizadores de timer_create.
+    process::temporizadores::borrar_todos(proc);
 
     // Update process struct
     candidato.cr3 = 0; // transfer ownership immediately before publication
@@ -12819,118 +12821,162 @@ fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
     total
 }
 
-// ── POSIX Timers Table (Syscalls 241-245) ───────────────────────────────────
+// ── Temporizadores POSIX (syscalls 241-245) ─────────────────────────────────
+// [2.2.0, limpieza 2c] Reales y por proceso: ver `process::temporizadores`.
+// Antes una tabla global de 16 compartida por todos, sin disparar nunca.
 
-#[derive(Copy, Clone)]
-struct PosixTimer {
-    clockid: i32,
-    interval: ITimerSpec,
-    in_use: bool,
+/// Temporizador `id` del proceso actual, si existe y está en uso.
+fn temporizador_actual(id: i32) -> Option<&'static mut process::types::TemporizadorPosix> {
+    if id < 0 || id as usize >= process::types::MAX_TEMPORIZADORES { return None; }
+    // Por proceso (POSIX): todos los hilos del grupo ven los del líder.
+    let p = process::proceso_memoria()?;
+    let t = &mut p.temporizadores[id as usize];
+    if t.en_uso { Some(t) } else { None }
 }
 
-static POSIX_TIMERS: Spinlock<[PosixTimer; 16]> = Spinlock::new([
-    PosixTimer {
-        clockid: 0,
-        interval: ITimerSpec {
-            it_interval: Timespec { tv_sec: 0, tv_nsec: 0 },
-            it_value: Timespec { tv_sec: 0, tv_nsec: 0 },
-        },
-        in_use: false,
-    }; 16
-]);
+/// Valor actual (lo que falta y el periodo) en formato `itimerspec`.
+fn itimerspec_de(t: &process::types::TemporizadorPosix) -> ITimerSpec {
+    let ahora = crate::time::pit::ticks();
+    let falta = if t.vence == 0 { 0 } else { t.vence.saturating_sub(ahora).max(1) };
+    let ts = |k: u64| Timespec { tv_sec: (k / 100) as i64, tv_nsec: ((k % 100) * 10_000_000) as i64 };
+    ITimerSpec { it_interval: ts(t.intervalo), it_value: ts(falta) }
+}
 
 fn sys_timer_create(clockid: i32, sevp_ptr: usize, timerid_ptr: usize) -> i32 {
-    if clockid != 0 && clockid != 1 {
+    use process::temporizadores::{SIGEV_NONE, SIGEV_SIGNAL, SIGEV_THREAD_ID};
+    // CLOCK_REALTIME, CLOCK_MONOTONIC y CLOCK_BOOTTIME (aquí, igual que MONOTONIC).
+    if clockid != 0 && clockid != 1 && clockid != 7 {
         return -22; // -EINVAL
     }
     if timerid_ptr == 0 || !verify_user_buffer(timerid_ptr, 4) {
         return -14; // -EFAULT
     }
-    if sevp_ptr != 0 && !verify_user_buffer(sevp_ptr, 32) {
-        return -14;
-    }
-    let mut table = POSIX_TIMERS.lock();
-    for (i, t) in table.iter_mut().enumerate() {
-        if !t.in_use {
-            t.in_use = true;
-            t.clockid = clockid;
-            let id = i as i32;
-            let _ = paging::copy_to_user(timerid_ptr, &id.to_ne_bytes());
-            return 0;
+    // Se guardan en el líder del grupo de hilos: son por proceso, no por hilo,
+    // y la señal por defecto va al proceso (tgid).
+    let p = match process::proceso_memoria() { Some(p) => p, None => return -3 };
+    let pid = p.pid;
+    // struct sigevent: sigev_value (+0), sigev_signo (+8), sigev_notify (+12), _tid (+16).
+    let (mut senal, mut notify, mut valor, mut destino) = (14u8, SIGEV_SIGNAL, 0u64, pid);
+    let mut valor_es_id = true;
+    if sevp_ptr != 0 {
+        if !verify_user_buffer(sevp_ptr, 20) { return -14; }
+        let mut ev = [0u8; 20];
+        if paging::copy_from_user(&mut ev, sevp_ptr, 20).is_err() { return -14; }
+        valor = u64::from_ne_bytes(ev[0..8].try_into().unwrap_or([0; 8]));
+        valor_es_id = false;
+        let signo = i32::from_ne_bytes(ev[8..12].try_into().unwrap_or([0; 4]));
+        let modo = i32::from_ne_bytes(ev[12..16].try_into().unwrap_or([0; 4]));
+        let tid = i32::from_ne_bytes(ev[16..20].try_into().unwrap_or([0; 4]));
+        match modo {
+            0 => notify = SIGEV_SIGNAL,
+            1 => notify = SIGEV_NONE,
+            4 => {
+                notify = SIGEV_THREAD_ID;
+                if tid <= 0 || process::process_by_pid(tid as u64).is_none() { return -22; }
+                destino = tid as u64;
+            }
+            _ => return -22, // SIGEV_THREAD lo resuelve la libc con SIGEV_THREAD_ID
+        }
+        if notify != SIGEV_NONE {
+            if signo <= 0 || signo > 63 { return -22; }
+            senal = signo as u8;
         }
     }
-    -11 // -EAGAIN
+    let idx = match p.temporizadores.iter().position(|t| !t.en_uso) {
+        Some(i) => i,
+        None => return -11, // -EAGAIN
+    };
+    p.temporizadores[idx] = process::types::TemporizadorPosix {
+        en_uso: true, pendiente: false, senal, notify, reloj: clockid, destino,
+        valor: if valor_es_id { idx as u64 } else { valor }, // sin sigevent: si_value = id
+        vence: 0, intervalo: 0, overrun: 0, overrun_ult: 0,
+    };
+    let id = idx as i32;
+    if paging::copy_to_user(timerid_ptr, &id.to_ne_bytes()).is_err() {
+        p.temporizadores[idx].en_uso = false;
+        return -14;
+    }
+    0
 }
 
-fn sys_timer_settime(timerid: i32, _flags: i32, new_val_ptr: usize, old_val_ptr: usize) -> i32 {
-    if timerid < 0 || timerid >= 16 {
-        return -22;
-    }
+fn sys_timer_settime(timerid: i32, flags: i32, new_val_ptr: usize, old_val_ptr: usize) -> i32 {
+    const TIMER_ABSTIME: i32 = 1;
     let spec_size = core::mem::size_of::<ITimerSpec>();
     if new_val_ptr == 0 || !verify_user_buffer(new_val_ptr, spec_size) {
         return -14;
-    }
-    let mut table = POSIX_TIMERS.lock();
-    if !table[timerid as usize].in_use {
-        return -22;
-    }
-    if old_val_ptr != 0 {
-        if !verify_user_buffer(old_val_ptr, spec_size) {
-            return -14;
-        }
-        let _ = paging::copy_to_user(old_val_ptr, unsafe {
-            core::slice::from_raw_parts(&table[timerid as usize].interval as *const ITimerSpec as *const u8, spec_size)
-        });
     }
     let mut spec_bytes = [0u8; core::mem::size_of::<ITimerSpec>()];
     let len = spec_bytes.len();
     if paging::copy_from_user(&mut spec_bytes, new_val_ptr, len).is_err() {
         return -14;
     }
-    let new_spec = unsafe { *(spec_bytes.as_ptr() as *const ITimerSpec) };
-    table[timerid as usize].interval = new_spec;
+    let nuevo = unsafe { core::ptr::read_unaligned(spec_bytes.as_ptr() as *const ITimerSpec) };
+    let t = match temporizador_actual(timerid) { Some(t) => t, None => return -22 };
+    for ts in [&nuevo.it_value, &nuevo.it_interval] {
+        if ts.tv_sec < 0 || ts.tv_nsec < 0 || ts.tv_nsec >= 1_000_000_000 { return -22; }
+    }
+    if old_val_ptr != 0 {
+        if !verify_user_buffer(old_val_ptr, spec_size) { return -14; }
+        let viejo = itimerspec_de(t);
+        let _ = paging::copy_to_user(old_val_ptr, unsafe {
+            core::slice::from_raw_parts(&viejo as *const ITimerSpec as *const u8, spec_size)
+        });
+    }
+    let ahora = crate::time::pit::ticks();
+    t.overrun = 0;
+    t.overrun_ult = 0;
+    t.pendiente = false;
+    if nuevo.it_value.tv_sec == 0 && nuevo.it_value.tv_nsec == 0 {
+        t.vence = 0; // desarmar
+        t.intervalo = 0;
+        return 0;
+    }
+    let pi = process::temporizadores::a_ticks(nuevo.it_interval.tv_sec, nuevo.it_interval.tv_nsec);
+    t.intervalo = if nuevo.it_interval.tv_sec == 0 && nuevo.it_interval.tv_nsec == 0 { 0 } else { pi.max(1) };
+    t.vence = if flags & TIMER_ABSTIME != 0 {
+        if t.reloj == 0 {
+            // CLOCK_REALTIME absoluto: segundos de la época (RTC).
+            let epoca = crate::time::rtc::now_epoch().max(0) as u64;
+            let s = nuevo.it_value.tv_sec as u64;
+            if s <= epoca { ahora + 1 } else { ahora + (s - epoca) * 100 }
+        } else {
+            // CLOCK_MONOTONIC/BOOTTIME absoluto: misma base que clock_gettime (ticks).
+            process::temporizadores::a_ticks(nuevo.it_value.tv_sec, nuevo.it_value.tv_nsec).max(ahora + 1)
+        }
+    } else {
+        ahora + process::temporizadores::a_ticks(nuevo.it_value.tv_sec, nuevo.it_value.tv_nsec).max(1)
+    };
     0
 }
 
 fn sys_timer_gettime(timerid: i32, curr_val_ptr: usize) -> i32 {
-    if timerid < 0 || timerid >= 16 {
-        return -22;
-    }
     let spec_size = core::mem::size_of::<ITimerSpec>();
     if curr_val_ptr == 0 || !verify_user_buffer(curr_val_ptr, spec_size) {
         return -14;
     }
-    let table = POSIX_TIMERS.lock();
-    if !table[timerid as usize].in_use {
-        return -22;
+    let t = match temporizador_actual(timerid) { Some(t) => t, None => return -22 };
+    let v = itimerspec_de(t);
+    if paging::copy_to_user(curr_val_ptr, unsafe {
+        core::slice::from_raw_parts(&v as *const ITimerSpec as *const u8, spec_size)
+    }).is_err() {
+        return -14;
     }
-    let _ = paging::copy_to_user(curr_val_ptr, unsafe {
-        core::slice::from_raw_parts(&table[timerid as usize].interval as *const ITimerSpec as *const u8, spec_size)
-    });
     0
 }
 
+/// Rebase (vencimientos perdidos) de la última señal entregada del temporizador.
 fn sys_timer_getoverrun(timerid: i32) -> i32 {
-    if timerid < 0 || timerid >= 16 {
-        return -22;
+    match temporizador_actual(timerid) {
+        Some(t) => t.overrun_ult as i32,
+        None => -22,
     }
-    let table = POSIX_TIMERS.lock();
-    if !table[timerid as usize].in_use {
-        return -22;
-    }
-    0
 }
 
 fn sys_timer_delete(timerid: i32) -> i32 {
-    if timerid < 0 || timerid >= 16 {
-        return -22;
+    match temporizador_actual(timerid) {
+        Some(t) => { *t = process::types::TemporizadorPosix::default(); 0 }
+        None => -22,
     }
-    let mut table = POSIX_TIMERS.lock();
-    if !table[timerid as usize].in_use {
-        return -22;
-    }
-    table[timerid as usize].in_use = false;
-    0
 }
 
 // ── Vectorized Futex, Memory Page Locking & Scheduling (Syscalls 246-255) ────

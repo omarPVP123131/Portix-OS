@@ -145,10 +145,15 @@ Reglas que se aplican a todo:
   propia prueba.
 - [ ] Quedan stubs nativos que devuelven 0 sin efecto y que el ABI Linux sí
   usa o son inocuos: `mlock*`, `fadvise64`, `readahead`, `sync_file_range`,
-  `personality`, `set_mempolicy`, `ioprio_*`, `timer_getoverrun`,
+  `personality`, `set_mempolicy`, `ioprio_*`,
   `set_robust_list`, `flock`, `restart_syscall`, `finit_module`… (lista en
   `/var/tmp/e2/stubs.py`, rehacer si se pierde). Revisar una a una: algunas son
   correctas como «no-op» (Linux también ignora `fadvise` sin caché).
+- [x] Temporizadores POSIX reales y por proceso (`timer_*`, TEST 4916).
+- [ ] `nanosleep` interrumpido por una señal devuelve 0 y deja `rem` a cero;
+  Linux devuelve -EINTR con lo que faltaba en `rem`.
+- [ ] `setitimer` ignora `it_interval` y el tipo (sólo ITIMER_REAL de un
+  disparo, sobre `alarm_ticks`); podría reutilizar los temporizadores POSIX.
 - [ ] **Etapa 2c, nombres:** revisar a mano las ~2 450 pruebas de `test_posix` que sí
   llaman al sistema: hay nombres que prometen más de lo que comprueban (p. ej.
   TEST 2672 «math crate persistence» sólo escribe un fichero; TEST 2924 «100+

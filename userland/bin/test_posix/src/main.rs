@@ -15304,14 +15304,16 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let mut curr_val = portix_rt::syscall::ITimerSpec::default();
             let get = portix_rt::syscall::sys_timer_gettime(timerid, &mut curr_val);
             let del = portix_rt::syscall::sys_timer_delete(timerid);
-            if set == 0 && get == 0 && del == 0 && curr_val.it_value.tv_sec == 2 {
+            // Temporizador real: gettime devuelve lo que FALTA, en (1 s, 2 s] justo tras armarlo.
+            let falta = curr_val.it_value.tv_sec * 1_000_000_000 + curr_val.it_value.tv_nsec;
+            if set == 0 && get == 0 && del == 0 && falta > 1_000_000_000 && falta <= 2_000_000_000 && curr_val.it_interval.tv_sec == 1 {
                 t_ok = true;
             }
         }
         if t_ok {
             println!("[TEST 1107] POSIX per-process timer lifecycle verified");
         } else {
-            println!("[TEST 1107] timer failed: cr={}", cr);
+            println!("[TEST 1107] timer failed: cr={} (gettime debe devolver lo que falta, en (1 s, 2 s])", cr);
         }
     }
 
@@ -19796,6 +19798,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let mut old_val = portix_rt::ITimerSpec::default();
             let r = portix_rt::syscall::sys_timer_settime(tid, 0, &new_val as *const _, &mut old_val as *mut _);
             if r == 0 { ok = true; }
+            let _ = portix_rt::syscall::sys_timer_delete(tid); // desarmar: con SIGALRM real mataria al proceso
         }
         if ok {
             println!("[TEST 1405] sys_timer_settime arm timer verified");
@@ -19817,7 +19820,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let _ = portix_rt::syscall::sys_timer_settime(tid, 0, &new_val as *const _, core::ptr::null_mut());
             let mut curr = portix_rt::ITimerSpec::default();
             let r = portix_rt::syscall::sys_timer_gettime(tid, &mut curr as *mut _);
-            if r == 0 && curr.it_interval.tv_sec == 5 && curr.it_value.tv_sec == 10 {
+            // Lo que FALTA (10 s + 1 us redondeado a ticks de 10 ms -> como mucho 10,01 s), no lo guardado.
+            let falta = curr.it_value.tv_sec * 1_000_000_000 + curr.it_value.tv_nsec;
+            if r == 0 && curr.it_interval.tv_sec == 5 && falta > 9_000_000_000 && falta <= 10_010_000_000 {
                 ok = true;
             }
             let _ = portix_rt::syscall::sys_timer_delete(tid);
@@ -22124,6 +22129,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let mut timerid: i32 = -1;
         let res = portix_rt::syscall::sys_timer_create(0, core::ptr::null(), &mut timerid);
+        if timerid >= 0 { let _ = portix_rt::syscall::sys_timer_delete(timerid); }
         if res == 0 && timerid >= 0 {
             println!("[TEST 1580] sys_timer_create realtime timer verified");
         } else {
@@ -22142,6 +22148,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let set_ok = if timerid >= 0 {
             portix_rt::syscall::sys_timer_settime(timerid, 0, &its, core::ptr::null_mut()) == 0
         } else { false };
+        if timerid >= 0 { let _ = portix_rt::syscall::sys_timer_delete(timerid); }
         if set_ok {
             println!("[TEST 1581] sys_timer_settime arm interval verified");
         } else {
@@ -22160,12 +22167,16 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut curr = portix_rt::syscall::ITimerSpec::default();
         let get_ok = if timerid >= 0 {
             let _ = portix_rt::syscall::sys_timer_settime(timerid, 0, &its, core::ptr::null_mut());
-            portix_rt::syscall::sys_timer_gettime(timerid, &mut curr) == 0 && curr.it_interval.tv_sec == 2
+            let g = portix_rt::syscall::sys_timer_gettime(timerid, &mut curr) == 0;
+            let _ = portix_rt::syscall::sys_timer_delete(timerid);
+            let falta = curr.it_value.tv_sec * 1_000_000_000 + curr.it_value.tv_nsec;
+            // Periodo redondeado a ticks de 10 ms (2 s + 500 ns -> 2,01 s); lo que falta: (0, 2,01 s].
+            g && curr.it_interval.tv_sec == 2 && falta > 0 && falta <= 2_010_000_000
         } else { false };
         if get_ok {
-            println!("[TEST 1582] sys_timer_gettime inspect timer verified");
+            println!("[TEST 1582] sys_timer_gettime inspect timer verified (devuelve lo que falta, no lo guardado)");
         } else {
-            println!("[TEST 1582] sys_timer_gettime failed");
+            println!("[TEST 1582] sys_timer_gettime failed: it_value={}s+{}ns it_interval={}s+{}ns", curr.it_value.tv_sec, curr.it_value.tv_nsec, curr.it_interval.tv_sec, curr.it_interval.tv_nsec);
         }
         }
 
@@ -22176,6 +22187,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let over = if timerid >= 0 {
             portix_rt::syscall::sys_timer_getoverrun(timerid)
         } else { -1 };
+        if timerid >= 0 { let _ = portix_rt::syscall::sys_timer_delete(timerid); }
         if over == 0 {
             println!("[TEST 1583] sys_timer_getoverrun query returns 0 verified");
         } else {
@@ -52021,6 +52033,66 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             println!("[TEST 4915] ipc system v sin implementar: las 12 llamadas devuelven -ENOSYS (antes una maqueta sin memoria compartida real)");
         } else {
             println!("[TEST 4915] ENOSYS de IPC System V fallido: {} de 12; primera nr={} r={}", malas, primera_mala.0, primera_mala.1);
+        }
+    }
+
+    // 4916. Temporizadores POSIX reales: la senal llega con SI_TIMER y el sigev_value, los
+    // vencimientos con la senal aun pendiente cuentan como rebase (timer_getoverrun), gettime
+    // devuelve lo que FALTA y el periodo, SIGEV_NONE no emite nada y delete invalida el id.
+    // [2.2.0, limpieza 2c] Antes: tabla global, settime nunca disparaba y gettime devolvia lo guardado.
+    {
+        use portix_rt::syscall::{ITimerSpec, Timespec};
+        let sig: i32 = 40;
+        let mascara: u64 = 1u64 << sig;
+        let mut vieja: u64 = 0;
+        portix_rt::syscall::sys_sigprocmask(0, &mascara, &mut vieja); // SIG_BLOCK
+        let mut ev = [0u8; 64];
+        ev[0..8].copy_from_slice(&0x5EEDu64.to_ne_bytes());
+        ev[8..12].copy_from_slice(&sig.to_ne_bytes());
+        ev[12..16].copy_from_slice(&0i32.to_ne_bytes()); // SIGEV_SIGNAL
+        let mut id: i32 = -1;
+        let rc = portix_rt::syscall::sys_timer_create(1, ev.as_ptr(), &mut id);
+        let periodo = Timespec { tv_sec: 0, tv_nsec: 20_000_000 };
+        let spec = ITimerSpec { it_interval: periodo, it_value: periodo };
+        let rs = portix_rt::syscall::sys_timer_settime(id, 0, &spec, core::ptr::null_mut());
+        let _ = portix_rt::syscall::sys_nanosleep(&Timespec { tv_sec: 0, tv_nsec: 110_000_000 }, core::ptr::null_mut());
+        let mut cur = ITimerSpec::default();
+        let rg = portix_rt::syscall::sys_timer_gettime(id, &mut cur);
+        let mut si = [0u8; 128];
+        let cero = [0u64; 2];
+        let w = portix_rt::syscall::sys_rt_sigtimedwait(&mascara as *const u64 as usize, si.as_mut_ptr() as usize, cero.as_ptr() as usize, 8);
+        let code = i32::from_ne_bytes([si[8], si[9], si[10], si[11]]);
+        let val = u64::from_ne_bytes([si[24], si[25], si[26], si[27], si[28], si[29], si[30], si[31]]);
+        let rebase = portix_rt::syscall::sys_timer_getoverrun(id);
+        let rd = portix_rt::syscall::sys_timer_delete(id);
+        let tras_borrar = portix_rt::syscall::sys_timer_gettime(id, &mut ITimerSpec::default());
+        // Vaciar instancias que llegaran a encolarse antes del delete (la mascara se restaura despues).
+        for _ in 0..8 {
+            if portix_rt::syscall::sys_rt_sigtimedwait(&mascara as *const u64 as usize, 0, cero.as_ptr() as usize, 8) != sig { break; }
+        }
+        // SIGEV_NONE de un disparo a 1 s: gettime baja de 1 s y no hay senal.
+        let mut ev2 = [0u8; 64];
+        ev2[12..16].copy_from_slice(&1i32.to_ne_bytes()); // SIGEV_NONE
+        let mut id2: i32 = -1;
+        let rc2 = portix_rt::syscall::sys_timer_create(1, ev2.as_ptr(), &mut id2);
+        let uno = ITimerSpec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: Timespec { tv_sec: 1, tv_nsec: 0 } };
+        let rs2 = portix_rt::syscall::sys_timer_settime(id2, 0, &uno, core::ptr::null_mut());
+        let _ = portix_rt::syscall::sys_nanosleep(&Timespec { tv_sec: 0, tv_nsec: 50_000_000 }, core::ptr::null_mut());
+        let mut cur2 = ITimerSpec::default();
+        let rg2 = portix_rt::syscall::sys_timer_gettime(id2, &mut cur2);
+        let _ = portix_rt::syscall::sys_timer_delete(id2);
+        portix_rt::syscall::sys_sigprocmask(2, &vieja, core::ptr::null_mut()); // SIG_SETMASK
+        let falta_ns = cur.it_value.tv_sec * 1_000_000_000 + cur.it_value.tv_nsec;
+        let falta2_ms = cur2.it_value.tv_sec * 1000 + cur2.it_value.tv_nsec / 1_000_000;
+        let periodico_ok = rc == 0 && rs == 0 && rg == 0 && cur.it_interval.tv_sec == 0 && cur.it_interval.tv_nsec == 20_000_000
+            && falta_ns > 0 && falta_ns <= 20_000_000;
+        let senal_ok = w == sig && code == -2 && val == 0x5EED && rebase >= 2;
+        let none_ok = rc2 == 0 && rs2 == 0 && rg2 == 0 && falta2_ms > 0 && falta2_ms < 1000 && cur2.it_interval.tv_sec == 0;
+        if periodico_ok && senal_ok && none_ok && rd == 0 && tras_borrar == -22 {
+            println!("[TEST 4916] temporizadores posix reales: senal {} con SI_TIMER y sigev_value 0x5eed, rebase {} con la senal pendiente, gettime devuelve lo que falta ({} ns de 20 ms), SIGEV_NONE a 1 s queda en {} ms, delete invalida el id", w, rebase, falta_ns, falta2_ms);
+        } else {
+            println!("[TEST 4916] temporizadores posix fallidos: rc={} rs={} rg={} falta={} ns int={} w={} code={} val={:#x} rebase={} rd={} borrado={} | none rc={} rs={} rg={} falta={} ms",
+                     rc, rs, rg, falta_ns, cur.it_interval.tv_nsec, w, code, val, rebase, rd, tras_borrar, rc2, rs2, rg2, falta2_ms);
         }
     }
 

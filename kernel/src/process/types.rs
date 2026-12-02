@@ -317,6 +317,32 @@ pub struct UserRegs {
 /// [CICLO 48] Capacidad de la cola de senales de tiempo real por proceso.
 pub const SIG_RT_COLA_MAX: usize = 32;
 
+/// [2.2.0] Temporizadores POSIX por proceso (ver `process::temporizadores`).
+pub const MAX_TEMPORIZADORES: usize = 16;
+
+/// [2.2.0] Un temporizador de `timer_create`. Con la memoria a cero está libre.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct TemporizadorPosix {
+    pub en_uso: bool,
+    /// Su última señal aún no se ha entregado (los vencimientos cuentan rebase).
+    pub pendiente: bool,
+    pub senal: u8,
+    /// SIGEV_SIGNAL (0), SIGEV_NONE (1) o SIGEV_THREAD_ID (4).
+    pub notify: u8,
+    pub reloj: i32,
+    /// PID/TID que recibe la señal.
+    pub destino: u64,
+    /// `sigev_value` que verá el manejador en `si_value`.
+    pub valor: u64,
+    /// Tick absoluto del PIT del próximo vencimiento (0 = desarmado).
+    pub vence: u64,
+    /// Periodo en ticks (0 = disparo único).
+    pub intervalo: u64,
+    pub overrun: u32,
+    pub overrun_ult: u32,
+}
+
 /// [CICLO 48] Origen de una senal: emisor, codigo `si_code` y valor de `sigqueue`.
 #[derive(Clone, Copy, Default)]
 pub struct SigOrigen {
@@ -411,6 +437,8 @@ pub struct Process {
     pub alarm_ticks: u64,
     pub robust_list_head: usize,
     pub robust_list_len: usize,
+    /// [2.2.0] Temporizadores POSIX del proceso (memoria a cero = libres).
+    pub temporizadores: [TemporizadorPosix; MAX_TEMPORIZADORES],
     pub affinity_mask: u64,
     pub last_cpu: u8,
     pub fs_base: u64,

@@ -8333,6 +8333,7 @@ class PortixHeadlessRunner:
         ("TEST 4913] /boot FAT32 de arranque solo lectura (L3c): kernel.bin regular ", "TEST 4913: /boot = FAT32 de arranque de solo lectura bajo el contrato (L3c)"),
         ("TEST 4914] syscalls sin implementar devuelven -ENOSYS: 45 de 45 (sin exitos fingidos)", "TEST 4914: 45 syscalls sin implementar = -ENOSYS (limpieza 2c)"),
         ("TEST 4915] ipc system v sin implementar: las 12 llamadas devuelven -ENOSYS", "TEST 4915: IPC System V = -ENOSYS (limpieza 2c)"),
+        ("TEST 4916] temporizadores posix reales: senal", "TEST 4916: Temporizadores POSIX reales (limpieza 2c)"),
         ("TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)", "TEST 4909: W^X real por pagina (NX en datos/pila, PROT_EXEC via mprotect)"),
         ("TEST 4900] SIGPIPE verificado", "TEST 4900: SIGPIPE + EPIPE en tuberia sin lectores"),
         ("TEST 4901] SIGPIPE accion por defecto verificada: hijo terminado por senal WTERMSIG=13", "TEST 4901: SIGPIPE por defecto termina el proceso (WIFSIGNALED/WTERMSIG POSIX)"),

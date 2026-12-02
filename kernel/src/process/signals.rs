@@ -824,6 +824,7 @@ fn current_process_pid() -> u64 {
 fn consume_signal(sig: u32) {
     let guard = PROCESS_TABLE.lock();
     if let Some(p) = guard.current_process_ref() {
+        super::temporizadores::al_consumir(p, sig); // [2.2.0] fija el rebase de timer_getoverrun
         // [CICLO 48] Senal de tiempo real: se retira la instancia mas antigua
         // de la cola FIFO; si quedan mas instancias el bit sigue pendiente.
         if sig >= 32 {
@@ -1293,6 +1294,7 @@ pub fn current_sig_consume(mask: u64) -> Option<u32> {
         for sig in 1..=63u64 {
             if (mask & (1u64 << sig)) != 0 && (proc.sig_pending & (1u64 << sig)) != 0 {
                 proc.sig_pending &= !(1 << sig);
+                super::temporizadores::al_consumir(proc, sig as u32);
                 return Some(sig as u32);
             }
         }

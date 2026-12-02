@@ -368,9 +368,15 @@ pub unsafe fn wake_blocked() {
     // -1 en u64::MAX y el máximo quedaba contaminado para toda la sesión.
     let now = crate::time::pit::ticks();
     let mut con_plazo = 0u64;
+    // [2.2.0] Señales de temporizadores POSIX dirigidas a otro hilo (segunda pasada).
+    let mut tmr_fuera = [(0u64, 0u8, super::types::SigOrigen::default()); super::temporizadores::MAX_ENTREGAS];
+    let mut tmr_n = 0usize;
     {
         for p in &guard.processes {
             let ptr = p.as_ptr() as *mut Process;
+            if (*ptr).state != ProcessState::Dead {
+                super::temporizadores::vencer(ptr, now, &mut tmr_fuera, &mut tmr_n);
+            }
             if (*ptr).state == ProcessState::Blocked && (*ptr).sleep_until > 0 { con_plazo += 1; }
             if (*ptr).state != ProcessState::Dead {
                 if (*ptr).state == ProcessState::Blocked && (*ptr).sleep_until > 0 {
@@ -405,6 +411,15 @@ pub unsafe fn wake_blocked() {
     // queda en `hlt` (AUTOMOC de CMake). Se llama fuera del cerrojo de procesos
     // porque el vigilante toma el de la tabla de futex y, al despertar a alguien,
     // vuelve a entrar aquí.
+    for &(destino, sig, origen) in tmr_fuera.iter().take(tmr_n) {
+        for p in &guard.processes {
+            let ptr = p.as_ptr() as *mut Process;
+            if (*ptr).pid == destino && (*ptr).state != ProcessState::Dead {
+                super::temporizadores::entregar(ptr, sig as u32, origen);
+                break;
+            }
+        }
+    }
     core::mem::drop(guard);
     crate::syscall::futex::destrabar_sin_plazo(now);
     let previo = WAKE_ULTIMO_OK.load(O::Relaxed);

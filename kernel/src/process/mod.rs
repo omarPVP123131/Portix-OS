@@ -3577,6 +3577,7 @@ pub fn process_create_into_args_auxv(
     proc.fsuid_desvio = 0;
     proc.fsgid_desvio = 0;
     proc.alarm_ticks = 0;
+    temporizadores::borrar_todos(proc);
     proc.robust_list_head = 0;
     proc.robust_list_len = 0;
     proc.tgid = pid;            // [T-005]
@@ -3923,6 +3924,7 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
     child.fsuid_desvio = parent.fsuid_desvio;
     child.fsgid_desvio = parent.fsgid_desvio;
     child.alarm_ticks = 0; // POSIX alarm timer is cleared across fork
+    temporizadores::borrar_todos(child); // [2.2.0] fork no hereda timer_create
     child.robust_list_head = 0;
     child.robust_list_len = 0;
     child.tgid = child_pid;     // [T-005] fork desde un hilo crea un proceso de un solo hilo
@@ -4390,6 +4392,7 @@ pub fn process_exit(pid: u64, code: i32) {
             (*ptr).sig_restorers = [0usize; 65];
             (*ptr).sig_src = [types::SigOrigen::default(); 65];
             (*ptr).sig_rt_n = 0;
+            temporizadores::borrar_todos(&mut *ptr);
             (*ptr).sig_blocked = 0;
             (*ptr).sig_suspend_activo = false;
             (*ptr).sig_pending = 0;
@@ -4778,6 +4781,7 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.fsuid_desvio = parent.fsuid_desvio;
     child.fsgid_desvio = parent.fsgid_desvio;
     child.alarm_ticks = 0;
+    temporizadores::borrar_todos(child);
     child.robust_list_head = 0;
     child.robust_list_len = 0;
     child.affinity_mask = parent.affinity_mask;
@@ -5103,6 +5107,9 @@ pub fn execve_desde_hilo(token: u64) -> Result<bool, i64> {
             lp.ring3_ret_addr = 0; lp.ring3_ret_rsp = 0;
             cp.utime += lp.utime; cp.stime += lp.stime; cp.cutime = lp.cutime; cp.cstime = lp.cstime;
             cp.alarm_ticks = lp.alarm_ticks;
+            // execve borra los temporizadores POSIX; el líder viejo sigue vivo como
+            // hilo estacionado con otro tid y no debe disparar contra la imagen nueva.
+            temporizadores::borrar_todos(lp);
             cp.ptrace_traced = lp.ptrace_traced; cp.ptrace_tracer = lp.ptrace_tracer;
             cp.registered_ports = lp.registered_ports; cp.registered_port_count = lp.registered_port_count;
             // El líder antiguo pasa a ser un hilo cualquiera con el tid viejo.
@@ -5335,6 +5342,7 @@ pub fn init() {
 
 
 pub mod signals;
+pub mod temporizadores;
 pub use signals::*;
 
 pub mod scheduler;

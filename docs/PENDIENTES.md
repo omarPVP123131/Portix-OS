@@ -119,6 +119,16 @@ Reglas que se aplican a todo:
   open_by_handle_at, ioperm/iopl, pkey, kexec…) devuelven -ENOSYS; sus 412
   pruebas pasan a `SIN-SUSTRATO` y TEST 4914 fija el contrato. Total
   3557 → **3146**, certificado en la CI (run 46784772249, `9419354`).
+- [x] **Etapa 2c, IPC System V:** era una maqueta (shmat sin memoria, semop sin
+  bloqueo, msgrcv sin tipos); las 12 llamadas dan -ENOSYS, 99 pruebas a
+  `SIN-SUSTRATO`, TEST 4915. Total 3146 → **3048**.
+- [ ] IPC System V de verdad (la usan PostgreSQL, Xorg MIT-SHM y algunos
+  `make -j`): segmentos con marcos compartidos y recuento que sobreviven a
+  `fork` y se liberan con IPC_RMID + nattch 0; `semop` atómico y bloqueante
+  con IPC_NOWAIT/SEM_UNDO; colas con `msgtyp`, límites y bloqueo; IPC_CREAT/
+  IPC_EXCL y permisos. Traducirla también en la ABI Linux (29-31, 64-71, 220).
+- [x] **`gethostbyname` real** (literal, `/etc/hosts`, DNS con validación) y
+  DNS de la suite en el anfitrión (`scripts/dns_suite.py`, 10.0.2.2:10053).
 - [ ] Implementar de verdad, si hacen falta, las que tienen sustrato cercano:
   `chroot` (raíz por proceso en la resolución de rutas), `ioperm` (mapa de
   E/S en la TSS), `pkey_*` (PKU, sólo con CPU que lo tenga) y `syslog`

@@ -6,7 +6,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3146 desde la etapa 2c de la limpieza; 3557 tras la 2a, 3661 tras la 1c, 3658 tras la 1b, 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
+**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3048 desde la etapa 2c de la limpieza; 3146 antes de retirar IPC System V, 3557 tras la 2a, 3661 tras la 1c, 3658 tras la 1b, 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
 
 **Plan renumerado.** La 2.2.0 pasa a ser «sin nada falso, estable y medido»: retirar por etapas lo que aparenta funciones que no existen (primero los programas y dispositivos que ve el usuario, después las comprobaciones de la suite que no comprueban nada), la línea base frente a Debian y Alpine, la estabilidad y DOOM de verdad como primera función nueva. Las dos ABI pasan a la 2.3.0, rendimiento y perfiles a la 2.4.0 y la armonía a la 2.5.0 ([`ROADMAP.md`](ROADMAP.md)).
 
@@ -56,6 +56,28 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 - *El detector no las dejará volver:* `detectar_tautologias_test_posix` (`build.py`) ignora los comentarios (una cabecera «// … socket …» bastaba para colar una constante) y rechaza el veredicto que sólo depende de `File::open(...).is_ok()`. La build falla si aparece una.
 - *Arreglo que destapó:* dos resúmenes retirados (TEST 2600 y 2660) cerraban los descriptores de pruebas anteriores (`userfaultfd`, sockets TCP/UDP); el cierre se conserva.
 - *Nuevo total certificado: 3557* (antes 3661). **Certificado en la CI:** los seis trozos y su unión, 3557/3557 (run 46774074932, `554052f`). El run anterior (46772074373) dio 3556/3557 por T-026 intermitente, con el núcleo sin cambios (anotado en `docs/PENDIENTES.md`).
+
+**Limpieza de lo falso, etapa 2c (2): IPC System V, `gethostbyname` y pruebas que prometían más de lo que comprobaban.**
+- *IPC System V era una maqueta:*
+  - `shmat` devolvía una dirección inventada sin mapear memoria; escribir ahí era un SIGSEGV;
+  - `semop` nunca bloqueaba ni daba EAGAIN, y `semtimedop` sólo validaba;
+  - `msgrcv` ignoraba `msgtyp`, nunca bloqueaba y sólo cabían 4 mensajes de 128 B.
+
+  Las 12 llamadas devuelven ahora -ENOSYS, como Linux sin `CONFIG_SYSVIPC` (en la ABI de Linux ya estaban sin traducir), y se van unas 430 líneas. Las 99 pruebas que comprobaban la maqueta pasan a `SIN-SUSTRATO`; la TEST 2355 «pasaba» con -ENOSYS al comparar el `usize` devuelto. La nueva TEST 4915 exige -ENOSYS en las 12.
+- *`gethostbyname` de `portix_rt` era falso:* enviaba la consulta, no leía la respuesta y devolvía 10.0.2.2 para cualquier nombre. Ahora resuelve de verdad:
+  - dirección literal, luego `/etc/hosts`, luego el DNS de `/etc/resolv.conf`;
+  - `dns_query_puerto` comprueba un ID aleatorio, que la respuesta venga del servidor preguntado, el bit QR, el RCODE y el registro A (salta CNAME y sigue la compresión de nombres);
+  - sin respuesta o con NXDOMAIN, `None`.
+
+  La suite tiene su propio DNS en el anfitrión (`scripts/dns_suite.py`, 10.0.2.2:10053, como el de NTP). TEST 2731 consulta A, CNAME y NXDOMAIN; TEST 2732 prueba `/etc/hosts`, una dirección literal y un nombre `.invalid`. Antes, la 2731 sólo abría `resolv.conf`.
+- *Pruebas reforzadas:*
+  - TEST 2737: `mprotect` RW deja que un hijo escriba; vuelto a RO, la escritura muere por SIGSEGV. Antes sólo miraba el 0.
+  - TEST 2818: lo que se envía con `sendmsg` se lee idéntico en el otro extremo.
+  - TEST 2921: el brk se hereda en `fork` y después es independiente. Antes no había ningún `fork`.
+  - TEST 2924: 100 ciclos `fork`/`wait` (antes 10), cada uno con su código de salida, sin perder más de 2 MiB (en local: 0 KiB).
+  - TEST 3148: `MADV_DONTNEED` vuelve a dejar la página a cero.
+- *Mensajes honestos:* TEST 400, 435, 484, 485, 650, 700, 850 y 900 («Ultra Comprehensive Invariance: all 650 subsystem primitives verified with 0 leaks», con 2-6 llamadas) dicen ahora qué llamadas comprueban.
+- *Nuevo total certificado: 3048* (antes 3146).
 
 **Limpieza de lo falso, etapa 2c: 45 syscalls que fingían éxito devuelven -ENOSYS** ([`docs/PRUEBAS_PENDIENTES_TEST_POSIX.md`](docs/PRUEBAS_PENDIENTES_TEST_POSIX.md)).
 - *Núcleo:* había 45 syscalls nativas que validaban los argumentos y devolvían 0, una constante o un fd de `/dev/null` sin hacer nada:

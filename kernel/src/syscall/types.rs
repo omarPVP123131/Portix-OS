@@ -155,49 +155,6 @@ pub struct MsgHdr {
     pub msg_flags: i32,
 }
 
-pub const IPC_CREAT: i32 = 0o1000;
-pub const IPC_EXCL: i32 = 0o2000;
-pub const IPC_RMID: i32 = 0;
-pub const IPC_SET: i32 = 1;
-pub const IPC_STAT: i32 = 2;
-
-pub const SEM_GETVAL: i32 = 12;
-pub const SEM_SETVAL: i32 = 16;
-pub const SEM_GETALL: i32 = 13;
-pub const SEM_SETALL: i32 = 17;
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Sembuf {
-    pub sem_num: u16,
-    pub sem_op: i16,
-    pub sem_flg: i16,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
-pub struct ShmidDs {
-    pub shm_segsz: usize,
-    pub shm_atime: i64,
-    pub shm_dtime: i64,
-    pub shm_ctime: i64,
-    pub shm_cpid: u32,
-    pub shm_lpid: u32,
-    pub shm_nattch: u64,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
-pub struct MsqidDs {
-    pub msg_stime: i64,
-    pub msg_rtime: i64,
-    pub msg_ctime: i64,
-    pub msg_qnum: u64,
-    pub msg_qbytes: u64,
-    pub msg_lspid: u32,
-    pub msg_lrpid: u32,
-}
-
 pub const LINUX_CAPABILITY_VERSION_1: u32 = 0x19980330;
 pub const LINUX_CAPABILITY_VERSION_2: u32 = 0x20071026;
 pub const LINUX_CAPABILITY_VERSION_3: u32 = 0x20080522;

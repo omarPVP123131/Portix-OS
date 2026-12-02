@@ -154,6 +154,15 @@ Reglas que se aplican a todo:
   Linux devuelve -EINTR con lo que faltaba en `rem`.
 - [ ] `setitimer` ignora `it_interval` y el tipo (sólo ITIMER_REAL de un
   disparo, sobre `alarm_ticks`); podría reutilizar los temporizadores POSIX.
+- [ ] **Cerrojos de ficheros falsos (siguiente):** `FILE_LOCKS` (32 entradas,
+  `syscall/mod.rs`) usa como clave el NÚMERO de fd, no el fichero: dos procesos
+  con el fd 3 sobre ficheros distintos chocan y dos fds del mismo fichero no se
+  ven. `fcntl` F_SETLK/F_GETLK ignora `l_start`/`l_len`, F_SETLKW no espera, y
+  nada se libera al cerrar el fd ni al salir. `flock` valida y devuelve 0 sin
+  bloquear. Hacer: clave = (dispositivo, inodo); cerrojos POSIX por rango y por
+  proceso (se sueltan al cerrar cualquier fd del fichero y al salir); `flock`
+  por descripción abierta; F_SETLKW con espera y -EDEADLK; pruebas con dos
+  procesos reales.
 - [ ] **Etapa 2c, nombres:** revisar a mano las ~2 450 pruebas de `test_posix` que sí
   llaman al sistema: hay nombres que prometen más de lo que comprueban (p. ej.
   TEST 2672 «math crate persistence» sólo escribe un fichero; TEST 2924 «100+

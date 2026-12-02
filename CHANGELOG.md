@@ -6,7 +6,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3049 desde los temporizadores POSIX reales; 3048 desde la etapa 2c de la limpieza; 3146 antes de retirar IPC System V, 3557 tras la 2a, 3661 tras la 1c, 3658 tras la 1b, 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
+**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3049 desde los temporizadores POSIX reales, run 46799263877; 3048 desde la etapa 2c de la limpieza; 3146 antes de retirar IPC System V, 3557 tras la 2a, 3661 tras la 1c, 3658 tras la 1b, 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
 
 **Plan renumerado.** La 2.2.0 pasa a ser «sin nada falso, estable y medido»: retirar por etapas lo que aparenta funciones que no existen (primero los programas y dispositivos que ve el usuario, después las comprobaciones de la suite que no comprueban nada), la línea base frente a Debian y Alpine, la estabilidad y DOOM de verdad como primera función nueva. Las dos ABI pasan a la 2.3.0, rendimiento y perfiles a la 2.4.0 y la armonía a la 2.5.0 ([`ROADMAP.md`](ROADMAP.md)).
 
@@ -104,7 +104,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - con intervalo se rearman, y los vencimientos con la señal aún pendiente cuentan como rebase (`timer_getoverrun`), como Linux;
   - `timer_gettime` devuelve lo que falta; `fork` no los hereda y `execve` los borra (también el del líder viejo en un `execve` desde un hilo).
 
-  TEST 4916 comprueba el disparo real (señal RT bloqueada, periodo de 20 ms, rebase ≥ 2, SIGEV_NONE). Las pruebas 1107, 1406 y 1582 exigían que `gettime` devolviera lo guardado; ahora, lo que falta. Las 1405, 1580, 1581, 1582 y 1583 dejaban temporizadores armados con SIGALRM: con disparos reales mataban a `test_posix` a mitad de la suite (como pasaría en Linux), así que ahora los borran.
+  *Nuevo total certificado: 3049/3049/0* (run 46799263877). TEST 4916 comprueba el disparo real (señal RT bloqueada, periodo de 20 ms, rebase ≥ 2, SIGEV_NONE). Las pruebas 1107, 1406 y 1582 exigían que `gettime` devolviera lo guardado; ahora, lo que falta. Las 1405, 1580, 1581, 1582 y 1583 dejaban temporizadores armados con SIGALRM: con disparos reales mataban a `test_posix` a mitad de la suite (como pasaría en Linux), así que ahora los borran.
 - *Las señales bloqueadas ya no interrumpen esperas.* `nanosleep` (en el bucle de espera sin otra tarea), las escrituras en tuberías llenas, la lectura de `eventfd`/`inotify` y el `accept` de los sockets Unix cortaban la espera con cualquier señal pendiente, incluida una bloqueada o ignorada; ahora usan `senal_interrumpe()`, que sólo cuenta las que de verdad interrumpen (POSIX).
 - *Nuevo total certificado: 3048* (antes 3146; run 46790548407).
 

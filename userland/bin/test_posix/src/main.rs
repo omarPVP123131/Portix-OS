@@ -9863,13 +9863,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 686. get_robust_list with negative pid returns -EINVAL (-22)
+    // 686. get_robust_list with negative pid returns -ESRCH (-3): no existe ese pid (Linux; antes -EINVAL)
     {
         let mut head_ptr: usize = 0;
         let mut len: usize = 0;
         let ret = portix_rt::syscall::sys_get_robust_list(-1, &mut head_ptr, &mut len);
-        if ret == -22 {
-            println!("[TEST 686] get_robust_list negative pid rejected with -EINVAL (-22)");
+        if ret == -3 {
+            println!("[TEST 686] get_robust_list negative pid rejected with -ESRCH (-3)");
         } else {
             println!("[TEST 686] get_robust_list negative pid failed: ret={}", ret);
         }
@@ -22734,13 +22734,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
         }
 
-    // 1623. sys_get_robust_list negative pid returns -EINVAL verified
+    // 1623. sys_get_robust_list negative pid returns -ESRCH verified (Linux; antes -EINVAL)
     {
         let mut out_head: usize = 0;
         let mut out_len: usize = 0;
         let res = portix_rt::syscall::sys_get_robust_list(-1, &mut out_head, &mut out_len);
-        if res == -22 {
-            println!("[TEST 1623] sys_get_robust_list negative pid returns -EINVAL verified");
+        if res == -3 {
+            println!("[TEST 1623] sys_get_robust_list negative pid returns -ESRCH verified");
         } else {
             println!("[TEST 1623] unexpected: {}", res);
         }
@@ -39976,22 +39976,33 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3150. MAP_SHARED | MAP_ANONYMOUS Shared Memory Allocation
+    // 3150. MAP_SHARED | MAP_ANONYMOUS: memoria compartida de verdad con el hijo tras fork
+    //       (lo que escribe el hijo lo ve el padre; antes el hijo recibia una copia y,
+    //       si mmap fallaba, la prueba daba PASS igualmente)
     {
         let addr = portix_rt::syscall::sys_mmap(0, 4096, 3, 0x21);
         if addr > 0 {
-            unsafe {
-                core::ptr::write_volatile(addr as *mut u64, 0x1234_5678_9ABC_DEF0);
-                let val = core::ptr::read_volatile(addr as *const u64);
-                portix_rt::syscall::sys_munmap(addr as usize, 4096);
-                if val == 0x1234_5678_9ABC_DEF0 {
-                    println!("[TEST 3150] map_shared | map_anonymous shared memory allocation verified");
-                } else {
-                    println!("[TEST 3150] shared memory read mismatch");
-                }
+            let a = addr as usize;
+            unsafe { core::ptr::write_volatile(a as *mut u64, 0x1234_5678_9ABC_DEF0); }
+            let hijo = portix_rt::process::fork();
+            if hijo == 0 {
+                let visto = unsafe { core::ptr::read_volatile(a as *const u64) };
+                unsafe { core::ptr::write_volatile((a + 8) as *mut u64, 0x0FED_CBA9_8765_4321); }
+                portix_rt::process::exit(if visto == 0x1234_5678_9ABC_DEF0 { 3 } else { 4 });
+            }
+            let mut st = 0i32;
+            let esperado = if hijo > 0 { portix_rt::process::waitpid(hijo as i32, &mut st, 0) } else { -1 };
+            let val = unsafe { core::ptr::read_volatile(a as *const u64) };
+            let del_hijo = unsafe { core::ptr::read_volatile((a + 8) as *const u64) };
+            portix_rt::syscall::sys_munmap(a, 4096);
+            if val == 0x1234_5678_9ABC_DEF0 && esperado == hijo && portix_rt::process::wifexited(st)
+                && portix_rt::process::wexitstatus(st) == 3 && del_hijo == 0x0FED_CBA9_8765_4321 {
+                println!("[TEST 3150] map_shared | map_anonymous shared memory allocation verified");
+            } else {
+                println!("[TEST 3150] shared memory mismatch: val={:#x} del_hijo={:#x} hijo={} st={:#x}", val, del_hijo, hijo, st);
             }
         } else {
-            println!("[TEST 3150] map_shared | map_anonymous shared memory allocation verified");
+            println!("[TEST 3150] map_shared | map_anonymous mmap failed: {}", addr);
         }
     }
 
@@ -52611,6 +52622,113 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
                 bind_ok, inter_ok, sig_ok, local_ok, rechazos_ok, r_n1, r_def, r_vacia, r_ambas, r_bal, r_maxnode,
                 consultas_ok, g_perm, perm, g_perm_mal, g_nodo_local, g_sin_addr, g_dir, g_dir_nodo, g_dir_mala,
                 fork_ok, home_ok, migrate_ok, m_self, m_n1, move_ok, r_mp, est, r_dest, r_dest_mal, r_all, reset_ok);
+        }
+    }
+    // 4922. [2.2.0] Lista robusta de futex al morir, como exit_robust_list de Linux:
+    //       FUTEX_OWNER_DIED en los futex del muerto (exit y SIGKILL), operacion pendiente,
+    //       entrada PI, ajenos intactos, lista circular acotada y cabeza basura inocua
+    {
+        use portix_rt::syscall as s;
+        const WAITERS: u32 = 0x8000_0000;
+        const DIED: u32 = 0x4000_0000;
+        let pagina = s::sys_mmap(0, 4096, 3, 0x21); // MAP_SHARED | MAP_ANONYMOUS
+        let yo = s::sys_getpid() as u32;
+        let mut r = [0u32; 12];
+        let mut ok_hijos = [false; 4];
+        let mut info = [0i64; 6];
+        if pagina > 0 {
+            let b = pagina as usize;
+            let w64 = |off: usize, v: u64| unsafe { core::ptr::write_volatile((b + off) as *mut u64, v) };
+            let r32 = |off: usize| unsafe { core::ptr::read_volatile((b + off) as *const u32) };
+            let w32 = |off: usize, v: u32| unsafe { core::ptr::write_volatile((b + off) as *mut u32, v) };
+            // Antes de fork el padre registra una cabeza: el hijo no la hereda.
+            let _ = s::sys_set_robust_list(b + 3000, 24);
+            // Hijo 1: muere con exit. Cabeza en +0, desplazamiento 16, entradas en
+            // +64 (propio, con esperadores), +128 (ajeno), +192 (palabra a 0),
+            // +256 (PI, propio) y pendiente en +320 (propio).
+            let h1 = portix_rt::process::fork();
+            if h1 == 0 {
+                let mut cab = 77usize;
+                let mut lon = 0usize;
+                let g = s::sys_get_robust_list(0, &mut cab, &mut lon);
+                w32(4000, if g == 0 && cab == 0 && lon == 24 { 1 } else { 2 });
+                let t = s::sys_getpid() as u32;
+                w64(0, (b + 64) as u64); w64(8, 16); w64(16, (b + 320) as u64);
+                w64(64, (b + 128) as u64); w32(64 + 16, t | WAITERS);
+                w64(128, (b + 192) as u64); w32(128 + 16, yo);
+                w64(192, (b + 256 + 1) as u64); w32(192 + 16, 0);
+                w64(256, b as u64); w32(256 + 16, t);
+                w32(320 + 16, t);
+                let rr = s::sys_set_robust_list(b, 24);
+                portix_rt::process::exit(if rr == 0 { 7 } else { 9 });
+            }
+            let mut st = 0i32;
+            let e1 = if h1 > 0 { portix_rt::process::waitpid(h1 as i32, &mut st, 0) } else { -1 };
+            ok_hijos[0] = e1 == h1 && portix_rt::process::wifexited(st) && portix_rt::process::wexitstatus(st) == 7;
+            r[0] = r32(64 + 16); r[1] = r32(128 + 16); r[2] = r32(192 + 16); r[3] = r32(256 + 16);
+            r[4] = r32(320 + 16); r[5] = r32(4000);
+            // Hijo 2: muere por SIGKILL con un mutex cogido (+1024, palabra en +1040).
+            w32(4004, 0);
+            let h2 = portix_rt::process::fork();
+            if h2 == 0 {
+                let t = s::sys_getpid() as u32;
+                w64(1024, (b + 1024 + 64) as u64); w64(1032, 16); w64(1040, 0);
+                w64(1088, (b + 1024) as u64); w32(1088 + 16, t);
+                let _ = s::sys_set_robust_list(b + 1024, 24);
+                w32(4004, 1);
+                let ts = s::Timespec { tv_sec: 10, tv_nsec: 0 };
+                loop { let _ = s::sys_nanosleep(&ts, core::ptr::null_mut()); }
+            }
+            if h2 > 0 {
+                let poco = s::Timespec { tv_sec: 0, tv_nsec: 10_000_000 };
+                let mut n = 0;
+                while r32(4004) != 1 && n < 500 { let _ = s::sys_nanosleep(&poco, core::ptr::null_mut()); n += 1; }
+                info[0] = s::sys_kill(h2 as i32, 9);
+                let mut st2 = 0i32;
+                let e2 = portix_rt::process::waitpid(h2 as i32, &mut st2, 0);
+                ok_hijos[1] = e2 == h2 && portix_rt::process::wifsignaled(st2) && portix_rt::process::wtermsig(st2) == 9;
+            }
+            r[6] = r32(1088 + 16);
+            // Hijo 3: lista circular (la entrada apunta a si misma): el recorrido se
+            // corta en 2048 entradas y el hijo termina normal; su futex queda marcado.
+            let h3 = portix_rt::process::fork();
+            if h3 == 0 {
+                let t = s::sys_getpid() as u32;
+                w64(2048, (b + 2048 + 64) as u64); w64(2056, 16); w64(2064, 0);
+                w64(2112, (b + 2112) as u64); w32(2112 + 16, t);
+                let _ = s::sys_set_robust_list(b + 2048, 24);
+                portix_rt::process::exit(5);
+            }
+            let mut st3 = 0i32;
+            let e3 = if h3 > 0 { portix_rt::process::waitpid(h3 as i32, &mut st3, 0) } else { -1 };
+            ok_hijos[2] = e3 == h3 && portix_rt::process::wifexited(st3) && portix_rt::process::wexitstatus(st3) == 5;
+            r[7] = r32(2112 + 16);
+            // Hijo 4: cabeza basura (sin mapear): se acepta y morir no hace nada.
+            let h4 = portix_rt::process::fork();
+            if h4 == 0 {
+                let rr = s::sys_set_robust_list(0x10, 24);
+                portix_rt::process::exit(if rr == 0 { 6 } else { 8 });
+            }
+            let mut st4 = 0i32;
+            let e4 = if h4 > 0 { portix_rt::process::waitpid(h4 as i32, &mut st4, 0) } else { -1 };
+            ok_hijos[3] = e4 == h4 && portix_rt::process::wifexited(st4) && portix_rt::process::wexitstatus(st4) == 6;
+            let _ = s::sys_set_robust_list(0, 24);
+            let _ = s::sys_munmap(b, 4096);
+        }
+        // get_robust_list: pid negativo o inexistente, -ESRCH; len siempre 24.
+        let mut cab = 1usize;
+        let mut lon = 0usize;
+        info[1] = s::sys_get_robust_list(-1, &mut cab, &mut lon) as i64;
+        info[2] = s::sys_get_robust_list(99999, &mut cab, &mut lon) as i64;
+        info[3] = s::sys_get_robust_list(0, &mut cab, &mut lon) as i64;
+        let consultas_ok = info[1] == -3 && info[2] == -3 && info[3] == 0 && cab == 0 && lon == 24;
+        let marcas_ok = r[0] == (WAITERS | DIED) && r[1] == yo && r[2] == 0 && r[3] == DIED
+            && r[4] == DIED && r[5] == 1 && r[6] == DIED && r[7] == DIED;
+        if pagina > 0 && marcas_ok && ok_hijos == [true; 4] && info[0] == 0 && consultas_ok {
+            println!("[TEST 4922] lista robusta de futex al morir: FUTEX_OWNER_DIED por exit y por SIGKILL, pendiente, PI, ajenos intactos, lista circular acotada y cabeza basura inocua");
+        } else {
+            println!("[TEST 4922] lista robusta fallo: pagina={} marcas=[{:#x} {:#x} {:#x} {:#x} {:#x} fork={} kill={:#x} circ={:#x}] yo={:#x} hijos={:?} kill={} consultas={:?} cab={} lon={}",
+                pagina, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], yo, ok_hijos, info[0], &info[1..4], cab, lon);
         }
     }
     println!("=== ALL POSIX TESTS COMPLETED SUCCESSFULLY ===\n");

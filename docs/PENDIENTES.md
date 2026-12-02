@@ -132,10 +132,16 @@ Reglas que se aplican a todo:
   (varias entradas por proceso con su índice). Probado -EAGAIN, -EINVAL y el
   bloqueo real hasta -ETIMEDOUT; el despertar con índice sólo se puede probar
   con hilos: queda traducir la 449 en la ABI Linux y probarlo con glibc.
-- [ ] **Robust futex al morir:** `set_robust_list`/`get_robust_list` guardan la
-  cabeza, pero la salida de un hilo no recorre la lista (Linux marca
-  FUTEX_OWNER_DIED y despierta a un esperador). Sin ello, un mutex robusto de
-  un hilo muerto deja colgados a los demás.
+- [x] **Robust futex al morir** (TEST 4922): la salida de un hilo recorre su
+  lista, marca FUTEX_OWNER_DIED y despierta a un esperador del mismo proceso.
+- [ ] **Futex compartidos entre procesos:** la clave es (CR3, dirección), así
+  que un esperador de otro proceso sobre memoria compartida no se despierta
+  (afecta a los mutex robustos/pshared entre procesos). Clave por marco físico
+  cuando falte FUTEX_PRIVATE_FLAG.
+- [ ] `MAP_SHARED` sobre fichero regular tras `fork`: el hijo sigue recibiendo una
+  copia (el anónimo y memfd ya comparten marco). Marcar sus páginas con
+  `COMPARTIDA_FLAG` y revisar la escritura de vuelta de `SHARED_MMAPS`, que
+  tampoco se limpia en `exit`/`execve` ni en un `munmap` parcial.
 - [x] **`gethostbyname` real** (literal, `/etc/hosts`, DNS con validación) y
   DNS de la suite en el anfitrión (`scripts/dns_suite.py`, 10.0.2.2:10053).
 - [ ] Implementar de verdad, si hacen falta, las que tienen sustrato cercano:
@@ -145,7 +151,7 @@ Reglas que se aplican a todo:
   propia prueba.
 - [ ] Quedan stubs nativos que devuelven 0 sin efecto y que el ABI Linux sí
   usa o son inocuos: `fadvise64`, `readahead`,
-  `set_robust_list`, `finit_module`… (lista en
+  `finit_module`… (lista en
   `/var/tmp/e2/stubs.py`, rehacer si se pierde). Revisar una a una: algunas son
   correctas como «no-op» (Linux también ignora `fadvise` sin caché).
 - [x] Temporizadores POSIX reales y por proceso (`timer_*`, TEST 4916).

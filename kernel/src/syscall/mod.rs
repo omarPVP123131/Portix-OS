@@ -45,6 +45,7 @@ pub mod futex;
 pub mod cerrojos;
 pub mod sueno;
 pub mod numa;
+pub mod robusta;
 
 pub use numbers::*;
 pub use types::*;
@@ -1235,6 +1236,8 @@ fn sys_exit(status: usize) -> ! {
 /// exactamente lo que espera `pthread_join` (musl: `__wait(&t->tid)`;
 /// glibc: `futex(&pd->tid)`). Se hace con el espacio de direcciones aún vivo.
 fn limpiar_tid_y_despertar(proc: &mut process::Process) {
+    // [2.2.0] Como `mm_release` de Linux: primero la lista robusta, después el tid.
+    robusta::al_morir(proc);
     let dir = proc.clear_child_tid as usize;
     proc.clear_child_tid = 0;
     if dir != 0 && (dir % 4) == 0 && verify_user_buffer(dir, 4) {
@@ -1319,6 +1322,9 @@ fn sys_exit_group(status: usize) -> ! {
         let mut tids = [0u64; 64];
         let n = process::tids_del_grupo(grupo, pid, &mut tids);
         for &t in tids.iter().take(n) {
+            // [2.2.0] Un hilo que no está en CPU muere sin volver a ejecutarse:
+            // su lista robusta se recorre aquí (mismo espacio de direcciones).
+            robusta::al_morir_hilo(t);
             process::terminar_hilo_del_grupo(t, status as i32); // [E3d]
         }
         if n > 0 {
@@ -3939,6 +3945,12 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
         }
     } else if (flags & MAP_SHARED) != 0 {
         // MAP_SHARED anónimo
+        // [2.2.0] Las páginas se marcan compartidas para que `fork` herede el
+        // MISMO marco (antes el hijo recibía una copia: lo que escribía uno no
+        // lo veía el otro, al contrario que en Linux).
+        for i in 0..pages {
+            let _ = paging::marcar_compartida(cr3, aligned_addr + i * PAGE_SIZE);
+        }
         let sm = SharedMmapEntry {
             pid: proc.pid,
             vaddr: aligned_addr,
@@ -4534,6 +4546,9 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         Some(p) => p,
         None => { serial::write_str("[EXEC] no current process\n"); return SyscallResult(-3i64 as u64, 0); }
     };
+    // [2.2.0] Como `futex_exec_release` de Linux: la lista robusta se recorre con
+    // la imagen vieja aún cargada y se olvida.
+    robusta::al_morir(proc);
 
     let old_cr3 = proc.cr3;
     let old_us_phys = proc.user_stack_phys;
@@ -8427,7 +8442,9 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
             loop {
                 let v = a.load(SeqCst);
                 if v & FUTEX_TID_MASK == 0 {
-                    if a.compare_exchange(v, tid | (v & FUTEX_WAITERS), SeqCst, SeqCst).is_ok() {
+                    // [2.2.0] Conserva FUTEX_OWNER_DIED (dueño muerto con la lista
+                    // robusta) para que la libc devuelva EOWNERDEAD, como Linux.
+                    if a.compare_exchange(v, tid | (v & (FUTEX_WAITERS | robusta::FUTEX_OWNER_DIED)), SeqCst, SeqCst).is_ok() {
                         futex::retirar(pid);
                         return (0, 0);
                     }
@@ -13160,36 +13177,36 @@ fn sys_sched_rr_get_interval(pid: i32, interval_ptr: usize) -> i32 {
     0
 }
 
+/// [2.2.0] Como Linux: pid 0 es el propio hilo; un pid que no existe (también
+/// uno negativo) es -ESRCH; otro usuario sin ser root, -EPERM (ptrace_may_access);
+/// `len` es siempre sizeof(struct robust_list_head) y se escribe antes que la cabeza.
 fn sys_get_robust_list(pid: i32, head_ptr_ptr: usize, len_ptr: usize) -> i32 {
-    if pid < 0 {
-        return -22; // -EINVAL
-    }
-    let (head, len) = if pid == 0 {
-        match process::current_process() {
-            Some(p) => (p.robust_list_head, p.robust_list_len),
-            None => return -3,
-        }
+    let (uid, euid, propia) = match process::current_process() {
+        Some(p) => (p.uid, p.euid, p.robust_list_head),
+        None => return -3,
+    };
+    let head = if pid == 0 {
+        propia
     } else {
+        if pid < 0 { return -3; } // -ESRCH
         match process::process_by_pid(pid as u64) {
-            Some(p) => (p.robust_list_head, p.robust_list_len),
-            None => return -3, // -ESRCH
+            Some(p) if p.state != process::ProcessState::Dead && p.state != process::ProcessState::Zombie => {
+                if euid != 0 && p.uid != uid { return -1; } // -EPERM
+                p.robust_list_head
+            }
+            _ => return -3, // -ESRCH
         }
     };
-    if head_ptr_ptr == 0 || !verify_user_buffer(head_ptr_ptr, 8) ||
-       len_ptr == 0 || !verify_user_buffer(len_ptr, 8) {
-        return -14; // -EFAULT
-    }
-    let _ = paging::copy_to_user(head_ptr_ptr, &head.to_ne_bytes());
-    let _ = paging::copy_to_user(len_ptr, &len.to_ne_bytes());
+    if paging::copy_to_user(len_ptr, &robusta::TAM_CABEZA.to_ne_bytes()).is_err() { return -14; }
+    if paging::copy_to_user(head_ptr_ptr, &head.to_ne_bytes()).is_err() { return -14; }
     0
 }
 
+/// [2.2.0] Como Linux: sólo se valida `len`; la cabeza no se lee hasta que el
+/// hilo muere (una que apunte a basura no hace nada).
 fn sys_set_robust_list(head_ptr: usize, len: usize) -> i32 {
-    if len != 24 {
+    if len != robusta::TAM_CABEZA {
         return -22; // -EINVAL
-    }
-    if head_ptr != 0 && !verify_user_buffer(head_ptr, 24) {
-        return -14; // -EFAULT
     }
     let proc = match process::current_process() {
         Some(p) => p,

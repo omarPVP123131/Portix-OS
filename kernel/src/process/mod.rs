@@ -182,6 +182,15 @@ pub fn consumir_despertar_pendiente() {
 }
 
 pub static COW_PAGES_SAVED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// [2.2.0] Toma la referencia del hijo sobre un marco de `MAP_SHARED` anónimo.
+/// Un marco no rastreado tiene un dueño implícito (el padre): se registra con
+/// cuenta 2. Devuelve false si la tabla de cuentas está llena (se copia).
+fn compartir_marco(paddr: usize) -> bool {
+    if crate::mem::frames::retain_if_tracked(paddr).is_some() { return true; }
+    if crate::mem::frames::retain(paddr) != 1 { return false; }
+    crate::mem::frames::retain(paddr) == 2
+}
 pub static COW_FAULTS_RESOLVED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 pub fn get_cow_metrics() -> (u64, u64) {
@@ -3807,6 +3816,9 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
                         // [T-006] memfd MAP_SHARED se hereda como el MISMO marco,
                         // no como una copia anónima ni como COW.
                         let _ = crate::mem::frames::retain(paddr);
+                        let _ = paging::map_page(child_cr3, v, paddr, flags & paging::PTE_FLAGS_MASK);
+                    } else if flags & paging::COMPARTIDA_FLAG != 0 && compartir_marco(paddr) {
+                        // [2.2.0] MAP_SHARED anónimo: el MISMO marco, como Linux.
                         let _ = paging::map_page(child_cr3, v, paddr, flags & paging::PTE_FLAGS_MASK);
                     } else if let Ok(_child_page_layout) = Layout::from_size_align(PAGE_SIZE, PAGE_SIZE) {
                         let child_p = paging::asignar_marco_usuario().unwrap_or(0) as *mut u8; // [Fase B.4]

@@ -15,7 +15,7 @@ runner cae en algún trozo: una sección nueva sin trozo no se ejecutaría nunca
 
 Uso:
     python3 scripts/agregar_trozos.py --reparto
-    python3 scripts/agregar_trozos.py trozo-*/resultados.json [--esperadas 3054]
+    python3 scripts/agregar_trozos.py trozo-*/resultados.json [--esperadas 3055]
 Sale 0 sólo si certifica.
 """
 import argparse
@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3054  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3055  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -42,6 +42,7 @@ ESPERADAS = 3054  # comprobaciones de la suite completa (la release exige todas)
 # 3051 -> 3052: nanosleep con -EINTR, rem y reinicio, TEST 4919 (+1).
 # 3052 -> 3053: setitimer/getitimer reales, TEST 4920 (+1).
 # 3053 -> 3054: politica NUMA real por proceso (set/get_mempolicy, home_node, migrate_pages, move_pages), TEST 4921 (+1).
+# 3054 -> 3055: lista robusta de futex al morir (FUTEX_OWNER_DIED), TEST 4922 (+1).
 
 
 def cargar_tablas():

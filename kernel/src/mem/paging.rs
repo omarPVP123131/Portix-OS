@@ -26,6 +26,11 @@ pub fn nx_activo() -> bool { NX_ACTIVO.load(Ordering::Relaxed) }
 pub const COW_FLAG: u64      = 1 << 9; // Bit 9 disponible para software (Copy-On-Write)
 pub const DEMAND_PAGING_FLAG: u64 = 1 << 10; // Bit 10 disponible para software (Demand Paging)
 pub const SWAP_FLAG: u64     = 1 << 11; // Bit 11 disponible para software (Swap Space)
+/// [2.2.0] Página PRESENTE de un `MAP_SHARED` anónimo: `fork` la hereda como el
+/// MISMO marco (con su cuenta de referencias), no como copia. Bit 56: el
+/// hardware lo ignora en una PTE presente (52-58, sin PKU) y las PTE no
+/// presentes que usan 52-55 (perezosas/protegidas) nunca lo llevan.
+pub const COMPARTIDA_FLAG: u64 = 1 << 56;
 
 pub static COW_FAULTS_TOTAL: AtomicU64 = AtomicU64::new(0);
 pub static COW_PAGES_CLONED: AtomicU64 = AtomicU64::new(0);
@@ -780,6 +785,19 @@ pub fn mark_page_cow(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
     }
     if cr3 == read_cr3() {
         flush_tlb_page(vaddr);
+    }
+    Ok(())
+}
+
+/// [2.2.0] Marca como compartida (`COMPARTIDA_FLAG`) la página presente `vaddr`.
+/// Es un bit de software: no hace falta invalidar el TLB.
+pub fn marcar_compartida(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
+    let pt_p = private_leaf_table(cr3, vaddr, false).ok_or("sin tabla")?;
+    let pte_index = pt_index(vaddr);
+    unsafe {
+        let pte = read_entry(pt_p, pte_index);
+        if pte & PRESENT == 0 { return Err("no PTE"); }
+        write_entry(pt_p, pte_index, pte | COMPARTIDA_FLAG);
     }
     Ok(())
 }

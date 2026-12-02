@@ -767,6 +767,10 @@ pub extern "C" fn process_exit_trampoline() -> ! {
             let pid = (*cur).pid;
             let ppid = (*cur).ppid;
             let code = (*cur).exit_code;
+            // [2.2.0] Lista robusta de futex (`exit_robust_list` de Linux) con el
+            // espacio de direcciones del que muere todavía cargado. Ya vacía si
+            // pasó por `limpiar_tid_y_despertar` o `execve`.
+            crate::syscall::robusta::al_morir(&mut *cur);
             // [T-025 E3d] Antes de que nadie (el padre, desde otra CPU, en cuanto
             // vea Zombie) pueda desmontar este proceso: (1) esta CPU deja sus
             // tablas (el padre las libera al recoger) y (2) se queda con la

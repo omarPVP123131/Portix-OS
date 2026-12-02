@@ -1242,7 +1242,10 @@ fn limpiar_tid_y_despertar(proc: &mut process::Process) {
     proc.clear_child_tid = 0;
     if dir != 0 && (dir % 4) == 0 && verify_user_buffer(dir, 4) {
         let _ = paging::copy_to_user(dir, &0u32.to_le_bytes());
-        let n = futex::despertar(proc.cr3, dir, 1, !0);
+        // Como `mm_release`: despertar compartido (vale también si el tid vive
+        // en memoria compartida con otro proceso).
+        let (kc, ku) = futex::clave(proc.cr3, dir, false);
+        let n = futex::despertar(kc, ku, 1, !0);
         serial::write_str("[T-005] hilo tid=");
         serial::write_usize(proc.pid as usize);
         serial::write_str(" termina: *tid=0 y futex despertado (");
@@ -3517,6 +3520,10 @@ pub struct SharedMmapEntry {
     pub path: [u8; 256],
     pub path_len: usize,
     pub is_ramfile: bool,
+    /// [2.2.0] Posición en el fichero que corresponde a `vaddr` (el `offset`
+    /// de mmap). Antes se suponía 0 y un mapeo con offset se escribía de vuelta
+    /// al principio del fichero.
+    pub offset: u64,
 }
 
 static SHARED_MMAPS: crate::arch::Spinlock<alloc::vec::Vec<SharedMmapEntry>> =
@@ -3536,6 +3543,39 @@ pub(crate) fn duplicar_shared_mmaps(parent_pid: u64, child_pid: u64) {
         }
     }
     if !nuevos.is_empty() { SHARED_MMAPS.lock().extend(nuevos); }
+}
+
+/// [2.2.0] Escribe de vuelta `[ini, fin)` de un `MAP_SHARED` de fichero leyendo
+/// la memoria del espacio `cr3` (no hace falta que sea el cargado). No alarga
+/// el fichero: como en Linux, lo mapeado más allá del final no se escribe.
+fn volcar_shared(e: &SharedMmapEntry, cr3: u64, ini: usize, fin: usize) {
+    if e.flags & 0x01 == 0 || !e.is_ramfile || fin <= ini { return; }
+    let ruta = match core::str::from_utf8(&e.path[..e.path_len]) { Ok(s) => s, Err(_) => return };
+    let tam = match crate::drivers::storage::vfs::tam_fs(ruta) { Some(t) => t as u64, None => return };
+    let mut buf = alloc::vec![0u8; PAGE_SIZE];
+    let mut v = ini;
+    while v < fin {
+        let hasta = ((v & !(PAGE_SIZE - 1)) + PAGE_SIZE).min(fin);
+        let pos = e.offset + (v - e.vaddr) as u64;
+        if pos >= tam { break; }
+        let n = ((hasta - v) as u64).min(tam - pos) as usize;
+        if paging::read_remote(cr3, v, &mut buf[..n]) {
+            let _ = crate::drivers::storage::vfs::escribir_fs(ruta, pos, &buf[..n]);
+        }
+        v = hasta;
+    }
+}
+
+/// [2.2.0] Al morir el espacio de direcciones de `pid` (`exit` o `execve`):
+/// escribe de vuelta sus `MAP_SHARED` de fichero y borra todos sus registros.
+pub(crate) fn cerrar_shared_mmaps(pid: u64, cr3: u64) {
+    let suyos: alloc::vec::Vec<SharedMmapEntry> = {
+        let mut tabla = SHARED_MMAPS.lock();
+        let suyos = tabla.iter().filter(|e| e.pid == pid).cloned().collect();
+        tabla.retain(|e| e.pid != pid);
+        suyos
+    };
+    for e in &suyos { volcar_shared(e, cr3, e.vaddr, e.vaddr + e.len); }
 }
 
 /// [CICLO 50 / T1b] Lee `kbuf.len()` bytes de un descriptor de fichero regular
@@ -3930,6 +3970,13 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
         // desde el archivo sobrescribiría los bytes escritos por otro mapping.
         if (flags & MAP_SHARED) != 0 {
             if let process::FdType::FsFile(info) = &entry.fd_type {
+                // [2.2.0] Como el anónimo: `fork` hereda el MISMO marco (memfd ya
+                // lo hacía por `shared_pages`).
+                if !memfd_compartido {
+                    for i in 0..pages {
+                        let _ = paging::marcar_compartida(cr3, aligned_addr + i * PAGE_SIZE);
+                    }
+                }
                 let sm = SharedMmapEntry {
                     pid: proc.pid,
                     vaddr: aligned_addr,
@@ -3939,6 +3986,7 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
                     path: info.path,
                     path_len: info.path_len,
                     is_ramfile: true,
+                    offset: offset as u64,
                 };
                 SHARED_MMAPS.lock().push(sm);
             }
@@ -3960,6 +4008,7 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
             path: [0u8; 256],
             path_len: 0,
             is_ramfile: false,
+            offset: 0,
         };
         SHARED_MMAPS.lock().push(sm);
     }
@@ -4026,29 +4075,37 @@ fn sys_munmap(addr: usize, len: usize) -> i32 {
         }
     }
 
-    // Sincronizar y desregistrar de SHARED_MMAPS
+    // Sincronizar y desregistrar de SHARED_MMAPS.
+    // [2.2.0] Un `munmap` parcial escribe de vuelta sólo lo desmapeado y CONSERVA
+    // el resto del registro (antes se borraba entero y lo que se escribiera
+    // después en la parte que seguía mapeada no llegaba nunca al fichero).
     {
-        let mut guard = SHARED_MMAPS.lock();
-        guard.retain(|e| {
-            if e.pid == proc.pid && addr < e.vaddr + e.len && addr + len > e.vaddr {
-                if (e.flags & 0x01 != 0) && e.is_ramfile {
-                    let start = addr.max(e.vaddr);
-                    let end = (addr + len).min(e.vaddr + e.len);
-                    let sync_len = end.saturating_sub(start);
-                    if sync_len > 0 {
-                        let mut data = alloc::vec![0u8; sync_len];
-                        if paging::copy_from_user(&mut data, start, sync_len).is_ok() {
-                            let file_offset = start - e.vaddr;
-                            let path_str = core::str::from_utf8(&e.path[..e.path_len]).unwrap_or("");
-                            let _ = crate::drivers::storage::vfs::escribir_fs(path_str, file_offset as u64, &data);
-                        }
-                    }
+        let fin_rango = addr.saturating_add((len + PAGE_SIZE - 1) & !(PAGE_SIZE - 1));
+        let afectados: alloc::vec::Vec<SharedMmapEntry> = {
+            let mut guard = SHARED_MMAPS.lock();
+            let afectados: alloc::vec::Vec<SharedMmapEntry> = guard.iter()
+                .filter(|e| e.pid == proc.pid && addr < e.vaddr + e.len && fin_rango > e.vaddr)
+                .cloned().collect();
+            guard.retain(|e| !(e.pid == proc.pid && addr < e.vaddr + e.len && fin_rango > e.vaddr));
+            for e in &afectados {
+                if e.vaddr < addr {
+                    let mut izq = e.clone();
+                    izq.len = addr - e.vaddr;
+                    guard.push(izq);
                 }
-                false
-            } else {
-                true
+                if e.vaddr + e.len > fin_rango {
+                    let mut der = e.clone();
+                    der.vaddr = fin_rango;
+                    der.len = e.vaddr + e.len - fin_rango;
+                    der.offset = e.offset + (fin_rango - e.vaddr) as u64;
+                    guard.push(der);
+                }
             }
-        });
+            afectados
+        };
+        for e in &afectados {
+            volcar_shared(e, proc.cr3, addr.max(e.vaddr), fin_rango.min(e.vaddr + e.len));
+        }
     }
 
     let pages = (len + PAGE_SIZE - 1) / PAGE_SIZE;
@@ -4549,6 +4606,9 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // [2.2.0] Como `futex_exec_release` de Linux: la lista robusta se recorre con
     // la imagen vieja aún cargada y se olvida.
     robusta::al_morir(proc);
+    // [2.2.0] La imagen vieja se va: sus `MAP_SHARED` de fichero se escriben de
+    // vuelta y se olvidan (como en `exit`).
+    cerrar_shared_mmaps(process::proceso_memoria().map_or(proc.pid, |l| l.pid), proc.cr3);
 
     let old_cr3 = proc.cr3;
     let old_us_phys = proc.user_stack_phys;
@@ -8264,6 +8324,9 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
     if cur.is_null() { return (-3, 0); }
     let (pid, cr3) = unsafe { ((*cur).pid, (*cur).cr3) };
     let ahora = crate::time::pit::ticks();
+    // [2.2.0] Clave como Linux: física en páginas compartidas sin FUTEX_PRIVATE_FLAG.
+    let privado = opu & FUTEX_PRIVATE_FLAG != 0;
+    let (kc, ku) = futex::clave(cr3, uaddr, privado);
     match cmd {
         FUTEX_WAIT | FUTEX_WAIT_BITSET => {
             let bitset = if cmd == FUTEX_WAIT_BITSET { val3 } else { !0u32 };
@@ -8293,7 +8356,7 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
             if paging::copy_from_user(&mut v, uaddr, 4).is_err() { return (-14, 0); }
             let actual = u32::from_ne_bytes(v);
             let hay_senal = unsafe { (*cur).sig_pending & !(*cur).sig_blocked != 0 };
-            match futex::preparar_espera(pid, cr3, uaddr, val, actual, bitset, plazo, hay_senal, ahora) {
+            match futex::preparar_espera(pid, cr3, uaddr, (kc, ku), val, actual, bitset, plazo, hay_senal, ahora) {
                 futex::Espera::Inmediato(r) => (r, 0),
                 futex::Espera::Bloquear { plazo } => {
                     unsafe {
@@ -8349,7 +8412,7 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
         FUTEX_WAKE | FUTEX_WAKE_BITSET => {
             let mascara = if cmd == FUTEX_WAKE_BITSET { val3 } else { !0u32 };
             if mascara == 0 { return (-22, 0); }
-            (futex::despertar(cr3, uaddr, val, mascara), 0)
+            (futex::despertar(kc, ku, val, mascara), 0)
         }
         FUTEX_REQUEUE | FUTEX_CMP_REQUEUE => {
             if uaddr2 == 0 || (uaddr2 % 4) != 0 { return (-22, 0); }
@@ -8360,7 +8423,8 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                 if u32::from_ne_bytes(v) != val3 { return (-11, 0); }
             }
             // timeout_ptr se reinterpreta como `val2` (número a reencolar) en REQUEUE.
-            (futex::reencolar(cr3, uaddr, val, uaddr2, timeout_ptr as u32), 0)
+            let (kc2, ku2) = futex::clave(cr3, uaddr2, privado);
+            (futex::reencolar(kc, ku, val, kc2, ku2, timeout_ptr as u32), 0)
         }
         FUTEX_WAKE_OP => {
             // [T-018] wake_op: *uaddr2 = op(*uaddr2, oparg) atómico; despierta `val`
@@ -8392,8 +8456,11 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                 5 => (anterior as i32) >= (cmparg as i32),
                 _ => return (-38, 0),
             };
-            let mut n = futex::despertar(cr3, uaddr, val, !0);
-            if cumple { n += futex::despertar(cr3, uaddr2, timeout_ptr as u32, !0); }
+            let mut n = futex::despertar(kc, ku, val, !0);
+            if cumple {
+                let (kc2, ku2) = futex::clave(cr3, uaddr2, privado);
+                n += futex::despertar(kc2, ku2, timeout_ptr as u32, !0);
+            }
             serial::write_str("[FUTEX] WAKE_OP op="); serial::write_usize((op & 7) as usize);
             serial::write_str(" cmp="); serial::write_usize(cmp as usize);
             serial::write_str(" anterior="); serial::write_usize(anterior as usize);
@@ -8459,7 +8526,7 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                 let esperado = v | FUTEX_WAITERS;
                 let actual = a.load(SeqCst);
                 let sigkill = unsafe { (*cur).sig_pending & (1u64 << process::signals::SIGKILL as u64) != 0 };
-                match futex::preparar_espera(pid, cr3, uaddr, esperado, actual, !0, plazo, sigkill, ahora) {
+                match futex::preparar_espera(pid, cr3, uaddr, (kc, ku), esperado, actual, !0, plazo, sigkill, ahora) {
                     futex::Espera::Inmediato(0) => {
                         // Despertado por UNLOCK_PI: la palabra ya lleva nuestro tid.
                         if a.load(SeqCst) & FUTEX_TID_MASK == tid { return (0, 0); }
@@ -8503,7 +8570,7 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
             use core::sync::atomic::Ordering::SeqCst;
             let v = a.load(SeqCst);
             if v & FUTEX_TID_MASK != tid { return (-1, 0); } // -EPERM: no es el dueño
-            match futex::elegir_pi(cr3, uaddr) {
+            match futex::elegir_pi(kc, ku) {
                 Some((w, quedan)) => {
                     // Traspaso: la palabra pasa a llevar el tid del elegido ANTES de
                     // que pueda correr (ver `elegir_pi`).
@@ -11627,19 +11694,8 @@ fn sys_msync(addr: usize, len: usize, flags: i32) -> i64 {
     };
 
     for target in targets {
-        let start = addr.max(target.vaddr);
-        let end = (addr + len).min(target.vaddr + target.len);
-        let sync_len = end.saturating_sub(start);
-        if sync_len == 0 { continue; }
-
-        let mut data = alloc::vec![0u8; sync_len];
-        if paging::copy_from_user(&mut data, start, sync_len).is_ok() {
-            let file_offset = start - target.vaddr;
-            if target.is_ramfile {
-                let path_str = core::str::from_utf8(&target.path[..target.path_len]).unwrap_or("");
-                let _ = crate::drivers::storage::vfs::escribir_fs(path_str, file_offset as u64, &data);
-            }
-        }
+        // [2.2.0] Con el offset del mapeo y sin alargar el fichero.
+        volcar_shared(&target, proc.cr3, addr.max(target.vaddr), (addr + len).min(target.vaddr + target.len));
     }
 
     sys_sync();
@@ -13081,7 +13137,8 @@ fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr:
     }
     let n = nr_futexes as usize;
     if !verify_user_buffer(waiters_ptr, n * 24) { return (-14, 0); }
-    let mut vigilados = [(0usize, 0u32); FUTEX_WAITV_MAX as usize];
+    let mut vigilados = [(0usize, 0u32, (0u64, 0usize)); FUTEX_WAITV_MAX as usize];
+    let mut privados = [false; FUTEX_WAITV_MAX as usize];
     for k in 0..n {
         let mut e = [0u8; 24];
         if paging::copy_from_user(&mut e, waiters_ptr + k * 24, 24).is_err() { return (-14, 0); }
@@ -13094,14 +13151,17 @@ fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr:
         if val > u32::MAX as u64 { return (-22, 0); }
         if uaddr == 0 || uaddr % 4 != 0 { return (-22, 0); }
         if !verify_user_buffer(uaddr, 4) { return (-14, 0); }
-        vigilados[k] = (uaddr, val as u32);
+        vigilados[k] = (uaddr, val as u32, (0, 0));
+        privados[k] = fl & 0x80 != 0; // FUTEX2_PRIVATE
     }
     let cur = unsafe { process::current_raw() };
     if cur.is_null() { return (-3, 0); }
     let (pid, cr3) = unsafe { ((*cur).pid, (*cur).cr3) };
+    // [2.2.0] Sin FUTEX2_PRIVATE y en memoria compartida, clave física (como Linux).
+    for k in 0..n { vigilados[k].2 = futex::clave(cr3, vigilados[k].0, privados[k]); }
     // Primera lectura fuera del cerrojo (copy_from_user puede fallar por página
     // ausente); `preparar_espera_v` vuelve a leer con la tabla bloqueada.
-    for &(uaddr, val) in &vigilados[..n] {
+    for &(uaddr, val, _) in &vigilados[..n] {
         let mut v = [0u8; 4];
         if paging::copy_from_user(&mut v, uaddr, 4).is_err() { futex::retirar(pid); return (-14, 0); }
         if u32::from_ne_bytes(v) != val && !futex::inscrito(pid) { return (-11, 0); }

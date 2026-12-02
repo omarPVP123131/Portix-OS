@@ -134,14 +134,15 @@ Reglas que se aplican a todo:
   con hilos: queda traducir la 449 en la ABI Linux y probarlo con glibc.
 - [x] **Robust futex al morir** (TEST 4922): la salida de un hilo recorre su
   lista, marca FUTEX_OWNER_DIED y despierta a un esperador del mismo proceso.
-- [ ] **Futex compartidos entre procesos:** la clave es (CR3, dirección), así
-  que un esperador de otro proceso sobre memoria compartida no se despierta
-  (afecta a los mutex robustos/pshared entre procesos). Clave por marco físico
-  cuando falte FUTEX_PRIVATE_FLAG.
-- [ ] `MAP_SHARED` sobre fichero regular tras `fork`: el hijo sigue recibiendo una
-  copia (el anónimo y memfd ya comparten marco). Marcar sus páginas con
-  `COMPARTIDA_FLAG` y revisar la escritura de vuelta de `SHARED_MMAPS`, que
-  tampoco se limpia en `exit`/`execve` ni en un `munmap` parcial.
+- [x] **Futex compartidos entre procesos:** clave física en páginas compartidas
+  sin FUTEX_PRIVATE_FLAG (TEST 4924). Queda el `MAP_SHARED` de fichero regular,
+  que aún no comparte marco (siguiente ítem).
+- [x] `MAP_SHARED` sobre fichero tras `fork`, en `exit`/`execve`, con offset y
+  con `munmap` parcial (TEST 4925).
+- [ ] Caché de páginas de verdad: dos `mmap` independientes del mismo fichero
+  (o `mmap` frente a `read`/`write`) no se ven hasta `msync`/`munmap`. Haría
+  falta compartir marcos por (fichero, página) como memfd, con escritura de
+  vuelta al soltar el último.
 - [x] **`gethostbyname` real** (literal, `/etc/hosts`, DNS con validación) y
   DNS de la suite en el anfitrión (`scripts/dns_suite.py`, 10.0.2.2:10053).
 - [ ] Implementar de verdad, si hacen falta, las que tienen sustrato cercano:

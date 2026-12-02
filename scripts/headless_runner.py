@@ -8341,6 +8341,8 @@ class PortixHeadlessRunner:
         ("TEST 4921] politica NUMA real por proceso", "TEST 4921: politica NUMA real por proceso: set/get_mempolicy, home_node, migrate_pages y move_pages (limpieza 2c)"),
         ("TEST 4922] lista robusta de futex al morir", "TEST 4922: lista robusta de futex al morir: FUTEX_OWNER_DIED por exit, SIGKILL, pendiente y PI (limpieza 2c)"),
         ("[TEST 4923] fadvise64 y readahead como Linux", "TEST 4923: fadvise64 y readahead con la semantica de Linux (limpieza 2c)"),
+        ("[TEST 4924] futex compartidos entre procesos", "TEST 4924: futex compartidos entre procesos: clave fisica sin FUTEX_PRIVATE_FLAG (limpieza 2c)"),
+        ("[TEST 4925] MAP_SHARED de fichero como Linux", "TEST 4925: MAP_SHARED de fichero: fork comparte marco, exit escribe de vuelta, offset y munmap parcial (limpieza 2c)"),
         ("TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)", "TEST 4909: W^X real por pagina (NX en datos/pila, PROT_EXEC via mprotect)"),
         ("TEST 4900] SIGPIPE verificado", "TEST 4900: SIGPIPE + EPIPE en tuberia sin lectores"),
         ("TEST 4901] SIGPIPE accion por defecto verificada: hijo terminado por senal WTERMSIG=13", "TEST 4901: SIGPIPE por defecto termina el proceso (WIFSIGNALED/WTERMSIG POSIX)"),

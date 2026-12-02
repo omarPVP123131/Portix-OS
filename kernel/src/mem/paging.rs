@@ -719,7 +719,8 @@ pub fn mprotect_page(cr3: u64, vaddr: usize, prot: i32) -> Result<(), &'static s
                 let cow = pte & COW_FLAG != 0;
                 let nueva = if prot & 7 == 0 { pte_protegida(paddr, 0, cow) }
                             else { paddr | flags_desde_prot(prot as u32 & 7, cow) };
-                write_entry(pt_p, pte_index, nueva);
+                // [2.2.0] La marca de página compartida sobrevive a mprotect.
+                write_entry(pt_p, pte_index, nueva | (pte & COMPARTIDA_FLAG));
                 (true, true)
             } else if pte & PRESENT == 0 {
                 (false, false)
@@ -730,7 +731,7 @@ pub fn mprotect_page(cr3: u64, vaddr: usize, prot: i32) -> Result<(), &'static s
                 RAMA_ACTUAL.store(RAMA_OCULTAR, Ordering::Relaxed);
                 let cow = pte & COW_FLAG != 0;
                 let paddr = pte & PTE_ADDR_MASK;
-                write_entry(pt_p, pte_index, pte_protegida(paddr, 0, cow));
+                write_entry(pt_p, pte_index, pte_protegida(paddr, 0, cow) | (pte & COMPARTIDA_FLAG));
                 (true, true)
             } else {
                 RAMA_ACTUAL.store(RAMA_PRESENTE, Ordering::Relaxed);
@@ -787,6 +788,16 @@ pub fn mark_page_cow(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
         flush_tlb_page(vaddr);
     }
     Ok(())
+}
+
+/// [2.2.0] Toma la referencia de otro espacio de direcciones sobre el marco
+/// físico `paddr` de una página compartida (`fork`). Un marco no rastreado tiene
+/// un dueño implícito: se registra con cuenta 2. Devuelve false si la tabla de
+/// cuentas está llena (el llamador copia, como antes).
+pub fn compartir_marco(paddr: usize) -> bool {
+    if crate::mem::frames::retain_if_tracked(paddr).is_some() { return true; }
+    if crate::mem::frames::retain(paddr) != 1 { return false; }
+    crate::mem::frames::retain(paddr) == 2
 }
 
 /// [2.2.0] Marca como compartida (`COMPARTIDA_FLAG`) la página presente `vaddr`.
@@ -1158,6 +1169,17 @@ pub fn copiar_protegidas(cr3_origen: u64, cr3_destino: u64, lo: usize, hi: usize
     let mut copiadas = 0usize;
     for (i, (v, paddr, flags)) in pendientes.into_iter().enumerate() {
         if i & 63 == 63 { respirar(); }
+        // [2.2.0] Página compartida oculta con PROT_NONE: el hijo hereda el MISMO marco.
+        if flags & COMPARTIDA_FLAG != 0 && compartir_marco(paddr) {
+            match private_leaf_table(cr3_destino, v, true) {
+                Some(pt_p) => {
+                    unsafe { write_entry(pt_p, pt_index(v), (paddr as u64 & PTE_ADDR_MASK) | (flags & PTE_FLAGS_MASK)); }
+                    copiadas += 1;
+                }
+                None => liberar_marco_usuario(paddr),
+            }
+            continue;
+        }
         let marco = match asignar_marco_usuario() { Some(m) => m, None => break };
         unsafe {
             core::ptr::copy_nonoverlapping(phys_to_virt(paddr) as *const u8, marco as *mut u8, PAGE_SIZE);

@@ -35448,11 +35448,18 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
                     core::ptr::copy_nonoverlapping(new_data.as_ptr(), ptr, new_data.len());
                 }
                 let sync_res = portix_rt::syscall::sys_msync(mmap_addr as usize, 4096, 4); // MS_SYNC = 4
+                // [2.2.0] Que llegue de verdad al fichero (por otro descriptor) y que
+                // el resto de la pagina mapeada no lo alargue (37 bytes, como Linux).
+                let otro = portix_rt::syscall::sys_open(b"/tmp/test_mmap_shared.dat\0".as_ptr(), 0) as i32;
+                let mut visto = [0u8; 36];
+                let leidos = if otro >= 0 { portix_rt::syscall::sys_pread64(otro, visto.as_mut_ptr(), 36, 0) } else { -1 };
                 let unmap_res = portix_rt::syscall::sys_munmap(mmap_addr as usize, 4096);
-                if sync_res == 0 && unmap_res == 0 {
+                let tam = if otro >= 0 { portix_rt::syscall::sys_lseek(otro, 0, 2) } else { -1 };
+                if otro >= 0 { portix_rt::syscall::sys_close(otro); }
+                if sync_res == 0 && unmap_res == 0 && leidos == 36 && &visto[..] == &new_data[..] && tam == 37 {
                     println!("[TEST 2710] shared memory in-place modification and msync verified (MS_SYNC dirty flush)");
                 } else {
-                    println!("[TEST 2710] msync or munmap failed: sync={}, unmap={}", sync_res, unmap_res);
+                    println!("[TEST 2710] msync or munmap failed: sync={}, unmap={} leidos={} tam={}", sync_res, unmap_res, leidos, tam);
                 }
             } else {
                 println!("[TEST 2710] sys_mmap_file failed: {}", mmap_addr);
@@ -52788,6 +52795,185 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             println!("[TEST 4923] fadvise64 y readahead como Linux: EBADF primero, ESPIPE en tuberias, EINVAL fuera de ficheros regulares, sin lectura EBADF y precarga sin efectos visibles");
         } else {
             println!("[TEST 4923] fadvise64/readahead: fd={} r={:?} esperado={:?}", fd, r, esperado);
+        }
+    }
+    // 4924. Futex compartidos entre procesos (clave fisica, como get_futex_key de Linux):
+    //       sin FUTEX_PRIVATE_FLAG, el padre despierta al hijo que espera en MAP_SHARED
+    //       anonimo, en un memfd mapeado en OTRA direccion y con futex_waitv; con la
+    //       marca privada, procesos distintos no se ven (el hijo agota su plazo)
+    {
+        use portix_rt::syscall as s;
+        const WAIT: i32 = 0;
+        const WAKE: i32 = 1;
+        const PRIV: i32 = 128;
+        fn dormir_ms(ms: i64) {
+            let ts = s::Timespec { tv_sec: 0, tv_nsec: ms * 1_000_000 };
+            s::sys_nanosleep(&ts, core::ptr::null_mut());
+        }
+        fn leer32(d: usize) -> u32 { unsafe { core::ptr::read_volatile(d as *const u32) } }
+        fn poner32(d: usize, v: u32) { unsafe { core::ptr::write_volatile(d as *mut u32, v) } }
+        fn poner64(d: usize, v: i64) { unsafe { core::ptr::write_volatile(d as *mut i64, v) } }
+        fn leer64(d: usize) -> i64 { unsafe { core::ptr::read_volatile(d as *const i64) } }
+        // Espera a que el hijo avise de que va a dormir; despues reintenta el WAKE
+        // hasta que despierte a alguien (o se rinde y mata al hijo).
+        fn despertar_hijo(hijo: i64, listo: usize, palabra: usize) -> i64 {
+            let mut k = 0;
+            while leer32(listo) == 0 && k < 2000 { dormir_ms(1); k += 1; }
+            for _ in 0..300 {
+                let n = s::sys_futex(palabra as *mut u32, WAKE, 1, core::ptr::null(), core::ptr::null_mut(), 0);
+                if n != 0 { return n; }
+                dormir_ms(10);
+            }
+            if hijo > 0 { s::sys_kill(hijo as i32, 9); }
+            0
+        }
+        fn recoger(hijo: i64) -> i32 {
+            let mut st = 0i32;
+            if hijo <= 0 || portix_rt::process::waitpid(hijo as i32, &mut st, 0) != hijo { return -1; }
+            if portix_rt::process::wifexited(st) { portix_rt::process::wexitstatus(st) } else { 1000 + (st & 0x7f) }
+        }
+        let a = s::sys_mmap(0, 4096, 3, 0x21); // MAP_SHARED|MAP_ANONYMOUS
+        let mut r = [0i64; 12];
+        let mut mfd = -1i64;
+        if a > 0 {
+            let a = a as usize;
+            // A) FUTEX_WAIT / FUTEX_WAKE compartidos sobre MAP_SHARED anonimo.
+            let hijo = portix_rt::process::fork();
+            if hijo == 0 {
+                poner32(a + 128, 1);
+                let ret = s::sys_futex(a as *mut u32, WAIT, 0, core::ptr::null(), core::ptr::null_mut(), 0);
+                poner64(a + 64, ret);
+                portix_rt::process::exit(3);
+            }
+            r[0] = despertar_hijo(hijo, a + 128, a);
+            r[1] = recoger(hijo) as i64;
+            r[2] = leer64(a + 64);
+            // B) La misma pagina de un memfd mapeada en dos direcciones: el hijo espera
+            //    en la primera y el padre despierta por la segunda.
+            mfd = s::sys_memfd_create(b"fx4924\0".as_ptr(), 0);
+            let (m1, m2) = if mfd >= 0 && s::sys_ftruncate(mfd as i32, 4096) == 0 {
+                (s::sys_mmap_off(0, 4096, 3, 0x01, mfd as i32, 0), s::sys_mmap_off(0, 4096, 3, 0x01, mfd as i32, 0))
+            } else { (-1, -1) };
+            if m1 > 0 && m2 > 0 && m1 != m2 {
+                let hijo = portix_rt::process::fork();
+                if hijo == 0 {
+                    poner32(a + 140, 1);
+                    let ret = s::sys_futex(m1 as *mut u32, WAIT, 0, core::ptr::null(), core::ptr::null_mut(), 0);
+                    poner64(a + 88, ret);
+                    portix_rt::process::exit(3);
+                }
+                r[3] = despertar_hijo(hijo, a + 140, m2 as usize);
+                r[4] = recoger(hijo) as i64 * 100 + leer64(a + 88);
+                s::sys_munmap(m1 as usize, 4096);
+                s::sys_munmap(m2 as usize, 4096);
+            } else {
+                r[3] = -1000 - m1;
+                r[4] = -1000 - m2;
+            }
+            if mfd >= 0 { s::sys_close(mfd as i32); }
+            // C) Con FUTEX_PRIVATE_FLAG los procesos no comparten futex: ni el WAKE
+            //    privado ni el compartido del padre despiertan al hijo, que agota su plazo.
+            let hijo = portix_rt::process::fork();
+            if hijo == 0 {
+                let plazo = s::Timespec { tv_sec: 0, tv_nsec: 600_000_000 };
+                poner32(a + 132, 1);
+                let ret = s::sys_futex((a + 4) as *mut u32, WAIT | PRIV, 0, &plazo, core::ptr::null_mut(), 0);
+                poner64(a + 72, ret);
+                portix_rt::process::exit(3);
+            }
+            let mut k = 0;
+            while leer32(a + 132) == 0 && k < 2000 { dormir_ms(1); k += 1; }
+            dormir_ms(150);
+            r[5] = s::sys_futex((a + 4) as *mut u32, WAKE | PRIV, 1, core::ptr::null(), core::ptr::null_mut(), 0);
+            r[6] = s::sys_futex((a + 4) as *mut u32, WAKE, 1, core::ptr::null(), core::ptr::null_mut(), 0);
+            r[7] = recoger(hijo) as i64;
+            r[8] = leer64(a + 72);
+            // D) futex_waitv sin FUTEX2_PRIVATE: tambien clave fisica.
+            let hijo = portix_rt::process::fork();
+            if hijo == 0 {
+                let w = s::FutexWaitv { val: 0, uaddr: a + 8, flags: 2, __reserved: 0 }; // FUTEX2_SIZE_U32
+                poner32(a + 136, 1);
+                let ret = s::sys_futex_waitv(&w, 1, 0, core::ptr::null(), 0);
+                poner64(a + 80, ret as i64);
+                portix_rt::process::exit(3);
+            }
+            r[9] = despertar_hijo(hijo, a + 136, a + 8);
+            r[10] = recoger(hijo) as i64;
+            r[11] = leer64(a + 80);
+            s::sys_munmap(a, 4096);
+        }
+        let esperado = [1i64, 3, 0, 1, 300, 0, 0, 3, -110, 1, 3, 0];
+        if a > 0 && r == esperado {
+            println!("[TEST 4924] futex compartidos entre procesos: clave fisica sin FUTEX_PRIVATE_FLAG (MAP_SHARED, memfd en dos direcciones y futex_waitv) y aislamiento con la marca privada");
+        } else {
+            println!("[TEST 4924] futex compartidos: a={} memfd={} r={:?} esperado={:?}", a, mfd, r, esperado);
+        }
+    }
+    // 4925. MAP_SHARED de fichero como Linux: fork hereda el MISMO marco, lo escrito
+    //       por un hijo que sale sin munmap llega al fichero, el final del fichero no
+    //       crece, el offset del mapeo se respeta y un munmap parcial conserva el resto
+    {
+        use portix_rt::syscall as s;
+        fn byte(fd: i32, pos: i64) -> i64 {
+            let mut c = [0u8; 1];
+            if s::sys_pread64(fd, c.as_mut_ptr(), 1, pos) == 1 { c[0] as i64 } else { -1 }
+        }
+        let ruta = b"/tmp/mapsh_4925\0";
+        let mut r = [0i64; 9];
+        let fd = s::sys_open(ruta.as_ptr(), 0x242) as i32; // O_RDWR|O_CREAT|O_TRUNC
+        if fd >= 0 {
+            let datos = [b'a'; 100];
+            s::sys_write(fd, datos.as_ptr(), 100);
+            let m = s::sys_mmap_off(0, 4096, 3, 0x01, fd, 0);
+            if m > 0 {
+                let m = m as usize;
+                let hijo = portix_rt::process::fork();
+                if hijo == 0 {
+                    unsafe { core::ptr::write_volatile((m + 10) as *mut u8, b'X'); }
+                    portix_rt::process::exit(3); // sin munmap: lo escribe de vuelta exit
+                }
+                let mut st = 0i32;
+                let w = if hijo > 0 { portix_rt::process::waitpid(hijo as i32, &mut st, 0) } else { -1 };
+                r[0] = if w == hijo && portix_rt::process::wifexited(st) { portix_rt::process::wexitstatus(st) as i64 } else { -1 };
+                r[1] = unsafe { core::ptr::read_volatile((m + 10) as *const u8) } as i64;
+                r[2] = byte(fd, 10);
+                unsafe {
+                    core::ptr::write_volatile((m + 20) as *mut u8, b'Y');
+                    core::ptr::write_volatile((m + 200) as *mut u8, b'Q'); // mas alla del final
+                }
+                s::sys_munmap(m, 4096);
+                r[3] = byte(fd, 20);
+                r[4] = s::sys_lseek(fd, 0, 2);
+            }
+            // Offset 4096 y munmap parcial: la primera pagina se desmapea y lo que se
+            // escribe despues en la segunda debe llegar a fichero[8192 + 7].
+            s::sys_ftruncate(fd, 12288);
+            let m2 = s::sys_mmap_off(0, 8192, 3, 0x01, fd, 4096);
+            if m2 > 0 {
+                let m2 = m2 as usize;
+                s::sys_munmap(m2, 4096);
+                unsafe { core::ptr::write_volatile((m2 + 4096 + 7) as *mut u8, b'W'); }
+                s::sys_munmap(m2 + 4096, 4096);
+                r[5] = byte(fd, 8192 + 7);
+                r[6] = byte(fd, 7) * 1000 + byte(fd, 4096 + 7); // ni el principio ni la pagina 1
+            }
+            // msync con offset: llega a su sitio antes del munmap.
+            let m3 = s::sys_mmap_off(0, 4096, 3, 0x01, fd, 8192);
+            if m3 > 0 {
+                unsafe { core::ptr::write_volatile((m3 as usize + 1) as *mut u8, b'M'); }
+                let sy = s::sys_msync(m3 as usize, 4096, 4);
+                r[7] = if sy == 0 { byte(fd, 8192 + 1) } else { sy };
+                s::sys_munmap(m3 as usize, 4096);
+            }
+            r[8] = s::sys_lseek(fd, 0, 2);
+            s::sys_close(fd);
+            s::sys_unlink(ruta.as_ptr());
+        }
+        let esperado = [3i64, b'X' as i64, b'X' as i64, b'Y' as i64, 100, b'W' as i64, 97_000, b'M' as i64, 12288];
+        if fd >= 0 && r == esperado {
+            println!("[TEST 4925] MAP_SHARED de fichero como Linux: fork comparte el marco, exit escribe de vuelta, sin alargar el fichero, con su offset y munmap parcial");
+        } else {
+            println!("[TEST 4925] MAP_SHARED de fichero: fd={} r={:?} esperado={:?}", fd, r, esperado);
         }
     }
     println!("=== ALL POSIX TESTS COMPLETED SUCCESSFULLY ===\n");

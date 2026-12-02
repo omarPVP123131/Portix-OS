@@ -15,11 +15,37 @@
 //! comparten CR3, así que comparten futexes; procesos distintos con la misma
 //! dirección virtual no se ven (futexes privados, que es lo que usan musl y
 //! glibc para hilos).
+//!
+//! [2.2.0] Futex compartidos entre procesos, como `get_futex_key` de Linux:
+//! sin FUTEX_PRIVATE_FLAG, una palabra en una página compartida (`MAP_SHARED`
+//! anónimo o memfd) se identifica por su dirección FÍSICA, así que procesos
+//! distintos (o la misma página mapeada en dos direcciones) esperan y
+//! despiertan en el mismo futex. En memoria privada la clave sigue siendo
+//! `(cr3, uaddr)`, también sin la marca, igual que en Linux.
 
 use crate::arch::Spinlock;
 use crate::process::{self, ProcessState};
 
 pub const MAX_ESPERADORES: usize = 128;
+
+/// [2.2.0] Espacio de claves físicas. Ningún CR3 vale esto (está alineado a
+/// página), así que una clave física nunca coincide con una privada.
+pub const CLAVE_FISICA: u64 = u64::MAX;
+
+/// [2.2.0] Clave del futex en `uaddr` (como `get_futex_key`). Con `privado`
+/// (FUTEX_PRIVATE_FLAG) o en memoria privada: `(cr3, uaddr)`. Sin la marca y
+/// en una página compartida: `(CLAVE_FISICA, dirección física)`.
+pub fn clave(cr3: u64, uaddr: usize, privado: bool) -> (u64, usize) {
+    if !privado {
+        if let Some((fisica, flags)) = crate::mem::paging::translate(cr3, uaddr) {
+            if flags & crate::mem::paging::COMPARTIDA_FLAG != 0
+                || crate::mem::shared_pages::contiene(fisica & !0xFFF) {
+                return (CLAVE_FISICA, fisica);
+            }
+        }
+    }
+    (cr3, uaddr)
+}
 
 #[derive(Clone, Copy)]
 pub struct Esperador {
@@ -85,8 +111,9 @@ fn releer_palabra(cr3: u64, uaddr: usize) -> Option<u32> {
 
 /// Primera fase de `FUTEX_WAIT`: inscribe (o resuelve) al proceso actual.
 /// `valor_actual` es lo que hay en `*uaddr` ahora mismo (lo lee el llamador
-/// con `copy_from_user`).
-pub fn preparar_espera(pid: u64, cr3: u64, uaddr: usize, val: u32, valor_actual: u32, bitset: u32,
+/// con `copy_from_user`). `(cr3, uaddr)` sirve para releer la palabra; la
+/// entrada se inscribe con `clave` (ver [`clave`]).
+pub fn preparar_espera(pid: u64, cr3: u64, uaddr: usize, clave: (u64, usize), val: u32, valor_actual: u32, bitset: u32,
                        plazo: u64, hay_senal: bool, ahora: u64) -> Espera {
     let mut tabla = TABLA.lock_irqsave();
     if let Some(i) = buscar(&tabla, pid) {
@@ -129,7 +156,7 @@ pub fn preparar_espera(pid: u64, cr3: u64, uaddr: usize, val: u32, valor_actual:
     }
     match tabla.iter().position(|e| e.pid == 0) {
         Some(i) => {
-            tabla[i] = Esperador { pid, cr3, uaddr, bitset, despertado: false, plazo, desde: ahora, indice: 0 };
+            tabla[i] = Esperador { pid, cr3: clave.0, uaddr: clave.1, bitset, despertado: false, plazo, desde: ahora, indice: 0 };
             BLOQUEOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             Espera::Bloquear { plazo }
         }
@@ -164,7 +191,7 @@ pub fn retirar(pid: u64) -> bool {
 /// reentrada (tras dormir) o inscribe una entrada por cada `(uaddr, val)` de
 /// `vigilados`. Igual que en Linux: si alguna palabra ya no vale lo esperado,
 /// -EAGAIN sin dormir; si una entrada fue despertada, se devuelve su índice.
-pub fn preparar_espera_v(pid: u64, cr3: u64, vigilados: &[(usize, u32)], plazo: u64,
+pub fn preparar_espera_v(pid: u64, cr3: u64, vigilados: &[(usize, u32, (u64, usize))], plazo: u64,
                          hay_senal: bool, ahora: u64) -> Espera {
     let mut tabla = TABLA.lock_irqsave();
     if let Some(i) = buscar(&tabla, pid) {
@@ -177,7 +204,7 @@ pub fn preparar_espera_v(pid: u64, cr3: u64, vigilados: &[(usize, u32)], plazo: 
         let plazo_e = tabla[i].plazo;
         if hay_senal { vaciar_pid(&mut tabla, pid); return Espera::Inmediato(-4); }
         if plazo_e != 0 && ahora >= plazo_e { vaciar_pid(&mut tabla, pid); return Espera::Inmediato(-110); }
-        for &(uaddr, val) in vigilados {
+        for &(uaddr, val, _) in vigilados {
             if releer_palabra(cr3, uaddr).map_or(false, |v| v != val) {
                 vaciar_pid(&mut tabla, pid);
                 return Espera::Inmediato(-11);
@@ -185,7 +212,7 @@ pub fn preparar_espera_v(pid: u64, cr3: u64, vigilados: &[(usize, u32)], plazo: 
         }
         return Espera::Bloquear { plazo: plazo_e };
     }
-    for &(uaddr, val) in vigilados {
+    for &(uaddr, val, _) in vigilados {
         if releer_palabra(cr3, uaddr).map_or(false, |v| v != val) {
             return Espera::Inmediato(-11); // -EAGAIN
         }
@@ -196,9 +223,9 @@ pub fn preparar_espera_v(pid: u64, cr3: u64, vigilados: &[(usize, u32)], plazo: 
     if tabla.iter().filter(|e| e.pid == 0).count() < vigilados.len() {
         return Espera::Inmediato(-11); // tabla llena: que se reintente
     }
-    for (k, &(uaddr, _)) in vigilados.iter().enumerate() {
+    for (k, &(_, _, (kc, ku))) in vigilados.iter().enumerate() {
         if let Some(i) = tabla.iter().position(|e| e.pid == 0) {
-            tabla[i] = Esperador { pid, cr3, uaddr, bitset: !0, despertado: false, plazo, desde: ahora, indice: k as u8 };
+            tabla[i] = Esperador { pid, cr3: kc, uaddr: ku, bitset: !0, despertado: false, plazo, desde: ahora, indice: k as u8 };
         }
     }
     BLOQUEOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
@@ -214,8 +241,8 @@ pub fn despertado_v(pid: u64) -> Option<i64> {
     tabla.iter().find(|e| e.pid == pid && e.despertado).map(|e| e.indice as i64)
 }
 
-/// `FUTEX_WAKE`/`FUTEX_WAKE_BITSET`: despierta hasta `n` esperadores de
-/// `(cr3, uaddr)` cuyo bitset intersecte con `mascara`. Devuelve cuántos.
+/// `FUTEX_WAKE`/`FUTEX_WAKE_BITSET`: despierta hasta `n` esperadores de la
+/// clave `(cr3, uaddr)` (la de [`clave`]) cuyo bitset intersecte con `mascara`. Devuelve cuántos.
 pub fn despertar(cr3: u64, uaddr: usize, n: u32, mascara: u32) -> i64 {
     if n == 0 { return 0; }
     let mut pids = [0u64; MAX_ESPERADORES];
@@ -242,13 +269,14 @@ pub fn despertar(cr3: u64, uaddr: usize, n: u32, mascara: u32) -> i64 {
 /// `FUTEX_REQUEUE`/`FUTEX_CMP_REQUEUE`: despierta hasta `n` de `uaddr` y
 /// traslada hasta `n2` esperadores restantes a `uaddr2`. Devuelve los
 /// despertados (semántica de `futex(2)` para REQUEUE sin flag de valor).
-pub fn reencolar(cr3: u64, uaddr: usize, n: u32, uaddr2: usize, n2: u32) -> i64 {
+pub fn reencolar(cr3: u64, uaddr: usize, n: u32, cr3_2: u64, uaddr2: usize, n2: u32) -> i64 {
     let despiertos = despertar(cr3, uaddr, n, !0);
     let mut movidos = 0u32;
     let mut tabla = TABLA.lock_irqsave();
     for e in tabla.iter_mut() {
         if movidos >= n2 { break; }
         if e.pid != 0 && e.cr3 == cr3 && e.uaddr == uaddr && !e.despertado {
+            e.cr3 = cr3_2;
             e.uaddr = uaddr2;
             movidos += 1;
         }

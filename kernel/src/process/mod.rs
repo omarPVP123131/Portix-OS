@@ -183,14 +183,6 @@ pub fn consumir_despertar_pendiente() {
 
 pub static COW_PAGES_SAVED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
-/// [2.2.0] Toma la referencia del hijo sobre un marco de `MAP_SHARED` anónimo.
-/// Un marco no rastreado tiene un dueño implícito (el padre): se registra con
-/// cuenta 2. Devuelve false si la tabla de cuentas está llena (se copia).
-fn compartir_marco(paddr: usize) -> bool {
-    if crate::mem::frames::retain_if_tracked(paddr).is_some() { return true; }
-    if crate::mem::frames::retain(paddr) != 1 { return false; }
-    crate::mem::frames::retain(paddr) == 2
-}
 pub static COW_FAULTS_RESOLVED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 pub fn get_cow_metrics() -> (u64, u64) {
@@ -3817,8 +3809,8 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
                         // no como una copia anónima ni como COW.
                         let _ = crate::mem::frames::retain(paddr);
                         let _ = paging::map_page(child_cr3, v, paddr, flags & paging::PTE_FLAGS_MASK);
-                    } else if flags & paging::COMPARTIDA_FLAG != 0 && compartir_marco(paddr) {
-                        // [2.2.0] MAP_SHARED anónimo: el MISMO marco, como Linux.
+                    } else if flags & paging::COMPARTIDA_FLAG != 0 && paging::compartir_marco(paddr) {
+                        // [2.2.0] MAP_SHARED (anónimo o de fichero): el MISMO marco, como Linux.
                         let _ = paging::map_page(child_cr3, v, paddr, flags & paging::PTE_FLAGS_MASK);
                     } else if let Ok(_child_page_layout) = Layout::from_size_align(PAGE_SIZE, PAGE_SIZE) {
                         let child_p = paging::asignar_marco_usuario().unwrap_or(0) as *mut u8; // [Fase B.4]
@@ -4490,6 +4482,12 @@ pub fn process_exit(pid: u64, code: i32) {
         unsafe { alloc::alloc::dealloc(ks_base as *mut u8, layout); }
     }
 
+
+    // [2.2.0] Los `MAP_SHARED` de fichero que el proceso no desmapeó se escriben
+    // de vuelta (en Linux ya estarían en la caché de páginas) y sus registros se
+    // olvidan: antes se perdían esas escrituras y el registro quedaba vivo con
+    // un pid que otro proceso podía heredar.
+    if cr3 != 0 { crate::syscall::cerrar_shared_mmaps(pid, cr3); }
 
     // [FRENTE C] Si el espacio de direcciones que muere es el que está cargado
     // en CR3 (proceso sin padre que reaprovechar, p. ej. lanzado con `run`),

@@ -58,7 +58,7 @@ fn morir_en(cr3: u64, uaddr: usize, tid: u32, pi: bool, pendiente: bool) -> bool
     loop {
         let v = a.load(SeqCst);
         if pendiente && !pi && v == 0 {
-            futex::despertar(cr3, uaddr, 1, !0);
+            { let (kc, ku) = futex::clave(cr3, uaddr, false); futex::despertar(kc, ku, 1, !0); }
             return true;
         }
         if v & FUTEX_TID_MASK != tid { return true; }
@@ -68,7 +68,7 @@ fn morir_en(cr3: u64, uaddr: usize, tid: u32, pi: bool, pendiente: bool) -> bool
         // Los PI también: el esperador de FUTEX_LOCK_PI reintenta y, con el tid
         // a 0, se queda el mutex conservando FUTEX_OWNER_DIED.
         if v & FUTEX_WAITERS != 0 {
-            futex::despertar(cr3, uaddr, 1, !0);
+            { let (kc, ku) = futex::clave(cr3, uaddr, false); futex::despertar(kc, ku, 1, !0); }
         }
         return true;
     }

@@ -438,6 +438,13 @@ pub struct Process {
     pub fsuid_desvio: u64,
     pub fsgid_desvio: u64,
     pub alarm_ticks: u64,
+    /// [2.2.0] `setitimer`: intervalo de ITIMER_REAL en ticks (0 = un disparo;
+    /// `alarm` lo pone a 0) y los temporizadores de CPU [restante, intervalo]
+    /// en ticks: ITIMER_VIRTUAL cuenta sólo tiempo de usuario (SIGVTALRM),
+    /// ITIMER_PROF usuario + sistema (SIGPROF). `fork` no los hereda; `execve` sí.
+    pub itimer_real_intervalo: u64,
+    pub itimer_virt: [u64; 2],
+    pub itimer_prof: [u64; 2],
     pub robust_list_head: usize,
     pub robust_list_len: usize,
     /// [2.2.0] `personality(2)`: dominio de ejecución (PER_LINUX = 0 y sus

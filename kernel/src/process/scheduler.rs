@@ -296,6 +296,19 @@ pub fn avisar_si_doble(pid: u64, donde: &str) {
     }
 }
 
+/// [2.2.0] Un tick de CPU para ITIMER_VIRTUAL/ITIMER_PROF: al llegar a cero se
+/// marca la señal (el proceso está corriendo; se entrega al volver a usuario)
+/// y se rearma con el intervalo.
+#[inline]
+unsafe fn contar_itimer(t: *mut [u64; 2], p: *mut Process, sig: u32) {
+    if (*t)[0] == 0 { return; }
+    (*t)[0] -= 1;
+    if (*t)[0] == 0 {
+        (*t)[0] = (*t)[1];
+        (*p).sig_pending |= 1u64 << sig;
+    }
+}
+
 pub unsafe fn preparar_cpu_para(next: *mut Process) {
     avisar_si_doble((*next).pid, "preparar_cpu_para");
     (*next).state = ProcessState::Running;
@@ -396,7 +409,12 @@ pub unsafe fn wake_blocked() {
                     }
                 }
                 if (*ptr).alarm_ticks > 0 && now >= (*ptr).alarm_ticks {
-                    (*ptr).alarm_ticks = 0;
+                    // [2.2.0] setitimer con intervalo: se rearma al siguiente
+                    // múltiplo futuro (los periodos perdidos no se acumulan, Linux).
+                    let iv = (*ptr).itimer_real_intervalo;
+                    (*ptr).alarm_ticks = if iv > 0 {
+                        (*ptr).alarm_ticks + ((now - (*ptr).alarm_ticks) / iv + 1) * iv
+                    } else { 0 };
                     (*ptr).sig_pending |= 1 << 14; // SIGALRM (14)
                     // [T-001/FIFO] una señal despierta a quien espera en pause/sigsuspend/wait
                     if (*ptr).state == ProcessState::Blocked && (*ptr).sig_blocked & (1 << 14) == 0 {
@@ -623,9 +641,11 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         TICKS_CPU_OCUPADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         if saved_cs == user_cs {
             (*cur).utime += 1;
+            contar_itimer(&mut (*cur).itimer_virt, cur, 26); // SIGVTALRM
         } else {
             (*cur).stime += 1;
         }
+        contar_itimer(&mut (*cur).itimer_prof, cur, 27); // SIGPROF
 
         // (el barrido de vencimientos ya se hizo al entrar al tick)
 

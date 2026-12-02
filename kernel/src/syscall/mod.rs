@@ -9844,6 +9844,30 @@ fn sys_gettimeofday(tv_ptr: usize, tz_ptr: usize) -> i64 {
     0
 }
 
+/// [2.2.0] TimeVal -> ticks del PIT, redondeando hacia arriba (un valor no
+/// nulo nunca se queda en 0 ticks).
+fn timeval_a_ticks(t: &TimeVal) -> u64 {
+    (t.tv_sec as u64).saturating_mul(100).saturating_add(((t.tv_usec as u64) + 9_999) / 10_000)
+}
+
+fn ticks_a_timeval(t: u64) -> TimeVal {
+    TimeVal { tv_sec: (t / 100) as i64, tv_usec: ((t % 100) * 10_000) as i64 }
+}
+
+/// Estado (restante, intervalo) en ticks de un temporizador de intervalo.
+fn itimer_estado(p: &process::Process, which: i32) -> (u64, u64) {
+    match which {
+        ITIMER_REAL => {
+            let cur = crate::time::pit::ticks();
+            // Vencido pero aún sin barrer: queda «casi nada», no 0 (0 = desarmado).
+            let rest = if p.alarm_ticks == 0 { 0 } else if p.alarm_ticks > cur { p.alarm_ticks - cur } else { 1 };
+            (rest, if rest > 0 { p.itimer_real_intervalo } else { 0 })
+        }
+        ITIMER_VIRTUAL => (p.itimer_virt[0], p.itimer_virt[1]),
+        _ => (p.itimer_prof[0], p.itimer_prof[1]),
+    }
+}
+
 fn sys_getitimer(which: i32, curr_value_ptr: usize) -> i64 {
     if which != ITIMER_REAL && which != ITIMER_VIRTUAL && which != ITIMER_PROF {
         return -22; // -EINVAL
@@ -9851,18 +9875,10 @@ fn sys_getitimer(which: i32, curr_value_ptr: usize) -> i64 {
     if !verify_user_buffer(curr_value_ptr, core::mem::size_of::<ITimerVal>()) {
         return -14; // -EFAULT
     }
-    let remaining_ticks = process::current_process().map(|p| {
-        let cur = crate::time::pit::ticks();
-        if p.alarm_ticks > cur { p.alarm_ticks - cur } else { 0 }
-    }).unwrap_or(0);
-
-    let it = ITimerVal {
-        it_interval: TimeVal { tv_sec: 0, tv_usec: 0 },
-        it_value: TimeVal {
-            tv_sec: (remaining_ticks / 100) as i64,
-            tv_usec: ((remaining_ticks % 100) * 10000) as i64,
-        },
-    };
+    // [2.2.0] Devuelve también el intervalo y los temporizadores de CPU (antes,
+    // intervalo siempre 0 y VIRTUAL/PROF leían la alarma real).
+    let (rest, iv) = process::current_process().map(|p| itimer_estado(p, which)).unwrap_or((0, 0));
+    let it = ITimerVal { it_interval: ticks_a_timeval(iv), it_value: ticks_a_timeval(rest) };
     let it_bytes = unsafe {
         core::slice::from_raw_parts(&it as *const ITimerVal as *const u8, core::mem::size_of::<ITimerVal>())
     };
@@ -9876,30 +9892,39 @@ fn sys_setitimer(which: i32, new_value_ptr: usize, old_value_ptr: usize) -> i64 
     if which != ITIMER_REAL && which != ITIMER_VIRTUAL && which != ITIMER_PROF {
         return -22; // -EINVAL
     }
-    if !verify_user_buffer(new_value_ptr, core::mem::size_of::<ITimerVal>()) {
-        return -14; // -EFAULT
-    }
+    // Linux acepta `new_value` NULL como «todo a cero» (desarmar).
     let mut new_it = ITimerVal::default();
-    let new_bytes = unsafe {
-        core::slice::from_raw_parts_mut(&mut new_it as *mut ITimerVal as *mut u8, core::mem::size_of::<ITimerVal>())
-    };
-    if paging::copy_from_user(new_bytes, new_value_ptr, new_bytes.len()).is_err() {
-        return -14;
+    if new_value_ptr != 0 {
+        if !verify_user_buffer(new_value_ptr, core::mem::size_of::<ITimerVal>()) {
+            return -14; // -EFAULT
+        }
+        let new_bytes = unsafe {
+            core::slice::from_raw_parts_mut(&mut new_it as *mut ITimerVal as *mut u8, core::mem::size_of::<ITimerVal>())
+        };
+        if paging::copy_from_user(new_bytes, new_value_ptr, new_bytes.len()).is_err() {
+            return -14;
+        }
     }
-    if new_it.it_value.tv_usec < 0 || new_it.it_value.tv_usec >= 1_000_000 || new_it.it_value.tv_sec < 0 {
+    let valido = |t: &TimeVal| t.tv_sec >= 0 && t.tv_usec >= 0 && t.tv_usec < 1_000_000;
+    if !valido(&new_it.it_value) || !valido(&new_it.it_interval) {
         return -22; // -EINVAL
     }
-
     if old_value_ptr != 0 {
-        let _ = sys_getitimer(which, old_value_ptr);
+        let r = sys_getitimer(which, old_value_ptr);
+        if r < 0 { return r; }
     }
-
-    let ticks_to_add = (new_it.it_value.tv_sec as u64) * 100 + ((new_it.it_value.tv_usec as u64) + 9999) / 10000;
+    // [2.2.0] Intervalo y tipo reales (antes sólo ITIMER_REAL de un disparo, y
+    // VIRTUAL/PROF armaban también la alarma real).
+    let v = timeval_a_ticks(&new_it.it_value);
+    let iv = if v > 0 { timeval_a_ticks(&new_it.it_interval) } else { 0 };
     if let Some(p) = process::current_process() {
-        if ticks_to_add > 0 {
-            p.alarm_ticks = crate::time::pit::ticks() + ticks_to_add;
-        } else {
-            p.alarm_ticks = 0;
+        match which {
+            ITIMER_REAL => {
+                p.alarm_ticks = if v > 0 { crate::time::pit::ticks() + v } else { 0 };
+                p.itimer_real_intervalo = iv;
+            }
+            ITIMER_VIRTUAL => p.itimer_virt = [v, iv],
+            _ => p.itimer_prof = [v, iv],
         }
     }
     0

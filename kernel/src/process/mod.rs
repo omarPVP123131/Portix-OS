@@ -3587,6 +3587,9 @@ pub fn process_create_into_args_auxv(
     proc.sueno_req = 0;
     proc.sueno_nr = 0;
     proc.sueno_reinicio = false;
+    proc.itimer_real_intervalo = 0;
+    proc.itimer_virt = [0; 2];
+    proc.itimer_prof = [0; 2];
     proc.tgid = pid;            // [T-005]
     proc.es_hilo = false;
     proc.clear_child_tid = 0;
@@ -3941,6 +3944,9 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
     child.sueno_req = 0;
     child.sueno_nr = 0;
     child.sueno_reinicio = false;
+    child.itimer_real_intervalo = 0;
+    child.itimer_virt = [0; 2];
+    child.itimer_prof = [0; 2];
     child.tgid = child_pid;     // [T-005] fork desde un hilo crea un proceso de un solo hilo
     child.es_hilo = false;
     child.clear_child_tid = clear_child_tid as u64;
@@ -4807,6 +4813,9 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.sueno_req = 0;
     child.sueno_nr = 0;
     child.sueno_reinicio = false;
+    child.itimer_real_intervalo = 0;
+    child.itimer_virt = [0; 2];
+    child.itimer_prof = [0; 2];
     child.affinity_mask = parent.affinity_mask;
     child.last_cpu = parent.last_cpu;
     child.fs_base = tls;
@@ -5130,6 +5139,9 @@ pub fn execve_desde_hilo(token: u64) -> Result<bool, i64> {
             lp.ring3_ret_addr = 0; lp.ring3_ret_rsp = 0;
             cp.utime += lp.utime; cp.stime += lp.stime; cp.cutime = lp.cutime; cp.cstime = lp.cstime;
             cp.alarm_ticks = lp.alarm_ticks;
+            cp.itimer_real_intervalo = lp.itimer_real_intervalo;
+            cp.itimer_virt = lp.itimer_virt;
+            cp.itimer_prof = lp.itimer_prof;
             // execve borra los temporizadores POSIX; el líder viejo sigue vivo como
             // hilo estacionado con otro tid y no debe disparar contra la imagen nueva.
             temporizadores::borrar_todos(lp);

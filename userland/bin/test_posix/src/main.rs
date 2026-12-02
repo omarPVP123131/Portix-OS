@@ -30206,14 +30206,19 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2261. sys_setitimer null pointer returns -EFAULT
+    // 2261. sys_setitimer with NULL new_value disarms (Linux treats it as zero) and returns the old value
     {
+        let mut armado = portix_rt::syscall::ITimerVal::default();
+        armado.it_value.tv_sec = 30;
+        let a = portix_rt::syscall::sys_setitimer(0, &armado, core::ptr::null_mut());
         let mut old_it = portix_rt::syscall::ITimerVal::default();
         let res = portix_rt::syscall::sys_setitimer(0, core::ptr::null(), &mut old_it);
-        if res == -14 {
-            println!("[TEST 2261] sys_setitimer null pointer returns -EFAULT verified");
+        let mut ahora = portix_rt::syscall::ITimerVal::default();
+        let g = portix_rt::syscall::sys_getitimer(0, &mut ahora);
+        if a == 0 && res == 0 && old_it.it_value.tv_sec >= 29 && g == 0 && ahora.it_value.tv_sec == 0 && ahora.it_value.tv_usec == 0 {
+            println!("[TEST 2261] sys_setitimer NULL new_value disarms and returns the old value verified");
         } else {
-            println!("[TEST 2261] sys_setitimer null pointer failed: {}", res);
+            println!("[TEST 2261] sys_setitimer null pointer failed: a={} res={} old={} g={} ahora={}", a, res, old_it.it_value.tv_sec, g, ahora.it_value.tv_sec);
         }
     }
 
@@ -52400,6 +52405,102 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             println!("[TEST 4919] nanosleep ante senales: -EINTR y rem con manejador (que corre antes); sin acortar con senal ignorada, bloqueada o SIGSTOP/SIGCONT");
         } else {
             println!("[TEST 4919] nanosleep senales failed: a={},{} b={},{} c={},{}", a_ok, a_code, b_ok, b_code, c_ok, c_code);
+        }
+    }
+
+    // 4920. setitimer/getitimer reales (limpieza 2c): intervalo de ITIMER_REAL, ITIMER_VIRTUAL y ITIMER_PROF por tiempo de CPU, alarm sin intervalo y fork sin herencia
+    {
+        use portix_rt::syscall as s4920;
+        static ALRM4920: AtomicU64 = AtomicU64::new(0);
+        static VT4920: AtomicU64 = AtomicU64::new(0);
+        static PROF4920: AtomicU64 = AtomicU64::new(0);
+        extern "C" fn h4920(sig: u64) {
+            match sig { 14 => { ALRM4920.fetch_add(1, Ordering::SeqCst); } 26 => { VT4920.fetch_add(1, Ordering::SeqCst); } 27 => { PROF4920.fetch_add(1, Ordering::SeqCst); } _ => {} }
+        }
+        fn ms4920() -> i64 {
+            let mut t = s4920::Timespec::default();
+            let _ = s4920::sys_clock_gettime(1, &mut t);
+            t.tv_sec * 1000 + t.tv_nsec / 1_000_000
+        }
+        fn it4920(v_ms: i64, i_ms: i64) -> s4920::ITimerVal {
+            let mut it = s4920::ITimerVal::default();
+            it.it_value.tv_sec = v_ms / 1000; it.it_value.tv_usec = (v_ms % 1000) * 1000;
+            it.it_interval.tv_sec = i_ms / 1000; it.it_interval.tv_usec = (i_ms % 1000) * 1000;
+            it
+        }
+        fn usec4920(t: &s4920::TimeVal) -> i64 { t.tv_sec * 1_000_000 + t.tv_usec }
+        for sig in [14, 26, 27] {
+            let act = s4920::SigAction { sa_handler: h4920 as *const () as usize, sa_flags: 0, sa_mask: 0 };
+            let _ = portix_rt::sigaction(sig, Some(&act), None);
+        }
+        // ITIMER_REAL periodico de 30 ms durante ~300 ms
+        let r_set = s4920::sys_setitimer(0, &it4920(30, 30), core::ptr::null_mut());
+        let mut g = s4920::ITimerVal::default();
+        let r_get = s4920::sys_getitimer(0, &mut g);
+        let g_ok = usec4920(&g.it_interval) == 30_000 && usec4920(&g.it_value) > 0 && usec4920(&g.it_value) <= 30_000;
+        let t0 = ms4920();
+        while ms4920() - t0 < 300 {
+            let req = s4920::Timespec { tv_sec: 0, tv_nsec: 20_000_000 };
+            let _ = s4920::sys_nanosleep(&req, core::ptr::null_mut());
+        }
+        // new_value NULL = desarmar (Linux); old_value trae el intervalo
+        let mut viejo = s4920::ITimerVal::default();
+        let r_null = s4920::sys_setitimer(0, core::ptr::null(), &mut viejo);
+        let alrm = ALRM4920.load(Ordering::SeqCst);
+        let r_get2 = s4920::sys_getitimer(0, &mut g);
+        let desarmado = r_get2 == 0 && usec4920(&g.it_value) == 0 && usec4920(&g.it_interval) == 0;
+        let viejo_ok = usec4920(&viejo.it_interval) == 30_000;
+        // alarm() deja ITIMER_REAL sin intervalo
+        let _ = s4920::sys_setitimer(0, &it4920(5000, 1000), core::ptr::null_mut());
+        let _ = s4920::sys_alarm(7);
+        let _ = s4920::sys_getitimer(0, &mut g);
+        let alarm_ok = usec4920(&g.it_interval) == 0 && g.it_value.tv_sec >= 6 && g.it_value.tv_sec <= 7;
+        let _ = s4920::sys_alarm(0);
+        // ITIMER_VIRTUAL no avanza durmiendo
+        let r_v = s4920::sys_setitimer(1, &it4920(50, 0), core::ptr::null_mut());
+        let req = s4920::Timespec { tv_sec: 0, tv_nsec: 200_000_000 };
+        let _ = s4920::sys_nanosleep(&req, core::ptr::null_mut());
+        let _ = s4920::sys_getitimer(1, &mut g);
+        let quieto = usec4920(&g.it_value) >= 30_000 && VT4920.load(Ordering::SeqCst) == 0;
+        // ... y dispara SIGVTALRM con CPU de usuario; ITIMER_PROF dispara SIGPROF
+        let r_p = s4920::sys_setitimer(2, &it4920(50, 0), core::ptr::null_mut());
+        let t1 = ms4920();
+        let mut x: u64 = 1;
+        while (VT4920.load(Ordering::SeqCst) == 0 || PROF4920.load(Ordering::SeqCst) == 0) && ms4920() - t1 < 5000 {
+            for _ in 0..10_000 { x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); }
+        }
+        let vt = VT4920.load(Ordering::SeqCst);
+        let prof = PROF4920.load(Ordering::SeqCst);
+        // un disparo: sin intervalo queda desarmado
+        let _ = s4920::sys_getitimer(1, &mut g);
+        let v_fin = usec4920(&g.it_value) == 0;
+        // fork no hereda; tiempos invalidos -EINVAL
+        let _ = s4920::sys_setitimer(1, &it4920(10_000, 0), core::ptr::null_mut());
+        let pid = portix_rt::process::fork();
+        if pid == 0 {
+            let mut h = s4920::ITimerVal::default();
+            let _ = s4920::sys_getitimer(1, &mut h);
+            portix_rt::process::exit(if usec4920(&h.it_value) == 0 { 0 } else { 1 });
+        }
+        let mut st = 0i32;
+        let w = if pid > 0 { portix_rt::process::waitpid(pid as i32, &mut st, 0) } else { -1 };
+        let hijo_ok = w == pid && portix_rt::process::wifexited(st) && portix_rt::process::wexitstatus(st) == 0;
+        let mut malo = it4920(10, 0);
+        malo.it_interval.tv_usec = 1_000_000;
+        let r_inval = s4920::sys_setitimer(0, &malo, core::ptr::null_mut());
+        let _ = s4920::sys_setitimer(1, core::ptr::null(), core::ptr::null_mut());
+        let _ = s4920::sys_setitimer(2, core::ptr::null(), core::ptr::null_mut());
+        for sig in [14, 26, 27] {
+            let dfl = s4920::SigAction { sa_handler: s4920::SIG_DFL, sa_flags: 0, sa_mask: 0 };
+            let _ = portix_rt::sigaction(sig, Some(&dfl), None);
+        }
+        let ok = r_set == 0 && r_get == 0 && g_ok && alrm >= 4 && r_null == 0 && viejo_ok && desarmado
+            && alarm_ok && r_v == 0 && quieto && r_p == 0 && vt == 1 && prof >= 1 && v_fin && hijo_ok && r_inval == -22 && x != 0;
+        if ok {
+            println!("[TEST 4920] setitimer/getitimer reales: intervalo de ITIMER_REAL ({} disparos), SIGVTALRM y SIGPROF por tiempo de CPU, alarm sin intervalo y fork sin herencia", alrm);
+        } else {
+            println!("[TEST 4920] setitimer failed: set={} get={} g_ok={} alrm={} null={} viejo={} desarm={} alarm={} v={} quieto={} p={} vt={} prof={} vfin={} hijo={} inval={}",
+                r_set, r_get, g_ok, alrm, r_null, viejo_ok, desarmado, alarm_ok, r_v, quieto, r_p, vt, prof, v_fin, hijo_ok, r_inval);
         }
     }
 

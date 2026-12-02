@@ -6,7 +6,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3052 desde `nanosleep` con -EINTR, `rem` y reinicio; **3051/3051/0** certificadas con `personality`, `ioprio_*`, `sync_file_range` y `mlock*` reales, run 46804763237; 3050 certificadas con los cerrojos de ficheros reales, run 46802332576; 3049 desde los temporizadores POSIX reales, run 46799263877; 3048 desde la etapa 2c de la limpieza; 3146 antes de retirar IPC System V, 3557 tras la 2a, 3661 tras la 1c, 3658 tras la 1b, 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
+**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3053 desde `setitimer` real; **3052/3052/0** certificadas con `nanosleep` con -EINTR, `rem` y reinicio, run 46812124535; **3051/3051/0** certificadas con `personality`, `ioprio_*`, `sync_file_range` y `mlock*` reales, run 46804763237; 3050 certificadas con los cerrojos de ficheros reales, run 46802332576; 3049 desde los temporizadores POSIX reales, run 46799263877; 3048 desde la etapa 2c de la limpieza; 3146 antes de retirar IPC System V, 3557 tras la 2a, 3661 tras la 1c, 3658 tras la 1b, 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
 
 **Plan renumerado.** La 2.2.0 pasa a ser «sin nada falso, estable y medido»: retirar por etapas lo que aparenta funciones que no existen (primero los programas y dispositivos que ve el usuario, después las comprobaciones de la suite que no comprueban nada), la línea base frente a Debian y Alpine, la estabilidad y DOOM de verdad como primera función nueva. Las dos ABI pasan a la 2.3.0, rendimiento y perfiles a la 2.4.0 y la armonía a la 2.5.0 ([`ROADMAP.md`](ROADMAP.md)).
 
@@ -124,7 +124,14 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - con éxito, `rem` no se toca;
   - el sueño puede ceder la CPU: un gancho en la vuelta a usuario (`LIBERAR_SALIENTE` en `isr.asm`, ya sobre la pila y el CR3 del proceso entrante) lo resuelve y entrega la señal como la salida normal de una syscall.
 
-  TEST 4919 lo comprueba con tres hijos: manejador (-EINTR, `rem` y el manejador ya ejecutado), señal ignorada y bloqueada (300 ms completos, `rem` intacto y el manejador al desbloquear) y SIGSTOP/SIGCONT (400 ms completos y 0). Total: 3051 → 3052.
+  TEST 4919 lo comprueba con tres hijos: manejador (-EINTR, `rem` y el manejador ya ejecutado), señal ignorada y bloqueada (300 ms completos, `rem` intacto y el manejador al desbloquear) y SIGSTOP/SIGCONT (400 ms completos y 0). Total: 3051 → 3052. *Certificado: 3052/3052/0* (run 46812124535).
+- *`setitimer`/`getitimer` reales.* Antes `setitimer` sólo armaba una alarma real de un disparo: ignoraba `it_interval`, ITIMER_VIRTUAL e ITIMER_PROF armaban también la alarma real, y `getitimer` devolvía el intervalo siempre a 0. Ahora:
+  - ITIMER_REAL se rearma con su intervalo (al siguiente múltiplo futuro); `alarm` lo deja sin intervalo, como en Linux;
+  - ITIMER_VIRTUAL cuenta sólo el tiempo de CPU en usuario (SIGVTALRM) e ITIMER_PROF el de usuario más sistema (SIGPROF), tick a tick en el planificador;
+  - `getitimer` devuelve lo que falta y el intervalo; un intervalo con `tv_usec` fuera de rango es -EINVAL; `fork` no los hereda y `execve` los conserva;
+  - `new_value` NULL desarma, como hace Linux por compatibilidad. La TEST 2261 exigía -EFAULT en ese caso y se corrige.
+
+  TEST 4920 lo comprueba: ITIMER_REAL periódico de 30 ms, desarme con NULL y valor anterior, `alarm` sin intervalo, ITIMER_VIRTUAL quieto mientras duerme y disparando con CPU de usuario, SIGPROF, `fork` sin herencia y -EINVAL. Total: 3052 → 3053.
 - *Las señales bloqueadas ya no interrumpen esperas.* `nanosleep` (en el bucle de espera sin otra tarea), las escrituras en tuberías llenas, la lectura de `eventfd`/`inotify` y el `accept` de los sockets Unix cortaban la espera con cualquier señal pendiente, incluida una bloqueada o ignorada; ahora usan `senal_interrumpe()`, que sólo cuenta las que de verdad interrumpen (POSIX).
 - *Nuevo total certificado: 3048* (antes 3146; run 46790548407).
 

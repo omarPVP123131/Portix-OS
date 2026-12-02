@@ -153,8 +153,8 @@ Reglas que se aplican a todo:
   catorce pruebas viejas que afirmaban lo contrario que Linux, corregidas).
 - [x] `nanosleep`/`clock_nanosleep` interrumpidos: -EINTR con lo que faltaba en
   `rem` y reinicio transparente tras SIGSTOP/SIGCONT o despertares espurios (TEST 4919).
-- [ ] `setitimer` ignora `it_interval` y el tipo (sólo ITIMER_REAL de un
-  disparo, sobre `alarm_ticks`); podría reutilizar los temporizadores POSIX.
+- [x] `setitimer`/`getitimer` reales: intervalo de ITIMER_REAL, ITIMER_VIRTUAL y
+  ITIMER_PROF por tiempo de CPU (TEST 4920).
 - [x] **Cerrojos de ficheros reales (TEST 4917).** Quedan fuera los cerrojos OFD
   (`F_OFD_SETLK`, 36-38), que hoy dan -EINVAL. Antes: `FILE_LOCKS` (32 entradas,
   `syscall/mod.rs`) usa como clave el NÚMERO de fd, no el fichero: dos procesos

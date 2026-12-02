@@ -1412,6 +1412,7 @@ pub fn alarm(seconds: u32) -> u32 {
         } else {
             0
         };
+        proc.itimer_real_intervalo = 0; // alarm = ITIMER_REAL sin intervalo
         if seconds == 0 {
             proc.alarm_ticks = 0;
         } else {

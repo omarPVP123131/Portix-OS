@@ -6685,7 +6685,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 443. sys_readahead Negative Offset Rejection (EINVAL)
     {
-        let res = portix_rt::syscall::sys_readahead(1, -100, 512);
+        // [2.2.0] Sobre un fichero regular legible: en stdout manda antes el modo de acceso.
+        let fd = portix_rt::syscall::sys_open(b"/etc/passwd\0".as_ptr(), 0) as i32;
+        let res = if fd >= 0 { portix_rt::syscall::sys_readahead(fd, -100, 512) } else { fd as i64 };
+        if fd >= 0 { portix_rt::syscall::sys_close(fd); }
         if res == -22 {
             println!("[TEST 443] sys_readahead with negative offset rejected with -EINVAL (-22)");
         } else {
@@ -23805,9 +23808,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1713. sys_readahead stdin prefetch verified
     {
+        // [2.2.0] Como Linux: readahead solo vale en ficheros regulares y de bloques.
         let res = portix_rt::syscall::sys_readahead(0, 0, 1024);
-        if res == 0 {
-            println!("[TEST 1713] sys_readahead stdin prefetch verified");
+        if res == -22 {
+            println!("[TEST 1713] sys_readahead sobre stdin (no regular) devuelve -EINVAL");
         } else {
             println!("[TEST 1713] sys_readahead failed: {}", res);
         }
@@ -28512,9 +28516,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 2103. sys_readahead stdout verified
     {
+        // [2.2.0] Como Linux: sin modo de lectura -EBADF; con el, -EINVAL (no es regular).
+        let modo = portix_rt::syscall::sys_fcntl(1, 3, 0);
+        let esperado = if modo >= 0 && modo & 3 == 1 { -9 } else { -22 };
         let res = portix_rt::syscall::sys_readahead(1, 0, 4096);
-        if res == 0 {
-            println!("[TEST 2103] sys_readahead stdout verified");
+        if modo >= 0 && res == esperado {
+            println!("[TEST 2103] sys_readahead sobre stdout devuelve -EBADF o -EINVAL segun su modo");
         } else {
             println!("[TEST 2103] sys_readahead failed: {}", res);
         }
@@ -52729,6 +52736,58 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 4922] lista robusta fallo: pagina={} marcas=[{:#x} {:#x} {:#x} {:#x} {:#x} fork={} kill={:#x} circ={:#x}] yo={:#x} hijos={:?} kill={} consultas={:?} cab={} lon={}",
                 pagina, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], yo, ok_hijos, info[0], &info[1..4], cab, lon);
+        }
+    }
+
+    // 4923. fadvise64 y readahead con la semantica de Linux: -EBADF antes que el consejo,
+    //       -ESPIPE en tuberias, -EINVAL con len negativo, readahead -EINVAL fuera de
+    //       ficheros regulares y -EBADF sin lectura; WILLNEED/readahead precargan sin
+    //       alterar el contenido ni la posicion del fichero
+    {
+        use portix_rt::syscall as s;
+        let ruta = b"/tmp/fadv_4923\0";
+        let mut datos = [0u8; 9000];
+        for (i, x) in datos.iter_mut().enumerate() { *x = (i % 251) as u8; }
+        let mut r = [0i64; 16];
+        let fd = s::sys_open(ruta.as_ptr(), 0x242) as i32; // O_RDWR|O_CREAT|O_TRUNC
+        if fd >= 0 {
+            r[0] = s::sys_write(fd, datos.as_ptr(), datos.len());
+            r[1] = s::sys_fadvise64(fd, 0, 0, portix_rt::POSIX_FADV_WILLNEED);
+            r[2] = s::sys_readahead(fd, 4096, 1 << 30);
+            r[3] = s::sys_readahead(fd, 1 << 40, 10); // mas alla del final: 0
+            r[4] = s::sys_fadvise64(fd, 0, -1, 0);
+            let pos = s::sys_lseek(fd, 0, 1); // SEEK_CUR: sigue al final de lo escrito
+            let mut leido = [0u8; 9000];
+            let n = s::sys_pread64(fd, leido.as_mut_ptr(), leido.len(), 0);
+            r[5] = if pos == 9000 && n == 9000 && leido[..] == datos[..] { 1 } else { -pos * 100000 - n };
+            s::sys_close(fd);
+        }
+        let wfd = s::sys_open(ruta.as_ptr(), 1) as i32; // O_WRONLY
+        r[6] = if wfd >= 0 { s::sys_readahead(wfd, 0, 100) } else { wfd as i64 };
+        r[7] = if wfd >= 0 { s::sys_fadvise64(wfd, 0, 100, portix_rt::POSIX_FADV_DONTNEED) } else { wfd as i64 };
+        if wfd >= 0 { s::sys_close(wfd); }
+        let mut p = [-1i32; 2];
+        if s::sys_pipe(p.as_mut_ptr()) == 0 {
+            r[8] = s::sys_fadvise64(p[0], 0, 0, 999); // -ESPIPE manda sobre el consejo
+            r[9] = s::sys_readahead(p[0], 0, 100);
+            r[10] = s::sys_readahead(p[1], 0, 100);
+            s::sys_close(p[0]); s::sys_close(p[1]);
+        }
+        r[11] = s::sys_fadvise64(-1, -5, -5, 999); // -EBADF manda sobre todo
+        let efd = s::sys_eventfd2(0, 0);
+        r[12] = if efd >= 0 { s::sys_fadvise64(efd, 0, 0, portix_rt::POSIX_FADV_RANDOM) } else { efd as i64 };
+        r[13] = if efd >= 0 { s::sys_fadvise64(efd, 0, 0, 6) } else { efd as i64 };
+        if efd >= 0 { s::sys_close(efd); }
+        let dfd = s::sys_open(b"/tmp\0".as_ptr(), 0x10000) as i32; // O_DIRECTORY
+        r[14] = if dfd >= 0 { s::sys_readahead(dfd, 0, 100) } else { dfd as i64 };
+        r[15] = if dfd >= 0 { s::sys_fadvise64(dfd, 0, 0, portix_rt::POSIX_FADV_SEQUENTIAL) } else { dfd as i64 };
+        if dfd >= 0 { s::sys_close(dfd); }
+        s::sys_unlink(ruta.as_ptr());
+        let esperado = [9000i64, 0, 0, 0, -22, 1, -9, 0, -29, -22, -9, -9, 0, -22, -22, 0];
+        if fd >= 0 && r == esperado {
+            println!("[TEST 4923] fadvise64 y readahead como Linux: EBADF primero, ESPIPE en tuberias, EINVAL fuera de ficheros regulares, sin lectura EBADF y precarga sin efectos visibles");
+        } else {
+            println!("[TEST 4923] fadvise64/readahead: fd={} r={:?} esperado={:?}", fd, r, esperado);
         }
     }
     println!("=== ALL POSIX TESTS COMPLETED SUCCESSFULLY ===\n");

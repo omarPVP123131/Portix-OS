@@ -150,11 +150,12 @@ Reglas que se aplican a todo:
   (leer el búfer de `dmesg`). Cada una sale de la lista de TEST 4914 con su
   propia prueba.
 - [ ] Quedan stubs nativos que devuelven 0 sin efecto y que el ABI Linux sí
-  usa o son inocuos: `fadvise64`, `readahead`,
-  `finit_module`… (lista en
+  usa o son inocuos: `finit_module`… (lista en
   `/var/tmp/e2/stubs.py`, rehacer si se pierde). Revisar una a una: algunas son
   correctas como «no-op» (Linux también ignora `fadvise` sin caché).
 - [x] Temporizadores POSIX reales y por proceso (`timer_*`, TEST 4916).
+- [x] `fadvise64`/`readahead` con la semántica de Linux y precarga real de la
+  caché de bloques (TEST 4923).
 - [x] `personality`, `ioprio_*`, `sync_file_range` y `mlock*` reales (TEST 4918;
   catorce pruebas viejas que afirmaban lo contrario que Linux, corregidas).
 - [x] `nanosleep`/`clock_nanosleep` interrumpidos: -EINTR con lo que faltaba en

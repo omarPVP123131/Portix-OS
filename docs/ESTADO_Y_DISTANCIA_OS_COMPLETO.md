@@ -20,7 +20,7 @@ bis («Lo que todavía es falso»), no en las cifras.
   proceso (2.1.1), disco IDE por DMA (2.1.1).
 - Suite de certificación: 3860/3860/0 en la v2.1.1; en `master` (camino de la
   2.2.0) **3048/3048/0** tras la etapa 2c (45 syscalls falsas e IPC System V →
-  -ENOSYS; run 46793128827); **3049/3049/0** con los temporizadores POSIX reales (TEST 4916, run 46799263877); **3050/3050/0** con los cerrojos de ficheros reales (TEST 4917, run 46802332576); **3051/3051/0** con `personality`, `ioprio_*`, `sync_file_range` y `mlock*` reales (TEST 4918, run 46804763237); **3052/3052/0** con `nanosleep` ante señales (TEST 4919, run 46812124535); **3053/3053/0** con `setitimer` real (TEST 4920, run 46813211038); **3054/3054/0** con la política NUMA real (TEST 4921, run 46816213393); 3055 con las listas robustas de futex (TEST 4922); 3557/3557/0 tras la 2a (run 46774074932; 3661 tras la 1c). En la CI con KVM, en seis trozos paralelos (~12 min por run).
+  -ENOSYS; run 46793128827); **3049/3049/0** con los temporizadores POSIX reales (TEST 4916, run 46799263877); **3050/3050/0** con los cerrojos de ficheros reales (TEST 4917, run 46802332576); **3051/3051/0** con `personality`, `ioprio_*`, `sync_file_range` y `mlock*` reales (TEST 4918, run 46804763237); **3052/3052/0** con `nanosleep` ante señales (TEST 4919, run 46812124535); **3053/3053/0** con `setitimer` real (TEST 4920, run 46813211038); **3054/3054/0** con la política NUMA real (TEST 4921, run 46816213393); **3055/3055/0** con las listas robustas de futex (TEST 4922, run 46826050076); 3056 con `fadvise64`/`readahead` como Linux (TEST 4923); 3557/3557/0 tras la 2a (run 46774074932; 3661 tras la 1c). En la CI con KVM, en seis trozos paralelos (~12 min por run).
 - **Defectos abiertos conocidos** (todos con repro): `posix_spawn: Bad address`
   intermitente, timeout ATA intermitente con TCG en local (`[MODO DEGRADADO]`;
   no se ha visto con KVM), `set_window_geometry`/`wl_shm_pool.resize` sin
@@ -141,7 +141,7 @@ fueron las 48 pruebas de `test_posix` que los usaban (10 contaban), el paquete
 Se quedan `aplay` (escribe PCM real en `/dev/dsp`), `portix-wl` (compositor
 Wayland real de la sonda gráfica) y `wp-demo`.
 
-Quitar esto **cambia el total certificado** (3860 → 3816 → 3658 → 3661 → 3557 → 3146, certificados en la CI → 3048 tras IPC System V → 3049 con TEST 4916 → 3050 con TEST 4917 → 3051 con TEST 4918 → 3052 con TEST 4919 → 3053 con TEST 4920 → 3054 con TEST 4921 → 3055 con TEST 4922): cada comprobación falsa
+Quitar esto **cambia el total certificado** (3860 → 3816 → 3658 → 3661 → 3557 → 3146, certificados en la CI → 3048 tras IPC System V → 3049 con TEST 4916 → 3050 con TEST 4917 → 3051 con TEST 4918 → 3052 con TEST 4919 → 3053 con TEST 4920 → 3054 con TEST 4921 → 3055 con TEST 4922 → 3056 con TEST 4923): cada comprobación falsa
 que se retira baja el número, y el número nuevo pasa a ser el que exige la
 release.
 

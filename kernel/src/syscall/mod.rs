@@ -10638,22 +10638,76 @@ fn sys_ptsname_r(fd: i32, buf_ptr: usize, buflen: usize) -> i64 {
     0
 }
 
+/// [2.2.0] Lo que `fadvise64`/`readahead` ven de un descriptor (como Linux).
+enum ClaseConsejo {
+    /// Tubería o FIFO: `fadvise` → -ESPIPE.
+    Fifo { legible: bool },
+    /// Fichero regular: `WILLNEED` precarga de verdad la caché de bloques.
+    Regular { ruta: [u8; 256], lon: usize, tam: u64, legible: bool },
+    /// Dispositivo de bloques (`/dev/sda`): `readahead` vale (no hace nada).
+    Bloques,
+    /// Directorio, terminal, socket, eventfd...: consejo aceptado e ignorado
+    /// (`noop_backing_dev_info`); `readahead` → -EINVAL.
+    SinCache { legible: bool },
+}
+
+fn clase_consejo(fd: i32) -> Result<ClaseConsejo, i64> {
+    if fd < 0 || fd as usize >= process::MAX_FDS { return Err(-9); }
+    let proc = process::current_process().ok_or(-9i64)?;
+    let e = process::fd_get(&proc, fd as usize).ok_or(-9i64)?.clone();
+    Ok(match &e.fd_type {
+        process::FdType::PipeRead(_) => ClaseConsejo::Fifo { legible: true },
+        process::FdType::PipeWrite(_) => ClaseConsejo::Fifo { legible: false },
+        process::FdType::FsFile(info) => {
+            let legible = info.flags & 3 != 1; // O_WRONLY
+            let ruta = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("");
+            if crate::drivers::storage::vfs::es_dir_fs(ruta) {
+                ClaseConsejo::SinCache { legible }
+            } else {
+                ClaseConsejo::Regular { ruta: info.path, lon: info.path_len, tam: info.size, legible }
+            }
+        }
+        process::FdType::Device(d) if d.dev_type == process::DeviceType::Sda => ClaseConsejo::Bloques,
+        // Mismo modo de acceso que publica F_GETFL.
+        process::FdType::Stdout | process::FdType::Stderr => ClaseConsejo::SinCache { legible: false },
+        _ => ClaseConsejo::SinCache { legible: true },
+    })
+}
+
+/// [2.2.0] `POSIX_FADV_WILLNEED`/`readahead`: lee el tramo para dejarlo en la
+/// caché de bloques del sistema de ficheros (ext2: 2 MiB). `len == 0` es
+/// «todo lo posible», como en Linux; se acota a 1 MiB y al final del fichero
+/// para no expulsar la caché entera ni tardar más que una lectura normal.
+fn precargar(ruta: &[u8], tam: u64, offset: i64, len: i64) {
+    const TOPE: u64 = 1 << 20;
+    const TROZO: usize = 64 * 1024;
+    let ruta = match core::str::from_utf8(ruta) { Ok(s) => s, Err(_) => return };
+    let ini = offset as u64;
+    if ini >= tam { return; }
+    let pedido = if len == 0 { u64::MAX } else { len as u64 };
+    let fin = ini.saturating_add(pedido.min(TOPE)).min(tam);
+    let mut buf = alloc::vec![0u8; TROZO];
+    let mut pos = ini;
+    while pos < fin {
+        let n = ((fin - pos) as usize).min(TROZO);
+        match crate::drivers::storage::vfs::leer_fs(ruta, pos, &mut buf[..n]) {
+            Ok(leidos) if leidos > 0 => pos += leidos as u64,
+            _ => break,
+        }
+    }
+}
+
+/// [2.2.0] Semántica de `generic_fadvise`: -EBADF, -ESPIPE en tuberías, -EINVAL
+/// con `len`/`offset` negativos o consejo desconocido. En un fichero regular
+/// `WILLNEED` precarga de verdad; el resto de consejos no tiene efecto que
+/// observar en Portix (sin ventana de lectura anticipada ni páginas que soltar).
 fn sys_fadvise64(fd: i32, offset: i64, len: i64, advice: i32) -> i64 {
-    if fd < 0 || fd as usize >= process::MAX_FDS {
-        return -9; // -EBADF
-    }
-    if offset < 0 || len < 0 {
-        return -22; // -EINVAL
-    }
-    if advice < 0 || advice > 5 {
-        return -22; // -EINVAL
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(proc, fd as usize).is_none() {
-        return -9; // -EBADF
+    let clase = match clase_consejo(fd) { Ok(c) => c, Err(e) => return e };
+    if let ClaseConsejo::Fifo { .. } = clase { return -29; } // -ESPIPE
+    if offset < 0 || len < 0 { return -22; }
+    if !(0..=5).contains(&advice) { return -22; }
+    if let ClaseConsejo::Regular { ruta, lon, tam, .. } = clase {
+        if advice == 3 { precargar(&ruta[..lon], tam, offset, len); } // POSIX_FADV_WILLNEED
     }
     0
 }
@@ -11425,22 +11479,22 @@ fn sys_fstatfs(fd: i32, buf_ptr: usize) -> i64 {
     sys_fstatvfs(fd, buf_ptr)
 }
 
+/// [2.2.0] Como `ksys_readahead`: -EBADF sin lectura, -EINVAL si el
+/// descriptor no es un fichero regular ni un dispositivo de bloques; si lo es,
+/// equivale a `fadvise(WILLNEED)` (precarga real del tramo).
 fn sys_readahead(fd: i32, offset: i64, count: usize) -> i64 {
-    if offset < 0 {
-        return -22; // -EINVAL
+    let clase = match clase_consejo(fd) { Ok(c) => c, Err(e) => return e };
+    match clase {
+        ClaseConsejo::Fifo { legible } | ClaseConsejo::SinCache { legible } => if legible { -22 } else { -9 },
+        ClaseConsejo::Bloques => if offset < 0 || (count as i64) < 0 { -22 } else { 0 },
+        ClaseConsejo::Regular { legible: false, .. } => -9,
+        ClaseConsejo::Regular { ruta, lon, tam, .. } => {
+            let len = count as i64;
+            if offset < 0 || len < 0 { return -22; }
+            precargar(&ruta[..lon], tam, offset, len);
+            0
+        }
     }
-    if fd < 0 || fd as usize >= process::MAX_FDS {
-        return -9; // -EBADF
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(proc, fd as usize).is_none() {
-        return -9;
-    }
-    let _ = count;
-    0
 }
 
 fn sys_epoll_pwait(epfd: i32, events_ptr: usize, maxevents: i32, timeout: i32, sigmask_ptr: usize) -> i64 {

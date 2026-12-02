@@ -43,6 +43,7 @@ pub mod numbers;
 pub mod types;
 pub mod futex;
 pub mod cerrojos;
+pub mod sueno;
 
 pub use numbers::*;
 pub use types::*;
@@ -4561,6 +4562,8 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     }
     // [2.2.0] POSIX: execve borra los temporizadores de timer_create.
     process::temporizadores::borrar_todos(proc);
+    proc.sueno_fin = 0;
+    proc.sueno_reinicio = false;
 
     // Update process struct
     candidato.cr3 = 0; // transfer ownership immediately before publication
@@ -5971,20 +5974,15 @@ fn sys_nanosleep(req_ptr: usize, rem_ptr: usize, current_rsp: u64) -> (i64, u64)
         total_ticks = 1;
     }
 
-    if rem_ptr != 0 && verify_user_buffer(rem_ptr, core::mem::size_of::<Timespec>()) {
-        let zero_rem = Timespec::default();
-        let rem_bytes = unsafe {
-            core::slice::from_raw_parts(&zero_rem as *const Timespec as *const u8, core::mem::size_of::<Timespec>())
-        };
-        let _ = paging::copy_to_user(rem_ptr, rem_bytes);
-    }
-
     if total_ticks == 0 {
         return (0, 0);
     }
 
-    let new_rsp = sys_sleep_switch(total_ticks, current_rsp);
-    (0, new_rsp)
+    // [2.2.0] Como Linux: `rem` sólo se escribe si una señal interrumpe el
+    // sueño (-EINTR); antes se ponía a cero siempre y el corte devolvía 0.
+    let rem = if rem_ptr != 0 && verify_user_buffer(rem_ptr, core::mem::size_of::<Timespec>()) { rem_ptr } else { 0 };
+    let fin = crate::time::pit::ticks().wrapping_add(total_ticks);
+    sueno::dormir_hasta(fin, req_ptr, rem, current_rsp)
 }
 
 fn sys_time(tloc_ptr: usize) -> i64 {
@@ -10266,9 +10264,10 @@ fn sys_clock_nanosleep(clock_id: i32, flags: i32, req_ptr: usize, rem_ptr: usize
             if d < 0 { return (0, 0); }
             (d as u64 * 100).saturating_add(((req.tv_nsec as u64) + 9_999_999) / 10_000_000).max(1)
         } else { ticks };
+        // Absoluto: `rem` no se usa (Linux), pero sí el -EINTR y el reinicio.
         let _ = rem_ptr;
-        let new_rsp = sys_sleep_switch(ticks, current_rsp);
-        (0, new_rsp)
+        let fin = crate::time::pit::ticks().wrapping_add(ticks);
+        sueno::dormir_hasta(fin, req_ptr, 0, current_rsp)
     } else {
         sys_nanosleep(req_ptr, rem_ptr, current_rsp)
     }

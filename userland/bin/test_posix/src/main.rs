@@ -52287,6 +52287,122 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // 4919. nanosleep ante senales (limpieza 2c): -EINTR + rem con manejador; reinicio sin acortar con senal ignorada, bloqueada o SIGSTOP/SIGCONT
+    {
+        use portix_rt::syscall as s4919;
+        fn ms4919() -> i64 {
+            let mut t = s4919::Timespec::default();
+            let _ = s4919::sys_clock_gettime(1, &mut t);
+            t.tv_sec * 1000 + t.tv_nsec / 1_000_000
+        }
+        fn dormir4919(ms: i64) {
+            let req = s4919::Timespec { tv_sec: ms / 1000, tv_nsec: (ms % 1000) * 1_000_000 };
+            let _ = s4919::sys_nanosleep(&req, core::ptr::null_mut());
+        }
+        fn esperar4919(fd: i32) -> bool {
+            let mut b = [0u8; 1];
+            s4919::sys_read(fd, b.as_mut_ptr(), 1) == 1
+        }
+        fn avisar4919(fd: i32) {
+            let _ = s4919::sys_write(fd, b"x".as_ptr(), 1);
+        }
+        fn esperar_hijo4919(pid: i64) -> i32 {
+            let mut st = 0i32;
+            let w = portix_rt::process::waitpid(pid as i32, &mut st, 0);
+            if w == pid && portix_rt::process::wifexited(st) { portix_rt::process::wexitstatus(st) } else { -1 }
+        }
+        // A) manejador: -EINTR, rem con lo que faltaba y el manejador ya ha corrido
+        let mut pa = [0i32; 2];
+        let _ = s4919::sys_pipe(pa.as_mut_ptr());
+        let a = portix_rt::process::fork();
+        if a == 0 {
+            SIG_HITS.store(0, Ordering::SeqCst);
+            let act = s4919::SigAction { sa_handler: usr1_handler as *const () as usize, sa_flags: 0, sa_mask: 0 };
+            let _ = portix_rt::sigaction(s4919::SIGUSR1, Some(&act), None);
+            let req = s4919::Timespec { tv_sec: 1, tv_nsec: 0 };
+            let mut rem = s4919::Timespec { tv_sec: -1, tv_nsec: -1 };
+            avisar4919(pa[1]);
+            let r = s4919::sys_nanosleep(&req, &mut rem);
+            let hits = SIG_HITS.load(Ordering::SeqCst);
+            let mut code = 0;
+            if r != -4 { code |= 1; }
+            if hits != 1 { code |= 2; }
+            if !(rem.tv_sec == 0 && rem.tv_nsec > 300_000_000 && rem.tv_nsec < 1_000_000_000) { code |= 4; }
+            portix_rt::process::exit(code);
+        }
+        let a_ok = a > 0 && esperar4919(pa[0]);
+        dormir4919(40);
+        if a > 0 { let _ = portix_rt::process::kill(a as i32, s4919::SIGUSR1); }
+        let a_code = if a > 0 { esperar_hijo4919(a) } else { -1 };
+        s4919::sys_close(pa[0]); s4919::sys_close(pa[1]);
+        // B) senal ignorada y luego bloqueada: el sueno no se acorta ni toca rem
+        let mut pb = [0i32; 2];
+        let _ = s4919::sys_pipe(pb.as_mut_ptr());
+        let b = portix_rt::process::fork();
+        if b == 0 {
+            SIG_HITS.store(0, Ordering::SeqCst);
+            let ign = s4919::SigAction { sa_handler: s4919::SIG_IGN, sa_flags: 0, sa_mask: 0 };
+            let _ = portix_rt::sigaction(s4919::SIGUSR2, Some(&ign), None);
+            let act = s4919::SigAction { sa_handler: usr1_handler as *const () as usize, sa_flags: 0, sa_mask: 0 };
+            let _ = portix_rt::sigaction(s4919::SIGUSR1, Some(&act), None);
+            let _ = portix_rt::sigprocmask(s4919::SIG_BLOCK, Some(1u64 << s4919::SIGUSR1), None);
+            let mut code = 0;
+            for fase in 0..2 {
+                let req = s4919::Timespec { tv_sec: 0, tv_nsec: 300_000_000 };
+                let mut rem = s4919::Timespec { tv_sec: 77, tv_nsec: 77 };
+                avisar4919(pb[1]);
+                let t0 = ms4919();
+                let r = s4919::sys_nanosleep(&req, &mut rem);
+                let dt = ms4919() - t0;
+                if r != 0 { code |= 1 << (fase * 3); }
+                if dt < 290 { code |= 2 << (fase * 3); }
+                if rem.tv_sec != 77 || rem.tv_nsec != 77 { code |= 4 << (fase * 3); }
+            }
+            // la bloqueada sigue pendiente: al desbloquear corre el manejador
+            let antes = SIG_HITS.load(Ordering::SeqCst);
+            let _ = portix_rt::sigprocmask(s4919::SIG_UNBLOCK, Some(1u64 << s4919::SIGUSR1), None);
+            if antes != 0 || SIG_HITS.load(Ordering::SeqCst) != 1 { code |= 64; }
+            portix_rt::process::exit(code);
+        }
+        let mut b_ok = b > 0;
+        for sig in [s4919::SIGUSR2, s4919::SIGUSR1] {
+            b_ok = b_ok && esperar4919(pb[0]);
+            dormir4919(40);
+            if b > 0 { let _ = portix_rt::process::kill(b as i32, sig); }
+            dormir4919(40);
+            if b > 0 { let _ = portix_rt::process::kill(b as i32, sig); }
+        }
+        let b_code = if b > 0 { esperar_hijo4919(b) } else { -1 };
+        s4919::sys_close(pb[0]); s4919::sys_close(pb[1]);
+        // C) SIGSTOP + SIGCONT: el sueno se reinicia hasta el mismo plazo y devuelve 0
+        let mut pc = [0i32; 2];
+        let _ = s4919::sys_pipe(pc.as_mut_ptr());
+        let c = portix_rt::process::fork();
+        if c == 0 {
+            let req = s4919::Timespec { tv_sec: 0, tv_nsec: 400_000_000 };
+            avisar4919(pc[1]);
+            let t0 = ms4919();
+            let r = s4919::sys_nanosleep(&req, core::ptr::null_mut());
+            let dt = ms4919() - t0;
+            let mut code = 0;
+            if r != 0 { code |= 1; }
+            if dt < 390 { code |= 2; }
+            portix_rt::process::exit(code);
+        }
+        let c_ok = c > 0 && esperar4919(pc[0]);
+        dormir4919(40);
+        if c > 0 { let _ = portix_rt::process::kill(c as i32, s4919::SIGSTOP); }
+        dormir4919(100);
+        if c > 0 { let _ = portix_rt::process::kill(c as i32, s4919::SIGCONT); }
+        let c_code = if c > 0 { esperar_hijo4919(c) } else { -1 };
+        s4919::sys_close(pc[0]); s4919::sys_close(pc[1]);
+        if a_ok && a_code == 0 && b_ok && b_code == 0 && c_ok && c_code == 0 {
+            println!("[TEST 4919] nanosleep ante senales: -EINTR y rem con manejador (que corre antes); sin acortar con senal ignorada, bloqueada o SIGSTOP/SIGCONT");
+        } else {
+            println!("[TEST 4919] nanosleep senales failed: a={},{} b={},{} c={},{}", a_ok, a_code, b_ok, b_code, c_ok, c_code);
+        }
+    }
+
     println!("=== ALL POSIX TESTS COMPLETED SUCCESSFULLY ===\n");
     0
 }

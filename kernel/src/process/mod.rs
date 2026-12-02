@@ -3582,6 +3582,11 @@ pub fn process_create_into_args_auxv(
     proc.robust_list_len = 0;
     proc.personalidad = 0;
     proc.ioprio = 0;
+    proc.sueno_fin = 0;
+    proc.sueno_rem = 0;
+    proc.sueno_req = 0;
+    proc.sueno_nr = 0;
+    proc.sueno_reinicio = false;
     proc.tgid = pid;            // [T-005]
     proc.es_hilo = false;
     proc.clear_child_tid = 0;
@@ -3931,6 +3936,11 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
     child.robust_list_len = 0;
     child.personalidad = parent.personalidad;
     child.ioprio = parent.ioprio;
+    child.sueno_fin = 0;
+    child.sueno_rem = 0;
+    child.sueno_req = 0;
+    child.sueno_nr = 0;
+    child.sueno_reinicio = false;
     child.tgid = child_pid;     // [T-005] fork desde un hilo crea un proceso de un solo hilo
     child.es_hilo = false;
     child.clear_child_tid = clear_child_tid as u64;
@@ -4792,6 +4802,11 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.robust_list_len = 0;
     child.personalidad = parent.personalidad;
     child.ioprio = parent.ioprio;
+    child.sueno_fin = 0;
+    child.sueno_rem = 0;
+    child.sueno_req = 0;
+    child.sueno_nr = 0;
+    child.sueno_reinicio = false;
     child.affinity_mask = parent.affinity_mask;
     child.last_cpu = parent.last_cpu;
     child.fs_base = tls;

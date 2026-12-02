@@ -8336,6 +8336,7 @@ class PortixHeadlessRunner:
         ("TEST 4916] temporizadores posix reales: senal", "TEST 4916: Temporizadores POSIX reales (limpieza 2c)"),
         ("TEST 4917] cerrojos de ficheros reales entre procesos", "TEST 4917: Cerrojos de ficheros reales (fcntl y flock, limpieza 2c)"),
         ("TEST 4918] personality, ioprio_*, sync_file_range y mlock* reales", "TEST 4918: personality, ioprio, sync_file_range y mlock reales (limpieza 2c)"),
+        ("TEST 4919] nanosleep ante senales: -EINTR y rem con manejador", "TEST 4919: nanosleep con senales: EINTR, rem y reinicio (limpieza 2c)"),
         ("TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)", "TEST 4909: W^X real por pagina (NX en datos/pila, PROT_EXEC via mprotect)"),
         ("TEST 4900] SIGPIPE verificado", "TEST 4900: SIGPIPE + EPIPE en tuberia sin lectores"),
         ("TEST 4901] SIGPIPE accion por defecto verificada: hijo terminado por senal WTERMSIG=13", "TEST 4901: SIGPIPE por defecto termina el proceso (WIFSIGNALED/WTERMSIG POSIX)"),

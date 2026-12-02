@@ -58,6 +58,7 @@ BITS 64
 extern pit_tick
 extern schedule_tick
 extern liberar_contexto_saliente
+extern reanudar_en_usuario
 extern irq1_handler_rust
 extern irq12_handler_rust
 extern isr_divide_by_zero
@@ -260,6 +261,8 @@ section .text
     mov     rbx, rsp
     and     rsp, -16
     call    liberar_contexto_saliente
+    mov     rdi, rbx                ; [2.2.0] frame del entrante: sueño cortado
+    call    reanudar_en_usuario     ; por señal (-EINTR/rem) o reinicio (sueno.rs)
     mov     rsp, rbx
 %endmacro
 

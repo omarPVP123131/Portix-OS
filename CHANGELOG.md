@@ -6,7 +6,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (**3051/3051/0** certificadas con `personality`, `ioprio_*`, `sync_file_range` y `mlock*` reales, run 46804763237; 3050 certificadas con los cerrojos de ficheros reales, run 46802332576; 3049 desde los temporizadores POSIX reales, run 46799263877; 3048 desde la etapa 2c de la limpieza; 3146 antes de retirar IPC System V, 3557 tras la 2a, 3661 tras la 1c, 3658 tras la 1b, 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
+**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3052 desde `nanosleep` con -EINTR, `rem` y reinicio; **3051/3051/0** certificadas con `personality`, `ioprio_*`, `sync_file_range` y `mlock*` reales, run 46804763237; 3050 certificadas con los cerrojos de ficheros reales, run 46802332576; 3049 desde los temporizadores POSIX reales, run 46799263877; 3048 desde la etapa 2c de la limpieza; 3146 antes de retirar IPC System V, 3557 tras la 2a, 3661 tras la 1c, 3658 tras la 1b, 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
 
 **Plan renumerado.** La 2.2.0 pasa a ser «sin nada falso, estable y medido»: retirar por etapas lo que aparenta funciones que no existen (primero los programas y dispositivos que ve el usuario, después las comprobaciones de la suite que no comprueban nada), la línea base frente a Debian y Alpine, la estabilidad y DOOM de verdad como primera función nueva. Las dos ABI pasan a la 2.3.0, rendimiento y perfiles a la 2.4.0 y la armonía a la 2.5.0 ([`ROADMAP.md`](ROADMAP.md)).
 
@@ -118,6 +118,13 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - `mlock`, `munlock` y `mlock2` redondean la dirección y dan -ENOMEM si alguna página del rango no está mapeada; `mlock` trae las reservas perezosas (sin swap, una página presente ya está fijada). `mlockall(MCL_ONFAULT)` sola es -EINVAL.
 
   Catorce pruebas viejas afirmaban lo contrario que Linux y se corrigen: 467, 667, 1618, 1978 y 1109 (una dirección sin alinear no es -EINVAL), 670, 2448 y 2449 (direcciones sin mapear: -ENOMEM, no 0), 1899 y 2189 (`sync_file_range` sobre la consola: -ESPIPE; la 2189 usa ahora un fichero), 674 (RT sin root: -EPERM), 1430 (`who` negativo: -ESRCH), 2430 (NONE con nivel 4: -EINVAL) y 1089, que leía el valor que otra prueba anterior había fijado y ahora fija y lee. En la 699, `mlock2(0, 0)` es 0 en Linux; pasa a `mlock2(0, 4096)`. TEST 4918 comprueba el estado por proceso, la herencia en `fork` y los huecos. Total: 3050 → 3051. *Certificado: 3051/3051/0* (run 46804763237).
+- *`nanosleep` y `clock_nanosleep` ante señales, como Linux* (`kernel/src/syscall/sueno.rs`). Antes un sueño cortado devolvía 0 con `rem` a cero, y cualquier señal que despertase al proceso (también una bloqueada o ignorada) lo acortaba en silencio. Ahora:
+  - si la primera señal que actúa tiene manejador o termina el proceso, devuelve -EINTR, escribe en `rem` lo que faltaba (sólo en sueños relativos) y el manejador corre antes de que el programa vea el -EINTR;
+  - si es una señal de parada (SIGSTOP/SIGTSTP) o el despertar fue espurio (una señal ignorada o bloqueada), la llamada se reinicia: se retrocede el RIP y un bloque de reinicio guarda el plazo absoluto, así que tras SIGCONT duerme sólo lo que quedaba y devuelve 0 (el `-ERESTART_RESTARTBLOCK` de Linux);
+  - con éxito, `rem` no se toca;
+  - el sueño puede ceder la CPU: un gancho en la vuelta a usuario (`LIBERAR_SALIENTE` en `isr.asm`, ya sobre la pila y el CR3 del proceso entrante) lo resuelve y entrega la señal como la salida normal de una syscall.
+
+  TEST 4919 lo comprueba con tres hijos: manejador (-EINTR, `rem` y el manejador ya ejecutado), señal ignorada y bloqueada (300 ms completos, `rem` intacto y el manejador al desbloquear) y SIGSTOP/SIGCONT (400 ms completos y 0). Total: 3051 → 3052.
 - *Las señales bloqueadas ya no interrumpen esperas.* `nanosleep` (en el bucle de espera sin otra tarea), las escrituras en tuberías llenas, la lectura de `eventfd`/`inotify` y el `accept` de los sockets Unix cortaban la espera con cualquier señal pendiente, incluida una bloqueada o ignorada; ahora usan `senal_interrumpe()`, que sólo cuenta las que de verdad interrumpen (POSIX).
 - *Nuevo total certificado: 3048* (antes 3146; run 46790548407).
 

@@ -446,6 +446,15 @@ pub struct Process {
     /// [2.2.0] `ioprio_set(2)`: (clase << 13) | nivel; 0 = sin fijar, que
     /// `ioprio_get` informa como BE con el nivel derivado de `niceness`.
     pub ioprio: u16,
+    /// [2.2.0] Sueño en curso de `nanosleep`/`clock_nanosleep` (`syscall/sueno.rs`):
+    /// plazo absoluto en ticks (0 = ninguno), `rem` y `req` del usuario, número
+    /// de syscall para reiniciarla (u64::MAX = no reiniciable) y si ya se
+    /// retrocedió el RIP para repetirla.
+    pub sueno_fin: u64,
+    pub sueno_rem: usize,
+    pub sueno_req: usize,
+    pub sueno_nr: u64,
+    pub sueno_reinicio: bool,
     /// [2.2.0] Temporizadores POSIX del proceso (memoria a cero = libres).
     pub temporizadores: [TemporizadorPosix; MAX_TEMPORIZADORES],
     pub affinity_mask: u64,

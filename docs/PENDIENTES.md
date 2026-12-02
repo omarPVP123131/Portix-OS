@@ -151,8 +151,8 @@ Reglas que se aplican a todo:
 - [x] Temporizadores POSIX reales y por proceso (`timer_*`, TEST 4916).
 - [x] `personality`, `ioprio_*`, `sync_file_range` y `mlock*` reales (TEST 4918;
   catorce pruebas viejas que afirmaban lo contrario que Linux, corregidas).
-- [ ] `nanosleep` interrumpido por una señal devuelve 0 y deja `rem` a cero;
-  Linux devuelve -EINTR con lo que faltaba en `rem`.
+- [x] `nanosleep`/`clock_nanosleep` interrumpidos: -EINTR con lo que faltaba en
+  `rem` y reinicio transparente tras SIGSTOP/SIGCONT o despertares espurios (TEST 4919).
 - [ ] `setitimer` ignora `it_interval` y el tipo (sólo ITIMER_REAL de un
   disparo, sobre `alarm_ticks`); podría reutilizar los temporizadores POSIX.
 - [x] **Cerrojos de ficheros reales (TEST 4917).** Quedan fuera los cerrojos OFD

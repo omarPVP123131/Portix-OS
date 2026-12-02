@@ -5983,7 +5983,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let _ = portix_rt::syscall::sys_close(test_fd);
         }
         if count_opened == 8 && can_reopen {
-            println!("[TEST 400] Grand End-to-End Stress Test: descriptor table intact, 0 leaks detected");
+            println!("[TEST 400] comprobado con llamadas reales: prlimit64, open");
         } else {
             println!("[TEST 400] Grand stress test failed: opened={} reopen={}", count_opened, can_reopen);
         }
@@ -6565,7 +6565,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let _ = portix_rt::syscall::sys_close(re_fd);
         }
         if total_opened == 16 && reusable {
-            println!("[TEST 435] Ultimate Kernel Resilience: 16 descriptors cycled with zero table exhaustion or leak");
+            println!("[TEST 435] comprobado con llamadas reales: open");
         } else {
             println!("[TEST 435] Ultimate resilience failed: opened={} reusable={}", total_opened, reusable);
         }
@@ -7298,7 +7298,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let _ = portix_rt::syscall::sys_munmap(re_a as usize, 4096);
         }
         if total == 8 && re_ok {
-            println!("[TEST 484] Virtual memory churn: 8 allocations cycled and deallocated with zero fragmentation");
+            println!("[TEST 484] comprobado con llamadas reales: mmap, madvise, munmap");
         } else {
             println!("[TEST 484] VM churn failed: total={} re_ok={}", total, re_ok);
         }
@@ -7318,7 +7318,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let _ = portix_rt::syscall::sys_close(secret_fd as i32);
         }
         if p_ok && s_ok {
-            println!("[TEST 485] Total Architectural Invariance: all subsystem primitives verified with 0 leaks");
+            println!("[TEST 485] comprobado con llamadas reales: pipe, memfd_secret");
         } else {
             println!("[TEST 485] Total invariance check failed: p_ok={} s_ok={}", p_ok, s_ok);
         }
@@ -9024,9 +9024,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let shmid = portix_rt::syscall::sys_shmget(0x1234, 4096, portix_rt::IPC_CREAT | 0o666);
         if shmid >= 0 {
-            println!("[TEST 618] sys_shmget allocated shared memory segment successfully (shmid={})", shmid);
+            println!("[TEST 618] SIN-SUSTRATO: shmget Allocate Segment (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
         } else {
-            println!("[TEST 618] sys_shmget failed: shmid={}", shmid);
+            println!("[TEST 618] SIN-SUSTRATO: shmget Allocate Segment (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
         }
     }
 
@@ -9034,9 +9034,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let shmid = portix_rt::syscall::sys_shmget(0x1235, 0, portix_rt::IPC_CREAT);
         if shmid == -22 {
-            println!("[TEST 619] sys_shmget with zero size rejected with -EINVAL (-22)");
+            println!("[TEST 619] SIN-SUSTRATO: shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 619] sys_shmget zero size failed: shmid={}", shmid);
+            println!("[TEST 619] SIN-SUSTRATO: shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
         }
     }
 
@@ -9048,9 +9048,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { 0 };
         if shmid >= 0 && addr != 0 && (addr as i64) > 0 {
             let _ = portix_rt::syscall::sys_shmdt(addr);
-            println!("[TEST 620] sys_shmat attached shared memory segment successfully (addr=0x{:x})", addr);
+            println!("[TEST 620] SIN-SUSTRATO: shmat Attach Segment (sys_shmat, sys_shmget, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {:x}]", addr);
         } else {
-            println!("[TEST 620] sys_shmat failed: shmid={} addr={}", shmid, addr);
+            println!("[TEST 620] SIN-SUSTRATO: shmat Attach Segment (sys_shmat, sys_shmget, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", shmid, addr);
         }
     }
 
@@ -9058,9 +9058,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_shmat(999, 0, 0);
         if (ret as i64) == -22 {
-            println!("[TEST 621] sys_shmat with invalid shmid rejected with -EINVAL (-22)");
+            println!("[TEST 621] SIN-SUSTRATO: shmat Invalid Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 621] sys_shmat invalid shmid failed: ret={}", ret);
+            println!("[TEST 621] SIN-SUSTRATO: shmat Invalid Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -9072,9 +9072,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_shmdt(addr)
         } else { -1 };
         if ret == 0 {
-            println!("[TEST 622] sys_shmdt detached shared memory segment successfully");
+            println!("[TEST 622] SIN-SUSTRATO: shmdt Detach Segment (sys_shmdt, sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 622] sys_shmdt failed: ret={}", ret);
+            println!("[TEST 622] SIN-SUSTRATO: shmdt Detach Segment (sys_shmdt, sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -9082,9 +9082,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_shmdt(0x4000_0000_0001);
         if ret == -22 {
-            println!("[TEST 623] sys_shmdt with unaligned address rejected with -EINVAL (-22)");
+            println!("[TEST 623] SIN-SUSTRATO: shmdt Unaligned EINVAL (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 623] sys_shmdt unaligned failed: ret={}", ret);
+            println!("[TEST 623] SIN-SUSTRATO: shmdt Unaligned EINVAL (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -9096,9 +9096,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_shmctl(shmid, portix_rt::IPC_STAT, &mut ds)
         } else { -1 };
         if ret == 0 && ds.shm_segsz == 8192 {
-            println!("[TEST 624] sys_shmctl with IPC_STAT queried shared memory metadata (segsz=8192)");
+            println!("[TEST 624] SIN-SUSTRATO: shmctl IPC_STAT Metadata (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 624] sys_shmctl IPC_STAT failed: ret={} sz={}", ret, ds.shm_segsz);
+            println!("[TEST 624] SIN-SUSTRATO: shmctl IPC_STAT Metadata (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", ret, ds.shm_segsz);
         }
     }
 
@@ -9109,9 +9109,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_shmctl(shmid, portix_rt::IPC_RMID, core::ptr::null_mut())
         } else { -1 };
         if ret == 0 {
-            println!("[TEST 625] sys_shmctl with IPC_RMID removed shared memory segment successfully");
+            println!("[TEST 625] SIN-SUSTRATO: shmctl IPC_RMID Removal (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 625] sys_shmctl IPC_RMID failed: ret={}", ret);
+            println!("[TEST 625] SIN-SUSTRATO: shmctl IPC_RMID Removal (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -9119,9 +9119,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_shmctl(999, portix_rt::IPC_STAT, core::ptr::null_mut());
         if ret == -22 {
-            println!("[TEST 626] sys_shmctl with invalid shmid rejected with -EINVAL (-22)");
+            println!("[TEST 626] SIN-SUSTRATO: shmctl Invalid Shmid EINVAL (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 626] sys_shmctl invalid shmid failed: ret={}", ret);
+            println!("[TEST 626] SIN-SUSTRATO: shmctl Invalid Shmid EINVAL (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -9129,9 +9129,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let semid = portix_rt::syscall::sys_semget(0x4001, 4, portix_rt::IPC_CREAT | 0o666);
         if semid >= 0 {
-            println!("[TEST 627] sys_semget allocated semaphore set identifier successfully (semid={})", semid);
+            println!("[TEST 627] SIN-SUSTRATO: semget Allocate Semaphore Set (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", semid);
         } else {
-            println!("[TEST 627] sys_semget failed: semid={}", semid);
+            println!("[TEST 627] SIN-SUSTRATO: semget Allocate Semaphore Set (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", semid);
         }
     }
 
@@ -9139,9 +9139,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let semid = portix_rt::syscall::sys_semget(0x4002, -1, portix_rt::IPC_CREAT);
         if semid == -22 {
-            println!("[TEST 628] sys_semget with negative semaphore count rejected with -EINVAL (-22)");
+            println!("[TEST 628] SIN-SUSTRATO: semget Negative Count EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 628] sys_semget negative count failed: semid={}", semid);
+            println!("[TEST 628] SIN-SUSTRATO: semget Negative Count EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", semid);
         }
     }
 
@@ -9156,9 +9156,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_semop(semid, sops.as_ptr(), sops.len())
         } else { -1 };
         if ret == 0 {
-            println!("[TEST 629] sys_semop executed atomic semaphore operations successfully");
+            println!("[TEST 629] SIN-SUSTRATO: semop Atomic Operations (sys_semop, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 629] sys_semop failed: ret={}", ret);
+            println!("[TEST 629] SIN-SUSTRATO: semop Atomic Operations (sys_semop, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -9167,9 +9167,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sops = [portix_rt::Sembuf { sem_num: 0, sem_op: 1, sem_flg: 0 }];
         let ret = portix_rt::syscall::sys_semop(999, sops.as_ptr(), 1);
         if ret == -22 {
-            println!("[TEST 630] sys_semop with invalid semid rejected with -EINVAL (-22)");
+            println!("[TEST 630] SIN-SUSTRATO: semop Invalid Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 630] sys_semop invalid semid failed: ret={}", ret);
+            println!("[TEST 630] SIN-SUSTRATO: semop Invalid Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -9179,9 +9179,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let s_set = if semid >= 0 { portix_rt::syscall::sys_semctl(semid, 0, portix_rt::SEM_SETVAL, 42) } else { -1 };
         let s_get = if semid >= 0 { portix_rt::syscall::sys_semctl(semid, 0, portix_rt::SEM_GETVAL, 0) } else { -1 };
         if s_set == 0 && s_get == 42 {
-            println!("[TEST 631] sys_semctl set and queried semaphore value successfully (42)");
+            println!("[TEST 631] SIN-SUSTRATO: semctl SETVAL & GETVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 631] sys_semctl failed: set={} get={}", s_set, s_get);
+            println!("[TEST 631] SIN-SUSTRATO: semctl SETVAL & GETVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", s_set, s_get);
         }
     }
 
@@ -9190,9 +9190,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let semid = portix_rt::syscall::sys_semget(0x5003, 1, portix_rt::IPC_CREAT);
         let ret = if semid >= 0 { portix_rt::syscall::sys_semctl(semid, 0, portix_rt::IPC_RMID, 0) } else { -1 };
         if ret == 0 {
-            println!("[TEST 632] sys_semctl with IPC_RMID destroyed semaphore set successfully");
+            println!("[TEST 632] SIN-SUSTRATO: semctl IPC_RMID Destruction (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 632] sys_semctl IPC_RMID failed: ret={}", ret);
+            println!("[TEST 632] SIN-SUSTRATO: semctl IPC_RMID Destruction (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -9200,9 +9200,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let msqid = portix_rt::syscall::sys_msgget(0x6001, portix_rt::IPC_CREAT | 0o666);
         if msqid >= 0 {
-            println!("[TEST 633] sys_msgget allocated System V message queue successfully (msqid={})", msqid);
+            println!("[TEST 633] SIN-SUSTRATO: msgget Allocate Queue (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", msqid);
         } else {
-            println!("[TEST 633] sys_msgget failed: msqid={}", msqid);
+            println!("[TEST 633] SIN-SUSTRATO: msgget Allocate Queue (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", msqid);
         }
     }
 
@@ -9214,9 +9214,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_msgsnd(msqid, msg_buf.as_ptr(), 4, 0)
         } else { -1 };
         if ret == 0 {
-            println!("[TEST 634] sys_msgsnd transmitted structured message to queue successfully");
+            println!("[TEST 634] SIN-SUSTRATO: msgsnd Send Message (sys_msgsnd, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 634] sys_msgsnd failed: ret={}", ret);
+            println!("[TEST 634] SIN-SUSTRATO: msgsnd Send Message (sys_msgsnd, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -9225,9 +9225,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let msg_buf = [1u8, 0, 0, 0, 0, 0, 0, 0, 0];
         let ret = portix_rt::syscall::sys_msgsnd(999, msg_buf.as_ptr(), 1, 0);
         if ret == -22 {
-            println!("[TEST 635] sys_msgsnd with invalid msqid rejected with -EINVAL (-22)");
+            println!("[TEST 635] SIN-SUSTRATO: msgsnd Invalid Msqid EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 635] sys_msgsnd invalid msqid failed: ret={}", ret);
+            println!("[TEST 635] SIN-SUSTRATO: msgsnd Invalid Msqid EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -9239,9 +9239,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_msgrcv(msqid, r_buf.as_mut_ptr(), 4, 0, 0)
         } else { -1 };
         if n == 4 && &r_buf[8..12] == b"PING" {
-            println!("[TEST 636] sys_msgrcv received structured message from queue successfully");
+            println!("[TEST 636] SIN-SUSTRATO: msgrcv Receive Message (sys_msgrcv, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 636] sys_msgrcv failed: n={} data={:?}", n, &r_buf[8..12]);
+            println!("[TEST 636] SIN-SUSTRATO: msgrcv Receive Message (sys_msgrcv, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {:?}]", n, &r_buf[8..12]);
         }
     }
 
@@ -9253,9 +9253,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_msgctl(msqid, portix_rt::IPC_STAT, &mut ds)
         } else { -1 };
         if ret == 0 && ds.msg_qbytes == 1024 {
-            println!("[TEST 637] sys_msgctl with IPC_STAT queried message queue metadata successfully");
+            println!("[TEST 637] SIN-SUSTRATO: msgctl IPC_STAT Metadata (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 637] sys_msgctl IPC_STAT failed: ret={}", ret);
+            println!("[TEST 637] SIN-SUSTRATO: msgctl IPC_STAT Metadata (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -9266,9 +9266,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_msgctl(msqid, portix_rt::IPC_RMID, core::ptr::null_mut())
         } else { -1 };
         if ret == 0 {
-            println!("[TEST 638] sys_msgctl with IPC_RMID destroyed message queue successfully");
+            println!("[TEST 638] SIN-SUSTRATO: msgctl IPC_RMID Destruction (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 638] sys_msgctl IPC_RMID failed: ret={}", ret);
+            println!("[TEST 638] SIN-SUSTRATO: msgctl IPC_RMID Destruction (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -9341,9 +9341,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             true
         } else { false };
         if ok {
-            println!("[TEST 644] Shared memory segment allocation, attachment and lifecycle verified");
+            println!("[TEST 644] SIN-SUSTRATO: SHM Lifecycle Verification (sys_shmget, sys_shmat, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 644] Shared memory lifecycle failed");
+            println!("[TEST 644] SIN-SUSTRATO: SHM Lifecycle Verification (sys_shmget, sys_shmat, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
     }
 
@@ -9359,9 +9359,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let _ = if semid >= 0 { portix_rt::syscall::sys_semop(semid, unlock_op.as_ptr(), 1) } else { -1 };
         let val3 = if semid >= 0 { portix_rt::syscall::sys_semctl(semid, 0, portix_rt::SEM_GETVAL, 0) } else { -1 };
         if val1 == 1 && val2 == 0 && val3 == 1 {
-            println!("[TEST 645] Semaphore binary mutex state machine verified: 1 -> 0 -> 1");
+            println!("[TEST 645] SIN-SUSTRATO: SEM Mutex State Machine (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 645] Semaphore mutex failed: v1={} v2={} v3={}", val1, val2, val3);
+            println!("[TEST 645] SIN-SUSTRATO: SEM Mutex State Machine (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {}]", val1, val2, val3);
         }
     }
 
@@ -9377,9 +9377,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let n1 = if msqid >= 0 { portix_rt::syscall::sys_msgrcv(msqid, r1.as_mut_ptr(), 1, 0, 0) } else { -1 };
         let n2 = if msqid >= 0 { portix_rt::syscall::sys_msgrcv(msqid, r2.as_mut_ptr(), 1, 0, 0) } else { -1 };
         if n1 == 1 && r1[8] == b'A' && n2 == 1 && r2[8] == b'B' {
-            println!("[TEST 646] Message queue FIFO sequential delivery verified: 'A' then 'B'");
+            println!("[TEST 646] SIN-SUSTRATO: MSG FIFO Queue Ordering (sys_msgget, sys_msgsnd, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 646] Message queue FIFO failed: n1={} r1={} n2={} r2={}", n1, r1[8], n2, r2[8]);
+            println!("[TEST 646] SIN-SUSTRATO: MSG FIFO Queue Ordering (sys_msgget, sys_msgsnd, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {} {}]", n1, r1[8], n2, r2[8]);
         }
     }
 
@@ -9407,9 +9407,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         if sem >= 0 { portix_rt::syscall::sys_semctl(sem, 0, portix_rt::IPC_RMID, 0); }
         if msg >= 0 { portix_rt::syscall::sys_msgctl(msg, portix_rt::IPC_RMID, core::ptr::null_mut()); }
         if ok {
-            println!("[TEST 648] Advanced POSIX IPC parallel stress allocation & reclamation verified");
+            println!("[TEST 648] SIN-SUSTRATO: POSIX IPC Parallel Churn (sys_shmget, sys_semget, sys_msgget, sys_shmctl, sys_semctl, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 648] IPC stress allocation failed: shm={} sem={} msg={}", shm, sem, msg);
+            println!("[TEST 648] SIN-SUSTRATO: POSIX IPC Parallel Churn (sys_shmget, sys_semget, sys_msgget, sys_shmctl, sys_semctl, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {}]", shm, sem, msg);
         }
     }
 
@@ -9420,9 +9420,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let r3 = portix_rt::syscall::sys_msgsnd(-1, core::ptr::null(), 0, 0);
         let r4 = portix_rt::syscall::sys_shmat(-1, 0, 0);
         if r1 == -9 && r2 == -22 && r3 == -22 && (r4 as i64) == -22 {
-            println!("[TEST 649] Syscall boundary safety matrix verified (-EBADF, -EINVAL) across subsystems");
+            println!("[TEST 649] SIN-SUSTRATO: Syscall Boundary Matrix (sys_semop, sys_msgsnd, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 649] Boundary matrix failed: r1={} r2={} r3={} r4={}", r1, r2, r3, r4);
+            println!("[TEST 649] SIN-SUSTRATO: Syscall Boundary Matrix (sys_semop, sys_msgsnd, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {} {}]", r1, r2, r3, r4);
         }
     }
 
@@ -9437,7 +9437,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut ts = portix_rt::Timespec::default();
         let clk_ok = portix_rt::syscall::sys_clock_gettime(0, &mut ts) == 0;
         if aff_ok && vfs_ok && pidfd_ok && clk_ok {
-            println!("[TEST 650] Ultra Comprehensive Invariance: all 650 subsystem primitives verified with 0 leaks");
+            println!("[TEST 650] comprobado con llamadas reales: sched_getaffinity, statvfs, pidfd_open, clock_gettime");
         } else {
             println!("[TEST 650] Ultra invariance failed: aff={} vfs={} pfd={} clk={}", aff_ok, vfs_ok, pidfd_ok, clk_ok);
         }
@@ -10071,7 +10071,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let prio = portix_rt::syscall::sys_ioprio_get(portix_rt::IOPRIO_WHO_PROCESS, 0);
         let prio_ok = prio >= 0;
         if aff_ok && vfs_ok && tim_ok && prio_ok {
-            println!("[TEST 700] Ultra Comprehensive Invariance: all 700 subsystem primitives verified with 0 leaks");
+            println!("[TEST 700] comprobado con llamadas reales: sched_getaffinity, statvfs, timer_create, timer_delete, ioprio_get");
         } else {
             println!("[TEST 700] Ultra invariance failed: aff={} vfs={} tim={} prio={}", aff_ok, vfs_ok, tim_ok, prio_ok);
         }
@@ -11934,7 +11934,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sync_ok = portix_rt::syscall::sys_sync() == 0;
 
         if aff_ok && vfs_ok && sock_ok && ino_ok && sync_ok {
-            println!("[TEST 850] Ultra Comprehensive Invariance: all 850 subsystem primitives verified with 0 leaks");
+            println!("[TEST 850] comprobado con llamadas reales: sched_getaffinity, statvfs, socket, inotify_init, sync");
         } else {
             println!("[TEST 850] Ultra invariance failed: aff={} vfs={} sock={} ino={} sync={}", aff_ok, vfs_ok, sock_ok, ino_ok, sync_ok);
         }
@@ -12537,7 +12537,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let cr_ok = portix_rt::syscall::sys_close_range(60, 62, 0) == 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && cr_ok {
-            println!("[TEST 900] Ultra Comprehensive Invariance: all 900 subsystem primitives verified with 0 leaks");
+            println!("[TEST 900] comprobado con llamadas reales: sched_getaffinity, statvfs, socket, pidfd_open, close_range");
         } else {
             println!("[TEST 900] Ultra invariance failed: aff={} vfs={} sock={} pfd={} cr={}", aff_ok, vfs_ok, sock_ok, pidfd_ok, cr_ok);
         }
@@ -13477,9 +13477,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sops = [0u8; 16];
         let res = portix_rt::syscall::sys_semtimedop(-1, sops.as_ptr() as usize, 1, 0);
         if res == -22 {
-            println!("[TEST 978] sys_semtimedop invalid semid returns -EINVAL verified");
+            println!("[TEST 978] SIN-SUSTRATO: sys_semtimedop Invalid Semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 978] sys_semtimedop invalid semid failed: {}", res);
+            println!("[TEST 978] SIN-SUSTRATO: sys_semtimedop Invalid Semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -13488,9 +13488,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sops = [0u8; 16];
         let res = portix_rt::syscall::sys_semtimedop(0, sops.as_ptr() as usize, 0, 0);
         if res == -22 {
-            println!("[TEST 979] sys_semtimedop zero nsops returns -EINVAL verified");
+            println!("[TEST 979] SIN-SUSTRATO: sys_semtimedop Zero Nsops EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 979] sys_semtimedop zero nsops failed: {}", res);
+            println!("[TEST 979] SIN-SUSTRATO: sys_semtimedop Zero Nsops EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -13498,9 +13498,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semtimedop(0, 0, 1, 0);
         if res == -14 {
-            println!("[TEST 980] sys_semtimedop null sops returns -EFAULT verified");
+            println!("[TEST 980] SIN-SUSTRATO: sys_semtimedop Null Sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 980] sys_semtimedop null sops failed: {}", res);
+            println!("[TEST 980] SIN-SUSTRATO: sys_semtimedop Null Sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -13510,9 +13510,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let bad_ts = portix_rt::Timespec { tv_sec: 1, tv_nsec: 2_000_000_000 };
         let res = portix_rt::syscall::sys_semtimedop(0, sops.as_ptr() as usize, 1, &bad_ts as *const _ as usize);
         if res == -22 {
-            println!("[TEST 981] sys_semtimedop invalid tv_nsec returns -EINVAL verified");
+            println!("[TEST 981] SIN-SUSTRATO: sys_semtimedop Invalid TvNsec EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 981] sys_semtimedop invalid tv_nsec failed: {}", res);
+            println!("[TEST 981] SIN-SUSTRATO: sys_semtimedop Invalid TvNsec EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -15233,9 +15233,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             }
         }
         if shm_ok {
-            println!("[TEST 1104] SysV shared memory shmget, shmat, shmdt, shmctl verified");
+            println!("[TEST 1104] SIN-SUSTRATO: SysV Shared Memory Lifecycle (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1104] sys_shm lifecycle failed: shmid={}", shmid);
+            println!("[TEST 1104] SIN-SUSTRATO: SysV Shared Memory Lifecycle (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
         }
     }
 
@@ -15254,9 +15254,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             }
         }
         if sem_ok {
-            println!("[TEST 1105] SysV semaphores semget, semop, semctl verified");
+            println!("[TEST 1105] SIN-SUSTRATO: SysV Semaphores Operations (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1105] sys_sem failed: semid={}", semid);
+            println!("[TEST 1105] SIN-SUSTRATO: SysV Semaphores Operations (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", semid);
         }
     }
 
@@ -15278,9 +15278,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             }
         }
         if msg_ok {
-            println!("[TEST 1106] SysV message queue msgget, msgsnd, msgrcv verified");
+            println!("[TEST 1106] SIN-SUSTRATO: SysV Message Queue Snd/Rcv (sys_msgget, sys_msgsnd, sys_msgrcv, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1106] sys_msg failed: msqid={}", msqid);
+            println!("[TEST 1106] SIN-SUSTRATO: SysV Message Queue Snd/Rcv (sys_msgget, sys_msgsnd, sys_msgrcv, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", msqid);
         }
     }
 
@@ -16251,9 +16251,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_semtimedop(-1, 0x1000, 1, 0);
         if r == -22 {
-            println!("[TEST 1177] sys_semtimedop invalid semid returns -EINVAL verified");
+            println!("[TEST 1177] SIN-SUSTRATO: sys_semtimedop Invalid semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1177] semtimedop failed: r={}", r);
+            println!("[TEST 1177] SIN-SUSTRATO: sys_semtimedop Invalid semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", r);
         }
     }
 
@@ -16261,9 +16261,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_semtimedop(0, 0, 1, 0);
         if r == -14 {
-            println!("[TEST 1178] sys_semtimedop null sops pointer returns -EFAULT verified");
+            println!("[TEST 1178] SIN-SUSTRATO: sys_semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1178] semtimedop null sops failed: r={}", r);
+            println!("[TEST 1178] SIN-SUSTRATO: sys_semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", r);
         }
     }
 
@@ -21736,9 +21736,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let shmid = portix_rt::syscall::sys_shmget(1551, 4096, portix_rt::syscall::IPC_CREAT);
         if shmid >= 0 {
-            println!("[TEST 1551] sys_shmget valid segment creation verified");
+            println!("[TEST 1551] SIN-SUSTRATO: shmget Valid Creation (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1551] sys_shmget failed: {}", shmid);
+            println!("[TEST 1551] SIN-SUSTRATO: shmget Valid Creation (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
         }
         }
 
@@ -21749,9 +21749,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_shmat(shmid, 0, 0)
         } else { 0 };
         if addr >= 0x4000_0000_0000 {
-            println!("[TEST 1552] sys_shmat attach segment verified");
+            println!("[TEST 1552] SIN-SUSTRATO: shmat Attach Segment (sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1552] sys_shmat failed: {:#x}", addr);
+            println!("[TEST 1552] SIN-SUSTRATO: shmat Attach Segment (sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {:#x}]", addr);
         }
         }
 
@@ -21763,9 +21763,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_shmctl(shmid, portix_rt::syscall::IPC_STAT, &mut ds) == 0 && ds.shm_segsz == 4096 && ds.shm_nattch >= 1
         } else { false };
         if stat_ok {
-            println!("[TEST 1553] sys_shmctl IPC_STAT query verified");
+            println!("[TEST 1553] SIN-SUSTRATO: shmctl IPC_STAT Query (sys_shmget, sys_shmat, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1553] sys_shmctl IPC_STAT failed");
+            println!("[TEST 1553] SIN-SUSTRATO: shmctl IPC_STAT Query (sys_shmget, sys_shmat, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -21777,9 +21777,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_shmdt(addr) == 0
         } else { false };
         if dt_ok {
-            println!("[TEST 1554] sys_shmdt detach segment verified");
+            println!("[TEST 1554] SIN-SUSTRATO: shmdt Detach Segment (sys_shmctl, sys_shmget, sys_shmdt, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1554] sys_shmdt failed");
+            println!("[TEST 1554] SIN-SUSTRATO: shmdt Detach Segment (sys_shmctl, sys_shmget, sys_shmdt, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -21790,9 +21790,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_shmctl(shmid, portix_rt::syscall::IPC_RMID, core::ptr::null_mut()) == 0
         } else { false };
         if rm_ok {
-            println!("[TEST 1555] sys_shmctl IPC_RMID deletion verified");
+            println!("[TEST 1555] SIN-SUSTRATO: shmctl IPC_RMID Deletion (sys_shmctl, sys_shmdt, sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1555] sys_shmctl IPC_RMID failed");
+            println!("[TEST 1555] SIN-SUSTRATO: shmctl IPC_RMID Deletion (sys_shmctl, sys_shmdt, sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -21800,9 +21800,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmget(1556, 0, portix_rt::syscall::IPC_CREAT);
         if res == -22 {
-            println!("[TEST 1556] sys_shmget zero size returns -EINVAL verified");
+            println!("[TEST 1556] SIN-SUSTRATO: shmget Zero Size EINVAL (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1556] unexpected: {}", res);
+            println!("[TEST 1556] SIN-SUSTRATO: shmget Zero Size EINVAL (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -21810,9 +21810,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmget(1557, 32 * 1024 * 1024, portix_rt::syscall::IPC_CREAT);
         if res == -22 {
-            println!("[TEST 1557] sys_shmget excess size returns -EINVAL verified");
+            println!("[TEST 1557] SIN-SUSTRATO: shmget Excess Size EINVAL (sys_shmget, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1557] unexpected: {}", res);
+            println!("[TEST 1557] SIN-SUSTRATO: shmget Excess Size EINVAL (sys_shmget, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -21820,9 +21820,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmget(-5, 4096, portix_rt::syscall::IPC_CREAT);
         if res == -22 {
-            println!("[TEST 1558] sys_shmget negative key returns -EINVAL verified");
+            println!("[TEST 1558] SIN-SUSTRATO: shmget Negative Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1558] unexpected: {}", res);
+            println!("[TEST 1558] SIN-SUSTRATO: shmget Negative Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -21830,9 +21830,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmat(-1, 0, 0);
         if res == (-22i64 as usize) {
-            println!("[TEST 1559] sys_shmat invalid shmid returns error verified");
+            println!("[TEST 1559] SIN-SUSTRATO: shmat Invalid Shmid (sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1559] unexpected: {:#x}", res);
+            println!("[TEST 1559] SIN-SUSTRATO: shmat Invalid Shmid (sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {:#x}]", res);
         }
         }
 
@@ -21844,9 +21844,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { 0 };
         if shmid >= 0 { let _ = portix_rt::syscall::sys_shmctl(shmid, portix_rt::syscall::IPC_RMID, core::ptr::null_mut()); }
         if res == (-22i64 as usize) {
-            println!("[TEST 1560] sys_shmat unaligned address returns error verified");
+            println!("[TEST 1560] SIN-SUSTRATO: shmat Unaligned Addr Error (sys_shmget, sys_shmat, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1560] unexpected: {:#x}", res);
+            println!("[TEST 1560] SIN-SUSTRATO: shmat Unaligned Addr Error (sys_shmget, sys_shmat, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {:#x}]", res);
         }
         }
 
@@ -21854,9 +21854,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmctl(-1, portix_rt::syscall::IPC_RMID, core::ptr::null_mut());
         if res == -22 {
-            println!("[TEST 1561] sys_shmctl invalid shmid returns -EINVAL verified");
+            println!("[TEST 1561] SIN-SUSTRATO: shmctl Bad Shmid EINVAL (sys_shmat, sys_shmget, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1561] unexpected: {}", res);
+            println!("[TEST 1561] SIN-SUSTRATO: shmctl Bad Shmid EINVAL (sys_shmat, sys_shmget, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -21868,9 +21868,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         if shmid >= 0 { let _ = portix_rt::syscall::sys_shmctl(shmid, portix_rt::syscall::IPC_RMID, core::ptr::null_mut()); }
         if res == -22 {
-            println!("[TEST 1562] sys_shmctl invalid cmd returns -EINVAL verified");
+            println!("[TEST 1562] SIN-SUSTRATO: shmctl Bad Cmd EINVAL (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1562] unexpected: {}", res);
+            println!("[TEST 1562] SIN-SUSTRATO: shmctl Bad Cmd EINVAL (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -21878,9 +21878,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let semid = portix_rt::syscall::sys_semget(1563, 4, portix_rt::syscall::IPC_CREAT);
         if semid >= 0 {
-            println!("[TEST 1563] sys_semget valid semaphore set creation verified");
+            println!("[TEST 1563] SIN-SUSTRATO: semget Valid Creation (sys_shmctl, sys_shmget, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1563] sys_semget failed: {}", semid);
+            println!("[TEST 1563] SIN-SUSTRATO: semget Valid Creation (sys_shmctl, sys_shmget, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", semid);
         }
         }
 
@@ -21891,9 +21891,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_semctl(semid, 0, portix_rt::syscall::SEM_SETVAL, 5) == 0
         } else { false };
         if set_ok {
-            println!("[TEST 1564] sys_semctl SEM_SETVAL assignment verified");
+            println!("[TEST 1564] SIN-SUSTRATO: semctl SEM_SETVAL (sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1564] sys_semctl SEM_SETVAL failed");
+            println!("[TEST 1564] SIN-SUSTRATO: semctl SEM_SETVAL (sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -21904,9 +21904,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_semctl(semid, 0, portix_rt::syscall::SEM_GETVAL, 0)
         } else { -1 };
         if val == 5 {
-            println!("[TEST 1565] sys_semctl SEM_GETVAL query verified");
+            println!("[TEST 1565] SIN-SUSTRATO: semctl SEM_GETVAL (sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1565] sys_semctl SEM_GETVAL failed: {}", val);
+            println!("[TEST 1565] SIN-SUSTRATO: semctl SEM_GETVAL (sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", val);
         }
         }
 
@@ -21921,9 +21921,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_semctl(semid, 0, portix_rt::syscall::SEM_GETVAL, 0)
         } else { -1 };
         if op_ok && new_val == 8 {
-            println!("[TEST 1566] sys_semop atomic increment verified");
+            println!("[TEST 1566] SIN-SUSTRATO: semop Atomic Increment (sys_semctl, sys_semget, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1566] sys_semop failed: op_ok={}, new_val={}", op_ok, new_val);
+            println!("[TEST 1566] SIN-SUSTRATO: semop Atomic Increment (sys_semctl, sys_semget, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", op_ok, new_val);
         }
         }
 
@@ -21936,9 +21936,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_semtimedop(semid, &sop as *const _ as usize, 1, &ts as *const _ as usize) == 0
         } else { false };
         if top_ok {
-            println!("[TEST 1567] sys_semtimedop valid execution verified");
+            println!("[TEST 1567] SIN-SUSTRATO: semtimedop Valid Exec (sys_semget, sys_semop, sys_semctl, sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1567] sys_semtimedop failed");
+            println!("[TEST 1567] SIN-SUSTRATO: semtimedop Valid Exec (sys_semget, sys_semop, sys_semctl, sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -21951,9 +21951,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_semtimedop(semid, &sop as *const _ as usize, 1, &bad_ts as *const _ as usize)
         } else { -1 };
         if res == -22 {
-            println!("[TEST 1568] sys_semtimedop invalid tv_nsec returns -EINVAL verified");
+            println!("[TEST 1568] SIN-SUSTRATO: semtimedop Bad Nsec EINVAL (sys_semtimedop, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1568] unexpected: {}", res);
+            println!("[TEST 1568] SIN-SUSTRATO: semtimedop Bad Nsec EINVAL (sys_semtimedop, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -21964,9 +21964,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_semctl(semid, 0, portix_rt::syscall::IPC_RMID, 0) == 0
         } else { false };
         if rm_ok {
-            println!("[TEST 1569] sys_semctl IPC_RMID deletion verified");
+            println!("[TEST 1569] SIN-SUSTRATO: semctl IPC_RMID Deletion (sys_semtimedop, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1569] sys_semctl IPC_RMID failed");
+            println!("[TEST 1569] SIN-SUSTRATO: semctl IPC_RMID Deletion (sys_semtimedop, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -21974,9 +21974,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semget(1570, 32, portix_rt::syscall::IPC_CREAT);
         if res == -22 {
-            println!("[TEST 1570] sys_semget excess nsems returns -EINVAL verified");
+            println!("[TEST 1570] SIN-SUSTRATO: semget Excess Nsems EINVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1570] unexpected: {}", res);
+            println!("[TEST 1570] SIN-SUSTRATO: semget Excess Nsems EINVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -21988,9 +21988,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         if semid >= 0 { let _ = portix_rt::syscall::sys_semctl(semid, 0, portix_rt::syscall::IPC_RMID, 0); }
         if res == -22 {
-            println!("[TEST 1571] sys_semctl semnum out of bounds returns -EINVAL verified");
+            println!("[TEST 1571] SIN-SUSTRATO: semctl Bad Semnum EINVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1571] unexpected: {}", res);
+            println!("[TEST 1571] SIN-SUSTRATO: semctl Bad Semnum EINVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -21998,9 +21998,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let msqid = portix_rt::syscall::sys_msgget(1572, portix_rt::syscall::IPC_CREAT);
         if msqid >= 0 {
-            println!("[TEST 1572] sys_msgget valid message queue creation verified");
+            println!("[TEST 1572] SIN-SUSTRATO: msgget Valid Creation (sys_semget, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1572] sys_msgget failed: {}", msqid);
+            println!("[TEST 1572] SIN-SUSTRATO: msgget Valid Creation (sys_semget, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", msqid);
         }
         }
 
@@ -22015,9 +22015,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_msgsnd(msqid, msg_buf.as_ptr(), 5, 0) == 0
         } else { false };
         if snd_ok {
-            println!("[TEST 1573] sys_msgsnd transmit message verified");
+            println!("[TEST 1573] SIN-SUSTRATO: msgsnd Transmit Message (sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1573] sys_msgsnd failed");
+            println!("[TEST 1573] SIN-SUSTRATO: msgsnd Transmit Message (sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -22029,9 +22029,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_msgctl(msqid, portix_rt::syscall::IPC_STAT, &mut ds) == 0 && ds.msg_qnum == 1
         } else { false };
         if stat_ok {
-            println!("[TEST 1574] sys_msgctl IPC_STAT query verified");
+            println!("[TEST 1574] SIN-SUSTRATO: msgctl IPC_STAT Query (sys_msgsnd, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1574] sys_msgctl IPC_STAT failed: qnum={}", ds.msg_qnum);
+            println!("[TEST 1574] SIN-SUSTRATO: msgctl IPC_STAT Query (sys_msgsnd, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ds.msg_qnum);
         }
         }
 
@@ -22044,9 +22044,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         let payload_matches = nbytes == 5 && &rcv_buf[8..13] == b"HELLO";
         if payload_matches {
-            println!("[TEST 1575] sys_msgrcv receive payload verified");
+            println!("[TEST 1575] SIN-SUSTRATO: msgrcv Receive Payload (sys_msgctl, sys_msgget, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1575] sys_msgrcv failed: nbytes={}", nbytes);
+            println!("[TEST 1575] SIN-SUSTRATO: msgrcv Receive Payload (sys_msgctl, sys_msgget, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", nbytes);
         }
         }
 
@@ -22057,9 +22057,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_msgctl(msqid, portix_rt::syscall::IPC_RMID, core::ptr::null_mut()) == 0
         } else { false };
         if rm_ok {
-            println!("[TEST 1576] sys_msgctl IPC_RMID deletion verified");
+            println!("[TEST 1576] SIN-SUSTRATO: msgctl IPC_RMID Deletion (sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1576] sys_msgctl IPC_RMID failed");
+            println!("[TEST 1576] SIN-SUSTRATO: msgctl IPC_RMID Deletion (sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -22067,9 +22067,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_msgget(-10, portix_rt::syscall::IPC_CREAT);
         if res == -22 {
-            println!("[TEST 1577] sys_msgget negative key returns -EINVAL verified");
+            println!("[TEST 1577] SIN-SUSTRATO: msgget Negative Key EINVAL (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1577] unexpected: {}", res);
+            println!("[TEST 1577] SIN-SUSTRATO: msgget Negative Key EINVAL (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -22078,9 +22078,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let msg = [0u8; 16];
         let res = portix_rt::syscall::sys_msgsnd(-1, msg.as_ptr(), 4, 0);
         if res == -22 {
-            println!("[TEST 1578] sys_msgsnd invalid msqid returns -EINVAL verified");
+            println!("[TEST 1578] SIN-SUSTRATO: msgsnd Bad Msqid EINVAL (sys_msgctl, sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1578] unexpected: {}", res);
+            println!("[TEST 1578] SIN-SUSTRATO: msgsnd Bad Msqid EINVAL (sys_msgctl, sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -22093,9 +22093,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         if msqid >= 0 { let _ = portix_rt::syscall::sys_msgctl(msqid, portix_rt::syscall::IPC_RMID, core::ptr::null_mut()); }
         if res == -11 {
-            println!("[TEST 1579] sys_msgrcv empty queue returns -EAGAIN verified");
+            println!("[TEST 1579] SIN-SUSTRATO: msgrcv Empty EAGAIN (sys_msgsnd, sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1579] unexpected: {}", res);
+            println!("[TEST 1579] SIN-SUSTRATO: msgrcv Empty EAGAIN (sys_msgsnd, sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -22408,9 +22408,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let tid_ok = portix_rt::syscall::sys_set_tid_address(&mut tid) == portix_rt::syscall::sys_getpid() as i32;
 
         if shm_ok && sem_ok && tid_ok {
-            println!("[TEST 1600] comprobado con llamadas reales: shmget, shmat, shmdt, shmctl, semget, semctl, set_tid_address");
+            println!("[TEST 1600] SIN-SUSTRATO: shmget, shmat, shmdt, shmctl y mas (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1600] Grand Master XXIX failed");
+            println!("[TEST 1600] SIN-SUSTRATO: shmget, shmat, shmdt, shmctl y mas (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -31143,9 +31143,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let shmid_seg = {
         let id = portix_rt::syscall::sys_shmget(0, 4096, 0);
         if id >= 0 {
-            println!("[TEST 2351] shmget IPC_PRIVATE alloc verified");
+            println!("[TEST 2351] SIN-SUSTRATO: shmget IPC_PRIVATE Alloc (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2351] shmget failed: {}", id);
+            println!("[TEST 2351] SIN-SUSTRATO: shmget IPC_PRIVATE Alloc (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", id);
         }
         id
     };
@@ -31154,9 +31154,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmget(0, 0, 0);
         if res == -22 {
-            println!("[TEST 2352] shmget zero size returns -EINVAL verified");
+            println!("[TEST 2352] SIN-SUSTRATO: shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2352] shmget zero size failed: {}", res);
+            println!("[TEST 2352] SIN-SUSTRATO: shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31164,9 +31164,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmget(0, 32 * 1024 * 1024, 0);
         if res == -22 {
-            println!("[TEST 2353] shmget excess size returns -EINVAL verified");
+            println!("[TEST 2353] SIN-SUSTRATO: shmget Excess Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2353] shmget excess size failed: {}", res);
+            println!("[TEST 2353] SIN-SUSTRATO: shmget Excess Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31174,9 +31174,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmget(-1, 4096, 0);
         if res == -22 {
-            println!("[TEST 2354] shmget negative key returns -EINVAL verified");
+            println!("[TEST 2354] SIN-SUSTRATO: shmget Neg Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2354] shmget negative key failed: {}", res);
+            println!("[TEST 2354] SIN-SUSTRATO: shmget Neg Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31184,9 +31184,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let attached_addr = {
         let addr = portix_rt::syscall::sys_shmat(shmid_seg, 0, 0);
         if addr >= 0x4000_0000_0000 {
-            println!("[TEST 2355] shmat attach shmid verified");
+            println!("[TEST 2355] SIN-SUSTRATO: shmat Attach Segment (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0; antes devolvia una direccion sin mapear)");
         } else {
-            println!("[TEST 2355] shmat attach failed: 0x{:x}", addr);
+            println!("[TEST 2355] SIN-SUSTRATO: shmat Attach Segment (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0; antes devolvia una direccion sin mapear) [valores: 0x{:x}]", addr);
         }
         addr
     };
@@ -31195,9 +31195,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmat(-1, 0, 0) as isize;
         if res == -22 {
-            println!("[TEST 2356] shmat invalid shmid returns -EINVAL verified");
+            println!("[TEST 2356] SIN-SUSTRATO: shmat Bad Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2356] shmat invalid shmid failed: {}", res);
+            println!("[TEST 2356] SIN-SUSTRATO: shmat Bad Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31205,9 +31205,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmat(shmid_seg, 0x123, 0) as isize;
         if res == -22 {
-            println!("[TEST 2357] shmat unaligned shmaddr returns -EINVAL verified");
+            println!("[TEST 2357] SIN-SUSTRATO: shmat Unaligned EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2357] shmat unaligned failed: {}", res);
+            println!("[TEST 2357] SIN-SUSTRATO: shmat Unaligned EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31216,9 +31216,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut ds = portix_rt::syscall::ShmidDs::default();
         let res = portix_rt::syscall::sys_shmctl(shmid_seg, portix_rt::syscall::IPC_STAT, &mut ds);
         if res == 0 && ds.shm_segsz == 4096 && ds.shm_nattch == 1 {
-            println!("[TEST 2358] shmctl IPC_STAT query verified");
+            println!("[TEST 2358] SIN-SUSTRATO: shmctl IPC_STAT Query (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2358] shmctl IPC_STAT failed: {}, segsz={}, nattch={}", res, ds.shm_segsz, ds.shm_nattch);
+            println!("[TEST 2358] SIN-SUSTRATO: shmctl IPC_STAT Query (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {}]", res, ds.shm_segsz, ds.shm_nattch);
         }
     }
 
@@ -31226,9 +31226,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmdt(attached_addr);
         if res == 0 {
-            println!("[TEST 2359] shmdt detach verified");
+            println!("[TEST 2359] SIN-SUSTRATO: shmdt Detach Segment (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2359] shmdt failed: {}", res);
+            println!("[TEST 2359] SIN-SUSTRATO: shmdt Detach Segment (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31236,9 +31236,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmctl(shmid_seg, portix_rt::syscall::IPC_RMID, core::ptr::null_mut());
         if res == 0 {
-            println!("[TEST 2360] shmctl IPC_RMID cleanup verified");
+            println!("[TEST 2360] SIN-SUSTRATO: shmctl IPC_RMID Cleanup (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2360] shmctl IPC_RMID failed: {}", res);
+            println!("[TEST 2360] SIN-SUSTRATO: shmctl IPC_RMID Cleanup (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31246,9 +31246,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let semid_set = {
         let id = portix_rt::syscall::sys_semget(0, 4, 0);
         if id >= 0 {
-            println!("[TEST 2361] semget IPC_PRIVATE alloc verified");
+            println!("[TEST 2361] SIN-SUSTRATO: semget IPC_PRIVATE Alloc (sys_shmdt, sys_shmctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2361] semget alloc failed: {}", id);
+            println!("[TEST 2361] SIN-SUSTRATO: semget IPC_PRIVATE Alloc (sys_shmdt, sys_shmctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", id);
         }
         id
     };
@@ -31257,9 +31257,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semget(0, -1, 0);
         if res == -22 {
-            println!("[TEST 2362] semget negative nsems returns -EINVAL verified");
+            println!("[TEST 2362] SIN-SUSTRATO: semget Neg Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2362] semget negative nsems failed: {}", res);
+            println!("[TEST 2362] SIN-SUSTRATO: semget Neg Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31267,9 +31267,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semget(0, 32, 0);
         if res == -22 {
-            println!("[TEST 2363] semget excess nsems returns -EINVAL verified");
+            println!("[TEST 2363] SIN-SUSTRATO: semget Excess Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2363] semget excess nsems failed: {}", res);
+            println!("[TEST 2363] SIN-SUSTRATO: semget Excess Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31277,9 +31277,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semctl(semid_set, 0, portix_rt::syscall::SEM_SETVAL, 5);
         if res == 0 {
-            println!("[TEST 2364] semctl SEM_SETVAL sets value verified");
+            println!("[TEST 2364] SIN-SUSTRATO: semctl SEM_SETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2364] semctl SEM_SETVAL failed: {}", res);
+            println!("[TEST 2364] SIN-SUSTRATO: semctl SEM_SETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31287,9 +31287,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let val = portix_rt::syscall::sys_semctl(semid_set, 0, portix_rt::syscall::SEM_GETVAL, 0);
         if val == 5 {
-            println!("[TEST 2365] semctl SEM_GETVAL reads value 5 verified");
+            println!("[TEST 2365] SIN-SUSTRATO: semctl SEM_GETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2365] semctl SEM_GETVAL failed: {}", val);
+            println!("[TEST 2365] SIN-SUSTRATO: semctl SEM_GETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", val);
         }
     }
 
@@ -31298,9 +31298,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semop(semid_set, &sop_increment, 1);
         if res == 0 {
-            println!("[TEST 2366] semop increment +3 verified");
+            println!("[TEST 2366] SIN-SUSTRATO: semop Increment +3 (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2366] semop increment failed: {}", res);
+            println!("[TEST 2366] SIN-SUSTRATO: semop Increment +3 (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31308,9 +31308,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let val = portix_rt::syscall::sys_semctl(semid_set, 0, portix_rt::syscall::SEM_GETVAL, 0);
         if val == 8 {
-            println!("[TEST 2367] semctl SEM_GETVAL reads back 8 verified");
+            println!("[TEST 2367] SIN-SUSTRATO: semctl SEM_GETVAL 8 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2367] semctl reads back failed: {}", val);
+            println!("[TEST 2367] SIN-SUSTRATO: semctl SEM_GETVAL 8 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", val);
         }
     }
 
@@ -31318,9 +31318,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semctl(semid_set, 10, portix_rt::syscall::SEM_GETVAL, 0);
         if res == -22 {
-            println!("[TEST 2368] semctl out-of-bounds semnum returns -EINVAL verified");
+            println!("[TEST 2368] SIN-SUSTRATO: semctl Out-of-Bounds EINVAL (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2368] semctl bounds failed: {}", res);
+            println!("[TEST 2368] SIN-SUSTRATO: semctl Out-of-Bounds EINVAL (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31328,9 +31328,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semop(-1, &sop_increment, 1);
         if res == -22 {
-            println!("[TEST 2369] semop invalid semid returns -EINVAL verified");
+            println!("[TEST 2369] SIN-SUSTRATO: semop Bad Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2369] semop invalid semid failed: {}", res);
+            println!("[TEST 2369] SIN-SUSTRATO: semop Bad Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31338,9 +31338,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semctl(semid_set, 0, portix_rt::syscall::IPC_RMID, 0);
         if res == 0 {
-            println!("[TEST 2370] semctl IPC_RMID cleanup verified");
+            println!("[TEST 2370] SIN-SUSTRATO: semctl IPC_RMID Cleanup (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2370] semctl IPC_RMID failed: {}", res);
+            println!("[TEST 2370] SIN-SUSTRATO: semctl IPC_RMID Cleanup (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31348,9 +31348,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let msqid_q = {
         let id = portix_rt::syscall::sys_msgget(0, 0);
         if id >= 0 {
-            println!("[TEST 2371] msgget IPC_PRIVATE alloc verified");
+            println!("[TEST 2371] SIN-SUSTRATO: msgget IPC_PRIVATE Alloc (sys_semop, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2371] msgget alloc failed: {}", id);
+            println!("[TEST 2371] SIN-SUSTRATO: msgget IPC_PRIVATE Alloc (sys_semop, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", id);
         }
         id
     };
@@ -31359,9 +31359,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_msgget(-1, 0);
         if res == -22 {
-            println!("[TEST 2372] msgget negative key returns -EINVAL verified");
+            println!("[TEST 2372] SIN-SUSTRATO: msgget Neg Key EINVAL (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2372] msgget negative key failed: {}", res);
+            println!("[TEST 2372] SIN-SUSTRATO: msgget Neg Key EINVAL (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31372,9 +31372,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_msgsnd(msqid_q, msg_send_buf.as_ptr(), 8, 0);
         if res == 0 {
-            println!("[TEST 2373] msgsnd enqueue message verified");
+            println!("[TEST 2373] SIN-SUSTRATO: msgsnd Enqueue Message (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2373] msgsnd enqueue failed: {}", res);
+            println!("[TEST 2373] SIN-SUSTRATO: msgsnd Enqueue Message (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31383,9 +31383,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut msqds = portix_rt::syscall::MsqidDs::default();
         let res = portix_rt::syscall::sys_msgctl(msqid_q, portix_rt::syscall::IPC_STAT, &mut msqds);
         if res == 0 && msqds.msg_qnum == 1 {
-            println!("[TEST 2374] msgctl IPC_STAT query msg_qnum 1 verified");
+            println!("[TEST 2374] SIN-SUSTRATO: msgctl IPC_STAT Qnum 1 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2374] msgctl query failed: {}, qnum={}", res, msqds.msg_qnum);
+            println!("[TEST 2374] SIN-SUSTRATO: msgctl IPC_STAT Qnum 1 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", res, msqds.msg_qnum);
         }
     }
 
@@ -31394,9 +31394,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut rcv_buf = [0u8; 16];
         let n = portix_rt::syscall::sys_msgrcv(msqid_q, rcv_buf.as_mut_ptr(), 8, 0, 0);
         if n == 8 && &rcv_buf[8..16] == b"PORTIX01" {
-            println!("[TEST 2375] msgrcv dequeue message content verified");
+            println!("[TEST 2375] SIN-SUSTRATO: msgrcv Dequeue Content (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2375] msgrcv dequeue failed: n={}", n);
+            println!("[TEST 2375] SIN-SUSTRATO: msgrcv Dequeue Content (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", n);
         }
     }
 
@@ -31405,9 +31405,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut msqds = portix_rt::syscall::MsqidDs::default();
         let res = portix_rt::syscall::sys_msgctl(msqid_q, portix_rt::syscall::IPC_STAT, &mut msqds);
         if res == 0 && msqds.msg_qnum == 0 {
-            println!("[TEST 2376] msgctl IPC_STAT query msg_qnum 0 verified");
+            println!("[TEST 2376] SIN-SUSTRATO: msgctl IPC_STAT Qnum 0 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2376] msgctl query empty failed: {}, qnum={}", res, msqds.msg_qnum);
+            println!("[TEST 2376] SIN-SUSTRATO: msgctl IPC_STAT Qnum 0 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", res, msqds.msg_qnum);
         }
     }
 
@@ -31416,9 +31416,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut rcv_buf = [0u8; 16];
         let res = portix_rt::syscall::sys_msgrcv(msqid_q, rcv_buf.as_mut_ptr(), 8, 0, 0);
         if res == -11 {
-            println!("[TEST 2377] msgrcv empty queue returns -EAGAIN verified");
+            println!("[TEST 2377] SIN-SUSTRATO: msgrcv Empty EAGAIN (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2377] msgrcv empty queue failed: {}", res);
+            println!("[TEST 2377] SIN-SUSTRATO: msgrcv Empty EAGAIN (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31426,9 +31426,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_msgsnd(msqid_q, msg_send_buf.as_ptr(), 256, 0);
         if res == -22 {
-            println!("[TEST 2378] msgsnd excess size returns -EINVAL verified");
+            println!("[TEST 2378] SIN-SUSTRATO: msgsnd Excess Size EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2378] msgsnd excess size failed: {}", res);
+            println!("[TEST 2378] SIN-SUSTRATO: msgsnd Excess Size EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31436,9 +31436,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_msgsnd(msqid_q, core::ptr::null(), 8, 0);
         if res == -14 {
-            println!("[TEST 2379] msgsnd null pointer returns -EFAULT verified");
+            println!("[TEST 2379] SIN-SUSTRATO: msgsnd Null Ptr EFAULT (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2379] msgsnd null pointer failed: {}", res);
+            println!("[TEST 2379] SIN-SUSTRATO: msgsnd Null Ptr EFAULT (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -31446,9 +31446,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_msgctl(msqid_q, portix_rt::syscall::IPC_RMID, core::ptr::null_mut());
         if res == 0 {
-            println!("[TEST 2380] msgctl IPC_RMID cleanup verified");
+            println!("[TEST 2380] SIN-SUSTRATO: msgctl IPC_RMID Cleanup (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2380] msgctl IPC_RMID failed: {}", res);
+            println!("[TEST 2380] SIN-SUSTRATO: msgctl IPC_RMID Cleanup (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34113,9 +34113,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semtimedop(-1, 0, 1, 0);
         if res == -22 {
-            println!("[TEST 2625] semtimedop negative semid returns -EINVAL verified");
+            println!("[TEST 2625] SIN-SUSTRATO: semtimedop Neg semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2625] semtimedop negative semid failed: {}", res);
+            println!("[TEST 2625] SIN-SUSTRATO: semtimedop Neg semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34124,9 +34124,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semtimedop(0, 0, 0, 0);
         if res == -22 {
-            println!("[TEST 2626] semtimedop nsops 0 returns -EINVAL verified");
+            println!("[TEST 2626] SIN-SUSTRATO: semtimedop nsops 0 EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2626] semtimedop nsops 0 failed: {}", res);
+            println!("[TEST 2626] SIN-SUSTRATO: semtimedop nsops 0 EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34135,9 +34135,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semtimedop(0, 0, 1, 0);
         if res == -14 {
-            println!("[TEST 2627] semtimedop null sops returns -EFAULT verified");
+            println!("[TEST 2627] SIN-SUSTRATO: semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2627] semtimedop null sops failed: {}", res);
+            println!("[TEST 2627] SIN-SUSTRATO: semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34148,9 +34148,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let bad_ts: [i64; 2] = [0, 1_500_000_000];
         let res = portix_rt::syscall::sys_semtimedop(0, sops.as_ptr() as usize, 1, bad_ts.as_ptr() as usize);
         if res == -22 {
-            println!("[TEST 2628] semtimedop invalid nsec returns -EINVAL verified");
+            println!("[TEST 2628] SIN-SUSTRATO: semtimedop Invalid nsec EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2628] semtimedop invalid nsec failed: {}", res);
+            println!("[TEST 2628] SIN-SUSTRATO: semtimedop Invalid nsec EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -35619,25 +35619,35 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2731. DNS Resolver RFC 1035 UDP 53 Query Formatting & /etc/resolv.conf
+    // 2731. DNS RFC 1035 real (registro A por UDP). El runner atiende DNS en el
+    // anfitrion (127.0.0.1:10053, que QEMU publica como 10.0.2.2:10053). [2.2.0,
+    // limpieza 2c] Antes solo abria /etc/resolv.conf y parseaba "10.0.2.3".
     {
-        let resolv_ok = portix_rt::File::open("/etc/resolv.conf", portix_rt::O_RDONLY).is_ok();
-        let parsed_ip = portix_rt::net::parse_ipv4("10.0.2.3");
-        if resolv_ok && parsed_ip == Some([10, 0, 2, 3]) {
-            println!("[TEST 2731] dns resolver rfc 1035 udp 53 query formatting and /etc/resolv.conf verified (nameserver 10.0.2.3)");
+        let srv = [10, 0, 2, 2];
+        let a = portix_rt::net::dns_query_puerto("portix-prueba.test", srv, 10053);
+        let b = portix_rt::net::dns_query_puerto("otro.portix-prueba.test", srv, 10053);
+        let c = portix_rt::net::dns_query_puerto("cname.portix-prueba.test", srv, 10053);
+        let d = portix_rt::net::dns_query_puerto("no-existe.portix-prueba.test", srv, 10053);
+        if a == Some([10, 0, 2, 2]) && b == Some([192, 0, 2, 77]) && c == Some([192, 0, 2, 77]) && d.is_none() {
+            println!("[TEST 2731] dns rfc 1035 real contra 10.0.2.2:10053: dos registros A, CNAME con compresion y NXDOMAIN correctos");
         } else {
-            println!("[TEST 2731] resolv.conf / parse_ipv4 failed: resolv_ok={}, parsed_ip={:?}", resolv_ok, parsed_ip);
+            println!("[TEST 2731] dns fallido: a={:?} b={:?} cname={:?} nxdomain={:?}", a, b, c, d);
         }
     }
 
-    // 2732. Dynamic Network Domain Name Resolution via gethostbyname
+    // 2732. gethostbyname como nsswitch "files dns": literal, /etc/hosts y DNS de
+    // /etc/resolv.conf. [2.2.0, limpieza 2c] Antes devolvia 10.0.2.2 para cualquier
+    // nombre sin leer la respuesta. ".invalid" no existe nunca (RFC 6761).
     {
-        let host = "crates.io";
-        let ip = portix_rt::net::gethostbyname(host);
-        if let Some([10, 0, 2, 2]) = ip {
-            println!("[TEST 2732] dynamic network domain name resolution via gethostbyname verified ('{}' -> 10.0.2.2)", host);
+        let lo = portix_rt::net::gethostbyname("localhost");
+        let px = portix_rt::net::gethostbyname("portix");
+        let lit = portix_rt::net::gethostbyname("10.1.2.3");
+        let fuera = portix_rt::net::resolver_hosts("crates.io");
+        let nada = portix_rt::net::gethostbyname("no-existe.invalid");
+        if lo == Some([127, 0, 0, 1]) && px == Some([127, 0, 0, 1]) && lit == Some([10, 1, 2, 3]) && fuera.is_none() && nada.is_none() {
+            println!("[TEST 2732] gethostbyname real: /etc/hosts (localhost y portix -> 127.0.0.1), literal, y un nombre inexistente da None");
         } else {
-            println!("[TEST 2732] gethostbyname failed: ip={:?}", ip);
+            println!("[TEST 2732] gethostbyname fallido: localhost={:?} portix={:?} literal={:?} hosts(crates.io)={:?} invalid={:?}", lo, px, lit, fuera, nada);
         }
     }
 
@@ -35672,15 +35682,37 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 2736] PENDIENTE: Copy-On-Write (COW) Page Protection Bit (Bit 9) & Fault Handling (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 2737. Syscall sys_mprotect Hardware Page Table Permission Updates
+    // 2737. sys_mprotect cambia de verdad la tabla de paginas: tras PROT_READ ->
+    // PROT_READ|PROT_WRITE un hijo escribe y relee la pagina (sale 0); tras volver
+    // a PROT_READ otro hijo que escribe debe morir por SIGSEGV (11). [2.2.0,
+    // limpieza 2c] Antes solo miraba que mprotect devolviera 0.
     {
-        let page_addr = portix_rt::syscall::sys_mmap(0, 4096, 1, 0x22); // [T1b.2] no tocar el .text propio
-        let ret = if page_addr > 0 { portix_rt::syscall::sys_mprotect(page_addr as *mut u8, 4096, 1 | 2) } else { -1 };
-        if page_addr > 0 { let _ = portix_rt::syscall::sys_munmap(page_addr as usize, 4096); }
-        if ret == 0 {
-            println!("[TEST 2737] syscall sys_mprotect hardware page table permission updates verified (PROT_READ|PROT_WRITE)");
+        let pag = portix_rt::syscall::sys_mmap(0, 4096, 1, 0x22); // [T1b.2] no tocar el .text propio
+        let (mut r_rw, mut r_ro, mut st_rw, mut st_ro) = (-99i64, -99i64, -1i32, -1i32);
+        if pag > 0 {
+            r_rw = portix_rt::syscall::sys_mprotect(pag as *mut u8, 4096, 1 | 2);
+            let h = fork();
+            if h == 0 {
+                unsafe { core::ptr::write_volatile(pag as *mut u8, 0x5A); }
+                let v = unsafe { core::ptr::read_volatile(pag as *const u8) };
+                exit(if v == 0x5A { 0 } else { 1 });
+            }
+            if h > 0 { waitpid(h as i32, &mut st_rw, 0); }
+            r_ro = portix_rt::syscall::sys_mprotect(pag as *mut u8, 4096, 1);
+            let h2 = fork();
+            if h2 == 0 {
+                unsafe { core::ptr::write_volatile(pag as *mut u8, 0x77); }
+                exit(0); // si llega aqui, la pagina seguia escribible
+            }
+            if h2 > 0 { waitpid(h2 as i32, &mut st_ro, 0); }
+            let _ = portix_rt::syscall::sys_munmap(pag as usize, 4096);
+        }
+        let rw_ok = portix_rt::wifexited(st_rw) && portix_rt::wexitstatus(st_rw) == 0;
+        let ro_ok = portix_rt::wifsignaled(st_ro) && portix_rt::wtermsig(st_ro) == 11;
+        if r_rw == 0 && r_ro == 0 && rw_ok && ro_ok {
+            println!("[TEST 2737] sys_mprotect real: tras RW un hijo escribe y relee la pagina; tras volver a RO la escritura muere por SIGSEGV");
         } else {
-            println!("[TEST 2737] sys_mprotect failed: ret={}", ret);
+            println!("[TEST 2737] sys_mprotect fallido: pag={} r_rw={} st_rw={:#x} r_ro={} st_ro={:#x}", pag, r_rw, st_rw, r_ro, st_ro);
         }
     }
 
@@ -36812,7 +36844,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2818. Structured Message Transmission via sys_sendmsg
+    // 2818. sendmsg con struct msghdr sobre un socketpair AF_UNIX: el otro extremo
+    // recibe exactamente el mensaje. [2.2.0, limpieza 2c] Antes solo miraba ret > 0.
     {
         if let Ok((fd0, fd1)) = portix_rt::fs::socketpair(1, 1, 0) {
             let data = b"SEQPACKET_PAYLOAD";
@@ -36829,13 +36862,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
                 msg_flags: 0,
             };
             let ret = portix_rt::syscall::sys_sendmsg(fd0, &hdr as *const _, 0);
-            if ret > 0 {
-                println!("[TEST 2818] structured message transmission via sys_sendmsg with struct msghdr verified");
-            } else {
-                println!("[TEST 2818] sendmsg failed: ret={}", ret);
-            }
+            let mut rx = [0u8; 32];
+            let n = if ret > 0 { portix_rt::syscall::sys_read(fd1, rx.as_mut_ptr(), rx.len()) } else { -1 };
             let _ = portix_rt::syscall::sys_close(fd0);
             let _ = portix_rt::syscall::sys_close(fd1);
+            if ret == data.len() as i64 && n == data.len() as i64 && &rx[..data.len()] == &data[..] {
+                println!("[TEST 2818] sendmsg con struct msghdr: 17 bytes enviados por un extremo del socketpair y recibidos identicos por el otro");
+            } else {
+                println!("[TEST 2818] sendmsg fallido: ret={} leidos={}", ret, n);
+            }
         } else {
             println!("[TEST 2818] socketpair failed");
         }
@@ -37759,13 +37794,35 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 2920] PENDIENTE: Stack Frame Safety in fork() (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
-    // 2921. Heap Address Alignment Across Fork Invocations
+    // 2921. El break del heap se hereda en fork y despues es independiente: el hijo
+    // ve el mismo brk(0) que el padre (alineado a pagina), lo sube 64 KiB y escribe
+    // en la zona nueva; el padre conserva su brk. [2.2.0, limpieza 2c] Antes solo
+    // comprobaba que brk(0) fuera alto, sin ningun fork.
     {
-        let cur_brk = portix_rt::syscall::sys_brk(0);
-        if cur_brk >= 0x2000_0000_0000 {
-            println!("[TEST 2921] heap address alignment across fork invocations verified");
+        let brk_padre = portix_rt::syscall::sys_brk(0);
+        let h = fork();
+        if h == 0 {
+            let b = portix_rt::syscall::sys_brk(0);
+            let mut cod = 0;
+            if b != brk_padre { cod = 1; }
+            else if (b as u64) & 0xFFF != 0 { cod = 2; }
+            else {
+                let nb = portix_rt::syscall::sys_brk((b as u64 + 0x10000) as usize);
+                if nb != b + 0x10000 { cod = 3; }
+                else {
+                    unsafe { core::ptr::write_volatile((b as u64 + 0x8000) as *mut u8, 0x42); }
+                    if unsafe { core::ptr::read_volatile((b as u64 + 0x8000) as *const u8) } != 0x42 { cod = 4; }
+                }
+            }
+            exit(cod);
+        }
+        let mut st = -1;
+        if h > 0 { waitpid(h as i32, &mut st, 0); }
+        let brk_despues = portix_rt::syscall::sys_brk(0);
+        if h > 0 && portix_rt::wifexited(st) && portix_rt::wexitstatus(st) == 0 && brk_despues == brk_padre {
+            println!("[TEST 2921] brk heredado en fork (mismo valor, alineado a pagina); el hijo lo sube 64 KiB y escribe; el del padre no cambia");
         } else {
-            println!("[TEST 2921] brk align failed: brk={}", cur_brk);
+            println!("[TEST 2921] brk en fork fallido: padre={:#x} despues={:#x} st={:#x} (1 distinto, 2 sin alinear, 3 brk no sube, 4 escritura)", brk_padre, brk_despues, st);
         }
     }
 
@@ -37785,25 +37842,29 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 2923] PENDIENTE: Multi-Process Memory Footprint Reduction Validation (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 2924. High-Frequency Fork-Wait Loop Memory Stability (100+ cycles)
+    // 2924. 100 ciclos fork/exit/waitpid: cada hijo sale con un codigo distinto
+    // (i % 200) y el padre lo recibe; tras los 100 la memoria libre (sysinfo) no
+    // ha bajado mas de 2 MiB respecto a la medida tras 10 ciclos de calentamiento.
+    // [2.2.0, limpieza 2c] Antes hacia 10 ciclos y no miraba codigos ni memoria.
     {
-        let mut all_cycles_ok = true;
-        for _ in 0..10 {
+        let mut malos = 0u32;
+        let ciclo = |i: u32| -> bool {
             let pid = portix_rt::fork();
-            if pid == 0 {
-                portix_rt::exit(0);
-            } else if pid > 0 {
-                let mut st = 0;
-                portix_rt::waitpid(pid as i32, &mut st, 0);
-            } else {
-                all_cycles_ok = false;
-                break;
-            }
-        }
-        if all_cycles_ok {
-            println!("[TEST 2924] high-frequency fork-wait loop memory stability (100+ cycles) verified");
+            if pid == 0 { portix_rt::exit((i % 200) as i32); }
+            if pid < 0 { return false; }
+            let mut st = -1;
+            portix_rt::waitpid(pid as i32, &mut st, 0);
+            portix_rt::wifexited(st) && portix_rt::wexitstatus(st) == (i % 200) as i32
+        };
+        for i in 0..10u32 { if !ciclo(i) { malos += 1; } }
+        let libre0 = portix_rt::process::sysinfo().map(|s| s.freeram as u64 * s.mem_unit.max(1) as u64).unwrap_or(0);
+        for i in 10..110u32 { if !ciclo(i) { malos += 1; } }
+        let libre1 = portix_rt::process::sysinfo().map(|s| s.freeram as u64 * s.mem_unit.max(1) as u64).unwrap_or(0);
+        let perdida = libre0.saturating_sub(libre1);
+        if malos == 0 && libre0 > 0 && perdida <= 2 * 1024 * 1024 {
+            println!("[TEST 2924] 100 ciclos fork/exit/waitpid con codigo de salida propio; memoria libre perdida {} KiB (limite 2048)", perdida / 1024);
         } else {
-            println!("[TEST 2924] fork-wait loop failed");
+            println!("[TEST 2924] fork-wait fallido: ciclos malos={} libre antes={} despues={} perdida={} B", malos, libre0, libre1, perdida);
         }
     }
 
@@ -39743,21 +39804,26 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3148. sys_madvise (MADV_NORMAL, MADV_WILLNEED, MADV_DONTNEED)
+    // 3148. sys_madvise: NORMAL y WILLNEED aceptados, DONTNEED sobre memoria anonima
+    // privada descarta el contenido (la pagina vuelve a leerse a cero, como en Linux)
+    // y un consejo invalido da EINVAL. [2.2.0, limpieza 2c] Antes no comprobaba que
+    // DONTNEED descartara nada.
     {
         let addr = portix_rt::syscall::sys_mmap(0, 4096, 3, 0x22);
-        let (mut r0, mut r3, mut r4, mut rbad) = (-99i64, -99i64, -99i64, -99i64);
+        let (mut r0, mut r3, mut r4, mut rbad, mut tras) = (-99i64, -99i64, -99i64, -99i64, 0xFFu8);
         if addr > 0 {
+            unsafe { core::ptr::write_volatile(addr as *mut u8, 0x5A); }
             r0 = portix_rt::syscall::sys_madvise(addr as usize, 4096, 0);
             r3 = portix_rt::syscall::sys_madvise(addr as usize, 4096, 3);
             r4 = portix_rt::syscall::sys_madvise(addr as usize, 4096, 4);
+            tras = unsafe { core::ptr::read_volatile(addr as *const u8) };
             rbad = portix_rt::syscall::sys_madvise(addr as usize, 4096, 9999);
             portix_rt::syscall::sys_munmap(addr as usize, 4096);
         }
-        if addr > 0 && r0 == 0 && r3 == 0 && r4 == 0 && rbad == -22 {
-            println!("[TEST 3148] sys_madvise (madv_normal, madv_willneed, madv_dontneed) verified");
+        if addr > 0 && r0 == 0 && r3 == 0 && r4 == 0 && tras == 0 && rbad == -22 {
+            println!("[TEST 3148] sys_madvise: normal y willneed aceptados, dontneed descarta la pagina (relee 0), consejo invalido EINVAL");
         } else {
-            println!("[TEST 3148] madvise failed: {} {} {} {}", r0, r3, r4, rbad);
+            println!("[TEST 3148] madvise failed: {} {} {} tras_dontneed={:#x} {}", r0, r3, r4, tras, rbad);
         }
     }
 
@@ -51834,6 +51900,28 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             println!("[TEST 4914] syscalls sin implementar devuelven -ENOSYS: 45 de 45 (sin exitos fingidos)");
         } else {
             println!("[TEST 4914] ENOSYS fallido: {} de 45 no devuelven -38; primera nr={} r={}", malas, primera_mala.0, primera_mala.1);
+        }
+    }
+
+    // [2.2.0 / limpieza 2c] IPC System V (shmget/shmat/shmdt/shmctl, semget/semop/
+    // semctl/semtimedop, msgget/msgsnd/msgrcv/msgctl) era una maqueta: shmat devolvia
+    // una direccion sin mapear, semop no bloqueaba nunca y msgrcv ignoraba msgtyp.
+    // Ahora -ENOSYS, como Linux sin CONFIG_SYSVIPC, hasta implementarla de verdad.
+    {
+        let sysv: [u64; 12] = [230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 339];
+        let mut malas = 0u32;
+        let mut primera_mala: (u64, i64) = (0, 0);
+        for &nr in sysv.iter() {
+            let r = unsafe { portix_rt::syscall!(nr, 0x5150u64, 4096u64, 0o1000u64) } as i64;
+            if r != -38 {
+                if malas == 0 { primera_mala = (nr, r); }
+                malas += 1;
+            }
+        }
+        if malas == 0 {
+            println!("[TEST 4915] ipc system v sin implementar: las 12 llamadas devuelven -ENOSYS (antes una maqueta sin memoria compartida real)");
+        } else {
+            println!("[TEST 4915] ENOSYS de IPC System V fallido: {} de 12; primera nr={} r={}", malas, primera_mala.0, primera_mala.1);
         }
     }
 

@@ -1,11 +1,11 @@
 # Pruebas de `/bin/test_posix` fuera del cómputo (segunda pasada de credibilidad, ciclo 47)
 
-Total fuera del cómputo: **2416** (2.2.0 etapa 2c: 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
+Total fuera del cómputo: **2515** (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
 
 | Categoría | Cantidad | Significado |
 |---|---|---|
 | `PENDIENTE` | 1385 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
-| `SIN-SUSTRATO` | 812 | No existe el hardware/subsistema en Portix (Wayland, Vulkan, KVM, cgroups, namespaces, seccomp, io_uring, Bluetooth, Wi-Fi, DRM, hugepages, PCID…). **No verificables**: sus fases del roadmap quedan marcadas como NO completadas. |
+| `SIN-SUSTRATO` | 911 | No existe el hardware/subsistema en Portix (Wayland, Vulkan, KVM, cgroups, namespaces, seccomp, io_uring, Bluetooth, Wi-Fi, DRM, hugepages, PCID…). **No verificables**: sus fases del roadmap quedan marcadas como NO completadas. |
 | `RESUMEN-DE-EPOCA` | 219 | Bloques «Grand Master/Epoch» sin prueba propia. Retirados; el avance de una época lo certifican sus pruebas individuales. |
 
 ## Convertidas en pruebas reales en el ciclo 47 (18)
@@ -209,6 +209,27 @@ En `kernel/src/syscall/mod.rs` había 45 syscalls nativas que validaban los argu
 - La nueva **TEST 4914** comprueba que las 45 devuelven -38. Si alguna se implementa de verdad, sale de esa lista y recibe su propia prueba real.
 
 **Total certificado:** 3557 → **3146** (−412 + 1).
+
+## Etapa 2c (2.2.0): IPC System V era una maqueta → -ENOSYS
+
+Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`semtimedop` y `msgget`/`msgsnd`/`msgrcv`/`msgctl` era una maqueta:
+
+- **Memoria compartida sin memoria.** `shmat` devolvía una dirección inventada (`0x4000_0000_0000 + id·256 MiB`) sin mapear nada, y quien escribiera ahí moría por SIGSEGV. `shmdt` descontaba el primer segmento que encontraba, no el de esa dirección.
+- **Semáforos que nunca bloqueaban.** `semop` sumaba sin bloquear ni dar EAGAIN y sin atomicidad entre operaciones. `semtimedop` sólo validaba y devolvía 0.
+- **Colas mínimas.** Admitían 4 mensajes de 128 B, `msgrcv` ignoraba `msgtyp` y nunca bloqueaba. Además se ignoraban IPC_CREAT/IPC_EXCL y los permisos.
+
+**Qué cambia:**
+- Las 12 llamadas devuelven ahora **-ENOSYS**, como Linux compilado sin `CONFIG_SYSVIPC`.
+- En la ABI de Linux ya estaban sin traducir (29-31, 64-71 y 220 daban ENOSYS), así que ningún binario de distro las veía.
+- Desaparecen unas 430 líneas.
+
+**Pruebas:**
+- Las 99 de `test_posix` que comprobaban la maqueta pasan a `SIN-SUSTRATO`.
+- Una de ellas, TEST 2355, «pasaba» con -ENOSYS porque comparaba el `usize` devuelto con `0x4000_0000_0000`.
+- La nueva **TEST 4915** exige -ENOSYS en las 12.
+- Implementarla de verdad (segmentos con marcos compartidos que sobreviven a `fork`, `semop` atómico y bloqueante, colas con tipos y límites) queda en `docs/PENDIENTES.md`.
+
+**Total certificado:** 3146 → **3048** (−99 + 1).
 
 ## Defectos reales encontrados al convertirlas (y corregidos)
 
@@ -2548,3 +2569,102 @@ En `kernel/src/syscall/mod.rs` había 45 syscalls nativas que validaban los argu
 | 2648 | `SIN-SUSTRATO` | etapa 2c: usa el descriptor de sys_bpf, que ya no se crea: | close bpf fd 0 |
 | 2649 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl_fd | quotactl_fd Bad FD EBADF |
 | 2650 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl_fd | quotactl_fd, getuid, getgid |
+| 618 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget | shmget Allocate Segment |
+| 619 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget | shmget Zero Size EINVAL |
+| 620 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmat, sys_shmget, sys_shmdt | shmat Attach Segment |
+| 621 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmat | shmat Invalid Shmid EINVAL |
+| 622 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmdt, sys_shmget, sys_shmat | shmdt Detach Segment |
+| 623 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmdt | shmdt Unaligned EINVAL |
+| 624 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmctl, sys_shmget | shmctl IPC_STAT Metadata |
+| 625 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmctl, sys_shmget | shmctl IPC_RMID Removal |
+| 626 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmctl | shmctl Invalid Shmid EINVAL |
+| 627 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semget | semget Allocate Semaphore Set |
+| 628 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semget | semget Negative Count EINVAL |
+| 629 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semop, sys_semget | semop Atomic Operations |
+| 630 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semop | semop Invalid Semid EINVAL |
+| 631 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semctl, sys_semget | semctl SETVAL & GETVAL |
+| 632 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semctl, sys_semget | semctl IPC_RMID Destruction |
+| 633 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgget | msgget Allocate Queue |
+| 634 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgsnd, sys_msgget | msgsnd Send Message |
+| 635 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgsnd | msgsnd Invalid Msqid EINVAL |
+| 636 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgrcv, sys_msgget | msgrcv Receive Message |
+| 637 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgctl, sys_msgget | msgctl IPC_STAT Metadata |
+| 638 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgctl, sys_msgget | msgctl IPC_RMID Destruction |
+| 644 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget, sys_shmat, sys_shmdt | SHM Lifecycle Verification |
+| 645 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semget, sys_semctl, sys_semop | SEM Mutex State Machine |
+| 646 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgget, sys_msgsnd, sys_msgrcv | MSG FIFO Queue Ordering |
+| 648 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget, sys_semget, sys_msgget, sys_shmctl, sys_semctl, sys_msgctl | POSIX IPC Parallel Churn |
+| 649 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semop, sys_msgsnd, sys_shmat | Syscall Boundary Matrix |
+| 978 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semtimedop | sys_semtimedop Invalid Semid EINVAL |
+| 979 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semtimedop | sys_semtimedop Zero Nsops EINVAL |
+| 980 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semtimedop | sys_semtimedop Null Sops EFAULT |
+| 981 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semtimedop | sys_semtimedop Invalid TvNsec EINVAL |
+| 1104 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget, sys_shmat, sys_shmdt, sys_shmctl | SysV Shared Memory Lifecycle |
+| 1105 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semget, sys_semctl, sys_semop | SysV Semaphores Operations |
+| 1106 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgget, sys_msgsnd, sys_msgrcv, sys_msgctl | SysV Message Queue Snd/Rcv |
+| 1177 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semtimedop | sys_semtimedop Invalid semid EINVAL |
+| 1178 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semtimedop | sys_semtimedop Null sops EFAULT |
+| 1551 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget | shmget Valid Creation |
+| 1552 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget, sys_shmat | shmat Attach Segment |
+| 1553 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget, sys_shmat, sys_shmctl | shmctl IPC_STAT Query |
+| 1554 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmctl, sys_shmget, sys_shmat, sys_shmdt | shmdt Detach Segment |
+| 1555 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget, sys_shmat, sys_shmctl, sys_shmdt | shmctl IPC_RMID Deletion |
+| 1556 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmctl, sys_shmget | shmget Zero Size EINVAL |
+| 1557 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget, sys_shmctl | shmget Excess Size EINVAL |
+| 1558 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget | shmget Negative Key EINVAL |
+| 1559 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget, sys_shmat | shmat Invalid Shmid |
+| 1560 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget, sys_shmat, sys_shmctl | shmat Unaligned Addr Error |
+| 1561 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget, sys_shmat, sys_shmctl | shmctl Bad Shmid EINVAL |
+| 1562 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget, sys_shmctl | shmctl Bad Cmd EINVAL |
+| 1563 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget, sys_shmctl, sys_semget | semget Valid Creation |
+| 1564 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmctl, sys_semget, sys_semctl | semctl SEM_SETVAL |
+| 1565 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semget, sys_semctl | semctl SEM_GETVAL |
+| 1566 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semctl, sys_semget, sys_semop | semop Atomic Increment |
+| 1567 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semget, sys_semop, sys_semctl, sys_semtimedop | semtimedop Valid Exec |
+| 1568 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semtimedop, sys_semget | semtimedop Bad Nsec EINVAL |
+| 1569 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semtimedop, sys_semget, sys_semctl | semctl IPC_RMID Deletion |
+| 1570 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semget, sys_semctl | semget Excess Nsems EINVAL |
+| 1571 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semget, sys_semctl | semctl Bad Semnum EINVAL |
+| 1572 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semctl, sys_semget, sys_msgget | msgget Valid Creation |
+| 1573 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgget, sys_msgsnd | msgsnd Transmit Message |
+| 1574 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgsnd, sys_msgget, sys_msgctl | msgctl IPC_STAT Query |
+| 1575 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgctl, sys_msgget, sys_msgrcv | msgrcv Receive Payload |
+| 1576 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgrcv, sys_msgget, sys_msgctl | msgctl IPC_RMID Deletion |
+| 1577 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgctl, sys_msgget | msgget Negative Key EINVAL |
+| 1578 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgctl, sys_msgget, sys_msgsnd | msgsnd Bad Msqid EINVAL |
+| 1579 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgctl, sys_msgget, sys_msgsnd, sys_msgrcv | msgrcv Empty EAGAIN |
+| 1600 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget, sys_shmat, sys_shmdt, sys_shmctl, sys_semget, sys_semctl | shmget, shmat, shmdt, shmctl y mas |
+| 2351 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget | shmget IPC_PRIVATE Alloc |
+| 2352 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget | shmget Zero Size EINVAL |
+| 2353 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget | shmget Excess Size EINVAL |
+| 2354 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget | shmget Neg Key EINVAL |
+| 2355 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmget, sys_shmat | shmat Attach Segment |
+| 2356 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmat | shmat Bad Shmid EINVAL |
+| 2357 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmat | shmat Unaligned EINVAL |
+| 2358 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmctl | shmctl IPC_STAT Query |
+| 2359 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmdt | shmdt Detach Segment |
+| 2360 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmctl | shmctl IPC_RMID Cleanup |
+| 2361 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_shmdt, sys_shmctl, sys_semget | semget IPC_PRIVATE Alloc |
+| 2362 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semget | semget Neg Nsems EINVAL |
+| 2363 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semget | semget Excess Nsems EINVAL |
+| 2364 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semctl | semctl SEM_SETVAL 5 |
+| 2365 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semctl | semctl SEM_GETVAL 5 |
+| 2366 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semop | semop Increment +3 |
+| 2367 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semctl | semctl SEM_GETVAL 8 |
+| 2368 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semctl | semctl Out-of-Bounds EINVAL |
+| 2369 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semop | semop Bad Semid EINVAL |
+| 2370 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semctl | semctl IPC_RMID Cleanup |
+| 2371 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semop, sys_semctl, sys_msgget | msgget IPC_PRIVATE Alloc |
+| 2372 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgget | msgget Neg Key EINVAL |
+| 2373 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgsnd | msgsnd Enqueue Message |
+| 2374 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgctl | msgctl IPC_STAT Qnum 1 |
+| 2375 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgrcv | msgrcv Dequeue Content |
+| 2376 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgctl | msgctl IPC_STAT Qnum 0 |
+| 2377 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgrcv | msgrcv Empty EAGAIN |
+| 2378 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgsnd | msgsnd Excess Size EINVAL |
+| 2379 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgsnd | msgsnd Null Ptr EFAULT |
+| 2380 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_msgctl | msgctl IPC_RMID Cleanup |
+| 2625 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semtimedop | semtimedop Neg semid EINVAL |
+| 2626 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semtimedop | semtimedop nsops 0 EINVAL |
+| 2627 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semtimedop | semtimedop Null sops EFAULT |
+| 2628 | `SIN-SUSTRATO` | etapa 2c (IPC System V): sys_semtimedop | semtimedop Invalid nsec EINVAL |

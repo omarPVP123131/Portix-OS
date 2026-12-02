@@ -3582,6 +3582,8 @@ pub fn process_create_into_args_auxv(
     proc.robust_list_len = 0;
     proc.personalidad = 0;
     proc.ioprio = 0;
+    proc.mempol_modo = 0;
+    proc.mempol_nodos = 0;
     proc.sueno_fin = 0;
     proc.sueno_rem = 0;
     proc.sueno_req = 0;
@@ -3939,6 +3941,8 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
     child.robust_list_len = 0;
     child.personalidad = parent.personalidad;
     child.ioprio = parent.ioprio;
+    child.mempol_modo = parent.mempol_modo;
+    child.mempol_nodos = parent.mempol_nodos;
     child.sueno_fin = 0;
     child.sueno_rem = 0;
     child.sueno_req = 0;
@@ -4808,6 +4812,8 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.robust_list_len = 0;
     child.personalidad = parent.personalidad;
     child.ioprio = parent.ioprio;
+    child.mempol_modo = parent.mempol_modo;
+    child.mempol_nodos = parent.mempol_nodos;
     child.sueno_fin = 0;
     child.sueno_rem = 0;
     child.sueno_req = 0;

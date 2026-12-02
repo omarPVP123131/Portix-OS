@@ -44,6 +44,7 @@ pub mod types;
 pub mod futex;
 pub mod cerrojos;
 pub mod sueno;
+pub mod numa;
 
 pub use numbers::*;
 pub use types::*;
@@ -12275,29 +12276,13 @@ fn sys_process_mrelease(pidfd: i32, flags: u32) -> i32 {
     0
 }
 
-fn sys_set_mempolicy(mode: i32, _nmask_ptr: usize, _maxnode: usize) -> i32 {
-    if mode < 0 || mode > 4 {
-        return -22; // -EINVAL
-    }
-    0
+/// [2.2.0] Politica NUMA real por proceso (`numa.rs`).
+fn sys_set_mempolicy(mode: i32, nmask_ptr: usize, maxnode: usize) -> i32 {
+    numa::set_mempolicy(mode, nmask_ptr, maxnode)
 }
 
-fn sys_get_mempolicy(mode_ptr: usize, nmask_ptr: usize, _maxnode: usize, _addr: usize, _flags: u32) -> i32 {
-    if mode_ptr != 0 {
-        if !verify_user_buffer(mode_ptr, 4) { return -14; }
-        let mode: i32 = 0; // MPOL_DEFAULT
-        if paging::copy_to_user(mode_ptr, &mode.to_ne_bytes()).is_err() {
-            return -14;
-        }
-    }
-    if nmask_ptr != 0 {
-        if !verify_user_buffer(nmask_ptr, 8) { return -14; }
-        let nmask: u64 = 1; // Node 0
-        if paging::copy_to_user(nmask_ptr, &nmask.to_ne_bytes()).is_err() {
-            return -14;
-        }
-    }
-    0
+fn sys_get_mempolicy(mode_ptr: usize, nmask_ptr: usize, maxnode: usize, addr: usize, flags: u32) -> i32 {
+    numa::get_mempolicy(mode_ptr, nmask_ptr, maxnode, addr, flags)
 }
 
 fn sys_move_mount(from_dirfd: i32, from_path: usize, to_dirfd: i32, to_path: usize, _flags: u32) -> i32 {
@@ -14531,32 +14516,11 @@ fn sys_pselect6(nfds: i32, rd: usize, wr: usize, ex: usize, timeout: usize,
 }
 
 fn sys_migrate_pages(pid: i32, maxnode: usize, old_nodes_ptr: usize, new_nodes_ptr: usize) -> i64 {
-    if pid <= 0 || process::process_by_pid(pid as u64).is_none() {
-        return -3; // -ESRCH
-    }
-    if maxnode == 0 || maxnode > 1024 {
-        return -22; // -EINVAL
-    }
-    if old_nodes_ptr == 0 || new_nodes_ptr == 0 {
-        return -14; // -EFAULT
-    }
-    0
+    numa::migrate_pages(pid, maxnode, old_nodes_ptr, new_nodes_ptr)
 }
 
-fn sys_move_pages(pid: i32, count: usize, pages_ptr: usize, _nodes_ptr: usize, status_ptr: usize, flags: i32) -> i64 {
-    if (flags & !0x07) != 0 {
-        return -22; // -EINVAL
-    }
-    if pid <= 0 || process::process_by_pid(pid as u64).is_none() {
-        return -3; // -ESRCH
-    }
-    if count == 0 {
-        return 0;
-    }
-    if pages_ptr == 0 || status_ptr == 0 {
-        return -14; // -EFAULT
-    }
-    0
+fn sys_move_pages(pid: i32, count: usize, pages_ptr: usize, nodes_ptr: usize, status_ptr: usize, flags: i32) -> i64 {
+    numa::move_pages(pid, count, pages_ptr, nodes_ptr, status_ptr, flags)
 }
 
 fn sys_execveat(dirfd: i32, pathname_ptr: usize, argv: usize, envp: usize, flags: i32, current_rsp: u64) -> SyscallResult {
@@ -14594,10 +14558,7 @@ fn sys_execveat(dirfd: i32, pathname_ptr: usize, argv: usize, envp: usize, flags
 }
 
 fn sys_set_mempolicy_home_node(start: usize, len: usize, home_node: u64, flags: u64) -> i32 {
-    if (start & 0xfff) != 0 || len == 0 || flags != 0 || home_node > 1024 {
-        return -22; // -EINVAL
-    }
-    0
+    numa::set_mempolicy_home_node(start, len, home_node, flags)
 }
 
 fn sys_cachestat(fd: i32, cstat_range_ptr: usize, cstat_ptr: usize, flags: u32) -> i32 {

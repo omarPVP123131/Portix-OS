@@ -8128,12 +8128,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 548. sys_get_mempolicy retrieved NUMA node mask and default policy
+    // 548. sys_get_mempolicy: la politica por defecto es MPOL_DEFAULT con la mascara vacia (Linux)
     {
         let mut mode: i32 = -1;
-        let mut nmask: u64 = 0;
+        let mut nmask: u64 = 0xff;
         let ret = portix_rt::syscall::sys_get_mempolicy(&mut mode, &mut nmask, 8, 0, 0);
-        if ret == 0 && mode == 0 && nmask == 1 {
+        if ret == 0 && mode == 0 && nmask == 0 {
             println!("[TEST 548] sys_get_mempolicy queried default memory policy and node mask");
         } else {
             println!("[TEST 548] sys_get_mempolicy failed: ret={} mode={} nmask={}", ret, mode, nmask);
@@ -12356,10 +12356,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 884. sys_migrate_pages current pid
+    // 884. sys_migrate_pages del propio proceso del nodo 0 al nodo 0: 0 paginas sin migrar
     {
-        let mask = [1u8; 8];
-        let res = portix_rt::syscall::sys_migrate_pages(my_pid as i32, 64, mask.as_ptr(), mask.as_ptr());
+        let mask = 1u64;
+        let p = &mask as *const u64 as *const u8;
+        let res = portix_rt::syscall::sys_migrate_pages(my_pid as i32, 64, p, p);
         if res == 0 {
             println!("[TEST 884] sys_migrate_pages valid verified");
         } else {
@@ -12727,11 +12728,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 917. sys_set_mempolicy_home_node zero len
+    // 917. sys_set_mempolicy_home_node con len 0: rango vacio, 0 como Linux (antes -EINVAL)
     {
         let res = portix_rt::syscall::sys_set_mempolicy_home_node(0x20000000, 0, 0, 0);
-        if res == -22 {
-            println!("[TEST 917] sys_set_mempolicy_home_node zero len returns -EINVAL verified");
+        if res == 0 {
+            println!("[TEST 917] sys_set_mempolicy_home_node zero len returns 0 (empty range, as Linux) verified");
         } else {
             println!("[TEST 917] sys_set_mempolicy_home_node zero len failed: {}", res);
         }
@@ -25586,15 +25587,17 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1864. sys_get_mempolicy default query verified
+    // 1864. sys_get_mempolicy: maxnode 0 con mascara es -EINVAL (menor que nr_node_ids);
+    //       con maxnode 64, MPOL_DEFAULT y la mascara vacia
     {
-        let mut mode = 0i32;
-        let mut nmask = 0u64;
-        let res = portix_rt::syscall::sys_get_mempolicy(&mut mode, &mut nmask, 0, 0, 0);
-        if res == 0 && mode == 0 && nmask == 1 {
+        let mut mode = -1i32;
+        let mut nmask = 0xffu64;
+        let corto = portix_rt::syscall::sys_get_mempolicy(&mut mode, &mut nmask, 0, 0, 0);
+        let res = portix_rt::syscall::sys_get_mempolicy(&mut mode, &mut nmask, 64, 0, 0);
+        if corto == -22 && res == 0 && mode == 0 && nmask == 0 {
             println!("[TEST 1864] sys_get_mempolicy default query verified");
         } else {
-            println!("[TEST 1864] unexpected: res={}, mode={}, nmask={}", res, mode, nmask);
+            println!("[TEST 1864] unexpected: corto={}, res={}, mode={}, nmask={}", corto, res, mode, nmask);
         }
     }
 
@@ -25608,11 +25611,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1866. sys_set_mempolicy_home_node zero len returns -EINVAL
+    // 1866. sys_set_mempolicy_home_node con un nodo sin memoria (el 1) devuelve -EINVAL
     {
-        let res = portix_rt::syscall::sys_set_mempolicy_home_node(0x2000_0000, 0, 0, 0);
+        let res = portix_rt::syscall::sys_set_mempolicy_home_node(0x2000_0000, 4096, 1, 0);
         if res == -22 {
-            println!("[TEST 1866] sys_set_mempolicy_home_node zero len returns -EINVAL verified");
+            println!("[TEST 1866] sys_set_mempolicy_home_node offline node returns -EINVAL verified");
         } else {
             println!("[TEST 1866] unexpected: {}", res);
         }
@@ -52504,6 +52507,112 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // 4921. [2.2.0] Politica NUMA real por proceso con la semantica de Linux en un solo nodo
+    //       (set/get_mempolicy, set_mempolicy_home_node, migrate_pages, move_pages)
+    {
+        use portix_rt::syscall as s;
+        let n0 = 1u64;
+        let n01 = 3u64;
+        let n1 = 2u64;
+        let mut modo = -1i32;
+        let mut mask = 0xffu64;
+        // Guardar y leer: MPOL_BIND {0}
+        let bind = s::sys_set_mempolicy(2, &n0, 64);
+        let g_bind = s::sys_get_mempolicy(&mut modo, &mut mask, 64, 0, 0);
+        let bind_ok = bind == 0 && g_bind == 0 && modo == 2 && mask == 1;
+        // MPOL_INTERLEAVE|MPOL_F_STATIC_NODES con {0,1}: se informa la mascara del usuario
+        let inter = s::sys_set_mempolicy(3 | 0x8000, &n01, 64);
+        let g_inter = s::sys_get_mempolicy(&mut modo, &mut mask, 64, 0, 0);
+        let inter_ok = inter == 0 && g_inter == 0 && modo == (3 | 0x8000) && mask == 3;
+        let mut sig = -1i32;
+        let nodo_sig = s::sys_get_mempolicy(&mut sig, core::ptr::null_mut(), 0, 0, 1); // MPOL_F_NODE
+        let sig_ok = nodo_sig == 0 && sig == 0;
+        // MPOL_PREFERRED sin nodos pasa a MPOL_LOCAL con la mascara vacia
+        let pref = s::sys_set_mempolicy(1, core::ptr::null(), 0);
+        let g_pref = s::sys_get_mempolicy(&mut modo, &mut mask, 64, 0, 0);
+        let local_ok = pref == 0 && g_pref == 0 && modo == 4 && mask == 0;
+        // Rechazos (la politica no cambia): solo nodos sin memoria, DEFAULT con nodos,
+        // BIND sin nodos, STATIC|RELATIVE juntos, NUMA_BALANCING fuera de BIND
+        let r_n1 = s::sys_set_mempolicy(2, &n1, 64);
+        let r_def = s::sys_set_mempolicy(0, &n0, 64);
+        let r_vacia = s::sys_set_mempolicy(2, core::ptr::null(), 0);
+        let r_ambas = s::sys_set_mempolicy(2 | 0x8000 | 0x4000, &n0, 64);
+        let r_bal = s::sys_set_mempolicy(3 | 0x2000, &n0, 64);
+        let r_maxnode = s::sys_set_mempolicy(2, &n0, 0);
+        let g_sigue = s::sys_get_mempolicy(&mut modo, &mut mask, 64, 0, 0);
+        let rechazos_ok = r_n1 == -22 && r_def == -22 && r_vacia == -22 && r_ambas == -22
+            && r_bal == -22 && r_maxnode == -22 && g_sigue == 0 && modo == 4;
+        // Consultas: nodos permitidos, combinaciones invalidas, MPOL_F_NODE sin reparto,
+        // direccion sin MPOL_F_ADDR y politica de una direccion
+        let mut perm = 0u64;
+        let g_perm = s::sys_get_mempolicy(&mut modo, &mut perm, 64, 0, 4);
+        let g_perm_mal = s::sys_get_mempolicy(&mut modo, &mut perm, 64, 0, 4 | 1);
+        let g_nodo_local = s::sys_get_mempolicy(&mut modo, core::ptr::null_mut(), 0, 0, 1);
+        let local_var = 7u64;
+        let dir = &local_var as *const u64 as usize;
+        let g_sin_addr = s::sys_get_mempolicy(&mut modo, core::ptr::null_mut(), 0, dir, 0);
+        let mut modo_dir = -1i32;
+        let g_dir = s::sys_get_mempolicy(&mut modo_dir, core::ptr::null_mut(), 0, dir, 2);
+        let mut nodo_dir = -1i32;
+        let g_dir_nodo = s::sys_get_mempolicy(&mut nodo_dir, core::ptr::null_mut(), 0, dir, 2 | 1);
+        let g_dir_mala = s::sys_get_mempolicy(&mut modo, core::ptr::null_mut(), 0, 8, 2);
+        let consultas_ok = g_perm == 0 && perm == 1 && g_perm_mal == -22 && g_nodo_local == -22
+            && g_sin_addr == -22 && g_dir == 0 && modo_dir == 0 && g_dir_nodo == 0 && nodo_dir == 0
+            && g_dir_mala == -14;
+        // fork hereda la politica (MPOL_BIND {0})
+        let _ = s::sys_set_mempolicy(2, &n0, 64);
+        let hijo = portix_rt::process::fork();
+        if hijo == 0 {
+            let mut m = -1i32;
+            let mut k = 0u64;
+            let r = s::sys_get_mempolicy(&mut m, &mut k, 64, 0, 0);
+            portix_rt::process::exit(if r == 0 && k == 1 { m } else { 99 });
+        }
+        let mut st = 0i32;
+        let esperado = if hijo > 0 { portix_rt::process::waitpid(hijo as i32, &mut st, 0) } else { -1 };
+        let fork_ok = hijo > 0 && esperado == hijo && portix_rt::process::wifexited(st)
+            && portix_rt::process::wexitstatus(st) == 2;
+        // home_node: solo el nodo 0
+        let h_n1 = s::sys_set_mempolicy_home_node(0x20000000, 4096, 1, 0);
+        let h_n0 = s::sys_set_mempolicy_home_node(0x20000000, 4096, 0, 0);
+        let home_ok = h_n1 == -22 && h_n0 == 0;
+        // migrate_pages: pid 0 es el propio proceso; nodos ajenos sin root, -EPERM
+        let m_self = s::sys_migrate_pages(0, 64, &n0 as *const u64 as *const u8, &n0 as *const u64 as *const u8);
+        let m_n1 = s::sys_migrate_pages(0, 64, &n0 as *const u64 as *const u8, &n1 as *const u64 as *const u8);
+        let migrate_ok = m_self == 0 && m_n1 == -1;
+        // move_pages: estado por pagina (nodo 0 con marco, -ENOENT sin tocar, -EFAULT ajena)
+        let area = s::sys_mmap(0, 8192, 3, 0x22);
+        let mut move_ok = false;
+        let mut est = [77i32; 3];
+        let mut est2 = [77i32; 1];
+        let (mut r_mp, mut r_dest, mut r_dest_mal, mut r_all) = (1i64, 1i64, 1i64, 1i64);
+        if area > 0 {
+            let a = area as usize;
+            unsafe { core::ptr::write_volatile(a as *mut u8, 1); }
+            let pags = [a, a + 4096, 8usize];
+            r_mp = s::sys_move_pages(0, 3, pags.as_ptr(), core::ptr::null(), est.as_mut_ptr(), 0);
+            let dest0 = [0i32];
+            r_dest = s::sys_move_pages(0, 1, pags.as_ptr(), dest0.as_ptr(), est2.as_mut_ptr(), 2);
+            let dest1 = [1i32];
+            r_dest_mal = s::sys_move_pages(0, 1, pags.as_ptr(), dest1.as_ptr(), est2.as_mut_ptr(), 2);
+            r_all = s::sys_move_pages(0, 1, pags.as_ptr(), core::ptr::null(), est2.as_mut_ptr(), 4);
+            move_ok = r_mp == 0 && est[0] == 0 && est[1] == -2 && est[2] == -14
+                && r_dest == 0 && r_dest_mal == -19 && r_all == -1;
+            let _ = s::sys_munmap(a, 8192);
+        }
+        let reset = s::sys_set_mempolicy(0, core::ptr::null(), 0);
+        let g_reset = s::sys_get_mempolicy(&mut modo, &mut mask, 64, 0, 0);
+        let reset_ok = reset == 0 && g_reset == 0 && modo == 0 && mask == 0;
+        if bind_ok && inter_ok && sig_ok && local_ok && rechazos_ok && consultas_ok && fork_ok
+            && home_ok && migrate_ok && move_ok && reset_ok {
+            println!("[TEST 4921] politica NUMA real por proceso: bind, interleave estatico, local, herencia en fork, home_node, migrate_pages y estado de move_pages");
+        } else {
+            println!("[TEST 4921] politica NUMA fallo: bind={} inter={} sig={} local={} rechazos={} [{} {} {} {} {} {}] consultas={} [{} {} {} {} {} {} {} {}] fork={} home={} migrate={} [{} {}] move={} [{} {:?} {} {} {}] reset={}",
+                bind_ok, inter_ok, sig_ok, local_ok, rechazos_ok, r_n1, r_def, r_vacia, r_ambas, r_bal, r_maxnode,
+                consultas_ok, g_perm, perm, g_perm_mal, g_nodo_local, g_sin_addr, g_dir, g_dir_nodo, g_dir_mala,
+                fork_ok, home_ok, migrate_ok, m_self, m_n1, move_ok, r_mp, est, r_dest, r_dest_mal, r_all, reset_ok);
+        }
+    }
     println!("=== ALL POSIX TESTS COMPLETED SUCCESSFULLY ===\n");
     0
 }

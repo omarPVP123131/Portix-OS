@@ -453,6 +453,10 @@ pub struct Process {
     /// [2.2.0] `ioprio_set(2)`: (clase << 13) | nivel; 0 = sin fijar, que
     /// `ioprio_get` informa como BE con el nivel derivado de `niceness`.
     pub ioprio: u16,
+    /// [2.2.0] Politica NUMA de `set_mempolicy` (`syscall/numa.rs`): modo con sus
+    /// banderas MPOL_F_* (0 = MPOL_DEFAULT) y nodos 0-63 de la mascara guardada.
+    pub mempol_modo: i32,
+    pub mempol_nodos: u64,
     /// [2.2.0] Sueño en curso de `nanosleep`/`clock_nanosleep` (`syscall/sueno.rs`):
     /// plazo absoluto en ticks (0 = ninguno), `rem` y `req` del usuario, número
     /// de syscall para reiniciarla (u64::MAX = no reiniciable) y si ya se

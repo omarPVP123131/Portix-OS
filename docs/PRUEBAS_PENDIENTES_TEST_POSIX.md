@@ -1,11 +1,11 @@
 # Pruebas de `/bin/test_posix` fuera del cómputo (segunda pasada de credibilidad, ciclo 47)
 
-Total fuera del cómputo: **2004** (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
+Total fuera del cómputo: **2416** (2.2.0 etapa 2c: 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
 
 | Categoría | Cantidad | Significado |
 |---|---|---|
 | `PENDIENTE` | 1385 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
-| `SIN-SUSTRATO` | 400 | No existe el hardware/subsistema en Portix (Wayland, Vulkan, KVM, cgroups, namespaces, seccomp, io_uring, Bluetooth, Wi-Fi, DRM, hugepages, PCID…). **No verificables**: sus fases del roadmap quedan marcadas como NO completadas. |
+| `SIN-SUSTRATO` | 812 | No existe el hardware/subsistema en Portix (Wayland, Vulkan, KVM, cgroups, namespaces, seccomp, io_uring, Bluetooth, Wi-Fi, DRM, hugepages, PCID…). **No verificables**: sus fases del roadmap quedan marcadas como NO completadas. |
 | `RESUMEN-DE-EPOCA` | 219 | Bloques «Grand Master/Epoch» sin prueba propia. Retirados; el avance de una época lo certifican sus pruebas individuales. |
 
 ## Convertidas en pruebas reales en el ciclo 47 (18)
@@ -185,6 +185,30 @@ Además, 36 resúmenes «Grand Master» que **sí** comprueban llamadas reales (
 | 3927 | `PENDIENTE` | Socket bind and listen backlog allocation |
 | 4294 | `PENDIENTE` | Seccomp Filter Inheritance across fork() / clone() |
 | 4595 | `RESUMEN-DE-EPOCA` | Epoch CCXLV Grand Master: Portix-DM Lockscreen & Desktop Shell Achieved |
+
+## Etapa 2c de la limpieza (2.2.0): 45 syscalls que fingían éxito → -ENOSYS
+
+En `kernel/src/syscall/mod.rs` había 45 syscalls nativas que validaban los argumentos y devolvían 0, una constante o un descriptor de `/dev/null`, sin hacer nada. Por ejemplo:
+
+- `seccomp`, `landlock_*`, `chroot`, `unshare` y `setns` decían que aislaban el proceso y no aislaban nada.
+- `io_uring_setup` daba un fd de `/dev/null` e `io_uring_enter` devolvía `to_submit` sin hacer ninguna E/S.
+- `open_by_handle_at` abría siempre `/etc/hostname`, y `name_to_handle_at` escribía un handle fijo.
+- `ioperm` e `iopl` no tocaban el mapa de puertos de la TSS.
+- `bpf`, `perf_event_open` y `userfaultfd` daban un fd de `/dev/null`.
+- `pkey_*`, `rseq`, `kexec_*`, `swapon`/`swapoff`, `acct`, `syslog`, `vhangup`, `modify_ldt`, `adjtimex`/`clock_adjtime`, `quotactl*`, `fsopen`/`fspick`/`fsconfig`/`fsmount`, `mount_setattr`, `fanotify_*`, `remap_file_pages`, `futimesat`, `sendmmsg`, `setdomainname` e `io_pgetevents` estaban igual.
+
+**Qué cambia:**
+- Ahora el núcleo responde **-ENOSYS** a todas, igual que Linux con lo que no tiene compilado; glibc y musl ya cuentan con ello y usan su alternativa.
+- En la ABI de Linux, `rseq` (334) también da -ENOSYS (antes daba 0 sin registrar nada).
+- io_uring de Linux (425-427) ya daba -ENOSYS.
+- Desaparecen unas 770 líneas de cuerpos falsos.
+
+**Pruebas:**
+- Las 412 pruebas de `test_posix` que comprobaban esos éxitos falsos pasan a `SIN-SUSTRATO`, con la syscall nombrada en el mensaje.
+- El código de las pruebas sigue ejecutándose: sólo cambia el veredicto.
+- La nueva **TEST 4914** comprueba que las 45 devuelven -38. Si alguna se implementa de verdad, sale de esa lista y recibe su propia prueba real.
+
+**Total certificado:** 3557 → **3146** (−412 + 1).
 
 ## Defectos reales encontrados al convertirlas (y corregidos)
 
@@ -2112,3 +2136,415 @@ Además, 36 resúmenes «Grand Master» que **sí** comprueban llamadas reales (
 | 4893 | `PENDIENTE` | Época CCLXXV: Épica 30 — Experiencia Comercial Llave en Mano & Lanzamiento Oficial v3.0 | Deterministic SHA-512 Reproducible Binary Verification of Kernel Image |
 | 4894 | `RESUMEN-DE-EPOCA` | Época CCLXXV: Épica 30 — Experiencia Comercial Llave en Mano & Lanzamiento Oficial v3.0 | Zero Unhandled Kernel Panics & Zero Memory Leaks Across 1,500 Phases |
 | 4895 | `RESUMEN-DE-EPOCA` | Época CCLXXV: Épica 30 — Experiencia Comercial Llave en Mano & Lanzamiento Oficial v3.0 | Epoch CCLXXV Grand Master: PORTIX OS v3.0 'SINGULARITY' OFFICIAL LAUNCH CONSECRATED |
+| 516 | `SIN-SUSTRATO` | etapa 2c: sys_setns | setns Invalid FD EBADF |
+| 517 | `SIN-SUSTRATO` | etapa 2c: sys_unshare | unshare Invalid Flags EINVAL |
+| 549 | `SIN-SUSTRATO` | etapa 2c: sys_io_pgetevents | io_pgetevents Inverted Bounds EINVAL |
+| 564 | `SIN-SUSTRATO` | etapa 2c: sys_fsopen | fsopen Context Allocation |
+| 565 | `SIN-SUSTRATO` | etapa 2c: sys_fsopen | fsopen Unsupported ENODEV |
+| 566 | `SIN-SUSTRATO` | etapa 2c: sys_fsopen | fsopen Invalid Flags EINVAL |
+| 567 | `SIN-SUSTRATO` | etapa 2c: sys_fsopen | fsopen Null Pointer EFAULT |
+| 568 | `SIN-SUSTRATO` | etapa 2c: sys_fspick | fspick Mount Context Pick |
+| 569 | `SIN-SUSTRATO` | etapa 2c: sys_fspick | fspick Non-Existent ENOENT |
+| 570 | `SIN-SUSTRATO` | etapa 2c: sys_fspick | fspick Invalid Flags EINVAL |
+| 571 | `SIN-SUSTRATO` | etapa 2c: sys_fsconfig, sys_fsopen | fsconfig Context Configuration |
+| 572 | `SIN-SUSTRATO` | etapa 2c: sys_fsconfig | fsconfig Invalid Descriptor EBADF |
+| 573 | `SIN-SUSTRATO` | etapa 2c: sys_fsconfig, sys_fsopen | fsconfig Invalid Command EINVAL |
+| 574 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl | quotactl Root Filesystem Quota |
+| 575 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl | quotactl Negative ID EINVAL |
+| 576 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl | quotactl Null Pointer EFAULT |
+| 577 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_create_ruleset | landlock_create_ruleset Allocation |
+| 578 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_create_ruleset | landlock_create_ruleset Small Size EINVAL |
+| 579 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_create_ruleset | landlock_create_ruleset Flags EINVAL |
+| 580 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_add_rule, sys_landlock_create_ruleset | landlock_add_rule Path Rule Addition |
+| 581 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_add_rule | landlock_add_rule Invalid FD EBADF |
+| 582 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_add_rule, sys_landlock_create_ruleset | landlock_add_rule Invalid Type EINVAL |
+| 583 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_restrict_self, sys_landlock_create_ruleset | landlock_restrict_self Sandbox Enforcement |
+| 584 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_restrict_self | landlock_restrict_self Invalid FD EBADF |
+| 585 | `SIN-SUSTRATO` | etapa 2c: sys_seccomp | seccomp Strict Mode Probe |
+| 586 | `SIN-SUSTRATO` | etapa 2c: sys_seccomp | seccomp Invalid Operation EINVAL |
+| 587 | `SIN-SUSTRATO` | etapa 2c: sys_seccomp | seccomp Strict Flags EINVAL |
+| 588 | `SIN-SUSTRATO` | etapa 2c: sys_seccomp | seccomp Strict Args EINVAL |
+| 688 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_load | kexec_load Empty Config |
+| 689 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_load | kexec_load Bounds Check |
+| 690 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_file_load | kexec_file_load Bad FD EBADF |
+| 691 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_file_load | kexec_file_load Descriptor Validation |
+| 701 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free | pkey_alloc Allocation |
+| 702 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc | pkey_alloc Invalid Flags EINVAL |
+| 703 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc | pkey_alloc Invalid Rights EINVAL |
+| 704 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_mprotect, sys_pkey_free | pkey_mprotect Application |
+| 705 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_mprotect | pkey_mprotect Unaligned EINVAL |
+| 706 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_mprotect | pkey_mprotect Bounds EINVAL |
+| 707 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free | pkey_free Release |
+| 708 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free | pkey_free Unallocated EINVAL |
+| 709 | `SIN-SUSTRATO` | etapa 2c: sys_rseq | rseq Registration |
+| 710 | `SIN-SUSTRATO` | etapa 2c: sys_rseq | rseq Invalid Length EINVAL |
+| 711 | `SIN-SUSTRATO` | etapa 2c: sys_rseq | rseq Null Pointer EFAULT |
+| 712 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup Instance |
+| 713 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup Params |
+| 714 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup entries=0 EINVAL |
+| 715 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup entries>4096 EINVAL |
+| 716 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup Null EFAULT |
+| 717 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup, sys_io_uring_enter | io_uring_enter Submission |
+| 718 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_enter | io_uring_enter Bad FD EBADF |
+| 719 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup, sys_io_uring_register | io_uring_register Dispatch |
+| 720 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_register | io_uring_register Bad FD EBADF |
+| 721 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring Close Cleanup |
+| 727 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | setdomainname NIS Domain |
+| 728 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | setdomainname len=0 EINVAL |
+| 729 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | setdomainname len>64 EINVAL |
+| 730 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | setdomainname Null EFAULT |
+| 731 | `SIN-SUSTRATO` | etapa 2c: sys_swapon | swapon Validation |
+| 732 | `SIN-SUSTRATO` | etapa 2c: sys_swapon | swapon Null Path EFAULT |
+| 733 | `SIN-SUSTRATO` | etapa 2c: sys_swapon | swapon Negative Flags EINVAL |
+| 734 | `SIN-SUSTRATO` | etapa 2c: sys_swapoff | swapoff Validation |
+| 735 | `SIN-SUSTRATO` | etapa 2c: sys_swapoff | swapoff Null Path EFAULT |
+| 736 | `SIN-SUSTRATO` | etapa 2c: sys_ioperm | ioperm Port Permissions |
+| 737 | `SIN-SUSTRATO` | etapa 2c: sys_ioperm | ioperm Out-of-Range EINVAL |
+| 738 | `SIN-SUSTRATO` | etapa 2c: sys_ioperm | ioperm Invalid Turn_on EINVAL |
+| 739 | `SIN-SUSTRATO` | etapa 2c: sys_iopl | iopl Level Switching |
+| 740 | `SIN-SUSTRATO` | etapa 2c: sys_iopl | iopl Level>3 EINVAL |
+| 741 | `SIN-SUSTRATO` | etapa 2c: sys_userfaultfd | userfaultfd Creation |
+| 742 | `SIN-SUSTRATO` | etapa 2c: sys_userfaultfd | userfaultfd Invalid Flags EINVAL |
+| 743 | `SIN-SUSTRATO` | etapa 2c: sys_userfaultfd | userfaultfd Close Cleanup |
+| 744 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup, sys_userfaultfd | io_uring + uffd Coexistence |
+| 745 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free | pkey Recycling Invariance |
+| 750 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup, sys_userfaultfd | Ultra Comprehensive Invariance |
+| 779 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_init | sys_fanotify_init Instance Creation |
+| 780 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_init | sys_fanotify_init Invalid Flags EINVAL |
+| 781 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_mark | sys_fanotify_mark Directory Access |
+| 782 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_mark | sys_fanotify_mark Invalid Flags EINVAL |
+| 783 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_mark | sys_fanotify_mark Zero Mask EINVAL |
+| 784 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_mark | sys_fanotify_mark Invalid FD EBADF |
+| 785 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_mark | sys_fanotify_mark Nonexistent ENOENT |
+| 786 | `SIN-SUSTRATO` | etapa 2c: sys_name_to_handle_at | sys_name_to_handle_at Handle Generation |
+| 787 | `SIN-SUSTRATO` | etapa 2c: sys_name_to_handle_at | sys_name_to_handle_at Nonexistent ENOENT |
+| 788 | `SIN-SUSTRATO` | etapa 2c: sys_name_to_handle_at | sys_name_to_handle_at Null EFAULT |
+| 789 | `SIN-SUSTRATO` | etapa 2c: sys_name_to_handle_at | sys_name_to_handle_at Invalid Flags EINVAL |
+| 790 | `SIN-SUSTRATO` | etapa 2c: sys_open_by_handle_at | sys_open_by_handle_at Handle Open & Read |
+| 791 | `SIN-SUSTRATO` | etapa 2c: sys_open_by_handle_at | sys_open_by_handle_at Invalid Bytes EINVAL |
+| 792 | `SIN-SUSTRATO` | etapa 2c: sys_open_by_handle_at | sys_open_by_handle_at Null EFAULT |
+| 796 | `SIN-SUSTRATO` | etapa 2c: sys_remap_file_pages | sys_remap_file_pages Memory Remapping |
+| 797 | `SIN-SUSTRATO` | etapa 2c: sys_remap_file_pages | sys_remap_file_pages Unaligned EINVAL |
+| 798 | `SIN-SUSTRATO` | etapa 2c: sys_remap_file_pages | sys_remap_file_pages Zero Size EINVAL |
+| 799 | `SIN-SUSTRATO` | etapa 2c: sys_remap_file_pages | sys_remap_file_pages Bounds ENOMEM |
+| 800 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup, sys_userfaultfd, sys_fanotify_init | Ultra Comprehensive Invariance |
+| 868 | `SIN-SUSTRATO` | etapa 2c: sys_futimesat | sys_futimesat Path |
+| 869 | `SIN-SUSTRATO` | etapa 2c: sys_futimesat | sys_futimesat Buffer |
+| 870 | `SIN-SUSTRATO` | etapa 2c: sys_futimesat | sys_futimesat Nonexistent ENOENT |
+| 871 | `SIN-SUSTRATO` | etapa 2c: sys_futimesat | sys_futimesat Dirfd |
+| 872 | `SIN-SUSTRATO` | etapa 2c: sys_futimesat | sys_futimesat Bad Dirfd EBADF |
+| 879 | `SIN-SUSTRATO` | etapa 2c: sys_adjtimex | sys_adjtimex Buffer |
+| 880 | `SIN-SUSTRATO` | etapa 2c: sys_adjtimex | sys_adjtimex Null EFAULT |
+| 881 | `SIN-SUSTRATO` | etapa 2c: sys_clock_adjtime | sys_clock_adjtime REALTIME |
+| 882 | `SIN-SUSTRATO` | etapa 2c: sys_clock_adjtime | sys_clock_adjtime Invalid Clock EINVAL |
+| 883 | `SIN-SUSTRATO` | etapa 2c: sys_clock_adjtime | sys_clock_adjtime Null EFAULT |
+| 891 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl_fd | sys_quotactl_fd Valid |
+| 892 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl_fd | sys_quotactl_fd Bad FD EBADF |
+| 893 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl_fd | sys_quotactl_fd Invalid Cmd EINVAL |
+| 905 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open | sys_perf_event_open Invalid Flags EINVAL |
+| 906 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open | sys_perf_event_open Nonexistent ESRCH |
+| 907 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open | sys_perf_event_open Valid Config |
+| 908 | `SIN-SUSTRATO` | etapa 2c: sys_bpf | sys_bpf Invalid Cmd EINVAL |
+| 909 | `SIN-SUSTRATO` | etapa 2c: sys_bpf | sys_bpf Undersized Struct EINVAL |
+| 910 | `SIN-SUSTRATO` | etapa 2c: sys_bpf | sys_bpf Null Uattr EFAULT |
+| 911 | `SIN-SUSTRATO` | etapa 2c: sys_mount_setattr | sys_mount_setattr Invalid Flags EINVAL |
+| 912 | `SIN-SUSTRATO` | etapa 2c: sys_mount_setattr | sys_mount_setattr Null Path EFAULT |
+| 913 | `SIN-SUSTRATO` | etapa 2c: sys_mount_setattr | sys_mount_setattr Nonexistent ENOENT |
+| 914 | `SIN-SUSTRATO` | etapa 2c: sys_mount_setattr | sys_mount_setattr Undersized Usize EINVAL |
+| 950 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open | Ultra Comprehensive Invariance |
+| 951 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | sys_chroot Null Pointer EFAULT |
+| 952 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | sys_chroot Nonexistent ENOENT |
+| 953 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | sys_chroot Valid Directory |
+| 966 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | sys_sendmmsg Invalid Socket EBADF |
+| 967 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | sys_sendmmsg Invalid Flags EINVAL |
+| 968 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | sys_sendmmsg Zero Vlen EINVAL |
+| 982 | `SIN-SUSTRATO` | etapa 2c: sys_acct | sys_acct Null Pointer Success |
+| 983 | `SIN-SUSTRATO` | etapa 2c: sys_acct | sys_acct Nonexistent ENOENT |
+| 984 | `SIN-SUSTRATO` | etapa 2c: sys_acct | sys_acct Valid File Success |
+| 988 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | sys_syslog Invalid Action EINVAL |
+| 989 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | sys_syslog Null Buffer EFAULT |
+| 990 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | sys_syslog Valid Status Success |
+| 991 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup | sys_vhangup Execution Success |
+| 992 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | sys_modify_ldt Invalid Func EINVAL |
+| 993 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | sys_modify_ldt Null Pointer EFAULT |
+| 994 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | sys_modify_ldt Valid Query Success |
+| 1000 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open, sys_chroot, sys_vhangup | sched_getaffinity, statvfs, socket, pidfd_open y mas |
+| 1050 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open, sys_chroot, sys_vhangup | sched_getaffinity, statvfs, socket, pidfd_open y mas |
+| 1100 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open, sys_chroot | sched_getaffinity, statvfs, socket, pidfd_open y mas |
+| 1111 | `SIN-SUSTRATO` | etapa 2c: sys_userfaultfd | sys_userfaultfd Creation & Close |
+| 1112 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_init | sys_fanotify_init Lifecycle |
+| 1113 | `SIN-SUSTRATO` | etapa 2c: sys_name_to_handle_at, sys_open_by_handle_at | sys_name_to_handle_at & open_by_handle |
+| 1114 | `SIN-SUSTRATO` | etapa 2c: sys_remap_file_pages | sys_remap_file_pages Validation |
+| 1116 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free | sys_pkey_alloc & pkey_free Roundtrip |
+| 1117 | `SIN-SUSTRATO` | etapa 2c: sys_rseq | sys_rseq Length Validation EINVAL |
+| 1118 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | sys_io_uring_setup Ring Init |
+| 1119 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_register | sys_io_uring_register EBADF |
+| 1120 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_enter, sys_io_uring_setup | sys_io_uring_enter Submission Accounting |
+| 1121 | `SIN-SUSTRATO` | etapa 2c: sys_swapon, sys_swapoff | sys_swapon & swapoff Null EFAULT |
+| 1122 | `SIN-SUSTRATO` | etapa 2c: sys_ioperm, sys_iopl | sys_ioperm & sys_iopl Safe Stubs |
+| 1123 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_load | sys_kexec_load Invalid Flags EINVAL |
+| 1124 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl_fd | sys_quotactl_fd EBADF |
+| 1128 | `SIN-SUSTRATO` | etapa 2c: sys_adjtimex, sys_clock_adjtime | adjtimex & clock_adjtime Null EFAULT |
+| 1130 | `SIN-SUSTRATO` | etapa 2c: sys_futimesat | mknodat & futimesat Bad dirfd EBADF |
+| 1150 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open, sys_chroot | sched_getaffinity, statvfs, socket, pidfd_open y mas |
+| 1161 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | sys_chroot Valid Directory |
+| 1162 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | sys_chroot Nonexistent ENOENT |
+| 1163 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | sys_chroot Null Pointer EFAULT |
+| 1172 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | sys_sendmmsg Bad fd EBADF |
+| 1173 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | recvmmsg/sendmmsg Zero vlen EINVAL |
+| 1179 | `SIN-SUSTRATO` | etapa 2c: sys_acct | sys_acct Disable Accounting |
+| 1180 | `SIN-SUSTRATO` | etapa 2c: sys_acct | sys_acct Nonexistent File ENOENT |
+| 1184 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | sys_syslog Action 1 Openlog |
+| 1185 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | sys_syslog Invalid Action EINVAL |
+| 1186 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup | sys_vhangup Invocation |
+| 1187 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | sys_modify_ldt Invalid Func EINVAL |
+| 1188 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | sys_modify_ldt Null Pointer EFAULT |
+| 1200 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free, sys_vhangup | sched_getaffinity, statvfs, socket, pidfd_open y mas |
+| 1250 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free, sys_vhangup | sched_getaffinity, statvfs, socket, pidfd_open y mas |
+| 1300 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free, sys_vhangup | socket, prlimit64, getpgrp, getsid y mas |
+| 1350 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free, sys_vhangup | socket, prlimit64, getpgrp, getsid y mas |
+| 1423 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | sys_setdomainname Valid |
+| 1424 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | sys_setdomainname Zero Len |
+| 1425 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | sys_setdomainname Over 64 |
+| 1447 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup | sys_vhangup Terminal Hangup |
+| 1448 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | sys_modify_ldt Bad Func |
+| 1451 | `SIN-SUSTRATO` | etapa 2c: sys_swapon | sys_swapon Valid Path |
+| 1452 | `SIN-SUSTRATO` | etapa 2c: sys_swapon | sys_swapon Bad Path ENOENT |
+| 1453 | `SIN-SUSTRATO` | etapa 2c: sys_swapon | sys_swapon Neg Flags EINVAL |
+| 1454 | `SIN-SUSTRATO` | etapa 2c: sys_swapoff | sys_swapoff Valid Path |
+| 1455 | `SIN-SUSTRATO` | etapa 2c: sys_swapoff | sys_swapoff Bad Path ENOENT |
+| 1456 | `SIN-SUSTRATO` | etapa 2c: sys_ioperm | sys_ioperm Valid Range |
+| 1457 | `SIN-SUSTRATO` | etapa 2c: sys_ioperm | sys_ioperm Port Bound EINVAL |
+| 1458 | `SIN-SUSTRATO` | etapa 2c: sys_ioperm | sys_ioperm TurnOn EINVAL |
+| 1459 | `SIN-SUSTRATO` | etapa 2c: sys_iopl | sys_iopl Valid Level |
+| 1460 | `SIN-SUSTRATO` | etapa 2c: sys_iopl | sys_iopl Bad Level EINVAL |
+| 1461 | `SIN-SUSTRATO` | etapa 2c: sys_userfaultfd | sys_userfaultfd Creation |
+| 1462 | `SIN-SUSTRATO` | etapa 2c: sys_userfaultfd | sys_userfaultfd Flags EINVAL |
+| 1478 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_init | sys_fanotify_init Creation |
+| 1479 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_init | sys_fanotify_init Flags EINVAL |
+| 1480 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_mark, sys_fanotify_init | sys_fanotify_mark Valid Mark |
+| 1481 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_mark, sys_fanotify_init | sys_fanotify_mark Mask 0 EINVAL |
+| 1482 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_mark | sys_fanotify_mark Bad fd EBADF |
+| 1483 | `SIN-SUSTRATO` | etapa 2c: sys_name_to_handle_at | name_to_handle_at Valid |
+| 1484 | `SIN-SUSTRATO` | etapa 2c: sys_name_to_handle_at | name_to_handle_at ENOENT |
+| 1485 | `SIN-SUSTRATO` | etapa 2c: sys_name_to_handle_at | name_to_handle_at EINVAL |
+| 1486 | `SIN-SUSTRATO` | etapa 2c: sys_open_by_handle_at, sys_name_to_handle_at | open_by_handle_at Valid |
+| 1487 | `SIN-SUSTRATO` | etapa 2c: sys_open_by_handle_at | open_by_handle_at EINVAL |
+| 1488 | `SIN-SUSTRATO` | etapa 2c: sys_remap_file_pages | sys_remap_file_pages Aligned |
+| 1489 | `SIN-SUSTRATO` | etapa 2c: sys_remap_file_pages | sys_remap_file_pages Unaligned |
+| 1490 | `SIN-SUSTRATO` | etapa 2c: sys_remap_file_pages | sys_remap_file_pages Size 0 |
+| 1500 | `SIN-SUSTRATO` | etapa 2c: sys_swapon, sys_swapoff, sys_ioperm, sys_iopl, sys_userfaultfd, sys_remap_file_pages | swapon, swapoff, ioperm, iopl y mas |
+| 1520 | `SIN-SUSTRATO` | etapa 2c: sys_futimesat | sys_futimesat Valid Path |
+| 1521 | `SIN-SUSTRATO` | etapa 2c: sys_futimesat | sys_futimesat Nonexistent |
+| 1526 | `SIN-SUSTRATO` | etapa 2c: sys_adjtimex | sys_adjtimex Valid Buffer |
+| 1527 | `SIN-SUSTRATO` | etapa 2c: sys_adjtimex | sys_adjtimex NULL EFAULT |
+| 1528 | `SIN-SUSTRATO` | etapa 2c: sys_clock_adjtime | clock_adjtime REALTIME |
+| 1529 | `SIN-SUSTRATO` | etapa 2c: sys_clock_adjtime | clock_adjtime Bad Clock |
+| 1534 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl_fd | sys_quotactl_fd Bad Cmd |
+| 1535 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl_fd | sys_quotactl_fd Bad fd EBADF |
+| 1536 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open | perf_event_open Bad Flags |
+| 1537 | `SIN-SUSTRATO` | etapa 2c: sys_bpf | sys_bpf Bad Cmd EINVAL |
+| 1538 | `SIN-SUSTRATO` | etapa 2c: sys_mount_setattr | mount_setattr Bad Flags |
+| 1548 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | sys_chroot Nonexistent |
+| 1550 | `SIN-SUSTRATO` | etapa 2c: sys_adjtimex | setxattr, getxattr, removexattr, select y mas |
+| 1598 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | sendmmsg Bad FD EBADF |
+| 1601 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup Valid Setup |
+| 1602 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup, sys_io_uring_enter | io_uring_enter Submission |
+| 1603 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_enter, sys_io_uring_setup, sys_io_uring_register | io_uring_register Config |
+| 1604 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_register, sys_io_uring_setup | io_uring_setup Zero Entries EINVAL |
+| 1605 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_register, sys_io_uring_setup, sys_io_uring_enter | io_uring_enter Bad FD EBADF |
+| 1606 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup, sys_io_uring_enter, sys_io_uring_register | io_uring_register Bad Opcode EINVAL |
+| 1607 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_register, sys_io_uring_setup, sys_rseq | rseq Valid Registration |
+| 1608 | `SIN-SUSTRATO` | etapa 2c: sys_rseq | rseq Bad Length EINVAL |
+| 1609 | `SIN-SUSTRATO` | etapa 2c: sys_rseq, sys_pkey_alloc, sys_pkey_free | pkey_alloc Key Allocation |
+| 1610 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free, sys_pkey_mprotect | pkey_mprotect Enforcement |
+| 1611 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_mprotect, sys_pkey_alloc, sys_pkey_free | pkey_free Release Key |
+| 1612 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free, sys_pkey_alloc | pkey_free Double Free EINVAL |
+| 1613 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free, sys_pkey_alloc, sys_pkey_mprotect | pkey_mprotect Bad Key EINVAL |
+| 1631 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_load | kexec_load Zero Segments |
+| 1632 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_load | kexec_load Excess Segments EINVAL |
+| 1633 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_load, sys_kexec_file_load | kexec_file_load Bad FD EBADF |
+| 1638 | `SIN-SUSTRATO` | etapa 2c: sys_acct | acct Disable Accounting |
+| 1639 | `SIN-SUSTRATO` | etapa 2c: sys_acct | acct Nonexistent Path ENOENT |
+| 1642 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | syslog Buffer Size Action |
+| 1643 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | syslog Bad Action EINVAL |
+| 1644 | `SIN-SUSTRATO` | etapa 2c: sys_syslog, sys_vhangup | vhangup Invocation |
+| 1645 | `SIN-SUSTRATO` | etapa 2c: sys_syslog, sys_vhangup, sys_modify_ldt | modify_ldt Read Action |
+| 1646 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup, sys_modify_ldt | modify_ldt Bad Func EINVAL |
+| 1650 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup, sys_io_uring_enter, sys_pkey_alloc, sys_pkey_mprotect, sys_pkey_free, sys_rseq, sys_vhangup | io_uring_setup, io_uring_enter, pkey_alloc, mmap y mas |
+| 1751 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | setdomainname Valid Config |
+| 1752 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | setdomainname Zero Len EINVAL |
+| 1753 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | setdomainname Excess Len EINVAL |
+| 1756 | `SIN-SUSTRATO` | etapa 2c: sys_swapon | swapon Nonexistent ENOENT |
+| 1757 | `SIN-SUSTRATO` | etapa 2c: sys_swapon | swapon Neg Flags EINVAL |
+| 1758 | `SIN-SUSTRATO` | etapa 2c: sys_swapoff | swapoff Nonexistent ENOENT |
+| 1759 | `SIN-SUSTRATO` | etapa 2c: sys_ioperm | ioperm Valid Port Range |
+| 1760 | `SIN-SUSTRATO` | etapa 2c: sys_ioperm | ioperm Excess Port EINVAL |
+| 1761 | `SIN-SUSTRATO` | etapa 2c: sys_ioperm | ioperm Bad Turn_On EINVAL |
+| 1762 | `SIN-SUSTRATO` | etapa 2c: sys_iopl | iopl Level 0 |
+| 1763 | `SIN-SUSTRATO` | etapa 2c: sys_iopl | iopl Level 3 |
+| 1764 | `SIN-SUSTRATO` | etapa 2c: sys_iopl | iopl Neg Level EINVAL |
+| 1765 | `SIN-SUSTRATO` | etapa 2c: sys_iopl | iopl Excess Level EINVAL |
+| 1766 | `SIN-SUSTRATO` | etapa 2c: sys_userfaultfd | userfaultfd Valid Alloc |
+| 1767 | `SIN-SUSTRATO` | etapa 2c: sys_userfaultfd | userfaultfd Bad Flags EINVAL |
+| 1768 | `SIN-SUSTRATO` | etapa 2c: sys_userfaultfd | close userfaultfd Cleanup |
+| 1785 | `SIN-SUSTRATO` | etapa 2c: sys_futimesat | futimesat Existing File |
+| 1786 | `SIN-SUSTRATO` | etapa 2c: sys_futimesat | futimesat Nonexistent ENOENT |
+| 1787 | `SIN-SUSTRATO` | etapa 2c: sys_futimesat | futimesat Bad DFD EBADF |
+| 1788 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl | quotactl Neg ID EINVAL |
+| 1789 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl_fd | quotactl_fd Bad FD EBADF |
+| 1790 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl_fd | quotactl_fd Zero Cmd EINVAL |
+| 1791 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl_fd | quotactl_fd Excess Cmd EINVAL |
+| 1792 | `SIN-SUSTRATO` | etapa 2c: sys_seccomp | seccomp Strict Mode |
+| 1793 | `SIN-SUSTRATO` | etapa 2c: sys_seccomp | seccomp Action Avail |
+| 1794 | `SIN-SUSTRATO` | etapa 2c: sys_seccomp | seccomp Bad Op EINVAL |
+| 1800 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname, sys_seccomp | socket, setdomainname, seccomp, capget |
+| 1801 | `SIN-SUSTRATO` | etapa 2c: sys_fsopen | fsopen Valid Fat32 |
+| 1802 | `SIN-SUSTRATO` | etapa 2c: sys_fsopen | fsopen Valid RamFS |
+| 1803 | `SIN-SUSTRATO` | etapa 2c: sys_fsopen | fsopen Bad Name ENODEV |
+| 1804 | `SIN-SUSTRATO` | etapa 2c: sys_fsopen | fsopen Bad Flags EINVAL |
+| 1805 | `SIN-SUSTRATO` | etapa 2c: sys_fsmount, sys_fsopen | fsmount Unconfigured EINVAL |
+| 1806 | `SIN-SUSTRATO` | etapa 2c: sys_fsmount | fsmount Bad FD EBADF |
+| 1807 | `SIN-SUSTRATO` | etapa 2c: sys_fsopen | close fsopen Cleanup |
+| 1808 | `SIN-SUSTRATO` | etapa 2c: sys_bpf | bpf Short Size EINVAL |
+| 1809 | `SIN-SUSTRATO` | etapa 2c: sys_bpf | bpf Bad Cmd EINVAL |
+| 1818 | `SIN-SUSTRATO` | etapa 2c: sys_mount_setattr | mount_setattr Bad Flags EINVAL |
+| 1819 | `SIN-SUSTRATO` | etapa 2c: sys_mount_setattr | mount_setattr Short Size EINVAL |
+| 1820 | `SIN-SUSTRATO` | etapa 2c: sys_mount_setattr | mount_setattr Nonexistent ENOENT |
+| 1821 | `SIN-SUSTRATO` | etapa 2c: sys_mount_setattr | mount_setattr Bad DFD EBADF |
+| 1822 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_create_ruleset | landlock_create_ruleset Valid Alloc |
+| 1823 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_create_ruleset | landlock_create_ruleset Short Size EINVAL |
+| 1824 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_create_ruleset | landlock_create_ruleset Bad Flags EINVAL |
+| 1825 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_add_rule | landlock_add_rule Bad Rule_Type EINVAL |
+| 1826 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_add_rule | landlock_add_rule Bad Flags EINVAL |
+| 1827 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_add_rule | landlock_add_rule Bad Ruleset_FD EBADF |
+| 1828 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_restrict_self | landlock_restrict_self Valid |
+| 1829 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_restrict_self | landlock_restrict_self Bad Flags EINVAL |
+| 1830 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_create_ruleset | close landlock Cleanup |
+| 1831 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_init | fanotify_init Valid Alloc |
+| 1832 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_init | fanotify_init Bad Flags EINVAL |
+| 1833 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_mark | fanotify_mark Zero Mask EINVAL |
+| 1834 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_mark | fanotify_mark Bad Flags EINVAL |
+| 1835 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_mark | fanotify_mark Nonexistent ENOENT |
+| 1836 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_init | close fanotify Cleanup |
+| 1837 | `SIN-SUSTRATO` | etapa 2c: sys_name_to_handle_at | name_to_handle_at Existing File |
+| 1838 | `SIN-SUSTRATO` | etapa 2c: sys_name_to_handle_at | name_to_handle_at Bad Flags EINVAL |
+| 1839 | `SIN-SUSTRATO` | etapa 2c: sys_name_to_handle_at | name_to_handle_at Nonexistent ENOENT |
+| 1840 | `SIN-SUSTRATO` | etapa 2c: sys_open_by_handle_at | open_by_handle_at Short Handle EINVAL |
+| 1841 | `SIN-SUSTRATO` | etapa 2c: sys_open_by_handle_at | open_by_handle_at Bad DFD EBADF |
+| 1844 | `SIN-SUSTRATO` | etapa 2c: sys_remap_file_pages | remap_file_pages Unaligned EINVAL |
+| 1845 | `SIN-SUSTRATO` | etapa 2c: sys_remap_file_pages | remap_file_pages Zero Size EINVAL |
+| 1846 | `SIN-SUSTRATO` | etapa 2c: sys_remap_file_pages | remap_file_pages Bad Flags EINVAL |
+| 1847 | `SIN-SUSTRATO` | etapa 2c: sys_remap_file_pages | remap_file_pages Valid 4KB |
+| 1850 | `SIN-SUSTRATO` | etapa 2c: sys_fsopen, sys_landlock_create_ruleset, sys_fanotify_init, sys_remap_file_pages | fsopen, landlock_create_ruleset, fanotify_init, remap_file_pages |
+| 1889 | `SIN-SUSTRATO` | etapa 2c: sys_setns | setns Bad FD EBADF |
+| 1890 | `SIN-SUSTRATO` | etapa 2c: sys_unshare | unshare Valid 0 |
+| 1891 | `SIN-SUSTRATO` | etapa 2c: sys_unshare | unshare Bad Flags EINVAL |
+| 1900 | `SIN-SUSTRATO` | etapa 2c: sys_unshare | openat2, sched_setattr, personality, unshare y mas |
+| 1913 | `SIN-SUSTRATO` | etapa 2c: sys_io_pgetevents | io_pgetevents Min_Nr > Nr EINVAL |
+| 1914 | `SIN-SUSTRATO` | etapa 2c: sys_io_pgetevents | io_pgetevents Zero Query |
+| 1950 | `SIN-SUSTRATO` | etapa 2c: sys_unshare | kcmp, unshare, personality, getrandom y mas |
+| 1958 | `SIN-SUSTRATO` | etapa 2c: sys_rseq | sys_rseq Valid Registration |
+| 1959 | `SIN-SUSTRATO` | etapa 2c: sys_rseq | sys_rseq Bad Len EINVAL |
+| 1960 | `SIN-SUSTRATO` | etapa 2c: sys_rseq | sys_rseq Null Ptr EFAULT |
+| 1961 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup Valid Entries |
+| 1962 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup Zero Entries EINVAL |
+| 1963 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup Excess Entries EINVAL |
+| 1964 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_enter | io_uring_enter Submit |
+| 1965 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_register | io_uring_register Opcode 0 |
+| 1966 | `SIN-SUSTRATO` | etapa 2c: usa el descriptor de sys_io_uring_setup, que ya no se crea: | close io_uring Cleanup |
+| 1970 | `SIN-SUSTRATO` | etapa 2c: sys_fspick | fspick Valid Existing Dir |
+| 1971 | `SIN-SUSTRATO` | etapa 2c: sys_fspick | fspick Nonexistent ENOENT |
+| 1972 | `SIN-SUSTRATO` | etapa 2c: sys_fsconfig | fsconfig Valid Cmd |
+| 1973 | `SIN-SUSTRATO` | etapa 2c: usa el descriptor de sys_fspick, que ya no se crea: | close fs_fd Cleanup |
+| 1987 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_load | kexec_load Zero Segments |
+| 1988 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_load | kexec_load Excess Segments EINVAL |
+| 1989 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc | pkey_alloc Valid Alloc |
+| 1990 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_mprotect | pkey_mprotect Valid Prot |
+| 1991 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free | pkey_free Cleanup |
+| 1992 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free | pkey_free Double Free EINVAL |
+| 1997 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | modify_ldt Read Func 0 |
+| 1998 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | modify_ldt Bad Func EINVAL |
+| 1999 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup | vhangup No-Op |
+| 2015 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | chroot Root Directory |
+| 2016 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | chroot Nonexistent ENOENT |
+| 2022 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | sendmmsg Bad FD EBADF |
+| 2027 | `SIN-SUSTRATO` | etapa 2c: sys_acct | acct Disable Accounting |
+| 2030 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | syslog Action 0 |
+| 2031 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | syslog Bad Action EINVAL |
+| 2032 | `SIN-SUSTRATO` | etapa 2c: sys_clock_adjtime | clock_adjtime Clock 0 |
+| 2033 | `SIN-SUSTRATO` | etapa 2c: sys_clock_adjtime | clock_adjtime Bad Clock EINVAL |
+| 2034 | `SIN-SUSTRATO` | etapa 2c: sys_adjtimex | adjtimex Query |
+| 2049 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_file_load | kexec_file_load Bad FD EBADF |
+| 2443 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | setdomainname Valid 0 |
+| 2444 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | setdomainname Zero Len EINVAL |
+| 2445 | `SIN-SUSTRATO` | etapa 2c: sys_seccomp | seccomp Action ALLOW 0 |
+| 2446 | `SIN-SUSTRATO` | etapa 2c: sys_seccomp | seccomp Bad Op EINVAL |
+| 2451 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | chroot Valid Root 0 |
+| 2452 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | chroot Null Ptr EFAULT |
+| 2453 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | chroot Nonexistent ENOENT |
+| 2454 | `SIN-SUSTRATO` | etapa 2c: sys_unshare | unshare 0 Returns 0 |
+| 2455 | `SIN-SUSTRATO` | etapa 2c: sys_unshare | unshare CLONE_FS 0 |
+| 2456 | `SIN-SUSTRATO` | etapa 2c: sys_unshare | unshare Bad Flags EINVAL |
+| 2457 | `SIN-SUSTRATO` | etapa 2c: sys_setns | setns Bad FD EBADF |
+| 2460 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup | vhangup Returns 0 |
+| 2493 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc | pkey_alloc Valid Alloc |
+| 2494 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc | pkey_alloc Bad Flags EINVAL |
+| 2495 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc | pkey_alloc Bad Access EINVAL |
+| 2496 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free | pkey_free Key 0 |
+| 2497 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free | pkey_free Already Freed EINVAL |
+| 2498 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free | pkey_free Neg Key EINVAL |
+| 2499 | `SIN-SUSTRATO` | etapa 2c: sys_remap_file_pages | remap_file_pages Unaligned EINVAL |
+| 2511 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup Valid Alloc |
+| 2512 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup Zero Entries EINVAL |
+| 2513 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup Excess Entries EINVAL |
+| 2514 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup Null Params EFAULT |
+| 2515 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_enter | io_uring_enter Ring FD 0 |
+| 2516 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_enter | io_uring_enter Bad FD EBADF |
+| 2517 | `SIN-SUSTRATO` | etapa 2c: usa el descriptor de sys_io_uring_setup, que ya no se crea: | close io_uring FD 0 |
+| 2518 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_enter | io_uring_enter Closed FD EBADF |
+| 2521 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_create_ruleset | landlock_create_ruleset Valid Alloc |
+| 2522 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_create_ruleset | landlock_create_ruleset Bad Flags EINVAL |
+| 2523 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_create_ruleset | landlock_create_ruleset Small Size EINVAL |
+| 2524 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_create_ruleset | landlock_create_ruleset Null Ptr EFAULT |
+| 2525 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_restrict_self | landlock_restrict_self Ruleset 0 |
+| 2526 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_restrict_self | landlock_restrict_self Bad Flags EINVAL |
+| 2527 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_restrict_self | landlock_restrict_self Bad FD EBADF |
+| 2528 | `SIN-SUSTRATO` | etapa 2c: usa el descriptor de sys_landlock_create_ruleset, que ya no se crea: | close Landlock FD 0 |
+| 2529 | `SIN-SUSTRATO` | etapa 2c: sys_landlock_restrict_self | landlock_restrict_self Closed FD EBADF |
+| 2530 | `SIN-SUSTRATO` | etapa 2c: sys_fspick | fspick Bad Dfd EBADF |
+| 2531 | `SIN-SUSTRATO` | etapa 2c: sys_adjtimex | adjtimex Valid Buffer 0 |
+| 2532 | `SIN-SUSTRATO` | etapa 2c: sys_adjtimex | adjtimex Null Ptr EFAULT |
+| 2533 | `SIN-SUSTRATO` | etapa 2c: sys_clock_adjtime | clock_adjtime REALTIME 0 |
+| 2534 | `SIN-SUSTRATO` | etapa 2c: sys_clock_adjtime | clock_adjtime MONOTONIC 0 |
+| 2535 | `SIN-SUSTRATO` | etapa 2c: sys_clock_adjtime | clock_adjtime Bad Clock EINVAL |
+| 2536 | `SIN-SUSTRATO` | etapa 2c: sys_clock_adjtime | clock_adjtime Null Ptr EFAULT |
+| 2539 | `SIN-SUSTRATO` | etapa 2c: sys_futimesat | futimesat Bad Dirfd EBADF |
+| 2540 | `SIN-SUSTRATO` | etapa 2c: sys_acct | acct Disable Accounting 0 |
+| 2541 | `SIN-SUSTRATO` | etapa 2c: sys_fsmount | fsmount Bad FD EBADF |
+| 2549 | `SIN-SUSTRATO` | etapa 2c: sys_unshare | unshare Bad Flags EINVAL |
+| 2592 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_init | fanotify_init Valid FD |
+| 2593 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_init | fanotify_init Bad Flags EINVAL |
+| 2594 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_mark | fanotify_mark Bad Flags EINVAL |
+| 2595 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_mark | fanotify_mark Mask 0 EINVAL |
+| 2596 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_mark | fanotify_mark Bad FD EBADF |
+| 2597 | `SIN-SUSTRATO` | etapa 2c: usa el descriptor de sys_fanotify_init, que ya no se crea: | close fanotify fd 0 |
+| 2598 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_mark, sys_userfaultfd | userfaultfd Valid FD |
+| 2599 | `SIN-SUSTRATO` | etapa 2c: sys_userfaultfd | userfaultfd Bad Flags EINVAL |
+| 2613 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | sendmmsg Bad sockfd EBADF |
+| 2614 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | sendmmsg Bad Flags EINVAL |
+| 2615 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | sendmmsg vlen 0 EINVAL |
+| 2634 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | syslog Bad Action EINVAL |
+| 2635 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | syslog Action 2 Neg Len EINVAL |
+| 2636 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | syslog Action 2 Null EFAULT |
+| 2637 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | syslog Action 0 Valid 0 |
+| 2638 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | modify_ldt Bad Func EINVAL |
+| 2639 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | modify_ldt Null Ptr EFAULT |
+| 2643 | `SIN-SUSTRATO` | etapa 2c: sys_bpf | bpf Size < 8 EINVAL |
+| 2644 | `SIN-SUSTRATO` | etapa 2c: sys_bpf | bpf Size > 4096 EINVAL |
+| 2645 | `SIN-SUSTRATO` | etapa 2c: sys_bpf | bpf Null uattr EFAULT |
+| 2646 | `SIN-SUSTRATO` | etapa 2c: sys_bpf | bpf Bad Cmd EINVAL |
+| 2647 | `SIN-SUSTRATO` | etapa 2c: sys_bpf | bpf Valid Cmd Alloc FD |
+| 2648 | `SIN-SUSTRATO` | etapa 2c: usa el descriptor de sys_bpf, que ya no se crea: | close bpf fd 0 |
+| 2649 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl_fd | quotactl_fd Bad FD EBADF |
+| 2650 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl_fd | quotactl_fd, getuid, getgid |

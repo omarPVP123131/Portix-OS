@@ -318,7 +318,10 @@ fn syscall_dispatch_core(
         SYS_TIMER_GETTIME          => SyscallResult(sys_timer_gettime(a1 as i32, a2 as usize) as u64, 0),
         SYS_TIMER_GETOVERRUN       => SyscallResult(sys_timer_getoverrun(a1 as i32) as u64, 0),
         SYS_TIMER_DELETE           => SyscallResult(sys_timer_delete(a1 as i32) as u64, 0),
-        SYS_FUTEX_WAITV            => SyscallResult(sys_futex_waitv(a1 as usize, a2 as u32, a3 as u32, a4 as usize, a5 as i32) as u64, 0),
+        SYS_FUTEX_WAITV            => {
+            let (res, sw) = sys_futex_waitv(a1 as usize, a2 as u32, a3 as u32, a4 as usize, a5 as i32, current_rsp);
+            if res == SYSCALL_RESTART { SyscallResult(SYS_FUTEX_WAITV, sw) } else { SyscallResult(res as u64, sw) }
+        }
         SYS_MLOCK2                 => SyscallResult(sys_mlock2(a1 as usize, a2 as usize, a3 as i32) as u64, 0),
         SYS_IOPRIO_GET             => SyscallResult(sys_ioprio_get(a1 as i32, a2 as i32) as u64, 0),
         SYS_IOPRIO_SET             => SyscallResult(sys_ioprio_set(a1 as i32, a2 as i32, a3 as i32) as u64, 0),
@@ -12937,34 +12940,105 @@ fn path_exists_check(path: &str) -> bool {
     stat_path_internal(path).is_ok()
 }
 
-fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr: usize, _clockid: i32) -> i32 {
-    if flags != 0 {
-        return -22; // -EINVAL
-    }
-    if nr_futexes == 0 || nr_futexes > 128 {
-        return -22; // -EINVAL
-    }
-    if waiters_ptr == 0 || !verify_user_buffer(waiters_ptr, nr_futexes as usize * 32) {
-        return -14; // -EFAULT
-    }
+/// [2.2.0, limpieza 2c] `futex_waitv(2)` real, con la semántica de Linux 5.16+.
+/// Antes validaba los argumentos y devolvía 0 sin mirar los valores ni dormir
+/// (y suponía entradas de 32 bytes: `struct futex_waitv` ocupa 24).
+/// - cada entrada exige `FUTEX2_SIZE_U32`, `__reserved == 0`, `val` de 32 bits
+///   y `uaddr` alineada; `flags` del llamador debe ser 0; 1..=128 entradas;
+/// - plazo ABSOLUTO en `clockid` (CLOCK_REALTIME o CLOCK_MONOTONIC);
+/// - si alguna palabra ya no vale `val`: -EAGAIN sin dormir; si no, duerme
+///   hasta que un FUTEX_WAKE sobre cualquiera de ellas lo despierte y devuelve
+///   el índice de esa entrada (-ETIMEDOUT al vencer, -EINTR con una señal).
+fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr: usize,
+                   clockid: i32, current_rsp: u64) -> (i64, u64) {
+    const FUTEX2_SIZE_U32: u32 = 0x02;
+    const FUTEX2_SIZE_MASK: u32 = 0x03;
+    const FUTEX2_VALID_MASK: u32 = FUTEX2_SIZE_MASK | 0x04 | 0x80; // SIZE | NUMA | PRIVATE
+    const FUTEX_WAITV_MAX: u32 = 128;
+    if flags != 0 { return (-22, 0); }
+    if waiters_ptr == 0 || nr_futexes == 0 || nr_futexes > FUTEX_WAITV_MAX { return (-22, 0); }
+    let ahora = crate::time::pit::ticks();
+    let mut plazo = 0u64;
     if timeout_ptr != 0 {
-        if !verify_user_buffer(timeout_ptr, 16) {
-            return -14; // -EFAULT
-        }
-        let mut ts_buf = [0u8; 16];
-        if paging::copy_from_user(&mut ts_buf, timeout_ptr, 16).is_err() {
-            return -14;
-        }
-        let tv_sec = i64::from_ne_bytes(ts_buf[0..8].try_into().unwrap_or_default());
-        let tv_nsec = i64::from_ne_bytes(ts_buf[8..16].try_into().unwrap_or_default());
-        if tv_nsec < 0 || tv_nsec >= 1_000_000_000 {
-            return -22; // -EINVAL
-        }
-        if tv_sec == 0 && tv_nsec == 0 {
-            return -11; // -EAGAIN
+        if clockid != 0 && clockid != 1 { return (-22, 0); }
+        if !verify_user_buffer(timeout_ptr, 16) { return (-14, 0); }
+        let mut ts = [0u8; 16];
+        if paging::copy_from_user(&mut ts, timeout_ptr, 16).is_err() { return (-14, 0); }
+        let sec = i64::from_ne_bytes(ts[0..8].try_into().unwrap_or([0; 8]));
+        let nsec = i64::from_ne_bytes(ts[8..16].try_into().unwrap_or([0; 8]));
+        if sec < 0 || nsec < 0 || nsec >= 1_000_000_000 { return (-22, 0); }
+        // Mismas bases que FUTEX_WAIT_BITSET: CLOCK_MONOTONIC = ticks del PIT
+        // (100 Hz), CLOCK_REALTIME = segundos de la época.
+        plazo = if clockid == 1 {
+            ((sec as u64) * 100 + (nsec as u64 + 9_999_999) / 10_000_000).max(1)
+        } else {
+            let epoch_ahora = crate::time::rtc::now_epoch() as u64;
+            if (sec as u64) <= epoch_ahora { 1 } else { ahora + (sec as u64 - epoch_ahora) * 100 }
+        };
+    }
+    let n = nr_futexes as usize;
+    if !verify_user_buffer(waiters_ptr, n * 24) { return (-14, 0); }
+    let mut vigilados = [(0usize, 0u32); FUTEX_WAITV_MAX as usize];
+    for k in 0..n {
+        let mut e = [0u8; 24];
+        if paging::copy_from_user(&mut e, waiters_ptr + k * 24, 24).is_err() { return (-14, 0); }
+        let val = u64::from_ne_bytes(e[0..8].try_into().unwrap_or([0; 8]));
+        let uaddr = u64::from_ne_bytes(e[8..16].try_into().unwrap_or([0; 8])) as usize;
+        let fl = u32::from_ne_bytes(e[16..20].try_into().unwrap_or([0; 4]));
+        let reservado = u32::from_ne_bytes(e[20..24].try_into().unwrap_or([0; 4]));
+        if fl & !FUTEX2_VALID_MASK != 0 || reservado != 0 { return (-22, 0); }
+        if fl & FUTEX2_SIZE_MASK != FUTEX2_SIZE_U32 { return (-22, 0); } // sólo 32 bits, como Linux
+        if val > u32::MAX as u64 { return (-22, 0); }
+        if uaddr == 0 || uaddr % 4 != 0 { return (-22, 0); }
+        if !verify_user_buffer(uaddr, 4) { return (-14, 0); }
+        vigilados[k] = (uaddr, val as u32);
+    }
+    let cur = unsafe { process::current_raw() };
+    if cur.is_null() { return (-3, 0); }
+    let (pid, cr3) = unsafe { ((*cur).pid, (*cur).cr3) };
+    // Primera lectura fuera del cerrojo (copy_from_user puede fallar por página
+    // ausente); `preparar_espera_v` vuelve a leer con la tabla bloqueada.
+    for &(uaddr, val) in &vigilados[..n] {
+        let mut v = [0u8; 4];
+        if paging::copy_from_user(&mut v, uaddr, 4).is_err() { futex::retirar(pid); return (-14, 0); }
+        if u32::from_ne_bytes(v) != val && !futex::inscrito(pid) { return (-11, 0); }
+    }
+    let hay_senal = unsafe { (*cur).sig_pending & !(*cur).sig_blocked != 0 };
+    match futex::preparar_espera_v(pid, cr3, &vigilados[..n], plazo, hay_senal, ahora) {
+        futex::Espera::Inmediato(r) => (r, 0),
+        futex::Espera::Bloquear { plazo } => {
+            unsafe {
+                (*cur).state = process::ProcessState::Blocked;
+                (*cur).sleep_until = if plazo != 0 { plazo.min(ahora + 900) } else { 0 };
+            }
+            // Misma ventana de despertar perdido que en FUTEX_WAIT.
+            if let Some(i) = futex::despertado_v(pid) {
+                futex::retirar(pid);
+                unsafe { (*cur).state = process::ProcessState::Running; }
+                return (i, 0);
+            }
+            let cs = saved_cs_from_rsp(current_rsp);
+            let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
+            if new_rsp != 0 {
+                let reiniciar = rebobinar_syscall(current_rsp);
+                return (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp);
+            }
+            unsafe { (*cur).state = process::ProcessState::Running; }
+            loop {
+                if let Some(i) = futex::despertado_v(pid) { futex::retirar(pid); return (i, 0); }
+                unsafe {
+                    if (*cur).sig_pending & !(*cur).sig_blocked != 0 { futex::retirar(pid); return (-4, 0); }
+                }
+                if plazo != 0 && crate::time::pit::ticks() >= plazo { futex::retirar(pid); return (-110, 0); }
+                process::wait_hlt_preemptible();
+                crate::net::poll();
+                unsafe { process::wake_blocked(); }
+                unsafe {
+                    if (*cur).state != process::ProcessState::Running { (*cur).state = process::ProcessState::Running; }
+                }
+            }
         }
     }
-    0
 }
 
 fn sys_mlock2(start: usize, len: usize, flags: i32) -> i32 {

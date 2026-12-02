@@ -32,9 +32,23 @@ pub struct Esperador {
     pub plazo: u64,
     /// [HITO2] tick en que se inscribió (vigilante de esperas sin plazo)
     pub desde: u64,
+    /// [2.2.0] posición en el vector de `futex_waitv` (0 en `FUTEX_WAIT`):
+    /// un mismo proceso puede tener varias entradas, una por futex vigilado.
+    pub indice: u8,
 }
 
-const VACIO: Esperador = Esperador { pid: 0, cr3: 0, uaddr: 0, bitset: 0, despertado: false, plazo: 0, desde: 0 };
+const VACIO: Esperador = Esperador { pid: 0, cr3: 0, uaddr: 0, bitset: 0, despertado: false, plazo: 0, desde: 0, indice: 0 };
+
+/// Vacía todas las entradas de `pid` (una en `FUTEX_WAIT`, varias en
+/// `futex_waitv`) y devuelve si alguna había sido despertada.
+fn vaciar_pid(tabla: &mut [Esperador; MAX_ESPERADORES], pid: u64) -> bool {
+    let mut d = false;
+    if pid == 0 { return false; }
+    for e in tabla.iter_mut() {
+        if e.pid == pid { d |= e.despertado; *e = VACIO; }
+    }
+    d
+}
 
 static TABLA: Spinlock<[Esperador; MAX_ESPERADORES]> = Spinlock::new([VACIO; MAX_ESPERADORES]);
 
@@ -115,7 +129,7 @@ pub fn preparar_espera(pid: u64, cr3: u64, uaddr: usize, val: u32, valor_actual:
     }
     match tabla.iter().position(|e| e.pid == 0) {
         Some(i) => {
-            tabla[i] = Esperador { pid, cr3, uaddr, bitset, despertado: false, plazo, desde: ahora };
+            tabla[i] = Esperador { pid, cr3, uaddr, bitset, despertado: false, plazo, desde: ahora, indice: 0 };
             BLOQUEOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             Espera::Bloquear { plazo }
         }
@@ -143,12 +157,61 @@ pub fn inscrito(pid: u64) -> bool {
 /// había sido despertado.
 pub fn retirar(pid: u64) -> bool {
     let mut tabla = TABLA.lock_irqsave();
+    vaciar_pid(&mut tabla, pid)
+}
+
+/// [2.2.0] Primera fase de `futex_waitv`: con la tabla bloqueada, resuelve la
+/// reentrada (tras dormir) o inscribe una entrada por cada `(uaddr, val)` de
+/// `vigilados`. Igual que en Linux: si alguna palabra ya no vale lo esperado,
+/// -EAGAIN sin dormir; si una entrada fue despertada, se devuelve su índice.
+pub fn preparar_espera_v(pid: u64, cr3: u64, vigilados: &[(usize, u32)], plazo: u64,
+                         hay_senal: bool, ahora: u64) -> Espera {
+    let mut tabla = TABLA.lock_irqsave();
     if let Some(i) = buscar(&tabla, pid) {
-        let d = tabla[i].despertado;
-        tabla[i] = VACIO;
-        return d;
+        // Reentrada (SYSCALL_RESTART tras conmutar): ¿qué la sacó?
+        if let Some(e) = tabla.iter().find(|e| e.pid == pid && e.despertado) {
+            let idx = e.indice as i64;
+            vaciar_pid(&mut tabla, pid);
+            return Espera::Inmediato(idx);
+        }
+        let plazo_e = tabla[i].plazo;
+        if hay_senal { vaciar_pid(&mut tabla, pid); return Espera::Inmediato(-4); }
+        if plazo_e != 0 && ahora >= plazo_e { vaciar_pid(&mut tabla, pid); return Espera::Inmediato(-110); }
+        for &(uaddr, val) in vigilados {
+            if releer_palabra(cr3, uaddr).map_or(false, |v| v != val) {
+                vaciar_pid(&mut tabla, pid);
+                return Espera::Inmediato(-11);
+            }
+        }
+        return Espera::Bloquear { plazo: plazo_e };
     }
-    false
+    for &(uaddr, val) in vigilados {
+        if releer_palabra(cr3, uaddr).map_or(false, |v| v != val) {
+            return Espera::Inmediato(-11); // -EAGAIN
+        }
+    }
+    if plazo != 0 && ahora >= plazo {
+        return Espera::Inmediato(-110); // -ETIMEDOUT
+    }
+    if tabla.iter().filter(|e| e.pid == 0).count() < vigilados.len() {
+        return Espera::Inmediato(-11); // tabla llena: que se reintente
+    }
+    for (k, &(uaddr, _)) in vigilados.iter().enumerate() {
+        if let Some(i) = tabla.iter().position(|e| e.pid == 0) {
+            tabla[i] = Esperador { pid, cr3, uaddr, bitset: !0, despertado: false, plazo, desde: ahora, indice: k as u8 };
+        }
+    }
+    BLOQUEOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    Espera::Bloquear { plazo }
+}
+
+/// [2.2.0] `futex_waitv`: índice de la entrada de `pid` despertada por un
+/// WAKE, si la hay; `Some(0)` si ya no queda ninguna (la retiró otro camino,
+/// como hace `fue_despertado`).
+pub fn despertado_v(pid: u64) -> Option<i64> {
+    let tabla = TABLA.lock_irqsave();
+    if buscar(&tabla, pid).is_none() { return Some(0); }
+    tabla.iter().find(|e| e.pid == pid && e.despertado).map(|e| e.indice as i64)
 }
 
 /// `FUTEX_WAKE`/`FUTEX_WAKE_BITSET`: despierta hasta `n` esperadores de
@@ -162,6 +225,7 @@ pub fn despertar(cr3: u64, uaddr: usize, n: u32, mascara: u32) -> i64 {
         for e in tabla.iter_mut() {
             if k as u32 >= n { break; }
             if e.pid != 0 && e.cr3 == cr3 && e.uaddr == uaddr && !e.despertado && (e.bitset & mascara) != 0 {
+                if pids[..k].contains(&e.pid) { continue; }
                 e.despertado = true;
                 pids[k] = e.pid;
                 k += 1;
@@ -241,6 +305,9 @@ pub fn destrabar_sin_plazo(ahora: u64) -> u64 {
             *e = VACIO;
             if k < despiertos.len() { despiertos[k] = (pid, uaddr, esperando); k += 1; }
         }
+        // [2.2.0] Un `futex_waitv` tiene varias entradas: se retiran todas, o
+        // al volver encontraría las hermanas y se dormiría otra vez.
+        for &(pid, _, _) in despiertos.iter().take(k) { vaciar_pid(&mut tabla, pid); }
     }
     for &(pid, _, _) in despiertos.iter().take(k) {
         // `forzar`: no basta con `Blocked -> Ready`, porque el esperador puede

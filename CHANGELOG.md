@@ -94,6 +94,10 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - 3153: EFAULT con memoria del núcleo (antes sólo un EBADF);
   - 3154: 4 MiB con mmap/munmap midiendo la memoria libre;
   - 3172: `select` además de `poll`.
+  - 222: el estado se mantiene entre `sched_yield`;
+  - 1346: cruce real entre 2 hijos por 4 tuberías (antes 2 tuberías en un solo proceso);
+  - 2680: `futex` de Linux con WAKE = 0, WAIT con -EAGAIN y bloqueo real hasta -ETIMEDOUT (antes bastaba cualquier valor ≥ 0);
+  - 2697: la etiqueta dice lo que comprueba (firmas RSA de las raíces y ChaCha20-Poly1305).
 - *Nuevo total certificado: 3048* (antes 3146; run 46790548407).
 
 **Limpieza de lo falso, etapa 2c: 45 syscalls que fingían éxito devuelven -ENOSYS** ([`docs/PRUEBAS_PENDIENTES_TEST_POSIX.md`](docs/PRUEBAS_PENDIENTES_TEST_POSIX.md)).

@@ -3464,18 +3464,23 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 218. sched_yield Successive Continuity Invariance
+    // 222. sched_yield: 5 cesiones seguidas devuelven 0 y el estado del proceso sigue intacto
     {
         let mut count = 0;
-        for _ in 0..5 {
+        let mut acc: u64 = 0x1234_5678_9ABC_DEF0;
+        let mut esperado: u64 = 0x1234_5678_9ABC_DEF0;
+        for i in 0..5u64 {
+            acc = core::hint::black_box(acc.rotate_left(7) ^ (i * 0x9E37_79B9));
             if portix_rt::sched_yield().is_ok() {
                 count += 1;
             }
+            acc = core::hint::black_box(acc);
+            esperado = esperado.rotate_left(7) ^ (i * 0x9E37_79B9);
         }
-        if count == 5 {
-            println!("[TEST 222] successive sched_yield loop completed 5/5 cycles with intact register state");
+        if count == 5 && acc == esperado {
+            println!("[TEST 222] 5 sched_yield seguidos devuelven 0 y el acumulador mantenido entre cesiones sigue intacto ({:#x})", acc);
         } else {
-            println!("[TEST 222] sched_yield loop failed: count={}", count);
+            println!("[TEST 222] sched_yield loop failed: count={} acc={:#x} esperado={:#x}", count, acc, esperado);
         }
     }
 
@@ -18775,32 +18780,48 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1346. Concurrent 4-way cross pipe communication
+    // 1346. Cruce real entre procesos: 2 hijos, 4 tuberias; cada hijo lee su mensaje, lo invierte y lo devuelve
     {
-        let mut p1 = [0i32; 2];
-        let mut p2 = [0i32; 2];
-        let _ = portix_rt::syscall::sys_pipe(p1.as_mut_ptr());
-        let _ = portix_rt::syscall::sys_pipe(p2.as_mut_ptr());
-
-        let msg1 = b"CROSS_A_1346";
-        let msg2 = b"CROSS_B_1346";
-        let _ = portix_rt::syscall::sys_write(p1[1], msg1.as_ptr(), msg1.len());
-        let _ = portix_rt::syscall::sys_write(p2[1], msg2.as_ptr(), msg2.len());
-
-        let mut b1 = [0u8; 32];
-        let mut b2 = [0u8; 32];
-        let r1 = portix_rt::syscall::sys_read(p1[0], b1.as_mut_ptr(), msg1.len());
-        let r2 = portix_rt::syscall::sys_read(p2[0], b2.as_mut_ptr(), msg2.len());
-
-        let _ = portix_rt::syscall::sys_close(p1[0]);
-        let _ = portix_rt::syscall::sys_close(p1[1]);
-        let _ = portix_rt::syscall::sys_close(p2[0]);
-        let _ = portix_rt::syscall::sys_close(p2[1]);
-
-        if r1 == msg1.len() as i64 && r2 == msg2.len() as i64 && &b1[..msg1.len()] == msg1 && &b2[..msg2.len()] == msg2 {
-            println!("[TEST 1346] Concurrent 4-way cross pipe communication verified");
+        let msgs: [&[u8]; 2] = [b"CROSS_A_1346", b"CROSS_B_1346"];
+        let mut ida = [[0i32; 2]; 2];
+        let mut vuelta = [[0i32; 2]; 2];
+        let mut hijos = [-1i64; 2];
+        let mut ok = true;
+        for k in 0..2 {
+            if portix_rt::syscall::sys_pipe(ida[k].as_mut_ptr()) != 0 || portix_rt::syscall::sys_pipe(vuelta[k].as_mut_ptr()) != 0 { ok = false; }
+        }
+        if ok {
+            for k in 0..2 {
+                let h = portix_rt::fork();
+                if h == 0 {
+                    let mut b = [0u8; 32];
+                    let n = portix_rt::syscall::sys_read(ida[k][0], b.as_mut_ptr(), 32);
+                    if n <= 0 { portix_rt::exit(1); }
+                    b[..n as usize].reverse();
+                    portix_rt::syscall::sys_write(vuelta[k][1], b.as_ptr(), n as usize);
+                    portix_rt::exit(0);
+                }
+                hijos[k] = h;
+            }
+            // Se escribe en orden inverso para que el cruce no dependa del orden de creacion.
+            for k in [1usize, 0] { portix_rt::syscall::sys_write(ida[k][1], msgs[k].as_ptr(), msgs[k].len()); }
+            for k in 0..2 {
+                let mut b = [0u8; 32];
+                let n = portix_rt::syscall::sys_read(vuelta[k][0], b.as_mut_ptr(), 32);
+                let mut esperado = [0u8; 32];
+                esperado[..msgs[k].len()].copy_from_slice(msgs[k]);
+                esperado[..msgs[k].len()].reverse();
+                if n != msgs[k].len() as i64 || b[..msgs[k].len()] != esperado[..msgs[k].len()] { ok = false; }
+                let mut st = -1;
+                if hijos[k] > 0 { portix_rt::waitpid(hijos[k] as i32, &mut st, 0); }
+                if !(portix_rt::wifexited(st) && portix_rt::wexitstatus(st) == 0) { ok = false; }
+            }
+        }
+        for k in 0..2 { for fd in [ida[k][0], ida[k][1], vuelta[k][0], vuelta[k][1]] { let _ = portix_rt::syscall::sys_close(fd); } }
+        if ok && hijos[0] > 0 && hijos[1] > 0 {
+            println!("[TEST 1346] cruce entre 2 procesos hijos por 4 tuberias: cada uno devolvio su mensaje invertido verified");
         } else {
-            println!("[TEST 1346] cross pipe failed: r1={} r2={}", r1, r2);
+            println!("[TEST 1346] cross pipe failed: hijos={:?}", hijos);
         }
     }
 
@@ -34953,31 +34974,44 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2680. Linux Concurrency ABI: sys_futex (Syscall #202) Thread Sync
+    // 2680. Linux ABI sys_futex (#202): WAKE sin esperadores da 0, WAIT con valor distinto -EAGAIN
+    // y WAIT con el valor correcto duerme de verdad hasta el plazo (-ETIMEDOUT)
     {
         let futex_val: u32 = 42;
-        let ret: i64;
-        unsafe {
-            core::arch::asm!(
-                "syscall",
-                inout("rax") 202u64 => ret,
-                in("rdi") &futex_val as *const _ as u64,
-                in("rsi") 1u64, // FUTEX_WAKE
-                in("rdx") 1u64, // val = 1 waiter
-                in("r10") 0u64,
-                in("r8") 0u64,
-                lateout("rcx") _,
-                lateout("r11") _,
-                options(nostack)
-            );
-        }
-        if ret >= 0 {
-            println!("[TEST 2680] linux abi sys_futex FUTEX_WAKE verified (ret={})", ret);
+        let futex_linux = |op: u64, val: u64, ts: u64| -> i64 {
+            let ret: i64;
+            unsafe {
+                core::arch::asm!(
+                    "syscall",
+                    inout("rax") 202u64 => ret,
+                    in("rdi") &futex_val as *const _ as u64,
+                    in("rsi") op,
+                    in("rdx") val,
+                    in("r10") ts,
+                    in("r8") 0u64,
+                    in("r9") 0u64,
+                    lateout("rcx") _,
+                    lateout("r11") _,
+                    options(nostack)
+                );
+            }
+            ret
+        };
+        let despiertos = futex_linux(1 | 128, 1, 0); // FUTEX_WAKE_PRIVATE
+        let distinto = futex_linux(0 | 128, 41, 0);  // FUTEX_WAIT_PRIVATE con valor distinto
+        let plazo = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 100_000_000 };
+        let mut t0 = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
+        let mut t1 = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
+        portix_rt::syscall::sys_clock_gettime(1, &mut t0);
+        let vencido = futex_linux(0 | 128, 42, &plazo as *const _ as u64); // relativo: 100 ms
+        portix_rt::syscall::sys_clock_gettime(1, &mut t1);
+        let ms = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1_000_000;
+        if despiertos == 0 && distinto == -11 && vencido == -110 && ms >= 80 {
+            println!("[TEST 2680] linux abi sys_futex: WAKE sin esperadores 0, WAIT distinto -EAGAIN, WAIT durmio {} ms hasta -ETIMEDOUT verified", ms);
         } else {
-            println!("[TEST 2680] linux abi sys_futex failed: {}", ret);
+            println!("[TEST 2680] linux abi sys_futex: wake={} distinto={} vencido={} ms={}", despiertos, distinto, vencido, ms);
         }
     }
-
 
     // 2681. Pure Rust TLS 1.3 Cryptographic Primitives (SHA-256, HMAC, ChaCha20)
     {
@@ -35164,7 +35198,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut ct_mal = ct.clone(); ct_mal[5] ^= 1;
         let rechaza = portix_rt::tls13::crypto::aead_open(&key, &nonce, &aad, &ct_mal).is_none();
         if firmas_total > 0 && firmas_ok == firmas_total && aead_ok && rechaza {
-            println!("[TEST 2697] tls 1.3 x509 chain of trust & sha256 fingerprint verified (rsa_selfsig={}/{} aead_rfc8439=ok)", firmas_ok, firmas_total);
+            println!("[TEST 2697] firmas rsa de las raices autofirmadas verificadas ({}/{}) y chacha20-poly1305 rfc 8439 (sellar, abrir, rechazar alterado) verified", firmas_ok, firmas_total);
         } else {
             println!("[TEST 2697] x509 verification failed (rsa_selfsig={}/{} aead_ok={} rechaza={})", firmas_ok, firmas_total, aead_ok, rechaza);
         }

@@ -127,6 +127,15 @@ Reglas que se aplican a todo:
   `fork` y se liberan con IPC_RMID + nattch 0; `semop` atómico y bloqueante
   con IPC_NOWAIT/SEM_UNDO; colas con `msgtyp`, límites y bloqueo; IPC_CREAT/
   IPC_EXCL y permisos. Traducirla también en la ABI Linux (29-31, 64-71, 220).
+- [x] **`futex_waitv` real** (antes devolvía 0 sin comparar ni dormir y
+  suponía entradas de 32 B): semántica de Linux 5.16+ sobre la tabla de futex
+  (varias entradas por proceso con su índice). Probado -EAGAIN, -EINVAL y el
+  bloqueo real hasta -ETIMEDOUT; el despertar con índice sólo se puede probar
+  con hilos: queda traducir la 449 en la ABI Linux y probarlo con glibc.
+- [ ] **Robust futex al morir:** `set_robust_list`/`get_robust_list` guardan la
+  cabeza, pero la salida de un hilo no recorre la lista (Linux marca
+  FUTEX_OWNER_DIED y despierta a un esperador). Sin ello, un mutex robusto de
+  un hilo muerto deja colgados a los demás.
 - [x] **`gethostbyname` real** (literal, `/etc/hosts`, DNS con validación) y
   DNS de la suite en el anfitrión (`scripts/dns_suite.py`, 10.0.2.2:10053).
 - [ ] Implementar de verdad, si hacen falta, las que tienen sustrato cercano:

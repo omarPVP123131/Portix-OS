@@ -77,7 +77,24 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - TEST 2924: 100 ciclos `fork`/`wait` (antes 10), cada uno con su código de salida, sin perder más de 2 MiB (en local: 0 KiB).
   - TEST 3148: `MADV_DONTNEED` vuelve a dejar la página a cero.
 - *Mensajes honestos:* TEST 400, 435, 484, 485, 650, 700, 850 y 900 («Ultra Comprehensive Invariance: all 650 subsystem primitives verified with 0 leaks», con 2-6 llamadas) dicen ahora qué llamadas comprueban.
-- *Nuevo total certificado: 3048* (antes 3146).
+- *`futex_waitv` era falso:* validaba los argumentos y devolvía 0 sin comparar los valores ni dormir, y leía entradas de 32 bytes (`struct futex_waitv` ocupa 24). Ahora sigue la semántica de Linux 5.16+ sobre la tabla de futex del núcleo:
+  - cada entrada exige `FUTEX2_SIZE_U32`, `__reserved` a 0 y alineación;
+  - plazo absoluto en CLOCK_MONOTONIC o CLOCK_REALTIME;
+  - -EAGAIN si una palabra ya no coincide;
+  - duerme hasta un FUTEX_WAKE y devuelve el índice despertado.
+
+  La tabla admite varias entradas por proceso, y `retirar` y el vigilante de esperas sin plazo las quitan todas. TEST 662, 665, 694 (duerme 150 ms hasta -ETIMEDOUT), 1614 y 1974 comprueban la semántica real; antes certificaban la falsa.
+- *Más pruebas que prometían más de lo que comprobaban:*
+  - 1922: xattr, relee el valor y comprueba que desaparece;
+  - 1944: los relojes son coherentes;
+  - 2677/2679: `clone`/`clone3` de Linux comprueban el código de salida del hijo y `CLONE_PARENT_SETTID`;
+  - 2864: tras `munmap`, escribir es SIGSEGV;
+  - 2934: `dup2` lee por el duplicado;
+  - 3137: 64 KiB de verdad por la tubería (antes 24 bytes);
+  - 3153: EFAULT con memoria del núcleo (antes sólo un EBADF);
+  - 3154: 4 MiB con mmap/munmap midiendo la memoria libre;
+  - 3172: `select` además de `poll`.
+- *Nuevo total certificado: 3048* (antes 3146; run 46790548407).
 
 **Limpieza de lo falso, etapa 2c: 45 syscalls que fingían éxito devuelven -ENOSYS** ([`docs/PRUEBAS_PENDIENTES_TEST_POSIX.md`](docs/PRUEBAS_PENDIENTES_TEST_POSIX.md)).
 - *Núcleo:* había 45 syscalls nativas que validaban los argumentos y devolvían 0, una constante o un fd de `/dev/null` sin hacer nada:

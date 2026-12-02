@@ -440,6 +440,12 @@ pub struct Process {
     pub alarm_ticks: u64,
     pub robust_list_head: usize,
     pub robust_list_len: usize,
+    /// [2.2.0] `personality(2)`: dominio de ejecución (PER_LINUX = 0 y sus
+    /// banderas). Se hereda en fork/clone y se conserva en execve.
+    pub personalidad: u32,
+    /// [2.2.0] `ioprio_set(2)`: (clase << 13) | nivel; 0 = sin fijar, que
+    /// `ioprio_get` informa como BE con el nivel derivado de `niceness`.
+    pub ioprio: u16,
     /// [2.2.0] Temporizadores POSIX del proceso (memoria a cero = libres).
     pub temporizadores: [TemporizadorPosix; MAX_TEMPORIZADORES],
     pub affinity_mask: u64,

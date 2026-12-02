@@ -144,12 +144,13 @@ Reglas que se aplican a todo:
   (leer el búfer de `dmesg`). Cada una sale de la lista de TEST 4914 con su
   propia prueba.
 - [ ] Quedan stubs nativos que devuelven 0 sin efecto y que el ABI Linux sí
-  usa o son inocuos: `mlock*`, `fadvise64`, `readahead`, `sync_file_range`,
-  `personality`, `set_mempolicy`, `ioprio_*`,
+  usa o son inocuos: `fadvise64`, `readahead`, `set_mempolicy`,
   `set_robust_list`, `restart_syscall`, `finit_module`… (lista en
   `/var/tmp/e2/stubs.py`, rehacer si se pierde). Revisar una a una: algunas son
   correctas como «no-op» (Linux también ignora `fadvise` sin caché).
 - [x] Temporizadores POSIX reales y por proceso (`timer_*`, TEST 4916).
+- [x] `personality`, `ioprio_*`, `sync_file_range` y `mlock*` reales (TEST 4918;
+  catorce pruebas viejas que afirmaban lo contrario que Linux, corregidas).
 - [ ] `nanosleep` interrumpido por una señal devuelve 0 y deja `rem` a cero;
   Linux devuelve -EINTR con lo que faltaba en `rem`.
 - [ ] `setitimer` ignora `it_interval` y el tipo (sólo ITIMER_REAL de un

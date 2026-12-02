@@ -7028,13 +7028,17 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 467. sys_mlock Unaligned Address Rejection (EINVAL)
+    // 467. sys_mlock: direccion sin alinear se redondea (Linux); sin mapeo, -ENOMEM
     {
-        let res = portix_rt::syscall::sys_mlock(0x3333, 4096);
-        if res == -22 {
-            println!("[TEST 467] sys_mlock with unaligned address rejected with -EINVAL (-22)");
+        let pag = portix_rt::syscall::sys_mmap(0, 8192, 3, 0x22);
+        let base = if pag > 0 { pag as usize } else { 0 };
+        let dentro = if base != 0 { portix_rt::syscall::sys_mlock(base + 0x333, 4096) } else { -1 };
+        let fuera = portix_rt::syscall::sys_mlock(0x3333, 4096);
+        if pag > 0 { let _ = portix_rt::syscall::sys_munmap(base, 8192); }
+        if dentro == 0 && fuera == -12 {
+            println!("[TEST 467] sys_mlock unaligned address rounded down (0) and unmapped range rejected with -ENOMEM (-12)");
         } else {
-            println!("[TEST 467] sys_mlock unaligned returned: {}", res);
+            println!("[TEST 467] sys_mlock unaligned failed: dentro={} fuera={}", dentro, fuera);
         }
     }
 
@@ -9655,11 +9659,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 667. mlock2 with unaligned address (-EINVAL)
+    // 667. mlock2 with unaligned address inside a mapping (Linux rounds it: 0)
     {
-        let ret = portix_rt::syscall::sys_mlock2(0x20000001, 4096, 0);
-        if ret == -22 {
-            println!("[TEST 667] mlock2 unaligned address rejected with -EINVAL (-22)");
+        let pag = portix_rt::syscall::sys_mmap(0, 8192, 3, 0x22);
+        let base = if pag > 0 { pag as usize } else { 0 };
+        let ret = if base != 0 { portix_rt::syscall::sys_mlock2(base + 1, 4096, 0) } else { -1 };
+        if pag > 0 { let _ = portix_rt::syscall::sys_munmap(base, 8192); }
+        if ret == 0 {
+            println!("[TEST 667] mlock2 unaligned address rounded down to the page and locked (0)");
         } else {
             println!("[TEST 667] mlock2 unaligned failed: ret={}", ret);
         }
@@ -9685,11 +9692,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 670. mlock2 with null address (-EINVAL)
+    // 670. mlock2 with null address (nothing mapped there: -ENOMEM)
     {
         let ret = portix_rt::syscall::sys_mlock2(0, 4096, 0);
-        if ret == -22 {
-            println!("[TEST 670] mlock2 null address rejected with -EINVAL (-22)");
+        if ret == -12 {
+            println!("[TEST 670] mlock2 null address rejected with -ENOMEM (-12)");
         } else {
             println!("[TEST 670] mlock2 null address failed: ret={}", ret);
         }
@@ -9727,14 +9734,16 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 674. ioprio_set setting class IOPRIO_CLASS_RT with prio 1
+    // 674. ioprio_set class IOPRIO_CLASS_RT needs privileges (-EPERM unless root)
     {
         let prio = (portix_rt::IOPRIO_CLASS_RT << 13) | 1;
         let ret = portix_rt::syscall::sys_ioprio_set(portix_rt::IOPRIO_WHO_PROCESS, 0, prio);
-        if ret == 0 {
-            println!("[TEST 674] ioprio_set WHO_PROCESS class RT verified");
+        let euid = portix_rt::geteuid();
+        let esperado = if euid == 0 { 0 } else { -1 };
+        if ret == esperado {
+            println!("[TEST 674] ioprio_set WHO_PROCESS class RT verified (euid={} ret={})", euid, ret);
         } else {
-            println!("[TEST 674] ioprio_set RT failed: ret={}", ret);
+            println!("[TEST 674] ioprio_set RT failed: ret={} euid={}", ret, euid);
         }
     }
 
@@ -10047,7 +10056,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let r4 = portix_rt::syscall::sys_timer_getoverrun(-1);
         let r5 = portix_rt::syscall::sys_timer_delete(-1);
         let r6 = portix_rt::syscall::sys_futex_waitv(core::ptr::null(), 0, 0, core::ptr::null(), 0);
-        let r7 = portix_rt::syscall::sys_mlock2(0, 0, 0);
+        let r7 = portix_rt::syscall::sys_mlock2(0, 4096, 0);
         let r8 = portix_rt::syscall::sys_ioprio_get(-1, -1);
         let r9 = portix_rt::syscall::sys_ioprio_set(-1, -1, -1);
         let r10 = portix_rt::syscall::sys_sched_rr_get_interval(-1, core::ptr::null_mut());
@@ -14993,14 +15002,16 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1089. sys_ioprio_get and sys_ioprio_set roundtrip
+    // 1089. sys_ioprio_set and sys_ioprio_get roundtrip (the value is stored per process)
     {
-        let iog = portix_rt::syscall::sys_ioprio_get(1, 0);
-        let ios = portix_rt::syscall::sys_ioprio_set(1, 0, 16388);
-        if iog == 16388 && ios == 0 {
+        let s1 = portix_rt::syscall::sys_ioprio_set(1, 0, (2 << 13) | 6);
+        let g1 = portix_rt::syscall::sys_ioprio_get(1, 0);
+        let s2 = portix_rt::syscall::sys_ioprio_set(1, 0, 16388);
+        let g2 = portix_rt::syscall::sys_ioprio_get(1, 0);
+        if s1 == 0 && g1 == (2 << 13) | 6 && s2 == 0 && g2 == 16388 {
             println!("[TEST 1089] sys_ioprio_get and sys_ioprio_set roundtrip verified");
         } else {
-            println!("[TEST 1089] sys_ioprio failed: iog={} ios={}", iog, ios);
+            println!("[TEST 1089] sys_ioprio failed: s1={} g1={} s2={} g2={}", s1, g1, s2, g2);
         }
     }
 
@@ -15327,14 +15338,18 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1109. sys_mlock2 alignment check & success
+    // 1109. sys_mlock2 rounds unaligned addresses and locks a real mapping
     {
-        let r_bad = portix_rt::syscall::sys_mlock2(0x4400_0001, 4096, 0);
-        let r_ok = portix_rt::syscall::sys_mlock2(0x4400_0000, 4096, 0);
-        if r_bad == -22 && r_ok == 0 {
+        let pag = portix_rt::syscall::sys_mmap(0, 8192, 3, 0x22);
+        let base = if pag > 0 { pag as usize } else { 0 };
+        let r_bad = if base != 0 { portix_rt::syscall::sys_mlock2(base + 1, 4096, 0) } else { -1 };
+        let r_ok = if base != 0 { portix_rt::syscall::sys_mlock2(base, 8192, 0) } else { -1 };
+        let r_fuera = portix_rt::syscall::sys_mlock2(0x4400_0000, 4096, 0);
+        if pag > 0 { let _ = portix_rt::syscall::sys_munmap(base, 8192); }
+        if r_bad == 0 && r_ok == 0 && r_fuera == -12 {
             println!("[TEST 1109] sys_mlock2 alignment check & success verified");
         } else {
-            println!("[TEST 1109] sys_mlock2 failed: bad={} ok={}", r_bad, r_ok);
+            println!("[TEST 1109] sys_mlock2 failed: bad={} ok={} fuera={}", r_bad, r_ok, r_fuera);
         }
     }
 
@@ -20145,11 +20160,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1430. sys_ioprio_get with negative who returns -EINVAL (-22)
+    // 1430. sys_ioprio_get with negative who returns -ESRCH (-3), like Linux
     {
         let p = portix_rt::syscall::sys_ioprio_get(1, -1);
-        if p == -22 {
-            println!("[TEST 1430] sys_ioprio_get negative who returns -EINVAL verified");
+        if p == -3 {
+            println!("[TEST 1430] sys_ioprio_get negative who returns -ESRCH verified");
         } else {
             println!("[TEST 1430] sys_ioprio_get negative who failed: p={}", p);
         }
@@ -22660,15 +22675,19 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
         }
 
-    // 1618. sys_mlock2 unaligned address returns -EINVAL verified
+    // 1618. sys_mlock2 unaligned address inside a mapping is rounded (0)
     {
-        let res = portix_rt::syscall::sys_mlock2(0x20000123, 4096, 0);
-        if res == -22 {
-            println!("[TEST 1618] sys_mlock2 unaligned address returns -EINVAL verified");
+        let pag = portix_rt::syscall::sys_mmap(0, 8192, 3, 0x22);
+        let base = if pag > 0 { pag as usize } else { 0 };
+        let res = if base != 0 { portix_rt::syscall::sys_mlock2(base + 0x123, 4096, 0) } else { -1 };
+        let fuera = portix_rt::syscall::sys_mlock2(0x123, 4096, 0);
+        if pag > 0 { let _ = portix_rt::syscall::sys_munmap(base, 8192); }
+        if res == 0 && fuera == -12 {
+            println!("[TEST 1618] sys_mlock2 unaligned address rounded and locked verified");
         } else {
-            println!("[TEST 1618] unexpected: {}", res);
+            println!("[TEST 1618] unexpected: {} fuera={}", res, fuera);
         }
-        }
+    }
 
     // 1619. sys_mlock2 invalid flags returns -EINVAL verified
     {
@@ -25936,11 +25955,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1899. sys_sync_file_range valid stdout sync verified
+    // 1899. sys_sync_file_range on stdout (not a file) returns -ESPIPE
     {
         let res = portix_rt::syscall::sys_sync_file_range(1, 0, 0, 0);
-        if res == 0 {
-            println!("[TEST 1899] sys_sync_file_range valid stdout sync verified");
+        if res == -29 {
+            println!("[TEST 1899] sys_sync_file_range stdout rejected with -ESPIPE verified");
         } else {
             println!("[TEST 1899] unexpected: {}", res);
         }
@@ -27092,11 +27111,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1978. sys_mlock2 unaligned address returns -EINVAL
+    // 1978. sys_mlock2 unaligned address outside any mapping returns -ENOMEM
     {
-        let res = portix_rt::syscall::sys_mlock2(0x2000_0001, 4096, 0);
-        if res == -22 {
-            println!("[TEST 1978] sys_mlock2 unaligned address returns -EINVAL verified");
+        let res = portix_rt::syscall::sys_mlock2(0x7f00_0000_0001, 4096, 0);
+        if res == -12 {
+            println!("[TEST 1978] sys_mlock2 unaligned unmapped address returns -ENOMEM verified");
         } else {
             println!("[TEST 1978] sys_mlock2 unaligned unexpected: {}", res);
         }
@@ -29415,13 +29434,17 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2189. sys_sync_file_range valid stdout
+    // 2189. sys_sync_file_range on a regular file writes it (0)
     {
-        let res = portix_rt::syscall::sys_sync_file_range(1, 0, 1024, 0);
-        if res == 0 {
-            println!("[TEST 2189] sys_sync_file_range valid stdout verified");
+        let fd = portix_rt::syscall::sys_open(b"/tmp/t2189.txt\0".as_ptr(), 0o102 | 0o1000);
+        let w = if fd >= 0 { portix_rt::syscall::sys_write(fd as i32, b"portix".as_ptr(), 6) } else { -1 };
+        let res = if fd >= 0 { portix_rt::syscall::sys_sync_file_range(fd as i32, 0, 1024, 7) } else { -1 };
+        if fd >= 0 { portix_rt::syscall::sys_close(fd as i32); }
+        let _ = portix_rt::syscall::sys_unlink(b"/tmp/t2189.txt\0".as_ptr());
+        if w == 6 && res == 0 {
+            println!("[TEST 2189] sys_sync_file_range regular file verified");
         } else {
-            println!("[TEST 2189] sys_sync_file_range failed: {}", res);
+            println!("[TEST 2189] sys_sync_file_range failed: fd={} w={} res={}", fd, w, res);
         }
     }
 
@@ -32014,13 +32037,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2430. ioprio_set self priority 4 returns 0
+    // 2430. ioprio_set class NONE with a level is -EINVAL; BE level 4 is 0
     {
-        let res = portix_rt::syscall::sys_ioprio_set(portix_rt::syscall::IOPRIO_WHO_PROCESS, 0, 4);
-        if res == 0 {
+        let malo = portix_rt::syscall::sys_ioprio_set(portix_rt::syscall::IOPRIO_WHO_PROCESS, 0, 4);
+        let res = portix_rt::syscall::sys_ioprio_set(portix_rt::syscall::IOPRIO_WHO_PROCESS, 0, (2 << 13) | 4);
+        if malo == -22 && res == 0 {
             println!("[TEST 2430] ioprio_set self priority 4 returns 0 verified");
         } else {
-            println!("[TEST 2430] ioprio_set failed: {}", res);
+            println!("[TEST 2430] ioprio_set failed: malo={} res={}", malo, res);
         }
     }
 
@@ -32209,23 +32233,31 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2448. mlock page-aligned returns 0
+    // 2448. mlock of a real page returns 0; of an unmapped one, -ENOMEM
     {
-        let res = portix_rt::syscall::sys_mlock(0x1000, 4096);
-        if res == 0 {
+        let pag = portix_rt::syscall::sys_mmap(0, 8192, 3, 0x22);
+        let base = if pag > 0 { pag as usize } else { 0 };
+        let res = if base != 0 { portix_rt::syscall::sys_mlock(base, 4096) } else { -1 };
+        let fuera = portix_rt::syscall::sys_mlock(0x1000, 4096);
+        if pag > 0 { let _ = portix_rt::syscall::sys_munmap(base, 8192); }
+        if res == 0 && fuera == -12 {
             println!("[TEST 2448] mlock page-aligned returns 0 verified");
         } else {
-            println!("[TEST 2448] mlock failed: {}", res);
+            println!("[TEST 2448] mlock failed: {} fuera={}", res, fuera);
         }
     }
 
-    // 2449. munlock page-aligned returns 0
+    // 2449. munlock of a real page returns 0; of an unmapped one, -ENOMEM
     {
-        let res = portix_rt::syscall::sys_munlock(0x1000, 4096);
-        if res == 0 {
+        let pag = portix_rt::syscall::sys_mmap(0, 8192, 3, 0x22);
+        let base = if pag > 0 { pag as usize } else { 0 };
+        let res = if base != 0 { portix_rt::syscall::sys_munlock(base, 4096) } else { -1 };
+        let fuera = portix_rt::syscall::sys_munlock(0x1000, 4096);
+        if pag > 0 { let _ = portix_rt::syscall::sys_munmap(base, 8192); }
+        if res == 0 && fuera == -12 {
             println!("[TEST 2449] munlock page-aligned returns 0 verified");
         } else {
-            println!("[TEST 2449] munlock failed: {}", res);
+            println!("[TEST 2449] munlock failed: {} fuera={}", res, fuera);
         }
     }
 
@@ -52186,6 +52218,72 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             println!("[TEST 4917] cerrojos de ficheros reales entre procesos: F_GETLK da pid y rango del dueno, -EAGAIN por rango, flock por descripcion abierta, F_SETLKW espera, salir y cerrar otro fd los sueltan, rangos partidos y -EDEADLK");
         } else {
             println!("[TEST 4917] cerrojos de ficheros fallidos: fd={} set={} flock={} un={} flun={} hijo1={} tras_salida={} hijo2={} hijo3={} padre_w={} hijo4={}", fd, p_set, p_flock, p_un, p_flun, e1, tras_salida, e2, e3, p_w, e4);
+        }
+    }
+
+    // 4918. personality, ioprio_*, sync_file_range y mlock* reales (limpieza 2c)
+    {
+        use portix_rt::syscall as s4918;
+        // personality: se guarda por proceso, devuelve la anterior y se hereda en fork
+        let q0 = s4918::sys_personality(0xffff_ffff);
+        let p1 = s4918::sys_personality(0x0040000); // ADDR_NO_RANDOMIZE
+        let q1 = s4918::sys_personality(0xffff_ffff);
+        // ioprio: se guarda por proceso, por pid y por grupo; RT/BE con nivel 0-7
+        let mipid = s4918::sys_getpid() as i32;
+        let io_set = s4918::sys_ioprio_set(1, 0, 3 << 13); // IDLE
+        let io_get = s4918::sys_ioprio_get(1, mipid);
+        let io_grupo = s4918::sys_ioprio_set(2, 0, (2 << 13) | 7);
+        let io_get2 = s4918::sys_ioprio_get(1, 0);
+        let io_nivel = s4918::sys_ioprio_set(1, 0, (2 << 13) | 8);
+        let io_nadie = s4918::sys_ioprio_set(1, 999_999, (2 << 13) | 1);
+        let pid = portix_rt::process::fork();
+        if pid == 0 {
+            let ok = s4918::sys_personality(0xffff_ffff) == 0x0040000
+                && s4918::sys_ioprio_get(1, 0) == (2 << 13) | 7;
+            portix_rt::process::exit(if ok { 0 } else { 1 });
+        }
+        let mut st = 0i32;
+        let w = if pid > 0 { portix_rt::process::waitpid(pid as i32, &mut st, 0) } else { -1 };
+        let hijo_ok = w == pid && portix_rt::process::wifexited(st) && portix_rt::process::wexitstatus(st) == 0;
+        let p_rest = s4918::sys_personality(0);
+        let io_rest = s4918::sys_ioprio_set(1, 0, 16388);
+        // sync_file_range: fichero real 0; tuberia -ESPIPE; fd cerrado -EBADF; flags -EINVAL
+        let fd = s4918::sys_open(b"/tmp/t4918.txt\0".as_ptr(), 0o102 | 0o1000);
+        let wr = if fd >= 0 { s4918::sys_write(fd as i32, b"cerrojo".as_ptr(), 7) } else { -1 };
+        let sf_ok = if fd >= 0 { s4918::sys_sync_file_range(fd as i32, 0, 7, 2) } else { -1 };
+        let sf_flags = if fd >= 0 { s4918::sys_sync_file_range(fd as i32, 0, 7, 8) } else { -1 };
+        if fd >= 0 { s4918::sys_close(fd as i32); }
+        let _ = s4918::sys_unlink(b"/tmp/t4918.txt\0".as_ptr());
+        let mut tub = [0i32; 2];
+        let pr = s4918::sys_pipe(tub.as_mut_ptr());
+        let sf_pipe = if pr == 0 { s4918::sys_sync_file_range(tub[0], 0, 0, 2) } else { -1 };
+        if pr == 0 { s4918::sys_close(tub[0]); s4918::sys_close(tub[1]); }
+        let sf_badf = s4918::sys_sync_file_range(250, 0, 0, 2);
+        // mlock: rango mapeado 0; con un hueco en medio -ENOMEM; len 0 es 0
+        let pag = s4918::sys_mmap(0, 3 * 4096, 3, 0x22);
+        let base = if pag > 0 { pag as usize } else { 0 };
+        let ml_ok = if base != 0 { s4918::sys_mlock(base, 3 * 4096) } else { -1 };
+        let um = if base != 0 { s4918::sys_munmap(base + 4096, 4096) } else { -1 };
+        let ml_hueco = if base != 0 { s4918::sys_mlock(base, 3 * 4096) } else { -1 };
+        let mu_hueco = if base != 0 { s4918::sys_munlock(base + 100, 2 * 4096) } else { -1 };
+        let ml2_onfault = if base != 0 { s4918::sys_mlock2(base + 2 * 4096, 4096, 1) } else { -1 };
+        let ml_cero = s4918::sys_mlock(0x10, 0);
+        let mla_solo_onfault = s4918::sys_mlockall(4);
+        let mla_ok = s4918::sys_mlockall(1 | 4);
+        let mua = s4918::sys_munlockall();
+        if base != 0 { let _ = s4918::sys_munmap(base, 4096); let _ = s4918::sys_munmap(base + 2 * 4096, 4096); }
+        let ok = q0 == 0 && p1 == 0 && q1 == 0x0040000 && p_rest == 0x0040000
+            && io_set == 0 && io_get == 3 << 13 && io_grupo == 0 && io_get2 == (2 << 13) | 7
+            && io_nivel == -22 && io_nadie == -3 && hijo_ok && io_rest == 0
+            && wr == 7 && sf_ok == 0 && sf_flags == -22 && sf_pipe == -29 && sf_badf == -9
+            && ml_ok == 0 && um == 0 && ml_hueco == -12 && mu_hueco == -12 && ml2_onfault == 0
+            && ml_cero == 0 && mla_solo_onfault == -22 && mla_ok == 0 && mua == 0;
+        if ok {
+            println!("[TEST 4918] personality, ioprio_*, sync_file_range y mlock* reales: estado por proceso, herencia en fork y huecos -ENOMEM");
+        } else {
+            println!("[TEST 4918] stubs reales failed: pers={},{},{},{} io={},{},{},{},{},{},{} hijo={} sf={},{},{},{},{} ml={},{},{},{},{},{},{},{},{}",
+                q0, p1, q1, p_rest, io_set, io_get, io_grupo, io_get2, io_nivel, io_nadie, io_rest, hijo_ok,
+                wr, sf_ok, sf_flags, sf_pipe, sf_badf, ml_ok, um, ml_hueco, mu_hueco, ml2_onfault, ml_cero, mla_solo_onfault, mla_ok, mua);
         }
     }
 

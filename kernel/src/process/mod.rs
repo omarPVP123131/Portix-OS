@@ -3580,6 +3580,8 @@ pub fn process_create_into_args_auxv(
     temporizadores::borrar_todos(proc);
     proc.robust_list_head = 0;
     proc.robust_list_len = 0;
+    proc.personalidad = 0;
+    proc.ioprio = 0;
     proc.tgid = pid;            // [T-005]
     proc.es_hilo = false;
     proc.clear_child_tid = 0;
@@ -3927,6 +3929,8 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
     temporizadores::borrar_todos(child); // [2.2.0] fork no hereda timer_create
     child.robust_list_head = 0;
     child.robust_list_len = 0;
+    child.personalidad = parent.personalidad;
+    child.ioprio = parent.ioprio;
     child.tgid = child_pid;     // [T-005] fork desde un hilo crea un proceso de un solo hilo
     child.es_hilo = false;
     child.clear_child_tid = clear_child_tid as u64;
@@ -4786,6 +4790,8 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     temporizadores::borrar_todos(child);
     child.robust_list_head = 0;
     child.robust_list_len = 0;
+    child.personalidad = parent.personalidad;
+    child.ioprio = parent.ioprio;
     child.affinity_mask = parent.affinity_mask;
     child.last_cpu = parent.last_cpu;
     child.fs_base = tls;

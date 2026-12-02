@@ -100,7 +100,7 @@ def clasificar(n, cuerpo):
             m = pat.search(ventana)
             if m:
                 # ignorar si la misma condición también exige un errno concreto (p.ej. `== -2 ||`)
-                if re.search(r"==\s*-(2|9|13|17|22|38|11|32|4|14|3|7|10|16|18|20|21|24|25|28|29|31|33|34|39|40|61|75|84|88|90|95|98|99|107|111|115)\b", ventana) and "== -1" not in m.group(0):
+                if re.search(r"==\s*-(2|9|13|17|22|38|11|12|32|4|14|3|7|10|16|18|20|21|24|25|28|29|31|33|34|39|40|61|75|84|88|90|95|98|99|107|111|115)\b", ventana) and "== -1" not in m.group(0):
                     continue
                 # -EPERM es literalmente -1: se acepta `== -1` solo si la prueba
                 # declara EPERM y el nucleo ya no devuelve -1 generico (ciclo 50).

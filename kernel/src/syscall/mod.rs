@@ -11654,30 +11654,55 @@ fn sys_madvise(addr: usize, len: usize, advice: i32) -> i64 {
     0
 }
 
-fn sys_mlock(addr: usize, len: usize) -> i64 {
-    if (addr & 0xfff) != 0 {
-        return -22; // -EINVAL
+/// [2.2.0] Rango de páginas de `mlock`/`munlock`/`mlock2`: `addr` se redondea
+/// hacia abajo y el final hacia arriba (Linux); desbordar es -EINVAL.
+fn rango_mlock(addr: usize, len: usize) -> Result<(usize, usize), i64> {
+    let ini = addr & !0xfff;
+    let fin = addr.checked_add(len).and_then(|f| f.checked_add(0xfff)).ok_or(-22i64)? & !0xfff;
+    Ok((ini, fin))
+}
+
+/// [2.2.0] Comprueba que todo el rango pertenece al proceso (-ENOMEM si no,
+/// como Linux) y, si `poblar`, materializa las reservas perezosas. Portix no
+/// tiene swap: una página presente ya no puede salir de la memoria, así que
+/// fijarla es traerla (antes devolvía 0 sin mirar si había algo mapeado).
+fn mlock_rango(addr: usize, len: usize, poblar: bool) -> i64 {
+    if len == 0 { return 0; }
+    let (ini, fin) = match rango_mlock(addr, len) { Ok(r) => r, Err(e) => return e };
+    if fin > 0x0000_8000_0000_0000 { return -12; }
+    let cr3 = match process::proceso_memoria() { Some(p) => p.cr3, None => return -12 };
+    let mut va = ini;
+    while va < fin {
+        if !paging::pagina_del_proceso(cr3, va) { return -12; } // -ENOMEM
+        va += PAGE_SIZE;
     }
-    if len == 0 {
-        return 0;
+    if poblar {
+        let mut va = ini;
+        while va < fin {
+            if paging::pte_cruda(cr3, va).map_or(false, paging::es_perezosa) {
+                let _ = paging::materializar_perezosa(cr3, va, false); // PROT_NONE: se queda reservada
+            }
+            va += PAGE_SIZE;
+        }
     }
     0
+}
+
+fn sys_mlock(addr: usize, len: usize) -> i64 {
+    mlock_rango(addr, len, true)
 }
 
 fn sys_munlock(addr: usize, len: usize) -> i64 {
-    if (addr & 0xfff) != 0 {
-        return -22; // -EINVAL
-    }
-    if len == 0 {
-        return 0;
-    }
-    0
+    mlock_rango(addr, len, false)
 }
 
 fn sys_mlockall(flags: i32) -> i64 {
-    if (flags & !(MCL_CURRENT | MCL_FUTURE | MCL_ONFAULT)) != 0 || flags == 0 {
+    // Linux: 0, bits desconocidos o MCL_ONFAULT solo son -EINVAL.
+    if flags == 0 || (flags & !(MCL_CURRENT | MCL_FUTURE | MCL_ONFAULT)) != 0 || flags == MCL_ONFAULT {
         return -22; // -EINVAL
     }
+    // Sin swap, lo presente ya está fijado; las reservas perezosas se traen al
+    // primer acceso (el comportamiento de MCL_ONFAULT).
     0
 }
 
@@ -11835,7 +11860,8 @@ fn sys_settimeofday(tv_ptr: usize, tz_ptr: usize) -> i32 {
 }
 
 fn sys_sync_file_range(fd: i32, offset: i64, nbytes: i64, flags: u32) -> i32 {
-    if offset < 0 || nbytes < 0 {
+    const SYNC_FILE_RANGE_WRITE: u32 = 2;
+    if offset < 0 || nbytes < 0 || offset.checked_add(nbytes).is_none() {
         return -22; // -EINVAL
     }
     if (flags & !7) != 0 {
@@ -11844,14 +11870,22 @@ fn sys_sync_file_range(fd: i32, offset: i64, nbytes: i64, flags: u32) -> i32 {
     if fd < 0 || fd as usize >= process::MAX_FDS {
         return -9; // -EBADF
     }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
+    let tipo = {
+        let proc = match process::current_process() { Some(p) => p, None => return -9 };
+        match process::fd_get(proc, fd as usize) { Some(e) => e.fd_type, None => return -9 }
     };
-    if process::fd_get(proc, fd as usize).is_none() {
-        return -9;
+    // [2.2.0] Sólo ficheros y discos (Linux: S_ISREG/S_ISBLK/S_ISDIR); el resto
+    // es -ESPIPE. Con SYNC_FILE_RANGE_WRITE se escribe de verdad por la ruta de
+    // fsync (antes devolvía 0 sin escribir nada); sin ella no hay nada que hacer.
+    match tipo {
+        process::FdType::FsFile(_) => {}
+        process::FdType::Device(d) if d.dev_type == process::DeviceType::Sda => {}
+        _ => return -29, // -ESPIPE
     }
-    0
+    if flags & SYNC_FILE_RANGE_WRITE == 0 {
+        return 0;
+    }
+    sys_fsync(fd) as i32
 }
 
 fn sys_vmsplice(fd: i32, iov_ptr: usize, nr_segs: usize, _flags: u32) -> i64 {
@@ -11961,11 +11995,14 @@ fn sys_kcmp(pid1: i64, pid2: i64, ktype: i32, idx1: u64, idx2: u64) -> i32 {
 }
 
 fn sys_personality(persona: u64) -> i32 {
-    if persona == 0xFFFF_FFFF {
-        0 // PER_LINUX
-    } else {
-        0 // Returns previous persona (PER_LINUX = 0)
+    // [2.2.0] Guardada por proceso: 0xffffffff consulta, cualquier otro valor la
+    // fija; siempre devuelve la anterior (antes, 0 sin guardar nada).
+    let p = match process::current_process() { Some(p) => p, None => return -3 };
+    let anterior = p.personalidad;
+    if persona as u32 != 0xFFFF_FFFF {
+        p.personalidad = persona as u32;
     }
+    anterior as i32
 }
 
 fn sys_pivot_root(new_root_ptr: usize, put_old_ptr: usize) -> i32 {
@@ -13024,28 +13061,72 @@ fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr:
 }
 
 fn sys_mlock2(start: usize, len: usize, flags: i32) -> i32 {
-    if start == 0 || (start & 0xfff) != 0 || len == 0 {
+    const MLOCK_ONFAULT: i32 = 1;
+    if (flags & !MLOCK_ONFAULT) != 0 {
         return -22; // -EINVAL
     }
-    if (flags & !1) != 0 {
-        return -22; // -EINVAL
+    mlock_rango(start, len, flags & MLOCK_ONFAULT == 0) as i32
+}
+
+/// [2.2.0] ioprio efectivo: el fijado o, sin fijar, IOPRIO_DEFAULT de Linux
+/// (clase BE, nivel 4 = 16388).
+fn ioprio_efectivo(p: &process::Process) -> i32 {
+    if p.ioprio != 0 { p.ioprio as i32 } else { (2 << 13) | 4 }
+}
+
+/// Aplica `f` a los procesos que designan (which, who) de ioprio_*; devuelve
+/// cuántos. which: 1 = proceso/hilo, 2 = grupo de procesos, 3 = usuario.
+fn ioprio_para_cada(which: i32, who: i32, mut f: impl FnMut(&mut process::Process)) -> Result<usize, i32> {
+    if !(1..=3).contains(&which) { return Err(-22); }
+    if who < 0 { return Err(-3); } // -ESRCH
+    let (yo, pgid, uid) = match process::current_process() { Some(p) => (p.pid, p.pgid, p.uid), None => return Err(-3) };
+    let objetivo = if who == 0 { match which { 1 => yo, 2 => pgid, _ => uid as u64 } } else { who as u64 };
+    let guard = process::PROCESS_TABLE.lock();
+    let mut n = 0;
+    for q in guard.processes.iter() {
+        let qp = q.as_ptr() as *mut process::Process;
+        unsafe {
+            if (*qp).state == process::ProcessState::Dead || (*qp).pid == 0 { continue; }
+            let ok = match which { 1 => (*qp).pid == objetivo, 2 => (*qp).pgid == objetivo, _ => (*qp).uid as u64 == objetivo };
+            if ok { f(&mut *qp); n += 1; }
+        }
     }
-    0
+    if n == 0 { Err(-3) } else { Ok(n) }
 }
 
 fn sys_ioprio_get(which: i32, who: i32) -> i32 {
-    if which < 1 || which > 3 || who < 0 {
-        return -22; // -EINVAL
+    // [2.2.0] Real (antes, 16388 fijo): con varios procesos, el de más prioridad
+    // (clase menor, salvo NONE; y nivel menor).
+    let mut mejor: Option<i32> = None;
+    let clave = |v: i32| { let c = v >> 13; ((if c == 0 { 2 } else { c }), v & 0x1fff) };
+    match ioprio_para_cada(which, who, |p| {
+        let v = ioprio_efectivo(p);
+        if mejor.map_or(true, |m| clave(v) < clave(m)) { mejor = Some(v); }
+    }) {
+        Ok(_) => mejor.unwrap_or(2 << 13 | 4),
+        Err(e) => e,
     }
-    // (IOPRIO_CLASS_BE << 13) | 4 = (2 << 13) | 4 = 16388
-    16388
 }
 
 fn sys_ioprio_set(which: i32, who: i32, ioprio: i32) -> i32 {
-    if which < 1 || which > 3 || who < 0 || ioprio < 0 || ioprio > 0x7fff {
-        return -22; // -EINVAL
+    // [2.2.0] Se guarda por proceso (antes devolvía 0 sin guardar nada).
+    if !(0..=0x7fff).contains(&ioprio) { return -22; }
+    let (clase, nivel) = (ioprio >> 13, ioprio & 0x1fff);
+    match clase {
+        0 => if nivel != 0 { return -22; },               // NONE: sin nivel
+        1 | 2 => if nivel >= 8 { return -22; },           // RT / BE: niveles 0-7
+        3 => {}                                           // IDLE
+        _ => return -22,
     }
-    0
+    if clase == 1 {
+        // RT exige privilegios (CAP_SYS_ADMIN / CAP_SYS_NICE): root.
+        let euid = process::current_process().map(|p| p.euid).unwrap_or(1);
+        if euid != 0 { return -1; } // -EPERM
+    }
+    match ioprio_para_cada(which, who, |p| p.ioprio = ioprio as u16) {
+        Ok(_) => 0,
+        Err(e) => e,
+    }
 }
 
 fn sys_sched_rr_get_interval(pid: i32, interval_ptr: usize) -> i32 {

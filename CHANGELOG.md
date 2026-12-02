@@ -6,7 +6,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3050 desde los cerrojos de ficheros reales; 3049 desde los temporizadores POSIX reales, run 46799263877; 3048 desde la etapa 2c de la limpieza; 3146 antes de retirar IPC System V, 3557 tras la 2a, 3661 tras la 1c, 3658 tras la 1b, 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
+**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3051 desde `personality`, `ioprio_*`, `sync_file_range` y `mlock*` reales; 3050 certificadas con los cerrojos de ficheros reales, run 46802332576; 3049 desde los temporizadores POSIX reales, run 46799263877; 3048 desde la etapa 2c de la limpieza; 3146 antes de retirar IPC System V, 3557 tras la 2a, 3661 tras la 1c, 3658 tras la 1b, 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
 
 **Plan renumerado.** La 2.2.0 pasa a ser «sin nada falso, estable y medido»: retirar por etapas lo que aparenta funciones que no existen (primero los programas y dispositivos que ve el usuario, después las comprobaciones de la suite que no comprueban nada), la línea base frente a Debian y Alpine, la estabilidad y DOOM de verdad como primera función nueva. Las dos ABI pasan a la 2.3.0, rendimiento y perfiles a la 2.4.0 y la armonía a la 2.5.0 ([`ROADMAP.md`](ROADMAP.md)).
 
@@ -110,7 +110,14 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - los cerrojos POSIX van por rango y por proceso: los propios se sustituyen, parten y fusionan; cerrar **cualquier** fd del fichero y salir los sueltan; F_SETLKW duerme (-EINTR con una señal) y detecta el interbloqueo (-EDEADLK); el modo de apertura se respeta (-EBADF);
   - `flock` va por descripción de fichero abierto (nueva en cada `open`, compartida por `dup` y `fork`) y se suelta con LOCK_UN o al cerrar el último fd que la referencia; LOCK_NB da -EWOULDBLOCK.
 
-  TEST 4917 lo comprueba con cuatro procesos hijos reales. Total: 3049 → 3050.
+  TEST 4917 lo comprueba con cuatro procesos hijos reales. Total: 3049 → 3050. *Certificado: 3050/3050/0* (run 46802332576).
+- *`personality`, `ioprio_get`/`ioprio_set`, `sync_file_range` y `mlock*` reales.* Validaban y devolvían 0 (o 16388) sin hacer nada. Ahora, como Linux:
+  - `personality` se guarda por proceso, devuelve la anterior (0xffffffff sólo consulta) y se hereda en `fork`;
+  - `ioprio_*` se guarda por proceso (por pid, grupo o usuario); clase NONE con nivel, BE/RT con nivel ≥ 8 o clases desconocidas dan -EINVAL; RT sin ser root, -EPERM; nadie que encaje, -ESRCH. Sin fijar, `IOPRIO_DEFAULT` (BE, 4);
+  - `sync_file_range` con SYNC_FILE_RANGE_WRITE escribe por la ruta de `fsync`; sobre algo que no es fichero ni disco da -ESPIPE;
+  - `mlock`, `munlock` y `mlock2` redondean la dirección y dan -ENOMEM si alguna página del rango no está mapeada; `mlock` trae las reservas perezosas (sin swap, una página presente ya está fijada). `mlockall(MCL_ONFAULT)` sola es -EINVAL.
+
+  Catorce pruebas viejas afirmaban lo contrario que Linux y se corrigen: 467, 667, 1618, 1978 y 1109 (una dirección sin alinear no es -EINVAL), 670, 2448 y 2449 (direcciones sin mapear: -ENOMEM, no 0), 1899 y 2189 (`sync_file_range` sobre la consola: -ESPIPE; la 2189 usa ahora un fichero), 674 (RT sin root: -EPERM), 1430 (`who` negativo: -ESRCH), 2430 (NONE con nivel 4: -EINVAL) y 1089, que leía el valor que otra prueba anterior había fijado y ahora fija y lee. En la 699, `mlock2(0, 0)` es 0 en Linux; pasa a `mlock2(0, 4096)`. TEST 4918 comprueba el estado por proceso, la herencia en `fork` y los huecos. Total: 3050 → 3051.
 - *Las señales bloqueadas ya no interrumpen esperas.* `nanosleep` (en el bucle de espera sin otra tarea), las escrituras en tuberías llenas, la lectura de `eventfd`/`inotify` y el `accept` de los sockets Unix cortaban la espera con cualquier señal pendiente, incluida una bloqueada o ignorada; ahora usan `senal_interrumpe()`, que sólo cuenta las que de verdad interrumpen (POSIX).
 - *Nuevo total certificado: 3048* (antes 3146; run 46790548407).
 

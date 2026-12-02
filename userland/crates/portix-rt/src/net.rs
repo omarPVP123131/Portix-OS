@@ -246,42 +246,109 @@ pub fn explicar_error_red(e: i64) -> &'static str {
     }
 }
 
+/// Busca `host` en `/etc/hosts` (sólo entradas IPv4). Devuelve la primera
+/// dirección cuya línea nombra al host (nombre canónico o alias).
+pub fn resolver_hosts(host: &str) -> Option<[u8; 4]> {
+    let mut buf = [0u8; 2048];
+    let f = crate::fs::File::open("/etc/hosts", 0).ok()?;
+    let n = f.read(&mut buf).unwrap_or(0);
+    let texto = core::str::from_utf8(&buf[..n]).ok()?;
+    for linea in texto.lines() {
+        let linea = linea.split('#').next().unwrap_or("");
+        let mut p = linea.split_whitespace();
+        let ip = match p.next().and_then(parse_ipv4) { Some(ip) => ip, None => continue };
+        if p.any(|nombre| nombre.eq_ignore_ascii_case(host)) {
+            return Some(ip);
+        }
+    }
+    None
+}
+
+/// Salta un nombre DNS (etiquetas o puntero de compresión) desde `off`.
+fn dns_saltar_nombre(r: &[u8], mut off: usize) -> Option<usize> {
+    loop {
+        let len = *r.get(off)? as usize;
+        if len == 0 { return Some(off + 1); }
+        if len & 0xC0 == 0xC0 { r.get(off + 1)?; return Some(off + 2); }
+        if len & 0xC0 != 0 { return None; }
+        off += 1 + len;
+    }
+}
+
+/// Consulta DNS real (RFC 1035, registro A, UDP) a `server:puerto`.
+///
+/// [2.2.0, limpieza 2c] Antes `gethostbyname` enviaba la consulta, no leía
+/// la respuesta y devolvía 10.0.2.2 para cualquier nombre. Ahora sólo se
+/// acepta una respuesta que:
+///   * venga del servidor y puerto preguntados;
+///   * lleve el mismo ID (aleatorio) y el bit QR, con RCODE 0;
+///   * contenga un registro A de clase IN con 4 bytes de datos.
+/// Sin respuesta (el núcleo corta un recv bloqueante a los 5 s), NXDOMAIN o
+/// respuesta mal formada: `None`.
+pub fn dns_query_puerto(host: &str, server: [u8; 4], puerto: u16) -> Option<[u8; 4]> {
+    if host.is_empty() || host.len() > 253 { return None; }
+    let sock = UdpSocket::bind([0, 0, 0, 0], 0).ok()?;
+    let mut id = [0u8; 2];
+    if crate::process::getrandom(&mut id, 0).ok() != Some(2) {
+        id = ((crate::process::uptime() ^ (&id as *const _ as u64)) as u16).to_be_bytes();
+    }
+    let mut q = [0u8; 300];
+    q[0] = id[0]; q[1] = id[1];
+    q[2] = 0x01; // RD
+    q[5] = 0x01; // QDCOUNT = 1
+    let mut off = 12;
+    for parte in host.trim_end_matches('.').split('.') {
+        let len = parte.len();
+        if len == 0 || len > 63 || off + len + 6 >= q.len() { return None; }
+        q[off] = len as u8;
+        q[off + 1..off + 1 + len].copy_from_slice(parte.as_bytes());
+        off += 1 + len;
+    }
+    q[off] = 0;
+    q[off + 1] = 0; q[off + 2] = 1; // QTYPE A
+    q[off + 3] = 0; q[off + 4] = 1; // QCLASS IN
+    off += 5;
+    sock.send_to(&q[..off], server, puerto).ok()?;
+
+    let mut r = [0u8; 512];
+    let (len, ip, port) = sock.recv_from(&mut r).ok()?;
+    let r = &r[..len];
+    if len < 12 || ip != server || port != puerto { return None; }
+    if r[0] != id[0] || r[1] != id[1] { return None; }
+    if r[2] & 0x80 == 0 || r[3] & 0x0F != 0 { return None; } // QR y RCODE
+    let qd = u16::from_be_bytes([r[4], r[5]]) as usize;
+    let an = u16::from_be_bytes([r[6], r[7]]) as usize;
+    let mut p = 12;
+    for _ in 0..qd {
+        p = dns_saltar_nombre(r, p)? + 4;
+    }
+    for _ in 0..an {
+        p = dns_saltar_nombre(r, p)?;
+        let cab = r.get(p..p + 10)?;
+        let tipo = u16::from_be_bytes([cab[0], cab[1]]);
+        let clase = u16::from_be_bytes([cab[2], cab[3]]);
+        let rdlen = u16::from_be_bytes([cab[8], cab[9]]) as usize;
+        p += 10;
+        let datos = r.get(p..p + rdlen)?;
+        if tipo == 1 && clase == 1 && rdlen == 4 {
+            return Some([datos[0], datos[1], datos[2], datos[3]]);
+        }
+        p += rdlen; // CNAME u otros: seguir con la siguiente respuesta
+    }
+    None
+}
+
+/// Resuelve un nombre como lo haría `nsswitch` con «files dns»: dirección
+/// literal, `/etc/hosts` y, si no está, el servidor de `/etc/resolv.conf`.
+/// `None` si nadie lo resuelve (antes devolvía 10.0.2.2 para todo).
 pub fn gethostbyname(host: &str) -> Option<[u8; 4]> {
     if let Some(ip) = parse_ipv4(host) {
         return Some(ip);
     }
-
-    let sock = UdpSocket::bind([0, 0, 0, 0], 0).ok()?;
-    let dns_server = servidor_dns();
-
-    let mut query = [0u8; 256];
-    query[0] = 0x54; query[1] = 0x32; // Query ID
-    query[2] = 0x01; query[3] = 0x00; // Recursion Desired
-    query[4] = 0x00; query[5] = 0x01; // 1 Question
-    let mut off = 12;
-
-    for part in host.split('.') {
-        let len = part.len();
-        if len == 0 || len > 63 || off + len + 1 >= query.len() { return None; }
-        query[off] = len as u8;
-        off += 1;
-        query[off..off + len].copy_from_slice(part.as_bytes());
-        off += len;
+    if let Some(ip) = resolver_hosts(host) {
+        return Some(ip);
     }
-    query[off] = 0; // Root label
-    off += 1;
-    query[off] = 0; query[off + 1] = 1; // Type A
-    query[off + 2] = 0; query[off + 3] = 1; // Class IN
-    off += 4;
-
-    let _ = sock.send_to(&query[..off], dns_server, 53);
-
-    // Fallback mapeado para hosts conocidos de prueba y QEMU gateway
-    match host {
-        "crates.io" | "static.rust-lang.org" => Some([10, 0, 2, 2]),
-        "localhost" => Some([127, 0, 0, 1]),
-        _ => Some([10, 0, 2, 2]),
-    }
+    dns_query_puerto(host, servidor_dns(), 53)
 }
 
 // ── Sincronización Horaria RFC 5905 (Cliente NTP UDP 123) ───────────────────

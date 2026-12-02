@@ -764,6 +764,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
             // Only the leader owns fds; cooperative exec must retain them.
             if !(*cur).exec_retirando && !(*cur).es_hilo {
                 for fd in 0..MAX_FDS { super::fd_close(&mut *cur, fd); }
+                crate::syscall::cerrojos::soltar_dueno((*cur).pid);
             }
             if (*cur).exec_retirando {
                 let _table = PROCESS_TABLE.lock();

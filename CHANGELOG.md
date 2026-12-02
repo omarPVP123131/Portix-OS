@@ -6,7 +6,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3049 desde los temporizadores POSIX reales, run 46799263877; 3048 desde la etapa 2c de la limpieza; 3146 antes de retirar IPC System V, 3557 tras la 2a, 3661 tras la 1c, 3658 tras la 1b, 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
+**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3050 desde los cerrojos de ficheros reales; 3049 desde los temporizadores POSIX reales, run 46799263877; 3048 desde la etapa 2c de la limpieza; 3146 antes de retirar IPC System V, 3557 tras la 2a, 3661 tras la 1c, 3658 tras la 1b, 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
 
 **Plan renumerado.** La 2.2.0 pasa a ser «sin nada falso, estable y medido»: retirar por etapas lo que aparenta funciones que no existen (primero los programas y dispositivos que ve el usuario, después las comprobaciones de la suite que no comprueban nada), la línea base frente a Debian y Alpine, la estabilidad y DOOM de verdad como primera función nueva. Las dos ABI pasan a la 2.3.0, rendimiento y perfiles a la 2.4.0 y la armonía a la 2.5.0 ([`ROADMAP.md`](ROADMAP.md)).
 
@@ -105,6 +105,12 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - `timer_gettime` devuelve lo que falta; `fork` no los hereda y `execve` los borra (también el del líder viejo en un `execve` desde un hilo).
 
   *Nuevo total certificado: 3049/3049/0* (run 46799263877). TEST 4916 comprueba el disparo real (señal RT bloqueada, periodo de 20 ms, rebase ≥ 2, SIGEV_NONE). Las pruebas 1107, 1406 y 1582 exigían que `gettime` devolviera lo guardado; ahora, lo que falta. Las 1405, 1580, 1581, 1582 y 1583 dejaban temporizadores armados con SIGALRM: con disparos reales mataban a `test_posix` a mitad de la suite (como pasaría en Linux), así que ahora los borran.
+- *Cerrojos de ficheros reales (`fcntl` F_GETLK/F_SETLK/F_SETLKW y `flock`).* Eran una maqueta: la clave era el **número de fd** (dos procesos con el fd 3 sobre ficheros distintos chocaban y dos fds del mismo fichero no se veían), sin rangos; F_SETLKW no esperaba, nada se soltaba al cerrar ni al salir, y `flock` validaba y devolvía 0 sin bloquear. Ahora (`kernel/src/syscall/cerrojos.rs`), como Linux:
+  - la clave es el fichero (dispositivo, inodo);
+  - los cerrojos POSIX van por rango y por proceso: los propios se sustituyen, parten y fusionan; cerrar **cualquier** fd del fichero y salir los sueltan; F_SETLKW duerme (-EINTR con una señal) y detecta el interbloqueo (-EDEADLK); el modo de apertura se respeta (-EBADF);
+  - `flock` va por descripción de fichero abierto (nueva en cada `open`, compartida por `dup` y `fork`) y se suelta con LOCK_UN o al cerrar el último fd que la referencia; LOCK_NB da -EWOULDBLOCK.
+
+  TEST 4917 lo comprueba con cuatro procesos hijos reales. Total: 3049 → 3050.
 - *Las señales bloqueadas ya no interrumpen esperas.* `nanosleep` (en el bucle de espera sin otra tarea), las escrituras en tuberías llenas, la lectura de `eventfd`/`inotify` y el `accept` de los sockets Unix cortaban la espera con cualquier señal pendiente, incluida una bloqueada o ignorada; ahora usan `senal_interrumpe()`, que sólo cuenta las que de verdad interrumpen (POSIX).
 - *Nuevo total certificado: 3048* (antes 3146; run 46790548407).
 

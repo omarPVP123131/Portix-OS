@@ -146,7 +146,7 @@ Reglas que se aplican a todo:
 - [ ] Quedan stubs nativos que devuelven 0 sin efecto y que el ABI Linux sí
   usa o son inocuos: `mlock*`, `fadvise64`, `readahead`, `sync_file_range`,
   `personality`, `set_mempolicy`, `ioprio_*`,
-  `set_robust_list`, `flock`, `restart_syscall`, `finit_module`… (lista en
+  `set_robust_list`, `restart_syscall`, `finit_module`… (lista en
   `/var/tmp/e2/stubs.py`, rehacer si se pierde). Revisar una a una: algunas son
   correctas como «no-op» (Linux también ignora `fadvise` sin caché).
 - [x] Temporizadores POSIX reales y por proceso (`timer_*`, TEST 4916).
@@ -154,7 +154,8 @@ Reglas que se aplican a todo:
   Linux devuelve -EINTR con lo que faltaba en `rem`.
 - [ ] `setitimer` ignora `it_interval` y el tipo (sólo ITIMER_REAL de un
   disparo, sobre `alarm_ticks`); podría reutilizar los temporizadores POSIX.
-- [ ] **Cerrojos de ficheros falsos (siguiente):** `FILE_LOCKS` (32 entradas,
+- [x] **Cerrojos de ficheros reales (TEST 4917).** Quedan fuera los cerrojos OFD
+  (`F_OFD_SETLK`, 36-38), que hoy dan -EINVAL. Antes: `FILE_LOCKS` (32 entradas,
   `syscall/mod.rs`) usa como clave el NÚMERO de fd, no el fichero: dos procesos
   con el fd 3 sobre ficheros distintos chocan y dos fds del mismo fichero no se
   ven. `fcntl` F_SETLK/F_GETLK ignora `l_start`/`l_len`, F_SETLKW no espera, y

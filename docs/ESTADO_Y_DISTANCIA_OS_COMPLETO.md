@@ -20,7 +20,7 @@ bis («Lo que todavía es falso»), no en las cifras.
   proceso (2.1.1), disco IDE por DMA (2.1.1).
 - Suite de certificación: 3860/3860/0 en la v2.1.1; en `master` (camino de la
   2.2.0) **3048/3048/0** tras la etapa 2c (45 syscalls falsas e IPC System V →
-  -ENOSYS; run 46793128827); **3049/3049/0** con los temporizadores POSIX reales (TEST 4916, run 46799263877); 3557/3557/0 tras la 2a (run 46774074932; 3661 tras la 1c). En la CI con KVM, en seis trozos paralelos (~12 min por run).
+  -ENOSYS; run 46793128827); **3049/3049/0** con los temporizadores POSIX reales (TEST 4916, run 46799263877); 3050 con los cerrojos de ficheros reales (TEST 4917); 3557/3557/0 tras la 2a (run 46774074932; 3661 tras la 1c). En la CI con KVM, en seis trozos paralelos (~12 min por run).
 - **Defectos abiertos conocidos** (todos con repro): `posix_spawn: Bad address`
   intermitente, timeout ATA intermitente con TCG en local (`[MODO DEGRADADO]`;
   no se ha visto con KVM), `set_window_geometry`/`wl_shm_pool.resize` sin
@@ -141,7 +141,7 @@ fueron las 48 pruebas de `test_posix` que los usaban (10 contaban), el paquete
 Se quedan `aplay` (escribe PCM real en `/dev/dsp`), `portix-wl` (compositor
 Wayland real de la sonda gráfica) y `wp-demo`.
 
-Quitar esto **cambia el total certificado** (3860 → 3816 → 3658 → 3661 → 3557 → 3146, certificados en la CI → 3048 tras IPC System V → 3049 con TEST 4916): cada comprobación falsa
+Quitar esto **cambia el total certificado** (3860 → 3816 → 3658 → 3661 → 3557 → 3146, certificados en la CI → 3048 tras IPC System V → 3049 con TEST 4916 → 3050 con TEST 4917): cada comprobación falsa
 que se retira baja el número, y el número nuevo pasa a ser el que exige la
 release.
 

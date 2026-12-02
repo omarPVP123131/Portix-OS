@@ -3957,6 +3957,7 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
     for fd_opt in &child.fds {
         if let Some(fd) = fd_opt {
             match fd.fd_type {
+                FdType::FsFile(info) => crate::syscall::cerrojos::retener_ofd(info.ofd),
                 FdType::PipeRead(id) => {
                     let mut ptab = PIPE_TABLE.lock();
                     if let Some(p) = ptab.pipes.get_mut(id as usize) { p.readers += 1; }
@@ -4515,6 +4516,7 @@ pub fn process_exit(pid: u64, code: i32) {
 
 pub fn fd_clone_entry(entry: &FdEntry) -> FdEntry {
     match entry.fd_type {
+        FdType::FsFile(info) => crate::syscall::cerrojos::retener_ofd(info.ofd),
         FdType::PipeRead(id) => {
             let mut ptab = PIPE_TABLE.lock();
             if let Some(p) = ptab.pipes.get_mut(id as usize) {
@@ -5273,6 +5275,9 @@ pub fn fd_fijar_no_bloqueante(entry: &mut FdEntry, activar: bool) {
 pub fn fd_close(proc: &mut Process, fd: usize) {
     if fd < MAX_FDS {
         if let Some(entry) = tabla_fds(proc)[fd].take() {
+            // [2.2.0] cerrar cualquier fd de un fichero suelta los cerrojos POSIX del proceso.
+            let tgid = if proc.es_hilo { proc.tgid } else { proc.pid };
+            crate::syscall::cerrojos::al_cerrar(tgid, fd, &entry);
             fd_entry_release(entry);
         }
     }
@@ -5283,6 +5288,7 @@ pub fn fd_close(proc: &mut Process, fd: usize) {
 /// receptor no recoge).
 pub fn fd_entry_release(entry: FdEntry) {
     match entry.fd_type {
+        FdType::FsFile(info) => crate::syscall::cerrojos::soltar_ofd(info.ofd),
         FdType::PipeRead(id) => pipe_close_reader(id),
         FdType::PipeWrite(id) => pipe_close_writer(id),
         FdType::Socket(sock_id) => crate::net::socket::socket_close(sock_id),
@@ -5319,6 +5325,26 @@ pub fn fd_entry_release(entry: FdEntry) {
         }
         _ => {}
     }
+}
+
+/// [2.2.0] Descriptores (de todos los procesos) que comparten la descripción
+/// abierta `ofd`: referencias iniciales de un `flock`. Los hilos usan la tabla
+/// del líder, así que sólo se recorren líderes.
+pub fn contar_ofd(ofd: u32) -> u32 {
+    let guard = PROCESS_TABLE.lock();
+    let mut n = 0u32;
+    for p in guard.processes.iter() {
+        unsafe {
+            let q = p.as_ptr();
+            if (*q).state == ProcessState::Dead || (*q).es_hilo { continue; }
+            for e in (*q).fds.iter().flatten() {
+                if let FdType::FsFile(ref i) = e.fd_type {
+                    if i.ofd == ofd { n += 1; }
+                }
+            }
+        }
+    }
+    n
 }
 
 pub fn pid_to_slot(pid: u64) -> Option<usize> {

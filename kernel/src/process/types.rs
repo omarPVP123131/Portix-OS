@@ -40,6 +40,9 @@ pub struct FsFileInfo {
     pub size: u64,   // [T-001] 64 bits: ficheros > 4 GiB (triple indirecto)
     pub pos: u64,
     pub flags: u32,
+    /// [2.2.0] Descripción de fichero abierto (cada `open` una nueva; `dup` y
+    /// `fork` la comparten): dueño de los `flock` (`syscall::cerrojos`).
+    pub ofd: u32,
 }
 
 #[derive(Copy, Clone, PartialEq)]

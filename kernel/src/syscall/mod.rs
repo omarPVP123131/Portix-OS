@@ -42,6 +42,7 @@ fn verify_user_string(ptr: usize, max_len: usize) -> bool {
 pub mod numbers;
 pub mod types;
 pub mod futex;
+pub mod cerrojos;
 
 pub use numbers::*;
 pub use types::*;
@@ -1212,6 +1213,7 @@ fn sys_exit(status: usize) -> ! {
             }
             process::fd_close(proc, i);
         }
+        cerrojos::soltar_dueno(if proc.es_hilo { proc.tgid } else { proc.pid });
         if serial::trace_enabled() {
             serial::write_str("[EXIT-FD] bucle de cierre completado pid=");
             serial::write_usize(pid_dbg as usize);
@@ -2751,6 +2753,7 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
         let mut rpath = [0u8; 256];
         rpath[..actual_len].copy_from_slice(&path_buf[..actual_len]);
         let info = process::FsFileInfo {
+            ofd: cerrojos::nueva_ofd(),
             path: rpath,
             path_len: actual_len,
             size: 0,
@@ -2804,6 +2807,7 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
     let mut rpath = [0u8; 256];
     rpath[..actual_len].copy_from_slice(&path_buf[..actual_len]);
     let info = process::FsFileInfo {
+        ofd: cerrojos::nueva_ofd(),
         path: rpath,
         path_len: actual_len,
         size,
@@ -3250,8 +3254,6 @@ pub struct Flock {
     pub l_pid: i32,
 }
 
-pub static FILE_LOCKS: crate::arch::Spinlock<[Option<(i32, i16, i64, i64, i32)>; 32]> = crate::arch::Spinlock::new([None; 32]);
-
 fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
     if fd < 0 || fd as usize >= process::MAX_FDS { return -9; }
     let proc = match process::current_process() {
@@ -3348,78 +3350,8 @@ fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
                 None => -9,
             }
         }
-        5 => { // F_GETLK: Query advisory file lock
-            if arg == 0 || !verify_user_buffer(arg, core::mem::size_of::<Flock>()) {
-                return -14;
-            }
-            let mut fl = Flock::default();
-            let fl_bytes = unsafe {
-                core::slice::from_raw_parts_mut(&mut fl as *mut Flock as *mut u8, core::mem::size_of::<Flock>())
-            };
-            if paging::copy_from_user(fl_bytes, arg, core::mem::size_of::<Flock>()).is_err() {
-                return -14;
-            }
-            let locks = FILE_LOCKS.lock();
-            let mut conflict = false;
-            for lock in locks.iter().flatten() {
-                if lock.0 == fd && lock.4 != proc.pid as i32 {
-                    if fl.l_type == 1 || lock.1 == 1 {
-                        fl.l_type = lock.1;
-                        fl.l_pid = lock.4;
-                        conflict = true;
-                        break;
-                    }
-                }
-            }
-            if !conflict {
-                fl.l_type = 2; // F_UNLCK
-            }
-            let out_bytes = unsafe {
-                core::slice::from_raw_parts(&fl as *const Flock as *const u8, core::mem::size_of::<Flock>())
-            };
-            let _ = paging::copy_to_user(arg, out_bytes);
-            0
-        }
-        6 | 7 => { // F_SETLK, F_SETLKW: Set or clear advisory file lock
-            if arg == 0 || !verify_user_buffer(arg, core::mem::size_of::<Flock>()) {
-                return -14;
-            }
-            let mut fl = Flock::default();
-            let fl_bytes = unsafe {
-                core::slice::from_raw_parts_mut(&mut fl as *mut Flock as *mut u8, core::mem::size_of::<Flock>())
-            };
-            if paging::copy_from_user(fl_bytes, arg, core::mem::size_of::<Flock>()).is_err() {
-                return -14;
-            }
-            if fl.l_type < 0 || fl.l_type > 2 {
-                return -22;
-            }
-            let mut locks = FILE_LOCKS.lock();
-            if fl.l_type == 2 { // F_UNLCK
-                for lock in locks.iter_mut() {
-                    if let Some(l) = lock {
-                        if l.0 == fd && l.4 == proc.pid as i32 {
-                            *lock = None;
-                        }
-                    }
-                }
-                return 0;
-            }
-            for lock in locks.iter().flatten() {
-                if lock.0 == fd && lock.4 != proc.pid as i32 {
-                    if fl.l_type == 1 || lock.1 == 1 {
-                        return -11; // -EAGAIN
-                    }
-                }
-            }
-            for lock in locks.iter_mut() {
-                if lock.is_none() {
-                    *lock = Some((fd, fl.l_type, fl.l_start, fl.l_len, proc.pid as i32));
-                    break;
-                }
-            }
-            0
-        }
+        // [2.2.0] Cerrojos reales por fichero y rango (syscall::cerrojos).
+        5 | 6 | 7 => cerrojos::fcntl_cerrojo(fd, cmd, arg),
         _ => -22, // EINVAL
     }
 }
@@ -9045,6 +8977,7 @@ fn sys_memfd_create(name_ptr: usize, flags: u32) -> i64 {
     }
 
     let mut info = process::FsFileInfo {
+        ofd: cerrojos::nueva_ofd(),
         path: [0; 256],
         path_len: p_idx,
         size: 0,
@@ -11800,6 +11733,7 @@ fn sys_memfd_secret(flags: u32) -> i64 {
     });
 
     let info = process::FsFileInfo {
+        ofd: cerrojos::nueva_ofd(),
         path: name,
         path_len: actual_len,
         size: 0,
@@ -14845,21 +14779,9 @@ fn sys_arch_prctl(code: i32, addr: usize) -> i32 {
 }
 
 fn sys_flock(fd: i32, operation: i32) -> i32 {
-    if fd < 0 || fd as usize >= process::MAX_FDS {
-        return -9; // -EBADF
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(proc, fd as usize).is_none() {
-        return -9; // -EBADF
-    }
-    let op = operation & !4; // Strip LOCK_NB
-    if (op & !0x0b) != 0 || (op & 0x0b) == 0 {
-        return -22; // -EINVAL
-    }
-    0
+    // [2.2.0] Real: por descripción abierta, LOCK_NB -> -EWOULDBLOCK (syscall::cerrojos).
+    if fd < 0 || fd as usize >= process::MAX_FDS { return -9; }
+    cerrojos::flock(fd, operation)
 }
 
 fn sys_lchown(path_ptr: usize, _owner: u32, _group: u32) -> i32 {

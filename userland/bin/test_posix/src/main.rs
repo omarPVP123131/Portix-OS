@@ -52096,6 +52096,99 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // 4917. Cerrojos de ficheros reales entre procesos (fcntl POSIX por rango y proceso, flock por
+    // descripcion abierta). [2.2.0, limpieza 2c] Antes la clave era el NUMERO de fd, sin rangos,
+    // F_SETLKW no esperaba, nada se soltaba al cerrar ni al salir y flock devolvia 0 sin bloquear.
+    {
+        use portix_rt::fs::{Flock, F_SETLK, F_SETLKW, F_RDLCK, F_WRLCK, F_UNLCK};
+        use portix_rt::syscall as sc;
+        fn ms() -> i64 { let mut t = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 }; portix_rt::syscall::sys_clock_gettime(1, &mut t); t.tv_sec * 1000 + t.tv_nsec / 1_000_000 }
+        fn fl(t: i16, ini: i64, len: i64) -> Flock { Flock { l_type: t, l_whence: 0, l_start: ini, l_len: len, l_pid: 0 } }
+        fn setlk(fd: i32, cmd: i32, t: i16, ini: i64, len: i64) -> i64 { let mut f = fl(t, ini, len); portix_rt::syscall::sys_fcntl(fd, cmd, &mut f as *mut Flock as usize) }
+        fn getlk(fd: i32, t: i16, ini: i64, len: i64) -> Flock { let mut f = fl(t, ini, len); if portix_rt::syscall::sys_fcntl(fd, 5, &mut f as *mut Flock as usize) != 0 { f.l_type = -1; } f }
+        fn dormir(m: i64) { let ts = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: m * 1_000_000 }; let _ = portix_rt::syscall::sys_nanosleep(&ts, core::ptr::null_mut()); }
+        fn esperar(h: i64) -> i32 { let mut st = -1; if h > 0 { portix_rt::waitpid(h as i32, &mut st, 0); } if portix_rt::wifexited(st) { portix_rt::wexitstatus(st) } else { 200 + (st & 0x7f) } }
+        let ruta = b"/tmp/cerrojo_4917\0";
+        let fd = sc::sys_open(ruta.as_ptr(), portix_rt::fs::O_RDWR | portix_rt::fs::O_CREAT) as i32;
+        let datos = [b'x'; 100];
+        if fd >= 0 { sc::sys_write(fd, datos.as_ptr(), 100); }
+        let yo = sc::sys_getpid() as i32;
+        let mut tubo = [-1i32; 2];
+        let _ = sc::sys_pipe(tubo.as_mut_ptr());
+        let mut b = [0u8; 1];
+        // Fase 1: el padre retiene [0,50) en escritura y un flock exclusivo.
+        let p_set = setlk(fd, F_SETLK, F_WRLCK, 0, 50);
+        let p_flock = sc::sys_flock(fd, 2);
+        let h1 = portix_rt::fork();
+        if h1 == 0 {
+            let mut mal = 0i32;
+            let g = getlk(fd, F_WRLCK, 0, 10);
+            if !(g.l_type == F_WRLCK && g.l_pid == yo && g.l_start == 0 && g.l_len == 50) { mal |= 1; }
+            if setlk(fd, F_SETLK, F_RDLCK, 10, 10) != -11 { mal |= 2; }
+            if setlk(fd, F_SETLK, F_WRLCK, 60, 10) != 0 { mal |= 4; }
+            let fd2 = sc::sys_open(ruta.as_ptr(), portix_rt::fs::O_RDWR) as i32;
+            if sc::sys_flock(fd2, 1 | 4) != -11 { mal |= 8; }
+            let _ = sc::sys_close(fd); // copia heredada: el flock del padre sigue (misma descripcion)
+            if sc::sys_flock(fd2, 1 | 4) != -11 { mal |= 16; }
+            let t0 = ms();
+            sc::sys_write(tubo[1], b"w".as_ptr(), 1);
+            let r = setlk(fd2, F_SETLKW, F_WRLCK, 0, 10);
+            if !(r == 0 && ms() - t0 >= 80) { mal |= 32; }
+            if sc::sys_flock(fd2, 2 | 4) != 0 { mal |= 64; }
+            let _ = setlk(fd2, F_SETLK, F_WRLCK, 60, 10);
+            portix_rt::exit(mal); // sin cerrar nada: la salida debe soltarlo todo
+        }
+        let _ = sc::sys_read(tubo[0], b.as_mut_ptr(), 1);
+        dormir(150);
+        let p_flun = sc::sys_flock(fd, 8);
+        let p_un = setlk(fd, F_SETLK, F_UNLCK, 0, 50);
+        let e1 = esperar(h1);
+        // Fase 2: la salida del hijo solto sus cerrojos POSIX y su flock.
+        let tras_salida = getlk(fd, F_WRLCK, 0, 0).l_type == F_UNLCK && sc::sys_flock(fd, 2 | 4) == 0;
+        let _ = sc::sys_flock(fd, 8);
+        // Fase 3: RD [0,100) y luego WR [40,60) dejan RD [0,40), WR [40,60) y RD [60,100).
+        let _ = setlk(fd, F_SETLK, F_RDLCK, 0, 100);
+        let _ = setlk(fd, F_SETLK, F_WRLCK, 40, 20);
+        let h2 = portix_rt::fork();
+        if h2 == 0 {
+            let mut mal = 0;
+            if getlk(fd, F_RDLCK, 0, 10).l_type != F_UNLCK { mal |= 1; }
+            let a = getlk(fd, F_WRLCK, 0, 10); if !(a.l_type == F_RDLCK && a.l_start == 0 && a.l_len == 40) { mal |= 2; }
+            let m = getlk(fd, F_WRLCK, 45, 1); if !(m.l_type == F_WRLCK && m.l_start == 40 && m.l_len == 20) { mal |= 4; }
+            let z = getlk(fd, F_WRLCK, 70, 1); if !(z.l_type == F_RDLCK && z.l_start == 60 && z.l_len == 40) { mal |= 8; }
+            portix_rt::exit(mal);
+        }
+        let e2 = esperar(h2);
+        // Fase 4: cerrar OTRO fd del mismo fichero suelta todos los cerrojos POSIX del proceso.
+        let fd3 = sc::sys_open(ruta.as_ptr(), portix_rt::fs::O_RDWR) as i32;
+        let _ = sc::sys_close(fd3);
+        let h3 = portix_rt::fork();
+        if h3 == 0 { portix_rt::exit(if getlk(fd, F_WRLCK, 0, 0).l_type == F_UNLCK { 0 } else { 1 }); }
+        let e3 = esperar(h3);
+        // Fase 5: el padre retiene [0,10) y espera [20,30) del hijo; el hijo pide [0,10): -EDEADLK.
+        let _ = setlk(fd, F_SETLK, F_WRLCK, 0, 10);
+        let h4 = portix_rt::fork();
+        if h4 == 0 {
+            if setlk(fd, F_SETLK, F_WRLCK, 20, 10) != 0 { portix_rt::exit(1); }
+            sc::sys_write(tubo[1], b"r".as_ptr(), 1);
+            dormir(150); // el padre ya duerme esperando [20,30)
+            sc::sys_alarm(3); // red de seguridad: sin deteccion, SIGALRM mata al hijo y el padre sigue
+            let r = setlk(fd, F_SETLKW, F_WRLCK, 0, 10);
+            portix_rt::exit(if r == -35 { 0 } else { 2 });
+        }
+        let _ = sc::sys_read(tubo[0], b.as_mut_ptr(), 1);
+        let p_w = setlk(fd, F_SETLKW, F_WRLCK, 20, 10); // vuelve cuando el hijo sale
+        let e4 = esperar(h4);
+        let _ = setlk(fd, F_SETLK, F_UNLCK, 0, 0);
+        for f in [fd, tubo[0], tubo[1]] { let _ = sc::sys_close(f); }
+        let _ = sc::sys_unlink(ruta.as_ptr());
+        if fd >= 0 && p_set == 0 && p_flock == 0 && p_un == 0 && p_flun == 0 && e1 == 0 && tras_salida && e2 == 0 && e3 == 0 && p_w == 0 && e4 == 0 {
+            println!("[TEST 4917] cerrojos de ficheros reales entre procesos: F_GETLK da pid y rango del dueno, -EAGAIN por rango, flock por descripcion abierta, F_SETLKW espera, salir y cerrar otro fd los sueltan, rangos partidos y -EDEADLK");
+        } else {
+            println!("[TEST 4917] cerrojos de ficheros fallidos: fd={} set={} flock={} un={} flun={} hijo1={} tras_salida={} hijo2={} hijo3={} padre_w={} hijo4={}", fd, p_set, p_flock, p_un, p_flun, e1, tras_salida, e2, e3, p_w, e4);
+        }
+    }
+
     println!("=== ALL POSIX TESTS COMPLETED SUCCESSFULLY ===\n");
     0
 }

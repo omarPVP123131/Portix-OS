@@ -114,7 +114,23 @@ Reglas que se aplican a todo:
   `RESUMEN-DE-EPOCA`; 36 resúmenes reales con mensaje honesto; el detector de
   `build.py` ignora comentarios y rechaza la «sólo existencia». Total
   3661 → **3557**, certificado en la CI (run 46774074932, `554052f`).
-- [ ] **Etapa 2c:** revisar a mano las ~2 870 pruebas de `test_posix` que sí
+- [x] **Etapa 2c, núcleo:** 45 syscalls nativas que fingían éxito (seccomp,
+  landlock, chroot, unshare, io_uring, bpf, perf, userfaultfd,
+  open_by_handle_at, ioperm/iopl, pkey, kexec…) devuelven -ENOSYS; sus 412
+  pruebas pasan a `SIN-SUSTRATO` y TEST 4914 fija el contrato. Total
+  3557 → **3146** (pendiente de certificar en la CI).
+- [ ] Implementar de verdad, si hacen falta, las que tienen sustrato cercano:
+  `chroot` (raíz por proceso en la resolución de rutas), `ioperm` (mapa de
+  E/S en la TSS), `pkey_*` (PKU, sólo con CPU que lo tenga) y `syslog`
+  (leer el búfer de `dmesg`). Cada una sale de la lista de TEST 4914 con su
+  propia prueba.
+- [ ] Quedan stubs nativos que devuelven 0 sin efecto y que el ABI Linux sí
+  usa o son inocuos: `mlock*`, `fadvise64`, `readahead`, `sync_file_range`,
+  `personality`, `set_mempolicy`, `ioprio_*`, `timer_getoverrun`,
+  `set_robust_list`, `flock`, `restart_syscall`, `finit_module`… (lista en
+  `/var/tmp/e2/stubs.py`, rehacer si se pierde). Revisar una a una: algunas son
+  correctas como «no-op» (Linux también ignora `fadvise` sin caché).
+- [ ] **Etapa 2c, nombres:** revisar a mano las ~2 450 pruebas de `test_posix` que sí
   llaman al sistema: hay nombres que prometen más de lo que comprueban (p. ej.
   TEST 2672 «math crate persistence» sólo escribe un fichero; TEST 2924 «100+
   cycles» hace 10). Renombrar o convertir.

@@ -6,7 +6,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3557 desde la etapa 2a de la limpieza; 3661 tras la 1c, 3658 tras la 1b, 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
+**Última actualización: 2026-12-01.** Camino de la 2.2.0. Lo que se añade aquí queda **no certificado** con la suite completa (3146 desde la etapa 2c de la limpieza; 3557 tras la 2a, 3661 tras la 1c, 3658 tras la 1b, 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
 
 **Plan renumerado.** La 2.2.0 pasa a ser «sin nada falso, estable y medido»: retirar por etapas lo que aparenta funciones que no existen (primero los programas y dispositivos que ve el usuario, después las comprobaciones de la suite que no comprueban nada), la línea base frente a Debian y Alpine, la estabilidad y DOOM de verdad como primera función nueva. Las dos ABI pasan a la 2.3.0, rendimiento y perfiles a la 2.4.0 y la armonía a la 2.5.0 ([`ROADMAP.md`](ROADMAP.md)).
 
@@ -56,6 +56,19 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 - *El detector no las dejará volver:* `detectar_tautologias_test_posix` (`build.py`) ignora los comentarios (una cabecera «// … socket …» bastaba para colar una constante) y rechaza el veredicto que sólo depende de `File::open(...).is_ok()`. La build falla si aparece una.
 - *Arreglo que destapó:* dos resúmenes retirados (TEST 2600 y 2660) cerraban los descriptores de pruebas anteriores (`userfaultfd`, sockets TCP/UDP); el cierre se conserva.
 - *Nuevo total certificado: 3557* (antes 3661). **Certificado en la CI:** los seis trozos y su unión, 3557/3557 (run 46774074932, `554052f`). El run anterior (46772074373) dio 3556/3557 por T-026 intermitente, con el núcleo sin cambios (anotado en `docs/PENDIENTES.md`).
+
+**Limpieza de lo falso, etapa 2c: 45 syscalls que fingían éxito devuelven -ENOSYS** ([`docs/PRUEBAS_PENDIENTES_TEST_POSIX.md`](docs/PRUEBAS_PENDIENTES_TEST_POSIX.md)).
+- *Núcleo:* había 45 syscalls nativas que validaban los argumentos y devolvían 0, una constante o un fd de `/dev/null` sin hacer nada:
+  - `seccomp`, `landlock_*`, `chroot`, `unshare` y `setns` no aislaban nada;
+  - `io_uring_enter` devolvía `to_submit` sin hacer E/S;
+  - `open_by_handle_at` abría siempre `/etc/hostname`;
+  - `ioperm` e `iopl` no tocaban la TSS;
+  - `bpf`, `perf_event_open` y `userfaultfd` daban un fd de `/dev/null`;
+  - lo mismo con `pkey_*`, `kexec_*`, `swapon`, `acct`, `syslog`, `vhangup`, `modify_ldt`, `quotactl*`, `fsopen`/`fspick`/`fsconfig`/`fsmount`, `fanotify_*` y otras.
+
+  Ahora todas devuelven **-ENOSYS**, como Linux con lo que no tiene, y glibc/musl usan su alternativa. En la ABI de Linux, `rseq` (334) también da -ENOSYS (antes 0 sin registrar nada). Se van unas 770 líneas.
+- *Pruebas:* las 412 de `test_posix` que comprobaban esos éxitos pasan a `SIN-SUSTRATO`, con la syscall nombrada; el código sigue ejecutándose. La nueva TEST 4914 comprueba que las 45 devuelven -38. TEST 699 y 749 («all 15 new syscalls reject corrupt params») dicen ahora cuáles son reales y cuáles ENOSYS.
+- *Nuevo total certificado: 3146* (antes 3557). Suite rápida local: base 134/134 y ring3 2660/2660; pendiente de certificar en la CI.
 
 **Limpieza de lo falso, etapa 2b: el escritorio `portix-wm` sin maquetas.**
 - *Fuera tres ventanas inventadas:* «Navegador Web Portix (HTML5 & DOM)» (una página fija que anunciaba Vulkan 1.3 y TLS), «Pila Gráfica Vulkan 1.3 (Venus 3D)» (dos rectángulos y una telemetría fija de 60 FPS y 256 MB de VRAM) y «Centro de Control de Hardware» (S0ix, curva de ventilador, HDR10 y «0,16 W en reposo» sin hardware detrás), con sus entradas del menú y el icono «Vulkan 3D».

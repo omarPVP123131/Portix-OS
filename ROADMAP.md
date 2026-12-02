@@ -52,6 +52,7 @@ Lista de trabajo detallada, con lo hecho y lo que falta: [`docs/PENDIENTES.md`](
 
 - **Usuario:** un solo icono Terminal (bash); `instalar`, `persistencia`, `dmesg` y `depuracion` como programas normales; la terminal integrada pasa a consola de recuperación; ningún nombre repetido entre lo nativo y GNU; errores legibles.
 - **Credenciales como Linux:** `setgid` concede el cambio con egid 0 en lugar de euid 0 (CAP_SETGID), `setuid` siendo root no fija el uid guardado y `settimeofday`, `pivot_root`, `move_mount` y `capget` miran el uid real en vez del efectivo; `test_posix` depende hoy de esos atajos y hay que rehacer sus pruebas encadenadas.
+- **Escritorio único (decidido el 2026-12-02, modelo Linux):** `portix-wm` pasa a ser el único escritorio, lanzado al arrancar; el núcleo se queda sólo con una consola de texto (arranque, recuperación, `install`) que se alterna con `Ctrl+Alt+F1`/`F2` como las VT de Linux y aparece sola si el escritorio muere. Antes, `portix-wm` necesita terminal con pty, editor que guarda y acceso a recuperación. Ver [`docs/PENDIENTES.md`](docs/PENDIENTES.md) §1 bis.
 - **Núcleo:** personalidad por proceso decidida en `execve` (nota ELF `Portix`), frontera en modo `vigilar` con contador en `/proc/abi`, árbol `/portix`, *merged /usr* (`/bin → usr/bin`) y migración de rutas fijas del núcleo, el escritorio y la suite.
 
 ### v2.4.0 — Rendimiento y perfiles
@@ -69,6 +70,28 @@ Lista de trabajo detallada, con lo hecho y lo que falta: [`docs/PENDIENTES.md`](
 - Ejecutar la suite en los dos perfiles.
 - Prototipo mínimo de `pxc`: el compilador propio genera C y lo compila el `gcc` de Debian (prueba de armonía de referencia; ver «Identidad» en [`docs/MODELO_DOS_ABIS.md`](docs/MODELO_DOS_ABIS.md)).
 
+### v2.6.0 — Escritorios de Linux
+
+*(Decidido el 2026-12-02: el modelo Linux permite que GNOME, KDE y Xfce sean
+sesiones más, junto a la sesión ligera «Portix», elegidas al entrar.)*
+
+- **Interfaces de Linux en el núcleo:** DRM/KMS completo (hoy sólo búferes
+  «dumb»), `/dev/input/event*` (evdev, para libinput), ioctls de VT
+  (`VT_SETMODE`, `KDSETMODE`, `VT_ACTIVATE`) y `/sys` suficiente para udev.
+- **Sesión y dispositivos:** `seatd`/libseat, un udev mínimo, bus D-Bus de
+  sistema y un gestor de inicio de sesión que ofrezca Portix, Xfce, KDE y GNOME.
+- **Orden de los escritorios**, del más asequible al más exigente:
+  1. **Xfce** sobre labwc (wlroots, funciona con seatd, sin systemd); xfwl4
+     cuando sea estable.
+  2. **KDE Plasma 6.8** (sólo Wayland desde octubre de 2026; KWin con
+     DRM/libinput y logind, que puede venir de elogind).
+  3. **GNOME**: desde GNOME 49 `gnome-session` exige systemd y mutter 50 ya no
+     tiene X11, así que necesita systemd como PID 1 (cgroups v2, espacios de
+     nombres...). Es el más caro.
+- Con renderizado por software (llvmpipe) KDE y GNOME piden mucha CPU y RAM:
+  quedan para el perfil «escritorio completo»; la sesión Portix sigue siendo la
+  ligera.
+
 ### Después
 
 - **Compatibilidad medida:** LTP (Linux Test Project) en la CI y cifra publicada; catálogo de paquetes probados.
@@ -78,7 +101,7 @@ Lista de trabajo detallada, con lo hecho y lo que falta: [`docs/PENDIENTES.md`](
 - División de `kernel/src/syscall/` por la frontera (`linux/`, `portix/` y núcleo común) y de `test_posix` por áreas.
 - Imagen de servidor mínima publicada.
 - Hardware físico: matriz pequeña de equipos, resultados por máquina, sin generalizar desde QEMU.
-- Sacar el escritorio del núcleo (cambio de arquitectura; se decidirá con mediciones).
+- Opcional: sacar también la consola del núcleo a un programa dentro de la imagen (modelo Redox/Fuchsia), si las mediciones lo justifican.
 
 ## Mantenimiento continuo
 

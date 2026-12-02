@@ -144,7 +144,7 @@ Reglas que se aplican a todo:
 
 ---
 
-## 1 bis. Escritorio único (propuesta, a decidir con el usuario)
+## 1 bis. Escritorio único (decidido el 2026-12-02: modelo Linux, en la 2.3.0)
 
 Hoy hay dos escritorios con aplicaciones repetidas (Terminal, Archivos,
 Calculadora y Monitor en los dos), y eso confunde:
@@ -155,7 +155,11 @@ Calculadora y Monitor en los dos), y eso confunde:
 | Sólo él tiene | bash/nano a pantalla completa (xterm), Editor que guarda, Consola de recuperación, `install`, funciona sin raíz ext2 | Wayland: Qt6, GTK4, SDL2 y EGL; 4 escritorios; Store |
 | Si falla | cae el sistema entero | cae sólo el programa; se vuelve al núcleo |
 
-Propuesta (modelo Linux: consola del núcleo + una sesión gráfica):
+Decisión (modelo Linux: consola del núcleo + sesiones gráficas fuera de él;
+las otras dos rutas, todo en el núcleo «como Windows» o núcleo sin consola
+«como Redox», se descartaron porque la primera impide portar GNOME/KDE/Xfce,
+que son su propio compositor, y la segunda deja sin consola si falla el
+primer programa):
 
 - [ ] Un solo escritorio, `portix-wm`, lanzado por `init` al arrancar.
 - [ ] El núcleo deja de tener ventanas e iconos y conserva sólo una consola de
@@ -170,8 +174,17 @@ Propuesta (modelo Linux: consola del núcleo + una sesión gráfica):
   (`verification.rs`, épicas `test_ui`). La suite habla por la serie, así que
   el resto no cambia.
 
-No se propone cambiar en caliente entre dos escritorios completos: duplica el
-mantenimiento y la confusión. Sí cambiar entre escritorio y consola.
+No se cambia en caliente entre dos escritorios propios: duplica el
+mantenimiento y la confusión. Sí entre escritorio y consola y, más adelante,
+entre sesiones (Portix, Xfce, KDE, GNOME) elegidas al entrar, como en Linux.
+
+Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
+
+- [ ] DRM/KMS completo, evdev (`/dev/input/event*`), ioctls de VT y `/sys`
+  para udev. evdev y el teclado en crudo se adelantan a la 2.2.0 por DOOM.
+- [ ] seatd/libseat, udev mínimo, D-Bus de sistema, gestor de inicio de sesión.
+- [ ] Xfce sobre labwc → KDE Plasma 6.8 (elogind) → GNOME (necesita systemd
+  como PID 1 desde GNOME 49).
 
 ---
 
@@ -238,6 +251,7 @@ mantenimiento y la confusión. Sí cambiar entre escritorio y consola.
 - 2.3.0: dos ABI, un solo sistema ([`MODELO_DOS_ABIS.md`](MODELO_DOS_ABIS.md)).
 - 2.4.0: rendimiento y perfiles «como en Linux» (desarrollo, servidor mínimo).
 - 2.5.0: armonía entre el software propio (`/portix/bin`) y el de Linux.
+- 2.6.0: escritorios de Linux como sesiones (Xfce, KDE Plasma, GNOME).
 - Lenguaje propio: se definirá después.
 
 ## 7. Pendiente del usuario

@@ -145,7 +145,7 @@ Reglas que se aplican a todo:
   propia prueba.
 - [ ] Quedan stubs nativos que devuelven 0 sin efecto y que el ABI Linux sí
   usa o son inocuos: `fadvise64`, `readahead`, `set_mempolicy`,
-  `set_robust_list`, `restart_syscall`, `finit_module`… (lista en
+  `set_robust_list`, `finit_module`… (lista en
   `/var/tmp/e2/stubs.py`, rehacer si se pierde). Revisar una a una: algunas son
   correctas como «no-op» (Linux también ignora `fadvise` sin caché).
 - [x] Temporizadores POSIX reales y por proceso (`timer_*`, TEST 4916).
@@ -155,6 +155,8 @@ Reglas que se aplican a todo:
   `rem` y reinicio transparente tras SIGSTOP/SIGCONT o despertares espurios (TEST 4919).
 - [x] `setitimer`/`getitimer` reales: intervalo de ITIMER_REAL, ITIMER_VIRTUAL y
   ITIMER_PROF por tiempo de CPU (TEST 4920).
+- [x] `restart_syscall` reanuda el bloque de reinicio y, sin él, -EINTR (antes 0);
+  ABI Linux 219.
 - [x] **Cerrojos de ficheros reales (TEST 4917).** Quedan fuera los cerrojos OFD
   (`F_OFD_SETLK`, 36-38), que hoy dan -EINVAL. Antes: `FILE_LOCKS` (32 entradas,
   `syscall/mod.rs`) usa como clave el NÚMERO de fd, no el fichero: dos procesos

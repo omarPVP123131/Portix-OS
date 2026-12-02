@@ -330,7 +330,7 @@ fn syscall_dispatch_core(
         SYS_SCHED_RR_GET_INTERVAL  => SyscallResult(sys_sched_rr_get_interval(a1 as i32, a2 as usize) as u64, 0),
         SYS_GET_ROBUST_LIST        => SyscallResult(sys_get_robust_list(a1 as i32, a2 as usize, a3 as usize) as u64, 0),
         SYS_SET_ROBUST_LIST        => SyscallResult(sys_set_robust_list(a1 as usize, a2 as usize) as u64, 0),
-        SYS_RESTART_SYSCALL        => SyscallResult(sys_restart_syscall() as u64, 0),
+        SYS_RESTART_SYSCALL        => { let (r, sw) = sys_restart_syscall(current_rsp); SyscallResult(r as u64, sw) }
         SYS_PREADV2                => SyscallResult(sys_preadv2(a1 as i32, a2 as usize, a3 as i32, a4 as i64, a5 as i32) as u64, 0),
         SYS_PWRITEV2               => SyscallResult(sys_pwritev2(a1 as i32, a2 as usize, a3 as i32, a4 as i64, a5 as i32) as u64, 0),
         SYS_MQ_OPEN                => SyscallResult(sys_mq_open(a1 as usize, a2 as i32, a3 as u32, a4 as usize) as u64, 0),
@@ -823,6 +823,10 @@ fn linux_syscall_match(
                 // glibc moderna pasa por clock_nanosleep (230). Equivale a CLOCK_MONOTONIC relativo.
             let (res, sw) = sys_clock_nanosleep(1, 0, a1 as usize, a2 as usize, current_rsp);
             SyscallResult(res as u64, sw)
+        }
+        219 => { // [2.2.0] restart_syscall: reanuda la espera de un bloque de reinicio; sin él, -EINTR
+            let (r, sw) = sys_restart_syscall(current_rsp);
+            SyscallResult(r as u64, sw)
         }
         230 => { // sys_clock_nanosleep(clock, flags, req, rem): nanosleep() de glibc pasa por aquí
             let (res, sw) = sys_clock_nanosleep(a1 as i32, a2 as i32, a3 as usize, a4 as usize, current_rsp);
@@ -13211,8 +13215,16 @@ fn sys_set_robust_list(head_ptr: usize, len: usize) -> i32 {
     0
 }
 
-fn sys_restart_syscall() -> i32 {
-    0
+/// [2.2.0] `restart_syscall`: reanuda la espera que dejó un bloque de reinicio
+/// (`syscall/sueno.rs`: un sueño parado por SIGSTOP o despertado en falso) hasta
+/// su plazo original. Sin bloque, -EINTR como Linux (antes devolvía 0 siempre).
+fn sys_restart_syscall(current_rsp: u64) -> (i64, u64) {
+    let bloque = process::current_process()
+        .and_then(|p| if p.sueno_reinicio && p.sueno_fin != 0 { Some((p.sueno_fin, p.sueno_req, p.sueno_rem)) } else { None });
+    match bloque {
+        Some((fin, req, rem)) => sueno::dormir_hasta(fin, req, rem, current_rsp),
+        None => (-4, 0), // -EINTR
+    }
 }
 
 fn sys_preadv2(fd: i32, iov_ptr: usize, iovcnt: i32, offset: i64, flags: i32) -> i64 {

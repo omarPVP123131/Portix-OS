@@ -9875,11 +9875,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 687. restart_syscall returns cleanly
+    // 687. restart_syscall without a restart block returns -EINTR (Linux)
     {
         let ret = portix_rt::syscall::sys_restart_syscall();
-        if ret == 0 {
-            println!("[TEST 687] restart_syscall clean dispatcher invocation verified");
+        if ret == -4 {
+            println!("[TEST 687] restart_syscall without a restart block returns -EINTR verified");
         } else {
             println!("[TEST 687] restart_syscall failed: ret={}", ret);
         }
@@ -15634,8 +15634,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 1133. sys_restart_syscall standard invocation
     {
         let r = portix_rt::syscall::sys_restart_syscall();
-        if r == 0 {
-            println!("[TEST 1133] sys_restart_syscall standard invocation verified");
+        if r == -4 {
+            println!("[TEST 1133] sys_restart_syscall without a restart block returns -EINTR verified");
         } else {
             println!("[TEST 1133] restart_syscall failed: r={}", r);
         }
@@ -22807,11 +22807,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
         }
 
-    // 1630. sys_restart_syscall invocation returns 0 verified
+    // 1630. sys_restart_syscall invocation returns -EINTR verified
     {
         let res = portix_rt::syscall::sys_restart_syscall();
-        if res == 0 {
-            println!("[TEST 1630] sys_restart_syscall invocation returns 0 verified");
+        if res == -4 {
+            println!("[TEST 1630] sys_restart_syscall invocation returns -EINTR verified");
         } else {
             println!("[TEST 1630] sys_restart_syscall failed: {}", res);
         }
@@ -23060,7 +23060,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let rseq_ok = portix_rt::syscall::sys_rseq(rseq_struct.as_mut_ptr() as *mut portix_rt::syscall::Rseq, 32, 0, 0) == 0;
 
         let lock_ok = portix_rt::syscall::sys_mlock2(0x20000000, 4096, 0) == 0;
-        let restart_ok = portix_rt::syscall::sys_restart_syscall() == 0;
+        let restart_ok = portix_rt::syscall::sys_restart_syscall() == -4; // -EINTR: nada que reanudar (Linux)
         let vh_ok = portix_rt::syscall::sys_vhangup() == 0;
 
         if ring_ok && pkey_ok && rseq_ok && lock_ok && restart_ok && vh_ok {
@@ -27891,11 +27891,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2048. sys_restart_syscall no-op verified
+    // 2048. sys_restart_syscall with nothing to restart returns -EINTR
     {
         let res = portix_rt::syscall::sys_restart_syscall();
-        if res == 0 {
-            println!("[TEST 2048] sys_restart_syscall no-op verified");
+        if res == -4 {
+            println!("[TEST 2048] sys_restart_syscall with nothing to restart returns -EINTR verified");
         } else {
             println!("[TEST 2048] sys_restart_syscall failed: {}", res);
         }

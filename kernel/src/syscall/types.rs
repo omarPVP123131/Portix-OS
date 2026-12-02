@@ -230,36 +230,6 @@ pub struct SchedAttr {
     pub sched_period: u64,
 }
 
-pub const FSOPEN_CLOEXEC: u32 = 0x01;
-pub const FSPICK_CLOEXEC: u32 = 0x01;
-pub const FSPICK_SYMLINK_NOFOLLOW: u32 = 0x02;
-pub const FSPICK_NO_AUTOMOUNT: u32 = 0x04;
-pub const FSPICK_EMPTY_PATH: u32 = 0x08;
-
-pub const FSCONFIG_SET_FLAG: u32 = 0;
-pub const FSCONFIG_SET_STRING: u32 = 1;
-pub const FSCONFIG_SET_BINARY: u32 = 2;
-pub const FSCONFIG_SET_PATH: u32 = 3;
-pub const FSCONFIG_SET_PATH_EMPTY: u32 = 4;
-pub const FSCONFIG_SET_FD: u32 = 5;
-pub const FSCONFIG_CMD_CREATE: u32 = 6;
-pub const FSCONFIG_CMD_RECONFIGURE: u32 = 7;
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
-pub struct LandlockRulesetAttr {
-    pub handled_access_fs: u64,
-    pub handled_access_net: u64,
-}
-
-pub const LANDLOCK_RULE_PATH_BENEATH: u32 = 1;
-pub const LANDLOCK_RULE_NET_PORT: u32 = 2;
-
-pub const SECCOMP_SET_MODE_STRICT: u32 = 0;
-pub const SECCOMP_SET_MODE_FILTER: u32 = 1;
-pub const SECCOMP_GET_ACTION_AVAIL: u32 = 2;
-pub const SECCOMP_GET_NOTIF_SIZES: u32 = 3;
-
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MntIdReq {

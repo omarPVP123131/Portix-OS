@@ -15,7 +15,7 @@ es lo que el núcleo despacha hoy.
 | | Número | Qué significa |
 |---|---:|---|
 | Constantes de la **ABI nativa** | 354 | dialecto propio de Portix (`numbers.rs`) |
-| Nativas con brazo en el despachador | 354 | sin brazo:  |
+| Nativas con brazo en el despachador | 309 | sin brazo: `ACCT`, `ADJTIMEX`, `BPF`, `CHROOT`, `CLOCK_ADJTIME`, `FANOTIFY_INIT`, `FANOTIFY_MARK`, `FSCONFIG`, `FSMOUNT`, `FSOPEN`, `FSPICK`, `FUTIMESAT`, `IOPERM`, `IOPL`, `IO_PGETEVENTS`, `IO_URING_ENTER`, `IO_URING_REGISTER`, `IO_URING_SETUP`, `KEXEC_FILE_LOAD`, `KEXEC_LOAD`, `LANDLOCK_ADD_RULE`, `LANDLOCK_CREATE_RULESET`, `LANDLOCK_RESTRICT_SELF`, `MODIFY_LDT`, `MOUNT_SETATTR`, `NAME_TO_HANDLE_AT`, `OPEN_BY_HANDLE_AT`, `PERF_EVENT_OPEN`, `PKEY_ALLOC`, `PKEY_FREE`, `PKEY_MPROTECT`, `QUOTACTL`, `QUOTACTL_FD`, `REMAP_FILE_PAGES`, `RSEQ`, `SECCOMP`, `SENDMMSG`, `SETDOMAINNAME`, `SETNS`, `SWAPOFF`, `SWAPON`, `SYSLOG`, `UNSHARE`, `USERFAULTFD`, `VHANGUP` |
 | Llamadas **Linux x86-64** que existen | 375 | referencia: Linux 6.12 (Debian 13) |
 | Linux **traducidas** por Portix | **183** | con brazo explícito en `linux_syscall_match` |
 | Linux **sin traducir** | **192** | devuelven `-ENOSYS (38)` y se contabilizan |
@@ -69,11 +69,11 @@ ejecutado `exit`, `execve` o `ioport` del núcleo.
 
 ---
 
-## 3. ABI nativa de Portix (354 constantes, 354 con brazo)
+## 3. ABI nativa de Portix (354 constantes, 309 con brazo)
 
 Userland propio. Incluye llamadas **que no son POSIX** y no tienen equivalente Linux: `REG_IRQ`,
 `IOPORT`, `IOREAD`, `IOWRITE`, `MMAP_DEVICE`, `GET_MOUSE`, `POLL_KEY`, `BLOCK_READ`.
-Declaradas sin brazo:  — hoy caen en el brazo por defecto y devuelven `ENOSYS`.
+Declaradas sin brazo: `ACCT`, `ADJTIMEX`, `BPF`, `CHROOT`, `CLOCK_ADJTIME`, `FANOTIFY_INIT`, `FANOTIFY_MARK`, `FSCONFIG`, `FSMOUNT`, `FSOPEN`, `FSPICK`, `FUTIMESAT`, `IOPERM`, `IOPL`, `IO_PGETEVENTS`, `IO_URING_ENTER`, `IO_URING_REGISTER`, `IO_URING_SETUP`, `KEXEC_FILE_LOAD`, `KEXEC_LOAD`, `LANDLOCK_ADD_RULE`, `LANDLOCK_CREATE_RULESET`, `LANDLOCK_RESTRICT_SELF`, `MODIFY_LDT`, `MOUNT_SETATTR`, `NAME_TO_HANDLE_AT`, `OPEN_BY_HANDLE_AT`, `PERF_EVENT_OPEN`, `PKEY_ALLOC`, `PKEY_FREE`, `PKEY_MPROTECT`, `QUOTACTL`, `QUOTACTL_FD`, `REMAP_FILE_PAGES`, `RSEQ`, `SECCOMP`, `SENDMMSG`, `SETDOMAINNAME`, `SETNS`, `SWAPOFF`, `SWAPON`, `SYSLOG`, `UNSHARE`, `USERFAULTFD`, `VHANGUP` — hoy caen en el brazo por defecto y devuelven `ENOSYS`.
 
 | | | | |
 |---|---|---|---|

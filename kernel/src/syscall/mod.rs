@@ -289,8 +289,6 @@ fn syscall_dispatch_core(
         SYS_VMSPLICE               => SyscallResult(sys_vmsplice(a1 as i32, a2 as usize, a3 as usize, a4 as u32) as u64, 0),
         SYS_KCMP                   => SyscallResult(sys_kcmp(a1 as i64, a2 as i64, a3 as i32, a4, a5) as u64, 0),
         SYS_PERSONALITY            => SyscallResult(sys_personality(a1) as u64, 0),
-        SYS_SETNS                  => SyscallResult(sys_setns(a1 as i32, a2 as i32) as u64, 0),
-        SYS_UNSHARE                => SyscallResult(sys_unshare(a1 as i32) as u64, 0),
         SYS_PIVOT_ROOT             => SyscallResult(sys_pivot_root(a1 as usize, a2 as usize) as u64, 0),
         SYS_LOOKUP_DCOOKIE         => SyscallResult(sys_lookup_dcookie(a1, a2 as usize, a3 as usize) as u64, 0),
         SYS_GETRANDOM2             => SyscallResult(sys_getrandom(a1 as usize, a2 as usize, a3 as u32) as u64, 0),
@@ -303,21 +301,11 @@ fn syscall_dispatch_core(
         SYS_PROCESS_MRELEASE       => SyscallResult(sys_process_mrelease(a1 as i32, a2 as u32) as u64, 0),
         SYS_SET_MEMPOLICY          => SyscallResult(sys_set_mempolicy(a1 as i32, a2 as usize, a3 as usize) as u64, 0),
         SYS_GET_MEMPOLICY          => SyscallResult(sys_get_mempolicy(a1 as usize, a2 as usize, a3 as usize, a4 as usize, a5 as u32) as u64, 0),
-        SYS_IO_PGETEVENTS          => SyscallResult(sys_io_pgetevents(a1 as usize, a2 as i64, a3 as i64, a4 as usize, a5 as usize, 0) as u64, 0),
-        SYS_FSMOUNT                => SyscallResult(sys_fsmount(a1 as i32, a2 as u32, a3 as u32) as u64, 0),
         SYS_MOVE_MOUNT             => SyscallResult(sys_move_mount(a1 as i32, a2 as usize, a3 as i32, a4 as usize, a5 as u32) as u64, 0),
         SYS_CAPGET                 => SyscallResult(sys_capget(a1 as usize, a2 as usize) as u64, 0),
         SYS_CAPSET                 => SyscallResult(sys_capset(a1 as usize, a2 as usize) as u64, 0),
         SYS_SCHED_GETATTR          => SyscallResult(sys_sched_getattr(a1 as i32, a2 as usize, a3 as u32, a4 as u32) as u64, 0),
         SYS_SCHED_SETATTR          => SyscallResult(sys_sched_setattr(a1 as i32, a2 as usize, a3 as u32) as u64, 0),
-        SYS_FSOPEN                 => SyscallResult(sys_fsopen(a1 as usize, a2 as u32) as u64, 0),
-        SYS_FSPICK                 => SyscallResult(sys_fspick(a1 as i32, a2 as usize, a3 as u32) as u64, 0),
-        SYS_FSCONFIG               => SyscallResult(sys_fsconfig(a1 as i32, a2 as u32, a3 as usize, a4 as usize, a5 as i32) as u64, 0),
-        SYS_QUOTACTL               => SyscallResult(sys_quotactl(a1 as i32, a2 as usize, a3 as i32, a4 as usize) as u64, 0),
-        SYS_LANDLOCK_CREATE_RULESET=> SyscallResult(sys_landlock_create_ruleset(a1 as usize, a2 as usize, a3 as u32) as u64, 0),
-        SYS_LANDLOCK_ADD_RULE      => SyscallResult(sys_landlock_add_rule(a1 as i32, a2 as u32, a3 as usize, a4 as u32) as u64, 0),
-        SYS_LANDLOCK_RESTRICT_SELF => SyscallResult(sys_landlock_restrict_self(a1 as i32, a2 as u32) as u64, 0),
-        SYS_SECCOMP                => SyscallResult(sys_seccomp(a1 as u32, a2 as u32, a3 as usize) as u64, 0),
         SYS_STATMOUNT              => SyscallResult(sys_statmount(a1 as usize, a2 as usize, a3 as usize, a4 as u64) as u64, 0),
         SYS_LISTMOUNT              => SyscallResult(sys_listmount(a1 as usize, a2 as usize, a3 as usize, a4 as u64) as u64, 0),
         SYS_SHUTDOWN               => SyscallResult(sys_shutdown(a1 as i32, a2 as i32) as u64, 0),
@@ -349,23 +337,8 @@ fn syscall_dispatch_core(
         SYS_GET_ROBUST_LIST        => SyscallResult(sys_get_robust_list(a1 as i32, a2 as usize, a3 as usize) as u64, 0),
         SYS_SET_ROBUST_LIST        => SyscallResult(sys_set_robust_list(a1 as usize, a2 as usize) as u64, 0),
         SYS_RESTART_SYSCALL        => SyscallResult(sys_restart_syscall() as u64, 0),
-        SYS_KEXEC_LOAD             => SyscallResult(sys_kexec_load(a1 as usize, a2 as usize, a3 as usize, a4 as usize) as u64, 0),
-        SYS_KEXEC_FILE_LOAD        => SyscallResult(sys_kexec_file_load(a1 as i32, a2 as i32, a3 as usize, a4 as usize, a5 as usize) as u64, 0),
-        SYS_PKEY_MPROTECT          => SyscallResult(sys_pkey_mprotect(a1 as usize, a2 as usize, a3 as i32, a4 as i32) as u64, 0),
-        SYS_PKEY_ALLOC             => SyscallResult(sys_pkey_alloc(a1 as u32, a2 as u32) as u64, 0),
-        SYS_PKEY_FREE              => SyscallResult(sys_pkey_free(a1 as i32) as u64, 0),
-        SYS_RSEQ                   => SyscallResult(sys_rseq(a1 as usize, a2 as u32, a3 as i32, a4 as u32) as u64, 0),
-        SYS_IO_URING_SETUP         => SyscallResult(sys_io_uring_setup(a1 as u32, a2 as usize) as u64, 0),
-        SYS_IO_URING_ENTER         => SyscallResult(sys_io_uring_enter(a1 as i32, a2 as u32, a3 as u32, a4 as u32, a5 as usize) as u64, 0),
-        SYS_IO_URING_REGISTER      => SyscallResult(sys_io_uring_register(a1 as i32, a2 as u32, a3 as usize, a4 as u32) as u64, 0),
         SYS_PREADV2                => SyscallResult(sys_preadv2(a1 as i32, a2 as usize, a3 as i32, a4 as i64, a5 as i32) as u64, 0),
         SYS_PWRITEV2               => SyscallResult(sys_pwritev2(a1 as i32, a2 as usize, a3 as i32, a4 as i64, a5 as i32) as u64, 0),
-        SYS_SETDOMAINNAME          => SyscallResult(sys_setdomainname(a1 as usize, a2 as usize) as u64, 0),
-        SYS_SWAPON                 => SyscallResult(sys_swapon(a1 as usize, a2 as i32) as u64, 0),
-        SYS_SWAPOFF                => SyscallResult(sys_swapoff(a1 as usize) as u64, 0),
-        SYS_IOPERM                 => SyscallResult(sys_ioperm(a1 as usize, a2 as usize, a3 as i32) as u64, 0),
-        SYS_IOPL                   => SyscallResult(sys_iopl(a1 as i32) as u64, 0),
-        SYS_USERFAULTFD            => SyscallResult(sys_userfaultfd(a1 as i32) as u64, 0),
         SYS_MQ_OPEN                => SyscallResult(sys_mq_open(a1 as usize, a2 as i32, a3 as u32, a4 as usize) as u64, 0),
         SYS_MQ_UNLINK              => SyscallResult(sys_mq_unlink(a1 as usize) as u64, 0),
         SYS_MQ_TIMEDSEND           => SyscallResult(sys_mq_timedsend(a1 as i32, a2 as usize, a3 as usize, a4 as u32, a5 as usize) as u64, 0),
@@ -375,12 +348,7 @@ fn syscall_dispatch_core(
         SYS_SET_THREAD_AREA        => SyscallResult(sys_set_thread_area(a1 as usize) as u64, 0),
         SYS_GET_THREAD_AREA        => SyscallResult(sys_get_thread_area(a1 as usize) as u64, 0),
         SYS_SET_TID_ADDRESS        => SyscallResult(sys_set_tid_address(a1 as usize) as u64, 0),
-        SYS_FANOTIFY_INIT          => SyscallResult(sys_fanotify_init(a1 as u32, a2 as u32) as u64, 0),
-        SYS_FANOTIFY_MARK          => SyscallResult(sys_fanotify_mark(a1 as i32, a2 as u32, a3 as u64, a4 as i32, a5 as usize) as u64, 0),
-        SYS_NAME_TO_HANDLE_AT      => SyscallResult(sys_name_to_handle_at(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as i32) as u64, 0),
-        SYS_OPEN_BY_HANDLE_AT      => SyscallResult(sys_open_by_handle_at(a1 as i32, a2 as usize, a3 as i32) as u64, 0),
         SYS_FINIT_MODULE           => SyscallResult(sys_finit_module(a1 as i32, a2 as usize, a3 as i32) as u64, 0),
-        SYS_REMAP_FILE_PAGES       => SyscallResult(sys_remap_file_pages(a1 as usize, a2 as usize, a3 as u32, a4 as usize, a5 as u32) as u64, 0),
         SYS_SENDFILE               => SyscallResult(sys_sendfile(a1 as i32, a2 as i32, a3 as usize, a4 as usize) as u64, 0),
         SYS_CONNECT                => SyscallResult(sys_connect(a1 as i32, a2 as usize, a3 as u32) as u64, 0),
         SYS_LISTEN                 => SyscallResult(sys_listen(a1 as i32, a2 as i32) as u64, 0),
@@ -403,21 +371,14 @@ fn syscall_dispatch_core(
         SYS_FLISTXATTR             => SyscallResult(sys_flistxattr(a1 as i32, a2 as usize, a3 as usize) as u64, 0),
         SYS_FREMOVEXATTR           => SyscallResult(sys_fremovexattr(a1 as i32, a2 as usize) as u64, 0),
         SYS_MKNODAT                => SyscallResult(sys_mknodat(a1 as i32, a2 as usize, a3 as u32, a4 as u64) as u64, 0),
-        SYS_FUTIMESAT              => SyscallResult(sys_futimesat(a1 as i32, a2 as usize, a3 as usize) as u64, 0),
         SYS_SELECT                 => SyscallResult(sys_select(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize) as u64, 0),
         SYS_PSELECT6               => SyscallResult(sys_pselect6(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize, saved_r9_from_rsp(current_rsp) as usize, false) as u64, 0),
-        SYS_ADJTIMEX               => SyscallResult(sys_adjtimex(a1 as usize) as u64, 0),
-        SYS_CLOCK_ADJTIME          => SyscallResult(sys_clock_adjtime(a1 as i32, a2 as usize) as u64, 0),
         SYS_MIGRATE_PAGES          => SyscallResult(sys_migrate_pages(a1 as i32, a2 as usize, a3 as usize, a4 as usize) as u64, 0),
         SYS_MOVE_PAGES             => {
             let a6 = saved_r9_from_rsp(current_rsp);
             SyscallResult(sys_move_pages(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize, a6 as i32) as u64, 0)
         },
-        SYS_QUOTACTL_FD            => SyscallResult(sys_quotactl_fd(a1 as i32, a2 as u32, a3 as i32, a4 as usize) as u64, 0),
         SYS_EXECVEAT               => sys_execveat(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as i32, current_rsp),
-        SYS_PERF_EVENT_OPEN        => SyscallResult(sys_perf_event_open(a1 as usize, a2 as i32, a3 as i32, a4 as i32, a5) as u64, 0),
-        SYS_BPF                    => SyscallResult(sys_bpf(a1 as i32, a2 as usize, a3 as u32) as u64, 0),
-        SYS_MOUNT_SETATTR          => SyscallResult(sys_mount_setattr(a1 as i32, a2 as usize, a3 as u32, a4 as usize, a5 as usize) as u64, 0),
         SYS_SET_MEMPOLICY_HOME_NODE => SyscallResult(sys_set_mempolicy_home_node(a1 as usize, a2 as usize, a3, a4) as u64, 0),
         SYS_CACHESTAT              => SyscallResult(sys_cachestat(a1 as i32, a2 as usize, a3 as usize, a4 as u32) as u64, 0),
         SYS_RT_SIGRETURN           => sys_rt_sigreturn(a1 as usize, current_rsp),
@@ -434,20 +395,14 @@ fn syscall_dispatch_core(
         SYS_FLOCK                  => SyscallResult(sys_flock(a1 as i32, a2 as i32) as u64, 0),
         SYS_LCHOWN                 => SyscallResult(sys_lchown(a1 as usize, a2 as u32, a3 as u32) as u64, 0),
         SYS_UTIMES                 => SyscallResult(sys_utimes(a1 as usize, a2 as usize) as u64, 0),
-        SYS_CHROOT                 => SyscallResult(sys_chroot(a1 as usize) as u64, 0),
         SYS_GETDOMAINNAME          => SyscallResult(sys_getdomainname(a1 as usize, a2 as usize) as u64, 0),
         SYS_EVENTFD                => SyscallResult(sys_eventfd(a1 as u32) as u64, 0),
         SYS_RT_TGSIGQUEUEINFO      => SyscallResult(sys_rt_tgsigqueueinfo(a1 as i32, a2 as i32, a3 as i32, a4 as usize) as u64, 0),
         SYS_RECVMMSG               => SyscallResult(sys_recvmmsg(a1 as i32, a2 as usize, a3 as u32, a4 as u32, a5 as usize) as u64, 0),
-        SYS_SENDMMSG               => SyscallResult(sys_sendmmsg(a1 as i32, a2 as usize, a3 as u32, a4 as u32) as u64, 0),
         SYS_PROCESS_VM_READV       => SyscallResult(sys_process_vm_readv(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize, saved_r9_from_rsp(current_rsp) as u64) as u64, 0),
         SYS_PROCESS_VM_WRITEV      => SyscallResult(sys_process_vm_writev(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize, saved_r9_from_rsp(current_rsp) as u64) as u64, 0),
         SYS_SEMTIMEDOP             => SyscallResult(sys_semtimedop(a1 as i32, a2 as usize, a3 as usize, a4 as usize) as u64, 0),
-        SYS_ACCT                   => SyscallResult(sys_acct(a1 as usize) as u64, 0),
         SYS_USTAT                  => SyscallResult(sys_ustat(a1 as u32, a2 as usize) as u64, 0),
-        SYS_SYSLOG                 => SyscallResult(sys_syslog(a1 as i32, a2 as usize, a3 as i32) as u64, 0),
-        SYS_VHANGUP                => SyscallResult(sys_vhangup() as u64, 0),
-        SYS_MODIFY_LDT             => SyscallResult(sys_modify_ldt(a1 as i32, a2 as usize, a3 as usize) as u64, 0),
         SYS_SETFSUID               => SyscallResult(sys_setfsuid(a1 as u32) as u64, 0),
         SYS_SETFSGID               => SyscallResult(sys_setfsgid(a1 as u32) as u64, 0),
         SYS_PTRACE                 => SyscallResult(sys_ptrace(a1 as i64, a2 as i64, a3 as usize, a4 as usize) as u64, 0),
@@ -460,6 +415,12 @@ fn syscall_dispatch_core(
                 SyscallResult((-38i64) as u64, 0)
             }
         }
+        // [2.2.0, limpieza 2c] 45 syscalls nativas sin implementar caen aqui: antes validaban los argumentos
+        // y FINGIAN exito (seccomp/landlock/chroot/unshare sin aislar nada, io_uring y
+        // perf/bpf/userfaultfd con un descriptor de /dev/null, open_by_handle_at abriendo
+        // siempre /etc/hostname, ioperm/iopl sin mapa de puertos...). Ahora -ENOSYS, como
+        // Linux con lo que no tiene: glibc y musl lo esperan y caen a su alternativa.
+        // Lista en docs/PENDIENTES.md (limpieza, etapa 2c).
         _          => SyscallResult((-38i64) as u64, 0),
     }
 }
@@ -1080,8 +1041,9 @@ fn linux_syscall_match(
         319 => { // [T-006] sys_memfd_create: objeto anónimo para wl_shm
             SyscallResult(sys_memfd_create(a1 as usize, a2 as u32) as u64, 0)
         }
-        334 => { // sys_rseq
-            SyscallResult(0, 0)
+        334 => { // [2.2.0, limpieza 2c] rseq: antes devolvia 0 sin registrar nada; glibc
+            // trata -ENOSYS como un nucleo sin rseq (sched_getcpu cae a getcpu).
+            SyscallResult((-38i64) as u64, 0)
         }
         435 => { // sys_clone3
             SyscallResult(sys_clone3(a1 as usize, a2 as usize, current_rsp) as u64, 0)
@@ -12074,27 +12036,6 @@ fn sys_personality(persona: u64) -> i32 {
     }
 }
 
-fn sys_setns(fd: i32, _nstype: i32) -> i32 {
-    if fd < 0 || fd as usize >= process::MAX_FDS {
-        return -9; // -EBADF
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(proc, fd as usize).is_none() {
-        return -9;
-    }
-    0
-}
-
-fn sys_unshare(flags: i32) -> i32 {
-    if (flags & !0x7E02_0000) != 0 && flags != 0 {
-        return -22; // -EINVAL
-    }
-    0
-}
-
 fn sys_pivot_root(new_root_ptr: usize, put_old_ptr: usize) -> i32 {
     if !verify_user_string(new_root_ptr, 256) || !verify_user_string(put_old_ptr, 256) {
         return -14; // -EFAULT
@@ -12362,27 +12303,6 @@ fn sys_get_mempolicy(mode_ptr: usize, nmask_ptr: usize, _maxnode: usize, _addr: 
     0
 }
 
-fn sys_io_pgetevents(_ctx_id: usize, min_nr: i64, nr: i64, _events_ptr: usize, _timeout_ptr: usize, _sigmask_ptr: usize) -> i64 {
-    if min_nr < 0 || min_nr > nr {
-        return -22; // -EINVAL
-    }
-    0
-}
-
-fn sys_fsmount(fs_fd: i32, _flags: u32, _attr_flags: u32) -> i32 {
-    if fs_fd < 0 || fs_fd as usize >= process::MAX_FDS {
-        return -9; // -EBADF
-    }
-    let cur_proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(cur_proc, fs_fd as usize).is_none() {
-        return -9;
-    }
-    -22 // -EINVAL
-}
-
 fn sys_move_mount(from_dirfd: i32, from_path: usize, to_dirfd: i32, to_path: usize, _flags: u32) -> i32 {
     if from_dirfd != AT_FDCWD && (from_dirfd < 0 || from_dirfd as usize >= process::MAX_FDS) {
         return -9;
@@ -12511,176 +12431,6 @@ fn sys_sched_setattr(pid: i32, attr_ptr: usize, flags: u32) -> i32 {
     }
     if attr.sched_nice < -20 || attr.sched_nice > 19 {
         return -22;
-    }
-    0
-}
-
-fn sys_fsopen(fsname_ptr: usize, flags: u32) -> i32 {
-    if fsname_ptr == 0 || !verify_user_string(fsname_ptr, 64) {
-        return -14;
-    }
-    if flags & !FSOPEN_CLOEXEC != 0 {
-        return -22;
-    }
-    let mut buf = [0u8; 64];
-    let path_len = match paging::copy_from_user(&mut buf, fsname_ptr, 64) {
-        Ok(n) => n,
-        Err(()) => return -14,
-    };
-    let actual_len = buf.iter().position(|&b| b == 0).unwrap_or(path_len);
-    let name = core::str::from_utf8(&buf[..actual_len]).unwrap_or("");
-    if name != "fat32" && name != "ramfs" && name != "procfs" && name != "devfs" && name != "ext2" {
-        return -19; // -ENODEV
-    }
-    let cur_proc = match process::current_process() {
-        Some(p) => p,
-        None => return -3,
-    };
-    match process::fd_alloc(cur_proc, FdEntry::new(FdType::PipeRead(0))) {
-        Some(fd) => fd as i32,
-        None => -24, // -EMFILE
-    }
-}
-
-fn sys_fspick(dfd: i32, path_ptr: usize, flags: u32) -> i32 {
-    if dfd != AT_FDCWD && (dfd < 0 || dfd as usize >= process::MAX_FDS) {
-        return -9;
-    }
-    if path_ptr == 0 || !verify_user_string(path_ptr, 256) {
-        return -14;
-    }
-    let allowed = FSPICK_CLOEXEC | FSPICK_SYMLINK_NOFOLLOW | FSPICK_NO_AUTOMOUNT | FSPICK_EMPTY_PATH;
-    if flags & !allowed != 0 {
-        return -22;
-    }
-    let mut path_buf = [0u8; 256];
-    let path_len = match paging::copy_cstr_from_user(&mut path_buf, path_ptr) {
-        Ok(n) => n,
-        Err(()) => return -14,
-    };
-    let actual_len = path_buf.iter().position(|&b| b == 0).unwrap_or(path_len);
-    let raw_rel = alloc::string::String::from(core::str::from_utf8(&path_buf[..actual_len]).unwrap_or(""));
-    let actual_len = if raw_rel.is_empty() { 0 } else { resolver_con_cwd(&raw_rel, &mut path_buf) };
-    let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
-    if path != "/" && path != "/proc" && path != "/tmp" && path != "/etc" && path != "/bin" {
-        return -2; // -ENOENT
-    }
-    let cur_proc = match process::current_process() {
-        Some(p) => p,
-        None => return -3,
-    };
-    match process::fd_alloc(cur_proc, FdEntry::new(FdType::PipeRead(0))) {
-        Some(fd) => fd as i32,
-        None => -24,
-    }
-}
-
-fn sys_fsconfig(fs_fd: i32, cmd: u32, key_ptr: usize, _val_ptr: usize, _aux: i32) -> i32 {
-    if fs_fd < 0 || fs_fd as usize >= process::MAX_FDS {
-        return -9;
-    }
-    let cur_proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(cur_proc, fs_fd as usize).is_none() {
-        return -9;
-    }
-    if cmd > 7 {
-        return -22;
-    }
-    if key_ptr != 0 && !verify_user_string(key_ptr, 128) {
-        return -14;
-    }
-    0
-}
-
-fn sys_quotactl(_cmd: i32, special_ptr: usize, id: i32, _addr_ptr: usize) -> i32 {
-    if special_ptr == 0 || !verify_user_string(special_ptr, 256) {
-        return -14;
-    }
-    if id < 0 {
-        return -22;
-    }
-    0
-}
-
-fn sys_landlock_create_ruleset(attr_ptr: usize, size: usize, flags: u32) -> i32 {
-    if flags != 0 {
-        return -22;
-    }
-    let min_size = core::mem::size_of::<LandlockRulesetAttr>();
-    if size < min_size {
-        return -22;
-    }
-    if attr_ptr == 0 || !verify_user_buffer(attr_ptr, min_size) {
-        return -14;
-    }
-    let cur_proc = match process::current_process() {
-        Some(p) => p,
-        None => return -3,
-    };
-    match process::fd_alloc(cur_proc, FdEntry::new(FdType::PipeRead(0))) {
-        Some(fd) => fd as i32,
-        None => -24,
-    }
-}
-
-fn sys_landlock_add_rule(ruleset_fd: i32, rule_type: u32, rule_attr_ptr: usize, flags: u32) -> i32 {
-    if ruleset_fd < 0 || ruleset_fd as usize >= process::MAX_FDS {
-        return -9;
-    }
-    let cur_proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(cur_proc, ruleset_fd as usize).is_none() {
-        return -9;
-    }
-    if rule_type != LANDLOCK_RULE_PATH_BENEATH && rule_type != LANDLOCK_RULE_NET_PORT {
-        return -22;
-    }
-    if flags != 0 {
-        return -22;
-    }
-    if rule_attr_ptr == 0 || !verify_user_buffer(rule_attr_ptr, 16) {
-        return -14;
-    }
-    0
-}
-
-fn sys_landlock_restrict_self(ruleset_fd: i32, flags: u32) -> i32 {
-    if ruleset_fd < 0 || ruleset_fd as usize >= process::MAX_FDS {
-        return -9;
-    }
-    let cur_proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(cur_proc, ruleset_fd as usize).is_none() {
-        return -9;
-    }
-    if flags != 0 {
-        return -22;
-    }
-    0
-}
-
-fn sys_seccomp(operation: u32, flags: u32, args_ptr: usize) -> i32 {
-    if operation > 3 {
-        return -22;
-    }
-    if operation == SECCOMP_SET_MODE_STRICT {
-        if flags != 0 || args_ptr != 0 {
-            return -22;
-        }
-        return 0;
-    }
-    if operation == SECCOMP_GET_ACTION_AVAIL {
-        if args_ptr == 0 || !verify_user_buffer(args_ptr, 4) {
-            return -14;
-        }
-        return 0;
     }
     0
 }
@@ -13659,140 +13409,6 @@ fn sys_restart_syscall() -> i32 {
     0
 }
 
-fn sys_kexec_load(_entry: usize, nr_segments: usize, segments_ptr: usize, flags: usize) -> i32 {
-    if nr_segments > 16 || flags != 0 {
-        return -22; // -EINVAL
-    }
-    if nr_segments == 0 {
-        return 0;
-    }
-    if segments_ptr == 0 || !verify_user_buffer(segments_ptr, nr_segments * 32) {
-        return -14; // -EFAULT
-    }
-    0
-}
-
-fn sys_kexec_file_load(kernel_fd: i32, _initrd_fd: i32, cmdline_len: usize, cmdline_ptr: usize, _flags: usize) -> i32 {
-    if kernel_fd < 0 || kernel_fd as usize >= process::MAX_FDS {
-        return -9; // -EBADF
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(proc, kernel_fd as usize).is_none() {
-        return -9; // -EBADF
-    }
-    if cmdline_len > 0 && (cmdline_ptr == 0 || !verify_user_buffer(cmdline_ptr, cmdline_len)) {
-        return -14; // -EFAULT
-    }
-    0
-}
-
-fn sys_pkey_mprotect(start: usize, len: usize, _prot: i32, pkey: i32) -> i32 {
-    if (start & 0xfff) != 0 || len == 0 || pkey < 0 || pkey > 15 {
-        return -22; // -EINVAL
-    }
-    0
-}
-
-static PKEY_ALLOCATED: crate::arch::Spinlock<[bool; 16]> = crate::arch::Spinlock::new([false; 16]);
-
-fn sys_pkey_alloc(flags: u32, access_rights: u32) -> i32 {
-    if flags != 0 || access_rights > 3 {
-        return -22; // -EINVAL
-    }
-    let mut keys = PKEY_ALLOCATED.lock();
-    for i in 1..16 {
-        if !keys[i] {
-            keys[i] = true;
-            return i as i32;
-        }
-    }
-    -28 // -ENOSPC
-}
-
-fn sys_pkey_free(pkey: i32) -> i32 {
-    if pkey <= 0 || pkey > 15 {
-        return -22; // -EINVAL
-    }
-    let mut keys = PKEY_ALLOCATED.lock();
-    if !keys[pkey as usize] {
-        return -22; // -EINVAL: unallocated key
-    }
-    keys[pkey as usize] = false;
-    0
-}
-
-fn sys_rseq(rseq_ptr: usize, rseq_len: u32, flags: i32, _sig: u32) -> i32 {
-    if rseq_len != 32 || flags != 0 {
-        return -22; // -EINVAL
-    }
-    if rseq_ptr == 0 || !verify_user_buffer(rseq_ptr, 32) {
-        return -14; // -EFAULT
-    }
-    0
-}
-
-fn sys_io_uring_setup(entries: u32, params_ptr: usize) -> i32 {
-    if entries == 0 || entries > 4096 {
-        return -22; // -EINVAL
-    }
-    if params_ptr == 0 || !verify_user_buffer(params_ptr, 120) {
-        return -14; // -EFAULT
-    }
-    let sq_entries = 32u32;
-    let cq_entries = 64u32;
-    let _ = paging::copy_to_user(params_ptr, &sq_entries.to_ne_bytes());
-    let _ = paging::copy_to_user(params_ptr + 4, &cq_entries.to_ne_bytes());
-
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    match process::fd_alloc(proc, process::FdEntry::new(process::FdType::Device(process::DeviceInfo { dev_type: process::DeviceType::Null, pos: 0 }))) {
-        Some(fd) => fd as i32,
-        None => -24, // -EMFILE
-    }
-}
-
-fn sys_io_uring_enter(fd: i32, to_submit: u32, _min_complete: u32, flags: u32, _sig_ptr: usize) -> i32 {
-    if fd < 0 || fd as usize >= process::MAX_FDS {
-        return -9; // -EBADF
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(proc, fd as usize).is_none() {
-        return -9; // -EBADF
-    }
-    if (flags & !0x0f) != 0 {
-        return -22; // -EINVAL
-    }
-    to_submit as i32
-}
-
-fn sys_io_uring_register(fd: i32, opcode: u32, arg_ptr: usize, nr_args: u32) -> i32 {
-    if fd < 0 || fd as usize >= process::MAX_FDS {
-        return -9; // -EBADF
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(proc, fd as usize).is_none() {
-        return -9; // -EBADF
-    }
-    if opcode > 32 {
-        return -22; // -EINVAL
-    }
-    if nr_args > 0 && (arg_ptr == 0 || !verify_user_buffer(arg_ptr, nr_args as usize * 8)) {
-        return -14; // -EFAULT
-    }
-    0
-}
-
 fn sys_preadv2(fd: i32, iov_ptr: usize, iovcnt: i32, offset: i64, flags: i32) -> i64 {
     if fd < 0 || fd as usize >= process::MAX_FDS {
         return -9; // -EBADF
@@ -13825,80 +13441,6 @@ fn sys_pwritev2(fd: i32, iov_ptr: usize, iovcnt: i32, offset: i64, flags: i32) -
         return -22; // -EINVAL
     }
     sys_pwritev(fd, iov_ptr, iovcnt, offset)
-}
-
-fn sys_setdomainname(name_ptr: usize, len: usize) -> i32 {
-    if len == 0 || len > 64 {
-        return -22; // -EINVAL
-    }
-    if name_ptr == 0 || !verify_user_buffer(name_ptr, len) {
-        return -14; // -EFAULT
-    }
-    0
-}
-
-fn sys_swapon(path_ptr: usize, flags: i32) -> i32 {
-    if flags < 0 {
-        return -22; // -EINVAL
-    }
-    if path_ptr == 0 || !verify_user_string(path_ptr, 256) {
-        return -14; // -EFAULT
-    }
-    let mut buf = [0u8; 256];
-    let path = match read_user_path(path_ptr, &mut buf) {
-        Some(s) => s,
-        None => return -14,
-    };
-    if !path_exists_check(path) {
-        return -2; // -ENOENT
-    }
-    0
-}
-
-fn sys_swapoff(path_ptr: usize) -> i32 {
-    if path_ptr == 0 || !verify_user_string(path_ptr, 256) {
-        return -14; // -EFAULT
-    }
-    let mut buf = [0u8; 256];
-    let path = match read_user_path(path_ptr, &mut buf) {
-        Some(s) => s,
-        None => return -14,
-    };
-    if !path_exists_check(path) {
-        return -2; // -ENOENT
-    }
-    0
-}
-
-fn sys_ioperm(from: usize, num: usize, turn_on: i32) -> i32 {
-    if turn_on != 0 && turn_on != 1 {
-        return -22; // -EINVAL
-    }
-    if from + num > 0x10000 {
-        return -22; // -EINVAL
-    }
-    0
-}
-
-fn sys_iopl(level: i32) -> i32 {
-    if level < 0 || level > 3 {
-        return -22; // -EINVAL
-    }
-    0
-}
-
-fn sys_userfaultfd(flags: i32) -> i32 {
-    if (flags & !(0x80000 | 0x800 | 0x01)) != 0 {
-        return -22; // -EINVAL
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    match process::fd_alloc(proc, process::FdEntry::new(process::FdType::Device(process::DeviceInfo { dev_type: process::DeviceType::Null, pos: 0 }))) {
-        Some(fd) => fd as i32,
-        None => -24, // -EMFILE
-    }
 }
 
 fn sys_mq_open(name_ptr: usize, oflag: i32, _mode: u32, _attr_ptr: usize) -> i32 {
@@ -14200,93 +13742,6 @@ fn sys_set_tid_address(tidptr: usize) -> i32 {
     proc.pid as i32
 }
 
-fn sys_fanotify_init(flags: u32, _event_f_flags: u32) -> i32 {
-    if (flags & !0x0f) != 0 {
-        return -22; // -EINVAL
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    match process::fd_alloc(proc, process::FdEntry::new(process::FdType::Fanotify(0))) {
-        Some(fd) => fd as i32,
-        None => -24,
-    }
-}
-
-fn sys_fanotify_mark(fanotify_fd: i32, flags: u32, mask: u64, dfd: i32, pathname_ptr: usize) -> i32 {
-    if (flags & !0x3f) != 0 || mask == 0 {
-        return -22; // -EINVAL
-    }
-    if fanotify_fd < 0 || fanotify_fd as usize >= process::MAX_FDS {
-        return -9; // -EBADF
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(proc, fanotify_fd as usize).is_none() {
-        return -9; // -EBADF
-    }
-    if dfd != -100 && (dfd < 0 || dfd as usize >= process::MAX_FDS || process::fd_get(proc, dfd as usize).is_none()) {
-        return -9; // -EBADF
-    }
-    if pathname_ptr != 0 {
-        let mut buf = [0u8; 256];
-        let path = match read_user_path(pathname_ptr, &mut buf) {
-            Some(s) => s,
-            None => return -14,
-        };
-        if !path_exists_check(path) {
-            return -2; // -ENOENT
-        }
-    }
-    0
-}
-
-fn sys_name_to_handle_at(dfd: i32, name_ptr: usize, handle_ptr: usize, _mnt_id_ptr: usize, flags: i32) -> i32 {
-    if dfd != -100 && (dfd < 0 || dfd as usize >= process::MAX_FDS) {
-        return -9; // -EBADF
-    }
-    if (flags & !0x1000) != 0 {
-        return -22; // -EINVAL
-    }
-    if name_ptr == 0 || handle_ptr == 0 || !verify_user_string(name_ptr, 256) || !verify_user_buffer(handle_ptr, 24) {
-        return -14; // -EFAULT
-    }
-    let mut buf = [0u8; 256];
-    let path = match read_user_path(name_ptr, &mut buf) {
-        Some(s) => s,
-        None => return -14,
-    };
-    if !path_exists_check(path) {
-        return -2; // -ENOENT
-    }
-    let handle_bytes: u32 = 16;
-    let handle_type: i32 = 1;
-    let _ = paging::copy_to_user(handle_ptr, &handle_bytes.to_ne_bytes());
-    let _ = paging::copy_to_user(handle_ptr + 4, &handle_type.to_ne_bytes());
-    0
-}
-
-fn sys_open_by_handle_at(mountdirfd: i32, handle_ptr: usize, _flags: i32) -> i32 {
-    if mountdirfd != -100 && (mountdirfd < 0 || mountdirfd as usize >= process::MAX_FDS) {
-        return -9; // -EBADF
-    }
-    if handle_ptr == 0 || !verify_user_buffer(handle_ptr, 8) {
-        return -14; // -EFAULT
-    }
-    let mut hbuf = [0u8; 8];
-    if paging::copy_from_user(&mut hbuf, handle_ptr, 8).is_err() {
-        return -14;
-    }
-    let handle_bytes = u32::from_ne_bytes(hbuf[0..4].try_into().unwrap_or_default());
-    if handle_bytes < 8 {
-        return -22; // -EINVAL
-    }
-    do_open_path("/etc/hostname", 0) as i32
-}
-
 fn sys_finit_module(fd: i32, _uargs_ptr: usize, flags: i32) -> i32 {
     if fd < 0 || fd as usize >= process::MAX_FDS {
         return -9; // -EBADF
@@ -14302,16 +13757,6 @@ fn sys_finit_module(fd: i32, _uargs_ptr: usize, flags: i32) -> i32 {
         return -22; // -EINVAL
     }
     -8 // -ENOEXEC
-}
-
-fn sys_remap_file_pages(start: usize, size: usize, _prot: u32, _pgoff: usize, flags: u32) -> i32 {
-    if (start & 0xfff) != 0 || size == 0 || flags != 0 {
-        return -22; // -EINVAL
-    }
-    if start < 0x2000_0000 || start >= 0x0000_8000_0000_0000 {
-        return -12; // -ENOMEM
-    }
-    0
 }
 
 fn sys_sendfile(out_fd: i32, in_fd: i32, offset_ptr: usize, count: usize) -> i64 {
@@ -15124,23 +14569,6 @@ fn sys_mknodat(dfd: i32, path_ptr: usize, mode: u32, _dev: u64) -> i32 {
     crear_nodo_especial(path, mode)
 }
 
-fn sys_futimesat(dfd: i32, path_ptr: usize, _times_ptr: usize) -> i32 {
-    if dfd != -100 && (dfd < 0 || dfd as usize >= process::MAX_FDS) {
-        return -9; // -EBADF
-    }
-    if path_ptr != 0 {
-        let mut buf = [0u8; 256];
-        let path = match read_user_path(path_ptr, &mut buf) {
-            Some(s) => s,
-            None => return -14,
-        };
-        if !path_exists_check(path) {
-            return -2; // -ENOENT
-        }
-    }
-    0
-}
-
 // Select de propósito general sobre el mismo estado de readiness que poll.
 // Límite ABI de fd_set: 1024; Portix puede mantener MAX_FDS abiertos.
 const SELECT_MAX: usize = 1024;
@@ -15284,23 +14712,6 @@ fn sys_pselect6(nfds: i32, rd: usize, wr: usize, ex: usize, timeout: usize,
     result
 }
 
-fn sys_adjtimex(buf_ptr: usize) -> i32 {
-    if buf_ptr == 0 || !verify_user_buffer(buf_ptr, 208) {
-        return -14;
-    }
-    0
-}
-
-fn sys_clock_adjtime(clk_id: i32, buf_ptr: usize) -> i32 {
-    if clk_id != 0 && clk_id != 1 {
-        return -22;
-    }
-    if buf_ptr == 0 || !verify_user_buffer(buf_ptr, 208) {
-        return -14;
-    }
-    0
-}
-
 fn sys_migrate_pages(pid: i32, maxnode: usize, old_nodes_ptr: usize, new_nodes_ptr: usize) -> i64 {
     if pid <= 0 || process::process_by_pid(pid as u64).is_none() {
         return -3; // -ESRCH
@@ -15326,23 +14737,6 @@ fn sys_move_pages(pid: i32, count: usize, pages_ptr: usize, _nodes_ptr: usize, s
     }
     if pages_ptr == 0 || status_ptr == 0 {
         return -14; // -EFAULT
-    }
-    0
-}
-
-fn sys_quotactl_fd(fd: i32, cmd: u32, _id: i32, _addr: usize) -> i32 {
-    if fd < 0 || fd as usize >= process::MAX_FDS {
-        return -9; // -EBADF
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(proc, fd as usize).is_none() {
-        return -9; // -EBADF
-    }
-    if cmd == 0 || cmd > 8 {
-        return -22; // -EINVAL
     }
     0
 }
@@ -15379,79 +14773,6 @@ fn sys_execveat(dirfd: i32, pathname_ptr: usize, argv: usize, envp: usize, flags
         return SyscallResult(-2i64 as u64, 0); // -ENOENT
     }
     sys_execve(pathname_ptr, argv, envp, current_rsp)
-}
-
-fn sys_perf_event_open(attr_ptr: usize, pid: i32, _cpu: i32, group_fd: i32, flags: u64) -> i64 {
-    if attr_ptr == 0 || !verify_user_buffer(attr_ptr, 112) {
-        return -14; // -EFAULT
-    }
-    if (flags & !0x0f) != 0 {
-        return -22; // -EINVAL
-    }
-    if pid > 0 {
-        let exists = process::process_by_pid(pid as u64).is_some();
-        if !exists {
-            return -3; // -ESRCH
-        }
-    }
-    if group_fd != -1 && (group_fd < 0 || group_fd as usize >= process::MAX_FDS) {
-        return -9; // -EBADF
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    match process::fd_alloc(proc, process::FdEntry::new(process::FdType::Device(process::DeviceInfo { dev_type: process::DeviceType::Null, pos: 0 }))) {
-        Some(fd) => fd as i64,
-        None => -24, // -EMFILE
-    }
-}
-
-fn sys_bpf(cmd: i32, uattr_ptr: usize, size: u32) -> i64 {
-    if size < 8 || size > 4096 {
-        return -22; // -EINVAL
-    }
-    if uattr_ptr == 0 || !verify_user_buffer(uattr_ptr, size as usize) {
-        return -14; // -EFAULT
-    }
-    if cmd < 0 || cmd > 36 {
-        return -22; // -EINVAL
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    match process::fd_alloc(proc, process::FdEntry::new(process::FdType::Device(process::DeviceInfo { dev_type: process::DeviceType::Null, pos: 0 }))) {
-        Some(fd) => fd as i64,
-        None => -24, // -EMFILE
-    }
-}
-
-fn sys_mount_setattr(dfd: i32, path_ptr: usize, flags: u32, uattr_ptr: usize, usize_val: usize) -> i32 {
-    if dfd != -100 && (dfd < 0 || dfd as usize >= process::MAX_FDS) {
-        return -9; // -EBADF
-    }
-    if (flags & !0x3F) != 0 {
-        return -22; // -EINVAL
-    }
-    if usize_val < 8 {
-        return -22; // -EINVAL
-    }
-    if path_ptr == 0 || !verify_user_string(path_ptr, 256) {
-        return -14; // -EFAULT
-    }
-    if uattr_ptr == 0 || !verify_user_buffer(uattr_ptr, usize_val) {
-        return -14; // -EFAULT
-    }
-    let mut buf = [0u8; 256];
-    let path_str = match read_user_path(path_ptr, &mut buf) {
-        Some(s) => s,
-        None => return -14,
-    };
-    if !path_exists_check(path_str) {
-        return -2; // -ENOENT
-    }
-    0
 }
 
 fn sys_set_mempolicy_home_node(start: usize, len: usize, home_node: u64, flags: u64) -> i32 {
@@ -15824,21 +15145,6 @@ fn sys_utimes(path_ptr: usize, times_ptr: usize) -> i32 {
 
 // ── Syscalls 331 - 345: Modern POSIX Primitives & Process Virtualization ─────
 
-fn sys_chroot(path_ptr: usize) -> i32 {
-    if path_ptr == 0 || !verify_user_string(path_ptr, 256) {
-        return -14; // -EFAULT
-    }
-    let mut buf = [0u8; 256];
-    let path_str = match read_user_path(path_ptr, &mut buf) {
-        Some(s) => s,
-        None => return -14,
-    };
-    if !path_exists_check(path_str) {
-        return -2; // -ENOENT
-    }
-    0
-}
-
 fn sys_getdomainname(name_ptr: usize, len: usize) -> i32 {
     if name_ptr == 0 || !verify_user_buffer(name_ptr, len) {
         return -14; // -EFAULT
@@ -15917,29 +15223,6 @@ fn sys_recvmmsg(sockfd: i32, msgvec_ptr: usize, vlen: u32, flags: u32, timeout_p
     0
 }
 
-fn sys_sendmmsg(sockfd: i32, msgvec_ptr: usize, vlen: u32, flags: u32) -> i32 {
-    if sockfd < 0 || sockfd as usize >= process::MAX_FDS {
-        return -9; // -EBADF
-    }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    if process::fd_get(proc, sockfd as usize).is_none() {
-        return -9; // -EBADF
-    }
-    if (flags & !0x4000) != 0 {
-        return -22; // -EINVAL
-    }
-    if vlen == 0 || vlen > 1024 {
-        return -22; // -EINVAL
-    }
-    if msgvec_ptr == 0 || !verify_user_buffer(msgvec_ptr, vlen as usize * 32) {
-        return -14; // -EFAULT
-    }
-    0
-}
-
 fn sys_process_vm_readv(pid: i32, lvec_ptr: usize, liovcnt: usize, rvec_ptr: usize, riovcnt: usize, flags: u64) -> i64 {
     if flags != 0 {
         return -22; // -EINVAL
@@ -16006,24 +15289,6 @@ fn sys_semtimedop(semid: i32, sops_ptr: usize, nsops: usize, timeout_ptr: usize)
     0
 }
 
-fn sys_acct(filename_ptr: usize) -> i32 {
-    if filename_ptr == 0 {
-        return 0; // Disable accounting
-    }
-    if !verify_user_string(filename_ptr, 256) {
-        return -14; // -EFAULT
-    }
-    let mut buf = [0u8; 256];
-    let path_str = match read_user_path(filename_ptr, &mut buf) {
-        Some(s) => s,
-        None => return -14,
-    };
-    if !path_exists_check(path_str) {
-        return -2; // -ENOENT
-    }
-    0
-}
-
 fn sys_ustat(dev: u32, ubuf_ptr: usize) -> i32 {
     if dev > 255 {
         return -22; // -EINVAL
@@ -16035,35 +15300,6 @@ fn sys_ustat(dev: u32, ubuf_ptr: usize) -> i32 {
     let bytes = unsafe { core::slice::from_raw_parts(ustat_data.as_ptr() as *const u8, 32) };
     if paging::copy_to_user(ubuf_ptr, bytes).is_err() {
         return -14;
-    }
-    0
-}
-
-fn sys_syslog(action_type: i32, bufp: usize, len: i32) -> i32 {
-    if action_type < 0 || action_type > 10 {
-        return -22; // -EINVAL
-    }
-    if action_type == 2 || action_type == 3 || action_type == 4 {
-        if len < 0 {
-            return -22; // -EINVAL
-        }
-        if bufp == 0 || !verify_user_buffer(bufp, len as usize) {
-            return -14; // -EFAULT
-        }
-    }
-    0
-}
-
-fn sys_vhangup() -> i32 {
-    0
-}
-
-fn sys_modify_ldt(func: i32, ptr: usize, bytecount: usize) -> i32 {
-    if func != 0 && func != 1 && func != 2 {
-        return -22; // -EINVAL
-    }
-    if ptr == 0 || !verify_user_buffer(ptr, bytecount) {
-        return -14; // -EFAULT
     }
     0
 }

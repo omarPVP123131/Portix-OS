@@ -68,7 +68,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
   Ahora todas devuelven **-ENOSYS**, como Linux con lo que no tiene, y glibc/musl usan su alternativa. En la ABI de Linux, `rseq` (334) también da -ENOSYS (antes 0 sin registrar nada). Se van unas 770 líneas.
 - *Pruebas:* las 412 de `test_posix` que comprobaban esos éxitos pasan a `SIN-SUSTRATO`, con la syscall nombrada; el código sigue ejecutándose. La nueva TEST 4914 comprueba que las 45 devuelven -38. TEST 699 y 749 («all 15 new syscalls reject corrupt params») dicen ahora cuáles son reales y cuáles ENOSYS.
-- *Nuevo total certificado: 3146* (antes 3557). Suite rápida local: base 134/134 y ring3 2660/2660; pendiente de certificar en la CI.
+- *Nuevo total certificado: 3146* (antes 3557). **Certificado en la CI:** los seis trozos y su unión, 3146/3146 (run 46784772249, `9419354`).
 
 **Limpieza de lo falso, etapa 2b: el escritorio `portix-wm` sin maquetas.**
 - *Fuera tres ventanas inventadas:* «Navegador Web Portix (HTML5 & DOM)» (una página fija que anunciaba Vulkan 1.3 y TLS), «Pila Gráfica Vulkan 1.3 (Venus 3D)» (dos rectángulos y una telemetría fija de 60 FPS y 256 MB de VRAM) y «Centro de Control de Hardware» (S0ix, curva de ventilador, HDR10 y «0,16 W en reposo» sin hardware detrás), con sus entradas del menú y el icono «Vulkan 3D».

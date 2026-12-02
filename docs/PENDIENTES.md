@@ -118,7 +118,7 @@ Reglas que se aplican a todo:
   landlock, chroot, unshare, io_uring, bpf, perf, userfaultfd,
   open_by_handle_at, ioperm/iopl, pkey, kexec…) devuelven -ENOSYS; sus 412
   pruebas pasan a `SIN-SUSTRATO` y TEST 4914 fija el contrato. Total
-  3557 → **3146** (pendiente de certificar en la CI).
+  3557 → **3146**, certificado en la CI (run 46784772249, `9419354`).
 - [ ] Implementar de verdad, si hacen falta, las que tienen sustrato cercano:
   `chroot` (raíz por proceso en la resolución de rutas), `ioperm` (mapa de
   E/S en la TSS), `pkey_*` (PKU, sólo con CPU que lo tenga) y `syslog`

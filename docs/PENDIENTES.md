@@ -137,6 +137,13 @@ Reglas que se aplican a todo:
 - [x] **Futex compartidos entre procesos:** clave física en páginas compartidas
   sin FUTEX_PRIVATE_FLAG (TEST 4924). Queda el `MAP_SHARED` de fichero regular,
   que aún no comparte marco (siguiente ítem).
+- [x] Posición de fichero compartida por la descripción abierta (`dup`, `fork`,
+  `exec`, SCM_RIGHTS, `pidfd_getfd`; TEST 4926). Queda: `ProcFile` y los
+  dispositivos siguen con posición por fd, y `pidfd_getfd` no comprueba
+  permisos de ptrace (Linux: -EPERM sobre procesos ajenos).
+- [x] Pruebas débiles reforzadas: 366/367, 693, 698, 1006, 1094, 1348, 2704, 2758.
+  Quedan por mirar 536 (cubierta ya por 4926), 2926/3959 (duplicadas, pero reales)
+  y los resúmenes de época 1000/1050/1100/1150 (ya rotulados SIN-SUSTRATO).
 - [x] `MAP_SHARED` sobre fichero tras `fork`, en `exit`/`execve`, con offset y
   con `munmap` parcial (TEST 4925).
 - [ ] Caché de páginas de verdad: dos `mmap` independientes del mismo fichero
@@ -150,6 +157,10 @@ Reglas que se aplican a todo:
   E/S en la TSS), `pkey_*` (PKU, sólo con CPU que lo tenga) y `syslog`
   (leer el búfer de `dmesg`). Cada una sale de la lista de TEST 4914 con su
   propia prueba.
+  **Ojo con `chroot`:** los resúmenes de época 1000/1050/1100/1150 llaman a
+  `chroot("/etc")` en el propio `test_posix`; antes de hacerlo real hay que
+  quitar esa llamada (o hacerla en un hijo) o el resto de la suite quedaría
+  encerrado en `/etc`.
 - [ ] Quedan stubs nativos que devuelven 0 sin efecto y que el ABI Linux sí
   usa o son inocuos: `finit_module`… (lista en
   `/var/tmp/e2/stubs.py`, rehacer si se pierde). Revisar una a una: algunas son

@@ -67,9 +67,38 @@ static TABLA: Spinlock<[Option<Cerrojo>; MAX_CERROJOS]> = Spinlock::new([None; M
 static ESPERAS: Spinlock<[(u64, u64); MAX_ESPERAS]> = Spinlock::new([(0, 0); MAX_ESPERAS]);
 static SIGUIENTE_OFD: AtomicU32 = AtomicU32::new(1);
 
+/// [2.2.0] Posición compartida de cada descripción abierta: `ofd → (posición,
+/// referencias)`. Antes cada fd llevaba su copia de la posición, así que tras
+/// `dup` o `fork` un `read`/`write`/`lseek` en uno no movía al otro (POSIX y
+/// Linux comparten la posición): `{ /bin/echo a; echo b; } > f` dejaba sólo
+/// «b» porque el shell escribía otra vez desde 0. `SIN_POS` = aún nadie la
+/// movió: vale la copia del fd (la que puso `open`, p. ej. con O_APPEND).
+static POSICIONES: Spinlock<alloc::collections::BTreeMap<u32, (u64, u32)>> =
+    Spinlock::new(alloc::collections::BTreeMap::new());
+const SIN_POS: u64 = u64::MAX;
+
 /// Identificador nuevo de descripción de fichero abierto (cada `open`).
 pub fn nueva_ofd() -> u32 {
-    SIGUIENTE_OFD.fetch_add(1, Ordering::Relaxed)
+    let ofd = SIGUIENTE_OFD.fetch_add(1, Ordering::Relaxed);
+    POSICIONES.lock().insert(ofd, (SIN_POS, 1));
+    ofd
+}
+
+/// [2.2.0] Posición compartida de la descripción `ofd`, si alguien la movió.
+pub fn posicion(ofd: u32) -> Option<u64> {
+    if ofd == 0 { return None; }
+    match POSICIONES.lock().get(&ofd) { Some(&(p, _)) if p != SIN_POS => Some(p), _ => None }
+}
+
+/// [2.2.0] Guarda la posición nueva de la descripción `ofd` (la ven todos sus fds).
+pub fn guardar_posicion(ofd: u32, pos: u64) {
+    if ofd == 0 || pos == SIN_POS { return; }
+    let mut t = POSICIONES.lock();
+    match t.get_mut(&ofd) {
+        Some(e) => e.0 = pos,
+        // Red de seguridad: una referencia que se soltó de más no debe perder la posición.
+        None => { t.insert(ofd, (pos, 1)); }
+    }
 }
 
 fn solapan(a0: u64, a1: u64, b0: u64, b1: u64) -> bool {
@@ -374,6 +403,7 @@ pub fn flock(fd: i32, operation: i32) -> i32 {
 /// `dup`/`fork`/SCM_RIGHTS: otra referencia a la descripción.
 pub fn retener_ofd(ofd: u32) {
     if ofd == 0 { return; }
+    if let Some(e) = POSICIONES.lock().get_mut(&ofd) { e.1 = e.1.saturating_add(1); }
     for c in TABLA.lock().iter_mut().flatten() {
         if c.flock && c.dueno == ofd as u64 { c.refs = c.refs.saturating_add(1); }
     }
@@ -382,6 +412,11 @@ pub fn retener_ofd(ofd: u32) {
 /// Una referencia menos a la descripción: con la última se suelta su `flock`.
 pub fn soltar_ofd(ofd: u32) {
     if ofd == 0 { return; }
+    {
+        let mut t = POSICIONES.lock();
+        let fuera = match t.get_mut(&ofd) { Some(e) => { e.1 = e.1.saturating_sub(1); e.1 == 0 } None => false };
+        if fuera { t.remove(&ofd); }
+    }
     for s in TABLA.lock().iter_mut() {
         if let Some(c) = s {
             if c.flock && c.dueno == ofd as u64 {

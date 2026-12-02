@@ -2361,6 +2361,7 @@ fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: process::FsFileI
             if let FdType::FsFile(ref mut fi) = fd_entry.fd_type {
                 fi.pos = info.pos;
                 fi.size = info.size;
+                crate::syscall::cerrojos::guardar_posicion(fi.ofd, fi.pos);
             }
         }
     }
@@ -2880,6 +2881,7 @@ fn sys_read_ramfile(fd: i32, buf: usize, count: usize, info: &process::FsFileInf
             if let process::FdType::FsFile(ref mut fi) = fd_entry.fd_type {
                 fi.pos += n as u64;
                 fi.size = actual_size;
+                crate::syscall::cerrojos::guardar_posicion(fi.ofd, fi.pos);
             }
         }
     }
@@ -5527,6 +5529,7 @@ fn sys_lseek(fd: i32, offset: i64, whence: i32) -> i64 {
             };
             if new_pos < 0 { return -22; } // [T-001] 64 bits: sin tope de 4 GiB
             info.pos = new_pos as u64;
+            crate::syscall::cerrojos::guardar_posicion(info.ofd, info.pos);
             new_pos
         }
         process::FdType::ProcFile(ref mut info) => {
@@ -10934,7 +10937,7 @@ fn sys_copy_file_range(fd_in: i32, off_in_ptr: usize, fd_out: i32, off_out_ptr: 
         let _ = paging::copy_to_user(off_in_ptr, &cur_in_off.to_ne_bytes());
     } else if let Some(fde) = process::fd_get_mut(proc, fd_in as usize) {
         match &mut fde.fd_type {
-            process::FdType::FsFile(ref mut info) => info.pos = cur_in_off as u64,
+            process::FdType::FsFile(ref mut info) => { info.pos = cur_in_off as u64; crate::syscall::cerrojos::guardar_posicion(info.ofd, info.pos); }
             _ => {}
         }
     }
@@ -10947,6 +10950,7 @@ fn sys_copy_file_range(fd_in: i32, off_in_ptr: usize, fd_out: i32, off_out_ptr: 
             process::FdType::FsFile(ref mut info) => {
                 if off_out_ptr == 0 {
                     info.pos = cur_out_off as u64;
+                    crate::syscall::cerrojos::guardar_posicion(info.ofd, info.pos);
                 }
                 let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("");
                 let new_sz = vfs::tam_fs(path_str).unwrap_or(0) as u64;
@@ -11049,6 +11053,7 @@ fn sys_splice(fd_in: i32, off_in_ptr: usize, fd_out: i32, off_out_ptr: usize, le
                         if let Some(fde) = process::fd_get_mut(proc, fd_in as usize) {
                             if let process::FdType::FsFile(ref mut i) = fde.fd_type {
                                 i.pos += n as u64;
+                                crate::syscall::cerrojos::guardar_posicion(i.ofd, i.pos);
                             }
                         }
                         n
@@ -11112,6 +11117,7 @@ fn sys_splice(fd_in: i32, off_in_ptr: usize, fd_out: i32, off_out_ptr: usize, le
                         if let Some(fde) = process::fd_get_mut(proc, fd_out as usize) {
                             if let process::FdType::FsFile(ref mut i) = fde.fd_type {
                                 i.pos += w as u64;
+                                crate::syscall::cerrojos::guardar_posicion(i.ofd, i.pos);
                             }
                         }
                         w
@@ -12326,7 +12332,7 @@ fn sys_getdents64(fd: i32, buf_ptr: usize, count: usize) -> i64 {
     if let Some(e) = process::fd_get_mut(proc, fd as usize) {
         let nuevo = (inicio + emitidas) as u32;
         match &mut e.fd_type {
-            process::FdType::FsFile(i) => i.pos = nuevo as u64,
+            process::FdType::FsFile(i) => { i.pos = nuevo as u64; crate::syscall::cerrojos::guardar_posicion(i.ofd, i.pos); }
             process::FdType::ProcFile(i) => i.pos = nuevo,
             _ => {}
         }
@@ -12350,10 +12356,13 @@ fn sys_pidfd_getfd(pidfd: i32, target_fd: i32, flags: u32) -> i32 {
         process::FdType::PidFd(p) => p as u64,
         _ => return -9,
     };
-    let cloned_entry = match process::clone_fd_from_pid(target_pid, target_fd as usize) {
+    let mut cloned_entry = match process::clone_fd_from_pid(target_pid, target_fd as usize) {
         Some(e) => e,
         None => return -9,
     };
+    // [2.2.0] Como Linux: el fd nuevo nace con FD_CLOEXEC (y comparte la
+    // descripción, posición incluida, con el del otro proceso).
+    cloned_entry.flags |= 1;
     match process::fd_alloc(cur_proc, cloned_entry) {
         Some(new_fd) => new_fd as i32,
         None => -24, // -EMFILE
@@ -13796,6 +13805,7 @@ fn sys_sendfile(out_fd: i32, in_fd: i32, offset_ptr: usize, count: usize) -> i64
                         if let Some(fde) = process::fd_get_mut(proc, out_fd as usize) {
                             if let process::FdType::FsFile(ref mut i) = fde.fd_type {
                                 i.pos += n as u64;
+                                crate::syscall::cerrojos::guardar_posicion(i.ofd, i.pos);
                             }
                         }
                         n
@@ -13829,6 +13839,7 @@ fn sys_sendfile(out_fd: i32, in_fd: i32, offset_ptr: usize, count: usize) -> i64
             match fde.fd_type {
                 process::FdType::FsFile(ref mut info) => {
                     info.pos = (cur_in_off + (total_transferred as i64)) as u64;
+                    crate::syscall::cerrojos::guardar_posicion(info.ofd, info.pos);
                 }
                 _ => {}
             }

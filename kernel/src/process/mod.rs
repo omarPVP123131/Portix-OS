@@ -5242,9 +5242,19 @@ pub fn fd_alloc_at(proc: &mut Process, fd: usize, entry: FdEntry) -> Option<usiz
     Some(fd)
 }
 
+/// [2.2.0] Trae a la copia del fd la posición compartida de su descripción
+/// (`cerrojos::posicion`): así todo el que lee `info.pos` ve la de `dup`/`fork`.
+fn refrescar_posicion(e: &mut Option<FdEntry>) {
+    if let Some(FdEntry { fd_type: FdType::FsFile(ref mut i), .. }) = e {
+        if let Some(p) = crate::syscall::cerrojos::posicion(i.ofd) { i.pos = p; }
+    }
+}
+
 pub fn fd_get(proc: &Process, fd: usize) -> Option<&FdEntry> {
     if fd >= MAX_FDS { return None; }
-    tabla_fds(proc)[fd].as_ref()
+    let t = tabla_fds(proc);
+    refrescar_posicion(&mut t[fd]);
+    t[fd].as_ref()
 }
 
 pub fn clone_fd_from_pid(target_pid: u64, target_fd: usize) -> Option<FdEntry> {
@@ -5264,7 +5274,9 @@ pub fn clone_fd_from_pid(target_pid: u64, target_fd: usize) -> Option<FdEntry> {
 
 pub fn fd_get_mut(proc: &mut Process, fd: usize) -> Option<&mut FdEntry> {
     if fd >= MAX_FDS { return None; }
-    tabla_fds(proc)[fd].as_mut()
+    let t = tabla_fds(proc);
+    refrescar_posicion(&mut t[fd]);
+    t[fd].as_mut()
 }
 
 /// Estado O_NONBLOCK de la descripción abierta. Se comparte para cada

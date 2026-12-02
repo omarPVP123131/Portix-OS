@@ -5527,11 +5527,17 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let req = portix_rt::Timespec { tv_sec: 0, tv_nsec: 10_000_000 }; // 10ms (1 tick)
         let mut rem = portix_rt::Timespec::default();
+        // [2.2.0] Que duerma de verdad: al menos los 10 ms pedidos (CLOCK_MONOTONIC).
+        let mut t0 = portix_rt::Timespec::default();
+        let mut t1 = portix_rt::Timespec::default();
+        portix_rt::syscall::sys_clock_gettime(1, &mut t0);
         let res = portix_rt::syscall::sys_clock_nanosleep(1, 0, &req, &mut rem);
-        if res == 0 {
+        portix_rt::syscall::sys_clock_gettime(1, &mut t1);
+        let ns = (t1.tv_sec - t0.tv_sec) * 1_000_000_000 + (t1.tv_nsec - t0.tv_nsec);
+        if res == 0 && ns >= 10_000_000 {
             println!("[TEST 366] clock_nanosleep(CLOCK_MONOTONIC, 10ms) completed successfully");
         } else {
-            println!("[TEST 366] clock_nanosleep failed: {}", res);
+            println!("[TEST 366] clock_nanosleep failed: {} ns={}", res, ns);
         }
     }
 
@@ -5539,11 +5545,17 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let req = portix_rt::Timespec { tv_sec: 0, tv_nsec: 10_000_000 };
         let mut rem = portix_rt::Timespec::default();
+        // [2.2.0] Que duerma de verdad: al menos los 10 ms pedidos (CLOCK_MONOTONIC).
+        let mut t0 = portix_rt::Timespec::default();
+        let mut t1 = portix_rt::Timespec::default();
+        portix_rt::syscall::sys_clock_gettime(1, &mut t0);
         let res = portix_rt::syscall::sys_clock_nanosleep(0, 0, &req, &mut rem);
-        if res == 0 {
+        portix_rt::syscall::sys_clock_gettime(1, &mut t1);
+        let ns = (t1.tv_sec - t0.tv_sec) * 1_000_000_000 + (t1.tv_nsec - t0.tv_nsec);
+        if res == 0 && ns >= 10_000_000 {
             println!("[TEST 367] clock_nanosleep(CLOCK_REALTIME, 10ms) completed successfully");
         } else {
-            println!("[TEST 367] clock_nanosleep realtime failed: {}", res);
+            println!("[TEST 367] clock_nanosleep realtime failed: {} ns={}", res, ns);
         }
     }
 
@@ -9968,10 +9980,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let ov1 = portix_rt::syscall::sys_timer_getoverrun(timerid);
         let ov2 = portix_rt::syscall::sys_timer_getoverrun(timerid);
         let _ = portix_rt::syscall::sys_timer_delete(timerid);
-        if ov1 >= 0 && ov2 >= 0 {
+        // [2.2.0] Sin armar no hay desbordes (0, siempre igual) y tras borrarlo -EINVAL.
+        let ov3 = portix_rt::syscall::sys_timer_getoverrun(timerid);
+        if timerid >= 0 && ov1 == 0 && ov2 == 0 && ov3 == -22 {
             println!("[TEST 693] POSIX timer overrun rapid query invariance verified");
         } else {
-            println!("[TEST 693] POSIX timer overrun failed: ov1={} ov2={}", ov1, ov2);
+            println!("[TEST 693] POSIX timer overrun failed: id={} ov1={} ov2={} ov3={}", timerid, ov1, ov2, ov3);
         }
     }
 
@@ -10040,10 +10054,30 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let mut timerid: i32 = -1;
         let t_ok = portix_rt::syscall::sys_timer_create(0, core::ptr::null(), &mut timerid) == 0;
+        // [2.2.0] Las dos cosas vivas a la vez: el temporizador armado sigue contando
+        // mientras se registra y se consulta una cabeza robusta (que vuelve tal cual).
+        let armar = portix_rt::syscall::ITimerSpec {
+            it_interval: portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 },
+            it_value: portix_rt::syscall::Timespec { tv_sec: 30, tv_nsec: 0 },
+        };
+        let a_ok = t_ok && portix_rt::syscall::sys_timer_settime(timerid, 0, &armar, core::ptr::null_mut()) == 0;
+        let cabeza = [0usize; 3];
+        let cab_dir = cabeza.as_ptr() as usize;
+        let (mut prev_head, mut prev_len) = (0usize, 0usize);
+        let _ = portix_rt::syscall::sys_get_robust_list(0, &mut prev_head, &mut prev_len);
+        let s_ok = portix_rt::syscall::sys_set_robust_list(cab_dir, 24) == 0;
         let mut head: usize = 0;
         let mut len: usize = 0;
-        let r_ok = portix_rt::syscall::sys_get_robust_list(0, &mut head, &mut len) == 0;
+        let r_ok = portix_rt::syscall::sys_get_robust_list(0, &mut head, &mut len) == 0 && head == cab_dir && len == 24;
+        let mut cur = portix_rt::syscall::ITimerSpec {
+            it_interval: portix_rt::syscall::Timespec { tv_sec: 9, tv_nsec: 0 },
+            it_value: portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 },
+        };
+        let g_ok = t_ok && portix_rt::syscall::sys_timer_gettime(timerid, &mut cur) == 0
+            && cur.it_value.tv_sec > 0 && cur.it_value.tv_sec <= 30 && cur.it_interval.tv_sec == 0;
+        let _ = portix_rt::syscall::sys_set_robust_list(prev_head, 24);
         if timerid >= 0 { let _ = portix_rt::syscall::sys_timer_delete(timerid); }
+        let r_ok = r_ok && s_ok && a_ok && g_ok;
         if t_ok && r_ok {
             println!("[TEST 698] Robust futex list & POSIX timer concurrent coexistence verified");
         } else {
@@ -13870,22 +13904,29 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 1006. File descriptor table allocation & recovery
     {
         let mut fds = alloc::vec::Vec::new();
+        // [2.2.0] Se agota de verdad: el tope es RLIMIT_NOFILE y el error, -EMFILE.
+        let mut lim = portix_rt::syscall::Rlimit { rlim_cur: 0, rlim_max: 0 };
+        let rl = portix_rt::syscall::sys_getrlimit(7, &mut lim); // RLIMIT_NOFILE
+        let mut ultimo = 0i64;
         loop {
             let fd = portix_rt::syscall::sys_open(b"/dev/null\0".as_ptr(), 0);
-            if fd < 0 { break; }
+            if fd < 0 { ultimo = fd; break; }
             fds.push(fd as i32);
+            if fds.len() > 100_000 { break; }
         }
         let count = fds.len();
+        let max_fd = fds.iter().copied().max().unwrap_or(-1) as u64;
+        let tope_ok = rl == 0 && ultimo == -24 && max_fd + 1 == lim.rlim_cur;
         for fd in fds {
             let _ = portix_rt::syscall::sys_close(fd);
         }
         let test_fd = portix_rt::syscall::sys_open(b"/dev/null\0".as_ptr(), 0);
         let recovered = test_fd >= 0;
         if recovered { let _ = portix_rt::syscall::sys_close(test_fd as i32); }
-        if count > 0 && recovered {
+        if count > 0 && recovered && tope_ok {
             println!("[TEST 1006] File descriptor saturation and full recovery verified");
         } else {
-            println!("[TEST 1006] FD saturation failed: count={} recovered={}", count, recovered);
+            println!("[TEST 1006] FD saturation failed: count={} recovered={} rl={} ultimo={} max_fd={} lim={}", count, recovered, rl, ultimo, max_fd, lim.rlim_cur);
         }
     }
 
@@ -15065,12 +15106,18 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 1094. sys_clock_nanosleep zero duration execution
     {
         let req = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
-        let mut rem = portix_rt::syscall::Timespec::default();
+        // [2.2.0] Como Linux: sin interrupcion no escribe `rem`, y no duerme un segundo.
+        let mut rem = portix_rt::syscall::Timespec { tv_sec: 7, tv_nsec: 7 };
+        let mut t0 = portix_rt::syscall::Timespec::default();
+        let mut t1 = portix_rt::syscall::Timespec::default();
+        portix_rt::syscall::sys_clock_gettime(1, &mut t0);
         let r = portix_rt::syscall::sys_clock_nanosleep(0, 0, &req, &mut rem);
-        if r == 0 {
+        portix_rt::syscall::sys_clock_gettime(1, &mut t1);
+        let rapido = t1.tv_sec - t0.tv_sec < 1 || (t1.tv_sec - t0.tv_sec == 1 && t1.tv_nsec < t0.tv_nsec);
+        if r == 0 && rem.tv_sec == 7 && rem.tv_nsec == 7 && rapido {
             println!("[TEST 1094] sys_clock_nanosleep zero duration returns 0 verified");
         } else {
-            println!("[TEST 1094] sys_clock_nanosleep zero duration failed: r={}", r);
+            println!("[TEST 1094] sys_clock_nanosleep zero duration failed: r={} rem={}.{} rapido={}", r, rem.tv_sec, rem.tv_nsec, rapido);
         }
     }
 
@@ -18883,11 +18930,35 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1348. sys_sync flush after heavy filesystem burst returns 0
     {
+        // [2.2.0] Con rafaga de verdad: 16 ficheros de 4 KiB, sync, y se releen intactos.
+        let mut escritos = 0;
+        let mut pagina = [0u8; 4096];
+        for k in 0..16u8 {
+            let ruta = [b'/', b't', b'm', b'p', b'/', b's', b'1', b'3', b'4', b'8', b'_', b'a' + k, 0];
+            for (i, x) in pagina.iter_mut().enumerate() { *x = (i as u8) ^ k; }
+            let f = portix_rt::syscall::sys_open(ruta.as_ptr(), 0x241) as i32; // O_WRONLY|O_CREAT|O_TRUNC
+            if f >= 0 {
+                if portix_rt::syscall::sys_write(f, pagina.as_ptr(), 4096) == 4096 { escritos += 1; }
+                portix_rt::syscall::sys_close(f);
+            }
+        }
         let r = portix_rt::syscall::sys_sync();
-        if r == 0 {
+        let mut intactos = 0;
+        for k in 0..16u8 {
+            let ruta = [b'/', b't', b'm', b'p', b'/', b's', b'1', b'3', b'4', b'8', b'_', b'a' + k, 0];
+            let f = portix_rt::syscall::sys_open(ruta.as_ptr(), 0) as i32;
+            if f >= 0 {
+                let mut leido = [0u8; 4096];
+                if portix_rt::syscall::sys_read(f, leido.as_mut_ptr(), 4096) == 4096
+                    && leido.iter().enumerate().all(|(i, &x)| x == (i as u8) ^ k) { intactos += 1; }
+                portix_rt::syscall::sys_close(f);
+            }
+            portix_rt::syscall::sys_unlink(ruta.as_ptr());
+        }
+        if r == 0 && escritos == 16 && intactos == 16 {
             println!("[TEST 1348] sys_sync flush after heavy filesystem burst verified");
         } else {
-            println!("[TEST 1348] sync burst failed: r={}", r);
+            println!("[TEST 1348] sync burst failed: r={} escritos={} intactos={}", r, escritos, intactos);
         }
     }
 
@@ -35335,14 +35406,24 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let cpuinfo_open = portix_rt::File::open("/proc/cpuinfo", portix_rt::O_RDONLY);
         if let Ok(file) = cpuinfo_open {
-            let mut buf = [0u8; 1024];
-            let n = file.read(&mut buf).unwrap_or(0);
+            // [2.2.0] El fichero entero, y una entrada "processor" por CPU de la
+            // afinidad de init (antes bastaba con ver la palabra en el primer KiB).
+            // La de este proceso no vale: 2422-2426 la restringen a la CPU 0.
+            let mut buf = [0u8; 8192];
+            let mut n = 0usize;
+            while n < buf.len() {
+                match file.read(&mut buf[n..]) { Ok(0) | Err(_) => break, Ok(k) => n += k }
+            }
             let text = core::str::from_utf8(&buf[..n]).unwrap_or("");
+            let mut afinidad: u64 = 0;
+            let ra = portix_rt::syscall::sys_sched_getaffinity(1, 8, &mut afinidad);
+            let entradas = text.lines().filter(|l| l.starts_with("processor")).count() as u32;
+            let cuenta_ok = ra == 8 && entradas >= 1 && entradas == afinidad.count_ones();
             // [2.1.1] El fabricante es el del CPUID (antes un "GenuinePortix" inventado).
-            if text.contains("processor") && text.contains("apicid") && (text.contains("GenuineIntel") || text.contains("AuthenticAMD") || text.contains("HygonGenuine") || text.contains("CentaurHauls") || text.contains("TCGTCGTCGTCG") || text.contains("KVMKVMKVM")) {
+            if cuenta_ok && text.contains("processor") && text.contains("apicid") && (text.contains("GenuineIntel") || text.contains("AuthenticAMD") || text.contains("HygonGenuine") || text.contains("CentaurHauls") || text.contains("TCGTCGTCGTCG") || text.contains("KVMKVMKVM")) {
                 println!("[TEST 2704] acpi madt multiprocessor topology & local apic core discovery verified (/proc/cpuinfo)");
             } else {
-                println!("[TEST 2704] /proc/cpuinfo content unexpected: len={}", n);
+                println!("[TEST 2704] /proc/cpuinfo content unexpected: len={} entradas={} afinidad={:#x} ra={}", n, entradas, afinidad, ra);
             }
         } else {
             println!("[TEST 2704] /proc/cpuinfo open failed");
@@ -36086,10 +36167,24 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let sig = 33i32;
         let ret = portix_rt::syscall::sys_sigaction(sig, core::ptr::null(), core::ptr::null_mut());
-        if ret == 0 {
+        // [2.2.0] Configuracion de verdad: la accion vigente de 33 es SIG_DFL; SIGKILL,
+        // SIGSTOP, 0 y 65 no se pueden configurar (-EINVAL); fijar SIG_IGN en 33 se lee
+        // de vuelta y se restaura.
+        let mut vieja = portix_rt::syscall::SigAction { sa_handler: 7, sa_flags: 7, sa_mask: 7 };
+        let rq = portix_rt::syscall::sys_sigaction(sig, core::ptr::null(), &mut vieja);
+        let ign = portix_rt::syscall::SigAction { sa_handler: portix_rt::syscall::SIG_IGN, sa_flags: 0, sa_mask: 0 };
+        let rk = portix_rt::syscall::sys_sigaction(9, &ign, core::ptr::null_mut());
+        let rs = portix_rt::syscall::sys_sigaction(19, &ign, core::ptr::null_mut());
+        let r0 = portix_rt::syscall::sys_sigaction(0, &ign, core::ptr::null_mut());
+        let r65 = portix_rt::syscall::sys_sigaction(65, core::ptr::null(), core::ptr::null_mut());
+        let ri = portix_rt::syscall::sys_sigaction(sig, &ign, core::ptr::null_mut());
+        let mut leida = portix_rt::syscall::SigAction { sa_handler: 7, sa_flags: 0, sa_mask: 0 };
+        let rl = portix_rt::syscall::sys_sigaction(sig, &vieja, &mut leida);
+        if ret == 0 && rq == 0 && vieja.sa_handler == portix_rt::syscall::SIG_DFL && rk == -22 && rs == -22
+            && r0 == -22 && r65 == -22 && ri == 0 && rl == 0 && leida.sa_handler == portix_rt::syscall::SIG_IGN {
             println!("[TEST 2758] sigaction configuration for real-time signal handlers verified (signal={})", sig);
         } else {
-            println!("[TEST 2758] sigaction failed: ret={}", ret);
+            println!("[TEST 2758] sigaction failed: ret={} rq={} vieja={} rk={} rs={} r0={} r65={} ri={} rl={} leida={}", ret, rq, vieja.sa_handler, rk, rs, r0, r65, ri, rl, leida.sa_handler);
         }
     }
 
@@ -52974,6 +53069,72 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             println!("[TEST 4925] MAP_SHARED de fichero como Linux: fork comparte el marco, exit escribe de vuelta, sin alargar el fichero, con su offset y munmap parcial");
         } else {
             println!("[TEST 4925] MAP_SHARED de fichero: fd={} r={:?} esperado={:?}", fd, r, esperado);
+        }
+    }
+    // 4926. Posicion compartida por la descripcion abierta (POSIX): dup, fork y
+    //       pidfd_getfd mueven la misma posicion; un open nuevo tiene la suya. El
+    //       caso real: el hijo escribe por stdout redirigido (/bin/echo) y el padre
+    //       sigue escribiendo detras, no encima
+    {
+        use portix_rt::syscall as s;
+        let ruta = b"/tmp/ofd_4926\0";
+        let mut r = [0i64; 12];
+        let mut contenido = [0u8; 32];
+        let mut n_cont = 0i64;
+        let fd = s::sys_open(ruta.as_ptr(), 0x242) as i32; // O_RDWR|O_CREAT|O_TRUNC
+        if fd >= 0 {
+            s::sys_write(fd, b"abc".as_ptr(), 3);
+            let d = s::sys_dup(fd) as i32;
+            r[0] = s::sys_lseek(d, 0, 1);                 // 3: la ve el dup
+            s::sys_write(d, b"de".as_ptr(), 2);
+            r[1] = s::sys_lseek(fd, 0, 1);                // 5: la movio el dup
+            // Hijo con stdout = el fichero, como `{ /bin/echo X; ... } > f`.
+            let hijo = portix_rt::process::fork();
+            if hijo == 0 {
+                s::sys_dup2(fd, 1);
+                let argv: [*const u8; 3] = [b"/bin/echo\0".as_ptr(), b"X\0".as_ptr(), core::ptr::null()];
+                s::sys_execve(b"/bin/echo\0".as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
+                portix_rt::process::exit(127);
+            }
+            let mut st = 0i32;
+            let w = if hijo > 0 { portix_rt::process::waitpid(hijo as i32, &mut st, 0) } else { -1 };
+            r[2] = if w == hijo && portix_rt::process::wifexited(st) { portix_rt::process::wexitstatus(st) as i64 } else { -1 };
+            r[3] = s::sys_lseek(fd, 0, 1);                // 7: "abcde" + "X\n"
+            s::sys_write(fd, b"Z".as_ptr(), 1);
+            // pidfd_getfd sobre uno mismo: misma descripcion y FD_CLOEXEC.
+            let pidfd = s::sys_pidfd_open(s::sys_getpid() as i32, 0);
+            let g = if pidfd >= 0 { s::sys_pidfd_getfd(pidfd as i32, fd, 0) } else { -1 };
+            r[4] = if g >= 0 { s::sys_lseek(g, 0, 1) } else { g as i64 }; // 8
+            r[5] = if g >= 0 { s::sys_fcntl(g, 1, 0) } else { -1 };         // F_GETFD = 1
+            if g >= 0 { s::sys_lseek(g, 1, 0); }
+            r[6] = s::sys_lseek(fd, 0, 1);                // 1: la movio el de pidfd_getfd
+            // Lecturas alternadas por fd y por su dup avanzan la misma posicion.
+            let mut a2 = [0u8; 2];
+            let mut b2 = [0u8; 2];
+            s::sys_read(d, a2.as_mut_ptr(), 2);
+            s::sys_read(fd, b2.as_mut_ptr(), 2);
+            r[7] = if &a2 == b"bc" && &b2 == b"de" { 1 } else { (a2[0] as i64) << 8 | b2[0] as i64 };
+            // Un open nuevo del mismo fichero no comparte posicion.
+            let otro = s::sys_open(ruta.as_ptr(), 0) as i32;
+            r[8] = if otro >= 0 { s::sys_lseek(otro, 0, 1) } else { otro as i64 }; // 0
+            n_cont = if otro >= 0 { s::sys_pread64(otro, contenido.as_mut_ptr(), 32, 0) } else { -1 };
+            r[9] = s::sys_lseek(fd, 0, 1);                // 5: el open nuevo no la toco
+            if otro >= 0 { s::sys_close(otro); }
+            // Tras cerrar el original, el dup conserva la posicion.
+            s::sys_close(fd);
+            r[10] = s::sys_lseek(d, 0, 1);                // 5
+            r[11] = s::sys_lseek(d, 0, 2);                // 8: tamano final
+            s::sys_close(d);
+            if g >= 0 { s::sys_close(g); }
+            if pidfd >= 0 { s::sys_close(pidfd as i32); }
+            s::sys_unlink(ruta.as_ptr());
+        }
+        let esperado = [3i64, 5, 0, 7, 8, 1, 1, 1, 0, 5, 5, 8];
+        let ok_cont = n_cont == 8 && &contenido[..8] == b"abcdeX\nZ";
+        if fd >= 0 && r == esperado && ok_cont {
+            println!("[TEST 4926] posicion compartida por la descripcion abierta: dup, fork, exec y pidfd_getfd (con FD_CLOEXEC) la comparten y un open nuevo no");
+        } else {
+            println!("[TEST 4926] posicion compartida: fd={} r={:?} esperado={:?} contenido={:?}", fd, r, esperado, &contenido[..n_cont.max(0).min(32) as usize]);
         }
     }
     println!("=== ALL POSIX TESTS COMPLETED SUCCESSFULLY ===\n");

@@ -1414,7 +1414,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                                 while !process::pipe_has_space(pipe_id)
                                     && process::pipe_has_readers(pipe_id)
                                     && crate::time::pit::ticks() < tope
-                                    && crate::process::signals::current_sig_pending() == 0
+                                    && !crate::process::signals::senal_interrumpe()
                                 {
                                     crate::process::scheduler::wait_hlt_preemptible();
                                 }
@@ -1496,7 +1496,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                                 while !process::pipe_has_space(write_pipe)
                                     && process::pipe_has_readers(write_pipe)
                                     && crate::time::pit::ticks() < tope
-                                    && crate::process::signals::current_sig_pending() == 0
+                                    && !crate::process::signals::senal_interrumpe()
                                 {
                                     crate::process::scheduler::wait_hlt_preemptible();
                                 }
@@ -1796,7 +1796,9 @@ fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
             // [CONTROL DE TRABAJOS] señal pendiente (^C/^Z/kill) → el sueño termina ya.
             unsafe {
                 let cur = process::current_raw();
-                if !cur.is_null() && ((*cur).sig_pending != 0 || (*cur).sleep_until == 0) { break; }
+                // Sólo una señal NO bloqueada corta el sueño (POSIX): antes cualquier
+                // pendiente lo cortaba, p. ej. la de un temporizador con la señal bloqueada.
+                if !cur.is_null() && (((*cur).sig_pending & !(*cur).sig_blocked) != 0 || (*cur).sleep_until == 0) { break; }
             }
             // [RED EN REPOSO] Si nadie más corre, la pila de red sigue viva: se
             // acusan datos, corren los RTO y la ventana anunciada refleja el búfer
@@ -1812,7 +1814,7 @@ fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
         let fin = crate::time::pit::ticks();
         let con_senal = unsafe {
             let cur = process::current_raw();
-            !cur.is_null() && (*cur).sig_pending != 0
+            !cur.is_null() && ((*cur).sig_pending & !(*cur).sig_blocked) != 0
         };
         if fin < target && !con_senal {
             use core::sync::atomic::Ordering as O;
@@ -2071,7 +2073,7 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
                 };
                 if !vacio { break; }
                 if nonblock || crate::time::pit::ticks() >= tope { return (-11, 0); }
-                if crate::process::signals::current_sig_pending() != 0 { return (-4, 0); }
+                if crate::process::signals::senal_interrumpe() { return (-4, 0); }
                 crate::process::scheduler::wait_hlt_preemptible();
             }
             let mut table = process::EVENTFD_TABLE.lock();
@@ -2267,7 +2269,7 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
             let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
             while !process::inotify_has_events(id) {
                 if nonblock || crate::time::pit::ticks() >= tope { return (-11, 0); }
-                if crate::process::signals::current_sig_pending() != 0 { return (-4, 0); }
+                if crate::process::signals::senal_interrumpe() { return (-4, 0); }
                 crate::process::scheduler::wait_hlt_preemptible();
             }
             let mut kbuf = [0u8; 1024];
@@ -6334,7 +6336,7 @@ fn sys_sendto(
                             while !process::pipe_has_space(write_pipe)
                                 && process::pipe_has_readers(write_pipe)
                                 && crate::time::pit::ticks() < tope
-                                && crate::process::signals::current_sig_pending() == 0 {
+                                && !crate::process::signals::senal_interrumpe() {
                                 crate::process::scheduler::wait_hlt_preemptible();
                             }
                             if !process::pipe_has_readers(write_pipe) {
@@ -13562,7 +13564,7 @@ fn sys_sendfile(out_fd: i32, in_fd: i32, offset_ptr: usize, count: usize) -> i64
                         if no_bloqueante { break; }
                         let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
                         while !process::pipe_has_space(pipe_id) && process::pipe_has_readers(pipe_id)
-                            && crate::time::pit::ticks() < tope && crate::process::signals::current_sig_pending() == 0
+                            && crate::time::pit::ticks() < tope && !crate::process::signals::senal_interrumpe()
                         {
                             crate::process::scheduler::wait_hlt_preemptible();
                         }

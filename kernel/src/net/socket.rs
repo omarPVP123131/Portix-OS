@@ -638,7 +638,7 @@ pub fn unix_accept(id: usize, block: bool) -> Result<(u32, u32), i32> {
         }
         if !block { return Err(-11); }
         if crate::time::pit::ticks() >= tope { return Err(-11); }
-        if crate::process::signals::current_sig_pending() != 0 { return Err(-4); } // -EINTR
+        if crate::process::signals::senal_interrumpe() { return Err(-4); } // -EINTR
         crate::process::scheduler::wait_hlt_preemptible();
     }
 }

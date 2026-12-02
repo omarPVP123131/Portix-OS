@@ -104,12 +104,23 @@ con las mismas palabras.
 | Java real | OpenJDK 21.0.3 (`java`, `javac`, `.class` nativos) | suite |
 | Gestor de paquetes | `pkg` con TLS 1.3 real, OpenPGP sobre `InRelease` de Debian, SHA-256 por paquete, `.deb` y `.apk` | suite |
 | Red completa | DHCP, DNS, IPv4, IPv6 (SLAAC), TCP/UDP, TLS 1.3, curl, ssh | suite |
-| Escritorio gráfico | Escritorio CHRONOS del núcleo + compositor `portix-wm` con redimensionado en vivo | suite |
+| Escritorio gráfico | Dos, por ahora: el del núcleo (el que aparece al arrancar; funciona aunque falle la raíz) y `portix-wm` (Ring 3, compositor Wayland: el único que muestra programas de Linux; `run portix-wm`). Unificarlos está en [`docs/PENDIENTES.md`](docs/PENDIENTES.md) | suite |
 | Sistema de ficheros | ext2 de 2 GiB como raíz, FAT32 de arranque, ramfs, tmpfs | suite |
 | SMP | Hasta 4 núcleos con planificación, migración y shootdown de TLB con acuse por CPU | suite |
 | Imágenes reproducibles | Dos construcciones desde limpio dan el mismo SHA-256 (T-010) | [`CHANGELOG.md`](CHANGELOG.md) |
 
-![Escritorio de Portix OS](docs/evidencias/demo/demo-escritorio.png)
+Capturas de la imagen actual en QEMU (2.2.0 en desarrollo, tras la limpieza de
+lo falso):
+
+| Escritorio del núcleo (al arrancar) | `portix-wm` (Ring 3, Wayland) |
+|---|---|
+| ![Escritorio del núcleo](docs/evidencias/escritorio/arranque.png) | ![portix-wm con el monitor y la terminal](docs/evidencias/escritorio/portix-wm.png) |
+
+Las capturas de Qt6, GTK4 y SDL2 de
+[`docs/evidencias/ecosistema-gui-linux/`](docs/evidencias/ecosistema-gui-linux/)
+son de la v2.0.0: las ventanas de Linux son reales, pero el marco de `portix-wm`
+de entonces aún tenía elementos inventados (asistente, Vulkan, bandeja con Wi-Fi
+y volumen) que ya se retiraron.
 
 ---
 

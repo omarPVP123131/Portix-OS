@@ -52,7 +52,8 @@ CPU, memoria, procesos y red reales, y **Ayuda**). Lo decorativo se retiró.
 - Toolkits que compilan **dentro del invitado** y arrancan en portix-wm: GTK4 +
   Cairo, Qt6 Widgets (CMake+Ninja+AUTOMOC), SDL2 (Meson), EGL/GLES2 (Mesa
   llvmpipe). Sonda `sonda_ecosistema_gui_linux.py` 8/8, capturas en
-  `docs/evidencias/ecosistema-gui-linux/`.
+  `docs/evidencias/ecosistema-gui-linux/` (de la v2.0.0, con el marco de
+  `portix-wm` anterior a la limpieza; pendiente repetirlas).
 
 ### Infraestructura
 - CI (`.github/workflows/build.yml`): en cada push construye las cuatro

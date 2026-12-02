@@ -19,9 +19,10 @@
 > cargas pesadas quedó corregida y documentada en
 > `docs/DEFECTO_EXIT_DEADLOCK_COW.md` (v5). Suite completa 3860/3860 x2.
 >
-> Captura real del escritorio del sistema durante la demostración en vivo:
-
-![Escritorio de Portix OS](evidencias/demo/demo-escritorio.png)
+> (La captura del escritorio que acompañaba este plan era de la v1.0.0 y
+> mostraba programas inventados ya retirados; las capturas reales del hito están
+> en `evidencias/ecosistema-gui-linux/` y las del escritorio actual en
+> `evidencias/escritorio/`.)
 
 ## Objetivo
 Que Portix compile y ejecute, en Ring 3 y con binarios de distro sin

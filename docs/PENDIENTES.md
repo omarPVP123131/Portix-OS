@@ -131,6 +131,48 @@ Reglas que se aplican a todo:
 - [ ] `scripts/interactive_runner.py`: suite antigua con cadenas obsoletas
   (la usan `recertify.py` y `test_rutas_build_b203.py`); decidir si se retira.
 
+- [ ] Repetir `scripts/sonda_ecosistema_gui_linux.py` (Qt6, GTK4, SDL2, EGL)
+  sobre el `portix-wm` limpio y cambiar las capturas de
+  `docs/evidencias/ecosistema-gui-linux/` (son de la v2.0.0). Necesita KVM:
+  compila Qt6 dentro del invitado. Opción: job manual en la CI que suba las
+  capturas como artefacto.
+- [ ] `kernel/src/console/rescue_console.rs`: consola «VT1/VT2» con
+  `Ctrl+Alt+F1` que no está conectada a nada (`#![allow(dead_code)]`). Sirve
+  de base para la consola del punto 1 bis o se borra.
+- [x] Capturas del escritorio de la v1.0.0 (Navegador, DOOM 3D, P2P, «MIC
+  DUPLEX») retiradas del readme; capturas nuevas en `docs/evidencias/escritorio/`.
+
+---
+
+## 1 bis. Escritorio único (propuesta, a decidir con el usuario)
+
+Hoy hay dos escritorios con aplicaciones repetidas (Terminal, Archivos,
+Calculadora y Monitor en los dos), y eso confunde:
+
+| | Escritorio del núcleo | `portix-wm` |
+|---|---|---|
+| Dónde corre | Ring 0, dentro del núcleo (`kernel/src/ui`, ~3 500 líneas) | Ring 3, programa normal |
+| Sólo él tiene | bash/nano a pantalla completa (xterm), Editor que guarda, Consola de recuperación, `install`, funciona sin raíz ext2 | Wayland: Qt6, GTK4, SDL2 y EGL; 4 escritorios; Store |
+| Si falla | cae el sistema entero | cae sólo el programa; se vuelve al núcleo |
+
+Propuesta (modelo Linux: consola del núcleo + una sesión gráfica):
+
+- [ ] Un solo escritorio, `portix-wm`, lanzado por `init` al arrancar.
+- [ ] El núcleo deja de tener ventanas e iconos y conserva sólo una consola de
+  texto a pantalla completa: mensajes de arranque, recuperación e `install`.
+  Se cambia con `Ctrl+Alt+F1`/`F2` como las VT de Linux, y es lo que aparece
+  solo si `portix-wm` muere o la raíz no monta.
+- [ ] Antes de quitar nada, que `portix-wm` iguale lo que sólo tiene el núcleo:
+  terminal interactiva de verdad con pty (bash y nano dentro de una ventana),
+  editor que guarda y acceso a recuperación/`install` desde el menú. El pty y
+  la entrada de teclado en crudo también los necesita DOOM.
+- [ ] Mover las comprobaciones de la suite que miran la interfaz del núcleo
+  (`verification.rs`, épicas `test_ui`). La suite habla por la serie, así que
+  el resto no cambia.
+
+No se propone cambiar en caliente entre dos escritorios completos: duplica el
+mantenimiento y la confusión. Sí cambiar entre escritorio y consola.
+
 ---
 
 ## 2. Estabilidad del núcleo
@@ -167,6 +209,10 @@ Reglas que se aplican a todo:
   VM: arranque, memoria en reposo, latencia de syscalls, `fork`+`exec`, E/S de
   disco, compilación con gcc, HTTP. Script reproducible y tabla en `docs/`.
 - [ ] Optimizar sólo lo que la línea base señale, con la cifra antes y después.
+- [ ] `/proc/meminfo` y `free` cuentan sólo la reserva de marcos de usuario
+  (MemTotal 439 128 kB, «used» 924 kB con el escritorio abierto): la memoria
+  del núcleo (imagen, montículo, tablas) no aparece. Publicarla aparte para
+  poder medir la memoria en reposo de verdad.
 - [ ] Consumo mínimo: memoria en reposo y tamaño de la imagen (la 1b ya
   reduce el núcleo).
 

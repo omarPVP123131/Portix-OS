@@ -154,9 +154,9 @@ Reglas que se aplican a todo:
   DNS de la suite en el anfitrión (`scripts/dns_suite.py`, 10.0.2.2:10053).
 - [ ] Implementar de verdad, si hacen falta, las que tienen sustrato cercano:
   `chroot` (raíz por proceso en la resolución de rutas), `ioperm` (mapa de
-  E/S en la TSS), `pkey_*` (PKU, sólo con CPU que lo tenga) y `syslog`
-  (leer el búfer de `dmesg`). Cada una sale de la lista de TEST 4914 con su
-  propia prueba.
+  E/S en la TSS) y `pkey_*` (PKU, sólo con CPU que lo tenga). Cada una sale
+  de la lista de TEST 4914 con su propia prueba. `syslog` ya es real
+  (TEST 4927); su nivel de consola se guarda pero no filtra la serie.
   **Ojo con `chroot`:** los resúmenes de época 1000/1050/1100/1150 llaman a
   `chroot("/etc")` en el propio `test_posix`; antes de hacerlo real hay que
   quitar esa llamada (o hacerla en un hijo) o el resto de la suite quedaría

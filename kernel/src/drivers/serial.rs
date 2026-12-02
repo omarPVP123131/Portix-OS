@@ -156,6 +156,23 @@ pub fn kmsg_copia() -> alloc::vec::Vec<u8> {
     v
 }
 
+/// [2.2.0] Capacidad del anillo (lo que `syslog(SYSLOG_ACTION_SIZE_BUFFER)` devuelve).
+pub const KMSG_CAPACIDAD: usize = KMSG_TAM;
+
+/// [2.2.0] Bytes del registro entre las posiciones absolutas `ini..fin` (las de
+/// `kmsg_estado().0`), recortadas a lo que sigue en el anillo. Para `syslog(2)`.
+pub fn kmsg_rango(ini: usize, fin: usize) -> (usize, alloc::vec::Vec<u8>) {
+    let escrito = KMSG_POS.load(Ordering::Acquire);
+    let fin = fin.min(escrito);
+    let ini = ini.max(escrito.saturating_sub(KMSG_TAM)).min(fin);
+    let mut v = alloc::vec::Vec::with_capacity(fin - ini);
+    let base = core::ptr::addr_of!(KMSG).cast::<u8>();
+    for i in ini..fin {
+        v.push(unsafe { core::ptr::read_volatile(base.add(i % KMSG_TAM)) });
+    }
+    (ini, v)
+}
+
 /// Bytes escritos desde el arranque y cuántos se perdieron por el tamaño del anillo.
 pub fn kmsg_estado() -> (usize, usize) {
     let fin = KMSG_POS.load(Ordering::Relaxed);

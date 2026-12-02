@@ -281,6 +281,117 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Err(_) => println!("[TEST 15] File read failed"),
     }
 
+    // [2.2.0] TEST 4927: syslog(2)/klogctl real sobre el registro del nucleo.
+    // Va aqui, antes de la TEST 25, porque READ, READ_CLEAR, CLEAR y el nivel de
+    // consola exigen privilegio (CAP_SYSLOG = euid 0) y despues test_posix deja de
+    // ser root. La salida de los procesos tambien pasa por el registro (la serie),
+    // asi que la prueba escribe marcas propias con write(1) y las busca.
+    {
+        use portix_rt::syscall as sc;
+        fn tiene(h: &[u8], a: &[u8]) -> bool { h.windows(a.len()).any(|w| w == a) }
+        fn marca(t: &[u8]) { let _ = portix_rt::syscall::sys_write(1, t.as_ptr(), t.len()); }
+        fn forma(t: &[u8]) -> bool {
+            !t.is_empty() && t[t.len() - 1] == b'\n'
+                && t.split(|&c| c == b'\n').filter(|l| !l.is_empty())
+                    .all(|l| l.len() >= 3 && l[0] == b'<' && l[1].is_ascii_digit() && l[2] == b'>')
+        }
+        const TAM: usize = 163840; // mas que la capacidad (128 KiB) con los prefijos <N>
+        let euid = portix_rt::geteuid();
+        let mut buf = alloc::vec![0u8; TAM];
+        let bp = buf.as_mut_ptr() as usize;
+        // Contrato basico: tamano, OPEN/CLOSE y los errores de Linux con privilegio.
+        let basico = [
+            sc::sys_syslog(10, 0, 0) as i64,      // 131072
+            sc::sys_syslog(1, 0, 0) as i64,       // 0
+            sc::sys_syslog(0, 0, 0) as i64,       // 0
+            sc::sys_syslog(3, 0, 64) as i64,      // -22 buf NULL
+            sc::sys_syslog(3, bp, -1) as i64,     // -22 len < 0
+            sc::sys_syslog(3, bp, 0) as i64,      // 0   len 0
+            sc::sys_syslog(99, 0, 0) as i64,      // -22 accion invalida (con privilegio)
+            sc::sys_syslog(3, 8, 64) as i64,      // -14 bufer no escribible
+            sc::sys_syslog(8, 0, 0) as i64,       // -22 nivel fuera de 1..=8
+            sc::sys_syslog(8, 0, 9) as i64,       // -22
+            sc::sys_syslog(8, 0, 7) as i64,       // 0
+            sc::sys_syslog(6, 0, 0) as i64,       // 0 CONSOLE_OFF
+            sc::sys_syslog(7, 0, 0) as i64,       // 0 CONSOLE_ON
+        ];
+        let basico_ok = basico == [131072, 0, 0, -22, -22, 0, -22, -14, -22, -22, 0, 0, 0];
+
+        // READ_ALL: la marca aparece y todo son registros <N>texto completos.
+        marca(b"[SYSLOG-4927] marca uno\n");
+        let n1 = sc::sys_syslog(3, bp, TAM as i32);
+        let t1 = if n1 > 0 { &buf[..n1 as usize] } else { &buf[..0] };
+        let leer_ok = n1 > 0 && (n1 as usize) <= TAM && tiene(t1, b"[SYSLOG-4927] marca uno\n") && forma(t1);
+        // Con un bufer justo: sólo el registro mas nuevo, entero (27 bytes); con uno
+        // menos, nada (un registro que no cabe no se corta, como en Linux).
+        marca(b"[SYSLOG-4927] marca dos\n");
+        let n2 = sc::sys_syslog(3, bp, 27);
+        let cola_exacta = n2 == 27 && &buf[..27] == b"<6>[SYSLOG-4927] marca dos\n";
+        let n2b = sc::sys_syslog(3, bp, 26);
+        let cola_ok = cola_exacta && n2b == 0;
+
+        // CLEAR: READ_ALL deja de ver lo anterior.
+        let r_clear = sc::sys_syslog(5, 0, 0);
+        marca(b"[SYSLOG-4927] marca tres\n");
+        let n3 = sc::sys_syslog(3, bp, TAM as i32);
+        let t3 = if n3 > 0 { &buf[..n3 as usize] } else { &buf[..0] };
+        let clear_ok = r_clear == 0 && n3 > 0 && tiene(t3, b"[SYSLOG-4927] marca tres\n")
+            && !tiene(t3, b"marca uno") && !tiene(t3, b"marca dos");
+
+        // READ_CLEAR: entrega y borra.
+        marca(b"[SYSLOG-4927] marca cuatro\n");
+        let n4 = sc::sys_syslog(4, bp, TAM as i32);
+        let t4_ok = n4 > 0 && tiene(&buf[..n4 as usize], b"marca tres") && tiene(&buf[..n4 as usize], b"marca cuatro");
+        let n5 = sc::sys_syslog(3, bp, TAM as i32);
+        let rc_ok = t4_ok && n5 >= 0 && !tiene(&buf[..n5.max(0) as usize], b"marca cuatro");
+
+        // READ destructivo: se vacia lo no leido (el arranque) y una marca nueva
+        // se lee a trozos: 5 bytes y el resto, sin perder ni repetir nada.
+        let mut vueltas = 0;
+        while sc::sys_syslog(9, 0, 0) > 0 && vueltas < 64 {
+            if sc::sys_syslog(2, bp, 16384) <= 0 { break; }
+            vueltas += 1;
+        }
+        marca(b"[SYSLOG-4927] marca cinco\n");
+        let u1 = sc::sys_syslog(9, 0, 0);
+        let ra = sc::sys_syslog(2, bp, 5);
+        let mut junto: Vec<u8> = Vec::new();
+        if ra > 0 { junto.extend_from_slice(&buf[..ra as usize]); }
+        let rb = sc::sys_syslog(2, bp, 16384);
+        if rb > 0 { junto.extend_from_slice(&buf[..rb as usize]); }
+        let n6 = sc::sys_syslog(3, bp, TAM as i32);
+        let sigue_en_todo = n6 > 0 && tiene(&buf[..n6 as usize], b"marca cinco");
+        let read_ok = u1 >= 29 && ra == 5 && rb > 0 && forma(&junto) && tiene(&junto, b"[SYSLOG-4927] marca cinco\n")
+            && sigue_en_todo;
+
+        // Sin privilegio (hijo con uid 1001): solo READ_ALL y SIZE_BUFFER.
+        let pid = fork();
+        if pid == 0 {
+            let _ = sc::sys_setresuid(1001, 1001, 1001);
+            let mut b2 = [0u8; 512];
+            let p2 = b2.as_mut_ptr() as usize;
+            let mut fallos = 0i32;
+            if sc::sys_syslog(1, 0, 0) != -1 { fallos |= 1; }
+            if sc::sys_syslog(2, p2, 512) != -1 { fallos |= 2; }
+            if sc::sys_syslog(5, 0, 0) != -1 { fallos |= 4; }
+            if sc::sys_syslog(8, 0, 7) != -1 { fallos |= 8; }
+            if sc::sys_syslog(99, 0, 0) != -1 { fallos |= 16; }
+            if sc::sys_syslog(3, p2, 512) <= 0 { fallos |= 32; }
+            if sc::sys_syslog(10, 0, 0) != 131072 { fallos |= 64; }
+            exit(fallos);
+        }
+        let mut st: i32 = 0;
+        let rw = if pid > 0 { waitpid(pid as i32, &mut st, 0) } else { -1 };
+        let hijo = if rw == pid && pid > 0 { portix_rt::wexitstatus(st) } else { -1000 };
+
+        if euid == 0 && basico_ok && leer_ok && cola_ok && clear_ok && rc_ok && read_ok && hijo == 0 {
+            println!("[TEST 4927] syslog real sobre el registro del nucleo: SIZE_BUFFER 131072, READ_ALL con los registros mas nuevos que caben, CLEAR, READ_CLEAR, READ destructivo a trozos, nivel de consola 1..8, EINVAL/EFAULT y -EPERM sin privilegio");
+        } else {
+            println!("[TEST 4927] syslog fallido: euid={} basico={:?} leer={} (n={}) cola={} (n={} n26={}) clear={} (r={} n={}) rc={} (n4={} n5={}) read={} (u1={} ra={} rb={} todo={}) hijo={}",
+                euid, basico, leer_ok, n1, cola_ok, n2, n2b, clear_ok, r_clear, n3, rc_ok, n4, n5, read_ok, u1, ra, rb, sigue_en_todo, hijo);
+        }
+    }
+
     // 12. Test Multiple Concurrent Children Fork & Reaping
     println!("[TEST 16] Testing multiple child forks (concurrency)...");
     let mut child_pids = [0i64; 3];
@@ -13630,33 +13741,36 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 988. sys_syslog invalid action type
+    // 988. syslog: accion invalida sin privilegio -> -EPERM
     {
+        // [2.2.0] syslog real (antes SIN-SUSTRATO). test_posix ya no es root aqui.
         let res = portix_rt::syscall::sys_syslog(-1, 0, 0);
-        if res == -22 {
-            println!("[TEST 988] SIN-SUSTRATO: sys_syslog Invalid Action EINVAL (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        if res == -1 {
+            println!("[TEST 988] syslog con accion invalida y sin privilegio devuelve -EPERM (el permiso se comprueba antes que la accion)");
         } else {
-            println!("[TEST 988] SIN-SUSTRATO: sys_syslog Invalid Action EINVAL (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 988] syslog fallido: {}", res);
         }
     }
 
-    // 989. sys_syslog null buffer on read action
+    // 989. syslog: READ destructivo sin privilegio -> -EPERM
     {
+        // [2.2.0] syslog real (antes SIN-SUSTRATO). test_posix ya no es root aqui.
         let res = portix_rt::syscall::sys_syslog(2, 0, 64);
-        if res == -14 {
-            println!("[TEST 989] SIN-SUSTRATO: sys_syslog Null Buffer EFAULT (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        if res == -1 {
+            println!("[TEST 989] syslog READ destructivo sin privilegio devuelve -EPERM");
         } else {
-            println!("[TEST 989] SIN-SUSTRATO: sys_syslog Null Buffer EFAULT (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 989] syslog fallido: {}", res);
         }
     }
 
-    // 990. sys_syslog valid status query
+    // 990. syslog: SIZE_BUFFER sin privilegio = capacidad del anillo
     {
+        // [2.2.0] syslog real (antes SIN-SUSTRATO). test_posix ya no es root aqui.
         let res = portix_rt::syscall::sys_syslog(10, 0, 0);
-        if res == 0 {
-            println!("[TEST 990] SIN-SUSTRATO: sys_syslog Valid Status Success (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        if res == 131072 {
+            println!("[TEST 990] syslog SIZE_BUFFER sin privilegio devuelve la capacidad del registro: 131072");
         } else {
-            println!("[TEST 990] SIN-SUSTRATO: sys_syslog Valid Status Success (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 990] syslog fallido: {}", res);
         }
     }
 
@@ -16392,23 +16506,25 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1184. sys_syslog standard action type
+    // 1184. syslog: OPEN sin privilegio -> -EPERM
     {
-        let r = portix_rt::syscall::sys_syslog(1, 0, 0); // Open log
-        if r == 0 {
-            println!("[TEST 1184] SIN-SUSTRATO: sys_syslog Action 1 Openlog (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        // [2.2.0] syslog real (antes SIN-SUSTRATO). test_posix ya no es root aqui.
+        let r = portix_rt::syscall::sys_syslog(1, 0, 0);
+        if r == -1 {
+            println!("[TEST 1184] syslog OPEN sin privilegio devuelve -EPERM (dmesg_restrict=0 solo deja READ_ALL y SIZE_BUFFER)");
         } else {
-            println!("[TEST 1184] SIN-SUSTRATO: sys_syslog Action 1 Openlog (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1184] syslog fallido: {}", r);
         }
     }
 
-    // 1185. sys_syslog invalid action type returns -EINVAL
+    // 1185. syslog: accion 99 sin privilegio -> -EPERM
     {
+        // [2.2.0] syslog real (antes SIN-SUSTRATO). test_posix ya no es root aqui.
         let r = portix_rt::syscall::sys_syslog(99, 0, 0);
-        if r == -22 {
-            println!("[TEST 1185] SIN-SUSTRATO: sys_syslog Invalid Action EINVAL (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        if r == -1 {
+            println!("[TEST 1185] syslog con accion 99 y sin privilegio devuelve -EPERM");
         } else {
-            println!("[TEST 1185] SIN-SUSTRATO: sys_syslog Invalid Action EINVAL (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1185] syslog fallido: {}", r);
         }
     }
 
@@ -23022,25 +23138,33 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
         }
 
-    // 1642. sys_syslog buffer size action verified
+    // 1642. syslog: READ_ALL sin privilegio entrega registros <N>texto
     {
-        let res = portix_rt::syscall::sys_syslog(10, 0, 0);
-        if res == 0 {
-            println!("[TEST 1642] SIN-SUSTRATO: syslog Buffer Size Action (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        // [2.2.0] syslog real (antes SIN-SUSTRATO). Con dmesg_restrict=0 cualquiera
+        // puede leer el registro sin consumirlo.
+        let mut buf = alloc::vec![0u8; 4096];
+        let res = portix_rt::syscall::sys_syslog(3, buf.as_mut_ptr() as usize, 4096);
+        let n = if res > 0 { res as usize } else { 0 };
+        let forma = n > 0 && buf[0] == b'<' && buf[n - 1] == b'\n'
+            && buf[..n].split(|&c| c == b'\n').filter(|l| !l.is_empty())
+                .all(|l| l.len() >= 3 && l[0] == b'<' && l[1].is_ascii_digit() && l[2] == b'>');
+        if res > 0 && res <= 4096 && forma {
+            println!("[TEST 1642] syslog READ_ALL sin privilegio entrega registros completos con prioridad <N>");
         } else {
-            println!("[TEST 1642] SIN-SUSTRATO: syslog Buffer Size Action (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1642] syslog fallido: res={} forma={}", res, forma);
         }
-        }
+    }
 
-    // 1643. sys_syslog invalid action returns -EINVAL verified
+    // 1643. syslog: CLEAR sin privilegio -> -EPERM
     {
-        let res = portix_rt::syscall::sys_syslog(99, 0, 0);
-        if res == -22 {
-            println!("[TEST 1643] SIN-SUSTRATO: syslog Bad Action EINVAL (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        // [2.2.0] syslog real (antes SIN-SUSTRATO). test_posix ya no es root aqui.
+        let res = portix_rt::syscall::sys_syslog(5, 0, 0);
+        if res == -1 {
+            println!("[TEST 1643] syslog CLEAR sin privilegio devuelve -EPERM");
         } else {
-            println!("[TEST 1643] SIN-SUSTRATO: syslog Bad Action EINVAL (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1643] syslog fallido: {}", res);
         }
-        }
+    }
 
     // 1644. sys_vhangup invocation returns 0 verified
     {
@@ -52152,12 +52276,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // [2.2.0 / limpieza 2c] 45 syscalls nativas que antes validaban argumentos y
+    // (44 desde que syslog es real, TEST 4927)
     // FINGIAN exito (seccomp, landlock, chroot, unshare, io_uring, bpf, perf,
     // userfaultfd, open_by_handle_at, ioperm/iopl, pkey...). Ahora el nucleo responde
     // -ENOSYS en todas. Si alguna se implementa de verdad, sale de esta lista con su
     // propia prueba real.
     {
-        let sin_implementar: [u64; 45] = [194, 195, 208, 215, 216, 217, 209, 218, 315, 219, 220, 221, 222, 254, 255, 256, 257, 258, 259, 260, 261, 262, 265, 266, 267, 268, 269, 270, 280, 281, 282, 283, 285, 308, 311, 312, 318, 317, 319, 331, 336, 340, 342, 343, 344];
+        let sin_implementar: [u64; 44] = [194, 195, 208, 215, 216, 217, 209, 218, 315, 219, 220, 221, 222, 254, 255, 256, 257, 258, 259, 260, 261, 262, 265, 266, 267, 268, 269, 270, 280, 281, 282, 283, 285, 308, 311, 312, 318, 317, 319, 331, 336, 340, 343, 344];
         let mut malas = 0u32;
         let mut primera_mala: (u64, i64) = (0, 0);
         for &nr in sin_implementar.iter() {
@@ -52168,9 +52293,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             }
         }
         if malas == 0 {
-            println!("[TEST 4914] syscalls sin implementar devuelven -ENOSYS: 45 de 45 (sin exitos fingidos)");
+            println!("[TEST 4914] syscalls sin implementar devuelven -ENOSYS: 44 de 44 (sin exitos fingidos)");
         } else {
-            println!("[TEST 4914] ENOSYS fallido: {} de 45 no devuelven -38; primera nr={} r={}", malas, primera_mala.0, primera_mala.1);
+            println!("[TEST 4914] ENOSYS fallido: {} de 44 no devuelven -38; primera nr={} r={}", malas, primera_mala.0, primera_mala.1);
         }
     }
 

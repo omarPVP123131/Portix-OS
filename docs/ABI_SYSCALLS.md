@@ -15,10 +15,10 @@ es lo que el núcleo despacha hoy.
 | | Número | Qué significa |
 |---|---:|---|
 | Constantes de la **ABI nativa** | 354 | dialecto propio de Portix (`numbers.rs`) |
-| Nativas con brazo en el despachador | 297 | sin brazo: `ACCT`, `ADJTIMEX`, `BPF`, `CHROOT`, `CLOCK_ADJTIME`, `FANOTIFY_INIT`, `FANOTIFY_MARK`, `FSCONFIG`, `FSMOUNT`, `FSOPEN`, `FSPICK`, `FUTIMESAT`, `IOPERM`, `IOPL`, `IO_PGETEVENTS`, `IO_URING_ENTER`, `IO_URING_REGISTER`, `IO_URING_SETUP`, `KEXEC_FILE_LOAD`, `KEXEC_LOAD`, `LANDLOCK_ADD_RULE`, `LANDLOCK_CREATE_RULESET`, `LANDLOCK_RESTRICT_SELF`, `MODIFY_LDT`, `MOUNT_SETATTR`, `MSGCTL`, `MSGGET`, `MSGRCV`, `MSGSND`, `NAME_TO_HANDLE_AT`, `OPEN_BY_HANDLE_AT`, `PERF_EVENT_OPEN`, `PKEY_ALLOC`, `PKEY_FREE`, `PKEY_MPROTECT`, `QUOTACTL`, `QUOTACTL_FD`, `REMAP_FILE_PAGES`, `RSEQ`, `SECCOMP`, `SEMCTL`, `SEMGET`, `SEMOP`, `SEMTIMEDOP`, `SENDMMSG`, `SETDOMAINNAME`, `SETNS`, `SHMAT`, `SHMCTL`, `SHMDT`, `SHMGET`, `SWAPOFF`, `SWAPON`, `SYSLOG`, `UNSHARE`, `USERFAULTFD`, `VHANGUP` |
+| Nativas con brazo en el despachador | 298 | sin brazo: `ACCT`, `ADJTIMEX`, `BPF`, `CHROOT`, `CLOCK_ADJTIME`, `FANOTIFY_INIT`, `FANOTIFY_MARK`, `FSCONFIG`, `FSMOUNT`, `FSOPEN`, `FSPICK`, `FUTIMESAT`, `IOPERM`, `IOPL`, `IO_PGETEVENTS`, `IO_URING_ENTER`, `IO_URING_REGISTER`, `IO_URING_SETUP`, `KEXEC_FILE_LOAD`, `KEXEC_LOAD`, `LANDLOCK_ADD_RULE`, `LANDLOCK_CREATE_RULESET`, `LANDLOCK_RESTRICT_SELF`, `MODIFY_LDT`, `MOUNT_SETATTR`, `MSGCTL`, `MSGGET`, `MSGRCV`, `MSGSND`, `NAME_TO_HANDLE_AT`, `OPEN_BY_HANDLE_AT`, `PERF_EVENT_OPEN`, `PKEY_ALLOC`, `PKEY_FREE`, `PKEY_MPROTECT`, `QUOTACTL`, `QUOTACTL_FD`, `REMAP_FILE_PAGES`, `RSEQ`, `SECCOMP`, `SEMCTL`, `SEMGET`, `SEMOP`, `SEMTIMEDOP`, `SENDMMSG`, `SETDOMAINNAME`, `SETNS`, `SHMAT`, `SHMCTL`, `SHMDT`, `SHMGET`, `SWAPOFF`, `SWAPON`, `UNSHARE`, `USERFAULTFD`, `VHANGUP` |
 | Llamadas **Linux x86-64** que existen | 375 | referencia: Linux 6.12 (Debian 13) |
-| Linux **traducidas** por Portix | **184** | con brazo explícito en `linux_syscall_match` |
-| Linux **sin traducir** | **191** | devuelven `-ENOSYS (38)` y se contabilizan |
+| Linux **traducidas** por Portix | **185** | con brazo explícito en `linux_syscall_match` |
+| Linux **sin traducir** | **190** | devuelven `-ENOSYS (38)` y se contabilizan |
 | Números nativos que en Linux son **otra llamada** | 333 | el motivo de la sección 1 |
 
 ---
@@ -69,11 +69,11 @@ ejecutado `exit`, `execve` o `ioport` del núcleo.
 
 ---
 
-## 3. ABI nativa de Portix (354 constantes, 297 con brazo)
+## 3. ABI nativa de Portix (354 constantes, 298 con brazo)
 
 Userland propio. Incluye llamadas **que no son POSIX** y no tienen equivalente Linux: `REG_IRQ`,
 `IOPORT`, `IOREAD`, `IOWRITE`, `MMAP_DEVICE`, `GET_MOUSE`, `POLL_KEY`, `BLOCK_READ`.
-Declaradas sin brazo: `ACCT`, `ADJTIMEX`, `BPF`, `CHROOT`, `CLOCK_ADJTIME`, `FANOTIFY_INIT`, `FANOTIFY_MARK`, `FSCONFIG`, `FSMOUNT`, `FSOPEN`, `FSPICK`, `FUTIMESAT`, `IOPERM`, `IOPL`, `IO_PGETEVENTS`, `IO_URING_ENTER`, `IO_URING_REGISTER`, `IO_URING_SETUP`, `KEXEC_FILE_LOAD`, `KEXEC_LOAD`, `LANDLOCK_ADD_RULE`, `LANDLOCK_CREATE_RULESET`, `LANDLOCK_RESTRICT_SELF`, `MODIFY_LDT`, `MOUNT_SETATTR`, `MSGCTL`, `MSGGET`, `MSGRCV`, `MSGSND`, `NAME_TO_HANDLE_AT`, `OPEN_BY_HANDLE_AT`, `PERF_EVENT_OPEN`, `PKEY_ALLOC`, `PKEY_FREE`, `PKEY_MPROTECT`, `QUOTACTL`, `QUOTACTL_FD`, `REMAP_FILE_PAGES`, `RSEQ`, `SECCOMP`, `SEMCTL`, `SEMGET`, `SEMOP`, `SEMTIMEDOP`, `SENDMMSG`, `SETDOMAINNAME`, `SETNS`, `SHMAT`, `SHMCTL`, `SHMDT`, `SHMGET`, `SWAPOFF`, `SWAPON`, `SYSLOG`, `UNSHARE`, `USERFAULTFD`, `VHANGUP` — hoy caen en el brazo por defecto y devuelven `ENOSYS`.
+Declaradas sin brazo: `ACCT`, `ADJTIMEX`, `BPF`, `CHROOT`, `CLOCK_ADJTIME`, `FANOTIFY_INIT`, `FANOTIFY_MARK`, `FSCONFIG`, `FSMOUNT`, `FSOPEN`, `FSPICK`, `FUTIMESAT`, `IOPERM`, `IOPL`, `IO_PGETEVENTS`, `IO_URING_ENTER`, `IO_URING_REGISTER`, `IO_URING_SETUP`, `KEXEC_FILE_LOAD`, `KEXEC_LOAD`, `LANDLOCK_ADD_RULE`, `LANDLOCK_CREATE_RULESET`, `LANDLOCK_RESTRICT_SELF`, `MODIFY_LDT`, `MOUNT_SETATTR`, `MSGCTL`, `MSGGET`, `MSGRCV`, `MSGSND`, `NAME_TO_HANDLE_AT`, `OPEN_BY_HANDLE_AT`, `PERF_EVENT_OPEN`, `PKEY_ALLOC`, `PKEY_FREE`, `PKEY_MPROTECT`, `QUOTACTL`, `QUOTACTL_FD`, `REMAP_FILE_PAGES`, `RSEQ`, `SECCOMP`, `SEMCTL`, `SEMGET`, `SEMOP`, `SEMTIMEDOP`, `SENDMMSG`, `SETDOMAINNAME`, `SETNS`, `SHMAT`, `SHMCTL`, `SHMDT`, `SHMGET`, `SWAPOFF`, `SWAPON`, `UNSHARE`, `USERFAULTFD`, `VHANGUP` — hoy caen en el brazo por defecto y devuelven `ENOSYS`.
 
 | | | | |
 |---|---|---|---|
@@ -177,9 +177,9 @@ ignoradas; no se certifica atomicidad SMP. Control y límites (`evidencias/t006/
 
 ---
 
-## 4. ABI Linux x86-64: las 184 traducidas
+## 4. ABI Linux x86-64: las 185 traducidas
 
-De las 375 llamadas de x86-64, el núcleo traduce **184**. La última columna sólo se
+De las 375 llamadas de x86-64, el núcleo traduce **185**. La última columna sólo se
 rellena donde el comportamiento es propio o se ha corregido con medida.
 
 | nr | llamada | comportamiento propio y notas |
@@ -270,6 +270,7 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 99 | `sysinfo` |  |
 | 101 | `ptrace` |  |
 | 102 | `getuid` |  |
+| 103 | `syslog` |  |
 | 104 | `getgid` |  |
 | 107 | `geteuid` |  |
 | 108 | `getegid` |  |
@@ -371,7 +372,7 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 
 ---
 
-## 5. Las 191 sin traducir, por riesgo real
+## 5. Las 190 sin traducir, por riesgo real
 
 Clasificadas por impacto en un binario de distro, no por rareza.
 
@@ -407,33 +408,33 @@ Clasificadas por impacto en un binario de distro, no por rareza.
   `129 rt_sigqueueinfo`, `135 personality`**: uso corriente en herramientas del
   sistema.
 
-### 5.2 Riesgo medio — 74 de subsistema
+### 5.2 Riesgo medio — 73 de subsistema
 
-- `78` getdents · `103` syslog · `156` _sysctl
-- `160` setrlimit · `174` create_module · `177` get_kernel_syms
-- `178` query_module · `183` afs_syscall · `185` security
-- `205` set_thread_area · `206` io_setup · `207` io_destroy
-- `208` io_getevents · `209` io_submit · `210` io_cancel
-- `211` get_thread_area · `214` epoll_ctl_old · `215` epoll_wait_old
-- `216` remap_file_pages · `222` timer_create · `223` timer_settime
-- `224` timer_gettime · `225` timer_getoverrun · `226` timer_delete
-- `235` utimes · `236` vserver · `247` waitid
-- `253` inotify_init · `254` inotify_add_watch · `255` inotify_rm_watch
-- `261` futimesat · `272` unshare · `282` signalfd
-- `284` eventfd · `289` signalfd4 · `294` inotify_init1
-- `295` preadv · `296` pwritev · `297` rt_tgsigqueueinfo
-- `300` fanotify_init · `301` fanotify_mark · `303` name_to_handle_at
-- `304` open_by_handle_at · `305` clock_adjtime · `308` setns
-- `314` sched_setattr · `315` sched_getattr · `316` renameat2
-- `317` seccomp · `322` execveat · `325` mlock2
-- `333` io_pgetevents · `335` uretprobe · `428` open_tree
-- `430` fsopen · `431` fsconfig · `433` fspick
-- `437` openat2 · `440` process_madvise · `441` epoll_pwait2
-- `444` landlock_create_ruleset · `445` landlock_add_rule · `446` landlock_restrict_self
-- `448` process_mrelease · `449` futex_waitv · `451` cachestat
-- `453` map_shadow_stack · `454` futex_wake · `455` futex_wait
-- `456` futex_requeue · `459` lsm_get_self_attr · `460` lsm_set_self_attr
-- `461` lsm_list_modules · `462` mseal
+- `78` getdents · `156` _sysctl · `160` setrlimit
+- `174` create_module · `177` get_kernel_syms · `178` query_module
+- `183` afs_syscall · `185` security · `205` set_thread_area
+- `206` io_setup · `207` io_destroy · `208` io_getevents
+- `209` io_submit · `210` io_cancel · `211` get_thread_area
+- `214` epoll_ctl_old · `215` epoll_wait_old · `216` remap_file_pages
+- `222` timer_create · `223` timer_settime · `224` timer_gettime
+- `225` timer_getoverrun · `226` timer_delete · `235` utimes
+- `236` vserver · `247` waitid · `253` inotify_init
+- `254` inotify_add_watch · `255` inotify_rm_watch · `261` futimesat
+- `272` unshare · `282` signalfd · `284` eventfd
+- `289` signalfd4 · `294` inotify_init1 · `295` preadv
+- `296` pwritev · `297` rt_tgsigqueueinfo · `300` fanotify_init
+- `301` fanotify_mark · `303` name_to_handle_at · `304` open_by_handle_at
+- `305` clock_adjtime · `308` setns · `314` sched_setattr
+- `315` sched_getattr · `316` renameat2 · `317` seccomp
+- `322` execveat · `325` mlock2 · `333` io_pgetevents
+- `335` uretprobe · `428` open_tree · `430` fsopen
+- `431` fsconfig · `433` fspick · `437` openat2
+- `440` process_madvise · `441` epoll_pwait2 · `444` landlock_create_ruleset
+- `445` landlock_add_rule · `446` landlock_restrict_self · `448` process_mrelease
+- `449` futex_waitv · `451` cachestat · `453` map_shadow_stack
+- `454` futex_wake · `455` futex_wait · `456` futex_requeue
+- `459` lsm_get_self_attr · `460` lsm_set_self_attr · `461` lsm_list_modules
+- `462` mseal
 
 ### 5.3 Riesgo bajo — 78 exóticas o de kernel
 

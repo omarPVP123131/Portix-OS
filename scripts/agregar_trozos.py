@@ -15,7 +15,7 @@ runner cae en algún trozo: una sección nueva sin trozo no se ejecutaría nunca
 
 Uso:
     python3 scripts/agregar_trozos.py --reparto
-    python3 scripts/agregar_trozos.py trozo-*/resultados.json [--esperadas 3059]
+    python3 scripts/agregar_trozos.py trozo-*/resultados.json [--esperadas 3067]
 Sale 0 sólo si certifica.
 """
 import argparse
@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3059  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3067  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -47,6 +47,8 @@ ESPERADAS = 3059  # comprobaciones de la suite completa (la release exige todas)
 # 3056 -> 3057: futex compartidos entre procesos (clave fisica), TEST 4924 (+1).
 # 3057 -> 3058: MAP_SHARED de fichero como Linux, TEST 4925 (+1).
 # 3058 -> 3059: posicion compartida por la descripcion abierta, TEST 4926 (+1).
+# 3059 -> 3067: syslog real, TEST 4927 (+1) y 7 pruebas SIN-SUSTRATO de syslog que
+#   pasan a contar (988, 989, 990, 1184, 1185, 1642, 1643).
 
 
 def cargar_tablas():

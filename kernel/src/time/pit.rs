@@ -174,6 +174,16 @@ fn ventana_cubre(cpu: usize, tsc_tick_anterior: u64, ahora: u64) -> (bool, u64, 
     if entrada == 0 {
         return (false, 0, 0, 0);
     }
+    // [2.2.0] Una ventana de otro proceso es rancia: `exit`/`exit_group` no vuelven,
+    // su guardia nunca se suelta y la entrada seguía «abierta» hasta la siguiente
+    // syscall con IF=0 en esta CPU. Cualquier retraso posterior (el anfitrión, la
+    // CPU ociosa) se atribuía al `exit_group` de un proceso ya muerto: así falló
+    // T-026 en el run 46985516480 (hueco de 298 ms «dentro» del exit_group del
+    // pid 27, cuando la peor ventana medida fue de 27 ms). Mientras el proceso que
+    // sale sigue limpiando con IF=0 el pid coincide y el hueco sí se le atribuye.
+    if V_ENTRADA_PID[cpu].load(Ordering::Relaxed) != crate::arch::percpu::pid_actual() {
+        return (false, 0, 0, 0);
+    }
     // La ventana tiene que haberse abierto ANTES del tick anterior para que el
     // hueco entero haya ocurrido con IF=0.
     let dentro = (tsc_tick_anterior.wrapping_sub(entrada) as i64) >= 0;

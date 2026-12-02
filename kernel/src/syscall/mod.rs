@@ -46,6 +46,7 @@ pub mod cerrojos;
 pub mod sueno;
 pub mod numa;
 pub mod robusta;
+pub mod syslog;
 
 pub use numbers::*;
 pub use types::*;
@@ -345,6 +346,8 @@ fn syscall_dispatch_core(
         SYS_GET_THREAD_AREA        => SyscallResult(sys_get_thread_area(a1 as usize) as u64, 0),
         SYS_SET_TID_ADDRESS        => SyscallResult(sys_set_tid_address(a1 as usize) as u64, 0),
         SYS_FINIT_MODULE           => SyscallResult(sys_finit_module(a1 as i32, a2 as usize, a3 as i32) as u64, 0),
+        // [2.2.0] syslog(2)/klogctl sobre el anillo del nucleo (antes -ENOSYS; ver syslog.rs).
+        SYS_SYSLOG                 => SyscallResult(syslog::sys_syslog(a1 as i32, a2 as usize, a3 as i32) as u64, 0),
         SYS_SENDFILE               => SyscallResult(sys_sendfile(a1 as i32, a2 as i32, a3 as usize, a4 as usize) as u64, 0),
         SYS_CONNECT                => SyscallResult(sys_connect(a1 as i32, a2 as usize, a3 as u32) as u64, 0),
         SYS_LISTEN                 => SyscallResult(sys_listen(a1 as i32, a2 as i32) as u64, 0),
@@ -544,6 +547,9 @@ fn linux_syscall_match(
         }
         6 => { // [CICLO 49 / T1] sys_lstat(path, statbuf): lo usa `ls -l` de busybox (musl)
             SyscallResult(sys_lstat(a1 as usize, a2 as usize) as u64, 0)
+        }
+        103 => { // [2.2.0] syslog(type, buf, len): `dmesg` de busybox/util-linux (klogctl)
+            SyscallResult(syslog::sys_syslog(a1 as i32, a2 as usize, a3 as i32) as u64, 0)
         }
         332 => { // [CICLO 49 / T1] sys_statx(dirfd, path, flags, mask, buf)
             SyscallResult(sys_statx(a1 as i32, a2 as usize, a3 as i32, a4 as u32, a5 as usize) as u64, 0)

@@ -9591,20 +9591,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 662. futex_waitv with valid waiter structure
+    // 662. futex_waitv: si la palabra ya no vale `val`, -EAGAIN sin dormir (como Linux)
     {
         let mut futex_word: u32 = 42;
-        let waiter = portix_rt::FutexWaitv {
-            val: 42,
-            uaddr: &mut futex_word as *mut u32 as usize,
-            flags: 0,
-            __reserved: 0,
-        };
+        let waiter = portix_rt::syscall::FutexWaitv { val: 41, uaddr: &mut futex_word as *mut u32 as usize, flags: 0x02, __reserved: 0 }; // FUTEX2_SIZE_U32
         let ret = portix_rt::syscall::sys_futex_waitv(&waiter, 1, 0, core::ptr::null(), 0);
-        if ret == 0 {
-            println!("[TEST 662] futex_waitv valid single waiter verified");
+        if ret == -11 && futex_word == 42 {
+            println!("[TEST 662] futex_waitv con valor distinto devuelve -EAGAIN sin dormir verified");
         } else {
-            println!("[TEST 662] futex_waitv valid waiter failed: ret={}", ret);
+            println!("[TEST 662] futex_waitv valor distinto: ret={} (se esperaba -11)", ret);
         }
     }
 
@@ -9630,11 +9625,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 665. futex_waitv with null waiters pointer (-EFAULT)
+    // 665. futex_waitv with null waiters pointer (-EINVAL, como Linux)
     {
         let ret = portix_rt::syscall::sys_futex_waitv(core::ptr::null(), 1, 0, core::ptr::null(), 0);
-        if ret == -14 {
-            println!("[TEST 665] futex_waitv null waiters pointer rejected with -EFAULT (-14)");
+        if ret == -22 {
+            println!("[TEST 665] futex_waitv null waiters pointer rejected with -EINVAL (-22)");
         } else {
             println!("[TEST 665] futex_waitv null waiters pointer failed: ret={}", ret);
         }
@@ -9963,20 +9958,25 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 694. futex_waitv multi-waiter array (4 futex entries)
+    // 694. futex_waitv con 4 futex que coinciden: duerme de verdad hasta el plazo absoluto
     {
         let mut fwords = [10u32, 20u32, 30u32, 40u32];
-        let waiters = [
-            portix_rt::FutexWaitv { val: 10, uaddr: &mut fwords[0] as *mut _ as usize, flags: 0, __reserved: 0 },
-            portix_rt::FutexWaitv { val: 20, uaddr: &mut fwords[1] as *mut _ as usize, flags: 0, __reserved: 0 },
-            portix_rt::FutexWaitv { val: 30, uaddr: &mut fwords[2] as *mut _ as usize, flags: 0, __reserved: 0 },
-            portix_rt::FutexWaitv { val: 40, uaddr: &mut fwords[3] as *mut _ as usize, flags: 0, __reserved: 0 },
-        ];
-        let ret = portix_rt::syscall::sys_futex_waitv(waiters.as_ptr(), 4, 0, core::ptr::null(), 0);
-        if ret == 0 {
-            println!("[TEST 694] futex_waitv vectorized 4-element barrier verified");
+        let mut waiters = [portix_rt::syscall::FutexWaitv::default(); 4];
+        for k in 0..4 {
+            waiters[k] = portix_rt::syscall::FutexWaitv { val: fwords[k] as u64, uaddr: &mut fwords[k] as *mut u32 as usize, flags: 0x02, __reserved: 0 };
+        }
+        let mut t0 = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
+        portix_rt::syscall::sys_clock_gettime(1, &mut t0); // CLOCK_MONOTONIC
+        let mut plazo = portix_rt::syscall::Timespec { tv_sec: t0.tv_sec, tv_nsec: t0.tv_nsec + 150_000_000 };
+        if plazo.tv_nsec >= 1_000_000_000 { plazo.tv_sec += 1; plazo.tv_nsec -= 1_000_000_000; }
+        let ret = portix_rt::syscall::sys_futex_waitv(waiters.as_ptr(), 4, 0, &plazo, 1);
+        let mut t1 = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
+        portix_rt::syscall::sys_clock_gettime(1, &mut t1);
+        let ms = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1_000_000;
+        if ret == -110 && ms >= 130 {
+            println!("[TEST 694] futex_waitv con 4 futex durmio {} ms hasta el plazo absoluto (-ETIMEDOUT) verified", ms);
         } else {
-            println!("[TEST 694] futex_waitv 4-element barrier failed: ret={}", ret);
+            println!("[TEST 694] futex_waitv 4 futex: ret={} durmio {} ms (se esperaba -110 tras >= 130 ms)", ret, ms);
         }
     }
 
@@ -22581,17 +22581,18 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
         }
 
-    // 1614. sys_futex_waitv zero timeout returns -EAGAIN verified
+    // 1614. sys_futex_waitv con plazo absoluto ya vencido devuelve -ETIMEDOUT
     {
-        let waiters = [0u64; 8];
+        let mut palabra: u32 = 7;
+        let waiter = portix_rt::syscall::FutexWaitv { val: 7, uaddr: &mut palabra as *mut u32 as usize, flags: 0x02, __reserved: 0 };
         let ts = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
-        let res = portix_rt::syscall::sys_futex_waitv(waiters.as_ptr() as *const portix_rt::syscall::FutexWaitv, 1, 0, &ts, 0);
-        if res == -11 {
-            println!("[TEST 1614] sys_futex_waitv zero timeout returns -EAGAIN verified");
+        let res = portix_rt::syscall::sys_futex_waitv(&waiter, 1, 0, &ts, 1);
+        if res == -110 {
+            println!("[TEST 1614] sys_futex_waitv plazo absoluto vencido devuelve -ETIMEDOUT verified");
         } else {
-            println!("[TEST 1614] unexpected: {}", res);
+            println!("[TEST 1614] unexpected: {} (se esperaba -110)", res);
         }
-        }
+    }
 
     // 1615. sys_futex_waitv zero count returns -EINVAL verified
     {
@@ -26216,18 +26217,20 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1922. xattr namespace coexistence verified
+    // 1922. xattr: setxattr guarda el valor y getxattr devuelve los mismos bytes
     {
         let path = b"/etc/hostname\0";
         let val = b"PortixCluster\0";
         let sres = portix_rt::syscall::sys_setxattr(path.as_ptr(), b"user.cluster\0".as_ptr(), val.as_ptr(), val.len(), 0);
         let mut out = [0u8; 32];
         let gres = portix_rt::syscall::sys_getxattr(path.as_ptr(), b"user.cluster\0".as_ptr(), out.as_mut_ptr(), 32);
-        let _ = portix_rt::syscall::sys_removexattr(path.as_ptr(), b"user.cluster\0".as_ptr());
-        if sres == 0 && gres == val.len() as i64 {
-            println!("[TEST 1922] xattr namespace coexistence verified");
+        let rres = portix_rt::syscall::sys_removexattr(path.as_ptr(), b"user.cluster\0".as_ptr());
+        let mut out2 = [0u8; 32];
+        let gres2 = portix_rt::syscall::sys_getxattr(path.as_ptr(), b"user.cluster\0".as_ptr(), out2.as_mut_ptr(), 32);
+        if sres == 0 && gres == val.len() as i64 && &out[..val.len()] == &val[..] && rres == 0 && gres2 == -61 { // -ENODATA
+            println!("[TEST 1922] xattr user.cluster: getxattr devuelve los bytes guardados y tras removexattr da -ENODATA verified");
         } else {
-            println!("[TEST 1922] xattr failed: sres={}, gres={}", sres, gres);
+            println!("[TEST 1922] xattr failed: sres={}, gres={}, rres={}, gres2={}", sres, gres, rres, gres2);
         }
     }
 
@@ -26630,16 +26633,23 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1944. clock_gettime CLOCK_REALTIME vs CLOCK_MONOTONIC verified
+    // 1944. clock_gettime: CLOCK_REALTIME es una fecha plausible y CLOCK_MONOTONIC avanza sin retroceder
     {
         let mut ts_real = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
-        let mut ts_mono = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
+        let mut m1 = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
+        let mut m2 = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
         let r1 = portix_rt::syscall::sys_clock_gettime(0, &mut ts_real);
-        let r2 = portix_rt::syscall::sys_clock_gettime(1, &mut ts_mono);
-        if r1 == 0 && r2 == 0 {
-            println!("[TEST 1944] clock_gettime CLOCK_REALTIME vs CLOCK_MONOTONIC verified");
+        let r2 = portix_rt::syscall::sys_clock_gettime(1, &mut m1);
+        let _ = portix_rt::syscall::sys_nanosleep(&portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 30_000_000 }, core::ptr::null_mut());
+        let r3 = portix_rt::syscall::sys_clock_gettime(1, &mut m2);
+        let ns = |t: &portix_rt::syscall::Timespec| t.tv_sec as i128 * 1_000_000_000 + t.tv_nsec as i128;
+        let avance_ms = (ns(&m2) - ns(&m1)) / 1_000_000;
+        let fecha_ok = ts_real.tv_sec > 1_700_000_000 && ts_real.tv_nsec >= 0 && ts_real.tv_nsec < 1_000_000_000;
+        let mono_ok = m1.tv_sec >= 0 && m1.tv_sec < ts_real.tv_sec && avance_ms >= 20;
+        if r1 == 0 && r2 == 0 && r3 == 0 && fecha_ok && mono_ok {
+            println!("[TEST 1944] clock_gettime: realtime={} s (fecha plausible), monotonic avanzo {} ms tras dormir 30 ms verified", ts_real.tv_sec, avance_ms);
         } else {
-            println!("[TEST 1944] clock_gettime failed");
+            println!("[TEST 1944] clock_gettime failed: r={} {} {} real={} mono={}->{} avance={} ms", r1, r2, r3, ts_real.tv_sec, m1.tv_sec, m2.tv_sec, avance_ms);
         }
     }
 
@@ -26989,20 +26999,20 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1974. sys_futex_waitv valid single waiter verified
+    // 1974. sys_futex_waitv rechaza entradas que no son FUTEX2_SIZE_U32, con __reserved o desalineadas
     {
-        let mut waiter_val: u32 = 0;
-        let waiter = portix_rt::syscall::FutexWaitv {
-            val: 0,
-            uaddr: &mut waiter_val as *mut u32 as usize,
-            flags: 0,
-            __reserved: 0,
-        };
-        let res = portix_rt::syscall::sys_futex_waitv(&waiter, 1, 0, core::ptr::null(), 0);
-        if res == 0 {
-            println!("[TEST 1974] sys_futex_waitv valid single waiter verified");
+        let mut palabras = [0u32; 2];
+        let base = palabras.as_mut_ptr() as usize;
+        let sin_tamano = portix_rt::syscall::FutexWaitv { val: 0, uaddr: base, flags: 0, __reserved: 0 };
+        let reservado = portix_rt::syscall::FutexWaitv { val: 0, uaddr: base, flags: 0x02, __reserved: 1 };
+        let desalineada = portix_rt::syscall::FutexWaitv { val: 0, uaddr: base + 1, flags: 0x02, __reserved: 0 };
+        let r1 = portix_rt::syscall::sys_futex_waitv(&sin_tamano, 1, 0, core::ptr::null(), 0);
+        let r2 = portix_rt::syscall::sys_futex_waitv(&reservado, 1, 0, core::ptr::null(), 0);
+        let r3 = portix_rt::syscall::sys_futex_waitv(&desalineada, 1, 0, core::ptr::null(), 0);
+        if r1 == -22 && r2 == -22 && r3 == -22 {
+            println!("[TEST 1974] sys_futex_waitv rechaza entradas sin FUTEX2_SIZE_U32, con __reserved o desalineadas (-EINVAL) verified");
         } else {
-            println!("[TEST 1974] sys_futex_waitv failed: {}", res);
+            println!("[TEST 1974] sys_futex_waitv entradas invalidas: {} {} {}", r1, r2, r3);
         }
     }
 
@@ -34838,7 +34848,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2677. Linux Concurrency ABI: sys_clone (Syscall #56)
+    // 2677. Linux Concurrency ABI: sys_clone (Syscall #56): hijo real, CLONE_PARENT_SETTID y su codigo de salida
     {
         let mut ptid: i32 = 0;
         let mut ctid: i32 = 0;
@@ -34847,8 +34857,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             core::arch::asm!(
                 "syscall",
                 inout("rax") 56u64 => ret,
-                in("rdi") 0x00100000u64, // CLONE_PARENT_SETTID
-                in("rsi") 0u64,          // stack = 0 (fork-like)
+                in("rdi") (0x00100000u64 | 17), // CLONE_PARENT_SETTID | SIGCHLD
+                in("rsi") 0u64,          // stack = 0 (como fork)
                 in("rdx") &mut ptid as *mut _ as u64,
                 in("r10") &mut ctid as *mut _ as u64,
                 in("r8") 0u64,           // tls
@@ -34858,16 +34868,19 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             );
         }
         if ret == 0 {
-            portix_rt::syscall::sys_exit(0);
+            portix_rt::syscall::sys_exit(42);
         } else if ret > 0 {
             let mut status: i32 = 0;
-            let _ = portix_rt::waitpid(ret as i32, &mut status, 0);
-            println!("[TEST 2677] linux abi sys_clone execution verified (ret={})", ret);
+            let w = portix_rt::waitpid(ret as i32, &mut status, 0);
+            if w == ret && portix_rt::wexitstatus(status) == 42 && ptid == ret as i32 {
+                println!("[TEST 2677] linux abi sys_clone: hijo {} salio con 42 y CLONE_PARENT_SETTID escribio su tid verified", ret);
+            } else {
+                println!("[TEST 2677] linux abi sys_clone: ret={} waitpid={} salida={} ptid={}", ret, w, portix_rt::wexitstatus(status), ptid);
+            }
         } else {
             println!("[TEST 2677] linux abi sys_clone failed: {}", ret);
         }
     }
-
 
     // 2678. Linux Concurrency ABI: sys_clone3 Short Size Rejection (-EINVAL)
     {
@@ -34925,11 +34938,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             );
         }
         if ret == 0 {
-            portix_rt::syscall::sys_exit(0);
+            portix_rt::syscall::sys_exit(43);
         } else if ret > 0 {
             let mut status: i32 = 0;
-            let _ = portix_rt::waitpid(ret as i32, &mut status, 0);
-            println!("[TEST 2679] linux abi sys_clone3 valid args execution verified (child={})", ret);
+            let w = portix_rt::waitpid(ret as i32, &mut status, 0);
+            if w == ret && portix_rt::wexitstatus(status) == 43 {
+                println!("[TEST 2679] linux abi sys_clone3: hijo {} creado y recogido con su codigo de salida 43 verified", ret);
+            } else {
+                println!("[TEST 2679] linux abi sys_clone3: ret={} waitpid={} salida={}", ret, w, portix_rt::wexitstatus(status));
+            }
         } else {
             println!("[TEST 2679] linux abi sys_clone3 execution failed: {}", ret);
         }
@@ -37336,18 +37353,27 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2864. Multi-Page Memory Reclamation via sys_munmap
+    // 2864. sys_munmap libera de verdad las 2 paginas: escribir en cualquiera tras munmap es SIGSEGV
     {
         let ret = portix_rt::syscall::sys_mmap(0, 8192, 3, 0x22);
+        let (mut un, mut st1, mut st2) = (-99i32, -1i32, -1i32);
         if ret > 0 {
-            let unmap_ret = portix_rt::syscall::sys_munmap(ret as usize, 8192);
-            if unmap_ret == 0 {
-                println!("[TEST 2864] multi-page memory reclamation via sys_munmap verified");
-            } else {
-                println!("[TEST 2864] munmap failed: ret={}", unmap_ret);
+            unsafe { core::ptr::write_volatile(ret as *mut u8, 1); core::ptr::write_volatile((ret as usize + 4096) as *mut u8, 2); }
+            un = portix_rt::syscall::sys_munmap(ret as usize, 8192) as i32;
+            for (k, st) in [(0usize, &mut st1), (4096usize, &mut st2)] {
+                let h = portix_rt::fork();
+                if h == 0 {
+                    unsafe { core::ptr::write_volatile((ret as usize + k) as *mut u8, 0x77); }
+                    portix_rt::exit(0); // si llega aqui, la pagina seguia mapeada
+                }
+                if h > 0 { portix_rt::waitpid(h as i32, st, 0); }
             }
+        }
+        let segv = |s: i32| portix_rt::wifsignaled(s) && portix_rt::wtermsig(s) == 11;
+        if ret > 0 && un == 0 && segv(st1) && segv(st2) {
+            println!("[TEST 2864] munmap de 2 paginas: escribir despues en cualquiera de ellas mata con SIGSEGV verified");
         } else {
-            println!("[TEST 2864] mmap failed");
+            println!("[TEST 2864] munmap 2 paginas: mmap={:#x} munmap={} st1={:#x} st2={:#x}", ret, un, st1, st2);
         }
     }
 
@@ -37955,18 +37981,21 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 2933] PENDIENTE: Non-Interactive Shell Script File Execution (sh script.sh) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 2934. Multi-Descriptor Dup2 Table Integrity
+    // 2934. dup2(p[0], 10): el descriptor 10 lee lo escrito en la tuberia aunque se cierre el original
     {
         let mut p = [0i32; 2];
         if portix_rt::syscall::sys_pipe(p.as_mut_ptr()) == 0 {
             let dup_res = portix_rt::dup2(p[0], 10);
             let _ = portix_rt::syscall::sys_close(p[0]);
+            let w = portix_rt::syscall::sys_write(p[1], b"DUP2-DATOS".as_ptr(), 10);
+            let mut buf = [0u8; 16];
+            let r = portix_rt::syscall::sys_read(10, buf.as_mut_ptr(), 16);
             let _ = portix_rt::syscall::sys_close(p[1]);
             let _ = portix_rt::syscall::sys_close(10);
-            if dup_res == 10 {
-                println!("[TEST 2934] multi-descriptor dup2 table integrity verified");
+            if dup_res == 10 && w == 10 && r == 10 && &buf[..10] == b"DUP2-DATOS" {
+                println!("[TEST 2934] dup2 a fd 10: lee los 10 bytes de la tuberia tras cerrar el original verified");
             } else {
-                println!("[TEST 2934] dup2 table failed: res={}", dup_res);
+                println!("[TEST 2934] dup2 table failed: res={} w={} r={}", dup_res, w, r);
             }
         } else {
             println!("[TEST 2934] pipe failed");
@@ -39546,24 +39575,42 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3137. Pipe Ring Buffer 64KB Atomic Head/Tail
+    // 3137. Tuberia: 64 KiB escritos por un hijo llegan completos y en orden (el anillo da muchas vueltas)
     {
         let mut fds = [0i32; 2];
-        let ret = portix_rt::syscall::sys_pipe(fds.as_mut_ptr());
-        if ret == 0 {
-            let sample = b"PortixCentennialPipeData";
-            let written = portix_rt::syscall::sys_write(fds[1], sample.as_ptr(), sample.len());
-            let mut buf = [0u8; 32];
-            let nread = portix_rt::syscall::sys_read(fds[0], buf.as_mut_ptr(), buf.len());
-            portix_rt::syscall::sys_close(fds[0]);
-            portix_rt::syscall::sys_close(fds[1]);
-            if written == sample.len() as i64 && nread == sample.len() as i64 && &buf[..sample.len()] == sample {
-                println!("[TEST 3137] pipe ring buffer 64kb atomic head/tail verified");
-            } else {
-                println!("[TEST 3137] pipe buffer failed");
+        let (mut total, mut malos, mut st) = (0usize, 0usize, -1i32);
+        if portix_rt::syscall::sys_pipe(fds.as_mut_ptr()) == 0 {
+            let h = portix_rt::fork();
+            if h == 0 {
+                portix_rt::syscall::sys_close(fds[0]);
+                let mut trozo = [0u8; 4096];
+                let mut ok = true;
+                for t in 0..16usize {
+                    for (i, b) in trozo.iter_mut().enumerate() { *b = (((t * 4096 + i) * 7) & 0xFF) as u8; }
+                    let mut hecho = 0usize;
+                    while hecho < 4096 {
+                        let w = portix_rt::syscall::sys_write(fds[1], trozo[hecho..].as_ptr(), 4096 - hecho);
+                        if w <= 0 { ok = false; break; }
+                        hecho += w as usize;
+                    }
+                }
+                portix_rt::exit(if ok { 0 } else { 1 });
             }
+            portix_rt::syscall::sys_close(fds[1]);
+            let mut buf = [0u8; 1500];
+            loop {
+                let n = portix_rt::syscall::sys_read(fds[0], buf.as_mut_ptr(), buf.len());
+                if n <= 0 { break; }
+                for i in 0..n as usize { if buf[i] != (((total + i) * 7) & 0xFF) as u8 { malos += 1; } }
+                total += n as usize;
+            }
+            portix_rt::syscall::sys_close(fds[0]);
+            if h > 0 { portix_rt::waitpid(h as i32, &mut st, 0); }
+        }
+        if total == 65536 && malos == 0 && portix_rt::wifexited(st) && portix_rt::wexitstatus(st) == 0 {
+            println!("[TEST 3137] tuberia: 65536 bytes de un hijo recibidos completos y en orden verified");
         } else {
-            println!("[TEST 3137] pipe buffer creation failed");
+            println!("[TEST 3137] tuberia 64 KiB: recibidos={} distintos={} st={:#x}", total, malos, st);
         }
     }
 
@@ -39906,32 +39953,42 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3153. Strict Userland Isolation (EFAULT on Kernel Memory Access)
+    // 3153. Aislamiento: read/write con un buffer en memoria del nucleo devuelven -EFAULT
     {
-        let mut buf = [0u8; 1];
-        let ret = portix_rt::syscall::sys_read(-1, buf.as_mut_ptr(), 1);
-        if ret == -9 { // -EBADF
-            println!("[TEST 3153] strict userland isolation (efault on kernel memory access) verified");
+        let mut p = [0i32; 2];
+        let (mut r, mut w) = (-99i64, -99i64);
+        if portix_rt::syscall::sys_pipe(p.as_mut_ptr()) == 0 {
+            portix_rt::syscall::sys_write(p[1], b"x".as_ptr(), 1);
+            r = portix_rt::syscall::sys_read(p[0], 0xFFFF_8000_0010_0000usize as *mut u8, 1);
+            w = portix_rt::syscall::sys_write(p[1], 0xFFFF_8000_0010_0000usize as *const u8, 1);
+            portix_rt::syscall::sys_close(p[0]); portix_rt::syscall::sys_close(p[1]);
+        }
+        if r == -14 && w == -14 {
+            println!("[TEST 3153] read y write con buffer en memoria del nucleo devuelven -EFAULT verified");
         } else {
-            println!("[TEST 3153] isolation failed");
+            println!("[TEST 3153] isolation failed: read={} write={}", r, w);
         }
     }
 
-    // 3154. Page Table Accounting & Zero Memory Leak on Unmap
+    // 3154. 64 ciclos mmap 64 KiB + tocar las 16 paginas + munmap: la memoria libre vuelve (<= 256 KiB)
     {
-        let mut ok = true;
-        for _ in 0..8 {
-            let addr = portix_rt::syscall::sys_mmap(0, 4096, 3, 0x22);
-            if addr > 0 {
-                portix_rt::syscall::sys_munmap(addr as usize, 4096);
-            } else {
-                ok = false;
-            }
-        }
-        if ok {
-            println!("[TEST 3154] page table accounting & zero memory leak on unmap verified");
+        let libre = || portix_rt::process::sysinfo().map(|s| s.freeram as u64 * s.mem_unit.max(1) as u64).unwrap_or(0);
+        let ciclo = || -> bool {
+            let a = portix_rt::syscall::sys_mmap(0, 65536, 3, 0x22);
+            if a <= 0 { return false; }
+            for pg in 0..16usize { unsafe { core::ptr::write_volatile((a as usize + pg * 4096) as *mut u8, pg as u8 + 1); } }
+            portix_rt::syscall::sys_munmap(a as usize, 65536) == 0
+        };
+        let mut malos = 0u32;
+        for _ in 0..4 { if !ciclo() { malos += 1; } }
+        let l0 = libre();
+        for _ in 0..64 { if !ciclo() { malos += 1; } }
+        let l1 = libre();
+        let perdida = l0.saturating_sub(l1);
+        if malos == 0 && l0 > 0 && perdida <= 256 * 1024 {
+            println!("[TEST 3154] 64 ciclos mmap/tocar/munmap de 64 KiB (4 MiB en total): memoria libre perdida {} KiB (limite 256)", perdida / 1024);
         } else {
-            println!("[TEST 3154] unmap leak test failed");
+            println!("[TEST 3154] mmap/munmap: malos={} libre antes={} despues={} perdida={} B", malos, l0, l1, perdida);
         }
     }
 
@@ -40063,25 +40120,33 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3171] PENDIENTE: HTTP 1.1 Keep-Alive Connection Reuse (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3172. sys_poll & sys_select Descriptor Multiplexing
+    // 3172. poll y select sobre una tuberia: vacia -> 0, con datos -> 1 y el fd marcado
     {
-        // Prueba REAL: poll sobre una tuberia vacia con timeout 0 -> 0; con datos -> 1 y POLLIN.
         let mut fds = [0i32; 2];
-        let mut ok = false; let mut det = (-99i32, -99i32, 0i16);
+        let mut ok = false; let mut det = (-99i32, -99i32, 0i16, -99i32, -99i32, 0u64);
         if portix_rt::syscall::sys_pipe(fds.as_mut_ptr()) == 0 {
             let mut pfd = portix_rt::syscall::PollFd { fd: fds[0], events: 1, revents: 0 };
             let r0 = portix_rt::syscall::sys_poll(&mut pfd as *mut _, 1, 0);
+            let mut rset = [0u64; 16];
+            let mut tv = [0u64; 2];
+            rset[(fds[0] / 64) as usize] |= 1u64 << (fds[0] % 64);
+            let s0 = portix_rt::syscall::sys_select(fds[0] + 1, rset.as_mut_ptr() as usize, 0, 0, tv.as_mut_ptr() as usize);
             portix_rt::syscall::sys_write(fds[1], b"x".as_ptr(), 1);
             pfd.revents = 0;
             let r1 = portix_rt::syscall::sys_poll(&mut pfd as *mut _, 1, 0);
-            det = (r0, r1, pfd.revents);
-            ok = r0 == 0 && r1 == 1 && (pfd.revents & 1) != 0;
+            let mut rset2 = [0u64; 16];
+            rset2[(fds[0] / 64) as usize] |= 1u64 << (fds[0] % 64);
+            tv = [0u64; 2];
+            let s1 = portix_rt::syscall::sys_select(fds[0] + 1, rset2.as_mut_ptr() as usize, 0, 0, tv.as_mut_ptr() as usize);
+            let marcado = rset2[(fds[0] / 64) as usize] & (1u64 << (fds[0] % 64));
+            det = (r0, r1, pfd.revents, s0, s1, marcado);
+            ok = r0 == 0 && r1 == 1 && (pfd.revents & 1) != 0 && s0 == 0 && s1 == 1 && marcado != 0;
             portix_rt::syscall::sys_close(fds[0]); portix_rt::syscall::sys_close(fds[1]);
         }
         if ok {
-            println!("[TEST 3172] sys_poll & sys_select descriptor multiplexing verified");
+            println!("[TEST 3172] poll y select: tuberia vacia 0, con datos 1 y el descriptor marcado verified");
         } else {
-            println!("[TEST 3172] poll failed: {:?}", det);
+            println!("[TEST 3172] poll/select failed: {:?}", det);
         }
     }
 

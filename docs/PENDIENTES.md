@@ -113,8 +113,8 @@ Reglas que se aplican a todo:
   resúmenes «Grand Master» con `getpid`) pasan a `PENDIENTE` /
   `RESUMEN-DE-EPOCA`; 36 resúmenes reales con mensaje honesto; el detector de
   `build.py` ignora comentarios y rechaza la «sólo existencia». Total
-  3661 → **3557** (pendiente de certificar en la CI).
-- [ ] **Etapa 2b:** revisar a mano las ~2 870 pruebas de `test_posix` que sí
+  3661 → **3557**, certificado en la CI (run 46774074932, `554052f`).
+- [ ] **Etapa 2c:** revisar a mano las ~2 870 pruebas de `test_posix` que sí
   llaman al sistema: hay nombres que prometen más de lo que comprueban (p. ej.
   TEST 2672 «math crate persistence» sólo escribe un fichero; TEST 2924 «100+
   cycles» hace 10). Renombrar o convertir.

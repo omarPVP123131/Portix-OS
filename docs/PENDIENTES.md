@@ -339,7 +339,8 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
   syscall (si no queda nadie, la CPU se va a ociosa; el BSP tiene ahora bucle
   ocioso propio) y otra tarea en una CPU excluida la deja en su próximo tick,
   con `sched_setaffinity` esperando hasta 50 ms. El proceso que lanza `run` no
-  puede salir del BSP: una máscara sin la CPU 0 da -EINVAL.
+  puede salir del BSP: una máscara sin la CPU 0 da -EINVAL. Certificado
+  3115/3115/0 (run 47206791586).
 - [x] **Un bucle de syscalls no se desaloja (confirmado y arreglado, TEST 4932).**
   Medido con `portix-bench desalojo <competidor> <medidor>` y
   `scripts/sonda_desalojo.py` (dos hijos fijados a la CPU 1). Eran tres fallos

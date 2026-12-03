@@ -32,6 +32,10 @@ TRIVIAL = ("shm", "sem", "msg", "mq_", "kexec", "perf", "bpf", "userfaultfd",
            "readahead", "sync_file_range", "splice", "tee", "vmsplice")
 
 NOTAS = {
+    310: "`process_vm_readv`: copia real desde otro proceso (permiso como PTRACE_MODE_ATTACH_REALCREDS); "
+         "cuenta parcial por páginas y `-ESRCH` para un zombi",
+    311: "`process_vm_writev`: escritura real; rompe COW en el espacio ajeno y no usa FOLL_FORCE "
+         "(una página de sólo lectura da `-EFAULT`)",
     0: "lectura; una página perezosa se materializa en nombre del usuario",
     1: "escritura; desde T-042, con `count ≤ 4096` valida el rango COMPLETO → `EFAULT` en vez de "
        "cuenta corta (atomicidad de `PIPE_BUF`)",

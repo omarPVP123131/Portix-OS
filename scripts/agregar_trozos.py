@@ -15,7 +15,7 @@ runner cae en algún trozo: una sección nueva sin trozo no se ejecutaría nunca
 
 Uso:
     python3 scripts/agregar_trozos.py --reparto
-    python3 scripts/agregar_trozos.py trozo-*/resultados.json [--esperadas 3107]
+    python3 scripts/agregar_trozos.py trozo-*/resultados.json [--esperadas 3108]
 Sale 0 sólo si certifica.
 """
 import argparse
@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3107  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3108  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -54,6 +54,8 @@ ESPERADAS = 3107  # comprobaciones de la suite completa (la release exige todas)
 #   pkey que pasan a contar (701-708, 745, 1116, 1609-1613, 1989-1992, 2493-2498).
 # 3094 -> 3107: chroot real con raiz por proceso, TEST 4930 (+1) y 12 pruebas SIN-SUSTRATO
 #   de chroot que pasan a contar (951-953, 1161-1163, 1548, 2015, 2016, 2451-2453).
+# 3107 -> 3108: process_vm_readv/writev con copia real, TEST 4931 (+1); 17 pruebas que
+#   solo pasaban contra el falso se reescriben (ya contaban).
 
 
 def cargar_tablas():

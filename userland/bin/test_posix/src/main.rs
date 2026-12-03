@@ -680,6 +680,136 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // 4931. [2.2.0] process_vm_readv/writev con copia real (antes validaban los argumentos y
+    // devolvian 0 sin copiar nada). Entre padre e hijo: lectura de la memoria del hijo,
+    // escritura que rompe COW en el espacio AJENO sin tocar el marco del padre y que el hijo,
+    // que esta leyendo esa pagina sin parar (quiza en la otra CPU), ve llegar (guarda del
+    // shootdown de paginas ajenas), iovec repartidos, copia parcial, pagina de solo lectura
+    // (no hay FOLL_FORCE), reserva perezosa, y el orden de errores de Linux: flags, vector
+    // local, vector remoto, pid (-ESRCH tambien para un zombi) y permiso (-EPERM).
+    {
+        use portix_rt::syscall as sc;
+        fn ahora_ms() -> i64 {
+            let mut t = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
+            let _ = sc::sys_clock_gettime(1, &mut t);
+            t.tv_sec * 1000 + t.tv_nsec / 1_000_000
+        }
+        let rd = |pid: i32, l: &[[usize; 2]], r: &[[usize; 2]]| sc::sys_process_vm_readv(pid, l.as_ptr() as usize, l.len(), r.as_ptr() as usize, r.len(), 0);
+        let wr = |pid: i32, l: &[[usize; 2]], r: &[[usize; 2]]| sc::sys_process_vm_writev(pid, l.as_ptr() as usize, l.len(), r.as_ptr() as usize, r.len(), 0);
+        let mut a = [0u8; 32];                                   // el hijo la reescribe con 0xC7
+        let comp = sc::sys_mmap(0, 4096, 3, 0x22);               // COW tras fork; el hijo solo la lee
+        let ro = sc::sys_mmap(0, 4096, 1, 0x22);                 // PROT_READ
+        let per = sc::sys_mmap(0, 4096, 3, 0x22);                // reserva sin tocar
+        if comp > 0 { unsafe { core::ptr::write_bytes(comp as *mut u8, 0x11, 4096); } }
+        let mut listo = [-1i32; 2];
+        let mut seguir = [-1i32; 2];
+        let tubos = sc::sys_pipe(listo.as_mut_ptr()) == 0 && sc::sys_pipe(seguir.as_mut_ptr()) == 0;
+        let pid = if tubos && comp > 0 && ro > 0 && per > 0 { fork() } else { -1 };
+        if pid == 0 {
+            let _ = sc::sys_close(listo[0]);
+            let _ = sc::sys_close(seguir[1]);
+            for b in a.iter_mut() { unsafe { core::ptr::write_volatile(b, 0xC7); } }
+            let c = comp as *const u8;
+            let _ = unsafe { core::ptr::read_volatile(c) };        // la traduccion queda en el TLB
+            let _ = sc::sys_write(listo[1], b"y".as_ptr(), 1);
+            let t0 = ahora_ms();
+            let mut visto = false;
+            // Cede en cada vuelta: en la misma CPU el padre necesita turno para escribir (un
+            // bucle de syscalls no se desaloja solo; ver docs/PENDIENTES.md); si el hijo esta
+            // en la otra CPU sin nadie mas listo, ceder no cambia de CR3 ni vacia su TLB.
+            while ahora_ms() - t0 < 10000 {
+                if unsafe { core::ptr::read_volatile(c) } == 0x5E { visto = true; break; }
+                let _ = sc::sys_sched_yield();
+            }
+            let mut f = 0i32;
+            if !visto { f |= 1; }
+            for i in 0..16 { if unsafe { core::ptr::read_volatile(c.add(i)) } != 0x5E { f |= 2; } }
+            for i in 16..4096 { if unsafe { core::ptr::read_volatile(c.add(i)) } != 0x11 { f |= 4; } }
+            let mut x = [0u8; 1];
+            let _ = sc::sys_read(seguir[0], x.as_mut_ptr(), 1);
+            exit(f);
+        }
+        const N: usize = 19;
+        let mut r = [-99i64; N];
+        let mut hijo = -1000i32;
+        if pid > 0 {
+            let _ = sc::sys_close(listo[1]);
+            let _ = sc::sys_close(seguir[0]);
+            let mut x = [0u8; 1];
+            let _ = sc::sys_read(listo[0], x.as_mut_ptr(), 1);
+            let ap = a.as_ptr() as usize;
+            let mut dst = [0u8; 16];
+            let dp = dst.as_mut_ptr() as usize;
+            r[0] = rd(pid as i32, &[[dp, 16]], &[[ap, 16]]);                      // 16
+            r[1] = (dst == [0xC7u8; 16]) as i64;                                  // 1: lo del hijo
+            r[2] = (a == [0u8; 32]) as i64;                                       // 1: lo del padre no cambia
+            let src = [0x5Eu8; 16];
+            r[3] = wr(pid as i32, &[[src.as_ptr() as usize, 16]], &[[comp as usize, 16]]); // 16
+            r[4] = (0..4096).all(|i| unsafe { core::ptr::read_volatile((comp as *const u8).add(i)) } == 0x11) as i64; // 1: COW roto en el hijo
+            let mut d1 = [0u8; 4];
+            let mut d2 = [0u8; 12];
+            r[5] = rd(pid as i32, &[[d1.as_mut_ptr() as usize, 4], [d2.as_mut_ptr() as usize, 12]], &[[ap, 16]]); // 16
+            r[6] = (d1 == [0xC7u8; 4] && d2 == [0xC7u8; 12]) as i64;              // 1
+            r[7] = rd(pid as i32, &[[dp, 16]], &[[ap, 8], [0x1000, 8]]);          // 8: parcial
+            r[8] = rd(pid as i32, &[[dp, 16]], &[[0x1000, 16]]);                  // -EFAULT
+            r[9] = rd(pid as i32, &[[dp, 16]], &[[ro as usize, 16]]);             // 16
+            r[10] = wr(pid as i32, &[[src.as_ptr() as usize, 16]], &[[ro as usize, 16]]); // -EFAULT: sin FOLL_FORCE
+            dst = [0xAA; 16];
+            r[11] = rd(pid as i32, &[[dp, 16]], &[[per as usize, 16]]);           // 16
+            r[12] = (dst == [0u8; 16]) as i64;                                    // 1: ceros
+            r[13] = rd(99999, &[], &[[ap, 16]]);                                  // 0: nada que copiar
+            r[14] = rd(pid as i32, &[[dp, 16]], &[]);                             // 0
+            r[15] = sc::sys_process_vm_readv(99999, 0, 1, [[ap, 16]].as_ptr() as usize, 1, 0); // -EFAULT antes que -ESRCH
+            r[16] = sc::sys_process_vm_readv(pid as i32, dp, 1025, ap, 1, 0);     // -EINVAL: > UIO_MAXIOV
+            r[17] = rd(pid as i32, &[[dp, usize::MAX]], &[[ap, 16]]);             // -EINVAL: longitud negativa
+            r[18] = rd(pid as i32, &[[ro as usize, 16]], &[[ap, 16]]);            // -EFAULT: destino local de solo lectura
+            let _ = sc::sys_write(seguir[1], b"y".as_ptr(), 1);
+            let mut st = -1i32;
+            waitpid(pid as i32, &mut st, 0);
+            if portix_rt::wifexited(st) { hijo = portix_rt::wexitstatus(st); }
+        }
+        if tubos { for f in [listo[0], seguir[1]] { let _ = sc::sys_close(f); } }
+        // Zombi: sin mm, -ESRCH aunque el pid siga en la tabla.
+        let mut dz = [0u8; 4];
+        let z = fork();
+        if z == 0 { exit(0); }
+        let mut zombi = -99i64;
+        if z > 0 {
+            let t0 = ahora_ms();
+            loop {
+                zombi = rd(z as i32, &[[dz.as_mut_ptr() as usize, 4]], &[[dz.as_ptr() as usize, 4]]);
+                if zombi != 4 || ahora_ms() - t0 > 3000 { break; }
+                let _ = sc::sys_sched_yield();
+            }
+            let mut st = -1i32;
+            waitpid(z as i32, &mut st, 0);
+        }
+        // Permiso: con otro uid real, el padre (root) no es accesible; uno mismo si.
+        let pp = fork();
+        if pp == 0 {
+            let _ = sc::sys_setresuid(1001, 1001, 1001);
+            let mut b = [7u8; 4];
+            let mut f = 0i32;
+            let bp = b.as_mut_ptr() as usize;
+            if sc::sys_process_vm_readv(sc::sys_getppid() as i32, [[bp, 4]].as_ptr() as usize, 1, [[bp, 4]].as_ptr() as usize, 1, 0) != -1 { f |= 1; }
+            if sc::sys_process_vm_writev(sc::sys_getppid() as i32, [[bp, 4]].as_ptr() as usize, 1, [[bp, 4]].as_ptr() as usize, 1, 0) != -1 { f |= 2; }
+            if sc::sys_process_vm_readv(sc::sys_getpid() as i32, [[bp, 4]].as_ptr() as usize, 1, [[bp, 4]].as_ptr() as usize, 1, 0) != 4 { f |= 4; }
+            exit(f);
+        }
+        let mut permiso = -1000i32;
+        if pp > 0 {
+            let mut st = -1i32;
+            waitpid(pp as i32, &mut st, 0);
+            if portix_rt::wifexited(st) { permiso = portix_rt::wexitstatus(st); }
+        }
+        for m in [comp, ro, per] { if m > 0 { let _ = sc::sys_munmap(m as usize, 4096); } }
+        let esperado: [i64; N] = [16, 1, 1, 16, 1, 16, 1, 8, -14, 16, -14, 16, 1, 0, 0, -14, -22, -22, -14];
+        if r == esperado && hijo == 0 && zombi == -3 && permiso == 0 {
+            println!("[TEST 4931] process_vm_readv/writev con copia real: memoria del hijo leida y escrita, COW roto en el espacio ajeno sin tocar el del padre y visto por el hijo, iovec repartidos, copia parcial, solo lectura sin FOLL_FORCE, reserva perezosa en ceros, y errores en el orden de Linux (vector local, remoto, pid, zombi -ESRCH, permiso -EPERM)");
+        } else {
+            println!("[TEST 4931] process_vm fallido: r={:?} hijo={} zombi={} permiso={}", r, hijo, zombi, permiso);
+        }
+    }
     // 12. Test Multiple Concurrent Children Fork & Reaping
     println!("[TEST 16] Testing multiple child forks (concurrency)...");
     let mut child_pids = [0i64; 3];
@@ -13847,15 +13977,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 973. sys_process_vm_readv valid self read
+    // 973. [2.2.0] sys_process_vm_readv de si mismo copia los 16 bytes del origen (antes pasaba contra el falso que no copiaba)
     {
         let mut target_buf = [0u8; 16];
         let mut source_buf = [0x5Au8; 16];
         let liov = portix_rt::IoVec { iov_base: target_buf.as_mut_ptr(), iov_len: 16 };
         let riov = portix_rt::IoVec { iov_base: source_buf.as_mut_ptr(), iov_len: 16 };
         let res = portix_rt::syscall::sys_process_vm_readv(my_pid as i32, &liov as *const _ as usize, 1, &riov as *const _ as usize, 1, 0);
-        if res == 0 {
-            println!("[TEST 973] sys_process_vm_readv valid self read returns 0 verified");
+        if res == 16 && target_buf == [0x5Au8; 16] {
+            println!("[TEST 973] sys_process_vm_readv de si mismo copia los 16 bytes del origen");
         } else {
             println!("[TEST 973] sys_process_vm_readv valid self read failed: {}", res);
         }
@@ -13894,15 +14024,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 977. sys_process_vm_writev valid self write
+    // 977. [2.2.0] sys_process_vm_writev a si mismo copia los 16 bytes locales en el remoto (antes pasaba contra el falso que no copiaba)
     {
         let mut target_buf = [0u8; 16];
         let mut source_buf = [0x5Au8; 16];
         let liov = portix_rt::IoVec { iov_base: target_buf.as_mut_ptr(), iov_len: 16 };
         let riov = portix_rt::IoVec { iov_base: source_buf.as_mut_ptr(), iov_len: 16 };
         let res = portix_rt::syscall::sys_process_vm_writev(my_pid as i32, &liov as *const _ as usize, 1, &riov as *const _ as usize, 1, 0);
-        if res == 0 {
-            println!("[TEST 977] sys_process_vm_writev valid self write returns 0 verified");
+        if res == 16 && source_buf == [0u8; 16] {
+            println!("[TEST 977] sys_process_vm_writev a si mismo copia los 16 bytes locales en el remoto");
         } else {
             println!("[TEST 977] sys_process_vm_writev valid self write failed: {}", res);
         }
@@ -16671,21 +16801,23 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1174. sys_process_vm_readv nonexistent PID returns -ESRCH
+    // 1174. [2.2.0] sys_process_vm_readv con iovec validos y pid inexistente devuelve -ESRCH (antes pasaba contra el falso que no copiaba)
     {
-        let r = portix_rt::syscall::sys_process_vm_readv(99999, 0, 1, 0, 1, 0);
+        let mut vb = [0u8; 4]; let vv = [[vb.as_mut_ptr() as usize, 4usize]]; let vp = vv.as_ptr() as usize;
+        let r = portix_rt::syscall::sys_process_vm_readv(99999, vp, 1, vp, 1, 0);
         if r == -3 {
-            println!("[TEST 1174] sys_process_vm_readv nonexistent PID returns -ESRCH verified");
+            println!("[TEST 1174] sys_process_vm_readv con iovec validos y pid inexistente devuelve -ESRCH");
         } else {
             println!("[TEST 1174] process_vm_readv failed: r={}", r);
         }
     }
 
-    // 1175. sys_process_vm_writev nonexistent PID returns -ESRCH
+    // 1175. [2.2.0] sys_process_vm_writev con iovec validos y pid inexistente devuelve -ESRCH (antes pasaba contra el falso que no copiaba)
     {
-        let r = portix_rt::syscall::sys_process_vm_writev(99999, 0, 1, 0, 1, 0);
+        let mut vb = [0u8; 4]; let vv = [[vb.as_mut_ptr() as usize, 4usize]]; let vp = vv.as_ptr() as usize;
+        let r = portix_rt::syscall::sys_process_vm_writev(99999, vp, 1, vp, 1, 0);
         if r == -3 {
-            println!("[TEST 1175] sys_process_vm_writev nonexistent PID returns -ESRCH verified");
+            println!("[TEST 1175] sys_process_vm_writev con iovec validos y pid inexistente devuelve -ESRCH");
         } else {
             println!("[TEST 1175] process_vm_writev failed: r={}", r);
         }
@@ -20452,14 +20584,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1416. sys_process_vm_readv on current PID returns 0
+    // 1416. [2.2.0] sys_process_vm_readv sobre el propio pid devuelve los 16 bytes copiados (antes pasaba contra el falso que no copiaba)
     {
         let my_pid = portix_rt::syscall::sys_getpid() as i32;
         let mut buf = [0u8; 16];
         let iov = portix_rt::IoVec { iov_base: buf.as_mut_ptr(), iov_len: 16 };
         let r = portix_rt::syscall::sys_process_vm_readv(my_pid, &iov as *const _ as usize, 1, &iov as *const _ as usize, 1, 0);
-        if r == 0 {
-            println!("[TEST 1416] sys_process_vm_readv current process verified");
+        if r == 16 {
+            println!("[TEST 1416] sys_process_vm_readv sobre el propio pid devuelve los 16 bytes copiados");
         } else {
             println!("[TEST 1416] sys_process_vm_readv failed: r={}", r);
         }
@@ -20490,27 +20622,27 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1419. sys_process_vm_readv with zero iovcnt returns -EINVAL (-22)
+    // 1419. [2.2.0] sys_process_vm_readv con liovcnt 0 devuelve 0 sin copiar, como Linux (antes pasaba contra el falso que no copiaba)
     {
         let my_pid = portix_rt::syscall::sys_getpid() as i32;
         let mut buf = [0u8; 16];
         let iov = portix_rt::IoVec { iov_base: buf.as_mut_ptr(), iov_len: 16 };
         let r = portix_rt::syscall::sys_process_vm_readv(my_pid, &iov as *const _ as usize, 0, &iov as *const _ as usize, 1, 0);
-        if r == -22 {
-            println!("[TEST 1419] sys_process_vm_readv zero iovcnt returns -EINVAL verified");
+        if r == 0 {
+            println!("[TEST 1419] sys_process_vm_readv con liovcnt 0 devuelve 0 sin copiar, como Linux");
         } else {
             println!("[TEST 1419] sys_process_vm_readv zero iovcnt failed: r={}", r);
         }
     }
 
-    // 1420. sys_process_vm_writev on current PID returns 0
+    // 1420. [2.2.0] sys_process_vm_writev sobre el propio pid devuelve los 16 bytes copiados (antes pasaba contra el falso que no copiaba)
     {
         let my_pid = portix_rt::syscall::sys_getpid() as i32;
         let mut buf = [0u8; 16];
         let iov = portix_rt::IoVec { iov_base: buf.as_mut_ptr(), iov_len: 16 };
         let r = portix_rt::syscall::sys_process_vm_writev(my_pid, &iov as *const _ as usize, 1, &iov as *const _ as usize, 1, 0);
-        if r == 0 {
-            println!("[TEST 1420] sys_process_vm_writev current process verified");
+        if r == 16 {
+            println!("[TEST 1420] sys_process_vm_writev sobre el propio pid devuelve los 16 bytes copiados");
         } else {
             println!("[TEST 1420] sys_process_vm_writev failed: r={}", r);
         }
@@ -23288,16 +23420,16 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
         }
 
-    // 1634. sys_process_vm_readv current pid verified
+    // 1634. [2.2.0] sys_process_vm_readv del propio pid trae el contenido remoto (antes pasaba contra el falso que no copiaba)
     {
         let my_pid = portix_rt::syscall::sys_getpid() as i32;
         let mut lbuf = [0u8; 16];
-        let mut rbuf = [0u8; 16];
+        let mut rbuf = [0x3Cu8; 16];
         let lvec = portix_rt::syscall::IoVec { iov_base: lbuf.as_mut_ptr(), iov_len: 16 };
         let rvec = portix_rt::syscall::IoVec { iov_base: rbuf.as_mut_ptr(), iov_len: 16 };
         let res = portix_rt::syscall::sys_process_vm_readv(my_pid, &lvec as *const _ as usize, 1, &rvec as *const _ as usize, 1, 0);
-        if res == 0 {
-            println!("[TEST 1634] sys_process_vm_readv current pid verified");
+        if res == 16 && lbuf == [0x3Cu8; 16] {
+            println!("[TEST 1634] sys_process_vm_readv del propio pid trae el contenido remoto");
         } else {
             println!("[TEST 1634] sys_process_vm_readv failed: {}", res);
         }
@@ -23317,16 +23449,16 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
         }
 
-    // 1636. sys_process_vm_writev current pid verified
+    // 1636. [2.2.0] sys_process_vm_writev al propio pid deja el contenido local en el remoto (antes pasaba contra el falso que no copiaba)
     {
         let my_pid = portix_rt::syscall::sys_getpid() as i32;
-        let mut lbuf = [0u8; 16];
+        let mut lbuf = [0x3Cu8; 16];
         let mut rbuf = [0u8; 16];
         let lvec = portix_rt::syscall::IoVec { iov_base: lbuf.as_mut_ptr(), iov_len: 16 };
         let rvec = portix_rt::syscall::IoVec { iov_base: rbuf.as_mut_ptr(), iov_len: 16 };
         let res = portix_rt::syscall::sys_process_vm_writev(my_pid, &lvec as *const _ as usize, 1, &rvec as *const _ as usize, 1, 0);
-        if res == 0 {
-            println!("[TEST 1636] sys_process_vm_writev current pid verified");
+        if res == 16 && rbuf == [0x3Cu8; 16] {
+            println!("[TEST 1636] sys_process_vm_writev al propio pid deja el contenido local en el remoto");
         } else {
             println!("[TEST 1636] sys_process_vm_writev failed: {}", res);
         }
@@ -28061,7 +28193,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2023. sys_process_vm_readv self iovec verified
+    // 2023. [2.2.0] sys_process_vm_readv con iovec propios copia 16 bytes de valor 42 (antes pasaba contra el falso que no copiaba)
     {
         let self_pid = portix_rt::syscall::sys_getpid() as i32;
         let mut local_buf = [0u8; 16];
@@ -28069,8 +28201,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let lvec = [local_buf.as_mut_ptr() as usize, local_buf.len()];
         let rvec = [remote_buf.as_mut_ptr() as usize, remote_buf.len()];
         let res = portix_rt::syscall::sys_process_vm_readv(self_pid, lvec.as_ptr() as usize, 1, rvec.as_ptr() as usize, 1, 0);
-        if res == 0 {
-            println!("[TEST 2023] sys_process_vm_readv self iovec verified");
+        if res == 16 && local_buf == [42u8; 16] {
+            println!("[TEST 2023] sys_process_vm_readv con iovec propios copia 16 bytes de valor 42");
         } else {
             println!("[TEST 2023] sys_process_vm_readv failed: {}", res);
         }
@@ -28090,7 +28222,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2025. sys_process_vm_writev self iovec verified
+    // 2025. [2.2.0] sys_process_vm_writev con iovec propios escribe 16 bytes de valor 42 (antes pasaba contra el falso que no copiaba)
     {
         let self_pid = portix_rt::syscall::sys_getpid() as i32;
         let mut local_buf = [42u8; 16];
@@ -28098,8 +28230,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let lvec = [local_buf.as_mut_ptr() as usize, local_buf.len()];
         let rvec = [remote_buf.as_mut_ptr() as usize, remote_buf.len()];
         let res = portix_rt::syscall::sys_process_vm_writev(self_pid, lvec.as_ptr() as usize, 1, rvec.as_ptr() as usize, 1, 0);
-        if res == 0 {
-            println!("[TEST 2025] sys_process_vm_writev self iovec verified");
+        if res == 16 && remote_buf == [42u8; 16] {
+            println!("[TEST 2025] sys_process_vm_writev con iovec propios escribe 16 bytes de valor 42");
         } else {
             println!("[TEST 2025] sys_process_vm_writev failed: {}", res);
         }
@@ -34540,22 +34672,24 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2616. sys_process_vm_readv on negative pid returns -ESRCH
+    // 2616. [2.2.0] process_vm_readv con pid negativo e iovec validos devuelve -ESRCH (antes pasaba contra el falso que no copiaba)
     {
-        let res = portix_rt::syscall::sys_process_vm_readv(-1, 0, 1, 0, 1, 0);
+        let mut vb = [0u8; 4]; let vv = [[vb.as_mut_ptr() as usize, 4usize]]; let vp = vv.as_ptr() as usize;
+        let res = portix_rt::syscall::sys_process_vm_readv(-1, vp, 1, vp, 1, 0);
         if res == -3 {
-            println!("[TEST 2616] process_vm_readv negative pid returns -ESRCH verified");
+            println!("[TEST 2616] process_vm_readv con pid negativo e iovec validos devuelve -ESRCH");
         } else {
             println!("[TEST 2616] process_vm_readv negative pid failed: {}", res);
         }
     }
 
 
-    // 2617. sys_process_vm_readv on nonexistent pid returns -ESRCH
+    // 2617. [2.2.0] process_vm_readv con pid inexistente e iovec validos devuelve -ESRCH (antes pasaba contra el falso que no copiaba)
     {
-        let res = portix_rt::syscall::sys_process_vm_readv(99999, 0, 1, 0, 1, 0);
+        let mut vb = [0u8; 4]; let vv = [[vb.as_mut_ptr() as usize, 4usize]]; let vp = vv.as_ptr() as usize;
+        let res = portix_rt::syscall::sys_process_vm_readv(99999, vp, 1, vp, 1, 0);
         if res == -3 {
-            println!("[TEST 2617] process_vm_readv nonexistent pid returns -ESRCH verified");
+            println!("[TEST 2617] process_vm_readv con pid inexistente e iovec validos devuelve -ESRCH");
         } else {
             println!("[TEST 2617] process_vm_readv nonexistent pid failed: {}", res);
         }
@@ -34574,24 +34708,25 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2619. sys_process_vm_readv with liovcnt 0 returns -EINVAL
+    // 2619. [2.2.0] process_vm_readv con liovcnt 0 devuelve 0 sin leer los vectores (antes pasaba contra el falso que no copiaba)
     {
         let cur_pid = portix_rt::syscall::sys_getpid();
         let res = portix_rt::syscall::sys_process_vm_readv(cur_pid as i32, 0, 0, 0, 1, 0);
-        if res == -22 {
-            println!("[TEST 2619] process_vm_readv liovcnt 0 returns -EINVAL verified");
+        if res == 0 {
+            println!("[TEST 2619] process_vm_readv con liovcnt 0 devuelve 0 sin leer los vectores");
         } else {
             println!("[TEST 2619] process_vm_readv liovcnt 0 failed: {}", res);
         }
     }
 
 
-    // 2620. sys_process_vm_readv with riovcnt 0 returns -EINVAL
+    // 2620. [2.2.0] process_vm_readv con riovcnt 0 devuelve 0 (antes pasaba contra el falso que no copiaba)
     {
         let cur_pid = portix_rt::syscall::sys_getpid();
-        let res = portix_rt::syscall::sys_process_vm_readv(cur_pid as i32, 0, 1, 0, 0, 0);
-        if res == -22 {
-            println!("[TEST 2620] process_vm_readv riovcnt 0 returns -EINVAL verified");
+        let mut vb = [0u8; 4]; let vv = [[vb.as_mut_ptr() as usize, 4usize]]; let vp = vv.as_ptr() as usize;
+        let res = portix_rt::syscall::sys_process_vm_readv(cur_pid as i32, vp, 1, 0, 0, 0);
+        if res == 0 {
+            println!("[TEST 2620] process_vm_readv con riovcnt 0 devuelve 0");
         } else {
             println!("[TEST 2620] process_vm_readv riovcnt 0 failed: {}", res);
         }
@@ -34610,22 +34745,24 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2622. sys_process_vm_writev on negative pid returns -ESRCH
+    // 2622. [2.2.0] process_vm_writev con pid negativo e iovec validos devuelve -ESRCH (antes pasaba contra el falso que no copiaba)
     {
-        let res = portix_rt::syscall::sys_process_vm_writev(-1, 0, 1, 0, 1, 0);
+        let mut vb = [0u8; 4]; let vv = [[vb.as_mut_ptr() as usize, 4usize]]; let vp = vv.as_ptr() as usize;
+        let res = portix_rt::syscall::sys_process_vm_writev(-1, vp, 1, vp, 1, 0);
         if res == -3 {
-            println!("[TEST 2622] process_vm_writev negative pid returns -ESRCH verified");
+            println!("[TEST 2622] process_vm_writev con pid negativo e iovec validos devuelve -ESRCH");
         } else {
             println!("[TEST 2622] process_vm_writev negative pid failed: {}", res);
         }
     }
 
 
-    // 2623. sys_process_vm_writev on nonexistent pid returns -ESRCH
+    // 2623. [2.2.0] process_vm_writev con pid inexistente e iovec validos devuelve -ESRCH (antes pasaba contra el falso que no copiaba)
     {
-        let res = portix_rt::syscall::sys_process_vm_writev(99999, 0, 1, 0, 1, 0);
+        let mut vb = [0u8; 4]; let vv = [[vb.as_mut_ptr() as usize, 4usize]]; let vp = vv.as_ptr() as usize;
+        let res = portix_rt::syscall::sys_process_vm_writev(99999, vp, 1, vp, 1, 0);
         if res == -3 {
-            println!("[TEST 2623] process_vm_writev nonexistent pid returns -ESRCH verified");
+            println!("[TEST 2623] process_vm_writev con pid inexistente e iovec validos devuelve -ESRCH");
         } else {
             println!("[TEST 2623] process_vm_writev nonexistent pid failed: {}", res);
         }

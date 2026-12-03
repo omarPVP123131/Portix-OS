@@ -282,7 +282,13 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
   una sola escritura (`serial::linea`).
 - [ ] `posix_spawn: Bad address` intermitente al compilar con gcc (familia TLB
   rancio; `scripts/sonda_spawn_cierre.py`).
-- [ ] TLB shootdowns sin acuse entre CPUs.
+- [x] TLB shootdowns sin acuse entre CPUs. Los shootdowns ya llevaban acuse
+  por CPU (familia de deadlocks de salida, 16-11-2026), y `flush_tlb` falla
+  cerrado si no llega. El hueco que quedaba: las funciones de `paging` con un
+  CR3 ajeno no invalidaban nada aunque ese espacio estuviera cargado en la otra
+  CPU (romper COW desde `process_vm_writev`, `swap_page_out`). Ahora lo hace
+  `flush_tlb_page_en`, con la guarda de TEST 4931 y el contador `tlb_ajenas`
+  en `/proc/smp`.
 - [ ] **T-026 intermitente:** en el run 46772074373 (`cfdeef3`, núcleo idéntico
   al certificado en 46766828961) el BSP tuvo un hueco de **216 ms con IF=0
   dentro de una syscall** (`dentro_if0=1`; umbral 200 ms, lo normal 49-65 ms)
@@ -292,6 +298,25 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
   peor ventana IF=0: con el siguiente fallo, acortar ese camino. No subir el
   umbral.
 - [ ] ATA en TCG que a veces da TIMEOUT.
+- [ ] **Entrada por la serie que no llega a `portix-wm`** (run 47016717290,
+  `d7ac6d2`, 3104/3107, trozo lenguajes). En las anotaciones, entre
+  «Servidor de ventanas listo» y el cierre por inactividad (8 s) no hay nada:
+  no hay `[FORK]` ni `[WM-SH]`. El WM no recibió `uname -a`, y no es que
+  fallara el exec. Justo después, T-028 leyó `/proc/smp` desfasado (`medidos
+  -1`), lo que encaja con que esos bytes los consumiera la consola del núcleo
+  y la orden corriera al salir el WM. Hipótesis: dos lectores de la serie (la
+  consola durante `run` y el `poll_key` del WM) compiten con los tiempos de KVM.
+  En local (TCG) el trozo pasa 125/125 con el mismo código. No viene de
+  `chroot`: no interviene la resolución de rutas. Próximo paso: que el runner
+  vuelque, al fallar, el tramo de registro desde `run portix-wm`, y revisar
+  quién lee `tty_read_byte` mientras corre un programa.
+- [ ] **¿Un bucle de syscalls no se desaloja?** Primera versión de TEST 4931:
+  el hijo hacía `clock_gettime` en un bucle de 3 s y el padre, despertado por
+  una tubería en la misma CPU, no tuvo turno hasta que el hijo se bloqueó
+  (`SCHED[0]`: 263→273, 273→263 sólo al bloquearse). Hipótesis: el tick sólo
+  desaloja si interrumpe al anillo 3, y no se mira `need_resched` al volver de
+  la syscall. Medir con un bucle de sólo cálculo frente a uno de syscalls
+  antes de tocar el planificador.
 - [ ] Avisos de compilación (`unused variable: slot`, `pipe_id`).
 
 ## 3. Rendimiento y medición

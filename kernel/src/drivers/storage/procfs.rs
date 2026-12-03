@@ -281,6 +281,10 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 let _ = write!(s, "pte: materializadas {} ya_materializadas {}\n",
                     crate::mem::paging::PTE_MATERIALIZADAS.load(core::sync::atomic::Ordering::Relaxed),
                     crate::mem::paging::PTE_YA_MATERIALIZADA.load(core::sync::atomic::Ordering::Relaxed));
+                // [2.2.0] Invalidaciones de un espacio AJENO cargado en otra CPU
+                // (process_vm_writev, ptrace, swap): antes se omitían.
+                let _ = write!(s, "tlb_ajenas: {}\n",
+                    crate::mem::paging::TLB_AJENAS.load(core::sync::atomic::Ordering::Relaxed));
             }
             {
                 // [T-015] Sueños: cuántos, cuántos volvieron antes de tiempo y por

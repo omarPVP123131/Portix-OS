@@ -49,6 +49,7 @@ pub mod robusta;
 pub mod syslog;
 pub mod pkeys;
 pub mod raiz;
+pub mod vm_remoto;
 
 pub use numbers::*;
 pub use types::*;
@@ -564,6 +565,12 @@ fn linux_syscall_match(
         }
         330 => { // [2.2.0] pkey_alloc(flags, access_rights): -ENOSPC sin PKU
             SyscallResult(pkeys::sys_pkey_alloc(a1, a2) as u64, 0)
+        }
+        310 => { // [2.2.0] process_vm_readv(pid, lvec, liovcnt, rvec, riovcnt, flags): copia real (vm_remoto.rs)
+            SyscallResult(vm_remoto::process_vm_rw(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize, saved_r9_from_rsp(current_rsp), false) as u64, 0)
+        }
+        311 => { // [2.2.0] process_vm_writev
+            SyscallResult(vm_remoto::process_vm_rw(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize, saved_r9_from_rsp(current_rsp), true) as u64, 0)
         }
         161 => { // [2.2.0] chroot(path): raíz por proceso (raiz.rs)
             SyscallResult(raiz::sys_chroot(a1 as usize) as u64, 0)
@@ -15281,43 +15288,11 @@ fn sys_recvmmsg(sockfd: i32, msgvec_ptr: usize, vlen: u32, flags: u32, timeout_p
 }
 
 fn sys_process_vm_readv(pid: i32, lvec_ptr: usize, liovcnt: usize, rvec_ptr: usize, riovcnt: usize, flags: u64) -> i64 {
-    if flags != 0 {
-        return -22; // -EINVAL
-    }
-    if pid <= 0 {
-        return -3; // -ESRCH
-    }
-    if process::process_by_pid(pid as u64).is_none() {
-        return -3; // -ESRCH
-    }
-    if liovcnt == 0 || riovcnt == 0 || liovcnt > 1024 || riovcnt > 1024 {
-        return -22; // -EINVAL
-    }
-    if lvec_ptr == 0 || !verify_user_buffer(lvec_ptr, liovcnt * 16) ||
-       rvec_ptr == 0 || !verify_user_buffer(rvec_ptr, riovcnt * 16) {
-        return -14; // -EFAULT
-    }
-    0
+    vm_remoto::process_vm_rw(pid, lvec_ptr, liovcnt, rvec_ptr, riovcnt, flags, false)
 }
 
 fn sys_process_vm_writev(pid: i32, lvec_ptr: usize, liovcnt: usize, rvec_ptr: usize, riovcnt: usize, flags: u64) -> i64 {
-    if flags != 0 {
-        return -22; // -EINVAL
-    }
-    if pid <= 0 {
-        return -3; // -ESRCH
-    }
-    if process::process_by_pid(pid as u64).is_none() {
-        return -3; // -ESRCH
-    }
-    if liovcnt == 0 || riovcnt == 0 || liovcnt > 1024 || riovcnt > 1024 {
-        return -22; // -EINVAL
-    }
-    if lvec_ptr == 0 || !verify_user_buffer(lvec_ptr, liovcnt * 16) ||
-       rvec_ptr == 0 || !verify_user_buffer(rvec_ptr, riovcnt * 16) {
-        return -14; // -EFAULT
-    }
-    0
+    vm_remoto::process_vm_rw(pid, lvec_ptr, liovcnt, rvec_ptr, riovcnt, flags, true)
 }
 
 fn sys_ustat(dev: u32, ubuf_ptr: usize) -> i32 {

@@ -241,6 +241,44 @@ pub fn flush_tlb_page(vaddr: usize) {
     }
 }
 
+/// [2.2.0] Invalidación de una página del espacio `cr3`, que no tiene por qué
+/// ser el cargado en esta CPU. Antes cada función que recibe un `cr3` hacía
+/// `if cr3 == read_cr3() { flush_tlb_page(..) }`: si el espacio era AJENO
+/// (`write_remote_user` de ptrace/process_vm_writev con su ruptura de COW,
+/// `swap_page_out` de otro proceso, …) no se invalidaba nada, aunque ese espacio
+/// estuviera cargado en la otra CPU, que seguía usando la traducción vieja; y en
+/// `swap_page_out` el marco se reutiliza. Ahora:
+///   - espacio cargado aquí: `flush_tlb_page` de siempre (invlpg local y
+///     shootdown con acuse si otra CPU comparte el espacio);
+///   - espacio ajeno, página de usuario: aquí no hace falta (sin PCID, cargar otro CR3 ya vació
+///     las entradas de usuario), pero si otra CPU lo tiene cargado se le manda
+///     el shootdown con acuse, respetando el lote de T-026.
+pub fn flush_tlb_page_en(cr3: u64, vaddr: usize) {
+    if cr3 == read_cr3() {
+        flush_tlb_page(vaddr);
+        return;
+    }
+    // Páginas del núcleo tocadas desde un espacio que no es el cargado: igual
+    // que antes (no se invalidaban aquí; en TCG cada shootdown con acuse cuesta
+    // ~1,8 ms con IF=0, ver T-026). Este cambio sólo cubre memoria de usuario.
+    if vaddr >= KERNEL_VMA_OFFSET.min(KERNEL_BASE) { return; }
+    if !(crate::arch::smp::planificacion_smp_activa() && crate::arch::percpu::cr3_en_otra_cpu(cr3)) { return; }
+    TLB_AJENAS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
+    if LOTE_TLB[i].load(core::sync::atomic::Ordering::SeqCst) != 0 {
+        LOTE_TLB_PENDIENTE[i].store(1, core::sync::atomic::Ordering::SeqCst);
+        LOTES_TLB_AHORRADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        return;
+    }
+    if !crate::arch::smp::tlb_shootdown() {
+        panic!("TLB shootdown de pagina ajena sin acuse; marco no reutilizable");
+    }
+}
+
+/// [2.2.0] Invalidaciones de páginas de un espacio ajeno cargado en otra CPU
+/// (antes se omitían). Se publica en /proc/smp como `tlb_ajenas`.
+pub static TLB_AJENAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
 // [Fase B.1] Las tablas se tocan SIEMPRE por su alias alto: funciona igual
 // sobre el CR3 del núcleo que sobre el de un proceso que haya mapeado esa
 // dirección baja para sí (p. ej. las tablas UEFI en 0x700000).
@@ -602,9 +640,7 @@ pub fn map_page(cr3: u64, vaddr: usize, paddr: usize, flags: u64) -> Result<(), 
         write_entry(pt_p, pte_index, pte_val);
     }
 
-    if cr3 == read_cr3() {
-        flush_tlb_page(vaddr);
-    }
+    flush_tlb_page_en(cr3, vaddr);
 
     Ok(())
 }
@@ -619,9 +655,7 @@ pub fn unmap_page(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
         if pte & PRESENT == 0 && !es_perezosa(pte) && !es_protegida(pte) { return Err("no PTE"); }
         write_entry(pt_p, pte_index, 0);
     }
-    if cr3 == read_cr3() {
-        flush_tlb_page(vaddr);
-    }
+    flush_tlb_page_en(cr3, vaddr);
 
     Ok(())
 }
@@ -755,8 +789,8 @@ pub fn mprotect_page(cr3: u64, vaddr: usize, prot: i32) -> Result<(), &'static s
     if !cambio {
         return Err("no PTE");
     }
-    if permiso && cr3 == read_cr3() {
-        flush_tlb_page(vaddr);
+    if permiso {
+        flush_tlb_page_en(cr3, vaddr);
     }
     Ok(())
 }
@@ -784,9 +818,7 @@ pub fn mark_page_cow(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
         let new_flags = (pte & PTE_FLAGS_MASK & !WRITABLE) | COW_FLAG;
         write_entry(pt_p, pte_index, paddr | new_flags);
     }
-    if cr3 == read_cr3() {
-        flush_tlb_page(vaddr);
-    }
+    flush_tlb_page_en(cr3, vaddr);
     Ok(())
 }
 
@@ -840,9 +872,7 @@ pub fn handle_cow_fault(cr3: u64, vaddr: usize) -> bool {
         let _ = map_page(cr3, aligned, old_paddr, new_flags);
         COW_FAULTS_TOTAL.fetch_add(1, Ordering::Relaxed);
         crate::mem::frames::COPIAS_EVITADAS.fetch_add(1, Ordering::Relaxed);
-        if cr3 == read_cr3() {
-            flush_tlb_page(aligned);
-        }
+        flush_tlb_page_en(cr3, aligned);
         return true;
     }
     let new_page = match asignar_marco_usuario() { // [Fase B.4]
@@ -861,9 +891,7 @@ pub fn handle_cow_fault(cr3: u64, vaddr: usize) -> bool {
     crate::mem::frames::COPIAS_REALIZADAS.fetch_add(1, Ordering::Relaxed);
     COW_FAULTS_TOTAL.fetch_add(1, Ordering::Relaxed);
     COW_PAGES_CLONED.fetch_add(1, Ordering::Relaxed);
-    if cr3 == read_cr3() {
-        flush_tlb_page(aligned);
-    }
+    flush_tlb_page_en(cr3, aligned);
     true
 }
 
@@ -968,7 +996,7 @@ pub fn mapear_perezosa(cr3: u64, vaddr: usize, prot: u32) -> Result<(), &'static
     let aligned = page_align_down(vaddr);
     let pt_p = private_leaf_table(cr3, aligned, true).ok_or("sin tabla")?;
     unsafe { write_entry(pt_p, pt_index(aligned), pte_perezosa(prot)); }
-    if cr3 == read_cr3() { flush_tlb_page(aligned); }
+    flush_tlb_page_en(cr3, aligned);
     Ok(())
 }
 
@@ -994,7 +1022,7 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
         let nueva = (pte & PTE_ADDR_MASK) | flags_desde_prot(prot, cow);
         let pt_p = match private_leaf_table(cr3, aligned, true) { Some(t) => t, None => return false };
         unsafe { write_entry(pt_p, pt_index(aligned), nueva); }
-        if cr3 == read_cr3() { flush_tlb_page(aligned); }
+        flush_tlb_page_en(cr3, aligned);
         PROTEGIDAS_RESTAURADAS.fetch_add(1, Ordering::Relaxed);
         return true;
     }
@@ -1026,7 +1054,7 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
             // Otra CPU ya la materializó: no se duplica el marco.
             PTE_YA_MATERIALIZADA.fetch_add(1, Ordering::Relaxed);
             liberar_marco_usuario(marco);
-            if cr3 == read_cr3() { flush_tlb_page(aligned); }
+            flush_tlb_page_en(cr3, aligned);
             return true;
         }
     }
@@ -1042,7 +1070,7 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
     if map_page(cr3, aligned, marco, flags).is_err() { liberar_marco_usuario(marco); return false; }
     drop(_g);
     DEMAND_FAULTS_TOTAL.fetch_add(1, Ordering::Relaxed);
-    if cr3 == read_cr3() { flush_tlb_page(aligned); }
+    flush_tlb_page_en(cr3, aligned);
     true
 }
 
@@ -1065,7 +1093,7 @@ pub fn fallo_espurio(cr3: u64, vaddr: usize, escritura: bool, ejecucion: bool) -
     // suite 95b). Antes el reintento espurio excluía toda captación.
     if ejecucion && pte & nx_bit() != 0 { return false; }
     FALLOS_ESPURIOS.fetch_add(1, Ordering::Relaxed);
-    if cr3 == read_cr3() { flush_tlb_page(aligned); }
+    flush_tlb_page_en(cr3, aligned);
     true
 }
 pub static FALLOS_ESPURIOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
@@ -1109,9 +1137,7 @@ pub fn fallo_ud_espurio(cr3: u64, rip: usize) -> bool {
         if b1 == 0x0B { return false; } // ud2: opcode inválido DE VERDAD
     }
     UD_ESPURIOS.fetch_add(1, Ordering::Relaxed);
-    if cr3 == read_cr3() {
-        flush_tlb_page(rip);
-    }
+    flush_tlb_page_en(cr3, rip);
     true
 }
 
@@ -1214,7 +1240,7 @@ pub fn crecer_pila(cr3: u64, vaddr: usize) -> bool {
     let marco = match asignar_marco_usuario() { Some(p) => p, None => return false };
     unsafe { core::ptr::write_bytes(marco as *mut u8, 0, PAGE_SIZE); }
     if map_page(cr3, aligned, marco, PRESENT | WRITABLE | USER | NO_EXECUTE).is_err() { liberar_marco_usuario(marco); return false; }
-    if cr3 == read_cr3() { flush_tlb_page(aligned); }
+    flush_tlb_page_en(cr3, aligned);
     true
 }
 
@@ -1297,9 +1323,7 @@ pub fn swap_page_out(cr3: u64, vaddr: usize) -> Result<u32, &'static str> {
     }
     let swap_pte = ((slot as u64) << 12) | SWAP_FLAG | USER;
     let _ = map_page(cr3, aligned, 0, swap_pte);
-    if cr3 == read_cr3() {
-        flush_tlb_page(aligned);
-    }
+    flush_tlb_page_en(cr3, aligned);
     Ok(slot)
 }
 
@@ -1319,9 +1343,7 @@ pub fn swap_page_in(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
     sm.free_slot(slot);
     let new_flags = PRESENT | WRITABLE | USER | ACCESSED | DIRTY;
     let _ = map_page(cr3, aligned, new_page, new_flags);
-    if cr3 == read_cr3() {
-        flush_tlb_page(aligned);
-    }
+    flush_tlb_page_en(cr3, aligned);
     Ok(())
 }
 

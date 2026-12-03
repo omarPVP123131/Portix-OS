@@ -432,6 +432,17 @@ pub struct Process {
     pub stime: u64,
     pub cutime: u64,
     pub cstime: u64,
+    /// [2.2.0] CPU (ticks) de los hilos del grupo que ya terminaron. Sólo el
+    /// líder lo usa: antes la CPU de un hilo se perdía al salir y
+    /// `getrusage(RUSAGE_SELF)` / `times()` no la contaban.
+    pub hilos_utime: u64,
+    pub hilos_stime: u64,
+    /// [2.2.0] Marca de agua de páginas residentes del proceso (líder) y la
+    /// mayor de sus hijos recogidos: `ru_maxrss` de RUSAGE_SELF/CHILDREN. Se
+    /// muestrea como Linux, antes de que el RSS baje (munmap grande, execve,
+    /// salida) y al consultarla.
+    pub maxrss_pag: u64,
+    pub cmaxrss_pag: u64,
     pub groups: [u32; 16],
     pub ngroups: usize,
     pub suid: u32,
@@ -621,6 +632,10 @@ pub struct ProcessSnapshot {
     pub vmsize_kb: u64,
     /// [2.1.1] utime+stime en ticks del reloj (tiempo de CPU real).
     pub cpu_ticks: u64,
+    /// [2.2.0] utime/stime de la tarea (ticks) y páginas residentes reales.
+    pub utime: u64,
+    pub stime: u64,
+    pub rss_paginas: u64,
 }
 
 #[repr(C)]

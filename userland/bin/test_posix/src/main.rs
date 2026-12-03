@@ -915,6 +915,189 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
         if pag > 0 { let _ = sc::sys_munmap(pag as usize, 4096); }
     }
+    // 4933. [2.2.0] Contabilidad real de CPU y memoria. (A) Un bucle de calculo de ~300 ms suma
+    // esa CPU en getrusage(RUSAGE_SELF) (antes: tiempo desde el arranque, y la mitad como stime)
+    // y CLOCK_PROCESS_CPUTIME_ID avanza con ella sin retroceder (antes devolvia la rodaja del
+    // planificador, que vuelve a 0 cada 100 ms); (B) dormir 200 ms no suma CPU; (C) wait4 rellena
+    // la rusage del hijo recogido (antes el buffer quedaba sin escribir) y RUSAGE_CHILDREN sube
+    // lo mismo; (D) la CPU de un hilo (clone CLONE_THREAD) que ya termino sigue en RUSAGE_SELF y
+    // no en el RUSAGE_THREAD del principal (antes se perdia al salir el hilo); (E) VmRSS de
+    // /proc/self/status sigue a las paginas tocadas (antes vmsize/4) y ru_maxrss guarda el pico
+    // tras munmap (antes 4096 fijo); who=5 es -EINVAL.
+    {
+        use portix_rt::syscall as sc;
+        use core::sync::atomic::{AtomicI64, AtomicU32};
+        #[repr(C, align(16))]
+        struct PilaHilo([u8; 65536]);
+        static mut PILA_4933: PilaHilo = PilaHilo([0; 65536]);
+        static HILO_CPU_4933: AtomicI64 = AtomicI64::new(-1);
+        static HILO_TID_4933: AtomicU32 = AtomicU32::new(0);
+        fn ahora_ms() -> i64 {
+            let mut t = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
+            let _ = sc::sys_clock_gettime(1, &mut t);
+            t.tv_sec * 1000 + t.tv_nsec / 1_000_000
+        }
+        fn reloj_ms(clk: i32) -> i64 {
+            let mut t = sc::Timespec { tv_sec: -1, tv_nsec: 0 };
+            let _ = sc::sys_clock_gettime(clk, &mut t);
+            t.tv_sec * 1000 + t.tv_nsec / 1_000_000
+        }
+        fn ms_de(r: &sc::RUsage) -> i64 {
+            (r.ru_utime.tv_sec + r.ru_stime.tv_sec) * 1000 + (r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1000
+        }
+        // (cpu en ms, maxrss en KiB) o (-1, -1) si getrusage falla.
+        fn uso(who: i32) -> (i64, i64) {
+            let mut r = sc::RUsage::default();
+            if sc::sys_getrusage(who, &mut r) == 0 { (ms_de(&r), r.ru_maxrss) } else { (-1, -1) }
+        }
+        fn trozo(h: u64) -> u64 {
+            let mut h = h;
+            for i in 0..20000u64 { h = core::hint::black_box(h.rotate_left(7) ^ i); }
+            h
+        }
+        fn vm_rss_kb() -> i64 {
+            let fd = sc::sys_open(b"/proc/self/status\0".as_ptr(), 0) as i32;
+            let mut buf = [0u8; 1024];
+            let n = if fd >= 0 { sc::sys_read(fd, buf.as_mut_ptr(), buf.len()) } else { -1 };
+            if fd >= 0 { let _ = sc::sys_close(fd); }
+            if n <= 0 { return -1; }
+            let txt = &buf[..n as usize];
+            let clave = b"VmRSS:";
+            let pos = match txt.windows(clave.len()).position(|w| w == clave) { Some(p) => p + clave.len(), None => return -1 };
+            let mut v = 0i64;
+            let mut visto = false;
+            for &c in &txt[pos..] {
+                if c.is_ascii_digit() { v = v * 10 + (c - b'0') as i64; visto = true; } else if visto { break; }
+            }
+            if visto { v } else { -1 }
+        }
+        extern "C" fn cuerpo_hilo() -> ! {
+            // El hilo calcula hasta llevar 250 ms de CPU PROPIA (CLOCK_THREAD_CPUTIME_ID) y sale
+            // con exit(2) de Linux (solo el hilo). Sin println: comparte TLS con el principal.
+            let ini = reloj_ms(3);
+            let limite = ahora_ms() + 3000;
+            let mut h = 3u64;
+            let mut hecho = 0i64;
+            loop {
+                h = trozo(h);
+                hecho = reloj_ms(3) - ini;
+                if hecho >= 250 || ahora_ms() > limite { break; }
+            }
+            core::hint::black_box(h);
+            HILO_CPU_4933.store(hecho, Ordering::SeqCst);
+            unsafe { core::arch::asm!("syscall", in("rax") 60u64, in("rdi") 0u64, options(noreturn)); }
+        }
+        // (A) calculo puro: utime+stime crecen como el reloj de pared y el reloj CPUTIME no retrocede.
+        let w0 = ahora_ms();
+        let (u0, _) = uso(0);
+        let c0 = reloj_ms(2);
+        let mut previo = c0;
+        let mut retrocesos = 0;
+        let mut h = 1u64;
+        while ahora_ms() < w0 + 300 {
+            h = trozo(h);
+            let c = reloj_ms(2);
+            if c < previo { retrocesos += 1; }
+            previo = c;
+        }
+        core::hint::black_box(h);
+        let (u1, _) = uso(0);
+        let c1 = reloj_ms(2);
+        let pared = ahora_ms() - w0;
+        let cpu_a = u1 - u0;
+        let reloj_a = c1 - c0;
+        let ok_a = retrocesos == 0 && cpu_a >= pared / 2 && cpu_a <= pared + 30
+            && reloj_a >= pared / 2 && (reloj_a - cpu_a).abs() <= 30;
+        // (B) dormir no es CPU.
+        let (u2, _) = uso(0);
+        let ts = sc::Timespec { tv_sec: 0, tv_nsec: 200_000_000 };
+        let _ = sc::sys_nanosleep(&ts, core::ptr::null_mut());
+        let (u3, _) = uso(0);
+        let cpu_b = u3 - u2;
+        let ok_b = u2 >= 0 && cpu_b <= 20;
+        // (C) hijo que calcula ~250 ms; wait4 (Linux 61) con rusage.
+        let (r0, _) = uso(-1);
+        let hijo = sc::sys_fork();
+        if hijo == 0 {
+            let fin = ahora_ms() + 250;
+            let mut h = 2u64;
+            while ahora_ms() < fin { h = trozo(h); }
+            core::hint::black_box(h);
+            sc::sys_exit(0);
+        }
+        let mut st = 0i32;
+        let mut ru = sc::RUsage::default();
+        let w: i64;
+        unsafe {
+            core::arch::asm!("syscall", inout("rax") 61i64 => w, in("rdi") hijo, in("rsi") &mut st as *mut i32 as u64,
+                in("rdx") 0u64, in("r10") &mut ru as *mut sc::RUsage as u64, lateout("rcx") _, lateout("r11") _, options(nostack));
+        }
+        let (r1, _) = uso(-1);
+        let cpu_hijo = ms_de(&ru);
+        let sube_hijos = r1 - r0;
+        let ok_c = w == hijo && cpu_hijo >= 150 && cpu_hijo <= 400 && (sube_hijos - cpu_hijo).abs() <= 20;
+        // (D) hilo CLONE_THREAD: CLONE_VM|FS|FILES|SIGHAND|THREAD|SYSVSEM|CHILD_CLEARTID.
+        let (s0, _) = uso(0);
+        let (t0, _) = uso(1);
+        HILO_TID_4933.store(1, Ordering::SeqCst);
+        let flags: u64 = 0x100 | 0x200 | 0x400 | 0x800 | 0x10000 | 0x40000 | 0x200000;
+        let cima = unsafe { core::ptr::addr_of_mut!(PILA_4933) as u64 + 65536 };
+        let tid: i64;
+        unsafe {
+            core::arch::asm!(
+                "syscall",
+                "test rax, rax",
+                "jnz 2f",
+                "call {f}",
+                "ud2",
+                "2:",
+                f = sym cuerpo_hilo,
+                inout("rax") 56i64 => tid,
+                in("rdi") flags, in("rsi") cima, in("rdx") 0u64,
+                in("r10") HILO_TID_4933.as_ptr() as u64, in("r8") 0u64,
+                lateout("rcx") _, lateout("r11") _,
+            );
+        }
+        let mut esperas = 0;
+        let diez = sc::Timespec { tv_sec: 0, tv_nsec: 10_000_000 };
+        while tid > 0 && HILO_TID_4933.load(Ordering::SeqCst) != 0 && esperas < 600 {
+            let _ = sc::sys_nanosleep(&diez, core::ptr::null_mut());
+            esperas += 1;
+        }
+        // Margen para que el nucleo retire la ranura del hilo (su CPU pasa al lider).
+        let cincuenta = sc::Timespec { tv_sec: 0, tv_nsec: 50_000_000 };
+        let _ = sc::sys_nanosleep(&cincuenta, core::ptr::null_mut());
+        let (s1, _) = uso(0);
+        let (t1, _) = uso(1);
+        let cpu_hilo = HILO_CPU_4933.load(Ordering::SeqCst);
+        let del_principal = t1 - t0;
+        let de_otros = (s1 - s0) - del_principal;
+        let ok_d = tid > 0 && HILO_TID_4933.load(Ordering::SeqCst) == 0 && cpu_hilo >= 250
+            && de_otros + 30 >= cpu_hilo && de_otros <= cpu_hilo + 60 && del_principal <= 60;
+        // (E) memoria residente: 4 MiB tocados suben VmRSS y el pico sobrevive al munmap.
+        let m0 = vm_rss_kb();
+        let (_, x0) = uso(0);
+        let largo = 4usize << 20;
+        let p = sc::sys_mmap(0, largo, 3, 0x22); // MAP_PRIVATE | MAP_ANONYMOUS
+        if p > 0 {
+            for i in (0..largo).step_by(4096) { unsafe { core::ptr::write_volatile((p as usize + i) as *mut u8, 1); } }
+        }
+        let m1 = vm_rss_kb();
+        let (_, x1) = uso(0);
+        let des = if p > 0 { sc::sys_munmap(p as usize, largo) } else { -1 };
+        let m2 = vm_rss_kb();
+        let (_, x2) = uso(0);
+        let ok_e = p > 0 && des == 0 && m0 > 0 && m1 - m0 >= 4000 && m1 - m2 >= 4000
+            && x0 > 0 && x1 + 16 >= m1 && x2 >= x1 && x1 % 4 == 0;
+        let mut basura = sc::RUsage::default();
+        let invalido = sc::sys_getrusage(5, &mut basura);
+        if ok_a && ok_b && ok_c && ok_d && ok_e && invalido == -22 {
+            println!("[TEST 4933] Contabilidad real de CPU y memoria: {} ms de calculo suman {} ms de CPU (reloj CPUTIME {} ms, sin retrocesos), dormir 200 ms suma {} ms, wait4 da {} ms del hijo y RUSAGE_CHILDREN sube {} ms, el hilo terminado deja {} ms en RUSAGE_SELF ({} ms propios) y tocar 4 MiB sube VmRSS {} kB (maxrss {} kB tras munmap)", pared, cpu_a, reloj_a, cpu_b, cpu_hijo, sube_hijos, de_otros, cpu_hilo, m1 - m0, x2);
+        } else {
+            println!("[TEST 4933] contabilidad fallida: A(pared={} cpu={} reloj={} retrocesos={}) B(dormido={}) C(w={} hijo={} ms_hijo={} sube={}) D(tid={} ctid={} hilo={} otros={} principal={}) E(p={} munmap={} rss={},{},{} maxrss={},{},{}) who5={}",
+                pared, cpu_a, reloj_a, retrocesos, cpu_b, w, hijo, cpu_hijo, sube_hijos, tid, HILO_TID_4933.load(Ordering::SeqCst), cpu_hilo, de_otros, del_principal, p, des, m0, m1, m2, x0, x1, x2, invalido);
+        }
+    }
     // 12. Test Multiple Concurrent Children Fork & Reaping
     println!("[TEST 16] Testing multiple child forks (concurrency)...");
     let mut child_pids = [0i64; 3];
@@ -15406,7 +15589,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let mut ru = portix_rt::syscall::RUsage::default();
         let r = portix_rt::syscall::sys_getrusage(0, &mut ru);
-        if r == 0 && ru.ru_maxrss == 4096 {
+        if r == 0 && ru.ru_maxrss > 0 && ru.ru_maxrss % 4 == 0 {
             println!("[TEST 1067] sys_getrusage RUSAGE_SELF telemetry verified");
         } else {
             println!("[TEST 1067] sys_getrusage self failed: r={} maxrss={}", r, ru.ru_maxrss);

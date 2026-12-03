@@ -502,10 +502,19 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     ProcessState::Dead => 'X',
                 };
                 let vsize = snap.vmsize_kb * 1024;
-                let rss = snap.vmsize_kb / 4;
+                // [2.2.0] Campos en su sitio (14-17 utime/stime/cutime/cstime,
+                // 20 hilos, 23 vsize, 24 rss en páginas) y con datos reales:
+                // antes el 13 llevaba la rodaja `ticks_used` (que se reinicia
+                // cada 100 ms), utime/stime eran 0 y el RSS era vmsize/4.
+                let tgid = process::with_process(pid, |p| if p.es_hilo { p.tgid } else { p.pid }).unwrap_or(pid);
+                let hilos = 1 + process::hilos_del_grupo(tgid, 0);
+                let (ut, st, cut, cst) = match process::uso_grupo(pid) {
+                    Some(u) if tgid == pid => (u.utime, u.stime, u.cutime, u.cstime),
+                    _ => (snap.utime, snap.stime, 0, 0),
+                };
                 format!(
-                    "{} ({}) {} {} 0 0 0 0 0 0 0 0 {} 0 0 20 0 1 0 0 {} {} 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
-                    snap.pid, name, state_ch, snap.ppid, snap.ticks_used, vsize, rss
+                    "{} ({}) {} {} 0 0 0 0 0 0 0 0 0 {} {} {} {} 20 0 {} 0 0 {} {} 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
+                    snap.pid, name, state_ch, snap.ppid, ut, st, cut, cst, hilos, vsize, snap.rss_paginas
                 ).into_bytes()
             } else {
                 Vec::new()
@@ -530,7 +539,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     name, state_ch, state_str, tgid, snap.pid, snap.ppid,
                     snap.uid, snap.uid, snap.uid, snap.uid,
                     snap.gid, snap.gid, snap.gid, snap.gid,
-                    snap.vmsize_kb, snap.vmsize_kb / 4, hilos
+                    snap.vmsize_kb, snap.rss_paginas * 4, hilos
                 ).into_bytes()
             } else {
                 Vec::new()

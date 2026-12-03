@@ -1624,6 +1624,15 @@ pub fn current_pid() -> u64 {
 }
 
 pub fn get_process_snapshot(pid: u64) -> Option<ProcessSnapshot> {
+    // [2.2.0] RSS real: páginas presentes del espacio del proceso (antes se
+    // publicaba vmsize/4). El recorrido va fuera de la tabla de procesos.
+    let mut snap = snapshot_sin_rss(pid)?;
+    let cr3 = with_process(pid, |p| p.cr3).unwrap_or(0);
+    snap.rss_paginas = paginas_residentes(cr3);
+    Some(snap)
+}
+
+fn snapshot_sin_rss(pid: u64) -> Option<ProcessSnapshot> {
     let ptab = PROCESS_TABLE.lock();
     for p in &ptab.processes {
         unsafe {
@@ -1644,6 +1653,9 @@ pub fn get_process_snapshot(pid: u64) -> Option<ProcessSnapshot> {
                     exit_code: proc.exit_code,
                     vmsize_kb: (vmsize.max(64)) as u64,
                     cpu_ticks: proc.utime + proc.stime,
+                    utime: proc.utime,
+                    stime: proc.stime,
+                    rss_paginas: 0,
                 });
             }
         }
@@ -3277,12 +3289,14 @@ pub fn setrlimit(resource: i32, soft: u64, hard: u64) -> Result<(), i32> {
 }
 
 pub fn get_times(tms: &mut Tms) -> Result<u64, i32> {
-    let guard = PROCESS_TABLE.lock();
-    let cur = guard.current_process_ref().ok_or(-3)?;
-    tms.tms_utime = cur.utime as i64;
-    tms.tms_stime = cur.stime as i64;
-    tms.tms_cutime = cur.cutime as i64;
-    tms.tms_cstime = cur.cstime as i64;
+    // [2.2.0] times() es del proceso entero (todos sus hilos), como en Linux.
+    let tg = tgid_actual();
+    if tg == 0 { return Err(-3); }
+    let u = uso_grupo(tg).ok_or(-3)?;
+    tms.tms_utime = u.utime as i64;
+    tms.tms_stime = u.stime as i64;
+    tms.tms_cutime = u.cutime as i64;
+    tms.tms_cstime = u.cstime as i64;
     Ok(crate::time::pit::ticks())
 }
 
@@ -3599,6 +3613,10 @@ pub fn process_create_into_args_auxv(
     proc.stime = 0;
     proc.cutime = 0;
     proc.cstime = 0;
+    proc.hilos_utime = 0;
+    proc.hilos_stime = 0;
+    proc.maxrss_pag = 0;
+    proc.cmaxrss_pag = 0;
     proc.groups = [0u32; 16];
     proc.ngroups = 0;
     proc.suid = 0;
@@ -3965,6 +3983,10 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
     child.stime = 0;
     child.cutime = 0;
     child.cstime = 0;
+    child.hilos_utime = 0;
+    child.hilos_stime = 0;
+    child.maxrss_pag = 0;
+    child.cmaxrss_pag = 0;
     child.groups = parent.groups;
     child.ngroups = parent.ngroups;
     child.suid = parent.suid;
@@ -4347,6 +4369,10 @@ fn salida_tiene_handoff(en_cpu: u8, pila: usize, retiro: bool) -> bool {
 
 pub fn process_exit(pid: u64, code: i32) {
     assert!(crate::arch::bkl::soy_dueno(), "process_exit requires BKL");
+    // [2.2.0] Último muestreo del RSS antes de liberar la memoria (fuera de la
+    // tabla: recorrer las tablas de páginas no debe retener su spinlock).
+    let rss_final = with_process(pid, |p| if p.es_hilo { 0 } else { p.cr3 })
+        .map(paginas_residentes).unwrap_or(0);
     let guard = PROCESS_TABLE.lock();
     let mut huerfanos_parados = [0u64; 8];
     let (es_hilo, cr3, ks_base, us_phys, end_break, mmap_end, slot, image_end_fin) = {
@@ -4414,14 +4440,34 @@ pub fn process_exit(pid: u64, code: i32) {
             let image_end_val = (*ptr).image_end; // [Fase B.4]
 
             let ppid = (*ptr).ppid;
-            let u_ticks = (*ptr).utime + (*ptr).cutime;
-            let s_ticks = (*ptr).stime + (*ptr).cstime;
+            // [2.2.0] El hijo recogido aporta la CPU de TODO su grupo (sus hilos
+            // terminados incluidos) más la de sus propios hijos, como Linux.
+            let u_ticks = (*ptr).utime + (*ptr).hilos_utime + (*ptr).cutime;
+            let s_ticks = (*ptr).stime + (*ptr).hilos_stime + (*ptr).cstime;
+            if !es_hilo_val && rss_final > (*ptr).maxrss_pag { (*ptr).maxrss_pag = rss_final; }
+            let rss_hijo = (*ptr).maxrss_pag.max((*ptr).cmaxrss_pag);
+            // [2.2.0] Un hilo que termina deja su CPU en el líder del grupo: si
+            // no, desaparecía de RUSAGE_SELF, de times() y del reloj del proceso.
+            if es_hilo_val {
+                let tg = (*ptr).tgid;
+                for q in &guard.processes {
+                    let lp = q.as_ptr() as *mut Process;
+                    if (*lp).pid == tg && !(*lp).es_hilo && (*lp).state != ProcessState::Dead {
+                        (*lp).hilos_utime += (*ptr).utime;
+                        (*lp).hilos_stime += (*ptr).stime;
+                        break;
+                    }
+                }
+            }
+            (*ptr).utime = 0; (*ptr).stime = 0;
+            (*ptr).hilos_utime = 0; (*ptr).hilos_stime = 0;
             if ppid != 0 {
                 for p_parent in &guard.processes {
                     let parent_p = p_parent.as_ptr() as *mut Process;
                     if (*parent_p).pid == ppid && (*parent_p).state != ProcessState::Dead {
                         (*parent_p).cutime += u_ticks;
                         (*parent_p).cstime += s_ticks;
+                        if rss_hijo > (*parent_p).cmaxrss_pag { (*parent_p).cmaxrss_pag = rss_hijo; }
                         // Notificación SIGCHLD al progenitor (POSIX)
                         (*parent_p).sig_pending |= 1u64 << 17;
                         signals::note_sigchld();
@@ -4698,6 +4744,84 @@ pub fn tiene_hilos_vivos(tgid: u64) -> bool {
 
 /// [T-005] Número de hilos secundarios vivos del grupo `tgid`, sin contar
 /// `excepto`.
+/// [2.2.0] Páginas de usuario residentes (presentes de verdad) en el espacio
+/// `cr3`. Sólo con el BKL: munmap/execve/exit liberan tablas bajo él, y sin él
+/// el recorrido podría leer una tabla ya devuelta. Sin BKL devuelve 0 (no se
+/// inventa un valor). Se llama sin la tabla de procesos tomada.
+pub fn paginas_residentes(cr3: u64) -> u64 {
+    if cr3 == 0 || !crate::arch::bkl::soy_dueno() { return 0; }
+    let mut n = 0u64;
+    paging::for_each_user_page(cr3, 0, 0x0000_8000_0000_0000, &mut |_, _, flags| {
+        if flags & paging::PRESENT != 0 { n += 1; }
+    });
+    n
+}
+
+/// [2.2.0] Contabilidad de un grupo de hilos (ticks de 10 ms y páginas).
+#[derive(Clone, Copy, Default)]
+pub struct UsoGrupo {
+    /// Líder + hilos vivos + hilos ya terminados.
+    pub utime: u64,
+    pub stime: u64,
+    /// Hijos recogidos (con sus grupos y sus propios hijos).
+    pub cutime: u64,
+    pub cstime: u64,
+    pub maxrss_pag: u64,
+    pub cmaxrss_pag: u64,
+    pub cr3: u64,
+}
+
+/// [2.2.0] Uso del grupo `tgid`; `None` si su líder no existe.
+pub fn uso_grupo(tgid: u64) -> Option<UsoGrupo> {
+    let guard = PROCESS_TABLE.lock();
+    let mut r = UsoGrupo::default();
+    let mut hallado = false;
+    for q in &guard.processes {
+        let qp = q.as_ptr() as *const Process;
+        unsafe {
+            if (*qp).pid == 0 || (*qp).state == ProcessState::Dead { continue; }
+            if (*qp).pid == tgid && !(*qp).es_hilo {
+                hallado = true;
+                r.utime += (*qp).utime + (*qp).hilos_utime;
+                r.stime += (*qp).stime + (*qp).hilos_stime;
+                r.cutime = (*qp).cutime;
+                r.cstime = (*qp).cstime;
+                r.maxrss_pag = (*qp).maxrss_pag;
+                r.cmaxrss_pag = (*qp).cmaxrss_pag;
+                r.cr3 = (*qp).cr3;
+            } else if (*qp).es_hilo && (*qp).tgid == tgid {
+                r.utime += (*qp).utime;
+                r.stime += (*qp).stime;
+            }
+        }
+    }
+    if hallado { Some(r) } else { None }
+}
+
+/// [2.2.0] Grupo de hilos (tgid) de la tarea actual.
+pub fn tgid_actual() -> u64 {
+    let guard = PROCESS_TABLE.lock();
+    guard.current_process_ref().map(|p| if p.es_hilo { p.tgid } else { p.pid }).unwrap_or(0)
+}
+
+/// [2.2.0] Sube la marca de agua de RSS del líder `tgid` con `paginas` (un
+/// muestreo recién hecho) y devuelve la marca resultante.
+pub fn anotar_rss(tgid: u64, paginas: u64) -> u64 {
+    with_process_mut(tgid, |p| {
+        if paginas > p.maxrss_pag { p.maxrss_pag = paginas; }
+        p.maxrss_pag
+    }).unwrap_or(paginas)
+}
+
+/// [2.2.0] Muestreo del RSS del grupo actual sobre el espacio `cr3` antes de
+/// que baje (munmap grande, execve): la marca de agua no pierde el pico.
+pub fn muestrear_rss_actual(cr3: u64) {
+    let tg = tgid_actual();
+    if tg == 0 { return; }
+    let n = paginas_residentes(cr3);
+    let _ = anotar_rss(tg, n);
+}
+
 pub fn hilos_del_grupo(tgid: u64, excepto: u64) -> usize {
     // [E3d] cerrojo real: con `try_lock`, la contención de otra CPU devolvía "0 hilos"
     // y el líder cerraba el proceso con hilos vivos (T-005 pthread_exit en main).
@@ -4848,6 +4972,10 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.stime = 0;
     child.cutime = 0;
     child.cstime = 0;
+    child.hilos_utime = 0;
+    child.hilos_stime = 0;
+    child.maxrss_pag = 0;
+    child.cmaxrss_pag = 0;
     child.groups = parent.groups;
     child.ngroups = parent.ngroups;
     child.suid = parent.suid;
@@ -5195,6 +5323,12 @@ pub fn execve_desde_hilo(token: u64) -> Result<bool, i64> {
             cp.ring3_ret_addr = lp.ring3_ret_addr; cp.ring3_ret_rsp = lp.ring3_ret_rsp;
             lp.ring3_ret_addr = 0; lp.ring3_ret_rsp = 0;
             cp.utime += lp.utime; cp.stime += lp.stime; cp.cutime = lp.cutime; cp.cstime = lp.cstime;
+            // [2.2.0] La CPU del líder viejo ya pasó al nuevo: a cero, o al salir
+            // como hilo se sumaría otra vez a `hilos_utime` del grupo.
+            lp.utime = 0; lp.stime = 0;
+            cp.hilos_utime += lp.hilos_utime; cp.hilos_stime += lp.hilos_stime;
+            lp.hilos_utime = 0; lp.hilos_stime = 0;
+            cp.maxrss_pag = cp.maxrss_pag.max(lp.maxrss_pag); cp.cmaxrss_pag = lp.cmaxrss_pag;
             cp.alarm_ticks = lp.alarm_ticks;
             cp.itimer_real_intervalo = lp.itimer_real_intervalo;
             cp.itimer_virt = lp.itimer_virt;

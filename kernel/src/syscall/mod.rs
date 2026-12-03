@@ -724,8 +724,8 @@ fn linux_syscall_match(
         231 => { // sys_exit_group: termina todos los hilos del proceso
             sys_exit_group(a1 as usize)
         }
-        61 => { // sys_wait4
-            let (res, sw) = sys_waitpid(a1 as i64, a2 as usize, a3 as u32, current_rsp);
+        61 => { // sys_wait4(pid, status, options, rusage)
+            let (res, sw) = sys_wait4(a1 as i64, a2 as usize, a3 as u32, a4 as usize, current_rsp);
             // [FRENTE C-4] Reinicio transparente (semantica ERESTARTSYS de Linux).
             if res == SYSCALL_RESTART { SyscallResult(61, sw) } else { SyscallResult(res as u64, sw) }
         }
@@ -4187,6 +4187,11 @@ fn sys_munmap(addr: usize, len: usize) -> i32 {
         }
     }
 
+    // [2.2.0] Como Linux (`update_hiwater_rss` antes de bajar el RSS): un
+    // desmapeo grande muestrea antes la marca de agua de `ru_maxrss`. Los
+    // pequeños no (recorrer las tablas en cada `free` de malloc costaría más
+    // que lo que pueden mover del pico).
+    if len >= 1024 * 1024 { process::muestrear_rss_actual(proc.cr3); }
     let pages = (len + PAGE_SIZE - 1) / PAGE_SIZE;
     let cr3 = proc.cr3;
     crate::mem::vmas::recortar(cr3, addr, addr + pages * PAGE_SIZE); // [T-014b]
@@ -4842,6 +4847,9 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // se devuelve el espacio de direcciones anterior: marcos del monticulo,
     // de mmap, referencias COW de la imagen y tablas privadas.
     if old_cr3_pendiente != 0 && old_cr3_pendiente != new_cr3 {
+        // [2.2.0] `ru_maxrss` sobrevive a execve (Linux lo guarda en el grupo):
+        // último muestreo de la imagen vieja antes de devolverla.
+        process::muestrear_rss_actual(old_cr3_pendiente);
         if old_us_phys != 0 {
             paging::liberar_marcos_usuario_contiguos(old_us_phys, us_size / crate::mem::paging::PAGE_SIZE);
         }
@@ -5544,6 +5552,19 @@ fn rebobinar_syscall(current_rsp: u64) -> bool {
 }
 
 fn sys_waitpid(target_pid: i64, status_ptr: usize, options: u32, current_rsp: u64) -> (i64, u64) {
+    sys_wait4(target_pid, status_ptr, options, 0, current_rsp)
+}
+
+/// [2.2.0] wait4 con `struct rusage` del hijo recogido (antes se ignoraba el
+/// cuarto argumento y el buffer del llamador quedaba sin escribir).
+fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize, current_rsp: u64) -> (i64, u64) {
+    let escribir_rusage = |wpid: u64| {
+        if rusage_ptr != 0 && verify_user_buffer(rusage_ptr, core::mem::size_of::<RUsage>()) {
+            let ru = rusage_de_hijo(wpid);
+            let b = unsafe { core::slice::from_raw_parts(&ru as *const RUsage as *const u8, core::mem::size_of::<RUsage>()) };
+            let _ = paging::copy_to_user(rusage_ptr, b);
+        }
+    };
     let (cur_pid, cur_pgid) = match process::current_process() {
         Some(p) => (p.pid, p.pgid),
         None => return (-3, 0),
@@ -5561,6 +5582,7 @@ fn sys_waitpid(target_pid: i64, status_ptr: usize, options: u32, current_rsp: u6
             let code_bytes = status.to_le_bytes();
             let _ = paging::copy_to_user(status_ptr, &code_bytes);
         }
+        escribir_rusage(wpid);
         if !es_parada {
             process::process_exit(wpid, status);
         }
@@ -5602,6 +5624,7 @@ fn sys_waitpid(target_pid: i64, status_ptr: usize, options: u32, current_rsp: u6
                 let code_bytes = status.to_le_bytes();
                 let _ = paging::copy_to_user(status_ptr, &code_bytes);
             }
+            escribir_rusage(wpid);
             if !es_parada {
                 process::process_exit(wpid, status);
             }
@@ -7134,7 +7157,14 @@ fn sys_clock_gettime(clk_id: i32, tp_ptr: usize) -> i32 {
             }
         }
         CLOCK_PROCESS_CPUTIME_ID | CLOCK_THREAD_CPUTIME_ID => {
-            let used = process::current_process().map(|p| p.ticks_used).unwrap_or(0);
+            // [2.2.0] CPU consumida de verdad (utime+stime): la del proceso
+            // entero o la del hilo. Antes devolvía `ticks_used`, la rodaja del
+            // planificador, que vuelve a 0 cada 100 ms: el reloj iba hacia atrás.
+            let used = if clk_id == CLOCK_THREAD_CPUTIME_ID {
+                process::current_process().map(|p| p.utime + p.stime).unwrap_or(0)
+            } else {
+                process::uso_grupo(process::tgid_actual()).map(|u| u.utime + u.stime).unwrap_or(0)
+            };
             Timespec {
                 tv_sec: (used / 100) as i64,
                 tv_nsec: ((used % 100) * 10_000_000) as i64,
@@ -10448,6 +10478,20 @@ fn sys_utimensat(dirfd: i32, path_ptr: usize, times_ptr: usize, flags: i32) -> i
     match con_dirfd(dirfd, || sys_access(path_ptr, 0)) { Ok(0) => 0, Ok(e) => e, Err(e) => e }
 }
 
+/// [2.2.0] `struct rusage` del hijo `pid` que `wait4` recoge (RUSAGE_BOTH de
+/// Linux: su grupo entero más los hijos que él recogió). Se llama ANTES del
+/// reap, mientras su memoria y su contabilidad siguen ahí.
+fn rusage_de_hijo(pid: u64) -> RUsage {
+    let mut r = RUsage::default();
+    if let Some(u) = process::uso_grupo(pid) {
+        let rss = process::paginas_residentes(u.cr3).max(u.maxrss_pag).max(u.cmaxrss_pag);
+        r.ru_utime = ticks_a_timeval(u.utime + u.cutime);
+        r.ru_stime = ticks_a_timeval(u.stime + u.cstime);
+        r.ru_maxrss = (rss * 4) as i64;
+    }
+    r
+}
+
 fn sys_getrusage(who: i32, usage_ptr: usize) -> i64 {
     if who != RUSAGE_SELF && who != RUSAGE_CHILDREN && who != RUSAGE_THREAD {
         return -22; // -EINVAL
@@ -10455,13 +10499,26 @@ fn sys_getrusage(who: i32, usage_ptr: usize) -> i64 {
     if !verify_user_buffer(usage_ptr, core::mem::size_of::<RUsage>()) {
         return -14; // -EFAULT
     }
+    // [2.2.0] Contabilidad real (antes: utime = tiempo desde el arranque,
+    // stime = la mitad y maxrss = 4096 fijo, igual para SELF, THREAD y
+    // CHILDREN). Ticks de 10 ms del planificador; maxrss en KiB.
+    let (tid_utime, tid_stime) = match process::current_process() {
+        Some(p) => (p.utime, p.stime),
+        None => return -3,
+    };
+    let tg = process::tgid_actual();
+    let uso = match process::uso_grupo(tg) { Some(u) => u, None => return -3 };
     let mut usage = RUsage::default();
-    let ticks = crate::time::pit::ticks();
-    usage.ru_utime.tv_sec = (ticks / 100) as i64;
-    usage.ru_utime.tv_usec = ((ticks % 100) * 10000) as i64;
-    usage.ru_stime.tv_sec = (ticks / 200) as i64;
-    usage.ru_stime.tv_usec = ((ticks % 200) * 5000) as i64;
-    usage.ru_maxrss = 4096;
+    let (ut, st, rss) = match who {
+        RUSAGE_CHILDREN => (uso.cutime, uso.cstime, uso.cmaxrss_pag),
+        _ => {
+            let pico = process::anotar_rss(tg, process::paginas_residentes(uso.cr3));
+            if who == RUSAGE_THREAD { (tid_utime, tid_stime, pico) } else { (uso.utime, uso.stime, pico) }
+        }
+    };
+    usage.ru_utime = ticks_a_timeval(ut);
+    usage.ru_stime = ticks_a_timeval(st);
+    usage.ru_maxrss = (rss * 4) as i64;
 
     let usage_bytes = unsafe {
         core::slice::from_raw_parts(&usage as *const RUsage as *const u8, core::mem::size_of::<RUsage>())

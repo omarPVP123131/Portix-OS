@@ -363,13 +363,20 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
   (run 47042521114), con la terminal del WM también en verde.
   Contadores nuevos en `/proc/smp`: `rodaja: fin sin_cerrojo sin_otro
   agotada_en_nucleo cedida_al_volver`.
-- [ ] **`getrusage` inventado.** Devuelve `utime = uptime`, `stime = uptime/2`
-  y `maxrss = 4096` sea cual sea el proceso. Debe sumar `utime`/`stime` del
-  grupo de hilos (RUSAGE_SELF), del hilo (RUSAGE_THREAD) y de los hijos
-  esperados (RUSAGE_CHILDREN, `cutime`/`cstime`).
-- [ ] **`CLOCK_PROCESS_CPUTIME_ID`/`CLOCK_THREAD_CPUTIME_ID` falsos.** Devuelven
-  `ticks_used`, que es el contador de la rodaja (vuelve a 0 cada 100 ms): el
-  reloj de CPU retrocede. Debe ser `utime + stime` (del grupo o del hilo).
+- [x] **`getrusage` inventado (arreglado, TEST 4933).** Daba `utime = uptime`,
+  `stime = uptime/2` y `maxrss = 4096` para cualquier proceso. Ahora:
+  RUSAGE_SELF suma el grupo de hilos, incluidos los que ya terminaron (su CPU
+  se perdía al salir); RUSAGE_THREAD da el hilo; RUSAGE_CHILDREN da
+  `cutime`/`cstime`. `wait4` rellena la rusage del hijo. `ru_maxrss` es la
+  marca de agua de las páginas residentes reales, y VmRSS y el RSS de
+  `/proc/<pid>/stat` son reales (antes `vmsize/4`).
+- [x] **`CLOCK_PROCESS_CPUTIME_ID`/`CLOCK_THREAD_CPUTIME_ID` falsos (arreglado,
+  TEST 4933).** Devolvían `ticks_used`, la rodaja, que vuelve a 0 cada 100 ms.
+  Ahora dan `utime + stime` del grupo o del hilo y no retroceden.
+- [ ] **`ru_nvcsw`/`ru_nivcsw` y `ru_minflt`/`ru_majflt` a 0.** No se cuentan
+  los cambios de contexto ni los fallos de página por proceso. Además,
+  `ru_maxrss` se muestrea en `munmap` sólo si se desmapea 1 MiB o más: con
+  muchos desmapeos pequeños se puede perder parte del pico.
 - [ ] Avisos de compilación (`unused variable: slot`, `pipe_id`).
 
 ## 3. Rendimiento y medición

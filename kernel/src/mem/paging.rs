@@ -1009,6 +1009,7 @@ fn reproteger_perezosa(pt_p: usize, idx: usize, prot: i32) {
 /// el acceso (`escritura` exige PROT_WRITE; lectura/ejecución exigen prot != 0).
 /// Devuelve false si no es perezosa, si el acceso no está permitido o sin memoria.
 pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
+    crate::arch::percpu::actual().fallo_de_fichero.store(false, Ordering::Relaxed);
     let aligned = page_align_down(vaddr);
     let pte = match pte_cruda(cr3, aligned) { Some(p) => p, None => return false };
     // [T-035] Página protegida CON marco: el fallo es legítimo si la protección
@@ -1036,7 +1037,8 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
     // se rellena con su trozo de fichero antes de aparecer en el espacio.
     {
         let buf = unsafe { core::slice::from_raw_parts_mut(marco as *mut u8, PAGE_SIZE) };
-        let _ = crate::mem::vmas::rellenar_desde_fichero(cr3, aligned, buf);
+        let de_fichero = crate::mem::vmas::rellenar_desde_fichero(cr3, aligned, buf);
+        crate::arch::percpu::actual().fallo_de_fichero.store(de_fichero, Ordering::Relaxed);
     }
     // [T-027] La decisión se REHACE con la entrada vigente: entre la lectura de
     // arriba (donde se vio perezosa) y este instante, otra CPU pudo aplicar un

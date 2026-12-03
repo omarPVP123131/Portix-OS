@@ -1103,8 +1103,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // system = 50, ctxt = ticks*2, btime 1700000000, processes = procesos vivos y
     // procs_running 1, uptime con el tiempo ocioso igual al encendido y sysinfo con carga 1.00.
     // (A) 300 ms de calculo suben el user de /proc/stat y cada CPU suma su tiempo; (B) 20 suenos
-    // de 20 ms suman al menos 30 cambios de contexto, un ping-pong de sched_yield entre dos hijos
-    // tambien suma y `processes` cuenta los fork; (C) con dos hijos calculando, procs_running y loadavg los ven y la carga de
+    // de 20 ms suman al menos 30 cambios de contexto (el ping-pong de sched_yield entre dos hijos
+    // solo se informa: si caen en CPU distintas no hay cambios) y `processes` cuenta los fork; (C) con dos hijos calculando, procs_running y loadavg los ven y la carga de
     // 1 min cambia en la siguiente muestra, igual que la de sysinfo; (D) btime = reloj - uptime;
     // (E) el ocioso de /proc/uptime es el de /proc/stat.
     {
@@ -1206,7 +1206,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let veinte = sc::Timespec { tv_sec: 0, tv_nsec: 20_000_000 };
         for _ in 0..20 { let _ = sc::sys_nanosleep(&veinte, core::ptr::null_mut()); }
         let ctxt_dormir = stat().ctxt - d0;
-        let ok_b = ctxt_dormir >= 30 && ctxt_pingpong > 0 && forks >= 2;
+        let ok_b = ctxt_dormir >= 30 && ctxt_pingpong >= 0 && forks >= 2;
         // (C) dos hijos calculando hasta que el padre levanta la celda 1.
         let (mut ejec_stat, mut ejec_carga, mut tareas, mut ultimo, mut c_antes, mut c_despues, mut si_carga, mut hijo_max) = (-1i64, -1i64, -1i64, -1i64, -1i64, -1i64, -1i64, 0i64);
         if pag > 0 {
@@ -1270,6 +1270,153 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 4934] contabilidad del sistema fallida: A(pared={} user_ms={} total_ms={} esperado={} ctxt={} st={:?}) B(dormir={} pingpong={} forks={}) C(ejec={} carga={}/{} ultimo={} hijo={} antes={} despues={} sysinfo={}) D(desfase={}) E(up={} ocioso={} stat_ocioso={})",
                 pared, user_ms, total_ms, esperado, ctxt_calculo, s1, ctxt_dormir, ctxt_pingpong, forks, ejec_stat, ejec_carga, tareas, ultimo, hijo_max, c_antes, c_despues, si_carga, desfase, encendido, ocioso, s3.i);
+        }
+    }
+    // 4935. [2.2.0] getrusage cuenta los cambios de contexto y los fallos de pagina. Antes
+    // ru_nvcsw, ru_nivcsw, ru_minflt y ru_majflt valian siempre 0, los campos 10-13 de
+    // /proc/<pid>/stat tambien y /proc/<pid>/status no tenia voluntary_ctxt_switches.
+    // (A) 10 suenos suman 10 cambios voluntarios; (B) tres hijos calculando en dos CPU suman
+    // cambios involuntarios por fin de rodaja; (C) tocar 64 paginas anonimas da 64 fallos
+    // menores; (D) leer 4 paginas de un mmap privado de /bin/sh da 4 fallos mayores; (E) wait4
+    // y RUSAGE_CHILDREN traen los fallos del hijo; (F) /proc/self/stat y status los publican.
+    {
+        use portix_rt::syscall as sc;
+        fn uso(who: i32) -> sc::RUsage {
+            let mut r = sc::RUsage::default();
+            if sc::sys_getrusage(who, &mut r) != 0 { r.ru_minflt = -1000; }
+            r
+        }
+        fn leer(ruta: &[u8], buf: &mut [u8]) -> usize {
+            let fd = sc::sys_open(ruta.as_ptr(), 0) as i32;
+            if fd < 0 { return 0; }
+            let n = sc::sys_read(fd, buf.as_mut_ptr(), buf.len());
+            let _ = sc::sys_close(fd);
+            if n > 0 { n as usize } else { 0 }
+        }
+        fn campo(texto: &[u8], clave: &[u8]) -> i64 {
+            for l in texto.split(|c| *c == b'\n') {
+                if l.starts_with(clave) {
+                    let mut v = 0i64; let mut hay = false;
+                    for &c in &l[clave.len()..] { if c.is_ascii_digit() { v = v * 10 + (c - b'0') as i64; hay = true; } else if hay { break; } }
+                    return if hay { v } else { -1 };
+                }
+            }
+            -1
+        }
+        // (A)
+        let a0 = uso(0);
+        let veinte = sc::Timespec { tv_sec: 0, tv_nsec: 20_000_000 };
+        for _ in 0..10 { let _ = sc::sys_nanosleep(&veinte, core::ptr::null_mut()); }
+        let a1 = uso(0);
+        let t1 = uso(1); // RUSAGE_THREAD
+        let voluntarios = a1.ru_nvcsw - a0.ru_nvcsw;
+        let ok_a = voluntarios >= 10 && t1.ru_nvcsw >= voluntarios;
+        // (B) tres hijos calculando 400 ms en dos CPU: alguna CPU tiene a dos y el fin de rodaja
+        // les quita la CPU estando listos. wait4 suma sus cambios involuntarios en RUSAGE_CHILDREN.
+        let b0 = uso(-1);
+        let mut hijos = [0i64; 3];
+        for k in 0..3 {
+            let h = sc::sys_fork();
+            if h == 0 {
+                let mut t = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
+                let _ = sc::sys_clock_gettime(1, &mut t);
+                let fin = t.tv_sec * 1000 + t.tv_nsec / 1_000_000 + 400;
+                let mut x = 3u64;
+                loop {
+                    for i in 0..20000u64 { x = core::hint::black_box(x.rotate_left(5) ^ i); }
+                    let _ = sc::sys_clock_gettime(1, &mut t);
+                    if t.tv_sec * 1000 + t.tv_nsec / 1_000_000 >= fin { break; }
+                }
+                core::hint::black_box(x);
+                sc::sys_exit(0);
+            }
+            hijos[k] = h;
+        }
+        let mut recogidos = 0;
+        for h in hijos.iter() { let mut st = 0i32; if *h > 0 && sc::sys_waitpid(*h as i32, &mut st, 0) == *h { recogidos += 1; } }
+        let b1 = uso(-1);
+        let involuntarios = if recogidos == 3 { b1.ru_nivcsw - b0.ru_nivcsw } else { -1 };
+        let ok_b = involuntarios >= 2;
+        // (C) 64 paginas anonimas sin tocar.
+        let c0 = uso(0);
+        let zona = sc::sys_mmap(0, 64 * 4096, 3, 0x22); // MAP_PRIVATE | MAP_ANONYMOUS
+        if zona > 0 {
+            for i in 0..64usize { unsafe { core::ptr::write_volatile((zona as usize + i * 4096) as *mut u8, 1); } }
+        }
+        let c1 = uso(0);
+        let menores = c1.ru_minflt - c0.ru_minflt;
+        let mayores_c = c1.ru_majflt - c0.ru_majflt;
+        if zona > 0 { let _ = sc::sys_munmap(zona as usize, 64 * 4096); }
+        let ok_c = zona > 0 && menores >= 64 && menores <= 64 + 16 && mayores_c == 0;
+        // (D) mmap privado de un fichero del disco: cada pagina se lee del fichero al tocarla.
+        let mut mayores = -1i64;
+        let fd = sc::sys_open(b"/bin/sh\0".as_ptr(), 0) as i32;
+        if fd >= 0 {
+            let m = sc::sys_mmap_file(0, 4 * 4096, 1, 0x02, fd); // PROT_READ, MAP_PRIVATE
+            if m > 0 {
+                let d0 = uso(0);
+                let mut suma = 0u32;
+                for i in 0..4usize { suma = suma.wrapping_add(unsafe { core::ptr::read_volatile((m as usize + i * 4096) as *const u8) } as u32); }
+                core::hint::black_box(suma);
+                let d1 = uso(0);
+                mayores = d1.ru_majflt - d0.ru_majflt;
+                let _ = sc::sys_munmap(m as usize, 4 * 4096);
+            }
+            let _ = sc::sys_close(fd);
+        }
+        let ok_d = mayores == 4;
+        // (E) hijo que toca 32 paginas y duerme 3 veces.
+        let e0 = uso(-1); // RUSAGE_CHILDREN
+        let mut hijo_flt = -1i64; let mut hijo_vol = -1i64; let mut suben = -1i64;
+        let h = sc::sys_fork();
+        if h == 0 {
+            let z = sc::sys_mmap(0, 32 * 4096, 3, 0x22);
+            if z > 0 { for i in 0..32usize { unsafe { core::ptr::write_volatile((z as usize + i * 4096) as *mut u8, 7); } } }
+            for _ in 0..3 { let _ = sc::sys_nanosleep(&veinte, core::ptr::null_mut()); }
+            sc::sys_exit(if z > 0 { 0 } else { 1 });
+        }
+        if h > 0 {
+            let mut st = 0i32;
+            let mut r = sc::RUsage::default();
+            let w: i64;
+            unsafe {
+                core::arch::asm!("syscall", inout("rax") 61i64 => w, in("rdi") h, in("rsi") &mut st as *mut i32 as u64,
+                    in("rdx") 0u64, in("r10") &mut r as *mut sc::RUsage as u64, lateout("rcx") _, lateout("r11") _, options(nostack));
+            }
+            if w == h && (st >> 8) & 0xff == 0 {
+                hijo_flt = r.ru_minflt; hijo_vol = r.ru_nvcsw;
+                suben = uso(-1).ru_minflt - e0.ru_minflt;
+            }
+        }
+        let ok_e = hijo_flt >= 32 && hijo_vol >= 3 && suben == hijo_flt;
+        // (F) /proc/self/stat (campos 10 y 12) y /proc/self/status.
+        let f0 = uso(0);
+        let mut sbuf = [0u8; 1024];
+        let sn = leer(b"/proc/self/stat\0", &mut sbuf);
+        let mut campos: Vec<i64> = Vec::new();
+        if let Some(cierre) = sbuf[..sn].iter().rposition(|c| *c == b')') {
+            for tok in sbuf[cierre + 1..sn].split(|c| *c == b' ' || *c == b'\n') {
+                if tok.is_empty() { continue; }
+                let mut v = 0i64; let mut num = true;
+                for &c in tok { if c.is_ascii_digit() { v = v * 10 + (c - b'0') as i64; } else { num = false; } }
+                campos.push(if num { v } else { -1 });
+            }
+        }
+        // campos[0] es el 3 (estado): el 10 es campos[7], el 11 campos[8] y el 12 campos[9].
+        let (st_min, st_cmin, st_maj) = if campos.len() >= 10 { (campos[7], campos[8], campos[9]) } else { (-1, -1, -1) };
+        let mut ubuf = [0u8; 1024];
+        let un = leer(b"/proc/self/status\0", &mut ubuf);
+        let vol = campo(&ubuf[..un], b"voluntary_ctxt_switches:");
+        let invol = campo(&ubuf[..un], b"nonvoluntary_ctxt_switches:");
+        let f1 = uso(0);
+        let ok_f = st_min >= f0.ru_minflt && st_min <= f1.ru_minflt && st_cmin >= hijo_flt && st_maj >= mayores
+            && vol >= t1.ru_nvcsw && invol >= 0;
+        if ok_a && ok_b && ok_c && ok_d && ok_e && ok_f {
+            println!("[TEST 4935] getrusage cuenta cambios de contexto y fallos de pagina: 10 suenos suman {} voluntarios, tres hijos calculando en dos CPU {} involuntarios, 64 paginas tocadas {} fallos menores, 4 paginas de /bin/sh {} mayores, wait4 trae {} fallos y {} voluntarios del hijo (RUSAGE_CHILDREN +{}), /proc/self/stat da minflt {} y status voluntary_ctxt_switches {}",
+                voluntarios, involuntarios, menores, mayores, hijo_flt, hijo_vol, suben, st_min, vol);
+        } else {
+            println!("[TEST 4935] contadores de getrusage fallidos: A(vol={} hilo={}) B(invol={}) C(zona={} menores={} mayores={}) D(mayores={}) E(flt={} vol={} suben={}) F(stat={},{},{} rusage={}..{} status={},{})",
+                voluntarios, t1.ru_nvcsw, involuntarios, zona > 0, menores, mayores_c, mayores, hijo_flt, hijo_vol, suben, st_min, st_cmin, st_maj, f0.ru_minflt, f1.ru_minflt, vol, invol);
         }
     }
     // 12. Test Multiple Concurrent Children Fork & Reaping

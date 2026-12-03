@@ -1008,6 +1008,12 @@ fn pf_traza_permitida(contador: &core::sync::atomic::AtomicU64, etiqueta: &str) 
     n < LIMITE
 }
 
+/// [2.2.0] Página perezosa materializada: fallo mayor si se leyó de un fichero.
+fn contar_fallo_de_fichero() {
+    let mayor = crate::arch::percpu::actual().fallo_de_fichero.load(core::sync::atomic::Ordering::Relaxed);
+    crate::process::contar_fallo(mayor);
+}
+
 #[no_mangle]
 extern "C" fn isr_page_fault(ec: u64) -> u64 {
     let cr2: u64;
@@ -1034,6 +1040,7 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
     // contenido; si no lo permite, devuelve false y acaba en señal.
     if ec & 1 == 0 && ec & 4 != 0 {
         if crate::mem::paging::materializar_perezosa(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0) {
+            contar_fallo_de_fichero(); // [2.2.0] ru_minflt / ru_majflt
             return 0;
         }
     }
@@ -1044,12 +1051,14 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
     // mmap anónimo recién pedido). Sólo direcciones de usuario y con proceso actual.
     if ec & 1 == 0 && ec & 4 == 0 && (cr2 as usize) < 0x0000_8000_0000_0000 && crate::process::current_process().is_some() {
         if crate::mem::paging::materializar_perezosa(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0) {
+            contar_fallo_de_fichero(); // [2.2.0] ru_minflt / ru_majflt
             return 0;
         }
     }
     // [T-025 E3d] Fallo espurio (otra CPU ya resolvió la página mientras esta
     // esperaba el cerrojo grande): purgar TLB y reintentar, no es un error.
     if ec & 4 != 0 && crate::mem::paging::fallo_espurio(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0, ec & 16 != 0) {
+        crate::process::contar_fallo(false);
         return 0;
     }
 
@@ -1083,6 +1092,7 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
                 linea_pf("[COW]");
                 crate::drivers::serial::write_str(" Page Fault resuelto exitosamente via Copy-On-Write\n");
             }
+            crate::process::contar_fallo(false);
             return 0;
         }
     }
@@ -1101,6 +1111,7 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
                 linea_pf("[PILA]");
                 crate::drivers::serial::write_str(" pagina de pila extendida mapeada\n");
             }
+            crate::process::contar_fallo(false);
             return 0;
         }
     }
@@ -1110,6 +1121,7 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
                 linea_pf("[SWAP]");
                 crate::drivers::serial::write_str(" Page Fault resuelto exitosamente via Swap-In\n");
             }
+            crate::process::contar_fallo(true);
             return 0;
         }
     }

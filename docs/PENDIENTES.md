@@ -374,10 +374,14 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
   TEST 4933).** Devolvían `ticks_used`, la rodaja, que vuelve a 0 cada 100 ms.
   Ahora dan `utime + stime` del grupo o del hilo y no retroceden. Certificado
   3112/3112/0 (run 47051752209).
-- [ ] **`ru_nvcsw`/`ru_nivcsw` y `ru_minflt`/`ru_majflt` a 0.** No se cuentan
-  los cambios de contexto ni los fallos de página por proceso. Además,
-  `ru_maxrss` se muestrea en `munmap` sólo si se desmapea 1 MiB o más: con
-  muchos desmapeos pequeños se puede perder parte del pico.
+- [x] **`ru_nvcsw`/`ru_nivcsw` y `ru_minflt`/`ru_majflt` a 0 (arreglado, TEST
+  4935).** Ahora se cuentan por tarea, pasan al líder cuando un hilo termina y
+  al padre al recogerlo; también en los campos 10-13 de `/proc/<pid>/stat` y
+  en `voluntary_ctxt_switches` de `/proc/<pid>/status`.
+- [ ] `ru_maxrss` se muestrea en `munmap` sólo si se desmapea 1 MiB o más: con
+  muchos desmapeos pequeños se puede perder parte del pico. Un fallo «mayor» es
+  el que lee la página de un fichero o del swap, aunque el bloque estuviera en
+  la caché del disco (Linux lo contaría como menor).
 - [ ] Avisos de compilación (`unused variable: slot`, `pipe_id`).
 
 ## 3. Rendimiento y medición

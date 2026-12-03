@@ -775,6 +775,9 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         // de esta función y el `mov rsp` del stub): otra CPU ya puede tomarlo.
         diferir_liberacion(cur);
         avisar_si_doble((*next).pid, "schedule_tick");
+        // [2.2.0] Expropiado en un punto de espera del núcleo: estaba esperando,
+        // así que el cambio es voluntario (`ru_nvcsw`) aunque siga `Running`.
+        if kernel_preempt { crate::arch::percpu::actual().salida_en_espera.store(true, core::sync::atomic::Ordering::SeqCst); }
 
         (*next).state = ProcessState::Running;
         (*next).en_cpu = crate::arch::percpu::indice_actual() as u8;

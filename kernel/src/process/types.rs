@@ -443,6 +443,13 @@ pub struct Process {
     /// salida) y al consultarla.
     pub maxrss_pag: u64,
     pub cmaxrss_pag: u64,
+    /// [2.2.0] Cambios de contexto y fallos de página de esta tarea
+    /// (`ru_nvcsw`/`ru_nivcsw`/`ru_minflt`/`ru_majflt`); los de los hilos que ya
+    /// terminaron (sólo el líder) y los de los hijos recogidos. Antes getrusage
+    /// los daba a 0.
+    pub ev: Eventos,
+    pub hilos_ev: Eventos,
+    pub cev: Eventos,
     pub groups: [u32; 16],
     pub ngroups: usize,
     pub suid: u32,
@@ -619,6 +626,27 @@ impl Process {
     }
 }
 
+/// [2.2.0] Eventos que cuenta `getrusage` además del tiempo de CPU.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Eventos {
+    /// Cambios de contexto voluntarios: la tarea dejó la CPU para esperar.
+    pub nvcsw: u64,
+    /// Involuntarios: se la quitaron estando lista (fin de rodaja, `sched_yield`).
+    pub nivcsw: u64,
+    /// Fallos de página resueltos sin leer de fichero ni de swap.
+    pub minflt: u64,
+    /// Fallos que tuvieron que leer la página de un fichero o del swap.
+    pub majflt: u64,
+}
+impl Eventos {
+    pub fn sumar(&mut self, o: &Eventos) {
+        self.nvcsw += o.nvcsw; self.nivcsw += o.nivcsw;
+        self.minflt += o.minflt; self.majflt += o.majflt;
+    }
+    pub fn mas(mut self, o: &Eventos) -> Eventos { self.sumar(o); self }
+}
+
 pub struct ProcessSnapshot {
     pub pid: u64,
     pub ppid: u64,
@@ -636,6 +664,8 @@ pub struct ProcessSnapshot {
     pub utime: u64,
     pub stime: u64,
     pub rss_paginas: u64,
+    /// [2.2.0] Eventos de la tarea (cambios de contexto para `status`).
+    pub ev: Eventos,
 }
 
 #[repr(C)]

@@ -1888,6 +1888,7 @@ fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
         if espero {
             process::carga::cambio_de_contexto();
             process::carga::cambio_de_contexto();
+            process::contar_salida_de_cpu(true); // y uno voluntario del que duerme
         }
         // [B / T-015] ¿Salió antes de tiempo? Se mira el reloj, no la intención.
         let fin = crate::time::pit::ticks();
@@ -10498,8 +10499,17 @@ fn rusage_de_hijo(pid: u64) -> RUsage {
         r.ru_utime = ticks_a_timeval(u.utime + u.cutime);
         r.ru_stime = ticks_a_timeval(u.stime + u.cstime);
         r.ru_maxrss = (rss * 4) as i64;
+        poner_eventos(&mut r, &u.ev.mas(&u.cev));
     }
     r
+}
+
+/// [2.2.0] Cambios de contexto y fallos de página en la `struct rusage`.
+fn poner_eventos(r: &mut RUsage, e: &process::Eventos) {
+    r.ru_nvcsw = e.nvcsw as i64;
+    r.ru_nivcsw = e.nivcsw as i64;
+    r.ru_minflt = e.minflt as i64;
+    r.ru_majflt = e.majflt as i64;
 }
 
 fn sys_getrusage(who: i32, usage_ptr: usize) -> i64 {
@@ -10512,8 +10522,8 @@ fn sys_getrusage(who: i32, usage_ptr: usize) -> i64 {
     // [2.2.0] Contabilidad real (antes: utime = tiempo desde el arranque,
     // stime = la mitad y maxrss = 4096 fijo, igual para SELF, THREAD y
     // CHILDREN). Ticks de 10 ms del planificador; maxrss en KiB.
-    let (tid_utime, tid_stime) = match process::current_process() {
-        Some(p) => (p.utime, p.stime),
+    let (tid_utime, tid_stime, tid_ev) = match process::current_process() {
+        Some(p) => (p.utime, p.stime, p.ev),
         None => return -3,
     };
     let tg = process::tgid_actual();
@@ -10529,6 +10539,11 @@ fn sys_getrusage(who: i32, usage_ptr: usize) -> i64 {
     usage.ru_utime = ticks_a_timeval(ut);
     usage.ru_stime = ticks_a_timeval(st);
     usage.ru_maxrss = (rss * 4) as i64;
+    poner_eventos(&mut usage, match who {
+        RUSAGE_CHILDREN => &uso.cev,
+        RUSAGE_THREAD => &tid_ev,
+        _ => &uso.ev,
+    });
 
     let usage_bytes = unsafe {
         core::slice::from_raw_parts(&usage as *const RUsage as *const u8, core::mem::size_of::<RUsage>())

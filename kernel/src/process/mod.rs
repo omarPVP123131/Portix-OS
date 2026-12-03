@@ -219,6 +219,29 @@ pub fn ejecutables_y_tareas() -> (u64, u64) {
 
 /// [2.2.0] Último PID asignado. Los PID no se reutilizan, así que es también
 /// el número de tareas creadas desde el arranque (`processes` de `/proc/stat`).
+/// [2.2.0] Esta CPU deja el contexto del proceso en curso: cuenta un cambio
+/// voluntario (esperaba: `Blocked`, `Zombie`, `Stopped`, o venía de un punto
+/// de espera del núcleo) o involuntario (seguía listo: fin de rodaja,
+/// `sched_yield`). Sin cerrojos: se llama desde el tick.
+pub fn contar_salida_de_cpu(en_espera: bool) {
+    unsafe {
+        let cur = scheduler::current_estricto();
+        if cur.is_null() { return; }
+        let listo = matches!((*cur).state, ProcessState::Running | ProcessState::Ready);
+        if en_espera || !listo { (*cur).ev.nvcsw += 1; } else { (*cur).ev.nivcsw += 1; }
+    }
+}
+
+/// [2.2.0] Fallo de página resuelto para el proceso en curso; `mayor` si hubo
+/// que leer la página de un fichero o del swap. Sin cerrojos.
+pub fn contar_fallo(mayor: bool) {
+    unsafe {
+        let cur = scheduler::current_estricto();
+        if cur.is_null() { return; }
+        if mayor { (*cur).ev.majflt += 1; } else { (*cur).ev.minflt += 1; }
+    }
+}
+
 pub fn ultimo_pid() -> u64 {
     PROCESS_TABLE.lock().next_pid.saturating_sub(1)
 }
@@ -1687,6 +1710,7 @@ fn snapshot_sin_rss(pid: u64) -> Option<ProcessSnapshot> {
                     utime: proc.utime,
                     stime: proc.stime,
                     rss_paginas: 0,
+                    ev: proc.ev,
                 });
             }
         }
@@ -3648,6 +3672,9 @@ pub fn process_create_into_args_auxv(
     proc.hilos_stime = 0;
     proc.maxrss_pag = 0;
     proc.cmaxrss_pag = 0;
+    proc.ev = Default::default();
+    proc.hilos_ev = Default::default();
+    proc.cev = Default::default();
     proc.groups = [0u32; 16];
     proc.ngroups = 0;
     proc.suid = 0;
@@ -4018,6 +4045,9 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
     child.hilos_stime = 0;
     child.maxrss_pag = 0;
     child.cmaxrss_pag = 0;
+    child.ev = Default::default();
+    child.hilos_ev = Default::default();
+    child.cev = Default::default();
     child.groups = parent.groups;
     child.ngroups = parent.ngroups;
     child.suid = parent.suid;
@@ -4477,6 +4507,7 @@ pub fn process_exit(pid: u64, code: i32) {
             let s_ticks = (*ptr).stime + (*ptr).hilos_stime + (*ptr).cstime;
             if !es_hilo_val && rss_final > (*ptr).maxrss_pag { (*ptr).maxrss_pag = rss_final; }
             let rss_hijo = (*ptr).maxrss_pag.max((*ptr).cmaxrss_pag);
+            let ev_hijo = (*ptr).ev.mas(&(*ptr).hilos_ev).mas(&(*ptr).cev);
             // [2.2.0] Un hilo que termina deja su CPU en el líder del grupo: si
             // no, desaparecía de RUSAGE_SELF, de times() y del reloj del proceso.
             if es_hilo_val {
@@ -4486,12 +4517,14 @@ pub fn process_exit(pid: u64, code: i32) {
                     if (*lp).pid == tg && !(*lp).es_hilo && (*lp).state != ProcessState::Dead {
                         (*lp).hilos_utime += (*ptr).utime;
                         (*lp).hilos_stime += (*ptr).stime;
+                        (*lp).hilos_ev.sumar(&(*ptr).ev);
                         break;
                     }
                 }
             }
             (*ptr).utime = 0; (*ptr).stime = 0;
             (*ptr).hilos_utime = 0; (*ptr).hilos_stime = 0;
+            (*ptr).ev = Default::default(); (*ptr).hilos_ev = Default::default();
             if ppid != 0 {
                 for p_parent in &guard.processes {
                     let parent_p = p_parent.as_ptr() as *mut Process;
@@ -4499,6 +4532,7 @@ pub fn process_exit(pid: u64, code: i32) {
                         (*parent_p).cutime += u_ticks;
                         (*parent_p).cstime += s_ticks;
                         if rss_hijo > (*parent_p).cmaxrss_pag { (*parent_p).cmaxrss_pag = rss_hijo; }
+                        (*parent_p).cev.sumar(&ev_hijo);
                         // Notificación SIGCHLD al progenitor (POSIX)
                         (*parent_p).sig_pending |= 1u64 << 17;
                         signals::note_sigchld();
@@ -4800,6 +4834,9 @@ pub struct UsoGrupo {
     pub maxrss_pag: u64,
     pub cmaxrss_pag: u64,
     pub cr3: u64,
+    /// Cambios de contexto y fallos del grupo (como `utime`) y de los hijos.
+    pub ev: Eventos,
+    pub cev: Eventos,
 }
 
 /// [2.2.0] Uso del grupo `tgid`; `None` si su líder no existe.
@@ -4820,9 +4857,13 @@ pub fn uso_grupo(tgid: u64) -> Option<UsoGrupo> {
                 r.maxrss_pag = (*qp).maxrss_pag;
                 r.cmaxrss_pag = (*qp).cmaxrss_pag;
                 r.cr3 = (*qp).cr3;
+                r.ev.sumar(&(*qp).ev);
+                r.ev.sumar(&(*qp).hilos_ev);
+                r.cev = (*qp).cev;
             } else if (*qp).es_hilo && (*qp).tgid == tgid {
                 r.utime += (*qp).utime;
                 r.stime += (*qp).stime;
+                r.ev.sumar(&(*qp).ev);
             }
         }
     }
@@ -5007,6 +5048,9 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.hilos_stime = 0;
     child.maxrss_pag = 0;
     child.cmaxrss_pag = 0;
+    child.ev = Default::default();
+    child.hilos_ev = Default::default();
+    child.cev = Default::default();
     child.groups = parent.groups;
     child.ngroups = parent.ngroups;
     child.suid = parent.suid;
@@ -5360,6 +5404,9 @@ pub fn execve_desde_hilo(token: u64) -> Result<bool, i64> {
             cp.hilos_utime += lp.hilos_utime; cp.hilos_stime += lp.hilos_stime;
             lp.hilos_utime = 0; lp.hilos_stime = 0;
             cp.maxrss_pag = cp.maxrss_pag.max(lp.maxrss_pag); cp.cmaxrss_pag = lp.cmaxrss_pag;
+            let ev_lider = lp.ev.mas(&lp.hilos_ev);
+            cp.ev.sumar(&ev_lider); cp.cev = lp.cev;
+            lp.ev = Default::default(); lp.hilos_ev = Default::default();
             cp.alarm_ticks = lp.alarm_ticks;
             cp.itimer_real_intervalo = lp.itimer_real_intervalo;
             cp.itimer_virt = lp.itimer_virt;

@@ -534,13 +534,15 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 // cada 100 ms), utime/stime eran 0 y el RSS era vmsize/4.
                 let tgid = process::with_process(pid, |p| if p.es_hilo { p.tgid } else { p.pid }).unwrap_or(pid);
                 let hilos = 1 + process::hilos_del_grupo(tgid, 0);
-                let (ut, st, cut, cst) = match process::uso_grupo(pid) {
-                    Some(u) if tgid == pid => (u.utime, u.stime, u.cutime, u.cstime),
-                    _ => (snap.utime, snap.stime, 0, 0),
+                // [2.2.0] 10-13: minflt, cminflt, majflt, cmajflt (antes 0).
+                let (ut, st, cut, cst, ev, cev) = match process::uso_grupo(pid) {
+                    Some(u) if tgid == pid => (u.utime, u.stime, u.cutime, u.cstime, u.ev, u.cev),
+                    _ => (snap.utime, snap.stime, 0, 0, snap.ev, process::Eventos::default()),
                 };
                 format!(
-                    "{} ({}) {} {} 0 0 0 0 0 0 0 0 0 {} {} {} {} 20 0 {} 0 0 {} {} 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
-                    snap.pid, name, state_ch, snap.ppid, ut, st, cut, cst, hilos, vsize, snap.rss_paginas
+                    "{} ({}) {} {} 0 0 0 0 0 {} {} {} {} {} {} {} {} 20 0 {} 0 0 {} {} 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
+                    snap.pid, name, state_ch, snap.ppid, ev.minflt, cev.minflt, ev.majflt, cev.majflt,
+                    ut, st, cut, cst, hilos, vsize, snap.rss_paginas
                 ).into_bytes()
             } else {
                 Vec::new()
@@ -561,11 +563,12 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 let tgid = process::with_process(pid, |p| if p.es_hilo { p.tgid } else { p.pid }).unwrap_or(pid);
                 let hilos = 1 + process::hilos_del_grupo(tgid, 0);
                 format!(
-                    "Name:\t{}\nState:\t{} ({})\nTgid:\t{}\nPid:\t{}\nPPid:\t{}\nUid:\t{} {} {} {}\nGid:\t{} {} {} {}\nVmSize:\t{:8} kB\nVmRSS:\t{:8} kB\nThreads:\t{}\n",
+                    "Name:\t{}\nState:\t{} ({})\nTgid:\t{}\nPid:\t{}\nPPid:\t{}\nUid:\t{} {} {} {}\nGid:\t{} {} {} {}\nVmSize:\t{:8} kB\nVmRSS:\t{:8} kB\nThreads:\t{}\nvoluntary_ctxt_switches:\t{}\nnonvoluntary_ctxt_switches:\t{}\n",
                     name, state_ch, state_str, tgid, snap.pid, snap.ppid,
                     snap.uid, snap.uid, snap.uid, snap.uid,
                     snap.gid, snap.gid, snap.gid, snap.gid,
-                    snap.vmsize_kb, snap.rss_paginas * 4, hilos
+                    snap.vmsize_kb, snap.rss_paginas * 4, hilos,
+                    snap.ev.nvcsw, snap.ev.nivcsw
                 ).into_bytes()
             } else {
                 Vec::new()

@@ -77,6 +77,14 @@ pub struct PerCpu {
     /// que lo deja marcado y el retorno de la syscall cede la CPU (punto seguro).
     /// Va al final por lo mismo que `tsc_ultimo_tick`.
     pub replanificar: AtomicBool,
+    /// [2.2.0] El contexto que esta CPU va a dejar estaba en un punto de espera
+    /// del núcleo (`wait_hlt_preemptible`): su cambio cuenta como voluntario
+    /// aunque siga `Running`. Lo marca `schedule_tick` y lo consume
+    /// `fijar_pid_actual`.
+    pub salida_en_espera: AtomicBool,
+    /// [2.2.0] El último `materializar_perezosa` de esta CPU leyó la página de
+    /// un fichero (fallo mayor para `ru_majflt`).
+    pub fallo_de_fichero: AtomicBool,
 }
 pub const OFF_CRASH_FRAME: usize = 104;
 const _: () = assert!(core::mem::offset_of!(PerCpu, crash_frame) == OFF_CRASH_FRAME);
@@ -93,6 +101,8 @@ impl PerCpu {
             saliente: AtomicU64::new(0),
             tsc_ultimo_tick: AtomicU64::new(0),
             replanificar: AtomicBool::new(false),
+            salida_en_espera: AtomicBool::new(false),
+            fallo_de_fichero: AtomicBool::new(false),
             crash_frame: [0; 20],
         }
     }
@@ -233,8 +243,15 @@ pub fn ring3_ret_rsp_actual() -> u64 { unsafe { core::ptr::read_volatile(core::p
 #[inline] pub fn pid_actual() -> u64 { actual().pid_actual.load(Ordering::SeqCst) }
 /// Cambio de contexto de esta CPU al proceso `pid` (0 = núcleo sin proceso).
 /// [2.2.0] Si el contexto cambia de verdad, cuenta en `ctxt` de /proc/stat.
+/// El saliente suma su cambio voluntario o involuntario (`ru_nvcsw`/`ru_nivcsw`).
 #[inline] pub fn fijar_pid_actual(pid: u64) {
-    if actual().pid_actual.swap(pid, Ordering::SeqCst) != pid { crate::process::carga::cambio_de_contexto(); }
+    let a = actual();
+    let en_espera = a.salida_en_espera.swap(false, Ordering::SeqCst);
+    if a.pid_actual.load(Ordering::SeqCst) != pid {
+        crate::process::contar_salida_de_cpu(en_espera); // aún con el pid saliente
+        a.pid_actual.store(pid, Ordering::SeqCst);
+        crate::process::carga::cambio_de_contexto();
+    }
 }
 /// [2.2.0] El MISMO contexto cambia de identidad (execve desde un hilo: el
 /// tid pasa a ser el tgid). No es un cambio de contexto.

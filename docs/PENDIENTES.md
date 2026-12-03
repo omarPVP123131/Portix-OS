@@ -154,17 +154,24 @@ Reglas que se aplican a todo:
   DNS de la suite en el anfitrión (`scripts/dns_suite.py`, 10.0.2.2:10053).
 - [ ] Implementar de verdad, si hacen falta, las que tienen sustrato cercano:
   `chroot` (raíz por proceso en la resolución de rutas), `ioperm` (mapa de
-  E/S en la TSS) y `pkey_*` (PKU, sólo con CPU que lo tenga). Cada una sale
+  E/S en la TSS; de momento -ENOSYS, ver abajo) y `pkey_*` (PKU, sólo con CPU que lo tenga). Cada una sale
   de la lista de TEST 4914 con su propia prueba. `syslog` ya es real
   (TEST 4927); su nivel de consola se guarda pero no filtra la serie.
   **Ojo con `chroot`:** los resúmenes de época 1000/1050/1100/1150 llaman a
   `chroot("/etc")` en el propio `test_posix`; antes de hacerlo real hay que
   quitar esa llamada (o hacerla en un hijo) o el resto de la suite quedaría
   encerrado en `/etc`.
+- [x] Módulos: `finit_module` real (antes siempre -ENOEXEC) y CAP_SYS_MODULE en
+  `init_module`/`finit_module`/`delete_module` (antes cualquier proceso cargaba
+  código en el Ring 0), errno de Linux en vez de -1 (TEST 4928). Sólo ABI nativa:
+  los `.ko` de Linux no son cargables (otro formato y otros símbolos).
+- [x] `ioperm`/`iopl` se quedan en -ENOSYS: es lo que da Linux compilado sin
+  `CONFIG_X86_IOPL_IOPERM`. Hacerlas reales pide el mapa de E/S en la TSS por CPU
+  y cambiarlo en cada conmutación; nada de lo que se quiere portar lo usa.
 - [ ] Quedan stubs nativos que devuelven 0 sin efecto y que el ABI Linux sí
-  usa o son inocuos: `finit_module`… (lista en
-  `/var/tmp/e2/stubs.py`, rehacer si se pierde). Revisar una a una: algunas son
-  correctas como «no-op» (Linux también ignora `fadvise` sin caché).
+  usa o son inocuos (lista en `/var/tmp/e2/stubs.py`, rehacer si se pierde).
+  Revisar una a una: algunas son correctas como «no-op» (Linux también ignora
+  `fadvise` sin caché).
 - [x] Temporizadores POSIX reales y por proceso (`timer_*`, TEST 4916).
 - [x] `fadvise64`/`readahead` con la semántica de Linux y precarga real de la
   caché de bloques (TEST 4923).

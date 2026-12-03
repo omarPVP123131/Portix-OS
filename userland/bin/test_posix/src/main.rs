@@ -392,6 +392,114 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
+    // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
+    // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
+    // 1001 (devuelve 1337): asi se ve que la carga y la descarga son reales.
+    {
+        use portix_rt::syscall as sc;
+        let nulo = core::ptr::null();
+        let vacio = b"\0".as_ptr();
+        let dinamica = || unsafe { portix_rt::syscall!(1001u64, 0u64, 0u64, 0u64) } as i64;
+        let euid = portix_rt::geteuid();
+        let _ = sc::sys_delete_module(b"demo_mod\0".as_ptr(), 0);   // por si quedo cargado
+        let _ = sc::sys_delete_module(b"demo4928\0".as_ptr(), 0);
+        let antes = dinamica();                                       // -38
+        // init_module: errores de Linux
+        let corto = [0x7Fu8, b'E', b'L', b'F', 2, 1, 1, 0];
+        let basura = [0x41u8; 128];
+        let i_err = [
+            sc::sys_init_module(corto.as_ptr(), 8, nulo),             // -8 menor que la cabecera
+            sc::sys_init_module(corto.as_ptr(), 0, nulo),             // -8
+            sc::sys_init_module(nulo, 100, nulo),                     // -14
+            sc::sys_init_module(corto.as_ptr(), 10 * 1024 * 1024, nulo), // -14
+            sc::sys_init_module(basura.as_ptr(), 128, b"x4928\0".as_ptr()), // -8 no es ELF
+        ];
+        // finit_module: errores de Linux, en su orden
+        let mut tub = [0i32; 2];
+        let rp = sc::sys_pipe(tub.as_mut_ptr());
+        let f_tub = if rp == 0 { sc::sys_finit_module(tub[0], vacio, 0) } else { -1000 };
+        if rp == 0 { let _ = sc::sys_close(tub[0]); let _ = sc::sys_close(tub[1]); }
+        let fw = sc::sys_open(b"/tmp/m4928\0".as_ptr(), 0o101) as i32;
+        let f_wr = if fw >= 0 { sc::sys_finit_module(fw, vacio, 0) } else { -1000 };
+        if fw >= 0 { let _ = sc::sys_close(fw); }
+        let _ = sc::sys_unlink(b"/tmp/m4928\0".as_ptr());
+        let fdd = sc::sys_open(b"/tmp\0".as_ptr(), 0) as i32;
+        let f_dir = if fdd >= 0 { sc::sys_finit_module(fdd, vacio, 0) } else { -1000 };
+        if fdd >= 0 { let _ = sc::sys_close(fdd); }
+        let fh = sc::sys_open(b"/etc/hostname\0".as_ptr(), 0) as i32;
+        let f_noelf = if fh >= 0 { sc::sys_finit_module(fh, vacio, 0) } else { -1000 };
+        if fh >= 0 { let _ = sc::sys_close(fh); }
+        let f_err = [
+            sc::sys_finit_module(0, vacio, 0x08),                     // -22 flag desconocido
+            sc::sys_finit_module(-1, vacio, 0),                       // -9
+            f_tub,                                                    // -22 no es fichero regular
+            f_wr,                                                     // -9 sin permiso de lectura
+            f_dir,                                                    // -22 directorio
+            f_noelf,                                                  // -8
+        ];
+        // Carga real desde el descriptor
+        let fm = sc::sys_open(b"/lib/modules/demo_mod.ko\0".as_ptr(), 0) as i32;
+        let (mut f_comp, mut f_null, mut f_ok, mut durante, mut f_dup, mut en_proc) = (-1000, -1000, -1000, -1000i64, -1000, false);
+        let (mut d_ok, mut despues, mut d_otra) = (-1000i64, -1000i64, -1000i64);
+        let mut img: Vec<u8> = Vec::new();
+        if fm >= 0 {
+            f_comp = sc::sys_finit_module(fm, vacio, 0x04);           // -95 comprimido
+            f_null = sc::sys_finit_module(fm, nulo, 0);               // -14 uargs ilegible
+            f_ok = sc::sys_finit_module(fm, vacio, 0);                // 0, nombre = demo_mod
+            durante = dinamica();                                     // 1337
+            f_dup = sc::sys_finit_module(fm, vacio, 0);               // -17
+            let fp = sc::sys_open(b"/proc/modules\0".as_ptr(), 0) as i32;
+            if fp >= 0 {
+                let mut pb = [0u8; 2048];
+                let n = sc::sys_read(fp, pb.as_mut_ptr(), pb.len());
+                if n > 0 { en_proc = pb[..n as usize].windows(9).any(|w| w == b"demo_mod "); }
+                let _ = sc::sys_close(fp);
+            }
+            d_ok = sc::sys_delete_module(b"demo_mod\0".as_ptr(), 0);  // 0
+            despues = dinamica();                                     // -38
+            d_otra = sc::sys_delete_module(b"demo_mod\0".as_ptr(), 0); // -2
+            let mut trozo = [0u8; 4096];
+            let _ = sc::sys_lseek(fm, 0, 0);
+            loop {
+                let n = sc::sys_read(fm, trozo.as_mut_ptr(), trozo.len());
+                if n <= 0 { break; }
+                img.extend_from_slice(&trozo[..n as usize]);
+            }
+            let _ = sc::sys_close(fm);
+        }
+        // Carga real desde memoria con nombre propio
+        let i_ok = if !img.is_empty() { sc::sys_init_module(img.as_ptr(), img.len(), b"demo4928\0".as_ptr()) } else { -1000 };
+        let durante2 = dinamica();
+        let d2 = sc::sys_delete_module(b"demo4928\0".as_ptr(), 0);
+        let despues2 = dinamica();
+        // Sin privilegio: -EPERM aunque la imagen sea buena
+        let pid = fork();
+        if pid == 0 {
+            let _ = sc::sys_setresuid(1001, 1001, 1001);
+            let mut fallos = 0i32;
+            if !img.is_empty() && sc::sys_init_module(img.as_ptr(), img.len(), b"demo4928\0".as_ptr()) != -1 { fallos |= 1; }
+            let f = sc::sys_open(b"/lib/modules/demo_mod.ko\0".as_ptr(), 0) as i32;
+            if f < 0 || sc::sys_finit_module(f, b"\0".as_ptr(), 0) != -1 { fallos |= 2; }
+            if sc::sys_delete_module(b"demo_mod\0".as_ptr(), 0) != -1 { fallos |= 4; }
+            if dinamica() != -38 { fallos |= 8; }
+            exit(fallos);
+        }
+        let mut st: i32 = 0;
+        let rw = if pid > 0 { waitpid(pid as i32, &mut st, 0) } else { -1 };
+        let hijo = if rw == pid && pid > 0 { portix_rt::wexitstatus(st) } else { -1000 };
+        let errores_ok = i_err == [-8, -8, -14, -14, -8] && f_err == [-22, -9, -22, -9, -22, -8];
+        let carga_ok = f_comp == -95 && f_null == -14 && f_ok == 0 && durante == 1337 && f_dup == -17 && en_proc
+            && d_ok == 0 && despues == -38 && d_otra == -2;
+        let mem_ok = i_ok == 0 && durante2 == 1337 && d2 == 0 && despues2 == -38;
+        if euid == 0 && antes == -38 && errores_ok && carga_ok && mem_ok && hijo == 0 {
+            println!("[TEST 4928] modulos como Linux: finit_module carga demo_mod.ko de verdad (syscall 1001 = 1337, /proc/modules, -EEXIST), delete_module la quita, init_module desde memoria, errores ENOEXEC/EFAULT/EBADF/EINVAL/EOPNOTSUPP y -EPERM sin privilegio");
+        } else {
+            println!("[TEST 4928] modulos fallido: euid={} antes={} init={:?} finit={:?} fm={} comp={} null={} ok={} durante={} dup={} proc={} del={} despues={} del2={} img={} i_ok={} durante2={} d2={} despues2={} hijo={}",
+                euid, antes, i_err, f_err, fm, f_comp, f_null, f_ok, durante, f_dup, en_proc, d_ok, despues, d_otra, img.len(), i_ok, durante2, d2, despues2, hijo);
+        }
+    }
+
     // 12. Test Multiple Concurrent Children Fork & Reaping
     println!("[TEST 16] Testing multiple child forks (concurrency)...");
     let mut child_pids = [0i64; 3];
@@ -11361,40 +11469,43 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 793. sys_finit_module on invalid descriptor rejected with -EBADF
+    // 793. finit_module con fd invalido y sin privilegio -> -EPERM
     {
-        let ret = portix_rt::syscall::sys_finit_module(-1, core::ptr::null(), 0);
-        if ret == -9 {
-            println!("[TEST 793] sys_finit_module on invalid descriptor rejected with -EBADF");
+        // [2.2.0] Como Linux: sin CAP_SYS_MODULE el permiso se comprueba antes que
+        // los argumentos. test_posix ya no es root aqui (antes cualquier proceso
+        // podia cargar codigo en el Ring 0). La carga real la prueba TEST 4928.
+        let r = portix_rt::syscall::sys_finit_module(-1, core::ptr::null(), 0) as i64;
+        if r == -1 {
+            println!("[TEST 793] finit_module sin privilegio devuelve -EPERM antes de mirar el descriptor (-1)");
         } else {
-            println!("[TEST 793] sys_finit_module EBADF failed: ret={}", ret);
+            println!("[TEST 793] modulos sin privilegio fallido: {}", r);
         }
     }
 
-    // 794. sys_finit_module with invalid flags rejected with -EINVAL
+    // 794. finit_module con flags invalidos y sin privilegio -> -EPERM
     {
-        let ret = portix_rt::syscall::sys_finit_module(0, core::ptr::null(), 0xFF);
-        if ret == -22 {
-            println!("[TEST 794] sys_finit_module with invalid flags rejected with -EINVAL");
+        // [2.2.0] Como Linux: sin CAP_SYS_MODULE el permiso se comprueba antes que
+        // los argumentos. test_posix ya no es root aqui (antes cualquier proceso
+        // podia cargar codigo en el Ring 0). La carga real la prueba TEST 4928.
+        let r = portix_rt::syscall::sys_finit_module(0, core::ptr::null(), 0xFF) as i64;
+        if r == -1 {
+            println!("[TEST 794] finit_module sin privilegio devuelve -EPERM antes de mirar los flags (0xFF)");
         } else {
-            println!("[TEST 794] sys_finit_module EINVAL failed: ret={}", ret);
+            println!("[TEST 794] modulos sin privilegio fallido: {}", r);
         }
     }
 
-    // 795. sys_finit_module with non-ELF file descriptor rejected with -ENOEXEC
+    // 795. finit_module sobre un fichero no ELF y sin privilegio -> -EPERM
     {
-        let f_path = b"/etc/hostname\0";
-        let fd = portix_rt::syscall::sys_open(f_path.as_ptr(), 0);
-        if fd >= 0 {
-            let ret = portix_rt::syscall::sys_finit_module(fd as i32, core::ptr::null(), 0);
-            let _ = portix_rt::syscall::sys_close(fd as i32);
-            if ret == -8 {
-                println!("[TEST 795] sys_finit_module with non-ELF file descriptor rejected with -ENOEXEC");
-            } else {
-                println!("[TEST 795] sys_finit_module ENOEXEC failed: ret={}", ret);
-            }
+        // [2.2.0] Como Linux: sin CAP_SYS_MODULE el permiso va antes que leer el
+        // fichero. La carga real (y el -ENOEXEC como root) la prueba TEST 4928.
+        let fd = portix_rt::syscall::sys_open(b"/etc/hostname\0".as_ptr(), 0);
+        let r = if fd >= 0 { portix_rt::syscall::sys_finit_module(fd as i32, b"\0".as_ptr(), 0) as i64 } else { fd };
+        if fd >= 0 { let _ = portix_rt::syscall::sys_close(fd as i32); }
+        if fd >= 0 && r == -1 {
+            println!("[TEST 795] finit_module sin privilegio sobre un fichero abierto devuelve -EPERM antes de leerlo");
         } else {
-            println!("[TEST 795] could not open /etc/hostname for finit_module");
+            println!("[TEST 795] modulos sin privilegio fallido: fd={} r={}", fd, r);
         }
     }
 
@@ -21293,19 +21404,16 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1499. sys_finit_module with valid descriptor returns -ENOEXEC (-8)
+    // 1499. finit_module con un descriptor valido y sin privilegio -> -EPERM
     {
+        // [2.2.0] Ver 795: el descriptor es bueno, pero sin CAP_SYS_MODULE no se carga.
         let fd = portix_rt::syscall::sys_open(b"/etc/hostname\0".as_ptr(), 0);
-        if fd >= 0 {
-            let r = portix_rt::syscall::sys_finit_module(fd as i32, core::ptr::null(), 0);
-            let _ = portix_rt::syscall::sys_close(fd as i32);
-            if r == -8 {
-                println!("[TEST 1499] sys_finit_module valid descriptor returns -ENOEXEC verified");
-            } else {
-                println!("[TEST 1499] sys_finit_module failed: r={}", r);
-            }
+        let r = if fd >= 0 { portix_rt::syscall::sys_finit_module(fd as i32, core::ptr::null(), 0) as i64 } else { fd };
+        if fd >= 0 { let _ = portix_rt::syscall::sys_close(fd as i32); }
+        if fd >= 0 && r == -1 {
+            println!("[TEST 1499] finit_module sin privilegio con descriptor valido devuelve -EPERM");
         } else {
-            println!("[TEST 1499] open failed");
+            println!("[TEST 1499] modulos sin privilegio fallido: fd={} r={}", fd, r);
         }
     }
 
@@ -25455,23 +25563,29 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1842. sys_finit_module invalid fd returns -EBADF
+    // 1842. finit_module fd -1 sin privilegio -> -EPERM
     {
-        let res = portix_rt::syscall::sys_finit_module(-1, core::ptr::null(), 0);
-        if res == -9 {
-            println!("[TEST 1842] sys_finit_module invalid fd returns -EBADF verified");
+        // [2.2.0] Como Linux: sin CAP_SYS_MODULE el permiso se comprueba antes que
+        // los argumentos. test_posix ya no es root aqui (antes cualquier proceso
+        // podia cargar codigo en el Ring 0). La carga real la prueba TEST 4928.
+        let r = portix_rt::syscall::sys_finit_module(-1, b"\0".as_ptr(), 0) as i64;
+        if r == -1 {
+            println!("[TEST 1842] finit_module sin privilegio con fd -1 y uargs vacio devuelve -EPERM");
         } else {
-            println!("[TEST 1842] unexpected: {}", res);
+            println!("[TEST 1842] modulos sin privilegio fallido: {}", r);
         }
     }
 
-    // 1843. sys_finit_module bad flags returns -EINVAL
+    // 1843. finit_module flags 0x100 sin privilegio -> -EPERM
     {
-        let res = portix_rt::syscall::sys_finit_module(0, core::ptr::null(), 0x100);
-        if res == -22 {
-            println!("[TEST 1843] sys_finit_module bad flags returns -EINVAL verified");
+        // [2.2.0] Como Linux: sin CAP_SYS_MODULE el permiso se comprueba antes que
+        // los argumentos. test_posix ya no es root aqui (antes cualquier proceso
+        // podia cargar codigo en el Ring 0). La carga real la prueba TEST 4928.
+        let r = portix_rt::syscall::sys_finit_module(0, b"\0".as_ptr(), 0x100) as i64;
+        if r == -1 {
+            println!("[TEST 1843] finit_module sin privilegio con flags 0x100 devuelve -EPERM");
         } else {
-            println!("[TEST 1843] unexpected: {}", res);
+            println!("[TEST 1843] modulos sin privilegio fallido: {}", r);
         }
     }
 
@@ -30723,56 +30837,66 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2287. sys_delete_module non-existent returns error
+    // 2287. delete_module de un modulo inexistente sin privilegio -> -EPERM
     {
-        let name = b"nonexistent_mod ";
-        let res = portix_rt::syscall::sys_delete_module(name.as_ptr(), 0);
-        if res == -2 { // -ENOENT: modulo inexistente
-            println!("[TEST 2287] sys_delete_module non-existent returns error verified");
+        // [2.2.0] Como Linux: sin CAP_SYS_MODULE el permiso se comprueba antes que
+        // los argumentos. test_posix ya no es root aqui (antes cualquier proceso
+        // podia cargar codigo en el Ring 0). La carga real la prueba TEST 4928.
+        let r = portix_rt::syscall::sys_delete_module(b"nonexistent_mod\0".as_ptr(), 0);
+        if r == -1 {
+            println!("[TEST 2287] delete_module sin privilegio devuelve -EPERM antes de buscar el modulo");
         } else {
-            println!("[TEST 2287] sys_delete_module nonexistent failed: {}", res);
+            println!("[TEST 2287] modulos sin privilegio fallido: {}", r);
         }
     }
 
-    // 2288. sys_delete_module null pointer returns error
+    // 2288. delete_module con nombre NULL sin privilegio -> -EPERM
     {
-        let res = portix_rt::syscall::sys_delete_module(core::ptr::null(), 0);
-        if res == -14 { // -EFAULT (puntero/longitud invalidos)
-            println!("[TEST 2288] sys_delete_module null pointer returns error verified");
+        // [2.2.0] Como Linux: sin CAP_SYS_MODULE el permiso se comprueba antes que
+        // los argumentos. test_posix ya no es root aqui (antes cualquier proceso
+        // podia cargar codigo en el Ring 0). La carga real la prueba TEST 4928.
+        let r = portix_rt::syscall::sys_delete_module(core::ptr::null(), 0);
+        if r == -1 {
+            println!("[TEST 2288] delete_module sin privilegio devuelve -EPERM antes de leer el nombre (NULL)");
         } else {
-            println!("[TEST 2288] sys_delete_module null failed: {}", res);
+            println!("[TEST 2288] modulos sin privilegio fallido: {}", r);
         }
     }
 
-    // 2289. sys_init_module null pointer returns error
+    // 2289. init_module con imagen NULL sin privilegio -> -EPERM
     {
-        let res = portix_rt::syscall::sys_init_module(core::ptr::null(), 100, core::ptr::null());
-        if res == -14 { // -EFAULT (puntero/longitud invalidos)
-            println!("[TEST 2289] sys_init_module null pointer returns error verified");
+        // [2.2.0] Como Linux: sin CAP_SYS_MODULE el permiso se comprueba antes que
+        // los argumentos. test_posix ya no es root aqui (antes cualquier proceso
+        // podia cargar codigo en el Ring 0). La carga real la prueba TEST 4928.
+        let r = portix_rt::syscall::sys_init_module(core::ptr::null(), 100, core::ptr::null());
+        if r == -1 {
+            println!("[TEST 2289] init_module sin privilegio devuelve -EPERM antes de leer la imagen (NULL)");
         } else {
-            println!("[TEST 2289] sys_init_module null failed: {}", res);
+            println!("[TEST 2289] modulos sin privilegio fallido: {}", r);
         }
     }
 
-    // 2290. sys_init_module zero length returns error
+    // 2290. init_module con longitud 0 sin privilegio -> -EPERM
     {
+        // [2.2.0] Ver 793. Como root seria -ENOEXEC (TEST 4928).
         let buf = [0u8; 8];
-        let res = portix_rt::syscall::sys_init_module(buf.as_ptr(), 0, core::ptr::null());
-        if res == -14 { // -EFAULT (puntero/longitud invalidos)
-            println!("[TEST 2290] sys_init_module zero length returns error verified");
+        let r = portix_rt::syscall::sys_init_module(buf.as_ptr(), 0, core::ptr::null());
+        if r == -1 {
+            println!("[TEST 2290] init_module sin privilegio con longitud 0 devuelve -EPERM");
         } else {
-            println!("[TEST 2290] sys_init_module zero len failed: {}", res);
+            println!("[TEST 2290] modulos sin privilegio fallido: {}", r);
         }
     }
 
-    // 2291. sys_init_module excessive length returns error
+    // 2291. init_module con longitud excesiva sin privilegio -> -EPERM
     {
+        // [2.2.0] Ver 793. Como root seria -EFAULT (TEST 4928).
         let buf = [0u8; 8];
-        let res = portix_rt::syscall::sys_init_module(buf.as_ptr(), 10 * 1024 * 1024, core::ptr::null());
-        if res == -14 { // -EFAULT (puntero/longitud invalidos)
-            println!("[TEST 2291] sys_init_module excessive length returns error verified");
+        let r = portix_rt::syscall::sys_init_module(buf.as_ptr(), 10 * 1024 * 1024, core::ptr::null());
+        if r == -1 {
+            println!("[TEST 2291] init_module sin privilegio con 10 MiB devuelve -EPERM");
         } else {
-            println!("[TEST 2291] sys_init_module excessive len failed: {}", res);
+            println!("[TEST 2291] modulos sin privilegio fallido: {}", r);
         }
     }
 

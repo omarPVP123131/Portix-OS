@@ -112,6 +112,25 @@ fn get_str_from_table<'a>(table: &'a [u8], offset: usize) -> &'a str {
     core::str::from_utf8(&table[offset..offset + end]).unwrap_or("")
 }
 
+/// [2.2.0] Valor que devolvió el último `init_module()` de un módulo que falló
+/// (negativo, convención 0/-E de Linux): `init_module(2)` lo devuelve tal cual.
+pub static ULTIMO_RET_INIT: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(0);
+
+/// [2.2.0] Comprobación barata de la cabecera ELF (la de `elf_validity_check`):
+/// `finit_module` la hace antes de mirar los argumentos, como Linux.
+pub fn cabecera_valida(data: &[u8]) -> bool {
+    if data.len() < core::mem::size_of::<Elf64Ehdr>() { return false; }
+    let ehdr: Elf64Ehdr = unsafe { core::ptr::read_unaligned(data.as_ptr() as *const Elf64Ehdr) };
+    ehdr.ident[..4] == [0x7F, b'E', b'L', b'F'] && ehdr.ident[4] == 2 && ehdr.ident[5] == 1
+        && ehdr.e_type == ET_REL && ehdr.e_machine == EM_X86_64
+}
+
+/// [2.2.0] ¿Hay ya un módulo cargado con este nombre (con o sin `.ko`)?
+pub fn esta_cargado(name: &str) -> bool {
+    let limpio = name.strip_suffix(".ko").unwrap_or(name);
+    MODULES.lock().iter().any(|m| m.name == name || m.name == limpio)
+}
+
 pub fn load_module(data: &[u8], name_opt: Option<&str>) -> Result<usize, &'static str> {
     if data.len() < core::mem::size_of::<Elf64Ehdr>() {
         return Err("ELF image too small");
@@ -129,6 +148,11 @@ pub fn load_module(data: &[u8], name_opt: Option<&str>) -> Result<usize, &'stati
     }
     if ehdr.e_machine != EM_X86_64 {
         return Err("ELF architecture must be x86_64");
+    }
+    // [2.2.0] Como Linux (`add_unformed_module`): un nombre ya cargado es -EEXIST
+    // y no se vuelve a ejecutar su init (antes se cargaba dos veces).
+    if esta_cargado(name_opt.unwrap_or("unnamed_module")) {
+        return Err("Module already loaded");
     }
 
     let shnum = ehdr.e_shnum as usize;
@@ -366,7 +390,16 @@ pub fn load_module(data: &[u8], name_opt: Option<&str>) -> Result<usize, &'stati
         serial::write_str(mod_name);
         serial::write_str("' ...\n");
         let ret = init();
-        if ret != 0 {
+        // [2.2.0] Convención de Linux (`do_one_initcall`/`do_init_module`): sólo un
+        // valor negativo es un fallo y se devuelve tal cual; uno positivo se avisa y
+        // el módulo queda cargado. Antes cualquier valor distinto de 0 fallaba.
+        if ret > 0 {
+            serial::write_str("[LKM] AVISO: init_module() devolvio un valor positivo (se trata como exito): ");
+            serial::write_usize(ret as usize);
+            serial::write_str("\n");
+        }
+        if ret < 0 {
+            ULTIMO_RET_INIT.store(ret, core::sync::atomic::Ordering::Relaxed);
             serial::write_str("[LKM] init_module() returned error code: ");
             serial::write_usize(ret as usize);
             serial::write_str("\n");

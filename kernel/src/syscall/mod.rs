@@ -493,6 +493,9 @@ pub extern "C" fn syscall_dispatch(
         }
         // [2.2.0] Punto seguro: si un tick dentro de esta syscall agotó la
         // rodaja, se cede aquí la CPU (el resultado ya va en el frame saliente).
+        // [2.2.0] Fuera de su máscara de afinidad: deja esta CPU ya.
+        let sw = crate::process::scheduler::migrar_si_fuera_de_mascara(current_rsp, saved_cs_from_rsp(current_rsp), res.0 as u64);
+        if sw != 0 { anotar_syscall(num, 2); return SyscallResult(res.0, sw); }
         let sw = crate::process::ceder_si_rodaja_agotada(current_rsp, saved_cs_from_rsp(current_rsp));
         if sw != 0 { anotar_syscall(num, 2); return SyscallResult(res.0, sw); }
     }
@@ -1186,6 +1189,9 @@ pub extern "C" fn linux_syscall_dispatch(
         }
         // [2.2.0] Punto seguro: si un tick dentro de esta syscall agotó la
         // rodaja, se cede aquí la CPU (el resultado ya va en el frame saliente).
+        // [2.2.0] Fuera de su máscara de afinidad: deja esta CPU ya.
+        let sw = crate::process::scheduler::migrar_si_fuera_de_mascara(current_rsp, saved_cs_from_rsp(current_rsp), res.0 as u64);
+        if sw != 0 { anotar_syscall(num, 2); return SyscallResult(res.0, sw); }
         let sw = crate::process::ceder_si_rodaja_agotada(current_rsp, saved_cs_from_rsp(current_rsp));
         if sw != 0 { anotar_syscall(num, 2); return SyscallResult(res.0, sw); }
     }
@@ -12474,10 +12480,24 @@ fn sys_sched_setaffinity(pid: i64, cpusetsize: usize, mask_ptr: usize) -> i32 {
     let ncpu = crate::arch::smp::cpu_count().clamp(1, 64);
     let en_linea: u64 = if ncpu >= 64 { u64::MAX } else { (1u64 << ncpu) - 1 };
     if mask & en_linea == 0 { return -22; }
-    match process::set_affinity(pid as u64, mask & en_linea) {
-        Ok(()) => 0,
-        Err(e) => e,
+    let objetivo = if pid == 0 { process::current_pid() } else { pid as u64 };
+    if let Err(e) = process::set_affinity(pid as u64, mask & en_linea) { return e; }
+    // [2.2.0] Como Linux, al volver la tarea ya no corre en una CPU que la
+    // máscara excluye. La propia se va en el punto seguro del final de esta
+    // syscall; otra que corre en una CPU excluida cede la CPU en su próximo
+    // tick o al acabar su syscall: se la espera (hasta 50 ms).
+    if objetivo != process::current_pid() {
+        let fin = crate::time::pit::ticks() + 5;
+        loop {
+            match crate::arch::percpu::cpu_de_pid(objetivo) {
+                Some(c) if (mask & en_linea) & (1u64 << (c as u64 & 63)) == 0 => {}
+                _ => break,
+            }
+            if crate::time::pit::ticks() >= fin { break; }
+            process::wait_hlt_preemptible();
+        }
     }
+    0
 }
 
 fn sys_sched_getaffinity(pid: i64, cpusetsize: usize, mask_ptr: usize) -> i32 {

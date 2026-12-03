@@ -1419,6 +1419,123 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
                 voluntarios, t1.ru_nvcsw, involuntarios, zona > 0, menores, mayores_c, mayores, hijo_flt, hijo_vol, suben, st_min, st_cmin, st_maj, f0.ru_minflt, f1.ru_minflt, vol, invol);
         }
     }
+    // 4936. [2.2.0] sched_setaffinity mueve de CPU a la tarea que esta corriendo. Antes solo
+    // guardaba la mascara: el planificador la miraba al elegir el siguiente proceso, pero quien
+    // ya corria seguia en su CPU aunque la mascara la excluyera. (A) un hijo se fija a la CPU 1,
+    // a la 0 y otra vez a la 1, y getcpu justo despues de cada llamada (y durante 30 ms de
+    // calculo) da siempre la CPU pedida; (B) el padre fija a un hijo que calcula sin parar a una
+    // CPU y luego a la otra, y el hijo informa de la nueva en cuanto vuelve la llamada; (C) el
+    // proceso de primer plano de la consola no puede dejar la CPU 0 (su vuelta a la consola vive
+    // en la pila del BSP): una mascara sin la CPU 0 da -EINVAL y no cambia la suya.
+    {
+        use portix_rt::syscall as sc;
+        use core::sync::atomic::AtomicI64 as AI64;
+        fn ahora_ms() -> i64 {
+            let mut t = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
+            let _ = sc::sys_clock_gettime(1, &mut t);
+            t.tv_sec * 1000 + t.tv_nsec / 1_000_000
+        }
+        fn cpu() -> i64 { let mut c: u32 = 99; let _ = sc::sys_getcpu(&mut c, core::ptr::null_mut(), core::ptr::null_mut()); c as i64 }
+        fn fijar(pid: i64, m: u64) -> i32 { sc::sys_sched_setaffinity(pid, 8, &m) }
+        let cinco = sc::Timespec { tv_sec: 0, tv_nsec: 5_000_000 };
+        // CPUs en linea: pedir todas y leer lo que queda.
+        let mut previa: u64 = 0;
+        let _ = sc::sys_sched_getaffinity(0, 8, &mut previa);
+        let _ = fijar(0, u64::MAX);
+        let mut en_linea: u64 = 0;
+        let _ = sc::sys_sched_getaffinity(0, 8, &mut en_linea);
+        let dos_cpu = en_linea & 3 == 3;
+        let pag = sc::sys_mmap(0, 4096, 3, 0x21); // MAP_SHARED | MAP_ANONYMOUS
+        let celda = |i: usize| -> &'static AI64 { unsafe { &*((pag as usize + 8 * i) as *const AI64) } };
+        // (A) [0..3] CPU tras cada llamada, [3..6] resultado de cada llamada, [6] muestras fuera de sitio.
+        let mut tras = [-1i64; 3];
+        let mut rets = [-1i64; 3];
+        let mut fuera_a = -1i64;
+        let mut codigo_a = -1;
+        if pag > 0 && dos_cpu {
+            for i in 0..8 { celda(i).store(-1, Ordering::SeqCst); }
+            celda(6).store(0, Ordering::SeqCst);
+            let h = sc::sys_fork();
+            if h == 0 {
+                for (k, destino) in [1i64, 0, 1].iter().enumerate() {
+                    let r = fijar(0, 1u64 << destino);
+                    celda(k).store(cpu(), Ordering::SeqCst);
+                    celda(3 + k).store(r as i64, Ordering::SeqCst);
+                    let fin = ahora_ms() + 30;
+                    let mut x = 1u64;
+                    while ahora_ms() < fin {
+                        for i in 0..2000u64 { x = core::hint::black_box(x.rotate_left(7) ^ i); }
+                        if cpu() != *destino { celda(6).fetch_add(1, Ordering::SeqCst); }
+                    }
+                    core::hint::black_box(x);
+                }
+                sc::sys_exit(0);
+            }
+            if h > 0 {
+                let mut st = 0i32;
+                if sc::sys_waitpid(h as i32, &mut st, 0) == h { codigo_a = (st >> 8) & 0xff; }
+                for k in 0..3 { tras[k] = celda(k).load(Ordering::SeqCst); rets[k] = celda(3 + k).load(Ordering::SeqCst); }
+                fuera_a = celda(6).load(Ordering::SeqCst);
+            }
+        }
+        let ok_a = codigo_a == 0 && tras == [1, 0, 1] && rets == [0, 0, 0] && fuera_a == 0;
+        // (B) [0] ultima CPU del hijo, [1] vueltas, [2] parar.
+        let mut ret_b = [-1i32; 2];
+        let mut muestras_b = [[-1i64; 6]; 2];
+        let mut codigo_b = -1;
+        if pag > 0 && dos_cpu {
+            celda(0).store(-1, Ordering::SeqCst); celda(1).store(0, Ordering::SeqCst); celda(2).store(0, Ordering::SeqCst);
+            let h = sc::sys_fork();
+            if h == 0 {
+                let _ = fijar(0, 3);
+                let limite = ahora_ms() + 10000;
+                let mut x = 5u64;
+                while celda(2).load(Ordering::SeqCst) == 0 && ahora_ms() < limite {
+                    for i in 0..2000u64 { x = core::hint::black_box(x.rotate_left(3) ^ i); }
+                    celda(0).store(cpu(), Ordering::SeqCst);
+                    celda(1).fetch_add(1, Ordering::SeqCst);
+                }
+                core::hint::black_box(x);
+                sc::sys_exit(0);
+            }
+            if h > 0 {
+                let mut espera = 0;
+                while celda(1).load(Ordering::SeqCst) == 0 && espera < 200 { let _ = sc::sys_nanosleep(&cinco, core::ptr::null_mut()); espera += 1; }
+                for (k, destino) in [1i64, 0].iter().enumerate() {
+                    ret_b[k] = fijar(h, 1u64 << destino);
+                    // Tras volver la llamada el hijo ya no puede estar en la otra CPU: la
+                    // siguiente vuelta que complete informa de la nueva.
+                    let v0 = celda(1).load(Ordering::SeqCst);
+                    let mut espera = 0;
+                    while celda(1).load(Ordering::SeqCst) < v0 + 2 && espera < 100 { let _ = sc::sys_nanosleep(&cinco, core::ptr::null_mut()); espera += 1; }
+                    for m in 0..6 {
+                        muestras_b[k][m] = celda(0).load(Ordering::SeqCst);
+                        let _ = sc::sys_nanosleep(&cinco, core::ptr::null_mut());
+                    }
+                }
+                celda(2).store(1, Ordering::SeqCst);
+                let mut st = 0i32;
+                if sc::sys_waitpid(h as i32, &mut st, 0) == h { codigo_b = (st >> 8) & 0xff; }
+            }
+        }
+        let ok_b = codigo_b == 0 && ret_b == [0, 0] && muestras_b[0].iter().all(|c| *c == 1) && muestras_b[1].iter().all(|c| *c == 0);
+        // (C) primer plano: sin la CPU 0 no puede correr en ningun sitio.
+        let _ = fijar(0, 1);
+        let ret_c = fijar(0, 2);
+        let mut tras_c: u64 = 0;
+        let _ = sc::sys_sched_getaffinity(0, 8, &mut tras_c);
+        let cpu_c = cpu();
+        let ok_c = !dos_cpu || (ret_c == -22 && tras_c == 1 && cpu_c == 0);
+        if previa != 0 { let _ = fijar(0, previa); }
+        if pag > 0 { let _ = sc::sys_munmap(pag as usize, 4096); }
+        if ok_a && ok_b && ok_c && dos_cpu {
+            println!("[TEST 4936] sched_setaffinity mueve a la tarea que corre: el hijo pasa a las CPU {:?} justo al volver cada llamada (0 muestras fuera en 90 ms), el padre lleva a un hijo que calcula a la CPU 1 {:?} y a la 0 {:?}, y el primer plano no deja la CPU 0 ({})",
+                tras, muestras_b[0], muestras_b[1], ret_c);
+        } else {
+            println!("[TEST 4936] migracion por afinidad fallida: en_linea={:#x} A(cod={} tras={:?} rets={:?} fuera={}) B(cod={} rets={:?} cpu1={:?} cpu0={:?}) C(ret={} mascara={:#x} cpu={})",
+                en_linea, codigo_a, tras, rets, fuera_a, codigo_b, ret_b, muestras_b[0], muestras_b[1], ret_c, tras_c, cpu_c);
+        }
+    }
     // 12. Test Multiple Concurrent Children Fork & Reaping
     println!("[TEST 16] Testing multiple child forks (concurrency)...");
     let mut child_pids = [0i64; 3];

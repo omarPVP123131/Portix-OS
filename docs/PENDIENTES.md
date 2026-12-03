@@ -333,14 +333,13 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
   si «listo» llegó a tiempo y cuántos `[FORK]` hubo; T-028 dice qué mostró la
   consola cuando lee `-1`. El run siguiente certificó 3110/3110/0
   (47032964854), con la terminal del WM en verde.
-- [ ] **`sched_setaffinity` no mueve un proceso en marcha.** Con una máscara que
-  excluye su CPU devuelve 0 y `sched_getaffinity` la refleja, pero el proceso
-  sigue donde estaba: no pasa a `Ready`, así que la otra CPU no lo ve, y en la
-  suya el planificador lo devuelve como «actual» aunque no sea elegible.
-  Linux lo migra. Además, el proceso que lanza `run` no puede salir del BSP
-  (su vuelta a la consola vive en esa pila): habrá que decidir si ahí se
-  rechaza la máscara o se ignora con aviso. `portix-bench teclas` lo esquiva
-  fijando la afinidad del hijo desde el padre, antes de que corra.
+- [x] **`sched_setaffinity` no movía un proceso en marcha (arreglado, TEST
+  4936).** Con una máscara que excluía su CPU devolvía 0, pero el proceso
+  seguía donde estaba. Ahora la tarea propia cede la CPU al final de la
+  syscall (si no queda nadie, la CPU se va a ociosa; el BSP tiene ahora bucle
+  ocioso propio) y otra tarea en una CPU excluida la deja en su próximo tick,
+  con `sched_setaffinity` esperando hasta 50 ms. El proceso que lanza `run` no
+  puede salir del BSP: una máscara sin la CPU 0 da -EINVAL.
 - [x] **Un bucle de syscalls no se desaloja (confirmado y arreglado, TEST 4932).**
   Medido con `portix-bench desalojo <competidor> <medidor>` y
   `scripts/sonda_desalojo.py` (dos hijos fijados a la CPU 1). Eran tres fallos

@@ -211,6 +211,15 @@ const _: () = {
 };
 
 /// [E3c] ¿Hay otra CPU (distinta de la actual) ejecutando el PID `pid`?
+/// [2.2.0] Índice de la CPU que ejecuta ahora al proceso `pid`, si alguna.
+pub fn cpu_de_pid(pid: u64) -> Option<usize> {
+    for i in 0..MAX_CPUS {
+        let b = por_indice(i);
+        if b.instalado.load(Ordering::Relaxed) && b.pid_actual.load(Ordering::SeqCst) == pid { return Some(i); }
+    }
+    None
+}
+
 /// Un proceso `Ready` que todavía figura como actual en otra CPU está a medio
 /// bloquear/expropiar en ella y NO puede tomarse (doble ejecución).
 pub fn pid_en_otra_cpu(pid: u64) -> bool {

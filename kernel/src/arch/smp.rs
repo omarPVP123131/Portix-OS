@@ -1258,6 +1258,49 @@ pub extern "C" fn ap_tick_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
     }
 }
 
+/// [2.2.0] Pila del bucle ocioso del BSP. El BSP no tenía contexto ocioso: con
+/// un proceso cargado sólo podía dejarlo por otro proceso listo. Ahora, si una
+/// máscara de afinidad lo echa de la CPU 0 y no hay nadie más, el BSP espera
+/// aquí y su IRQ0 elige al siguiente (`schedule_tick`, `BSP_OCIOSO`).
+#[repr(C, align(16))]
+struct PilaOciosa([u8; 65536]);
+static mut PILA_OCIOSA_BSP: PilaOciosa = PilaOciosa([0; 65536]);
+/// El BSP está en su bucle ocioso (sin proceso): su IRQ0 puede tomar uno listo.
+pub static BSP_OCIOSO: AtomicBool = AtomicBool::new(false);
+
+#[no_mangle]
+pub extern "C" fn bsp_bucle_ocioso() -> ! {
+    crate::process::scheduler::liberar_contexto_saliente();
+    BSP_OCIOSO.store(true, Ordering::SeqCst);
+    loop {
+        unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+        // Como el bucle de espera del BSP en `schedule_tick`: la red sigue viva.
+        { let _g = crate::arch::bkl::Guard::tomar(); crate::net::poll(); }
+    }
+}
+
+/// [2.2.0] Esta CPU deja el contexto actual (ya aparcado por quien llama) y se
+/// va a su bucle ocioso: el del AP o, en el BSP, `bsp_bucle_ocioso`.
+pub fn ir_a_ocioso() -> ! {
+    if !is_bsp() { ap_ir_a_ocioso(); }
+    unsafe { core::arch::asm!("cli", options(nomem, nostack)); }
+    crate::arch::bkl::soltar_todo();
+    unsafe { let c = crate::process::current_raw(); if !c.is_null() { crate::process::scheduler::diferir_liberacion(c); } }
+    crate::arch::debug_regs::disable_all();
+    let kcr3 = paging::KERNEL_CR3.load(Ordering::Relaxed);
+    if kcr3 != 0 && paging::read_cr3() != kcr3 { paging::write_cr3(kcr3); }
+    crate::arch::percpu::fijar_pid_actual(0);
+    let top = unsafe { core::ptr::addr_of!(PILA_OCIOSA_BSP) as u64 + 65536 };
+    unsafe {
+        core::arch::asm!(
+            "mov rsp, {top}",
+            "jmp {f}",
+            top = in(reg) top, f = sym bsp_bucle_ocioso,
+            options(noreturn)
+        );
+    }
+}
+
 /// [E3c] Abandona el contexto actual de este AP (proceso que salió o nada que
 /// ejecutar) y vuelve al bucle ocioso con la pila original del AP.
 pub fn ap_ir_a_ocioso() -> ! {

@@ -372,7 +372,8 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
   `/proc/<pid>/stat` son reales (antes `vmsize/4`).
 - [x] **`CLOCK_PROCESS_CPUTIME_ID`/`CLOCK_THREAD_CPUTIME_ID` falsos (arreglado,
   TEST 4933).** Devolvían `ticks_used`, la rodaja, que vuelve a 0 cada 100 ms.
-  Ahora dan `utime + stime` del grupo o del hilo y no retroceden.
+  Ahora dan `utime + stime` del grupo o del hilo y no retroceden. Certificado
+  3112/3112/0 (run 47051752209).
 - [ ] **`ru_nvcsw`/`ru_nivcsw` y `ru_minflt`/`ru_majflt` a 0.** No se cuentan
   los cambios de contexto ni los fallos de página por proceso. Además,
   `ru_maxrss` se muestrea en `munmap` sólo si se desmapea 1 MiB o más: con

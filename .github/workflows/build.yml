@@ -137,6 +137,26 @@ jobs:
         timeout-minutes: 20
         run: python3 scripts/prueba_red.py
 
+      # [2.2.0] Línea base con KVM: Portix, Alpine 3.25 y Debian 13 en la misma
+      # VM con el mismo binario estático (scripts/linea_base.py, docs/LINEA_BASE.md).
+      # Sólo con la suite completa; informa (resumen del job y una anotación), no falla.
+      - name: Caché de las imágenes de Alpine y Debian
+        if: env.COMPLETA == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/linea-base/linea-base/*.iso
+            ${{ runner.temp }}/linea-base/linea-base/debian-13-nocloud-amd64-20261130-2678.qcow2
+          key: linea-base-alpine-3.25.0-debian-20261130-2678
+
+      - name: Línea base con KVM (Portix, Alpine, Debian)
+        if: env.COMPLETA == 'true'
+        continue-on-error: true
+        timeout-minutes: 40
+        env:
+          PORTIX_CACHE_BASE: ${{ runner.temp }}/linea-base
+        run: timeout 2100 python3 -u scripts/linea_base.py --ci
+
       # [2.1.1] Dos niveles para no frenar el desarrollo:
       #   - push a master y PR: suite RÁPIDA (job `rapida`, secciones sin
       #     toolchains, POSIX incluido). Da el aviso en minutos; no certifica.

@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Pruebas del análisis y la tabla de scripts/linea_base.py (sin QEMU)."""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import linea_base as lb  # noqa: E402
+
+SALIDA = """\
+BANCO-INICIO version=2 ms=300 reps=5
+BANCO-INFO reloj_res_ns=1 reloj_paso_ns=10000000 cpus=2
+BANCO syscall_getppid mediana=108.7 min=103.1 max=116.2 unidad=ns ops=2750720
+PROC: exit PID=7 name='/root/px-banco' code=0
+BANCO fork_wait mediana=85.9 min=84.9 max=86.4 unidad=us ops=3502
+BANCO escribir_fichero_fsync mediana=88.9 min=84.2 max=94.1 unidad=MB/s ops=1280
+BANCO-FIN
+"""
+
+
+class Analisis(unittest.TestCase):
+    def test_banco(self):
+        r = lb.analizar_banco(SALIDA)
+        self.assertEqual(set(r), {"syscall_getppid", "fork_wait", "escribir_fichero_fsync"})
+        self.assertEqual(r["fork_wait"], {"mediana": 85.9, "min": 84.9, "max": 86.4, "unidad": "us", "ops": 3502})
+
+    def test_banco_linea_rota_no_cuenta(self):
+        r = lb.analizar_banco("BANCO stat mediana=3[SCHED]51.0 min=1 max=2 unidad=ns ops=4\n")
+        self.assertEqual(r, {})
+
+    def test_info(self):
+        self.assertEqual(lb.analizar_info(SALIDA), {"reloj_res_ns": 1, "reloj_paso_ns": 10000000, "cpus": 2})
+        self.assertEqual(lb.analizar_info("nada"), {})
+
+    def test_meminfo(self):
+        t = "MemTotal:         439128 kB\r\nMemFree:          400000 kB\r\nMemAvailable:     410000 kB\r\n"
+        self.assertEqual(lb.analizar_meminfo(t), {"MemTotal": 439128, "MemFree": 400000, "MemAvailable": 410000})
+
+    def test_relacion(self):
+        self.assertAlmostEqual(lb.relacion(200.0, [100.0, 50.0], False), 4.0)   # coste: contra el menor
+        self.assertAlmostEqual(lb.relacion(50.0, [100.0, 200.0], True), 4.0)    # MB/s: contra el mayor
+        self.assertIsNone(lb.relacion(None, [1.0], False))
+        self.assertIsNone(lb.relacion(1.0, [None], False))
+
+    def test_formato_relacion(self):
+        self.assertEqual(lb._fmt_relacion(0.05), "×0.05")
+        self.assertEqual(lb._fmt_relacion(4.84), "×4.8")
+        self.assertEqual(lb._fmt_relacion(149253.7), "×149254")
+        self.assertEqual(lb._fmt_relacion(None), "—")
+
+    def test_formato(self):
+        self.assertEqual(lb._fmt(108.7, "ns"), "108.7 ns")
+        self.assertEqual(lb._fmt(21197.4, "ns"), "21.2 µs")
+        self.assertEqual(lb._fmt(85.9, "us"), "85.9 µs")
+        self.assertEqual(lb._fmt(12500.0, "us"), "12.5 ms")
+        self.assertEqual(lb._fmt(9390.9, "ns"), "9.4 µs")
+        self.assertEqual(lb._fmt(1526.9, "us"), "1.5 ms")
+        self.assertEqual(lb._fmt(None, "ns"), "—")
+
+    def test_tabla(self):
+        res = [
+            {"sistema": "portix", "titulo": "Portix", "arranque_s": 40.0, "meminfo": {"MemAvailable": 409600},
+             "banco": lb.analizar_banco(SALIDA)},
+            {"sistema": "alpine", "titulo": "Alpine 3.25", "arranque_s": 16.0, "meminfo": {"MemAvailable": 450560},
+             "banco": lb.analizar_banco(SALIDA.replace("85.9", "42.95"))},
+        ]
+        res[0]["info"] = lb.analizar_info(SALIDA)
+        res[1]["info"] = {"reloj_res_ns": 1, "reloj_paso_ns": 40, "cpus": 2}
+        t = lb.tabla_markdown(res)
+        self.assertIn("| Resolución declarada de `CLOCK_MONOTONIC` (`clock_getres`) | 1.0 ns | 1.0 ns | ×1.0 |", t)
+        self.assertIn("| Paso real de `CLOCK_MONOTONIC` (menor salto observado) | 10.0 ms | 40.0 ns | ×250000 |", t)
+        self.assertIn("| Medida | Portix | Alpine 3.25 | Portix / mejor Linux |", t)
+        self.assertIn("| Arranque hasta la consola | 40.0 s | 16.0 s | ×2.5 |", t)
+        self.assertIn("| `fork` + `_exit` + `waitpid` | 85.9 µs | 43.0 µs | ×2.0 |", t)
+        self.assertIn("| Memoria disponible en reposo (MemAvailable) | 400 MiB | 440 MiB | ×1.1 |", t)
+        # Una medida que falta en todos sale con guiones, sin romper la tabla.
+        self.assertIn("| `stat` de un fichero | — | — | — |", t)
+        self.assertEqual(len({l.count("|") for l in t.strip().splitlines()}), 1)
+
+    def test_medidas_coinciden_con_px_banco(self):
+        with open(lb.FUENTE, encoding="utf-8") as f:
+            fuente = f.read()
+        for clave, _, _ in lb.MEDIDAS:
+            self.assertIn(f'"{clave}"', fuente, clave)
+
+
+if __name__ == "__main__":
+    unittest.main()

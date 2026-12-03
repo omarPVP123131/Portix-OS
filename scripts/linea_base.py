@@ -1,0 +1,556 @@
+#!/usr/bin/env python3
+"""Línea base de rendimiento: Portix frente a Alpine y Debian en la misma VM.
+
+Los tres sistemas arrancan en la MISMA máquina virtual (QEMU `pc`, 512 MiB,
+2 vCPU, disco IDE, e1000 con red de usuario, consola serie; KVM si el anfitrión
+lo ofrece y, si no, TCG) y ejecutan el MISMO binario estático, `px-banco`
+(userland/c_linux/px-banco.c, ABI de Linux), compilado aquí con el gcc del
+anfitrión. El binario no va en la imagen de Portix (T-029: Portix no distribuye
+utilidades propias en C):
+  * Portix lo descarga por HTTP del anfitrión (`curl`, 10.0.2.2) a /root, y lo
+    ejecuta allí: la E/S de fichero va a su raíz ext2 en el disco IDE.
+  * Alpine (ISO `virt`) y Debian (imagen `nocloud`) lo leen de un disco ext2
+    aparte, en el mismo controlador IDE, y su E/S de fichero va a ese disco
+    (también ext2).
+
+Mide además el arranque (desde que arranca QEMU hasta que la consola acepta
+órdenes: el prompt de Portix, el `login:` de Alpine y Debian) y la memoria en
+reposo (/proc/meminfo, 15 s después de arrancar).
+
+Las imágenes de Alpine y Debian van fijadas por versión y suma; Debian se
+prepara una vez (sin el asistente de primer arranque y con la consola serie
+entrando como root) con `debugfs`, sin montar nada.
+
+Uso:
+  python3 scripts/linea_base.py [--sistemas portix,alpine,debian] [--ms 300]
+          [--reps 5] [--accel auto|kvm|tcg] [--img build/dist/portix.img]
+Deja build/linea_base/resultados.json y la tabla en Markdown (también en
+build/linea_base/tabla.md).
+"""
+import argparse
+import datetime
+import functools
+import hashlib
+import http.server
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+FUENTE = RAIZ / "userland" / "c_linux" / "px-banco.c"
+SALIDA = RAIZ / "build" / "linea_base"
+CACHE = Path(os.environ.get("PORTIX_CACHE_BASE", "/var/tmp/cache-base")) / "linea-base"
+
+ALPINE = {
+    "nombre": "Alpine Linux 3.25.0 (virt)",
+    "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-virt-3.25.0-x86_64.iso",
+    "fichero": "alpine-virt-3.25.0-x86_64.iso",
+    "sha256": "185c413aa9120a3a44caa6a63f8591fd4780f20a551fd3f9a7c96851f3c83360",
+}
+DEBIAN = {
+    "nombre": "Debian 13 trixie (nocloud 20261130-2678)",
+    "url": "https://cloud.debian.org/images/cloud/trixie/20261130-2678/debian-13-nocloud-amd64-20261130-2678.qcow2",
+    "fichero": "debian-13-nocloud-amd64-20261130-2678.qcow2",
+    "sha512": "b2afdb141b26bb461a6bb7afe7f31c6f41cbb70fa7c2728cbb10160e77e2eb08"
+              "693bc7effe1e90977ae2c7df6efcdbb5b5651e1309243fde5eb4495eb98f4c02",
+}
+
+# Medidas de px-banco: (nombre, descripción, ¿más es mejor?)
+MEDIDAS = [
+    ("syscall_getppid", "syscall vacía (`getppid`)", False),
+    ("abrir_cerrar", "`open` + `close` de un fichero", False),
+    ("stat", "`stat` de un fichero", False),
+    ("leer_dev_zero_4k", "`read` de 4 KiB de /dev/zero", False),
+    ("crear_borrar", "crear y borrar un fichero vacío", False),
+    ("tuberia_ida_vuelta", "tubería: 1 byte de ida y vuelta entre dos procesos", False),
+    ("fork_wait", "`fork` + `_exit` + `waitpid`", False),
+    ("fork_exec_wait", "`fork` + `execve` (estático) + `waitpid`", False),
+    ("hilo_crear_unir", "`pthread_create` + `pthread_join`", False),
+    ("fallo_de_pagina", "fallo de página anónima (16 MiB, por página)", False),
+    ("escribir_fichero_fsync", "escribir 16 MiB en bloques de 64 KiB + `fsync`", True),
+    ("releer_fichero", "releer esos 16 MiB (en caché)", True),
+]
+_RE_BANCO = re.compile(r"BANCO (\w+) mediana=([\d.]+) min=([\d.]+) max=([\d.]+) unidad=(\S+) ops=(\d+)")
+_RE_INFO = re.compile(r"BANCO-INFO reloj_res_ns=(\d+) reloj_paso_ns=(-?\d+) cpus=(-?\d+)")
+_RE_MEMINFO = re.compile(r"^(MemTotal|MemFree|MemAvailable):\s+(\d+) kB", re.M)
+
+
+def log(msg):
+    print(f"[linea-base] {msg}", flush=True)
+
+
+# ── análisis (probado en scripts/test_linea_base.py) ──────────────────────────
+
+def analizar_banco(texto):
+    """Medidas `BANCO …` de una salida de px-banco (la última de cada nombre)."""
+    res = {}
+    for m in _RE_BANCO.finditer(texto):
+        res[m.group(1)] = {"mediana": float(m.group(2)), "min": float(m.group(3)),
+                           "max": float(m.group(4)), "unidad": m.group(5), "ops": int(m.group(6))}
+    return res
+
+
+def analizar_info(texto):
+    """Resolución declarada y paso real de CLOCK_MONOTONIC (ns), y CPUs en línea."""
+    m = _RE_INFO.search(texto)
+    if not m:
+        return {}
+    return {"reloj_res_ns": int(m.group(1)), "reloj_paso_ns": int(m.group(2)), "cpus": int(m.group(3))}
+
+
+def analizar_meminfo(texto):
+    """kB de MemTotal, MemFree y MemAvailable (la última aparición de cada uno)."""
+    return {k: int(v) for k, v in _RE_MEMINFO.findall(texto)}
+
+
+def _fmt(v, unidad):
+    if v is None:
+        return "—"
+    if unidad == "s":
+        return f"{v:.1f} s"
+    if unidad == "MiB":
+        return f"{v:.0f} MiB"
+    if unidad in ("ns", "us"):
+        ns = v * (1000 if unidad == "us" else 1)
+        for div, nombre in ((1e9, "s"), (1e6, "ms"), (1e3, "µs")):
+            if ns >= div:
+                return f"{ns / div:.1f} {nombre}"
+        return f"{ns:.1f} ns"
+    return f"{v:.1f} {unidad}"
+
+
+def relacion(portix, linux, mas_es_mejor):
+    """Veces que Portix es más lento que el mejor Linux (>1 = más lento)."""
+    vals = [v for v in linux if v]
+    if not portix or not vals:
+        return None
+    mejor = max(vals) if mas_es_mejor else min(vals)
+    return mejor / portix if mas_es_mejor else portix / mejor
+
+
+def _fmt_relacion(q):
+    if q is None:
+        return "—"
+    if q < 1:
+        return f"×{q:.2f}"
+    return f"×{q:.0f}" if q >= 100 else f"×{q:.1f}"
+
+
+def tabla_markdown(resultados):
+    """Tabla con una columna por sistema y la relación Portix / mejor Linux."""
+    sistemas = [r for r in resultados if r.get("sistema")]
+    nombres = [r["sistema"] for r in sistemas]
+    por = {r["sistema"]: r for r in sistemas}
+    linux = [n for n in nombres if n != "portix"]
+    cab = "| Medida | " + " | ".join(por[n].get("titulo", n) for n in nombres)
+    cab += " | Portix / mejor Linux |" if "portix" in por and linux else " |"
+    lineas = [cab, "|" + "---|" * (len(nombres) + 1 + ("portix" in por and bool(linux)))]
+
+    def fila(desc, valores, unidad, mas_es_mejor):
+        celdas = [_fmt(valores.get(n), unidad) for n in nombres]
+        s = f"| {desc} | " + " | ".join(celdas)
+        if "portix" in por and linux:
+            q = relacion(valores.get("portix"), [valores.get(n) for n in linux], mas_es_mejor)
+            s += " | " + _fmt_relacion(q) + " |"
+        else:
+            s += " |"
+        lineas.append(s)
+
+    fila("Resolución declarada de `CLOCK_MONOTONIC` (`clock_getres`)",
+         {n: por[n].get("info", {}).get("reloj_res_ns") for n in nombres}, "ns", False)
+    fila("Paso real de `CLOCK_MONOTONIC` (menor salto observado)",
+         {n: por[n].get("info", {}).get("reloj_paso_ns") for n in nombres}, "ns", False)
+    fila("Arranque hasta la consola", {n: por[n].get("arranque_s") for n in nombres}, "s", False)
+    disp = {}
+    for n in nombres:
+        kb = por[n].get("meminfo", {}).get("MemAvailable")
+        disp[n] = kb / 1024 if kb else None
+    fila("Memoria disponible en reposo (MemAvailable)", disp, "MiB", True)
+    for clave, desc, mas in MEDIDAS:
+        vals, unidad = {}, None
+        for n in nombres:
+            b = por[n].get("banco", {}).get(clave)
+            if b:
+                vals[n], unidad = b["mediana"], b["unidad"]
+        fila(desc, vals, unidad or "", mas)
+    return "\n".join(lineas) + "\n"
+
+
+# ── preparación en el anfitrión ───────────────────────────────────────────────
+
+def suma(ruta, algo="sha256"):
+    """Suma de un fichero leído a trozos (la imagen de Portix ocupa más que la RAM)."""
+    h = hashlib.new(algo)
+    with open(ruta, "rb") as f:
+        for trozo in iter(lambda: f.read(1 << 20), b""):
+            h.update(trozo)
+    return h.hexdigest()
+
+
+def compilar_banco(destino):
+    gcc = shutil.which("gcc")
+    if not gcc:
+        raise SystemExit("[linea-base] hace falta gcc con libc estática (libc6-dev)")
+    subprocess.run([gcc, "-static", "-O2", "-Wall", "-Wextra", "-o", str(destino), str(FUENTE), "-lpthread"],
+                   check=True)
+    version = subprocess.run([gcc, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
+    return suma(destino), version
+
+
+def descargar(info, clave):
+    CACHE.mkdir(parents=True, exist_ok=True)
+    f = CACHE / info["fichero"]
+    algo = "sha512" if clave == "sha512" else "sha256"
+    if f.exists() and suma(f, algo) == info[clave]:
+        return f
+    log(f"descargando {info['url']}")
+    tmp = f.with_suffix(".part")
+    with urllib.request.urlopen(info["url"], timeout=60) as r, open(tmp, "wb") as o:
+        shutil.copyfileobj(r, o, 1 << 20)
+    h = suma(tmp, algo)
+    if h != info[clave]:
+        tmp.unlink()
+        raise SystemExit(f"[linea-base] {info['fichero']}: {algo} {h} no coincide con el fijado")
+    tmp.rename(f)
+    return f
+
+
+def _particion_raiz(raw):
+    """(primer sector, sectores) de la partición 1 de una tabla GPT."""
+    with open(raw, "rb") as f:
+        f.seek(512)
+        h = f.read(92)
+        if h[:8] != b"EFI PART":
+            raise SystemExit("[linea-base] la imagen de Debian no tiene GPT")
+        lba, _, _ = struct.unpack_from("<QII", h, 72)
+        f.seek(lba * 512)
+        e = f.read(128)
+        a, b = struct.unpack_from("<QQ", e, 32)
+    return a, b - a + 1
+
+
+def preparar_debian(qcow2):
+    """Copia de Debian sin asistente de primer arranque y con root en la serie."""
+    prep = CACHE / (qcow2.stem + "-preparada.qcow2")
+    if prep.exists():
+        return prep
+    debugfs = shutil.which("debugfs") or "/sbin/debugfs"
+    with tempfile.TemporaryDirectory(dir=CACHE) as d:
+        d = Path(d)
+        raw, raiz = d / "d.raw", d / "raiz.img"
+        subprocess.run(["qemu-img", "convert", "-O", "raw", str(qcow2), str(raw)], check=True)
+        ini, n = _particion_raiz(raw)
+        subprocess.run(["dd", f"if={raw}", f"of={raiz}", "bs=512", f"skip={ini}", f"count={n}",
+                        "conv=sparse", "status=none"], check=True)
+        conf = d / "autologin.conf"
+        conf.write_text("[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin root "
+                        "--keep-baud 115200,57600,38400,9600 - $TERM\n")
+        ordenes = ("symlink /etc/systemd/system/systemd-firstboot.service /dev/null\n"
+                   "mkdir /etc/systemd/system/serial-getty@ttyS0.service.d\n"
+                   f"write {conf} /etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf\n")
+        subprocess.run([debugfs, "-w", "-f", "-", str(raiz)], input=ordenes, text=True, check=True,
+                       capture_output=True)
+        subprocess.run(["e2fsck", "-fn", str(raiz)], check=True, capture_output=True)
+        subprocess.run(["dd", f"if={raiz}", f"of={raw}", "bs=512", f"seek={ini}", "conv=notrunc,sparse",
+                        "status=none"], check=True)
+        tmp = prep.with_suffix(".part")
+        subprocess.run(["qemu-img", "convert", "-O", "qcow2", str(raw), str(tmp)], check=True)
+        tmp.rename(prep)
+    return prep
+
+
+def disco_banco(binario, destino):
+    """Disco ext2 de 64 MiB con px-banco en la raíz (para Alpine y Debian)."""
+    with tempfile.TemporaryDirectory() as d:
+        shutil.copy2(binario, Path(d) / "px-banco")
+        os.chmod(Path(d) / "px-banco", 0o755)
+        subprocess.run(["mke2fs", "-q", "-F", "-t", "ext2", "-L", "BANCO", "-d", d, str(destino), "64M"],
+                       check=True)
+
+
+# ── máquina virtual ───────────────────────────────────────────────────────────
+
+def aceleracion(modo):
+    if modo == "kvm" or (modo == "auto" and os.access("/dev/kvm", os.R_OK | os.W_OK)):
+        return ["-accel", "kvm", "-cpu", "host"], "kvm"
+    return ["-accel", "tcg"], "tcg"
+
+
+class VM:
+    """QEMU con la consola serie por stdio y un registro con marca de tiempo."""
+
+    def __init__(self, discos, accel, extra=()):
+        self.buf = bytearray()
+        self.lock = threading.Lock()
+        cmd = ["qemu-system-x86_64", "-m", "512M", "-smp", "2", *discos,
+               "-netdev", "user,id=u1", "-device", "e1000,netdev=u1",
+               "-display", "none", "-serial", "stdio", "-monitor", "none", *accel, *extra]
+        self.t0 = time.monotonic()
+        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, bufsize=0)
+        threading.Thread(target=self._leer, daemon=True).start()
+
+    def _leer(self):
+        while True:
+            b = self.p.stdout.read(4096)
+            if not b:
+                break
+            with self.lock:
+                self.buf.extend(b)
+
+    def largo(self):
+        with self.lock:
+            return len(self.buf)
+
+    def texto(self, desde=0):
+        with self.lock:
+            return self.buf[desde:].decode(errors="replace")
+
+    def esperar(self, patron, desde=0, timeout=60.0):
+        fin = time.monotonic() + timeout
+        p = patron.encode()
+        while time.monotonic() < fin:
+            with self.lock:
+                if p in self.buf[desde:]:
+                    return True
+            if self.p.poll() is not None:
+                return False
+            time.sleep(0.05)
+        return False
+
+    def enviar(self, s, pausa=0.0):
+        for c in s:
+            self.p.stdin.write(c.encode())
+            self.p.stdin.flush()
+            if pausa:
+                time.sleep(pausa)
+
+    def orden(self, linea, timeout=120.0, fin=None):
+        """Ejecuta `linea` en una consola Linux y espera su marca de fin."""
+        marca = f"@@LB{int(time.monotonic() * 1000) % 10**8}@@"
+        partida = marca[:4] + '""' + marca[4:]  # el eco escribe @@LB""…, la salida @@LB…
+        desde = self.largo()
+        self.enviar(f"{linea}; echo {partida}\r", pausa=0.002)
+        ok = self.esperar(fin or marca, desde, timeout)
+        return ok, self.texto(desde)
+
+    def cerrar(self):
+        try:
+            self.p.kill()
+            self.p.wait(timeout=10)
+        except Exception:
+            pass
+
+
+def _linux_comun(vm, res, disco_dev, ms, reps, espera):
+    time.sleep(espera)
+    _, t = vm.orden("cat /proc/meminfo | head -3; uname -r", timeout=60)
+    res["meminfo"] = analizar_meminfo(t)
+    m = re.search(r"\n(\d+\.\d+\S*)\r?\n", t)
+    res["nucleo"] = m.group(1) if m else ""
+    # El controlador ext4 monta el ext2 del disco; en Alpine hay que cargarlo.
+    ok, t = vm.orden(f"modprobe ext4 2>/dev/null; mkdir -p /mnt/b && mount -t ext4 {disco_dev} /mnt/b"
+                     " && sha256sum /mnt/b/px-banco", timeout=60)
+    res["sha256_invitado"] = (re.search(r"\b([0-9a-f]{64})\b", t) or [None, None])[1]
+    ok, t = vm.orden(f"/mnt/b/px-banco /mnt/b {ms} {reps}", timeout=1800)
+    res["banco"] = analizar_banco(t)
+    res["info"] = analizar_info(t)
+    if "BANCO-FIN" not in t:
+        res["error"] = "px-banco no terminó: " + (re.search(r"BANCO-ERROR.*", t) or [t[-300:]])[0]
+
+
+def medir_alpine(iso, disco, accel, ms, reps, espera):
+    res = {"sistema": "alpine", "titulo": "Alpine 3.25", "version": ALPINE["nombre"]}
+    vm = VM(["-drive", f"file={disco},format=raw,if=ide,index=0,media=disk",
+             "-drive", f"file={iso},format=raw,if=ide,index=2,media=cdrom,readonly=on", "-boot", "d"], accel)
+    try:
+        if not vm.esperar("boot:", timeout=120):
+            return {**res, "error": "sin prompt de syslinux"}
+        vm.enviar("virt console=ttyS0,115200\r")
+        if not vm.esperar("login:", timeout=600):
+            return {**res, "error": "sin login:"}
+        res["arranque_s"] = time.monotonic() - vm.t0
+        desde = vm.largo()
+        vm.enviar("root\r")
+        if not vm.esperar(":~# ", desde, timeout=60):
+            return {**res, "error": "sin shell tras login"}
+        time.sleep(1)
+        _linux_comun(vm, res, "/dev/sda", ms, reps, espera)
+    finally:
+        vm.cerrar()
+    return res
+
+
+def medir_debian(base, disco, accel, ms, reps, espera, tmp):
+    res = {"sistema": "debian", "titulo": "Debian 13", "version": DEBIAN["nombre"]}
+    capa = Path(tmp) / "debian-capa.qcow2"
+    subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-b", str(base), "-F", "qcow2", str(capa)],
+                   check=True)
+    vm = VM(["-drive", f"file={capa},format=qcow2,if=ide,index=0,media=disk",
+             "-drive", f"file={disco},format=raw,if=ide,index=1,media=disk"], accel)
+    try:
+        if not vm.esperar("login:", timeout=900):
+            return {**res, "error": "sin login:"}
+        res["arranque_s"] = time.monotonic() - vm.t0
+        if not vm.esperar(":~# ", timeout=120):
+            return {**res, "error": "sin shell tras el login automático"}
+        time.sleep(1)
+        _linux_comun(vm, res, "/dev/sdb", ms, reps, espera)
+    finally:
+        vm.cerrar()
+    return res
+
+
+def medir_portix(img, binario, accel, ms, reps, espera, tmp):
+    res = {"sistema": "portix", "titulo": "Portix"}
+    copia = Path(tmp) / "portix.img"
+    subprocess.run(["cp", "--sparse=always", str(img), str(copia)], check=True)
+    res["imagen_sha256"] = suma(img)
+    try:
+        res["version"] = "Portix " + subprocess.run(["git", "describe", "--always", "--dirty"], cwd=RAIZ,
+                                                    capture_output=True, text=True).stdout.strip()
+    except Exception:
+        res["version"] = "Portix"
+    # Servidor HTTP del anfitrión con sólo px-banco (10.0.2.2:<puerto> desde el invitado).
+    servir = Path(tmp) / "http"
+    servir.mkdir()
+    shutil.copy2(binario, servir / "px-banco")
+
+    class Silencioso(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Silencioso, directory=str(servir)))
+    puerto = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    vm = VM(["-drive", f"file={copia},format=raw,if=ide,index=0,media=disk"], accel)
+    prompt = "root@portix:"
+    try:
+        # La consola serie de Portix dibuja el prompt al recibir entrada: tras
+        # registrarse init, un retorno de carro cada 0,5 s hasta que aparece.
+        if not vm.esperar("init process PID=1 registered", timeout=900):
+            return {**res, "error": "init no arrancó"}
+        listo = False
+        for _ in range(240):
+            vm.enviar("\r")
+            if vm.esperar(prompt, max(0, vm.largo() - 64), 0.5):
+                listo = True
+                break
+        if not listo:
+            return {**res, "error": "sin prompt"}
+        res["arranque_s"] = time.monotonic() - vm.t0
+        time.sleep(espera)
+
+        def consola(linea, patron, timeout):
+            desde = vm.largo()
+            vm.enviar(linea + "\r", pausa=0.01)
+            ok = vm.esperar(patron, desde + len(linea), timeout)
+            if ok and patron != prompt:
+                vm.esperar(prompt, desde + len(linea), 60)
+            return ok, vm.texto(desde)
+        _, t = consola("cat /proc/meminfo", "MemAvailable", 60)
+        res["meminfo"] = analizar_meminfo(t)
+        vm.esperar(prompt, vm.largo() - 200, 10)
+        ok, t = consola(f"run curl -o /root/px-banco http://10.0.2.2:{puerto}/px-banco",
+                        "guardado exitosamente", 600)
+        if not ok:
+            return {**res, "error": "no se pudo descargar px-banco: " + t[-300:]}
+        ok, t = consola(f"run /root/px-banco /root {ms} {reps}", "BANCO-FIN", 3600)
+        res["banco"] = analizar_banco(t)
+        res["info"] = analizar_info(t)
+        res["trazas_serie_bytes"] = len(t.encode())
+        if not ok:
+            res["error"] = "px-banco no terminó: " + (re.search(r"BANCO-ERROR.*", t) or [t[-300:]])[0]
+    finally:
+        vm.cerrar()
+        srv.shutdown()
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--sistemas", default="portix,alpine,debian")
+    ap.add_argument("--img", type=Path, default=RAIZ / "build" / "dist" / "portix.img")
+    ap.add_argument("--ms", type=int, default=300, help="milisegundos por repetición de cada medida")
+    ap.add_argument("--reps", type=int, default=5, help="repeticiones de cada medida (se da la mediana)")
+    ap.add_argument("--accel", choices=["auto", "kvm", "tcg"], default="auto")
+    ap.add_argument("--espera", type=float, default=15.0, help="segundos en reposo tras arrancar")
+    ap.add_argument("--salida", type=Path, default=SALIDA)
+    ap.add_argument("--ci", action="store_true",
+                    help="GitHub Actions: tabla en el resumen del job y en una anotación; sale 0 aunque falle algo")
+    ap.add_argument("--tabla", type=Path, help="sólo redibuja la tabla de un resultados.json ya medido")
+    args = ap.parse_args()
+    if args.tabla:
+        print(tabla_markdown(json.loads(args.tabla.read_text())["resultados"]), end="")
+        return 0
+    sistemas = [s.strip() for s in args.sistemas.split(",") if s.strip()]
+    accel, nombre_accel = aceleracion(args.accel)
+    args.salida.mkdir(parents=True, exist_ok=True)
+    binario = args.salida / "px-banco"
+    sha, gcc = compilar_banco(binario)
+    log(f"px-banco {binario.stat().st_size} B sha256={sha[:16]}… ({gcc}); aceleración {nombre_accel}")
+    resultados = []
+    with tempfile.TemporaryDirectory(prefix="linea-base-") as tmp:
+        disco = Path(tmp) / "banco.img"
+        for s in sistemas:
+            log(f"=== {s} ===")
+            t0 = time.monotonic()
+            if s == "portix":
+                r = medir_portix(args.img, binario, accel, args.ms, args.reps, args.espera, tmp)
+            elif s == "alpine":
+                disco_banco(binario, disco)
+                r = medir_alpine(descargar(ALPINE, "sha256"), disco, accel, args.ms, args.reps, args.espera)
+            elif s == "debian":
+                disco_banco(binario, disco)
+                base = preparar_debian(descargar(DEBIAN, "sha512"))
+                r = medir_debian(base, disco, accel, args.ms, args.reps, args.espera, tmp)
+            else:
+                raise SystemExit(f"[linea-base] sistema desconocido: {s}")
+            if r.get("sha256_invitado") and r["sha256_invitado"] != sha:
+                r["error"] = f"el binario del invitado no es el compilado ({r['sha256_invitado'][:16]}…)"
+            r["duracion_s"] = round(time.monotonic() - t0, 1)
+            log(f"{s}: arranque {r.get('arranque_s', 0):.1f} s, {len(r.get('banco', {}))} medidas"
+                + (f", ERROR: {r['error']}" if r.get("error") else ""))
+            resultados.append(r)
+    datos = {"fecha": datetime.datetime.now().isoformat(timespec="seconds"), "aceleracion": nombre_accel,
+             "qemu": subprocess.run(["qemu-system-x86_64", "--version"], capture_output=True,
+                                    text=True).stdout.splitlines()[0],
+             "anfitrion_cpu": next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo")
+                                    if l.startswith("model name")), ""),
+             "px_banco_sha256": sha, "gcc": gcc, "ms": args.ms, "reps": args.reps, "resultados": resultados}
+    (args.salida / "resultados.json").write_text(json.dumps(datos, indent=2, ensure_ascii=False) + "\n")
+    tabla = tabla_markdown(resultados)
+    (args.salida / "tabla.md").write_text(tabla)
+    print(tabla, flush=True)
+    if args.ci:
+        resumen_ci(datos, tabla)
+        return 0
+    return 1 if any(r.get("error") for r in resultados) else 0
+
+
+def resumen_ci(datos, tabla):
+    """Tabla en el resumen del job y en una anotación (legible sin permisos)."""
+    cab = (f"Línea base {datos['aceleracion'].upper()} — {datos['qemu']}; CPU {datos['anfitrion_cpu']}; "
+           f"px-banco {datos['px_banco_sha256'][:12]}, {datos['ms']} ms × {datos['reps']}")
+    ruta = os.environ.get("GITHUB_STEP_SUMMARY")
+    if ruta:
+        with open(ruta, "a", encoding="utf-8") as f:
+            f.write(f"### {cab}\n\n{tabla}\n")
+    for r in datos["resultados"]:
+        if r.get("error"):
+            print(f"::warning title=linea base {r['sistema']}::{r['error'][:900]}", flush=True)
+    filas = [l for l in tabla.splitlines() if l.startswith("| ") and not l.startswith("| Medida")]
+    cuerpo = "%0A".join(l.replace("`", "") for l in [cab] + filas)
+    print(f"::notice title=linea base {datos['aceleracion']}::{cuerpo[:3900]}", flush=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

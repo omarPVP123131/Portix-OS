@@ -57,6 +57,7 @@
           "AUDITORIA_EXTERNA",
           "AUDITORIA_PRUEBAS",
           "AUDITORIA_VERIFICABILIDAD",
+          "LINEA_BASE",
           "TICKETS"
         ]
       },

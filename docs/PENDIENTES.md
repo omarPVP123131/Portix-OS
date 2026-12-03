@@ -398,10 +398,32 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
 - [ ] La carga media no cuenta tareas en espera ininterrumpible (Portix no
   tiene ese estado) y `/proc/stat` deja a 0 `nice`, `iowait`, `irq`,
   `softirq` y `steal`.
-- [ ] **Banco de pruebas con línea base** frente a Debian y Alpine en la misma
-  VM: arranque, memoria en reposo, latencia de syscalls, `fork`+`exec`, E/S de
-  disco, compilación con gcc, HTTP. Script reproducible y tabla en `docs/`.
+- [x] **Banco de pruebas con línea base** frente a Debian y Alpine en la misma
+  VM (`scripts/linea_base.py`, tabla en [`LINEA_BASE.md`](LINEA_BASE.md)):
+  arranque, memoria en reposo, latencia de syscalls, `fork`+`exec`, tuberías,
+  hilos, fallos de página y E/S de fichero, con el mismo binario estático en
+  los tres sistemas. La CI lo ejecuta con KVM en cada suite completa (sólo
+  informa). Faltan la compilación con gcc y el servidor HTTP: ninguna de las
+  dos imágenes de Linux trae gcc sin red.
 - [ ] Optimizar sólo lo que la línea base señale, con la cifra antes y después.
+  Por orden de peso (TCG, Portix frente al mejor Linux):
+  - [ ] **Tubería: un tick entero para despertar al lector (×102).** `read`
+    sobre una tubería vacía da vueltas con `wait_hlt_preemptible()` sin cola de
+    espera; el `write` no lo despierta y cada ida y vuelta cuesta 10,0 ms.
+    Además copia byte a byte (`pipe_read_byte`).
+  - [ ] **Reloj a saltos de 10 ms que declara 1 ns.** `CLOCK_MONOTONIC` y
+    `CLOCK_REALTIME` son ticks del PIT; el `clock_getres` del ABI de Linux
+    (229) dice 1 ns. Interpolar con el TSC ya calibrado
+    (`pit::tsc_hz_estimate`) y que `clock_getres` diga la verdad.
+  - [ ] Releer un fichero en caché, ×12; `open`+`close`, `stat` y
+    crear/borrar, de ×6 a ×7,5. Perfilar VFS y ext2 antes de tocar.
+  - [ ] `fork`+`execve`, ×4,8 (el `fork` solo va a ×0,70: el coste está en
+    `execve`).
+  - [ ] Syscall vacía, ×3,9; `read` de /dev/zero, ×3,4; hilos, ×2,7;
+    escritura con `fsync`, ×2,6.
+- [ ] `mount(2)` no mira el dispositivo: monta la raíz ext2 otra vez en el
+  directorio pedido, así que no se puede montar un segundo disco (por eso la
+  línea base le pasa `px-banco` a Portix por HTTP).
 - [ ] `/proc/meminfo` y `free` cuentan sólo la reserva de marcos de usuario
   (MemTotal 439 128 kB, «used» 924 kB con el escritorio abierto): la memoria
   del núcleo (imagen, montículo, tablas) no aparece. Publicarla aparte para

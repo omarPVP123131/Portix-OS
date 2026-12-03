@@ -134,15 +134,17 @@ pub fn init() -> usize {
     e.libres = registrados;
     e.iniciado = true;
     drop(e);
-    serial::write_str("[MARCOS] asignador de marcos fisicos: ");
-    serial::write_usize(registrados);
-    serial::write_str(" marcos (");
-    serial::write_usize(registrados * PAGE_SIZE / (1024 * 1024));
-    serial::write_str(" MiB) utilizables en ");
-    serial::write_hex(MARCOS_BASE);
-    serial::write_str("-");
-    serial::write_hex(MARCOS_LIMITE);
-    serial::write_str(" segun el mapa del firmware; montículo del núcleo intacto\n");
+    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        serial::write_str("[MARCOS] asignador de marcos fisicos: ");
+        serial::write_usize(registrados);
+        serial::write_str(" marcos (");
+        serial::write_usize(registrados * PAGE_SIZE / (1024 * 1024));
+        serial::write_str(" MiB) utilizables en ");
+        serial::write_hex(MARCOS_BASE);
+        serial::write_str("-");
+        serial::write_hex(MARCOS_LIMITE);
+        serial::write_str(" segun el mapa del firmware; montículo del núcleo intacto\n");
+    }
     registrados
 }
 
@@ -244,9 +246,11 @@ pub fn liberar(paddr: usize) {
         return;
     }
     if e.libre[w] & b != 0 {
-        serial::write_str("[MARCOS] AVISO: doble liberacion de 0x");
-        serial::write_hex(p);
-        serial::write_str("\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[MARCOS] AVISO: doble liberacion de 0x");
+            serial::write_hex(p);
+            serial::write_str("\n");
+        }
         return;
     }
     e.libre[w] |= b;

@@ -698,9 +698,11 @@ fn try_sigreturn_trampoline(cr2: u64) -> bool {
     match crate::process::signals::sigreturn_restore(f.rsp) {
         Ok(()) => {
             crate::process::signals::note_trap_sigreturn();
-            crate::drivers::serial::write_str("[SIG] rt_sigreturn via trampolin: contexto de usuario restaurado (RIP=");
-            crate::drivers::serial::write_hex(f.rip as usize);
-            crate::drivers::serial::write_str(")\n");
+            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                crate::drivers::serial::write_str("[SIG] rt_sigreturn via trampolin: contexto de usuario restaurado (RIP=");
+                crate::drivers::serial::write_hex(f.rip as usize);
+                crate::drivers::serial::write_str(")\n");
+            }
             true
         }
         Err(_) => false,
@@ -896,11 +898,13 @@ fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
         crate::process::signals::InfoFallo { code: if ajustar_rip { 1 } else { 2 }, addr: rip, err: 0, trapno: if ajustar_rip { 3 } else { 1 } },
     );
     if handled {
-        crate::drivers::serial::write_str("[SIG] SIGTRAP entregado a manejador de usuario PID=");
-        crate::drivers::serial::write_usize(pid as usize);
-        crate::drivers::serial::write_str(" (");
-        crate::drivers::serial::write_str(reason);
-        crate::drivers::serial::write_str(")\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            crate::drivers::serial::write_str("[SIG] SIGTRAP entregado a manejador de usuario PID=");
+            crate::drivers::serial::write_usize(pid as usize);
+            crate::drivers::serial::write_str(" (");
+            crate::drivers::serial::write_str(reason);
+            crate::drivers::serial::write_str(")\n");
+        }
         return 0;
     }
     // Sin manejador: acción por defecto (terminar el proceso) y cambio de contexto.
@@ -949,6 +953,7 @@ fn try_recover_ring3(reason: &str, ec: u64, sig: u32) -> u64 {
     let f = frame();
     let pid = crate::arch::percpu::pid_actual();
     if pid == 0 { halt_loop(); }
+    let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
     crate::drivers::serial::write_str("[R3-EXC] ");
     crate::drivers::serial::write_str(reason);
     crate::drivers::serial::write_str(" PID=");
@@ -971,6 +976,7 @@ fn try_recover_ring3(reason: &str, ec: u64, sig: u32) -> u64 {
     crate::drivers::serial::write_str(" signal=");
     crate::drivers::serial::write_usize(sig as usize);
     crate::drivers::serial::write_str("\n");
+    drop(_linea);
     crate::process::signals::preparar_terminacion_por_senal(sig, pid);
     crate::process::process_exit_trampoline()
 

@@ -1131,9 +1131,11 @@ fn linux_syscall_match(
             // (contador + mapa de bits, visible en /proc/abi y `abicoverage`)
             // y se devuelve -ENOSYS (38), que es lo que glibc/musl esperan.
             crate::system::devsuite::note_linux_fallback(num);
-            serial::write_str("[ABI] syscall Linux sin traduccion nr=");
-            serial::write_usize(num as usize);
-            serial::write_str(" -> ENOSYS\n");
+            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                serial::write_str("[ABI] syscall Linux sin traduccion nr=");
+                serial::write_usize(num as usize);
+                serial::write_str(" -> ENOSYS\n");
+            }
             SyscallResult((-38i64) as u64, 0)
         }
     }
@@ -1279,11 +1281,13 @@ fn limpiar_tid_y_despertar(proc: &mut process::Process) {
         // en memoria compartida con otro proceso).
         let (kc, ku) = futex::clave(proc.cr3, dir, false);
         let n = futex::despertar(kc, ku, 1, !0);
-        serial::write_str("[T-005] hilo tid=");
-        serial::write_usize(proc.pid as usize);
-        serial::write_str(" termina: *tid=0 y futex despertado (");
-        serial::write_usize(n as usize);
-        serial::write_str(")\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[T-005] hilo tid=");
+            serial::write_usize(proc.pid as usize);
+            serial::write_str(" termina: *tid=0 y futex despertado (");
+            serial::write_usize(n as usize);
+            serial::write_str(")\n");
+        }
     }
     futex::retirar(proc.pid);
 }
@@ -1297,9 +1301,11 @@ fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
     let (es_hilo, pid, tgid) = unsafe { ((*cur).es_hilo, (*cur).pid, (*cur).tgid) };
     if !es_hilo {
         let vivos = process::tiene_hilos_vivos(pid);
-        serial::write_str("[T-005] exit(2) del lider pid=");
-        serial::write_usize(pid as usize);
-        serial::write_str(if vivos { " con hilos vivos\n" } else { " sin hilos vivos\n" });
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[T-005] exit(2) del lider pid=");
+            serial::write_usize(pid as usize);
+            serial::write_str(if vivos { " con hilos vivos\n" } else { " sin hilos vivos\n" });
+        }
         if !vivos { sys_exit(status); }
         // Líder con hilos vivos: se duerme para siempre; el último hilo lo cierra.
         unsafe {
@@ -1309,9 +1315,11 @@ fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
             (*cur).state = process::ProcessState::Blocked;
             (*cur).sleep_until = 0;
         }
-        serial::write_str("[T-005] lider pid=");
-        serial::write_usize(pid as usize);
-        serial::write_str(" salio con hilos vivos: espera al ultimo\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[T-005] lider pid=");
+            serial::write_usize(pid as usize);
+            serial::write_str(" salio con hilos vivos: espera al ultimo\n");
+        }
         // No guardar el frame de la syscall para reanudarlo directamente en
         // Ring 3: el líder YA salió y jamás debe ejecutar la instrucción que
         // sigue a exit(2). La espera es expropiable en Ring 0; si otro proceso
@@ -1336,11 +1344,13 @@ fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
     // Hilo secundario.
     let ultimo = process::hilos_del_grupo(tgid, pid) == 0;
     unsafe { limpiar_tid_y_despertar(&mut *cur); }
-    serial::write_str("[T-005] exit del hilo tid=");
-    serial::write_usize(pid as usize);
-    serial::write_str(" (tgid ");
-    serial::write_usize(tgid as usize);
-    serial::write_str(")\n");
+    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        serial::write_str("[T-005] exit del hilo tid=");
+        serial::write_usize(pid as usize);
+        serial::write_str(" (tgid ");
+        serial::write_usize(tgid as usize);
+        serial::write_str(")\n");
+    }
     if ultimo {
         let code = process::with_process(tgid, |l| if l.lider_salio { Some(l.exit_code) } else { None }).flatten();
         if let Some(code) = code { process::solicitar_cierre_lider(tgid, code, 0); }
@@ -1364,9 +1374,11 @@ fn sys_exit_group(status: usize) -> ! {
             process::terminar_hilo_del_grupo(t, status as i32); // [E3d]
         }
         if n > 0 {
-            serial::write_str("[T-005] exit_group: ");
-            serial::write_usize(n);
-            serial::write_str(" hilos terminados junto al llamador\n");
+            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                serial::write_str("[T-005] exit_group: ");
+                serial::write_usize(n);
+                serial::write_str(" hilos terminados junto al llamador\n");
+            }
         }
         if es_hilo {
             // El llamador es un hilo secundario: el proceso termina con su código.
@@ -2710,9 +2722,11 @@ fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64) -> (i64, u64) {
         drop(guard);
 
         if serial::trace_enabled() {
-            serial::write_str("[SYS] READ stdin chars=");
-            serial::write_usize(copied);
-            serial::write_str("\n");
+            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                serial::write_str("[SYS] READ stdin chars=");
+                serial::write_usize(copied);
+                serial::write_str("\n");
+            }
         }
 
         (copied as i64, 0)
@@ -2868,11 +2882,13 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
         match process::fd_alloc(proc, fd_entry) {
             Some(fd) => {
                 if serial::trace_enabled() {
-                    serial::write_str("[RAMFS] OPEN -> fd=");
-                    serial::write_usize(fd);
-                    serial::write_str(" path='");
-                    serial::write_str(path);
-                    serial::write_str("'\n");
+                    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        serial::write_str("[RAMFS] OPEN -> fd=");
+                        serial::write_usize(fd);
+                        serial::write_str(" path='");
+                        serial::write_str(path);
+                        serial::write_str("'\n");
+                    }
                 }
                 return fd as i64;
             }
@@ -2920,11 +2936,13 @@ fn sys_read_ramfile(fd: i32, buf: usize, count: usize, info: &process::FsFileInf
     }
 
     if serial::trace_enabled() {
-        serial::write_str("[RAMFS] READ fd=");
-        serial::write_usize(fd as usize);
-        serial::write_str(" bytes=");
-        serial::write_usize(n);
-        serial::write_str("\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[RAMFS] READ fd=");
+            serial::write_usize(fd as usize);
+            serial::write_str(" bytes=");
+            serial::write_usize(n);
+            serial::write_str("\n");
+        }
     }
 
     (n as i64, 0)
@@ -2960,13 +2978,15 @@ fn sys_getdents_ramfs(path: &str, buf: usize, count: usize) -> i64 {
     }
 
     if serial::trace_enabled() {
-        serial::write_str("[RAMFS] GETDIRENTS path='");
-        serial::write_str(path);
-        serial::write_str("' entries=");
-        serial::write_usize(entries.len());
-        serial::write_str(" bytes=");
-        serial::write_usize(total);
-        serial::write_str("\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[RAMFS] GETDIRENTS path='");
+            serial::write_str(path);
+            serial::write_str("' entries=");
+            serial::write_usize(entries.len());
+            serial::write_str(" bytes=");
+            serial::write_usize(total);
+            serial::write_str("\n");
+        }
     }
 
     total as i64
@@ -3142,6 +3162,7 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
         "dri/card0" => {
             if !crate::drivers::gpu::drm_device::disponible() {
                 let mode = *crate::graphics::driver::framebuffer::FB_MODE.lock();
+                let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                 serial::write_str("[DRM] card0 sin LFB24/32: phys=");
                 serial::write_hex(mode.phys as usize);
                 serial::write_str(" mode=");
@@ -3211,9 +3232,11 @@ fn sys_close(fd: i32) -> i64 {
         }
         process::fd_close(&mut proc, fd as usize);
         if serial::trace_enabled() {
-            serial::write_str("[SYS] CLOSE fd=");
-            serial::write_usize(fd as usize);
-            serial::write_str("\n");
+            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                serial::write_str("[SYS] CLOSE fd=");
+                serial::write_usize(fd as usize);
+                serial::write_str("\n");
+            }
         }
         0
     } else {
@@ -3248,11 +3271,13 @@ fn sys_dup2(oldfd: i32, newfd: i32) -> i64 {
     let _ = process::fd_alloc_at(proc, newfd as usize, src);
 
     if serial::trace_enabled() {
-        serial::write_str("[SYS] DUP2 oldfd=");
-        serial::write_usize(oldfd as usize);
-        serial::write_str(" newfd=");
-        serial::write_usize(newfd as usize);
-        serial::write_str("\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[SYS] DUP2 oldfd=");
+            serial::write_usize(oldfd as usize);
+            serial::write_str(" newfd=");
+            serial::write_usize(newfd as usize);
+            serial::write_str("\n");
+        }
     }
 
     newfd as i64
@@ -3274,11 +3299,13 @@ fn sys_dup(oldfd: i32) -> i64 {
     match process::fd_alloc(proc, src) {
         Some(newfd) => {
             if serial::trace_enabled() {
-                serial::write_str("[SYS] DUP oldfd=");
-                serial::write_usize(oldfd as usize);
-                serial::write_str(" newfd=");
-                serial::write_usize(newfd);
-                serial::write_str("\n");
+                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    serial::write_str("[SYS] DUP oldfd=");
+                    serial::write_usize(oldfd as usize);
+                    serial::write_str(" newfd=");
+                    serial::write_usize(newfd);
+                    serial::write_str("\n");
+                }
             }
             newfd as i64
         }
@@ -3326,11 +3353,13 @@ fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
                 if process::tabla_fds(proc)[i].is_none() {
                     process::tabla_fds(proc)[i] = Some(entry);
                     if serial::trace_enabled() {
-                        serial::write_str("[SYS] FCNTL F_DUPFD fd=");
-                        serial::write_usize(fd as usize);
-                        serial::write_str(" -> newfd=");
-                        serial::write_usize(i);
-                        serial::write_str("\n");
+                        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                            serial::write_str("[SYS] FCNTL F_DUPFD fd=");
+                            serial::write_usize(fd as usize);
+                            serial::write_str(" -> newfd=");
+                            serial::write_usize(i);
+                            serial::write_str("\n");
+                        }
                     }
                     return i as i64;
                 }
@@ -3474,9 +3503,11 @@ fn sys_uname(buf_ptr: usize) -> i64 {
 fn sys_uptime() -> u64 {
     let ticks = crate::time::pit::ticks();
     if serial::trace_enabled() {
-        serial::write_str("[SYS] UPTIME ticks=");
-        serial::write_usize(ticks as usize);
-        serial::write_str("\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[SYS] UPTIME ticks=");
+            serial::write_usize(ticks as usize);
+            serial::write_str("\n");
+        }
     }
     ticks
 }
@@ -3535,9 +3566,11 @@ fn sys_brk(addr: usize) -> i64 {
     // `alloc+free` medidos por portix-bench. Las ampliaciones reales de la
     // arena (nuevas páginas) sí se registran para auditoría.
     if new_brk > current_end && serial::trace_enabled() {
-        serial::write_str("[SYS] BRK arena → ");
-        serial::write_hex(proc.program_break_end);
-        serial::write_str("\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[SYS] BRK arena → ");
+            serial::write_hex(proc.program_break_end);
+            serial::write_str("\n");
+        }
     }
 
     new_brk as i64
@@ -4056,6 +4089,8 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
     }
 
     if serial::trace_enabled() {
+        let (_, libres, _, _) = crate::mem::marcos::estadisticas(); // fuera del turno de la serie
+        let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
         serial::write_str("[SYS] MMAP addr=");
         serial::write_hex(aligned_addr);
         serial::write_str(" pages=");
@@ -4067,8 +4102,9 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
             serial::write_hex(offset as usize);
         }
         if fixed { serial::write_str(" FIXED"); }
-        { let (_, libres, _, _) = crate::mem::marcos::estadisticas(); serial::write_str(" libres="); serial::write_usize(libres); }
+        serial::write_str(" libres="); serial::write_usize(libres);
         serial::write_str("\n");
+        drop(_linea);
     }
 
     if cr3 == paging::read_cr3() {
@@ -4355,9 +4391,11 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
 
     if serial::trace_enabled() {
-        serial::write_str("[SYS] EXECVE path='");
-        serial::write_str(path);
-        serial::write_str("'\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[SYS] EXECVE path='");
+            serial::write_str(path);
+            serial::write_str("'\n");
+        }
     }
 
     // 2. Leer el ELF: FAT32 o ramfs (/tmp). [CICLO 44] Antes solo FAT32, asi que
@@ -4831,13 +4869,15 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     }
 
     if serial::trace_enabled() {
-        serial::write_str("[SYS] EXECVE done: entry=");
-        serial::write_hex(rip_inicial as usize);
-        serial::write_str(" rsp=");
-        serial::write_hex(user_rsp as usize);
-        serial::write_str(" argc=");
-        serial::write_usize(argc as usize);
-        serial::write_str("\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[SYS] EXECVE done: entry=");
+            serial::write_hex(rip_inicial as usize);
+            serial::write_str(" rsp=");
+            serial::write_hex(user_rsp as usize);
+            serial::write_str(" argc=");
+            serial::write_usize(argc as usize);
+            serial::write_str("\n");
+        }
     }
 
     // [T-017] Regla E3d: la continuación de consola (`ring3_ret_addr`) nunca
@@ -6042,13 +6082,15 @@ fn sys_pipe2(pipefd_ptr: usize, flags: i32) -> i32 {
     }
 
     if serial::trace_enabled() {
-        serial::write_str("[SYS] PIPE2 created fd0=");
-        serial::write_usize(fd0);
-        serial::write_str(" fd1=");
-        serial::write_usize(fd1);
-        serial::write_str(" flags=");
-        serial::write_usize(flags as usize);
-        serial::write_str("\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[SYS] PIPE2 created fd0=");
+            serial::write_usize(fd0);
+            serial::write_str(" fd1=");
+            serial::write_usize(fd1);
+            serial::write_str(" flags=");
+            serial::write_usize(flags as usize);
+            serial::write_str("\n");
+        }
     }
     0
 }
@@ -6281,9 +6323,11 @@ fn sys_socket(domain: i32, sock_type: i32, protocol: i32) -> i64 {
             if let Some(proc) = process::current_process() {
                 if let Some(fd) = process::fd_alloc(proc, fd_entry) {
                     if serial::trace_enabled() {
-                        serial::write_str("[SYS] SOCKET created fd=");
-                        serial::write_usize(fd);
-                        serial::write_str("\n");
+                        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                            serial::write_str("[SYS] SOCKET created fd=");
+                            serial::write_usize(fd);
+                            serial::write_str("\n");
+                        }
                     }
                     return fd as i64;
                 }
@@ -6341,11 +6385,13 @@ fn sys_bind(fd: i32, addr_ptr: usize, addrlen: u32) -> i64 {
             if let FdType::Socket(sock_id) = entry.fd_type {
                 if crate::net::socket::socket_bind(sock_id, port) {
                     if serial::trace_enabled() {
-                        serial::write_str("[SYS] SOCKET fd=");
-                        serial::write_usize(fd as usize);
-                        serial::write_str(" bound to port ");
-                        serial::write_usize(port as usize);
-                        serial::write_str("\n");
+                        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                            serial::write_str("[SYS] SOCKET fd=");
+                            serial::write_usize(fd as usize);
+                            serial::write_str(" bound to port ");
+                            serial::write_usize(port as usize);
+                            serial::write_str("\n");
+                        }
                     }
                     return 0;
                 }
@@ -8359,9 +8405,11 @@ fn sys_eventfd2(initval: u32, flags: i32) -> i32 {
     match process::fd_alloc(proc, entry) {
         Some(fd) => {
             if serial::trace_enabled() {
-                serial::write_str("[SYS] EVENTFD created fd=");
-                serial::write_usize(fd);
-                serial::write_str("\n");
+                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    serial::write_str("[SYS] EVENTFD created fd=");
+                    serial::write_usize(fd);
+                    serial::write_str("\n");
+                }
             }
             fd as i32
         }
@@ -8587,11 +8635,13 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                 let (kc2, ku2) = futex::clave(cr3, uaddr2, privado);
                 n += futex::despertar(kc2, ku2, timeout_ptr as u32, !0);
             }
-            serial::write_str("[FUTEX] WAKE_OP op="); serial::write_usize((op & 7) as usize);
-            serial::write_str(" cmp="); serial::write_usize(cmp as usize);
-            serial::write_str(" anterior="); serial::write_usize(anterior as usize);
-            serial::write_str(if cumple { " cumple despertados=" } else { " no cumple despertados=" });
-            serial::write_usize(n as usize); serial::write_str("\n");
+            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                serial::write_str("[FUTEX] WAKE_OP op="); serial::write_usize((op & 7) as usize);
+                serial::write_str(" cmp="); serial::write_usize(cmp as usize);
+                serial::write_str(" anterior="); serial::write_usize(anterior as usize);
+                serial::write_str(if cumple { " cumple despertados=" } else { " no cumple despertados=" });
+                serial::write_usize(n as usize); serial::write_str("\n");
+            }
             (n, 0)
         }
         FUTEX_LOCK_PI | FUTEX_LOCK_PI2 | FUTEX_TRYLOCK_PI => {
@@ -8711,11 +8761,13 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                     // ~25 000 traspasos; el total sale en `/proc/smp` como despertares).
                     static TRASPASOS_TRAZADOS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
                     if TRASPASOS_TRAZADOS.fetch_add(1, SeqCst) < 8 {
-                        serial::write_str("[FUTEX] UNLOCK_PI traspaso tid=");
-                        serial::write_usize(tid as usize);
-                        serial::write_str(" -> tid=");
-                        serial::write_usize(w as usize);
-                        serial::write_str(if quedan { " (quedan esperadores)\n" } else { "\n" });
+                        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                            serial::write_str("[FUTEX] UNLOCK_PI traspaso tid=");
+                            serial::write_usize(tid as usize);
+                            serial::write_str(" -> tid=");
+                            serial::write_usize(w as usize);
+                            serial::write_str(if quedan { " (quedan esperadores)\n" } else { "\n" });
+                        }
                     }
                     (0, 0)
                 }

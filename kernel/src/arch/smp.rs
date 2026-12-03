@@ -272,9 +272,11 @@ fn liberar_mapeos_acpi() {
     }
     reg.1 = 0;
     if n != 0 {
-        serial::write_str("[SMP] tablas ACPI leidas fuera del mapa directo: ");
-        serial::write_usize(n);
-        serial::write_str(" paginas mapeadas y liberadas\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[SMP] tablas ACPI leidas fuera del mapa directo: ");
+            serial::write_usize(n);
+            serial::write_str(" paginas mapeadas y liberadas\n");
+        }
     }
 }
 
@@ -328,6 +330,7 @@ fn buscar_rsdp() -> Option<(usize, &'static str)> {
     // 1. Tabla entregada por el cargador (UEFI: ConfigurationTable).
     if let Some(info) = crate::bootinfo::get() {
         let tablas = crate::bootinfo::firmware_tables(info);
+        let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
         serial::write_str("[SMP] tablas de firmware del cargador: ");
         serial::write_usize(tablas.len());
         for e in tablas {
@@ -338,6 +341,7 @@ fn buscar_rsdp() -> Option<(usize, &'static str)> {
             serial::write_str(")");
         }
         serial::write_str("\n");
+        drop(_linea);
         for e in tablas {
             if e.kind == crate::bootinfo::FW_TABLE_ACPI_RSDP && rsdp_valida(e.address as usize) {
                 return Some((e.address as usize, "cargador"));
@@ -972,9 +976,11 @@ fn arrancar_ap(idx: usize) -> bool {
 
 fn declarar_un_nucleo(motivo: &'static str) {
     *MOTIVO_UN_NUCLEO.lock() = motivo;
-    serial::write_str("[SMP] 1 nucleo: ");
-    serial::write_str(motivo);
-    serial::write_str("\n");
+    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        serial::write_str("[SMP] 1 nucleo: ");
+        serial::write_str(motivo);
+        serial::write_str("\n");
+    }
 }
 
 /// Inicializa el SMP real. Se llama en el BSP con la IDT y el montículo listos.
@@ -1019,6 +1025,7 @@ pub fn init() {
     liberar_mapeos_acpi();
     N_MADT.store(n, Ordering::SeqCst);
     let base = LAPIC_BASE.load(Ordering::SeqCst);
+    let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
     serial::write_str("[SMP] RSDP (");
     serial::write_str(origen);
     serial::write_str(") MADT en ");
@@ -1033,6 +1040,7 @@ pub fn init() {
         serial::write_usize(NUCLEOS[i].apic_id.load(Ordering::SeqCst) as usize);
     }
     serial::write_str("\n");
+    drop(_linea);
 
     if !asegurar_mapeo_lapic(base) {
         NUCLEOS[0].apic_id.store((cpuid1.ebx >> 24) & 0xFF, Ordering::SeqCst);
@@ -1054,15 +1062,17 @@ pub fn init() {
         lapic_escribir(LAPIC_SVR, (svr & !0xFF) | crate::arch::idt::VECTOR_IPI_ESPURIO as u32);
     }
     lapic_escribir(LAPIC_TPR, 0);
-    serial::write_str("[SMP] BSP APIC ID ");
-    serial::write_usize(bsp_apic as usize);
-    serial::write_str(" version ");
-    serial::write_hex(lapic_leer(LAPIC_VERSION) as usize);
-    serial::write_str(" SVR ");
-    serial::write_hex(lapic_leer(LAPIC_SVR) as usize);
-    serial::write_str(" LINT0 ");
-    serial::write_hex(lapic_leer(LAPIC_LVT_LINT0) as usize);
-    serial::write_str("\n");
+    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        serial::write_str("[SMP] BSP APIC ID ");
+        serial::write_usize(bsp_apic as usize);
+        serial::write_str(" version ");
+        serial::write_hex(lapic_leer(LAPIC_VERSION) as usize);
+        serial::write_str(" SVR ");
+        serial::write_hex(lapic_leer(LAPIC_SVR) as usize);
+        serial::write_str(" LINT0 ");
+        serial::write_hex(lapic_leer(LAPIC_LVT_LINT0) as usize);
+        serial::write_str("\n");
+    }
 
     // Colocar el BSP en la ranura 0 intercambiando con quien tenga su APIC ID.
     let pos_bsp = (0..n).find(|&i| NUCLEOS[i].apic_id.load(Ordering::SeqCst) == bsp_apic);
@@ -1103,6 +1113,10 @@ pub fn init() {
     for idx in 1..total {
         let apic = NUCLEOS[idx].apic_id.load(Ordering::SeqCst);
         let ok = arrancar_ap(idx);
+        // [2.2.0] La prueba de IPI va ANTES de tomar el turno de la serie: el AP
+        // podría escribir mientras responde y no debe esperar a esta línea.
+        let prueba_ipi = if ok { Some(probar_ipi(idx)) } else { None };
+        let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie (hasta el final de la vuelta)
         serial::write_str("[SMP] AP ");
         serial::write_usize(idx);
         serial::write_str(" (APIC ID ");
@@ -1111,7 +1125,7 @@ pub fn init() {
         if ok {
             serial::write_str("en linea, ve su APIC ID ");
             serial::write_usize(NUCLEOS[idx].apic_id_visto.load(Ordering::SeqCst) as usize);
-            let (a, d, ipi_ok) = probar_ipi(idx);
+            let (a, d, ipi_ok) = prueba_ipi.unwrap_or((0, 0, false));
             serial::write_str(", IPI 0xF0 contador ");
             serial::write_u64(a);
             serial::write_str(" -> ");
@@ -1229,11 +1243,13 @@ pub extern "C" fn ap_tick_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
         crate::process::exec_test_dispatch_pause(next);
         NUCLEOS[idx.min(MAX_CORES - 1)].procesos_arrancados.fetch_add(1, Ordering::SeqCst);
         crate::process::preparar_cpu_para(next);
-        crate::drivers::serial::write_str("SCHED[");
-        crate::drivers::serial::write_usize(idx);
-        crate::drivers::serial::write_str("]: ocioso -> PID ");
-        crate::drivers::serial::write_usize((*next).pid as usize);
-        crate::drivers::serial::write_str("\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            crate::drivers::serial::write_str("SCHED[");
+            crate::drivers::serial::write_usize(idx);
+            crate::drivers::serial::write_str("]: ocioso -> PID ");
+            crate::drivers::serial::write_usize((*next).pid as usize);
+            crate::drivers::serial::write_str("\n");
+        }
         (*next).kernel_rsp
     }
 }

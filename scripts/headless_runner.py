@@ -1400,6 +1400,50 @@ class PortixHeadlessRunner:
             flush=True,
         )
 
+    # [2.2.0] Trazas del núcleo que se escriben en varias llamadas y que ahora
+    # salen con `serial::bloque()` (turno de la serie + IF=0 en esa CPU). Antes,
+    # con dos CPU reales (KVM), otra traza se colaba en mitad y la suite fallaba
+    # por el transporte. La guarda revisa el registro COMPLETO del trozo.
+    _ETIQUETAS_ATOMICAS = (
+        "[ABI]", "[ATA]", "[ELF]", "[EXT2]", "[FUTEX]", "[HH]", "[IPV6-DAD]", "[IPV6]",
+        "[JOB]", "[MARCOS]", "[R3-EXC]", "[RAMFS]", "[SIG]", "[SILICIO-NVME-LBA0]",
+        "[SILICIO-SATA-LBA0]", "[SILICIO-USB-LBA0]", "[SMP]", "[SYS]", "[T-005]",
+        "[TCP-PRUEBA]", "[TCP-SACK]", "[TCP]", "[VBE]",
+    )
+    _SCHED_ENTERA = re.compile(
+        r"^SCHED\[\d+\]: (?:PID \d+ \S+ \d+|switch_away -> PID \d+|exit switch to PID \d+|ocioso -> PID \d+)$")
+
+    @classmethod
+    def lineas_serie_partidas(cls, log):
+        """Líneas de traza del núcleo partidas por otra escritura (lista de str)."""
+        malas = []
+        intrusas = ("SCHED[",) + cls._ETIQUETAS_ATOMICAS
+        for bruta in log.split("\n"):
+            linea = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", bruta).replace("\r", "").rstrip()
+            if linea.startswith("SCHED["):
+                if not cls._SCHED_ENTERA.match(linea):
+                    malas.append(linea)
+                continue
+            if not linea.startswith(cls._ETIQUETAS_ATOMICAS):
+                continue
+            resto = linea[linea.index("]") + 1:]
+            if any(t in resto for t in intrusas):
+                malas.append(linea)
+        return malas
+
+    def _verificar_lineas_serie_enteras(self):
+        etiqueta = "Serie: las trazas del nucleo de varias escrituras salen en una sola linea"
+        malas = self.lineas_serie_partidas(self.log)
+        n_sched = len(re.findall(r"(?m)^SCHED\[", self.log))
+        if not malas and n_sched > 0:
+            print(f"  {GREEN}✓{RESET} {etiqueta:52} [PASS] ({n_sched} lineas SCHED revisadas)")
+            self.results[etiqueta] = True
+        else:
+            motivo = "no hay lineas SCHED[ en el registro" if not malas else \
+                f"{len(malas)} partidas; la primera: {malas[0][:160]!r}"
+            print(f"  {RED}✗{RESET} {etiqueta:52} [FAIL] {motivo}")
+            self.results[etiqueta] = False
+
     def execute_and_verify(self, cmd_str, pattern, label, timeout=3.0, _reintento=True, telemetria=None, regex=False):
         if not self._seccion_activa():
             self.omitidas += 1; return True
@@ -8448,6 +8492,7 @@ class PortixHeadlessRunner:
         # [T-025 E3a] tras TODA la suite (miles de syscalls, señales, hilos, excepciones, reinicios) el
         # contador de lecturas con GS inválido sigue a cero: ningún camino rompió el invariante swapgs.
         self.execute_and_verify("cat /proc/smp", "gs_invalido: 0 ", "T-025 E3a: invariante swapgs/GS por CPU intacto al final de la suite (gs_invalido: 0)", timeout=5.0)
+        self._verificar_lineas_serie_enteras()
         # Un #PF no es una anomalía por sí mismo: la suite provoca fallos de
         # página a propósito (copy-on-write, paginación por demanda, swap-in) y
         # también entrega SIGSEGV a manejadores de usuario. Son anomalía sólo

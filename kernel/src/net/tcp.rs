@@ -263,11 +263,13 @@ impl TcpConnection {
         v.extend_from_slice(&stale.to_be_bytes());
         v.extend_from_slice(&self.ts_recent.to_be_bytes());
         let _ = send_tcp_segment_full(self.local_ip, self.remote_ip, self.local_port, self.remote_port, seq, self.ack_num, TCP_FLAG_ACK | TCP_FLAG_PSH, payload, self.adv_window(), &v);
-        crate::drivers::serial::write_str("[TCP-PRUEBA] duplicado con marca de tiempo antigua emitido adrede (seq=");
-        crate::drivers::serial::write_usize(seq as usize);
-        crate::drivers::serial::write_str(", TSval=");
-        crate::drivers::serial::write_usize(stale as usize);
-        crate::drivers::serial::write_str("): el receptor debe descartarlo por PAWS\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            crate::drivers::serial::write_str("[TCP-PRUEBA] duplicado con marca de tiempo antigua emitido adrede (seq=");
+            crate::drivers::serial::write_usize(seq as usize);
+            crate::drivers::serial::write_str(", TSval=");
+            crate::drivers::serial::write_usize(stale as usize);
+            crate::drivers::serial::write_str("): el receptor debe descartarlo por PAWS\n");
+        }
     }
 
     /// Emite un segmento de esta conexión con la ventana real anunciada y las opciones negociadas.
@@ -387,11 +389,13 @@ impl TcpConnection {
                     self.sack_recover = seq.wrapping_add(d.len() as u32);
                     self.retx_fast += 1;
                     let _ = (lip, rip, lp, rp, ack_n); self.xmit(seq, self.ack_num, TCP_FLAG_ACK | TCP_FLAG_PSH, &d, None, &[]);
-                    crate::drivers::serial::write_str("[TCP] retransmision rapida tras 3 ACK duplicados (seq=");
-                    crate::drivers::serial::write_usize(seq as usize);
-                    crate::drivers::serial::write_str(", cwnd=");
-                    crate::drivers::serial::write_usize(self.cwnd as usize);
-                    crate::drivers::serial::write_str(")\n");
+                    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        crate::drivers::serial::write_str("[TCP] retransmision rapida tras 3 ACK duplicados (seq=");
+                        crate::drivers::serial::write_usize(seq as usize);
+                        crate::drivers::serial::write_str(", cwnd=");
+                        crate::drivers::serial::write_usize(self.cwnd as usize);
+                        crate::drivers::serial::write_str(")\n");
+                    }
                 }
             }
         }
@@ -414,13 +418,15 @@ impl TcpConnection {
         if self.cwnd > 2 * TCP_MSS { self.ssthresh = (self.in_flight() / 2).max(2 * TCP_MSS); self.cwnd = self.ssthresh; }
         sack_stat(4);
         let _ = (lip, rip, lp, rp, ack_n); self.xmit(seq, self.ack_num, TCP_FLAG_ACK | TCP_FLAG_PSH, &d, None, &[]);
-        crate::drivers::serial::write_str("[TCP-SACK] retransmision selectiva del hueco (seq=");
-        crate::drivers::serial::write_usize(seq as usize);
-        crate::drivers::serial::write_str(", ");
-        crate::drivers::serial::write_usize(d.len());
-        crate::drivers::serial::write_str(" bytes) con ");
-        crate::drivers::serial::write_usize(beyond);
-        crate::drivers::serial::write_str(" segmentos posteriores ya confirmados por SACK; no se reenvian\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            crate::drivers::serial::write_str("[TCP-SACK] retransmision selectiva del hueco (seq=");
+            crate::drivers::serial::write_usize(seq as usize);
+            crate::drivers::serial::write_str(", ");
+            crate::drivers::serial::write_usize(d.len());
+            crate::drivers::serial::write_str(" bytes) con ");
+            crate::drivers::serial::write_usize(beyond);
+            crate::drivers::serial::write_str(" segmentos posteriores ya confirmados por SACK; no se reenvian\n");
+        }
     }
 
     fn update_rtt(&mut self, r: u64) {
@@ -698,23 +704,27 @@ pub fn handle_tcp_packet(src_ip: IpAddr, dst_ip: IpAddr, payload: &[u8]) {
                             // descarta y se repite el ACK acumulativo.
                             if conn.ooo_insert(seg_seq, data) {
                                 sack_stat(0);
-                                crate::drivers::serial::write_str(if conn.sack_ok { "[TCP-SACK] hueco de " } else { "[TCP-OOO] hueco de " });
-                                crate::drivers::serial::write_usize((-delta) as usize);
-                                crate::drivers::serial::write_str(" bytes: segmento fuera de orden guardado (seq=");
-                                crate::drivers::serial::write_usize(seg_seq as usize);
-                                crate::drivers::serial::write_str(", ");
-                                crate::drivers::serial::write_usize(data.len());
-                                crate::drivers::serial::write_str(if conn.sack_ok { " bytes); se acusa con bloque SACK\n" } else { " bytes); el par no acepta SACK: se repite el ACK acumulativo\n" });
+                                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                                    crate::drivers::serial::write_str(if conn.sack_ok { "[TCP-SACK] hueco de " } else { "[TCP-OOO] hueco de " });
+                                    crate::drivers::serial::write_usize((-delta) as usize);
+                                    crate::drivers::serial::write_str(" bytes: segmento fuera de orden guardado (seq=");
+                                    crate::drivers::serial::write_usize(seg_seq as usize);
+                                    crate::drivers::serial::write_str(", ");
+                                    crate::drivers::serial::write_usize(data.len());
+                                    crate::drivers::serial::write_str(if conn.sack_ok { " bytes); se acusa con bloque SACK\n" } else { " bytes); el par no acepta SACK: se repite el ACK acumulativo\n" });
+                                }
                             } else {
                                 crate::drivers::serial::write_str("[TCP] segmento fuera de orden descartado; se repite ACK\n");
                             }
                             data = &[];
                         } else if drop_hit(&DROP_RX) {
-                            crate::drivers::serial::write_str("[TCP-PRUEBA] segmento de datos entrante descartado adrede (seq=");
-                            crate::drivers::serial::write_usize(seg_seq as usize);
-                            crate::drivers::serial::write_str(", ");
-                            crate::drivers::serial::write_usize(data.len());
-                            crate::drivers::serial::write_str(" bytes): se simula una perdida en la red\n");
+                            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                                crate::drivers::serial::write_str("[TCP-PRUEBA] segmento de datos entrante descartado adrede (seq=");
+                                crate::drivers::serial::write_usize(seg_seq as usize);
+                                crate::drivers::serial::write_str(", ");
+                                crate::drivers::serial::write_usize(data.len());
+                                crate::drivers::serial::write_str(" bytes): se simula una perdida en la red\n");
+                            }
                             return;
                         }
                     }
@@ -729,11 +739,13 @@ pub fn handle_tcp_packet(src_ip: IpAddr, dst_ip: IpAddr, payload: &[u8]) {
                             let m = conn.ooo_merge();
                             if m > 0 {
                                 sack_stat(1);
-                                crate::drivers::serial::write_str("[TCP-SACK] hueco cerrado: ");
-                                crate::drivers::serial::write_usize(m);
-                                crate::drivers::serial::write_str(" bytes fusionados desde la cola fuera de orden (RCV.NXT=");
-                                crate::drivers::serial::write_usize(conn.ack_num as usize);
-                                crate::drivers::serial::write_str(")\n");
+                                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                                    crate::drivers::serial::write_str("[TCP-SACK] hueco cerrado: ");
+                                    crate::drivers::serial::write_usize(m);
+                                    crate::drivers::serial::write_str(" bytes fusionados desde la cola fuera de orden (RCV.NXT=");
+                                    crate::drivers::serial::write_usize(conn.ack_num as usize);
+                                    crate::drivers::serial::write_str(")\n");
+                                }
                             }
                         }
                         sack_recent = None;
@@ -1015,11 +1027,13 @@ pub fn tcp_send(conn_id: usize, data: &[u8]) -> Result<usize, i32> {
             conn.seq_num = conn.seq_num.wrapping_add(chunk_len as u32);
             let (lip, rip, lp, rp, ack) = (conn.local_ip, conn.remote_ip, conn.local_port, conn.remote_port, conn.ack_num);
             if drop_hit(&DROP_TX) {
-                crate::drivers::serial::write_str("[TCP-PRUEBA] segmento de datos saliente NO enviado adrede (seq=");
-                crate::drivers::serial::write_usize(seq as usize);
-                crate::drivers::serial::write_str(", ");
-                crate::drivers::serial::write_usize(chunk_len);
-                crate::drivers::serial::write_str(" bytes): queda en la cola de retransmision\n");
+                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    crate::drivers::serial::write_str("[TCP-PRUEBA] segmento de datos saliente NO enviado adrede (seq=");
+                    crate::drivers::serial::write_usize(seq as usize);
+                    crate::drivers::serial::write_str(", ");
+                    crate::drivers::serial::write_usize(chunk_len);
+                    crate::drivers::serial::write_str(" bytes): queda en la cola de retransmision\n");
+                }
             } else {
                 if drop_hit(&STALE_TS) { conn.xmit_stale_ts(seq, chunk); }
                 let _ = (lip, rip, lp, rp, ack); conn.xmit(seq, conn.ack_num, TCP_FLAG_ACK | TCP_FLAG_PSH, chunk, None, &[]);
@@ -1077,17 +1091,19 @@ pub fn tcp_timer() {
             let (lip, rip, lp, rp, ack_n) = (conn.local_ip, conn.remote_ip, conn.local_port, conn.remote_port, conn.ack_num);
             if let Some(f) = conn.retx.front_mut() {
                 f.retries += 1; f.sent_ticks = now;
-                crate::drivers::serial::write_str("[TCP] datos retransmitidos por RTO (seq=");
-                crate::drivers::serial::write_usize(f.seq as usize);
-                crate::drivers::serial::write_str(", ");
-                crate::drivers::serial::write_usize(f.data.len());
-                crate::drivers::serial::write_str(" bytes, intento ");
-                crate::drivers::serial::write_usize(f.retries as usize);
-                crate::drivers::serial::write_str(", RTO ");
-                crate::drivers::serial::write_usize((rto * 10) as usize);
-                crate::drivers::serial::write_str(" ms, cwnd=1 MSS, ssthresh=");
-                crate::drivers::serial::write_usize(conn.ssthresh as usize);
-                crate::drivers::serial::write_str(")\n");
+                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    crate::drivers::serial::write_str("[TCP] datos retransmitidos por RTO (seq=");
+                    crate::drivers::serial::write_usize(f.seq as usize);
+                    crate::drivers::serial::write_str(", ");
+                    crate::drivers::serial::write_usize(f.data.len());
+                    crate::drivers::serial::write_str(" bytes, intento ");
+                    crate::drivers::serial::write_usize(f.retries as usize);
+                    crate::drivers::serial::write_str(", RTO ");
+                    crate::drivers::serial::write_usize((rto * 10) as usize);
+                    crate::drivers::serial::write_str(" ms, cwnd=1 MSS, ssthresh=");
+                    crate::drivers::serial::write_usize(conn.ssthresh as usize);
+                    crate::drivers::serial::write_str(")\n");
+                }
                 let (fs, fd) = (f.seq, f.data.clone());
                 pending.push((lip, rip, lp, rp, fs, ack_n, fd, conn.adv_window(), conn.seg_options(&[])));
             }

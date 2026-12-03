@@ -314,13 +314,15 @@ impl Channel {
     /// [b190] Diagnóstico: qué decía el dispositivo cuando se agotó el plazo.
     pub(crate) unsafe fn volcar_estado_timeout(&self) {
         let st = self.ctrl_inb();
-        crate::drivers::serial::write_str("[ATA] TIMEOUT con estado alternativo=");
-        crate::drivers::serial::write_hex(st as usize);
-        crate::drivers::serial::write_str(" error=");
-        crate::drivers::serial::write_hex(self.inb(reg::ERROR) as usize);
-        crate::drivers::serial::write_str(" base=");
-        crate::drivers::serial::write_hex(self.base as usize);
-        crate::drivers::serial::write_str("\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            crate::drivers::serial::write_str("[ATA] TIMEOUT con estado alternativo=");
+            crate::drivers::serial::write_hex(st as usize);
+            crate::drivers::serial::write_str(" error=");
+            crate::drivers::serial::write_hex(self.inb(reg::ERROR) as usize);
+            crate::drivers::serial::write_str(" base=");
+            crate::drivers::serial::write_hex(self.base as usize);
+            crate::drivers::serial::write_str("\n");
+        }
     }
 
     pub(crate) unsafe fn wait_not_busy(&self) -> AtaResult<u8> {
@@ -459,9 +461,11 @@ impl PlazoAta {
         let ahora = unsafe { core::arch::x86_64::_rdtsc() };
         if self.tsc_ini == 0 {
             self.tsc_ini = ahora;
-            crate::drivers::serial::write_str("[ATA] el dispositivo tarda mas de lo habitual: se espera hasta 10 s (");
-            crate::drivers::serial::write_str(self.etiqueta);
-            crate::drivers::serial::write_str(")\n");
+            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                crate::drivers::serial::write_str("[ATA] el dispositivo tarda mas de lo habitual: se espera hasta 10 s (");
+                crate::drivers::serial::write_str(self.etiqueta);
+                crate::drivers::serial::write_str(")\n");
+            }
             return true;
         }
         // Fase larga (más de ~1 s): pausa máxima entre sondeos.
@@ -477,6 +481,7 @@ impl Drop for PlazoAta {
         if self.tsc_ini == 0 { return; }
         let ciclos = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(self.tsc_ini);
         let hz = crate::time::pit::tsc_hz_cacheado();
+        let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
         crate::drivers::serial::write_str("[ATA] espera larga terminada (");
         crate::drivers::serial::write_str(self.etiqueta);
         crate::drivers::serial::write_str("): ");

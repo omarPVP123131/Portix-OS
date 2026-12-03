@@ -128,19 +128,23 @@ pub fn ejecutar_ensayo() -> ResultadoSilicio {
             let mut bloque = [0u8; 512];
             if nvme.read_lba0(&mut bloque) {
                 r.nvme_firma_ok = bloque.starts_with(FIRMA_NVME);
-                serial::write_str("[SILICIO-NVME-LBA0] bloque 0 del namespace leido por DMA: \"");
-                escribir_ascii(&bloque[..FIRMA_NVME.len()]);
-                serial::write_str("\" (firma del anfitrion=");
-                serial::write_str(if r.nvme_firma_ok { "COINCIDE" } else { "NO COINCIDE" });
-                serial::write_str(")\n");
+                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    serial::write_str("[SILICIO-NVME-LBA0] bloque 0 del namespace leido por DMA: \"");
+                    escribir_ascii(&bloque[..FIRMA_NVME.len()]);
+                    serial::write_str("\" (firma del anfitrion=");
+                    serial::write_str(if r.nvme_firma_ok { "COINCIDE" } else { "NO COINCIDE" });
+                    serial::write_str(")\n");
+                }
             }
             if r.nvme_firma_ok {
                 r.nvme_round_trip = nvme.self_test();
-                serial::write_str("[SILICIO-NVME-ROUNDTRIP] patron escrito, releido y restaurado en el bloque ");
-                serial::write_u64(nvme.round_trip_lba);
-                serial::write_str(" -> ");
-                serial::write_str(if r.nvme_round_trip { "COINCIDE" } else { "NO COINCIDE" });
-                serial::write_str("\n");
+                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    serial::write_str("[SILICIO-NVME-ROUNDTRIP] patron escrito, releido y restaurado en el bloque ");
+                    serial::write_u64(nvme.round_trip_lba);
+                    serial::write_str(" -> ");
+                    serial::write_str(if r.nvme_round_trip { "COINCIDE" } else { "NO COINCIDE" });
+                    serial::write_str("\n");
+                }
             } else {
                 informar_solo_lectura("NVME", nvme.prueba_lectura());
             }
@@ -167,11 +171,13 @@ pub fn ejecutar_ensayo() -> ResultadoSilicio {
             let mut bloque = [0u8; 512];
             if ahci.read_lba0(&mut bloque) {
                 r.sata_firma_ok = bloque.starts_with(FIRMA_SATA);
-                serial::write_str("[SILICIO-SATA-LBA0] bloque 0 del disco leido por READ DMA EXT: \"");
-                escribir_ascii(&bloque[..FIRMA_SATA.len()]);
-                serial::write_str("\" (firma del anfitrion=");
-                serial::write_str(if r.sata_firma_ok { "COINCIDE" } else { "NO COINCIDE" });
-                serial::write_str(")\n");
+                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    serial::write_str("[SILICIO-SATA-LBA0] bloque 0 del disco leido por READ DMA EXT: \"");
+                    escribir_ascii(&bloque[..FIRMA_SATA.len()]);
+                    serial::write_str("\" (firma del anfitrion=");
+                    serial::write_str(if r.sata_firma_ok { "COINCIDE" } else { "NO COINCIDE" });
+                    serial::write_str(")\n");
+                }
             }
             if r.sata_firma_ok {
                 r.sata_round_trip = ahci.self_test();
@@ -198,27 +204,31 @@ pub fn ejecutar_ensayo() -> ResultadoSilicio {
         r.usb_mass_storage = usb.es_mass_storage;
         r.usb_capacidad = usb.capacidad_sectores;
         if r.usb_descriptor {
-            serial::write_str("[SILICIO-USB-DESCRIPTOR] VID:PID=");
-            serial::write_hex(usb.vid as usize);
-            serial::write_str(":");
-            serial::write_hex(usb.pid as usize);
-            serial::write_str(" clase=");
-            serial::write_hex(usb.clase as usize);
-            serial::write_str("/");
-            serial::write_hex(usb.subclase as usize);
-            serial::write_str("/");
-            serial::write_hex(usb.protocolo as usize);
-            serial::write_str(" (leido por control EP0)\n");
+            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                serial::write_str("[SILICIO-USB-DESCRIPTOR] VID:PID=");
+                serial::write_hex(usb.vid as usize);
+                serial::write_str(":");
+                serial::write_hex(usb.pid as usize);
+                serial::write_str(" clase=");
+                serial::write_hex(usb.clase as usize);
+                serial::write_str("/");
+                serial::write_hex(usb.subclase as usize);
+                serial::write_str("/");
+                serial::write_hex(usb.protocolo as usize);
+                serial::write_str(" (leido por control EP0)\n");
+            }
         }
         if r.usb_mass_storage {
             let mut bloque = [0u8; 512];
             if usb.read_lba0(&mut bloque) {
                 r.usb_firma_ok = bloque.starts_with(FIRMA_USB);
-                serial::write_str("[SILICIO-USB-LBA0] bloque 0 leido por SCSI READ(10) sobre Bulk-Only: \"");
-                escribir_ascii(&bloque[..FIRMA_USB.len()]);
-                serial::write_str("\" (firma del anfitrion=");
-                serial::write_str(if r.usb_firma_ok { "COINCIDE" } else { "NO COINCIDE" });
-                serial::write_str(")\n");
+                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    serial::write_str("[SILICIO-USB-LBA0] bloque 0 leido por SCSI READ(10) sobre Bulk-Only: \"");
+                    escribir_ascii(&bloque[..FIRMA_USB.len()]);
+                    serial::write_str("\" (firma del anfitrion=");
+                    serial::write_str(if r.usb_firma_ok { "COINCIDE" } else { "NO COINCIDE" });
+                    serial::write_str(")\n");
+                }
             }
             if r.usb_firma_ok {
                 r.usb_round_trip = usb.self_test();

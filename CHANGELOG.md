@@ -180,6 +180,12 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - Ruta Linux 310/311 añadida.
 
   TEST 4931 lo comprueba entre padre e hijo: lee la memoria del hijo; escribe en una página COW del hijo sin tocar la del padre, y el hijo, que la lee en bucle (quizá en la otra CPU), ve llegar el cambio; también iovec repartidos, copia parcial, página de sólo lectura, reserva perezosa en ceros, zombi, -EPERM con otro uid real y el orden de los errores. De las 36 pruebas antiguas, 17 sólo pasaban contra el falso (copia a sí mismo «devuelve 0», `liovcnt` 0 → -EINVAL, -ESRCH con el vector local nulo) y se reescriben con lo que da Linux. Total: 3107 → 3108.
+- *Las trazas del núcleo ya no salen partidas en la serie.* Muchas de las líneas que busca la suite se escribían en varias llamadas (`write_str` + `write_hex` + …) y el turno de la serie se tomaba en cada una. Con dos CPU reales (KVM), otra traza podía colarse en mitad de la línea, y la comprobación fallaba por el transporte, no por el núcleo.
+  - `serial::bloque()` toma el turno para la línea entera y, en esa CPU, corta las interrupciones hasta el salto de línea, después de conseguir el turno. El cerrojo es reentrante, así que sin eso el `SCHED[…]` del temporizador también se colaba.
+  - Lo usan las 84 trazas de varias llamadas con etiquetas que la suite busca (`[SMP]`, `[SYS]`, `[RAMFS]`, `[SIG]`, `[EXT2]`, `[TCP]`, `[IPV6]`, `[SILICIO-*-LBA0]`, `[HH]`…) y las cuatro `SCHED[`. La prueba de IPI de cada AP se hace antes de tomar el turno, y el eco del teclado de la consola también lo toma.
+  - Sin turno se quedan, a propósito, el volcado de la GDT y `star=` de `idt.rs` (sólo el BSP, antes de instalar GS), el manejador de pánico y `[GS!]`.
+
+  La guarda va en el cierre de cada trozo y revisa el registro completo: ninguna línea `SCHED[` incompleta, ni una traza de esas etiquetas con otra metida dentro. Total: 3108 → 3109.
 - *T-026 culpaba a `exit_group` de retrasos ajenos.* `exit` y `exit_group` no vuelven, así que su ventana «syscall con IF=0» no se cerraba y cualquier hueco posterior del PIT (el anfitrión quitando la CPU, la CPU ociosa) se atribuía a un proceso ya muerto: el run 46985516480 falló por un hueco de 298 ms «dentro» del `exit_group` del pid 27, cuando la peor ventana real medida fue de 27 ms. Ahora una ventana sólo cuenta si su pid sigue siendo el que ocupa la CPU.
 - *Pruebas débiles reforzadas.* Comprobaban poco más que «devuelve 0»:
   - 366/367: `clock_nanosleep` duerme de verdad los 10 ms; 1094: con duración 0 no escribe `rem` ni tarda;

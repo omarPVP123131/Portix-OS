@@ -277,9 +277,15 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
 - [x] Watchpoints perdidos al reanudar en un AP sin cambio de contexto
   (`4ff62e5`). Pendiente: confirmar en la CI con KVM que el fallo intermitente
   del trozo ring3 (`dbg --buftest`) no vuelve.
-- [ ] Escrituras a la serie sin cerrojo: `idt.rs` l. 219/263, `silicon.rs`
-  l. 313, eco del teclado en `main.rs`. Toda traza que busque la suite debe ser
-  una sola escritura (`serial::linea`).
+- [x] Trazas de la serie partidas por otra escritura. Las de varias llamadas
+  (`write_str` + `write_hex` + …) que busca la suite, y las `SCHED[…]`, se
+  escriben dentro de `serial::bloque()`: turno de la serie y, en esa CPU, sin
+  interrupciones hasta el salto de línea (el cerrojo es reentrante, así que el
+  `SCHED[` del temporizador también se colaba). El eco del teclado de la consola
+  toma el turno. La guarda está en el cierre de cada trozo: ninguna línea
+  `SCHED[` incompleta ni traza de esas etiquetas con otra dentro. Quedan sin
+  turno, a propósito, el volcado de la GDT y `star=` de `idt.rs` (sólo el BSP,
+  antes de instalar GS), el manejador de pánico y `[GS!]`.
 - [ ] `posix_spawn: Bad address` intermitente al compilar con gcc (familia TLB
   rancio; `scripts/sonda_spawn_cierre.py`).
 - [x] TLB shootdowns sin acuse entre CPUs. Los shootdowns ya llevaban acuse

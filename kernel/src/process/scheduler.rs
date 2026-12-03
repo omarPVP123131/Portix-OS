@@ -531,11 +531,13 @@ pub fn wait_hlt_preemptible() {
         if !cur.is_null() && (*cur).lider_salio && (*cur).salir_solo
             && !(*cur).es_hilo && (*cur).ppid == 0
             && ((*cur).sig_pending & (1u64 << crate::process::signals::SIGKILL as u64)) != 0 {
-            crate::drivers::serial::write_str("[T-005] cierre diferido del lider completado en su espera: pid=");
-            crate::drivers::serial::write_usize((*cur).pid as usize);
-            crate::drivers::serial::write_str(" rip=");
-            crate::drivers::serial::write_hex(crate::time::pit::rip_actual() as usize);
-            crate::drivers::serial::write_str("\n");
+            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                crate::drivers::serial::write_str("[T-005] cierre diferido del lider completado en su espera: pid=");
+                crate::drivers::serial::write_usize((*cur).pid as usize);
+                crate::drivers::serial::write_str(" rip=");
+                crate::drivers::serial::write_hex(crate::time::pit::rip_actual() as usize);
+                crate::drivers::serial::write_str("\n");
+            }
             let pid = (*cur).pid;
             crate::process::signals::preparar_terminacion_por_senal(crate::process::signals::SIGKILL, pid);
             process_exit_trampoline();
@@ -714,13 +716,15 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
             core::arch::asm!("wrmsr", in("ecx") 0xC0000100u32, in("eax") n_low, in("edx") n_high, options(nostack, preserves_flags));
         }
 
-        serial::write_str("SCHED[");
-        serial::write_usize(crate::arch::percpu::indice_actual());
-        serial::write_str("]: PID ");
-        serial::write_usize((*cur).pid as usize);
-        serial::write_str(" → ");
-        serial::write_usize((*next).pid as usize);
-        serial::write_str("\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("SCHED[");
+            serial::write_usize(crate::arch::percpu::indice_actual());
+            serial::write_str("]: PID ");
+            serial::write_usize((*cur).pid as usize);
+            serial::write_str(" → ");
+            serial::write_usize((*next).pid as usize);
+            serial::write_str("\n");
+        }
 
         (*next).kernel_rsp
     }
@@ -911,11 +915,13 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 // hermano superviviente escribía por un puntero TLS ajeno (#PF
                 // con CR2 basura). Aquí el proceso que sale ya no existe: sólo
                 // se carga el FS_BASE del entrante.
-                serial::write_str("SCHED[");
-                serial::write_usize(crate::arch::percpu::indice_actual());
-                serial::write_str("]: exit switch to PID ");
-                serial::write_usize((*next).pid as usize);
-                serial::write_str("\n");
+                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    serial::write_str("SCHED[");
+                    serial::write_usize(crate::arch::percpu::indice_actual());
+                    serial::write_str("]: exit switch to PID ");
+                    serial::write_usize((*next).pid as usize);
+                    serial::write_str("\n");
+                }
                 switch_to_process_asm((*next).kernel_rsp);
             }
             if !crate::arch::smp::is_bsp() { crate::arch::smp::ap_ir_a_ocioso(); }

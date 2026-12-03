@@ -258,6 +258,35 @@ impl Drop for GuardSerie {
     }
 }
 
+/// [2.2.0] Turno de la serie para una traza escrita en varias llamadas
+/// (`write_str` + `write_hex` + …). Mientras vive, las escrituras de esta CPU
+/// reentran en el cerrojo y las de otra CPU esperan, así que la línea sale
+/// entera: la suite busca muchas de estas trazas literalmente. Si no hay turno,
+/// cada trozo lo intenta por su cuenta, como antes. Debe vivir sólo lo que dura
+/// la línea: con el turno tomado durante otro trabajo, las demás CPU acabarían
+/// descartando sus escrituras.
+///
+/// Además corta las interrupciones de ESTA CPU mientras dura (una vez con el
+/// turno: la espera se hace con IF como estuviera). El cerrojo es reentrante en
+/// la misma CPU, así que sin esto el `SCHED[...]` del temporizador se colaba en
+/// mitad de la línea igual que antes lo hacía la otra CPU.
+pub struct Bloque { turno: Option<GuardSerie>, if_previo: bool }
+#[must_use = "el turno se suelta al salir del bloque; guárdalo en una variable"]
+pub fn bloque() -> Bloque {
+    let turno = tomar();
+    let flags: u64;
+    unsafe {
+        core::arch::asm!("pushfq", "pop {}", "cli", out(reg) flags, options(preserves_flags));
+    }
+    Bloque { turno, if_previo: flags & 0x200 != 0 }
+}
+impl Drop for Bloque {
+    fn drop(&mut self) {
+        drop(self.turno.take());
+        if self.if_previo { unsafe { core::arch::asm!("sti", options(nomem, nostack)); } }
+    }
+}
+
 pub fn write_str(s: &str) {
     let _g = match tomar() { Some(g) => g, None => { PERDIDAS.fetch_add(1, Ordering::Relaxed); return; } };
     anunciar_perdidas();

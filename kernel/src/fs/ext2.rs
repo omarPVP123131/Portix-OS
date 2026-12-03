@@ -303,6 +303,7 @@ pub fn hallar_particion_en(device_id: usize) -> Option<(u64, u64)> {
 /// Diagnóstico de E/S fallida del disco raíz (visible en la serie).
 fn diag_disco(op: &str, lba: u64, n: usize, e: crate::drivers::storage::ata::AtaError) {
     use crate::drivers::serial;
+    let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
     serial::write_str("[EXT2] E/S fallida: "); serial::write_str(op);
     serial::write_str(" lba="); serial::write_usize(lba as usize);
     serial::write_str(" n="); serial::write_usize(n);
@@ -335,9 +336,11 @@ impl Ext2 {
         });
         if r.is_ok() { self.cache.lock().guardar(b, bs, buf); }
         if r.is_err() {
-            crate::drivers::serial::write_str("[EXT2] fallo de lectura en bloque ");
-            crate::drivers::serial::write_usize(b as usize);
-            crate::drivers::serial::write_str("\n");
+            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                crate::drivers::serial::write_str("[EXT2] fallo de lectura en bloque ");
+                crate::drivers::serial::write_usize(b as usize);
+                crate::drivers::serial::write_str("\n");
+            }
         }
         r
     }
@@ -455,9 +458,11 @@ impl Ext2 {
             }
             if !r {
                 error = true;
-                crate::drivers::serial::write_str("[EXT2] fallo al volcar el lote en el bloque ");
-                crate::drivers::serial::write_usize(b0 as usize);
-                crate::drivers::serial::write_str("\n");
+                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                    crate::drivers::serial::write_str("[EXT2] fallo al volcar el lote en el bloque ");
+                    crate::drivers::serial::write_usize(b0 as usize);
+                    crate::drivers::serial::write_str("\n");
+                }
             }
         }
         if error { Err(errno::EIO) } else { Ok(()) }

@@ -218,19 +218,21 @@ fn verificar_mitad_superior() {
         && main_pa >= KERNEL_PHYS_BASE && main_pa < KERNEL_PHYS_BASE + 0x40_0000
         && traducido == Some(main_pa)
         && tabla_ok;
-    drivers::serial::write_str(if ok { "[HH] nucleo en mitad superior: rip=" } else { "[HH-FALLO] mapa de la mitad superior incoherente: rip=" });
-    drivers::serial::write_hex(rip);
-    drivers::serial::write_str(" rsp=");
-    drivers::serial::write_hex(rsp);
-    drivers::serial::write_str(" rust_main=");
-    drivers::serial::write_hex(main_va);
-    drivers::serial::write_str(" fisico=");
-    drivers::serial::write_hex(main_pa);
-    drivers::serial::write_str(" traducido=");
-    drivers::serial::write_hex(traducido.unwrap_or(0));
-    drivers::serial::write_str(" cr3=");
-    drivers::serial::write_hex(cr3 as usize);
-    drivers::serial::write_str("\n");
+    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        drivers::serial::write_str(if ok { "[HH] nucleo en mitad superior: rip=" } else { "[HH-FALLO] mapa de la mitad superior incoherente: rip=" });
+        drivers::serial::write_hex(rip);
+        drivers::serial::write_str(" rsp=");
+        drivers::serial::write_hex(rsp);
+        drivers::serial::write_str(" rust_main=");
+        drivers::serial::write_hex(main_va);
+        drivers::serial::write_str(" fisico=");
+        drivers::serial::write_hex(main_pa);
+        drivers::serial::write_str(" traducido=");
+        drivers::serial::write_hex(traducido.unwrap_or(0));
+        drivers::serial::write_str(" cr3=");
+        drivers::serial::write_hex(cr3 as usize);
+        drivers::serial::write_str("\n");
+    }
     if !ok {
         loop { unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); } }
     }
@@ -472,16 +474,20 @@ unsafe {
                     if crate::drivers::storage::vfs::montar_generico("/", crate::drivers::storage::vfs::FsType::Ext2, caja) {
                         crate::drivers::storage::vfs::fijar_origen("/", "/dev/ram0");
                         crate::drivers::storage::vfs::fijar_raiz_dispositivo(rd, 0, n);
-                        serial::write_str("[EXT2] montado en / (raiz): ramdisk de la ISO device=");
-                        serial::write_usize(rd);
-                        serial::write_str("\n");
+                        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                            serial::write_str("[EXT2] montado en / (raiz): ramdisk de la ISO device=");
+                            serial::write_usize(rd);
+                            serial::write_str("\n");
+                        }
                         root_ext2_mounted = true;
                     }
                 }
                 Err(m) => {
-                    serial::write_str("[EXT2] ramdisk de la ISO no montado: ");
-                    serial::write_str(m);
-                    serial::write_str("\n");
+                    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        serial::write_str("[EXT2] ramdisk de la ISO no montado: ");
+                        serial::write_str(m);
+                        serial::write_str("\n");
+                    }
                 }
             }
         }
@@ -498,21 +504,23 @@ unsafe {
                         let disco = (b'a' + ext2_device_id.min(25) as u8) as char;
                         crate::drivers::storage::vfs::fijar_origen("/", &alloc::format!("/dev/sd{}", disco));
                         crate::drivers::storage::vfs::fijar_raiz_dispositivo(ext2_device_id, lba, n);
-                        serial::write_str("[EXT2] montado en / (raiz): device=");
-                        serial::write_usize(ext2_device_id);
-                        serial::write_str(" lba=");
-                        serial::write_usize(lba as usize);
-                        serial::write_str(" bloque=");
-                        serial::write_usize(bs as usize);
-                        serial::write_str(" bloques=");
-                        serial::write_usize(bt as usize);
-                        serial::write_str(" libres=");
-                        serial::write_usize(bl as usize);
-                        serial::write_str(" inodos=");
-                        serial::write_usize(it as usize);
-                        serial::write_str(" libres=");
-                        serial::write_usize(il as usize);
-                        serial::write_str("\n");
+                        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                            serial::write_str("[EXT2] montado en / (raiz): device=");
+                            serial::write_usize(ext2_device_id);
+                            serial::write_str(" lba=");
+                            serial::write_usize(lba as usize);
+                            serial::write_str(" bloque=");
+                            serial::write_usize(bs as usize);
+                            serial::write_str(" bloques=");
+                            serial::write_usize(bt as usize);
+                            serial::write_str(" libres=");
+                            serial::write_usize(bl as usize);
+                            serial::write_str(" inodos=");
+                            serial::write_usize(it as usize);
+                            serial::write_str(" libres=");
+                            serial::write_usize(il as usize);
+                            serial::write_str("\n");
+                        }
                         // La FAT de arranque solo está disponible si el ATA boot-disk es Primary0.
                         if mount_ok {
                             let fat = alloc::boxed::Box::new(crate::fs::fat_adaptador::FatSoloLectura::nuevo(0));
@@ -527,11 +535,13 @@ unsafe {
                     }
                 }
                 Err(m) => {
-                    serial::write_str("[EXT2] no montado en device=");
-                    serial::write_usize(ext2_device_id);
-                    serial::write_str(": ");
-                    serial::write_str(m);
-                    serial::write_str("\n");
+                    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                        serial::write_str("[EXT2] no montado en device=");
+                        serial::write_usize(ext2_device_id);
+                        serial::write_str(": ");
+                        serial::write_str(m);
+                        serial::write_str("\n");
+                    }
                 }
             }
         }
@@ -667,7 +677,9 @@ unsafe {
                     drivers::serial::write_str("\x08 \x08");
                 }
                 32..=126 => {
-                    drivers::serial::write_byte(b);
+                    // [2.2.0] Con turno: un write_byte suelto se colaba en mitad
+                    // de la línea que otra CPU estuviera escribiendo.
+                    drivers::serial::write_bytes_usuario(&[b]);
                     term.type_char(b);
                 }
                 _ => {}

@@ -447,11 +447,13 @@ fn crear_proceso_desde_fuente(fuente: &mut FuenteElf, name: &str, cmdline: &str)
     // perfilado simbólico y la simbolización del depurador de Ring 3.
     if let Some(data) = fuente.imagen() { crate::system::symbols::register_for_pid(pid, data, info.load_bias); }
     process::set_process_image_end(pid, info.total_size as usize);
-    serial::write_str("[ELF] loaded ");
-    serial::write_str(name);
-    serial::write_str(" PID=");
-    serial::write_usize(pid as usize);
-    serial::write_str("\n");
+    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        serial::write_str("[ELF] loaded ");
+        serial::write_str(name);
+        serial::write_str(" PID=");
+        serial::write_usize(pid as usize);
+        serial::write_str("\n");
+    }
 
     Some(pid)
 }

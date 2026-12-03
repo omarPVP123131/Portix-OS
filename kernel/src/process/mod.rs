@@ -2351,11 +2351,13 @@ pub fn switch_away() -> u64 {
         // `waitpid` del padre). También hay que conmutar TSS.RSP0, CR3 y
         // FS_BASE (TLS), igual que el planificador.
         crate::process::scheduler::avisar_si_doble((*next).pid, "switch_away");
-        serial::write_str("SCHED[");
-        serial::write_usize(crate::arch::percpu::indice_actual());
-        serial::write_str("]: switch_away -> PID ");
-        serial::write_usize((*next).pid as usize);
-        serial::write_str("\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("SCHED[");
+            serial::write_usize(crate::arch::percpu::indice_actual());
+            serial::write_str("]: switch_away -> PID ");
+            serial::write_usize((*next).pid as usize);
+            serial::write_str("\n");
+        }
         (*next).state = ProcessState::Running;
         (*next).ticks_used = 0;
         if !cur.is_null() {
@@ -4296,11 +4298,13 @@ pub fn terminar_hilo_del_grupo(t: u64, code: i32) -> bool {
         }
         let apic = crate::arch::smp::apic_id_de(cpu);
         if apic != u32::MAX { let _ = crate::arch::smp::send_ipi(apic as u8, crate::arch::smp::IPI_VECTOR_RESCHEDULE); }
-        serial::write_str("[T-005] hilo tid=");
-        serial::write_usize(t as usize);
-        serial::write_str(" reservado/en ejecucion en cpu ");
-        serial::write_usize(cpu);
-        serial::write_str(": SIGKILL pendiente, lo termina su CPU\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[T-005] hilo tid=");
+            serial::write_usize(t as usize);
+            serial::write_str(" reservado/en ejecucion en cpu ");
+            serial::write_usize(cpu);
+            serial::write_str(": SIGKILL pendiente, lo termina su CPU\n");
+        }
         false
     } else {
         // Never clean resources while holding the table spinlock.
@@ -4452,9 +4456,11 @@ pub fn process_exit(pid: u64, code: i32) {
 
     for &h in huerfanos_parados.iter() {
         if h != 0 {
-            crate::drivers::serial::write_str("[JOB] proceso detenido huerfano PID ");
-            crate::drivers::serial::write_usize(h as usize);
-            crate::drivers::serial::write_str(" -> SIGHUP + SIGCONT\n");
+            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                crate::drivers::serial::write_str("[JOB] proceso detenido huerfano PID ");
+                crate::drivers::serial::write_usize(h as usize);
+                crate::drivers::serial::write_str(" -> SIGHUP + SIGCONT\n");
+            }
             signals::raise_for_pid(h, signals::SIGHUP);
             signals::raise_for_pid(h, signals::SIGCONT);
         }
@@ -4861,15 +4867,17 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.regs.rax = 0;
     drop(guard);
 
-    serial::write_str("[T-005] hilo tid=");
-    serial::write_usize(tid as usize);
-    serial::write_str(" del proceso ");
-    serial::write_usize(lider.pid as usize);
-    serial::write_str(" pila=0x");
-    serial::write_hex(child_stack);
-    serial::write_str(" tls=0x");
-    serial::write_hex(tls as usize);
-    serial::write_str("\n");
+    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        serial::write_str("[T-005] hilo tid=");
+        serial::write_usize(tid as usize);
+        serial::write_str(" del proceso ");
+        serial::write_usize(lider.pid as usize);
+        serial::write_str(" pila=0x");
+        serial::write_hex(child_stack);
+        serial::write_str(" tls=0x");
+        serial::write_hex(tls as usize);
+        serial::write_str("\n");
+    }
     Some(tid)
 }
 
@@ -5222,11 +5230,13 @@ pub fn matar_grupo_por_senal(pid: u64, code: i32, term_signal: u8) -> usize {
         solicitar_cierre_lider(tgid, code, term_signal);
     }
     if n > 0 || es_hilo {
-        serial::write_str("[T-005] senal fatal en el grupo ");
-        serial::write_usize(grupo as usize);
-        serial::write_str(": ");
-        serial::write_usize(n);
-        serial::write_str(" hilos mas terminados\n");
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[T-005] senal fatal en el grupo ");
+            serial::write_usize(grupo as usize);
+            serial::write_str(": ");
+            serial::write_usize(n);
+            serial::write_str(" hilos mas terminados\n");
+        }
     }
     n
 }

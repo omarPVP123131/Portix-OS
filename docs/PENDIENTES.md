@@ -377,7 +377,8 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
 - [x] **`ru_nvcsw`/`ru_nivcsw` y `ru_minflt`/`ru_majflt` a 0 (arreglado, TEST
   4935).** Ahora se cuentan por tarea, pasan al líder cuando un hilo termina y
   al padre al recogerlo; también en los campos 10-13 de `/proc/<pid>/stat` y
-  en `voluntary_ctxt_switches` de `/proc/<pid>/status`.
+  en `voluntary_ctxt_switches` de `/proc/<pid>/status`. Certificado
+  3114/3114/0 (run 47155431353).
 - [ ] `ru_maxrss` se muestrea en `munmap` sólo si se desmapea 1 MiB o más: con
   muchos desmapeos pequeños se puede perder parte del pico. Un fallo «mayor» es
   el que lee la página de un fichero o del swap, aunque el bloque estuviera en

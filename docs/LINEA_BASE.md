@@ -80,26 +80,72 @@ mismo con un margen de ±10 % (la de la tubería, siempre 10,0 ms).
 En TCG cada instrucción privilegiada, cada fallo de página y cada acceso a un
 puerto cuestan mucho más que en una máquina real, así que las cifras absolutas
 no valen fuera de aquí. La comparación sí vale, porque los tres sistemas pagan
-lo mismo. La tabla con KVM, más cercana al hierro, sale en cada suite completa
-de la CI.
+lo mismo. La tabla con KVM, más cercana al hierro, está debajo y vuelve a salir
+en cada suite completa de la CI.
 
-### KVM
+### KVM (CI), 2026-12-03
 
-Pendiente del primer run de la CI con este script; se copiará aquí.
+Run 47220349544 de la CI: AMD EPYC 9V45, QEMU 10.2.1, Portix en `47d097e` (el
+mismo núcleo que arriba). Es la cifra más cercana al hierro y la que ordena el
+trabajo.
+
+| Medida | Portix | Alpine 3.25 | Debian 13 | Portix / mejor Linux |
+|---|---|---|---|---|
+| Resolución declarada de `CLOCK_MONOTONIC` (`clock_getres`) | 1.0 ns | 1.0 ns | 1.0 ns | ×1.0 |
+| Paso real de `CLOCK_MONOTONIC` (menor salto observado) | 10.0 ms | 20.0 ns | 20.0 ns | ×500000 |
+| Arranque hasta la consola | 1.8 s | 4.7 s | 24.3 s | ×0.39 |
+| Memoria disponible en reposo (MemAvailable) | 429 MiB | 399 MiB | 371 MiB | ×0.93 |
+| syscall vacía (`getppid`) | 160.7 ns | 130.5 ns | 333.3 ns | ×1.2 |
+| `open` + `close` de un fichero | 3.4 µs | 1.3 µs | 2.8 µs | ×2.7 |
+| `stat` de un fichero | 1.9 µs | 709.6 ns | 1.2 µs | ×2.6 |
+| `read` de 4 KiB de /dev/zero | 711.4 ns | 187.0 ns | 457.7 ns | ×3.8 |
+| crear y borrar un fichero vacío | 3.3 ms | 11.3 µs | 13.7 µs | ×295 |
+| tubería: 1 byte de ida y vuelta entre dos procesos | 10.0 ms | 19.6 µs | 26.0 µs | ×511 |
+| `fork` + `_exit` + `waitpid` | 4.3 ms | 97.7 µs | 130.0 µs | ×44.5 |
+| `fork` + `execve` (estático) + `waitpid` | 5.9 ms | 539.2 µs | 704.7 µs | ×10.9 |
+| `pthread_create` + `pthread_join` | 7.5 ms | 31.8 µs | 41.9 µs | ×236 |
+| fallo de página anónima (16 MiB, por página) | 498.2 ns | 1.1 µs | 1.5 µs | ×0.45 |
+| escribir 16 MiB en bloques de 64 KiB + `fsync` | 27.1 MB/s | 258.8 MB/s | 175.6 MB/s | ×9.5 |
+| releer esos 16 MiB (en caché) | 137.1 MB/s | 48311.2 MB/s | 29051.1 MB/s | ×352 |
+
+Con KVM las instrucciones corren a velocidad nativa y lo que cuesta es salir de
+la VM: un acceso a un puerto, una espera o una escritura de disco. Por eso aquí
+se ven cosas que TCG tapaba, porque en TCG todo era igual de lento.
 
 ## Lo que señala
 
-Ordenado por lo que pesa. Cada causa sale de leer el código, no de suponerla:
+Ordenado por lo que pesa con KVM. Lo **comprobado** se ha visto en el código o
+en el perfil; lo **por verificar** es una hipótesis que hay que medir antes de
+cambiar nada.
 
-1. **Una tubería tarda un tick entero en despertar al lector (×102).** Un
-   `read` bloqueado en una tubería vacía da vueltas con
+1. **Tubería: cada despertar espera al tick (×511 con KVM, ×102 con TCG;
+   comprobado).** Un `read` bloqueado en una tubería vacía da vueltas con
    `wait_hlt_preemptible()` (`syscall/mod.rs`, `FdType::PipeRead`): no hay cola
    de espera, y el `write` del otro extremo no lo despierta. Lo despierta el
    siguiente tick de 10 ms, así que cada ida y vuelta cuesta exactamente
-   10,0 ms. Afecta a toda tubería de shell, a `make -j` (jobserver) y a los
-   compiladores que hablan por tuberías. Además, la tubería se copia byte a
-   byte (`pipe_read_byte`, trozos de 128 bytes).
-2. **El reloj avanza a saltos de 10 ms y dice que tiene 1 ns.**
+   10,0 ms en las dos máquinas. Afecta a toda tubería de shell, a `make -j` y
+   a los compiladores que hablan por tuberías. Además, la tubería se copia byte
+   a byte (`pipe_read_byte`, trozos de 128 bytes).
+2. **Releer un fichero que está en la caché, ×352 (comprobado en parte).** La
+   caché de bloques de ext2 es de 2 MiB (`storage/cache.rs`, 64 líneas; el
+   perfil de la CI dice «cache de bloques 2048 KiB»). Un fichero de 16 MiB no
+   cabe, y cada relectura vuelve al disco: 137 MB/s frente a 48 GB/s. No hay
+   caché de páginas de ficheros (ya estaba anotado en los riesgos).
+3. **Crear y borrar un fichero, ×295; escribir con `fsync`, ×9,5 (por
+   verificar).** 3,3 ms por fichero vacío apuntan a escrituras síncronas de
+   metadatos (inodo, mapas, directorio) a IDE en cada operación.
+4. **`pthread_create` + `join`, ×236; `fork` + `waitpid`, ×44; `fork` +
+   `execve`, ×11 (por verificar).** Hay dos sospechosos, y uno no descarta el
+   otro:
+   - esperas (`waitpid`, futex de `join`) que, como la tubería, sólo despierta
+     el tick;
+   - las trazas serie de cada proceso e hilo. En el perfil de la CI, 751 786
+     de los 777 019 accesos a dispositivos de `test_posix` son al puerto serie,
+     y cada byte es una salida de la VM.
+
+   Con TCG `fork` costaba 1,0 ms (menos que un tick), así que no es sólo el
+   tick: hay que medirlo por separado.
+5. **El reloj avanza a saltos de 10 ms y dice que tiene 1 ns (comprobado).**
    `CLOCK_MONOTONIC` y `CLOCK_REALTIME` salen de los ticks del PIT
    (`sys_clock_gettime`). El `clock_getres` del ABI de Linux (llamada 229)
    declara 1 ns; el nativo dice, con razón, 10 ms. Es otra respuesta falsa como
@@ -107,24 +153,16 @@ Ordenado por lo que pesa. Cada causa sale de leer el código, no de suponerla:
    tiempo quieto y luego saltar 10 ms. El núcleo ya calibra el TSC
    (`pit::tsc_hz_estimate`), así que hay con qué interpolar. También limita
    estas medidas: por eso cada una dura 300 ms (±3 % de cuantización).
-3. **Releer un fichero que está en la caché va 12 veces más lento**, y abrir,
-   `stat` y crear/borrar, de 6 a 7,5 veces. Hay que perfilar el camino de VFS
-   y ext2 (búsqueda de rutas, caché de bloques, copia a usuario) antes de tocar
-   nada.
-4. **`fork` + `execve`, ×4,8.** El `fork` solo es más rápido que en Linux
-   (×0,70), así que el coste está en `execve`: carga del ELF y mapeo. Las
-   trazas serie de cada proceso nuevo también cuentan (ver abajo).
-5. **Syscall vacía, ×3,9, y `read` de /dev/zero, ×3,4.** Es el coste fijo de
-   entrar y salir del núcleo: el cerrojo grande, la entrega de señales y los
-   puntos seguros del planificador en cada vuelta.
-6. **Hilos, ×2,7. Escritura con `fsync`, ×2,6.**
+6. **`read` de /dev/zero, ×3,8; `open` y `stat`, ×2,7.** Con KVM la syscall
+   vacía ya va casi a la par (×1,2), así que el coste está en VFS y en la
+   copia a usuario.
 
 Donde Portix va por delante:
 
-- **Arranque:** 1 s hasta la consola, frente a 20 s (Alpine, OpenRC) y 42 s
-  (Debian, systemd).
-- **`fork`** (×0,70) y **fallos de página anónima** (×0,62).
-- **Memoria disponible** (×0,95, es decir, 23 MiB más que Alpine).
+- **Arranque:** 1,8 s hasta la consola con KVM, frente a 4,7 s (Alpine) y
+  24 s (Debian).
+- **Fallos de página anónima:** ×0,45.
+- **Memoria disponible:** 30 MiB más que Alpine.
 
 ## Límites de la medida
 

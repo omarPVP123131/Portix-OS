@@ -359,7 +359,8 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
      ticks que interrumpen el `hlt` de una espera sumaban CPU (40 sueños de
      1 ms = 80 ticks), y `sched_yield` sólo cedía una de cada ~10 llamadas.
   Con el arreglo, el otro proceso espera como mucho 110-140 ms frente a
-  cualquier competidor y se reparten la CPU a medias.
+  cualquier competidor y se reparten la CPU a medias. Certificado 3111/3111/0
+  (run 47042521114), con la terminal del WM también en verde.
   Contadores nuevos en `/proc/smp`: `rodaja: fin sin_cerrojo sin_otro
   agotada_en_nucleo cedida_al_volver`.
 - [ ] **`getrusage` inventado.** Devuelve `utime = uptime`, `stime = uptime/2`

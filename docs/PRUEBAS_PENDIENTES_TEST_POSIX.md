@@ -1,11 +1,11 @@
 # Pruebas de `/bin/test_posix` fuera del cómputo (segunda pasada de credibilidad, ciclo 47)
 
-Total fuera del cómputo: **2507** (2.2.0: 7 menos al hacer real `syslog`, TEST 4927; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 904, RESUMEN-DE-EPOCA 219) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
+Total fuera del cómputo: **2482** (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 879, RESUMEN-DE-EPOCA 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
 
 | Categoría | Cantidad | Significado |
 |---|---|---|
 | `PENDIENTE` | 1384 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
-| `SIN-SUSTRATO` | 904 | No existe el hardware/subsistema en Portix (Wayland, Vulkan, KVM, cgroups, namespaces, seccomp, io_uring, Bluetooth, Wi-Fi, DRM, hugepages, PCID…). **No verificables**: sus fases del roadmap quedan marcadas como NO completadas. |
+| `SIN-SUSTRATO` | 879 | No existe el hardware/subsistema en Portix (Wayland, Vulkan, KVM, cgroups, namespaces, seccomp, io_uring, Bluetooth, Wi-Fi, DRM, hugepages, PCID…). **No verificables**: sus fases del roadmap quedan marcadas como NO completadas. |
 | `RESUMEN-DE-EPOCA` | 219 | Bloques «Grand Master/Epoch» sin prueba propia. Retirados; el avance de una época lo certifican sus pruebas individuales. |
 
 ## Convertidas en pruebas reales en el ciclo 47 (18)
@@ -2189,14 +2189,6 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 689 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_load | kexec_load Bounds Check |
 | 690 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_file_load | kexec_file_load Bad FD EBADF |
 | 691 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_file_load | kexec_file_load Descriptor Validation |
-| 701 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free | pkey_alloc Allocation |
-| 702 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc | pkey_alloc Invalid Flags EINVAL |
-| 703 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc | pkey_alloc Invalid Rights EINVAL |
-| 704 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_mprotect, sys_pkey_free | pkey_mprotect Application |
-| 705 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_mprotect | pkey_mprotect Unaligned EINVAL |
-| 706 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_mprotect | pkey_mprotect Bounds EINVAL |
-| 707 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free | pkey_free Release |
-| 708 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free | pkey_free Unallocated EINVAL |
 | 709 | `SIN-SUSTRATO` | etapa 2c: sys_rseq | rseq Registration |
 | 710 | `SIN-SUSTRATO` | etapa 2c: sys_rseq | rseq Invalid Length EINVAL |
 | 711 | `SIN-SUSTRATO` | etapa 2c: sys_rseq | rseq Null Pointer EFAULT |
@@ -2228,7 +2220,6 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 742 | `SIN-SUSTRATO` | etapa 2c: sys_userfaultfd | userfaultfd Invalid Flags EINVAL |
 | 743 | `SIN-SUSTRATO` | etapa 2c: sys_userfaultfd | userfaultfd Close Cleanup |
 | 744 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup, sys_userfaultfd | io_uring + uffd Coexistence |
-| 745 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free | pkey Recycling Invariance |
 | 750 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup, sys_userfaultfd | Ultra Comprehensive Invariance |
 | 779 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_init | sys_fanotify_init Instance Creation |
 | 780 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_init | sys_fanotify_init Invalid Flags EINVAL |
@@ -2282,9 +2273,6 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 982 | `SIN-SUSTRATO` | etapa 2c: sys_acct | sys_acct Null Pointer Success |
 | 983 | `SIN-SUSTRATO` | etapa 2c: sys_acct | sys_acct Nonexistent ENOENT |
 | 984 | `SIN-SUSTRATO` | etapa 2c: sys_acct | sys_acct Valid File Success |
-| 988 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | sys_syslog Invalid Action EINVAL |
-| 989 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | sys_syslog Null Buffer EFAULT |
-| 990 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | sys_syslog Valid Status Success |
 | 991 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup | sys_vhangup Execution Success |
 | 992 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | sys_modify_ldt Invalid Func EINVAL |
 | 993 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | sys_modify_ldt Null Pointer EFAULT |
@@ -2296,7 +2284,6 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 1112 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_init | sys_fanotify_init Lifecycle |
 | 1113 | `SIN-SUSTRATO` | etapa 2c: sys_name_to_handle_at, sys_open_by_handle_at | sys_name_to_handle_at & open_by_handle |
 | 1114 | `SIN-SUSTRATO` | etapa 2c: sys_remap_file_pages | sys_remap_file_pages Validation |
-| 1116 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free | sys_pkey_alloc & pkey_free Roundtrip |
 | 1117 | `SIN-SUSTRATO` | etapa 2c: sys_rseq | sys_rseq Length Validation EINVAL |
 | 1118 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | sys_io_uring_setup Ring Init |
 | 1119 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_register | sys_io_uring_register EBADF |
@@ -2315,15 +2302,13 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 1173 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | recvmmsg/sendmmsg Zero vlen EINVAL |
 | 1179 | `SIN-SUSTRATO` | etapa 2c: sys_acct | sys_acct Disable Accounting |
 | 1180 | `SIN-SUSTRATO` | etapa 2c: sys_acct | sys_acct Nonexistent File ENOENT |
-| 1184 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | sys_syslog Action 1 Openlog |
-| 1185 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | sys_syslog Invalid Action EINVAL |
 | 1186 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup | sys_vhangup Invocation |
 | 1187 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | sys_modify_ldt Invalid Func EINVAL |
 | 1188 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | sys_modify_ldt Null Pointer EFAULT |
-| 1200 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free, sys_vhangup | sched_getaffinity, statvfs, socket, pidfd_open y mas |
-| 1250 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free, sys_vhangup | sched_getaffinity, statvfs, socket, pidfd_open y mas |
-| 1300 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free, sys_vhangup | socket, prlimit64, getpgrp, getsid y mas |
-| 1350 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free, sys_vhangup | socket, prlimit64, getpgrp, getsid y mas |
+| 1200 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup | sched_getaffinity, statvfs, socket, pidfd_open y mas |
+| 1250 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup | sched_getaffinity, statvfs, socket, pidfd_open y mas |
+| 1300 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup | socket, prlimit64, getpgrp, getsid y mas |
+| 1350 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup | socket, prlimit64, getpgrp, getsid y mas |
 | 1423 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | sys_setdomainname Valid |
 | 1424 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | sys_setdomainname Zero Len |
 | 1425 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | sys_setdomainname Over 64 |
@@ -2377,22 +2362,15 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 1606 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup, sys_io_uring_enter, sys_io_uring_register | io_uring_register Bad Opcode EINVAL |
 | 1607 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_register, sys_io_uring_setup, sys_rseq | rseq Valid Registration |
 | 1608 | `SIN-SUSTRATO` | etapa 2c: sys_rseq | rseq Bad Length EINVAL |
-| 1609 | `SIN-SUSTRATO` | etapa 2c: sys_rseq, sys_pkey_alloc, sys_pkey_free | pkey_alloc Key Allocation |
-| 1610 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc, sys_pkey_free, sys_pkey_mprotect | pkey_mprotect Enforcement |
-| 1611 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_mprotect, sys_pkey_alloc, sys_pkey_free | pkey_free Release Key |
-| 1612 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free, sys_pkey_alloc | pkey_free Double Free EINVAL |
-| 1613 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free, sys_pkey_alloc, sys_pkey_mprotect | pkey_mprotect Bad Key EINVAL |
 | 1631 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_load | kexec_load Zero Segments |
 | 1632 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_load | kexec_load Excess Segments EINVAL |
 | 1633 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_load, sys_kexec_file_load | kexec_file_load Bad FD EBADF |
 | 1638 | `SIN-SUSTRATO` | etapa 2c: sys_acct | acct Disable Accounting |
 | 1639 | `SIN-SUSTRATO` | etapa 2c: sys_acct | acct Nonexistent Path ENOENT |
-| 1642 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | syslog Buffer Size Action |
-| 1643 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | syslog Bad Action EINVAL |
 | 1644 | `SIN-SUSTRATO` | etapa 2c: sys_syslog, sys_vhangup | vhangup Invocation |
 | 1645 | `SIN-SUSTRATO` | etapa 2c: sys_syslog, sys_vhangup, sys_modify_ldt | modify_ldt Read Action |
 | 1646 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup, sys_modify_ldt | modify_ldt Bad Func EINVAL |
-| 1650 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup, sys_io_uring_enter, sys_pkey_alloc, sys_pkey_mprotect, sys_pkey_free, sys_rseq, sys_vhangup | io_uring_setup, io_uring_enter, pkey_alloc, mmap y mas |
+| 1650 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup, sys_io_uring_enter, sys_rseq, sys_vhangup | io_uring_setup, io_uring_enter, pkey_alloc, mmap y mas |
 | 1751 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | setdomainname Valid Config |
 | 1752 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | setdomainname Zero Len EINVAL |
 | 1753 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | setdomainname Excess Len EINVAL |
@@ -2480,10 +2458,6 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 1973 | `SIN-SUSTRATO` | etapa 2c: usa el descriptor de sys_fspick, que ya no se crea: | close fs_fd Cleanup |
 | 1987 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_load | kexec_load Zero Segments |
 | 1988 | `SIN-SUSTRATO` | etapa 2c: sys_kexec_load | kexec_load Excess Segments EINVAL |
-| 1989 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc | pkey_alloc Valid Alloc |
-| 1990 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_mprotect | pkey_mprotect Valid Prot |
-| 1991 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free | pkey_free Cleanup |
-| 1992 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free | pkey_free Double Free EINVAL |
 | 1997 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | modify_ldt Read Func 0 |
 | 1998 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | modify_ldt Bad Func EINVAL |
 | 1999 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup | vhangup No-Op |
@@ -2509,12 +2483,6 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 2456 | `SIN-SUSTRATO` | etapa 2c: sys_unshare | unshare Bad Flags EINVAL |
 | 2457 | `SIN-SUSTRATO` | etapa 2c: sys_setns | setns Bad FD EBADF |
 | 2460 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup | vhangup Returns 0 |
-| 2493 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc | pkey_alloc Valid Alloc |
-| 2494 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc | pkey_alloc Bad Flags EINVAL |
-| 2495 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_alloc | pkey_alloc Bad Access EINVAL |
-| 2496 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free | pkey_free Key 0 |
-| 2497 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free | pkey_free Already Freed EINVAL |
-| 2498 | `SIN-SUSTRATO` | etapa 2c: sys_pkey_free | pkey_free Neg Key EINVAL |
 | 2499 | `SIN-SUSTRATO` | etapa 2c: sys_remap_file_pages | remap_file_pages Unaligned EINVAL |
 | 2511 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup Valid Alloc |
 | 2512 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup Zero Entries EINVAL |

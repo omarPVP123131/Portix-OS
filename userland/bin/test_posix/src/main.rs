@@ -500,6 +500,62 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // 4929. [2.2.0] Claves de proteccion como Linux x86-64 en una CPU sin PKU (antes -ENOSYS,
+    // y antes de la limpieza 2c fingian exito): pkey_alloc -EINVAL/-ENOSPC, pkey_free siempre
+    // -EINVAL (ni la 0 esta asignada sin OSPKE), pkey_mprotect con las comprobaciones de
+    // do_mprotect_pkey en su orden y, con pkey -1, la proteccion se aplica de verdad.
+    {
+        use portix_rt::syscall as s;
+        let mut r = [-99i64; 20];
+        r[0] = s::sys_pkey_alloc(0, 0) as i64;                   // -ENOSPC
+        r[1] = s::sys_pkey_alloc(0, 3) as i64;                   // -ENOSPC (derechos validos)
+        r[2] = s::sys_pkey_alloc(1, 0) as i64;                   // -EINVAL: flags
+        r[3] = s::sys_pkey_alloc(0, 4) as i64;                   // -EINVAL: derechos
+        r[4] = s::sys_pkey_free(0) as i64;                       // -EINVAL
+        r[5] = s::sys_pkey_free(1) as i64;                       // -EINVAL
+        r[6] = s::sys_pkey_free(-1) as i64;                      // -EINVAL
+        let pag = s::sys_mmap(0, 8192, 3, 0x22);
+        if pag > 0 {
+            let p = pag as usize;
+            r[7] = s::sys_pkey_mprotect(p, 8192, 1, -1) as i64;          // 0: las dos RO
+            r[8] = s::sys_pkey_mprotect(p, 4096, 3, -1) as i64;          // 0: la primera RW
+            r[9] = s::sys_pkey_mprotect(p, 4096, 3, 0) as i64;           // -EINVAL: clave 0
+            r[10] = s::sys_pkey_mprotect(p + 1, 4096, 3, -1) as i64;     // -EINVAL: alineacion
+            r[11] = s::sys_pkey_mprotect(p, 0, 3, 7) as i64;             // 0: len 0 antes que la clave
+            r[12] = s::sys_pkey_mprotect(p, 4096, 0x0300_0003, -1) as i64; // -EINVAL: GROWSDOWN|GROWSUP
+            r[13] = s::sys_pkey_mprotect(p, 4096, 0x13, -1) as i64;      // -EINVAL: prot
+            r[14] = s::sys_pkey_mprotect(p, 4096, 0x0B, -1) as i64;      // 0: RW|PROT_SEM
+            // La segunda pagina sigue RO: escribirla mata con SIGSEGV.
+            let h = fork();
+            if h == 0 {
+                unsafe { core::ptr::write_volatile((p + 4096) as *mut u8, 1); }
+                exit(0);
+            }
+            let mut st = -1i32;
+            if h > 0 { waitpid(h as i32, &mut st, 0); }
+            r[15] = if portix_rt::wifsignaled(st) { portix_rt::wtermsig(st) as i64 } else { 100 + portix_rt::wexitstatus(st) as i64 };
+            // La primera es RW: un hijo escribe y relee.
+            let h2 = fork();
+            if h2 == 0 {
+                unsafe { core::ptr::write_volatile(p as *mut u8, 7); }
+                let v = unsafe { core::ptr::read_volatile(p as *const u8) };
+                exit(v as i32);
+            }
+            let mut st2 = -1i32;
+            if h2 > 0 { waitpid(h2 as i32, &mut st2, 0); }
+            r[16] = if portix_rt::wifexited(st2) { portix_rt::wexitstatus(st2) as i64 } else { 200 + portix_rt::wtermsig(st2) as i64 };
+            r[17] = s::sys_munmap(p, 8192) as i64;
+            r[18] = s::sys_pkey_mprotect(p, 4096, 3, -1) as i64;          // -ENOMEM: ya no esta mapeada
+            r[19] = s::sys_pkey_mprotect(p, usize::MAX - 0x1000, 3, -1) as i64; // -ENOMEM: desborda
+        }
+        let esperado: [i64; 20] = [-28, -28, -22, -22, -22, -22, -22, 0, 0, -22, -22, 0, -22, -22, 0, 11, 7, 0, -12, -12];
+        if r == esperado {
+            println!("[TEST 4929] claves de proteccion como Linux sin PKU: pkey_alloc -ENOSPC (y -EINVAL con flags o derechos malos), pkey_free -EINVAL, pkey_mprotect con pkey -1 protege de verdad (SIGSEGV al escribir la pagina RO) y con clave -EINVAL, en el orden de do_mprotect_pkey");
+        } else {
+            println!("[TEST 4929] pkey fallido: r={:?}", r);
+        }
+    }
+
     // 12. Test Multiple Concurrent Children Fork & Reaping
     println!("[TEST 16] Testing multiple child forks (concurrency)...");
     let mut child_pids = [0i64; 3];
@@ -10347,100 +10403,85 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 701. pkey_alloc allocates a protection key
+    // 701. pkey_alloc sin PKU devuelve -ENOSPC (Linux x86 sin OSPKE: mm_pkey_alloc da -1)
     {
-        let key = portix_rt::syscall::sys_pkey_alloc(0, 0);
-        if key > 0 {
-            println!("[TEST 701] SIN-SUSTRATO: pkey_alloc Allocation (sys_pkey_alloc, sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", key);
-            let _ = portix_rt::syscall::sys_pkey_free(key);
+        let ret = portix_rt::syscall::sys_pkey_alloc(0, 0);
+        if ret == -28 {
+            println!("[TEST 701] pkey_alloc sin PKU devuelve -ENOSPC: la CPU no ofrece claves, como Linux sin OSPKE");
         } else {
-            println!("[TEST 701] SIN-SUSTRATO: pkey_alloc Allocation (sys_pkey_alloc, sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", key);
+            println!("[TEST 701] fallido: {} (esperado -28)", ret);
         }
     }
-
-    // 702. pkey_alloc with invalid flags (!= 0) returns -EINVAL (-22)
+    // 702. pkey_alloc con flags != 0 devuelve -EINVAL (se comprueba antes que la falta de claves)
     {
         let ret = portix_rt::syscall::sys_pkey_alloc(1, 0);
         if ret == -22 {
-            println!("[TEST 702] SIN-SUSTRATO: pkey_alloc Invalid Flags EINVAL (sys_pkey_alloc sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 702] pkey_alloc con flags distintos de 0 devuelve -EINVAL antes de buscar clave");
         } else {
-            println!("[TEST 702] SIN-SUSTRATO: pkey_alloc Invalid Flags EINVAL (sys_pkey_alloc sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 702] fallido: {} (esperado -22)", ret);
         }
     }
-
-    // 703. pkey_alloc with invalid access_rights (> 3) returns -EINVAL (-22)
+    // 703. pkey_alloc con derechos fuera de DISABLE_ACCESS|DISABLE_WRITE devuelve -EINVAL
     {
         let ret = portix_rt::syscall::sys_pkey_alloc(0, 4);
         if ret == -22 {
-            println!("[TEST 703] SIN-SUSTRATO: pkey_alloc Invalid Rights EINVAL (sys_pkey_alloc sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 703] pkey_alloc con derechos fuera de DISABLE_ACCESS|DISABLE_WRITE devuelve -EINVAL");
         } else {
-            println!("[TEST 703] SIN-SUSTRATO: pkey_alloc Invalid Rights EINVAL (sys_pkey_alloc sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 703] fallido: {} (esperado -22)", ret);
         }
     }
-
-    // 704. pkey_mprotect with allocated pkey on page-aligned buffer
+    // 704. pkey_mprotect con pkey -1 es mprotect; con la clave 0 -EINVAL (sin PKU ninguna clave
+    // esta asignada, ni la 0: init_new_context_pkeys solo la marca con OSPKE)
     {
-        let key = portix_rt::syscall::sys_pkey_alloc(0, 0);
-        let ret = if key > 0 {
-            #[repr(align(4096))]
-            #[allow(dead_code)]
-            struct PageBuf([u8; 4096]);
-            static mut PBUF: PageBuf = PageBuf([0u8; 4096]);
-            let addr = core::ptr::addr_of!(PBUF) as usize;
-            let r = portix_rt::syscall::sys_pkey_mprotect(addr, 4096, 3, key);
-            let _ = portix_rt::syscall::sys_pkey_free(key);
-            r
+        let pag = portix_rt::syscall::sys_mmap(0, 4096, 3, 0x22); // [T1b.2] pagina anonima propia
+        let (mut r1, mut r2) = (-99i32, -99i32);
+        if pag > 0 {
+            r1 = portix_rt::syscall::sys_pkey_mprotect(pag as usize, 4096, 1, -1);
+            r2 = portix_rt::syscall::sys_pkey_mprotect(pag as usize, 4096, 3, 0);
+            let _ = portix_rt::syscall::sys_munmap(pag as usize, 4096);
+        }
+        if r1 == 0 && r2 == -22 {
+            println!("[TEST 704] pkey_mprotect con pkey -1 aplica la proteccion como mprotect y con la clave 0 devuelve -EINVAL (sin PKU no hay claves asignadas)");
         } else {
-            -1
-        };
-        if ret == 0 {
-            println!("[TEST 704] SIN-SUSTRATO: pkey_mprotect Application (sys_pkey_alloc, sys_pkey_mprotect, sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
-        } else {
-            println!("[TEST 704] SIN-SUSTRATO: pkey_mprotect Application (sys_pkey_alloc, sys_pkey_mprotect, sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 704] fallido: r1={} r2={} (esperado 0 y -22)", r1, r2);
         }
     }
-
-    // 705. pkey_mprotect with unaligned address returns -EINVAL (-22)
+    // 705. pkey_mprotect con direccion sin alinear devuelve -EINVAL (antes de mirar la clave)
     {
         let ret = portix_rt::syscall::sys_pkey_mprotect(0x20000001, 4096, 3, 1);
         if ret == -22 {
-            println!("[TEST 705] SIN-SUSTRATO: pkey_mprotect Unaligned EINVAL (sys_pkey_mprotect sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 705] pkey_mprotect con direccion sin alinear devuelve -EINVAL");
         } else {
-            println!("[TEST 705] SIN-SUSTRATO: pkey_mprotect Unaligned EINVAL (sys_pkey_mprotect sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 705] fallido: {} (esperado -22)", ret);
         }
     }
-
-    // 706. pkey_mprotect with invalid pkey (> 15) returns -EINVAL (-22)
+    // 706. pkey_mprotect con una clave no asignada (99) devuelve -EINVAL
     {
         let ret = portix_rt::syscall::sys_pkey_mprotect(0x20000000, 4096, 3, 99);
         if ret == -22 {
-            println!("[TEST 706] SIN-SUSTRATO: pkey_mprotect Bounds EINVAL (sys_pkey_mprotect sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 706] pkey_mprotect con una clave no asignada (99) devuelve -EINVAL");
         } else {
-            println!("[TEST 706] SIN-SUSTRATO: pkey_mprotect Bounds EINVAL (sys_pkey_mprotect sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 706] fallido: {} (esperado -22)", ret);
         }
     }
-
-    // 707. pkey_free releases allocated pkey
+    // 707. pkey_free(0) sin PKU devuelve -EINVAL: ni la clave 0 esta asignada
     {
-        let key = portix_rt::syscall::sys_pkey_alloc(0, 0);
-        let ret = if key > 0 { portix_rt::syscall::sys_pkey_free(key) } else { -1 };
-        if ret == 0 {
-            println!("[TEST 707] SIN-SUSTRATO: pkey_free Release (sys_pkey_alloc, sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_pkey_free(0);
+        if ret == -22 {
+            println!("[TEST 707] pkey_free(0) sin PKU devuelve -EINVAL: ni la clave 0 esta asignada");
         } else {
-            println!("[TEST 707] SIN-SUSTRATO: pkey_free Release (sys_pkey_alloc, sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 707] fallido: {} (esperado -22)", ret);
         }
     }
-
-    // 708. pkey_free on unallocated key returns -EINVAL (-22)
+    // 708. pkey_free de una clave no asignada (14) devuelve -EINVAL
     {
         let ret = portix_rt::syscall::sys_pkey_free(14);
         if ret == -22 {
-            println!("[TEST 708] SIN-SUSTRATO: pkey_free Unallocated EINVAL (sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 708] pkey_free de una clave no asignada (14) devuelve -EINVAL");
         } else {
-            println!("[TEST 708] SIN-SUSTRATO: pkey_free Unallocated EINVAL (sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 708] fallido: {} (esperado -22)", ret);
         }
     }
-
     // 709. rseq registration with valid struct and size 32
     {
         let mut rseq_obj = portix_rt::Rseq::default();
@@ -10865,19 +10906,19 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 745. pkey key allocation and reuse cycle
+    // 745. Ciclo de pkey sin PKU: no hay claves que reciclar; pkey_alloc da siempre -ENOSPC y
+    // pkey_free -EINVAL, y el resultado no cambia al repetirlo
     {
         let k1 = portix_rt::syscall::sys_pkey_alloc(0, 0);
-        let f1 = if k1 > 0 { portix_rt::syscall::sys_pkey_free(k1) } else { -1 };
-        let k2 = portix_rt::syscall::sys_pkey_alloc(0, 0);
-        let f2 = if k2 > 0 { portix_rt::syscall::sys_pkey_free(k2) } else { -1 };
-        if k1 > 0 && f1 == 0 && k2 == k1 && f2 == 0 {
-            println!("[TEST 745] SIN-SUSTRATO: pkey Recycling Invariance (sys_pkey_alloc, sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", k1);
+        let f1 = portix_rt::syscall::sys_pkey_free(0);
+        let k2 = portix_rt::syscall::sys_pkey_alloc(0, 2);
+        let f2 = portix_rt::syscall::sys_pkey_free(0);
+        if k1 == -28 && f1 == -22 && k2 == -28 && f2 == -22 {
+            println!("[TEST 745] ciclo de pkey sin PKU: pkey_alloc siempre -ENOSPC y pkey_free -EINVAL, sin claves que reciclar");
         } else {
-            println!("[TEST 745] SIN-SUSTRATO: pkey Recycling Invariance (sys_pkey_alloc, sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {}]", k1, f1, k2, f2);
+            println!("[TEST 745] fallido: k1={} f1={} k2={} f2={}", k1, f1, k2, f2);
         }
     }
-
     // 746. preadv2 and sys_write stream symmetry
     {
         let pfd = portix_rt::syscall::sys_open(b"/dev/null\0".as_ptr(), 1);
@@ -10941,9 +10982,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let r13 = portix_rt::syscall::sys_ioperm(0x20000, 1, 1);
         let r14 = portix_rt::syscall::sys_iopl(5);
         let r15 = portix_rt::syscall::sys_userfaultfd(0x100000);
-        let ok = r1 < 0 && r2 < 0 && r3 < 0 && r4 < 0 && r5 < 0 && r6 < 0 && r7 < 0 && r8 < 0 && r9 < 0 && r10 < 0 && r11 < 0 && r12 < 0 && r13 < 0 && r14 < 0 && r15 < 0;
+        let ok = r1 == 0 && r2 == -22 && r3 == -22 && r4 < 0 && r5 < 0 && r6 < 0 && r7 < 0 && r8 < 0 && r9 < 0 && r10 < 0 && r11 < 0 && r12 < 0 && r13 < 0 && r14 < 0 && r15 < 0;
         if ok {
-            println!("[TEST 749] matriz negativa: preadv2/pwritev2 con fd -1 fallan; pkey_*, rseq, io_uring_*, setdomainname, swapon/off, ioperm, iopl y userfaultfd sin implementar (-ENOSYS)");
+            println!("[TEST 749] matriz negativa: preadv2/pwritev2 con fd -1 fallan; pkey_alloc/pkey_free con parametros invalidos -EINVAL y pkey_mprotect con len 0 da 0 (Linux sin PKU); rseq, io_uring_*, setdomainname, swapon/off, ioperm, iopl y userfaultfd sin implementar (-ENOSYS)");
         } else {
             println!("[TEST 749] Negative matrix failed: r1={} r2={} r3={} r4={} r5={} r6={} r7={} r8={} r9={} r10={} r11={} r12={} r13={} r14={} r15={}",
                      r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15);
@@ -15710,17 +15751,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1116. sys_pkey_alloc and sys_pkey_free roundtrip
+    // 1116. pkey_alloc y pkey_free sin PKU: -ENOSPC y -EINVAL
     {
-        let pkey = portix_rt::syscall::sys_pkey_alloc(0, 0);
-        let fr = if pkey >= 0 { portix_rt::syscall::sys_pkey_free(pkey) } else { -1 };
-        if pkey >= 0 && fr == 0 {
-            println!("[TEST 1116] SIN-SUSTRATO: sys_pkey_alloc & pkey_free Roundtrip (sys_pkey_alloc, sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = (portix_rt::syscall::sys_pkey_alloc(0, 0), portix_rt::syscall::sys_pkey_free(0));
+        if ret == (-28, -22) {
+            println!("[TEST 1116] pkey_alloc devuelve -ENOSPC sin PKU y pkey_free(0) -EINVAL");
         } else {
-            println!("[TEST 1116] SIN-SUSTRATO: sys_pkey_alloc & pkey_free Roundtrip (sys_pkey_alloc, sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", pkey, fr);
+            println!("[TEST 1116] fallido: {:?} (esperado (-28, -22))", ret);
         }
     }
-
     // 1117. sys_rseq undersized length rejection
     {
         let r = portix_rt::syscall::sys_rseq(core::ptr::null_mut(), 16, 0, 0);
@@ -16825,7 +16864,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let pfd = portix_rt::syscall::sys_pidfd_open(my_pid as i32, 0);
         let pidfd_ok = if pfd >= 0 { portix_rt::syscall::sys_close(pfd as i32) == 0 } else { false };
         let pkey = portix_rt::syscall::sys_pkey_alloc(0, 0);
-        let pkey_ok = if pkey >= 0 { portix_rt::syscall::sys_pkey_free(pkey) == 0 } else { false };
+        let pkey_ok = pkey == -28 && portix_rt::syscall::sys_pkey_free(0) == -22; // [2.2.0] Linux sin PKU
         let arch_ok = portix_rt::syscall::sys_arch_prctl(0x1002, 0) == 0;
         // [2.1.1] El uid/gid real 0 se recupera por la via legitima: el guardado
         // sigue siendo 0. Antes lo hacia setfsuid(0), que era una escalada.
@@ -16839,9 +16878,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sync_ok = portix_rt::syscall::sys_sync() == 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && pkey_ok && arch_ok && fsuid_ok && fsgid_ok && vhangup_ok && ustat_ok && sync_ok {
-            println!("[TEST 1200] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_pkey_alloc, sys_pkey_free, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1200] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1200] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_pkey_alloc, sys_pkey_free, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1200] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -17598,7 +17637,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let pfd = portix_rt::syscall::sys_pidfd_open(my_pid as i32, 0);
         let pidfd_ok = if pfd >= 0 { portix_rt::syscall::sys_close(pfd as i32) == 0 } else { false };
         let pkey = portix_rt::syscall::sys_pkey_alloc(0, 0);
-        let pkey_ok = if pkey >= 0 { portix_rt::syscall::sys_pkey_free(pkey) == 0 } else { false };
+        let pkey_ok = pkey == -28 && portix_rt::syscall::sys_pkey_free(0) == -22; // [2.2.0] Linux sin PKU
         let arch_ok = portix_rt::syscall::sys_arch_prctl(0x1002, 0) == 0;
         let fsuid_ok = portix_rt::syscall::sys_setfsuid(0) >= 0;
         let fsgid_ok = portix_rt::syscall::sys_setfsgid(0) >= 0;
@@ -17608,9 +17647,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let efd_ok = if efd >= 0 { portix_rt::syscall::sys_close(efd as i32) == 0 } else { false };
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && pkey_ok && arch_ok && fsuid_ok && fsgid_ok && vhangup_ok && sync_ok && efd_ok {
-            println!("[TEST 1250] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_pkey_alloc, sys_pkey_free, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1250] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1250] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_pkey_alloc, sys_pkey_free, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1250] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -18392,7 +18431,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let pgid_ok = portix_rt::syscall::sys_getpgrp() > 0;
         let sid_ok = portix_rt::syscall::sys_getsid(0) > 0;
         let pkey = portix_rt::syscall::sys_pkey_alloc(0, 0);
-        let pkey_ok = if pkey >= 0 { portix_rt::syscall::sys_pkey_free(pkey) == 0 } else { false };
+        let pkey_ok = pkey == -28 && portix_rt::syscall::sys_pkey_free(0) == -22; // [2.2.0] Linux sin PKU
         let m_addr = portix_rt::syscall::sys_mmap(0x4900_0000, 4096, 3, 0x22);
         let mmap_ok = if m_addr == 0x4900_0000 {
             portix_rt::syscall::sys_munmap(m_addr as usize, 4096) == 0
@@ -18405,9 +18444,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let aff_ok = portix_rt::syscall::sys_sched_getaffinity(my_pid as i64, 8, &mut mask) == 8;
 
         if sock_ok && rlim_ok && pgid_ok && sid_ok && pkey_ok && mmap_ok && sync_ok && vhang_ok && vfs_ok && aff_ok {
-            println!("[TEST 1300] SIN-SUSTRATO: socket, prlimit64, getpgrp, getsid y mas (sys_pkey_alloc, sys_pkey_free, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1300] SIN-SUSTRATO: socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1300] SIN-SUSTRATO: socket, prlimit64, getpgrp, getsid y mas (sys_pkey_alloc, sys_pkey_free, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1300] SIN-SUSTRATO: socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -19219,7 +19258,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let pgid_ok = portix_rt::syscall::sys_getpgrp() > 0;
         let sid_ok = portix_rt::syscall::sys_getsid(0) > 0;
         let pkey = portix_rt::syscall::sys_pkey_alloc(0, 0);
-        let pkey_ok = if pkey >= 0 { portix_rt::syscall::sys_pkey_free(pkey) == 0 } else { false };
+        let pkey_ok = pkey == -28 && portix_rt::syscall::sys_pkey_free(0) == -22; // [2.2.0] Linux sin PKU
         let m_addr = portix_rt::syscall::sys_mmap(0x4D00_0000, 4096, 3, 0x22);
         let mmap_ok = if m_addr == 0x4D00_0000 {
             portix_rt::syscall::sys_munmap(m_addr as usize, 4096) == 0
@@ -19234,9 +19273,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let efd_ok = if efd >= 0 { portix_rt::syscall::sys_close(efd as i32) == 0 } else { false };
 
         if sock_ok && rlim_ok && pgid_ok && sid_ok && pkey_ok && mmap_ok && sync_ok && vhang_ok && vfs_ok && aff_ok && efd_ok {
-            println!("[TEST 1350] SIN-SUSTRATO: socket, prlimit64, getpgrp, getsid y mas (sys_pkey_alloc, sys_pkey_free, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1350] SIN-SUSTRATO: socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1350] SIN-SUSTRATO: socket, prlimit64, getpgrp, getsid y mas (sys_pkey_alloc, sys_pkey_free, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1350] SIN-SUSTRATO: socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -22861,73 +22900,59 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
         }
 
-    // 1609. sys_pkey_alloc key allocation verified
+    // 1609. pkey_alloc sin claves libres devuelve -ENOSPC
     {
-        let pkey = portix_rt::syscall::sys_pkey_alloc(0, 0);
-        if pkey >= 1 && pkey <= 15 {
-            println!("[TEST 1609] SIN-SUSTRATO: pkey_alloc Key Allocation (sys_rseq, sys_pkey_alloc, sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
-            let _ = portix_rt::syscall::sys_pkey_free(pkey);
+        let ret = portix_rt::syscall::sys_pkey_alloc(0, 1);
+        if ret == -28 {
+            println!("[TEST 1609] pkey_alloc sin claves libres devuelve -ENOSPC (sin PKU)");
         } else {
-            println!("[TEST 1609] SIN-SUSTRATO: pkey_alloc Key Allocation (sys_rseq, sys_pkey_alloc, sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", pkey);
+            println!("[TEST 1609] fallido: {} (esperado -28)", ret);
         }
-        }
-
-    // 1610. sys_pkey_mprotect key enforcement verified
+    }
+    // 1610. pkey_mprotect: pkey -1 aplica la proteccion; las claves 0 y 1 (no asignadas) -EINVAL
     {
-        let pkey = portix_rt::syscall::sys_pkey_alloc(0, 0);
         // [T1b.2] nunca sobre el propio .text (perderia PROT_EXEC): pagina anonima propia
         let pag = portix_rt::syscall::sys_mmap(0, 4096, 3, 0x22);
-        let res = if pkey > 0 && pag > 0 {
-            portix_rt::syscall::sys_pkey_mprotect(pag as usize, 4096, 3, pkey)
-        } else { -1 };
-        if pag > 0 { let _ = portix_rt::syscall::sys_munmap(pag as usize, 4096); }
-        if pkey > 0 { let _ = portix_rt::syscall::sys_pkey_free(pkey); }
-        if res == 0 {
-            println!("[TEST 1610] SIN-SUSTRATO: pkey_mprotect Enforcement (sys_pkey_alloc, sys_pkey_free, sys_pkey_mprotect sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let (mut a, mut b, mut c) = (-99i32, -99i32, -99i32);
+        if pag > 0 {
+            a = portix_rt::syscall::sys_pkey_mprotect(pag as usize, 4096, 3, -1);
+            b = portix_rt::syscall::sys_pkey_mprotect(pag as usize, 4096, 3, 0);
+            c = portix_rt::syscall::sys_pkey_mprotect(pag as usize, 4096, 3, 1);
+            let _ = portix_rt::syscall::sys_munmap(pag as usize, 4096);
+        }
+        if a == 0 && b == -22 && c == -22 {
+            println!("[TEST 1610] pkey_mprotect con pkey -1 devuelve 0 y con las claves 0 y 1 (no asignadas) -EINVAL");
         } else {
-            println!("[TEST 1610] SIN-SUSTRATO: pkey_mprotect Enforcement (sys_pkey_alloc, sys_pkey_free, sys_pkey_mprotect sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1610] fallido: a={} b={} c={}", a, b, c);
         }
-        }
-
-    // 1611. sys_pkey_free release key verified
+    }
+    // 1611. pkey_free de la clave 1 (nunca asignada) devuelve -EINVAL
     {
-        let pkey = portix_rt::syscall::sys_pkey_alloc(0, 0);
-        let res = if pkey > 0 {
-            portix_rt::syscall::sys_pkey_free(pkey)
-        } else { -1 };
-        if res == 0 {
-            println!("[TEST 1611] SIN-SUSTRATO: pkey_free Release Key (sys_pkey_mprotect, sys_pkey_alloc, sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_pkey_free(1);
+        if ret == -22 {
+            println!("[TEST 1611] pkey_free de la clave 1, nunca asignada, devuelve -EINVAL");
         } else {
-            println!("[TEST 1611] SIN-SUSTRATO: pkey_free Release Key (sys_pkey_mprotect, sys_pkey_alloc, sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1611] fallido: {} (esperado -22)", ret);
         }
-        }
-
-    // 1612. sys_pkey_free double free returns -EINVAL verified
+    }
+    // 1612. pkey_free repetido de la clave 0 devuelve -EINVAL las dos veces (sin estado que cambie)
     {
-        let pkey = portix_rt::syscall::sys_pkey_alloc(0, 0);
-        if pkey > 0 {
-            let _ = portix_rt::syscall::sys_pkey_free(pkey);
-            let res = portix_rt::syscall::sys_pkey_free(pkey);
-            if res == -22 {
-                println!("[TEST 1612] SIN-SUSTRATO: pkey_free Double Free EINVAL (sys_pkey_free, sys_pkey_alloc sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
-            } else {
-                println!("[TEST 1612] SIN-SUSTRATO: pkey_free Double Free EINVAL (sys_pkey_free, sys_pkey_alloc sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
-            }
+        let ret = (portix_rt::syscall::sys_pkey_free(0), portix_rt::syscall::sys_pkey_free(0));
+        if ret == (-22, -22) {
+            println!("[TEST 1612] pkey_free repetido de la clave 0 devuelve -EINVAL las dos veces");
         } else {
-            println!("[TEST 1612] SIN-SUSTRATO: pkey_free Double Free EINVAL (sys_pkey_free, sys_pkey_alloc sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1612] fallido: {:?} (esperado (-22, -22))", ret);
         }
-        }
-
-    // 1613. sys_pkey_mprotect invalid key returns -EINVAL verified
+    }
+    // 1613. pkey_mprotect con clave 99 devuelve -EINVAL
     {
-        let res = portix_rt::syscall::sys_pkey_mprotect(0x20000000, 4096, 3, 99);
-        if res == -22 {
-            println!("[TEST 1613] SIN-SUSTRATO: pkey_mprotect Bad Key EINVAL (sys_pkey_free, sys_pkey_alloc, sys_pkey_mprotect sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_pkey_mprotect(0x20000000, 4096, 3, 99);
+        if ret == -22 {
+            println!("[TEST 1613] pkey_mprotect con clave 99 devuelve -EINVAL");
         } else {
-            println!("[TEST 1613] SIN-SUSTRATO: pkey_mprotect Bad Key EINVAL (sys_pkey_free, sys_pkey_alloc, sys_pkey_mprotect sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1613] fallido: {} (esperado -22)", ret);
         }
-        }
-
+    }
     // 1614. sys_futex_waitv con plazo absoluto ya vencido devuelve -ETIMEDOUT
     {
         let mut palabra: u32 = 7;
@@ -23356,10 +23381,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
         let pkey = portix_rt::syscall::sys_pkey_alloc(0, 0);
         let pag = portix_rt::syscall::sys_mmap(0, 4096, 3, 0x22); // [T1b.2] no tocar el .text propio
-        let pkey_ok = if pkey > 0 && pag > 0 {
-            let mp = portix_rt::syscall::sys_pkey_mprotect(pag as usize, 4096, 3, pkey);
-            let pf = portix_rt::syscall::sys_pkey_free(pkey);
-            mp == 0 && pf == 0
+        let pkey_ok = if pkey == -28 && pag > 0 { // [2.2.0] Linux sin PKU: sin claves, pkey -1
+            let mp = portix_rt::syscall::sys_pkey_mprotect(pag as usize, 4096, 3, -1);
+            let pf = portix_rt::syscall::sys_pkey_free(0);
+            mp == 0 && pf == -22
         } else { false };
         if pag > 0 { let _ = portix_rt::syscall::sys_munmap(pag as usize, 4096); }
 
@@ -23371,9 +23396,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let vh_ok = portix_rt::syscall::sys_vhangup() == 0;
 
         if ring_ok && pkey_ok && rseq_ok && lock_ok && restart_ok && vh_ok {
-            println!("[TEST 1650] SIN-SUSTRATO: io_uring_setup, io_uring_enter, pkey_alloc, mmap y mas (sys_io_uring_setup, sys_io_uring_enter, sys_pkey_alloc, sys_pkey_mprotect, sys_pkey_free, sys_rseq, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1650] SIN-SUSTRATO: io_uring_setup, io_uring_enter, pkey_alloc, mmap y mas (sys_io_uring_setup, sys_io_uring_enter, sys_rseq, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1650] SIN-SUSTRATO: io_uring_setup, io_uring_enter, pkey_alloc, mmap y mas (sys_io_uring_setup, sys_io_uring_enter, sys_pkey_alloc, sys_pkey_mprotect, sys_pkey_free, sys_rseq, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1650] SIN-SUSTRATO: io_uring_setup, io_uring_enter, pkey_alloc, mmap y mas (sys_io_uring_setup, sys_io_uring_enter, sys_rseq, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
         }
 
@@ -27542,50 +27567,45 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1989. sys_pkey_alloc valid allocation verified
-    let mut alloc_pkey: i32 = -1;
+    // 1989. pkey_alloc sin PKU devuelve -ENOSPC; las pruebas 1990-1992 usan pkey -1 (sin clave)
+    let alloc_pkey: i32 = -1;
     {
         let res = portix_rt::syscall::sys_pkey_alloc(0, 0);
-        if res >= 1 && res <= 15 {
-            alloc_pkey = res;
-            println!("[TEST 1989] SIN-SUSTRATO: pkey_alloc Valid Alloc (sys_pkey_alloc sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", alloc_pkey);
+        if res == -28 {
+            println!("[TEST 1989] pkey_alloc sin PKU devuelve -ENOSPC; se sigue con pkey -1, sin clave");
         } else {
-            println!("[TEST 1989] SIN-SUSTRATO: pkey_alloc Valid Alloc (sys_pkey_alloc sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1989] fallido: {} (esperado -28)", res);
         }
     }
-
-    // 1990. sys_pkey_mprotect valid allocation verified
+    // 1990. pkey_mprotect con pkey -1 sobre una pagina anonima devuelve 0 (es mprotect)
     {
         let pag = portix_rt::syscall::sys_mmap(0, 4096, 3, 0x22); // [T1b.2] no tocar el .text propio
-        let res = if pag > 0 { portix_rt::syscall::sys_pkey_mprotect(pag as usize, 4096, 3, alloc_pkey) } else { -1 };
+        let res = if pag > 0 { portix_rt::syscall::sys_pkey_mprotect(pag as usize, 4096, 3, alloc_pkey) } else { -99 };
         if pag > 0 { let _ = portix_rt::syscall::sys_munmap(pag as usize, 4096); }
         if res == 0 {
-            println!("[TEST 1990] SIN-SUSTRATO: pkey_mprotect Valid Prot (sys_pkey_mprotect sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1990] pkey_mprotect con pkey -1 sobre una pagina anonima devuelve 0");
         } else {
-            println!("[TEST 1990] SIN-SUSTRATO: pkey_mprotect Valid Prot (sys_pkey_mprotect sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1990] fallido: {} (esperado 0)", res);
         }
     }
-
-    // 1991. sys_pkey_free cleanup verified
+    // 1991. pkey_free(-1) devuelve -EINVAL
     {
-        let res = portix_rt::syscall::sys_pkey_free(alloc_pkey);
-        if res == 0 {
-            println!("[TEST 1991] SIN-SUSTRATO: pkey_free Cleanup (sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_pkey_free(alloc_pkey);
+        if ret == -22 {
+            println!("[TEST 1991] pkey_free(-1) devuelve -EINVAL");
         } else {
-            println!("[TEST 1991] SIN-SUSTRATO: pkey_free Cleanup (sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1991] fallido: {} (esperado -22)", ret);
         }
     }
-
-    // 1992. sys_pkey_free double free returns -EINVAL
+    // 1992. pkey_free de la clave 15 devuelve -EINVAL
     {
-        let res = portix_rt::syscall::sys_pkey_free(alloc_pkey);
-        if res == -22 {
-            println!("[TEST 1992] SIN-SUSTRATO: pkey_free Double Free EINVAL (sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_pkey_free(15);
+        if ret == -22 {
+            println!("[TEST 1992] pkey_free de la clave 15 devuelve -EINVAL");
         } else {
-            println!("[TEST 1992] SIN-SUSTRATO: pkey_free Double Free EINVAL (sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1992] fallido: {} (esperado -22)", ret);
         }
     }
-
     // 1993. sys_setfsuid transition verified
     {
         // [2.1.1] Valores permitidos a un proceso con euid 1001/egid 1002 (Linux
@@ -33040,67 +33060,61 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2493. pkey_alloc valid allocation
+    // 2493. pkey_alloc sin PKU devuelve -ENOSPC; las siguientes miran la clave 0
     let allocated_pkey = {
         let key = portix_rt::syscall::sys_pkey_alloc(0, 0);
-        if key >= 1 {
-            println!("[TEST 2493] SIN-SUSTRATO: pkey_alloc Valid Alloc (sys_pkey_alloc sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        if key == -28 {
+            println!("[TEST 2493] pkey_alloc sin PKU devuelve -ENOSPC");
         } else {
-            println!("[TEST 2493] SIN-SUSTRATO: pkey_alloc Valid Alloc (sys_pkey_alloc sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", key);
+            println!("[TEST 2493] fallido: {} (esperado -28)", key);
         }
-        key
+        0i32
     };
-
-    // 2494. pkey_alloc bad flags returns -EINVAL
+    // 2494. pkey_alloc con flags no validos devuelve -EINVAL
     {
-        let res = portix_rt::syscall::sys_pkey_alloc(1, 0);
-        if res == -22 {
-            println!("[TEST 2494] SIN-SUSTRATO: pkey_alloc Bad Flags EINVAL (sys_pkey_alloc sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_pkey_alloc(1, 0);
+        if ret == -22 {
+            println!("[TEST 2494] pkey_alloc con flags no validos devuelve -EINVAL");
         } else {
-            println!("[TEST 2494] SIN-SUSTRATO: pkey_alloc Bad Flags EINVAL (sys_pkey_alloc sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2494] fallido: {} (esperado -22)", ret);
         }
     }
-
-    // 2495. pkey_alloc bad access rights returns -EINVAL
+    // 2495. pkey_alloc con derechos no validos devuelve -EINVAL
     {
-        let res = portix_rt::syscall::sys_pkey_alloc(0, 4);
-        if res == -22 {
-            println!("[TEST 2495] SIN-SUSTRATO: pkey_alloc Bad Access EINVAL (sys_pkey_alloc sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_pkey_alloc(0, 4);
+        if ret == -22 {
+            println!("[TEST 2495] pkey_alloc con derechos no validos devuelve -EINVAL");
         } else {
-            println!("[TEST 2495] SIN-SUSTRATO: pkey_alloc Bad Access EINVAL (sys_pkey_alloc sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2495] fallido: {} (esperado -22)", ret);
         }
     }
-
-    // 2496. pkey_free releases key
+    // 2496. pkey_free de la clave 0 devuelve -EINVAL (sin PKU no esta asignada)
     {
-        let res = portix_rt::syscall::sys_pkey_free(allocated_pkey);
-        if res == 0 {
-            println!("[TEST 2496] SIN-SUSTRATO: pkey_free Key 0 (sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_pkey_free(allocated_pkey);
+        if ret == -22 {
+            println!("[TEST 2496] pkey_free de la clave 0 devuelve -EINVAL: sin PKU no esta asignada");
         } else {
-            println!("[TEST 2496] SIN-SUSTRATO: pkey_free Key 0 (sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2496] fallido: {} (esperado -22)", ret);
         }
     }
-
-    // 2497. pkey_free already freed returns -EINVAL
+    // 2497. pkey_free(0) repetido sigue en -EINVAL
     {
-        let res = portix_rt::syscall::sys_pkey_free(allocated_pkey);
-        if res == -22 {
-            println!("[TEST 2497] SIN-SUSTRATO: pkey_free Already Freed EINVAL (sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_pkey_free(allocated_pkey);
+        if ret == -22 {
+            println!("[TEST 2497] pkey_free(0) repetido sigue devolviendo -EINVAL");
         } else {
-            println!("[TEST 2497] SIN-SUSTRATO: pkey_free Already Freed EINVAL (sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2497] fallido: {} (esperado -22)", ret);
         }
     }
-
-    // 2498. pkey_free negative key returns -EINVAL
+    // 2498. pkey_free de clave negativa devuelve -EINVAL
     {
-        let res = portix_rt::syscall::sys_pkey_free(-1);
-        if res == -22 {
-            println!("[TEST 2498] SIN-SUSTRATO: pkey_free Neg Key EINVAL (sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_pkey_free(-1);
+        if ret == -22 {
+            println!("[TEST 2498] pkey_free de clave negativa devuelve -EINVAL");
         } else {
-            println!("[TEST 2498] SIN-SUSTRATO: pkey_free Neg Key EINVAL (sys_pkey_free sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2498] fallido: {} (esperado -22)", ret);
         }
     }
-
     // 2499. remap_file_pages unaligned start returns -EINVAL
     {
         let res = portix_rt::syscall::sys_remap_file_pages(0x1001, 4096, 0, 0, 0);
@@ -52400,13 +52414,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // [2.2.0 / limpieza 2c] 45 syscalls nativas que antes validaban argumentos y
-    // (44 desde que syslog es real, TEST 4927)
+    // (44 desde que syslog es real, TEST 4927; 41 desde que pkey_* siguen a Linux sin PKU, TEST 4929)
     // FINGIAN exito (seccomp, landlock, chroot, unshare, io_uring, bpf, perf,
     // userfaultfd, open_by_handle_at, ioperm/iopl, pkey...). Ahora el nucleo responde
     // -ENOSYS en todas. Si alguna se implementa de verdad, sale de esta lista con su
     // propia prueba real.
     {
-        let sin_implementar: [u64; 44] = [194, 195, 208, 215, 216, 217, 209, 218, 315, 219, 220, 221, 222, 254, 255, 256, 257, 258, 259, 260, 261, 262, 265, 266, 267, 268, 269, 270, 280, 281, 282, 283, 285, 308, 311, 312, 318, 317, 319, 331, 336, 340, 343, 344];
+        let sin_implementar: [u64; 41] = [194, 195, 208, 215, 216, 217, 209, 218, 315, 219, 220, 221, 222, 254, 255, 259, 260, 261, 262, 265, 266, 267, 268, 269, 270, 280, 281, 282, 283, 285, 308, 311, 312, 318, 317, 319, 331, 336, 340, 343, 344];
         let mut malas = 0u32;
         let mut primera_mala: (u64, i64) = (0, 0);
         for &nr in sin_implementar.iter() {
@@ -52417,9 +52431,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             }
         }
         if malas == 0 {
-            println!("[TEST 4914] syscalls sin implementar devuelven -ENOSYS: 44 de 44 (sin exitos fingidos)");
+            println!("[TEST 4914] syscalls sin implementar devuelven -ENOSYS: 41 de 41 (sin exitos fingidos)");
         } else {
-            println!("[TEST 4914] ENOSYS fallido: {} de 44 no devuelven -38; primera nr={} r={}", malas, primera_mala.0, primera_mala.1);
+            println!("[TEST 4914] ENOSYS fallido: {} de 41 no devuelven -38; primera nr={} r={}", malas, primera_mala.0, primera_mala.1);
         }
     }
 

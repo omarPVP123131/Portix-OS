@@ -331,7 +331,8 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
   `[WM-ENTRADA]` (teclas recibidas, cuántas fueron a la terminal, cuántas sin
   destino, foco y línea a medias) y la suite pone en el motivo del fallo eso,
   si «listo» llegó a tiempo y cuántos `[FORK]` hubo; T-028 dice qué mostró la
-  consola cuando lee `-1`.
+  consola cuando lee `-1`. El run siguiente certificó 3110/3110/0
+  (47032964854), con la terminal del WM en verde.
 - [ ] **`sched_setaffinity` no mueve un proceso en marcha.** Con una máscara que
   excluye su CPU devuelve 0 y `sched_getaffinity` la refleja, pero el proceso
   sigue donde estaba: no pasa a `Ready`, así que la otra CPU no lo ve, y en la

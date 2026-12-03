@@ -309,7 +309,8 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
   En local (TCG) el trozo pasa 125/125 con el mismo código. No viene de
   `chroot`: no interviene la resolución de rutas. Próximo paso: que el runner
   vuelque, al fallar, el tramo de registro desde `run portix-wm`, y revisar
-  quién lee `tty_read_byte` mientras corre un programa.
+  quién lee `tty_read_byte` mientras corre un programa. No se repitió en el run
+  siguiente (47020454083, 3108/3108/0).
 - [ ] **¿Un bucle de syscalls no se desaloja?** Primera versión de TEST 4931:
   el hijo hacía `clock_gettime` en un bucle de 3 s y el padre, despertado por
   una tubería en la misma CPU, no tuvo turno hasta que el hijo se bloqueó

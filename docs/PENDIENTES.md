@@ -388,7 +388,8 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
   user/system/idle. Ahora (`process::carga`): carga media exponencial cada 5 s
   como `kernel/sched/loadavg.c`, tiempos user/system/idle por CPU, cambios de
   contexto e interrupciones contados, `btime` del reloj de pared, el ocioso de
-  `/proc/uptime` sumado por CPU y la carga de `sysinfo`.
+  `/proc/uptime` sumado por CPU y la carga de `sysinfo`. Certificado
+  3113/3113/0 (run 47143205135).
 - [ ] La carga media no cuenta tareas en espera ininterrumpible (Portix no
   tiene ese estado) y `/proc/stat` deja a 0 `nice`, `iowait`, `irq`,
   `softirq` y `steal`.

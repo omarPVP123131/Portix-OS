@@ -261,7 +261,7 @@ pub fn notify_irq(irq: usize) {
     }
 }
 
-fn irq_routed(irq: u64) -> u8 {
+pub fn irq_routed(irq: u64) -> u8 {
     if (irq as usize) < MAX_IRQ {
         if IPC.try_lock().map_or(false, |g| g.irq_routes[irq as usize].is_some()) { 1 } else { 0 }
     } else {
@@ -271,10 +271,14 @@ fn irq_routed(irq: u64) -> u8 {
 
 #[no_mangle]
 pub extern "C" fn ipc_notify_irq_handler(irq: u64) {
+    // [2.2.0] Las IRQ 1 y 12 ya se contaron en `is_irq_routed`, que su stub
+    // llama antes; la 14 y la 15 sólo pasan por aquí.
+    if irq == 14 || irq == 15 { crate::process::carga::irq(irq); }
     notify_irq(irq as usize);
 }
 
 #[no_mangle]
 pub extern "C" fn is_irq_routed(irq: u64) -> u8 {
+    crate::process::carga::irq(irq); // [2.2.0] lo llaman los stubs de las IRQ 1 y 12
     irq_routed(irq)
 }

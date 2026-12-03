@@ -175,10 +175,11 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             alloc::format!("Portix version {} (root@portix) (rustc nightly, no_std) #1 SMP\n", crate::version::PORTIX_VERSION).into_bytes()
         }
         ProcFileType::Uptime => {
+            // [2.2.0] El segundo campo es la suma del tiempo ocioso de todas las
+            // CPU, como en Linux (antes repetía el tiempo encendido).
             let ticks = crate::time::pit::ticks();
-            let sec = ticks / 100;
-            let csec = ticks % 100;
-            format!("{}.{:02} {}.{:02}\n", sec, csec, sec, csec).into_bytes()
+            let ocioso: u64 = process::carga::tiempos_por_cpu().iter().map(|(_, t)| t.ocioso).sum();
+            format!("{}.{:02} {}.{:02}\n", ticks / 100, ticks % 100, ocioso / 100, ocioso % 100).into_bytes()
         }
         ProcFileType::Frames => {
             let (cow_f, cow_c, dem_f, _, _, _) = crate::mem::paging::get_vm_advanced_stats();
@@ -440,8 +441,16 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         ProcFileType::NetTcp => proc_net_tcp().into_bytes(),
         ProcFileType::NetDev => proc_net_dev().into_bytes(),
         ProcFileType::Loadavg => {
-            let active = process::active_process_count();
-            format!("0.02 0.01 0.00 1/{} 10\n", active).into_bytes()
+            // [2.2.0] Carga media real (antes «0.02 0.01 0.00 1/N 10» fijo):
+            // media exponencial de las tareas ejecutables cada 5 s, ejecutables
+            // ahora / tareas vivas y último PID, como `loadavg_proc_show`.
+            let c = process::carga::carga(process::carga::FIXED_1 / 200);
+            let (e0, f0) = process::carga::entero_y_centesimas(c[0]);
+            let (e1, f1) = process::carga::entero_y_centesimas(c[1]);
+            let (e2, f2) = process::carga::entero_y_centesimas(c[2]);
+            let (listos, tareas) = process::ejecutables_y_tareas();
+            format!("{}.{:02} {}.{:02} {}.{:02} {}/{} {}\n", e0, f0, e1, f1, e2, f2,
+                listos, tareas, process::ultimo_pid()).into_bytes()
         }
         ProcFileType::Mounts => {
             crate::drivers::storage::vfs::proc_mounts().into_bytes()
@@ -455,11 +464,28 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             crate::lkm::proc_modules_text().into_bytes()
         }
         ProcFileType::Stat => {
-            let ticks = crate::time::pit::ticks();
-            format!(
-                "cpu  {} 0 50 {} 0 0 0 0 0 0\nintr {}\nctxt {}\nbtime 1700000000\nprocesses {}\nprocs_running 1\nprocs_blocked 0\n",
-                ticks / 10, ticks, ticks, ticks * 2, process::active_process_count()
-            ).into_bytes()
+            // [2.2.0] Contadores reales (antes `user = ticks/10`, `system = 50`,
+            // `ctxt = ticks*2`, `btime 1700000000` y `procs_running 1`). Por CPU:
+            // user/system son los ticks que se suman a utime/stime de los
+            // procesos; idle, el resto del tiempo que esa CPU lleva en línea.
+            // nice/iowait/irq/softirq/steal no se distinguen en Portix: 0.
+            let cpus = process::carga::tiempos_por_cpu();
+            let (mut u, mut s, mut i) = (0u64, 0u64, 0u64);
+            for (_, t) in &cpus { u += t.usuario; s += t.sistema; i += t.ocioso; }
+            let mut out = format!("cpu  {} 0 {} {} 0 0 0 0 0 0\n", u, s, i);
+            for (n, t) in &cpus {
+                out.push_str(&format!("cpu{} {} 0 {} {} 0 0 0 0 0 0\n", n, t.usuario, t.sistema, t.ocioso));
+            }
+            let (total, por) = process::carga::interrupciones();
+            out.push_str(&format!("intr {}", total));
+            for n in por.iter() { out.push_str(&format!(" {}", n)); }
+            let (listos, _) = process::ejecutables_y_tareas();
+            let btime = crate::time::rtc::now_epoch() - (crate::time::pit::ticks() / crate::time::pit::PIT_HZ as u64) as i64;
+            out.push_str(&format!(
+                "\nctxt {}\nbtime {}\nprocesses {}\nprocs_running {}\nprocs_blocked 0\n",
+                process::carga::cambios_de_contexto(), btime, process::ultimo_pid(), listos
+            ));
+            out.into_bytes()
         }
         ProcFileType::NvmeStatus => {
             crate::drivers::storage::nvme::nvme_init();

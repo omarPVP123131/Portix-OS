@@ -1866,7 +1866,7 @@ pub fn wake_stdin_blocked() {
 
 #[no_mangle]
 extern "C" fn irq1_handler_rust(scancode: u8) {
-    if crate::ipc::is_irq_routed(1) != 0 {
+    if crate::ipc::irq_routed(1) != 0 { // [2.2.0] sin volver a contar la IRQ (ya la contó el stub)
         crate::ipc::notify_irq(1);
     }
     push_scancode(scancode);
@@ -1883,7 +1883,7 @@ pub fn mouse_last_irq_tick() -> u64 { IRQ12_LAST_TICK.load(core::sync::atomic::O
 extern "C" fn irq12_handler_rust(byte: u8) {
     IRQ12_COUNT.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     IRQ12_LAST_TICK.store(crate::time::pit::ticks(), core::sync::atomic::Ordering::Relaxed);
-    if crate::ipc::is_irq_routed(12) != 0 {
+    if crate::ipc::irq_routed(12) != 0 {
         crate::ipc::notify_irq(12);
     }
     push_mouse_byte(byte);

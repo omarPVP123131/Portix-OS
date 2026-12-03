@@ -58,8 +58,8 @@ Reglas que se aplican a todo:
   si faltaba VESA); borrado.
 - [x] **`/proc` inventados:** `/proc/version` (un «Linux 6.6.0» con rustc y
   fecha inventados) y `/proc/modules` (`demo_mod` fijo) dan datos reales;
-  `Cached` de `/proc/meminfo` ya no es 4096 fijo. `loadavg` y `stat`, en el
-  punto 3.
+  `Cached` de `/proc/meminfo` ya no es 4096 fijo. `loadavg` y `stat`, reales
+  desde la TEST 4934 (punto 3).
 - [x] **`ping` del terminal del escritorio:** inventaba las respuestas; ahora
   envía ICMP de verdad, como la consola del núcleo.
 - [x] **`/dev/fb0` falso** (`syscall/mod.rs`, ~l. 1749, 3136, 5730, 5806):
@@ -382,12 +382,16 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
 
 ## 3. Rendimiento y medición
 
-- [ ] **`/proc/loadavg` y `/proc/stat` reales.** Hoy `loadavg` da siempre
-  «0.02 0.01 0.00 … 10» y `stat` inventa los contextos (`ticks*2`), el
-  arranque (`btime 1700000000`) y el reparto user/system/idle. Hace falta:
-  media exponencial de la cola de ejecución en el tick, contadores por CPU
-  (usuario, núcleo, inactivo), cambios de contexto contados y `btime` del RTC.
-  (`top`, `uptime` y `vmstat` de Debian los leen.)
+- [x] **`/proc/loadavg` y `/proc/stat` reales (arreglado, TEST 4934).**
+  `loadavg` daba siempre «0.02 0.01 0.00 … 10» y `stat` inventaba los
+  contextos (`ticks*2`), el arranque (`btime 1700000000`) y el reparto
+  user/system/idle. Ahora (`process::carga`): carga media exponencial cada 5 s
+  como `kernel/sched/loadavg.c`, tiempos user/system/idle por CPU, cambios de
+  contexto e interrupciones contados, `btime` del reloj de pared, el ocioso de
+  `/proc/uptime` sumado por CPU y la carga de `sysinfo`.
+- [ ] La carga media no cuenta tareas en espera ininterrumpible (Portix no
+  tiene ese estado) y `/proc/stat` deja a 0 `nice`, `iowait`, `irq`,
+  `softirq` y `steal`.
 - [ ] **Banco de pruebas con línea base** frente a Debian y Alpine en la misma
   VM: arranque, memoria en reposo, latencia de syscalls, `fork`+`exec`, E/S de
   disco, compilación con gcc, HTTP. Script reproducible y tabla en `docs/`.

@@ -306,6 +306,7 @@ unsafe fn contar_tick_en_nucleo() {
     if cur.is_null() || (*cur).state != ProcessState::Running { return; }
     (*cur).ticks_used += 1;
     (*cur).stime += 1;
+    super::carga::tick_sistema();
     TICKS_CPU_OCUPADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     contar_itimer(&mut (*cur).itimer_prof, cur, 27); // SIGPROF
     if (*cur).ticks_used >= TIME_SLICE {
@@ -710,9 +711,11 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
                 TICKS_CPU_OCUPADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 if saved_cs == user_cs {
                     (*cur).utime += 1;
+                    super::carga::tick_usuario();
                     contar_itimer(&mut (*cur).itimer_virt, cur, 26); // SIGVTALRM
                 } else {
                     (*cur).stime += 1;
+                    super::carga::tick_sistema();
                 }
                 contar_itimer(&mut (*cur).itimer_prof, cur, 27); // SIGPROF
             }

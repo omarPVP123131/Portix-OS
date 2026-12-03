@@ -1098,6 +1098,180 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
                 pared, cpu_a, reloj_a, retrocesos, cpu_b, w, hijo, cpu_hijo, sube_hijos, tid, HILO_TID_4933.load(Ordering::SeqCst), cpu_hilo, de_otros, del_principal, p, des, m0, m1, m2, x0, x1, x2, invalido);
         }
     }
+    // 4934. [2.2.0] /proc/stat, /proc/loadavg, /proc/uptime y sysinfo con contadores reales.
+    // Antes se inventaban: loadavg «0.02 0.01 0.00 1/N 10» fijo, stat con user = ticks/10,
+    // system = 50, ctxt = ticks*2, btime 1700000000, processes = procesos vivos y
+    // procs_running 1, uptime con el tiempo ocioso igual al encendido y sysinfo con carga 1.00.
+    // (A) 300 ms de calculo suben el user de /proc/stat y cada CPU suma su tiempo; (B) 20 suenos
+    // de 20 ms suman al menos 30 cambios de contexto, un ping-pong de sched_yield entre dos hijos
+    // tambien suma y `processes` cuenta los fork; (C) con dos hijos calculando, procs_running y loadavg los ven y la carga de
+    // 1 min cambia en la siguiente muestra, igual que la de sysinfo; (D) btime = reloj - uptime;
+    // (E) el ocioso de /proc/uptime es el de /proc/stat.
+    {
+        use portix_rt::syscall as sc;
+        use core::sync::atomic::AtomicU64 as A64;
+        fn ahora_ms() -> i64 {
+            let mut t = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
+            let _ = sc::sys_clock_gettime(1, &mut t);
+            t.tv_sec * 1000 + t.tv_nsec / 1_000_000
+        }
+        fn leer(ruta: &[u8], buf: &mut [u8]) -> usize {
+            let fd = sc::sys_open(ruta.as_ptr(), 0) as i32;
+            if fd < 0 { return 0; }
+            let n = sc::sys_read(fd, buf.as_mut_ptr(), buf.len());
+            let _ = sc::sys_close(fd);
+            if n > 0 { n as usize } else { 0 }
+        }
+        // Enteros de una linea; "a/b" da dos numeros y "x.yy" da centesimas.
+        fn numeros(l: &[u8]) -> Vec<i64> {
+            let mut v = Vec::new();
+            for tok in l.split(|c| *c == b' ' || *c == b'/') {
+                if tok.is_empty() || !tok[0].is_ascii_digit() { continue; }
+                let (mut ent, mut cen, mut dec, mut nd) = (0i64, 0i64, false, 0);
+                for &c in tok {
+                    if c == b'.' { dec = true; } else if c.is_ascii_digit() {
+                        if dec { if nd < 2 { cen = cen * 10 + (c - b'0') as i64; nd += 1; } } else { ent = ent * 10 + (c - b'0') as i64; }
+                    }
+                }
+                v.push(if dec { ent * 100 + if nd == 1 { cen * 10 } else { cen } } else { ent });
+            }
+            v
+        }
+        #[derive(Default, Clone, Copy, Debug)]
+        struct St { u: i64, s: i64, i: i64, ncpu: i64, su: i64, ss: i64, si: i64, ctxt: i64, btime: i64, procesos: i64, ejecutables: i64 }
+        fn stat() -> St {
+            let mut buf = [0u8; 4096];
+            let n = leer(b"/proc/stat\0", &mut buf);
+            let mut r = St::default();
+            for l in buf[..n].split(|c| *c == b'\n') {
+                let v = numeros(l);
+                if l.starts_with(b"cpu ") && v.len() >= 4 { r.u = v[0]; r.s = v[2]; r.i = v[3]; }
+                else if l.starts_with(b"cpu") && v.len() >= 4 { r.ncpu += 1; r.su += v[0]; r.ss += v[2]; r.si += v[3]; }
+                else if l.starts_with(b"ctxt ") && !v.is_empty() { r.ctxt = v[0]; }
+                else if l.starts_with(b"btime ") && !v.is_empty() { r.btime = v[0]; }
+                else if l.starts_with(b"processes ") && !v.is_empty() { r.procesos = v[0]; }
+                else if l.starts_with(b"procs_running ") && !v.is_empty() { r.ejecutables = v[0]; }
+            }
+            r
+        }
+        // (carga de 1 min en centesimas, ejecutables, tareas, ultimo pid)
+        fn carga() -> (i64, i64, i64, i64) {
+            let mut buf = [0u8; 256];
+            let n = leer(b"/proc/loadavg\0", &mut buf);
+            let v = numeros(&buf[..n]);
+            if v.len() >= 6 { (v[0], v[3], v[4], v[5]) } else { (-1, -1, -1, -1) }
+        }
+        fn calcular_hasta(fin: i64) { let mut h = 5u64; while ahora_ms() < fin { for i in 0..20000u64 { h = core::hint::black_box(h.rotate_left(9) ^ i); } } core::hint::black_box(h); }
+        // (A)
+        let s0 = stat();
+        let w0 = ahora_ms();
+        calcular_hasta(w0 + 300);
+        let s1 = stat();
+        let pared = ahora_ms() - w0;
+        let user_ms = (s1.u - s0.u) * 10;
+        let total_ms = ((s1.u + s1.s + s1.i) - (s0.u + s0.s + s0.i)) * 10;
+        let esperado = s1.ncpu * pared;
+        let ctxt_calculo = s1.ctxt - s0.ctxt;
+        let ok_a = s1.ncpu >= 1 && s1.u == s1.su && s1.s == s1.ss && s1.i == s1.si
+            && user_ms >= pared / 2 && (total_ms - esperado).abs() <= esperado / 5 + 40;
+        // (B) ping-pong de 50 turnos por hijo en la misma CPU.
+        let pag = sc::sys_mmap(0, 4096, 3, 0x21); // MAP_SHARED | MAP_ANONYMOUS
+        let celda = |i: usize| -> &'static A64 { unsafe { &*((pag as usize + 8 * i) as *const A64) } };
+        let (mut ctxt_pingpong, mut forks) = (-1i64, -1i64);
+        if pag > 0 {
+            let b0 = stat();
+            let mut hijos = [0i64; 2];
+            for yo in 0..2u64 {
+                let h = sc::sys_fork();
+                if h == 0 {
+                    let limite = ahora_ms() + 8000;
+                    for _ in 0..50 {
+                        while celda(0).load(Ordering::SeqCst) % 2 != yo {
+                            let _ = sc::sys_sched_yield();
+                            if ahora_ms() > limite { sc::sys_exit(1); }
+                        }
+                        celda(0).fetch_add(1, Ordering::SeqCst);
+                    }
+                    sc::sys_exit(0);
+                }
+                hijos[yo as usize] = h;
+            }
+            let mut bien = 0;
+            for h in hijos.iter() { let mut st = 0i32; if *h > 0 && sc::sys_waitpid(*h as i32, &mut st, 0) == *h && (st >> 8) & 0xff == 0 { bien += 1; } }
+            let b1 = stat();
+            if bien == 2 { ctxt_pingpong = b1.ctxt - b0.ctxt; forks = b1.procesos - b0.procesos; }
+        }
+        // Cada sueno saca al padre de la CPU y lo vuelve a poner: dos cambios (margen para alguno que no llegue a dormir).
+        let d0 = stat().ctxt;
+        let veinte = sc::Timespec { tv_sec: 0, tv_nsec: 20_000_000 };
+        for _ in 0..20 { let _ = sc::sys_nanosleep(&veinte, core::ptr::null_mut()); }
+        let ctxt_dormir = stat().ctxt - d0;
+        let ok_b = ctxt_dormir >= 30 && ctxt_pingpong > 0 && forks >= 2;
+        // (C) dos hijos calculando hasta que el padre levanta la celda 1.
+        let (mut ejec_stat, mut ejec_carga, mut tareas, mut ultimo, mut c_antes, mut c_despues, mut si_carga, mut hijo_max) = (-1i64, -1i64, -1i64, -1i64, -1i64, -1i64, -1i64, 0i64);
+        if pag > 0 {
+            celda(1).store(0, Ordering::SeqCst);
+            let mut hijos = [0i64; 2];
+            for k in 0..2 {
+                let h = sc::sys_fork();
+                if h == 0 {
+                    let limite = ahora_ms() + 10000;
+                    let mut x = 7u64;
+                    while celda(1).load(Ordering::SeqCst) == 0 && ahora_ms() < limite {
+                        for i in 0..20000u64 { x = core::hint::black_box(x.rotate_left(3) ^ i); }
+                    }
+                    core::hint::black_box(x);
+                    sc::sys_exit(0);
+                }
+                hijos[k] = h;
+                if h > hijo_max { hijo_max = h; }
+            }
+            let medio = sc::Timespec { tv_sec: 0, tv_nsec: 50_000_000 };
+            let _ = sc::sys_nanosleep(&medio, core::ptr::null_mut());
+            ejec_stat = stat().ejecutables;
+            let (c0, e0, t0, u0) = carga();
+            c_antes = c0; ejec_carga = e0; tareas = t0; ultimo = u0;
+            let cien = sc::Timespec { tv_sec: 0, tv_nsec: 100_000_000 };
+            let fin = ahora_ms() + 6000;
+            while ahora_ms() < fin {
+                let _ = sc::sys_nanosleep(&cien, core::ptr::null_mut());
+                let (c, _, _, _) = carga();
+                if c != c_antes {
+                    c_despues = c;
+                    let mut info = sc::SysInfo::default();
+                    if sc::sys_sysinfo(&mut info) == 0 { si_carga = ((info.loads[0] as i64) * 100 + 32768) / 65536; }
+                    break;
+                }
+            }
+            celda(1).store(1, Ordering::SeqCst);
+            for h in hijos.iter() { let mut st = 0i32; if *h > 0 { let _ = sc::sys_waitpid(*h as i32, &mut st, 0); } }
+        }
+        let ok_c = ejec_stat >= 2 && ejec_carga >= 2 && tareas >= ejec_carga && ultimo >= hijo_max && hijo_max > 0
+            && c_despues >= 0 && c_despues != c_antes && (si_carga - c_despues).abs() <= 2;
+        // (D) btime coherente con los relojes.
+        let mut real = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
+        let mut mono = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
+        let _ = sc::sys_clock_gettime(0, &mut real);
+        let _ = sc::sys_clock_gettime(1, &mut mono);
+        let s2 = stat();
+        let desfase = s2.btime - (real.tv_sec - mono.tv_sec);
+        let ok_d = desfase.abs() <= 2;
+        // (E) ocioso de /proc/uptime frente al de /proc/stat (centesimas = ticks).
+        let mut ubuf = [0u8; 128];
+        let un = leer(b"/proc/uptime\0", &mut ubuf);
+        let s3 = stat();
+        let up = numeros(&ubuf[..un]);
+        let (encendido, ocioso) = if up.len() >= 2 { (up[0], up[1]) } else { (-1, -1) };
+        let ok_e = encendido > 0 && ocioso >= 0 && (ocioso - s3.i).abs() <= 5 * s3.ncpu.max(1) && ocioso <= encendido * s3.ncpu;
+        if pag > 0 { let _ = sc::sys_munmap(pag as usize, 4096); }
+        if ok_a && ok_b && ok_c && ok_d && ok_e {
+            println!("[TEST 4934] /proc/stat, loadavg y uptime reales: {} ms de calculo suben user {} ms ({} CPU, {} ms sumados, {} cambios de contexto), 20 suenos suman {} cambios y el ping-pong {} con {} procesos nuevos, con dos hijos calculando procs_running {} y loadavg {}/{} (ultimo pid {}), la carga pasa de {} a {} centesimas (sysinfo {}) y btime cuadra ({} s)",
+                pared, user_ms, s1.ncpu, total_ms, ctxt_calculo, ctxt_dormir, ctxt_pingpong, forks, ejec_stat, ejec_carga, tareas, ultimo, c_antes, c_despues, si_carga, desfase);
+        } else {
+            println!("[TEST 4934] contabilidad del sistema fallida: A(pared={} user_ms={} total_ms={} esperado={} ctxt={} st={:?}) B(dormir={} pingpong={} forks={}) C(ejec={} carga={}/{} ultimo={} hijo={} antes={} despues={} sysinfo={}) D(desfase={}) E(up={} ocioso={} stat_ocioso={})",
+                pared, user_ms, total_ms, esperado, ctxt_calculo, s1, ctxt_dormir, ctxt_pingpong, forks, ejec_stat, ejec_carga, tareas, ultimo, hijo_max, c_antes, c_despues, si_carga, desfase, encendido, ocioso, s3.i);
+        }
+    }
     // 12. Test Multiple Concurrent Children Fork & Reaping
     println!("[TEST 16] Testing multiple child forks (concurrency)...");
     let mut child_pids = [0i64; 3];

@@ -476,6 +476,7 @@ pub extern "C" fn ap_entrada_rust(indice: u64) -> ! {
     NUCLEOS[idx].apic_id_visto.store(visto, Ordering::SeqCst);
     NUCLEOS[idx].en_linea.store(true, Ordering::SeqCst);
     N_EN_LINEA.fetch_add(1, Ordering::SeqCst);
+    crate::process::carga::cpu_en_linea(idx); // [2.2.0] su tiempo cuenta desde ahora en /proc/stat
     ap_bucle_ocioso(idx as u64)
 }
 
@@ -779,6 +780,7 @@ static ESTRES_LOCK: Spinlock<()> = Spinlock::new(());
 /// en el núcleo que RECIBE la interrupción).
 #[no_mangle]
 pub extern "C" fn ipi_handler_rust(vector: u32) {
+    crate::process::carga::interrupcion_local();
     let yo = apic_id_actual();
     for (idx, n) in NUCLEOS.iter().enumerate() {
         if n.apic_id.load(Ordering::Relaxed) == yo {
@@ -989,6 +991,7 @@ pub fn init() {
     NUCLEOS[0].es_bsp.store(true, Ordering::SeqCst);
     NUCLEOS[0].en_linea.store(true, Ordering::SeqCst);
     N_EN_LINEA.store(1, Ordering::SeqCst);
+    crate::process::carga::cpu_en_linea(0);
 
     // ¿Hay LAPIC? (CPUID.1:EDX bit 9)
     let cpuid1 = core::arch::x86_64::__cpuid(1);
@@ -1201,6 +1204,7 @@ pub fn fijar_planificacion_smp(on: bool) { SMP_PLANIFICAR.store(on, Ordering::Se
 #[no_mangle]
 pub extern "C" fn ap_tick_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
     lapic_escribir(LAPIC_EOI, 0);
+    crate::process::carga::interrupcion_local();
     // [T-027] Compensación de ticks perdidos, igual que `pit_tick` en el BSP.
     // Medido en QEMU TCG: `ticks_lapic` del AP 16 % por debajo del PIT/TSC del
     // BSP, y el desvío CRECE con el tiempo (0,8 % -> 4,3 % -> 16 %), que es la

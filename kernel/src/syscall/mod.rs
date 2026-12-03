@@ -1862,7 +1862,12 @@ fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
     let cs = saved_cs_from_rsp(current_rsp);
     let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
     if new_rsp == 0 {
+        // [2.2.0] Nadie más puede correr: el proceso espera aquí con `hlt` en vez
+        // de ceder la CPU. Para `ctxt` de /proc/stat es lo mismo que en Linux
+        // pasar a la tarea ociosa y volver: dos cambios de contexto.
+        let mut espero = false;
         while crate::time::pit::ticks() < target {
+            espero = true;
             // [CONTROL DE TRABAJOS] señal pendiente (^C/^Z/kill) → el sueño termina ya.
             unsafe {
                 let cur = process::current_raw();
@@ -1879,6 +1884,10 @@ fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
             // hilo dormido en un AP retenía el CGN 200 ms y su lider, en el BSP,
             // no podia ni hacer `exit` (T-005 "pthread_exit en main" con SMP).
             process::wait_hlt_preemptible();
+        }
+        if espero {
+            process::carga::cambio_de_contexto();
+            process::carga::cambio_de_contexto();
         }
         // [B / T-015] ¿Salió antes de tiempo? Se mira el reloj, no la intención.
         let fin = crate::time::pit::ticks();
@@ -9100,7 +9109,8 @@ fn sys_sysinfo(info_ptr: usize) -> i64 {
     let proc_count = process::active_process_count();
     let info = SysInfo {
         uptime: uptime_secs as i64,
-        loads: [65536, 65536, 65536],
+        // [2.2.0] Carga media real (antes 1.00 fijo): avenrun en SI_LOAD_SHIFT=16.
+        loads: { let c = process::carga::carga(0); [c[0] << (16 - process::carga::FSHIFT), c[1] << (16 - process::carga::FSHIFT), c[2] << (16 - process::carga::FSHIFT)] },
         // [b191 / T-011] Cifras reales: marcos de usuario del asignador físico (antes se
         // devolvía el montículo del núcleo, 64 MiB, y el JVM concluía "Too small maximum heap").
         totalram: { let (t, _, _, _) = crate::mem::marcos::estadisticas(); (t * PAGE_SIZE) as u64 },

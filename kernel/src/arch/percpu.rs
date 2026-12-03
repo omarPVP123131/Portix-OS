@@ -231,5 +231,12 @@ pub fn ring3_ret_rsp_actual() -> u64 { unsafe { core::ptr::read_volatile(core::p
 
 #[inline] pub fn indice_actual() -> usize { actual().indice as usize }
 #[inline] pub fn pid_actual() -> u64 { actual().pid_actual.load(Ordering::SeqCst) }
-#[inline] pub fn fijar_pid_actual(pid: u64) { actual().pid_actual.store(pid, Ordering::SeqCst) }
+/// Cambio de contexto de esta CPU al proceso `pid` (0 = núcleo sin proceso).
+/// [2.2.0] Si el contexto cambia de verdad, cuenta en `ctxt` de /proc/stat.
+#[inline] pub fn fijar_pid_actual(pid: u64) {
+    if actual().pid_actual.swap(pid, Ordering::SeqCst) != pid { crate::process::carga::cambio_de_contexto(); }
+}
+/// [2.2.0] El MISMO contexto cambia de identidad (execve desde un hilo: el
+/// tid pasa a ser el tgid). No es un cambio de contexto.
+#[inline] pub fn renombrar_pid_actual(pid: u64) { actual().pid_actual.store(pid, Ordering::SeqCst) }
 #[inline] pub fn fijar_pila_nucleo(cima: u64) { actual().pila_nucleo.store(cima, Ordering::SeqCst) }

@@ -192,6 +192,37 @@ pub fn get_cow_metrics() -> (u64, u64) {
     )
 }
 
+/// [2.2.0] Tareas ejecutables (`Ready` o `Running`, hilos incluidos) para la
+/// carga media. Sin esperar: desde el tick, si la tabla está ocupada, `None`.
+pub fn ejecutables_sin_esperar() -> Option<u64> {
+    let ptab = PROCESS_TABLE.try_lock()?;
+    Some(contar_ejecutables(&ptab.processes).0)
+}
+
+fn contar_ejecutables(procs: &[core::mem::MaybeUninit<Process>]) -> (u64, u64) {
+    let (mut listos, mut tareas) = (0u64, 0u64);
+    for p in procs.iter() {
+        let q = unsafe { &*p.as_ptr() };
+        if q.pid == 0 || q.state == ProcessState::Dead || q.state == ProcessState::Zombie { continue; }
+        tareas += 1;
+        if q.state == ProcessState::Running || q.state == ProcessState::Ready { listos += 1; }
+    }
+    (listos, tareas)
+}
+
+/// [2.2.0] (ejecutables, tareas vivas): `procs_running` de `/proc/stat` y el
+/// cuarto campo de `/proc/loadavg`.
+pub fn ejecutables_y_tareas() -> (u64, u64) {
+    let ptab = PROCESS_TABLE.lock();
+    contar_ejecutables(&ptab.processes)
+}
+
+/// [2.2.0] Último PID asignado. Los PID no se reutilizan, así que es también
+/// el número de tareas creadas desde el arranque (`processes` de `/proc/stat`).
+pub fn ultimo_pid() -> u64 {
+    PROCESS_TABLE.lock().next_pid.saturating_sub(1)
+}
+
 pub fn active_process_count() -> u16 {
     let ptab = PROCESS_TABLE.lock();
     let mut count = 0u16;
@@ -5354,7 +5385,7 @@ pub fn execve_desde_hilo(token: u64) -> Result<bool, i64> {
         (*cur).exec_estacionado = false;
         (*cur).lider_salio = false;
         (*cur).clear_child_tid = 0;
-        crate::arch::percpu::fijar_pid_actual(tgid);
+        crate::arch::percpu::renombrar_pid_actual(tgid);
     }
     drop(tabla_identidad);
     crate::syscall::futex::retirar(tid);
@@ -5607,6 +5638,7 @@ pub fn init() {
 
 pub mod signals;
 pub mod temporizadores;
+pub mod carga; // [2.2.0] /proc/stat, /proc/loadavg, /proc/uptime y sysinfo reales
 pub use signals::*;
 
 pub mod scheduler;

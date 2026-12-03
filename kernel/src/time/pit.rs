@@ -245,7 +245,10 @@ pub extern "C" fn pit_tick() {
             }
         }
     }
-    TICKS.fetch_add(sumar, Ordering::Relaxed);
+    let ahora_ticks = TICKS.fetch_add(sumar, Ordering::Relaxed) + sumar;
+    // [2.2.0] `intr` de /proc/stat y muestra de la carga media cada 5 s.
+    crate::process::carga::irq(0);
+    crate::process::carga::tick_bsp(ahora_ticks);
     // [FIX EXIT-DEADLOCK-3] El BSP vigila el latido de los AP y los reanima
     // con un IPI si su temporizador dejó de entregar (ver `vigilar_ap_inactivos`).
     crate::arch::smp::vigilar_ap_inactivos();

@@ -393,6 +393,10 @@ pub struct Process {
     pub registered_port_count: usize,
     pub cwd: [u8; 64],
     pub cwd_len: usize,
+    /// [2.2.0] Raíz del proceso (`chroot`, `syscall/raiz.rs`) como ruta global;
+    /// `raiz_len == 0` es «/». Se hereda en fork/clone y se conserva en execve.
+    pub raiz: [u8; 64],
+    pub raiz_len: usize,
     pub uid: u32,
     pub gid: u32,
     pub euid: u32,

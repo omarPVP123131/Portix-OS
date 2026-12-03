@@ -15,10 +15,10 @@ es lo que el núcleo despacha hoy.
 | | Número | Qué significa |
 |---|---:|---|
 | Constantes de la **ABI nativa** | 354 | dialecto propio de Portix (`numbers.rs`) |
-| Nativas con brazo en el despachador | 301 | sin brazo: `ACCT`, `ADJTIMEX`, `BPF`, `CHROOT`, `CLOCK_ADJTIME`, `FANOTIFY_INIT`, `FANOTIFY_MARK`, `FSCONFIG`, `FSMOUNT`, `FSOPEN`, `FSPICK`, `FUTIMESAT`, `IOPERM`, `IOPL`, `IO_PGETEVENTS`, `IO_URING_ENTER`, `IO_URING_REGISTER`, `IO_URING_SETUP`, `KEXEC_FILE_LOAD`, `KEXEC_LOAD`, `LANDLOCK_ADD_RULE`, `LANDLOCK_CREATE_RULESET`, `LANDLOCK_RESTRICT_SELF`, `MODIFY_LDT`, `MOUNT_SETATTR`, `MSGCTL`, `MSGGET`, `MSGRCV`, `MSGSND`, `NAME_TO_HANDLE_AT`, `OPEN_BY_HANDLE_AT`, `PERF_EVENT_OPEN`, `QUOTACTL`, `QUOTACTL_FD`, `REMAP_FILE_PAGES`, `RSEQ`, `SECCOMP`, `SEMCTL`, `SEMGET`, `SEMOP`, `SEMTIMEDOP`, `SENDMMSG`, `SETDOMAINNAME`, `SETNS`, `SHMAT`, `SHMCTL`, `SHMDT`, `SHMGET`, `SWAPOFF`, `SWAPON`, `UNSHARE`, `USERFAULTFD`, `VHANGUP` |
+| Nativas con brazo en el despachador | 302 | sin brazo: `ACCT`, `ADJTIMEX`, `BPF`, `CLOCK_ADJTIME`, `FANOTIFY_INIT`, `FANOTIFY_MARK`, `FSCONFIG`, `FSMOUNT`, `FSOPEN`, `FSPICK`, `FUTIMESAT`, `IOPERM`, `IOPL`, `IO_PGETEVENTS`, `IO_URING_ENTER`, `IO_URING_REGISTER`, `IO_URING_SETUP`, `KEXEC_FILE_LOAD`, `KEXEC_LOAD`, `LANDLOCK_ADD_RULE`, `LANDLOCK_CREATE_RULESET`, `LANDLOCK_RESTRICT_SELF`, `MODIFY_LDT`, `MOUNT_SETATTR`, `MSGCTL`, `MSGGET`, `MSGRCV`, `MSGSND`, `NAME_TO_HANDLE_AT`, `OPEN_BY_HANDLE_AT`, `PERF_EVENT_OPEN`, `QUOTACTL`, `QUOTACTL_FD`, `REMAP_FILE_PAGES`, `RSEQ`, `SECCOMP`, `SEMCTL`, `SEMGET`, `SEMOP`, `SEMTIMEDOP`, `SENDMMSG`, `SETDOMAINNAME`, `SETNS`, `SHMAT`, `SHMCTL`, `SHMDT`, `SHMGET`, `SWAPOFF`, `SWAPON`, `UNSHARE`, `USERFAULTFD`, `VHANGUP` |
 | Llamadas **Linux x86-64** que existen | 375 | referencia: Linux 6.12 (Debian 13) |
-| Linux **traducidas** por Portix | **188** | con brazo explícito en `linux_syscall_match` |
-| Linux **sin traducir** | **187** | devuelven `-ENOSYS (38)` y se contabilizan |
+| Linux **traducidas** por Portix | **189** | con brazo explícito en `linux_syscall_match` |
+| Linux **sin traducir** | **186** | devuelven `-ENOSYS (38)` y se contabilizan |
 | Números nativos que en Linux son **otra llamada** | 333 | el motivo de la sección 1 |
 
 ---
@@ -69,11 +69,11 @@ ejecutado `exit`, `execve` o `ioport` del núcleo.
 
 ---
 
-## 3. ABI nativa de Portix (354 constantes, 301 con brazo)
+## 3. ABI nativa de Portix (354 constantes, 302 con brazo)
 
 Userland propio. Incluye llamadas **que no son POSIX** y no tienen equivalente Linux: `REG_IRQ`,
 `IOPORT`, `IOREAD`, `IOWRITE`, `MMAP_DEVICE`, `GET_MOUSE`, `POLL_KEY`, `BLOCK_READ`.
-Declaradas sin brazo: `ACCT`, `ADJTIMEX`, `BPF`, `CHROOT`, `CLOCK_ADJTIME`, `FANOTIFY_INIT`, `FANOTIFY_MARK`, `FSCONFIG`, `FSMOUNT`, `FSOPEN`, `FSPICK`, `FUTIMESAT`, `IOPERM`, `IOPL`, `IO_PGETEVENTS`, `IO_URING_ENTER`, `IO_URING_REGISTER`, `IO_URING_SETUP`, `KEXEC_FILE_LOAD`, `KEXEC_LOAD`, `LANDLOCK_ADD_RULE`, `LANDLOCK_CREATE_RULESET`, `LANDLOCK_RESTRICT_SELF`, `MODIFY_LDT`, `MOUNT_SETATTR`, `MSGCTL`, `MSGGET`, `MSGRCV`, `MSGSND`, `NAME_TO_HANDLE_AT`, `OPEN_BY_HANDLE_AT`, `PERF_EVENT_OPEN`, `QUOTACTL`, `QUOTACTL_FD`, `REMAP_FILE_PAGES`, `RSEQ`, `SECCOMP`, `SEMCTL`, `SEMGET`, `SEMOP`, `SEMTIMEDOP`, `SENDMMSG`, `SETDOMAINNAME`, `SETNS`, `SHMAT`, `SHMCTL`, `SHMDT`, `SHMGET`, `SWAPOFF`, `SWAPON`, `UNSHARE`, `USERFAULTFD`, `VHANGUP` — hoy caen en el brazo por defecto y devuelven `ENOSYS`.
+Declaradas sin brazo: `ACCT`, `ADJTIMEX`, `BPF`, `CLOCK_ADJTIME`, `FANOTIFY_INIT`, `FANOTIFY_MARK`, `FSCONFIG`, `FSMOUNT`, `FSOPEN`, `FSPICK`, `FUTIMESAT`, `IOPERM`, `IOPL`, `IO_PGETEVENTS`, `IO_URING_ENTER`, `IO_URING_REGISTER`, `IO_URING_SETUP`, `KEXEC_FILE_LOAD`, `KEXEC_LOAD`, `LANDLOCK_ADD_RULE`, `LANDLOCK_CREATE_RULESET`, `LANDLOCK_RESTRICT_SELF`, `MODIFY_LDT`, `MOUNT_SETATTR`, `MSGCTL`, `MSGGET`, `MSGRCV`, `MSGSND`, `NAME_TO_HANDLE_AT`, `OPEN_BY_HANDLE_AT`, `PERF_EVENT_OPEN`, `QUOTACTL`, `QUOTACTL_FD`, `REMAP_FILE_PAGES`, `RSEQ`, `SECCOMP`, `SEMCTL`, `SEMGET`, `SEMOP`, `SEMTIMEDOP`, `SENDMMSG`, `SETDOMAINNAME`, `SETNS`, `SHMAT`, `SHMCTL`, `SHMDT`, `SHMGET`, `SWAPOFF`, `SWAPON`, `UNSHARE`, `USERFAULTFD`, `VHANGUP` — hoy caen en el brazo por defecto y devuelven `ENOSYS`.
 
 | | | | |
 |---|---|---|---|
@@ -177,9 +177,9 @@ ignoradas; no se certifica atomicidad SMP. Control y límites (`evidencias/t006/
 
 ---
 
-## 4. ABI Linux x86-64: las 188 traducidas
+## 4. ABI Linux x86-64: las 189 traducidas
 
-De las 375 llamadas de x86-64, el núcleo traduce **188**. La última columna sólo se
+De las 375 llamadas de x86-64, el núcleo traduce **189**. La última columna sólo se
 rellena donde el comportamiento es propio o se ha corregido con medida.
 
 | nr | llamada | comportamiento propio y notas |
@@ -295,6 +295,7 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 138 | `fstatfs` |  |
 | 157 | `prctl` |  |
 | 158 | `arch_prctl` |  |
+| 161 | `chroot` |  |
 | 162 | `sync` |  |
 | 165 | `mount` |  |
 | 166 | `umount2` |  |
@@ -375,11 +376,11 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 
 ---
 
-## 5. Las 187 sin traducir, por riesgo real
+## 5. Las 186 sin traducir, por riesgo real
 
 Clasificadas por impacto en un binario de distro, no por rareza.
 
-### 5.1 Riesgo alto — 39 que un programa normal puede usar
+### 5.1 Riesgo alto — 38 que un programa normal puede usar
 
 - `40` sendfile · `48` shutdown · `58` vfork
 - `97` getrlimit · `100` times · `105` setuid
@@ -390,10 +391,10 @@ Clasificadas por impacto en un binario de distro, no por rareza.
 - `144` sched_setscheduler · `145` sched_getscheduler · `146` sched_get_priority_max
 - `147` sched_get_priority_min · `148` sched_rr_get_interval · `149` mlock
 - `150` munlock · `151` mlockall · `152` munlockall
-- `153` vhangup · `155` pivot_root · `161` chroot
-- `163` acct · `167` swapon · `168` swapoff
-- `169` reboot · `170` sethostname · `171` setdomainname
-- `172` iopl · `173` ioperm · `179` quotactl
+- `153` vhangup · `155` pivot_root · `163` acct
+- `167` swapon · `168` swapoff · `169` reboot
+- `170` sethostname · `171` setdomainname · `172` iopl
+- `173` ioperm · `179` quotactl
 
 **Las que más duelen, y por qué:**
 

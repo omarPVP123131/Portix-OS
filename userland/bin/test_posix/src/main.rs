@@ -556,6 +556,130 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // 4930. [2.2.0] chroot real (antes -ENOSYS; antes de la limpieza 2c fingia exito): raiz por
+    // proceso. Como root, en un hijo (chroot no tiene vuelta atras): rutas absolutas y relativas,
+    // «..» que se para en la raiz, getcwd sin el prefijo (y «(unreachable)» si el cwd quedo
+    // fuera), enlaces de ext2 con destino absoluto y con «..» de mas resueltos dentro de la
+    // raiz, chroot anidado y herencia en fork. Errores en el orden de Linux: la ruta
+    // (-EFAULT, -ENOENT, -ENOTDIR) antes que CAP_SYS_CHROOT (-EPERM).
+    {
+        use portix_rt::syscall as sc;
+        /// 1 si el fichero contiene «jaula», 0 si otra cosa, o el errno de open.
+        fn leer_jaula(p: &[u8]) -> i64 {
+            let fd = portix_rt::syscall::sys_open(p.as_ptr(), 0);
+            if fd < 0 { return fd; }
+            let mut b = [0u8; 16];
+            let n = portix_rt::syscall::sys_read(fd as i32, b.as_mut_ptr(), 16);
+            let _ = portix_rt::syscall::sys_close(fd as i32);
+            if n == 5 && &b[..5] == b"jaula" { 1 } else { 0 }
+        }
+        /// 1 si getcwd devuelve exactamente `esperado` (o, con `prefijo`, empieza por el).
+        fn cwd_es(esperado: &[u8], prefijo: bool) -> i64 {
+            let mut b = [0u8; 128];
+            let n = portix_rt::syscall::sys_getcwd(b.as_mut_ptr(), 128);
+            if n <= 0 { return n; }
+            let l = n as usize - 1;
+            let ok = if prefijo { l >= esperado.len() && &b[..esperado.len()] == esperado } else { l == esperado.len() && &b[..l] == esperado };
+            if ok { 1 } else { 0 }
+        }
+        fn limpiar_4930() {
+            for p in [&b"/usr/local/t4930/etc/marca\0"[..], b"/usr/local/t4930/abs\0", b"/usr/local/t4930/sube\0"] { let _ = portix_rt::syscall::sys_unlink(p.as_ptr()); }
+            for p in [&b"/usr/local/t4930/etc\0"[..], b"/usr/local/t4930/sub\0", b"/usr/local/t4930\0"] { let _ = portix_rt::syscall::sys_rmdir(p.as_ptr()); }
+        }
+        let raiz = b"/usr/local/t4930\0";
+        limpiar_4930(); // la particion persiste entre arranques
+        let mut prep = [-99i64; 6];
+        prep[0] = sc::sys_mkdir(raiz.as_ptr(), 0o755);
+        prep[1] = sc::sys_mkdir(b"/usr/local/t4930/etc\0".as_ptr(), 0o755);
+        prep[2] = sc::sys_mkdir(b"/usr/local/t4930/sub\0".as_ptr(), 0o755);
+        let fd = sc::sys_open(b"/usr/local/t4930/etc/marca\0".as_ptr(), 0o1101);
+        prep[3] = if fd >= 0 { let w = sc::sys_write(fd as i32, b"jaula".as_ptr(), 5); let _ = sc::sys_close(fd as i32); w } else { fd };
+        prep[4] = sc::sys_symlink(b"/etc/marca\0".as_ptr(), b"/usr/local/t4930/abs\0".as_ptr()) as i64;
+        prep[5] = sc::sys_symlink(b"../../../../etc/marca\0".as_ptr(), b"/usr/local/t4930/sube\0".as_ptr()) as i64;
+        // Errores (como root) y el padre sigue sin jaula.
+        let e = [
+            sc::sys_chroot(core::ptr::null()) as i64,                              // -EFAULT
+            sc::sys_chroot(b"/no_existe_4930\0".as_ptr()) as i64,                  // -ENOENT
+            sc::sys_chroot(b"/usr/local/t4930/etc/marca\0".as_ptr()) as i64,       // -ENOTDIR
+        ];
+        // Hijo enjaulado: manda sus resultados por una tuberia.
+        const N: usize = 18;
+        let mut r = [-99i64; N];
+        let mut tubo = [-1i32; 2];
+        let rp = sc::sys_pipe(tubo.as_mut_ptr());
+        let pid = if rp == 0 { fork() } else { -1 };
+        if pid == 0 {
+            let _ = sc::sys_close(tubo[0]);
+            let mut h = [-99i64; N];
+            let _ = sc::sys_chdir(b"/\0".as_ptr());
+            h[0] = sc::sys_chroot(raiz.as_ptr()) as i64;            // 0
+            h[1] = cwd_es(b"(unreachable)", true);                  // 1: el cwd quedo fuera
+            h[2] = sc::sys_chdir(b"/\0".as_ptr());                  // 0
+            h[3] = cwd_es(b"/", false);                             // 1
+            h[4] = leer_jaula(b"/etc/marca\0");                     // 1
+            h[5] = leer_jaula(b"/../../../etc/marca\0");            // 1: «..» se para en la raiz
+            h[6] = sc::sys_chdir(b"sub\0".as_ptr());                // 0
+            h[7] = cwd_es(b"/sub", false);                          // 1
+            h[8] = leer_jaula(b"../../../etc/marca\0");             // 1: relativa, tambien
+            h[9] = leer_jaula(b"/abs\0");                           // 1: enlace absoluto, dentro
+            h[10] = leer_jaula(b"/sube\0");                         // 1: enlace con «..» de mas
+            let mut st = portix_rt::fs::Stat::default();
+            h[11] = sc::sys_stat(b"/bin/sh\0".as_ptr(), &mut st as *mut _ as *mut u8); // -ENOENT: fuera
+            let mut rl = [0u8; 32];
+            let n = sc::sys_readlink(b"/abs\0".as_ptr(), rl.as_mut_ptr(), 32);
+            h[12] = if n == 10 && &rl[..10] == b"/etc/marca" { 1 } else { n };     // 1: el texto tal cual
+            h[13] = sc::sys_chroot(b".\0".as_ptr()) as i64;         // 0: anidado, en /sub
+            h[14] = cwd_es(b"/", false);                            // 1
+            h[15] = leer_jaula(b"/etc/marca\0");                    // -ENOENT: ya no se ve
+            let nieto = fork();
+            if nieto == 0 {
+                let ok = leer_jaula(b"/../etc/marca\0") == -2 && cwd_es(b"/", false) == 1;
+                exit(if ok { 0 } else { 1 });
+            }
+            let mut stn = -1i32;
+            if nieto > 0 { waitpid(nieto as i32, &mut stn, 0); }
+            h[16] = if nieto > 0 && portix_rt::wifexited(stn) { portix_rt::wexitstatus(stn) as i64 } else { -1000 }; // 0: hereda
+            let r17 = sc::sys_chroot(b"/\0".as_ptr());              // «/» de la jaula: no sale
+            h[17] = if r17 == 0 && leer_jaula(b"/etc/marca\0") == -2 { 1 } else { 0 };
+            let _ = sc::sys_write(tubo[1], h.as_ptr() as *const u8, N * 8);
+            exit(0);
+        }
+        if rp == 0 { let _ = sc::sys_close(tubo[1]); }
+        let mut leidos = 0usize;
+        if pid > 0 {
+            let p = r.as_mut_ptr() as *mut u8;
+            while leidos < N * 8 {
+                let n = sc::sys_read(tubo[0], unsafe { p.add(leidos) }, N * 8 - leidos);
+                if n <= 0 { break; }
+                leidos += n as usize;
+            }
+            let mut st = -1i32;
+            waitpid(pid as i32, &mut st, 0);
+        }
+        if rp == 0 { let _ = sc::sys_close(tubo[0]); }
+        let padre = [leer_jaula(b"/usr/local/t4930/etc/marca\0"), cwd_es(b"(unreachable)", true)]; // [1, 0]
+        // Sin privilegio: la ruta primero (-ENOENT), luego -EPERM.
+        let pid2 = fork();
+        if pid2 == 0 {
+            let _ = sc::sys_setresuid(1001, 1001, 1001);
+            let mut f = 0i32;
+            if sc::sys_chroot(raiz.as_ptr()) != -1 { f |= 1; }
+            if sc::sys_chroot(b"/no_existe_4930\0".as_ptr()) != -2 { f |= 2; }
+            if leer_jaula(b"/usr/local/t4930/etc/marca\0") != 1 { f |= 4; }
+            exit(f);
+        }
+        let mut st2 = -1i32;
+        if pid2 > 0 { waitpid(pid2 as i32, &mut st2, 0); }
+        let sinpriv = if pid2 > 0 && portix_rt::wifexited(st2) { portix_rt::wexitstatus(st2) } else { -1000 };
+        limpiar_4930();
+        let esperado: [i64; N] = [0, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, -2, 1, 0, 1, -2, 0, 1];
+        if prep == [0, 0, 0, 5, 0, 0] && e == [-14, -2, -20] && r == esperado && padre == [1, 0] && sinpriv == 0 {
+            println!("[TEST 4930] chroot real: raiz por proceso con '..' que se para en ella, getcwd sin el prefijo (y (unreachable) fuera), enlaces de ext2 absolutos y con '..' de mas dentro de la raiz, chroot anidado heredado en fork, -EFAULT/-ENOENT/-ENOTDIR antes que -EPERM");
+        } else {
+            println!("[TEST 4930] chroot fallido: prep={:?} e={:?} r={:?} leidos={} padre={:?} sinpriv={}", prep, e, r, leidos, padre, sinpriv);
+        }
+    }
+
     // 12. Test Multiple Concurrent Children Fork & Reaping
     println!("[TEST 16] Testing multiple child forks (concurrency)...");
     let mut child_pids = [0i64; 3];
@@ -13459,36 +13583,33 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 951. sys_chroot null pointer
+    // 951. chroot con puntero nulo devuelve -EFAULT (la ruta se mira antes que el privilegio)
     {
-        let res = portix_rt::syscall::sys_chroot(core::ptr::null());
-        if res == -14 {
-            println!("[TEST 951] SIN-SUSTRATO: sys_chroot Null Pointer EFAULT (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_chroot(core::ptr::null());
+        if ret == -14 {
+            println!("[TEST 951] chroot con puntero nulo devuelve -EFAULT antes de mirar el privilegio");
         } else {
-            println!("[TEST 951] SIN-SUSTRATO: sys_chroot Null Pointer EFAULT (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 951] fallido: {} (esperado -14)", ret);
         }
     }
-
-    // 952. sys_chroot nonexistent path
+    // 952. chroot de una ruta inexistente devuelve -ENOENT, tambien sin privilegio
     {
-        let res = portix_rt::syscall::sys_chroot(b"/nonexistent_chroot_dir_999\0".as_ptr());
-        if res == -2 {
-            println!("[TEST 952] SIN-SUSTRATO: sys_chroot Nonexistent ENOENT (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_chroot(b"/nonexistent_chroot_dir_999\0".as_ptr());
+        if ret == -2 {
+            println!("[TEST 952] chroot de una ruta inexistente devuelve -ENOENT aunque no haya privilegio");
         } else {
-            println!("[TEST 952] SIN-SUSTRATO: sys_chroot Nonexistent ENOENT (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 952] fallido: {} (esperado -2)", ret);
         }
     }
-
-    // 953. sys_chroot valid directory path
+    // 953. chroot de un directorio valido sin CAP_SYS_CHROOT devuelve -EPERM (test_posix corre con uid 1001)
     {
-        let res = portix_rt::syscall::sys_chroot(b"/etc\0".as_ptr());
-        if res == 0 {
-            println!("[TEST 953] SIN-SUSTRATO: sys_chroot Valid Directory (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_chroot(b"/etc\0".as_ptr());
+        if ret == -1 {
+            println!("[TEST 953] chroot de /etc sin privilegio devuelve -EPERM tras validar la ruta");
         } else {
-            println!("[TEST 953] SIN-SUSTRATO: sys_chroot Valid Directory (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 953] fallido: {} (esperado -1)", ret);
         }
     }
-
     // 954. sys_getdomainname null pointer
     {
         let res = portix_rt::syscall::sys_getdomainname(core::ptr::null_mut(), 64);
@@ -14064,7 +14185,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let perf_ok = if perf_fd >= 0 { portix_rt::syscall::sys_close(perf_fd as i32) == 0 } else { false };
         let mem_ok = portix_rt::syscall::sys_set_mempolicy_home_node(0x20000000, 4096, 0, 0) == 0;
         let arch_ok = portix_rt::syscall::sys_arch_prctl(0x1002, 0) == 0;
-        let chroot_ok = portix_rt::syscall::sys_chroot(b"/etc\0".as_ptr()) == 0;
+        let chroot_ok = portix_rt::syscall::sys_chroot(b"/no_existe_resumen\0".as_ptr()) == -2; // [2.2.0] chroot real: sin efectos aunque corra como root
         let domain_ok = {
             let mut dbuf = [0u8; 32];
             portix_rt::syscall::sys_getdomainname(dbuf.as_mut_ptr(), 32) == 0
@@ -14073,9 +14194,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fsuid_ok = portix_rt::syscall::sys_setfsuid(1001) >= 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && perf_ok && mem_ok && arch_ok && chroot_ok && domain_ok && hangup_ok && fsuid_ok {
-            println!("[TEST 1000] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_chroot, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1000] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1000] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_chroot, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, domain_ok, hangup_ok, fsuid_ok);
+            println!("[TEST 1000] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, domain_ok, hangup_ok, fsuid_ok);
         }
     }
 
@@ -14821,7 +14942,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let perf_ok = if perf_fd >= 0 { portix_rt::syscall::sys_close(perf_fd as i32) == 0 } else { false };
         let mem_ok = portix_rt::syscall::sys_set_mempolicy_home_node(0x20000000, 4096, 0, 0) == 0;
         let arch_ok = portix_rt::syscall::sys_arch_prctl(0x1002, 0) == 0;
-        let chroot_ok = portix_rt::syscall::sys_chroot(b"/etc\0".as_ptr()) == 0;
+        let chroot_ok = portix_rt::syscall::sys_chroot(b"/no_existe_resumen\0".as_ptr()) == -2; // [2.2.0] chroot real: sin efectos aunque corra como root
         let domain_ok = {
             let mut dbuf = [0u8; 32];
             portix_rt::syscall::sys_getdomainname(dbuf.as_mut_ptr(), 32) == 0
@@ -14830,9 +14951,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fsuid_ok = portix_rt::syscall::sys_setfsuid(1001) >= 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && perf_ok && mem_ok && arch_ok && chroot_ok && domain_ok && hangup_ok && fsuid_ok {
-            println!("[TEST 1050] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_chroot, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1050] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1050] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_chroot, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, domain_ok, hangup_ok, fsuid_ok);
+            println!("[TEST 1050] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, domain_ok, hangup_ok, fsuid_ok);
         }
     }
 
@@ -15484,16 +15605,16 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let perf_ok = if perf_fd >= 0 { portix_rt::syscall::sys_close(perf_fd as i32) == 0 } else { false };
         let mem_ok = portix_rt::syscall::sys_set_mempolicy_home_node(0x20000000, 4096, 0, 0) == 0;
         let arch_ok = portix_rt::syscall::sys_arch_prctl(0x1002, 0) == 0;
-        let chroot_ok = portix_rt::syscall::sys_chroot(b"/etc\0".as_ptr()) == 0;
+        let chroot_ok = portix_rt::syscall::sys_chroot(b"/no_existe_resumen\0".as_ptr()) == -2; // [2.2.0] chroot real: sin efectos aunque corra como root
         let mut ru = portix_rt::syscall::RUsage::default();
         let rusage_ok = portix_rt::syscall::sys_getrusage(0, &mut ru) == 0;
         let prio_ok = portix_rt::syscall::sys_getpriority(0, 0) >= -20;
         let sync_ok = portix_rt::syscall::sys_sync() == 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && perf_ok && mem_ok && arch_ok && chroot_ok && rusage_ok && prio_ok && sync_ok {
-            println!("[TEST 1100] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1100] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1100] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, rusage_ok, prio_ok, sync_ok);
+            println!("[TEST 1100] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, rusage_ok, prio_ok, sync_ok);
         }
     }
 
@@ -16241,7 +16362,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let perf_ok = if perf_fd >= 0 { portix_rt::syscall::sys_close(perf_fd as i32) == 0 } else { false };
         let mem_ok = portix_rt::syscall::sys_set_mempolicy_home_node(0x20000000, 4096, 0, 0) == 0;
         let arch_ok = portix_rt::syscall::sys_arch_prctl(0x1002, 0) == 0;
-        let chroot_ok = portix_rt::syscall::sys_chroot(b"/etc\0".as_ptr()) == 0;
+        let chroot_ok = portix_rt::syscall::sys_chroot(b"/no_existe_resumen\0".as_ptr()) == -2; // [2.2.0] chroot real: sin efectos aunque corra como root
         let mut ru = portix_rt::syscall::RUsage::default();
         let rusage_ok = portix_rt::syscall::sys_getrusage(0, &mut ru) == 0;
         let prio_ok = portix_rt::syscall::sys_getpriority(0, 0) >= -20;
@@ -16255,9 +16376,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         };
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && perf_ok && mem_ok && arch_ok && chroot_ok && rusage_ok && prio_ok && sync_ok && mq_test {
-            println!("[TEST 1150] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1150] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1150] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1150] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -16408,36 +16529,33 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1161. sys_chroot valid directory
+    // 1161. chroot de /tmp sin privilegio devuelve -EPERM
     {
-        let r = portix_rt::syscall::sys_chroot(b"/tmp\0".as_ptr());
-        if r == 0 {
-            println!("[TEST 1161] SIN-SUSTRATO: sys_chroot Valid Directory (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_chroot(b"/tmp\0".as_ptr());
+        if ret == -1 {
+            println!("[TEST 1161] chroot de /tmp sin privilegio devuelve -EPERM");
         } else {
-            println!("[TEST 1161] SIN-SUSTRATO: sys_chroot Valid Directory (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1161] fallido: {} (esperado -1)", ret);
         }
     }
-
-    // 1162. sys_chroot nonexistent directory returns -ENOENT
+    // 1162. chroot de un directorio inexistente devuelve -ENOENT
     {
-        let r = portix_rt::syscall::sys_chroot(b"/nonexistent_chroot_dir\0".as_ptr());
-        if r == -2 {
-            println!("[TEST 1162] SIN-SUSTRATO: sys_chroot Nonexistent ENOENT (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_chroot(b"/nonexistent_chroot_dir\0".as_ptr());
+        if ret == -2 {
+            println!("[TEST 1162] chroot de un directorio inexistente devuelve -ENOENT");
         } else {
-            println!("[TEST 1162] SIN-SUSTRATO: sys_chroot Nonexistent ENOENT (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1162] fallido: {} (esperado -2)", ret);
         }
     }
-
-    // 1163. sys_chroot null pointer returns -EFAULT
+    // 1163. chroot con puntero nulo devuelve -EFAULT
     {
-        let r = portix_rt::syscall::sys_chroot(core::ptr::null());
-        if r == -14 {
-            println!("[TEST 1163] SIN-SUSTRATO: sys_chroot Null Pointer EFAULT (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_chroot(core::ptr::null());
+        if ret == -14 {
+            println!("[TEST 1163] chroot con puntero nulo devuelve -EFAULT");
         } else {
-            println!("[TEST 1163] SIN-SUSTRATO: sys_chroot Null Pointer EFAULT (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1163] fallido: {} (esperado -14)", ret);
         }
     }
-
     // 1164. sys_getdomainname buffer retrieval
     {
         let mut dname = [0u8; 32];
@@ -22053,16 +22171,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1548. sys_chroot nonexistent path returns -ENOENT (-2)
+    // 1548. chroot de una ruta inexistente devuelve -ENOENT (-2)
     {
-        let r = portix_rt::syscall::sys_chroot(b"/nonexistent_chroot_1548\0".as_ptr());
-        if r == -2 {
-            println!("[TEST 1548] SIN-SUSTRATO: sys_chroot Nonexistent (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_chroot(b"/nonexistent_chroot_1548\0".as_ptr());
+        if ret == -2 {
+            println!("[TEST 1548] chroot de una ruta inexistente devuelve -ENOENT");
         } else {
-            println!("[TEST 1548] SIN-SUSTRATO: sys_chroot Nonexistent (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1548] fallido: {} (esperado -2)", ret);
         }
     }
-
     // 1549. sys_eventfd valid creation returns descriptor >= 0
     {
         let efd = portix_rt::syscall::sys_eventfd(42);
@@ -27861,26 +27978,24 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2015. sys_chroot root directory verified
+    // 2015. chroot("/") sin privilegio devuelve -EPERM
     {
-        let res = portix_rt::syscall::sys_chroot(b"/\0".as_ptr());
-        if res == 0 {
-            println!("[TEST 2015] SIN-SUSTRATO: chroot Root Directory (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_chroot(b"/\0".as_ptr());
+        if ret == -1 {
+            println!("[TEST 2015] chroot de / sin privilegio devuelve -EPERM");
         } else {
-            println!("[TEST 2015] SIN-SUSTRATO: chroot Root Directory (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2015] fallido: {} (esperado -1)", ret);
         }
     }
-
-    // 2016. sys_chroot nonexistent dir returns -ENOENT
+    // 2016. chroot de /nonexistent devuelve -ENOENT
     {
-        let res = portix_rt::syscall::sys_chroot(b"/nonexistent\0".as_ptr());
-        if res == -2 {
-            println!("[TEST 2016] SIN-SUSTRATO: chroot Nonexistent ENOENT (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_chroot(b"/nonexistent\0".as_ptr());
+        if ret == -2 {
+            println!("[TEST 2016] chroot de /nonexistent devuelve -ENOENT");
         } else {
-            println!("[TEST 2016] SIN-SUSTRATO: chroot Nonexistent ENOENT (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2016] fallido: {} (esperado -2)", ret);
         }
     }
-
     // 2017. sys_eventfd valid allocation verified
     let mut efd: i32 = -1;
     {
@@ -32625,36 +32740,33 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // EPOCH XLVII: ISOLATION, SIGNALS, SCHEDULER & PKEYS (Tests 2451 - 2500)
     // =========================================================================
 
-    // 2451. chroot valid root returns 0
+    // 2451. chroot("/") sin CAP_SYS_CHROOT devuelve -EPERM
     {
-        let res = portix_rt::syscall::sys_chroot(b"/\0".as_ptr());
-        if res == 0 {
-            println!("[TEST 2451] SIN-SUSTRATO: chroot Valid Root 0 (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_chroot(b"/\0".as_ptr());
+        if ret == -1 {
+            println!("[TEST 2451] chroot de / sin CAP_SYS_CHROOT devuelve -EPERM");
         } else {
-            println!("[TEST 2451] SIN-SUSTRATO: chroot Valid Root 0 (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2451] fallido: {} (esperado -1)", ret);
         }
     }
-
-    // 2452. chroot null pointer returns -EFAULT
+    // 2452. chroot con puntero nulo devuelve -EFAULT
     {
-        let res = portix_rt::syscall::sys_chroot(core::ptr::null());
-        if res == -14 {
-            println!("[TEST 2452] SIN-SUSTRATO: chroot Null Ptr EFAULT (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_chroot(core::ptr::null());
+        if ret == -14 {
+            println!("[TEST 2452] chroot con puntero nulo devuelve -EFAULT tambien sin privilegio");
         } else {
-            println!("[TEST 2452] SIN-SUSTRATO: chroot Null Ptr EFAULT (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2452] fallido: {} (esperado -14)", ret);
         }
     }
-
-    // 2453. chroot nonexistent path returns -ENOENT
+    // 2453. chroot de una ruta inexistente devuelve -ENOENT
     {
-        let res = portix_rt::syscall::sys_chroot(b"/nonexistent\0".as_ptr());
-        if res == -2 {
-            println!("[TEST 2453] SIN-SUSTRATO: chroot Nonexistent ENOENT (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+        let ret = portix_rt::syscall::sys_chroot(b"/nonexistent\0".as_ptr());
+        if ret == -2 {
+            println!("[TEST 2453] chroot de una ruta inexistente devuelve -ENOENT tambien sin privilegio");
         } else {
-            println!("[TEST 2453] SIN-SUSTRATO: chroot Nonexistent ENOENT (sys_chroot sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2453] fallido: {} (esperado -2)", ret);
         }
     }
-
     // 2454. unshare 0 returns 0
     {
         let res = portix_rt::syscall::sys_unshare(0);
@@ -52414,13 +52526,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // [2.2.0 / limpieza 2c] 45 syscalls nativas que antes validaban argumentos y
-    // (44 desde que syslog es real, TEST 4927; 41 desde que pkey_* siguen a Linux sin PKU, TEST 4929)
+    // (44 desde que syslog es real, TEST 4927; 41 desde que pkey_* siguen a Linux sin PKU, TEST 4929; 40 con chroot real, TEST 4930)
     // FINGIAN exito (seccomp, landlock, chroot, unshare, io_uring, bpf, perf,
     // userfaultfd, open_by_handle_at, ioperm/iopl, pkey...). Ahora el nucleo responde
     // -ENOSYS en todas. Si alguna se implementa de verdad, sale de esta lista con su
     // propia prueba real.
     {
-        let sin_implementar: [u64; 41] = [194, 195, 208, 215, 216, 217, 209, 218, 315, 219, 220, 221, 222, 254, 255, 259, 260, 261, 262, 265, 266, 267, 268, 269, 270, 280, 281, 282, 283, 285, 308, 311, 312, 318, 317, 319, 331, 336, 340, 343, 344];
+        let sin_implementar: [u64; 40] = [194, 195, 208, 215, 216, 217, 209, 218, 315, 219, 220, 221, 222, 254, 255, 259, 260, 261, 262, 265, 266, 267, 268, 269, 270, 280, 281, 282, 283, 285, 308, 311, 312, 318, 317, 319, 336, 340, 343, 344];
         let mut malas = 0u32;
         let mut primera_mala: (u64, i64) = (0, 0);
         for &nr in sin_implementar.iter() {
@@ -52431,9 +52543,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             }
         }
         if malas == 0 {
-            println!("[TEST 4914] syscalls sin implementar devuelven -ENOSYS: 41 de 41 (sin exitos fingidos)");
+            println!("[TEST 4914] syscalls sin implementar devuelven -ENOSYS: 40 de 40 (sin exitos fingidos)");
         } else {
-            println!("[TEST 4914] ENOSYS fallido: {} de 41 no devuelven -38; primera nr={} r={}", malas, primera_mala.0, primera_mala.1);
+            println!("[TEST 4914] ENOSYS fallido: {} de 40 no devuelven -38; primera nr={} r={}", malas, primera_mala.0, primera_mala.1);
         }
     }
 

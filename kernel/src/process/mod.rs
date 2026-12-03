@@ -3603,6 +3603,8 @@ pub fn process_create_into_args_auxv(
     proc.cwd = [0u8; 64];
     proc.cwd[0] = b'/';
     proc.cwd_len = 1;
+    proc.raiz = [0u8; 64];
+    proc.raiz_len = 0;
     proc.uid = 0;
     proc.gid = 0;
     proc.euid = 0;
@@ -3908,6 +3910,8 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
     crate::system::devsuite::reset_process(child.pid);
     child.cwd = parent.cwd;
     child.cwd_len = parent.cwd_len;
+    child.raiz = parent.raiz;
+    child.raiz_len = parent.raiz_len;
     child.uid = parent.uid;
     child.gid = parent.gid;
     child.euid = parent.euid;
@@ -4785,6 +4789,8 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     crate::system::devsuite::reset_process(child.pid);
     child.cwd = lider.cwd;
     child.cwd_len = lider.cwd_len;
+    child.raiz = lider.raiz;
+    child.raiz_len = lider.raiz_len;
     child.uid = parent.uid;
     child.gid = parent.gid;
     child.euid = parent.euid;
@@ -5143,6 +5149,7 @@ pub fn execve_desde_hilo(token: u64) -> Result<bool, i64> {
             cp.fsuid_desvio = lp.fsuid_desvio; cp.fsgid_desvio = lp.fsgid_desvio;
             cp.groups = lp.groups; cp.ngroups = lp.ngroups;
             cp.cwd = lp.cwd; cp.cwd_len = lp.cwd_len;
+            cp.raiz = lp.raiz; cp.raiz_len = lp.raiz_len;
             cp.rlimit_nofile = lp.rlimit_nofile; cp.rlimit_nofile_max = lp.rlimit_nofile_max;
             cp.niceness = lp.niceness;
             cp.fds = lp.fds;

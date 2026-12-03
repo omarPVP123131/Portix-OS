@@ -1,11 +1,11 @@
 # Pruebas de `/bin/test_posix` fuera del cómputo (segunda pasada de credibilidad, ciclo 47)
 
-Total fuera del cómputo: **2482** (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 879, RESUMEN-DE-EPOCA 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
+Total fuera del cómputo: **2470** (2.2.0: 12 menos con `chroot` real, TEST 4930; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 867, RESUMEN-DE-EPOCA 219) (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 879, RESUMEN-DE-EPOCA 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
 
 | Categoría | Cantidad | Significado |
 |---|---|---|
 | `PENDIENTE` | 1384 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
-| `SIN-SUSTRATO` | 879 | No existe el hardware/subsistema en Portix (Wayland, Vulkan, KVM, cgroups, namespaces, seccomp, io_uring, Bluetooth, Wi-Fi, DRM, hugepages, PCID…). **No verificables**: sus fases del roadmap quedan marcadas como NO completadas. |
+| `SIN-SUSTRATO` | 867 | No existe el hardware/subsistema en Portix (Wayland, Vulkan, KVM, cgroups, namespaces, seccomp, io_uring, Bluetooth, Wi-Fi, DRM, hugepages, PCID…). **No verificables**: sus fases del roadmap quedan marcadas como NO completadas. |
 | `RESUMEN-DE-EPOCA` | 219 | Bloques «Grand Master/Epoch» sin prueba propia. Retirados; el avance de una época lo certifican sus pruebas individuales. |
 
 ## Convertidas en pruebas reales en el ciclo 47 (18)
@@ -2264,9 +2264,6 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 913 | `SIN-SUSTRATO` | etapa 2c: sys_mount_setattr | sys_mount_setattr Nonexistent ENOENT |
 | 914 | `SIN-SUSTRATO` | etapa 2c: sys_mount_setattr | sys_mount_setattr Undersized Usize EINVAL |
 | 950 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open | Ultra Comprehensive Invariance |
-| 951 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | sys_chroot Null Pointer EFAULT |
-| 952 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | sys_chroot Nonexistent ENOENT |
-| 953 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | sys_chroot Valid Directory |
 | 966 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | sys_sendmmsg Invalid Socket EBADF |
 | 967 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | sys_sendmmsg Invalid Flags EINVAL |
 | 968 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | sys_sendmmsg Zero Vlen EINVAL |
@@ -2277,9 +2274,9 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 992 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | sys_modify_ldt Invalid Func EINVAL |
 | 993 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | sys_modify_ldt Null Pointer EFAULT |
 | 994 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | sys_modify_ldt Valid Query Success |
-| 1000 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open, sys_chroot, sys_vhangup | sched_getaffinity, statvfs, socket, pidfd_open y mas |
-| 1050 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open, sys_chroot, sys_vhangup | sched_getaffinity, statvfs, socket, pidfd_open y mas |
-| 1100 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open, sys_chroot | sched_getaffinity, statvfs, socket, pidfd_open y mas |
+| 1000 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open, sys_vhangup | sched_getaffinity, statvfs, socket, pidfd_open y mas |
+| 1050 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open, sys_vhangup | sched_getaffinity, statvfs, socket, pidfd_open y mas |
+| 1100 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open | sched_getaffinity, statvfs, socket, pidfd_open y mas |
 | 1111 | `SIN-SUSTRATO` | etapa 2c: sys_userfaultfd | sys_userfaultfd Creation & Close |
 | 1112 | `SIN-SUSTRATO` | etapa 2c: sys_fanotify_init | sys_fanotify_init Lifecycle |
 | 1113 | `SIN-SUSTRATO` | etapa 2c: sys_name_to_handle_at, sys_open_by_handle_at | sys_name_to_handle_at & open_by_handle |
@@ -2294,10 +2291,7 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 1124 | `SIN-SUSTRATO` | etapa 2c: sys_quotactl_fd | sys_quotactl_fd EBADF |
 | 1128 | `SIN-SUSTRATO` | etapa 2c: sys_adjtimex, sys_clock_adjtime | adjtimex & clock_adjtime Null EFAULT |
 | 1130 | `SIN-SUSTRATO` | etapa 2c: sys_futimesat | mknodat & futimesat Bad dirfd EBADF |
-| 1150 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open, sys_chroot | sched_getaffinity, statvfs, socket, pidfd_open y mas |
-| 1161 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | sys_chroot Valid Directory |
-| 1162 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | sys_chroot Nonexistent ENOENT |
-| 1163 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | sys_chroot Null Pointer EFAULT |
+| 1150 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open | sched_getaffinity, statvfs, socket, pidfd_open y mas |
 | 1172 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | sys_sendmmsg Bad fd EBADF |
 | 1173 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | recvmmsg/sendmmsg Zero vlen EINVAL |
 | 1179 | `SIN-SUSTRATO` | etapa 2c: sys_acct | sys_acct Disable Accounting |
@@ -2351,7 +2345,6 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 1536 | `SIN-SUSTRATO` | etapa 2c: sys_perf_event_open | perf_event_open Bad Flags |
 | 1537 | `SIN-SUSTRATO` | etapa 2c: sys_bpf | sys_bpf Bad Cmd EINVAL |
 | 1538 | `SIN-SUSTRATO` | etapa 2c: sys_mount_setattr | mount_setattr Bad Flags |
-| 1548 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | sys_chroot Nonexistent |
 | 1550 | `SIN-SUSTRATO` | etapa 2c: sys_adjtimex | setxattr, getxattr, removexattr, select y mas |
 | 1598 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | sendmmsg Bad FD EBADF |
 | 1601 | `SIN-SUSTRATO` | etapa 2c: sys_io_uring_setup | io_uring_setup Valid Setup |
@@ -2461,8 +2454,6 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 1997 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | modify_ldt Read Func 0 |
 | 1998 | `SIN-SUSTRATO` | etapa 2c: sys_modify_ldt | modify_ldt Bad Func EINVAL |
 | 1999 | `SIN-SUSTRATO` | etapa 2c: sys_vhangup | vhangup No-Op |
-| 2015 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | chroot Root Directory |
-| 2016 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | chroot Nonexistent ENOENT |
 | 2022 | `SIN-SUSTRATO` | etapa 2c: sys_sendmmsg | sendmmsg Bad FD EBADF |
 | 2027 | `SIN-SUSTRATO` | etapa 2c: sys_acct | acct Disable Accounting |
 | 2030 | `SIN-SUSTRATO` | etapa 2c: sys_syslog | syslog Action 0 |
@@ -2475,9 +2466,6 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 2444 | `SIN-SUSTRATO` | etapa 2c: sys_setdomainname | setdomainname Zero Len EINVAL |
 | 2445 | `SIN-SUSTRATO` | etapa 2c: sys_seccomp | seccomp Action ALLOW 0 |
 | 2446 | `SIN-SUSTRATO` | etapa 2c: sys_seccomp | seccomp Bad Op EINVAL |
-| 2451 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | chroot Valid Root 0 |
-| 2452 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | chroot Null Ptr EFAULT |
-| 2453 | `SIN-SUSTRATO` | etapa 2c: sys_chroot | chroot Nonexistent ENOENT |
 | 2454 | `SIN-SUSTRATO` | etapa 2c: sys_unshare | unshare 0 Returns 0 |
 | 2455 | `SIN-SUSTRATO` | etapa 2c: sys_unshare | unshare CLONE_FS 0 |
 | 2456 | `SIN-SUSTRATO` | etapa 2c: sys_unshare | unshare Bad Flags EINVAL |

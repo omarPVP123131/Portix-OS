@@ -48,6 +48,7 @@ pub mod numa;
 pub mod robusta;
 pub mod syslog;
 pub mod pkeys;
+pub mod raiz;
 
 pub use numbers::*;
 pub use types::*;
@@ -353,6 +354,8 @@ fn syscall_dispatch_core(
         SYS_PKEY_MPROTECT          => SyscallResult(pkeys::sys_pkey_mprotect(a1 as usize, a2 as usize, a3 as i32, a4 as i32) as u64, 0),
         SYS_PKEY_ALLOC             => SyscallResult(pkeys::sys_pkey_alloc(a1, a2) as u64, 0),
         SYS_PKEY_FREE              => SyscallResult(pkeys::sys_pkey_free(a1 as i32) as u64, 0),
+        // [2.2.0] chroot real: raíz por proceso (antes -ENOSYS; ver raiz.rs).
+        SYS_CHROOT                 => SyscallResult(raiz::sys_chroot(a1 as usize) as u64, 0),
         SYS_SENDFILE               => SyscallResult(sys_sendfile(a1 as i32, a2 as i32, a3 as usize, a4 as usize) as u64, 0),
         SYS_CONNECT                => SyscallResult(sys_connect(a1 as i32, a2 as usize, a3 as u32) as u64, 0),
         SYS_LISTEN                 => SyscallResult(sys_listen(a1 as i32, a2 as i32) as u64, 0),
@@ -561,6 +564,9 @@ fn linux_syscall_match(
         }
         330 => { // [2.2.0] pkey_alloc(flags, access_rights): -ENOSPC sin PKU
             SyscallResult(pkeys::sys_pkey_alloc(a1, a2) as u64, 0)
+        }
+        161 => { // [2.2.0] chroot(path): raíz por proceso (raiz.rs)
+            SyscallResult(raiz::sys_chroot(a1 as usize) as u64, 0)
         }
         331 => { // [2.2.0] pkey_free(pkey)
             SyscallResult(pkeys::sys_pkey_free(a1 as i32) as u64, 0)
@@ -4359,7 +4365,8 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // [HITO2] Shebang (#!): resolver la cadena de interpretes (max. 4 niveles)
     // y recordar (interprete, arg-opcional) para reescribir argv mas abajo,
     // como hace Linux: [interp_final, optN, ..., interp1, opt1, script, args...]
-    let ruta_script: alloc::vec::Vec<u8> = alloc::vec::Vec::from(path.as_bytes());
+    // [2.2.0] El guion va en argv tal como lo ve el proceso (sin su raíz).
+    let ruta_script: alloc::vec::Vec<u8> = alloc::vec::Vec::from(raiz::vista_usuario(path).as_bytes());
     let mut cadena_interp: alloc::vec::Vec<(alloc::vec::Vec<u8>, Option<alloc::vec::Vec<u8>>)> = alloc::vec::Vec::new();
     loop {
         if !fuente.cabecera().starts_with(b"#!") { break; }
@@ -4379,7 +4386,12 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
             .filter(|t| !t.is_empty())
             .map(|t| alloc::vec::Vec::from(t.as_bytes()));
         cadena_interp.push((alloc::vec::Vec::from(interp.as_bytes()), optarg));
-        let Some(f) = crate::elf::FuenteElf::abrir(interp) else {
+        // [2.2.0] El intérprete se busca como cualquier ruta del proceso:
+        // relativa al cwd y dentro de su raíz (chroot), como open_exec de Linux.
+        let mut ib = [0u8; 256];
+        let il = resolver_con_cwd(interp, &mut ib);
+        let interp_global = alloc::string::String::from(core::str::from_utf8(&ib[..il]).unwrap_or(""));
+        let Some(f) = crate::elf::FuenteElf::abrir(&interp_global) else {
             serial::write_str("[EXEC] shebang: interprete no encontrado\n");
             return SyscallResult(-2i64 as u64, 0);
         };
@@ -5241,6 +5253,16 @@ fn con_dirfd<R>(dirfd: i32, f: impl FnOnce() -> R) -> Result<R, i32> {
 }
 
 fn resolver_con_cwd(raw: &str, buf: &mut [u8; 256]) -> usize {
+    // [2.2.0] Con raíz propia (chroot) la ruta se compone en la vista del
+    // proceso y se cuelga de su raíz; ver `raiz.rs`.
+    if let Some(r) = raiz::raiz_actual() {
+        let global = resolver_en_jaula(&r, raw);
+        let nb = global.as_bytes();
+        let n = nb.len().min(255);
+        buf[..n].copy_from_slice(&nb[..n]);
+        buf[n] = 0;
+        return n;
+    }
     let mut tmp = alloc::string::String::new();
     if !raw.starts_with('/') {
         let base_len = unsafe { DIRFD_BASE_LEN };
@@ -5270,6 +5292,41 @@ fn resolver_con_cwd(raw: &str, buf: &mut [u8; 256]) -> usize {
 
 /// Ruta de usuario SIN resolver contra `cwd` (nombres que no son rutas del
 /// sistema de ficheros: colas POSIX `mq_*`, comprobaciones de forma).
+/// [2.2.0] `resolver_con_cwd` para un proceso con raíz `r` (ruta global).
+fn resolver_en_jaula(r: &str, raw: &str) -> alloc::string::String {
+    use alloc::string::String;
+    use crate::drivers::storage::vfs::normalize_path;
+    if raw.starts_with('/') {
+        return raiz::colgar(r, &normalize_path(raw));
+    }
+    // Base global: el dirfd de un `*at` o el cwd del hilo.
+    let base_len = unsafe { DIRFD_BASE_LEN };
+    let base: String = if base_len > 0 {
+        String::from(core::str::from_utf8(unsafe { &DIRFD_BASE[..base_len] }).unwrap_or("/"))
+    } else {
+        match process::current_process() {
+            Some(p) if p.cwd_len > 0 => String::from(core::str::from_utf8(&p.cwd[..p.cwd_len]).unwrap_or("/")),
+            _ => String::from("/"),
+        }
+    };
+    let mut t = String::new();
+    match raiz::vista_de(r, &normalize_path(&base)) {
+        Some(v) => {
+            // Dentro de la raíz: «..» se para en ella.
+            t.push_str(&v);
+            if !t.ends_with('/') { t.push('/'); }
+            t.push_str(raw);
+            raiz::colgar(r, &normalize_path(&t))
+        }
+        None => {
+            // Base fuera de la raíz (chroot sin chdir): como Linux, sin tope.
+            t.push_str(&base);
+            if !t.ends_with('/') { t.push('/'); }
+            t.push_str(raw);
+            normalize_path(&t)
+        }
+    }
+}
 fn read_user_path_raw<'a>(path_ptr: usize, buf: &'a mut [u8; 256]) -> Option<&'a str> {
     if !verify_user_string(path_ptr, 256) { return None; }
     let path_len = paging::copy_cstr_from_user(buf, path_ptr).ok()?;
@@ -5843,18 +5900,22 @@ fn sys_getcwd(buf_ptr: usize, size: usize) -> i64 {
         Some(p) => p,
         None => return -3,
     };
-    if size < proc.cwd_len + 1 {
+    // [2.2.0] Con chroot, el cwd sin el prefijo de la raíz (o «(unreachable)»
+    // delante si quedó fuera), como `d_path` de Linux.
+    let global = alloc::string::String::from(core::str::from_utf8(&proc.cwd[..proc.cwd_len]).unwrap_or("/"));
+    let vista = raiz::vista_usuario(&global);
+    let vb = vista.as_bytes();
+    if size < vb.len() + 1 {
         return -34;
     }
-    let mut slice = alloc::vec![0u8; proc.cwd_len + 1];
-    slice[..proc.cwd_len].copy_from_slice(&proc.cwd[..proc.cwd_len]);
-    slice[proc.cwd_len] = 0;
+    let mut slice = alloc::vec![0u8; vb.len() + 1];
+    slice[..vb.len()].copy_from_slice(vb);
     if paging::copy_to_user(buf_ptr, &slice).is_err() {
         return -14;
     }
     // [HITO2] Linux devuelve la LONGITUD (con NUL), no el puntero: glibc
     // comparaba el retorno con el bufer y cmake abortaba en getcwd.
-    (proc.cwd_len + 1) as i64
+    (vb.len() + 1) as i64
 }
 
 fn sys_chdir(path_ptr: usize) -> i32 {
@@ -7362,7 +7423,7 @@ fn sys_readlink(path_ptr: usize, buf_ptr: usize, bufsiz: usize) -> i64 {
         if let Some(proc) = process::current_process() {
             // [b191] Ruta real registrada en exec; si falta (procesos integrados), `/bin/<nombre>`.
             let registrada = proc.exe_path_str();
-            let exe_path = if registrada.starts_with('/') { alloc::string::String::from(registrada) } else { alloc::format!("/bin/{}", proc.name_str()) };
+            let exe_path = if registrada.starts_with('/') { raiz::vista_usuario(registrada) } else { alloc::format!("/bin/{}", proc.name_str()) };
             let to_copy = exe_path.len().min(bufsiz);
             if paging::copy_to_user(buf_ptr, &exe_path.as_bytes()[..to_copy]).is_ok() {
                 return to_copy as i64;

@@ -475,8 +475,9 @@ pub fn cargar_interprete(cr3: u64, info: &mut ElfLoader) -> Option<u64> {
         // Intentar leer el intérprete dinámico
         // [T-004] Sólo la ruta pedida (más /usr para raíces merged-/usr sin el
         // enlace /lib64); antes se caía a /bin/ldd, un binario cualquiera.
-        let interp_bytes = read_binary_file(interp)
-            .or_else(|| { let mut r = alloc::string::String::from("/usr"); r.push_str(interp); read_binary_file(&r) });
+        // [2.2.0] Dentro de la raíz del proceso (chroot), como Linux.
+        let interp_bytes = read_binary_file(&crate::syscall::raiz::en_raiz(interp))
+            .or_else(|| { let mut r = alloc::string::String::from("/usr"); r.push_str(interp); read_binary_file(&crate::syscall::raiz::en_raiz(&r)) });
 
         if let Some(idata) = interp_bytes {
             if let Ok(interp_info) = elf_load_raw(&idata) {

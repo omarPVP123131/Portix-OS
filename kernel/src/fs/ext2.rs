@@ -374,6 +374,11 @@ impl Ext2 {
 
     /// [2.1.1] Resolución para `leer` con la caché ruta -> inodo.
     fn resolver_lectura(&mut self, ruta: &str) -> Resultado<(u32, Inodo)> {
+        // [2.2.0] Con chroot los enlaces absolutos se resuelven distinto según
+        // la raíz del proceso: la caché (compartida) no se usa ni se llena.
+        if crate::syscall::raiz::raiz_relativa_a(self.prefijo.as_str()).is_some() {
+            return self.resolver(ruta);
+        }
         if let Some(&(_, num)) = self.rutas.iter().find(|(r, _)| r == ruta) {
             if let Ok(ino) = self.leer_inodo(num) {
                 // Defensa: un inodo liberado (enlaces 0 / modo 0) no se sirve.
@@ -1123,8 +1128,13 @@ impl Ext2 {
     /// enlace, absolutos desde la raíz de este montaje; más de 40 saltos →
     /// ELOOP. Antes `/usr/lib/libc.so -> ../../lib/ld-musl-x86_64.so.1` (musl-dev
     /// de Alpine) se "leía" como fichero regular y salían bloques basura.
+    ///
+    /// [2.2.0] Si el proceso tiene raíz propia (chroot) dentro de este montaje,
+    /// un destino absoluto se cuelga de ella y «..» no sube por encima, como
+    /// `follow_dotdot`/`nd_jump_root` de Linux. Sin raíz propia, como antes.
     fn resolver_con(&self, ruta: &str, seguir_ultimo: bool) -> Resultado<(u32, Inodo)> {
         let mut rel = String::from(self.relativa(ruta)?);
+        let jaula: Option<String> = crate::syscall::raiz::raiz_relativa_a(self.prefijo.as_str());
         for _salto in 0..40 {
             let comps: Vec<String> = rel.split('/').filter(|c| !c.is_empty() && *c != ".").map(String::from).collect();
             let mut num = RAIZ;
@@ -1134,6 +1144,9 @@ impl Ext2 {
             for (i, comp) in comps.iter().enumerate() {
                 if !ino.es_dir() { return Err(errno::ENOTDIR); }
                 if comp.len() > NOMBRE_MAX { return Err(errno::ENAMETOOLONG); }
+                if let Some(j) = &jaula {
+                    if comp == ".." && recorrido == *j { continue; } // tope: la raíz
+                }
                 num = self.buscar(&ino, comp)?.ok_or(errno::ENOENT)?;
                 ino = self.leer_inodo(num)?;
                 let ultimo = i + 1 == comps.len();
@@ -1141,7 +1154,13 @@ impl Ext2 {
                     let destino = self.destino_enlace(&ino)?;
                     let resto = comps[i + 1..].join("/");
                     let mut nueva = if destino.starts_with('/') {
-                        String::from(self.relativa(&destino)?)
+                        match &jaula {
+                            Some(j) => {
+                                let d = crate::drivers::storage::vfs::normalize_path(&destino);
+                                if d == "/" && !j.is_empty() { j.clone() } else { alloc::format!("{}{}", j, d) }
+                            }
+                            None => String::from(self.relativa(&destino)?),
+                        }
                     } else {
                         alloc::format!("{}/{}", recorrido, destino)
                     };
@@ -1149,8 +1168,14 @@ impl Ext2 {
                     reinicio = Some(nueva);
                     break;
                 }
-                recorrido.push('/');
-                recorrido.push_str(comp);
+                if jaula.is_some() && comp == ".." {
+                    // En la jaula el recorrido va normalizado para poder
+                    // compararlo con la raíz.
+                    match recorrido.rfind('/') { Some(k) => recorrido.truncate(k), None => recorrido.clear() }
+                } else {
+                    recorrido.push('/');
+                    recorrido.push_str(comp);
+                }
             }
             match reinicio {
                 Some(n) => rel = n,

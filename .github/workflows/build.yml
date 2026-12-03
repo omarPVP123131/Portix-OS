@@ -12,7 +12,7 @@
 # Suite: en cada push a master y PR, la RÁPIDA (minutos, no certifica); con un
 # tag v*, a mano, cada noche o con «[suite completa]» en el commit, la COMPLETA
 # repartida en 6 trozos paralelos (job `suite`, cada uno con su VM y KVM) que el
-# job `certificacion` junta: 3094 comprobaciones distintas y 0 fallos, o no hay
+# job `certificacion` junta: 3107 comprobaciones distintas y 0 fallos, o no hay
 # release. Un push nuevo cancela el run anterior de master.
 #
 # Con un tag v* se crea el GitHub Release con notas generadas y se adjuntan
@@ -325,7 +325,7 @@ jobs:
           pattern: trozo-*-${{ github.sha }}
           path: trozos
 
-      - name: 3094 comprobaciones distintas y 0 fallos
+      - name: 3107 comprobaciones distintas y 0 fallos
         run: |
           set +e
           python3 scripts/agregar_trozos.py trozos/*/resultados.json > certificacion.txt 2>&1
@@ -340,7 +340,7 @@ jobs:
   release:
     name: Publicar release
     # Sólo con la certificación completa: imágenes construidas Y la unión de
-    # los trozos con las 3094 comprobaciones en verde, y check_repo en verde.
+    # los trozos con las 3107 comprobaciones en verde, y check_repo en verde.
     needs: [repositorio, imagenes, certificacion]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
     # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en

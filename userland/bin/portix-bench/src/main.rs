@@ -168,6 +168,126 @@ fn mono_ms() -> u64 {
     (ts.tv_sec as u64) * 1000 + (ts.tv_nsec as u64) / 1_000_000
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+//  [2.2.0] ¿Se desaloja un proceso que vive en syscalls? Dos hijos en la misma
+//  CPU (la 1): B mide cuánto tarda en despertar de 100 sueños de 10 ms y A
+//  compite durante 3 s con cálculo puro, con un bucle de `clock_gettime`, o no
+//  existe. Con desalojo por tiempo, el peor despertar de B no pasa de una
+//  rodaja (100 ms) más un tick; sin él, B espera a que A termine.
+// ─────────────────────────────────────────────────────────────────────────────
+#[inline(never)]
+fn cpu_actual() -> u32 {
+    let mut cpu: u32 = u32::MAX;
+    let _ = portix_rt::syscall::sys_getcpu(&mut cpu, core::ptr::null_mut(), core::ptr::null_mut());
+    cpu
+}
+
+fn competidor(modo: &str, ini: u64, ms: u64) -> i32 {
+    let cpu0 = cpu_actual();
+    let fin = ini + ms;
+    let mut vueltas = 0u64;
+    let mut h = 0x9e3779b97f4a7c15u64;
+    // Huecos entre dos lecturas del reloj: tiempo que A pasó fuera de la CPU.
+    let (mut prev, mut hueco_max, mut fuera, mut huecos) = (ini, 0u64, 0u64, 0u64);
+    // "lectura": read de 256 KB de /dev/zero, casi todo el tiempo dentro del núcleo.
+    let fd = if modo == "lectura" { portix_rt::syscall::sys_open(b"/dev/zero\0".as_ptr(), 0) as i32 } else { -1 };
+    let mut buf: Vec<u8> = if modo == "lectura" { alloc::vec![1u8; 256 * 1024] } else { Vec::new() };
+    loop {
+        if modo == "lectura" {
+            let _ = portix_rt::syscall::sys_read(fd, buf.as_mut_ptr(), buf.len());
+            vueltas += 1;
+        } else if modo == "calculo" {
+            // Mira el reloj cada 2^14 vueltas: casi todo el tiempo en anillo 3.
+            for _ in 0..(1u64 << 14) { h = core::hint::black_box(h.rotate_left(5) ^ vueltas); vueltas += 1; }
+        } else {
+            vueltas += 1; // casi todo el tiempo dentro del núcleo
+        }
+        let t = mono_ms();
+        let d = t.wrapping_sub(prev);
+        prev = t;
+        if d >= 30 { huecos += 1; fuera += d; if d > hueco_max { hueco_max = d; } }
+        if t >= fin { break; }
+    }
+    core::hint::black_box(h);
+    println!("[DESALOJO] competidor modo={} cpu={}->{} vueltas={} fuera={} ms en {} huecos(>=30 ms), peor hueco={} ms",
+             modo, cpu0, cpu_actual(), vueltas, fuera, huecos, hueco_max);
+    0
+}
+
+fn medidor_despertares(n: usize, ms: u64, t_ini: u64) -> i32 {
+    let req = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: (ms * 1_000_000) as i64 };
+    let mut peor = 0u64;
+    let mut total = 0u64;
+    let mut tardios = 0usize;
+    let mut lista = alloc::string::String::new();
+    let ini = t_ini;
+    // Primer turno: lo que tardó en correr desde el instante común.
+    let primero = mono_ms().wrapping_sub(t_ini);
+    for _ in 0..n {
+        let t0 = mono_ms();
+        let _ = portix_rt::syscall::sys_nanosleep(&req, core::ptr::null_mut());
+        let dt = mono_ms().wrapping_sub(t0);
+        total += dt;
+        if dt > peor { peor = dt; }
+        if dt > ms + 120 {
+            tardios += 1;
+            if tardios <= 8 { lista.push_str(&alloc::format!(" {}ms@{}", dt, t0.wrapping_sub(ini))); }
+        }
+    }
+    let mut cpu: u32 = u32::MAX;
+    let _ = portix_rt::syscall::sys_getcpu(&mut cpu, core::ptr::null_mut(), core::ptr::null_mut());
+    println!("[DESALOJO] medidor cpu={} suenos={} de {} ms: media={} ms peor={} ms tardios(>{} ms)={}{} primer_turno={} ms",
+             cpu, n, ms, total / n as u64, peor, ms + 120, tardios, lista, primero);
+    0
+}
+
+/// Medidor activo: calcula 3 s y cuenta cuánto tiempo pasa fuera de la CPU
+/// (huecos de >= 30 ms entre lecturas del reloj, que avanza de 10 en 10 ms).
+fn medidor_activo(ini: u64, ms: u64) -> i32 {
+    let cpu0 = cpu_actual();
+    let fin = ini + ms;
+    let (mut prev, mut peor, mut fuera, mut huecos, mut largos) = (ini, 0u64, 0u64, 0u64, 0u64);
+    let mut h = 1u64;
+    loop {
+        for i in 0..(1u64 << 12) { h = core::hint::black_box(h.rotate_left(7) ^ i); }
+        let t = mono_ms();
+        let d = t.wrapping_sub(prev);
+        prev = t;
+        if d >= 30 { huecos += 1; fuera += d; if d > peor { peor = d; } }
+        if d > 230 { largos += 1; }
+        if t >= fin { break; }
+    }
+    core::hint::black_box(h);
+    println!("[DESALOJO] medidor activo cpu={}->{} {} ms: fuera={} ms en {} huecos(>=30 ms), peor hueco={} ms, largos(>230 ms)={}",
+             cpu0, cpu_actual(), ms, fuera, huecos, peor, largos);
+    0
+}
+
+fn medir_desalojo(modo: &str, medidor: &str) -> i32 {
+    let mascara: u64 = 0b10;
+    // Instante común: los dos hijos miden desde aquí. Si uno no llega a correr
+    // hasta que el otro acaba, su primera lectura del reloj ya marca la espera.
+    let t_ini = mono_ms();
+    let mut hijos = [0i64; 2];
+    let mut k = 0;
+    if modo != "nada" {
+        let a = sys_fork();
+        if a == 0 { sys_exit(competidor(modo, t_ini, 3000)); }
+        let _ = portix_rt::syscall::sys_sched_setaffinity(a, 8, &mascara);
+        hijos[k] = a; k += 1;
+    }
+    let b = sys_fork();
+    if b == 0 { sys_exit(if medidor == "activo" { medidor_activo(t_ini, 3000) } else { medidor_despertares(100, 10, t_ini) }); }
+    let _ = portix_rt::syscall::sys_sched_setaffinity(b, 8, &mascara);
+    hijos[k] = b; k += 1;
+    for i in 0..k {
+        let mut status: i32 = 0;
+        let _ = sys_waitpid(hijos[i] as i32, &mut status as *mut i32, 0);
+    }
+    println!("[DESALOJO-FIN] modo={} medidor={}", modo, medidor);
+    0
+}
+
 /// El proceso que lanza `run` no sale nunca del BSP (su vuelta a la consola
 /// vive en esa pila), así que el lector es un hijo: los AP sí toman hijos. La
 /// afinidad la fija el PADRE antes de que el hijo corra: un `sched_setaffinity`
@@ -253,6 +373,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "cpu" {
         let segundos = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(2) } else { 2 };
         return carga_cpu(segundos.clamp(1, 30));
+    }
+    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "desalojo" {
+        let modo = if _argc >= 3 { arg_str(_argv, 2) } else { "syscall" };
+        let medidor = if _argc >= 4 { arg_str(_argv, 3) } else { "dormido" };
+        return medir_desalojo(modo, medidor);
     }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "teclas" {
         let n = if _argc >= 3 { arg_str(_argv, 2).parse::<usize>().unwrap_or(512) } else { 512 };

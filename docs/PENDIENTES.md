@@ -341,13 +341,34 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
   (su vuelta a la consola vive en esa pila): habrá que decidir si ahí se
   rechaza la máscara o se ignora con aviso. `portix-bench teclas` lo esquiva
   fijando la afinidad del hijo desde el padre, antes de que corra.
-- [ ] **¿Un bucle de syscalls no se desaloja?** Primera versión de TEST 4931:
-  el hijo hacía `clock_gettime` en un bucle de 3 s y el padre, despertado por
-  una tubería en la misma CPU, no tuvo turno hasta que el hijo se bloqueó
-  (`SCHED[0]`: 263→273, 273→263 sólo al bloquearse). Hipótesis: el tick sólo
-  desaloja si interrumpe al anillo 3, y no se mira `need_resched` al volver de
-  la syscall. Medir con un bucle de sólo cálculo frente a uno de syscalls
-  antes de tocar el planificador.
+- [x] **Un bucle de syscalls no se desaloja (confirmado y arreglado, TEST 4932).**
+  Medido con `portix-bench desalojo <competidor> <medidor>` y
+  `scripts/sonda_desalojo.py` (dos hijos fijados a la CPU 1). Eran tres fallos
+  en `schedule_tick`:
+  1. Los ticks que caían dentro de una syscall no contaban para la rodaja: un
+     bucle de `clock_gettime` o de `read` de `/dev/zero` dejaba al otro
+     proceso de la CPU sin turno hasta que terminaba (2 s en TEST 4932; las
+     primeras medidas no lo veían porque cada hijo medía desde que empezaba
+     a correr, no desde un instante común). Ahora cuentan como tiempo de sistema y, agotada la rodaja,
+     el retorno de la syscall cede la CPU (`percpu.replanificar`).
+  2. Al agotarse la rodaja, `ticks_used` se ponía a cero antes de elegir; si
+     `pick_next_ready` no lograba el cerrojo de la tabla (4 a 8 de cada ~20
+     fines de rodaja), el proceso se llevaba otra rodaja entera (huecos de 400
+     a 770 ms con un competidor de cálculo puro).
+  3. Las llamadas voluntarias (dormir, futex, waitpid, `sched_yield`) y los
+     ticks que interrumpen el `hlt` de una espera sumaban CPU (40 sueños de
+     1 ms = 80 ticks), y `sched_yield` sólo cedía una de cada ~10 llamadas.
+  Con el arreglo, el otro proceso espera como mucho 110-140 ms frente a
+  cualquier competidor y se reparten la CPU a medias.
+  Contadores nuevos en `/proc/smp`: `rodaja: fin sin_cerrojo sin_otro
+  agotada_en_nucleo cedida_al_volver`.
+- [ ] **`getrusage` inventado.** Devuelve `utime = uptime`, `stime = uptime/2`
+  y `maxrss = 4096` sea cual sea el proceso. Debe sumar `utime`/`stime` del
+  grupo de hilos (RUSAGE_SELF), del hilo (RUSAGE_THREAD) y de los hijos
+  esperados (RUSAGE_CHILDREN, `cutime`/`cstime`).
+- [ ] **`CLOCK_PROCESS_CPUTIME_ID`/`CLOCK_THREAD_CPUTIME_ID` falsos.** Devuelven
+  `ticks_used`, que es el contador de la rodaja (vuelve a 0 cada 100 ms): el
+  reloj de CPU retrocede. Debe ser `utime + stime` (del grupo o del hilo).
 - [ ] Avisos de compilación (`unused variable: slot`, `pipe_id`).
 
 ## 3. Rendimiento y medición

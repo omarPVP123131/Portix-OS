@@ -72,6 +72,11 @@ pub struct PerCpu {
     /// frente al PIT/TSC del BSP en QEMU TCG, y ese desvío se propaga a
     /// CLOCK_MONOTONIC de lo que corre en el AP.
     pub tsc_ultimo_tick: AtomicU64,
+    /// [2.2.0] Rodaja agotada con ticks caídos DENTRO de una syscall: el tick no
+    /// puede cambiar de proceso en anillo 0 (el núcleo no es expropiable), así
+    /// que lo deja marcado y el retorno de la syscall cede la CPU (punto seguro).
+    /// Va al final por lo mismo que `tsc_ultimo_tick`.
+    pub replanificar: AtomicBool,
 }
 pub const OFF_CRASH_FRAME: usize = 104;
 const _: () = assert!(core::mem::offset_of!(PerCpu, crash_frame) == OFF_CRASH_FRAME);
@@ -87,6 +92,7 @@ impl PerCpu {
             instalado: AtomicBool::new(false), en_syscall: AtomicBool::new(false),
             saliente: AtomicU64::new(0),
             tsc_ultimo_tick: AtomicU64::new(0),
+            replanificar: AtomicBool::new(false),
             crash_frame: [0; 20],
         }
     }

@@ -810,6 +810,111 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             println!("[TEST 4931] process_vm fallido: r={:?} hijo={} zombi={} permiso={}", r, hijo, zombi, permiso);
         }
     }
+    // 4932. [2.2.0] Planificador: (A) un proceso que vive dentro del nucleo (read de /dev/zero
+    // en bucle) no acapara la CPU: los ticks que caen en una syscall cuentan para su rodaja y
+    // el retorno de la syscall cede la CPU (antes solo contaban los ticks en anillo 3 y el otro
+    // proceso de la misma CPU esperaba ~2 s); (B) dormir no es tiempo de CPU (antes cada
+    // nanosleep sumaba un tick de utime); (C) sched_yield cede de verdad (antes solo una de
+    // cada ~10 llamadas). Los hijos se fijan a la CPU 1 desde el padre (si no existe, siguen
+    // juntos en la 0).
+    {
+        use portix_rt::syscall as sc;
+        use core::sync::atomic::AtomicU64 as A64;
+        fn ahora_ms() -> i64 {
+            let mut t = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
+            let _ = sc::sys_clock_gettime(1, &mut t);
+            t.tv_sec * 1000 + t.tv_nsec / 1_000_000
+        }
+        fn fijar(pid: i64) { let m: u64 = 0b10; let _ = sc::sys_sched_setaffinity(pid, 8, &m); }
+        fn codigo(pid: i64) -> i32 { let mut st = 0i32; let _ = sc::sys_waitpid(pid as i32, &mut st, 0); (st >> 8) & 0xff }
+        fn cpu() -> u64 { let mut c: u32 = 99; let _ = sc::sys_getcpu(&mut c, core::ptr::null_mut(), core::ptr::null_mut()); c as u64 }
+        // Pagina compartida: [0] listos, [1] turno (C); [2..6] CPU de cada hijo de (A) al empezar y al
+        // acabar; [6], [7] cesiones de cada hijo de (C).
+        let pag = sc::sys_mmap(0, 4096, 3, 0x21); // MAP_SHARED | MAP_ANONYMOUS
+        let celda = |i: usize| -> &'static A64 { unsafe { &*((pag as usize + 8 * i) as *const A64) } };
+        if pag > 0 { for i in 2..6 { celda(i).store(99, Ordering::SeqCst); } }
+        // (A) competidor en el nucleo + medidor activo en la misma CPU. Los dos miden desde el
+        // MISMO instante (antes del primer fork): si el medidor no llega a correr hasta que el
+        // competidor acaba, su primera lectura del reloj ya marca toda esa espera.
+        let t_ini = ahora_ms();
+        let comp = sc::sys_fork();
+        if comp == 0 {
+            if pag > 0 { celda(2).store(cpu(), Ordering::SeqCst); }
+            let fd = sc::sys_open(b"/dev/zero\0".as_ptr(), 0) as i32;
+            let mut buf: Vec<u8> = alloc::vec![1u8; 256 * 1024];
+            let fin = t_ini + 2000;
+            let mut malas = 0;
+            while ahora_ms() < fin {
+                if sc::sys_read(fd, buf.as_mut_ptr(), buf.len()) != buf.len() as i64 { malas += 1; }
+            }
+            if pag > 0 { celda(3).store(cpu(), Ordering::SeqCst); }
+            sc::sys_exit(if fd >= 0 && malas == 0 && buf[4096] == 0 { 0 } else { 1 });
+        }
+        fijar(comp);
+        let med = sc::sys_fork();
+        if med == 0 {
+            if pag > 0 { celda(4).store(cpu(), Ordering::SeqCst); }
+            let (mut prev, mut peor, mut h) = (t_ini, 0i64, 1u64);
+            while prev < t_ini + 2000 {
+                for i in 0..4096u64 { h = core::hint::black_box(h.rotate_left(7) ^ i); }
+                let t = ahora_ms();
+                if t - prev > peor { peor = t - prev; }
+                prev = t;
+            }
+            core::hint::black_box(h);
+            if pag > 0 { celda(5).store(cpu(), Ordering::SeqCst); }
+            sc::sys_exit(((peor / 10).min(250)) as i32);
+        }
+        fijar(med);
+        let c_comp = codigo(comp);
+        let peor_ms = codigo(med) * 10;
+        let cpus = if pag > 0 { [celda(2).load(Ordering::SeqCst), celda(3).load(Ordering::SeqCst), celda(4).load(Ordering::SeqCst), celda(5).load(Ordering::SeqCst)] } else { [99; 4] };
+        // (B) 40 suenos de 1 ms: utime+stime casi no se mueven.
+        let mut t0 = sc::Tms::default();
+        let mut t1 = sc::Tms::default();
+        let _ = sc::sys_times(&mut t0);
+        let ts = sc::Timespec { tv_sec: 0, tv_nsec: 1_000_000 };
+        for _ in 0..40 { let _ = sc::sys_nanosleep(&ts, core::ptr::null_mut()); }
+        let _ = sc::sys_times(&mut t1);
+        let cpu_dormido = (t1.tms_utime + t1.tms_stime) - (t0.tms_utime + t0.tms_stime);
+        // (C) ping-pong con sched_yield sobre la pagina compartida: 60 turnos cada uno. Con un
+        // sched_yield que cede, cada espera de turno cuesta 1 o 2 llamadas; si solo cede cuando la
+        // rodaja se agota, unas 10. Limite: 4 por turno de media (240).
+        let mut cedidas = [9999u64; 2];
+        if pag > 0 {
+            let listos = celda(0);
+            let turno = celda(1);
+            let mut hijos = [0i64; 2];
+            for yo in 0..2u64 {
+                let h = sc::sys_fork();
+                if h == 0 {
+                    listos.fetch_add(1, Ordering::SeqCst);
+                    let limite = ahora_ms() + 8000;
+                    while listos.load(Ordering::SeqCst) < 2 { let _ = sc::sys_sched_yield(); if ahora_ms() > limite { sc::sys_exit(254); } }
+                    let mut n = 0u64;
+                    for _ in 0..60 {
+                        while turno.load(Ordering::SeqCst) % 2 != yo {
+                            let _ = sc::sys_sched_yield();
+                            n += 1;
+                            if ahora_ms() > limite { sc::sys_exit(254); }
+                        }
+                        turno.fetch_add(1, Ordering::SeqCst);
+                    }
+                    celda(6 + yo as usize).store(n, Ordering::SeqCst);
+                    sc::sys_exit(0);
+                }
+                fijar(h);
+                hijos[yo as usize] = h;
+            }
+            for i in 0..2 { if codigo(hijos[i]) == 0 { cedidas[i] = celda(6 + i).load(Ordering::SeqCst); } }
+        }
+        if c_comp == 0 && peor_ms <= 500 && cpu_dormido <= 10 && cedidas[0] <= 240 && cedidas[1] <= 240 {
+            println!("[TEST 4932] Planificador: un bucle de syscalls no acapara la CPU (peor espera del otro proceso {} ms), dormir no cuenta como CPU ({} ticks en 40 suenos) y sched_yield cede de verdad ({} y {} cesiones en 60 turnos)", peor_ms, cpu_dormido, cedidas[0], cedidas[1]);
+        } else {
+            println!("[TEST 4932] planificador fallido: competidor={} peor_espera_ms={} cpus(comp ini,fin, med ini,fin)={:?} cpu_dormido={} cedidas={:?}", c_comp, peor_ms, cpus, cpu_dormido, cedidas);
+        }
+        if pag > 0 { let _ = sc::sys_munmap(pag as usize, 4096); }
+    }
     // 12. Test Multiple Concurrent Children Fork & Reaping
     println!("[TEST 16] Testing multiple child forks (concurrency)...");
     let mut child_pids = [0i64; 3];

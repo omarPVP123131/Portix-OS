@@ -315,6 +315,12 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     crate::process::scheduler::WAKE_PEOR_HUECO_TICKS.load(O::Relaxed),
                     crate::process::scheduler::WAKE_HUECOS_20.load(O::Relaxed),
                     crate::process::scheduler::WAKE_HUECOS_100.load(O::Relaxed));
+                let _ = write!(s, "rodaja: fin {} sin_cerrojo {} sin_otro {} agotada_en_nucleo {} cedida_al_volver {}\n",
+                    crate::process::scheduler::RODAJA_FIN.load(O::Relaxed),
+                    crate::process::scheduler::RODAJA_SIN_CERROJO.load(O::Relaxed),
+                    crate::process::scheduler::RODAJA_SIN_OTRO.load(O::Relaxed),
+                    crate::process::scheduler::TICKS_RODAJA_EN_NUCLEO.load(O::Relaxed),
+                    crate::process::scheduler::CESIONES_AL_VOLVER.load(O::Relaxed));
             }
             {
                 use core::sync::atomic::Ordering as O;

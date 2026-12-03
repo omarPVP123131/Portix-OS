@@ -220,7 +220,7 @@ pub unsafe fn current_estricto() -> *mut Process {
 pub unsafe fn pick_next_ready() -> *mut Process {
     let guard = match PROCESS_TABLE.try_lock() {
         Some(g) => g,
-        None => return core::ptr::null_mut(),
+        None => { pick_sin_cerrojo().store(true, core::sync::atomic::Ordering::Relaxed); return core::ptr::null_mut(); }
     };
     let current_pid = crate::arch::percpu::pid_actual();
     let cpu_id = crate::arch::smp::current_cpu_id();
@@ -296,6 +296,42 @@ pub fn avisar_si_doble(pid: u64, donde: &str) {
     }
 }
 
+/// [2.2.0] Tick del temporizador que cayó con la CPU dentro del núcleo por
+/// cuenta del proceso actual (syscall o excepción en curso, sin `preempt_ok`):
+/// es tiempo de sistema y cuenta para la rodaja. Si la agota, se marca
+/// `replanificar` para que el retorno de la syscall ceda la CPU. Sin cerrojos:
+/// el tick puede haber interrumpido a quien tiene la tabla de procesos.
+unsafe fn contar_tick_en_nucleo() {
+    let cur = current_estricto();
+    if cur.is_null() || (*cur).state != ProcessState::Running { return; }
+    (*cur).ticks_used += 1;
+    (*cur).stime += 1;
+    TICKS_CPU_OCUPADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    contar_itimer(&mut (*cur).itimer_prof, cur, 27); // SIGPROF
+    if (*cur).ticks_used >= TIME_SLICE {
+        crate::arch::percpu::actual().replanificar.store(true, core::sync::atomic::Ordering::SeqCst);
+        TICKS_RODAJA_EN_NUCLEO.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    }
+}
+/// Rodajas agotadas por ticks caídos dentro del núcleo (las cede el retorno de la syscall).
+pub static TICKS_RODAJA_EN_NUCLEO: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// Veces que el retorno de una syscall cedió la CPU por `replanificar`.
+pub static CESIONES_AL_VOLVER: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// [2.2.0] Punto seguro al final de una syscall que vuelve a anillo 3 en el
+/// mismo frame: si un tick dentro del núcleo agotó la rodaja, se cede la CPU
+/// como haría `sched_yield`. Devuelve el RSP del entrante o 0.
+pub fn ceder_si_rodaja_agotada(current_rsp: u64, saved_cs: u64) -> u64 {
+    if !crate::arch::percpu::actual().replanificar.swap(false, core::sync::atomic::Ordering::SeqCst) { return 0; }
+    unsafe {
+        let cur = current_estricto();
+        if cur.is_null() || (*cur).state != ProcessState::Running || (*cur).ticks_used < TIME_SLICE { return 0; }
+    }
+    let r = schedule_desde_syscall(current_rsp, saved_cs);
+    if r != 0 { CESIONES_AL_VOLVER.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
+    r
+}
+
 /// [2.2.0] Un tick de CPU para ITIMER_VIRTUAL/ITIMER_PROF: al llegar a cero se
 /// marca la señal (el proceso está corriendo; se entrega al volver a usuario)
 /// y se rearma con el intervalo.
@@ -333,6 +369,17 @@ pub unsafe fn preparar_cpu_para(next: *mut Process) {
 // saltó el barrido, o el barrido corrió y despertó a alguien.
 pub static WAKE_LLAMADAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 pub static WAKE_SIN_CERROJO: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// [2.2.0] Fin de rodaja: veces que se agotó, veces que la tabla estaba ocupada
+/// (`pick_next_ready` sin cerrojo) y veces que no había nadie más listo.
+pub static RODAJA_FIN: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static RODAJA_SIN_CERROJO: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static RODAJA_SIN_OTRO: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// Lo marca `pick_next_ready` (por CPU) cuando vuelve sin elegir porque la tabla estaba ocupada.
+static PICK_SIN_CERROJO: [core::sync::atomic::AtomicBool; crate::arch::percpu::MAX_CPUS] =
+    [const { core::sync::atomic::AtomicBool::new(false) }; crate::arch::percpu::MAX_CPUS];
+fn pick_sin_cerrojo() -> &'static core::sync::atomic::AtomicBool {
+    &PICK_SIN_CERROJO[crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1)]
+}
 pub static WAKE_DESPERTADOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// Barridos en los que un plazo YA vencido seguía sin despertar (una vez por
 /// episodio; mientras dure, cada barrido lo cuenta).
@@ -622,8 +669,17 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
     TICKS_CPU_TOTALES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     unsafe { wake_blocked(); }
     if !in_user && !kernel_preempt {
+        // [2.2.0] Tick dentro del núcleo (una syscall en curso). Antes se volvía
+        // sin contarlo, así que un proceso que vive en syscalls (un bucle de
+        // `clock_gettime`, `read` de /dev/zero) casi nunca agotaba su rodaja y
+        // dejaba sin CPU a los demás de la misma CPU: medido con
+        // `portix-bench desalojo` y TEST 4932, el otro proceso no corría hasta
+        // que el bucle terminaba (2 s de espera). Ahora cuenta (tiempo de sistema) y, agotada la rodaja,
+        // se marca `replanificar`: aquí no se puede cambiar de proceso, pero el
+        // retorno de la syscall cede la CPU.
+        unsafe { contar_tick_en_nucleo(); }
         vigilar_reloj_de_esperas();
-        return 0; // Skip if not from user mode
+        return 0;
     }
     unsafe {
         // [T-015/28 huérfanos] Identidad estricta: con el fallback de
@@ -639,15 +695,28 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         // the process continued running (that stack region is then reused by
         // later syscalls) and a later claim could "resume" into unrelated
         // data (T-015/28 orphan factory).
-        (*cur).ticks_used += 1;
-        TICKS_CPU_OCUPADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        if saved_cs == user_cs {
-            (*cur).utime += 1;
-            contar_itimer(&mut (*cur).itimer_virt, cur, 26); // SIGVTALRM
-        } else {
-            (*cur).stime += 1;
+        // [2.2.0] Sólo un tick DE VERDAD consume CPU. Una llamada voluntaria
+        // (`schedule_desde_syscall`: dormir, futex, waitpid, sched_yield…) no
+        // es un tick: antes sumaba 10 ms de `utime` en cada sueño (100 sueños
+        // = 1 s de CPU inventado en `times()`), y `sched_yield` sólo cedía una
+        // de cada diez llamadas, cuando ese «tick» de más agotaba la rodaja.
+        // Tampoco es CPU un tick que interrumpe el `hlt` de una espera del núcleo
+        // (`preempt_ok`, `wait_hlt_preemptible`): la CPU estaba parada por un
+        // proceso dormido y antes se le apuntaba como tiempo de sistema.
+        let voluntario = crate::arch::percpu::actual().en_syscall.load(core::sync::atomic::Ordering::SeqCst);
+        if !voluntario {
+            (*cur).ticks_used += 1;
+            if !kernel_preempt {
+                TICKS_CPU_OCUPADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                if saved_cs == user_cs {
+                    (*cur).utime += 1;
+                    contar_itimer(&mut (*cur).itimer_virt, cur, 26); // SIGVTALRM
+                } else {
+                    (*cur).stime += 1;
+                }
+                contar_itimer(&mut (*cur).itimer_prof, cur, 27); // SIGPROF
+            }
         }
-        contar_itimer(&mut (*cur).itimer_prof, cur, 27); // SIGPROF
 
         // (el barrido de vencimientos ya se hizo al entrar al tick)
 
@@ -667,12 +736,29 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
             return 0;
         }
 
-        (*cur).ticks_used = 0;
-
+        let es_fin_rodaja = (*cur).state == ProcessState::Running;
+        pick_sin_cerrojo().store(false, core::sync::atomic::Ordering::Relaxed);
         let next = pick_next_ready();
+        crate::arch::percpu::actual().replanificar.store(false, core::sync::atomic::Ordering::SeqCst);
         if next.is_null() || next == cur {
+            if es_fin_rodaja {
+                RODAJA_FIN.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                if pick_sin_cerrojo().load(core::sync::atomic::Ordering::Relaxed) {
+                    // [2.2.0] La tabla estaba ocupada (otra CPU barría o elegía):
+                    // la rodaja SIGUE agotada y el próximo tick lo reintenta.
+                    // Antes se ponía a cero ANTES de elegir y el proceso se
+                    // llevaba otra rodaja entera: 4 a 8 de cada ~20 fines de
+                    // rodaja, y huecos de 400 a 770 ms para el otro proceso.
+                    RODAJA_SIN_CERROJO.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                    return 0;
+                }
+                RODAJA_SIN_OTRO.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            }
+            (*cur).ticks_used = 0; // nadie más listo: rodaja nueva
             return 0;
         }
+        if es_fin_rodaja { RODAJA_FIN.fetch_add(1, core::sync::atomic::Ordering::Relaxed); }
+        (*cur).ticks_used = 0;
 
         // Check if current was blocked by SYS_SLEEP
         if (*cur).state == ProcessState::Running {

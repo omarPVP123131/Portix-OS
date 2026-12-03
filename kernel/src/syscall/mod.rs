@@ -491,6 +491,10 @@ pub extern "C" fn syscall_dispatch(
             crate::arch::bkl::retomar(d_cgn);
             unsafe { let cur = crate::process::current_raw(); if !cur.is_null() { (*cur).state = crate::process::ProcessState::Running; crate::arch::debug_regs::apply_for(&*cur); } } // [2.2.0] reanudado sin cambio de contexto: DR del trazador
         }
+        // [2.2.0] Punto seguro: si un tick dentro de esta syscall agotó la
+        // rodaja, se cede aquí la CPU (el resultado ya va en el frame saliente).
+        let sw = crate::process::ceder_si_rodaja_agotada(current_rsp, saved_cs_from_rsp(current_rsp));
+        if sw != 0 { anotar_syscall(num, 2); return SyscallResult(res.0, sw); }
     }
     anotar_syscall(num, 2);
     res
@@ -1180,6 +1184,10 @@ pub extern "C" fn linux_syscall_dispatch(
             crate::arch::bkl::retomar(d_cgn);
             unsafe { let cur = crate::process::current_raw(); if !cur.is_null() { (*cur).state = crate::process::ProcessState::Running; crate::arch::debug_regs::apply_for(&*cur); } } // [2.2.0] reanudado sin cambio de contexto: DR del trazador
         }
+        // [2.2.0] Punto seguro: si un tick dentro de esta syscall agotó la
+        // rodaja, se cede aquí la CPU (el resultado ya va en el frame saliente).
+        let sw = crate::process::ceder_si_rodaja_agotada(current_rsp, saved_cs_from_rsp(current_rsp));
+        if sw != 0 { anotar_syscall(num, 2); return SyscallResult(res.0, sw); }
     }
     anotar_syscall(num, 2);
     // [HITO2-DEFECTO8] Traza temporal: cualquier -EAGAIN que salga del núcleo
@@ -7863,6 +7871,12 @@ fn sys_pause(current_rsp: u64) -> (i64, u64) {
 }
 
 fn sys_sched_yield(current_rsp: u64) -> u64 {
+    // [2.2.0] Como Linux: cede la CPU si hay otro proceso listo. Antes sólo
+    // cedía cuando la rodaja ya estaba agotada (una de cada ~10 llamadas).
+    unsafe {
+        let cur = process::current_raw();
+        if !cur.is_null() { (*cur).ticks_used = process::TIME_SLICE; }
+    }
     let cs = saved_cs_from_rsp(current_rsp);
     process::schedule_desde_syscall(current_rsp, cs)
 }

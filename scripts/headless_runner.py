@@ -8455,6 +8455,7 @@ class PortixHeadlessRunner:
         ("[TEST 4929] claves de proteccion como Linux sin PKU", "TEST 4929: pkey_alloc/pkey_free/pkey_mprotect como Linux sin PKU (limpieza 2c)"),
         ("[TEST 4930] chroot real: raiz por proceso", "TEST 4930: chroot real con raiz por proceso (limpieza 2c)"),
         ("[TEST 4931] process_vm_readv/writev con copia real", "TEST 4931: process_vm_readv/writev con copia real"),
+        ("[TEST 4932] Planificador: un bucle de syscalls no acapara la CPU", "TEST 4932: planificador: desalojo en syscalls, dormir sin CPU y sched_yield"),
         ("TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)", "TEST 4909: W^X real por pagina (NX en datos/pila, PROT_EXEC via mprotect)"),
         ("TEST 4900] SIGPIPE verificado", "TEST 4900: SIGPIPE + EPIPE en tuberia sin lectores"),
         ("TEST 4901] SIGPIPE accion por defecto verificada: hijo terminado por senal WTERMSIG=13", "TEST 4901: SIGPIPE por defecto termina el proceso (WIFSIGNALED/WTERMSIG POSIX)"),

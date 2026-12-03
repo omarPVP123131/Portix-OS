@@ -1431,6 +1431,49 @@ class PortixHeadlessRunner:
                 malas.append(linea)
         return malas
 
+    _PATRON_TECLAS = "abcdefghijklmnoprstuvwxyz0123456789"
+
+    def _rafaga_teclas_otra_cpu(self, n=2000):
+        """[2.2.0] Guarda del anillo de la terminal entre CPUs. `portix-bench
+        teclas` deja un hijo fijado a la CPU 1 leyendo con `poll_key` mientras
+        el temporizador del BSP vacía la misma UART; se envía de golpe una
+        ráfaga conocida y tiene que llegar entera, una vez y en orden. Sin el
+        cerrojo del anillo fallaban 7 de cada 9 ráfagas (bytes perdidos y
+        cientos releídos de vueltas anteriores)."""
+        etiqueta = f"Terminal serie: rafaga de {n} bytes leida desde la CPU 1 sin perdidas ni repetidos"
+        if not self._seccion_activa():
+            self.omitidas += 1
+            return
+        idx = self.get_log_len()
+        self._tramos.append((idx, etiqueta))
+        self.send_command(f"run portix-bench teclas {n}")
+        listo, _ = self.wait_for_pattern("[TECLAS] listo", start_idx=idx, timeout=30.0)
+        if listo:
+            self.send_raw("".join(self._PATRON_TECLAS[i % len(self._PATRON_TECLAS)] for i in range(n)))
+        ok, tramo = self.wait_for_pattern(r"\[TECLAS-(OK|FALLO)\][^\r\n]*\n", start_idx=idx, timeout=60.0, regex=True)
+        limpio = self._limpiar_ansi(tramo).replace("\r", "")
+        m = re.search(r"\[TECLAS-(OK|FALLO)\][^\n]*", limpio)
+        cpu = re.search(r"\[TECLAS\] listo n=\d+ cpu=(\d+)", limpio)
+        bien = bool(m) and m.group(1) == "OK"
+        self.results[etiqueta] = bien
+        if bien:
+            print(f"  {GREEN}✓{RESET} {etiqueta} [PASS] (lector en la cpu {cpu.group(1) if cpu else '?'})")
+        else:
+            motivo = m.group(0) if m else ("sin '[TECLAS] listo' en 30 s" if not listo else "sin resultado en 60 s")
+            print(f"  {RED}✗{RESET} {etiqueta} [FAIL] ({motivo[:180]})")
+        self.wait_for_pattern("root@portix:", start_idx=idx + 1, timeout=10.0)
+
+    def _motivo_entrada_wm(self, idx_t, listo, t_listo):
+        """[2.2.0] Por qué el WM no ejecutó la orden (run 47016717290): ¿se envió
+        antes de que estuviera listo?, ¿le llegaron las teclas?, ¿con el foco
+        en la terminal?, ¿se quedó la línea a medias?"""
+        with self.log_lock:
+            tramo = self.log[idx_t:]
+        m = re.search(r"\[WM-ENTRADA\][^\r\n]*", tramo)
+        listo_txt = f"listo a los {t_listo:.1f} s" if listo else f"SIN 'listo' en {t_listo:.1f} s: la orden se envio igual"
+        entrada = m.group(0) if m else "sin [WM-ENTRADA] (el WM no salio)"
+        return f"{listo_txt}; {entrada}; [FORK] tras run: {tramo.count('[FORK]')}"
+
     def _verificar_lineas_serie_enteras(self):
         etiqueta = "Serie: las trazas del nucleo de varias escrituras salen en una sola linea"
         malas = self.lineas_serie_partidas(self.log)
@@ -1553,7 +1596,7 @@ class PortixHeadlessRunner:
             self.wait_for_pattern("root@portix:", start_idx=idx, timeout=timeout)
         return found
 
-    def check_pattern(self, pattern, label, start_idx=0, timeout=3.0, regex=False):
+    def check_pattern(self, pattern, label, start_idx=0, timeout=3.0, regex=False, motivo=None):
         """Comprueba un patron en el log sin enviar comando (sesiones interactivas como el WM).
 
         [T-027] `regex=True` para los casos en que el invitado intercala bytes entre
@@ -1580,7 +1623,15 @@ class PortixHeadlessRunner:
         if found:
             print(f"  {GREEN}✓{RESET} {label:42} [PASS]")
         else:
-            print(f"  {RED}✗{RESET} {label:42} [FAIL]")
+            # [2.2.0] `motivo`: función que explica el fallo con lo que ya está en
+            # el registro; va en la misma línea, que es lo que llega a la anotación.
+            explicacion = ""
+            if motivo is not None:
+                try:
+                    explicacion = f" ({motivo()})"
+                except Exception as e:  # el diagnóstico nunca tumba la suite
+                    explicacion = f" (sin diagnostico: {e})"
+            print(f"  {RED}✗{RESET} {label:42} [FAIL]{explicacion}")
             with self.log_lock:
                 tramo = self.log[start_idx:]
                 print(f"    [DEBUG FAIL LOG]: {repr(tramo[-1500:])}")
@@ -2815,15 +2866,19 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run forkargs", "[FORKARGS-DONE] hijo rc=0", "Kernel: forkargs hijo termina con rc=0", timeout=10.0)
         self.execute_and_verify("run forkargs", "[MUNMAP-TEXT-PROTEGIDO]", "Kernel: munmap sobre el texto del programa rechazado (EINVAL)", timeout=10.0)
         self.execute_and_verify("run forkargs", "[WAIT-STATUS-POSIX-OK]", "Kernel: waitpid entrega estado POSIX (WIFEXITED/WEXITSTATUS)", timeout=10.0)
+        self._rafaga_teclas_otra_cpu()
         # Terminal del WM real: la orden tecleada se ejecuta con /bin/sh -c y su salida llega por tuberia.
         idx_t = self.get_log_len()
+        t_run = time.monotonic()
         self.send_command("run portix-wm")
-        self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx_t, timeout=12.0)
+        listo, _ = self.wait_for_pattern("Servidor de ventanas listo", start_idx=idx_t, timeout=12.0)
+        t_listo = time.monotonic() - t_run
         idx_u = self.get_log_len()
         self.send_command("uname -a")
-        self.check_pattern("[WM-SH] > Portix", "WM: terminal real -> /bin/sh -c 'uname -a' capturado por tuberia", start_idx=idx_u, timeout=15.0)
-        self.check_pattern("[WM-SH] 'uname -a' rc=0", "WM: terminal real -> rc del hijo por waitpid", start_idx=idx_u, timeout=15.0)
-        self.check_pattern("Sesion grafica finalizada", "WM: cierre limpio tras la terminal real", start_idx=idx_u, timeout=15.0)
+        motivo_wm = lambda: self._motivo_entrada_wm(idx_t, listo, t_listo)
+        self.check_pattern("[WM-SH] > Portix", "WM: terminal real -> /bin/sh -c 'uname -a' capturado por tuberia", start_idx=idx_u, timeout=15.0, motivo=motivo_wm)
+        self.check_pattern("[WM-SH] 'uname -a' rc=0", "WM: terminal real -> rc del hijo por waitpid", start_idx=idx_u, timeout=15.0, motivo=motivo_wm)
+        self.check_pattern("Sesion grafica finalizada", "WM: cierre limpio tras la terminal real", start_idx=idx_u, timeout=15.0, motivo=motivo_wm)
         self.wait_for_pattern("root@portix:", start_idx=idx_u, timeout=5.0)
         idx_b = self.get_log_len()
         self.execute_and_verify("run portix-bench alloc", "[BENCH 2/3] alloc+free x50000", "Ring 3: asignador con listas libres (portix-bench alloc)", timeout=30.0)
@@ -3000,9 +3055,15 @@ class PortixHeadlessRunner:
             self.wait_for_pattern("huecos_20 ", start_idx=_i, timeout=20)
             with self.log_lock:
                 _m = _re_h.search(r"huecos_20 (\d+) huecos_100 (\d+)", self.log[_i:])
+                if not _m:
+                    # [2.2.0] Que el «medidos -1» diga qué vio la consola en vez
+                    # de /proc/smp (run 47016717290: sin explicación).
+                    _visto = self._limpiar_ansi(self.log[_i:]).replace("\r", "").strip()
+                    _fallos_huecos.append(f"cat /proc/smp sin huecos_20 en 20 s; la consola mostro: {_visto[-160:]!r}")
             return (int(_m.group(1)), int(_m.group(2))) if _m else (-1, -1)
 
         import re as _re_h
+        _fallos_huecos = []
         _huecos0 = _leer_huecos()
         _idx_proc = self.get_log_len()
         self.execute_and_verify("cat /proc/smp", "suenos: totales ",
@@ -3076,7 +3137,8 @@ class PortixHeadlessRunner:
         _lbl_sec = f"T-028: durante la sección no hay ni un hueco de barrido > 20 ticks (medidos {_d20})"
         _ok_sec = _d20 == 0
         self.results[_lbl_sec] = _ok_sec
-        print(f"  {GREEN}✓{RESET} {_lbl_sec} [PASS]" if _ok_sec else f"  {RED}✗{RESET} {_lbl_sec} [FAIL]")
+        _por_que = f" ({' | '.join(_fallos_huecos)})" if _fallos_huecos else ""
+        print(f"  {GREEN}✓{RESET} {_lbl_sec} [PASS]" if _ok_sec else f"  {RED}✗{RESET} {_lbl_sec} [FAIL]{_por_que}")
         _lbl_hueco = f"T-028: el máximo de la sesión se queda muy por debajo de la regresión de 150 ticks (peor {_peor_hueco}, huecos>100={_d100})"
         _ok_hueco = _peor_hueco < 150
         self.results[_lbl_hueco] = _ok_hueco

@@ -152,11 +152,111 @@ fn arg_str(argv: *const *const u8, i: usize) -> &'static str {
     }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+//  [2.2.0] Entrada por la serie desde la OTRA CPU. El WM lee el teclado con
+//  `poll_key`, que vacía la UART hacia el anillo de la terminal; a la vez el
+//  temporizador del BSP la vacía hacia el mismo anillo. Aquí el lector se fija
+//  a la CPU 1 y la suite envía una ráfaga conocida: cada byte tiene que llegar
+//  una vez y en su orden. (QEMU sólo entrega un byte cuando la FIFO tiene
+//  sitio, así que el transporte no pierde nada: lo perdido es del núcleo.)
+// ─────────────────────────────────────────────────────────────────────────────
+const PATRON_TECLAS: &[u8] = b"abcdefghijklmnoprstuvwxyz0123456789";
+
+fn mono_ms() -> u64 {
+    let mut ts = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
+    let _ = portix_rt::syscall::sys_clock_gettime(1, &mut ts);
+    (ts.tv_sec as u64) * 1000 + (ts.tv_nsec as u64) / 1_000_000
+}
+
+/// El proceso que lanza `run` no sale nunca del BSP (su vuelta a la consola
+/// vive en esa pila), así que el lector es un hijo: los AP sí toman hijos. La
+/// afinidad la fija el PADRE antes de que el hijo corra: un `sched_setaffinity`
+/// del propio hijo no lo movería (ver PENDIENTES: la afinidad no migra a un
+/// proceso que ya está en marcha).
+fn rafaga_teclas(n: usize) -> i32 {
+    let pid = sys_fork();
+    if pid == 0 {
+        sys_exit(lector_teclas(n));
+    }
+    if pid < 0 {
+        println!("[TECLAS-FALLO] fork rc={}", pid);
+        return 1;
+    }
+    let mascara: u64 = 0b10;
+    let rc_af = portix_rt::syscall::sys_sched_setaffinity(pid, 8, &mascara);
+    println!("[TECLAS] hijo {} con afinidad CPU 1: rc={}", pid, rc_af);
+    let mut status: i32 = 0;
+    let inicio = mono_ms();
+    loop {
+        let w = sys_waitpid(pid as i32, &mut status as *mut i32, 1 /* WNOHANG */);
+        if w == pid { break; }
+        if w < 0 { println!("[TECLAS-FALLO] waitpid rc={}", w); return 1; }
+        if mono_ms().wrapping_sub(inicio) > 40_000 {
+            println!("[TECLAS-FALLO] el hijo no termino en 40 s (ninguna CPU lo tomo?)");
+            let _ = portix_rt::syscall::sys_kill(pid as i32, 9);
+            let _ = sys_waitpid(pid as i32, &mut status as *mut i32, 0);
+            return 1;
+        }
+        let _ = sys_sched_yield();
+    }
+    if (status >> 8) & 0xff != 0 { 1 } else { 0 }
+}
+
+fn lector_teclas(n: usize) -> i32 {
+    let mut cpu: u32 = u32::MAX;
+    let _ = portix_rt::syscall::sys_getcpu(&mut cpu, core::ptr::null_mut(), core::ptr::null_mut());
+    println!("[TECLAS] listo n={} cpu={}", n, cpu);
+    let mut recibidos: Vec<u8> = Vec::with_capacity(n);
+    let mut ultimo = mono_ms();
+    let mut sobrantes = 0usize;
+    // Sin ceder la CPU mientras llega la ráfaga (como un WM ocupado), pero con
+    // un plazo: 15 s sin nada para el primer byte, 3 s entre bytes.
+    loop {
+        let b = portix_rt::syscall::sys_poll_key();
+        if b == b'\n' as i64 || b == b'\r' as i64 {
+            // El CRLF de la orden `run …`: la consola ejecuta con el CR y el LF
+            // queda para el programa. El patrón no lleva saltos de línea.
+            continue;
+        }
+        if b >= 0 {
+            if recibidos.len() < n { recibidos.push(b as u8); } else { sobrantes += 1; }
+            ultimo = mono_ms();
+            continue;
+        }
+        let plazo = if recibidos.is_empty() { 15_000 } else { 3_000 };
+        if recibidos.len() >= n && mono_ms().wrapping_sub(ultimo) >= 300 { break; }
+        if mono_ms().wrapping_sub(ultimo) >= plazo { break; }
+    }
+    let primer_desvio = (0..recibidos.len())
+        .find(|&i| recibidos[i] != PATRON_TECLAS[i % PATRON_TECLAS.len()]);
+    let mut cpu_fin: u32 = u32::MAX;
+    let _ = portix_rt::syscall::sys_getcpu(&mut cpu_fin, core::ptr::null_mut(), core::ptr::null_mut());
+    match primer_desvio {
+        None if recibidos.len() == n && sobrantes == 0 => {
+            println!("[TECLAS-OK] {} bytes en orden, ninguno perdido ni repetido (cpu {})", n, cpu_fin);
+            0
+        }
+        _ => {
+            let i = primer_desvio.unwrap_or(recibidos.len());
+            let ini = i.saturating_sub(8);
+            let fin = (i + 8).min(recibidos.len());
+            let visto = core::str::from_utf8(&recibidos[ini..fin]).unwrap_or("?");
+            println!("[TECLAS-FALLO] recibidos={} esperados={} sobrantes={} primer_desvio={} cerca='{}' (cpu {})",
+                     recibidos.len(), n, sobrantes, i, visto, cpu_fin);
+            1
+        }
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const u8) -> i32 {
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "cpu" {
         let segundos = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(2) } else { 2 };
         return carga_cpu(segundos.clamp(1, 30));
+    }
+    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "teclas" {
+        let n = if _argc >= 3 { arg_str(_argv, 2).parse::<usize>().unwrap_or(512) } else { 512 };
+        return rafaga_teclas(n.clamp(1, 8192));
     }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "forkexec" {
         let ciclos = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(50) } else { 50 };
@@ -171,7 +271,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ─────────────────────────────────────────────────────────────────────
     println!("======================================================================");
     println!("  PORTIX-BENCH — mediciones TSC desde Ring 3 (sin estimaciones)");
-    println!("  modos: portix-bench [cpu [s]] [forkexec [N]]");
+    println!("  modos: portix-bench [cpu [s]] [forkexec [N]] [teclas [N]]");
     println!("======================================================================\n");
 
     // 1. Ida y vuelta de syscall (100 000 getpid)

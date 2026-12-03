@@ -186,6 +186,16 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - Sin turno se quedan, a propósito, el volcado de la GDT y `star=` de `idt.rs` (sólo el BSP, antes de instalar GS), el manejador de pánico y `[GS!]`.
 
   La guarda va en el cierre de cada trozo y revisa el registro completo: ninguna línea `SCHED[` incompleta, ni una traza de esas etiquetas con otra metida dentro. Total: 3108 → 3109.
+- *La entrada por la serie ya no se pierde ni se repite al leerla desde otra CPU.* El anillo de la terminal tiene dos productores: el temporizador del BSP y `tty_read_byte`, que vacía la UART desde la CPU del lector. Su `cli` sólo protegía la CPU local, así que con el lector en un AP los dos escribían la misma casilla y el mismo `TTY_HEAD`. Se perdían bytes, y otros se releían de vueltas anteriores.
+  - Ahora todo lo que toca el anillo va bajo un cerrojo. El temporizador sólo lo intenta: si está tomado, otro ya está vaciando la UART.
+  - Nueva prueba `portix-bench teclas N`: un hijo fijado a la CPU 1 lee con `poll_key` una ráfaga conocida. Antes fallaban 7 de 9 ráfagas de 2000 bytes en TCG; ahora pasan 15 de 15. Queda como guarda en el trozo lenguajes. Total: 3109 → 3110.
+  - Para la terminal de `portix-wm`, que falló en los runs 47016717290 y 47030408068:
+    - el WM imprime al salir `[WM-ENTRADA]`, con las teclas recibidas, cuántas fueron a la terminal, cuántas no tenían destino, el foco y la línea a medias;
+    - la suite pone eso en el motivo del fallo, junto con si «listo» llegó a tiempo;
+    - T-028 dice qué mostró la consola cuando no pudo leer `/proc/smp`.
+
+    El WM corre en el BSP, así que esta carrera sólo explica ese fallo si otro lector estaba en el AP: sigue abierto en PENDIENTES.
+  - *Encontrado de paso:* `sched_setaffinity` no mueve un proceso que ya está en marcha (anotado en PENDIENTES).
 - *T-026 culpaba a `exit_group` de retrasos ajenos.* `exit` y `exit_group` no vuelven, así que su ventana «syscall con IF=0» no se cerraba y cualquier hueco posterior del PIT (el anfitrión quitando la CPU, la CPU ociosa) se atribuía a un proceso ya muerto: el run 46985516480 falló por un hueco de 298 ms «dentro» del `exit_group` del pid 27, cuando la peor ventana real medida fue de 27 ms. Ahora una ventana sólo cuenta si su pid sigue siendo el que ocupa la CPU.
 - *Pruebas débiles reforzadas.* Comprobaban poco más que «devuelve 0»:
   - 366/367: `clock_nanosleep` duerme de verdad los 10 ms; 1094: con duración 0 no escribe `rem` ni tarda;

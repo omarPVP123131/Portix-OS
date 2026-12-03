@@ -2001,6 +2001,62 @@ static TTY_HEAD: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsi
 static TTY_TAIL: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 /// Señal de terminal pendiente de entregar (si la tabla estaba ocupada al llegar la tecla).
 static TTY_SIG_PENDING: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+// [2.2.0] Cerrojo del anillo de la terminal entre CPUs. El anillo tiene dos
+// productores (el temporizador del BSP y `tty_read_byte`, que vacía la UART
+// desde la CPU del lector) y puede tener varios consumidores, y su `cli` sólo
+// protegía la CPU local. Con el lector en un AP los dos productores escribían
+// el mismo `TTY_RX[h]` y el mismo `TTY_HEAD`: se perdían bytes y otros se
+// releían de vueltas anteriores (`portix-bench teclas`: 7 de 9 ráfagas mal en
+// TCG). El temporizador sólo lo INTENTA (si está tomado, otro ya vacía la
+// UART); `tty_read_byte` espera, con IF=0, lo que dura un drenado.
+static TTY_CERROJO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+fn tty_tomar(esperar: bool) -> bool {
+    use core::sync::atomic::Ordering;
+    loop {
+        if TTY_CERROJO.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_ok() {
+            return true;
+        }
+        if !esperar { return false; }
+        core::hint::spin_loop();
+    }
+}
+
+fn tty_soltar() {
+    TTY_CERROJO.store(false, core::sync::atomic::Ordering::Release);
+}
+
+/// Vacía la UART hacia el anillo. Sólo con `TTY_CERROJO` tomado.
+fn tty_drenar_uart() -> bool {
+    use core::sync::atomic::Ordering;
+    let mut nuevos = false;
+    while crate::drivers::serial::rx_ready() {
+        // Comprobar el cupo ANTES de extraer: si el anillo está lleno, el byte
+        // debe permanecer en la UART. Leerlo y abandonar después perdía datos;
+        // en una ráfaga larga podía desaparecer justo el CR/LF final.
+        let h = TTY_HEAD.load(Ordering::Relaxed);
+        let next = (h + 1) % TTY_RX_SIZE;
+        if next == TTY_TAIL.load(Ordering::Relaxed) { break; }
+        let Some(b) = crate::drivers::serial::read_byte() else { break };
+        if b == 0x1D { volcado_smp(); continue; } // [E3d] ^] = volcado de diagnóstico SMP por serie
+        if tty_handle_byte(b) { continue; }
+        unsafe { TTY_RX[h] = b; }
+        TTY_HEAD.store(next, Ordering::Release);
+        nuevos = true;
+    }
+    nuevos
+}
+
+/// Saca el siguiente byte del anillo. Sólo con `TTY_CERROJO` tomado.
+fn tty_sacar() -> Option<u8> {
+    use core::sync::atomic::Ordering;
+    let t = TTY_TAIL.load(Ordering::Relaxed);
+    if t == TTY_HEAD.load(Ordering::Acquire) { return None; }
+    let b = unsafe { TTY_RX[t] };
+    TTY_TAIL.store((t + 1) % TTY_RX_SIZE, Ordering::Release);
+    Some(b)
+}
 /// Contadores: [^C entregados, ^Z entregados].
 static TTY_SIG_STATS: [core::sync::atomic::AtomicU32; 2] = [core::sync::atomic::AtomicU32::new(0), core::sync::atomic::AtomicU32::new(0)];
 pub fn tty_signal_stats() -> (u32, u32) { (TTY_SIG_STATS[0].load(core::sync::atomic::Ordering::Relaxed), TTY_SIG_STATS[1].load(core::sync::atomic::Ordering::Relaxed)) }
@@ -2069,19 +2125,9 @@ pub fn tty_pump_from_irq() {
     // [TERM-R3] Teclado PS/2 del terminal del escritorio (^C sin lector de stdin).
     crate::syscall::bombear_teclado_desde_irq();
     let mut nuevos = false;
-    while crate::drivers::serial::rx_ready() {
-        // Comprobar el cupo ANTES de extraer: si el anillo está lleno, el byte
-        // debe permanecer en la UART. Leerlo y abandonar después perdía datos;
-        // en una ráfaga larga podía desaparecer justo el CR/LF final.
-        let h = TTY_HEAD.load(Ordering::Relaxed);
-        let next = (h + 1) % TTY_RX_SIZE;
-        if next == TTY_TAIL.load(Ordering::Relaxed) { break; }
-        let Some(b) = crate::drivers::serial::read_byte() else { break };
-        if b == 0x1D { volcado_smp(); continue; } // [E3d] ^] = volcado de diagnóstico SMP por serie
-        if tty_handle_byte(b) { continue; }
-        unsafe { TTY_RX[h] = b; }
-        TTY_HEAD.store(next, Ordering::Release);
-        nuevos = true;
+    if tty_tomar(false) {
+        nuevos = tty_drenar_uart();
+        tty_soltar();
     }
     // Hay bytes nuevos: despertar al proceso bloqueado en stdin (la UART no
     // tiene IRQ en esta consola; antes sólo IRQ1 del teclado despertaba y un
@@ -2143,44 +2189,24 @@ pub fn volcado_smp() {
 
 /// Siguiente byte de la terminal serie (anillo del temporizador y, si está vacío, la UART).
 pub fn tty_read_byte() -> Option<u8> {
-    use core::sync::atomic::Ordering;
-    let t = TTY_TAIL.load(Ordering::Relaxed);
-    if t != TTY_HEAD.load(Ordering::Acquire) {
-        let b = unsafe { TTY_RX[t] };
-        TTY_TAIL.store((t + 1) % TTY_RX_SIZE, Ordering::Release);
-        return Some(b);
-    }
-    // [CICLO 51] Antes se leía la UART directamente aquí; el temporizador
-    // (`tty_pump_from_irq`) también la lee, y entre el `inb` y el consumo un
-    // IRQ podía colar bytes posteriores en el anillo: las órdenes largas
-    // llegaban REORDENADAS ("e1cho") o con huecos. Ahora la UART sólo se
-    // vacía hacia el anillo, con las interrupciones inhibidas durante el
-    // drenado, y se consume siempre del anillo en orden.
+    // [2.2.0] Todo bajo `TTY_CERROJO` (ver arriba) y con IF=0, para que el
+    // temporizador de ESTA CPU no intente tomarlo a mitad. [CICLO 51] La UART
+    // sólo se vacía hacia el anillo y se consume siempre del anillo, en orden.
     let rflags: u64;
     unsafe {
         core::arch::asm!("pushfq; pop {}; cli", out(reg) rflags, options(nomem, nostack));
     }
-    while crate::drivers::serial::rx_ready() {
-        // Igual que en la IRQ: nunca extraer un byte que no quepa en el anillo.
-        let h = TTY_HEAD.load(Ordering::Relaxed);
-        let next = (h + 1) % TTY_RX_SIZE;
-        if next == TTY_TAIL.load(Ordering::Relaxed) { break; }
-        let Some(b) = crate::drivers::serial::read_byte() else { break };
-        if b == 0x1D { volcado_smp(); continue; } // [E3d] ^] = volcado de diagnóstico SMP por serie
-        if tty_handle_byte(b) { continue; }
-        unsafe { TTY_RX[h] = b; }
-        TTY_HEAD.store(next, Ordering::Release);
+    tty_tomar(true);
+    let mut b = tty_sacar();
+    if b.is_none() {
+        tty_drenar_uart();
+        b = tty_sacar();
     }
+    tty_soltar();
     if rflags & 0x200 != 0 {
         unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
     }
-    let t = TTY_TAIL.load(Ordering::Relaxed);
-    if t != TTY_HEAD.load(Ordering::Acquire) {
-        let b = unsafe { TTY_RX[t] };
-        TTY_TAIL.store((t + 1) % TTY_RX_SIZE, Ordering::Release);
-        return Some(b);
-    }
-    None
+    b
 }
 
 /// [85ª, defecto 22] El proceso en curso acaba de quedar `Stopped` (parada de

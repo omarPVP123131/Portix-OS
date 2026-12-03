@@ -1434,6 +1434,12 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         (ts.tv_sec as u64) * 1000 + (ts.tv_nsec as u64) / 1_000_000
     }
     let mut last_input_ms = mono_ms();
+    // [2.2.0] Contabilidad de la entrada, para que una prueba que no ve su
+    // orden diga por qué: no llegó nada, llegó sin el salto de línea, o llegó
+    // con el foco en otra ventana (y se descartó).
+    let mut teclas_recibidas = 0usize;
+    let mut teclas_a_terminal = 0usize;
+    let mut teclas_sin_destino = 0usize;
 
     loop {
         let mut user_active = false;
@@ -1510,6 +1516,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         // 1. Process Keyboard input
         if let Some(ch) = poll_key() {
             user_active = true;
+            teclas_recibidas += 1;
             if ch == '\t' {
                 // Tab siempre pertenece al WM: permite dejar el foco Wayland y salir con q.
                 let mut first_vis = None;
@@ -1550,8 +1557,11 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                     if ch == 'u' { store.update(); needs_redraw = true; }
                     else if let Some(d) = ch.to_digit(10) { if d >= 1 { store.toggle((d - 1) as usize); needs_redraw = true; } }
                 }
+                let a_tienda = wins[IDX_STORE].active && wins[IDX_STORE].visible && wins[IDX_STORE].workspace == current_workspace;
+                let a_terminal = wins[1].active && wins[1].visible && wins[1].workspace == current_workspace;
+                if a_terminal { teclas_a_terminal += 1; } else if !a_tienda { teclas_sin_destino += 1; }
                 // Keyboard input directed to active terminal window (Window id 2)
-                if wins[1].active && wins[1].visible && wins[1].workspace == current_workspace {
+                if a_terminal {
                     match ch {
                         '\r' | '\n' => {
                             let mut cmd_buf = [0u8; 48];
@@ -2053,6 +2063,12 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
     if let Some(server) = wayland.as_ref() {
         println!("[T006-INPUT] teclas_enviadas={} botones_enviados={}", server.keys_sent(), server.buttons_sent());
+    }
+    {
+        let foco = wins.iter().find(|w| w.active).map(|w| w.id).unwrap_or(0);
+        let pendiente = core::str::from_utf8(&term.input_buf[..term.input_len]).unwrap_or("?");
+        println!("[WM-ENTRADA] teclas={} a_terminal={} sin_destino={} foco={} linea_pendiente='{}'",
+                 teclas_recibidas, teclas_a_terminal, teclas_sin_destino, foco, pendiente);
     }
     if wayland_child > 0 {
         let status = wayland::stop_child(wayland_child);

@@ -316,7 +316,30 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
   `chroot`: no interviene la resolución de rutas. Próximo paso: que el runner
   vuelque, al fallar, el tramo de registro desde `run portix-wm`, y revisar
   quién lee `tty_read_byte` mientras corre un programa. No se repitió en el run
-  siguiente (47020454083, 3108/3108/0).
+  siguiente (47020454083, 3108/3108/0), pero sí en el 47030408068 (`2ee77e0`,
+  3107/3109: las dos comprobaciones de `[WM-SH]`; esta vez el WM cerró bien y
+  T-028 pasó).
+
+  *Lo hecho:* el anillo de la terminal tenía dos productores en CPUs distintas
+  sin cerrojo común (el temporizador del BSP y `tty_read_byte` desde la CPU del
+  lector). Con `portix-bench teclas` (un hijo fijado a la CPU 1 leyendo con
+  `poll_key`) fallaban 7 de 9 ráfagas de 2000 bytes en TCG: bytes perdidos y
+  cientos releídos de vueltas anteriores. Con `TTY_CERROJO`, 15 de 15; la
+  ráfaga queda como guarda en el trozo lenguajes. *Lo que falta saber:* el WM
+  lo lanza `run` y no sale del BSP, así que esta carrera sólo explica el fallo
+  si otro lector estaba en el AP. Para la próxima vez, el WM imprime al salir
+  `[WM-ENTRADA]` (teclas recibidas, cuántas fueron a la terminal, cuántas sin
+  destino, foco y línea a medias) y la suite pone en el motivo del fallo eso,
+  si «listo» llegó a tiempo y cuántos `[FORK]` hubo; T-028 dice qué mostró la
+  consola cuando lee `-1`.
+- [ ] **`sched_setaffinity` no mueve un proceso en marcha.** Con una máscara que
+  excluye su CPU devuelve 0 y `sched_getaffinity` la refleja, pero el proceso
+  sigue donde estaba: no pasa a `Ready`, así que la otra CPU no lo ve, y en la
+  suya el planificador lo devuelve como «actual» aunque no sea elegible.
+  Linux lo migra. Además, el proceso que lanza `run` no puede salir del BSP
+  (su vuelta a la consola vive en esa pila): habrá que decidir si ahí se
+  rechaza la máscara o se ignora con aviso. `portix-bench teclas` lo esquiva
+  fijando la afinidad del hijo desde el padre, antes de que corra.
 - [ ] **¿Un bucle de syscalls no se desaloja?** Primera versión de TEST 4931:
   el hijo hacía `clock_gettime` en un bucle de 3 s y el padre, despertado por
   una tubería en la misma CPU, no tuvo turno hasta que el hijo se bloqueó

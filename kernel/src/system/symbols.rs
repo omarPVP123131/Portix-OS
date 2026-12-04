@@ -484,7 +484,7 @@ pub fn register_for_pid(pid: u64, data: &[u8], base: u64) -> u32 {
         guard.links[0] = (pid, map_id);
     }
     REGISTERED_TOTAL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-    let _linea = serial::bloque_proceso(); // [2.2.0] una sola linea; trazas_proceso (hasta el final: sólo queda devolver)
+    let _linea = serial::process_line_block(); // [2.2.0] una sola linea; process_traces (hasta el final: sólo queda devolver)
     serial::write_str("[SYMS] PID=");
     serial::write_usize(pid as usize);
     serial::write_str(" imagen=");

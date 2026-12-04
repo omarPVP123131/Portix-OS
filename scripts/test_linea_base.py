@@ -53,6 +53,23 @@ class Analisis(unittest.TestCase):
         self.assertEqual(r["crear_borrar"], {"total": round((6 + n1) / 2, 1), "serial": round(n1 / 2, 1), "ide": 3.0})
         self.assertEqual(r["fork_wait"], {"total": round((4 + n2) / 4, 1), "serial": round(n2 / 4, 1), "apic-msi": 1.0})
 
+    def test_accesos_por_hora(self):
+        # Consola por virtio: los datos no salen en la traza; las fases se separan
+        # por la hora de llegada de cada línea BANCO.
+        def acceso(hora, nombre):
+            return (f"4242@{hora:.6f}:memory_region_ops_write cpu 0 mr 0x1 addr 0x10 value 0x1 "
+                    f"size 2 name '{nombre}'")
+        lineas = ([acceso(100.0 + i * 0.01, "ide") for i in range(6)]
+                  + [acceso(100.5, "virtio-pci")]
+                  + [acceso(101.0 + i * 0.01, "apic-msi") for i in range(8)]
+                  + ["basura", acceso(105.0, "ide")])
+        marcas = [(101.5, "fork_wait", 4), (100.7, "crear_borrar", 2)]  # desordenadas a propósito
+        r = lb.accesos_por_op(lineas, marcas)
+        self.assertEqual(r["crear_borrar"], {"total": 3.5, "ide": 3.0, "virtio-pci": 0.5})
+        self.assertEqual(r["fork_wait"], {"total": 2.0, "apic-msi": 2.0})
+        # Sin marcas sigue la reconstrucción por la UART (aquí no hay líneas BANCO).
+        self.assertEqual(lb.accesos_por_op(lineas), {})
+
     def test_meminfo(self):
         t = "MemTotal:         439128 kB\r\nMemFree:          400000 kB\r\nMemAvailable:     410000 kB\r\n"
         self.assertEqual(lb.analizar_meminfo(t), {"MemTotal": 439128, "MemFree": 400000, "MemAvailable": 410000})
@@ -98,11 +115,11 @@ class Analisis(unittest.TestCase):
         self.assertIn("| `stat` de un fichero | — | — | — |", t)
         self.assertEqual(len({l.count("|") for l in t.strip().splitlines()}), 1)
 
-    def test_tabla_con_y_sin_trazas(self):
+    def test_table_with_and_without_traces(self):
         # Una columna de relación por cada variante de Portix, contra el mejor Linux.
         res = [
             {"sistema": "portix", "titulo": "Portix", "banco": lb.analizar_banco(SALIDA)},
-            {"sistema": "portix-sin-trazas", "titulo": "Portix sin trazas",
+            {"sistema": "portix-no-traces", "titulo": "Portix sin trazas",
              "banco": lb.analizar_banco(SALIDA.replace("85.9", "8.59"))},
             {"sistema": "alpine", "titulo": "Alpine 3.25", "banco": lb.analizar_banco(SALIDA.replace("85.9", "42.95"))},
         ]
@@ -112,9 +129,9 @@ class Analisis(unittest.TestCase):
         self.assertIn("| `fork` + `_exit` + `waitpid` | 85.9 µs | 8.6 µs | 43.0 µs | ×2.0 | ×0.20 |", t)
         self.assertEqual(len({l.count("|") for l in t.strip().splitlines()}), 1)
 
-    def test_tabla_solo_portix(self):
+    def test_table_portix_only(self):
         t = lb.tabla_markdown([{"sistema": "portix", "titulo": "Portix", "banco": lb.analizar_banco(SALIDA)},
-                               {"sistema": "portix-sin-trazas", "titulo": "Portix sin trazas", "banco": {}}])
+                               {"sistema": "portix-no-traces", "titulo": "Portix sin trazas", "banco": {}}])
         self.assertIn("| Medida | Portix | Portix sin trazas |\n", t)
         self.assertEqual(len({l.count("|") for l in t.strip().splitlines()}), 1)
 

@@ -22,12 +22,12 @@ prepara una vez (sin el asistente de primer arranque y con la consola serie
 entrando como root) con `debugfs`, sin montar nada.
 
 Uso:
-  python3 scripts/linea_base.py [--sistemas portix,portix-sin-trazas,alpine,debian] [--ms 300]
+  python3 scripts/linea_base.py [--sistemas portix,portix-no-traces,alpine,debian] [--ms 300]
           [--reps 5] [--accel auto|kvm|tcg] [--img build/dist/portix.img]
 Deja build/linea_base/resultados.json y la tabla en Markdown (también en
 build/linea_base/tabla.md).
 
-`portix-sin-trazas` es la misma imagen con `/proc/sys/portix/trazas_proceso` a 0
+`portix-no-traces` es la misma imagen con `/proc/sys/portix/process_traces` a 0
 antes de px-banco: las trazas de procesos ([FORK], PROC: exit, SCHED…) siguen
 en dmesg pero no pasan por el UART, que con KVM cuesta una salida de la VM por
 byte. La diferencia entre las dos columnas es lo que cuestan esas trazas.
@@ -50,6 +50,8 @@ import threading
 import time
 import urllib.request
 from pathlib import Path
+
+import qemu_console  # [2.2.0] consola de Portix por virtio-console
 
 RAIZ = Path(__file__).resolve().parent.parent
 FUENTE = RAIZ / "userland" / "c_linux" / "px-banco.c"
@@ -158,16 +160,16 @@ def tabla_markdown(resultados):
     por = {r["sistema"]: r for r in sistemas}
     linux = [n for n in nombres if not n.startswith("portix")]
     # Una columna de relación por cada variante de Portix medida (con y sin trazas).
-    portixes = [n for n in nombres if n.startswith("portix")] if linux else []
+    portix_variants = [n for n in nombres if n.startswith("portix")] if linux else []
     cab = "| Medida | " + " | ".join(por[n].get("titulo", n) for n in nombres)
-    cab += "".join(f" | {por[n].get('titulo', n)} / mejor Linux" for n in portixes) + " |"
-    lineas = [cab, "|" + "---|" * (len(nombres) + 1 + len(portixes))]
+    cab += "".join(f" | {por[n].get('titulo', n)} / mejor Linux" for n in portix_variants) + " |"
+    lineas = [cab, "|" + "---|" * (len(nombres) + 1 + len(portix_variants))]
 
     def fila(desc, valores, unidad, mas_es_mejor):
         celdas = [_fmt(valores.get(n), unidad) for n in nombres]
         s = f"| {desc} | " + " | ".join(celdas)
-        for p in portixes:
-            q = relacion(valores.get(p), [valores.get(n) for n in linux], mas_es_mejor)
+        for variant in portix_variants:
+            q = relacion(valores.get(variant), [valores.get(n) for n in linux], mas_es_mejor)
             s += " | " + _fmt_relacion(q)
         lineas.append(s + " |")
 
@@ -294,13 +296,17 @@ def aceleracion(modo):
 class VM:
     """QEMU con la consola serie por stdio y un registro con marca de tiempo."""
 
-    def __init__(self, discos, accel, extra=()):
+    def __init__(self, discos, accel, extra=(), console=("-serial", "stdio")):
         self.buf = bytearray()
         self.lock = threading.Lock()
         cmd = ["qemu-system-x86_64", "-m", "512M", "-smp", "2", *discos,
                "-netdev", "user,id=u1", "-device", "e1000,netdev=u1",
-               "-display", "none", "-serial", "stdio", "-monitor", "none", *accel, *extra]
+               "-display", "none", *console, "-monitor", "none", *accel, *extra]
         self.t0 = time.monotonic()
+        # [2.2.0] (fin del trozo en `buf`, hora de reloj de pared al llegar): con la
+        # consola por virtio, `--accesos` separa las fases por la hora de llegada
+        # de cada línea BANCO (ver `horas_banco`).
+        self.llegadas = []
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, bufsize=0)
         threading.Thread(target=self._leer, daemon=True).start()
@@ -312,6 +318,19 @@ class VM:
                 break
             with self.lock:
                 self.buf.extend(b)
+                self.llegadas.append((len(self.buf), time.time()))
+
+    def horas_banco(self, desde=0):
+        """[(hora de llegada, medida, ops)] de cada línea BANCO desde `desde`."""
+        with self.lock:
+            buf, llegadas = bytes(self.buf), list(self.llegadas)
+        marcas = []
+        for m in re.finditer(rb"BANCO (\S+) mediana=\S+ min=\S+ max=\S+ unidad=\S+ ops=(\d+)", buf[desde:]):
+            fin = desde + m.end()
+            hora = next((h for f, h in llegadas if f >= fin), None)
+            if hora is not None and int(m.group(2)) > 0:
+                marcas.append((hora, m.group(1).decode(), int(m.group(2))))
+        return marcas
 
     def largo(self):
         with self.lock:
@@ -437,16 +456,23 @@ def serie_por_op(t):
     return out
 
 
-_TRAZA_ACCESO = re.compile(r"memory_region_ops_(read|write) cpu -?\d+ mr \S+ addr (0x[0-9a-f]+) "
-                           r"value (0x[0-9a-f]+) size \d name '([^']*)'")
+_TRAZA_ACCESO = re.compile(r"(?:\d+@(\d+\.\d+):)?memory_region_ops_(read|write) cpu -?\d+ mr \S+ "
+                           r"addr (0x[0-9a-f]+) value (0x[0-9a-f]+) size \d name '([^']*)'")
 
 
-def accesos_por_op(lineas):
+def accesos_por_op(lineas, marcas=None):
     """Accesos a dispositivos por operación de cada medida, a partir de la traza
     `memory_region_ops_read/write` de QEMU (``--accesos``). Con KVM cada acceso a
     un dispositivo emulado en QEMU es una salida de la VM, que es lo que cuesta.
-    Las fases se separan por las líneas BANCO, reconstruidas de lo que el
+
+    Las fases se separan por las líneas BANCO. Con `marcas` ([(hora, medida,
+    ops)], de `VM.horas_banco`), por la hora: la traza lleva la de cada acceso
+    (`-msg timestamp=on`) y una fase son los accesos hasta que llega su línea
+    BANCO. Es lo necesario con la consola por virtio-console, cuyos datos no
+    salen en la traza. Sin marcas, reconstruyendo las líneas de lo que el
     invitado escribe en el registro de datos de la UART (0x3f8)."""
+    if marcas:
+        return _accesos_por_hora(lineas, sorted(marcas))
     out = {}
     cuenta = collections.Counter()
     linea = bytearray()
@@ -454,7 +480,7 @@ def accesos_por_op(lineas):
         m = _TRAZA_ACCESO.match(l)
         if not m:
             continue
-        rw, addr, val, nombre = m.groups()
+        _hora, rw, addr, val, nombre = m.groups()
         cuenta[nombre] += 1
         if nombre == "serial" and rw == "write" and addr in ("0x0", "0x3f8"):
             b = int(val, 16) & 0xFF
@@ -472,9 +498,37 @@ def accesos_por_op(lineas):
     return out
 
 
-def medir_portix(img, binario, accel, ms, reps, espera, tmp, trazas=True):
-    res = ({"sistema": "portix", "titulo": "Portix"} if trazas
-           else {"sistema": "portix-sin-trazas", "titulo": "Portix sin trazas"})
+def _accesos_por_hora(lineas, marcas):
+    """`accesos_por_op` con las fases separadas por hora (ver allí)."""
+    out = {}
+    cuenta = collections.Counter()
+    fase = 0
+    for l in lineas:
+        m = _TRAZA_ACCESO.match(l)
+        if not m or m.group(1) is None:
+            continue
+        hora = float(m.group(1))
+        while fase < len(marcas) and hora > marcas[fase][0]:
+            _, medida, ops = marcas[fase]
+            out[medida] = {"total": round(sum(cuenta.values()) / ops, 1),
+                           **{k: round(v / ops, 1) for k, v in cuenta.most_common(4)}}
+            cuenta = collections.Counter()
+            fase += 1
+        if fase >= len(marcas):
+            break
+        cuenta[m.group(5)] += 1
+    while fase < len(marcas):  # fases sin accesos después del último
+        _, medida, ops = marcas[fase]
+        out[medida] = {"total": round(sum(cuenta.values()) / ops, 1),
+                       **{k: round(v / ops, 1) for k, v in cuenta.most_common(4)}}
+        cuenta = collections.Counter()
+        fase += 1
+    return out
+
+
+def medir_portix(img, binario, accel, ms, reps, espera, tmp, traces=True):
+    res = ({"sistema": "portix", "titulo": "Portix"} if traces
+           else {"sistema": "portix-no-traces", "titulo": "Portix sin trazas"})
     copia = Path(tmp) / "portix.img"
     subprocess.run(["cp", "--sparse=always", str(img), str(copia)], check=True)
     res["imagen_sha256"] = suma(img)
@@ -484,7 +538,7 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, trazas=True):
     except Exception:
         res["version"] = "Portix"
     # Servidor HTTP del anfitrión con sólo px-banco (10.0.2.2:<puerto> desde el invitado).
-    servir = Path(tmp) / ("http" if trazas else "http-sin-trazas")
+    servir = Path(tmp) / ("http" if traces else "http-no-traces")
     servir.mkdir()
     shutil.copy2(binario, servir / "px-banco")
 
@@ -494,10 +548,16 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, trazas=True):
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Silencioso, directory=str(servir)))
     puerto = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    traza = Path(tmp) / ("accesos.log" if trazas else "accesos_sin_trazas.log")
+    traza = Path(tmp) / ("accesos.log" if traces else "accesos_no_traces.log")
     if ACCESOS:
-        accel = [*accel, "-trace", "memory_region_ops_read", "-trace", "memory_region_ops_write", "-D", str(traza)]
-    vm = VM(["-drive", f"file={copia},format=raw,if=ide,index=0,media=disk"], accel)
+        accel = [*accel, "-trace", "memory_region_ops_read", "-trace", "memory_region_ops_write", "-D", str(traza),
+                 "-msg", "timestamp=on"]  # hora en cada acceso: fases por hora (accesos_por_op)
+    # [2.2.0] Portix con su consola por virtio-console, como en la suite (los
+    # Linux, por ttyS0: su getty está ahí y no escriben trazas).
+    res["consola"] = qemu_console.console_mode()
+    marcas = None
+    vm = VM(["-drive", f"file={copia},format=raw,if=ide,index=0,media=disk"], accel,
+            console=qemu_console.console_args())
     prompt = "root@portix:"
     try:
         # La consola serie de Portix dibuja el prompt al recibir entrada: tras
@@ -529,30 +589,32 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, trazas=True):
                         "guardado exitosamente", 600)
         if not ok:
             return {**res, "error": "no se pudo descargar px-banco: " + t[-300:]}
-        if not trazas:
+        if not traces:
             # Sólo dmesg para las trazas de procesos; se comprueba leyendo el nodo.
             # Se sincroniza con la línea de salida "\nTRAZAS", no con el eco de la orden
             # (como _comando_marcado del runner), y después con el prompt.
             desde = vm.largo()
-            vm.enviar("run sh -c 'echo 0 > /proc/sys/portix/trazas_proceso; echo TRAZAS; "
-                      "cat /proc/sys/portix/trazas_proceso'\r", pausa=0.01)
+            vm.enviar("run sh -c 'echo 0 > /proc/sys/portix/process_traces; echo TRAZAS; "
+                      "cat /proc/sys/portix/process_traces'\r", pausa=0.01)
             if vm.esperar("\nTRAZAS", desde, 60):
                 vm.esperar(prompt, desde + vm.texto(desde).find("\nTRAZAS") + 7, 30)
             t = vm.texto(desde)
             i = t.find("\nTRAZAS")
             # Entre la marca y el valor pueden ir trazas del núcleo ([PROCFS] OPEN …).
             if i < 0 or not re.search(r"^0\r*$", t[i + 7:], re.M) or re.search(r"^1\r*$", t[i + 7:], re.M):
-                return {**res, "error": "no se pudo poner trazas_proceso a 0: " + t[-300:]}
+                return {**res, "error": "no se pudo poner process_traces a 0: " + t[-300:]}
+        inicio_banco = vm.largo()
         ok, t = consola(f"run /root/px-banco /root {ms} {reps}", "BANCO-FIN", 3600)
+        marcas = vm.horas_banco(inicio_banco) if qemu_console.console_mode() == "virtio" else None
         res["banco"] = analizar_banco(t)
         res["info"] = analizar_info(t)
         res["trazas_serie_bytes"] = len(t.encode())
         res["serie_por_op"] = serie_por_op(t)
         if SALIDA_SERIE:
-            ruta = Path(SALIDA_SERIE)
-            if not trazas:
-                ruta = ruta.with_name(ruta.stem + "_sin_trazas" + ruta.suffix)
-            ruta.write_text(t, errors="replace")
+            serial_log = Path(SALIDA_SERIE)
+            if not traces:
+                serial_log = serial_log.with_name(serial_log.stem + "_no_traces" + serial_log.suffix)
+            serial_log.write_text(t, errors="replace")
         if not ok:
             res["error"] = "px-banco no terminó: " + (re.search(r"BANCO-ERROR.*", t) or [t[-300:]])[0]
     finally:
@@ -560,13 +622,13 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, trazas=True):
         srv.shutdown()
     if ACCESOS and traza.exists():
         with open(traza, errors="replace") as f:
-            res["accesos_por_op"] = accesos_por_op(f)
+            res["accesos_por_op"] = accesos_por_op(f, marcas)
     return res
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--sistemas", default="portix,portix-sin-trazas,alpine,debian")
+    ap.add_argument("--sistemas", default="portix,portix-no-traces,alpine,debian")
     ap.add_argument("--img", type=Path, default=RAIZ / "build" / "dist" / "portix.img")
     ap.add_argument("--ms", type=int, default=300, help="milisegundos por repetición de cada medida")
     ap.add_argument("--reps", type=int, default=5, help="repeticiones de cada medida (se da la mediana)")
@@ -586,7 +648,7 @@ def main():
     accel, nombre_accel = aceleracion(args.accel)
     args.salida.mkdir(parents=True, exist_ok=True)
     global SALIDA_SERIE, ACCESOS
-    SALIDA_SERIE = args.salida / "portix_serie.log"
+    SALIDA_SERIE = args.salida / "portix_serial.log"
     ACCESOS = args.accesos
     binario = args.salida / "px-banco"
     sha, gcc = compilar_banco(binario)
@@ -597,9 +659,9 @@ def main():
         for s in sistemas:
             log(f"=== {s} ===")
             t0 = time.monotonic()
-            if s in ("portix", "portix-sin-trazas"):
+            if s in ("portix", "portix-no-traces"):
                 r = medir_portix(args.img, binario, accel, args.ms, args.reps, args.espera, tmp,
-                                 trazas=(s == "portix"))
+                                 traces=(s == "portix"))
             elif s == "alpine":
                 disco_banco(binario, disco)
                 r = medir_alpine(descargar(ALPINE, "sha256"), disco, accel, args.ms, args.reps, args.espera)

@@ -111,9 +111,11 @@ pub enum ProcFileType {
     SyscallTrace,
     /// [T-023] /proc/sys/portix/traza: trazas serie voluminosas.
     SerialTrace,
-    /// [2.2.0] /proc/sys/portix/trazas_proceso: 1 = las trazas del ciclo de vida
+    /// [2.2.0] /proc/sys/portix/process_traces: 1 = las trazas del ciclo de vida
     /// de los procesos salen por la serie (por defecto); 0 = sólo a dmesg.
-    TrazasProceso,
+    ProcessTraces,
+    /// [2.2.0] /proc/virtio_console: estado y contadores de la consola virtio.
+    VirtioConsole,
     /// [T-023] 0 = /proc/sys; 1 = /proc/sys/portix; 2 = /proc/net.
     SysDirectory(u8),
     /// [2.2.0] /proc/net/tcp y /proc/net/dev con el formato de Linux.

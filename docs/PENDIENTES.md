@@ -423,18 +423,22 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     vuelcan al acabar cada operación): sus 4,9 ms. Detalle en `LINEA_BASE.md`.
   - [x] **Trazas de procesos conmutables (TEST 4939).** El usuario decidió que se
     puedan apagar en tiempo de ejecución, encendidas por defecto:
-    `/proc/sys/portix/trazas_proceso` a 0 las deja sólo en `dmesg`. Con TCG,
+    `/proc/sys/portix/process_traces` a 0 las deja sólo en `dmesg`. Con TCG,
     0 bytes de serie por `fork` (antes 247) y por hilo (antes 374), `fork` de
     1,1 ms a 727 µs y un hilo de 711 a 205 µs. Con KVM (run 47253454655):
     `fork` de 4,6 ms a 138 µs, `fork`+`execve` de 6,7 ms a 928 µs y un hilo de
     6,7 ms a 165 µs. Eran las trazas. COM1 a 115200. Certificado 3118/3118/0.
-  - [ ] Con las trazas encendidas (lo que se distribuye) `fork` sigue en
-    4,6 ms con KVM: un controlador virtio-console para la consola, con
-    vuelta al UART si no hay dispositivo: una notificación por línea o por
-    lote en vez de una salida de la VM por byte, con las trazas encendidas.
-    Necesita argumentos nuevos de QEMU en el runner, la CI y la línea base.
+  - [x] **Consola por virtio-console (TEST 4940).** Con las trazas encendidas
+    `fork` seguía en 4,6 ms con KVM. `drivers/virtio_console.rs` saca la
+    consola por virtio (una notificación por línea) con vuelta al UART si no
+    hay dispositivo; el runner, la línea base y `perfil_kvm.py` usan el UART y
+    una `virtconsole` en el mismo chardev `mux` (`scripts/qemu_console.py`).
+    Búferes de recepción de un byte por un desbordamiento del mux de QEMU, y
+    el UART se lee una vez por tick si está vacío. Con TCG, accesos a
+    dispositivos por `fork` de 287 a 0,3 y por hilo de 402 a 0,1.
+  - [ ] Cifras de KVM con virtio-console (CI, job «linea base kvm»).
   - [ ] Las líneas raras `[T-005] … SIGKILL pendiente` y `PROC: exit unknown
-    PID` siguen saliendo por la serie aunque `trazas_proceso` esté a 0.
+    PID` siguen saliendo por la serie aunque `process_traces` esté a 0.
   - [ ] Volcado diferido de ext2 (como Linux): los bloques sucios se quedan en
     la caché y se escriben cada pocos segundos, en `fsync`/`sync`/`syncfs`, al
     desmontar y al apagar. Hoy cada operación los vuelca al terminar.

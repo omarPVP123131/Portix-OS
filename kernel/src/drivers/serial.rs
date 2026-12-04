@@ -21,31 +21,31 @@ pub fn set_trace(enabled: bool) {
     TRACE_ENABLED.store(enabled, Ordering::Relaxed);
 }
 
-// [2.2.0] /proc/sys/portix/trazas_proceso: las trazas del ciclo de vida de
+// [2.2.0] /proc/sys/portix/process_traces: las trazas del ciclo de vida de
 // los procesos (`[FORK]`, `PROC: exit`, `[R3] SYS_EXIT`, `SCHED[`, `[SYMS]`,
 // `[T-005]`). Encendidas (1) por defecto: la suite las lee por la serie. Con 0
 // no se pierden: siguen en el registro del núcleo (dmesg), sólo no salen por
 // el UART. Con KVM cada byte por el UART es una salida de la VM (~20 µs en la
 // CI): un `fork` escribe ~280 bytes, un hilo ~400.
-static TRAZAS_PROCESO: AtomicBool = AtomicBool::new(true);
+static PROCESS_TRACES: AtomicBool = AtomicBool::new(true);
 /// CPUs (bit = índice) que están escribiendo una traza de proceso con el
 /// interruptor apagado: sus bytes sólo van al registro del núcleo.
-static SOLO_KMSG: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static KMSG_ONLY_CPUS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// Bytes de trazas de proceso que se quedaron sólo en el registro del núcleo.
-static BYTES_SOLO_KMSG: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static KMSG_ONLY_BYTES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 #[inline(always)]
-pub fn trazas_proceso() -> bool {
-    TRAZAS_PROCESO.load(Ordering::Relaxed)
+pub fn process_traces_enabled() -> bool {
+    PROCESS_TRACES.load(Ordering::Relaxed)
 }
 
-pub fn set_trazas_proceso(on: bool) {
-    TRAZAS_PROCESO.store(on, Ordering::Relaxed);
+pub fn set_process_traces(on: bool) {
+    PROCESS_TRACES.store(on, Ordering::Relaxed);
 }
 
 /// Bytes de trazas de proceso que no salieron por el UART (sí están en dmesg).
-pub fn bytes_solo_kmsg() -> u64 {
-    BYTES_SOLO_KMSG.load(Ordering::Relaxed)
+pub fn kmsg_only_bytes() -> u64 {
+    KMSG_ONLY_BYTES.load(Ordering::Relaxed)
 }
 
 // ── I/O primitivos ────────────────────────────────────────────────────────────
@@ -141,15 +141,53 @@ fn tx_ready() -> bool {
 }
 
 #[inline(always)]
-pub fn rx_ready() -> bool {
+fn uart_rx_ready() -> bool {
     unsafe { inb(COM1 + 5) & 0x01 != 0 }
 }
 
+/// [2.2.0] Tick en que el UART dijo por última vez «sin datos» con el
+/// virtio-console activo; `u64::MAX` = nunca.
+static UART_RX_EMPTY_TICK: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(u64::MAX);
+
+/// [2.2.0] ¿Hay un byte en el UART? Sin virtio-console, se pregunta siempre.
+/// Con él, la entrada llega por virtio y cada lectura del LSR es una salida de
+/// la VM (~20 µs con KVM en la CI): los bucles de lectura y el núcleo ocioso la
+/// pagaban en cada vuelta, también en `fork`, los hilos y las tuberías. Ahora,
+/// cuando el UART dice «vacío», no se le vuelve a preguntar hasta el siguiente
+/// tick; mientras tenga datos, se sigue leyendo sin límite. Así se sigue
+/// atendiendo la entrada por el UART (otra consola de QEMU, hierro) con un coste
+/// acotado a una lectura por tick.
+fn uart_rx_ready_polled() -> bool {
+    if !crate::drivers::virtio_console::is_active() {
+        return uart_rx_ready();
+    }
+    let now = crate::time::pit::ticks();
+    if UART_RX_EMPTY_TICK.load(Ordering::Relaxed) == now {
+        return false;
+    }
+    let ready = uart_rx_ready();
+    if !ready {
+        UART_RX_EMPTY_TICK.store(now, Ordering::Relaxed);
+    }
+    ready
+}
+
+/// [2.2.0] Entrada de la consola: la cola de recepción del virtio-console (si
+/// lo hay) y el UART. Con la consola de QEMU en un chardev `mux`, la entrada
+/// llega por la virtconsole; en hierro y sin virtio, por el UART.
+#[inline(always)]
+pub fn rx_ready() -> bool {
+    crate::drivers::virtio_console::rx_ready() || (SERIAL_OK.load(Ordering::Relaxed) && uart_rx_ready_polled())
+}
+
 pub fn read_byte() -> Option<u8> {
+    if let Some(b) = crate::drivers::virtio_console::read_byte() {
+        return Some(b);
+    }
     if !SERIAL_OK.load(Ordering::Relaxed) {
         return None;
     }
-    if rx_ready() {
+    if uart_rx_ready_polled() {
         Some(unsafe { inb(COM1) })
     } else {
         None
@@ -217,12 +255,18 @@ static TX_HUECOS_FIFO: core::sync::atomic::AtomicU32 = core::sync::atomic::Atomi
 
 pub fn write_byte(b: u8) {
     kmsg_guardar(b);
-    if !SERIAL_OK.load(Ordering::Relaxed) {
+    let kmsg_only_mask = KMSG_ONLY_CPUS.load(Ordering::Relaxed);
+    if kmsg_only_mask != 0 && kmsg_only_mask & (1u64 << (crate::arch::percpu::indice_actual() & 63)) != 0 {
+        KMSG_ONLY_BYTES.fetch_add(1, Ordering::Relaxed);
         return;
     }
-    let solo = SOLO_KMSG.load(Ordering::Relaxed);
-    if solo != 0 && solo & (1u64 << (crate::arch::percpu::indice_actual() & 63)) != 0 {
-        BYTES_SOLO_KMSG.fetch_add(1, Ordering::Relaxed);
+    // [2.2.0] Con un virtio-console, la consola sale por él: una notificación
+    // por línea en vez de una salida de la VM por byte. Si no lo acepta
+    // (no hay dispositivo, reentrada, pánico), sigue por el UART.
+    if crate::drivers::virtio_console::write_byte(b) {
+        return;
+    }
+    if !SERIAL_OK.load(Ordering::Relaxed) {
         return;
     }
     let credito = TX_CREDITO.load(Ordering::Relaxed);
@@ -304,7 +348,7 @@ impl Drop for GuardSerie {
 /// turno: la espera se hace con IF como estuviera). El cerrojo es reentrante en
 /// la misma CPU, así que sin esto el `SCHED[...]` del temporizador se colaba en
 /// mitad de la línea igual que antes lo hacía la otra CPU.
-pub struct Bloque { turno: Option<GuardSerie>, if_previo: bool, solo_kmsg: bool }
+pub struct Bloque { turno: Option<GuardSerie>, if_previo: bool, kmsg_only: bool }
 #[must_use = "el turno se suelta al salir del bloque; guárdalo en una variable"]
 pub fn bloque() -> Bloque {
     let turno = tomar();
@@ -312,26 +356,26 @@ pub fn bloque() -> Bloque {
     unsafe {
         core::arch::asm!("pushfq", "pop {}", "cli", out(reg) flags, options(preserves_flags));
     }
-    Bloque { turno, if_previo: flags & 0x200 != 0, solo_kmsg: false }
+    Bloque { turno, if_previo: flags & 0x200 != 0, kmsg_only: false }
 }
 
 /// [2.2.0] `bloque()` para una traza del ciclo de vida de los procesos: si
-/// `/proc/sys/portix/trazas_proceso` está a 0, la línea va sólo al registro
+/// `/proc/sys/portix/process_traces` está a 0, la línea va sólo al registro
 /// del núcleo (dmesg) y no al UART. Con las interrupciones cortadas la tarea no
 /// cambia de CPU ni otra traza de esta CPU se cuela en el modo «sólo dmesg».
 #[must_use = "el turno se suelta al salir del bloque; guárdalo en una variable"]
-pub fn bloque_proceso() -> Bloque {
+pub fn process_line_block() -> Bloque {
     let mut b = bloque();
-    if !trazas_proceso() {
-        SOLO_KMSG.fetch_or(1u64 << (crate::arch::percpu::indice_actual() & 63), Ordering::Relaxed);
-        b.solo_kmsg = true;
+    if !process_traces_enabled() {
+        KMSG_ONLY_CPUS.fetch_or(1u64 << (crate::arch::percpu::indice_actual() & 63), Ordering::Relaxed);
+        b.kmsg_only = true;
     }
     b
 }
 impl Drop for Bloque {
     fn drop(&mut self) {
-        if self.solo_kmsg {
-            SOLO_KMSG.fetch_and(!(1u64 << (crate::arch::percpu::indice_actual() & 63)), Ordering::Relaxed);
+        if self.kmsg_only {
+            KMSG_ONLY_CPUS.fetch_and(!(1u64 << (crate::arch::percpu::indice_actual() & 63)), Ordering::Relaxed);
         }
         drop(self.turno.take());
         if self.if_previo { unsafe { core::arch::asm!("sti", options(nomem, nostack)); } }

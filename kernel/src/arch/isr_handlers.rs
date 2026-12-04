@@ -419,6 +419,8 @@ fn draw_corner_rip(c: &mut Console, rip: u64, valid: u8) {
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
     use crate::drivers::serial;
+    // [2.2.0] El pánico sale por el UART, sin colas ni cerrojos de por medio.
+    crate::drivers::virtio_console::release_for_panic();
     serial::write_str("\n\n=== KERNEL PANIC ===\n");
     if let Some(loc) = info.location() {
         serial::write_str("  at ");

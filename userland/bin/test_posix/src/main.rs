@@ -392,78 +392,146 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // [2.2.0] TEST 4939: /proc/sys/portix/trazas_proceso. Las trazas del ciclo de vida de los
+    // [2.2.0] TEST 4939: /proc/sys/portix/process_traces. Las trazas del ciclo de vida de los
     // procesos ([FORK], PROC: exit, [R3] SYS_EXIT, SCHED[, [SYMS], [T-005]) salen por la serie por
     // defecto (1). Con 0 no se pierden: quedan en el registro del nucleo (syslog/dmesg) y solo
-    // dejan de pasar por el UART, que con KVM cuesta una salida de la VM por byte. Como sysctl en
+    // dejan de salir por la consola (UART o virtio-console). Como sysctl en
     // Linux, solo root puede escribirlo (EACCES) y un valor que no es 0/1 da EINVAL. El runner
     // comprueba ademas que entre [T4939-INICIO] y el PASS la serie no lleva el [FORK] del hijo.
     // Va antes de la TEST 25: necesita root (escritura y syslog READ_ALL).
     {
         use portix_rt::syscall as sc;
-        fn tiene(h: &[u8], a: &[u8]) -> bool { h.windows(a.len()).any(|w| w == a) }
-        fn leer_nodo() -> (i64, [u8; 8]) {
+        fn contains(h: &[u8], a: &[u8]) -> bool { h.windows(a.len()).any(|w| w == a) }
+        fn read_node() -> (i64, [u8; 8]) {
             let mut b = [0u8; 8];
-            let fd = sc::sys_open(b"/proc/sys/portix/trazas_proceso\0".as_ptr(), 0);
+            let fd = sc::sys_open(b"/proc/sys/portix/process_traces\0".as_ptr(), 0);
             if fd < 0 { return (fd, b); }
             let n = sc::sys_read(fd as i32, b.as_mut_ptr(), b.len());
             let _ = sc::sys_close(fd as i32);
             (n, b)
         }
-        fn escribir_nodo(v: &[u8]) -> i64 {
-            let fd = sc::sys_open(b"/proc/sys/portix/trazas_proceso\0".as_ptr(), 1); // O_WRONLY
+        fn write_node(v: &[u8]) -> i64 {
+            let fd = sc::sys_open(b"/proc/sys/portix/process_traces\0".as_ptr(), 1); // O_WRONLY
             if fd < 0 { return fd; }
             let r = sc::sys_write(fd as i32, v.as_ptr(), v.len());
             let _ = sc::sys_close(fd as i32);
             r
         }
-        fn num(v: u64) -> alloc::string::String { alloc::format!("{}", v) }
+        fn fmt_u64(v: u64) -> alloc::string::String { alloc::format!("{}", v) }
         let euid = portix_rt::geteuid();
-        let (n0, b0) = leer_nodo();
-        let defecto_ok = n0 == 2 && &b0[..2] == b"1\n";
-        let marca = b"[T4939-INICIO]\n";
-        let _ = sc::sys_write(1, marca.as_ptr(), marca.len());
-        let w0 = escribir_nodo(b"0\n");
-        let (n1, b1) = leer_nodo();
-        let apagado_ok = w0 == 2 && n1 == 2 && &b1[..2] == b"0\n";
-        let yo = sc::sys_getpid();
+        let (n0, b0) = read_node();
+        let default_ok = n0 == 2 && &b0[..2] == b"1\n";
+        let marker = b"[T4939-INICIO]\n";
+        let _ = sc::sys_write(1, marker.as_ptr(), marker.len());
+        let w0 = write_node(b"0\n");
+        let (n1, b1) = read_node();
+        let disabled_ok = w0 == 2 && n1 == 2 && &b1[..2] == b"0\n";
+        let self_pid = sc::sys_getpid();
         let h = sc::sys_fork();
         if h == 0 { sc::sys_exit(0); }
         let mut st = 0i32;
         let w = if h > 0 { sc::sys_waitpid(h as i32, &mut st, 0) } else { -1 };
         // Se restaura enseguida: el resto de la suite lee estas trazas por la serie.
-        let w1 = escribir_nodo(b"1");
-        let (n2, b2) = leer_nodo();
-        let restaurado_ok = w1 == 1 && n2 == 2 && &b2[..2] == b"1\n";
+        let w1 = write_node(b"1");
+        let (n2, b2) = read_node();
+        let restored_ok = w1 == 1 && n2 == 2 && &b2[..2] == b"1\n";
         // El registro del nucleo si tiene las dos lineas del hijo.
-        const TAM: usize = 163840;
-        let mut buf = alloc::vec![0u8; TAM];
-        let n = sc::sys_syslog(3, buf.as_mut_ptr() as usize, TAM as i32);
+        const SYSLOG_BUF_LEN: usize = 163840;
+        let mut buf = alloc::vec![0u8; SYSLOG_BUF_LEN];
+        let n = sc::sys_syslog(3, buf.as_mut_ptr() as usize, SYSLOG_BUF_LEN as i32);
         let t = if n > 0 { &buf[..n as usize] } else { &buf[..0] };
-        let fork_l = alloc::format!("[FORK] parent PID={} created child PID={}\n", num(yo), num(h as u64));
-        let exit_l = alloc::format!("PROC: exit PID={} name=", num(h as u64));
-        let en_dmesg = h > 0 && w == h && tiene(t, fork_l.as_bytes()) && tiene(t, exit_l.as_bytes());
+        let fork_line = alloc::format!("[FORK] parent PID={} created child PID={}\n", fmt_u64(self_pid), fmt_u64(h as u64));
+        let exit_line = alloc::format!("PROC: exit PID={} name=", fmt_u64(h as u64));
+        let in_dmesg = h > 0 && w == h && contains(t, fork_line.as_bytes()) && contains(t, exit_line.as_bytes());
         // Valores invalidos y escritura sin privilegio.
-        let e_inval = escribir_nodo(b"2");
-        let e_texto = escribir_nodo(b"quiza");
+        let err_inval = write_node(b"2");
+        let err_text = write_node(b"quiza");
         let h2 = sc::sys_fork();
         if h2 == 0 {
             let _ = portix_rt::setuid(1001);
-            let r = sc::sys_open(b"/proc/sys/portix/trazas_proceso\0".as_ptr(), 1);
-            let l = sc::sys_open(b"/proc/sys/portix/trazas_proceso\0".as_ptr(), 0);
+            let r = sc::sys_open(b"/proc/sys/portix/process_traces\0".as_ptr(), 1);
+            let l = sc::sys_open(b"/proc/sys/portix/process_traces\0".as_ptr(), 0);
             if l >= 0 { let _ = sc::sys_close(l as i32); }
             sc::sys_exit(if r == -13 && l >= 0 { 0 } else { 1 });
         }
         let mut st2 = -1i32;
         if h2 > 0 { let _ = sc::sys_waitpid(h2 as i32, &mut st2, 0); }
-        let (n3, b3) = leer_nodo();
-        let sin_cambios = n3 == 2 && &b3[..2] == b"1\n";
-        let errores_ok = e_inval == -22 && e_texto == -22 && h2 > 0 && st2 == 0 && sin_cambios;
-        if euid == 0 && defecto_ok && apagado_ok && restaurado_ok && en_dmesg && errores_ok {
-            println!("[TEST 4939] trazas_proceso: por defecto 1; con 0 el fork y el exit del hijo quedan en dmesg sin salir por la serie, 1 las devuelve, EINVAL y EACCES sin root (hijo={})", h);
+        let (n3, b3) = read_node();
+        let unchanged = n3 == 2 && &b3[..2] == b"1\n";
+        let errors_ok = err_inval == -22 && err_text == -22 && h2 > 0 && st2 == 0 && unchanged;
+        if euid == 0 && default_ok && disabled_ok && restored_ok && in_dmesg && errors_ok {
+            println!("[TEST 4939] process_traces: por defecto 1; con 0 el fork y el exit del hijo quedan en dmesg sin salir por la serie, 1 las devuelve, EINVAL y EACCES sin root (hijo={})", h);
         } else {
-            println!("[TEST 4939] trazas_proceso fallido: euid={} defecto={} (n={} {:?}) apagado={} (w={} n={}) restaurado={} (w={} n={}) dmesg={} (h={} w={} n={}) inval={} texto={} hijo2={} st2={} sin_cambios={}",
-                euid, defecto_ok, n0, &b0[..2], apagado_ok, w0, n1, restaurado_ok, w1, n2, en_dmesg, h, w, n, e_inval, e_texto, h2, st2, sin_cambios);
+            println!("[TEST 4939] process_traces fallido: euid={} defecto={} (n={} {:?}) apagado={} (w={} n={}) restaurado={} (w={} n={}) dmesg={} (h={} w={} n={}) inval={} texto={} hijo2={} st2={} unchanged={}",
+                euid, default_ok, n0, &b0[..2], disabled_ok, w0, n1, restored_ok, w1, n2, in_dmesg, h, w, n, err_inval, err_text, h2, st2, unchanged);
+        }
+    }
+
+    // [2.2.0] TEST 4940: /proc/virtio_console. En QEMU/KVM con `-device virtconsole` la consola
+    // del nucleo sale por virtio-console: una notificacion al dispositivo por linea (o por
+    // trozo de 512 bytes), no una salida de la VM por cada byte del UART. El nodo lo escribe el
+    // propio driver. Se exige: dispositivo presente y activo, sin atascos; una escritura de 400
+    // bytes en 4 lineas por stdout sube tx_bytes en 400 o mas con pocas notificaciones (al
+    // menos 16 bytes de media); y la entrada por la cola de recepcion (la orden que lanzo esta
+    // suite se tecleo por ahi: rx_bytes > 0). Sin dispositivo (PORTIX_CONSOLE=uart) falla: ese
+    // modo no certifica.
+    {
+        use portix_rt::syscall as sc;
+        fn read_report(buf: &mut [u8]) -> usize {
+            let fd = sc::sys_open(b"/proc/virtio_console\0".as_ptr(), 0);
+            if fd < 0 { return 0; }
+            let mut total = 0usize;
+            while total < buf.len() {
+                let n = sc::sys_read(fd as i32, buf[total..].as_mut_ptr(), buf.len() - total);
+                if n <= 0 { break; }
+                total += n as usize;
+            }
+            let _ = sc::sys_close(fd as i32);
+            total
+        }
+        // Valor de la linea `key valor`; None si falta o no es un numero.
+        fn field(report: &[u8], key: &str) -> Option<u64> {
+            let text = core::str::from_utf8(report).ok()?;
+            for line in text.lines() {
+                let mut parts = line.split(' ');
+                if parts.next() == Some(key) {
+                    return parts.next()?.trim().parse::<u64>().ok();
+                }
+            }
+            None
+        }
+        const KEYS: [&str; 9] = ["active", "present", "tx_queue_size", "rx_queue_size", "tx_notifications",
+                                 "tx_bytes", "rx_bytes", "uart_fallback_bytes", "stalled"];
+        let mut before_buf = [0u8; 1024];
+        let n_before = read_report(&mut before_buf);
+        let before = &before_buf[..n_before];
+        let complete = n_before > 0 && KEYS.iter().all(|k| field(before, k).is_some());
+        let get = |r: &[u8], k: &str| field(r, k).unwrap_or(u64::MAX);
+        let device_ok = complete && get(before, "present") == 1 && get(before, "active") == 1
+            && get(before, "stalled") == 0 && get(before, "tx_queue_size") > 0 && get(before, "rx_queue_size") > 0;
+        // 4 lineas de 100 bytes (99 + LF) en una sola escritura.
+        let mut payload = [b'v'; 400];
+        for i in 0..4 { payload[i * 100 + 99] = b'\n'; }
+        payload[..10].copy_from_slice(b"[T4940-TX]");
+        let written = sc::sys_write(1, payload.as_ptr(), payload.len());
+        let mut after_buf = [0u8; 1024];
+        let n_after = read_report(&mut after_buf);
+        let after = &after_buf[..n_after];
+        let complete_after = n_after > 0 && KEYS.iter().all(|k| field(after, k).is_some());
+        let delta_bytes = if complete && complete_after { get(after, "tx_bytes").wrapping_sub(get(before, "tx_bytes")) } else { 0 };
+        let delta_notifications = if complete && complete_after {
+            get(after, "tx_notifications").wrapping_sub(get(before, "tx_notifications"))
+        } else { 0 };
+        let batching_ok = written == 400 && delta_bytes >= 400 && delta_notifications >= 1
+            && delta_bytes / delta_notifications >= 16;
+        let rx_ok = complete_after && get(after, "rx_bytes") > 0 && get(after, "rx_bytes") != u64::MAX;
+        if device_ok && batching_ok && rx_ok {
+            println!("[TEST 4940] virtio-console: la consola del nucleo sale por virtio agrupada por linea ({} bytes en {} notificaciones) y la entrada llega por la cola de recepcion (rx={})",
+                delta_bytes, delta_notifications, get(after, "rx_bytes"));
+        } else {
+            println!("[TEST 4940] virtio-console fallido: nodo={} completo={} dispositivo={} escritos={} bytes={} notificaciones={} rx={} informe={:?}",
+                n_before, complete, device_ok, written, delta_bytes, delta_notifications, rx_ok,
+                core::str::from_utf8(before).unwrap_or("?"));
         }
     }
 

@@ -27,6 +27,8 @@ import socket
 import threading
 import argparse
 
+import qemu_console  # [2.2.0] consola por virtio-console (o UART con PORTIX_CONSOLE=uart)
+
 # Versión de referencia: la del núcleo. Las comprobaciones que esperan la
 # versión impresa por un programa la toman de aquí (scripts/subir_version.py).
 def _version_portix():
@@ -751,7 +753,8 @@ class PortixHeadlessRunner:
             "-qmp", f"unix:{self.qmp_path},server,nowait",
             *(["-object", f"filter-dump,id=volcado,netdev=u1,file={os.environ['PORTIX_PCAP']}"] if os.environ.get("PORTIX_PCAP") else []),
             "-display", "none",
-            "-serial", "stdio",
+            # [2.2.0] UART y virtio-console en el mismo stdio (scripts/qemu_console.py).
+            *qemu_console.console_args(),
             *_aceleracion(),
             *qemu_args,
         ]
@@ -8463,7 +8466,8 @@ class PortixHeadlessRunner:
         ("[TEST 4936] sched_setaffinity mueve a la tarea que corre", "TEST 4936: sched_setaffinity migra la tarea en ejecucion"),
         ("[TEST 4937] el write despierta al read bloqueado en la tuberia", "TEST 4937: el write despierta al lector de la tuberia"),
         ("[TEST 4938] CLOCK_MONOTONIC con resolucion de nanosegundos", "TEST 4938: reloj monotono en nanosegundos"),
-        ("[TEST 4939] trazas_proceso: por defecto 1; con 0 el fork y el exit del hijo quedan en dmesg sin salir por la serie", "TEST 4939: trazas de procesos conmutables (serie o solo dmesg)"),
+        ("[TEST 4939] process_traces: por defecto 1; con 0 el fork y el exit del hijo quedan en dmesg sin salir por la serie", "TEST 4939: trazas de procesos conmutables (serie o solo dmesg)"),
+        ("[TEST 4940] virtio-console: la consola del nucleo sale por virtio agrupada por linea", "TEST 4940: consola por virtio-console agrupada por linea"),
         ("TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)", "TEST 4909: W^X real por pagina (NX en datos/pila, PROT_EXEC via mprotect)"),
         ("TEST 4900] SIGPIPE verificado", "TEST 4900: SIGPIPE + EPIPE en tuberia sin lectores"),
         ("TEST 4901] SIGPIPE accion por defecto verificada: hijo terminado por senal WTERMSIG=13", "TEST 4901: SIGPIPE por defecto termina el proceso (WIFSIGNALED/WTERMSIG POSIX)"),
@@ -8504,13 +8508,13 @@ class PortixHeadlessRunner:
             if pattern in posix_log and label.startswith("TEST 4939:"):
                 # [2.2.0] Ademas del PASS de dentro: entre la marca y el PASS la serie no
                 # puede llevar el fork ni el exit del hijo (sólo van a dmesg con 0).
-                _h = _re.search(r'\[TEST 4939\] trazas_proceso: .*\(hijo=(\d+)\)', posix_log)
+                _h = _re.search(r'\[TEST 4939\] process_traces: .*\(hijo=(\d+)\)', posix_log)
                 _i = posix_log.find("[T4939-INICIO]")
-                _f = posix_log.find("[TEST 4939] trazas_proceso:")
+                _f = posix_log.find("[TEST 4939] process_traces:")
                 _v = posix_log[_i:_f] if (_h and 0 <= _i < _f) else None
                 if _v is None or f"created child PID={_h.group(1)}\n" in _v.replace("\r", "") \
                         or f"PROC: exit PID={_h.group(1)} " in _v:
-                    print(f"    --> la serie lleva las trazas del hijo con trazas_proceso=0 (o falta la marca)")
+                    print(f"    --> la serie lleva las trazas del hijo con process_traces=0 (o falta la marca)")
                     pattern = "\0no-esta"
             if pattern in posix_log:
                 print(f"  {GREEN}✓{RESET} {label:42} [PASS]")

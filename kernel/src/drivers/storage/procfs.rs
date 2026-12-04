@@ -46,8 +46,8 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "sys/portix/traza" {
         return Some((ProcFileType::SerialTrace, false));
     }
-    if rel == "sys/portix/trazas_proceso" {
-        return Some((ProcFileType::TrazasProceso, false));
+    if rel == "sys/portix/process_traces" {
+        return Some((ProcFileType::ProcessTraces, false));
     }
     if rel == "version" {
         return Some((ProcFileType::Version, false));
@@ -66,6 +66,9 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     }
     if rel == "smp_estres" {
         return Some((ProcFileType::SmpEstres, false));
+    }
+    if rel == "virtio_console" {
+        return Some((ProcFileType::VirtioConsole, false));
     }
     if rel == "loadavg" {
         return Some((ProcFileType::Loadavg, false));
@@ -162,7 +165,7 @@ pub fn node_name(ft: ProcFileType) -> &'static str {
     match ft {
         ProcFileType::SyscallTrace => "syscalls",
         ProcFileType::SerialTrace => "traza",
-        ProcFileType::TrazasProceso => "trazas_proceso",
+        ProcFileType::ProcessTraces => "process_traces",
         ProcFileType::CpuProfiler => "profiler",
         ProcFileType::Frames => "frames",
         ProcFileType::DebugChannel => "dbg",
@@ -513,8 +516,9 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         ProcFileType::SerialTrace => {
             if crate::drivers::serial::trace_enabled() { Vec::from(&b"1\n"[..]) } else { Vec::from(&b"0\n"[..]) }
         }
-        ProcFileType::TrazasProceso => {
-            if crate::drivers::serial::trazas_proceso() { Vec::from(&b"1\n"[..]) } else { Vec::from(&b"0\n"[..]) }
+        ProcFileType::VirtioConsole => crate::drivers::virtio_console::proc_report().into_bytes(),
+        ProcFileType::ProcessTraces => {
+            if crate::drivers::serial::process_traces_enabled() { Vec::from(&b"1\n"[..]) } else { Vec::from(&b"0\n"[..]) }
         }
         ProcFileType::CpuProfiler => {
             crate::system::devsuite::get_profiler_report().into_bytes()
@@ -615,6 +619,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("smp"), false));
         entries.push((String::from("smp_estres"), false));
         entries.push((String::from("loadavg"), false));
+        entries.push((String::from("virtio_console"), false));
         entries.push((String::from("mounts"), false));
         entries.push((String::from("modules"), false));
         entries.push((String::from("stat"), false));
@@ -646,7 +651,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("."), true));
         entries.push((String::from(".."), true));
         entries.push((String::from("traza"), false));
-        entries.push((String::from("trazas_proceso"), false));
+        entries.push((String::from("process_traces"), false));
     } else if p == "/proc/self" || p.starts_with("/proc/") {
         let rel = &p[6..];
         let valid = if rel == "self" {
@@ -684,7 +689,7 @@ pub fn stat_proc(path: &str) -> Result<Stat, i32> {
         st.st_size = 0;
     } else {
         let content = generate_content(ft);
-        st.st_mode = if matches!(ft, ProcFileType::SerialTrace | ProcFileType::TrazasProceso) { 0o100644 } else { 0o100444 };
+        st.st_mode = if matches!(ft, ProcFileType::SerialTrace | ProcFileType::ProcessTraces) { 0o100644 } else { 0o100444 };
         st.st_nlink = 1;
         st.st_size = content.len() as i64;
     }

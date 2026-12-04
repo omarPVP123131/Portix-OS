@@ -8,7 +8,7 @@ señale, y cada cambio trae la cifra de antes y la de después.
 
 `python3 scripts/linea_base.py` arranca los tres sistemas uno tras otro en la
 **misma máquina virtual** (Portix dos veces: con las trazas de procesos por la
-serie, como se distribuye, y con `trazas_proceso` a 0):
+serie, como se distribuye, y con `process_traces` a 0):
 
 - QEMU `pc` con 512 MiB y 2 vCPU, disco IDE, e1000 con red de usuario y consola
   serie;
@@ -248,10 +248,10 @@ con TCG el acceso es una llamada a función. Eso explica las filas de KVM:
 
 ### Con y sin trazas de procesos (TCG, medido)
 
-`/proc/sys/portix/trazas_proceso` (1 por defecto) a 0 deja las trazas de
+`/proc/sys/portix/process_traces` (1 por defecto) a 0 deja las trazas de
 procesos (`[FORK]`, `PROC: exit`, `[R3] SYS_EXIT`, `SCHED[…]`, `[T-005]`,
 `[SYMS]`) sólo en `dmesg`. `linea_base.py` mide las dos variantes con la
-misma imagen (`portix` y `portix-sin-trazas`). Con TCG, en una misma
+misma imagen (`portix` y `portix-no-traces`). Con TCG, en una misma
 ejecución:
 
 | Medida | Portix | Portix sin trazas | Bytes de serie por operación |
@@ -282,14 +282,50 @@ Las trazas eran prácticamente todo el coste de `fork` y de los hilos con
 KVM. Lo que queda (crear/borrar, `fsync`, la tubería) es el disco IDE y el
 LAPIC, como se explica arriba.
 
+### Consola por virtio-console (TCG, medido)
+
+Desde la TEST 4940 la consola del núcleo sale por un virtio-console cuando
+QEMU lo ofrece (`scripts/qemu_console.py`): las trazas son las mismas, pero
+van en una notificación por línea en vez de una salida de la VM por byte. Con
+virtio activo, el UART sólo se lee una vez por tick si está vacío (antes, en
+cada vuelta de los bucles de lectura). `linea_base.py --accesos` separa ahora
+las fases por la hora de llegada de cada línea `BANCO`. Las notificaciones
+virtio no salen en la traza: QEMU las atiende por ioeventfd y, con KVM, no
+llegan al proceso de QEMU.
+
+Accesos a dispositivos por operación con las trazas encendidas, con TCG:
+
+| Medida | UART (run 47241759999) | virtio-console | De qué queda |
+|---|---|---|---|
+| `fork` + `_exit` + `waitpid` | 287 | 0,3 | LAPIC, PIC |
+| `pthread_create` + `join` | 402 | 0,1 | — |
+| `fork` + `execve` + `waitpid` | 474 | 7,4 | LAPIC, PIC, UART, IDE |
+| tubería: ida y vuelta | 2 (UART) | 0 de UART | LAPIC |
+| crear y borrar un fichero | 255 | 250 | disco IDE |
+
+Tiempos con TCG, mismas trazas (247 bytes por `fork`), antes (`lb9`) y después:
+
+| Medida | Portix, UART | Portix, virtio | Sin trazas, virtio |
+|---|---|---|---|
+| `fork` + `_exit` + `waitpid` | 1,1 ms | 927 µs | 705 µs |
+| `pthread_create` + `join` | 711 µs | 334 µs | 204 µs |
+| `fork` + `execve` + `waitpid` | 20,0 ms | 19,0 ms | 19,1 ms |
+| tubería: ida y vuelta | 21,1 µs | 17,9 µs | 19,2 µs |
+| arranque hasta la consola | 1,5 s | 1,0 s | 1,0 s |
+
+Con TCG un byte por el UART es barato, así que la diferencia de verdad está en
+KVM, donde cada acceso eliminado ahorra ~20 µs en la CI. Las cifras de KVM las
+da la CI (job «linea base kvm»).
+
 ## Límites de la medida
 
 - **Trazas serie de Portix.** Durante `px-banco`, Portix escribe 1,2 MB de
   trazas por la serie (`PROC:`, `[FORK]`, `[T-005]`, `SCHED[…]` por cada
   proceso e hilo); los Linux no escriben nada. Esas trazas forman parte de
   Portix tal como se distribuye y la suite depende de ellas, así que cuentan
-  en sus cifras. Con KVM cada byte por el puerto serie es una salida de la VM.
-  La columna «Portix sin trazas» mide lo mismo con `trazas_proceso` a 0.
+  en sus cifras. Con el UART, con KVM cada byte era una salida de la VM;
+  desde la TEST 4940 salen por virtio-console, una notificación por línea.
+  La columna «Portix sin trazas» mide lo mismo con `process_traces` a 0.
 - **Memoria.** El `/proc/meminfo` de Portix sólo cuenta la reserva de marcos de
   usuario; la memoria del núcleo no aparece (pendiente en `PENDIENTES.md`).
   `MemAvailable` sí es comparable: lo que pueden usar los programas de los

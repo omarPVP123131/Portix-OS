@@ -3,6 +3,7 @@ pub mod silicon;
 pub mod input;
 pub mod bus;
 pub mod serial;
+pub mod virtio_console;
 pub mod storage;
 pub mod net;
 pub mod audio;

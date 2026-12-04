@@ -2565,7 +2565,7 @@ pub fn switch_away() -> u64 {
         // `waitpid` del padre). También hay que conmutar TSS.RSP0, CR3 y
         // FS_BASE (TLS), igual que el planificador.
         crate::process::scheduler::avisar_si_doble((*next).pid, "switch_away");
-        { let _linea = crate::drivers::serial::bloque_proceso(); // [2.2.0] una sola linea; trazas_proceso
+        { let _linea = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
             serial::write_str("SCHED[");
             serial::write_usize(crate::arch::percpu::indice_actual());
             serial::write_str("]: switch_away -> PID ");
@@ -4271,7 +4271,7 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
     }
 
     {
-        let _linea = serial::bloque_proceso(); // [2.2.0] una sola linea; trazas_proceso
+        let _linea = serial::process_line_block(); // [2.2.0] una sola linea; process_traces
         serial::write_str("[FORK] parent PID=");
         serial::write_usize(parent.pid as usize);
         serial::write_str(" created child PID=");
@@ -4595,7 +4595,7 @@ pub fn process_exit(pid: u64, code: i32) {
             // tomar la línea, que corta las interrupciones.
             let (tot, libres, pico, respaldo) = crate::mem::marcos::estadisticas();
             { // la línea se suelta al acabar: lo que sigue puede esperar a otras CPU
-            let _linea = serial::bloque_proceso(); // [2.2.0] una sola linea; trazas_proceso
+            let _linea = serial::process_line_block(); // [2.2.0] una sola linea; process_traces
             serial::write_str("PROC: exit PID=");
             serial::write_usize(pid as usize);
             serial::write_str(" name='");
@@ -5225,7 +5225,7 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.regs.rax = 0;
     drop(guard);
 
-    { let _linea = crate::drivers::serial::bloque_proceso(); // [2.2.0] una sola linea; trazas_proceso
+    { let _linea = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
         serial::write_str("[T-005] hilo tid=");
         serial::write_usize(tid as usize);
         serial::write_str(" del proceso ");

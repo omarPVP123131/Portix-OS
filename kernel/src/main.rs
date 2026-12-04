@@ -292,6 +292,9 @@ unsafe {
         drivers::serial::write_str(s);
         drivers::serial::write_str(" dispositivos\n");
     }
+    // [2.2.0] Consola por virtio-console si la máquina lo tiene (QEMU/KVM con
+    // `-device virtconsole`). Antes de los AP: sólo esta CPU escribe durante el cambio.
+    drivers::virtio_console::init(&pci);
 
     crate::drivers::audio::audio_init();
     crate::drivers::storage::ahci::ahci_init();

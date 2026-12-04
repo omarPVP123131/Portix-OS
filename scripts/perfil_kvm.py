@@ -36,6 +36,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ntp_suite  # noqa: E402  [2.1.1] NTP real para TEST 2754/2755 de test_posix
 import dns_suite  # noqa: E402  [2.2.0] DNS real para TEST 2731/2732 de test_posix
+import qemu_console  # noqa: E402  [2.2.0] consola por virtio-console, como la suite
 
 RAIZ = Path(__file__).resolve().parent.parent
 IMG = RAIZ / "build" / "dist" / "portix.img"
@@ -89,7 +90,8 @@ class Vm:
         self.cmd = ["qemu-system-x86_64", *acel, "-m", "512M", "-smp", "2",
                     "-drive", f"format=raw,file={IMG},if=ide,index=0,media=disk", "-snapshot",
                     "-netdev", "user,id=u1", "-device", "e1000,netdev=u1",
-                    "-display", "none", "-vga", "std", "-serial", "stdio",
+                    # [2.2.0] La misma consola que la suite (virtio-console; PORTIX_CONSOLE=uart, la de antes).
+                    "-display", "none", "-vga", "std", *qemu_console.console_args(),
                     "-monitor", f"unix:{hmp},server,nowait", "-D", str(traza)]
         self.log = bytearray()
         self.lock = threading.Lock()

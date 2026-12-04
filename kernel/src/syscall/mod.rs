@@ -1235,7 +1235,7 @@ pub extern "C" fn linux_syscall_dispatch(
 // ── SYS_EXIT ─────────────────────────────────────────────────────────────
 
 fn sys_exit(status: usize) -> ! {
-    { let _linea = serial::bloque_proceso(); serial::write_str("[R3] SYS_EXIT called\n"); }
+    { let _linea = serial::process_line_block(); serial::write_str("[R3] SYS_EXIT called\n"); }
     if let Some(proc) = process::current_process() {
         proc.exit_code = status as i32;
         // [H2-DIAG] Miga de pan: en qué fd del bucle de cierre se atasca el
@@ -1299,7 +1299,7 @@ fn limpiar_tid_y_despertar(proc: &mut process::Process) {
         // en memoria compartida con otro proceso).
         let (kc, ku) = futex::clave(proc.cr3, dir, false);
         let n = futex::despertar(kc, ku, 1, !0);
-        { let _linea = crate::drivers::serial::bloque_proceso(); // [2.2.0] una sola linea; trazas_proceso
+        { let _linea = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
             serial::write_str("[T-005] hilo tid=");
             serial::write_usize(proc.pid as usize);
             serial::write_str(" termina: *tid=0 y futex despertado (");
@@ -1362,7 +1362,7 @@ fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
     // Hilo secundario.
     let ultimo = process::hilos_del_grupo(tgid, pid) == 0;
     unsafe { limpiar_tid_y_despertar(&mut *cur); }
-    { let _linea = crate::drivers::serial::bloque_proceso(); // [2.2.0] una sola linea; trazas_proceso
+    { let _linea = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
         serial::write_str("[T-005] exit del hilo tid=");
         serial::write_usize(pid as usize);
         serial::write_str(" (tgid ");
@@ -3169,15 +3169,15 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
         ft,
         process::ProcFileType::SyscallTrace
             | process::ProcFileType::SerialTrace
-            | process::ProcFileType::TrazasProceso
+            | process::ProcFileType::ProcessTraces
             | process::ProcFileType::CpuProfiler
             | process::ProcFileType::DebugChannel
     );
     if !writable_node && (flags & (0x0001 | 0x0002 | 0x0040 | 0x0200)) != 0 {
         return -30; // -EROFS
     }
-    // [2.2.0] trazas_proceso es 0644 como un sysctl de Linux: sólo root lo escribe.
-    if matches!(ft, process::ProcFileType::TrazasProceso)
+    // [2.2.0] process_traces es 0644 como un sysctl de Linux: sólo root lo escribe.
+    if matches!(ft, process::ProcFileType::ProcessTraces)
         && (flags & (0x0001 | 0x0002)) != 0
         && process::current_euid() != 0
     {

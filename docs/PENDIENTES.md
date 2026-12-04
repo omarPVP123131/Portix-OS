@@ -459,7 +459,9 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     `fsync`/`sync`/`syncfs`, desmontar, apagar o una lectura cruda del disco.
     `Dirty:` en `/proc/meminfo` y `/proc/diskstats` para medirlo. Con TCG,
     crear y borrar de 653 a 104 µs y escribir 16 MiB con `fsync` de 91 a
-    138 MB/s. Falta la cifra de KVM (antes 2,7 ms crear y borrar).
+    138 MB/s. Con KVM (run 47279841145), crear y borrar de 2,7 ms a 11,3 µs
+    (Alpine 4,3 µs) y `fsync` de 16 MiB de 42,3 a 63,1 MB/s. Certificado
+    3120/3120/0.
   - [ ] Con KVM la tubería tarda 69 µs frente a 18 µs con TCG y apenas toca
     dispositivos de QEMU: mirar las salidas del LAPIC (IPI, EOI) con
     `perfil_kvm.py`.

@@ -104,7 +104,7 @@ fn carga_cpu(segundos: u64) -> i32 {
 /// procesos por dos tuberías (como `tuberia_ida_vuelta` de px-banco). Para el
 /// perfil con KVM (`scripts/perfil_kvm.py`), que reparte las salidas de la VM
 /// entre las N vueltas; imprime ciclos TSC, no tiempo.
-fn ida_vuelta_tuberia(n: u64) -> i32 {
+fn pipe_round_trips(n: u64) -> i32 {
     use portix_rt::syscall::{sys_pipe, sys_read, sys_write, sys_close};
     let (mut ida, mut vuelta) = ([0i32; 2], [0i32; 2]);
     if sys_pipe(ida.as_mut_ptr()) != 0 || sys_pipe(vuelta.as_mut_ptr()) != 0 {
@@ -429,7 +429,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "tuberia" {
         let n = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(2000) } else { 2000 };
-        return ida_vuelta_tuberia(n.clamp(1, 1_000_000));
+        return pipe_round_trips(n.clamp(1, 1_000_000));
     }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "forkexec" {
         let ciclos = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(50) } else { 50 };

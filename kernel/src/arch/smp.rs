@@ -1364,7 +1364,7 @@ pub fn is_bsp() -> bool { current_cpu_id() as u32 == APIC_ID_BSP.load(Ordering::
 /// 10,6 por ida y vuelta de una tubería. Antes de instalar el bloque, CPUID.
 #[inline]
 pub fn current_cpu_id() -> u8 {
-    if let Some(a) = crate::arch::percpu::apic_id_si_instalado() { return a as u8; }
+    if let Some(a) = crate::arch::percpu::installed_apic_id() { return a as u8; }
     let cpuid = core::arch::x86_64::__cpuid(1);
     (cpuid.ebx >> 24) as u8
 }

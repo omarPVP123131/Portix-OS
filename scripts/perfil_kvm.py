@@ -67,27 +67,50 @@ MOTIVOS_KVM = {2: "IO", 6: "MMIO", 7: "IRQ_WINDOW", 8: "SHUTDOWN", 9: "FAIL_ENTR
 # del punto de traza kvm:kvm_exit. Las salidas que KVM atiende en el núcleo
 # (MSR, registros de depuración, LAPIC…) no se ven en kvm_run_exit ni tienen
 # contador propio en debugfs: eran ~270 000 de las 306 000 de test_posix.
-MOTIVOS_VMX = {0: "EXCEPCION_NMI", 1: "INTERRUPCION_EXTERNA", 7: "VENTANA_IRQ", 8: "VENTANA_NMI",
+VMX_EXIT_REASONS = {0: "EXCEPCION_NMI", 1: "INTERRUPCION_EXTERNA", 7: "VENTANA_IRQ", 8: "VENTANA_NMI",
                10: "CPUID", 12: "HLT", 14: "INVLPG", 16: "RDTSC", 18: "VMCALL", 28: "CR",
                29: "DR", 30: "IO", 31: "RDMSR", 32: "WRMSR", 36: "MWAIT", 40: "PAUSE",
                43: "TPR_BAJO", 44: "ACCESO_APIC", 45: "EOI", 46: "GDTR_IDTR", 47: "LDTR_TR",
                48: "EPT_VIOLACION", 49: "EPT_MMIO", 51: "RDTSCP", 52: "TEMPORIZADOR_PREEMPCION",
                54: "WBINVD", 55: "XSETBV", 56: "ESCRITURA_APIC", 57: "RDRAND", 58: "INVPCID"}
 # MSR conocidos (los demás se muestran en hexadecimal).
-NOMBRES_MSR = {0x6E0: "TSC_DEADLINE", 0x80B: "x2APIC_EOI", 0x830: "x2APIC_ICR", 0x838: "x2APIC_TMICT",
+MSR_NAMES = {0x6E0: "TSC_DEADLINE", 0x80B: "x2APIC_EOI", 0x830: "x2APIC_ICR", 0x838: "x2APIC_TMICT",
                0x808: "x2APIC_TPR", 0x1B: "APIC_BASE", 0xC0000100: "FS_BASE", 0xC0000101: "GS_BASE",
                0xC0000102: "KERNEL_GS_BASE", 0x10: "TSC", 0x48: "SPEC_CTRL", 0x49: "PRED_CMD",
                0xC0000080: "EFER", 0x277: "PAT", 0xC0000103: "TSC_AUX", 0x3A: "FEATURE_CONTROL"}
-HISTOGRAMAS = {"kvm_exit": "exit_reason", "kvm_msr": "ecx,write"}
+# [2.2.0] Códigos de salida de SVM (AMD APM vol. 2, apéndice C): los runners
+# de CI son unas veces Intel y otras AMD EPYC.
+SVM_EXIT_REASONS = {**{c: f"CR{c}_LECTURA" for c in range(16)}, **{0x10 + c: f"CR{c}_ESCRITURA" for c in range(16)},
+                    **{0x20 + c: f"DR{c}_LECTURA" for c in range(16)}, **{0x30 + c: f"DR{c}_ESCRITURA" for c in range(16)},
+                    **{0x40 + c: f"EXCEPCION_{c}" for c in range(32)},
+                    0x60: "INTERRUPCION_EXTERNA", 0x61: "NMI", 0x63: "INIT", 0x64: "VENTANA_IRQ",
+                    0x65: "CR0_SEL", 0x6E: "RDTSC", 0x6F: "RDPMC", 0x72: "CPUID", 0x74: "IRET", 0x76: "INVD",
+                    0x77: "PAUSE", 0x78: "HLT", 0x79: "INVLPG", 0x7B: "IO", 0x7C: "MSR", 0x7D: "TASK_SWITCH",
+                    0x7F: "SHUTDOWN", 0x81: "VMMCALL", 0x87: "RDTSCP", 0x8B: "MWAIT", 0x8D: "XSETBV",
+                    0x400: "NPF_MMIO", 0x401: "AVIC_IPI_INCOMPLETA", 0x402: "AVIC_ACCESO_NO_ACELERADO"}
+# Puertos de E/S que KVM emula en el núcleo (PIC, PIT, …) y por eso no salen en
+# la traza de QEMU; el histograma kvm_pio los cuenta por puerto.
+PIO_NAMES = {0x20: "PIC1_CMD", 0x21: "PIC1_DATOS", 0xA0: "PIC2_CMD", 0xA1: "PIC2_DATOS", 0x40: "PIT0",
+             0x41: "PIT1", 0x42: "PIT2", 0x43: "PIT_CMD", 0x61: "PUERTO_B", 0x70: "RTC_INDICE", 0x71: "RTC_DATOS",
+             0x80: "RETARDO_0x80", 0x64: "i8042_ESTADO", 0x60: "i8042_DATOS", 0x3F8: "SERIE", 0x3FD: "SERIE_LSR",
+             0x1F7: "IDE_ESTADO", 0x3F6: "IDE_ALT", 0x4D0: "ELCR1", 0x4D1: "ELCR2", 0xCF8: "PCI_DIR", 0xCFC: "PCI_DATOS"}
+HISTOGRAMS = {"kvm_exit": "exit_reason", "kvm_msr": "ecx,write", "kvm_pio": "port,rw"}
+
+
+def host_is_amd() -> bool:
+    try:
+        return "AuthenticAMD" in Path("/proc/cpuinfo").read_text(errors="replace")
+    except OSError:
+        return False
 _TRACEFS = "for T in /sys/kernel/tracing /sys/kernel/debug/tracing; do [ -d $T/events/kvm ] && break; done; "
 
 
-def histogramas_kvm(iniciar: bool) -> dict[str, collections.Counter] | None:
+def kvm_histograms(iniciar: bool) -> dict[str, collections.Counter] | None:
     """Disparadores `hist` de tracefs sobre kvm_exit (por motivo) y kvm_msr
     (por MSR y sentido). `iniciar=True` los pone a cero; `False` los lee y
     los quita. Requieren root; None si no se puede."""
     ordenes = []
-    for ev, claves in HISTOGRAMAS.items():
+    for ev, claves in HISTOGRAMS.items():
         trig = f"$T/events/kvm/{ev}/trigger"
         ordenes.append(f"echo '!hist:keys={claves}' > {trig} 2>/dev/null; ")
         if iniciar:
@@ -101,12 +124,15 @@ def histogramas_kvm(iniciar: bool) -> dict[str, collections.Counter] | None:
         return None
     if iniciar:
         return {} if r.returncode == 0 else None
-    return analizar_histogramas(r.stdout) or None
+    return parse_histograms(r.stdout) or None
 
 
-def analizar_histogramas(texto: str) -> dict[str, collections.Counter]:
+def parse_histograms(texto: str, amd: bool | None = None) -> dict[str, collections.Counter]:
     """`{ exit_reason: 30 } hitcount: 12` → {"kvm_exit": Counter({"IO": 12})};
     `{ ecx: 1760, write: 1 } hitcount: 3` → {"kvm_msr": Counter({"TSC_DEADLINE w": 3})}."""
+    if amd is None:
+        amd = host_is_amd()
+    exit_names = SVM_EXIT_REASONS if amd else VMX_EXIT_REASONS
     res: dict[str, collections.Counter] = {}
     actual = None
     for l in texto.splitlines():
@@ -121,11 +147,15 @@ def analizar_histogramas(texto: str) -> dict[str, collections.Counter]:
         try:
             if "exit_reason" in campos:
                 v = int(campos["exit_reason"], 0)
-                actual[MOTIVOS_VMX.get(v & 0xFFFF, f"motivo_{v}")] += n
+                actual[exit_names.get(v if amd else v & 0xFFFF, f"motivo_{v}")] += n
+            elif "port" in campos:
+                port = int(campos["port"], 0)
+                sentido = "w" if int(campos.get("rw", "0"), 0) else "r"
+                actual[f"{PIO_NAMES.get(port, hex(port))} {sentido}"] += n
             elif "ecx" in campos:
                 ecx = int(campos["ecx"], 0)
                 sentido = "w" if int(campos.get("write", "0"), 0) else "r"
-                actual[f"{NOMBRES_MSR.get(ecx, hex(ecx))} {sentido}"] += n
+                actual[f"{MSR_NAMES.get(ecx, hex(ecx))} {sentido}"] += n
         except ValueError:
             continue
     return res
@@ -302,7 +332,7 @@ def main() -> int:
                 continue
             tam = traza.stat().st_size if traza.exists() else 0
             k0 = leer_kvm_stats() if acel == "kvm" else None
-            hist_ok = acel == "kvm" and histogramas_kvm(True) is not None
+            hist_ok = acel == "kvm" and kvm_histograms(True) is not None
             vm.trazar(True)
             ini = vm.largo()
             t = time.monotonic()
@@ -319,7 +349,7 @@ def main() -> int:
             dur = time.monotonic() - t
             vm.trazar(False)
             k1 = leer_kvm_stats() if acel == "kvm" else None
-            hist = histogramas_kvm(False) if hist_ok else None
+            hist = kvm_histograms(False) if hist_ok else None
             time.sleep(0.5)
             por_disp, por_reg, salidas, n = analizar(traza, tam)
             lineas = [f"{nombre}: {dur:.1f} s ({'ok' if ok else 'SIN TERMINAR'}), {n} accesos a dispositivos "
@@ -331,7 +361,7 @@ def main() -> int:
                 lineas.append("KVM: " + ", ".join(f"{s}={v}" for s, v in dif.items() if v))
             # [2.2.0] Por motivo y por MSR; en la tubería, también por ida y vuelta.
             vueltas = 2000 if nombre == "tuberia" else 0
-            for ev, titulo in (("kvm_exit", "motivos"), ("kvm_msr", "MSR")):
+            for ev, titulo in (("kvm_exit", "motivos"), ("kvm_msr", "MSR"), ("kvm_pio", "puertos (KVM)")):
                 c = (hist or {}).get(ev)
                 if c:
                     lineas.append(f"{titulo}: " + ", ".join(

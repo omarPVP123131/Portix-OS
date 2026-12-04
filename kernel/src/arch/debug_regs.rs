@@ -71,14 +71,14 @@ fn write_dr(n: usize, val: u64) {
 /// cada `mov drN` sale de la VM (KVM los intercepta hasta la salida siguiente)
 /// y `apply_for` desactivaba la vigilancia en CADA cambio de contexto aunque
 /// nadie la usara: una salida por conmutación (con KVM anidado, decenas de µs).
-static DR7_ESCRITO: [core::sync::atomic::AtomicU64; crate::arch::percpu::MAX_CPUS] =
+static LAST_DR7: [core::sync::atomic::AtomicU64; crate::arch::percpu::MAX_CPUS] =
     [const { core::sync::atomic::AtomicU64::new(u64::MAX) }; crate::arch::percpu::MAX_CPUS];
 
 /// DR7 con todo desactivado (bit reservado 10 = 1).
-const DR7_APAGADO: u64 = 1u64 << 10;
+const DR7_DISABLED: u64 = 1u64 << 10;
 
 /// [2.2.0] Veces que `disable_all` no tocó los registros (ya apagados).
-pub static DR_AHORRADOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static DR7_WRITES_SKIPPED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 #[inline]
 fn cpu() -> usize { crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1) }
@@ -86,7 +86,7 @@ fn cpu() -> usize { crate::arch::percpu::indice_actual().min(crate::arch::percpu
 #[inline]
 fn write_dr7(val: u64) {
     unsafe { asm!("mov dr7, {}", in(reg) val, options(nostack, preserves_flags)); }
-    DR7_ESCRITO[cpu()].store(val, core::sync::atomic::Ordering::Relaxed);
+    LAST_DR7[cpu()].store(val, core::sync::atomic::Ordering::Relaxed);
 }
 
 #[inline]
@@ -107,18 +107,18 @@ pub fn clear_dr6() -> u64 {
 /// [2.2.0] Si esta CPU ya la tiene desactivada no toca nada: DR6 sólo se
 /// ensucia con un #DB, y su manejador lo lee y lo limpia antes de reanudar.
 pub fn disable_all() {
-    if DR7_ESCRITO[cpu()].load(core::sync::atomic::Ordering::Relaxed) == DR7_APAGADO {
-        DR_AHORRADOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    if LAST_DR7[cpu()].load(core::sync::atomic::Ordering::Relaxed) == DR7_DISABLED {
+        DR7_WRITES_SKIPPED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         return;
     }
-    write_dr7(DR7_APAGADO); // todos los enables a 0
+    write_dr7(DR7_DISABLED); // todos los enables a 0
     clear_dr6();
 }
 
 /// Programa DR0–DR3 y DR7 para el conjunto indicado.
 /// `slots[i] == None` desactiva esa ranura.
 pub fn apply(slots: &[Option<WatchPoint>; MAX_WATCH]) -> usize {
-    let mut dr7 = DR7_APAGADO; // reserved (must be 1), LE/GE a 0: exactitud local
+    let mut dr7 = DR7_DISABLED; // reserved (must be 1), LE/GE a 0: exactitud local
     let mut activos = 0usize;
     for i in 0..MAX_WATCH {
         match slots[i] {

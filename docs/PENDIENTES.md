@@ -462,9 +462,24 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     138 MB/s. Con KVM (run 47279841145), crear y borrar de 2,7 ms a 11,3 µs
     (Alpine 4,3 µs) y `fsync` de 16 MiB de 42,3 a 63,1 MB/s. Certificado
     3120/3120/0.
-  - [ ] Con KVM la tubería tarda 69 µs frente a 18 µs con TCG y apenas toca
-    dispositivos de QEMU: mirar las salidas del LAPIC (IPI, EOI) con
-    `perfil_kvm.py`.
+  - [x] **Salidas de la VM en la tubería (medido con `perfil_kvm.py`, que
+    ahora cuenta por motivo, MSR y puerto).** No eran los registros de
+    depuración (1 salida en toda la suite tras guardar el último DR7 por CPU):
+    era `CPUID`, que `smp::current_cpu_id()`/`is_bsp()` ejecutaban en el
+    planificador, el tick y la espera ociosa (252 141 de 291 670 salidas de
+    `test_posix`; 10,6 por ida y vuelta). Ahora salen del bloque por CPU, y las
+    IPI no releen el ICR ni el ID de la LAPIC. Run 47438716734 (AMD EPYC,
+    3120/3120/0): de 17,7 salidas por vuelta a 2,8; tubería 70,6 µs (Alpine
+    16,7, ×4,2; antes ×4,7); `fork`+`waitpid` sin trazas 59,6 µs (Alpine
+    79,6); hilo sin trazas 18,7 µs (Alpine 27,4); `test_posix` de 291 670 a
+    42 050 salidas.
+  - [ ] La tubería sigue en ×4,2 con sólo 2,8 salidas por vuelta: el coste ya
+    no son las salidas sino el camino del planificador (dormir, despertar por
+    IPI, elegir). De las 2,38 salidas de E/S por vuelta, 2,2 las atiende KVM
+    sin QEMU: el histograma `kvm_pio` dirá de qué puerto son.
+  - [ ] En reposo, la consola lee el LSR de la serie (0x3fd) y el estado del
+    8042 (0x64) una vez por tick: 118/s cada uno, 236 salidas a QEMU por
+    segundo con la máquina parada.
   - [ ] Lo que la tubería todavía deja al tick: el escritor que encuentra la
     tubería llena, `poll`/`select`/`epoll` sobre tuberías, los extremos de
     `socketpair` y quien escribe por `splice`/`tee`/`vmsplice` (no despiertan

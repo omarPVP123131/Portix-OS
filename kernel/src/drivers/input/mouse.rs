@@ -400,7 +400,7 @@ impl MouseState {
 pub static GLOBAL_MOUSE: crate::arch::spinlock::Spinlock<MouseState> = crate::arch::spinlock::Spinlock::new(MouseState::new());
 
 /// [2.2.0] Último tick en que se sondeó el 8042 a mano (`u64::MAX` = nunca).
-static ULTIMO_SONDEO_AUX: AtomicU64 = AtomicU64::new(u64::MAX);
+static LAST_AUX_POLL_TICK: AtomicU64 = AtomicU64::new(u64::MAX);
 
 /// [2.2.0] ¿Toca el sondeo de respaldo del ratón (por si no llega la IRQ12)?
 /// Como mucho una vez por tick: cada lectura del estado del 8042 es una salida
@@ -408,9 +408,9 @@ static ULTIMO_SONDEO_AUX: AtomicU64 = AtomicU64::new(u64::MAX);
 /// del `hlt`) y `sys_get_mouse` del escritorio lo leían en cada vuelta (~3700
 /// lecturas en 0,1 s). Con la IRQ12 funcionando los bytes llegan igual al
 /// momento por `pop_mouse_byte`.
-pub fn toca_sondear_aux() -> bool {
+pub fn aux_poll_due() -> bool {
     let t = pit::ticks();
-    ULTIMO_SONDEO_AUX.swap(t, Ordering::Relaxed) != t
+    LAST_AUX_POLL_TICK.swap(t, Ordering::Relaxed) != t
 }
 
 pub fn poll_global_mouse() {
@@ -419,7 +419,7 @@ pub fn poll_global_mouse() {
     while let Some(b) = crate::arch::isr_handlers::pop_mouse_byte() {
         guard.feed(b);
     }
-    if !toca_sondear_aux() { return; }
+    if !aux_poll_due() { return; }
     unsafe {
         while let Some(b) = poll_aux() {
             guard.feed(b);

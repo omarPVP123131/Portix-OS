@@ -263,10 +263,24 @@ ejecución:
 | el resto | igual (dentro de ±12 %, ruido) | | 0 |
 
 En total, la serie durante `px-banco` baja de 1 165 941 bytes a 1 807. Con
-TCG un byte por el UART es barato; con KVM es una salida de la VM (~20 µs en
-la CI), así que allí la diferencia debería ser mucho mayor. Esa medida la da
-la columna «Portix sin trazas» de la CI. `fork`+`execve` apenas cambia con
-TCG: su coste está en cargar el ELF, no en la serie.
+TCG un byte por el UART es barato. `fork`+`execve` apenas cambia: su coste
+está en cargar el ELF, no en la serie.
+
+Con KVM cada byte es una salida de la VM, y ahí está la diferencia. CI, run
+47253454655, AMD EPYC 9V74 (otra CPU que la del run 47241759999, así que sus
+cifras no se comparan una a una con las de arriba):
+
+| Medida | Portix | Portix sin trazas | Alpine 3.25 | Debian 13 | Portix / mejor Linux | Sin trazas / mejor Linux |
+|---|---|---|---|---|---|---|
+| `fork` + `_exit` + `waitpid` | 4,6 ms | 138 µs | 81,9 µs | 96,7 µs | ×56,6 | ×1,7 |
+| `fork` + `execve` + `waitpid` | 6,7 ms | 928 µs | 514 µs | 538 µs | ×13,0 | ×1,8 |
+| `pthread_create` + `join` | 6,7 ms | 165 µs | 27,5 µs | 33,6 µs | ×242 | ×6,0 |
+| crear y borrar un fichero | 2,7 ms | 2,7 ms | 11,4 µs | 13,6 µs | ×239 | ×236 |
+| tubería: ida y vuelta | 80,8 µs | 80,5 µs | 17,3 µs | 19,0 µs | ×4,7 | ×4,7 |
+
+Las trazas eran prácticamente todo el coste de `fork` y de los hilos con
+KVM. Lo que queda (crear/borrar, `fsync`, la tubería) es el disco IDE y el
+LAPIC, como se explica arriba.
 
 ## Límites de la medida
 

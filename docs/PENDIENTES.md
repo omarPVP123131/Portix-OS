@@ -425,10 +425,11 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     puedan apagar en tiempo de ejecución, encendidas por defecto:
     `/proc/sys/portix/trazas_proceso` a 0 las deja sólo en `dmesg`. Con TCG,
     0 bytes de serie por `fork` (antes 247) y por hilo (antes 374), `fork` de
-    1,1 ms a 727 µs y un hilo de 711 a 205 µs. COM1 a 115200. Falta la medida
-    con KVM (la columna «Portix sin trazas» de la CI).
-  - [ ] Si con KVM `fork` sin trazas baja a ~0,1 ms (lo que confirmaría que
-    son las trazas), un controlador virtio-console para la consola, con
+    1,1 ms a 727 µs y un hilo de 711 a 205 µs. Con KVM (run 47253454655):
+    `fork` de 4,6 ms a 138 µs, `fork`+`execve` de 6,7 ms a 928 µs y un hilo de
+    6,7 ms a 165 µs. Eran las trazas. COM1 a 115200. Certificado 3118/3118/0.
+  - [ ] Con las trazas encendidas (lo que se distribuye) `fork` sigue en
+    4,6 ms con KVM: un controlador virtio-console para la consola, con
     vuelta al UART si no hay dispositivo: una notificación por línea o por
     lote en vez de una salida de la VM por byte, con las trazas encendidas.
     Necesita argumentos nuevos de QEMU en el runner, la CI y la línea base.

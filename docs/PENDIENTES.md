@@ -422,10 +422,15 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     tubería llena, `poll`/`select`/`epoll` sobre tuberías, los extremos de
     `socketpair` y quien escribe por `splice`/`tee`/`vmsplice` (no despiertan
     al lector inscrito; él mira de nuevo en el siguiente tick, como antes).
-  - [ ] **Reloj a saltos de 10 ms que declara 1 ns.** `CLOCK_MONOTONIC` y
-    `CLOCK_REALTIME` son ticks del PIT; el `clock_getres` del ABI de Linux
-    (229) dice 1 ns. Interpolar con el TSC ya calibrado
-    (`pit::tsc_hz_estimate`) y que `clock_getres` diga la verdad.
+  - [x] **Reloj a saltos de 10 ms que declaraba 1 ns (arreglado, TEST 4938).**
+    `CLOCK_MONOTONIC`/`REALTIME` son el tick del PIT más el TSC transcurrido
+    desde él (seqlock en `pit_tick`, nunca retrocede); `clock_getres` dice 1 ns,
+    10 ms o -EINVAL; las esperas cuentan el plazo desde ahora. Paso real con
+    TCG: 10 ms → 1,4 µs (Linux: 68 ns, por el vDSO). Pendiente de certificar.
+  - [ ] Sin vDSO: leer el reloj cuesta una syscall entera (1,4 µs con TCG frente
+    a 68 ns en Linux). Un vDSO con la página del reloj lo dejaría en usuario.
+  - [ ] Los temporizadores siguen venciendo en el borde del tick (hasta 10 ms
+    tarde): sin temporizador de alta resolución (LAPIC en modo *one-shot*).
   - [ ] Releer un fichero en caché, ×12; `open`+`close`, `stat` y
     crear/borrar, de ×6 a ×7,5. Perfilar VFS y ext2 antes de tocar.
   - [ ] `fork`+`execve`, ×4,8 (el `fork` solo va a ×0,70: el coste está en

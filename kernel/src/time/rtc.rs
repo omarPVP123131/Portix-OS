@@ -87,6 +87,15 @@ pub fn now_epoch() -> i64 {
     base + (crate::time::pit::ticks() / crate::time::pit::PIT_HZ as u64) as i64
 }
 
+/// [2.2.0] CLOCK_REALTIME en (segundos, nanosegundos): el epoch del arranque
+/// más el reloj monótono, que ya tiene resolución de nanosegundos.
+pub fn realtime() -> (i64, i64) {
+    let base = BOOT_EPOCH.load(Ordering::Relaxed);
+    if base == 0 { return (read_epoch(), 0); }
+    let ns = crate::time::pit::monotonic_ns();
+    (base + (ns / 1_000_000_000) as i64, (ns % 1_000_000_000) as i64)
+}
+
 /// Descompone un epoch Unix en (año, mes, día, hora, min, seg) UTC.
 pub fn civil_from_epoch(e: i64) -> (i64, i64, i64, i64, i64, i64) {
     let days = e.div_euclid(86400);

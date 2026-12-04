@@ -1622,6 +1622,131 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
                 en_linea, ms_a, datos_a, cod_a, ms_b, datos_b, cod_b);
         }
     }
+    // 4938. [2.2.0] CLOCK_MONOTONIC y CLOCK_REALTIME con resolucion de nanosegundos. Antes eran
+    // los ticks del PIT: el tiempo se quedaba quieto 10 ms y luego saltaba, mientras el
+    // clock_getres de la ABI de Linux decia 1 ns (y 0, exito, para relojes que no existen).
+    // (A) entre lecturas seguidas el reloj avanza menos de 1 ms y nunca retrocede; (B) tampoco
+    // retrocede al pasar de la CPU 1 a la 0; (C) dormir 15 ms con nanosleep o poll nunca dura
+    // menos de 15 ms medidos con el propio reloj; (D) gettimeofday da microsegundos de verdad y
+    // REALTIME avanza como MONOTONIC; (E) clock_getres por la ABI de Linux: 1 ns para
+    // MONOTONIC, 10 ms para la CPU del proceso (va por ticks) y -EINVAL para un reloj que no existe.
+    {
+        use portix_rt::syscall as sc;
+        use core::sync::atomic::AtomicI64 as AI64;
+        fn mono_ns() -> i64 {
+            let mut t = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
+            let _ = sc::sys_clock_gettime(1, &mut t);
+            t.tv_sec * 1_000_000_000 + t.tv_nsec
+        }
+        fn real_ns() -> i64 {
+            let mut t = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
+            let _ = sc::sys_clock_gettime(0, &mut t);
+            t.tv_sec * 1_000_000_000 + t.tv_nsec
+        }
+        fn fijar(pid: i64, m: u64) -> i32 { sc::sys_sched_setaffinity(pid, 8, &m) }
+        fn getres_linux(id: i64) -> (i64, i64) {
+            let mut ts = [-1i64; 2];
+            let r: i64;
+            unsafe {
+                core::arch::asm!("syscall", inlateout("rax") 229i64 => r, in("rdi") id,
+                    in("rsi") ts.as_mut_ptr() as u64, lateout("rcx") _, lateout("r11") _, options(nostack));
+            }
+            (r, ts[1])
+        }
+        // (A) 20000 lecturas seguidas.
+        let mut paso_min = i64::MAX;
+        let mut distintos = 0i64;
+        let mut atras_a = 0i64;
+        let mut previo = mono_ns();
+        for _ in 0..20000 {
+            let t = mono_ns();
+            if t < previo { atras_a += 1; }
+            if t > previo { distintos += 1; if t - previo < paso_min { paso_min = t - previo; } }
+            previo = t;
+        }
+        let ok_a = atras_a == 0 && distintos >= 20 && paso_min < 1_000_000;
+        // (B) hijo en la CPU 1 publica su lectura; el padre, en la 0, lee despues y no puede ser menor.
+        let mut previa: u64 = 0;
+        let _ = sc::sys_sched_getaffinity(0, 8, &mut previa);
+        let _ = fijar(0, u64::MAX);
+        let mut en_linea: u64 = 0;
+        let _ = sc::sys_sched_getaffinity(0, 8, &mut en_linea);
+        let dos_cpu = en_linea & 3 == 3;
+        let _ = fijar(0, 1);
+        let pag = sc::sys_mmap(0, 4096, 3, 0x21); // MAP_SHARED | MAP_ANONYMOUS
+        let celda = |i: usize| -> &'static AI64 { unsafe { &*((pag as usize + 8 * i) as *const AI64) } };
+        let mut atras_b = -1i64;
+        let mut rondas_b = 0i64;
+        if pag > 0 && dos_cpu {
+            celda(0).store(0, Ordering::SeqCst); celda(1).store(0, Ordering::SeqCst);
+            let h = sc::sys_fork();
+            if h == 0 {
+                let _ = fijar(0, 2);
+                let limite = mono_ns() + 10_000_000_000;
+                // Turnos: el hijo espera 2k-2, publica y pone 2k-1; el padre espera 2k-1, compara y pone 2k.
+                for k in 1..=50i64 {
+                    while celda(1).load(Ordering::SeqCst) != 2 * k - 2 && mono_ns() < limite { core::hint::spin_loop(); }
+                    celda(0).store(mono_ns(), Ordering::SeqCst);
+                    celda(1).store(2 * k - 1, Ordering::SeqCst);
+                }
+                sc::sys_exit(0);
+            }
+            if h > 0 {
+                atras_b = 0;
+                let cinco = sc::Timespec { tv_sec: 0, tv_nsec: 1_000_000 };
+                for k in 1..=50i64 {
+                    let mut espera = 0;
+                    while celda(1).load(Ordering::SeqCst) != 2 * k - 1 && espera < 2000 { let _ = sc::sys_nanosleep(&cinco, core::ptr::null_mut()); espera += 1; }
+                    if celda(1).load(Ordering::SeqCst) != 2 * k - 1 { break; }
+                    let suyo = celda(0).load(Ordering::SeqCst);
+                    if mono_ns() < suyo { atras_b += 1; }
+                    rondas_b += 1;
+                    celda(1).store(2 * k, Ordering::SeqCst);
+                }
+                let mut st = 0i32;
+                let _ = sc::sys_waitpid(h as i32, &mut st, 0);
+            }
+        }
+        if pag > 0 { let _ = sc::sys_munmap(pag as usize, 4096); }
+        if previa != 0 { let _ = fijar(0, previa); }
+        let ok_b = !dos_cpu || (atras_b == 0 && rondas_b == 50);
+        // (C) 5 nanosleep y 5 poll de 15 ms, medidos con el reloj.
+        let quince = sc::Timespec { tv_sec: 0, tv_nsec: 15_000_000 };
+        let mut corto_c = i64::MAX;
+        for i in 0..10 {
+            let t0 = mono_ns();
+            if i % 2 == 0 { let _ = sc::sys_nanosleep(&quince, core::ptr::null_mut()); }
+            else { let _ = sc::sys_poll(core::ptr::null_mut(), 0, 15); }
+            let d = mono_ns() - t0;
+            if d < corto_c { corto_c = d; }
+        }
+        let ok_c = corto_c >= 15_000_000;
+        // (D) microsegundos que no son multiplos de 10 ms; REALTIME y MONOTONIC a la par en 50 ms.
+        let mut no_multiplo = 0;
+        for _ in 0..2000 {
+            let mut tv = [0i64; 2];
+            let _ = sc::sys_gettimeofday(tv.as_mut_ptr() as *mut _, core::ptr::null_mut());
+            if tv[1] % 10_000 != 0 { no_multiplo += 1; }
+        }
+        let (r0, m0) = (real_ns(), mono_ns());
+        let cincuenta = sc::Timespec { tv_sec: 0, tv_nsec: 50_000_000 };
+        let _ = sc::sys_nanosleep(&cincuenta, core::ptr::null_mut());
+        let (r1, m1) = (real_ns(), mono_ns());
+        let deriva = ((r1 - r0) - (m1 - m0)).abs();
+        let ok_d = no_multiplo > 0 && deriva < 1_000_000;
+        // (E) clock_getres por la ABI de Linux.
+        let e_mono = getres_linux(1);
+        let e_cpu = getres_linux(2);
+        let e_nada = getres_linux(999);
+        let ok_e = e_mono == (0, 1) && e_cpu == (0, 10_000_000) && e_nada.0 == -22;
+        if ok_a && ok_b && ok_c && ok_d && ok_e && dos_cpu {
+            println!("[TEST 4938] CLOCK_MONOTONIC con resolucion de nanosegundos: paso minimo {} ns en {} avances sin retroceder (tampoco de la CPU 1 a la 0), dormir 15 ms dura al menos {} us, gettimeofday da microsegundos y clock_getres dice la verdad (1 ns, 10 ms para la CPU, -EINVAL)",
+                paso_min, distintos, corto_c / 1000);
+        } else {
+            println!("[TEST 4938] reloj a saltos o incoherente: A(paso={} distintos={} atras={}) B(cpu2={} atras={} rondas={}) C(minimo={} ns) D(no_multiplo={} deriva={} ns) E(mono={:?} cpu={:?} nada={:?})",
+                paso_min, distintos, atras_a, dos_cpu, atras_b, rondas_b, corto_c, no_multiplo, deriva, e_mono, e_cpu, e_nada);
+        }
+    }
     // 12. Test Multiple Concurrent Children Fork & Reaping
     println!("[TEST 16] Testing multiple child forks (concurrency)...");
     let mut child_pids = [0i64; 3];
@@ -3778,12 +3903,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 143. sys_clock_getres Resolution Query (10ms PIT)
+    // 143. sys_clock_getres de CLOCK_MONOTONIC. [2.2.0] El reloj se interpola con el TSC dentro
+    // de cada tick del PIT: la resolucion es 1 ns, como Linux con hrtimers (antes, 10 ms).
     {
         let mut res_ts = portix_rt::syscall::Timespec::default();
         let res = portix_rt::clock_getres(portix_rt::syscall::CLOCK_MONOTONIC, &mut res_ts);
-        if res.is_ok() && res_ts.tv_sec == 0 && res_ts.tv_nsec == 10_000_000 {
-            println!("[TEST 147] sys_clock_getres returns 10ms (10,000,000 ns) PIT resolution");
+        if res.is_ok() && res_ts.tv_sec == 0 && res_ts.tv_nsec == 1 {
+            println!("[TEST 147] sys_clock_getres de CLOCK_MONOTONIC da 1 ns (reloj interpolado con el TSC)");
         } else {
             println!("[TEST 147] clock_getres failed: res={:?} res_ts={:?}", res, res_ts);
         }
@@ -19663,7 +19789,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let mut ts = portix_rt::syscall::Timespec::default();
         let r = portix_rt::syscall::sys_clock_getres(0, &mut ts); // CLOCK_REALTIME = 0
-        if r == 0 && ts.tv_nsec == 10_000_000 {
+        if r == 0 && ts.tv_sec == 0 && ts.tv_nsec == 1 { // [2.2.0] interpolado con el TSC
             println!("[TEST 1310] sys_clock_getres CLOCK_REALTIME resolution verified");
         } else {
             println!("[TEST 1310] clock_getres realtime failed: r={} nsec={}", r, ts.tv_nsec);
@@ -19674,7 +19800,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let mut ts = portix_rt::syscall::Timespec::default();
         let r = portix_rt::syscall::sys_clock_getres(1, &mut ts); // CLOCK_MONOTONIC = 1
-        if r == 0 && ts.tv_nsec == 10_000_000 {
+        if r == 0 && ts.tv_sec == 0 && ts.tv_nsec == 1 { // [2.2.0] interpolado con el TSC
             println!("[TEST 1311] sys_clock_getres CLOCK_MONOTONIC resolution verified");
         } else {
             println!("[TEST 1311] clock_getres monotonic failed: r={} nsec={}", r, ts.tv_nsec);
@@ -32377,7 +32503,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let mut ts = portix_rt::syscall::Timespec::default();
         let res = portix_rt::syscall::sys_clock_getres(0, &mut ts);
-        if res == 0 && ts.tv_nsec == 10_000_000 {
+        if res == 0 && ts.tv_sec == 0 && ts.tv_nsec == 1 { // [2.2.0] interpolado con el TSC
             println!("[TEST 2329] sys_clock_getres CLOCK_REALTIME resolution query verified");
         } else {
             println!("[TEST 2329] sys_clock_getres REALTIME failed: res={} nsec={}", res, ts.tv_nsec);
@@ -32388,7 +32514,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let mut ts = portix_rt::syscall::Timespec::default();
         let res = portix_rt::syscall::sys_clock_getres(1, &mut ts);
-        if res == 0 && ts.tv_nsec == 10_000_000 {
+        if res == 0 && ts.tv_sec == 0 && ts.tv_nsec == 1 { // [2.2.0] interpolado con el TSC
             println!("[TEST 2330] sys_clock_getres CLOCK_MONOTONIC resolution query verified");
         } else {
             println!("[TEST 2330] sys_clock_getres MONOTONIC failed: res={} nsec={}", res, ts.tv_nsec);

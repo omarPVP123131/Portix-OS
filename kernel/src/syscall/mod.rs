@@ -894,11 +894,15 @@ fn linux_syscall_match(
             SyscallResult(sys_clock_gettime(a1 as i32, a2 as usize) as u64, 0)
         }
         229 => { // sys_clock_getres [b191]: el JVM la usa para decidir si hay reloj monotónico
-            // utilizable; resolución real del contador: 1 ns para relojes de sistema/TSC,
-            // y para los relojes de CPU de proceso/hilo (ids negativos) la del PIT (10 ms).
-            let res_ns: u64 = if (a1 as i32) < 0 { 10_000_000 } else { 1 };
+            // utilizable. [2.2.0] La misma tabla que la ABI nativa (antes: 1 ns para
+            // cualquier id ≥ 0, aunque el reloj avanzara a saltos de 10 ms o no
+            // existiera). Los relojes de CPU de un pid/hilo (ids negativos) van por
+            // ticks: 10 ms.
+            if (a1 as i32) >= 0 {
+                return SyscallResult(sys_clock_getres(a1 as i32, a2 as usize) as i64 as u64, 0);
+            }
             if a2 != 0 {
-                let ts = [0u64, res_ns];
+                let ts = [0u64, 10_000_000u64];
                 let bytes = unsafe { core::slice::from_raw_parts(ts.as_ptr() as *const u8, 16) };
                 if paging::copy_to_user(a2 as usize, bytes).is_err() { return SyscallResult((-14i64) as u64, 0); }
             }
@@ -1630,7 +1634,7 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                     let slave_pipe = ptab.ptys.get(id as usize).map(|p| p.slave_pipe);
                     drop(ptab);
                     match slave_pipe {
-                        Some(pipe_id) => {
+                        Some(_pipe_id) => {
                             let mut kbuf = [0u8; 128];
                             let mut total = 0;
                             while total < count {
@@ -6292,12 +6296,11 @@ fn sys_nanosleep(req_ptr: usize, rem_ptr: usize, current_rsp: u64) -> (i64, u64)
         return (-22, 0); // -EINVAL
     }
 
-    let ticks_from_sec = (req.tv_sec as u64).saturating_mul(100);
-    let ticks_from_nsec = ((req.tv_nsec as u64) + 9_999_999) / 10_000_000;
-    let mut total_ticks = ticks_from_sec.saturating_add(ticks_from_nsec);
-    if total_ticks == 0 && (req.tv_sec > 0 || req.tv_nsec > 0) {
-        total_ticks = 1;
-    }
+    // [2.2.0] Con el reloj en nanosegundos se nota el trozo de tick ya
+    // transcurrido: el plazo se cuenta desde AHORA, no desde el último tick
+    // (antes `nanosleep(15 ms)` podía durar 11 ms medidos con clock_gettime).
+    let req_ns = (req.tv_sec as u64).saturating_mul(1_000_000_000).saturating_add(req.tv_nsec as u64);
+    let total_ticks = crate::time::pit::ticks_relativos(req_ns);
 
     if total_ticks == 0 {
         return (0, 0);
@@ -7214,7 +7217,7 @@ fn poll_comun(fds_ptr: usize, nfds: usize, wait_ticks: Option<u64>, mascara_prev
 }
 
 fn sys_poll(fds_ptr: usize, nfds: usize, timeout_ms: i32) -> i32 {
-    let ticks = if timeout_ms < 0 { None } else { Some(((timeout_ms as u64) + 9) / 10) };
+    let ticks = if timeout_ms < 0 { None } else { Some(crate::time::pit::ticks_relativos((timeout_ms as u64) * 1_000_000)) };
     poll_comun(fds_ptr, nfds, ticks, None)
 }
 
@@ -7225,17 +7228,22 @@ fn sys_clock_gettime(clk_id: i32, tp_ptr: usize) -> i32 {
 
     let ticks = crate::time::pit::ticks();
     let ts = match clk_id {
+        // [2.2.0] Resolución de nanosegundos: tick del PIT + TSC dentro del
+        // tick (`pit::monotonic_ns`). Antes el reloj avanzaba a saltos de 10 ms.
         CLOCK_REALTIME => {
-            Timespec {
-                tv_sec: crate::time::rtc::now_epoch(), // RTC CMOS real
-                tv_nsec: ((ticks % 100) * 10_000_000) as i64,
-            }
+            let (sec, nsec) = crate::time::rtc::realtime();
+            Timespec { tv_sec: sec, tv_nsec: nsec }
         }
-        CLOCK_MONOTONIC | CLOCK_MONOTONIC_RAW => {
-            Timespec {
-                tv_sec: (ticks / 100) as i64,
-                tv_nsec: ((ticks % 100) * 10_000_000) as i64,
-            }
+        CLOCK_MONOTONIC | CLOCK_MONOTONIC_RAW | CLOCK_BOOTTIME => {
+            let ns = crate::time::pit::monotonic_ns();
+            Timespec { tv_sec: (ns / 1_000_000_000) as i64, tv_nsec: (ns % 1_000_000_000) as i64 }
+        }
+        // Los «gruesos» de Linux: el último tick, sin interpolar (más baratos).
+        CLOCK_REALTIME_COARSE => {
+            Timespec { tv_sec: crate::time::rtc::now_epoch(), tv_nsec: ((ticks % 100) * 10_000_000) as i64 }
+        }
+        CLOCK_MONOTONIC_COARSE => {
+            Timespec { tv_sec: (ticks / 100) as i64, tv_nsec: ((ticks % 100) * 10_000_000) as i64 }
         }
         CLOCK_PROCESS_CPUTIME_ID | CLOCK_THREAD_CPUTIME_ID => {
             // [2.2.0] CPU consumida de verdad (utime+stime): la del proceso
@@ -7263,17 +7271,32 @@ fn sys_clock_gettime(clk_id: i32, tp_ptr: usize) -> i32 {
     0
 }
 
-fn sys_clock_getres(clk_id: i32, res_ptr: usize) -> i32 {
-    if clk_id < 0 || clk_id > 4 {
-        return -22; // -EINVAL
+/// [2.2.0] Resolución de verdad de cada reloj, la misma por la ABI nativa y
+/// por la de Linux (antes la nativa decía 10 ms para todos y la de Linux 1 ns
+/// para cualquier id, también los que no existen). Los relojes interpolados con
+/// el TSC dan 1 ns como Linux con hrtimers; los gruesos y los de CPU (que se
+/// cuentan en ticks) dan 10 ms. Sin TSC calibrado, todo va a 10 ms.
+fn resolucion_reloj_ns(clk_id: i32) -> Option<i64> {
+    let interpolado = if crate::time::pit::tsc_hz_cacheado() != 0 { 1 } else { 10_000_000 };
+    match clk_id {
+        CLOCK_REALTIME | CLOCK_MONOTONIC | CLOCK_MONOTONIC_RAW | CLOCK_BOOTTIME => Some(interpolado),
+        CLOCK_PROCESS_CPUTIME_ID | CLOCK_THREAD_CPUTIME_ID
+        | CLOCK_REALTIME_COARSE | CLOCK_MONOTONIC_COARSE => Some(10_000_000),
+        _ => None,
     }
+}
+
+fn sys_clock_getres(clk_id: i32, res_ptr: usize) -> i32 {
+    let Some(res_ns) = resolucion_reloj_ns(clk_id) else {
+        return -22; // -EINVAL
+    };
     if res_ptr != 0 {
         if !verify_user_buffer(res_ptr, core::mem::size_of::<Timespec>()) {
             return -14; // -EFAULT
         }
         let res = Timespec {
             tv_sec: 0,
-            tv_nsec: 10_000_000,
+            tv_nsec: res_ns,
         };
         let res_bytes = unsafe {
             core::slice::from_raw_parts(&res as *const Timespec as *const u8, core::mem::size_of::<Timespec>())
@@ -8642,7 +8665,8 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                 if nsec < 0 || nsec >= 1_000_000_000 || sec < 0 { return (-22, 0); }
                 let ticks_ts = (sec as u64) * 100 + (nsec as u64 + 9_999_999) / 10_000_000;
                 plazo = if cmd == FUTEX_WAIT {
-                    ahora + ticks_ts.max(1)
+                    // [2.2.0] Relativo: desde ahora, no desde el último tick.
+                    crate::time::pit::tick_objetivo((sec as u64).saturating_mul(1_000_000_000).saturating_add(nsec as u64)).max(ahora + 1)
                 } else if opu & FUTEX_CLOCK_REALTIME != 0 {
                     let epoch_ahora = crate::time::rtc::now_epoch() as u64;
                     let restante = (sec as u64).saturating_sub(epoch_ahora) * 100;
@@ -9091,8 +9115,10 @@ fn epoll_wait_impl(epfd: i32, events_out: &mut [process::EpollEvent], timeout: i
         None => return -9,
     };
 
+    // [2.2.0] El plazo antes que el tick de inicio: si entre los dos pasa un
+    // tick, la espera sólo se alarga (nunca vence antes de lo pedido).
+    let wait_ticks = if timeout > 0 { crate::time::pit::ticks_relativos((timeout as u64) * 1_000_000) } else { 0 };
     let start_tick = crate::time::pit::ticks();
-    let wait_ticks = if timeout > 0 { ((timeout as u64) + 9) / 10 } else { 0 };
 
     loop {
         let mut ready_count = 0usize;
@@ -10211,10 +10237,9 @@ fn sys_gettimeofday(tv_ptr: usize, tz_ptr: usize) -> i64 {
         if !verify_user_buffer(tv_ptr, core::mem::size_of::<TimeVal>()) {
             return -14; // -EFAULT
         }
-        let ticks = crate::time::pit::ticks();
-        let sec = crate::time::rtc::now_epoch(); // RTC CMOS real + PIT
-        let usec = ((ticks % 100) * 10000) as i64;
-        let tv = TimeVal { tv_sec: sec, tv_usec: usec };
+        // [2.2.0] Microsegundos de verdad (antes, múltiplos de 10 ms).
+        let (sec, nsec) = crate::time::rtc::realtime();
+        let tv = TimeVal { tv_sec: sec, tv_usec: nsec / 1000 };
         let tv_bytes = unsafe {
             core::slice::from_raw_parts(&tv as *const TimeVal as *const u8, core::mem::size_of::<TimeVal>())
         };
@@ -10271,7 +10296,14 @@ fn sys_getitimer(which: i32, curr_value_ptr: usize) -> i64 {
     // [2.2.0] Devuelve también el intervalo y los temporizadores de CPU (antes,
     // intervalo siempre 0 y VIRTUAL/PROF leían la alarma real).
     let (rest, iv) = process::current_process().map(|p| itimer_estado(p, which)).unwrap_or((0, 0));
-    let it = ITimerVal { it_interval: ticks_a_timeval(iv), it_value: ticks_a_timeval(rest) };
+    let mut it = ITimerVal { it_interval: ticks_a_timeval(iv), it_value: ticks_a_timeval(rest) };
+    // [2.2.0] ITIMER_REAL va por el reloj de pared: lo que falta en microsegundos
+    // (redondeado hacia arriba, como Linux) y nunca más de lo pedido.
+    if which == ITIMER_REAL && rest > 0 {
+        let vence = process::current_process().map(|p| p.alarm_ticks).unwrap_or(0);
+        let us = ((crate::time::pit::ns_restantes(vence) + 999) / 1000).max(1);
+        it.it_value = TimeVal { tv_sec: (us / 1_000_000) as i64, tv_usec: (us % 1_000_000) as i64 };
+    }
     let it_bytes = unsafe {
         core::slice::from_raw_parts(&it as *const ITimerVal as *const u8, core::mem::size_of::<ITimerVal>())
     };
@@ -10313,7 +10345,10 @@ fn sys_setitimer(which: i32, new_value_ptr: usize, old_value_ptr: usize) -> i64 
     if let Some(p) = process::current_process() {
         match which {
             ITIMER_REAL => {
-                p.alarm_ticks = if v > 0 { crate::time::pit::ticks() + v } else { 0 };
+                // [2.2.0] El primer vencimiento se cuenta desde ahora (ns), no desde el último tick.
+                let ns = (new_it.it_value.tv_sec as u64).saturating_mul(1_000_000_000)
+                    .saturating_add((new_it.it_value.tv_usec as u64) * 1000);
+                p.alarm_ticks = if v > 0 { crate::time::pit::tick_objetivo(ns) } else { 0 };
                 p.itimer_real_intervalo = iv;
             }
             ITIMER_VIRTUAL => p.itimer_virt = [v, iv],
@@ -10812,15 +10847,15 @@ fn sys_timerfd_settime(fd: i32, flags: i32, new_value_ptr: usize, old_value_ptr:
         if !verify_user_buffer(old_value_ptr, core::mem::size_of::<ITimerSpec>()) {
             return -14;
         }
-        let rem_ticks = if tf.expire_ticks > cur_ticks { tf.expire_ticks - cur_ticks } else { 0 };
+        let rem_ns = if tf.expire_ticks > cur_ticks { crate::time::pit::ns_restantes(tf.expire_ticks).max(1) } else { 0 };
         let old_val = ITimerSpec {
             it_interval: Timespec {
                 tv_sec: (tf.interval_ticks / 100) as i64,
                 tv_nsec: ((tf.interval_ticks % 100) * 10_000_000) as i64,
             },
-            it_value: Timespec {
-                tv_sec: (rem_ticks / 100) as i64,
-                tv_nsec: ((rem_ticks % 100) * 10_000_000) as i64,
+            it_value: Timespec { // [2.2.0] en ns, nunca más de lo pedido
+                tv_sec: (rem_ns / 1_000_000_000) as i64,
+                tv_nsec: (rem_ns % 1_000_000_000) as i64,
             },
         };
         let old_bytes = unsafe {
@@ -10840,8 +10875,9 @@ fn sys_timerfd_settime(fd: i32, flags: i32, new_value_ptr: usize, old_value_ptr:
         let val_ticks = (new_val.it_value.tv_sec as u64 * 100) + ((new_val.it_value.tv_nsec as u64 + 9_999_999) / 10_000_000);
         tf.expire_ticks = val_ticks;
     } else {
-        let val_ticks = (new_val.it_value.tv_sec as u64 * 100) + ((new_val.it_value.tv_nsec as u64 + 9_999_999) / 10_000_000);
-        tf.expire_ticks = cur_ticks + val_ticks;
+        // [2.2.0] Relativo: desde ahora (ns), no desde el último tick.
+        tf.expire_ticks = crate::time::pit::tick_objetivo((new_val.it_value.tv_sec as u64).saturating_mul(1_000_000_000)
+            .saturating_add(new_val.it_value.tv_nsec as u64));
     }
     tf.expirations = 0;
 
@@ -10875,16 +10911,16 @@ fn sys_timerfd_gettime(fd: i32, curr_value_ptr: usize) -> i64 {
     };
 
     let cur_ticks = crate::time::pit::ticks();
-    let rem_ticks = if tf.expire_ticks > cur_ticks { tf.expire_ticks - cur_ticks } else { 0 };
+    let rem_ns = if tf.expire_ticks > cur_ticks { crate::time::pit::ns_restantes(tf.expire_ticks).max(1) } else { 0 };
 
     let cur_val = ITimerSpec {
         it_interval: Timespec {
             tv_sec: (tf.interval_ticks / 100) as i64,
             tv_nsec: ((tf.interval_ticks % 100) * 10_000_000) as i64,
         },
-        it_value: Timespec {
-            tv_sec: (rem_ticks / 100) as i64,
-            tv_nsec: ((rem_ticks % 100) * 10_000_000) as i64,
+        it_value: Timespec { // [2.2.0] en ns, nunca más de lo pedido
+            tv_sec: (rem_ns / 1_000_000_000) as i64,
+            tv_nsec: (rem_ns % 1_000_000_000) as i64,
         },
     };
 
@@ -11856,10 +11892,7 @@ fn sys_ppoll(fds_ptr: usize, nfds: usize, tmo_ptr: usize,
         // reducirlo a milisegundos i32. La espera se satura sólo en ticks.
         Some((ts.tv_sec as u128) * 1_000_000_000 + (ts.tv_nsec as u128))
     } else { None };
-    let ticks = duration_ns.map(|ns| {
-        let q = ns / (SELECT_TICK_NS as u128) + u128::from(ns % (SELECT_TICK_NS as u128) != 0);
-        q.min(u64::MAX as u128) as u64
-    });
+    let ticks = duration_ns.map(|ns| crate::time::pit::ticks_relativos(ns.min(u64::MAX as u128) as u64));
     let start = crate::time::pit::ticks();
     let rc = poll_comun(fds_ptr, nfds, ticks, mascara_previa);
     if actualizar_linux {
@@ -13312,10 +13345,11 @@ fn temporizador_actual(id: i32) -> Option<&'static mut process::types::Temporiza
 
 /// Valor actual (lo que falta y el periodo) en formato `itimerspec`.
 fn itimerspec_de(t: &process::types::TemporizadorPosix) -> ITimerSpec {
-    let ahora = crate::time::pit::ticks();
-    let falta = if t.vence == 0 { 0 } else { t.vence.saturating_sub(ahora).max(1) };
+    // [2.2.0] Lo que falta, en nanosegundos y nunca más de lo pedido.
+    let falta = if t.vence == 0 { 0 } else { crate::time::pit::ns_restantes(t.vence).max(1) };
     let ts = |k: u64| Timespec { tv_sec: (k / 100) as i64, tv_nsec: ((k % 100) * 10_000_000) as i64 };
-    ITimerSpec { it_interval: ts(t.intervalo), it_value: ts(falta) }
+    let tsn = |n: u64| Timespec { tv_sec: (n / 1_000_000_000) as i64, tv_nsec: (n % 1_000_000_000) as i64 };
+    ITimerSpec { it_interval: ts(t.intervalo), it_value: tsn(falta) }
 }
 
 fn sys_timer_create(clockid: i32, sevp_ptr: usize, timerid_ptr: usize) -> i32 {
@@ -13420,7 +13454,9 @@ fn sys_timer_settime(timerid: i32, flags: i32, new_val_ptr: usize, old_val_ptr: 
             process::temporizadores::a_ticks(nuevo.it_value.tv_sec, nuevo.it_value.tv_nsec).max(ahora + 1)
         }
     } else {
-        ahora + process::temporizadores::a_ticks(nuevo.it_value.tv_sec, nuevo.it_value.tv_nsec).max(1)
+        // [2.2.0] Relativo: desde ahora (ns), no desde el último tick.
+        crate::time::pit::tick_objetivo((nuevo.it_value.tv_sec.max(0) as u64).saturating_mul(1_000_000_000)
+            .saturating_add(nuevo.it_value.tv_nsec.max(0) as u64)).max(ahora + 1)
     };
     0
 }
@@ -14959,8 +14995,8 @@ fn select_comun(nfds: i32, rd: usize, wr: usize, ex: usize, timeout: usize, nano
     let w = match select_leer_set(wr, nbytes) { Ok(v) => v, Err(e) => return e };
     let x = match select_leer_set(ex, nbytes) { Ok(v) => v, Err(e) => return e };
     let duration = match select_timeout(timeout, nano) { Ok(v) => v, Err(e) => return e };
+    let wait = duration.map(crate::time::pit::ticks_relativos);
     let start = crate::time::pit::ticks();
-    let wait = duration.map(|ns| ns / SELECT_TICK_NS + u64::from(ns % SELECT_TICK_NS != 0));
     loop {
         let proc = match process::current_process() { Some(p) => p, None => return -3 };
         let mut rr = [0u64; SELECT_WORDS];
@@ -15286,7 +15322,7 @@ fn sys_rt_sigtimedwait(uthese_ptr: usize, uinfo_ptr: usize, uts_ptr: usize,
         if tv_nsec < 0 || tv_nsec >= 1_000_000_000 || tv_sec < 0 {
             return -22; // -EINVAL
         }
-        espera_ticks = Some((tv_sec as u64) * 100 + (tv_nsec as u64 + 9_999_999) / 10_000_000);
+        espera_ticks = Some(crate::time::pit::ticks_relativos((tv_sec as u64).saturating_mul(1_000_000_000).saturating_add(tv_nsec as u64)));
     }
     let mut set_b = [0u8; 8];
     if paging::copy_from_user(&mut set_b, uthese_ptr, 8).is_err() { return -14; }

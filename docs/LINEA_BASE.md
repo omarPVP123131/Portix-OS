@@ -154,6 +154,7 @@ cambiar nada.
    tiempo quieto y luego saltar 10 ms. El núcleo ya calibra el TSC
    (`pit::tsc_hz_estimate`), así que hay con qué interpolar. También limita
    estas medidas: por eso cada una dura 300 ms (±3 % de cuantización).
+   **Arreglado** (TEST 4938): ver «Antes y después».
 6. **`read` de /dev/zero, ×3,8; `open` y `stat`, ×2,7.** Con KVM la syscall
    vacía ya va casi a la par (×1,2), así que el coste está en VFS y en la
    copia a usuario.
@@ -174,6 +175,15 @@ La cifra con KVM sale en la siguiente suite completa de la CI.
 |---|---|---|---|---|
 | El `write` despierta al lector de la tubería (TEST 4937), TCG | tubería: 1 byte de ida y vuelta | 10,0 ms | 25,1 µs | 83,2 µs |
 | Lo mismo con KVM (run 47232773662) | tubería: 1 byte de ida y vuelta | 10,0 ms (×511) | 83,7 µs (×4,8) | 17,5 µs |
+| Reloj interpolado con el TSC (TEST 4938), TCG | paso real de `CLOCK_MONOTONIC` | 10 ms | 1,4 µs (×20) | 67 ns |
+
+**Reloj.** `CLOCK_MONOTONIC` y `CLOCK_REALTIME` son el tick del PIT más los
+nanosegundos que el TSC ha contado desde ese tick (`pit::monotonic_ns`). Un
+contador de secuencia en `pit_tick` hace coherente la pareja tick/TSC desde
+cualquier CPU, y un máximo atómico impide que el reloj retroceda. El paso que
+queda (1,4 µs con TCG) es el coste de la syscall misma: Linux lee el reloj en
+el vDSO, sin entrar al núcleo, y Portix no tiene vDSO. Con el reloj fino
+también se mide mejor el resto: el ±3 % de cuantización desaparece.
 
 **Tubería.** El lector que encuentra la tubería vacía se inscribe en ella. Si
 puede repetir la llamada, queda `Blocked` y cede la CPU; si no hay a quién

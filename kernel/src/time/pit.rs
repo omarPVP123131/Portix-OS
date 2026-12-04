@@ -195,6 +195,9 @@ fn ventana_cubre(cpu: usize, tsc_tick_anterior: u64, ahora: u64) -> (bool, u64, 
 /// Called from the IRQ0 stub in isr.asm.
 #[no_mangle]
 pub extern "C" fn pit_tick() {
+    // [2.2.0] Secuencia impar mientras TICKS y TSC_ULTIMO_TICK no concuerdan
+    // (lo que lee `monotonic_ns` desde otra CPU).
+    RELOJ_SEQ.fetch_add(1, Ordering::AcqRel);
     let ahora = unsafe { core::arch::x86_64::_rdtsc() };
     let antes = TSC_ULTIMO_TICK.swap(ahora, Ordering::Relaxed);
     let hz = TSC_HZ.load(Ordering::Relaxed);
@@ -246,6 +249,7 @@ pub extern "C" fn pit_tick() {
         }
     }
     let ahora_ticks = TICKS.fetch_add(sumar, Ordering::Relaxed) + sumar;
+    RELOJ_SEQ.fetch_add(1, Ordering::AcqRel);
     // [2.2.0] `intr` de /proc/stat y muestra de la carga media cada 5 s.
     crate::process::carga::irq(0);
     crate::process::carga::tick_bsp(ahora_ticks);
@@ -258,6 +262,79 @@ pub extern "C" fn pit_tick() {
 #[inline(always)]
 pub fn ticks() -> u64 {
     TICKS.load(Ordering::Relaxed)
+}
+
+// ── [2.2.0] Reloj monótono con resolución de nanosegundos ──────────────────
+// Antes CLOCK_MONOTONIC/REALTIME eran los ticks del PIT: el tiempo se quedaba
+// quieto 10 ms y luego saltaba (la línea base midió un paso real de 10 ms
+// mientras `clock_getres` decía 1 ns). Ahora el tick sigue siendo la base —así
+// el reloj no se separa de las esperas, que vencen en ticks— y dentro del tick
+// se interpola con el TSC, ya calibrado contra el PIT. La interpolación se
+// recorta a [0, 10 ms): si el tick se retrasa el reloj se para en el borde, no
+// adelanta al siguiente. `ULTIMO_NS` garantiza que nunca va hacia atrás, ni
+// entre CPUs cuyo TSC no coincida del todo.
+
+pub const NS_POR_TICK: u64 = 1_000_000_000 / PIT_HZ as u64;
+static RELOJ_SEQ: AtomicU64 = AtomicU64::new(0);
+static ULTIMO_NS: AtomicU64 = AtomicU64::new(0);
+
+/// (tick, nanosegundos dentro del tick) leídos de forma coherente.
+fn tick_y_fraccion() -> (u64, u64) {
+    let hz = TSC_HZ.load(Ordering::Relaxed);
+    let mut intentos = 0u32;
+    loop {
+        intentos += 1;
+        // Red: nunca girar sin fin (p. ej. si se leyera desde dentro de pit_tick).
+        if intentos > 100_000 { return (TICKS.load(Ordering::Relaxed), 0); }
+        let s1 = RELOJ_SEQ.load(Ordering::Acquire);
+        if s1 & 1 != 0 { core::hint::spin_loop(); continue; }
+        let t = TICKS.load(Ordering::Relaxed);
+        let base = TSC_ULTIMO_TICK.load(Ordering::Relaxed);
+        let ahora = unsafe { core::arch::x86_64::_rdtsc() };
+        if RELOJ_SEQ.load(Ordering::Acquire) != s1 { continue; }
+        if hz == 0 || base == 0 { return (t, 0); }
+        let d = ahora.wrapping_sub(base) as i64;
+        if d <= 0 { return (t, 0); }
+        let ns = ((d as u128) * 1_000_000_000u128 / hz as u128) as u64;
+        return (t, ns.min(NS_POR_TICK - 1));
+    }
+}
+
+/// Nanosegundos desde el arranque (CLOCK_MONOTONIC). Nunca retrocede.
+pub fn monotonic_ns() -> u64 {
+    let (t, f) = tick_y_fraccion();
+    let v = t.saturating_mul(NS_POR_TICK).saturating_add(f);
+    let previo = ULTIMO_NS.fetch_max(v, Ordering::AcqRel);
+    v.max(previo)
+}
+
+/// Tick absoluto en el que vence un plazo de `ns` contado desde ahora: el
+/// primer borde de tick que no llega antes de tiempo. Con el reloj en
+/// nanosegundos, `ahora + ceil(ns / 10 ms)` podía vencer hasta 10 ms antes de lo
+/// pedido (el trozo de tick ya transcurrido), y ahora eso se ve al medir.
+pub fn tick_objetivo(ns: u64) -> u64 {
+    if ns == 0 { return ticks(); }
+    let fin = monotonic_ns().saturating_add(ns);
+    (fin / NS_POR_TICK + u64::from(fin % NS_POR_TICK != 0)).max(ticks() + 1)
+}
+
+/// Nanosegundos que faltan para el plazo de un temporizador que vence en el
+/// tick `vence` (para `timer_gettime`, `getitimer`, `timerfd_gettime`). El
+/// plazo pedido cae dentro del tick anterior a `vence` (`tick_objetivo` redondea
+/// hacia arriba): se descuenta ese tick menos 1 ns, así que nunca se informa más
+/// de lo que se pidió y el error es menor que un tick. 0 si ya pasó.
+pub fn ns_restantes(vence: u64) -> u64 {
+    vence.saturating_mul(NS_POR_TICK)
+        .saturating_sub(monotonic_ns())
+        .saturating_sub(NS_POR_TICK - 1)
+}
+
+/// Lo mismo, en ticks relativos a un `ticks()` leído DESPUÉS de esta llamada
+/// (si entretanto pasa un tick, la espera sólo se alarga).
+pub fn ticks_relativos(ns: u64) -> u64 {
+    if ns == 0 { return 0; }
+    let t0 = ticks();
+    tick_objetivo(ns).saturating_sub(t0).max(1)
 }
 
 /// Uptime in full seconds.

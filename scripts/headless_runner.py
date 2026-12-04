@@ -1289,7 +1289,8 @@ class PortixHeadlessRunner:
         idx = self.get_log_len()
         self._tramos.append((idx, "Sleep interrumpible"))
         self.send_command("run sleep 8")
-        self.wait_for_pattern("SYS_SLEEP 800", start_idx=idx, timeout=8.0)
+        # [2.2.0] El plazo se cuenta desde ahora, no desde el ultimo tick: 800 u 801 ticks.
+        self.wait_for_pattern(r"SYS_SLEEP 80[01] ticks", start_idx=idx, timeout=8.0, regex=True)
         time.sleep(0.5)
         t0 = time.monotonic()
         self._stdin_write(b"\x03"); self.proc.stdin.flush()
@@ -1299,7 +1300,7 @@ class PortixHeadlessRunner:
         self.wait_for_pattern("root@portix:", start_idx=idx + 20, timeout=5.0)
         idx2 = self.get_log_len()
         self.send_command("run sleep 2")
-        self.wait_for_pattern("SYS_SLEEP 200", start_idx=idx2, timeout=8.0)
+        self.wait_for_pattern(r"SYS_SLEEP 20[01] ticks", start_idx=idx2, timeout=8.0, regex=True)
         time.sleep(0.3)
         self._stdin_write(b"\x1a"); self.proc.stdin.flush()
         ok_z, _ = self.wait_for_pattern("^Z ignorado", start_idx=idx2, timeout=5.0)
@@ -3657,7 +3658,7 @@ class PortixHeadlessRunner:
             ("[TEST 144] sys_clock_gettime(CLOCK_PROCESS_CPUTIME_ID) verified", "TEST 144: clock_gettime Process CPUTime"),
             ("[TEST 145] sys_clock_gettime invalid clock ID safely rejected", "TEST 145: clock_gettime EINVAL Clock ID"),
             ("[TEST 146] sys_clock_gettime null pointer safely returns -EFAULT", "TEST 146: clock_gettime EFAULT Pointer Security"),
-            ("[TEST 147] sys_clock_getres returns 10ms", "TEST 147: clock_getres 10ms PIT Resolution"),
+            ("[TEST 147] sys_clock_getres de CLOCK_MONOTONIC da 1 ns", "TEST 147: clock_getres 1 ns (TSC)"),
             ("[TEST 148] sys_clock_getres invalid clock ID safely rejected", "TEST 148: clock_getres EINVAL Clock ID"),
             ("[TEST 149] sys_statvfs('/') metrics verified", "TEST 149: statvfs Root Metrics Query"),
             ("[TEST 150] sys_statvfs non-existent path safely returns -ENOENT", "TEST 150: statvfs ENOENT Safety"),
@@ -8461,6 +8462,7 @@ class PortixHeadlessRunner:
         ("[TEST 4935] getrusage cuenta cambios de contexto y fallos de pagina", "TEST 4935: getrusage: ru_nvcsw, ru_nivcsw, ru_minflt y ru_majflt reales"),
         ("[TEST 4936] sched_setaffinity mueve a la tarea que corre", "TEST 4936: sched_setaffinity migra la tarea en ejecucion"),
         ("[TEST 4937] el write despierta al read bloqueado en la tuberia", "TEST 4937: el write despierta al lector de la tuberia"),
+        ("[TEST 4938] CLOCK_MONOTONIC con resolucion de nanosegundos", "TEST 4938: reloj monotono en nanosegundos"),
         ("TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)", "TEST 4909: W^X real por pagina (NX en datos/pila, PROT_EXEC via mprotect)"),
         ("TEST 4900] SIGPIPE verificado", "TEST 4900: SIGPIPE + EPIPE en tuberia sin lectores"),
         ("TEST 4901] SIGPIPE accion por defecto verificada: hijo terminado por senal WTERMSIG=13", "TEST 4901: SIGPIPE por defecto termina el proceso (WIFSIGNALED/WTERMSIG POSIX)"),

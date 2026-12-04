@@ -781,7 +781,8 @@ static ESTRES_LOCK: Spinlock<()> = Spinlock::new(());
 #[no_mangle]
 pub extern "C" fn ipi_handler_rust(vector: u32) {
     crate::process::carga::interrupcion_local();
-    let yo = apic_id_actual();
+    // [2.2.0] Del bloque por CPU, no de la LAPIC (una salida de la VM menos por IPI).
+    let yo = current_cpu_id() as u32;
     for (idx, n) in NUCLEOS.iter().enumerate() {
         if n.apic_id.load(Ordering::Relaxed) == yo {
             n.ipi_recibidas.fetch_add(1, Ordering::SeqCst);
@@ -874,7 +875,14 @@ fn icr_enviar(apic_dest: u32, low: u32) -> bool {
 pub fn send_ipi(dest_apic_id: u8, vector: u8) -> bool {
     if !INICIALIZADO.load(Ordering::SeqCst) { return false; }
     let _g = ICR_LOCK.lock();
-    icr_enviar(dest_apic_id as u32, ICR_FIXED | vector as u32)
+    // [2.2.0] Sin esperar DESPUÉS a que se entregue (como el xAPIC de Linux:
+    // sólo antes de escribir): con KVM cada lectura del ICR es una salida de
+    // la VM, y la siguiente IPI ya espera a que esté libre. INIT/SIPI, al
+    // arrancar los AP, siguen esperando en `icr_enviar`.
+    if !icr_esperar_libre() { return false; }
+    lapic_escribir(LAPIC_ICR_HIGH, (dest_apic_id as u32) << 24);
+    lapic_escribir(LAPIC_ICR_LOW, ICR_FIXED | vector as u32);
+    true
 }
 
 /// Envía una IPI a todos los núcleos salvo el actual. Devuelve cuántos AP en
@@ -886,7 +894,6 @@ pub fn broadcast_ipi(vector: u8) -> usize {
     if !icr_esperar_libre() { return 0; }
     lapic_escribir(LAPIC_ICR_HIGH, 0);
     lapic_escribir(LAPIC_ICR_LOW, ICR_DEST_ALL_EXCLUDING_SELF | ICR_FIXED | vector as u32);
-    let _ = icr_esperar_libre();
     aps
 }
 
@@ -1350,7 +1357,14 @@ pub fn apic_id_bsp() -> u32 { APIC_ID_BSP.load(Ordering::SeqCst) }
 pub fn is_bsp() -> bool { current_cpu_id() as u32 == APIC_ID_BSP.load(Ordering::Relaxed) }
 
 /// APIC ID inicial del procesador actual (CPUID.1:EBX[31:24]).
+/// [2.2.0] Leído del bloque por CPU (lo guarda `percpu::instalar` con el de
+/// CPUID): con KVM cada `CPUID` sale de la VM, y esto lo llamaban el
+/// planificador en cada elección, cada tick y cada vuelta ociosa (`is_bsp`).
+/// En el perfil de la CI eran 252 000 de las 292 000 salidas de `test_posix` y
+/// 10,6 por ida y vuelta de una tubería. Antes de instalar el bloque, CPUID.
+#[inline]
 pub fn current_cpu_id() -> u8 {
+    if let Some(a) = crate::arch::percpu::apic_id_si_instalado() { return a as u8; }
     let cpuid = core::arch::x86_64::__cpuid(1);
     (cpuid.ebx >> 24) as u8
 }

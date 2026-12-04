@@ -149,6 +149,22 @@ pub fn instalar(indice: usize, apic_id: u32) {
 /// Bloque de la CPU que ejecuta esta función. Sólo válido en Ring 0 con GS ya
 /// instalado; si `gs:[0]` no coincide con ningún bloque (arranque muy
 /// temprano) devuelve el del BSP.
+/// [2.2.0] APIC ID de esta CPU si su bloque ya está instalado y GS apunta a
+/// él; `None` si no (arranque temprano de un AP). Sin efectos: a diferencia de
+/// `actual()`, un GS que no apunta a ningún bloque no cuenta como `gs_invalido`.
+#[inline]
+pub fn apic_id_si_instalado() -> Option<u32> {
+    let p: u64;
+    unsafe { core::arch::asm!("mov {}, gs:[0]", out(reg) p, options(nostack, readonly, preserves_flags)); }
+    let base = core::ptr::addr_of!(BLOQUES) as u64;
+    let fin = base + (core::mem::size_of::<PerCpu>() * MAX_CPUS) as u64;
+    if p >= base && p < fin && (p - base) % core::mem::size_of::<PerCpu>() as u64 == 0 {
+        let b = unsafe { &*(p as *const PerCpu) };
+        if b.instalado.load(Ordering::Relaxed) { return Some(b.apic_id as u32); }
+    }
+    None
+}
+
 #[inline]
 pub fn actual() -> &'static PerCpu {
     let p: u64;

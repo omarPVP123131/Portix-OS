@@ -1105,8 +1105,19 @@ fn dma_preparar() -> bool {
     true
 }
 
+/// [2.2.0] Se pregunta una vez (CPUID sale de la VM y esto va en cada orden DMA).
 fn en_hipervisor() -> bool {
-    core::arch::x86_64::__cpuid(1).ecx & (1 << 31) != 0
+    use core::sync::atomic::{AtomicU8, Ordering};
+    static CACHE: AtomicU8 = AtomicU8::new(0); // 0 = sin saber, 1 = no, 2 = sí
+    match CACHE.load(Ordering::Relaxed) {
+        1 => false,
+        2 => true,
+        _ => {
+            let si = core::arch::x86_64::__cpuid(1).ecx & (1 << 31) != 0;
+            CACHE.store(if si { 2 } else { 1 }, Ordering::Relaxed);
+            si
+        }
+    }
 }
 
 /// Órdenes atendidas por DMA desde el arranque (para `/proc` y diagnóstico).

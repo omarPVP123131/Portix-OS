@@ -440,7 +440,10 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     Búferes de recepción de un byte por un desbordamiento del mux de QEMU, y
     el UART se lee una vez por tick si está vacío. Con TCG, accesos a
     dispositivos por `fork` de 287 a 0,3 y por hilo de 402 a 0,1.
-  - [ ] Cifras de KVM con virtio-console (CI, job «linea base kvm»).
+  - [x] Cifras de KVM con virtio-console (run 47270310073, con trazas):
+    `fork` de 4,6 ms a 240 µs, `fork`+`execve` de 6,7 a 1,3 ms y un hilo de
+    6,7 ms a 273 µs (sin trazas: 140 µs, 1,0 ms y 89 µs). Certificado
+    3119/3119/0.
   - [ ] Las líneas raras `[T-005] … SIGKILL pendiente` y `PROC: exit unknown
     PID` siguen saliendo por la serie aunque `process_traces` esté a 0.
   - [ ] Volcado diferido de ext2 (como Linux): los bloques sucios se quedan en

@@ -293,11 +293,11 @@ las fases por la hora de llegada de cada línea `BANCO`. Las notificaciones
 virtio no salen en la traza: QEMU las atiende por ioeventfd y, con KVM, no
 llegan al proceso de QEMU.
 
-Estas cifras se tomaron con la consola en la `virtconsole` del puerto 0
-(`6c9e77c`). Ahora va por un `virtserialport` en el puerto 1, porque QEMU
-descarta lo que envía una virtconsole cuando el anfitrión no lee a tiempo. El
-camino por línea es el mismo (un slot y una notificación), así que se esperan
-las mismas cifras; la CI vuelve a medir KVM.
+Las cifras de TCG de abajo se tomaron con la consola en la `virtconsole` del
+puerto 0 (`6c9e77c`). Ahora va por un `virtserialport` en el puerto 1, porque
+QEMU descarta lo que envía una virtconsole cuando el anfitrión no lee a
+tiempo. El camino por línea es el mismo (un slot y una notificación). Las de
+KVM, al final de la sección, ya son con el virtserialport.
 
 Accesos a dispositivos por operación con las trazas encendidas, con TCG:
 
@@ -320,8 +320,28 @@ Tiempos con TCG, mismas trazas (247 bytes por `fork`), antes (`lb9`) y después:
 | arranque hasta la consola | 1,5 s | 1,0 s | 1,0 s |
 
 Con TCG un byte por el UART es barato, así que la diferencia de verdad está en
-KVM, donde cada acceso eliminado ahorra ~20 µs en la CI. Las cifras de KVM las
-da la CI (job «linea base kvm»).
+KVM, donde cada acceso eliminado ahorra ~20 µs en la CI.
+
+Con KVM (CI, run 47270310073, `5248a2f`, virtserialport; AMD EPYC 7763, otra
+CPU que la del run 47253454655, así que el «antes» es orientativo):
+
+| Medida | Portix, UART (47253454655) | Portix, virtio | Sin trazas, virtio | Alpine 3.25 | Portix / Alpine |
+|---|---|---|---|---|---|
+| `fork` + `_exit` + `waitpid` | 4,6 ms | 240 µs | 140 µs | 113 µs | ×2,1 |
+| `fork` + `execve` + `waitpid` | 6,7 ms | 1,3 ms | 1,0 ms | 632 µs | ×2,0 |
+| `pthread_create` + `join` | 6,7 ms | 273 µs | 89 µs | 37,6 µs | ×7,3 |
+| crear y borrar un fichero | 2,7 ms | 3,0 ms | 2,9 ms | 14,9 µs | ×205 |
+| tubería: ida y vuelta | 80,8 µs | 68,5 µs | 90,9 µs | 22,3 µs | ×3,1 |
+| escribir 16 MiB + `fsync` | 34,0 MB/s | 42,3 MB/s | 39,5 MB/s | 722 MB/s | ×17,1 |
+| arranque hasta la consola | — | 1,8 s | 1,7 s | 4,9 s | ×0,37 |
+
+Con las trazas encendidas, `fork` pasa de 4,6 ms a 240 µs (÷19) y un hilo de
+6,7 ms a 273 µs (÷25). Lo que queda entre «Portix» y «sin trazas» (100 µs por
+`fork`, 184 µs por hilo) son unas pocas notificaciones por línea (cada una,
+otra salida de la VM) y el formateo de las trazas. En `perfil_kvm.py`, la
+serie baja a lecturas del LSR (1 635 en todo `test_posix`, una por tick con el
+UART vacío). Lo que manda ahora es lo mismo que sin trazas: el disco IDE
+(crear/borrar, `fsync`) y el LAPIC (la tubería).
 
 ## Límites de la medida
 

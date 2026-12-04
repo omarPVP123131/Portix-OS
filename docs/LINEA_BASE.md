@@ -176,6 +176,7 @@ La cifra con KVM sale en la siguiente suite completa de la CI.
 | El `write` despierta al lector de la tubería (TEST 4937), TCG | tubería: 1 byte de ida y vuelta | 10,0 ms | 25,1 µs | 83,2 µs |
 | Lo mismo con KVM (run 47232773662) | tubería: 1 byte de ida y vuelta | 10,0 ms (×511) | 83,7 µs (×4,8) | 17,5 µs |
 | Reloj interpolado con el TSC (TEST 4938), TCG | paso real de `CLOCK_MONOTONIC` | 10 ms | 1,4 µs (×20) | 67 ns |
+| Lo mismo con KVM (run 47241759999) | paso real de `CLOCK_MONOTONIC` | 10 ms (×500000) | 260 ns (×11,3) | 23 ns |
 
 **Reloj.** `CLOCK_MONOTONIC` y `CLOCK_REALTIME` son el tick del PIT más los
 nanosegundos que el TSC ha contado desde ese tick (`pit::monotonic_ns`). Un
@@ -184,6 +185,13 @@ cualquier CPU, y un máximo atómico impide que el reloj retroceda. El paso que
 queda (1,4 µs con TCG) es el coste de la syscall misma: Linux lee el reloj en
 el vDSO, sin entrar al núcleo, y Portix no tiene vDSO. Con el reloj fino
 también se mide mejor el resto: el ±3 % de cuantización desaparece.
+Ojo al comparar las filas de KVM entre runs: la CI no siempre cae en la misma
+CPU (run 47232773662: AMD EPYC 9V45; run 47241759999: Intel Xeon 6975P-C), y
+en el segundo `fork`+`waitpid`, hilos y crear/borrar salieron más lentos
+(6,5 ms, 10,0 ms y 4,9 ms frente a 4,2, 6,5 y 2,8). Con TCG, en la misma
+máquina, esas tres medidas no empeoraron con el reloj nuevo (×0,77 → ×0,67,
+×3,2 → ×2,7 y ×7,0 → ×6,4). Que valgan casi un tick apunta a esperas que
+duermen hasta el siguiente tick de 10 ms: es lo próximo que hay que medir.
 
 **Tubería.** El lector que encuentra la tubería vacía se inscribe en ella. Si
 puede repetir la llamada, queda `Blocked` y cede la CPU; si no hay a quién

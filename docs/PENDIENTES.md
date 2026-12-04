@@ -426,7 +426,8 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     `CLOCK_MONOTONIC`/`REALTIME` son el tick del PIT más el TSC transcurrido
     desde él (seqlock en `pit_tick`, nunca retrocede); `clock_getres` dice 1 ns,
     10 ms o -EINVAL; las esperas cuentan el plazo desde ahora. Paso real con
-    TCG: 10 ms → 1,4 µs (Linux: 68 ns, por el vDSO). Pendiente de certificar.
+    TCG: 10 ms → 1,4 µs (Linux: 68 ns, por el vDSO); con KVM, 10 ms → 260 ns
+    (Linux: 23 ns). Certificado 3117/3117/0 (run 47241759999).
   - [ ] Sin vDSO: leer el reloj cuesta una syscall entera (1,4 µs con TCG frente
     a 68 ns en Linux). Un vDSO con la página del reloj lo dejaría en usuario.
   - [ ] Los temporizadores siguen venciendo en el borde del tick (hasta 10 ms

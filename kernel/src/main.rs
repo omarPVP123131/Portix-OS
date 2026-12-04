@@ -632,6 +632,13 @@ unsafe {
         unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
         let now = time::pit::ticks();
 
+        // [2.2.0] Volcado diferido de ext2: con la consola ociosa, lo pendiente
+        // de un proceso que sigue en un AP (o en segundo plano) vence aquí.
+        if crate::drivers::storage::vfs::volcado_pendiente() {
+            let _cgn = crate::arch::bkl::Guard::tomar();
+            crate::drivers::storage::vfs::volcar_si_vencido();
+        }
+
         // ── Poll Network (e1000 / ARP / ICMP / IPv4) ─────────────────────
         let tramas = crate::net::poll();
         crate::net::dhcp::escribir_resolv_pendiente();

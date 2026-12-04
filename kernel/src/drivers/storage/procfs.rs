@@ -37,6 +37,12 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "net" {
         return Some((ProcFileType::SysDirectory(2), true));
     }
+    if rel == "sys/vm" {
+        return Some((ProcFileType::SysDirectory(3), true));
+    }
+    if rel == "sys/vm/dirty_expire_centisecs" {
+        return Some((ProcFileType::DirtyExpire, false));
+    }
     if rel == "net/tcp" {
         return Some((ProcFileType::NetTcp, false));
     }
@@ -69,6 +75,9 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     }
     if rel == "virtio_console" {
         return Some((ProcFileType::VirtioConsole, false));
+    }
+    if rel == "diskstats" {
+        return Some((ProcFileType::Diskstats, false));
     }
     if rel == "loadavg" {
         return Some((ProcFileType::Loadavg, false));
@@ -166,6 +175,7 @@ pub fn node_name(ft: ProcFileType) -> &'static str {
         ProcFileType::SyscallTrace => "syscalls",
         ProcFileType::SerialTrace => "traza",
         ProcFileType::ProcessTraces => "process_traces",
+        ProcFileType::DirtyExpire => "dirty_expire_centisecs",
         ProcFileType::CpuProfiler => "profiler",
         ProcFileType::Frames => "frames",
         ProcFileType::DebugChannel => "dbg",
@@ -201,8 +211,10 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             let total_kb = total_m * 4;
             let free_kb = libres_m * 4;
             format!(
-                "MemTotal:       {:8} kB\nMemFree:        {:8} kB\nMemAvailable:   {:8} kB\nBuffers:               0 kB\nCached:                0 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\n",
-                total_kb, free_kb, free_kb
+                "MemTotal:       {:8} kB\nMemFree:        {:8} kB\nMemAvailable:   {:8} kB\nBuffers:               0 kB\nCached:                0 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\nDirty:          {:8} kB\nWriteback:             0 kB\n",
+                total_kb, free_kb, free_kb,
+                // [2.2.0] Bloques de ext2 escritos y aún no volcados (volcado diferido).
+                crate::fs::ext2::BYTES_SUCIOS.load(core::sync::atomic::Ordering::Relaxed) / 1024
             ).into_bytes()
         }
         ProcFileType::Cpuinfo => {
@@ -519,6 +531,9 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             if crate::drivers::serial::trace_enabled() { Vec::from(&b"1\n"[..]) } else { Vec::from(&b"0\n"[..]) }
         }
         ProcFileType::VirtioConsole => crate::drivers::virtio_console::proc_report().into_bytes(),
+        ProcFileType::Diskstats => crate::drivers::storage::registry::diskstats().into_bytes(),
+        ProcFileType::DirtyExpire => format!("{}\n",
+            crate::fs::ext2::VOLCADO_PLAZO.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
         ProcFileType::ProcessTraces => {
             if crate::drivers::serial::process_traces_enabled() { Vec::from(&b"1\n"[..]) } else { Vec::from(&b"0\n"[..]) }
         }
@@ -622,6 +637,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("smp_estres"), false));
         entries.push((String::from("loadavg"), false));
         entries.push((String::from("virtio_console"), false));
+        entries.push((String::from("diskstats"), false));
         entries.push((String::from("mounts"), false));
         entries.push((String::from("modules"), false));
         entries.push((String::from("stat"), false));
@@ -644,6 +660,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("."), true));
         entries.push((String::from(".."), true));
         entries.push((String::from("portix"), true));
+        entries.push((String::from("vm"), true));
     } else if p == "/proc/net" {
         entries.push((String::from("."), true));
         entries.push((String::from(".."), true));
@@ -654,6 +671,10 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from(".."), true));
         entries.push((String::from("traza"), false));
         entries.push((String::from("process_traces"), false));
+    } else if p == "/proc/sys/vm" {
+        entries.push((String::from("."), true));
+        entries.push((String::from(".."), true));
+        entries.push((String::from("dirty_expire_centisecs"), false));
     } else if p == "/proc/self" || p.starts_with("/proc/") {
         let rel = &p[6..];
         let valid = if rel == "self" {
@@ -691,7 +712,7 @@ pub fn stat_proc(path: &str) -> Result<Stat, i32> {
         st.st_size = 0;
     } else {
         let content = generate_content(ft);
-        st.st_mode = if matches!(ft, ProcFileType::SerialTrace | ProcFileType::ProcessTraces) { 0o100644 } else { 0o100444 };
+        st.st_mode = if matches!(ft, ProcFileType::SerialTrace | ProcFileType::ProcessTraces | ProcFileType::DirtyExpire) { 0o100644 } else { 0o100444 };
         st.st_nlink = 1;
         st.st_size = content.len() as i64;
     }

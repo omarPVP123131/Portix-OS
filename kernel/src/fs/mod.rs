@@ -127,6 +127,11 @@ pub trait SistemaDeFicheros: Send {
     fn enlazar(&mut self, existente: &str, nuevo: &str) -> Resultado<()>;
     /// Vuelca a disco lo pendiente y ESPERA a que termine. ramfs: no-op.
     fn sincronizar(&mut self) -> Resultado<()>;
+    /// [2.2.0] Volcado diferido: si el plazo de lo pendiente ya venció
+    /// (`ahora`, en ticks), lo vuelca. Devuelve el plazo de lo que quede.
+    fn volcar_vencido(&mut self, _ahora: u64) -> Option<u64> { None }
+    /// [2.2.0] Hay cambios en memoria que aún no están en el disco.
+    fn pendiente_de_volcar(&self) -> bool { false }
     /// Verificador de invariantes interno.
     fn verificar(&mut self) -> Resultado<InformeVerificacion>;
     /// Bloques libres/totales y tamaño de bloque, para `statvfs`.

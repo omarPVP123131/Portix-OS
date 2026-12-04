@@ -146,8 +146,24 @@ const CACHE_BYTES: usize = 2 * 1024 * 1024;
 /// de la VM; leer un ELF de 1,4 MB pasa de ~700 órdenes a ~25.
 const TRAMO_BYTES: usize = 64 * 1024;
 
-/// [2.1.1] Tope de un lote de escrituras antes de volcarlo a mitad de operación.
+/// [2.1.1] Tope de bloques sucios en memoria antes de volcarlos (también a
+/// mitad de una operación).
 const LOTE_MAX_BYTES: usize = 1024 * 1024;
+
+/// [2.2.0] Volcado diferido, como Linux: los bloques sucios se quedan en
+/// memoria hasta 5 s desde el primer cambio (o hasta `fsync`/`sync`/`syncfs`,
+/// desmontar, apagar, E/S cruda al disco o `LOTE_MAX_BYTES`). Antes cada
+/// operación los escribía al terminar: crear y borrar un fichero vacío
+/// costaba 2,7 ms con KVM (unos 250 accesos al IDE).
+pub const VOLCADO_DIFERIDO_TICKS: u64 = 500;
+
+/// [2.2.0] Plazo vigente en ticks de 10 ms (= centisegundos), ajustable en
+/// /proc/sys/vm/dirty_expire_centisecs como en Linux.
+pub static VOLCADO_PLAZO: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(VOLCADO_DIFERIDO_TICKS);
+
+#[inline]
+fn plazo() -> u64 { VOLCADO_PLAZO.load(core::sync::atomic::Ordering::Relaxed) }
 
 /// [2.1.1] Entradas de la caché ruta -> número de inodo de `leer`.
 const RUTAS_CACHE: usize = 16;
@@ -202,6 +218,20 @@ impl CacheBloques {
     }
 }
 
+/// [2.2.0] Bytes de bloques escritos y aún no volcados, de todos los ext2
+/// montados (`Dirty:` de /proc/meminfo).
+pub static BYTES_SUCIOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// [2.2.0] Volcados hechos por plazo vencido (no por `fsync`/`sync`).
+pub static VOLCADOS_DIFERIDOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// [2.2.0] Al desmontar (se suelta la instancia) no se pierde lo pendiente.
+impl Drop for Ext2 {
+    fn drop(&mut self) {
+        if self.sucio_desde != 0 { let _ = self.volcar_ahora(); }
+    }
+}
+
 pub struct Ext2 {
     device_id: usize,
     cache: crate::arch::spinlock::Spinlock<CacheBloques>,
@@ -230,9 +260,15 @@ pub struct Ext2 {
     /// viejos) y se vacía en toda operación que cambia el árbol.
     rutas: Vec<(String, u32)>,
     rutas_turno: usize,
-    /// [2.1.1] Lote de escrituras de la operación en curso: bloque -> contenido.
-    /// `None` fuera de una operación (escritura inmediata, como antes).
+    /// [2.1.1] Bloques escritos y aún no volcados: bloque -> contenido. Las
+    /// lecturas los miran antes que la caché y el disco. [2.2.0] Siempre
+    /// `Some` desde el montaje: el lote dura entre operaciones (volcado
+    /// diferido); `None` sería escritura inmediata.
     lote: crate::arch::spinlock::Spinlock<Option<alloc::collections::BTreeMap<u32, Vec<u8>>>>,
+    /// [2.2.0] Operaciones anidadas en curso (`en_lote`).
+    en_operacion: u32,
+    /// [2.2.0] Tick del primer cambio sin volcar (0 = todo en disco).
+    sucio_desde: u64,
     /// [2.1.1] Por grupo: índice desde el que buscar el siguiente bloque libre.
     pista: Vec<u32>,
 }
@@ -352,9 +388,18 @@ impl Ext2 {
     /// Si el tramo falla, no pasa nada: `leer_bloque` reintenta bloque a bloque.
     fn leer_tramo(&self, ino: &Inodo, lb: u32, b: u32, ult_lb: u32,
                   cache_ind: &mut (u32, Vec<u8>), tramo: &mut Vec<u8>) {
-        if self.cache.lock().contiene(b) || self.lote.lock().is_some() { return; }
+        if self.cache.lock().contiene(b) { return; }
         let bs = self.bs as usize;
-        let max = (TRAMO_BYTES / bs).max(1) as u32;
+        let mut max = (TRAMO_BYTES / bs).max(1) as u32;
+        // [2.2.0] Un bloque sucio (aún no volcado) no puede leerse del disco:
+        // el tramo se corta antes del primero. Antes, con un lote abierto,
+        // no se adelantaba nada (el lote sólo vivía dentro de una operación).
+        if let Some(m) = self.lote.lock().as_ref() {
+            if let Some((&sucio, _)) = m.range(b..b.saturating_add(max)).next() {
+                max = sucio - b;
+                if max < 2 { return; }
+            }
+        }
         let mut n = 1u32;
         while n < max && lb + n <= ult_lb {
             let b2 = match self.mapear_cacheado(ino, lb + n, cache_ind) { Ok(x) => x, Err(_) => break };
@@ -402,22 +447,26 @@ impl Ext2 {
 
     /// [2.1.1] Ejecuta una operación que modifica el volumen con las escrituras
     /// de bloques aplazadas: cada bloque (mapa de bits, indirecto, tabla de
-    /// inodos, directorio, datos) se escribe UNA vez al final, ordenado y en
-    /// tramos contiguos de hasta TRAMO_BYTES, en vez de una vez por cada
-    /// cambio. Todo llega al disco antes de volver, como antes; si el volcado
-    /// falla, la operación devuelve EIO.
+    /// inodos, directorio, datos) se escribe UNA vez, ordenado y en tramos
+    /// contiguos de hasta TRAMO_BYTES, en vez de una vez por cada cambio.
+    /// [2.2.0] Ya no al final de cada operación: los bloques quedan sucios en
+    /// memoria y se vuelcan juntos (ver `VOLCADO_DIFERIDO_TICKS`); un error de
+    /// disco sale en el volcado (`fsync`, `sync`), como en Linux.
     fn en_lote<T>(&mut self, f: impl FnOnce(&mut Ext2) -> Resultado<T>) -> Resultado<T> {
-        let anidado = self.lote.lock().is_some();
-        if !anidado { *self.lote.lock() = Some(alloc::collections::BTreeMap::new()); }
+        self.en_operacion += 1;
         let r = f(self);
-        if anidado { return r; }
-        let v = self.vaciar_lote();
-        *self.lote.lock() = None;
-        match (r, v) {
-            (Err(e), _) => Err(e),
-            (Ok(_), Err(e)) => Err(e),
-            (Ok(x), Ok(())) => Ok(x),
-        }
+        self.en_operacion -= 1;
+        if self.en_operacion == 0 { self.armar_volcado(); }
+        r
+    }
+
+    /// [2.2.0] Si queda algo sin volcar, anota desde cuándo y avisa al VFS del
+    /// plazo (`vfs::anunciar_volcado`).
+    fn armar_volcado(&mut self) {
+        let hay_bloques = self.lote.lock().as_ref().map_or(false, |m| !m.is_empty());
+        if !hay_bloques && !self.sucio { return; }
+        if self.sucio_desde == 0 { self.sucio_desde = crate::time::pit::ticks().max(1); }
+        crate::drivers::storage::vfs::anunciar_volcado(self.sucio_desde + plazo());
     }
 
     /// [2.1.1] Escribe los bloques pendientes del lote (sigue abierto).
@@ -428,6 +477,7 @@ impl Ext2 {
         };
         if pend.is_empty() { return Ok(()); }
         let bs = self.bs as usize;
+        BYTES_SUCIOS.fetch_sub((pend.len() * bs) as u64, core::sync::atomic::Ordering::Relaxed);
         let max = (TRAMO_BYTES / bs).max(1) as u32;
         let mut it = pend.into_iter().peekable();
         let mut tramo: Vec<u8> = Vec::new();
@@ -480,7 +530,10 @@ impl Ext2 {
                 Some(m) => {
                     match m.get_mut(&b) {
                         Some(d) => d[..bs].copy_from_slice(&buf[..bs]),
-                        None => { m.insert(b, buf[..bs].to_vec()); }
+                        None => {
+                            m.insert(b, buf[..bs].to_vec());
+                            BYTES_SUCIOS.fetch_add(bs as u64, core::sync::atomic::Ordering::Relaxed);
+                        }
                     }
                     Some(m.len() * bs >= LOTE_MAX_BYTES)
                 }
@@ -584,7 +637,9 @@ impl Ext2 {
             ultimo_volcado: 0,
             rutas: Vec::new(),
             rutas_turno: 0,
-            lote: crate::arch::spinlock::Spinlock::new(None),
+            lote: crate::arch::spinlock::Spinlock::new(Some(alloc::collections::BTreeMap::new())),
+            en_operacion: 0,
+            sucio_desde: 0,
             pista: alloc::vec![0u32; grupos as usize],
         };
         fs.inodos_total = rd32(&fs.sb, 0);
@@ -602,7 +657,7 @@ impl Ext2 {
         wr16(&mut fs.sb, 52, mnt);
         wr32(&mut fs.sb, 44, ahora());
         fs.sucio = true;
-        fs.confirmar().map_err(|_| "no se pudo escribir el superbloque (¿disco de solo lectura?)")?;
+        fs.volcar_ahora().map_err(|_| "no se pudo escribir el superbloque (¿disco de solo lectura?)")?;
         Ok(fs)
     }
 
@@ -613,26 +668,27 @@ impl Ext2 {
         let mut p = 7u32; while p < g { p *= 7; } p == g
     }
 
-    /// Vuelca superbloque y GDT (primario y copias) y vacía la caché del disco.
+    /// Fin de una operación que cambió el volumen.
     ///
-    /// [T-012, 89ª] Con debounce de 1 s: antes CADA `create`/`write`/`chmod`
-    /// reescribía las 5 copias del superbloque y de la GDT (lectura-modificación
-    /// -escritura por PIO) y ordenaba un FLUSH CACHE (fsync del fichero imagen
-    /// en el anfitrión): ~60 ms por fichero desplegado, el 90 % del tiempo de
-    /// `pkg deb-add` (libc6: 286 ficheros, 19 s). Los bloques de datos, inodos,
-    /// directorios y mapas de bits siguen escribiéndose en el acto (write-
-    /// through); sólo los contadores del superbloque/GDT y el vaciado de la
-    /// caché del disco se difieren como máximo 1 s, o hasta `fsync`/`sync`/
-    /// desmontaje (`sincronizar` fuerza el volcado).
+    /// [T-012, 89ª] Antes CADA `create`/`write`/`chmod` reescribía las 5 copias
+    /// del superbloque y de la GDT y ordenaba un FLUSH CACHE: ~60 ms por fichero
+    /// desplegado. Se difería 1 s. [2.2.0] Ahora el superbloque, la GDT y los
+    /// bloques se vuelcan juntos, con el plazo del volcado diferido.
     fn confirmar(&mut self) -> Resultado<()> {
-        if !self.sucio { return Ok(()); }
-        let t = crate::time::pit::ticks();
-        if t.wrapping_sub(self.ultimo_volcado) < 100 { return Ok(()); }
-        self.volcar_ahora()
+        self.armar_volcado();
+        Ok(())
     }
 
+    /// Vuelca lo pendiente: superbloque y GDT (primario y copias) si cambiaron
+    /// los contadores, los bloques sucios y la caché de escritura del disco.
     fn volcar_ahora(&mut self) -> Resultado<()> {
         self.ultimo_volcado = crate::time::pit::ticks();
+        if !self.sucio {
+            self.vaciar_lote()?;
+            self.vaciar_cache_disco()?;
+            self.sucio_desde = 0;
+            return Ok(());
+        }
         wr32(&mut self.sb, 48, ahora());
         let gdt_bloques = (self.gdt.len() as u32) / self.bs;
         for g in 0..self.grupos {
@@ -653,6 +709,7 @@ impl Ext2 {
         self.vaciar_lote()?; // [2.1.1] antes del FLUSH CACHE del disco
         self.vaciar_cache_disco()?;
         self.sucio = false;
+        self.sucio_desde = 0;
         Ok(())
     }
 
@@ -1578,9 +1635,25 @@ impl SistemaDeFicheros for Ext2 {
     fn enlazar(&mut self, existente: &str, nuevo: &str) -> Resultado<()> { self.en_lote(|s| s.enlazar_lote(existente, nuevo)) }
 
     fn sincronizar(&mut self) -> Resultado<()> {
-        self.sucio = true;
         self.volcar_ahora()
     }
+
+    fn volcar_vencido(&mut self, ahora: u64) -> Option<u64> {
+        if self.sucio_desde == 0 { return None; }
+        let vence = self.sucio_desde + plazo();
+        if ahora < vence { return Some(vence); }
+        VOLCADOS_DIFERIDOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        match self.volcar_ahora() {
+            Ok(()) => None,
+            Err(_) => {
+                // Se reintenta con el siguiente plazo; el error ya salió por la serie.
+                self.sucio_desde = ahora.max(1);
+                Some(ahora + plazo())
+            }
+        }
+    }
+
+    fn pendiente_de_volcar(&self) -> bool { self.sucio_desde != 0 }
 
     fn descartar_cache_bloques(&mut self) { self.cache.lock().descartar_todo(); self.olvidar_rutas(); }
 

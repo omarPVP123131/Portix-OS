@@ -810,6 +810,14 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
         ("process_traces", "off") | ("process_traces", "0") => {
             crate::drivers::serial::set_process_traces(false); data.len() as i64
         }
+        // [2.2.0] Plazo del volcado diferido de ext2, en centisegundos (como Linux).
+        ("dirty_expire_centisecs", c) => match c.parse::<u64>() {
+            Ok(v) if v <= 8_640_000 => {
+                crate::fs::ext2::VOLCADO_PLAZO.store(v, Ordering::Relaxed);
+                data.len() as i64
+            }
+            _ => -22,
+        },
         ("syscalls", c) if c.starts_with("pid ") => {
             match c[4..].trim().parse::<u64>() {
                 Ok(pid) => { TRACE_FILTRO_PID.store(pid, Ordering::Relaxed); data.len() as i64 }

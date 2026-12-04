@@ -116,7 +116,11 @@ pub enum ProcFileType {
     ProcessTraces,
     /// [2.2.0] /proc/virtio_console: estado y contadores de la consola virtio.
     VirtioConsole,
-    /// [T-023] 0 = /proc/sys; 1 = /proc/sys/portix; 2 = /proc/net.
+    /// [2.2.0] /proc/diskstats: órdenes y sectores por disco, como Linux.
+    Diskstats,
+    /// [2.2.0] /proc/sys/vm/dirty_expire_centisecs: plazo del volcado diferido.
+    DirtyExpire,
+    /// [T-023] 0 = /proc/sys; 1 = /proc/sys/portix; 2 = /proc/net; 3 = /proc/sys/vm.
     SysDirectory(u8),
     /// [2.2.0] /proc/net/tcp y /proc/net/dev con el formato de Linux.
     NetTcp,

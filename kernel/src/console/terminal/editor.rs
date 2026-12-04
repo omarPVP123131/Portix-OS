@@ -324,6 +324,9 @@ pub fn handle_key(&mut self, key: Key, ctrl: bool) -> bool {
             return;
         }
 
+        // [2.2.0] Primero lo que ext2 tiene pendiente (volcado diferido): si no,
+        // un volcado posterior de ese bloque pisaría este sector.
+        crate::drivers::storage::vfs::volcar_pendientes();
         let result = registry::with_device(self.device_id, |d| {
             let drive = match d {
                 Some(d) => d,

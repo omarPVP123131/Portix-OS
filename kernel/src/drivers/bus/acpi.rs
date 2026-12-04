@@ -22,6 +22,9 @@ unsafe fn io_wait() {
 }
 
 fn sync_disks() {
+    // [2.2.0] Lo que ext2 tenga pendiente (volcado diferido), si el VFS está
+    // libre: un apagado desde dentro de una operación de ficheros no se cuelga.
+    crate::drivers::storage::vfs::sincronizar_todos_si_libre();
     crate::drivers::storage::registry::flush_all();
     unsafe {
         for _ in 0..16 {

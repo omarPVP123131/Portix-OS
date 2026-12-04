@@ -454,9 +454,12 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     60 turnos, límite 240). Ahora se reintenta (10 ms fuera de la máscara,
     1 ms en una llamada voluntaria). En local, 59 y 60 cesiones (antes 134/123
     y 243/92). `/proc/smp` cuenta `reintentos` y `migraciones_a_ocioso`.
-  - [ ] Volcado diferido de ext2 (como Linux): los bloques sucios se quedan en
-    la caché y se escriben cada pocos segundos, en `fsync`/`sync`/`syncfs`, al
-    desmontar y al apagar. Hoy cada operación los vuelca al terminar.
+  - [x] **Volcado diferido de ext2 (TEST 4941).** Los bloques sucios esperan
+    en memoria hasta 5 s (`/proc/sys/vm/dirty_expire_centisecs`) o hasta
+    `fsync`/`sync`/`syncfs`, desmontar, apagar o una lectura cruda del disco.
+    `Dirty:` en `/proc/meminfo` y `/proc/diskstats` para medirlo. Con TCG,
+    crear y borrar de 653 a 104 µs y escribir 16 MiB con `fsync` de 91 a
+    138 MB/s. Falta la cifra de KVM (antes 2,7 ms crear y borrar).
   - [ ] Con KVM la tubería tarda 69 µs frente a 18 µs con TCG y apenas toca
     dispositivos de QEMU: mirar las salidas del LAPIC (IPI, EOI) con
     `perfil_kvm.py`.

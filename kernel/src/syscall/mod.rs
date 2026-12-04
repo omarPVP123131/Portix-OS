@@ -493,6 +493,8 @@ pub extern "C" fn syscall_dispatch(
         }
         // [2.2.0] Punto seguro: si un tick dentro de esta syscall agotó la
         // rodaja, se cede aquí la CPU (el resultado ya va en el frame saliente).
+        // [2.2.0] Volcado diferido de ext2 vencido (barato si no hay nada).
+        crate::drivers::storage::vfs::volcar_si_vencido();
         // [2.2.0] Fuera de su máscara de afinidad: deja esta CPU ya.
         let sw = crate::process::scheduler::migrar_si_fuera_de_mascara(current_rsp, saved_cs_from_rsp(current_rsp), res.0 as u64);
         if sw != 0 { anotar_syscall(num, 2); return SyscallResult(res.0, sw); }
@@ -1193,6 +1195,8 @@ pub extern "C" fn linux_syscall_dispatch(
         }
         // [2.2.0] Punto seguro: si un tick dentro de esta syscall agotó la
         // rodaja, se cede aquí la CPU (el resultado ya va en el frame saliente).
+        // [2.2.0] Volcado diferido de ext2 vencido (barato si no hay nada).
+        crate::drivers::storage::vfs::volcar_si_vencido();
         // [2.2.0] Fuera de su máscara de afinidad: deja esta CPU ya.
         let sw = crate::process::scheduler::migrar_si_fuera_de_mascara(current_rsp, saved_cs_from_rsp(current_rsp), res.0 as u64);
         if sw != 0 { anotar_syscall(num, 2); return SyscallResult(res.0, sw); }
@@ -3170,6 +3174,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
         process::ProcFileType::SyscallTrace
             | process::ProcFileType::SerialTrace
             | process::ProcFileType::ProcessTraces
+            | process::ProcFileType::DirtyExpire
             | process::ProcFileType::CpuProfiler
             | process::ProcFileType::DebugChannel
     );
@@ -3177,7 +3182,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
         return -30; // -EROFS
     }
     // [2.2.0] process_traces es 0644 como un sysctl de Linux: sólo root lo escribe.
-    if matches!(ft, process::ProcFileType::ProcessTraces)
+    if matches!(ft, process::ProcFileType::ProcessTraces | process::ProcFileType::DirtyExpire)
         && (flags & (0x0001 | 0x0002)) != 0
         && process::current_euid() != 0
     {
@@ -5092,6 +5097,7 @@ fn sys_block_read(dev_id: i32, lba: u64, count: u64, buf: u64) -> i64 {
     let total_bytes = (count as usize) * 512;
 
     let mut kbuf = alloc::vec![0u8; total_bytes];
+    crate::drivers::storage::vfs::volcar_pendientes(); // [2.2.0] leer lo ya escrito por ext2
     let n = match crate::drivers::storage::registry::with_device(dev_id as usize, |d| {
         let drive = match d {
             Some(d) => d,
@@ -5330,6 +5336,7 @@ fn sys_read_device(fd: i32, buf: usize, count: usize, info: &process::DeviceInfo
         }
         process::DeviceType::Sda => {
             // Block device read via the existing block device
+            crate::drivers::storage::vfs::volcar_pendientes(); // [2.2.0] leer lo ya escrito por ext2
             let pos = info.pos;
             let lba = pos / 512;
             let count_sectors = ((count + 511) / 512).min(128);
@@ -8507,7 +8514,8 @@ fn sys_prctl(option: i32, arg2: u64, _arg3: u64, _arg4: u64, _arg5: u64) -> i64 
 
 fn sys_sync() -> i64 {
     // [T-012] `sync(2)` vuelca también el superbloque/GDT diferidos del ext2 raíz.
-    let _ = vfs::con_fs("/", |fs| fs.sincronizar());
+    // [2.2.0] Y los bloques diferidos de TODOS los montajes (antes sólo "/").
+    let _ = vfs::sincronizar_todos();
     let _ = crate::drivers::storage::registry::with_device(0, |d| -> Result<(), ()> {
         if let Some(drive) = d {
             let _ = drive.flush_cache();
@@ -12676,6 +12684,9 @@ fn sys_getdents64(fd: i32, buf_ptr: usize, count: usize) -> i64 {
                 }
                 process::ProcFileType::SysDirectory(2) => {
                     crate::drivers::storage::procfs::list_proc_dir("/proc/net")
+                }
+                process::ProcFileType::SysDirectory(3) => {
+                    crate::drivers::storage::procfs::list_proc_dir("/proc/sys/vm")
                 }
                 _ => return -20, // -ENOTDIR
             }

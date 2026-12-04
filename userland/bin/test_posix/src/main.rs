@@ -535,6 +535,122 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [2.2.0] TEST 4941: volcado diferido de ext2, como Linux. Un fichero escrito sin fsync se
+    // queda en memoria (Dirty: de /proc/meminfo sube y /proc/diskstats no cuenta escrituras),
+    // fsync lo lleva al disco (las escrituras suben y Dirty baja), y con
+    // /proc/sys/vm/dirty_expire_centisecs a 0 el plazo vence ya: sin fsync, el disco recibe los
+    // datos en cuanto vuelve una syscall (o en la espera siguiente). El nodo vale 500 (5 s) por
+    // defecto, rechaza lo que no es un numero (EINVAL) y solo root lo escribe (EACCES). Va antes
+    // de la TEST 25: necesita root. Usa la raiz (ext2), no /tmp (RamFs).
+    {
+        use portix_rt::syscall as sc;
+        const NODE: &[u8] = b"/proc/sys/vm/dirty_expire_centisecs\0";
+        const PATH: &[u8] = b"/t4941.dat\0";
+        fn read_all(path: &[u8], buf: &mut [u8]) -> usize {
+            let fd = sc::sys_open(path.as_ptr(), 0);
+            if fd < 0 { return 0; }
+            let mut total = 0usize;
+            while total < buf.len() {
+                let n = sc::sys_read(fd as i32, buf[total..].as_mut_ptr(), buf.len() - total);
+                if n <= 0 { break; }
+                total += n as usize;
+            }
+            let _ = sc::sys_close(fd as i32);
+            total
+        }
+        fn write_node(v: &[u8]) -> i64 {
+            let fd = sc::sys_open(NODE.as_ptr(), 1); // O_WRONLY
+            if fd < 0 { return fd; }
+            let r = sc::sys_write(fd as i32, v.as_ptr(), v.len());
+            let _ = sc::sys_close(fd as i32);
+            r
+        }
+        fn read_node() -> Option<u64> {
+            let mut b = [0u8; 16];
+            let n = read_all(NODE, &mut b);
+            core::str::from_utf8(&b[..n]).ok()?.trim().parse::<u64>().ok()
+        }
+        // Escrituras completadas (campo 8 de Linux) sumadas de todos los discos; None si alguna
+        // linea no tiene los 20 campos de Linux 5.5+ o no hay ninguna.
+        fn disk_writes() -> Option<u64> {
+            let mut b = [0u8; 2048];
+            let n = read_all(b"/proc/diskstats\0", &mut b);
+            let text = core::str::from_utf8(&b[..n]).ok()?;
+            let mut total = 0u64;
+            let mut lines = 0;
+            for line in text.lines() {
+                let f: alloc::vec::Vec<&str> = line.split_whitespace().collect();
+                if f.len() != 20 { return None; }
+                total += f[7].parse::<u64>().ok()?;
+                lines += 1;
+            }
+            if lines == 0 { None } else { Some(total) }
+        }
+        fn dirty_kb() -> Option<u64> {
+            let mut b = [0u8; 1024];
+            let n = read_all(b"/proc/meminfo\0", &mut b);
+            let text = core::str::from_utf8(&b[..n]).ok()?;
+            let line = text.lines().find(|l| l.starts_with("Dirty:"))?;
+            line[6..].trim().trim_end_matches("kB").trim().parse::<u64>().ok()
+        }
+        let euid = portix_rt::geteuid();
+        let default_ok = read_node() == Some(500);
+        let data = [0x41u8; 4096];
+        // 1) Sin fsync: los datos se quedan en memoria.
+        let _ = sc::sys_sync();
+        let w0 = disk_writes();
+        let d0 = dirty_kb();
+        let fd = sc::sys_open(PATH.as_ptr(), 0o1101); // O_WRONLY|O_CREAT|O_TRUNC
+        let wr = if fd >= 0 { sc::sys_write(fd as i32, data.as_ptr(), data.len()) } else { fd };
+        let w1 = disk_writes();
+        let d1 = dirty_kb();
+        let deferred_ok = fd >= 0 && wr == 4096 && w0.is_some() && w1 == w0
+            && d1.unwrap_or(0) >= d0.unwrap_or(u64::MAX).saturating_add(4);
+        // 2) fsync: al disco.
+        let fs = if fd >= 0 { sc::sys_fsync(fd as i32) } else { -9 };
+        let w2 = disk_writes();
+        let d2 = dirty_kb();
+        let fsync_ok = fs == 0 && w2.unwrap_or(0) > w1.unwrap_or(u64::MAX) && d2.unwrap_or(u64::MAX) < d1.unwrap_or(0);
+        // 3) Plazo 0: vence sin fsync. Se espera con pausas de 10 ms (hasta 2 s).
+        let set0 = write_node(b"0\n");
+        let wr2 = if fd >= 0 { sc::sys_write(fd as i32, data.as_ptr(), data.len()) } else { fd };
+        let mut waits = 0u32;
+        let mut w3 = disk_writes();
+        while waits < 200 && w3.unwrap_or(0) <= w2.unwrap_or(u64::MAX) {
+            let diez = sc::Timespec { tv_sec: 0, tv_nsec: 10_000_000 };
+            let _ = sc::sys_nanosleep(&diez, core::ptr::null_mut());
+            waits += 1;
+            w3 = disk_writes();
+        }
+        let expire_ok = set0 == 2 && wr2 == 4096 && w3.unwrap_or(0) > w2.unwrap_or(u64::MAX);
+        // 4) Se restaura el plazo; errores.
+        let set500 = write_node(b"500");
+        let restored_ok = set500 == 3 && read_node() == Some(500);
+        let err_text = write_node(b"pronto");
+        let h = sc::sys_fork();
+        if h == 0 {
+            let _ = portix_rt::setuid(1001);
+            let r = sc::sys_open(NODE.as_ptr(), 1);
+            let l = sc::sys_open(NODE.as_ptr(), 0);
+            if l >= 0 { let _ = sc::sys_close(l as i32); }
+            sc::sys_exit(if r == -13 && l >= 0 { 0 } else { 1 });
+        }
+        let mut st = -1i32;
+        if h > 0 { let _ = sc::sys_waitpid(h as i32, &mut st, 0); }
+        let errors_ok = err_text == -22 && h > 0 && st == 0 && read_node() == Some(500);
+        if fd >= 0 { let _ = sc::sys_close(fd as i32); }
+        let _ = sc::sys_unlink(PATH.as_ptr());
+        let _ = sc::sys_sync();
+        if euid == 0 && default_ok && deferred_ok && fsync_ok && expire_ok && restored_ok && errors_ok {
+            println!("[TEST 4941] volcado diferido: sin fsync los datos esperan en memoria (Dirty {} -> {} kB, 0 escrituras), fsync los escribe y con dirty_expire_centisecs=0 vencen solos ({} pausas)",
+                d0.unwrap_or(0), d1.unwrap_or(0), waits);
+        } else {
+            println!("[TEST 4941] volcado diferido fallido: euid={} defecto={} diferido={} (fd={} wr={} w0={:?} w1={:?} d0={:?} d1={:?}) fsync={} (fs={} w2={:?} d2={:?}) vence={} (set0={} wr2={} w3={:?} pausas={}) restaurado={} (set={}) errores={} (texto={} h={} st={})",
+                euid, default_ok, deferred_ok, fd, wr, w0, w1, d0, d1, fsync_ok, fs, w2, d2,
+                expire_ok, set0, wr2, w3, waits, restored_ok, set500, errors_ok, err_text, h, st);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica

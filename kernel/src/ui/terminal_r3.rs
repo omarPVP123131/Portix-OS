@@ -180,7 +180,7 @@ pub fn sesion(c: &mut Console, comando: &str, cwd: &str) -> bool {
 
     terminar();
     crate::drivers::serial::write_str("[TERM-R3] sesion terminada; de vuelta al escritorio\n");
-    let _ = crate::drivers::storage::vfs::con_fs("/", |fs| fs.sincronizar());
+    let _ = crate::drivers::storage::vfs::sincronizar_todos();
     true
 }
 

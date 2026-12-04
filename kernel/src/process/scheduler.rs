@@ -627,6 +627,10 @@ pub fn wait_hlt_preemptible() {
         core::arch::asm!("sti; hlt; cli", options(nomem, nostack));
         crate::arch::percpu::actual().preempt_ok.store(false, core::sync::atomic::Ordering::SeqCst);
         crate::arch::bkl::retomar(d_cgn);
+        // [2.2.0] Volcado diferido de ext2 vencido: con todo el sistema esperando
+        // (un shell en `read`) no hay finales de syscall que lo hagan. Sólo si
+        // esta espera tenía el cerrojo grande y nadie tiene el VFS.
+        crate::drivers::storage::vfs::volcar_si_vencido();
         // [T-026/b203] Cierre diferido del líder de consola. Cuando un hilo del
         // grupo muere en un AP, `cerrar_lider_dormido` deja al líder con
         // `salir_solo` + SIGKILL interno y estado Ready para que lo termine el

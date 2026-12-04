@@ -22,6 +22,16 @@ pub fn dispatch(
     // BSP mientras un proceso huérfano puede estar en un AP: bajo el cerrojo
     // grande (se suelta mientras el proceso de primer plano corre en Ring 3).
     let _cgn = crate::arch::bkl::Guard::tomar();
+    // [2.2.0] Las órdenes de la consola no difieren sus escrituras de ext2:
+    // lo pendiente (de un proceso anterior) se vuelca antes, para que las
+    // órdenes que leen el disco crudo vean lo escrito, y lo suyo al acabar
+    // (se suelta antes que el cerrojo grande). Como hasta ahora en la consola.
+    struct VolcarAlSalir;
+    impl Drop for VolcarAlSalir {
+        fn drop(&mut self) { crate::drivers::storage::vfs::volcar_pendientes(); }
+    }
+    crate::drivers::storage::vfs::volcar_pendientes();
+    let _volcar = VolcarAlSalir;
     match cmd {
         // ── Ayuda ────────────────────────────────────────────────────────────
         b"help" | b"ayuda" | b"?" | b"h"
@@ -716,7 +726,7 @@ fn try_run_binary(t: &mut Terminal, cmd: &[u8], _args: &[u8]) -> bool {
         crate::drivers::serial::write_str("[RUN] de vuelta en la consola: sincronizando ext2\n");
         // [T-012] Al volver a la consola se vuelca lo diferido del ext2 (superbloque/GDT
         // + FLUSH CACHE): la imagen en el anfitrión queda coherente al terminar cada `run`.
-        let _ = crate::drivers::storage::vfs::con_fs("/", |fs| fs.sincronizar());
+        let _ = crate::drivers::storage::vfs::sincronizar_todos();
         crate::drivers::serial::write_str("[RUN] ext2 sincronizado: prompt en camino\n");
         return true;
     }

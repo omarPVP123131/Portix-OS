@@ -8468,6 +8468,7 @@ class PortixHeadlessRunner:
         ("[TEST 4938] CLOCK_MONOTONIC con resolucion de nanosegundos", "TEST 4938: reloj monotono en nanosegundos"),
         ("[TEST 4939] process_traces: por defecto 1; con 0 el fork y el exit del hijo quedan en dmesg sin salir por la serie", "TEST 4939: trazas de procesos conmutables (serie o solo dmesg)"),
         ("[TEST 4940] virtio-console: la consola del nucleo sale por virtio agrupada por linea", "TEST 4940: consola por virtio-console agrupada por linea"),
+        ("[TEST 4941] volcado diferido: sin fsync los datos esperan en memoria", "TEST 4941: volcado diferido de ext2 (Dirty, diskstats, dirty_expire)"),
         ("TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)", "TEST 4909: W^X real por pagina (NX en datos/pila, PROT_EXEC via mprotect)"),
         ("TEST 4900] SIGPIPE verificado", "TEST 4900: SIGPIPE + EPIPE en tuberia sin lectores"),
         ("TEST 4901] SIGPIPE accion por defecto verificada: hijo terminado por senal WTERMSIG=13", "TEST 4901: SIGPIPE por defecto termina el proceso (WIFSIGNALED/WTERMSIG POSIX)"),

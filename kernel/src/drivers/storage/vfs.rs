@@ -323,8 +323,15 @@ impl VfsState {
         let bytes = path.as_bytes();
         for i in 0..self.count {
             if self.table[i].path_len == n && &self.table[i].path[..n] == &bytes[..n] {
+                // [2.2.0] Lo pendiente del sistema se vuelca antes de soltarlo, y
+                // su instancia se desplaza con la tabla: antes sólo se movía la
+                // tabla y cada montaje posterior quedaba con la instancia del
+                // siguiente (o sin ella).
+                let saliente = self.genericos[i].take();
+                if let Some(mut fs) = saliente { let _ = fs.sincronizar(); }
                 for j in i..(self.count - 1) {
                     self.table[j] = self.table[j + 1];
+                    self.genericos[j] = self.genericos[j + 1].take();
                 }
                 self.count -= 1;
                 serial::write_str("[VFS] unmounted ");
@@ -639,9 +646,74 @@ pub fn mismo_sistema(a: &str, b: &str) -> Option<bool> {
     Some(ia == ib)
 }
 
+// ── [2.2.0] Volcado diferido ───────────────────────────────────────────────
+// Los sistemas con disco (ext2) dejan los cambios en memoria y anuncian aquí
+// el tick en que vence lo más antiguo. `volcar_si_vencido` es barato si no ha
+// vencido nada (una lectura atómica) y se llama desde los puntos por los que
+// el núcleo pasa siempre: el final de cada syscall, cada espera del núcleo
+// (`wait_hlt_preemptible`) y el bucle ocioso de la consola.
+
+/// Tick en que vence el primer volcado pendiente (`u64::MAX` = nada pendiente).
+static VOLCADO_VENCE: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(u64::MAX);
+
+/// Lo llama el sistema de ficheros (con el VFS tomado) al dejar cambios sin volcar.
+pub fn anunciar_volcado(vence: u64) {
+    VOLCADO_VENCE.fetch_min(vence, core::sync::atomic::Ordering::SeqCst);
+}
+
+/// ¿Hay cambios en memoria sin volcar en algún sistema?
+#[inline]
+pub fn volcado_pendiente() -> bool {
+    VOLCADO_VENCE.load(core::sync::atomic::Ordering::Relaxed) != u64::MAX
+}
+
+/// Vuelca lo que ya venció. Sólo con el cerrojo grande en la mano y el VFS
+/// libre: si alguien lo tiene (está dentro de una operación de ficheros, quizá
+/// esta misma CPU más arriba en la pila) se deja para la próxima vez.
+pub fn volcar_si_vencido() {
+    let vence = VOLCADO_VENCE.load(core::sync::atomic::Ordering::Relaxed);
+    if vence == u64::MAX || crate::time::pit::ticks() < vence { return; }
+    if !crate::arch::bkl::soy_dueno() { return; }
+    let Some(mut g) = VFS.try_lock() else { return; };
+    VOLCADO_VENCE.store(u64::MAX, core::sync::atomic::Ordering::SeqCst);
+    let ahora = crate::time::pit::ticks();
+    for fs in g.genericos.iter_mut().flatten() {
+        if let Some(siguiente) = fs.volcar_vencido(ahora) { anunciar_volcado(siguiente); }
+    }
+}
+
+/// Vuelca ya todo lo pendiente de todos los sistemas montados (`sync(2)`,
+/// apagado, antes de E/S cruda al disco). Devuelve el primer error.
+pub fn sincronizar_todos() -> Result<(), i32> {
+    let mut g = VFS.lock();
+    VOLCADO_VENCE.store(u64::MAX, core::sync::atomic::Ordering::SeqCst);
+    let mut r = Ok(());
+    for fs in g.genericos.iter_mut().flatten() {
+        if let Err(e) = fs.sincronizar() { if r.is_ok() { r = Err(e); } }
+    }
+    r
+}
+
+/// Como `sincronizar_todos`, sin esperar por el VFS (apagado, reinicio).
+pub fn sincronizar_todos_si_libre() {
+    let Some(mut g) = VFS.try_lock() else { return; };
+    VOLCADO_VENCE.store(u64::MAX, core::sync::atomic::Ordering::SeqCst);
+    for fs in g.genericos.iter_mut().flatten() { let _ = fs.sincronizar(); }
+}
+
+/// Como `sincronizar_todos`, pero sólo si hay algo pendiente (barato si no).
+/// Antes de leer o escribir el disco por debajo del sistema de ficheros: lo
+/// que se lea debe ser lo que el sistema de ficheros ya escribió.
+pub fn volcar_pendientes() {
+    if volcado_pendiente() { let _ = sincronizar_todos(); }
+}
+
 /// [CICLO 51] Verificador de invariantes de TODOS los sistemas montados bajo
 /// el contrato. Devuelve (punto de montaje, tipo, informe).
+/// [2.2.0] Antes vuelca lo pendiente: se verifica lo que hay en el disco (el
+/// runner pasa después `e2fsck` del anfitrión sobre la imagen).
 pub fn verificar_todos() -> Vec<(String, &'static str, crate::fs::InformeVerificacion)> {
+    volcar_pendientes();
     let mut g = VFS.lock();
     let mut salida = Vec::new();
     let n = g.count;

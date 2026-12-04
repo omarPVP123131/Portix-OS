@@ -666,7 +666,9 @@ unsafe {
         }
 
         // ── Poll mouse directly (fallback if IRQ12 doesn't fire) ──────────
-        while ms_n < 32 {
+        // [2.2.0] Como mucho una vez por tick (`toca_sondear_aux`).
+        let sondear_aux = drivers::input::mouse::toca_sondear_aux();
+        while sondear_aux && ms_n < 32 {
             match unsafe { drivers::input::mouse::poll_aux() } {
                 Some(byte) => {
                     ms_buf[ms_n] = byte; ms_n += 1;

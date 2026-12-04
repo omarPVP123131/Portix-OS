@@ -52,6 +52,8 @@ CARGAS = [
     ("ls_bin", "run /usr/bin/ls /usr/bin", None, 120),
     ("elf_echo", "run echo hola-perfil", None, 120),
     ("bench", "bench", None, 300),
+    # [2.2.0] 2000 idas y vueltas de 1 byte entre dos procesos: salidas por vuelta.
+    ("tuberia", f"run portix-bench tuberia {2000}", "[TUBERIA", 300),
     ("test_posix", "run test_posix", "ALL POSIX TESTS COMPLETED", 900),
 ]
 KVM_STATS = ["exits", "io_exits", "mmio_exits", "halt_exits", "halt_wakeup",
@@ -59,6 +61,74 @@ KVM_STATS = ["exits", "io_exits", "mmio_exits", "halt_exits", "halt_wakeup",
              "request_irq_exits", "hypercalls", "pf_taken", "tlb_flush"]
 MOTIVOS_KVM = {2: "IO", 6: "MMIO", 7: "IRQ_WINDOW", 8: "SHUTDOWN", 9: "FAIL_ENTRY",
                10: "INTR", 17: "INTERNAL_ERROR", 24: "SYSTEM_EVENT"}
+
+
+# [2.2.0] Motivos de salida de VMX (Intel SDM, apéndice C) para el histograma
+# del punto de traza kvm:kvm_exit. Las salidas que KVM atiende en el núcleo
+# (MSR, registros de depuración, LAPIC…) no se ven en kvm_run_exit ni tienen
+# contador propio en debugfs: eran ~270 000 de las 306 000 de test_posix.
+MOTIVOS_VMX = {0: "EXCEPCION_NMI", 1: "INTERRUPCION_EXTERNA", 7: "VENTANA_IRQ", 8: "VENTANA_NMI",
+               10: "CPUID", 12: "HLT", 14: "INVLPG", 16: "RDTSC", 18: "VMCALL", 28: "CR",
+               29: "DR", 30: "IO", 31: "RDMSR", 32: "WRMSR", 36: "MWAIT", 40: "PAUSE",
+               43: "TPR_BAJO", 44: "ACCESO_APIC", 45: "EOI", 46: "GDTR_IDTR", 47: "LDTR_TR",
+               48: "EPT_VIOLACION", 49: "EPT_MMIO", 51: "RDTSCP", 52: "TEMPORIZADOR_PREEMPCION",
+               54: "WBINVD", 55: "XSETBV", 56: "ESCRITURA_APIC", 57: "RDRAND", 58: "INVPCID"}
+# MSR conocidos (los demás se muestran en hexadecimal).
+NOMBRES_MSR = {0x6E0: "TSC_DEADLINE", 0x80B: "x2APIC_EOI", 0x830: "x2APIC_ICR", 0x838: "x2APIC_TMICT",
+               0x808: "x2APIC_TPR", 0x1B: "APIC_BASE", 0xC0000100: "FS_BASE", 0xC0000101: "GS_BASE",
+               0xC0000102: "KERNEL_GS_BASE", 0x10: "TSC", 0x48: "SPEC_CTRL", 0x49: "PRED_CMD",
+               0xC0000080: "EFER", 0x277: "PAT", 0xC0000103: "TSC_AUX", 0x3A: "FEATURE_CONTROL"}
+HISTOGRAMAS = {"kvm_exit": "exit_reason", "kvm_msr": "ecx,write"}
+_TRACEFS = "for T in /sys/kernel/tracing /sys/kernel/debug/tracing; do [ -d $T/events/kvm ] && break; done; "
+
+
+def histogramas_kvm(iniciar: bool) -> dict[str, collections.Counter] | None:
+    """Disparadores `hist` de tracefs sobre kvm_exit (por motivo) y kvm_msr
+    (por MSR y sentido). `iniciar=True` los pone a cero; `False` los lee y
+    los quita. Requieren root; None si no se puede."""
+    ordenes = []
+    for ev, claves in HISTOGRAMAS.items():
+        trig = f"$T/events/kvm/{ev}/trigger"
+        ordenes.append(f"echo '!hist:keys={claves}' > {trig} 2>/dev/null; ")
+        if iniciar:
+            ordenes.append(f"echo 'hist:keys={claves}:size=4096' > {trig}; ")
+        else:
+            ordenes.insert(len(ordenes) - 1, f"echo '=== {ev}'; cat $T/events/kvm/{ev}/hist; ")
+    try:
+        r = subprocess.run(["sudo", "-n", "sh", "-c", _TRACEFS + "".join(ordenes)],
+                           capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if iniciar:
+        return {} if r.returncode == 0 else None
+    return analizar_histogramas(r.stdout) or None
+
+
+def analizar_histogramas(texto: str) -> dict[str, collections.Counter]:
+    """`{ exit_reason: 30 } hitcount: 12` → {"kvm_exit": Counter({"IO": 12})};
+    `{ ecx: 1760, write: 1 } hitcount: 3` → {"kvm_msr": Counter({"TSC_DEADLINE w": 3})}."""
+    res: dict[str, collections.Counter] = {}
+    actual = None
+    for l in texto.splitlines():
+        if l.startswith("=== "):
+            actual = res.setdefault(l[4:].strip(), collections.Counter())
+            continue
+        m = re.match(r"\{\s*(.*?)\s*\}\s*hitcount:\s*(\d+)", l.strip())
+        if actual is None or not m:
+            continue
+        campos = dict(re.findall(r"(\w+):\s*(\S+?),?(?=\s|$)", m.group(1)))
+        n = int(m.group(2))
+        try:
+            if "exit_reason" in campos:
+                v = int(campos["exit_reason"], 0)
+                actual[MOTIVOS_VMX.get(v & 0xFFFF, f"motivo_{v}")] += n
+            elif "ecx" in campos:
+                ecx = int(campos["ecx"], 0)
+                sentido = "w" if int(campos.get("write", "0"), 0) else "r"
+                actual[f"{NOMBRES_MSR.get(ecx, hex(ecx))} {sentido}"] += n
+        except ValueError:
+            continue
+    return res
 
 
 def con_kvm() -> bool:
@@ -232,6 +302,7 @@ def main() -> int:
                 continue
             tam = traza.stat().st_size if traza.exists() else 0
             k0 = leer_kvm_stats() if acel == "kvm" else None
+            hist_ok = acel == "kvm" and histogramas_kvm(True) is not None
             vm.trazar(True)
             ini = vm.largo()
             t = time.monotonic()
@@ -248,6 +319,7 @@ def main() -> int:
             dur = time.monotonic() - t
             vm.trazar(False)
             k1 = leer_kvm_stats() if acel == "kvm" else None
+            hist = histogramas_kvm(False) if hist_ok else None
             time.sleep(0.5)
             por_disp, por_reg, salidas, n = analizar(traza, tam)
             lineas = [f"{nombre}: {dur:.1f} s ({'ok' if ok else 'SIN TERMINAR'}), {n} accesos a dispositivos "
@@ -257,6 +329,17 @@ def main() -> int:
             if k0 and k1:
                 dif = {s: k1.get(s, 0) - k0.get(s, 0) for s in KVM_STATS if s in k1}
                 lineas.append("KVM: " + ", ".join(f"{s}={v}" for s, v in dif.items() if v))
+            # [2.2.0] Por motivo y por MSR; en la tubería, también por ida y vuelta.
+            vueltas = 2000 if nombre == "tuberia" else 0
+            for ev, titulo in (("kvm_exit", "motivos"), ("kvm_msr", "MSR")):
+                c = (hist or {}).get(ev)
+                if c:
+                    lineas.append(f"{titulo}: " + ", ".join(
+                        f"{k}={v}" + (f" ({v / vueltas:.2f}/vuelta)" if vueltas else "") for k, v in c.most_common(10)))
+            if nombre == "tuberia":
+                m = re.search(r"\[TUBERIA[^\n]*", vm.texto(ini))
+                if m:
+                    lineas.append(m.group(0).strip()[:300])
             lineas.append("dispositivos: " + ", ".join(f"{k}={v}" for k, v in por_disp.most_common(8)))
             lineas.append("registros: " + ", ".join(f"{k}={v}" for k, v in por_reg.most_common(10)))
             if nombre == "bench":

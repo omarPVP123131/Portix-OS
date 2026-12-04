@@ -12,7 +12,7 @@
 //   - Inicialización canónica de 8042 con 0xF4 (Enable Streaming) como comando terminal.
 
 #![allow(dead_code)]
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use crate::time::pit;
 use crate::drivers::serial;
 
@@ -399,12 +399,27 @@ impl MouseState {
 
 pub static GLOBAL_MOUSE: crate::arch::spinlock::Spinlock<MouseState> = crate::arch::spinlock::Spinlock::new(MouseState::new());
 
+/// [2.2.0] Último tick en que se sondeó el 8042 a mano (`u64::MAX` = nunca).
+static ULTIMO_SONDEO_AUX: AtomicU64 = AtomicU64::new(u64::MAX);
+
+/// [2.2.0] ¿Toca el sondeo de respaldo del ratón (por si no llega la IRQ12)?
+/// Como mucho una vez por tick: cada lectura del estado del 8042 es una salida
+/// de la VM con KVM, y la consola ociosa (en sus 2 ticks de actividad antes
+/// del `hlt`) y `sys_get_mouse` del escritorio lo leían en cada vuelta (~3700
+/// lecturas en 0,1 s). Con la IRQ12 funcionando los bytes llegan igual al
+/// momento por `pop_mouse_byte`.
+pub fn toca_sondear_aux() -> bool {
+    let t = pit::ticks();
+    ULTIMO_SONDEO_AUX.swap(t, Ordering::Relaxed) != t
+}
+
 pub fn poll_global_mouse() {
     let mut guard = GLOBAL_MOUSE.lock();
     guard.begin_frame();
     while let Some(b) = crate::arch::isr_handlers::pop_mouse_byte() {
         guard.feed(b);
     }
+    if !toca_sondear_aux() { return; }
     unsafe {
         while let Some(b) = poll_aux() {
             guard.feed(b);

@@ -100,6 +100,50 @@ fn carga_cpu(segundos: u64) -> i32 {
 //  verifica después /proc/frames (marcos rastreados debe volver al valor
 //  inicial: ninguna fuga).
 // ─────────────────────────────────────────────────────────────────────────────
+/// [2.2.0] `portix-bench tuberia N`: N idas y vueltas de 1 byte entre dos
+/// procesos por dos tuberías (como `tuberia_ida_vuelta` de px-banco). Para el
+/// perfil con KVM (`scripts/perfil_kvm.py`), que reparte las salidas de la VM
+/// entre las N vueltas; imprime ciclos TSC, no tiempo.
+fn ida_vuelta_tuberia(n: u64) -> i32 {
+    use portix_rt::syscall::{sys_pipe, sys_read, sys_write, sys_close};
+    let (mut ida, mut vuelta) = ([0i32; 2], [0i32; 2]);
+    if sys_pipe(ida.as_mut_ptr()) != 0 || sys_pipe(vuelta.as_mut_ptr()) != 0 {
+        println!("[TUBERIA-FALLO] pipe");
+        return 1;
+    }
+    let hijo = sys_fork();
+    if hijo == 0 {
+        let _ = sys_close(ida[1]);
+        let _ = sys_close(vuelta[0]);
+        let mut c = 0u8;
+        while sys_read(ida[0], &mut c, 1) == 1 {
+            if sys_write(vuelta[1], &c, 1) != 1 { break; }
+        }
+        sys_exit(0);
+    }
+    if hijo < 0 { println!("[TUBERIA-FALLO] fork"); return 1; }
+    let _ = sys_close(ida[0]);
+    let _ = sys_close(vuelta[1]);
+    let mut fallos = 0u64;
+    let t0 = read_tsc();
+    for _ in 0..n {
+        let mut c = b'x';
+        if sys_write(ida[1], &c, 1) != 1 || sys_read(vuelta[0], &mut c, 1) != 1 { fallos += 1; break; }
+    }
+    let total = read_tsc().saturating_sub(t0);
+    let _ = sys_close(ida[1]);
+    let mut st = 0i32;
+    let _ = sys_waitpid(hijo as i32, &mut st, 0);
+    let _ = sys_close(vuelta[0]);
+    if fallos == 0 {
+        println!("[TUBERIA] {} idas y vueltas: media={} ciclos", n, total / n.max(1));
+        0
+    } else {
+        println!("[TUBERIA-FALLO] la ida y vuelta fallo");
+        1
+    }
+}
+
 fn estres_forkexec(ciclos: u64) -> i32 {
     let ruta = b"/bin/true\0";
     let argv0 = b"true\0";
@@ -383,6 +427,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let n = if _argc >= 3 { arg_str(_argv, 2).parse::<usize>().unwrap_or(512) } else { 512 };
         return rafaga_teclas(n.clamp(1, 8192));
     }
+    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "tuberia" {
+        let n = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(2000) } else { 2000 };
+        return ida_vuelta_tuberia(n.clamp(1, 1_000_000));
+    }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "forkexec" {
         let ciclos = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(50) } else { 50 };
         return estres_forkexec(ciclos.clamp(1, 2000));
@@ -396,7 +444,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ─────────────────────────────────────────────────────────────────────
     println!("======================================================================");
     println!("  PORTIX-BENCH — mediciones TSC desde Ring 3 (sin estimaciones)");
-    println!("  modos: portix-bench [cpu [s]] [forkexec [N]] [teclas [N]]");
+    println!("  modos: portix-bench [cpu [s]] [forkexec [N]] [teclas [N]] [tuberia [N]]");
     println!("======================================================================\n");
 
     // 1. Ida y vuelta de syscall (100 000 getpid)

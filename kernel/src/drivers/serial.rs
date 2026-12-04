@@ -157,20 +157,39 @@ static UART_RX_EMPTY_TICK: core::sync::atomic::AtomicU64 = core::sync::atomic::A
 /// tick; mientras tenga datos, se sigue leyendo sin límite. Así se sigue
 /// atendiendo la entrada por el UART (otra consola de QEMU, hierro) con un coste
 /// acotado a una lectura por tick.
+///
+/// [2.2.0] En reposo, una lectura por tick seguían siendo 118 salidas por
+/// segundo con la máquina parada. Si el UART no ha traído nada en el último
+/// segundo, se le pregunta cada `UART_IDLE_POLL_TICKS`; en cuanto trae un byte,
+/// otra vez en cada tick. No se pierde entrada: QEMU retiene lo que el UART no
+/// ha leído (su FIFO no desborda), y en hierro, sin virtio, se pregunta siempre.
 fn uart_rx_ready_polled() -> bool {
     if !crate::drivers::virtio_console::is_active() {
         return uart_rx_ready();
     }
     let now = crate::time::pit::ticks();
-    if UART_RX_EMPTY_TICK.load(Ordering::Relaxed) == now {
-        return false;
+    let empty = UART_RX_EMPTY_TICK.load(Ordering::Relaxed);
+    if empty != u64::MAX {
+        let last_byte = UART_LAST_BYTE_TICK.load(Ordering::Relaxed);
+        let recent = last_byte != u64::MAX && now.wrapping_sub(last_byte) < UART_FAST_WINDOW_TICKS;
+        let interval = if recent { 1 } else { UART_IDLE_POLL_TICKS };
+        if now.wrapping_sub(empty) < interval {
+            return false;
+        }
     }
     let ready = uart_rx_ready();
-    if !ready {
+    if ready {
+        UART_LAST_BYTE_TICK.store(now, Ordering::Relaxed);
+    } else {
         UART_RX_EMPTY_TICK.store(now, Ordering::Relaxed);
     }
     ready
 }
+
+/// [2.2.0] Último tick en que el UART tenía un byte (`u64::MAX` = nunca).
+static UART_LAST_BYTE_TICK: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(u64::MAX);
+const UART_FAST_WINDOW_TICKS: u64 = 100;
+const UART_IDLE_POLL_TICKS: u64 = 25;
 
 /// [2.2.0] Entrada de la consola: la cola de recepción del virtio-console (si
 /// lo hay) y el UART. Con la consola de QEMU en un chardev `mux`, la entrada

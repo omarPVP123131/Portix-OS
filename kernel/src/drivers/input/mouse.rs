@@ -91,6 +91,7 @@ pub unsafe fn poll_aux() -> Option<u8> {
     if st & 0x01 != 0 && st & 0x20 != 0 {
         let b = inb(PS2_DATA);
         BYTE_LOG_CNT.fetch_add(1, Ordering::Relaxed);
+        LAST_AUX_BYTE_TICK.store(pit::ticks(), Ordering::Relaxed);
         Some(b)
     } else {
         None
@@ -408,9 +409,36 @@ static LAST_AUX_POLL_TICK: AtomicU64 = AtomicU64::new(u64::MAX);
 /// del `hlt`) y `sys_get_mouse` del escritorio lo leían en cada vuelta (~3700
 /// lecturas en 0,1 s). Con la IRQ12 funcionando los bytes llegan igual al
 /// momento por `pop_mouse_byte`.
+///
+/// [2.2.0] Y no en todos los ticks: en reposo eran 118 salidas por segundo con
+/// la máquina parada. El intervalo se adapta a lo que se ha visto:
+/// - la IRQ12 ya entregó algún byte: sólo una red de seguridad, cada segundo;
+/// - el sondeo encontró bytes hace poco (hierro sin IRQ12): en cada tick;
+/// - si no: cada 25 ticks, lo justo para descubrir un ratón sin IRQ12.
 pub fn aux_poll_due() -> bool {
     let t = pit::ticks();
-    LAST_AUX_POLL_TICK.swap(t, Ordering::Relaxed) != t
+    let last = LAST_AUX_POLL_TICK.load(Ordering::Relaxed);
+    if last != u64::MAX && t.wrapping_sub(last) < aux_poll_interval(t) {
+        return false;
+    }
+    LAST_AUX_POLL_TICK.compare_exchange(last, t, Ordering::Relaxed, Ordering::Relaxed).is_ok()
+}
+
+/// [2.2.0] Último tick en que el sondeo manual encontró un byte del ratón.
+static LAST_AUX_BYTE_TICK: AtomicU64 = AtomicU64::new(u64::MAX);
+const AUX_POLL_FAST_WINDOW: u64 = 100;
+const AUX_POLL_IDLE_TICKS: u64 = 25;
+const AUX_POLL_SAFETY_TICKS: u64 = 100;
+
+fn aux_poll_interval(now: u64) -> u64 {
+    let last_byte = LAST_AUX_BYTE_TICK.load(Ordering::Relaxed);
+    if last_byte != u64::MAX && now.wrapping_sub(last_byte) < AUX_POLL_FAST_WINDOW {
+        1
+    } else if crate::arch::isr_handlers::mouse_irq_count() > 0 {
+        AUX_POLL_SAFETY_TICKS
+    } else {
+        AUX_POLL_IDLE_TICKS
+    }
 }
 
 pub fn poll_global_mouse() {

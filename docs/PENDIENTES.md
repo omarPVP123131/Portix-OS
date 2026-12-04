@@ -472,11 +472,13 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     3120/3120/0): de 17,7 salidas por vuelta a 2,8; tubería 70,6 µs (Alpine
     16,7, ×4,2; antes ×4,7); `fork`+`waitpid` sin trazas 59,6 µs (Alpine
     79,6); hilo sin trazas 18,7 µs (Alpine 27,4); `test_posix` de 291 670 a
-    42 050 salidas.
-  - [ ] La tubería sigue en ×4,2 con sólo 2,8 salidas por vuelta: el coste ya
-    no son las salidas sino el camino del planificador (dormir, despertar por
-    IPI, elegir). De las 2,38 salidas de E/S por vuelta, 2,2 las atiende KVM
-    sin QEMU: el histograma `kvm_pio` dirá de qué puerto son.
+    42 050 salidas. En Intel (run 47441870416, Xeon 6975P-C, 3120/3120/0):
+    **tubería de 89,5 a 26,1 µs con trazas y 23,9 sin ellas (Alpine 23,3,
+    ×1,1)**; `test_posix` 37 347 salidas.
+  - [ ] Las 2,4 salidas de E/S que quedan por vuelta de la tubería son el aviso
+    a la cola de virtio-console (puerto 0xc050, 2,03 por vuelta): una por cada
+    línea de traza. Se podrían ahorrar sin perder salida respetando
+    `VRING_USED_F_NO_NOTIFY` (QEMU lo pone mientras vacía la cola).
   - [ ] En reposo, la consola lee el LSR de la serie (0x3fd) y el estado del
     8042 (0x64) una vez por tick: 118/s cada uno, 236 salidas a QEMU por
     segundo con la máquina parada.

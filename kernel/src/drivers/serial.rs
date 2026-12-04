@@ -174,7 +174,7 @@ fn uart_rx_ready_polled() -> bool {
 
 /// [2.2.0] Entrada de la consola: la cola de recepción del virtio-console (si
 /// lo hay) y el UART. Con la consola de QEMU en un chardev `mux`, la entrada
-/// llega por la virtconsole; en hierro y sin virtio, por el UART.
+/// llega por el virtserialport; en hierro y sin virtio, por el UART.
 #[inline(always)]
 pub fn rx_ready() -> bool {
     crate::drivers::virtio_console::rx_ready() || (SERIAL_OK.load(Ordering::Relaxed) && uart_rx_ready_polled())
@@ -253,6 +253,76 @@ pub fn kmsg_estado() -> (usize, usize) {
 static TX_CREDITO: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 static TX_HUECOS_FIFO: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(1);
 
+/// [2.2.0] Plazo de la consola cuando el anfitrión no lee (stdout de QEMU
+/// lleno: el UART no vacía su FIFO y el virtserialport retiene los búferes).
+/// Antes el UART descartaba CADA byte tras 1M lecturas del LSR (~35 ms en
+/// TCG): con el anfitrión 6 s sin leer se perdieron 26 líneas de 100 000 de
+/// `seq` y, con ellas, a veces la línea que la suite buscaba. Ahora se espera
+/// por tiempo; pasado el plazo la consola se da por atascada y no espera más
+/// (descarta, contando, hasta que el UART vuelva a aceptar bytes).
+pub const OUTPUT_BLOCKED_TIMEOUT_MS: u64 = 60_000;
+
+/// Esperas en curso por un anfitrión que no lee. Mientras haya alguna, las
+/// demás CPU que piden el turno de la serie esperan en vez de abandonar su
+/// línea: el dueño no está colgado, el anfitrión está frenando la salida.
+static OUTPUT_BLOCKED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+pub struct OutputBlocked(());
+impl OutputBlocked {
+    pub fn begin() -> Self {
+        OUTPUT_BLOCKED.fetch_add(1, Ordering::Relaxed);
+        OutputBlocked(())
+    }
+}
+impl Drop for OutputBlocked {
+    fn drop(&mut self) {
+        OUTPUT_BLOCKED.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+fn output_blocked() -> bool {
+    OUTPUT_BLOCKED.load(Ordering::Relaxed) != 0
+}
+
+/// El UART no vació su FIFO en `OUTPUT_BLOCKED_TIMEOUT_MS`: hasta que vuelva a
+/// aceptar bytes, cada byte se comprueba una vez y, si no cabe, se descarta.
+static UART_STALLED: AtomicBool = AtomicBool::new(false);
+static UART_WAITS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static UART_DROPPED_BYTES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Espera a que el UART acepte un byte. `false` si no lo hará (atascado).
+fn wait_uart_tx_ready() -> bool {
+    if tx_ready() {
+        UART_STALLED.store(false, Ordering::Relaxed);
+        return true;
+    }
+    if UART_STALLED.load(Ordering::Relaxed) {
+        UART_DROPPED_BYTES.fetch_add(1, Ordering::Relaxed);
+        return false;
+    }
+    // Lo normal en hierro: el FIFO se vacía en ≤ 16 bytes × 87 µs a 115200.
+    for _ in 0..1_000 {
+        if tx_ready() {
+            return true;
+        }
+    }
+    UART_WAITS.fetch_add(1, Ordering::Relaxed);
+    let _blocked = OutputBlocked::begin();
+    let deadline = crate::time::pit::tsc_deadline_after_ms(OUTPUT_BLOCKED_TIMEOUT_MS);
+    while crate::time::pit::read_tsc_now() <= deadline {
+        if tx_ready() {
+            return true;
+        }
+        core::hint::spin_loop();
+    }
+    UART_STALLED.store(true, Ordering::Relaxed);
+    UART_DROPPED_BYTES.fetch_add(1, Ordering::Relaxed);
+    false
+}
+
+/// Esperas largas del UART y bytes descartados (para /proc/virtio_console).
+pub fn uart_wait_stats() -> (u64, u64) {
+    (UART_WAITS.load(Ordering::Relaxed), UART_DROPPED_BYTES.load(Ordering::Relaxed))
+}
+
 pub fn write_byte(b: u8) {
     kmsg_guardar(b);
     let kmsg_only_mask = KMSG_ONLY_CPUS.load(Ordering::Relaxed);
@@ -271,11 +341,7 @@ pub fn write_byte(b: u8) {
     }
     let credito = TX_CREDITO.load(Ordering::Relaxed);
     if credito == 0 {
-        let mut limit = 1_000_000u32;
-        while !tx_ready() {
-            if limit == 0 { return; }
-            limit -= 1;
-        }
+        if !wait_uart_tx_ready() { return; }
         TX_CREDITO.store(TX_HUECOS_FIFO.load(Ordering::Relaxed) - 1, Ordering::Relaxed);
     } else {
         TX_CREDITO.store(credito - 1, Ordering::Relaxed);
@@ -310,6 +376,9 @@ fn tomar() -> Option<GuardSerie> {
     while DUENO.compare_exchange_weak(SIN_DUENO, yo, Ordering::Acquire, Ordering::Relaxed).is_err() {
         core::hint::spin_loop();
         intentos += 1;
+        // [2.2.0] Si el dueño espera a un anfitrión que no lee, se le espera
+        // (su espera ya tiene plazo): abandonar la línea la perdería entera.
+        if output_blocked() { intentos = 0; }
         if intentos > 5_000_000 { return None; } // nunca colgar la consola
     }
     Some(GuardSerie(true))

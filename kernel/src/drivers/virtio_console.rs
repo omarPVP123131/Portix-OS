@@ -1,34 +1,49 @@
-// kernel/src/drivers/virtio_console.rs — Consola del núcleo por virtio-console
-// (virtio-serial por PCI, interfaz legacy 0.9.5 con BAR0 de E/S: el
-// `-device virtio-serial-pci` + `-device virtconsole` de QEMU, transicional
-// por defecto).
+// kernel/src/drivers/virtio_console.rs — Consola del núcleo por virtio-serial
+// (virtio-console por PCI, interfaz legacy 0.9.5 con BAR0 de E/S: el
+// `-device virtio-serial-pci` + `-device virtserialport,nr=1` de QEMU,
+// transicional por defecto).
 //
 // Por qué existe: con KVM cada `outb` al UART es una salida de la máquina
 // virtual (~20 µs en la CI, que es KVM anidado) y el UART no agrupa bytes; un
 // `fork` escribía ~250 bytes de trazas y costaba 4,6 ms. Aquí los bytes se
 // acumulan en un búfer y cada línea sale con UNA notificación al dispositivo.
 //
+// Por qué un virtserialport (puerto 1, con MULTIPORT) y no la virtconsole del
+// puerto 0: cuando el anfitrión no puede escribir (su tubería de stdout llena,
+// EAGAIN), QEMU DESCARTA en silencio lo que envía una virtconsole
+// (hw/char/virtio-console.c, `flush_buf`, QEMU 10.0). Con un virtserialport
+// deja de devolver búferes hasta que puede escribir y el núcleo espera, como
+// con el UART pero sin su límite de reintentos. Medido: con el anfitrión 6 s
+// sin leer, la virtconsole perdió 77 966 de 100 000 líneas de `seq`; el UART,
+// 27. La suite lee la consola: perder bytes rompe comprobaciones.
+//
 // Cómo funciona:
+// - Arranque: se negocia MULTIPORT; colas 2/3 (control, recepción y
+//   transmisión) y 4/5 (datos del puerto 1). Por la cola de control: el núcleo
+//   envía DEVICE_READY, el dispositivo anuncia el puerto 1 (DEVICE_ADD), el
+//   núcleo responde PORT_READY y PORT_OPEN, y el dispositivo confirma que el
+//   anfitrión está conectado (PORT_OPEN 1). Sólo entonces la consola pasa a
+//   virtio. Sin MULTIPORT, sin el puerto 1 o si es una consola, sigue en el UART.
 // - Salida: `write_byte` copia el byte en el búfer en curso (un «slot» de la
 //   cola de transmisión). El slot se envía al llegar un salto de línea, al
 //   llenarse o, si queda una línea a medias (un prompt), en el siguiente tick
 //   del temporizador (`flush_pending`, ≤ 10 ms). Sin interrupciones
 //   (VRING_AVAIL_F_NO_INTERRUPT): los slots devueltos se recogen al sondear.
-// - Entrada: búferes de la cola de recepción ofrecidos al dispositivo;
-//   `rx_ready`/`read_byte` los sondean. Con la consola de QEMU en un chardev
-//   `mux` compartido con el UART, la entrada va a la virtconsole, así que el
-//   núcleo lee de las dos fuentes (ver `serial::read_byte`).
-// - Sin MULTIPORT: el puerto 0 usa la cola 0 (recepción) y la 1 (transmisión),
-//   y QEMU lo da por conectado al llegar DRIVER_OK.
+// - Entrada: búferes de un byte en la cola de recepción del puerto (ver
+//   `RX_SLOT_SIZE`); `rx_ready`/`read_byte` los sondean. Con la consola de QEMU
+//   en un chardev `mux` compartido con el UART, la entrada va al virtserialport,
+//   así que el núcleo lee de las dos fuentes (ver `serial::read_byte`).
 //
 // Respaldo: sin dispositivo (hierro, VirtualBox), con un dispositivo sólo
-// moderno (sin BAR de E/S), si el dispositivo deja de devolver búferes, o tras
-// un pánico, `write_byte` devuelve `false` y la consola sigue en el UART.
+// moderno (sin BAR de E/S), si el dispositivo no devuelve un slot en
+// `DEVICE_TIMEOUT_MS`, o tras un pánico, `write_byte` devuelve `false` y la
+// consola sigue en el UART.
 #![allow(dead_code)]
 
 use crate::drivers::bus::pci::{PciBus, PciDevice};
 use crate::drivers::net::pio::{self, inb, inl, inw, outb, outl, outw};
 use crate::mem::paging;
+use crate::time::pit::{read_tsc_now as read_tsc, tsc_deadline_after_ms as deadline_after_ms};
 use core::sync::atomic::{fence, AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 // ── Registros legacy de virtio-pci (desplazamientos en BAR0) ─────────────────
@@ -40,6 +55,8 @@ const REG_QUEUE_SELECT: u16 = 0x0E;
 const REG_QUEUE_NOTIFY: u16 = 0x10;
 const REG_DEVICE_STATUS: u16 = 0x12;
 const REG_ISR_STATUS: u16 = 0x13;
+/// Configuración del dispositivo (sin MSI-X): cols u16, rows u16, max_nr_ports u32.
+const REG_CONFIG_MAX_NR_PORTS: u16 = 0x18;
 
 const STATUS_ACKNOWLEDGE: u8 = 1;
 const STATUS_DRIVER: u8 = 2;
@@ -52,8 +69,27 @@ const DEVICE_ID_TRANSITIONAL: u16 = 0x1003;
 /// virtio-console sólo moderno (virtio 1.0, sin BAR de E/S): no se admite.
 const DEVICE_ID_MODERN: u16 = 0x1043;
 
-const RECEIVE_QUEUE: u16 = 0;
-const TRANSMIT_QUEUE: u16 = 1;
+/// VIRTIO_CONSOLE_F_MULTIPORT: cola de control y puertos además del 0.
+const FEATURE_MULTIPORT: u32 = 1 << 1;
+
+/// Puerto que se usa: el 1 (en QEMU el 0 queda reservado a la virtconsole).
+const CONSOLE_PORT_ID: u32 = 1;
+const CONTROL_RECEIVE_QUEUE: u16 = 2;
+const CONTROL_TRANSMIT_QUEUE: u16 = 3;
+/// Colas del puerto n ≥ 1: recepción 2n + 2, transmisión 2n + 3.
+const RECEIVE_QUEUE: u16 = 2 * CONSOLE_PORT_ID as u16 + 2;
+const TRANSMIT_QUEUE: u16 = 2 * CONSOLE_PORT_ID as u16 + 3;
+
+// Mensajes de control (virtio 1.x, 5.3.6.2): { id: u32, event: u16, value: u16 }.
+const EVENT_DEVICE_READY: u16 = 0;
+const EVENT_DEVICE_ADD: u16 = 1;
+const EVENT_DEVICE_REMOVE: u16 = 2;
+const EVENT_PORT_READY: u16 = 3;
+const EVENT_CONSOLE_PORT: u16 = 4;
+const EVENT_RESIZE: u16 = 5;
+const EVENT_PORT_OPEN: u16 = 6;
+const EVENT_PORT_NAME: u16 = 7;
+const CONTROL_MESSAGE_LEN: usize = 8;
 
 const DESC_F_WRITE: u16 = 2;
 const AVAIL_F_NO_INTERRUPT: u16 = 1;
@@ -77,10 +113,17 @@ const TX_SLOT_SIZE: usize = 512;
 /// lo que cabe y no puede desbordarse. 256 bytes de margen entre drenados.
 const RX_SLOT_COUNT: usize = 256;
 const RX_SLOT_SIZE: usize = 1;
+/// Búferes para los mensajes del dispositivo (PORT_NAME lleva el nombre).
+const CONTROL_RX_SLOT_COUNT: usize = 8;
+const CONTROL_RX_SLOT_SIZE: usize = 64;
 
-/// Vueltas de espera activa antes de rendirse (cerrojo de otra CPU o slot que
-/// el dispositivo no devuelve): decenas de milisegundos. Nunca colgar la consola.
-const SPIN_LIMIT: u32 = 20_000_000;
+/// Plazo para que el dispositivo devuelva un slot o para tomar el cerrojo. Con
+/// un virtserialport, QEMU retiene los slots mientras el anfitrión no lee su
+/// stdout; esperar es lo correcto (volver al UART desordenaría la salida
+/// respecto a lo que aún está en la cola). Pasado el plazo se da por atascado.
+const DEVICE_TIMEOUT_MS: u64 = crate::drivers::serial::OUTPUT_BLOCKED_TIMEOUT_MS;
+/// Plazo del saludo de arranque por la cola de control.
+const HANDSHAKE_TIMEOUT_MS: u64 = 2_000;
 const NO_OWNER: u32 = u32::MAX;
 
 #[repr(C, align(4096))]
@@ -92,10 +135,22 @@ struct TxSlots([[u8; TX_SLOT_SIZE]; TX_SLOT_COUNT]);
 #[repr(C, align(4096))]
 struct RxSlots([[u8; RX_SLOT_SIZE]; RX_SLOT_COUNT]);
 
+#[repr(C, align(4096))]
+struct ControlSlots {
+    rx: [[u8; CONTROL_RX_SLOT_SIZE]; CONTROL_RX_SLOT_COUNT],
+    tx: [u8; CONTROL_MESSAGE_LEN],
+}
+
 static mut RX_QUEUE_MEMORY: QueueMemory = QueueMemory([0; QUEUE_BYTES]);
 static mut TX_QUEUE_MEMORY: QueueMemory = QueueMemory([0; QUEUE_BYTES]);
+static mut CONTROL_RX_QUEUE_MEMORY: QueueMemory = QueueMemory([0; QUEUE_BYTES]);
+static mut CONTROL_TX_QUEUE_MEMORY: QueueMemory = QueueMemory([0; QUEUE_BYTES]);
 static mut TX_SLOTS: TxSlots = TxSlots([[0; TX_SLOT_SIZE]; TX_SLOT_COUNT]);
 static mut RX_SLOTS: RxSlots = RxSlots([[0; RX_SLOT_SIZE]; RX_SLOT_COUNT]);
+static mut CONTROL_SLOTS: ControlSlots = ControlSlots {
+    rx: [[0; CONTROL_RX_SLOT_SIZE]; CONTROL_RX_SLOT_COUNT],
+    tx: [0; CONTROL_MESSAGE_LEN],
+};
 
 /// Una cola virtio legacy (descriptores, anillo disponible y anillo usado).
 struct Vring {
@@ -161,12 +216,19 @@ struct ConsoleState {
     pci_location: (u8, u8, u8),
     rx: Vring,
     tx: Vring,
+    control_rx: Vring,
+    control_tx: Vring,
     tx_slot_count: usize,
     tx_busy: [bool; TX_SLOT_COUNT],
     /// Slot que se está llenando y bytes que lleva.
     tx_current: usize,
     tx_fill: usize,
     rx_slot_count: usize,
+    control_rx_slot_count: usize,
+    /// Estado del saludo por la cola de control.
+    port_added: bool,
+    port_is_console: bool,
+    host_connected: bool,
 }
 
 static mut STATE: ConsoleState = ConsoleState {
@@ -174,11 +236,17 @@ static mut STATE: ConsoleState = ConsoleState {
     pci_location: (0, 0, 0),
     rx: Vring::empty(),
     tx: Vring::empty(),
+    control_rx: Vring::empty(),
+    control_tx: Vring::empty(),
     tx_slot_count: 0,
     tx_busy: [false; TX_SLOT_COUNT],
     tx_current: 0,
     tx_fill: 0,
     rx_slot_count: 0,
+    control_rx_slot_count: 0,
+    port_added: false,
+    port_is_console: false,
+    host_connected: false,
 };
 
 /// La consola sale por virtio (si no, por el UART).
@@ -187,12 +255,16 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 static TX_PENDING: AtomicBool = AtomicBool::new(false);
 /// El dispositivo dejó de devolver slots y la consola volvió al UART.
 static STALLED: AtomicBool = AtomicBool::new(false);
+/// El anfitrión está conectado al puerto (último PORT_OPEN del dispositivo).
+static HOST_CONNECTED: AtomicBool = AtomicBool::new(false);
 /// CPU que tiene el estado (índice) o `NO_OWNER`.
 static OWNER: AtomicU32 = AtomicU32::new(NO_OWNER);
 
 static TX_NOTIFICATIONS: AtomicU64 = AtomicU64::new(0);
 static TX_BYTES: AtomicU64 = AtomicU64::new(0);
 static RX_BYTES: AtomicU64 = AtomicU64::new(0);
+/// Esperas por un slot que el dispositivo retenía (el anfitrión no leía).
+static TX_WAITS: AtomicU64 = AtomicU64::new(0);
 /// Bytes que fueron al UART con la consola virtio activa (reentrada en la
 /// misma CPU, por ejemplo una excepción en mitad de una escritura).
 static UART_FALLBACK_BYTES: AtomicU64 = AtomicU64::new(0);
@@ -211,10 +283,12 @@ impl Drop for StateGuard {
     }
 }
 
+
 /// Toma el estado. `None` si esta CPU ya lo tiene (reentrada desde una
 /// excepción o un NMI: el llamador escribe por el UART) o si otra CPU no lo
-/// suelta en `spin_limit` vueltas.
-fn lock_state(spin_limit: u32) -> Option<StateGuard> {
+/// suelta en `timeout_ms` (0 = sin esperar). El plazo sólo se calcula si hay
+/// que esperar.
+fn lock_state(timeout_ms: u64) -> Option<StateGuard> {
     let flags: u64;
     unsafe {
         core::arch::asm!("pushfq", "pop {}", "cli", out(reg) flags, options(preserves_flags));
@@ -230,10 +304,15 @@ fn lock_state(spin_limit: u32) -> Option<StateGuard> {
         restore();
         return None;
     }
-    let mut spins = 0u32;
+    let mut deadline = 0u64;
     while OWNER.compare_exchange_weak(NO_OWNER, me, Ordering::Acquire, Ordering::Relaxed).is_err() {
-        spins += 1;
-        if spins > spin_limit {
+        if timeout_ms == 0 {
+            restore();
+            return None;
+        }
+        if deadline == 0 {
+            deadline = deadline_after_ms(timeout_ms);
+        } else if read_tsc() > deadline {
             restore();
             return None;
         }
@@ -277,9 +356,75 @@ unsafe fn setup_queue(io: u16, queue: u16, memory: usize) -> Option<Vring> {
     Some(ring)
 }
 
-/// Busca un virtio-console en el bus PCI y, si lo hay, pasa la consola del
-/// núcleo a él. Se llama una vez, antes de arrancar los AP (sólo escribe esta
-/// CPU durante el cambio). Devuelve si la consola quedó en virtio.
+/// Envía un mensaje de control y espera a que el dispositivo lo recoja.
+unsafe fn send_control(st: &mut ConsoleState, id: u32, event: u16, value: u16) -> bool {
+    let slots = core::ptr::addr_of_mut!(CONTROL_SLOTS);
+    let message = core::ptr::addr_of_mut!((*slots).tx) as *mut u8;
+    core::ptr::write_volatile(message as *mut u32, id);
+    core::ptr::write_volatile(message.add(4) as *mut u16, event);
+    core::ptr::write_volatile(message.add(6) as *mut u16, value);
+    st.control_tx.set_descriptor(0, physical(message as usize), CONTROL_MESSAGE_LEN as u32, 0);
+    st.control_tx.publish(0);
+    outw(st.io_base + REG_QUEUE_NOTIFY, CONTROL_TRANSMIT_QUEUE);
+    let deadline = deadline_after_ms(HANDSHAKE_TIMEOUT_MS);
+    loop {
+        if st.control_tx.pop_used().is_some() {
+            return true;
+        }
+        if read_tsc() > deadline {
+            return false;
+        }
+        core::hint::spin_loop();
+    }
+}
+
+/// Atiende los mensajes del dispositivo que haya en la cola de control.
+unsafe fn process_control_messages(st: &mut ConsoleState) {
+    while let Some((id, len)) = st.control_rx.pop_used() {
+        let slot = id as usize;
+        if slot >= st.control_rx_slot_count {
+            continue;
+        }
+        if len as usize >= CONTROL_MESSAGE_LEN {
+            let slots = core::ptr::addr_of!(CONTROL_SLOTS);
+            let message = core::ptr::addr_of!((*slots).rx[slot]) as *const u8;
+            let port = core::ptr::read_volatile(message as *const u32);
+            let event = core::ptr::read_volatile(message.add(4) as *const u16);
+            let value = core::ptr::read_volatile(message.add(6) as *const u16);
+            if port == CONSOLE_PORT_ID {
+                match event {
+                    EVENT_DEVICE_ADD => {
+                        st.port_added = true;
+                        // Listo, y abierto por el invitado: sin PORT_OPEN, QEMU
+                        // no entrega la entrada del anfitrión.
+                        send_control(st, CONSOLE_PORT_ID, EVENT_PORT_READY, 1);
+                        send_control(st, CONSOLE_PORT_ID, EVENT_PORT_OPEN, 1);
+                    }
+                    EVENT_CONSOLE_PORT => st.port_is_console = true,
+                    EVENT_PORT_OPEN => {
+                        st.host_connected = value != 0;
+                        HOST_CONNECTED.store(value != 0, Ordering::Relaxed);
+                    }
+                    EVENT_DEVICE_REMOVE => {
+                        st.port_added = false;
+                        st.host_connected = false;
+                        HOST_CONNECTED.store(false, Ordering::Relaxed);
+                    }
+                    _ => {} // PORT_NAME, RESIZE: nada que hacer
+                }
+            } else if event == EVENT_DEVICE_ADD {
+                // Otro puerto: no se usa.
+                send_control(st, port, EVENT_PORT_READY, 0);
+            }
+        }
+        st.control_rx.publish(slot as u16);
+        outw(st.io_base + REG_QUEUE_NOTIFY, CONTROL_RECEIVE_QUEUE);
+    }
+}
+
+/// Busca un virtio-console con el puerto 1 en el bus PCI y, si lo hay, pasa la
+/// consola del núcleo a él. Se llama una vez, antes de arrancar los AP (sólo
+/// escribe esta CPU durante el cambio). Devuelve si la consola quedó en virtio.
 pub fn init(bus: &PciBus) -> bool {
     use crate::drivers::serial;
     let Some(dev) = bus.devices[..bus.count].iter().find(|d| is_console_device(d)) else {
@@ -294,52 +439,25 @@ pub fn init(bus: &PciBus) -> bool {
         serial::write_str("[VIRTIO-CONSOLE] BAR0 no es de E/S: la consola sigue en el UART\n");
         return false;
     };
-    let Some(_guard) = lock_state(SPIN_LIMIT) else { return false; };
+    let Some(guard) = lock_state(HANDSHAKE_TIMEOUT_MS) else { return false; };
     let st = state();
-    unsafe {
-        outb(io + REG_DEVICE_STATUS, 0); // reinicio
-        outb(io + REG_DEVICE_STATUS, STATUS_ACKNOWLEDGE);
-        outb(io + REG_DEVICE_STATUS, STATUS_ACKNOWLEDGE | STATUS_DRIVER);
-        let _offered = inl(io + REG_DEVICE_FEATURES);
-        // Ni MULTIPORT ni SIZE ni EMERG_WRITE: un único puerto, el 0.
-        outl(io + REG_GUEST_FEATURES, 0);
-        let rx_memory = core::ptr::addr_of_mut!(RX_QUEUE_MEMORY) as usize;
-        let tx_memory = core::ptr::addr_of_mut!(TX_QUEUE_MEMORY) as usize;
-        let (Some(rx), Some(tx)) = (setup_queue(io, RECEIVE_QUEUE, rx_memory), setup_queue(io, TRANSMIT_QUEUE, tx_memory)) else {
-            outb(io + REG_DEVICE_STATUS, STATUS_FAILED);
-            drop(_guard);
-            serial::write_str("[VIRTIO-CONSOLE] colas no admitidas: la consola sigue en el UART\n");
-            return false;
-        };
-        st.io_base = io;
-        st.pci_location = location;
-        st.rx = rx;
-        st.tx = tx;
-        st.tx_slot_count = TX_SLOT_COUNT.min(st.tx.size);
-        st.rx_slot_count = RX_SLOT_COUNT.min(st.rx.size);
-        let tx_slots = core::ptr::addr_of_mut!(TX_SLOTS) as *mut [u8; TX_SLOT_SIZE];
-        for i in 0..st.tx_slot_count {
-            st.tx.set_descriptor(i, physical(tx_slots.add(i) as usize), 0, 0);
-            st.tx_busy[i] = false;
-        }
-        let rx_slots = core::ptr::addr_of_mut!(RX_SLOTS) as *mut [u8; RX_SLOT_SIZE];
-        for i in 0..st.rx_slot_count {
-            st.rx.set_descriptor(i, physical(rx_slots.add(i) as usize), RX_SLOT_SIZE as u32, DESC_F_WRITE);
-            st.rx.publish(i as u16);
-        }
-        st.tx_current = 0;
-        st.tx_fill = 0;
-        outb(io + REG_DEVICE_STATUS, STATUS_ACKNOWLEDGE | STATUS_DRIVER | STATUS_DRIVER_OK);
-        // Avisa de los búferes de recepción: QEMU entrega lo que tenga retenido.
-        outw(io + REG_QUEUE_NOTIFY, RECEIVE_QUEUE);
-        let _ = inb(io + REG_ISR_STATUS); // limpia una interrupción pendiente, si la hubiera
-    }
+    st.io_base = io;
+    st.pci_location = location;
+    let failure = unsafe { start_device(st) };
     let (tx_size, rx_size) = (st.tx.size, st.rx.size);
-    drop(_guard);
+    drop(guard);
+    if let Some(reason) = failure {
+        serial::write_str("[VIRTIO-CONSOLE] virtio-serial en PCI ");
+        write_pci_location(location);
+        serial::write_str(": ");
+        serial::write_str(reason);
+        serial::write_str("; la consola sigue en el UART\n");
+        return false;
+    }
     // Última línea por el UART; desde aquí, todo por virtio.
     serial::write_str("[VIRTIO-CONSOLE] virtio-serial en PCI ");
     write_pci_location(location);
-    serial::write_str(": la consola del nucleo pasa a virtio (el UART queda de respaldo)\n");
+    serial::write_str(", puerto 1: la consola del nucleo pasa a virtio (el UART queda de respaldo)\n");
     ACTIVE.store(true, Ordering::Release);
     serial::write_str("[VIRTIO-CONSOLE] activa: una notificacion por linea; cola de transmision ");
     serial::write_usize(tx_size);
@@ -347,6 +465,88 @@ pub fn init(bus: &PciBus) -> bool {
     serial::write_usize(rx_size);
     serial::write_str("\n");
     true
+}
+
+/// Reinicia y configura el dispositivo y hace el saludo por la cola de
+/// control. `None` si el puerto 1 quedó listo y conectado; si no, el motivo.
+unsafe fn start_device(st: &mut ConsoleState) -> Option<&'static str> {
+    let io = st.io_base;
+    outb(io + REG_DEVICE_STATUS, 0); // reinicio
+    outb(io + REG_DEVICE_STATUS, STATUS_ACKNOWLEDGE);
+    outb(io + REG_DEVICE_STATUS, STATUS_ACKNOWLEDGE | STATUS_DRIVER);
+    let offered = inl(io + REG_DEVICE_FEATURES);
+    if offered & FEATURE_MULTIPORT == 0 {
+        outb(io + REG_DEVICE_STATUS, STATUS_FAILED);
+        return Some("sin MULTIPORT (sólo la virtconsole, que pierde datos si el anfitrión no lee)");
+    }
+    outl(io + REG_GUEST_FEATURES, FEATURE_MULTIPORT);
+    if inl(io + REG_CONFIG_MAX_NR_PORTS) <= CONSOLE_PORT_ID {
+        outb(io + REG_DEVICE_STATUS, STATUS_FAILED);
+        return Some("menos de 2 puertos");
+    }
+    let memory = |m: *mut QueueMemory| m as usize;
+    let queues = (
+        setup_queue(io, RECEIVE_QUEUE, memory(core::ptr::addr_of_mut!(RX_QUEUE_MEMORY))),
+        setup_queue(io, TRANSMIT_QUEUE, memory(core::ptr::addr_of_mut!(TX_QUEUE_MEMORY))),
+        setup_queue(io, CONTROL_RECEIVE_QUEUE, memory(core::ptr::addr_of_mut!(CONTROL_RX_QUEUE_MEMORY))),
+        setup_queue(io, CONTROL_TRANSMIT_QUEUE, memory(core::ptr::addr_of_mut!(CONTROL_TX_QUEUE_MEMORY))),
+    );
+    let (Some(rx), Some(tx), Some(control_rx), Some(control_tx)) = queues else {
+        outb(io + REG_DEVICE_STATUS, STATUS_FAILED);
+        return Some("colas no admitidas");
+    };
+    st.rx = rx;
+    st.tx = tx;
+    st.control_rx = control_rx;
+    st.control_tx = control_tx;
+    st.tx_slot_count = TX_SLOT_COUNT.min(st.tx.size);
+    st.rx_slot_count = RX_SLOT_COUNT.min(st.rx.size);
+    st.control_rx_slot_count = CONTROL_RX_SLOT_COUNT.min(st.control_rx.size);
+    let tx_slots = core::ptr::addr_of_mut!(TX_SLOTS) as *mut [u8; TX_SLOT_SIZE];
+    for i in 0..st.tx_slot_count {
+        st.tx.set_descriptor(i, physical(tx_slots.add(i) as usize), 0, 0);
+        st.tx_busy[i] = false;
+    }
+    let rx_slots = core::ptr::addr_of_mut!(RX_SLOTS) as *mut [u8; RX_SLOT_SIZE];
+    for i in 0..st.rx_slot_count {
+        st.rx.set_descriptor(i, physical(rx_slots.add(i) as usize), RX_SLOT_SIZE as u32, DESC_F_WRITE);
+        st.rx.publish(i as u16);
+    }
+    let control = core::ptr::addr_of_mut!(CONTROL_SLOTS);
+    for i in 0..st.control_rx_slot_count {
+        let slot = core::ptr::addr_of_mut!((*control).rx[i]) as usize;
+        st.control_rx.set_descriptor(i, physical(slot), CONTROL_RX_SLOT_SIZE as u32, DESC_F_WRITE);
+        st.control_rx.publish(i as u16);
+    }
+    st.tx_current = 0;
+    st.tx_fill = 0;
+    st.port_added = false;
+    st.port_is_console = false;
+    st.host_connected = false;
+    outb(io + REG_DEVICE_STATUS, STATUS_ACKNOWLEDGE | STATUS_DRIVER | STATUS_DRIVER_OK);
+    outw(io + REG_QUEUE_NOTIFY, CONTROL_RECEIVE_QUEUE);
+    outw(io + REG_QUEUE_NOTIFY, RECEIVE_QUEUE);
+    let _ = inb(io + REG_ISR_STATUS); // limpia una interrupción pendiente, si la hubiera
+    if !send_control(st, 0, EVENT_DEVICE_READY, 1) {
+        outb(io + REG_DEVICE_STATUS, STATUS_FAILED);
+        return Some("el dispositivo no recoge los mensajes de control");
+    }
+    // DEVICE_ADD del puerto 1 y, si el anfitrión está conectado, su PORT_OPEN.
+    let deadline = deadline_after_ms(HANDSHAKE_TIMEOUT_MS);
+    while !(st.port_added && st.host_connected) && read_tsc() <= deadline {
+        process_control_messages(st);
+        core::hint::spin_loop();
+    }
+    if !st.port_added {
+        return Some("sin puerto 1 (falta -device virtserialport,nr=1)");
+    }
+    if st.port_is_console {
+        return Some("el puerto 1 es una consola (pierde datos si el anfitrión no lee)");
+    }
+    if !st.host_connected {
+        return Some("el anfitrión no está conectado al puerto 1");
+    }
+    None
 }
 
 fn write_pci_location((bus, device, function): (u8, u8, u8)) {
@@ -378,7 +578,8 @@ fn reclaim_transmitted(st: &mut ConsoleState) {
 }
 
 /// Envía el slot en curso con una notificación y prepara el siguiente. Si el
-/// dispositivo no devuelve ningún slot, la consola vuelve al UART.
+/// dispositivo no devuelve el siguiente slot en `DEVICE_TIMEOUT_MS`, la
+/// consola vuelve al UART.
 fn submit_current(st: &mut ConsoleState) {
     if st.tx_fill == 0 {
         return;
@@ -398,15 +599,21 @@ fn submit_current(st: &mut ConsoleState) {
     st.tx_current = (slot + 1) % st.tx_slot_count;
     // El siguiente slot tiene que estar libre antes de escribir en él. Con KVM
     // QEMU atiende la notificación en su hilo (ioeventfd) y lo normal es que
-    // ya lo esté; con TCG la atiende en el acto.
-    let mut spins = 0u32;
+    // ya lo esté; con TCG la atiende en el acto. Si el anfitrión no lee su
+    // stdout, QEMU retiene los slots: se espera, como con el UART.
+    reclaim_transmitted(st);
+    if !st.tx_busy[st.tx_current] {
+        return;
+    }
+    TX_WAITS.fetch_add(1, Ordering::Relaxed);
+    let _blocked = crate::drivers::serial::OutputBlocked::begin();
+    let deadline = deadline_after_ms(DEVICE_TIMEOUT_MS);
     loop {
         reclaim_transmitted(st);
         if !st.tx_busy[st.tx_current] {
             return;
         }
-        spins += 1;
-        if spins > SPIN_LIMIT {
+        if read_tsc() > deadline {
             STALLED.store(true, Ordering::Relaxed);
             ACTIVE.store(false, Ordering::Release);
             return;
@@ -421,7 +628,7 @@ pub fn write_byte(byte: u8) -> bool {
     if !ACTIVE.load(Ordering::Acquire) {
         return false;
     }
-    let Some(_guard) = lock_state(SPIN_LIMIT) else {
+    let Some(_guard) = lock_state(DEVICE_TIMEOUT_MS) else {
         UART_FALLBACK_BYTES.fetch_add(1, Ordering::Relaxed);
         return false;
     };
@@ -442,16 +649,26 @@ pub fn write_byte(byte: u8) -> bool {
     true
 }
 
-/// Envía una línea a medias (un prompt, el eco de una tecla). La llama el
-/// tick del temporizador: sin espera por el cerrojo, si está ocupado lo
-/// enviará quien lo tiene o el siguiente tick.
+/// La llama el tick del temporizador: envía una línea a medias (un prompt, el
+/// eco de una tecla) y atiende los mensajes de control (el anfitrión se
+/// conecta o se desconecta). Sin esperar por el cerrojo: si está ocupado, lo
+/// hará el siguiente tick.
 pub fn flush_pending() {
-    if !TX_PENDING.load(Ordering::Relaxed) || !ACTIVE.load(Ordering::Relaxed) {
+    if !ACTIVE.load(Ordering::Relaxed) {
         return;
     }
     let Some(_guard) = lock_state(0) else { return; };
-    if ACTIVE.load(Ordering::Acquire) {
-        submit_current(state());
+    if !ACTIVE.load(Ordering::Acquire) {
+        return;
+    }
+    let st = state();
+    unsafe {
+        if st.control_rx.has_used() {
+            process_control_messages(st);
+        }
+    }
+    if TX_PENDING.load(Ordering::Relaxed) {
+        submit_current(st);
     }
 }
 
@@ -461,7 +678,7 @@ pub fn release_for_panic() {
     if !ACTIVE.load(Ordering::Relaxed) {
         return;
     }
-    if let Some(_guard) = lock_state(1_000_000) {
+    if let Some(_guard) = lock_state(100) {
         submit_current(state());
     }
     ACTIVE.store(false, Ordering::Release);
@@ -472,7 +689,7 @@ pub fn rx_ready() -> bool {
     if !ACTIVE.load(Ordering::Relaxed) {
         return false;
     }
-    let Some(_guard) = lock_state(SPIN_LIMIT) else { return false; };
+    let Some(_guard) = lock_state(DEVICE_TIMEOUT_MS) else { return false; };
     unsafe { state().rx.has_used() }
 }
 
@@ -482,7 +699,7 @@ pub fn read_byte() -> Option<u8> {
     if !ACTIVE.load(Ordering::Relaxed) {
         return None;
     }
-    let _guard = lock_state(SPIN_LIMIT)?;
+    let _guard = lock_state(DEVICE_TIMEOUT_MS)?;
     let st = state();
     loop {
         let (id, len) = unsafe { st.rx.pop_used()? };
@@ -515,13 +732,21 @@ pub fn proc_report() -> alloc::string::String {
     if present {
         let (b, d, f) = st.pci_location;
         let _ = writeln!(s, "pci {:02x}:{:02x}.{:x}", b, d, f);
+        let _ = writeln!(s, "port {}", CONSOLE_PORT_ID);
         let _ = writeln!(s, "tx_queue_size {}", st.tx.size);
         let _ = writeln!(s, "rx_queue_size {}", st.rx.size);
     }
+    let _ = writeln!(s, "host_connected {}", if HOST_CONNECTED.load(Ordering::Relaxed) { 1 } else { 0 });
     let _ = writeln!(s, "tx_notifications {}", TX_NOTIFICATIONS.load(Ordering::Relaxed));
     let _ = writeln!(s, "tx_bytes {}", TX_BYTES.load(Ordering::Relaxed));
+    let _ = writeln!(s, "tx_waits {}", TX_WAITS.load(Ordering::Relaxed));
     let _ = writeln!(s, "rx_bytes {}", RX_BYTES.load(Ordering::Relaxed));
     let _ = writeln!(s, "uart_fallback_bytes {}", UART_FALLBACK_BYTES.load(Ordering::Relaxed));
     let _ = writeln!(s, "stalled {}", if STALLED.load(Ordering::Relaxed) { 1 } else { 0 });
+    // Esperas largas del UART por un anfitrión que no lee y bytes descartados
+    // tras darlo por atascado (ver `serial::OUTPUT_BLOCKED_TIMEOUT_MS`).
+    let (uart_waits, uart_dropped) = crate::drivers::serial::uart_wait_stats();
+    let _ = writeln!(s, "uart_waits {}", uart_waits);
+    let _ = writeln!(s, "uart_dropped_bytes {}", uart_dropped);
     s
 }

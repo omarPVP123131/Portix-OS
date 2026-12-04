@@ -432,7 +432,11 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     `fork` seguía en 4,6 ms con KVM. `drivers/virtio_console.rs` saca la
     consola por virtio (una notificación por línea) con vuelta al UART si no
     hay dispositivo; el runner, la línea base y `perfil_kvm.py` usan el UART y
-    una `virtconsole` en el mismo chardev `mux` (`scripts/qemu_console.py`).
+    un `virtserialport` en el mismo chardev `mux` (`scripts/qemu_console.py`).
+    No una `virtconsole`: QEMU descarta su salida si el anfitrión no lee a
+    tiempo (se perdió una línea de la suite en el run 47265710143). Con el
+    lector del anfitrión parado 6 s, 100 000 de 100 000 líneas por virtio y
+    por el UART, que ahora espera por tiempo en vez de descartar cada byte.
     Búferes de recepción de un byte por un desbordamiento del mux de QEMU, y
     el UART se lee una vez por tick si está vacío. Con TCG, accesos a
     dispositivos por `fork` de 287 a 0,3 y por hilo de 402 a 0,1.

@@ -293,6 +293,12 @@ las fases por la hora de llegada de cada línea `BANCO`. Las notificaciones
 virtio no salen en la traza: QEMU las atiende por ioeventfd y, con KVM, no
 llegan al proceso de QEMU.
 
+Estas cifras se tomaron con la consola en la `virtconsole` del puerto 0
+(`6c9e77c`). Ahora va por un `virtserialport` en el puerto 1, porque QEMU
+descarta lo que envía una virtconsole cuando el anfitrión no lee a tiempo. El
+camino por línea es el mismo (un slot y una notificación), así que se esperan
+las mismas cifras; la CI vuelve a medir KVM.
+
 Accesos a dispositivos por operación con las trazas encendidas, con TCG:
 
 | Medida | UART (run 47241759999) | virtio-console | De qué queda |

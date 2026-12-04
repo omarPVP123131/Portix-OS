@@ -365,6 +365,21 @@ pub fn init() {
 pub static TSC_HZ: AtomicU64 = AtomicU64::new(0);
 /// Frecuencia del TSC ya calibrada (0 si aún no), sin bloquear.
 pub fn tsc_hz_cacheado() -> u64 { TSC_HZ.load(Ordering::Relaxed) }
+/// [2.2.0] Lectura del TSC en el instante en que se cumplen `ms` milisegundos,
+/// sin bloquear ni depender de interrupciones (lo usan las esperas de la
+/// consola, que corren con IF=0). Sin calibrar se supone un TSC de 4 GHz: el
+/// plazo sale más largo en una CPU más lenta, nunca peligrosamente corto.
+pub fn tsc_deadline_after_ms(ms: u64) -> u64 {
+    let hz = match tsc_hz_cacheado() {
+        0 => 4_000_000_000,
+        hz => hz,
+    };
+    read_tsc_now().saturating_add(hz / 1000 * ms)
+}
+#[inline(always)]
+pub fn read_tsc_now() -> u64 {
+    unsafe { core::arch::x86_64::_rdtsc() }
+}
 pub fn tsc_hz_estimate() -> u64 {
     let v = TSC_HZ.load(Ordering::Relaxed);
     if v != 0 { return v; }

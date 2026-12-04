@@ -12,11 +12,13 @@ class ConsoleArgsTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=True):
             args = qemu_console.console_args()
         self.assertEqual(qemu_console.console_mode(), "virtio")
-        # UART y virtconsole en el MISMO chardev stdio con mux: una sola corriente.
+        # UART y virtserialport en el MISMO chardev stdio con mux: una sola corriente.
         self.assertIn("stdio,id=console0,mux=on", args)
         self.assertEqual(args[args.index("-serial") + 1], "chardev:console0")
-        self.assertIn("virtconsole,chardev=console0", args)
-        self.assertIn("virtio-serial-pci,max_ports=1", args)
+        # Un virtserialport (frena al invitado), no una virtconsole (descarta datos).
+        self.assertIn("virtserialport,chardev=console0,nr=1,name=org.portix.console", args)
+        self.assertFalse(any("virtconsole" in a for a in args))
+        self.assertIn("virtio-serial-pci,max_ports=2", args)
         # Sin Ctrl-A como escape: «Ctrl-A x» cerraría QEMU.
         self.assertEqual(args[args.index("-echr") + 1], "255")
         self.assertNotIn("stdio", [a for a in args if a.startswith("-")])

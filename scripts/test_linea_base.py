@@ -98,6 +98,26 @@ class Analisis(unittest.TestCase):
         self.assertIn("| `stat` de un fichero | — | — | — |", t)
         self.assertEqual(len({l.count("|") for l in t.strip().splitlines()}), 1)
 
+    def test_tabla_con_y_sin_trazas(self):
+        # Una columna de relación por cada variante de Portix, contra el mejor Linux.
+        res = [
+            {"sistema": "portix", "titulo": "Portix", "banco": lb.analizar_banco(SALIDA)},
+            {"sistema": "portix-sin-trazas", "titulo": "Portix sin trazas",
+             "banco": lb.analizar_banco(SALIDA.replace("85.9", "8.59"))},
+            {"sistema": "alpine", "titulo": "Alpine 3.25", "banco": lb.analizar_banco(SALIDA.replace("85.9", "42.95"))},
+        ]
+        t = lb.tabla_markdown(res)
+        self.assertIn("| Medida | Portix | Portix sin trazas | Alpine 3.25 | Portix / mejor Linux"
+                      " | Portix sin trazas / mejor Linux |", t)
+        self.assertIn("| `fork` + `_exit` + `waitpid` | 85.9 µs | 8.6 µs | 43.0 µs | ×2.0 | ×0.20 |", t)
+        self.assertEqual(len({l.count("|") for l in t.strip().splitlines()}), 1)
+
+    def test_tabla_solo_portix(self):
+        t = lb.tabla_markdown([{"sistema": "portix", "titulo": "Portix", "banco": lb.analizar_banco(SALIDA)},
+                               {"sistema": "portix-sin-trazas", "titulo": "Portix sin trazas", "banco": {}}])
+        self.assertIn("| Medida | Portix | Portix sin trazas |\n", t)
+        self.assertEqual(len({l.count("|") for l in t.strip().splitlines()}), 1)
+
     def test_medidas_coinciden_con_px_banco(self):
         with open(lb.FUENTE, encoding="utf-8") as f:
             fuente = f.read()

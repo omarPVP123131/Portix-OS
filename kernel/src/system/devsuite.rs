@@ -803,6 +803,13 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
         ("traza", "off") | ("traza", "0") => {
             crate::drivers::serial::set_trace(false); data.len() as i64
         }
+        // [2.2.0] Trazas del ciclo de vida de los procesos: serie+dmesg o sólo dmesg.
+        ("trazas_proceso", "on") | ("trazas_proceso", "1") => {
+            crate::drivers::serial::set_trazas_proceso(true); data.len() as i64
+        }
+        ("trazas_proceso", "off") | ("trazas_proceso", "0") => {
+            crate::drivers::serial::set_trazas_proceso(false); data.len() as i64
+        }
         ("syscalls", c) if c.starts_with("pid ") => {
             match c[4..].trim().parse::<u64>() {
                 Ok(pid) => { TRACE_FILTRO_PID.store(pid, Ordering::Relaxed); data.len() as i64 }

@@ -421,9 +421,19 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     por la serie, un hilo ~400 y `fork`+`execve` ~470: eso son sus 6,5, 10 y
     9,6 ms. Crear y borrar un fichero son ~255 accesos al IDE (los bloques se
     vuelcan al acabar cada operación): sus 4,9 ms. Detalle en `LINEA_BASE.md`.
-  - [ ] Trazas del núcleo en el camino de `fork`, `exit`, hilos y cambios de
-    contexto: ~20 µs por byte con KVM anidado. Son las protegidas (`PROC:`,
-    `[FORK]`, `[R3]`, `SCHED[`), así que no se tocan sin decisión del usuario.
+  - [x] **Trazas de procesos conmutables (TEST 4939).** El usuario decidió que se
+    puedan apagar en tiempo de ejecución, encendidas por defecto:
+    `/proc/sys/portix/trazas_proceso` a 0 las deja sólo en `dmesg`. Con TCG,
+    0 bytes de serie por `fork` (antes 247) y por hilo (antes 374), `fork` de
+    1,1 ms a 727 µs y un hilo de 711 a 205 µs. COM1 a 115200. Falta la medida
+    con KVM (la columna «Portix sin trazas» de la CI).
+  - [ ] Si con KVM `fork` sin trazas baja a ~0,1 ms (lo que confirmaría que
+    son las trazas), un controlador virtio-console para la consola, con
+    vuelta al UART si no hay dispositivo: una notificación por línea o por
+    lote en vez de una salida de la VM por byte, con las trazas encendidas.
+    Necesita argumentos nuevos de QEMU en el runner, la CI y la línea base.
+  - [ ] Las líneas raras `[T-005] … SIGKILL pendiente` y `PROC: exit unknown
+    PID` siguen saliendo por la serie aunque `trazas_proceso` esté a 0.
   - [ ] Volcado diferido de ext2 (como Linux): los bloques sucios se quedan en
     la caché y se escriben cada pocos segundos, en `fsync`/`sync`/`syncfs`, al
     desmontar y al apagar. Hoy cada operación los vuelca al terminar.

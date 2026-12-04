@@ -2565,7 +2565,7 @@ pub fn switch_away() -> u64 {
         // `waitpid` del padre). También hay que conmutar TSS.RSP0, CR3 y
         // FS_BASE (TLS), igual que el planificador.
         crate::process::scheduler::avisar_si_doble((*next).pid, "switch_away");
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _linea = crate::drivers::serial::bloque_proceso(); // [2.2.0] una sola linea; trazas_proceso
             serial::write_str("SCHED[");
             serial::write_usize(crate::arch::percpu::indice_actual());
             serial::write_str("]: switch_away -> PID ");
@@ -4270,11 +4270,14 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
         }
     }
 
-    serial::write_str("[FORK] parent PID=");
-    serial::write_usize(parent.pid as usize);
-    serial::write_str(" created child PID=");
-    serial::write_usize(child_pid as usize);
-    serial::write_str("\n");
+    {
+        let _linea = serial::bloque_proceso(); // [2.2.0] una sola linea; trazas_proceso
+        serial::write_str("[FORK] parent PID=");
+        serial::write_usize(parent.pid as usize);
+        serial::write_str(" created child PID=");
+        serial::write_usize(child_pid as usize);
+        serial::write_str("\n");
+    }
 
     Some(child_pid)
 }
@@ -4588,14 +4591,18 @@ pub fn process_exit(pid: u64, code: i32) {
                 "process_exit would release its active kernel stack");
         }
         unsafe {
+            // [T-003] balance de marcos físicos al salir (detecta fugas); antes de
+            // tomar la línea, que corta las interrupciones.
+            let (tot, libres, pico, respaldo) = crate::mem::marcos::estadisticas();
+            { // la línea se suelta al acabar: lo que sigue puede esperar a otras CPU
+            let _linea = serial::bloque_proceso(); // [2.2.0] una sola linea; trazas_proceso
             serial::write_str("PROC: exit PID=");
             serial::write_usize(pid as usize);
             serial::write_str(" name='");
             serial::write_str((*ptr).name_str());
             serial::write_str("' code=");
             serial::write_usize(code as usize);
-            {   // [T-003] balance de marcos físicos al salir (detecta fugas)
-                let (tot, libres, pico, respaldo) = crate::mem::marcos::estadisticas();
+            {
                 serial::write_str(" marcos_libres="); serial::write_usize(libres);
                 serial::write_str("/"); serial::write_usize(tot);
                 serial::write_str(" pico="); serial::write_usize(pico);
@@ -4608,6 +4615,7 @@ pub fn process_exit(pid: u64, code: i32) {
                 serial::write_str(" senales_por_excepcion="); serial::write_usize((*ptr).senales_excepcion as usize);
             }
             serial::write_str("\n");
+            }
 
             // Capturar el tipo antes de limpiar la ranura: un hilo no posee
             // el CR3, la pila de usuario ni la imagen del líder. Leer es_hilo
@@ -5217,7 +5225,7 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.regs.rax = 0;
     drop(guard);
 
-    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+    { let _linea = crate::drivers::serial::bloque_proceso(); // [2.2.0] una sola linea; trazas_proceso
         serial::write_str("[T-005] hilo tid=");
         serial::write_usize(tid as usize);
         serial::write_str(" del proceso ");

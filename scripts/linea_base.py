@@ -22,10 +22,15 @@ prepara una vez (sin el asistente de primer arranque y con la consola serie
 entrando como root) con `debugfs`, sin montar nada.
 
 Uso:
-  python3 scripts/linea_base.py [--sistemas portix,alpine,debian] [--ms 300]
+  python3 scripts/linea_base.py [--sistemas portix,portix-sin-trazas,alpine,debian] [--ms 300]
           [--reps 5] [--accel auto|kvm|tcg] [--img build/dist/portix.img]
 Deja build/linea_base/resultados.json y la tabla en Markdown (también en
 build/linea_base/tabla.md).
+
+`portix-sin-trazas` es la misma imagen con `/proc/sys/portix/trazas_proceso` a 0
+antes de px-banco: las trazas de procesos ([FORK], PROC: exit, SCHED…) siguen
+en dmesg pero no pasan por el UART, que con KVM cuesta una salida de la VM por
+byte. La diferencia entre las dos columnas es lo que cuestan esas trazas.
 """
 import argparse
 import collections
@@ -151,20 +156,20 @@ def tabla_markdown(resultados):
     sistemas = [r for r in resultados if r.get("sistema")]
     nombres = [r["sistema"] for r in sistemas]
     por = {r["sistema"]: r for r in sistemas}
-    linux = [n for n in nombres if n != "portix"]
+    linux = [n for n in nombres if not n.startswith("portix")]
+    # Una columna de relación por cada variante de Portix medida (con y sin trazas).
+    portixes = [n for n in nombres if n.startswith("portix")] if linux else []
     cab = "| Medida | " + " | ".join(por[n].get("titulo", n) for n in nombres)
-    cab += " | Portix / mejor Linux |" if "portix" in por and linux else " |"
-    lineas = [cab, "|" + "---|" * (len(nombres) + 1 + ("portix" in por and bool(linux)))]
+    cab += "".join(f" | {por[n].get('titulo', n)} / mejor Linux" for n in portixes) + " |"
+    lineas = [cab, "|" + "---|" * (len(nombres) + 1 + len(portixes))]
 
     def fila(desc, valores, unidad, mas_es_mejor):
         celdas = [_fmt(valores.get(n), unidad) for n in nombres]
         s = f"| {desc} | " + " | ".join(celdas)
-        if "portix" in por and linux:
-            q = relacion(valores.get("portix"), [valores.get(n) for n in linux], mas_es_mejor)
-            s += " | " + _fmt_relacion(q) + " |"
-        else:
-            s += " |"
-        lineas.append(s)
+        for p in portixes:
+            q = relacion(valores.get(p), [valores.get(n) for n in linux], mas_es_mejor)
+            s += " | " + _fmt_relacion(q)
+        lineas.append(s + " |")
 
     fila("Resolución declarada de `CLOCK_MONOTONIC` (`clock_getres`)",
          {n: por[n].get("info", {}).get("reloj_res_ns") for n in nombres}, "ns", False)
@@ -467,8 +472,9 @@ def accesos_por_op(lineas):
     return out
 
 
-def medir_portix(img, binario, accel, ms, reps, espera, tmp):
-    res = {"sistema": "portix", "titulo": "Portix"}
+def medir_portix(img, binario, accel, ms, reps, espera, tmp, trazas=True):
+    res = ({"sistema": "portix", "titulo": "Portix"} if trazas
+           else {"sistema": "portix-sin-trazas", "titulo": "Portix sin trazas"})
     copia = Path(tmp) / "portix.img"
     subprocess.run(["cp", "--sparse=always", str(img), str(copia)], check=True)
     res["imagen_sha256"] = suma(img)
@@ -478,7 +484,7 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp):
     except Exception:
         res["version"] = "Portix"
     # Servidor HTTP del anfitrión con sólo px-banco (10.0.2.2:<puerto> desde el invitado).
-    servir = Path(tmp) / "http"
+    servir = Path(tmp) / ("http" if trazas else "http-sin-trazas")
     servir.mkdir()
     shutil.copy2(binario, servir / "px-banco")
 
@@ -488,7 +494,7 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp):
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Silencioso, directory=str(servir)))
     puerto = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    traza = Path(tmp) / "accesos.log"
+    traza = Path(tmp) / ("accesos.log" if trazas else "accesos_sin_trazas.log")
     if ACCESOS:
         accel = [*accel, "-trace", "memory_region_ops_read", "-trace", "memory_region_ops_write", "-D", str(traza)]
     vm = VM(["-drive", f"file={copia},format=raw,if=ide,index=0,media=disk"], accel)
@@ -497,7 +503,7 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp):
         # La consola serie de Portix dibuja el prompt al recibir entrada: tras
         # registrarse init, un retorno de carro cada 0,5 s hasta que aparece.
         if not vm.esperar("init process PID=1 registered", timeout=900):
-            return {**res, "error": "init no arrancó"}
+            return {**res, "error": "init no arrancó; últimos bytes de la serie: " + vm.texto(max(0, vm.largo() - 400))}
         listo = False
         for _ in range(240):
             vm.enviar("\r")
@@ -523,13 +529,30 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp):
                         "guardado exitosamente", 600)
         if not ok:
             return {**res, "error": "no se pudo descargar px-banco: " + t[-300:]}
+        if not trazas:
+            # Sólo dmesg para las trazas de procesos; se comprueba leyendo el nodo.
+            # Se sincroniza con la línea de salida "\nTRAZAS", no con el eco de la orden
+            # (como _comando_marcado del runner), y después con el prompt.
+            desde = vm.largo()
+            vm.enviar("run sh -c 'echo 0 > /proc/sys/portix/trazas_proceso; echo TRAZAS; "
+                      "cat /proc/sys/portix/trazas_proceso'\r", pausa=0.01)
+            if vm.esperar("\nTRAZAS", desde, 60):
+                vm.esperar(prompt, desde + vm.texto(desde).find("\nTRAZAS") + 7, 30)
+            t = vm.texto(desde)
+            i = t.find("\nTRAZAS")
+            # Entre la marca y el valor pueden ir trazas del núcleo ([PROCFS] OPEN …).
+            if i < 0 or not re.search(r"^0\r*$", t[i + 7:], re.M) or re.search(r"^1\r*$", t[i + 7:], re.M):
+                return {**res, "error": "no se pudo poner trazas_proceso a 0: " + t[-300:]}
         ok, t = consola(f"run /root/px-banco /root {ms} {reps}", "BANCO-FIN", 3600)
         res["banco"] = analizar_banco(t)
         res["info"] = analizar_info(t)
         res["trazas_serie_bytes"] = len(t.encode())
         res["serie_por_op"] = serie_por_op(t)
         if SALIDA_SERIE:
-            Path(SALIDA_SERIE).write_text(t, errors="replace")
+            ruta = Path(SALIDA_SERIE)
+            if not trazas:
+                ruta = ruta.with_name(ruta.stem + "_sin_trazas" + ruta.suffix)
+            ruta.write_text(t, errors="replace")
         if not ok:
             res["error"] = "px-banco no terminó: " + (re.search(r"BANCO-ERROR.*", t) or [t[-300:]])[0]
     finally:
@@ -543,7 +566,7 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--sistemas", default="portix,alpine,debian")
+    ap.add_argument("--sistemas", default="portix,portix-sin-trazas,alpine,debian")
     ap.add_argument("--img", type=Path, default=RAIZ / "build" / "dist" / "portix.img")
     ap.add_argument("--ms", type=int, default=300, help="milisegundos por repetición de cada medida")
     ap.add_argument("--reps", type=int, default=5, help="repeticiones de cada medida (se da la mediana)")
@@ -574,8 +597,9 @@ def main():
         for s in sistemas:
             log(f"=== {s} ===")
             t0 = time.monotonic()
-            if s == "portix":
-                r = medir_portix(args.img, binario, accel, args.ms, args.reps, args.espera, tmp)
+            if s in ("portix", "portix-sin-trazas"):
+                r = medir_portix(args.img, binario, accel, args.ms, args.reps, args.espera, tmp,
+                                 trazas=(s == "portix"))
             elif s == "alpine":
                 disco_banco(binario, disco)
                 r = medir_alpine(descargar(ALPINE, "sha256"), disco, accel, args.ms, args.reps, args.espera)

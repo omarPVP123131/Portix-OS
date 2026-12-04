@@ -592,7 +592,10 @@ unsafe {
                     if let Some(proc) = process::process_by_pid(pid1) { proc.state = process::ProcessState::Blocked; }
                     let stack_top = core::ptr::addr_of!(__stack_top) as u64;
                     process::set_tss_rsp0(stack_top);
-                    serial::write_str("[R3] "); serial::write_str(&name[5..]); serial::write_str(" process PID=1 registered\n");
+                    // [2.2.0] Una sola línea: linea_base.py y el runner esperan este texto
+                    // entero, y una traza de otra CPU colada en medio podía partirlo.
+                    { let _linea = serial::bloque();
+                      serial::write_str("[R3] "); serial::write_str(&name[5..]); serial::write_str(" process PID=1 registered\n"); }
                     r3_loaded = true;
                     break;
                 }

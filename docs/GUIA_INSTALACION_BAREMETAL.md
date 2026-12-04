@@ -130,11 +130,11 @@ no.
 | Sin red | Drivers de red cableada: Intel e1000, AMD PCnet y virtio-net, probados sólo en QEMU. El arranque dice qué tarjetas ve (`[NET-SIN-TARJETA]`). |
 | No hay bash (MODO DEGRADADO) | Con la ISO: poca RAM para cargar la raíz (la terminal da el motivo). Con disco: mira `[EXT2]` en `dmesg -g ext2` o en el log serie. |
 
-**Consola serie:** el núcleo escribe su log en **COM1 a 38400 8N1**. Con un
+**Consola serie:** el núcleo escribe su log en **COM1 a 115200 8N1**. Con un
 cable serie o un adaptador USB-serie:
 
 ```bash
-screen /dev/ttyUSB0 38400
+screen /dev/ttyUSB0 115200
 ```
 
 Sin cable serie, el mismo registro está en la terminal del escritorio (`dmesg`,

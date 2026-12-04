@@ -1247,7 +1247,7 @@ pub extern "C" fn ap_tick_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
         crate::process::exec_test_dispatch_pause(next);
         NUCLEOS[idx.min(MAX_CORES - 1)].procesos_arrancados.fetch_add(1, Ordering::SeqCst);
         crate::process::preparar_cpu_para(next);
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _linea = crate::drivers::serial::bloque_proceso(); // [2.2.0] una sola linea; trazas_proceso
             crate::drivers::serial::write_str("SCHED[");
             crate::drivers::serial::write_usize(idx);
             crate::drivers::serial::write_str("]: ocioso -> PID ");

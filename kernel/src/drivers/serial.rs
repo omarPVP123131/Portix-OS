@@ -21,6 +21,33 @@ pub fn set_trace(enabled: bool) {
     TRACE_ENABLED.store(enabled, Ordering::Relaxed);
 }
 
+// [2.2.0] /proc/sys/portix/trazas_proceso: las trazas del ciclo de vida de
+// los procesos (`[FORK]`, `PROC: exit`, `[R3] SYS_EXIT`, `SCHED[`, `[SYMS]`,
+// `[T-005]`). Encendidas (1) por defecto: la suite las lee por la serie. Con 0
+// no se pierden: siguen en el registro del núcleo (dmesg), sólo no salen por
+// el UART. Con KVM cada byte por el UART es una salida de la VM (~20 µs en la
+// CI): un `fork` escribe ~280 bytes, un hilo ~400.
+static TRAZAS_PROCESO: AtomicBool = AtomicBool::new(true);
+/// CPUs (bit = índice) que están escribiendo una traza de proceso con el
+/// interruptor apagado: sus bytes sólo van al registro del núcleo.
+static SOLO_KMSG: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// Bytes de trazas de proceso que se quedaron sólo en el registro del núcleo.
+static BYTES_SOLO_KMSG: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+#[inline(always)]
+pub fn trazas_proceso() -> bool {
+    TRAZAS_PROCESO.load(Ordering::Relaxed)
+}
+
+pub fn set_trazas_proceso(on: bool) {
+    TRAZAS_PROCESO.store(on, Ordering::Relaxed);
+}
+
+/// Bytes de trazas de proceso que no salieron por el UART (sí están en dmesg).
+pub fn bytes_solo_kmsg() -> u64 {
+    BYTES_SOLO_KMSG.load(Ordering::Relaxed)
+}
+
 // ── I/O primitivos ────────────────────────────────────────────────────────────
 
 #[inline(always)]
@@ -45,14 +72,16 @@ unsafe fn inb(port: u16) -> u8 {
 
 // ── Inicialización + loopback test ────────────────────────────────────────────
 
-/// Inicializa COM1 a 38400 8N1.
+/// Inicializa COM1 a 115200 8N1.
 /// Hace un loopback test; si falla, el puerto queda marcado como no-disponible
 /// y write_byte() se convierte en no-op para no colgar el kernel.
 pub fn init() {
     unsafe {
         outb(COM1 + 1, 0x00); // Deshabilitar interrupciones
         outb(COM1 + 3, 0x80); // Habilitar DLAB
-        outb(COM1 + 0, 0x03); // Divisor lo → 38400 baud
+        // [2.2.0] 115200 (antes 38400): en hardware real cada byte tarda un
+        // tercio. En QEMU/KVM la velocidad no se emula y no cambia nada.
+        outb(COM1 + 0, 0x01); // Divisor lo → 115200 baud
         outb(COM1 + 1, 0x00); // Divisor hi
         outb(COM1 + 3, 0x03); // 8 bits, sin paridad, 1 stop (8N1)
         outb(COM1 + 2, 0xC7); // Habilitar FIFO, limpiar, umbral 14 bytes
@@ -78,7 +107,7 @@ pub fn init() {
         SERIAL_OK.store(true, Ordering::Release);
     }
 
-log_level(Level::Ok, "SERIAL", "COM1 listo @ 38400 8N1");
+log_level(Level::Ok, "SERIAL", "COM1 listo @ 115200 8N1");
 }
 
 // ── Niveles de log ────────────────────────────────────────────────────────────
@@ -191,6 +220,11 @@ pub fn write_byte(b: u8) {
     if !SERIAL_OK.load(Ordering::Relaxed) {
         return;
     }
+    let solo = SOLO_KMSG.load(Ordering::Relaxed);
+    if solo != 0 && solo & (1u64 << (crate::arch::percpu::indice_actual() & 63)) != 0 {
+        BYTES_SOLO_KMSG.fetch_add(1, Ordering::Relaxed);
+        return;
+    }
     let credito = TX_CREDITO.load(Ordering::Relaxed);
     if credito == 0 {
         let mut limit = 1_000_000u32;
@@ -270,7 +304,7 @@ impl Drop for GuardSerie {
 /// turno: la espera se hace con IF como estuviera). El cerrojo es reentrante en
 /// la misma CPU, así que sin esto el `SCHED[...]` del temporizador se colaba en
 /// mitad de la línea igual que antes lo hacía la otra CPU.
-pub struct Bloque { turno: Option<GuardSerie>, if_previo: bool }
+pub struct Bloque { turno: Option<GuardSerie>, if_previo: bool, solo_kmsg: bool }
 #[must_use = "el turno se suelta al salir del bloque; guárdalo en una variable"]
 pub fn bloque() -> Bloque {
     let turno = tomar();
@@ -278,10 +312,27 @@ pub fn bloque() -> Bloque {
     unsafe {
         core::arch::asm!("pushfq", "pop {}", "cli", out(reg) flags, options(preserves_flags));
     }
-    Bloque { turno, if_previo: flags & 0x200 != 0 }
+    Bloque { turno, if_previo: flags & 0x200 != 0, solo_kmsg: false }
+}
+
+/// [2.2.0] `bloque()` para una traza del ciclo de vida de los procesos: si
+/// `/proc/sys/portix/trazas_proceso` está a 0, la línea va sólo al registro
+/// del núcleo (dmesg) y no al UART. Con las interrupciones cortadas la tarea no
+/// cambia de CPU ni otra traza de esta CPU se cuela en el modo «sólo dmesg».
+#[must_use = "el turno se suelta al salir del bloque; guárdalo en una variable"]
+pub fn bloque_proceso() -> Bloque {
+    let mut b = bloque();
+    if !trazas_proceso() {
+        SOLO_KMSG.fetch_or(1u64 << (crate::arch::percpu::indice_actual() & 63), Ordering::Relaxed);
+        b.solo_kmsg = true;
+    }
+    b
 }
 impl Drop for Bloque {
     fn drop(&mut self) {
+        if self.solo_kmsg {
+            SOLO_KMSG.fetch_and(!(1u64 << (crate::arch::percpu::indice_actual() & 63)), Ordering::Relaxed);
+        }
         drop(self.turno.take());
         if self.if_previo { unsafe { core::arch::asm!("sti", options(nomem, nostack)); } }
     }

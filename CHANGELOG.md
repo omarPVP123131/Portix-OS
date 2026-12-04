@@ -245,6 +245,20 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - `fork` escribe ~280 bytes de trazas por la serie (287 accesos al UART), un hilo ~400 y `fork`+`execve` ~470: son sus 6,5, 10 y 9,6 ms. No esperan al tick: con TCG van por debajo de 1 ms.
   - Crear y borrar un fichero son ~255 accesos al disco IDE, porque cada operación vuelca sus bloques al terminar: sus 4,9 ms.
   - Detalle en `docs/LINEA_BASE.md`; no cambia el núcleo ni el total de la suite (3117).
+- *Trazas de procesos conmutables en tiempo de ejecución: `/proc/sys/portix/trazas_proceso`.* Por defecto vale 1 y todo sigue igual. Con 0, las trazas del ciclo de vida de los procesos (`[FORK]`, `PROC: exit`, `[R3] SYS_EXIT called`, `SCHED[…]`, `[SYMS]`, las de hilos `[T-005]` y la del proceso que deja la CPU) se siguen guardando en el registro del núcleo (`dmesg`, `syslog`), pero no pasan por el UART, que con KVM cuesta una salida de la VM por byte.
+  - Como un sysctl de Linux, el nodo es 0644: sólo root lo escribe (-EACCES), y un valor que no sea 0/1/on/off da -EINVAL.
+  - Cómo funciona: cada traza toma `serial::bloque_proceso()`, que es `bloque()` más, con el interruptor a 0, una marca por CPU que hace que `write_byte` guarde el byte en el registro y no lo envíe. Como `bloque()` corta las interrupciones, nada más de esa CPU se cuela en el modo «sólo dmesg».
+  - COM1 pasa de 38400 a 115200 baudios. En hierro real cada byte tarda 87 µs en vez de 260. Bajo QEMU no cambia nada: cada `outb` es una salida de la VM a cualquier velocidad.
+  - La línea `[R3] init process PID=1 registered`, que esperan el runner y `linea_base.py`, se escribe ahora entera con `bloque()`. Una ejecución local de `linea_base.py` no la vio en 900 s con el sistema ya en reposo. No se pudo reproducir en 23 arranques, y una traza de otra CPU colada en medio es la explicación probable, no comprobada. `linea_base.py` incluye ahora los últimos bytes de la serie en ese error.
+  - `scripts/linea_base.py` mide también `portix-sin-trazas`: la misma imagen con el nodo a 0 antes de `px-banco`, con su propia columna «Portix sin trazas / mejor Linux». Con TCG, la serie durante `px-banco` baja de 1 165 941 bytes a 1 807 y los bytes por operación, de 247 (`fork`), 321 (`fork`+`execve`) y 374 (hilo) a 0. `fork`+`waitpid` pasa de 1,1 ms a 727 µs y un hilo, de 711 µs a 205 µs. Lo que importa es KVM, donde cada byte era ~20 µs; esa medida sale en la CI con la suite completa.
+  - TEST 4939 es la guarda, como root:
+    - el nodo empieza en 1;
+    - con 0, el `[FORK]` y el `PROC: exit` de un hijo están en `syslog` (READ_ALL);
+    - 1 devuelve las trazas;
+    - 2 y «quiza» dan -EINVAL;
+    - un hijo con uid 1001 recibe -EACCES al abrirlo para escribir, y sí puede leerlo.
+
+    El runner comprueba además que entre `[T4939-INICIO]` y el PASS la serie no lleva el fork ni el exit de ese hijo. Total de la suite: 3117 → 3118.
 - *Las trazas del núcleo ya no salen partidas en la serie.* Muchas de las líneas que busca la suite se escribían en varias llamadas (`write_str` + `write_hex` + …) y el turno de la serie se tomaba en cada una. Con dos CPU reales (KVM), otra traza podía colarse en mitad de la línea, y la comprobación fallaba por el transporte, no por el núcleo.
   - `serial::bloque()` toma el turno para la línea entera y, en esa CPU, corta las interrupciones hasta el salto de línea, después de conseguir el turno. El cerrojo es reentrante, así que sin eso el `SCHED[…]` del temporizador también se colaba.
   - Lo usan las 84 trazas de varias llamadas con etiquetas que la suite busca (`[SMP]`, `[SYS]`, `[RAMFS]`, `[SIG]`, `[EXT2]`, `[TCP]`, `[IPV6]`, `[SILICIO-*-LBA0]`, `[HH]`…) y las cuatro `SCHED[`. La prueba de IPI de cada AP se hace antes de tomar el turno, y el eco del teclado de la consola también lo toma.

@@ -392,6 +392,81 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [2.2.0] TEST 4939: /proc/sys/portix/trazas_proceso. Las trazas del ciclo de vida de los
+    // procesos ([FORK], PROC: exit, [R3] SYS_EXIT, SCHED[, [SYMS], [T-005]) salen por la serie por
+    // defecto (1). Con 0 no se pierden: quedan en el registro del nucleo (syslog/dmesg) y solo
+    // dejan de pasar por el UART, que con KVM cuesta una salida de la VM por byte. Como sysctl en
+    // Linux, solo root puede escribirlo (EACCES) y un valor que no es 0/1 da EINVAL. El runner
+    // comprueba ademas que entre [T4939-INICIO] y el PASS la serie no lleva el [FORK] del hijo.
+    // Va antes de la TEST 25: necesita root (escritura y syslog READ_ALL).
+    {
+        use portix_rt::syscall as sc;
+        fn tiene(h: &[u8], a: &[u8]) -> bool { h.windows(a.len()).any(|w| w == a) }
+        fn leer_nodo() -> (i64, [u8; 8]) {
+            let mut b = [0u8; 8];
+            let fd = sc::sys_open(b"/proc/sys/portix/trazas_proceso\0".as_ptr(), 0);
+            if fd < 0 { return (fd, b); }
+            let n = sc::sys_read(fd as i32, b.as_mut_ptr(), b.len());
+            let _ = sc::sys_close(fd as i32);
+            (n, b)
+        }
+        fn escribir_nodo(v: &[u8]) -> i64 {
+            let fd = sc::sys_open(b"/proc/sys/portix/trazas_proceso\0".as_ptr(), 1); // O_WRONLY
+            if fd < 0 { return fd; }
+            let r = sc::sys_write(fd as i32, v.as_ptr(), v.len());
+            let _ = sc::sys_close(fd as i32);
+            r
+        }
+        fn num(v: u64) -> alloc::string::String { alloc::format!("{}", v) }
+        let euid = portix_rt::geteuid();
+        let (n0, b0) = leer_nodo();
+        let defecto_ok = n0 == 2 && &b0[..2] == b"1\n";
+        let marca = b"[T4939-INICIO]\n";
+        let _ = sc::sys_write(1, marca.as_ptr(), marca.len());
+        let w0 = escribir_nodo(b"0\n");
+        let (n1, b1) = leer_nodo();
+        let apagado_ok = w0 == 2 && n1 == 2 && &b1[..2] == b"0\n";
+        let yo = sc::sys_getpid();
+        let h = sc::sys_fork();
+        if h == 0 { sc::sys_exit(0); }
+        let mut st = 0i32;
+        let w = if h > 0 { sc::sys_waitpid(h as i32, &mut st, 0) } else { -1 };
+        // Se restaura enseguida: el resto de la suite lee estas trazas por la serie.
+        let w1 = escribir_nodo(b"1");
+        let (n2, b2) = leer_nodo();
+        let restaurado_ok = w1 == 1 && n2 == 2 && &b2[..2] == b"1\n";
+        // El registro del nucleo si tiene las dos lineas del hijo.
+        const TAM: usize = 163840;
+        let mut buf = alloc::vec![0u8; TAM];
+        let n = sc::sys_syslog(3, buf.as_mut_ptr() as usize, TAM as i32);
+        let t = if n > 0 { &buf[..n as usize] } else { &buf[..0] };
+        let fork_l = alloc::format!("[FORK] parent PID={} created child PID={}\n", num(yo), num(h as u64));
+        let exit_l = alloc::format!("PROC: exit PID={} name=", num(h as u64));
+        let en_dmesg = h > 0 && w == h && tiene(t, fork_l.as_bytes()) && tiene(t, exit_l.as_bytes());
+        // Valores invalidos y escritura sin privilegio.
+        let e_inval = escribir_nodo(b"2");
+        let e_texto = escribir_nodo(b"quiza");
+        let h2 = sc::sys_fork();
+        if h2 == 0 {
+            let _ = portix_rt::setuid(1001);
+            let r = sc::sys_open(b"/proc/sys/portix/trazas_proceso\0".as_ptr(), 1);
+            let l = sc::sys_open(b"/proc/sys/portix/trazas_proceso\0".as_ptr(), 0);
+            if l >= 0 { let _ = sc::sys_close(l as i32); }
+            sc::sys_exit(if r == -13 && l >= 0 { 0 } else { 1 });
+        }
+        let mut st2 = -1i32;
+        if h2 > 0 { let _ = sc::sys_waitpid(h2 as i32, &mut st2, 0); }
+        let (n3, b3) = leer_nodo();
+        let sin_cambios = n3 == 2 && &b3[..2] == b"1\n";
+        let errores_ok = e_inval == -22 && e_texto == -22 && h2 > 0 && st2 == 0 && sin_cambios;
+        if euid == 0 && defecto_ok && apagado_ok && restaurado_ok && en_dmesg && errores_ok {
+            println!("[TEST 4939] trazas_proceso: por defecto 1; con 0 el fork y el exit del hijo quedan en dmesg sin salir por la serie, 1 las devuelve, EINVAL y EACCES sin root (hijo={})", h);
+        } else {
+            println!("[TEST 4939] trazas_proceso fallido: euid={} defecto={} (n={} {:?}) apagado={} (w={} n={}) restaurado={} (w={} n={}) dmesg={} (h={} w={} n={}) inval={} texto={} hijo2={} st2={} sin_cambios={}",
+                euid, defecto_ok, n0, &b0[..2], apagado_ok, w0, n1, restaurado_ok, w1, n2, en_dmesg, h, w, n, e_inval, e_texto, h2, st2, sin_cambios);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica

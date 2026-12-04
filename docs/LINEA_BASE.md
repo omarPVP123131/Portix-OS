@@ -7,7 +7,8 @@ señale, y cada cambio trae la cifra de antes y la de después.
 ## Cómo se mide
 
 `python3 scripts/linea_base.py` arranca los tres sistemas uno tras otro en la
-**misma máquina virtual**:
+**misma máquina virtual** (Portix dos veces: con las trazas de procesos por la
+serie, como se distribuye, y con `trazas_proceso` a 0):
 
 - QEMU `pc` con 512 MiB y 2 vCPU, disco IDE, e1000 con red de usuario y consola
   serie;
@@ -245,6 +246,28 @@ con TCG el acceso es una llamada a función. Eso explica las filas de KVM:
   (69 µs frente a 18 µs con TCG) debe de ser el LAPIC (IPI y fin de
   interrupción), que KVM atiende en el núcleo y esta traza no ve.
 
+### Con y sin trazas de procesos (TCG, medido)
+
+`/proc/sys/portix/trazas_proceso` (1 por defecto) a 0 deja las trazas de
+procesos (`[FORK]`, `PROC: exit`, `[R3] SYS_EXIT`, `SCHED[…]`, `[T-005]`,
+`[SYMS]`) sólo en `dmesg`. `linea_base.py` mide las dos variantes con la
+misma imagen (`portix` y `portix-sin-trazas`). Con TCG, en una misma
+ejecución:
+
+| Medida | Portix | Portix sin trazas | Bytes de serie por operación |
+|---|---|---|---|
+| `fork` + `_exit` + `waitpid` | 1,1 ms | 727 µs | 247 → 0 |
+| `fork` + `execve` + `waitpid` | 20,0 ms | 19,4 ms | 321 → 0 |
+| `pthread_create` + `join` | 711 µs | 205 µs | 374 → 0 |
+| tubería: ida y vuelta | 21,1 µs | 19,3 µs | 0 → 0 |
+| el resto | igual (dentro de ±12 %, ruido) | | 0 |
+
+En total, la serie durante `px-banco` baja de 1 165 941 bytes a 1 807. Con
+TCG un byte por el UART es barato; con KVM es una salida de la VM (~20 µs en
+la CI), así que allí la diferencia debería ser mucho mayor. Esa medida la da
+la columna «Portix sin trazas» de la CI. `fork`+`execve` apenas cambia con
+TCG: su coste está en cargar el ELF, no en la serie.
+
 ## Límites de la medida
 
 - **Trazas serie de Portix.** Durante `px-banco`, Portix escribe 1,2 MB de
@@ -252,6 +275,7 @@ con TCG el acceso es una llamada a función. Eso explica las filas de KVM:
   proceso e hilo); los Linux no escriben nada. Esas trazas forman parte de
   Portix tal como se distribuye y la suite depende de ellas, así que cuentan
   en sus cifras. Con KVM cada byte por el puerto serie es una salida de la VM.
+  La columna «Portix sin trazas» mide lo mismo con `trazas_proceso` a 0.
 - **Memoria.** El `/proc/meminfo` de Portix sólo cuenta la reserva de marcos de
   usuario; la memoria del núcleo no aparece (pendiente en `PENDIENTES.md`).
   `MemAvailable` sí es comparable: lo que pueden usar los programas de los

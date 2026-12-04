@@ -737,7 +737,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
             if next.is_null() { return 0; }
             crate::arch::smp::BSP_OCIOSO.store(false, core::sync::atomic::Ordering::SeqCst);
             preparar_cpu_para(next);
-            { let _linea = crate::drivers::serial::bloque(); // una sola linea en la serie
+            { let _linea = crate::drivers::serial::bloque_proceso(); // una sola linea; trazas_proceso
                 serial::write_str("SCHED[0]: ocioso -> PID ");
                 serial::write_usize((*next).pid as usize);
                 serial::write_str("\n");
@@ -892,7 +892,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
             core::arch::asm!("wrmsr", in("ecx") 0xC0000100u32, in("eax") n_low, in("edx") n_high, options(nostack, preserves_flags));
         }
 
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _linea = crate::drivers::serial::bloque_proceso(); // [2.2.0] una sola linea; trazas_proceso
             serial::write_str("SCHED[");
             serial::write_usize(crate::arch::percpu::indice_actual());
             serial::write_str("]: PID ");
@@ -1091,7 +1091,7 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 // hermano superviviente escribía por un puntero TLS ajeno (#PF
                 // con CR2 basura). Aquí el proceso que sale ya no existe: sólo
                 // se carga el FS_BASE del entrante.
-                { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                { let _linea = crate::drivers::serial::bloque_proceso(); // [2.2.0] una sola linea; trazas_proceso
                     serial::write_str("SCHED[");
                     serial::write_usize(crate::arch::percpu::indice_actual());
                     serial::write_str("]: exit switch to PID ");

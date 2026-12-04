@@ -170,9 +170,10 @@ Donde Portix va por delante:
 Cada arreglo vuelve a pasar por `scripts/linea_base.py` en la misma máquina.
 La cifra con KVM sale en la siguiente suite completa de la CI.
 
-| Arreglo | Medida | Antes (TCG) | Después (TCG) | Mejor Linux (TCG) |
+| Arreglo | Medida | Antes | Después | Mejor Linux |
 |---|---|---|---|---|
-| El `write` despierta al lector de la tubería (TEST 4937) | tubería: 1 byte de ida y vuelta | 10,0 ms | 25,1 µs | 83,2 µs |
+| El `write` despierta al lector de la tubería (TEST 4937), TCG | tubería: 1 byte de ida y vuelta | 10,0 ms | 25,1 µs | 83,2 µs |
+| Lo mismo con KVM (run 47232773662) | tubería: 1 byte de ida y vuelta | 10,0 ms (×511) | 83,7 µs (×4,8) | 17,5 µs |
 
 **Tubería.** El lector que encuentra la tubería vacía se inscribe en ella. Si
 puede repetir la llamada, queda `Blocked` y cede la CPU; si no hay a quién
@@ -182,6 +183,12 @@ contexto directo. Con TCG Portix queda por delante de los dos Linux (×0,30),
 porque su cambio de contexto hace menos trabajo. Las copias van en bloque, con
 un solo cerrojo por llamada. Las demás medidas de esa pasada no se movieron
 más allá del ±10 % habitual.
+
+Con KVM la ida y vuelta tarda más que con TCG (83,7 µs frente a 25,1 µs). Lo
+que es barato en TCG y caro con KVM son las salidas de la VM, y cada cambio de
+contexto de Portix escribe trazas por la serie, a una salida por byte. Es la
+sospecha principal, sin verificar: hay que contar las salidas de la VM por ida
+y vuelta antes de tocar nada.
 
 ## Límites de la medida
 

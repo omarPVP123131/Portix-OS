@@ -412,8 +412,12 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     `wait_hlt_preemptible()` y el `write` no lo despertaba: cada ida y vuelta
     costaba 10,0 ms. Ahora el lector se inscribe en la tubería y cede la CPU
     (o espera en `hlt` con IPI), y el `write` y el cierre del último escritor
-    lo despiertan. Con TCG, 10,0 ms → 25,1 µs (Linux: 83,2 µs). Las copias van
-    en bloque.
+    lo despiertan. Con TCG, 10,0 ms → 25,1 µs (Linux: 83,2 µs); con KVM,
+    10,0 ms → 83,7 µs (Linux: 17,5 µs). Las copias van en bloque. Certificado
+    3116/3116/0 (run 47232773662).
+  - [ ] Con KVM la ida y vuelta de la tubería tarda más que con TCG (83,7 µs
+    frente a 25,1 µs). Sospecha sin verificar: las trazas serie de cada cambio
+    de contexto (una salida de la VM por byte). Contar salidas por ida y vuelta.
   - [ ] Lo que la tubería todavía deja al tick: el escritor que encuentra la
     tubería llena, `poll`/`select`/`epoll` sobre tuberías, los extremos de
     `socketpair` y quien escribe por `splice`/`tee`/`vmsplice` (no despiertan

@@ -125,7 +125,8 @@ cambiar nada.
    siguiente tick de 10 ms, así que cada ida y vuelta cuesta exactamente
    10,0 ms en las dos máquinas. Afecta a toda tubería de shell, a `make -j` y
    a los compiladores que hablan por tuberías. Además, la tubería se copia byte
-   a byte (`pipe_read_byte`, trozos de 128 bytes).
+   a byte (`pipe_read_byte`, trozos de 128 bytes). **Arreglado** (TEST 4937):
+   ver «Antes y después».
 2. **Releer un fichero que está en la caché, ×352 (comprobado en parte).** La
    caché de bloques de ext2 es de 2 MiB (`storage/cache.rs`, 64 líneas; el
    perfil de la CI dice «cache de bloques 2048 KiB»). Un fichero de 16 MiB no
@@ -163,6 +164,24 @@ Donde Portix va por delante:
   24 s (Debian).
 - **Fallos de página anónima:** ×0,45.
 - **Memoria disponible:** 30 MiB más que Alpine.
+
+## Antes y después
+
+Cada arreglo vuelve a pasar por `scripts/linea_base.py` en la misma máquina.
+La cifra con KVM sale en la siguiente suite completa de la CI.
+
+| Arreglo | Medida | Antes (TCG) | Después (TCG) | Mejor Linux (TCG) |
+|---|---|---|---|---|
+| El `write` despierta al lector de la tubería (TEST 4937) | tubería: 1 byte de ida y vuelta | 10,0 ms | 25,1 µs | 83,2 µs |
+
+**Tubería.** El lector que encuentra la tubería vacía se inscribe en ella. Si
+puede repetir la llamada, queda `Blocked` y cede la CPU; si no hay a quién
+cederla, espera en `hlt` inscrito por CPU. El `write` lo pone `Ready` o le
+manda una IPI a su CPU. En la misma CPU, cada salto es ahora un cambio de
+contexto directo. Con TCG Portix queda por delante de los dos Linux (×0,30),
+porque su cambio de contexto hace menos trabajo. Las copias van en bloque, con
+un solo cerrojo por llamada. Las demás medidas de esa pasada no se movieron
+más allá del ±10 % habitual.
 
 ## Límites de la medida
 

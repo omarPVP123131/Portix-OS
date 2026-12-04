@@ -287,6 +287,13 @@ pub struct Pipe {
     pub pipe_anonima: bool,
     pub pipe_lectura_no_bloqueante: bool,
     pub pipe_escritura_no_bloqueante: bool,
+    /// [2.2.0] Lectores que esperan datos. `esperan_pids`: procesos que se
+    /// bloquearon (`Blocked`) y cedieron la CPU; el escritor los pone `Ready`.
+    /// `esperan_cpus`: CPUs cuyo proceso actual espera en `hlt` dentro de la
+    /// lectura; el escritor les manda una IPI. Antes el lector sólo volvía a
+    /// mirar en el siguiente tick (10 ms por cada ida y vuelta).
+    pub esperan_pids: [u64; 4],
+    pub esperan_cpus: u64,
 }
 
 impl Pipe {
@@ -305,6 +312,8 @@ impl Pipe {
             pipe_anonima: false,
             pipe_lectura_no_bloqueante: false,
             pipe_escritura_no_bloqueante: false,
+            esperan_pids: [0; 4],
+            esperan_cpus: 0,
         }
     }
 }
@@ -339,6 +348,8 @@ pub fn pipe_alloc() -> Option<u32> {
             p.pipe_anonima = false;
             p.pipe_lectura_no_bloqueante = false;
             p.pipe_escritura_no_bloqueante = false;
+            p.esperan_pids = [0; 4];
+            p.esperan_cpus = 0;
             return Some(i as u32);
         }
     }
@@ -377,6 +388,110 @@ pub fn pipe_read_byte(pipe_id: u32) -> Option<u8> {
     p.count -= 1;
     p.total_out += 1;
     Some(b)
+}
+
+/// [2.2.0] Lee hasta `out.len()` bytes de una vez, con un solo cerrojo (antes
+/// se tomaba el cerrojo una vez por byte).
+pub fn pipe_read_bytes(pipe_id: u32, out: &mut [u8]) -> usize {
+    let mut table = PIPE_TABLE.lock();
+    let p = match table.pipes.get_mut(pipe_id as usize) {
+        Some(p) if p.in_use => p,
+        _ => return 0,
+    };
+    let n = out.len().min(p.count);
+    let primero = n.min(PIPE_BUF_SIZE - p.tail);
+    out[..primero].copy_from_slice(&p.buf[p.tail..p.tail + primero]);
+    out[primero..n].copy_from_slice(&p.buf[..n - primero]);
+    p.tail = (p.tail + n) % PIPE_BUF_SIZE;
+    p.count -= n;
+    p.total_out += n as u64;
+    n
+}
+
+/// [2.2.0] Escribe lo que quepa de `datos` con un solo cerrojo. Devuelve los
+/// bytes escritos (0 si no hay lectores o la tubería está llena).
+pub fn pipe_write_bytes(pipe_id: u32, datos: &[u8]) -> usize {
+    let mut table = PIPE_TABLE.lock();
+    let p = match table.pipes.get_mut(pipe_id as usize) {
+        Some(p) if p.in_use && p.readers > 0 => p,
+        _ => return 0,
+    };
+    let n = datos.len().min(PIPE_BUF_SIZE - p.count);
+    let primero = n.min(PIPE_BUF_SIZE - p.head);
+    p.buf[p.head..p.head + primero].copy_from_slice(&datos[..primero]);
+    p.buf[..n - primero].copy_from_slice(&datos[primero..n]);
+    p.head = (p.head + n) % PIPE_BUF_SIZE;
+    p.count += n;
+    p.total_in += n as u64;
+    n
+}
+
+/// [2.2.0] Veces que un escritor despertó a un lector dormido en una tubería.
+pub static PIPE_DESPERTARES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// [2.2.0] Inscribe al lector `pid` como dormido en la tubería, pero sólo si
+/// de verdad tiene que esperar (vacía y con escritores): la comprobación y la
+/// inscripción van bajo el mismo cerrojo que usa el escritor, así que un
+/// `write` no puede colarse entre las dos. `cpu = Some(i)`: espera en `hlt`
+/// en la CPU `i` sin dejarla; `None`: se bloquea y cede la CPU.
+pub fn pipe_inscribir_lector(pipe_id: u32, pid: u64, cpu: Option<usize>) -> bool {
+    let mut table = PIPE_TABLE.lock();
+    let p = match table.pipes.get_mut(pipe_id as usize) {
+        Some(p) if p.in_use => p,
+        _ => return false,
+    };
+    if p.count > 0 || p.writers == 0 { return false; }
+    match cpu {
+        Some(c) if c < 64 => p.esperan_cpus |= 1u64 << c,
+        Some(_) => {}
+        None => {
+            if !p.esperan_pids.contains(&pid) {
+                // Si no queda hueco el lector despierta igual con el tick
+                // (`sleep_until`): más lento, nunca colgado.
+                if let Some(h) = p.esperan_pids.iter_mut().find(|x| **x == 0) { *h = pid; }
+            }
+        }
+    }
+    true
+}
+
+pub fn pipe_retirar_lector(pipe_id: u32, pid: u64, cpu: Option<usize>) {
+    let mut table = PIPE_TABLE.lock();
+    if let Some(p) = table.pipes.get_mut(pipe_id as usize) {
+        match cpu {
+            Some(c) if c < 64 => p.esperan_cpus &= !(1u64 << c),
+            Some(_) => {}
+            None => for h in p.esperan_pids.iter_mut() { if *h == pid { *h = 0; } },
+        }
+    }
+}
+
+/// [2.2.0] Despierta a los lectores dormidos en la tubería: hay datos nuevos o
+/// se cerró el último escritor (EOF). Se llama sin el cerrojo de la tubería.
+pub fn pipe_despertar_lectores(pipe_id: u32) {
+    let (pids, cpus) = {
+        let mut table = PIPE_TABLE.lock();
+        match table.pipes.get_mut(pipe_id as usize) {
+            Some(p) if p.esperan_cpus != 0 || p.esperan_pids.iter().any(|x| *x != 0) => {
+                let r = (p.esperan_pids, p.esperan_cpus);
+                p.esperan_pids = [0; 4];
+                p.esperan_cpus = 0;
+                r
+            }
+            _ => return,
+        }
+    };
+    PIPE_DESPERTARES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    for &pid in pids.iter() {
+        if pid != 0 { crate::syscall::futex::poner_listo(pid, false); }
+    }
+    let yo = crate::arch::percpu::indice_actual();
+    let mut m = cpus;
+    while m != 0 {
+        let c = m.trailing_zeros() as usize;
+        m &= m - 1;
+        if c != yo { let _ = crate::arch::smp::notify_reschedule(c as u8); }
+    }
 }
 
 pub fn pipe_peek_bytes(pipe_id: u32, out: &mut [u8]) -> usize {
@@ -455,15 +570,21 @@ pub fn pipe_close_reader(pipe_id: u32) {
 }
 
 pub fn pipe_close_writer(pipe_id: u32) {
-    let mut fifos = FIFOS.lock();
-    let mut table = PIPE_TABLE.lock();
-    if let Some(p) = table.pipes.get_mut(pipe_id as usize) {
-        if p.writers > 0 { p.writers -= 1; }
-        if p.readers == 0 && p.writers == 0 {
-            p.in_use = false;
-            fifos.retain(|f| f.tuberia != pipe_id);
+    let mut ultimo = false;
+    {
+        let mut fifos = FIFOS.lock();
+        let mut table = PIPE_TABLE.lock();
+        if let Some(p) = table.pipes.get_mut(pipe_id as usize) {
+            if p.writers > 0 { p.writers -= 1; }
+            ultimo = p.writers == 0 && p.in_use;
+            if p.readers == 0 && p.writers == 0 {
+                p.in_use = false;
+                fifos.retain(|f| f.tuberia != pipe_id);
+            }
         }
     }
+    // [2.2.0] El último escritor se fue: los lectores dormidos deben ver EOF ya.
+    if ultimo { pipe_despertar_lectores(pipe_id); }
 }
 
 fn pipe_retain(pipe_id: u32, lector: bool) {

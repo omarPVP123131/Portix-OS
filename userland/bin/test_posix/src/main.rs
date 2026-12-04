@@ -1536,6 +1536,92 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
                 en_linea, codigo_a, tras, rets, fuera_a, codigo_b, ret_b, muestras_b[0], muestras_b[1], ret_c, tras_c, cpu_c);
         }
     }
+    // 4937. [2.2.0] El write despierta al read bloqueado en una tuberia vacia. Antes el lector
+    // daba vueltas dentro del nucleo y solo volvia a mirar en el siguiente tick: cada ida y
+    // vuelta de un byte entre dos procesos costaba 10 ms (linea base, igual con TCG que con KVM).
+    // (A) padre e hijo en la CPU 0 se pasan un byte 100 veces por dos tuberias (el lector cede la
+    // CPU y el escritor lo pone listo); (B) lo mismo con el hijo fijado a la CPU 1 (el despertar
+    // cruza de CPU con una IPI); (C) en los dos casos el hijo, bloqueado en el read, recibe 0
+    // (EOF) en cuanto el padre cierra el ultimo escritor, y nunca -EINTR. Con 100 idas y vueltas
+    // el nucleo anterior tarda al menos 1000 ms; el limite es 500 ms.
+    {
+        use portix_rt::syscall as sc;
+        fn ahora_ms() -> i64 {
+            let mut t = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
+            let _ = sc::sys_clock_gettime(1, &mut t);
+            t.tv_sec * 1000 + t.tv_nsec / 1_000_000
+        }
+        fn fijar(pid: i64, m: u64) -> i32 { sc::sys_sched_setaffinity(pid, 8, &m) }
+        const VUELTAS: i64 = 100;
+        // (milisegundos de las VUELTAS idas y vueltas, datos correctos, codigo del hijo)
+        fn ping_pong(cpu_hijo: u64) -> (i64, bool, i32) {
+            let mut ida = [-1i32; 2];
+            let mut vuelta = [-1i32; 2];
+            if sc::sys_pipe(ida.as_mut_ptr()) != 0 { return (-1, false, -1); }
+            if sc::sys_pipe(vuelta.as_mut_ptr()) != 0 {
+                let _ = sc::sys_close(ida[0]); let _ = sc::sys_close(ida[1]);
+                return (-1, false, -1);
+            }
+            let h = sc::sys_fork();
+            if h == 0 {
+                let _ = fijar(0, 1u64 << cpu_hijo);
+                let _ = sc::sys_close(ida[1]);
+                let _ = sc::sys_close(vuelta[0]);
+                let mut b = [0u8; 1];
+                let mut n = 0i64;
+                loop {
+                    let r = sc::sys_read(ida[0], b.as_mut_ptr(), 1);
+                    if r == 0 { break; }
+                    if r != 1 { sc::sys_exit(5); }
+                    b[0] = b[0].wrapping_add(1);
+                    if sc::sys_write(vuelta[1], b.as_ptr(), 1) != 1 { sc::sys_exit(3); }
+                    n += 1;
+                }
+                sc::sys_exit(if n == VUELTAS + 1 { 0 } else { 4 });
+            }
+            let _ = sc::sys_close(ida[0]);
+            let _ = sc::sys_close(vuelta[1]);
+            if h < 0 {
+                let _ = sc::sys_close(ida[1]); let _ = sc::sys_close(vuelta[0]);
+                return (-1, false, -1);
+            }
+            let mut ok = true;
+            let mut t0 = 0i64;
+            // La primera vuelta no se mide: el hijo aun se esta colocando en su CPU.
+            for i in 0..=VUELTAS {
+                if i == 1 { t0 = ahora_ms(); }
+                let b = [(i % 200) as u8; 1];
+                if sc::sys_write(ida[1], b.as_ptr(), 1) != 1 { ok = false; break; }
+                let mut r = [0u8; 1];
+                if sc::sys_read(vuelta[0], r.as_mut_ptr(), 1) != 1 || r[0] != b[0].wrapping_add(1) { ok = false; break; }
+            }
+            let ms = ahora_ms() - t0;
+            let _ = sc::sys_close(ida[1]);
+            let mut st = 0i32;
+            let codigo = if sc::sys_waitpid(h as i32, &mut st, 0) == h { (st >> 8) & 0xff } else { -1 };
+            let _ = sc::sys_close(vuelta[0]);
+            (ms, ok, codigo)
+        }
+        let mut previa: u64 = 0;
+        let _ = sc::sys_sched_getaffinity(0, 8, &mut previa);
+        let _ = fijar(0, u64::MAX);
+        let mut en_linea: u64 = 0;
+        let _ = sc::sys_sched_getaffinity(0, 8, &mut en_linea);
+        let dos_cpu = en_linea & 3 == 3;
+        let _ = fijar(0, 1);
+        let (ms_a, datos_a, cod_a) = ping_pong(0);
+        let (ms_b, datos_b, cod_b) = if dos_cpu { ping_pong(1) } else { (0, true, 0) };
+        if previa != 0 { let _ = fijar(0, previa); }
+        let ok_a = datos_a && cod_a == 0 && ms_a >= 0 && ms_a < 500;
+        let ok_b = datos_b && cod_b == 0 && ms_b >= 0 && ms_b < 500;
+        if ok_a && ok_b && dos_cpu {
+            println!("[TEST 4937] el write despierta al read bloqueado en la tuberia: 100 idas y vueltas de un byte en {} ms en la misma CPU y {} ms entre la CPU 0 y la 1 (antes, de 10 a 20 ms cada una), y el lector bloqueado recibe EOF al cerrarse el escritor",
+                ms_a, ms_b);
+        } else {
+            println!("[TEST 4937] tuberia lenta o rota: en_linea={:#x} A(ms={} datos={} cod={}) B(ms={} datos={} cod={})",
+                en_linea, ms_a, datos_a, cod_a, ms_b, datos_b, cod_b);
+        }
+    }
     // 12. Test Multiple Concurrent Children Fork & Reaping
     println!("[TEST 16] Testing multiple child forks (concurrency)...");
     let mut child_pids = [0i64; 3];

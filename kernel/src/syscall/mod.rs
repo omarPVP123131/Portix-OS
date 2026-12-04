@@ -77,8 +77,8 @@ fn syscall_dispatch_core(
         SYS_YIELD  => SyscallResult(0, sys_yield_switch(current_rsp)),
         SYS_SLEEP  => SyscallResult(0, sys_sleep_switch(a1, current_rsp)),
         SYS_READ   => {
-            let (res, sw) = sys_read(a1 as i32, a2 as usize, a3 as usize, current_rsp);
-            SyscallResult(res as u64, sw)
+            let (res, sw) = sys_read_reiniciable(a1 as i32, a2 as usize, a3 as usize, current_rsp);
+            if res == SYSCALL_RESTART { SyscallResult(SYS_READ, sw) } else { SyscallResult(res as u64, sw) }
         }
         SYS_OPEN   => SyscallResult(sys_open(a1 as usize, a2 as u32) as u64, 0),
         SYS_CLOSE  => SyscallResult(sys_close(a1 as i32) as u64, 0),
@@ -543,8 +543,8 @@ fn linux_syscall_match(
 ) -> SyscallResult {
     match num {
         0 => { // sys_read(fd, buf, count)
-            let (res, sw) = sys_read(a1 as i32, a2 as usize, a3 as usize, current_rsp);
-            SyscallResult(res as u64, sw)
+            let (res, sw) = sys_read_reiniciable(a1 as i32, a2 as usize, a3 as usize, current_rsp);
+            if res == SYSCALL_RESTART { SyscallResult(0, sw) } else { SyscallResult(res as u64, sw) }
         }
         1 => { // sys_write(fd, buf, count)
             SyscallResult(sys_write(a1 as i32, a2 as usize, a3 as usize) as u64, 0)
@@ -1456,56 +1456,64 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                         serial::write_str("[SIG] SIGPIPE: escritura en tuberia sin lectores (EPIPE)\n");
                         return -32; // -EPIPE
                     }
-                    let mut kbuf = [0u8; 128];
-                    let mut total = 0;
+                    let mut kbuf = [0u8; 512];
+                    let mut total = 0usize;
                     let no_bloqueante = process::fd_no_bloqueante(entry);
                     while total < count {
-                        let to_read = (count - total).min(128);
+                        let to_read = (count - total).min(kbuf.len());
                         if paging::copy_from_user(&mut kbuf[..to_read], buf + total, to_read).is_err() {
                             break;
                         }
-                        for i in 0..to_read {
-                            if !process::pipe_write_byte(pipe_id, kbuf[i]) {
-                                if !process::pipe_has_readers(pipe_id) {
-                                    crate::process::signals::raise_current(crate::process::signals::SIGPIPE);
-                                    crate::process::signals::note_sigpipe();
-                                    return if total > 0 { total as i64 } else { -32 };
-                                }
-                                // [T-004] POSIX: write() sobre una tubería LLENA con lectores
-                                // vivos BLOQUEA hasta que el lector consuma (antes devolvía
-                                // EAGAIN/cuenta corta y `head -c 100000 /dev/zero | wc -c`
-                                // daba 4096 = PIPE_BUF_SIZE). Red de seguridad: 10 min.
-                                if no_bloqueante {
-                    // [HITO2-DEFECTO8] Traza temporal: escritura no bloqueante sin sitio.
-                    serial::write_str("[PIPE-EAGAIN] write no bloqueante pid=");
-                    serial::write_usize(process::current_pid() as usize);
-                    serial::write_str(" flags=");
-                    serial::write_hex(entry.flags as usize);
-                    serial::write_str(" lectores=");
-                    serial::write_usize(if process::pipe_has_readers(pipe_id) { 1 } else { 0 });
-                    serial::write_str("\n");
-                    return if total == 0 { -11 } else { total as i64 };
-                }
-                                let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
-                                while !process::pipe_has_space(pipe_id)
-                                    && process::pipe_has_readers(pipe_id)
-                                    && crate::time::pit::ticks() < tope
-                                    && !crate::process::signals::senal_interrumpe()
-                                {
-                                    crate::process::scheduler::wait_hlt_preemptible();
-                                }
-                                if !process::pipe_has_readers(pipe_id) {
-                                    crate::process::signals::raise_current(crate::process::signals::SIGPIPE);
-                                    crate::process::signals::note_sigpipe();
-                                    return if total > 0 { total as i64 } else { -32 }; // EPIPE
-                                }
-                                if !process::pipe_write_byte(pipe_id, kbuf[i]) {
-                                    return if total == 0 { -4 } else { total as i64 }; // EINTR / cuenta corta
-                                }
+                        let mut hecho = 0usize;
+                        while hecho < to_read {
+                            let n = process::pipe_write_bytes(pipe_id, &kbuf[hecho..to_read]);
+                            if n > 0 {
+                                hecho += n;
+                                total += n;
+                                continue;
                             }
-                            total += 1;
+                            if !process::pipe_has_readers(pipe_id) {
+                                crate::process::signals::raise_current(crate::process::signals::SIGPIPE);
+                                crate::process::signals::note_sigpipe();
+                                return if total > 0 { total as i64 } else { -32 };
+                            }
+                            // Llena: el lector tiene que enterarse de lo ya escrito.
+                            process::pipe_despertar_lectores(pipe_id);
+                            // [T-004] POSIX: write() sobre una tubería LLENA con lectores
+                            // vivos BLOQUEA hasta que el lector consuma (antes devolvía
+                            // EAGAIN/cuenta corta y `head -c 100000 /dev/zero | wc -c`
+                            // daba 4096 = PIPE_BUF_SIZE). Red de seguridad: 10 min.
+                            if no_bloqueante {
+                                // [HITO2-DEFECTO8] Traza temporal: escritura no bloqueante sin sitio.
+                                serial::write_str("[PIPE-EAGAIN] write no bloqueante pid=");
+                                serial::write_usize(process::current_pid() as usize);
+                                serial::write_str(" flags=");
+                                serial::write_hex(entry.flags as usize);
+                                serial::write_str(" lectores=");
+                                serial::write_usize(if process::pipe_has_readers(pipe_id) { 1 } else { 0 });
+                                serial::write_str("\n");
+                                return if total == 0 { -11 } else { total as i64 };
+                            }
+                            let tope = crate::time::pit::ticks().wrapping_add(TOPE_BLOQUEO_TICKS);
+                            while !process::pipe_has_space(pipe_id)
+                                && process::pipe_has_readers(pipe_id)
+                                && crate::time::pit::ticks() < tope
+                                && !crate::process::signals::senal_interrumpe()
+                            {
+                                crate::process::scheduler::wait_hlt_preemptible();
+                            }
+                            if !process::pipe_has_readers(pipe_id) {
+                                crate::process::signals::raise_current(crate::process::signals::SIGPIPE);
+                                crate::process::signals::note_sigpipe();
+                                return if total > 0 { total as i64 } else { -32 }; // EPIPE
+                            }
+                            if !process::pipe_has_space(pipe_id) {
+                                return if total == 0 { -4 } else { total as i64 }; // EINTR / cuenta corta
+                            }
                         }
                     }
+                    // [2.2.0] Datos nuevos: despertar al lector dormido ahora, no en el tick.
+                    process::pipe_despertar_lectores(pipe_id);
                     return total as i64;
                 }
                 process::FdType::FsFile(info) => {
@@ -1939,12 +1947,87 @@ fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
 // ── SYS_READ ─────────────────────────────────────────────────────────────
 
 fn sys_read(fd: i32, buf: usize, count: usize, current_rsp: u64) -> (i64, u64) {
-    sys_read_impl(fd, buf, count, current_rsp, false)
+    sys_read_impl(fd, buf, count, current_rsp, false, false)
+}
+
+/// [2.2.0] `read` llamado directamente por el proceso (no desde `readv` ni
+/// `recvmsg`): puede bloquearse cediendo la CPU y reiniciarse al despertar.
+fn sys_read_reiniciable(fd: i32, buf: usize, count: usize, current_rsp: u64) -> (i64, u64) {
+    sys_read_impl(fd, buf, count, current_rsp, false, true)
+}
+
+enum EsperaTuberia { Seguir, Intr, Conmutar(u64) }
+
+/// ¿Puede rebobinarse el `syscall`/`int 0x80` de este marco? Sólo comprueba,
+/// no toca nada: hay que saberlo ANTES de ceder la CPU, porque después ya no
+/// cabe devolver un valor (un 0 sería un EOF falso).
+fn syscall_rebobinable(current_rsp: u64) -> bool {
+    use crate::process::signals::FRAME_RIP;
+    if current_rsp == 0 { return false; }
+    let rip = unsafe { core::ptr::read_unaligned((current_rsp as usize + FRAME_RIP) as *const u64) } as usize;
+    if rip < 2 || !verify_user_buffer(rip - 2, 2) { return false; }
+    let mut op = [0u8; 2];
+    if paging::copy_from_user(&mut op, rip - 2, 2).is_err() { return false; }
+    op == [0xCD, 0x80] || op == [0x0F, 0x05]
+}
+
+/// [2.2.0] Espera de un `read` sobre una tubería vacía con escritores vivos.
+/// Antes el lector daba vueltas con `wait_hlt_preemptible` y sólo volvía a
+/// mirar en el siguiente tick: cada ida y vuelta entre dos procesos costaba
+/// 10 ms (la línea base lo midió igual con TCG y con KVM). Ahora:
+/// 1. si puede reiniciarse, se inscribe en la tubería, queda `Blocked` y
+///    cede la CPU; el `write` del otro extremo lo pone `Ready` y la llamada se
+///    repite entera al volver (`SYSCALL_RESTART`);
+/// 2. si no hay a quién ceder la CPU (o no puede reiniciarse), espera en
+///    `hlt` inscrito por CPU y el escritor le manda una IPI.
+/// `sleep_until` = siguiente tick es la red: un escritor que no despierte
+/// (splice, tee…) deja la misma espera de antes, nunca una más larga. Sólo
+/// interrumpe una señal entregable no ignorada (T-005b).
+fn esperar_datos_tuberia(tuberia: u32, current_rsp: u64, reiniciable: bool) -> EsperaTuberia {
+    let quieta = || !process::pipe_has_data(tuberia) && process::pipe_has_writers(tuberia);
+    if !quieta() { return EsperaTuberia::Seguir; }
+    if crate::process::signals::senal_interrumpe() { return EsperaTuberia::Intr; }
+    let cur = unsafe { process::current_raw() };
+    let yo = process::current_pid();
+    if reiniciable && !cur.is_null() && syscall_rebobinable(current_rsp)
+        && process::pipe_inscribir_lector(tuberia, yo, None)
+    {
+        unsafe {
+            (*cur).state = process::ProcessState::Blocked;
+            (*cur).sleep_until = crate::time::pit::ticks() + 1;
+        }
+        // Despertar perdido: el `write` pudo llegar entre la inscripción y el
+        // `Blocked` (cuando `poner_listo` aún nos veía `Running`). Se mira de
+        // nuevo ya bloqueados; los datos se escriben antes de despertar.
+        if quieta() && !crate::process::signals::senal_interrumpe() {
+            let cs = saved_cs_from_rsp(current_rsp);
+            let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
+            if new_rsp != 0 {
+                use crate::process::signals::FRAME_RIP;
+                let rip_ptr = (current_rsp as usize + FRAME_RIP) as *mut u64;
+                unsafe { core::ptr::write_unaligned(rip_ptr, core::ptr::read_unaligned(rip_ptr) - 2); }
+                return EsperaTuberia::Conmutar(new_rsp);
+            }
+        }
+        unsafe {
+            (*cur).state = process::ProcessState::Running;
+            (*cur).sleep_until = 0;
+        }
+        process::pipe_retirar_lector(tuberia, yo, None);
+    }
+    loop {
+        if !quieta() { return EsperaTuberia::Seguir; }
+        if crate::process::signals::senal_interrumpe() { return EsperaTuberia::Intr; }
+        let cpu = crate::arch::percpu::indice_actual();
+        if !process::pipe_inscribir_lector(tuberia, yo, Some(cpu)) { continue; }
+        crate::process::scheduler::wait_hlt_preemptible();
+        process::pipe_retirar_lector(tuberia, yo, Some(cpu));
+    }
 }
 
 // `force_nonblock` es el MSG_DONTWAIT de recvmsg: pertenece a una operación,
 // no al estado O_NONBLOCK compartido del descriptor.
-fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonblock: bool) -> (i64, u64) {
+fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonblock: bool, reiniciable: bool) -> (i64, u64) {
     if fd < 0 || fd as usize >= process::MAX_FDS { return (-9, 0); }
     if !verify_user_buffer(buf, count) {
         serial::write_str("[SYSCALL] sys_read: invalid user buffer buf=");
@@ -2015,50 +2098,32 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
         }
         FdType::PipeRead(pipe_id) => {
             let pid = *pipe_id;
-            let mut total_read = 0usize;
-            let mut kbuf = [0u8; 128];
             // [CICLO 47] Semantica POSIX: read() sobre una tuberia vacia con
-            // escritores vivos BLOQUEA (cede la CPU por ticks) hasta que llegue
-            // un byte, se cierre el ultimo escritor o una senal lo interrumpa.
-            // No hay tope de tiempo. Antes devolvia 0 (EOF falso) y
-            // `cmd | cat` dependia del orden de planificacion.
+            // escritores vivos BLOQUEA hasta que llegue un byte, se cierre el
+            // ultimo escritor o una senal lo interrumpa. No hay tope de tiempo.
+            // [T-005b, defecto 29] Si sale por señal sin datos: -EINTR, nunca 0
+            // (EOF falso). [2.2.0] La espera la despierta el escritor.
             let no_bloqueante = process::fd_no_bloqueante(&entry);
             if !no_bloqueante {
-                // [T-005b, defecto 29] Bloqueo POSIX de verdad: sin tope de tiempo
-                // (un `read` sobre una tubería con escritores vivos espera lo que haga
-                // falta; el hilo ctrl-c de rustc vive así toda la compilación) y sólo
-                // lo interrumpe una señal que no esté ignorada (SIGCHLD por defecto no
-                // interrumpe nada). Si sale por señal sin datos: -EINTR, nunca 0 (EOF falso).
-                while !process::pipe_has_data(pid)
-                    && process::pipe_has_writers(pid)
-                    && !crate::process::signals::senal_interrumpe()
-                {
-                    crate::process::scheduler::wait_hlt_preemptible();
-                }
-                if !process::pipe_has_data(pid) && process::pipe_has_writers(pid) {
-                    return (-4, 0); // -EINTR
+                match esperar_datos_tuberia(pid, current_rsp, reiniciable) {
+                    EsperaTuberia::Seguir => {}
+                    EsperaTuberia::Intr => return (-4, 0), // -EINTR
+                    EsperaTuberia::Conmutar(rsp) => return (SYSCALL_RESTART, rsp),
                 }
             }
+            let mut total_read = 0usize;
+            let mut kbuf = [0u8; 512];
             while total_read < count {
-                let to_read = (count - total_read).min(128);
-                let mut chunk_bytes = 0;
-                while chunk_bytes < to_read {
-                    match process::pipe_read_byte(pid) {
-                        Some(b) => {
-                            kbuf[chunk_bytes] = b;
-                            chunk_bytes += 1;
-                        }
-                        None => break,
-                    }
-                }
-                if chunk_bytes == 0 {
+                let to_read = (count - total_read).min(kbuf.len());
+                let n = process::pipe_read_bytes(pid, &mut kbuf[..to_read]);
+                if n == 0 {
                     break;
                 }
-                if paging::copy_to_user(buf + total_read, &kbuf[..chunk_bytes]).is_err() {
+                if paging::copy_to_user(buf + total_read, &kbuf[..n]).is_err() {
                     return if total_read == 0 { (-14, 0) } else { (total_read as i64, 0) };
                 }
-                total_read += chunk_bytes;
-                if chunk_bytes < to_read {
+                total_read += n;
+                if n < to_read {
                     break;
                 }
             }
@@ -6596,7 +6661,7 @@ fn sys_recvfrom(
                     let _ = paging::copy_to_user(addrlen_ptr, &0u32.to_le_bytes());
                 }
                 if len == 0 { return 0; }
-                let (r, _) = sys_read_impl(fd, buf_ptr, len, 0, (flags & 0x40) != 0);
+                let (r, _) = sys_read_impl(fd, buf_ptr, len, 0, (flags & 0x40) != 0, false);
                 return r;
             }
             if len == 0 {
@@ -13137,7 +13202,7 @@ fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
         if paging::copy_from_user(&mut iov_bytes, hdr.msg_iov + i * 16, 16).is_err() { break; }
         let iov = unsafe { *(iov_bytes.as_ptr() as *const IoVec) };
         if iov.iov_len == 0 { continue; }
-        let (r, _) = sys_read_impl(sockfd, iov.iov_base, iov.iov_len, 0, (_flags & 0x40) != 0);
+        let (r, _) = sys_read_impl(sockfd, iov.iov_base, iov.iov_len, 0, (_flags & 0x40) != 0, false);
         if r < 0 {
             if total == 0 { return r; } break;
         }

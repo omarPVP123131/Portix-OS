@@ -8460,6 +8460,7 @@ class PortixHeadlessRunner:
         ("[TEST 4934] /proc/stat, loadavg y uptime reales", "TEST 4934: /proc/stat, /proc/loadavg, /proc/uptime y sysinfo reales"),
         ("[TEST 4935] getrusage cuenta cambios de contexto y fallos de pagina", "TEST 4935: getrusage: ru_nvcsw, ru_nivcsw, ru_minflt y ru_majflt reales"),
         ("[TEST 4936] sched_setaffinity mueve a la tarea que corre", "TEST 4936: sched_setaffinity migra la tarea en ejecucion"),
+        ("[TEST 4937] el write despierta al read bloqueado en la tuberia", "TEST 4937: el write despierta al lector de la tuberia"),
         ("TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)", "TEST 4909: W^X real por pagina (NX en datos/pila, PROT_EXEC via mprotect)"),
         ("TEST 4900] SIGPIPE verificado", "TEST 4900: SIGPIPE + EPIPE en tuberia sin lectores"),
         ("TEST 4901] SIGPIPE accion por defecto verificada: hijo terminado por senal WTERMSIG=13", "TEST 4901: SIGPIPE por defecto termina el proceso (WIFSIGNALED/WTERMSIG POSIX)"),

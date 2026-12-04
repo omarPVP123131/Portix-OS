@@ -345,7 +345,7 @@ pub fn destrabar_sin_plazo(ahora: u64) -> u64 {
     k as u64
 }
 
-fn poner_listo(pid: u64, forzar: bool) {
+pub(crate) fn poner_listo(pid: u64, forzar: bool) {
     if let Some(guard) = process::PROCESS_TABLE.try_lock() {
         for p in &guard.processes {
             let ptr = p.as_ptr() as *mut process::Process;

@@ -407,10 +407,17 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
   dos imágenes de Linux trae gcc sin red.
 - [ ] Optimizar sólo lo que la línea base señale, con la cifra antes y después.
   Por orden de peso (TCG, Portix frente al mejor Linux):
-  - [ ] **Tubería: un tick entero para despertar al lector (×102).** `read`
-    sobre una tubería vacía da vueltas con `wait_hlt_preemptible()` sin cola de
-    espera; el `write` no lo despierta y cada ida y vuelta cuesta 10,0 ms.
-    Además copia byte a byte (`pipe_read_byte`).
+  - [x] **Tubería: un tick entero para despertar al lector (×102; arreglado,
+    TEST 4937).** `read` sobre una tubería vacía daba vueltas con
+    `wait_hlt_preemptible()` y el `write` no lo despertaba: cada ida y vuelta
+    costaba 10,0 ms. Ahora el lector se inscribe en la tubería y cede la CPU
+    (o espera en `hlt` con IPI), y el `write` y el cierre del último escritor
+    lo despiertan. Con TCG, 10,0 ms → 25,1 µs (Linux: 83,2 µs). Las copias van
+    en bloque.
+  - [ ] Lo que la tubería todavía deja al tick: el escritor que encuentra la
+    tubería llena, `poll`/`select`/`epoll` sobre tuberías, los extremos de
+    `socketpair` y quien escribe por `splice`/`tee`/`vmsplice` (no despiertan
+    al lector inscrito; él mira de nuevo en el siguiente tick, como antes).
   - [ ] **Reloj a saltos de 10 ms que declara 1 ns.** `CLOCK_MONOTONIC` y
     `CLOCK_REALTIME` son ticks del PIT; el `clock_getres` del ABI de Linux
     (229) dice 1 ns. Interpolar con el TSC ya calibrado

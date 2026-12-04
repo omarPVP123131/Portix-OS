@@ -28,6 +28,7 @@ Deja build/linea_base/resultados.json y la tabla en Markdown (también en
 build/linea_base/tabla.md).
 """
 import argparse
+import collections
 import datetime
 import functools
 import hashlib
@@ -410,6 +411,62 @@ def medir_debian(base, disco, accel, ms, reps, espera, tmp):
     return res
 
 
+# Registro serie de Portix durante px-banco (lo fija main con --salida).
+SALIDA_SERIE = None
+# --accesos: traza de QEMU con los accesos a dispositivos (sólo Portix; frena la VM).
+ACCESOS = False
+
+
+def serie_por_op(t):
+    """Bytes de la consola serie que emite el núcleo por operación de cada
+    medida: los que hay entre la línea BANCO anterior y la suya, entre `ops`.
+    Con KVM cada byte es al menos una salida de la VM (`outb` al UART)."""
+    out = {}
+    previo = 0
+    for m in re.finditer(r"BANCO (\S+) mediana=\S+ min=\S+ max=\S+ unidad=\S+ ops=(\d+)", t):
+        ops = int(m.group(2))
+        tramo = t[previo:m.start()].encode(errors="replace")
+        if ops > 0:
+            out[m.group(1)] = round(len(tramo) / ops, 1)
+        previo = m.end()
+    return out
+
+
+_TRAZA_ACCESO = re.compile(r"memory_region_ops_(read|write) cpu -?\d+ mr \S+ addr (0x[0-9a-f]+) "
+                           r"value (0x[0-9a-f]+) size \d name '([^']*)'")
+
+
+def accesos_por_op(lineas):
+    """Accesos a dispositivos por operación de cada medida, a partir de la traza
+    `memory_region_ops_read/write` de QEMU (``--accesos``). Con KVM cada acceso a
+    un dispositivo emulado en QEMU es una salida de la VM, que es lo que cuesta.
+    Las fases se separan por las líneas BANCO, reconstruidas de lo que el
+    invitado escribe en el registro de datos de la UART (0x3f8)."""
+    out = {}
+    cuenta = collections.Counter()
+    linea = bytearray()
+    for l in lineas:
+        m = _TRAZA_ACCESO.match(l)
+        if not m:
+            continue
+        rw, addr, val, nombre = m.groups()
+        cuenta[nombre] += 1
+        if nombre == "serial" and rw == "write" and addr in ("0x0", "0x3f8"):
+            b = int(val, 16) & 0xFF
+            if b != 10:
+                linea.append(b)
+                continue
+            mm = re.search(r"BANCO (\S+) mediana=\S+ min=\S+ max=\S+ unidad=\S+ ops=(\d+)",
+                           linea.decode(errors="replace"))
+            linea = bytearray()
+            if mm and int(mm.group(2)) > 0:
+                ops = int(mm.group(2))
+                out[mm.group(1)] = {"total": round(sum(cuenta.values()) / ops, 1),
+                                    **{k: round(v / ops, 1) for k, v in cuenta.most_common(4)}}
+                cuenta = collections.Counter()
+    return out
+
+
 def medir_portix(img, binario, accel, ms, reps, espera, tmp):
     res = {"sistema": "portix", "titulo": "Portix"}
     copia = Path(tmp) / "portix.img"
@@ -431,6 +488,9 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp):
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Silencioso, directory=str(servir)))
     puerto = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
+    traza = Path(tmp) / "accesos.log"
+    if ACCESOS:
+        accel = [*accel, "-trace", "memory_region_ops_read", "-trace", "memory_region_ops_write", "-D", str(traza)]
     vm = VM(["-drive", f"file={copia},format=raw,if=ide,index=0,media=disk"], accel)
     prompt = "root@portix:"
     try:
@@ -467,11 +527,17 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp):
         res["banco"] = analizar_banco(t)
         res["info"] = analizar_info(t)
         res["trazas_serie_bytes"] = len(t.encode())
+        res["serie_por_op"] = serie_por_op(t)
+        if SALIDA_SERIE:
+            Path(SALIDA_SERIE).write_text(t, errors="replace")
         if not ok:
             res["error"] = "px-banco no terminó: " + (re.search(r"BANCO-ERROR.*", t) or [t[-300:]])[0]
     finally:
         vm.cerrar()
         srv.shutdown()
+    if ACCESOS and traza.exists():
+        with open(traza, errors="replace") as f:
+            res["accesos_por_op"] = accesos_por_op(f)
     return res
 
 
@@ -486,6 +552,8 @@ def main():
     ap.add_argument("--salida", type=Path, default=SALIDA)
     ap.add_argument("--ci", action="store_true",
                     help="GitHub Actions: tabla en el resumen del job y en una anotación; sale 0 aunque falle algo")
+    ap.add_argument("--accesos", action="store_true",
+                    help="cuenta los accesos a dispositivos por operación (traza de QEMU; las medidas salen más lentas)")
     ap.add_argument("--tabla", type=Path, help="sólo redibuja la tabla de un resultados.json ya medido")
     args = ap.parse_args()
     if args.tabla:
@@ -494,6 +562,9 @@ def main():
     sistemas = [s.strip() for s in args.sistemas.split(",") if s.strip()]
     accel, nombre_accel = aceleracion(args.accel)
     args.salida.mkdir(parents=True, exist_ok=True)
+    global SALIDA_SERIE, ACCESOS
+    SALIDA_SERIE = args.salida / "portix_serie.log"
+    ACCESOS = args.accesos
     binario = args.salida / "px-banco"
     sha, gcc = compilar_banco(binario)
     log(f"px-banco {binario.stat().st_size} B sha256={sha[:16]}… ({gcc}); aceleración {nombre_accel}")

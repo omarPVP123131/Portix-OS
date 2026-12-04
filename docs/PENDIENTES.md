@@ -415,9 +415,21 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     lo despiertan. Con TCG, 10,0 ms → 25,1 µs (Linux: 83,2 µs); con KVM,
     10,0 ms → 83,7 µs (Linux: 17,5 µs). Las copias van en bloque. Certificado
     3116/3116/0 (run 47232773662).
-  - [ ] Con KVM la ida y vuelta de la tubería tarda más que con TCG (83,7 µs
-    frente a 25,1 µs). Sospecha sin verificar: las trazas serie de cada cambio
-    de contexto (una salida de la VM por byte). Contar salidas por ida y vuelta.
+  - [x] **Por qué KVM va más lento que TCG (medido con `linea_base.py
+    --accesos`).** Cada acceso a un dispositivo emulado es una salida de la VM
+    y cuesta ~20 µs en la CI (KVM anidado). `fork` escribe ~280 bytes de trazas
+    por la serie, un hilo ~400 y `fork`+`execve` ~470: eso son sus 6,5, 10 y
+    9,6 ms. Crear y borrar un fichero son ~255 accesos al IDE (los bloques se
+    vuelcan al acabar cada operación): sus 4,9 ms. Detalle en `LINEA_BASE.md`.
+  - [ ] Trazas del núcleo en el camino de `fork`, `exit`, hilos y cambios de
+    contexto: ~20 µs por byte con KVM anidado. Son las protegidas (`PROC:`,
+    `[FORK]`, `[R3]`, `SCHED[`), así que no se tocan sin decisión del usuario.
+  - [ ] Volcado diferido de ext2 (como Linux): los bloques sucios se quedan en
+    la caché y se escriben cada pocos segundos, en `fsync`/`sync`/`syncfs`, al
+    desmontar y al apagar. Hoy cada operación los vuelca al terminar.
+  - [ ] Con KVM la tubería tarda 69 µs frente a 18 µs con TCG y apenas toca
+    dispositivos de QEMU: mirar las salidas del LAPIC (IPI, EOI) con
+    `perfil_kvm.py`.
   - [ ] Lo que la tubería todavía deja al tick: el escritor que encuentra la
     tubería llena, `poll`/`select`/`epoll` sobre tuberías, los extremos de
     `socketpair` y quien escribe por `splice`/`tee`/`vmsplice` (no despiertan

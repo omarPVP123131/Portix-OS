@@ -208,6 +208,43 @@ contexto de Portix escribe trazas por la serie, a una salida por byte. Es la
 sospecha principal, sin verificar: hay que contar las salidas de la VM por ida
 y vuelta antes de tocar nada.
 
+## Por qué con KVM va más lento que con TCG (medido)
+
+Con KVM, `fork`, los hilos, crear/borrar y `fsync` salen peor que con TCG, al
+revés de lo esperable. `linea_base.py --accesos` traza con QEMU cada acceso a
+un dispositivo emulado (`memory_region_ops_read/write`) y lo reparte por
+medida: con KVM cada uno es una salida de la VM al proceso de QEMU. Accesos
+por operación (TCG, misma imagen que el run 47241759999), y el coste de cada
+uno que sale de dividir el tiempo con KVM de ese run entre ellos:
+
+| Medida | Accesos por operación | De qué | Con KVM | µs por acceso |
+|---|---|---|---|---|
+| `fork` + `_exit` + `waitpid` | 287 | UART (consola serie) | 6,5 ms | 23 |
+| `pthread_create` + `join` | 402 | UART | 10,0 ms | 25 |
+| `fork` + `execve` + `waitpid` | 474 | UART | 9,6 ms | 20 |
+| crear y borrar un fichero | 255 | disco IDE (órdenes DMA) | 4,9 ms | 19 |
+| escribir 64 KiB + `fsync` | 164 | disco IDE | 2,7 ms | 17 |
+| tubería: ida y vuelta | 2 | UART | 69 µs | — |
+| `open`, `stat`, `read`, fallo de página | 0 | — | — | — |
+
+Cada salida cuesta unos 20 µs en la CI: el KVM de GitHub corre dentro de otra
+máquina virtual (virtualización anidada). En KVM sobre hierro serían 1-2 µs, y
+con TCG el acceso es una llamada a función. Eso explica las filas de KVM:
+
+- **`fork`, hilos y `execve`: las trazas del núcleo por la consola serie.**
+  Cada `fork` escribe unos 280 bytes (`[FORK] parent PID=…`, `PROC: exit …`,
+  `[R3] SYS_EXIT called`, dos `SCHED[…]`) y cada hilo unos 400 (`[T-005] hilo
+  …`, `PROC: exit …`, `SCHED[…]`). Cada byte es un `outb` al UART, y el
+  `outb` no se agrupa (`rep outsb` sale igual, byte a byte). No hay espera al
+  tick: con TCG las tres medidas van por debajo de 1 ms.
+- **Crear/borrar y `fsync`: las órdenes al disco.** Cada operación del
+  sistema de ficheros vuelca sus bloques al terminar (unas 8 órdenes DMA por
+  operación, ~16 accesos cada una). Linux no escribe nada al crear y borrar un
+  fichero: lo deja en la caché y lo vuelca después.
+- **La tubería** casi no toca dispositivos emulados en QEMU; lo que queda
+  (69 µs frente a 18 µs con TCG) debe de ser el LAPIC (IPI y fin de
+  interrupción), que KVM atiende en el núcleo y esta traza no ve.
+
 ## Límites de la medida
 
 - **Trazas serie de Portix.** Durante `px-banco`, Portix escribe 1,2 MB de

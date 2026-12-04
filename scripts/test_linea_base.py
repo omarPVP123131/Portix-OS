@@ -32,6 +32,27 @@ class Analisis(unittest.TestCase):
         self.assertEqual(lb.analizar_info(SALIDA), {"reloj_res_ns": 1, "reloj_paso_ns": 10000000, "cpus": 2})
         self.assertEqual(lb.analizar_info("nada"), {})
 
+    def test_serie_por_op(self):
+        # 37 bytes (la línea PROC: y su salto) entre syscall_getppid y fork_wait, en 3502 ops
+        r = lb.serie_por_op(SALIDA)
+        self.assertEqual(r["syscall_getppid"], round(len(SALIDA.split("BANCO syscall")[0].encode()) / 2750720, 1))
+        self.assertEqual(r["fork_wait"], round(len("\nPROC: exit PID=7 name='/root/px-banco' code=0\n") / 3502, 1))
+
+    def test_accesos_por_op(self):
+        def uart(texto):
+            return [f"memory_region_ops_write cpu 0 mr 0x1 addr 0x3f8 value {hex(b)} size 1 name 'serial'"
+                    for b in texto.encode()]
+        lineas = (["memory_region_ops_write cpu 0 mr 0x2 addr 0x1f7 value 0xca size 1 name 'ide'"] * 6
+                  + uart("BANCO crear_borrar mediana=1.0 min=1.0 max=1.0 unidad=us ops=2\n")
+                  + ["memory_region_ops_read cpu 1 mr 0x3 addr 0xfee00300 value 0x0 size 4 name 'apic-msi'"] * 4
+                  + ["basura"]
+                  + uart("BANCO fork_wait mediana=1.0 min=1.0 max=1.0 unidad=us ops=4\n"))
+        r = lb.accesos_por_op(lineas)
+        n1 = len("BANCO crear_borrar mediana=1.0 min=1.0 max=1.0 unidad=us ops=2\n")
+        n2 = len("BANCO fork_wait mediana=1.0 min=1.0 max=1.0 unidad=us ops=4\n")
+        self.assertEqual(r["crear_borrar"], {"total": round((6 + n1) / 2, 1), "serial": round(n1 / 2, 1), "ide": 3.0})
+        self.assertEqual(r["fork_wait"], {"total": round((4 + n2) / 4, 1), "serial": round(n2 / 4, 1), "apic-msi": 1.0})
+
     def test_meminfo(self):
         t = "MemTotal:         439128 kB\r\nMemFree:          400000 kB\r\nMemAvailable:     410000 kB\r\n"
         self.assertEqual(lb.analizar_meminfo(t), {"MemTotal": 439128, "MemFree": 400000, "MemAvailable": 410000})

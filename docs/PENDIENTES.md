@@ -444,8 +444,16 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     `fork` de 4,6 ms a 240 µs, `fork`+`execve` de 6,7 a 1,3 ms y un hilo de
     6,7 ms a 273 µs (sin trazas: 140 µs, 1,0 ms y 89 µs). Certificado
     3119/3119/0.
-  - [ ] Las líneas raras `[T-005] … SIGKILL pendiente` y `PROC: exit unknown
-    PID` siguen saliendo por la serie aunque `process_traces` esté a 0.
+  - [x] Las líneas raras `[T-005] … SIGKILL pendiente` y `PROC: exit unknown
+    PID` ya respetan `process_traces` (con 0, sólo a `dmesg`).
+  - [x] **Fallos intermitentes de TEST 4936 y 4932: elegir con la tabla
+    ocupada.** Si el cerrojo de la tabla estaba tomado por otra CPU,
+    `schedule_tick` no elegía y la tarea seguía: una fijada fuera de su CPU
+    volvía a usuario en la CPU prohibida (4936, run 47254694579: `getcpu` = 1
+    tras pedir la 0) y `sched_yield` volvía sin ceder (4932: 243 cesiones en
+    60 turnos, límite 240). Ahora se reintenta (10 ms fuera de la máscara,
+    1 ms en una llamada voluntaria). En local, 59 y 60 cesiones (antes 134/123
+    y 243/92). `/proc/smp` cuenta `reintentos` y `migraciones_a_ocioso`.
   - [ ] Volcado diferido de ext2 (como Linux): los bloques sucios se quedan en
     la caché y se escriben cada pocos segundos, en `fsync`/`sync`/`syncfs`, al
     desmontar y al apagar. Hoy cada operación los vuelca al terminar.

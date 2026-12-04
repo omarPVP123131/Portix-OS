@@ -8528,7 +8528,11 @@ class PortixHeadlessRunner:
                     num = test_num_m.group(1)
                     idx = posix_log.find(f'[TEST {num}]')
                     if idx != -1:
-                        print(f"    --> ACTUAL LOG: {posix_log[idx:idx+120].strip()}")
+                        # La línea entera (hasta 600): las de fallo llevan todas las
+                        # medidas y con 120 caracteres no se veía cuál falló (4932, 4936).
+                        _fin = posix_log.find("\n", idx)
+                        _fin = len(posix_log) if _fin == -1 else _fin
+                        print(f"    --> ACTUAL LOG: {posix_log[idx:min(_fin, idx + 600)].strip()}")
                     else:
                         print(f"    --> PATTERN NOT FOUND AT ALL: {pattern}")
 

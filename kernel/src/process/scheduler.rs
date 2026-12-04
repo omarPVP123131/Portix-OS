@@ -91,6 +91,9 @@ unsafe fn dejar_cpu_por_afinidad(cur: *mut Process, current_rsp: u64) -> ! {
     // el cerrojo grande antes de cambiar de pila.
     crate::arch::smp::ir_a_ocioso()
 }
+/// [2.2.0] Elecciones que encontraron la tabla ocupada y se reintentaron (tarea
+/// fuera de su máscara o llamada voluntaria; ver `schedule_tick`).
+pub static ELECCION_REINTENTOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// [2.2.0] Veces que una CPU se fue a ociosa para dejar a una tarea fuera de su máscara.
 pub static MIGRACIONES_A_OCIOSO: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
@@ -820,7 +823,27 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
 
         let es_fin_rodaja = (*cur).state == ProcessState::Running;
         pick_sin_cerrojo().store(false, core::sync::atomic::Ordering::Relaxed);
-        let next = pick_next_ready();
+        let mut next = pick_next_ready();
+        // [2.2.0] La tabla estaba ocupada (otra CPU barre o elige) y esta
+        // elección no puede esperar al próximo tick: se reintenta un momento.
+        // - Fuera de su máscara (hasta 10 ms): antes volvía a usuario en la CPU
+        //   que acababa de prohibirse y sólo se iba al final de su siguiente
+        //   syscall; TEST 4936 vio `getcpu` = 1 tras fijarse a la CPU 0 (run
+        //   47254694579).
+        // - Llamada voluntaria desde una syscall (hasta 1 ms): `sched_yield`
+        //   volvía sin ceder y el proceso lo repetía en vano mientras durara la
+        //   contención; TEST 4932 vio 243 cesiones en 60 turnos (límite 240).
+        // El cerrojo grande ya está suelto aquí (`schedule_desde_syscall`).
+        if (fuera || voluntario) && next.is_null() && pick_sin_cerrojo().load(core::sync::atomic::Ordering::Relaxed) {
+            ELECCION_REINTENTOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            let plazo = crate::time::pit::tsc_deadline_after_ms(if fuera { 10 } else { 1 });
+            while crate::time::pit::read_tsc_now() <= plazo {
+                core::hint::spin_loop();
+                pick_sin_cerrojo().store(false, core::sync::atomic::Ordering::Relaxed);
+                next = pick_next_ready();
+                if !next.is_null() || !pick_sin_cerrojo().load(core::sync::atomic::Ordering::Relaxed) { break; }
+            }
+        }
         crate::arch::percpu::actual().replanificar.store(false, core::sync::atomic::Ordering::SeqCst);
         if next.is_null() || next == cur {
             if fuera && (*cur).state == ProcessState::Running && next.is_null()

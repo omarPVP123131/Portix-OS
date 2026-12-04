@@ -4531,7 +4531,7 @@ pub fn terminar_hilo_del_grupo(t: u64, code: i32) -> bool {
         }
         let apic = crate::arch::smp::apic_id_de(cpu);
         if apic != u32::MAX { let _ = crate::arch::smp::send_ipi(apic as u8, crate::arch::smp::IPI_VECTOR_RESCHEDULE); }
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        { let _linea = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
             serial::write_str("[T-005] hilo tid=");
             serial::write_usize(t as usize);
             serial::write_str(" reservado/en ejecucion en cpu ");
@@ -4575,6 +4575,8 @@ pub fn process_exit(pid: u64, code: i32) {
         }
         if ptr.is_null() {
             drop(guard);
+            // [2.2.0] Traza del ciclo de vida: con process_traces a 0, sólo a dmesg.
+            let _linea = crate::drivers::serial::process_line_block();
             serial::write_str("PROC: exit unknown PID=");
             serial::write_usize(pid as usize);
             serial::write_str("\n");

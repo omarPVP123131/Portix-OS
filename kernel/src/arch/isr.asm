@@ -407,6 +407,8 @@ irq0_handler:
     mov     al, 0x20
     out     0x20, al                ; EOI temprano al PIC maestro
     call    pit_tick
+    test    rax, rax                ; [2.2.0] 0 = tick reinyectado ya contado:
+    jz      .no_switch              ; ni rodaja ni utime/stime
     mov     rdi, rsp                ; arg0: RSP actual (= kernel_rsp del proc)
     mov     rsi, [rsp + 384]        ; arg1: CS del IRET frame (CPL detection)
     call    schedule_tick

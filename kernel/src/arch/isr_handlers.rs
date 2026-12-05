@@ -1935,12 +1935,49 @@ extern "C" fn irq12_handler_rust(byte: u8) {
 
 #[no_mangle]
 #[allow(suspicious_runtime_symbol_definitions)]
+// [2.2.0] memmove: hacia delante (o sin solape) es `memcpy`; hacia atrás,
+// `rep movsb`/`rep movsq` con DF=1 en vez de un bucle de bytes `volatile`
+// (`Vec::insert`, `copy_within` y los búferes de la TTY pasan por aquí).
 pub unsafe extern "C" fn memmove(d: *mut u8, s: *const u8, n: usize) -> *mut u8 {
-    if (d as usize) <= (s as usize) { memcpy(d, s, n) }
-    else { let mut i=n; while i>0 { i-=1; core::ptr::write_volatile(d.add(i), core::ptr::read_volatile(s.add(i))); } d }
+    if (d as usize) <= (s as usize) || (d as usize) >= (s as usize).wrapping_add(n) {
+        return memcpy(d, s, n);
+    }
+    if n == 0 { return d; }
+    // Solape con d > s: de la última posición a la primera. Primero la cola de
+    // n % 8 bytes (la parte alta) y luego las palabras de 8 bytes.
+    core::arch::asm!(
+        "std",
+        "rep movsb",
+        "sub rsi, 7",
+        "sub rdi, 7",
+        "mov rcx, {palabras}",
+        "rep movsq",
+        "cld",
+        palabras = in(reg) n >> 3,
+        inout("rcx") n & 7 => _,
+        inout("rsi") s.add(n - 1) => _,
+        inout("rdi") d.add(n - 1) => _,
+        options(nostack)
+    );
+    d
 }
 #[no_mangle]
 #[allow(suspicious_runtime_symbol_definitions)]
+// [2.2.0] De 8 en 8 bytes hasta la primera palabra distinta (antes, byte a
+// byte). `read_unaligned` + comparación explícita: el compilador no lo
+// reconoce como `memcmp` y no se llama a sí mismo.
 pub unsafe extern "C" fn memcmp(a: *const u8, b: *const u8, n: usize) -> i32 {
-    for i in 0..n { let d=*a.add(i) as i32 - *b.add(i) as i32; if d!=0{return d;} } 0
+    let mut i = 0usize;
+    while i + 8 <= n {
+        let x = core::ptr::read_unaligned(a.add(i) as *const u64);
+        let y = core::ptr::read_unaligned(b.add(i) as *const u64);
+        if x != y { break; }
+        i += 8;
+    }
+    while i < n {
+        let d = *a.add(i) as i32 - *b.add(i) as i32;
+        if d != 0 { return d; }
+        i += 1;
+    }
+    0
 }

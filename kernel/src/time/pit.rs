@@ -221,9 +221,11 @@ fn ventana_cubre(cpu: usize, tsc_tick_anterior: u64, ahora: u64) -> (bool, u64, 
     (dentro, us, V_ENTRADA[cpu].nr.load(Ordering::Relaxed), V_ENTRADA[cpu].pid.load(Ordering::Relaxed))
 }
 
-/// Called from the IRQ0 stub in isr.asm.
+/// Called from the IRQ0 stub in isr.asm. [2.2.0] Devuelve 0 si el tick era
+/// uno reinyectado que ya se había contado: el stub no llama entonces a
+/// `schedule_tick` (no es tiempo nuevo para la rodaja ni para utime/stime).
 #[no_mangle]
-pub extern "C" fn pit_tick() {
+pub extern "C" fn pit_tick() -> u64 {
     // [2.2.0] Secuencia impar mientras TICKS y TSC_ULTIMO_TICK no concuerdan
     // (lo que lee `monotonic_ns` desde otra CPU).
     RELOJ_SEQ.fetch_add(1, Ordering::AcqRel);
@@ -245,7 +247,7 @@ pub extern "C" fn pit_tick() {
             TSC_ULTIMO_TICK.store(antes, Ordering::Relaxed);
             RELOJ_SEQ.fetch_add(1, Ordering::AcqRel);
             crate::process::carga::irq(0);
-            return;
+            return 0;
         }
         // Un tick a su hora: los reinyectados llegan seguidos tras el que
         // compensó, así que lo que quede de deuda ya no va a llegar.
@@ -305,6 +307,7 @@ pub extern "C" fn pit_tick() {
     // [2.2.0] Una línea a medias en la consola virtio (un prompt) sale en el
     // siguiente tick como mucho.
     crate::drivers::virtio_console::flush_pending();
+    1
 }
 
 /// Atomically read current tick count.

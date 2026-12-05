@@ -516,7 +516,15 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     unos 1000 CPUID por segundo (la ruta de GS inválido de `percpu::actual()`)
     y #GP del proceso en una RIP fuera de su binario. Con TCG no pasa. Se ha
     quitado la sonda; falta entender por qué ocurre antes de usar `sysret` en
-    la salida de las syscalls.
+    la salida de las syscalls. **Causa probable, corregida:** STAR[63:48]
+    valía 0x10 (sin RPL 3). Intel fuerza SS.DPL = 3 en SYSRET, pero AMD toma
+    SS.DPL del RPL de ese valor, y KVM en AMD deduce el CPL de SS.DPL al fijar
+    los segmentos del vCPU: el proceso quedaba con CPL 0 en modo usuario. Ahora
+    STAR lleva 0x13, como Linux (0x23), y la salida de las syscalls usa
+    `sysretq` en las dos marcas con las comprobaciones de Linux (RCX = RIP,
+    R11 = RFLAGS, CS/SS de usuario, RIP canónica, sin TF/RF). TCG: marco 388
+    ciclos frente a 649 con `iretq`. Falta confirmarlo con KVM en AMD
+    (`gs_invalido` tras cada sonda) y la cifra en Intel.
   - [ ] Syscall vacía en Intel: `getppid` 244 ns frente a 69 de Alpine (en AMD
     Portix gana, 170 frente a 239: Linux paga allí sus mitigaciones). Hay que
     bajar la ruta base de Portix (~950 ciclos). `portix-bench syscall` y la

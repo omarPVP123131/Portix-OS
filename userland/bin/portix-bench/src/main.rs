@@ -621,7 +621,8 @@ fn linux_syscall0(nr: u64) -> u64 {
 
 /// [2.2.0] Desglose del coste de una syscall vacía, en ciclos TSC por llamada.
 /// Las sondas son números privados del núcleo (isr.asm y syscall/mod.rs):
-///   marco    0x5F0B  syscall, swapgs, pila del núcleo, 20 registros y 16 XMM, iretq
+///   marco    0x5F0B  syscall, swapgs, pila del núcleo, 20 registros y 16 XMM, sysretq
+///   marco_iretq 0x5F0E lo mismo, saliendo siempre con iretq
 ///   rust     0x5F0C  + llamada a linux_syscall_dispatch (vuelve al entrar)
 ///   envoltura 0x5F0D + prólogo y epílogo (cerrojos, señales, planificador)
 ///   getppid  110     + el cuerpo de getppid (ABI Linux)
@@ -646,6 +647,7 @@ fn syscall_breakdown(n: u64) -> i32 {
         c
     };
     let marco = medir_y_contar("marco", 0x5F0B);
+    let marco_iretq = medir_y_contar("marco_iretq", 0x5F0E);
     let rust = medir_y_contar("rust", 0x5F0C);
     let envoltura = medir_y_contar("envoltura", 0x5F0D);
     let getppid = medir_y_contar("getppid", 110);
@@ -672,7 +674,8 @@ fn syscall_breakdown(n: u64) -> i32 {
     println!("[SYSCALL] cpuid desde Ring 3: {} ciclos (mejor de 5 x 200)", cpuid);
     println!("[SYSCALL] ciclos/llamada (mejor de 5): marco={} rust={} envoltura={} getppid={} nativa={}",
              marco, rust, envoltura, getppid, nativa);
-    println!("[SYSCALL] reparto: entrada+marco+iretq={} llamada_rust={} prologo+epilogo={} cuerpo={}",
+    println!("[SYSCALL] salida: marco con sysretq={} con iretq={}", marco, marco_iretq);
+    println!("[SYSCALL] reparto: entrada+marco+salida={} llamada_rust={} prologo+epilogo={} cuerpo={}",
              marco, rust.saturating_sub(marco),
              envoltura.saturating_sub(rust), getppid.saturating_sub(envoltura));
     0

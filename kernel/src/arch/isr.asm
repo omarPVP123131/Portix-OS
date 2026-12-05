@@ -113,6 +113,11 @@ syscall_user_rsp: dq 0
 ; cualquier otro proceso y al reanudar restauraria un contexto basura.
 global current_kstack_top
 current_kstack_top: dq 0
+; [2.2.0] 1 = la salida de `syscall_entry` puede volver con `sysretq` (lo pone
+; `configurar_msrs_syscall` tras programar STAR con el RPL 3 en el selector de
+; SYSRET; ver idt.rs).
+global sysret_enabled
+sysret_enabled: db 0
 
 section .text
 
@@ -617,12 +622,10 @@ int80_handler:
 ; igual que con int 0x80.
 ; =============================================================================
 syscall_entry:
-    ; [2.2.0] Sonda de coste (portix-bench syscall): 0x5F0B, número privado
-    ; que Linux no usa, arma y deshace el marco completo sin despachar. La
-    ; sonda 0x5F0A (volver con sysret sin tocar nada) se quitó: con KVM en AMD
-    ; (run 47472383305) dejaba la CPU ejecutando el núcleo con el GS del
-    ; usuario y el proceso moría con #GP. Antes de pasar la salida a sysret
-    ; hay que entender eso.
+    ; [2.2.0] Sondas de coste (portix-bench syscall), números privados que
+    ; Linux no usa: 0x5F0B arma y deshace el marco completo sin despachar y
+    ; sale por `.cont_sc` (sysretq si se puede); 0x5F0E, lo mismo forzando
+    ; `iretq`, para comparar las dos salidas en la misma máquina.
     swapgs                          ; [E3a] SYSCALL siempre llega desde Ring 3
     mov     [gs:16], rsp            ; RSP de usuario -> PerCpu.rsp_usuario
     mov     rsp, [gs:8]             ; PerCpu.pila_nucleo: pila del proceso en ESTA CPU
@@ -638,6 +641,8 @@ syscall_entry:
     PUSH_REGS
     cmp     rax, 0x5F0B
     je      .sonda_marco
+    cmp     rax, 0x5F0E
+    je      .sonda_marco_iretq
     mov     r9,  r8
     mov     r8,  r10
     mov     rcx, rdx
@@ -655,12 +660,50 @@ syscall_entry:
     mov     rsp, rdx
     LIBERAR_SALIENTE
 .cont_sc:
+    ; [2.2.0] Salida rápida con `sysretq`, en las mismas condiciones que Linux:
+    ; el marco debe poder reconstruirse entero con lo que SYSRET restaura. Si
+    ; el núcleo ha cambiado el marco (execve, entrega de una señal, sigreturn,
+    ; conmutación a un proceso interrumpido por una IRQ...) RCX/R11 ya no
+    ; coinciden con RIP/RFLAGS y se vuelve con `iretq`, que lo restaura todo.
+    ;   - RCX guardado == RIP y R11 guardado == RFLAGS (SYSRET los toma de ahí);
+    ;   - CS = 0x23 y SS = 0x1B (los que carga SYSRET);
+    ;   - RIP en la mitad baja canónica: en Intel, SYSRET con RCX no canónico
+    ;     da #GP ya en Ring 0 con la pila del usuario (CVE-2012-0217);
+    ;   - sin TF ni RF: SYSRET borra RF y, con TF, el #DB del paso a paso
+    ;     caería en la primera instrucción de usuario; mejor `iretq`.
+    ; Desplazamientos antes de POP_REGS: RCX +264, R11 +320, RIP +376, CS
+    ; +384, RFLAGS +392, RSP +400, SS +408.
+    cli
+    cmp     byte [rel sysret_enabled], 0
+    je      .iret_sc
+    mov     rcx, [rsp + 376]
+    cmp     rcx, [rsp + 264]
+    jne     .iret_sc
+    mov     r11, [rsp + 392]
+    cmp     r11, [rsp + 320]
+    jne     .iret_sc
+    cmp     qword [rsp + 384], 0x23
+    jne     .iret_sc
+    cmp     qword [rsp + 408], 0x1B
+    jne     .iret_sc
+    test    r11d, 0x10100            ; RF | TF
+    jnz     .iret_sc
+    shr     rcx, 47
+    jnz     .iret_sc
+    swapgs                           ; IF=0 hasta el sysretq (lo repone R11)
+    POP_REGS                         ; RCX = RIP, R11 = RFLAGS (comprobado)
+    mov     rsp, [rsp + 24]          ; RSP de usuario del marco
+    o64 sysret
+.iret_sc:
     SWAPGS_SALIDA
     POP_REGS
     iretq
 .sonda_marco:
     mov     qword [rsp + 256], 0
     jmp     .cont_sc
+.sonda_marco_iretq:
+    mov     qword [rsp + 256], 0
+    jmp     .iret_sc
 
 ; =============================================================================
 ; enter_ring3_asm -- transicion al primer proceso de usuario

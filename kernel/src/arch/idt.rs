@@ -378,11 +378,18 @@ pub unsafe fn configurar_msrs_syscall(imprimir: bool) {
          options(nostack, preserves_flags));
 
     // STAR[47:32] = KERNEL_CS(0x08) → SYSCALL loads CS=0x08, SS=0x08+8=0x10 ✓
-    // STAR[63:48] = KERNEL_DS(0x10) → SYSRET loads CS=(0x10+16)|3=0x23, SS=(0x10+8)|3=0x1B ✓
+    // STAR[63:48] = KERNEL_DS|3 (0x13) → SYSRET loads CS=0x13+16=0x23, SS=0x13+8=0x1B ✓
+    // [2.2.0] El RPL 3 va en el propio STAR, como en Linux (__USER32_CS = 0x23).
+    // Intel fuerza SS.RPL = SS.DPL = 3 en SYSRET, pero AMD toma SS.DPL del RPL
+    // del valor de STAR: con 0x10 el proceso volvía con SS.DPL = 0, y KVM en
+    // AMD deduce el CPL de SS.DPL cada vez que se fijan los segmentos del vCPU
+    // (svm_set_segment). Con eso, una CPU acababa con el CPL a 0 en modo usuario
+    // y el núcleo corría con el GS del usuario: lo que rompió la sonda 0x5F0A
+    // (runs 47468269066 y 47472383305, EPYC 9V45).
     // [2.1.1] STAR[31:0] (EIP de SYSCALL en modo legado) a 0, como Linux: antes
     // llevaba KERNEL_CS<<16 por error. AMD lo acepta; un anfitrión Intel con KVM
     // respondía #GP en este wrmsr y los 4 arranques reales morían aquí.
-    let star = (KERNEL_CS as u64) << 32 | (KERNEL_DS as u64) << 48;
+    let star = (KERNEL_CS as u64) << 32 | ((KERNEL_DS as u64) | 3) << 48;
     // DEBUG: print star before wrmsr
     if imprimir {
     crate::drivers::serial::write_str("star=");
@@ -413,6 +420,12 @@ pub unsafe fn configurar_msrs_syscall(imprimir: bool) {
     asm!("wrmsr",
          inout("ecx") MSR_FMASK => _, inout("eax") fmask as u32 => _, inout("edx") (fmask >> 32) as u32 => _,
          options(nostack, preserves_flags));
+
+    // [2.2.0] Con STAR ya bien formado, la salida de las syscalls puede usar
+    // `sysretq` (isr.asm, `.cont_sc`). Es global: todas las CPU programan el
+    // mismo STAR.
+    extern "C" { static mut sysret_enabled: u8; }
+    core::ptr::write_volatile(core::ptr::addr_of_mut!(sysret_enabled), 1);
 
 }
 

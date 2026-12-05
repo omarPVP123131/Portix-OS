@@ -536,7 +536,8 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     cerrojo. Queda: las dos lecturas del TSC de la ventana IF=0 y `iretq`.
   - [x] `read` de 4 KiB de /dev/zero a ×3,5 de Linux: 32 validaciones del
     destino (CR3 y tabla de páginas) por cada 4 KiB. Ahora una por página
-    (`paging::zero_user`). TCG: de 9,4 a 4,2 µs.
+    (`paging::zero_user`). TCG: de 9,4 a 4,2 µs. KVM (run 47478024900,
+    EPYC 9V74): ×0,59 de Alpine. Envoltura: 227 → 210 ciclos.
   - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
     con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
     Lo propio sería guardar el inodo en el descriptor.

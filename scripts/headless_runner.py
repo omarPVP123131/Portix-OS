@@ -2399,7 +2399,10 @@ class PortixHeadlessRunner:
         # CR0.NW puestos y, hasta que el trampolín los limpió, corría sin caché (con
         # KVM, la vida de px-banco --nada en un AP costaba ~760 µs). /proc/smp da el
         # CR0 de cada CPU y marca "(SIN CACHE)" si quedó alguno de los dos bits.
-        patron_cr0 = "cr0:" + "".join(rf" {i}=0x[0-9a-f]+" for i in range(n_smp)) + r"\r?\n"
+        # Cada CR0 entero (8 cifras) con PG=1 y CD=NW=0, es decir, empezando por 8 o 9,
+        # sin "(SIN CACHE)" ni otra CPU detrás. No se ancla al fin de línea: la CI
+        # trae otro final que "\r?\n" (run 47500178666).
+        patron_cr0 = "cr0:" + "".join(rf" {i}=0x[89][0-9a-f]{{7}}" for i in range(n_smp)) + r"(?![0-9a-f(]| \d)"
         self.check_pattern(patron_cr0, f"2.2.0: las {n_smp} CPU con la cache activa (CR0.CD=0, CR0.NW=0)", start_idx=idx_smp, timeout=2.0, regex=True)
         if getattr(self, "smp_on_global", False):
             self.check_pattern(f"nucleos_planificables: {n_smp}", f"T-025 E3d: nproc={n_smp} con la planificacion SMP encendida", start_idx=idx_smp, timeout=2.0)

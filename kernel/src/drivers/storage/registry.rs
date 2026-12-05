@@ -75,6 +75,14 @@ impl BlockDevice for Contado {
         }
         r
     }
+    fn write_sectors_trozos(&mut self, lba: u64, count: usize, trozos: &[&[u8]]) -> Result<(), super::ata::AtaError> {
+        let r = self.dev.write_sectors_trozos(lba, count, trozos);
+        if r.is_ok() {
+            ESCRITURAS[self.id].fetch_add(1, Ordering::Relaxed);
+            SECTORES_ESCRITOS[self.id].fetch_add(count as u64, Ordering::Relaxed);
+        }
+        r
+    }
     fn flush_cache(&mut self) -> Result<(), super::ata::AtaError> {
         let r = self.dev.flush_cache();
         if r.is_ok() { VACIADOS[self.id].fetch_add(1, Ordering::Relaxed); }

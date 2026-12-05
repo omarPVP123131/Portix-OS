@@ -536,6 +536,33 @@ impl AtaDrive {
         }
     }
 
+    /// [2.2.0] `write_sectors` con los datos en trozos seguidos. Si cabe en
+    /// una orden DMA (LBA48), los trozos se copian directamente al búfer de
+    /// DMA; si no, o si el DMA falla, se juntan y se escribe como siempre.
+    pub fn write_sectors_trozos(&mut self, lba: u64, count: usize, trozos: &[&[u8]]) -> AtaResult<()> {
+        let total: usize = trozos.iter().map(|t| t.len()).sum();
+        {
+            let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
+            self.check(lba, count, total)?;
+            if count == 0 { return Ok(()); }
+            if self.info.lba48 && count <= dma_sectores_max() && self.dma_usable() {
+                unsafe {
+                    let dbuf = &*core::ptr::addr_of!(DMA_BUF);
+                    let mut off = 0usize;
+                    for t in trozos {
+                        core::ptr::copy_nonoverlapping(t.as_ptr(), (dbuf.vaddr as *mut u8).add(off), t.len());
+                        off += t.len();
+                    }
+                    // Puntero nulo: los datos ya están en el búfer de DMA.
+                    if self.dma_orden(lba, count, core::ptr::null_mut(), 0, true, true).is_ok() { return Ok(()); }
+                }
+            }
+        }
+        let mut v = alloc::vec::Vec::with_capacity(total);
+        for t in trozos { v.extend_from_slice(t); }
+        self.write_sectors(lba, count, &v)
+    }
+
     pub fn flush(&mut self) -> AtaResult<()> {
         let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
         let t0 = perfil::tsc();
@@ -759,6 +786,10 @@ impl BlockDevice for AtaDrive {
 
     fn write_sectors(&mut self, lba: u64, count: usize, buf: &[u8]) -> Result<(), AtaError> {
         self.write_sectors(lba, count, buf)
+    }
+
+    fn write_sectors_trozos(&mut self, lba: u64, count: usize, trozos: &[&[u8]]) -> Result<(), AtaError> {
+        self.write_sectors_trozos(lba, count, trozos)
     }
 
     fn flush_cache(&mut self) -> Result<(), AtaError> {
@@ -1216,10 +1247,11 @@ impl AtaDrive {
         let bmb = DMA_BM_BASE.load(Ordering::SeqCst) + if c.base == 0x170 { 8 } else { 0 };
         let bytes = n * 512;
         let (prd, dbuf) = (&*core::ptr::addr_of!(DMA_PRD), &*core::ptr::addr_of!(DMA_BUF));
-        if escribir {
+        if bytes == 0 || bytes > dbuf.len { return Err(()); }
+        // Sin `buf` (nulo), quien llama ya dejó los datos en el búfer de DMA.
+        if escribir && !buf.is_null() {
             core::ptr::copy_nonoverlapping(buf.add(primero * 512), dbuf.vaddr as *mut u8, bytes);
         }
-        if bytes == 0 || bytes > dbuf.len { return Err(()); }
         // Entradas PRD de hasta 64 KiB: dirección física, bytes (0 = 64 KiB) y,
         // en la última, fin de tabla. El búfer está alineado a 64 KiB.
         let ent = prd.vaddr as *mut u32;

@@ -19,6 +19,15 @@ pub static IO_BLOQUE: Spinlock<()> = Spinlock::new(());
 pub trait BlockDevice: Send {
     fn read_sectors(&mut self, lba: u64, count: usize, buf: &mut [u8]) -> Result<(), AtaError>;
     fn write_sectors(&mut self, lba: u64, count: usize, buf: &[u8]) -> Result<(), AtaError>;
+    /// [2.2.0] Como `write_sectors`, con los datos en trozos seguidos (la suma
+    /// de sus largos es `count` × 512): el volcado del ext2 pasa sus bloques
+    /// sin juntarlos antes. Por defecto se juntan en un búfer; el IDE con DMA
+    /// los copia directamente a su búfer de DMA (una copia de menos).
+    fn write_sectors_trozos(&mut self, lba: u64, count: usize, trozos: &[&[u8]]) -> Result<(), AtaError> {
+        let mut v = alloc::vec::Vec::with_capacity(count * 512);
+        for t in trozos { v.extend_from_slice(t); }
+        self.write_sectors(lba, count, &v)
+    }
     fn flush_cache(&mut self) -> Result<(), AtaError>;
     fn total_sectors(&self) -> u64;
     fn device_info(&self) -> DriveInfo;

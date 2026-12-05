@@ -730,17 +730,20 @@ impl Ext2 {
         BYTES_SUCIOS.fetch_sub((pend.len() * bs) as u64, core::sync::atomic::Ordering::Relaxed);
         let max = (TRAMO_ESCRITURA_BYTES / bs).max(1) as u32;
         let mut it = pend.into_iter().peekable();
-        let mut tramo: Vec<u8> = Vec::new();
+        // [2.2.0] Los bloques del tramo se pasan al disco tal cual
+        // (`write_sectors_trozos`), sin juntarlos antes en un búfer: con DMA van
+        // directos al búfer del IDE (16 MiB copiados de menos por cada 16 MiB).
+        let mut tramo: Vec<Vec<u8>> = Vec::new();
         let mut error = false;
         while let Some((b0, d0)) = it.next() {
             tramo.clear();
-            tramo.extend_from_slice(&d0[..bs]);
+            tramo.push(d0);
             let mut n = 1u32;
             while n < max {
                 match it.peek() {
                     Some((b, _)) if *b == b0 + n => {
                         let (_, d) = it.next().unwrap();
-                        tramo.extend_from_slice(&d[..bs]);
+                        tramo.push(d);
                         n += 1;
                     }
                     _ => break,
@@ -748,16 +751,18 @@ impl Ext2 {
             }
             let lba = self.lba_base + b0 as u64 * self.spb();
             let td = p_tsc();
+            let trozos: Vec<&[u8]> = tramo.iter().map(|d| &d[..bs]).collect();
             let r = registry::with_device(self.device_id, |d| match d {
-                Some(d) => d.write_sectors(lba, n as usize * self.spb() as usize, &tramo).is_ok(),
+                Some(d) => d.write_sectors_trozos(lba, n as usize * self.spb() as usize, &trozos).is_ok(),
                 None => false,
             });
+            drop(trozos);
             p_sumar(&perfil::TRAMOS, 1);
             p_sumar(&perfil::CICLOS_TRAMOS_DISCO, p_tsc().wrapping_sub(td));
             let mut c = self.cache.lock();
             for i in 0..n as usize {
                 // Misma regla que la escritura inmediata: la caché refleja el disco.
-                if r { c.guardar(b0 + i as u32, bs, &tramo[i * bs..(i + 1) * bs]); } else { c.invalidar(b0 + i as u32); }
+                if r { c.guardar(b0 + i as u32, bs, &tramo[i][..bs]); } else { c.invalidar(b0 + i as u32); }
             }
             if !r {
                 error = true;

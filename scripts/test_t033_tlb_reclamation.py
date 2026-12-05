@@ -284,7 +284,12 @@ class ExecRetirementInterruptState(unittest.TestCase):
     def test_bkl_acquisition_does_not_replace_caller_if_contract(self):
         bkl = (ROOT / "kernel/src/arch/bkl.rs").read_text()
         acquire = function_body(bkl, "pub fn tomar()")
-        self.assertIn('let if_cerrado = rflags & 0x200 == 0', acquire)
+        # [2.2.0] RFLAGS se lee sólo al tener que esperar, pero ANTES del `sti`,
+        # y sólo se vuelve a cerrar IF si estaba cerrado al llegar.
+        self.assertIn('if_cerrado = rflags & 0x200 == 0', acquire)
+        lee = acquire.index('out(reg) rflags')
+        abre = acquire.index('asm!("sti"')
+        self.assertLess(lee, abre)
         self.assertIn('if if_cerrado { unsafe { core::arch::asm!("cli"', acquire)
         retake = function_body(bkl, "pub fn retomar(")
         self.assertIn('tomar();', retake)

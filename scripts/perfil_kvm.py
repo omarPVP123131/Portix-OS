@@ -73,6 +73,8 @@ CARGAS = [
     # en AMD (run 47468269066) no terminó y dejó una CPU con el GS cambiado.
     ("syscall", "run portix-bench syscall 200000", "[SYSCALL] reparto", 120),
 ]
+# Cargas cortas que van juntas en un solo aviso de la CI (la última lo emite).
+CARGAS_BASICAS = ("reposo", "help", "ls_bin", "elf_echo", "bench")
 KVM_STATS = ["exits", "io_exits", "mmio_exits", "halt_exits", "halt_wakeup",
              "irq_exits", "irq_window_exits", "insn_emulation", "signal_exits",
              "request_irq_exits", "hypercalls", "pf_taken", "tlb_flush"]
@@ -326,6 +328,14 @@ def main() -> int:
     vm = Vm(traza, hmp)
     informe = []
     ci = bool(os.environ.get("GITHUB_ACTIONS"))
+    # [2.2.0] GitHub guarda como mucho 10 avisos (`notice`) por paso: con once
+    # cargas se perdía la última (test_posix, luego syscall). Las básicas van
+    # juntas en uno; una carga sin terminar va como `warning` (cupo propio).
+    basicas = []
+
+    def anotar(titulo, lineas_, nivel="notice"):
+        msg = "%0A".join(x.replace("%", "%25") for x in lineas_)
+        print(f"::{nivel} title=perfil {acel} {titulo}::{msg[:3500]}", flush=True)
     try:
         t0 = time.monotonic()
         if not vm.esperar("init process PID=1 registered", 0, 120 if acel == "kvm" else 400):
@@ -402,8 +412,17 @@ def main() -> int:
             informe.append(lineas)
             print("\n  ".join(lineas), flush=True)
             if ci:
-                msg = "%0A".join(x.replace("%", "%25") for x in lineas)
-                print(f"::notice title=perfil {acel} {nombre}::{msg[:3500]}", flush=True)
+                if not ok:
+                    anotar(nombre, lineas, "warning")
+                elif nombre in CARGAS_BASICAS:
+                    basicas += lineas[:4] + [""]
+                    if nombre == CARGAS_BASICAS[-1]:
+                        anotar("básicas", basicas)
+                        basicas = []
+                else:
+                    anotar(nombre, lineas)
+        if ci and basicas:
+            anotar("básicas", basicas)
     finally:
         vm.cerrar()
         (LOGS / "perfil_serie.log").write_text(vm.texto(), errors="replace")

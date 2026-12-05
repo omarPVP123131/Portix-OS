@@ -331,6 +331,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - el bench imprime una línea por sonda con `gs_invalido` de `/proc/smp`;
   - el perfil adjunta las líneas `[GS!]` y, si la carga no termina, el final de la consola;
   - la carga va la última del perfil, para no estropear las demás.
+  - GitHub guarda como mucho 10 avisos por paso, y con once cargas el último se perdía (en la run 47471120349, el de `syscall`; antes, el de `test_posix`). Las cinco cargas básicas van ahora en un solo aviso, y una carga que no termina va como `warning`.
 - *Proceso actual sin recorrer la tabla.* Cada syscall buscaba el proceso actual varias veces recorriendo las 64 ranuras de la tabla, una de ellas con el cerrojo de la tabla. Ahora:
   - `PerCpu::proceso_cache` guarda la última ranura encontrada en esa CPU, y `current_raw`, `current_estricto` y `current_process_ref` la comprueban con la misma condición que el recorrido (pid y no `Dead`) antes de recorrer;
   - `deliver_pending` lee `exec_retirando` sin el cerrojo de la tabla y vuelve en seguida si no hay ninguna señal entregable;

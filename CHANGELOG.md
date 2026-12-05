@@ -333,6 +333,15 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - el perfil adjunta las líneas `[GS!]` y, si la carga no termina, el final de la consola;
   - la carga va la última del perfil, para no estropear las demás.
   - GitHub guarda como mucho 10 avisos por paso, y con once cargas el último se perdía (en la run 47471120349, el de `syscall`; antes, el de `test_posix`). Las cinco cargas básicas van ahora en un solo aviso, y una carga que no termina va como `warning`.
+- *Envoltura de las syscalls sin barreras ni líneas compartidas.* Con KVM en AMD (EPYC 7763, run 47474263733), `getppid` cuesta 458 ciclos: 219 de entrada, marco e `iretq`, 2 de llamada a Rust, **227 de prólogo y epílogo** y 10 del cuerpo. En ese prólogo y epílogo había varios `lock xadd`/`xchg`, que en x86 son barreras completas de unos 20 ciclos cada una, y varios sobre líneas de caché que comparten todas las CPU. Cambios, todos sin cambiar el comportamiento:
+  - `VENTANAS_TOTAL`, `bkl::TOMAS` y `LINUX_CALLS` son ahora `percpu::ContadorCpu`: una celda de 64 bytes por CPU, que se suma con un `add` sin `lock` (atómico frente a las interrupciones de esa CPU), y quien lee suma las celdas;
+  - la ventana IF=0 compara en ciclos (`c >= (peor + 1) · tpu`, equivalente a `c / tpu > peor`) en vez de dividir en cada syscall;
+  - el cerrojo grande guarda su profundidad con `Relaxed` (sólo la toca la CPU dueña; el orden lo da el `Acquire`/`Release` de `DUENO`): dos `xchg` menos por syscall;
+  - `ceder_si_rodaja_agotada` lee `replanificar` antes del `swap`;
+  - `deliver_pending` lee `sig_pending`/`sig_blocked` sin el cerrojo de la tabla (lectura volátil; quien marca la señal lo hace bajo el cerrojo, y leer justo antes equivale a haberlo tomado antes que él).
+
+  Con TCG no se nota (3508 → 3438 ciclos de envoltura): TCG no cobra las barreras ni el rebote de líneas. Pruebas: r92 2633/0, b92 135/0. Cifra con KVM: pendiente de la CI.
+- *`read` de /dev/zero validando el destino una vez.* Cada 4 KiB eran 32 `copy_to_user` de 128 bytes, y cada una leía CR3 y recorría la tabla de páginas para validar el destino. Era la medida peor parada frente a Linux incluso en AMD (×3,5). Ahora `paging::zero_user` valida el rango entero (un recorrido por página) y lo pone a cero de una vez; si el destino sólo es válido en parte, se vuelve al bucle por trozos, que devuelve lo copiado. Con TCG: de 9,4 a 4,2 µs.
 - *Proceso actual sin recorrer la tabla.* Cada syscall buscaba el proceso actual varias veces recorriendo las 64 ranuras de la tabla, una de ellas con el cerrojo de la tabla. Ahora:
   - `PerCpu::proceso_cache` guarda la última ranura encontrada en esa CPU, y `current_raw`, `current_estricto` y `current_process_ref` la comprueban con la misma condición que el recorrido (pid y no `Dead`) antes de recorrer;
   - `deliver_pending` lee `exec_retirando` sin el cerrojo de la tabla y vuelve en seguida si no hay ninguna señal entregable;

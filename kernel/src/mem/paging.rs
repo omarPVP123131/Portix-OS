@@ -1988,6 +1988,18 @@ pub fn copy_cstr_from_user(dst: &mut [u8], src: usize) -> Result<usize, ()> {
     Ok(i)
 }
 
+/// [2.2.0] Pone a cero `count` bytes de usuario validando el rango UNA vez
+/// (un recorrido de la tabla por página), no una por trozo. `Err` si alguna
+/// página no es escribible: el llamador decide si quiere la copia parcial.
+pub fn zero_user(dst: usize, count: usize) -> Result<usize, ()> {
+    if count == 0 { return Ok(0); }
+    if !is_user_range_writable(dst, count) {
+        return Err(());
+    }
+    unsafe { core::ptr::write_bytes(dst as *mut u8, 0, count); }
+    Ok(count)
+}
+
 pub fn copy_to_user(dst: usize, src: &[u8]) -> Result<usize, ()> {
     let count = src.len();
     if count == 0 { return Ok(0); }

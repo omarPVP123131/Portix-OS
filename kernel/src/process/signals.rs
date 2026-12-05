@@ -672,12 +672,15 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
         }
     }
 
-    let (pending, blocked) = {
-        let guard = PROCESS_TABLE.lock();
-        match guard.current_process_ref() {
-            Some(p) => (p.sig_pending, p.sig_blocked),
-            None => return false,
-        }
+    // [2.2.0] Sin el cerrojo de la tabla: quien marca una señal la escribe
+    // bajo el cerrojo, y leerla un instante antes es lo mismo que haber
+    // tomado el cerrojo antes que él (se entrega en la siguiente vuelta a
+    // usuario). Lectura volátil de dos u64 alineados, sin desgarro en x86-64.
+    let (pending, blocked) = unsafe {
+        let p = super::current_raw();
+        if p.is_null() { return false; }
+        (core::ptr::read_volatile(core::ptr::addr_of!((*p).sig_pending)),
+         core::ptr::read_volatile(core::ptr::addr_of!((*p).sig_blocked)))
     };
     // [2.2.0] Lo normal: nada que entregar (el bucle de abajo no haría nada).
     if pending & !blocked & !1u64 == 0 {

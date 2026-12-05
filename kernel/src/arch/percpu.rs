@@ -91,6 +91,31 @@ pub struct PerCpu {
     /// ranuras son estáticas, así que el puntero nunca queda colgando).
     pub proceso_cache: AtomicU64,
 }
+/// [2.2.0] Contador repartido por CPU para lo que se suma en caminos calientes
+/// (cada syscall): un `lock xadd` sobre una línea compartida rebotaba entre
+/// CPU. Cada CPU suma en su celda (64 bytes, sin compartir línea) con un `add`
+/// sin `lock`, que es atómico frente a las interrupciones de esa CPU; quien
+/// lee suma las celdas. Sólo para estadísticas: la suma no es instantánea.
+#[repr(align(64))]
+struct CeldaContador(AtomicU64);
+pub struct ContadorCpu([CeldaContador; MAX_CPUS]);
+impl ContadorCpu {
+    pub const fn new() -> Self {
+        const CERO: CeldaContador = CeldaContador(AtomicU64::new(0));
+        ContadorCpu([CERO; MAX_CPUS])
+    }
+    /// Suma 1 en la celda de esta CPU.
+    #[inline]
+    pub fn sumar(&self) {
+        let p = self.0[indice_actual().min(MAX_CPUS - 1)].0.as_ptr();
+        unsafe { core::arch::asm!("add qword ptr [{}], 1", in(reg) p, options(nostack)); }
+    }
+    /// Total de todas las CPU (mismo nombre que `AtomicU64::load`).
+    pub fn load(&self, _orden: Ordering) -> u64 {
+        self.0.iter().map(|c| c.0.load(Ordering::Relaxed)).sum()
+    }
+}
+
 pub const OFF_CRASH_FRAME: usize = 104;
 const _: () = assert!(core::mem::offset_of!(PerCpu, crash_frame) == OFF_CRASH_FRAME);
 const _: () = assert!(core::mem::offset_of!(PerCpu, rdi_excepcion) == 72);

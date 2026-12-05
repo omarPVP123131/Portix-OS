@@ -55,7 +55,7 @@ static V_ENTRADA_A1: [AtomicU64; MAX_CPU_VENTANA] = [const { AtomicU64::new(0) }
 static V_ENTRADA_A2: [AtomicU64; MAX_CPU_VENTANA] = [const { AtomicU64::new(0) }; MAX_CPU_VENTANA];
 static V_ENTRADA_A3: [AtomicU64; MAX_CPU_VENTANA] = [const { AtomicU64::new(0) }; MAX_CPU_VENTANA];
 
-pub static VENTANAS_TOTAL: AtomicU64 = AtomicU64::new(0);
+pub static VENTANAS_TOTAL: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
 pub static VENTANA_PEOR_US: AtomicU64 = AtomicU64::new(0);
 pub static VENTANA_PEOR_PID: AtomicU64 = AtomicU64::new(0);
 pub static VENTANA_PEOR_NR: AtomicU64 = AtomicU64::new(0);
@@ -133,7 +133,7 @@ impl VentanaIf0 {
         // El TSC se escribe AL FINAL: mientras valga 0 la ventana no cuenta, así
         // un tick que llegue a mitad de los `store` no lee un registro a medias.
         V_ENTRADA_TSC[cpu].store(unsafe { core::arch::x86_64::_rdtsc() }, Ordering::Relaxed);
-        VENTANAS_TOTAL.fetch_add(1, Ordering::Relaxed);
+        VENTANAS_TOTAL.sumar();
         VentanaIf0 { cpu, activa: true }
     }
 }
@@ -151,8 +151,12 @@ impl Drop for VentanaIf0 {
         if hz == 0 {
             return;
         }
-        let us = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t) / (hz / 1_000_000).max(1);
-        if us > VENTANA_PEOR_US.load(Ordering::Relaxed) {
+        // [2.2.0] Se compara en ciclos (sin dividir en cada syscall):
+        // c / tpu > peor  <=>  c >= (peor + 1) * tpu.
+        let tpu = (hz / 1_000_000).max(1);
+        let ciclos = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t);
+        if ciclos >= VENTANA_PEOR_US.load(Ordering::Relaxed).saturating_add(1).saturating_mul(tpu) {
+            let us = ciclos / tpu;
             let rip_out = rip_actual();
             VENTANA_PEOR_RIP_OUT.store(rip_out, Ordering::Relaxed);
             VENTANA_PEOR_RIP_IN.store(V_ENTRADA_RIP[self.cpu].load(Ordering::Relaxed), Ordering::Relaxed);

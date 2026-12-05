@@ -395,7 +395,11 @@ pub static CESIONES_AL_VOLVER: core::sync::atomic::AtomicU64 = core::sync::atomi
 /// mismo frame: si un tick dentro del núcleo agotó la rodaja, se cede la CPU
 /// como haría `sched_yield`. Devuelve el RSP del entrante o 0.
 pub fn ceder_si_rodaja_agotada(current_rsp: u64, saved_cs: u64) -> u64 {
-    if !crate::arch::percpu::actual().replanificar.swap(false, core::sync::atomic::Ordering::SeqCst) { return 0; }
+    // [2.2.0] Primero una lectura: el `swap` (xchg, barrera completa) sólo
+    // cuando de verdad está marcada; antes lo pagaba cada syscall.
+    let pc = crate::arch::percpu::actual();
+    if !pc.replanificar.load(core::sync::atomic::Ordering::Relaxed) { return 0; }
+    if !pc.replanificar.swap(false, core::sync::atomic::Ordering::SeqCst) { return 0; }
     unsafe {
         let cur = current_estricto();
         if cur.is_null() || (*cur).state != ProcessState::Running || (*cur).ticks_used < TIME_SLICE { return 0; }

@@ -26,7 +26,7 @@ const CERO: AtomicU32 = AtomicU32::new(0);
 static PROFUNDIDAD: [AtomicU32; MAX] = [CERO; MAX];
 /// Diagnóstico (/proc/smp): veces que una CPU tuvo que esperar a otra.
 pub static ESPERAS: AtomicU64 = AtomicU64::new(0);
-pub static TOMAS: AtomicU64 = AtomicU64::new(0);
+pub static TOMAS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
 
 #[inline]
 fn yo() -> u32 { (crate::arch::percpu::indice_actual().min(MAX - 1) as u32) + 1 }
@@ -35,7 +35,8 @@ fn yo() -> u32 { (crate::arch::percpu::indice_actual().min(MAX - 1) as u32) + 1 
 pub fn tomar() {
     let y = yo();
     if DUENO.load(Ordering::SeqCst) == y {
-        PROFUNDIDAD[(y - 1) as usize].fetch_add(1, Ordering::SeqCst);
+        let p = &PROFUNDIDAD[(y - 1) as usize];
+        p.store(p.load(Ordering::Relaxed) + 1, Ordering::Relaxed);
         return;
     }
     let mut espero = false;
@@ -58,8 +59,10 @@ pub fn tomar() {
         ESPERAS.fetch_add(1, Ordering::Relaxed);
         if if_cerrado { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
     }
-    TOMAS.fetch_add(1, Ordering::Relaxed);
-    PROFUNDIDAD[(y - 1) as usize].store(1, Ordering::SeqCst);
+    TOMAS.sumar();
+    // [2.2.0] La profundidad sólo la toca la CPU dueña: basta Relaxed (el
+    // orden frente a las demás CPU lo dan el Acquire/Release de DUENO).
+    PROFUNDIDAD[(y - 1) as usize].store(1, Ordering::Relaxed);
 }
 
 /// Suelta un nivel. Si esta CPU no es la dueña, no hace nada (el nivel ya se
@@ -68,11 +71,12 @@ pub fn soltar() {
     let y = yo();
     if DUENO.load(Ordering::SeqCst) != y { return; }
     let p = &PROFUNDIDAD[(y - 1) as usize];
-    if p.load(Ordering::SeqCst) <= 1 {
-        p.store(0, Ordering::SeqCst);
+    let d = p.load(Ordering::Relaxed);
+    if d <= 1 {
+        p.store(0, Ordering::Relaxed);
         DUENO.store(LIBRE, Ordering::Release);
     } else {
-        p.fetch_sub(1, Ordering::SeqCst);
+        p.store(d - 1, Ordering::Relaxed);
     }
 }
 

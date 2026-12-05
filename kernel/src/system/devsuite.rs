@@ -223,7 +223,7 @@ pub fn recent_traces(n: usize) -> Vec<SyscallTrace> {
 // Cada llamada que entra por el ABI Linux se contabiliza; las que no tienen
 // traducción explícita caen al despachador nativo y se registran en un mapa de
 // bits, de modo que la cobertura publicada es MEDIDA, no declarada.
-pub static LINUX_CALLS: AtomicU64 = AtomicU64::new(0);
+pub static LINUX_CALLS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
 pub static LINUX_FALLBACKS: AtomicU64 = AtomicU64::new(0);
 pub const LINUX_BITMAP_WORDS: usize = 16; // [FRENTE C-5] 1024 números cubiertos
 pub static LINUX_FALLBACK_BITS: [AtomicU64; LINUX_BITMAP_WORDS] = [
@@ -238,7 +238,7 @@ pub static LINUX_FALLBACKS_FUERA_DE_MAPA: AtomicU64 = AtomicU64::new(0);
 /// Contabiliza una entrada al traductor de ABI Linux.
 #[inline]
 pub fn note_linux_call() {
-    LINUX_CALLS.fetch_add(1, Ordering::Relaxed);
+    LINUX_CALLS.sumar();
 }
 
 /// Contabiliza que el número `num` no tiene traducción explícita y cae al

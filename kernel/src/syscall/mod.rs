@@ -5315,6 +5315,13 @@ fn sys_read_device(fd: i32, buf: usize, count: usize, info: &process::DeviceInfo
         process::DeviceType::Null => (0, 0),
         process::DeviceType::Tty => sys_read_stdin(buf, count, 0),
         process::DeviceType::Zero => {
+            // [2.2.0] Lo normal: el destino entero es válido y se pone a cero
+            // validándolo una vez. Antes eran 32 validaciones (CR3 y recorrido
+            // de la tabla) por cada 4 KiB: `read` de /dev/zero a ×3,5 de Linux.
+            if paging::zero_user(buf, count).is_ok() {
+                return (count as i64, 0);
+            }
+            // Destino parcialmente inválido: por trozos, devuelve lo copiado.
             let chunk = [0u8; 128];
             let mut total = 0;
             while total < count {

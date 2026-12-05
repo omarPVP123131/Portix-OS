@@ -3023,25 +3023,50 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
 
 fn sys_read_ramfile(fd: i32, buf: usize, count: usize, info: &process::FsFileInfo) -> (i64, u64) {
     if fd < 0 || fd as usize >= process::MAX_FDS { return (-9, 0); }
+    let t0 = crate::drivers::storage::ata::perfil::tsc();
+    let r = sys_read_ramfile_medido(fd, buf, count, info, t0);
+    use crate::fs::ext2::perfil as pf;
+    crate::drivers::storage::ata::perfil::sumar(&pf::LECT_LLAMADAS, 1);
+    crate::drivers::storage::ata::perfil::sumar(&pf::LECT_CICLOS, crate::drivers::storage::ata::perfil::tsc().wrapping_sub(t0));
+    r
+}
+
+/// [2.2.0] Cuerpo de `sys_read_ramfile`, con el reparto de /proc/perfil_disco.
+fn sys_read_ramfile_medido(fd: i32, buf: usize, count: usize, info: &process::FsFileInfo, t0: u64) -> (i64, u64) {
+    use crate::drivers::storage::ata::perfil::{tsc, sumar};
+    use crate::fs::ext2::perfil as pf;
     let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("/tmp/f");
     // [CICLO 51] lectura por el contrato `SistemaDeFicheros`
     let actual_size = crate::drivers::storage::vfs::con_fs(path_str, |fs| fs.metadatos(path_str).map(|m| m.tam).unwrap_or(info.size)).unwrap_or(info.size);
+    let t1 = tsc();
+    sumar(&pf::LECT_CICLOS_METADATOS, t1.wrapping_sub(t0));
     if info.pos >= actual_size { return (0, 0); }
     // [T-002] lectura acotada a 1 MiB por llamada: el usuario reintenta
     // (lectura corta POSIX) y el heap del núcleo no se agota con `read(9 MiB)`.
     let to_read = (count as u64).min(actual_size - info.pos).min(1 << 20) as usize;
     if to_read == 0 { return (0, 0); }
 
-    let mut kbuf = alloc::vec![0u8; to_read];
+    // [2.2.0] Directo al búfer del usuario, como Linux: antes se reservaba y
+    // ponía a cero un búfer del núcleo de `to_read` bytes, el sistema de
+    // ficheros lo llenaba y `copy_to_user` lo copiaba (dos pasadas de más por
+    // la memoria: 10 de los 32 ms de releer 16 MiB con TCG). Es seguro igual
+    // que `copy_to_user`: `is_user_range_writable` deja todas las páginas
+    // presentes y escribibles (materializa las perezosas, rompe las COW), y
+    // la syscall corre bajo el cerrojo grande, que la lectura no suelta (el
+    // IDE va por sondeo), así que ningún otro hilo puede desmapearlas o
+    // protegerlas antes de que termine. Así tampoco hay fallos de página con
+    // el cerrojo del VFS tomado.
+    if !paging::is_user_range_writable(buf, to_read) { return (-14, 0); }
+    let destino = unsafe { core::slice::from_raw_parts_mut(buf as *mut u8, to_read) };
+    sumar(&pf::LECT_CICLOS_VALIDAR, tsc().wrapping_sub(t1));
 
-    let n = match crate::drivers::storage::vfs::con_fs(path_str, |fs| fs.leer(path_str, info.pos as u64, &mut kbuf)) {
-        Some(Ok(n)) => n,
+    let n = match crate::drivers::storage::vfs::con_fs(path_str, |fs| fs.leer(path_str, info.pos as u64, destino)) {
+        Some(Ok(n)) => n.min(to_read),
         Some(Err(e)) => return (-(e as i64), 0),
         None => return (-9, 0),
     };
 
     if n == 0 { return (0, 0); }
-    if paging::copy_to_user(buf, &kbuf[..n]).is_err() { return (-14, 0); }
 
     if let Some(proc) = process::current_process() {
         if let Some(fd_entry) = process::fd_get_mut(proc, fd as usize) {

@@ -378,6 +378,19 @@ pub mod perfil {
     pub static CICLOS_SUPERBLOQUES: AtomicU64 = AtomicU64::new(0);
     pub static VOLCADOS: AtomicU64 = AtomicU64::new(0);
     pub static CICLOS_VOLCADO: AtomicU64 = AtomicU64::new(0);
+    // [2.2.0] Lectura de un fichero: `sys_read` entero y sus partes (tamaño
+    // por `metadatos`, validar el búfer del usuario, `leer` del ext2) y,
+    // dentro de `leer`, resolver la ruta, mapear bloques, tramo y copiar bloques.
+    pub static LECT_LLAMADAS: AtomicU64 = AtomicU64::new(0);
+    pub static LECT_CICLOS: AtomicU64 = AtomicU64::new(0);
+    pub static LECT_CICLOS_METADATOS: AtomicU64 = AtomicU64::new(0);
+    pub static LECT_CICLOS_VALIDAR: AtomicU64 = AtomicU64::new(0);
+    pub static LECTURAS: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_LECTURA: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_LEER_RESOLVER: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_LEER_MAPEAR: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_LEER_TRAMO: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_LEER_BLOQUES: AtomicU64 = AtomicU64::new(0);
 }
 use crate::drivers::storage::ata::perfil::{tsc as p_tsc, sumar as p_sumar};
 
@@ -1122,9 +1135,6 @@ impl Ext2 {
         let (nivel, idx) = self.geometria(n)?;
         if nivel == 0 { return Ok(ino.bloque[idx[0] as usize]); }
         let mut b = ino.bloque[11 + nivel];
-        // [2.1.1] sólo los niveles 2 y 3 lo necesitan (antes: una reserva y
-        // puesta a cero de un bloque por CADA bloque leído).
-        let mut buf: Vec<u8> = Vec::new();
         for paso in 0..nivel {
             if b == 0 { return Ok(0); }
             if paso + 1 == nivel {
@@ -1136,9 +1146,12 @@ impl Ext2 {
                 }
                 return Ok(rd32(&cache.1, (idx[paso] * 4) as usize));
             }
-            if buf.is_empty() { buf = alloc::vec![0u8; self.bs as usize]; }
-            self.leer_bloque(b, &mut buf)?;
-            b = rd32(&buf, (idx[paso] * 4) as usize);
+            // [2.2.0] Saltos intermedios (indirecto doble y triple): sólo el
+            // puntero, sin copiar el bloque. Antes, por CADA bloque de datos
+            // más allá de 4 MiB, se reservaba y ponía a cero un bloque y se
+            // copiaba entero el indirecto: 11 de los 21 ms de `leer` al releer
+            // 16 MiB con TCG.
+            b = self.leer_u32(b, (idx[paso] * 4) as usize)?;
         }
         Ok(b)
     }
@@ -1789,39 +1802,11 @@ impl SistemaDeFicheros for Ext2 {
     }
 
     fn leer(&mut self, ruta: &str, desplazamiento: u64, buf: &mut [u8]) -> Resultado<usize> {
-        let (_num, ino) = self.resolver_lectura(ruta)?;
-        if ino.es_dir() { return Err(errno::EISDIR); }
-        let tam = ino.tamano();
-        if desplazamiento >= tam { return Ok(0); }
-        let total = ((tam - desplazamiento) as usize).min(buf.len());
-        let mut hecho = 0usize;
-        let mut bloque: Vec<u8> = Vec::new();
-        let mut tramo: Vec<u8> = Vec::new();
-        let mut cache_ind: (u32, Vec<u8>) = (0, Vec::new());
-        let ult_lb = ((tam - 1) / self.bs as u64).min(u32::MAX as u64) as u32;
-        while hecho < total {
-            let pos = desplazamiento + hecho as u64;
-            let lb = (pos / self.bs as u64) as u32;
-            let o = (pos % self.bs as u64) as usize;
-            let n = (self.bs as usize - o).min(total - hecho);
-            let b = self.mapear_cacheado(&ino, lb, &mut cache_ind)?;
-            if b == 0 {
-                for x in buf[hecho..hecho + n].iter_mut() { *x = 0; }
-                hecho += n;
-                continue;
-            }
-            self.leer_tramo(&ino, lb, b, ult_lb, &mut cache_ind, &mut tramo);
-            if o == 0 && n == self.bs as usize {
-                // bloque completo: directamente al destino, sin copia intermedia
-                self.leer_bloque(b, &mut buf[hecho..hecho + n])?;
-            } else {
-                if bloque.is_empty() { bloque = alloc::vec![0u8; self.bs as usize]; }
-                self.leer_bloque(b, &mut bloque)?;
-                buf[hecho..hecho + n].copy_from_slice(&bloque[o..o + n]);
-            }
-            hecho += n;
-        }
-        Ok(hecho)
+        let t0 = p_tsc();
+        let r = self.leer_medido(ruta, desplazamiento, buf);
+        p_sumar(&perfil::LECTURAS, 1);
+        p_sumar(&perfil::CICLOS_LECTURA, p_tsc().wrapping_sub(t0));
+        r
     }
 
     fn escribir(&mut self, ruta: &str, desplazamiento: u64, datos: &[u8]) -> Resultado<usize> {
@@ -2029,5 +2014,52 @@ impl SistemaDeFicheros for Ext2 {
 
     fn espacio(&self) -> (u64, u64, u32) {
         (self.sb_libres_bloques() as u64, self.bloques_total as u64, self.bs)
+    }
+}
+
+// [2.2.0] Cuerpo de `leer`, con el reparto de /proc/perfil_disco.
+impl Ext2 {
+    fn leer_medido(&mut self, ruta: &str, desplazamiento: u64, buf: &mut [u8]) -> Resultado<usize> {
+        let tr = p_tsc();
+        let (_num, ino) = self.resolver_lectura(ruta)?;
+        p_sumar(&perfil::CICLOS_LEER_RESOLVER, p_tsc().wrapping_sub(tr));
+        if ino.es_dir() { return Err(errno::EISDIR); }
+        let tam = ino.tamano();
+        if desplazamiento >= tam { return Ok(0); }
+        let total = ((tam - desplazamiento) as usize).min(buf.len());
+        let mut hecho = 0usize;
+        let mut bloque: Vec<u8> = Vec::new();
+        let mut tramo: Vec<u8> = Vec::new();
+        let mut cache_ind: (u32, Vec<u8>) = (0, Vec::new());
+        let ult_lb = ((tam - 1) / self.bs as u64).min(u32::MAX as u64) as u32;
+        while hecho < total {
+            let pos = desplazamiento + hecho as u64;
+            let lb = (pos / self.bs as u64) as u32;
+            let o = (pos % self.bs as u64) as usize;
+            let n = (self.bs as usize - o).min(total - hecho);
+            let tm = p_tsc();
+            let b = self.mapear_cacheado(&ino, lb, &mut cache_ind)?;
+            p_sumar(&perfil::CICLOS_LEER_MAPEAR, p_tsc().wrapping_sub(tm));
+            if b == 0 {
+                for x in buf[hecho..hecho + n].iter_mut() { *x = 0; }
+                hecho += n;
+                continue;
+            }
+            let tt = p_tsc();
+            self.leer_tramo(&ino, lb, b, ult_lb, &mut cache_ind, &mut tramo);
+            let tb = p_tsc();
+            p_sumar(&perfil::CICLOS_LEER_TRAMO, tb.wrapping_sub(tt));
+            if o == 0 && n == self.bs as usize {
+                // bloque completo: directamente al destino, sin copia intermedia
+                self.leer_bloque(b, &mut buf[hecho..hecho + n])?;
+            } else {
+                if bloque.is_empty() { bloque = alloc::vec![0u8; self.bs as usize]; }
+                self.leer_bloque(b, &mut bloque)?;
+                buf[hecho..hecho + n].copy_from_slice(&bloque[o..o + n]);
+            }
+            p_sumar(&perfil::CICLOS_LEER_BLOQUES, p_tsc().wrapping_sub(tb));
+            hecho += n;
+        }
+        Ok(hecho)
     }
 }

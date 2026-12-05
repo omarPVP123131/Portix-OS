@@ -857,7 +857,7 @@ fn perfil_disco() -> String {
     use core::sync::atomic::Ordering::Relaxed;
     use crate::fs::ext2::perfil as e;
     use crate::drivers::storage::ata::perfil as a;
-    let filas: [(&str, u64); 22] = [
+    let filas: [(&str, u64); 32] = [
         ("tsc_hz", crate::time::pit::tsc_hz_cacheado()),
         ("ext2_escrituras", e::ESCRITURAS.load(Relaxed)),
         ("ext2_ciclos_escritura", e::CICLOS_ESCRITURA.load(Relaxed)),
@@ -872,6 +872,16 @@ fn perfil_disco() -> String {
         ("ext2_ciclos_superbloques", e::CICLOS_SUPERBLOQUES.load(Relaxed)),
         ("ext2_volcados", e::VOLCADOS.load(Relaxed)),
         ("ext2_ciclos_volcado", e::CICLOS_VOLCADO.load(Relaxed)),
+        ("lect_llamadas", e::LECT_LLAMADAS.load(Relaxed)),
+        ("lect_ciclos", e::LECT_CICLOS.load(Relaxed)),
+        ("lect_ciclos_metadatos", e::LECT_CICLOS_METADATOS.load(Relaxed)),
+        ("lect_ciclos_validar", e::LECT_CICLOS_VALIDAR.load(Relaxed)),
+        ("ext2_lecturas", e::LECTURAS.load(Relaxed)),
+        ("ext2_ciclos_lectura", e::CICLOS_LECTURA.load(Relaxed)),
+        ("ext2_ciclos_leer_resolver", e::CICLOS_LEER_RESOLVER.load(Relaxed)),
+        ("ext2_ciclos_leer_mapear", e::CICLOS_LEER_MAPEAR.load(Relaxed)),
+        ("ext2_ciclos_leer_tramo", e::CICLOS_LEER_TRAMO.load(Relaxed)),
+        ("ext2_ciclos_leer_bloques", e::CICLOS_LEER_BLOQUES.load(Relaxed)),
         ("ata_ordenes_escritura", a::ORDENES_ESCRITURA.load(Relaxed)),
         ("ata_sectores_escritos", a::SECTORES_ESCRITOS.load(Relaxed)),
         ("ata_ordenes_lectura", a::ORDENES_LECTURA.load(Relaxed)),

@@ -519,18 +519,22 @@ fn syscall_breakdown(n: u64) -> i32 {
 }
 
 /// [2.2.0] Claves de /proc/perfil_disco, en el orden en que se guardan.
-const CLAVES_DISCO: [&str; 23] = [
+const CLAVES_DISCO: [&str; 33] = [
     "tsc_hz", "ext2_escrituras", "ext2_ciclos_escritura", "ext2_ciclos_asignar", "ext2_ciclos_truncar",
     "ext2_vaciados_lote", "ext2_bloques_volcados", "ext2_tramos", "ext2_ciclos_vaciar_lote",
     "ext2_ciclos_tramos_disco", "ext2_superbloques", "ext2_ciclos_superbloques", "ext2_volcados",
     "ext2_ciclos_volcado", "ata_ordenes_escritura", "ata_sectores_escritos", "ata_ordenes_lectura",
     "ata_sectores_leidos", "ata_ciclos_orden", "ata_ciclos_espera", "ata_sondeos", "ata_vaciados_cache",
     "ata_ciclos_vaciado_cache",
+    // 23..: lectura (sys_read y ext2)
+    "lect_llamadas", "lect_ciclos", "lect_ciclos_metadatos", "lect_ciclos_validar",
+    "ext2_lecturas", "ext2_ciclos_lectura", "ext2_ciclos_leer_resolver", "ext2_ciclos_leer_mapear",
+    "ext2_ciclos_leer_tramo", "ext2_ciclos_leer_bloques",
 ];
 
-fn leer_perfil_disco() -> [u64; 23] {
+fn leer_perfil_disco() -> [u64; 33] {
     use portix_rt::syscall::{sys_open, sys_read, sys_close};
-    let mut v = [0u64; 23];
+    let mut v = [0u64; 33];
     let fd = sys_open(b"/proc/perfil_disco\0".as_ptr(), 0) as i32;
     if fd < 0 { return v; }
     let mut buf = [0u8; 2048];
@@ -581,6 +585,8 @@ fn file_write_breakdown(mib: usize, vueltas: u32) -> i32 {
         let p2 = leer_perfil_disco();
         let t3b = read_tsc();
         let _ = sys_close(fd);
+        let t3c = read_tsc();
+        let p3 = leer_perfil_disco();
         let t4 = read_tsc();
         let fd = sys_open(ruta.as_ptr(), 0) as i32;
         let mut leidos = 0usize;
@@ -593,13 +599,14 @@ fn file_write_breakdown(mib: usize, vueltas: u32) -> i32 {
             let _ = sys_close(fd);
         }
         let t5 = read_tsc();
+        let p4 = leer_perfil_disco();
         if leidos != total { fallo = true; }
         let escr_fsync = t2.wrapping_sub(t0) + t3.wrapping_sub(t2b);
         println!("[FICHERO] vuelta {}: {} MiB, abrir+truncar={} us escribir={} us fsync={} us cerrar={} us releer={} us; escribir+fsync={} MB/s releer={} MB/s",
-                 v, mib, us(t1 - t0), us(t2 - t1), us(t3 - t2b), us(t4 - t3b), us(t5 - t4),
+                 v, mib, us(t1 - t0), us(t2 - t1), us(t3 - t2b), us(t3c - t3b), us(t5 - t4),
                  (total as u64) * hz / escr_fsync.max(1) / 1_000_000,
                  (total as u64) * hz / t5.wrapping_sub(t4).max(1) / 1_000_000);
-        let d = |a: &[u64; 23], z: &[u64; 23], i: usize| z[i].wrapping_sub(a[i]);
+        let d = |a: &[u64; 33], z: &[u64; 33], i: usize| z[i].wrapping_sub(a[i]);
         for (nombre, a, z) in [("write", &p0, &p1), ("fsync", &p1, &p2)] {
             println!("[FICHERO]   {}: ext2_write={} us (llamadas {}) asignar={} us truncar={} us volcado={} us | lote: veces={} bloques={} tramos={} {} us (disco {} us) | superbloques={} {} us | ata: escr={} ({} sect) lect={} ({} sect) orden={} us espera={} us sondeos={} vaciados={} {} us",
                      nombre, us(d(a, z, 2)), d(a, z, 1), us(d(a, z, 3)), us(d(a, z, 4)), us(d(a, z, 13)),
@@ -608,6 +615,11 @@ fn file_write_breakdown(mib: usize, vueltas: u32) -> i32 {
                      d(a, z, 14), d(a, z, 15), d(a, z, 16), d(a, z, 17), us(d(a, z, 18)), us(d(a, z, 19)),
                      d(a, z, 20), d(a, z, 21), us(d(a, z, 22)));
         }
+        let (a, z) = (&p3, &p4);
+        println!("[FICHERO]   releer: sys_read={} us (llamadas {}) metadatos={} us validar={} us | ext2_leer={} us (llamadas {}) resolver={} us mapear={} us tramo={} us bloques={} us | ata: lect={} ({} sect)",
+                 us(d(a, z, 24)), d(a, z, 23), us(d(a, z, 25)), us(d(a, z, 26)),
+                 us(d(a, z, 28)), d(a, z, 27), us(d(a, z, 29)), us(d(a, z, 30)), us(d(a, z, 31)), us(d(a, z, 32)),
+                 d(a, z, 16), d(a, z, 17));
     }
     let _ = sys_unlink(ruta.as_ptr());
     if fallo { println!("[FICHERO] fin: FALLO en escritura, fsync o relectura"); return 1; }

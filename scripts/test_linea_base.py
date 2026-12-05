@@ -62,6 +62,14 @@ class Analisis(unittest.TestCase):
         self.assertEqual((f["ciclo_med"], f["ciclo_max"]), (110, 110))  # 1690 > 4 × mediana
         self.assertEqual((f["fsync_med"], f["vaciado_max"], f["hueco_med"]), (60, 60, 50))
         self.assertIsNone(lb.ritmo_fsync(antes, antes, hz))
+        # El reloj frente al TSC (con un núcleo que publica `tsc_ahora`).
+        d = {"banco": {"escribir_fichero_fsync": {"ops": 512, "mediana": 160.0}}, "tsc_hz": 1000,
+             "perfil_disco": {"reloj_ns": 2_100_000_000, "tsc_ahora": 2000, "irq0_perdidos": 15,
+                              "irq0_reinyectados": 15}, "titulo": "Portix"}
+        c = lb.disco_por_ciclo(d)
+        self.assertEqual((c["reloj_s"], c["tsc_s"]), (2.1, 2.0))
+        self.assertIn("reloj durante px-banco: 2.100 s frente a 2.000 s del TSC (+100 ms); ticks compensados 15, "
+                      "reinyectados descontados 15", lb.texto_disco([d]))
         r = {"titulo": "Portix", "ritmo_fsync": f}
         self.assertIn("4 fsync: ciclo 110.0 ms", lb.texto_disco([r]))
 

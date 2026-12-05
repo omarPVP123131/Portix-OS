@@ -205,7 +205,10 @@ def disco_por_ciclo(r):
                 "ext2_escribir_ms": ms(d.get("ext2_ciclos_escritura", 0)),
                 "ext2_truncar_ms": ms(d.get("ext2_ciclos_truncar", 0)),
                 "ext2_volcados": d.get("ext2_volcados", 0) / ciclos,
-                "ext2_volcado_ms": ms(d.get("ext2_ciclos_volcado", 0))}
+                "ext2_volcado_ms": ms(d.get("ext2_ciclos_volcado", 0)),
+                # El reloj frente al TSC durante px-banco (sin `tsc_ahora`, núcleo antiguo).
+                "reloj_s": d.get("reloj_ns", 0) / 1e9, "tsc_s": d.get("tsc_ahora", 0) / hz,
+                "ticks_perdidos": d.get("irq0_perdidos", 0), "ticks_reinyectados": d.get("irq0_reinyectados", 0)}
     if r.get("stat_bloque"):
         d = r["stat_bloque"]
         if "vaciados" not in d:
@@ -236,6 +239,10 @@ def texto_disco(resultados):
                           f"(máx {f['ciclo_max']:.1f}), fsync {f['fsync_med']:.1f} (máx {f['fsync_max']:.1f}), "
                           f"vaciado {f['vaciado_med']:.1f} (máx {f['vaciado_max']:.1f}), entre fsync "
                           f"{f['hueco_med']:.1f} (máx {f['hueco_max']:.1f}); primeros ciclos {f['primeros']}")
+        if c and c.get("tsc_s"):
+            partes.append(f"  {r.get('titulo', r.get('sistema'))}, reloj durante px-banco: {c['reloj_s']:.3f} s "
+                          f"frente a {c['tsc_s']:.3f} s del TSC ({(c['reloj_s'] - c['tsc_s']) * 1000:+.0f} ms); "
+                          f"ticks compensados {c['ticks_perdidos']}, reinyectados descontados {c['ticks_reinyectados']}")
     if not partes:
         return ""
     return "Disco durante px-banco, por ciclo de escribir 16 MiB + fsync:\n" + "\n".join(partes) + "\n"

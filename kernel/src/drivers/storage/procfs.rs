@@ -953,6 +953,13 @@ fn perfil_disco() -> String {
     for (k, v) in filas.iter() { s.push_str(&format!("{} {}\n", k, v)); }
     s.push_str(&format!("ata_ciclos_vaciado_cache {}\n", a::CICLOS_VACIADO_CACHE.load(Relaxed)));
     s.push_str(&format!("ext2_bloques_directos {}\n", e::LECT_BLOQUES_DIRECTOS.load(Relaxed)));
+    // [2.2.0] El reloj frente al TSC: entre dos lecturas, CLOCK_MONOTONIC
+    // debe avanzar lo mismo que el TSC (la línea base lo compara alrededor de
+    // px-banco), y los ticks compensados y los reinyectados que se descontaron.
+    let reloj = crate::time::pit::monotonic_ns();
+    s.push_str(&format!("reloj_ns {}\ntsc_ahora {}\n", reloj, crate::syscall::perfil_exec::tsc()));
+    s.push_str(&format!("irq0_perdidos {}\nirq0_reinyectados {}\n",
+        crate::time::pit::IRQ0_PERDIDOS.load(Relaxed), crate::time::pit::IRQ0_REINYECTADOS.load(Relaxed)));
     {
         // [2.2.0] Los últimos fsync, del más antiguo al más reciente (al final: portix-bench
         // lee sólo los primeros 2 KiB).

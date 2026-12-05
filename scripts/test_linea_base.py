@@ -61,6 +61,9 @@ class Analisis(unittest.TestCase):
                          (1, 40, 16, 10, 30))
         self.assertIsNone(lb.disco_por_ciclo({"banco": {}}))
         self.assertEqual(lb.analizar_stat_bloque("nada 1 2"), {})
+        # bash de Debian: fin del pegado entre corchetes delante de la salida
+        t2 = "cat /sys/block/sdb/stat\r\n\x1b[?2004l\r     110 0 880 6 60 5 163920 152 0 57 57 0 0 0 0 7 204\r\n"
+        self.assertEqual(lb.analizar_stat_bloque(t2)["vaciados_ms"], 204)
 
     def test_serie_por_op(self):
         # 37 bytes (la línea PROC: y su salto) entre syscall_getppid y fork_wait, en 3502 ops

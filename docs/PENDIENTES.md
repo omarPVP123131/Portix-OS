@@ -579,8 +579,22 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     ~43 `cpuid` por proceso a ~19 000 ciclos cada uno desde Ring 3 en el runner
     (virtualización anidada). Un invitado Linux paga lo mismo: ×1,0 frente a
     Alpine (502 frente a 499 µs, run 47507606923).
-  - [ ] Syscall vacía, ×3,9; `read` de /dev/zero, ×3,4; hilos, ×2,7;
-    escritura con `fsync`, ×2,6.
+  - [x] **Escribir 16 MiB + `fsync` (medido y mejorado).** La línea base da
+    ahora el disco por ciclo (anotación `linea base disco`). Lo que manda es
+    el vaciado de la caché del disco en el anfitrión, que va de 8 a 60 ms
+    según el runner y cuesta lo mismo a Portix que a Alpine; lo de Portix eran
+    las órdenes al disco (~400 µs cada una con KVM anidado): de 25 a 15 por
+    ciclo y una copia de 16 MiB menos. ×1,0 frente a Alpine (686 frente a
+    699 MB/s, run 47544525824, EPYC 7763) y ×0,97 frente a Debian (run
+    47541975367, Xeon 6975P-C).
+  - [ ] Syscall vacía (×3,1), `open`/`stat` (×3,7) y `read` de /dev/zero
+    (×2,2) en Intel (run 47540055477); en AMD, por debajo de Alpine. Hilos,
+    ×1,1–1,4 en los dos.
+  - [ ] Un runner (Xeon Platinum 8573C, run 47543153994) dio ×1,6 en escribir
+    + `fsync` con el mismo vaciado que Alpine (51 frente a 63 ms): sin el
+    reparto por ciclo de entonces no se sabe dónde se fueron ~35 ms por
+    ciclo. Mirar la anotación `linea base disco` cuando vuelva a tocar ese
+    runner.
 - [ ] `mount(2)` no mira el dispositivo: monta la raíz ext2 otra vez en el
   directorio pedido, así que no se puede montar un segundo disco (por eso la
   línea base le pasa `px-banco` a Portix por HTTP).

@@ -128,8 +128,11 @@ def analizar_perfil_disco(texto):
 
 
 def analizar_stat_bloque(texto):
-    """/sys/block/<dev>/stat de Linux: la última línea sólo de números (11 a 17)."""
-    lineas = re.findall(r"^[ \t]*((?:\d+[ \t]+){10,16}\d+)[ \t]*\r*$", texto, re.M)
+    """/sys/block/<dev>/stat de Linux: la última línea sólo de números (11 a 17).
+    Sin secuencias de escape ni retornos de carro: el bash de Debian escribe
+    `ESC[?2004l` y un `\r` (fin del pegado entre corchetes) delante de la salida."""
+    texto = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", texto).replace("\r", "\n")
+    lineas = re.findall(r"^[ \t]*((?:\d+[ \t]+){10,16}\d+)[ \t]*$", texto, re.M)
     if not lineas:
         return {}
     return dict(zip(CAMPOS_STAT_BLOQUE, (int(x) for x in lineas[-1].split())))

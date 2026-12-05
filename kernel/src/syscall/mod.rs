@@ -7858,7 +7858,7 @@ fn sys_fsync(fd: i32) -> i64 {
         // ordena al disco vaciar su caché de escritura (ATA FLUSH CACHE).
         process::FdType::FsFile(info) => {
             let path = match core::str::from_utf8(&info.path[..info.path_len]) { Ok(p) => p, Err(_) => return -5 };
-            match vfs::con_fs(path, |fs| fs.sincronizar()) {
+            match vfs::con_fs(path, |fs| fs.sincronizar_fichero()) {
                 Some(Ok(())) => 0,
                 Some(Err(e)) => -(e as i64),
                 None => sys_sync(), // devfs/procfs/FAT RO: nada propio que volcar; vaciar el disco

@@ -627,12 +627,15 @@ impl AtaDrive {
         let slave_bit = if self.is_slave { 0x10u8 } else { 0x00u8 };
         let mut s = 0usize;
         while s < count {
-            let n = (count - s).min(SECTORES_POR_ORDEN);
             let cur = lba + s as u64;
-            if self.dma_usable() && self.dma_orden(cur, n, buf.as_mut_ptr(), s, false, true).is_ok() {
-                s += n;
-                continue;
+            if self.dma_usable() {
+                let n = (count - s).min(dma_sectores_max()); // [2.2.0] órdenes grandes
+                if self.dma_orden(cur, n, buf.as_mut_ptr(), s, false, true).is_ok() {
+                    s += n;
+                    continue;
+                }
             }
+            let n = (count - s).min(SECTORES_POR_ORDEN);
             c.select_drive(0xE0 | slave_bit)?;
             c.outb(reg::FEATURES,    0);
             c.outb(reg::SECTOR_CNT,  0); // byte alto del contador (n <= 128)
@@ -657,12 +660,15 @@ impl AtaDrive {
         let slave_bit = if self.is_slave { 0x10u8 } else { 0x00u8 };
         let mut s = 0usize;
         while s < count {
-            let n = (count - s).min(SECTORES_POR_ORDEN);
             let cur = lba + s as u64;
-            if self.dma_usable() && self.dma_orden(cur, n, buf.as_ptr() as *mut u8, s, true, true).is_ok() {
-                s += n;
-                continue;
+            if self.dma_usable() {
+                let n = (count - s).min(dma_sectores_max()); // [2.2.0] órdenes grandes
+                if self.dma_orden(cur, n, buf.as_ptr() as *mut u8, s, true, true).is_ok() {
+                    s += n;
+                    continue;
+                }
             }
+            let n = (count - s).min(SECTORES_POR_ORDEN);
             c.select_drive(0xE0 | slave_bit)?;
             c.outb(reg::FEATURES,    0);
             c.outb(reg::SECTOR_CNT,  0); // byte alto del contador (n <= 128)
@@ -1054,6 +1060,17 @@ pub mod perfil {
 static mut DMA_PRD: crate::drivers::mmio::DmaBuffer = crate::drivers::mmio::DmaBuffer::empty();
 static mut DMA_BUF: crate::drivers::mmio::DmaBuffer = crate::drivers::mmio::DmaBuffer::empty();
 const DMA_BYTES: usize = SECTORES_POR_ORDEN * 512; // 64 KiB: una entrada PRD (cuenta 0 = 64 KiB)
+/// [2.2.0] Búfer DMA grande: 8 entradas PRD de 64 KiB, órdenes LBA48 de hasta
+/// 1024 sectores. Con KVM una orden cuesta ~25 salidas de la VM sea cual sea
+/// su tamaño: 16 MiB eran 256 órdenes y pasan a 32. Si no hay 512 KiB
+/// contiguos, se sigue con DMA_BYTES.
+const DMA_BYTES_GRANDE: usize = 8 * DMA_BYTES;
+
+/// Sectores que caben en una orden DMA (según el búfer que se consiguió).
+fn dma_sectores_max() -> usize {
+    let len = unsafe { (*core::ptr::addr_of!(DMA_BUF)).len };
+    (len / 512).clamp(1, DMA_BYTES_GRANDE / 512)
+}
 
 mod bm {
     pub const CMD: u16 = 0;      // bit 0 = arrancar, bit 3 = hacia memoria (lectura del disco)
@@ -1111,9 +1128,16 @@ fn dma_preparar() -> bool {
         // E/S + bus maestro.
         crate::drivers::bus::pci::pci_write16(d.bus, d.device, d.function, 0x04, (cmd as u16) | 0x0005);
     }
+    // [2.2.0] Primero el búfer grande (alineado a 64 KiB: ninguna entrada PRD
+    // cruza un límite de 64 KiB); si no es contiguo, el de siempre.
+    let grande = match crate::drivers::mmio::dma_alloc(DMA_BYTES_GRANDE, DMA_BYTES) {
+        Some(b) if dma_fisico_contiguo(&b).is_some() => Some(b),
+        Some(mut b) => { crate::drivers::mmio::dma_free(&mut b); None }
+        None => None,
+    };
     let (Some(prd), Some(buf)) = (
         crate::drivers::mmio::dma_alloc(4096, 4096),
-        crate::drivers::mmio::dma_alloc(DMA_BYTES, DMA_BYTES),
+        grande.or_else(|| crate::drivers::mmio::dma_alloc(DMA_BYTES, DMA_BYTES)),
     ) else { dma_desactivar("sin memoria para el búfer DMA"); return false; };
     if dma_fisico_contiguo(&prd).is_none() || dma_fisico_contiguo(&buf).is_none() {
         dma_desactivar("búfer DMA no contiguo o por encima de 4 GiB");
@@ -1128,7 +1152,9 @@ fn dma_preparar() -> bool {
     serial::write_hex(d.vendor_id as usize);
     serial::write_str(":");
     serial::write_hex(d.device_id as usize);
-    serial::write_str(")\n");
+    serial::write_str("), hasta ");
+    serial::write_usize(dma_sectores_max());
+    serial::write_str(" sectores por orden\n");
     true
 }
 
@@ -1174,10 +1200,17 @@ impl AtaDrive {
         if escribir {
             core::ptr::copy_nonoverlapping(buf.add(primero * 512), dbuf.vaddr as *mut u8, bytes);
         }
-        // Una entrada PRD: dirección física, bytes (0 = 64 KiB) y fin de tabla.
+        if bytes == 0 || bytes > dbuf.len { return Err(()); }
+        // Entradas PRD de hasta 64 KiB: dirección física, bytes (0 = 64 KiB) y,
+        // en la última, fin de tabla. El búfer está alineado a 64 KiB.
         let ent = prd.vaddr as *mut u32;
-        core::ptr::write_volatile(ent, dbuf.paddr as u32);
-        core::ptr::write_volatile(ent.add(1), (bytes as u32 & 0xFFFF) | 0x8000_0000);
+        let entradas = (bytes + DMA_BYTES - 1) / DMA_BYTES;
+        for i in 0..entradas {
+            let len = (bytes - i * DMA_BYTES).min(DMA_BYTES);
+            let fin = if i + 1 == entradas { 0x8000_0000u32 } else { 0 };
+            core::ptr::write_volatile(ent.add(2 * i), (dbuf.paddr + (i * DMA_BYTES) as u64) as u32);
+            core::ptr::write_volatile(ent.add(2 * i + 1), (len as u32 & 0xFFFF) | fin);
+        }
         core::sync::atomic::fence(Ordering::SeqCst);
         let hacia_memoria: u8 = if escribir { 0 } else { 0x08 };
         port_outb(bmb + bm::CMD, 0);
@@ -1190,7 +1223,7 @@ impl AtaDrive {
             if ext {
                 c.select_drive(0xE0 | slave_bit)?;
                 c.outb(reg::FEATURES,    0);
-                c.outb(reg::SECTOR_CNT,  0);
+                c.outb(reg::SECTOR_CNT,  (n >> 8) as u8); // [2.2.0] byte alto (n hasta 1024)
                 c.outb(reg::LBA_LO,     (lba >> 24) as u8);
                 c.outb(reg::LBA_MID,    (lba >> 32) as u8);
                 c.outb(reg::LBA_HI,     (lba >> 40) as u8);

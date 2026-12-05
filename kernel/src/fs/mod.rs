@@ -127,6 +127,10 @@ pub trait SistemaDeFicheros: Send {
     fn enlazar(&mut self, existente: &str, nuevo: &str) -> Resultado<()>;
     /// Vuelca a disco lo pendiente y ESPERA a que termine. ramfs: no-op.
     fn sincronizar(&mut self) -> Resultado<()>;
+    /// [2.2.0] `fsync`/`fdatasync`: lo necesario para que el fichero (datos y
+    /// metadatos) sobreviva, sin las copias de respaldo del volumen. Por
+    /// defecto, lo mismo que `sincronizar`.
+    fn sincronizar_fichero(&mut self) -> Resultado<()> { self.sincronizar() }
     /// [2.2.0] Volcado diferido: si el plazo de lo pendiente ya venció
     /// (`ahora`, en ticks), lo vuelca. Devuelve el plazo de lo que quede.
     fn volcar_vencido(&mut self, _ahora: u64) -> Option<u64> { None }

@@ -201,9 +201,16 @@ impl PathCache {
 /// de la VM; leer un ELF de 1,4 MB pasa de ~700 órdenes a ~25.
 const TRAMO_BYTES: usize = 64 * 1024;
 
+/// [2.2.0] Tramo máximo al VOLCAR bloques contiguos: lo que admite una orden
+/// DMA grande del IDE (ver `ata::DMA_BYTES_GRANDE`). La lectura adelantada
+/// sigue en TRAMO_BYTES para no barrer la caché.
+const TRAMO_ESCRITURA_BYTES: usize = 512 * 1024;
+
 /// [2.1.1] Tope de bloques sucios en memoria antes de volcarlos (también a
-/// mitad de una operación).
-const LOTE_MAX_BYTES: usize = 1024 * 1024;
+/// mitad de una operación). [2.2.0] 4 MiB (antes 1): cada vaciado reescribe
+/// también el mapa de bits y los indirectos que tocan los bloques nuevos, y
+/// con KVM lo que cuesta es cada orden al disco, no su tamaño.
+const LOTE_MAX_BYTES: usize = 4 * 1024 * 1024;
 
 /// [2.2.0] Volcado diferido, como Linux: los bloques sucios se quedan en
 /// memoria hasta 5 s desde el primer cambio (o hasta `fsync`/`sync`/`syncfs`,
@@ -401,6 +408,9 @@ pub struct Ext2 {
     con_filetype: bool,
     sparse: bool,
     sucio: bool,
+    /// [2.2.0] Las copias de respaldo del superbloque y la GDT van por detrás
+    /// del primario (un `fsync` sólo escribe el primario; ver `volcar_con`).
+    respaldos_pendientes: bool,
     /// [T-012] tick del PIT del último volcado de superbloque/GDT (debounce).
     ultimo_volcado: u64,
     /// [2.1.1] ruta -> número de inodo de las últimas lecturas: cada `read()`
@@ -529,6 +539,61 @@ impl Ext2 {
         r
     }
 
+    /// [2.2.0] Un `u32` del bloque `b` (un puntero de un bloque indirecto) sin
+    /// copiar el bloque entero: del lote, de la caché o, si falta, del disco.
+    fn leer_u32(&self, b: u32, off: usize) -> Resultado<u32> {
+        if b >= self.bloques_total || off + 4 > self.bs as usize { return Err(errno::EIO); }
+        if let Some(m) = self.lote.lock().as_ref() {
+            if let Some(d) = m.get(&b) { return Ok(rd32(d, off)); }
+        }
+        let mut x = [0u8; 4];
+        if self.cache.lock().buscar_trozo(b, self.bs as usize, off, &mut x) { return Ok(u32::from_le_bytes(x)); }
+        let mut buf = alloc::vec![0u8; self.bs as usize];
+        self.leer_bloque(b, &mut buf)?;
+        Ok(rd32(&buf, off))
+    }
+
+    /// [2.2.0] Modifica el bloque `b` en sitio. Si ya está sucio en el lote se
+    /// cambia allí mismo; si no, se lee una vez y entra en el lote. Antes, cada
+    /// bit de un mapa o puntero de un indirecto costaba leer el bloque entero a
+    /// un búfer nuevo y volver a copiarlo al lote (unos 20 KiB copiados y 3
+    /// reservas por cada bloque de datos asignado).
+    fn modificar_bloque<R>(&self, b: u32, f: impl FnOnce(&mut [u8]) -> R) -> Resultado<R> {
+        if b >= self.bloques_total || b < self.primer_dato { return Err(errno::EIO); }
+        let bs = self.bs as usize;
+        let hay_lote = {
+            let mut l = self.lote.lock();
+            match l.as_mut() {
+                Some(m) => {
+                    if let Some(d) = m.get_mut(&b) { return Ok(f(&mut d[..bs])); }
+                    true
+                }
+                None => false,
+            }
+        };
+        let mut d = alloc::vec![0u8; bs];
+        self.leer_bloque(b, &mut d)?;
+        let r = f(&mut d[..bs]);
+        if !hay_lote {
+            self.escribir_bloque(b, &d)?;
+            return Ok(r);
+        }
+        let lleno = {
+            let mut l = self.lote.lock();
+            match l.as_mut() {
+                Some(m) => {
+                    if m.insert(b, d).is_none() {
+                        BYTES_SUCIOS.fetch_add(bs as u64, core::sync::atomic::Ordering::Relaxed);
+                    }
+                    m.len() * bs >= LOTE_MAX_BYTES
+                }
+                None => false,
+            }
+        };
+        if lleno { self.vaciar_lote()?; }
+        Ok(r)
+    }
+
     /// [2.1.1] Si el bloque físico `b` (lógico `lb`) falta en caché, lee de una
     /// vez los bloques físicamente contiguos que le siguen en el fichero, hasta
     /// TRAMO_BYTES o el primero ya cacheado, y los deja en la caché. Hace a la
@@ -618,7 +683,7 @@ impl Ext2 {
     fn vaciar_pendientes(&self, pend: alloc::collections::BTreeMap<u32, Vec<u8>>) -> Resultado<()> {
         let bs = self.bs as usize;
         BYTES_SUCIOS.fetch_sub((pend.len() * bs) as u64, core::sync::atomic::Ordering::Relaxed);
-        let max = (TRAMO_BYTES / bs).max(1) as u32;
+        let max = (TRAMO_ESCRITURA_BYTES / bs).max(1) as u32;
         let mut it = pend.into_iter().peekable();
         let mut tramo: Vec<u8> = Vec::new();
         let mut error = false;
@@ -785,6 +850,7 @@ impl Ext2 {
             con_filetype: incompat & INCOMPAT_FILETYPE != 0,
             sparse: ro_compat & ROCOMPAT_SPARSE_SUPER != 0,
             sucio: false,
+            respaldos_pendientes: false,
             ultimo_volcado: 0,
             rutas: crate::arch::spinlock::Spinlock::new(PathCache::new()),
             lote: crate::arch::spinlock::Spinlock::new(Some(alloc::collections::BTreeMap::new())),
@@ -831,26 +897,38 @@ impl Ext2 {
 
     /// Vuelca lo pendiente: superbloque y GDT (primario y copias) si cambiaron
     /// los contadores, los bloques sucios y la caché de escritura del disco.
-    fn volcar_ahora(&mut self) -> Resultado<()> {
+    fn volcar_ahora(&mut self) -> Resultado<()> { self.volcar_con(true) }
+
+    /// [2.2.0] `respaldos = false` (fsync) escribe sólo el superbloque y la
+    /// GDT primarios: con bloques de 4 KiB en 2 GiB eran 6 superbloques (cada
+    /// uno una lectura y una escritura al disco) y 6 GDT, 10,6 ms de los 11 de
+    /// un `fsync` con KVM (run 47483081200). Linux tampoco actualiza las copias
+    /// en marcha, y e2fsck no compara con ellas los contadores de libres ni la
+    /// hora, que es lo único que cambia aquí. Las copias se ponen al día en el
+    /// siguiente `sync`, volcado diferido, desmontaje o apagado.
+    fn volcar_con(&mut self, respaldos: bool) -> Resultado<()> {
         let t0 = p_tsc();
-        let r = self.volcar_ahora_medido();
+        let r = self.volcar_ahora_medido(respaldos);
         p_sumar(&perfil::VOLCADOS, 1);
         p_sumar(&perfil::CICLOS_VOLCADO, p_tsc().wrapping_sub(t0));
         r
     }
 
-    fn volcar_ahora_medido(&mut self) -> Resultado<()> {
+    fn volcar_ahora_medido(&mut self, respaldos: bool) -> Resultado<()> {
         self.ultimo_volcado = crate::time::pit::ticks();
-        if !self.sucio {
+        let con_respaldos = respaldos && (self.sucio || self.respaldos_pendientes);
+        if !self.sucio && !con_respaldos {
             self.vaciar_lote()?;
             self.vaciar_cache_disco()?;
             self.sucio_desde = 0;
             return Ok(());
         }
-        wr32(&mut self.sb, 48, ahora());
+        if self.sucio { wr32(&mut self.sb, 48, ahora()); }
         let gdt_bloques = (self.gdt.len() as u32) / self.bs;
         for g in 0..self.grupos {
             if !self.tiene_super(g) { continue; }
+            if g == 0 && !self.sucio { continue; }      // el primario ya está al día
+            if g != 0 && !con_respaldos { continue; }   // copia: en el próximo volcado completo
             let ini = self.primer_dato + g * self.bpg;
             if g == 0 {
                 self.escribir_bytes(1024, &self.sb)?;
@@ -866,6 +944,7 @@ impl Ext2 {
         }
         self.vaciar_lote()?; // [2.1.1] antes del FLUSH CACHE del disco
         self.vaciar_cache_disco()?;
+        self.respaldos_pendientes = !con_respaldos && (self.sucio || self.respaldos_pendientes);
         self.sucio = false;
         self.sucio_desde = 0;
         Ok(())
@@ -981,28 +1060,29 @@ impl Ext2 {
             let g = (g_pref + k) % self.grupos;
             if self.gd(g, 12) == 0 { continue; }
             let mapa_b = self.gd(g, 0);
-            let mut mapa = alloc::vec![0u8; self.bs as usize];
-            self.leer_bloque(mapa_b, &mut mapa)?;
             let n = self.bloques_en_grupo(g) as usize;
             // [2.1.1] Se busca desde la pista del grupo (el siguiente al último
             // asignado; liberar la baja) y se saltan bytes llenos: antes cada
             // asignación recorría el mapa desde el bit 0 (hasta 32768 bits).
             let pista = (self.pista.get(g as usize).copied().unwrap_or(0) as usize).min(n);
-            let mut hallado: Option<usize> = None;
-            for (desde, hasta) in [(pista, n), (0, pista)] {
-                let mut i = desde;
-                while i < hasta {
-                    if i % 8 == 0 && i + 8 <= hasta && mapa[i / 8] == 0xFF { i += 8; continue; }
-                    if mapa[i / 8] & (1 << (i % 8)) == 0 { hallado = Some(i); break; }
-                    i += 1;
+            // [2.2.0] Búsqueda y marca en sitio, sobre el mapa del lote.
+            let hallado = self.modificar_bloque(mapa_b, |mapa| {
+                let mut hallado: Option<usize> = None;
+                for (desde, hasta) in [(pista, n), (0, pista)] {
+                    let mut i = desde;
+                    while i < hasta {
+                        if i % 8 == 0 && i + 8 <= hasta && mapa[i / 8] == 0xFF { i += 8; continue; }
+                        if mapa[i / 8] & (1 << (i % 8)) == 0 { hallado = Some(i); break; }
+                        i += 1;
+                    }
+                    if hallado.is_some() { break; }
                 }
-                if hallado.is_some() { break; }
-            }
+                if let Some(i) = hallado { mapa[i / 8] |= 1 << (i % 8); }
+                hallado
+            })?;
             if let Some(i) = hallado {
                 {
                     if let Some(p) = self.pista.get_mut(g as usize) { *p = (i + 1) as u32; }
-                    mapa[i / 8] |= 1 << (i % 8);
-                    self.escribir_bloque(mapa_b, &mapa)?;
                     let lb = self.gd(g, 12) as u16 - 1;
                     self.gd_set16(g, 12, lb);
                     let sl = self.sb_libres_bloques().saturating_sub(1);
@@ -1025,11 +1105,14 @@ impl Ext2 {
         let g = (b - self.primer_dato) / self.bpg;
         let i = ((b - self.primer_dato) % self.bpg) as usize;
         let mapa_b = self.gd(g, 0);
-        let mut mapa = alloc::vec![0u8; self.bs as usize];
-        self.leer_bloque(mapa_b, &mut mapa)?;
-        if mapa[i / 8] & (1 << (i % 8)) == 0 { return Err(errno::EIO); }
-        mapa[i / 8] &= !(1 << (i % 8));
-        self.escribir_bloque(mapa_b, &mapa)?;
+        // [2.2.0] En sitio (ver `modificar_bloque`). Liberar un bit ya libre es
+        // una incoherencia real: EIO, y el mapa queda como estaba.
+        let estaba = self.modificar_bloque(mapa_b, |mapa| {
+            let estaba = mapa[i / 8] & (1 << (i % 8)) != 0;
+            mapa[i / 8] &= !(1 << (i % 8));
+            estaba
+        })?;
+        if !estaba { return Err(errno::EIO); }
         if let Some(p) = self.pista.get_mut(g as usize) { if (i as u32) < *p { *p = i as u32; } }
         let lb = self.gd(g, 12) as u16 + 1;
         self.gd_set16(g, 12, lb);
@@ -1093,11 +1176,9 @@ impl Ext2 {
         let (nivel, idx) = self.geometria(n)?;
         if nivel == 0 { return Ok(ino.bloque[idx[0] as usize]); }
         let mut b = ino.bloque[11 + nivel];
-        let mut buf = alloc::vec![0u8; self.bs as usize];
         for paso in 0..nivel {
             if b == 0 { return Ok(0); }
-            self.leer_bloque(b, &mut buf)?;
-            b = rd32(&buf, (idx[paso] * 4) as usize);
+            b = self.leer_u32(b, (idx[paso] * 4) as usize)?; // [2.2.0] sin copiar el indirecto
         }
         Ok(b)
     }
@@ -1118,16 +1199,14 @@ impl Ext2 {
             ino.bloque[11 + nivel] = self.asignar_bloque(g, true)?; ino.bloques512 += spb;
         }
         let mut cur = ino.bloque[11 + nivel];
-        let mut buf = alloc::vec![0u8; self.bs as usize];
         for paso in 0..nivel {
-            self.leer_bloque(cur, &mut buf)?;
             let o = (idx[paso] * 4) as usize;
-            let mut hijo = rd32(&buf, o);
+            let mut hijo = self.leer_u32(cur, o)?;
             if hijo == 0 {
                 let es_dato = paso + 1 == nivel;
                 hijo = self.asignar_bloque(g, !es_dato)?; ino.bloques512 += spb;
-                wr32(&mut buf, o, hijo);
-                self.escribir_bloque(cur, &buf)?;
+                // [2.2.0] El puntero se escribe en sitio (ver `modificar_bloque`).
+                self.modificar_bloque(cur, |buf| wr32(buf, o, hijo))?;
             }
             cur = hijo;
         }
@@ -1516,12 +1595,13 @@ impl Ext2 {
                 p_sumar(&perfil::CICLOS_ASIGNAR, p_tsc().wrapping_sub(ta));
                 let b = b?;
                 if n == self.bs as usize {
-                    bloque.copy_from_slice(&datos[hecho..hecho + n]);
+                    // [2.2.0] Bloque entero: directo de los datos, sin pasar por `bloque`.
+                    self.escribir_bloque(b, &datos[hecho..hecho + n])?;
                 } else {
                     self.leer_bloque(b, &mut bloque)?;
                     bloque[o..o + n].copy_from_slice(&datos[hecho..hecho + n]);
+                    self.escribir_bloque(b, &bloque)?;
                 }
-                self.escribir_bloque(b, &bloque)?;
                 hecho += n;
             }
             Ok(())
@@ -1840,6 +1920,10 @@ impl SistemaDeFicheros for Ext2 {
 
     fn sincronizar(&mut self) -> Resultado<()> {
         self.volcar_ahora()
+    }
+
+    fn sincronizar_fichero(&mut self) -> Resultado<()> {
+        self.volcar_con(false)
     }
 
     fn volcar_vencido(&mut self, ahora: u64) -> Option<u64> {

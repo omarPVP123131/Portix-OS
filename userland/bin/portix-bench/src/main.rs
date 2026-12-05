@@ -475,8 +475,7 @@ fn linux_syscall0(nr: u64) -> u64 {
 
 /// [2.2.0] Desglose del coste de una syscall vacía, en ciclos TSC por llamada.
 /// Las sondas son números privados del núcleo (isr.asm y syscall/mod.rs):
-///   sysret   0x5F0A  syscall + sysret, sin swapgs ni pila (hardware)
-///   marco    0x5F0B  + swapgs, pila del núcleo, 21 registros y 16 XMM, iretq
+///   marco    0x5F0B  syscall, swapgs, pila del núcleo, 20 registros y 16 XMM, iretq
 ///   rust     0x5F0C  + llamada a linux_syscall_dispatch (vuelve al entrar)
 ///   envoltura 0x5F0D + prólogo y epílogo (cerrojos, señales, planificador)
 ///   getppid  110     + el cuerpo de getppid (ABI Linux)
@@ -500,7 +499,6 @@ fn syscall_breakdown(n: u64) -> i32 {
         println!("[SYSCALL] sonda {}: {} ciclos, gs_invalido={}", nombre, c, gs_invalid_count());
         c
     };
-    let sysret = medir_y_contar("sysret", 0x5F0A);
     let marco = medir_y_contar("marco", 0x5F0B);
     let rust = medir_y_contar("rust", 0x5F0C);
     let envoltura = medir_y_contar("envoltura", 0x5F0D);
@@ -508,14 +506,14 @@ fn syscall_breakdown(n: u64) -> i32 {
     let t0 = read_tsc();
     for _ in 0..n / 5 { core::hint::black_box(sys_getpid()); }
     let nativa = read_tsc().saturating_sub(t0) / (n / 5);
-    if linux_syscall0(0x5F0A) != 0 || linux_syscall0(0x5F0D) != 0 {
+    if linux_syscall0(0x5F0B) != 0 || linux_syscall0(0x5F0D) != 0 {
         println!("[SYSCALL] FALLO: el nucleo no tiene las sondas de coste");
         return 1;
     }
-    println!("[SYSCALL] ciclos/llamada (mejor de 5): sysret={} marco={} rust={} envoltura={} getppid={} nativa={}",
-             sysret, marco, rust, envoltura, getppid, nativa);
-    println!("[SYSCALL] reparto: hardware={} marco+iretq={} llamada_rust={} prologo+epilogo={} cuerpo={}",
-             sysret, marco.saturating_sub(sysret), rust.saturating_sub(marco),
+    println!("[SYSCALL] ciclos/llamada (mejor de 5): marco={} rust={} envoltura={} getppid={} nativa={}",
+             marco, rust, envoltura, getppid, nativa);
+    println!("[SYSCALL] reparto: entrada+marco+iretq={} llamada_rust={} prologo+epilogo={} cuerpo={}",
+             marco, rust.saturating_sub(marco),
              envoltura.saturating_sub(rust), getppid.saturating_sub(envoltura));
     0
 }

@@ -615,11 +615,12 @@ int80_handler:
 ; igual que con int 0x80.
 ; =============================================================================
 syscall_entry:
-    ; [2.2.0] Sondas de coste (portix-bench syscall): números privados que
-    ; Linux no usa. 0x5F0A vuelve con sysret sin tocar nada (coste del
-    ; hardware); 0x5F0B arma y deshace el marco completo sin despachar.
-    cmp     rax, 0x5F0A
-    je      .sonda_sysret
+    ; [2.2.0] Sonda de coste (portix-bench syscall): 0x5F0B, número privado
+    ; que Linux no usa, arma y deshace el marco completo sin despachar. La
+    ; sonda 0x5F0A (volver con sysret sin tocar nada) se quitó: con KVM en AMD
+    ; (run 47472383305) dejaba la CPU ejecutando el núcleo con el GS del
+    ; usuario y el proceso moría con #GP. Antes de pasar la salida a sysret
+    ; hay que entender eso.
     swapgs                          ; [E3a] SYSCALL siempre llega desde Ring 3
     mov     [gs:16], rsp            ; RSP de usuario -> PerCpu.rsp_usuario
     mov     rsp, [gs:8]             ; PerCpu.pila_nucleo: pila del proceso en ESTA CPU
@@ -658,9 +659,6 @@ syscall_entry:
 .sonda_marco:
     mov     qword [rsp + 256], 0
     jmp     .cont_sc
-.sonda_sysret:                      ; RCX/R11 intactos: RIP y RFLAGS de usuario
-    xor     eax, eax
-    o64 sysret
 
 ; =============================================================================
 ; enter_ring3_asm -- transicion al primer proceso de usuario

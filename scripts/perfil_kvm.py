@@ -54,6 +54,14 @@ CARGAS = [
     ("bench", "bench", None, 300),
     # [2.2.0] 2000 idas y vueltas de 1 byte entre dos procesos: salidas por vuelta.
     ("tuberia", f"run portix-bench tuberia {2000}", "[TUBERIA", 300),
+    # [2.2.0] La misma, con cada proceso fijado a una CPU: cada espera era un
+    # `hlt` despertado por IPI (lo que acababa haciendo px-banco en la línea base).
+    # Sin y con el sondeo antes de dormir (/proc/sys/portix/pipe_poll_us), en la
+    # misma VM: la CI alterna Intel y AMD y sólo así la comparación es justa.
+    ("tuberia_cruzada_sin_sondeo",
+     "run sh -c 'echo 0 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench tuberia 2000 cruzada'", "[TUBERIA", 300),
+    ("tuberia_cruzada",
+     "run sh -c 'echo 100 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench tuberia 2000 cruzada'", "[TUBERIA", 300),
     ("test_posix", "run test_posix", "ALL POSIX TESTS COMPLETED", 900),
 ]
 KVM_STATS = ["exits", "io_exits", "mmio_exits", "halt_exits", "halt_wakeup",
@@ -360,13 +368,13 @@ def main() -> int:
                 dif = {s: k1.get(s, 0) - k0.get(s, 0) for s in KVM_STATS if s in k1}
                 lineas.append("KVM: " + ", ".join(f"{s}={v}" for s, v in dif.items() if v))
             # [2.2.0] Por motivo y por MSR; en la tubería, también por ida y vuelta.
-            vueltas = 2000 if nombre == "tuberia" else 0
+            vueltas = 2000 if nombre.startswith("tuberia") else 0
             for ev, titulo in (("kvm_exit", "motivos"), ("kvm_msr", "MSR"), ("kvm_pio", "puertos (KVM)")):
                 c = (hist or {}).get(ev)
                 if c:
                     lineas.append(f"{titulo}: " + ", ".join(
                         f"{k}={v}" + (f" ({v / vueltas:.2f}/vuelta)" if vueltas else "") for k, v in c.most_common(10)))
-            if nombre == "tuberia":
+            if nombre.startswith("tuberia"):
                 m = re.search(r"\[TUBERIA[^\n]*", vm.texto(ini))
                 if m:
                     lineas.append(m.group(0).strip()[:300])

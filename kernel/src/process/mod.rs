@@ -423,11 +423,61 @@ pub fn pipe_write_bytes(pipe_id: u32, datos: &[u8]) -> usize {
     p.head = (p.head + n) % PIPE_BUF_SIZE;
     p.count += n;
     p.total_in += n as u64;
+    if n > 0 { PIPE_WRITE_SEQ.fetch_add(1, core::sync::atomic::Ordering::Release); }
     n
 }
 
 /// [2.2.0] Veces que un escritor despertó a un lector dormido en una tubería.
 pub static PIPE_DESPERTARES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// [2.2.0] Sube con cada escritura en cualquier tubería y con cada cierre del
+/// último escritor. El lector que sondea antes de dormir sólo mira este
+/// contador (sin el cerrojo de la tabla, que necesita el escritor).
+pub static PIPE_WRITE_SEQ: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// [2.2.0] Esperas de lectura resueltas sondeando (sin `hlt` ni IPI) y esperas
+/// en las que el sondeo se agotó y el lector durmió.
+pub static PIPE_POLL_HITS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub static PIPE_POLL_MISSES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// [2.2.0] Tope del sondeo antes de dormir, en µs (como `guest_halt_poll_ns`
+/// de Linux, 200 µs, que Alpine y Debian usan bajo KVM). 0 = sin sondeo.
+/// Ajustable en /proc/sys/portix/pipe_poll_us (el perfil mide con y sin).
+pub static PIPE_POLL_WINDOW_US: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(100);
+
+/// [2.2.0] Sondeo antes de dormir en una tubería vacía. Con los dos extremos
+/// en CPUs distintas cada ida y vuelta eran dos esperas en `hlt` despertadas
+/// por IPI: con KVM en AMD sin AVIC (y anidado, como en la CI) eso son varias
+/// salidas de la VM por lado, y la línea base medía 67,7 µs frente a 17,2 de
+/// Alpine. Mientras se sondea el lector no está inscrito, así que el
+/// escritor no manda IPI: el dato se ve aquí y no hay ni `hlt` ni interrupción.
+/// Se suelta el cerrojo grande y se admiten interrupciones, igual que en
+/// `wait_hlt_preemptible`. `true` si algo cambió (hay que volver a mirar).
+pub fn pipe_poll_before_sleep(still_idle: &dyn Fn() -> bool) -> bool {
+    use core::sync::atomic::Ordering;
+    let hz = crate::time::pit::tsc_hz_cacheado();
+    let window_us = PIPE_POLL_WINDOW_US.load(Ordering::Relaxed);
+    // Sin calibrar, apagado, o con una sola CPU (nadie puede escribir mientras tanto).
+    if hz == 0 || window_us == 0 || crate::arch::smp::smp_online_count() < 2 { return false; }
+    let seen = PIPE_WRITE_SEQ.load(Ordering::Acquire);
+    if !still_idle() { return true; }
+    let end = crate::time::pit::read_tsc_now().saturating_add(hz / 1_000_000 * window_us);
+    let mut changed = false;
+    unsafe {
+        let held = crate::arch::bkl::soltar_todo();
+        crate::arch::percpu::actual().preempt_ok.store(true, Ordering::SeqCst);
+        core::arch::asm!("sti", options(nomem, nostack));
+        loop {
+            if PIPE_WRITE_SEQ.load(Ordering::Acquire) != seen { changed = true; break; }
+            if crate::time::pit::read_tsc_now() >= end { break; }
+            core::hint::spin_loop();
+        }
+        core::arch::asm!("cli", options(nomem, nostack));
+        crate::arch::percpu::actual().preempt_ok.store(false, Ordering::SeqCst);
+        crate::arch::bkl::retomar(held);
+    }
+    if changed { PIPE_POLL_HITS.fetch_add(1, Ordering::Relaxed); } else { PIPE_POLL_MISSES.fetch_add(1, Ordering::Relaxed); }
+    changed
+}
 
 /// [2.2.0] Inscribe al lector `pid` como dormido en la tubería, pero sólo si
 /// de verdad tiene que esperar (vacía y con escritores): la comprobación y la
@@ -469,6 +519,8 @@ pub fn pipe_retirar_lector(pipe_id: u32, pid: u64, cpu: Option<usize>) {
 /// [2.2.0] Despierta a los lectores dormidos en la tubería: hay datos nuevos o
 /// se cerró el último escritor (EOF). Se llama sin el cerrojo de la tubería.
 pub fn pipe_despertar_lectores(pipe_id: u32) {
+    // También el EOF (último escritor cerrado) tiene que cortar un sondeo.
+    PIPE_WRITE_SEQ.fetch_add(1, core::sync::atomic::Ordering::Release);
     let (pids, cpus) = {
         let mut table = PIPE_TABLE.lock();
         match table.pipes.get_mut(pipe_id as usize) {
@@ -522,6 +574,7 @@ pub fn pipe_write_byte(pipe_id: u32, b: u8) -> bool {
     p.head = (p.head + 1) % PIPE_BUF_SIZE;
     p.count += 1;
     p.total_in += 1;
+    PIPE_WRITE_SEQ.fetch_add(1, core::sync::atomic::Ordering::Release);
     true
 }
 
@@ -782,6 +835,12 @@ pub fn get_pipes_report() -> alloc::string::String {
     out.push_str(&format!("Bytes en Tránsito     : {} bytes\n", total_bytes));
     out.push_str("Soporte de Llamadas   : sys_pipe (22), sys_pipe2 (293), sys_dup (32), sys_dup2 (33), sys_dup3 (292)\n");
     out.push_str("Encadenamiento Shell  : /bin/sh con pipes multi-etapa (cmd1 | cmd2 | cmd3) y redirección 2>&1 [OK]\n");
+    {
+        use core::sync::atomic::Ordering::Relaxed;
+        out.push_str(&format!("Despertares de lector : {}\n", PIPE_DESPERTARES.load(Relaxed)));
+        out.push_str(&format!("Esperas sin dormir    : {} resueltas sondeando, {} durmieron\n",
+                              PIPE_POLL_HITS.load(Relaxed), PIPE_POLL_MISSES.load(Relaxed)));
+    }
     // [Auditoria 12-11-2026] Antes afirmaba "verificado" aunque no hubiera ni una
     // tubería abierta. Ahora el PASS exige uso real.
     if in_use_count > 0 {

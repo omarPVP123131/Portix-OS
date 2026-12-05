@@ -120,6 +120,9 @@ pub enum ProcFileType {
     Diskstats,
     /// [2.2.0] /proc/sys/vm/dirty_expire_centisecs: plazo del volcado diferido.
     DirtyExpire,
+    /// [2.2.0] /proc/sys/portix/pipe_poll_us: tope del sondeo de una tubería
+    /// vacía antes de dormir (0 = sin sondeo).
+    PipePollUs,
     /// [T-023] 0 = /proc/sys; 1 = /proc/sys/portix; 2 = /proc/net; 3 = /proc/sys/vm.
     SysDirectory(u8),
     /// [2.2.0] /proc/net/tcp y /proc/net/dev con el formato de Linux.

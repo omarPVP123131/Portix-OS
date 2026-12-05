@@ -2023,9 +2023,17 @@ fn esperar_datos_tuberia(tuberia: u32, current_rsp: u64, reiniciable: bool) -> E
         }
         process::pipe_retirar_lector(tuberia, yo, None);
     }
+    // [2.2.0] Antes de dormir se sondea un rato (una vez por espera): con el
+    // otro extremo en otra CPU, el dato suele llegar en unos µs y se ahorran
+    // el `hlt` y la IPI (ver `pipe_poll_before_sleep`).
+    let mut polled = false;
     loop {
         if !quieta() { return EsperaTuberia::Seguir; }
         if crate::process::signals::senal_interrumpe() { return EsperaTuberia::Intr; }
+        if !polled {
+            polled = true;
+            if process::pipe_poll_before_sleep(&quieta) { continue; }
+        }
         let cpu = crate::arch::percpu::indice_actual();
         if !process::pipe_inscribir_lector(tuberia, yo, Some(cpu)) { continue; }
         crate::process::scheduler::wait_hlt_preemptible();
@@ -3175,6 +3183,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
             | process::ProcFileType::SerialTrace
             | process::ProcFileType::ProcessTraces
             | process::ProcFileType::DirtyExpire
+            | process::ProcFileType::PipePollUs
             | process::ProcFileType::CpuProfiler
             | process::ProcFileType::DebugChannel
     );
@@ -3182,7 +3191,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
         return -30; // -EROFS
     }
     // [2.2.0] process_traces es 0644 como un sysctl de Linux: sólo root lo escribe.
-    if matches!(ft, process::ProcFileType::ProcessTraces | process::ProcFileType::DirtyExpire)
+    if matches!(ft, process::ProcFileType::ProcessTraces | process::ProcFileType::DirtyExpire | process::ProcFileType::PipePollUs)
         && (flags & (0x0001 | 0x0002)) != 0
         && process::current_euid() != 0
     {

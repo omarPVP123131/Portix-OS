@@ -493,8 +493,13 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
   - [ ] Escribir 16 MiB + `fsync`: 70 MB/s frente a 240 (×3,4). El IDE
     emulado se atiende sondeando; virtio-blk sería lo propio con KVM.
   - [ ] La tubería en AMD sigue en ×3,9 (67,7 µs frente a 17,2) cuando en
-    Intel ya está en ×1,1: mirar qué hace distinto el camino de despertar
-    con SVM (el perfil por vuelta de `tuberia` en un runner AMD).
+    Intel ya está en ×1,1. **Causa:** `px-banco` acaba con un proceso en cada
+    CPU (tras 368 de 4608 vueltas en la línea base local) y cada espera es un
+    `hlt` despertado por IPI; el perfil no lo veía porque `portix-bench` se
+    quedaba en una CPU. **Hecho:** sondeo de hasta 100 µs antes de dormir
+    (`/proc/sys/portix/pipe_poll_us`) y carga `tuberia_cruzada` en el perfil,
+    sin y con sondeo. Con TCG la vuelta cruzada baja de 130 214 a 82 150
+    ciclos. Falta la cifra con KVM en AMD.
   - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
     con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
     Lo propio sería guardar el inodo en el descriptor.

@@ -818,6 +818,14 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
             }
             _ => -22,
         },
+        // [2.2.0] Tope del sondeo de una tubería vacía antes de dormir (µs, 0 = no).
+        ("pipe_poll_us", c) => match c.parse::<u64>() {
+            Ok(v) if v <= 10_000 => {
+                crate::process::PIPE_POLL_WINDOW_US.store(v, Ordering::Relaxed);
+                data.len() as i64
+            }
+            _ => -22,
+        },
         ("syscalls", c) if c.starts_with("pid ") => {
             match c[4..].trim().parse::<u64>() {
                 Ok(pid) => { TRACE_FILTRO_PID.store(pid, Ordering::Relaxed); data.len() as i64 }

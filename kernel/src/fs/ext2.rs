@@ -358,6 +358,11 @@ impl Drop for CacheBloques {
 /// montados (`Dirty:` de /proc/meminfo).
 pub static BYTES_SUCIOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
+/// [2.2.0] Sube con cada bloque escrito o modificado en cualquier ext2
+/// (`escribir_bloque`, `modificar_bloque`: los dos únicos caminos que cambian
+/// el contenido; el volcado sólo copia al disco lo que ya cambió).
+pub static GENERACION: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
+
 /// [2.2.0] Volcados hechos por plazo vencido (no por `fsync`/`sync`).
 pub static VOLCADOS_DIFERIDOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
@@ -558,6 +563,7 @@ impl Ext2 {
     /// un búfer nuevo y volver a copiarlo al lote (unos 20 KiB copiados y 3
     /// reservas por cada bloque de datos asignado).
     fn modificar_bloque<R>(&self, b: u32, f: impl FnOnce(&mut [u8]) -> R) -> Resultado<R> {
+        GENERACION.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
         if b >= self.bloques_total || b < self.primer_dato { return Err(errno::EIO); }
         let bs = self.bs as usize;
         let hay_lote = {
@@ -730,6 +736,7 @@ impl Ext2 {
 
     fn escribir_bloque(&self, b: u32, buf: &[u8]) -> Resultado<()> {
         if b >= self.bloques_total || b < self.primer_dato { return Err(errno::EIO); }
+        GENERACION.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
         let bs = self.bs as usize;
         let lleno = {
             let mut l = self.lote.lock();
@@ -1810,6 +1817,7 @@ impl Ext2 {
 
 impl SistemaDeFicheros for Ext2 {
     fn tipo(&self) -> &'static str { "ext2" }
+    fn generacion(&self) -> Option<u64> { Some(GENERACION.load(core::sync::atomic::Ordering::SeqCst)) }
     fn montado_en(&self) -> &str { &self.prefijo }
     fn fijar_montaje(&mut self, prefijo: &str) { self.prefijo = String::from(limpiar(prefijo)); self.olvidar_rutas(); }
 

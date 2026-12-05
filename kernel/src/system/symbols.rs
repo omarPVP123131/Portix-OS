@@ -494,10 +494,21 @@ fn trazar_registro(pid: u64, map_id: u32, kept: usize, total: usize, base: u64) 
     serial::write_str("\n");
 }
 
+/// [2.2.0] Huella de las tablas de símbolos de una imagen ELF (0 = sin tablas).
+pub fn huella_imagen(data: &[u8]) -> u64 {
+    localizar_tablas(data).map_or(0, |(o, n, st)| huella_tablas(data, o, n, st))
+}
+
 pub fn register_for_pid(pid: u64, data: &[u8], base: u64) -> u32 {
+    register_for_pid_con_huella(pid, data, base, None)
+}
+
+/// Como `register_for_pid`, con la huella ya calculada si se tiene (imagen de
+/// la caché de `execve`): ni siquiera se recorren las tablas para reconocerla.
+pub fn register_for_pid_con_huella(pid: u64, data: &[u8], base: u64, huella: Option<u64>) -> u32 {
     // [2.2.0] La misma imagen que un mapa ya registrado (misma huella de sus
     // tablas y misma base): sólo el vínculo, sin extraer ni desenmascarar.
-    let huella = localizar_tablas(data).map_or(0, |(o, n, st)| huella_tablas(data, o, n, st));
+    let huella = huella.unwrap_or_else(|| huella_imagen(data));
     if huella != 0 {
         if let Some(mut guard) = SYMBOLS.try_lock() {
             if let Some(m) = guard.maps.iter().find(|m| m.in_use && m.huella == huella && m.base == base) {

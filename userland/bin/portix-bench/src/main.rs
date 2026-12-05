@@ -175,7 +175,7 @@ fn pipe_round_trips(n: u64, cross: bool) -> i32 {
 }
 
 /// [2.2.0] Claves de /proc/perfil_exec, en el orden en que se guardan.
-const CLAVES_EXEC: [&str; 40] = [
+const CLAVES_EXEC: [&str; 42] = [
     "tsc_hz", "exec_llamadas", "exec_ciclos", "exec_bytes_abiertos",
     "exec_ciclos_ruta", "exec_ciclos_abrir", "exec_ciclos_elf", "exec_ciclos_espacio",
     "exec_ciclos_segmentos", "exec_ciclos_interprete", "exec_ciclos_argumentos", "exec_ciclos_pila",
@@ -188,6 +188,8 @@ const CLAVES_EXEC: [&str; 40] = [
     "tramo_recoger_n", "tramo_recoger_ciclos", "fallos_pagina", "fallos_pagina_ciclos",
     // 35..: reparto de la "vida" (syscalls del programa, espera del BKL, salida)
     "vida_sys_n", "vida_sys_ciclos", "vida_bkl_ciclos", "vida_salida_n", "vida_salida_ciclos",
+    // 40..: caché de imágenes ELF de execve
+    "imagenes_aciertos", "imagenes_fallos",
 ];
 
 /// [2.2.0] Lee /proc/perfil_exec entero (las líneas `vida_sc` lo alargan).
@@ -311,7 +313,7 @@ fn estres_forkexec(ciclos: u64, argv_prog: *const *const u8, nargs: usize) -> i3
     println!("[FORKEXEC] media por ciclo: {} us; execve={} ns (n={}, {} KiB abiertos) fork={} ns (n={}) liberar_al_salir={} ns (n={})",
              us(media), ns(d(2) / execs), d(1), d(3) / execs / 1024,
              ns(d(17) / d(16).max(1)), d(16), ns(d(19) / d(18).max(1)), d(18));
-    println!("[FORKEXEC] execve por fases (ns):{}", fases);
+    println!("[FORKEXEC] execve por fases (ns):{}; imagen en cache: aciertos={} fallos={}", fases, d(40), d(41));
     let mut seg = alloc::string::String::new();
     for i in 21..27 {
         seg.push_str(&alloc::format!(" {}={}", &CLAVES_EXEC[i][4..], ns(d(i) / execs)));
@@ -641,6 +643,20 @@ fn syscall_breakdown(n: u64) -> i32 {
         println!("[SYSCALL] FALLO: el nucleo no tiene las sondas de coste");
         return 1;
     }
+    // [2.2.0] Una instrucción CPUID desde Ring 3 (hoja 0): con KVM es una salida
+    // de la VM. glibc hace ~43 por proceso al arrancar (la vida de px-banco).
+    let cpuid = {
+        let mut mejor = u64::MAX;
+        for _ in 0..5 {
+            let t0 = read_tsc();
+            for _ in 0..200 {
+                unsafe { core::hint::black_box(core::arch::x86_64::__cpuid(0)); }
+            }
+            mejor = mejor.min(read_tsc().saturating_sub(t0) / 200);
+        }
+        mejor
+    };
+    println!("[SYSCALL] cpuid desde Ring 3: {} ciclos (mejor de 5 x 200)", cpuid);
     println!("[SYSCALL] ciclos/llamada (mejor de 5): marco={} rust={} envoltura={} getppid={} nativa={}",
              marco, rust, envoltura, getppid, nativa);
     println!("[SYSCALL] reparto: entrada+marco+iretq={} llamada_rust={} prologo+epilogo={} cuerpo={}",

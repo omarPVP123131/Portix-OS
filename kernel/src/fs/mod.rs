@@ -136,6 +136,11 @@ pub trait SistemaDeFicheros: Send {
     fn volcar_vencido(&mut self, _ahora: u64) -> Option<u64> { None }
     /// [2.2.0] Hay cambios en memoria que aún no están en el disco.
     fn pendiente_de_volcar(&self) -> bool { false }
+    /// [2.2.0] Contador que cambia con CUALQUIER modificación del volumen (un
+    /// bloque escrito o modificado), para cachés que dependen del contenido de
+    /// un fichero (la de imágenes ELF de `execve`). `None`: el sistema no lo
+    /// lleva y no se cachea nada suyo.
+    fn generacion(&self) -> Option<u64> { None }
     /// Verificador de invariantes interno.
     fn verificar(&mut self) -> Resultado<InformeVerificacion>;
     /// Bloques libres/totales y tamaño de bloque, para `statvfs`.

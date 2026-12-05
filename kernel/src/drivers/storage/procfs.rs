@@ -884,6 +884,8 @@ fn perfil_exec() -> String {
     }
     s.push_str(&format!("fallos_pagina {}\nfallos_pagina_ciclos {}\n", p::FALLOS_PAGINA.load(Relaxed), p::CICLOS_FALLOS_PAGINA.load(Relaxed)));
     s.push_str(&format!("simbolos_reutilizados {}\n", crate::system::symbols::REUTILIZADOS_TOTAL.load(Relaxed)));
+    s.push_str(&format!("imagenes_aciertos {}\nimagenes_fallos {}\n",
+        crate::elf::imagenes::ACIERTOS.load(Relaxed), crate::elf::imagenes::FALLOS.load(Relaxed)));
     s.push_str(&format!("fork_llamadas {}\n", p::FORKS.load(Relaxed)));
     s.push_str(&format!("fork_ciclos {}\n", p::CICLOS_FORK.load(Relaxed)));
     s.push_str(&format!("salida_liberaciones {}\n", p::SALIDAS.load(Relaxed)));

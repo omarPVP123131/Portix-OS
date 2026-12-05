@@ -5066,7 +5066,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // atribuir muestras a la imagen anterior).
     let pid_actual = proc.pid;
     marcas.marcar(8);
-    if let Some(d) = fuente.imagen() { crate::system::symbols::register_for_pid(pid_actual, d, info.load_bias); }
+    if let Some(d) = fuente.imagen() { crate::system::symbols::register_for_pid_con_huella(pid_actual, d, info.load_bias, fuente.huella()); }
     marcas.marcar(9);
 
     // Conservar todos los recursos antiguos hasta conmutar y confirmar

@@ -96,6 +96,64 @@ pub enum FuenteElf<'a> {
     Memoria(&'a [u8]),
     Propia(alloc::vec::Vec<u8>),
     Fichero { ruta: alloc::string::String, tam: usize, cab: alloc::vec::Vec<u8>, cache: alloc::vec::Vec<u8>, base: usize, cache_len: usize },
+    /// [2.2.0] Imagen de la caché de `execve` (`imagenes`), compartida, con la
+    /// huella de sus tablas de símbolos ya calculada.
+    Compartida(alloc::sync::Arc<alloc::vec::Vec<u8>>, u64),
+}
+
+/// [2.2.0] Caché de imágenes ELF para `execve`: las dos últimas abiertas de un
+/// sistema que lleva `generacion` (ext2), de hasta IMAGEN_CACHE_MAX bytes. Vale
+/// mientras coincidan ruta, inodo, tamaño, mtime y la generación del volumen,
+/// que sube con cualquier bloque escrito: un fichero cambiado (o cualquier otro
+/// cambio en el disco) se vuelve a leer. Ahorra leer el ejecutable entero
+/// (`abrir`) y calcular la huella de sus símbolos en cada `execve`.
+pub mod imagenes {
+    use super::FuenteElf;
+    use alloc::{string::String, sync::Arc, vec::Vec};
+    use core::sync::atomic::{AtomicU64, Ordering};
+    pub const IMAGEN_CACHE_MAX: usize = 2 * 1024 * 1024;
+    const ENTRADAS: usize = 2;
+    struct Entrada { ruta: String, ino: u64, tam: usize, mtime: u64, gen: u64, datos: Arc<Vec<u8>>, huella: u64 }
+    static CACHE: crate::arch::spinlock::Spinlock<Vec<Entrada>> = crate::arch::spinlock::Spinlock::new(Vec::new());
+    pub static ACIERTOS: AtomicU64 = AtomicU64::new(0);
+    pub static FALLOS: AtomicU64 = AtomicU64::new(0);
+
+    /// La imagen de `path` (de `tam` bytes) de la caché, o leída y guardada.
+    /// `None` si el sistema no lleva generación o la lectura falla (quien
+    /// llama la lee como siempre).
+    pub fn abrir(path: &str, tam: usize) -> Option<FuenteElf<'static>> {
+        if tam > IMAGEN_CACHE_MAX { return None; }
+        let (gen, m) = crate::drivers::storage::vfs::con_fs(path, |fs| (fs.generacion(), fs.metadatos(path)))?;
+        let gen = gen?;
+        let m = m.ok()?;
+        if m.es_dir() || m.tam as usize != tam { return None; }
+        {
+            let mut c = CACHE.lock();
+            if let Some(i) = c.iter().position(|e| e.ruta == path && e.ino == m.ino && e.tam == tam && e.mtime == m.mtime && e.gen == gen) {
+                let e = c.remove(i);
+                let f = FuenteElf::Compartida(e.datos.clone(), e.huella);
+                c.insert(0, e);
+                ACIERTOS.fetch_add(1, Ordering::Relaxed);
+                return Some(f);
+            }
+        }
+        let mut v: Vec<u8> = Vec::with_capacity(tam);
+        unsafe { v.set_len(tam); }
+        if !super::leer_exacto(path, 0, &mut v) { return None; }
+        let huella = crate::system::symbols::huella_imagen(&v);
+        let datos = Arc::new(v);
+        FALLOS.fetch_add(1, Ordering::Relaxed);
+        // Leer no cambia el volumen; si algo lo cambió entretanto (no debería:
+        // execve va bajo el cerrojo grande), la entrada no se guarda.
+        let gen2 = crate::drivers::storage::vfs::con_fs(path, |fs| fs.generacion()).flatten();
+        if gen2 == Some(gen) {
+            let mut c = CACHE.lock();
+            c.retain(|e| e.ruta != path);
+            c.insert(0, Entrada { ruta: String::from(path), ino: m.ino, tam, mtime: m.mtime, gen, datos: datos.clone(), huella });
+            c.truncate(ENTRADAS);
+        }
+        Some(FuenteElf::Compartida(datos, huella))
+    }
 }
 
 impl<'a> FuenteElf<'a> {
@@ -120,6 +178,7 @@ impl<'a> FuenteElf<'a> {
         if !crate::drivers::storage::vfs::es_ruta_fs(path) { crate::syscall::sin_raiz(path); return None; }
         let tam = crate::drivers::storage::vfs::tam_fs(path).unwrap_or(0);
         if tam == 0 { return None; }
+        if let Some(f) = imagenes::abrir(path, tam) { return Some(f); }
         if tam <= ELF_EN_MEMORIA_MAX {
             // [2.2.0] Sin poner el búfer a cero antes de leer (`vec![0; tam]`
             // escribía ~900 KiB de un estático de glibc en cada `execve`, ~40 %
@@ -136,15 +195,19 @@ impl<'a> FuenteElf<'a> {
         Some(FuenteElf::Fichero { ruta: alloc::string::String::from(path), tam, cab, cache: alloc::vec::Vec::new(), base: usize::MAX, cache_len: 0 })
     }
     pub fn len(&self) -> usize {
-        match self { FuenteElf::Memoria(d) => d.len(), FuenteElf::Propia(v) => v.len(), FuenteElf::Fichero { tam, .. } => *tam }
+        match self { FuenteElf::Memoria(d) => d.len(), FuenteElf::Propia(v) => v.len(), FuenteElf::Compartida(v, _) => v.len(), FuenteElf::Fichero { tam, .. } => *tam }
     }
     /// Bytes con cabecera ELF y tabla de programa (todo el fichero si está en memoria).
     pub fn cabecera(&self) -> &[u8] {
-        match self { FuenteElf::Memoria(d) => d, FuenteElf::Propia(v) => v, FuenteElf::Fichero { cab, .. } => cab }
+        match self { FuenteElf::Memoria(d) => d, FuenteElf::Propia(v) => v, FuenteElf::Compartida(v, _) => v, FuenteElf::Fichero { cab, .. } => cab }
     }
     /// Imagen completa si está en memoria (para la tabla de símbolos); `None` si se lee por trozos.
     pub fn imagen(&self) -> Option<&[u8]> {
-        match self { FuenteElf::Memoria(d) => Some(d), FuenteElf::Propia(v) => Some(v), FuenteElf::Fichero { .. } => None }
+        match self { FuenteElf::Memoria(d) => Some(d), FuenteElf::Propia(v) => Some(v), FuenteElf::Compartida(v, _) => Some(v), FuenteElf::Fichero { .. } => None }
+    }
+    /// Huella de las tablas de símbolos, si ya se calculó (imagen de la caché).
+    pub fn huella(&self) -> Option<u64> {
+        match self { FuenteElf::Compartida(_, h) => Some(*h), _ => None }
     }
     /// Copia `n` bytes desde el desplazamiento `off` del ELF a `dst`.
     /// El rango nunca cruza una frontera de página del fichero (p_offset ≡ p_vaddr mod 4096).
@@ -152,6 +215,7 @@ impl<'a> FuenteElf<'a> {
         match self {
             FuenteElf::Memoria(d) => { unsafe { core::ptr::copy_nonoverlapping(d.as_ptr().add(off), dst, n); } Ok(()) }
             FuenteElf::Propia(v) => { unsafe { core::ptr::copy_nonoverlapping(v.as_ptr().add(off), dst, n); } Ok(()) }
+            FuenteElf::Compartida(v, _) => { unsafe { core::ptr::copy_nonoverlapping(v.as_ptr().add(off), dst, n); } Ok(()) }
             FuenteElf::Fichero { ruta, tam, cache, base, cache_len, .. } => {
                 let b = off & !(TROZO_ELF - 1);
                 if *base != b || off + n > b + *cache_len {
@@ -470,7 +534,7 @@ fn crear_proceso_desde_fuente(fuente: &mut FuenteElf, name: &str, cmdline: &str)
     let pid = process::process_create_into_args_auxv(cr3, initial_rip, name, cmdline, Some(info.auxv))?;
     // [CICLO v6.x] Tabla de símbolos de la imagen recién cargada: habilita el
     // perfilado simbólico y la simbolización del depurador de Ring 3.
-    if let Some(data) = fuente.imagen() { crate::system::symbols::register_for_pid(pid, data, info.load_bias); }
+    if let Some(data) = fuente.imagen() { crate::system::symbols::register_for_pid_con_huella(pid, data, info.load_bias, fuente.huella()); }
     process::set_process_image_end(pid, info.total_size as usize);
     { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
         serial::write_str("[ELF] loaded ");

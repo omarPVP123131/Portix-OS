@@ -29,6 +29,16 @@ pub static TICKS: AtomicU64 = AtomicU64::new(0);
 pub static TSC_ULTIMO_TICK: AtomicU64 = AtomicU64::new(0);
 pub static IRQ0_PERDIDOS: AtomicU64 = AtomicU64::new(0);
 pub static IRQ0_PEOR_HUECO_US: AtomicU64 = AtomicU64::new(0);
+/// [2.2.0] Ticks ya contados al compensar un hueco y que aún pueden llegar
+/// tarde: con KVM el PIT del núcleo del anfitrión REINYECTA los ticks que el
+/// invitado no aceptó (`lost_tick_policy=delay`, lo predeterminado), uno detrás
+/// de otro en cuanto se abren las interrupciones. Sin esto cada uno sumaba otra
+/// vez: tras un vaciado del disco de 60 ms con IF=0 el reloj adelantaba ~50 ms
+/// (en la línea base, 3 ciclos de escribir + `fsync` de 70 ms medían 340 ms en
+/// vez de ~230). Sólo la escribe el BSP, en `pit_tick`.
+static DEUDA_TICKS: AtomicU64 = AtomicU64::new(0);
+/// Ticks que llegaron reinyectados y no se sumaron (diagnóstico, /proc/smp).
+pub static IRQ0_REINYECTADOS: AtomicU64 = AtomicU64::new(0);
 /// pid<<32 | syscall del BSP en el peor hueco (quién tenía IF=0).
 pub static IRQ0_SITIO: AtomicU64 = AtomicU64::new(0);
 /// Puesto a 1 por `pit_tick` al detectar el peor hueco; `schedule_tick` (misma
@@ -224,11 +234,28 @@ pub extern "C" fn pit_tick() {
     if antes != 0 && hz > 0 {
         let por_tick = (hz / PIT_HZ as u64).max(1);
         let hueco = ahora.wrapping_sub(antes);
+        let deuda = DEUDA_TICKS.load(Ordering::Relaxed);
+        if hueco * 2 < por_tick && deuda > 0 {
+            // [2.2.0] Menos de medio tick tras el anterior y con ticks ya
+            // compensados: es uno de ellos, reinyectado. No suma, y la base de
+            // la interpolación se queda en el tick que compensó (si se moviera
+            // aquí, el reloj se pararía hasta recuperar lo que ya llevaba).
+            DEUDA_TICKS.store(deuda - 1, Ordering::Relaxed);
+            IRQ0_REINYECTADOS.fetch_add(1, Ordering::Relaxed);
+            TSC_ULTIMO_TICK.store(antes, Ordering::Relaxed);
+            RELOJ_SEQ.fetch_add(1, Ordering::AcqRel);
+            crate::process::carga::irq(0);
+            return;
+        }
+        // Un tick a su hora: los reinyectados llegan seguidos tras el que
+        // compensó, así que lo que quede de deuda ya no va a llegar.
+        if deuda > 0 { DEUDA_TICKS.store(0, Ordering::Relaxed); }
         // ≥ 1,5 ticks desde el anterior: se perdieron interrupciones.
         if hueco * 2 >= por_tick * 3 {
             let perdidos = (hueco / por_tick).saturating_sub(1).min(1_000_000);
             if perdidos > 0 {
                 IRQ0_PERDIDOS.fetch_add(perdidos, Ordering::Relaxed);
+                DEUDA_TICKS.store(perdidos, Ordering::Relaxed);
                 sumar += perdidos;
                 let us = hueco / (hz / 1_000_000).max(1);
                 if us > IRQ0_PEOR_HUECO_US.load(Ordering::Relaxed) {

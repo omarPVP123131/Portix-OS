@@ -287,6 +287,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 // (culpa del núcleo) o fuera (el anfitrión no dio CPU al vCPU)?
                 let dentro = crate::time::pit::IRQ0_HUECO_DENTRO.load(O::Relaxed);
                 let _ = write!(s, "irq0_hueco_tick: {}\n", crate::time::pit::IRQ0_HUECO_TICK.load(O::Relaxed));
+                let _ = write!(s, "irq0_reinyectados: {}\n", crate::time::pit::IRQ0_REINYECTADOS.load(O::Relaxed));
                 let _ = write!(s, "irq0_hueco_dentro: {} irq0_hueco_ventana_us: {}\n",
                     if dentro == u64::MAX { "sin_medir" } else if dentro == 1 { "1" } else { "0" },
                     crate::time::pit::IRQ0_HUECO_VENTANA_US.load(O::Relaxed));

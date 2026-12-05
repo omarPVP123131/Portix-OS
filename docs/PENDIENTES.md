@@ -591,15 +591,14 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     (×2,2) en Intel (run 47540055477); en AMD, por debajo de Alpine. Hilos,
     ×1,1–1,4 en los dos.
   - [ ] Los runners de vaciado lento (≈50–60 ms: Xeon Platinum 8573C, run
-    47543153994; EPYC 9V74, run 47547029363) dan ×1,6–1,7 en escribir +
-    `fsync` con el mismo vaciado que Alpine: en el segundo, 113 ms por ciclo
-    de los que el ext2 explica 71 (write 8,5 + 1,20 volcados = 62,7). Desde
-    a366545 la anotación `linea base disco` trae también el ritmo de los
-    `fsync` (ciclo, `fsync`, vaciado y hueco entre ellos, mediana y máximo):
-    mirarla cuando vuelva a tocar uno de esos runners. En los rápidos (EPYC
-    7763, runs 47549505891 y 47550993177) el ciclo mediano es de 14–15 ms
-    (8 ms entre `fsync`, estable; `fsync` de 6–7 ms) y la media de ~24 ms la
-    ponen los vaciados del anfitrión que se van a 40–55 ms, como en Alpine.
+    47543153994; EPYC 9V74, runs 47547029363 y 47555215628) daban ×1,6–1,7
+    en escribir + `fsync`. Con el ritmo de los `fsync` (run 47555215628) se
+    vio que no era el disco: un `fsync` cada 70 ms, como Alpine (67), pero el
+    reloj de Portix adelantaba ~50 ms en cada vaciado (ticks compensados y,
+    además, reinyectados por el PIT de KVM). Corregido en `pit_tick`; falta
+    la cifra con KVM en uno de esos runners. En los rápidos (EPYC 7763, runs
+    47549505891 y 47550993177) el ciclo mediano es de 14–15 ms y los vaciados
+    de 40–55 ms que salen a veces también adelantaban el reloj.
 - [ ] `mount(2)` no mira el dispositivo: monta la raíz ext2 otra vez en el
   directorio pedido, así que no se puede montar un segundo disco (por eso la
   línea base le pasa `px-banco` a Portix por HTTP).

@@ -2500,16 +2500,21 @@ fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: process::FsFileI
         // POSIX O_APPEND: Seek to end of file before writing
         info.pos = tam(path);
     }
-    let mut ubuf = alloc::vec![0u8; count.min(TROZO)];
+    // [2.2.0] Directo desde el búfer del usuario, como en `sys_read_ramfile`:
+    // antes cada trozo se copiaba a un búfer del núcleo reservado y puesto a
+    // cero. `is_user_range_safe` deja las páginas presentes (materializa las
+    // perezosas) y la syscall corre bajo el cerrojo grande, que la escritura
+    // no suelta (el IDE va por sondeo): nadie puede desmapearlas entretanto.
     let mut n = 0usize;
     while n < count {
         let k = (count - n).min(TROZO);
-        if paging::copy_from_user(&mut ubuf[..k], buf + n, k).is_err() {
+        if !paging::is_user_range_safe(buf + n, k) {
             if n > 0 { break; }
             return Err(0);
         }
+        let origen = unsafe { core::slice::from_raw_parts((buf + n) as *const u8, k) };
         let pos = info.pos + n as u64;
-        match crate::drivers::storage::vfs::con_fs(path, |fs| fs.escribir(path, pos, &ubuf[..k])) {
+        match crate::drivers::storage::vfs::con_fs(path, |fs| fs.escribir(path, pos, origen)) {
             Some(Ok(w)) => { n += w; if w < k { break; } }
             Some(Err(e)) => { if n > 0 { break; } return Err(e); }
             None => { if n > 0 { break; } return Err(0); }

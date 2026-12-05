@@ -1064,11 +1064,12 @@ static BM_PRD_PUESTA: [core::sync::atomic::AtomicU32; 2] =
     [core::sync::atomic::AtomicU32::new(0), core::sync::atomic::AtomicU32::new(0)];
 static BM_BITS_DMA: [core::sync::atomic::AtomicU16; 2] =
     [core::sync::atomic::AtomicU16::new(0x100), core::sync::atomic::AtomicU16::new(0x100)];
-/// [2.2.0] Espera antes del primer sondeo, por sector (128 ns = 4 GB/s). Con
+/// [2.2.0] Espera antes del primer sondeo, por sector (64 ns = 8 GB/s). Con
 /// 256 (2 GB/s) casi todas las órdenes habían terminado al primer sondeo (1,45
-/// sondeos por orden con KVM, run 47486919520), así que parte de la espera
-/// sobraba: 10 de los 36 ms de escribir 16 MiB.
-const ESPERA_NS_POR_SECTOR: u64 = 128;
+/// sondeos por orden con KVM, run 47486919520), y con 128 también (1,6 por
+/// orden, run 47491281809: 4,2 de los 5,0 ms de espera de 16 MiB eran esta
+/// pausa fija). Si la orden no ha terminado, los sondeos siguen de 1 a 32 µs.
+const ESPERA_NS_POR_SECTOR: u64 = 64;
 static mut DMA_PRD: crate::drivers::mmio::DmaBuffer = crate::drivers::mmio::DmaBuffer::empty();
 static mut DMA_BUF: crate::drivers::mmio::DmaBuffer = crate::drivers::mmio::DmaBuffer::empty();
 const DMA_BYTES: usize = SECTORES_POR_ORDEN * 512; // 64 KiB: una entrada PRD (cuenta 0 = 64 KiB)

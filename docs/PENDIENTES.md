@@ -560,8 +560,11 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     a 68 ns en Linux). Un vDSO con la página del reloj lo dejaría en usuario.
   - [ ] Los temporizadores siguen venciendo en el borde del tick (hasta 10 ms
     tarde): sin temporizador de alta resolución (LAPIC en modo *one-shot*).
-  - [ ] Releer un fichero en caché, ×12; `open`+`close`, `stat` y
-    crear/borrar, de ×6 a ×7,5. Perfilar VFS y ext2 antes de tocar.
+  - [x] **Releer un fichero en caché (arreglado, ×1,0 con KVM).** Inodo en
+    caché por descriptor, copias por lotes desde la caché de bloques y
+    geometría por desplazamientos: de ×1,7 a ×1,0–1,2 frente a Alpine (runs
+    47503062604, 47504799271, 47507606923). `open`+`close`, `stat` y
+    crear/borrar ya están por debajo de Alpine con KVM (×0,6–0,8).
   - [x] **`fork`+`execve` (arreglado, ×0,95 con KVM).** Medido por fases
     (`/proc/perfil_exec`): `execve` bajó con los símbolos reutilizados por
     huella y los marcos de imagen sin limpiar (367 → 226 µs), pero el grueso era
@@ -569,9 +572,13 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     sin caché porque el trampolín no limpiaba CR0.CD/NW tras INIT-SIPI. Con la
     caché activa, 598 µs frente a 627 µs de Alpine (run 47501080765, EPYC 7763,
     3121/3121/0); `/proc/smp` da el CR0 de cada CPU y T-025 lo comprueba.
-  - [ ] De los 641 µs del ciclo de px-banco: `execve` 226 (`abrir` 92,
-    `simbolos` 49, `segmentos` 63) y la vida 337, casi toda arranque de glibc
-    en usuario (41 salidas CPUID por ciclo).
+  - [x] **Ciclo de px-banco por dentro (medido).** `execve` 113 µs con la
+    caché de imágenes (`simbolos` 45 → 4 µs; `abrir` es ya la primera lectura
+    repartida entre los 200 ciclos) y la vida 360 µs: el muestreo del RIP con
+    KVM da el 95 % del tiempo de usuario en el sondeo de la CPU de glibc,
+    ~43 `cpuid` por proceso a ~19 000 ciclos cada uno desde Ring 3 en el runner
+    (virtualización anidada). Un invitado Linux paga lo mismo: ×1,0 frente a
+    Alpine (502 frente a 499 µs, run 47507606923).
   - [ ] Syscall vacía, ×3,9; `read` de /dev/zero, ×3,4; hilos, ×2,7;
     escritura con `fsync`, ×2,6.
 - [ ] `mount(2)` no mira el dispositivo: monta la raíz ext2 otra vez en el

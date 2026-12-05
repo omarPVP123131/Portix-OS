@@ -538,6 +538,14 @@ impl AtaDrive {
 
     pub fn flush(&mut self) -> AtaResult<()> {
         let _io = crate::drivers::storage::traits::IO_BLOQUE.lock();
+        let t0 = perfil::tsc();
+        let r = self.flush_sin_cerrojo();
+        perfil::sumar(&perfil::VACIADOS_CACHE, 1);
+        perfil::sumar(&perfil::CICLOS_VACIADO_CACHE, perfil::tsc().wrapping_sub(t0));
+        r
+    }
+
+    fn flush_sin_cerrojo(&mut self) -> AtaResult<()> {
         unsafe {
             let c = self.chan;
             let head = if self.is_slave { 0xB0u8 } else { 0xA0u8 };
@@ -1024,6 +1032,25 @@ const DMA_NO: u8 = 2;
 static DMA_ESTADO: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(DMA_SIN_PROBAR);
 static DMA_BM_BASE: core::sync::atomic::AtomicU16 = core::sync::atomic::AtomicU16::new(0);
 static DMA_ORDENES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// [2.2.0] Contadores acumulados del IDE para /proc/perfil_disco (de dónde
+/// sale el tiempo de un `fsync`): órdenes, sectores y ciclos TSC.
+pub mod perfil {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    pub static ORDENES_ESCRITURA: AtomicU64 = AtomicU64::new(0);
+    pub static ORDENES_LECTURA: AtomicU64 = AtomicU64::new(0);
+    pub static SECTORES_ESCRITOS: AtomicU64 = AtomicU64::new(0);
+    pub static SECTORES_LEIDOS: AtomicU64 = AtomicU64::new(0);
+    /// Ciclos dentro de `dma_orden` (copia al búfer, programar, esperar).
+    pub static CICLOS_ORDEN: AtomicU64 = AtomicU64::new(0);
+    /// De ellos, esperando a que el disco termine (sondeos incluidos).
+    pub static CICLOS_ESPERA: AtomicU64 = AtomicU64::new(0);
+    pub static SONDEOS: AtomicU64 = AtomicU64::new(0);
+    pub static VACIADOS_CACHE: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_VACIADO_CACHE: AtomicU64 = AtomicU64::new(0);
+    #[inline] pub fn tsc() -> u64 { unsafe { core::arch::x86_64::_rdtsc() } }
+    #[inline] pub fn sumar(c: &AtomicU64, v: u64) { c.fetch_add(v, Ordering::Relaxed); }
+}
 static mut DMA_PRD: crate::drivers::mmio::DmaBuffer = crate::drivers::mmio::DmaBuffer::empty();
 static mut DMA_BUF: crate::drivers::mmio::DmaBuffer = crate::drivers::mmio::DmaBuffer::empty();
 const DMA_BYTES: usize = SECTORES_POR_ORDEN * 512; // 64 KiB: una entrada PRD (cuenta 0 = 64 KiB)
@@ -1139,6 +1166,7 @@ impl AtaDrive {
     unsafe fn dma_orden(&mut self, lba: u64, n: usize, buf: *mut u8, primero: usize,
                         escribir: bool, ext: bool) -> Result<(), ()> {
         use core::sync::atomic::Ordering;
+        let t_orden = perfil::tsc();
         let c = self.chan;
         let bmb = DMA_BM_BASE.load(Ordering::SeqCst) + if c.base == 0x170 { 8 } else { 0 };
         let bytes = n * 512;
@@ -1199,6 +1227,7 @@ impl AtaDrive {
         // del primer sondeo se espera (por TSC, sin salidas) lo que tardaría la
         // orden a ~2 GB/s, muy por encima de un IDE real; después, sondeos
         // espaciados de 1 a 32 µs. PlazoAta sigue marcando el límite.
+        let t_espera = perfil::tsc();
         let _ = espera_ns((n as u64) * 256);
         let mut pausa_ns = 1000u64;
         while plazo.sigue() {
@@ -1215,6 +1244,8 @@ impl AtaDrive {
             }
         }
         drop(plazo);
+        perfil::sumar(&perfil::CICLOS_ESPERA, perfil::tsc().wrapping_sub(t_espera));
+        perfil::sumar(&perfil::SONDEOS, sondeos as u64);
         port_outb(bmb + bm::CMD, 0);
         let st = c.inb(reg::STATUS);
         port_outb(bmb + bm::STATUS, port_inb(bmb + bm::STATUS) | 0x06);
@@ -1243,6 +1274,14 @@ impl AtaDrive {
             core::ptr::copy_nonoverlapping(dbuf.vaddr as *const u8, buf.add(primero * 512), bytes);
         }
         DMA_ORDENES.fetch_add(1, Ordering::Relaxed);
+        if escribir {
+            perfil::sumar(&perfil::ORDENES_ESCRITURA, 1);
+            perfil::sumar(&perfil::SECTORES_ESCRITOS, n as u64);
+        } else {
+            perfil::sumar(&perfil::ORDENES_LECTURA, 1);
+            perfil::sumar(&perfil::SECTORES_LEIDOS, n as u64);
+        }
+        perfil::sumar(&perfil::CICLOS_ORDEN, perfil::tsc().wrapping_sub(t_orden));
         Ok(())
     }
 }

@@ -72,6 +72,9 @@ CARGAS = [
     # cuerpo): de dónde salen los ~950 ciclos de getppid en Intel. Va la última:
     # en AMD (run 47468269066) no terminó y dejó una CPU con el GS cambiado.
     ("syscall", "run portix-bench syscall 200000", "[SYSCALL] reparto", 120),
+    # [2.2.0] 16 MiB en bloques de 64 KiB + fsync (lo que mide px-banco), con el
+    # reparto del tiempo entre el ext2 y el IDE (/proc/perfil_disco).
+    ("fichero", "run portix-bench fichero 16 2", "[FICHERO] fin", 300),
 ]
 # Cargas cortas que van juntas en un solo aviso de la CI (la última lo emite).
 CARGAS_BASICAS = ("reposo", "help", "ls_bin", "elf_echo", "bench")
@@ -393,9 +396,9 @@ def main() -> int:
                 if c:
                     lineas.append(f"{titulo}: " + ", ".join(
                         f"{k}={v}" + (f" ({v / vueltas:.2f}/vuelta)" if vueltas else "") for k, v in c.most_common(10)))
-            if nombre.startswith("tuberia") or nombre == "syscall":
-                for m in re.finditer(r"\[(?:TUBERIA|SYSCALL)[^\n]*", vm.texto(ini)):
-                    lineas.append(m.group(0).strip()[:300])
+            if nombre.startswith("tuberia") or nombre in ("syscall", "fichero"):
+                for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO)[^\n]*", vm.texto(ini)):
+                    lineas.append(m.group(0).strip()[:420 if nombre == "fichero" else 300])
             # [2.2.0] Lo que diga el núcleo de un GS cambiado, y el final de la
             # consola si la carga no terminó: sin eso no se sabe dónde se quedó.
             lineas += ["gs: " + m.group(0).strip()[:300]

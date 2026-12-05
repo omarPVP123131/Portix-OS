@@ -354,6 +354,26 @@ pub static BYTES_SUCIOS: core::sync::atomic::AtomicU64 = core::sync::atomic::Ato
 /// [2.2.0] Volcados hechos por plazo vencido (no por `fsync`/`sync`).
 pub static VOLCADOS_DIFERIDOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
+/// [2.2.0] Contadores acumulados para /proc/perfil_disco: de dónde sale el
+/// tiempo de escribir un fichero y de su `fsync` (ciclos TSC).
+pub mod perfil {
+    use core::sync::atomic::AtomicU64;
+    pub static ESCRITURAS: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_ESCRITURA: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_ASIGNAR: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_TRUNCAR: AtomicU64 = AtomicU64::new(0);
+    pub static VACIADOS_LOTE: AtomicU64 = AtomicU64::new(0);
+    pub static TRAMOS: AtomicU64 = AtomicU64::new(0);
+    pub static BLOQUES_VOLCADOS: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_VACIAR_LOTE: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_TRAMOS_DISCO: AtomicU64 = AtomicU64::new(0);
+    pub static SUPERBLOQUES: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_SUPERBLOQUES: AtomicU64 = AtomicU64::new(0);
+    pub static VOLCADOS: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_VOLCADO: AtomicU64 = AtomicU64::new(0);
+}
+use crate::drivers::storage::ata::perfil::{tsc as p_tsc, sumar as p_sumar};
+
 /// [2.2.0] Al desmontar (se suelta la instancia) no se pierde lo pendiente.
 impl Drop for Ext2 {
     fn drop(&mut self) {
@@ -587,6 +607,15 @@ impl Ext2 {
             None => return Ok(()),
         };
         if pend.is_empty() { return Ok(()); }
+        let t0 = p_tsc();
+        p_sumar(&perfil::VACIADOS_LOTE, 1);
+        p_sumar(&perfil::BLOQUES_VOLCADOS, pend.len() as u64);
+        let r = self.vaciar_pendientes(pend);
+        p_sumar(&perfil::CICLOS_VACIAR_LOTE, p_tsc().wrapping_sub(t0));
+        r
+    }
+
+    fn vaciar_pendientes(&self, pend: alloc::collections::BTreeMap<u32, Vec<u8>>) -> Resultado<()> {
         let bs = self.bs as usize;
         BYTES_SUCIOS.fetch_sub((pend.len() * bs) as u64, core::sync::atomic::Ordering::Relaxed);
         let max = (TRAMO_BYTES / bs).max(1) as u32;
@@ -608,10 +637,13 @@ impl Ext2 {
                 }
             }
             let lba = self.lba_base + b0 as u64 * self.spb();
+            let td = p_tsc();
             let r = registry::with_device(self.device_id, |d| match d {
                 Some(d) => d.write_sectors(lba, n as usize * self.spb() as usize, &tramo).is_ok(),
                 None => false,
             });
+            p_sumar(&perfil::TRAMOS, 1);
+            p_sumar(&perfil::CICLOS_TRAMOS_DISCO, p_tsc().wrapping_sub(td));
             let mut c = self.cache.lock();
             for i in 0..n as usize {
                 // Misma regla que la escritura inmediata: la caché refleja el disco.
@@ -676,6 +708,14 @@ impl Ext2 {
     /// Escritura de bytes a un desplazamiento arbitrario de la partición
     /// (sólo para el superbloque, que vive a 1024 bytes).
     fn escribir_bytes(&self, off: u64, datos: &[u8]) -> Resultado<()> {
+        let t0 = p_tsc();
+        let r = self.escribir_bytes_medido(off, datos);
+        p_sumar(&perfil::SUPERBLOQUES, 1);
+        p_sumar(&perfil::CICLOS_SUPERBLOQUES, p_tsc().wrapping_sub(t0));
+        r
+    }
+
+    fn escribir_bytes_medido(&self, off: u64, datos: &[u8]) -> Resultado<()> {
         self.vaciar_lote()?; // [2.1.1] nada pendiente puede solaparse
         let lba0 = self.lba_base + off / 512;
         let n = ((off % 512) as usize + datos.len() + 511) / 512;
@@ -792,6 +832,14 @@ impl Ext2 {
     /// Vuelca lo pendiente: superbloque y GDT (primario y copias) si cambiaron
     /// los contadores, los bloques sucios y la caché de escritura del disco.
     fn volcar_ahora(&mut self) -> Resultado<()> {
+        let t0 = p_tsc();
+        let r = self.volcar_ahora_medido();
+        p_sumar(&perfil::VOLCADOS, 1);
+        p_sumar(&perfil::CICLOS_VOLCADO, p_tsc().wrapping_sub(t0));
+        r
+    }
+
+    fn volcar_ahora_medido(&mut self) -> Resultado<()> {
         self.ultimo_volcado = crate::time::pit::ticks();
         if !self.sucio {
             self.vaciar_lote()?;
@@ -1463,7 +1511,10 @@ impl Ext2 {
                 let lb = (pos / self.bs as u64) as u32;
                 let o = (pos % self.bs as u64) as usize;
                 let n = (self.bs as usize - o).min(datos.len() - hecho);
-                let b = self.mapear_o_asignar(num, &mut ino, lb)?;
+                let ta = p_tsc();
+                let b = self.mapear_o_asignar(num, &mut ino, lb);
+                p_sumar(&perfil::CICLOS_ASIGNAR, p_tsc().wrapping_sub(ta));
+                let b = b?;
                 if n == self.bs as usize {
                     bloque.copy_from_slice(&datos[hecho..hecho + n]);
                 } else {
@@ -1721,11 +1772,22 @@ impl SistemaDeFicheros for Ext2 {
         Ok(hecho)
     }
 
-    fn escribir(&mut self, ruta: &str, desplazamiento: u64, datos: &[u8]) -> Resultado<usize> { self.en_lote(|s| s.escribir_lote(ruta, desplazamiento, datos)) }
+    fn escribir(&mut self, ruta: &str, desplazamiento: u64, datos: &[u8]) -> Resultado<usize> {
+        let t0 = p_tsc();
+        let r = self.en_lote(|s| s.escribir_lote(ruta, desplazamiento, datos));
+        p_sumar(&perfil::ESCRITURAS, 1);
+        p_sumar(&perfil::CICLOS_ESCRITURA, p_tsc().wrapping_sub(t0));
+        r
+    }
 
     fn crear(&mut self, ruta: &str, modo: u32) -> Resultado<()> { self.en_lote(|s| s.crear_lote(ruta, modo)) }
 
-    fn truncar(&mut self, ruta: &str, longitud: u64) -> Resultado<()> { self.en_lote(|s| s.truncar_lote(ruta, longitud)) }
+    fn truncar(&mut self, ruta: &str, longitud: u64) -> Resultado<()> {
+        let t0 = p_tsc();
+        let r = self.en_lote(|s| s.truncar_lote(ruta, longitud));
+        p_sumar(&perfil::CICLOS_TRUNCAR, p_tsc().wrapping_sub(t0));
+        r
+    }
 
     fn eliminar(&mut self, ruta: &str) -> Resultado<()> { self.en_lote(|s| s.eliminar_lote(ruta)) }
 

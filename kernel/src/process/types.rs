@@ -116,6 +116,7 @@ pub enum ProcFileType {
     ProcessTraces,
     /// [2.2.0] /proc/virtio_console: estado y contadores de la consola virtio.
     VirtioConsole,
+    PerfilDisco,
     /// [2.2.0] /proc/diskstats: órdenes y sectores por disco, como Linux.
     Diskstats,
     /// [2.2.0] /proc/sys/vm/dirty_expire_centisecs: plazo del volcado diferido.

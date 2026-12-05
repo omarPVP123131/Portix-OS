@@ -82,6 +82,9 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "virtio_console" {
         return Some((ProcFileType::VirtioConsole, false));
     }
+    if rel == "perfil_disco" {
+        return Some((ProcFileType::PerfilDisco, false));
+    }
     if rel == "diskstats" {
         return Some((ProcFileType::Diskstats, false));
     }
@@ -540,6 +543,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         }
         ProcFileType::VirtioConsole => crate::drivers::virtio_console::proc_report().into_bytes(),
         ProcFileType::Diskstats => crate::drivers::storage::registry::diskstats().into_bytes(),
+        ProcFileType::PerfilDisco => perfil_disco().into_bytes(),
         ProcFileType::DirtyExpire => format!("{}\n",
             crate::fs::ext2::VOLCADO_PLAZO.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
         ProcFileType::PipePollUs => format!("{}\n",
@@ -650,6 +654,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("loadavg"), false));
         entries.push((String::from("virtio_console"), false));
         entries.push((String::from("diskstats"), false));
+        entries.push((String::from("perfil_disco"), false));
         entries.push((String::from("mounts"), false));
         entries.push((String::from("modules"), false));
         entries.push((String::from("stat"), false));
@@ -844,4 +849,40 @@ fn proc_net_dev() -> String {
         ));
     }
     out
+}
+
+/// [2.2.0] /proc/perfil_disco: contadores acumulados del ext2 y del IDE
+/// (`clave valor`, ciclos TSC). Quien mide resta dos lecturas.
+fn perfil_disco() -> String {
+    use core::sync::atomic::Ordering::Relaxed;
+    use crate::fs::ext2::perfil as e;
+    use crate::drivers::storage::ata::perfil as a;
+    let filas: [(&str, u64); 22] = [
+        ("tsc_hz", crate::time::pit::tsc_hz_cacheado()),
+        ("ext2_escrituras", e::ESCRITURAS.load(Relaxed)),
+        ("ext2_ciclos_escritura", e::CICLOS_ESCRITURA.load(Relaxed)),
+        ("ext2_ciclos_asignar", e::CICLOS_ASIGNAR.load(Relaxed)),
+        ("ext2_ciclos_truncar", e::CICLOS_TRUNCAR.load(Relaxed)),
+        ("ext2_vaciados_lote", e::VACIADOS_LOTE.load(Relaxed)),
+        ("ext2_bloques_volcados", e::BLOQUES_VOLCADOS.load(Relaxed)),
+        ("ext2_tramos", e::TRAMOS.load(Relaxed)),
+        ("ext2_ciclos_vaciar_lote", e::CICLOS_VACIAR_LOTE.load(Relaxed)),
+        ("ext2_ciclos_tramos_disco", e::CICLOS_TRAMOS_DISCO.load(Relaxed)),
+        ("ext2_superbloques", e::SUPERBLOQUES.load(Relaxed)),
+        ("ext2_ciclos_superbloques", e::CICLOS_SUPERBLOQUES.load(Relaxed)),
+        ("ext2_volcados", e::VOLCADOS.load(Relaxed)),
+        ("ext2_ciclos_volcado", e::CICLOS_VOLCADO.load(Relaxed)),
+        ("ata_ordenes_escritura", a::ORDENES_ESCRITURA.load(Relaxed)),
+        ("ata_sectores_escritos", a::SECTORES_ESCRITOS.load(Relaxed)),
+        ("ata_ordenes_lectura", a::ORDENES_LECTURA.load(Relaxed)),
+        ("ata_sectores_leidos", a::SECTORES_LEIDOS.load(Relaxed)),
+        ("ata_ciclos_orden", a::CICLOS_ORDEN.load(Relaxed)),
+        ("ata_ciclos_espera", a::CICLOS_ESPERA.load(Relaxed)),
+        ("ata_sondeos", a::SONDEOS.load(Relaxed)),
+        ("ata_vaciados_cache", a::VACIADOS_CACHE.load(Relaxed)),
+    ];
+    let mut s = String::new();
+    for (k, v) in filas.iter() { s.push_str(&format!("{} {}\n", k, v)); }
+    s.push_str(&format!("ata_ciclos_vaciado_cache {}\n", a::CICLOS_VACIADO_CACHE.load(Relaxed)));
+    s
 }

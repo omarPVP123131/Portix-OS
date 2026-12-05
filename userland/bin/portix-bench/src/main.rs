@@ -518,6 +518,103 @@ fn syscall_breakdown(n: u64) -> i32 {
     0
 }
 
+/// [2.2.0] Claves de /proc/perfil_disco, en el orden en que se guardan.
+const CLAVES_DISCO: [&str; 23] = [
+    "tsc_hz", "ext2_escrituras", "ext2_ciclos_escritura", "ext2_ciclos_asignar", "ext2_ciclos_truncar",
+    "ext2_vaciados_lote", "ext2_bloques_volcados", "ext2_tramos", "ext2_ciclos_vaciar_lote",
+    "ext2_ciclos_tramos_disco", "ext2_superbloques", "ext2_ciclos_superbloques", "ext2_volcados",
+    "ext2_ciclos_volcado", "ata_ordenes_escritura", "ata_sectores_escritos", "ata_ordenes_lectura",
+    "ata_sectores_leidos", "ata_ciclos_orden", "ata_ciclos_espera", "ata_sondeos", "ata_vaciados_cache",
+    "ata_ciclos_vaciado_cache",
+];
+
+fn leer_perfil_disco() -> [u64; 23] {
+    use portix_rt::syscall::{sys_open, sys_read, sys_close};
+    let mut v = [0u64; 23];
+    let fd = sys_open(b"/proc/perfil_disco\0".as_ptr(), 0) as i32;
+    if fd < 0 { return v; }
+    let mut buf = [0u8; 2048];
+    let mut n = 0usize;
+    while n < buf.len() {
+        let r = sys_read(fd, buf[n..].as_mut_ptr(), buf.len() - n);
+        if r <= 0 { break; }
+        n += r as usize;
+    }
+    let _ = sys_close(fd);
+    for linea in core::str::from_utf8(&buf[..n]).unwrap_or("").lines() {
+        let mut it = linea.split(' ');
+        if let (Some(k), Some(x)) = (it.next(), it.next()) {
+            if let Some(i) = CLAVES_DISCO.iter().position(|c| *c == k) { v[i] = x.parse().unwrap_or(0); }
+        }
+    }
+    v
+}
+
+/// [2.2.0] Escribe `mib` MiB en bloques de 64 KiB + fsync (como px-banco en la
+/// línea base) y reparte el tiempo: cada fase medida desde Ring 3 y, dentro de
+/// ella, los contadores del ext2 y del IDE (/proc/perfil_disco).
+fn file_write_breakdown(mib: usize, vueltas: u32) -> i32 {
+    use portix_rt::syscall::{sys_open, sys_read, sys_write, sys_close, sys_fsync, sys_unlink};
+    const BLOQUE: usize = 64 << 10;
+    let ruta = b"/root/portix-bench.fichero\0";
+    let mut b: Vec<u8> = alloc::vec![0xa5u8; BLOQUE];
+    let total = mib << 20;
+    let mut fallo = false;
+    for v in 0..vueltas {
+        let p0 = leer_perfil_disco();
+        let hz = p0[0].max(1);
+        let us = |c: u64| c.saturating_mul(1_000_000) / hz;
+        let t0 = read_tsc();
+        let fd = sys_open(ruta.as_ptr(), 0x241) as i32; // O_WRONLY | O_CREAT | O_TRUNC
+        let t1 = read_tsc();
+        if fd < 0 { println!("[FICHERO] fin: FALLO, open = {}", fd); return 1; }
+        let mut h = 0usize;
+        while h < total {
+            if sys_write(fd, b.as_ptr(), BLOQUE) != BLOQUE as i64 { fallo = true; break; }
+            h += BLOQUE;
+        }
+        let t2 = read_tsc();
+        let p1 = leer_perfil_disco();
+        let t2b = read_tsc();
+        if sys_fsync(fd) != 0 { fallo = true; }
+        let t3 = read_tsc();
+        let p2 = leer_perfil_disco();
+        let t3b = read_tsc();
+        let _ = sys_close(fd);
+        let t4 = read_tsc();
+        let fd = sys_open(ruta.as_ptr(), 0) as i32;
+        let mut leidos = 0usize;
+        if fd >= 0 {
+            loop {
+                let r = sys_read(fd, b.as_mut_ptr(), BLOQUE);
+                if r <= 0 { break; }
+                leidos += r as usize;
+            }
+            let _ = sys_close(fd);
+        }
+        let t5 = read_tsc();
+        if leidos != total { fallo = true; }
+        let escr_fsync = t2.wrapping_sub(t0) + t3.wrapping_sub(t2b);
+        println!("[FICHERO] vuelta {}: {} MiB, abrir+truncar={} us escribir={} us fsync={} us cerrar={} us releer={} us; escribir+fsync={} MB/s releer={} MB/s",
+                 v, mib, us(t1 - t0), us(t2 - t1), us(t3 - t2b), us(t4 - t3b), us(t5 - t4),
+                 (total as u64) * hz / escr_fsync.max(1) / 1_000_000,
+                 (total as u64) * hz / t5.wrapping_sub(t4).max(1) / 1_000_000);
+        let d = |a: &[u64; 23], z: &[u64; 23], i: usize| z[i].wrapping_sub(a[i]);
+        for (nombre, a, z) in [("write", &p0, &p1), ("fsync", &p1, &p2)] {
+            println!("[FICHERO]   {}: ext2_write={} us (llamadas {}) asignar={} us truncar={} us volcado={} us | lote: veces={} bloques={} tramos={} {} us (disco {} us) | superbloques={} {} us | ata: escr={} ({} sect) lect={} ({} sect) orden={} us espera={} us sondeos={} vaciados={} {} us",
+                     nombre, us(d(a, z, 2)), d(a, z, 1), us(d(a, z, 3)), us(d(a, z, 4)), us(d(a, z, 13)),
+                     d(a, z, 5), d(a, z, 6), d(a, z, 7), us(d(a, z, 8)), us(d(a, z, 9)),
+                     d(a, z, 10), us(d(a, z, 11)),
+                     d(a, z, 14), d(a, z, 15), d(a, z, 16), d(a, z, 17), us(d(a, z, 18)), us(d(a, z, 19)),
+                     d(a, z, 20), d(a, z, 21), us(d(a, z, 22)));
+        }
+    }
+    let _ = sys_unlink(ruta.as_ptr());
+    if fallo { println!("[FICHERO] fin: FALLO en escritura, fsync o relectura"); return 1; }
+    println!("[FICHERO] fin");
+    0
+}
+
 #[no_mangle]
 pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const u8) -> i32 {
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "cpu" {
@@ -542,6 +639,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let n = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(200_000) } else { 200_000 };
         return syscall_breakdown(n.clamp(1000, 10_000_000));
     }
+    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "fichero" {
+        let mib = if _argc >= 3 { arg_str(_argv, 2).parse::<usize>().unwrap_or(16) } else { 16 };
+        let vueltas = if _argc >= 4 { arg_str(_argv, 3).parse::<u32>().unwrap_or(3) } else { 3 };
+        return file_write_breakdown(mib.clamp(1, 256), vueltas.clamp(1, 20));
+    }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "forkexec" {
         let ciclos = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(50) } else { 50 };
         return estres_forkexec(ciclos.clamp(1, 2000));
@@ -555,7 +657,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ─────────────────────────────────────────────────────────────────────
     println!("======================================================================");
     println!("  PORTIX-BENCH — mediciones TSC desde Ring 3 (sin estimaciones)");
-    println!("  modos: portix-bench [cpu [s]] [forkexec [N]] [teclas [N]] [tuberia [N] [cruzada]] [syscall [N]]");
+    println!("  modos: portix-bench [cpu [s]] [forkexec [N]] [teclas [N]] [tuberia [N] [cruzada]] [syscall [N]] [fichero [MiB] [vueltas]]");
     println!("======================================================================\n");
 
     // 1. Ida y vuelta de syscall (100 000 getpid)

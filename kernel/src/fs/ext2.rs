@@ -595,7 +595,7 @@ impl Ext2 {
                 None => false,
             }
         };
-        if lleno { self.vaciar_lote()?; }
+        if lleno { self.vaciar_lote_lleno()?; }
         Ok(r)
     }
 
@@ -685,6 +685,46 @@ impl Ext2 {
         r
     }
 
+    /// [2.2.0] El lote llegó a `LOTE_MAX_BYTES` a mitad de una escritura: se
+    /// vuelcan sólo los tramos largos (los datos, con sus indirectos), y los
+    /// bloques sueltos (mapas de bits, tabla de inodos, descriptores, que la
+    /// misma escritura vuelve a tocar enseguida) esperan al volcado de
+    /// `fsync`/`sync`/plazo. Con KVM cada orden al disco son ~19 salidas de la
+    /// VM (~400 µs en el runner): antes cada vaciado los reescribía, 3 o 4
+    /// órdenes más por cada 4 MiB. Si lo que queda sigue llegando a la mitad
+    /// del tope (escrituras dispersas), se vuelca todo, como antes.
+    fn vaciar_lote_lleno(&self) -> Resultado<()> {
+        const TRAMO_LARGO: usize = 16;
+        let bs = self.bs as usize;
+        let largos = {
+            let mut l = self.lote.lock();
+            let Some(m) = l.as_mut() else { return Ok(()) };
+            let claves: Vec<u32> = m.keys().copied().collect();
+            let mut sacar: Vec<u32> = Vec::new();
+            let mut i = 0;
+            while i < claves.len() {
+                let mut j = i + 1;
+                while j < claves.len() && claves[j] == claves[j - 1] + 1 { j += 1; }
+                if j - i >= TRAMO_LARGO { sacar.extend_from_slice(&claves[i..j]); }
+                i = j;
+            }
+            if sacar.is_empty() || (claves.len() - sacar.len()) * bs >= LOTE_MAX_BYTES / 2 {
+                None
+            } else {
+                let mut p = alloc::collections::BTreeMap::new();
+                for b in sacar { if let Some(d) = m.remove(&b) { p.insert(b, d); } }
+                Some(p)
+            }
+        };
+        let Some(pend) = largos else { return self.vaciar_lote() };
+        let t0 = p_tsc();
+        p_sumar(&perfil::VACIADOS_LOTE, 1);
+        p_sumar(&perfil::BLOQUES_VOLCADOS, pend.len() as u64);
+        let r = self.vaciar_pendientes(pend);
+        p_sumar(&perfil::CICLOS_VACIAR_LOTE, p_tsc().wrapping_sub(t0));
+        r
+    }
+
     fn vaciar_pendientes(&self, pend: alloc::collections::BTreeMap<u32, Vec<u8>>) -> Resultado<()> {
         let bs = self.bs as usize;
         BYTES_SUCIOS.fetch_sub((pend.len() * bs) as u64, core::sync::atomic::Ordering::Relaxed);
@@ -755,7 +795,7 @@ impl Ext2 {
             }
         };
         if let Some(lleno) = lleno {
-            if lleno { self.vaciar_lote()?; }
+            if lleno { self.vaciar_lote_lleno()?; }
             return Ok(());
         }
         let lba = self.lba_base + b as u64 * self.spb();

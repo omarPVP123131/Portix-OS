@@ -77,7 +77,11 @@ inicio32:
     wrmsr
 
     ; Activar paginación → modo largo (compatibilidad)
+    ; [2.2.0] Con caché: un AP sale de INIT-SIPI con CR0 = 0x60000010 (CD y NW
+    ; puestos, caché desactivada) y antes sólo se le añadían bits, así que
+    ; ejecutaba sin caché. Linux fija CR0 entero al arrancar sus AP.
     mov     eax, cr0
+    and     eax, ~0x60000000        ; CD=0, NW=0
     or      eax, 0x80000001         ; PG | PE
     and     eax, ~(1 << 2)          ; EM=0 (FPU presente)
     or      eax, (1 << 1)           ; MP

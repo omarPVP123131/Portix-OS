@@ -1170,11 +1170,14 @@ pub extern "C" fn linux_syscall_dispatch(
     // [2.2.0] Sonda de coste 0x5F0C (portix-bench syscall): llega a Rust y
     // vuelve sin prólogo ni epílogo.
     if num == 0x5F0C { return SyscallResult(0, 0); }
+    let t_vida0 = perfil_exec::tsc(); // [2.2.0] reparto del tramo "vida"
     // [Trazador] Trazador de llamadas al sistema (ABI Linux x86_64).
     anotar_syscall(num, 1);
     // [T-026] Ventana con IF=0 (ABI Linux). Se cierra al salir de la función.
     let _ventana_if0 = crate::time::pit::VentanaIf0::abrir_si_if0(num, 1, a1, a2, a3);
+    let t_bkl0 = perfil_exec::tsc();
     let _cgn = crate::arch::bkl::Guard::tomar(); // [T-025 E3d]
+    let t_bkl = perfil_exec::tsc().wrapping_sub(t_bkl0);
     crate::system::devsuite::note_linux_call();
     // [HITO2-DEFECTO10] Últimos syscalls del proceso (diagnóstico temporal).
     // [2.2.0] Sin el cerrojo de la tabla: son campos del propio proceso.
@@ -1187,10 +1190,15 @@ pub extern "C" fn linux_syscall_dispatch(
         }
     }
     let tsc_start = crate::system::devsuite::trace_enter();
+    if matches!(num, 60 | 231) { perfil_exec::entrar_salida(crate::arch::percpu::pid_actual()); }
     let res = linux_syscall_dispatch_core(num, a1, a2, a3, a4, a5, current_rsp);
     crate::system::devsuite::trace_exit(tsc_start, num, a1, res.0 as i64, false);
     // ABI Linux x86_64: 59 execve, 60 exit, 231 exit_group, 322 execveat
     let no_return = matches!(num, 59 | 60 | 231 | 322);
+    if !no_return {
+        perfil_exec::syscall_en_vida(crate::arch::percpu::pid_actual(), num,
+                                     perfil_exec::tsc().wrapping_sub(t_vida0), t_bkl);
+    }
     if res.1 == 0 && !no_return {
         let _ = crate::process::signals::deliver_pending(current_rsp, Some(res.0));
         // [CONTROL DE TRABAJOS] Mismo tratamiento de `Stopped` que en la ABI
@@ -4560,6 +4568,66 @@ pub mod perfil_exec {
     pub const TRAMOS: [&str; 3] = ["hijo", "vida", "recoger"];
     pub static TRAMO_N: [AtomicU64; 3] = [CERO; 3];
     pub static TRAMO_CICLOS: [AtomicU64; 3] = [CERO; 3];
+    /// Reparto del tramo "vida": syscalls que hizo el programa (por número,
+    /// ciclos de la envoltura completa, espera del BKL incluida), la espera del
+    /// BKL aparte y lo que tarda la salida (entrada de exit_group → zombi). Se
+    /// acumula por ranura y sólo pasa al global cuando el tramo se cierra, así
+    /// un proceso largo (el shell, el propio banco) no ensucia la media.
+    pub const VS: usize = 16;
+    pub const SC_MAX: usize = 512;
+    pub static VIDA_NUM: [[AtomicU64; VS]; 64] = [const { [CERO; VS] }; 64];
+    pub static VIDA_N: [[AtomicU64; VS]; 64] = [const { [CERO; VS] }; 64];
+    pub static VIDA_CIC: [[AtomicU64; VS]; 64] = [const { [CERO; VS] }; 64];
+    pub static VIDA_BKL: [AtomicU64; 64] = [CERO; 64];
+    pub static MARCA_SALIDA: [AtomicU64; 64] = [CERO; 64];
+    pub static SC_N: [AtomicU64; SC_MAX] = [CERO; SC_MAX];
+    pub static SC_CICLOS: [AtomicU64; SC_MAX] = [CERO; SC_MAX];
+    pub static VIDA_SYS_N: AtomicU64 = AtomicU64::new(0);
+    pub static VIDA_SYS_CICLOS: AtomicU64 = AtomicU64::new(0);
+    pub static VIDA_BKL_CICLOS: AtomicU64 = AtomicU64::new(0);
+    pub static VIDA_SALIDA_N: AtomicU64 = AtomicU64::new(0);
+    pub static VIDA_SALIDA_CICLOS: AtomicU64 = AtomicU64::new(0);
+    /// Una syscall de `pid` (ya terminada) durante su "vida".
+    pub fn syscall_en_vida(pid: u64, num: u64, ciclos: u64, bkl: u64) {
+        let r = (pid % 64) as usize;
+        if MARCA_EXEC[r].load(Ordering::Relaxed) == 0 { return; }
+        let clave = num + 1;
+        for j in 0..VS {
+            let k = VIDA_NUM[r][j].load(Ordering::Relaxed);
+            if k == clave || k == 0 {
+                if k == 0 { VIDA_NUM[r][j].store(clave, Ordering::Relaxed); }
+                sumar(&VIDA_N[r][j], 1);
+                sumar(&VIDA_CIC[r][j], ciclos);
+                break;
+            }
+        }
+        sumar(&VIDA_BKL[r], bkl);
+    }
+    /// Entrada en exit_group/exit: marca para el reparto de la salida.
+    pub fn entrar_salida(pid: u64) {
+        let r = (pid % 64) as usize;
+        if MARCA_EXEC[r].load(Ordering::Relaxed) != 0 { MARCA_SALIDA[r].store(tsc(), Ordering::Relaxed); }
+    }
+    /// Vacía la ranura `r`; con `publicar`, la suma a los globales.
+    fn vaciar_vida(r: usize, publicar: bool, ahora: u64) {
+        for j in 0..VS {
+            let k = VIDA_NUM[r][j].swap(0, Ordering::Relaxed);
+            let n = VIDA_N[r][j].swap(0, Ordering::Relaxed);
+            let c = VIDA_CIC[r][j].swap(0, Ordering::Relaxed);
+            if publicar && k != 0 && ((k - 1) as usize) < SC_MAX {
+                sumar(&SC_N[(k - 1) as usize], n);
+                sumar(&SC_CICLOS[(k - 1) as usize], c);
+                sumar(&VIDA_SYS_N, n);
+                sumar(&VIDA_SYS_CICLOS, c);
+            }
+        }
+        let b = VIDA_BKL[r].swap(0, Ordering::Relaxed);
+        let t = MARCA_SALIDA[r].swap(0, Ordering::Relaxed);
+        if publicar {
+            sumar(&VIDA_BKL_CICLOS, b);
+            if t != 0 && ahora > t { sumar(&VIDA_SALIDA_N, 1); sumar(&VIDA_SALIDA_CICLOS, ahora - t); }
+        }
+    }
     /// Fallos de página (todos) y sus ciclos dentro del manejador.
     pub static FALLOS_PAGINA: AtomicU64 = AtomicU64::new(0);
     pub static CICLOS_FALLOS_PAGINA: AtomicU64 = AtomicU64::new(0);
@@ -4574,6 +4642,7 @@ pub mod perfil_exec {
                 sumar(&TRAMO_N[i], 1);
                 sumar(&TRAMO_CICLOS[i], ahora - t);
             }
+            if i == 1 { vaciar_vida(r, t != 0 && ahora > t, ahora); }
         }
         if let Some(m) = marcas { m[r].store(ahora, Ordering::Relaxed); }
     }
@@ -4589,6 +4658,7 @@ pub mod perfil_exec {
             let r = (pid % 64) as usize;
             let t = MARCA_FORK[r].swap(0, Ordering::Relaxed);
             if t != 0 && self.t0 > t { sumar(&TRAMO_N[0], 1); sumar(&TRAMO_CICLOS[0], self.t0 - t); }
+            vaciar_vida(r, false, 0);
             MARCA_EXEC[r].store(tsc(), Ordering::Relaxed);
             for (i, c) in CICLOS.iter().enumerate() { sumar(c, self.fases[i]); }
             sumar(&EXECS, 1);

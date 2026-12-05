@@ -2395,6 +2395,12 @@ class PortixHeadlessRunner:
         idx_smp = self.get_log_len()
         self.execute_and_verify("cat /proc/smp", f"nucleos_madt: {n_smp}", f"T-025: la MADT lista exactamente {n_smp} LAPIC (las de QEMU -smp {n_smp})", timeout=5.0)
         self.check_pattern(f"nucleos_en_linea: {n_smp}", f"T-025: {n_smp} nucleos en linea (BSP + AP arrancados de verdad)", start_idx=idx_smp, timeout=2.0)
+        # [2.2.0] Caché activa en todas las CPU: un AP sale de INIT-SIPI con CR0.CD y
+        # CR0.NW puestos y, hasta que el trampolín los limpió, corría sin caché (con
+        # KVM, la vida de px-banco --nada en un AP costaba ~760 µs). /proc/smp da el
+        # CR0 de cada CPU y marca "(SIN CACHE)" si quedó alguno de los dos bits.
+        patron_cr0 = "cr0:" + "".join(rf" {i}=0x[0-9a-f]+" for i in range(n_smp)) + r"\r?\n"
+        self.check_pattern(patron_cr0, f"2.2.0: las {n_smp} CPU con la cache activa (CR0.CD=0, CR0.NW=0)", start_idx=idx_smp, timeout=2.0, regex=True)
         if getattr(self, "smp_on_global", False):
             self.check_pattern(f"nucleos_planificables: {n_smp}", f"T-025 E3d: nproc={n_smp} con la planificacion SMP encendida", start_idx=idx_smp, timeout=2.0)
         else:

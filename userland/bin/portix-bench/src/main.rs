@@ -175,7 +175,7 @@ fn pipe_round_trips(n: u64, cross: bool) -> i32 {
 }
 
 /// [2.2.0] Claves de /proc/perfil_exec, en el orden en que se guardan.
-const CLAVES_EXEC: [&str; 35] = [
+const CLAVES_EXEC: [&str; 40] = [
     "tsc_hz", "exec_llamadas", "exec_ciclos", "exec_bytes_abiertos",
     "exec_ciclos_ruta", "exec_ciclos_abrir", "exec_ciclos_elf", "exec_ciclos_espacio",
     "exec_ciclos_segmentos", "exec_ciclos_interprete", "exec_ciclos_argumentos", "exec_ciclos_pila",
@@ -186,7 +186,40 @@ const CLAVES_EXEC: [&str; 35] = [
     // 27..: tramos alrededor de execve y fallos de página
     "tramo_hijo_n", "tramo_hijo_ciclos", "tramo_vida_n", "tramo_vida_ciclos",
     "tramo_recoger_n", "tramo_recoger_ciclos", "fallos_pagina", "fallos_pagina_ciclos",
+    // 35..: reparto de la "vida" (syscalls del programa, espera del BKL, salida)
+    "vida_sys_n", "vida_sys_ciclos", "vida_bkl_ciclos", "vida_salida_n", "vida_salida_ciclos",
 ];
+
+/// [2.2.0] Lee /proc/perfil_exec entero (las líneas `vida_sc` lo alargan).
+fn leer_perfil_exec() -> Vec<u8> {
+    use portix_rt::syscall::{sys_open, sys_read, sys_close};
+    let mut buf = alloc::vec![0u8; 16384];
+    let fd = sys_open(b"/proc/perfil_exec\0".as_ptr(), 0) as i32;
+    if fd < 0 { return Vec::new(); }
+    let mut n = 0usize;
+    while n < buf.len() {
+        let r = sys_read(fd, buf[n..].as_mut_ptr(), buf.len() - n);
+        if r <= 0 { break; }
+        n += r as usize;
+    }
+    let _ = sys_close(fd);
+    buf.truncate(n);
+    buf
+}
+
+/// Líneas `vida_sc <num> <n> <ciclos>` de /proc/perfil_exec.
+fn vida_sc(texto: &[u8]) -> Vec<(u64, u64, u64)> {
+    let mut v = Vec::new();
+    for linea in core::str::from_utf8(texto).unwrap_or("").lines() {
+        let mut it = linea.split(' ');
+        if it.next() != Some("vida_sc") { continue; }
+        let num: u64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+        let n: u64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+        let c: u64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+        v.push((num, n, c));
+    }
+    v
+}
 
 /// Lee un fichero `clave valor` de /proc y devuelve los valores de `claves` (0 si falta).
 fn leer_claves<const N: usize>(ruta: &[u8], claves: &[&str; N]) -> [u64; N] {
@@ -194,7 +227,7 @@ fn leer_claves<const N: usize>(ruta: &[u8], claves: &[&str; N]) -> [u64; N] {
     let mut v = [0u64; N];
     let fd = sys_open(ruta.as_ptr(), 0) as i32;
     if fd < 0 { return v; }
-    let mut buf = [0u8; 2048];
+    let mut buf = [0u8; 4096];
     let mut n = 0usize;
     while n < buf.len() {
         let r = sys_read(fd, buf[n..].as_mut_ptr(), buf.len() - n);
@@ -235,6 +268,7 @@ fn estres_forkexec(ciclos: u64, argv_prog: *const *const u8, nargs: usize) -> i3
     let nombre = core::str::from_utf8(&ruta[..ruta.len() - 1]).unwrap_or("?");
     println!("[FORKEXEC] {} ciclos fork -> execve({}) -> waitpid desde Ring 3", ciclos, nombre);
     let p0 = leer_claves(b"/proc/perfil_exec\0", &CLAVES_EXEC);
+    let sc0 = vida_sc(&leer_perfil_exec());
     let (mut fallos_fork, mut fallos_wait, mut salidas_raras) = (0u64, 0u64, 0u64);
     let (mut tsc_min, mut tsc_max, mut tsc_total) = (u64::MAX, 0u64, 0u64);
     let mut i = 0u64;
@@ -263,6 +297,7 @@ fn estres_forkexec(ciclos: u64, argv_prog: *const *const u8, nargs: usize) -> i3
     let media = tsc_total / ciclos.max(1);
     println!("[FORKEXEC] latencia por ciclo (TSC): min={} media={} max={}", tsc_min, media, tsc_max);
     let p1 = leer_claves(b"/proc/perfil_exec\0", &CLAVES_EXEC);
+    let sc1 = vida_sc(&leer_perfil_exec());
     let hz = p1[0].max(1);
     let d = |i: usize| p1[i].wrapping_sub(p0[i]);
     let execs = d(1).max(1);
@@ -286,6 +321,22 @@ fn estres_forkexec(ciclos: u64, argv_prog: *const *const u8, nargs: usize) -> i3
     println!("[FORKEXEC] tramos (ns): fork->execve={} (n={}) vida={} (n={}) zombi->recogido={} (n={}); fallos de pagina por ciclo={} ({} ns cada uno)",
              tr(27), d(27), tr(29), d(29), tr(31), d(31),
              d(33) / ciclos.max(1), ns(d(34) / d(33).max(1)));
+    // Reparto de la vida por ciclo: syscalls (con su BKL), salida y el resto
+    // (código de usuario, interrupciones y desalojos).
+    let nv = d(29).max(1);
+    let (vida, sys, sal) = (d(30) / nv, d(36) / nv, d(39) / nv);
+    let mut lista: Vec<(u64, u64, u64)> = Vec::new();
+    for &(num, n1, c1) in sc1.iter() {
+        let (n0, c0) = sc0.iter().find(|x| x.0 == num).map(|x| (x.1, x.2)).unwrap_or((0, 0));
+        if n1 > n0 { lista.push((num, n1 - n0, c1.wrapping_sub(c0))); }
+    }
+    lista.sort_by(|a, b| b.2.cmp(&a.2));
+    let mut txt = alloc::string::String::new();
+    for &(num, n, c) in lista.iter().take(10) {
+        txt.push_str(&alloc::format!(" {}x{}={}", num, n / nv, ns(c / nv)));
+    }
+    println!("[FORKEXEC] vida por ciclo (ns): syscalls={} (n={}, bkl={}) salida={} (n={}) resto={}; fallos de pagina={}; por syscall (num x veces = ns):{}",
+             ns(sys), d(35) / nv, ns(d(37) / nv), ns(sal), d(38), ns(vida.saturating_sub(sys + sal)), d(33), txt);
     if fallos_fork == 0 && fallos_wait == 0 && salidas_raras == 0 {
         println!("[FORKEXEC-PASS] ciclos={} fallos_fork=0 fallos_wait=0 salidas_anomalas=0", ciclos);
         0

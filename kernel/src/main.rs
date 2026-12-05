@@ -172,7 +172,11 @@ unsafe fn init_cpu_features() {
     core::arch::asm!("mov {}, cr0", out(reg) cr0, options(nostack, nomem));
     cr0 &= !(1 << 2); // EM=0
     cr0 |= 1 << 1;    // MP=1
+    // [2.2.0] Caché activa también en el BSP aunque el firmware la dejara
+    // desactivada (CD=bit 30, NW=bit 29), como en los AP.
+    cr0 &= !((1 << 30) | (1 << 29));
     core::arch::asm!("mov cr0, {}", in(reg) cr0, options(nostack, nomem));
+    arch::smp::NUCLEOS_CR0[0].store(cr0, core::sync::atomic::Ordering::SeqCst);
 
     let mut cr4: u64;
     core::arch::asm!("mov {}, cr4", out(reg) cr4, options(nostack, nomem));

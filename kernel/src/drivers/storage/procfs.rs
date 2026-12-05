@@ -263,6 +263,13 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             let _ = write!(s, "nucleos_madt: {}\nnucleos_en_linea: {}\nnucleos_planificables: {}\nmadt: 0x{:x}\nlapic_base: 0x{:x}\napic_id_bsp: {}\n",
                 smp::nucleos_madt(), smp::nucleos_en_linea(), smp::cpu_count(),
                 smp::madt_phys(), smp::lapic_base_fisica(), smp::apic_id_bsp());
+            // [2.2.0] CR0 de cada CPU al arrancar (bit 30 CD / 29 NW = sin caché).
+            let _ = write!(s, "cr0:");
+            for (i, c) in smp::NUCLEOS_CR0.iter().enumerate() {
+                let v = c.load(Ordering::Relaxed);
+                if v != 0 { let _ = write!(s, " {}={:#x}{}", i, v, if v & 0x6000_0000 != 0 { "(SIN CACHE)" } else { "" }); }
+            }
+            let _ = write!(s, "\n");
             let motivo = smp::motivo_un_nucleo();
             if !motivo.is_empty() { let _ = write!(s, "un_nucleo: {}\n", motivo); }
             let (tlb_env, tlb_ack, tlb_sin) = smp::tlb_estadisticas();
@@ -881,6 +888,14 @@ fn perfil_exec() -> String {
     s.push_str(&format!("fork_ciclos {}\n", p::CICLOS_FORK.load(Relaxed)));
     s.push_str(&format!("salida_liberaciones {}\n", p::SALIDAS.load(Relaxed)));
     s.push_str(&format!("salida_ciclos_liberar {}\n", p::CICLOS_SALIDA_LIBERAR.load(Relaxed)));
+    s.push_str(&format!("vida_sys_n {}\nvida_sys_ciclos {}\nvida_bkl_ciclos {}\nvida_salida_n {}\nvida_salida_ciclos {}\n",
+        p::VIDA_SYS_N.load(Relaxed), p::VIDA_SYS_CICLOS.load(Relaxed), p::VIDA_BKL_CICLOS.load(Relaxed),
+        p::VIDA_SALIDA_N.load(Relaxed), p::VIDA_SALIDA_CICLOS.load(Relaxed)));
+    // Syscalls hechas dentro de la "vida" de un programa: `vida_sc <num> <n> <ciclos>`.
+    for i in 0..p::SC_MAX {
+        let n = p::SC_N[i].load(Relaxed);
+        if n != 0 { s.push_str(&format!("vida_sc {} {} {}\n", i, n, p::SC_CICLOS[i].load(Relaxed))); }
+    }
     s
 }
 

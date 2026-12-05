@@ -446,6 +446,9 @@ pub extern "C" fn ap_entrada_rust(indice: u64) -> ! {
     crate::arch::percpu::instalar(idx, apic_id_actual());
     // XCR0 es por CPU (el trampolín sólo copia el CR4 del BSP).
     crate::arch::fpu::iniciar_cpu();
+    // [2.2.0] CR0 con el que queda el AP (el trampolín limpia CD y NW): sale en
+    // /proc/smp para que la CI vea que la caché está activa en todas las CPU.
+    NUCLEOS_CR0[idx].store(crate::arch::smp::leer_cr0(), Ordering::SeqCst);
     // LAPIC del AP: habilitar (SVR.bit8) con vector espurio 0xFF, TPR = 0,
     // LINT0/LINT1 enmascarados (el PIC sólo llega al BSP), temporizador parado.
     lapic_escribir(LAPIC_SVR, 0x100 | crate::arch::idt::VECTOR_IPI_ESPURIO as u32);
@@ -1203,6 +1206,15 @@ pub fn vigilar_ap_inactivos() {
 }
 
 static SMP_PLANIFICAR: AtomicBool = AtomicBool::new(true);
+/// [2.2.0] CR0 de cada CPU al terminar su arranque (0 = no arrancó).
+pub static NUCLEOS_CR0: [AtomicU64; MAX_CORES] = [const { AtomicU64::new(0) }; MAX_CORES];
+
+pub fn leer_cr0() -> u64 {
+    let cr0: u64;
+    unsafe { core::arch::asm!("mov {}, cr0", out(reg) cr0, options(nomem, nostack, preserves_flags)); }
+    cr0
+}
+
 pub fn planificacion_smp_activa() -> bool { SMP_PLANIFICAR.load(Ordering::SeqCst) }
 pub fn fijar_planificacion_smp(on: bool) { SMP_PLANIFICAR.store(on, Ordering::SeqCst); }
 

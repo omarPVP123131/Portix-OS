@@ -127,6 +127,10 @@ impl Inodo {
 /// disco (146 lecturas de cada uno al escribir 72 bloques con dd).
 struct CacheBloques {
     datos: Vec<u8>,
+    /// [2.2.0] Caché grande: marcos físicos de 4 KiB (direcciones virtuales del
+    /// mapa directo) en vez de `datos`, que vive en el heap del núcleo (64 MiB
+    /// en total y como mucho 4 MiB por reserva). Vacío = se usa `datos`.
+    frames: Vec<usize>,
     tags: Vec<u32>,
     usos: Vec<u32>,
     reloj: u32,
@@ -139,6 +143,57 @@ struct CacheBloques {
 const VIAS: usize = 8;
 
 const CACHE_BYTES: usize = 2 * 1024 * 1024;
+
+/// [2.2.0] La raíz se queda con una caché de bloques de RAM/16 (entre 2 y 64
+/// MiB; 32 MiB con 512 MiB) en marcos físicos. Con 2 MiB, releer un fichero de
+/// 16 MiB recién escrito iba al disco entero cada vez: 89 MB/s con KVM frente
+/// a 20 GB/s de Linux, que lo sirve de su caché de páginas. Se reserva entera
+/// al montar —no crece ni encoge con el uso, así que no se confunde con una
+/// fuga— y sólo una instancia la tiene (las demás, los 2 MiB de siempre).
+const CACHE_GRANDE_MAX: usize = 64 * 1024 * 1024;
+static CACHE_GRANDE_OCUPADA: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// [2.2.0] Entradas de la caché ruta -> inodo (correspondencia directa por hash).
+const PATH_CACHE_SLOTS: usize = 128;
+
+#[inline]
+fn path_hash(s: &str) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in s.bytes() { h = (h ^ b as u64).wrapping_mul(0x100_0000_01b3); }
+    h
+}
+
+/// [2.2.0] Caché ruta -> número de inodo para TODAS las resoluciones (antes
+/// sólo `leer`, con 16 entradas): `stat` y `open` recorrían la ruta desde la
+/// raíz leyendo cada directorio. Se vacía con cualquier cambio del árbol
+/// (`olvidar_rutas`); no guarda resultados negativos.
+struct PathCache {
+    slots: Vec<Option<(u64, String, u32)>>,
+}
+
+impl PathCache {
+    fn new() -> PathCache { PathCache { slots: Vec::new() } }
+    fn get(&self, ruta: &str) -> Option<u32> {
+        if self.slots.is_empty() { return None; }
+        let h = path_hash(ruta);
+        match &self.slots[(h as usize) % PATH_CACHE_SLOTS] {
+            Some((hh, r, num)) if *hh == h && r == ruta => Some(*num),
+            _ => None,
+        }
+    }
+    fn put(&mut self, ruta: &str, num: u32) {
+        if self.slots.is_empty() { self.slots.resize(PATH_CACHE_SLOTS, None); }
+        let h = path_hash(ruta);
+        self.slots[(h as usize) % PATH_CACHE_SLOTS] = Some((h, String::from(ruta), num));
+    }
+    fn remove(&mut self, ruta: &str) {
+        if self.slots.is_empty() { return; }
+        let h = path_hash(ruta);
+        let i = (h as usize) % PATH_CACHE_SLOTS;
+        if matches!(&self.slots[i], Some((hh, r, _)) if *hh == h && r == ruta) { self.slots[i] = None; }
+    }
+    fn clear(&mut self) { for s in self.slots.iter_mut() { *s = None; } }
+}
 
 /// [2.1.1] Tamaño máximo de un tramo leído de una vez (= el búfer DMA del IDE):
 /// los bloques físicamente contiguos que faltan en caché se piden en UNA orden
@@ -165,16 +220,82 @@ pub static VOLCADO_PLAZO: core::sync::atomic::AtomicU64 =
 #[inline]
 fn plazo() -> u64 { VOLCADO_PLAZO.load(core::sync::atomic::Ordering::Relaxed) }
 
-/// [2.1.1] Entradas de la caché ruta -> número de inodo de `leer`.
-const RUTAS_CACHE: usize = 16;
-
 impl CacheBloques {
     fn nueva(bs: usize) -> CacheBloques {
+        if let Some(c) = CacheBloques::nueva_grande(bs) { return c; }
         let ranuras = ((CACHE_BYTES / bs).max(16) / VIAS).max(1) * VIAS;
         CacheBloques {
-            datos: alloc::vec![0u8; ranuras * bs], tags: alloc::vec![0u32; ranuras],
+            datos: alloc::vec![0u8; ranuras * bs], frames: Vec::new(), tags: alloc::vec![0u32; ranuras],
             usos: alloc::vec![0u32; ranuras], reloj: 0, ranuras, conjuntos: ranuras / VIAS,
             aciertos: 0, fallos: 0,
+        }
+    }
+
+    /// [2.2.0] Ver `CACHE_GRANDE_MAX`. `None` si ya la tiene otra instancia, si
+    /// el bloque no cabe en un marco o si no hay marcos para más de 2 MiB.
+    fn nueva_grande(bs: usize) -> Option<CacheBloques> {
+        use core::sync::atomic::Ordering;
+        const MARCO: usize = 4096;
+        if bs == 0 || bs > MARCO || MARCO % bs != 0 { return None; }
+        if CACHE_GRANDE_OCUPADA.swap(true, Ordering::AcqRel) { return None; }
+        let (total, libres, _, _) = crate::mem::marcos::estadisticas();
+        let bytes = (total * MARCO / 16).min(CACHE_GRANDE_MAX).min(libres * MARCO / 4);
+        // Múltiplo de VIAS ranuras: VIAS marcos dan VIAS * (MARCO / bs) ranuras.
+        let quiero = (bytes / MARCO) / VIAS * VIAS;
+        if quiero * MARCO <= CACHE_BYTES {
+            CACHE_GRANDE_OCUPADA.store(false, Ordering::Release);
+            return None;
+        }
+        let mut frames: Vec<usize> = Vec::with_capacity(quiero);
+        while frames.len() < quiero {
+            match crate::mem::marcos::asignar() {
+                Some(p) => frames.push(crate::mem::paging::phys_to_virt(p)),
+                None => break,
+            }
+        }
+        frames.truncate(frames.len() / VIAS * VIAS);
+        if frames.len() * MARCO <= CACHE_BYTES {
+            for &v in &frames { crate::mem::marcos::liberar(crate::mem::paging::virt_to_phys(v)); }
+            CACHE_GRANDE_OCUPADA.store(false, Ordering::Release);
+            return None;
+        }
+        let ranuras = frames.len() * (MARCO / bs);
+        {
+            let _linea = crate::drivers::serial::bloque();
+            crate::drivers::serial::write_str("[EXT2] cache de bloques grande: ");
+            crate::drivers::serial::write_usize(frames.len() * MARCO / 1024);
+            crate::drivers::serial::write_str(" KiB en marcos fisicos\n");
+        }
+        Some(CacheBloques {
+            datos: Vec::new(), frames, tags: alloc::vec![0u32; ranuras],
+            usos: alloc::vec![0u32; ranuras], reloj: 0, ranuras, conjuntos: ranuras / VIAS,
+            aciertos: 0, fallos: 0,
+        })
+    }
+
+    /// Bytes de la ranura `r`.
+    #[inline] fn ranura(&self, r: usize, bs: usize) -> &[u8] {
+        if self.frames.is_empty() { return &self.datos[r * bs..(r + 1) * bs]; }
+        let off = r * bs;
+        unsafe { core::slice::from_raw_parts((self.frames[off / 4096] + off % 4096) as *const u8, bs) }
+    }
+    #[inline] fn ranura_mut(&mut self, r: usize, bs: usize) -> &mut [u8] {
+        if self.frames.is_empty() { return &mut self.datos[r * bs..(r + 1) * bs]; }
+        let off = r * bs;
+        unsafe { core::slice::from_raw_parts_mut((self.frames[off / 4096] + off % 4096) as *mut u8, bs) }
+    }
+    /// [2.2.0] Copia sólo `out.len()` bytes desde `off` del bloque `b` (un
+    /// inodo de 128-256 bytes), sin copiar el bloque entero.
+    fn buscar_trozo(&mut self, b: u32, bs: usize, off: usize, out: &mut [u8]) -> bool {
+        match self.hallar(b) {
+            Some(r) => {
+                let n = out.len();
+                out.copy_from_slice(&self.ranura(r, bs)[off..off + n]);
+                self.tocar(r);
+                self.aciertos += 1;
+                true
+            }
+            None => { self.fallos += 1; false }
         }
     }
     /// Hueco que contiene el bloque `b`, si está.
@@ -196,7 +317,7 @@ impl CacheBloques {
     fn buscar(&mut self, b: u32, bs: usize, out: &mut [u8]) -> bool {
         match self.hallar(b) {
             Some(r) => {
-                out[..bs].copy_from_slice(&self.datos[r * bs..(r + 1) * bs]);
+                out[..bs].copy_from_slice(self.ranura(r, bs));
                 self.tocar(r);
                 self.aciertos += 1;
                 true
@@ -206,7 +327,7 @@ impl CacheBloques {
     }
     fn guardar(&mut self, b: u32, bs: usize, src: &[u8]) {
         let r = match self.hallar(b) { Some(r) => r, None => self.victima(b) };
-        self.datos[r * bs..(r + 1) * bs].copy_from_slice(&src[..bs]);
+        self.ranura_mut(r, bs).copy_from_slice(&src[..bs]);
         self.tags[r] = b.wrapping_add(1);
         self.tocar(r);
     }
@@ -215,6 +336,14 @@ impl CacheBloques {
     #[inline] fn contiene(&self, b: u32) -> bool { self.hallar(b).is_some() }
     fn invalidar(&mut self, b: u32) {
         if let Some(r) = self.hallar(b) { self.tags[r] = 0; }
+    }
+}
+
+impl Drop for CacheBloques {
+    fn drop(&mut self) {
+        if self.frames.is_empty() { return; }
+        for &v in &self.frames { crate::mem::marcos::liberar(crate::mem::paging::virt_to_phys(v)); }
+        CACHE_GRANDE_OCUPADA.store(false, core::sync::atomic::Ordering::Release);
     }
 }
 
@@ -258,8 +387,7 @@ pub struct Ext2 {
     /// volvía a recorrer todos los directorios de la ruta. Sólo guarda el
     /// NÚMERO (el inodo se relee siempre: tamaño y bloques nunca quedan
     /// viejos) y se vacía en toda operación que cambia el árbol.
-    rutas: Vec<(String, u32)>,
-    rutas_turno: usize,
+    rutas: crate::arch::spinlock::Spinlock<PathCache>,
     /// [2.1.1] Bloques escritos y aún no volcados: bloque -> contenido. Las
     /// lecturas los miran antes que la caché y el disco. [2.2.0] Siempre
     /// `Some` desde el montaje: el lote dura entre operaciones (volcado
@@ -424,25 +552,8 @@ impl Ext2 {
     fn resolver_lectura(&mut self, ruta: &str) -> Resultado<(u32, Inodo)> {
         // [2.2.0] Con chroot los enlaces absolutos se resuelven distinto según
         // la raíz del proceso: la caché (compartida) no se usa ni se llena.
-        if crate::syscall::raiz::raiz_relativa_a(self.prefijo.as_str()).is_some() {
-            return self.resolver(ruta);
-        }
-        if let Some(&(_, num)) = self.rutas.iter().find(|(r, _)| r == ruta) {
-            if let Ok(ino) = self.leer_inodo(num) {
-                // Defensa: un inodo liberado (enlaces 0 / modo 0) no se sirve.
-                if ino.enlaces > 0 && ino.modo != 0 && !ino.es_lnk() { return Ok((num, ino)); }
-            }
-            self.rutas.retain(|(r, _)| r != ruta);
-        }
-        let (num, ino) = self.resolver(ruta)?;
-        if self.rutas.len() < RUTAS_CACHE {
-            self.rutas.push((String::from(ruta), num));
-        } else {
-            let t = self.rutas_turno % RUTAS_CACHE;
-            self.rutas[t] = (String::from(ruta), num);
-            self.rutas_turno = self.rutas_turno.wrapping_add(1);
-        }
-        Ok((num, ino))
+        // [2.2.0] La caché ruta -> inodo la usa ya `resolver` para todos.
+        self.resolver(ruta)
     }
 
     /// [2.1.1] Ejecuta una operación que modifica el volumen con las escrituras
@@ -519,7 +630,7 @@ impl Ext2 {
     }
 
     /// [2.1.1] El árbol cambia: la caché de rutas deja de valer.
-    #[inline] fn olvidar_rutas(&mut self) { self.rutas.clear(); }
+    #[inline] fn olvidar_rutas(&mut self) { self.rutas.lock().clear(); }
 
     fn escribir_bloque(&self, b: u32, buf: &[u8]) -> Resultado<()> {
         if b >= self.bloques_total || b < self.primer_dato { return Err(errno::EIO); }
@@ -635,8 +746,7 @@ impl Ext2 {
             sparse: ro_compat & ROCOMPAT_SPARSE_SUPER != 0,
             sucio: false,
             ultimo_volcado: 0,
-            rutas: Vec::new(),
-            rutas_turno: 0,
+            rutas: crate::arch::spinlock::Spinlock::new(PathCache::new()),
             lote: crate::arch::spinlock::Spinlock::new(Some(alloc::collections::BTreeMap::new())),
             en_operacion: 0,
             sucio_desde: 0,
@@ -741,6 +851,20 @@ impl Ext2 {
 
     fn leer_inodo(&self, num: u32) -> Resultado<Inodo> {
         let (b, o) = self.pos_inodo(num)?;
+        // [2.2.0] Sólo los bytes del inodo si el bloque está en memoria (en el
+        // lote o en la caché): antes se reservaba, ponía a cero y copiaba el
+        // bloque entero (4 KiB) para sacar 128-256 bytes, tres veces por `stat`.
+        const MAX_INODO: usize = 1024;
+        if self.tam_inodo <= MAX_INODO && b < self.bloques_total {
+            let mut ino = [0u8; MAX_INODO];
+            let n = self.tam_inodo;
+            if let Some(m) = self.lote.lock().as_ref() {
+                if let Some(d) = m.get(&b) { return Ok(Inodo::de_bytes(&d[o..o + n])); }
+            }
+            if self.cache.lock().buscar_trozo(b, self.bs as usize, o, &mut ino[..n]) {
+                return Ok(Inodo::de_bytes(&ino[..n]));
+            }
+        }
         let mut buf = alloc::vec![0u8; self.bs as usize];
         self.leer_bloque(b, &mut buf)?;
         Ok(Inodo::de_bytes(&buf[o..o + self.tam_inodo]))
@@ -1247,7 +1371,25 @@ impl Ext2 {
         Err(errno::ELOOP)
     }
 
-    fn resolver(&self, ruta: &str) -> Resultado<(u32, Inodo)> { self.resolver_con(ruta, true) }
+    /// [2.2.0] Con la caché ruta -> inodo (ver `PathCache`). Con chroot los
+    /// enlaces absolutos se resuelven distinto según la raíz del proceso: la
+    /// caché (compartida) ni se usa ni se llena.
+    fn resolver(&self, ruta: &str) -> Resultado<(u32, Inodo)> {
+        if crate::syscall::raiz::raiz_relativa_a(self.prefijo.as_str()).is_some() {
+            return self.resolver_con(ruta, true);
+        }
+        let cached = self.rutas.lock().get(ruta);
+        if let Some(num) = cached {
+            if let Ok(ino) = self.leer_inodo(num) {
+                // Defensa: un inodo liberado (enlaces 0 / modo 0) no se sirve.
+                if ino.enlaces > 0 && ino.modo != 0 && !ino.es_lnk() { return Ok((num, ino)); }
+            }
+            self.rutas.lock().remove(ruta);
+        }
+        let (num, ino) = self.resolver_con(ruta, true)?;
+        self.rutas.lock().put(ruta, num);
+        Ok((num, ino))
+    }
 
     /// (número del padre, inodo del padre, nombre final). ENOTDIR si algún
     /// componente intermedio no es directorio; ENOENT si no existe.

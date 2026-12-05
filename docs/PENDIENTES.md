@@ -479,9 +479,15 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     a la cola de virtio-console (puerto 0xc050, 2,03 por vuelta): una por cada
     línea de traza. Se podrían ahorrar sin perder salida respetando
     `VRING_USED_F_NO_NOTIFY` (QEMU lo pone mientras vacía la cola).
-  - [ ] En reposo, la consola lee el LSR de la serie (0x3fd) y el estado del
-    8042 (0x64) una vez por tick: 118/s cada uno, 236 salidas a QEMU por
-    segundo con la máquina parada.
+  - [x] En reposo, la consola leía el LSR de la serie (0x3fd) y el estado del
+    8042 (0x64) una vez por tick: sondeo adaptativo, de 236 a 9 accesos a QEMU
+    por segundo con KVM (run 47448422964, 3120/3120/0). Quedan los EOI del
+    tick (PIC y LAPIC): un núcleo sin tick en reposo.
+  - [ ] `VIRTIO_RING_F_EVENT_IDX` en virtio-console ahorraría avisos con las
+    trazas activas (virtio-serial de QEMU nunca pone `VRING_USED_F_NO_NOTIFY`).
+  - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
+    con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
+    Lo propio sería guardar el inodo en el descriptor.
   - [ ] Lo que la tubería todavía deja al tick: el escritor que encuentra la
     tubería llena, `poll`/`select`/`epoll` sobre tuberías, los extremos de
     `socketpair` y quien escribe por `splice`/`tee`/`vmsplice` (no despiertan

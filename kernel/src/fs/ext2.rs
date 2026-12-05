@@ -204,7 +204,7 @@ const TRAMO_BYTES: usize = 64 * 1024;
 /// [2.2.0] Tramo máximo al VOLCAR bloques contiguos: lo que admite una orden
 /// DMA grande del IDE (ver `ata::DMA_BYTES_GRANDE`). La lectura adelantada
 /// sigue en TRAMO_BYTES para no barrer la caché.
-const TRAMO_ESCRITURA_BYTES: usize = 512 * 1024;
+const TRAMO_ESCRITURA_BYTES: usize = 2 * 1024 * 1024;
 
 /// [2.1.1] Tope de bloques sucios en memoria antes de volcarlos (también a
 /// mitad de una operación). [2.2.0] 4 MiB (antes 1): cada vaciado reescribe
@@ -494,22 +494,6 @@ pub fn hallar_particion_en(device_id: usize) -> Option<(u64, u64)> {
 
 // ─── E/S de bajo nivel ─────────────────────────────────────────────────────
 
-/// Diagnóstico de E/S fallida del disco raíz (visible en la serie).
-fn diag_disco(op: &str, lba: u64, n: usize, e: crate::drivers::storage::ata::AtaError) {
-    use crate::drivers::serial;
-    let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
-    serial::write_str("[EXT2] E/S fallida: "); serial::write_str(op);
-    serial::write_str(" lba="); serial::write_usize(lba as usize);
-    serial::write_str(" n="); serial::write_usize(n);
-    serial::write_str(" error="); serial::write_str(match e {
-        crate::drivers::storage::ata::AtaError::Timeout => "timeout",
-        crate::drivers::storage::ata::AtaError::DriveFault => "drive-fault",
-        crate::drivers::storage::ata::AtaError::DeviceError(_) => "device-error",
-        _ => "otro",
-    });
-    serial::write_str("\n");
-}
-
 impl Ext2 {
     fn spb(&self) -> u64 { (self.bs / 512) as u64 }
 
@@ -772,35 +756,23 @@ impl Ext2 {
 
     /// Escritura de bytes a un desplazamiento arbitrario de la partición
     /// (sólo para el superbloque, que vive a 1024 bytes).
+    /// Escribe `datos` en el byte `off` del sistema de ficheros, dentro de un
+    /// solo bloque (el superbloque y sus copias). [2.2.0] A través del lote,
+    /// como el resto de metadatos: antes vaciaba el lote, leía los sectores y
+    /// los escribía aparte (3 órdenes al disco), y ahora el bloque 0 sale en el
+    /// mismo tramo que la tabla de grupos que le sigue.
     fn escribir_bytes(&self, off: u64, datos: &[u8]) -> Resultado<()> {
         let t0 = p_tsc();
-        let r = self.escribir_bytes_medido(off, datos);
+        let bs = self.bs as u64;
+        let (b, o) = ((off / bs) as u32, (off % bs) as usize);
+        let r = if o + datos.len() <= bs as usize {
+            self.modificar_bloque(b, |d| d[o..o + datos.len()].copy_from_slice(datos))
+        } else {
+            Err(errno::EIO)
+        };
         p_sumar(&perfil::SUPERBLOQUES, 1);
         p_sumar(&perfil::CICLOS_SUPERBLOQUES, p_tsc().wrapping_sub(t0));
         r
-    }
-
-    fn escribir_bytes_medido(&self, off: u64, datos: &[u8]) -> Resultado<()> {
-        self.vaciar_lote()?; // [2.1.1] nada pendiente puede solaparse
-        let lba0 = self.lba_base + off / 512;
-        let n = ((off % 512) as usize + datos.len() + 511) / 512;
-        {
-            // Los bloques que solapan dejan de ser fiables en la caché.
-            let mut c = self.cache.lock();
-            let b0 = (off / self.bs as u64) as u32;
-            let b1 = ((off + datos.len() as u64 - 1) / self.bs as u64) as u32;
-            for b in b0..=b1 { c.invalidar(b); }
-        }
-        let mut buf = alloc::vec![0u8; n * 512];
-        registry::with_device(self.device_id, |d| match d {
-            Some(d) => {
-                d.read_sectors(lba0, n, &mut buf).map_err(|e| { diag_disco("read", lba0, n, e); errno::EIO })?;
-                let o = (off % 512) as usize;
-                buf[o..o + datos.len()].copy_from_slice(datos);
-                d.write_sectors(lba0, n, &buf).map_err(|e| { diag_disco("write", lba0, n, e); errno::EIO })
-            }
-            None => { diag_disco("sin-dispositivo", lba0, n, crate::drivers::storage::ata::AtaError::Timeout); Err(errno::EIO) }
-        })
     }
 
     fn vaciar_cache_disco(&self) -> Resultado<()> {

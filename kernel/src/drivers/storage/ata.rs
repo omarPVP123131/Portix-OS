@@ -1057,14 +1057,28 @@ pub mod perfil {
     #[inline] pub fn tsc() -> u64 { unsafe { core::arch::x86_64::_rdtsc() } }
     #[inline] pub fn sumar(c: &AtomicU64, v: u64) { c.fetch_add(v, Ordering::Relaxed); }
 }
+/// [2.2.0] Por canal (primario, secundario): dirección de la tabla PRD ya
+/// escrita en el bus maestro (0 = ninguna) y bits 5-6 de su estado (> 0xFF =
+/// sin leer todavía). Evitan dos o tres salidas de la VM por orden.
+static BM_PRD_PUESTA: [core::sync::atomic::AtomicU32; 2] =
+    [core::sync::atomic::AtomicU32::new(0), core::sync::atomic::AtomicU32::new(0)];
+static BM_BITS_DMA: [core::sync::atomic::AtomicU16; 2] =
+    [core::sync::atomic::AtomicU16::new(0x100), core::sync::atomic::AtomicU16::new(0x100)];
+/// [2.2.0] Espera antes del primer sondeo, por sector (128 ns = 4 GB/s). Con
+/// 256 (2 GB/s) casi todas las órdenes habían terminado al primer sondeo (1,45
+/// sondeos por orden con KVM, run 47486919520), así que parte de la espera
+/// sobraba: 10 de los 36 ms de escribir 16 MiB.
+const ESPERA_NS_POR_SECTOR: u64 = 128;
 static mut DMA_PRD: crate::drivers::mmio::DmaBuffer = crate::drivers::mmio::DmaBuffer::empty();
 static mut DMA_BUF: crate::drivers::mmio::DmaBuffer = crate::drivers::mmio::DmaBuffer::empty();
 const DMA_BYTES: usize = SECTORES_POR_ORDEN * 512; // 64 KiB: una entrada PRD (cuenta 0 = 64 KiB)
-/// [2.2.0] Búfer DMA grande: 8 entradas PRD de 64 KiB, órdenes LBA48 de hasta
-/// 1024 sectores. Con KVM una orden cuesta ~25 salidas de la VM sea cual sea
-/// su tamaño: 16 MiB eran 256 órdenes y pasan a 32. Si no hay 512 KiB
-/// contiguos, se sigue con DMA_BYTES.
-const DMA_BYTES_GRANDE: usize = 8 * DMA_BYTES;
+/// [2.2.0] Búfer DMA grande: 32 entradas PRD de 64 KiB, órdenes LBA48 de
+/// hasta 4096 sectores (2 MiB). Con KVM una orden cuesta unas 20 salidas de la
+/// VM sea cual sea su tamaño (~15 µs cada una en el runner de la CI): 16 MiB
+/// eran 256 órdenes de 64 KiB y pasan a 8. Si no hay 2 MiB contiguos, se
+/// prueba con 512 KiB y luego con DMA_BYTES.
+const DMA_BYTES_GRANDE: usize = 32 * DMA_BYTES;
+const DMA_BYTES_MEDIO: usize = 8 * DMA_BYTES;
 
 /// Sectores que caben en una orden DMA (según el búfer que se consiguió).
 fn dma_sectores_max() -> usize {
@@ -1129,12 +1143,16 @@ fn dma_preparar() -> bool {
         crate::drivers::bus::pci::pci_write16(d.bus, d.device, d.function, 0x04, (cmd as u16) | 0x0005);
     }
     // [2.2.0] Primero el búfer grande (alineado a 64 KiB: ninguna entrada PRD
-    // cruza un límite de 64 KiB); si no es contiguo, el de siempre.
-    let grande = match crate::drivers::mmio::dma_alloc(DMA_BYTES_GRANDE, DMA_BYTES) {
-        Some(b) if dma_fisico_contiguo(&b).is_some() => Some(b),
-        Some(mut b) => { crate::drivers::mmio::dma_free(&mut b); None }
-        None => None,
-    };
+    // cruza un límite de 64 KiB); si no es contiguo, el mediano y el de siempre.
+    let mut grande = None;
+    for tam in [DMA_BYTES_GRANDE, DMA_BYTES_MEDIO] {
+        grande = match crate::drivers::mmio::dma_alloc(tam, DMA_BYTES) {
+            Some(b) if dma_fisico_contiguo(&b).is_some() => Some(b),
+            Some(mut b) => { crate::drivers::mmio::dma_free(&mut b); None }
+            None => None,
+        };
+        if grande.is_some() { break; }
+    }
     let (Some(prd), Some(buf)) = (
         crate::drivers::mmio::dma_alloc(4096, 4096),
         grande.or_else(|| crate::drivers::mmio::dma_alloc(DMA_BYTES, DMA_BYTES)),
@@ -1186,7 +1204,7 @@ impl AtaDrive {
         dma_preparar()
     }
 
-    /// Una orden DMA de `n` (1..=128) sectores desde `lba`, sobre
+    /// Una orden DMA de `n` sectores (hasta `dma_sectores_max()`; 256 en LBA28) desde `lba`, sobre
     /// `buf[primero*512 ..]`. `Err` = no se pudo por DMA (el llamante repite
     /// por PIO); el DMA queda desactivado.
     unsafe fn dma_orden(&mut self, lba: u64, n: usize, buf: *mut u8, primero: usize,
@@ -1213,24 +1231,47 @@ impl AtaDrive {
         }
         core::sync::atomic::fence(Ordering::SeqCst);
         let hacia_memoria: u8 = if escribir { 0 } else { 0x08 };
-        port_outb(bmb + bm::CMD, 0);
-        port_outl(bmb + bm::PRD, prd.paddr as u32);
-        port_outb(bmb + bm::STATUS, port_inb(bmb + bm::STATUS) | 0x06); // limpia error e interrupción
+        // [2.2.0] Con KVM cada acceso a un puerto es una salida de la VM (~15 µs
+        // en el runner de la CI, que anida KVM): sólo los imprescindibles.
+        // - CMD ya está a 0: lo deja así el final de la orden anterior (y todo
+        //   camino de error) y el arranque.
+        // - La tabla PRD es siempre la misma: su dirección se escribe una vez.
+        // - El estado del bus maestro se limpia (bits 1 y 2, se borran con 1)
+        //   conservando los bits 5-6 (DMA posible en maestro/esclavo), que se
+        //   leen una vez y luego se toman del último sondeo.
+        let canal = if c.base == 0x170 { 1 } else { 0 };
+        if BM_PRD_PUESTA[canal].load(Ordering::Relaxed) != prd.paddr as u32 {
+            port_outl(bmb + bm::PRD, prd.paddr as u32);
+            BM_PRD_PUESTA[canal].store(prd.paddr as u32, Ordering::Relaxed);
+        }
+        let bits = match BM_BITS_DMA[canal].load(Ordering::Relaxed) {
+            b if b <= 0xFF => b as u8,
+            _ => port_inb(bmb + bm::STATUS) & 0x60,
+        };
+        port_outb(bmb + bm::STATUS, bits | 0x06); // limpia error e interrupción
         port_outb(bmb + bm::CMD, hacia_memoria);
 
         let slave_bit = if self.is_slave { 0x10u8 } else { 0x00u8 };
         let r = (|| -> AtaResult<()> {
+            // [2.2.0] Selección corta: escribir DRIVE_HEAD, 400 ns (por TSC) y
+            // una lectura del estado alternativo. La orden anterior terminó
+            // con BSY y DRQ a 0; si aun así no está listo (u otro camino dejó
+            // el canal ocupado: el disco ignora la escritura), la de siempre,
+            // que espera y vuelve a seleccionar. Antes eran 5 accesos.
+            let cabeza = if ext { 0xE0 | slave_bit } else { 0xE0 | slave_bit | ((lba >> 24) as u8 & 0x0F) };
+            c.outb(reg::DRIVE_HEAD, cabeza);
+            c.delay400ns();
+            let st = c.ctrl_inb();
+            if st & (status::BSY | status::DRQ) != 0 || st & status::RDY == 0 {
+                c.select_drive(cabeza)?;
+            }
+            // FEATURES no se escribe: READ/WRITE DMA (EXT) no lo usan.
             if ext {
-                c.select_drive(0xE0 | slave_bit)?;
-                c.outb(reg::FEATURES,    0);
-                c.outb(reg::SECTOR_CNT,  (n >> 8) as u8); // [2.2.0] byte alto (n hasta 1024)
+                c.outb(reg::SECTOR_CNT,  (n >> 8) as u8); // [2.2.0] byte alto (n hasta 4096)
                 c.outb(reg::LBA_LO,     (lba >> 24) as u8);
                 c.outb(reg::LBA_MID,    (lba >> 32) as u8);
                 c.outb(reg::LBA_HI,     (lba >> 40) as u8);
-            } else {
-                c.select_drive(0xE0 | slave_bit | ((lba >> 24) as u8 & 0x0F))?;
             }
-            c.outb(reg::FEATURES,    0);
             c.outb(reg::SECTOR_CNT,  n as u8);
             c.outb(reg::LBA_LO,      lba as u8);
             c.outb(reg::LBA_MID,    (lba >>  8) as u8);
@@ -1258,10 +1299,10 @@ impl AtaDrive {
         let mut sondeos = 0u32;
         // [2.1.1] Con KVM cada lectura de estado es una salida de la VM. Antes
         // del primer sondeo se espera (por TSC, sin salidas) lo que tardaría la
-        // orden a ~2 GB/s, muy por encima de un IDE real; después, sondeos
+        // orden a ESPERA_NS_POR_SECTOR, muy por encima de un IDE real; después, sondeos
         // espaciados de 1 a 32 µs. PlazoAta sigue marcando el límite.
         let t_espera = perfil::tsc();
-        let _ = espera_ns((n as u64) * 256);
+        let _ = espera_ns((n as u64) * ESPERA_NS_POR_SECTOR);
         let mut pausa_ns = 1000u64;
         while plazo.sigue() {
             sondeos += 1;
@@ -1271,7 +1312,12 @@ impl AtaDrive {
             }
             st_bm = port_inb(bmb + bm::STATUS);
             if st_bm & 0x02 != 0 { break; }
-            if (st_bm & 0x01 == 0 || st_bm & 0x04 != 0) && c.ctrl_inb() & status::BSY == 0 {
+            // [2.2.0] Bus parado: la transferencia acabó. No se lee además el
+            // estado alternativo (una salida más): si el disco sigue con BSY,
+            // la lectura de STATUS de abajo espera a que lo suelte. El bit de
+            // interrupción no sirve de aviso: el canal va con nIEN.
+            if st_bm & 0x01 == 0 { fin = true; break; }
+            if st_bm & 0x04 != 0 && c.ctrl_inb() & status::BSY == 0 {
                 fin = true;
                 break;
             }
@@ -1280,8 +1326,13 @@ impl AtaDrive {
         perfil::sumar(&perfil::CICLOS_ESPERA, perfil::tsc().wrapping_sub(t_espera));
         perfil::sumar(&perfil::SONDEOS, sondeos as u64);
         port_outb(bmb + bm::CMD, 0);
-        let st = c.inb(reg::STATUS);
-        port_outb(bmb + bm::STATUS, port_inb(bmb + bm::STATUS) | 0x06);
+        let mut st = c.inb(reg::STATUS);
+        if fin && st & status::BSY != 0 {
+            st = c.wait_not_busy().unwrap_or(status::ERR);
+        }
+        // Limpia error e interrupción con los bits 5-6 del último sondeo.
+        port_outb(bmb + bm::STATUS, (st_bm & 0x60) | 0x06);
+        BM_BITS_DMA[canal].store((st_bm & 0x60) as u16, Ordering::Relaxed);
         crate::mem::paging::respirar(); // [T-026]
         // Las tres primeras órdenes dejan constancia (diagnóstico en la CI).
         if DMA_ORDENES.load(Ordering::Relaxed) < 3 {

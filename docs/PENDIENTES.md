@@ -533,7 +533,10 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     en AMD (run 47474263733): 219 ciclos de entrada, marco e `iretq`, 227 de
     prólogo y epílogo, 10 de cuerpo. **Hecho después:** contadores por CPU,
     menos barreras en el cerrojo grande y en `replanificar`, señales sin
-    cerrojo. Queda: las dos lecturas del TSC de la ventana IF=0 y `iretq`.
+    cerrojo; `percpu::actual()` inline (antes una llamada con 5 push/pop,
+    una docena de veces por syscall); estado por CPU en líneas propias.
+    Queda: las dos lecturas del TSC de la ventana IF=0, el `lock cmpxchg`
+    del cerrojo grande y `iretq`.
   - [x] `read` de 4 KiB de /dev/zero a ×3,5 de Linux: 32 validaciones del
     destino (CR3 y tabla de páginas) por cada 4 KiB. Ahora una por página
     (`paging::zero_user`). TCG: de 9,4 a 4,2 µs. KVM (run 47478024900,

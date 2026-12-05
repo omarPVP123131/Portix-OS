@@ -46,14 +46,24 @@ pub static IRQ0_SITIO_RIP: AtomicU64 = AtomicU64::new(0);
 // distinguir: `irq0_sitio` mezclaba el pid actual con la ÚLTIMA syscall de la
 // CPU, que podía ser de otro proceso y de otro momento.
 const MAX_CPU_VENTANA: usize = crate::arch::percpu::MAX_CPUS;
-static V_ENTRADA_TSC: [AtomicU64; MAX_CPU_VENTANA] = [const { AtomicU64::new(0) }; MAX_CPU_VENTANA];
-static V_ENTRADA_RIP: [AtomicU64; MAX_CPU_VENTANA] = [const { AtomicU64::new(0) }; MAX_CPU_VENTANA];
-static V_ENTRADA_PID: [AtomicU64; MAX_CPU_VENTANA] = [const { AtomicU64::new(0) }; MAX_CPU_VENTANA];
-/// nr | (abi << 32): abi 0 = nativa (`int 0x80`), 1 = Linux (`syscall`).
-static V_ENTRADA_NR: [AtomicU64; MAX_CPU_VENTANA] = [const { AtomicU64::new(0) }; MAX_CPU_VENTANA];
-static V_ENTRADA_A1: [AtomicU64; MAX_CPU_VENTANA] = [const { AtomicU64::new(0) }; MAX_CPU_VENTANA];
-static V_ENTRADA_A2: [AtomicU64; MAX_CPU_VENTANA] = [const { AtomicU64::new(0) }; MAX_CPU_VENTANA];
-static V_ENTRADA_A3: [AtomicU64; MAX_CPU_VENTANA] = [const { AtomicU64::new(0) }; MAX_CPU_VENTANA];
+/// [2.2.0] Los campos de la ventana de cada CPU, juntos en una línea de caché
+/// propia. Antes eran 7 arrays indexados por CPU: las entradas de la CPU 0 y
+/// la 1 compartían línea y cada syscall de una invalidaba la de la otra.
+#[repr(C, align(64))]
+struct VentanaCpu {
+    tsc: AtomicU64,
+    rip: AtomicU64,
+    pid: AtomicU64,
+    /// nr | (abi << 32): abi 0 = nativa (`int 0x80`), 1 = Linux (`syscall`).
+    nr: AtomicU64,
+    a1: AtomicU64,
+    a2: AtomicU64,
+    a3: AtomicU64,
+}
+static V_ENTRADA: [VentanaCpu; MAX_CPU_VENTANA] = [const { VentanaCpu {
+    tsc: AtomicU64::new(0), rip: AtomicU64::new(0), pid: AtomicU64::new(0), nr: AtomicU64::new(0),
+    a1: AtomicU64::new(0), a2: AtomicU64::new(0), a3: AtomicU64::new(0),
+} }; MAX_CPU_VENTANA];
 
 pub static VENTANAS_TOTAL: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
 pub static VENTANA_PEOR_US: AtomicU64 = AtomicU64::new(0);
@@ -124,15 +134,15 @@ impl VentanaIf0 {
     #[inline(always)]
     pub fn abrir_args(nr: u64, abi: u64, a1: u64, a2: u64, a3: u64) -> Self {
         let cpu = cpu_ventana();
-        V_ENTRADA_A1[cpu].store(a1, Ordering::Relaxed);
-        V_ENTRADA_A2[cpu].store(a2, Ordering::Relaxed);
-        V_ENTRADA_A3[cpu].store(a3, Ordering::Relaxed);
-        V_ENTRADA_NR[cpu].store((nr & 0xFFFF_FFFF) | ((abi & 0xF) << 32), Ordering::Relaxed);
-        V_ENTRADA_PID[cpu].store(crate::arch::percpu::pid_actual(), Ordering::Relaxed);
-        V_ENTRADA_RIP[cpu].store(rip_actual(), Ordering::Relaxed);
+        V_ENTRADA[cpu].a1.store(a1, Ordering::Relaxed);
+        V_ENTRADA[cpu].a2.store(a2, Ordering::Relaxed);
+        V_ENTRADA[cpu].a3.store(a3, Ordering::Relaxed);
+        V_ENTRADA[cpu].nr.store((nr & 0xFFFF_FFFF) | ((abi & 0xF) << 32), Ordering::Relaxed);
+        V_ENTRADA[cpu].pid.store(crate::arch::percpu::pid_actual(), Ordering::Relaxed);
+        V_ENTRADA[cpu].rip.store(rip_actual(), Ordering::Relaxed);
         // El TSC se escribe AL FINAL: mientras valga 0 la ventana no cuenta, así
         // un tick que llegue a mitad de los `store` no lee un registro a medias.
-        V_ENTRADA_TSC[cpu].store(unsafe { core::arch::x86_64::_rdtsc() }, Ordering::Relaxed);
+        V_ENTRADA[cpu].tsc.store(unsafe { core::arch::x86_64::_rdtsc() }, Ordering::Relaxed);
         VENTANAS_TOTAL.sumar();
         VentanaIf0 { cpu, activa: true }
     }
@@ -143,7 +153,12 @@ impl Drop for VentanaIf0 {
         if !self.activa {
             return;
         }
-        let t = V_ENTRADA_TSC[self.cpu].swap(0, Ordering::Relaxed);
+        // [2.2.0] Sin `swap` (un `xchg` es una barrera completa): sólo esta
+        // CPU escribe su ventana, y un tick entre la lectura y la escritura la
+        // ve abierta, que es justo lo que está.
+        let v = &V_ENTRADA[self.cpu];
+        let t = v.tsc.load(Ordering::Relaxed);
+        v.tsc.store(0, Ordering::Relaxed);
         if t == 0 {
             return;
         }
@@ -159,13 +174,13 @@ impl Drop for VentanaIf0 {
             let us = ciclos / tpu;
             let rip_out = rip_actual();
             VENTANA_PEOR_RIP_OUT.store(rip_out, Ordering::Relaxed);
-            VENTANA_PEOR_RIP_IN.store(V_ENTRADA_RIP[self.cpu].load(Ordering::Relaxed), Ordering::Relaxed);
-            VENTANA_PEOR_PID.store(V_ENTRADA_PID[self.cpu].load(Ordering::Relaxed), Ordering::Relaxed);
-            VENTANA_PEOR_NR.store(V_ENTRADA_NR[self.cpu].load(Ordering::Relaxed), Ordering::Relaxed);
+            VENTANA_PEOR_RIP_IN.store(V_ENTRADA[self.cpu].rip.load(Ordering::Relaxed), Ordering::Relaxed);
+            VENTANA_PEOR_PID.store(V_ENTRADA[self.cpu].pid.load(Ordering::Relaxed), Ordering::Relaxed);
+            VENTANA_PEOR_NR.store(V_ENTRADA[self.cpu].nr.load(Ordering::Relaxed), Ordering::Relaxed);
             VENTANA_PEOR_CPU.store(self.cpu as u64, Ordering::Relaxed);
-            VENTANA_PEOR_A1.store(V_ENTRADA_A1[self.cpu].load(Ordering::Relaxed), Ordering::Relaxed);
-            VENTANA_PEOR_A2.store(V_ENTRADA_A2[self.cpu].load(Ordering::Relaxed), Ordering::Relaxed);
-            VENTANA_PEOR_A3.store(V_ENTRADA_A3[self.cpu].load(Ordering::Relaxed), Ordering::Relaxed);
+            VENTANA_PEOR_A1.store(V_ENTRADA[self.cpu].a1.load(Ordering::Relaxed), Ordering::Relaxed);
+            VENTANA_PEOR_A2.store(V_ENTRADA[self.cpu].a2.load(Ordering::Relaxed), Ordering::Relaxed);
+            VENTANA_PEOR_A3.store(V_ENTRADA[self.cpu].a3.load(Ordering::Relaxed), Ordering::Relaxed);
             VENTANA_PEOR_US.store(us, Ordering::Relaxed); // último: da validez al resto
         }
     }
@@ -174,7 +189,7 @@ impl Drop for VentanaIf0 {
 /// ¿La ventana de esta CPU estaba abierta antes del tick anterior?
 /// Devuelve (dentro, µs_abierta, nr|abi<<32, pid).
 fn ventana_cubre(cpu: usize, tsc_tick_anterior: u64, ahora: u64) -> (bool, u64, u64, u64) {
-    let entrada = V_ENTRADA_TSC[cpu].load(Ordering::Relaxed);
+    let entrada = V_ENTRADA[cpu].tsc.load(Ordering::Relaxed);
     if entrada == 0 {
         return (false, 0, 0, 0);
     }
@@ -185,7 +200,7 @@ fn ventana_cubre(cpu: usize, tsc_tick_anterior: u64, ahora: u64) -> (bool, u64, 
     // T-026 en el run 46985516480 (hueco de 298 ms «dentro» del exit_group del
     // pid 27, cuando la peor ventana medida fue de 27 ms). Mientras el proceso que
     // sale sigue limpiando con IF=0 el pid coincide y el hueco sí se le atribuye.
-    if V_ENTRADA_PID[cpu].load(Ordering::Relaxed) != crate::arch::percpu::pid_actual() {
+    if V_ENTRADA[cpu].pid.load(Ordering::Relaxed) != crate::arch::percpu::pid_actual() {
         return (false, 0, 0, 0);
     }
     // La ventana tiene que haberse abierto ANTES del tick anterior para que el
@@ -193,7 +208,7 @@ fn ventana_cubre(cpu: usize, tsc_tick_anterior: u64, ahora: u64) -> (bool, u64, 
     let dentro = (tsc_tick_anterior.wrapping_sub(entrada) as i64) >= 0;
     let hz = TSC_HZ.load(Ordering::Relaxed);
     let us = if hz == 0 { 0 } else { ahora.wrapping_sub(entrada) / (hz / 1_000_000).max(1) };
-    (dentro, us, V_ENTRADA_NR[cpu].load(Ordering::Relaxed), V_ENTRADA_PID[cpu].load(Ordering::Relaxed))
+    (dentro, us, V_ENTRADA[cpu].nr.load(Ordering::Relaxed), V_ENTRADA[cpu].pid.load(Ordering::Relaxed))
 }
 
 /// Called from the IRQ0 stub in isr.asm.

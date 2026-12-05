@@ -196,7 +196,11 @@ pub fn installed_apic_id() -> Option<u32> {
     None
 }
 
-#[inline]
+/// [2.2.0] Camino caliente inline: una lectura de `gs:[0]` y la comprobación
+/// de rango. Antes era una función aparte que compartía marco con el
+/// diagnóstico de abajo (5 `push`/`pop` + `call`/`ret` por llamada), y una
+/// syscall la llamaba una docena de veces.
+#[inline(always)]
 pub fn actual() -> &'static PerCpu {
     let p: u64;
     unsafe { core::arch::asm!("mov {}, gs:[0]", out(reg) p, options(nostack, readonly, preserves_flags)); }
@@ -205,6 +209,15 @@ pub fn actual() -> &'static PerCpu {
     if p >= base && p < fin && (p - base) % core::mem::size_of::<PerCpu>() as u64 == 0 {
         unsafe { &*(p as *const PerCpu) }
     } else {
+        actual_gs_invalido(p)
+    }
+}
+
+/// Camino frío de `actual()`: GS sin instalar o invariante `swapgs` roto.
+#[cold]
+#[inline(never)]
+fn actual_gs_invalido(p: u64) -> &'static PerCpu {
+    {
         // GS no instalado (arranque temprano: no cuenta) o invariante swapgs
         // roto tras `instalar()`: se contabiliza para que /proc/smp lo delate
         // (la suite exige `gs_invalido: 0`).

@@ -21,9 +21,17 @@ use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 const LIBRE: u32 = 0;
 static DUENO: AtomicU32 = AtomicU32::new(LIBRE);
 const MAX: usize = crate::arch::percpu::MAX_CPUS;
+/// [2.2.0] Profundidad por CPU, cada una en su línea de caché (se escribe al
+/// tomar y al soltar; en un array plano las CPU se invalidaban la línea).
+#[repr(align(64))]
+struct Profundidad(AtomicU32);
+impl core::ops::Deref for Profundidad {
+    type Target = AtomicU32;
+    fn deref(&self) -> &AtomicU32 { &self.0 }
+}
 #[allow(clippy::declare_interior_mutable_const)]
-const CERO: AtomicU32 = AtomicU32::new(0);
-static PROFUNDIDAD: [AtomicU32; MAX] = [CERO; MAX];
+const CERO: Profundidad = Profundidad(AtomicU32::new(0));
+static PROFUNDIDAD: [Profundidad; MAX] = [CERO; MAX];
 /// Diagnóstico (/proc/smp): veces que una CPU tuvo que esperar a otra.
 pub static ESPERAS: AtomicU64 = AtomicU64::new(0);
 pub static TOMAS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();

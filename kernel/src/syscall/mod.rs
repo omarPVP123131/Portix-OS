@@ -446,15 +446,19 @@ fn syscall_has_no_user_return(num: u64) -> bool {
 
 /// [T-025 E3d] Última syscall por CPU (número | fase<<32; fase 1 = dentro, 2 = salió),
 /// para el volcado de diagnóstico `^]` (`process::volcado_smp`).
-static ULTIMA_SYSCALL: [core::sync::atomic::AtomicU64; crate::arch::percpu::MAX_CPUS] =
-    [const { core::sync::atomic::AtomicU64::new(0) }; crate::arch::percpu::MAX_CPUS];
+/// [2.2.0] Una línea de caché por CPU: se escribe dos veces por syscall y,
+/// en un array plano, la de la CPU 0 y la de la 1 compartían línea.
+#[repr(align(64))]
+struct UltimaSyscall(core::sync::atomic::AtomicU64);
+static ULTIMA_SYSCALL: [UltimaSyscall; crate::arch::percpu::MAX_CPUS] =
+    [const { UltimaSyscall(core::sync::atomic::AtomicU64::new(0)) }; crate::arch::percpu::MAX_CPUS];
 #[inline]
 fn anotar_syscall(num: u64, fase: u64) {
     let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
-    ULTIMA_SYSCALL[i].store((num & 0xFFFF_FFFF) | (fase << 32), core::sync::atomic::Ordering::Relaxed);
+    ULTIMA_SYSCALL[i].0.store((num & 0xFFFF_FFFF) | (fase << 32), core::sync::atomic::Ordering::Relaxed);
 }
 pub fn ultima_syscall(cpu: usize) -> (u32, u32) {
-    let v = ULTIMA_SYSCALL[cpu.min(crate::arch::percpu::MAX_CPUS - 1)].load(core::sync::atomic::Ordering::Relaxed);
+    let v = ULTIMA_SYSCALL[cpu.min(crate::arch::percpu::MAX_CPUS - 1)].0.load(core::sync::atomic::Ordering::Relaxed);
     (v as u32, (v >> 32) as u32)
 }
 

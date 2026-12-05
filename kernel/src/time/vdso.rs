@@ -16,7 +16,8 @@
 //                    código, escrito a mano más abajo.
 //
 // El cálculo es exactamente el de `pit::monotonic_ns`: tick × 10 ms más el TSC
-// transcurrido desde ese tick, recortado a [0, 10 ms). Si el TSC aún no está
+// transcurrido desde ese tick, recortado a [0, 10 ms), con el mismo
+// multiplicador 32.32 (`pit::fraccion_tick_ns`). Si el TSC aún no está
 // calibrado (Hz = 0) o el epoch no se conoce, el código cae al syscall.
 //
 // Las tablas de páginas y los marcos están DENTRO de la imagen del núcleo (no
@@ -34,7 +35,12 @@ pub const VDSO_DATA_ADDR: usize = 0x7F00_0020_0000;
 /// Dirección del ELF del vDSO: el valor de `AT_SYSINFO_EHDR`.
 pub const VDSO_IMAGE_ADDR: usize = VDSO_DATA_ADDR + 0x1000;
 
-/// Disposición fija que lee el código del vDSO (desplazamientos 0, 8, 16, 24, 32).
+/// Disposición fija que lee el código del vDSO:
+///   0 seq · 8 ticks · 16 TSC del tick · 24 Hz del TSC · 32 epoch del arranque
+///   · 40 multiplicador 32.32 (`pit::TSC_NS_MULT`) · 48 segundos del tick
+///   · 56 nanosegundos del tick dentro de su segundo.
+/// Los segundos y nanosegundos del tick los calcula `pit_tick`: así el vDSO no
+/// divide (antes, una división de 128 bits y otra entre 10⁹ por lectura).
 #[repr(C, align(4096))]
 pub struct VdsoData {
     seq: AtomicU64,
@@ -42,7 +48,10 @@ pub struct VdsoData {
     tsc_base: AtomicU64,
     tsc_hz: AtomicU64,
     boot_epoch: AtomicI64,
-    _pad: [u64; 507],
+    ns_mult: AtomicU64,
+    tick_sec: AtomicU64,
+    tick_nsec: AtomicU64,
+    _pad: [u64; 504],
 }
 
 static VDSO_DATA: VdsoData = VdsoData {
@@ -51,7 +60,10 @@ static VDSO_DATA: VdsoData = VdsoData {
     tsc_base: AtomicU64::new(0),
     tsc_hz: AtomicU64::new(0),
     boot_epoch: AtomicI64::new(0),
-    _pad: [0; 507],
+    ns_mult: AtomicU64::new(0),
+    tick_sec: AtomicU64::new(0),
+    tick_nsec: AtomicU64::new(0),
+    _pad: [0; 504],
 };
 
 const _: () = assert!(core::mem::size_of::<VdsoData>() == 4096);
@@ -77,13 +89,20 @@ extern "C" {
 /// Publica el tick recién contado y el TSC en que llegó. Lo llama `pit_tick`
 /// (sólo para ticks que cuentan, no para los reinyectados). Mientras `seq` es
 /// impar el vDSO reintenta.
+/// Los Hz y el multiplicador sólo cambian una vez (de 0 a su valor, al
+/// calibrar) y el vDSO los lee fuera de la secuencia: los Hz se guardan antes
+/// que el multiplicador, y un multiplicador != 0 garantiza Hz ya visibles.
 #[inline]
-pub fn publish(ticks: u64, tsc_base: u64, tsc_hz: u64) {
+pub fn publish(ticks: u64, tsc_base: u64, tsc_hz: u64, ns_mult: u64) {
     let d = &VDSO_DATA;
+    let per_sec = crate::time::pit::PIT_HZ as u64;
     d.seq.fetch_add(1, Ordering::AcqRel);
     d.ticks.store(ticks, Ordering::Relaxed);
     d.tsc_base.store(tsc_base, Ordering::Relaxed);
+    d.tick_sec.store(ticks / per_sec, Ordering::Relaxed);
+    d.tick_nsec.store((ticks % per_sec) * crate::time::pit::NS_POR_TICK, Ordering::Relaxed);
     d.tsc_hz.store(tsc_hz, Ordering::Relaxed);
+    d.ns_mult.store(ns_mult, Ordering::Release);
     d.seq.fetch_add(1, Ordering::Release);
 }
 
@@ -217,17 +236,17 @@ core::arch::global_asm!(
     // .text
     ".balign 16",
     ".Ltext:",
-    // Nanosegundos monótonos en RAX, o -1 si hay que usar el syscall.
-    // Destruye RCX, RDX, R8–R11; conserva RDI/RSI (argumentos del llamador).
-    ".Lmono_ns:",
+    // Tiempo monótono: RAX = segundos, RDX = nanosegundos (< 10⁹), o RAX = -1
+    // si hay que usar el syscall. Destruye RCX, R8–R11; conserva RDI/RSI.
+    ".Lnow:",
     "lea r8, [rip + .Limg - 4096]",
-    ".Lns_retry:",
+    ".Lnow_retry:",
     "mov r9, qword ptr [r8]",
     "test r9d, 1",
-    "jnz .Lns_spin",
-    "mov r10, qword ptr [r8 + 8]",
-    "mov r11, qword ptr [r8 + 16]",
-    "mov rcx, qword ptr [r8 + 24]",
+    "jnz .Lnow_spin",
+    "mov r10, qword ptr [r8 + 48]",        // segundos del tick
+    "mov r11, qword ptr [r8 + 56]",        // nanosegundos del tick
+    "mov rcx, qword ptr [r8 + 16]",        // TSC del tick
     // lfence: el TSC no se lee antes que las cargas previas (orden con otra
     // CPU que ya publicó una lectura posterior).
     "lfence",
@@ -235,34 +254,36 @@ core::arch::global_asm!(
     "shl rdx, 32",
     "or rax, rdx",
     "cmp r9, qword ptr [r8]",
-    "jne .Lns_retry",
+    "jne .Lnow_retry",
+    // Multiplicador y Hz: constantes una vez calibrado el TSC (0 = sin calibrar).
+    "mov rdx, qword ptr [r8 + 40]",
+    "test rdx, rdx",
+    "jz .Lnow_none",
     "test rcx, rcx",
-    "jz .Lns_none",
-    "test r11, r11",
-    "jz .Lns_zero",
-    "sub rax, r11",
+    "jz .Lnow_zero",
+    "sub rax, rcx",
     "test rax, rax",
-    "jle .Lns_zero",
-    // d = min(d, hz): d·1e9/hz ≤ 1e9, la división nunca desborda.
-    "cmp rax, rcx",
-    "cmova rax, rcx",
-    "mov edx, 1000000000",
-    "mul rdx",
-    "div rcx",
+    "jle .Lnow_zero",
+    // d = min(d, hz): d × mult ≤ 10⁹·2³², cabe en 64 bits.
+    "mov r9, qword ptr [r8 + 24]",
+    "cmp rax, r9",
+    "cmova rax, r9",
+    "imul rax, rdx",
+    "shr rax, 32",
     "mov edx, 9999999",
     "cmp rax, rdx",
     "cmova rax, rdx",
-    "jmp .Lns_sum",
-    ".Lns_zero:",
-    "xor eax, eax",
-    ".Lns_sum:",
-    "imul r10, r10, 10000000",
-    "add rax, r10",
+    "lea rdx, [rax + r11]",
+    "mov rax, r10",
     "ret",
-    ".Lns_spin:",
+    ".Lnow_zero:",
+    "mov rdx, r11",
+    "mov rax, r10",
+    "ret",
+    ".Lnow_spin:",
     "pause",
-    "jmp .Lns_retry",
-    ".Lns_none:",
+    "jmp .Lnow_retry",
+    ".Lnow_none:",
     "mov rax, -1",
     "ret",
     // int __vdso_clock_gettime(clockid_t clk, struct timespec *ts)
@@ -277,23 +298,21 @@ core::arch::global_asm!(
     "je .Lcgt_mono",
     "test edi, edi",                       // CLOCK_REALTIME
     "jnz .Lcgt_sys",
-    "call .Lmono_ns",
+    "call .Lnow",
     "cmp rax, -1",
     "je .Lcgt_sys",
     "mov rcx, qword ptr [rip + .Limg - 4096 + 32]",
     "test rcx, rcx",
     "jz .Lcgt_sys",
-    "jmp .Lcgt_store",
+    "add rax, rcx",
+    "mov qword ptr [rsi], rax",
+    "mov qword ptr [rsi + 8], rdx",
+    "xor eax, eax",
+    "ret",
     ".Lcgt_mono:",
-    "call .Lmono_ns",
+    "call .Lnow",
     "cmp rax, -1",
     "je .Lcgt_sys",
-    "xor ecx, ecx",
-    ".Lcgt_store:",
-    "xor edx, edx",
-    "mov r8d, 1000000000",
-    "div r8",
-    "add rax, rcx",
     "mov qword ptr [rsi], rax",
     "mov qword ptr [rsi + 8], rdx",
     "xor eax, eax",
@@ -307,22 +326,18 @@ core::arch::global_asm!(
     ".Lgettimeofday:",
     "test rdi, rdi",
     "jz .Lgtod_tz",
-    "call .Lmono_ns",
+    "call .Lnow",
     "cmp rax, -1",
     "je .Lgtod_sys",
     "mov rcx, qword ptr [rip + .Limg - 4096 + 32]",
     "test rcx, rcx",
     "jz .Lgtod_sys",
-    "xor edx, edx",
-    "mov r8d, 1000000000",
-    "div r8",
     "add rax, rcx",
     "mov qword ptr [rdi], rax",
-    "mov rax, rdx",
-    "xor edx, edx",
-    "mov r8d, 1000",
-    "div r8",
-    "mov qword ptr [rdi + 8], rax",
+    // µs = ns / 1000 = (ns × 274877907) >> 38, exacto para ns < 2³².
+    "imul rdx, rdx, 274877907",
+    "shr rdx, 38",
+    "mov qword ptr [rdi + 8], rdx",
     ".Lgtod_tz:",
     "test rsi, rsi",
     "jz .Lgtod_ok",
@@ -335,15 +350,12 @@ core::arch::global_asm!(
     "syscall",
     "ret",
     ".Lgettimeofday_end:",
-    // time_t __vdso_time(time_t *t): epoch + ticks/100, como `sys_time`.
+    // time_t __vdso_time(time_t *t): epoch + segundos del tick, como `sys_time`.
     ".Ltime:",
     "mov rcx, qword ptr [rip + .Limg - 4096 + 32]",
     "test rcx, rcx",
     "jz .Ltime_sys",
-    "mov rax, qword ptr [rip + .Limg - 4096 + 8]",
-    "xor edx, edx",
-    "mov r8d, 100",
-    "div r8",
+    "mov rax, qword ptr [rip + .Limg - 4096 + 48]",
     "add rax, rcx",
     "test rdi, rdi",
     "jz .Ltime_ret",

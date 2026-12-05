@@ -298,7 +298,7 @@ pub extern "C" fn pit_tick() -> u64 {
     }
     let ahora_ticks = TICKS.fetch_add(sumar, Ordering::Relaxed) + sumar;
     // [2.2.0] Lo mismo para el vDSO (clock_gettime sin syscall).
-    crate::time::vdso::publish(ahora_ticks, ahora, hz);
+    crate::time::vdso::publish(ahora_ticks, ahora, hz, TSC_NS_MULT.load(Ordering::Relaxed));
     RELOJ_SEQ.fetch_add(1, Ordering::AcqRel);
     // [2.2.0] `intr` de /proc/stat y muestra de la carga media cada 5 s.
     crate::process::carga::irq(0);
@@ -332,9 +332,30 @@ pub const NS_POR_TICK: u64 = 1_000_000_000 / PIT_HZ as u64;
 static RELOJ_SEQ: AtomicU64 = AtomicU64::new(0);
 static ULTIMO_NS: AtomicU64 = AtomicU64::new(0);
 
+/// [2.2.0] Nanosegundos por ciclo del TSC en coma fija 32.32: `ns = (d × mult)
+/// >> 32` con `d ≤ hz` cabe en 64 bits (hz × mult ≤ 10⁹·2³² < 2⁶²) y evita la
+/// división de 128 bits. El vDSO calcula con el mismo multiplicador, así que su
+/// lectura y la del núcleo coinciden al nanosegundo.
+pub static TSC_NS_MULT: AtomicU64 = AtomicU64::new(0);
+
+/// Multiplicador 32.32 para una frecuencia de TSC dada (0 si no hay frecuencia).
+pub fn ns_mult(hz: u64) -> u64 {
+    if hz == 0 { return 0; }
+    ((1_000_000_000u128 << 32) / hz as u128).min(u64::MAX as u128) as u64
+}
+
+/// Nanosegundos que representan `d` ciclos del TSC dentro de un tick: `d` se
+/// recorta a `hz` (un segundo) para que el producto no desborde, y el resultado
+/// a [0, 10 ms). Lo mismo que hace el vDSO.
+#[inline]
+pub fn fraccion_tick_ns(d: u64, hz: u64, mult: u64) -> u64 {
+    ((d.min(hz).wrapping_mul(mult)) >> 32).min(NS_POR_TICK - 1)
+}
+
 /// (tick, nanosegundos dentro del tick) leídos de forma coherente.
 fn tick_y_fraccion() -> (u64, u64) {
-    let hz = TSC_HZ.load(Ordering::Relaxed);
+    let hz = TSC_HZ.load(Ordering::Acquire);
+    let mult = TSC_NS_MULT.load(Ordering::Relaxed);
     let mut intentos = 0u32;
     loop {
         intentos += 1;
@@ -346,11 +367,10 @@ fn tick_y_fraccion() -> (u64, u64) {
         let base = TSC_ULTIMO_TICK.load(Ordering::Relaxed);
         let ahora = unsafe { core::arch::x86_64::_rdtsc() };
         if RELOJ_SEQ.load(Ordering::Acquire) != s1 { continue; }
-        if hz == 0 || base == 0 { return (t, 0); }
+        if hz == 0 || mult == 0 || base == 0 { return (t, 0); }
         let d = ahora.wrapping_sub(base) as i64;
         if d <= 0 { return (t, 0); }
-        let ns = ((d as u128) * 1_000_000_000u128 / hz as u128) as u64;
-        return (t, ns.min(NS_POR_TICK - 1));
+        return (t, fraccion_tick_ns(d as u64, hz, mult));
     }
 }
 
@@ -453,6 +473,8 @@ pub fn tsc_hz_estimate() -> u64 {
     }
     let c1 = unsafe { core::arch::x86_64::_rdtsc() };
     let hz = c1.wrapping_sub(c0) * (PIT_HZ as u64 / 20);
-    TSC_HZ.store(hz, Ordering::Relaxed);
+    // El multiplicador antes que los Hz: quien ve Hz != 0 ve ya el multiplicador.
+    TSC_NS_MULT.store(ns_mult(hz), Ordering::Release);
+    TSC_HZ.store(hz, Ordering::Release);
     hz
 }

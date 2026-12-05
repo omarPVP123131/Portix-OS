@@ -178,6 +178,7 @@ La cifra con KVM sale en la siguiente suite completa de la CI.
 | Lo mismo con KVM (run 47232773662) | tubería: 1 byte de ida y vuelta | 10,0 ms (×511) | 83,7 µs (×4,8) | 17,5 µs |
 | Reloj interpolado con el TSC (TEST 4938), TCG | paso real de `CLOCK_MONOTONIC` | 10 ms | 1,4 µs (×20) | 67 ns |
 | Lo mismo con KVM (run 47241759999) | paso real de `CLOCK_MONOTONIC` | 10 ms (×500000) | 260 ns (×11,3) | 23 ns |
+| vDSO (`AT_SYSINFO_EHDR`), KVM, EPYC 9V74 (run 47568932157) | paso real de `CLOCK_MONOTONIC` | 130 ns (×6,5, run 47563724927) | 30 ns (×1,5) | 20 ns |
 
 **Reloj.** `CLOCK_MONOTONIC` y `CLOCK_REALTIME` son el tick del PIT más los
 nanosegundos que el TSC ha contado desde ese tick (`pit::monotonic_ns`). Un

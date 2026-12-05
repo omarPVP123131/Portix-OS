@@ -41,5 +41,31 @@ class TestHistogramas(unittest.TestCase):
         self.assertEqual(perfil_kvm.parse_histograms("sudo: a password is required\n"), {})
 
 
+
+class TestParticionRaiz(unittest.TestCase):
+    """[2.2.0] La carga forkexec copia px-banco en la partición ext2 raíz."""
+
+    def _mbr(self, entradas):
+        import tempfile
+        mbr = bytearray(512)
+        for i, (tipo, lba, n) in enumerate(entradas):
+            e = 446 + 16 * i
+            mbr[e + 4] = tipo
+            mbr[e + 8:e + 12] = lba.to_bytes(4, "little")
+            mbr[e + 12:e + 16] = n.to_bytes(4, "little")
+        f = tempfile.NamedTemporaryFile(delete=False)
+        f.write(bytes(mbr))
+        f.close()
+        self.addCleanup(Path(f.name).unlink)
+        return Path(f.name)
+
+    def test_la_0x83_mayor(self):
+        # Como portix.img: una 0x83 pequeña, la EFI y la raíz ext2.
+        img = self._mbr([(0x83, 1, 8191), (0xEF, 8192, 67584), (0x83, 75776, 4194304)])
+        self.assertEqual(perfil_kvm.particion_raiz(img), 75776 * 512)
+
+    def test_sin_ext2(self):
+        self.assertIsNone(perfil_kvm.particion_raiz(self._mbr([(0xEF, 2048, 1000)])))
+
 if __name__ == "__main__":
     unittest.main()

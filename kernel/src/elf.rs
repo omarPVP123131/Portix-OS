@@ -221,6 +221,9 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
         // [T1b.2] Sólo los segmentos PF_X son ejecutables; datos/bss/rodata llevan NX.
         if phdr.p_flags & PF_X == 0 { flags |= paging::nx_bit(); }
 
+        use crate::syscall::perfil_exec as pe;
+        let mut sc = [0u64; 7];
+        sc[0] = pages as u64;
         for i in 0..pages {
             let page_va = vaddr_page + i * PAGE_SIZE;
             // [T-026] Cada 64 páginas (256 KiB) del segmento pasan las IRQ
@@ -246,6 +249,7 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
             // 4 KiB (creada al partir una gigante del firmware) pasaba el filtro,
             // el cargador escribía sobre ella y el proceso acababa ejecutando
             // memoria ajena —o inexistente— con la imagen a medias.
+            let t_a = pe::tsc();
             let heredado = match paging::translate(cr3, page_va) {
                 Some((paddr, fl)) => {
                     (fl & paging::USER == 0)
@@ -254,6 +258,8 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
                 }
                 None => true,
             };
+            let t_b = pe::tsc();
+            sc[1] += t_b.wrapping_sub(t_a);
             let (heap_va, _already_mapped) = if let (false, Some((paddr, old_flags))) = (heredado, paging::translate(cr3, page_va)) {
                 // Dos segmentos pueden compartir página (fin de .text / inicio de .data):
                 // la página es ejecutable si CUALQUIERA de los dos lo es.
@@ -265,13 +271,17 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
                 (paging::phys_to_virt(paddr as usize), true) // [Fase B.2] se escribe por el alias alto
             } else {
                 let hva = alloc_kernel_page().ok_or("OOM")?;
+                let t_c = pe::tsc();
                 if let Err(e) = paging::map_page(cr3, page_va, hva, flags) {
                     paging::free_page(hva); // allocation not yet owned by the mm
                     return Err(e);
                 }
+                let t_d = pe::tsc();
                 // [FRENTE C] El marco de imagen nace con una referencia: la de
                 // este espacio de direcciones. Se liberará al llegar a 0.
                 crate::mem::frames::retain(hva);
+                let t_e = pe::tsc();
+                sc[2] += t_c.wrapping_sub(t_b); sc[3] += t_d.wrapping_sub(t_c); sc[4] += t_e.wrapping_sub(t_d);
                 (hva, false)
             };
 
@@ -284,7 +294,9 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
                 if src_off.checked_add(n).ok_or("seg copy overflow")? > total {
                     return Err("segment data beyond ELF");
                 }
+                let t_f = pe::tsc();
                 fuente.copiar(src_off, (heap_va + dst_off) as *mut u8, n)?;
+                sc[5] += pe::tsc().wrapping_sub(t_f);
             }
 
             let zero_start = (vaddr + filesz).max(page_va);
@@ -292,11 +304,14 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
             if zero_start < zero_end {
                 let dst_off = zero_start - page_va;
                 let n = zero_end - zero_start;
+                let t_g = pe::tsc();
                 unsafe {
                     core::ptr::write_bytes((heap_va + dst_off) as *mut u8, 0, n);
                 }
+                sc[6] += pe::tsc().wrapping_sub(t_g);
             }
         }
+        for (c, v) in pe::SEG_CICLOS.iter().zip(sc.iter()) { pe::sumar(c, *v); }
     }
 
     if por_trozos {

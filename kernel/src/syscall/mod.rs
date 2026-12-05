@@ -4525,7 +4525,48 @@ fn exec_frame_valido(bottom: usize, top: usize, rsp: usize) -> bool {
     }
 }
 
+/// [2.2.0] Reparto del tiempo de `execve` (ciclos TSC acumulados, sólo de las
+/// llamadas que terminan bien) para /proc/perfil_exec. Fases en el orden de `FASES`.
+pub mod perfil_exec {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    pub const N: usize = 12;
+    pub const FASES: [&str; N] = ["ruta", "abrir", "elf", "espacio", "segmentos", "interprete",
+                                  "argumentos", "pila", "publicar", "simbolos", "cr3", "liberar"];
+    #[allow(clippy::declare_interior_mutable_const)]
+    const CERO: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS: [AtomicU64; N] = [CERO; N];
+    pub static EXECS: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_TOTAL: AtomicU64 = AtomicU64::new(0);
+    /// Bytes del ejecutable abiertos (tamaño del fichero).
+    pub static BYTES_LEIDOS: AtomicU64 = AtomicU64::new(0);
+    /// Salidas de proceso que liberaron su espacio de direcciones, y sus ciclos.
+    pub static SALIDAS: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_SALIDA_LIBERAR: AtomicU64 = AtomicU64::new(0);
+    /// Forks completados y sus ciclos (copia del espacio incluida).
+    pub static FORKS: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_FORK: AtomicU64 = AtomicU64::new(0);
+    /// Reparto interno de `segmentos` (todas las cargas de imagen, también la
+    /// del intérprete): páginas, y ciclos de traducir, asignar marco, mapear,
+    /// contar referencia, copiar del ELF y rellenar ceros.
+    pub const SEG: [&str; 7] = ["paginas", "traducir", "asignar", "mapear", "retener", "copiar", "ceros"];
+    pub static SEG_CICLOS: [AtomicU64; 7] = [CERO; 7];
+    #[inline] pub fn tsc() -> u64 { unsafe { core::arch::x86_64::_rdtsc() } }
+    #[inline] pub fn sumar(c: &AtomicU64, v: u64) { c.fetch_add(v, Ordering::Relaxed); }
+    /// Marcas de una llamada: `marcar(i)` cierra la fase `i` desde la marca anterior.
+    pub struct Marcas { t0: u64, ultima: u64, fases: [u64; N] }
+    impl Marcas {
+        pub fn nueva() -> Marcas { let t = tsc(); Marcas { t0: t, ultima: t, fases: [0; N] } }
+        #[inline] pub fn marcar(&mut self, i: usize) { let t = tsc(); self.fases[i] += t.wrapping_sub(self.ultima); self.ultima = t; }
+        pub fn publicar(&self) {
+            for (i, c) in CICLOS.iter().enumerate() { sumar(c, self.fases[i]); }
+            sumar(&EXECS, 1);
+            sumar(&CICLOS_TOTAL, tsc().wrapping_sub(self.t0));
+        }
+    }
+}
+
 fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> SyscallResult {
+    let mut marcas = perfil_exec::Marcas::nueva();
     // Reject an invalid frame before acquiring candidate resources or changing
     // group identity, CLOEXEC descriptors or the published address space.
     {
@@ -4553,6 +4594,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     let raw_rel = alloc::string::String::from(core::str::from_utf8(&path_buf[..actual_len]).unwrap_or(""));
     let actual_len = if raw_rel.is_empty() { 0 } else { resolver_con_cwd(&raw_rel, &mut path_buf) };
     let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
+    marcas.marcar(0);
 
     if serial::trace_enabled() {
         { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
@@ -4606,6 +4648,8 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         };
         fuente = f;
     }
+    perfil_exec::sumar(&perfil_exec::BYTES_LEIDOS, fuente.len() as u64);
+    marcas.marcar(1);
 
     // 3. Validate and parse ELF
     let mut info = match crate::elf::elf_load_raw(fuente.cabecera()) {
@@ -4614,10 +4658,12 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     };
 
     // 4. Create new address space
+    marcas.marcar(2);
     let new_cr3 = match paging::new_address_space() {
         Some(c) => c,
         None => { serial::write_str("[EXEC] OOM: new_address_space\n"); return SyscallResult(-12i64 as u64, 0); }
     };
+    marcas.marcar(3);
 
     let mut candidato = ExecCandidato { cr3: new_cr3, pila: 0 };
 
@@ -4630,6 +4676,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     }
     // [CICLO 50 / T1b] PT_INTERP: el RIP inicial es la entrada del cargador
     // dinámico; AT_ENTRY sigue siendo la entrada del programa.
+    marcas.marcar(4);
     let rip_inicial = match crate::elf::cargar_interprete(new_cr3, &mut info) {
         Some(r) => r,
         None => { // ENOENT: liberar la imagen ya cargada en new_cr3 (ventana baja + tablas)
@@ -4641,6 +4688,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // [T-004] 1024 argumentos y 1024 variables (collect2/ld reciben cientos);
     // sus punteros (≤16 KiB) siempre caben en la pila inicial porque las
     // cadenas largas se desvían a la pila extendida (ver Phase 1).
+    marcas.marcar(5);
     const MAX_ARGV: usize = 1024;
     const MAX_ENVP: usize = 1024;
     let mut argv_strs = unsafe { copy_user_str_array(argv) };
@@ -4664,6 +4712,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     paging::for_each_user_page(new_cr3, process::USER_STACK_TOP - process::USER_STACK_SIZE,
         process::USER_STACK_TOP, &mut |_, _, _| { pila_ocupada = true; });
     if pila_ocupada { return SyscallResult(-8i64 as u64, 0); }
+    marcas.marcar(6);
 
     // 7. Allocate and set up new user stack
     let us_size = crate::process::USER_STACK_SIZE;
@@ -4831,6 +4880,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     push_u64!(argc);
     
     let user_rsp = (us_vaddr + sp) as u64;
+    marcas.marcar(7);
 
     // [T-017] `execve` desde un hilo secundario: el llamador se convierte en
     // el líder (PID del proceso) y los demás hilos mueren antes de tocar nada.
@@ -4913,7 +4963,9 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // parada de execve con los símbolos ya disponibles (y el profiler deje de
     // atribuir muestras a la imagen anterior).
     let pid_actual = proc.pid;
+    marcas.marcar(8);
     if let Some(d) = fuente.imagen() { crate::system::symbols::register_for_pid(pid_actual, d, info.load_bias); }
+    marcas.marcar(9);
 
     // Conservar todos los recursos antiguos hasta conmutar y confirmar
     // quiescencia remota. La desigualdad con CR3 local no basta.
@@ -4997,6 +5049,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // memoria viven en el monticulo del nucleo, mapeado en todos los espacios),
     // se devuelve el espacio de direcciones anterior: marcos del monticulo,
     // de mmap, referencias COW de la imagen y tablas privadas.
+    marcas.marcar(10);
     if old_cr3_pendiente != 0 && old_cr3_pendiente != new_cr3 {
         // [2.2.0] `ru_maxrss` sobrevive a execve (Linux lo guarda en el grupo):
         // último muestreo de la imagen vieja antes de devolverla.
@@ -5014,6 +5067,8 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         { let (lo, hi) = process::pila_extendida(); paging::free_user_pages_dispersos(old_cr3_pendiente, lo, hi); } // [T-004]
         paging::free_address_space(old_cr3_pendiente);
     }
+    marcas.marcar(11);
+    marcas.publicar();
 
     // [CICLO v6.x] Parada de `execve`: un proceso trazado se detiene justo
     // después de cargar la imagen nueva y antes de ejecutar su primera

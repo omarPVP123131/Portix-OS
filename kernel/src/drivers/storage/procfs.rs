@@ -85,6 +85,9 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "perfil_disco" {
         return Some((ProcFileType::PerfilDisco, false));
     }
+    if rel == "perfil_exec" {
+        return Some((ProcFileType::PerfilExec, false));
+    }
     if rel == "diskstats" {
         return Some((ProcFileType::Diskstats, false));
     }
@@ -544,6 +547,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         ProcFileType::VirtioConsole => crate::drivers::virtio_console::proc_report().into_bytes(),
         ProcFileType::Diskstats => crate::drivers::storage::registry::diskstats().into_bytes(),
         ProcFileType::PerfilDisco => perfil_disco().into_bytes(),
+        ProcFileType::PerfilExec => perfil_exec().into_bytes(),
         ProcFileType::DirtyExpire => format!("{}\n",
             crate::fs::ext2::VOLCADO_PLAZO.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
         ProcFileType::PipePollUs => format!("{}\n",
@@ -655,6 +659,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("virtio_console"), false));
         entries.push((String::from("diskstats"), false));
         entries.push((String::from("perfil_disco"), false));
+        entries.push((String::from("perfil_exec"), false));
         entries.push((String::from("mounts"), false));
         entries.push((String::from("modules"), false));
         entries.push((String::from("stat"), false));
@@ -849,6 +854,29 @@ fn proc_net_dev() -> String {
         ));
     }
     out
+}
+
+/// [2.2.0] /proc/perfil_exec: reparto acumulado de `execve` por fases
+/// (`exec_ciclos_<fase>`), más fork y la liberación del espacio al salir.
+fn perfil_exec() -> String {
+    use core::sync::atomic::Ordering::Relaxed;
+    use crate::syscall::perfil_exec as p;
+    let mut s = String::new();
+    s.push_str(&format!("tsc_hz {}\n", crate::time::pit::tsc_hz_cacheado()));
+    s.push_str(&format!("exec_llamadas {}\n", p::EXECS.load(Relaxed)));
+    s.push_str(&format!("exec_ciclos {}\n", p::CICLOS_TOTAL.load(Relaxed)));
+    s.push_str(&format!("exec_bytes_abiertos {}\n", p::BYTES_LEIDOS.load(Relaxed)));
+    for (i, f) in p::FASES.iter().enumerate() {
+        s.push_str(&format!("exec_ciclos_{} {}\n", f, p::CICLOS[i].load(Relaxed)));
+    }
+    for (i, f) in p::SEG.iter().enumerate() {
+        s.push_str(&format!("seg_{} {}\n", f, p::SEG_CICLOS[i].load(Relaxed)));
+    }
+    s.push_str(&format!("fork_llamadas {}\n", p::FORKS.load(Relaxed)));
+    s.push_str(&format!("fork_ciclos {}\n", p::CICLOS_FORK.load(Relaxed)));
+    s.push_str(&format!("salida_liberaciones {}\n", p::SALIDAS.load(Relaxed)));
+    s.push_str(&format!("salida_ciclos_liberar {}\n", p::CICLOS_SALIDA_LIBERAR.load(Relaxed)));
+    s
 }
 
 /// [2.2.0] /proc/perfil_disco: contadores acumulados del ext2 y del IDE

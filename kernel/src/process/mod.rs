@@ -3935,6 +3935,19 @@ pub fn process_fork(parent_rsp: u64) -> Option<u64> {
 pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
                                set_child_tid: usize, clear_child_tid: usize,
                                tls: Option<u64>) -> Option<u64> {
+    // [2.2.0] /proc/perfil_exec: ciclos de los forks completados.
+    let t0 = crate::syscall::perfil_exec::tsc();
+    let r = process_fork_with_stack_interno(parent_rsp, child_stack, set_child_tid, clear_child_tid, tls);
+    if r.is_some() {
+        crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::FORKS, 1);
+        crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::CICLOS_FORK, crate::syscall::perfil_exec::tsc().wrapping_sub(t0));
+    }
+    r
+}
+
+fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
+                                   set_child_tid: usize, clear_child_tid: usize,
+                                   tls: Option<u64>) -> Option<u64> {
     let parent_ptr = unsafe { current_raw() };
     if parent_ptr.is_null() { return None; }
     let parent = unsafe { &*parent_ptr };
@@ -4862,6 +4875,7 @@ pub fn process_exit(pid: u64, code: i32) {
         }
     }
     if cr3_liberable {
+        let t_lib = crate::syscall::perfil_exec::tsc(); // [2.2.0] /proc/perfil_exec
         // Ante timeout se conserva TODO el mm, incluida su pila de usuario.
         if us_phys != 0 {
             paging::liberar_marcos_usuario_contiguos(us_phys, USER_STACK_SIZE / PAGE_SIZE);
@@ -4875,6 +4889,8 @@ pub fn process_exit(pid: u64, code: i32) {
         { let (lo, hi) = ventana_baja_libre(image_end_fin); paging::free_user_pages_dispersos(cr3, lo, hi); } // [Fase B.4]
         { let (lo, hi) = pila_extendida(); paging::free_user_pages_dispersos(cr3, lo, hi); } // [T-004]
         paging::free_address_space(cr3);
+        crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::SALIDAS, 1);
+        crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::CICLOS_SALIDA_LIBERAR, crate::syscall::perfil_exec::tsc().wrapping_sub(t_lib));
     }
 }
 

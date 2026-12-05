@@ -289,6 +289,29 @@ fn clip(raw: &str) -> String {
 
 /// Extrae las funciones de `.symtab` y las inserta en `map`.
 /// Devuelve el número de símbolos encontrados en el ELF.
+/// Montículo mínimo por (tamaño, índice): el elemento `i` sube a su sitio.
+fn heap_subir(h: &mut [(u32, u32)], mut i: usize) {
+    while i > 0 {
+        let p = (i - 1) / 2;
+        if h[p] <= h[i] { break; }
+        h.swap(p, i);
+        i = p;
+    }
+}
+
+/// Montículo mínimo por (tamaño, índice): el elemento `i` baja a su sitio.
+fn heap_bajar(h: &mut [(u32, u32)], mut i: usize) {
+    loop {
+        let (l, r) = (2 * i + 1, 2 * i + 2);
+        let mut m = i;
+        if l < h.len() && h[l] < h[m] { m = l; }
+        if r < h.len() && h[r] < h[m] { m = r; }
+        if m == i { break; }
+        h.swap(m, i);
+        i = m;
+    }
+}
+
 pub fn extract_into(data: &[u8], base: u64, map: &mut SymbolMap) -> usize {
     // [FRENTE C-4] Reinicio IN SITU: `*map = SymbolMap::empty()` construía un
     // temporal de ~14 KiB en la pila del kernel (16 KiB) antes de copiarlo.
@@ -339,9 +362,15 @@ pub fn extract_into(data: &[u8], base: u64, map: &mut SymbolMap) -> usize {
 
     map.base = base;
     let count = sym_size / 24;
+    // [2.2.0] Dos pasadas. Antes cada función del ELF creaba dos `String`
+    // (nombre crudo, carácter a carácter, y desenmascarado) y, con el mapa
+    // lleno, cada reemplazo recorría los 256 conservados: con un estático de
+    // glibc (~1500 funciones) era el 30 % de `execve`. Ahora se eligen primero
+    // las MAX_SYMBOLS de mayor tamaño con un montículo mínimo de (tamaño,
+    // índice), sin cadenas, y sólo esas se leen y desenmascaran.
+    let mut sel: [(u32, u32); MAX_SYMBOLS] = [(0, 0); MAX_SYMBOLS];
+    let mut n_sel = 0usize;
     let mut total = 0usize;
-    let mut worst_idx = 0usize;
-    let mut worst_size = 0u32;
     for i in 0..count {
         let off = match sym_off.checked_add(i * 24) { Some(v) => v, None => break };
         let name_off = match rd_u32(data, off) { Some(v) => v as usize, None => break };
@@ -351,44 +380,42 @@ pub fn extract_into(data: &[u8], base: u64, map: &mut SymbolMap) -> usize {
         let size = rd_u64(data, off + 16).unwrap_or(0);
         if info & 0xF != STT_FUNC || shndx == 0 || value == 0 || size == 0 { continue; }
         total += 1;
+        // Nombre vacío (o fuera de la tabla de cadenas): no se conserva.
+        if strtab.get(name_off).map_or(true, |c| *c == 0) { continue; }
+        let tam = if size > u32::MAX as u64 { u32::MAX } else { size as u32 };
+        if n_sel < MAX_SYMBOLS {
+            sel[n_sel] = (tam, i as u32);
+            n_sel += 1;
+            heap_subir(&mut sel[..n_sel], n_sel - 1);
+        } else if tam > sel[0].0 {
+            sel[0] = (tam, i as u32);
+            heap_bajar(&mut sel[..n_sel], 0);
+        }
+    }
+    // Orden del ELF entre los elegidos: así, con todos conservados, el
+    // resultado coincide con el recorrido en orden (alias incluidos).
+    sel[..n_sel].sort_unstable_by_key(|e| e.1);
 
+    for &(tam, i) in sel[..n_sel].iter() {
+        let off = sym_off + i as usize * 24;
+        let name_off = rd_u32(data, off).unwrap_or(0) as usize;
+        let value = rd_u64(data, off + 8).unwrap_or(0);
         let (raw_name, raw_len) = cstr(strtab, name_off, 160);
         if raw_len == 0 { continue; }
         let pretty = demangle(&raw_name);
         let nb = pretty.as_bytes();
-        let nlen = nb.len().min(SYM_NAME_MAX);
-        // Rust local (no enmascarado) → se antepone marcador para distinguirlo
         if nb.is_empty() { continue; }
-
-        let mut sym = Symbol::empty();
-        sym.addr = value.wrapping_add(base);
-        sym.size = if size > u32::MAX as u64 { u32::MAX } else { size as u32 };
-        sym.name_len = nlen as u8;
-        sym.name[..nlen].copy_from_slice(&nb[..nlen]);
-
-        if map.kept < MAX_SYMBOLS {
-            if map.kept == 0 || sym.size < worst_size || map.kept == MAX_SYMBOLS {
-                worst_size = sym.size;
-                worst_idx = map.kept;
-            }
-            map.syms[map.kept] = sym;
-            map.kept += 1;
-            // recalcular el peor (el mínimo) tras inserciones
-            if sym.size < worst_size { worst_size = sym.size; worst_idx = map.kept - 1; }
-        } else if sym.size > worst_size {
-            map.syms[worst_idx] = sym;
-            // recalcular mínimo
-            let mut w = u32::MAX;
-            let mut wi = 0usize;
-            for (k, s) in map.syms.iter().enumerate() {
-                if s.size < w { w = s.size; wi = k; }
-            }
-            worst_size = w;
-            worst_idx = wi;
-        }
+        let nlen = nb.len().min(SYM_NAME_MAX);
+        let k = map.kept;
+        map.syms[k].addr = value.wrapping_add(base);
+        map.syms[k].size = tam;
+        map.syms[k].name_len = nlen as u8;
+        map.syms[k].name[..nlen].copy_from_slice(&nb[..nlen]);
+        map.kept += 1;
     }
 
-    // Orden por dirección (inserción, acotado a MAX_SYMBOLS)
+    // Orden por dirección, estable respecto al orden del ELF (inserción: los
+    // símbolos llegan casi ordenados y son como mucho MAX_SYMBOLS).
     for i in 1..map.kept {
         let key = map.syms[i];
         let mut j = i;

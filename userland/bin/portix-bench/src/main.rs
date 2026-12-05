@@ -174,11 +174,64 @@ fn pipe_round_trips(n: u64, cross: bool) -> i32 {
     }
 }
 
-fn estres_forkexec(ciclos: u64) -> i32 {
-    let ruta = b"/bin/true\0";
-    let argv0 = b"true\0";
-    let argv: [*const u8; 2] = [argv0.as_ptr(), core::ptr::null()];
-    println!("[FORKEXEC] {} ciclos fork -> execve(/bin/true) -> waitpid desde Ring 3", ciclos);
+/// [2.2.0] Claves de /proc/perfil_exec, en el orden en que se guardan.
+const CLAVES_EXEC: [&str; 27] = [
+    "tsc_hz", "exec_llamadas", "exec_ciclos", "exec_bytes_abiertos",
+    "exec_ciclos_ruta", "exec_ciclos_abrir", "exec_ciclos_elf", "exec_ciclos_espacio",
+    "exec_ciclos_segmentos", "exec_ciclos_interprete", "exec_ciclos_argumentos", "exec_ciclos_pila",
+    "exec_ciclos_publicar", "exec_ciclos_simbolos", "exec_ciclos_cr3", "exec_ciclos_liberar",
+    "fork_llamadas", "fork_ciclos", "salida_liberaciones", "salida_ciclos_liberar",
+    // 20..: reparto interno de `segmentos`
+    "seg_paginas", "seg_traducir", "seg_asignar", "seg_mapear", "seg_retener", "seg_copiar", "seg_ceros",
+];
+
+/// Lee un fichero `clave valor` de /proc y devuelve los valores de `claves` (0 si falta).
+fn leer_claves<const N: usize>(ruta: &[u8], claves: &[&str; N]) -> [u64; N] {
+    use portix_rt::syscall::{sys_open, sys_read, sys_close};
+    let mut v = [0u64; N];
+    let fd = sys_open(ruta.as_ptr(), 0) as i32;
+    if fd < 0 { return v; }
+    let mut buf = [0u8; 2048];
+    let mut n = 0usize;
+    while n < buf.len() {
+        let r = sys_read(fd, buf[n..].as_mut_ptr(), buf.len() - n);
+        if r <= 0 { break; }
+        n += r as usize;
+    }
+    let _ = sys_close(fd);
+    for linea in core::str::from_utf8(&buf[..n]).unwrap_or("").lines() {
+        let mut it = linea.split(' ');
+        if let (Some(k), Some(x)) = (it.next(), it.next()) {
+            if let Some(i) = claves.iter().position(|c| *c == k) { v[i] = x.parse().unwrap_or(0); }
+        }
+    }
+    v
+}
+
+/// [2.2.0] `forkexec [N] [ruta [args...]]`: por defecto /bin/true; con ruta se
+/// ejecuta ese binario (p. ej. `/root/px-banco --nada`, lo que mide la línea
+/// base contra Alpine). Al final, el reparto medio de cada fase del núcleo.
+fn estres_forkexec(ciclos: u64, argv_prog: *const *const u8, nargs: usize) -> i32 {
+    let mut ruta_v: Vec<u8> = Vec::new();
+    let mut args_v: Vec<Vec<u8>> = Vec::new();
+    if nargs == 0 {
+        ruta_v.extend_from_slice(b"/bin/true\0");
+        args_v.push(b"true\0".to_vec());
+    } else {
+        for i in 0..nargs {
+            let mut a = arg_str(argv_prog, i).as_bytes().to_vec();
+            a.push(0);
+            if i == 0 { ruta_v = a.clone(); }
+            args_v.push(a);
+        }
+    }
+    let mut argv_v: Vec<*const u8> = args_v.iter().map(|a| a.as_ptr()).collect();
+    argv_v.push(core::ptr::null());
+    let ruta = &ruta_v[..];
+    let argv = &argv_v[..];
+    let nombre = core::str::from_utf8(&ruta[..ruta.len() - 1]).unwrap_or("?");
+    println!("[FORKEXEC] {} ciclos fork -> execve({}) -> waitpid desde Ring 3", ciclos, nombre);
+    let p0 = leer_claves(b"/proc/perfil_exec\0", &CLAVES_EXEC);
     let (mut fallos_fork, mut fallos_wait, mut salidas_raras) = (0u64, 0u64, 0u64);
     let (mut tsc_min, mut tsc_max, mut tsc_total) = (u64::MAX, 0u64, 0u64);
     let mut i = 0u64;
@@ -206,6 +259,26 @@ fn estres_forkexec(ciclos: u64) -> i32 {
     }
     let media = tsc_total / ciclos.max(1);
     println!("[FORKEXEC] latencia por ciclo (TSC): min={} media={} max={}", tsc_min, media, tsc_max);
+    let p1 = leer_claves(b"/proc/perfil_exec\0", &CLAVES_EXEC);
+    let hz = p1[0].max(1);
+    let d = |i: usize| p1[i].wrapping_sub(p0[i]);
+    let execs = d(1).max(1);
+    let us = |c: u64| c.saturating_mul(1_000_000) / hz;
+    let ns = |c: u64| c.saturating_mul(1_000_000_000) / hz;
+    // Media por exec en ns: el total y cada fase del núcleo.
+    let mut fases = alloc::string::String::new();
+    for i in 4..16 {
+        fases.push_str(&alloc::format!(" {}={}", &CLAVES_EXEC[i][12..], ns(d(i) / execs)));
+    }
+    println!("[FORKEXEC] media por ciclo: {} us; execve={} ns (n={}, {} KiB abiertos) fork={} ns (n={}) liberar_al_salir={} ns (n={})",
+             us(media), ns(d(2) / execs), d(1), d(3) / execs / 1024,
+             ns(d(17) / d(16).max(1)), d(16), ns(d(19) / d(18).max(1)), d(18));
+    println!("[FORKEXEC] execve por fases (ns):{}", fases);
+    let mut seg = alloc::string::String::new();
+    for i in 21..27 {
+        seg.push_str(&alloc::format!(" {}={}", &CLAVES_EXEC[i][4..], ns(d(i) / execs)));
+    }
+    println!("[FORKEXEC] segmentos (ns): paginas={}{}", d(20) / execs, seg);
     if fallos_fork == 0 && fallos_wait == 0 && salidas_raras == 0 {
         println!("[FORKEXEC-PASS] ciclos={} fallos_fork=0 fallos_wait=0 salidas_anomalas=0", ciclos);
         0
@@ -658,7 +731,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "forkexec" {
         let ciclos = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(50) } else { 50 };
-        return estres_forkexec(ciclos.clamp(1, 2000));
+        let nargs = if _argc >= 4 { (_argc - 3) as usize } else { 0 };
+        let resto = if nargs > 0 { unsafe { _argv.add(3) } } else { core::ptr::null() };
+        return estres_forkexec(ciclos.clamp(1, 2000), resto, nargs);
     }
     // ─────────────────────────────────────────────────────────────────────
     //  [FRENTE C] Sólo mediciones REALES en ciclos TSC. Se purgaron las
@@ -669,7 +744,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ─────────────────────────────────────────────────────────────────────
     println!("======================================================================");
     println!("  PORTIX-BENCH — mediciones TSC desde Ring 3 (sin estimaciones)");
-    println!("  modos: portix-bench [cpu [s]] [forkexec [N]] [teclas [N]] [tuberia [N] [cruzada]] [syscall [N]] [fichero [MiB] [vueltas]]");
+    println!("  modos: portix-bench [cpu [s]] [forkexec [N] [ruta [args]]] [teclas [N]] [tuberia [N] [cruzada]] [syscall [N]] [fichero [MiB] [vueltas]]");
     println!("======================================================================\n");
 
     // 1. Ida y vuelta de syscall (100 000 getpid)

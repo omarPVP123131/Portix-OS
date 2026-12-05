@@ -45,6 +45,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 IMG = RAIZ / "build" / "dist" / "portix.img"
 LOGS = RAIZ / "build" / "logs"
 PROMPT = "root@portix:"
+BANCO_INVITADO = "/root/px-banco"
 
 # (nombre, orden en la consola, texto que marca el final, plazo en s). Sin texto
 # de final se teclea además un Intro vacío: la consola lo atiende (y escribe el
@@ -70,6 +71,12 @@ CARGAS = [
      "run sh -c 'echo 0 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench tuberia 2000 cruzada'", "[TUBERIA", 300),
     ("tuberia_cruzada",
      "run sh -c 'echo 100 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench tuberia 2000 cruzada'", "[TUBERIA", 300),
+    # [2.2.0] fork + execve + waitpid con el reparto de execve por fases
+    # (/proc/perfil_exec): primero /bin/true (9 KiB) y luego el px-banco de la
+    # línea base (estático de glibc, ~900 KiB), que se copia en /root de la
+    # copia del disco (T-029: no va en la imagen). Las dos van en un aviso.
+    ("forkexec_true", "run portix-bench forkexec 200", "[FORKEXEC-", 300),
+    ("forkexec", f"run portix-bench forkexec 200 {BANCO_INVITADO} --nada", "[FORKEXEC-", 300),
     ("test_posix", "run test_posix", "ALL POSIX TESTS COMPLETED", 900),
     # [2.2.0] Desglose de una syscall vacía (hardware, marco, Rust, envoltura,
     # cuerpo): de dónde salen los ~950 ciclos de getppid en Intel. Va la última:
@@ -81,6 +88,43 @@ CARGAS = [
 ]
 # Cargas cortas que van juntas en un solo aviso de la CI (la última lo emite).
 CARGAS_BASICAS = ("reposo", "help", "ls_bin", "elf_echo", "bench")
+# Cargas cuyo aviso se guarda y sale con el de la carga indicada.
+CARGAS_ADJUNTAS = {"forkexec_true": "forkexec"}
+
+
+def particion_raiz(img: Path) -> int | None:
+    """Desplazamiento en bytes de la partición ext2 raíz (la 0x83 mayor del MBR)."""
+    with open(img, "rb") as f:
+        mbr = f.read(512)
+    mejor = None
+    for i in range(4):
+        e = mbr[446 + 16 * i: 446 + 16 * (i + 1)]
+        lba, n = int.from_bytes(e[8:12], "little"), int.from_bytes(e[12:16], "little")
+        if e[4] == 0x83 and n and (mejor is None or n > mejor[1]):
+            mejor = (lba, n)
+    return mejor[0] * 512 if mejor else None
+
+
+def inyectar_banco(disco: Path, tmp: Path) -> str:
+    """Compila px-banco como la línea base y lo deja en BANCO_INVITADO del disco."""
+    import linea_base
+    binario = tmp / "px-banco"
+    try:
+        linea_base.compilar_banco(binario)
+    except (SystemExit, subprocess.CalledProcessError, OSError) as e:
+        return f"no se pudo compilar px-banco: {e}"
+    debugfs = shutil.which("debugfs") or next((x for x in ("/sbin/debugfs", "/usr/sbin/debugfs") if os.path.exists(x)), None)
+    off = particion_raiz(disco)
+    if not debugfs or off is None:
+        return "sin debugfs o sin partición ext2"
+    carpeta, nombre = BANCO_INVITADO.rsplit("/", 1)
+    guion = tmp / "banco.debugfs"
+    guion.write_text(f"cd {carpeta}\nwrite {binario} {nombre}\nsif {BANCO_INVITADO} mode 0100755\n")
+    r = subprocess.run([debugfs, "-w", "-f", str(guion), f"{disco}?offset={off}"], capture_output=True, text=True)
+    errores = [x for x in r.stderr.splitlines() if x.strip() and not x.startswith("debugfs ")]
+    if r.returncode or errores:
+        return f"debugfs: {errores[:2]}"
+    return f"px-banco ({binario.stat().st_size} bytes) en {BANCO_INVITADO}"
 KVM_STATS = ["exits", "io_exits", "mmio_exits", "halt_exits", "halt_wakeup",
              "irq_exits", "irq_window_exits", "insn_emulation", "signal_exits",
              "request_irq_exits", "hypercalls", "pf_taken", "tlb_flush"]
@@ -334,6 +378,8 @@ def main() -> int:
     # [2.2.0] Como linea_base.py: copia dispersa, caché writeback, flush real.
     disco = tmp / "portix.img"
     subprocess.run(["cp", "--sparse=always", str(IMG), str(disco)], check=True)
+    if not a.carga or "forkexec" in a.carga:
+        print(f"[PERFIL] {inyectar_banco(disco, tmp)}", flush=True)
     vm = Vm(traza, hmp, disco)
     informe = []
     ci = bool(os.environ.get("GITHUB_ACTIONS"))
@@ -341,6 +387,7 @@ def main() -> int:
     # cargas se perdía la última (test_posix, luego syscall). Las básicas van
     # juntas en uno; una carga sin terminar va como `warning` (cupo propio).
     basicas = []
+    adjuntas: dict[str, list[str]] = {}
 
     def anotar(titulo, lineas_, nivel="notice"):
         msg = "%0A".join(x.replace("%", "%25") for x in lineas_)
@@ -402,9 +449,9 @@ def main() -> int:
                 if c:
                     lineas.append(f"{titulo}: " + ", ".join(
                         f"{k}={v}" + (f" ({v / vueltas:.2f}/vuelta)" if vueltas else "") for k, v in c.most_common(10)))
-            if nombre.startswith("tuberia") or nombre in ("syscall", "fichero"):
-                for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO)[^\n]*", vm.texto(ini)):
-                    lineas.append(m.group(0).strip()[:420 if nombre == "fichero" else 300])
+            if nombre.startswith(("tuberia", "forkexec")) or nombre in ("syscall", "fichero"):
+                for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO|FORKEXEC)[^\n]*", vm.texto(ini)):
+                    lineas.append(m.group(0).strip()[:420 if nombre in ("fichero", "forkexec", "forkexec_true") else 300])
             # [2.2.0] Lo que diga el núcleo de un GS cambiado, y el final de la
             # consola si la carga no terminó: sin eso no se sabe dónde se quedó.
             lineas += ["gs: " + m.group(0).strip()[:300]
@@ -423,13 +470,17 @@ def main() -> int:
             if ci:
                 if not ok:
                     anotar(nombre, lineas, "warning")
+                elif nombre in CARGAS_ADJUNTAS:
+                    adjuntas.setdefault(CARGAS_ADJUNTAS[nombre], []).extend(lineas + [""])
                 elif nombre in CARGAS_BASICAS:
                     basicas += lineas[:4] + [""]
                     if nombre == CARGAS_BASICAS[-1]:
                         anotar("básicas", basicas)
                         basicas = []
                 else:
-                    anotar(nombre, lineas)
+                    anotar(nombre, adjuntas.pop(nombre, []) + lineas)
+        for destino, previas in adjuntas.items() if ci else ():
+            anotar(destino, previas)
         if ci and basicas:
             anotar("básicas", basicas)
     finally:

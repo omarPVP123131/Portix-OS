@@ -499,7 +499,11 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     quedaba en una CPU. **Hecho:** sondeo de hasta 100 µs antes de dormir
     (`/proc/sys/portix/pipe_poll_us`) y carga `tuberia_cruzada` en el perfil,
     sin y con sondeo. Con TCG la vuelta cruzada baja de 130 214 a 82 150
-    ciclos. Falta la cifra con KVM en AMD.
+    ciclos. Con KVM en Intel (run 47465202260, 3120/3120/0): tubería de
+    `px-banco` 4,3 µs (Alpine 21,4; antes 26,1) y vuelta cruzada de 48 646 a
+    11 877 ciclos, sin IPI. Falta la cifra con KVM en AMD.
+  - [ ] Tubería en una sola CPU: 76 197 ciclos por vuelta con KVM, 2,03 avisos
+    a virtio-console por vuelta (las líneas `SCHED[` de las trazas de procesos).
   - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
     con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
     Lo propio sería guardar el inodo en el descriptor.

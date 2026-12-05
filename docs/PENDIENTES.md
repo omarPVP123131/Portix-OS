@@ -557,8 +557,8 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     el asignador, rutas normalizadas sin recomponer, `Inodo` sin copia cruda,
     `buscar` en sitio sobre la caché, `current_process` sin cerrojo. Reservas
     por operación (`portix-bench meta`): de 7, 8 y 63 a 0, 4 y 33; ciclos con TCG de
-    15 279, 32 391 y 600 974 a 6721, 22 567 y 381 529. Falta la
-    cifra con KVM; quedan las 4 reservas de `open` (descriptor y cerrojos
+    15 279, 32 391 y 600 974 a 6721, 22 567 y 381 529. KVM en AMD
+    (run 47581580012, EPYC 9V74): 767, 1993 y 12 830 ciclos; falta Intel. Quedan las 4 reservas de `open` (descriptor y cerrojos
     `cerrojos::al_cerrar`/`soltar_ofd`) y las de crear (copias de 4 KiB del
     ext2 en `recorrer_dir` y `escribir_inodo`).
   - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya

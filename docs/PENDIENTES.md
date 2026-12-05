@@ -485,6 +485,16 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     tick (PIC y LAPIC): un núcleo sin tick en reposo.
   - [ ] `VIRTIO_RING_F_EVENT_IDX` en virtio-console ahorraría avisos con las
     trazas activas (virtio-serial de QEMU nunca pone `VRING_USED_F_NO_NOTIFY`).
+  - [x] **`stat`/`open` y la relectura (run 47452380016, AMD EPYC):** caché
+    ruta -> inodo para todas las resoluciones, `leer_inodo` sin copiar el
+    bloque y caché de bloques de RAM/16 en marcos físicos para la raíz.
+    `open`+`close` 1,2 µs (Alpine 1,6), `stat` 697 ns (Alpine 928), relectura
+    de 16 MiB de 166 a 8452 MB/s (Alpine 22 374).
+  - [ ] Escribir 16 MiB + `fsync`: 70 MB/s frente a 240 (×3,4). El IDE
+    emulado se atiende sondeando; virtio-blk sería lo propio con KVM.
+  - [ ] La tubería en AMD sigue en ×3,9 (67,7 µs frente a 17,2) cuando en
+    Intel ya está en ×1,1: mirar qué hace distinto el camino de despertar
+    con SVM (el perfil por vuelta de `tuberia` en un runner AMD).
   - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
     con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
     Lo propio sería guardar el inodo en el descriptor.

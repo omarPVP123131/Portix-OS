@@ -826,6 +826,14 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
             }
             _ => -22,
         },
+        // [2.2.0] Ventana de agrupación de avisos de la consola virtio (µs, 0 = por línea).
+        ("console_batch_us", c) => match c.parse::<u64>() {
+            Ok(v) if v <= 1_000_000 => {
+                crate::drivers::virtio_console::BATCH_US.store(v, Ordering::Relaxed);
+                data.len() as i64
+            }
+            _ => -22,
+        },
         ("syscalls", c) if c.starts_with("pid ") => {
             match c[4..].trim().parse::<u64>() {
                 Ok(pid) => { TRACE_FILTRO_PID.store(pid, Ordering::Relaxed); data.len() as i64 }

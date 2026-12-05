@@ -483,8 +483,9 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     8042 (0x64) una vez por tick: sondeo adaptativo, de 236 a 9 accesos a QEMU
     por segundo con KVM (run 47448422964, 3120/3120/0). Quedan los EOI del
     tick (PIC y LAPIC): un núcleo sin tick en reposo.
-  - [ ] `VIRTIO_RING_F_EVENT_IDX` en virtio-console ahorraría avisos con las
-    trazas activas (virtio-serial de QEMU nunca pone `VRING_USED_F_NO_NOTIFY`).
+  - [x] Avisos de virtio-console con las trazas activas: virtio-serial de QEMU
+    nunca pone `VRING_USED_F_NO_NOTIFY`, así que se agrupan en el invitado
+    (ver la tubería en una sola CPU, más abajo).
   - [x] **`stat`/`open` y la relectura (run 47452380016, AMD EPYC):** caché
     ruta -> inodo para todas las resoluciones, `leer_inodo` sin copiar el
     bloque y caché de bloques de RAM/16 en marcos físicos para la raíz.
@@ -504,6 +505,19 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     11 877 ciclos, sin IPI. Falta la cifra con KVM en AMD.
   - [ ] Tubería en una sola CPU: 76 197 ciclos por vuelta con KVM, 2,03 avisos
     a virtio-console por vuelta (las líneas `SCHED[` de las trazas de procesos).
+    **Hecho:** los avisos se agrupan (`/proc/sys/portix/console_batch_us`,
+    1 ms por defecto; lo pendiente lo envía el tick, y el apagado lo vacía).
+    Falta la cifra con KVM: carga `tuberia` frente a `tuberia_sin_agrupar`, y
+    `pthread`/`fork` de la línea base con trazas.
+  - [ ] Syscall vacía en Intel: `getppid` 244 ns frente a 69 de Alpine (en AMD
+    Portix gana, 170 frente a 239: Linux paga allí sus mitigaciones). Hay que
+    bajar la ruta base de Portix (~950 ciclos). `portix-bench syscall` y la
+    carga `syscall` del perfil la desglosan con sondas privadas (hardware,
+    marco e `iretq`, llamada a Rust, prólogo y epílogo, cuerpo). Con TCG pesa
+    sobre todo el prólogo y epílogo (4676 de 6415 ciclos). Candidatos: la
+    ventana IF=0 en cada syscall (dos `rdtsc`), los recorridos lineales de la
+    tabla de procesos (`current_process` con cerrojo, `current_raw`,
+    `with_process`), el cerrojo grande y `iretq` en vez de `sysret`.
   - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
     con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
     Lo propio sería guardar el inodo en el descriptor.

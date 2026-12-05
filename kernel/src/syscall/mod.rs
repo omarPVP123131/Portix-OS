@@ -530,6 +530,8 @@ fn linux_syscall_dispatch_core(
             }
         }
     }
+    // [2.2.0] Sonda de coste 0x5F0D: prólogo y epílogo completos, cuerpo vacío.
+    if num == 0x5F0D { return SyscallResult(0, 0); }
     let resultado = linux_syscall_match(num, a1, a2, a3, a4, a5, current_rsp);
     if trazar {
         // [b190] También el valor devuelto (así se ve QUÉ syscall falla, no solo cuál se llamó).
@@ -1161,6 +1163,9 @@ pub extern "C" fn linux_syscall_dispatch(
     num: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64,
     current_rsp: u64,
 ) -> SyscallResult {
+    // [2.2.0] Sonda de coste 0x5F0C (portix-bench syscall): llega a Rust y
+    // vuelve sin prólogo ni epílogo.
+    if num == 0x5F0C { return SyscallResult(0, 0); }
     // [Trazador] Trazador de llamadas al sistema (ABI Linux x86_64).
     anotar_syscall(num, 1);
     // [T-026] Ventana con IF=0 (ABI Linux). Se cierra al salir de la función.
@@ -3184,6 +3189,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
             | process::ProcFileType::ProcessTraces
             | process::ProcFileType::DirtyExpire
             | process::ProcFileType::PipePollUs
+            | process::ProcFileType::ConsoleBatchUs
             | process::ProcFileType::CpuProfiler
             | process::ProcFileType::DebugChannel
     );
@@ -3191,7 +3197,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
         return -30; // -EROFS
     }
     // [2.2.0] process_traces es 0644 como un sysctl de Linux: sólo root lo escribe.
-    if matches!(ft, process::ProcFileType::ProcessTraces | process::ProcFileType::DirtyExpire | process::ProcFileType::PipePollUs)
+    if matches!(ft, process::ProcFileType::ProcessTraces | process::ProcFileType::DirtyExpire | process::ProcFileType::PipePollUs | process::ProcFileType::ConsoleBatchUs)
         && (flags & (0x0001 | 0x0002)) != 0
         && process::current_euid() != 0
     {

@@ -46,6 +46,9 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "sys/portix/pipe_poll_us" {
         return Some((ProcFileType::PipePollUs, false));
     }
+    if rel == "sys/portix/console_batch_us" {
+        return Some((ProcFileType::ConsoleBatchUs, false));
+    }
     if rel == "net/tcp" {
         return Some((ProcFileType::NetTcp, false));
     }
@@ -180,6 +183,7 @@ pub fn node_name(ft: ProcFileType) -> &'static str {
         ProcFileType::ProcessTraces => "process_traces",
         ProcFileType::DirtyExpire => "dirty_expire_centisecs",
         ProcFileType::PipePollUs => "pipe_poll_us",
+        ProcFileType::ConsoleBatchUs => "console_batch_us",
         ProcFileType::CpuProfiler => "profiler",
         ProcFileType::Frames => "frames",
         ProcFileType::DebugChannel => "dbg",
@@ -540,6 +544,8 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             crate::fs::ext2::VOLCADO_PLAZO.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
         ProcFileType::PipePollUs => format!("{}\n",
             crate::process::PIPE_POLL_WINDOW_US.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
+        ProcFileType::ConsoleBatchUs => format!("{}\n",
+            crate::drivers::virtio_console::BATCH_US.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
         ProcFileType::ProcessTraces => {
             if crate::drivers::serial::process_traces_enabled() { Vec::from(&b"1\n"[..]) } else { Vec::from(&b"0\n"[..]) }
         }
@@ -678,6 +684,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("traza"), false));
         entries.push((String::from("process_traces"), false));
         entries.push((String::from("pipe_poll_us"), false));
+        entries.push((String::from("console_batch_us"), false));
     } else if p == "/proc/sys/vm" {
         entries.push((String::from("."), true));
         entries.push((String::from(".."), true));
@@ -719,7 +726,7 @@ pub fn stat_proc(path: &str) -> Result<Stat, i32> {
         st.st_size = 0;
     } else {
         let content = generate_content(ft);
-        st.st_mode = if matches!(ft, ProcFileType::SerialTrace | ProcFileType::ProcessTraces | ProcFileType::DirtyExpire | ProcFileType::PipePollUs) { 0o100644 } else { 0o100444 };
+        st.st_mode = if matches!(ft, ProcFileType::SerialTrace | ProcFileType::ProcessTraces | ProcFileType::DirtyExpire | ProcFileType::PipePollUs | ProcFileType::ConsoleBatchUs) { 0o100644 } else { 0o100444 };
         st.st_nlink = 1;
         st.st_size = content.len() as i64;
     }

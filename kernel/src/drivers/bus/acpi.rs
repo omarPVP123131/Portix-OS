@@ -26,6 +26,9 @@ fn sync_disks() {
     // libre: un apagado desde dentro de una operación de ficheros no se cuelga.
     crate::drivers::storage::vfs::sincronizar_todos_si_libre();
     crate::drivers::storage::registry::flush_all();
+    // [2.2.0] La consola virtio agrupa líneas hasta el siguiente tick: lo que
+    // quede tiene que llegar al anfitrión antes de que la VM se pare.
+    crate::drivers::virtio_console::flush_and_drain();
     unsafe {
         for _ in 0..16 {
             io_wait();

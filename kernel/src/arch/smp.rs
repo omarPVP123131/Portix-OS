@@ -1236,6 +1236,9 @@ pub extern "C" fn ap_tick_rust(frame_rsp: u64, saved_cs: u64) -> u64 {
         }
         crate::arch::percpu::actual().ticks_lapic.fetch_add(sumar, Ordering::Relaxed);
     }
+    // [2.2.0] Salida agrupada de la consola virtio: si el tick del BSP no la
+    // envía (colgado con IF=0), la envía un AP.
+    crate::drivers::virtio_console::flush_if_stale();
     if !SMP_PLANIFICAR.load(Ordering::SeqCst) { return 0; }
     let pid = crate::arch::percpu::pid_actual();
     if pid != 0 {

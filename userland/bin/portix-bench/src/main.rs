@@ -442,6 +442,57 @@ fn lector_teclas(n: usize) -> i32 {
     }
 }
 
+/// `syscall` (ABI Linux) con el número `nr` y sin argumentos.
+#[inline(always)]
+fn linux_syscall0(nr: u64) -> u64 {
+    let r: u64;
+    unsafe {
+        core::arch::asm!("syscall", inout("rax") nr => r, lateout("rcx") _, lateout("r11") _,
+                         options(nostack));
+    }
+    r
+}
+
+/// [2.2.0] Desglose del coste de una syscall vacía, en ciclos TSC por llamada.
+/// Las sondas son números privados del núcleo (isr.asm y syscall/mod.rs):
+///   sysret   0x5F0A  syscall + sysret, sin swapgs ni pila (hardware)
+///   marco    0x5F0B  + swapgs, pila del núcleo, 21 registros y 16 XMM, iretq
+///   rust     0x5F0C  + llamada a linux_syscall_dispatch (vuelve al entrar)
+///   envoltura 0x5F0D + prólogo y epílogo (cerrojos, señales, planificador)
+///   getppid  110     + el cuerpo de getppid (ABI Linux)
+///   nativa   int 0x80 getpid (ABI propia)
+fn syscall_breakdown(n: u64) -> i32 {
+    let medir = |nr: u64| -> u64 {
+        for _ in 0..1000 { core::hint::black_box(linux_syscall0(nr)); }
+        let mut mejor = u64::MAX;
+        for _ in 0..5 {
+            let t0 = read_tsc();
+            for _ in 0..n / 5 { core::hint::black_box(linux_syscall0(nr)); }
+            let c = read_tsc().saturating_sub(t0) / (n / 5);
+            if c < mejor { mejor = c; }
+        }
+        mejor
+    };
+    let sysret = medir(0x5F0A);
+    let marco = medir(0x5F0B);
+    let rust = medir(0x5F0C);
+    let envoltura = medir(0x5F0D);
+    let getppid = medir(110);
+    let t0 = read_tsc();
+    for _ in 0..n / 5 { core::hint::black_box(sys_getpid()); }
+    let nativa = read_tsc().saturating_sub(t0) / (n / 5);
+    if linux_syscall0(0x5F0A) != 0 || linux_syscall0(0x5F0D) != 0 {
+        println!("[SYSCALL] FALLO: el nucleo no tiene las sondas de coste");
+        return 1;
+    }
+    println!("[SYSCALL] ciclos/llamada (mejor de 5): sysret={} marco={} rust={} envoltura={} getppid={} nativa={}",
+             sysret, marco, rust, envoltura, getppid, nativa);
+    println!("[SYSCALL] reparto: hardware={} marco+iretq={} llamada_rust={} prologo+epilogo={} cuerpo={}",
+             sysret, marco.saturating_sub(sysret), rust.saturating_sub(marco),
+             envoltura.saturating_sub(rust), getppid.saturating_sub(envoltura));
+    0
+}
+
 #[no_mangle]
 pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const u8) -> i32 {
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "cpu" {
@@ -462,6 +513,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let cross = _argc >= 4 && arg_str(_argv, 3) == "cruzada";
         return pipe_round_trips(n.clamp(1, 1_000_000), cross);
     }
+    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "syscall" {
+        let n = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(200_000) } else { 200_000 };
+        return syscall_breakdown(n.clamp(1000, 10_000_000));
+    }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "forkexec" {
         let ciclos = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(50) } else { 50 };
         return estres_forkexec(ciclos.clamp(1, 2000));
@@ -475,7 +530,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ─────────────────────────────────────────────────────────────────────
     println!("======================================================================");
     println!("  PORTIX-BENCH — mediciones TSC desde Ring 3 (sin estimaciones)");
-    println!("  modos: portix-bench [cpu [s]] [forkexec [N]] [teclas [N]] [tuberia [N] [cruzada]]");
+    println!("  modos: portix-bench [cpu [s]] [forkexec [N]] [teclas [N]] [tuberia [N] [cruzada]] [syscall [N]]");
     println!("======================================================================\n");
 
     // 1. Ida y vuelta de syscall (100 000 getpid)

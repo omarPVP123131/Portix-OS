@@ -474,7 +474,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // bytes en 4 lineas por stdout sube tx_bytes en 400 o mas con pocas notificaciones (al
     // menos 16 bytes de media); y la entrada por la cola de recepcion (la orden que lanzo esta
     // suite se tecleo por ahi: rx_bytes > 0). Sin dispositivo (PORTIX_CONSOLE=uart) falla: ese
-    // modo no certifica.
+    // modo no certifica. [2.2.0] Las lineas seguidas se agrupan hasta el siguiente tick
+    // (/proc/sys/portix/console_batch_us): se espera hasta 200 ms a que salgan.
     {
         use portix_rt::syscall as sc;
         fn read_report(buf: &mut [u8]) -> usize {
@@ -515,7 +516,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         payload[..10].copy_from_slice(b"[T4940-TX]");
         let written = sc::sys_write(1, payload.as_ptr(), payload.len());
         let mut after_buf = [0u8; 1024];
-        let n_after = read_report(&mut after_buf);
+        let mut n_after = 0usize;
+        for _ in 0..40 {
+            n_after = read_report(&mut after_buf);
+            let a = &after_buf[..n_after];
+            if complete && field(a, "tx_bytes").unwrap_or(0).wrapping_sub(get(before, "tx_bytes")) >= 400
+                && field(a, "tx_notifications").unwrap_or(0) > get(before, "tx_notifications") { break; }
+            let ts = sc::Timespec { tv_sec: 0, tv_nsec: 5_000_000 };
+            let _ = sc::sys_nanosleep(&ts, core::ptr::null_mut());
+        }
         let after = &after_buf[..n_after];
         let complete_after = n_after > 0 && KEYS.iter().all(|k| field(after, k).is_some());
         let delta_bytes = if complete && complete_after { get(after, "tx_bytes").wrapping_sub(get(before, "tx_bytes")) } else { 0 };

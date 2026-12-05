@@ -269,6 +269,21 @@ static TX_WAITS: AtomicU64 = AtomicU64::new(0);
 /// misma CPU, por ejemplo una excepción en mitad de una escritura).
 static UART_FALLBACK_BYTES: AtomicU64 = AtomicU64::new(0);
 
+/// [2.2.0] Agrupación de avisos. Con KVM cada aviso al dispositivo es una
+/// salida de la VM (varios µs en la CI, que es KVM anidado), y las trazas de
+/// procesos escriben varias líneas por `fork` y una por cambio de contexto:
+/// con trazas, un hilo costaba 105 µs y sin ellas 22. Una línea completa se
+/// avisa en el acto sólo si el último aviso fue hace más de `BATCH_US`; si no,
+/// espera en el slot al siguiente tick (10 ms como mucho) o a que el slot se
+/// llene. Una línea suelta (un marcador, una respuesta) sale igual que antes;
+/// una ráfaga sale en un aviso. 0 = un aviso por línea, como antes.
+/// Ajustable en /proc/sys/portix/console_batch_us.
+pub static BATCH_US: AtomicU64 = AtomicU64::new(1000);
+/// TSC del último aviso de transmisión.
+static LAST_NOTIFY_TSC: AtomicU64 = AtomicU64::new(0);
+/// Líneas completas que esperaron al tick o al slot lleno en vez de avisar.
+static TX_DEFERRED_LINES: AtomicU64 = AtomicU64::new(0);
+
 /// Acceso exclusivo al estado, con las interrupciones de esta CPU cortadas.
 struct StateGuard {
     interrupts_were_enabled: bool,
@@ -591,6 +606,7 @@ fn submit_current(st: &mut ConsoleState) {
         st.tx.publish(slot as u16);
         outw(st.io_base + REG_QUEUE_NOTIFY, TRANSMIT_QUEUE);
     }
+    LAST_NOTIFY_TSC.store(read_tsc(), Ordering::Relaxed);
     st.tx_busy[slot] = true;
     TX_NOTIFICATIONS.fetch_add(1, Ordering::Relaxed);
     TX_BYTES.fetch_add(len as u64, Ordering::Relaxed);
@@ -641,12 +657,66 @@ pub fn write_byte(byte: u8) -> bool {
         (*slots.add(st.tx_current))[st.tx_fill] = byte;
     }
     st.tx_fill += 1;
-    if byte == b'\n' || st.tx_fill == TX_SLOT_SIZE {
+    if st.tx_fill == TX_SLOT_SIZE || (byte == b'\n' && notify_due()) {
         submit_current(st);
     } else {
+        if byte == b'\n' {
+            TX_DEFERRED_LINES.fetch_add(1, Ordering::Relaxed);
+        }
         TX_PENDING.store(true, Ordering::Relaxed);
     }
     true
+}
+
+/// ¿Toca avisar ya de una línea completa? (ver `BATCH_US`).
+fn notify_due() -> bool {
+    let window_us = BATCH_US.load(Ordering::Relaxed);
+    let hz = crate::time::pit::tsc_hz_cacheado();
+    if window_us == 0 || hz == 0 {
+        return true;
+    }
+    read_tsc().wrapping_sub(LAST_NOTIFY_TSC.load(Ordering::Relaxed)) >= hz / 1_000_000 * window_us
+}
+
+/// [2.2.0] Respaldo desde el tick de un AP: si hay salida pendiente y el BSP
+/// lleva más de 3 ticks sin avisar (colgado con las interrupciones cortadas),
+/// la envía esta CPU. Normalmente no hace nada: lo hace `flush_pending` en el
+/// tick del BSP.
+pub fn flush_if_stale() {
+    if !TX_PENDING.load(Ordering::Relaxed) || !ACTIVE.load(Ordering::Relaxed) {
+        return;
+    }
+    let hz = crate::time::pit::tsc_hz_cacheado();
+    if hz == 0 {
+        return;
+    }
+    let stale = hz / crate::time::pit::PIT_HZ as u64 * 3;
+    if read_tsc().wrapping_sub(LAST_NOTIFY_TSC.load(Ordering::Relaxed)) >= stale {
+        flush_pending();
+    }
+}
+
+/// [2.2.0] Antes de apagar o reiniciar: envía lo pendiente y espera a que el
+/// dispositivo haya recogido todos los slots (como mucho `DEVICE_TIMEOUT_MS`),
+/// para que la última línea llegue al anfitrión antes de que la VM se pare.
+pub fn flush_and_drain() {
+    if !ACTIVE.load(Ordering::Relaxed) {
+        return;
+    }
+    let Some(_guard) = lock_state(DEVICE_TIMEOUT_MS) else { return; };
+    if !ACTIVE.load(Ordering::Acquire) {
+        return;
+    }
+    let st = state();
+    submit_current(st);
+    let deadline = deadline_after_ms(DEVICE_TIMEOUT_MS);
+    loop {
+        reclaim_transmitted(st);
+        if st.tx_busy[..st.tx_slot_count].iter().all(|b| !*b) || read_tsc() > deadline {
+            return;
+        }
+        core::hint::spin_loop();
+    }
 }
 
 /// La llama el tick del temporizador: envía una línea a medias (un prompt, el
@@ -740,6 +810,8 @@ pub fn proc_report() -> alloc::string::String {
     let _ = writeln!(s, "tx_notifications {}", TX_NOTIFICATIONS.load(Ordering::Relaxed));
     let _ = writeln!(s, "tx_bytes {}", TX_BYTES.load(Ordering::Relaxed));
     let _ = writeln!(s, "tx_waits {}", TX_WAITS.load(Ordering::Relaxed));
+    let _ = writeln!(s, "tx_deferred_lines {}", TX_DEFERRED_LINES.load(Ordering::Relaxed));
+    let _ = writeln!(s, "batch_us {}", BATCH_US.load(Ordering::Relaxed));
     let _ = writeln!(s, "rx_bytes {}", RX_BYTES.load(Ordering::Relaxed));
     let _ = writeln!(s, "uart_fallback_bytes {}", UART_FALLBACK_BYTES.load(Ordering::Relaxed));
     let _ = writeln!(s, "stalled {}", if STALLED.load(Ordering::Relaxed) { 1 } else { 0 });

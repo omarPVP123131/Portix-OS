@@ -615,6 +615,11 @@ int80_handler:
 ; igual que con int 0x80.
 ; =============================================================================
 syscall_entry:
+    ; [2.2.0] Sondas de coste (portix-bench syscall): números privados que
+    ; Linux no usa. 0x5F0A vuelve con sysret sin tocar nada (coste del
+    ; hardware); 0x5F0B arma y deshace el marco completo sin despachar.
+    cmp     rax, 0x5F0A
+    je      .sonda_sysret
     swapgs                          ; [E3a] SYSCALL siempre llega desde Ring 3
     mov     [gs:16], rsp            ; RSP de usuario -> PerCpu.rsp_usuario
     mov     rsp, [gs:8]             ; PerCpu.pila_nucleo: pila del proceso en ESTA CPU
@@ -628,6 +633,8 @@ syscall_entry:
     push    0x23                    ; CS  = USER_CS|3
     push    rcx                     ; RIP usuario
     PUSH_REGS
+    cmp     rax, 0x5F0B
+    je      .sonda_marco
     mov     r9,  r8
     mov     r8,  r10
     mov     rcx, rdx
@@ -648,6 +655,12 @@ syscall_entry:
     SWAPGS_SALIDA
     POP_REGS
     iretq
+.sonda_marco:
+    mov     qword [rsp + 256], 0
+    jmp     .cont_sc
+.sonda_sysret:                      ; RCX/R11 intactos: RIP y RFLAGS de usuario
+    xor     eax, eax
+    o64 sysret
 
 ; =============================================================================
 ; enter_ring3_asm -- transicion al primer proceso de usuario

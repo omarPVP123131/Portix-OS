@@ -54,6 +54,14 @@ CARGAS = [
     ("bench", "bench", None, 300),
     # [2.2.0] 2000 idas y vueltas de 1 byte entre dos procesos: salidas por vuelta.
     ("tuberia", f"run portix-bench tuberia {2000}", "[TUBERIA", 300),
+    # [2.2.0] Desglose de una syscall vacía (hardware, marco, Rust, envoltura,
+    # cuerpo): de dónde salen los ~950 ciclos de getppid en Intel.
+    ("syscall", "run portix-bench syscall 200000", "[SYSCALL] reparto", 300),
+    # [2.2.0] La misma con un aviso a virtio-console por línea (como antes de
+    # agrupar, /proc/sys/portix/console_batch_us = 0): 2 trazas SCHED por vuelta.
+    ("tuberia_sin_agrupar",
+     "run sh -c 'echo 0 > /proc/sys/portix/console_batch_us && /bin/portix-bench tuberia 2000; "
+     "echo 1000 > /proc/sys/portix/console_batch_us'", "[TUBERIA", 300),
     # [2.2.0] La misma, con cada proceso fijado a una CPU: cada espera era un
     # `hlt` despertado por IPI (lo que acababa haciendo px-banco en la línea base).
     # Sin y con el sondeo antes de dormir (/proc/sys/portix/pipe_poll_us), en la
@@ -374,9 +382,8 @@ def main() -> int:
                 if c:
                     lineas.append(f"{titulo}: " + ", ".join(
                         f"{k}={v}" + (f" ({v / vueltas:.2f}/vuelta)" if vueltas else "") for k, v in c.most_common(10)))
-            if nombre.startswith("tuberia"):
-                m = re.search(r"\[TUBERIA[^\n]*", vm.texto(ini))
-                if m:
+            if nombre.startswith("tuberia") or nombre == "syscall":
+                for m in re.finditer(r"\[(?:TUBERIA|SYSCALL)[^\n]*", vm.texto(ini)):
                     lineas.append(m.group(0).strip()[:300])
             lineas.append("dispositivos: " + ", ".join(f"{k}={v}" for k, v in por_disp.most_common(8)))
             lineas.append("registros: " + ", ".join(f"{k}={v}" for k, v in por_reg.most_common(10)))

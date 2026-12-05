@@ -193,7 +193,7 @@ método, como ya pide el `ROADMAP.md`.
 
 | Hallazgo | Efecto | Mejora |
 |---|---|---|
-| Sin vDSO (`AT_SYSINFO_EHDR` = 0) | cada `clock_gettime`/`gettimeofday` de Linux entra al núcleo | página vDSO con la hora: sin syscall |
+| ~~Sin vDSO (`AT_SYSINFO_EHDR` = 0)~~ hecho en la 2.2.0 | cada `clock_gettime`/`gettimeofday` de Linux entraba al núcleo | página vDSO con la hora: sin syscall (`kernel/src/time/vdso.rs`) |
 | Temporizador fijo a 100 Hz | despierta la CPU 100 veces por segundo en reposo y limita la resolución a 10 ms | núcleo sin tick en reposo (*tickless*) con temporizador de alta resolución |
 | Sin perfiles de compilación | el servidor carga escritorio, gráficos y demos | perfiles `servidor` y `desarrollo` (regla 6.1-4) |
 | La ISO necesita ~256 MB de RAM para cargar la raíz | consumo alto en el arranque en vivo | raíz comprimida o leída bajo demanda |

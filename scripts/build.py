@@ -1396,7 +1396,7 @@ def _compile_userland_rust(fs):
         "git", "dbg", "mount", "umount", "ln", "telnetd",
         "losetup", "fdisk", "mkfs_fat", "mkfs_ext2", "fsck",
         "portix-wl", "machine-id", "portix-bus", "portix-fuzz", "portix-bench",
-        "abi-linux", "wp-demo", "forkargs", "paralelo"
+        "abi-linux", "vdso-check", "wp-demo", "forkargs", "paralelo"
     ]
 
     for b in bins:

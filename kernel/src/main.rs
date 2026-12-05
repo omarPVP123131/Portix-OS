@@ -280,6 +280,8 @@ unsafe {
 
     unsafe { ALLOCATOR.init(); }
     mem::paging::init();
+    // [2.2.0] vDSO en el espacio maestro, antes del primer proceso.
+    time::vdso::install();
     process::init();
     crate::ipc::init();
     crate::lkm::init();

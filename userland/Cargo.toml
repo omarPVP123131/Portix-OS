@@ -2,6 +2,7 @@
 members = [
     "crates/portix-rt",
     "bin/abi-linux",
+    "bin/vdso-check",
     "bin/wp-demo",
     "bin/hello",
     "bin/uptime",

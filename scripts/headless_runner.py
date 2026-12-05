@@ -2261,6 +2261,13 @@ class PortixHeadlessRunner:
         # [FRENTE C-5] Fallback del traductor ABI Linux medido: ENOSYS real.
         self.execute_and_verify("run abi-linux", "[LINUX-ABI-PASS]", "ABI Linux: 7/7 llamadas (incl. 999 -> ENOSYS) desde Ring 3", timeout=10.0)
         self.execute_and_verify("cat /proc/abi", "Numeros sin traduccion vistos : 999", "ABI Linux: fallback medido en /proc/abi (999 contabilizado)", timeout=10.0)
+        # [2.2.0] vDSO (AT_SYSINFO_EHDR): clock_gettime/gettimeofday/time sin
+        # syscall, entre dos lecturas del syscall, sin retroceder al cambiar de
+        # CPU, con respaldo por syscall para lo que no calcula; y su pagina de
+        # datos no se puede escribir desde Ring 3.
+        idx_vdso = self.get_log_len()
+        self.execute_and_verify("run vdso-check", "[VDSO-PASS]", "vDSO: clock_gettime/gettimeofday/time sin syscall, coherentes con el nucleo y entre CPUs", timeout=60.0)
+        self.check_pattern("[VDSO-RO-PASS]", "vDSO: pagina de datos de solo lectura (escribir da SIGSEGV)", start_idx=idx_vdso, timeout=2.0)
         # [FRENTE C-3] El top de simbolos del profiler nombra funciones reales
         # del ELF y su reparto coincide con el medido por TSC (+-12 puntos).
         self._verificar_top_simbolos()

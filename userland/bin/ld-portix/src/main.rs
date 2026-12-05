@@ -305,7 +305,7 @@ fn list_dependencies(bin_path: &str) -> i32 {
     match DynamicElfInspector::parse(&buf) {
         Ok(inspector) => {
             // Emular salida canónica idéntica a ldd de GNU / Linux
-            println!("\tlinux-vdso.so.1 (0x00007ffc00000000)");
+            println!("\tlinux-vdso.so.1 (0x00007f0000201000)");
             let mut base_addr = 0x00007f8000000000u64;
 
             for lib in &inspector.needed_libraries {

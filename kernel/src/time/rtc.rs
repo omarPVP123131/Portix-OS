@@ -69,6 +69,7 @@ pub fn read_epoch() -> i64 {
 pub fn init() {
     let e = read_epoch();
     BOOT_EPOCH.store(e, Ordering::SeqCst);
+    crate::time::vdso::set_boot_epoch(e);
     let (s, mi, h, d, mo, y) = read_raw();
     crate::drivers::serial::write_str("[RTC] CMOS: ");
     crate::drivers::serial::write_usize(y as usize); crate::drivers::serial::write_str("-");

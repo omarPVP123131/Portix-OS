@@ -3719,7 +3719,7 @@ pub fn process_create_into_args_auxv(
         // Auxiliary Vector (type, value) pairs
         let auxv_pairs: [(u64, u64); 16] = [
             (AT_NULL, 0),
-            (AT_SYSINFO_EHDR, 0),
+            (AT_SYSINFO_EHDR, crate::time::vdso::auxv_value()),
             (AT_EXECFN, arg_vaddrs.first().copied().unwrap_or(ai.execfn)),
             (AT_RANDOM, random_va),
             (AT_SECURE, 0),

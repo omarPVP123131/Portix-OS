@@ -183,8 +183,9 @@ La cifra con KVM sale en la siguiente suite completa de la CI.
 nanosegundos que el TSC ha contado desde ese tick (`pit::monotonic_ns`). Un
 contador de secuencia en `pit_tick` hace coherente la pareja tick/TSC desde
 cualquier CPU, y un máximo atómico impide que el reloj retroceda. El paso que
-queda (1,4 µs con TCG) es el coste de la syscall misma: Linux lee el reloj en
-el vDSO, sin entrar al núcleo, y Portix no tiene vDSO. Con el reloj fino
+quedaba (1,4 µs con TCG) era el coste de la syscall misma: Linux lee el reloj
+en el vDSO, sin entrar al núcleo. Desde la 2.2.0 Portix también tiene vDSO
+(`kernel/src/time/vdso.rs`, mismo cálculo en Ring 3). Con el reloj fino
 también se mide mejor el resto: el ±3 % de cuantización desaparece.
 Ojo al comparar las filas de KVM entre runs: la CI no siempre cae en la misma
 CPU (run 47232773662: AMD EPYC 9V45; run 47241759999: Intel Xeon 6975P-C), y

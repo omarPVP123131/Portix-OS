@@ -4947,9 +4947,11 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // (AT_PHDR para TLS, AT_RANDOM para el canario, AT_PAGESZ...). Sin él,
     // `busybox sh -c cmd` leía basura hasta el tope de la pila y moría con
     // #PF en 0x7F0000000000. Mismo contenido que la ruta de creación inicial.
-    use crate::process::types::{AT_NULL, AT_PHDR, AT_PHENT, AT_PHNUM, AT_PAGESZ, AT_BASE, AT_FLAGS, AT_ENTRY, AT_UID, AT_EUID, AT_GID, AT_EGID, AT_SECURE, AT_RANDOM, AT_EXECFN, AT_CLKTCK};
+    use crate::process::types::{AT_NULL, AT_PHDR, AT_PHENT, AT_PHNUM, AT_PAGESZ, AT_BASE, AT_FLAGS, AT_ENTRY, AT_UID, AT_EUID, AT_GID, AT_EGID, AT_SECURE, AT_RANDOM, AT_EXECFN, AT_CLKTCK, AT_SYSINFO_EHDR};
     let execfn_va = argv_str_addrs.first().copied().unwrap_or(0);
-    let auxv_pairs: [(u64, u64); 16] = [
+    let auxv_pairs: [(u64, u64); 17] = [
+        // [2.2.0] vDSO: clock_gettime/gettimeofday/time sin syscall (0 = sin vDSO).
+        (AT_SYSINFO_EHDR, crate::time::vdso::auxv_value()),
         (AT_PHDR, info.auxv.phdr),
         (AT_PHENT, info.auxv.phent),
         (AT_PHNUM, info.auxv.phnum),

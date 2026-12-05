@@ -556,8 +556,11 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     10 ms o -EINVAL; las esperas cuentan el plazo desde ahora. Paso real con
     TCG: 10 ms → 1,4 µs (Linux: 68 ns, por el vDSO); con KVM, 10 ms → 260 ns
     (Linux: 23 ns). Certificado 3117/3117/0 (run 47241759999).
-  - [ ] Sin vDSO: leer el reloj cuesta una syscall entera (1,4 µs con TCG frente
-    a 68 ns en Linux). Un vDSO con la página del reloj lo dejaría en usuario.
+  - [x] **vDSO (hecho, `kernel/src/time/vdso.rs`).** `AT_SYSINFO_EHDR` en el
+    auxv; `__vdso_clock_gettime`/`gettimeofday`/`time` leen la página del reloj
+    en Ring 3 y sólo hacen el syscall sin TSC calibrado o para otros relojes.
+    Con TCG, 165 ciclos por llamada frente a 2779 por syscall. `/bin/vdso-check`
+    (+2, 3123). Falta el número con KVM (antes, 130 ns frente a 20 de Alpine).
   - [ ] Los temporizadores siguen venciendo en el borde del tick (hasta 10 ms
     tarde): sin temporizador de alta resolución (LAPIC en modo *one-shot*).
   - [x] **Releer un fichero en caché (arreglado, ×1,0 con KVM).** Inodo en

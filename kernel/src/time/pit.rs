@@ -297,6 +297,8 @@ pub extern "C" fn pit_tick() -> u64 {
         }
     }
     let ahora_ticks = TICKS.fetch_add(sumar, Ordering::Relaxed) + sumar;
+    // [2.2.0] Lo mismo para el vDSO (clock_gettime sin syscall).
+    crate::time::vdso::publish(ahora_ticks, ahora, hz);
     RELOJ_SEQ.fetch_add(1, Ordering::AcqRel);
     // [2.2.0] `intr` de /proc/stat y muestra de la carga media cada 5 s.
     crate::process::carga::irq(0);

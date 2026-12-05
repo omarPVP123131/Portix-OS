@@ -910,12 +910,14 @@ pub fn get_maps_report(pid: u64) -> String {
     // recorrer decenas de GB de espacio virtual vacio.
     let image_base: u64 = crate::elf::PIE_LOAD_BASE;
     let image_end = image_base + 4 * 1024 * 1024;
-    let regions: [(&str, u64, u64); 5] = [
+    let vdso = crate::time::vdso::VDSO_DATA_ADDR as u64;
+    let regions: [(&str, u64, u64); 6] = [
         ("image  (codigo+datos)", image_base, image_end),
         ("heap   (brk)",          brk as u64, core::cmp::max(brk_end as u64, brk as u64 + 4096)),
         ("mmap   (mapeos)",       mmap_base as u64, mmap_base as u64 + 4 * 1024 * 1024),
         ("stack  (pila)",         crate::process::USER_STACK_TOP as u64 - 65536, crate::process::USER_STACK_TOP as u64),
-        ("vdso   (trampolines)",  0x0000_0000_7FF0_0000, 0x0000_0000_7FF0_1000),
+        ("sigreturn (trampolin)", 0x0000_0000_7FF0_0000, 0x0000_0000_7FF0_1000),
+        ("vdso   (datos+ELF)",    vdso, vdso + 0x2000),
     ];
 
     out.push_str("\n  >> REGIONES DEL ESPACIO DE DIRECCIONES\n");

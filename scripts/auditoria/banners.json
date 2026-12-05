@@ -115,6 +115,8 @@
   "[SILICIO-PASS]": "silicon.rs: solo con los cuatro controladores verificados",
   "[T006-PASS]": "portix-wl --serve: cliente Wayland real atendido",
   "[T006-WM-PASS]": "portix-wm/portix-wl: cliente en el escritorio",
+  "[VDSO-PASS]": "vdso-check: solo si todas las comprobaciones del vDSO pasan",
+  "[VDSO-RO-PASS]": "vdso-check: el hijo que escribe en la pagina de datos muere con SIGSEGV",
   "[WATCHPOINT-PASS]": "wp-demo: DR0 real disparado"
  },
  "nota_reales": "Tokens *PASS* que se emiten solo tras una comprobacion; test_sin_banners_falsos.py exige que cada uno vaya tras un if/match."

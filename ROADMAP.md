@@ -58,7 +58,7 @@ Lista de trabajo detallada, con lo hecho y lo que falta: [`docs/PENDIENTES.md`](
 ### v2.4.0 — Rendimiento y perfiles
 
 - Perfiles de compilación `servidor` y `desarrollo`, objetivos de arranque `consola` y `grafico`, metapaquetes e imagen por perfil.
-- vDSO para la hora (hoy cada `clock_gettime` de Linux entra al núcleo).
+- ~~vDSO para la hora~~ (adelantado a la 2.2.0: `clock_gettime`, `gettimeofday` y `time` sin syscall).
 - Núcleo sin tick en reposo con temporizador de alta resolución (hoy 100 Hz fijos).
 - ISO en vivo con menos RAM (raíz comprimida o leída bajo demanda).
 - Umbrales de regresión de rendimiento en la CI.

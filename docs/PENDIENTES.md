@@ -535,7 +535,9 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     menos barreras en el cerrojo grande y en `replanificar`, señales sin
     cerrojo; `percpu::actual()` inline (antes una llamada con 5 push/pop,
     una docena de veces por syscall); estado por CPU en líneas propias.
-    Queda: las dos lecturas del TSC de la ventana IF=0, el `lock cmpxchg`
+    KVM, mismo EPYC 7763 (run 47480901641): envoltura 227 → 148 ciclos,
+    `getppid` ×0,90 de Alpine. Falta la cifra en Intel (la CI no ha vuelto
+    a caer en uno). Queda: las dos lecturas del TSC de la ventana IF=0, el `lock cmpxchg`
     del cerrojo grande y `iretq`.
   - [x] `read` de 4 KiB de /dev/zero a ×3,5 de Linux: 32 validaciones del
     destino (CR3 y tabla de páginas) por cada 4 KiB. Ahora una por página

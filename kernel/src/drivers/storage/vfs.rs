@@ -15,8 +15,25 @@ use alloc::vec::Vec;
 
 /// Canonicaliza un path POSIX: resuelve '.', '..', elimina barras dobles y normaliza el resultado.
 /// Ejemplo: "/tmp/../tmp/./edge_path.txt" -> "/tmp/edge_path.txt"
+/// [2.2.0] ¿Ya está `path` en la forma que devuelve `normalize_path`? Absoluta,
+/// sin componentes vacíos, «.» ni «..», y sin «/» final (salvo «/»).
+pub fn is_normalized(path: &str) -> bool {
+    let b = path.as_bytes();
+    if b.first() != Some(&b'/') { return false; }
+    if b.len() == 1 { return true; }
+    if b[b.len() - 1] == b'/' { return false; }
+    for comp in path[1..].split('/') {
+        if comp.is_empty() || comp == "." || comp == ".." { return false; }
+    }
+    true
+}
+
 pub fn normalize_path(path: &str) -> String {
-    let mut parts: Vec<&str> = Vec::new();
+    // [2.2.0] Lo normal (las rutas de las syscalls ya pasaron por aquí): una
+    // sola reserva del tamaño justo, sin el `Vec` de componentes ni los
+    // crecimientos de la cadena.
+    if is_normalized(path) { return String::from(path); }
+    let mut parts: Vec<&str> = Vec::with_capacity(8);
     for seg in path.split('/') {
         if seg.is_empty() || seg == "." {
             continue;
@@ -26,7 +43,7 @@ pub fn normalize_path(path: &str) -> String {
             parts.push(seg);
         }
     }
-    let mut res = String::new();
+    let mut res = String::with_capacity(path.len() + 1);
     if path.starts_with('/') {
         res.push('/');
     }

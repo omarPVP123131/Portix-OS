@@ -552,6 +552,15 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     destino (CR3 y tabla de páginas) por cada 4 KiB. Ahora una por página
     (`paging::zero_user`). TCG: de 9,4 a 4,2 µs. KVM (run 47478024900,
     EPYC 9V74): ×0,59 de Alpine. Envoltura: 227 → 210 ciclos.
+  - [ ] `stat`, `open`+`close` y crear y borrar a ×3,3, ×3,4 y ×2,5 de Alpine
+    con KVM en Intel (run 47575036281). **Hecho:** mapa de bloques libres en
+    el asignador, rutas normalizadas sin recomponer, `Inodo` sin copia cruda,
+    `buscar` en sitio sobre la caché, `current_process` sin cerrojo. Reservas
+    por operación (`portix-bench meta`): de 7, 8 y 63 a 0, 4 y 33; ciclos con TCG de
+    15 279, 32 391 y 600 974 a 6721, 22 567 y 381 529. Falta la
+    cifra con KVM; quedan las 4 reservas de `open` (descriptor y cerrojos
+    `cerrojos::al_cerrar`/`soltar_ofd`) y las de crear (copias de 4 KiB del
+    ext2 en `recorrer_dir` y `escribir_inodo`).
   - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
     con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
     Lo propio sería guardar el inodo en el descriptor.

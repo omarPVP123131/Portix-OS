@@ -86,14 +86,25 @@ CARGAS = [
     # cuerpo): de dónde salen los ~950 ciclos de getppid en Intel. Va la última:
     # en AMD (run 47468269066) no terminó y dejó una CPU con el GS cambiado.
     ("syscall", "run portix-bench syscall 200000", "[SYSCALL] reparto", 120),
+    # [2.2.0] stat, open+close y crear+borrar (las filas de metadatos de la
+    # línea base, ×2,5–×3,5 en Intel), con muestras del RIP: en qué funciones
+    # del núcleo se va el tiempo.
+    ("meta_muestras", "run portix-bench meta 200000 /root", "[META] ciclos", 300),
+    # Lo mismo de una en una (sólo en local: `--carga meta_stat` etc.).
+    ("meta_stat_muestras", "run portix-bench meta 2000000 /root stat", "[META] ciclos", 300),
+    ("meta_abrir_muestras", "run portix-bench meta 1000000 /root abrir", "[META] ciclos", 300),
+    ("meta_crear_muestras", "run portix-bench meta 20000 /root crear", "[META] ciclos", 300),
+    # Va en el aviso de `fichero` (cupo de 10 avisos por paso).
     # [2.2.0] 16 MiB en bloques de 64 KiB + fsync (lo que mide px-banco), con el
     # reparto del tiempo entre el ext2 y el IDE (/proc/perfil_disco).
     ("fichero", "run portix-bench fichero 16 2", "[FICHERO] fin", 300),
 ]
 # Cargas cortas que van juntas en un solo aviso de la CI (la última lo emite).
 CARGAS_BASICAS = ("reposo", "help", "ls_bin", "elf_echo", "bench")
+# Cargas que sólo corren si se piden con --carga (la CI no las lanza).
+LOCAL_ONLY_LOADS = ("meta_stat_muestras", "meta_abrir_muestras", "meta_crear_muestras")
 # Cargas cuyo aviso se guarda y sale con el de la carga indicada.
-CARGAS_ADJUNTAS = {"forkexec_true": "forkexec"}
+CARGAS_ADJUNTAS = {"forkexec_true": "forkexec", "meta_muestras": "fichero"}
 
 
 def particion_raiz(img: Path) -> int | None:
@@ -492,11 +503,13 @@ def main() -> int:
         for nombre, orden, fin, plazo in CARGAS:
             if a.carga and nombre not in a.carga:
                 continue
+            if not a.carga and nombre in LOCAL_ONLY_LOADS:
+                continue
             tam = traza.stat().st_size if traza.exists() else 0
             k0 = leer_kvm_stats() if acel == "kvm" else None
             hist_ok = acel == "kvm" and kvm_histograms(True) is not None
-            vm.trazar(nombre != "forkexec_muestras")
-            muestreo = Muestreo(hmp) if nombre == "forkexec_muestras" else None
+            vm.trazar(not nombre.endswith("_muestras"))
+            muestreo = Muestreo(hmp) if nombre.endswith("_muestras") else None
             if muestreo:
                 muestreo.empezar()
             ini = vm.largo()
@@ -534,9 +547,10 @@ def main() -> int:
                     lineas.append(f"{titulo}: " + ", ".join(
                         f"{k}={v}" + (f" ({v / vueltas:.2f}/vuelta)" if vueltas else "") for k, v in c.most_common(10)))
             if muestreo:
-                lineas += informe_muestras(muestreo.muestras, tmp / "px-banco", RAIZ / "build" / "dist" / "kernel.elf")
-            if nombre.startswith(("tuberia", "forkexec")) or nombre in ("syscall", "fichero"):
-                for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO|FORKEXEC)[^\n]*", vm.texto(ini)):
+                usuario_elf = tmp / "px-banco" if nombre.startswith("forkexec") else RAIZ / "build" / "rootfs-ext2" / "bin" / "portix-bench"
+                lineas += informe_muestras(muestreo.muestras, usuario_elf, RAIZ / "build" / "dist" / "kernel.elf")
+            if nombre.startswith(("tuberia", "forkexec", "meta")) or nombre in ("syscall", "fichero"):
+                for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO|FORKEXEC|META)[^\n]*", vm.texto(ini)):
                     lineas.append(m.group(0).strip()[:420 if nombre in ("fichero", "forkexec", "forkexec_true") else 300])
             # [2.2.0] Lo que diga el núcleo de un GS cambiado, y el final de la
             # consola si la carga no terminó: sin eso no se sabe dónde se quedó.

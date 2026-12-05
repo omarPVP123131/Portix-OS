@@ -393,6 +393,11 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             let _ = write!(s, "tlb_shootdowns: {} acuses: {} sin_acuse: {} fallos_pf_espurios: {} acuses_tardios: {} peor_acuse_us: {}\n", tlb_env, tlb_ack, tlb_sin,
                 crate::mem::paging::FALLOS_ESPURIOS.load(core::sync::atomic::Ordering::Relaxed), tlb_tarde, tlb_peor);
             // [T-025 E3d] Cerrojo grande del núcleo: tomas y veces que una CPU esperó a otra.
+            // [2.2.0] Reservas y liberaciones del montículo del núcleo desde el
+            // arranque (portix-bench meta las resta: reservas por operación).
+            let _ = write!(s, "heap: reservas {} liberaciones {}\n",
+                crate::mem::allocator::ALLOC_STATS.total_allocs.load(core::sync::atomic::Ordering::Relaxed),
+                crate::mem::allocator::ALLOC_STATS.total_frees.load(core::sync::atomic::Ordering::Relaxed));
             let _ = write!(s, "cerrojo_grande: tomas {} esperas {}\n",
                 crate::arch::bkl::TOMAS.load(core::sync::atomic::Ordering::Relaxed),
                 crate::arch::bkl::ESPERAS.load(core::sync::atomic::Ordering::Relaxed));

@@ -189,6 +189,77 @@ impl BuddyAllocator {
     }
 }
 
+// ── Mapa de bloques libres ───────────────────────────────────────────────────
+//
+// [2.2.0] Un bit por bloque posible de cada orden: 1 = ese bloque está en su
+// lista libre. Antes, saber si el compañero de un bloque estaba libre
+// (`find_buddy`) recorría la lista entera de su orden, y `dealloc` la recorría
+// otra vez para detectar una doble liberación: con miles de bloques de 16-64
+// bytes en lista, cada `free` costaba miles de saltos de puntero. En `stat`
+// (con TCG) el asignador era el 18 % del tiempo del núcleo. Ahora las dos
+// preguntas son un bit. Tamaño: Σ HEAP_SIZE >> o bits ≈ 1 MiB en .bss (el
+// núcleo termina hacia los 8 MiB físicos y el montículo empieza en 16).
+
+const fn order_words(o: usize) -> usize {
+    let bits = HEAP_SIZE >> o;
+    if bits < 64 { 1 } else { bits / 64 }
+}
+
+const fn order_offset(o: usize) -> usize {
+    let mut d = 0;
+    let mut i = MIN_ORDER;
+    while i < o { d += order_words(i); i += 1; }
+    d
+}
+
+const MAP_WORDS: usize = order_offset(MAX_ORDER + 1);
+
+static mut FREE_MAP: [u64; MAP_WORDS] = [0; MAP_WORDS];
+
+#[inline(always)]
+fn map_position(order: usize, addr: usize) -> (usize, u64) {
+    let i = (addr - HEAP_START) >> order;
+    (order_offset_rt(order) + i / 64, 1u64 << (i % 64))
+}
+
+/// Desplazamientos precalculados (const) indexados por orden.
+static ORDER_OFFSETS: [usize; ORDER_COUNT] = {
+    let mut t = [0usize; ORDER_COUNT];
+    let mut o = MIN_ORDER;
+    while o <= MAX_ORDER { t[o - MIN_ORDER] = order_offset(o); o += 1; }
+    t
+};
+
+#[inline(always)]
+fn order_offset_rt(order: usize) -> usize { ORDER_OFFSETS[order - MIN_ORDER] }
+
+/// Sólo con el cerrojo del asignador tomado.
+#[inline(always)]
+unsafe fn mark_free(order: usize, addr: usize, libre: bool) {
+    let (w, m) = map_position(order, addr);
+    let p = core::ptr::addr_of_mut!(FREE_MAP) as *mut u64;
+    if libre { *p.add(w) |= m; } else { *p.add(w) &= !m; }
+}
+
+#[inline(always)]
+unsafe fn is_free(order: usize, addr: usize) -> bool {
+    let (w, m) = map_position(order, addr);
+    let p = core::ptr::addr_of!(FREE_MAP) as *const u64;
+    *p.add(w) & m != 0
+}
+
+/// Contadores de estadística que sólo se tocan con el cerrojo del asignador
+/// tomado: carga y guarda sin `lock` (un `lock xadd` por contador costaba más
+/// que la propia operación de lista).
+#[inline(always)]
+fn add_locked(c: &AtomicUsize, v: usize) {
+    c.store(c.load(Ordering::Relaxed).wrapping_add(v), Ordering::Relaxed);
+}
+#[inline(always)]
+fn sub_locked(c: &AtomicUsize, v: usize) {
+    c.store(c.load(Ordering::Relaxed).wrapping_sub(v), Ordering::Relaxed);
+}
+
 // ── Operaciones sobre listas libres ──────────────────────────────────────────
 
 #[inline(always)]
@@ -199,6 +270,7 @@ fn ord_idx(order: usize) -> usize {
 #[inline]
 unsafe fn inner_push(inner: &mut BuddyInner, order: usize, ptr: *mut u8) {
     let idx  = ord_idx(order);
+    mark_free(order, ptr as usize, true);
     let node = FreeNode::init(ptr);
     let head = inner.free_lists[idx];
     (*node).next = head;
@@ -221,12 +293,14 @@ unsafe fn inner_pop(inner: &mut BuddyInner, order: usize) -> Option<*mut u8> {
     if !next.is_null() {
         (*next).prev = ptr::null_mut();
     }
+    mark_free(order, node as usize, false);
     Some(node as *mut u8)
 }
 
 #[inline]
 unsafe fn inner_remove(inner: &mut BuddyInner, order: usize, ptr: *mut u8) {
     let idx  = ord_idx(order);
+    mark_free(order, ptr as usize, false);
     let node = ptr as *mut FreeNode;
     let prev = (*node).prev;
     let next = (*node).next;
@@ -240,16 +314,10 @@ unsafe fn inner_remove(inner: &mut BuddyInner, order: usize, ptr: *mut u8) {
     }
 }
 
+/// ¿Está el bloque `buddy_addr` de orden `order` en su lista libre? (un bit)
 #[inline]
-unsafe fn find_buddy(inner: &mut BuddyInner, order: usize, buddy_addr: usize) -> bool {
-    let buddy = buddy_addr as *mut FreeNode;
-    let idx   = ord_idx(order);
-    let mut cur = inner.free_lists[idx];
-    while !cur.is_null() {
-        if cur == buddy { return true; }
-        cur = (*cur).next;
-    }
-    false
+unsafe fn find_buddy(_inner: &mut BuddyInner, order: usize, buddy_addr: usize) -> bool {
+    is_free(order, buddy_addr)
 }
 
 #[inline(always)]
@@ -279,6 +347,12 @@ unsafe impl GlobalAlloc for BuddyAllocator {
 
         let flags = self.lock_irqsave();
         let result = buddy_alloc(&mut *self.inner.get(), order);
+        if !result.is_null() {
+            add_locked(&ALLOC_STATS.total_allocs, 1);
+            // [T-011] free_blocks se ajusta dentro de buddy_alloc (pop en found_ord,
+            // push de cada mitad al partir); aqui solo los bytes entregados.
+            add_locked(&ALLOC_STATS.bytes_en_uso, 1usize << order);
+        }
         self.unlock_irqrestore(flags);
 
         if result.is_null() {
@@ -286,10 +360,6 @@ unsafe impl GlobalAlloc for BuddyAllocator {
             #[cfg(debug_assertions)]
             serial::log_level(Level::Warn, "HEAP", "OOM — alloc fallida");
         } else {
-            ALLOC_STATS.total_allocs.fetch_add(1, Ordering::Relaxed);
-            // [T-011] free_blocks se ajusta dentro de buddy_alloc (pop en found_ord,
-            // push de cada mitad al partir); aqui solo los bytes entregados.
-            ALLOC_STATS.bytes_en_uso.fetch_add(1usize << order, Ordering::Relaxed);
             #[cfg(debug_assertions)]
             {
                 serial::write_str("[ DBG ] HEAP  alloc ord=");
@@ -311,12 +381,12 @@ unsafe impl GlobalAlloc for BuddyAllocator {
         let order = order_for(need);
 
         let flags = self.lock_irqsave();
-        buddy_free(&mut *self.inner.get(), ptr, order);
+        if buddy_free(&mut *self.inner.get(), ptr, order) {
+            add_locked(&ALLOC_STATS.total_frees, 1);
+            // [T-011] free_blocks se ajusta dentro de buddy_free (orden final tras fusion).
+            sub_locked(&ALLOC_STATS.bytes_en_uso, 1usize << order);
+        }
         self.unlock_irqrestore(flags);
-
-        ALLOC_STATS.total_frees.fetch_add(1, Ordering::Relaxed);
-        // [T-011] free_blocks se ajusta dentro de buddy_free (orden final tras fusion).
-        ALLOC_STATS.bytes_en_uso.fetch_sub(1usize << order, Ordering::Relaxed);
 
         #[cfg(debug_assertions)]
         {
@@ -440,7 +510,7 @@ unsafe fn buddy_alloc(inner: &mut BuddyInner, order: usize) -> *mut u8 {
         }
     };
     // [T-011] el bloque extraido deja de estar libre en su orden de origen
-    ALLOC_STATS.free_blocks[ord_idx(found_ord)].fetch_sub(1, Ordering::Relaxed);
+    sub_locked(&ALLOC_STATS.free_blocks[ord_idx(found_ord)], 1);
     let mut cur_ord = found_ord;
 
     while cur_ord > order {
@@ -448,7 +518,7 @@ unsafe fn buddy_alloc(inner: &mut BuddyInner, order: usize) -> *mut u8 {
         let buddy_ptr = (ptr as usize + (1 << cur_ord)) as *mut u8;
         inner_push(inner, cur_ord, buddy_ptr);
         // Actualizar contador de bloques libres por split
-        ALLOC_STATS.free_blocks[ord_idx(cur_ord)].fetch_add(1, Ordering::Relaxed);
+        add_locked(&ALLOC_STATS.free_blocks[ord_idx(cur_ord)], 1);
 
         #[cfg(target_arch = "x86_64")]
         core::arch::x86_64::_mm_prefetch(
@@ -459,9 +529,20 @@ unsafe fn buddy_alloc(inner: &mut BuddyInner, order: usize) -> *mut u8 {
     ptr
 }
 
-unsafe fn buddy_free(inner: &mut BuddyInner, ptr: *mut u8, order: usize) {
+/// Devuelve false si era una doble liberación (no se toca nada).
+unsafe fn buddy_free(inner: &mut BuddyInner, ptr: *mut u8, order: usize) -> bool {
     let mut addr = ptr as usize;
     let mut ord  = order;
+    if addr < HEAP_START || addr >= HEAP_START + HEAP_SIZE || (addr - HEAP_START) & ((1usize << order) - 1) != 0 {
+        serial::log("ALLOCATOR", "CRITICAL: free de un puntero fuera del montículo o desalineado\n");
+        return false;
+    }
+    // [2.2.0] El propio bloque ya en su lista libre: doble liberación (antes
+    // sólo se veía si el bloque no se había fusionado, y recorriendo la lista).
+    if is_free(ord, addr) {
+        serial::log("ALLOCATOR", "CRITICAL: double-free detected\n");
+        return false;
+    }
 
     loop {
         if ord >= MAX_ORDER { break; }
@@ -471,7 +552,7 @@ unsafe fn buddy_free(inner: &mut BuddyInner, ptr: *mut u8, order: usize) {
 
         inner_remove(inner, ord, buddy_addr as *mut u8);
         // El bloque del buddy desaparece de su orden
-        ALLOC_STATS.free_blocks[ord_idx(ord)].fetch_sub(1, Ordering::Relaxed);
+        sub_locked(&ALLOC_STATS.free_blocks[ord_idx(ord)], 1);
 
         addr  = addr.min(buddy_addr);
         ord  += 1;
@@ -479,9 +560,10 @@ unsafe fn buddy_free(inner: &mut BuddyInner, ptr: *mut u8, order: usize) {
 
     if find_buddy(inner, ord, addr) {
         serial::log("ALLOCATOR", "CRITICAL: double-free detected\n");
-        return;
+        return false;
     }
     inner_push(inner, ord, addr as *mut u8);
     // [T-011] el bloque (posiblemente fusionado) queda libre en su orden final
-    ALLOC_STATS.free_blocks[ord_idx(ord)].fetch_add(1, Ordering::Relaxed);
+    add_locked(&ALLOC_STATS.free_blocks[ord_idx(ord)], 1);
+    true
 }

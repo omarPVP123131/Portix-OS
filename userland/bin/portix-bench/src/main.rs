@@ -619,6 +619,103 @@ fn linux_syscall0(nr: u64) -> u64 {
     r
 }
 
+/// Reservas del montículo del núcleo desde el arranque (`heap:` de /proc/smp).
+/// Leer /proc/smp reserva también: el que mide resta dos lecturas iguales.
+fn heap_allocs() -> u64 {
+    let fd = portix_rt::syscall::sys_open(b"/proc/smp\0".as_ptr(), 0) as i32;
+    if fd < 0 { return 0; }
+    let mut buf = alloc::vec![0u8; 16384];
+    let mut n = 0usize;
+    loop {
+        let r = portix_rt::syscall::sys_read(fd, buf[n..].as_mut_ptr(), buf.len() - n);
+        if r <= 0 { break; }
+        n += r as usize;
+        if n == buf.len() { break; }
+    }
+    let _ = portix_rt::syscall::sys_close(fd);
+    let texto = core::str::from_utf8(&buf[..n]).unwrap_or("");
+    texto.find("heap: reservas ").and_then(|i| {
+        texto[i + 15..].split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+    }).unwrap_or(0)
+}
+
+/// `syscall` (ABI Linux) con tres argumentos.
+#[inline(always)]
+fn linux_syscall3(nr: u64, a1: u64, a2: u64, a3: u64) -> i64 {
+    let r: u64;
+    unsafe {
+        core::arch::asm!("syscall", inout("rax") nr => r, in("rdi") a1, in("rsi") a2, in("rdx") a3,
+                         lateout("rcx") _, lateout("r11") _, options(nostack));
+    }
+    r as i64
+}
+
+/// [2.2.0] Operaciones de metadatos de la línea base (las de px-banco), en
+/// ciclos TSC por operación, sobre `<dir>/meta.fijo`: stat, open+close y crear
+/// y borrar un fichero vacío. Con `perfil_kvm.py --carga meta_muestras` el
+/// monitor toma además muestras del RIP: en qué funciones del núcleo se van.
+fn metadata_ops(n: u64, dir: &str, solo: &str) -> i32 {
+    let ruta = |nombre: &str| -> Vec<u8> {
+        let mut v = Vec::from(dir.as_bytes());
+        v.extend_from_slice(b"/");
+        v.extend_from_slice(nombre.as_bytes());
+        v.push(0);
+        v
+    };
+    let fijo = ruta("meta.fijo");
+    let tmp = ruta("meta.tmp");
+    let fd = linux_syscall3(2, fijo.as_ptr() as u64, 0x241, 0o644); // O_CREAT|O_WRONLY|O_TRUNC
+    if fd < 0 { println!("[META] FALLO: no se pudo crear {}/meta.fijo ({})", dir, fd); return 1; }
+    linux_syscall3(3, fd as u64, 0, 0);
+    let mut st = [0u8; 144];
+    let medir = |f: &mut dyn FnMut() -> bool| -> Option<u64> {
+        for _ in 0..200 { if !f() { return None; } }
+        let mut mejor = u64::MAX;
+        for _ in 0..5 {
+            let t0 = read_tsc();
+            for _ in 0..n / 5 { if !f() { return None; } }
+            mejor = mejor.min(read_tsc().saturating_sub(t0) / (n / 5).max(1));
+        }
+        Some(mejor)
+    };
+    // `solo` (stat, abrir o crear) mide sólo una: así las muestras del RIP son
+    // de esa operación.
+    let toca = |o: &str| solo.is_empty() || solo == o;
+    // Reservas del montículo del núcleo por operación (100 de cada una).
+    let allocs_per_op = |f: &mut dyn FnMut() -> bool| -> u64 {
+        let r0 = heap_allocs();
+        for _ in 0..100 { f(); }
+        heap_allocs().saturating_sub(r0) / 100
+    };
+    let allocs_stat = allocs_per_op(&mut || linux_syscall3(4, fijo.as_ptr() as u64, st.as_mut_ptr() as u64, 0) == 0);
+    let allocs_open = allocs_per_op(&mut || {
+        let fd = linux_syscall3(2, fijo.as_ptr() as u64, 0, 0);
+        fd >= 0 && linux_syscall3(3, fd as u64, 0, 0) == 0
+    });
+    let allocs_create = allocs_per_op(&mut || {
+        let fd = linux_syscall3(2, tmp.as_ptr() as u64, 0x241, 0o644);
+        fd >= 0 && linux_syscall3(3, fd as u64, 0, 0) == 0 && linux_syscall3(87, tmp.as_ptr() as u64, 0, 0) == 0
+    });
+    println!("[META] reservas del monticulo por op: stat={} open+close={} crear+borrar={}", allocs_stat, allocs_open, allocs_create);
+    let stat = if !toca("stat") { Some(0) } else { medir(&mut || linux_syscall3(4, fijo.as_ptr() as u64, st.as_mut_ptr() as u64, 0) == 0) };
+    let abrir = if !toca("abrir") { Some(0) } else { medir(&mut || {
+        let fd = linux_syscall3(2, fijo.as_ptr() as u64, 0, 0);
+        fd >= 0 && linux_syscall3(3, fd as u64, 0, 0) == 0
+    }) };
+    let crear = if !toca("crear") { Some(0) } else { medir(&mut || {
+        let fd = linux_syscall3(2, tmp.as_ptr() as u64, 0x241, 0o644);
+        fd >= 0 && linux_syscall3(3, fd as u64, 0, 0) == 0 && linux_syscall3(87, tmp.as_ptr() as u64, 0, 0) == 0
+    }) };
+    linux_syscall3(87, fijo.as_ptr() as u64, 0, 0);
+    match (stat, abrir, crear) {
+        (Some(s), Some(a), Some(c)) => {
+            println!("[META] ciclos/op (mejor de 5 x {}): stat={} open+close={} crear+borrar={}", n / 5, s, a, c);
+            0
+        }
+        _ => { println!("[META] FALLO: una operacion devolvio error"); 1 }
+    }
+}
+
 /// [2.2.0] Desglose del coste de una syscall vacía, en ciclos TSC por llamada.
 /// Las sondas son números privados del núcleo (isr.asm y syscall/mod.rs):
 ///   marco    0x5F0B  syscall, swapgs, pila del núcleo, 20 registros y 16 XMM, sysretq
@@ -816,6 +913,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let n = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(200_000) } else { 200_000 };
         return syscall_breakdown(n.clamp(1000, 10_000_000));
     }
+    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "meta" {
+        let n = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(20_000) } else { 20_000 };
+        let dir = if _argc >= 4 { arg_str(_argv, 3) } else { "/root" };
+        let solo = if _argc >= 5 { arg_str(_argv, 4) } else { "" };
+        return metadata_ops(n.clamp(5, 10_000_000), dir, solo);
+    }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "fichero" {
         let mib = if _argc >= 3 { arg_str(_argv, 2).parse::<usize>().unwrap_or(16) } else { 16 };
         let vueltas = if _argc >= 4 { arg_str(_argv, 3).parse::<u32>().unwrap_or(3) } else { 3 };
@@ -836,7 +939,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ─────────────────────────────────────────────────────────────────────
     println!("======================================================================");
     println!("  PORTIX-BENCH — mediciones TSC desde Ring 3 (sin estimaciones)");
-    println!("  modos: portix-bench [cpu [s]] [forkexec [N] [ruta [args]]] [teclas [N]] [tuberia [N] [cruzada]] [syscall [N]] [fichero [MiB] [vueltas]]");
+    println!("  modos: portix-bench [cpu [s]] [forkexec [N] [ruta [args]]] [teclas [N]] [tuberia [N] [cruzada]] [syscall [N]] [meta [N] [dir] [stat|abrir|crear]] [fichero [MiB] [vueltas]]");
     println!("======================================================================\n");
 
     // 1. Ida y vuelta de syscall (100 000 getpid)

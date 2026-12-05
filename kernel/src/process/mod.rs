@@ -1844,10 +1844,23 @@ fn alloc_slot_and_pid() -> Option<(usize, u64)> {
 }
 
 pub fn current_process() -> Option<&'static mut Process> {
+    // [2.2.0] El proceso de ESTA CPU, sin el cerrojo de la tabla: la misma
+    // búsqueda por la pista por CPU que hace `current_process_ref` (y
+    // `current_raw`, que ya la hacía sin cerrojo: las ranuras son estáticas y
+    // el proceso actual de un núcleo no lo mueve nadie más). El cerrojo sólo
+    // protegía la búsqueda —la referencia devuelta vive más que él— y costaba
+    // un `lock cmpxchg` en cada una de las ~170 llamadas (varias por `stat`).
+    let pid = crate::arch::percpu::pid_actual();
+    if pid != 0 {
+        let p = unsafe { scheduler::buscar_por_pid_actual(pid) };
+        if !p.is_null() { return Some(unsafe { &mut *p }); }
+    }
     PROCESS_TABLE.lock().current_process_ref()
 }
 
 pub fn current_pid() -> u64 {
+    let pid = crate::arch::percpu::pid_actual();
+    if pid != 0 && !unsafe { scheduler::buscar_por_pid_actual(pid) }.is_null() { return pid; }
     let guard = PROCESS_TABLE.lock();
     guard.current_process_ref().map(|p| p.pid).unwrap_or(0)
 }

@@ -59,7 +59,7 @@ fn limpiar(ruta: &str) -> &str {
     if c.is_empty() { "/" } else { c }
 }
 
-/// Inodo en memoria (los 128 bytes estándar; se conserva el resto crudo).
+/// Inodo en memoria (los campos de los 128 bytes estándar que se usan).
 #[derive(Clone)]
 struct Inodo {
     modo: u16,
@@ -75,7 +75,32 @@ struct Inodo {
     flags: u32,
     bloque: [u32; 15],
     tam_alto: u32,
-    crudo: Vec<u8>,
+    /// [2.2.0] Inodo recién creado: al escribirlo se pone a cero su hueco en
+    /// la tabla (los campos que no se interpretan no heredan nada del inodo
+    /// que ocupó antes ese número). Antes cada `Inodo` llevaba una copia cruda
+    /// de sus bytes en un `Vec` (una reserva por `leer_inodo`, tres por `stat`)
+    /// sólo para reescribir igual esos campos; ahora se escriben los campos
+    /// conocidos encima de los bytes que hay en disco al escribir, que es lo
+    /// mismo y no deshace cambios ajenos.
+    fresh: bool,
+}
+
+/// [2.2.0] Inodo de la entrada `nombre` en un bloque de directorio (las mismas
+/// comprobaciones que `recorrer_dir`). Err(EIO) si un `rec_len` no es válido.
+fn scan_dir_block(d: &[u8], nombre: &[u8]) -> Result<Option<u32>, i32> {
+    let bs = d.len();
+    let mut o = 0usize;
+    while o + 8 <= bs {
+        let ino = rd32(d, o);
+        let rec = rd16(d, o + 4) as usize;
+        let nl = d[o + 6] as usize;
+        if rec < 8 || o + rec > bs { return Err(errno::EIO); }
+        if ino != 0 && nl > 0 && nl == nombre.len() && o + 8 + nl <= bs && &d[o + 8..o + 8 + nl] == nombre {
+            return Ok(Some(ino));
+        }
+        o += rec;
+    }
+    Ok(None)
 }
 
 impl Inodo {
@@ -86,28 +111,28 @@ impl Inodo {
             modo: rd16(b, 0), uid: rd16(b, 2), tam: rd32(b, 4), atime: rd32(b, 8), ctime: rd32(b, 12),
             mtime: rd32(b, 16), dtime: rd32(b, 20), gid: rd16(b, 24), enlaces: rd16(b, 26),
             bloques512: rd32(b, 28), flags: rd32(b, 32), bloque, tam_alto: rd32(b, 108),
-            crudo: b.to_vec(),
+            fresh: false,
         }
     }
     fn nuevo(modo: u16, tam_inodo: usize) -> Inodo {
         let t = ahora();
-        let mut i = Inodo::de_bytes(&alloc::vec![0u8; tam_inodo.max(128)]);
+        let _ = tam_inodo;
+        let mut i = Inodo::de_bytes(&[0u8; 128]);
+        i.fresh = true;
         i.modo = modo; i.atime = t; i.ctime = t; i.mtime = t; i.enlaces = 1;
         // [T-001] el nodo pertenece a quien lo crea (euid/egid del proceso), como en Linux
         i.uid = crate::process::current_fsuid().min(0xFFFF) as u16;
         i.gid = crate::process::current_fsgid().min(0xFFFF) as u16;
         i
     }
-    fn a_bytes(&self) -> Vec<u8> {
-        let mut b = self.crudo.clone();
-        if b.len() < 128 { b.resize(128, 0); }
-        wr16(&mut b, 0, self.modo); wr16(&mut b, 2, self.uid); wr32(&mut b, 4, self.tam);
-        wr32(&mut b, 8, self.atime); wr32(&mut b, 12, self.ctime); wr32(&mut b, 16, self.mtime);
-        wr32(&mut b, 20, self.dtime); wr16(&mut b, 24, self.gid); wr16(&mut b, 26, self.enlaces);
-        wr32(&mut b, 28, self.bloques512); wr32(&mut b, 32, self.flags);
-        for i in 0..15 { wr32(&mut b, 40 + i * 4, self.bloque[i]); }
-        wr32(&mut b, 108, self.tam_alto);
-        b
+    /// Escribe los campos conocidos en los primeros 128 bytes de `b`.
+    fn write_fields(&self, b: &mut [u8]) {
+        wr16(b, 0, self.modo); wr16(b, 2, self.uid); wr32(b, 4, self.tam);
+        wr32(b, 8, self.atime); wr32(b, 12, self.ctime); wr32(b, 16, self.mtime);
+        wr32(b, 20, self.dtime); wr16(b, 24, self.gid); wr16(b, 26, self.enlaces);
+        wr32(b, 28, self.bloques512); wr32(b, 32, self.flags);
+        for i in 0..15 { wr32(b, 40 + i * 4, self.bloque[i]); }
+        wr32(b, 108, self.tam_alto);
     }
     fn es_dir(&self) -> bool { self.modo & S_IFMT == S_IFDIR }
     fn es_reg(&self) -> bool { self.modo & S_IFMT == S_IFREG }
@@ -330,6 +355,18 @@ impl CacheBloques {
                 true
             }
             None => { self.fallos += 1; false }
+        }
+    }
+    /// [2.2.0] `f` sobre el bloque `b` en su sitio, sin copiarlo (None si no
+    /// está). `f` corre con el cerrojo de la caché tomado: no debe volver al ext2.
+    fn with_block<R>(&mut self, b: u32, bs: usize, f: impl FnOnce(&[u8]) -> R) -> Option<R> {
+        match self.hallar(b) {
+            Some(r) => {
+                self.tocar(r);
+                self.aciertos += 1;
+                Some(f(self.ranura(r, bs)))
+            }
+            None => { self.fallos += 1; None }
         }
     }
     fn guardar(&mut self, b: u32, bs: usize, src: &[u8]) {
@@ -1055,9 +1092,9 @@ impl Ext2 {
         let (b, o) = self.pos_inodo(num)?;
         let mut buf = alloc::vec![0u8; self.bs as usize];
         self.leer_bloque(b, &mut buf)?;
-        let bytes = ino.a_bytes();
-        let n = bytes.len().min(self.tam_inodo);
-        buf[o..o + n].copy_from_slice(&bytes[..n]);
+        let n = self.tam_inodo.max(128).min(buf.len() - o);
+        if ino.fresh { buf[o..o + n].fill(0); }
+        ino.write_fields(&mut buf[o..o + 128]);
         self.escribir_bloque(b, &buf)
     }
 
@@ -1364,12 +1401,48 @@ impl Ext2 {
         Ok(())
     }
 
+    /// [2.2.0] Busca `nombre` en cada bloque del directorio en su sitio (en el
+    /// lote o en la caché), sin reservar, poner a cero ni copiar 4 KiB por
+    /// bloque como `recorrer_dir`: dos veces por `stat` de `/root/x`. Si el
+    /// bloque no está en memoria, se lee como siempre.
     fn buscar(&self, dir: &Inodo, nombre: &str) -> Resultado<Option<u32>> {
-        let mut hallado = None;
-        self.recorrer_dir(dir, &mut |ino, _t, n| {
-            if n == nombre.as_bytes() { hallado = Some(ino); false } else { true }
-        })?;
-        Ok(hallado)
+        let bs = self.bs as usize;
+        let nb = (dir.tam as u64 + bs as u64 - 1) / bs as u64;
+        let nombre = nombre.as_bytes();
+        let mut buf: Vec<u8> = Vec::new();
+        for lb in 0..nb as u32 {
+            let b = self.mapear(dir, lb)?;
+            if b == 0 { continue; }
+            if b >= self.bloques_total { return Err(errno::EIO); }
+            let in_batch = match self.lote.lock().as_ref() {
+                Some(m) => m.get(&b).map(|d| scan_dir_block(&d[..bs], nombre)),
+                None => None,
+            };
+            // Cada cerrojo en su propia sentencia: el temporal de un `match`
+            // vive hasta el final del `match`, y `leer_bloque` vuelve a tomar
+            // la caché (con todo en un `match`, el arranque se quedaba aquí).
+            let cached_scan = match in_batch {
+                Some(r) => Some(r),
+                None => self.cache.lock().with_block(b, bs, |d| scan_dir_block(d, nombre)),
+            };
+            let r = match cached_scan {
+                Some(r) => r,
+                None => {
+                    if buf.is_empty() { buf = alloc::vec![0u8; bs]; }
+                    self.leer_bloque(b, &mut buf)?;
+                    scan_dir_block(&buf, nombre)
+                }
+            };
+            match r {
+                Ok(Some(ino)) => return Ok(Some(ino)),
+                Ok(None) => {}
+                Err(e) => {
+                    crate::drivers::serial::log("EXT2", "entrada de directorio con rec_len invalido");
+                    return Err(e);
+                }
+            }
+        }
+        Ok(None)
     }
 
     fn dir_vacio(&self, dir: &Inodo) -> Resultado<bool> {

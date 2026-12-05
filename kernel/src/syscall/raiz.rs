@@ -30,6 +30,12 @@ use crate::drivers::storage::vfs;
 
 /// Raíz del proceso actual como ruta global, o `None` si es «/» (o no hay
 /// proceso: hilos del núcleo, consola).
+/// [2.2.0] ¿Tiene el proceso actual una raíz distinta de «/»? Sin reservar.
+pub fn has_own_root() -> bool {
+    let Some(p) = process::current_process() else { return false; };
+    p.raiz_len != 0 && &p.raiz[..p.raiz_len] != b"/"
+}
+
 pub fn raiz_actual() -> Option<String> {
     let p = process::current_process()?;
     if p.raiz_len == 0 { return None; }

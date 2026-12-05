@@ -1176,7 +1176,9 @@ pub extern "C" fn linux_syscall_dispatch(
     // [Trazador] Trazador de llamadas al sistema (ABI Linux x86_64).
     anotar_syscall(num, 1);
     // [T-026] Ventana con IF=0 (ABI Linux). Se cierra al salir de la función.
-    let _ventana_if0 = crate::time::pit::VentanaIf0::abrir_si_if0(num, 1, a1, a2, a3);
+    // [2.2.0] Sin mirar RFLAGS (`pushfq` es microcódigo): sólo se llega aquí
+    // desde `syscall_entry`, y SYSCALL siempre entra con IF=0 (FMASK).
+    let _ventana_if0 = crate::time::pit::VentanaIf0::abrir_args(num, 1, a1, a2, a3);
     let t_bkl0 = if vida { perfil_exec::tsc() } else { 0 };
     let _cgn = crate::arch::bkl::Guard::tomar(); // [T-025 E3d]
     let t_bkl = if vida { perfil_exec::tsc().wrapping_sub(t_bkl0) } else { 0 };
@@ -5747,6 +5749,14 @@ fn read_user_path<'a>(path_ptr: usize, buf: &'a mut [u8; 256]) -> Option<&'a str
     if actual_len == 0 {
         return Some("");
     }
+    // [2.2.0] Ruta absoluta ya normalizada y sin chroot (lo habitual): tal
+    // cual, sin las tres o cuatro reservas de componerla con el cwd.
+    if actual_len < buf.len() && buf[0] == b'/' {
+        let normal = core::str::from_utf8(&buf[..actual_len]).map(crate::drivers::storage::vfs::is_normalized).unwrap_or(false);
+        if normal && !raiz::has_own_root() {
+            return core::str::from_utf8(&buf[..actual_len]).ok();
+        }
+    }
     let raw = alloc::string::String::from(core::str::from_utf8(&buf[..actual_len]).ok()?);
     let nlen = resolver_con_cwd(&raw, buf);
     core::str::from_utf8(&buf[..nlen]).ok()
@@ -6078,8 +6088,12 @@ pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
     if path.is_empty() {
         return Err(-2); // -ENOENT: empty path
     }
-    let norm_path_str = crate::drivers::storage::vfs::normalize_path(path);
-    let path = norm_path_str.as_str();
+    // [2.2.0] Sin copia si ya viene normalizada (lo normal desde read_user_path).
+    let norm_path_str;
+    let path = if crate::drivers::storage::vfs::is_normalized(path) { path } else {
+        norm_path_str = crate::drivers::storage::vfs::normalize_path(path);
+        norm_path_str.as_str()
+    };
     // Sin raíz montada (modo degradado) «/» es un directorio sintético; con
     // raíz, sus metadatos reales (inodo 2, st_dev del montaje): GNU df/stat
     // suben con stat("..") hasta que dev o inodo cambian, y un «/» con

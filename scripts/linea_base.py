@@ -115,6 +115,76 @@ def analizar_info(texto):
     return {"reloj_res_ns": int(m.group(1)), "reloj_paso_ns": int(m.group(2)), "cpus": int(m.group(3))}
 
 
+_RE_CLAVE_VALOR = re.compile(r"^([a-z][a-z0-9_]*) (\d+)\r*$", re.M)
+# Campos de /sys/block/<dev>/stat (Documentation/block/stat.rst; 17 desde Linux 5.5).
+CAMPOS_STAT_BLOQUE = ("lect_ios", "lect_fusiones", "lect_sectores", "lect_ms", "escr_ios", "escr_fusiones",
+                      "escr_sectores", "escr_ms", "en_vuelo", "io_ms", "cola_ms", "desc_ios", "desc_fusiones",
+                      "desc_sectores", "desc_ms", "vaciados", "vaciados_ms")
+
+
+def analizar_perfil_disco(texto):
+    """Contadores `clave valor` de /proc/perfil_disco de Portix."""
+    return {k: int(v) for k, v in _RE_CLAVE_VALOR.findall(texto)}
+
+
+def analizar_stat_bloque(texto):
+    """/sys/block/<dev>/stat de Linux: la última línea sólo de números (11 a 17)."""
+    lineas = re.findall(r"^[ \t]*((?:\d+[ \t]+){10,16}\d+)[ \t]*\r*$", texto, re.M)
+    if not lineas:
+        return {}
+    return dict(zip(CAMPOS_STAT_BLOQUE, (int(x) for x in lineas[-1].split())))
+
+
+def diferencia(antes, despues):
+    """Lo que subió cada contador entre dos lecturas (sólo los que están en ambas)."""
+    return {k: despues[k] - antes[k] for k in despues if k in antes}
+
+
+def disco_por_ciclo(r):
+    """Lo que hizo el disco durante px-banco, por cada ciclo de «escribir 16 MiB
+    + fsync» (casi toda la E/S de px-banco es ésa): vaciados de la caché del
+    disco y lo que tardaron, y lo escrito y lo que tardó. Portix lo cuenta en
+    /proc/perfil_disco; Linux, en /sys/block/<dev>/stat. `None` si no hay datos."""
+    ops = r.get("banco", {}).get("escribir_fichero_fsync", {}).get("ops", 0)
+    ciclos = ops / 256 if ops else 0
+    if not ciclos:
+        return None
+    if r.get("perfil_disco"):
+        d = r["perfil_disco"]
+        hz = r.get("tsc_hz") or 0
+        if not hz:
+            return None
+        ms = lambda c: c / hz * 1000 / ciclos  # noqa: E731
+        return {"ciclos": ciclos, "vaciados": d.get("ata_vaciados_cache", 0) / ciclos,
+                "vaciado_ms": ms(d.get("ata_ciclos_vaciado_cache", 0)),
+                "escrito_mib": d.get("ata_sectores_escritos", 0) * 512 / 2**20 / ciclos,
+                "ordenes": d.get("ata_ordenes_escritura", 0) / ciclos,
+                "escritura_ms": ms(d.get("ata_ciclos_orden", 0))}
+    if r.get("stat_bloque"):
+        d = r["stat_bloque"]
+        if "vaciados" not in d:
+            return None
+        return {"ciclos": ciclos, "vaciados": d["vaciados"] / ciclos, "vaciado_ms": d["vaciados_ms"] / ciclos,
+                "escrito_mib": d["escr_sectores"] * 512 / 2**20 / ciclos, "ordenes": d["escr_ios"] / ciclos,
+                "escritura_ms": d["escr_ms"] / ciclos}
+    return None
+
+
+def texto_disco(resultados):
+    """Una línea por sistema con `disco_por_ciclo`, o "" si ninguno tiene datos."""
+    partes = []
+    for r in resultados:
+        c = disco_por_ciclo(r)
+        if c:
+            partes.append(f"{r.get('titulo', r.get('sistema'))}: {c['vaciados']:.2f} vaciados × "
+                          f"{c['vaciado_ms'] / max(c['vaciados'], 1e-9):.1f} ms = {c['vaciado_ms']:.1f} ms; "
+                          f"escrito {c['escrito_mib']:.1f} MiB en {c['ordenes']:.0f} órdenes, "
+                          f"{c['escritura_ms']:.1f} ms ({c['ciclos']:.0f} ciclos)")
+    if not partes:
+        return ""
+    return "Disco durante px-banco, por ciclo de escribir 16 MiB + fsync:\n" + "\n".join(partes) + "\n"
+
+
 def analizar_meminfo(texto):
     """kB de MemTotal, MemFree y MemAvailable (la última aparición de cada uno)."""
     return {k: int(v) for k, v in _RE_MEMINFO.findall(texto)}
@@ -386,7 +456,11 @@ def _linux_comun(vm, res, disco_dev, ms, reps, espera):
     ok, t = vm.orden(f"modprobe ext4 2>/dev/null; mkdir -p /mnt/b && mount -t ext4 {disco_dev} /mnt/b"
                      " && sha256sum /mnt/b/px-banco", timeout=60)
     res["sha256_invitado"] = (re.search(r"\b([0-9a-f]{64})\b", t) or [None, None])[1]
+    dev = disco_dev.rsplit("/", 1)[-1]
+    _, t0 = vm.orden(f"cat /sys/block/{dev}/stat", timeout=30)
     ok, t = vm.orden(f"/mnt/b/px-banco /mnt/b {ms} {reps}", timeout=1800)
+    _, t1 = vm.orden(f"cat /sys/block/{dev}/stat", timeout=30)
+    res["stat_bloque"] = diferencia(analizar_stat_bloque(t0), analizar_stat_bloque(t1))
     res["banco"] = analizar_banco(t)
     res["info"] = analizar_info(t)
     if "BANCO-FIN" not in t:
@@ -603,8 +677,14 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, traces=True):
             # Entre la marca y el valor pueden ir trazas del núcleo ([PROCFS] OPEN …).
             if i < 0 or not re.search(r"^0\r*$", t[i + 7:], re.M) or re.search(r"^1\r*$", t[i + 7:], re.M):
                 return {**res, "error": "no se pudo poner process_traces a 0: " + t[-300:]}
+        _, t0 = consola("cat /proc/perfil_disco", "ext2_bloques_directos", 60)
         inicio_banco = vm.largo()
         ok, t = consola(f"run /root/px-banco /root {ms} {reps}", "BANCO-FIN", 3600)
+        if ok:
+            _, t1 = consola("cat /proc/perfil_disco", "ext2_bloques_directos", 60)
+            antes, despues = analizar_perfil_disco(t0), analizar_perfil_disco(t1)
+            res["tsc_hz"] = despues.get("tsc_hz", 0)
+            res["perfil_disco"] = diferencia(antes, despues)
         marcas = vm.horas_banco(inicio_banco) if qemu_console.console_mode() == "virtio" else None
         res["banco"] = analizar_banco(t)
         res["info"] = analizar_info(t)
@@ -687,6 +767,9 @@ def main():
     tabla = tabla_markdown(resultados)
     (args.salida / "tabla.md").write_text(tabla)
     print(tabla, flush=True)
+    disco = texto_disco(resultados)
+    if disco:
+        print(disco, flush=True)
     if args.ci:
         resumen_ci(datos, tabla)
         return 0
@@ -707,6 +790,9 @@ def resumen_ci(datos, tabla):
     filas = [l for l in tabla.splitlines() if l.startswith("| ") and not l.startswith("| Medida")]
     cuerpo = "%0A".join(l.replace("`", "") for l in [cab] + filas)
     print(f"::notice title=linea base {datos['aceleracion']}::{cuerpo[:3900]}", flush=True)
+    disco = texto_disco(datos["resultados"])
+    if disco:
+        print(f"::notice title=linea base disco::{disco.rstrip().replace(chr(10), '%0A')[:3900]}", flush=True)
 
 
 if __name__ == "__main__":

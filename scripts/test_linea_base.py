@@ -32,6 +32,29 @@ class Analisis(unittest.TestCase):
         self.assertEqual(lb.analizar_info(SALIDA), {"reloj_res_ns": 1, "reloj_paso_ns": 10000000, "cpus": 2})
         self.assertEqual(lb.analizar_info("nada"), {})
 
+    def test_disco_portix(self):
+        antes = lb.analizar_perfil_disco("cat /proc/perfil_disco\r\ntsc_hz 1000000000\r\nata_vaciados_cache 1\r\n"
+                                         "ata_ciclos_vaciado_cache 0\r\nata_sectores_escritos 0\r\n")
+        despues = lb.analizar_perfil_disco("tsc_hz 1000000000\nata_vaciados_cache 6\nata_ciclos_vaciado_cache 250000000\n"
+                                           "ata_sectores_escritos 163840\nata_ordenes_escritura 100\n")
+        r = {"banco": lb.analizar_banco(SALIDA), "tsc_hz": 1000000000, "perfil_disco": lb.diferencia(antes, despues)}
+        c = lb.disco_por_ciclo(r)  # 1280 ops = 5 ciclos
+        self.assertEqual((c["ciclos"], c["vaciados"], c["vaciado_ms"], c["escrito_mib"]), (5, 1, 50, 16))
+        self.assertNotIn("ordenes", r["perfil_disco"])  # sólo lo que está en las dos lecturas
+        self.assertIn("1.00 vaciados × 50.0 ms", lb.texto_disco([{"titulo": "Portix", **r}]))
+
+    def test_disco_linux(self):
+        t0 = "cat /sys/block/sda/stat; echo @@LB\"\"1@@\r\n  100 0 800 5 10 0 80 2 0 7 7 0 0 0 0 2 4\r\n@@LB1@@\r\n"
+        t1 = "     110        0      880        6       60        5    163920      152        0       57       57" \
+             "        0        0        0        0        7      204\n"
+        r = {"banco": lb.analizar_banco(SALIDA),
+             "stat_bloque": lb.diferencia(lb.analizar_stat_bloque(t0), lb.analizar_stat_bloque(t1))}
+        c = lb.disco_por_ciclo(r)
+        self.assertEqual((c["vaciados"], c["vaciado_ms"], c["escrito_mib"], c["ordenes"], c["escritura_ms"]),
+                         (1, 40, 16, 10, 30))
+        self.assertIsNone(lb.disco_por_ciclo({"banco": {}}))
+        self.assertEqual(lb.analizar_stat_bloque("nada 1 2"), {})
+
     def test_serie_por_op(self):
         # 37 bytes (la línea PROC: y su salto) entre syscall_getppid y fork_wait, en 3502 ops
         r = lb.serie_por_op(SALIDA)

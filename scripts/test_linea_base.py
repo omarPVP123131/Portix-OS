@@ -42,6 +42,13 @@ class Analisis(unittest.TestCase):
         self.assertEqual((c["ciclos"], c["vaciados"], c["vaciado_ms"], c["escrito_mib"]), (5, 1, 50, 16))
         self.assertNotIn("ordenes", r["perfil_disco"])  # sólo lo que está en las dos lecturas
         self.assertIn("1.00 vaciados × 50.0 ms", lb.texto_disco([{"titulo": "Portix", **r}]))
+        self.assertAlmostEqual(c["ciclo_ms"], 16 / 88.9 * 1000)
+        self.assertEqual(c["ext2_escribir_ms"], 0)  # sin el contador en las lecturas
+        r["perfil_disco"].update(ext2_ciclos_escritura=60000000, ext2_volcados=5, ext2_ciclos_volcado=300000000)
+        c = lb.disco_por_ciclo(r)
+        self.assertEqual((c["ext2_escribir_ms"], c["ext2_volcados"], c["ext2_volcado_ms"]), (12, 1, 60))
+        self.assertIn("ext2: write 12.0 ms, truncar 0.0 ms, 1.00 volcados = 60.0 ms",
+                      lb.texto_disco([{"titulo": "Portix", **r}]))
 
     def test_disco_linux(self):
         t0 = "cat /sys/block/sda/stat; echo @@LB\"\"1@@\r\n  100 0 800 5 10 0 80 2 0 7 7 0 0 0 0 2 4\r\n@@LB1@@\r\n"

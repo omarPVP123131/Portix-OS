@@ -145,26 +145,35 @@ def disco_por_ciclo(r):
     + fsync» (casi toda la E/S de px-banco es ésa): vaciados de la caché del
     disco y lo que tardaron, y lo escrito y lo que tardó. Portix lo cuenta en
     /proc/perfil_disco; Linux, en /sys/block/<dev>/stat. `None` si no hay datos."""
-    ops = r.get("banco", {}).get("escribir_fichero_fsync", {}).get("ops", 0)
+    medida = r.get("banco", {}).get("escribir_fichero_fsync", {})
+    ops = medida.get("ops", 0)
     ciclos = ops / 256 if ops else 0
     if not ciclos:
         return None
+    # Lo que dura un ciclo según la mediana de px-banco (16 MiB a tantos MB/s).
+    ciclo_ms = 16 / medida["mediana"] * 1000 if medida.get("mediana") else 0
     if r.get("perfil_disco"):
         d = r["perfil_disco"]
         hz = r.get("tsc_hz") or 0
         if not hz:
             return None
         ms = lambda c: c / hz * 1000 / ciclos  # noqa: E731
-        return {"ciclos": ciclos, "vaciados": d.get("ata_vaciados_cache", 0) / ciclos,
+        return {"ciclos": ciclos, "ciclo_ms": ciclo_ms, "vaciados": d.get("ata_vaciados_cache", 0) / ciclos,
                 "vaciado_ms": ms(d.get("ata_ciclos_vaciado_cache", 0)),
                 "escrito_mib": d.get("ata_sectores_escritos", 0) * 512 / 2**20 / ciclos,
                 "ordenes": d.get("ata_ordenes_escritura", 0) / ciclos,
-                "escritura_ms": ms(d.get("ata_ciclos_orden", 0))}
+                "escritura_ms": ms(d.get("ata_ciclos_orden", 0)),
+                # Lado del ext2: `write`, truncados y volcados (fsync, sync, plazo).
+                "ext2_escribir_ms": ms(d.get("ext2_ciclos_escritura", 0)),
+                "ext2_truncar_ms": ms(d.get("ext2_ciclos_truncar", 0)),
+                "ext2_volcados": d.get("ext2_volcados", 0) / ciclos,
+                "ext2_volcado_ms": ms(d.get("ext2_ciclos_volcado", 0))}
     if r.get("stat_bloque"):
         d = r["stat_bloque"]
         if "vaciados" not in d:
             return None
-        return {"ciclos": ciclos, "vaciados": d["vaciados"] / ciclos, "vaciado_ms": d["vaciados_ms"] / ciclos,
+        return {"ciclos": ciclos, "ciclo_ms": ciclo_ms, "vaciados": d["vaciados"] / ciclos,
+                "vaciado_ms": d["vaciados_ms"] / ciclos,
                 "escrito_mib": d["escr_sectores"] * 512 / 2**20 / ciclos, "ordenes": d["escr_ios"] / ciclos,
                 "escritura_ms": d["escr_ms"] / ciclos}
     return None
@@ -179,7 +188,10 @@ def texto_disco(resultados):
             partes.append(f"{r.get('titulo', r.get('sistema'))}: {c['vaciados']:.2f} vaciados × "
                           f"{c['vaciado_ms'] / max(c['vaciados'], 1e-9):.1f} ms = {c['vaciado_ms']:.1f} ms; "
                           f"escrito {c['escrito_mib']:.1f} MiB en {c['ordenes']:.0f} órdenes, "
-                          f"{c['escritura_ms']:.1f} ms ({c['ciclos']:.0f} ciclos)")
+                          f"{c['escritura_ms']:.1f} ms; ciclo {c['ciclo_ms']:.1f} ms ({c['ciclos']:.0f} ciclos)"
+                          + (f"; ext2: write {c['ext2_escribir_ms']:.1f} ms, truncar {c['ext2_truncar_ms']:.1f} ms, "
+                             f"{c['ext2_volcados']:.2f} volcados = {c['ext2_volcado_ms']:.1f} ms"
+                             if "ext2_escribir_ms" in c else ""))
     if not partes:
         return ""
     return "Disco durante px-banco, por ciclo de escribir 16 MiB + fsync:\n" + "\n".join(partes) + "\n"

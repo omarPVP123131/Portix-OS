@@ -562,8 +562,16 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     tarde): sin temporizador de alta resolución (LAPIC en modo *one-shot*).
   - [ ] Releer un fichero en caché, ×12; `open`+`close`, `stat` y
     crear/borrar, de ×6 a ×7,5. Perfilar VFS y ext2 antes de tocar.
-  - [ ] `fork`+`execve`, ×4,8 (el `fork` solo va a ×0,70: el coste está en
-    `execve`).
+  - [x] **`fork`+`execve` (arreglado, ×0,95 con KVM).** Medido por fases
+    (`/proc/perfil_exec`): `execve` bajó con los símbolos reutilizados por
+    huella y los marcos de imagen sin limpiar (367 → 226 µs), pero el grueso era
+    la vida del programa (759 µs de un px-banco que no hace nada): el AP corría
+    sin caché porque el trampolín no limpiaba CR0.CD/NW tras INIT-SIPI. Con la
+    caché activa, 598 µs frente a 627 µs de Alpine (run 47501080765, EPYC 7763,
+    3121/3121/0); `/proc/smp` da el CR0 de cada CPU y T-025 lo comprueba.
+  - [ ] De los 641 µs del ciclo de px-banco: `execve` 226 (`abrir` 92,
+    `simbolos` 49, `segmentos` 63) y la vida 337, casi toda arranque de glibc
+    en usuario (41 salidas CPUID por ciclo).
   - [ ] Syscall vacía, ×3,9; `read` de /dev/zero, ×3,4; hilos, ×2,7;
     escritura con `fsync`, ×2,6.
 - [ ] `mount(2)` no mira el dispositivo: monta la raíz ext2 otra vez en el

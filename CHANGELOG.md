@@ -315,7 +315,9 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - Antes de apagar o reiniciar (`sync_disks`), `flush_and_drain` envía lo pendiente y espera a que el dispositivo devuelva todos los huecos. El pánico ya lo enviaba (`release_for_panic`).
   - `/proc/sys/portix/console_batch_us` ajusta la ventana (0 = un aviso por línea, como antes; máximo 1 s, sólo root). `/proc/virtio_console` cuenta las líneas diferidas (`tx_deferred_lines`).
   - TEST 4940 espera hasta 200 ms a que la escritura salga (antes la daba por enviada en cuanto `write` volvía). Sigue exigiendo al menos 16 bytes por aviso.
-  - El perfil con KVM añade `tuberia_sin_agrupar` (ventana a 0) para comparar en la misma VM. Con TCG no cambia nada medible (tubería 105 813 frente a 102 459 ciclos sin agrupar): allí el `outw` no sale de nada. Pruebas: r87 2633/0, b87 135/0. Cifras con KVM: pendientes de la CI.
+  - El perfil con KVM añade `tuberia_sin_agrupar` (ventana a 0) para comparar en la misma VM. Con TCG no cambia nada medible (tubería 105 813 frente a 102 459 ciclos sin agrupar): allí el `outw` no sale de nada. Pruebas: r87 2633/0, b87 135/0.
+  - Con KVM (run 47468269066, AMD EPYC 9V45, 3120/3120/0): en el perfil, la tubería de una CPU pasa de 1,69 avisos por vuelta (sin agrupar) a 0,11. En la línea base, las trazas casi dejan de costar: `pthread` 31,6 µs con trazas y 17,0 sin ellas (antes, en AMD, 83 y 18; Alpine 24,5), y `fork`+`wait` 58,6 y 48,1 (antes 129 y 62; Alpine 71,6). La misma run confirma en AMD el sondeo de las tuberías: 1,5 µs frente a 16,5 de Alpine (antes 67,7 frente a 17,2).
+  - En el perfil de esa run, los ciclos absolutos de `tuberia_sin_agrupar` y de las cruzadas no valen: iban después de la carga `syscall`, que dejó una CPU con el GS cambiado (ver abajo).
 - *Desglose del coste de una syscall vacía.* En Intel, `getppid` cuesta 244 ns frente a 69 de Alpine, pero en AMD Portix ya ganaba (170 frente a 239 ns): lo que cambia entre las dos CPU es sobre todo Linux, que en Intel apenas paga mitigaciones. El coste propio de Portix es su ruta base, unos 950 ciclos. Para saber dónde se van, `portix-bench syscall N` mide cinco sondas, números privados que Linux no usa:
   - `0x5F0A`: `syscall` y `sysret` sin tocar nada más (el hardware);
   - `0x5F0B`: más `swapgs`, la pila del núcleo, 15 registros y 16 XMM, e `iretq`;
@@ -324,6 +326,17 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - y `getppid` completo.
 
   Con TCG (sólo la forma, no la escala): hardware 141 ciclos, marco e `iretq` 918, llamada a Rust 407, **prólogo y epílogo 4676**, cuerpo 273. El perfil con KVM lo mide como carga `syscall`.
+
+  **Abierto:** con KVM en AMD (run 47468269066) la carga no terminó en 300 s y no imprimió nada. Desde entonces el anfitrión vio unos 1000 CPUID por segundo en reposo y unos 48 por vuelta en las tuberías siguientes (antes, 0). Desde que `current_cpu_id` dejó de usarlo, el único CPUID en caliente es el de `percpu::actual()` cuando `gs:[0]` no apunta a un bloque por CPU. O sea, una CPU se quedó ejecutando el núcleo con el GS del usuario. En TCG no pasa (`gs_invalido` 0 tras cada sonda). Para localizarlo:
+  - el bench imprime una línea por sonda con `gs_invalido` de `/proc/smp`;
+  - el perfil adjunta las líneas `[GS!]` y, si la carga no termina, el final de la consola;
+  - la carga va la última del perfil, para no estropear las demás.
+- *Proceso actual sin recorrer la tabla.* Cada syscall buscaba el proceso actual varias veces recorriendo las 64 ranuras de la tabla, una de ellas con el cerrojo de la tabla. Ahora:
+  - `PerCpu::proceso_cache` guarda la última ranura encontrada en esa CPU, y `current_raw`, `current_estricto` y `current_process_ref` la comprueban con la misma condición que el recorrido (pid y no `Dead`) antes de recorrer;
+  - `deliver_pending` lee `exec_retirando` sin el cerrojo de la tabla y vuelve en seguida si no hay ninguna señal entregable;
+  - los últimos números de syscall de diagnóstico (`ultimo_nr`) se anotan sin cerrojo.
+
+  Con TCG, el prólogo y epílogo bajan de 4676 a 3348 ciclos y `getppid` de 6415 a 4885 (−24 %). Pruebas: r89 2633/0, b89 135/0.
 - *Las trazas del núcleo ya no salen partidas en la serie.* Muchas de las líneas que busca la suite se escribían en varias llamadas (`write_str` + `write_hex` + …) y el turno de la serie se tomaba en cada una. Con dos CPU reales (KVM), otra traza podía colarse en mitad de la línea, y la comprobación fallaba por el transporte, no por el núcleo.
   - `serial::bloque()` toma el turno para la línea entera y, en esa CPU, corta las interrupciones hasta el salto de línea, después de conseguir el turno. El cerrojo es reentrante, así que sin eso el `SCHED[…]` del temporizador también se colaba.
   - Lo usan las 84 trazas de varias llamadas con etiquetas que la suite busca (`[SMP]`, `[SYS]`, `[RAMFS]`, `[SIG]`, `[EXT2]`, `[TCP]`, `[IPV6]`, `[SILICIO-*-LBA0]`, `[HH]`…) y las cuatro `SCHED[`. La prueba de IPI de cada AP se hace antes de tomar el turno, y el eco del teclado de la consola también lo toma.

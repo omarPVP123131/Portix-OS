@@ -660,8 +660,10 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
     // overwrite a user signal. BKL serializes acknowledgement with cancellation.
     {
         let cur = unsafe { super::current_raw() };
-        let requested = !cur.is_null() && super::with_process(
-            crate::arch::percpu::pid_actual(), |p| p.exec_retirando).unwrap_or(false);
+        // [2.2.0] La bandera se lee sin el cerrojo de la tabla (se vuelve a
+        // mirar bajo el BKL): misma ranura que buscaba `with_process` por pid.
+        let estricto = unsafe { super::scheduler::current_estricto() };
+        let requested = !cur.is_null() && !estricto.is_null() && unsafe { (*estricto).exec_retirando };
         if requested {
             let _retire = crate::arch::bkl::Guard::tomar();
             if unsafe { (*cur).exec_retirando } && super::exec_retiro_permitido() {
@@ -677,6 +679,10 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
             None => return false,
         }
     };
+    // [2.2.0] Lo normal: nada que entregar (el bucle de abajo no haría nada).
+    if pending & !blocked & !1u64 == 0 {
+        return false;
+    }
 
     let mut action_taken = false;
 

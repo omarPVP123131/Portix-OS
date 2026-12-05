@@ -63,14 +63,9 @@ impl ProcessTable {
         // barrido por estado Running queda como respaldo del arranque.
         let pid = crate::arch::percpu::pid_actual();
         if pid != 0 {
-            for p in &self.processes {
-                unsafe {
-                    let proc = p.as_ptr() as *mut Process;
-                    if (*proc).pid == pid && (*proc).state != ProcessState::Dead {
-                        return Some(&mut *proc);
-                    }
-                }
-            }
+            // [2.2.0] Con la pista por CPU (misma condición que el recorrido).
+            let proc = unsafe { scheduler::buscar_por_pid_actual(pid) };
+            if !proc.is_null() { return Some(unsafe { &mut *proc }); }
         }
         for p in &self.processes {
             unsafe {

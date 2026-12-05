@@ -442,6 +442,26 @@ fn lector_teclas(n: usize) -> i32 {
     }
 }
 
+/// `gs_invalido` de /proc/smp: veces que el núcleo se encontró con un GS que no
+/// era el suyo (0 si no se puede leer).
+fn gs_invalid_count() -> u64 {
+    use portix_rt::syscall::{sys_open, sys_read, sys_close};
+    let fd = sys_open(b"/proc/smp\0".as_ptr(), 0) as i32;
+    if fd < 0 { return 0; }
+    let mut buf = [0u8; 4096];
+    let mut n = 0usize;
+    while n < buf.len() {
+        let r = sys_read(fd, buf[n..].as_mut_ptr(), buf.len() - n);
+        if r <= 0 { break; }
+        n += r as usize;
+    }
+    let _ = sys_close(fd);
+    let texto = core::str::from_utf8(&buf[..n]).unwrap_or("");
+    texto.find("gs_invalido: ").and_then(|i| {
+        texto[i + 13..].split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+    }).unwrap_or(0)
+}
+
 /// `syscall` (ABI Linux) con el número `nr` y sin argumentos.
 #[inline(always)]
 fn linux_syscall0(nr: u64) -> u64 {
@@ -473,11 +493,18 @@ fn syscall_breakdown(n: u64) -> i32 {
         }
         mejor
     };
-    let sysret = medir(0x5F0A);
-    let marco = medir(0x5F0B);
-    let rust = medir(0x5F0C);
-    let envoltura = medir(0x5F0D);
-    let getppid = medir(110);
+    // Una línea por sonda: si alguna se cuelga, el registro dice cuál.
+    let mut medir_y_contar = |nombre: &str, nr: u64| -> u64 {
+        println!("[SYSCALL] sonda {} (nr {:#x})...", nombre, nr);
+        let c = medir(nr);
+        println!("[SYSCALL] sonda {}: {} ciclos, gs_invalido={}", nombre, c, gs_invalid_count());
+        c
+    };
+    let sysret = medir_y_contar("sysret", 0x5F0A);
+    let marco = medir_y_contar("marco", 0x5F0B);
+    let rust = medir_y_contar("rust", 0x5F0C);
+    let envoltura = medir_y_contar("envoltura", 0x5F0D);
+    let getppid = medir_y_contar("getppid", 110);
     let t0 = read_tsc();
     for _ in 0..n / 5 { core::hint::black_box(sys_getpid()); }
     let nativa = read_tsc().saturating_sub(t0) / (n / 5);

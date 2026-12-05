@@ -1173,10 +1173,14 @@ pub extern "C" fn linux_syscall_dispatch(
     let _cgn = crate::arch::bkl::Guard::tomar(); // [T-025 E3d]
     crate::system::devsuite::note_linux_call();
     // [HITO2-DEFECTO10] Últimos syscalls del proceso (diagnóstico temporal).
-    if let Some(p) = crate::process::current_process() {
-        p.ultimo_nr3 = p.ultimo_nr2;
-        p.ultimo_nr2 = p.ultimo_nr;
-        p.ultimo_nr = num as u32;
+    // [2.2.0] Sin el cerrojo de la tabla: son campos del propio proceso.
+    unsafe {
+        let p = crate::process::current_raw();
+        if !p.is_null() {
+            (*p).ultimo_nr3 = (*p).ultimo_nr2;
+            (*p).ultimo_nr2 = (*p).ultimo_nr;
+            (*p).ultimo_nr = num as u32;
+        }
     }
     let tsc_start = crate::system::devsuite::trace_enter();
     let res = linux_syscall_dispatch_core(num, a1, a2, a3, a4, a5, current_rsp);

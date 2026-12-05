@@ -54,9 +54,6 @@ CARGAS = [
     ("bench", "bench", None, 300),
     # [2.2.0] 2000 idas y vueltas de 1 byte entre dos procesos: salidas por vuelta.
     ("tuberia", f"run portix-bench tuberia {2000}", "[TUBERIA", 300),
-    # [2.2.0] Desglose de una syscall vacía (hardware, marco, Rust, envoltura,
-    # cuerpo): de dónde salen los ~950 ciclos de getppid en Intel.
-    ("syscall", "run portix-bench syscall 200000", "[SYSCALL] reparto", 300),
     # [2.2.0] La misma con un aviso a virtio-console por línea (como antes de
     # agrupar, /proc/sys/portix/console_batch_us = 0): 2 trazas SCHED por vuelta.
     ("tuberia_sin_agrupar",
@@ -71,6 +68,10 @@ CARGAS = [
     ("tuberia_cruzada",
      "run sh -c 'echo 100 > /proc/sys/portix/pipe_poll_us && /bin/portix-bench tuberia 2000 cruzada'", "[TUBERIA", 300),
     ("test_posix", "run test_posix", "ALL POSIX TESTS COMPLETED", 900),
+    # [2.2.0] Desglose de una syscall vacía (hardware, marco, Rust, envoltura,
+    # cuerpo): de dónde salen los ~950 ciclos de getppid en Intel. Va la última:
+    # en AMD (run 47468269066) no terminó y dejó una CPU con el GS cambiado.
+    ("syscall", "run portix-bench syscall 200000", "[SYSCALL] reparto", 120),
 ]
 KVM_STATS = ["exits", "io_exits", "mmio_exits", "halt_exits", "halt_wakeup",
              "irq_exits", "irq_window_exits", "insn_emulation", "signal_exits",
@@ -385,6 +386,13 @@ def main() -> int:
             if nombre.startswith("tuberia") or nombre == "syscall":
                 for m in re.finditer(r"\[(?:TUBERIA|SYSCALL)[^\n]*", vm.texto(ini)):
                     lineas.append(m.group(0).strip()[:300])
+            # [2.2.0] Lo que diga el núcleo de un GS cambiado, y el final de la
+            # consola si la carga no terminó: sin eso no se sabe dónde se quedó.
+            lineas += ["gs: " + m.group(0).strip()[:300]
+                       for m in list(re.finditer(r"\[GS![^\n]*", vm.texto(ini)))[:4]]
+            if not ok:
+                cola = [x.strip() for x in vm.texto(ini).splitlines() if x.strip()][-12:]
+                lineas += ["consola: " + x[:200] for x in cola]
             lineas.append("dispositivos: " + ", ".join(f"{k}={v}" for k, v in por_disp.most_common(8)))
             lineas.append("registros: " + ", ".join(f"{k}={v}" for k, v in por_reg.most_common(10)))
             if nombre == "bench":

@@ -507,8 +507,15 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     a virtio-console por vuelta (las líneas `SCHED[` de las trazas de procesos).
     **Hecho:** los avisos se agrupan (`/proc/sys/portix/console_batch_us`,
     1 ms por defecto; lo pendiente lo envía el tick, y el apagado lo vacía).
-    Falta la cifra con KVM: carga `tuberia` frente a `tuberia_sin_agrupar`, y
-    `pthread`/`fork` de la línea base con trazas.
+    Con KVM en AMD (run 47468269066): 0,11 avisos por vuelta (1,69 sin
+    agrupar), `pthread` 31,6 µs con trazas y 17,0 sin ellas (antes 83 y 18),
+    `fork`+`wait` 58,6 y 48,1 (antes 129 y 62). Falta la cifra en Intel.
+  - [ ] **La carga `syscall` del perfil no terminó con KVM en AMD y dejó una
+    CPU con el GS del usuario en el núcleo** (unos 1000 CPUID por segundo, de
+    la ruta de GS inválido de `percpu::actual()`). En TCG no pasa. Las sondas
+    son rutas nuevas que cualquier proceso puede usar: si alguna rompe el GS,
+    hay que arreglarla o quitarla. Ahora el bench imprime `gs_invalido` tras
+    cada sonda, y el perfil, las líneas `[GS!]` y el final de la consola.
   - [ ] Syscall vacía en Intel: `getppid` 244 ns frente a 69 de Alpine (en AMD
     Portix gana, 170 frente a 239: Linux paga allí sus mitigaciones). Hay que
     bajar la ruta base de Portix (~950 ciclos). `portix-bench syscall` y la
@@ -517,7 +524,10 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     sobre todo el prólogo y epílogo (4676 de 6415 ciclos). Candidatos: la
     ventana IF=0 en cada syscall (dos `rdtsc`), los recorridos lineales de la
     tabla de procesos (`current_process` con cerrojo, `current_raw`,
-    `with_process`), el cerrojo grande y `iretq` en vez de `sysret`.
+    `with_process`), el cerrojo grande y `iretq` en vez de `sysret`. **Hecho:**
+    caché por CPU del proceso actual, señales sin cerrojo en el caso normal
+    (TCG: `getppid` −24 %). En AMD Portix ya va a la par: 142,6 ns frente a
+    136 de Alpine (run 47468269066). Falta la cifra en Intel.
   - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
     con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
     Lo propio sería guardar el inodo en el descriptor.

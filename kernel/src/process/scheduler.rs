@@ -223,6 +223,28 @@ pub fn setup_kernel_stack(proc: &mut Process) {
     }
 }
 
+/// [2.2.0] Ranura del proceso `pid` (vivo) para esta CPU: primero la pista de
+/// `PerCpu::proceso_cache`, con la misma condición que el recorrido (pid y no
+/// `Dead`; los pid vivos son únicos), y si falla el recorrido, que la renueva.
+/// Antes cada syscall recorría la tabla de 64 ranuras varias veces.
+#[inline]
+pub(crate) unsafe fn buscar_por_pid_actual(pid: u64) -> *mut Process {
+    let pc = crate::arch::percpu::actual();
+    let c = pc.proceso_cache.load(core::sync::atomic::Ordering::Relaxed) as *mut Process;
+    if !c.is_null() && (*c).pid == pid && (*c).state != ProcessState::Dead {
+        return c;
+    }
+    let tabla = &*PROCESS_TABLE.as_mut_ptr();
+    for p in &tabla.processes {
+        let ptr = p.as_ptr() as *mut Process;
+        if (*ptr).pid == pid && (*ptr).state != ProcessState::Dead {
+            pc.proceso_cache.store(ptr as u64, core::sync::atomic::Ordering::Relaxed);
+            return ptr;
+        }
+    }
+    core::ptr::null_mut()
+}
+
 pub unsafe fn current_raw() -> *mut Process {
     let pid = crate::arch::percpu::pid_actual();
     // [T-025 E3c] El PID de ESTA CPU se busca SIN el cerrojo: las ranuras son
@@ -232,13 +254,8 @@ pub unsafe fn current_raw() -> *mut Process {
     // moría y `pick_next_ready` lo "reanudaba" con un frame ya consumido (#GP
     // en Ring 3 con RIP en el retorno de `exit`, hijo con código -1).
     if pid != 0 {
-        let tabla = &*PROCESS_TABLE.as_mut_ptr();
-        for p in &tabla.processes {
-            let ptr = p.as_ptr() as *mut Process;
-            if (*ptr).pid == pid && (*ptr).state != ProcessState::Dead {
-                return ptr;
-            }
-        }
+        let ptr = buscar_por_pid_actual(pid);
+        if !ptr.is_null() { return ptr; }
     }
     if let Some(guard) = PROCESS_TABLE.try_lock() {
         for p in &guard.processes {
@@ -265,13 +282,7 @@ pub unsafe fn current_raw() -> *mut Process {
 pub unsafe fn current_estricto() -> *mut Process {
     let pid = crate::arch::percpu::pid_actual();
     if pid != 0 {
-        let tabla = &*PROCESS_TABLE.as_mut_ptr();
-        for p in &tabla.processes {
-            let ptr = p.as_ptr() as *mut Process;
-            if (*ptr).pid == pid && (*ptr).state != ProcessState::Dead {
-                return ptr;
-            }
-        }
+        return buscar_por_pid_actual(pid);
     }
     core::ptr::null_mut()
 }

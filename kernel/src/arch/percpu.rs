@@ -85,6 +85,11 @@ pub struct PerCpu {
     /// [2.2.0] El último `materializar_perezosa` de esta CPU leyó la página de
     /// un fichero (fallo mayor para `ru_majflt`).
     pub fallo_de_fichero: AtomicBool,
+    /// [2.2.0] Última ranura de la tabla de procesos que resolvió `pid_actual`
+    /// en esta CPU (puntero, 0 = ninguna). Sólo es una pista: quien la usa
+    /// comprueba `pid` y estado igual que el recorrido de la tabla (las
+    /// ranuras son estáticas, así que el puntero nunca queda colgando).
+    pub proceso_cache: AtomicU64,
 }
 pub const OFF_CRASH_FRAME: usize = 104;
 const _: () = assert!(core::mem::offset_of!(PerCpu, crash_frame) == OFF_CRASH_FRAME);
@@ -103,6 +108,7 @@ impl PerCpu {
             replanificar: AtomicBool::new(false),
             salida_en_espera: AtomicBool::new(false),
             fallo_de_fichero: AtomicBool::new(false),
+            proceso_cache: AtomicU64::new(0),
             crash_frame: [0; 20],
         }
     }

@@ -1027,6 +1027,10 @@ pub extern "C" fn process_exit_trampoline() -> ! {
             } else if ppid != 0 {
                 // If it has a parent, mark it as Zombie so parent can reap via waitpid()
                 (*cur).state = ProcessState::Zombie;
+                // [2.2.0] /proc/perfil_exec: fin del programa (tramo "vida") y
+                // marca para el tramo "recoger".
+                crate::syscall::perfil_exec::tramo(Some((&crate::syscall::perfil_exec::MARCA_EXEC, 1)), pid,
+                                                   Some(&crate::syscall::perfil_exec::MARCA_ZOMBI));
                 // Wake up parent if blocked
                 let _guard_padre = PROCESS_TABLE.try_lock();
                 if _guard_padre.is_none() {

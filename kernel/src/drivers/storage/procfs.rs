@@ -872,6 +872,11 @@ fn perfil_exec() -> String {
     for (i, f) in p::SEG.iter().enumerate() {
         s.push_str(&format!("seg_{} {}\n", f, p::SEG_CICLOS[i].load(Relaxed)));
     }
+    for (i, f) in p::TRAMOS.iter().enumerate() {
+        s.push_str(&format!("tramo_{}_n {}\ntramo_{}_ciclos {}\n", f, p::TRAMO_N[i].load(Relaxed), f, p::TRAMO_CICLOS[i].load(Relaxed)));
+    }
+    s.push_str(&format!("fallos_pagina {}\nfallos_pagina_ciclos {}\n", p::FALLOS_PAGINA.load(Relaxed), p::CICLOS_FALLOS_PAGINA.load(Relaxed)));
+    s.push_str(&format!("simbolos_reutilizados {}\n", crate::system::symbols::REUTILIZADOS_TOTAL.load(Relaxed)));
     s.push_str(&format!("fork_llamadas {}\n", p::FORKS.load(Relaxed)));
     s.push_str(&format!("fork_ciclos {}\n", p::CICLOS_FORK.load(Relaxed)));
     s.push_str(&format!("salida_liberaciones {}\n", p::SALIDAS.load(Relaxed)));

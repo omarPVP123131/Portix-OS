@@ -175,7 +175,7 @@ fn pipe_round_trips(n: u64, cross: bool) -> i32 {
 }
 
 /// [2.2.0] Claves de /proc/perfil_exec, en el orden en que se guardan.
-const CLAVES_EXEC: [&str; 27] = [
+const CLAVES_EXEC: [&str; 35] = [
     "tsc_hz", "exec_llamadas", "exec_ciclos", "exec_bytes_abiertos",
     "exec_ciclos_ruta", "exec_ciclos_abrir", "exec_ciclos_elf", "exec_ciclos_espacio",
     "exec_ciclos_segmentos", "exec_ciclos_interprete", "exec_ciclos_argumentos", "exec_ciclos_pila",
@@ -183,6 +183,9 @@ const CLAVES_EXEC: [&str; 27] = [
     "fork_llamadas", "fork_ciclos", "salida_liberaciones", "salida_ciclos_liberar",
     // 20..: reparto interno de `segmentos`
     "seg_paginas", "seg_traducir", "seg_asignar", "seg_mapear", "seg_retener", "seg_copiar", "seg_ceros",
+    // 27..: tramos alrededor de execve y fallos de página
+    "tramo_hijo_n", "tramo_hijo_ciclos", "tramo_vida_n", "tramo_vida_ciclos",
+    "tramo_recoger_n", "tramo_recoger_ciclos", "fallos_pagina", "fallos_pagina_ciclos",
 ];
 
 /// Lee un fichero `clave valor` de /proc y devuelve los valores de `claves` (0 si falta).
@@ -279,6 +282,10 @@ fn estres_forkexec(ciclos: u64, argv_prog: *const *const u8, nargs: usize) -> i3
         seg.push_str(&alloc::format!(" {}={}", &CLAVES_EXEC[i][4..], ns(d(i) / execs)));
     }
     println!("[FORKEXEC] segmentos (ns): paginas={}{}", d(20) / execs, seg);
+    let tr = |n: usize| ns(d(n + 1) / d(n).max(1));
+    println!("[FORKEXEC] tramos (ns): fork->execve={} (n={}) vida={} (n={}) zombi->recogido={} (n={}); fallos de pagina por ciclo={} ({} ns cada uno)",
+             tr(27), d(27), tr(29), d(29), tr(31), d(31),
+             d(33) / ciclos.max(1), ns(d(34) / d(33).max(1)));
     if fallos_fork == 0 && fallos_wait == 0 && salidas_raras == 0 {
         println!("[FORKEXEC-PASS] ciclos={} fallos_fork=0 fallos_wait=0 salidas_anomalas=0", ciclos);
         0

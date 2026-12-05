@@ -121,8 +121,13 @@ impl<'a> FuenteElf<'a> {
         let tam = crate::drivers::storage::vfs::tam_fs(path).unwrap_or(0);
         if tam == 0 { return None; }
         if tam <= ELF_EN_MEMORIA_MAX {
-            let mut v = alloc::vec![0u8; tam];
-            if crate::drivers::storage::vfs::leer_fs(path, 0, &mut v).is_err() { return None; }
+            // [2.2.0] Sin poner el búfer a cero antes de leer (`vec![0; tam]`
+            // escribía ~900 KiB de un estático de glibc en cada `execve`, ~40 %
+            // de `abrir` con KVM): `leer_exacto` lo llena entero o el ELF se
+            // descarta, así que nunca se lee un byte sin escribir.
+            let mut v: alloc::vec::Vec<u8> = alloc::vec::Vec::with_capacity(tam);
+            unsafe { v.set_len(tam); }
+            if !leer_exacto(path, 0, &mut v) { return None; }
             return Some(FuenteElf::Propia(v));
         }
         let n = tam.min(CABECERA_ELF);
@@ -270,7 +275,12 @@ pub(crate) fn load_segments_fuente(cr3: u64, fuente: &mut FuenteElf, load_bias: 
                 let _ = paging::map_page(cr3, page_va, paddr as usize, combined_flags);
                 (paging::phys_to_virt(paddr as usize), true) // [Fase B.2] se escribe por el alias alto
             } else {
-                let hva = alloc_kernel_page().ok_or("OOM")?;
+                // [2.2.0] Página que el fichero cubre de punta a punta: la copia
+                // la sobrescribe entera, así que el marco no se pone a cero antes
+                // (era la mitad de `asignar`). Un fallo de copia aborta la carga
+                // y el espacio nuevo se libera sin llegar a ejecutarse.
+                let entera = page_va >= vaddr && page_va + PAGE_SIZE <= vaddr + filesz;
+                let hva = if entera { paging::asignar_marco_usuario_sin_limpiar() } else { alloc_kernel_page() }.ok_or("OOM")?;
                 let t_c = pe::tsc();
                 if let Err(e) = paging::map_page(cr3, page_va, hva, flags) {
                     paging::free_page(hva); // allocation not yet owned by the mm

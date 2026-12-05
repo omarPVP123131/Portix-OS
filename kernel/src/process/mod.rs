@@ -3938,7 +3938,8 @@ pub fn process_fork_with_stack(parent_rsp: u64, child_stack: usize,
     // [2.2.0] /proc/perfil_exec: ciclos de los forks completados.
     let t0 = crate::syscall::perfil_exec::tsc();
     let r = process_fork_with_stack_interno(parent_rsp, child_stack, set_child_tid, clear_child_tid, tls);
-    if r.is_some() {
+    if let Some(hijo) = r {
+        crate::syscall::perfil_exec::tramo(None, hijo, Some(&crate::syscall::perfil_exec::MARCA_FORK));
         crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::FORKS, 1);
         crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::CICLOS_FORK, crate::syscall::perfil_exec::tsc().wrapping_sub(t0));
     }

@@ -1018,6 +1018,18 @@ fn contar_fallo_de_fichero() {
 
 #[no_mangle]
 extern "C" fn isr_page_fault(ec: u64) -> u64 {
+    // [2.2.0] /proc/perfil_exec: fallos de página y ciclos en el manejador
+    // (los que terminan matando al proceso no vuelven y no se cuentan).
+    let t0 = crate::syscall::perfil_exec::tsc();
+    let r = isr_page_fault_cuerpo(ec);
+    crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::FALLOS_PAGINA, 1);
+    crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::CICLOS_FALLOS_PAGINA,
+                                       crate::syscall::perfil_exec::tsc().wrapping_sub(t0));
+    r
+}
+
+#[inline(never)]
+fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     let cr2: u64;
     unsafe { core::arch::asm!("mov {r}, cr2", r = out(reg) cr2, options(nostack, preserves_flags)); }
 

@@ -4550,6 +4550,33 @@ pub mod perfil_exec {
     /// contar referencia, copiar del ELF y rellenar ceros.
     pub const SEG: [&str; 7] = ["paginas", "traducir", "asignar", "mapear", "retener", "copiar", "ceros"];
     pub static SEG_CICLOS: [AtomicU64; 7] = [CERO; 7];
+    /// Ciclo de vida alrededor de `execve`, por ranura `pid % 64` (TSC de la
+    /// marca anterior; 0 = sin marca): fin de `fork` → inicio de `execve`
+    /// ("hijo"), fin de `execve` → salida ("vida": el programa, con sus
+    /// syscalls y fallos de página) y zombi publicado → recogido ("recoger").
+    pub static MARCA_FORK: [AtomicU64; 64] = [CERO; 64];
+    pub static MARCA_EXEC: [AtomicU64; 64] = [CERO; 64];
+    pub static MARCA_ZOMBI: [AtomicU64; 64] = [CERO; 64];
+    pub const TRAMOS: [&str; 3] = ["hijo", "vida", "recoger"];
+    pub static TRAMO_N: [AtomicU64; 3] = [CERO; 3];
+    pub static TRAMO_CICLOS: [AtomicU64; 3] = [CERO; 3];
+    /// Fallos de página (todos) y sus ciclos dentro del manejador.
+    pub static FALLOS_PAGINA: AtomicU64 = AtomicU64::new(0);
+    pub static CICLOS_FALLOS_PAGINA: AtomicU64 = AtomicU64::new(0);
+    /// Pone la marca de `pid` en `marcas` y, si había una en `previas`,
+    /// acumula el tramo `i` desde ella.
+    pub fn tramo(previas: Option<(&[AtomicU64; 64], usize)>, pid: u64, marcas: Option<&[AtomicU64; 64]>) {
+        let ahora = tsc();
+        let r = (pid % 64) as usize;
+        if let Some((prev, i)) = previas {
+            let t = prev[r].swap(0, Ordering::Relaxed);
+            if t != 0 && ahora > t {
+                sumar(&TRAMO_N[i], 1);
+                sumar(&TRAMO_CICLOS[i], ahora - t);
+            }
+        }
+        if let Some(m) = marcas { m[r].store(ahora, Ordering::Relaxed); }
+    }
     #[inline] pub fn tsc() -> u64 { unsafe { core::arch::x86_64::_rdtsc() } }
     #[inline] pub fn sumar(c: &AtomicU64, v: u64) { c.fetch_add(v, Ordering::Relaxed); }
     /// Marcas de una llamada: `marcar(i)` cierra la fase `i` desde la marca anterior.
@@ -4557,7 +4584,12 @@ pub mod perfil_exec {
     impl Marcas {
         pub fn nueva() -> Marcas { let t = tsc(); Marcas { t0: t, ultima: t, fases: [0; N] } }
         #[inline] pub fn marcar(&mut self, i: usize) { let t = tsc(); self.fases[i] += t.wrapping_sub(self.ultima); self.ultima = t; }
-        pub fn publicar(&self) {
+        pub fn publicar(&self, pid: u64) {
+            // Tramo "hijo": del fin del fork al principio de este execve.
+            let r = (pid % 64) as usize;
+            let t = MARCA_FORK[r].swap(0, Ordering::Relaxed);
+            if t != 0 && self.t0 > t { sumar(&TRAMO_N[0], 1); sumar(&TRAMO_CICLOS[0], self.t0 - t); }
+            MARCA_EXEC[r].store(tsc(), Ordering::Relaxed);
             for (i, c) in CICLOS.iter().enumerate() { sumar(c, self.fases[i]); }
             sumar(&EXECS, 1);
             sumar(&CICLOS_TOTAL, tsc().wrapping_sub(self.t0));
@@ -5068,7 +5100,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         paging::free_address_space(old_cr3_pendiente);
     }
     marcas.marcar(11);
-    marcas.publicar();
+    marcas.publicar(pid_actual);
 
     // [CICLO v6.x] Parada de `execve`: un proceso trazado se detiene justo
     // después de cargar la imagen nueva y antes de ejecutar su primera
@@ -5799,6 +5831,7 @@ fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize
         }
         escribir_rusage(wpid);
         if !es_parada {
+            perfil_exec::tramo(Some((&perfil_exec::MARCA_ZOMBI, 2)), wpid, None);
             process::process_exit(wpid, status);
         }
         return (wpid as i64, 0);
@@ -5841,6 +5874,7 @@ fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize
             }
             escribir_rusage(wpid);
             if !es_parada {
+                perfil_exec::tramo(Some((&perfil_exec::MARCA_ZOMBI, 2)), wpid, None);
                 process::process_exit(wpid, status);
             }
             return (wpid as i64, 0);

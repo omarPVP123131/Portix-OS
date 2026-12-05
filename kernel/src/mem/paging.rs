@@ -381,6 +381,16 @@ pub fn asignar_marco_usuario() -> Option<usize> {
     }
 }
 
+/// [2.2.0] Marco de usuario SIN poner a cero (alias alto): sólo para quien lo
+/// sobrescribe entero antes de mapearlo donde el usuario lo vea. Sin marcos
+/// libres cae al montículo como `asignar_marco_usuario` (a cero).
+pub fn asignar_marco_usuario_sin_limpiar() -> Option<usize> {
+    if let Some(p) = crate::mem::marcos::asignar_sin_limpiar() {
+        return Some(phys_to_virt(p));
+    }
+    asignar_marco_usuario()
+}
+
 /// [Fase B.4] `n` marcos contiguos para la pila de usuario (alias alto).
 pub fn asignar_marcos_usuario_contiguos(n: usize) -> Option<usize> {
     if let Some(p) = crate::mem::marcos::asignar_contiguos(n) {

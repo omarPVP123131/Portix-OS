@@ -68,12 +68,16 @@ pub struct SymbolMap {
     pub base: u64,      // desplazamiento de carga (PIE) aplicado a los símbolos
     pub total: usize,   // símbolos presentes en el ELF
     pub kept: usize,    // símbolos conservados (ordenados por dirección)
+    /// [2.2.0] Huella de las tablas de símbolos y de cadenas de la imagen
+    /// (0 = sin huella): un `execve` de la misma imagen reutiliza el mapa sin
+    /// volver a extraerlo.
+    pub huella: u64,
     pub syms: [Symbol; MAX_SYMBOLS],
 }
 
 impl SymbolMap {
     pub const fn empty() -> Self {
-        SymbolMap { in_use: false, id: 0, base: 0, total: 0, kept: 0, syms: [Symbol::empty(); MAX_SYMBOLS] }
+        SymbolMap { in_use: false, id: 0, base: 0, total: 0, kept: 0, huella: 0, syms: [Symbol::empty(); MAX_SYMBOLS] }
     }
 
     /// Búsqueda binaria del símbolo que contiene `rip`.
@@ -110,6 +114,8 @@ impl SymbolRegistry {
 
 pub static SYMBOLS: Spinlock<SymbolRegistry> = Spinlock::new(SymbolRegistry::new());
 static REGISTERED_TOTAL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// [2.2.0] Registros resueltos con un mapa ya existente (misma huella).
+pub static REUTILIZADOS_TOTAL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 static RESOLVED_TOTAL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 static UNRESOLVED_TOTAL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
@@ -312,28 +318,17 @@ fn heap_bajar(h: &mut [(u32, u32)], mut i: usize) {
     }
 }
 
-pub fn extract_into(data: &[u8], base: u64, map: &mut SymbolMap) -> usize {
-    // [FRENTE C-4] Reinicio IN SITU: `*map = SymbolMap::empty()` construía un
-    // temporal de ~14 KiB en la pila del kernel (16 KiB) antes de copiarlo.
-    map.in_use = false;
-    map.id = 0;
-    map.base = 0;
-    map.total = 0;
-    map.kept = 0;
-    for s in map.syms.iter_mut() {
-        s.addr = 0;
-        s.size = 0;
-        s.name_len = 0;
-    }
+/// Tabla de símbolos (desplazamiento y tamaño) y su tabla de cadenas.
+fn localizar_tablas(data: &[u8]) -> Option<(usize, usize, &[u8])> {
     // Cabecera ELF64: e_shoff(0x28), e_shentsize(0x3A), e_shnum(0x3C), e_shstrndx(0x3E)
     if data.len() < 64 || &data[0..4] != b"\x7FELF" {
-        return 0;
+        return None;
     }
     let (shoff, shentsize, shnum) = match (rd_u64(data, 0x28), rd_u16(data, 0x3A), rd_u16(data, 0x3C)) {
         (Some(a), Some(b), Some(c)) => (a as usize, b as usize, c as usize),
-        _ => return 0,
+        _ => return None,
     };
-    if shentsize < 64 || shnum == 0 || shnum > 512 { return 0; }
+    if shentsize < 64 || shnum == 0 || shnum > 512 { return None; }
 
     // Localizar SHT_SYMTAB (tipo 2) y su tabla de cadenas asociada (sh_link)
     let mut sym_off = 0usize;
@@ -349,17 +344,55 @@ pub fn extract_into(data: &[u8], base: u64, map: &mut SymbolMap) -> usize {
             break;
         }
     }
-    if sym_off == 0 || sym_size == 0 || str_idx == usize::MAX { return 0; }
+    if sym_off == 0 || sym_size == 0 || str_idx == usize::MAX { return None; }
 
     // Sección de cadenas
-    let sh = match shoff.checked_add(str_idx.checked_mul(shentsize).unwrap_or(usize::MAX)) { Some(v) => v, None => return 0 };
+    let sh = match shoff.checked_add(str_idx.checked_mul(shentsize).unwrap_or(usize::MAX)) { Some(v) => v, None => return None };
     let str_off = rd_u64(data, sh + 24).unwrap_or(0) as usize;
     let str_size = rd_u64(data, sh + 32).unwrap_or(0) as usize;
     let strtab = match data.get(str_off..str_off.saturating_add(str_size)) {
         Some(s) => s,
-        None => return 0,
+        None => return None,
     };
 
+    Some((sym_off, sym_size, strtab))
+}
+
+/// [2.2.0] Huella de las tablas de símbolos y de cadenas (y del tamaño de la
+/// imagen), de ocho en ocho bytes: unos 10 µs para un estático de glibc,
+/// frente a los ~100 de extraer y desenmascarar.
+fn huella_tablas(data: &[u8], sym_off: usize, sym_size: usize, strtab: &[u8]) -> u64 {
+    fn mezclar(mut h: u64, b: &[u8]) -> u64 {
+        let mut i = 0;
+        while i + 8 <= b.len() {
+            let w = u64::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3], b[i + 4], b[i + 5], b[i + 6], b[i + 7]]);
+            h = (h.rotate_left(23) ^ w).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            i += 8;
+        }
+        for &x in &b[i..] { h = (h.rotate_left(23) ^ x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15); }
+        h
+    }
+    let syms = data.get(sym_off..sym_off.saturating_add(sym_size)).unwrap_or(&[]);
+    let h = mezclar(0xC0FF_EE00_D15E_A5E5 ^ data.len() as u64, syms);
+    let h = mezclar(h ^ sym_size as u64, strtab);
+    h.max(1)
+}
+
+pub fn extract_into(data: &[u8], base: u64, map: &mut SymbolMap) -> usize {
+    // [FRENTE C-4] Reinicio IN SITU: `*map = SymbolMap::empty()` construía un
+    // temporal de ~14 KiB en la pila del kernel (16 KiB) antes de copiarlo.
+    map.in_use = false;
+    map.id = 0;
+    map.base = 0;
+    map.total = 0;
+    map.kept = 0;
+    map.huella = 0;
+    for s in map.syms.iter_mut() {
+        s.addr = 0;
+        s.size = 0;
+        s.name_len = 0;
+    }
+    let Some((sym_off, sym_size, strtab)) = localizar_tablas(data) else { return 0; };
     map.base = base;
     let count = sym_size / 24;
     // [2.2.0] Dos pasadas. Antes cada función del ELF creaba dos `String`
@@ -438,7 +471,46 @@ pub fn extract_into(data: &[u8], base: u64, map: &mut SymbolMap) -> usize {
 
 /// Registra la tabla de símbolos de un proceso recién cargado (o reemplazado
 /// por `execve`). Devuelve el identificador de imagen asignado.
+/// Vínculo pid → imagen (reemplaza el del pid, o el primer hueco, o el primero).
+fn vincular(reg: &mut SymbolRegistry, pid: u64, map_id: u32) {
+    if let Some(l) = reg.links.iter_mut().find(|l| l.0 == pid) { *l = (pid, map_id); return; }
+    if let Some(l) = reg.links.iter_mut().find(|l| l.0 == 0) { *l = (pid, map_id); return; }
+    // Reemplazo del vínculo más antiguo (no hay orden temporal: el primero)
+    reg.links[0] = (pid, map_id);
+}
+
+fn trazar_registro(pid: u64, map_id: u32, kept: usize, total: usize, base: u64) {
+    let _linea = serial::process_line_block(); // [2.2.0] una sola linea; process_traces
+    serial::write_str("[SYMS] PID=");
+    serial::write_usize(pid as usize);
+    serial::write_str(" imagen=");
+    serial::write_usize(map_id as usize);
+    serial::write_str(" simbolos=");
+    serial::write_usize(kept);
+    serial::write_str("/");
+    serial::write_usize(total);
+    serial::write_str(" base=");
+    serial::write_hex(base as usize);
+    serial::write_str("\n");
+}
+
 pub fn register_for_pid(pid: u64, data: &[u8], base: u64) -> u32 {
+    // [2.2.0] La misma imagen que un mapa ya registrado (misma huella de sus
+    // tablas y misma base): sólo el vínculo, sin extraer ni desenmascarar.
+    let huella = localizar_tablas(data).map_or(0, |(o, n, st)| huella_tablas(data, o, n, st));
+    if huella != 0 {
+        if let Some(mut guard) = SYMBOLS.try_lock() {
+            if let Some(m) = guard.maps.iter().find(|m| m.in_use && m.huella == huella && m.base == base) {
+                let (map_id, kept, total) = (m.id, m.kept, m.total);
+                vincular(&mut guard, pid, map_id);
+                REUTILIZADOS_TOTAL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                REGISTERED_TOTAL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                drop(guard);
+                trazar_registro(pid, map_id, kept, total, base);
+                return map_id;
+            }
+        }
+    }
     // [FRENTE C-4] La tabla temporal vive en el montículo, NUNCA en la pila del
     // kernel: con MAX_SYMBOLS=256 ocupa ~14 KiB y la pila de kernel por proceso
     // es de 16 KiB. Construirla en la pila desbordaba hacia abajo y pisaba las
@@ -468,6 +540,7 @@ pub fn register_for_pid(pid: u64, data: &[u8], base: u64) -> u32 {
     guard.next_id = guard.next_id.wrapping_add(1).max(1);
     fresh.id = id;
     fresh.in_use = true;
+    fresh.huella = huella;
 
     // Reutilizar la entrada de esta misma imagen si ya existe (mismo base y
     // mismas direcciones): evita duplicar tablas idénticas.
@@ -482,6 +555,7 @@ pub fn register_for_pid(pid: u64, data: &[u8], base: u64) -> u32 {
     let map_id;
     if slot != usize::MAX {
         map_id = guard.maps[slot].id;
+        guard.maps[slot].huella = huella;
     } else {
         let mut free = usize::MAX;
         let mut lru = 0usize;
@@ -497,32 +571,11 @@ pub fn register_for_pid(pid: u64, data: &[u8], base: u64) -> u32 {
     }
 
     // Vínculo pid → imagen
-    let mut placed = false;
-    for l in guard.links.iter_mut() {
-        if l.0 == pid { *l = (pid, map_id); placed = true; break; }
-    }
-    if !placed {
-        for l in guard.links.iter_mut() {
-            if l.0 == 0 { *l = (pid, map_id); placed = true; break; }
-        }
-    }
-    if !placed {
-        // Reemplazo del vínculo más antiguo (no hay orden temporal: el primero)
-        guard.links[0] = (pid, map_id);
-    }
+    vincular(&mut guard, pid, map_id);
     REGISTERED_TOTAL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-    let _linea = serial::process_line_block(); // [2.2.0] una sola linea; process_traces (hasta el final: sólo queda devolver)
-    serial::write_str("[SYMS] PID=");
-    serial::write_usize(pid as usize);
-    serial::write_str(" imagen=");
-    serial::write_usize(map_id as usize);
-    serial::write_str(" simbolos=");
-    serial::write_usize(guard.maps[slot].kept);
-    serial::write_str("/");
-    serial::write_usize(total);
-    serial::write_str(" base=");
-    serial::write_hex(base as usize);
-    serial::write_str("\n");
+    let kept = guard.maps[slot].kept;
+    drop(guard);
+    trazar_registro(pid, map_id, kept, total, base);
     map_id
 }
 

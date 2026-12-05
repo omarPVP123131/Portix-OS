@@ -160,7 +160,14 @@ fn limpiar(paddr: usize) {
 const CERO_U64: AtomicU64 = AtomicU64::new(0);
 pub static PERFIL: [AtomicU64; 4] = [CERO_U64; 4];
 
-pub fn asignar() -> Option<usize> {
+pub fn asignar() -> Option<usize> { asignar_con(true) }
+
+/// [2.2.0] Un marco SIN poner a cero, para quien lo va a sobrescribir entero
+/// antes de que nadie más lo vea (las páginas de imagen que el ELF cubre de
+/// punta a punta). Con contenido de otro proceso: nunca se mapea a medias.
+pub fn asignar_sin_limpiar() -> Option<usize> { asignar_con(false) }
+
+fn asignar_con(a_cero: bool) -> Option<usize> {
     let t0 = unsafe { core::arch::x86_64::_rdtsc() };
     let mut e = ESTADO.lock();
     let t1 = unsafe { core::arch::x86_64::_rdtsc() };
@@ -185,7 +192,7 @@ pub fn asignar() -> Option<usize> {
         PERFIL[1].fetch_add(t2 - t1, Ordering::Relaxed);
         PERFIL[3].fetch_add(paso as u64 + 1, Ordering::Relaxed);
         let paddr = MARCOS_BASE + i * PAGE_SIZE;
-        limpiar(paddr);
+        if a_cero { limpiar(paddr); }
         PERFIL[2].fetch_add(unsafe { core::arch::x86_64::_rdtsc() } - t2, Ordering::Relaxed);
         ASIGNADOS_TOTAL.fetch_add(1, Ordering::Relaxed);
         return Some(paddr);

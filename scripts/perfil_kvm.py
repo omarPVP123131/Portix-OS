@@ -12,7 +12,10 @@ unas cargas cortas por la consola serie. Para cada carga mide:
   (``kvm_run_exit``) y, si se puede leer con sudo, los contadores globales
   de KVM en ``/sys/kernel/debug/kvm`` (exits, io_exits, halt_exits...).
 
-Sólo observa: no cambia la imagen (``-snapshot``) ni certifica nada. En la CI
+Sólo observa: arranca sobre una copia de la imagen (no la cambia) y no
+certifica nada. La copia, y no ``-snapshot``, porque con ``-snapshot`` QEMU
+no pasa al anfitrión los FLUSH CACHE del invitado (``cache.no-flush``) y el
+``fsync`` sale gratis; la línea base sí los paga. En la CI
 publica cada carga como una anotación (los logs no se leen sin token).
 
     python3 scripts/perfil_kvm.py                 # todas las cargas
@@ -205,12 +208,12 @@ def leer_kvm_stats() -> dict[str, int] | None:
 
 
 class Vm:
-    def __init__(self, traza: Path, hmp: Path):
+    def __init__(self, traza: Path, hmp: Path, disco: Path):
         ntp_suite.iniciar()
         dns_suite.iniciar()
         acel = ["-accel", "kvm", "-cpu", "host"] if con_kvm() else ["-accel", "tcg", "-cpu", "max"]
         self.cmd = ["qemu-system-x86_64", *acel, "-m", "512M", "-smp", "2",
-                    "-drive", f"format=raw,file={IMG},if=ide,index=0,media=disk", "-snapshot",
+                    "-drive", f"format=raw,file={disco},if=ide,index=0,media=disk",
                     "-netdev", "user,id=u1", "-device", "e1000,netdev=u1",
                     # [2.2.0] La misma consola que la suite (virtio-console; PORTIX_CONSOLE=uart, la de antes).
                     "-display", "none", "-vga", "std", *qemu_console.console_args(),
@@ -328,7 +331,10 @@ def main() -> int:
     traza, hmp = tmp / "traza.log", tmp / "hmp.sock"
     acel = "kvm" if con_kvm() else "tcg"
     print(f"[PERFIL] acelerador {acel}", flush=True)
-    vm = Vm(traza, hmp)
+    # [2.2.0] Como linea_base.py: copia dispersa, caché writeback, flush real.
+    disco = tmp / "portix.img"
+    subprocess.run(["cp", "--sparse=always", str(IMG), str(disco)], check=True)
+    vm = Vm(traza, hmp, disco)
     informe = []
     ci = bool(os.environ.get("GITHUB_ACTIONS"))
     # [2.2.0] GitHub guarda como mucho 10 avisos (`notice`) por paso: con once

@@ -523,8 +523,9 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     STAR lleva 0x13, como Linux (0x23), y la salida de las syscalls usa
     `sysretq` en las dos marcas con las comprobaciones de Linux (RCX = RIP,
     R11 = RFLAGS, CS/SS de usuario, RIP canónica, sin TF/RF). TCG: marco 388
-    ciclos frente a 649 con `iretq`. Falta confirmarlo con KVM en AMD
-    (`gs_invalido` tras cada sonda) y la cifra en Intel.
+    ciclos frente a 649 con `iretq`. Con KVM en Intel (run 47575036281,
+    Xeon 6975P-C): 132 frente a 250, `getppid` 105,7 ns frente a 69,2 de
+    Alpine (×1,5), `gs_invalido` 0. Falta confirmarlo con KVM en AMD.
   - [ ] Syscall vacía en Intel: `getppid` 244 ns frente a 69 de Alpine (en AMD
     Portix gana, 170 frente a 239: Linux paga allí sus mitigaciones). Hay que
     bajar la ruta base de Portix (~950 ciclos). `portix-bench syscall` y la

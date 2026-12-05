@@ -390,6 +390,8 @@ pub mod perfil {
     pub static CICLOS_LEER_RESOLVER: AtomicU64 = AtomicU64::new(0);
     pub static CICLOS_LEER_MAPEAR: AtomicU64 = AtomicU64::new(0);
     pub static CICLOS_LEER_TRAMO: AtomicU64 = AtomicU64::new(0);
+    /// Bloques enteros que `leer` copió de la caché por el camino agrupado.
+    pub static LECT_BLOQUES_DIRECTOS: AtomicU64 = AtomicU64::new(0);
     pub static CICLOS_LEER_BLOQUES: AtomicU64 = AtomicU64::new(0);
 }
 use crate::drivers::storage::ata::perfil::{tsc as p_tsc, sumar as p_sumar};
@@ -597,7 +599,7 @@ impl Ext2 {
     /// vez de lectura adelantada para lecturas secuenciales con `read()` corto.
     /// Si el tramo falla, no pasa nada: `leer_bloque` reintenta bloque a bloque.
     fn leer_tramo(&self, ino: &Inodo, lb: u32, b: u32, ult_lb: u32,
-                  cache_ind: &mut (u32, Vec<u8>), tramo: &mut Vec<u8>) {
+                  cache_ind: &mut CacheInd, tramo: &mut Vec<u8>) {
         if self.cache.lock().contiene(b) { return; }
         let bs = self.bs as usize;
         let mut max = (TRAMO_BYTES / bs).max(1) as u32;
@@ -1114,16 +1116,21 @@ impl Ext2 {
     /// nivel 0 = directo (índice en i_block), 1..3 = indirecto simple/doble/
     /// triple con los índices de cada salto. `EFBIG` si excede el triple.
     fn geometria(&self, n: u32) -> Resultado<(usize, [u32; 3])> {
+        // [2.2.0] Con desplazamientos: los punteros por bloque (bs/4) son
+        // siempre potencia de dos, y esto corre una vez por bloque leído (antes
+        // dos o tres divisiones de 64 bits por cada uno).
         let ppb = self.punteros_por_bloque() as u64;
+        let sh = ppb.trailing_zeros();
+        let m = ppb - 1;
         let n = n as u64;
         if n < 12 { return Ok((0, [n as u32, 0, 0])); }
         let n1 = n - 12;
         if n1 < ppb { return Ok((1, [n1 as u32, 0, 0])); }
         let n2 = n1 - ppb;
-        if n2 < ppb * ppb { return Ok((2, [(n2 / ppb) as u32, (n2 % ppb) as u32, 0])); }
-        let n3 = n2 - ppb * ppb;
-        if n3 < ppb * ppb * ppb {
-            return Ok((3, [(n3 / (ppb * ppb)) as u32, ((n3 / ppb) % ppb) as u32, (n3 % ppb) as u32]));
+        if n2 < ppb << sh { return Ok((2, [(n2 >> sh) as u32, (n2 & m) as u32, 0])); }
+        let n3 = n2 - (ppb << sh);
+        if n3 < ppb << (2 * sh) {
+            return Ok((3, [(n3 >> (2 * sh)) as u32, ((n3 >> sh) & m) as u32, (n3 & m) as u32]));
         }
         Err(errno::EFBIG)
     }
@@ -1131,7 +1138,7 @@ impl Ext2 {
     /// [L3] Como `mapear`, pero reutiliza el último bloque indirecto leído
     /// (`cache` = (número de bloque, contenido)): en una lectura secuencial de
     /// un ELF de varios MiB evita releer el mismo indirecto por cada bloque.
-    fn mapear_cacheado(&self, ino: &Inodo, n: u32, cache: &mut (u32, Vec<u8>)) -> Resultado<u32> {
+    fn mapear_cacheado(&self, ino: &Inodo, n: u32, cache: &mut CacheInd) -> Resultado<u32> {
         let (nivel, idx) = self.geometria(n)?;
         if nivel == 0 { return Ok(ino.bloque[idx[0] as usize]); }
         let mut b = ino.bloque[11 + nivel];
@@ -1139,19 +1146,29 @@ impl Ext2 {
             if b == 0 { return Ok(0); }
             if paso + 1 == nivel {
                 // último salto: es el que se repite en lecturas secuenciales
-                if cache.0 != b {
-                    if cache.1.len() != self.bs as usize { cache.1 = alloc::vec![0u8; self.bs as usize]; }
-                    self.leer_bloque(b, &mut cache.1)?;
-                    cache.0 = b;
+                if cache.hoja != b {
+                    if cache.datos.len() != self.bs as usize { cache.datos = alloc::vec![0u8; self.bs as usize]; }
+                    self.leer_bloque(b, &mut cache.datos)?;
+                    cache.hoja = b;
                 }
-                return Ok(rd32(&cache.1, (idx[paso] * 4) as usize));
+                return Ok(rd32(&cache.datos, (idx[paso] * 4) as usize));
             }
             // [2.2.0] Saltos intermedios (indirecto doble y triple): sólo el
             // puntero, sin copiar el bloque. Antes, por CADA bloque de datos
             // más allá de 4 MiB, se reservaba y ponía a cero un bloque y se
             // copiaba entero el indirecto: 11 de los 21 ms de `leer` al releer
             // 16 MiB con TCG.
-            b = self.leer_u32(b, (idx[paso] * 4) as usize)?;
+            // [2.2.0] Y el puntero se recuerda: en una lectura secuencial el
+            // mismo salto vale para 1024 bloques de datos (antes, dos cerrojos y
+            // una búsqueda en la caché por cada bloque más allá de 4 MiB).
+            let (mb, mi, mv) = cache.medio[paso];
+            b = if mb == b && mi == idx[paso] {
+                mv
+            } else {
+                let v = self.leer_u32(b, (idx[paso] * 4) as usize)?;
+                cache.medio[paso] = (b, idx[paso], v);
+                v
+            };
         }
         Ok(b)
     }
@@ -2017,8 +2034,47 @@ impl SistemaDeFicheros for Ext2 {
     }
 }
 
+/// [2.2.0] Bloques enteros que `leer` traduce y copia de la caché de una vez.
+const LOTE_COPIA: usize = 16;
+
+/// [2.2.0] Lo que `mapear_cacheado` recuerda durante una lectura: el último
+/// bloque indirecto hoja (entero) y, de los saltos intermedios (indirecto
+/// doble y triple), el último puntero leído en cada nivel (bloque, índice, valor).
+#[derive(Default)]
+struct CacheInd {
+    hoja: u32,
+    datos: Vec<u8>,
+    medio: [(u32, u32, u32); 2],
+}
+
 // [2.2.0] Cuerpo de `leer`, con el reparto de /proc/perfil_disco.
 impl Ext2 {
+    /// Copia a `dst` los bloques físicos `fis` (enteros y seguidos en `dst`)
+    /// que estén en la caché, hasta el primero que falte o que esté sucio en el
+    /// lote (ese se lee por `leer_bloque`). Devuelve cuántos copió. Un cerrojo
+    /// del lote y uno de la caché para todos, no dos por bloque.
+    fn copiar_de_cache(&self, fis: &[u32], dst: &mut [u8]) -> usize {
+        let bs = self.bs as usize;
+        let mut lim = fis.len();
+        if let Some(m) = self.lote.lock().as_ref() {
+            if !m.is_empty() {
+                if let Some(i) = fis.iter().position(|b| m.contains_key(b)) { lim = i; }
+            }
+        }
+        let mut c = self.cache.lock();
+        let mut i = 0usize;
+        while i < lim {
+            let b = fis[i];
+            if b >= self.bloques_total { break; }
+            let Some(r) = c.hallar(b) else { break };
+            dst[i * bs..(i + 1) * bs].copy_from_slice(c.ranura(r, bs));
+            c.tocar(r);
+            c.aciertos += 1;
+            i += 1;
+        }
+        i
+    }
+
     fn leer_medido(&mut self, ruta: &str, desplazamiento: u64, buf: &mut [u8]) -> Resultado<usize> {
         let tr = p_tsc();
         let (_num, ino) = self.resolver_lectura(ruta)?;
@@ -2030,13 +2086,41 @@ impl Ext2 {
         let mut hecho = 0usize;
         let mut bloque: Vec<u8> = Vec::new();
         let mut tramo: Vec<u8> = Vec::new();
-        let mut cache_ind: (u32, Vec<u8>) = (0, Vec::new());
+        let mut cache_ind = CacheInd::default();
         let ult_lb = ((tam - 1) / self.bs as u64).min(u32::MAX as u64) as u32;
         while hecho < total {
             let pos = desplazamiento + hecho as u64;
             let lb = (pos / self.bs as u64) as u32;
             let o = (pos % self.bs as u64) as usize;
             let n = (self.bs as usize - o).min(total - hecho);
+            // [2.2.0] Bloques enteros: se traducen hasta LOTE_COPIA seguidos y se
+            // copian de la caché al destino con un solo paso por sus cerrojos.
+            // El primero que falte (o un agujero) sigue por el camino de siempre,
+            // que lo lee del disco con su lectura adelantada.
+            if o == 0 && n == self.bs as usize {
+                let bs = self.bs as usize;
+                let mut fis = [0u32; LOTE_COPIA];
+                let mut k = 0usize;
+                let tm = p_tsc();
+                while k < LOTE_COPIA && hecho + (k + 1) * bs <= total {
+                    match self.mapear_cacheado(&ino, lb + k as u32, &mut cache_ind) {
+                        Ok(b) if b != 0 => { fis[k] = b; k += 1; }
+                        Ok(_) => break,
+                        Err(e) => { if k == 0 { return Err(e); } break; }
+                    }
+                }
+                p_sumar(&perfil::CICLOS_LEER_MAPEAR, p_tsc().wrapping_sub(tm));
+                if k > 0 {
+                    let tb = p_tsc();
+                    let copiados = self.copiar_de_cache(&fis[..k], &mut buf[hecho..hecho + k * bs]);
+                    p_sumar(&perfil::CICLOS_LEER_BLOQUES, p_tsc().wrapping_sub(tb));
+                    if copiados > 0 {
+                        p_sumar(&perfil::LECT_BLOQUES_DIRECTOS, copiados as u64);
+                        hecho += copiados * bs;
+                        continue;
+                    }
+                }
+            }
             let tm = p_tsc();
             let b = self.mapear_cacheado(&ino, lb, &mut cache_ind)?;
             p_sumar(&perfil::CICLOS_LEER_MAPEAR, p_tsc().wrapping_sub(tm));

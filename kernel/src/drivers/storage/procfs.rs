@@ -942,5 +942,6 @@ fn perfil_disco() -> String {
     let mut s = String::new();
     for (k, v) in filas.iter() { s.push_str(&format!("{} {}\n", k, v)); }
     s.push_str(&format!("ata_ciclos_vaciado_cache {}\n", a::CICLOS_VACIADO_CACHE.load(Relaxed)));
+    s.push_str(&format!("ext2_bloques_directos {}\n", e::LECT_BLOQUES_DIRECTOS.load(Relaxed)));
     s
 }

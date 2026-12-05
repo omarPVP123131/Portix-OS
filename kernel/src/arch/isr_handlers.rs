@@ -1784,6 +1784,19 @@ pub unsafe extern "C" fn memset(s: *mut u8, cv: i32, n: usize) -> *mut u8 {
 #[no_mangle]
 #[allow(suspicious_runtime_symbol_definitions)]
 pub unsafe extern "C" fn memcpy(d: *mut u8, s: *const u8, n: usize) -> *mut u8 {
+    // [2.2.0] Con ERMS, `rep movsb` de una vez a partir de 256 bytes (lo que
+    // usa Linux con ERMS/FSRM): copiar bloques de 4 KiB de la caché del ext2 al
+    // usuario iba a ~15 GB/s con `rep movsq` en un EPYC 9V74 (Alpine 23).
+    if n >= 256 && ERMS.load(Ordering::Relaxed) {
+        core::arch::asm!(
+            "rep movsb",
+            inout("rcx") n => _,
+            inout("rdi") d => _,
+            inout("rsi") s => _,
+            options(nostack, preserves_flags)
+        );
+        return d;
+    }
     core::arch::asm!(
         "rep movsq",
         "mov rcx, {cola}",
@@ -1796,6 +1809,11 @@ pub unsafe extern "C" fn memcpy(d: *mut u8, s: *const u8, n: usize) -> *mut u8 {
     );
     d
 }
+
+/// [2.2.0] La CPU anuncia ERMS (fijado una vez al arrancar, `init_cpu_features`).
+static ERMS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+pub fn fijar_erms(si: bool) { ERMS.store(si, Ordering::Relaxed); }
+pub fn erms() -> bool { ERMS.load(Ordering::Relaxed) }
 
 // ── Input ring buffers ─────────────────────────────────────────────────────
 // SCANCODE_BUF  → kernel UI (main loop)

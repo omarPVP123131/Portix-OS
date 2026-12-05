@@ -269,7 +269,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 let v = c.load(Ordering::Relaxed);
                 if v != 0 { let _ = write!(s, " {}={:#x}{}", i, v, if v & 0x6000_0000 != 0 { "(SIN CACHE)" } else { "" }); }
             }
-            let _ = write!(s, "\n");
+            let _ = write!(s, "\nerms: {}\n", crate::arch::isr_handlers::erms() as u8);
             let motivo = smp::motivo_un_nucleo();
             if !motivo.is_empty() { let _ = write!(s, "un_nucleo: {}\n", motivo); }
             let (tlb_env, tlb_ack, tlb_sin) = smp::tlb_estadisticas();

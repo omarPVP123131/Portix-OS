@@ -185,6 +185,13 @@ unsafe fn init_cpu_features() {
     // XSAVE + AVX (CR4.OSXSAVE, XCR0): sin esto un binario x86-64-v3 muere por SIGILL.
     arch::fpu::iniciar_cpu();
 
+    // [2.2.0] ERMS (CPUID 7.0:EBX[9]): `rep movsb` rápido para `memcpy` grande.
+    let ebx7: u32;
+    core::arch::asm!("push rbx; cpuid; mov {b:e}, ebx; pop rbx",
+        inout("eax") 7u32 => _, b = out(reg) ebx7, inout("ecx") 0u32 => _, out("edx") _,
+        options(nostack));
+    arch::isr_handlers::fijar_erms(ebx7 & (1 << 9) != 0);
+
     // [CICLO 50 / T1b.2] NX por página: EFER.NXE sólo si CPUID 0x80000001.EDX[20]
     // lo anuncia. Sin NXE el bit 63 de una PTE es reservado y provocaría #PF.
     let (_a, _b, _c, edx): (u32, u32, u32, u32);

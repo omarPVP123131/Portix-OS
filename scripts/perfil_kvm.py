@@ -77,6 +77,10 @@ CARGAS = [
     # copia del disco (T-029: no va en la imagen). Las dos van en un aviso.
     ("forkexec_true", "run portix-bench forkexec 200", "[FORKEXEC-", 300),
     ("forkexec", f"run portix-bench forkexec 200 {BANCO_INVITADO} --nada", "[FORKEXEC-", 300),
+    # [2.2.0] La misma, larga, con muestras del RIP de las dos CPU por el monitor
+    # (`info registers -a` cada ~2 ms): en qué función se va la vida de px-banco
+    # (código de usuario sin syscalls ni fallos de página) con KVM.
+    ("forkexec_muestras", f"run portix-bench forkexec 1500 {BANCO_INVITADO} --nada", "[FORKEXEC-", 300),
     ("test_posix", "run test_posix", "ALL POSIX TESTS COMPLETED", 900),
     # [2.2.0] Desglose de una syscall vacía (hardware, marco, Rust, envoltura,
     # cuerpo): de dónde salen los ~950 ciclos de getppid en Intel. Va la última:
@@ -341,6 +345,81 @@ RE_MR = re.compile(r"memory_region_ops_(read|write) .*?addr (0x[0-9a-f]+) .*?siz
 RE_EXIT = re.compile(r"kvm_run_exit cpu_index (\d+), reason (\d+)")
 
 
+RE_RIP = re.compile(r"RIP=([0-9a-f]{16}) .*?\nCS =([0-9a-f]{4})", re.S)
+
+
+class Muestreo:
+    """[2.2.0] RIP y anillo de cada CPU, pedidos por el monitor mientras corre una carga."""
+
+    def __init__(self, hmp: Path):
+        self.hmp, self.muestras, self.fin = hmp, [], threading.Event()
+        self.hilo = threading.Thread(target=self._bucle, daemon=True)
+
+    def _bucle(self):
+        try:
+            s = socket.socket(socket.AF_UNIX)
+            s.settimeout(5)
+            s.connect(str(self.hmp))
+            buf = b""
+            while self.fin.is_set() is False:
+                s.sendall(b"info registers -a\n")
+                buf = b""
+                while b"(qemu) " not in buf[-200:] or b"RIP=" not in buf:
+                    trozo = s.recv(65536)
+                    if not trozo:
+                        return
+                    buf += trozo
+                for rip, cs in RE_RIP.findall(buf.decode(errors="replace")):
+                    self.muestras.append((int(rip, 16), int(cs, 16) & 3))
+                time.sleep(0.002)
+            s.close()
+        except OSError:
+            return
+
+    def empezar(self):
+        self.hilo.start()
+
+    def parar(self):
+        self.fin.set()
+        self.hilo.join(10)
+
+
+def simbolos(elf: Path) -> tuple[list[int], list[str]]:
+    """Funciones de `elf` ordenadas por dirección (vacío si no hay nm o el fichero)."""
+    try:
+        sal = subprocess.run(["nm", "-n", "-C", str(elf)], capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return [], []
+    dirs, nombres = [], []
+    for l in sal.splitlines():
+        p = l.split(None, 2)
+        if len(p) == 3 and p[1] in "tTwW":
+            dirs.append(int(p[0], 16))
+            nombres.append(p[2][:60])
+    return dirs, nombres
+
+
+def agrupar(rips, tabla) -> collections.Counter:
+    import bisect
+    dirs, nombres = tabla
+    c = collections.Counter()
+    for r in rips:
+        i = bisect.bisect_right(dirs, r) - 1
+        c[nombres[i] if i >= 0 else f"{r:#x}"] += 1
+    return c
+
+
+def informe_muestras(muestras, banco: Path, nucleo: Path) -> list[str]:
+    usuario = [r for r, cpl in muestras if cpl == 3]
+    nucleo_r = [r for r, cpl in muestras if cpl == 0]
+    lineas = [f"muestras de RIP: {len(muestras)} (usuario {len(usuario)}, núcleo {len(nucleo_r)})"]
+    for titulo, rips, elf in (("usuario", usuario, banco), ("núcleo", nucleo_r, nucleo)):
+        c = agrupar(rips, simbolos(elf))
+        n = max(1, len(rips))  # porcentajes dentro de cada anillo
+        lineas.append(f"{titulo} ({len(c)} funciones): " + ", ".join(f"{k} {100 * v / n:.1f}%" for k, v in c.most_common(14)))
+    return lineas
+
+
 def analizar(traza: Path, desde: int) -> tuple[collections.Counter, collections.Counter, collections.Counter, int]:
     por_disp = collections.Counter()
     por_reg = collections.Counter()
@@ -378,7 +457,7 @@ def main() -> int:
     # [2.2.0] Como linea_base.py: copia dispersa, caché writeback, flush real.
     disco = tmp / "portix.img"
     subprocess.run(["cp", "--sparse=always", str(IMG), str(disco)], check=True)
-    if not a.carga or "forkexec" in a.carga:
+    if not a.carga or any(c.startswith("forkexec") for c in a.carga):
         print(f"[PERFIL] {inyectar_banco(disco, tmp)}", flush=True)
     vm = Vm(traza, hmp, disco)
     informe = []
@@ -416,7 +495,10 @@ def main() -> int:
             tam = traza.stat().st_size if traza.exists() else 0
             k0 = leer_kvm_stats() if acel == "kvm" else None
             hist_ok = acel == "kvm" and kvm_histograms(True) is not None
-            vm.trazar(True)
+            vm.trazar(nombre != "forkexec_muestras")
+            muestreo = Muestreo(hmp) if nombre == "forkexec_muestras" else None
+            if muestreo:
+                muestreo.empezar()
             ini = vm.largo()
             t = time.monotonic()
             if orden is None:
@@ -430,6 +512,8 @@ def main() -> int:
                 else:
                     ok = vm.esperar(orden, ini, 10) and vm.esperar(fin, ini + len(orden) + 2, plazo)
             dur = time.monotonic() - t
+            if muestreo:
+                muestreo.parar()
             vm.trazar(False)
             k1 = leer_kvm_stats() if acel == "kvm" else None
             hist = kvm_histograms(False) if hist_ok else None
@@ -449,6 +533,8 @@ def main() -> int:
                 if c:
                     lineas.append(f"{titulo}: " + ", ".join(
                         f"{k}={v}" + (f" ({v / vueltas:.2f}/vuelta)" if vueltas else "") for k, v in c.most_common(10)))
+            if muestreo:
+                lineas += informe_muestras(muestreo.muestras, tmp / "px-banco", RAIZ / "build" / "dist" / "kernel.elf")
             if nombre.startswith(("tuberia", "forkexec")) or nombre in ("syscall", "fichero"):
                 for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO|FORKEXEC)[^\n]*", vm.texto(ini)):
                     lineas.append(m.group(0).strip()[:420 if nombre in ("fichero", "forkexec", "forkexec_true") else 300])

@@ -8047,7 +8047,14 @@ fn sys_fsync(fd: i32) -> i64 {
         // ordena al disco vaciar su caché de escritura (ATA FLUSH CACHE).
         process::FdType::FsFile(info) => {
             let path = match core::str::from_utf8(&info.path[..info.path_len]) { Ok(p) => p, Err(_) => return -5 };
-            match vfs::con_fs(path, |fs| fs.sincronizar_fichero()) {
+            let t0 = perfil_exec::tsc();
+            let v0 = crate::drivers::storage::ata::perfil::CICLOS_VACIADO_CACHE.load(core::sync::atomic::Ordering::Relaxed);
+            let r = vfs::con_fs(path, |fs| fs.sincronizar_fichero());
+            if r.is_some() {
+                let v1 = crate::drivers::storage::ata::perfil::CICLOS_VACIADO_CACHE.load(core::sync::atomic::Ordering::Relaxed);
+                crate::fs::ext2::anotar_fsync(t0, perfil_exec::tsc().wrapping_sub(t0), v1.wrapping_sub(v0));
+            }
+            match r {
                 Some(Ok(())) => 0,
                 Some(Err(e)) => -(e as i64),
                 None => sys_sync(), // devfs/procfs/FAT RO: nada propio que volcar; vaciar el disco

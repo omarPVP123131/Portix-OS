@@ -945,5 +945,15 @@ fn perfil_disco() -> String {
     for (k, v) in filas.iter() { s.push_str(&format!("{} {}\n", k, v)); }
     s.push_str(&format!("ata_ciclos_vaciado_cache {}\n", a::CICLOS_VACIADO_CACHE.load(Relaxed)));
     s.push_str(&format!("ext2_bloques_directos {}\n", e::LECT_BLOQUES_DIRECTOS.load(Relaxed)));
+    {
+        // [2.2.0] Los últimos fsync, del más antiguo al más reciente (al final: portix-bench
+        // lee sólo los primeros 2 KiB).
+        let g = crate::fs::ext2::FSYNCS.lock();
+        let n = g.1.min(crate::fs::ext2::FSYNCS_N);
+        for k in 0..n {
+            let (t0, c, v) = g.0[(g.1 - n + k) % crate::fs::ext2::FSYNCS_N];
+            s.push_str(&format!("fsync {} {} {}\n", t0, c, v));
+        }
+    }
     s
 }

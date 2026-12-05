@@ -358,6 +358,21 @@ impl Drop for CacheBloques {
 /// montados (`Dirty:` de /proc/meminfo).
 pub static BYTES_SUCIOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
+/// [2.2.0] Los últimos `FSYNCS_N` `fsync` sobre un sistema de ficheros:
+/// (TSC al entrar, ciclos dentro, ciclos del vaciado de la caché del disco).
+/// /proc/perfil_disco los lista (`fsync <t0> <ciclos> <vaciado>`) para ver el
+/// ritmo de un bucle de escribir + `fsync` desde fuera (la línea base).
+pub const FSYNCS_N: usize = 128;
+pub static FSYNCS: crate::arch::spinlock::Spinlock<([(u64, u64, u64); FSYNCS_N], usize)> =
+    crate::arch::spinlock::Spinlock::new(([(0, 0, 0); FSYNCS_N], 0));
+
+pub fn anotar_fsync(t0: u64, ciclos: u64, vaciado: u64) {
+    let mut g = FSYNCS.lock();
+    let i = g.1 % FSYNCS_N;
+    g.0[i] = (t0, ciclos, vaciado);
+    g.1 += 1;
+}
+
 /// [2.2.0] Sube con cada bloque escrito o modificado en cualquier ext2
 /// (`escribir_bloque`, `modificar_bloque`: los dos únicos caminos que cambian
 /// el contenido; el volcado sólo copia al disco lo que ya cambió).

@@ -127,6 +127,41 @@ def analizar_perfil_disco(texto):
     return {k: int(v) for k, v in _RE_CLAVE_VALOR.findall(texto)}
 
 
+_RE_FSYNC = re.compile(r"^fsync (\d+) (\d+) (\d+)\r*$", re.M)
+
+
+def analizar_fsyncs(texto):
+    """Líneas `fsync <tsc al entrar> <ciclos> <ciclos del vaciado>` de /proc/perfil_disco."""
+    return [tuple(int(x) for x in m) for m in _RE_FSYNC.findall(texto)]
+
+
+def ritmo_fsync(antes, despues, hz):
+    """Ritmo del bucle de escribir + `fsync` con los `fsync` que hizo px-banco
+    (los de `despues` que no estaban en `antes`): mediana y máximo, en ms, de
+    lo que va de un `fsync` al siguiente (un ciclo), de lo que dura el `fsync`,
+    de su vaciado y del hueco entre ellos (escribir, abrir, cerrar y usuario).
+    Los intervalos de más de 4 veces la mediana (cambio de repetición o de
+    fase) no cuentan. `None` sin datos."""
+    if not hz:
+        return None
+    visto = max((t for t, _, _ in antes), default=0)
+    f = [x for x in despues if x[0] > visto]
+    if len(f) < 3:
+        return None
+    ms = lambda c: c / hz * 1000  # noqa: E731
+    med = lambda v: sorted(v)[len(v) // 2]  # noqa: E731
+    inter = [ms(b[0] - a[0]) for a, b in zip(f, f[1:])]
+    m = med(inter)
+    pares = [(i, ms(a[1])) for i, a in zip(inter, f) if i <= 4 * m]
+    huecos = [i - d for i, d in pares]
+    dur = [ms(x[1]) for x in f]
+    vac = [ms(x[2]) for x in f]
+    return {"n": len(f), "ciclo_med": med([i for i, _ in pares]), "ciclo_max": max(i for i, _ in pares),
+            "fsync_med": med(dur), "fsync_max": max(dur), "vaciado_med": med(vac), "vaciado_max": max(vac),
+            "hueco_med": med(huecos), "hueco_max": max(huecos),
+            "primeros": [round(i) for i in inter[:12]]}
+
+
 def analizar_stat_bloque(texto):
     """/sys/block/<dev>/stat de Linux: la última línea sólo de números (11 a 17).
     Sin secuencias de escape ni retornos de carro: el bash de Debian escribe
@@ -195,6 +230,12 @@ def texto_disco(resultados):
                           + (f"; ext2: write {c['ext2_escribir_ms']:.1f} ms, truncar {c['ext2_truncar_ms']:.1f} ms, "
                              f"{c['ext2_volcados']:.2f} volcados = {c['ext2_volcado_ms']:.1f} ms"
                              if "ext2_escribir_ms" in c else ""))
+        f = r.get("ritmo_fsync")
+        if f:
+            partes.append(f"  {r.get('titulo', r.get('sistema'))}, {f['n']} fsync: ciclo {f['ciclo_med']:.1f} ms "
+                          f"(máx {f['ciclo_max']:.1f}), fsync {f['fsync_med']:.1f} (máx {f['fsync_max']:.1f}), "
+                          f"vaciado {f['vaciado_med']:.1f} (máx {f['vaciado_max']:.1f}), entre fsync "
+                          f"{f['hueco_med']:.1f} (máx {f['hueco_max']:.1f}); primeros ciclos {f['primeros']}")
     if not partes:
         return ""
     return "Disco durante px-banco, por ciclo de escribir 16 MiB + fsync:\n" + "\n".join(partes) + "\n"
@@ -700,6 +741,7 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, traces=True):
             antes, despues = analizar_perfil_disco(t0), analizar_perfil_disco(t1)
             res["tsc_hz"] = despues.get("tsc_hz", 0)
             res["perfil_disco"] = diferencia(antes, despues)
+            res["ritmo_fsync"] = ritmo_fsync(analizar_fsyncs(t0), analizar_fsyncs(t1), res["tsc_hz"])
         marcas = vm.horas_banco(inicio_banco) if qemu_console.console_mode() == "virtio" else None
         res["banco"] = analizar_banco(t)
         res["info"] = analizar_info(t)

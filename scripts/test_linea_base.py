@@ -50,6 +50,21 @@ class Analisis(unittest.TestCase):
         self.assertIn("ext2: write 12.0 ms, truncar 0.0 ms, 1.00 volcados = 60.0 ms",
                       lb.texto_disco([{"titulo": "Portix", **r}]))
 
+    def test_ritmo_fsync(self):
+        hz = 1000000  # 1 ciclo = 1 µs
+        antes = lb.analizar_fsyncs("fsync 1000 5 1\r\nfsync 2000 5 1\r\next2_bloques_directos 3\r\n")
+        t = "".join(f"fsync {t0} {d} {v}\n" for t0, d, v in
+                    [(1000, 5, 1), (2000, 5, 1), (100000, 60000, 50000), (200000, 60000, 50000),
+                     (310000, 70000, 60000), (2000000, 60000, 50000)])
+        f = lb.ritmo_fsync(antes, lb.analizar_fsyncs(t), hz)
+        self.assertEqual(f["n"], 4)
+        self.assertEqual(f["primeros"], [100, 110, 1690])
+        self.assertEqual((f["ciclo_med"], f["ciclo_max"]), (110, 110))  # 1690 > 4 × mediana
+        self.assertEqual((f["fsync_med"], f["vaciado_max"], f["hueco_med"]), (60, 60, 50))
+        self.assertIsNone(lb.ritmo_fsync(antes, antes, hz))
+        r = {"titulo": "Portix", "ritmo_fsync": f}
+        self.assertIn("4 fsync: ciclo 110.0 ms", lb.texto_disco([r]))
+
     def test_disco_linux(self):
         t0 = "cat /sys/block/sda/stat; echo @@LB\"\"1@@\r\n  100 0 800 5 10 0 80 2 0 7 7 0 0 0 0 2 4\r\n@@LB1@@\r\n"
         t1 = "     110        0      880        6       60        5    163920      152        0       57       57" \

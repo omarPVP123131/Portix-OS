@@ -129,6 +129,9 @@ pub enum ProcFileType {
     /// [2.2.0] /proc/sys/portix/console_batch_us: ventana de agrupación de
     /// avisos de la consola virtio (0 = un aviso por línea).
     ConsoleBatchUs,
+    /// [2.2.0] /proc/sys/portix/perfil_vida: 1 = reparto por syscall de la
+    /// "vida" de los procesos en /proc/perfil_exec (cuesta en cada syscall).
+    PerfilVida,
     /// [T-023] 0 = /proc/sys; 1 = /proc/sys/portix; 2 = /proc/net; 3 = /proc/sys/vm.
     SysDirectory(u8),
     /// [2.2.0] /proc/net/tcp y /proc/net/dev con el formato de Linux.

@@ -1170,14 +1170,16 @@ pub extern "C" fn linux_syscall_dispatch(
     // [2.2.0] Sonda de coste 0x5F0C (portix-bench syscall): llega a Rust y
     // vuelve sin prólogo ni epílogo.
     if num == 0x5F0C { return SyscallResult(0, 0); }
-    let t_vida0 = perfil_exec::tsc(); // [2.2.0] reparto del tramo "vida"
+    // [2.2.0] Reparto del tramo "vida": sólo con /proc/sys/portix/perfil_vida.
+    let vida = perfil_exec::vida_activa();
+    let t_vida0 = if vida { perfil_exec::tsc() } else { 0 };
     // [Trazador] Trazador de llamadas al sistema (ABI Linux x86_64).
     anotar_syscall(num, 1);
     // [T-026] Ventana con IF=0 (ABI Linux). Se cierra al salir de la función.
     let _ventana_if0 = crate::time::pit::VentanaIf0::abrir_si_if0(num, 1, a1, a2, a3);
-    let t_bkl0 = perfil_exec::tsc();
+    let t_bkl0 = if vida { perfil_exec::tsc() } else { 0 };
     let _cgn = crate::arch::bkl::Guard::tomar(); // [T-025 E3d]
-    let t_bkl = perfil_exec::tsc().wrapping_sub(t_bkl0);
+    let t_bkl = if vida { perfil_exec::tsc().wrapping_sub(t_bkl0) } else { 0 };
     crate::system::devsuite::note_linux_call();
     // [HITO2-DEFECTO10] Últimos syscalls del proceso (diagnóstico temporal).
     // [2.2.0] Sin el cerrojo de la tabla: son campos del propio proceso.
@@ -1195,7 +1197,7 @@ pub extern "C" fn linux_syscall_dispatch(
     crate::system::devsuite::trace_exit(tsc_start, num, a1, res.0 as i64, false);
     // ABI Linux x86_64: 59 execve, 60 exit, 231 exit_group, 322 execveat
     let no_return = matches!(num, 59 | 60 | 231 | 322);
-    if !no_return {
+    if vida && !no_return {
         perfil_exec::syscall_en_vida(crate::arch::percpu::pid_actual(), num,
                                      perfil_exec::tsc().wrapping_sub(t_vida0), t_bkl);
     }
@@ -3236,6 +3238,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
             | process::ProcFileType::DirtyExpire
             | process::ProcFileType::PipePollUs
             | process::ProcFileType::ConsoleBatchUs
+            | process::ProcFileType::PerfilVida
             | process::ProcFileType::CpuProfiler
             | process::ProcFileType::DebugChannel
     );
@@ -3243,7 +3246,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
         return -30; // -EROFS
     }
     // [2.2.0] process_traces es 0644 como un sysctl de Linux: sólo root lo escribe.
-    if matches!(ft, process::ProcFileType::ProcessTraces | process::ProcFileType::DirtyExpire | process::ProcFileType::PipePollUs | process::ProcFileType::ConsoleBatchUs)
+    if matches!(ft, process::ProcFileType::ProcessTraces | process::ProcFileType::DirtyExpire | process::ProcFileType::PipePollUs | process::ProcFileType::ConsoleBatchUs | process::ProcFileType::PerfilVida)
         && (flags & (0x0001 | 0x0002)) != 0
         && process::current_euid() != 0
     {
@@ -4587,6 +4590,12 @@ pub mod perfil_exec {
     pub static VIDA_BKL_CICLOS: AtomicU64 = AtomicU64::new(0);
     pub static VIDA_SALIDA_N: AtomicU64 = AtomicU64::new(0);
     pub static VIDA_SALIDA_CICLOS: AtomicU64 = AtomicU64::new(0);
+    /// [2.2.0] /proc/sys/portix/perfil_vida. El reparto por syscall cuesta en
+    /// CADA syscall Linux tres `rdtsc` y tres sumas atómicas (con KVM en Intel,
+    /// buena parte de los ~300 ciclos de la envoltura de getppid): sólo lo
+    /// enciende quien lo va a leer (`portix-bench forkexec`).
+    pub static VIDA_ACTIVA: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+    #[inline] pub fn vida_activa() -> bool { VIDA_ACTIVA.load(Ordering::Relaxed) }
     /// Una syscall de `pid` (ya terminada) durante su "vida".
     pub fn syscall_en_vida(pid: u64, num: u64, ciclos: u64, bkl: u64) {
         let r = (pid % 64) as usize;

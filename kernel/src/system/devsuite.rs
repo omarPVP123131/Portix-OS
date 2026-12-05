@@ -834,6 +834,12 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
             }
             _ => -22,
         },
+        // [2.2.0] Reparto por syscall de la "vida" en /proc/perfil_exec (0/1).
+        ("perfil_vida", c @ ("0" | "1")) => {
+            crate::syscall::perfil_exec::VIDA_ACTIVA.store(c == "1", Ordering::Relaxed);
+            data.len() as i64
+        }
+        ("perfil_vida", _) => -22,
         ("syscalls", c) if c.starts_with("pid ") => {
             match c[4..].trim().parse::<u64>() {
                 Ok(pid) => { TRACE_FILTRO_PID.store(pid, Ordering::Relaxed); data.len() as i64 }

@@ -48,17 +48,20 @@ pub fn tomar() {
         return;
     }
     let mut espero = false;
+    let mut if_cerrado = false;
     // Mientras se espera, las interrupciones deben estar ABIERTAS: la CPU
     // dueña puede estar aguardando el acuse de un TLB shootdown (IPI) de ESTA
     // CPU. Un #PF entra por puerta de interrupción (IF=0) y se bloqueaba
     // aquí con la dueña esperándolo: ambas quietas (gcc → as, b198 en pruebas).
-    // Se restaura IF al salir, tal como estaba.
-    let rflags: u64;
-    unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rflags, options(nomem, preserves_flags)); }
-    let if_cerrado = rflags & 0x200 == 0;
+    // Se restaura IF al salir, tal como estaba. [2.2.0] RFLAGS se lee sólo si
+    // hay que esperar: `pushfq` es microcódigo y el cerrojo libre es lo normal
+    // (se toma en cada syscall).
     while DUENO.compare_exchange_weak(LIBRE, y, Ordering::Acquire, Ordering::Relaxed).is_err() {
         if !espero {
             espero = true;
+            let rflags: u64;
+            unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rflags, options(nomem, preserves_flags)); }
+            if_cerrado = rflags & 0x200 == 0;
             if if_cerrado { unsafe { core::arch::asm!("sti", options(nomem, nostack)); } }
         }
         core::hint::spin_loop();

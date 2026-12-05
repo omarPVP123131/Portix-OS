@@ -246,6 +246,15 @@ fn leer_claves<const N: usize>(ruta: &[u8], claves: &[&str; N]) -> [u64; N] {
     v
 }
 
+/// [2.2.0] Enciende o apaga /proc/sys/portix/perfil_vida.
+fn perfil_vida(si: bool) {
+    use portix_rt::syscall::{sys_open, sys_write, sys_close};
+    let fd = sys_open(b"/proc/sys/portix/perfil_vida\0".as_ptr(), 1) as i32; // O_WRONLY
+    if fd < 0 { println!("[FORKEXEC] aviso: sin /proc/sys/portix/perfil_vida ({})", fd); return; }
+    let _ = sys_write(fd, if si { b"1".as_ptr() } else { b"0".as_ptr() }, 1);
+    let _ = sys_close(fd);
+}
+
 /// [2.2.0] `forkexec [N] [ruta [args...]]`: por defecto /bin/true; con ruta se
 /// ejecuta ese binario (p. ej. `/root/px-banco --nada`, lo que mide la línea
 /// base contra Alpine). Al final, el reparto medio de cada fase del núcleo.
@@ -269,6 +278,9 @@ fn estres_forkexec(ciclos: u64, argv_prog: *const *const u8, nargs: usize) -> i3
     let argv = &argv_v[..];
     let nombre = core::str::from_utf8(&ruta[..ruta.len() - 1]).unwrap_or("?");
     println!("[FORKEXEC] {} ciclos fork -> execve({}) -> waitpid desde Ring 3", ciclos, nombre);
+    // [2.2.0] El reparto de la vida por syscall cuesta en cada syscall: el
+    // núcleo sólo lo hace mientras alguien lo lee.
+    perfil_vida(true);
     let p0 = leer_claves(b"/proc/perfil_exec\0", &CLAVES_EXEC);
     let sc0 = vida_sc(&leer_perfil_exec());
     let (mut fallos_fork, mut fallos_wait, mut salidas_raras) = (0u64, 0u64, 0u64);
@@ -300,6 +312,7 @@ fn estres_forkexec(ciclos: u64, argv_prog: *const *const u8, nargs: usize) -> i3
     println!("[FORKEXEC] latencia por ciclo (TSC): min={} media={} max={}", tsc_min, media, tsc_max);
     let p1 = leer_claves(b"/proc/perfil_exec\0", &CLAVES_EXEC);
     let sc1 = vida_sc(&leer_perfil_exec());
+    perfil_vida(false);
     let hz = p1[0].max(1);
     let d = |i: usize| p1[i].wrapping_sub(p0[i]);
     let execs = d(1).max(1);

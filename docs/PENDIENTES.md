@@ -576,8 +576,11 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     entrada y salida, que con KVM anidado sale otra vez. Ahora XCR0 lleva
     todos los componentes de usuario que anuncia la CPU; la sonda 0x5F0F
     (`[SYSCALL] cpuid en el nucleo`) compara en la misma máquina el XCR0
-    nuevo con el antiguo. Si no fuera eso: MSR que KVM conmuta en cada
-    salida, estado del PIT o de las interrupciones.
+    nuevo con el antiguo. En AMD (run 47595577690, EPYC 9V45) baja un 22 %
+    (18 012 → 13 992 ciclos) y fork + execve queda en ×0,89 frente a Alpine;
+    falta una run en un Xeon (8370C u otro) para cerrarlo. Si allí siguiera
+    caro: MSR que KVM conmuta en cada salida, estado del PIT o de las
+    interrupciones.
   - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
     con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
     Lo propio sería guardar el inodo en el descriptor.

@@ -123,12 +123,13 @@ pub const SI_QUEUE: i32 = -1;
 pub const SIGINFO_SIZE: usize = 128;
 
 /// [b191] `ucontext_t` Linux x86-64 entregado en RDX al manejador (antes RDX=0: el JVM de
-/// OpenJDK leía pc=0 y abortaba). Bloque de 1536 bytes en la pila de usuario (2.1.1: el
-/// `fpstate` lleva el área XSAVE completa, hasta 1 KB + `magic2`, como Linux):
+/// OpenJDK leía pc=0 y abortaba). Bloque en la pila de usuario (2.1.1: el `fpstate`
+/// lleva el área XSAVE completa + `magic2`, como Linux; [2.2.0] hasta 3 KiB con
+/// AVX-512, así que el bloque pasa de 1536 a 3520 bytes):
 ///   +0 uc_flags, +8 uc_link, +16 uc_stack{ss_sp,ss_flags,ss_size}, +40 gregs[23],
 ///   +224 fpstate*, +232 reserved[8], +296 uc_sigmask (glibc reserva 128 B → +424),
 ///   +432 bloque FXSAVE de 512 B (XMM0-15 en +160..+416) al que apunta `fpstate`.
-pub const UCONTEXT_SIZE: usize = 1536;
+pub const UCONTEXT_SIZE: usize = (UC_FXSAVE + crate::arch::fpu::TAM_AREA + 4 + 63) & !63;
 pub const UC_GREGS: usize = 40;
 pub const UC_FPSTATE_PTR: usize = 224;
 pub const UC_SIGMASK: usize = 296;
@@ -1215,7 +1216,9 @@ pub fn sigreturn_restore(user_rsp: u64) -> Result<(), i32> {
             // [2.1.1] x87/MXCSR/YMM saneados con XRSTOR; los XMM bajos, al marco.
             let mut n = crate::arch::fpu::tam_senal();
             if !crate::mem::paging::is_user_range_safe(fp as usize, n) { n = 512; }
-            let mut buf = [0u8; crate::arch::fpu::TAM_AREA + 4];
+            // [2.2.0] En el montículo: con AVX-512 el área ocupa 3 KiB y
+            // `restaurar_de_senal` usa otro tanto de la pila del núcleo.
+            let mut buf = alloc::vec![0u8; crate::arch::fpu::TAM_AREA + 4];
             let n = n.min(buf.len());
             unsafe {
                 core::ptr::copy_nonoverlapping(fp as *const u8, buf.as_mut_ptr(), n);

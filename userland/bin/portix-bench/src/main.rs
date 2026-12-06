@@ -769,6 +769,25 @@ fn syscall_breakdown(n: u64) -> i32 {
         mejor
     };
     println!("[SYSCALL] cpuid desde Ring 3: {} ciclos (mejor de 5 x 200)", cpuid);
+    // [2.2.0] El mismo CPUID en el núcleo con el XCR0 actual y con el de antes
+    // (x87|SSE|AVX): con KVM, un XCR0 distinto del del anfitrión obliga a KVM a
+    // ejecutar XSETBV en cada salida (otra salida más con VMX anidado).
+    let osxsave = unsafe { core::arch::x86_64::__cpuid(1) }.ecx & (1 << 27) != 0;
+    let xcr0 = if !osxsave { 0 } else {
+        let (lo, hi): (u32, u32);
+        unsafe { core::arch::asm!("xgetbv", in("ecx") 0u32, out("eax") lo, out("edx") hi, options(nomem, nostack)); }
+        (hi as u64) << 32 | lo as u64
+    };
+    let d = unsafe { core::arch::x86_64::__cpuid_count(0xD, 0) };
+    let soportado = (d.edx as u64) << 32 | d.eax as u64;
+    // Alternadas y el mínimo de tres de cada (la primera llamada calienta).
+    let (mut k_actual, mut k_heredado) = (i64::MAX, i64::MAX);
+    for _ in 0..3 {
+        k_actual = k_actual.min(linux_syscall3(0x5F0F, 0, 0, 0));
+        k_heredado = k_heredado.min(linux_syscall3(0x5F0F, 1, 0, 0));
+    }
+    println!("[SYSCALL] cpuid en el nucleo: {} ciclos con xcr0={:#x} (soportado {:#x}, area {} B); {} con xcr0={:#x} (x87|SSE|AVX)",
+             k_actual, xcr0, soportado, d.ebx, k_heredado, xcr0 & 7);
     println!("[SYSCALL] ciclos/llamada (mejor de 5): marco={} rust={} envoltura={} getppid={} nativa={}",
              marco, rust, envoltura, getppid, nativa);
     println!("[SYSCALL] salida: marco con sysretq={} con iretq={}", marco, marco_iretq);

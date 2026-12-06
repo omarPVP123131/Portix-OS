@@ -536,6 +536,8 @@ fn linux_syscall_dispatch_core(
     }
     // [2.2.0] Sonda de coste 0x5F0D: prólogo y epílogo completos, cuerpo vacío.
     if num == 0x5F0D { return SyscallResult(0, 0); }
+    // [2.2.0] Sonda 0x5F0F: coste de un CPUID en el núcleo (a1 = 1: con el XCR0 de antes).
+    if num == 0x5F0F { return SyscallResult(crate::arch::fpu::sonda_cpuid(a1 == 1), 0); }
     let resultado = linux_syscall_match(num, a1, a2, a3, a4, a5, current_rsp);
     if trazar {
         // [b190] También el valor devuelto (así se ve QUÉ syscall falla, no solo cuál se llamó).

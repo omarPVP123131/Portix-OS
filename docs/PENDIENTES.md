@@ -571,9 +571,13 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     (Xeon 8370C), cada CPUID cuesta 62 884 ciclos, y el arranque de glibc en
     px-banco ejecuta unas 72 por `execve` (`intel_check_word`): fork + execve
     tarda 2,0 ms frente a 535 µs de Alpine, que ejecuta el mismo binario. En el
-    EPYC 9V74 (19 282 ciclos) van a la par. Hay que averiguar qué encarece la
-    salida en Portix (MSR que KVM conmuta en cada salida, estado del PIT o de
-    las interrupciones, XSAVE...).
+    EPYC 9V74 (19 282 ciclos) van a la par. Hipótesis en prueba: el XCR0 del
+    invitado (0x7) no era el del anfitrión y KVM ejecuta XSETBV en cada
+    entrada y salida, que con KVM anidado sale otra vez. Ahora XCR0 lleva
+    todos los componentes de usuario que anuncia la CPU; la sonda 0x5F0F
+    (`[SYSCALL] cpuid en el nucleo`) compara en la misma máquina el XCR0
+    nuevo con el antiguo. Si no fuera eso: MSR que KVM conmuta en cada
+    salida, estado del PIT o de las interrupciones.
   - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
     con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
     Lo propio sería guardar el inodo en el descriptor.

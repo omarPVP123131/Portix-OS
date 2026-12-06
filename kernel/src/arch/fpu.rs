@@ -7,7 +7,13 @@
 //! para x86-64-v3 morían por SIGILL en su primer `vmovd`.
 //!
 //! Esquema (sin pereza ni CR0.TS: el propio núcleo usa SSE):
-//! * `iniciar_cpu` en cada CPU: CR4.OSXSAVE y XCR0 = x87|SSE|AVX (lo que haya).
+//! * `iniciar_cpu` en cada CPU: CR4.OSXSAVE y XCR0 = todos los componentes de
+//!   usuario que anuncia la CPU y caben en el área (x87, SSE, AVX, AVX-512,
+//!   PKRU; no AMX), como Linux. [2.2.0] Antes sólo x87|SSE|AVX: con KVM, si
+//!   el XCR0 del invitado no es el del anfitrión, KVM ejecuta XSETBV en cada
+//!   entrada y salida de la VM, y con VMX anidado cada XSETBV es otra salida
+//!   al hipervisor de fuera (en un Xeon 8370C de la CI, un CPUID costaba
+//!   62 884 ciclos).
 //! * `guardar` cuando un proceso abandona la CPU (`diferir_liberacion`, el
 //!   punto por el que pasan todas las salidas) y `cargar` cuando entra (junto a
 //!   los registros de depuración). XMM bajos siguen viniendo del marco de la
@@ -22,7 +28,9 @@
 
 use core::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 
-pub const TAM_AREA: usize = 1024;
+/// [2.2.0] 3 KiB: x87/SSE + AVX + AVX-512 + PKRU ocupan 2696 bytes (antes
+/// 1024, sólo hasta AVX). AMX (8 KiB más) no se habilita.
+pub const TAM_AREA: usize = 3072;
 
 /// Área XSAVE en formato estándar (o FXSAVE si la CPU no tiene XSAVE).
 #[repr(C, align(64))]
@@ -34,6 +42,11 @@ pub struct AreaFpu {
 const XCR0_X87: u64 = 1 << 0;
 const XCR0_SSE: u64 = 1 << 1;
 const XCR0_AVX: u64 = 1 << 2;
+/// Componentes de usuario que se habilitan si la CPU los anuncia: x87, SSE,
+/// AVX, AVX-512 (opmask, ZMM_Hi256, Hi16_ZMM) y PKRU. Sin MPX (Linux ya no lo
+/// habilita, así que KVM nunca lo anuncia; sólo TCG), sin AMX (17-18: 8 KiB
+/// de estado) ni componentes desconocidos.
+const XCR0_USUARIO: u64 = 0b10_1110_0111;
 
 /// 0 = FXSAVE/FXRSTOR, 1 = XSAVE/XRSTOR.
 static MODO: AtomicU8 = AtomicU8::new(0);
@@ -90,14 +103,24 @@ pub fn iniciar_cpu() {
         cr4 |= 1 << 18; // OSXSAVE
         core::arch::asm!("mov cr4, {}", in(reg) cr4, options(nomem, nostack));
     }
-    let (soportado, _, _, _) = cpuid(0xD, 0);
+    let (sop_lo, _, _, sop_hi) = cpuid(0xD, 0);
+    let soportado = sop_lo as u64 | (sop_hi as u64) << 32;
     let mut mascara = XCR0_X87 | XCR0_SSE;
-    if ecx1 & (1 << 28) != 0 && soportado as u64 & XCR0_AVX != 0 {
+    if ecx1 & (1 << 28) != 0 && soportado & XCR0_AVX != 0 {
         mascara |= XCR0_AVX;
+        // [2.2.0] El resto de componentes de usuario (sólo con AVX: AVX-512
+        // lo exige). Lo que anuncia la CPU de un invitado KVM es lo que el
+        // anfitrión tiene en su XCR0 y KVM admite: así coinciden.
+        mascara |= soportado & XCR0_USUARIO;
     }
     unsafe { xsetbv(mascara); }
     // EBX = tamaño del área para el XCR0 actual.
     let (_, mut tam, _, _) = cpuid(0xD, 0);
+    if tam as usize > TAM_AREA && mascara != mascara & (XCR0_X87 | XCR0_SSE | XCR0_AVX) {
+        mascara &= XCR0_X87 | XCR0_SSE | XCR0_AVX;
+        unsafe { xsetbv(mascara); }
+        tam = cpuid(0xD, 0).1;
+    }
     if tam as usize > TAM_AREA {
         mascara = XCR0_X87 | XCR0_SSE;
         unsafe { xsetbv(mascara); }
@@ -109,7 +132,40 @@ pub fn iniciar_cpu() {
     let s = crate::drivers::serial::write_str;
     s("[FPU] XSAVE xcr0=");
     crate::drivers::serial::write_hex(mascara as usize);
-    s(if mascara & XCR0_AVX != 0 { " AVX activo\n" } else { " sin AVX\n" });
+    s(if mascara & XCR0_AVX != 0 { " AVX activo" } else { " sin AVX" });
+    s(" soportado=");
+    crate::drivers::serial::write_hex(soportado as usize);
+    s(" area=");
+    crate::drivers::serial::write_usize(tam as usize);
+    s("\n");
+}
+
+/// [2.2.0] Sonda 0x5F0F (`portix-bench syscall`): ciclos de un CPUID en el
+/// núcleo, con IF=0. `heredado` = con el XCR0 de antes (x87|SSE|AVX) en vez
+/// del actual, para ver en la misma máquina cuánto cuesta que el XCR0 del
+/// invitado no sea el del anfitrión. El estado del proceso se guarda antes de
+/// bajar el XCR0 (al quitar un componente se pierde) y se restaura después.
+pub fn sonda_cpuid(heredado: bool) -> u64 {
+    let actual = MASCARA.load(Ordering::Relaxed);
+    let prueba = if heredado { actual & (XCR0_X87 | XCR0_SSE | XCR0_AVX) } else { actual };
+    let cambia = MODO.load(Ordering::Relaxed) == 1 && prueba != actual;
+    let flags: u64;
+    unsafe { core::arch::asm!("pushfq; pop {}; cli", out(reg) flags, options(nomem)); }
+    let mut area = INICIAL;
+    unsafe {
+        if cambia { guardar(&mut area); xsetbv(prueba); }
+    }
+    let mut mejor = u64::MAX;
+    for _ in 0..5 {
+        let t0 = unsafe { core::arch::x86_64::_rdtsc() };
+        for _ in 0..50 { core::hint::black_box(cpuid(0, 0)); }
+        mejor = mejor.min(unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0) / 50);
+    }
+    unsafe {
+        if cambia { xsetbv(actual); restaurar(&area); }
+        if flags & 0x200 != 0 { core::arch::asm!("sti", options(nomem, nostack)); }
+    }
+    mejor
 }
 
 /// `true` si AVX está habilitado (para `/proc/cpuinfo` y el diagnóstico).

@@ -85,6 +85,7 @@ inicio32:
     or      eax, 0x80000001         ; PG | PE
     and     eax, ~(1 << 2)          ; EM=0 (FPU presente)
     or      eax, (1 << 1)           ; MP
+    or      eax, (1 << 16)          ; WP: [2.2.0] como el BSP (COW también para el núcleo)
     mov     cr0, eax
 
     jmp     0x18:inicio64

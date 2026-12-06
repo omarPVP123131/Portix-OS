@@ -12545,12 +12545,19 @@ fn sys_madvise(addr: usize, len: usize, advice: i32) -> i64 {
                 if flags & paging::USER != 0 {
                     // [b191 / T-014] Semántica Linux: la página privada vuelve a ser una
                     // reserva perezosa (se libera el marco; el siguiente acceso lee ceros).
-                    // Páginas COW o no dinámicas: se limpian en el sitio como antes.
-                    if paging::is_dynamic_addr(paddr) && flags & paging::COW_FLAG == 0 {
+                    // Páginas no dinámicas: se limpian en el sitio como antes.
+                    // [2.2.0] Las COW también vuelven a ser reserva: soltar el marco
+                    // sólo baja su cuenta (el otro proceso lo conserva). Antes se
+                    // dejaban intactas (no son escribibles) y seguían leyendo los
+                    // datos viejos en vez de ceros; desde que fork comparte con COW
+                    // el montículo y mmap, eso era cualquier página tras un fork.
+                    if paging::is_dynamic_addr(paddr) {
                         // [T-036] Vale tanto para la página escribible (PROT_READ|WRITE) como
                         // para la de sólo lectura: la protección de la reserva resultante se
                         // deduce de la entrada actual, no se fija a lectura+escritura.
-                        let mut prot = if flags & paging::WRITABLE != 0 { 1u32 | 2 } else { 1 };
+                        let escribible = flags & paging::WRITABLE != 0
+                            || (flags & paging::COW_FLAG != 0 && flags & paging::COW_READ_ONLY == 0);
+                        let mut prot = if escribible { 1u32 | 2 } else { 1 };
                         if flags & paging::NO_EXECUTE == 0 { prot |= 4; }
                         // Retirar la PTE y completar el shootdown antes de que
                         // el marco pueda volver al asignador. Si no hay acuse,

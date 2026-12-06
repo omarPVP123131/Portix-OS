@@ -394,6 +394,128 @@ fn munmap_after_fork(n: u64) -> i32 {
     0
 }
 
+/// [2.2.0] fork de un proceso con memoria anónima ya tocada (mmap privado y
+/// brk): fork + _exit + waitpid, lo que cuesta escribir cada página con el
+/// hijo vivo (copia diferida: el padre copia) y tras salir el hijo (el padre
+/// vuelve a ser el único dueño), y si cada uno ve SOLO lo suyo.
+fn fork_cow(n: u64) -> i32 {
+    use portix_rt::syscall::{sys_pipe, sys_read, sys_write, sys_close};
+    let mut fallos = 0u32;
+    for &mib in &[1u64, 16, 64] {
+        let paginas = mib * 256;
+        if paginas * 4096 > n * 4096 * 4 && mib > 1 { continue; }
+        let pm = paginas * 3 / 4; // 3/4 en mmap, 1/4 en brk
+        let pb = paginas - pm;
+        let m = linux_syscall6(9, 0, pm * 4096, 3, 0x22, u64::MAX, 0);
+        if m < 0 { println!("[ESCALA-FALLO] bifurcar mmap {} MiB", mib); return 1; }
+        let b0 = linux_syscall3(12, 0, 0, 0) as u64;
+        let b0 = (b0 + 4095) & !4095;
+        let b1 = linux_syscall3(12, b0 + pb * 4096, 0, 0) as u64;
+        if b1 < b0 + pb * 4096 { println!("[ESCALA-FALLO] bifurcar brk {} MiB", mib); let _ = linux_syscall3(11, m as u64, pm * 4096, 0); return 1; }
+        let pagina = |i: u64| -> *mut u64 {
+            if i < pm { (m as u64 + i * 4096) as *mut u64 } else { (b0 + (i - pm) * 4096) as *mut u64 }
+        };
+        let escribir = |marca: u64| { for i in 0..paginas { unsafe { core::ptr::write_volatile(pagina(i), marca ^ i); } } };
+        let comprobar = |marca: u64| -> u64 {
+            let mut malas = 0;
+            for i in 0..paginas { if unsafe { core::ptr::read_volatile(pagina(i)) } != marca ^ i { malas += 1; } }
+            malas
+        };
+        escribir(0xA000);
+        // fork + _exit + waitpid (mejor de 3).
+        let mut fork_exit = u64::MAX;
+        for _ in 0..3 {
+            let t0 = read_tsc();
+            let hijo = sys_fork();
+            if hijo == 0 { sys_exit(0); }
+            let mut st = 0i32;
+            let _ = sys_waitpid(hijo as i32, &mut st, 0);
+            fork_exit = fork_exit.min(read_tsc().saturating_sub(t0));
+        }
+        // Con el hijo vivo: el padre escribe (copia), el hijo comprueba que ve lo
+        // de antes del fork, escribe lo suyo y sale; el padre no debe verlo.
+        let mut ida = [0i32; 2];
+        let mut vuelta = [0i32; 2];
+        if sys_pipe(ida.as_mut_ptr()) != 0 || sys_pipe(vuelta.as_mut_ptr()) != 0 { println!("[ESCALA-FALLO] pipe"); return 1; }
+        let t0 = read_tsc();
+        let hijo = sys_fork();
+        if hijo == 0 {
+            let mut c = 0u8;
+            let _ = sys_read(ida[0], &mut c, 1);
+            let malas = comprobar(0xA000);
+            escribir(0xC000);
+            let r = if malas == 0 && comprobar(0xC000) == 0 { 1u8 } else { 2u8 };
+            let _ = sys_write(vuelta[1], &r, 1);
+            sys_exit(0);
+        }
+        if hijo < 0 { println!("[ESCALA-FALLO] fork"); return 1; }
+        let t1 = read_tsc();
+        escribir(0xB000);
+        let t2 = read_tsc();
+        let mut c = 0u8;
+        let _ = sys_write(ida[1], &c, 1);
+        let _ = sys_read(vuelta[0], &mut c, 1);
+        let mut st = 0i32;
+        let _ = sys_waitpid(hijo as i32, &mut st, 0);
+        let malas_padre = comprobar(0xB000);
+        for fd in [ida[0], ida[1], vuelta[0], vuelta[1]] { let _ = sys_close(fd); }
+        // Tras salir el hijo: el padre vuelve a ser el único dueño.
+        let hijo = sys_fork();
+        if hijo == 0 { sys_exit(0); }
+        let mut st = 0i32;
+        let _ = sys_waitpid(hijo as i32, &mut st, 0);
+        let t3 = read_tsc();
+        escribir(0xD000);
+        let t4 = read_tsc();
+        let malas_final = comprobar(0xD000);
+        let correcto = c == 1 && malas_padre == 0 && malas_final == 0;
+        if !correcto { fallos += 1; }
+        println!("[ESCALA] bifurcar {} MiB: fork+exit {} ciclos; fork con hijo vivo {} ciclos; escribir con hijo vivo {} ciclos/pagina; escribir tras salir {} ciclos/pagina; {}",
+                 mib, fork_exit, t1 - t0, (t2 - t1) / paginas, (t4 - t3) / paginas,
+                 if correcto { "cada uno ve lo suyo" } else { "MEZCLA DE DATOS" });
+        if mib == 1 {
+            // Semántica de las páginas compartidas con COW, en el hijo: MADV_DONTNEED
+            // lee ceros, mprotect(PROT_READ) y vuelta a escribir copia, y lo que
+            // escribe el núcleo (read de una tubería) también copia. El padre no
+            // debe ver nada de eso.
+            let hijo = sys_fork();
+            if hijo == 0 {
+                let mut ok = 0u8;
+                let _ = linux_syscall3(28, pagina(0) as u64, 4096, 4);
+                if unsafe { core::ptr::read_volatile(pagina(0)) } == 0 { ok |= 1; }
+                let _ = linux_syscall3(10, pagina(1) as u64, 4096, 1);
+                let _ = linux_syscall3(10, pagina(1) as u64, 4096, 3);
+                unsafe { core::ptr::write_volatile(pagina(1), 0x77); }
+                if unsafe { core::ptr::read_volatile(pagina(1)) } == 0x77 { ok |= 2; }
+                let mut t = [0i32; 2];
+                if sys_pipe(t.as_mut_ptr()) == 0 {
+                    let v = 0x5555u64.to_ne_bytes();
+                    let _ = sys_write(t[1], v.as_ptr(), 8);
+                    if sys_read(t[0], pagina(2) as *mut u8, 8) == 8
+                        && unsafe { core::ptr::read_volatile(pagina(2)) } == 0x5555 { ok |= 4; }
+                    let _ = sys_close(t[0]); let _ = sys_close(t[1]);
+                }
+                sys_exit(if ok == 7 { 0 } else { 10 + ok as i32 });
+            }
+            let mut st = 0i32;
+            let _ = sys_waitpid(hijo as i32, &mut st, 0);
+            let padre_ok = (0..3).all(|i| unsafe { core::ptr::read_volatile(pagina(i)) } == 0xD000 ^ i);
+            let hijo_ok = (st >> 8) & 0xff == 0 && st & 0x7f == 0;
+            println!("[ESCALA] bifurcar semantica: madvise, mprotect y escritura del nucleo {}",
+                     if padre_ok && hijo_ok { "correctos" } else { "INCORRECTOS" });
+            if !(padre_ok && hijo_ok) {
+                println!("[ESCALA-FALLO] bifurcar semantica: estado hijo {:#x} padre {}", st, padre_ok);
+                fallos += 1;
+            }
+        }
+        let _ = linux_syscall3(11, m as u64, pm * 4096, 0);
+        let _ = linux_syscall3(12, b0, 0, 0);
+    }
+    if fallos > 0 { println!("[ESCALA-FALLO] bifurcar: {} tamaños con datos mezclados", fallos); }
+    println!("[ESCALA] fin");
+    if fallos > 0 { 1 } else { 0 }
+}
+
 /// [2.2.0] Claves de /proc/perfil_exec, en el orden en que se guardan.
 const CLAVES_EXEC: [&str; 42] = [
     "tsc_hz", "exec_llamadas", "exec_ciclos", "exec_bytes_abiertos",
@@ -1166,6 +1288,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "escala" {
         let n = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(200_000) } else { 200_000 };
         if _argc >= 4 && arg_str(_argv, 3) == "munmap" { return munmap_after_fork(n.clamp(1000, 10_000_000)); }
+        if _argc >= 4 && arg_str(_argv, 3) == "bifurcar" { return fork_cow(n.clamp(1000, 10_000_000)); }
         return scalability(n.clamp(1000, 10_000_000));
     }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "forkexec" {

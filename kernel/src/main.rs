@@ -175,6 +175,11 @@ unsafe fn init_cpu_features() {
     // [2.2.0] Caché activa también en el BSP aunque el firmware la dejara
     // desactivada (CD=bit 30, NW=bit 29), como en los AP.
     cr0 &= !((1 << 30) | (1 << 29));
+    // [2.2.0] WP (bit 16): el núcleo respeta las páginas de sólo lectura de
+    // usuario. Con WP a 0 (lo que deja la BIOS; OVMF lo deja a 1) una escritura
+    // del núcleo en una página COW entraba en el marco compartido con el otro
+    // proceso. El fallo resultante lo resuelve el manejador de #PF (COW).
+    cr0 |= 1 << 16;
     core::arch::asm!("mov cr0, {}", in(reg) cr0, options(nostack, nomem));
     arch::smp::NUCLEOS_CR0[0].store(cr0, core::sync::atomic::Ordering::SeqCst);
 

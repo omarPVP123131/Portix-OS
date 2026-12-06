@@ -123,7 +123,8 @@ impl ContadorCpu {
     #[inline]
     pub fn fetch_add(&self, v: u64, _orden: Ordering) { self.add_n(v); }
     pub fn load(&self, _orden: Ordering) -> u64 {
-        self.0.iter().map(|c| c.0.load(Ordering::Relaxed)).sum()
+        // Suma con desbordamiento: `add_n(u64::MAX)` vale como -1.
+        self.0.iter().fold(0u64, |t, c| t.wrapping_add(c.0.load(Ordering::Relaxed)))
     }
 }
 

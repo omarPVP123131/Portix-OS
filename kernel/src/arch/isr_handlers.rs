@@ -1113,7 +1113,16 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
 
     // Manejo transparente de Memoria Virtual Avanzada (COW, Demand Paging y Swap-In)
     let current_cr3 = crate::mem::paging::read_cr3();
-    if (ec & 2 != 0) && (ec & 4 != 0) { // User write access -> COW
+    // [2.2.0] También la escritura del NÚCLEO sobre una página COW de usuario
+    // (una syscall que escribe en un búfer del programa, el marco de una señal,
+    // `clear_child_tid` al salir…): con CR0.WP a 1 esa escritura falla como la
+    // del propio programa y se rompe la copia igual. Con WP a 0 (como estaba
+    // con BIOS) la escritura entraba en el marco COMPARTIDO y el otro proceso
+    // la veía; desde que fork comparte con COW también brk y mmap, eso era
+    // cualquier búfer del montículo.
+    let escritura_nucleo_en_usuario = ec & 4 == 0 && (cr2 as usize) < 0x0000_8000_0000_0000
+        && crate::process::current_process().is_some();
+    if (ec & 2 != 0) && (ec & 1 != 0) && (ec & 4 != 0 || escritura_nucleo_en_usuario) { // escritura en página presente -> COW
         if crate::mem::paging::handle_cow_fault(current_cr3, cr2 as usize) {
             if pf_traza_permitida(&PF_COW_TRAZAS, "[COW]") {
                 linea_pf("[COW]");

@@ -31,6 +31,13 @@ pub const SWAP_FLAG: u64     = 1 << 11; // Bit 11 disponible para software (Swap
 /// hardware lo ignora en una PTE presente (52-58, sin PKU) y las PTE no
 /// presentes que usan 52-55 (perezosas/protegidas) nunca lo llevan.
 pub const COMPARTIDA_FLAG: u64 = 1 << 56;
+/// [2.2.0] Página COW PRESENTE cuya protección vigente NO permite escribir
+/// (`mprotect(PROT_READ)` después de un fork). El marco sigue compartido, así
+/// que la marca COW no puede quitarse (un `mprotect(PROT_WRITE)` posterior la
+/// haría escribible en el sitio, encima del marco del otro proceso), pero el
+/// fallo de escritura tampoco debe copiar y conceder: acaba en señal, como en
+/// Linux. Bit 57, ignorado por el hardware en una PTE presente (sin PKU).
+pub const COW_READ_ONLY: u64 = 1 << 57;
 
 pub static COW_FAULTS_TOTAL: AtomicU64 = AtomicU64::new(0);
 pub static COW_PAGES_CLONED: AtomicU64 = AtomicU64::new(0);
@@ -818,8 +825,11 @@ pub fn mprotect_page(cr3: u64, vaddr: usize, prot: i32) -> Result<(), &'static s
                     // vuelve escribible aquí: el permiso lo concede el manejador
                     // de COW al copiar el marco.
                     if pte & COW_FLAG == 0 { new_flags |= WRITABLE; }
+                    new_flags &= !COW_READ_ONLY;
                 } else {
                     new_flags &= !WRITABLE;
+                    // [2.2.0] COW sin permiso de escritura: ver `COW_READ_ONLY`.
+                    if pte & COW_FLAG != 0 { new_flags |= COW_READ_ONLY; }
                 }
                 write_entry(pt_p, pte_index, paddr | new_flags);
                 (true, true)
@@ -901,7 +911,7 @@ pub fn handle_cow_fault(cr3: u64, vaddr: usize) -> bool {
         Some(t) => t,
         None => return false,
     };
-    if flags & COW_FLAG == 0 {
+    if flags & COW_FLAG == 0 || flags & COW_READ_ONLY != 0 {
         return false;
     }
     let new_flags = (flags & !COW_FLAG) | WRITABLE;
@@ -994,6 +1004,7 @@ fn flags_desde_prot(prot: u32, cow: bool) -> u64 {
     if prot & 2 != 0 && !cow { f |= WRITABLE; }
     if prot & 4 == 0 { f |= nx_bit(); }
     if cow { f |= COW_FLAG; }
+    if cow && prot & 2 == 0 { f |= COW_READ_ONLY; }
     f
 }
 
@@ -1280,6 +1291,101 @@ pub fn copiar_perezosas(cr3_origen: u64, cr3_destino: u64, lo: usize, hi: usize)
         }
         v += PAGE_SIZE;
     }
+}
+
+/// [2.2.0] `fork`: hereda las páginas PRESENTES de usuario de `[lo, hi)`
+/// (mmap anónimo y brk) compartiendo el marco con copia diferida en vez de
+/// copiarlo. Antes se copiaba cada página entera aunque el hijo hiciera
+/// `execve` enseguida.
+///   * memfd `MAP_SHARED`: el MISMO marco, con su cuenta (como antes).
+///   * `MAP_SHARED` anónimo o de fichero (`COMPARTIDA_FLAG`): el MISMO marco.
+///   * Privada escribible o ya COW: los dos la ven de sólo lectura con la
+///     marca COW y la cuenta del marco sube (`compartir_marco`); el primero
+///     que escriba copia (o, si ya es el único dueño, la recupera sin copiar).
+///     `COW_READ_ONLY` se hereda tal cual.
+///   * Privada de sólo lectura sin COW, o sin sitio en las cuentas: copia,
+///     como antes (compartirla sin COW dejaría que un `mprotect(PROT_WRITE)`
+///     posterior la hiciera escribible encima del marco del otro).
+/// Recorre por tablas (salta lo que no tiene tabla) y escribe la entrada del
+/// hijo en su tabla hoja, que busca una vez por cada 2 MiB. Las entradas del
+/// padre que pierden la escritura se invalidan en lote (un shootdown al final
+/// si otra CPU tiene cargado su espacio, p. ej. un hilo). Devuelve
+/// (compartidas con COW, copiadas).
+pub fn fork_share_range(cr3_origen: u64, cr3_destino: u64, lo: usize, hi: usize) -> (usize, usize) {
+    if hi <= lo { return (0, 0); }
+    let src = cr3_origen as usize;
+    let mut compartidas = 0usize;
+    let mut copiadas = 0usize;
+    let mut vistas = 0usize;
+    let mut v = lo & !(PAGE_SIZE - 1);
+    inicio_lote_tlb();
+    while v < hi {
+        let pml4e = unsafe { read_entry(src, pml4_index(v)) };
+        if pml4e & PRESENT == 0 { v = ((v >> 39) + 1) << 39; continue; }
+        let pdpte = unsafe { read_entry(entry_paddr(pml4e), pdpt_index(v)) };
+        if pdpte & PRESENT == 0 || pdpte & HUGE_PAGE != 0 { v = ((v >> 30) + 1) << 30; continue; }
+        let pde = unsafe { read_entry(entry_paddr(pdpte), pd_index(v)) };
+        if pde & PRESENT == 0 || pde & HUGE_PAGE != 0 { v = ((v >> 21) + 1) << 21; continue; }
+        let pt = entry_paddr(pde);
+        let fin_tabla = ((((v >> 21) + 1) << 21)).min(hi);
+        let mut pt_hijo: Option<usize> = None;
+        while v < fin_tabla {
+            let i = pt_index(v);
+            let pte = unsafe { read_entry(pt, i) };
+            if pte & PRESENT != 0 && pte & USER != 0 {
+                let paddr = (pte & PTE_ADDR_MASK) as usize;
+                let flags = pte & PTE_FLAGS_MASK;
+                // (entrada del hijo, marco del hijo a soltar si no hay tabla)
+                let memfd = crate::mem::shared_pages::contiene(paddr);
+                let (entrada, propio) = if memfd {
+                    let _ = crate::mem::frames::retain(paddr);
+                    (Some(pte), paddr)
+                } else if flags & COMPARTIDA_FLAG != 0 && compartir_marco(paddr) {
+                    (Some(pte), paddr)
+                } else if flags & (WRITABLE | COW_FLAG) != 0 && compartir_marco(paddr) {
+                    let nueva = (pte & !WRITABLE) | COW_FLAG;
+                    if nueva != pte {
+                        unsafe { write_entry(pt, i, nueva); }
+                        flush_tlb_page_en(cr3_origen, v);
+                    }
+                    compartidas += 1;
+                    (Some(nueva), paddr)
+                } else {
+                    match asignar_marco_usuario() {
+                        Some(m) => {
+                            unsafe { core::ptr::copy_nonoverlapping(phys_to_virt(paddr) as *const u8, m as *mut u8, PAGE_SIZE); }
+                            // La copia es sólo del hijo: sin marca COW; escribible
+                            // si la del padre lo era (o lo sería al romper su COW).
+                            let mut f = flags & !(COW_FLAG | COW_READ_ONLY);
+                            if flags & COW_FLAG != 0 && flags & COW_READ_ONLY == 0 { f |= WRITABLE; }
+                            copiadas += 1;
+                            (Some((virt_to_phys(m) as u64 & PTE_ADDR_MASK) | f), m)
+                        }
+                        None => (None, 0),
+                    }
+                };
+                if let Some(e) = entrada {
+                    if pt_hijo.is_none() { pt_hijo = private_leaf_table(cr3_destino, v, true); }
+                    match pt_hijo {
+                        Some(t) => unsafe { write_entry(t, i, e); },
+                        // Sin memoria para la tabla del hijo: se deshace la
+                        // referencia que acababa de tomar (o su copia).
+                        None if memfd => { let _ = crate::mem::frames::release(propio); }
+                        None => liberar_marco_usuario(propio),
+                    }
+                }
+                vistas += 1;
+                if vistas & 0xFF == 0 {
+                    fin_lote_tlb();
+                    respirar();
+                    inicio_lote_tlb();
+                }
+            }
+            v += PAGE_SIZE;
+        }
+    }
+    fin_lote_tlb();
+    (compartidas, copiadas)
 }
 
 /// [T-035] `fork`: copia profunda de las páginas protegidas con marco de

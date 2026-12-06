@@ -224,6 +224,10 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             let (cow_f, cow_c, dem_f, _, _, _) = crate::mem::paging::get_vm_advanced_stats();
             let mut s = crate::mem::frames::informe();
             s.push_str(&format!("[COW] fallos resueltos={} paginas clonadas={} demanda={}\n", cow_f, cow_c, dem_f));
+            // [2.2.0] fork: páginas compartidas con COW frente a copiadas.
+            let (compartidas, _) = crate::process::get_cow_metrics();
+            s.push_str(&format!("[COW] fork compartidas={} fork copiadas={}\n", compartidas,
+                crate::process::FORK_PAGES_COPIED.load(core::sync::atomic::Ordering::Relaxed)));
             s.into_bytes()
         }
         ProcFileType::Meminfo => {

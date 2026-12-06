@@ -179,6 +179,9 @@ pub fn consumir_despertar_pendiente() {
 pub static COW_PAGES_SAVED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 pub static COW_FAULTS_RESOLVED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// [2.2.0] Páginas de brk/mmap que `fork` tuvo que COPIAR (sólo lectura sin
+/// COW, o sin memoria para compartir); las demás se comparten con COW.
+pub static FORK_PAGES_COPIED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 pub fn get_cow_metrics() -> (u64, u64) {
     (
@@ -4082,62 +4085,24 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
         }
     }
 
-    // Map heap (program break) pages - duplicate heap memory so parent and child don't corrupt each other
+    // [2.2.0] brk y mmap anónimo: copia diferida (`paging::fork_share_range`).
+    // Antes se copiaba cada página presente (fork de un proceso con 64 MiB
+    // tocados: 16 384 copias de 4 KiB aunque el hijo hiciera `execve` al
+    // momento). Las reservas perezosas y los tramos de fichero se heredan como
+    // antes; las memfd y `MAP_SHARED` siguen compartiendo el MISMO marco.
     let end_break = mem.program_break_end.max(mem.program_break);
     if end_break > PROGRAM_BREAK_BASE {
-        let mut v = PROGRAM_BREAK_BASE;
-        while v < end_break {
-            if let Some((paddr, flags)) = paging::translate(parent.cr3, v) {
-                if flags & paging::USER != 0 {
-                    if let Ok(_child_page_layout) = Layout::from_size_align(PAGE_SIZE, PAGE_SIZE) {
-                        let child_p = paging::asignar_marco_usuario().unwrap_or(0) as *mut u8; // [Fase B.4]
-                        if !child_p.is_null() {
-                            unsafe {
-                                core::ptr::copy_nonoverlapping(paging::phys_to_virt(paddr) as *const u8, child_p, PAGE_SIZE);
-                            }
-                            let _ = paging::map_page(child_cr3, v, child_p as usize, flags);
-                        }
-                    }
-                }
-            }
-            v += PAGE_SIZE;
-        }
+        let (c, k) = paging::fork_share_range(parent.cr3, child_cr3, PROGRAM_BREAK_BASE, end_break);
+        COW_PAGES_SAVED.fetch_add(c as u64, core::sync::atomic::Ordering::Relaxed);
+        FORK_PAGES_COPIED.fetch_add(k as u64, core::sync::atomic::Ordering::Relaxed);
     }
-
-    // Map mmap pages - duplicate anonymous mmap memory
     if mem.mmap_base > MMAP_BASE {
         // [b191 / T-014] Las reservas perezosas (sin marco) se heredan como reservas.
         paging::copiar_perezosas(parent.cr3, child_cr3, MMAP_BASE, mem.mmap_base);
         crate::mem::vmas::duplicar(parent.cr3, child_cr3); // [T-014b] tramos de fichero perezosos
-        let mut v = paging::siguiente_con_tabla(parent.cr3, MMAP_BASE, mem.mmap_base);
-        while v < mem.mmap_base {
-            if let Some((paddr, flags)) = paging::translate(parent.cr3, v) {
-                if flags & paging::USER != 0 {
-                    if crate::mem::shared_pages::contiene(paddr) {
-                        // [T-006] memfd MAP_SHARED se hereda como el MISMO marco,
-                        // no como una copia anónima ni como COW.
-                        let _ = crate::mem::frames::retain(paddr);
-                        let _ = paging::map_page(child_cr3, v, paddr, flags & paging::PTE_FLAGS_MASK);
-                    } else if flags & paging::COMPARTIDA_FLAG != 0 && paging::compartir_marco(paddr) {
-                        // [2.2.0] MAP_SHARED (anónimo o de fichero): el MISMO marco, como Linux.
-                        let _ = paging::map_page(child_cr3, v, paddr, flags & paging::PTE_FLAGS_MASK);
-                    } else if let Ok(_child_page_layout) = Layout::from_size_align(PAGE_SIZE, PAGE_SIZE) {
-                        let child_p = paging::asignar_marco_usuario().unwrap_or(0) as *mut u8; // [Fase B.4]
-                        if !child_p.is_null() {
-                            unsafe {
-                                core::ptr::copy_nonoverlapping(paging::phys_to_virt(paddr) as *const u8, child_p, PAGE_SIZE);
-                            }
-                            // [T1b.2] PTE_FLAGS_MASK conserva el bit 63 (NX); `& 0xFFF` lo perdia y el hijo
-                            // heredaba paginas mmap ejecutables.
-                            let _ = paging::map_page(child_cr3, v, child_p as usize, flags & paging::PTE_FLAGS_MASK);
-                        }
-                    }
-                }
-            }
-            // [2.2.0] Salta los huecos sin tabla: `mmap_base` sólo crece y
-            // antes se probaba página a página todo lo usado alguna vez.
-            v = paging::siguiente_con_tabla(parent.cr3, v + PAGE_SIZE, mem.mmap_base);
-        }
+        let (c, k) = paging::fork_share_range(parent.cr3, child_cr3, MMAP_BASE, mem.mmap_base);
+        COW_PAGES_SAVED.fetch_add(c as u64, core::sync::atomic::Ordering::Relaxed);
+        FORK_PAGES_COPIED.fetch_add(k as u64, core::sync::atomic::Ordering::Relaxed);
     }
 
     // [T-035] Páginas PROTEGIDAS con marco (p. ej. `mprotect(PROT_NONE)` sobre

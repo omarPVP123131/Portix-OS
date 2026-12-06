@@ -591,8 +591,12 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     grande recorría todas las usadas alguna vez para contar el RSS (munmap
     de ~5 000 a ~32 000 ciclos por página en segundos; fork + exit ×9 tras
     130 000 páginas). Arreglado; TCG: fallos ×1,43 = techo del cómputo.
-    Queda por medir con KVM si el `CERROJO_PTE` global o el reparto de
-    marcos (`ESTADO`, sin caché por CPU) frenan con dos CPU. **Siguiente:** procesos con hilos (hace falta un
+    KVM (run 47618253647, EPYC 9V74): munmap y fork + exit planos; fallos
+    ×1,27 (×1,05 con cerrojo), pero tocar la página sube de 1275 a 2026
+    ciclos con dos procesos: queda en serie el propio fallo (reparto de
+    marcos `ESTADO` sin caché por CPU y con `rdtsc` de perfil, `CERROJO_PTE`
+    global, contadores atómicos compartidos). Además, fork COPIA cada página
+    anónima de mmap (sin COW). **Siguiente:** procesos con hilos (hace falta un
     cerrojo por espacio de direcciones que también tomen mmap/munmap/
     mprotect), COW, y después `stat`/`open`/`read` (el VFS ya tiene cerrojo
     propio; faltan revisar ramfs, procfs y devfs).

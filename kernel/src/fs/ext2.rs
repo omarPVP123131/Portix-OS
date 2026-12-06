@@ -253,6 +253,15 @@ impl PathCache {
         if matches!(&self.slots[i], Some((hh, r, _)) if *hh == h && r == ruta) { self.slots[i] = None; }
     }
     fn clear(&mut self) { for s in self.slots.iter_mut() { *s = None; } }
+    /// [2.2.0] Quita toda ruta que lleve al inodo `num` (con cualquier
+    /// grafía, por un enlace simbólico o por otro enlace duro). Al borrar un
+    /// fichero que no es directorio basta con esto: nada se resuelve A TRAVÉS
+    /// de él, y el número puede reutilizarse enseguida para otro fichero.
+    fn forget_inode(&mut self, num: u32) {
+        for s in self.slots.iter_mut() {
+            if matches!(s, Some((_, _, n)) if *n == num) { *s = None; }
+        }
+    }
 }
 
 /// [2.1.1] Tamaño máximo de un tramo leído de una vez (= el búfer DMA del IDE):
@@ -1431,26 +1440,38 @@ impl Ext2 {
     // ─── Directorios ───────────────────────────────────────────────────────
 
     /// Recorre las entradas válidas de un directorio: f(ino, tipo, nombre).
+    /// [2.2.0] Cada bloque en su sitio (`with_block_ro`), sin reservar ni
+    /// copiar 4 KiB por bloque: `f` corre con el cerrojo del lote o de la
+    /// caché tomado, así que no debe volver al ext2 (los llamadores sólo
+    /// apuntan en vectores propios).
     fn recorrer_dir(&self, dir: &Inodo, f: &mut dyn FnMut(u32, u8, &[u8]) -> bool) -> Resultado<()> {
-        let nb = (dir.tam as u64 + self.bs as u64 - 1) / self.bs as u64;
-        let mut buf = alloc::vec![0u8; self.bs as usize];
+        let bs = self.bs as usize;
+        let nb = (dir.tam as u64 + bs as u64 - 1) / bs as u64;
         for lb in 0..nb as u32 {
             let b = self.mapear(dir, lb)?;
             if b == 0 { continue; }
-            self.leer_bloque(b, &mut buf)?;
-            let mut o = 0usize;
-            while o + 8 <= self.bs as usize {
-                let ino = rd32(&buf, o);
-                let rec = rd16(&buf, o + 4) as usize;
-                let nl = buf[o + 6] as usize;
-                if rec < 8 || o + rec > self.bs as usize {
+            // Some(true) = seguir, Some(false) = parar, None = entrada inválida.
+            let seguir = self.with_block_ro(b, |buf| {
+                let mut o = 0usize;
+                while o + 8 <= bs {
+                    let ino = rd32(buf, o);
+                    let rec = rd16(buf, o + 4) as usize;
+                    let nl = buf[o + 6] as usize;
+                    if rec < 8 || o + rec > bs { return None; }
+                    if ino != 0 && nl > 0 && o + 8 + nl <= bs {
+                        if !f(ino, buf[o + 7], &buf[o + 8..o + 8 + nl]) { return Some(false); }
+                    }
+                    o += rec;
+                }
+                Some(true)
+            })?;
+            match seguir {
+                Some(true) => {}
+                Some(false) => return Ok(()),
+                None => {
                     crate::drivers::serial::log("EXT2", "entrada de directorio con rec_len invalido");
                     return Err(errno::EIO);
                 }
-                if ino != 0 && nl > 0 && o + 8 + nl <= self.bs as usize {
-                    if !f(ino, buf[o + 7], &buf[o + 8..o + 8 + nl]) { return Ok(()); }
-                }
-                o += rec;
             }
         }
         Ok(())
@@ -1578,12 +1599,14 @@ impl Ext2 {
     fn fijar_padre(&mut self, dir: &Inodo, nuevo_padre: u32) -> Resultado<()> {
         let b = self.mapear(dir, 0)?;
         if b == 0 { return Err(errno::EIO); }
-        let mut buf = alloc::vec![0u8; self.bs as usize];
-        self.leer_bloque(b, &mut buf)?;
-        let rec0 = rd16(&buf, 4) as usize;
-        if rec0 < 12 || rec0 + 8 > self.bs as usize || &buf[rec0 + 8..rec0 + 10] != b".." { return Err(errno::EIO); }
-        wr32(&mut buf, rec0, nuevo_padre);
-        self.escribir_bloque(b, &buf)
+        // [2.2.0] En sitio, en el lote (antes: reservar, leer y copiar 4 KiB).
+        let bs = self.bs as usize;
+        self.modificar_bloque(b, |buf| {
+            let rec0 = rd16(buf, 4) as usize;
+            if rec0 < 12 || rec0 + 10 > bs || &buf[rec0 + 8..rec0 + 10] != b".." { return Err(errno::EIO); }
+            wr32(buf, rec0, nuevo_padre);
+            Ok(())
+        })?
     }
 
     // ─── Rutas ─────────────────────────────────────────────────────────────
@@ -1861,11 +1884,13 @@ impl Ext2 {
         self.confirmar()
     }
     fn eliminar_lote(&mut self, ruta: &str) -> Resultado<()> {
-        self.olvidar_rutas();
         let (pnum, mut padre, nombre) = self.resolver_padre(ruta)?;
         let num = self.buscar(&padre, nombre)?.ok_or(errno::ENOENT)?;
         let mut ino = self.leer_inodo(num)?;
         if ino.es_dir() { return Err(errno::EISDIR); }
+        // [2.2.0] Sólo las rutas que llevan a este inodo, no la caché entera:
+        // un fichero que no es directorio no está en medio de ninguna otra.
+        self.rutas.lock().forget_inode(num);
         self.quitar_entrada(pnum, &mut padre, nombre)?;
         ino.enlaces = ino.enlaces.saturating_sub(1);
         if ino.enlaces == 0 { self.destruir_inodo(num, &mut ino)?; } else { ino.ctime = ahora(); self.escribir_inodo(num, &ino)?; }

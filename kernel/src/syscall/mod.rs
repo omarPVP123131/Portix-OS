@@ -2884,8 +2884,12 @@ pub(crate) fn sin_raiz(path: &str) {
 }
 
 pub(crate) fn do_open_path(path: &str, flags: u32) -> i64 {
-    let norm_path_str = crate::drivers::storage::vfs::normalize_path(path);
-    let path = norm_path_str.as_str();
+    // [2.2.0] Sin copia si ya viene normalizada (lo normal desde sys_open).
+    let norm_path_str;
+    let path = if crate::drivers::storage::vfs::is_normalized(path) { path } else {
+        norm_path_str = crate::drivers::storage::vfs::normalize_path(path);
+        norm_path_str.as_str()
+    };
     let mut path_buf = [0u8; 256];
     let actual_len = path.len().min(255);
     path_buf[..actual_len].copy_from_slice(&path.as_bytes()[..actual_len]);
@@ -2923,6 +2927,11 @@ fn sys_open(path_ptr: usize, flags: u32) -> i64 {
         Err(()) => return -14,
     };
     let actual_len = path_buf.iter().position(|&b| b == 0).unwrap_or(path_len);
+    // [2.2.0] Ruta ya resuelta: sin las reservas de componerla con el cwd.
+    if path_is_final(&path_buf, actual_len) {
+        let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
+        return do_open_path(path, flags);
+    }
     let raw = alloc::string::String::from(core::str::from_utf8(&path_buf[..actual_len]).unwrap_or(""));
     if raw.is_empty() { return -2; }
     let n = resolver_con_cwd(&raw, &mut path_buf);
@@ -3000,7 +3009,13 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
     } else if (flags & 0x0200) != 0 && (flags & 0x0003) != 0 {
         if let Some(Err(e)) = vfs::con_fs(path, |fs| fs.truncar(path, 0)) { return -(e as i64); }
     }
-    let size = vfs::con_fs(path, |fs| fs.metadatos(path).map(|m| m.tam).unwrap_or(0)).unwrap_or(0);
+    // [2.2.0] El tamaño de los metadatos de arriba si nada lo cambió (antes,
+    // otra resolución de la ruta en cada `open`). Creado: 0; truncado: 0.
+    let size = match &meta {
+        Ok(m) if (flags & 0x0200) == 0 || (flags & 0x0003) == 0 => m.tam,
+        Ok(_) => 0,
+        Err(_) => vfs::con_fs(path, |fs| fs.metadatos(path).map(|m| m.tam).unwrap_or(0)).unwrap_or(0),
+    };
     let pos = if (flags & 0x0400) != 0 { size } else { 0 };
     let mut rpath = [0u8; 256];
     rpath[..actual_len].copy_from_slice(&path_buf[..actual_len]);
@@ -5645,6 +5660,15 @@ fn con_dirfd<R>(dirfd: i32, f: impl FnOnce() -> R) -> Result<R, i32> {
     Ok(r)
 }
 
+/// [2.2.0] ¿Es `buf[..len]` ya la ruta resuelta? Absoluta, normalizada y sin
+/// chroot: `resolver_con_cwd` devolvería lo mismo (un dirfd o el cwd no
+/// cuentan con una ruta absoluta), así que se usa tal cual, sin reservar.
+fn path_is_final(buf: &[u8; 256], len: usize) -> bool {
+    len > 0 && len < buf.len() && buf[0] == b'/'
+        && core::str::from_utf8(&buf[..len]).map(crate::drivers::storage::vfs::is_normalized).unwrap_or(false)
+        && !raiz::has_own_root()
+}
+
 fn resolver_con_cwd(raw: &str, buf: &mut [u8; 256]) -> usize {
     // [2.2.0] Con raíz propia (chroot) la ruta se compone en la vista del
     // proceso y se cuelga de su raíz; ver `raiz.rs`.
@@ -5751,11 +5775,8 @@ fn read_user_path<'a>(path_ptr: usize, buf: &'a mut [u8; 256]) -> Option<&'a str
     }
     // [2.2.0] Ruta absoluta ya normalizada y sin chroot (lo habitual): tal
     // cual, sin las tres o cuatro reservas de componerla con el cwd.
-    if actual_len < buf.len() && buf[0] == b'/' {
-        let normal = core::str::from_utf8(&buf[..actual_len]).map(crate::drivers::storage::vfs::is_normalized).unwrap_or(false);
-        if normal && !raiz::has_own_root() {
-            return core::str::from_utf8(&buf[..actual_len]).ok();
-        }
+    if path_is_final(buf, actual_len) {
+        return core::str::from_utf8(&buf[..actual_len]).ok();
     }
     let raw = alloc::string::String::from(core::str::from_utf8(&buf[..actual_len]).ok()?);
     let nlen = resolver_con_cwd(&raw, buf);

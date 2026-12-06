@@ -558,9 +558,14 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     `buscar` en sitio sobre la caché, `current_process` sin cerrojo. Reservas
     por operación (`portix-bench meta`): de 7, 8 y 63 a 0, 4 y 33; ciclos con TCG de
     15 279, 32 391 y 600 974 a 6721, 22 567 y 381 529. KVM en AMD
-    (run 47581580012, EPYC 9V74): 767, 1993 y 12 830 ciclos; falta Intel. Quedan las 4 reservas de `open` (descriptor y cerrojos
-    `cerrojos::al_cerrar`/`soltar_ofd`) y las de crear (copias de 4 KiB del
-    ext2 en `recorrer_dir` y `escribir_inodo`).
+    (run 47581580012, EPYC 9V74): 767, 1993 y 12 830 ciclos; falta Intel. **Hecho después:** `open` sin
+    reservas (ruta tal cual, un solo `metadatos`), `close` sin recorrer la
+    tabla de cerrojos (`ANY_LOCKS`), ext2 en sitio (inodos, mapas de inodos,
+    entradas de directorio, `leer_inodo`), `resolver_con` sin reservar y crear
+    sin vaciar la caché de rutas: reservas 0, 0 y 3; crear y borrar con TCG
+    de 381 529 a ~100 000 ciclos. Falta la cifra con KVM en Intel. Queda
+    `recorrer_dir` (listar, `dir_vacio`) con su copia de 4 KiB por bloque y
+    borrar, que vacía la caché de rutas entera.
   - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
     con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
     Lo propio sería guardar el inodo en el descriptor.

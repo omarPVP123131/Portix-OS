@@ -85,6 +85,41 @@ struct Inodo {
     fresh: bool,
 }
 
+/// [2.2.0] Desplazamiento de la entrada de un bloque de directorio con hueco
+/// para una nueva de `necesario` bytes. Err(EIO) si un `rec_len` no es válido
+/// (las mismas comprobaciones que tenía `anadir_entrada`).
+fn dir_room(d: &[u8], necesario: usize) -> Result<Option<usize>, i32> {
+    let bs = d.len();
+    let mut o = 0usize;
+    while o + 8 <= bs {
+        let e_ino = rd32(d, o);
+        let rec = rd16(d, o + 4) as usize;
+        if rec < 8 || o + rec > bs { return Err(errno::EIO); }
+        let usado = if e_ino == 0 { 0 } else { (8 + d[o + 6] as usize + 3) & !3 };
+        if rec >= usado && rec - usado >= necesario { return Ok(Some(o)); }
+        o += rec;
+    }
+    Ok(None)
+}
+
+/// [2.2.0] (desplazamiento, anterior) de la entrada `nombre` en un bloque de
+/// directorio (las mismas comprobaciones que tenía `quitar_entrada`).
+fn dir_entry_pos(d: &[u8], nombre: &[u8]) -> Result<Option<(usize, Option<usize>)>, i32> {
+    let bs = d.len();
+    let mut o = 0usize;
+    let mut prev: Option<usize> = None;
+    while o + 8 <= bs {
+        let e_ino = rd32(d, o);
+        let rec = rd16(d, o + 4) as usize;
+        let nl = d[o + 6] as usize;
+        if rec < 8 || o + rec > bs { return Err(errno::EIO); }
+        if e_ino != 0 && o + 8 + nl <= bs && &d[o + 8..o + 8 + nl] == nombre { return Ok(Some((o, prev))); }
+        prev = Some(o);
+        o += rec;
+    }
+    Ok(None)
+}
+
 /// [2.2.0] Inodo de la entrada `nombre` en un bloque de directorio (las mismas
 /// comprobaciones que `recorrer_dir`). Err(EIO) si un `rec_len` no es válido.
 fn scan_dir_block(d: &[u8], nombre: &[u8]) -> Result<Option<u32>, i32> {
@@ -609,6 +644,28 @@ impl Ext2 {
         Ok(rd32(&buf, off))
     }
 
+    /// [2.2.0] `f` sobre el bloque `b` sin copiarlo si está en memoria (en el
+    /// lote o en la caché); si no, se lee del disco a un búfer. `f` puede
+    /// correr con el cerrojo del lote o de la caché tomado: no debe volver al
+    /// ext2.
+    fn with_block_ro<R>(&self, b: u32, f: impl FnOnce(&[u8]) -> R) -> Resultado<R> {
+        if b >= self.bloques_total { return Err(errno::EIO); }
+        let bs = self.bs as usize;
+        let mut f = Some(f);
+        // Cada cerrojo en su propia sentencia (el temporal de un `match` vive
+        // hasta su final y `leer_bloque` vuelve a tomarlos).
+        let in_batch = match self.lote.lock().as_ref() {
+            Some(m) => m.get(&b).map(|d| (f.take().unwrap())(&d[..bs])),
+            None => None,
+        };
+        if let Some(r) = in_batch { return Ok(r); }
+        let cached = self.cache.lock().with_block(b, bs, |d| (f.take().unwrap())(d));
+        if let Some(r) = cached { return Ok(r); }
+        let mut buf = alloc::vec![0u8; bs];
+        self.leer_bloque(b, &mut buf)?;
+        Ok((f.take().unwrap())(&buf))
+    }
+
     /// [2.2.0] Modifica el bloque `b` en sitio. Si ya está sucio en el lote se
     /// cambia allí mismo; si no, se lee una vez y entra en el lote. Antes, cada
     /// bit de un mapa o puntero de un indirecto costaba leer el bloque entero a
@@ -1069,33 +1126,24 @@ impl Ext2 {
 
     fn leer_inodo(&self, num: u32) -> Resultado<Inodo> {
         let (b, o) = self.pos_inodo(num)?;
-        // [2.2.0] Sólo los bytes del inodo si el bloque está en memoria (en el
-        // lote o en la caché): antes se reservaba, ponía a cero y copiaba el
-        // bloque entero (4 KiB) para sacar 128-256 bytes, tres veces por `stat`.
-        const MAX_INODO: usize = 1024;
-        if self.tam_inodo <= MAX_INODO && b < self.bloques_total {
-            let mut ino = [0u8; MAX_INODO];
-            let n = self.tam_inodo;
-            if let Some(m) = self.lote.lock().as_ref() {
-                if let Some(d) = m.get(&b) { return Ok(Inodo::de_bytes(&d[o..o + n])); }
-            }
-            if self.cache.lock().buscar_trozo(b, self.bs as usize, o, &mut ino[..n]) {
-                return Ok(Inodo::de_bytes(&ino[..n]));
-            }
-        }
-        let mut buf = alloc::vec![0u8; self.bs as usize];
-        self.leer_bloque(b, &mut buf)?;
-        Ok(Inodo::de_bytes(&buf[o..o + self.tam_inodo]))
+        // [2.2.0] Los campos se leen en su sitio si el bloque está en memoria
+        // (en el lote o en la caché): antes se reservaba, ponía a cero y copiaba
+        // el bloque entero (4 KiB) para sacar 128-256 bytes, tres veces por
+        // `stat`, y después, un búfer de 1 KiB puesto a cero en cada lectura.
+        let n = self.tam_inodo;
+        self.with_block_ro(b, |d| Inodo::de_bytes(&d[o..o + n]))
     }
 
     fn escribir_inodo(&self, num: u32, ino: &Inodo) -> Resultado<()> {
         let (b, o) = self.pos_inodo(num)?;
-        let mut buf = alloc::vec![0u8; self.bs as usize];
-        self.leer_bloque(b, &mut buf)?;
-        let n = self.tam_inodo.max(128).min(buf.len() - o);
-        if ino.fresh { buf[o..o + n].fill(0); }
-        ino.write_fields(&mut buf[o..o + 128]);
-        self.escribir_bloque(b, &buf)
+        // [2.2.0] En sitio (ver `modificar_bloque`): antes, reservar, leer y
+        // volver a copiar al lote el bloque entero de la tabla de inodos.
+        let tam = self.tam_inodo.max(128);
+        self.modificar_bloque(b, |buf| {
+            let n = tam.min(buf.len() - o);
+            if ino.fresh { buf[o..o + n].fill(0); }
+            ino.write_fields(&mut buf[o..o + 128]);
+        })
     }
 
     fn asignar_inodo(&mut self, g_pref: u32, es_dir: bool) -> Resultado<u32> {
@@ -1103,15 +1151,23 @@ impl Ext2 {
             let g = (g_pref + k) % self.grupos;
             if self.gd(g, 14) == 0 { continue; }
             let mapa_b = self.gd(g, 4);
-            let mut mapa = alloc::vec![0u8; self.bs as usize];
-            self.leer_bloque(mapa_b, &mut mapa)?;
             let n = self.ipg as usize;
-            for i in 0..n {
-                if mapa[i / 8] & (1 << (i % 8)) == 0 {
+            let (ipg, primer) = (self.ipg, self.primer_inodo);
+            // [2.2.0] Búsqueda en sitio (se saltan los bytes llenos) y marca
+            // sobre el mapa del lote (ver `modificar_bloque`).
+            let hallado = self.with_block_ro(mapa_b, |mapa| {
+                let mut i = 0usize;
+                while i < n {
+                    if i % 8 == 0 && i + 8 <= n && mapa[i / 8] == 0xFF { i += 8; continue; }
+                    if mapa[i / 8] & (1 << (i % 8)) == 0 && g * ipg + i as u32 + 1 >= primer { return Some(i); }
+                    i += 1;
+                }
+                None
+            })?;
+            if let Some(i) = hallado {
+                {
                     let num = g * self.ipg + i as u32 + 1;
-                    if num < self.primer_inodo { continue; }
-                    mapa[i / 8] |= 1 << (i % 8);
-                    self.escribir_bloque(mapa_b, &mapa)?;
+                    self.modificar_bloque(mapa_b, |mapa| mapa[i / 8] |= 1 << (i % 8))?;
                     let li = self.gd(g, 14) as u16 - 1;
                     self.gd_set16(g, 14, li);
                     if es_dir { let d = self.gd(g, 16) as u16 + 1; self.gd_set16(g, 16, d); }
@@ -1130,11 +1186,10 @@ impl Ext2 {
         let g = (num - 1) / self.ipg;
         let i = ((num - 1) % self.ipg) as usize;
         let mapa_b = self.gd(g, 4);
-        let mut mapa = alloc::vec![0u8; self.bs as usize];
-        self.leer_bloque(mapa_b, &mut mapa)?;
-        if mapa[i / 8] & (1 << (i % 8)) == 0 { return Err(errno::EIO); } // doble liberación: incoherencia real
-        mapa[i / 8] &= !(1 << (i % 8));
-        self.escribir_bloque(mapa_b, &mapa)?;
+        // [2.2.0] En sitio. Doble liberación: incoherencia real (EIO, sin tocar el mapa).
+        let estaba = self.with_block_ro(mapa_b, |mapa| mapa[i / 8] & (1 << (i % 8)) != 0)?;
+        if !estaba { return Err(errno::EIO); }
+        self.modificar_bloque(mapa_b, |mapa| mapa[i / 8] &= !(1 << (i % 8)))?;
         let li = self.gd(g, 14) as u16 + 1;
         self.gd_set16(g, 14, li);
         if es_dir { let d = (self.gd(g, 16) as u16).saturating_sub(1); self.gd_set16(g, 16, d); }
@@ -1409,31 +1464,10 @@ impl Ext2 {
         let bs = self.bs as usize;
         let nb = (dir.tam as u64 + bs as u64 - 1) / bs as u64;
         let nombre = nombre.as_bytes();
-        let mut buf: Vec<u8> = Vec::new();
         for lb in 0..nb as u32 {
             let b = self.mapear(dir, lb)?;
             if b == 0 { continue; }
-            if b >= self.bloques_total { return Err(errno::EIO); }
-            let in_batch = match self.lote.lock().as_ref() {
-                Some(m) => m.get(&b).map(|d| scan_dir_block(&d[..bs], nombre)),
-                None => None,
-            };
-            // Cada cerrojo en su propia sentencia: el temporal de un `match`
-            // vive hasta el final del `match`, y `leer_bloque` vuelve a tomar
-            // la caché (con todo en un `match`, el arranque se quedaba aquí).
-            let cached_scan = match in_batch {
-                Some(r) => Some(r),
-                None => self.cache.lock().with_block(b, bs, |d| scan_dir_block(d, nombre)),
-            };
-            let r = match cached_scan {
-                Some(r) => r,
-                None => {
-                    if buf.is_empty() { buf = alloc::vec![0u8; bs]; }
-                    self.leer_bloque(b, &mut buf)?;
-                    scan_dir_block(&buf, nombre)
-                }
-            };
-            match r {
+            match self.with_block_ro(b, |d| scan_dir_block(d, nombre))? {
                 Ok(Some(ino)) => return Ok(Some(ino)),
                 Ok(None) => {}
                 Err(e) => {
@@ -1463,36 +1497,42 @@ impl Ext2 {
         if nl == 0 || nl > NOMBRE_MAX { return Err(errno::ENAMETOOLONG); }
         let necesario = (8 + nl + 3) & !3;
         let nb = (dir.tam as u64 + self.bs as u64 - 1) / self.bs as u64;
-        let mut buf = alloc::vec![0u8; self.bs as usize];
+        // [2.2.0] Cada bloque se examina en sitio y sólo el que tiene hueco
+        // se modifica (en el lote, ver `modificar_bloque`): antes, reservar,
+        // poner a cero, leer y copiar 4 KiB por bloque y otra copia al escribir.
         for lb in 0..nb as u32 {
             let b = self.mapear(dir, lb)?;
             if b == 0 { continue; }
-            self.leer_bloque(b, &mut buf)?;
-            let mut o = 0usize;
-            while o + 8 <= self.bs as usize {
-                let e_ino = rd32(&buf, o);
-                let rec = rd16(&buf, o + 4) as usize;
-                if rec < 8 || o + rec > self.bs as usize { return Err(errno::EIO); }
-                let usado = if e_ino == 0 { 0 } else { (8 + buf[o + 6] as usize + 3) & !3 };
-                if rec - usado >= necesario {
-                    let pos = if e_ino == 0 { o } else { wr16(&mut buf, o + 4, usado as u16); o + usado };
+            match self.with_block_ro(b, |d| dir_room(d, necesario))? {
+                Err(e) => return Err(e),
+                Ok(None) => continue,
+                Ok(Some(_)) => {}
+            }
+            let puesto = self.modificar_bloque(b, |buf| match dir_room(buf, necesario) {
+                Ok(Some(o)) => {
+                    let e_ino = rd32(buf, o);
+                    let rec = rd16(buf, o + 4) as usize;
+                    let usado = if e_ino == 0 { 0 } else { (8 + buf[o + 6] as usize + 3) & !3 };
+                    let pos = if e_ino == 0 { o } else { wr16(buf, o + 4, usado as u16); o + usado };
                     let rec_nuevo = if e_ino == 0 { rec } else { rec - usado };
-                    wr32(&mut buf, pos, ino);
-                    wr16(&mut buf, pos + 4, rec_nuevo as u16);
+                    wr32(buf, pos, ino);
+                    wr16(buf, pos + 4, rec_nuevo as u16);
                     buf[pos + 6] = nl as u8;
                     buf[pos + 7] = tipo;
                     buf[pos + 8..pos + 8 + nl].copy_from_slice(nombre.as_bytes());
-                    self.escribir_bloque(b, &buf)?;
-                    dir.mtime = ahora(); dir.ctime = dir.mtime;
-                    return self.escribir_inodo(dnum, dir);
+                    true
                 }
-                o += rec;
+                _ => false,
+            })?;
+            if puesto {
+                dir.mtime = ahora(); dir.ctime = dir.mtime;
+                return self.escribir_inodo(dnum, dir);
             }
         }
         // Sin hueco: bloque nuevo al final del directorio.
         let lb = nb as u32;
         let b = self.mapear_o_asignar(dnum, dir, lb)?;
-        for x in buf.iter_mut() { *x = 0; }
+        let mut buf = alloc::vec![0u8; self.bs as usize];
         wr32(&mut buf, 0, ino);
         wr16(&mut buf, 4, self.bs as u16);
         buf[6] = nl as u8; buf[7] = tipo;
@@ -1505,29 +1545,30 @@ impl Ext2 {
 
     fn quitar_entrada(&mut self, dnum: u32, dir: &mut Inodo, nombre: &str) -> Resultado<()> {
         let nb = (dir.tam as u64 + self.bs as u64 - 1) / self.bs as u64;
-        let mut buf = alloc::vec![0u8; self.bs as usize];
+        let nombre = nombre.as_bytes();
+        // [2.2.0] En sitio, como `anadir_entrada`.
         for lb in 0..nb as u32 {
             let b = self.mapear(dir, lb)?;
             if b == 0 { continue; }
-            self.leer_bloque(b, &mut buf)?;
-            let mut o = 0usize;
-            let mut prev: Option<usize> = None;
-            while o + 8 <= self.bs as usize {
-                let e_ino = rd32(&buf, o);
-                let rec = rd16(&buf, o + 4) as usize;
-                let nl = buf[o + 6] as usize;
-                if rec < 8 || o + rec > self.bs as usize { return Err(errno::EIO); }
-                if e_ino != 0 && o + 8 + nl <= self.bs as usize && &buf[o + 8..o + 8 + nl] == nombre.as_bytes() {
+            match self.with_block_ro(b, |d| dir_entry_pos(d, nombre))? {
+                Err(e) => return Err(e),
+                Ok(None) => continue,
+                Ok(Some(_)) => {}
+            }
+            let quitado = self.modificar_bloque(b, |buf| match dir_entry_pos(buf, nombre) {
+                Ok(Some((o, prev))) => {
+                    let rec = rd16(buf, o + 4) as usize;
                     match prev {
-                        Some(p) => { let pr = rd16(&buf, p + 4) as usize; wr16(&mut buf, p + 4, (pr + rec) as u16); }
-                        None => { wr32(&mut buf, o, 0); }
+                        Some(p) => { let pr = rd16(buf, p + 4) as usize; wr16(buf, p + 4, (pr + rec) as u16); }
+                        None => { wr32(buf, o, 0); }
                     }
-                    self.escribir_bloque(b, &buf)?;
-                    dir.mtime = ahora(); dir.ctime = dir.mtime;
-                    return self.escribir_inodo(dnum, dir);
+                    true
                 }
-                prev = Some(o);
-                o += rec;
+                _ => false,
+            })?;
+            if quitado {
+                dir.mtime = ahora(); dir.ctime = dir.mtime;
+                return self.escribir_inodo(dnum, dir);
             }
         }
         Err(errno::ENOENT)
@@ -1587,9 +1628,31 @@ impl Ext2 {
     /// [2.2.0] Si el proceso tiene raíz propia (chroot) dentro de este montaje,
     /// un destino absoluto se cuelga de ella y «..» no sube por encima, como
     /// `follow_dotdot`/`nd_jump_root` de Linux. Sin raíz propia, como antes.
+    /// [2.2.0] `resolver_con` sin reservar nada: recorre los componentes sobre
+    /// la propia ruta. None si hay que seguir un enlace simbólico (entonces lo
+    /// hace `resolver_con` entero). Mismos errores y en el mismo orden.
+    fn resolve_no_links(&self, rel: &str, seguir_ultimo: bool) -> Resultado<Option<(u32, Inodo)>> {
+        let mut num = RAIZ;
+        let mut ino = self.leer_inodo(num)?;
+        let mut comps = rel.split('/').filter(|c| !c.is_empty() && *c != ".").peekable();
+        while let Some(comp) = comps.next() {
+            if !ino.es_dir() { return Err(errno::ENOTDIR); }
+            if comp.len() > NOMBRE_MAX { return Err(errno::ENAMETOOLONG); }
+            num = self.buscar(&ino, comp)?.ok_or(errno::ENOENT)?;
+            ino = self.leer_inodo(num)?;
+            let ultimo = comps.peek().is_none();
+            if ino.es_lnk() && (!ultimo || seguir_ultimo) { return Ok(None); }
+        }
+        Ok(Some((num, ino)))
+    }
+
     fn resolver_con(&self, ruta: &str, seguir_ultimo: bool) -> Resultado<(u32, Inodo)> {
-        let mut rel = String::from(self.relativa(ruta)?);
+        let rel0 = self.relativa(ruta)?;
         let jaula: Option<String> = crate::syscall::raiz::raiz_relativa_a(self.prefijo.as_str());
+        if jaula.is_none() {
+            if let Some(r) = self.resolve_no_links(rel0, seguir_ultimo)? { return Ok(r); }
+        }
+        let mut rel = String::from(rel0);
         for _salto in 0..40 {
             let comps: Vec<String> = rel.split('/').filter(|c| !c.is_empty() && *c != ".").map(String::from).collect();
             let mut num = RAIZ;
@@ -1756,7 +1819,8 @@ impl Ext2 {
         match resultado { Ok(()) => Ok(hecho), Err(e) if hecho > 0 => { let _ = e; Ok(hecho) } Err(e) => Err(e) }
     }
     fn crear_lote(&mut self, ruta: &str, modo: u32) -> Resultado<()> {
-        self.olvidar_rutas();
+        // [2.2.0] Crear no cambia ninguna ruta que ya existiera (la caché no guarda
+        // negativos): no se vacía. Borrar, renombrar y desmontar sí.
         let perm = if modo & 0o7777 == 0 { 0o644 } else { (modo & 0o7777) as u16 };
         // [T-001] El contrato admite el tipo en `modo`: sin tipo (open O_CREAT) o
         // S_IFREG -> fichero regular; S_IFIFO -> tubería con nombre persistente
@@ -1808,7 +1872,8 @@ impl Ext2 {
         self.confirmar()
     }
     fn crear_directorio_lote(&mut self, ruta: &str, modo: u32) -> Resultado<()> {
-        self.olvidar_rutas();
+        // [2.2.0] Crear no cambia ninguna ruta que ya existiera (la caché no guarda
+        // negativos): no se vacía. Borrar, renombrar y desmontar sí.
         if self.relativa(ruta)? == "/" { return Err(errno::EEXIST); }
         let perm = if modo & 0o7777 == 0 { 0o755 } else { (modo & 0o7777) as u16 };
         let nombre = String::from(self.resolver_padre(ruta)?.2);
@@ -1829,7 +1894,8 @@ impl Ext2 {
         self.confirmar()
     }
     fn crear_nodo_socket_lote(&mut self, ruta: &str) -> Resultado<bool> {
-        self.olvidar_rutas();
+        // [2.2.0] Crear no cambia ninguna ruta que ya existiera (la caché no guarda
+        // negativos): no se vacía. Borrar, renombrar y desmontar sí.
         match self.crear_nodo(ruta, S_IFSOCK | 0o777) {
             Ok(_) => Ok(true),
             Err(e) if e == errno::EEXIST => Ok(false),
@@ -1896,7 +1962,8 @@ impl Ext2 {
         self.confirmar()
     }
     fn enlace_simbolico_lote(&mut self, destino: &str, ruta: &str) -> Resultado<()> {
-        self.olvidar_rutas();
+        // [2.2.0] Crear no cambia ninguna ruta que ya existiera (la caché no guarda
+        // negativos): no se vacía. Borrar, renombrar y desmontar sí.
         if destino.is_empty() || destino.len() > self.bs as usize { return Err(errno::ENAMETOOLONG); }
         let (num, mut ino, _p, _pi) = self.crear_nodo(ruta, S_IFLNK | 0o777)?;
         if destino.len() < 60 {
@@ -1932,7 +1999,8 @@ impl Ext2 {
         self.confirmar()
     }
     fn enlazar_lote(&mut self, existente: &str, nuevo: &str) -> Resultado<()> {
-        self.olvidar_rutas();
+        // [2.2.0] Crear no cambia ninguna ruta que ya existiera (la caché no guarda
+        // negativos): no se vacía. Borrar, renombrar y desmontar sí.
         let (num, mut ino) = self.resolver_con(existente, false)?; // link(2) no sigue el enlace final
         if ino.es_dir() { return Err(errno::EPERM); }
         if ino.enlaces == u16::MAX { return Err(errno::EMLINK); }

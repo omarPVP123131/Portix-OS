@@ -17,7 +17,7 @@
 //!   comparten `dup` y `fork`; se suelta con LOCK_UN o al cerrar el ÚLTIMO fd
 //!   que la referencia. Es independiente de los cerrojos POSIX.
 
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use super::Flock;
 use crate::arch::Spinlock;
@@ -63,6 +63,16 @@ struct Cerrojo {
 }
 
 static TABLA: Spinlock<[Option<Cerrojo>; MAX_CERROJOS]> = Spinlock::new([None; MAX_CERROJOS]);
+/// [2.2.0] ¿Puede haber alguna entrada en `TABLA`? Se pone a true (con la
+/// tabla tomada) al crear un cerrojo y se recalcula al soltarlos. Así `close`,
+/// `dup` y la salida no recorren las 128 entradas (~8 KiB, hasta tres veces
+/// por `close`) cuando nadie usa cerrojos, que es lo normal.
+static ANY_LOCKS: AtomicBool = AtomicBool::new(false);
+
+/// Recalcula `ANY_LOCKS` con la tabla tomada.
+fn refresh_any_locks(t: &[Option<Cerrojo>; MAX_CERROJOS]) {
+    ANY_LOCKS.store(t.iter().any(|s| s.is_some()), Ordering::Relaxed);
+}
 /// Esperas de F_SETLKW en curso: (dueño que espera, dueño que lo retiene).
 static ESPERAS: Spinlock<[(u64, u64); MAX_ESPERAS]> = Spinlock::new([(0, 0); MAX_ESPERAS]);
 static SIGUIENTE_OFD: AtomicU32 = AtomicU32::new(1);
@@ -211,7 +221,7 @@ fn aplicar_posix(t: &mut [Option<Cerrojo>; MAX_CERROJOS], dev: u64, ino: u64, du
     let mut it = fus.into_iter();
     for s in t.iter_mut() {
         if s.is_none() {
-            match it.next() { Some(c) => *s = Some(c), None => break }
+            match it.next() { Some(c) => { *s = Some(c); ANY_LOCKS.store(true, Ordering::Relaxed); } None => break }
         }
     }
     Ok(())
@@ -386,6 +396,7 @@ pub fn flock(fd: i32, operation: i32) -> i32 {
                 return match t.iter_mut().find(|s| s.is_none()) {
                     Some(s) => {
                         *s = Some(Cerrojo { dev, ino, inicio: 0, fin: FIN, escritura: esc, flock: true, dueno, pid: tgid as u32, ofd, refs });
+                        ANY_LOCKS.store(true, Ordering::Relaxed);
                         0
                     }
                     None => ENOLCK,
@@ -404,6 +415,7 @@ pub fn flock(fd: i32, operation: i32) -> i32 {
 pub fn retener_ofd(ofd: u32) {
     if ofd == 0 { return; }
     if let Some(e) = POSICIONES.lock().get_mut(&ofd) { e.1 = e.1.saturating_add(1); }
+    if !ANY_LOCKS.load(Ordering::Relaxed) { return; }
     for c in TABLA.lock().iter_mut().flatten() {
         if c.flock && c.dueno == ofd as u64 { c.refs = c.refs.saturating_add(1); }
     }
@@ -417,7 +429,9 @@ pub fn soltar_ofd(ofd: u32) {
         let fuera = match t.get_mut(&ofd) { Some(e) => { e.1 = e.1.saturating_sub(1); e.1 == 0 } None => false };
         if fuera { t.remove(&ofd); }
     }
-    for s in TABLA.lock().iter_mut() {
+    if !ANY_LOCKS.load(Ordering::Relaxed) { return; }
+    let mut t = TABLA.lock();
+    for s in t.iter_mut() {
         if let Some(c) = s {
             if c.flock && c.dueno == ofd as u64 {
                 c.refs = c.refs.saturating_sub(1);
@@ -425,11 +439,13 @@ pub fn soltar_ofd(ofd: u32) {
             }
         }
     }
+    refresh_any_locks(&t);
 }
 
 /// `close` del fd `fd` del proceso `tgid`: suelta TODOS sus cerrojos POSIX
 /// sobre ese fichero (POSIX) y el `flock` sintético de un fd que no es del VFS.
 pub fn al_cerrar(tgid: u64, fd: usize, e: &FdEntry) {
+    if !ANY_LOCKS.load(Ordering::Relaxed) { return; }
     let ofd = ofd_de(e);
     let sintetico = if ofd == 0 { Some(dueno_flock(e, tgid, fd)) } else { None };
     let tiene = {
@@ -439,26 +455,34 @@ pub fn al_cerrar(tgid: u64, fd: usize, e: &FdEntry) {
                 if let Some(c) = s { if c.flock && c.dueno == k { *s = None; } }
             }
         }
-        t.iter().flatten().any(|c| !c.flock && c.dueno == tgid)
+        let r = t.iter().flatten().any(|c| !c.flock && c.dueno == tgid);
+        refresh_any_locks(&t);
+        r
     };
     if !tiene { return; }
     let (dev, ino) = clave(e); // stat fuera del cerrojo
-    for s in TABLA.lock().iter_mut() {
+    let mut t = TABLA.lock();
+    for s in t.iter_mut() {
         if let Some(c) = s {
             if !c.flock && c.dueno == tgid && ((c.dev == dev && c.ino == ino) || (ofd != 0 && c.ofd == ofd)) {
                 *s = None;
             }
         }
     }
+    refresh_any_locks(&t);
 }
 
 /// Salida del proceso: nada suyo sobrevive (red de seguridad tras cerrar los fds).
 pub fn soltar_dueno(tgid: u64) {
-    for s in TABLA.lock().iter_mut() {
-        if let Some(c) = s {
-            let sint = c.flock && (c.dueno >> 63) == 1 && ((c.dueno >> 16) & 0x7fff_ffff_ffff) == tgid;
-            if (!c.flock && c.dueno == tgid) || sint { *s = None; }
+    if ANY_LOCKS.load(Ordering::Relaxed) {
+        let mut t = TABLA.lock();
+        for s in t.iter_mut() {
+            if let Some(c) = s {
+                let sint = c.flock && (c.dueno >> 63) == 1 && ((c.dueno >> 16) & 0x7fff_ffff_ffff) == tgid;
+                if (!c.flock && c.dueno == tgid) || sint { *s = None; }
+            }
         }
+        refresh_any_locks(&t);
     }
     espera_quitar(tgid);
 }

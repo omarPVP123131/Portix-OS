@@ -579,7 +579,9 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     get[e]uid/get[e]gid, getcpu, clock_gettime/getres monotónicos): si al
     volver hay trabajo (señal, rodaja, afinidad, volcado, exec) toma el
     cerrojo y hace el epílogo normal. TCG: `getppid` ×0,81 → ×1,35, de
-    3344 a 2077 ciclos solo y 4 esperas. **Siguiente:** fallos de página
+    3344 a 2077 ciclos solo y 4 esperas. KVM (run 47605387319, Xeon 8573C):
+    cómputo ×1,98, `getppid` ×1,97 sin cerrojo frente a ×1,22 con él,
+    `stat` ×0,56 y fallos de página ×0,91. **Siguiente:** fallos de página
     sin el BKL (hace falta un cerrojo por espacio de direcciones: dos hilos
     pueden fallar en la misma página) y después `stat`/`open`/`read`
     (el VFS ya tiene cerrojo propio; faltan revisar ramfs, procfs y devfs).
@@ -595,9 +597,9 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     nuevo con el antiguo. En AMD (run 47595577690, EPYC 9V45) baja un 22 %
     (18 012 → 13 992 ciclos) y fork + execve queda en ×0,89 frente a Alpine
     (en el EPYC 9V74, misma CPU que antes, de 504 a 416 µs: ×0,84);
-    falta una run en un Xeon (8370C u otro) para cerrarlo. Si allí siguiera
-    caro: MSR que KVM conmuta en cada salida, estado del PIT o de las
-    interrupciones.
+    en Intel (run 47605387319, Xeon 8573C) baja un 30 % (14 420 → 10 079) y
+    fork + execve queda en ×1,2 frente a Alpine. Queda ver si el 8370C (Ice
+    Lake) sigue siendo un caso aparte cuando la CI vuelva a caer en uno.
   - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
     con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
     Lo propio sería guardar el inodo en el descriptor.

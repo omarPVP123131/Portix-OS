@@ -226,7 +226,7 @@ fn scale_op(op: &str, n: u64) {
     match op {
         "cpu" => { core::hint::black_box(quemar_fnv(n * 64, 7)); }
         "getppid" | "getppid_con_cerrojo" => { for _ in 0..n { core::hint::black_box(linux_syscall0(110)); } }
-        "stat" => {
+        "stat" | "stat_con_cerrojo" => {
             let mut st = [0u8; 256];
             for _ in 0..n { core::hint::black_box(linux_syscall3(4, b"/bin/sh\0".as_ptr() as u64, st.as_mut_ptr() as u64, 0)); }
         }
@@ -272,8 +272,8 @@ fn scalability(n: u64) -> i32 {
         let fd = sys_open(b"/proc/sys/portix/bkl_free\0".as_ptr(), 1) as i32;
         if fd >= 0 { let _ = sys_write(fd, if si { b"1".as_ptr() } else { b"0".as_ptr() }, 1); let _ = sys_close(fd); }
     };
-    let ops: [(&str, u64); 6] = [("cpu", n), ("getppid", n), ("getppid_con_cerrojo", n), ("stat", n / 4),
-                                 ("fallos", n / 20), ("fallos_con_cerrojo", n / 20)];
+    let ops: [(&str, u64); 7] = [("cpu", n), ("getppid", n), ("getppid_con_cerrojo", n), ("stat", n / 4),
+                                 ("stat_con_cerrojo", n / 4), ("fallos", n / 20), ("fallos_con_cerrojo", n / 20)];
     pin(0);
     for (op, k) in ops {
         set_bkl_free(!op.ends_with("_con_cerrojo"));
@@ -301,6 +301,7 @@ fn scalability(n: u64) -> i32 {
         let mut dos = u64::MAX;
         let mut esperas = 0u64;
         let mut fases_dos = [0u64; 3];
+        let mut stat_dos = (0u64, 0u64);
         for _ in 0..3 {
             let (mut sal, mut listo) = ([0i32; 2], [0i32; 2]);
             if sys_pipe(sal.as_mut_ptr()) != 0 || sys_pipe(listo.as_mut_ptr()) != 0 { println!("[ESCALA-FALLO] pipe"); return 1; }
@@ -317,6 +318,7 @@ fn scalability(n: u64) -> i32 {
             let mut c = 0u8;
             let _ = sys_read(listo[0], &mut c, 1);
             let e0 = smp_number("cerrojo_grande:", " esperas ");
+            let (sr0, sa0) = (smp_number("stat_sin_cerrojo_grande:", " "), smp_number("stat_sin_cerrojo_grande:", " abortados "));
             let _ = fases_fallos();
             let t0 = read_tsc();
             let _ = sys_write(sal[1], &c, 1);
@@ -326,8 +328,9 @@ fn scalability(n: u64) -> i32 {
             let t = read_tsc().saturating_sub(t0);
             let f = fases_fallos();
             let e1 = smp_number("cerrojo_grande:", " esperas ");
+            let (sr1, sa1) = (smp_number("stat_sin_cerrojo_grande:", " "), smp_number("stat_sin_cerrojo_grande:", " abortados "));
             for fd in [sal[0], sal[1], listo[0], listo[1]] { let _ = sys_close(fd); }
-            if t < dos { dos = t; esperas = e1.saturating_sub(e0); fases_dos = f; }
+            if t < dos { dos = t; esperas = e1.saturating_sub(e0); fases_dos = f; stat_dos = (sr1.saturating_sub(sr0), sa1.saturating_sub(sa0)); }
         }
         // Uno solo otra vez, después de los fork de la medida doble.
         let sd0 = smp_number("tlb_shootdowns:", " ");
@@ -348,6 +351,11 @@ fn scalability(n: u64) -> i32 {
         let escala_x100 = 2 * uno * 100 / dos.max(1);
         println!("[ESCALA] {}: uno={} ciclos/op dos={} ciclos/op escala={}.{:02} esperas_cerrojo={}",
                  op, uno / k, dos / k, escala_x100 / 100, escala_x100 % 100, esperas);
+        if op.starts_with("stat") {
+            // Llamadas de la medida doble (2·k) resueltas sin el cerrojo grande y
+            // las que lo intentaron y acabaron con él.
+            println!("[ESCALA] {} dos: sin_cerrojo {} abortados {} de {}", op, stat_dos.0, stat_dos.1, 2 * k);
+        }
         if op.starts_with("fallos") {
             // Ciclos por página de cada fase (en el proceso de la CPU 0) y fallos
             // resueltos sin el cerrojo grande en las 3 rondas de «uno» (3·k páginas).

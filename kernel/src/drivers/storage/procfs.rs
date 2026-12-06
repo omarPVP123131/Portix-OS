@@ -409,6 +409,10 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             let _ = write!(s, "cerrojo_grande: tomas {} esperas {}\n",
                 crate::arch::bkl::TOMAS.load(core::sync::atomic::Ordering::Relaxed),
                 crate::arch::bkl::ESPERAS.load(core::sync::atomic::Ordering::Relaxed));
+            // [2.2.0] stat/lstat/newfstatat/statx intentados sin el cerrojo grande.
+            let _ = write!(s, "stat_sin_cerrojo_grande: {} abortados {}\n",
+                crate::arch::bkl::INTENTOS_RESUELTOS.load(core::sync::atomic::Ordering::Relaxed),
+                crate::arch::bkl::INTENTOS_ABORTADOS.load(core::sync::atomic::Ordering::Relaxed));
             {
                 let d = |i: usize| crate::mem::paging::RAPIDA_DESCARTES[i].load(core::sync::atomic::Ordering::Relaxed);
                 // Tamaño de las tablas que recorren munmap y exit (diagnóstico).

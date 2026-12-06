@@ -623,6 +623,8 @@ impl Ext2 {
             if let Some(d) = m.get(&b) { buf[..bs].copy_from_slice(&d[..bs]); return Ok(()); }
         }
         if self.cache.lock().buscar(b, bs, buf) { return Ok(()); }
+        // [2.2.0] Sin el cerrojo grande no se va al disco: el intento se repite con él.
+        if crate::arch::bkl::intento_activo() { crate::arch::bkl::abortar_intento(); return Err(errno::EIO); }
         let lba = self.lba_base + b as u64 * self.spb();
         let r = registry::with_device(self.device_id, |d| match d {
             Some(d) => d.read_sectors(lba, self.spb() as usize, &mut buf[..bs]).map_err(|_| errno::EIO),
@@ -725,6 +727,7 @@ impl Ext2 {
     fn leer_tramo(&self, ino: &Inodo, lb: u32, b: u32, ult_lb: u32,
                   cache_ind: &mut CacheInd, tramo: &mut Vec<u8>) {
         if self.cache.lock().contiene(b) { return; }
+        if crate::arch::bkl::intento_activo() { return; } // [2.2.0] sin disco (ver `leer_bloque`)
         let bs = self.bs as usize;
         let mut max = (TRAMO_BYTES / bs).max(1) as u32;
         // [2.2.0] Un bloque sucio (aún no volcado) no puede leerse del disco:

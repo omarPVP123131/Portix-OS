@@ -480,7 +480,9 @@ pub fn origen_de(punto: &str) -> Option<String> {
 /// sistemas distintos con el mismo inodo parecían el mismo). Coincide con el
 /// MAJ:MIN de `/proc/self/mountinfo`.
 pub fn st_dev_de(path: &str) -> u64 {
-    let (_, i) = VFS.lock().resolve_fs(path);
+    let Some(g) = tomar_vfs() else { return 0 };
+    let (_, i) = g.resolve_fs(path);
+    drop(g);
     if i == usize::MAX { 0 } else { 16 + i as u64 }
 }
 
@@ -603,9 +605,30 @@ fn es_ruta_virtual(path: &str) -> bool {
     is_devfs_path(path) || crate::drivers::storage::procfs::is_procfs_path(path)
 }
 
+const INTENTOS_VFS: u32 = 4096;
+
+/// [2.2.0] El cerrojo del VFS; en un intento sin el cerrojo grande
+/// (`bkl::intento_activo`) no se espera: si está ocupado, el intento se aborta.
+fn tomar_vfs() -> Option<crate::arch::spinlock::SpinlockGuard<'static, VfsState>> {
+    if crate::arch::bkl::intento_activo() {
+        // Espera acotada (el dueño suele ser otro `stat` de unos cientos de
+        // ciclos): nunca indefinida con IF=0, el dueño podría estar esperando
+        // el acuse de TLB de esta CPU. Agotada, el intento se repite con el
+        // cerrojo grande.
+        for _ in 0..INTENTOS_VFS {
+            if let Some(g) = VFS.try_lock() { return Some(g); }
+            core::hint::spin_loop();
+        }
+        crate::arch::bkl::abortar_intento();
+        None
+    } else {
+        Some(VFS.lock())
+    }
+}
+
 pub fn es_ruta_fs(path: &str) -> bool {
     if es_ruta_virtual(path) { return false; }
-    let g = VFS.lock();
+    let Some(g) = tomar_vfs() else { return false };
     let (t, idx) = g.resolve_fs(path);
     if idx == usize::MAX { return false; }
     t == FsType::RamFs || g.genericos[idx].is_some()
@@ -628,7 +651,7 @@ pub fn sufijo_usrmerge(path: &str) -> Option<&str> {
 
 pub fn con_fs<R>(path: &str, f: impl FnOnce(&mut dyn crate::fs::SistemaDeFicheros) -> R) -> Option<R> {
     if es_ruta_virtual(path) { return None; }
-    let mut g = VFS.lock();
+    let mut g = tomar_vfs()?;
     let (t, idx) = g.resolve_fs(path);
     if idx == usize::MAX { return None; }
     if g.genericos[idx].is_some() {

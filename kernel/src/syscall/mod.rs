@@ -1172,7 +1172,7 @@ pub extern "C" fn linux_syscall_dispatch(
     // [2.2.0] Sonda de coste 0x5F0C (portix-bench syscall): llega a Rust y
     // vuelve sin prólogo ni epílogo.
     if num == 0x5F0C { return SyscallResult(0, 0); }
-    if let Some(r) = try_bkl_free_syscall(num, a1, a2, a3, current_rsp) { return r; }
+    if let Some(r) = try_bkl_free_syscall(num, a1, a2, a3, a4, a5, current_rsp) { return r; }
     // [2.2.0] Reparto del tramo "vida": sólo con /proc/sys/portix/perfil_vida.
     let vida = perfil_exec::vida_activa();
     let t_vida0 = if vida { perfil_exec::tsc() } else { 0 };
@@ -1226,6 +1226,23 @@ fn is_bkl_free(num: u64, a1: u64) -> bool {
     }
 }
 
+/// [2.2.0] `stat`, `lstat`, `newfstatat` y `statx` relativos al cwd (sin
+/// dirfd: `DIRFD_BASE` es global) se intentan sin el cerrojo grande; lo que
+/// tendría que esperar aborta el intento y la syscall se repite con él (ver
+/// `bkl::intento_activo`). Con dos CPU, `stat` escalaba ×0,87: las dos se
+/// turnaban el cerrojo en cada llamada.
+#[inline]
+fn is_stat_attempt(num: u64, a1: u64, a3: u64, a4: u64) -> bool {
+    let fdcwd = a1 as i32 == AT_FDCWD;
+    match num {
+        4 | 6 => true,
+        // AT_SYMLINK_NOFOLLOW y AT_NO_AUTOMOUNT (0x800); AT_EMPTY_PATH no (fstat).
+        262 => fdcwd && (a4 as i32 & !(AT_SYMLINK_NOFOLLOW | 0x800)) == 0,
+        332 => fdcwd && (a3 as i32 & !(AT_SYMLINK_NOFOLLOW | 0x800)) == 0,
+        _ => false,
+    }
+}
+
 /// [2.2.0] ¿Hay algo que hacer al volver a Ring 3 que pida el cerrojo
 /// grande? (señal entregable, retiro por exec, proceso detenido, rodaja
 /// agotada, fuera de su máscara de afinidad o volcado de ext2 vencido). Si
@@ -1253,16 +1270,34 @@ fn return_work_pending() -> bool {
 /// [2.2.0] Camino sin el cerrojo grande (ver `is_bkl_free`). Sin trazador de
 /// syscalls ni perfil de la vida (los dos los anota el camino normal).
 #[inline]
-fn try_bkl_free_syscall(num: u64, a1: u64, a2: u64, a3: u64, current_rsp: u64) -> Option<SyscallResult> {
-    if !is_bkl_free(num, a1)
+fn try_bkl_free_syscall(num: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, current_rsp: u64) -> Option<SyscallResult> {
+    let intento = !is_bkl_free(num, a1) && is_stat_attempt(num, a1, a3, a4);
+    if !(intento || is_bkl_free(num, a1))
         || !BKL_FREE.load(core::sync::atomic::Ordering::Relaxed)
         || crate::system::devsuite::TRACE_ENABLED.load(core::sync::atomic::Ordering::Relaxed)
         || perfil_exec::vida_activa()
     {
         return None;
     }
-    anotar_syscall(num, 1);
     let _ventana_if0 = crate::time::pit::VentanaIf0::abrir_args(num, 1, a1, a2, a3);
+    let res = if intento {
+        // Proceso sin hilos: nadie más puede desmapear sus búferes mientras la
+        // syscall los copia con IF=0 (un `munmap` de otro hilo esperaría el
+        // acuse de TLB de esta CPU mientras ella escribe en el marco viejo).
+        let solo = unsafe {
+            let cur = crate::process::current_raw();
+            !cur.is_null() && !(*cur).es_hilo && (*cur).cr3_compartido != (*cur).cr3
+        };
+        if !solo { return None; }
+        crate::arch::bkl::iniciar_intento();
+        let r = linux_syscall_match(num, a1, a2, a3, a4, a5, current_rsp);
+        // Abortado: se descarta y se repite entera por el camino normal.
+        if !crate::arch::bkl::terminar_intento() { return None; }
+        Some(r)
+    } else {
+        None
+    };
+    anotar_syscall(num, 1);
     crate::system::devsuite::note_linux_call();
     unsafe {
         let p = crate::process::current_raw();
@@ -1272,7 +1307,7 @@ fn try_bkl_free_syscall(num: u64, a1: u64, a2: u64, a3: u64, current_rsp: u64) -
             (*p).ultimo_nr = num as u32;
         }
     }
-    let res = linux_syscall_match(num, a1, a2, a3, 0, 0, current_rsp);
+    let res = match res { Some(r) => r, None => linux_syscall_match(num, a1, a2, a3, 0, 0, current_rsp) };
     if !return_work_pending() {
         anotar_syscall(num, 2);
         return Some(res);
@@ -5784,7 +5819,9 @@ fn resolver_con_cwd(raw: &str, buf: &mut [u8; 256]) -> usize {
     }
     let mut tmp = alloc::string::String::new();
     if !raw.starts_with('/') {
-        let base_len = unsafe { DIRFD_BASE_LEN };
+        // [2.2.0] `DIRFD_BASE` es global y lo protege el cerrojo grande: un
+        // intento sin él (siempre con AT_FDCWD) no debe leer el de otra CPU.
+        let base_len = if crate::arch::bkl::intento_activo() { 0 } else { unsafe { DIRFD_BASE_LEN } };
         if base_len > 0 {
             if let Ok(c) = core::str::from_utf8(unsafe { &DIRFD_BASE[..base_len] }) {
                 tmp.push_str(c);
@@ -5819,7 +5856,7 @@ fn resolver_en_jaula(r: &str, raw: &str) -> alloc::string::String {
         return raiz::colgar(r, &normalize_path(raw));
     }
     // Base global: el dirfd de un `*at` o el cwd del hilo.
-    let base_len = unsafe { DIRFD_BASE_LEN };
+    let base_len = if crate::arch::bkl::intento_activo() { 0 } else { unsafe { DIRFD_BASE_LEN } };
     let base: String = if base_len > 0 {
         String::from(core::str::from_utf8(unsafe { &DIRFD_BASE[..base_len] }).unwrap_or("/"))
     } else {
@@ -6221,7 +6258,14 @@ pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
     // raíz, sus metadatos reales (inodo 2, st_dev del montaje): GNU df/stat
     // suben con stat("..") hasta que dev o inodo cambian, y un «/» con
     // dev=0 ino=0 los paraba en el primer nivel (`df /usr` -> «- /usr»).
-    if path == "/" && !vfs::es_ruta_fs("/") {
+    // [2.2.0] procfs y devfs no se recorren sin el cerrojo grande.
+    if crate::arch::bkl::intento_activo()
+        && (crate::drivers::storage::procfs::is_procfs_path(path) || vfs::is_devfs_path(path))
+    {
+        crate::arch::bkl::abortar_intento();
+        return Err(-11);
+    }
+    if path == "/" && !vfs::es_ruta_fs("/") && !crate::arch::bkl::intento_abortado() {
         let mut st = Stat::default();
         st.st_mode = 0o040755;
         st.st_size = 4096;
@@ -6268,6 +6312,7 @@ pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
         };
     }
 
+    if crate::arch::bkl::intento_activo() { crate::arch::bkl::abortar_intento(); return Err(-11); }
     sin_raiz(path);
     Err(-19)
 }

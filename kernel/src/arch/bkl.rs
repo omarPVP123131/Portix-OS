@@ -123,3 +123,55 @@ impl Guard {
 impl Drop for Guard {
     fn drop(&mut self) { soltar(); }
 }
+
+// ── [2.2.0] Intentos de syscall sin el cerrojo grande ──────────────────────
+// `stat`, `lstat`, `newfstatat` y `statx` de un proceso sin hilos se intentan
+// primero SIN el cerrojo grande (con IF=0, como toda syscall). Lo que en ese
+// camino tendría que esperar —el cerrojo del VFS ocupado, un bloque de ext2
+// que no está en caché (disco), una ruta de procfs/devfs— no espera: marca el
+// intento como abortado y devuelve un error cualquiera. Quien lanzó el intento
+// descarta ese resultado y repite la syscall entera por el camino normal, con
+// el cerrojo (las cuatro son idempotentes). Así nunca se gira con IF=0 sobre un
+// cerrojo cuyo dueño pueda estar esperando un acuse de TLB de esta CPU.
+
+/// 0 = sin intento, 1 = intento en curso, 2 = intento abortado (por CPU).
+#[repr(align(64))]
+struct Intento(core::sync::atomic::AtomicU8);
+#[allow(clippy::declare_interior_mutable_const)]
+const SIN_INTENTO: Intento = Intento(core::sync::atomic::AtomicU8::new(0));
+static INTENTO: [Intento; MAX] = [SIN_INTENTO; MAX];
+/// Intentos que acabaron en el camino normal (/proc/smp).
+pub static INTENTOS_ABORTADOS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
+/// Intentos resueltos sin el cerrojo (/proc/smp).
+pub static INTENTOS_RESUELTOS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
+
+#[inline]
+fn intento() -> &'static core::sync::atomic::AtomicU8 { &INTENTO[(yo() - 1) as usize].0 }
+
+/// ¿Corre esta CPU un intento sin el cerrojo grande? Con el cerrojo en la mano
+/// no (p. ej. un fallo de página dentro del intento, que lo toma): ahí se
+/// espera como siempre.
+#[inline]
+pub fn intento_activo() -> bool {
+    intento().load(Ordering::Relaxed) == 1 && !soy_dueno()
+}
+
+/// Lo que haya que esperar no se espera: el intento se repetirá con el cerrojo.
+#[inline]
+pub fn abortar_intento() {
+    let i = intento();
+    if i.load(Ordering::Relaxed) == 1 { i.store(2, Ordering::Relaxed); }
+}
+
+/// ¿Se abortó ya el intento en curso?
+#[inline]
+pub fn intento_abortado() -> bool { intento().load(Ordering::Relaxed) == 2 }
+
+pub fn iniciar_intento() { intento().store(1, Ordering::Relaxed); }
+
+/// Cierra el intento; true si se resolvió sin abortar.
+pub fn terminar_intento() -> bool {
+    let ok = intento().swap(0, Ordering::Relaxed) == 1;
+    if ok { INTENTOS_RESUELTOS.sumar(); } else { INTENTOS_ABORTADOS.sumar(); }
+    ok
+}

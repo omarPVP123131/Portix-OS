@@ -597,7 +597,9 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     marcos `ESTADO` sin caché por CPU y con `rdtsc` de perfil, `CERROJO_PTE`
     global, contadores atómicos compartidos). Hecho: caché de marcos por CPU,
     cerrojo de PTE por `cr3`, lectura de la tabla de VMA sin cerrojo y
-    contadores por CPU (TCG: fallos ×1,43 → ×1,54; falta la cifra con KVM).
+    contadores por CPU. KVM (run 47623885799, mismo EPYC 9V74): fallos
+    ×1,27 → ×1,47, tocar con dos 2026 → 1677 ciclos (uno 1292); con cerrojo
+    grande ×1,05 → ×1,44; fallo de página ×0,50 de Alpine.
     Además, fork COPIA cada página
     anónima de mmap (sin COW). **Siguiente:** procesos con hilos (hace falta un
     cerrojo por espacio de direcciones que también tomen mmap/munmap/

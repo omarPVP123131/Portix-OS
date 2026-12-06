@@ -69,6 +69,10 @@ static TABLA: Spinlock<[Option<Cerrojo>; MAX_CERROJOS]> = Spinlock::new([None; M
 /// por `close`) cuando nadie usa cerrojos, que es lo normal.
 static ANY_LOCKS: AtomicBool = AtomicBool::new(false);
 
+/// [2.2.0] ¿Hay algún cerrojo POSIX o flock vivo? (`close` sin el cerrojo
+/// grande sólo si no: soltar uno puede despertar a quien espera).
+pub fn hay_cerrojos() -> bool { ANY_LOCKS.load(Ordering::SeqCst) }
+
 /// Recalcula `ANY_LOCKS` con la tabla tomada.
 fn refresh_any_locks(t: &[Option<Cerrojo>; MAX_CERROJOS]) {
     ANY_LOCKS.store(t.iter().any(|s| s.is_some()), Ordering::Relaxed);

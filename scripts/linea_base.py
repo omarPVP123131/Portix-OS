@@ -75,6 +75,7 @@ DEBIAN = {
 # Medidas de px-banco: (nombre, descripción, ¿más es mejor?)
 MEDIDAS = [
     ("syscall_getppid", "syscall vacía (`getppid`)", False),
+    ("cpuid", "instrucción `cpuid` desde Ring 3 (salida a la VM con KVM)", False),
     ("abrir_cerrar", "`open` + `close` de un fichero", False),
     ("stat", "`stat` de un fichero", False),
     ("leer_dev_zero_4k", "`read` de 4 KiB de /dev/zero", False),

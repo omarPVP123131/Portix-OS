@@ -760,7 +760,7 @@ impl Ext2 {
     }
 
     /// [2.1.1] Resolución para `leer` con la caché ruta -> inodo.
-    fn resolver_lectura(&mut self, ruta: &str) -> Resultado<(u32, Inodo)> {
+    fn resolver_lectura(&self, ruta: &str) -> Resultado<(u32, Inodo)> {
         // [2.2.0] Con chroot los enlaces absolutos se resuelven distinto según
         // la raíz del proceso: la caché (compartida) no se usa ni se llena.
         // [2.2.0] La caché ruta -> inodo la usa ya `resolver` para todos.
@@ -2044,7 +2044,12 @@ impl Ext2 {
     }
 }
 
+// [2.2.0] `metadatos_concurrentes`: Ext2 debe ser `Sync` (cachés de bloques
+// y rutas con cerrojo propio); si deja de serlo, esto no compila.
+const _: () = { const fn es_sync<T: Sync>() {} es_sync::<Ext2>() };
+
 impl SistemaDeFicheros for Ext2 {
+    fn metadatos_concurrentes(&self) -> bool { true }
     fn tipo(&self) -> &'static str { "ext2" }
     fn generacion(&self) -> Option<u64> { Some(GENERACION.load(core::sync::atomic::Ordering::SeqCst)) }
     fn montado_en(&self) -> &str { &self.prefijo }
@@ -2056,11 +2061,17 @@ impl SistemaDeFicheros for Ext2 {
     }
 
     fn leer(&mut self, ruta: &str, desplazamiento: u64, buf: &mut [u8]) -> Resultado<usize> {
+        self.leer_compartido(ruta, desplazamiento, buf).unwrap_or(Err(errno::EIO))
+    }
+
+    /// [2.2.0] La lectura no modifica el volumen (sólo las cachés, con sus
+    /// cerrojos): con el VFS compartido, varias CPU leen a la vez.
+    fn leer_compartido(&self, ruta: &str, desplazamiento: u64, buf: &mut [u8]) -> Option<Resultado<usize>> {
         let t0 = p_tsc();
         let r = self.leer_medido(ruta, desplazamiento, buf);
         p_sumar(&perfil::LECTURAS, 1);
         p_sumar(&perfil::CICLOS_LECTURA, p_tsc().wrapping_sub(t0));
-        r
+        Some(r)
     }
 
     fn escribir(&mut self, ruta: &str, desplazamiento: u64, datos: &[u8]) -> Resultado<usize> {
@@ -2312,7 +2323,7 @@ impl Ext2 {
         i
     }
 
-    fn leer_medido(&mut self, ruta: &str, desplazamiento: u64, buf: &mut [u8]) -> Resultado<usize> {
+    fn leer_medido(&self, ruta: &str, desplazamiento: u64, buf: &mut [u8]) -> Resultado<usize> {
         let tr = p_tsc();
         let (_num, ino) = self.resolver_lectura(ruta)?;
         p_sumar(&perfil::CICLOS_LEER_RESOLVER, p_tsc().wrapping_sub(tr));

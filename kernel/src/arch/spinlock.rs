@@ -227,3 +227,97 @@ mod tests {
         assert!(lock.try_lock().is_some());
     }
 }
+
+// ── [2.2.0] Cerrojo de lectores y escritor por giro ─────────────────────────
+// Para el VFS: los `stat` de varias CPU leen a la vez; quien modifica la tabla
+// de montajes o un sistema de ficheros (`lock`, exclusivo) espera a que salgan.
+// Un escritor que espera marca `PENDIENTE`: los lectores que no pueden esperar
+// (`try_read`, los intentos sin el cerrojo grande) ya no entran y se repiten
+// por el camino con el cerrojo grande; los que sí esperan (`read`) sólo miran
+// si hay escritor dentro.
+const RW_ESCRITOR: u32 = 1 << 31;
+const RW_PENDIENTE: u32 = 1 << 30;
+const RW_LECTORES: u32 = RW_PENDIENTE - 1;
+
+pub struct RwSpin<T> {
+    estado: core::sync::atomic::AtomicU32,
+    data: UnsafeCell<T>,
+}
+
+// Como `Spinlock`: el acceso exclusivo sólo exige `Send`. El acceso compartido
+// (`read`) da `&T` a varias CPU a la vez; quien lo usa debe limitarse a la
+// parte de `T` que lo admite (ver `vfs::VfsLectura`).
+unsafe impl<T: Send> Send for RwSpin<T> {}
+unsafe impl<T: Send> Sync for RwSpin<T> {}
+
+pub struct RwSpinGuard<'a, T> { rw: &'a RwSpin<T> }
+pub struct RwSpinLectura<'a, T> { rw: &'a RwSpin<T> }
+
+impl<T> RwSpin<T> {
+    pub const fn new(data: T) -> Self {
+        RwSpin { estado: core::sync::atomic::AtomicU32::new(0), data: UnsafeCell::new(data) }
+    }
+
+    /// Exclusivo, sin esperar.
+    pub fn try_lock(&self) -> Option<RwSpinGuard<'_, T>> {
+        let s = self.estado.load(Ordering::Relaxed);
+        if s & !RW_PENDIENTE != 0 { return None; }
+        self.estado.compare_exchange(s, RW_ESCRITOR, Ordering::Acquire, Ordering::Relaxed).ok()?;
+        Some(RwSpinGuard { rw: self })
+    }
+
+    /// Exclusivo (gira; no toca IF, como `Spinlock::lock`).
+    pub fn lock(&self) -> RwSpinGuard<'_, T> {
+        loop {
+            let s = self.estado.load(Ordering::Relaxed);
+            if s & !RW_PENDIENTE == 0 {
+                if self.estado.compare_exchange_weak(s, RW_ESCRITOR, Ordering::Acquire, Ordering::Relaxed).is_ok() {
+                    return RwSpinGuard { rw: self };
+                }
+            } else if s & RW_PENDIENTE == 0 {
+                self.estado.fetch_or(RW_PENDIENTE, Ordering::Relaxed);
+            }
+            core::hint::spin_loop();
+        }
+    }
+
+    /// Compartido, sin esperar: falla con un escritor dentro o esperando.
+    pub fn try_read(&self) -> Option<RwSpinLectura<'_, T>> {
+        let s = self.estado.load(Ordering::Relaxed);
+        if s & (RW_ESCRITOR | RW_PENDIENTE) != 0 || s & RW_LECTORES == RW_LECTORES { return None; }
+        self.estado.compare_exchange(s, s + 1, Ordering::Acquire, Ordering::Relaxed).ok()?;
+        Some(RwSpinLectura { rw: self })
+    }
+
+    /// Compartido: espera sólo a que salga un escritor.
+    pub fn read(&self) -> RwSpinLectura<'_, T> {
+        loop {
+            let s = self.estado.load(Ordering::Relaxed);
+            if s & RW_ESCRITOR == 0 && s & RW_LECTORES != RW_LECTORES
+                && self.estado.compare_exchange_weak(s, s + 1, Ordering::Acquire, Ordering::Relaxed).is_ok()
+            {
+                return RwSpinLectura { rw: self };
+            }
+            core::hint::spin_loop();
+        }
+    }
+}
+
+impl<'a, T> Deref for RwSpinGuard<'a, T> {
+    type Target = T;
+    fn deref(&self) -> &T { unsafe { &*self.rw.data.get() } }
+}
+impl<'a, T> DerefMut for RwSpinGuard<'a, T> {
+    fn deref_mut(&mut self) -> &mut T { unsafe { &mut *self.rw.data.get() } }
+}
+impl<'a, T> Drop for RwSpinGuard<'a, T> {
+    // Conserva `PENDIENTE`: lo pudo poner otro escritor que espera.
+    fn drop(&mut self) { self.rw.estado.fetch_and(!RW_ESCRITOR, Ordering::Release); }
+}
+impl<'a, T> Deref for RwSpinLectura<'a, T> {
+    type Target = T;
+    fn deref(&self) -> &T { unsafe { &*self.rw.data.get() } }
+}
+impl<'a, T> Drop for RwSpinLectura<'a, T> {
+    fn drop(&mut self) { self.rw.estado.fetch_sub(1, Ordering::Release); }
+}

@@ -175,3 +175,52 @@ pub fn terminar_intento() -> bool {
     if ok { INTENTOS_RESUELTOS.sumar(); } else { INTENTOS_ABORTADOS.sumar(); }
     ok
 }
+
+// ── [2.2.0] Tabla de descriptores tocada en un intento ─────────────────────
+// `open` y `close` sin el cerrojo grande cambian la tabla de fds del propio
+// proceso (sin hilos). Quien lee la tabla de OTRO proceso (`contar_ofd` del
+// flock, `pidfd_getfd`) lo hace con el cerrojo grande y debe ver entradas
+// enteras: anuncia a quién lee (`LECTOR_FDS`) y espera a que ningún intento
+// tenga marcada esa tabla; un intento que se marca y ve a un lector se aborta.
+// Con orden SeqCst en ambos lados, al menos uno de los dos ve al otro.
+
+#[repr(align(64))]
+struct MarcaFds(AtomicU64);
+#[allow(clippy::declare_interior_mutable_const)]
+const SIN_MARCA: MarcaFds = MarcaFds(AtomicU64::new(0));
+static MARCA_FDS: [MarcaFds; MAX] = [SIN_MARCA; MAX];
+/// 0 = nadie; `u64::MAX` = todas las tablas; si no, el pid del líder.
+static LECTOR_FDS: AtomicU64 = AtomicU64::new(0);
+
+/// Antes de cambiar la tabla de fds de `pid` en un intento. false: hay un
+/// lector; el intento queda abortado y no debe tocar la tabla.
+pub fn marcar_fds(pid: u64) -> bool {
+    let m = &MARCA_FDS[(yo() - 1) as usize].0;
+    m.store(pid, Ordering::SeqCst);
+    let l = LECTOR_FDS.load(Ordering::SeqCst);
+    if l != 0 && (l == u64::MAX || l == pid) {
+        m.store(0, Ordering::SeqCst);
+        abortar_intento();
+        return false;
+    }
+    true
+}
+
+pub fn desmarcar_fds() { MARCA_FDS[(yo() - 1) as usize].0.store(0, Ordering::Release); }
+
+/// Lee tablas de fds ajenas (`pid`, o todas con `u64::MAX`) sin cruzarse con
+/// un intento. Con el cerrojo grande (un solo lector a la vez). La espera es
+/// corta: un intento marcado sólo copia o vacía una entrada, sin cerrojos.
+pub fn leer_fds_ajenas<R>(pid: u64, f: impl FnOnce() -> R) -> R {
+    LECTOR_FDS.store(pid, Ordering::SeqCst);
+    for m in MARCA_FDS.iter() {
+        loop {
+            let v = m.0.load(Ordering::SeqCst);
+            if v == 0 || (pid != u64::MAX && v != pid) { break; }
+            core::hint::spin_loop();
+        }
+    }
+    let r = f();
+    LECTOR_FDS.store(0, Ordering::SeqCst);
+    r
+}

@@ -119,7 +119,7 @@ CARGAS_BASICAS = ("reposo", "help", "ls_bin", "elf_echo", "bench")
 LOCAL_ONLY_LOADS = ("meta_stat_muestras", "meta_abrir_muestras", "meta_crear_muestras", "munmap_muestras")
 # Cargas cuyo aviso se guarda y sale con el de la carga indicada.
 # Cargas adjuntas de las que la anotación sólo lleva las líneas con este prefijo.
-CARGAS_COMPACTAS = {"bifurcar": "[ESCALA] bifurcar"}
+CARGAS_COMPACTAS = {"bifurcar": "[ESCALA] bifurcar", "escala": "[ESCALA]"}
 CARGAS_ADJUNTAS = {"forkexec_true": "forkexec", "meta_muestras": "fichero", "escala": "syscall", "munmap": "syscall", "bifurcar": "syscall"}
 
 
@@ -590,7 +590,10 @@ def main() -> int:
                     # Sólo sus líneas de resultado y al principio de la anotación
                     # (que se corta a 3500 caracteres): detrás de `escala` y
                     # `munmap` no llegaba a verse.
-                    compactas = lineas[:1] + [x for x in lineas if x.lstrip().startswith(CARGAS_COMPACTAS[nombre])]
+                    # (`escala` sin las líneas de diagnóstico de tablas ni las de
+                    # «uno tras los fork»: no caben).
+                    compactas = lineas[:1] + [x for x in lineas if x.lstrip().startswith(CARGAS_COMPACTAS[nombre])
+                                              and " tablas: " not in x and " uno tras los fork: " not in x]
                     adjuntas.setdefault(CARGAS_ADJUNTAS[nombre], [])[:0] = compactas + [""]
                 elif nombre in CARGAS_ADJUNTAS:
                     adjuntas.setdefault(CARGAS_ADJUNTAS[nombre], []).extend(lineas + [""])

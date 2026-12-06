@@ -609,12 +609,19 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     grande (lo que tendría que esperar aborta y se repite con él): TCG, `stat`
     con dos CPU ×0,91 → ×1,49; KVM ×0,62 → ×0,86 (run 47708090262), aún por
     debajo de ×1 porque el cerrojo del VFS cubre todo el `stat`.
-    **Siguiente:** que los `stat` de ext2 no se excluyan entre sí (cerrojo de
-    lectores y escritor en el VFS: `metadatos` de ext2 ya toma `&self` y
-    protege sus cachés con cerrojos propios), `open`/`read`/`close` (la tabla
-    de descriptores y los ficheros abiertos los protege aún el cerrojo
-    grande), los procesos con hilos (hace falta un cerrojo por espacio de
-    direcciones que también tomen mmap/munmap/mprotect) y procfs/devfs.
+    **Hecho:** cerrojo de lectores y escritor en el VFS (los `stat` de ext2
+    ya no se excluyen entre sí): TCG, `stat` ×1,49 → ×1,73. **Hecho:**
+    `open`/`read`/`close` de ficheros del VFS se intentan sin el cerrojo
+    grande (la tabla de descriptores se marca mientras se cambia; quien la
+    lee desde otro proceso espera la marca): TCG, `abrir_leer` ×0,90 → ×1,48.
+    **Hecho:** el fallo anónimo de procesos con hilos sin el cerrojo grande
+    (toda escritura de hoja de usuario toma el cerrojo de PTE del espacio):
+    TCG, `fallos_hilos` ×0,08 → ×0,38, limitado por los shootdowns de munmap.
+    **Siguiente:** el COW de procesos con hilos (pide shootdown con IF=0 o
+    soltar el fallo a IF=1), los intentos de procesos con hilos (el búfer de
+    usuario puede desmapearse; hace falta el cerrojo de PTE o un contador de
+    usuarios del espacio), `write`, procfs/devfs y el reparto de marcos
+    (`ESTADO` se toma con IF=0 al rellenar la caché por CPU).
   - [ ] **CPUID desde Ring 3, cara con KVM en Intel.** En la run 47590367619
     (Xeon 8370C), cada CPUID cuesta 62 884 ciclos, y el arranque de glibc en
     px-banco ejecuta unas 72 por `execve` (`intel_check_word`): fork + execve
@@ -630,6 +637,10 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     en Intel (run 47605387319, Xeon 8573C) baja un 30 % (14 420 → 10 079) y
     fork + execve queda en ×1,2 frente a Alpine. Queda ver si el 8370C (Ice
     Lake) sigue siendo un caso aparte cuando la CI vuelva a caer en uno.
+    Para separar la salida a la VM de lo que pone cada núcleo, px-banco mide
+    ahora `cpuid` desde Ring 3 en Portix, Alpine y Debian sobre la misma VM:
+    si cuesta lo mismo en los tres, la diferencia de fork + execve en Intel no
+    viene del CPUID.
   - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
     con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
     Lo propio sería guardar el inodo en el descriptor.

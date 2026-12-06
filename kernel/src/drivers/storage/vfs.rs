@@ -445,7 +445,10 @@ impl VfsState {
     }
 }
 
-static VFS: Spinlock<VfsState> = Spinlock::new(VfsState::new());
+/// [2.2.0] Cerrojo de lectores y escritor: `lock()` es exclusivo, como antes;
+/// `read()` sólo para `VfsLectura` (resolver montajes y `metadatos` de los
+/// sistemas que declaran `metadatos_concurrentes`).
+static VFS: crate::arch::spinlock::RwSpin<VfsState> = crate::arch::spinlock::RwSpin::new(VfsState::new());
 
 /// [T-001] Modo degradado: el arranque no encontró raíz ext2 (o no tenía
 /// /bin/init). No hay PID 1 ni rescate FAT; sólo la consola del núcleo.
@@ -480,7 +483,7 @@ pub fn origen_de(punto: &str) -> Option<String> {
 /// sistemas distintos con el mismo inodo parecían el mismo). Coincide con el
 /// MAJ:MIN de `/proc/self/mountinfo`.
 pub fn st_dev_de(path: &str) -> u64 {
-    let Some(g) = tomar_vfs() else { return 0 };
+    let Some(g) = tomar_vfs_lectura() else { return 0 };
     let (_, i) = g.resolve_fs(path);
     drop(g);
     if i == usize::MAX { 0 } else { 16 + i as u64 }
@@ -577,7 +580,7 @@ pub fn list_mounts() -> Vec<(String, &'static str)> {
 }
 
 pub fn resolve_fs(path: &str) -> (FsType, usize) {
-    VFS.lock().resolve_fs(path)
+    VFS.read().resolve_fs(path)
 }
 
 /// [CICLO 51] Monta un sistema de ficheros que implementa el contrato
@@ -609,7 +612,7 @@ const INTENTOS_VFS: u32 = 4096;
 
 /// [2.2.0] El cerrojo del VFS; en un intento sin el cerrojo grande
 /// (`bkl::intento_activo`) no se espera: si está ocupado, el intento se aborta.
-fn tomar_vfs() -> Option<crate::arch::spinlock::SpinlockGuard<'static, VfsState>> {
+fn tomar_vfs() -> Option<crate::arch::spinlock::RwSpinGuard<'static, VfsState>> {
     if crate::arch::bkl::intento_activo() {
         // Espera acotada (el dueño suele ser otro `stat` de unos cientos de
         // ciclos): nunca indefinida con IF=0, el dueño podría estar esperando
@@ -626,12 +629,74 @@ fn tomar_vfs() -> Option<crate::arch::spinlock::SpinlockGuard<'static, VfsState>
     }
 }
 
+/// [2.2.0] El VFS compartido con otras CPU: sólo lo que admite lectores
+/// simultáneos (la tabla de montajes y los sistemas con
+/// `metadatos_concurrentes`). No da acceso a la ramfs ni a nada `&mut`.
+struct VfsLectura(crate::arch::spinlock::RwSpinLectura<'static, VfsState>);
+impl VfsLectura {
+    fn resolve_fs(&self, path: &str) -> (FsType, usize) { self.0.resolve_fs(path) }
+    fn tiene_generico(&self, idx: usize) -> bool { self.0.genericos[idx].is_some() }
+    fn concurrente(&self, idx: usize) -> Option<&dyn crate::fs::SistemaDeFicheros> {
+        let fs = self.0.genericos[idx].as_ref()?;
+        if fs.metadatos_concurrentes() { Some(fs.as_ref()) } else { None }
+    }
+}
+
+/// Como `tomar_vfs`, compartido.
+fn tomar_vfs_lectura() -> Option<VfsLectura> {
+    if crate::arch::bkl::intento_activo() {
+        for _ in 0..INTENTOS_VFS {
+            if let Some(g) = VFS.try_read() { return Some(VfsLectura(g)); }
+            core::hint::spin_loop();
+        }
+        crate::arch::bkl::abortar_intento();
+        None
+    } else {
+        Some(VfsLectura(VFS.read()))
+    }
+}
+
 pub fn es_ruta_fs(path: &str) -> bool {
     if es_ruta_virtual(path) { return false; }
-    let Some(g) = tomar_vfs() else { return false };
+    let Some(g) = tomar_vfs_lectura() else { return false };
     let (t, idx) = g.resolve_fs(path);
     if idx == usize::MAX { return false; }
-    t == FsType::RamFs || g.genericos[idx].is_some()
+    t == FsType::RamFs || g.tiene_generico(idx)
+}
+
+/// [2.2.0] `read` de `path` desde `desplazamiento`, como `metadatos_de`: con
+/// el VFS compartido si el sistema tiene `leer_compartido`.
+pub fn leer_de(path: &str, desplazamiento: u64, buf: &mut [u8]) -> Option<crate::fs::Resultado<usize>> {
+    if es_ruta_virtual(path) { return None; }
+    {
+        let g = tomar_vfs_lectura()?;
+        let (_t, idx) = g.resolve_fs(path);
+        if idx == usize::MAX { return None; }
+        if let Some(fs) = g.concurrente(idx) {
+            if let Some(r) = fs.leer_compartido(path, desplazamiento, buf) { return Some(r); }
+        }
+    }
+    con_fs(path, |fs| fs.leer(path, desplazamiento, buf))
+}
+
+/// [2.2.0] `stat`/`lstat` de `path`. `None`: no es de un sistema del contrato
+/// (o se abortó un intento sin el cerrojo grande); `Some(None)`: lo es pero no
+/// hay sistema que lo sirva. Si el sistema admite `metadatos` simultáneos, con
+/// el cerrojo del VFS compartido: dos `stat` en dos CPU no se esperan.
+pub fn metadatos_de(path: &str, seguir: bool) -> Option<Option<crate::fs::Resultado<crate::fs::Metadatos>>> {
+    if es_ruta_virtual(path) { return None; }
+    {
+        let g = tomar_vfs_lectura()?;
+        let (t, idx) = g.resolve_fs(path);
+        if idx == usize::MAX { return None; }
+        if let Some(fs) = g.concurrente(idx) {
+            return Some(Some(if seguir { fs.metadatos(path) } else { fs.metadatos_sin_seguir(path) }));
+        }
+        if t != FsType::RamFs && !g.tiene_generico(idx) { return None; }
+    }
+    let r = con_fs(path, |fs| if seguir { fs.metadatos(path) } else { fs.metadatos_sin_seguir(path) });
+    if r.is_none() && crate::arch::bkl::intento_abortado() { return None; }
+    Some(r)
 }
 
 /// [CICLO 51] Ejecuta `f` sobre el sistema de ficheros que sirve `path`

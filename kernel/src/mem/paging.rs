@@ -225,6 +225,12 @@ pub fn fin_lote_tlb() {
     }
 }
 
+/// [2.2.0] `invlpg` sólo en esta CPU (sin shootdown).
+#[inline]
+fn invlpg_local(vaddr: usize) {
+    unsafe { core::arch::asm!("invlpg [{}]", in(reg) vaddr, options(nostack, nomem)) }
+}
+
 pub fn flush_tlb_page(vaddr: usize) {
     unsafe { core::arch::asm!("invlpg [{}]", in(reg) vaddr, options(nostack, nomem)) }
     // [T-025 E2] Página de la mitad superior (núcleo): invalidar en todos los núcleos.
@@ -651,12 +657,21 @@ pub fn map_page(cr3: u64, vaddr: usize, paddr: usize, flags: u64) -> Result<(), 
     .ok_or("no PT")?;
 
     let pte_index = pt_index(vaddr);
-    unsafe {
-        let clean_flags = flags & PTE_FLAGS_MASK;
-        let pte_val = (paddr as u64 & PTE_ADDR_MASK) | clean_flags;
-        write_entry(pt_p, pte_index, pte_val);
-    }
+    let clean_flags = flags & PTE_FLAGS_MASK;
+    let pte_val = (paddr as u64 & PTE_ADDR_MASK) | clean_flags;
+    con_hoja_bloqueada(cr3, vaddr, || unsafe { write_entry(pt_p, pte_index, pte_val); });
 
+    // Con el cerrojo de PTE tomado (materializar una página perezosa) no se
+    // espera ningún acuse de otra CPU, que podría estar esperando este mismo
+    // cerrojo con IF=0: ausente → presente no lo necesita y quien materializa
+    // invalida otra vez al soltarlo.
+    // Sólo `invlpg` local: `flush_tlb_page` haría el shootdown a los demás
+    // hilos del espacio con el cerrojo tomado (y, en el fallo sin cerrojo
+    // grande, con IF=0: dos CPUs así se esperaban el acuse la una a la otra).
+    if pte_tomado().load(Ordering::Relaxed) == cr3 {
+        if cr3 == read_cr3() { invlpg_local(vaddr); }
+        return Ok(());
+    }
     flush_tlb_page_en(cr3, vaddr);
 
     Ok(())
@@ -667,11 +682,12 @@ pub fn unmap_page(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
     // núcleo se clona antes de tocar nada.
     let pt_p = private_leaf_table(cr3, vaddr, false).ok_or("sin tabla")?;
     let pte_index = pt_index(vaddr);
-    unsafe {
+    con_hoja_bloqueada(cr3, vaddr, || unsafe {
         let pte = read_entry(pt_p, pte_index);
         if pte & PRESENT == 0 && !es_perezosa(pte) && !es_protegida(pte) { return Err("no PTE"); }
         write_entry(pt_p, pte_index, 0);
-    }
+        Ok(())
+    })?;
     flush_tlb_page_en(cr3, vaddr);
 
     Ok(())
@@ -737,14 +753,41 @@ const RAMA_PRESENTE: u64 = 3;
 const RAMA_OCULTAR: u64 = 4;
 
 struct GuardPte { t0: u64, lock: &'static core::sync::atomic::AtomicBool }
+/// [2.2.0] `cr3` cuyo cerrojo de PTE tiene esta CPU (0 = ninguno): así las
+/// escrituras de hoja (`con_hoja_bloqueada`) no lo vuelven a pedir cuando las
+/// llama quien ya lo tiene (`materializar_perezosa` → `map_page`).
+#[repr(align(64))]
+struct PteTomado(AtomicU64);
+#[allow(clippy::declare_interior_mutable_const)]
+const PTE_NINGUNO: PteTomado = PteTomado(AtomicU64::new(0));
+static PTE_TOMADO: [PteTomado; crate::arch::percpu::MAX_CPUS] = [PTE_NINGUNO; crate::arch::percpu::MAX_CPUS];
+#[inline]
+fn pte_tomado() -> &'static AtomicU64 {
+    &PTE_TOMADO[crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1)].0
+}
+
 fn cerrojo_pte(cr3: u64) -> GuardPte {
     let lock = pte_lock_for(cr3);
     while lock.compare_exchange_weak(false, true,
             core::sync::atomic::Ordering::Acquire, core::sync::atomic::Ordering::Relaxed).is_err() {
         core::hint::spin_loop();
     }
+    pte_tomado().store(cr3, Ordering::Relaxed);
     let t0 = unsafe { core::arch::x86_64::_rdtsc() };
     GuardPte { t0, lock }
+}
+
+/// [2.2.0] Lee y escribe una entrada de hoja de memoria de usuario con el
+/// cerrojo de PTE de su espacio. Los hilos de un proceso resuelven fallos
+/// anónimos sin el cerrojo grande (`materializar_anonima_rapida`) mientras
+/// otro hilo hace munmap/mmap con él: sin este cerrojo, la escritura de uno
+/// pisaba la del otro (un marco perdido, o una página viva tras su munmap).
+/// Sólo la hoja: crear o clonar tablas queda fuera (puede reservar memoria).
+#[inline]
+fn con_hoja_bloqueada<R>(cr3: u64, vaddr: usize, f: impl FnOnce() -> R) -> R {
+    if vaddr >= crate::process::USER_STACK_TOP || pte_tomado().load(Ordering::Relaxed) == cr3 { return f(); }
+    let _g = cerrojo_pte(cr3);
+    f()
 }
 /// [2.2.0] Como `cerrojo_pte`, pero sin esperar: el fallo de página sin el
 /// cerrojo grande corre con IF=0 y quien tiene este cerrojo puede estar
@@ -754,6 +797,7 @@ fn try_cerrojo_pte(cr3: u64) -> Option<GuardPte> {
     let lock = pte_lock_for(cr3);
     lock.compare_exchange(false, true,
         core::sync::atomic::Ordering::Acquire, core::sync::atomic::Ordering::Relaxed).ok()?;
+    pte_tomado().store(cr3, Ordering::Relaxed);
     Some(GuardPte { t0: unsafe { core::arch::x86_64::_rdtsc() }, lock })
 }
 impl Drop for GuardPte {
@@ -764,6 +808,7 @@ impl Drop for GuardPte {
             PTE_CERROJO_PEOR_CICLOS.store(dt, Ordering::Relaxed);
             PTE_CERROJO_RAMA.store(RAMA_ACTUAL.load(Ordering::Relaxed), Ordering::Relaxed);
         }
+        pte_tomado().store(0, Ordering::Relaxed);
         self.lock.store(false, core::sync::atomic::Ordering::Release);
     }
 }
@@ -861,13 +906,14 @@ pub fn mark_page_cow(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
     // [FIX-ALIAS] La marca COW se escribe en tablas privadas del proceso.
     let pt_p = private_leaf_table(cr3, vaddr, false).ok_or("sin tabla")?;
     let pte_index = pt_index(vaddr);
-    unsafe {
+    con_hoja_bloqueada(cr3, vaddr, || unsafe {
         let pte = read_entry(pt_p, pte_index);
         if pte & PRESENT == 0 { return Err("no PTE"); }
         let paddr = pte & PTE_ADDR_MASK;
         let new_flags = (pte & PTE_FLAGS_MASK & !WRITABLE) | COW_FLAG;
         write_entry(pt_p, pte_index, paddr | new_flags);
-    }
+        Ok(())
+    })?;
     flush_tlb_page_en(cr3, vaddr);
     Ok(())
 }
@@ -887,12 +933,12 @@ pub fn compartir_marco(paddr: usize) -> bool {
 pub fn marcar_compartida(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
     let pt_p = private_leaf_table(cr3, vaddr, false).ok_or("sin tabla")?;
     let pte_index = pt_index(vaddr);
-    unsafe {
+    con_hoja_bloqueada(cr3, vaddr, || unsafe {
         let pte = read_entry(pt_p, pte_index);
         if pte & PRESENT == 0 { return Err("no PTE"); }
         write_entry(pt_p, pte_index, pte | COMPARTIDA_FLAG);
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 pub fn mark_range_cow(cr3: u64, vaddr_start: usize, pages: usize) -> Result<(), &'static str> {
@@ -1130,7 +1176,7 @@ pub fn pagina_del_proceso(cr3: u64, vaddr: usize) -> bool {
 pub fn mapear_perezosa(cr3: u64, vaddr: usize, prot: u32) -> Result<(), &'static str> {
     let aligned = page_align_down(vaddr);
     let pt_p = private_leaf_table(cr3, aligned, true).ok_or("sin tabla")?;
-    unsafe { write_entry(pt_p, pt_index(aligned), pte_perezosa(prot)); }
+    con_hoja_bloqueada(cr3, aligned, || unsafe { write_entry(pt_p, pt_index(aligned), pte_perezosa(prot)); });
     flush_tlb_page_en(cr3, aligned);
     Ok(())
 }
@@ -1157,7 +1203,7 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
         let cow = pte & COW_FLAG != 0;
         let nueva = (pte & PTE_ADDR_MASK) | flags_desde_prot(prot, cow);
         let pt_p = match private_leaf_table(cr3, aligned, true) { Some(t) => t, None => return false };
-        unsafe { write_entry(pt_p, pt_index(aligned), nueva); }
+        con_hoja_bloqueada(cr3, aligned, || unsafe { write_entry(pt_p, pt_index(aligned), nueva); });
         flush_tlb_page_en(cr3, aligned);
         PROTEGIDAS_RESTAURADAS.fetch_add(1, Ordering::Relaxed);
         return true;
@@ -1191,6 +1237,7 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
         } else if actual & PRESENT != 0 {
             // Otra CPU ya la materializó: no se duplica el marco.
             PTE_YA_MATERIALIZADA.fetch_add(1, Ordering::Relaxed);
+            drop(_g); // el shootdown espera acuses: fuera del cerrojo de PTE
             liberar_marco_usuario(marco);
             flush_tlb_page_en(cr3, aligned);
             return true;
@@ -1217,9 +1264,12 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
 /// quedó resuelto; None si hay que ir por el camino de siempre: página
 /// protegida, de fichero, sin permiso (acaba en señal), sin memoria o con un
 /// cerrojo tomado por otra CPU (no se espera con IF=0, ver `try_cerrojo_pte`).
-/// Nadie más cambia estas tablas a la vez: sólo el propio proceso hace
-/// mmap/munmap/mprotect en su espacio, y quien lo toca desde fuera
-/// (`process_vm_writev`) materializa con el mismo cerrojo de PTE.
+/// [2.2.0] También con hilos: otro hilo puede hacer mmap/munmap/mprotect a la
+/// vez (con el cerrojo grande), pero toda escritura de hoja de usuario toma el
+/// mismo cerrojo de PTE (`con_hoja_bloqueada`, `mprotect_page`), y aquí sólo se
+/// escribe una entrada que, con él tomado, sigue siendo perezosa. Ausente →
+/// presente no pide shootdown (ninguna TLB guarda una entrada ausente) y el
+/// `map_page` de abajo sólo invalida en esta CPU (es el espacio cargado).
 pub fn materializar_anonima_rapida(cr3: u64, vaddr: usize, escritura: bool) -> Option<bool> {
     let descarte = |i: usize| { RAPIDA_DESCARTES[i].fetch_add(1, Ordering::Relaxed); None };
     let aligned = page_align_down(vaddr);
@@ -1246,7 +1296,9 @@ pub fn materializar_anonima_rapida(cr3: u64, vaddr: usize, escritura: bool) -> O
             drop(g);
             PTE_YA_MATERIALIZADA.fetch_add(1, Ordering::Relaxed);
             liberar_marco_usuario(marco);
-            flush_tlb_page(aligned);
+            // Ausente → presente (la puso otra CPU): basta la TLB de ésta, y
+            // con IF=0 no se espera el acuse de nadie.
+            invlpg_local(aligned);
             return Some(true);
         }
         _ => { drop(g); liberar_marco_usuario(marco); return None; }
@@ -1876,6 +1928,11 @@ pub fn liberar_tablas_vacias(cr3: u64, lo: usize, hi: usize) -> usize {
             && master_subtable(m2, pd_index(v)) != Some(pt_p)
         {
             let pt = unsafe { core::slice::from_raw_parts(phys_to_virt(pt_p) as *const u64, PAGE_ENTRIES) };
+            // [2.2.0] Con el cerrojo de PTE: un hilo que resuelve un fallo
+            // anónimo sin el cerrojo grande comprueba su entrada y escribe con
+            // él tomado; así no escribe en una tabla que ya se está soltando
+            // (o ve la entrada del directorio borrada y va por el camino lento).
+            let _g = cerrojo_pte(cr3);
             if pt.iter().all(|&e| e == 0) {
                 unsafe { write_entry(pd_p, pd_index(v), 0); }
                 vacias[n] = pt_p;
@@ -2208,6 +2265,27 @@ pub fn preparar_rango_de_pila(vaddr: usize, count: usize) -> bool {
         page += PAGE_SIZE;
     }
     true
+}
+
+/// [2.2.0] Como `is_user_range_writable` pero sin tocar nada: true sólo si
+/// todas las páginas ya están presentes, son de usuario y escribibles (no COW).
+/// Para los intentos sin el cerrojo grande (IF=0): sin fallos de página con el
+/// cerrojo del VFS tomado. Proceso sin hilos: nadie más cambia sus tablas.
+pub fn rango_usuario_escribible_ya(vaddr: usize, count: usize) -> bool {
+    if count == 0 { return true; }
+    let end = match vaddr.checked_add(count) { Some(e) => e, None => return false };
+    if vaddr < 0x1000 || end > crate::process::USER_STACK_TOP { return false; }
+    let cr3 = read_cr3();
+    let mut page = vaddr & !(PAGE_SIZE - 1);
+    let end_page = (end - 1) & !(PAGE_SIZE - 1);
+    loop {
+        match translate(cr3, page) {
+            Some((_, f)) if f & PRESENT != 0 && f & USER != 0 && f & WRITABLE != 0 && f & COW_FLAG == 0 => {}
+            _ => return false,
+        }
+        if page == end_page { return true; }
+        page += PAGE_SIZE;
+    }
 }
 
 pub fn is_user_range_writable(vaddr: usize, count: usize) -> bool {

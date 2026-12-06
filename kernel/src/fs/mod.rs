@@ -98,9 +98,16 @@ pub trait SistemaDeFicheros: Send {
     fn fijar_montaje(&mut self, prefijo: &str);
 
     fn metadatos(&self, ruta: &str) -> Resultado<Metadatos>;
+    /// [2.2.0] `metadatos`/`metadatos_sin_seguir` admiten llamadas simultáneas
+    /// desde varias CPU (con el cerrojo del VFS compartido): el tipo es `Sync`
+    /// y su estado interno de `&self` va con cerrojos propios. Por defecto no.
+    fn metadatos_concurrentes(&self) -> bool { false }
     /// [T-002] lstat(2): metadatos del propio nodo sin seguir un enlace simbólico final.
     fn metadatos_sin_seguir(&self, ruta: &str) -> Resultado<Metadatos> { self.metadatos(ruta) }
     fn leer(&mut self, ruta: &str, desplazamiento: u64, buf: &mut [u8]) -> Resultado<usize>;
+    /// [2.2.0] `leer` con `&self`, para sistemas con `metadatos_concurrentes`
+    /// cuya lectura sólo toca cachés con cerrojo propio. `None`: no lo admite.
+    fn leer_compartido(&self, _ruta: &str, _desplazamiento: u64, _buf: &mut [u8]) -> Option<Resultado<usize>> { None }
     fn escribir(&mut self, ruta: &str, desplazamiento: u64, datos: &[u8]) -> Resultado<usize>;
     fn crear(&mut self, ruta: &str, modo: u32) -> Resultado<()>;
     fn truncar(&mut self, ruta: &str, longitud: u64) -> Resultado<()>;

@@ -1046,12 +1046,18 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     let rapida_anonima = ec & 1 == 0 && ec & 4 != 0;
     let rapida_cow = ec & 7 == 7;
     if (rapida_anonima || rapida_cow) && crate::syscall::BKL_FREE.load(core::sync::atomic::Ordering::Relaxed) {
-        let solo = unsafe {
+        // [2.2.0] La reserva anónima también con hilos: las escrituras de hoja
+        // de mmap/munmap/fork toman el mismo cerrojo de PTE (`con_hoja_bloqueada`),
+        // una página que pasa de ausente a presente no está en la TLB de nadie
+        // (no hace falta shootdown) y execve/exit no liberan el espacio mientras
+        // otra CPU lo tenga cargado. El COW sigue exigiendo un proceso sin hilos:
+        // cambiar una página presente sí pide invalidar la TLB de los demás hilos.
+        let (propio, solo) = unsafe {
             let cur = crate::process::current_raw();
-            !cur.is_null() && !(*cur).es_hilo && (*cur).cr3_compartido != (*cur).cr3
-                && (*cur).cr3 == crate::mem::paging::read_cr3()
+            let propio = !cur.is_null() && (*cur).cr3 == crate::mem::paging::read_cr3();
+            (propio, propio && !(*cur).es_hilo && (*cur).cr3_compartido != (*cur).cr3)
         };
-        let resuelto = solo && if rapida_cow {
+        let resuelto = (if rapida_cow { solo } else { propio }) && if rapida_cow {
             crate::mem::paging::romper_cow_rapida(crate::mem::paging::read_cr3(), cr2 as usize) == Some(true)
         } else {
             crate::mem::paging::materializar_anonima_rapida(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0) == Some(true)

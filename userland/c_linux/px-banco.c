@@ -110,6 +110,13 @@ static char f_fijo[4200];
 static char f_tmp[4200];
 
 static void op_syscall(void) { syscall(SYS_getppid); }
+/* CPUID (hoja 0) desde Ring 3: con KVM es siempre una salida a la VM. glibc
+ * ejecuta decenas en cada arranque de un proceso (tamaños de caché); medirlo en
+ * los tres sistemas separa el coste de la salida del de cada núcleo. */
+static void op_cpuid(void) {
+    unsigned a = 0, b, c = 0, d;
+    __asm__ volatile("cpuid" : "+a"(a), "=b"(b), "+c"(c), "=d"(d));
+}
 
 static void op_abrir_cerrar(void) {
     int fd = open(f_fijo, O_RDONLY);
@@ -286,6 +293,7 @@ int main(int argc, char **argv) {
            (long long)res.tv_sec * 1000000000ll + res.tv_nsec, paso_del_reloj(), sysconf(_SC_NPROCESSORS_ONLN));
     fflush(stdout);
     medir("syscall_getppid", op_syscall, 256, 0);
+    medir("cpuid", op_cpuid, 64, 0);
     medir("abrir_cerrar", op_abrir_cerrar, 32, 0);
     medir("stat", op_stat, 32, 0);
     medir("leer_dev_zero_4k", op_leer_cero, 32, 0);

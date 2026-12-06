@@ -5665,14 +5665,20 @@ pub fn matar_grupo_por_senal(pid: u64, code: i32, term_signal: u8) -> usize {
 
 pub fn fd_alloc(proc: &mut Process, entry: FdEntry) -> Option<usize> {
     let limit = (proc.rlimit_nofile as usize).min(MAX_FDS);
+    // [2.2.0] En un intento sin el cerrojo grande (ver `bkl::marcar_fds`).
+    let intento = crate::arch::bkl::intento_activo();
+    if intento && !crate::arch::bkl::marcar_fds(proc.pid) { return None; }
     let fds = tabla_fds(proc);
+    let mut r = None;
     for i in 0..limit {
         if fds[i].is_none() {
             fds[i] = Some(entry);
-            return Some(i);
+            r = Some(i);
+            break;
         }
     }
-    None
+    if intento { crate::arch::bkl::desmarcar_fds(); }
+    r
 }
 
 pub fn fd_alloc_at(proc: &mut Process, fd: usize, entry: FdEntry) -> Option<usize> {
@@ -5698,6 +5704,11 @@ pub fn fd_get(proc: &Process, fd: usize) -> Option<&FdEntry> {
 
 pub fn clone_fd_from_pid(target_pid: u64, target_fd: usize) -> Option<FdEntry> {
     if target_fd >= MAX_FDS { return None; }
+    // Un hilo usa la tabla de su líder: se espera a cualquier intento.
+    crate::arch::bkl::leer_fds_ajenas(u64::MAX, || clone_fd_from_pid_interno(target_pid, target_fd))
+}
+
+fn clone_fd_from_pid_interno(target_pid: u64, target_fd: usize) -> Option<FdEntry> {
     let ptab = PROCESS_TABLE.lock();
     for p in &ptab.processes {
         unsafe {
@@ -5774,7 +5785,11 @@ pub fn fd_fijar_no_bloqueante(entry: &mut FdEntry, activar: bool) {
 
 pub fn fd_close(proc: &mut Process, fd: usize) {
     if fd < MAX_FDS {
-        if let Some(entry) = tabla_fds(proc)[fd].take() {
+        let intento = crate::arch::bkl::intento_activo();
+        if intento && !crate::arch::bkl::marcar_fds(proc.pid) { return; }
+        let quitada = tabla_fds(proc)[fd].take();
+        if intento { crate::arch::bkl::desmarcar_fds(); }
+        if let Some(entry) = quitada {
             // [2.2.0] cerrar cualquier fd de un fichero suelta los cerrojos POSIX del proceso.
             let tgid = if proc.es_hilo { proc.tgid } else { proc.pid };
             crate::syscall::cerrojos::al_cerrar(tgid, fd, &entry);
@@ -5831,6 +5846,10 @@ pub fn fd_entry_release(entry: FdEntry) {
 /// abierta `ofd`: referencias iniciales de un `flock`. Los hilos usan la tabla
 /// del líder, así que sólo se recorren líderes.
 pub fn contar_ofd(ofd: u32) -> u32 {
+    crate::arch::bkl::leer_fds_ajenas(u64::MAX, || contar_ofd_interno(ofd))
+}
+
+fn contar_ofd_interno(ofd: u32) -> u32 {
     let guard = PROCESS_TABLE.lock();
     let mut n = 0u32;
     for p in guard.processes.iter() {

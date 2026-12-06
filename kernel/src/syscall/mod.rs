@@ -1231,10 +1231,20 @@ fn is_bkl_free(num: u64, a1: u64) -> bool {
 /// tendría que esperar aborta el intento y la syscall se repite con él (ver
 /// `bkl::intento_activo`). Con dos CPU, `stat` escalaba ×0,87: las dos se
 /// turnaban el cerrojo en cada llamada.
+/// [2.2.0] También `open`/`openat` de sólo lectura (sin crear ni truncar),
+/// `read` (sólo de ficheros del VFS; lo demás aborta) y `close` (sólo de
+/// ficheros del VFS sin cerrojos POSIX vivos): un `open` abortado no reserva
+/// el fd, un `read` abortado no mueve la posición, un `close` abortado no
+/// quita la entrada.
 #[inline]
-fn is_stat_attempt(num: u64, a1: u64, a3: u64, a4: u64) -> bool {
+fn is_stat_attempt(num: u64, a1: u64, a2: u64, a3: u64, a4: u64) -> bool {
     let fdcwd = a1 as i32 == AT_FDCWD;
+    // O_NOCTTY, O_NONBLOCK, O_LARGEFILE, O_DIRECTORY, O_NOFOLLOW, O_NOATIME, O_CLOEXEC.
+    const OPEN_LECTURA: u32 = 0x100 | 0x800 | 0x8000 | 0x10000 | 0x20000 | 0x40000 | 0x80000;
     match num {
+        0 | 3 => !serial::trace_enabled(),
+        2 => (a2 as u32 & !OPEN_LECTURA) == 0 && !serial::trace_enabled(),
+        257 => fdcwd && (a3 as u32 & !OPEN_LECTURA) == 0 && !serial::trace_enabled(),
         4 | 6 => true,
         // AT_SYMLINK_NOFOLLOW y AT_NO_AUTOMOUNT (0x800); AT_EMPTY_PATH no (fstat).
         262 => fdcwd && (a4 as i32 & !(AT_SYMLINK_NOFOLLOW | 0x800)) == 0,
@@ -1271,7 +1281,7 @@ fn return_work_pending() -> bool {
 /// syscalls ni perfil de la vida (los dos los anota el camino normal).
 #[inline]
 fn try_bkl_free_syscall(num: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, current_rsp: u64) -> Option<SyscallResult> {
-    let intento = !is_bkl_free(num, a1) && is_stat_attempt(num, a1, a3, a4);
+    let intento = !is_bkl_free(num, a1) && is_stat_attempt(num, a1, a2, a3, a4);
     if !(intento || is_bkl_free(num, a1))
         || !BKL_FREE.load(core::sync::atomic::Ordering::Relaxed)
         || crate::system::devsuite::TRACE_ENABLED.load(core::sync::atomic::Ordering::Relaxed)
@@ -2213,6 +2223,11 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
         Some(e) => e.clone(),
         None => return (-9, 0),
     };
+    // [2.2.0] Sin el cerrojo grande sólo ficheros del VFS (`es_intento`).
+    if crate::arch::bkl::intento_activo() && !matches!(entry.fd_type, FdType::FsFile(_)) {
+        crate::arch::bkl::abortar_intento();
+        return (-11, 0);
+    }
     // read de 0 bytes sobre un fd válido: 0 sin tocar nada (semántica Linux).
     if count == 0 { return (0, 0); }
     // [HITO2-DIAG] /dev/udmabuf comparte DeviceType::Null con /dev/null
@@ -3021,6 +3036,13 @@ pub(crate) fn do_open_path(path: &str, flags: u32) -> i64 {
     let actual_len = path.len().min(255);
     path_buf[..actual_len].copy_from_slice(&path.as_bytes()[..actual_len]);
 
+    // [2.2.0] devfs y procfs, con el cerrojo grande.
+    if crate::arch::bkl::intento_activo()
+        && (crate::drivers::storage::vfs::is_devfs_path(path) || crate::drivers::storage::procfs::is_procfs_path(path))
+    {
+        crate::arch::bkl::abortar_intento();
+        return -11;
+    }
     // VFS routing: check if path belongs to devfs (/dev)
     if crate::drivers::storage::vfs::is_devfs_path(path) {
         return sys_open_devfs(path, &path_buf, actual_len, flags);
@@ -3036,6 +3058,7 @@ pub(crate) fn do_open_path(path: &str, flags: u32) -> i64 {
     if crate::drivers::storage::vfs::es_ruta_fs(path) {
         return sys_open_ramfs(path, &path_buf, actual_len, flags);
     }
+    if crate::arch::bkl::intento_activo() { crate::arch::bkl::abortar_intento(); return -11; }
 
     // [T-001] Sin raiz montada bajo el contrato no hay sistema de ficheros
     // que sirva esta ruta: ENODEV explicito (la FAT de rescate fue podada).
@@ -3071,7 +3094,17 @@ fn sys_open(path_ptr: usize, flags: u32) -> i64 {
 /// [CICLO 51] Apertura sobre cualquier `SistemaDeFicheros` (nombre histórico).
 fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u32) -> i64 {
     use crate::drivers::storage::vfs;
-    let meta = vfs::con_fs(path, |fs| fs.metadatos(path)).unwrap_or(Err(crate::fs::errno::ENOENT));
+    // [2.2.0] Con el VFS compartido si el sistema lo admite.
+    let meta = vfs::metadatos_de(path, true).flatten().unwrap_or(Err(crate::fs::errno::ENOENT));
+    if crate::arch::bkl::intento_activo() {
+        // Un intento (sólo lectura, ver `es_intento`) no crea, no trunca y no
+        // abre FIFOs; abortado, no reserva el fd.
+        let es_fifo = matches!(meta, Ok(m) if m.modo & 0o170000 == 0o010000);
+        if crate::arch::bkl::intento_abortado() || es_fifo || meta.is_err() && (flags & 0x0040) != 0 {
+            crate::arch::bkl::abortar_intento();
+            return -11;
+        }
+    }
     let is_dir = matches!(meta, Ok(m) if m.es_dir());
     if is_dir {
         if (flags & (0x0001 | 0x0002 | 0x0040 | 0x0200)) != 0 {
@@ -3086,8 +3119,9 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
         };
         let mut rpath = [0u8; 256];
         rpath[..actual_len].copy_from_slice(&path_buf[..actual_len]);
+        let ofd = cerrojos::nueva_ofd();
         let info = process::FsFileInfo {
-            ofd: cerrojos::nueva_ofd(),
+            ofd,
             path: rpath,
             path_len: actual_len,
             size: 0,
@@ -3097,7 +3131,9 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
         let fd_entry = process::FdEntry::new(process::FdType::FsFile(info));
         return match process::fd_alloc(proc, fd_entry) {
             Some(fd) => fd as i64,
-            None => -24i64,
+            // [2.2.0] Sin fd (o intento abortado, que se repetirá entero): la
+            // descripción nueva no la usa nadie.
+            None => { cerrojos::soltar_ofd(ofd); -24i64 }
         };
     }
     // [CICLO 48] FIFO con nombre: se abre como tuberia compartida, no como fichero.
@@ -3146,8 +3182,9 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
     let pos = if (flags & 0x0400) != 0 { size } else { 0 };
     let mut rpath = [0u8; 256];
     rpath[..actual_len].copy_from_slice(&path_buf[..actual_len]);
+    let ofd = cerrojos::nueva_ofd();
     let info = process::FsFileInfo {
-        ofd: cerrojos::nueva_ofd(),
+        ofd,
         path: rpath,
         path_len: actual_len,
         size,
@@ -3173,6 +3210,7 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
                 if serial::trace_enabled() {
                     serial::write_str("[RAMFS] OPEN: no free fd\n");
                 }
+                cerrojos::soltar_ofd(ofd); // [2.2.0] (o intento abortado)
                 return -24;
             }
         }
@@ -3196,7 +3234,13 @@ fn sys_read_ramfile_medido(fd: i32, buf: usize, count: usize, info: &process::Fs
     use crate::fs::ext2::perfil as pf;
     let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("/tmp/f");
     // [CICLO 51] lectura por el contrato `SistemaDeFicheros`
-    let actual_size = crate::drivers::storage::vfs::con_fs(path_str, |fs| fs.metadatos(path_str).map(|m| m.tam).unwrap_or(info.size)).unwrap_or(info.size);
+    let intento = crate::arch::bkl::intento_activo();
+    let actual_size = match crate::drivers::storage::vfs::metadatos_de(path_str, true) {
+        Some(Some(Ok(m))) => m.tam,
+        _ => info.size,
+    };
+    // [2.2.0] Un intento abortado no sigue: la posición no debe avanzar dos veces.
+    if intento && crate::arch::bkl::intento_abortado() { return (-11, 0); }
     let t1 = tsc();
     sumar(&pf::LECT_CICLOS_METADATOS, t1.wrapping_sub(t0));
     if info.pos >= actual_size { return (0, 0); }
@@ -3215,11 +3259,17 @@ fn sys_read_ramfile_medido(fd: i32, buf: usize, count: usize, info: &process::Fs
     // IDE va por sondeo), así que ningún otro hilo puede desmapearlas o
     // protegerlas antes de que termine. Así tampoco hay fallos de página con
     // el cerrojo del VFS tomado.
-    if !paging::is_user_range_writable(buf, to_read) { return (-14, 0); }
+    // [2.2.0] Sin el cerrojo grande no se materializa nada: si falta alguna
+    // página, el intento se repite con él.
+    if intento {
+        if !paging::rango_usuario_escribible_ya(buf, to_read) { crate::arch::bkl::abortar_intento(); return (-11, 0); }
+    } else if !paging::is_user_range_writable(buf, to_read) { return (-14, 0); }
     let destino = unsafe { core::slice::from_raw_parts_mut(buf as *mut u8, to_read) };
     sumar(&pf::LECT_CICLOS_VALIDAR, tsc().wrapping_sub(t1));
 
-    let n = match crate::drivers::storage::vfs::con_fs(path_str, |fs| fs.leer(path_str, info.pos as u64, destino)) {
+    let leido = crate::drivers::storage::vfs::leer_de(path_str, info.pos as u64, destino);
+    if intento && crate::arch::bkl::intento_abortado() { return (-11, 0); }
+    let n = match leido {
         Some(Ok(n)) => n.min(to_read),
         Some(Err(e)) => return (-(e as i64), 0),
         None => return (-9, 0),
@@ -3539,6 +3589,12 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
 fn sys_close(fd: i32) -> i64 {
     if fd < 0 || fd as usize >= process::MAX_FDS { return -9; }
     if let Some(mut proc) = process::current_process() {
+        // [2.2.0] Sin el cerrojo grande sólo un fichero del VFS sin cerrojos
+        // POSIX/flock vivos (soltarlos puede despertar a otros procesos).
+        if crate::arch::bkl::intento_activo() {
+            let fichero = matches!(process::tabla_fds(proc)[fd as usize], Some(process::FdEntry { fd_type: process::FdType::FsFile(_), .. }));
+            if !fichero || cerrojos::hay_cerrojos() { crate::arch::bkl::abortar_intento(); return -11; }
+        }
         if process::tabla_fds(proc)[fd as usize].is_none() {
             if serial::trace_enabled() {
                 serial::write_str("[SYS] CLOSE: fd not open (EBADF)\n");
@@ -6234,8 +6290,8 @@ fn stat_de_metadatos(st: &mut Stat, path: &str, m: &crate::fs::Metadatos) {
 /// [T-005b] `lstat` por ruta absoluta sin copia al usuario (metadatos del propio nodo,
 /// sin seguir el enlace); fuera de los sistemas de ficheros del contrato cae en `stat`.
 fn lstat_path_internal(path: &str) -> Result<Stat, i32> {
-    if !path.is_empty() && vfs::es_ruta_fs(path) {
-        if let Some(Ok(m)) = vfs::con_fs(path, |fs| fs.metadatos_sin_seguir(path)) {
+    if !path.is_empty() {
+        if let Some(Some(Ok(m))) = vfs::metadatos_de(path, false) {
             let mut st = Stat::default();
             stat_de_metadatos(&mut st, path, &m);
             return Ok(st);
@@ -6300,9 +6356,10 @@ pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
         };
     }
     let mut st = Stat::default();
-    if vfs::es_ruta_fs(path) {
-        // [CICLO 51] metadatos por el contrato `SistemaDeFicheros`; errno exacto.
-        return match vfs::con_fs(path, |fs| fs.metadatos(path)) {
+    // [CICLO 51] metadatos por el contrato `SistemaDeFicheros`; errno exacto.
+    // [2.2.0] Con el VFS compartido si el sistema lo admite (`vfs::metadatos_de`).
+    if let Some(r) = vfs::metadatos_de(path, true) {
+        return match r {
             Some(Ok(m)) => {
                 stat_de_metadatos(&mut st, path, &m);
                 Ok(st)
@@ -8129,9 +8186,9 @@ fn sys_lstat(path_ptr: usize, statbuf_ptr: usize) -> i64 {
     let actual_len = if raw_rel.is_empty() { 0 } else { resolver_con_cwd(&raw_rel, &mut path_buf) };
     let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
 
-    if vfs::es_ruta_fs(path) {
+    {
         // [CICLO 51] contrato `SistemaDeFicheros` (lstat no sigue el enlace: metadatos del propio nodo)
-        let stat_res = match vfs::con_fs(path, |fs| fs.metadatos_sin_seguir(path)) {
+        let stat_res = match vfs::metadatos_de(path, false).flatten() {
             Some(Ok(m)) => {
                 let mut st = Stat::default();
                 stat_de_metadatos(&mut st, path, &m);

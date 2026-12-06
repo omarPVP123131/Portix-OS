@@ -82,6 +82,10 @@ CARGAS = [
     # (código de usuario sin syscalls ni fallos de página) con KVM.
     ("forkexec_muestras", f"run portix-bench forkexec 1500 {BANCO_INVITADO} --nada", "[FORKEXEC-", 300),
     ("test_posix", "run test_posix", "ALL POSIX TESTS COMPLETED", 900),
+    # [2.2.0] Escalado con dos CPU (cómputo, getppid, stat y fallos de página):
+    # uno solo frente a dos a la vez y esperas del cerrojo grande del núcleo.
+    # Va en el aviso de `syscall` (cupo de 10 avisos por paso), justo antes.
+    ("escala", "run portix-bench escala 200000", "[ESCALA] fin", 300),
     # [2.2.0] Desglose de una syscall vacía (hardware, marco, Rust, envoltura,
     # cuerpo): de dónde salen los ~950 ciclos de getppid en Intel. Va la última:
     # en AMD (run 47468269066) no terminó y dejó una CPU con el GS cambiado.
@@ -104,7 +108,7 @@ CARGAS_BASICAS = ("reposo", "help", "ls_bin", "elf_echo", "bench")
 # Cargas que sólo corren si se piden con --carga (la CI no las lanza).
 LOCAL_ONLY_LOADS = ("meta_stat_muestras", "meta_abrir_muestras", "meta_crear_muestras")
 # Cargas cuyo aviso se guarda y sale con el de la carga indicada.
-CARGAS_ADJUNTAS = {"forkexec_true": "forkexec", "meta_muestras": "fichero"}
+CARGAS_ADJUNTAS = {"forkexec_true": "forkexec", "meta_muestras": "fichero", "escala": "syscall"}
 
 
 def particion_raiz(img: Path) -> int | None:
@@ -549,8 +553,8 @@ def main() -> int:
             if muestreo:
                 usuario_elf = tmp / "px-banco" if nombre.startswith("forkexec") else RAIZ / "build" / "rootfs-ext2" / "bin" / "portix-bench"
                 lineas += informe_muestras(muestreo.muestras, usuario_elf, RAIZ / "build" / "dist" / "kernel.elf")
-            if nombre.startswith(("tuberia", "forkexec", "meta")) or nombre in ("syscall", "fichero"):
-                for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO|FORKEXEC|META)[^\n]*", vm.texto(ini)):
+            if nombre.startswith(("tuberia", "forkexec", "meta")) or nombre in ("syscall", "fichero", "escala"):
+                for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO|FORKEXEC|META|ESCALA)[^\n]*", vm.texto(ini)):
                     lineas.append(m.group(0).strip()[:420 if nombre in ("fichero", "forkexec", "forkexec_true") else 300])
             # [2.2.0] Lo que diga el núcleo de un GS cambiado, y el final de la
             # consola si la carga no terminó: sin eso no se sabe dónde se quedó.

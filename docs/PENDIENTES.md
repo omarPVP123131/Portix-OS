@@ -564,9 +564,25 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     entradas de directorio, `leer_inodo`), `resolver_con` sin reservar y crear
     sin vaciar la caché de rutas: reservas 0, 0 y 3; crear y borrar con TCG
     de 381 529 a ~100 000 ciclos. KVM en Intel (run 47590367619, Xeon 8370C):
-    ×1,1, ×1,1 y ×0,53 de Alpine. Queda
-    `recorrer_dir` (listar, `dir_vacio`) con su copia de 4 KiB por bloque y
-    borrar, que vacía la caché de rutas entera.
+    ×1,1, ×1,1 y ×0,53 de Alpine. **Hecho después:** `recorrer_dir` y
+    `fijar_padre` en sitio; borrar sólo quita las rutas de ese inodo.
+  - [ ] **Cerrojo grande del núcleo (BKL): con dos CPU, todo en serie.**
+    Toda syscall, fallo de página y salida de proceso toma un solo cerrojo
+    (`arch/bkl.rs`, modelo Linux 2.0). `portix-bench escala` (carga `escala`
+    del perfil) mide cuántas veces más rinden dos procesos (uno por CPU) que
+    uno: con TCG, cómputo ×1,48 (techo de esta máquina), `getppid` ×0,81,
+    `stat` ×0,83 y fallos de página ×0,77, peor que en serie por los
+    relevos del cerrojo (383 050 esperas en la medida de `getppid`).
+    **Hecho:** camino sin cerrojo (`is_bkl_free`, conmutable en
+    /proc/sys/portix/bkl_free_syscalls) para las syscalls que sólo leen el
+    propio proceso o el reloj monotónico (getpid, getppid, gettid,
+    get[e]uid/get[e]gid, getcpu, clock_gettime/getres monotónicos): si al
+    volver hay trabajo (señal, rodaja, afinidad, volcado, exec) toma el
+    cerrojo y hace el epílogo normal. TCG: `getppid` ×0,81 → ×1,35, de
+    3344 a 2077 ciclos solo y 4 esperas. **Siguiente:** fallos de página
+    sin el BKL (hace falta un cerrojo por espacio de direcciones: dos hilos
+    pueden fallar en la misma página) y después `stat`/`open`/`read`
+    (el VFS ya tiene cerrojo propio; faltan revisar ramfs, procfs y devfs).
   - [ ] **CPUID desde Ring 3, cara con KVM en Intel.** En la run 47590367619
     (Xeon 8370C), cada CPUID cuesta 62 884 ciclos, y el arranque de glibc en
     px-banco ejecuta unas 72 por `execve` (`intel_check_word`): fork + execve

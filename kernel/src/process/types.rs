@@ -126,6 +126,9 @@ pub enum ProcFileType {
     /// [2.2.0] /proc/sys/portix/pipe_poll_us: tope del sondeo de una tubería
     /// vacía antes de dormir (0 = sin sondeo).
     PipePollUs,
+    /// [2.2.0] /proc/sys/portix/bkl_free_syscalls: 1 = las syscalls que sólo
+    /// leen datos del propio proceso no toman el cerrojo grande (0 = todas).
+    BklFreeSyscalls,
     /// [2.2.0] /proc/sys/portix/console_batch_us: ventana de agrupación de
     /// avisos de la consola virtio (0 = un aviso por línea).
     ConsoleBatchUs,

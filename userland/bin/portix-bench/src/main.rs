@@ -174,6 +174,134 @@ fn pipe_round_trips(n: u64, cross: bool) -> i32 {
     }
 }
 
+/// [2.2.0] Número que sigue a `clave` en /proc/smp, buscando desde donde
+/// aparece `desde` (0 si no está).
+fn smp_number(desde: &str, clave: &str) -> u64 {
+    use portix_rt::syscall::{sys_open, sys_read, sys_close};
+    let fd = sys_open(b"/proc/smp\0".as_ptr(), 0) as i32;
+    if fd < 0 { return 0; }
+    let mut buf = alloc::vec![0u8; 16384];
+    let mut n = 0usize;
+    while n < buf.len() {
+        let r = sys_read(fd, buf[n..].as_mut_ptr(), buf.len() - n);
+        if r <= 0 { break; }
+        n += r as usize;
+    }
+    let _ = sys_close(fd);
+    let texto = core::str::from_utf8(&buf[..n]).unwrap_or("");
+    let texto = match texto.find(desde) { Some(i) => &texto[i..], None => return 0 };
+    texto.find(clave).and_then(|i| {
+        texto[i + clave.len()..].split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+    }).unwrap_or(0)
+}
+
+/// `syscall` (ABI Linux) con seis argumentos.
+#[inline(always)]
+fn linux_syscall6(nr: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, a6: u64) -> i64 {
+    let r: u64;
+    unsafe {
+        core::arch::asm!("syscall", inout("rax") nr => r, in("rdi") a1, in("rsi") a2, in("rdx") a3,
+                         in("r10") a4, in("r8") a5, in("r9") a6,
+                         lateout("rcx") _, lateout("r11") _, options(nostack));
+    }
+    r as i64
+}
+
+/// [2.2.0] Una ronda de la operación `op` de `escala` (n repeticiones).
+fn scale_op(op: &str, n: u64) {
+    match op {
+        "cpu" => { core::hint::black_box(quemar_fnv(n * 64, 7)); }
+        "getppid" | "getppid_con_cerrojo" => { for _ in 0..n { core::hint::black_box(linux_syscall0(110)); } }
+        "stat" => {
+            let mut st = [0u8; 256];
+            for _ in 0..n { core::hint::black_box(linux_syscall3(4, b"/bin/sh\0".as_ptr() as u64, st.as_mut_ptr() as u64, 0)); }
+        }
+        "fallos" => {
+            // n páginas anónimas nuevas: mmap, tocar cada una (un fallo de página) y munmap.
+            const LOTE: u64 = 256;
+            let mut hechas = 0;
+            while hechas < n {
+                let k = LOTE.min(n - hechas);
+                let p = linux_syscall6(9, 0, k * 4096, 3, 0x22, u64::MAX, 0);
+                if p < 0 { return; }
+                for i in 0..k { unsafe { core::ptr::write_volatile((p as u64 + i * 4096) as *mut u8, 1); } }
+                let _ = linux_syscall3(11, p as u64, k * 4096, 0);
+                hechas += k;
+            }
+        }
+        _ => {}
+    }
+}
+
+/// [2.2.0] Escalado con dos CPU: la misma operación en un proceso fijado a la
+/// CPU 0 y luego en dos procesos a la vez (uno por CPU). `escala` = cuántas
+/// veces más operaciones por segundo hacen dos que uno (2,0 ideal; 1,0 =
+/// todo en serie, p. ej. por el cerrojo grande del núcleo). `esperas` = veces
+/// que una CPU esperó el cerrojo grande durante la medida doble.
+fn scalability(n: u64) -> i32 {
+    use portix_rt::syscall::{sys_pipe, sys_read, sys_write, sys_close, sys_sched_setaffinity};
+    let pin = |cpu: u32| {
+        let mask = 1u64 << cpu;
+        let _ = sys_sched_setaffinity(0, 8, &mask);
+        let _ = sys_sched_yield();
+    };
+    // getppid dos veces: sin y con el cerrojo grande (/proc/sys/portix/bkl_free_syscalls).
+    let set_bkl_free = |si: bool| {
+        use portix_rt::syscall::{sys_open, sys_write, sys_close};
+        let fd = sys_open(b"/proc/sys/portix/bkl_free_syscalls\0".as_ptr(), 1) as i32;
+        if fd >= 0 { let _ = sys_write(fd, if si { b"1".as_ptr() } else { b"0".as_ptr() }, 1); let _ = sys_close(fd); }
+    };
+    let ops: [(&str, u64); 5] = [("cpu", n), ("getppid", n), ("getppid_con_cerrojo", n), ("stat", n / 4), ("fallos", n / 20)];
+    pin(0);
+    for (op, k) in ops {
+        set_bkl_free(op != "getppid_con_cerrojo");
+        let k = k.max(1);
+        scale_op(op, k / 10 + 1); // calentar
+        // Uno solo (mejor de 3).
+        let mut uno = u64::MAX;
+        for _ in 0..3 {
+            let t0 = read_tsc();
+            scale_op(op, k);
+            uno = uno.min(read_tsc().saturating_sub(t0));
+        }
+        // Dos a la vez (mejor de 3): el hijo en la CPU 1 espera la señal de salida.
+        let mut dos = u64::MAX;
+        let mut esperas = 0u64;
+        for _ in 0..3 {
+            let (mut sal, mut listo) = ([0i32; 2], [0i32; 2]);
+            if sys_pipe(sal.as_mut_ptr()) != 0 || sys_pipe(listo.as_mut_ptr()) != 0 { println!("[ESCALA-FALLO] pipe"); return 1; }
+            let hijo = sys_fork();
+            if hijo == 0 {
+                pin(1);
+                let mut c = 0u8;
+                let _ = sys_write(listo[1], &c, 1);
+                let _ = sys_read(sal[0], &mut c, 1);
+                scale_op(op, k);
+                sys_exit(0);
+            }
+            if hijo < 0 { println!("[ESCALA-FALLO] fork"); return 1; }
+            let mut c = 0u8;
+            let _ = sys_read(listo[0], &mut c, 1);
+            let e0 = smp_number("cerrojo_grande:", " esperas ");
+            let t0 = read_tsc();
+            let _ = sys_write(sal[1], &c, 1);
+            scale_op(op, k);
+            let mut st = 0i32;
+            let _ = sys_waitpid(hijo as i32, &mut st, 0);
+            let t = read_tsc().saturating_sub(t0);
+            let e1 = smp_number("cerrojo_grande:", " esperas ");
+            for fd in [sal[0], sal[1], listo[0], listo[1]] { let _ = sys_close(fd); }
+            if t < dos { dos = t; esperas = e1.saturating_sub(e0); }
+        }
+        let escala_x100 = 2 * uno * 100 / dos.max(1);
+        println!("[ESCALA] {}: uno={} ciclos/op dos={} ciclos/op escala={}.{:02} esperas_cerrojo={}",
+                 op, uno / k, dos / k, escala_x100 / 100, escala_x100 % 100, esperas);
+    }
+    set_bkl_free(true);
+    println!("[ESCALA] fin");
+    0
+}
+
 /// [2.2.0] Claves de /proc/perfil_exec, en el orden en que se guardan.
 const CLAVES_EXEC: [&str; 42] = [
     "tsc_hz", "exec_llamadas", "exec_ciclos", "exec_bytes_abiertos",
@@ -943,6 +1071,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let vueltas = if _argc >= 4 { arg_str(_argv, 3).parse::<u32>().unwrap_or(3) } else { 3 };
         return file_write_breakdown(mib.clamp(1, 256), vueltas.clamp(1, 20));
     }
+    if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "escala" {
+        let n = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(200_000) } else { 200_000 };
+        return scalability(n.clamp(1000, 10_000_000));
+    }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "forkexec" {
         let ciclos = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(50) } else { 50 };
         let nargs = if _argc >= 4 { (_argc - 3) as usize } else { 0 };
@@ -958,7 +1090,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ─────────────────────────────────────────────────────────────────────
     println!("======================================================================");
     println!("  PORTIX-BENCH — mediciones TSC desde Ring 3 (sin estimaciones)");
-    println!("  modos: portix-bench [cpu [s]] [forkexec [N] [ruta [args]]] [teclas [N]] [tuberia [N] [cruzada]] [syscall [N]] [meta [N] [dir] [stat|abrir|crear]] [fichero [MiB] [vueltas]]");
+    println!("  modos: portix-bench [cpu [s]] [forkexec [N] [ruta [args]]] [teclas [N]] [tuberia [N] [cruzada]] [syscall [N]] [meta [N] [dir] [stat|abrir|crear]] [fichero [MiB] [vueltas]] [escala [N]]");
     println!("======================================================================\n");
 
     // 1. Ida y vuelta de syscall (100 000 getpid)

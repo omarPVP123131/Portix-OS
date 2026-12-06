@@ -1172,6 +1172,7 @@ pub extern "C" fn linux_syscall_dispatch(
     // [2.2.0] Sonda de coste 0x5F0C (portix-bench syscall): llega a Rust y
     // vuelve sin prólogo ni epílogo.
     if num == 0x5F0C { return SyscallResult(0, 0); }
+    if let Some(r) = try_bkl_free_syscall(num, a1, a2, a3, current_rsp) { return r; }
     // [2.2.0] Reparto del tramo "vida": sólo con /proc/sys/portix/perfil_vida.
     let vida = perfil_exec::vida_activa();
     let t_vida0 = if vida { perfil_exec::tsc() } else { 0 };
@@ -1198,6 +1199,93 @@ pub extern "C" fn linux_syscall_dispatch(
     let tsc_start = crate::system::devsuite::trace_enter();
     if matches!(num, 60 | 231) { perfil_exec::entrar_salida(crate::arch::percpu::pid_actual()); }
     let res = linux_syscall_dispatch_core(num, a1, a2, a3, a4, a5, current_rsp);
+    finish_linux_syscall(num, a1, a2, a3, res, current_rsp, (vida, t_vida0, t_bkl), tsc_start)
+}
+
+/// [2.2.0] /proc/sys/portix/bkl_free_syscalls: las syscalls de `is_bkl_free`
+/// corren sin el cerrojo grande del núcleo. Con dos CPU, dos procesos que
+/// llaman a `getppid` se turnaban el cerrojo en cada llamada.
+pub static BKL_FREE_SYSCALLS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(true);
+
+/// [2.2.0] Syscalls Linux que no necesitan el cerrojo grande: sólo leen
+/// campos del propio proceso (que no se libera mientras corre) o relojes sin
+/// estado compartido, y se protegen solas si tocan algo más (la tabla de
+/// procesos tiene su propio cerrojo; un fallo de página al copiar al usuario
+/// toma el cerrojo grande en su manejador). Quedan fuera los relojes que leen
+/// el RTC (puertos del CMOS compartidos) y todo lo que bloquea o planifica.
+#[inline]
+fn is_bkl_free(num: u64, a1: u64) -> bool {
+    match num {
+        // getpid, getuid, getgid, geteuid, getegid, getppid, gettid, getcpu
+        39 | 102 | 104 | 107 | 108 | 110 | 186 | 309 => true,
+        // clock_gettime / clock_getres de los relojes monotónicos (TSC + tick)
+        228 | 229 => matches!(a1 as i32, 1 | 4 | 7),
+        _ => false,
+    }
+}
+
+/// [2.2.0] ¿Hay algo que hacer al volver a Ring 3 que pida el cerrojo
+/// grande? (señal entregable, retiro por exec, proceso detenido, rodaja
+/// agotada, fuera de su máscara de afinidad o volcado de ext2 vencido). Si
+/// no, una syscall de `is_bkl_free` vuelve sin tomarlo. Lecturas sueltas:
+/// lo que otra CPU marque un instante después se ve en la siguiente vuelta,
+/// igual que si hubiera llegado justo después de esta comprobación.
+#[inline]
+fn return_work_pending() -> bool {
+    if crate::drivers::storage::vfs::volcado_vencido() { return true; }
+    if crate::arch::percpu::actual().replanificar.load(core::sync::atomic::Ordering::Relaxed) { return true; }
+    unsafe {
+        let cur = crate::process::current_raw();
+        if cur.is_null() { return true; }
+        if (*cur).state != crate::process::ProcessState::Running { return true; }
+        let pending = core::ptr::read_volatile(core::ptr::addr_of!((*cur).sig_pending));
+        let blocked = core::ptr::read_volatile(core::ptr::addr_of!((*cur).sig_blocked));
+        if pending & !blocked & !1u64 != 0 { return true; }
+        if crate::process::scheduler::fuera_de_su_mascara(cur) { return true; }
+        let estricto = crate::process::scheduler::current_estricto();
+        if estricto.is_null() || core::ptr::read_volatile(core::ptr::addr_of!((*estricto).exec_retirando)) { return true; }
+    }
+    false
+}
+
+/// [2.2.0] Camino sin el cerrojo grande (ver `is_bkl_free`). Sin trazador de
+/// syscalls ni perfil de la vida (los dos los anota el camino normal).
+#[inline]
+fn try_bkl_free_syscall(num: u64, a1: u64, a2: u64, a3: u64, current_rsp: u64) -> Option<SyscallResult> {
+    if !is_bkl_free(num, a1)
+        || !BKL_FREE_SYSCALLS.load(core::sync::atomic::Ordering::Relaxed)
+        || crate::system::devsuite::TRACE_ENABLED.load(core::sync::atomic::Ordering::Relaxed)
+        || perfil_exec::vida_activa()
+    {
+        return None;
+    }
+    anotar_syscall(num, 1);
+    let _ventana_if0 = crate::time::pit::VentanaIf0::abrir_args(num, 1, a1, a2, a3);
+    crate::system::devsuite::note_linux_call();
+    unsafe {
+        let p = crate::process::current_raw();
+        if !p.is_null() {
+            (*p).ultimo_nr3 = (*p).ultimo_nr2;
+            (*p).ultimo_nr2 = (*p).ultimo_nr;
+            (*p).ultimo_nr = num as u32;
+        }
+    }
+    let res = linux_syscall_match(num, a1, a2, a3, 0, 0, current_rsp);
+    if !return_work_pending() {
+        anotar_syscall(num, 2);
+        return Some(res);
+    }
+    // Hay trabajo al volver: el mismo epílogo que el camino normal, con el cerrojo.
+    let _cgn = crate::arch::bkl::Guard::tomar();
+    Some(finish_linux_syscall(num, a1, a2, a3, res, current_rsp, (false, 0, 0), (0, 0)))
+}
+
+/// Epílogo de una syscall Linux: traza, señales, trabajos detenidos, volcado
+/// diferido, afinidad y rodaja, con el cerrojo grande tomado.
+fn finish_linux_syscall(
+    num: u64, a1: u64, a2: u64, a3: u64, res: SyscallResult, current_rsp: u64,
+    (vida, t_vida0, t_bkl): (bool, u64, u64), tsc_start: (u64, u64),
+) -> SyscallResult {
     crate::system::devsuite::trace_exit(tsc_start, num, a1, res.0 as i64, false);
     // ABI Linux x86_64: 59 execve, 60 exit, 231 exit_group, 322 execveat
     let no_return = matches!(num, 59 | 60 | 231 | 322);
@@ -3256,6 +3344,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
             | process::ProcFileType::ProcessTraces
             | process::ProcFileType::DirtyExpire
             | process::ProcFileType::PipePollUs
+            | process::ProcFileType::BklFreeSyscalls
             | process::ProcFileType::ConsoleBatchUs
             | process::ProcFileType::PerfilVida
             | process::ProcFileType::CpuProfiler
@@ -3265,7 +3354,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
         return -30; // -EROFS
     }
     // [2.2.0] process_traces es 0644 como un sysctl de Linux: sólo root lo escribe.
-    if matches!(ft, process::ProcFileType::ProcessTraces | process::ProcFileType::DirtyExpire | process::ProcFileType::PipePollUs | process::ProcFileType::ConsoleBatchUs | process::ProcFileType::PerfilVida)
+    if matches!(ft, process::ProcFileType::ProcessTraces | process::ProcFileType::DirtyExpire | process::ProcFileType::PipePollUs | process::ProcFileType::BklFreeSyscalls | process::ProcFileType::ConsoleBatchUs | process::ProcFileType::PerfilVida)
         && (flags & (0x0001 | 0x0002)) != 0
         && process::current_euid() != 0
     {

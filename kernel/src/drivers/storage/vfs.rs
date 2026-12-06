@@ -684,6 +684,13 @@ pub fn volcado_pendiente() -> bool {
     VOLCADO_VENCE.load(core::sync::atomic::Ordering::Relaxed) != u64::MAX
 }
 
+/// [2.2.0] ¿Hay un volcado vencido? (sin hacerlo).
+#[inline]
+pub fn volcado_vencido() -> bool {
+    let vence = VOLCADO_VENCE.load(core::sync::atomic::Ordering::Relaxed);
+    vence != u64::MAX && crate::time::pit::ticks() >= vence
+}
+
 /// Vuelca lo que ya venció. Sólo con el cerrojo grande en la mano y el VFS
 /// libre: si alguien lo tiene (está dentro de una operación de ficheros, quizá
 /// esta misma CPU más arriba en la pila) se deja para la próxima vez.

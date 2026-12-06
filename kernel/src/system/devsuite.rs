@@ -826,6 +826,10 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
             }
             _ => -22,
         },
+        // [2.2.0] Syscalls sin el cerrojo grande (1) o todas con él (0).
+        ("bkl_free_syscalls", "0") => { crate::syscall::BKL_FREE_SYSCALLS.store(false, Ordering::Relaxed); data.len() as i64 }
+        ("bkl_free_syscalls", "1") => { crate::syscall::BKL_FREE_SYSCALLS.store(true, Ordering::Relaxed); data.len() as i64 }
+        ("bkl_free_syscalls", _) => -22,
         // [2.2.0] Ventana de agrupación de avisos de la consola virtio (µs, 0 = por línea).
         ("console_batch_us", c) => match c.parse::<u64>() {
             Ok(v) if v <= 1_000_000 => {

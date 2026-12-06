@@ -782,6 +782,45 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                             unsafe { serial_puts(b"EFI:rb_st="); hex64(rb_st as u64); }
                             if rb_st == EFI_SUCCESS {
                                 kernel_data = kphys as *mut u8;
+                                // [2.2.0] Reservar también el .bss (fin físico en la cola
+                                // "PXBSSEND" que añade build.py) ANTES de pedir el bootinfo
+                                // y las tablas de páginas: si no, el firmware los podía
+                                // dar dentro del .bss y el núcleo los borraba al arrancar.
+                                if kernel_size >= 16 {
+                                    let cola = unsafe { core::slice::from_raw_parts(kernel_data.add(kernel_size - 16), 16) };
+                                    if &cola[..8] == b"PXBSSEND" {
+                                        let mut fin = [0u8; 8];
+                                        fin.copy_from_slice(&cola[8..]);
+                                        let bss_fin = (u64::from_le_bytes(fin) + 4095) & !4095;
+                                        let mut desde = KERNEL_PHYS + (kpages as u64) * 4096;
+                                        if bss_fin > desde && bss_fin <= BOOTINFO_BASE {
+                                            let bss_pages = ((bss_fin - desde) / 4096) as usize;
+                                            let mut st = allocate_pages(ALLOCATE_ADDRESS, EFI_LOADER_DATA, bss_pages, &mut desde);
+                                            let mut ocupadas = 0u64;
+                                            if st != EFI_SUCCESS {
+                                                // Parte del rango ya es del firmware o de este
+                                                // cargador (imagen, búferes): se reserva cada página
+                                                // libre, así nada de lo que se pida después cae aquí.
+                                                // Las ocupadas son de los servicios de arranque y
+                                                // no se usan tras ExitBootServices.
+                                                let mut p = KERNEL_PHYS + (kpages as u64) * 4096;
+                                                while p < bss_fin {
+                                                    let mut una = p;
+                                                    if allocate_pages(ALLOCATE_ADDRESS, EFI_LOADER_DATA, 1, &mut una) != EFI_SUCCESS {
+                                                        ocupadas += 1;
+                                                    }
+                                                    p += 4096;
+                                                }
+                                                st = EFI_SUCCESS;
+                                            }
+                                            unsafe {
+                                                serial_puts(b"EFI:bss_fin="); hex64(bss_fin);
+                                                serial_puts(b"EFI:bss_st="); hex64(st as u64);
+                                                serial_puts(b"EFI:bss_ocupadas="); hex64(ocupadas);
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

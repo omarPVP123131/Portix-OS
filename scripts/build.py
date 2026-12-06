@@ -1239,13 +1239,29 @@ def build_kernel():
         import re as _re
         nm_out = subprocess.run(["nm","-n",str(elf)],capture_output=True,text=True).stdout
         m = _re.search(r"^([0-9a-f]+) B __bss_end", nm_out, _re.M)
+        # [2.2.0] El fin real de la imagen en memoria es la pila de arranque
+        # (`.stack`, 512 KiB NOLOAD tras el .bss): también la toca el núcleo.
+        m_pila = _re.search(r"^([0-9a-f]+) [A-Za-z] __stack_top", nm_out, _re.M)
+        if m_pila:
+            m = m_pila
         if m:
             bss_end_phys = int(m.group(1),16) - 0xFFFFFFFF80000000
             BOOTINFO_PHYS = 0xE00000
-            log(f"        __bss_end fisico = 0x{bss_end_phys:X} (bootinfo en 0x{BOOTINFO_PHYS:X}, margen {(BOOTINFO_PHYS-bss_end_phys)//1024} KiB)")
+            log(f"        fin fisico del nucleo (.bss + pila) = 0x{bss_end_phys:X} (bootinfo en 0x{BOOTINFO_PHYS:X}, margen {(BOOTINFO_PHYS-bss_end_phys)//1024} KiB)")
             if bss_end_phys > BOOTINFO_PHYS - 64*1024:
                 log(f"[ERROR] el .bss del nucleo invade (o se acerca a < 64 KiB de) el bootinfo en 0x{BOOTINFO_PHYS:X}: mover datos grandes al monticulo")
                 sys.exit(1)
+            # [2.2.0] Cola de 16 B para el cargador UEFI: "PXBSSEND" + fin físico
+            # de la imagen en memoria (.bss + pila de arranque, u64 LE). El
+            # cargador sólo reservaba el tamaño del fichero, y el firmware le daba
+            # las tablas de páginas (0x7F6000) y el bootinfo (0x80F000) en la zona
+            # de la pila de arranque (0x7F7000-0x877000). Funcionaba porque la pila
+            # no llega tan hondo; al crecer el .bss 20 KiB (fin en 0x7F6410), el
+            # núcleo puso a cero, al limpiar el .bss, las primeras 130 entradas del
+            # PML4 del cargador mientras corría sobre él y no arrancó con UEFI. Por
+            # BIOS la cola cae dentro del .bss y el núcleo la borra con él.
+            with open(KERNELBIN, "ab") as _kb:
+                _kb.write(b"PXBSSEND" + bss_end_phys.to_bytes(8, "little"))
     except FileNotFoundError:
         pass
     s = sectors_of(KERNELBIN)

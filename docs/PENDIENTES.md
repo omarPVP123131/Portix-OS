@@ -607,7 +607,11 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     61 169 a 43 842 ciclos por página (×1,40). **Hecho:** `stat`, `lstat`,
     `newfstatat` y `statx` de un proceso sin hilos se intentan sin el cerrojo
     grande (lo que tendría que esperar aborta y se repite con él): TCG, `stat`
-    con dos CPU ×0,91 → ×1,49. **Siguiente:** `open`/`read`/`close` (la tabla
+    con dos CPU ×0,91 → ×1,49; KVM ×0,62 → ×0,86 (run 47708090262), aún por
+    debajo de ×1 porque el cerrojo del VFS cubre todo el `stat`.
+    **Siguiente:** que los `stat` de ext2 no se excluyan entre sí (cerrojo de
+    lectores y escritor en el VFS: `metadatos` de ext2 ya toma `&self` y
+    protege sus cachés con cerrojos propios), `open`/`read`/`close` (la tabla
     de descriptores y los ficheros abiertos los protege aún el cerrojo
     grande), los procesos con hilos (hace falta un cerrojo por espacio de
     direcciones que también tomen mmap/munmap/mprotect) y procfs/devfs.

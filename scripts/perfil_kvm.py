@@ -118,6 +118,8 @@ CARGAS_BASICAS = ("reposo", "help", "ls_bin", "elf_echo", "bench")
 # Cargas que sólo corren si se piden con --carga (la CI no las lanza).
 LOCAL_ONLY_LOADS = ("meta_stat_muestras", "meta_abrir_muestras", "meta_crear_muestras", "munmap_muestras")
 # Cargas cuyo aviso se guarda y sale con el de la carga indicada.
+# Cargas adjuntas de las que la anotación sólo lleva las líneas con este prefijo.
+CARGAS_COMPACTAS = {"bifurcar": "[ESCALA] bifurcar"}
 CARGAS_ADJUNTAS = {"forkexec_true": "forkexec", "meta_muestras": "fichero", "escala": "syscall", "munmap": "syscall", "bifurcar": "syscall"}
 
 
@@ -584,6 +586,12 @@ def main() -> int:
             if ci:
                 if not ok:
                     anotar(nombre, lineas, "warning")
+                elif nombre in CARGAS_ADJUNTAS and nombre in CARGAS_COMPACTAS:
+                    # Sólo sus líneas de resultado y al principio de la anotación
+                    # (que se corta a 3500 caracteres): detrás de `escala` y
+                    # `munmap` no llegaba a verse.
+                    compactas = lineas[:1] + [x for x in lineas if x.lstrip().startswith(CARGAS_COMPACTAS[nombre])]
+                    adjuntas.setdefault(CARGAS_ADJUNTAS[nombre], [])[:0] = compactas + [""]
                 elif nombre in CARGAS_ADJUNTAS:
                     adjuntas.setdefault(CARGAS_ADJUNTAS[nombre], []).extend(lineas + [""])
                 elif nombre in CARGAS_BASICAS:

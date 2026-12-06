@@ -719,6 +719,15 @@ fn cerrojo_pte() -> GuardPte {
     let t0 = unsafe { core::arch::x86_64::_rdtsc() };
     GuardPte { t0 }
 }
+/// [2.2.0] Como `cerrojo_pte`, pero sin esperar: el fallo de página sin el
+/// cerrojo grande corre con IF=0 y quien tiene este cerrojo puede estar
+/// esperando el acuse de un TLB shootdown de esta CPU; si está tomado, se va
+/// por el camino lento (que espera el cerrojo grande con IF=1).
+fn try_cerrojo_pte() -> Option<GuardPte> {
+    CERROJO_PTE.compare_exchange(false, true,
+        core::sync::atomic::Ordering::Acquire, core::sync::atomic::Ordering::Relaxed).ok()?;
+    Some(GuardPte { t0: unsafe { core::arch::x86_64::_rdtsc() } })
+}
 impl Drop for GuardPte {
     fn drop(&mut self) {
         let dt = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(self.t0);
@@ -1041,7 +1050,8 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
     let prot = prot_perezosa(pte);
     if prot == 0 || (escritura && prot & 2 == 0) { return false; }
     PTE_MATERIALIZADAS.fetch_add(1, Ordering::Relaxed);
-    let marco = match asignar_marco_usuario() { Some(p) => p, None => return false };
+    // [2.2.0] Sin limpiar al asignar: se pone a cero aquí una sola vez.
+    let marco = match asignar_marco_usuario_sin_limpiar() { Some(p) => p, None => return false };
     unsafe { core::ptr::write_bytes(marco as *mut u8, 0, PAGE_SIZE); }
     // [T-014b] Reserva respaldada por fichero (mmap privado perezoso): el marco
     // se rellena con su trozo de fichero antes de aparecer en el espacio.
@@ -1085,6 +1095,55 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
     flush_tlb_page_en(cr3, aligned);
     true
 }
+
+/// [2.2.0] Fallo de página de una reserva ANÓNIMA perezosa sin el cerrojo
+/// grande (lo llama el #PF de Ring 3 de un proceso sin hilos). Some(true) si
+/// quedó resuelto; None si hay que ir por el camino de siempre: página
+/// protegida, de fichero, sin permiso (acaba en señal), sin memoria o con un
+/// cerrojo tomado por otra CPU (no se espera con IF=0, ver `try_cerrojo_pte`).
+/// Nadie más cambia estas tablas a la vez: sólo el propio proceso hace
+/// mmap/munmap/mprotect en su espacio, y quien lo toca desde fuera
+/// (`process_vm_writev`) materializa con el mismo cerrojo de PTE.
+pub fn materializar_anonima_rapida(cr3: u64, vaddr: usize, escritura: bool) -> Option<bool> {
+    let aligned = page_align_down(vaddr);
+    let pte = pte_cruda(cr3, aligned)?;
+    if es_protegida(pte) || !es_perezosa(pte) { return None; }
+    let prot = prot_perezosa(pte);
+    if prot == 0 || (escritura && prot & 2 == 0) { return None; }
+    if crate::mem::vmas::de_fichero(cr3, aligned)? { return None; }
+    // Un solo borrado de 4 KiB (antes dos: `asignar` ya lo ponía a cero).
+    let marco = asignar_marco_usuario_sin_limpiar()?;
+    unsafe { core::ptr::write_bytes(marco as *mut u8, 0, PAGE_SIZE); }
+    let g = match try_cerrojo_pte() {
+        Some(g) => g,
+        None => { liberar_marco_usuario(marco); return None; }
+    };
+    let actual = pte_cruda(cr3, aligned);
+    let prot = match actual {
+        Some(a) if es_perezosa(a) && !es_protegida(a) => prot_perezosa(a),
+        Some(a) if a & PRESENT != 0 => {
+            drop(g);
+            PTE_YA_MATERIALIZADA.fetch_add(1, Ordering::Relaxed);
+            liberar_marco_usuario(marco);
+            flush_tlb_page(aligned);
+            return Some(true);
+        }
+        _ => { drop(g); liberar_marco_usuario(marco); return None; }
+    };
+    if prot == 0 || (escritura && prot & 2 == 0) { drop(g); liberar_marco_usuario(marco); return None; }
+    let mut flags = PRESENT | USER;
+    if prot & 2 != 0 { flags |= WRITABLE; }
+    if prot & 4 == 0 { flags |= nx_bit(); }
+    if map_page(cr3, aligned, marco, flags).is_err() { drop(g); liberar_marco_usuario(marco); return None; }
+    drop(g);
+    PTE_MATERIALIZADAS.fetch_add(1, Ordering::Relaxed);
+    DEMAND_FAULTS_TOTAL.fetch_add(1, Ordering::Relaxed);
+    FALLOS_SIN_CERROJO_GRANDE.fetch_add(1, Ordering::Relaxed);
+    Some(true)
+}
+
+/// [2.2.0] Fallos de página resueltos sin el cerrojo grande (/proc/smp).
+pub static FALLOS_SIN_CERROJO_GRANDE: AtomicU64 = AtomicU64::new(0);
 
 /// [T-025 E3d] Fallo de página ESPURIO: la PTE ya está presente, de usuario y
 /// con el permiso que se pedía. Pasa con dos CPU sobre el mismo espacio: dos

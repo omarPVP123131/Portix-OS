@@ -574,17 +574,21 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     `stat` ×0,83 y fallos de página ×0,77, peor que en serie por los
     relevos del cerrojo (383 050 esperas en la medida de `getppid`).
     **Hecho:** camino sin cerrojo (`is_bkl_free`, conmutable en
-    /proc/sys/portix/bkl_free_syscalls) para las syscalls que sólo leen el
+    /proc/sys/portix/bkl_free) para las syscalls que sólo leen el
     propio proceso o el reloj monotónico (getpid, getppid, gettid,
     get[e]uid/get[e]gid, getcpu, clock_gettime/getres monotónicos): si al
     volver hay trabajo (señal, rodaja, afinidad, volcado, exec) toma el
     cerrojo y hace el epílogo normal. TCG: `getppid` ×0,81 → ×1,35, de
     3344 a 2077 ciclos solo y 4 esperas. KVM (run 47605387319, Xeon 8573C):
     cómputo ×1,98, `getppid` ×1,97 sin cerrojo frente a ×1,22 con él,
-    `stat` ×0,56 y fallos de página ×0,91. **Siguiente:** fallos de página
-    sin el BKL (hace falta un cerrojo por espacio de direcciones: dos hilos
-    pueden fallar en la misma página) y después `stat`/`open`/`read`
-    (el VFS ya tiene cerrojo propio; faltan revisar ramfs, procfs y devfs).
+    `stat` ×0,56 y fallos de página ×0,91.
+    **Hecho:** fallos de página anónimos de un proceso sin hilos, desde
+    Ring 3, sin el BKL (`materializar_anonima_rapida`, cerrojos de PTE y
+    VMA con try-lock porque el #PF corre con IF=0). TCG: fallos ×0,77 →
+    ×1,04, 250 esperas. **Siguiente:** procesos con hilos (hace falta un
+    cerrojo por espacio de direcciones que también tomen mmap/munmap/
+    mprotect), COW, y después `stat`/`open`/`read` (el VFS ya tiene cerrojo
+    propio; faltan revisar ramfs, procfs y devfs).
   - [ ] **CPUID desde Ring 3, cara con KVM en Intel.** En la run 47590367619
     (Xeon 8370C), cada CPUID cuesta 62 884 ciclos, y el arranque de glibc en
     px-banco ejecuta unas 72 por `execve` (`intel_check_word`): fork + execve

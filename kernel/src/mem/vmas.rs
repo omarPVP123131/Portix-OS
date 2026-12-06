@@ -98,6 +98,13 @@ pub fn duplicar(cr3_padre: u64, cr3_hijo: u64) {
     t.extend(copia);
 }
 
+/// [2.2.0] ¿Cae `vaddr` en un tramo respaldado por fichero de `cr3`? None si
+/// la tabla está tomada (quien pregunta va entonces por el camino lento).
+pub fn de_fichero(cr3: u64, vaddr: usize) -> Option<bool> {
+    let t = TABLA.try_lock()?;
+    Some(t.iter().any(|v| v.cr3 == cr3 && vaddr >= v.inicio && vaddr < v.fin))
+}
+
 /// Si `vaddr` (alineada) cae en un tramo de `cr3`, rellena `marco` (4 KiB, ya a
 /// cero) con el trozo de fichero correspondiente. Devuelve true si había tramo.
 /// Se llama desde el #PF bajo el cerrojo grande; la tabla se suelta ANTES de

@@ -216,7 +216,7 @@ fn scale_op(op: &str, n: u64) {
             let mut st = [0u8; 256];
             for _ in 0..n { core::hint::black_box(linux_syscall3(4, b"/bin/sh\0".as_ptr() as u64, st.as_mut_ptr() as u64, 0)); }
         }
-        "fallos" => {
+        "fallos" | "fallos_con_cerrojo" => {
             // n páginas anónimas nuevas: mmap, tocar cada una (un fallo de página) y munmap.
             const LOTE: u64 = 256;
             let mut hechas = 0;
@@ -245,16 +245,17 @@ fn scalability(n: u64) -> i32 {
         let _ = sys_sched_setaffinity(0, 8, &mask);
         let _ = sys_sched_yield();
     };
-    // getppid dos veces: sin y con el cerrojo grande (/proc/sys/portix/bkl_free_syscalls).
+    // getppid dos veces: sin y con el cerrojo grande (/proc/sys/portix/bkl_free).
     let set_bkl_free = |si: bool| {
         use portix_rt::syscall::{sys_open, sys_write, sys_close};
-        let fd = sys_open(b"/proc/sys/portix/bkl_free_syscalls\0".as_ptr(), 1) as i32;
+        let fd = sys_open(b"/proc/sys/portix/bkl_free\0".as_ptr(), 1) as i32;
         if fd >= 0 { let _ = sys_write(fd, if si { b"1".as_ptr() } else { b"0".as_ptr() }, 1); let _ = sys_close(fd); }
     };
-    let ops: [(&str, u64); 5] = [("cpu", n), ("getppid", n), ("getppid_con_cerrojo", n), ("stat", n / 4), ("fallos", n / 20)];
+    let ops: [(&str, u64); 6] = [("cpu", n), ("getppid", n), ("getppid_con_cerrojo", n), ("stat", n / 4),
+                                 ("fallos", n / 20), ("fallos_con_cerrojo", n / 20)];
     pin(0);
     for (op, k) in ops {
-        set_bkl_free(op != "getppid_con_cerrojo");
+        set_bkl_free(!op.ends_with("_con_cerrojo"));
         let k = k.max(1);
         scale_op(op, k / 10 + 1); // calentar
         // Uno solo (mejor de 3).

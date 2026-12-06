@@ -3806,6 +3806,7 @@ pub fn process_create_into_args_auxv(
     proc.pid = pid;
     proc.state = ProcessState::Ready;
     proc.cr3 = cr3;
+    proc.cr3_compartido = 0;
     proc.kernel_stack_base = ks_base;
     proc.kernel_stack_top = ks_top;
     proc.kernel_rsp = 0;
@@ -4196,6 +4197,7 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     child.exe_path = parent.exe_path;
     child.exe_len = parent.exe_len;
     child.cr3 = child_cr3;
+    child.cr3_compartido = 0;
     child.kernel_stack_base = ks_base;
     child.kernel_stack_top = ks_top;
     child.kernel_rsp = child_kernel_rsp;
@@ -4786,6 +4788,7 @@ pub fn process_exit(pid: u64, code: i32) {
             (*ptr).rlimit_nofile = MAX_FDS as u64;
             (*ptr).rlimit_nofile_max = MAX_FDS as u64;
             (*ptr).cr3 = 0;
+            (*ptr).cr3_compartido = 0;
             (*ptr).kernel_stack_base = 0;
             (*ptr).kernel_stack_top = 0;
             (*ptr).user_stack_phys = 0;
@@ -5164,6 +5167,9 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
             return None; // sys_clone/clone3 translate this to EAGAIN
         }
     }
+    // [2.2.0] Desde aquí el espacio puede tener dos hilos: sus fallos de página
+    // dejan el camino sin el cerrojo grande (ver `cr3_compartido`).
+    unsafe { (*lider_raw(parent_ptr)).cr3_compartido = parent.cr3; }
 
     let (slot, tid) = alloc_slot_and_pid()?;
 

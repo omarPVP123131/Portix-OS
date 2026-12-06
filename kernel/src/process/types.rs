@@ -126,9 +126,9 @@ pub enum ProcFileType {
     /// [2.2.0] /proc/sys/portix/pipe_poll_us: tope del sondeo de una tubería
     /// vacía antes de dormir (0 = sin sondeo).
     PipePollUs,
-    /// [2.2.0] /proc/sys/portix/bkl_free_syscalls: 1 = las syscalls que sólo
+    /// [2.2.0] /proc/sys/portix/bkl_free: 1 = las syscalls que sólo
     /// leen datos del propio proceso no toman el cerrojo grande (0 = todas).
-    BklFreeSyscalls,
+    BklFree,
     /// [2.2.0] /proc/sys/portix/console_batch_us: ventana de agrupación de
     /// avisos de la consola virtio (0 = un aviso por línea).
     ConsoleBatchUs,
@@ -586,6 +586,11 @@ pub struct Process {
     /// `clone(CLONE_VM|CLONE_THREAD)`: comparte CR3, descriptores, brk y mmap
     /// con su líder y NO posee pila de usuario propia del núcleo.
     pub es_hilo: bool,
+    /// [2.2.0] CR3 que este líder llegó a compartir con un hilo (lo pone
+    /// `process_clone_thread` y no se borra). Si coincide con el CR3 actual,
+    /// el espacio puede tener otro hilo en otra CPU y los fallos de página van
+    /// por el camino con el cerrojo grande; tras un `execve` el CR3 es otro.
+    pub cr3_compartido: u64,
     /// [T-005] `set_tid_address`/`CLONE_CHILD_CLEARTID`: al morir el hilo el
     /// núcleo escribe 0 en esta dirección y despierta un futex en ella (así
     /// espera `pthread_join`). 0 = no establecido.

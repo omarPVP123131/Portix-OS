@@ -1039,6 +1039,20 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     if try_sigreturn_trampoline(cr2) {
         return 0;
     }
+    // [2.2.0] Reserva anónima perezosa de un proceso sin hilos, desde Ring 3:
+    // sin el cerrojo grande (con dos CPU, dos procesos que llenan memoria se
+    // turnaban el cerrojo en cada página). Lo demás, por el camino de siempre.
+    if ec & 1 == 0 && ec & 4 != 0 && crate::syscall::BKL_FREE.load(core::sync::atomic::Ordering::Relaxed) {
+        let solo = unsafe {
+            let cur = crate::process::current_raw();
+            !cur.is_null() && !(*cur).es_hilo && (*cur).cr3_compartido != (*cur).cr3
+                && (*cur).cr3 == crate::mem::paging::read_cr3()
+        };
+        if solo && crate::mem::paging::materializar_anonima_rapida(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0) == Some(true) {
+            crate::process::contar_fallo(false);
+            return 0;
+        }
+    }
     // [T-025 E3d] COW, páginas perezosas (también las respaldadas por fichero),
     // crecimiento de pila y señales tocan tablas y VFS: bajo el cerrojo grande.
     let _cgn = crate::arch::bkl::Guard::tomar();

@@ -1202,10 +1202,12 @@ pub extern "C" fn linux_syscall_dispatch(
     finish_linux_syscall(num, a1, a2, a3, res, current_rsp, (vida, t_vida0, t_bkl), tsc_start)
 }
 
-/// [2.2.0] /proc/sys/portix/bkl_free_syscalls: las syscalls de `is_bkl_free`
-/// corren sin el cerrojo grande del núcleo. Con dos CPU, dos procesos que
-/// llaman a `getppid` se turnaban el cerrojo en cada llamada.
-pub static BKL_FREE_SYSCALLS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(true);
+/// [2.2.0] /proc/sys/portix/bkl_free: las syscalls de `is_bkl_free` y los
+/// fallos de página anónimos de un proceso sin hilos
+/// (`paging::materializar_anonima_rapida`) corren sin el cerrojo grande del
+/// núcleo. Con dos CPU, dos procesos que llaman a `getppid` o llenan memoria
+/// se turnaban el cerrojo en cada llamada o página.
+pub static BKL_FREE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(true);
 
 /// [2.2.0] Syscalls Linux que no necesitan el cerrojo grande: sólo leen
 /// campos del propio proceso (que no se libera mientras corre) o relojes sin
@@ -1253,7 +1255,7 @@ fn return_work_pending() -> bool {
 #[inline]
 fn try_bkl_free_syscall(num: u64, a1: u64, a2: u64, a3: u64, current_rsp: u64) -> Option<SyscallResult> {
     if !is_bkl_free(num, a1)
-        || !BKL_FREE_SYSCALLS.load(core::sync::atomic::Ordering::Relaxed)
+        || !BKL_FREE.load(core::sync::atomic::Ordering::Relaxed)
         || crate::system::devsuite::TRACE_ENABLED.load(core::sync::atomic::Ordering::Relaxed)
         || perfil_exec::vida_activa()
     {
@@ -3344,7 +3346,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
             | process::ProcFileType::ProcessTraces
             | process::ProcFileType::DirtyExpire
             | process::ProcFileType::PipePollUs
-            | process::ProcFileType::BklFreeSyscalls
+            | process::ProcFileType::BklFree
             | process::ProcFileType::ConsoleBatchUs
             | process::ProcFileType::PerfilVida
             | process::ProcFileType::CpuProfiler
@@ -3354,7 +3356,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
         return -30; // -EROFS
     }
     // [2.2.0] process_traces es 0644 como un sysctl de Linux: sólo root lo escribe.
-    if matches!(ft, process::ProcFileType::ProcessTraces | process::ProcFileType::DirtyExpire | process::ProcFileType::PipePollUs | process::ProcFileType::BklFreeSyscalls | process::ProcFileType::ConsoleBatchUs | process::ProcFileType::PerfilVida)
+    if matches!(ft, process::ProcFileType::ProcessTraces | process::ProcFileType::DirtyExpire | process::ProcFileType::PipePollUs | process::ProcFileType::BklFree | process::ProcFileType::ConsoleBatchUs | process::ProcFileType::PerfilVida)
         && (flags & (0x0001 | 0x0002)) != 0
         && process::current_euid() != 0
     {

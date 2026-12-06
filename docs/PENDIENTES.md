@@ -563,9 +563,17 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     tabla de cerrojos (`ANY_LOCKS`), ext2 en sitio (inodos, mapas de inodos,
     entradas de directorio, `leer_inodo`), `resolver_con` sin reservar y crear
     sin vaciar la caché de rutas: reservas 0, 0 y 3; crear y borrar con TCG
-    de 381 529 a ~100 000 ciclos. Falta la cifra con KVM en Intel. Queda
+    de 381 529 a ~100 000 ciclos. KVM en Intel (run 47590367619, Xeon 8370C):
+    ×1,1, ×1,1 y ×0,53 de Alpine. Queda
     `recorrer_dir` (listar, `dir_vacio`) con su copia de 4 KiB por bloque y
     borrar, que vacía la caché de rutas entera.
+  - [ ] **CPUID desde Ring 3, cara con KVM en Intel.** En la run 47590367619
+    (Xeon 8370C), cada CPUID cuesta 62 884 ciclos, y el arranque de glibc en
+    px-banco ejecuta unas 72 por `execve` (`intel_check_word`): fork + execve
+    tarda 2,0 ms frente a 535 µs de Alpine, que ejecuta el mismo binario. En el
+    EPYC 9V74 (19 282 ciclos) van a la par. Hay que averiguar qué encarece la
+    salida en Portix (MSR que KVM conmuta en cada salida, estado del PIT o de
+    las interrupciones, XSAVE...).
   - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
     con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
     Lo propio sería guardar el inodo en el descriptor.

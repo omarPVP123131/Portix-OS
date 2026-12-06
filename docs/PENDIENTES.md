@@ -602,11 +602,11 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     grande ×1,05 → ×1,44; fallo de página ×0,50 de Alpine.
     **Hecho:** fork comparte brk y mmap anónimo con COW (cuentas de marco
     atómicas por marco, CR0.WP a 1): TCG, fork + exit con 64 MiB ×13,8 y con
-    el hijo vivo ×33. El fallo COW sigue bajo el cerrojo grande (~49 000
-    ciclos por página en TCG con el otro proceso vivo). **Siguiente:**
+    el hijo vivo ×33. **Hecho:** el fallo COW de un proceso sin hilos, sin el
+    cerrojo grande: TCG, dos procesos escribiendo a la vez tras un fork de
+    61 169 a 43 842 ciclos por página (×1,40). **Siguiente:**
     procesos con hilos (hace falta un cerrojo por espacio de direcciones que
-    también tomen mmap/munmap/mprotect), el fallo COW sin cerrojo grande, y
-    después `stat`/`open`/`read` (el VFS ya tiene cerrojo propio; faltan
+    también tomen mmap/munmap/mprotect) y después `stat`/`open`/`read` (el VFS ya tiene cerrojo propio; faltan
     revisar ramfs, procfs y devfs).
   - [ ] **CPUID desde Ring 3, cara con KVM en Intel.** En la run 47590367619
     (Xeon 8370C), cada CPUID cuesta 62 884 ciclos, y el arranque de glibc en

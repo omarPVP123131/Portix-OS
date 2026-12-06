@@ -1041,13 +1041,22 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
     // [2.2.0] Reserva anónima perezosa de un proceso sin hilos, desde Ring 3:
     // sin el cerrojo grande (con dos CPU, dos procesos que llenan memoria se
     // turnaban el cerrojo en cada página). Lo demás, por el camino de siempre.
-    if ec & 1 == 0 && ec & 4 != 0 && crate::syscall::BKL_FREE.load(core::sync::atomic::Ordering::Relaxed) {
+    // [2.2.0] Igual para la escritura en una página COW (EC = presente,
+    // escritura, usuario): la primera escritura de cada página tras un fork.
+    let rapida_anonima = ec & 1 == 0 && ec & 4 != 0;
+    let rapida_cow = ec & 7 == 7;
+    if (rapida_anonima || rapida_cow) && crate::syscall::BKL_FREE.load(core::sync::atomic::Ordering::Relaxed) {
         let solo = unsafe {
             let cur = crate::process::current_raw();
             !cur.is_null() && !(*cur).es_hilo && (*cur).cr3_compartido != (*cur).cr3
                 && (*cur).cr3 == crate::mem::paging::read_cr3()
         };
-        if solo && crate::mem::paging::materializar_anonima_rapida(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0) == Some(true) {
+        let resuelto = solo && if rapida_cow {
+            crate::mem::paging::romper_cow_rapida(crate::mem::paging::read_cr3(), cr2 as usize) == Some(true)
+        } else {
+            crate::mem::paging::materializar_anonima_rapida(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0) == Some(true)
+        };
+        if resuelto {
             crate::process::contar_fallo(false);
             return 0;
         }

@@ -39,8 +39,8 @@ pub const COMPARTIDA_FLAG: u64 = 1 << 56;
 /// Linux. Bit 57, ignorado por el hardware en una PTE presente (sin PKU).
 pub const COW_READ_ONLY: u64 = 1 << 57;
 
-pub static COW_FAULTS_TOTAL: AtomicU64 = AtomicU64::new(0);
-pub static COW_PAGES_CLONED: AtomicU64 = AtomicU64::new(0);
+pub static COW_FAULTS_TOTAL: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
+pub static COW_PAGES_CLONED: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
 pub static DEMAND_FAULTS_TOTAL: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
 pub static SWAP_IN_TOTAL: AtomicU64 = AtomicU64::new(0);
 pub static SWAP_OUT_TOTAL: AtomicU64 = AtomicU64::new(0);
@@ -905,44 +905,128 @@ pub fn mark_range_cow(cr3: u64, vaddr_start: usize, pages: usize) -> Result<(), 
     Ok(())
 }
 
+/// Fallo de escritura en una página COW, con el cerrojo grande: copia (o, si
+/// este espacio ya es el único dueño, la recupera sin copiar). También la
+/// llaman quienes escriben en memoria de usuario desde el núcleo
+/// (`is_user_range_writable`, `write_remote_user`).
 pub fn handle_cow_fault(cr3: u64, vaddr: usize) -> bool {
+    // La entrada puede cambiar entre la decisión y el cerrojo (el fallo sin
+    // cerrojo grande del propio proceso, si esto es `process_vm_writev`): se
+    // rehace la decisión con la entrada nueva.
+    for _ in 0..4 {
+        match romper_cow(cr3, vaddr, false) {
+            Some(r) => return r,
+            None => continue,
+        }
+    }
+    false
+}
+
+/// [2.2.0] Fallo COW de Ring 3 de un proceso sin hilos, SIN el cerrojo grande
+/// (como `materializar_anonima_rapida`). Desde que fork comparte brk y mmap
+/// con COW, la primera escritura de cada página tras un fork pasaba por el
+/// cerrojo grande. Some(true) si quedó resuelto; None para ir por el camino
+/// de siempre.
+pub fn romper_cow_rapida(cr3: u64, vaddr: usize) -> Option<bool> {
+    match romper_cow(cr3, vaddr, true) {
+        Some(true) => Some(true),
+        Some(false) => { COW_RAPIDA_DESCARTES[0].fetch_add(1, Ordering::Relaxed); None }
+        None => None,
+    }
+}
+
+/// [2.2.0] Por qué un fallo COW no fue por el camino sin cerrojo grande
+/// (/proc/smp): 0 no es COW escribible, 1 marco con la cuenta en la tabla
+/// hash (cerrojo), 2 el espacio está cargado en otra CPU, 3 sin marco,
+/// 4 cerrojo de PTE ocupado, 5 la entrada cambió mientras se copiaba.
+pub static COW_RAPIDA_DESCARTES: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+/// [2.2.0] Fallos COW resueltos sin el cerrojo grande (/proc/smp).
+pub static COW_SIN_CERROJO_GRANDE: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
+
+/// Núcleo común de los dos fallos COW. Some(true) resuelto, Some(false) no es
+/// una página COW escribible (o sin memoria, en el camino lento), None la
+/// entrada cambió (el lento reintenta) o el rápido se rinde.
+///
+/// `rapida` (IF=0, sin cerrojo grande, proceso sin hilos con este `cr3`
+/// cargado): sólo marcos con cuenta sin cerrojo, nunca espera el cerrojo de
+/// PTE (quien lo tiene puede estar esperando un acuse de TLB de esta CPU) y
+/// sólo invalida la TLB local: si el espacio está cargado en otra CPU, se va
+/// por el lento. Nadie más escribe las PTE de este espacio a la vez salvo
+/// `write_remote_user`, que pasa por aquí con el mismo cerrojo de PTE.
+///
+/// La cuenta se lee ANTES del cerrojo. Si vale 1, sólo este espacio tiene el
+/// marco y nadie puede tomar otra referencia sin pasar por una PTE de este
+/// espacio (un fork del propio proceso no corre a la vez que su fallo). Si
+/// baja de 2 a 1 mientras se copia, sobra una copia, nada más. El marco viejo
+/// se suelta DESPUÉS de invalidar la TLB.
+fn romper_cow(cr3: u64, vaddr: usize, rapida: bool) -> Option<bool> {
+    let descarte = |i: usize| { COW_RAPIDA_DESCARTES[i].fetch_add(1, Ordering::Relaxed); None };
     let aligned = page_align_down(vaddr);
-    let (old_paddr, flags) = match translate(cr3, aligned) {
-        Some(t) => t,
-        None => return false,
-    };
-    if flags & COW_FLAG == 0 || flags & COW_READ_ONLY != 0 {
-        return false;
+    let pte = match pte_cruda(cr3, aligned) { Some(p) => p, None => return Some(false) };
+    let requerido = if rapida { PRESENT | USER | COW_FLAG } else { PRESENT | COW_FLAG };
+    if pte & requerido != requerido || pte & COW_READ_ONLY != 0 {
+        return Some(false);
     }
-    let new_flags = (flags & !COW_FLAG) | WRITABLE;
-    // [FRENTE C] Si este espacio de direcciones es el ÚNICO dueño del marco
-    // (los demás ya lo soltaron o copiaron), no hay nada que proteger: la
-    // página se vuelve escribible en el sitio y se evita la copia.
-    if crate::mem::frames::count(old_paddr) == 1 {
-        let _ = map_page(cr3, aligned, old_paddr, new_flags);
-        COW_FAULTS_TOTAL.fetch_add(1, Ordering::Relaxed);
-        crate::mem::frames::COPIAS_EVITADAS.fetch_add(1, Ordering::Relaxed);
+    let viejo = (pte & PTE_ADDR_MASK) as usize;
+    if rapida {
+        if !crate::mem::frames::lockfree(viejo) { return descarte(1); }
+        if crate::arch::percpu::cr3_en_otra_cpu(cr3) { return descarte(2); }
+    }
+    let nuevo = if crate::mem::frames::count(viejo) == 1 {
+        None
+    } else {
+        let m = if rapida { asignar_marco_usuario_sin_limpiar() } else { asignar_marco_usuario() }; // [Fase B.4]
+        let m = match m {
+            Some(m) => m,
+            None => return if rapida { descarte(3) } else { Some(false) },
+        };
+        unsafe { core::ptr::copy_nonoverlapping(phys_to_virt(viejo) as *const u8, m as *mut u8, PAGE_SIZE); }
+        Some(m)
+    };
+    let g = if rapida {
+        match try_cerrojo_pte(cr3) {
+            Some(g) => g,
+            None => { if let Some(m) = nuevo { liberar_marco_usuario(m); } return descarte(4); }
+        }
+    } else {
+        cerrojo_pte(cr3)
+    };
+    if pte_cruda(cr3, aligned) != Some(pte) {
+        drop(g);
+        if let Some(m) = nuevo { liberar_marco_usuario(m); }
+        PTE_CARRERAS.fetch_add(1, Ordering::Relaxed);
+        return if rapida { descarte(5) } else { None };
+    }
+    let new_flags = (pte & PTE_FLAGS_MASK & !COW_FLAG) | WRITABLE;
+    // La copia privada nace con una referencia.
+    if let Some(m) = nuevo { crate::mem::frames::retain(m); }
+    if map_page(cr3, aligned, nuevo.unwrap_or(viejo), new_flags).is_err() {
+        drop(g);
+        if let Some(m) = nuevo { liberar_marco_usuario(m); }
+        return if rapida { descarte(3) } else { Some(false) };
+    }
+    if rapida {
+        // Sólo esta CPU tiene el espacio cargado (comprobado arriba; no puede
+        // cargarlo otra mientras este proceso corre aquí): basta `invlpg`.
+        unsafe { core::arch::asm!("invlpg [{}]", in(reg) aligned, options(nostack, nomem)) }
+        drop(g);
+    } else {
+        // Fuera del cerrojo de PTE: el shootdown espera acuses.
+        drop(g);
         flush_tlb_page_en(cr3, aligned);
-        return true;
     }
-    let new_page = match asignar_marco_usuario() { // [Fase B.4]
-        Some(p) => p,
-        None => return false,
-    };
-    unsafe {
-        core::ptr::copy_nonoverlapping(phys_to_virt(old_paddr) as *const u8, new_page as *mut u8, PAGE_SIZE);
+    match nuevo {
+        None => crate::mem::frames::COPIAS_EVITADAS.fetch_add(1, Ordering::Relaxed),
+        Some(_) => {
+            // El original pierde nuestra referencia; si era la última, se libera.
+            if let Some(0) = crate::mem::frames::release(viejo) { free_page(viejo); }
+            crate::mem::frames::COPIAS_REALIZADAS.fetch_add(1, Ordering::Relaxed);
+            COW_PAGES_CLONED.fetch_add(1, Ordering::Relaxed);
+        }
     }
-    let _ = map_page(cr3, aligned, new_page, new_flags);
-    // La copia privada nace con una referencia y el original pierde la nuestra.
-    crate::mem::frames::retain(new_page);
-    if let Some(0) = crate::mem::frames::release(old_paddr) {
-        free_page(old_paddr);
-    }
-    crate::mem::frames::COPIAS_REALIZADAS.fetch_add(1, Ordering::Relaxed);
     COW_FAULTS_TOTAL.fetch_add(1, Ordering::Relaxed);
-    COW_PAGES_CLONED.fetch_add(1, Ordering::Relaxed);
-    flush_tlb_page_en(cr3, aligned);
-    true
+    if rapida { COW_SIN_CERROJO_GRANDE.sumar(); }
+    Some(true)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

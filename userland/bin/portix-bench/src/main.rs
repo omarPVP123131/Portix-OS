@@ -176,11 +176,17 @@ fn pipe_round_trips(n: u64, cross: bool) -> i32 {
 
 /// [2.2.0] Número que sigue a `clave` en /proc/smp, buscando desde donde
 /// aparece `desde` (0 si no está).
+/// Búfer de `smp_number`, fuera del montículo: `bifurcar` mueve el `brk` a
+/// mano y el asignador de portix-rt, que guarda su propio fin de arena, al
+/// crecer lo devolvía dentro de las páginas de la prueba (las pisaba).
+static mut BUF_SMP: [u8; 16384] = [0; 16384];
+
 fn smp_number(desde: &str, clave: &str) -> u64 {
     use portix_rt::syscall::{sys_open, sys_read, sys_close};
     let fd = sys_open(b"/proc/smp\0".as_ptr(), 0) as i32;
     if fd < 0 { return 0; }
-    let mut buf = alloc::vec![0u8; 16384];
+    // Un solo hilo por proceso usa el búfer (los procesos de `escala` son fork).
+    let buf = unsafe { &mut *core::ptr::addr_of_mut!(BUF_SMP) };
     let mut n = 0usize;
     while n < buf.len() {
         let r = sys_read(fd, buf[n..].as_mut_ptr(), buf.len() - n);
@@ -437,6 +443,7 @@ fn fork_cow(n: u64) -> i32 {
         let mut ida = [0i32; 2];
         let mut vuelta = [0i32; 2];
         if sys_pipe(ida.as_mut_ptr()) != 0 || sys_pipe(vuelta.as_mut_ptr()) != 0 { println!("[ESCALA-FALLO] pipe"); return 1; }
+        let rapidos0 = smp_number("cow_sin_cerrojo_grande:", " ");
         let t0 = read_tsc();
         let hijo = sys_fork();
         if hijo == 0 {
@@ -452,6 +459,7 @@ fn fork_cow(n: u64) -> i32 {
         let t1 = read_tsc();
         escribir(0xB000);
         let t2 = read_tsc();
+        let rapidos = smp_number("cow_sin_cerrojo_grande:", " ").saturating_sub(rapidos0);
         let mut c = 0u8;
         let _ = sys_write(ida[1], &c, 1);
         let _ = sys_read(vuelta[0], &mut c, 1);
@@ -470,9 +478,69 @@ fn fork_cow(n: u64) -> i32 {
         let malas_final = comprobar(0xD000);
         let correcto = c == 1 && malas_padre == 0 && malas_final == 0;
         if !correcto { fallos += 1; }
-        println!("[ESCALA] bifurcar {} MiB: fork+exit {} ciclos; fork con hijo vivo {} ciclos; escribir con hijo vivo {} ciclos/pagina; escribir tras salir {} ciclos/pagina; {}",
-                 mib, fork_exit, t1 - t0, (t2 - t1) / paginas, (t4 - t3) / paginas,
+        println!("[ESCALA] bifurcar {} MiB: fork+exit {} ciclos; fork con hijo vivo {} ciclos; escribir con hijo vivo {} ciclos/pagina ({} de {} sin cerrojo grande); escribir tras salir {} ciclos/pagina; {}",
+                 mib, fork_exit, t1 - t0, (t2 - t1) / paginas, rapidos, paginas, (t4 - t3) / paginas,
                  if correcto { "cada uno ve lo suyo" } else { "MEZCLA DE DATOS" });
+        if mib == 16 {
+            // [2.2.0] Los dos escriben A LA VEZ, cada uno en su CPU, con el fallo
+            // COW sin cerrojo grande y con él (`bkl_free`): con el cerrojo, los
+            // fallos de los dos procesos se turnan.
+            use portix_rt::syscall::sys_sched_setaffinity;
+            let pin = |cpu: u32| { let mask = 1u64 << cpu; let _ = sys_sched_setaffinity(0, 8, &mask); let _ = sys_sched_yield(); };
+            let set_bkl_free = |si: bool| {
+                use portix_rt::syscall::sys_open;
+                let fd = sys_open(b"/proc/sys/portix/bkl_free\0".as_ptr(), 1) as i32;
+                if fd >= 0 { let _ = sys_write(fd, if si { b"1".as_ptr() } else { b"0".as_ptr() }, 1); let _ = sys_close(fd); }
+            };
+            for sin_cerrojo in [true, false] {
+                set_bkl_free(sin_cerrojo);
+                pin(0);
+                escribir(0xE000);
+                let mut listo = [0i32; 2];
+                let mut ya = [0i32; 2];
+                if sys_pipe(listo.as_mut_ptr()) != 0 || sys_pipe(ya.as_mut_ptr()) != 0 { println!("[ESCALA-FALLO] pipe"); return 1; }
+                let hijo = sys_fork();
+                if hijo == 0 {
+                    pin(1);
+                    let mut c = 1u8;
+                    let _ = sys_write(listo[1], &c, 1);
+                    let _ = sys_read(ya[0], &mut c, 1);
+                    let t = read_tsc();
+                    escribir(0xF000);
+                    let dt = (read_tsc() - t) / paginas;
+                    let ok = comprobar(0xF000) == 0;
+                    let v = if ok { dt } else { u64::MAX };
+                    let b = v.to_ne_bytes();
+                    let _ = sys_write(listo[1], b.as_ptr(), 8);
+                    sys_exit(0);
+                }
+                if hijo < 0 { println!("[ESCALA-FALLO] fork"); return 1; }
+                let mut c = 0u8;
+                let _ = sys_read(listo[0], &mut c, 1);
+                let _ = sys_write(ya[1], &c, 1);
+                let t = read_tsc();
+                escribir(0xE100);
+                let dt_padre = (read_tsc() - t) / paginas;
+                let mut b = [0u8; 8];
+                let mut leidos = 0usize;
+                while leidos < 8 {
+                    let r = sys_read(listo[0], b[leidos..].as_mut_ptr(), 8 - leidos);
+                    if r <= 0 { break; }
+                    leidos += r as usize;
+                }
+                let mut st = 0i32;
+                let _ = sys_waitpid(hijo as i32, &mut st, 0);
+                for fd in [listo[0], listo[1], ya[0], ya[1]] { let _ = sys_close(fd); }
+                let dt_hijo = u64::from_ne_bytes(b);
+                let ok = leidos == 8 && dt_hijo != u64::MAX && comprobar(0xE100) == 0;
+                if !ok { fallos += 1; }
+                println!("[ESCALA] bifurcar a la vez {} MiB {}: padre {} hijo {} ciclos/pagina; {}",
+                         mib, if sin_cerrojo { "sin cerrojo grande" } else { "con cerrojo grande" },
+                         dt_padre, if ok { dt_hijo } else { 0 },
+                         if ok { "cada uno ve lo suyo" } else { "MEZCLA DE DATOS" });
+            }
+            set_bkl_free(true);
+        }
         if mib == 1 {
             // Semántica de las páginas compartidas con COW, en el hijo: MADV_DONTNEED
             // lee ceros, mprotect(PROT_READ) y vuelta a escribir copia, y lo que

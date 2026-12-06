@@ -85,8 +85,8 @@ static TABLA: Spinlock<Tabla> = Spinlock::new(Tabla {
     rastreados: 0,
 });
 
-pub static COPIAS_EVITADAS: AtomicU64 = AtomicU64::new(0);
-pub static COPIAS_REALIZADAS: AtomicU64 = AtomicU64::new(0);
+pub static COPIAS_EVITADAS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
+pub static COPIAS_REALIZADAS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
 pub static LIBERADOS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
 pub static RETENCIONES_FORK: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
 pub static PICO_RASTREADOS: AtomicU64 = AtomicU64::new(0);
@@ -223,6 +223,13 @@ pub fn release(paddr: usize) -> Option<u32> {
         LIBERADOS.fetch_add(1, Ordering::Relaxed);
     }
     Some(c)
+}
+
+/// [2.2.0] ¿La cuenta de este marco se lleva sin cerrojo (`COUNTS`)? El fallo
+/// COW sin el cerrojo grande corre con IF=0 y no debe esperar el de `TABLA`.
+pub fn lockfree(paddr: usize) -> bool {
+    let paddr = crate::mem::paging::virt_to_phys(paddr);
+    valido(paddr) && frame_slot(paddr).is_some()
 }
 
 /// Cuenta actual del marco (0 = no rastreado).

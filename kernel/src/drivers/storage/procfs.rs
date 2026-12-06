@@ -420,6 +420,11 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 let _ = write!(s, "fallos_sin_cerrojo_grande: {} descartes: otra {} fichero {} vma_ocupada {} sin_marco {} pte_ocupado {}\n",
                     crate::mem::paging::FALLOS_SIN_CERROJO_GRANDE.load(core::sync::atomic::Ordering::Relaxed),
                     d(0), d(1), d(2), d(3), d(4));
+                // [2.2.0] Fallos COW sin el cerrojo grande y por qué no fueron.
+                let c = |i: usize| crate::mem::paging::COW_RAPIDA_DESCARTES[i].load(core::sync::atomic::Ordering::Relaxed);
+                let _ = write!(s, "cow_sin_cerrojo_grande: {} descartes: otra {} cuenta_con_cerrojo {} otra_cpu {} sin_marco {} pte_ocupado {} carrera {}\n",
+                    crate::mem::paging::COW_SIN_CERROJO_GRANDE.load(core::sync::atomic::Ordering::Relaxed),
+                    c(0), c(1), c(2), c(3), c(4), c(5));
             }
             // [T-025 E3a] GS por CPU: lecturas de `percpu::actual()` sin GS válido
             // (debe ser 0 tras el arranque; las del arranque temprano se descuentan en la sonda).

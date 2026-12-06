@@ -13,7 +13,7 @@
 //! padre; `munmap` recorta; `free_address_space` olvida el espacio entero.
 
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use crate::arch::spinlock::Spinlock;
 
 #[derive(Clone)]
@@ -31,6 +31,46 @@ pub struct VmaFichero {
 }
 
 static TABLA: Spinlock<Vec<VmaFichero>> = Spinlock::new(Vec::new());
+
+// [2.2.0] Lectura sin cerrojo para el fallo de página sin el cerrojo grande.
+// `de_fichero` se pregunta en CADA fallo anónimo; con `TABLA.try_lock()` dos
+// CPU llenando memoria se quitaban la línea del cerrojo en cada página (y la
+// que perdía se iba al camino lento). Ahora el lector sólo marca su celda (de
+// su CPU), comprueba que nadie está escribiendo y recorre la tabla; quien la
+// MODIFICA (`registrar`, `recortar`, `olvidar`, `duplicar`) toma `TABLA`,
+// anuncia `WRITING` y espera a que no quede ningún lector dentro antes de
+// tocar el Vec (que puede reubicarse). Un lector que ve `WRITING` no espera:
+// devuelve None y el fallo va por el camino de siempre. Con orden SeqCst en
+// los dos lados (marca-y-mira contra anuncia-y-mira) uno de los dos ve al otro.
+#[repr(align(64))]
+struct ReaderCount(AtomicU32);
+#[allow(clippy::declare_interior_mutable_const)]
+const NO_READERS: ReaderCount = ReaderCount(AtomicU32::new(0));
+static READERS: [ReaderCount; crate::arch::percpu::MAX_CPUS] = [NO_READERS; crate::arch::percpu::MAX_CPUS];
+static WRITING: AtomicBool = AtomicBool::new(false);
+
+struct WriteGuard {
+    table: crate::arch::spinlock::SpinlockGuard<'static, Vec<VmaFichero>>,
+}
+impl core::ops::Deref for WriteGuard {
+    type Target = Vec<VmaFichero>;
+    fn deref(&self) -> &Vec<VmaFichero> { &self.table }
+}
+impl core::ops::DerefMut for WriteGuard {
+    fn deref_mut(&mut self) -> &mut Vec<VmaFichero> { &mut self.table }
+}
+impl Drop for WriteGuard {
+    // Corre antes de soltar `table`: la tabla ya está escrita.
+    fn drop(&mut self) { WRITING.store(false, Ordering::SeqCst); }
+}
+fn lock_for_write() -> WriteGuard {
+    let table = TABLA.lock();
+    WRITING.store(true, Ordering::SeqCst);
+    for r in READERS.iter() {
+        while r.0.load(Ordering::SeqCst) != 0 { core::hint::spin_loop(); }
+    }
+    WriteGuard { table }
+}
 /// Medidas (/proc/smp): páginas materializadas desde fichero y bytes leídos.
 pub static PAGINAS_DESDE_FICHERO: AtomicU64 = AtomicU64::new(0);
 pub static BYTES_DESDE_FICHERO: AtomicU64 = AtomicU64::new(0);
@@ -53,7 +93,7 @@ pub fn buscar(cr3: u64, addr: usize) -> Option<(usize, usize, [u8; 256], usize, 
 /// cualquier tramo previo del mismo espacio que se solape (MAP_FIXED encima).
 pub fn registrar(cr3: u64, inicio: usize, fin: usize, path: &[u8], offset: u64, compartido: bool) {
     if fin <= inicio || path.len() > 256 { return; }
-    let mut t = TABLA.lock();
+    let mut t = lock_for_write();
     recortar_bloqueada(&mut t, cr3, inicio, fin);
     let mut p = [0u8; 256];
     p[..path.len()].copy_from_slice(path);
@@ -64,7 +104,7 @@ pub fn registrar(cr3: u64, inicio: usize, fin: usize, path: &[u8], offset: u64, 
 /// Quita `[inicio, fin)` de los tramos del espacio `cr3` (munmap, mapeo anónimo encima).
 pub fn recortar(cr3: u64, inicio: usize, fin: usize) {
     if fin <= inicio { return; }
-    let mut t = TABLA.lock();
+    let mut t = lock_for_write();
     recortar_bloqueada(&mut t, cr3, inicio, fin);
 }
 
@@ -87,22 +127,33 @@ fn recortar_bloqueada(t: &mut Vec<VmaFichero>, cr3: u64, inicio: usize, fin: usi
 
 /// Olvida todos los tramos de un espacio de direcciones (exit/execve).
 pub fn olvidar(cr3: u64) {
-    let mut t = TABLA.lock();
+    let mut t = lock_for_write();
     t.retain(|v| v.cr3 != cr3);
 }
 
 /// `fork`: el hijo hereda los tramos del padre (sus PTE perezosas ya se copiaron).
 pub fn duplicar(cr3_padre: u64, cr3_hijo: u64) {
-    let mut t = TABLA.lock();
+    let mut t = lock_for_write();
     let copia: Vec<VmaFichero> = t.iter().filter(|v| v.cr3 == cr3_padre).map(|v| { let mut c = v.clone(); c.cr3 = cr3_hijo; c }).collect();
     t.extend(copia);
 }
 
 /// [2.2.0] ¿Cae `vaddr` en un tramo respaldado por fichero de `cr3`? None si
-/// la tabla está tomada (quien pregunta va entonces por el camino lento).
+/// alguien está modificando la tabla (quien pregunta va entonces por el
+/// camino lento). Sin cerrojo: ver `READERS`.
 pub fn de_fichero(cr3: u64, vaddr: usize) -> Option<bool> {
-    let t = TABLA.try_lock()?;
-    Some(t.iter().any(|v| v.cr3 == cr3 && vaddr >= v.inicio && vaddr < v.fin))
+    let r = &READERS[crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1)].0;
+    r.fetch_add(1, Ordering::SeqCst);
+    if WRITING.load(Ordering::SeqCst) {
+        r.fetch_sub(1, Ordering::SeqCst);
+        return None;
+    }
+    // SAFETY: ningún escritor toca el Vec mientras este lector está marcado
+    // (lo esperan en `lock_for_write`); los demás lectores sólo leen.
+    let t = unsafe { &*TABLA.as_mut_ptr() };
+    let hay = t.iter().any(|v| v.cr3 == cr3 && vaddr >= v.inicio && vaddr < v.fin);
+    r.fetch_sub(1, Ordering::SeqCst);
+    Some(hay)
 }
 
 /// Si `vaddr` (alineada) cae en un tramo de `cr3`, rellena `marco` (4 KiB, ya a

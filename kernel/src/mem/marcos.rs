@@ -25,7 +25,8 @@
 // El montículo (`allocator.rs`, zona protegida) no se toca: sigue sirviendo
 // tablas de páginas, pilas de núcleo y estructuras internas.
 
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use crate::arch::percpu::{ContadorCpu, MAX_CPUS};
 use crate::arch::spinlock::Spinlock;
 use crate::drivers::serial;
 use crate::mem::paging::{BACKBUF_PHYS, BACKBUF_LEN, PAGE_SIZE};
@@ -37,14 +38,32 @@ pub const MARCOS_LIMITE: usize = 0x4000_0000;
 const TOTAL_POSIBLES: usize = (MARCOS_LIMITE - MARCOS_BASE) / PAGE_SIZE; // 241 408
 const PALABRAS: usize = (TOTAL_POSIBLES + 63) / 64;
 
+// ── Mapas de bits ───────────────────────────────────────────────────────────
+// [2.2.0] Fuera del cerrojo, como atómicos: se ESCRIBEN sólo con `ESTADO`
+// tomado (el cerrojo ordena a los escritores), pero `liberar` y `es_marco` los
+// LEEN sin cerrojo para no pasar por una línea compartida en cada marco.
+#[allow(clippy::declare_interior_mutable_const)]
+const ZERO_WORD: AtomicU64 = AtomicU64::new(0);
+/// Bit a 1 = marco libre en el mapa global (los que están en la caché de una
+/// CPU NO cuentan aquí: para el mapa están ocupados).
+static FREE_MAP: [AtomicU64; PALABRAS] = [ZERO_WORD; PALABRAS];
+/// [T-041] Marco que el firmware declaró RAM utilizable. `liberar` sólo
+/// acepta estos: un físico del hueco PCI/MMIO está dentro de
+/// [MARCOS_BASE, MARCOS_LIMITE) pero no es memoria (escribir ahí se pierde
+/// y leer devuelve 0), y marcarlo libre lo entregaba al espacio de usuario.
+/// No cambia tras `init`.
+static EXISTS_MAP: [AtomicU64; PALABRAS] = [ZERO_WORD; PALABRAS];
+/// [2.2.0] Bit a 1 = el marco está guardado en la caché de alguna CPU. Con él
+/// `liberar` sigue detectando la doble liberación sin tomar `ESTADO`: un marco
+/// libre está en FREE_MAP o en CACHED_MAP, nunca en ninguno si está asignado.
+/// Al pasar de un sitio a otro se marca el destino ANTES de borrar el origen,
+/// así que una doble liberación concurrente siempre ve al menos uno de los dos.
+static CACHED_MAP: [AtomicU64; PALABRAS] = [ZERO_WORD; PALABRAS];
+static INITIALIZED: AtomicBool = AtomicBool::new(false);
+
 struct Estado {
-    libre: [u64; PALABRAS],
-    /// [T-041] Marco que el firmware declaró RAM utilizable. `liberar` sólo
-    /// acepta estos: un físico del hueco PCI/MMIO está dentro de
-    /// [MARCOS_BASE, MARCOS_LIMITE) pero no es memoria (escribir ahí se pierde
-    /// y leer devuelve 0), y marcarlo libre lo entregaba al espacio de usuario.
-    existe: [u64; PALABRAS],
     total: usize,
+    /// Libres en el mapa global (sin contar las cachés por CPU).
     libres: usize,
     pico_usados: usize,
     siguiente: usize, // pista de búsqueda (palabra)
@@ -52,8 +71,6 @@ struct Estado {
 }
 
 static ESTADO: Spinlock<Estado> = Spinlock::new(Estado {
-    libre: [0; PALABRAS],
-    existe: [0; PALABRAS],
     total: 0,
     libres: 0,
     pico_usados: 0,
@@ -61,10 +78,61 @@ static ESTADO: Spinlock<Estado> = Spinlock::new(Estado {
     iniciado: false,
 });
 
+// ── [2.2.0] Caché de marcos por CPU ─────────────────────────────────────────
+// Con dos CPU llenando memoria a la vez, cada fallo de página tomaba `ESTADO`
+// (una línea que rebotaba entre CPU) para un solo marco, y cada munmap otra vez
+// para devolverlo. Cada CPU guarda ahora una pila corta de marcos: se rellena
+// de `CACHE_BATCH` en `CACHE_BATCH` con una sola toma de `ESTADO` y `liberar`
+// devuelve a ella; sólo cuando se llena vuelve medio lote al mapa global.
+// El cerrojo de cada caché es de su CPU (no lo comparte nadie en el caso
+// normal) y se toma con `try_lock`: el fallo de página corre con IF=0 y una
+// interrupción que asigne marcos sobre una CPU que estaba en la caché no debe
+// esperar; si está tomada se va al mapa global como antes.
+// Sin marcos en el mapa global, `asignar` toma prestado de las cachés de las
+// demás CPU antes de rendirse: ningún marco queda inalcanzable.
+// `estadisticas` suma los de las cachés a `libres`: la cifra no cambia de
+// significado. `pico_usados` se mide al pedir al mapa global (cada lote): puede
+// quedarse corto, como mucho, en lo que quepa en las cachés.
+const CACHE_CAP: usize = 64;
+const CACHE_BATCH: usize = 32;
+
+struct CacheFrames {
+    n: usize,
+    frames: [u32; CACHE_CAP],
+}
+
+#[repr(align(64))]
+struct CpuCache {
+    lock: Spinlock<CacheFrames>,
+    /// Copia de `n` para leerla sin cerrojo (`estadisticas`).
+    count: AtomicUsize,
+}
+
+#[allow(clippy::declare_interior_mutable_const)]
+const EMPTY_CACHE: CpuCache = CpuCache {
+    lock: Spinlock::new(CacheFrames { n: 0, frames: [0; CACHE_CAP] }),
+    count: AtomicUsize::new(0),
+};
+static CACHES: [CpuCache; MAX_CPUS] = [EMPTY_CACHE; MAX_CPUS];
+
+#[inline]
+fn this_cache() -> &'static CpuCache {
+    &CACHES[crate::arch::percpu::indice_actual().min(MAX_CPUS - 1)]
+}
+
+fn cached_total() -> usize {
+    CACHES.iter().map(|c| c.count.load(Ordering::Relaxed)).sum()
+}
+
+#[inline]
+fn bit(i: usize) -> (usize, u64) { (i / 64, 1u64 << (i % 64)) }
+
 /// Veces que un llamador tuvo que recurrir al montículo por falta de marcos.
 pub static RESPALDO_HEAP: AtomicU64 = AtomicU64::new(0);
-pub static ASIGNADOS_TOTAL: AtomicU64 = AtomicU64::new(0);
-pub static LIBERADOS_TOTAL: AtomicU64 = AtomicU64::new(0);
+/// [2.2.0] Por CPU: se suman en cada fallo de página y en cada munmap; un
+/// `lock xadd` global rebotaba la línea entre las CPU que llenan memoria.
+pub static ASIGNADOS_TOTAL: ContadorCpu = ContadorCpu::new();
+pub static LIBERADOS_TOTAL: ContadorCpu = ContadorCpu::new();
 /// [T-041] Liberaciones de físicos que el firmware nunca declaró RAM (huecos). Se
 /// ignoran: si se aceptaran, `asignar` las entregaría como marcos de usuario.
 pub static LIBERADOS_IGNORADOS: AtomicU64 = AtomicU64::new(0);
@@ -80,8 +148,7 @@ pub fn es_marco(paddr: usize) -> bool {
     let p = crate::mem::paging::virt_to_phys(paddr);
     if p < MARCOS_BASE || p >= MARCOS_LIMITE { return false; }
     let i = indice(p);
-    let e = ESTADO.lock();
-    e.iniciado && e.existe[i / 64] & (1u64 << (i % 64)) != 0
+    INITIALIZED.load(Ordering::Acquire) && EXISTS_MAP[i / 64].load(Ordering::Relaxed) & (1u64 << (i % 64)) != 0
 }
 
 /// Construye el mapa de bits a partir del mapa de memoria del arranque.
@@ -105,8 +172,8 @@ pub fn init() -> usize {
             let mut p = ini_al;
             while p < fin_al {
                 let i = indice(p);
-                e.libre[i / 64] |= 1u64 << (i % 64);
-                e.existe[i / 64] |= 1u64 << (i % 64);
+                FREE_MAP[i / 64].fetch_or(1u64 << (i % 64), Ordering::Relaxed);
+                EXISTS_MAP[i / 64].fetch_or(1u64 << (i % 64), Ordering::Relaxed);
                 registrados += 1;
                 p += PAGE_SIZE;
             }
@@ -121,9 +188,9 @@ pub fn init() -> usize {
             let mut p = ini.max(MARCOS_BASE);
             while p < fin.min(MARCOS_LIMITE) {
                 let i = indice(p);
-                if e.existe[i / 64] & (1u64 << (i % 64)) != 0 {
-                    e.libre[i / 64] &= !(1u64 << (i % 64));
-                    e.existe[i / 64] &= !(1u64 << (i % 64));
+                if EXISTS_MAP[i / 64].load(Ordering::Relaxed) & (1u64 << (i % 64)) != 0 {
+                    FREE_MAP[i / 64].fetch_and(!(1u64 << (i % 64)), Ordering::Relaxed);
+                    EXISTS_MAP[i / 64].fetch_and(!(1u64 << (i % 64)), Ordering::Relaxed);
                     registrados -= 1;
                 }
                 p += PAGE_SIZE;
@@ -133,6 +200,7 @@ pub fn init() -> usize {
     e.total = registrados;
     e.libres = registrados;
     e.iniciado = true;
+    INITIALIZED.store(true, Ordering::Release);
     drop(e);
     { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
         serial::write_str("[MARCOS] asignador de marcos fisicos: ");
@@ -153,13 +221,16 @@ fn limpiar(paddr: usize) {
     unsafe { core::ptr::write_bytes(v, 0, PAGE_SIZE); }
 }
 
-/// Un marco de 4 KiB a cero. Devuelve la dirección FÍSICA.
 /// [T-026] Perfil de `asignar` (ciclos TSC acumulados): 0 espera del cerrojo,
 /// 1 recorrido del mapa, 2 `limpiar`, 3 palabras recorridas.
+/// [2.2.0] Sólo se mide al ir al mapa global (cada lote de la caché), no en
+/// cada marco: el `rdtsc` y la suma global por marco eran parte de lo que no
+/// escalaba. `limpiar` deja de medirse aquí (lo hace quien pide el marco).
 #[allow(clippy::declare_interior_mutable_const)]
 const CERO_U64: AtomicU64 = AtomicU64::new(0);
 pub static PERFIL: [AtomicU64; 4] = [CERO_U64; 4];
 
+/// Un marco de 4 KiB a cero. Devuelve la dirección FÍSICA.
 pub fn asignar() -> Option<usize> { asignar_con(true) }
 
 /// [2.2.0] Un marco SIN poner a cero, para quien lo va a sobrescribir entero
@@ -168,39 +239,116 @@ pub fn asignar() -> Option<usize> { asignar_con(true) }
 pub fn asignar_sin_limpiar() -> Option<usize> { asignar_con(false) }
 
 fn asignar_con(a_cero: bool) -> Option<usize> {
-    let t0 = unsafe { core::arch::x86_64::_rdtsc() };
-    let mut e = ESTADO.lock();
-    let t1 = unsafe { core::arch::x86_64::_rdtsc() };
-    PERFIL[0].fetch_add(t1 - t0, Ordering::Relaxed);
+    if !INITIALIZED.load(Ordering::Acquire) { return None; }
+    let i = match take_from_cache() {
+        Some(i) => i,
+        None => match take_from_global() {
+            Some(i) => i,
+            None => steal_from_caches()?,
+        },
+    };
+    let paddr = MARCOS_BASE + i * PAGE_SIZE;
+    if a_cero { limpiar(paddr); }
+    ASIGNADOS_TOTAL.fetch_add(1, Ordering::Relaxed);
+    Some(paddr)
+}
+
+/// Busca un marco libre en el mapa global y lo quita de él. Con `ESTADO` tomado.
+/// `to_cache`: va a una caché por CPU; su bit de caché se pone ANTES de
+/// quitarlo del mapa global (ver `CACHED_MAP`).
+fn find_free(e: &mut Estado, to_cache: bool) -> Option<usize> {
     if !e.iniciado || e.libres == 0 { return None; }
     let n = PALABRAS;
     let inicio = e.siguiente.min(n - 1);
     for paso in 0..n {
         let w = (inicio + paso) % n;
-        let palabra = e.libre[w];
+        let palabra = FREE_MAP[w].load(Ordering::Relaxed);
         if palabra == 0 { continue; }
-        let bit = palabra.trailing_zeros() as usize;
-        let i = w * 64 + bit;
+        let b = palabra.trailing_zeros() as usize;
+        let i = w * 64 + b;
         if i >= TOTAL_POSIBLES { continue; }
-        e.libre[w] &= !(1u64 << bit);
+        if to_cache { CACHED_MAP[w].fetch_or(1u64 << b, Ordering::SeqCst); }
+        FREE_MAP[w].store(palabra & !(1u64 << b), Ordering::SeqCst);
         e.libres -= 1;
         e.siguiente = w;
-        let usados = e.total - e.libres;
-        if usados > e.pico_usados { e.pico_usados = usados; }
-        drop(e);
-        let t2 = unsafe { core::arch::x86_64::_rdtsc() };
-        PERFIL[1].fetch_add(t2 - t1, Ordering::Relaxed);
         PERFIL[3].fetch_add(paso as u64 + 1, Ordering::Relaxed);
-        let paddr = MARCOS_BASE + i * PAGE_SIZE;
-        if a_cero { limpiar(paddr); }
-        PERFIL[2].fetch_add(unsafe { core::arch::x86_64::_rdtsc() } - t2, Ordering::Relaxed);
-        ASIGNADOS_TOTAL.fetch_add(1, Ordering::Relaxed);
-        return Some(paddr);
+        return Some(i);
+    }
+    None
+}
+
+/// Devuelve un marco (que no está en ninguna caché) al mapa global. Con `ESTADO` tomado.
+fn return_to_global(e: &mut Estado, i: usize) {
+    let (w, b) = bit(i);
+    FREE_MAP[w].store(FREE_MAP[w].load(Ordering::Relaxed) | b, Ordering::SeqCst);
+    e.libres += 1;
+    if w < e.siguiente { e.siguiente = w; }
+}
+
+fn update_peak(e: &mut Estado) {
+    let usados = e.total.saturating_sub(e.libres + cached_total());
+    if usados > e.pico_usados { e.pico_usados = usados; }
+}
+
+/// Un marco de la caché de esta CPU; si está vacía, la rellena con un lote.
+fn take_from_cache() -> Option<usize> {
+    let c = this_cache();
+    let mut g = c.lock.try_lock()?;
+    if g.n == 0 {
+        let t0 = unsafe { core::arch::x86_64::_rdtsc() };
+        let mut e = ESTADO.lock();
+        let t1 = unsafe { core::arch::x86_64::_rdtsc() };
+        while g.n < CACHE_BATCH {
+            let i = match find_free(&mut e, true) { Some(i) => i, None => break };
+            let k = g.n;
+            g.frames[k] = i as u32;
+            g.n += 1;
+        }
+        c.count.store(g.n, Ordering::Relaxed);
+        update_peak(&mut e);
+        drop(e);
+        PERFIL[0].fetch_add(t1.wrapping_sub(t0), Ordering::Relaxed);
+        PERFIL[1].fetch_add(unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t1), Ordering::Relaxed);
+        if g.n == 0 { return None; }
+    }
+    g.n -= 1;
+    let k = g.n;
+    let i = g.frames[k] as usize;
+    c.count.store(g.n, Ordering::Relaxed);
+    drop(g);
+    let (w, b) = bit(i);
+    CACHED_MAP[w].fetch_and(!b, Ordering::Relaxed);
+    Some(i)
+}
+
+/// Un marco directamente del mapa global (caché ocupada o vacía sin lote).
+fn take_from_global() -> Option<usize> {
+    let mut e = ESTADO.lock();
+    let i = find_free(&mut e, false)?;
+    update_peak(&mut e);
+    Some(i)
+}
+
+/// Sin marcos en el mapa global: uno de la caché de cualquier CPU.
+fn steal_from_caches() -> Option<usize> {
+    for c in CACHES.iter() {
+        if c.count.load(Ordering::Relaxed) == 0 { continue; }
+        let mut g = match c.lock.try_lock() { Some(g) => g, None => continue };
+        if g.n == 0 { continue; }
+        g.n -= 1;
+        let k = g.n;
+        let i = g.frames[k] as usize;
+        c.count.store(g.n, Ordering::Relaxed);
+        drop(g);
+        let (w, b) = bit(i);
+        CACHED_MAP[w].fetch_and(!b, Ordering::Relaxed);
+        return Some(i);
     }
     None
 }
 
 /// `n` marcos físicamente contiguos a cero (pila de usuario). Primer ajuste.
+/// Sólo mira el mapa global: lo que está en las cachés cuenta como ocupado.
 pub fn asignar_contiguos(n: usize) -> Option<usize> {
     if n == 0 { return None; }
     if n == 1 { return asignar(); }
@@ -210,17 +358,18 @@ pub fn asignar_contiguos(n: usize) -> Option<usize> {
     let mut i = 0usize;
     while i < TOTAL_POSIBLES {
         let w = i / 64;
-        if e.libre[w] == 0 { racha = 0; i = (w + 1) * 64; continue; }
-        if e.libre[w] & (1u64 << (i % 64)) != 0 {
+        let palabra = FREE_MAP[w].load(Ordering::Relaxed);
+        if palabra == 0 { racha = 0; i = (w + 1) * 64; continue; }
+        if palabra & (1u64 << (i % 64)) != 0 {
             racha += 1;
             if racha == n {
                 let primero = i + 1 - n;
                 for k in primero..=i {
-                    e.libre[k / 64] &= !(1u64 << (k % 64));
+                    let (wk, bk) = bit(k);
+                    FREE_MAP[wk].store(FREE_MAP[wk].load(Ordering::Relaxed) & !bk, Ordering::Relaxed);
                 }
                 e.libres -= n;
-                let usados = e.total - e.libres;
-                if usados > e.pico_usados { e.pico_usados = usados; }
+                update_peak(&mut e);
                 drop(e);
                 let paddr = MARCOS_BASE + primero * PAGE_SIZE;
                 for k in 0..n { limpiar(paddr + k * PAGE_SIZE); }
@@ -235,16 +384,23 @@ pub fn asignar_contiguos(n: usize) -> Option<usize> {
     None
 }
 
+fn warn_double_free(p: usize) {
+    let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+    serial::write_str("[MARCOS] AVISO: doble liberacion de 0x");
+    serial::write_hex(p);
+    serial::write_str("\n");
+}
+
 /// Devuelve un marco. Ignora (y cuenta) direcciones fuera de rango o dobles
 /// liberaciones: nunca corrompe el mapa.
+/// [2.2.0] Sin `ESTADO` en el caso normal: va a la caché de esta CPU.
 pub fn liberar(paddr: usize) {
     let p = crate::mem::paging::virt_to_phys(paddr) & !(PAGE_SIZE - 1);
     if p < MARCOS_BASE || p >= MARCOS_LIMITE { return; }
+    if !INITIALIZED.load(Ordering::Acquire) { return; }
     let i = indice(p);
-    let mut e = ESTADO.lock();
-    if !e.iniciado { return; }
-    let w = i / 64; let b = 1u64 << (i % 64);
-    if e.existe[w] & b == 0 {
+    let (w, b) = bit(i);
+    if EXISTS_MAP[w].load(Ordering::Relaxed) & b == 0 {
         // [T-041] No es RAM declarada por el firmware: el hueco PCI/MMIO
         // cae dentro del rango del mapa de bits. Marcarlo libre lo hacía
         // asignable y el espacio de usuario acababa mapeado a memoria
@@ -252,26 +408,47 @@ pub fn liberar(paddr: usize) {
         LIBERADOS_IGNORADOS.fetch_add(1, Ordering::Relaxed);
         return;
     }
-    if e.libre[w] & b != 0 {
-        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
-            serial::write_str("[MARCOS] AVISO: doble liberacion de 0x");
-            serial::write_hex(p);
-            serial::write_str("\n");
+    // Ya libre en el mapa global, o ya en una caché: doble liberación. El
+    // orden (mapa global primero, luego el bit de caché con fetch_or) casa con
+    // el de los traspasos, que marcan el destino antes de borrar el origen.
+    if FREE_MAP[w].load(Ordering::SeqCst) & b != 0 { warn_double_free(p); return; }
+    if CACHED_MAP[w].fetch_or(b, Ordering::SeqCst) & b != 0 { warn_double_free(p); return; }
+    LIBERADOS_TOTAL.fetch_add(1, Ordering::Relaxed);
+    let c = this_cache();
+    if let Some(mut g) = c.lock.try_lock() {
+        if g.n == CACHE_CAP {
+            // Llena: medio lote vuelve al mapa global con una sola toma.
+            let mut e = ESTADO.lock();
+            for _ in 0..CACHE_BATCH {
+                g.n -= 1;
+                let k = g.n;
+                let j = g.frames[k] as usize;
+                return_to_global(&mut e, j);
+                let (wj, bj) = bit(j);
+                CACHED_MAP[wj].fetch_and(!bj, Ordering::SeqCst);
+            }
+            drop(e);
         }
+        let k = g.n;
+        g.frames[k] = i as u32;
+        g.n += 1;
+        c.count.store(g.n, Ordering::Relaxed);
         return;
     }
-    e.libre[w] |= b;
-    e.libres += 1;
-    if w < e.siguiente { e.siguiente = w; }
-    LIBERADOS_TOTAL.fetch_add(1, Ordering::Relaxed);
+    // Caché ocupada (una interrupción sobre esta CPU mientras la usaba): al
+    // mapa global, marcado libre ANTES de quitar el bit de caché.
+    let mut e = ESTADO.lock();
+    return_to_global(&mut e, i);
+    CACHED_MAP[w].fetch_and(!b, Ordering::SeqCst);
 }
 
 pub fn liberar_contiguos(paddr: usize, n: usize) {
     for k in 0..n { liberar(paddr + k * PAGE_SIZE); }
 }
 
-/// (total, libres, pico_usados, respaldo_heap)
+/// (total, libres, pico_usados, respaldo_heap). `libres` incluye los marcos
+/// guardados en las cachés por CPU (son libres: cualquiera puede recibirlos).
 pub fn estadisticas() -> (usize, usize, usize, u64) {
     let e = ESTADO.lock();
-    (e.total, e.libres, e.pico_usados, RESPALDO_HEAP.load(Ordering::Relaxed))
+    (e.total, e.libres + cached_total(), e.pico_usados, RESPALDO_HEAP.load(Ordering::Relaxed))
 }

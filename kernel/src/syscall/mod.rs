@@ -4756,8 +4756,9 @@ pub mod perfil_exec {
         }
     }
     /// Fallos de página (todos) y sus ciclos dentro del manejador.
-    pub static FALLOS_PAGINA: AtomicU64 = AtomicU64::new(0);
-    pub static CICLOS_FALLOS_PAGINA: AtomicU64 = AtomicU64::new(0);
+    /// [2.2.0] Por CPU: se suman en cada fallo y la línea global rebotaba.
+    pub static FALLOS_PAGINA: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
+    pub static CICLOS_FALLOS_PAGINA: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
     /// Pone la marca de `pid` en `marcas` y, si había una en `previas`,
     /// acumula el tramo `i` desde ella.
     pub fn tramo(previas: Option<(&[AtomicU64; 64], usize)>, pid: u64, marcas: Option<&[AtomicU64; 64]>) {

@@ -1022,9 +1022,8 @@ extern "C" fn isr_page_fault(ec: u64) -> u64 {
     // (los que terminan matando al proceso no vuelven y no se cuentan).
     let t0 = crate::syscall::perfil_exec::tsc();
     let r = isr_page_fault_cuerpo(ec);
-    crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::FALLOS_PAGINA, 1);
-    crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::CICLOS_FALLOS_PAGINA,
-                                       crate::syscall::perfil_exec::tsc().wrapping_sub(t0));
+    crate::syscall::perfil_exec::FALLOS_PAGINA.add_n(1);
+    crate::syscall::perfil_exec::CICLOS_FALLOS_PAGINA.add_n(crate::syscall::perfil_exec::tsc().wrapping_sub(t0));
     r
 }
 

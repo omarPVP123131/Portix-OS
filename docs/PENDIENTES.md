@@ -595,7 +595,10 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     ×1,27 (×1,05 con cerrojo), pero tocar la página sube de 1275 a 2026
     ciclos con dos procesos: queda en serie el propio fallo (reparto de
     marcos `ESTADO` sin caché por CPU y con `rdtsc` de perfil, `CERROJO_PTE`
-    global, contadores atómicos compartidos). Además, fork COPIA cada página
+    global, contadores atómicos compartidos). Hecho: caché de marcos por CPU,
+    cerrojo de PTE por `cr3`, lectura de la tabla de VMA sin cerrojo y
+    contadores por CPU (TCG: fallos ×1,43 → ×1,54; falta la cifra con KVM).
+    Además, fork COPIA cada página
     anónima de mmap (sin COW). **Siguiente:** procesos con hilos (hace falta un
     cerrojo por espacio de direcciones que también tomen mmap/munmap/
     mprotect), COW, y después `stat`/`open`/`read` (el VFS ya tiene cerrojo

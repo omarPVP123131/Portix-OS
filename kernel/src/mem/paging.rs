@@ -34,7 +34,7 @@ pub const COMPARTIDA_FLAG: u64 = 1 << 56;
 
 pub static COW_FAULTS_TOTAL: AtomicU64 = AtomicU64::new(0);
 pub static COW_PAGES_CLONED: AtomicU64 = AtomicU64::new(0);
-pub static DEMAND_FAULTS_TOTAL: AtomicU64 = AtomicU64::new(0);
+pub static DEMAND_FAULTS_TOTAL: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
 pub static SWAP_IN_TOTAL: AtomicU64 = AtomicU64::new(0);
 pub static SWAP_OUT_TOTAL: AtomicU64 = AtomicU64::new(0);
 
@@ -681,21 +681,40 @@ pub fn unmap_page(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
 //   * `munmap`/`map_page` sobre la misma tabla.
 // La sección crítica es corta (leer, decidir, escribir): la asignación de marco
 // y el relleno desde fichero quedan FUERA del cerrojo.
-static CERROJO_PTE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+// [2.2.0] Un cerrojo por espacio de direcciones (por `cr3`) en vez de uno para
+// toda la máquina: las tres secciones que lo toman (`mprotect_page`,
+// `materializar_perezosa`, `materializar_anonima_rapida`) sólo escriben tablas
+// de ESE espacio (las heredadas del núcleo se clonan antes, `ensure_or_create`),
+// así que dos procesos distintos no tienen nada que ordenar entre sí y se
+// esperaban en cada fallo de página. Los hilos comparten `cr3` y, con él, el
+// mismo cerrojo. Tabla fija de `PTE_LOCKS` celdas (una línea cada una) indexada
+// por un hash del `cr3`: si dos espacios caen en la misma celda sólo se
+// turnan, como antes.
+const PTE_LOCKS: usize = 64;
+#[repr(align(64))]
+struct PteLock(core::sync::atomic::AtomicBool);
+#[allow(clippy::declare_interior_mutable_const)]
+const PTE_LOCK_FREE: PteLock = PteLock(core::sync::atomic::AtomicBool::new(false));
+static CERROJO_PTE: [PteLock; PTE_LOCKS] = [PTE_LOCK_FREE; PTE_LOCKS];
+#[inline]
+fn pte_lock_for(cr3: u64) -> &'static core::sync::atomic::AtomicBool {
+    let k = ((cr3 >> 12).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 58) as usize;
+    &CERROJO_PTE[k % PTE_LOCKS].0
+}
 /// Veces que una actualización encontró la entrada cambiada por otra CPU y tuvo
 /// que rehacer la decisión con la protección vigente (la carrera, ya resuelta).
 pub static PTE_CARRERAS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// [T-027] Diagnostico: materializaciones ejecutadas y cuantas encontraron la
 /// entrada ya materializada por otra CPU. Separan "el camino no se ejecuta" de
 /// "se ejecuta pero la ventana no se cruza", que antes se confundian.
-pub static PTE_MATERIALIZADAS: AtomicU64 = AtomicU64::new(0);
+pub static PTE_MATERIALIZADAS: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
 pub static PTE_YA_MATERIALIZADA: AtomicU64 = AtomicU64::new(0);
 /// [T-027] Tiempo que el cerrojo de PTE estuvo tomado (peor caso, en ciclos TSC).
 /// Es la ventana que el estresor tiene que cruzar: si es de cientos de ciclos y
 /// el estresor espera un tick del planificador entre escritura y escritura, no
 /// la cruza nunca. Saberlo separa "el arreglo falla" de "el estresor no llega".
 pub static PTE_CERROJO_PEOR_CICLOS: AtomicU64 = AtomicU64::new(0);
-pub static PTE_CERROJO_VECES: AtomicU64 = AtomicU64::new(0);
+pub static PTE_CERROJO_VECES: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
 /// [T-027] Reparto del peor cerrojo: que rama lo tomo.
 pub static PTE_CERROJO_RAMA: AtomicU64 = AtomicU64::new(0);
 /// [T-027] Peor tiempo de `private_leaf_table` MEDIDO SIN el cerrojo de PTE.
@@ -710,23 +729,25 @@ const RAMA_PROTEGIDA: u64 = 2;
 const RAMA_PRESENTE: u64 = 3;
 const RAMA_OCULTAR: u64 = 4;
 
-struct GuardPte { t0: u64 }
-fn cerrojo_pte() -> GuardPte {
-    while CERROJO_PTE.compare_exchange_weak(false, true,
+struct GuardPte { t0: u64, lock: &'static core::sync::atomic::AtomicBool }
+fn cerrojo_pte(cr3: u64) -> GuardPte {
+    let lock = pte_lock_for(cr3);
+    while lock.compare_exchange_weak(false, true,
             core::sync::atomic::Ordering::Acquire, core::sync::atomic::Ordering::Relaxed).is_err() {
         core::hint::spin_loop();
     }
     let t0 = unsafe { core::arch::x86_64::_rdtsc() };
-    GuardPte { t0 }
+    GuardPte { t0, lock }
 }
 /// [2.2.0] Como `cerrojo_pte`, pero sin esperar: el fallo de página sin el
 /// cerrojo grande corre con IF=0 y quien tiene este cerrojo puede estar
 /// esperando el acuse de un TLB shootdown de esta CPU; si está tomado, se va
 /// por el camino lento (que espera el cerrojo grande con IF=1).
-fn try_cerrojo_pte() -> Option<GuardPte> {
-    CERROJO_PTE.compare_exchange(false, true,
+fn try_cerrojo_pte(cr3: u64) -> Option<GuardPte> {
+    let lock = pte_lock_for(cr3);
+    lock.compare_exchange(false, true,
         core::sync::atomic::Ordering::Acquire, core::sync::atomic::Ordering::Relaxed).ok()?;
-    Some(GuardPte { t0: unsafe { core::arch::x86_64::_rdtsc() } })
+    Some(GuardPte { t0: unsafe { core::arch::x86_64::_rdtsc() }, lock })
 }
 impl Drop for GuardPte {
     fn drop(&mut self) {
@@ -736,7 +757,7 @@ impl Drop for GuardPte {
             PTE_CERROJO_PEOR_CICLOS.store(dt, Ordering::Relaxed);
             PTE_CERROJO_RAMA.store(RAMA_ACTUAL.load(Ordering::Relaxed), Ordering::Relaxed);
         }
-        CERROJO_PTE.store(false, core::sync::atomic::Ordering::Release);
+        self.lock.store(false, core::sync::atomic::Ordering::Release);
     }
 }
 
@@ -756,7 +777,7 @@ pub fn mprotect_page(cr3: u64, vaddr: usize, prot: i32) -> Result<(), &'static s
     // de la carrera desaparecía: medido, el peor caso era de 887 986 ciclos
     // (~355 us) y `pte: carreras` no subía nunca. El flush se hace al salir.
     let (cambio, permiso) = {
-        let _g = cerrojo_pte();
+        let _g = cerrojo_pte(cr3);
         unsafe {
             let pte = read_entry(pt_p, pte_index);
             if es_perezosa(pte) {
@@ -1066,7 +1087,7 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
     // con la protección vieja dejaba la página materializada con los permisos
     // ANTERIORES —PROT_NONE incluido— y el primer acceso del dueño acababa en
     // SIGSEGV. La instrucción de página manda sobre la reserva.
-    let _g = cerrojo_pte();
+    let _g = cerrojo_pte(cr3);
     let mut prot = prot;
     if let Some(actual) = pte_cruda(cr3, aligned) {
         if es_perezosa(actual) {
@@ -1119,7 +1140,7 @@ pub fn materializar_anonima_rapida(cr3: u64, vaddr: usize, escritura: bool) -> O
     // Un solo borrado de 4 KiB (antes dos: `asignar` ya lo ponía a cero).
     let marco = match asignar_marco_usuario_sin_limpiar() { Some(m) => m, None => return descarte(3) };
     unsafe { core::ptr::write_bytes(marco as *mut u8, 0, PAGE_SIZE); }
-    let g = match try_cerrojo_pte() {
+    let g = match try_cerrojo_pte(cr3) {
         Some(g) => g,
         None => { liberar_marco_usuario(marco); return descarte(4); }
     };
@@ -1149,11 +1170,11 @@ pub fn materializar_anonima_rapida(cr3: u64, vaddr: usize, escritura: bool) -> O
 
 /// [2.2.0] Por qué un fallo no fue por `materializar_anonima_rapida` (/proc/smp):
 /// 0 no es perezosa anónima o falta permiso, 1 de fichero, 2 tabla de VMA
-/// ocupada, 3 sin marco, 4 cerrojo de PTE ocupado.
+/// en escritura, 3 sin marco, 4 cerrojo de PTE de este espacio ocupado.
 pub static RAPIDA_DESCARTES: [AtomicU64; 5] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 
 /// [2.2.0] Fallos de página resueltos sin el cerrojo grande (/proc/smp).
-pub static FALLOS_SIN_CERROJO_GRANDE: AtomicU64 = AtomicU64::new(0);
+pub static FALLOS_SIN_CERROJO_GRANDE: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();
 
 /// [T-025 E3d] Fallo de página ESPURIO: la PTE ya está presente, de usuario y
 /// con el permiso que se pedía. Pasa con dos CPU sobre el mismo espacio: dos

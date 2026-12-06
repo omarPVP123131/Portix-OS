@@ -111,6 +111,17 @@ impl ContadorCpu {
         unsafe { core::arch::asm!("add qword ptr [{}], 1", in(reg) p, options(nostack)); }
     }
     /// Total de todas las CPU (mismo nombre que `AtomicU64::load`).
+    /// Suma `v` en la celda de esta CPU (mismo criterio que `sumar`).
+    #[inline]
+    pub fn add_n(&self, v: u64) {
+        let p = self.0[indice_actual().min(MAX_CPUS - 1)].0.as_ptr();
+        unsafe { core::arch::asm!("add qword ptr [{}], {}", in(reg) p, in(reg) v, options(nostack)); }
+    }
+    /// Igual que `add_n`, con la firma de `AtomicU64::fetch_add` para que los
+    /// contadores que eran atómicos globales cambien de tipo sin tocar a quien
+    /// suma. No devuelve el valor previo (no existe uno global).
+    #[inline]
+    pub fn fetch_add(&self, v: u64, _orden: Ordering) { self.add_n(v); }
     pub fn load(&self, _orden: Ordering) -> u64 {
         self.0.iter().map(|c| c.0.load(Ordering::Relaxed)).sum()
     }

@@ -507,11 +507,14 @@ fn fork_cow(n: u64) -> i32 {
                     let _ = sys_read(ya[0], &mut c, 1);
                     let t = read_tsc();
                     escribir(0xF000);
-                    let dt = (read_tsc() - t) / paginas;
+                    let t_fin = read_tsc();
                     let ok = comprobar(0xF000) == 0;
-                    let v = if ok { dt } else { u64::MAX };
-                    let b = v.to_ne_bytes();
-                    let _ = sys_write(listo[1], b.as_ptr(), 8);
+                    // Inicio y fin del hijo (TSC común a las CPU) para medir
+                    // cuánto se solapó con el del padre.
+                    let mut b = [0u8; 16];
+                    b[..8].copy_from_slice(&(if ok { t } else { u64::MAX }).to_ne_bytes());
+                    b[8..].copy_from_slice(&t_fin.to_ne_bytes());
+                    let _ = sys_write(listo[1], b.as_ptr(), 16);
                     sys_exit(0);
                 }
                 if hijo < 0 { println!("[ESCALA-FALLO] fork"); return 1; }
@@ -520,23 +523,33 @@ fn fork_cow(n: u64) -> i32 {
                 let _ = sys_write(ya[1], &c, 1);
                 let t = read_tsc();
                 escribir(0xE100);
-                let dt_padre = (read_tsc() - t) / paginas;
-                let mut b = [0u8; 8];
+                let t_fin_padre = read_tsc();
+                let dt_padre = (t_fin_padre - t) / paginas;
+                let mut b = [0u8; 16];
                 let mut leidos = 0usize;
-                while leidos < 8 {
-                    let r = sys_read(listo[0], b[leidos..].as_mut_ptr(), 8 - leidos);
+                while leidos < 16 {
+                    let r = sys_read(listo[0], b[leidos..].as_mut_ptr(), 16 - leidos);
                     if r <= 0 { break; }
                     leidos += r as usize;
                 }
                 let mut st = 0i32;
                 let _ = sys_waitpid(hijo as i32, &mut st, 0);
                 for fd in [listo[0], listo[1], ya[0], ya[1]] { let _ = sys_close(fd); }
-                let dt_hijo = u64::from_ne_bytes(b);
-                let ok = leidos == 8 && dt_hijo != u64::MAX && comprobar(0xE100) == 0;
+                let mut w = [0u8; 8];
+                w.copy_from_slice(&b[..8]);
+                let t_hijo = u64::from_ne_bytes(w);
+                w.copy_from_slice(&b[8..]);
+                let t_fin_hijo = u64::from_ne_bytes(w);
+                let ok = leidos == 16 && t_hijo != u64::MAX && comprobar(0xE100) == 0;
                 if !ok { fallos += 1; }
-                println!("[ESCALA] bifurcar a la vez {} MiB {}: padre {} hijo {} ciclos/pagina; {}",
+                let dt_hijo = if ok { t_fin_hijo.saturating_sub(t_hijo) / paginas } else { 0 };
+                // Solape: tramo común de los dos intervalos frente al más corto.
+                let comun = t_fin_padre.min(t_fin_hijo).saturating_sub(t.max(t_hijo));
+                let corto = (t_fin_padre - t).min(t_fin_hijo.saturating_sub(t_hijo)).max(1);
+                let solape = if ok { comun * 100 / corto } else { 0 };
+                println!("[ESCALA] bifurcar a la vez {} MiB {}: padre {} hijo {} ciclos/pagina, solapados {}%; {}",
                          mib, if sin_cerrojo { "sin cerrojo grande" } else { "con cerrojo grande" },
-                         dt_padre, if ok { dt_hijo } else { 0 },
+                         dt_padre, dt_hijo, solape,
                          if ok { "cada uno ve lo suyo" } else { "MEZCLA DE DATOS" });
             }
             set_bkl_free(true);

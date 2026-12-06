@@ -586,10 +586,13 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     Ring 3, sin el BKL (`materializar_anonima_rapida`, cerrojos de PTE y
     VMA con try-lock porque el #PF corre con IF=0). TCG: fallos ×0,77 →
     ×1,04, 250 esperas. KVM (run 47609657703, Xeon 6975P-C): 3801 ciclos
-    por página frente a 5562 con cerrojo, pero sólo ×1,10 con dos procesos:
-    ahora lo que va en serie es el `CERROJO_PTE` global (convendría uno por
-    espacio de direcciones), el reparto de marcos (`ESTADO`, sin caché por
-    CPU) y los contadores globales. **Siguiente:** procesos con hilos (hace falta un
+    por página frente a 5562 con cerrojo, pero sólo ×1,10 con dos procesos.
+    No era un cerrojo: munmap no liberaba las tablas vacías y cada munmap
+    grande recorría todas las usadas alguna vez para contar el RSS (munmap
+    de ~5 000 a ~32 000 ciclos por página en segundos; fork + exit ×9 tras
+    130 000 páginas). Arreglado; TCG: fallos ×1,43 = techo del cómputo.
+    Queda por medir con KVM si el `CERROJO_PTE` global o el reparto de
+    marcos (`ESTADO`, sin caché por CPU) frenan con dos CPU. **Siguiente:** procesos con hilos (hace falta un
     cerrojo por espacio de direcciones que también tomen mmap/munmap/
     mprotect), COW, y después `stat`/`open`/`read` (el VFS ya tiene cerrojo
     propio; faltan revisar ramfs, procfs y devfs).

@@ -207,6 +207,14 @@ fn linux_syscall6(nr: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, a6: u64)
     r as i64
 }
 
+/// [2.2.0] Ciclos de `fallos` en este proceso: mmap, tocar las páginas, munmap.
+static FASES_FALLOS: [core::sync::atomic::AtomicU64; 3] =
+    [core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0)];
+fn fases_fallos() -> [u64; 3] {
+    let f = |i: usize| FASES_FALLOS[i].swap(0, core::sync::atomic::Ordering::Relaxed);
+    [f(0), f(1), f(2)]
+}
+
 /// [2.2.0] Una ronda de la operación `op` de `escala` (n repeticiones).
 fn scale_op(op: &str, n: u64) {
     match op {
@@ -222,10 +230,17 @@ fn scale_op(op: &str, n: u64) {
             let mut hechas = 0;
             while hechas < n {
                 let k = LOTE.min(n - hechas);
+                let t0 = read_tsc();
                 let p = linux_syscall6(9, 0, k * 4096, 3, 0x22, u64::MAX, 0);
                 if p < 0 { return; }
+                let t1 = read_tsc();
                 for i in 0..k { unsafe { core::ptr::write_volatile((p as u64 + i * 4096) as *mut u8, 1); } }
+                let t2 = read_tsc();
                 let _ = linux_syscall3(11, p as u64, k * 4096, 0);
+                let t3 = read_tsc();
+                FASES_FALLOS[0].fetch_add(t1 - t0, core::sync::atomic::Ordering::Relaxed);
+                FASES_FALLOS[1].fetch_add(t2 - t1, core::sync::atomic::Ordering::Relaxed);
+                FASES_FALLOS[2].fetch_add(t3 - t2, core::sync::atomic::Ordering::Relaxed);
                 hechas += k;
             }
         }
@@ -260,14 +275,26 @@ fn scalability(n: u64) -> i32 {
         scale_op(op, k / 10 + 1); // calentar
         // Uno solo (mejor de 3).
         let mut uno = u64::MAX;
+        let mut fases_uno = [0u64; 3];
+        let rapidos0 = smp_number("fallos_sin_cerrojo_grande:", " ");
+        let sd_uno0 = smp_number("tlb_shootdowns:", " ");
+        let (es_uno0, to_uno0) = (smp_number("cerrojo_grande:", " esperas "), smp_number("cerrojo_grande:", " tomas "));
         for _ in 0..3 {
+            let _ = fases_fallos();
             let t0 = read_tsc();
             scale_op(op, k);
-            uno = uno.min(read_tsc().saturating_sub(t0));
+            let t = read_tsc().saturating_sub(t0);
+            let f = fases_fallos();
+            if t < uno { uno = t; fases_uno = f; }
         }
+        let rapidos_uno = smp_number("fallos_sin_cerrojo_grande:", " ").saturating_sub(rapidos0);
+        let sd_uno = smp_number("tlb_shootdowns:", " ").saturating_sub(sd_uno0) / 3;
+        let es_uno = smp_number("cerrojo_grande:", " esperas ").saturating_sub(es_uno0) / 3;
+        let to_uno = smp_number("cerrojo_grande:", " tomas ").saturating_sub(to_uno0) / 3;
         // Dos a la vez (mejor de 3): el hijo en la CPU 1 espera la señal de salida.
         let mut dos = u64::MAX;
         let mut esperas = 0u64;
+        let mut fases_dos = [0u64; 3];
         for _ in 0..3 {
             let (mut sal, mut listo) = ([0i32; 2], [0i32; 2]);
             if sys_pipe(sal.as_mut_ptr()) != 0 || sys_pipe(listo.as_mut_ptr()) != 0 { println!("[ESCALA-FALLO] pipe"); return 1; }
@@ -284,21 +311,85 @@ fn scalability(n: u64) -> i32 {
             let mut c = 0u8;
             let _ = sys_read(listo[0], &mut c, 1);
             let e0 = smp_number("cerrojo_grande:", " esperas ");
+            let _ = fases_fallos();
             let t0 = read_tsc();
             let _ = sys_write(sal[1], &c, 1);
             scale_op(op, k);
             let mut st = 0i32;
             let _ = sys_waitpid(hijo as i32, &mut st, 0);
             let t = read_tsc().saturating_sub(t0);
+            let f = fases_fallos();
             let e1 = smp_number("cerrojo_grande:", " esperas ");
             for fd in [sal[0], sal[1], listo[0], listo[1]] { let _ = sys_close(fd); }
-            if t < dos { dos = t; esperas = e1.saturating_sub(e0); }
+            if t < dos { dos = t; esperas = e1.saturating_sub(e0); fases_dos = f; }
         }
+        // Uno solo otra vez, después de los fork de la medida doble.
+        let sd0 = smp_number("tlb_shootdowns:", " ");
+        let tablas = |c: &str| smp_number("tablas:", c);
+        if op.starts_with("fallos") {
+            println!("[ESCALA] {} tablas: marcos {} memfd {} shared_mmaps {} vmas {}", op,
+                     tablas(" marcos_rastreados "), tablas(" paginas_memfd "), tablas(" shared_mmaps "), tablas(" vmas "));
+        }
+        let (es0, to0) = (smp_number("cerrojo_grande:", " esperas "), smp_number("cerrojo_grande:", " tomas "));
+        let fases_despues = if op.starts_with("fallos") {
+            let _ = fases_fallos();
+            scale_op(op, k);
+            fases_fallos()
+        } else { [0; 3] };
+        let sd_despues = smp_number("tlb_shootdowns:", " ").saturating_sub(sd0);
+        let es_despues = smp_number("cerrojo_grande:", " esperas ").saturating_sub(es0);
+        let to_despues = smp_number("cerrojo_grande:", " tomas ").saturating_sub(to0);
         let escala_x100 = 2 * uno * 100 / dos.max(1);
         println!("[ESCALA] {}: uno={} ciclos/op dos={} ciclos/op escala={}.{:02} esperas_cerrojo={}",
                  op, uno / k, dos / k, escala_x100 / 100, escala_x100 % 100, esperas);
+        if op.starts_with("fallos") {
+            // Ciclos por página de cada fase (en el proceso de la CPU 0) y fallos
+            // resueltos sin el cerrojo grande en las 3 rondas de «uno» (3·k páginas).
+            println!("[ESCALA] {} por fase: mmap {}/{} tocar {}/{} munmap {}/{} (uno/dos); sin_cerrojo {} de {}",
+                     op, fases_uno[0] / k, fases_dos[0] / k, fases_uno[1] / k, fases_dos[1] / k,
+                     fases_uno[2] / k, fases_dos[2] / k, rapidos_uno, 3 * k);
+            println!("[ESCALA] {} uno tras los fork: mmap {} tocar {} munmap {} shootdowns {} (antes {}) esperas {} ({}) tomas {} ({})",
+                     op, fases_despues[0] / k, fases_despues[1] / k, fases_despues[2] / k, sd_despues, sd_uno,
+                     es_despues, es_uno, to_despues, to_uno);
+        }
     }
     set_bkl_free(true);
+    println!("[ESCALA] fin");
+    0
+}
+
+/// [2.2.0] Diagnóstico: ¿un fork + exit encarece el munmap del padre?
+/// `fallos` (mmap, tocar, munmap) antes y después de 3 hijos que salen ya.
+fn munmap_after_fork(n: u64) -> i32 {
+    let ronda = |etiqueta: &str, k: u64| {
+        let _ = fases_fallos();
+        scale_op("fallos", k);
+        let f = fases_fallos();
+        println!("[ESCALA] munmap {}: mmap {} tocar {} munmap {} ciclos/pagina", etiqueta, f[0] / k, f[1] / k, f[2] / k);
+    };
+    // fork + _exit + waitpid (mejor de 3): crece con lo que el padre recorre.
+    let bifurcar = || {
+        let mut mejor = u64::MAX;
+        for _ in 0..3 {
+            let t0 = read_tsc();
+            let hijo = sys_fork();
+            if hijo == 0 { sys_exit(0); }
+            let mut st = 0i32;
+            let _ = sys_waitpid(hijo as i32, &mut st, 0);
+            mejor = mejor.min(read_tsc().saturating_sub(t0));
+        }
+        mejor
+    };
+    let k = (n / 20).max(256);
+    let f0 = bifurcar();
+    ronda("antes", k);
+    ronda("antes otra vez", k);
+    let f1 = bifurcar();
+    ronda("tras 3 fork", k);
+    ronda("larga", k * 10);
+    let f2 = bifurcar();
+    println!("[ESCALA] munmap fork+exit: {} ciclos al empezar, {} tras {} paginas, {} tras {}",
+             f0, f1, 2 * k, f2, 13 * k);
     println!("[ESCALA] fin");
     0
 }
@@ -1074,6 +1165,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "escala" {
         let n = if _argc >= 3 { arg_str(_argv, 2).parse::<u64>().unwrap_or(200_000) } else { 200_000 };
+        if _argc >= 4 && arg_str(_argv, 3) == "munmap" { return munmap_after_fork(n.clamp(1000, 10_000_000)); }
         return scalability(n.clamp(1000, 10_000_000));
     }
     if _argc >= 2 && !_argv.is_null() && arg_str(_argv, 1) == "forkexec" {

@@ -1105,18 +1105,23 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
 /// mmap/munmap/mprotect en su espacio, y quien lo toca desde fuera
 /// (`process_vm_writev`) materializa con el mismo cerrojo de PTE.
 pub fn materializar_anonima_rapida(cr3: u64, vaddr: usize, escritura: bool) -> Option<bool> {
+    let descarte = |i: usize| { RAPIDA_DESCARTES[i].fetch_add(1, Ordering::Relaxed); None };
     let aligned = page_align_down(vaddr);
-    let pte = pte_cruda(cr3, aligned)?;
-    if es_protegida(pte) || !es_perezosa(pte) { return None; }
+    let pte = match pte_cruda(cr3, aligned) { Some(p) => p, None => return descarte(0) };
+    if es_protegida(pte) || !es_perezosa(pte) { return descarte(0); }
     let prot = prot_perezosa(pte);
-    if prot == 0 || (escritura && prot & 2 == 0) { return None; }
-    if crate::mem::vmas::de_fichero(cr3, aligned)? { return None; }
+    if prot == 0 || (escritura && prot & 2 == 0) { return descarte(0); }
+    match crate::mem::vmas::de_fichero(cr3, aligned) {
+        Some(false) => {}
+        Some(true) => return descarte(1),
+        None => return descarte(2),
+    }
     // Un solo borrado de 4 KiB (antes dos: `asignar` ya lo ponía a cero).
-    let marco = asignar_marco_usuario_sin_limpiar()?;
+    let marco = match asignar_marco_usuario_sin_limpiar() { Some(m) => m, None => return descarte(3) };
     unsafe { core::ptr::write_bytes(marco as *mut u8, 0, PAGE_SIZE); }
     let g = match try_cerrojo_pte() {
         Some(g) => g,
-        None => { liberar_marco_usuario(marco); return None; }
+        None => { liberar_marco_usuario(marco); return descarte(4); }
     };
     let actual = pte_cruda(cr3, aligned);
     let prot = match actual {
@@ -1141,6 +1146,11 @@ pub fn materializar_anonima_rapida(cr3: u64, vaddr: usize, escritura: bool) -> O
     FALLOS_SIN_CERROJO_GRANDE.fetch_add(1, Ordering::Relaxed);
     Some(true)
 }
+
+/// [2.2.0] Por qué un fallo no fue por `materializar_anonima_rapida` (/proc/smp):
+/// 0 no es perezosa anónima o falta permiso, 1 de fichero, 2 tabla de VMA
+/// ocupada, 3 sin marco, 4 cerrojo de PTE ocupado.
+pub static RAPIDA_DESCARTES: [AtomicU64; 5] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 
 /// [2.2.0] Fallos de página resueltos sin el cerrojo grande (/proc/smp).
 pub static FALLOS_SIN_CERROJO_GRANDE: AtomicU64 = AtomicU64::new(0);
@@ -1572,6 +1582,114 @@ pub fn for_each_user_page(cr3: u64, lo: usize, hi: usize, f: &mut dyn FnMut(usiz
         v += PAGE_SIZE;
     }
 }
+
+/// [2.2.0] Primera dirección `>= v` (y `< hi`) cuya tabla de último nivel
+/// existe en `cr3`; `hi` si no hay ninguna. Para recorridos página a página
+/// que deben saltar los huecos (fork sobre la zona de mmap).
+pub fn siguiente_con_tabla(cr3: u64, mut v: usize, hi: usize) -> usize {
+    let cr3_p = cr3 as usize;
+    while v < hi {
+        let pml4e = unsafe { read_entry(cr3_p, pml4_index(v)) };
+        if pml4e & PRESENT == 0 { v = ((v >> 39) + 1) << 39; continue; }
+        let pdpte = unsafe { read_entry(entry_paddr(pml4e), pdpt_index(v)) };
+        if pdpte & PRESENT == 0 { v = ((v >> 30) + 1) << 30; continue; }
+        if pdpte & HUGE_PAGE != 0 { return v; }
+        let pde = unsafe { read_entry(entry_paddr(pdpte), pd_index(v)) };
+        if pde & PRESENT == 0 { v = ((v >> 21) + 1) << 21; continue; }
+        return v;
+    }
+    hi
+}
+
+/// [2.2.0] Páginas de usuario presentes en la mitad baja de `cr3`, con el mismo
+/// criterio que `for_each_user_page` sobre todo el espacio + `PRESENT`, pero
+/// con un bucle por tabla en vez de una llamada por página: lo usan munmap
+/// (antes de bajar el RSS), execve, getrusage y la salida.
+pub fn contar_paginas_usuario_presentes(cr3: u64) -> u64 {
+    if cr3 == 0 { return 0; }
+    let mut n = 0u64;
+    let cr3_p = cr3 as usize;
+    for i in 0..PAGE_ENTRIES / 2 {
+        let pml4e = unsafe { read_entry(cr3_p, i) };
+        if pml4e & PRESENT == 0 || pml4e & USER == 0 { continue; }
+        let pdpt_p = entry_paddr(pml4e);
+        for j in 0..PAGE_ENTRIES {
+            let pdpte = unsafe { read_entry(pdpt_p, j) };
+            if pdpte & PRESENT == 0 || pdpte & HUGE_PAGE != 0 || pdpte & USER == 0 { continue; }
+            let pd_p = entry_paddr(pdpte);
+            for k in 0..PAGE_ENTRIES {
+                let pde = unsafe { read_entry(pd_p, k) };
+                if pde & PRESENT == 0 || pde & HUGE_PAGE != 0 || pde & USER == 0 { continue; }
+                let pt = unsafe { core::slice::from_raw_parts(phys_to_virt(entry_paddr(pde)) as *const u64, PAGE_ENTRIES) };
+                n += pt.iter().filter(|&&e| e & (PRESENT | USER) == (PRESENT | USER)).count() as u64;
+            }
+        }
+    }
+    n
+}
+
+/// [2.2.0] Libera las tablas de último nivel que han quedado vacías en
+/// `[lo, hi)` (munmap). Antes no se liberaban nunca: como cada mmap estrena
+/// direcciones (`mmap_base` sólo crece), un proceso que hace mmap/munmap
+/// acumulaba una tabla vacía por cada 2 MiB que había usado alguna vez, y cada
+/// recorrido del espacio (el RSS de cada munmap de 1 MiB o más, fork, la
+/// salida) las leía enteras: el munmap de una página pasaba de ~5 000 a ~32 000
+/// ciclos (TCG) en unos segundos de mmap/munmap de 1 MiB. Sólo tablas privadas
+/// (no las heredadas del maestro). La entrada del directorio se borra, se
+/// invalida la TLB (local y, si el espacio está cargado en otra CPU, con
+/// shootdown) y después se libera; si el shootdown no tiene acuse, la tabla no
+/// se reutiliza (se pierde una página antes que arriesgar una traducción vieja).
+pub fn liberar_tablas_vacias(cr3: u64, lo: usize, hi: usize) -> usize {
+    if cr3 == 0 || hi <= lo { return 0; }
+    let cr3_p = cr3 as usize;
+    let master_root = master_pml4();
+    let mut vacias: [usize; 64] = [0; 64];
+    let mut n = 0usize;
+    let mut v = lo & !(0x20_0000 - 1);
+    while v < hi && n < vacias.len() {
+        let pml4e = unsafe { read_entry(cr3_p, pml4_index(v)) };
+        let pdpt_p = entry_paddr(pml4e);
+        if pml4e & PRESENT == 0 || master_subtable(Some(master_root), pml4_index(v)) == Some(pdpt_p) {
+            v = ((v >> 39) + 1) << 39; continue;
+        }
+        let m1 = master_subtable(Some(master_root), pml4_index(v));
+        let pdpte = unsafe { read_entry(pdpt_p, pdpt_index(v)) };
+        let pd_p = entry_paddr(pdpte);
+        if pdpte & PRESENT == 0 || pdpte & HUGE_PAGE != 0 || master_subtable(m1, pdpt_index(v)) == Some(pd_p) {
+            v = ((v >> 30) + 1) << 30; continue;
+        }
+        let m2 = master_subtable(m1, pdpt_index(v));
+        let pde = unsafe { read_entry(pd_p, pd_index(v)) };
+        let pt_p = entry_paddr(pde);
+        if pde & PRESENT != 0 && pde & HUGE_PAGE == 0 && is_dynamic_addr(pt_p)
+            && master_subtable(m2, pd_index(v)) != Some(pt_p)
+        {
+            let pt = unsafe { core::slice::from_raw_parts(phys_to_virt(pt_p) as *const u64, PAGE_ENTRIES) };
+            if pt.iter().all(|&e| e == 0) {
+                unsafe { write_entry(pd_p, pd_index(v), 0); }
+                vacias[n] = pt_p;
+                n += 1;
+            }
+        }
+        v += 0x20_0000;
+    }
+    if n == 0 { return 0; }
+    if cr3 == read_cr3() { flush_tlb(); }
+    if crate::arch::smp::planificacion_smp_activa() && crate::arch::percpu::cr3_en_otra_cpu(cr3)
+        && !crate::arch::smp::tlb_shootdown()
+    {
+        TABLAS_VACIAS_RETENIDAS.fetch_add(n as u64, Ordering::Relaxed);
+        return 0;
+    }
+    for &t in &vacias[..n] { free_page(t); }
+    TABLAS_VACIAS_LIBERADAS.fetch_add(n as u64, Ordering::Relaxed);
+    n
+}
+
+/// [2.2.0] Tablas de último nivel liberadas por munmap al quedar vacías, y
+/// las que se quedaron sin liberar por un shootdown sin acuse (/proc/smp).
+pub static TABLAS_VACIAS_LIBERADAS: AtomicU64 = AtomicU64::new(0);
+pub static TABLAS_VACIAS_RETENIDAS: AtomicU64 = AtomicU64::new(0);
 
 /// [Fase B.4] Libera los marcos de usuario de `[lo, hi)` por recorrido disperso
 /// (mapeos `MAP_FIXED` fuera de brk/mmap). Mismo criterio que

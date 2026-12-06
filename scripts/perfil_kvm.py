@@ -86,6 +86,10 @@ CARGAS = [
     # uno solo frente a dos a la vez y esperas del cerrojo grande del núcleo.
     # Va en el aviso de `syscall` (cupo de 10 avisos por paso), justo antes.
     ("escala", "run portix-bench escala 200000", "[ESCALA] fin", 300),
+    # [2.2.0] munmap y fork+exit del mismo proceso antes y después de 130 000
+    # páginas de mmap/munmap de 1 MiB: deben quedarse planos (antes crecían con
+    # las tablas vacías que munmap no liberaba). También en el aviso de `syscall`.
+    ("munmap", "run portix-bench escala 200000 munmap", "[ESCALA] fin", 300),
     # [2.2.0] Desglose de una syscall vacía (hardware, marco, Rust, envoltura,
     # cuerpo): de dónde salen los ~950 ciclos de getppid en Intel. Va la última:
     # en AMD (run 47468269066) no terminó y dejó una CPU con el GS cambiado.
@@ -98,6 +102,8 @@ CARGAS = [
     ("meta_stat_muestras", "run portix-bench meta 2000000 /root stat", "[META] ciclos", 300),
     ("meta_abrir_muestras", "run portix-bench meta 1000000 /root abrir", "[META] ciclos", 300),
     ("meta_crear_muestras", "run portix-bench meta 20000 /root crear", "[META] ciclos", 300),
+    # [2.2.0] munmap del padre antes y después de unos fork (sólo en local).
+    ("munmap_muestras", "run portix-bench escala 200000 munmap", "[ESCALA] fin", 300),
     # Va en el aviso de `fichero` (cupo de 10 avisos por paso).
     # [2.2.0] 16 MiB en bloques de 64 KiB + fsync (lo que mide px-banco), con el
     # reparto del tiempo entre el ext2 y el IDE (/proc/perfil_disco).
@@ -106,9 +112,9 @@ CARGAS = [
 # Cargas cortas que van juntas en un solo aviso de la CI (la última lo emite).
 CARGAS_BASICAS = ("reposo", "help", "ls_bin", "elf_echo", "bench")
 # Cargas que sólo corren si se piden con --carga (la CI no las lanza).
-LOCAL_ONLY_LOADS = ("meta_stat_muestras", "meta_abrir_muestras", "meta_crear_muestras")
+LOCAL_ONLY_LOADS = ("meta_stat_muestras", "meta_abrir_muestras", "meta_crear_muestras", "munmap_muestras")
 # Cargas cuyo aviso se guarda y sale con el de la carga indicada.
-CARGAS_ADJUNTAS = {"forkexec_true": "forkexec", "meta_muestras": "fichero", "escala": "syscall"}
+CARGAS_ADJUNTAS = {"forkexec_true": "forkexec", "meta_muestras": "fichero", "escala": "syscall", "munmap": "syscall"}
 
 
 def particion_raiz(img: Path) -> int | None:
@@ -553,7 +559,7 @@ def main() -> int:
             if muestreo:
                 usuario_elf = tmp / "px-banco" if nombre.startswith("forkexec") else RAIZ / "build" / "rootfs-ext2" / "bin" / "portix-bench"
                 lineas += informe_muestras(muestreo.muestras, usuario_elf, RAIZ / "build" / "dist" / "kernel.elf")
-            if nombre.startswith(("tuberia", "forkexec", "meta")) or nombre in ("syscall", "fichero", "escala"):
+            if nombre.startswith(("tuberia", "forkexec", "meta")) or nombre in ("syscall", "fichero", "escala", "munmap", "munmap_muestras"):
                 for m in re.finditer(r"\[(?:TUBERIA|SYSCALL|FICHERO|FORKEXEC|META|ESCALA)[^\n]*", vm.texto(ini)):
                     lineas.append(m.group(0).strip()[:420 if nombre in ("fichero", "forkexec", "forkexec_true") else 300])
             # [2.2.0] Lo que diga el núcleo de un GS cambiado, y el final de la

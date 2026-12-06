@@ -3874,6 +3874,9 @@ pub struct SharedMmapEntry {
     pub offset: u64,
 }
 
+/// [2.2.0] Entradas vivas de SHARED_MMAPS (/proc/smp, `tablas:`).
+pub fn shared_mmaps_vivas() -> usize { SHARED_MMAPS.lock().len() }
+
 static SHARED_MMAPS: crate::arch::Spinlock<alloc::vec::Vec<SharedMmapEntry>> =
     crate::arch::Spinlock::new(alloc::vec::Vec::new());
 
@@ -4512,6 +4515,11 @@ fn sys_munmap(addr: usize, len: usize) -> i32 {
     if cr3 == paging::read_cr3() {
         paging::flush_tlb();
     }
+    // [2.2.0] Las tablas que este munmap dejó vacías, fuera (sólo en la zona
+    // de mmap, que no comparte tablas con el núcleo).
+    let lo = addr.max(process::MMAP_BASE);
+    let hi = addr + pages * PAGE_SIZE;
+    if hi > lo { let _ = paging::liberar_tablas_vacias(cr3, lo, hi); }
     0
 }
 

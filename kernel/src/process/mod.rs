@@ -4109,7 +4109,7 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
         // [b191 / T-014] Las reservas perezosas (sin marco) se heredan como reservas.
         paging::copiar_perezosas(parent.cr3, child_cr3, MMAP_BASE, mem.mmap_base);
         crate::mem::vmas::duplicar(parent.cr3, child_cr3); // [T-014b] tramos de fichero perezosos
-        let mut v = MMAP_BASE;
+        let mut v = paging::siguiente_con_tabla(parent.cr3, MMAP_BASE, mem.mmap_base);
         while v < mem.mmap_base {
             if let Some((paddr, flags)) = paging::translate(parent.cr3, v) {
                 if flags & paging::USER != 0 {
@@ -4134,7 +4134,9 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
                     }
                 }
             }
-            v += PAGE_SIZE;
+            // [2.2.0] Salta los huecos sin tabla: `mmap_base` sólo crece y
+            // antes se probaba página a página todo lo usado alguna vez.
+            v = paging::siguiente_con_tabla(parent.cr3, v + PAGE_SIZE, mem.mmap_base);
         }
     }
 
@@ -5033,11 +5035,7 @@ pub fn tiene_hilos_vivos(tgid: u64) -> bool {
 /// inventa un valor). Se llama sin la tabla de procesos tomada.
 pub fn paginas_residentes(cr3: u64) -> u64 {
     if cr3 == 0 || !crate::arch::bkl::soy_dueno() { return 0; }
-    let mut n = 0u64;
-    paging::for_each_user_page(cr3, 0, 0x0000_8000_0000_0000, &mut |_, _, flags| {
-        if flags & paging::PRESENT != 0 { n += 1; }
-    });
-    n
+    paging::contar_paginas_usuario_presentes(cr3)
 }
 
 /// [2.2.0] Contabilidad de un grupo de hilos (ticks de 10 ms y páginas).

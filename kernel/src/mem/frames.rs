@@ -23,7 +23,13 @@ use crate::arch::spinlock::Spinlock;
 
 const SLOTS: usize = 16384; // 16384 marcos = 64 MiB de imágenes rastreables
 const VACIO: u64 = 0;
-const TUMBA: u64 = u64::MAX;
+// [2.2.0] Sin lápidas: borrar desplaza hacia atrás el resto del racimo
+// (`Tabla::quitar`). Antes un marco liberado dejaba una lápida que nadie
+// limpiaba; cada fork + exit sumaba más, y buscar un marco NO rastreado (cada
+// página anónima que libera munmap o exit) recorría las lápidas hasta un hueco
+// vacío: el munmap de una página pasaba de ~5 200 a ~18 000 ciclos (TCG) sólo
+// por haber hecho antes unos fork, y crecía con el tiempo encendido, hasta
+// 16 384 sondeos por página con el cerrojo de la tabla tomado.
 
 struct Tabla {
     clave: [u64; SLOTS],
@@ -65,25 +71,38 @@ impl Tabla {
 
     fn insertar(&mut self, paddr: u64) -> Option<usize> {
         let mut i = hash(paddr);
-        let mut tumba: Option<usize> = None;
         for _ in 0..SLOTS {
             let k = self.clave[i];
             if k == paddr { return Some(i); }
-            if k == TUMBA && tumba.is_none() { tumba = Some(i); }
             if k == VACIO {
-                let dest = tumba.unwrap_or(i);
-                self.clave[dest] = paddr;
-                self.cuenta[dest] = 0;
-                return Some(dest);
+                self.clave[i] = paddr;
+                self.cuenta[i] = 0;
+                return Some(i);
             }
             i = (i + 1) & (SLOTS - 1);
         }
-        if let Some(t) = tumba {
-            self.clave[t] = paddr;
-            self.cuenta[t] = 0;
-            return Some(t);
-        }
         None
+    }
+    /// Borra la ranura `i` sin lápida (Knuth, algoritmo R del sondeo lineal):
+    /// cada clave siguiente del racimo cuyo hueco de origen no cae en (i, j]
+    /// se adelanta a `i`, que pasa a ser su ranura antigua; al llegar a un
+    /// hueco vacío, la última ranura liberada queda vacía.
+    fn quitar(&mut self, mut i: usize) {
+        let mut j = i;
+        loop {
+            j = (j + 1) & (SLOTS - 1);
+            let k = self.clave[j];
+            if k == VACIO { break; }
+            let h = hash(k);
+            let en_rango = if i <= j { i < h && h <= j } else { i < h || h <= j };
+            if !en_rango {
+                self.clave[i] = k;
+                self.cuenta[i] = self.cuenta[j];
+                i = j;
+            }
+        }
+        self.clave[i] = VACIO;
+        self.cuenta[i] = 0;
     }
 }
 
@@ -135,7 +154,7 @@ pub fn release(paddr: usize) -> Option<u32> {
     t.cuenta[i] -= 1;
     let c = t.cuenta[i];
     if c == 0 {
-        t.clave[i] = TUMBA;
+        t.quitar(i);
         t.rastreados = t.rastreados.saturating_sub(1);
         LIBERADOS.fetch_add(1, Ordering::Relaxed);
     }
@@ -157,7 +176,7 @@ pub fn snapshot() -> (usize, usize, u64) {
     let mut refs = 0u64;
     for i in 0..SLOTS {
         let k = t.clave[i];
-        if k == VACIO || k == TUMBA { continue; }
+        if k == VACIO { continue; }
         let c = t.cuenta[i];
         if c >= 2 { compartidos += 1; }
         refs += c as u64;

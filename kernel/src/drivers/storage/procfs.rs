@@ -405,8 +405,18 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             let _ = write!(s, "cerrojo_grande: tomas {} esperas {}\n",
                 crate::arch::bkl::TOMAS.load(core::sync::atomic::Ordering::Relaxed),
                 crate::arch::bkl::ESPERAS.load(core::sync::atomic::Ordering::Relaxed));
-            let _ = write!(s, "fallos_sin_cerrojo_grande: {}\n",
-                crate::mem::paging::FALLOS_SIN_CERROJO_GRANDE.load(core::sync::atomic::Ordering::Relaxed));
+            {
+                let d = |i: usize| crate::mem::paging::RAPIDA_DESCARTES[i].load(core::sync::atomic::Ordering::Relaxed);
+                // Tamaño de las tablas que recorren munmap y exit (diagnóstico).
+                let _ = write!(s, "tablas: marcos_rastreados {} paginas_memfd {} shared_mmaps {} vmas {} pt_vacias_liberadas {} pt_vacias_retenidas {}\n",
+                    crate::mem::frames::snapshot().0, crate::mem::shared_pages::snapshot().0,
+                    crate::syscall::shared_mmaps_vivas(), crate::mem::vmas::vivas(),
+                    crate::mem::paging::TABLAS_VACIAS_LIBERADAS.load(core::sync::atomic::Ordering::Relaxed),
+                    crate::mem::paging::TABLAS_VACIAS_RETENIDAS.load(core::sync::atomic::Ordering::Relaxed));
+                let _ = write!(s, "fallos_sin_cerrojo_grande: {} descartes: otra {} fichero {} vma_ocupada {} sin_marco {} pte_ocupado {}\n",
+                    crate::mem::paging::FALLOS_SIN_CERROJO_GRANDE.load(core::sync::atomic::Ordering::Relaxed),
+                    d(0), d(1), d(2), d(3), d(4));
+            }
             // [T-025 E3a] GS por CPU: lecturas de `percpu::actual()` sin GS válido
             // (debe ser 0 tras el arranque; las del arranque temprano se descuentan en la sonda).
             let _ = write!(s, "gs_invalido: {} cpu_actual: {} ultimo_gs: {:#x} p: {:#x} apic: {} rsp: {:#x}\n",

@@ -5,7 +5,7 @@
 - **Depende de:** RFC-0002 (la promesa), RFC-0004 (llamadas privilegiadas de hardware)
 - **Tickets:** — (se crean al aprobarse)
 - **Sustituye / absorbe:** — (nueva: el agujero apareció revisando las pruebas en T-104)
-- **Creada:** 2026-11-28 (este cambio) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-11-28 (commit `d3620dc`) · **Última revisión:** 2026-11-28
 
 ## Resumen
 
@@ -111,4 +111,4 @@ Una prueba en la suite, ejecutada como uid 1001, que falla antes del cambio (la 
 
 | Commit | Cambio |
 |---|---|
-| (este cambio) | RFC nueva, en discusión: siete llamadas sin credenciales encontradas en T-104 |
+| `d3620dc` | RFC nueva, en discusión: siete llamadas sin credenciales encontradas en T-104 |

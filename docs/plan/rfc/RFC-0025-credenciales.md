@@ -113,4 +113,4 @@ Una prueba en la suite, ejecutada como uid 1001, que falla antes del cambio (la 
 | Commit | Cambio |
 |---|---|
 | `d3620dc` | RFC nueva, en discusión: siete llamadas sin credenciales encontradas en T-104 |
-| (este cambio) | Aprobada con todas las recomendaciones; tickets T-159 … T-163 |
+| `a49bc00` | Aprobada con todas las recomendaciones; tickets T-159 … T-163 |

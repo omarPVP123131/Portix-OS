@@ -1,10 +1,11 @@
 # Portix OS — Arquitectura
 
-**Versión del árbol:** 2.1.1 (2026-12-01)
-**Plataforma principal:** x86_64
-**Estado:** experimental
+> **Estado:** vigente · **Depende de:** [RFC-0002](plan/rfc/RFC-0002-identidad-y-promesa.md), [RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md), [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** `c27f1b9`
 
-Este documento describe la arquitectura actual a alto nivel. La presencia de un módulo no equivale a soporte verificado; los criterios de prueba y los defectos abiertos se mantienen en [`TICKETS.md`](historico/TICKETS.md).
+Describe la arquitectura de hoy a alto nivel, en x86_64 (la única plataforma). Que exista un módulo
+no quiere decir que funcione: lo que falta y en qué orden está en el
+[plan maestro](plan/PLAN_MAESTRO.md) y sus [tickets](plan/TICKETS.md); la versión vigente, en
+[`estado.json`](estado.json).
 
 ## 1. Componentes principales
 
@@ -17,7 +18,7 @@ Este documento describe la arquitectura actual a alto nivel. La presencia de un 
 | Userland | `userland/bin/` | Utilidades y servicios de usuario |
 | Build y pruebas | `scripts/` | Construcción, imágenes, QEMU, sondas y validación |
 
-El kernel no declara crates externas en `kernel/Cargo.toml`. El ensamblador se concentra en arranque, interrupciones, cambio de contexto y trampolines de CPU.
+El núcleo no declara crates externas en `kernel/Cargo.toml` (regla 1 de RFC-0024). El ensamblador se concentra en arranque, interrupciones, cambio de contexto y trampolines de CPU.
 
 ## 2. Modelo de arquitectura
 
@@ -27,7 +28,7 @@ Portix es un sistema **híbrido**:
 - El kernel contiene controladores, VFS, memoria, red y otros subsistemas en Ring 0.
 - Existen IPC y mecanismos de aislamiento, pero no todos los drivers son procesos independientes reiniciables.
 
-Por ello no debe describirse como un microkernel puro. Mover drivers a Ring 3 requiere pruebas específicas de aislamiento y recuperación, no únicamente cambiar su ubicación.
+Por ello no debe describirse como un microkernel puro. El destino lo decide RFC-0002 (arquitectura híbrida): memoria, procesos, VFS y planificador se quedan en el núcleo; los drivers, los servicios de riesgo y el escritorio pasan a Ring 3 y se pueden reiniciar (etapa E, RFC-0021 y RFC-0023). Mover un driver exige pruebas de aislamiento y de recuperación, no solo cambiarlo de sitio.
 
 ## 3. Arranque y mitad superior
 
@@ -76,7 +77,7 @@ Las inicializaciones experimentales no deben interpretarse como certificación d
 
 - Paginación de cuatro niveles: PML4, PDPT, PD y PT.
 - El montículo ocupa físicamente 16–80 MiB y se accede mediante su alias alto.
-- El buddy allocator cubre 64 MiB, con órdenes definidos en `kernel/src/mem/mod.rs`.
+- El asignador *buddy* cubre esos 64 MiB, con órdenes definidos en `kernel/src/mem/mod.rs`.
 - Los marcos de usuario se obtienen del mapa de memoria del firmware, no simplemente del montículo.
 - El back buffer del compositor tiene una reserva física propia.
 
@@ -87,9 +88,9 @@ Las inicializaciones experimentales no deben interpretarse como certificación d
 - COW usa un bit disponible para software y conteo de referencias de marcos.
 - Los mapeos perezosos se materializan en fallos de página.
 - `rango_usuario_permitido()` impide que procesos se superpongan con zonas reservadas del kernel.
-- Las tablas de página se comparten con el espacio de usuario solo según las necesidades de syscalls e interrupciones.
+- Cada proceso tiene su espacio de direcciones; el núcleo está mapeado en la mitad superior de todos.
 
-La antigua afirmación de que “no hay gestión propia de tablas de páginas” quedó obsoleta: el sistema actual sí construye y mantiene paginación y espacios de direcciones.
+El detalle (mapa físico, montículo, marcos de usuario, TLB) está en [`MEMORY.md`](MEMORY.md).
 
 ## 5. Procesos, hilos y CPU
 
@@ -118,18 +119,20 @@ Portix tiene dos puertas diferenciadas:
 | `int 0x80` | Userland nativo Portix | ABI nativa |
 | `syscall` | Binarios Linux x86_64 | Traductor Linux |
 
-Los números pueden coincidir y significar llamadas distintas. La capa Linux no debe delegar arbitrariamente en la nativa. Si no existe traducción explícita, devuelve `ENOSYS`.
+Los números pueden coincidir y significar llamadas distintas. La capa Linux no delega en la nativa: si no hay traducción explícita, devuelve `ENOSYS`. El modelo lo fija RFC-0012; desde la etapa A cada proceso queda atado a su ABI al hacer `execve` (RFC-0005).
 
-El inventario generado en [`ABI_SYSCALLS.md`](ABI_SYSCALLS.md) registra actualmente **156 traducciones Linux explícitas**. No se utiliza el número de constantes nativas como medida de compatibilidad Linux.
+El inventario de traducciones explícitas se genera del código en [`ABI_SYSCALLS.md`](ABI_SYSCALLS.md). El número de constantes nativas no mide la compatibilidad con Linux.
 
 ## 7. Almacenamiento y VFS
 
-La VFS define operaciones comunes y adaptadores para:
+La VFS define operaciones comunes y adaptadores. Los que prueba la suite:
 
 - **ext2:** raíz de lectura/escritura.
-- **FAT32:** arranque y datos, con límites indicados por cada adaptador.
+- **FAT32:** la partición de arranque, montada en `/boot` de solo lectura.
 - **ramfs:** `/tmp` y `/dev/shm`.
-- **procfs:** información del kernel y procesos.
+- **procfs** y **devfs:** información del núcleo y de los procesos, y dispositivos.
+
+En `kernel/src/drivers/storage/` hay también `ext4.rs`, `iso9660.rs` y `tmpfs.rs`; su alcance real se revisa con T-151.
 
 La build genera una raíz ext2 con `mke2fs` y puede comprobarla con `e2fsck`/`debugfs`. Estas herramientas externas son especialmente útiles porque no dependen del VFS de Portix para validar el resultado.
 
@@ -137,9 +140,9 @@ La build genera una raíz ext2 con `mke2fs` y puede comprobarla con `e2fsck`/`de
 
 La pila incluye Ethernet, ARP, IPv4/IPv6, ICMP, DHCP, DNS, UDP y TCP en distinto grado de madurez. El driver Intel e1000 se utiliza en las pruebas QEMU.
 
-NVMe, AHCI, xHCI, HDA y otros controladores tienen rutas de inicialización y sondas específicas. “Dispositivo emulado por QEMU” y “dispositivo físico soportado” son afirmaciones distintas.
+Las tarjetas de red con driver son e1000 (la de las pruebas en QEMU), PCnet y virtio-net (VirtualBox). NVMe, AHCI, IDE, xHCI, HDA y otros controladores tienen rutas de inicialización y sondas específicas. «Dispositivo emulado por QEMU» y «dispositivo físico soportado» son afirmaciones distintas (RFC-0022).
 
-WireGuard, XDP, Vulkan, virtualización y módulos similares permanecen experimentales hasta que sus pruebas demuestren el camino funcional anunciado.
+Hay módulos cuyo comentario promete más de lo que la suite comprueba (`net/wifi_80211.rs`, la pila de `gpu/`, el audio multicanal…). Hasta que T-151 los revise, no cuentan como soporte.
 
 ## 9. Ring 3 y formatos ejecutables
 
@@ -149,7 +152,9 @@ La compatibilidad se valida por programa y versión. No se deduce compatibilidad
 
 ## 10. Seguridad, `unsafe` y errores
 
-Rust protege el código seguro, pero el kernel contiene `unsafe`, ensamblador, MMIO, DMA y punteros de usuario. Las revisiones deben concentrarse en:
+La promesa la fija RFC-0002: ningún programa, con o sin privilegios, puede detener el núcleo ni tocar memoria que no sea suya. Hoy no se cumple del todo: la ABI nativa tiene llamadas privilegiadas sin comprobar el usuario (RFC-0004, T-056/T-057), quedan vías de pánico alcanzables (RFC-0006) y faltan protecciones del procesador (RFC-0007).
+
+Rust protege el código seguro, pero el núcleo contiene `unsafe`, ensamblador, MMIO, DMA y punteros de usuario. Las revisiones deben concentrarse en:
 
 - Validación de rangos y cadenas de usuario.
 - Propiedad y liberación de marcos.
@@ -161,15 +166,17 @@ Rust protege el código seguro, pero el kernel contiene `unsafe`, ensamblador, M
 ## 11. Verificación arquitectónica
 
 ```bash
-# Higiene y pruebas de anfitrión
+# Higiene, plan y pruebas de anfitrión
 python3 scripts/check_repo.py
 
 # Compilación e imágenes
-python3 scripts/build.py --no-run --no-vm --no-iso
+python3 scripts/build.py --no-run
 
-# Integración
+# Arranque de las imágenes (BIOS y UEFI) y suite completa
+python3 scripts/ci_arranque.py
 python3 scripts/headless_runner.py --img build/dist/portix.img
-python3 scripts/recertify.py --no-build
 ```
+
+La certificación vale cuando la suite completa pasa en la CI con KVM (`[suite completa]` en el commit).
 
 Las decisiones históricas sobre mitad superior se conservan en [`MITAD_SUPERIOR.md`](historico/MITAD_SUPERIOR.md). Algunas fases descritas allí como pendientes ya tienen implementación posterior; prevalecen el código y los tickets actuales.

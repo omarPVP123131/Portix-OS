@@ -1,5 +1,6 @@
 # Portix OS — Subsistema de Almacenamiento
 
+> **Estado:** vigente · **Depende de:** [RFC-0014](plan/rfc/RFC-0014-version-2-2-0.md) · **Revisado:** pendiente (T-150)
 
 ## Arquitectura
 

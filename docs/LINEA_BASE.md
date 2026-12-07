@@ -1,5 +1,7 @@
 # Línea base de rendimiento: Portix frente a Alpine y Debian
 
+> **Estado:** vigente · **Depende de:** [RFC-0013](plan/rfc/RFC-0013-rapido-y-medido.md) · **Revisado:** pendiente (T-150)
+
 Primera medida antes de optimizar nada (ROADMAP, «Banco de pruebas y línea
 base»). La regla es la de RFC-0013 (`docs/plan/rfc/`): sólo se optimiza lo que esta tabla
 señale, y cada cambio trae la cifra de antes y la de después.

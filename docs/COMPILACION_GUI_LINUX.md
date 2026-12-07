@@ -1,5 +1,7 @@
 # Compilación y Ejecución Nativa de Aplicaciones Gráficas Linux en Portix OS
 
+> **Estado:** vigente · **Depende de:** [RFC-0018](plan/rfc/RFC-0018-escritorios-linux.md) · **Revisado:** pendiente (T-150)
+
 Fecha de certificación: **2026-11-16**
 
 ## Resumen ejecutivo

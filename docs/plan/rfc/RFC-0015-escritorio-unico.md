@@ -22,6 +22,21 @@ sola fuente y un registro auditable. Origen: §1 bis de `PENDIENTES.md`; `ESCRIT
 texto (arranque, recuperación, `install`) con `Ctrl+Alt+F1`/`F2`. Antes, `portix-wm` necesita pty,
 un editor que guarde y acceso a recuperación.
 
+## Reglas del escritorio (aprobadas antes del plan, T-140)
+
+El usuario aprobó estas reglas para la v2.1.1 (`docs/ESCRITORIO.md` §1, «simple y real») y están
+aplicadas en `kernel/src/ui/window/` (las recorre `test_ui`). No contradicen al plan: valen para el
+escritorio del núcleo de hoy y para `portix-wm` cuando lo sustituya. T-107 aplica la primera a
+`portix-wm` (retira la ventana «Cliente externo»).
+
+1. **Todo lo que se ve es real.** Una cifra, un estado o un botón sale del sistema en ese momento; si
+   un dato no se puede medir, no se muestra, tampoco una cifra «de ejemplo».
+2. **Un nombre claro por cosa**, sin siglas como etiqueta.
+3. **Una sola terminal:** «Terminal» abre GNU bash; la terminal del núcleo es la Consola de
+   recuperación y solo se abre desde el menú (con T-112 pasa a ser la consola de texto de arriba).
+4. **Nada se abre solo**, salvo la Ayuda en el primer arranque.
+5. **Sin jerga en pantalla:** tickets, ABI, `ENOSYS` o «Ring 3» van a la documentación.
+
 ## Revisión (2026-11-28)
 
 Con la arquitectura híbrida (RFC-0002), el escritorio va en Ring 3 y es reiniciable. La decisión
@@ -36,6 +51,7 @@ Ninguna abierta.
 - **Antes del plan** · aprobada en §1 bis de `PENDIENTES.md`; `ESCRITORIO.md` y `UI.md` siguen como referencia.
 - **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
 - **2026-11-28** · revisada: la justificación pasa de «modelo Linux» a la arquitectura híbrida de RFC-0002: escritorio en Ring 3, reiniciable.
+- **2026-11-28 · Regla de T-140:** las cinco reglas de `ESCRITORIO.md` §1 se registran aquí como aprobadas antes del plan; `ESCRITORIO.md` y `UI.md` quedan como descripción y enlazan aquí.
 
 ## Criterio de aceptación
 
@@ -49,5 +65,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
 | `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; revisión actualizada (arquitectura híbrida) |
+| (este cambio) | T-140: reglas del escritorio de `ESCRITORIO.md` §1 (aprobadas antes del plan) |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

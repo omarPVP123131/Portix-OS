@@ -44,6 +44,14 @@ en curso. Si lo necesitan, esperan o se pregunta.
    a) se congela hasta terminar B; b) avanza en paralelo; c) solo la limpieza 2.2.0.
 3. ¿Cómo encajan las versiones? Propuesta: la **2.2.0** se cierra con las etapas 0 y A (más lo ya
    hecho), la **2.3.0** con B, y así sucesivamente; el ROADMAP se reescribe desde aquí.
+4. **Abierta (T-140).** ¿Se sigue permitiendo **repetir el tag** de una versión publicada para
+   cambiar sus imágenes (`docs/VERSIONADO.md`, «Actualizar una versión»)? Hoy se usa también para
+   «un arreglo que no merece una 2.1.2», y eso choca con lo aprobado: el parche existe justo para
+   los arreglos, y una versión publicada debería ser siempre el mismo código.
+   a) **(recomendada)** solo para reconstruir imágenes del **mismo código** que el tag publicado
+   (fallo de empaquetado o de la CI); un cambio en lo que lleva la imagen es un parche nuevo;
+   b) se mantiene como está; c) se prohíbe: cualquier cambio, aunque sea de empaquetado, es un parche.
+   Mientras no decidas no se repite ningún tag.
 
 ## Versiones (pregunta 3, aprobada)
 
@@ -67,6 +75,25 @@ E = 3.0.0 si retira la ABI nativa actual (si convive, 2.6.0) · F = la menor sig
 tickets sin «Hecho» en `TICKETS.md`, y a subir la mayor si no hay una RFC aprobada que rompa la ABI.
 Las versiones ya publicadas no se renumeran.
 
+## Publicación (aprobada antes del plan, T-140)
+
+Reglas que ya se aplicaban antes del plan y no lo contradicen; estaban sueltas en `docs/VERSIONADO.md`,
+que ahora solo describe cómo se hace:
+
+1. **La versión vive en un sitio por lado:** `kernel/src/version.rs` (la referencia) y
+   `userland/crates/portix-rt/src/version.rs`. Solo la cambia `scripts/subir_version.py`, que aplica el
+   freno; `--comprobar` falla en la CI y en `check_repo.py` si queda un sello viejo.
+2. **Una release es un tag `vX.Y.Z` igual a `version.rs`.** La CI construye las imágenes, las arranca
+   en QEMU (`scripts/ci_arranque.py`, BIOS y UEFI), pasa la suite completa y solo con la certificación
+   en verde las publica, con `SHA256SUMS` y atestación de procedencia (Sigstore).
+3. **Las imágenes no van al repositorio** (`*.img`, `*.iso`, `*.vdi`, `*.vmdk` en `.gitignore`): se
+   publican como ficheros de la release.
+4. **Las notas de cada release** dicen el estado de la certificación, los defectos abiertos conocidos y
+   dónde está la evidencia.
+
+Lo que contradecía al plan no se aplica: la «línea 2.x» de `VERSIONADO.md` (`v2.x.0` para hitos del
+roadmap gráfico) la sustituye la pregunta 3; repetir el tag espera a la pregunta 4.
+
 ## Decisiones
 
 - **2026-11-28 · Pregunta 1 → orden A → F** con estabilización como condición de cierre de cada etapa.
@@ -77,6 +104,9 @@ Las versiones ya publicadas no se renumeran.
 - **2026-11-28 · Prioridad dentro de la etapa 0:** lo rápido y lo que solo pedía decisión va primero;
   después se adelanta el agujero de seguridad (T-056/T-057, etapa A, P0) y luego la limpieza larga
   de la etapa 0 (T-103…T-106, T-108, T-109). El resto de la etapa A espera al cierre de la etapa 0.
+- **2026-11-28 · Regla de T-140 aplicada a `VERSIONADO.md`:** cuatro reglas de publicación quedan
+  aprobadas antes del plan (sección «Publicación»); la «línea 2.x» se retira porque la sustituye la
+  pregunta 3; repetir el tag pasa a pregunta abierta (4) y no se usa mientras tanto.
 
 ## Criterio de aceptación
 
@@ -91,5 +121,6 @@ Las versiones ya publicadas no se renumeran.
 | `a8ed8d5` | plan: decisiones 2026-11-28 (2): promesa, VM nivel 2, CSPRNG en A, documentación a RFC auditables, SemVer c… |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
 | `30ab9e3` | decisiones del 2026-11-28 (4) |
+| (este cambio) | T-140: reglas de publicación de `VERSIONADO.md` (aprobadas antes del plan) y pregunta 4 sobre repetir el tag |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

@@ -1,5 +1,6 @@
 # Portix OS — Cadena de Arranque
 
+> **Estado:** vigente · **Depende de:** — · **Revisado:** pendiente (T-150)
 
 ## Visión general
 

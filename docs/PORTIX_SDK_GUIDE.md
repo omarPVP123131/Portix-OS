@@ -1,5 +1,7 @@
 # Guía del SDK para desarrolladores — Portix OS 2.1.1
 
+> **Estado:** vigente · **Depende de:** [RFC-0009](plan/rfc/RFC-0009-abi-nativa.md) · **Revisado:** pendiente (T-150)
+
 > **Versión:** Portix OS 2.1.1 · `portix-rt` 2.1.1
 > **Lenguaje:** Rust nightly, `#![no_std]`
 > **Entorno de ejecución:** Ring 3 (espacio de usuario)

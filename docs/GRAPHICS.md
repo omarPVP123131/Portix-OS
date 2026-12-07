@@ -1,5 +1,6 @@
 # Portix OS — Subsistema Gráfico
 
+> **Estado:** vigente · **Depende de:** [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md) · **Revisado:** pendiente (T-150)
 
 ## Visión general
 

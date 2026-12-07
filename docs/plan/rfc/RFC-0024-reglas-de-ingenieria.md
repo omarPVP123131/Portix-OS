@@ -1,0 +1,109 @@
+# RFC-0024 · Reglas de ingeniería: qué se exige a cada cambio
+
+- **Estado:** Aprobada (2026-11-28, regla de T-140: solo lo que ya se cumplía antes del plan y no lo contradice; lo que no se cumple queda en «Preguntas para el usuario» y no se aplica)
+- **Etapa:** continua
+- **Depende de:** RFC-0001, RFC-0006, RFC-0011, RFC-0012
+- **Tickets:** T-140
+- **Sustituye / absorbe:** las reglas de `docs/CODING_STANDARDS.md`, las secciones «Reglas de código» y «Reglas de arquitectura» de `CONTRIBUTING.md` y las reglas de `docs/METODOLOGIA_DEPURACION.md`
+- **Creada:** 2026-11-28 (este cambio) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+Junta en un sitio las reglas de código que estaban repartidas en tres documentos. Seis ya se cumplían y quedan aprobadas.
+Cuatro no se cumplen (`// SAFETY:` en cada `unsafe`, cero avisos, C estricto, revisión de C) y esperan tu decisión; las que contradecían al plan se retiran.
+
+## Problema
+
+`CODING_STANDARDS.md` y `CONTRIBUTING.md` dictaban reglas que nadie comprobaba y que en parte no se
+cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el código de `c27f1b9`:
+
+| Regla suelta | Dónde estaba | ¿Se cumple? | Evidencia |
+|---|---|---|---|
+| Núcleo sin crates externas: solo `core` y `alloc` | `CODING_STANDARDS.md` §1.1, `ARCHITECTURE.md` §1 | **sí** | `kernel/Cargo.toml`: `[dependencies]` vacío |
+| Núcleo `no_std` | `CONTRIBUTING.md` | **sí** | `scripts/build.py:1220`: `-Z build-std=core,alloc` |
+| Un cambio está hecho cuando compila y pasa la suite | `CODING_STANDARDS.md` §4.1–4.2 | **sí** | criterio de los tickets (RFC-0001); job `certificacion` de la CI con `ESPERADAS` de `scripts/agregar_trozos.py` |
+| Todo cambio queda en el `CHANGELOG.md`, y en su RFC si cambia una decisión | `CODING_STANDARDS.md` §4.3 | **sí** | `CHANGELOG.md` [Sin publicar]; regla 5 de `rfc/README.md` |
+| Arranque, `linker.ld`, `arch/`, `mem/` y el cargador UEFI no se tocan sin preguntar | `CONTRIBUTING.md`, «qué NO tocar» | **sí** | RFC-0001 lo amplía: toda decisión de diseño se pregunta |
+| Depurar midiendo: `forensia.py` primero, dos intentos sin mover la métrica y se para, anclas que no se reescriben | `METODOLOGIA_DEPURACION.md` | **sí** | `scripts/forensia.py`; método usado en T-024 y T-033 |
+| Cero `unwrap()`/`expect()` en el núcleo | `CODING_STANDARDS.md` §1.2, `CONTRIBUTING.md` | **no**: 15 llamadas | `grep` en `kernel/src`; el calendario ya lo fija RFC-0006 (T-064 en B, T-143 en D) |
+| Todo puntero de usuario se valida antes de usarlo | `CODING_STANDARDS.md` §1.3 | **en parte** | 77 `from_raw_parts` de usuario; lo cierra T-061 (RFC-0006, etapa B) |
+| La frontera es solo `int $0x80` | `CODING_STANDARDS.md` §1.3 | **no**, y contradice al plan | RFC-0012: dos puertas, `int 0x80` nativa y `syscall` de Linux |
+| `// SAFETY:` antes de cada `unsafe` | `CODING_STANDARDS.md` §2.1, `CONTRIBUTING.md` | **no**: 12 de 993 bloques | `grep -c "unsafe {"` y `"// SAFETY"` en `kernel/src` |
+| Cero avisos del compilador (`deny(warnings)`) | `CODING_STANDARDS.md` §2.1 | **no**: 8 avisos al compilar el núcleo; nada lo impone | build de `c27f1b9` (`unreachable expression` en `arch/isr_handlers.rs:1202`, `unsafe` innecesarios en `arch/fpu.rs:77` y `arch/smp.rs:1315`, …) |
+| C con `-Wall -Wextra -Werror -pedantic -std=c99` | `CODING_STANDARDS.md` §2.2 | **en parte**: `-Wall -Wextra`, sin `-Werror` ni `-pedantic` | `scripts/build.py:1690` |
+| C sin `gets`/`strcpy` sin límite, `malloc` con su `free`, guardas en los `.h`, tipos de `stdint.h` | `CODING_STANDARDS.md` §2.2 | **no medido** | 9 ficheros `.c` en `userland/` |
+| «Añadir órdenes a la consola del núcleo» como área de contribución | `CONTRIBUTING.md` | **contradice al plan** | RFC-0014 retira las órdenes propias; RFC-0015 deja en el núcleo solo una consola de texto |
+
+## Decisión vigente
+
+**Aprobado antes del plan (se cumplía y no contradice nada):**
+
+1. **El núcleo no depende de crates externas.** `kernel/Cargo.toml` mantiene `[dependencies]` vacío;
+   solo `core` y `alloc`. Añadir una dependencia es una decisión de diseño y se pregunta (RFC-0001).
+2. **El núcleo es `no_std`.**
+3. **Un cambio está hecho** cuando `scripts/build.py --no-run` sale con 0 y pasan las pruebas que pide
+   su ticket; lo que certifica pasa por la suite completa de la CI (`[suite completa]`).
+4. **Todo cambio queda en el `CHANGELOG.md`**; si cambia una decisión, también en su RFC, en el mismo
+   commit (regla 5 de `rfc/README.md`).
+5. **Las zonas críticas no se tocan sin preguntar:** arranque (`boot/`), `kernel/linker.ld`,
+   `kernel/src/arch/`, `kernel/src/mem/` y el cargador UEFI. RFC-0001 ya pide preguntar antes de
+   cualquier decisión de diseño; esta regla nombra dónde un error no da aviso.
+6. **Depurar midiendo** (`METODOLOGIA_DEPURACION.md`): la sesión empieza con `scripts/forensia.py`,
+   se para tras dos intentos que no mueven la métrica y se compara siempre contra anclas que no se
+   reescriben.
+
+**Lo que ya decide otra RFC (la regla suelta se retira y manda la RFC):**
+
+- Sin `unwrap`/`expect`/`panic!` alcanzables: el calendario es el de RFC-0006, primero lo alcanzable
+  desde usuario (T-064, etapa B) y después el resto del núcleo (T-143, etapa D).
+- Validar todo puntero de usuario: `UserPtr`/`UserSlice` (T-061, RFC-0006).
+- La frontera del núcleo son dos puertas, nativa y Linux (RFC-0012), no solo `int $0x80`.
+- La consola del núcleo no gana órdenes: se queda en consola de texto (RFC-0014, RFC-0015).
+
+**Guía de estilo, no regla:** nombres descriptivos, funciones cortas, comentar el porqué, documentar
+los registros que toca una rutina de ensamblador. Siguen en `CODING_STANDARDS.md` como guía; no
+se comprueban y no bloquean un cambio.
+
+## Preguntas para el usuario
+
+Ninguna de estas reglas se aplica hasta que decidas. Mi recomendación va primero en cada una.
+
+1. **`// SAFETY:` en cada `unsafe`** (hoy 12 de 993):
+   a) obligatorio en el código nuevo y en lo que se toque (lint `clippy::undocumented_unsafe_blocks`
+   por módulo, como los lints de pánico de RFC-0006), y la deuda se paga por etapas;
+   b) obligatorio en todo el núcleo ya, en un ticket propio de la etapa B;
+   c) se retira la regla.
+2. **Cero avisos del compilador** (hoy 8):
+   a) se corrigen los 8 y la CI compila el núcleo con `-D warnings`;
+   b) solo se avisa en la CI, sin bloquear;
+   c) se retira la regla.
+3. **C estricto** (`-Werror -pedantic -std=c99`; hoy solo `-Wall -Wextra`):
+   a) `-Werror` sí, y `-std` el que ya compila (no forzar C99 en el código de terceros de `linux-gui`);
+   b) las cuatro opciones tal cual;
+   c) se retira la regla.
+4. **Reglas de C sin medir** (`strcpy` sin límite, `malloc`/`free`, guardas, `stdint.h`):
+   a) se mide con un script sobre los 9 ficheros y lo que falle va a un ticket;
+   b) se retiran.
+5. **Confirmar las retiradas** de «Lo que ya decide otra RFC»: la regla suelta desaparece y manda la RFC.
+   a) sí (recomendado); b) alguna se conserva (¿cuál?).
+
+## Decisiones
+
+- **2026-11-28 · Regla de T-140** (decisión del usuario en RFC-0011): una decisión suelta que ya se
+  aplica y no contradice al plan se registra como «aprobada antes del plan»; si contradice al plan,
+  queda como pregunta abierta y no se aplica. Aplicada aquí: seis reglas aprobadas antes del plan,
+  cuatro retiradas porque otra RFC aprobada ya decide lo contrario o lo programa (pregunta 5) y
+  cuatro preguntas abiertas.
+
+## Criterio de aceptación
+
+`CODING_STANDARDS.md` y `CONTRIBUTING.md` no dictan ninguna regla que no esté aquí; cada regla
+aprobada tiene una comprobación o un criterio de ticket que falla si no se cumple.
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| (este cambio) | creada con T-140: reglas sueltas de `CODING_STANDARDS.md`, `CONTRIBUTING.md` y `METODOLOGIA_DEPURACION.md` |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

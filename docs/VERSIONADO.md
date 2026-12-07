@@ -1,25 +1,31 @@
 # Versionado y releases de Portix OS
 
-> **Regla vigente para las versiones siguientes: [RFC-0003](plan/rfc/RFC-0003-orden-de-trabajo.md).**
-> SemVer con significado fijo: la menor sube al cerrar una etapa del plan, la mayor solo si se rompe
-> la ABI nativa o el formato en disco, y el parche solo lleva arreglos. Un freno automático lo hace
-> cumplir (T-142). Lo de abajo cuenta cómo se numeró hasta la 2.1.1 y cómo se publica una release.
-> Este documento se reescribirá con T-140. La versión y el total certificado vigentes están en
-> [`estado.json`](estado.json).
+> **Estado:** vigente · **Depende de:** [RFC-0003](plan/rfc/RFC-0003-orden-de-trabajo.md) · **Revisado:** `c27f1b9`
 
-Decisión (2026-06-07, actualizada 2026-11-28): esquema semántico simple con
-dos marcas históricas y la línea `2.x` (`2.0.x` mantenimiento, `2.x.0` hitos).
+Las **reglas** están en [RFC-0003](plan/rfc/RFC-0003-orden-de-trabajo.md): qué significa cada
+número (sección «Versiones») y cómo se publica (sección «Publicación»). Este documento cuenta
+cómo se hace y qué se publicó. La versión publicada, la que está en desarrollo y el total
+certificado están en [`estado.json`](estado.json).
 
-## Versión vigente
+## Qué significa cada número (desde la 2.2.0)
 
-**2.1.1** (2026-12-01): red en VirtualBox (PCnet y virtio-net), escritorio
-simple y real, Portix no escribe en discos ajenos, certificación en la CI con
-KVM. Ver `CHANGELOG.md`. La versión vive en un único sitio por lado:
+| Número | Sube cuando… |
+|---|---|
+| Mayor | se rompe la ABI nativa o el formato en disco (la de Linux no se rompe nunca) |
+| Menor | se cierra una etapa del plan con su certificación, o una línea de producto completa después de la etapa B |
+| Parche | solo arreglos sobre una versión publicada |
+| Candidata (`-rc.N`) | el trabajo está hecho y falta certificar |
+
+`scripts/subir_version.py` aplica el freno: se niega a subir la menor si quedan tickets abiertos en
+sus etapas, y la mayor si no se nombra una RFC aprobada que rompa la ABI (`--rompe NNNN`).
+`--simular` también frena.
+
+## Dónde vive la versión
 
 | Fuente | Constante |
 |---|---|
-| `kernel/src/version.rs` | `PORTIX_VERSION = "2.1.1"`, `PORTIX_VERSION_MAJOR/MINOR/PATCH` (banner, `uname`, `/etc/os-release`, escritorio). Es la referencia. |
-| `userland/crates/portix-rt/src/version.rs` | `PORTIX_VERSION = "2.1.1"` (herramientas de usuario: `pkg`, `httpd`, `gcc`, `make`…) |
+| `kernel/src/version.rs` | `PORTIX_VERSION`, `PORTIX_VERSION_MAJOR/MINOR/PATCH` (banner, `uname`, `/etc/os-release`, escritorio). Es la referencia. |
+| `userland/crates/portix-rt/src/version.rs` | `PORTIX_VERSION` (herramientas de usuario: `pkg`, `httpd`, `gcc`, `make`…) |
 
 Muchos programas imprimen además su versión (`httpd --version`, `pkg`,
 `uname`…). **No se cambian a mano:** `python3 scripts/subir_version.py X.Y.Z`
@@ -31,7 +37,7 @@ algún sello de una versión anterior (lo ejecutan la CI y `check_repo.py`).
 todo coincide (`uname`, `run uname`, `cat /etc/os-release`, `test_ui` y el
 TEST 2651 de `test_posix`).
 
-## Esquema
+## Versiones publicadas
 
 | Tag | Commit | Contenido |
 |---|---|---|
@@ -40,18 +46,17 @@ TEST 2651 de `test_posix`).
 | `v2.1.0` | 2026-11-28 | Cuatro imágenes (`portix.img` BIOS+UEFI, `portix.iso` híbrida con persistencia e `install`, `.vdi`, `.vmdk`) + `kernel.elf` con símbolos; arreglos de `cat`, `grep`, `head`/`wc` con stdin, `cp`/`od`, doble clic, `df`, mapa de memoria UEFI; `dmesg`; arranque real en QEMU en la CI; atestación Sigstore. Re-certificación 3860. |
 | `v2.0.0` | ver abajo (2026-11-28) | Sonda `sonda_ecosistema_gui_linux.py` con pasos 0-8 certificados (SDKs, compilación base, ecosistema Qt6/SDL2/EGL, Qt6 Studio en portix-wm, multiventana+portapapeles, SDL2 Wayland, EGL 120 fps, `GSK_RENDERER=gl`) + re-certificación 3860 limpia + familia de deadlocks cerrada. |
 
-### Línea 2.x
+### Hasta la 2.1.1
 
-Después de `v2.0.0` los tags siguen `v2.0.x` para mantenimiento compatible
-(sin romper la ABI ni la suite) y `v2.x.0` para hitos intermedios del roadmap
-gráfico (`docs/historico/ROADMAP_WAYLAND_HYBRID_300.md`, fases 1501-1800) hasta el
-siguiente salto mayor. El trabajo posterior al tag se acumula en la sección
-`[Sin publicar]` del `CHANGELOG.md` hasta su release.
+Hasta la 2.1.1 los números subían por hito de trabajo: `v2.0.x` para mantenimiento y `v2.x.0`
+para hitos del roadmap gráfico (`docs/historico/ROADMAP_WAYLAND_HYBRID_300.md`). Desde la 2.2.0
+manda la tabla de arriba; las versiones ya publicadas no se renumeran. El trabajo posterior a un
+tag se acumula en la sección `[Sin publicar]` del `CHANGELOG.md` hasta su release.
 
 ## Cómo se publica una release
 
-1. `python3 scripts/subir_version.py X.Y.Z` (y compilar: actualiza los
-   `Cargo.lock`); mover las entradas de `[Sin publicar]` a una sección con
+1. `python3 scripts/subir_version.py X.Y.Z` (si frena, falta cerrar tickets; y compilar:
+   actualiza los `Cargo.lock`); mover las entradas de `[Sin publicar]` a una sección con
    versión y fecha en `CHANGELOG.md`; poner al día `ROADMAP.md`, `readme.md` y
    esta página.
 2. `python3 scripts/check_repo.py` en verde, y una suite completa en la CI sobre
@@ -76,6 +81,10 @@ siguiente salto mayor. El trabajo posterior al tag se acumula en la sección
 
 ### Actualizar una versión
 
+> **Suspendido** hasta que se responda la pregunta 4 de RFC-0003: un arreglo de código choca con
+> SemVer (para eso está el parche) y una versión publicada debería ser siempre el mismo código.
+> Mientras tanto no se repite ningún tag. Lo de abajo describe cómo funciona la CI.
+
 Para corregir una versión ya publicada **sin subir el número** (un arreglo que
 no merece una 2.1.2, unas imágenes que salieron mal), se repite el tag:
 
@@ -85,7 +94,7 @@ git push -f origin refs/tags/v2.1.1
 ```
 
 La CI hace lo mismo que la primera vez (construir, arrancar en QEMU, suite
-completa y certificación 3860) y, como la release ya existe:
+completa y certificación) y, como la release ya existe:
 
 - sustituye cada fichero por el nuevo (`gh release upload --clobber`);
 - **borra** los ficheros de la release que este run ya no genera, para que

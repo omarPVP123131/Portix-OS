@@ -67,7 +67,7 @@ Aprobada (RFC-0011):
 
 | Etapa | Qué | RFC | Tickets | Estado |
 |---|---|---|---|---|
-| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0014 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142, T-148 | en curso: decisiones cerradas; hechos T-050…T-055, T-135, T-141, T-142 y T-148; faltan T-140 y la limpieza (T-097…T-100, T-103…T-110, T-134) |
+| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0014 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142, T-148, T-150, T-151 | en curso: decisiones cerradas; hechos T-050…T-055, T-108, T-135, T-140…T-142 y T-148; faltan T-134 (falta ver la CI sin avisos), la limpieza (T-097…T-100, T-103…T-107, T-109, T-110, T-151) y la revisión de la referencia (T-150) |
 | **A. Cerrar agujeros** | llamadas privilegiadas (solo root), ABI por proceso en `vigilar`, aleatoriedad segura | 0004, 0005, 0007 | T-056…T-059, T-091 | lista para empezar |
 | **B. Sin paradas** | copias recuperables, `UserPtr`, sin pánicos, fuzzer | 0006, 0014 | T-060…T-066, T-092…T-096, T-101 | aprobado, en espera |
 | **C. Protecciones** | SMEP/SMAP/UMIP, W^X, guardas, ASLR, línea base honesta | 0007 | T-067…T-072, T-124, T-133, T-147 | aprobado, en espera |
@@ -103,9 +103,10 @@ Aprobada (RFC-0011):
 | [0021](rfc/RFC-0021-rasgos-de-identidad.md) | Drivers reiniciables, A/B, Wine | Aprobada (revisada) | E, F |
 | [0022](rfc/RFC-0022-hardware-fisico.md) | Hardware físico | Aprobada (dirección) | F |
 | [0023](rfc/RFC-0023-cambio-en-caliente.md) | Cambiar partes del sistema en caliente | **Aprobada** | C, E, F |
+| [0024](rfc/RFC-0024-reglas-de-ingenieria.md) | Reglas de ingeniería: qué se exige a cada cambio | Aprobada (lo anterior al plan; 5 preguntas abiertas) | continua |
 
-**Tickets:** 106 en [`TICKETS.md`](TICKETS.md): 10 hechos, 25 listos, 68 en espera de su etapa,
-3 del usuario y ninguno bloqueado (las 23 RFC están aprobadas).
+**Tickets:** 108 en [`TICKETS.md`](TICKETS.md): 12 hechos, 25 listos, 68 en espera de su etapa,
+3 del usuario y ninguno bloqueado (las 24 RFC están aprobadas; RFC-0003 y RFC-0024 tienen preguntas abiertas de T-140).
 
 ## 5. Decisiones
 
@@ -141,10 +142,13 @@ Aprobada (RFC-0011):
 | 2026-11-28 | «Cliente externo» de `portix-wm` retirado; el editor que guarda va con el producto | 0014 | T-107, T-111 |
 | 2026-11-28 | `rescue_console.rs` borrado; la consola de texto se diseña con T-112 | 0014 | T-110 |
 | 2026-11-28 | Decisiones sueltas de la referencia: las coherentes con el plan se registran como «aprobada antes del plan»; las que chocan quedan como pregunta sin aplicar | 0011 | T-140 |
+| 2026-11-28 | Aplicada la regla de T-140: reglas de código a RFC-0024, de publicación a RFC-0003 y del escritorio a RFC-0015; repetir el tag y cuatro reglas de código, a pregunta | 0024, 0003, 0015 | T-150, T-151 |
 
 ### Pendientes
 
-Ninguna de dirección (todas cerradas el 2026-11-28). Las próximas preguntas serán de diseño
+Ninguna de dirección (todas cerradas el 2026-11-28). Abiertas de T-140, de detalle: repetir el tag de
+una versión publicada (RFC-0003, pregunta 4) y cuatro reglas de código más la confirmación de las
+retiradas (RFC-0024, preguntas 1–5). Las próximas preguntas serán de diseño
 concreto: una RFC por idea de la ABI nativa, la firma de módulos, el formato del traspaso de estado…
 Cada una se pregunta cuando su etapa se acerque.
 

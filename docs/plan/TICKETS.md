@@ -20,9 +20,11 @@ mantener las columnas.
 | T-053 | Sitio público (`docs.json`) y `readme.md` al día | 0011 | 0 | Hecho | P1 | el sitio solo publica referencia vigente, el plan y las RFC; versión correcta | auditoría C2, C3 |
 | T-054 | `docs/estado.json` y `check_repo.py` que compruebe datos | 0011 | 0 | Hecho | P1 | falla si la versión o el total no coinciden, o si un ticket no tiene RFC | auditoría §3 |
 | T-055 | Fechas con el calendario del usuario y nota del desfase | 0001 | 0 | Hecho | P2 | regla escrita y aplicada a los documentos nuevos | auditoría C7 |
-| T-140 | Migrar a RFC las decisiones sueltas en documentos de referencia (`VERSIONADO`, `ARCHITECTURE`, `CODING_STANDARDS`, `MEMORY`…) | 0011 | 0 | Listo | P2 | cada decisión vigente tiene RFC; la referencia enlaza a ella y lleva la cabecera estándar | petición del usuario |
+| T-140 | Migrar a RFC las decisiones sueltas en documentos de referencia (`VERSIONADO`, `ARCHITECTURE`, `CODING_STANDARDS`, `MEMORY`…) | 0011 | 0 | Hecho | P2 | cada decisión vigente tiene RFC; la referencia enlaza a ella y lleva la cabecera estándar | petición del usuario |
 | T-141 | Plantilla v2 de RFC (ficha, resumen, evidencia, registro de decisiones, historial) y paso de las 23 RFC | 0011 | 0 | Hecho | P1 | `tablero.py --comprobar` falla si falta una sección obligatoria; las 23 RFC pasan | petición del usuario |
 | T-148 | Comprobador semántico de los `.md` vigentes y pestaña «Historial» del tablero | 0011 | 0 | Hecho | P2 | falla si un documento cita un ticket o RFC inexistente, le da a un ticket otro estado, da otra versión, etapa o total, o enlaza un archivado como vigente; prueba de cada caso | decisión 2026-11-28 |
+| T-150 | Revisar contra el código los documentos de referencia con «Revisado: pendiente» | 0011 | 0 | Listo | P2 | ningún documento vigente queda con «Revisado: pendiente (T-150)»; cada uno, comprobado contra un commit que se cita en su cabecera | T-140 |
+| T-151 | Módulos del núcleo que prometen más de lo que la suite comprueba (`net/wifi_80211.rs`, `gpu/`, audio multicanal, `ext4.rs`, `tmpfs.rs`…) | 0014 | 0 | Listo | P2 | inventario medido de cada uno (qué dice, qué hace, qué prueba la suite); retirar o probar cada uno se decide con el usuario | T-140 |
 | T-142 | Regla de versiones en `subir_version.py`: no sube la menor con tickets de la etapa abiertos ni la mayor sin RFC que rompa la ABI | 0003 | 0 | Hecho | P2 | `subir_version.py --simular 2.2.0` falla con un ticket de la etapa 0 o A abierto; prueba en `check_repo.py` | RFC-0003 p3 |
 | T-056 | Prueba que demuestre el acceso al hardware desde un binario de Linux sin privilegios | 0004 | A | Listo | P0 | la prueba falla hoy (lee el disco en crudo) y pasa tras T-057 | RFC-0004 |
 | T-057 | Cerrar `BLOCK_READ`, `IOPORT`, `IOREAD`, `IOWRITE`, `MMAP_DEVICE`, `REG_IRQ` | 0004 | A | Listo | P0 | T-056 en verde: las cinco exigen euid 0 y `BLOCK_READ` retirada (opción a de RFC-0004) | RFC-0004 |
@@ -83,7 +85,7 @@ mantener las columnas.
 | T-105 | Las 1 385 `PENDIENTE` de `test_posix` | 0014 | 0 | Listo | P2 | convertidas en pruebas que pueden fallar o borradas | `PENDIENTES.md` 208 |
 | T-106 | Comprobaciones del runner que solo buscan un rótulo | 0014 | 0 | Listo | P2 | revisadas con `banners.json` | `PENDIENTES.md` 210 |
 | T-107 | `portix-wm`: retirar la ventana «Cliente externo», que solo cuenta clics (decidido el 2026-11-28) | 0014 | 0 | Listo | P3 | la ventana ya no existe; el Visor sigue como visor y el editor que guarda pasa a T-111 | `PENDIENTES.md` 215 |
-| T-108 | `interactive_runner.py` con cadenas obsoletas | 0014 | 0 | Listo | P3 | retirado o al día | `PENDIENTES.md` 218 |
+| T-108 | `interactive_runner.py` con cadenas obsoletas | 0014 | 0 | Hecho | P3 | retirado o al día | `PENDIENTES.md` 218 |
 | T-109 | Repetir la sonda del ecosistema gráfico (Qt6, GTK4, SDL2, EGL) sobre el `portix-wm` limpio | 0014 | 0 | Listo | P3 | capturas nuevas como artefacto de la CI | `PENDIENTES.md` 221 |
 | T-110 | Borrar `rescue_console.rs`, que nadie usa (decidido el 2026-11-28) | 0014 | 0 | Listo | P3 | borrado; la consola de texto del núcleo se diseña con T-112 | `PENDIENTES.md` 226 |
 | T-111 | `portix-wm` iguala al escritorio del núcleo (pty, editor, recuperación) | 0015 | producto | En espera | P3 | bash y nano en una ventana; un editor que guarda (viene de T-107); `install` desde el menú | `PENDIENTES.md` 256 |

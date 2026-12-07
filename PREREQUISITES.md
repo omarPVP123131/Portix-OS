@@ -1,5 +1,6 @@
 # Portix OS — Prerequisites
 
+> **Estado:** vigente · **Depende de:** — · **Revisado:** pendiente (T-150)
 
 > Dependencias necesarias para compilar y ejecutar Portix OS en cualquier plataforma.
 

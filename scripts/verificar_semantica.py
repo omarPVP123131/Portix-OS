@@ -19,6 +19,7 @@ La columna «Origen» de `TICKETS.md` se salta: cuenta de dónde salió cada tic
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -76,9 +77,64 @@ def sin_origen(rel: str, linea: str) -> str:
     return linea
 
 
+# Documentos de referencia que llevan la cabecera de estado (RFC-0011 §3, regla 2; T-140).
+# Los generados (ABI_SYSCALLS, PRUEBAS_PENDIENTES_TEST_POSIX) dicen de dónde salen; readme,
+# ROADMAP y CHANGELOG tienen sus propias comprobaciones (verificar_estado.py).
+GENERADOS = {"ABI_SYSCALLS.md", "PRUEBAS_PENDIENTES_TEST_POSIX.md"}
+CABECERA = re.compile(
+    r"^> \*\*Estado:\*\* (vigente|histórico|propuesta) · \*\*Depende de:\*\* (.+?) · "
+    r"\*\*Revisado:\*\* (?:`([0-9a-f]{7,40})`|pendiente \((T-\d{3})\))$")
+
+
+def referencia(raiz: Path) -> list[Path]:
+    fs = [p for p in sorted((raiz / "docs").glob("*.md")) if p.name not in GENERADOS]
+    return fs + [raiz / n for n in ("QUICKSTART.md", "PREREQUISITES.md", "CONTRIBUTING.md")
+                 if (raiz / n).is_file()]
+
+
+def _git(raiz: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(raiz), *args], capture_output=True, text=True)
+
+
+def commit_valido(raiz: Path, sha: str) -> str | None:
+    """None si el commit existe y es antepasado de HEAD. En un clon superficial (la CI clona
+    con fetch-depth 1) no hay historia que mirar: basta el formato."""
+    if _git(raiz, "rev-parse", "--is-shallow-repository").stdout.strip() != "false":
+        return None
+    if _git(raiz, "cat-file", "-e", f"{sha}^{{commit}}").returncode != 0:
+        return f"el commit `{sha}` no existe"
+    if _git(raiz, "merge-base", "--is-ancestor", sha, "HEAD").returncode != 0:
+        return f"el commit `{sha}` no es antepasado de HEAD"
+    return None
+
+
+def comprobar_cabeceras(raiz: Path, tickets: dict, rfcs: set) -> list[str]:
+    errores = []
+    for f in referencia(raiz):
+        rel = f.relative_to(raiz).as_posix()
+        primeras = f.read_text(encoding="utf-8").splitlines()[:6]
+        m = next((m for m in map(CABECERA.match, primeras) if m), None)
+        if not m:
+            errores.append(f"{rel}: falta la cabecera «> **Estado:** … · **Depende de:** … · "
+                           "**Revisado:** `commit` | pendiente (T-NNN)» en las primeras líneas")
+            continue
+        _, dep, sha, pendiente = m.groups()
+        citadas = re.findall(r"RFC-(\d{4})", dep)
+        if dep != "—" and not citadas:
+            errores.append(f"{rel}: «Depende de» debe citar al menos una RFC o decir «—»")
+        if sha and (e := commit_valido(raiz, sha)):
+            errores.append(f"{rel}: {e}")
+        if pendiente:
+            if pendiente not in tickets:
+                pass  # el chequeo general ya avisa de un ticket que no existe
+            elif tickets[pendiente] == "Hecho":
+                errores.append(f"{rel}: sigue «Revisado: pendiente ({pendiente})» y {pendiente} está «Hecho»")
+    return errores
+
+
 def comprobar(raiz: Path = RAIZ) -> list[str]:
     tickets, viejos, rfcs, archivados = cargar_plan(raiz)
-    errores = []
+    errores = comprobar_cabeceras(raiz, tickets, rfcs)
     for f in verificar_estado.vigentes(raiz):
         rel = f.relative_to(raiz).as_posix()
         if rel in EXCLUIDOS:

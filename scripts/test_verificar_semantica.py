@@ -1,5 +1,6 @@
 """Pruebas de scripts/verificar_semantica.py (T-148): cada incoherencia tiene que fallar."""
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -24,9 +25,14 @@ class VerificarSemantica(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp)
 
-    def errores_con(self, texto):
-        self.doc.write_text(texto + "\n", encoding="utf-8")
+    CABECERA = "# Prueba\n\n> **Estado:** vigente · **Depende de:** — · **Revisado:** `abc1234`\n\n"
+
+    def errores_con(self, texto, cabecera=CABECERA):
+        self.doc.write_text(cabecera + texto + "\n", encoding="utf-8")
         return [e for e in v.comprobar(self.tmp) if e.startswith("docs/PRUEBA.md")]
+
+    def cabecera(self, revisado, depende="[RFC-0011](plan/rfc/RFC-0011-documentacion.md)", estado="vigente"):
+        return f"# Prueba\n\n> **Estado:** {estado} · **Depende de:** {depende} · **Revisado:** {revisado}\n\n"
 
     def uno(self, estado):
         return next(t for t, e in self.estado.items() if e == estado)
@@ -60,6 +66,27 @@ class VerificarSemantica(unittest.TestCase):
     def test_documento_que_no_existe(self):
         self.assertTrue(self.errores_con("Ver `NO_EXISTE.md`."))
         self.assertEqual(self.errores_con("Ver `NO_EXISTE.md`, ya retirado."), [])
+
+    def test_cabecera_obligatoria(self):
+        self.assertTrue(self.errores_con("Texto.", cabecera="# Prueba\n\n"))
+        self.assertTrue(self.errores_con("Texto.", cabecera=self.cabecera("`abc1234`", estado="quizá")))
+        self.assertTrue(self.errores_con("Texto.", cabecera=self.cabecera("`abc1234`", depende="nada")))
+        self.assertTrue(self.errores_con("Texto.", cabecera=self.cabecera("ayer")))
+        self.assertEqual(self.errores_con("Texto.", cabecera=self.cabecera("`abc1234`")), [])
+
+    def test_pendiente_de_un_ticket(self):
+        listo, hecho = self.uno("Listo"), self.uno("Hecho")
+        self.assertEqual(self.errores_con("Texto.", cabecera=self.cabecera(f"pendiente ({listo})")), [])
+        self.assertTrue(self.errores_con("Texto.", cabecera=self.cabecera(f"pendiente ({hecho})")))
+        self.assertTrue(self.errores_con("Texto.", cabecera=self.cabecera("pendiente (T-999)")))
+
+    def test_commit_revisado_existe_en_un_clon_completo(self):
+        git = ["git", "-C", str(self.tmp), "-c", "user.name=p", "-c", "user.email=p@p"]
+        subprocess.run(git[:3] + ["init", "-q"], check=True)
+        subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "base"], check=True)
+        sha = subprocess.run(git[:3] + ["rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+        self.assertEqual(self.errores_con("Texto.", cabecera=self.cabecera(f"`{sha}`")), [])
+        self.assertTrue(self.errores_con("Texto.", cabecera=self.cabecera("`0123abc`")))
 
     def test_bloques_de_codigo_se_saltan(self):
         self.assertEqual(self.errores_con("```\nT-999 en un ejemplo\n```"), [])

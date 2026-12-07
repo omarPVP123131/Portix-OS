@@ -1,5 +1,7 @@
 # Contribuir a Portix OS
 
+> **Estado:** vigente · **Depende de:** [RFC-0001](docs/plan/rfc/RFC-0001-gobierno.md), [RFC-0024](docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** pendiente (T-150)
+
 Portix es un kernel x86_64 escrito en Rust freestanding — sin libc, sin Linux, sin abstracciones innecesarias.
 Contribuir aquí significa trabajar directamente sobre el hardware: bootloaders en ASM, drivers en Rust `no_std`, gestión de memoria manual.
 
@@ -12,7 +14,7 @@ Es exigente. También es de los proyectos más interesantes en los que puedes tr
 - [Contribuir a Portix OS](#contribuir-a-portix-os)
   - [Tabla de contenidos](#tabla-de-contenidos)
   - [Antes de empezar](#antes-de-empezar)
-  - [Primeros pasos (good first issues)](#primeros-pasos-good-first-issues)
+  - [Primeros pasos](#primeros-pasos)
   - [Configuración del entorno](#configuración-del-entorno)
     - [Dependencias](#dependencias)
     - [Compilar y probar](#compilar-y-probar)
@@ -26,13 +28,7 @@ Es exigente. También es de los proyectos más interesantes en los que puedes tr
     - [Tipos](#tipos)
     - [Ejemplos](#ejemplos)
   - [Reglas de código](#reglas-de-código)
-    - [`no_std` obligatorio](#no_std-obligatorio)
-    - [`unsafe` — documentar siempre](#unsafe--documentar-siempre)
-    - [Formato y estilo](#formato-y-estilo)
-  - [Reglas de arquitectura — qué NO tocar](#reglas-de-arquitectura--qué-no-tocar)
-    - [Alto Crítico — requiere Issue + aprobación previa](#-crítico--requiere-issue--aprobación-previa)
-    - [Medio Sensible — discutir antes si el cambio es estructural](#-sensible--discutir-antes-si-el-cambio-es-estructural)
-  - [Áreas de interés](#áreas-de-interés)
+    - [Zonas críticas: pregunta antes](#zonas-críticas-pregunta-antes)
   - [Reportar bugs](#reportar-bugs)
   - [Comunicación](#comunicación)
 
@@ -54,21 +50,20 @@ Es mejor discutir el enfoque primero que reescribir un PR completo.
 
 ---
 
-## Primeros pasos (good first issues)
+## Primeros pasos
 
-Si es tu primera contribución a Portix, estas áreas son el mejor punto de entrada:
+El trabajo está en el [plan maestro](docs/plan/PLAN_MAESTRO.md): cada ticket de
+[`TICKETS.md`](docs/plan/TICKETS.md) en estado «Listo» tiene una RFC aprobada y un criterio de hecho
+que puede fallar. Buenos puntos de entrada:
 
 | Área | Dificultad | Dónde |
 |------|-----------|-------|
-| Nuevos comandos de terminal | Bajo Baja | `kernel/src/console/terminal/commands/` |
-| Mejoras en mensajes de error del kernel | Bajo Baja | `kernel/src/util/` |
-| Documentación de funciones existentes | Bajo Baja | cualquier módulo |
-| Optimización del renderizado de fuentes | Medio Media | `kernel/src/graphics/render/` |
-| Nuevos comandos de disco | Medio Media | `kernel/src/console/terminal/commands/` |
-| Mejoras en el manejo de interrupciones | Alto Alta | `kernel/src/arch/` |
-| Soporte ACPI básico | Alto Alta | `kernel/src/drivers/bus/` |
+| Revisar un documento de referencia contra el código (su cabecera dice «Revisado: pendiente») | Baja | T-150 |
+| Convertir comprobaciones que solo buscan un rótulo en pruebas que pueden fallar | Media | T-104, T-106 |
+| Llamadas nativas que devuelven 0 sin hacer nada | Media | T-103 |
 
-Busca issues etiquetados con `good first issue` en el repositorio para tareas concretas y acotadas.
+La consola del núcleo no gana órdenes nuevas: se queda en consola de texto
+([RFC-0015](docs/plan/rfc/RFC-0015-escritorio-unico.md)); las herramientas van en Ring 3.
 
 ---
 
@@ -220,91 +215,29 @@ perf(ata): reducir latencia en lecturas con prefetch de sectores
 
 ## Reglas de código
 
-### `no_std` obligatorio
+Las reglas que se exigen a cada cambio están en
+[RFC-0024](docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md), y la guía de estilo en
+[`CODING_STANDARDS.md`](docs/CODING_STANDARDS.md). En corto:
 
-Todo el código del kernel debe funcionar sin la librería estándar de Rust.
-No uses `std::`, `println!` (fuera del módulo serial), ni ningún tipo que dependa del sistema operativo host.
+- El núcleo es `no_std` y sin crates externas: `alloc::vec::Vec` y `core::…`, nunca `std::`.
+- Un cambio está hecho cuando compila, pasan las pruebas de su ticket y queda en el `CHANGELOG.md`.
+- Sin `unwrap`/`expect` alcanzables desde un programa: el calendario lo fija RFC-0006.
+- Explica cada `unsafe` con un comentario `// SAFETY:` (si será obligatorio lo decide RFC-0024).
 
-```rust
-// X Prohibido
-use std::vec::Vec;
-use std::string::String;
+### Zonas críticas: pregunta antes
 
-// OK Correcto
-use alloc::vec::Vec;         // Solo si el allocator está inicializado
-use core::fmt::Write;
-```
+Un error en estas zonas no da aviso: produce un triple fallo o corrompe memoria de todo el sistema.
+Cualquier cambio aquí requiere **abrir un Issue primero** y esperar aprobación (regla 5 de RFC-0024):
 
-### `unsafe` — documentar siempre
-
-`unsafe` en un kernel es inevitable. Lo que no es aceptable es `unsafe` sin explicación.
-
-```rust
-// X Inaceptable
-unsafe {
-    ptr::write(addr as *mut u32, value);
-}
-
-// OK Correcto
-// SAFETY: `addr` es una dirección de framebuffer mapeada en PortixBootInfo,
-// garantizada como válida y alineada a 4 bytes antes de llamar esta función.
-unsafe {
-    ptr::write(addr as *mut u32, value);
-}
-```
-
-### Formato y estilo
-
-- Sigue la estructura de módulos existente — no crees nuevos módulos raíz sin discutirlo
-- Nombres descriptivos: `framebuffer_blit_region` no `fbr`
-- Sin código comentado en los PRs — si es experimental, usa una rama separada
-- Sin `unwrap()` ni `expect()` en rutas de código crítico del kernel
-
----
-
-## Reglas de arquitectura — qué NO tocar
-
-Estas áreas afectan la estabilidad fundamental del kernel.
-**Cualquier cambio aquí requiere abrir un Issue primero** y esperar aprobación antes de escribir código.
-
-### Alto Crítico — requiere Issue + aprobación previa
-
-| Área | Motivo |
+| Zona | Motivo |
 |------|--------|
-| `boot/boot.asm` y `boot/stage2.asm` | Cambiar el MBR o la secuencia de arranque puede romper todos los modos de boot |
-| `kernel/linker.ld` | Modificar el layout de memoria puede corromper el heap, el stack o el framebuffer |
-| `kernel/src/arch/` (GDT, IDT, ISR) | Errores aquí producen triple faults silenciosos difíciles de depurar |
-| `kernel/src/mem/` (Buddy Allocator) | El allocator afecta a todo el kernel — un bug aquí produce corrupción de memoria global |
-| Mapa de memoria (`0x100000`, `0x200000`) | Las direcciones del backbuffer y del kernel están hardcodeadas en múltiples sitios |
-| `boot/efi/src/main.rs` (loader UEFI) | Cambios incorrectos aquí rompen el arranque UEFI completamente |
+| `boot/` (MBR, `stage2`, cargador UEFI) | rompe el arranque en BIOS, en UEFI o en ambos |
+| `kernel/linker.ld` | la imagen del núcleo y la mitad superior dependen de él ([`MEMORY.md`](docs/MEMORY.md)) |
+| `kernel/src/arch/` (GDT, IDT, ISR, SMP) | los errores aquí son triples fallos silenciosos |
+| `kernel/src/mem/` | un fallo del asignador corrompe la memoria de todo el núcleo |
 
-### Medio Sensible — discutir antes si el cambio es estructural
-
-- `kernel/src/drivers/storage/` — el VFS y FAT32 tienen dependencias cruzadas
-- `kernel/src/graphics/driver/` — el framebuffer es compartido por toda la UI
-- `scripts/build.py` — cambios en el pipeline de build afectan a todos los modos
-
----
-
-## Áreas de interés
-
-Si buscas algo concreto donde contribuir:
-
-**Terminal y comandos**
-`kernel/src/console/terminal/commands/`
-Añadir nuevos comandos (`ls`, `cat`, `cp`, `mv`, etc.) siguiendo el patrón de los existentes.
-
-**Renderizado de fuentes**
-`kernel/src/graphics/render/`
-Optimización del blit de glifos, soporte para fuentes de mayor resolución, antialiasing básico.
-
-**Drivers de entrada**
-`kernel/src/drivers/input/`
-Mejoras en el protocolo PS/2, soporte para más scancodes, buffers de entrada más robustos.
-
-**Interrupciones y ACPI**
-`kernel/src/arch/` y `kernel/src/drivers/bus/`
-Soporte para APIC, mejoras en el manejo de IRQs, parsing básico de tablas ACPI.
+Cambiar el diseño de cualquier parte (ABI, seguridad, qué se toma de Linux) es una decisión que
+se propone como RFC ([RFC-0001](docs/plan/rfc/RFC-0001-gobierno.md)).
 
 ---
 
@@ -344,7 +277,6 @@ Etiqueta el issue con `bug`. Si el bug produce un kernel panic, añade también 
 - **Pull Requests** — para cambios concretos con código
 
 Toda contribución, por pequeña que sea, es bienvenida.
-Portix es un proyecto de largo aliento — la 1.0 será perfecta, y cada PR cuenta.
 
 ---
 

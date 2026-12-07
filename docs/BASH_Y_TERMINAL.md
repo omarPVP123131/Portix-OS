@@ -1,5 +1,7 @@
 # GNU bash, nano y la terminal del escritorio
 
+> **Estado:** vigente · **Depende de:** — · **Revisado:** pendiente (T-150)
+
 Desde v2.0.0 la imagen de disco de Portix trae **GNU bash 5.2.37** y **GNU nano
 8.4** de Debian 13 «trixie», sin modificar, y el escritorio tiene una terminal
 real a pantalla completa para usarlos. Este documento explica cómo se usa, qué

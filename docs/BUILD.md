@@ -1,5 +1,7 @@
 # Portix OS — Sistema de Build
 
+> **Estado:** vigente · **Depende de:** [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** pendiente (T-150)
+
 ## Uso
 
 ```sh

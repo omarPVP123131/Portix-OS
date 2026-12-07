@@ -1,5 +1,7 @@
 # Guía de inicio rápido — Portix OS
 
+> **Estado:** vigente · **Depende de:** — · **Revisado:** pendiente (T-150)
+
 Esta guía parte de un clon limpio en Debian o Ubuntu. Para otras plataformas consulta [`PREREQUISITES.md`](PREREQUISITES.md).
 
 > Portix es experimental. Las imágenes y pruebas se validan principalmente en QEMU. Graba imágenes en dispositivos físicos únicamente si entiendes los riesgos y has comprobado antes el arranque en una máquina virtual.
@@ -147,14 +149,11 @@ con red). `exit` vuelve al escritorio.
 ## 6. Ejecutar pruebas del sistema
 
 ```bash
+# Arranque de las imágenes (BIOS y UEFI, img e ISO)
+python3 scripts/ci_arranque.py
+
 # Suite headless completa
 python3 scripts/headless_runner.py --img build/dist/portix.img
-
-# Suite interactiva
-python3 scripts/interactive_runner.py
-
-# Recertificación sobre la build existente
-python3 scripts/recertify.py --no-build
 ```
 
 Estas suites son más lentas que `check_repo.py` y algunas necesitan red. Para desarrollo puedes seleccionar secciones:

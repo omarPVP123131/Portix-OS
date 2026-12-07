@@ -82,7 +82,8 @@
           "plan/rfc/RFC-0020-pxc",
           "plan/rfc/RFC-0021-rasgos-de-identidad",
           "plan/rfc/RFC-0022-hardware-fisico",
-          "plan/rfc/RFC-0023-cambio-en-caliente"
+          "plan/rfc/RFC-0023-cambio-en-caliente",
+          "plan/rfc/RFC-0024-reglas-de-ingenieria"
         ]
       }
     ]

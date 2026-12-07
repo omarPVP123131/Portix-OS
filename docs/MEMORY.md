@@ -1,125 +1,101 @@
-# Portix OS — Gestión de Memoria
+# Portix OS — Gestión de memoria
 
+> **Estado:** vigente · **Depende de:** [RFC-0006](plan/rfc/RFC-0006-sin-paradas.md), [RFC-0008](plan/rfc/RFC-0008-objetos-y-concurrencia.md) · **Revisado:** `c27f1b9`
 
-## Regiones de memoria física
+Describe cómo está hecha la memoria hoy. Lo que se va a cambiar y por qué lo deciden RFC-0006
+(copias de usuario que no paran el núcleo, montón falible) y RFC-0008 (objetos, cerrojo por VMA y
+reclamación propia). Las cifras y constantes salen del código de `c27f1b9`.
 
-Obtenidas de `PortixBootInfo.memory_map`. Cada entrada ocupa 48 bytes:
+## 1. Mapa físico
 
-```rust
-struct PortixMemoryRegion {
-    base:             u64,  // inicio físico
-    length:           u64,  // longitud en bytes
-    kind:             u32,  // tipo (ver tabla)
-    owner:            u32,  // firmware, cargador, kernel
-    reclaim_policy:   u32,  // cuándo puede reclamarse
-    cache_attributes: u32,  // UC, WB
-}
-```
+El cargador (BIOS o UEFI) entrega el mapa de memoria en `PortixBootInfo.memory_map`
+(`kernel/src/bootinfo.rs:147`). Cada región lleva `base`, `length`, `kind`, `owner`,
+`reclaim_policy`, `cache_attributes`, `firmware_type` y `attributes`. Los tipos (`kind`) son
+`MEM_USABLE_MAPPED` (1) y `MEM_USABLE_UNMAPPED` (2), utilizables, y del 3 al 16 lo que no se
+entrega: reservada, ACPI, MMIO, framebuffer, imagen y pila del núcleo, tablas de páginas, código,
+datos, pila y montículo del cargador, servicios del firmware y memoria defectuosa.
 
-| Constante              | Valor | Descripción                      |
-|------------------------|-------|----------------------------------|
-| `MEM_USABLE_MAPPED`    | 1     | Usable, identity-mapped          |
-| `MEM_USABLE_UNMAPPED`  | 2     | Usable, aún no mapeada           |
-| `MEM_RESERVED`         | 3     | Reservada                        |
-| `MEM_ACPI_RECLAIM`     | 4     | Reclamable por ACPI              |
-| `MEM_ACPI_NVS`         | 5     | ACPI NVS (no volátil)            |
-| `MEM_MMIO`             | 6     | Memoria mapeada de E/S           |
-| `MEM_FRAMEBUFFER`      | 7     | Framebuffer de vídeo             |
-| `MEM_KERNEL`           | 8     | Imagen del kernel                |
-| `MEM_LOADER_DATA`      | 12    | Datos del cargador               |
-| `MEM_FIRMWARE_RUNTIME` | 15    | Servicios de firmware en runtime |
+El cargador UEFI traduce los tipos de UEFI así (`boot/efi/src/main.rs:1026`):
 
----
+| Tipo UEFI | Tipo Portix |
+|---|---|
+| 1, 3, 4, 7 (código del cargador, servicios de arranque, memoria convencional) | utilizable |
+| 2 (datos del cargador: núcleo, bootinfo, tablas, raíz en RAM) | `MEM_LOADER_DATA` |
+| 9 (ACPI reclamable) | `MEM_ACPI_RECLAIM` |
+| 10 (ACPI NVS) | `MEM_ACPI_NVS` |
+| 11, 12 (E/S mapeada) | `MEM_MMIO` |
+| el resto (servicios en ejecución, inutilizable, persistente…) | `MEM_RESERVED` |
 
-## Rangos reservados (anotaciones semánticas)
+El `stage2` de BIOS escribe las entradas E820 directamente en este formato.
 
-```rust
-struct ReservedRange {
-    base:             u64,
-    length:           u64,
-    kind:             u32,
-    owner:            u32,
-    reclaim_policy:   u32,
-    cache_attributes: u32,
-}
-```
+| Rango físico | Qué es | Constante |
+|---|---|---|
+| `0x0`–`0x200000` | IVT, BDA, `stage2`, tablas de arranque, trampolín SMP | `ZONAS_IDENTIDAD_RESERVADAS` |
+| desde `0x200000` | imagen del núcleo | `KERNEL_PHYS_BASE` |
+| `0x600000` | `PortixBootInfo` | — |
+| `0x1000000`–`0x5000000` (64 MiB) | montículo del núcleo | `HEAP_PHYS_START`, `HEAP_SIZE` |
+| `0x5000000`–`0x5300000` (3 MiB) | back buffer del escritorio | `BACKBUF_PHYS`, `BACKBUF_LEN` |
+| `0x6000000` | raíz en RAM al arrancar desde la ISO (`PXRDISK1`) | ver [`STORAGE.md`](STORAGE.md) |
+| `0x5300000`–1 GiB, solo lo utilizable | marcos de 4 KiB para procesos (§4) | `MARCOS_LIMITE` |
+| `0xC0000000`–4 GiB | BAR de PCI, framebuffer, APIC, ACPI | `ZONAS_IDENTIDAD_RESERVADAS` |
 
-Rangos pre-asignados en arranque:
+## 2. Paginación y mitad superior
 
-| Base       | Tamaño    | Propósito                | Política de reclamación |
-|------------|-----------|--------------------------|-------------------------|
-| `0x200000` | variable  | Imagen del kernel        | Nunca                   |
-| `0x600000` | `0x1A00`  | PortixBootInfo           | Nunca                   |
-| `0x100000` | `0x2000`  | Código del cargador      | Tras init del kernel    |
-| `0x700000` | `0x100000`| Datos del cargador       | Tras init del kernel    |
-| `0x5000000`| ~4 MB     | Backbuffer gráfico       | Nunca                   |
+- Cuatro niveles (PML4, PDPT, PD, PT) y páginas de 4 KiB; el mapa del núcleo usa páginas de 2 MiB.
+- `_start` mapea el primer GiB físico en `KERNEL_VMA_OFFSET = 0xFFFFFFFF80000000` (`PML4[511]`)
+  y salta allí antes de entrar en Rust (ver [`ARCHITECTURE.md`](ARCHITECTURE.md) §3). Todo puntero
+  del núcleo es de la mitad superior; quien necesita la dirección física usa
+  `paging::virt_to_phys`, y para leer un marco, `phys_to_virt`.
+- Cada proceso tiene su espacio de direcciones (su CR3); los hilos lo comparten.
+  `rango_usuario_permitido()` (`mem/paging.rs:140`) impide conceder a un proceso las zonas de la
+  tabla de arriba o la mitad del núcleo.
+- Bits de las entradas: los de x86 (`PRESENT`, `WRITABLE`, `USER`, `NX`…) y los de software
+  `COW_FLAG` (9), `DEMAND_PAGING_FLAG` (10), `SWAP_FLAG` (11), `COMPARTIDA_FLAG` (56) y
+  `COW_READ_ONLY` (57). `NX` solo se escribe si `EFER.NXE` está activo. Hoy no hay SMEP, SMAP ni
+  ASLR: los añade la etapa C (RFC-0007).
+- **Copia al escribir:** tras `fork`, las páginas se comparten de solo lectura con `COW_FLAG`.
+  `handle_cow_fault` (`mem/paging.rs:972`) copia la página, o la hace escribible sin copiar si el
+  proceso es el único dueño.
+- **Páginas perezosas:** `mmap` reserva sin asignar y el primer acceso materializa la página. Los
+  `mmap` privados de un fichero se rellenan en ese momento con su trozo del fichero
+  (`mem/vmas.rs`), sin copiar el fichero entero.
+- **Intercambio:** existe el camino de vuelta (`swap_page_in`, llamado desde el fallo de página),
+  pero nada desaloja páginas: `swap_page_out` no tiene llamadas.
+- **TLB:** los cambios de entradas se agrupan en un lote que termina en `fin_lote_tlb`
+  (`mem/paging.rs:225`), que invalida en las demás CPU por IPI. Los marcos se liberan después de
+  `fin_lote_tlb`, nunca antes.
 
----
+## 3. Montículo del núcleo (`mem/allocator.rs`)
 
-## Heap: Buddy Allocator
+- Asignador *buddy* sobre los 64 MiB del montículo, a los que se accede por su alias alto.
+- Bloques de 16 B (`MIN_ORDER` 4) a 4 MiB (`MAX_ORDER` 22), con listas libres por orden y un mapa de
+  bits (`FREE_MAP`). Al liberar se fusiona con el compañero mientras esté libre.
+- Es el `#[global_allocator]` del núcleo: sirve tablas de páginas, pilas del núcleo y estructuras
+  internas.
+- `AllocStats`: contadores atómicos (asignaciones, liberaciones, fallos, bloques libres por orden)
+  que el escritorio lee sin cerrojo.
+- Con `debug_assertions`, cada asignación y liberación deja una traza por la serie.
+- Hoy, si el montículo se agota, el núcleo se para; RFC-0006 lo cambia por `ENOMEM` en el camino de
+  las syscalls (T-062).
 
-**Archivo**: `kernel/src/mem/allocator.rs`
+## 4. Marcos de usuario (`mem/marcos.rs`, `mem/frames.rs`)
 
-### Diseño
+- La memoria de los procesos (imagen ELF, pila, `brk`, `mmap`, copias COW) sale de un asignador de
+  marcos de 4 KiB independiente del montículo. Cubre la RAM utilizable que declara el firmware entre
+  el fin del back buffer y 1 GiB, menos lo que ocupan los módulos del cargador.
+- Mapa de bits estático (un bit a 1 = marco libre) bajo un cerrojo de giro, con una caché de marcos
+  por CPU que se rellena por lotes. `asignar` devuelve el marco a cero; `asignar_contiguos` sirve la
+  pila de usuario.
+- Si no hay mapa del firmware o se agotan los marcos, el llamador cae al montículo y se cuenta
+  (`RESPALDO_HEAP`); la suite exige que sea 0.
+- Cuenta de referencias para la copia al escribir: un contador atómico de 2 bytes por marco para los
+  marcos de este asignador, y una tabla hash para los que vinieron del montículo. El marco vuelve al
+  asignador cuando la cuenta llega a 0.
+- `mem/shared_pages.rs`: páginas compartidas de `memfd` con `MAP_SHARED` (Wayland, `wl_shm`). Cada
+  mapeo tiene una referencia y la caché otra.
 
-- Base: `~0x500000`, tamaño de pool fijo en compilación
-- Bloque mínimo: 64 bytes (`MIN_ORDER`)
-- Órdenes `0..~20` (bloque máximo: ~1 MB)
-- Listas libres intrusivas: los bloques libres almacenan `next`/`prev`
-  en su propia carga útil (sin overhead de metadatos externos)
-- Allocator global vía `#[global_allocator] static ALLOCATOR: BuddyAllocator`
-- `AllocStats`: contadores atómicos (`AtomicUsize`) visibles desde la UI
-  sin bloqueo — `total_allocs`, `total_frees`, `failed_allocs`, `free_blocks[orden]`
+## 5. Dónde se comprueba
 
-### Operaciones públicas
-
-```rust
-pub unsafe fn init(&self)
-// GlobalAlloc:
-unsafe fn alloc(&self, layout: Layout) -> *mut u8
-unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout)
-unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8
-unsafe fn realloc(&self, old: *mut u8, old_layout: Layout, new_size: usize) -> *mut u8
-```
-
-### Estrategia
-
-1. Buscar la lista libre de menor orden con bloques disponibles ≥ orden requerido
-2. Dividir bloques más grandes de forma recursiva (buddy split)
-3. Al liberar: intentar fusión con el bloque buddy si ambos están libres;
-   reinsertar en el orden superior
-4. La fusión sube iterativamente hasta `MAX_ORDER` o hasta que el buddy no esté libre
-
-### Debug
-
-Con `cfg(debug_assertions)`, cada `alloc`, `dealloc` y fusión emite una traza
-por COM1 con el orden y la dirección.
-
----
-
-## Limitaciones del espacio de direcciones
-
-- Sin gestión propia de tablas de páginas. El kernel opera en el **identity
-  map** dejado por el cargador.
-- Todas las direcciones físicas = virtuales.
-- Trabajo futuro: walk de tablas de páginas, espacio de usuario aislado.
-
----
-
-## Traducción del mapa de memoria UEFI → Portix
-
-El cargador UEFI (`boot/efi/src/main.rs`) traduce el mapa de memoria de UEFI
-al formato de Portix antes de construir `PortixBootInfo`:
-
-| Tipo UEFI                   | Tipo Portix        |
-|-----------------------------|--------------------|
-| 1 (Loader code)             | `MEM_USABLE`       |
-| 4 (Boot services code)      | `MEM_USABLE`       |
-| 7 (Conventional memory)     | `MEM_USABLE`       |
-| 10 (ACPI reclaim)           | `MEM_ACPI_RECLAIM` |
-| 11 (ACPI NVS)               | `MEM_ACPI_NVS`     |
-| 13 / 14 (RT code / data)    | `MEM_RESERVED`     |
-| 17 (MMIO)                   | `MEM_FRAMEBUFFER`  |
-| Resto                       | `MEM_RESERVED`     |
-
-El stage2 BIOS escribe las entradas E820 directamente en formato Portix.
+- `test_posix` y `headless_runner.py`: fork y COW, `mmap`/`munmap` con varias CPU, la prueba 4910
+  (procesos en el rango del antiguo montículo) y `RESPALDO_HEAP = 0`.
+- `/proc/meminfo` y la pestaña Memoria del Monitor leen `marcos::estadisticas()`.

@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: tabla de destino de la auditoría tal cual, archivados movidos a `docs/historico/`, `readme.md` corto, decisiones sueltas migradas a RFC auditables)
 - **Etapa:** 0
 - **Depende de:** RFC-0001
-- **Tickets:** T-052, T-053, T-054, T-055, T-140, T-141, T-148
+- **Tickets:** T-052, T-053, T-054, T-055, T-140, T-141, T-148, T-150
 - **Sustituye / absorbe:** el punto «Documentación» de «Mantenimiento continuo» del ROADMAP y `PENDIENTES.md` línea 107
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -61,6 +61,11 @@ propagan, sin cabecera de estado, texto aspiracional, comprobaciones solo de for
   Excel: cada sincronización añade una fila a la pestaña «Historial», y el historial completo es git.
 - **2026-11-28 · T-140:** una decisión suelta que ya se aplica y no contradice al plan se registra como
   «aprobada antes del plan»; si contradice al plan, queda como pregunta abierta en la RFC y no se aplica.
+- **2026-11-28 · T-140 aplicado.** Reglas de código → RFC-0024; de publicación → RFC-0003; del
+  escritorio → RFC-0015. Los documentos de referencia llevan la cabecera de la regla 2 de §3
+  (`Estado` · `Depende de` · `Revisado`), y `verificar_semantica.py` falla si falta, si cita un commit
+  que no existe o si sigue «pendiente» con su ticket hecho. «Revisado» con commit solo donde el
+  documento se comprobó contra el código; el resto dice «pendiente (T-150)».
 
 ## Criterio de aceptación
 
@@ -75,5 +80,6 @@ el total no coinciden con `estado.json` o si un ticket no tiene RFC.
 | `a8ed8d5` | plan: decisiones 2026-11-28 (2): promesa, VM nivel 2, CSPRNG en A, documentación a RFC auditables, SemVer c… |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
 | `30ab9e3` | decisiones del 2026-11-28 (4) |
+| (este cambio) | T-140: cabecera de los documentos de referencia y su comprobación; T-150 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

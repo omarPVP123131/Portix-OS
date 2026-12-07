@@ -1,6 +1,8 @@
 # Escritorio de Portix: simple y real
 
-**Estado:** plan aprobado el 2026-11-29 para la v2.1.1 e implementado (`kernel/src/ui/window/`). Sustituye al escritorio de la v2.1.0.
+> **Estado:** vigente · **Depende de:** [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md) · **Revisado:** pendiente (T-150)
+
+Plan aprobado para la v2.1.1 e implementado (`kernel/src/ui/window/`); sustituye al escritorio de la v2.1.0. Las reglas de la sección 1 están registradas en [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md), que manda si algo difiere.
 
 El usuario probó la v2.1.0 en VirtualBox y lo resumió así: «el escritorio y la terminal en general son muy confusos». La decisión fue rehacerlo **más simple y con todo real**. Lo que hoy es decorado se retira y queda apuntado aquí, para volver cuando se pueda cumplir de verdad.
 

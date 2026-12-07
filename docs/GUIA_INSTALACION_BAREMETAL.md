@@ -1,5 +1,7 @@
 # Arranque en hardware real (bare-metal) — Portix OS 2.1.1
 
+> **Estado:** vigente · **Depende de:** [RFC-0022](plan/rfc/RFC-0022-hardware-fisico.md) · **Revisado:** pendiente (T-150)
+
 > **Versión:** Portix OS 2.1.1 · **Arquitectura:** x86_64 únicamente
 > **Revisada:** 2026-11-28 contra `scripts/build.py`, `scripts/flash_usb.py` y
 > `kernel/src/drivers/`.

@@ -15,6 +15,9 @@ Reglas que se aplican a todo:
   [`ESTADO_Y_DISTANCIA_OS_COMPLETO.md`](ESTADO_Y_DISTANCIA_OS_COMPLETO.md) §2 bis
   para cuando se pueda hacer de verdad.
 - La release sólo se publica con la suite completa entera en verde en la CI.
+- [2.2.0] El rendimiento ya no se busca quitando el cerrojo grande syscall por
+  syscall: manda [`DISENO_NUCLEO.md`](DISENO_NUCLEO.md) (auditoría, principios y
+  fases 0–3; primero que ningún programa pueda detener el núcleo).
 
 ---
 

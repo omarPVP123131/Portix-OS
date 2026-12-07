@@ -2,7 +2,7 @@
 
 - **Estado:** Aprobada (dirección)
 - **Etapa:** F
-- **Depende de:** RFC-0002 (pregunta 3)
+- **Depende de:** RFC-0002 («compatible total» incluye la VM de nivel 2)
 - **Tickets:** T-128, T-129, T-130
 - **Sustituye / absorbe:** «Después» del ROADMAP; `MODELO_DOS_ABIS.md` «Compatibilidad en dos niveles»
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28

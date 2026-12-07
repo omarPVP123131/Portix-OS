@@ -121,6 +121,6 @@ roadmap gráfico) la sustituye la pregunta 3; repetir el tag espera a la pregunt
 | `a8ed8d5` | plan: decisiones 2026-11-28 (2): promesa, VM nivel 2, CSPRNG en A, documentación a RFC auditables, SemVer c… |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
 | `30ab9e3` | decisiones del 2026-11-28 (4) |
-| (este cambio) | T-140: reglas de publicación de `VERSIONADO.md` (aprobadas antes del plan) y pregunta 4 sobre repetir el tag |
+| `bfb57fd` | T-140: reglas de publicación de `VERSIONADO.md` (aprobadas antes del plan) y pregunta 4 sobre repetir el tag |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

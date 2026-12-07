@@ -80,6 +80,6 @@ el total no coinciden con `estado.json` o si un ticket no tiene RFC.
 | `a8ed8d5` | plan: decisiones 2026-11-28 (2): promesa, VM nivel 2, CSPRNG en A, documentación a RFC auditables, SemVer c… |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
 | `30ab9e3` | decisiones del 2026-11-28 (4) |
-| (este cambio) | T-140: cabecera de los documentos de referencia y su comprobación; T-150 |
+| `bfb57fd` | T-140: cabecera de los documentos de referencia y su comprobación; T-150 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

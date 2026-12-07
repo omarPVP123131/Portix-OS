@@ -52,6 +52,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
 | `30ab9e3` | decisiones del 2026-11-28 (4) |
-| (este cambio) | T-151: módulos que prometen más de lo que la suite comprueba |
+| `bfb57fd` | T-151: módulos que prometen más de lo que la suite comprueba |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

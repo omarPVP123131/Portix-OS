@@ -5,7 +5,7 @@
 - **Depende de:** RFC-0001, RFC-0006, RFC-0011, RFC-0012
 - **Tickets:** T-140
 - **Sustituye / absorbe:** las reglas de `docs/CODING_STANDARDS.md`, las secciones «Reglas de código» y «Reglas de arquitectura» de `CONTRIBUTING.md` y las reglas de `docs/METODOLOGIA_DEPURACION.md`
-- **Creada:** 2026-11-28 (este cambio) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-11-28 (commit `bfb57fd`) · **Última revisión:** 2026-11-28
 
 ## Resumen
 
@@ -104,6 +104,6 @@ aprobada tiene una comprobación o un criterio de ticket que falla si no se cump
 
 | Commit | Cambio |
 |---|---|
-| (este cambio) | creada con T-140: reglas sueltas de `CODING_STANDARDS.md`, `CONTRIBUTING.md` y `METODOLOGIA_DEPURACION.md` |
+| `bfb57fd` | creada con T-140: reglas sueltas de `CODING_STANDARDS.md`, `CONTRIBUTING.md` y `METODOLOGIA_DEPURACION.md` |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

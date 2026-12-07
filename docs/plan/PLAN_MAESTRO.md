@@ -67,7 +67,7 @@ Aprobada (RFC-0011):
 
 | Etapa | Qué | RFC | Tickets | Estado |
 |---|---|---|---|---|
-| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0014 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142, T-148, T-150, T-151, T-154, T-158 | en curso: decisiones cerradas; hechos T-050…T-055, T-097…T-100, T-103, T-107, T-108, T-110, T-134, T-135, T-140…T-142 y T-148; faltan la limpieza (T-104…T-106, T-109, T-151, T-154, T-158) y la revisión de la referencia (T-150) |
+| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0014, 0025 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142, T-148, T-150, T-151, T-154, T-158 … T-163 | en curso: decisiones cerradas; hechos T-050…T-055, T-097…T-100, T-103, T-107, T-108, T-110, T-134, T-135, T-140…T-142 y T-148; faltan la limpieza (T-104…T-106, T-109, T-151, T-154, T-158), las credenciales urgentes de RFC-0025 (T-159…T-163, tras T-104) y la revisión de la referencia (T-150) |
 | **A. Cerrar agujeros** | llamadas privilegiadas (solo root), ABI por proceso en `vigilar`, aleatoriedad segura | 0004, 0005, 0007, 0014 | T-056…T-059, T-091, T-152, T-153, T-156, T-157 | lista para empezar; T-056 y T-057 adelantados y hechos (excepción aprobada: el agujero de seguridad va tras los bloques 1 y 2 de la etapa 0); faltan T-058, T-059, T-091, T-152, T-153, T-156 y T-157 |
 | **B. Sin paradas** | copias recuperables, `UserPtr`, sin pánicos, fuzzer | 0006, 0014 | T-060…T-066, T-092…T-096, T-101, T-155 | aprobado, en espera |
 | **C. Protecciones** | SMEP/SMAP/UMIP, W^X, guardas, ASLR, línea base honesta | 0007 | T-067…T-072, T-124, T-133, T-147 | aprobado, en espera |
@@ -104,10 +104,10 @@ Aprobada (RFC-0011):
 | [0022](rfc/RFC-0022-hardware-fisico.md) | Hardware físico | Aprobada (dirección) | F |
 | [0023](rfc/RFC-0023-cambio-en-caliente.md) | Cambiar partes del sistema en caliente | **Aprobada** | C, E, F |
 | [0024](rfc/RFC-0024-reglas-de-ingenieria.md) | Reglas de ingeniería: qué se exige a cada cambio | Aprobada (lo anterior al plan; 5 preguntas abiertas) | continua |
-| [0025](rfc/RFC-0025-credenciales.md) | Credenciales en las llamadas que actúan sobre otros (urgente) | En discusión | 0 |
+| [0025](rfc/RFC-0025-credenciales.md) | Credenciales en las llamadas que actúan sobre otros (urgente) | **Aprobada** | 0 |
 
-**Tickets:** 115 en [`TICKETS.md`](TICKETS.md): 22 hechos, 22 listos, 68 en espera de su etapa,
-3 del usuario y ninguno bloqueado (24 de las 25 RFC están aprobadas; RFC-0025 está en discusión y RFC-0003 y RFC-0024 tienen preguntas abiertas de T-140).
+**Tickets:** 120 en [`TICKETS.md`](TICKETS.md): 22 hechos, 27 listos, 68 en espera de su etapa,
+3 del usuario y ninguno bloqueado (las 25 RFC están aprobadas; RFC-0003 y RFC-0024 tienen preguntas abiertas de T-140).
 
 ## 5. Decisiones
 
@@ -147,11 +147,11 @@ Aprobada (RFC-0011):
 | 2026-11-28 | Tras T-056/T-057: los programas gráficos propios necesitan root hasta T-139; `setuid`/`setgid` de Linux y `current_euid()` que falla cerrado, en la etapa A; `REG_IRQ` limitado al proceso concedido en T-139; T-105 cubre `PENDIENTE` y `RESUMEN-DE-EPOCA`, y las `SIN-SUSTRATO` se reparten en tickets por subsistema | 0004, 0012, 0014 | T-152, T-153, T-154, T-105, T-139 |
 | 2026-11-28 | Stubs nativos (T-103): reloj real solo root y también en la ABI Linux; `pivot_root`, `move_mount`, `capset`, `set/get_thread_area`, `ustat` y `lookup_dcookie` retiradas con ENOSYS; `statmount`/`listmount` reales; SCHED_OTHER real y tiempo real con EPERM; un solo nombre de dominio; que el nice pese en el reparto, en la etapa B | 0014 | T-103, T-155 |
 | 2026-11-28 | Tras T-103: un puntero nulo en `sched_getparam`/`sched_getattr`/`sched_setattr` da EINVAL como Linux; los temporizadores de hora absoluta siguen los cambios de hora; `setpriority` solo sobre procesos propios o con root; `mountinfo` con los ids reales de la tabla de montajes | 0014, 0004 | T-156, T-157, T-158 |
+| 2026-11-28 | Credenciales (hallazgo de T-104): `ptrace` solo sobre descendientes o con root, `POKE` en copia privada, `mount`/`umount2` solo root con `ENODEV`, `kill` con la regla de Linux y el pid 1 protegido, `sethostname` solo root, `pidfd_getfd`/`kcmp` con la regla de `ptrace`, e inventario de todas las llamadas con privilegio; urgente, tras T-104 y antes de T-106 | 0025 | T-159 … T-163 |
 
 ### Pendientes
 
-**Urgente:** RFC-0025, credenciales de `ptrace`, `mount`/`umount2`, `kill`, `sethostname`, `pidfd_getfd` y
-`kcmp` (preguntas 1–7); no se parchea hasta decidirla. Abiertas de T-140, de detalle: repetir el tag de
+Ninguna de dirección (RFC-0025 decidida el 2026-11-28). Abiertas de T-140, de detalle: repetir el tag de
 una versión publicada (RFC-0003, pregunta 4) y cuatro reglas de código más la confirmación de las
 retiradas (RFC-0024, preguntas 1–5). Las próximas preguntas serán de diseño
 concreto: una RFC por idea de la ABI nativa, la firma de módulos, el formato del traspaso de estado…

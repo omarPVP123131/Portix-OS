@@ -1,9 +1,9 @@
 # RFC-0025 · Credenciales en las llamadas que actúan sobre otros procesos o sobre el sistema (urgente)
 
-- **Estado:** En discusión
+- **Estado:** Aprobada (2026-11-28: todas las recomendaciones; urgente tras T-104)
 - **Etapa:** 0 (urgente, como la excepción de T-056/T-057)
 - **Depende de:** RFC-0002 (la promesa), RFC-0004 (llamadas privilegiadas de hardware)
-- **Tickets:** — (se crean al aprobarse)
+- **Tickets:** T-159 … T-163
 - **Sustituye / absorbe:** — (nueva: el agujero apareció revisando las pruebas en T-104)
 - **Creada:** 2026-11-28 (commit `d3620dc`) · **Última revisión:** 2026-11-28
 
@@ -82,18 +82,19 @@ Recomendación: **(a)**. Este recorrido manual ya encontró siete llamadas; pued
 
 ## Preguntas para el usuario
 
-1. `ptrace`: ¿(a) regla clásica, (b) solo descendientes o root, o (c) solo root?
-2. `POKE`: ¿(a) escribir en copia privada, o (b) rechazar?
-3. `mount`/`umount2`: ¿(a) solo root + `ENODEV`, o (b) también montajes de usuario?
-4. `kill`: ¿regla de Linux + pid 1 protegido?
-5. `sethostname` solo root; `pidfd_getfd` y `kcmp` con la regla de `ptrace`: ¿sí?
-6. Inventario sistemático: ¿(a) aquí en la etapa 0, (b) en T-151 o (c) en la etapa A?
-7. ¿Excepción urgente justo tras T-104, o etapa A?
+Ninguna abierta.
 
 ## Decisiones
 
 - **2026-11-28 · Registro.** El usuario eligió una RFC nueva urgente, en la etapa 0, antes de seguir con T-106.
   No se parchea nada hasta que se apruebe.
+- **2026-11-28 · Preguntas 1–7, todas con la recomendación.** (1) `ptrace` solo sobre los propios
+  descendientes, sobre quien lo autorice con `PR_SET_PTRACER`, o con root; fijo, sin sysctl (T-159).
+  (2) `POKE` escribe en una copia privada del objetivo (T-160). (3) `mount`/`umount2` solo con root y
+  `ENODEV` para un tipo desconocido (T-161). (4) `kill` con la regla de Linux y el pid 1 protegido
+  también frente a root (T-162). (5) `sethostname` solo con root; `pidfd_getfd` con la regla de
+  `ptrace` y `kcmp` con la de lectura (T-159, T-162). (6) Inventario sistemático aquí, en la etapa 0
+  (T-163). (7) Excepción urgente, como T-056/T-057: tras el commit de T-104 y antes de T-106.
 
 ## Criterio de aceptación
 
@@ -112,3 +113,4 @@ Una prueba en la suite, ejecutada como uid 1001, que falla antes del cambio (la 
 | Commit | Cambio |
 |---|---|
 | `d3620dc` | RFC nueva, en discusión: siete llamadas sin credenciales encontradas en T-104 |
+| (este cambio) | Aprobada con todas las recomendaciones; tickets T-159 … T-163 |

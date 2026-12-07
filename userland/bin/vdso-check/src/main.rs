@@ -377,8 +377,11 @@ fn ajuste(cgt: ClockGettime, gtod: Gettimeofday, tim: Time) -> i32 {
     let r2 = unsafe { linux_syscall(164, &tv as *const Timeval as u64, 0, 0) };
     let mut t2 = Timespec::default();
     sys_clock(CLOCK_REALTIME, &mut t2);
+    // settimeofday trunca a µs: se pierden hasta 999 ns (atras % 1000), más que
+    // lo que tardan dos llamadas con KVM.
+    let perdido = (atras % 1000) as i128;
     let resto = ns(&t2) as i128 - ns(&t0) as i128;
-    check(r2 == 0 && resto >= 0 && resto < 3_000_000_000,
+    check(r2 == 0 && resto + perdido >= 0 && resto < 3_000_000_000,
           fmt_line(format_args!("settimeofday(164) deshace el ajuste: r={} diferencia con el inicio={} ns", r2, resto)));
     check(coherencia_realtime(cgt, gtod, tim), "vDSO coherente tras deshacer");
     let mono = Timespec { sec: 1, nsec: 0 };

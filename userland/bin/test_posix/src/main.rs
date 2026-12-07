@@ -813,8 +813,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let tv_atras = sc::TimeVal { tv_sec: (atras / 1_000_000_000) as i64, tv_usec: ((atras % 1_000_000_000) / 1000) as i64 };
         let r_volver = sc::sys_settimeofday(&tv_atras as *const sc::TimeVal, core::ptr::null());
         let _ = sc::sys_clock_gettime(0, &mut t2);
+        // settimeofday tiene resolucion de us: al volver se pierden hasta 999 ns
+        // (atras % 1000). Con KVM las llamadas tardan menos que eso, asi que el
+        // reloj puede quedar esos ns por detras de t0 sin que nada vaya mal.
+        let perdido = atras % 1000;
         let resto = ns(&t2) - ns(&t0);
-        let root_ok = r_mover == 0 && r_volver == 0 && movido >= delta && movido < delta + 2_000_000_000 && resto >= 0 && resto < 2_000_000_000;
+        let root_ok = r_mover == 0 && r_volver == 0 && movido >= delta && movido < delta + 2_000_000_000 && resto + perdido >= 0 && resto < 2_000_000_000;
         if fallos == 0 && r_tz == -22 && r_tz0 == 0 && r_antes == -22 && root_ok {
             println!("[TEST 4944] cambiar la hora es de root: root la mueve +3600.25 s y la deshace; uid 1001 recibe EPERM y la hora no se mueve; zona horaria y hora anterior al monotono dan EINVAL");
         } else {

@@ -617,6 +617,8 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     **Hecho:** el fallo anónimo de procesos con hilos sin el cerrojo grande
     (toda escritura de hoja de usuario toma el cerrojo de PTE del espacio):
     TCG, `fallos_hilos` ×0,08 → ×0,38, limitado por los shootdowns de munmap.
+    KVM (run 47718075236, EPYC 7763): `stat` ×0,97 → ×1,67, `abrir_leer`
+    ×0,93 → ×1,60, `fallos_hilos` ×0,04 → ×0,52.
     **Siguiente:** el COW de procesos con hilos (pide shootdown con IF=0 o
     soltar el fallo a IF=1), los intentos de procesos con hilos (el búfer de
     usuario puede desmapearse; hace falta el cerrojo de PTE o un contador de
@@ -640,7 +642,9 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     Para separar la salida a la VM de lo que pone cada núcleo, px-banco mide
     ahora `cpuid` desde Ring 3 en Portix, Alpine y Debian sobre la misma VM:
     si cuesta lo mismo en los tres, la diferencia de fork + execve en Intel no
-    viene del CPUID.
+    viene del CPUID. En AMD (run 47718075236, EPYC 7763) cuesta lo mismo:
+    6,6 µs frente a 6,8 de Alpine y 6,7 de Debian, y fork + execve ×0,84.
+    Falta la misma medida en un Xeon cuando la CI vuelva a caer en uno.
   - [ ] Ficheros abiertos por ruta: cada `read`/`write` resuelve la ruta (ya
     con la caché ruta -> inodo) y copia por un búfer intermedio del núcleo.
     Lo propio sería guardar el inodo en el descriptor.

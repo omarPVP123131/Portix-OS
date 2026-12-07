@@ -1,6 +1,6 @@
 # RFC-0010 · Aislar programas de Linux con el modelo de permisos propio
 
-- **Estado:** Borrador
+- **Estado:** Aprobada (2026-11-28: aislado por defecto lo que no viene del sistema)
 - **Etapa:** E
 - **Depende de:** RFC-0009 (idea 1)
 - **Tickets:** T-079 (bloqueado)
@@ -24,6 +24,16 @@ Portix que en Linux por defecto.
 
 1. ¿Aislado por defecto (cada programa descargado empieza limitado) o solo cuando se pide?
 2. ¿Prioridad frente a la ABI nativa (puede hacerse antes que la ABI completa)?
+
+## Decisiones
+
+- **2026-11-28 · Pregunta 1 → aislado por defecto lo que no viene del sistema.** Lo instalado desde la
+  distribución confiable (`pkg` con firma) corre normal. Lo descargado o compilado por el usuario
+  empieza solo con los permisos por recurso que se le den, y pide más de forma explícita. Hay que
+  cuidar que no estorbe al desarrollar: por ejemplo, un proyecto se da a sí mismo su directorio y
+  la red si la pide.
+- Pregunta 2 (prioridad frente a la ABI completa): se hace justo después de los permisos por
+  recurso (RFC-0009, primera idea), antes que el resto de la ABI nueva.
 
 ## Criterio de aceptación
 

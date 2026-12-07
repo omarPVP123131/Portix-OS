@@ -19,7 +19,7 @@ mantener las columnas.
 | T-052 | Absorber y archivar los documentos de plan según la auditoría | 0011 | 0 | Listo | P1 | ningún documento vigente contradice al plan; archivados con nota | auditoría §2 |
 | T-053 | Sitio público (`docs.json`) y `readme.md` al día | 0011 | 0 | Listo | P1 | el sitio solo publica referencia vigente, el plan y las RFC; versión correcta | auditoría C2, C3 |
 | T-054 | `docs/estado.json` y `check_repo.py` que compruebe datos | 0011 | 0 | Listo | P1 | falla si la versión o el total no coinciden, o si un ticket no tiene RFC | auditoría §3 |
-| T-055 | Fechas con el calendario del usuario y nota del desfase | 0001 | 0 | Bloqueado | P2 | regla escrita y aplicada a los documentos nuevos | auditoría C7 |
+| T-055 | Fechas con el calendario del usuario y nota del desfase | 0001 | 0 | Listo | P2 | regla escrita y aplicada a los documentos nuevos | auditoría C7 |
 | T-140 | Migrar a RFC las decisiones sueltas en documentos de referencia (`VERSIONADO`, `ARCHITECTURE`, `CODING_STANDARDS`, `MEMORY`…) | 0011 | 0 | Listo | P2 | cada decisión vigente tiene RFC; la referencia enlaza a ella y lleva la cabecera estándar | petición del usuario |
 | T-141 | Plantilla v2 de RFC (ficha, resumen, evidencia, registro de decisiones, historial) y paso de las 22 RFC | 0011 | 0 | Listo | P1 | `tablero.py --comprobar` falla si falta una sección obligatoria; las 22 RFC pasan | petición del usuario |
 | T-142 | Regla de versiones en `subir_version.py`: no sube la menor con tickets de la etapa abiertos ni la mayor sin RFC que rompa la ABI | 0003 | 0 | Listo | P2 | `subir_version.py --simular 2.2.0` falla con un ticket de la etapa 0 o A abierto; prueba en `check_repo.py` | RFC-0003 p3 |
@@ -27,26 +27,31 @@ mantener las columnas.
 | T-057 | Cerrar `BLOCK_READ`, `IOPORT`, `IOREAD`, `IOWRITE`, `MMAP_DEVICE`, `REG_IRQ` | 0004 | A | Listo | P0 | T-056 en verde: las cinco exigen euid 0 y `BLOCK_READ` retirada (opción a de RFC-0004) | RFC-0004 |
 | T-058 | Personalidad por proceso decidida en `execve` (nota ELF), frontera en modo `vigilar` | 0005 | A | Listo | P0 | prueba de armonía 5 de `MODELO_DOS_ABIS` §9 | RFC-0005 |
 | T-059 | CSPRNG para `getrandom`, `/dev/urandom` y `AT_RANDOM` | 0007 | A | Listo | P0 | `AT_RANDOM` distinto en cada `execve`; generador sembrado con RDSEED/RDRAND | RFC-0007 |
-| T-060 | Tabla de excepciones: copias de usuario que devuelven `EFAULT` en vez de parar | 0006 | B | Bloqueado | P1 | prueba de la carrera munmap-contra-copia sin cerrojo grande → `EFAULT` | RFC-0006 |
-| T-061 | `UserPtr`/`UserSlice` y conversión de los 77 `from_raw_parts` de usuario | 0006 | B | Bloqueado | P1 | cero accesos directos a memoria de usuario fuera de las copias | RFC-0006 |
-| T-062 | Montón falible en el camino de las syscalls (`ENOMEM`, no pánico) | 0006 | B | Bloqueado | P1 | prueba con el montón agotado: la syscall devuelve `ENOMEM` | RFC-0006 |
-| T-063 | Shootdown sin acuse → cuarentena; quitar los 5 `panic!` de `paging.rs` | 0006 | B | Bloqueado | P1 | contador en `/proc`; prueba con una CPU que no responde | RFC-0006 |
-| T-064 | Quitar `unwrap`/`expect`/`assert!` alcanzables; lints por módulo | 0006 | B | Bloqueado | P1 | `deny(clippy::…)` activo en `syscall/` y `mem/` | RFC-0006 |
-| T-065 | Fuzzer de syscalls en la CI (hilos que desmapean mientras otros llaman) | 0006 | B | Bloqueado | P1 | N minutos por push sin paradas | RFC-0006 |
-| T-066 | Riesgos abiertos del trabajo sin cerrojo grande de la 2.2.0 | 0006 | B | Bloqueado | P1 | cada uno con prueba o corregido: `pico_usados` que se queda corto; auditoría de WP; `romper_cow` rápido sin excluir COMPARTIDA/memfd/PROTEGIDA; fuga de un marco en tocar-contra-munmap; `ESTADO` con IF=0 al rellenar la caché por CPU; `munmap` sin reserva; spinlocks de ext2 con IF=0; colisión de la celda hash; desalojo con `cerrojo_pte` | memoria de la 2.2.0 |
-| T-067 | SMEP y UMIP | 0007 | C | Bloqueado | P2 | prueba que lee CR4 | RFC-0007 |
-| T-068 | SMAP (exige T-061) | 0007 | C | Bloqueado | P2 | prueba: el núcleo no puede leer usuario fuera de las copias | RFC-0007 |
-| T-069 | W^X del núcleo y páginas de guarda en sus pilas | 0007 | C | Bloqueado | P2 | prueba que recorre las tablas del núcleo; desbordamiento de pila detectado | RFC-0007 |
-| T-070 | ASLR de pila, `mmap`, PIE y vDSO | 0007 | C | Bloqueado | P2 | dos arranques con direcciones distintas | RFC-0007 |
-| T-071 | Spectre v1 en el índice de syscalls; KPTI/MDS solo en CPU vulnerables | 0007 | C | Bloqueado | P2 | política según CPUID/MSR, visible en `/proc` | RFC-0007 |
-| T-072 | Línea base rehecha con todas las protecciones activas | 0007 | C | Bloqueado | P2 | `LINEA_BASE.md` con la run de KVM; sin «más rápido que Linux» antes | RFC-0007 |
-| T-073 | Descriptor → fichero abierto → inodo | 0008 | D | Bloqueado | P2 | `read`/`write` no resuelven la ruta | RFC-0008, `PENDIENTES.md` 665 |
-| T-074 | Cerrojo por VMA o por tabla de hojas (7 044 reintentos `pte_ocupado`) | 0008 | D | Bloqueado | P2 | `fallos_hilos` con KVM escala ×1,5 o más | RFC-0008 |
-| T-075 | Épocas para VFS, rutas y tabla de procesos; `DIRFD_BASE` por proceso | 0008 | D | Bloqueado | P2 | `stat`/`open` relativos a dirfd sin cerrojo grande | RFC-0008 |
-| T-076 | Dividir `syscall/mod.rs` (16 464 líneas) en `linux/`, `portix/` y núcleo común | 0008 | D | Bloqueado | P2 | ningún fichero de más de ~3 000 líneas | RFC-0008, ROADMAP «Después» |
-| T-077 | `POSICIONES` como BTreeMap y `buscar_trozo` | 0008 | D | Bloqueado | P3 | medido antes y después | memoria de la 2.2.0 |
-| T-078 | ABI nativa nueva (según las decisiones de RFC-0009) | 0009 | E | Bloqueado | P3 | por definir | RFC-0009 |
-| T-079 | `portix aislar` y `seccomp`/`landlock` reales | 0010 | E | Bloqueado | P3 | binario de Debian aislado a un directorio | RFC-0010 |
+| T-060 | Tabla de excepciones: copias de usuario que devuelven `EFAULT` en vez de parar | 0006 | B | En espera | P1 | prueba de la carrera munmap-contra-copia sin cerrojo grande → `EFAULT` | RFC-0006 |
+| T-061 | `UserPtr`/`UserSlice` y conversión de los 77 `from_raw_parts` de usuario | 0006 | B | En espera | P1 | cero accesos directos a memoria de usuario fuera de las copias | RFC-0006 |
+| T-062 | Montón falible en el camino de las syscalls (`ENOMEM`, no pánico) | 0006 | B | En espera | P1 | prueba con el montón agotado: la syscall devuelve `ENOMEM` | RFC-0006 |
+| T-063 | Shootdown sin acuse → escalera (reenvío, NMI, aislar la CPU con cuarentena por generación); quitar los 5 `panic!` de `paging.rs` | 0006 | B | En espera | P1 | con `portix_tlb_fault_test`: una CPU con IF=0 se recupera por NMI sin perder marcos; una CPU muda queda aislada, el sistema sigue y `/proc/portix/tlb` lo cuenta | RFC-0006 |
+| T-064 | Quitar `unwrap`/`expect`/`assert!` alcanzables; lints por módulo | 0006 | B | En espera | P1 | `deny(clippy::indexing_slicing, unwrap_used, expect_used, panic)` activo en `syscall/`, `mem/`, `fs/` y drivers con datos de usuario | RFC-0006 |
+| T-065 | Fuzzer de syscalls en la CI (hilos que desmapean mientras otros llaman) | 0006 | B | En espera | P1 | 5 min por push y 60 min cada noche, cero paradas | RFC-0006 |
+| T-066 | Riesgos abiertos del trabajo sin cerrojo grande de la 2.2.0 | 0006 | B | En espera | P1 | cada uno con prueba o corregido: `pico_usados` que se queda corto; auditoría de WP; `romper_cow` rápido sin excluir COMPARTIDA/memfd/PROTEGIDA; fuga de un marco en tocar-contra-munmap; `ESTADO` con IF=0 al rellenar la caché por CPU; `munmap` sin reserva; spinlocks de ext2 con IF=0; colisión de la celda hash; desalojo con `cerrojo_pte` | memoria de la 2.2.0 |
+| T-143 | Lints sin pánico (`indexing_slicing`, `unwrap`, `expect`, `panic`) en el resto del núcleo | 0006 | D | En espera | P2 | `deny` activo en todo `kernel/src` salvo excepciones documentadas | RFC-0006 p2 |
+| T-067 | SMEP y UMIP | 0007 | C | En espera | P2 | prueba que lee CR4 | RFC-0007 |
+| T-068 | SMAP (exige T-061) | 0007 | C | En espera | P2 | prueba: el núcleo no puede leer usuario fuera de las copias | RFC-0007 |
+| T-069 | W^X del núcleo y páginas de guarda en sus pilas | 0007 | C | En espera | P2 | prueba que recorre las tablas del núcleo; desbordamiento de pila detectado | RFC-0007 |
+| T-070 | ASLR de pila, `mmap`, PIE y vDSO | 0007 | C | En espera | P2 | dos arranques con direcciones distintas | RFC-0007 |
+| T-071 | Spectre v1 en el índice de syscalls; KPTI/MDS solo en CPU vulnerables | 0007 | C | En espera | P2 | política según CPUID/MSR, visible en `/proc` | RFC-0007 |
+| T-072 | Línea base rehecha con todas las protecciones activas | 0007 | C | En espera | P2 | `LINEA_BASE.md` con la run de KVM; sin «más rápido que Linux» antes | RFC-0007 |
+| T-073 | Descriptor → fichero abierto → inodo | 0008 | D | En espera | P2 | `read`/`write` no resuelven la ruta | RFC-0008, `PENDIENTES.md` 665 |
+| T-074 | Cerrojo por VMA o por tabla de hojas (7 044 reintentos `pte_ocupado`) | 0008 | D | En espera | P2 | `fallos_hilos` con KVM escala ×1,5 o más | RFC-0008 |
+| T-075 | Reclamación propia (generaciones con publicación al aviso) para VFS, rutas y tabla de procesos; `DIRFD_BASE` por proceso | 0008 | D | En espera | P2 | `stat`/`open` relativos a dirfd sin cerrojo grande | RFC-0008 |
+| T-076 | Dividir `syscall/mod.rs` (16 464 líneas) en `linux/`, `portix/` y núcleo común | 0008 | D | En espera | P2 | ningún fichero de más de ~3 000 líneas | RFC-0008, ROADMAP «Después» |
+| T-077 | `POSICIONES` como BTreeMap y `buscar_trozo` | 0008 | D | En espera | P3 | medido antes y después | memoria de la 2.2.0 |
+| T-078 | ABI nativa nueva, primera pieza: permisos por recurso (capacidades) | 0009 | E | En espera | P3 | RFC de diseño aprobada; un proceso lanzado con «solo este directorio» recibe `EACCES` fuera de él | RFC-0009 |
+| T-144 | Retirar la ABI nativa actual y las herramientas que duplican GNU; pasar `pkg`, `portix-wm`, `instalar`… a la ABI nueva (3.0.0) | 0009 | E | En espera | P3 | ninguna llamada de la ABI vieja en el despachador; la suite usa las herramientas de GNU | RFC-0009 p2-3 |
+| T-145 | Reemplazo en caliente de drivers y servicios de Ring 3 con traspaso de estado versionado | 0023 | E | En espera | P2 | con tráfico activo se sustituye el driver de red por otra versión sin cortar las conexiones; si la nueva falla, vuelve sola a la anterior (A/B) | RFC-0023 |
+| T-146 | Componentes del núcleo intercambiables (interfaz versionada, estado separado, vuelta atrás) | 0023 | F | En espera | P3 | se cambia el planificador con procesos corriendo y se vuelve atrás sin parar; la versión anterior se conserva hasta que la nueva demuestra funcionar | RFC-0023 |
+| T-147 | Módulos de Ring 0 solo firmados; el cargador sin firma se retira | 0023 | C | En espera | P2 | un módulo sin firma recibe `EPERM`, también con root | RFC-0023 |
+| T-079 | `portix aislar` y `seccomp`/`landlock` reales | 0010 | E | En espera | P3 | binario de Debian aislado a un directorio | RFC-0010 |
 | T-139 | Concesión explícita de un dispositivo (puertos, MMIO, IRQ, IOMMU) a un proceso; ni root sin concesión | 0004 | E | En espera | P2 | driver de prueba funciona con la concesión y recibe `EPERM` sin ella, también como root | RFC-0004 opción c |
 | T-080 | Syscall vacía en Intel (~950 ciclos de ruta base) | 0013 | D | En espera | P2 | `getppid` medido con KVM en Intel | `PENDIENTES.md` 532, 714 |
 | T-081 | `stat`, `open`+`close`, crear y borrar en Intel | 0013 | D | En espera | P2 | cifras con KVM en Intel | `PENDIENTES.md` 558 |

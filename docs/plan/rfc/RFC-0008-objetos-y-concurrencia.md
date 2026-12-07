@@ -1,6 +1,6 @@
 # RFC-0008 · Modelo de objetos y concurrencia (fin del cerrojo grande por diseño)
 
-- **Estado:** En discusión
+- **Estado:** Aprobada (2026-11-28: lo hecho sin cerrojo grande se mantiene; reclamación propia «generaciones con publicación al aviso»)
 - **Etapa:** D
 - **Depende de:** RFC-0006 (sin copias recuperables, quitar cerrojos abre paradas)
 - **Tickets:** T-073 … T-077
@@ -24,21 +24,81 @@ procesos), mucho código con IF=0 y un `syscall/mod.rs` de 16 464 líneas.
 2. **Descriptor → fichero abierto (`Arc`) → inodo**, como objeto con su posición y sus flags.
 3. **Cerrojo por VMA / tabla de hojas** en lugar de uno por espacio (hoy, 7 044 reintentos
    `pte_ocupado` en 20 000 fallos con dos hilos).
-4. **Lectura sin cerrojo con reclamación por épocas** para VFS, rutas y la tabla de procesos.
-   La memoria liberada se reutiliza tras un periodo de gracia, no tras esperar acuses.
+4. **Lectura sin cerrojo con un modelo de reclamación propio** («generaciones con publicación
+   al aviso», ver abajo) para VFS, rutas y la tabla de procesos.
 5. **`syscall/` dividido**: `linux/` (traducción), `portix/` (ABI nativa) y el núcleo común por subsistema.
+
+## Modelo propio de reclamación (pregunta 2)
+
+El usuario pidió el 2026-11-28 un modelo **propio**, aunque sea más complejo, que dé lo mismo que
+Linux o más, sin copiar RCU.
+
+**El problema que hay que resolver:** un lector recorre una estructura sin cerrojo mientras otro
+retira un nodo. ¿Cuándo se puede liberar la memoria del nodo?
+
+**Lo que hay (investigado):**
+
+| Familia | Lectura | Memoria sin liberar | Debilidad |
+|---|---|---|---|
+| RCU / QSBR (Linux) y épocas (EBR) | gratis | **sin cota**: un lector lento o atascado retiene todo lo retirado | el «RCU stall» de Linux; puede acabar en falta de memoria |
+| Punteros de riesgo (*hazard pointers*) | cara: anuncio y barrera en cada lectura | acotada | lentos al recorrer listas y árboles |
+| Híbridos: Hazard Eras, IBR, Hyaline, WFE | intermedia | acotada | metadatos por objeto e instrumentación como HP |
+| Neutralización (NBR, PPoPP 2021) | casi gratis | acotada | el lector tiene que poder **reiniciar** su operación al recibir la señal |
+| *Publish on Ping* (POP, 2025) | casi gratis | acotada | lleva las reservas en local y solo las **publica cuando le avisan**, sin reiniciar nada |
+
+Hay un resultado teórico (el teorema ERA, Sheffi y Petrank, 2023) según el cual no se puede tener a la
+vez lectura rápida, cota de memoria y aplicabilidad total sin pagar en alguna parte. La clave
+está en elegir dónde se paga.
+
+**Propuesta: «generaciones con publicación al aviso».** No es RCU, y aprovecha algo que
+una biblioteca de usuario no tiene: en el núcleo, el aviso es una IPI (o una NMI) y los puntos de
+reposo son conocidos.
+
+1. **Lectura gratis en el caso normal.** Un lector toma una `Guardia` (tipo de Rust). Dentro de la
+   guardia, apunta en un arreglo **local de su CPU** los objetos que está usando. No hay barrera ni
+   escritura compartida.
+2. **Generación global, la misma de la escalera de TLB (RFC-0006).** Cada objeto retirado lleva la
+   generación en que se retiró. Cada CPU anuncia su generación en sus **puntos de reposo naturales**
+   (vuelta a usuario, cambio de contexto, reposo), igual de baratos que en RCU.
+3. **Cota de memoria por aviso (lo que RCU no tiene).** Si lo retirado supera un umbral y una CPU
+   va atrasada, se le envía un aviso (IPI). Al recibirlo, la CPU **publica sus reservas locales**
+   y sigue con lo que hacía, sin reiniciar nada (como POP). Entonces se libera todo lo retirado
+   **salvo lo que esté reservado de verdad**. Un lector lento ya no retiene toda la memoria.
+4. **Si la CPU no responde al aviso, se aplica la misma escalera de RFC-0006** (NMI y luego aislarla). Hay
+   un solo mecanismo para páginas (TLB) y para objetos.
+5. **Reglas que impone el compilador, no la revisión:** la `Guardia` no es `Send` y las funciones
+   que pueden dormir exigen no tener una guardia viva. Linux lo comprueba en ejecución (lockdep,
+   `might_sleep`); aquí, si se incumple, no compila.
+6. **Referencias largas,** como un descriptor abierto durante horas: `Arc` explícito, no guardia.
+
+**Ventajas frente a RCU:** memoria retirada acotada (sin «stall» que agote la RAM); las reglas de
+lectura las comprueba el compilador; un solo mecanismo con la TLB, que además permite diferir
+invalidaciones; y es diseño propio.
+
+**Desventajas:** es más complejo de escribir y de demostrar. Requiere probarlo con un comprobador de
+modelos (`loom`) y con el fuzzer, y medirlo con KVM frente a la vía con cerrojo. Las reservas
+locales tienen tamaño fijo por CPU: si un lector necesita más, pasa a `Arc`.
 
 ## Lo que NO se copia de Linux
 
-RCU tal cual es complejo. Se propone reclamación por épocas, más simple y suficiente
-con pocas CPU. Hay que medirlo.
+RCU y sus variantes (SRCU, Tasks RCU) no se copian. El modelo propio cubre su caso de uso y
+además acota la memoria retirada.
 
 ## Preguntas para el usuario
 
 1. Lo ya hecho en la 2.2.0 sin cerrojo grande (getpid, reloj, stat/open/read/close en procesos
    sin hilos, fallos de página, COW, munmap con un shootdown): ¿se mantiene hasta que lo
    sustituya este diseño, o se revierte a la vía con cerrojo para simplificar?
-2. ¿Épocas propias, o RCU completo?
+2. ¿Se aprueba el modelo propio «generaciones con publicación al aviso» (arriba) en lugar de épocas simples o RCU?
+
+## Decisiones
+
+- **2026-11-28 · Pregunta 1 → se mantiene** lo hecho sin cerrojo grande en la 2.2.0 (getpid, reloj,
+  stat/open/read/close sin hilos, fallos de página, COW, munmap con un shootdown) hasta que lo
+  sustituya este diseño. Sus riesgos conocidos están en T-066 y los cubre el fuzzer de la etapa B (T-065).
+- **2026-11-28 · Pregunta 2 → modelo propio «generaciones con publicación al aviso»** (sección de arriba),
+  en lugar de épocas simples o RCU. Comparte la generación y la escalera con la TLB (RFC-0006). Se
+  prueba con `loom`, con el fuzzer y con medidas de KVM antes de usarlo en VFS (T-075).
 
 ## Criterio de aceptación
 

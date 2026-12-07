@@ -1,6 +1,6 @@
 # RFC-0002 · Identidad: compatible con Linux, no una copia
 
-- **Estado:** Aprobada (2026-11-28: promesa tal cual, arquitectura híbrida, «compatible total» incluye la VM de nivel 2). Pregunta 4 abierta; mientras, sigue lo aprobado antes
+- **Estado:** Aprobada (2026-11-28: promesa tal cual, arquitectura híbrida, «compatible total» incluye la VM de nivel 2). y para quién primero: desarrolladores, luego servidores, con capas desacopladas mínimas
 - **Etapa:** continua (manda sobre todas)
 - **Depende de:** RFC-0001
 - **Tickets:** — (es dirección; la aplican RFC-0004…0010)
@@ -72,7 +72,10 @@ RFC, no por defecto.
 - **2026-11-28 · Pregunta 3 → sí, con la VM de nivel 2** como red de seguridad opcional para lo que la
   capa propia no cubra (T-130, etapa F). La cifra de compatibilidad (LTP, T-128) mide **solo la capa
   propia**; lo que corra en la VM no cuenta para esa cifra.
-- Pregunta 4 (¿para quién primero?): abierta; sigue vigente «desarrolladores, luego servidores mínimos».
+- **2026-11-28 · Pregunta 4 → desarrolladores primero, luego usuarios de servidor, construido con capas
+  desacopladas mínimas** (palabras del usuario). Cómo se aplica: una base mínima común (núcleo,
+  init, shell, red, `pkg`) y encima capas independientes que se instalan o no (`desarrollo`,
+  `servidor`, `grafico`). Ninguna capa depende de otra que no necesita. Lo concreta RFC-0017.
 
 ## Criterio de aceptación
 

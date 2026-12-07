@@ -1,9 +1,9 @@
 # RFC-0006 · Núcleo sin paradas provocadas desde usuario
 
-- **Estado:** En discusión
+- **Estado:** Aprobada (2026-11-28: escalera reenvío → NMI → aislar; lints primero en lo alcanzable desde usuario; fuzzer 5 min por push y 60 cada noche)
 - **Etapa:** B
 - **Depende de:** RFC-0002 (texto de la promesa)
-- **Tickets:** T-060 … T-066
+- **Tickets:** T-060 … T-066, T-143
 - **Sustituye / absorbe:** `DISENO_NUCLEO.md` §2.1, principios 2–3, fase 0
 
 ## Problema (medido sobre `87c13d1`)
@@ -29,13 +29,65 @@ Cada syscall que lo deja la abre.
 2. **`UserPtr<T>` / `UserSlice`**, tipos que no se pueden desreferenciar, solo `leer()`/`escribir()` → `Result`.
    El compilador impide el «validar y luego usar». Linux solo tiene la anotación `__user` de `sparse`.
 3. **Montón falible en el camino de las syscalls** (`try_reserve`, `Box::try_new`): `ENOMEM`, no pánico.
-4. **Shootdown sin acuse → cuarentena:** los marcos y tablas no se reutilizan nunca, se
-   cuenta en `/proc` y el sistema sigue. Se quitan los 5 `panic!`.
+4. **Shootdown sin acuse → escalera de recuperación** (ver «Shootdown sin acuse: investigación»
+   abajo). Se quitan los 5 `panic!` de `mem/paging.rs`.
 5. **Sin vías de pánico alcanzables:** `deny(clippy::unwrap_used, expect_used, panic,
    indexing_slicing)` por módulo a medida que se limpia (`syscall/` y `mem/` primero); las
    invariantes internas pasan a `debug_assert!` + vía de error.
 6. **Fuzzer de syscalls en la CI:** procesos con hilos que desmapean mientras otros hacen
    syscalls con punteros al límite; N minutos por commit; criterio: cero paradas.
+
+## Shootdown sin acuse: investigación y propuesta (pregunta 1)
+
+**Hoy** (`arch/smp.rs:589`, `mem/paging.rs:174/233/262/296/2067`): `tlb_shootdown()` difunde la
+IPI y reenvía hasta 16 rondas; si una CPU no acusa, quien llama hace `panic!` para no reutilizar
+un marco que esa CPU aún podría traducir.
+
+**Qué hacen otros:**
+
+- **Linux** no tiene plazo: espera indefinidamente. Con `CONFIG_CSD_LOCK_WAIT_DEBUG`, a los 5 s
+  avisa («non-responsive CSD lock»), saca la pila de la CPU y **reenvía la IPI**, lo que
+  «desbloquea el cuelgue». Se ha visto sobre todo en invitados de KVM/Xen y sin causa raíz conocida
+  (LKML, parche de Jürgen Groß, 2021; Paul McKenney, 2020; `smp.csd_lock_timeout`, RHEL 9.2).
+  Es decir: el sistema se congela en vez de pararse, y el arreglo práctico es reintentar.
+- **Reiniciar la CPU con INIT**, que en teoría vacía su TLB: no sirve como garantía. Hay
+  CPU Intel que no invalidan la TLB al recibir INIT (OSDev), y además la CPU puede tener cerrojos
+  tomados que nadie liberaría.
+- **Causa más probable en Portix:** una CPU girando con IF=0 esperando un cerrojo cuyo dueño
+  espera el acuse (la familia de interbloqueos de la 2.2.0). Una IPI normal no la interrumpe; una
+  **NMI sí**, porque no se puede enmascarar.
+
+**Propuesta: escalera con tres peldaños, sin parada en ningún caso.**
+
+| Peldaño | Cuándo | Qué hace | Coste |
+|---|---|---|---|
+| 1. Reenvío | ya existe (16 rondas) | reenvía la IPI a las que no acusaron | nada nuevo |
+| 2. NMI | tras ~10 ms sin acuse | NMI solo a esas CPU; su manejador **solo** recarga CR3 (o `invlpg`) y acusa: no toma cerrojos ni reserva memoria | un manejador de NMI mínimo |
+| 3. Aislar la CPU | tras ~1 s sin acuse | la CPU queda **sospechosa**: sale del planificador; los marcos y tablas pendientes van a una **cuarentena por generación**; se registra en `dmesg` y `/proc/portix/tlb` con su estado | memoria retenida mientras dure |
+
+Dos piezas hacen seguro el peldaño 3 sin perder memoria para siempre:
+
+- **Generación de TLB.** Hay un contador global que sube con cada shootdown. Cada CPU guarda la
+  última que aplicó y, **antes de volver a Ring 3** o de cambiar de espacio, la compara: si va
+  atrasada, vacía su TLB entera. Una CPU que «despierte» tarde nunca usa una traducción vieja. El
+  coste es una comparación por vuelta a usuario.
+- **Cuarentena que se vacía sola.** Los marcos retenidos llevan la generación en que se
+  liberaron. Cuando la CPU sospechosa acusa (por el peldaño 2 o al despertar), se liberan y la CPU
+  vuelve al planificador. Si no despierta nunca, la pérdida es acotada y visible.
+
+**Ventajas:** cumple la promesa (ni pánico ni congelación). Recupera el caso más probable
+(IF=0) en milisegundos y sin perder nada. La generación de TLB sirve también después para
+**diferir** invalidaciones (menos IPI, RFC-0008/etapa D).
+
+**Desventajas y límites:** si la CPU sospechosa tenía un cerrojo del núcleo, lo que dependa de él
+se queda esperando: el sistema sigue, pero degradado. Por eso cada cerrojo registra la CPU dueña y
+el registro lo muestra. Si la que no responde es la CPU de arranque (BSP), no se puede sacar del
+planificador de la misma forma, pero la cuarentena y la generación siguen valiendo. Es más
+código en una zona delicada, así que requiere su prueba (`portix_tlb_fault_test` ya existe para
+simular el fallo).
+
+**Alternativas descartadas:** parada controlada (incumple la promesa), esperar indefinidamente
+como Linux (congela el sistema), INIT a la CPU (no garantiza vaciar la TLB y deja cerrojos huérfanos).
 
 ## Alternativas consideradas
 
@@ -49,11 +101,20 @@ la tabla la genera una macro y los tipos impiden saltársela.
 
 ## Preguntas para el usuario
 
-1. ¿Cuarentena (seguir con marcos perdidos) o parada controlada cuando un shootdown no
-   responde? La cuarentena cumple la promesa; la parada es más conservadora ante un fallo de hardware.
+1. ¿Se aprueba la escalera reenvío → NMI → aislar la CPU con cuarentena por generación?
+   (El usuario pidió el 2026-11-28 investigar la opción con más ventajas y menos desventajas.)
 2. Los ~1 400 indexados: ¿regla estricta (`indexing_slicing` denegado en todo el núcleo,
    mucho trabajo) o solo en el código que toca datos de usuario?
 3. ¿Cuántos minutos de fuzzer por push son aceptables en la CI?
+
+## Decisiones
+
+- **2026-11-28 · Pregunta 1 → escalera aprobada:** reenvío (existe) → NMI a las CPU que no acusan → aislar la
+  CPU con cuarentena por generación y vaciado obligatorio de la TLB antes de volver a Ring 3 (T-063).
+- **2026-11-28 · Pregunta 2 → primero lo alcanzable desde usuario:** `deny(clippy::indexing_slicing, unwrap_used,
+  expect_used, panic)` en `syscall/`, `mem/`, `fs/` (VFS) y los drivers que reciben datos de usuario en la
+  etapa B (T-064). El resto del núcleo, en la etapa D al reorganizarlo (T-143).
+- **2026-11-28 · Pregunta 3 → fuzzer 5 min por push y 60 min cada noche;** criterio: cero paradas (T-065).
 
 ## Criterio de aceptación
 

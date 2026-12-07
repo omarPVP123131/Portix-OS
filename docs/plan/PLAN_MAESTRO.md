@@ -17,7 +17,8 @@ genera desde este directorio, nunca al revés.
 *(RFC-0002. **Decidido:** arquitectura **híbrida**: núcleo con memoria, procesos, VFS y planificador;
 drivers, servicios arriesgados y escritorio en Ring 3, reiniciables. Texto de la promesa aprobado.
 «Compatible total» incluye una VM de nivel 2 opcional; la cifra de LTP mide solo la capa propia.
-**Pendiente:** para quién primero; el titular sigue como propuesta.)*
+Para quién primero: desarrolladores, luego usuarios de servidor, con capas desacopladas mínimas.
+El titular de abajo sigue como propuesta de redacción.)*
 
 > **Portix: núcleo propio en Rust que ejecuta software de Linux sin modificar y lo hace
 > más seguro que en Linux, con su propia ABI para lo que Linux no da.**
@@ -27,8 +28,15 @@ memoria que no sea suya. Un error es un código de error o la muerte de ese proc
 pantalla roja.
 
 **Compatible, no una copia:** la ABI de Linux es una capa en la frontera. Por dentro hay
-objetos, concurrencia y seguridad propios. Lo que se copie de Linux se copia por una razón
-escrita en una RFC, no por defecto.
+objetos, concurrencia y seguridad propios (semántica propia; la de Linux se garantiza en la
+frontera, RFC-0012). Lo que se copie de Linux se copia por una razón escrita en una RFC, no por defecto.
+
+**Lo propio, decidido:**
+- Reclamación sin cerrojos «generaciones con publicación al aviso», en lugar de RCU (RFC-0008).
+- Escalera ante shootdowns sin acuse (RFC-0006).
+- ABI nativa con permisos por recurso primero (RFC-0009).
+- Lo que no viene del sistema corre aislado por defecto (RFC-0010).
+- Cambio en caliente en tres niveles, con copias A/B (RFC-0023).
 
 ## 2. Reglas de trabajo
 
@@ -48,7 +56,7 @@ Aprobada (RFC-0003):
 5. **Estabilizar es la condición de cierre de cada etapa:** suite completa certificada, fuzzer sin
    paradas (desde T-065) y línea base sin retrocesos.
 
-Propuesta (RFC-0011):
+Aprobada (RFC-0011):
 
 6. **Una fuente de verdad por dato**, cabecera de estado en cada documento y sin diarios de
    sesión como documentos.
@@ -59,13 +67,13 @@ Propuesta (RFC-0011):
 
 | Etapa | Qué | RFC | Tickets | Estado |
 |---|---|---|---|---|
-| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0014 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142 | en curso |
+| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0014 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142 | en curso: decisiones cerradas; falta ordenar la documentación |
 | **A. Cerrar agujeros** | llamadas privilegiadas (solo root), ABI por proceso en `vigilar`, aleatoriedad segura | 0004, 0005, 0007 | T-056…T-059, T-091 | lista para empezar |
-| **B. Sin paradas** | copias recuperables, `UserPtr`, sin pánicos, fuzzer | 0006, 0014 | T-060…T-066, T-092…T-096, T-101 | esperando RFC |
-| **C. Protecciones** | SMEP/SMAP/UMIP, W^X, guardas, ASLR, línea base honesta | 0007 | T-067…T-072, T-124, T-133 | esperando RFC |
-| **D. Optimización por diseño** | objetos, cerrojo por VMA, épocas; fin del cerrojo grande | 0008, 0013, 0017 | T-073…T-077, T-080…T-090, T-102 | esperando RFC |
-| **E. Lo propio** | ABI nativa nueva, concesión de dispositivos, aislar programas de Linux, `pxc`, drivers en Ring 3, A/B | 0004, 0009, 0010, 0020, 0021 | T-078, T-079, T-139, T-131, T-008, T-009 | borrador |
-| **F. Estabilizar a fondo** | dos ABI en armonía, LTP, distribuciones, hardware físico | 0012, 0019, 0022 | T-118…T-121, T-128…T-130, T-007, T-032, T-132 | aprobado, en espera |
+| **B. Sin paradas** | copias recuperables, `UserPtr`, sin pánicos, fuzzer | 0006, 0014 | T-060…T-066, T-092…T-096, T-101 | aprobado, en espera |
+| **C. Protecciones** | SMEP/SMAP/UMIP, W^X, guardas, ASLR, línea base honesta | 0007 | T-067…T-072, T-124, T-133, T-147 | aprobado, en espera |
+| **D. Optimización por diseño** | objetos, cerrojo por VMA, reclamación propia; fin del cerrojo grande; diseño de componentes intercambiables | 0008, 0013, 0017, 0023 | T-073…T-077, T-080…T-090, T-102, T-143 | aprobado, en espera |
+| **E. Lo propio** | ABI nativa nueva (permisos por recurso primero), concesión de dispositivos, aislar por defecto, `pxc`, drivers en Ring 3 reemplazables en caliente, A/B | 0004, 0009, 0010, 0020, 0021, 0023 | T-078, T-079, T-139, T-131, T-008, T-009, T-144, T-145 | aprobado, en espera |
+| **F. Estabilizar a fondo** | dos ABI en armonía, LTP, distribuciones, hardware físico | 0012, 0019, 0022, 0023 | T-118…T-121, T-128…T-130, T-007, T-032, T-132, T-146 | aprobado, en espera |
 | **Producto** | escritorio único, DOOM, perfiles, escritorios de Linux | 0015…0018 | T-111…T-117, T-122, T-123, T-006, T-125…T-127 | aprobado; empieza al cerrar B |
 
 ## 4. RFC
@@ -73,20 +81,20 @@ Propuesta (RFC-0011):
 | RFC | Título | Estado | Etapa |
 |---|---|---|---|
 | [0001](rfc/RFC-0001-gobierno.md) | Gobierno del proyecto | **Aprobada** | continua |
-| [0002](rfc/RFC-0002-identidad-y-promesa.md) | Identidad: compatible con Linux, no una copia | **Aprobada** (falta: para quién primero) | continua |
+| [0002](rfc/RFC-0002-identidad-y-promesa.md) | Identidad: compatible con Linux, no una copia | **Aprobada** | continua |
 | [0003](rfc/RFC-0003-orden-de-trabajo.md) | Orden de trabajo A–F | **Aprobada** | 0 |
 | [0004](rfc/RFC-0004-llamadas-privilegiadas.md) | Llamadas privilegiadas de la ABI nativa (urgente) | **Aprobada** (a ahora, c después) | A, E |
 | [0005](rfc/RFC-0005-personalidad-por-proceso.md) | ABI decidida por proceso | **Aprobada** (etapa A, `vigilar`) | A |
-| [0006](rfc/RFC-0006-sin-paradas.md) | Núcleo sin paradas desde usuario | En discusión | B |
-| [0007](rfc/RFC-0007-protecciones.md) | Protecciones por defecto | Aprobada en parte (CSPRNG en A; faltan mitigaciones) | A, C |
-| [0008](rfc/RFC-0008-objetos-y-concurrencia.md) | Objetos y concurrencia | En discusión | D |
-| [0009](rfc/RFC-0009-abi-nativa.md) | ABI nativa: qué ventaja da | Borrador | E |
-| [0010](rfc/RFC-0010-aislar-programas-linux.md) | Aislar programas de Linux | Borrador | E |
+| [0006](rfc/RFC-0006-sin-paradas.md) | Núcleo sin paradas desde usuario | **Aprobada** | B |
+| [0007](rfc/RFC-0007-protecciones.md) | Protecciones por defecto | **Aprobada** | A, C |
+| [0008](rfc/RFC-0008-objetos-y-concurrencia.md) | Objetos y concurrencia | **Aprobada** (reclamación propia) | D |
+| [0009](rfc/RFC-0009-abi-nativa.md) | ABI nativa: qué ventaja da | **Aprobada** (dirección) | E |
+| [0010](rfc/RFC-0010-aislar-programas-linux.md) | Aislar programas de Linux | **Aprobada** | E |
 | [0011](rfc/RFC-0011-documentacion.md) | Documentación: una fuente de verdad | **Aprobada** | 0 |
-| [0012](rfc/RFC-0012-modelo-dos-abis.md) | Modelo de dos ABI | Aprobada, a revisar | A, F |
-| [0013](rfc/RFC-0013-rapido-y-medido.md) | Rápido y ligero, siempre medido | Aprobada, a revisar | D |
+| [0012](rfc/RFC-0012-modelo-dos-abis.md) | Modelo de dos ABI | **Aprobada** (revisada) | A, F |
+| [0013](rfc/RFC-0013-rapido-y-medido.md) | Rápido y ligero, siempre medido | **Aprobada** (revisada) | D |
 | [0014](rfc/RFC-0014-version-2-2-0.md) | 2.2.0: sin nada falso, estable y medido | Aprobada (en curso) | 0, A, B |
-| [0015](rfc/RFC-0015-escritorio-unico.md) | Escritorio único | Aprobada, a revisar | producto |
+| [0015](rfc/RFC-0015-escritorio-unico.md) | Escritorio único | **Aprobada** (revisada) | producto |
 | [0016](rfc/RFC-0016-doom.md) | DOOM de verdad | Aprobada | producto |
 | [0017](rfc/RFC-0017-perfiles.md) | Perfiles y consumo mínimo | Aprobada | producto |
 | [0018](rfc/RFC-0018-escritorios-linux.md) | Escritorios de Linux | Aprobada | producto |
@@ -94,9 +102,10 @@ Propuesta (RFC-0011):
 | [0020](rfc/RFC-0020-pxc.md) | Lenguaje propio y `pxc` | Aprobada (dirección) | E, F |
 | [0021](rfc/RFC-0021-rasgos-de-identidad.md) | Drivers reiniciables, A/B, Wine | Aprobada (revisada) | E, F |
 | [0022](rfc/RFC-0022-hardware-fisico.md) | Hardware físico | Aprobada (dirección) | F |
+| [0023](rfc/RFC-0023-cambio-en-caliente.md) | Cambiar partes del sistema en caliente | **Aprobada** | C, E, F |
 
-**Tickets:** 99 en [`TICKETS.md`](TICKETS.md): 2 hechos, 31 listos, 21 bloqueados por RFC
-sin aprobar, 42 en espera de su etapa y 3 del usuario.
+**Tickets:** 104 en [`TICKETS.md`](TICKETS.md): 2 hechos, 32 listos, 67 en espera de su etapa,
+3 del usuario y ninguno bloqueado (las 23 RFC están aprobadas).
 
 ## 5. Decisiones
 
@@ -113,21 +122,24 @@ sin aprobar, 42 en espera de su etapa y 3 del usuario.
 | 2026-11-28 | Generador aleatorio seguro en la etapa A | 0007 | T-059 |
 | 2026-11-28 | Documentación: tabla de la auditoría tal cual, mover archivados, `readme.md` corto, decisiones sueltas a RFC auditables (plantilla v2) | 0011 | T-052…T-054, T-140, T-141 |
 | 2026-11-28 | Versiones: SemVer con significado fijo (menor = etapa cerrada) y freno en `subir_version.py` | 0003 | T-142, `ROADMAP.md` |
+| 2026-11-28 | Fechas: tu calendario desde ahora; nota del desfase en lo viejo, sin reescribir git | 0001 | T-055 |
+| 2026-11-28 | Para quién: desarrolladores, luego servidores, con capas desacopladas mínimas | 0002 | 0017 |
+| 2026-11-28 | Shootdown sin acuse: escalera reenvío → NMI → aislar la CPU, con cuarentena por generación | 0006 | T-063 |
+| 2026-11-28 | Lints sin pánico: primero lo alcanzable desde usuario (B), el resto en D | 0006 | T-064, T-143 |
+| 2026-11-28 | Fuzzer: 5 min por push y 60 min cada noche | 0006 | T-065 |
+| 2026-11-28 | Mitigaciones siempre activas donde la CPU es vulnerable, sin interruptor | 0007 | T-067…T-072 |
+| 2026-11-28 | Lo hecho sin cerrojo grande en la 2.2.0 se mantiene | 0008 | T-066 |
+| 2026-11-28 | Reclamación propia «generaciones con publicación al aviso», no RCU | 0008 | T-075 |
+| 2026-11-28 | ABI nativa: las 6 ideas, primero permisos por recurso; la vieja y los duplicados de GNU se retiran en la 3.0.0 | 0009 | T-078, T-144 |
+| 2026-11-28 | Aislado por defecto lo que no viene del sistema | 0010 | T-079 |
+| 2026-11-28 | `MODELO_DOS_ABIS` §5.1: semántica propia por dentro, la de Linux en la frontera | 0012 | — |
+| 2026-11-28 | Cambio en caliente en tres niveles con copias A/B; módulos actuales solo root hasta C, luego firmados | 0023 | T-145…T-147 |
 
 ### Pendientes
 
-Por orden: cada una desbloquea lo que tiene debajo.
-
-| # | Decisión | RFC | Desbloquea |
-|---|---|---|---|
-| 4 | ¿Para quién primero? (hoy: desarrolladores, luego servidores mínimos) | 0002 | 0017 |
-| 9 | Fechas con tu calendario | 0001 | T-055 |
-| 10 | Shootdown sin respuesta: cuarentena o parada controlada; alcance de los lints; minutos de fuzzer | 0006 | T-060…T-066 |
-| 11 | Mitigaciones apagables o no; KPTI siempre o solo en CPU vulnerables | 0007 | T-067…T-072 |
-| 12 | Lo hecho sin cerrojo grande en la 2.2.0: ¿se mantiene o se revierte?; ¿épocas o RCU? | 0008 | T-073…T-077 |
-| 13 | ABI nativa: cuáles de las 6 ideas, cuál primero, qué pasa con la ABI actual | 0009 | 0010, 0020, T-078 |
-| 14 | Aislamiento por defecto o a petición | 0010 | T-079 |
-| 15 | Cambiar `MODELO_DOS_ABIS` §5.1 («semántica de Linux» → «propia, Linux en la frontera») | 0012 | — |
+Ninguna de dirección (todas cerradas el 2026-11-28). Las próximas preguntas serán de diseño
+concreto: una RFC por idea de la ABI nativa, la firma de módulos, el formato del traspaso de estado…
+Cada una se pregunta cuando su etapa se acerque.
 
 ## 6. Cómo se mantiene
 

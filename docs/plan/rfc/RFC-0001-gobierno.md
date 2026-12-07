@@ -33,8 +33,14 @@ repartido en ocho documentos que se contradicen (ver
 7. Siguen vigentes: informes en español que terminan con opciones; los commits que
    certifican llevan `[suite completa]`; identidad de commit del usuario.
 
+## Decisiones
+
+- **2026-11-28 · Fechas (T-055) → tu calendario desde ahora y nota del desfase en lo viejo.** Todo lo
+  nuevo se fecha con el calendario del usuario (America/Mexico_City) y se identifica siempre por
+  commit y run de la CI. Las fechas ya escritas (CHANGELOG, VERSIONADO, commits: «2026-12-0x») se
+  dejan como están y el CHANGELOG lleva una nota: la máquina de trabajo va unos 9 días por delante.
+  No se reescribe la historia de git.
+
 ## Preguntas para el usuario
 
-- **Fechas (T-055):** el reloj de la máquina de trabajo va 9 días por delante de tu
-  fecha. Propuesta: fechar con tu calendario (America/Mexico_City) e identificar
-  siempre por commit y run; las fechas ya escritas «2026-12-0x» se dejan y se anota el desfase.
+Ninguna abierta.

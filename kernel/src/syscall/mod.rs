@@ -6942,6 +6942,13 @@ fn leer_sockaddr_un(addr_ptr: usize, addrlen: u32) -> Option<alloc::vec::Vec<u8>
 
 fn sys_bind(fd: i32, addr_ptr: usize, addrlen: u32) -> i64 {
     if fd < 0 || fd as usize >= process::MAX_FDS { return -9; }
+    // [T-104] Como Linux, el descriptor se mira antes que la dirección: cerrado → -EBADF,
+    // abierto pero sin ser un socket (una tubería, un fichero) → -ENOTSOCK (antes, -1).
+    match process::current_process().and_then(|p| process::fd_get(p, fd as usize).map(|e| e.fd_type)) {
+        None => return -9,
+        Some(FdType::Socket(_)) | Some(FdType::SocketPairEnd { .. }) => {}
+        Some(_) => return -88,
+    }
     // [CICLO 47-c] AF_UNIX con nombre
     if let Some(proc) = process::current_process() {
         if let Some(entry) = process::fd_get(proc, fd as usize) {
@@ -13043,7 +13050,7 @@ fn sys_vmsplice(fd: i32, iov_ptr: usize, nr_segs: usize, _flags: u32) -> i64 {
             }
             total as i64
         }
-        _ => -22, // -EINVAL (not a pipe)
+        _ => -9, // [T-104] -EBADF, como Linux (fs/splice.c): vmsplice exige una tubería (antes -EINVAL)
     }
 }
 

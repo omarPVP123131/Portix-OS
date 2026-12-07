@@ -110,143 +110,159 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1. Test getpid & time
     let my_pid = getpid();
-    println!("[TEST 1] getpid() = {}", my_pid);
-
-    let mut t: i64 = 0;
-    let now = portix_rt::syscall::sys_time(&mut t as *mut i64);
-    println!("[TEST 2] time() = {} seconds (pointer={})", now, t);
-
-    // 2. Test getcwd & chdir
-    let mut cwd_buf = [0u8; 128];
-    if let Ok(len) = getcwd(&mut cwd_buf) {
-        if let Ok(s) = core::str::from_utf8(&cwd_buf[..len]) {
-            println!("[TEST 3] getcwd() = '{}'", s);
+    // [T-104] Las pruebas 1-15 eran codigo suelto que imprimia su ficha tambien
+    // al fallar ("getcwd() failed" contaba como PASS). Cada una comprueba ahora
+    // su resultado y solo imprime la frase de exito si se cumple.
+    {
+        let otra = getpid();
+        if my_pid > 0 && otra == my_pid {
+            println!("[TEST 1] getpid() devuelve un pid positivo y estable: {}", my_pid);
         } else {
-            println!("[TEST 3] getcwd() non-utf8");
+            println!("[TEST 1] FALLO getpid: {} y {}", my_pid, otra);
         }
-    } else {
-        println!("[TEST 3] getcwd() failed");
     }
 
-    if chdir("/bin") == 0 {
-        if let Ok(len) = getcwd(&mut cwd_buf) {
-            if let Ok(s) = core::str::from_utf8(&cwd_buf[..len]) {
-                println!("[TEST 4] chdir(/bin) -> cwd='{}'", s);
-            }
+    {
+        let mut t: i64 = 0;
+        let now = portix_rt::syscall::sys_time(&mut t as *mut i64);
+        if now > 1_700_000_000 && t == now {
+            println!("[TEST 2] time() devuelve la hora real y la copia en el puntero: {} s", now);
+        } else {
+            println!("[TEST 2] FALLO time: ret={} puntero={}", now, t);
         }
-    } else {
-        println!("[TEST 4] chdir failed");
     }
 
-    // 3. Test pipe
-    match pipe() {
-        Ok((rfd, wfd)) => {
-            println!("[TEST 5] pipe() created: rfd={}, wfd={}", rfd, wfd);
-            let msg = b"Hello through POSIX pipe!\n";
-            let _ = portix_rt::syscall::sys_write(wfd, msg.as_ptr(), msg.len());
-            let mut inbuf = [0u8; 64];
-            let n = portix_rt::syscall::sys_read(rfd, inbuf.as_mut_ptr(), inbuf.len() - 1);
-            if n > 0 {
-                if let Ok(s) = core::str::from_utf8(&inbuf[..n as usize]) {
-                    print!("[TEST 5] pipe read {} bytes: '{}'", n, s);
+    let mut cwd_buf = [0u8; 128];
+    {
+        let cwd = getcwd(&mut cwd_buf).ok().and_then(|len| core::str::from_utf8(&cwd_buf[..len]).ok().map(String::from));
+        match cwd {
+            Some(ref s) if s.starts_with('/') => println!("[TEST 3] getcwd() devuelve una ruta absoluta: '{}'", s),
+            _ => println!("[TEST 3] FALLO getcwd: {:?}", cwd),
+        }
+    }
+
+    {
+        let r = chdir("/bin");
+        let cwd = getcwd(&mut cwd_buf).ok().and_then(|len| core::str::from_utf8(&cwd_buf[..len]).ok().map(String::from));
+        if r == 0 && cwd.as_deref() == Some("/bin") {
+            println!("[TEST 4] chdir(/bin) deja el directorio actual en /bin");
+        } else {
+            println!("[TEST 4] FALLO chdir: ret={} cwd={:?}", r, cwd);
+        }
+    }
+
+    {
+        let msg = b"Hello through POSIX pipe!\n";
+        match pipe() {
+            Ok((rfd, wfd)) => {
+                let w = portix_rt::syscall::sys_write(wfd, msg.as_ptr(), msg.len());
+                let mut inbuf = [0u8; 64];
+                let n = portix_rt::syscall::sys_read(rfd, inbuf.as_mut_ptr(), inbuf.len());
+                portix_rt::syscall::sys_close(rfd);
+                portix_rt::syscall::sys_close(wfd);
+                if w == msg.len() as i64 && n == msg.len() as i64 && &inbuf[..msg.len()] == &msg[..] {
+                    println!("[TEST 5] pipe(): los 26 bytes escritos se leen identicos");
+                } else {
+                    println!("[TEST 5] FALLO pipe: escritos={} leidos={}", w, n);
                 }
             }
-            portix_rt::syscall::sys_close(rfd);
-            portix_rt::syscall::sys_close(wfd);
-        }
-        Err(_) => {
-            println!("[TEST 5] pipe() failed");
+            Err(e) => println!("[TEST 5] FALLO pipe(): {:?}", e),
         }
     }
 
-    // 4. Test stat & fstat
+    let mut tam_hello: i64 = -1;
     match stat("/bin/hello") {
-        Ok(st) => {
-            println!("[TEST 6] stat(/bin/hello): size={} mode=0{:o}", st.st_size, st.st_mode);
+        Ok(st) if (st.st_mode & 0o170000) == 0o100000 && st.st_size > 0 => {
+            tam_hello = st.st_size as i64;
+            println!("[TEST 6] stat(/bin/hello): fichero regular de {} bytes", st.st_size);
         }
-        Err(_) => {
-            println!("[TEST 6] stat(/bin/hello) failed");
-        }
+        Ok(st) => println!("[TEST 6] FALLO stat(/bin/hello): size={} mode=0{:o}", st.st_size, st.st_mode),
+        Err(e) => println!("[TEST 6] FALLO stat(/bin/hello): {:?}", e),
     }
 
     match File::open("/bin/hello", O_RDONLY) {
         Ok(file) => {
-            if let Ok(st) = file.fstat() {
-                println!("[TEST 7] fstat(fd={}): size={} mode=0{:o}", file.fd, st.st_size, st.st_mode);
+            match file.fstat() {
+                Ok(st) if st.st_size as i64 == tam_hello && (st.st_mode & 0o170000) == 0o100000 => {
+                    println!("[TEST 7] fstat() coincide con stat(): mismo tamano y fichero regular");
+                }
+                Ok(st) => println!("[TEST 7] FALLO fstat: size={} (stat dio {}) mode=0{:o}", st.st_size, tam_hello, st.st_mode),
+                Err(e) => println!("[TEST 7] FALLO fstat: {:?}", e),
             }
             let pos = file.lseek(4, 0); // SEEK_SET = 0
-            println!("[TEST 8] lseek(SEEK_SET, 4) = {}", pos);
-        }
-        Err(_) => {
-            println!("[TEST 7 & 8] open(/bin/hello) failed");
-        }
-    }
-
-    // 5. Test fork & waitpid
-    println!("[TEST 9] Testing fork()...");
-    let cpid = fork();
-    if cpid == 0 {
-        println!("  [CHILD] Hello from child! PID={}, exiting with code 42...", getpid());
-        exit(42);
-    } else if cpid > 0 {
-        println!("  [PARENT] Child spawned with PID={}. Waiting with waitpid()...", cpid);
-        let mut status: i32 = 0;
-        let reaped = waitpid(cpid as i32, &mut status, 0);
-        println!("  [PARENT] waitpid reaped child PID={} with exit status={}", reaped, status);
-    } else {
-        println!("  [FORK] fork() returned {} (failed)", cpid);
-    }
-
-    // 6. Test Input APIs (get_mouse & poll_key)
-    if let Some(m) = portix_rt::get_mouse() {
-        println!("[TEST 10] get_mouse() = x:{} y:{} btns:{}", m.x, m.y, m.buttons);
-    } else {
-        println!("[TEST 10] get_mouse() returned None (failed)");
-    }
-
-    // 7. Test User & Credential APIs (getuid & getgid)
-    let uid = portix_rt::getuid();
-    let gid = portix_rt::getgid();
-    println!("[TEST 11] getuid() = {}, getgid() = {}", uid, gid);
-
-    // 8. Test dup2 & File Descriptor Redirection
-    match File::open("/etc/hostname", O_RDONLY) {
-        Ok(file) => {
-            let dup_fd = dup2(file.fd, 10);
-            if dup_fd == 10 {
-                let mut host_buf = [0u8; 16];
-                let n = portix_rt::syscall::sys_read(10, host_buf.as_mut_ptr(), host_buf.len() - 1);
-                if n > 0 {
-                    let len = (n as usize).min(host_buf.len() - 1);
-                    if let Ok(h) = core::str::from_utf8(&host_buf[..len]) {
-                        print!("[TEST 12] dup2(fd={}, 10) read: '{}'", file.fd, h);
-                    }
-                }
-                portix_rt::syscall::sys_close(10);
-                println!("[TEST 12] dup2 redirection SUCCESS");
+            if pos == 4 {
+                println!("[TEST 8] lseek(SEEK_SET, 4) = 4");
             } else {
-                println!("[TEST 12] dup2 failed: ret={}", dup_fd);
+                println!("[TEST 8] FALLO lseek(SEEK_SET, 4): {}", pos);
             }
         }
-        Err(_) => {
-            println!("[TEST 12] open(/etc/hostname) failed");
+        Err(e) => println!("[TEST 7] FALLO open(/bin/hello): {:?} (la TEST 8 tampoco corre)", e),
+    }
+
+    {
+        let cpid = fork();
+        if cpid == 0 {
+            exit(42);
+        }
+        let mut status: i32 = 0;
+        let reaped = if cpid > 0 { waitpid(cpid as i32, &mut status, 0) } else { -1 };
+        if cpid > 0 && reaped as i64 == cpid as i64 && portix_rt::wexitstatus(status) == 42 {
+            println!("[TEST 9] fork() + waitpid(): el hijo sale con 42 y el padre lo recoge");
+        } else {
+            println!("[TEST 9] FALLO fork/waitpid: cpid={} reaped={} status={}", cpid, reaped, status);
         }
     }
 
-    // 9. Test WNOHANG non-blocking waitpid
-    let cpid_hang = fork();
-    if cpid_hang == 0 {
-        sleep(2);
-        exit(77);
-    } else if cpid_hang > 0 {
-        let mut status: i32 = 0;
-        let non_block_res = waitpid(cpid_hang as i32, &mut status, WNOHANG);
-        println!("[TEST 13] WNOHANG check: non_block_res={} (expected 0 or PID)", non_block_res);
-        let final_reap = waitpid(cpid_hang as i32, &mut status, 0);
-        println!("[TEST 13] final waitpid reaped PID={} status={}", final_reap, status);
+    match portix_rt::get_mouse() {
+        Some(m) => println!("[TEST 10] get_mouse() devuelve el estado del raton: x={} y={} botones={}", m.x, m.y, m.buttons),
+        None => println!("[TEST 10] FALLO get_mouse(): sin estado"),
     }
 
-    // 10. Test Syscall Memory Boundary & Invalid Pointer Validation
+    {
+        let uid = portix_rt::getuid();
+        let gid = portix_rt::getgid();
+        if uid == 0 && gid == 0 {
+            println!("[TEST 11] getuid() = 0 y getgid() = 0: la suite empieza como root");
+        } else {
+            println!("[TEST 11] FALLO credenciales iniciales: uid={} gid={}", uid, gid);
+        }
+    }
+
+    {
+        let directo = portix_rt::fs::read("/etc/hostname").unwrap_or_default();
+        match File::open("/etc/hostname", O_RDONLY) {
+            Ok(file) => {
+                let dup_fd = dup2(file.fd, 10);
+                let mut host_buf = [0u8; 64];
+                let n = if dup_fd == 10 { portix_rt::syscall::sys_read(10, host_buf.as_mut_ptr(), host_buf.len()) } else { -1 };
+                if dup_fd == 10 { portix_rt::syscall::sys_close(10); }
+                let largo = directo.len().min(host_buf.len());
+                if dup_fd == 10 && n > 0 && n as usize == largo && &host_buf[..largo] == &directo[..largo] {
+                    println!("[TEST 12] dup2(fd, 10): el fd 10 lee el mismo /etc/hostname que el original");
+                } else {
+                    println!("[TEST 12] FALLO dup2: ret={} leidos={} esperados={}", dup_fd, n, directo.len());
+                }
+            }
+            Err(e) => println!("[TEST 12] FALLO open(/etc/hostname): {:?}", e),
+        }
+    }
+
+    {
+        let cpid_hang = fork();
+        if cpid_hang == 0 {
+            sleep(2);
+            exit(77);
+        }
+        let mut status: i32 = 0;
+        let non_block_res = if cpid_hang > 0 { waitpid(cpid_hang as i32, &mut status, WNOHANG) } else { -1 };
+        let final_reap = if cpid_hang > 0 { waitpid(cpid_hang as i32, &mut status, 0) } else { -1 };
+        if non_block_res == 0 && final_reap as i64 == cpid_hang as i64 && portix_rt::wexitstatus(status) == 77 {
+            println!("[TEST 13] waitpid(WNOHANG) devuelve 0 con el hijo vivo; despues lo recoge con 77");
+        } else {
+            println!("[TEST 13] FALLO WNOHANG: inmediato={} final={} status={}", non_block_res, final_reap, status);
+        }
+    }
+
     let invalid_read = portix_rt::syscall::sys_read(0, core::ptr::null_mut(), 10);
     let invalid_write = portix_rt::syscall::sys_write(1, core::ptr::null(), 10);
     let invalid_stat = portix_rt::syscall::sys_stat(0xDEAD_BEEF_0000 as *const u8, core::ptr::null_mut());
@@ -257,28 +273,22 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // 11. Test File Append and Truncate Semantics in /tmp (ramfs)
-    match File::open("/tmp/test_append.txt", O_CREAT | O_WRONLY | O_TRUNC) {
-        Ok(f) => {
+    {
+        if let Ok(f) = File::open("/tmp/test_append.txt", O_CREAT | O_WRONLY | O_TRUNC) {
+            let _ = f.write(b"CONTENIDO_VIEJO_MAS_LARGO_QUE_EL_NUEVO_0123456789");
+        }
+        if let Ok(f) = File::open("/tmp/test_append.txt", O_WRONLY | O_TRUNC) {
             let _ = f.write(b"INIT_DATA;");
         }
-        Err(_) => println!("[TEST 15] File create failed"),
-    }
-    match File::open("/tmp/test_append.txt", O_WRONLY | O_APPEND) {
-        Ok(f) => {
+        if let Ok(f) = File::open("/tmp/test_append.txt", O_WRONLY | O_APPEND) {
             let _ = f.write(b"APPENDED_DATA;");
         }
-        Err(_) => println!("[TEST 15] File append open failed"),
-    }
-    match File::open("/tmp/test_append.txt", O_RDONLY) {
-        Ok(f) => {
-            let mut read_back = [0u8; 64];
-            if let Ok(n) = f.read(&mut read_back) {
-                if let Ok(s) = core::str::from_utf8(&read_back[..n]) {
-                    println!("[TEST 15] Append/Truncate result ({} bytes): '{}'", n, s);
-                }
-            }
+        let leido = portix_rt::fs::read("/tmp/test_append.txt").unwrap_or_default();
+        if &leido[..] == b"INIT_DATA;APPENDED_DATA;" {
+            println!("[TEST 15] O_TRUNC y O_APPEND: el fichero contiene exactamente INIT_DATA;APPENDED_DATA;");
+        } else {
+            println!("[TEST 15] FALLO O_TRUNC/O_APPEND: {:?}", core::str::from_utf8(&leido));
         }
-        Err(_) => println!("[TEST 15] File read failed"),
     }
 
     // [2.2.0] TEST 4927: syslog(2)/klogctl real sobre el registro del nucleo.
@@ -2321,10 +2331,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let bad_read = portix_rt::syscall::sys_read(999, cwd_buf.as_mut_ptr(), 10);
     let mut dummy_st = [0u8; 128];
     let bad_fstat = portix_rt::syscall::sys_fstat(999, dummy_st.as_mut_ptr());
-    if bad_close < 0 && bad_read < 0 && bad_fstat < 0 {
+    if bad_close == -9 && bad_read == -9 && bad_fstat == -9 { // -EBADF exacto en las tres
         println!("[TEST 18] EBADF bounds check: invalid FDs correctly rejected");
     } else {
-        println!("[TEST 18] EBADF bounds check failed");
+        println!("[TEST 18] EBADF bounds check failed: close={} read={} fstat={}", bad_close, bad_read, bad_fstat);
     }
 
     // 15. Pipe Multi-chunk Streaming (> 128 bytes)
@@ -2376,7 +2386,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let kill_self = portix_rt::kill(my_pid as i32, 0);
     let kill_bad_pid = portix_rt::kill(99999, 0);
     let kill_bad_sig = portix_rt::kill(my_pid as i32, -1);
-    if kill_self == 0 && kill_bad_pid < 0 && kill_bad_sig < 0 {
+    if kill_self == 0 && kill_bad_pid == -3 && kill_bad_sig == -22 {
         println!("[TEST 21] kill() signal validation passed: ESRCH and EINVAL handled");
     } else {
         println!("[TEST 21] kill() signal validation failed: {} {} {}", kill_self, kill_bad_pid, kill_bad_sig);
@@ -3025,7 +3035,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let res = portix_rt::syscall::sys_open(b"/tmp/never_exist_posix_99.txt\0".as_ptr(), 0);
         let mut st = [0u8; 128];
         let st_res = portix_rt::syscall::sys_stat(b"/tmp/never_exist_posix_99.txt\0".as_ptr(), st.as_mut_ptr());
-        if res < 0 && st_res < 0 {
+        if res == -2 && st_res == -2 { // -ENOENT exacto
             println!("[TEST 60] O_RDONLY non-existent file cleanly rejected with ENOENT: res={} stat={}", res, st_res);
         } else {
             if res >= 0 { let _ = portix_rt::syscall::sys_close(res as i32); }
@@ -3423,7 +3433,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r1 = portix_rt::fcntl(-1, portix_rt::F_GETFD, 0);
         let r2 = portix_rt::fcntl(99, portix_rt::F_GETFD, 0);
-        if r1.is_err() && r2.is_err() {
+        if r1 == Err(-9) && r2 == Err(-9) {
             println!("[TEST 83] sys_fcntl invalid fd safely rejected with EBADF (-1 and 99)");
         } else {
             println!("[TEST 83] sys_fcntl invalid fd failed: r1={:?} r2={:?}", r1, r2);
@@ -3433,7 +3443,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 80. sys_fcntl EINVAL on Unknown Command
     {
         let ret = portix_rt::fcntl(1, 9999, 0);
-        if ret.is_err() {
+        if ret == Err(-22) {
             println!("[TEST 84] sys_fcntl unknown command safely rejected with EINVAL");
         } else {
             println!("[TEST 84] sys_fcntl unknown command accepted: {:?}", ret);
@@ -3448,7 +3458,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let ret = portix_rt::syscall::sys_write(rfd, b"TEST".as_ptr(), 4);
             let _ = portix_rt::syscall::sys_close(p_fds[0]);
             let _ = portix_rt::syscall::sys_close(p_fds[1]);
-            if ret < 0 {
+            if ret == -9 { // -EBADF exacto
                 println!("[TEST 85] sys_write on read-only PipeRead safely rejected with EBADF");
             } else {
                 println!("[TEST 85] sys_write on PipeRead incorrectly succeeded: {}", ret);
@@ -3467,7 +3477,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let ret = portix_rt::syscall::sys_read(wfd, buf.as_mut_ptr(), 4);
             let _ = portix_rt::syscall::sys_close(p_fds[0]);
             let _ = portix_rt::syscall::sys_close(p_fds[1]);
-            if ret < 0 {
+            if ret == -9 { // -EBADF exacto
                 println!("[TEST 86] sys_read on write-only PipeWrite safely rejected with EBADF");
             } else {
                 println!("[TEST 86] sys_read on PipeWrite incorrectly succeeded: {}", ret);
@@ -3554,7 +3564,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let ret = portix_rt::syscall::sys_bind(p_fds[0], saddr.as_ptr(), 16);
             let _ = portix_rt::syscall::sys_close(p_fds[0]);
             let _ = portix_rt::syscall::sys_close(p_fds[1]);
-            if ret < 0 {
+            if ret == -88 { // -ENOTSOCK exacto
                 println!("[TEST 90] sys_bind on non-socket fd safely rejected with ENOTSOCK");
             } else {
                 println!("[TEST 90] sys_bind on non-socket fd incorrectly succeeded: {}", ret);
@@ -4129,10 +4139,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 121. sys_getpgid Non-Existent Process Rejection (ESRCH)
     {
         let res = portix_rt::getpgid(99999);
-        if res.is_err() {
+        if res == Err(-3) {
             println!("[TEST 125] sys_getpgid on non-existent PID safely returns -ESRCH");
         } else {
-            println!("[TEST 125] getpgid non-existent succeeded unexpectedly: {:?}", res);
+            println!("[TEST 125] getpgid non-existent returned: {:?}", res);
         }
     }
 
@@ -4153,10 +4163,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 123. sys_getsid Non-Existent Process Rejection (ESRCH)
     {
         let res = portix_rt::getsid(99999);
-        if res.is_err() {
+        if res == Err(-3) {
             println!("[TEST 127] sys_getsid on non-existent PID safely returns -ESRCH");
         } else {
-            println!("[TEST 127] getsid non-existent succeeded unexpectedly: {:?}", res);
+            println!("[TEST 127] getsid non-existent returned: {:?}", res);
         }
     }
 
@@ -4166,10 +4176,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let my_pg = portix_rt::getpgrp();
         if my_pid == my_pg {
             let res = portix_rt::setsid();
-            if res.is_err() {
+            if res == Err(-1) {
                 println!("[TEST 128] sys_setsid() group leader rejection verified (EPERM)");
             } else {
-                println!("[TEST 128] setsid on group leader unexpectedly succeeded: {:?}", res);
+                println!("[TEST 128] setsid on group leader returned: {:?}", res);
             }
         } else {
             println!("[TEST 128] skipped group leader check: pid={} pg={}", my_pid, my_pg);
@@ -5272,8 +5282,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 205. sys_chown On Non-Existent Path (EPERM or ENOENT)
     {
         let res = portix_rt::chown("/tmp/nonexistent_chown.txt", 0, 0);
-        if res == Err(-1) || res == Err(-2) {
-            println!("[TEST 209] sys_chown on non-existent path safely handled (-EPERM/-ENOENT)");
+        if res == Err(-2) {
+            println!("[TEST 209] sys_chown on non-existent path returns -ENOENT");
         } else {
             println!("[TEST 209] chown non-existent failed: {:?}", res);
         }
@@ -5323,8 +5333,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let r_pipe = portix_rt::fchown(r_fd, 0, 0);
             let _ = portix_rt::syscall::sys_close(r_fd);
             let _ = portix_rt::syscall::sys_close(w_fd);
-            if r_pipe == Err(-1) || r_pipe == Err(-22) {
-                println!("[TEST 213] sys_fchown on pipe descriptor safely rejected (-EPERM/-EINVAL)");
+            if r_pipe == Err(-1) {
+                println!("[TEST 213] sys_fchown(0, 0) on own pipe without root returns -EPERM");
             } else {
                 println!("[TEST 213] fchown pipe failed: {:?}", r_pipe);
             }
@@ -5740,7 +5750,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let iov = [portix_rt::syscall::IoVec { iov_base: b"X".as_ptr() as *mut u8, iov_len: 1 }];
         let res = portix_rt::writev(99, &iov);
-        if res == Err(-1) || res == Err(-9) {
+        if res == Err(-9) {
             println!("[TEST 241] writev on invalid FD rejected with -EBADF");
         } else {
             println!("[TEST 241] writev on invalid FD returned: {:?}", res);
@@ -9682,7 +9692,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 511. sys_vmsplice with non-pipe fd rejected with -EINVAL (-22)
+    // 511. sys_vmsplice with non-pipe fd rejected with -EBADF (-9), como Linux (T-104)
     {
         let fd = portix_rt::syscall::sys_open(b"/tmp/test_sync.dat\0".as_ptr(), 0);
         let mut data = [0u8; 8];
@@ -9694,8 +9704,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_vmsplice(fd as i32, &iov, 1, 0)
         } else { -1 };
         if fd >= 0 { portix_rt::syscall::sys_close(fd as i32); }
-        if ret == -22 {
-            println!("[TEST 511] sys_vmsplice on non-pipe fd rejected with -EINVAL (-22)");
+        if ret == -9 {
+            println!("[TEST 511] sys_vmsplice on non-pipe fd rejected with -EBADF (-9)");
         } else {
             println!("[TEST 511] sys_vmsplice non-pipe failed: ret={}", ret);
         }
@@ -15925,11 +15935,19 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1014. Process getppid query
     {
-        let ppid = portix_rt::syscall::sys_getppid();
-        if ppid > 0 || ppid == 0 {
-            println!("[TEST 1014] Process getppid query verified");
+        // [T-104] Antes: `ppid > 0 || ppid == 0`, cierto siempre. test_posix lo lanza la consola del
+        // nucleo (su ppid es 0, verdad), asi que se comprueba en un hijo: su getppid es el pid del padre.
+        let padre = portix_rt::getpid() as u64;
+        let pid = fork();
+        if pid == 0 {
+            exit(if portix_rt::syscall::sys_getppid() == padre { 0 } else { 1 });
+        }
+        let mut st: i32 = 0;
+        let w = if pid > 0 { waitpid(pid as i32, &mut st, 0) } else { -1 };
+        if pid > 0 && w as i64 == pid as i64 && portix_rt::wexitstatus(st) == 0 {
+            println!("[TEST 1014] getppid in a forked child returns the parent pid");
         } else {
-            println!("[TEST 1014] Process getppid failed: {}", ppid);
+            println!("[TEST 1014] Process getppid failed: pid={} w={} status={}", pid, w, st);
         }
     }
 
@@ -16226,7 +16244,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let self_res = portix_rt::syscall::sys_kill(my_pid as i32, 0);
         let non_res = portix_rt::syscall::sys_kill(99999, 0);
-        if self_res == 0 && (non_res == -1 || non_res == -3) {
+        if self_res == 0 && non_res == -3 {
             println!("[TEST 1033] kill(pid, 0) existence and ESRCH probe verified");
         } else {
             println!("[TEST 1033] kill probe failed: self={} non={}", self_res, non_res);
@@ -17675,7 +17693,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut buf = [0u8; 16];
         let gx_after = portix_rt::syscall::sys_getxattr(path.as_ptr(), key.as_ptr(), buf.as_mut_ptr(), 16);
         let _ = portix_rt::syscall::sys_unlink(path.as_ptr());
-        if rx == 0 && (gx_after == -2 || gx_after == -61) {
+        if rx == 0 && gx_after == -61 {
             println!("[TEST 1140] sys_removexattr attribute deletion verified");
         } else {
             println!("[TEST 1140] removexattr failed: rx={} after={}", rx, gx_after);
@@ -18396,7 +18414,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let key = b"user.nonexistent\0";
         let r = portix_rt::syscall::sys_lremovexattr(path.as_ptr(), key.as_ptr());
         let _ = portix_rt::syscall::sys_unlink(path.as_ptr());
-        if r == -61 || r == -2 { // ENODATA or ENOENT
+        if r == -61 { // -ENODATA exacto
             println!("[TEST 1194] sys_lremovexattr nonexistent attribute returns -ENODATA verified");
         } else {
             println!("[TEST 1194] lremovexattr failed: r={}", r);
@@ -26411,7 +26429,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         if sfd >= 0 {
             let res = portix_rt::syscall::sys_accept4(sfd, core::ptr::null_mut(), core::ptr::null_mut(), 0x1234_5678);
             portix_rt::syscall::sys_close(sfd);
-            if res == -22 || res == -88 {
+            if res == -22 {
                 println!("[TEST 1780] sys_accept4 invalid flags returns -EINVAL verified");
             } else {
                 println!("[TEST 1780] unexpected: {}", res);
@@ -27891,9 +27909,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1909. sys_vmsplice non-pipe fd returns -EINVAL
     {
-        let res = portix_rt::syscall::sys_vmsplice(0, core::ptr::null(), 1, 0);
-        if res == -22 || res == -14 {
-            println!("[TEST 1909] sys_vmsplice non-pipe fd returns -EINVAL verified");
+        let mut dato = [7u8; 8];
+        let iov = portix_rt::syscall::IoVec { iov_base: dato.as_mut_ptr(), iov_len: dato.len() };
+        let fd = portix_rt::syscall::sys_open(b"/etc/hostname\0".as_ptr(), 0);
+        let res = portix_rt::syscall::sys_vmsplice(fd as i32, &iov as *const _, 1, 0);
+        if fd >= 0 { let _ = portix_rt::syscall::sys_close(fd as i32); }
+        if fd >= 0 && res == -9 { // -EBADF: Linux exige una tuberia
+            println!("[TEST 1909] sys_vmsplice on a regular file returns -EBADF");
         } else {
             println!("[TEST 1909] unexpected: {}", res);
         }
@@ -28234,7 +28256,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let _ = portix_rt::syscall::sys_listen(sfd, 5);
             let res = portix_rt::syscall::sys_accept4(sfd, core::ptr::null_mut(), core::ptr::null_mut(), 0x800);
             portix_rt::syscall::sys_close(sfd);
-            if res == -11 || res == -88 {
+            if res == -11 {
                 println!("[TEST 1930] socket non-blocking accept EAGAIN verified");
             } else {
                 println!("[TEST 1930] unexpected: {}", res);
@@ -36486,10 +36508,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let _ = f.write(c_src);
         }
         if let Ok(f) = portix_rt::File::open("/tmp/src/test.c", portix_rt::O_RDONLY) {
-            let mut read_buf = [0u8; 64];
+            let mut read_buf = [0u8; 128];
             let n = f.read(&mut read_buf).unwrap_or(0);
-            if n > 0 {
-                println!("[TEST 2666] native c compilation source tree verification passed (read {} bytes)", n);
+            if n == c_src.len() && &read_buf[..n] == &c_src[..] {
+                println!("[TEST 2666] fuente C escrita y releida identica en /tmp/src/test.c, sin compilar ({} bytes)", n);
             } else {
                 println!("[TEST 2666] native c compiler source read failed");
             }
@@ -36506,10 +36528,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let _ = f.write(rs_src);
         }
         if let Ok(f) = portix_rt::File::open("/tmp/src/test.rs", portix_rt::O_RDONLY) {
-            let mut read_buf = [0u8; 64];
+            let mut read_buf = [0u8; 128];
             let n = f.read(&mut read_buf).unwrap_or(0);
-            if n > 0 {
-                println!("[TEST 2667] native rust compilation source tree verification passed (read {} bytes)", n);
+            if n == rs_src.len() && &read_buf[..n] == &rs_src[..] {
+                println!("[TEST 2667] fuente Rust escrita y releida identica en /tmp/src/test.rs, sin compilar ({} bytes)", n);
             } else {
                 println!("[TEST 2667] native rust compiler source read failed");
             }
@@ -36527,14 +36549,21 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         saddr[2] = 0x1F; saddr[3] = 0x40; // puerto 8000 (repositorio HTTP real)
         saddr[4] = 10; saddr[5] = 0; saddr[6] = 2; saddr[7] = 2; // 10.0.2.2
         let c_res = portix_rt::syscall::sys_connect(sock, saddr.as_ptr(), 16);
-        let req = b"GET /crates/serde/download HTTP/1.1\r\nHost: crates.io\r\n\r\n";
-        let sent = portix_rt::syscall::sys_write(sock, req.as_ptr(), req.len());
+        let req = b"GET /prueba-ventana.bin HTTP/1.0\r\nHost: 10.0.2.2\r\n\r\n";
+        let sent = if c_res == 0 { portix_rt::syscall::sys_write(sock, req.as_ptr(), req.len()) } else { -1 };
+        let mut resp = [0u8; 32];
+        let mut got = 0usize;
+        while c_res == 0 && got < 12 {
+            let r = portix_rt::syscall::sys_read(sock, resp[got..].as_mut_ptr(), resp.len() - got);
+            if r <= 0 { break; }
+            got += r as usize;
+        }
         let _ = portix_rt::syscall::sys_close(sock);
-
-        if c_res == 0 && sent == req.len() as i64 {
-            println!("[TEST 2668] package manager network crate fetch over tcp/ip verified (sent {} bytes)", sent);
+        let linea = core::str::from_utf8(&resp[..got]).unwrap_or("");
+        if c_res == 0 && sent == req.len() as i64 && linea.starts_with("HTTP/1.") && linea.get(9..12) == Some("200") {
+            println!("[TEST 2668] GET real al servidor de pruebas 10.0.2.2:8000: respuesta HTTP 200 ({} bytes de peticion)", sent);
         } else {
-            println!("[TEST 2668] package manager network crate fetch failed");
+            println!("[TEST 2668] GET al servidor de pruebas failed: connect={} sent={} respuesta={:?}", c_res, sent, linea);
         }
     }
 
@@ -36545,7 +36574,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         if let Ok(f) = portix_rt::File::open("/tmp/libserde.rlib", portix_rt::O_CREAT | portix_rt::O_WRONLY | portix_rt::O_TRUNC) {
             let _ = f.write(lib_data);
             let _ = portix_rt::syscall::sys_close(f.fd);
-            println!("[TEST 2669] rust crate persistence in /tmp/libserde.rlib verified");
+            let releido = portix_rt::fs::read("/tmp/libserde.rlib").unwrap_or_default();
+            if &releido[..] == &lib_data[..] { println!("[TEST 2669] /tmp/libserde.rlib escrito y releido identico"); } else { println!("[TEST 2669] relectura de /tmp/libserde.rlib distinta: {} bytes", releido.len()); }
         } else {
             println!("[TEST 2669] rust crate persistence failed");
         }
@@ -36566,14 +36596,21 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         saddr[2] = 0x1F; saddr[3] = 0x40; // puerto 8000 (repositorio HTTP real)
         saddr[4] = 10; saddr[5] = 0; saddr[6] = 2; saddr[7] = 2; // 10.0.2.2
         let c_res = portix_rt::syscall::sys_connect(sock, saddr.as_ptr(), 16);
-        let req = b"GET /crates/math/download HTTP/1.1\r\nHost: crates.io\r\n\r\n";
-        let sent = portix_rt::syscall::sys_write(sock, req.as_ptr(), req.len());
+        let req = b"GET /crates/math/download HTTP/1.0\r\nHost: 10.0.2.2\r\n\r\n";
+        let sent = if c_res == 0 { portix_rt::syscall::sys_write(sock, req.as_ptr(), req.len()) } else { -1 };
+        let mut resp = [0u8; 32];
+        let mut got = 0usize;
+        while c_res == 0 && got < 12 {
+            let r = portix_rt::syscall::sys_read(sock, resp[got..].as_mut_ptr(), resp.len() - got);
+            if r <= 0 { break; }
+            got += r as usize;
+        }
         let _ = portix_rt::syscall::sys_close(sock);
-
-        if c_res == 0 && sent == req.len() as i64 {
-            println!("[TEST 2671] cargo-portix math crate network download over tcp/ip verified (sent {} bytes)", sent);
+        let linea = core::str::from_utf8(&resp[..got]).unwrap_or("");
+        if c_res == 0 && sent == req.len() as i64 && linea.starts_with("HTTP/1.") && linea.get(9..12) == Some("404") {
+            println!("[TEST 2671] GET real de un crate que el servidor de pruebas no tiene: respuesta HTTP 404 ({} bytes de peticion)", sent);
         } else {
-            println!("[TEST 2671] cargo-portix math crate network download failed");
+            println!("[TEST 2671] GET 404 al servidor de pruebas failed: connect={} sent={} respuesta={:?}", c_res, sent, linea);
         }
     }
 
@@ -36584,7 +36621,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         if let Ok(f) = portix_rt::File::open("/tmp/libmath.rlib", portix_rt::O_CREAT | portix_rt::O_WRONLY | portix_rt::O_TRUNC) {
             let _ = f.write(math_meta);
             let _ = portix_rt::syscall::sys_close(f.fd);
-            println!("[TEST 2672] math crate persistence in /tmp/libmath.rlib verified");
+            let releido = portix_rt::fs::read("/tmp/libmath.rlib").unwrap_or_default();
+            if &releido[..] == &math_meta[..] { println!("[TEST 2672] /tmp/libmath.rlib escrito y releido identico"); } else { println!("[TEST 2672] relectura de /tmp/libmath.rlib distinta: {} bytes", releido.len()); }
         } else {
             println!("[TEST 2672] math crate persistence failed");
         }
@@ -39169,8 +39207,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 2860. Restartable Sequences sys_rseq (Syscall 334) Standard Return
     {
         let rseq_ret = portix_rt::syscall::sys_rseq(core::ptr::null_mut(), 0, 0, 0);
-        if rseq_ret == 0 || rseq_ret == -38 || rseq_ret == -22 {
-            println!("[TEST 2860] restartable sequences sys_rseq (syscall 334) standard return verified");
+        if rseq_ret == -38 { // -ENOSYS: rseq no esta implementado (limpieza 2c); glibc cae a getcpu
+            println!("[TEST 2860] sys_rseq (syscall 334) returns -ENOSYS: rseq is not implemented");
         } else {
             println!("[TEST 2860] rseq failed: ret={}", rseq_ret);
         }
@@ -40102,8 +40140,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 2967. PTRACE_ATTACH Target PID Attachment
     {
         let r = portix_rt::syscall::sys_ptrace(portix_rt::syscall::PTRACE_ATTACH, 99999, 0, 0);
-        if r == -3 || r == -22 { // -ESRCH or -EINVAL for non-existent target
-            println!("[TEST 2967] ptrace_attach target pid attachment verified");
+        if r == -3 { // -ESRCH: el pid no existe
+            println!("[TEST 2967] ptrace_attach to a nonexistent pid returns -ESRCH");
         } else {
             println!("[TEST 2967] ptrace_attach failed: r={}", r);
         }
@@ -40195,8 +40233,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 2976. sys_mount Syscall (Syscall 165) Parameter Validation
     {
         let r = portix_rt::syscall::sys_mount(core::ptr::null(), core::ptr::null(), core::ptr::null(), 0, 0);
-        if r == -14 || r == -2 { // -EFAULT or -ENOENT for null dir
-            println!("[TEST 2976] sys_mount syscall (syscall 165) parameter validation verified");
+        if r == -14 { // -EFAULT: el destino es NULL
+            println!("[TEST 2976] sys_mount (syscall 165) with null target returns -EFAULT");
         } else {
             println!("[TEST 2976] mount null failed: r={}", r);
         }
@@ -40369,10 +40407,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let target = "/bin/ls";
         let linkpath = "/tmp/sh_symlink"; // Already exists
         let r = portix_rt::fs::symlink(target, linkpath);
-        if r.is_err() {
+        if r == Err(-17) {
             println!("[TEST 2991] symlink overwrite protection (-eexist) verified");
         } else {
-            println!("[TEST 2991] overwrite protection failed");
+            println!("[TEST 2991] overwrite protection failed: {:?}", r);
         }
     }
 

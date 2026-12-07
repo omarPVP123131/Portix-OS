@@ -53,6 +53,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
 | `30ab9e3` | decisiones del 2026-11-28 (4) |
 | `bfb57fd` | T-151: módulos que prometen más de lo que la suite comprueba |
-| (este cambio) | limpieza de etapa 0, bloque 2: T-097, T-098, T-099, T-100, T-107 y T-110 hechos; T-134 hecho (CI sin avisos de Node 20) |
+| `7b5b3e4` | limpieza de etapa 0, bloque 2: T-097, T-098, T-099, T-100, T-107 y T-110 hechos; T-134 hecho (CI sin avisos de Node 20) |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

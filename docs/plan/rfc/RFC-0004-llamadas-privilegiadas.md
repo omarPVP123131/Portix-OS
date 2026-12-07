@@ -55,6 +55,20 @@ diseño final dentro de RFC-0009. `BLOCK_READ`, retirada ya: `/dev/sda` con perm
 - **Pregunta 2** queda contestada por la opción (c): en el diseño final **ni root basta** sin una
   concesión; el «solo root» de la etapa A es transitorio.
 
+## Estado de la implementación
+
+- **Opción (a), hecha (T-056, T-057).** `REG_IRQ`, `IOPORT`, `IOREAD`, `IOWRITE` y `MMAP_DEVICE` exigen
+  euid 0 en cada llamada (`puede_tocar_hardware()` en `kernel/src/syscall/mod.rs`; falla cerrado si no
+  hay proceso actual). `BLOCK_READ` devuelve `ENOSYS` para todos y su número queda reservado.
+- **La prueba fallaba antes** (`docs/evidencias/t056/antes.txt`): un hijo con uid 1001 leyó el sector 0
+  del disco en crudo, registró la IRQ 7, leyó y escribió el puerto 0x80 y mapeó memoria física.
+  Ahora la TEST 4943 (nativa) y `abi-linux privilegiadas` (ABI Linux, entrando por `int 0x80`) dan
+  `EPERM` en las cinco y `ENOSYS` en `BLOCK_READ`.
+- **Consecuencia:** `portix-rt/gfx.rs` mapea el framebuffer con `MMAP_DEVICE`, así que los programas
+  gráficos nativos (`portix-wm`) necesitan root hasta T-139.
+- **Hallazgo:** `REG_IRQ` acepta cualquier pid y las rutas de las IRQ 1 y 12 desvían el teclado y el
+  ratón. Ahora solo root puede hacerlo; la concesión de T-139 debe limitarla al proceso concedido.
+
 ## Criterio de aceptación
 
 Prueba en la suite: un binario de Linux y un nativo sin privilegios reciben `EPERM`/`ENOSYS`
@@ -67,5 +81,6 @@ en las seis llamadas; con la concesión adecuada, el driver de prueba funciona.
 | `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
 | `d2170db` | plan: decisiones del usuario 2026-11-28 (RFC-0002 hibrido, RFC-0003/0004/0005 aprobadas; T-056..T-058 listo… |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; campo «Sustituye / absorbe» |
+| (este cambio) | T-056 y T-057 hechos: opción (a) aplicada, prueba nativa y de ABI Linux |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

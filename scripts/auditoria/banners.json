@@ -104,6 +104,7 @@
   "[DBGSUITE-PASS]": "wp-demo: solo si las tres anteriores pasan",
   "[FORKEXEC-PASS]": "portix-bench: ciclos fork+execve+waitpid sin fallos",
   "[LINUX-ABI-PASS]": "abi-linux: 7/7 llamadas con sus resultados",
+  "[LINUX-ABI-HW-PASS]": "abi-linux: sin root, las 5 llamadas nativas de hardware devuelven EPERM y BLOCK_READ ENOSYS (T-056)",
   "[PORTIX-BENCH-PASS]": "portix-bench: tres mediciones TSC no nulas",
   "[PORTIX-FUZZ-PASS]": "portix-fuzz: 24+24 rechazos esperados y sin panico",
   "[SESSION-BUF-PASS]": "dbg: bufer repartido entre DR0-DR3 (DR6 real)",

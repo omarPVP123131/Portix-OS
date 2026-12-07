@@ -705,6 +705,66 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-056, RFC-0004] TEST 4943: las llamadas nativas de hardware no son para
+    // cualquiera. Un hijo que baja a uid 1001 prueba las seis por int 0x80:
+    // BLOCK_READ (17) esta retirada para todos (ENOSYS); REG_IRQ (16), IOPORT (18),
+    // IOREAD (19), IOWRITE (20) y MMAP_DEVICE (21) dan EPERM sin root. Antes de
+    // T-057 el hijo leia el sector 0 del disco en crudo. Root sigue pudiendo
+    // registrar un puerto (opcion a de RFC-0004, transitoria hasta T-139).
+    // IRQ 7 y el puerto 0x80 (diagnostico POST) no los usa nadie: probarlos no
+    // desvia el teclado ni toca un dispositivo.
+    {
+        use portix_rt::syscall as sc;
+        let h = sc::sys_fork();
+        if h == 0 {
+            let _ = portix_rt::setuid(1001);
+            let mut sector = [0u8; 512];
+            let pid = portix_rt::getpid();
+            let (blk, irq, port, inb, outb, mmio) = unsafe {
+                let blk = portix_rt::syscall!(17u64, 0u64, 0u64, 1u64, sector.as_mut_ptr() as u64) as i64;
+                let irq = portix_rt::syscall!(16u64, 7u64, pid as u64) as i64;
+                let port = portix_rt::syscall!(18u64, 0x80u64, 1u64) as i64;
+                let inb = portix_rt::syscall!(19u64, 0x80u64) as i64;
+                let outb = portix_rt::syscall!(20u64, 0x80u64, 0u64) as i64;
+                let mmio = portix_rt::syscall!(21u64, 0xFD00_0000u64, 4096u64) as i64;
+                (blk, irq, port, inb, outb, mmio)
+            };
+            let firma = sector[510] == 0x55 && sector[511] == 0xAA;
+            println!("[T4943-HIJO] uid=1001: block_read={} (firma MBR leida={}) reg_irq={} ioport={} ioread={} iowrite={} mmap_device={}",
+                blk, firma, irq, port, inb, outb, mmio);
+            let mut fallos = 0i32;
+            if blk != -38 { fallos |= 1; }
+            if irq != -1 { fallos |= 2; }
+            if port != -1 { fallos |= 4; }
+            if inb != -1 { fallos |= 8; }
+            if outb != -1 { fallos |= 16; }
+            if mmio != -1 { fallos |= 32; }
+            sc::sys_exit(fallos);
+        }
+        let mut st = -1i32;
+        if h > 0 { let _ = sc::sys_waitpid(h as i32, &mut st, 0); }
+        let fallos = if h > 0 && st >= 0 { (st >> 8) & 0xff } else { -1 };
+        let euid = portix_rt::geteuid();
+        let (root_alta, root_baja, root_blk) = unsafe {
+            let a = portix_rt::syscall!(18u64, 0x80u64, 1u64) as i64;
+            let b = portix_rt::syscall!(18u64, 0x80u64, 0u64) as i64;
+            let mut sector = [0u8; 512];
+            let c = portix_rt::syscall!(17u64, 0u64, 0u64, 1u64, sector.as_mut_ptr() as u64) as i64;
+            (a, b, c)
+        };
+        // Con root, MMAP_DEVICE sigue validando los argumentos: -EINVAL.
+        let root_args = [portix_rt::syscall::sys_mmap_device(0, 4096),
+                         portix_rt::syscall::sys_mmap_device(0x1000, 0),
+                         portix_rt::syscall::sys_mmap_device(0x1000, 0x200_0000)];
+        let args_ok = root_args.iter().all(|&r| r == -22);
+        if euid == 0 && fallos == 0 && root_alta == 0 && root_baja == 0 && root_blk == -38 && args_ok {
+            println!("[TEST 4943] llamadas de hardware cerradas: sin root EPERM en REG_IRQ, IOPORT, IOREAD, IOWRITE y MMAP_DEVICE; BLOCK_READ retirada (ENOSYS); root registra un puerto");
+        } else {
+            println!("[TEST 4943] FAIL: llamadas de hardware abiertas: euid={} fallos_hijo=0x{:x} (1 block_read, 2 reg_irq, 4 ioport, 8 ioread, 16 iowrite, 32 mmap_device) root: ioport alta={} baja={} block_read={} mmap_device con argumentos malos={:?}",
+                euid, fallos, root_alta, root_baja, root_blk, root_args);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -32418,33 +32478,42 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2292. sys_mmap_device zero phys returns error
+    // 2292. sys_mmap_device sin privilegio y argumentos malos (fis 0) -> -EPERM
     {
+        // [T-057] Como los modulos (TEST 2287-2289): sin root el permiso se comprueba
+        // antes que los argumentos. test_posix ya no es root aqui. La validacion de
+        // argumentos con root la prueba TEST 4943.
         let res = portix_rt::syscall::sys_mmap_device(0, 4096);
-        if res == -22 { // -EINVAL
-            println!("[TEST 2292] sys_mmap_device zero phys returns error verified");
+        if res == -1 {
+            println!("[TEST 2292] mmap_device sin privilegio devuelve -EPERM antes de validar (fis 0)");
         } else {
-            println!("[TEST 2292] sys_mmap_device zero phys failed: {}", res);
+            println!("[TEST 2292] mmap_device sin privilegio fallido: {}", res);
         }
     }
 
-    // 2293. sys_mmap_device zero size returns error
+    // 2293. sys_mmap_device sin privilegio y argumentos malos (tamano 0) -> -EPERM
     {
+        // [T-057] Como los modulos (TEST 2287-2289): sin root el permiso se comprueba
+        // antes que los argumentos. test_posix ya no es root aqui. La validacion de
+        // argumentos con root la prueba TEST 4943.
         let res = portix_rt::syscall::sys_mmap_device(0x1000, 0);
-        if res == -22 { // -EINVAL
-            println!("[TEST 2293] sys_mmap_device zero size returns error verified");
+        if res == -1 {
+            println!("[TEST 2293] mmap_device sin privilegio devuelve -EPERM antes de validar (tamano 0)");
         } else {
-            println!("[TEST 2293] sys_mmap_device zero size failed: {}", res);
+            println!("[TEST 2293] mmap_device sin privilegio fallido: {}", res);
         }
     }
 
-    // 2294. sys_mmap_device excessive size returns error
+    // 2294. sys_mmap_device sin privilegio y argumentos malos (32 MiB) -> -EPERM
     {
+        // [T-057] Como los modulos (TEST 2287-2289): sin root el permiso se comprueba
+        // antes que los argumentos. test_posix ya no es root aqui. La validacion de
+        // argumentos con root la prueba TEST 4943.
         let res = portix_rt::syscall::sys_mmap_device(0x1000, 0x200_0000);
-        if res == -22 { // -EINVAL
-            println!("[TEST 2294] sys_mmap_device excessive size returns error verified");
+        if res == -1 {
+            println!("[TEST 2294] mmap_device sin privilegio devuelve -EPERM antes de validar (32 MiB)");
         } else {
-            println!("[TEST 2294] sys_mmap_device excessive size failed: {}", res);
+            println!("[TEST 2294] mmap_device sin privilegio fallido: {}", res);
         }
     }
 

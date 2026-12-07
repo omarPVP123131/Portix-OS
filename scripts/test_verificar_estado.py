@@ -63,7 +63,8 @@ class VerificarEstado(unittest.TestCase):
         self.assertTrue(any("version.rs" in e for e in v.comprobar(self.tmp)))
 
     def test_etapa_del_plan(self):
-        self.cambiar("docs/plan/PLAN_MAESTRO.md", "| lista para empezar |", "| en curso |")
+        # Una etapa futura marcada «en curso» (la primera «aprobado, en espera», B).
+        self.cambiar("docs/plan/PLAN_MAESTRO.md", "| aprobado, en espera |", "| en curso |")
         self.assertTrue(any("PLAN_MAESTRO" in e for e in v.comprobar(self.tmp)))
 
 

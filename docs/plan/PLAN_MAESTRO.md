@@ -68,7 +68,7 @@ Aprobada (RFC-0011):
 | Etapa | Qué | RFC | Tickets | Estado |
 |---|---|---|---|---|
 | **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0014 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142, T-148, T-150, T-151 | en curso: decisiones cerradas; hechos T-050…T-055, T-097…T-100, T-107, T-108, T-110, T-134, T-135, T-140…T-142 y T-148; faltan la limpieza (T-103…T-106, T-109, T-151) y la revisión de la referencia (T-150) |
-| **A. Cerrar agujeros** | llamadas privilegiadas (solo root), ABI por proceso en `vigilar`, aleatoriedad segura | 0004, 0005, 0007 | T-056…T-059, T-091 | lista para empezar |
+| **A. Cerrar agujeros** | llamadas privilegiadas (solo root), ABI por proceso en `vigilar`, aleatoriedad segura | 0004, 0005, 0007 | T-056…T-059, T-091 | lista para empezar; T-056 y T-057 adelantados y hechos (excepción aprobada: el agujero de seguridad va tras los bloques 1 y 2 de la etapa 0); faltan T-058, T-059 y T-091 |
 | **B. Sin paradas** | copias recuperables, `UserPtr`, sin pánicos, fuzzer | 0006, 0014 | T-060…T-066, T-092…T-096, T-101 | aprobado, en espera |
 | **C. Protecciones** | SMEP/SMAP/UMIP, W^X, guardas, ASLR, línea base honesta | 0007 | T-067…T-072, T-124, T-133, T-147 | aprobado, en espera |
 | **D. Optimización por diseño** | objetos, cerrojo por VMA, reclamación propia; fin del cerrojo grande; diseño de componentes intercambiables | 0008, 0013, 0017, 0023 | T-073…T-077, T-080…T-090, T-102, T-143 | aprobado, en espera |
@@ -105,7 +105,7 @@ Aprobada (RFC-0011):
 | [0023](rfc/RFC-0023-cambio-en-caliente.md) | Cambiar partes del sistema en caliente | **Aprobada** | C, E, F |
 | [0024](rfc/RFC-0024-reglas-de-ingenieria.md) | Reglas de ingeniería: qué se exige a cada cambio | Aprobada (lo anterior al plan; 5 preguntas abiertas) | continua |
 
-**Tickets:** 108 en [`TICKETS.md`](TICKETS.md): 19 hechos, 18 listos, 68 en espera de su etapa,
+**Tickets:** 108 en [`TICKETS.md`](TICKETS.md): 21 hechos, 16 listos, 68 en espera de su etapa,
 3 del usuario y ninguno bloqueado (las 24 RFC están aprobadas; RFC-0003 y RFC-0024 tienen preguntas abiertas de T-140).
 
 ## 5. Decisiones

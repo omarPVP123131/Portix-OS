@@ -1,0 +1,6 @@
+# T-056: la prueba con el núcleo anterior a T-057 (7b5b3e4 + pruebas nuevas), QEMU TCG, --solo loader,posix
+# test_posix TEST 4943 (nativo, int 0x80):
+[T4943-HIJO] uid=1001: block_read=512 (firma MBR leida=true) reg_irq=0 ioport=0 ioread=255 iowrite=0 mmap_device=70368744177664
+[TEST 4943] FAIL: llamadas de hardware abiertas: euid=0 fallos_hijo=0x3f (1 block_read, 2 reg_irq, 4 ioport, 8 ioread, 16 iowrite, 32 mmap_device) root: ioport alta=0 baja=0 block_read=512
+# abi-linux privilegiadas (ABI Linux): el setuid de Linux (105) no está traducido y devolvió ENOSYS, así que el proceso siguió como root; desde ahí la prueba usa setresuid (117).
+[ABI-LINUX] setuid(1001)=-38 euid=0: block_read=512 (firma MBR leida=true) reg_irq=0 ioport=0 ioread=255 iowrite=0 mmap_device=70368744177664

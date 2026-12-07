@@ -2261,6 +2261,8 @@ class PortixHeadlessRunner:
         print(f"  {GREEN if ok else RED}{'✓' if ok else '✗'}{RESET} {label:42} [{'PASS' if ok else 'FAIL'}] (antes={marcos_antes} despues={marcos_despues})")
         # [FRENTE C-5] Fallback del traductor ABI Linux medido: ENOSYS real.
         self.execute_and_verify("run abi-linux", "[LINUX-ABI-PASS]", "ABI Linux: 7/7 llamadas (incl. 999 -> ENOSYS) desde Ring 3", timeout=10.0)
+        # [T-056, RFC-0004] Un binario de Linux sin privilegios no llega al hardware por int 0x80.
+        self.execute_and_verify("run abi-linux privilegiadas", "[LINUX-ABI-HW-PASS]", "ABI Linux: sin root, EPERM en las llamadas nativas de hardware (T-056)", timeout=10.0)
         self.execute_and_verify("cat /proc/abi", "Numeros sin traduccion vistos : 999", "ABI Linux: fallback medido en /proc/abi (999 contabilizado)", timeout=10.0)
         # [2.2.0] vDSO (AT_SYSINFO_EHDR): clock_gettime/gettimeofday/time sin
         # syscall, entre dos lecturas del syscall, sin retroceder al cambiar de
@@ -5827,9 +5829,9 @@ class PortixHeadlessRunner:
             ("[TEST 2289] init_module sin privilegio devuelve -EPERM antes de leer la imagen (NULL)", "TEST 2289: init_module NULL sin privilegio = -EPERM"),
             ("[TEST 2290] init_module sin privilegio con longitud 0 devuelve -EPERM", "TEST 2290: init_module longitud 0 sin privilegio = -EPERM"),
             ("[TEST 2291] init_module sin privilegio con 10 MiB devuelve -EPERM", "TEST 2291: init_module 10 MiB sin privilegio = -EPERM"),
-            ("[TEST 2292] sys_mmap_device zero phys returns error verified", "TEST 2292: mmap_device Zero Phys Error"),
-            ("[TEST 2293] sys_mmap_device zero size returns error verified", "TEST 2293: mmap_device Zero Size Error"),
-            ("[TEST 2294] sys_mmap_device excessive size returns error verified", "TEST 2294: mmap_device Excess Size Error"),
+            ("[TEST 2292] mmap_device sin privilegio devuelve -EPERM antes de validar (fis 0)", "TEST 2292: mmap_device sin root: EPERM antes que los argumentos (Zero Phys, T-057)"),
+            ("[TEST 2293] mmap_device sin privilegio devuelve -EPERM antes de validar (tamano 0)", "TEST 2293: mmap_device sin root: EPERM antes que los argumentos (Zero Size, T-057)"),
+            ("[TEST 2294] mmap_device sin privilegio devuelve -EPERM antes de validar (32 MiB)", "TEST 2294: mmap_device sin root: EPERM antes que los argumentos (Excess Size, T-057)"),
             ("[TEST 2295] sys_get_mouse query state verified", "TEST 2295: get_mouse Query State"),
             ("[TEST 2296] sys_poll_key query verified", "TEST 2296: poll_key Query"),
             ("[TEST 2297] sys_yield voluntary execution verified", "TEST 2297: yield Voluntary Exec"),
@@ -8484,6 +8486,7 @@ class PortixHeadlessRunner:
         ("[TEST 4940] virtio-console: la consola del nucleo sale por virtio agrupada por linea", "TEST 4940: consola por virtio-console agrupada por linea"),
         ("[TEST 4941] volcado diferido: sin fsync los datos esperan en memoria", "TEST 4941: volcado diferido de ext2 (Dirty, diskstats, dirty_expire)"),
         ("[TEST 4942] /proc sin nodos inventados: ebpf, portix_dfs y release dan ENOENT", "TEST 4942: /proc sin nodos inventados (T-097)"),
+        ("[TEST 4943] llamadas de hardware cerradas: sin root EPERM", "TEST 4943: llamadas nativas de hardware solo para root; BLOCK_READ retirada (T-056)"),
         ("TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)", "TEST 4909: W^X real por pagina (NX en datos/pila, PROT_EXEC via mprotect)"),
         ("TEST 4900] SIGPIPE verificado", "TEST 4900: SIGPIPE + EPIPE en tuberia sin lectores"),
         ("TEST 4901] SIGPIPE accion por defecto verificada: hijo terminado por senal WTERMSIG=13", "TEST 4901: SIGPIPE por defecto termina el proceso (WIFSIGNALED/WTERMSIG POSIX)"),

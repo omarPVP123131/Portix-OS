@@ -44,8 +44,62 @@ unsafe fn linux_syscall(n: u64, a1: u64, a2: u64, a3: u64) -> i64 {
 
 const MSG: &[u8] = b"[ABI-LINUX] write(1) entregado por la puerta SYSCALL del kernel Portix\n";
 
+/// Llamada nativa de Portix por `int 0x80` (rax = número; rdi, rsi, rdx, r10).
+#[inline]
+unsafe fn nativa(n: u64, a1: u64, a2: u64, a3: u64, a4: u64) -> i64 {
+    let ret: i64;
+    core::arch::asm!(
+        "int $0x80",
+        inlateout("rax") n as i64 => ret,
+        in("rdi") a1, in("rsi") a2, in("rdx") a3, in("r10") a4,
+        lateout("rcx") _, lateout("r11") _,
+        options(nostack)
+    );
+    ret
+}
+
+/// [T-056, RFC-0004] `abi-linux privilegiadas`: un programa que habla la ABI de Linux
+/// baja a uid 1001 con el setresuid de Linux (117, puerta SYSCALL) y prueba las seis
+/// llamadas nativas de hardware por `int 0x80`. Hoy la ABI se elige por instrucción,
+/// así que cualquier binario de Linux puede llegar a ellas: sin root tienen que dar
+/// EPERM, y BLOCK_READ, retirada, ENOSYS. El proceso termina después; el shell que
+/// lo lanzó sigue siendo root.
+fn privilegiadas() -> i32 {
+    // setresuid y no setuid: la 105 de Linux aún no está traducida (da ENOSYS).
+    let su = unsafe { linux_syscall(117, 1001, 1001, 1001) };
+    let euid = unsafe { linux_syscall(107, 0, 0, 0) };
+    let pid = unsafe { linux_syscall(39, 0, 0, 0) };
+    let mut sector = [0u8; 512];
+    let blk = unsafe { nativa(17, 0, 0, 1, sector.as_mut_ptr() as u64) };
+    let irq = unsafe { nativa(16, 7, pid as u64, 0, 0) };
+    let port = unsafe { nativa(18, 0x80, 1, 0, 0) };
+    let inb = unsafe { nativa(19, 0x80, 0, 0, 0) };
+    let outb = unsafe { nativa(20, 0x80, 0, 0, 0) };
+    let mmio = unsafe { nativa(21, 0xFD00_0000, 4096, 0, 0) };
+    let firma = sector[510] == 0x55 && sector[511] == 0xAA;
+    println!("[ABI-LINUX] setresuid(1001)={} euid={}: block_read={} (firma MBR leida={}) reg_irq={} ioport={} ioread={} iowrite={} mmap_device={}",
+        su, euid, blk, firma, irq, port, inb, outb, mmio);
+    if su == 0 && euid == 1001 && blk == -38 && irq == -1 && port == -1 && inb == -1 && outb == -1 && mmio == -1 {
+        println!("[LINUX-ABI-HW-PASS] binario de Linux sin privilegios: EPERM en las cinco llamadas de hardware y BLOCK_READ retirada");
+        0
+    } else {
+        println!("[LINUX-ABI-HW-FAIL] un binario de Linux sin privilegios llega al hardware");
+        1
+    }
+}
+
 #[no_mangle]
-pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const u8) -> i32 {
+pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
+    if argc >= 2 {
+        // SAFETY: el núcleo deja en argv `argc` punteros a cadenas terminadas en 0.
+        let a1 = unsafe {
+            let p = *argv.add(1);
+            let mut n = 0usize;
+            while !p.is_null() && *p.add(n) != 0 { n += 1; }
+            if p.is_null() { &[][..] } else { core::slice::from_raw_parts(p, n) }
+        };
+        if a1 == b"privilegiadas" { return privilegiadas(); }
+    }
     println!("=== Verificador de ABI Linux (puerta SYSCALL / MSR LSTAR) ===");
 
     let mut ok = 0u32;

@@ -94,7 +94,9 @@ fn syscall_dispatch_core(
             SyscallResult(res as u64, sw)
         }
         SYS_REG_IRQ => SyscallResult(sys_reg_irq(a1, a2) as u64, 0),
-        SYS_BLOCK_READ => SyscallResult(sys_block_read(a1 as i32, a2, a3, a4) as u64, 0),
+        // [T-057, RFC-0004] Retirada: leía el disco en crudo saltándose los permisos.
+        // `/dev/sda` (0660) hace lo mismo con permisos. El número queda reservado.
+        SYS_BLOCK_READ => SyscallResult(-38i64 as u64, 0), // -ENOSYS
         SYS_IOPORT     => SyscallResult(sys_ioport(a1 as u16, a2 as u8) as u64, 0),
         SYS_IOREAD     => SyscallResult(sys_ioread(a1 as u16) as u64, 0),
         SYS_IOWRITE    => SyscallResult(sys_iowrite(a1 as u16, a2 as u8) as u64, 0),
@@ -5527,57 +5529,21 @@ fn sys_recv(buf: usize, len: usize, options: u32, current_rsp: u64) -> (i64, u64
 
 // ── SYS_REG_IRQ ────────────────────────────────────────────────────────────
 
-fn sys_reg_irq(irq: u64, pid: u64) -> i64 {
-    crate::ipc::register_irq(irq as usize, pid)
+// [T-057, RFC-0004] Las llamadas nativas que tocan el hardware (REG_IRQ, IOPORT, IOREAD,
+// IOWRITE y MMAP_DEVICE) son solo para root: antes no miraban quién llamaba y, como la ABI
+// se elige por instrucción, cualquier binario de Linux podía usarlas por `int 0x80` (leer
+// el disco en crudo, reprogramar el PCI, desviar el teclado con REG_IRQ). Es la opción (a)
+// de RFC-0004, transitoria: el diseño final (T-139) es una concesión explícita por proceso
+// y dispositivo que ni root tiene sin ella. Falla cerrado: sin proceso actual, no.
+// Cada llamada lo comprueba (no solo IOPORT): un proceso que registró un puerto como root
+// y luego bajó con setuid no puede seguir usándolo.
+fn puede_tocar_hardware() -> bool {
+    process::current_process().map(|p| p.euid == 0).unwrap_or(false)
 }
 
-// ── SYS_BLOCK_READ ──────────────────────────────────────────────────────────
-
-fn sys_block_read(dev_id: i32, lba: u64, count: u64, buf: u64) -> i64 {
-    if buf == 0 || count == 0 { return -22; }
-    // Max 128 sectors = 64 KB (overflow-safe check antes de multiplicar)
-    if count > 128 { return -22; }
-    let total_bytes = (count as usize) * 512;
-
-    let mut kbuf = alloc::vec![0u8; total_bytes];
-    crate::drivers::storage::vfs::volcar_pendientes(); // [2.2.0] leer lo ya escrito por ext2
-    let n = match crate::drivers::storage::registry::with_device(dev_id as usize, |d| {
-        let drive = match d {
-            Some(d) => d,
-            None => {
-                serial::write_str("[BLK] dev not found\n");
-                return None;
-            }
-        };
-        let n = (count as usize).min(drive.total_sectors() as usize);
-        let actual_bytes = n * 512;
-        kbuf.resize(actual_bytes, 0);
-        if drive.read_sectors(lba, n, &mut kbuf).is_err() {
-            serial::write_str("[BLK] read error\n");
-            return None;
-        }
-        Some(n)
-    }) {
-        Some(n) => n,
-        None => return -5,
-    };
-    let actual_bytes = n * 512;
-
-    if paging::copy_to_user(buf as usize, &kbuf[..actual_bytes]).is_err() {
-        return -14;
-    }
-
-    serial::write_str("[BLK] ata");
-    serial::write_usize(dev_id as usize);
-    serial::write_str(": read LBA=");
-    serial::write_usize(lba as usize);
-    serial::write_str(" count=");
-    serial::write_usize(n);
-    serial::write_str(" -> ");
-    serial::write_usize(actual_bytes);
-    serial::write_str(" bytes\n");
-
-    actual_bytes as i64
+fn sys_reg_irq(irq: u64, pid: u64) -> i64 {
+    if !puede_tocar_hardware() { return -1; } // -EPERM
+    crate::ipc::register_irq(irq as usize, pid)
 }
 
 // ── SYS_IOPORT ───────────────────────────────────────────────────────────
@@ -5587,6 +5553,7 @@ fn sys_block_read(dev_id: i32, lba: u64, count: u64, buf: u64) -> i64 {
 const DENY_PORTS: &[u16] = &[0x20, 0x21, 0xA0, 0xA1, 0x40, 0x43, 0x70, 0x71];
 
 fn sys_ioport(port: u16, enable: u8) -> i64 {
+    if !puede_tocar_hardware() { return -1; } // -EPERM (T-057)
     if DENY_PORTS.contains(&port) {
         serial::write_str("[IOPORT] DENIED port ");
         serial::write_hex(port as usize);
@@ -5644,7 +5611,7 @@ fn port_is_registered(port: u16) -> bool {
 // ── SYS_IOREAD ───────────────────────────────────────────────────────────
 
 fn sys_ioread(port: u16) -> i64 {
-    if !port_is_registered(port) {
+    if !puede_tocar_hardware() || !port_is_registered(port) {
         serial::write_str("[IOREAD] DENIED port ");
         serial::write_hex(port as usize);
         serial::write_str("\n");
@@ -5665,7 +5632,7 @@ fn sys_ioread(port: u16) -> i64 {
 // ── SYS_IOWRITE ──────────────────────────────────────────────────────────
 
 fn sys_iowrite(port: u16, value: u8) -> i64 {
-    if !port_is_registered(port) {
+    if !puede_tocar_hardware() || !port_is_registered(port) {
         serial::write_str("[IOWRITE] DENIED port ");
         serial::write_hex(port as usize);
         serial::write_str("\n");
@@ -5685,6 +5652,7 @@ fn sys_iowrite(port: u16, value: u8) -> i64 {
 // ── SYS_MMAP_DEVICE ─────────────────────────────────────────────────────
 
 fn sys_mmap_device(phys: usize, size: usize) -> i64 {
+    if !puede_tocar_hardware() { return -1; } // -EPERM (T-057)
     if phys == 0 || size == 0 || size > 0x100_0000 {
         serial::write_str("[MMAP_DEV] invalid params\n");
         return -22;

@@ -15,7 +15,7 @@ runner cae en algún trozo: una sección nueva sin trozo no se ejecutaría nunca
 
 Uso:
     python3 scripts/agregar_trozos.py --reparto
-    python3 scripts/agregar_trozos.py trozo-*/resultados.json [--esperadas 3124]
+    python3 scripts/agregar_trozos.py trozo-*/resultados.json [--esperadas 3126]
 Sale 0 sólo si certifica.
 """
 import argparse
@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3124  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3126  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -96,6 +96,8 @@ ESPERADAS = 3124  # comprobaciones de la suite completa (la release exige todas)
 #   lee ahora /etc/hostname en vez del manifiesto.
 # 3123 -> 3124: T-097: /proc sin nodos inventados; los que quedaban leen datos reales y la
 #   TEST 4942 comprueba que ebpf, portix_dfs y release dan ENOENT y que todo lo listado existe (+1).
+# 3124 -> 3126: T-056/T-057 (RFC-0004): las llamadas nativas de hardware solo para root y
+#   BLOCK_READ retirada; TEST 4943 (nativa) y `abi-linux privilegiadas` (ABI Linux) (+2).
 
 
 def cargar_tablas():

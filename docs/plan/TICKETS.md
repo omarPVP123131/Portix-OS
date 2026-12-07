@@ -22,6 +22,7 @@ mantener las columnas.
 | T-055 | Fechas con el calendario del usuario y nota del desfase | 0001 | 0 | Hecho | P2 | regla escrita y aplicada a los documentos nuevos | auditoría C7 |
 | T-140 | Migrar a RFC las decisiones sueltas en documentos de referencia (`VERSIONADO`, `ARCHITECTURE`, `CODING_STANDARDS`, `MEMORY`…) | 0011 | 0 | Listo | P2 | cada decisión vigente tiene RFC; la referencia enlaza a ella y lleva la cabecera estándar | petición del usuario |
 | T-141 | Plantilla v2 de RFC (ficha, resumen, evidencia, registro de decisiones, historial) y paso de las 23 RFC | 0011 | 0 | Hecho | P1 | `tablero.py --comprobar` falla si falta una sección obligatoria; las 23 RFC pasan | petición del usuario |
+| T-148 | Comprobador semántico de los `.md` vigentes y pestaña «Historial» del tablero | 0011 | 0 | Listo | P2 | falla si un documento cita un ticket o RFC inexistente, le da a un ticket otro estado, da otra versión, etapa o total, o enlaza un archivado como vigente; prueba de cada caso | decisión 2026-11-28 |
 | T-142 | Regla de versiones en `subir_version.py`: no sube la menor con tickets de la etapa abiertos ni la mayor sin RFC que rompa la ABI | 0003 | 0 | Listo | P2 | `subir_version.py --simular 2.2.0` falla con un ticket de la etapa 0 o A abierto; prueba en `check_repo.py` | RFC-0003 p3 |
 | T-056 | Prueba que demuestre el acceso al hardware desde un binario de Linux sin privilegios | 0004 | A | Listo | P0 | la prueba falla hoy (lee el disco en crudo) y pasa tras T-057 | RFC-0004 |
 | T-057 | Cerrar `BLOCK_READ`, `IOPORT`, `IOREAD`, `IOWRITE`, `MMAP_DEVICE`, `REG_IRQ` | 0004 | A | Listo | P0 | T-056 en verde: las cinco exigen euid 0 y `BLOCK_READ` retirada (opción a de RFC-0004) | RFC-0004 |
@@ -47,7 +48,8 @@ mantener las columnas.
 | T-076 | Dividir `syscall/mod.rs` (16 464 líneas) en `linux/`, `portix/` y núcleo común | 0008 | D | En espera | P2 | ningún fichero de más de ~3 000 líneas | RFC-0008, ROADMAP «Después» |
 | T-077 | `POSICIONES` como BTreeMap y `buscar_trozo` | 0008 | D | En espera | P3 | medido antes y después | memoria de la 2.2.0 |
 | T-078 | ABI nativa nueva, primera pieza: permisos por recurso (capacidades) | 0009 | E | En espera | P3 | RFC de diseño aprobada; un proceso lanzado con «solo este directorio» recibe `EACCES` fuera de él | RFC-0009 |
-| T-144 | Retirar la ABI nativa actual y las herramientas que duplican GNU; pasar `pkg`, `portix-wm`, `instalar`… a la ABI nueva (3.0.0) | 0009 | E | En espera | P3 | ninguna llamada de la ABI vieja en el despachador; la suite usa las herramientas de GNU | RFC-0009 p2-3 |
+| T-144 | Retirar la ABI nativa actual y las herramientas que duplican GNU; pasar `pkg`, `portix-wm`, `instalar`… a la ABI nueva (3.0.0) | 0009 | E | En espera | P3 | ninguna llamada de la ABI vieja en el despachador; la suite usa las herramientas de GNU; fuera `mkfs.ext2`, `mkfs.fat`, `fdisk` y `git` propios (exige T-149) | RFC-0009 p2-3 |
+| T-149 | Probar dentro de Portix `e2fsprogs`, `dosfstools`, `fdisk` (util-linux) y `git` de Debian | 0009 | E | En espera | P3 | la suite formatea, particiona y hace un commit con las herramientas de Debian | decisión 2026-11-28 (T-099/T-100) |
 | T-145 | Reemplazo en caliente de drivers y servicios de Ring 3 con traspaso de estado versionado | 0023 | E | En espera | P2 | con tráfico activo se sustituye el driver de red por otra versión sin cortar las conexiones; si la nueva falla, vuelve sola a la anterior (A/B) | RFC-0023 |
 | T-146 | Componentes del núcleo intercambiables (interfaz versionada, estado separado, vuelta atrás) | 0023 | F | En espera | P3 | se cambia el planificador con procesos corriendo y se vuelve atrás sin parar; la versión anterior se conserva hasta que la nueva demuestra funcionar | RFC-0023 |
 | T-147 | Módulos de Ring 0 solo firmados; el cargador sin firma se retira | 0023 | C | En espera | P2 | un módulo sin firma recibe `EPERM`, también con root | RFC-0023 |
@@ -71,20 +73,20 @@ mantener las columnas.
 | T-095 | Entrada por la serie que no llega a `portix-wm` | 0014 | B | Listo | P2 | reproducido y corregido | `PENDIENTES.md` 310 |
 | T-096 | Avisos de compilación (`slot`, `pipe_id`) | 0014 | B | Listo | P3 | build sin avisos | `PENDIENTES.md` 389 |
 | T-097 | `/proc` inventados (`/proc/ebpf`, `portix_dfs`, `release`, `certification`…) | 0014 | 0 | Listo | P2 | retirados o con datos reales | `PENDIENTES.md` 44 |
-| T-098 | `losetup` y dispositivos loop: reales o retirados | 0014 | 0 | Listo | P2 | `ioctl` reales o `ENOTTY` | `PENDIENTES.md` 94 |
-| T-099 | `mkfs.ext2`/`mkfs.fat` completos o retirados por los de Debian | 0014 | 0 | Listo | P3 | decisión aplicada | `PENDIENTES.md` 98 |
-| T-100 | `fdisk` sin GPT y `git` propio parcial: valorar retirarlos | 0014 | 0 | Listo | P3 | decisión aplicada | `PENDIENTES.md` 101 |
+| T-098 | `losetup` y dispositivos loop: retirarlos (decidido el 2026-11-28) | 0014 | 0 | Listo | P2 | las `ioctl` `LOOP_*` devuelven `ENOTTY`, `losetup` y `/dev/loop*` fuera; una prueba lo comprueba | `PENDIENTES.md` 94 |
+| T-099 | `mkfs.ext2`/`mkfs.fat`: se quedan avisando que son parciales y se retiran con T-144 (decidido el 2026-11-28) | 0014 | 0 | Listo | P3 | cada uno avisa al ejecutarse de lo que no hace; T-144 los incluye y T-149 es su condición | `PENDIENTES.md` 98 |
+| T-100 | `fdisk` sin GPT y `git` propio parcial: se quedan avisando y se retiran con T-144 (decidido el 2026-11-28) | 0014 | 0 | Listo | P3 | cada uno avisa al ejecutarse de lo que no hace; T-144 los incluye y T-149 es su condición | `PENDIENTES.md` 101 |
 | T-101 | IPC System V de verdad | 0014 | B | Listo | P3 | PostgreSQL o prueba equivalente | `PENDIENTES.md` 128 |
 | T-102 | Caché de páginas de verdad (`mmap` coherente con `read`/`write`) | 0014 | D | En espera | P2 | dos `mmap` del mismo fichero se ven | `PENDIENTES.md` 152 |
 | T-103 | Stubs nativos que devuelven 0 sin efecto | 0014 | 0 | Listo | P2 | revisados uno a uno | `PENDIENTES.md` 176 |
 | T-104 | Etapa 2c: nombres de `test_posix` que prometen más de lo que comprueban | 0014 | 0 | Listo | P2 | renombrados o convertidos | `PENDIENTES.md` 204 |
 | T-105 | Las 1 385 `PENDIENTE` de `test_posix` | 0014 | 0 | Listo | P2 | convertidas en pruebas que pueden fallar o borradas | `PENDIENTES.md` 208 |
 | T-106 | Comprobaciones del runner que solo buscan un rótulo | 0014 | 0 | Listo | P2 | revisadas con `banners.json` | `PENDIENTES.md` 210 |
-| T-107 | `portix-wm`: Visor de solo lectura y «Cliente externo» que solo cuenta clics | 0014 | 0 | Listo | P3 | editor que guarda; cliente conectado o retirado | `PENDIENTES.md` 215 |
+| T-107 | `portix-wm`: retirar la ventana «Cliente externo», que solo cuenta clics (decidido el 2026-11-28) | 0014 | 0 | Listo | P3 | la ventana ya no existe; el Visor sigue como visor y el editor que guarda pasa a T-111 | `PENDIENTES.md` 215 |
 | T-108 | `interactive_runner.py` con cadenas obsoletas | 0014 | 0 | Listo | P3 | retirado o al día | `PENDIENTES.md` 218 |
 | T-109 | Repetir la sonda del ecosistema gráfico (Qt6, GTK4, SDL2, EGL) sobre el `portix-wm` limpio | 0014 | 0 | Listo | P3 | capturas nuevas como artefacto de la CI | `PENDIENTES.md` 221 |
-| T-110 | `rescue_console.rs` desconectado | 0014 | 0 | Listo | P3 | base de la consola de RFC-0015 o borrado | `PENDIENTES.md` 226 |
-| T-111 | `portix-wm` iguala al escritorio del núcleo (pty, editor, recuperación) | 0015 | producto | En espera | P3 | bash y nano en una ventana; `install` desde el menú | `PENDIENTES.md` 256 |
+| T-110 | Borrar `rescue_console.rs`, que nadie usa (decidido el 2026-11-28) | 0014 | 0 | Listo | P3 | borrado; la consola de texto del núcleo se diseña con T-112 | `PENDIENTES.md` 226 |
+| T-111 | `portix-wm` iguala al escritorio del núcleo (pty, editor, recuperación) | 0015 | producto | En espera | P3 | bash y nano en una ventana; un editor que guarda (viene de T-107); `install` desde el menú | `PENDIENTES.md` 256 |
 | T-112 | `init` lanza `portix-wm`; el núcleo solo con consola de texto (VT) | 0015 | producto | En espera | P3 | sin ventanas en el núcleo; consola si el WM muere | `PENDIENTES.md` 251, 252 |
 | T-113 | Mover las comprobaciones de la suite que miran la interfaz del núcleo | 0015 | producto | En espera | P3 | suite en verde sin `verification.rs` de UI | `PENDIENTES.md` 260 |
 | T-114 | `/dev/fb0` real (`mmap`, `FBIOGET_*`) | 0016 | producto | En espera | P3 | programa de Linux dibuja en `fb0` | `PENDIENTES.md` 738 |

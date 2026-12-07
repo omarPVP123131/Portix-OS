@@ -35,6 +35,10 @@ Ninguna abierta.
 
 - **Antes del plan** · aprobada en §1, §2 y §5 de `PENDIENTES.md`; v2.2.0 del ROADMAP.
 - **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
+- **2026-11-28 · T-098 →** `losetup` y los dispositivos loop se retiran; unos loop reales necesitarían
+  RFC propia. **T-107 →** fuera la ventana «Cliente externo»; el editor que guarda pasa a T-111.
+  **T-110 →** `rescue_console.rs` se borra; la consola de texto se diseña con T-112.
+  **T-099/T-100 →** ver RFC-0009: se quedan avisando y se retiran con T-144.
 
 ## Criterio de aceptación
 
@@ -47,5 +51,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 |---|---|
 | `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
+| (este cambio) | decisiones del 2026-11-28 (4) |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

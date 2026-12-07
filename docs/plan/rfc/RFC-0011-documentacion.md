@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: tabla de destino de la auditoría tal cual, archivados movidos a `docs/historico/`, `readme.md` corto, decisiones sueltas migradas a RFC auditables)
 - **Etapa:** 0
 - **Depende de:** RFC-0001
-- **Tickets:** T-052, T-053, T-054, T-055, T-140, T-141
+- **Tickets:** T-052, T-053, T-054, T-055, T-140, T-141, T-148
 - **Sustituye / absorbe:** el punto «Documentación» de «Mantenimiento continuo» del ROADMAP y `PENDIENTES.md` línea 107
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -56,6 +56,11 @@ propagan, sin cabecera de estado, texto aspiracional, comprobaciones solo de for
     última revisión, resumen de tres líneas, evidencia con `fichero:línea` o run de la CI, registro
     de decisiones que solo se amplía y nunca se reescribe, e historial de cambios. `tablero.py
     --comprobar` falla si a una RFC le falta una sección obligatoria (T-141).
+- **2026-11-28 · `ROADMAP.md` escrito a mano y comprobado**, no generado. Lo vigila `verificar_estado.py`
+  y un comprobador semántico de todos los `.md` vigentes (T-148). El tablero no guarda copias del
+  Excel: cada sincronización añade una fila a la pestaña «Historial», y el historial completo es git.
+- **2026-11-28 · T-140:** una decisión suelta que ya se aplica y no contradice al plan se registra como
+  «aprobada antes del plan»; si contradice al plan, queda como pregunta abierta en la RFC y no se aplica.
 
 ## Criterio de aceptación
 
@@ -69,5 +74,6 @@ el total no coinciden con `estado.json` o si un ticket no tiene RFC.
 | `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
 | `a8ed8d5` | plan: decisiones 2026-11-28 (2): promesa, VM nivel 2, CSPRNG en A, documentación a RFC auditables, SemVer c… |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
+| (este cambio) | decisiones del 2026-11-28 (4) |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

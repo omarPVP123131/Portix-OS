@@ -67,7 +67,7 @@ Aprobada (RFC-0011):
 
 | Etapa | Qué | RFC | Tickets | Estado |
 |---|---|---|---|---|
-| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0014 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142 | en curso: decisiones cerradas; hechos T-050…T-055 y T-141; faltan T-140, T-142 y la limpieza (T-097…T-110, T-134, T-135) |
+| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0014 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142, T-148 | en curso: decisiones cerradas; hechos T-050…T-055 y T-141; faltan T-140, T-142 y la limpieza (T-097…T-110, T-134, T-135) |
 | **A. Cerrar agujeros** | llamadas privilegiadas (solo root), ABI por proceso en `vigilar`, aleatoriedad segura | 0004, 0005, 0007 | T-056…T-059, T-091 | lista para empezar |
 | **B. Sin paradas** | copias recuperables, `UserPtr`, sin pánicos, fuzzer | 0006, 0014 | T-060…T-066, T-092…T-096, T-101 | aprobado, en espera |
 | **C. Protecciones** | SMEP/SMAP/UMIP, W^X, guardas, ASLR, línea base honesta | 0007 | T-067…T-072, T-124, T-133, T-147 | aprobado, en espera |
@@ -104,7 +104,7 @@ Aprobada (RFC-0011):
 | [0022](rfc/RFC-0022-hardware-fisico.md) | Hardware físico | Aprobada (dirección) | F |
 | [0023](rfc/RFC-0023-cambio-en-caliente.md) | Cambiar partes del sistema en caliente | **Aprobada** | C, E, F |
 
-**Tickets:** 104 en [`TICKETS.md`](TICKETS.md): 7 hechos, 27 listos, 67 en espera de su etapa,
+**Tickets:** 106 en [`TICKETS.md`](TICKETS.md): 7 hechos, 28 listos, 68 en espera de su etapa,
 3 del usuario y ninguno bloqueado (las 23 RFC están aprobadas).
 
 ## 5. Decisiones
@@ -134,6 +134,13 @@ Aprobada (RFC-0011):
 | 2026-11-28 | Aislado por defecto lo que no viene del sistema | 0010 | T-079 |
 | 2026-11-28 | `MODELO_DOS_ABIS` §5.1: semántica propia por dentro, la de Linux en la frontera | 0012 | — |
 | 2026-11-28 | Cambio en caliente en tres niveles con copias A/B; módulos actuales solo root hasta C, luego firmados | 0023 | T-145…T-147 |
+| 2026-11-28 | `ROADMAP.md` escrito a mano y comprobado; comprobador semántico de los `.md`; el tablero guarda un historial en vez de copias del Excel | 0011 | T-148 |
+| 2026-11-28 | Prioridad: lo rápido de la etapa 0 y sus decisiones, después el agujero de seguridad (T-056/T-057) y después la limpieza larga de la etapa 0 | 0003 | T-056, T-057 |
+| 2026-11-28 | `losetup` y dispositivos loop retirados; si hacen falta, con RFC propia | 0014 | T-098 |
+| 2026-11-28 | `mkfs`, `fdisk` y `git` propios se quedan avisando y se retiran con T-144, cuando los de Debian estén probados dentro de Portix | 0009 | T-099, T-100, T-149 |
+| 2026-11-28 | «Cliente externo» de `portix-wm` retirado; el editor que guarda va con el producto | 0014 | T-107, T-111 |
+| 2026-11-28 | `rescue_console.rs` borrado; la consola de texto se diseña con T-112 | 0014 | T-110 |
+| 2026-11-28 | Decisiones sueltas de la referencia: las coherentes con el plan se registran como «aprobada antes del plan»; las que chocan quedan como pregunta sin aplicar | 0011 | T-140 |
 
 ### Pendientes
 

@@ -74,6 +74,9 @@ Las versiones ya publicadas no se renumeran.
   de Linux (RFC-0015…0018) esperan hasta cerrar la etapa B; después avanzan en paralelo con C–F.
   La limpieza de la 2.2.0 (RFC-0014) no es producto: sigue en las etapas 0 y B.
 - **2026-11-28 · Pregunta 3 → SemVer con significado fijo y freno automático** (la propuesta de abajo, tal cual). La aplica T-142; `docs/VERSIONADO.md` pasa a describirla y enlaza aquí (T-140).
+- **2026-11-28 · Prioridad dentro de la etapa 0:** lo rápido y lo que solo pedía decisión va primero;
+  después se adelanta el agujero de seguridad (T-056/T-057, etapa A, P0) y luego la limpieza larga
+  de la etapa 0 (T-103…T-106, T-108, T-109). El resto de la etapa A espera al cierre de la etapa 0.
 
 ## Criterio de aceptación
 
@@ -87,5 +90,6 @@ Las versiones ya publicadas no se renumeran.
 | `d2170db` | plan: decisiones del usuario 2026-11-28 (RFC-0002 hibrido, RFC-0003/0004/0005 aprobadas; T-056..T-058 listo… |
 | `a8ed8d5` | plan: decisiones 2026-11-28 (2): promesa, VM nivel 2, CSPRNG en A, documentación a RFC auditables, SemVer c… |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
+| (este cambio) | decisiones del 2026-11-28 (4) |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

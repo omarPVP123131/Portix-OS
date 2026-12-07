@@ -1,6 +1,6 @@
 # RFC-0007 · Protecciones de seguridad por defecto
 
-- **Estado:** En discusión
+- **Estado:** Aprobada en parte (2026-11-28: generador aleatorio seguro en la etapa A). Preguntas 1 y 2 abiertas: bloquean T-067…T-072
 - **Etapa:** A (generador aleatorio) y C (el resto)
 - **Depende de:** RFC-0006 (SMAP exige que todo acceso a usuario pase por las copias)
 - **Tickets:** T-059, T-067 … T-072
@@ -42,6 +42,10 @@ estado por defecto, y apagarlas exige un perfil explícito y marcado.
 1. ¿Las mitigaciones se pueden apagar (como `mitigations=off` en Linux) o nunca?
 2. KPTI cuesta mucho en las CPU vulnerables (Intel antiguas). ¿Siempre en esas CPU, o solo en el perfil servidor?
 3. ¿El generador aleatorio en la etapa A (antes que todo lo demás) te parece bien?
+
+## Decisiones
+
+- **2026-11-28 · Pregunta 3 → sí:** el generador aleatorio seguro (`getrandom`, `/dev/urandom`, `AT_RANDOM`) va en la etapa A (T-059).
 
 ## Criterio de aceptación
 

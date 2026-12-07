@@ -1,9 +1,9 @@
 # RFC-0003 · Orden de trabajo: etapas A–F y «estabilizar» como condición
 
-- **Estado:** Aprobada (2026-11-28: orden A → F; producto después de B). Falta la pregunta 3 (versiones)
+- **Estado:** Aprobada (2026-11-28: orden A → F; producto después de B). Pregunta 3 (2026-11-28): SemVer con significado fijo y freno automático
 - **Etapa:** —
 - **Depende de:** RFC-0002
-- **Tickets:** —
+- **Tickets:** T-142
 - **Sustituye / absorbe:** el orden de versiones de `ROADMAP.md` (2.2.0 … 2.6.0) para lo que toque al núcleo
 
 ## Problema
@@ -40,13 +40,35 @@ en curso. Si lo necesitan, esperan o se pregunta.
 3. ¿Cómo encajan las versiones? Propuesta: la **2.2.0** se cierra con las etapas 0 y A (más lo ya
    hecho), la **2.3.0** con B, y así sucesivamente; el ROADMAP se reescribe desde aquí.
 
+## Versiones (pregunta 3, aprobada)
+
+**El problema (evidencia, `CHANGELOG.md`):** de v0.7.5 a v1.0.0 pasaron 6 días (20 → 26-09), y v2.0.0
+y v2.1.0 salieron el mismo día (28-11). Los números subían por hito de trabajo, no por lo que
+cambiaba para quien usa el sistema.
+
+**SemVer con un significado fijo para cada número:**
+
+| Número | Sube cuando… | No sube por… |
+|---|---|---|
+| **Mayor** (3.0.0) | se **rompe** algo de lo que un programa nativo depende: la ABI nativa o el formato en disco. La ABI de Linux no se rompe nunca. Previsible: cuando la ABI nativa nueva (RFC-0009) sustituya a la actual. | un hito, un escritorio nuevo, una etapa |
+| **Menor** (2.3.0) | se **cierra una etapa** con su estabilización certificada (suite completa, fuzzer, línea base), o se entrega una línea de producto completa después de B | tickets sueltos, trabajo a medias |
+| **Parche** (2.2.1) | solo arreglos sobre una versión publicada, sin funciones nuevas | — |
+| **Candidata** (2.3.0-rc.1) | el trabajo de la etapa está hecho y falta certificar | cada commit |
+
+**Mapa:** 2.2.0 = etapas 0 y A + lo ya hecho en la 2.2.0 · 2.3.0 = B · 2.4.0 = C · 2.5.0 = D ·
+E = 3.0.0 si retira la ABI nativa actual (si convive, 2.6.0) · F = la menor siguiente.
+
+**Freno automático:** `scripts/subir_version.py` se niega a subir la menor si la etapa tiene
+tickets sin «Hecho» en `TICKETS.md`, y a subir la mayor si no hay una RFC aprobada que rompa la ABI.
+Las versiones ya publicadas no se renumeran.
+
 ## Decisiones
 
 - **2026-11-28 · Pregunta 1 → orden A → F** con estabilización como condición de cierre de cada etapa.
 - **2026-11-28 · Pregunta 2 → producto después de B.** El escritorio único, DOOM, perfiles y escritorios
   de Linux (RFC-0015…0018) esperan hasta cerrar la etapa B; después avanzan en paralelo con C–F.
   La limpieza de la 2.2.0 (RFC-0014) no es producto: sigue en las etapas 0 y B.
-- Pregunta 3 (cómo encajan las versiones): pendiente.
+- **2026-11-28 · Pregunta 3 → SemVer con significado fijo y freno automático** (la propuesta de abajo, tal cual). La aplica T-142; `docs/VERSIONADO.md` pasa a describirla y enlaza aquí (T-140).
 
 ## Criterio de aceptación
 

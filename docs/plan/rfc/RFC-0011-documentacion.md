@@ -1,9 +1,9 @@
 # RFC-0011 · Documentación: una fuente de verdad
 
-- **Estado:** En discusión
+- **Estado:** Aprobada (2026-11-28: tabla de destino de la auditoría tal cual, archivados movidos a `docs/historico/`, `readme.md` corto, decisiones sueltas migradas a RFC auditables)
 - **Etapa:** 0
 - **Depende de:** RFC-0001
-- **Tickets:** T-052, T-053, T-054, T-055
+- **Tickets:** T-052, T-053, T-054, T-055, T-140, T-141
 - **Sustituye / absorbe:** el punto «Documentación» de «Mantenimiento continuo» del ROADMAP y `PENDIENTES.md` línea 107
 
 ## Problema
@@ -34,6 +34,23 @@ propagan, sin cabecera de estado, texto aspiracional, comprobaciones solo de for
    («Novedades de v2.1.0…») va al CHANGELOG?
 3. ¿Los documentos archivados se mueven (cambian las rutas y los enlaces) o se quedan en su
    sitio con un aviso arriba?
+
+## Decisiones
+
+- **2026-11-28 · Pregunta 1 → tabla de la auditoría (§2) tal cual.**
+- **2026-11-28 · Pregunta 2 → `readme.md` corto** (qué es Portix, la promesa, cómo probarlo, estado leído
+  de `docs/estado.json`); lo histórico va al `CHANGELOG.md`.
+- **2026-11-28 · Pregunta 3 → se mueven** a `docs/historico/` con un aviso arriba que apunta al plan; se
+  corrigen los enlaces en el mismo commit.
+- **2026-11-28 · Petición añadida por el usuario:** migrar los documentos sueltos y genéricos a **RFC con
+  formato profesional, fácil de leer, de entender y sobre todo de auditar**. Se aplica así:
+  - Las **decisiones** que hoy viven sueltas en documentos de referencia (`VERSIONADO.md`,
+    `ARCHITECTURE.md`, `CODING_STANDARDS.md`, `MEMORY.md`…) pasan a RFC; la referencia se queda
+    como descripción de lo que hay, con la cabecera estándar y enlace a su RFC (T-140).
+  - Las 22 RFC pasan a la **plantilla v2** de `rfc/README.md`: ficha con fechas y commit de la
+    última revisión, resumen de tres líneas, evidencia con `fichero:línea` o run de la CI, registro
+    de decisiones que solo se amplía y nunca se reescribe, e historial de cambios. `tablero.py
+    --comprobar` falla si a una RFC le falta una sección obligatoria (T-141).
 
 ## Criterio de aceptación
 

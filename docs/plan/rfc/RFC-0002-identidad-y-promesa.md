@@ -1,6 +1,6 @@
 # RFC-0002 · Identidad: compatible con Linux, no una copia
 
-- **Estado:** En discusión (pregunta 2 decidida el 2026-11-28: **arquitectura híbrida**; faltan 1, 3 y 4)
+- **Estado:** Aprobada (2026-11-28: promesa tal cual, arquitectura híbrida, «compatible total» incluye la VM de nivel 2). Pregunta 4 abierta; mientras, sigue lo aprobado antes
 - **Etapa:** continua (manda sobre todas)
 - **Depende de:** RFC-0001
 - **Tickets:** — (es dirección; la aplican RFC-0004…0010)
@@ -66,6 +66,13 @@ RFC, no por defecto.
   planificador; los drivers y servicios arriesgados van a Ring 3, reiniciables (T-008), y
   el escritorio también (RFC-0015). Consecuencias: RFC-0004 (c) y RFC-0021 encajan sin cambios;
   el titular de T-000 («microkernel») se corrige a «híbrido» cuando se apruebe el texto.
+- **2026-11-28 · Pregunta 1 → texto de la promesa tal cual:** «Ningún programa, con o sin privilegios,
+  puede detener el núcleo ni tocar memoria que no sea suya. Un error es un código de error o la
+  muerte de ese proceso, nunca una pantalla roja.»
+- **2026-11-28 · Pregunta 3 → sí, con la VM de nivel 2** como red de seguridad opcional para lo que la
+  capa propia no cubra (T-130, etapa F). La cifra de compatibilidad (LTP, T-128) mide **solo la capa
+  propia**; lo que corra en la VM no cuenta para esa cifra.
+- Pregunta 4 (¿para quién primero?): abierta; sigue vigente «desarrolladores, luego servidores mínimos».
 
 ## Criterio de aceptación
 

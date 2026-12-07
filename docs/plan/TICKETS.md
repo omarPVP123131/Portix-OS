@@ -16,14 +16,17 @@ mantener las columnas.
 |---|---|---|---|---|---|---|---|
 | T-050 | Auditoría de la documentación | 0001 | 0 | Hecho | P1 | `docs/plan/AUDITORIA_DOCUMENTACION.md` con causas y destino de cada documento | conversación |
 | T-051 | Plan maestro, RFC, tickets y tablero | 0001 | 0 | Hecho | P1 | `docs/plan/` completo y hoja de Sheets generada desde el repo | conversación |
-| T-052 | Absorber y archivar los documentos de plan según la auditoría | 0011 | 0 | Bloqueado | P1 | ningún documento vigente contradice al plan; archivados con nota | auditoría §2 |
-| T-053 | Sitio público (`docs.json`) y `readme.md` al día | 0011 | 0 | Bloqueado | P1 | el sitio solo publica referencia vigente, el plan y las RFC; versión correcta | auditoría C2, C3 |
-| T-054 | `docs/estado.json` y `check_repo.py` que compruebe datos | 0011 | 0 | Bloqueado | P1 | falla si la versión o el total no coinciden, o si un ticket no tiene RFC | auditoría §3 |
+| T-052 | Absorber y archivar los documentos de plan según la auditoría | 0011 | 0 | Listo | P1 | ningún documento vigente contradice al plan; archivados con nota | auditoría §2 |
+| T-053 | Sitio público (`docs.json`) y `readme.md` al día | 0011 | 0 | Listo | P1 | el sitio solo publica referencia vigente, el plan y las RFC; versión correcta | auditoría C2, C3 |
+| T-054 | `docs/estado.json` y `check_repo.py` que compruebe datos | 0011 | 0 | Listo | P1 | falla si la versión o el total no coinciden, o si un ticket no tiene RFC | auditoría §3 |
 | T-055 | Fechas con el calendario del usuario y nota del desfase | 0001 | 0 | Bloqueado | P2 | regla escrita y aplicada a los documentos nuevos | auditoría C7 |
+| T-140 | Migrar a RFC las decisiones sueltas en documentos de referencia (`VERSIONADO`, `ARCHITECTURE`, `CODING_STANDARDS`, `MEMORY`…) | 0011 | 0 | Listo | P2 | cada decisión vigente tiene RFC; la referencia enlaza a ella y lleva la cabecera estándar | petición del usuario |
+| T-141 | Plantilla v2 de RFC (ficha, resumen, evidencia, registro de decisiones, historial) y paso de las 22 RFC | 0011 | 0 | Listo | P1 | `tablero.py --comprobar` falla si falta una sección obligatoria; las 22 RFC pasan | petición del usuario |
+| T-142 | Regla de versiones en `subir_version.py`: no sube la menor con tickets de la etapa abiertos ni la mayor sin RFC que rompa la ABI | 0003 | 0 | Listo | P2 | `subir_version.py --simular 2.2.0` falla con un ticket de la etapa 0 o A abierto; prueba en `check_repo.py` | RFC-0003 p3 |
 | T-056 | Prueba que demuestre el acceso al hardware desde un binario de Linux sin privilegios | 0004 | A | Listo | P0 | la prueba falla hoy (lee el disco en crudo) y pasa tras T-057 | RFC-0004 |
 | T-057 | Cerrar `BLOCK_READ`, `IOPORT`, `IOREAD`, `IOWRITE`, `MMAP_DEVICE`, `REG_IRQ` | 0004 | A | Listo | P0 | T-056 en verde: las cinco exigen euid 0 y `BLOCK_READ` retirada (opción a de RFC-0004) | RFC-0004 |
 | T-058 | Personalidad por proceso decidida en `execve` (nota ELF), frontera en modo `vigilar` | 0005 | A | Listo | P0 | prueba de armonía 5 de `MODELO_DOS_ABIS` §9 | RFC-0005 |
-| T-059 | CSPRNG para `getrandom`, `/dev/urandom` y `AT_RANDOM` | 0007 | A | Bloqueado | P0 | `AT_RANDOM` distinto en cada `execve`; generador sembrado con RDSEED/RDRAND | RFC-0007 |
+| T-059 | CSPRNG para `getrandom`, `/dev/urandom` y `AT_RANDOM` | 0007 | A | Listo | P0 | `AT_RANDOM` distinto en cada `execve`; generador sembrado con RDSEED/RDRAND | RFC-0007 |
 | T-060 | Tabla de excepciones: copias de usuario que devuelven `EFAULT` en vez de parar | 0006 | B | Bloqueado | P1 | prueba de la carrera munmap-contra-copia sin cerrojo grande → `EFAULT` | RFC-0006 |
 | T-061 | `UserPtr`/`UserSlice` y conversión de los 77 `from_raw_parts` de usuario | 0006 | B | Bloqueado | P1 | cero accesos directos a memoria de usuario fuera de las copias | RFC-0006 |
 | T-062 | Montón falible en el camino de las syscalls (`ENOMEM`, no pánico) | 0006 | B | Bloqueado | P1 | prueba con el montón agotado: la syscall devuelve `ENOMEM` | RFC-0006 |
@@ -96,7 +99,7 @@ mantener las columnas.
 | T-127 | Xfce → KDE Plasma → GNOME | 0018 | producto | En espera | P3 | cada uno arranca y se usa | v2.6.0 del ROADMAP |
 | T-128 | LTP en la CI y cifra de compatibilidad publicada | 0019 | F | En espera | P2 | cifra por run | ROADMAP «Después» |
 | T-129 | Otras distribuciones en su raíz detrás de `pkg` | 0019 | F | En espera | P3 | Alpine primero | ROADMAP «Después» |
-| T-130 | Nivel 2: VM ligera con Linux real (opcional) | 0019 | F | En espera | P3 | depende de RFC-0002 pregunta 3 | `MODELO_DOS_ABIS.md` |
+| T-130 | Nivel 2: VM ligera con Linux real (opcional, aprobada en RFC-0002) | 0019 | F | En espera | P3 | un programa que la capa no cubre corre en la VM; no cuenta en la cifra de LTP | `MODELO_DOS_ABIS.md` |
 | T-131 | Prototipo mínimo de `pxc` | 0020 | E | En espera | P3 | compila un programa con el gcc de Debian | v2.5.0 del ROADMAP |
 | T-007 | Wine sin modificar (heredado) | 0021 | F | En espera | P3 | ver `docs/TICKETS.md` T-007 | T-007 |
 | T-008 | Drivers reiniciables en caliente en Ring 3 (heredado) | 0021 | E | En espera | P3 | ver `docs/TICKETS.md` T-008 | T-008 |

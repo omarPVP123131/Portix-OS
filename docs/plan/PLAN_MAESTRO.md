@@ -158,6 +158,6 @@ Cada una se pregunta cuando su etapa se acerque.
   `TICKETS.md`) en el mismo commit que el trabajo.
 - `python3 scripts/tablero.py` genera `build/tablero/*.csv` desde el repo (`--json` para la API y
   `--comprobar` para validar). Hoja de Sheets: «Portix OS — Tablero del plan», id
-  `1KHrrBSgGlwdVTyF0K3ID7cmmd_DrNhgBVnYFpgFDfl4` (pestañas Resumen, Decisiones, RFC, Tickets). Se
+  `1KHrrBSgGlwdVTyF0K3ID7cmmd_DrNhgBVnYFpgFDfl4` (pestañas Resumen, Decisiones, RFC, Tickets e Historial, que suma una fila por carga). Se
   regenera desde aquí; no se edita a mano.
 - Un ticket nuevo necesita RFC. Si no la hay, primero se escribe la RFC y se pregunta.

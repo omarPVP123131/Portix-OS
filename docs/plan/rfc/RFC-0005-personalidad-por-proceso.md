@@ -36,7 +36,7 @@ La aprobada: cada proceso tiene una personalidad (`portix` o `linux`) fijada en
 
 ## Criterio de aceptación
 
-Prueba 5 de las «pruebas de armonía» de `MODELO_DOS_ABIS.md` §9.
+Prueba 5 de las «pruebas de armonía» de RFC-0012 §9.
 
 ## Historial
 

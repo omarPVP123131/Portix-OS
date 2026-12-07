@@ -67,7 +67,7 @@ Aprobada (RFC-0011):
 
 | Etapa | Qué | RFC | Tickets | Estado |
 |---|---|---|---|---|
-| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0014 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142, T-148 | en curso: decisiones cerradas; hechos T-050…T-055 y T-141; faltan T-140, T-142 y la limpieza (T-097…T-110, T-134, T-135) |
+| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0014 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142, T-148 | en curso: decisiones cerradas; hechos T-050…T-055, T-135, T-141, T-142 y T-148; faltan T-140 y la limpieza (T-097…T-100, T-103…T-110, T-134) |
 | **A. Cerrar agujeros** | llamadas privilegiadas (solo root), ABI por proceso en `vigilar`, aleatoriedad segura | 0004, 0005, 0007 | T-056…T-059, T-091 | lista para empezar |
 | **B. Sin paradas** | copias recuperables, `UserPtr`, sin pánicos, fuzzer | 0006, 0014 | T-060…T-066, T-092…T-096, T-101 | aprobado, en espera |
 | **C. Protecciones** | SMEP/SMAP/UMIP, W^X, guardas, ASLR, línea base honesta | 0007 | T-067…T-072, T-124, T-133, T-147 | aprobado, en espera |
@@ -104,7 +104,7 @@ Aprobada (RFC-0011):
 | [0022](rfc/RFC-0022-hardware-fisico.md) | Hardware físico | Aprobada (dirección) | F |
 | [0023](rfc/RFC-0023-cambio-en-caliente.md) | Cambiar partes del sistema en caliente | **Aprobada** | C, E, F |
 
-**Tickets:** 106 en [`TICKETS.md`](TICKETS.md): 7 hechos, 28 listos, 68 en espera de su etapa,
+**Tickets:** 106 en [`TICKETS.md`](TICKETS.md): 10 hechos, 25 listos, 68 en espera de su etapa,
 3 del usuario y ninguno bloqueado (las 23 RFC están aprobadas).
 
 ## 5. Decisiones

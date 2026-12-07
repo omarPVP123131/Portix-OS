@@ -147,6 +147,32 @@ def comprobar(ts, rs):
     return errores
 
 
+COLS_H = ["Sincronizado", "Commit", "Tickets", "Hecho", "Listo", "En espera", "Usuario", "RFC aprobadas"]
+
+
+def historial(ts, rs):
+    """Fila que cada sincronización añade a la pestaña «Historial» (T-148).
+
+    No se guardan copias del tablero: la historia completa es git; esta fila deja
+    en la hoja cuándo y desde qué commit se sincronizó y cómo estaba el plan.
+    """
+    import datetime
+    import subprocess
+
+    commit = subprocess.run(["git", "-C", str(RAIZ), "rev-parse", "--short", "HEAD"],
+                            capture_output=True, text=True).stdout.strip()
+    sucio = subprocess.run(["git", "-C", str(RAIZ), "status", "--porcelain", "docs/plan"],
+                           capture_output=True, text=True).stdout.strip()
+    cuenta = lambda e: sum(1 for t in ts if t["Estado"] == e)  # noqa: E731
+    # La fecha es la del calendario del usuario (nota de desfase en PLAN_MAESTRO);
+    # el reloj de la máquina que sincroniza puede ir adelantado: PORTIX_FECHA lo corrige.
+    import os
+    fecha = os.environ.get("PORTIX_FECHA") or datetime.date.today().isoformat()
+    return [fecha, commit + ("+cambios" if sucio else ""), len(ts),
+            cuenta("Hecho"), cuenta("Listo"), cuenta("En espera"), cuenta("Usuario"),
+            sum(1 for r in rs if r["Estado"].startswith("Aprobada"))]
+
+
 def main():
     ts, rs = tickets(), rfcs()
     errores = comprobar(ts, rs)
@@ -162,7 +188,8 @@ def main():
     if "--json" in sys.argv:
         print(json.dumps({"tickets": [COLS_T] + [[t[c] for c in COLS_T] for t in ts],
                           "rfc": [COLS_R] + [[r[c] for c in COLS_R] for r in rs],
-                          "decisiones": decisiones(), "resumen": resumen(ts, rs)},
+                          "decisiones": decisiones(), "resumen": resumen(ts, rs),
+                          "historial": [COLS_H, historial(ts, rs)]},
                          ensure_ascii=False))
         return 0
     out = RAIZ / "build" / "tablero"

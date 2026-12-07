@@ -80,4 +80,4 @@
 2. **Aprobación de la Suite CI**:
    - Antes de dar por finalizada una tarea, el validador headless (`python3 scripts/headless_runner.py`) debe ejecutarse y reportar el 100% de pruebas superadas sin fallas ni bloqueos.
 3. **Registro Continuo en AGENTS.md**:
-   - Cualquier modificación debe ser documentada con precisión en la bitácora técnica de `AGENTS.md`.
+   - Cualquier modificación debe quedar documentada con precisión en el `CHANGELOG.md` y, si cambia una decisión, en su RFC (`docs/plan/rfc/`).

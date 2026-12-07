@@ -135,8 +135,8 @@ pruebas (`riscv64_runner.py`, `arm64_runner.py`, `build_aarch64.py`, retirados
 en la 2.2.0) usaban rótulos como
 «v3.1 Aether», «v4.0 Cosmos», «v5.0 Hyperion» o «v6.0 Chronos». Son **nombres
 de bloques de épicas** de la etapa de roadmap de 4.000 fases (ver
-[`AUDITORIA_EXTERNA.md`](historico/AUDITORIA_EXTERNA.md) §5.1 y
-[`BITACORA_HISTORICA.md`](historico/BITACORA_HISTORICA.md)), **no versiones del
+[`historico/AUDITORIA_EXTERNA.md`](historico/AUDITORIA_EXTERNA.md) §5.1 y
+[`historico/BITACORA_HISTORICA.md`](historico/BITACORA_HISTORICA.md)), **no versiones del
 producto**: nunca se publicó una 3.x, 4.x, 5.x ni 6.x. La versión del producto
 es siempre la de la tabla de arriba.
 
@@ -144,7 +144,7 @@ En la 2.2.0 (limpieza de lo falso) se retiran: los tres ejecutores
 multiarquitectura y `boot/efi/BOOTAA64.EFI`, `interactive_runner.py`,
 `recertify.py` y `consagracion_probe.py` ya no existen y `consagracion.rs`
 pasa a `autocomprobacion.rs` sin esos rótulos; lo que queda está en
-[`PENDIENTES.md`](historico/PENDIENTES.md) (etapa 1c). Las herramientas y guías
+el plan ([`plan/TICKETS.md`](plan/TICKETS.md), RFC-0014). Las herramientas y guías
 orientadas al usuario (`portix_sdk.py`, `flash_usb.py`, `portix-paint`,
 `PORTIX_SDK_GUIDE.md`, `GUIA_INSTALACION_BAREMETAL.md`, `historico/ARM64_PORT_GUIDE.md`)
 ya no los usan desde el 2026-11-28.

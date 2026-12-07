@@ -90,6 +90,6 @@ Las versiones ya publicadas no se renumeran.
 | `d2170db` | plan: decisiones del usuario 2026-11-28 (RFC-0002 hibrido, RFC-0003/0004/0005 aprobadas; T-056..T-058 listo… |
 | `a8ed8d5` | plan: decisiones 2026-11-28 (2): promesa, VM nivel 2, CSPRNG en A, documentación a RFC auditables, SemVer c… |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
-| (este cambio) | decisiones del 2026-11-28 (4) |
+| `30ab9e3` | decisiones del 2026-11-28 (4) |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

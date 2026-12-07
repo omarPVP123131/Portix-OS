@@ -22,11 +22,11 @@ mantener las columnas.
 | T-055 | Fechas con el calendario del usuario y nota del desfase | 0001 | 0 | Hecho | P2 | regla escrita y aplicada a los documentos nuevos | auditoría C7 |
 | T-140 | Migrar a RFC las decisiones sueltas en documentos de referencia (`VERSIONADO`, `ARCHITECTURE`, `CODING_STANDARDS`, `MEMORY`…) | 0011 | 0 | Listo | P2 | cada decisión vigente tiene RFC; la referencia enlaza a ella y lleva la cabecera estándar | petición del usuario |
 | T-141 | Plantilla v2 de RFC (ficha, resumen, evidencia, registro de decisiones, historial) y paso de las 23 RFC | 0011 | 0 | Hecho | P1 | `tablero.py --comprobar` falla si falta una sección obligatoria; las 23 RFC pasan | petición del usuario |
-| T-148 | Comprobador semántico de los `.md` vigentes y pestaña «Historial» del tablero | 0011 | 0 | Listo | P2 | falla si un documento cita un ticket o RFC inexistente, le da a un ticket otro estado, da otra versión, etapa o total, o enlaza un archivado como vigente; prueba de cada caso | decisión 2026-11-28 |
-| T-142 | Regla de versiones en `subir_version.py`: no sube la menor con tickets de la etapa abiertos ni la mayor sin RFC que rompa la ABI | 0003 | 0 | Listo | P2 | `subir_version.py --simular 2.2.0` falla con un ticket de la etapa 0 o A abierto; prueba en `check_repo.py` | RFC-0003 p3 |
+| T-148 | Comprobador semántico de los `.md` vigentes y pestaña «Historial» del tablero | 0011 | 0 | Hecho | P2 | falla si un documento cita un ticket o RFC inexistente, le da a un ticket otro estado, da otra versión, etapa o total, o enlaza un archivado como vigente; prueba de cada caso | decisión 2026-11-28 |
+| T-142 | Regla de versiones en `subir_version.py`: no sube la menor con tickets de la etapa abiertos ni la mayor sin RFC que rompa la ABI | 0003 | 0 | Hecho | P2 | `subir_version.py --simular 2.2.0` falla con un ticket de la etapa 0 o A abierto; prueba en `check_repo.py` | RFC-0003 p3 |
 | T-056 | Prueba que demuestre el acceso al hardware desde un binario de Linux sin privilegios | 0004 | A | Listo | P0 | la prueba falla hoy (lee el disco en crudo) y pasa tras T-057 | RFC-0004 |
 | T-057 | Cerrar `BLOCK_READ`, `IOPORT`, `IOREAD`, `IOWRITE`, `MMAP_DEVICE`, `REG_IRQ` | 0004 | A | Listo | P0 | T-056 en verde: las cinco exigen euid 0 y `BLOCK_READ` retirada (opción a de RFC-0004) | RFC-0004 |
-| T-058 | Personalidad por proceso decidida en `execve` (nota ELF), frontera en modo `vigilar` | 0005 | A | Listo | P0 | prueba de armonía 5 de `MODELO_DOS_ABIS` §9 | RFC-0005 |
+| T-058 | Personalidad por proceso decidida en `execve` (nota ELF), frontera en modo `vigilar` | 0005 | A | Listo | P0 | prueba de armonía 5 de RFC-0012 §9 | RFC-0005 |
 | T-059 | CSPRNG para `getrandom`, `/dev/urandom` y `AT_RANDOM` | 0007 | A | Listo | P0 | `AT_RANDOM` distinto en cada `execve`; generador sembrado con RDSEED/RDRAND | RFC-0007 |
 | T-060 | Tabla de excepciones: copias de usuario que devuelven `EFAULT` en vez de parar | 0006 | B | En espera | P1 | prueba de la carrera munmap-contra-copia sin cerrojo grande → `EFAULT` | RFC-0006 |
 | T-061 | `UserPtr`/`UserSlice` y conversión de los 77 `from_raw_parts` de usuario | 0006 | B | En espera | P1 | cero accesos directos a memoria de usuario fuera de las copias | RFC-0006 |
@@ -95,7 +95,7 @@ mantener las columnas.
 | T-117 | Sonido para DOOM | 0016 | producto | En espera | P3 | por definir | `PENDIENTES.md` 743 |
 | T-118 | *merged /usr*, árbol `/portix` y un nombre, un programa | 0012 | F | En espera | P2 | ningún nombre de `/portix/bin` en `/usr/bin` | `MODELO_DOS_ABIS.md` §7 |
 | T-119 | Credenciales como Linux (`setgid`, `setuid`, `capget`…) y rehacer las pruebas que dependen de los atajos | 0012 | F | En espera | P2 | pruebas encadenadas rehechas | v2.3.0 del ROADMAP |
-| T-120 | Pruebas de armonía de las dos ABI en la suite | 0012 | F | En espera | P2 | las 8 de `MODELO_DOS_ABIS.md` §9 | `MODELO_DOS_ABIS.md` §9 |
+| T-120 | Pruebas de armonía de las dos ABI en la suite | 0012 | F | En espera | P2 | las 8 pruebas de armonía de RFC-0012 §9 | `MODELO_DOS_ABIS.md` §9 |
 | T-121 | `instalar`, `persistencia`, `dmesg`, `depuracion` desde bash; errores legibles | 0012 | F | En espera | P3 | funcionan desde bash | v2.3.0 del ROADMAP |
 | T-122 | Perfiles `servidor`/`desarrollo`, `consola`/`grafico` y metapaquetes | 0017 | producto | En espera | P3 | imagen por perfil | v2.4.0 del ROADMAP |
 | T-123 | ISO en vivo con menos RAM | 0017 | producto | En espera | P3 | arranca con menos de 256 MB | v2.4.0 del ROADMAP |
@@ -116,7 +116,7 @@ mantener las columnas.
 | T-132 | Matriz pequeña de hardware físico con resultados por máquina | 0022 | F | En espera | P3 | resultados publicados por equipo | ROADMAP «Después» |
 | T-133 | Medidas y CPUID en Xeon en la CI | 0022 | C | En espera | P3 | línea base por CPU | memoria de la 2.2.0 |
 | T-134 | Acciones de la CI en Node.js 20 obsoleto | 0014 | 0 | Listo | P2 | sin avisos de Node 20 | `PENDIENTES.md` 750 |
-| T-135 | `check_repo.py` completo en la CI | 0014 | 0 | Listo | P2 | se ejecuta en cada push | ROADMAP «Mantenimiento» |
+| T-135 | `check_repo.py` completo en la CI | 0014 | 0 | Hecho | P2 | se ejecuta en cada push | ROADMAP «Mantenimiento» |
 | T-136 | Probar `portix.vdi` en VirtualBox | 0014 | — | Usuario | P3 | informe del usuario | `PENDIENTES.md` 763 |
 | T-137 | Borrar las deploy keys antiguas de GitHub | 0001 | — | Usuario | P2 | hecho en GitHub | `PENDIENTES.md` 764 |
 | T-138 | Publicar el borrador de la release v2.0.0 | 0014 | — | Usuario | P3 | publicado | `PENDIENTES.md` 766 |

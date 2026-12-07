@@ -12,8 +12,9 @@
 # Suite: en cada push a master y PR, la RÁPIDA (minutos, no certifica); con un
 # tag v*, a mano, cada noche o con «[suite completa]» en el commit, la COMPLETA
 # repartida en 6 trozos paralelos (job `suite`, cada uno con su VM y KVM) que el
-# job `certificacion` junta: 3123 comprobaciones distintas y 0 fallos, o no hay
-# release. Un push nuevo cancela el run anterior de master.
+# job `certificacion` junta: todas las comprobaciones esperadas (ESPERADAS en
+# scripts/agregar_trozos.py) y 0 fallos, o no hay release. Un push nuevo cancela
+# el run anterior de master.
 #
 # Con un tag v* se crea el GitHub Release con notas generadas y se adjuntan
 # todos esos ficheros. Repetir el tag (`git tag -f v2.1.1 && git push -f origin
@@ -81,7 +82,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 1
       - name: check_repo.py
@@ -98,7 +99,7 @@ jobs:
     timeout-minutes: 300
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
@@ -142,7 +143,7 @@ jobs:
       # Sólo con la suite completa; informa (resumen del job y una anotación), no falla.
       - name: Caché de las imágenes de Alpine y Debian
         if: env.COMPLETA == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ${{ runner.temp }}/linea-base/linea-base/*.iso
@@ -189,7 +190,7 @@ jobs:
       - name: Atestación de procedencia (Sigstore)
         # En PR desde forks no hay token OIDC: sólo se atesta lo construido en el repo.
         if: github.event_name != 'pull_request'
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v3
         with:
           subject-path: |
             ${{ steps.paquete.outputs.dir }}/*.img.xz
@@ -202,7 +203,7 @@ jobs:
             ${{ steps.paquete.outputs.dir }}/SHA256SUMS
 
       - name: Artefacto — imágenes
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: portix-os-imagenes-${{ github.sha }}
           path: |
@@ -218,7 +219,7 @@ jobs:
           if-no-files-found: error
 
       - name: Artefacto — código fuente
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: portix-os-fuente-${{ github.sha }}
           path: |
@@ -230,7 +231,7 @@ jobs:
 
       - name: Registro de construcción (sólo si falla)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: build-log-${{ github.sha }}
           path: build/logs/*.log
@@ -252,7 +253,7 @@ jobs:
         trozo: [base, ring3]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
@@ -287,7 +288,7 @@ jobs:
         trozo: [base, ring3, ecosistema, rust-hilos, lenguajes, python-java]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
@@ -297,7 +298,7 @@ jobs:
       # .apk/.deb que bajan los paquetes de la suite (rustc, Java, Python...):
       # se sirven desde el anfitrión y Portix los verifica igual (SHA-256/firma).
       - name: Caché de paquetes de la suite
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: build/cache-pkgs
           key: suite-pkgs-${{ matrix.trozo }}-${{ hashFiles('scripts/headless_runner.py', 'scripts/paquetes_base.py') }}
@@ -317,7 +318,7 @@ jobs:
 
       - name: Resultado del trozo
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: trozo-${{ matrix.trozo }}-${{ github.sha }}
           path: |
@@ -335,17 +336,17 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
       - name: Resultados de los trozos
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: trozo-*-${{ github.sha }}
           path: trozos
 
-      - name: 3123 comprobaciones distintas y 0 fallos
+      - name: Todas las comprobaciones esperadas y 0 fallos
         run: |
           set +e
           python3 scripts/agregar_trozos.py trozos/*/resultados.json > certificacion.txt 2>&1
@@ -369,12 +370,12 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Checkout (para `gh`)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
       - name: Descargar artefactos
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: portix-os-*-${{ github.sha }}
           path: release

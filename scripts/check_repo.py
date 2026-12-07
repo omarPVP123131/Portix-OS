@@ -18,6 +18,7 @@ COMPROBACIONES = [
     ("Sellos de versión en el código", [PYTHON, "scripts/subir_version.py", "--comprobar"]),
     ("Plan: tickets, RFC y plantilla", [PYTHON, "scripts/tablero.py", "--comprobar"]),
     ("Estado único: versión, etapa y total certificado", [PYTHON, "scripts/verificar_estado.py"]),
+    ("Coherencia de los documentos con el plan", [PYTHON, "scripts/verificar_semantica.py"]),
     ("Tabla de nombres de syscalls de Linux", [PYTHON, "scripts/generar_nombres_linux.py", "--comprobar"]),
 ]
 

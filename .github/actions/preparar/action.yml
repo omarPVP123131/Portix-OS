@@ -29,7 +29,7 @@ runs:
     # .deb y las listas en la caché, la instalación no toca la red; la clave
     # cambia con la imagen del runner y con la lista de paquetes.
     - name: Caché de apt
-      uses: actions/cache@v4
+      uses: actions/cache@v5
       with:
         path: ~/.cache-apt
         key: apt-v1-${{ steps.imagen.outputs.id }}
@@ -93,7 +93,7 @@ runs:
         "$RUNNER_TEMP/venv/bin/pip" install -q -r requirements-dev.txt
 
     - name: Caché de paquetes Debian del sistema base
-      uses: actions/cache@v4
+      uses: actions/cache@v5
       with:
         path: build/cache-base
         key: debian-base-trixie-${{ hashFiles('scripts/paquetes_base.py') }}
@@ -105,7 +105,7 @@ runs:
     # todo se colarían compilaciones viejas: el script pone fecha antigua sólo a
     # lo que no cambió de contenido.
     - name: Caché de compilación (target/ de cargo)
-      uses: actions/cache@v4
+      uses: actions/cache@v5
       with:
         # El registro de cargo también: con 0 crates que compilar, «compilando
         # kernel» seguía tardando 27-40 s en la CI descargando de crates.io las

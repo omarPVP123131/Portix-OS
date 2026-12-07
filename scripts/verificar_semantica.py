@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Comprueba que lo que dicen los `.md` vigentes cuadra con el plan (T-148, RFC-0011).
+
+Los enlaces los vigila `verificar_enlaces.py` y las cifras `verificar_estado.py`. Esto mira el
+**sentido** del texto:
+
+1. **Tickets y RFC que existen.** Un `T-NNN` tiene que estar en `docs/plan/TICKETS.md` o en el
+   archivo `docs/historico/TICKETS.md`; un `RFC-NNNN` tiene que existir en `docs/plan/rfc/`.
+2. **Estados que cuadran.** «hecho(s) T-…» exige que esos tickets estén en «Hecho»; «falta(n)
+   T-…», «pendiente(s) T-…», «se absorberá con T-…» o «queda(n) T-…» exige que **no** lo estén;
+   «T-NNN (Listo)» y similares tienen que coincidir con `TICKETS.md`. Los rangos `T-050…T-055`
+   se expanden.
+3. **Documentos que existen.** Una ruta `algo.md` entre comillas invertidas tiene que existir.
+   Si el documento está archivado en `docs/historico/`, la línea tiene que decirlo (origen,
+   archivado, absorbido…): un archivado no puede citarse como si siguiera vigente.
+
+La columna «Origen» de `TICKETS.md` se salta: cuenta de dónde salió cada ticket.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import verificar_estado  # noqa: E402
+
+# Documentos que citan el pasado a propósito (registro, evidencia o generado).
+EXCLUIDOS = {
+    "CHANGELOG.md": "registro histórico",
+    "docs/PRUEBAS_PENDIENTES_TEST_POSIX.md": "generado; historia de cada prueba",
+    "docs/plan/AUDITORIA_DOCUMENTACION.md": "cita los documentos viejos como evidencia",
+}
+# Ficheros .md que no viven en el repositorio (los genera la CI o el usuario).
+FUERA_DEL_REPO = {"LEEME-ARTEFACTOS.md"}
+
+CONTEXTO_ARCHIVADO = re.compile(
+    r"archiv|hist[óo]ric|origen|absorb|retirad|sustituye|antes del plan|aprobada en|aprobado|"
+    r"viene de|fuente:|antigu|viej|se copia|T-052", re.I)
+# Un fichero que ya no existe puede nombrarse si la línea lo dice.
+CONTEXTO_BORRADO = re.compile(r"retirad|borrad|eliminad|ya no existe", re.I)
+ID = r"T-\d{3}(?:\s*…\s*T-\d{3})?"
+LISTA = rf"{ID}(?:(?:,\s*|\s+y\s+){ID})*"
+AFIRMA_HECHO = re.compile(rf"\bhechos?:?\s+({LISTA})", re.I)
+AFIRMA_ABIERTO = re.compile(
+    rf"\b(?:faltan?|pendientes?|quedan?|se absorber[áa] con|por hacer:?)\s+({LISTA})", re.I)
+ESTADO_ENTRE_PARENTESIS = re.compile(r"\b(T-\d{3})\s*\((hecho|listo|en espera|en curso|bloqueado)\)", re.I)
+RUTA_MD = re.compile(r"`([\w./-]+\.md)`")
+
+
+def expandir(lista: str) -> list[str]:
+    ids = []
+    for a, b in re.findall(r"T-(\d{3})(?:\s*…\s*T-(\d{3}))?", lista):
+        ids += [f"T-{n:03d}" for n in range(int(a), int(b or a) + 1)]
+    return ids
+
+
+def cargar_plan(raiz: Path):
+    tickets = {}
+    for linea in (raiz / "docs/plan/TICKETS.md").read_text(encoding="utf-8").splitlines():
+        if re.match(r"^\| T-\d{3} \|", linea):
+            c = [x.strip() for x in linea.strip().strip("|").split(" | ")]
+            tickets[c[0]] = c[4]
+    hist = raiz / "docs/historico/TICKETS.md"
+    viejos = set(re.findall(r"\bT-\d{3}\b", hist.read_text(encoding="utf-8"))) if hist.is_file() else set()
+    rfcs = {m[1] for f in (raiz / "docs/plan/rfc").glob("RFC-*.md") if (m := re.match(r"RFC-(\d{4})", f.name))}
+    archivados = {f.name for f in (raiz / "docs/historico").glob("*.md")}
+    return tickets, viejos, rfcs, archivados
+
+
+def sin_origen(rel: str, linea: str) -> str:
+    """En TICKETS.md, la fila sin la última columna (Origen)."""
+    if rel == "docs/plan/TICKETS.md" and re.match(r"^\| T-\d{3} \|", linea):
+        return linea.rstrip().rstrip("|").rsplit(" | ", 1)[0]
+    return linea
+
+
+def comprobar(raiz: Path = RAIZ) -> list[str]:
+    tickets, viejos, rfcs, archivados = cargar_plan(raiz)
+    errores = []
+    for f in verificar_estado.vigentes(raiz):
+        rel = f.relative_to(raiz).as_posix()
+        if rel in EXCLUIDOS:
+            continue
+        dentro_de_codigo = False
+        for i, linea in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            if linea.lstrip().startswith("```"):
+                dentro_de_codigo = not dentro_de_codigo
+                continue
+            if dentro_de_codigo:
+                continue
+            texto = sin_origen(rel, linea)
+            donde = f"{rel}:{i}"
+            for t in re.findall(r"\bT-\d{3}\b", texto):
+                if t not in tickets and t not in viejos:
+                    errores.append(f"{donde}: {t} no existe ni en el plan ni en el archivo")
+            for r in re.findall(r"\bRFC-(\d{4})\b", texto):
+                if r not in rfcs:
+                    errores.append(f"{donde}: RFC-{r} no existe")
+            for m in AFIRMA_HECHO.finditer(texto):
+                for t in expandir(m[1]):
+                    if t in tickets and tickets[t] != "Hecho":
+                        errores.append(f"{donde}: dice que {t} está hecho y en TICKETS.md está «{tickets[t]}»")
+            for m in AFIRMA_ABIERTO.finditer(texto):
+                for t in expandir(m[1]):
+                    if tickets.get(t) == "Hecho":
+                        errores.append(f"{donde}: da {t} por pendiente y en TICKETS.md está «Hecho»")
+            for t, estado in ESTADO_ENTRE_PARENTESIS.findall(texto):
+                if t in tickets and tickets[t].lower() != estado.lower():
+                    errores.append(f"{donde}: {t} ({estado}) y en TICKETS.md está «{tickets[t]}»")
+            contexto = re.sub(r"`[^`]*`|\]\([^)]*\)", "", texto)  # sin rutas: «VIEJO.md» no es contexto
+            for ruta in RUTA_MD.findall(texto):
+                nombre = ruta.rsplit("/", 1)[-1]
+                if nombre in FUERA_DEL_REPO or "historico/" in ruta:
+                    continue
+                if any((base / ruta).exists() for base in (raiz, f.parent, raiz / "docs", raiz / "docs/plan")):
+                    continue
+                if nombre in archivados:
+                    if not CONTEXTO_ARCHIVADO.search(contexto):
+                        errores.append(f"{donde}: cita `{ruta}` como vigente y está archivado en docs/historico/")
+                elif not CONTEXTO_BORRADO.search(contexto):
+                    errores.append(f"{donde}: `{ruta}` no existe")
+    return errores
+
+
+def main() -> int:
+    errores = comprobar()
+    for e in errores:
+        print(f"[FAIL] {e}")
+    if errores:
+        print(f"[FAIL] {len(errores)} incoherencias entre los documentos vigentes y el plan")
+        return 1
+    print("[PASS] Documentos vigentes coherentes con el plan (tickets, RFC, estados y documentos citados)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

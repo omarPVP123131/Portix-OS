@@ -861,7 +861,7 @@ pub fn is_devfs_path(path: &str) -> bool {
 /// Known device names under /dev/
 pub const DEVFS_ENTRIES: &[&str] = &[
     "kbd", "sda", "null", "zero", "urandom", "ptmx", "dsp", "audio",
-    "loop0", "loop1", "loop2", "loop3", "loop-control", "tty",
+    "tty",
     // Stub: Mesa (libgallium) y GTK4/SDL2 abren /dev/udmabuf al iniciar la
     // pila grafica. Abrirlo como dispositivo Null (ioctl falla limpio)
     // desvia el camino que terminaba en un #PF (CR2=0x1B) cuando open()

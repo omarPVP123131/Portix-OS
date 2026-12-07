@@ -265,10 +265,22 @@ impl InteractiveTerminal {
 
 // ── Window Definition ────────────────────────────────────────────────────────
 // Posiciones en `wins` (el `id` de cada ventana no cambia).
-const IDX_ARCHIVOS: usize = 4;
-const IDX_VISOR: usize = 5;
-const IDX_STORE: usize = 6;
-const IDX_WL0: usize = 7; // primera de las cuatro ranuras Wayland (ids 11-14)
+// [T-107] La ventana «Cliente externo» (id 4, índice 3) se retiró el 2026-11-28: solo contaba
+// clics y aparecía si `winclient` dejaba un fichero en /tmp/wm. Los índices bajaron uno.
+const IDX_ARCHIVOS: usize = 3;
+const IDX_VISOR: usize = 4;
+const IDX_STORE: usize = 5;
+const IDX_WL0: usize = 6; // primera de las cuatro ranuras Wayland (ids 11-14)
+
+/// Aplicaciones del menú de inicio, en orden, con el índice de su ventana en `wins`.
+const MENU_APPS: [(&str, u32, usize); 6] = [
+    ("Terminal /bin/sh", 0x60a5fa, 1),
+    ("Archivos", 0xfbbf24, IDX_ARCHIVOS),
+    ("Portix-Store", 0x34d399, IDX_STORE),
+    ("Visor de texto", 0x818cf8, IDX_VISOR),
+    ("Calculadora", 0xa3e635, 2),
+    ("Monitor del Sistema", 0x93c5fd, 0),
+];
 
 #[derive(Clone)]
 struct Window {
@@ -296,7 +308,6 @@ struct Window {
     // Interactive tabs / mode
     tab_idx: usize,
     metric_refresh_cnt: usize,
-    client_counter: usize,
     /// Directorio que muestra Archivos (ventana 5).
     ruta: alloc::string::String,
     /// Contenido leído del sistema (monitor, archivos, visor): texto y color.
@@ -332,7 +343,6 @@ impl Window {
             drag_dy: 0,
             tab_idx: 0,
             metric_refresh_cnt: 1,
-            client_counter: 0,
             ruta: alloc::string::String::from("/"),
             lineas: alloc::vec::Vec::new(),
             entradas: alloc::vec::Vec::new(),
@@ -427,7 +437,6 @@ impl Window {
             1 => self.draw_system_monitor(fb),
             2 => self.draw_interactive_terminal(fb, term),
             3 => self.draw_calculator(fb, calc),
-            4 => self.draw_client_window(fb),
             5 => self.draw_files_explorer(fb),
             6 => self.draw_text_editor(fb),
             9 => store.draw(fb, self.x, self.y, self.width, self.height),
@@ -599,42 +608,6 @@ impl Window {
                 font::draw_str(fb, bx + btn_w / 2 - 4, by + 9, label, fg);
             }
         }
-    }
-
-    fn draw_client_window(&self, fb: &Framebuffer) {
-        fb.fill_rect(self.x + 10, self.y + 36, self.width - 20, self.height - 46, 0x1a1b26);
-        font::draw_str(fb, self.x + 20, self.y + 50, "Cliente externo registrado por winclient", 0x7aa2f7);
-        font::draw_str(fb, self.x + 20, self.y + 75, "Manifiesto: /tmp/wm/client.win", 0x9ece6a);
-
-        // Interactive Clicker Button
-        let btn_y = self.y + 105;
-        fb.fill_rect(self.x + 20, btn_y, 240, 32, 0xbb9af7);
-        fb.draw_rect(self.x + 20, btn_y, 240, 32, 0x414868);
-        font::draw_str(fb, self.x + 30, btn_y + 10, "Boton (cuenta los clics)", 0x1a1b26);
-
-        // Display Click Count
-        let mut cnt_str = [b'0'; 8];
-        let mut n = self.client_counter;
-        let mut pos = 0;
-        if n == 0 {
-            pos = 1;
-        } else {
-            let mut temp = [0u8; 8];
-            let mut tlen = 0;
-            while n > 0 && tlen < 8 {
-                temp[tlen] = b'0' + (n % 10) as u8;
-                n /= 10;
-                tlen += 1;
-            }
-            while tlen > 0 {
-                tlen -= 1;
-                cnt_str[pos] = temp[tlen];
-                pos += 1;
-            }
-        }
-        font::draw_str(fb, self.x + 280, btn_y + 10, "Clicks: ", 0xe0af68);
-        font::draw_str(fb, self.x + 344, btn_y + 10, core::str::from_utf8(&cnt_str[..pos]).unwrap_or("0"), 0x73daca);
-
     }
 }
 
@@ -951,17 +924,7 @@ fn draw_start_menu(fb: &Framebuffer, is_open: bool) {
 
     fb.fill_rect(sm_x + 12, sm_y + 70, sm_w - 24, 1, 0x334155);
 
-    let apps = [
-        ("Terminal /bin/sh", 0x60a5fa),
-        ("Archivos", 0xfbbf24),
-        ("Portix-Store", 0x34d399),
-        ("Visor de texto", 0x818cf8),
-        ("Calculadora", 0xa3e635),
-        ("Monitor del Sistema", 0x93c5fd),
-        ("Cliente externo (IPC)", 0xf472b6),
-    ];
-
-    for (i, &(name, col)) in apps.iter().enumerate() {
+    for (i, &(name, col, _)) in MENU_APPS.iter().enumerate() {
         let ay = sm_y + 78 + i * 22;
         fb.fill_rect(sm_x + 14, ay + 3, 6, 6, col);
         font::draw_str(fb, sm_x + 26, ay + 2, name, 0xf1f5f9);
@@ -1349,12 +1312,10 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         }
     }
 
-    let has_client = portix_rt::File::open("/tmp/wm/client.win", portix_rt::O_RDONLY).is_ok();
     let mut wins = [
         Window::new(1, 60, 45, 460, 310, "Monitor del Sistema (Ring 3)", false, 1),
         Window::new(2, 530, 45, 470, 310, "Terminal Interactiva /bin/sh", true, 1),
         Window::new(3, 60, 370, 420, 290, "Calculadora Nativa en Rust (Ring 3)", true, 1),
-        Window::new(4, 500, 370, 480, 290, "Cliente Externo (IPC Window Protocol)", false, 1),
         Window::new(5, 70, 50, 480, 320, "Archivos", true, 2),
         Window::new(6, 560, 50, 440, 320, "Visor de texto", false, 2),
         Window::new(9, 20, 60, 470, 340, "Portix-Store (pkg real: HTTPS + SHA-256)", true, 4),
@@ -1374,9 +1335,13 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     if launch_exec || launch_simple || launch_terminal || launch_gtk4 {
         for w in wins.iter_mut().take(IDX_WL0) { w.visible = false; }
     }
-    wins[3].visible = has_client;
-    if has_client {
-        println!("[PORTIX-WM] Ventana de cliente externo detectada y compuesta en Ring 3.");
+    {
+        let mut menu = alloc::string::String::new();
+        for (i, &(name, _, _)) in MENU_APPS.iter().enumerate() {
+            if i > 0 { menu.push_str(", "); }
+            menu.push_str(name);
+        }
+        println!("[PORTIX-WM] Menu de inicio: {}", menu);
     }
 
     let mut current_workspace = 1usize;
@@ -1745,16 +1710,13 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
                 if mx >= sm_x && mx < sm_x + sm_w && my >= sm_y && my < sm_y + sm_h {
                     let mut target_win = None;
-                    // Mismo orden que `apps` en draw_start_menu (filas de 22 px desde sm_y + 76).
-                    const MENU: [usize; 7] = [1, IDX_ARCHIVOS, IDX_STORE, IDX_VISOR, 2, 0, 3];
-                    if my >= sm_y + 76 && my < sm_y + 76 + 22 * MENU.len() {
-                        target_win = Some(MENU[(my - sm_y - 76) / 22]);
+                    // Mismo orden que draw_start_menu (filas de 22 px desde sm_y + 76).
+                    if my >= sm_y + 76 && my < sm_y + 76 + 22 * MENU_APPS.len() {
+                        target_win = Some(MENU_APPS[(my - sm_y - 76) / 22].2);
                     } else if my >= sm_y + 296 && my < sm_y + 320 {
                         break;
                     }
 
-                    // El cliente externo sólo existe si winclient dejó su manifiesto.
-                    if target_win == Some(3) && !has_client { target_win = None; }
                     if let Some(t_idx) = target_win {
                         current_workspace = wins[t_idx].workspace;
                         wins[t_idx].visible = true;
@@ -1925,15 +1887,6 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                                         needs_redraw = true;
                                     }
                                 }
-                            }
-                        }
-
-                        // ── Interaction with Window 4: Client Action Button ────
-                        if win.id == 4 {
-                            let btn_y = win.y + 105;
-                            if mx >= win.x + 20 && mx < win.x + 260 && my >= btn_y && my < btn_y + 32 {
-                                win.client_counter += 1;
-                                needs_redraw = true;
                             }
                         }
 

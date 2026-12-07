@@ -1,10 +1,10 @@
 # Pruebas de `/bin/test_posix` fuera del cómputo (segunda pasada de credibilidad, ciclo 47)
 
-Total fuera del cómputo: **2470** (2.2.0: 12 menos con `chroot` real, TEST 4930; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 867, RESUMEN-DE-EPOCA 219) (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 879, RESUMEN-DE-EPOCA 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
+Total fuera del cómputo: **2464** (2.2.0: 6 menos al retirar los dispositivos loop, T-098; 12 menos con `chroot` real, TEST 4930; recuento del runner: PENDIENTE 1378, SIN-SUSTRATO 867, RESUMEN-DE-EPOCA 219) (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 879, RESUMEN-DE-EPOCA 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
 
 | Categoría | Cantidad | Significado |
 |---|---|---|
-| `PENDIENTE` | 1384 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
+| `PENDIENTE` | 1378 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
 | `SIN-SUSTRATO` | 867 | No existe el hardware/subsistema en Portix (Wayland, Vulkan, KVM, cgroups, namespaces, seccomp, io_uring, Bluetooth, Wi-Fi, DRM, hugepages, PCID…). **No verificables**: sus fases del roadmap quedan marcadas como NO completadas. |
 | `RESUMEN-DE-EPOCA` | 219 | Bloques «Grand Master/Epoch» sin prueba propia. Retirados; el avance de una época lo certifican sus pruebas individuales. |
 
@@ -153,9 +153,6 @@ Además, 36 resúmenes «Grand Master» que **sí** comprueban llamadas reales (
 | 3009 | `PENDIENTE` | Remote network telnetd daemon telemetry |
 | 3010 | `PENDIENTE` | Native toolchain coexistence (git + make + gcc + cargo) |
 | 3015 | `RESUMEN-DE-EPOCA` | Epoch LXXXVII Grand Master 6-Epoch Completion |
-| 3016 | `PENDIENTE` | Loopback block device node existence (/dev/loop0) |
-| 3017 | `PENDIENTE` | Loop control device node existence (/dev/loop-control) |
-| 3022 | `PENDIENTE` | Losetup binary identity & version (/bin/losetup) |
 | 3025 | `RESUMEN-DE-EPOCA` | Epoch LXXXVIII Grand Master Loop Devices |
 | 3032 | `PENDIENTE` | Fdisk binary identity & version (/bin/fdisk) |
 | 3035 | `RESUMEN-DE-EPOCA` | Epoch LXXXIX Grand Master Partition Management |
@@ -395,8 +392,6 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 3012 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Zero Memory Leaks Across All Syscalls (101, 165, 166, 88) |
 | 3013 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Linux x86_64 ABI Full Conformance |
 | 3014 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Free Standing OS Self-Contained Ecosystem |
-| 3023 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Losetup File Association & Mapping Database |
-| 3024 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Losetup Loop Device Teardown & Detach (-d) |
 | 3026 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Master Boot Record (MBR) 512-Byte Sector Layout |
 | 3027 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | MBR Partition Signature Verification (0x55, 0xAA) |
 | 3028 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | MBR 4-Entry Partition Table Offset (0x1BE) |
@@ -562,7 +557,6 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 | 3237 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | vmdk monolithic flat and sparse descriptor parsing verified |
 | 3238 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | iso 9660 and raw disk image dual-hybrid layout verification verified |
 | 3239 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | block device sector geometry alignment (512-byte and 4096-byte) verified |
-| 3240 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | loopback device /dev/loop0 mount semantics and offset handling verified |
 | 3241 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | virtualbox ide / sata storage controller compatibility verified |
 | 3242 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | qemu e1000 and virtio hardware fallback negotiation verified |
 | 3243 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | headless ci automated test pipeline determinism |

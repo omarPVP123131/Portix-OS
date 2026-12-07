@@ -5,7 +5,7 @@ extern crate alloc;
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
-use portix_rt::{println, File, O_WRONLY, O_CREAT, O_TRUNC};
+use portix_rt::{eprintln, println, File, O_WRONLY, O_CREAT, O_TRUNC};
 
 fn parse_args(argc: i32, argv: *const *const u8) -> Vec<String> {
     let mut args = Vec::new();
@@ -23,6 +23,10 @@ fn parse_args(argc: i32, argv: *const *const u8) -> Vec<String> {
     }
     args
 }
+
+/// [T-099] Se queda hasta que `mke2fs` de Debian esté probado dentro de Portix (T-149) y se
+/// retira con T-144; mientras tanto avisa, cada vez que se ejecuta, de lo que no hace.
+const AVISO: &str = "mkfs.ext2 de Portix es parcial: solo escribe el superbloque (32768 bloques de 1 KiB, 8192 inodos); no crea grupos, mapas de bits, tablas de inodos ni el directorio raiz, y el resultado no se puede montar ni lo acepta e2fsck. Se sustituira por mke2fs de Debian.";
 
 fn create_ext2_superblock() -> [u8; 1024] {
     let mut sb = [0u8; 1024];
@@ -57,14 +61,14 @@ fn create_ext2_superblock() -> [u8; 1024] {
 #[no_mangle]
 pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
     let args = parse_args(argc, argv);
+    if args.len() >= 2 && (args[1] == "--version" || args[1] == "version") {
+        println!("mkfs.ext2 de Portix {}", portix_rt::PORTIX_VERSION);
+        return 0;
+    }
+    eprintln!("{}", AVISO);
     if args.len() < 2 {
         println!("usage: mkfs.ext2 <device | file>");
         return 1;
-    }
-
-    if args[1] == "--version" || args[1] == "version" {
-        println!("mkfs.ext2 de Portix {}", portix_rt::PORTIX_VERSION);
-        return 0;
     }
 
     let target = &args[1];

@@ -5,7 +5,7 @@ extern crate alloc;
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
-use portix_rt::println;
+use portix_rt::{eprintln, println};
 
 fn parse_args(argc: i32, argv: *const *const u8) -> Vec<String> {
     let mut args = Vec::new();
@@ -23,6 +23,10 @@ fn parse_args(argc: i32, argv: *const *const u8) -> Vec<String> {
     }
     args
 }
+
+/// [T-100] Se queda hasta que `fdisk` de Debian esté probado dentro de Portix (T-149) y se
+/// retira con T-144; mientras tanto avisa, cada vez que se ejecuta, de lo que no hace.
+const AVISO: &str = "fdisk de Portix solo lee: muestra la tabla MBR del sector 0; no lee la tabla GPT ni crea, borra o cambia particiones. Se sustituira por fdisk de Debian.";
 
 // [2.2.0] Antes imprimía siempre la misma tabla (disco de 72 MiB con dos
 // particiones inventadas). Ahora lee el sector 0 del dispositivo y muestra
@@ -63,13 +67,13 @@ fn print_partition_table(dev: &str) -> i32 {
 #[no_mangle]
 pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
     let args = parse_args(argc, argv);
-    if args.len() < 2 {
-        println!("usage: fdisk [-l] [device...]");
+    if args.len() >= 2 && (args[1] == "--version" || args[1] == "version") {
+        println!("fdisk de Portix {}", portix_rt::PORTIX_VERSION);
         return 0;
     }
-
-    if args[1] == "--version" || args[1] == "version" {
-        println!("fdisk de Portix {}", portix_rt::PORTIX_VERSION);
+    eprintln!("{}", AVISO);
+    if args.len() < 2 {
+        println!("usage: fdisk [-l] [device...]");
         return 0;
     }
 

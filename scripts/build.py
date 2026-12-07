@@ -1397,7 +1397,7 @@ def _compile_userland_rust(fs):
     bins = [
         "hello", "uptime", "curl", "mkdir", "lsmod", "insmod",
         "rmmod", "cat", "echo", "clear", "ls", "sh", "init",
-        "test_posix", "portix-wm", "whoami", "id", "uname", "winclient",
+        "test_posix", "portix-wm", "whoami", "id", "uname",
         "ps", "top", "free", "vmstat", "kill", "touch",
         "date", "head", "tail", "wc", "sleep",
         "true", "false", "basename", "dirname", "seq", "tee", "env",
@@ -1410,7 +1410,7 @@ def _compile_userland_rust(fs):
         "python", "ld-portix", "aplay", "httpd", "pvi", "less",
         "strace", "netstat", "lscpu", "ar", "pkg",
         "git", "dbg", "mount", "umount", "ln", "telnetd",
-        "losetup", "fdisk", "mkfs_fat", "mkfs_ext2", "fsck",
+        "fdisk", "mkfs_fat", "mkfs_ext2", "fsck",
         "portix-wl", "machine-id", "portix-bus", "portix-fuzz", "portix-bench",
         "abi-linux", "vdso-check", "wp-demo", "forkargs", "paralelo"
     ]

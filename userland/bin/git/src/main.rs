@@ -7,9 +7,13 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use alloc::format;
 use portix_rt::{
-    println, print, File, O_RDONLY, O_WRONLY, O_CREAT, O_TRUNC,
+    eprintln, println, print, File, O_RDONLY, O_WRONLY, O_CREAT, O_TRUNC,
     mkdir, chdir
 };
+
+/// [T-100] Se queda hasta que git de Debian esté probado dentro de Portix (T-149) y se retira
+/// con T-144; mientras tanto avisa, cada vez que se ejecuta, de lo que no hace.
+const AVISO: &str = "git de Portix es un subconjunto propio (init, status, add, commit, log, branch, checkout, diff): su .git no es compatible con git (objetos sin comprimir, indice de texto), lee como mucho 4 KiB de cada fichero y no tiene clone, fetch, push, pull ni merge. Se sustituira por git de Debian.";
 
 fn parse_args(argc: i32, argv: *const *const u8) -> Vec<String> {
     let mut args = Vec::new();
@@ -329,6 +333,9 @@ fn cmd_diff() -> i32 {
 #[no_mangle]
 pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
     let args = parse_args(argc, argv);
+    if args.len() < 2 || !(args[1] == "--version" || args[1] == "version") {
+        eprintln!("{}", AVISO);
+    }
     if args.len() < 2 {
         println!("usage: git <command> [<args>]");
         println!("\nSupported commands:");

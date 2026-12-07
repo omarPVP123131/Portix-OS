@@ -660,6 +660,51 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-097] TEST 4942: /proc sin nodos inventados. Los que no leian datos reales
+    // (/proc/ebpf, /proc/portix_dfs, /proc/release) dan ENOENT y no se listan; cada
+    // nombre que lista /proc existe de verdad (stat), y dos nodos reales dicen lo
+    // que deben (meminfo con MemTotal, version con la de Portix).
+    {
+        use portix_rt::syscall as sc;
+        let inventados: [&[u8]; 3] = [b"/proc/ebpf\0", b"/proc/portix_dfs\0", b"/proc/release\0"];
+        let mut enoent = 0;
+        for r in inventados.iter() {
+            let fd = sc::sys_open(r.as_ptr(), 0);
+            if fd == -2 { enoent += 1; } else if fd >= 0 { let _ = sc::sys_close(fd as i32); }
+        }
+        let mut buf = alloc::vec![0u8; 16 * 1024];
+        let n = sc::sys_getdents(b"/proc\0".as_ptr(), buf.as_mut_ptr(), buf.len());
+        let (mut listados, mut fantasmas, mut inventado_listado) = (0usize, 0usize, false);
+        if n > 0 {
+            let n = n as usize;
+            let mut pos = 0usize;
+            while pos + 19 < n {
+                let rl = u16::from_le_bytes([buf[pos + 16], buf[pos + 17]]) as usize;
+                if rl == 0 || pos + rl > n { break; }
+                let nb = &buf[pos + 19..pos + rl];
+                let l = nb.iter().position(|&b| b == 0).unwrap_or(nb.len());
+                if let Ok(nombre) = core::str::from_utf8(&nb[..l]) {
+                    if !nombre.is_empty() && nombre != "." && nombre != ".." {
+                        listados += 1;
+                        if nombre == "ebpf" || nombre == "portix_dfs" || nombre == "release" { inventado_listado = true; }
+                        let ruta = alloc::format!("/proc/{}", nombre);
+                        if portix_rt::fs::stat(&ruta).is_err() { fantasmas += 1; }
+                    }
+                }
+                pos += rl;
+            }
+        }
+        let meminfo = portix_rt::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+        let version = portix_rt::fs::read_to_string("/proc/version").unwrap_or_default();
+        let reales = meminfo.starts_with("MemTotal:") && version.starts_with("Portix version ");
+        if enoent == 3 && listados > 20 && fantasmas == 0 && !inventado_listado && reales {
+            println!("[TEST 4942] /proc sin nodos inventados: ebpf, portix_dfs y release dan ENOENT; los {} que lista existen", listados);
+        } else {
+            println!("[TEST 4942] FAIL: enoent={} listados={} fantasmas={} inventado_listado={} reales={}",
+                enoent, listados, fantasmas, inventado_listado, reales);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -40605,76 +40650,47 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Épocas LXXXVIII a XCIII (Tests 3016-3075) ──────────────────────────────
 
-    // 3016. Loopback Block Device Node Existence (/dev/loop0)
-    {
-        println!("[TEST 3016] PENDIENTE: Loop Device Node (/dev/loop0) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
+    // [T-098] Portix no tiene dispositivos loop: se retiraron `losetup`, los nodos
+    // `/dev/loop*` y las ioctl LOOP_*, que devolvian 0 sin hacer nada. Estas tres
+    // pruebas comprueban la retirada; las que certificaban el 0 falso se fueron con ella.
 
-    // 3017. Loop Control Device Node Existence (/dev/loop-control)
+    // 3016. Sin nodos loop: /dev/loop0 y /dev/loop-control no existen
     {
-        println!("[TEST 3017] PENDIENTE: Loop Control Node (/dev/loop-control) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3018. Loop Ioctl LOOP_SET_FD (0x4C00) Command Handling
-    {
-        let r = portix_rt::syscall::sys_ioctl(0, 0x4C00, 1);
-        if r == 0 {
-            println!("[TEST 3018] loop ioctl loop_set_fd (0x4c00) command handling verified");
+        let a = portix_rt::syscall::sys_open(b"/dev/loop0\0".as_ptr(), 0);
+        let b = portix_rt::syscall::sys_open(b"/dev/loop-control\0".as_ptr(), 0);
+        if a == -2 && b == -2 {
+            println!("[TEST 3016] sin dispositivos loop: /dev/loop0 y /dev/loop-control dan ENOENT");
         } else {
-            println!("[TEST 3018] loop_set_fd failed: {}", r);
+            println!("[TEST 3016] FAIL: /dev/loop0={} /dev/loop-control={} (esperado -2 y -2)", a, b);
         }
     }
 
-    // 3019. Loop Ioctl LOOP_CLR_FD (0x4C01) Command Handling
+    // 3018. Las ioctl LOOP_* dan ENOTTY y no escriben en el buffer
     {
-        let r = portix_rt::syscall::sys_ioctl(0, 0x4C01, 0);
-        if r == 0 {
-            println!("[TEST 3019] loop ioctl loop_clr_fd (0x4c01) command handling verified");
+        let peticiones: [u64; 5] = [0x4C00, 0x4C01, 0x4C04, 0x4C05, 0x4C82];
+        let mut buf = [0xAAu8; 64];
+        let mut enotty = 0;
+        for &p in peticiones.iter() {
+            let r = portix_rt::syscall::sys_ioctl(0, p, buf.as_mut_ptr() as usize);
+            if r == -25 { enotty += 1; } else { println!("[TEST 3018] ioctl 0x{:X} devolvio {}", p, r); }
+        }
+        let intacto = buf.iter().all(|&b| b == 0xAA);
+        if enotty == 5 && intacto {
+            println!("[TEST 3018] ioctl LOOP_* devuelven ENOTTY (5 de 5) y no tocan el buffer");
         } else {
-            println!("[TEST 3019] loop_clr_fd failed: {}", r);
+            println!("[TEST 3018] FAIL: ENOTTY en {} de 5, buffer intacto={}", enotty, intacto);
         }
     }
 
-    // 3020. Loop Ioctl LOOP_GET_STATUS64 (0x4C05) Geometry Query
+    // 3022. /bin/losetup retirado
     {
-        let mut status_buf = [0u8; 64];
-        let r = portix_rt::syscall::sys_ioctl(0, 0x4C05, status_buf.as_mut_ptr() as usize);
-        if r == 0 {
-            println!("[TEST 3020] loop ioctl loop_get_status64 (0x4c05) geometry query verified");
+        let r = portix_rt::syscall::sys_open(b"/bin/losetup\0".as_ptr(), 0);
+        if r == -2 {
+            println!("[TEST 3022] /bin/losetup retirado: open da ENOENT");
         } else {
-            println!("[TEST 3020] loop_get_status64 failed: {}", r);
+            if r >= 0 { portix_rt::syscall::sys_close(r as i32); }
+            println!("[TEST 3022] FAIL: /bin/losetup sigue ahi (open={})", r);
         }
-    }
-
-    // 3021. Loop Ioctl LOOP_CTL_GET_FREE (0x4C82) Allocation
-    {
-        let r = portix_rt::syscall::sys_ioctl(0, 0x4C82, 0);
-        if r >= 0 {
-            println!("[TEST 3021] loop ioctl loop_ctl_get_free (0x4c82) allocation verified");
-        } else {
-            println!("[TEST 3021] get_free failed: {}", r);
-        }
-    }
-
-    // 3022. Losetup Binary Identity & Version (/bin/losetup)
-    {
-        println!("[TEST 3022] PENDIENTE: Losetup Binary Identity (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3023. Losetup File Association & Mapping Database
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3023] PENDIENTE: Losetup File Association & Mapping Database (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3024. Losetup Loop Device Teardown & Detach (-d)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3024] PENDIENTE: Losetup Loop Device Teardown & Detach (-d) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3025. Epoch LXXXVIII Grand Master Loop Devices
@@ -42608,14 +42624,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3239] PENDIENTE: block device sector geometry alignment (512-byte and 4096-byte) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3240. loopback device /dev/loop0 mount semantics and offset handling verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3240] PENDIENTE: loopback device /dev/loop0 mount semantics and offset handling verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3241. virtualbox ide / sata storage controller compatibility verified

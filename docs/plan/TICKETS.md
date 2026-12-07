@@ -74,20 +74,20 @@ mantener las columnas.
 | T-094 | ATA en TCG que a veces da TIMEOUT | 0014 | B | Listo | P3 | causa o descarte | `PENDIENTES.md` 309 |
 | T-095 | Entrada por la serie que no llega a `portix-wm` | 0014 | B | Listo | P2 | reproducido y corregido | `PENDIENTES.md` 310 |
 | T-096 | Avisos de compilación (`slot`, `pipe_id`) | 0014 | B | Listo | P3 | build sin avisos | `PENDIENTES.md` 389 |
-| T-097 | `/proc` inventados (`/proc/ebpf`, `portix_dfs`, `release`, `certification`…) | 0014 | 0 | Listo | P2 | retirados o con datos reales | `PENDIENTES.md` 44 |
-| T-098 | `losetup` y dispositivos loop: retirarlos (decidido el 2026-11-28) | 0014 | 0 | Listo | P2 | las `ioctl` `LOOP_*` devuelven `ENOTTY`, `losetup` y `/dev/loop*` fuera; una prueba lo comprueba | `PENDIENTES.md` 94 |
-| T-099 | `mkfs.ext2`/`mkfs.fat`: se quedan avisando que son parciales y se retiran con T-144 (decidido el 2026-11-28) | 0014 | 0 | Listo | P3 | cada uno avisa al ejecutarse de lo que no hace; T-144 los incluye y T-149 es su condición | `PENDIENTES.md` 98 |
-| T-100 | `fdisk` sin GPT y `git` propio parcial: se quedan avisando y se retiran con T-144 (decidido el 2026-11-28) | 0014 | 0 | Listo | P3 | cada uno avisa al ejecutarse de lo que no hace; T-144 los incluye y T-149 es su condición | `PENDIENTES.md` 101 |
+| T-097 | `/proc` inventados (`/proc/ebpf`, `portix_dfs`, `release`, `certification`…) | 0014 | 0 | Hecho | P2 | retirados o con datos reales | `PENDIENTES.md` 44 |
+| T-098 | `losetup` y dispositivos loop: retirarlos (decidido el 2026-11-28) | 0014 | 0 | Hecho | P2 | las `ioctl` `LOOP_*` devuelven `ENOTTY`, `losetup` y `/dev/loop*` fuera; una prueba lo comprueba | `PENDIENTES.md` 94 |
+| T-099 | `mkfs.ext2`/`mkfs.fat`: se quedan avisando que son parciales y se retiran con T-144 (decidido el 2026-11-28) | 0014 | 0 | Hecho | P3 | cada uno avisa al ejecutarse de lo que no hace; T-144 los incluye y T-149 es su condición | `PENDIENTES.md` 98 |
+| T-100 | `fdisk` sin GPT y `git` propio parcial: se quedan avisando y se retiran con T-144 (decidido el 2026-11-28) | 0014 | 0 | Hecho | P3 | cada uno avisa al ejecutarse de lo que no hace; T-144 los incluye y T-149 es su condición | `PENDIENTES.md` 101 |
 | T-101 | IPC System V de verdad | 0014 | B | Listo | P3 | PostgreSQL o prueba equivalente | `PENDIENTES.md` 128 |
 | T-102 | Caché de páginas de verdad (`mmap` coherente con `read`/`write`) | 0014 | D | En espera | P2 | dos `mmap` del mismo fichero se ven | `PENDIENTES.md` 152 |
 | T-103 | Stubs nativos que devuelven 0 sin efecto | 0014 | 0 | Listo | P2 | revisados uno a uno | `PENDIENTES.md` 176 |
 | T-104 | Etapa 2c: nombres de `test_posix` que prometen más de lo que comprueban | 0014 | 0 | Listo | P2 | renombrados o convertidos | `PENDIENTES.md` 204 |
 | T-105 | Las 1 385 `PENDIENTE` de `test_posix` | 0014 | 0 | Listo | P2 | convertidas en pruebas que pueden fallar o borradas | `PENDIENTES.md` 208 |
 | T-106 | Comprobaciones del runner que solo buscan un rótulo | 0014 | 0 | Listo | P2 | revisadas con `banners.json` | `PENDIENTES.md` 210 |
-| T-107 | `portix-wm`: retirar la ventana «Cliente externo», que solo cuenta clics (decidido el 2026-11-28) | 0014 | 0 | Listo | P3 | la ventana ya no existe; el Visor sigue como visor y el editor que guarda pasa a T-111 | `PENDIENTES.md` 215 |
+| T-107 | `portix-wm`: retirar la ventana «Cliente externo», que solo cuenta clics (decidido el 2026-11-28) | 0014 | 0 | Hecho | P3 | la ventana ya no existe; el Visor sigue como visor y el editor que guarda pasa a T-111 | `PENDIENTES.md` 215 |
 | T-108 | `interactive_runner.py` con cadenas obsoletas | 0014 | 0 | Hecho | P3 | retirado o al día | `PENDIENTES.md` 218 |
 | T-109 | Repetir la sonda del ecosistema gráfico (Qt6, GTK4, SDL2, EGL) sobre el `portix-wm` limpio | 0014 | 0 | Listo | P3 | capturas nuevas como artefacto de la CI | `PENDIENTES.md` 221 |
-| T-110 | Borrar `rescue_console.rs`, que nadie usa (decidido el 2026-11-28) | 0014 | 0 | Listo | P3 | borrado; la consola de texto del núcleo se diseña con T-112 | `PENDIENTES.md` 226 |
+| T-110 | Borrar `rescue_console.rs`, que nadie usa (decidido el 2026-11-28) | 0014 | 0 | Hecho | P3 | borrado; la consola de texto del núcleo se diseña con T-112 | `PENDIENTES.md` 226 |
 | T-111 | `portix-wm` iguala al escritorio del núcleo (pty, editor, recuperación) | 0015 | producto | En espera | P3 | bash y nano en una ventana; un editor que guarda (viene de T-107); `install` desde el menú | `PENDIENTES.md` 256 |
 | T-112 | `init` lanza `portix-wm`; el núcleo solo con consola de texto (VT) | 0015 | producto | En espera | P3 | sin ventanas en el núcleo; consola si el WM muere | `PENDIENTES.md` 251, 252 |
 | T-113 | Mover las comprobaciones de la suite que miran la interfaz del núcleo | 0015 | producto | En espera | P3 | suite en verde sin `verification.rs` de UI | `PENDIENTES.md` 260 |
@@ -117,7 +117,7 @@ mantener las columnas.
 | T-032 | ATA en el arranque en hardware físico (heredado) | 0022 | F | En espera | P3 | ver `docs/historico/TICKETS.md` T-032 | T-032 |
 | T-132 | Matriz pequeña de hardware físico con resultados por máquina | 0022 | F | En espera | P3 | resultados publicados por equipo | ROADMAP «Después» |
 | T-133 | Medidas y CPUID en Xeon en la CI | 0022 | C | En espera | P3 | línea base por CPU | memoria de la 2.2.0 |
-| T-134 | Acciones de la CI en Node.js 20 obsoleto | 0014 | 0 | Listo | P2 | sin avisos de Node 20 | `PENDIENTES.md` 750 |
+| T-134 | Acciones de la CI en Node.js 20 obsoleto | 0014 | 0 | Hecho | P2 | sin avisos de Node 20 | `PENDIENTES.md` 750 |
 | T-135 | `check_repo.py` completo en la CI | 0014 | 0 | Hecho | P2 | se ejecuta en cada push | ROADMAP «Mantenimiento» |
 | T-136 | Probar `portix.vdi` en VirtualBox | 0014 | — | Usuario | P3 | informe del usuario | `PENDIENTES.md` 763 |
 | T-137 | Borrar las deploy keys antiguas de GitHub | 0001 | — | Usuario | P2 | hecho en GitHub | `PENDIENTES.md` 764 |

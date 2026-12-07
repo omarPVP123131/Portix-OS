@@ -77,7 +77,7 @@ SECCIONES_RAPIDAS = [
     "kernel boot", "t-025", "terminal built-in", "ring-3 elf binary loader",
     "real http ingest", "fat32 file persistence", "runtime loadable",
     "unified kernel shell", "ring-3 cli", "ring-3 interactive", "t-022", "t-023",
-    "decoupled ring-3 window protocol",  # crea /tmp/wm/client.win (lo lee ring-3 cli)
+    "decoupled ring-3 window protocol",
     "posix conformance",
 ]
 # [2.1.1] Suite COMPLETA repartida en trozos que corren en paralelo (CI). Cada
@@ -92,7 +92,6 @@ SECCIONES_RAPIDAS = [
 # cada uno). Base se parte en base + ring3 y lenguajes en lenguajes +
 # python-java; T-004 y T-005b no se pueden partir y marcan el mínimo.
 # Portix-Store va con ecosistema: lee el índice del `pkg update` de Real HTTP.
-# ring3: el protocolo de ventanas crea /tmp/wm/client.win, que lee Ring-3 CLI.
 SECCIONES_RING3 = [
     "ring-3 elf binary loader", "decoupled ring-3 window protocol",
     "ring-3 cli", "ring-3 interactive",
@@ -2247,6 +2246,8 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run pkg version", "Portix Package Manager (pkg)", "ELF: /bin/pkg Package Manager Identity")
         self.execute_and_verify("run pkg list", "gcc-toolchain", "ELF: /bin/pkg List Installed & Available Packages")
         self.execute_and_verify("run git --version", f"git de Portix {VERSION}", "ELF: /bin/git Version Control Identity")
+        # [T-100] git propio parcial: se queda hasta T-149 y avisa de lo que no hace.
+        self.execute_and_verify("run git status", "git de Portix es un subconjunto propio", "ELF: /bin/git avisa de lo que no hace (T-100)")
         self.execute_and_verify("run dbg --version", f"portix-dbg {VERSION}", "ELF: /bin/dbg Debugger Identity")
         self.execute_and_verify("cat /proc/frames", "[COW-REFCOUNT] marcos rastreados=", "VFS ProcFS: conteo de referencias de marcos COW (/proc/frames)")
         # [FRENTE C-4] Estres real fork -> execve -> waitpid desde Ring 3 y
@@ -2277,10 +2278,14 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run umount --version", f"umount de Portix {VERSION}", "ELF: /bin/umount Unmount Utility Identity")
         self.execute_and_verify("run ln --version", f"ln de Portix {VERSION}", "ELF: /bin/ln Link Utility Identity")
         self.execute_and_verify("run telnetd --version", f"telnetd de Portix {VERSION}", "ELF: /bin/telnetd Remote Daemon Identity")
-        self.execute_and_verify("run losetup --version", f"losetup de Portix {VERSION}", "ELF: /bin/losetup Loop Utility Identity")
         self.execute_and_verify("run fdisk --version", f"fdisk de Portix {VERSION}", "ELF: /bin/fdisk Partition Manager Identity")
         self.execute_and_verify("run mkfs.fat --version", f"mkfs.fat de Portix {VERSION}", "ELF: /bin/mkfs.fat Formatter Identity")
         self.execute_and_verify("run mkfs.ext2 --version", f"mkfs.ext2 de Portix {VERSION}", "ELF: /bin/mkfs.ext2 Formatter Identity")
+        # [T-099/T-100] fdisk y mkfs propios parciales: se quedan hasta T-149 y avisan de lo
+        # que no hacen cada vez que se ejecutan (sobre ficheros de /tmp, nunca sobre un disco).
+        self.execute_and_verify("run fdisk -l", "fdisk de Portix solo lee", "ELF: /bin/fdisk avisa de lo que no hace (T-100)")
+        self.execute_and_verify("run mkfs.fat /tmp/t099.fat", "mkfs.fat de Portix es parcial", "ELF: /bin/mkfs.fat avisa de lo que no hace (T-099)")
+        self.execute_and_verify("run mkfs.ext2 /tmp/t099.ext2", "mkfs.ext2 de Portix es parcial", "ELF: /bin/mkfs.ext2 avisa de lo que no hace (T-099)")
         self.execute_and_verify("run fsck --version", f"fsck de Portix {VERSION}", "ELF: /bin/fsck Integrity Checker Identity")
         self.execute_and_verify("run portix-wl --version", f"portix-wl {VERSION}", "ELF: /bin/portix-wl Compositor Identity")
         self.execute_and_verify("run portix-wl", "Uso: portix-wl --serve", "ELF: /bin/portix-wl sin argumentos explica el uso (la prueba real es T-006)")
@@ -2850,9 +2855,9 @@ class PortixHeadlessRunner:
 
         # Phase 3.8: Decoupled Ring-3 Userland Window Server & Compositor (portix-wm)
         print("\n[*] Validating Decoupled Ring-3 Window Protocol & Compositor:")
-        self.execute_and_verify("run winclient", "Ventana registrada exitosamente en /tmp/wm/client.win", "Ring-3 IPC Window Client (winclient)")
-        self.execute_and_verify("cat /tmp/wm/client.win", "TITLE=Cliente Ring 3", "VFS: Client Window IPC Manifest")
-        self.execute_and_verify("run portix-wm", "Ventana de cliente externo detectada y compuesta en Ring 3.", "Ring-3 WM: External Client Window Composition")
+        # [T-107] La ventana «Cliente externo» y /bin/winclient se retiraron: el menú real de
+        # portix-wm, tal como lo pinta, ya no la lista.
+        self.execute_and_verify("run portix-wm", r"\[PORTIX-WM\] Menu de inicio: Terminal /bin/sh, Archivos, Portix-Store, Visor de texto, Calculadora, Monitor del Sistema\r?\n", "Ring-3 WM: menu de inicio sin la ventana Cliente externo (T-107)", regex=True)
         self.execute_and_verify("run portix-wm", "Sesion grafica finalizada", "Ring-3 Decoupled Window Server Clean Exit", timeout=12.0)
 
         # [FRENTE B-3] Portix-Store REAL dentro de portix-wm: la tienda lee el
@@ -2945,7 +2950,7 @@ class PortixHeadlessRunner:
         # Phase 3.10: Ring-3 CLI Argument Passing (AMD64 ABI Initial Stack)
         print("\n[*] Validating Ring-3 CLI Arguments (AMD64 Initial Stack):")
         self.execute_and_verify("run echo Hola Portix Ring3 Shell", "Hola Portix Ring3 Shell", "ELF CLI: Argument Passing (/bin/echo)")
-        self.execute_and_verify("run cat /tmp/wm/client.win", "TITLE=Cliente Ring 3", "ELF CLI: Target Path Argument (/bin/cat)")
+        self.execute_and_verify("run cat /etc/hostname", "portix", "ELF CLI: Target Path Argument (/bin/cat)")
         self.execute_and_verify("run ls /etc", "passwd", "ELF CLI: Dirent Traversal (/bin/ls /etc)")
 
         # Phase 3.11: Ring-3 Interactive & Batch Shell (/bin/sh v3.0)
@@ -6546,15 +6551,9 @@ class PortixHeadlessRunner:
         ("[TEST 3013] linux x86_64 abi full conformance verified", "TEST 3013: Linux x86_64 ABI Full Conformance"),
         ("[TEST 3014] free standing os self-contained ecosystem verified", "TEST 3014: Free Standing OS Self-Contained"),
         ("[TEST 3015] Epoch LXXXVII Grand Master 6-Epoch Completion verified", "TEST 3015: Epoch LXXXVII Grand Master 6-Epoch"),
-        ("[TEST 3016] loopback block device node existence (/dev/loop0) verified", "TEST 3016: Loop Device Node (/dev/loop0)"),
-        ("[TEST 3017] loop control device node existence (/dev/loop-control) verified", "TEST 3017: Loop Control Node (/dev/loop-control)"),
-        ("[TEST 3018] loop ioctl loop_set_fd (0x4c00) command handling verified", "TEST 3018: Loop Ioctl LOOP_SET_FD (0x4C00)"),
-        ("[TEST 3019] loop ioctl loop_clr_fd (0x4c01) command handling verified", "TEST 3019: Loop Ioctl LOOP_CLR_FD (0x4C01)"),
-        ("[TEST 3020] loop ioctl loop_get_status64 (0x4c05) geometry query verified", "TEST 3020: Loop Ioctl LOOP_GET_STATUS64"),
-        ("[TEST 3021] loop ioctl loop_ctl_get_free (0x4c82) allocation verified", "TEST 3021: Loop Ioctl LOOP_CTL_GET_FREE"),
-        ("[TEST 3022] losetup binary identity & version (/bin/losetup) verified", "TEST 3022: Losetup Binary Identity"),
-        ("[TEST 3023] losetup file association & mapping database verified", "TEST 3023: Losetup File Association"),
-        ("[TEST 3024] losetup loop device teardown & detach (-d) verified", "TEST 3024: Losetup Teardown & Detach (-d)"),
+        ("[TEST 3016] sin dispositivos loop: /dev/loop0 y /dev/loop-control dan ENOENT", "TEST 3016: sin dispositivos loop (T-098)"),
+        ("[TEST 3018] ioctl LOOP_* devuelven ENOTTY (5 de 5) y no tocan el buffer", "TEST 3018: ioctl LOOP_* dan ENOTTY (T-098)"),
+        ("[TEST 3022] /bin/losetup retirado: open da ENOENT", "TEST 3022: /bin/losetup retirado (T-098)"),
         ("[TEST 3025] Epoch LXXXVIII Grand Master Loop Devices verified", "TEST 3025: Epoch LXXXVIII Grand Master Loop"),
         ("[TEST 3026] master boot record (mbr) 512-byte sector layout verified", "TEST 3026: MBR 512-Byte Sector Layout"),
         ("[TEST 3027] mbr partition signature verification (0x55, 0xaa) verified", "TEST 3027: MBR Partition Signature (0x55AA)"),
@@ -6759,7 +6758,6 @@ class PortixHeadlessRunner:
         ('[TEST 3237] vmdk monolithic flat and sparse descriptor parsing verified', 'TEST 3237: VMDK Descriptor Parsing'),
         ('[TEST 3238] iso 9660 and raw disk image dual-hybrid layout verification verified', 'TEST 3238: ISO 9660 Dual-Hybrid Layout'),
         ('[TEST 3239] block device sector geometry alignment (512-byte and 4096-byte) verified', 'TEST 3239: Sector Geometry Alignment'),
-        ('[TEST 3240] loopback device /dev/loop0 mount semantics and offset handling verified', 'TEST 3240: Loopback /dev/loop0 Mount'),
         ('[TEST 3241] virtualbox ide / sata storage controller compatibility verified', 'TEST 3241: VirtualBox IDE/SATA Compatibility'),
         ('[TEST 3242] qemu e1000 and virtio hardware fallback negotiation verified', 'TEST 3242: e1000 & VirtIO Fallback'),
         ('[TEST 3243] headless ci automated test pipeline determinism verified', 'TEST 3243: Headless CI Pipeline Determinism'),
@@ -8485,6 +8483,7 @@ class PortixHeadlessRunner:
         ("[TEST 4939] process_traces: por defecto 1; con 0 el fork y el exit del hijo quedan en dmesg sin salir por la serie", "TEST 4939: trazas de procesos conmutables (serie o solo dmesg)"),
         ("[TEST 4940] virtio-console: la consola del nucleo sale por virtio agrupada por linea", "TEST 4940: consola por virtio-console agrupada por linea"),
         ("[TEST 4941] volcado diferido: sin fsync los datos esperan en memoria", "TEST 4941: volcado diferido de ext2 (Dirty, diskstats, dirty_expire)"),
+        ("[TEST 4942] /proc sin nodos inventados: ebpf, portix_dfs y release dan ENOENT", "TEST 4942: /proc sin nodos inventados (T-097)"),
         ("TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)", "TEST 4909: W^X real por pagina (NX en datos/pila, PROT_EXEC via mprotect)"),
         ("TEST 4900] SIGPIPE verificado", "TEST 4900: SIGPIPE + EPIPE en tuberia sin lectores"),
         ("TEST 4901] SIGPIPE accion por defecto verificada: hijo terminado por senal WTERMSIG=13", "TEST 4901: SIGPIPE por defecto termina el proceso (WIFSIGNALED/WTERMSIG POSIX)"),

@@ -5,7 +5,7 @@ extern crate alloc;
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
-use portix_rt::{println, File, O_WRONLY, O_CREAT, O_TRUNC};
+use portix_rt::{eprintln, println, File, O_WRONLY, O_CREAT, O_TRUNC};
 
 fn parse_args(argc: i32, argv: *const *const u8) -> Vec<String> {
     let mut args = Vec::new();
@@ -23,6 +23,10 @@ fn parse_args(argc: i32, argv: *const *const u8) -> Vec<String> {
     }
     args
 }
+
+/// [T-099] Se queda hasta que `mkfs.fat` de Debian esté probado dentro de Portix (T-149) y se
+/// retira con T-144; mientras tanto avisa, cada vez que se ejecuta, de lo que no hace.
+const AVISO: &str = "mkfs.fat de Portix es parcial: solo escribe el sector de arranque FAT32, siempre de 64 MiB aunque el disco sea otro; no crea las FAT, FSInfo ni el directorio raiz, y el resultado no se puede montar. Se sustituira por mkfs.fat de Debian.";
 
 fn create_fat32_vbr(label: &str) -> [u8; 512] {
     let mut sector = [0u8; 512];
@@ -69,14 +73,14 @@ fn create_fat32_vbr(label: &str) -> [u8; 512] {
 #[no_mangle]
 pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
     let args = parse_args(argc, argv);
+    if args.len() >= 2 && (args[1] == "--version" || args[1] == "version") {
+        println!("mkfs.fat de Portix {}", portix_rt::PORTIX_VERSION);
+        return 0;
+    }
+    eprintln!("{}", AVISO);
     if args.len() < 2 {
         println!("usage: mkfs.fat [-F 32] [-n <VOLUME_LABEL>] <device | file>");
         return 1;
-    }
-
-    if args[1] == "--version" || args[1] == "version" {
-        println!("mkfs.fat de Portix {}", portix_rt::PORTIX_VERSION);
-        return 0;
     }
 
     let mut label = "PORTIX_DATA";

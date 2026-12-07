@@ -6359,7 +6359,7 @@ pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
         }
         return match vfs::resolve_devfs(path) {
             Some(nombre) => {
-                let es_bloque = nombre.starts_with("sda") || nombre.starts_with("loop") && nombre != "loop-control";
+                let es_bloque = nombre.starts_with("sda");
                 st.st_mode = if es_bloque { 0o060660 } else { 0o020666 };
                 identidad_devfs(&mut st, nombre);
                 Ok(st)
@@ -6426,8 +6426,6 @@ fn identidad_devfs(st: &mut Stat, nombre: &str) {
         "sda" => (8, 0),
         "dsp" | "audio" => (14, 3),
         "dri/card0" => (226, 0),
-        "loop-control" => (10, 237),
-        n if n.starts_with("loop") => (7, n[4..].parse().unwrap_or(0)),
         _ => (1, 0),
     };
     st.st_dev = DEVFS_ST_DEV;
@@ -10550,25 +10548,12 @@ fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
                 None => -9,
             }
         }
-        0x4C00 => { // LOOP_SET_FD
-            0
-        }
-        0x4C01 => { // LOOP_CLR_FD
-            0
-        }
-        0x4C04 => { // LOOP_SET_STATUS64
-            0
-        }
-        0x4C05 => { // LOOP_GET_STATUS64
-            if arg != 0 && verify_user_buffer(arg, 64) {
-                let dummy_status = [0u8; 64];
-                let _ = paging::copy_to_user(arg, &dummy_status);
-            }
-            0
-        }
-        0x4C82 => { // LOOP_CTL_GET_FREE
-            0
-        }
+        // [T-098] Portix no tiene dispositivos loop (retirados el 2026-11-28; si vuelven,
+        // será con RFC propia). Antes estas peticiones devolvían 0 sin hacer nada y
+        // LOOP_GET_STATUS64 rellenaba ceros: un programa creía haber asociado un fichero.
+        // Las del tipo 'L' (LOOP_SET_FD 0x4C00 … LOOP_CTL_GET_FREE 0x4C82) dan ENOTTY,
+        // lo mismo que Linux sobre un descriptor que no es un dispositivo loop.
+        0x4C00..=0x4CFF => -25, // -ENOTTY
         _ => -22, // -EINVAL
     }
 }

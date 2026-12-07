@@ -15,7 +15,7 @@ runner cae en algún trozo: una sección nueva sin trozo no se ejecutaría nunca
 
 Uso:
     python3 scripts/agregar_trozos.py --reparto
-    python3 scripts/agregar_trozos.py trozo-*/resultados.json [--esperadas 3123]
+    python3 scripts/agregar_trozos.py trozo-*/resultados.json [--esperadas 3124]
 Sale 0 sólo si certifica.
 """
 import argparse
@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3123  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3124  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -85,6 +85,17 @@ ESPERADAS = 3123  # comprobaciones de la suite completa (la release exige todas)
 # 3121 -> 3123: vDSO (AT_SYSINFO_EHDR) con clock_gettime/gettimeofday/time sin syscall:
 #   /bin/vdso-check (coherencia con el syscall, migración entre CPUs, respaldo) y página
 #   de datos de sólo lectura (+2).
+# 3123 -> 3121: T-098 retira losetup y los dispositivos loop. Salen las cinco que certificaban
+#   el comportamiento falso (`run losetup --version` y TEST 3018-3021, ioctl LOOP_* que
+#   devolvían 0) y entran tres que comprueban la retirada (TEST 3016, 3018 y 3022) (-2).
+# 3121 -> 3125: T-099/T-100: fdisk, mkfs.fat, mkfs.ext2 y git propios avisan al ejecutarse
+#   de lo que no hacen; una comprobación por herramienta (+4).
+# 3125 -> 3123: T-107 retira la ventana «Cliente externo» de portix-wm y /bin/winclient. Salen
+#   las tres que la daban por buena (winclient, su manifiesto y «ventana detectada») y entra
+#   una que comprueba que el menú real ya no la lista (-2). La de argumentos de /bin/cat
+#   lee ahora /etc/hostname en vez del manifiesto.
+# 3123 -> 3124: T-097: /proc sin nodos inventados; los que quedaban leen datos reales y la
+#   TEST 4942 comprueba que ebpf, portix_dfs y release dan ENOENT y que todo lo listado existe (+1).
 
 
 def cargar_tablas():

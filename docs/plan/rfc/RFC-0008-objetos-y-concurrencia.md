@@ -5,6 +5,11 @@
 - **Depende de:** RFC-0006 (sin copias recuperables, quitar cerrojos abre paradas)
 - **Tickets:** T-073 … T-077
 - **Sustituye / absorbe:** `DISENO_NUCLEO.md` principios 4–5 y fase 2; el método de la 2.2.0 «quitar el BKL syscall por syscall», que queda **congelado**
+- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+El núcleo pasa a objetos con dueño y cerrojo propios. Se lee sin cerrojos con un modelo de reclamación propio («generaciones con publicación al aviso») en lugar de RCU. Lo hecho sin cerrojo grande en la 2.2.0 se mantiene.
 
 ## Problema
 
@@ -16,6 +21,12 @@ En la 2.2.0 aparecieron dos (pánico de shootdown, fuga de la tabla de posicione
 Además, el núcleo tiene fallos propios: descriptores que guardan una **ruta** (cada `read`
 la vuelve a resolver), estructuras globales (`DIRFD_BASE`, procfs, devfs, la tabla de
 procesos), mucho código con IF=0 y un `syscall/mod.rs` de 16 464 líneas.
+
+Errores de diseño de Linux que se estaban repitiendo (`DISENO_NUCLEO.md` §2.3, absorbido con T-052):
+el cerrojo grande retirado a trozos; cerrojos lector/escritor compartidos donde Linux acabó usando
+RCU (aquí se sustituyen por el modelo propio de reclamación); shootdowns síncronos que esperan el
+acuse y entran en pánico si no llega (RFC-0006, escalera); validar y luego usar los punteros de
+usuario (RFC-0006, `UserPtr`).
 
 ## Propuesta
 
@@ -104,3 +115,13 @@ además acota la memoria retirada.
 
 `read`, `write`, `stat`, `open` y los fallos de página no toman el cerrojo grande **por
 diseño** (sin intentos que abortan); fuzzer y suite en verde; escalado medido con KVM.
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; absorbe §2.3 de `DISENO_NUCLEO.md` (T-052) |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

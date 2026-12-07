@@ -4,7 +4,7 @@
 **Plataforma principal:** x86_64
 **Estado:** experimental
 
-Este documento describe la arquitectura actual a alto nivel. La presencia de un módulo no equivale a soporte verificado; los criterios de prueba y los defectos abiertos se mantienen en [`TICKETS.md`](TICKETS.md).
+Este documento describe la arquitectura actual a alto nivel. La presencia de un módulo no equivale a soporte verificado; los criterios de prueba y los defectos abiertos se mantienen en [`TICKETS.md`](historico/TICKETS.md).
 
 ## 1. Componentes principales
 
@@ -172,4 +172,4 @@ python3 scripts/headless_runner.py --img build/dist/portix.img
 python3 scripts/recertify.py --no-build
 ```
 
-Las decisiones históricas sobre mitad superior se conservan en [`MITAD_SUPERIOR.md`](MITAD_SUPERIOR.md). Algunas fases descritas allí como pendientes ya tienen implementación posterior; prevalecen el código y los tickets actuales.
+Las decisiones históricas sobre mitad superior se conservan en [`MITAD_SUPERIOR.md`](historico/MITAD_SUPERIOR.md). Algunas fases descritas allí como pendientes ya tienen implementación posterior; prevalecen el código y los tickets actuales.

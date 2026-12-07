@@ -3,7 +3,7 @@
 // POR QUE EXISTE ESTO
 // -------------------
 // `pkg deb-add dbus` ya instala el daemon OFICIAL de Debian, y al ejecutarlo a
-// mano (medido, ver docs/DBUS_TRABAJO.md) arranca, crea el nodo
+// mano (medido, ver docs/historico/DBUS_TRABAJO.md) arranca, crea el nodo
 // /tmp/dbus-0 con el S_IFSOCK real y responde con su direccion. Lo unico que
 // no puede hacer es quedarse vivo sin bloquear la consola: `run` es sincrono y
 // el daemon no termina nunca.

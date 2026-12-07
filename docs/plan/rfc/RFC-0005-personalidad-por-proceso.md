@@ -4,6 +4,12 @@
 - **Etapa:** A
 - **Depende de:** RFC-0012
 - **Tickets:** T-058
+- **Sustituye / absorbe:** `MODELO_DOS_ABIS.md` §2 y §3 (personalidad por proceso y frontera), adelantada a la etapa A
+- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+Cada proceso tiene una ABI decidida en `execve` (Linux o nativa). La frontera empieza en la etapa A en modo `vigilar`: registra sin bloquear. El paso a `estricto` se decide más adelante con datos.
 
 ## Problema
 
@@ -31,3 +37,13 @@ La aprobada: cada proceso tiene una personalidad (`portix` o `linux`) fijada en
 ## Criterio de aceptación
 
 Prueba 5 de las «pruebas de armonía» de `MODELO_DOS_ABIS.md` §9.
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `d2170db` | plan: decisiones del usuario 2026-11-28 (RFC-0002 hibrido, RFC-0003/0004/0005 aprobadas; T-056..T-058 listo… |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; campo «Sustituye / absorbe» |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

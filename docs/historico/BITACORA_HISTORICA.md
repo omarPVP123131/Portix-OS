@@ -1,5 +1,7 @@
 # Bitácora de Desarrollo de Portix OS — Registro de Agentes
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 ---
 
 ## Protocolo de ciclo de trabajo (vigente desde la build 188 — leer antes de tocar nada)

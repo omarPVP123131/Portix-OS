@@ -1,0 +1,71 @@
+"""Pruebas de scripts/verificar_estado.py (T-054): cada desvío respecto a docs/estado.json falla."""
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import verificar_estado as v  # noqa: E402
+
+RAIZ = Path(__file__).resolve().parents[1]
+COPIAR = ["readme.md", "ROADMAP.md", "CHANGELOG.md", "docs/index.mdx", "docs/estado.json",
+          "docs/plan/PLAN_MAESTRO.md", "kernel/src/version.rs", "docs/BUILD.md"]
+
+
+class VerificarEstado(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        for rel in COPIAR:
+            (self.tmp / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(RAIZ / rel, self.tmp / rel)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def cambiar(self, rel, viejo, nuevo):
+        p = self.tmp / rel
+        s = p.read_text(encoding="utf-8")
+        self.assertIn(viejo, s)
+        p.write_text(s.replace(viejo, nuevo, 1), encoding="utf-8")
+
+    def estado(self):
+        return json.loads((self.tmp / "docs/estado.json").read_text(encoding="utf-8"))
+
+    def test_repo_actual_pasa(self):
+        self.assertEqual(v.comprobar(self.tmp), [])
+
+    def test_version_del_readme(self):
+        pub = self.estado()["version_publicada"]
+        self.cambiar("readme.md", f"badge/versión-v{pub}-", "badge/versión-v9.9.9-")
+        self.assertTrue(any("insignia" in e for e in v.comprobar(self.tmp)))
+
+    def test_etapa_del_roadmap(self):
+        etapa = self.estado()["etapa_en_curso"]
+        self.cambiar("ROADMAP.md", f"**etapa en curso:** {etapa} ", "**etapa en curso:** Z ")
+        self.assertTrue(any("ROADMAP.md" in e for e in v.comprobar(self.tmp)))
+
+    def test_total_en_estado_distinto_del_changelog(self):
+        e = self.estado()
+        e["certificacion"]["total"] += 1
+        (self.tmp / "docs/estado.json").write_text(json.dumps(e), encoding="utf-8")
+        self.assertTrue(any("CHANGELOG.md" in x for x in v.comprobar(self.tmp)))
+
+    def test_total_viejo_en_un_documento_vigente(self):
+        p = self.tmp / "docs/BUILD.md"
+        p.write_text(p.read_text(encoding="utf-8") + "\nCertificado 3860/3860.\n", encoding="utf-8")
+        self.assertTrue(any("docs/BUILD.md" in e and "3860/3860" in e for e in v.comprobar(self.tmp)))
+
+    def test_version_del_codigo(self):
+        pub = self.estado()["version_publicada"]
+        self.cambiar("kernel/src/version.rs", f'PORTIX_VERSION: &str = "{pub}"', 'PORTIX_VERSION: &str = "7.0.0"')
+        self.assertTrue(any("version.rs" in e for e in v.comprobar(self.tmp)))
+
+    def test_etapa_del_plan(self):
+        self.cambiar("docs/plan/PLAN_MAESTRO.md", "| lista para empezar |", "| en curso |")
+        self.assertTrue(any("PLAN_MAESTRO" in e for e in v.comprobar(self.tmp)))
+
+
+if __name__ == "__main__":
+    unittest.main()

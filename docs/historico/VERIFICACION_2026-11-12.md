@@ -1,6 +1,8 @@
 # Certificación local — 2026-11-12
 
-> **Nota (2.1.0, 2026-11-28).** Registro fechado: se conserva tal cual. Las imágenes `portix-uefi.{img,iso,vdi,vmdk}`, `portix-dual.img` y `portix-ventoy-sim.img` que cita se eliminaron en 2.1.0; hoy `portix.img` arranca en BIOS y en UEFI y `portix.iso` es híbrida (ver [`docs/BOOT.md`](BOOT.md)).
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
+> **Nota (2.1.0, 2026-11-28).** Registro fechado: se conserva tal cual. Las imágenes `portix-uefi.{img,iso,vdi,vmdk}`, `portix-dual.img` y `portix-ventoy-sim.img` que cita se eliminaron en 2.1.0; hoy `portix.img` arranca en BIOS y en UEFI y `portix.iso` es híbrida (ver [`docs/BOOT.md`](../BOOT.md)).
 
 Este informe registra **únicamente resultados observados en este Workspace**. Los archivos de
 `build/` son artefactos locales; su presencia aquí no equivale a publicar evidencia en el

@@ -1,6 +1,6 @@
 /*
  * t_spawn_stress.c — ejercicio de cierre del síntoma «posix_spawn: Bad address»
- * (familia TLB rancio; entrada abierta en TICKETS.md).
+ * (familia TLB rancio; T-092 en docs/plan/TICKETS.md).
  *
  * Bajo carga multi-CPU, lanza procesos con posix_spawn de glibc en bucle desde
  * varios hilos y comprueba que ninguna llamada devuelve EFAULT (el síntoma:

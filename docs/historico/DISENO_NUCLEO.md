@@ -1,5 +1,7 @@
 # Diseño del núcleo: compatible con Linux, no una copia
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: §2.1 en [RFC-0006](../plan/rfc/RFC-0006-sin-paradas.md), §2.2 en [RFC-0007](../plan/rfc/RFC-0007-protecciones.md), §2.3 en [RFC-0008](../plan/rfc/RFC-0008-objetos-y-concurrencia.md); la fase 0 es la etapa B; la 1, la A (CSPRNG) y la C; la 2, la D; la 3, la E. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 Estado: propuesta (2.2.0, commit `87c13d1`). Sustituye el método de «quitar el
 cerrojo grande syscall por syscall» como guía del trabajo de rendimiento.
 

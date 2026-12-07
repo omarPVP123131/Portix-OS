@@ -5,6 +5,11 @@
 - **Depende de:** RFC-0002 (arquitectura híbrida), RFC-0004 (privilegios), RFC-0008 (objetos con interfaz)
 - **Tickets:** T-145, T-146, T-147 (bloqueados hasta decidir)
 - **Sustituye / absorbe:** la promesa recordada por el usuario el 2026-11-28 («cambiar partes del kernel en tiempo de ejecución, como un *hot reload*»); T-008 en lo que tiene de reemplazo en caliente; el subsistema `lkm/` actual
+- **Creada:** 2026-11-28 (commit `037d2a1`) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+Partes del sistema se cambian en caliente en tres niveles (Ring 3, componentes del núcleo y módulos firmados). Siempre con copia A/B y vuelta atrás automática.
 
 ## Problema
 
@@ -84,3 +89,12 @@ Ninguna abierta.
 - **Copias A/B:** una versión nueva que falla su comprobación de salud vuelve sola a la anterior sin reiniciar.
 - **Nivel 2:** se cambia el planificador con procesos corriendo y se vuelve atrás, sin parar el sistema.
 - **Nivel 3:** un módulo sin firma recibe `EPERM`, también con root.
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

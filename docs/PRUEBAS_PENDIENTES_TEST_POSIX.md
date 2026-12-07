@@ -227,7 +227,7 @@ Toda la familia `shmget`/`shmat`/`shmdt`/`shmctl`, `semget`/`semop`/`semctl`/`se
 - Las 99 de `test_posix` que comprobaban la maqueta pasan a `SIN-SUSTRATO`.
 - Una de ellas, TEST 2355, «pasaba» con -ENOSYS porque comparaba el `usize` devuelto con `0x4000_0000_0000`.
 - La nueva **TEST 4915** exige -ENOSYS en las 12.
-- Implementarla de verdad (segmentos con marcos compartidos que sobreviven a `fork`, `semop` atómico y bloqueante, colas con tipos y límites) queda en `docs/PENDIENTES.md`.
+- Implementarla de verdad (segmentos con marcos compartidos que sobreviven a `fork`, `semop` atómico y bloqueante, colas con tipos y límites) queda en T-101 (`docs/plan/TICKETS.md`).
 
 **Total certificado:** 3146 → **3048** (−99 + 1).
 

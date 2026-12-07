@@ -1,0 +1,12 @@
+{
+  "_comentario": "Fuente única de la versión, la etapa y el último total certificado (T-054, RFC-0011). Si cambia, se cambia aquí y scripts/verificar_estado.py dice qué documento hay que corregir.",
+  "version_publicada": "2.1.1",
+  "version_en_desarrollo": "2.2.0",
+  "etapa_en_curso": "0",
+  "certificacion": {
+    "total": 3123,
+    "fallos": 0,
+    "commit": "3b36ab1",
+    "run": 47740408572
+  }
+}

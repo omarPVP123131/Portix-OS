@@ -130,7 +130,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // [2.2.0] Antes: hora inventada (era el uptime), «1 user», una línea
     // %Cpu fija (99.8 id), «4.0 buff/cache» y %CPU/%MEM/TIME+ iguales para
     // todos. Sólo se muestra lo que da el núcleo; el uso de CPU por proceso
-    // llegará con los contadores de /proc/stat (docs/PENDIENTES.md §3).
+    // llegará con los contadores de /proc/stat (T-088 en docs/plan/TICKETS.md).
     println!("top - up {} min {} s,  load average: {}, {}, {}",
              uptime_secs / 60, uptime_secs % 60, l1, l5, l15);
     println!("Tasks: {} total, {} running, {} sleeping",

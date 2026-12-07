@@ -26,7 +26,7 @@ MARCA = b"## [v1.0.0]"
 HUELLA_LEGADO = "774b0089653ab5fa1f621becb0047645b6a62a13922989c4325252efb75ded6f"
 PREFIJOS_RELEVANTES = ("kernel/", "userland/", "boot/", "scripts/", "docs/", ".github/workflows/")
 ARCHIVOS_RELEVANTES = {
-    "docs/BITACORA_HISTORICA.md",
+    "docs/historico/BITACORA_HISTORICA.md",
     "ROADMAP.md",
     "readme.md",
     "CONTRIBUTING.md",

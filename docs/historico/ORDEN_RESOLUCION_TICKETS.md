@@ -1,6 +1,8 @@
 # Categorización y orden de resolución de los 47 tickets
 
-> **Nota (2.1.0, 2026-11-28).** Registro fechado: se conserva tal cual. Las imágenes `portix-uefi.{img,iso,vdi,vmdk}`, `portix-dual.img` y `portix-ventoy-sim.img` que cita se eliminaron en 2.1.0; hoy `portix.img` arranca en BIOS y en UEFI y `portix.iso` es híbrida (ver [`docs/BOOT.md`](BOOT.md)).
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: el orden vigente lo dan las etapas del plan maestro. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
+> **Nota (2.1.0, 2026-11-28).** Registro fechado: se conserva tal cual. Las imágenes `portix-uefi.{img,iso,vdi,vmdk}`, `portix-dual.img` y `portix-ventoy-sim.img` que cita se eliminaron en 2.1.0; hoy `portix.img` arranca en BIOS y en UEFI y `portix.iso` es híbrida (ver [`docs/BOOT.md`](../BOOT.md)).
 
 **Fecha:** 12-11-2026 · **Base:** commit `90bd225` + lote de certificación y cierre de T-033
 **Estado:** 44 cerrados y 1 instrumentado; quedan 4 con trabajo pendiente (T-027 condicionado a síntoma; T-005, T-006, T-008/T-009 de producto).

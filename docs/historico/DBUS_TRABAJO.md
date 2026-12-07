@@ -1,5 +1,7 @@
 # D-Bus en Portix: estado real y qué falta
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 **15-11-2026 · base `5f0387d`**
 
 ## Punto de partida: sin identidad de máquina

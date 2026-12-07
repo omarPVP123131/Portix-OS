@@ -1,5 +1,7 @@
 # Hoja de Ruta Gráfica de Portix OS - 300 Fases de Vanguardia Visual (Fases 1501 a 1800)
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: las «fases» se marcaban como cumplidas sin comprobarlas; no se absorbió nada. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 > **Visión Estratégica**: Llevar la experiencia gráfica y de usuario de Portix OS al nivel más alto del mercado mediante un **Compositor Híbrido Revolucionario** en Ring-3 que fusiona la agilidad del enlosado dinámico (*Tiling*) de **Hyprland** (física de muelles elásticos, curvas de Bézier, shaders Kawase blur y atajos modales) con la elegancia pulida de **GNOME 47** (barra superior unificada, Quick Settings, Dock flotante, vista general *Overview* y gestos 1:1 en trackpad).
 >
 > **Pilares de Ingeniería Visual**:

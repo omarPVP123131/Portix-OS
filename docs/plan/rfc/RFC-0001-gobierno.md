@@ -5,6 +5,11 @@
 - **Depende de:** —
 - **Tickets:** T-050, T-051, T-055, T-137 (T-052…T-054 cuelgan de RFC-0011)
 - **Sustituye / absorbe:** el método implícito «el agente decide y el usuario aprueba con «sigue»»
+- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+El usuario decide la dirección y el diseño; el agente propone y pregunta. Las decisiones viven en RFC y el trabajo en tickets. El repo es la fuente de verdad y la hoja de cálculo es solo el tablero.
 
 ## Problema
 
@@ -14,7 +19,7 @@ abortan», `panic!` si un shootdown no recibe acuse. Además, el plan estaba
 repartido en ocho documentos que se contradicen (ver
 [auditoría](../AUDITORIA_DOCUMENTACION.md)).
 
-## Decisiones (aprobadas)
+## Decisión vigente
 
 1. **Plan maestro único** (`docs/plan/PLAN_MAESTRO.md`) con la dirección, las reglas,
    las etapas y el índice de RFC y tickets. Todo lo que se diga que se hará va al plan.
@@ -33,6 +38,10 @@ repartido en ocho documentos que se contradicen (ver
 7. Siguen vigentes: informes en español que terminan con opciones; los commits que
    certifican llevan `[suite completa]`; identidad de commit del usuario.
 
+## Preguntas para el usuario
+
+Ninguna abierta.
+
 ## Decisiones
 
 - **2026-11-28 · Fechas (T-055) → tu calendario desde ahora y nota del desfase en lo viejo.** Todo lo
@@ -41,6 +50,17 @@ repartido en ocho documentos que se contradicen (ver
   dejan como están y el CHANGELOG lleva una nota: la máquina de trabajo va unos 9 días por delante.
   No se reescribe la historia de git.
 
-## Preguntas para el usuario
+## Criterio de aceptación
 
-Ninguna abierta.
+Se cumple cuando sus tickets (T-050, T-051, T-055, T-137 (T-052…T-054 cuelgan de RFC-0011)) están en «Hecho», cada uno con su propio
+criterio en [`TICKETS.md`](../TICKETS.md).
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

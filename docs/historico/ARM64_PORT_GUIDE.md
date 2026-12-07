@@ -1,5 +1,7 @@
 # Guía de portabilidad ARM64 (AArch64) — documento de investigación
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 > **Estado en Portix OS 2.1.1: NO SOPORTADO.** Portix sólo arranca en x86_64.
 > En la 2.2.0 se retiraron `scripts/build_aarch64.py`, `arm64_runner.py`,
 > `riscv64_runner.py` y `boot/efi/BOOTAA64.EFI`: generaban o comprobaban
@@ -7,7 +9,7 @@
 > arranque. El
 > resto del documento (redactado en septiembre de 2026 como «v4.0 Cosmos», una
 > versión que nunca existió) describe el **diseño previsto**, no capacidades
-> verificadas. ARM64 figura en «En investigación» en [`ROADMAP.md`](../ROADMAP.md).
+> verificadas. ARM64 figura en «En investigación» en [`ROADMAP.md`](../../ROADMAP.md).
 >
 > **Arquitectura objetivo del diseño:** ARMv8-A / ARMv9-A (AArch64) ·
 > **Plataformas consideradas:** QEMU virt, Raspberry Pi 5, Apple Silicon (m1n1).

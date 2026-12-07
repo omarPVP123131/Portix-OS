@@ -1,7 +1,7 @@
 # Línea base de rendimiento: Portix frente a Alpine y Debian
 
 Primera medida antes de optimizar nada (ROADMAP, «Banco de pruebas y línea
-base»). La regla es la de `PENDIENTES.md`: sólo se optimiza lo que esta tabla
+base»). La regla es la de RFC-0013 (`docs/plan/rfc/`): sólo se optimiza lo que esta tabla
 señale, y cada cambio trae la cifra de antes y la de después.
 
 ## Cómo se mide
@@ -355,7 +355,7 @@ UART vacío). Lo que manda ahora es lo mismo que sin trazas: el disco IDE
   desde la TEST 4940 salen por virtio-console, una notificación por línea.
   La columna «Portix sin trazas» mide lo mismo con `process_traces` a 0.
 - **Memoria.** El `/proc/meminfo` de Portix sólo cuenta la reserva de marcos de
-  usuario; la memoria del núcleo no aparece (pendiente en `PENDIENTES.md`).
+  usuario; la memoria del núcleo no aparece (pendiente: T-087 en `docs/plan/TICKETS.md`).
   `MemAvailable` sí es comparable: lo que pueden usar los programas de los
   512 MiB.
 - **Arranque.** Mide hasta que la consola acepta órdenes. Portix sigue con

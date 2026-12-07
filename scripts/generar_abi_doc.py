@@ -219,7 +219,7 @@ binarios de distro».
 4. **Prueba que pueda fallar**: la sonda ya tenía los modos `socket-invalido` y `socket-parcial`, que
    fallaban con `rc:-1,errno:38`. Tras el arreglo, PASS. Ése es el criterio: mismos predicados exactos,
    antes rojo y después verde.
-5. Actualizar este documento, `docs/TICKETS.md` y `CHANGELOG.md`.
+5. Actualizar este documento, `docs/plan/TICKETS.md` y `CHANGELOG.md`.
 
 ### Caso B — la llamada existe pero el comportamiento es incorrecto (T-037)
 

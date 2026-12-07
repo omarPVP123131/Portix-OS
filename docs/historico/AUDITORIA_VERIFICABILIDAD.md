@@ -1,5 +1,7 @@
 # Auditoría de verificabilidad — Portix OS
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 > **2.2.0:** los programas que se citan aquí (`portix-migrate`, `portix-tpm`, `portix-chat`, `portix-paint`, `portix-probe`, `portix-vanguard`…) se borraron en la etapa 1 de la limpieza; ver `docs/ESTADO_Y_DISTANCIA_OS_COMPLETO.md` §2 bis.
 **12-11-2026 · base `90bd225` · build `00503fc7…`**
 

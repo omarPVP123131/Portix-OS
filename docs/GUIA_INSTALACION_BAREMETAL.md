@@ -5,8 +5,8 @@
 > `kernel/src/drivers/`.
 >
 > **Estado: EXPERIMENTAL, sin verificar.** Toda la certificación de Portix
-> (MASTER-PASS 3860/3860, sonda GUI 8/8) se hace en **QEMU**; el hardware real
-> no se ha probado en este ciclo (ver [`AUDITORIA_EXTERNA.md`](AUDITORIA_EXTERNA.md)).
+> (la suite completa en la CI con KVM; el último total, en el `CHANGELOG.md`) se hace en **QEMU**. El
+> hardware físico no se ha probado de forma sistemática: es la etapa F del plan (RFC-0022).
 > Grabar un USB es seguro para el equipo si eliges bien el dispositivo, pero
 > espera que falte soporte de drivers. La versión anterior de esta guía («v4.0
 > Cosmos») prometía MicroVMs, WireGuard, NPU, arranque en 450 ms y dual-boot

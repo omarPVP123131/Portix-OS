@@ -1,28 +1,28 @@
 ---
-title: "Portix OS 2.1.1"
-description: "Núcleo x86-64 en Rust no_std que ejecuta binarios de Debian sin modificar."
+title: "Portix OS"
+description: "Sistema operativo x86-64 en Rust no_std que ejecuta programas de Linux sin modificar, sin ser una copia de Linux."
 ---
 
-Portix OS es un núcleo propio para x86-64 escrito en Rust `no_std`, con una
-capa de compatibilidad con la ABI de Linux que ejecuta binarios glibc de
-Debian sin modificar. La versión vigente es **2.1.1** (2026-12-01): red en
-VirtualBox y KVM, un escritorio simple en el que todo lo que se ve es real y
-certificación con KVM en la CI. La 2.1.0 unificó las imágenes (un solo disco
-para BIOS y UEFI, ISO híbrida con persistencia e instalador). La 2.0.0 cerró el Hito 2: ecosistema gráfico Linux (Qt6, SDL2,
-EGL, GTK4) sobre el compositor `portix-wm`.
+Portix OS es un sistema operativo propio para x86-64 escrito en Rust `no_std`. Tiene cargador, núcleo
+y espacio de usuario propios, y una capa que traduce la ABI de Linux para ejecutar programas de
+Debian sin modificar. La versión publicada es la **2.1.1**; la **2.2.0** está en desarrollo.
+
+La meta es esta promesa: **ningún programa, con o sin privilegios, puede detener el núcleo ni tocar
+memoria que no sea suya.** Hoy todavía no se cumple. Cumplirla es el trabajo de las etapas A–C del
+plan maestro. Portix es experimental: no lo uses con datos que te importen.
 
 <CardGroup cols={2}>
   <Card title="Compilar y arrancar" icon="hammer" href="/BUILD">
-    `scripts/build.py` genera `portix.img` (BIOS+UEFI), `portix.iso`, VDI y VMDK.
-  </Card>
-  <Card title="Bash y terminal" icon="terminal" href="/BASH_Y_TERMINAL">
-    GNU bash 5.2 y nano vienen de serie: Ctrl+Alt+T o el icono Bash.
+    `scripts/build.py` genera `portix.img` (BIOS y UEFI), `portix.iso`, VDI y VMDK.
   </Card>
   <Card title="Arquitectura" icon="sitemap" href="/ARCHITECTURE">
-    Arranque, memoria, planificador, VFS y capa ABI de Linux.
+    Arranque, memoria, planificador, VFS y la capa de la ABI de Linux.
   </Card>
-  <Card title="Estado verificado" icon="circle-check" href="/PORTIX_STATUS_REAL_VERIFICADO">
-    Lo que funciona de verdad, con evidencia reproducible.
+  <Card title="Plan maestro" icon="map" href="/plan/PLAN_MAESTRO">
+    Dirección, etapas A–F y decisiones tomadas.
+  </Card>
+  <Card title="RFC" icon="file-lines" href="/plan/rfc/README">
+    Cada diseño, con su registro de decisiones. Solo una RFC aprobada genera trabajo.
   </Card>
 </CardGroup>
 
@@ -35,18 +35,19 @@ python3 scripts/build.py          # compila y arranca en QEMU
 ```
 
 Las imágenes ya compiladas están en la
-[página de releases](https://github.com/omarPVP123131/Portix-OS/releases) y en
-los artefactos de cada ejecución de CI.
+[página de releases](https://github.com/omarPVP123131/Portix-OS/releases) y en los artefactos de
+cada ejecución de la CI.
 
 ## Documentos de la raíz del repositorio
 
-Estos documentos viven fuera de `docs/` y se leen en GitHub:
+Estos documentos están fuera de `docs/` y se leen en GitHub:
 
 - [README](https://github.com/omarPVP123131/Portix-OS/blob/master/readme.md)
 - [QUICKSTART](https://github.com/omarPVP123131/Portix-OS/blob/master/QUICKSTART.md) y [PREREQUISITES](https://github.com/omarPVP123131/Portix-OS/blob/master/PREREQUISITES.md)
-- [ROADMAP](https://github.com/omarPVP123131/Portix-OS/blob/master/ROADMAP.md)
-- [CHANGELOG](https://github.com/omarPVP123131/Portix-OS/blob/master/CHANGELOG.md)
+- [ROADMAP](https://github.com/omarPVP123131/Portix-OS/blob/master/ROADMAP.md): resumen del plan
+- [CHANGELOG](https://github.com/omarPVP123131/Portix-OS/blob/master/CHANGELOG.md): qué cambió en cada versión y el último total certificado
 - [CONTRIBUTING](https://github.com/omarPVP123131/Portix-OS/blob/master/CONTRIBUTING.md)
 
-El resto de documentos de trabajo (tickets, defectos, hitos) está en
-[`docs/`](https://github.com/omarPVP123131/Portix-OS/tree/master/docs).
+Los documentos que ya no están vigentes se guardan en
+[`docs/historico/`](https://github.com/omarPVP123131/Portix-OS/tree/master/docs/historico) y no se
+publican aquí.

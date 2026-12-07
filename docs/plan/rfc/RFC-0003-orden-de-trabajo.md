@@ -5,6 +5,11 @@
 - **Depende de:** RFC-0002
 - **Tickets:** T-142
 - **Sustituye / absorbe:** el orden de versiones de `ROADMAP.md` (2.2.0 … 2.6.0) para lo que toque al núcleo
+- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+Se trabaja por etapas A → F y cada una cierra estabilizada; el producto espera a que cierre B. Las versiones siguen SemVer con un significado fijo (la menor sube al cerrar una etapa) y un freno automático.
 
 ## Problema
 
@@ -73,3 +78,14 @@ Las versiones ya publicadas no se renumeran.
 ## Criterio de aceptación
 
 `ROADMAP.md` reescrito con este orden y cada ticket del plan con su etapa.
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `d2170db` | plan: decisiones del usuario 2026-11-28 (RFC-0002 hibrido, RFC-0003/0004/0005 aprobadas; T-056..T-058 listo… |
+| `a8ed8d5` | plan: decisiones 2026-11-28 (2): promesa, VM nivel 2, CSPRNG en A, documentación a RFC auditables, SemVer c… |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

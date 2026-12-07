@@ -5,6 +5,16 @@
 - **Depende de:** RFC-0003, RFC-0007
 - **Tickets:** T-080 … T-082, T-084 … T-086, T-088 … T-090
 - **Sustituye / absorbe:** «Dirección» 1 de `ROADMAP.md`, §3 de `PENDIENTES.md`, `LINEA_BASE.md` (sigue como referencia)
+- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+Rápido y ligero, siempre medido frente a Debian y Alpine, con las mitigaciones activas. Se optimiza en la etapa D y solo lo que la línea base señala.
+
+## Problema
+
+Es una decisión anterior al plan maestro. Se incorporó sin cambiar su contenido, para que tenga una
+sola fuente y un registro auditable. Origen: «Dirección» 1 de `ROADMAP.md`, §3 de `PENDIENTES.md`, `LINEA_BASE.md` (sigue como referencia).
 
 ## Decisión vigente
 
@@ -14,6 +24,30 @@ línea base señala, con la cifra antes y después.
 
 ## Revisión (2026-11-28)
 
-- RFC-0003 pone la optimización en la etapa D. Los tickets de rendimiento quedan **en espera**,
-  salvo lo que decidas.
-- RFC-0007: las comparaciones con Linux solo valen con las protecciones activas.
+- RFC-0003 pone la optimización en la etapa D: los tickets de rendimiento están **en espera** hasta entonces.
+- RFC-0007: las comparaciones con Linux solo valen con las mitigaciones activas, que además no se pueden apagar.
+
+## Preguntas para el usuario
+
+Ninguna abierta.
+
+## Decisiones
+
+- **Antes del plan** · aprobada en «Dirección» 1 de `ROADMAP.md`, §3 de `PENDIENTES.md`, `LINEA_BASE.md` (sigue como referencia).
+- **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
+- **2026-11-28** · revisada: la optimización va en la etapa D según RFC-0003, y las comparaciones con Linux solo valen con las mitigaciones activas según RFC-0007.
+
+## Criterio de aceptación
+
+Se cumple cuando sus tickets (T-080 … T-082, T-084 … T-086, T-088 … T-090) están en «Hecho», cada uno con su propio
+criterio en [`TICKETS.md`](../TICKETS.md).
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; revisión actualizada tras las decisiones de la etapa C |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

@@ -1,5 +1,7 @@
 # Plan — Ecosistema gráfico Linux completo (Hito 2, reintegración)
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 > **Estado final (2026-11-28): Hito 2 CERRADO en v2.0.0.** Sonda
 > `scripts/sonda_ecosistema_gui_linux.py` 8/8 y recertificación 3860/3860.
 > Este documento conserva el registro de trabajo del hito; las menciones a

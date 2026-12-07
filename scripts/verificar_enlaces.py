@@ -19,6 +19,9 @@ DOCUMENTOS = [
     RAIZ / "CONTRIBUTING.md",
     RAIZ / "PREREQUISITES.md",
     *sorted((RAIZ / "docs").glob("*.md")),
+    RAIZ / "docs" / "index.mdx",
+    RAIZ / "docs" / "historico" / "README.md",
+    *sorted((RAIZ / "docs" / "plan").rglob("*.md")),
 ]
 ENLACE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 

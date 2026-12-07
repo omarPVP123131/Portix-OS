@@ -4,6 +4,12 @@
 - **Etapa:** A
 - **Depende de:** RFC-0002; se relaciona con RFC-0005 (frontera) y T-008 (drivers en Ring 3)
 - **Tickets:** T-056, T-057, T-139
+- **Sustituye / absorbe:** — (nueva: el agujero lo encontró la auditoría del núcleo, `DISENO_NUCLEO.md` §2)
+- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+Las llamadas nativas de hardware (`BLOCK_READ`, `IOPORT`, `MMAP_DEVICE`…) quedan ya solo para root, y `BLOCK_READ` se retira. El diseño final es una concesión explícita por proceso que ni root tiene sin ella.
 
 ## Problema
 
@@ -24,7 +30,7 @@ comprobación en el código.
 Estas llamadas existen para los drivers en Ring 3 (T-008, rasgo de identidad), así que
 quitarlas sin más cierra esa puerta.
 
-## Opciones
+## Propuesta (opciones)
 
 | | Qué | A favor | En contra |
 |---|---|---|---|
@@ -53,3 +59,13 @@ diseño final dentro de RFC-0009. `BLOCK_READ`, retirada ya: `/dev/sda` con perm
 
 Prueba en la suite: un binario de Linux y un nativo sin privilegios reciben `EPERM`/`ENOSYS`
 en las seis llamadas; con la concesión adecuada, el driver de prueba funciona.
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `d2170db` | plan: decisiones del usuario 2026-11-28 (RFC-0002 hibrido, RFC-0003/0004/0005 aprobadas; T-056..T-058 listo… |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; campo «Sustituye / absorbe» |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

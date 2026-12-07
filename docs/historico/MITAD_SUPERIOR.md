@@ -1,5 +1,7 @@
 # Núcleo en la mitad superior — diseño, fases y verificación
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 > Documento de diseño del ciclo 49. Las fases posteriores modificaron partes del mapa de memoria; para el estado vigente consulta `ARCHITECTURE.md`, el código y `TICKETS.md`.
 
 Documento de ingeniería del ciclo 49 (opción 1 aprobada por el usuario:

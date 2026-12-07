@@ -1,5 +1,7 @@
 # PORTIX OS — Migración Integral a 100% Rust y Arquitectura Modular Senior
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: contiene afirmaciones falsas («100 % Rust»); no se absorbió nada. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 ## 1. Visión General de la Transformación
 
 Siguiendo las directrices de ingeniería y arquitectura de sistemas operativos Senior, **Portix OS** ha completado la transición estructural para erradicar el código C heredado y consolidar un ecosistema unificado en **Rust puro bare-metal (`no_std`)**:

@@ -3,7 +3,7 @@
 
 Motivación: cada pasada de diagnóstico costaba 25+ minutos porque el invitado
 tenía que **descargar 400 MB de paquetes** y esa descarga se atasca a veces en
-TCP (defecto 7 de `HITO2_DEFECTOS_COLATERALES.md`). Metiendo los paquetes ya
+TCP (defecto 7 de `docs/historico/HITO2_DEFECTOS_COLATERALES.md`). Metiendo los paquetes ya
 descomprimidos en la imagen, el invitado arranca con `cmake`, `ninja` y `g++`
 dentro: cada iteración baja a ~2 minutos y deja de depender de la red.
 

@@ -430,7 +430,7 @@ fn syscall_dispatch_core(
         // perf/bpf/userfaultfd con un descriptor de /dev/null, open_by_handle_at abriendo
         // siempre /etc/hostname, ioperm/iopl sin mapa de puertos...). Ahora -ENOSYS, como
         // Linux con lo que no tiene: glibc y musl lo esperan y caen a su alternativa.
-        // Lista en docs/PENDIENTES.md (limpieza, etapa 2c).
+        // Los que faltan: T-103 en docs/plan/TICKETS.md (antes PENDIENTES, etapa 2c).
         _          => SyscallResult((-38i64) as u64, 0),
     }
 }

@@ -1,5 +1,7 @@
 # Portix OS — Estado y distancia a un OS completo (actualizado 2026-12-01)
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: lo falso de §2 bis ya se retiró (PENDIENTES, etapa 1) y lo que quedaba está en T-097, T-104…T-107 y T-114…T-117. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 Versión **2.1.1** (rama `master`, tag `v2.1.1`). Certificación **3860/3860, 0
 fallos** con KVM en la CI (dos CPU reales). El análisis original es del
 2026-11-23; las filas que han cambiado desde entonces llevan la fecha.
@@ -38,7 +40,7 @@ bis («Lo que todavía es falso»), no en las cifras.
 
 ### Escritorio (2026-12-01: simple y real)
 
-El escritorio del núcleo se rehízo en la 2.1.1 ([`ESCRITORIO.md`](ESCRITORIO.md)):
+El escritorio del núcleo se rehízo en la 2.1.1 ([`ESCRITORIO.md`](../ESCRITORIO.md)):
 barra superior con el botón Portix, la hora del RTC, el estado de red real y el
 teclado; barra inferior con las ventanas; seis iconos (**Terminal** = GNU bash a
 pantalla completa, **Archivos**, **Editor**, **Calculadora**, **Monitor** con
@@ -60,7 +62,7 @@ CPU, memoria, procesos y red reales, y **Ayuda**). Lo decorativo se retiró.
   imágenes, las arranca en QEMU (img e ISO, BIOS y UEFI), prueba la red con las
   tres tarjetas y pasa la suite rápida; con un tag, a mano, cada noche o con
   `[suite completa]`, la completa en seis trozos paralelos con KVM. Repetir el tag de una
-  versión actualiza sus imágenes ([`VERSIONADO.md`](VERSIONADO.md)).
+  versión actualiza sus imágenes ([`VERSIONADO.md`](../VERSIONADO.md)).
 - Atestación de procedencia (Sigstore) en cada fichero publicado.
 
 ---

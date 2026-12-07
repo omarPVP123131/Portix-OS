@@ -1,5 +1,7 @@
 # Plan: una app GTK4 sin modificar abriendo ventana y respondiendo al teclado
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: lo que sigue vigente está en [RFC-0018](../plan/rfc/RFC-0018-escritorios-linux.md). El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 **14-11-2026 · base `bc5babc`**
 
 Este es el plan del criterio que de verdad decide si Portix sirve para un usuario

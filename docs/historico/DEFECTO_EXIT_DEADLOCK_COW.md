@@ -1,5 +1,7 @@
 # Defecto: deadlock del path de salida tras COW durante `exit` (bloquea Qt6/ninja)
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 **Fecha**: 2026-11-23 · **Bloqueante para**: MEDICION 3 (compilar_ecosistema.sh) del Hito 2
 **Severidad**: alta — impide completar builds pesados (ninja/make con procesos grandes) dentro del invitado.
 **Estado actual**: **CERRADO.** La familia completa (cuatro variantes) quedó corregida y verificada; ver la [ampliación v5](#ampliación-v5-2026-06-07--la-familia-completa-de-lost-wakeups) y el `CHANGELOG.md` («Familia de deadlocks de salida cerrada»). Portix 2.0.0 la incluye.

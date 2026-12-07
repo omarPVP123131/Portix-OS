@@ -5,8 +5,41 @@
 - **Depende de:** —
 - **Tickets:** T-032, T-132, T-133
 - **Sustituye / absorbe:** «Después» del ROADMAP; T-032
+- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+Hardware físico: una matriz pequeña de equipos con resultados por máquina. Ninguna cifra se generaliza desde QEMU.
+
+## Problema
+
+Es una decisión anterior al plan maestro. Se incorporó sin cambiar su contenido, para que tenga una
+sola fuente y un registro auditable. Origen: «Después» del ROADMAP; T-032.
 
 ## Decisión vigente
 
 Una matriz pequeña de equipos con resultados por máquina, sin generalizar desde QEMU. Hasta
 entonces, toda cifra lleva la máquina (y la CPU de la CI, que varía: EPYC 7763/9V45, Xeon).
+
+## Preguntas para el usuario
+
+Ninguna abierta.
+
+## Decisiones
+
+- **Antes del plan** · aprobada en «Después» del ROADMAP; T-032.
+- **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
+
+## Criterio de aceptación
+
+Se cumple cuando sus tickets (T-032, T-132, T-133) están en «Hecho», cada uno con su propio
+criterio en [`TICKETS.md`](../TICKETS.md).
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

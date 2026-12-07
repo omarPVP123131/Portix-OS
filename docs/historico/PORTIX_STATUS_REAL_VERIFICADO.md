@@ -1,5 +1,7 @@
 # Estado, verificación y límites de Portix OS
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 **Actualizado:** 2026-12-01
 **Versión del árbol:** 2.1.1
 **Madurez:** experimental
@@ -53,7 +55,7 @@ La arquitectura es **híbrida**. Que algunos servicios se ejecuten en Ring 3 no 
 
 ## 3. Compatibilidad Linux: medición actual
 
-La referencia es [`ABI_SYSCALLS.md`](ABI_SYSCALLS.md), generada desde `numbers.rs`, el despachador y las entradas de ensamblador.
+La referencia es [`ABI_SYSCALLS.md`](../ABI_SYSCALLS.md), generada desde `numbers.rs`, el despachador y las entradas de ensamblador.
 
 En el inventario actual:
 
@@ -127,8 +129,8 @@ Deben conservarse los logs, el hash de la imagen y cualquier fallo. Dos pasadas 
 ## 8. Documentos relacionados
 
 - [`TICKETS.md`](TICKETS.md): defectos, pruebas y criterios de cierre.
-- [`../CHANGELOG.md`](../CHANGELOG.md): cambios actuales e historial.
-- [`ABI_SYSCALLS.md`](ABI_SYSCALLS.md): ABI generada desde el código.
+- [`../CHANGELOG.md`](../../CHANGELOG.md): cambios actuales e historial.
+- [`ABI_SYSCALLS.md`](../ABI_SYSCALLS.md): ABI generada desde el código.
 - [`AUDITORIA_PRUEBAS.md`](AUDITORIA_PRUEBAS.md): reglas contra pruebas tautológicas.
 - [`BITACORA_HISTORICA.md`](BITACORA_HISTORICA.md): contexto histórico.
-- [`VERIFICACION_2026-11-02.md`](historico/VERIFICACION_2026-11-02.md): resultados locales identificados y sus límites.
+- [`VERIFICACION_2026-11-02.md`](VERIFICACION_2026-11-02.md): resultados locales identificados y sus límites.

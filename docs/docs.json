@@ -2,7 +2,7 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
   "name": "Portix OS",
-  "description": "Núcleo x86-64 en Rust no_std con capa de compatibilidad ABI de Linux. Versión 2.1.0 «Chronos».",
+  "description": "Sistema operativo x86-64 en Rust no_std, compatible con programas de Linux sin ser una copia. Versión publicada 2.1.1; en desarrollo 2.2.0.",
   "colors": {
     "primary": "#2563EB",
     "light": "#60A5FA",
@@ -30,14 +30,12 @@
         "group": "Arquitectura",
         "pages": [
           "ARCHITECTURE",
-          "MODELO_DOS_ABIS",
           "ESCRITORIO",
           "BOOT",
           "MEMORY",
           "STORAGE",
           "GRAPHICS",
-          "ABI_SYSCALLS",
-          "RUST_MIGRATION_AND_ARCHITECTURE"
+          "ABI_SYSCALLS"
         ]
       },
       {
@@ -46,29 +44,45 @@
           "PORTIX_SDK_GUIDE",
           "COMPILACION_GUI_LINUX",
           "CODING_STANDARDS",
-          "METODOLOGIA_DEPURACION"
+          "METODOLOGIA_DEPURACION",
+          "LINEA_BASE"
         ]
       },
       {
-        "group": "Estado y auditoría",
+        "group": "Plan",
         "pages": [
-          "PORTIX_STATUS_REAL_VERIFICADO",
-          "ESTADO_Y_DISTANCIA_OS_COMPLETO",
-          "AUDITORIA_EXTERNA",
-          "AUDITORIA_PRUEBAS",
-          "AUDITORIA_VERIFICABILIDAD",
-          "LINEA_BASE",
-          "TICKETS"
+          "plan/PLAN_MAESTRO",
+          "plan/TICKETS",
+          "plan/rfc/README",
+          "plan/AUDITORIA_DOCUMENTACION"
         ]
       },
       {
-        "group": "Hoja de ruta e investigación",
+        "group": "RFC",
         "pages": [
-          "ROADMAP_WAYLAND_HYBRID_300",
-          "PLAN_ECOSISTEMA_GUI_LINUX",
-          "PLAN_WAYLAND_HIBRIDO_ARRANQUE",
-          "PLAN_GTK4",
-          "ARM64_PORT_GUIDE"
+          "plan/rfc/RFC-0001-gobierno",
+          "plan/rfc/RFC-0002-identidad-y-promesa",
+          "plan/rfc/RFC-0003-orden-de-trabajo",
+          "plan/rfc/RFC-0004-llamadas-privilegiadas",
+          "plan/rfc/RFC-0005-personalidad-por-proceso",
+          "plan/rfc/RFC-0006-sin-paradas",
+          "plan/rfc/RFC-0007-protecciones",
+          "plan/rfc/RFC-0008-objetos-y-concurrencia",
+          "plan/rfc/RFC-0009-abi-nativa",
+          "plan/rfc/RFC-0010-aislar-programas-linux",
+          "plan/rfc/RFC-0011-documentacion",
+          "plan/rfc/RFC-0012-modelo-dos-abis",
+          "plan/rfc/RFC-0013-rapido-y-medido",
+          "plan/rfc/RFC-0014-version-2-2-0",
+          "plan/rfc/RFC-0015-escritorio-unico",
+          "plan/rfc/RFC-0016-doom",
+          "plan/rfc/RFC-0017-perfiles",
+          "plan/rfc/RFC-0018-escritorios-linux",
+          "plan/rfc/RFC-0019-compatibilidad-medida",
+          "plan/rfc/RFC-0020-pxc",
+          "plan/rfc/RFC-0021-rasgos-de-identidad",
+          "plan/rfc/RFC-0022-hardware-fisico",
+          "plan/rfc/RFC-0023-cambio-en-caliente"
         ]
       }
     ]

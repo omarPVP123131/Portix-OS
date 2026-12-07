@@ -18,24 +18,44 @@ Solo el usuario mueve una RFC a Aprobada o Rechazada. El agente redacta,
 propone opciones y recomienda; si al implementar aparece algo que la RFC no
 previó (un `panic!`, un atajo, una excepción a una regla), se para y se pregunta.
 
-## Plantilla
+## Plantilla (v2, T-141)
+
+Cada RFC sigue esta plantilla. `scripts/tablero.py --comprobar` (y con él `check_repo.py`) falla si
+falta un campo de la ficha o una sección obligatoria, si están fuera de orden, si el resumen pasa de
+tres líneas o si cita un ticket que no existe.
 
 ```
 # RFC-NNNN · Título
 
-- **Estado:** Borrador | En discusión | Aprobada (opción X, commit) | …
-- **Etapa:** A–F del plan maestro, o «continua»
+- **Estado:** Borrador | En discusión | Aprobada (fecha: qué se decidió) | Rechazada | Sustituida por RFC-…
+- **Etapa:** 0, A–F, producto o «continua»
 - **Depende de:** RFC-…
-- **Tickets:** T-…
-- **Sustituye / absorbe:** documentos o RFC anteriores
+- **Tickets:** T-… (los rangos «T-060 … T-066» valen)
+- **Sustituye / absorbe:** documentos o RFC anteriores, o «—»
+- **Creada:** fecha (commit) · **Última revisión:** fecha
 
-## Problema
-## Propuesta
-## Alternativas consideradas
-## Lo que NO se copia de Linux (y por qué)
-## Preguntas para el usuario
-## Criterio de aceptación
+## Resumen                    ← obligatoria: 1 a 3 líneas, lo decidido dicho llano
+## Problema                   ← obligatoria: con evidencia (`fichero:línea`, run de la CI, cifra medida)
+## Propuesta | Decisión vigente   ← obligatoria (puede llamarse «Propuesta: …»)
+## Alternativas consideradas  ← opcional
+## Lo que NO se copia de Linux (y por qué)  ← opcional; recomendada en todo lo del núcleo
+## Preguntas para el usuario  ← obligatoria («Ninguna abierta.» si no hay)
+## Decisiones                 ← obligatoria: registro que solo se amplía, nunca se reescribe
+## Criterio de aceptación     ← obligatoria: algo que puede fallar
+## Historial                  ← obligatoria: commit y cambio, una fila por revisión
 ```
+
+Reglas de auditoría:
+
+1. **El registro de decisiones solo crece.** Cada entrada lleva fecha (calendario del usuario,
+   RFC-0001), qué se decidió y, si aplica, las palabras del usuario. Si una decisión cambia, se añade
+   una entrada nueva que dice cuál sustituye; la vieja no se borra.
+2. **Toda afirmación sobre el código lleva evidencia** que otro pueda comprobar:
+   `fichero:línea` en un commit, run de la CI o cifra con la máquina en que se midió.
+3. **Investigación con fuentes:** si una propuesta se apoya en lo que hacen otros (Linux, Fuchsia,
+   artículos), se nombra la fuente.
+4. **Cambiar una RFC obliga a corregir en el mismo commit** el plan maestro, los tickets y los
+   documentos afectados (RFC-0011).
 
 ## Índice
 

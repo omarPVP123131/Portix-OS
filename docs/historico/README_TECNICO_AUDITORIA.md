@@ -1,5 +1,7 @@
 # Portix OS — README Técnico Completo y Auditoría Honesta
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 > **Actualización 2026-12-01 (v2.1.1).** Versión vigente **2.1.1**: red en
 > VirtualBox (PCnet) y KVM (virtio-net), escritorio simple y real (lo decorativo
 > se retiró: `docs/ESCRITORIO.md`), Portix ya no escribe en discos ajenos, disco

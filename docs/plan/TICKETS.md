@@ -2,7 +2,7 @@
 
 Trabajo ejecutable. Cada ticket nace de una RFC ([índice](PLAN_MAESTRO.md#4-rfc)). Solo
 los de una RFC **Aprobada** pueden estar «Listo» o «En curso». La numeración sigue la de
-`docs/TICKETS.md` (T-000…T-049), que conserva el historial y se archiva con T-052.
+[`docs/historico/TICKETS.md`](../historico/TICKETS.md) (T-000…T-049), archivado con T-052, que conserva el historial.
 Los tickets heredados que siguen abiertos conservan su número.
 
 **Estados:** Hecho · En curso · Listo · Bloqueado (la RFC no está aprobada) · En espera
@@ -16,12 +16,12 @@ mantener las columnas.
 |---|---|---|---|---|---|---|---|
 | T-050 | Auditoría de la documentación | 0001 | 0 | Hecho | P1 | `docs/plan/AUDITORIA_DOCUMENTACION.md` con causas y destino de cada documento | conversación |
 | T-051 | Plan maestro, RFC, tickets y tablero | 0001 | 0 | Hecho | P1 | `docs/plan/` completo y hoja de Sheets generada desde el repo | conversación |
-| T-052 | Absorber y archivar los documentos de plan según la auditoría | 0011 | 0 | Listo | P1 | ningún documento vigente contradice al plan; archivados con nota | auditoría §2 |
-| T-053 | Sitio público (`docs.json`) y `readme.md` al día | 0011 | 0 | Listo | P1 | el sitio solo publica referencia vigente, el plan y las RFC; versión correcta | auditoría C2, C3 |
-| T-054 | `docs/estado.json` y `check_repo.py` que compruebe datos | 0011 | 0 | Listo | P1 | falla si la versión o el total no coinciden, o si un ticket no tiene RFC | auditoría §3 |
-| T-055 | Fechas con el calendario del usuario y nota del desfase | 0001 | 0 | Listo | P2 | regla escrita y aplicada a los documentos nuevos | auditoría C7 |
+| T-052 | Absorber y archivar los documentos de plan según la auditoría | 0011 | 0 | Hecho | P1 | ningún documento vigente contradice al plan; archivados con nota | auditoría §2 |
+| T-053 | Sitio público (`docs.json`) y `readme.md` al día | 0011 | 0 | Hecho | P1 | el sitio solo publica referencia vigente, el plan y las RFC; versión correcta | auditoría C2, C3 |
+| T-054 | `docs/estado.json` y `check_repo.py` que compruebe datos | 0011 | 0 | Hecho | P1 | falla si la versión o el total no coinciden, o si un ticket no tiene RFC | auditoría §3 |
+| T-055 | Fechas con el calendario del usuario y nota del desfase | 0001 | 0 | Hecho | P2 | regla escrita y aplicada a los documentos nuevos | auditoría C7 |
 | T-140 | Migrar a RFC las decisiones sueltas en documentos de referencia (`VERSIONADO`, `ARCHITECTURE`, `CODING_STANDARDS`, `MEMORY`…) | 0011 | 0 | Listo | P2 | cada decisión vigente tiene RFC; la referencia enlaza a ella y lleva la cabecera estándar | petición del usuario |
-| T-141 | Plantilla v2 de RFC (ficha, resumen, evidencia, registro de decisiones, historial) y paso de las 22 RFC | 0011 | 0 | Listo | P1 | `tablero.py --comprobar` falla si falta una sección obligatoria; las 22 RFC pasan | petición del usuario |
+| T-141 | Plantilla v2 de RFC (ficha, resumen, evidencia, registro de decisiones, historial) y paso de las 23 RFC | 0011 | 0 | Hecho | P1 | `tablero.py --comprobar` falla si falta una sección obligatoria; las 22 RFC pasan | petición del usuario |
 | T-142 | Regla de versiones en `subir_version.py`: no sube la menor con tickets de la etapa abiertos ni la mayor sin RFC que rompa la ABI | 0003 | 0 | Listo | P2 | `subir_version.py --simular 2.2.0` falla con un ticket de la etapa 0 o A abierto; prueba en `check_repo.py` | RFC-0003 p3 |
 | T-056 | Prueba que demuestre el acceso al hardware desde un binario de Linux sin privilegios | 0004 | A | Listo | P0 | la prueba falla hoy (lee el disco en crudo) y pasa tras T-057 | RFC-0004 |
 | T-057 | Cerrar `BLOCK_READ`, `IOPORT`, `IOREAD`, `IOWRITE`, `MMAP_DEVICE`, `REG_IRQ` | 0004 | A | Listo | P0 | T-056 en verde: las cinco exigen euid 0 y `BLOCK_READ` retirada (opción a de RFC-0004) | RFC-0004 |
@@ -98,7 +98,7 @@ mantener las columnas.
 | T-122 | Perfiles `servidor`/`desarrollo`, `consola`/`grafico` y metapaquetes | 0017 | producto | En espera | P3 | imagen por perfil | v2.4.0 del ROADMAP |
 | T-123 | ISO en vivo con menos RAM | 0017 | producto | En espera | P3 | arranca con menos de 256 MB | v2.4.0 del ROADMAP |
 | T-124 | Umbrales de regresión de rendimiento en la CI | 0017 | C | En espera | P2 | la CI falla si una cifra empeora más del umbral | v2.4.0 del ROADMAP |
-| T-006 | Wayland en `portix-wm` + `/dev/dri` (heredado, en curso) | 0018 | producto | En espera | P3 | ver `docs/TICKETS.md` T-006 | T-006 |
+| T-006 | Wayland en `portix-wm` + `/dev/dri` (heredado, en curso) | 0018 | producto | En espera | P3 | ver `docs/historico/TICKETS.md` T-006 | T-006 |
 | T-125 | DRM/KMS completo, evdev, ioctls de VT y `/sys` para udev | 0018 | producto | En espera | P3 | labwc arranca | v2.6.0 del ROADMAP |
 | T-126 | seatd, udev mínimo, D-Bus de sistema, gestor de sesión | 0018 | producto | En espera | P3 | sesión elegible al entrar | v2.6.0 del ROADMAP |
 | T-127 | Xfce → KDE Plasma → GNOME | 0018 | producto | En espera | P3 | cada uno arranca y se usa | v2.6.0 del ROADMAP |
@@ -106,11 +106,11 @@ mantener las columnas.
 | T-129 | Otras distribuciones en su raíz detrás de `pkg` | 0019 | F | En espera | P3 | Alpine primero | ROADMAP «Después» |
 | T-130 | Nivel 2: VM ligera con Linux real (opcional, aprobada en RFC-0002) | 0019 | F | En espera | P3 | un programa que la capa no cubre corre en la VM; no cuenta en la cifra de LTP | `MODELO_DOS_ABIS.md` |
 | T-131 | Prototipo mínimo de `pxc` | 0020 | E | En espera | P3 | compila un programa con el gcc de Debian | v2.5.0 del ROADMAP |
-| T-007 | Wine sin modificar (heredado) | 0021 | F | En espera | P3 | ver `docs/TICKETS.md` T-007 | T-007 |
-| T-008 | Drivers reiniciables en caliente en Ring 3 (heredado) | 0021 | E | En espera | P3 | ver `docs/TICKETS.md` T-008 | T-008 |
-| T-009 | Actualización atómica A/B (heredado) | 0021 | E | En espera | P3 | ver `docs/TICKETS.md` T-009 | T-009 |
+| T-007 | Wine sin modificar (heredado) | 0021 | F | En espera | P3 | ver `docs/historico/TICKETS.md` T-007 | T-007 |
+| T-008 | Drivers reiniciables en caliente en Ring 3 (heredado) | 0021 | E | En espera | P3 | ver `docs/historico/TICKETS.md` T-008 | T-008 |
+| T-009 | Actualización atómica A/B (heredado) | 0021 | E | En espera | P3 | ver `docs/historico/TICKETS.md` T-009 | T-009 |
 | T-027 | HotSpot aborta a ratos (arreglo puesto, sin verificar por ejercicio; heredado) | 0014 | B | En espera | P3 | se cierra si reaparece el síntoma y se ejercita | T-027 |
-| T-032 | ATA en el arranque en hardware físico (heredado) | 0022 | F | En espera | P3 | ver `docs/TICKETS.md` T-032 | T-032 |
+| T-032 | ATA en el arranque en hardware físico (heredado) | 0022 | F | En espera | P3 | ver `docs/historico/TICKETS.md` T-032 | T-032 |
 | T-132 | Matriz pequeña de hardware físico con resultados por máquina | 0022 | F | En espera | P3 | resultados publicados por equipo | ROADMAP «Después» |
 | T-133 | Medidas y CPUID en Xeon en la CI | 0022 | C | En espera | P3 | línea base por CPU | memoria de la 2.2.0 |
 | T-134 | Acciones de la CI en Node.js 20 obsoleto | 0014 | 0 | Listo | P2 | sin avisos de Node 20 | `PENDIENTES.md` 750 |

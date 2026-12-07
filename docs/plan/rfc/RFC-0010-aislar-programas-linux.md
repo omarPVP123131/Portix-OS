@@ -3,7 +3,13 @@
 - **Estado:** Aprobada (2026-11-28: aislado por defecto lo que no viene del sistema)
 - **Etapa:** E
 - **Depende de:** RFC-0009 (idea 1)
-- **Tickets:** T-079 (bloqueado)
+- **Tickets:** T-079
+- **Sustituye / absorbe:** `portix aislar` y T-079 de `docs/TICKETS.md`
+- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+Lo que no viene del sistema corre aislado por defecto, solo con los permisos por recurso que se le den. Lo instalado desde la distribución confiable corre normal.
 
 ## Problema
 
@@ -39,3 +45,13 @@ Portix que en Linux por defecto.
 
 Prueba: un binario de Debian aislado a un directorio no puede leer fuera de él ni abrir
 red; `seccomp` de verdad (el filtro mata al proceso que lo viola).
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; campo «Sustituye / absorbe» |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

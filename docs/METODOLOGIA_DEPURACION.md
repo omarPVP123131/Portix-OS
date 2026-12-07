@@ -136,7 +136,7 @@ Un defecto se da por cerrado cuando:
 2. El commit describe causa, cambio y medicion.
 3. El documento DEFECTO-XX lleva su version nueva con el resultado.
 4. La regresion se cubre en la suite (o queda como prueba manual documentada
-   en `docs/TICKETS.md`).
+   en `docs/plan/TICKETS.md`).
 
 Lo que no se pudo reproducir NO se cierra: se archiva con las evidencias
 recolectadas y la hipotesis pendiente (el caso de la suite 73a en T-024).

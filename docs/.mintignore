@@ -1,18 +1,5 @@
-# Documentos de trabajo que no se publican en Mintlify (se leen en GitHub).
-# La navegación publicada está en docs.json.
+# No se publica en Mintlify (se lee en GitHub). La navegación publicada está en docs.json.
+# El sitio publica solo documentación vigente, el plan maestro y las RFC (T-053, RFC-0011).
 historico/
 evidencias/
-BITACORA_HISTORICA.md
-DBUS_TRABAJO.md
-DEFECTO-25_WAKEUPS_PERDIDOS_POLL.md
-DEFECTO_EXIT_DEADLOCK_COW.md
-HITO2_DEFECTOS_COLATERALES.md
-HITO2_FASE_C_ESTADO.md
-HITO2_FASE_C_PLAN_ESTRICTO.md
-MITAD_SUPERIOR.md
-ORDEN_RESOLUCION_TICKETS.md
 PRUEBAS_PENDIENTES_TEST_POSIX.md
-T006_TRABAJO.md
-T027_TRABAJO.md
-T035_DISENO_MEMORIA.md
-VERIFICACION_2026-11-12.md

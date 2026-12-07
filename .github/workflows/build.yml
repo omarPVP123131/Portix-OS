@@ -360,7 +360,8 @@ jobs:
   release:
     name: Publicar release
     # Sólo con la certificación completa: imágenes construidas Y la unión de
-    # los trozos con las 3123 comprobaciones en verde, y check_repo en verde.
+    # los trozos con todas las comprobaciones esperadas en verde (último total en
+    # docs/estado.json), y check_repo en verde.
     needs: [repositorio, imagenes, certificacion]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
     # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en

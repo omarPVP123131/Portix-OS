@@ -4,7 +4,7 @@
 //! ejecutable, 100 interrupciones, 200 cambios de contexto, CPU 100 % ociosa).
 //! Ahora sólo muestra la memoria, que es lo que el núcleo publica; procesos,
 //! E/S, sistema y CPU llegarán con los contadores reales de /proc/stat
-//! (docs/PENDIENTES.md §3).
+//! (T-088 en docs/plan/TICKETS.md).
 #![no_std]
 #![no_main]
 

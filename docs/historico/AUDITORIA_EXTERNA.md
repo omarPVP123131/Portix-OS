@@ -1,5 +1,7 @@
 # Portix OS — Auditoría general del proyecto para un revisor externo
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 > **Documento histórico.** Esta auditoría describe una fotografía del 25 de octubre de 2026. Varias afirmaciones quedaron desactualizadas por cambios posteriores. No debe usarse como estado actual; consulta `readme.md`, `TICKETS.md`, `ABI_SYSCALLS.md` y `PORTIX_STATUS_REAL_VERIFICADO.md`.
 
 **Fecha:** 25 de octubre de 2026 · **Estado de referencia:** build 180, suite headless 56b (3 593/3 593), recertificación 94 (`[PORTIX-CHRONOS-MASTER-PASS]`).

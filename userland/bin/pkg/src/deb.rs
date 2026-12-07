@@ -11,8 +11,8 @@
 //!
 //! Integridad: el índice viaja por HTTPS (TLS 1.3 de portix-rt, certificado
 //! verificado) y cada paquete se verifica con su SHA-256 del índice. La firma
-//! OpenPGP de `InRelease` (RSA-4096/SHA-512) está PENDIENTE (docs/TICKETS.md):
-//! hasta entonces la cadena de confianza del índice es la del transporte.
+//! OpenPGP de `InRelease` (RSA-4096/SHA-512) se verifica con `pgp.rs` desde la
+//! build 187 (T-004). Falta validar caducidad y revocación, y las firmas Ed25519.
 //!
 //! Debian trixie es "merged /usr": los ficheros van bajo /usr/lib/... y
 //! /usr/lib64/...; el intérprete de los ELF de glibc es /lib64/ld-linux-x86-64.so.2,

@@ -5,6 +5,11 @@
 - **Depende de:** RFC-0001
 - **Tickets:** T-052, T-053, T-054, T-055, T-140, T-141
 - **Sustituye / absorbe:** el punto «Documentación» de «Mantenimiento continuo» del ROADMAP y `PENDIENTES.md` línea 107
+- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+Una fuente de verdad por dato. Los documentos viejos se archivan, el readme se queda corto y las decisiones sueltas pasan a RFC con una plantilla auditable. Un script comprueba las cifras.
 
 ## Problema
 
@@ -56,3 +61,13 @@ propagan, sin cabecera de estado, texto aspiracional, comprobaciones solo de for
 
 Ningún documento vigente contradice al plan maestro; `check_repo.py` falla si la versión o
 el total no coinciden con `estado.json` o si un ticket no tiene RFC.
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `a8ed8d5` | plan: decisiones 2026-11-28 (2): promesa, VM nivel 2, CSPRNG en A, documentación a RFC auditables, SemVer c… |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

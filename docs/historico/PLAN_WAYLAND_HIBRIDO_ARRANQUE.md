@@ -1,5 +1,7 @@
 # Plan de arranque — Wayland híbrido (Épica 31+ del ROADMAP_WAYLAND_HYBRID_300)
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: lo que sigue vigente está en [RFC-0018](../plan/rfc/RFC-0018-escritorios-linux.md). El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 > Estado al 16-11-2026. Este documento convierte la hoja de ruta visionaria
 > (300 fases) en un arranque concreto sobre lo que YA existe. Principio del
 > metodo (`docs/METODOLOGIA_DEPURACION.md`): bucle pequeno primero; cada fase

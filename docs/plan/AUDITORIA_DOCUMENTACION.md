@@ -79,6 +79,10 @@ otro documento. Nada avisa de que un documento lleva N versiones sin tocarse.
 
 ## 2. Inventario y destino propuesto
 
+> **Aplicado el 2026-11-28** con T-052 (absorber y archivar) y T-053 (sitio y portada). El resultado
+> documento a documento está en [`docs/historico/README.md`](../historico/README.md). Las tablas de
+> abajo son la propuesta original y se conservan como evidencia.
+
 Destinos: **Absorber** (lo vivo pasa al plan maestro, a una RFC o a un
 ticket, y el original se archiva), **Referencia** (se queda como documento
 vigente con cabecera de estado y se corrige), **Archivar** (pasa a

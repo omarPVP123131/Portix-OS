@@ -1,13 +1,13 @@
 # Pendientes de Portix OS
 
-> **Plan vigente (RFC-0001):** [`docs/plan/PLAN_MAESTRO.md`](plan/PLAN_MAESTRO.md). Lo abierto de este documento ya está en [`docs/plan/TICKETS.md`](plan/TICKETS.md); este se absorberá y archivará con T-052.
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: todo lo abierto está en [`plan/TICKETS.md`](../plan/TICKETS.md) (T-073, T-080…T-117, T-134, T-136…T-138); lo hecho, en el CHANGELOG. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
 
 Lista de trabajo viva: todo lo que está decidido y falta por hacer, en el orden
 acordado. Se marca `[x]` al terminar (con el commit) y se borra al publicar la
 versión que lo incluye; lo que se publica pasa al `CHANGELOG.md`.
 
 **Última actualización: 2026-12-01.** Versión en curso: **2.2.0**, «sin nada
-falso, estable y medido» (ver [`ROADMAP.md`](../ROADMAP.md)).
+falso, estable y medido» (ver [`ROADMAP.md`](../../ROADMAP.md)).
 
 Reglas que se aplican a todo:
 
@@ -404,7 +404,7 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
   tiene ese estado) y `/proc/stat` deja a 0 `nice`, `iowait`, `irq`,
   `softirq` y `steal`.
 - [x] **Banco de pruebas con línea base** frente a Debian y Alpine en la misma
-  VM (`scripts/linea_base.py`, tabla en [`LINEA_BASE.md`](LINEA_BASE.md)):
+  VM (`scripts/linea_base.py`, tabla en [`LINEA_BASE.md`](../LINEA_BASE.md)):
   arranque, memoria en reposo, latencia de syscalls, `fork`+`exec`, tuberías,
   hilos, fallos de página y E/S de fichero, con el mismo binario estático en
   los tres sistemas. La CI lo ejecuta con KVM en cada suite completa (sólo

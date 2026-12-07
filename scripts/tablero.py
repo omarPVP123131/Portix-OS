@@ -72,8 +72,65 @@ def resumen(ts, rs):
     return filas
 
 
-def comprobar(ts, rs):
+# Plantilla v2 de RFC (T-141): campos de la ficha y secciones obligatorias, en este orden.
+CAMPOS_RFC = ["Estado", "Etapa", "Depende de", "Tickets", "Sustituye / absorbe", "Creada"]
+SECCIONES_RFC = ["Resumen", "Problema", ("Propuesta", "Decisión vigente"), "Preguntas para el usuario",
+                 "Decisiones", "Criterio de aceptación", "Historial"]
+
+
+def comprobar_plantilla(ids_tickets):
     errores = []
+    for f in sorted((PLAN / "rfc").glob("RFC-*.md")):
+        texto = f.read_text(encoding="utf-8")
+        for c in CAMPOS_RFC:
+            if not re.search(rf"^- \*\*{re.escape(c)}:\*\* ", texto, re.M):
+                errores.append(f"{f.name}: falta el campo «{c}»")
+        titulos = re.findall(r"^## (.+)$", texto, re.M)
+        pos = []
+        for s in SECCIONES_RFC:
+            alts = s if isinstance(s, tuple) else (s,)
+            i = next((k for k, t in enumerate(titulos) if t.startswith(alts)), None)
+            if sum(t.startswith(alts) for t in titulos) > 1:
+                errores.append(f"{f.name}: sección «{' | '.join(alts)}» repetida")
+            if i is None:
+                errores.append(f"{f.name}: falta la sección «{' | '.join(alts)}»")
+            else:
+                pos.append(i)
+        if pos != sorted(pos):
+            errores.append(f"{f.name}: secciones obligatorias fuera de orden")
+        resumen = texto.split("## Resumen", 1)[-1].split("\n## ", 1)[0].strip()
+        if not resumen or resumen.count("\n") > 3:
+            errores.append(f"{f.name}: el resumen debe tener entre 1 y 3 líneas")
+        m = re.search(r"^- \*\*Tickets:\*\* (.+)$", texto, re.M)
+        if m:
+            nums = [int(x) for x in re.findall(r"T-(\d{3})", m[1])]
+            for a, b in re.findall(r"T-(\d{3}) ?… ?T-(\d{3})", m[1]):
+                nums += range(int(a), int(b) + 1)
+            for n in sorted(set(nums)):
+                if f"T-{n:03d}" not in ids_tickets:
+                    errores.append(f"{f.name}: cita T-{n:03d}, que no está en TICKETS.md")
+    return errores
+
+
+def comprobar_recuento(ts, rs):
+    """La línea «**Tickets:** N en TICKETS.md: …» del plan maestro tiene que cuadrar con TICKETS.md."""
+    from collections import Counter
+    texto = (PLAN / "PLAN_MAESTRO.md").read_text(encoding="utf-8")
+    m = re.search(r"\*\*Tickets:\*\* (\d+) en .*?: (\d+) hechos, (\d+) listos, (\d+) en espera de su etapa,\s*"
+                  r"(\d+) del usuario y (ninguno|\d+) bloqueados?", texto, re.S)
+    if not m:
+        return ["PLAN_MAESTRO: no encuentro la línea de recuento «**Tickets:** N en TICKETS.md: …»"]
+    c = Counter(t["Estado"] for t in ts)
+    real = [len(ts), c["Hecho"], c["Listo"], c["En espera"], c["Usuario"], c["Bloqueado"]]
+    dicho = [int(x) for x in m.groups()[:5]] + [0 if m[6] == "ninguno" else int(m[6])]
+    if real != dicho:
+        return [f"PLAN_MAESTRO: el recuento dice {dicho} y TICKETS.md da {real} "
+                "(total, hechos, listos, en espera, usuario, bloqueados)"]
+    return []
+
+
+def comprobar(ts, rs):
+    errores = comprobar_plantilla({t["ID"] for t in ts}) + comprobar_recuento(ts, rs)
     por_num = {r["RFC"]: r for r in rs}
     vistos = set()
     for t in ts:

@@ -1,5 +1,7 @@
 # T-006 — trabajo y evidencia
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 **Estado: EN CURSO.** Los hitos dirigidos de `wl_shm` + `xdg-shell`, composición en `portix-wm`, terminal/entrada, GTK4/Cairo, DRM/VBE y `modetest` oficial pasaron entre el 4 y el 5 de noviembre de 2026. El 6 de noviembre también pasó **`kmscube` Debian sin modificar con EGL/GBM y Mesa llvmpipe por software**, captura del cubo con el proceso vivo y salida 0 del líder. Esto **no cierra T-006**: es una ruta VBE emulada y acotada, sin vsync físico, aceleración GPU, atomic KMS, PRIME/dmabuf ni Virgl; no certifica compatibilidad general Wayland/GTK/DRM. No se ejecutaron la suite integral del sistema ni pruebas en hardware físico con este kernel. Para respetar el límite de workspace, parte de los logs T-006 no enlazados individualmente desde Markdown se conserva sin pérdida en el archivo xz y su manifiesto (`evidencias/t006/ARCHIVO-LOGS-2026-11-07.md`, evidencia retirada); los logs citados directamente siguen en su ruta.
 
 ## Hito observado: Debian `weston-simple-shm`
@@ -309,7 +311,7 @@ El cliente Debian íntegro `/usr/bin/kmscube`, SHA-256 `62fefff785138c95d54affbf
 
 En la pasada final `evidencias/t006/kmscube-v40d-vivo.log` (evidencia retirada) y su serie (`evidencias/t006/kmscube-v40d-vivo-serial.log`, evidencia retirada):
 
-1. La sonda [`sonda_t006_kmscube_cr.py`](../scripts/sonda_t006_kmscube_cr.py) envió **un solo CR** y esperó a `[DRM] PAGE_FLIP copia software completada`. Ese marcador se emite sólo después de copiar un BO real al framebuffer VBE.
+1. La sonda [`sonda_t006_kmscube_cr.py`](../../scripts/sonda_t006_kmscube_cr.py) envió **un solo CR** y esperó a `[DRM] PAGE_FLIP copia software completada`. Ese marcador se emite sólo después de copiar un BO real al framebuffer VBE.
 2. QMP respondió a `stop` y a `query-status` con `paused`; la serie drenada aún no contenía `exit` para el **PID líder 3** ni retorno a consola. Se capturó entonces `evidencias/t006/kmscube-v40d-vivo.png` (evidencia retirada): 1024×768, 686 colores en la rejilla y un cubo coloreado claramente visible. Su SHA-256 es `e531b84a4ec8da0c2ec22143e49b70b7bb37880b85e91430a536fc152fd3d553`. Las pasadas independientes v40b y v40c también dieron RC 0 y la misma captura.
 3. Tras `cont`, el cliente informó `Rendered 1 frames`, no `user interrupted!`; el líder salió **code=0** y volvió la consola. El runner terminó **RC 0**. Aunque se solicitó `--count=2`, se cita literalmente lo que informó el cliente, sin convertirlo en una medición de rendimiento o de refresco.
 4. Durante `exit_group` un hilo llvmpipe aún activo recibió SIGKILL y terminó con **137**; no se presenta ese valor como salida del líder ni se afirma que todos los hilos salieran 0. Los registros contienen ambos resultados.
@@ -325,7 +327,7 @@ En la pasada final `evidencias/t006/kmscube-v40d-vivo.log` (evidencia retirada) 
 
 ### Controles de evidencia y conservación
 
-- La sonda histórica [`sonda_t006_kmscube.py`](../scripts/sonda_t006_kmscube.py) envía CRLF y toma la foto **después** de la salida; se conserva por historia, pero **no es segura para aceptar nuevas pasadas**. El CR despacha la orden y el LF restante queda como entrada real: el cliente oficial imprime `user interrupted!`. El control de stdin (`evidencias/t006/stdin-v38-control.log`, evidencia retirada) compara ambos casos. No se suprimió la entrada legítima ni se alteró `kmscube`.
+- La sonda histórica [`sonda_t006_kmscube.py`](../../scripts/sonda_t006_kmscube.py) envía CRLF y toma la foto **después** de la salida; se conserva por historia, pero **no es segura para aceptar nuevas pasadas**. El CR despacha la orden y el LF restante queda como entrada real: el cliente oficial imprime `user interrupted!`. El control de stdin (`evidencias/t006/stdin-v38-control.log`, evidencia retirada) compara ambos casos. No se suprimió la entrada legítima ni se alteró `kmscube`.
 - `evidencias/t006/kmscube-v38-cr.png` (evidencia retirada) y su log original se preservan como **evidencia invalidada**: la captura posterior al cierre muestra el escritorio, no el cubo, aunque tenga 77 colores y el log histórico haya impreso PASS. Una imagen no uniforme, por sí sola, no identifica qué proceso la produjo. Ver `evidencias/t006/kmscube-v38-cr-invalidado.txt` (evidencia retirada). La sonda nueva exige la ventana temporal de proceso vivo, borra una captura anterior antes de pedir otra y comprueba QMP/exit; once pruebas unitarias incluyen un cierre anterior al `stop` y el fallo de conservación con RC 6. Los tests QMP simulados no sustituyen QEMU real.
 - La primera instalación/render v40 llegó a imagen viva y líder 0, pero al intentar `--preserve` falló la copia por **ENOSPC**; el runner de entonces devolvió erróneamente RC 0. Se recuperó mediante `rename` la copia privada ya detenida y se comprobó su SHA antes y después de recuperar bloques vacíos (registro (`evidencias/t006/recuperar-imagen-v40.log`, evidencia retirada)). No se oculta ese fallo: la aceptación se repitió sobre dicha imagen en v40b/v40c/v40d. El runner corregido devuelve **RC 6** si falla la conservación solicitada, y v40d comprobó además una **conservación real exitosa** (registro (`evidencias/t006/preservacion-v40d.log`, evidencia retirada)).
 - La build completa reutilizó artefactos de compilación, terminó **RC 0 en 56,7 s** (log (`evidencias/t006/build-v39-completa.log`, evidencia retirada)); no se presenta como build limpia. Kernel `f97aa9e3950d5025f4b55639434e837f6f0d6bbaa075cfa9c78a1b3ef283b113`; BIOS base `7b798ec391848c307ea810d85893a09f6ee640f812b9087dfaf330be3c67470a`; imagen con paquetes v40 `9fae2236e82a27d594a61a7a0e3b7a74fbc7ca2b3be9b75155097b486c90b1a4`. Se leyó el kernel desde la propia imagen y coincidió con el binario compilado (procedencia (`evidencias/t006/procedencia-v40.log`, evidencia retirada)); el hash de la imagen fuente permaneció estable en las regresiones.
@@ -428,7 +430,7 @@ pueden consultar, pero no cambiar. El frame sigue siendo **interno Portix**;
 no se promete una implementación completa de `siginfo`/`ucontext`, flags,
 concurrencia ni todos los restorers.
 
-La sonda cruda [`t006_sigaction_linux.c`](../scripts/sondas/t006_sigaction_linux.c)
+La sonda cruda [`t006_sigaction_linux.c`](../../scripts/sondas/t006_sigaction_linux.c)
 utiliza el **mismo ELF** estático en Linux y Portix, SHA-256 `bc2da889…`. En el
 control v46 (`evidencias/t006/sigaction-v46-control.log`, evidencia retirada), los casos de tamaño y
 layout fallaron con líder 41 y 42; el anfitrión y v47 (`evidencias/t006/sigaction-v47.log`, evidencia retirada)
@@ -509,7 +511,7 @@ fuentes, pruebas, payloads y trazas; no equivalen a discos completos.
 
 ## `SA_RESETHAND` con controles de host y QEMU (v49, 6 de noviembre)
 
-El ELF estático Linux x86-64 [`t006_sigreset.c`](../scripts/sondas/t006_sigreset.c)
+El ELF estático Linux x86-64 [`t006_sigreset.c`](../../scripts/sondas/t006_sigreset.c)
 (SHA-256 `589f598b63e92a6eace61211c64716ddb2ba5f45115149b673adb73f7ab43837`)
 pasó en el anfitrión (`evidencias/t006/sigreset-host-v49.log`, evidencia retirada). El kernel v48
 exacto (`8b968c63…`) reprodujo cuatro fallos independientes, con los códigos del

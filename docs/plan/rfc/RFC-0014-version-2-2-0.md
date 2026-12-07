@@ -5,6 +5,16 @@
 - **Depende de:** —
 - **Tickets:** T-091 … T-101, T-102 (en espera), T-103 … T-110, T-027, T-134, T-135, T-136, T-138
 - **Sustituye / absorbe:** §1, §2 y §5 de `PENDIENTES.md`; v2.2.0 del ROADMAP
+- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+La 2.2.0 limpia y estabiliza antes de añadir funciones. Retira lo falso que ve el usuario y lo falso de la suite, y añade banco de pruebas, línea base y consumo.
+
+## Problema
+
+Es una decisión anterior al plan maestro. Se incorporó sin cambiar su contenido, para que tenga una
+sola fuente y un registro auditable. Origen: §1, §2 y §5 de `PENDIENTES.md`; v2.2.0 del ROADMAP.
 
 ## Decisión vigente
 
@@ -16,3 +26,26 @@ en el CHANGELOG. Lo abierto son los tickets listados.
 
 El trabajo de rendimiento sin cerrojo grande que se hizo dentro de la 2.2.0 no estaba en esta
 decisión. Se rige ahora por RFC-0008 (pregunta 1).
+
+## Preguntas para el usuario
+
+Ninguna abierta.
+
+## Decisiones
+
+- **Antes del plan** · aprobada en §1, §2 y §5 de `PENDIENTES.md`; v2.2.0 del ROADMAP.
+- **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
+
+## Criterio de aceptación
+
+Se cumple cuando sus tickets (T-091 … T-101, T-102 (en espera), T-103 … T-110, T-027, T-134, T-135, T-136, T-138) están en «Hecho», cada uno con su propio
+criterio en [`TICKETS.md`](../TICKETS.md).
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

@@ -983,7 +983,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let t0 = ahora_ms();
             let mut visto = false;
             // Cede en cada vuelta: en la misma CPU el padre necesita turno para escribir (un
-            // bucle de syscalls no se desaloja solo; ver docs/PENDIENTES.md); si el hijo esta
+            // bucle de syscalls no se desaloja solo; ver docs/historico/PENDIENTES.md); si el hijo esta
             // en la otra CPU sin nadie mas listo, ceder no cambia de CR3 ni vacia su TLB.
             while ahora_ms() - t0 < 10000 {
                 if unsafe { core::ptr::read_volatile(c) } == 0x5E { visto = true; break; }

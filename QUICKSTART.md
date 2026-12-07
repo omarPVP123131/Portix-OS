@@ -176,7 +176,7 @@ Este comando elimina `build/`. Tu entorno `.venv` y el código fuente permanecen
 ## Siguiente paso
 
 - Bash, nano y la terminal: [`docs/BASH_Y_TERMINAL.md`](docs/BASH_Y_TERMINAL.md)
-- Estado técnico: [`docs/TICKETS.md`](docs/TICKETS.md)
+- Estado técnico: [`docs/TICKETS.md`](docs/historico/TICKETS.md)
 - ABI real generada desde el código: [`docs/ABI_SYSCALLS.md`](docs/ABI_SYSCALLS.md)
 - Arquitectura: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - Instalación física y advertencias: [`docs/GUIA_INSTALACION_BAREMETAL.md`](docs/GUIA_INSTALACION_BAREMETAL.md)

@@ -1,5 +1,12 @@
 # Versionado y releases de Portix OS
 
+> **Regla vigente para las versiones siguientes: [RFC-0003](plan/rfc/RFC-0003-orden-de-trabajo.md).**
+> SemVer con significado fijo: la menor sube al cerrar una etapa del plan, la mayor solo si se rompe
+> la ABI nativa o el formato en disco, y el parche solo lleva arreglos. Un freno automático lo hace
+> cumplir (T-142). Lo de abajo cuenta cómo se numeró hasta la 2.1.1 y cómo se publica una release.
+> Este documento se reescribirá con T-140. La versión y el total certificado vigentes están en
+> [`estado.json`](estado.json).
+
 Decisión (2026-06-07, actualizada 2026-11-28): esquema semántico simple con
 dos marcas históricas y la línea `2.x` (`2.0.x` mantenimiento, `2.x.0` hitos).
 
@@ -37,7 +44,7 @@ TEST 2651 de `test_posix`).
 
 Después de `v2.0.0` los tags siguen `v2.0.x` para mantenimiento compatible
 (sin romper la ABI ni la suite) y `v2.x.0` para hitos intermedios del roadmap
-gráfico (`docs/ROADMAP_WAYLAND_HYBRID_300.md`, fases 1501-1800) hasta el
+gráfico (`docs/historico/ROADMAP_WAYLAND_HYBRID_300.md`, fases 1501-1800) hasta el
 siguiente salto mayor. El trabajo posterior al tag se acumula en la sección
 `[Sin publicar]` del `CHANGELOG.md` hasta su release.
 
@@ -128,8 +135,8 @@ pruebas (`riscv64_runner.py`, `arm64_runner.py`, `build_aarch64.py`, retirados
 en la 2.2.0) usaban rótulos como
 «v3.1 Aether», «v4.0 Cosmos», «v5.0 Hyperion» o «v6.0 Chronos». Son **nombres
 de bloques de épicas** de la etapa de roadmap de 4.000 fases (ver
-[`AUDITORIA_EXTERNA.md`](AUDITORIA_EXTERNA.md) §5.1 y
-[`BITACORA_HISTORICA.md`](BITACORA_HISTORICA.md)), **no versiones del
+[`AUDITORIA_EXTERNA.md`](historico/AUDITORIA_EXTERNA.md) §5.1 y
+[`BITACORA_HISTORICA.md`](historico/BITACORA_HISTORICA.md)), **no versiones del
 producto**: nunca se publicó una 3.x, 4.x, 5.x ni 6.x. La versión del producto
 es siempre la de la tabla de arriba.
 
@@ -137,9 +144,9 @@ En la 2.2.0 (limpieza de lo falso) se retiran: los tres ejecutores
 multiarquitectura y `boot/efi/BOOTAA64.EFI`, `interactive_runner.py`,
 `recertify.py` y `consagracion_probe.py` ya no existen y `consagracion.rs`
 pasa a `autocomprobacion.rs` sin esos rótulos; lo que queda está en
-[`PENDIENTES.md`](PENDIENTES.md) (etapa 1c). Las herramientas y guías
+[`PENDIENTES.md`](historico/PENDIENTES.md) (etapa 1c). Las herramientas y guías
 orientadas al usuario (`portix_sdk.py`, `flash_usb.py`, `portix-paint`,
-`PORTIX_SDK_GUIDE.md`, `GUIA_INSTALACION_BAREMETAL.md`, `ARM64_PORT_GUIDE.md`)
+`PORTIX_SDK_GUIDE.md`, `GUIA_INSTALACION_BAREMETAL.md`, `historico/ARM64_PORT_GUIDE.md`)
 ya no los usan desde el 2026-11-28.
 
 ## Nota

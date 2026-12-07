@@ -5,6 +5,11 @@
 - **Depende de:** RFC-0001
 - **Tickets:** — (es dirección; la aplican RFC-0004…0010)
 - **Sustituye / absorbe:** titular de T-000 («microkernel en Rust…»), «Identidad» de `MODELO_DOS_ABIS.md`, «Dirección» de `ROADMAP.md`
+- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+Portix es un núcleo propio en Rust, compatible con Linux pero no una copia. Arquitectura híbrida y la promesa de que ningún programa puede detener el núcleo. «Compatible total» incluye una VM opcional. Primero para desarrolladores, luego para servidores, con capas desacopladas mínimas.
 
 ## Problema
 
@@ -81,3 +86,15 @@ RFC, no por defecto.
 
 Un único titular y una única promesa en el plan maestro, el `readme.md` y el sitio; las
 RFC que contradigan esto pasan a «Aprobada, a revisar».
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `d2170db` | plan: decisiones del usuario 2026-11-28 (RFC-0002 hibrido, RFC-0003/0004/0005 aprobadas; T-056..T-058 listo… |
+| `a8ed8d5` | plan: decisiones 2026-11-28 (2): promesa, VM nivel 2, CSPRNG en A, documentación a RFC auditables, SemVer c… |
+| `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

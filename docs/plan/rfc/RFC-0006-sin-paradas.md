@@ -5,8 +5,16 @@
 - **Depende de:** RFC-0002 (texto de la promesa)
 - **Tickets:** T-060 … T-066, T-143
 - **Sustituye / absorbe:** `DISENO_NUCLEO.md` §2.1, principios 2–3, fase 0
+- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
-## Problema (medido sobre `87c13d1`)
+## Resumen
+
+Ningún programa puede parar el núcleo. Para eso: copias de usuario recuperables, `UserPtr`, montón falible, escalera ante shootdowns sin acuse (reenvío → NMI → aislar), lints sin pánico y fuzzer en la CI.
+
+## Problema
+
+Medido sobre `87c13d1` (83 876 líneas en `kernel/src`). Viene de `DISENO_NUCLEO.md` §2.1, absorbido
+íntegro aquí con T-052.
 
 | Vía de parada | Cuántas |
 |---|---|
@@ -17,6 +25,11 @@
 | Montón agotado | siempre pánico |
 | Fallo de página del núcleo sobre memoria de usuario no resoluble | parada (`halt_loop`); copias de usuario que **validan y luego copian**, sin tabla de excepciones |
 | Accesos directos a memoria de usuario fuera de las rutinas de copia | 77 `from_raw_parts` |
+
+| `unsafe` | 1 163 (55 `static mut`): `drivers` 281, `process` 229, `syscall` 203, `arch` 147, `mem` 124, `fs` 2 |
+
+Release no lleva `overflow-checks`. Un desbordamiento aritmético no para el núcleo, pero el valor
+da la vuelta sin aviso, lo que provoca errores lógicos y de seguridad.
 
 Hoy el cerrojo grande tapa la carrera «otro hilo desmapea entre la validación y la copia».
 Cada syscall que lo deja la abre.
@@ -120,3 +133,13 @@ la tabla la genera una macro y los tipos impiden saltársela.
 
 Fuzzer en la CI sin paradas; lints activos en `syscall/` y `mem/`; prueba de la carrera
 munmap-contra-copia que hoy (sin cerrojo grande) pararía el núcleo y después devuelve `EFAULT`.
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; absorbe la auditoría completa de `DISENO_NUCLEO.md` §2.1 (T-052) |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

@@ -1,8 +1,10 @@
 # Modelo de dos ABI: un solo sistema para el usuario
 
+> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: texto íntegro en [RFC-0012](../plan/rfc/RFC-0012-modelo-dos-abis.md), con §5.1 revisada el 2026-11-28. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+
 **Estado:** aprobado el 2026-11-29. Nada de este documento está implementado todavía, salvo lo que
 se describe como «hoy». Cuando una regla se implemente, se marcará con la versión y la prueba que la
-verifica. El calendario está en [`ROADMAP.md`](../ROADMAP.md).
+verifica. El calendario está en [`ROADMAP.md`](../../ROADMAP.md).
 
 Portix ejecuta dos tipos de programa: los **nativos** (escritos para Portix) y los de **Linux**
 (Debian, sin modificar). Eso es un detalle interno. La parte A dice lo que ve quien usa Portix; la
@@ -274,4 +276,4 @@ núcleo común con la lógica real. Así se trocea de paso `syscall/mod.rs` (~16
 | v2.5.0 | Pruebas de armonía, frontera `estricto` por defecto, suite en los dos perfiles. |
 | Después | División de `syscall/` por la frontera, imagen de servidor mínima, hardware real. |
 
-El detalle y su estado se mantienen en [`ROADMAP.md`](../ROADMAP.md).
+El detalle y su estado se mantienen en [`ROADMAP.md`](../../ROADMAP.md).

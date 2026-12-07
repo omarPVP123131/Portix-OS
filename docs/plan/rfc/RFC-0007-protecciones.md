@@ -5,6 +5,11 @@
 - **Depende de:** RFC-0006 (SMAP exige que todo acceso a usuario pase por las copias)
 - **Tickets:** T-059, T-067 … T-072
 - **Sustituye / absorbe:** `DISENO_NUCLEO.md` §2.2 y principio 6
+- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+Protecciones por defecto. Generador aleatorio seguro en la etapa A; SMEP/SMAP/UMIP, W^X, guardas y ASLR en la C. Las mitigaciones de CPU están siempre activas donde la CPU es vulnerable, sin interruptor.
 
 ## Problema
 
@@ -18,9 +23,12 @@
 | `AT_RANDOM` (canario de pila y *pointer guard* de glibc) | aleatorio | **predecible** (contador del PIT) |
 | Guardas en las pilas del núcleo | sí | no |
 | W^X del núcleo | sí | sin verificar |
+| seccomp, landlock, capabilities | sí | se aceptan sin aislar nada (`syscall/mod.rs:429`; lo resuelve RFC-0010) |
 
 Parte de la ventaja medida frente a Alpine (`stat` ×0,28, `open` ×0,30, `fork` ×0,60) es
-trabajo que Portix no hace.
+trabajo que Portix no hace (KPTI, auditoría, LSM). Hasta tener estas protecciones esas cifras no
+se publican como «más rápido que Linux». Fuente: `DISENO_NUCLEO.md` §2.2 (`87c13d1`), absorbido aquí
+con T-052.
 
 ## Propuesta
 
@@ -55,3 +63,14 @@ estado por defecto, y apagarlas exige un perfil explícito y marcado.
 
 Prueba que lee CR4/EFER y verifica cada bit; dos arranques con direcciones distintas;
 `AT_RANDOM` distinto en cada `execve`; línea base KVM publicada con todo activo.
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `a8ed8d5` | plan: decisiones 2026-11-28 (2): promesa, VM nivel 2, CSPRNG en A, documentación a RFC auditables, SemVer c… |
+| `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; absorbe §2.2 de `DISENO_NUCLEO.md` (T-052) |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

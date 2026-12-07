@@ -5,9 +5,42 @@
 - **Depende de:** RFC-0003 (pregunta 2: ¿en paralelo o después?)
 - **Tickets:** T-114 … T-117
 - **Sustituye / absorbe:** §4 de `PENDIENTES.md`
+- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+DOOM de verdad (doomgeneric + Freedoom compilado dentro de Portix) como prueba real de gráficos, entrada y temporización.
+
+## Problema
+
+Es una decisión anterior al plan maestro. Se incorporó sin cambiar su contenido, para que tenga una
+sola fuente y un registro auditable. Origen: §4 de `PENDIENTES.md`.
 
 ## Decisión vigente
 
 `/dev/fb0` real (`mmap`, `FBIOGET_*`), teclado en crudo, doomgeneric con Freedoom compilado con el
 gcc de Debian dentro de Portix, prueba en la suite. Sonido, después. Sirve de prueba real de
 gráficos, entrada y temporización.
+
+## Preguntas para el usuario
+
+Ninguna abierta.
+
+## Decisiones
+
+- **Antes del plan** · aprobada en §4 de `PENDIENTES.md`.
+- **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
+
+## Criterio de aceptación
+
+Se cumple cuando sus tickets (T-114 … T-117) están en «Hecho», cada uno con su propio
+criterio en [`TICKETS.md`](../TICKETS.md).
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

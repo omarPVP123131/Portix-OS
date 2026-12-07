@@ -5,6 +5,11 @@
 - **Depende de:** RFC-0002, RFC-0008
 - **Tickets:** T-078, T-144
 - **Sustituye / absorbe:** «La ABI nativa tiene que ganarse el sitio» (`MODELO_DOS_ABIS.md` §6.1-3); `PORTIX_SDK_GUIDE.md` cambiará
+- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+La ABI nativa debe dar lo que POSIX no puede. Entran 6 ideas, empezando por los permisos por recurso. La ABI nativa actual y las herramientas que duplican GNU se retiran en la 3.0.0.
 
 ## Problema
 
@@ -12,7 +17,7 @@ Hoy la ABI nativa (354 constantes, 302 con brazo) es casi POSIX con otros númer
 (`READ`, `OPEN`, `FORK`, `WAITPID`…) más las llamadas de hardware de RFC-0004. No da nada que
 Linux no dé, y duplica la superficie de ataque y el mantenimiento.
 
-## Ideas candidatas (lo que POSIX no puede dar por diseño)
+## Propuesta: ideas candidatas (lo que POSIX no puede dar por diseño)
 
 | # | Idea | Qué gana el usuario | Precedentes |
 |---|---|---|---|
@@ -52,3 +57,13 @@ Linux traduce, la nativa los expone directamente. Así no hay dos núcleos ni el
 ## Criterio de aceptación
 
 Dirección decidida (preguntas 1–3). Se completa con una RFC de diseño por idea, empezando por permisos por recurso.
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
+| `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
+| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
+
+Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

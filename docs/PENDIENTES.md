@@ -1,5 +1,7 @@
 # Pendientes de Portix OS
 
+> **Plan vigente (RFC-0001):** [`docs/plan/PLAN_MAESTRO.md`](plan/PLAN_MAESTRO.md). Lo abierto de este documento ya está en [`docs/plan/TICKETS.md`](plan/TICKETS.md); este se absorberá y archivará con T-052.
+
 Lista de trabajo viva: todo lo que está decidido y falta por hacer, en el orden
 acordado. Se marca `[x]` al terminar (con el commit) y se borra al publicar la
 versión que lo incluye; lo que se publica pasa al `CHANGELOG.md`.

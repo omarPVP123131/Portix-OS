@@ -1,5 +1,7 @@
 # Tickets abiertos de Portix OS
 
+> **Plan vigente (RFC-0001):** [`docs/plan/PLAN_MAESTRO.md`](plan/PLAN_MAESTRO.md). Lo abierto de este documento ya está en [`docs/plan/TICKETS.md`](plan/TICKETS.md); este se absorberá y archivará con T-052.
+
 > **Nota (2.1.0, 2026-11-28).** Registro fechado: se conserva tal cual. Las imágenes `portix-uefi.{img,iso,vdi,vmdk}`, `portix-dual.img` y `portix-ventoy-sim.img` que cita se eliminaron en 2.1.0; hoy `portix.img` arranca en BIOS y en UEFI y `portix.iso` es híbrida (ver [`docs/BOOT.md`](BOOT.md)).
 
 Registro de trabajo pendiente acordado con el usuario. Cada ticket se cierra

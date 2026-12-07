@@ -1,0 +1,111 @@
+# Tickets
+
+Trabajo ejecutable. Cada ticket nace de una RFC ([índice](PLAN_MAESTRO.md#4-rfc)). Solo
+los de una RFC **Aprobada** pueden estar «Listo» o «En curso». La numeración sigue la de
+`docs/TICKETS.md` (T-000…T-049), que conserva el historial y se archiva con T-052.
+Los tickets heredados que siguen abiertos conservan su número.
+
+**Estados:** Hecho · En curso · Listo · Bloqueado (la RFC no está aprobada) · En espera
+(aprobada, pero su etapa no ha llegado, RFC-0003) · Usuario (lo hace el usuario).
+**Prioridad:** P0 urgente · P1 la etapa en curso · P2 la siguiente · P3 después.
+
+La tabla la lee `scripts/tablero.py` para generar el tablero de Google Sheets. Hay que
+mantener las columnas.
+
+| ID | Título | RFC | Etapa | Estado | Prioridad | Criterio de hecho | Origen |
+|---|---|---|---|---|---|---|---|
+| T-050 | Auditoría de la documentación | 0001 | 0 | Hecho | P1 | `docs/plan/AUDITORIA_DOCUMENTACION.md` con causas y destino de cada documento | conversación |
+| T-051 | Plan maestro, RFC, tickets y tablero | 0001 | 0 | Hecho | P1 | `docs/plan/` completo y hoja de Sheets generada desde el repo | conversación |
+| T-052 | Absorber y archivar los documentos de plan según la auditoría | 0011 | 0 | Bloqueado | P1 | ningún documento vigente contradice al plan; archivados con nota | auditoría §2 |
+| T-053 | Sitio público (`docs.json`) y `readme.md` al día | 0011 | 0 | Bloqueado | P1 | el sitio solo publica referencia vigente, el plan y las RFC; versión correcta | auditoría C2, C3 |
+| T-054 | `docs/estado.json` y `check_repo.py` que compruebe datos | 0011 | 0 | Bloqueado | P1 | falla si la versión o el total no coinciden, o si un ticket no tiene RFC | auditoría §3 |
+| T-055 | Fechas con el calendario del usuario y nota del desfase | 0001 | 0 | Bloqueado | P2 | regla escrita y aplicada a los documentos nuevos | auditoría C7 |
+| T-056 | Prueba que demuestre el acceso al hardware desde un binario de Linux sin privilegios | 0004 | A | Bloqueado | P0 | la prueba falla hoy (lee el disco en crudo) y pasa tras T-057 | RFC-0004 |
+| T-057 | Cerrar `BLOCK_READ`, `IOPORT`, `IOREAD`, `IOWRITE`, `MMAP_DEVICE`, `REG_IRQ` | 0004 | A | Bloqueado | P0 | T-056 en verde; opción elegida en RFC-0004 | RFC-0004 |
+| T-058 | Personalidad por proceso decidida en `execve` (nota ELF), frontera `vigilar`/`estricto` | 0005 | A | Bloqueado | P0 | prueba de armonía 5 de `MODELO_DOS_ABIS` §9 | RFC-0005 |
+| T-059 | CSPRNG para `getrandom`, `/dev/urandom` y `AT_RANDOM` | 0007 | A | Bloqueado | P0 | `AT_RANDOM` distinto en cada `execve`; generador sembrado con RDSEED/RDRAND | RFC-0007 |
+| T-060 | Tabla de excepciones: copias de usuario que devuelven `EFAULT` en vez de parar | 0006 | B | Bloqueado | P1 | prueba de la carrera munmap-contra-copia sin cerrojo grande → `EFAULT` | RFC-0006 |
+| T-061 | `UserPtr`/`UserSlice` y conversión de los 77 `from_raw_parts` de usuario | 0006 | B | Bloqueado | P1 | cero accesos directos a memoria de usuario fuera de las copias | RFC-0006 |
+| T-062 | Montón falible en el camino de las syscalls (`ENOMEM`, no pánico) | 0006 | B | Bloqueado | P1 | prueba con el montón agotado: la syscall devuelve `ENOMEM` | RFC-0006 |
+| T-063 | Shootdown sin acuse → cuarentena; quitar los 5 `panic!` de `paging.rs` | 0006 | B | Bloqueado | P1 | contador en `/proc`; prueba con una CPU que no responde | RFC-0006 |
+| T-064 | Quitar `unwrap`/`expect`/`assert!` alcanzables; lints por módulo | 0006 | B | Bloqueado | P1 | `deny(clippy::…)` activo en `syscall/` y `mem/` | RFC-0006 |
+| T-065 | Fuzzer de syscalls en la CI (hilos que desmapean mientras otros llaman) | 0006 | B | Bloqueado | P1 | N minutos por push sin paradas | RFC-0006 |
+| T-066 | Riesgos abiertos del trabajo sin cerrojo grande de la 2.2.0 | 0006 | B | Bloqueado | P1 | cada uno con prueba o corregido: `pico_usados` que se queda corto; auditoría de WP; `romper_cow` rápido sin excluir COMPARTIDA/memfd/PROTEGIDA; fuga de un marco en tocar-contra-munmap; `ESTADO` con IF=0 al rellenar la caché por CPU; `munmap` sin reserva; spinlocks de ext2 con IF=0; colisión de la celda hash; desalojo con `cerrojo_pte` | memoria de la 2.2.0 |
+| T-067 | SMEP y UMIP | 0007 | C | Bloqueado | P2 | prueba que lee CR4 | RFC-0007 |
+| T-068 | SMAP (exige T-061) | 0007 | C | Bloqueado | P2 | prueba: el núcleo no puede leer usuario fuera de las copias | RFC-0007 |
+| T-069 | W^X del núcleo y páginas de guarda en sus pilas | 0007 | C | Bloqueado | P2 | prueba que recorre las tablas del núcleo; desbordamiento de pila detectado | RFC-0007 |
+| T-070 | ASLR de pila, `mmap`, PIE y vDSO | 0007 | C | Bloqueado | P2 | dos arranques con direcciones distintas | RFC-0007 |
+| T-071 | Spectre v1 en el índice de syscalls; KPTI/MDS solo en CPU vulnerables | 0007 | C | Bloqueado | P2 | política según CPUID/MSR, visible en `/proc` | RFC-0007 |
+| T-072 | Línea base rehecha con todas las protecciones activas | 0007 | C | Bloqueado | P2 | `LINEA_BASE.md` con la run de KVM; sin «más rápido que Linux» antes | RFC-0007 |
+| T-073 | Descriptor → fichero abierto → inodo | 0008 | D | Bloqueado | P2 | `read`/`write` no resuelven la ruta | RFC-0008, `PENDIENTES.md` 665 |
+| T-074 | Cerrojo por VMA o por tabla de hojas (7 044 reintentos `pte_ocupado`) | 0008 | D | Bloqueado | P2 | `fallos_hilos` con KVM escala ×1,5 o más | RFC-0008 |
+| T-075 | Épocas para VFS, rutas y tabla de procesos; `DIRFD_BASE` por proceso | 0008 | D | Bloqueado | P2 | `stat`/`open` relativos a dirfd sin cerrojo grande | RFC-0008 |
+| T-076 | Dividir `syscall/mod.rs` (16 464 líneas) en `linux/`, `portix/` y núcleo común | 0008 | D | Bloqueado | P2 | ningún fichero de más de ~3 000 líneas | RFC-0008, ROADMAP «Después» |
+| T-077 | `POSICIONES` como BTreeMap y `buscar_trozo` | 0008 | D | Bloqueado | P3 | medido antes y después | memoria de la 2.2.0 |
+| T-078 | ABI nativa nueva (según las decisiones de RFC-0009) | 0009 | E | Bloqueado | P3 | por definir | RFC-0009 |
+| T-079 | `portix aislar` y `seccomp`/`landlock` reales | 0010 | E | Bloqueado | P3 | binario de Debian aislado a un directorio | RFC-0010 |
+| T-080 | Syscall vacía en Intel (~950 ciclos de ruta base) | 0013 | D | En espera | P2 | `getppid` medido con KVM en Intel | `PENDIENTES.md` 532, 714 |
+| T-081 | `stat`, `open`+`close`, crear y borrar en Intel | 0013 | D | En espera | P2 | cifras con KVM en Intel | `PENDIENTES.md` 558 |
+| T-082 | Tubería: lo que sigue esperando al tick (escritor lleno, `poll`/`epoll`, `socketpair`, `splice`) | 0013 | D | En espera | P2 | despertar inmediato medido | `PENDIENTES.md` 668 |
+| T-083 | Temporizador de alta resolución (LAPIC *one-shot*) y núcleo sin tick en reposo | 0017 | D | En espera | P2 | temporizadores sin 10 ms de retraso; cero despertares en reposo | `PENDIENTES.md` 685; v2.4.0 |
+| T-084 | virtio-blk (escribir con `fsync`: 70 MB/s frente a 240) | 0013 | D | En espera | P2 | medido con KVM | `PENDIENTES.md` 497 |
+| T-085 | Avisos de virtio-console con `VRING_USED_F_NO_NOTIFY` | 0013 | D | En espera | P3 | menos salidas de E/S por vuelta de tubería | `PENDIENTES.md` 481 |
+| T-086 | CPUID desde Ring 3 con KVM en Intel (41 por proceso en forkexec) | 0013 | D | En espera | P3 | fork+execve con KVM en Intel | `PENDIENTES.md` 644 |
+| T-087 | Memoria del núcleo en `/proc/meminfo` y `free`; consumo en reposo e imagen | 0017 | D | En espera | P2 | memoria en reposo real publicada | `PENDIENTES.md` 103, 729, 733 |
+| T-088 | Carga media sin espera ininterrumpible; `/proc/stat` con `nice`/`iowait`/`irq`… a 0 | 0013 | D | En espera | P3 | campos reales o documentados | `PENDIENTES.md` 401 |
+| T-089 | `ru_maxrss` muestreado solo en `munmap` grandes; fallos «mayores» desde la caché | 0013 | D | En espera | P3 | pico exacto en prueba | `PENDIENTES.md` 385 |
+| T-090 | `mount(2)` que monta el dispositivo pedido (segundo disco) | 0013 | D | En espera | P2 | montar un segundo disco ext2 | `PENDIENTES.md` 726 |
+| T-091 | Confirmar con KVM en AMD el arreglo de `sysret` (STAR con RPL 3) | 0014 | A | Listo | P2 | `gs_invalido` 0 en una run con EPYC; la run 47740408572 (EPYC 9V45) ya usó `sysretq` sin fallos: falta leer el contador | `PENDIENTES.md` 516 |
+| T-092 | `posix_spawn: Bad address` intermitente al compilar con gcc | 0014 | B | Listo | P1 | `sonda_spawn_cierre.py` N veces sin fallo | `PENDIENTES.md` 292 |
+| T-093 | Hueco de 216 ms con IF=0 dentro de una syscall (T-026 intermitente) | 0014 | B | Listo | P2 | causa o descarte con evidencia | `PENDIENTES.md` 301 |
+| T-094 | ATA en TCG que a veces da TIMEOUT | 0014 | B | Listo | P3 | causa o descarte | `PENDIENTES.md` 309 |
+| T-095 | Entrada por la serie que no llega a `portix-wm` | 0014 | B | Listo | P2 | reproducido y corregido | `PENDIENTES.md` 310 |
+| T-096 | Avisos de compilación (`slot`, `pipe_id`) | 0014 | B | Listo | P3 | build sin avisos | `PENDIENTES.md` 389 |
+| T-097 | `/proc` inventados (`/proc/ebpf`, `portix_dfs`, `release`, `certification`…) | 0014 | 0 | Listo | P2 | retirados o con datos reales | `PENDIENTES.md` 44 |
+| T-098 | `losetup` y dispositivos loop: reales o retirados | 0014 | 0 | Listo | P2 | `ioctl` reales o `ENOTTY` | `PENDIENTES.md` 94 |
+| T-099 | `mkfs.ext2`/`mkfs.fat` completos o retirados por los de Debian | 0014 | 0 | Listo | P3 | decisión aplicada | `PENDIENTES.md` 98 |
+| T-100 | `fdisk` sin GPT y `git` propio parcial: valorar retirarlos | 0014 | 0 | Listo | P3 | decisión aplicada | `PENDIENTES.md` 101 |
+| T-101 | IPC System V de verdad | 0014 | B | Listo | P3 | PostgreSQL o prueba equivalente | `PENDIENTES.md` 128 |
+| T-102 | Caché de páginas de verdad (`mmap` coherente con `read`/`write`) | 0014 | D | En espera | P2 | dos `mmap` del mismo fichero se ven | `PENDIENTES.md` 152 |
+| T-103 | Stubs nativos que devuelven 0 sin efecto | 0014 | 0 | Listo | P2 | revisados uno a uno | `PENDIENTES.md` 176 |
+| T-104 | Etapa 2c: nombres de `test_posix` que prometen más de lo que comprueban | 0014 | 0 | Listo | P2 | renombrados o convertidos | `PENDIENTES.md` 204 |
+| T-105 | Las 1 385 `PENDIENTE` de `test_posix` | 0014 | 0 | Listo | P2 | convertidas en pruebas que pueden fallar o borradas | `PENDIENTES.md` 208 |
+| T-106 | Comprobaciones del runner que solo buscan un rótulo | 0014 | 0 | Listo | P2 | revisadas con `banners.json` | `PENDIENTES.md` 210 |
+| T-107 | `portix-wm`: Visor de solo lectura y «Cliente externo» que solo cuenta clics | 0014 | 0 | Listo | P3 | editor que guarda; cliente conectado o retirado | `PENDIENTES.md` 215 |
+| T-108 | `interactive_runner.py` con cadenas obsoletas | 0014 | 0 | Listo | P3 | retirado o al día | `PENDIENTES.md` 218 |
+| T-109 | Repetir la sonda del ecosistema gráfico (Qt6, GTK4, SDL2, EGL) sobre el `portix-wm` limpio | 0014 | 0 | Listo | P3 | capturas nuevas como artefacto de la CI | `PENDIENTES.md` 221 |
+| T-110 | `rescue_console.rs` desconectado | 0014 | 0 | Listo | P3 | base de la consola de RFC-0015 o borrado | `PENDIENTES.md` 226 |
+| T-111 | `portix-wm` iguala al escritorio del núcleo (pty, editor, recuperación) | 0015 | producto | En espera | P3 | bash y nano en una ventana; `install` desde el menú | `PENDIENTES.md` 256 |
+| T-112 | `init` lanza `portix-wm`; el núcleo solo con consola de texto (VT) | 0015 | producto | En espera | P3 | sin ventanas en el núcleo; consola si el WM muere | `PENDIENTES.md` 251, 252 |
+| T-113 | Mover las comprobaciones de la suite que miran la interfaz del núcleo | 0015 | producto | En espera | P3 | suite en verde sin `verification.rs` de UI | `PENDIENTES.md` 260 |
+| T-114 | `/dev/fb0` real (`mmap`, `FBIOGET_*`) | 0016 | producto | En espera | P3 | programa de Linux dibuja en `fb0` | `PENDIENTES.md` 738 |
+| T-115 | Teclado en crudo / evdev para programas de Linux | 0016 | producto | En espera | P3 | pulsar/soltar sin eco | `PENDIENTES.md` 740, 270 |
+| T-116 | doomgeneric + Freedoom compilado dentro de Portix, con prueba en la suite | 0016 | producto | En espera | P3 | fotogramas, entrada y temporización comprobados | `PENDIENTES.md` 741, 742 |
+| T-117 | Sonido para DOOM | 0016 | producto | En espera | P3 | por definir | `PENDIENTES.md` 743 |
+| T-118 | *merged /usr*, árbol `/portix` y un nombre, un programa | 0012 | F | En espera | P2 | ningún nombre de `/portix/bin` en `/usr/bin` | `MODELO_DOS_ABIS.md` §7 |
+| T-119 | Credenciales como Linux (`setgid`, `setuid`, `capget`…) y rehacer las pruebas que dependen de los atajos | 0012 | F | En espera | P2 | pruebas encadenadas rehechas | v2.3.0 del ROADMAP |
+| T-120 | Pruebas de armonía de las dos ABI en la suite | 0012 | F | En espera | P2 | las 8 de `MODELO_DOS_ABIS.md` §9 | `MODELO_DOS_ABIS.md` §9 |
+| T-121 | `instalar`, `persistencia`, `dmesg`, `depuracion` desde bash; errores legibles | 0012 | F | En espera | P3 | funcionan desde bash | v2.3.0 del ROADMAP |
+| T-122 | Perfiles `servidor`/`desarrollo`, `consola`/`grafico` y metapaquetes | 0017 | producto | En espera | P3 | imagen por perfil | v2.4.0 del ROADMAP |
+| T-123 | ISO en vivo con menos RAM | 0017 | producto | En espera | P3 | arranca con menos de 256 MB | v2.4.0 del ROADMAP |
+| T-124 | Umbrales de regresión de rendimiento en la CI | 0017 | C | En espera | P2 | la CI falla si una cifra empeora más del umbral | v2.4.0 del ROADMAP |
+| T-006 | Wayland en `portix-wm` + `/dev/dri` (heredado, en curso) | 0018 | producto | En espera | P3 | ver `docs/TICKETS.md` T-006 | T-006 |
+| T-125 | DRM/KMS completo, evdev, ioctls de VT y `/sys` para udev | 0018 | producto | En espera | P3 | labwc arranca | v2.6.0 del ROADMAP |
+| T-126 | seatd, udev mínimo, D-Bus de sistema, gestor de sesión | 0018 | producto | En espera | P3 | sesión elegible al entrar | v2.6.0 del ROADMAP |
+| T-127 | Xfce → KDE Plasma → GNOME | 0018 | producto | En espera | P3 | cada uno arranca y se usa | v2.6.0 del ROADMAP |
+| T-128 | LTP en la CI y cifra de compatibilidad publicada | 0019 | F | En espera | P2 | cifra por run | ROADMAP «Después» |
+| T-129 | Otras distribuciones en su raíz detrás de `pkg` | 0019 | F | En espera | P3 | Alpine primero | ROADMAP «Después» |
+| T-130 | Nivel 2: VM ligera con Linux real (opcional) | 0019 | F | En espera | P3 | depende de RFC-0002 pregunta 3 | `MODELO_DOS_ABIS.md` |
+| T-131 | Prototipo mínimo de `pxc` | 0020 | E | En espera | P3 | compila un programa con el gcc de Debian | v2.5.0 del ROADMAP |
+| T-007 | Wine sin modificar (heredado) | 0021 | F | En espera | P3 | ver `docs/TICKETS.md` T-007 | T-007 |
+| T-008 | Drivers reiniciables en caliente en Ring 3 (heredado) | 0021 | E | En espera | P3 | ver `docs/TICKETS.md` T-008 | T-008 |
+| T-009 | Actualización atómica A/B (heredado) | 0021 | E | En espera | P3 | ver `docs/TICKETS.md` T-009 | T-009 |
+| T-027 | HotSpot aborta a ratos (arreglo puesto, sin verificar por ejercicio; heredado) | 0014 | B | En espera | P3 | se cierra si reaparece el síntoma y se ejercita | T-027 |
+| T-032 | ATA en el arranque en hardware físico (heredado) | 0022 | F | En espera | P3 | ver `docs/TICKETS.md` T-032 | T-032 |
+| T-132 | Matriz pequeña de hardware físico con resultados por máquina | 0022 | F | En espera | P3 | resultados publicados por equipo | ROADMAP «Después» |
+| T-133 | Medidas y CPUID en Xeon en la CI | 0022 | C | En espera | P3 | línea base por CPU | memoria de la 2.2.0 |
+| T-134 | Acciones de la CI en Node.js 20 obsoleto | 0014 | 0 | Listo | P2 | sin avisos de Node 20 | `PENDIENTES.md` 750 |
+| T-135 | `check_repo.py` completo en la CI | 0014 | 0 | Listo | P2 | se ejecuta en cada push | ROADMAP «Mantenimiento» |
+| T-136 | Probar `portix.vdi` en VirtualBox | 0014 | — | Usuario | P3 | informe del usuario | `PENDIENTES.md` 763 |
+| T-137 | Borrar las deploy keys antiguas de GitHub | 0001 | — | Usuario | P2 | hecho en GitHub | `PENDIENTES.md` 764 |
+| T-138 | Publicar el borrador de la release v2.0.0 | 0014 | — | Usuario | P3 | publicado | `PENDIENTES.md` 766 |

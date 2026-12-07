@@ -1,0 +1,47 @@
+# RFC-0004 · Llamadas privilegiadas de la ABI nativa (urgente)
+
+- **Estado:** En discusión
+- **Etapa:** A
+- **Depende de:** RFC-0002; se relaciona con RFC-0005 (frontera) y T-008 (drivers en Ring 3)
+- **Tickets:** T-056, T-057
+
+## Problema
+
+La ABI nativa (`int 0x80`) tiene seis llamadas que dan acceso directo al hardware y
+**no comprueban quién llama** (`kernel/src/syscall/mod.rs`, ~5536–5720):
+
+| Llamada | Qué permite hoy | Única comprobación |
+|---|---|---|
+| `BLOCK_READ` | leer sectores del disco en crudo, saltándose permisos (`/etc/shadow`, ficheros de otros) | ninguna |
+| `IOPORT`/`IOREAD`/`IOWRITE` | E/S de puertos, incluido PCI (0xCF8/0xCFC): reprogramar DMA y escribir en la memoria del núcleo | lista negra de 8 puertos (PIC, PIT, RTC) |
+| `MMAP_DEVICE` | mapear memoria física ≥ `0xE000_0000` (LAPIC, IOAPIC, registros de dispositivos) | rango |
+| `REG_IRQ` | registrar interrupciones | — |
+
+Como hoy la ABI se elige por instrucción, **cualquier binario de Linux** puede ejecutar
+`int 0x80` y usarlas. Está sin probar con un exploit (T-056), pero no hay ninguna
+comprobación en el código.
+
+Estas llamadas existen para los drivers en Ring 3 (T-008, rasgo de identidad), así que
+quitarlas sin más cierra esa puerta.
+
+## Opciones
+
+| | Qué | A favor | En contra |
+|---|---|---|---|
+| a | Solo root (euid 0) | 20 líneas, inmediato | root sigue pudiendo tomar el núcleo; es el modelo de Linux (`iopl`) |
+| b | Retirarlas; el acceso a disco y hardware solo por ficheros de dispositivo con permisos (`/dev/sda` 0660) | superficie mínima | cierra T-008 hasta tener otra vía |
+| c | **Concesión explícita por proceso**: el núcleo (o un supervisor) concede a un proceso concreto un dispositivo concreto (sus puertos, su MMIO, su IRQ, con la IOMMU cuando exista); nadie más, ni root | es el modelo de drivers en Ring 3 y de RFC-0009; root no basta | más trabajo; depende de RFC-0009 |
+
+**Recomendación:** (a) ahora como parche de la etapa A, con la prueba de T-056, y (c) como
+diseño final dentro de RFC-0009. `BLOCK_READ`, retirada ya: `/dev/sda` con permisos hace lo mismo.
+
+## Preguntas para el usuario
+
+1. ¿(a) ahora + (c) después, o directamente (b) o (c)?
+2. ¿Root debe poder tomar el control del hardware (como en Linux), o ni siquiera root
+   sin una concesión explícita?
+
+## Criterio de aceptación
+
+Prueba en la suite: un binario de Linux y un nativo sin privilegios reciben `EPERM`/`ENOSYS`
+en las seis llamadas; con la concesión adecuada, el driver de prueba funciona.

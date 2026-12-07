@@ -1,5 +1,7 @@
 # Portix OS — Roadmap
 
+> **Plan vigente (RFC-0001):** [`docs/plan/PLAN_MAESTRO.md`](docs/plan/PLAN_MAESTRO.md). Lo abierto de este documento ya está en [`docs/plan/TICKETS.md`](docs/plan/TICKETS.md); este roadmap se reescribirá desde el plan (T-052, RFC-0003).
+
 ## Estado actual
 
 **Versión del árbol: 2.1.1 (2026-12-01) · madurez: experimental · plataforma principal: x86_64.**

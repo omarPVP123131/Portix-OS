@@ -1,0 +1,40 @@
+# RFC-0001 · Gobierno del proyecto: cómo se decide y se documenta
+
+- **Estado:** Aprobada (decisiones del usuario en la conversación del commit `3339868`)
+- **Etapa:** continua
+- **Depende de:** —
+- **Tickets:** T-050, T-051, T-055, T-137 (T-052…T-054 cuelgan de RFC-0011)
+- **Sustituye / absorbe:** el método implícito «el agente decide y el usuario aprueba con «sigue»»
+
+## Problema
+
+Muchas decisiones de diseño se tomaron sin preguntar, siguiendo por defecto el
+camino de Linux: retirar el cerrojo grande syscall a syscall, «intentos que
+abortan», `panic!` si un shootdown no recibe acuse. Además, el plan estaba
+repartido en ocho documentos que se contradicen (ver
+[auditoría](../AUDITORIA_DOCUMENTACION.md)).
+
+## Decisiones (aprobadas)
+
+1. **Plan maestro único** (`docs/plan/PLAN_MAESTRO.md`) con la dirección, las reglas,
+   las etapas y el índice de RFC y tickets. Todo lo que se diga que se hará va al plan.
+2. **RFC para decidir, tickets para ejecutar.** Solo una RFC aprobada genera tickets
+   ejecutables; cada ticket tiene RFC, etapa, criterio de hecho y prueba.
+3. **El repo es la fuente de verdad** (`docs/plan/`); una **hoja de Google Sheets** es el
+   tablero para ver el estado de un vistazo. La hoja se genera desde el repo, nunca al revés.
+4. **Absorber y archivar** los documentos de plan actuales, **después de auditarlos**
+   (hecho: `AUDITORIA_DOCUMENTACION.md`). El destino de cada documento lo fija la RFC-0011.
+5. **Cuándo pregunta el agente:** ante toda decisión de diseño o dirección
+   (arquitectura, ABI, seguridad, qué se copia o no de Linux, prioridades) **y** ante
+   cualquier desvío de una RFC aprobada que aparezca al implementar. La implementación
+   de lo ya aprobado no se pregunta.
+6. **El agujero de las llamadas nativas privilegiadas** entra en el plan como urgente
+   (RFC-0004) y se hace en su orden, no antes del plan.
+7. Siguen vigentes: informes en español que terminan con opciones; los commits que
+   certifican llevan `[suite completa]`; identidad de commit del usuario.
+
+## Preguntas para el usuario
+
+- **Fechas (T-055):** el reloj de la máquina de trabajo va 9 días por delante de tu
+  fecha. Propuesta: fechar con tu calendario (America/Mexico_City) e identificar
+  siempre por commit y run; las fechas ya escritas «2026-12-0x» se dejan y se anota el desfase.

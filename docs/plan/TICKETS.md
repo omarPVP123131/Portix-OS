@@ -25,11 +25,14 @@ mantener las columnas.
 | T-148 | Comprobador semántico de los `.md` vigentes y pestaña «Historial» del tablero | 0011 | 0 | Hecho | P2 | falla si un documento cita un ticket o RFC inexistente, le da a un ticket otro estado, da otra versión, etapa o total, o enlaza un archivado como vigente; prueba de cada caso | decisión 2026-11-28 |
 | T-150 | Revisar contra el código los documentos de referencia con «Revisado: pendiente» | 0011 | 0 | Listo | P2 | ningún documento vigente queda con «Revisado: pendiente (T-150)»; cada uno, comprobado contra un commit que se cita en su cabecera | T-140 |
 | T-151 | Módulos del núcleo que prometen más de lo que la suite comprueba (`net/wifi_80211.rs`, `gpu/`, audio multicanal, `ext4.rs`, `tmpfs.rs`…) | 0014 | 0 | Listo | P2 | inventario medido de cada uno (qué dice, qué hace, qué prueba la suite); retirar o probar cada uno se decide con el usuario | T-140 |
+| T-154 | Repartir las 867 `SIN-SUSTRATO` de `test_posix` por subsistema | 0014 | 0 | Listo | P2 | cada `SIN-SUSTRATO` cuelga de un ticket de su subsistema (existente, o nuevo con su RFC); ninguna queda sin dueño | decisión 2026-11-28 (alcance de T-105) |
 | T-142 | Regla de versiones en `subir_version.py`: no sube la menor con tickets de la etapa abiertos ni la mayor sin RFC que rompa la ABI | 0003 | 0 | Hecho | P2 | `subir_version.py --simular 2.2.0` falla con un ticket de la etapa 0 o A abierto; prueba en `check_repo.py` | RFC-0003 p3 |
 | T-056 | Prueba que demuestre el acceso al hardware desde un binario de Linux sin privilegios | 0004 | A | Hecho | P0 | la prueba falla hoy (lee el disco en crudo) y pasa tras T-057 | RFC-0004 |
 | T-057 | Cerrar `BLOCK_READ`, `IOPORT`, `IOREAD`, `IOWRITE`, `MMAP_DEVICE`, `REG_IRQ` | 0004 | A | Hecho | P0 | T-056 en verde: las cinco exigen euid 0 y `BLOCK_READ` retirada (opción a de RFC-0004) | RFC-0004 |
 | T-058 | Personalidad por proceso decidida en `execve` (nota ELF), frontera en modo `vigilar` | 0005 | A | Listo | P0 | prueba de armonía 5 de RFC-0012 §9 | RFC-0005 |
 | T-059 | CSPRNG para `getrandom`, `/dev/urandom` y `AT_RANDOM` | 0007 | A | Listo | P0 | `AT_RANDOM` distinto en cada `execve`; generador sembrado con RDSEED/RDRAND | RFC-0007 |
+| T-152 | `setuid` (105) y `setgid` (106) en la capa de Linux (hoy `ENOSYS`) | 0012 | A | Listo | P2 | semántica de Linux: root cambia los tres ids; sin root, solo al real o al guardado, si no `EPERM`; prueba con un binario de Linux | decisión 2026-11-28 (hallazgo de T-056) |
+| T-153 | `current_euid()` falla cerrado: sin proceso actual no devuelve root | 0004 | A | Listo | P1 | sin proceso actual ninguna comprobación de privilegios concede (tampoco `puede_cargar_modulos`); prueba | decisión 2026-11-28 (hallazgo de T-057) |
 | T-060 | Tabla de excepciones: copias de usuario que devuelven `EFAULT` en vez de parar | 0006 | B | En espera | P1 | prueba de la carrera munmap-contra-copia sin cerrojo grande → `EFAULT` | RFC-0006 |
 | T-061 | `UserPtr`/`UserSlice` y conversión de los 77 `from_raw_parts` de usuario | 0006 | B | En espera | P1 | cero accesos directos a memoria de usuario fuera de las copias | RFC-0006 |
 | T-062 | Montón falible en el camino de las syscalls (`ENOMEM`, no pánico) | 0006 | B | En espera | P1 | prueba con el montón agotado: la syscall devuelve `ENOMEM` | RFC-0006 |
@@ -56,7 +59,7 @@ mantener las columnas.
 | T-146 | Componentes del núcleo intercambiables (interfaz versionada, estado separado, vuelta atrás) | 0023 | F | En espera | P3 | se cambia el planificador con procesos corriendo y se vuelve atrás sin parar; la versión anterior se conserva hasta que la nueva demuestra funcionar | RFC-0023 |
 | T-147 | Módulos de Ring 0 solo firmados; el cargador sin firma se retira | 0023 | C | En espera | P2 | un módulo sin firma recibe `EPERM`, también con root | RFC-0023 |
 | T-079 | `portix aislar` y `seccomp`/`landlock` reales | 0010 | E | En espera | P3 | binario de Debian aislado a un directorio | RFC-0010 |
-| T-139 | Concesión explícita de un dispositivo (puertos, MMIO, IRQ, IOMMU) a un proceso; ni root sin concesión | 0004 | E | En espera | P2 | driver de prueba funciona con la concesión y recibe `EPERM` sin ella, también como root | RFC-0004 opción c |
+| T-139 | Concesión explícita de un dispositivo (puertos, MMIO, IRQ, IOMMU) a un proceso; ni root sin concesión | 0004 | E | En espera | P2 | driver de prueba funciona con la concesión y recibe `EPERM` sin ella, también como root; `REG_IRQ` solo para el proceso con la concesión de esa IRQ (hoy root puede desviar teclado y ratón, IRQ 1/12) | RFC-0004 opción c |
 | T-080 | Syscall vacía en Intel (~950 ciclos de ruta base) | 0013 | D | En espera | P2 | `getppid` medido con KVM en Intel | `PENDIENTES.md` 532, 714 |
 | T-081 | `stat`, `open`+`close`, crear y borrar en Intel | 0013 | D | En espera | P2 | cifras con KVM en Intel | `PENDIENTES.md` 558 |
 | T-082 | Tubería: lo que sigue esperando al tick (escritor lleno, `poll`/`epoll`, `socketpair`, `splice`) | 0013 | D | En espera | P2 | despertar inmediato medido | `PENDIENTES.md` 668 |
@@ -82,7 +85,7 @@ mantener las columnas.
 | T-102 | Caché de páginas de verdad (`mmap` coherente con `read`/`write`) | 0014 | D | En espera | P2 | dos `mmap` del mismo fichero se ven | `PENDIENTES.md` 152 |
 | T-103 | Stubs nativos que devuelven 0 sin efecto | 0014 | 0 | Listo | P2 | revisados uno a uno | `PENDIENTES.md` 176 |
 | T-104 | Etapa 2c: nombres de `test_posix` que prometen más de lo que comprueban | 0014 | 0 | Listo | P2 | renombrados o convertidos | `PENDIENTES.md` 204 |
-| T-105 | Las 1 385 `PENDIENTE` de `test_posix` | 0014 | 0 | Listo | P2 | convertidas en pruebas que pueden fallar o borradas | `PENDIENTES.md` 208 |
+| T-105 | Las `PENDIENTE` (1 378) y `RESUMEN-DE-EPOCA` (219) de `test_posix` | 0014 | 0 | Listo | P2 | convertidas en pruebas que pueden fallar o borradas; las `SIN-SUSTRATO` van a T-154 | `PENDIENTES.md` 208 |
 | T-106 | Comprobaciones del runner que solo buscan un rótulo | 0014 | 0 | Listo | P2 | revisadas con `banners.json` | `PENDIENTES.md` 210 |
 | T-107 | `portix-wm`: retirar la ventana «Cliente externo», que solo cuenta clics (decidido el 2026-11-28) | 0014 | 0 | Hecho | P3 | la ventana ya no existe; el Visor sigue como visor y el editor que guarda pasa a T-111 | `PENDIENTES.md` 215 |
 | T-108 | `interactive_runner.py` con cadenas obsoletas | 0014 | 0 | Hecho | P3 | retirado o al día | `PENDIENTES.md` 218 |

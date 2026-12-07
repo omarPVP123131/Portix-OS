@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (revisada el 2026-11-28: §5.1 pasa a «semántica propia por dentro; la de Linux se garantiza en la frontera»). §6 lo concreta RFC-0009
 - **Etapa:** A (personalidad, RFC-0005) y F (armonía)
 - **Depende de:** RFC-0002
-- **Tickets:** T-058, T-118, T-119, T-120, T-121
+- **Tickets:** T-058, T-118, T-119, T-120, T-121, T-152
 - **Sustituye / absorbe:** `docs/MODELO_DOS_ABIS.md`, absorbido íntegro abajo (T-052)
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -325,10 +325,13 @@ Ninguna abierta (§6, la ABI nativa, se decide en RFC-0009).
   la frontera»**. La capa de Linux traduce y es la que responde de que los programas vean
   exactamente lo que esperan; por dentro mandan los objetos y reglas de RFC-0008. El texto absorbido
   de `MODELO_DOS_ABIS.md` (T-052) se copia ya con este cambio.
+- **2026-11-28 · `setuid` y `setgid` de Linux en la etapa A (T-152).** La capa de Linux no traduce
+  las llamadas 105 y 106 (devuelven `ENOSYS`), un hueco que apareció al escribir la prueba de T-056.
+  Van en la etapa A, sin esperar a T-119.
 
 ## Criterio de aceptación
 
-Se cumple cuando sus tickets (T-058, T-118, T-119, T-120, T-121) están en «Hecho», cada uno con su propio
+Se cumple cuando sus tickets (T-058, T-118, T-119, T-120, T-121, T-152) están en «Hecho», cada uno con su propio
 criterio en [`TICKETS.md`](../TICKETS.md).
 
 ## Historial

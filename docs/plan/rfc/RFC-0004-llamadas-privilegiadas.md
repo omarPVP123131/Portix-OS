@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: opción a ahora, opción c como diseño final)
 - **Etapa:** A
 - **Depende de:** RFC-0002; se relaciona con RFC-0005 (frontera) y T-008 (drivers en Ring 3)
-- **Tickets:** T-056, T-057, T-139
+- **Tickets:** T-056, T-057, T-139, T-153
 - **Sustituye / absorbe:** — (nueva: el agujero lo encontró la auditoría del núcleo, `DISENO_NUCLEO.md` §2)
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -54,6 +54,10 @@ diseño final dentro de RFC-0009. `BLOCK_READ`, retirada ya: `/dev/sda` con perm
   proceso concreto (T-139, dentro de RFC-0009).
 - **Pregunta 2** queda contestada por la opción (c): en el diseño final **ni root basta** sin una
   concesión; el «solo root» de la etapa A es transitorio.
+- **2026-11-28 · Tras T-056/T-057.** (1) Que los programas gráficos propios necesiten root hasta T-139
+  se acepta: no se abre ninguna excepción para el framebuffer. (2) T-139 limita `REG_IRQ` al proceso
+  con la concesión de esa IRQ. (3) `current_euid()` devuelve root si no encuentra el proceso
+  (`unwrap_or(0)`); se corrige en la etapa A para que falle cerrado (T-153).
 
 ## Estado de la implementación
 
@@ -65,7 +69,7 @@ diseño final dentro de RFC-0009. `BLOCK_READ`, retirada ya: `/dev/sda` con perm
   Ahora la TEST 4943 (nativa) y `abi-linux privilegiadas` (ABI Linux, entrando por `int 0x80`) dan
   `EPERM` en las cinco y `ENOSYS` en `BLOCK_READ`.
 - **Consecuencia:** `portix-rt/gfx.rs` mapea el framebuffer con `MMAP_DEVICE`, así que los programas
-  gráficos nativos (`portix-wm`) necesitan root hasta T-139.
+  gráficos nativos (`portix-wm`) necesitan root hasta T-139 (aceptado el 2026-11-28).
 - **Hallazgo:** `REG_IRQ` acepta cualquier pid y las rutas de las IRQ 1 y 12 desvían el teclado y el
   ratón. Ahora solo root puede hacerlo; la concesión de T-139 debe limitarla al proceso concedido.
 

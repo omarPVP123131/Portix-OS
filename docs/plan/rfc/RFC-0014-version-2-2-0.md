@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (en curso)
 - **Etapa:** 0, A y B (RFC-0003)
 - **Depende de:** —
-- **Tickets:** T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-027, T-134, T-135, T-136, T-138
+- **Tickets:** T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-027, T-134, T-135, T-136, T-138
 - **Sustituye / absorbe:** §1, §2 y §5 de `PENDIENTES.md`; v2.2.0 del ROADMAP
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -39,10 +39,13 @@ Ninguna abierta.
   RFC propia. **T-107 →** fuera la ventana «Cliente externo»; el editor que guarda pasa a T-111.
   **T-110 →** `rescue_console.rs` se borra; la consola de texto se diseña con T-112.
   **T-099/T-100 →** ver RFC-0009: se quedan avisando y se retiran con T-144.
+- **2026-11-28 · Alcance de T-105 →** las `PENDIENTE` (1 378) y las `RESUMEN-DE-EPOCA` (219). Las
+  867 `SIN-SUSTRATO` se reparten en tickets por subsistema (T-154). La cifra del ticket (1 385) era
+  solo las `PENDIENTE` y la de la auditoría (2 478), las tres clases juntas.
 
 ## Criterio de aceptación
 
-Se cumple cuando sus tickets (T-091 … T-101, T-102 (en espera), T-103 … T-110, T-027, T-134, T-135, T-136, T-138) están en «Hecho», cada uno con su propio
+Se cumple cuando sus tickets (T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-027, T-134, T-135, T-136, T-138) están en «Hecho», cada uno con su propio
 criterio en [`TICKETS.md`](../TICKETS.md).
 
 ## Historial

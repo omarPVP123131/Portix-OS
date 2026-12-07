@@ -623,7 +623,10 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     reservas sin tocar, fallo del camino lento) y el fallo sin cerrojo grande
     que encuentra ocupado el cerrojo de PTE repite la instrucción en vez de
     esperar el munmap entero del otro hilo: TCG, `fallos_hilos` ×0,38 → ×1,20
-    (con cerrojo grande ×0,08 → ×0,94).
+    (con cerrojo grande ×0,08 → ×0,94); KVM (run 47727709984, EPYC 7763)
+    ×0,52 → ×0,88 (con cerrojo grande ×0,04 → ×0,87). Queda el munmap con
+    otro hilo vivo: ~2,7 shootdowns por munmap de 256 páginas (uno por tanda
+    de 128 más el de las tablas vacías).
     **Siguiente:** el COW de procesos con hilos (pide shootdown con IF=0 o
     soltar el fallo a IF=1), los intentos de procesos con hilos (el búfer de
     usuario puede desmapearse; hace falta el cerrojo de PTE o un contador de

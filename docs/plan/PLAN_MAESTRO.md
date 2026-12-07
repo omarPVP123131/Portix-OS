@@ -104,9 +104,10 @@ Aprobada (RFC-0011):
 | [0022](rfc/RFC-0022-hardware-fisico.md) | Hardware físico | Aprobada (dirección) | F |
 | [0023](rfc/RFC-0023-cambio-en-caliente.md) | Cambiar partes del sistema en caliente | **Aprobada** | C, E, F |
 | [0024](rfc/RFC-0024-reglas-de-ingenieria.md) | Reglas de ingeniería: qué se exige a cada cambio | Aprobada (lo anterior al plan; 5 preguntas abiertas) | continua |
+| [0025](rfc/RFC-0025-credenciales.md) | Credenciales en las llamadas que actúan sobre otros (urgente) | En discusión | 0 |
 
 **Tickets:** 115 en [`TICKETS.md`](TICKETS.md): 22 hechos, 22 listos, 68 en espera de su etapa,
-3 del usuario y ninguno bloqueado (las 24 RFC están aprobadas; RFC-0003 y RFC-0024 tienen preguntas abiertas de T-140).
+3 del usuario y ninguno bloqueado (24 de las 25 RFC están aprobadas; RFC-0025 está en discusión y RFC-0003 y RFC-0024 tienen preguntas abiertas de T-140).
 
 ## 5. Decisiones
 
@@ -149,7 +150,8 @@ Aprobada (RFC-0011):
 
 ### Pendientes
 
-Ninguna de dirección (todas cerradas el 2026-11-28). Abiertas de T-140, de detalle: repetir el tag de
+**Urgente:** RFC-0025, credenciales de `ptrace`, `mount`/`umount2`, `kill`, `sethostname`, `pidfd_getfd` y
+`kcmp` (preguntas 1–7); no se parchea hasta decidirla. Abiertas de T-140, de detalle: repetir el tag de
 una versión publicada (RFC-0003, pregunta 4) y cuatro reglas de código más la confirmación de las
 retiradas (RFC-0024, preguntas 1–5). Las próximas preguntas serán de diseño
 concreto: una RFC por idea de la ABI nativa, la firma de módulos, el formato del traspaso de estado…

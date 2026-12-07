@@ -1,0 +1,114 @@
+# RFC-0025 · Credenciales en las llamadas que actúan sobre otros procesos o sobre el sistema (urgente)
+
+- **Estado:** En discusión
+- **Etapa:** 0 (urgente, como la excepción de T-056/T-057)
+- **Depende de:** RFC-0002 (la promesa), RFC-0004 (llamadas privilegiadas de hardware)
+- **Tickets:** — (se crean al aprobarse)
+- **Sustituye / absorbe:** — (nueva: el agujero apareció revisando las pruebas en T-104)
+- **Creada:** 2026-11-28 (este cambio) · **Última revisión:** 2026-11-28
+
+## Resumen
+
+Siete llamadas no comprueban quién llama: cualquier usuario puede tomar el control de un proceso de root
+con `ptrace`, montar y desmontar sistemas de ficheros o matar a cualquier proceso. Se propone cerrarlo en la etapa 0 con
+comprobaciones que fallan cerradas y una prueba por llamada, ejecutada como uid 1001, que hoy falla.
+
+## Problema
+
+RFC-0004 cerró las llamadas de hardware. Al revisar las pruebas que prometen de más (T-104), TEST 2977
+resultó montar un ramfs en `/mnt` y recibir 0 ejecutándose como uid 1001: la suite baja a ese uid en
+`userland/bin/test_posix/src/main.rs:2429`, antes de la TEST 25. Al leer el núcleo (commit `9428e86`)
+aparecen estas llamadas sin ninguna comprobación de credenciales:
+
+| Llamada | Dónde | Qué puede hacer hoy un usuario sin privilegios |
+|---|---|---|
+| `ptrace` | `kernel/src/syscall/mod.rs:16137` | `ATTACH`, `PEEK`/`POKE`, `GETREGS`/`SETREGS`, `CONT` y `KILL` sobre **cualquier** pid, también uno de root. Puede reescribir el código o los registros de un proceso de root, así que escala a root |
+| `ptrace` `POKE` | `kernel/src/mem/paging.rs:2532` (`write_remote`) | escribe en el marco físico sin romper el COW. Una página compartida tras `fork` se cambia también en el otro proceso. Está deducido del código; todavía no hay prueba |
+| `mount` | `kernel/src/syscall/mod.rs:16406` | montar un ramfs vacío encima de `/etc` o `/bin` (por ejemplo para suplantar `/bin/sh`). Un tipo desconocido se convierte en ramfs sin avisar |
+| `umount2` | `kernel/src/syscall/mod.rs:16444` | desmontar cualquier cosa salvo `/` (por ejemplo `/tmp` o `/dev/shm`) |
+| `kill` | `kernel/src/syscall/mod.rs:6519` → `kernel/src/process/signals.rs:1325` | enviar cualquier señal a cualquier proceso; `kill(-1, 9)` mata a todos salvo al pid 1. Falta comprobar si el pid 1 está protegido y qué pasa si muere |
+| `sethostname` | `kernel/src/syscall/mod.rs:10690` | cambiar el nombre de la máquina |
+| `pidfd_getfd` | `kernel/src/syscall/mod.rs:13260` | copiar cualquier descriptor abierto de otro proceso, por ejemplo un fichero que root tenga abierto |
+| `kcmp` | `kernel/src/syscall/mod.rs:13050` | comparar objetos del núcleo de otros procesos (fuga de información menor) |
+
+Las que **sí** comprueban: `process_vm_readv`/`writev` (`kernel/src/syscall/vm_remoto.rs`, regla de Linux
+`PTRACE_MODE_ATTACH_REALCREDS`), `setrlimit`, `setgroups`, `chmod`/`chown`, el reloj (T-103) y las de
+hardware (RFC-0004). Este recorrido es manual, sobre 40 llamadas; no es un inventario completo.
+
+## Propuesta (opciones)
+
+**1. ¿Quién puede usar `ptrace` sobre otro proceso?**
+
+| | Qué | A favor | En contra |
+|---|---|---|---|
+| a | Regla clásica de Linux: mismo uid real y el objetivo no cambió de credenciales, o root | lo que espera todo programa | un programa comprometido lee cualquier otro proceso del mismo usuario (claves, sesiones SSH) |
+| b | **Solo sobre los propios descendientes** (o sobre quien lo autorice con `PR_SET_PTRACER`), o root. Es el modo 1 de Yama, que Ubuntu y Fedora traen por defecto | `dbg programa` (fork + `TRACEME`) sigue funcionando; `dbg -p` funciona con root | `dbg -p` sobre un proceso propio no hijo exige root |
+| c | Solo root | lo más cerrado | la depuración normal exige root |
+
+Recomendación: **(b)**, fija y sin sysctl para relajarla (como las mitigaciones: nunca desactivables).
+`TRACEME` solo deja trazar al padre real. Fuente: [Yama, ptrace_scope](https://www.kernel.org/doc/html/latest/admin-guide/LSM/Yama.html).
+
+**2. `POKE` sobre páginas de solo lectura o compartidas.** (a) Como Linux (`FOLL_FORCE`): se escribe, pero
+en una copia privada del proceso objetivo (se rompe el COW). (b) Rechazar escribir en páginas sin
+permiso de escritura, lo que impide poner puntos de parada en el código y rompe `dbg`.
+Recomendación: **(a)**.
+
+**3. `mount` y `umount2`.** (a) Solo root ya; en Linux hace falta `CAP_SYS_ADMIN`. (b) Root más montajes
+de usuario declarados (estilo `user` en fstab). Además, un tipo desconocido devuelve `ENODEV` en vez de
+convertirse en ramfs. Recomendación: **(a) + `ENODEV`**; los montajes de usuario, si hacen falta, con su RFC.
+
+**4. `kill`.** La regla de Linux: el uid real o efectivo de quien envía debe coincidir con el uid real o
+guardado del objetivo, o el remitente es root; `SIGCONT` vale dentro de la misma sesión. El pid 1 solo
+recibe las señales para las que instaló un manejador, ni siquiera de root (Linux hace lo mismo).
+Recomendación: **regla de Linux + pid 1 protegido**.
+
+**5. El resto.** `sethostname`, solo root. `pidfd_getfd` exige la misma regla que `ptrace` (pregunta 1) y
+`kcmp`, la de lectura. Recomendación: **sí**.
+
+**6. Inventario sistemático.** Recorrer todas las llamadas que en Linux exigen un privilegio
+(capabilities(7)) y añadir una prueba como uid 1001 para cada una. Opciones: (a) dentro de esta RFC, en
+la etapa 0; (b) dentro de T-151 (inventario de lo que el núcleo promete de más); (c) en la etapa A.
+Recomendación: **(a)**. Este recorrido manual ya encontró siete llamadas; puede haber más.
+
+**7. Cuándo.** (a) Excepción urgente, como T-056/T-057: justo después del commit de T-104 y antes de T-106.
+(b) En la etapa A con el resto de agujeros. Recomendación: **(a)**.
+
+## Lo que NO se copia de Linux (y por qué)
+
+- **Las capabilities (`CAP_*`) troceadas.** Hasta las concesiones de RFC-0009 el modelo es root o no root,
+  coherente con RFC-0004 (c).
+- **Un sysctl para relajar `ptrace`** (`ptrace_scope` 0). Una protección que se puede apagar acaba
+  apagada.
+
+## Preguntas para el usuario
+
+1. `ptrace`: ¿(a) regla clásica, (b) solo descendientes o root, o (c) solo root?
+2. `POKE`: ¿(a) escribir en copia privada, o (b) rechazar?
+3. `mount`/`umount2`: ¿(a) solo root + `ENODEV`, o (b) también montajes de usuario?
+4. `kill`: ¿regla de Linux + pid 1 protegido?
+5. `sethostname` solo root; `pidfd_getfd` y `kcmp` con la regla de `ptrace`: ¿sí?
+6. Inventario sistemático: ¿(a) aquí en la etapa 0, (b) en T-151 o (c) en la etapa A?
+7. ¿Excepción urgente justo tras T-104, o etapa A?
+
+## Decisiones
+
+- **2026-11-28 · Registro.** El usuario eligió una RFC nueva urgente, en la etapa 0, antes de seguir con T-106.
+  No se parchea nada hasta que se apruebe.
+
+## Criterio de aceptación
+
+Una prueba en la suite, ejecutada como uid 1001, que falla antes del cambio (la salida se guarda en
+`docs/evidencias/`) y pasa después:
+
+- `ptrace` `ATTACH`/`PEEK`/`POKE` sobre un proceso de root o ajeno da `EPERM`;
+- un `POKE` en el hijo no cambia la memoria del padre;
+- `mount` y `umount2` dan `EPERM`;
+- `kill` a un proceso de otro uid y `kill(1, 9)` dan `EPERM`;
+- `sethostname` da `EPERM`;
+- `pidfd_getfd` de un proceso ajeno da `EPERM`.
+
+## Historial
+
+| Commit | Cambio |
+|---|---|
+| (este cambio) | RFC nueva, en discusión: siete llamadas sin credenciales encontradas en T-104 |

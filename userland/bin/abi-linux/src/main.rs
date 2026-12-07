@@ -88,6 +88,31 @@ fn privilegiadas() -> i32 {
     }
 }
 
+/// [T-103] `abi-linux hora`: un binario de Linux sin privilegios no cambia la
+/// hora. settimeofday (164) y clock_settime (227) se traducen desde T-103 y
+/// dan EPERM sin root; la hora no se mueve.
+fn hora() -> i32 {
+    let su = unsafe { linux_syscall(117, 1001, 1001, 1001) };
+    let euid = unsafe { linux_syscall(107, 0, 0, 0) };
+    let mut a = [0i64; 2];
+    let mut b = [0i64; 2];
+    unsafe { linux_syscall(228, 0, a.as_mut_ptr() as u64, 0) };
+    let ts = [a[0] + 86_400, 0i64];
+    let cs = unsafe { linux_syscall(227, 0, ts.as_ptr() as u64, 0) };
+    let tv = [a[0] + 86_400, 0i64];
+    let st = unsafe { linux_syscall(164, tv.as_ptr() as u64, 0, 0) };
+    unsafe { linux_syscall(228, 0, b.as_mut_ptr() as u64, 0) };
+    println!("[ABI-LINUX] setresuid(1001)={} euid={}: clock_settime={} settimeofday={} hora antes={} despues={}",
+        su, euid, cs, st, a[0], b[0]);
+    if su == 0 && euid == 1001 && cs == -1 && st == -1 && b[0] - a[0] <= 2 {
+        println!("[LINUX-ABI-HORA-PASS] binario de Linux sin privilegios: EPERM en settimeofday y clock_settime, la hora no se mueve");
+        0
+    } else {
+        println!("[LINUX-ABI-HORA-FAIL] un binario de Linux sin privilegios cambia la hora o la llamada no responde como Linux");
+        1
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u8) -> i32 {
     if argc >= 2 {
@@ -99,6 +124,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             if p.is_null() { &[][..] } else { core::slice::from_raw_parts(p, n) }
         };
         if a1 == b"privilegiadas" { return privilegiadas(); }
+        if a1 == b"hora" { return hora(); }
     }
     println!("=== Verificador de ABI Linux (puerta SYSCALL / MSR LSTAR) ===");
 

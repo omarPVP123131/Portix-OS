@@ -82,8 +82,9 @@ mantener las columnas.
 | T-099 | `mkfs.ext2`/`mkfs.fat`: se quedan avisando que son parciales y se retiran con T-144 (decidido el 2026-11-28) | 0014 | 0 | Hecho | P3 | cada uno avisa al ejecutarse de lo que no hace; T-144 los incluye y T-149 es su condición | `PENDIENTES.md` 98 |
 | T-100 | `fdisk` sin GPT y `git` propio parcial: se quedan avisando y se retiran con T-144 (decidido el 2026-11-28) | 0014 | 0 | Hecho | P3 | cada uno avisa al ejecutarse de lo que no hace; T-144 los incluye y T-149 es su condición | `PENDIENTES.md` 101 |
 | T-101 | IPC System V de verdad | 0014 | B | Listo | P3 | PostgreSQL o prueba equivalente | `PENDIENTES.md` 128 |
+| T-155 | El planificador respeta el nice (hoy se guarda y no pesa en el reparto) | 0014 | B | Listo | P2 | dos procesos en la misma CPU con nice 0 y 10 reciben un reparto medido acorde al nice | decisión 2026-11-28 (hallazgo de T-103) |
 | T-102 | Caché de páginas de verdad (`mmap` coherente con `read`/`write`) | 0014 | D | En espera | P2 | dos `mmap` del mismo fichero se ven | `PENDIENTES.md` 152 |
-| T-103 | Stubs nativos que devuelven 0 sin efecto | 0014 | 0 | Listo | P2 | revisados uno a uno | `PENDIENTES.md` 176 |
+| T-103 | Stubs nativos que devuelven 0 sin efecto | 0014 | 0 | Hecho | P2 | revisados uno a uno | `PENDIENTES.md` 176; inventario y decisiones en [`docs/evidencias/t103/`](../evidencias/t103/inventario.md); TEST 531, 1882, 1912, 4944…4947 |
 | T-104 | Etapa 2c: nombres de `test_posix` que prometen más de lo que comprueban | 0014 | 0 | Listo | P2 | renombrados o convertidos | `PENDIENTES.md` 204 |
 | T-105 | Las `PENDIENTE` (1 378) y `RESUMEN-DE-EPOCA` (219) de `test_posix` | 0014 | 0 | Listo | P2 | convertidas en pruebas que pueden fallar o borradas; las `SIN-SUSTRATO` van a T-154 | `PENDIENTES.md` 208 |
 | T-106 | Comprobaciones del runner que solo buscan un rótulo | 0014 | 0 | Listo | P2 | revisadas con `banners.json` | `PENDIENTES.md` 210 |

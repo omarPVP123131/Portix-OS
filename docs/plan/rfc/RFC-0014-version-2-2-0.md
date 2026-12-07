@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (en curso)
 - **Etapa:** 0, A y B (RFC-0003)
 - **Depende de:** —
-- **Tickets:** T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-027, T-134, T-135, T-136, T-138
+- **Tickets:** T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-027, T-134, T-135, T-136, T-138
 - **Sustituye / absorbe:** §1, §2 y §5 de `PENDIENTES.md`; v2.2.0 del ROADMAP
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -42,10 +42,19 @@ Ninguna abierta.
 - **2026-11-28 · Alcance de T-105 →** las `PENDIENTE` (1 378) y las `RESUMEN-DE-EPOCA` (219). Las
   867 `SIN-SUSTRATO` se reparten en tickets por subsistema (T-154). La cifra del ticket (1 385) era
   solo las `PENDIENTE` y la de la auditoría (2 478), las tres clases juntas.
+- **2026-11-28 · T-103, stubs nativos →** inventario en `docs/evidencias/t103/inventario.md`.
+  **Reloj:** `settimeofday` y `clock_settime` reales, solo root, sin escribir el CMOS (como Linux),
+  y traducidas también en la ABI Linux (164 y 227). **Montajes:** `pivot_root` y `move_mount` con
+  ENOSYS (necesitan espacios de nombres de montaje, otra RFC); `statmount` y `listmount` leen la tabla
+  real. **Capacidades:** `capset` con ENOSYS; `capget` sigue (dice la verdad con «solo root»).
+  **Planificador:** SCHED_OTHER real por nice; las políticas de tiempo real, EPERM hasta un
+  planificador de tiempo real con RFC propia. **TLS de 32 bits y obsoletas:** `set/get_thread_area`,
+  `ustat` y `lookup_dcookie` con ENOSYS; `getdomainname` lee lo mismo que `uname`. **Hallazgo:** el
+  nice no pesa en el reparto → T-155 en la etapa B.
 
 ## Criterio de aceptación
 
-Se cumple cuando sus tickets (T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-027, T-134, T-135, T-136, T-138) están en «Hecho», cada uno con su propio
+Se cumple cuando sus tickets (T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-027, T-134, T-135, T-136, T-138) están en «Hecho», cada uno con su propio
 criterio en [`TICKETS.md`](../TICKETS.md).
 
 ## Historial
@@ -57,5 +66,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `30ab9e3` | decisiones del 2026-11-28 (4) |
 | `bfb57fd` | T-151: módulos que prometen más de lo que la suite comprueba |
 | `7b5b3e4` | limpieza de etapa 0, bloque 2: T-097, T-098, T-099, T-100, T-107 y T-110 hechos; T-134 hecho (CI sin avisos de Node 20) |
+| `17fe6bd` | decisiones del 2026-11-28 tras T-056/T-057: T-154 y alcance de T-105 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

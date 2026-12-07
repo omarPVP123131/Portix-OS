@@ -765,6 +765,157 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-103] TEST 4944: cambiar la hora es solo de root. Root la mueve de
+    // verdad (+3600,25 s medido) y la deshace. Un hijo con uid 1001
+    // recibe EPERM en settimeofday y clock_settime y la hora no se mueve; una
+    // zona horaria distinta de 0 da EINVAL (Portix no la guarda) y una hora
+    // anterior al reloj monotono tambien (como Linux). Antes clock_settime
+    // devolvia 0 a cualquiera sin cambiar nada.
+    {
+        use portix_rt::syscall as sc;
+        let h = sc::sys_fork();
+        if h == 0 {
+            let _ = portix_rt::setuid(1001);
+            let mut a = sc::Timespec::default();
+            let mut b = sc::Timespec::default();
+            let _ = sc::sys_clock_gettime(0, &mut a);
+            let lejos = sc::Timespec { tv_sec: a.tv_sec + 86_400, tv_nsec: 0 };
+            let c1 = sc::sys_clock_settime(0, &lejos);
+            let tv = sc::TimeVal { tv_sec: a.tv_sec + 86_400, tv_usec: 0 };
+            let c2 = sc::sys_settimeofday(&tv as *const sc::TimeVal, core::ptr::null());
+            let _ = sc::sys_clock_gettime(0, &mut b);
+            let mut fallos = 0i32;
+            if c1 != -1 { fallos |= 1; }
+            if c2 != -1 { fallos |= 2; }
+            if b.tv_sec - a.tv_sec > 2 { fallos |= 4; }
+            sc::sys_exit(fallos);
+        }
+        let mut st = -1i32;
+        if h > 0 { let _ = sc::sys_waitpid(h as i32, &mut st, 0); }
+        let fallos = if h > 0 && st >= 0 { (st >> 8) & 0xff } else { -1 };
+        let tz = sc::TimeZone { tz_minuteswest: 60, tz_dsttime: 0 };
+        let r_tz = sc::sys_settimeofday(core::ptr::null(), &tz as *const sc::TimeZone);
+        let tz0 = sc::TimeZone { tz_minuteswest: 0, tz_dsttime: 0 };
+        let r_tz0 = sc::sys_settimeofday(core::ptr::null(), &tz0 as *const sc::TimeZone);
+        let cero = sc::Timespec { tv_sec: 0, tv_nsec: 0 };
+        let r_antes = sc::sys_clock_settime(0, &cero);
+        // Root: +3600,25 s con clock_settime, medido, y vuelta atras con settimeofday.
+        let ns = |t: &sc::Timespec| t.tv_sec as i128 * 1_000_000_000 + t.tv_nsec as i128;
+        let (mut t0, mut t1, mut t2) = (sc::Timespec::default(), sc::Timespec::default(), sc::Timespec::default());
+        let _ = sc::sys_clock_gettime(0, &mut t0);
+        let delta: i128 = 3_600_250_000_000;
+        let obj = ns(&t0) + delta;
+        let ts = sc::Timespec { tv_sec: (obj / 1_000_000_000) as i64, tv_nsec: (obj % 1_000_000_000) as i64 };
+        let r_mover = sc::sys_clock_settime(0, &ts);
+        let _ = sc::sys_clock_gettime(0, &mut t1);
+        let movido = ns(&t1) - ns(&t0);
+        let atras = ns(&t1) - delta;
+        let tv_atras = sc::TimeVal { tv_sec: (atras / 1_000_000_000) as i64, tv_usec: ((atras % 1_000_000_000) / 1000) as i64 };
+        let r_volver = sc::sys_settimeofday(&tv_atras as *const sc::TimeVal, core::ptr::null());
+        let _ = sc::sys_clock_gettime(0, &mut t2);
+        let resto = ns(&t2) - ns(&t0);
+        let root_ok = r_mover == 0 && r_volver == 0 && movido >= delta && movido < delta + 2_000_000_000 && resto >= 0 && resto < 2_000_000_000;
+        if fallos == 0 && r_tz == -22 && r_tz0 == 0 && r_antes == -22 && root_ok {
+            println!("[TEST 4944] cambiar la hora es de root: root la mueve +3600.25 s y la deshace; uid 1001 recibe EPERM y la hora no se mueve; zona horaria y hora anterior al monotono dan EINVAL");
+        } else {
+            println!("[TEST 4944] FAIL: fallos_hijo=0x{:x} (1 clock_settime, 2 settimeofday, 4 la hora se movio) tz={} tz0={} antes_del_monotono={} root: mover={} volver={} movido_ns={} resto_ns={}", fallos, r_tz, r_tz0, r_antes, r_mover, r_volver, movido, resto);
+        }
+    }
+
+    // [T-103] TEST 4945: planificacion honesta. Portix solo tiene SCHED_OTHER:
+    // FIFO/RR/BATCH/IDLE/DEADLINE dan EPERM (antes se aceptaban sin efecto) y
+    // una prioridad estatica distinta de 0, EINVAL. sched_setattr aplica el nice
+    // de verdad (getpriority lo ve) y sched_getattr lo devuelve (antes, ceros).
+    {
+        use portix_rt::syscall as sc;
+        let p0 = sc::SchedParam { sched_priority: 0 };
+        let p10 = sc::SchedParam { sched_priority: 10 };
+        let fifo = sc::sys_sched_setscheduler(0, 1, &p10);
+        let rr = sc::sys_sched_setscheduler(0, 2, &p10);
+        let batch = sc::sys_sched_setscheduler(0, 3, &p0);
+        let otro_prio = sc::sys_sched_setscheduler(0, 0, &p10);
+        let otro = sc::sys_sched_setscheduler(0, 0, &p0);
+        let antes = sc::sys_getpriority(0, 0);
+        let mut sa = sc::SchedAttr { size: core::mem::size_of::<sc::SchedAttr>() as u32, sched_policy: 0, sched_flags: 0, sched_nice: 7, sched_priority: 0, sched_runtime: 0, sched_deadline: 0, sched_period: 0 };
+        let set7 = sc::sys_sched_setattr(0, &sa, 0);
+        let visto = sc::sys_getpriority(0, 0);
+        let mut ga = sc::SchedAttr::default();
+        let get = sc::sys_sched_getattr(0, &mut ga, core::mem::size_of::<sc::SchedAttr>() as u32, 0);
+        sa.sched_policy = 6;
+        let dl = sc::sys_sched_setattr(0, &sa, 0);
+        let _ = sc::sys_setpriority(0, 0, antes);
+        let mut iv = sc::Timespec::default();
+        let rrq = sc::sys_sched_rr_get_interval(0, &mut iv);
+        if fifo == -1 && rr == -1 && batch == -1 && otro_prio == -22 && otro == 0 && set7 == 0 && visto == 7
+            && get == 0 && ga.sched_nice == 7 && ga.sched_policy == 0 && dl == -1 && rrq == 0 && iv.tv_sec == 0 && iv.tv_nsec == 100_000_000 {
+            println!("[TEST 4945] planificacion honesta: FIFO/RR/BATCH/DEADLINE dan EPERM; sched_setattr aplica el nice y sched_getattr lo devuelve; cuanto de 100 ms");
+        } else {
+            println!("[TEST 4945] FAIL: fifo={} rr={} batch={} otro_prio={} otro={} set7={} visto={} get={} nice={} pol={} deadline={} rr_q={} {}.{:09}",
+                fifo, rr, batch, otro_prio, otro, set7, visto, get, ga.sched_nice, ga.sched_policy, dl, rrq, iv.tv_sec, iv.tv_nsec);
+        }
+    }
+
+    // [T-103] TEST 4946: statmount y listmount leen la tabla de montajes real
+    // (antes, un montaje inventado y los ids fijos [1, 2]). listmount(0) da
+    // tantos montajes como lineas de disco tiene /proc/mounts (las de proc y
+    // devfs son virtuales); hay un solo montaje que es su propio padre (la
+    // raiz) y su tipo es el de "/" en /proc/mounts; los hijos de la raiz son
+    // todos los demas; la paginacion por param continua donde se dejo; un id
+    // que no existe da ENOENT.
+    {
+        use portix_rt::syscall as sc;
+        let mut ids = [0u64; 32];
+        let req = sc::MntIdReq { size: core::mem::size_of::<sc::MntIdReq>() as u32, spare: 0, mnt_id: 0, param: 0 };
+        let n = sc::sys_listmount(&req, ids.as_mut_ptr(), ids.len(), 0);
+        let mounts = portix_rt::fs::read_to_string("/proc/mounts").unwrap_or_default();
+        let de_disco = mounts.lines().filter(|l| { let p = l.split(' ').nth(1).unwrap_or(""); p != "/proc" && p != "/dev" }).count();
+        let tipo_raiz = mounts.lines().find(|l| l.split(' ').nth(1) == Some("/")).and_then(|l| l.split(' ').nth(2)).unwrap_or("");
+        let magia_raiz: u64 = match tipo_raiz { "ext2" => 0xEF53, "vfat" => 0x4d44, "ramfs" => 0x01021994, _ => 0 };
+        let mut raices = 0; let mut raiz = 0u64; let mut tipo = 0u64; let mut malos = 0;
+        for &id in ids.iter().take(if n > 0 { n as usize } else { 0 }) {
+            let r = sc::MntIdReq { size: core::mem::size_of::<sc::MntIdReq>() as u32, spare: 0, mnt_id: id, param: 0 };
+            let mut sm = sc::Statmount::default();
+            let rc = sc::sys_statmount(&r, &mut sm, core::mem::size_of::<sc::Statmount>(), 0);
+            if rc != 0 || sm.mnt_id != id || sm.mask & 0x7 != 0x7 { malos += 1; continue; }
+            if sm.mnt_parent_id == id { raices += 1; raiz = id; tipo = sm.fs_type; }
+        }
+        let rq = sc::MntIdReq { size: core::mem::size_of::<sc::MntIdReq>() as u32, spare: 0, mnt_id: raiz, param: 0 };
+        let mut hijos = [0u64; 32];
+        let nh = sc::sys_listmount(&rq, hijos.as_mut_ptr(), hijos.len(), 0);
+        let rp = sc::MntIdReq { size: core::mem::size_of::<sc::MntIdReq>() as u32, spare: 0, mnt_id: 0, param: ids[0] };
+        let mut resto = [0u64; 32];
+        let np = sc::sys_listmount(&rp, resto.as_mut_ptr(), resto.len(), 0);
+        let rx = sc::MntIdReq { size: core::mem::size_of::<sc::MntIdReq>() as u32, spare: 0, mnt_id: 0xFFFF_FFF0, param: 0 };
+        let mut sx = sc::Statmount::default();
+        let nx = sc::sys_statmount(&rx, &mut sx, core::mem::size_of::<sc::Statmount>(), 0);
+        if n >= 2 && n as usize == de_disco && malos == 0 && raices == 1 && magia_raiz != 0 && tipo == magia_raiz
+            && nh == n - 1 && np == n - 1 && resto[0] == ids[1] && nx == -2 {
+            println!("[TEST 4946] statmount y listmount reales: {} montajes como en /proc/mounts, una raiz de tipo {} y sus {} hijos; paginacion y ENOENT", n, tipo_raiz, nh);
+        } else {
+            println!("[TEST 4946] FAIL: n={} de_disco={} malos={} raices={} tipo={:#x} raiz_en_proc={} hijos={} paginados={} id_falso={}", n, de_disco, malos, raices, tipo, tipo_raiz, nh, np, nx);
+        }
+    }
+
+    // [T-103] TEST 4947: un solo nombre de dominio. uname y getdomainname
+    // leen la misma fuente (antes uname decia localdomain y getdomainname
+    // portix.local); si no cabe con su NUL, EINVAL.
+    {
+        use portix_rt::syscall as sc;
+        let mut u = sc::UtsName::default();
+        let ru = sc::sys_uname(&mut u);
+        let mut d = [0u8; 65];
+        let rd = sc::sys_getdomainname(d.as_mut_ptr(), d.len());
+        let lu = u.domainname.iter().position(|&b| b == 0).unwrap_or(0);
+        let ld = d.iter().position(|&b| b == 0).unwrap_or(0);
+        let mut corto = [0u8; 65];
+        let rc = sc::sys_getdomainname(corto.as_mut_ptr(), lu);
+        if ru == 0 && rd == 0 && lu > 0 && lu == ld && u.domainname[..lu] == d[..ld] && rc == -22 {
+            println!("[TEST 4947] un solo nombre de dominio: uname y getdomainname coinciden; sin sitio para el NUL, EINVAL");
+        } else {
+            println!("[TEST 4947] FAIL: uname={} getdomainname={} lu={} ld={} corto={}", ru, rd, lu, ld, rc);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -5849,8 +6000,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 253. sched_getparam Null Pointer Security (EFAULT)
     {
         let ret = portix_rt::syscall::sys_sched_getparam(0, core::ptr::null_mut());
-        if ret == -14 {
-            println!("[TEST 257] sched_getparam rejects null pointer with -EFAULT (-14)");
+        if ret == -22 {
+            println!("[TEST 257] sched_getparam rejects null pointer with -EINVAL (-22) como Linux");
         } else {
             println!("[TEST 257] sched_getparam null returned: {}", ret);
         }
@@ -9606,26 +9757,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 518. sys_pivot_root with invalid pointer rejected with -EFAULT (-14)
-    {
-        let ret = portix_rt::syscall::sys_pivot_root(core::ptr::null(), core::ptr::null());
-        if ret == -14 {
-            println!("[TEST 518] sys_pivot_root with null pointers rejected with -EFAULT (-14)");
-        } else {
-            println!("[TEST 518] sys_pivot_root EFAULT failed: ret={}", ret);
-        }
-    }
-
-    // 519. sys_lookup_dcookie with zero length rejected with -EINVAL (-22)
-    {
-        let ret = portix_rt::syscall::sys_lookup_dcookie(0, core::ptr::null_mut(), 0);
-        if ret == -22 {
-            println!("[TEST 519] sys_lookup_dcookie with zero buffer length rejected with -EINVAL (-22)");
-        } else {
-            println!("[TEST 519] sys_lookup_dcookie zero length failed: ret={}", ret);
-        }
-    }
-
     // 520. sys_getrandom2 cryptographic entropy buffer population
     {
         let mut rand_bytes = [0u8; 16];
@@ -9747,14 +9878,22 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 531. sys_clock_settime with valid realtime timestamp succeeded
+    // 531. [T-103] sys_clock_settime mueve CLOCK_REALTIME de verdad (root):
+    // 531. [T-103] sys_clock_settime sin root (esta parte de la suite corre con uid 1001):
+    // -EPERM y CLOCK_REALTIME no se mueve. Antes devolvia 0 sin cambiar nada. El
+    // camino de root lo comprueban la TEST 4944 y `vdso-check ajuste`.
     {
-        let ts = portix_rt::Timespec { tv_sec: 1774000000, tv_nsec: 500_000_000 };
-        let ret = portix_rt::syscall::sys_clock_settime(0, &ts);
-        if ret == 0 {
-            println!("[TEST 531] sys_clock_settime adjusted system realtime clock successfully");
+        use portix_rt::syscall as sc;
+        let mut a = sc::Timespec::default();
+        let mut b = sc::Timespec::default();
+        let euid = portix_rt::geteuid();
+        let _ = sc::sys_clock_gettime(0, &mut a);
+        let res = { let ts = sc::Timespec { tv_sec: a.tv_sec + 3600, tv_nsec: 250_000_000 }; sc::sys_clock_settime(0, &ts) };
+        let _ = sc::sys_clock_gettime(0, &mut b);
+        if euid != 0 && res == -1 && b.tv_sec - a.tv_sec <= 2 {
+            println!("[TEST 531] sys_clock_settime sin root: -EPERM y la hora no se mueve verified (T-103)");
         } else {
-            println!("[TEST 531] sys_clock_settime valid failed: ret={}", ret);
+            println!("[TEST 531] sys_clock_settime sin root: euid={} res={} salto={} s", euid, res, b.tv_sec - a.tv_sec);
         }
     }
 
@@ -10049,25 +10188,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 554. sys_capset with valid capability header applied
+    // 554. [T-103] capset retirada: -ENOSYS (las concesiones llegan con la API propia; antes 0 sin efecto)
     {
-        let hdr = portix_rt::CapUserHeader { version: portix_rt::LINUX_CAPABILITY_VERSION_3, pid: my_pid as i32 };
-        let data = portix_rt::CapUserData { effective: 0, permitted: 0, inheritable: 0 };
-        let ret = portix_rt::syscall::sys_capset(&hdr, &data);
-        if ret == 0 {
-            println!("[TEST 554] sys_capset applied capability configuration successfully");
+        let res = { let hdr = portix_rt::CapUserHeader { version: portix_rt::LINUX_CAPABILITY_VERSION_3, pid: 0 }; let data = portix_rt::CapUserData { effective: 0, permitted: 0, inheritable: 0 }; portix_rt::syscall::sys_capset(&hdr, &data) };
+        if res == -38 {
+            println!("[TEST 554] capset retirada: -ENOSYS verified (T-103)");
         } else {
-            println!("[TEST 554] sys_capset failed: ret={}", ret);
-        }
-    }
-
-    // 555. sys_capset with null pointer rejected with -EFAULT (-14)
-    {
-        let ret = portix_rt::syscall::sys_capset(core::ptr::null(), core::ptr::null());
-        if ret == -14 {
-            println!("[TEST 555] sys_capset with null pointers rejected with -EFAULT (-14)");
-        } else {
-            println!("[TEST 555] sys_capset null failed: ret={}", ret);
+            println!("[TEST 554] capset retirada: esperaba -38, dio {}", res);
         }
     }
 
@@ -10104,11 +10231,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 559. sys_sched_getattr with null pointer rejected with -EFAULT (-14)
+    // 559. sys_sched_getattr with null pointer rejected with -EINVAL (-22) como Linux
     {
         let ret = portix_rt::syscall::sys_sched_getattr(my_pid as i32, core::ptr::null_mut(), core::mem::size_of::<portix_rt::SchedAttr>() as u32, 0);
-        if ret == -14 {
-            println!("[TEST 559] sys_sched_getattr with null pointer rejected with -EFAULT (-14)");
+        if ret == -22 {
+            println!("[TEST 559] sys_sched_getattr with null pointer rejected with -EINVAL (-22) como Linux");
         } else {
             println!("[TEST 559] sys_sched_getattr null failed: ret={}", ret);
         }
@@ -10116,11 +10243,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 560. sys_sched_setattr configured scheduling attributes
     {
+        // [T-103] sched_setattr aplica el nice de verdad y sin root no se puede
+        // bajar (como Linux): se pide el nice actual del proceso.
+        let nice_actual = portix_rt::syscall::sys_getpriority(0, 0) as i32;
         let attr = portix_rt::SchedAttr {
             size: core::mem::size_of::<portix_rt::SchedAttr>() as u32,
             sched_policy: 0,
             sched_flags: 0,
-            sched_nice: 0,
+            sched_nice: nice_actual,
             sched_priority: 0,
             sched_runtime: 0,
             sched_deadline: 0,
@@ -10174,11 +10304,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 563. sys_sched_setattr with null pointer rejected with -EFAULT (-14)
+    // 563. sys_sched_setattr with null pointer rejected with -EINVAL (-22) como Linux
     {
         let ret = portix_rt::syscall::sys_sched_setattr(my_pid as i32, core::ptr::null(), 0);
-        if ret == -14 {
-            println!("[TEST 563] sys_sched_setattr with null pointer rejected with -EFAULT (-14)");
+        if ret == -22 {
+            println!("[TEST 563] sys_sched_setattr with null pointer rejected with -EINVAL (-22) como Linux");
         } else {
             println!("[TEST 563] sys_sched_setattr null failed: ret={}", ret);
         }
@@ -10468,14 +10598,26 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // 589. sys_statmount queries root mount attributes and filesystem type
+    // [T-103] El id de la raiz no es fijo (antes se inventaba el 1): se busca
+    // con listmount el unico montaje que es su propio padre y debe tener tipo.
     {
-        let req = portix_rt::MntIdReq { size: core::mem::size_of::<portix_rt::MntIdReq>() as u32, spare: 0, mnt_id: 1, param: 0 };
-        let mut sm = portix_rt::Statmount::default();
-        let ret = portix_rt::syscall::sys_statmount(&req, &mut sm, core::mem::size_of::<portix_rt::Statmount>(), 0);
-        if ret == 0 && sm.mnt_id == 1 {
-            println!("[TEST 589] sys_statmount queried root mount attributes and filesystem type");
+        let lreq = portix_rt::MntIdReq { size: core::mem::size_of::<portix_rt::MntIdReq>() as u32, spare: 0, mnt_id: 0, param: 0 };
+        let mut ids = [0u64; 32];
+        let n = portix_rt::syscall::sys_listmount(&lreq, ids.as_mut_ptr(), ids.len(), 0);
+        let mut ret = -1i64;
+        let mut raices = 0;
+        let mut sm_raiz = portix_rt::Statmount::default();
+        for &id in ids.iter().take(if n > 0 { n as usize } else { 0 }) {
+            let req = portix_rt::MntIdReq { size: core::mem::size_of::<portix_rt::MntIdReq>() as u32, spare: 0, mnt_id: id, param: 0 };
+            let mut sm = portix_rt::Statmount::default();
+            ret = portix_rt::syscall::sys_statmount(&req, &mut sm, core::mem::size_of::<portix_rt::Statmount>(), 0);
+            if ret != 0 { break; }
+            if sm.mnt_parent_id == id { raices += 1; sm_raiz = sm; }
+        }
+        if ret == 0 && raices == 1 && sm_raiz.mnt_id != 0 && sm_raiz.fs_type != 0 {
+            println!("[TEST 589] sys_statmount queried root mount attributes and filesystem type (id={} tipo={:#x})", sm_raiz.mnt_id, sm_raiz.fs_type);
         } else {
-            println!("[TEST 589] sys_statmount failed: ret={} mnt_id={}", ret, sm.mnt_id);
+            println!("[TEST 589] sys_statmount failed: ret={} n={} raices={} mnt_id={}", ret, n, raices, sm_raiz.mnt_id);
         }
     }
 
@@ -10506,7 +10648,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let req = portix_rt::MntIdReq { size: core::mem::size_of::<portix_rt::MntIdReq>() as u32, spare: 0, mnt_id: 0, param: 0 };
         let mut ids = [0u64; 8];
         let n = portix_rt::syscall::sys_listmount(&req, ids.as_mut_ptr(), ids.len(), 0);
-        if n >= 1 && ids[0] == 1 {
+        let crecientes = n >= 1 && ids[0] != 0 && (1..n as usize).all(|i| ids[i] > ids[i - 1]);
+        if n >= 1 && crecientes {
             println!("[TEST 592] sys_listmount listed active system mount IDs (count={})", n);
         } else {
             println!("[TEST 592] sys_listmount failed: n={} id0={}", n, ids[0]);
@@ -11653,11 +11796,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 680. sched_rr_get_interval querying round-robin quantum (10ms)
+    // 680. sched_rr_get_interval querying round-robin quantum (100ms, TIME_SLICE)
     {
         let mut ts = portix_rt::Timespec::default();
         let ret = portix_rt::syscall::sys_sched_rr_get_interval(0, &mut ts);
-        if ret == 0 && ts.tv_nsec == 10_000_000 {
+        if ret == 0 && ts.tv_nsec == 100_000_000 {
             println!("[TEST 680] sched_rr_get_interval verified: quantum={}ms", ts.tv_nsec / 1_000_000);
         } else {
             println!("[TEST 680] sched_rr_get_interval failed: ret={} nsec={}", ret, ts.tv_nsec);
@@ -12812,72 +12955,23 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let _ = portix_rt::syscall::sys_close(mq_fd);
     }
 
-    // 771. sys_set_thread_area setting TLS descriptor
+    // 771. [T-103] set_thread_area retirada: -ENOSYS (sin modo de 32 bits; antes un descriptor global compartido por todos los procesos)
     {
-        let mut desc = portix_rt::UserDesc {
-            entry_number: 0xFFFFFFFF,
-            base_addr: 0x20000000,
-            limit: 0xFFFFF,
-            seg_32bit: 1,
-            contents: 0,
-            read_exec_only: 0,
-            limit_in_pages: 1,
-            seg_not_present: 0,
-            useable: 1,
-        };
-        let ret = portix_rt::syscall::sys_set_thread_area(&mut desc);
-        if ret == 0 && desc.entry_number == 12 {
-            println!("[TEST 771] sys_set_thread_area allocated TLS entry 12 successfully");
+        let res = { let mut desc = portix_rt::UserDesc { entry_number: 0xFFFFFFFF, ..portix_rt::UserDesc::default() }; portix_rt::syscall::sys_set_thread_area(&mut desc) };
+        if res == -38 {
+            println!("[TEST 771] set_thread_area retirada: -ENOSYS verified (T-103)");
         } else {
-            println!("[TEST 771] sys_set_thread_area failed: ret={} entry={}", ret, desc.entry_number);
+            println!("[TEST 771] set_thread_area retirada: esperaba -38, dio {}", res);
         }
     }
 
-    // 772. sys_set_thread_area with null pointer rejected with -EFAULT
+    // 773. [T-103] get_thread_area retirada: -ENOSYS (sin modo de 32 bits)
     {
-        let ret = portix_rt::syscall::sys_set_thread_area(core::ptr::null_mut());
-        if ret == -14 {
-            println!("[TEST 772] sys_set_thread_area null pointer rejected with -EFAULT");
+        let res = { let mut desc = portix_rt::UserDesc { entry_number: 12, ..portix_rt::UserDesc::default() }; portix_rt::syscall::sys_get_thread_area(&mut desc) };
+        if res == -38 {
+            println!("[TEST 773] get_thread_area retirada: -ENOSYS verified (T-103)");
         } else {
-            println!("[TEST 772] sys_set_thread_area EFAULT failed: ret={}", ret);
-        }
-    }
-
-    // 773. sys_get_thread_area retrieves thread TLS descriptor
-    {
-        let mut desc = portix_rt::UserDesc {
-            entry_number: 12,
-            ..portix_rt::UserDesc::default()
-        };
-        let ret = portix_rt::syscall::sys_get_thread_area(&mut desc);
-        if ret == 0 && desc.base_addr == 0x20000000 && desc.limit == 0xFFFFF {
-            println!("[TEST 773] sys_get_thread_area retrieved TLS descriptor successfully");
-        } else {
-            println!("[TEST 773] sys_get_thread_area failed: ret={} base={:x}", ret, desc.base_addr);
-        }
-    }
-
-    // 774. sys_get_thread_area with invalid entry rejected with -EINVAL
-    {
-        let mut desc = portix_rt::UserDesc {
-            entry_number: 99,
-            ..portix_rt::UserDesc::default()
-        };
-        let ret = portix_rt::syscall::sys_get_thread_area(&mut desc);
-        if ret == -22 {
-            println!("[TEST 774] sys_get_thread_area invalid entry rejected with -EINVAL");
-        } else {
-            println!("[TEST 774] sys_get_thread_area EINVAL failed: ret={}", ret);
-        }
-    }
-
-    // 775. sys_get_thread_area with null pointer rejected with -EFAULT
-    {
-        let ret = portix_rt::syscall::sys_get_thread_area(core::ptr::null_mut());
-        if ret == -14 {
-            println!("[TEST 775] sys_get_thread_area null pointer rejected with -EFAULT");
-        } else {
-            println!("[TEST 775] sys_get_thread_area EFAULT failed: ret={}", ret);
+            println!("[TEST 773] get_thread_area retirada: esperaba -38, dio {}", res);
         }
     }
 
@@ -15423,35 +15517,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 985. sys_ustat null pointer
+    // 987. [T-103] ustat retirada: -ENOSYS (obsoleta; antes inventaba 65536 bloques libres)
     {
-        let res = portix_rt::syscall::sys_ustat(0, 0);
-        if res == -14 {
-            println!("[TEST 985] sys_ustat null pointer returns -EFAULT verified");
+        let res = { let mut buf = [0i64; 4]; portix_rt::syscall::sys_ustat(0, buf.as_mut_ptr() as usize) };
+        if res == -38 {
+            println!("[TEST 987] ustat retirada: -ENOSYS verified (T-103)");
         } else {
-            println!("[TEST 985] sys_ustat null pointer failed: {}", res);
-        }
-    }
-
-    // 986. sys_ustat invalid dev
-    {
-        let mut buf = [0u8; 32];
-        let res = portix_rt::syscall::sys_ustat(999, buf.as_mut_ptr() as usize);
-        if res == -22 {
-            println!("[TEST 986] sys_ustat invalid dev returns -EINVAL verified");
-        } else {
-            println!("[TEST 986] sys_ustat invalid dev failed: {}", res);
-        }
-    }
-
-    // 987. sys_ustat valid dev 0 query
-    {
-        let mut buf = [0u8; 32];
-        let res = portix_rt::syscall::sys_ustat(0, buf.as_mut_ptr() as usize);
-        if res == 0 {
-            println!("[TEST 987] sys_ustat valid query returns 0 verified");
-        } else {
-            println!("[TEST 987] sys_ustat valid query failed: {}", res);
+            println!("[TEST 987] ustat retirada: esperaba -38, dio {}", res);
         }
     }
 
@@ -16892,7 +16964,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let mut ts = portix_rt::syscall::Timespec::default();
         let r = portix_rt::syscall::sys_sched_rr_get_interval(0, &mut ts);
-        if r == 0 && ts.tv_nsec == 10_000_000 {
+        if r == 0 && ts.tv_nsec == 100_000_000 {
             println!("[TEST 1090] sys_sched_rr_get_interval timeslice quantum verified");
         } else {
             println!("[TEST 1090] sys_sched_rr_get_interval failed: r={} nsec={}", r, ts.tv_nsec);
@@ -18185,38 +18257,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1181. sys_ustat geometry query for root device
-    {
-        let mut ubuf = [0u8; 32];
-        let r = portix_rt::syscall::sys_ustat(0, ubuf.as_mut_ptr() as usize);
-        if r == 0 {
-            println!("[TEST 1181] sys_ustat geometry query for root device verified");
-        } else {
-            println!("[TEST 1181] ustat dev 0 failed: r={}", r);
-        }
-    }
-
-    // 1182. sys_ustat null pointer returns -EFAULT
-    {
-        let r = portix_rt::syscall::sys_ustat(0, 0);
-        if r == -14 {
-            println!("[TEST 1182] sys_ustat null pointer returns -EFAULT verified");
-        } else {
-            println!("[TEST 1182] ustat null failed: r={}", r);
-        }
-    }
-
-    // 1183. sys_ustat invalid dev returns -EINVAL
-    {
-        let mut ubuf = [0u8; 32];
-        let r = portix_rt::syscall::sys_ustat(999, ubuf.as_mut_ptr() as usize);
-        if r == -22 {
-            println!("[TEST 1183] sys_ustat out of range dev returns -EINVAL verified");
-        } else {
-            println!("[TEST 1183] ustat invalid dev failed: r={}", r);
-        }
-    }
-
     // 1184. syslog: OPEN sin privilegio -> -EPERM
     {
         // [2.2.0] syslog real (antes SIN-SUSTRATO). test_posix ya no es root aqui.
@@ -18435,7 +18475,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fsgid_ok = portix_rt::syscall::sys_setfsgid(0) >= 0;
         let vhangup_ok = portix_rt::syscall::sys_vhangup() == 0;
         let mut ubuf = [0u8; 32];
-        let ustat_ok = portix_rt::syscall::sys_ustat(0, ubuf.as_mut_ptr() as usize) == 0;
+        let ustat_ok = portix_rt::syscall::sys_ustat(0, ubuf.as_mut_ptr() as usize) == -38;
         let sync_ok = portix_rt::syscall::sys_sync() == 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && pkey_ok && arch_ok && fsuid_ok && fsgid_ok && vhangup_ok && ustat_ok && sync_ok {
@@ -22094,12 +22134,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1433. sys_sched_rr_get_interval on current PID returns 10ms quantum
+    // 1433. sys_sched_rr_get_interval on current PID returns 100ms quantum
     {
         let my_pid = portix_rt::syscall::sys_getpid() as i32;
         let mut ts = portix_rt::Timespec::default();
         let r = portix_rt::syscall::sys_sched_rr_get_interval(my_pid, &mut ts as *mut _);
-        if r == 0 && ts.tv_nsec == 10_000_000 {
+        if r == 0 && ts.tv_nsec == 100_000_000 {
             println!("[TEST 1433] sys_sched_rr_get_interval quantum verified");
         } else {
             println!("[TEST 1433] sys_sched_rr_get_interval failed: r={} nsec={}", r, ts.tv_nsec);
@@ -22342,17 +22382,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             println!("[TEST 1448] SIN-SUSTRATO: sys_modify_ldt Bad Func (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
             println!("[TEST 1448] SIN-SUSTRATO: sys_modify_ldt Bad Func (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
-        }
-    }
-
-    // 1449. sys_ustat on valid dev 0 returns filesystem info
-    {
-        let mut ubuf = [0u8; 32];
-        let r = portix_rt::syscall::sys_ustat(0, ubuf.as_mut_ptr() as usize);
-        if r == 0 {
-            println!("[TEST 1449] sys_ustat query verified");
-        } else {
-            println!("[TEST 1449] sys_ustat failed: r={}", r);
         }
     }
 
@@ -24143,69 +24172,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
         }
 
-    // 1587. sys_set_thread_area allocation verified
-    {
-        let mut desc = portix_rt::syscall::UserDesc {
-            entry_number: (-1i32) as u32,
-            base_addr: 0x20000000,
-            limit: 0xFFFFF,
-            seg_32bit: 1,
-            contents: 0,
-            read_exec_only: 0,
-            limit_in_pages: 1,
-            seg_not_present: 0,
-            useable: 1,
-        };
-        let res = portix_rt::syscall::sys_set_thread_area(&mut desc);
-        if res == 0 && desc.entry_number == 12 {
-            println!("[TEST 1587] sys_set_thread_area allocation verified");
-        } else {
-            println!("[TEST 1587] sys_set_thread_area failed: res={}, entry={}", res, desc.entry_number);
-        }
-        }
-
-    // 1588. sys_get_thread_area query verified
-    {
-        let mut desc = portix_rt::syscall::UserDesc {
-            entry_number: 12,
-            base_addr: 0,
-            limit: 0,
-            seg_32bit: 0,
-            contents: 0,
-            read_exec_only: 0,
-            limit_in_pages: 0,
-            seg_not_present: 0,
-            useable: 0,
-        };
-        let res = portix_rt::syscall::sys_get_thread_area(&mut desc);
-        if res == 0 && desc.limit == 0xFFFFF {
-            println!("[TEST 1588] sys_get_thread_area query verified");
-        } else {
-            println!("[TEST 1588] sys_get_thread_area failed: res={}, limit={:#x}", res, desc.limit);
-        }
-        }
-
-    // 1589. sys_get_thread_area invalid entry returns -EINVAL verified
-    {
-        let mut desc = portix_rt::syscall::UserDesc {
-            entry_number: 5,
-            base_addr: 0,
-            limit: 0,
-            seg_32bit: 0,
-            contents: 0,
-            read_exec_only: 0,
-            limit_in_pages: 0,
-            seg_not_present: 0,
-            useable: 0,
-        };
-        let res = portix_rt::syscall::sys_get_thread_area(&mut desc);
-        if res == -22 {
-            println!("[TEST 1589] sys_get_thread_area invalid entry returns -EINVAL verified");
-        } else {
-            println!("[TEST 1589] unexpected: {}", res);
-        }
-        }
-
     // 1590. sys_set_tid_address registration verified
     {
         let mut tid_val: i32 = 0;
@@ -24633,7 +24599,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let mut ts = portix_rt::syscall::Timespec::default();
         let res = portix_rt::syscall::sys_sched_rr_get_interval(0, &mut ts);
-        if res == 0 && ts.tv_nsec == 10_000_000 {
+        if res == 0 && ts.tv_nsec == 100_000_000 {
             println!("[TEST 1624] sys_sched_rr_get_interval quantum query verified");
         } else {
             println!("[TEST 1624] sys_sched_rr_get_interval failed: res={}, nsec={}", res, ts.tv_nsec);
@@ -24809,28 +24775,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
         }
 
-    // 1640. sys_ustat root dev query verified
-    {
-        let mut ubuf = [0u8; 32];
-        let res = portix_rt::syscall::sys_ustat(0, ubuf.as_mut_ptr() as usize);
-        if res == 0 {
-            println!("[TEST 1640] sys_ustat root dev query verified");
-        } else {
-            println!("[TEST 1640] sys_ustat failed: {}", res);
-        }
-        }
-
-    // 1641. sys_ustat invalid dev returns -EINVAL verified
-    {
-        let mut ubuf = [0u8; 32];
-        let res = portix_rt::syscall::sys_ustat(512, ubuf.as_mut_ptr() as usize);
-        if res == -22 {
-            println!("[TEST 1641] sys_ustat invalid dev returns -EINVAL verified");
-        } else {
-            println!("[TEST 1641] unexpected: {}", res);
-        }
-        }
-
     // 1642. syslog: READ_ALL sin privilegio entrega registros <N>texto
     {
         // [2.2.0] syslog real (antes SIN-SUSTRATO). Con dmesg_restrict=0 cualquiera
@@ -24922,7 +24866,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let pid = portix_rt::syscall::sys_getpid() as i32;
         let mut ts = portix_rt::syscall::Timespec::default();
         let res = portix_rt::syscall::sys_sched_rr_get_interval(pid, &mut ts);
-        if res == 0 && ts.tv_nsec == 10_000_000 {
+        if res == 0 && ts.tv_nsec == 100_000_000 {
             println!("[TEST 1649] sys_sched_rr_get_interval self round robin verified");
         } else {
             println!("[TEST 1649] sys_sched_rr_get_interval failed: res={}", res);
@@ -26649,30 +26593,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1798. sys_capset root identity capabilities update
-    {
-        let hdr = portix_rt::syscall::CapUserHeader { version: 0x20080522, pid: 0 };
-        let data = portix_rt::syscall::CapUserData { effective: 0xffff_ffff, permitted: 0xffff_ffff, inheritable: 0xffff_ffff };
-        let res = portix_rt::syscall::sys_capset(&hdr, &data);
-        if res == 0 {
-            println!("[TEST 1798] sys_capset root identity capabilities update verified");
-        } else {
-            println!("[TEST 1798] unexpected: {}", res);
-        }
-    }
-
-    // 1799. sys_capset negative pid returns -EINVAL
-    {
-        let hdr = portix_rt::syscall::CapUserHeader { version: 0x20080522, pid: -5 };
-        let data = portix_rt::syscall::CapUserData { effective: 0xffff_ffff, permitted: 0xffff_ffff, inheritable: 0xffff_ffff };
-        let res = portix_rt::syscall::sys_capset(&hdr, &data);
-        if res == -22 {
-            println!("[TEST 1799] sys_capset negative pid returns -EINVAL verified");
-        } else {
-            println!("[TEST 1799] unexpected: {}", res);
-        }
-    }
-
     // 1800. Epoch XXXIII Grand Master Modern Network & Control Invariance
     {
         let sfd = portix_rt::syscall::sys_socket(2, 1, 0) as i32;
@@ -26865,23 +26785,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1816. sys_move_mount invalid from_dirfd returns -EBADF
+    // 1816. [T-103] move_mount retirada: -ENOSYS (sin espacios de nombres de montaje; antes 0 sin efecto)
     {
-        let res = portix_rt::syscall::sys_move_mount(-1, b"/etc\0".as_ptr(), -100, b"/mnt\0".as_ptr(), 0);
-        if res == -9 {
-            println!("[TEST 1816] sys_move_mount invalid from_dirfd returns -EBADF verified");
+        let res = portix_rt::syscall::sys_move_mount(-100, b"/etc\0".as_ptr(), -100, b"/mnt\0".as_ptr(), 0);
+        if res == -38 {
+            println!("[TEST 1816] move_mount retirada: -ENOSYS verified (T-103)");
         } else {
-            println!("[TEST 1816] unexpected: {}", res);
-        }
-    }
-
-    // 1817. sys_move_mount invalid to_dirfd returns -EBADF
-    {
-        let res = portix_rt::syscall::sys_move_mount(-100, b"/etc\0".as_ptr(), -1, b"/mnt\0".as_ptr(), 0);
-        if res == -9 {
-            println!("[TEST 1817] sys_move_mount invalid to_dirfd returns -EBADF verified");
-        } else {
-            println!("[TEST 1817] unexpected: {}", res);
+            println!("[TEST 1816] move_mount retirada: esperaba -38, dio {}", res);
         }
     }
 
@@ -27554,7 +27464,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 1870. sys_sched_setattr valid nice 0 setting verified
     {
-        let sa = portix_rt::syscall::SchedAttr { size: core::mem::size_of::<portix_rt::syscall::SchedAttr>() as u32, sched_policy: 0, sched_flags: 0, sched_nice: 0, sched_priority: 0, sched_runtime: 0, sched_deadline: 0, sched_period: 0 };
+        // [T-103] El nice actual: sin root no se puede bajar (como Linux).
+        let nice_actual = portix_rt::syscall::sys_getpriority(0, 0) as i32;
+        let sa = portix_rt::syscall::SchedAttr { size: core::mem::size_of::<portix_rt::syscall::SchedAttr>() as u32, sched_policy: 0, sched_flags: 0, sched_nice: nice_actual, sched_priority: 0, sched_runtime: 0, sched_deadline: 0, sched_period: 0 };
         let res = portix_rt::syscall::sys_sched_setattr(0, &sa, 0);
         if res == 0 {
             println!("[TEST 1870] sys_sched_setattr valid nice 0 setting verified");
@@ -27679,14 +27591,21 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1882. sys_clock_settime valid realtime clock verified
+    // 1882. [T-103] sys_clock_settime con la hora actual sin root (esta parte de la suite corre con uid 1001):
+    // -EPERM y CLOCK_REALTIME no se mueve. Antes devolvia 0 sin cambiar nada. El
+    // camino de root lo comprueban la TEST 4944 y `vdso-check ajuste`.
     {
-        let ts = portix_rt::syscall::Timespec { tv_sec: 1700000000, tv_nsec: 500000000 };
-        let res = portix_rt::syscall::sys_clock_settime(0, &ts);
-        if res == 0 {
-            println!("[TEST 1882] sys_clock_settime valid realtime clock verified");
+        use portix_rt::syscall as sc;
+        let mut a = sc::Timespec::default();
+        let mut b = sc::Timespec::default();
+        let euid = portix_rt::geteuid();
+        let _ = sc::sys_clock_gettime(0, &mut a);
+        let res = sc::sys_clock_settime(0, &a);
+        let _ = sc::sys_clock_gettime(0, &mut b);
+        if euid != 0 && res == -1 && b.tv_sec - a.tv_sec <= 2 {
+            println!("[TEST 1882] sys_clock_settime con la hora actual sin root: -EPERM y la hora no se mueve verified (T-103)");
         } else {
-            println!("[TEST 1882] unexpected: {}", res);
+            println!("[TEST 1882] sys_clock_settime con la hora actual sin root: euid={} res={} salto={} s", euid, res, b.tv_sec - a.tv_sec);
         }
     }
 
@@ -27784,35 +27703,23 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1892. sys_pivot_root root identity check verified
+    // 1892. [T-103] pivot_root retirada: -ENOSYS (sin espacios de nombres de montaje; antes 0 sin efecto)
     {
         let res = portix_rt::syscall::sys_pivot_root(b"/etc\0".as_ptr(), b"/tmp\0".as_ptr());
-        if res == 0 {
-            println!("[TEST 1892] sys_pivot_root root identity check verified");
+        if res == -38 {
+            println!("[TEST 1892] pivot_root retirada: -ENOSYS verified (T-103)");
         } else {
-            println!("[TEST 1892] unexpected: {}", res);
+            println!("[TEST 1892] pivot_root retirada: esperaba -38, dio {}", res);
         }
     }
 
-    // 1893. sys_lookup_dcookie zero len returns -EINVAL
+    // 1894. [T-103] lookup_dcookie retirada: -ENOSYS (obsoleta, Linux 6.8 tambien la retiro)
     {
-        let mut buf = [0u8; 32];
-        let res = portix_rt::syscall::sys_lookup_dcookie(1, buf.as_mut_ptr(), 0);
-        if res == -22 {
-            println!("[TEST 1893] sys_lookup_dcookie zero len returns -EINVAL verified");
+        let res = { let mut buf = [0u8; 32]; portix_rt::syscall::sys_lookup_dcookie(1, buf.as_mut_ptr(), 32) };
+        if res == -38 {
+            println!("[TEST 1894] lookup_dcookie retirada: -ENOSYS verified (T-103)");
         } else {
-            println!("[TEST 1893] unexpected: {}", res);
-        }
-    }
-
-    // 1894. sys_lookup_dcookie valid len returns -ENOENT
-    {
-        let mut buf = [0u8; 32];
-        let res = portix_rt::syscall::sys_lookup_dcookie(1, buf.as_mut_ptr(), 32);
-        if res == -2 {
-            println!("[TEST 1894] sys_lookup_dcookie valid len returns -ENOENT verified");
-        } else {
-            println!("[TEST 1894] unexpected: {}", res);
+            println!("[TEST 1894] lookup_dcookie retirada: esperaba -38, dio {}", res);
         }
     }
 
@@ -28023,14 +27930,21 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1912. sys_settimeofday valid tv buffer verified
+    // 1912. [T-103] sys_settimeofday sin root (esta parte de la suite corre con uid 1001):
+    // -EPERM y CLOCK_REALTIME no se mueve. Antes devolvia 0 sin cambiar nada. El
+    // camino de root lo comprueban la TEST 4944 y `vdso-check ajuste`.
     {
-        let tv = portix_rt::syscall::TimeVal { tv_sec: 1700000000, tv_usec: 0 };
-        let res = portix_rt::syscall::sys_settimeofday(&tv as *const portix_rt::syscall::TimeVal, core::ptr::null());
-        if res == 0 {
-            println!("[TEST 1912] sys_settimeofday valid tv buffer verified");
+        use portix_rt::syscall as sc;
+        let mut a = sc::Timespec::default();
+        let mut b = sc::Timespec::default();
+        let euid = portix_rt::geteuid();
+        let _ = sc::sys_clock_gettime(0, &mut a);
+        let res = { let tv = sc::TimeVal { tv_sec: a.tv_sec + 60, tv_usec: 0 }; sc::sys_settimeofday(&tv as *const sc::TimeVal, core::ptr::null()) };
+        let _ = sc::sys_clock_gettime(0, &mut b);
+        if euid != 0 && res == -1 && b.tv_sec - a.tv_sec <= 2 {
+            println!("[TEST 1912] sys_settimeofday sin root: -EPERM y la hora no se mueve verified (T-103)");
         } else {
-            println!("[TEST 1912] unexpected: {}", res);
+            println!("[TEST 1912] sys_settimeofday sin root: euid={} res={} salto={} s", euid, res, b.tv_sec - a.tv_sec);
         }
     }
 
@@ -29056,7 +28970,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let mut interval = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 0 };
         let res = portix_rt::syscall::sys_sched_rr_get_interval(0, &mut interval);
-        if res == 0 && interval.tv_nsec == 10_000_000 {
+        if res == 0 && interval.tv_nsec == 100_000_000 {
             println!("[TEST 1982] sys_sched_rr_get_interval self quantum verified");
         } else {
             println!("[TEST 1982] sys_sched_rr_get_interval failed: res={}, nsec={}", res, interval.tv_nsec);
@@ -29569,28 +29483,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             println!("[TEST 2027] SIN-SUSTRATO: acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
             println!("[TEST 2027] SIN-SUSTRATO: acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
-        }
-    }
-
-    // 2028. sys_ustat dev 0 query verified
-    {
-        let mut ubuf = [0i64; 4];
-        let res = portix_rt::syscall::sys_ustat(0, ubuf.as_mut_ptr() as usize);
-        if res == 0 && ubuf[0] == 65536 {
-            println!("[TEST 2028] sys_ustat dev 0 query verified");
-        } else {
-            println!("[TEST 2028] sys_ustat failed: {}", res);
-        }
-    }
-
-    // 2029. sys_ustat invalid dev returns -EINVAL
-    {
-        let mut ubuf = [0i64; 4];
-        let res = portix_rt::syscall::sys_ustat(999, ubuf.as_mut_ptr() as usize);
-        if res == -22 {
-            println!("[TEST 2029] sys_ustat invalid dev returns -EINVAL verified");
-        } else {
-            println!("[TEST 2029] sys_ustat invalid dev unexpected: {}", res);
         }
     }
 
@@ -31966,16 +31858,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2248. sys_lookup_dcookie null pointer returns -EFAULT
-    {
-        let res = portix_rt::syscall::sys_lookup_dcookie(12345, core::ptr::null_mut(), 10);
-        if res == -14 {
-            println!("[TEST 2248] sys_lookup_dcookie null pointer returns -EFAULT verified");
-        } else {
-            println!("[TEST 2248] sys_lookup_dcookie null pointer failed: {}", res);
-        }
-    }
-
     // 2249. sys_personality query persona returns 0 (PER_LINUX)
     {
         let res = portix_rt::syscall::sys_personality(0xFFFF_FFFF);
@@ -33926,12 +33808,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2427. sched_rr_get_interval 10ms quantum
+    // 2427. sched_rr_get_interval 100ms quantum
     {
         let mut rr_ts = portix_rt::syscall::Timespec::default();
         let res = portix_rt::syscall::sys_sched_rr_get_interval(0, &mut rr_ts);
-        if res == 0 && rr_ts.tv_nsec == 10_000_000 {
-            println!("[TEST 2427] sched_rr_get_interval 10ms quantum verified");
+        if res == 0 && rr_ts.tv_nsec == 100_000_000 {
+            println!("[TEST 2427] sched_rr_get_interval 100ms quantum verified");
         } else {
             println!("[TEST 2427] sched_rr_get_interval failed: res={}, nsec={}", res, rr_ts.tv_nsec);
         }
@@ -34256,26 +34138,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             println!("[TEST 2457] SIN-SUSTRATO: setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
             println!("[TEST 2457] SIN-SUSTRATO: setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
-        }
-    }
-
-    // 2458. pivot_root non-root returns -EPERM
-    {
-        let res = portix_rt::syscall::sys_pivot_root(b"/\0".as_ptr(), b"/\0".as_ptr());
-        if res == -1 {
-            println!("[TEST 2458] pivot_root non-root returns -EPERM verified");
-        } else {
-            println!("[TEST 2458] pivot_root non-root failed: {}", res);
-        }
-    }
-
-    // 2459. pivot_root null pointer returns -EFAULT
-    {
-        let res = portix_rt::syscall::sys_pivot_root(core::ptr::null(), b"/\0".as_ptr());
-        if res == -14 {
-            println!("[TEST 2459] pivot_root null pointer returns -EFAULT verified");
-        } else {
-            println!("[TEST 2459] pivot_root null pointer failed: {}", res);
         }
     }
 
@@ -36270,39 +36132,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2640. sys_ustat with dev > 255 returns -EINVAL
-    {
-        let mut ubuf = [0u8; 32];
-        let res = portix_rt::syscall::sys_ustat(300, ubuf.as_mut_ptr() as usize);
-        if res == -22 {
-            println!("[TEST 2640] ustat dev > 255 returns -EINVAL verified");
-        } else {
-            println!("[TEST 2640] ustat dev > 255 failed: {}", res);
-        }
-    }
 
-
-    // 2641. sys_ustat with null ubuf returns -EFAULT
-    {
-        let res = portix_rt::syscall::sys_ustat(0, 0);
-        if res == -14 {
-            println!("[TEST 2641] ustat null buffer returns -EFAULT verified");
-        } else {
-            println!("[TEST 2641] ustat null buffer failed: {}", res);
-        }
-    }
-
-
-    // 2642. sys_ustat on dev 0 with valid 32-byte buffer returns 0
-    {
-        let mut ubuf = [0u8; 32];
-        let res = portix_rt::syscall::sys_ustat(0, ubuf.as_mut_ptr() as usize);
-        if res == 0 {
-            println!("[TEST 2642] ustat dev 0 valid buffer returned 0 verified");
-        } else {
-            println!("[TEST 2642] ustat dev 0 valid buffer failed: {}", res);
-        }
-    }
 
 
     // 2643. sys_bpf with size < 8 returns -EINVAL

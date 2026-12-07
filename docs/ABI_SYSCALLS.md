@@ -17,8 +17,8 @@ es lo que el núcleo despacha hoy.
 | Constantes de la **ABI nativa** | 354 | dialecto propio de Portix (`numbers.rs`) |
 | Nativas con brazo en el despachador | 302 | sin brazo: `ACCT`, `ADJTIMEX`, `BPF`, `CLOCK_ADJTIME`, `FANOTIFY_INIT`, `FANOTIFY_MARK`, `FSCONFIG`, `FSMOUNT`, `FSOPEN`, `FSPICK`, `FUTIMESAT`, `IOPERM`, `IOPL`, `IO_PGETEVENTS`, `IO_URING_ENTER`, `IO_URING_REGISTER`, `IO_URING_SETUP`, `KEXEC_FILE_LOAD`, `KEXEC_LOAD`, `LANDLOCK_ADD_RULE`, `LANDLOCK_CREATE_RULESET`, `LANDLOCK_RESTRICT_SELF`, `MODIFY_LDT`, `MOUNT_SETATTR`, `MSGCTL`, `MSGGET`, `MSGRCV`, `MSGSND`, `NAME_TO_HANDLE_AT`, `OPEN_BY_HANDLE_AT`, `PERF_EVENT_OPEN`, `QUOTACTL`, `QUOTACTL_FD`, `REMAP_FILE_PAGES`, `RSEQ`, `SECCOMP`, `SEMCTL`, `SEMGET`, `SEMOP`, `SEMTIMEDOP`, `SENDMMSG`, `SETDOMAINNAME`, `SETNS`, `SHMAT`, `SHMCTL`, `SHMDT`, `SHMGET`, `SWAPOFF`, `SWAPON`, `UNSHARE`, `USERFAULTFD`, `VHANGUP` |
 | Llamadas **Linux x86-64** que existen | 375 | referencia: Linux 6.12 (Debian 13) |
-| Linux **traducidas** por Portix | **191** | con brazo explícito en `linux_syscall_match` |
-| Linux **sin traducir** | **184** | devuelven `-ENOSYS (38)` y se contabilizan |
+| Linux **traducidas** por Portix | **193** | con brazo explícito en `linux_syscall_match` |
+| Linux **sin traducir** | **182** | devuelven `-ENOSYS (38)` y se contabilizan |
 | Números nativos que en Linux son **otra llamada** | 333 | el motivo de la sección 1 |
 
 ---
@@ -177,9 +177,9 @@ ignoradas; no se certifica atomicidad SMP. Control y límites (`evidencias/t006/
 
 ---
 
-## 4. ABI Linux x86-64: las 191 traducidas
+## 4. ABI Linux x86-64: las 193 traducidas
 
-De las 375 llamadas de x86-64, el núcleo traduce **191**. La última columna sólo se
+De las 375 llamadas de x86-64, el núcleo traduce **193**. La última columna sólo se
 rellena donde el comportamiento es propio o se ha corregido con medida.
 
 | nr | llamada | comportamiento propio y notas |
@@ -297,6 +297,7 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 158 | `arch_prctl` |  |
 | 161 | `chroot` |  |
 | 162 | `sync` |  |
+| 164 | `settimeofday` |  |
 | 165 | `mount` |  |
 | 166 | `umount2` |  |
 | 186 | `gettid` |  |
@@ -322,6 +323,7 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 218 | `set_tid_address` |  |
 | 219 | `restart_syscall` |  |
 | 221 | `fadvise64` | `F_SETFL` guarda `O_NONBLOCK` (0x800) en tuberías y socketpair desde T-042; antes devolvía 0 sin guardar nada |
+| 227 | `clock_settime` |  |
 | 228 | `clock_gettime` |  |
 | 229 | `clock_getres` |  |
 | 230 | `clock_nanosleep` |  |
@@ -378,7 +380,7 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 
 ---
 
-## 5. Las 184 sin traducir, por riesgo real
+## 5. Las 182 sin traducir, por riesgo real
 
 Clasificadas por impacto en un binario de distro, no por rareza.
 
@@ -442,7 +444,7 @@ Clasificadas por impacto en un binario de distro, no por rareza.
 - `459` lsm_get_self_attr · `460` lsm_set_self_attr · `461` lsm_list_modules
 - `462` mseal
 
-### 5.3 Riesgo bajo — 73 exóticas o de kernel
+### 5.3 Riesgo bajo — 71 exóticas o de kernel
 
 - `29` shmget · `30` shmat · `31` shmctl
 - `64` semget · `65` semop · `66` semctl
@@ -450,25 +452,24 @@ Clasificadas por impacto en un binario de distro, no por rareza.
 - `70` msgrcv · `71` msgctl · `125` capget
 - `126` capset · `134` uselib · `136` ustat
 - `139` sysfs · `154` modify_ldt · `159` adjtimex
-- `164` settimeofday · `175` init_module · `176` delete_module
-- `180` nfsservctl · `181` getpmsg · `182` putpmsg
-- `184` tuxcall · `187` readahead · `212` lookup_dcookie
-- `220` semtimedop · `227` clock_settime · `237` mbind
-- `238` set_mempolicy · `239` get_mempolicy · `240` mq_open
-- `241` mq_unlink · `242` mq_timedsend · `243` mq_timedreceive
-- `244` mq_notify · `245` mq_getsetattr · `246` kexec_load
-- `248` add_key · `249` request_key · `250` keyctl
-- `251` ioprio_set · `252` ioprio_get · `256` migrate_pages
-- `275` splice · `276` tee · `277` sync_file_range
-- `278` vmsplice · `279` move_pages · `298` perf_event_open
-- `299` recvmmsg · `307` sendmmsg · `312` kcmp
-- `313` finit_module · `320` kexec_file_load · `321` bpf
-- `323` userfaultfd · `324` membarrier · `326` copy_file_range
-- `327` preadv2 · `328` pwritev2 · `424` pidfd_send_signal
-- `429` move_mount · `432` fsmount · `434` pidfd_open
-- `438` pidfd_getfd · `442` mount_setattr · `443` quotactl_fd
-- `447` memfd_secret · `450` set_mempolicy_home_node · `457` statmount
-- `458` listmount
+- `175` init_module · `176` delete_module · `180` nfsservctl
+- `181` getpmsg · `182` putpmsg · `184` tuxcall
+- `187` readahead · `212` lookup_dcookie · `220` semtimedop
+- `237` mbind · `238` set_mempolicy · `239` get_mempolicy
+- `240` mq_open · `241` mq_unlink · `242` mq_timedsend
+- `243` mq_timedreceive · `244` mq_notify · `245` mq_getsetattr
+- `246` kexec_load · `248` add_key · `249` request_key
+- `250` keyctl · `251` ioprio_set · `252` ioprio_get
+- `256` migrate_pages · `275` splice · `276` tee
+- `277` sync_file_range · `278` vmsplice · `279` move_pages
+- `298` perf_event_open · `299` recvmmsg · `307` sendmmsg
+- `312` kcmp · `313` finit_module · `320` kexec_file_load
+- `321` bpf · `323` userfaultfd · `324` membarrier
+- `326` copy_file_range · `327` preadv2 · `328` pwritev2
+- `424` pidfd_send_signal · `429` move_mount · `432` fsmount
+- `434` pidfd_open · `438` pidfd_getfd · `442` mount_setattr
+- `443` quotactl_fd · `447` memfd_secret · `450` set_mempolicy_home_node
+- `457` statmount · `458` listmount
 
 Incluye IPC System V, `io_uring`, `bpf`, `perf_event_open`, `kcmp`, `mount`/`pivot_root`/`chroot`,
 `reboot`, `swapon`, `keyctl`… Implementarlas es legítimo; **no** es lo que separa a Portix de «ejecuta

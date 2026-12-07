@@ -299,8 +299,8 @@ fn syscall_dispatch_core(
         SYS_VMSPLICE               => SyscallResult(sys_vmsplice(a1 as i32, a2 as usize, a3 as usize, a4 as u32) as u64, 0),
         SYS_KCMP                   => SyscallResult(sys_kcmp(a1 as i64, a2 as i64, a3 as i32, a4, a5) as u64, 0),
         SYS_PERSONALITY            => SyscallResult(sys_personality(a1) as u64, 0),
-        SYS_PIVOT_ROOT             => SyscallResult(sys_pivot_root(a1 as usize, a2 as usize) as u64, 0),
-        SYS_LOOKUP_DCOOKIE         => SyscallResult(sys_lookup_dcookie(a1, a2 as usize, a3 as usize) as u64, 0),
+        SYS_PIVOT_ROOT             => SyscallResult((-38i64) as u64, 0), // [T-103] -ENOSYS: sin espacios de nombres de montaje (antes 0 sin efecto)
+        SYS_LOOKUP_DCOOKIE         => SyscallResult((-38i64) as u64, 0), // [T-103] -ENOSYS: obsoleta, Linux 6.8 también la retiró (antes siempre -ENOENT)
         SYS_GETRANDOM2             => SyscallResult(sys_getrandom(a1 as usize, a2 as usize, a3 as u32) as u64, 0),
         SYS_SCHED_SETAFFINITY      => SyscallResult(sys_sched_setaffinity(a1 as i64, a2 as usize, a3 as usize) as u64, 0),
         SYS_SCHED_GETAFFINITY      => SyscallResult(sys_sched_getaffinity(a1 as i64, a2 as usize, a3 as usize) as u64, 0),
@@ -311,9 +311,9 @@ fn syscall_dispatch_core(
         SYS_PROCESS_MRELEASE       => SyscallResult(sys_process_mrelease(a1 as i32, a2 as u32) as u64, 0),
         SYS_SET_MEMPOLICY          => SyscallResult(sys_set_mempolicy(a1 as i32, a2 as usize, a3 as usize) as u64, 0),
         SYS_GET_MEMPOLICY          => SyscallResult(sys_get_mempolicy(a1 as usize, a2 as usize, a3 as usize, a4 as usize, a5 as u32) as u64, 0),
-        SYS_MOVE_MOUNT             => SyscallResult(sys_move_mount(a1 as i32, a2 as usize, a3 as i32, a4 as usize, a5 as u32) as u64, 0),
+        SYS_MOVE_MOUNT             => SyscallResult((-38i64) as u64, 0), // [T-103] -ENOSYS: sin espacios de nombres de montaje (antes 0 sin efecto)
         SYS_CAPGET                 => SyscallResult(sys_capget(a1 as usize, a2 as usize) as u64, 0),
-        SYS_CAPSET                 => SyscallResult(sys_capset(a1 as usize, a2 as usize) as u64, 0),
+        SYS_CAPSET                 => SyscallResult((-38i64) as u64, 0), // [T-103] -ENOSYS: las concesiones llegan con la API propia, RFC-0004/0009 (antes 0 sin efecto)
         SYS_SCHED_GETATTR          => SyscallResult(sys_sched_getattr(a1 as i32, a2 as usize, a3 as u32, a4 as u32) as u64, 0),
         SYS_SCHED_SETATTR          => SyscallResult(sys_sched_setattr(a1 as i32, a2 as usize, a3 as u32) as u64, 0),
         SYS_STATMOUNT              => SyscallResult(sys_statmount(a1 as usize, a2 as usize, a3 as usize, a4 as u64) as u64, 0),
@@ -347,8 +347,8 @@ fn syscall_dispatch_core(
         SYS_MQ_TIMEDRECEIVE        => SyscallResult(sys_mq_timedreceive(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize) as u64, 0),
         SYS_MQ_NOTIFY              => SyscallResult(sys_mq_notify(a1 as i32, a2 as usize) as u64, 0),
         SYS_MQ_GETSETATTR          => SyscallResult(sys_mq_getsetattr(a1 as i32, a2 as usize, a3 as usize) as u64, 0),
-        SYS_SET_THREAD_AREA        => SyscallResult(sys_set_thread_area(a1 as usize) as u64, 0),
-        SYS_GET_THREAD_AREA        => SyscallResult(sys_get_thread_area(a1 as usize) as u64, 0),
+        SYS_SET_THREAD_AREA        => SyscallResult((-38i64) as u64, 0), // [T-103] -ENOSYS: sin modo de 32 bits; el TLS es arch_prctl (antes, un descriptor global compartido)
+        SYS_GET_THREAD_AREA        => SyscallResult((-38i64) as u64, 0), // [T-103] -ENOSYS: ver SYS_SET_THREAD_AREA
         SYS_SET_TID_ADDRESS        => SyscallResult(sys_set_tid_address(a1 as usize) as u64, 0),
         SYS_FINIT_MODULE           => SyscallResult(sys_finit_module(a1 as i32, a2 as usize, a3 as i32) as u64, 0),
         // [2.2.0] syslog(2)/klogctl sobre el anillo del nucleo (antes -ENOSYS; ver syslog.rs).
@@ -411,7 +411,7 @@ fn syscall_dispatch_core(
         SYS_RECVMMSG               => SyscallResult(sys_recvmmsg(a1 as i32, a2 as usize, a3 as u32, a4 as u32, a5 as usize) as u64, 0),
         SYS_PROCESS_VM_READV       => SyscallResult(sys_process_vm_readv(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize, saved_r9_from_rsp(current_rsp) as u64) as u64, 0),
         SYS_PROCESS_VM_WRITEV      => SyscallResult(sys_process_vm_writev(a1 as i32, a2 as usize, a3 as usize, a4 as usize, a5 as usize, saved_r9_from_rsp(current_rsp) as u64) as u64, 0),
-        SYS_USTAT                  => SyscallResult(sys_ustat(a1 as u32, a2 as usize) as u64, 0),
+        SYS_USTAT                  => SyscallResult((-38i64) as u64, 0), // [T-103] -ENOSYS: obsoleta, se usa statfs (antes inventaba bloques libres)
         SYS_SETFSUID               => SyscallResult(sys_setfsuid(a1 as u32) as u64, 0),
         SYS_SETFSGID               => SyscallResult(sys_setfsgid(a1 as u32) as u64, 0),
         SYS_PTRACE                 => SyscallResult(sys_ptrace(a1 as i64, a2 as i64, a3 as usize, a4 as usize) as u64, 0),
@@ -901,6 +901,12 @@ fn linux_syscall_match(
         }
         218 => { // sys_set_tid_address
             SyscallResult(sys_set_tid_address(a1 as usize) as u64, 0)
+        }
+        164 => { // [T-103] settimeofday(tv, tz): real, solo root
+            SyscallResult(sys_settimeofday(a1 as usize, a2 as usize) as u64, 0)
+        }
+        227 => { // [T-103] clock_settime(clockid, tp): real, solo root
+            SyscallResult(sys_clock_settime(a1 as i32, a2 as usize) as u64, 0)
         }
         228 => { // sys_clock_gettime
             SyscallResult(sys_clock_gettime(a1 as i32, a2 as usize) as u64, 0)
@@ -3814,6 +3820,10 @@ fn sys_getppid() -> u64 {
     process::proceso_memoria().map(|p| p.ppid).unwrap_or(0)
 }
 
+/// [T-103] Nombre de dominio NIS: una sola fuente para `uname` y
+/// `getdomainname` (antes, «localdomain» en uno y «portix.local» en el otro).
+const NOMBRE_DOMINIO: &str = "portix.local";
+
 // ── SYS_UNAME ────────────────────────────────────────────────────────────
 
 #[repr(C)]
@@ -3858,7 +3868,7 @@ fn sys_uname(buf_ptr: usize) -> i64 {
     copy_str(&mut uts.release, crate::version::PORTIX_VERSION);
     copy_str(&mut uts.version, "Portix x86_64 SMP (100% Rust Bare-Metal)");
     copy_str(&mut uts.machine, "x86_64");
-    copy_str(&mut uts.domainname, "localdomain");
+    copy_str(&mut uts.domainname, NOMBRE_DOMINIO);
 
     let bytes = unsafe {
         core::slice::from_raw_parts(&uts as *const KernelUtsName as *const u8, size)
@@ -8851,23 +8861,58 @@ fn sys_gettid() -> u64 {
     process::current_process().map(|p| p.pid).unwrap_or(0)
 }
 
+// [T-103] Planificación honesta. Portix tiene una sola política, SCHED_OTHER
+// (reparto por turnos con nice; que el nice pese en el reparto es T-155). Las
+// políticas de Linux que aquí no existen (FIFO, RR, BATCH, IDLE, DEADLINE) dan
+// -EPERM, como un Linux sin tiempo real asignado; un número desconocido,
+// -EINVAL. Antes se aceptaban y no pasaba nada.
+const SCHED_OTHER: i32 = 0;
+fn politica_sin_soporte(p: i32) -> bool { matches!(p, 1 | 2 | 3 | 5 | 6) }
+
+/// Proceso objetivo de las sched_*: pid 0 = el actual. Devuelve (pid, uid, euid).
+fn sched_objetivo(pid: i64) -> Result<(u64, u32, u32), i64> {
+    if pid < 0 { return Err(-22); } // -EINVAL
+    let pid = if pid == 0 {
+        match process::current_process() { Some(p) => p.pid, None => return Err(-3) }
+    } else { pid as u64 };
+    match process::process_by_pid(pid) {
+        Some(p) => Ok((p.pid, p.uid as u32, p.euid as u32)),
+        None => Err(-3), // -ESRCH
+    }
+}
+
+/// Regla de Linux para cambiar la planificación de otro proceso: root o el
+/// mismo usuario (euid propio = uid o euid del objetivo). Cerrada sin proceso.
+fn puede_planificar(uid: u32, euid: u32) -> bool {
+    process::current_process()
+        .map(|p| p.euid == 0 || p.euid as u32 == uid || p.euid as u32 == euid)
+        .unwrap_or(false)
+}
+
 fn sys_sched_getparam(pid: u64, param_ptr: usize) -> i64 {
+    if (pid as i64) < 0 || param_ptr == 0 {
+        return -22; // -EINVAL
+    }
+    if let Err(e) = sched_objetivo(pid as i64) { return e; }
     if !verify_user_buffer(param_ptr, 4) {
         return -14; // -EFAULT
     }
-    let cur_pid = process::current_process().map(|p| p.pid).unwrap_or(0);
-    let target = if pid == 0 { cur_pid } else { pid };
-    if process::process_by_pid(target).is_none() {
-        return -3; // -ESRCH
-    }
-    let zero = 0i32;
-    if paging::copy_to_user(param_ptr, &zero.to_ne_bytes()).is_err() {
+    // SCHED_OTHER no tiene prioridad estática: siempre 0 (verdad, no relleno).
+    if paging::copy_to_user(param_ptr, &0i32.to_ne_bytes()).is_err() {
         return -14;
     }
     0
 }
 
+/// [T-103] Con SCHED_OTHER la única prioridad estática válida es 0 (Linux).
 fn sys_sched_setparam(pid: u64, param_ptr: usize) -> i64 {
+    sched_fijar(pid as i64, SCHED_OTHER, param_ptr)
+}
+
+fn sched_fijar(pid: i64, politica: i32, param_ptr: usize) -> i64 {
+    if pid < 0 || param_ptr == 0 {
+        return -22; // -EINVAL
+    }
     if !verify_user_buffer(param_ptr, 4) {
         return -14; // -EFAULT
     }
@@ -8876,43 +8921,30 @@ fn sys_sched_setparam(pid: u64, param_ptr: usize) -> i64 {
         return -14;
     }
     let prio = i32::from_ne_bytes(pbuf);
-    if prio < 0 || prio > 99 {
+    let (_, uid, euid) = match sched_objetivo(pid) { Ok(t) => t, Err(e) => return e };
+    if politica == SCHED_OTHER {
+        if prio != 0 { return -22; } // -EINVAL
+    } else if politica_sin_soporte(politica) {
+        return -1; // -EPERM
+    } else {
         return -22; // -EINVAL
     }
-    let cur_pid = process::current_process().map(|p| p.pid).unwrap_or(0);
-    let target = if pid == 0 { cur_pid } else { pid };
-    if process::process_by_pid(target).is_none() {
-        return -3; // -ESRCH
+    if !puede_planificar(uid, euid) {
+        return -1; // -EPERM
     }
+    // SCHED_OTHER ya es la política de todo proceso: no hay nada que cambiar.
     0
 }
 
 fn sys_sched_getscheduler(pid: u64) -> i64 {
-    let cur_pid = process::current_process().map(|p| p.pid).unwrap_or(0);
-    let target = if pid == 0 { cur_pid } else { pid };
-    if process::process_by_pid(target).is_none() {
-        return -3; // -ESRCH
+    match sched_objetivo(pid as i64) {
+        Ok(_) => SCHED_OTHER as i64, // la única política que existe
+        Err(e) => e,
     }
-    0 // SCHED_OTHER
 }
 
 fn sys_sched_setscheduler(pid: u64, policy: i32, param_ptr: usize) -> i64 {
-    if policy < 0 || policy > 2 {
-        return -22; // -EINVAL
-    }
-    if param_ptr != 0 && !verify_user_buffer(param_ptr, 4) {
-        return -14; // -EFAULT
-    }
-    let cur_pid = process::current_process().map(|p| p.pid).unwrap_or(0);
-    let cur_euid = process::current_euid();
-    if policy != 0 && cur_euid != 0 {
-        return -1; // -EPERM
-    }
-    let target = if pid == 0 { cur_pid } else { pid };
-    if process::process_by_pid(target).is_none() {
-        return -3; // -ESRCH
-    }
-    0
+    sched_fijar(pid as i64, policy, param_ptr)
 }
 
 fn sys_prctl(option: i32, arg2: u64, _arg3: u64, _arg4: u64, _arg5: u64) -> i64 {
@@ -9087,18 +9119,19 @@ fn sys_tgkill(tgid: i32, tid: i32, sig: i32) -> i64 {
 }
 
 fn sys_sched_get_priority_max(policy: i32) -> i64 {
+    // Constantes por definición (Linux da lo mismo, haya o no permiso).
     match policy {
-        0 => 0, // SCHED_OTHER
-        1 | 2 => 99, // SCHED_FIFO, SCHED_RR
-        _ => -22, // -EINVAL
+        0 | 3 | 5 | 6 => 0, // OTHER, BATCH, IDLE, DEADLINE
+        1 | 2 => 99,        // FIFO, RR
+        _ => -22,           // -EINVAL
     }
 }
 
 fn sys_sched_get_priority_min(policy: i32) -> i64 {
     match policy {
-        0 => 0, // SCHED_OTHER
-        1 | 2 => 1, // SCHED_FIFO, SCHED_RR
-        _ => -22, // -EINVAL
+        0 | 3 | 5 | 6 => 0,
+        1 | 2 => 1,
+        _ => -22,
     }
 }
 
@@ -10889,12 +10922,24 @@ fn sys_fchdir(dirfd: i32) -> i32 {
     0
 }
 
+/// Número mágico de `f_type` (statfs) y `fs_type` (statmount) para un tipo de
+/// sistema de ficheros: una sola tabla para que los dos digan lo mismo.
+fn magia_fs(tipo: &str) -> i64 {
+    match tipo {
+        t if t.starts_with("ext2") || t.starts_with("ext") => 0xEF53,
+        t if t.starts_with("fat") || t.starts_with("vfat") => 0x4d44,
+        t if t.starts_with("ramfs") || t.starts_with("tmpfs") => 0x01021994,
+        t if t.starts_with("proc") => 0x9fa0,
+        _ => 0x50455254,
+    }
+}
+
 /// [T-004] `struct statfs` de Linux x86-64 (120 bytes) rellenada con los datos
 /// reales del sistema de ficheros que sirve `ruta` (`espacio()` y `tipo()`).
 fn statfs_linux(ruta: &str, buf_ptr: usize) -> i64 {
     if !verify_user_buffer(buf_ptr, 120) { return -14; }
     let Some((libres, totales, bloque, tipo)) = crate::drivers::storage::vfs::con_fs(ruta, |fs| { let (l, t, b) = fs.espacio(); (l, t, b, fs.tipo()) }) else { return -2; };
-    let f_type: i64 = match tipo { t if t.starts_with("ext2") || t.starts_with("ext") => 0xEF53, t if t.starts_with("fat") || t.starts_with("vfat") => 0x4d44, t if t.starts_with("ramfs") || t.starts_with("tmpfs") => 0x01021994, t if t.starts_with("proc") => 0x9fa0, _ => 0x50455254 };
+    let f_type = magia_fs(tipo);
     let mut b = [0u8; 120];
     let mut w = |o: usize, v: u64| b[o..o + 8].copy_from_slice(&v.to_le_bytes());
     w(0, f_type as u64); w(8, bloque as u64); w(16, totales); w(24, libres); w(32, libres);
@@ -12844,18 +12889,43 @@ fn sys_process_madvise(pidfd: i32, iov_ptr: usize, vlen: usize, advice: i32, fla
     total_bytes
 }
 
+/// [T-103] Solo root cambia la hora (RFC-0004: «solo root» hasta las
+/// concesiones). Comprobación cerrada: sin proceso actual, no.
+fn puede_cambiar_hora() -> bool {
+    process::current_process().map(|p| p.euid == 0).unwrap_or(false)
+}
+
+/// [T-103] settimeofday real (nativa 189 y Linux 164). Orden de Linux: -EFAULT
+/// al copiar, -EINVAL al validar, -EPERM al final. Portix no guarda zona
+/// horaria en el núcleo (la hora local es cosa del userland y gettimeofday
+/// siempre informa 0): una zona distinta de 0 da -EINVAL en vez de fingir.
 fn sys_settimeofday(tv_ptr: usize, tz_ptr: usize) -> i32 {
+    let mut tv = [0u8; 16];
+    if tv_ptr != 0 && (!verify_user_buffer(tv_ptr, 16) || paging::copy_from_user(&mut tv, tv_ptr, 16).is_err()) {
+        return -14; // -EFAULT
+    }
+    let mut tz = [0u8; 8];
+    if tz_ptr != 0 && (!verify_user_buffer(tz_ptr, 8) || paging::copy_from_user(&mut tz, tz_ptr, 8).is_err()) {
+        return -14; // -EFAULT
+    }
     if tv_ptr == 0 && tz_ptr == 0 {
         return 0;
     }
-    if tv_ptr != 0 && !verify_user_buffer(tv_ptr, 16) {
-        return -14; // -EFAULT
+    let seg = i64::from_ne_bytes(tv[0..8].try_into().unwrap_or_default());
+    let useg = i64::from_ne_bytes(tv[8..16].try_into().unwrap_or_default());
+    if tv_ptr != 0 && (seg < 0 || !(0..1_000_000).contains(&useg)) {
+        return -22; // -EINVAL
     }
-    if tz_ptr != 0 && !verify_user_buffer(tz_ptr, 8) {
-        return -14; // -EFAULT
+    if tz_ptr != 0 && tz != [0u8; 8] {
+        return -22; // -EINVAL: sin zona horaria del núcleo
     }
-    if process::current_uid() != 0 {
+    if !puede_cambiar_hora() {
         return -1; // -EPERM
+    }
+    if tv_ptr != 0 {
+        if let Err(e) = crate::time::rtc::ajustar(seg, useg * 1000) {
+            return e;
+        }
     }
     0
 }
@@ -13006,26 +13076,7 @@ fn sys_personality(persona: u64) -> i32 {
     anterior as i32
 }
 
-fn sys_pivot_root(new_root_ptr: usize, put_old_ptr: usize) -> i32 {
-    if !verify_user_string(new_root_ptr, 256) || !verify_user_string(put_old_ptr, 256) {
-        return -14; // -EFAULT
-    }
-    if process::current_uid() != 0 {
-        return -1; // -EPERM
-    }
-    0
-}
 
-fn sys_lookup_dcookie(cookie: u64, buf_ptr: usize, len: usize) -> i32 {
-    let _ = cookie;
-    if len == 0 {
-        return -22; // -EINVAL
-    }
-    if !verify_user_buffer(buf_ptr, len) {
-        return -14; // -EFAULT
-    }
-    -2 // -ENOENT
-}
 
 fn sys_sched_setaffinity(pid: i64, cpusetsize: usize, mask_ptr: usize) -> i32 {
     if cpusetsize < 8 { return -22; }
@@ -13079,9 +13130,12 @@ fn sys_sched_getaffinity(pid: i64, cpusetsize: usize, mask_ptr: usize) -> i32 {
     8
 }
 
+/// [T-103] clock_settime real (nativa 201 y Linux 227): solo CLOCK_REALTIME se
+/// puede fijar (los demás relojes, -EINVAL como en Linux); antes devolvía 0 a
+/// cualquier usuario sin cambiar nada.
 fn sys_clock_settime(clock_id: i32, tp_ptr: usize) -> i32 {
     if clock_id != 0 {
-        return -22; // -EINVAL (only CLOCK_REALTIME can be set)
+        return -22; // -EINVAL (solo CLOCK_REALTIME)
     }
     if tp_ptr == 0 || !verify_user_buffer(tp_ptr, core::mem::size_of::<Timespec>()) {
         return -14; // -EFAULT
@@ -13091,11 +13145,18 @@ fn sys_clock_settime(clock_id: i32, tp_ptr: usize) -> i32 {
     if paging::copy_from_user(&mut ts_bytes, tp_ptr, ts_len).is_err() {
         return -14;
     }
-    let ts = unsafe { *(ts_bytes.as_ptr() as *const Timespec) };
-    if ts.tv_nsec < 0 || ts.tv_nsec >= 1_000_000_000 {
+    let seg = i64::from_ne_bytes(ts_bytes[0..8].try_into().unwrap_or_default());
+    let nseg = i64::from_ne_bytes(ts_bytes[8..16].try_into().unwrap_or_default());
+    if seg < 0 || !(0..1_000_000_000).contains(&nseg) {
         return -22; // -EINVAL
     }
-    0
+    if !puede_cambiar_hora() {
+        return -1; // -EPERM
+    }
+    match crate::time::rtc::ajustar(seg, nseg) {
+        Ok(()) => 0,
+        Err(e) => e,
+    }
 }
 
 fn sys_getdents64(fd: i32, buf_ptr: usize, count: usize) -> i64 {
@@ -13277,21 +13338,6 @@ fn sys_get_mempolicy(mode_ptr: usize, nmask_ptr: usize, maxnode: usize, addr: us
     numa::get_mempolicy(mode_ptr, nmask_ptr, maxnode, addr, flags)
 }
 
-fn sys_move_mount(from_dirfd: i32, from_path: usize, to_dirfd: i32, to_path: usize, _flags: u32) -> i32 {
-    if from_dirfd != AT_FDCWD && (from_dirfd < 0 || from_dirfd as usize >= process::MAX_FDS) {
-        return -9;
-    }
-    if to_dirfd != AT_FDCWD && (to_dirfd < 0 || to_dirfd as usize >= process::MAX_FDS) {
-        return -9;
-    }
-    if !verify_user_string(from_path, 256) || !verify_user_string(to_path, 256) {
-        return -14;
-    }
-    if process::current_uid() != 0 {
-        return -1; // -EPERM
-    }
-    0
-}
 
 fn sys_capget(hdr_ptr: usize, data_ptr: usize) -> i32 {
     if hdr_ptr == 0 || !verify_user_buffer(hdr_ptr, core::mem::size_of::<CapUserHeader>()) {
@@ -13335,82 +13381,95 @@ fn sys_capget(hdr_ptr: usize, data_ptr: usize) -> i32 {
     0
 }
 
-fn sys_capset(hdr_ptr: usize, data_ptr: usize) -> i32 {
-    if hdr_ptr == 0 || !verify_user_buffer(hdr_ptr, core::mem::size_of::<CapUserHeader>()) {
-        return -14;
-    }
-    if data_ptr == 0 || !verify_user_buffer(data_ptr, core::mem::size_of::<CapUserData>()) {
-        return -14;
-    }
-    let mut hdr_bytes = [0u8; core::mem::size_of::<CapUserHeader>()];
-    let len = hdr_bytes.len();
-    if paging::copy_from_user(&mut hdr_bytes, hdr_ptr, len).is_err() {
-        return -14;
-    }
-    let hdr = unsafe { *(hdr_bytes.as_ptr() as *const CapUserHeader) };
-    if hdr.pid < 0 {
-        return -22;
-    }
-    if hdr.version != LINUX_CAPABILITY_VERSION_1
-        && hdr.version != LINUX_CAPABILITY_VERSION_2
-        && hdr.version != LINUX_CAPABILITY_VERSION_3
-    {
-        return -22;
-    }
-    0
-}
 
+/// [T-103] Datos reales: SCHED_OTHER y el nice del proceso (antes, ceros).
 fn sys_sched_getattr(pid: i32, attr_ptr: usize, size: u32, flags: u32) -> i32 {
-    if pid < 0 || flags != 0 {
-        return -22;
+    let tam = core::mem::size_of::<SchedAttr>() as u32;
+    if attr_ptr == 0 || pid < 0 || flags != 0 || size < tam || size as usize > PAGE_SIZE {
+        return -22; // -EINVAL
     }
-    let expected_size = core::mem::size_of::<SchedAttr>() as u32;
-    if size < expected_size {
-        return -22;
-    }
-    if attr_ptr == 0 || !verify_user_buffer(attr_ptr, expected_size as usize) {
-        return -14;
+    let (objetivo, _, _) = match sched_objetivo(pid as i64) { Ok(t) => t, Err(e) => return e as i32 };
+    let nice = match process::getpriority(0, objetivo) { Ok(n) => n, Err(e) => return e };
+    if !verify_user_buffer(attr_ptr, tam as usize) {
+        return -14; // -EFAULT
     }
     let attr = SchedAttr {
-        size: expected_size,
-        sched_policy: 0, // SCHED_OTHER
+        size: tam,
+        sched_policy: SCHED_OTHER as u32,
         sched_flags: 0,
-        sched_nice: 0,
+        sched_nice: nice,
         sched_priority: 0,
         sched_runtime: 0,
         sched_deadline: 0,
         sched_period: 0,
     };
-    let _ = paging::copy_to_user(attr_ptr, unsafe {
-        core::slice::from_raw_parts(&attr as *const SchedAttr as *const u8, expected_size as usize)
-    });
+    if paging::copy_to_user(attr_ptr, unsafe {
+        core::slice::from_raw_parts(&attr as *const SchedAttr as *const u8, tam as usize)
+    }).is_err() {
+        return -14;
+    }
     0
 }
 
+/// [T-103] SCHED_OTHER con su nice se aplica de verdad (vía `setpriority`);
+/// SCHED_FLAG_KEEP_POLICY (0x08) y SCHED_FLAG_KEEP_PARAMS (0x10) se respetan; el
+/// resto de banderas (reset-on-fork, reclaim, util-clamp) no existen: -EINVAL.
 fn sys_sched_setattr(pid: i32, attr_ptr: usize, flags: u32) -> i32 {
-    if pid < 0 || flags != 0 {
-        return -22;
+    const KEEP_POLICY: u64 = 0x08;
+    const KEEP_PARAMS: u64 = 0x10;
+    if attr_ptr == 0 || pid < 0 || flags != 0 {
+        return -22; // -EINVAL
     }
-    let expected_size = core::mem::size_of::<SchedAttr>();
-    if attr_ptr == 0 || !verify_user_buffer(attr_ptr, expected_size) {
-        return -14;
+    let tam = core::mem::size_of::<SchedAttr>();
+    if !verify_user_buffer(attr_ptr, tam) {
+        return -14; // -EFAULT
     }
     let mut attr_bytes = [0u8; core::mem::size_of::<SchedAttr>()];
-    if paging::copy_from_user(&mut attr_bytes, attr_ptr, expected_size).is_err() {
+    if paging::copy_from_user(&mut attr_bytes, attr_ptr, tam).is_err() {
         return -14;
     }
-    let attr = unsafe { *(attr_bytes.as_ptr() as *const SchedAttr) };
-    if attr.sched_policy > 6 {
+    let attr = unsafe { core::ptr::read_unaligned(attr_bytes.as_ptr() as *const SchedAttr) };
+    if attr.size != 0 && (attr.size as usize) < tam {
+        return -7; // -E2BIG, como Linux con un tamaño menor que la versión 0
+    }
+    let (objetivo, uid, euid) = match sched_objetivo(pid as i64) { Ok(t) => t, Err(e) => return e as i32 };
+    if attr.sched_flags & !(KEEP_POLICY | KEEP_PARAMS) != 0 {
         return -22;
     }
-    if attr.sched_nice < -20 || attr.sched_nice > 19 {
+    if attr.sched_flags & KEEP_POLICY == 0 {
+        let politica = attr.sched_policy as i32;
+        if politica_sin_soporte(politica) { return -1; } // -EPERM
+        if politica != SCHED_OTHER { return -22; }
+    }
+    if attr.sched_priority != 0 {
         return -22;
+    }
+    let cambia_nice = attr.sched_flags & KEEP_PARAMS == 0;
+    if cambia_nice && !(-20..=19).contains(&attr.sched_nice) {
+        return -22;
+    }
+    if !puede_planificar(uid, euid) {
+        return -1; // -EPERM
+    }
+    if cambia_nice {
+        if let Err(e) = process::setpriority(0, objetivo, attr.sched_nice) {
+            return e;
+        }
     }
     0
 }
 
+/// [T-103] statmount nativa con datos reales de la tabla de montajes (antes,
+/// un montaje inventado). `req.mnt_id` es el id estable del montaje
+/// (`vfs::montajes_con_id`). Rellena id, padre y tipo (el mismo número que
+/// `statfs` sobre su punto); `mnt_root`/`mnt_point` quedan a 0 y fuera de
+/// `mask`, que dice qué campos son válidos.
+const STATMOUNT_ID: u64 = 0x1;
+const STATMOUNT_PADRE: u64 = 0x2;
+const STATMOUNT_TIPO: u64 = 0x4;
 fn sys_statmount(req_ptr: usize, buf_ptr: usize, bufsize: usize, flags: u64) -> i64 {
-    if req_ptr == 0 || !verify_user_buffer(req_ptr, core::mem::size_of::<MntIdReq>()) {
+    let req_len = core::mem::size_of::<MntIdReq>();
+    if req_ptr == 0 || !verify_user_buffer(req_ptr, req_len) {
         return -14;
     }
     let sm_size = core::mem::size_of::<Statmount>();
@@ -13423,37 +13482,73 @@ fn sys_statmount(req_ptr: usize, buf_ptr: usize, bufsize: usize, flags: u64) -> 
     if flags != 0 {
         return -22;
     }
+    let mut rb = [0u8; core::mem::size_of::<MntIdReq>()];
+    if paging::copy_from_user(&mut rb, req_ptr, req_len).is_err() {
+        return -14;
+    }
+    let mnt_id = u64::from_ne_bytes(rb[8..16].try_into().unwrap_or_default());
+    let Some((id, padre, punto)) = crate::drivers::storage::vfs::montajes_con_id()
+        .into_iter().find(|(i, _, _)| *i == mnt_id) else {
+        return -2; // -ENOENT
+    };
+    let tipo = crate::drivers::storage::vfs::con_fs(&punto, |fs| magia_fs(fs.tipo())).unwrap_or(0x50455254);
     let sm = Statmount {
         size: sm_size as u32,
-        mnt_id: 1,
-        mnt_parent_id: 0,
-        fs_type: 0x4d44, // FAT32 / RamFS
+        mnt_id: id,
+        mnt_parent_id: padre,
+        fs_type: tipo as u64,
         mnt_root: 0,
         mnt_point: 0,
-        mask: 0x7f,
+        mask: STATMOUNT_ID | STATMOUNT_PADRE | STATMOUNT_TIPO,
     };
-    let _ = paging::copy_to_user(buf_ptr, unsafe {
+    if paging::copy_to_user(buf_ptr, unsafe {
         core::slice::from_raw_parts(&sm as *const Statmount as *const u8, sm_size)
-    });
+    }).is_err() {
+        return -14;
+    }
     0
 }
 
-fn sys_listmount(_req_ptr: usize, mnt_ids_ptr: usize, nr_mnt_ids: usize, flags: u64) -> i64 {
+/// [T-103] listmount nativa con la tabla real (antes, los ids fijos [1, 2]).
+/// `req.mnt_id` = 0 lista todos los montajes; otro valor, los hijos de ese
+/// montaje (-ENOENT si no existe). `req.param` = último id ya visto (0 para
+/// empezar): devuelve los ids mayores, en orden, hasta `nr_mnt_ids`.
+fn sys_listmount(req_ptr: usize, mnt_ids_ptr: usize, nr_mnt_ids: usize, flags: u64) -> i64 {
     if mnt_ids_ptr == 0 || nr_mnt_ids == 0 {
         return -14;
     }
-    if !verify_user_buffer(mnt_ids_ptr, nr_mnt_ids * 8) {
+    let Some(bytes) = nr_mnt_ids.checked_mul(8) else { return -22; };
+    if !verify_user_buffer(mnt_ids_ptr, bytes) {
         return -14;
     }
     if flags != 0 {
         return -22;
     }
-    let mounts = [1u64, 2u64];
-    let to_copy = core::cmp::min(mounts.len(), nr_mnt_ids);
-    let _ = paging::copy_to_user(mnt_ids_ptr, unsafe {
-        core::slice::from_raw_parts(mounts.as_ptr() as *const u8, to_copy * 8)
-    });
-    to_copy as i64
+    let req_len = core::mem::size_of::<MntIdReq>();
+    if req_ptr == 0 || !verify_user_buffer(req_ptr, req_len) {
+        return -14;
+    }
+    let mut rb = [0u8; core::mem::size_of::<MntIdReq>()];
+    if paging::copy_from_user(&mut rb, req_ptr, req_len).is_err() {
+        return -14;
+    }
+    let padre = u64::from_ne_bytes(rb[8..16].try_into().unwrap_or_default());
+    let desde = u64::from_ne_bytes(rb[16..24].try_into().unwrap_or_default());
+    let montajes = crate::drivers::storage::vfs::montajes_con_id();
+    if padre != 0 && !montajes.iter().any(|(i, _, _)| *i == padre) {
+        return -2; // -ENOENT
+    }
+    let ids: alloc::vec::Vec<u64> = montajes.iter()
+        .filter(|(i, p, _)| *i > desde && (padre == 0 || (*p == padre && *i != padre)))
+        .map(|(i, _, _)| *i)
+        .take(nr_mnt_ids)
+        .collect();
+    let mut out = alloc::vec::Vec::with_capacity(ids.len() * 8);
+    for i in &ids { out.extend_from_slice(&i.to_ne_bytes()); }
+    if paging::copy_to_user(mnt_ids_ptr, &out).is_err() {
+        return -14;
+    }
+    ids.len() as i64
 }
 
 // ── Sockets & System V IPC Subsystems (Syscalls 225-240) ────────────────────
@@ -14141,17 +14236,17 @@ fn sys_ioprio_set(which: i32, who: i32, ioprio: i32) -> i32 {
     }
 }
 
+/// [T-103] El cuanto real del planificador (TIME_SLICE ticks = 100 ms; antes
+/// decía 10 ms). Linux también informa el turno para SCHED_OTHER.
 fn sys_sched_rr_get_interval(pid: i32, interval_ptr: usize) -> i32 {
-    if pid < 0 {
-        return -22; // -EINVAL
-    }
-    if pid > 0 && process::process_by_pid(pid as u64).is_none() {
-        return -3; // -ESRCH
+    if let Err(e) = sched_objetivo(pid as i64) {
+        return e as i32;
     }
     if interval_ptr == 0 || !verify_user_buffer(interval_ptr, 16) {
         return -14; // -EFAULT
     }
-    let ts = [0i64, 10_000_000i64]; // 10ms quantum
+    let ns = process::TIME_SLICE * crate::time::pit::NS_POR_TICK;
+    let ts = [(ns / 1_000_000_000) as i64, (ns % 1_000_000_000) as i64];
     let bytes = unsafe { core::slice::from_raw_parts(ts.as_ptr() as *const u8, 16) };
     if paging::copy_to_user(interval_ptr, bytes).is_err() {
         return -14;
@@ -14488,49 +14583,8 @@ fn sys_mq_getsetattr(mqdes: i32, newattr_ptr: usize, oldattr_ptr: usize) -> i32 
     0
 }
 
-static THREAD_AREA_DESC: crate::arch::Spinlock<[u8; 16]> = crate::arch::Spinlock::new([0u8; 16]);
 
-fn sys_set_thread_area(u_info_ptr: usize) -> i32 {
-    if u_info_ptr == 0 || !verify_user_buffer(u_info_ptr, 16) {
-        return -14; // -EFAULT
-    }
-    let mut buf = [0u8; 16];
-    if paging::copy_from_user(&mut buf, u_info_ptr, 16).is_err() {
-        return -14;
-    }
-    let entry_num = i32::from_ne_bytes(buf[0..4].try_into().unwrap_or_default());
-    let assigned = if entry_num == -1 { 12i32 } else { entry_num };
-    buf[0..4].copy_from_slice(&assigned.to_ne_bytes());
-    let _ = paging::copy_to_user(u_info_ptr, &buf);
 
-    let mut stored = THREAD_AREA_DESC.lock();
-    stored.copy_from_slice(&buf);
-    0
-}
-
-fn sys_get_thread_area(u_info_ptr: usize) -> i32 {
-    if u_info_ptr == 0 || !verify_user_buffer(u_info_ptr, 16) {
-        return -14; // -EFAULT
-    }
-    let mut buf = [0u8; 16];
-    if paging::copy_from_user(&mut buf, u_info_ptr, 16).is_err() {
-        return -14;
-    }
-    let entry_number = i32::from_ne_bytes(buf[0..4].try_into().unwrap_or_default());
-    if entry_number < 12 || entry_number > 14 {
-        return -22; // -EINVAL
-    }
-    let stored = THREAD_AREA_DESC.lock();
-    let mut out = *stored;
-    out[0..4].copy_from_slice(&entry_number.to_ne_bytes());
-    // base_addr at offset 4..12, limit at offset 12..16
-    let base: u32 = 0x20000000;
-    let limit: u32 = 0xFFFFF;
-    out[4..8].copy_from_slice(&base.to_ne_bytes());
-    out[8..12].copy_from_slice(&limit.to_ne_bytes());
-    let _ = paging::copy_to_user(u_info_ptr, &out);
-    0
-}
 
 fn sys_set_tid_address(tidptr: usize) -> i32 {
     if tidptr != 0 && !verify_user_buffer(tidptr, 4) {
@@ -15945,16 +15999,20 @@ fn sys_utimes(path_ptr: usize, times_ptr: usize) -> i32 {
 
 // ── Syscalls 331 - 345: Modern POSIX Primitives & Process Virtualization ─────
 
+/// [T-103] Lee la misma fuente que `uname` (`NOMBRE_DOMINIO`). Semántica
+/// nativa: si el nombre con su NUL no cabe en `len`, -EINVAL (no se recorta en
+/// silencio; antes el corte era un «menos de 8» arbitrario).
 fn sys_getdomainname(name_ptr: usize, len: usize) -> i32 {
-    if name_ptr == 0 || !verify_user_buffer(name_ptr, len) {
-        return -14; // -EFAULT
-    }
-    if len < 8 {
+    let nombre = NOMBRE_DOMINIO.as_bytes();
+    if len < nombre.len() + 1 {
         return -22; // -EINVAL
     }
-    let domain = b"portix.local\0";
-    let copy_len = domain.len().min(len);
-    if paging::copy_to_user(name_ptr, &domain[..copy_len]).is_err() {
+    if name_ptr == 0 || !verify_user_buffer(name_ptr, nombre.len() + 1) {
+        return -14; // -EFAULT
+    }
+    let mut buf = [0u8; 65];
+    buf[..nombre.len()].copy_from_slice(nombre);
+    if paging::copy_to_user(name_ptr, &buf[..nombre.len() + 1]).is_err() {
         return -14;
     }
     0
@@ -16031,20 +16089,6 @@ fn sys_process_vm_writev(pid: i32, lvec_ptr: usize, liovcnt: usize, rvec_ptr: us
     vm_remoto::process_vm_rw(pid, lvec_ptr, liovcnt, rvec_ptr, riovcnt, flags, true)
 }
 
-fn sys_ustat(dev: u32, ubuf_ptr: usize) -> i32 {
-    if dev > 255 {
-        return -22; // -EINVAL
-    }
-    if ubuf_ptr == 0 || !verify_user_buffer(ubuf_ptr, 32) {
-        return -14; // -EFAULT
-    }
-    let ustat_data = [65536i64, 4096i64, 0i64, 0i64];
-    let bytes = unsafe { core::slice::from_raw_parts(ustat_data.as_ptr() as *const u8, 32) };
-    if paging::copy_to_user(ubuf_ptr, bytes).is_err() {
-        return -14;
-    }
-    0
-}
 
 fn sys_setfsuid(fsuid: u32) -> i32 {
     process::setfsuid(fsuid) as i32

@@ -11,6 +11,11 @@
 //     SIGSEGV);
 // e informa del coste por llamada frente al syscall.
 //
+// [T-103] `vdso-check ajuste` (como root): mueve CLOCK_REALTIME con las
+// llamadas de Linux 227 (clock_settime, +3600,75 s) y 164 (settimeofday, para
+// volver), y comprueba que el vDSO sigue la hora nueva con la fracción de
+// segundo (la época viaja empaquetada en segundos y nanosegundos).
+//
 // 100% Rust no_std, sin libc.
 
 #![no_std]
@@ -138,7 +143,14 @@ extern "C" fn segv_handler(sig: u64) {
 }
 
 #[no_mangle]
-pub extern "C" fn main(_argc: i32, _argv: *const *const u8, envp: *const *const u8) -> i32 {
+pub extern "C" fn main(argc: i32, argv: *const *const u8, envp: *const *const u8) -> i32 {
+    // SAFETY: el núcleo deja en argv `argc` punteros a cadenas terminadas en 0.
+    let modo_ajuste = argc >= 2 && unsafe {
+        let p = *argv.add(1);
+        let mut n = 0usize;
+        while !p.is_null() && *p.add(n) != 0 { n += 1; }
+        !p.is_null() && core::slice::from_raw_parts(p, n) == b"ajuste"
+    };
     println!("=== Verificador del vDSO (clock_gettime sin syscall) ===");
     let eh = unsafe { auxv_lookup(envp, AT_SYSINFO_EHDR) } as usize;
     if eh == 0 {
@@ -159,6 +171,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, envp: *const *const 
     let cgt: ClockGettime = unsafe { core::mem::transmute(cgt) };
     let gtod: Gettimeofday = unsafe { core::mem::transmute(gtod) };
     let tim: Time = unsafe { core::mem::transmute(tim) };
+    if modo_ajuste { return ajuste(cgt, gtod, tim); }
 
     // 1) Cada lectura del vDSO entre dos del syscall (MONOTONIC, BOOTTIME, REALTIME).
     for &(clk, nombre) in &[(CLOCK_MONOTONIC, "MONOTONIC"), (CLOCK_BOOTTIME, "BOOTTIME"), (CLOCK_REALTIME, "REALTIME")] {
@@ -310,6 +323,78 @@ impl core::fmt::Write for Buf {
         self.b[self.n..self.n + k].copy_from_slice(&s.as_bytes()[..k]);
         self.n += k;
         Ok(())
+    }
+}
+
+/// Lecturas del vDSO entre dos del syscall (REALTIME), gettimeofday y time:
+/// las tres rutas del vDSO que suman la época.
+fn coherencia_realtime(cgt: ClockGettime, gtod: Gettimeofday, tim: Time) -> bool {
+    let mut malos = 0u32;
+    for _ in 0..2000 {
+        let (mut a, mut v, mut b) = (Timespec::default(), Timespec::default(), Timespec::default());
+        sys_clock(CLOCK_REALTIME, &mut a);
+        let r = cgt(CLOCK_REALTIME, &mut v);
+        sys_clock(CLOCK_REALTIME, &mut b);
+        if r != 0 || v.nsec < 0 || v.nsec >= 1_000_000_000 || ns(&v) < ns(&a) || ns(&v) > ns(&b) { malos += 1; }
+    }
+    let mut a = Timespec::default();
+    let mut tv = Timeval::default();
+    sys_clock(CLOCK_REALTIME, &mut a);
+    let r = gtod(&mut tv, core::ptr::null_mut());
+    let mut b = Timespec::default();
+    sys_clock(CLOCK_REALTIME, &mut b);
+    let us = tv.sec as u64 * 1_000_000 + tv.usec as u64;
+    let gtod_ok = r == 0 && us >= ns(&a) / 1000 && us <= ns(&b) / 1000 && tv.usec < 1_000_000;
+    let s0 = unsafe { linux_syscall(201, 0, 0, 0) };
+    let t1 = tim(core::ptr::null_mut());
+    let s1 = unsafe { linux_syscall(201, 0, 0, 0) };
+    let time_ok = t1 >= s0 && t1 <= s1;
+    println!("  vDSO tras el ajuste: {} lecturas fuera de rango, gettimeofday={} time={} ({}..{})", malos, gtod_ok, t1, s0, s1);
+    malos == 0 && gtod_ok && time_ok
+}
+
+/// [T-103] Modo `ajuste`: CLOCK_REALTIME se mueve por la ABI de Linux y el vDSO
+/// lo sigue; después se deshace. Errores: reloj no ajustable, zona horaria y
+/// hora anterior al monótono dan EINVAL.
+fn ajuste(cgt: ClockGettime, gtod: Gettimeofday, tim: Time) -> i32 {
+    println!("=== vDSO tras ajustar la hora (clock_settime 227 / settimeofday 164) ===");
+    const DELTA: u64 = 3_600_750_000_000; // 3600,75 s: la fracción fuerza el acarreo
+    let mut t0 = Timespec::default();
+    sys_clock(CLOCK_REALTIME, &mut t0);
+    let obj = ns(&t0) + DELTA;
+    let ts = Timespec { sec: (obj / 1_000_000_000) as i64, nsec: (obj % 1_000_000_000) as i64 };
+    let r1 = unsafe { linux_syscall(227, CLOCK_REALTIME as u64, &ts as *const Timespec as u64, 0) };
+    let mut t1 = Timespec::default();
+    sys_clock(CLOCK_REALTIME, &mut t1);
+    let movido = ns(&t1).wrapping_sub(ns(&t0));
+    check(r1 == 0 && movido >= DELTA && movido < DELTA + 2_000_000_000,
+          fmt_line(format_args!("clock_settime(227) +3600,75 s: r={} movido={} ns", r1, movido)));
+    check(coherencia_realtime(cgt, gtod, tim), "vDSO coherente con la hora nueva (clock_gettime, gettimeofday, time)");
+    let mut ahora = Timespec::default();
+    sys_clock(CLOCK_REALTIME, &mut ahora);
+    let atras = ns(&ahora) - DELTA;
+    let tv = Timeval { sec: (atras / 1_000_000_000) as i64, usec: ((atras % 1_000_000_000) / 1000) as i64 };
+    let r2 = unsafe { linux_syscall(164, &tv as *const Timeval as u64, 0, 0) };
+    let mut t2 = Timespec::default();
+    sys_clock(CLOCK_REALTIME, &mut t2);
+    let resto = ns(&t2) as i128 - ns(&t0) as i128;
+    check(r2 == 0 && resto >= 0 && resto < 3_000_000_000,
+          fmt_line(format_args!("settimeofday(164) deshace el ajuste: r={} diferencia con el inicio={} ns", r2, resto)));
+    check(coherencia_realtime(cgt, gtod, tim), "vDSO coherente tras deshacer");
+    let mono = Timespec { sec: 1, nsec: 0 };
+    let r_mono = unsafe { linux_syscall(227, CLOCK_MONOTONIC as u64, &mono as *const Timespec as u64, 0) };
+    let r_cero = unsafe { linux_syscall(227, CLOCK_REALTIME as u64, &Timespec::default() as *const Timespec as u64, 0) };
+    let tz: [i32; 2] = [60, 0];
+    let r_tz = unsafe { linux_syscall(164, 0, tz.as_ptr() as u64, 0) };
+    check(r_mono == -22 && r_cero == -22 && r_tz == -22,
+          fmt_line(format_args!("EINVAL: CLOCK_MONOTONIC={} hora 0 (antes del monotono)={} zona horaria={}", r_mono, r_cero, r_tz)));
+    let f = FALLOS.load(Ordering::Relaxed);
+    if f == 0 {
+        println!("[VDSO-AJUSTE-PASS] la hora se ajusta por la ABI de Linux y el vDSO la sigue con la fraccion de segundo");
+        0
+    } else {
+        println!("[VDSO-AJUSTE-FAIL] {} comprobaciones fallidas", f);
+        1
     }
 }
 

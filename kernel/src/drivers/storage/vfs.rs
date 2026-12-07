@@ -244,7 +244,13 @@ pub struct MountEntry {
     pub path:    [u8; 64],
     pub path_len: usize,
     pub fs_type: FsType,
+    /// [T-103] Identificador estable del montaje (`statmount`/`listmount`):
+    /// la tabla se compacta al desmontar, así que el índice no sirve.
+    pub id: u64,
 }
+
+/// [T-103] Siguiente id de montaje; nunca se reutiliza (como en Linux).
+static SIGUIENTE_ID_MONTAJE: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
 
 #[derive(Copy, Clone)]
 pub struct UniversalSymlink {
@@ -283,22 +289,22 @@ impl VfsState {
     const fn new() -> Self {
         VfsState {
             table: [
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
-                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
+                MountEntry { path: [0; 64], path_len: 0, fs_type: FsType::Fat32, id: 0 },
             ],
             count: 0,
             ramfs: None,
@@ -316,6 +322,7 @@ impl VfsState {
         self.table[self.count].path[n] = 0;
         self.table[self.count].path_len = n;
         self.table[self.count].fs_type = fs_type;
+        self.table[self.count].id = SIGUIENTE_ID_MONTAJE.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         self.count += 1;
 
         if fs_type == FsType::RamFs && self.ramfs.is_none() {
@@ -508,6 +515,37 @@ fn montajes_tabla() -> Vec<(usize, String, &'static str)> {
     // La raíz primero, como en Linux.
     montajes.sort_by_key(|(_, p, _)| if p == "/" { 0 } else { 1 });
     montajes
+}
+
+/// [T-103] Montajes con su id estable y el id del padre (el montaje que contiene
+/// su punto, por el prefijo más largo; la raíz es su propio padre, como en
+/// Linux), ordenados por id. Lo leen `statmount` y `listmount`.
+pub fn montajes_con_id() -> Vec<(u64, u64, String)> {
+    let guard = VFS.lock();
+    let mut v: Vec<(u64, String)> = Vec::new();
+    for i in 0..guard.count {
+        let plen = guard.table[i].path_len;
+        if let Ok(p) = core::str::from_utf8(&guard.table[i].path[..plen]) {
+            v.push((guard.table[i].id, String::from(p)));
+        }
+    }
+    drop(guard);
+    let contiene = |padre: &str, hijo: &str| -> bool {
+        if padre == hijo { return false; }
+        if padre == "/" { return hijo.starts_with('/'); }
+        hijo.len() > padre.len() && hijo.starts_with(padre) && hijo.as_bytes()[padre.len()] == b'/'
+    };
+    let mut out: Vec<(u64, u64, String)> = Vec::new();
+    for (id, p) in v.iter() {
+        let padre = v.iter()
+            .filter(|(_, q)| contiene(q, p))
+            .max_by_key(|(_, q)| q.len())
+            .map(|(pid, _)| *pid)
+            .unwrap_or(*id);
+        out.push((*id, padre, p.clone()));
+    }
+    out.sort_by_key(|(id, _, _)| *id);
+    out
 }
 
 /// Contenido real de `/proc/mounts` (formato de Linux: origen, punto, tipo,

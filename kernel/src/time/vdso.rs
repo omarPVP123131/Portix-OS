@@ -10,7 +10,9 @@
 // mmap/munmap/mprotect (por encima de USER_STACK_TOP, que esas rutas rechazan):
 //
 //   VDSO_DATA_ADDR   datos (sólo lectura, NX): tick, TSC de ese tick, Hz del
-//                    TSC y epoch del arranque, bajo un contador de secuencia.
+//                    TSC y la época (CLOCK_REALTIME − monótono, en segundos y
+//                    nanosegundos empaquetados; cambia con settimeofday y
+//                    clock_settime, T-103), bajo un contador de secuencia.
 //   VDSO_IMAGE_ADDR  un ELF ET_DYN mínimo (DT_HASH + dynsym + dynstr, que es lo
 //                    que leen musl `__vdsosym` y glibc `setup_vdso`) con el
 //                    código, escrito a mano más abajo.
@@ -36,7 +38,8 @@ pub const VDSO_DATA_ADDR: usize = 0x7F00_0020_0000;
 pub const VDSO_IMAGE_ADDR: usize = VDSO_DATA_ADDR + 0x1000;
 
 /// Disposición fija que lee el código del vDSO:
-///   0 seq · 8 ticks · 16 TSC del tick · 24 Hz del TSC · 32 epoch del arranque
+///   0 seq · 8 ticks · 16 TSC del tick · 24 Hz del TSC · 32 época empaquetada
+///   ([T-103] segundos << 30 | nanosegundos: un solo atómico, ver `set_epoca`)
 ///   · 40 multiplicador 32.32 (`pit::TSC_NS_MULT`) · 48 segundos del tick
 ///   · 56 nanosegundos del tick dentro de su segundo.
 /// Los segundos y nanosegundos del tick los calcula `pit_tick`: así el vDSO no
@@ -106,9 +109,16 @@ pub fn publish(ticks: u64, tsc_base: u64, tsc_hz: u64, ns_mult: u64) {
     d.seq.fetch_add(1, Ordering::Release);
 }
 
-/// Epoch del arranque (CLOCK_REALTIME = epoch + monótono). Constante tras `rtc::init`.
-pub fn set_boot_epoch(epoch: i64) {
-    VDSO_DATA.boot_epoch.store(epoch, Ordering::Relaxed);
+/// [T-103] Época del reloj monótono (CLOCK_REALTIME = época + monótono), en ns
+/// Unix. Cambia en `rtc::init` y en cada settimeofday/clock_settime. Se guarda
+/// empaquetada, segundos << 30 | nanosegundos (34 + 30 bits, hasta el año
+/// 2514, ver `rtc::SEG_MAX_AJUSTE`), para que el vDSO la lea de una sola carga
+/// y sin dividir. 0 = desconocida (el vDSO cae al syscall). Nunca es negativa:
+/// `rtc::ajustar` rechaza una hora anterior al monótono.
+pub fn set_epoca(epoca_ns: i64) {
+    let e = epoca_ns.max(0) as u64;
+    let empaquetada = ((e / 1_000_000_000) << 30) | (e % 1_000_000_000);
+    VDSO_DATA.boot_epoch.store(empaquetada as i64, Ordering::Release);
 }
 
 /// ¿Está mapeado el vDSO en el espacio maestro?
@@ -304,7 +314,16 @@ core::arch::global_asm!(
     "mov rcx, qword ptr [rip + .Limg - 4096 + 32]",
     "test rcx, rcx",
     "jz .Lcgt_sys",
+    "mov r9d, ecx",
+    "and r9d, 0x3FFFFFFF",
+    "shr rcx, 30",
     "add rax, rcx",
+    "add rdx, r9",
+    "cmp rdx, 999999999",
+    "jbe .Lcgt_rt_ok",
+    "sub rdx, 1000000000",
+    "inc rax",
+    ".Lcgt_rt_ok:",
     "mov qword ptr [rsi], rax",
     "mov qword ptr [rsi + 8], rdx",
     "xor eax, eax",
@@ -332,7 +351,16 @@ core::arch::global_asm!(
     "mov rcx, qword ptr [rip + .Limg - 4096 + 32]",
     "test rcx, rcx",
     "jz .Lgtod_sys",
+    "mov r9d, ecx",
+    "and r9d, 0x3FFFFFFF",
+    "shr rcx, 30",
     "add rax, rcx",
+    "add rdx, r9",
+    "cmp rdx, 999999999",
+    "jbe .Lgtod_rt_ok",
+    "sub rdx, 1000000000",
+    "inc rax",
+    ".Lgtod_rt_ok:",
     "mov qword ptr [rdi], rax",
     // µs = ns / 1000 = (ns × 274877907) >> 38, exacto para ns < 2³².
     "imul rdx, rdx, 274877907",
@@ -350,13 +378,25 @@ core::arch::global_asm!(
     "syscall",
     "ret",
     ".Lgettimeofday_end:",
-    // time_t __vdso_time(time_t *t): epoch + segundos del tick, como `sys_time`.
+    // time_t __vdso_time(time_t *t): época + tick, a la resolución del tick,
+    // como `sys_time` (`rtc::now_epoch`).
     ".Ltime:",
     "mov rcx, qword ptr [rip + .Limg - 4096 + 32]",
     "test rcx, rcx",
     "jz .Ltime_sys",
     "mov rax, qword ptr [rip + .Limg - 4096 + 48]",
+    "mov rdx, qword ptr [rip + .Limg - 4096 + 56]",
+    "mov r9d, ecx",
+    "and r9d, 0x3FFFFFFF",
+    "shr rcx, 30",
     "add rax, rcx",
+    "add rdx, r9",
+    "cmp rdx, 999999999",
+    "jbe .Ltime_rt_ok",
+    "sub rdx, 1000000000",
+    "inc rax",
+    ".Ltime_rt_ok:",
+
     "test rdi, rdi",
     "jz .Ltime_ret",
     "mov qword ptr [rdi], rax",

@@ -60,7 +60,7 @@ que puede fallar. Buenos puntos de entrada:
 |------|-----------|-------|
 | Revisar un documento de referencia contra el código (su cabecera dice «Revisado: pendiente») | Baja | T-150 |
 | Convertir comprobaciones que solo buscan un rótulo en pruebas que pueden fallar | Media | T-104, T-106 |
-| Llamadas nativas que devuelven 0 sin hacer nada | Media | T-103 |
+| Que el planificador respete el nice (medir el reparto de CPU) | Media | T-155 |
 
 La consola del núcleo no gana órdenes nuevas: se queda en consola de texto
 ([RFC-0015](docs/plan/rfc/RFC-0015-escritorio-unico.md)); las herramientas van en Ring 3.

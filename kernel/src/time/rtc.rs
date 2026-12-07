@@ -5,9 +5,15 @@
 //! tiempo de pared es `epoch_arranque + ticks/PIT_HZ`. Necesario para validar
 //! la vigencia de certificados X.509 en el cliente TLS 1.3.
 
-use core::sync::atomic::{AtomicI64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
-static BOOT_EPOCH: AtomicI64 = AtomicI64::new(0);
+/// [T-103] Tiempo de pared del instante cero del reloj monótono, en
+/// nanosegundos Unix: CLOCK_REALTIME = `EPOCA_NS` + `pit::monotonic_ns()`.
+/// Un solo atómico, así que `ajustar` (settimeofday/clock_settime) nunca deja
+/// a un lector con segundos de un ajuste y nanosegundos de otro.
+static EPOCA_NS: AtomicI64 = AtomicI64::new(0);
+static EPOCA_LISTA: AtomicBool = AtomicBool::new(false);
+const NS_POR_SEG: i64 = 1_000_000_000;
 
 #[inline]
 unsafe fn cmos_read(reg: u8) -> u8 {
@@ -68,8 +74,10 @@ pub fn read_epoch() -> i64 {
 /// Fija el epoch de arranque (llamar una vez tras inicializar el PIT).
 pub fn init() {
     let e = read_epoch();
-    BOOT_EPOCH.store(e, Ordering::SeqCst);
-    crate::time::vdso::set_boot_epoch(e);
+    // La época es la del cero del monótono: si `init` corre algo después del
+    // arranque del PIT, se descuenta lo ya transcurrido.
+    let epoca = e.saturating_mul(NS_POR_SEG) - crate::time::pit::monotonic_ns() as i64;
+    publicar_epoca(epoca);
     let (s, mi, h, d, mo, y) = read_raw();
     crate::drivers::serial::write_str("[RTC] CMOS: ");
     crate::drivers::serial::write_usize(y as usize); crate::drivers::serial::write_str("-");
@@ -81,20 +89,48 @@ pub fn init() {
     crate::drivers::serial::write_usize(e as usize); crate::drivers::serial::write_str("\n");
 }
 
-/// Tiempo de pared actual: epoch de arranque + segundos del PIT.
-pub fn now_epoch() -> i64 {
-    let base = BOOT_EPOCH.load(Ordering::Relaxed);
-    if base == 0 { return read_epoch(); }
-    base + (crate::time::pit::ticks() / crate::time::pit::PIT_HZ as u64) as i64
+fn publicar_epoca(epoca_ns: i64) {
+    EPOCA_NS.store(epoca_ns, Ordering::SeqCst);
+    EPOCA_LISTA.store(true, Ordering::SeqCst);
+    crate::time::vdso::set_epoca(epoca_ns);
 }
 
-/// [2.2.0] CLOCK_REALTIME en (segundos, nanosegundos): el epoch del arranque
-/// más el reloj monótono, que ya tiene resolución de nanosegundos.
+/// Tiempo de pared actual en segundos, a la resolución del tick (como
+/// `__vdso_time`): lo usan las marcas de tiempo de los ficheros.
+pub fn now_epoch() -> i64 {
+    if !EPOCA_LISTA.load(Ordering::Acquire) { return read_epoch(); }
+    let ns = EPOCA_NS.load(Ordering::Acquire)
+        + (crate::time::pit::ticks() * crate::time::pit::NS_POR_TICK) as i64;
+    ns.div_euclid(NS_POR_SEG)
+}
+
+/// [2.2.0] CLOCK_REALTIME en (segundos, nanosegundos): la época más el reloj
+/// monótono, que ya tiene resolución de nanosegundos.
 pub fn realtime() -> (i64, i64) {
-    let base = BOOT_EPOCH.load(Ordering::Relaxed);
-    if base == 0 { return (read_epoch(), 0); }
-    let ns = crate::time::pit::monotonic_ns();
-    (base + (ns / 1_000_000_000) as i64, (ns % 1_000_000_000) as i64)
+    if !EPOCA_LISTA.load(Ordering::Acquire) { return (read_epoch(), 0); }
+    let ns = EPOCA_NS.load(Ordering::Acquire) + crate::time::pit::monotonic_ns() as i64;
+    (ns.div_euclid(NS_POR_SEG), ns.rem_euclid(NS_POR_SEG))
+}
+
+/// Mayor segundo Unix que se puede fijar: la época viaja al vDSO con 34 bits
+/// de segundos (año 2514). Linux pone su tope algo antes de 2262.
+pub const SEG_MAX_AJUSTE: i64 = (1i64 << 34) - 1;
+
+/// [T-103] Fija CLOCK_REALTIME (settimeofday/clock_settime). La comprobación de
+/// privilegio la hace quien llama. Como Linux, no toca el CMOS (eso es
+/// `hwclock`), y rechaza con -EINVAL una hora anterior al reloj monótono (la
+/// época quedaría negativa) o fuera de rango.
+pub fn ajustar(seg: i64, nseg: i64) -> Result<(), i32> {
+    if seg < 0 || seg > SEG_MAX_AJUSTE || !(0..NS_POR_SEG).contains(&nseg) {
+        return Err(-22);
+    }
+    let objetivo = seg * NS_POR_SEG + nseg;
+    let mono = crate::time::pit::monotonic_ns() as i64;
+    if objetivo < mono {
+        return Err(-22);
+    }
+    publicar_epoca(objetivo - mono);
+    Ok(())
 }
 
 /// Descompone un epoch Unix en (año, mes, día, hora, min, seg) UTC.

@@ -105,6 +105,7 @@
   "[FORKEXEC-PASS]": "portix-bench: ciclos fork+execve+waitpid sin fallos",
   "[LINUX-ABI-PASS]": "abi-linux: 7/7 llamadas con sus resultados",
   "[LINUX-ABI-HW-PASS]": "abi-linux: sin root, las 5 llamadas nativas de hardware devuelven EPERM y BLOCK_READ ENOSYS (T-056)",
+  "[LINUX-ABI-HORA-PASS]": "abi-linux hora: con uid 1001, settimeofday (164) y clock_settime (227) devuelven EPERM y la hora no se mueve (T-103)",
   "[PORTIX-BENCH-PASS]": "portix-bench: tres mediciones TSC no nulas",
   "[PORTIX-FUZZ-PASS]": "portix-fuzz: 24+24 rechazos esperados y sin panico",
   "[SESSION-BUF-PASS]": "dbg: bufer repartido entre DR0-DR3 (DR6 real)",
@@ -118,6 +119,7 @@
   "[T006-WM-PASS]": "portix-wm/portix-wl: cliente en el escritorio",
   "[VDSO-PASS]": "vdso-check: solo si todas las comprobaciones del vDSO pasan",
   "[VDSO-RO-PASS]": "vdso-check: el hijo que escribe en la pagina de datos muere con SIGSEGV",
+  "[VDSO-AJUSTE-PASS]": "vdso-check ajuste: solo si 227/164 mueven y deshacen CLOCK_REALTIME, el vDSO sigue la hora con su fraccion y los EINVAL responden",
   "[WATCHPOINT-PASS]": "wp-demo: DR0 real disparado"
  },
  "nota_reales": "Tokens *PASS* que se emiten solo tras una comprobacion; test_sin_banners_falsos.py exige que cada uno vaya tras un if/match."

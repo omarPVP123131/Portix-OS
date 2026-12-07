@@ -629,7 +629,10 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     de 128 más el de las tablas vacías). **Hecho:** un solo shootdown por
     munmap (marcos y tablas vacías en el mismo lote, sin el `flush_tlb` final
     ni la recarga de CR3 al crear una tabla): TCG, de 377 a 81 shootdowns en
-    la medida doble y `fallos_hilos` ×1,20 → ×1,41.
+    la medida doble y `fallos_hilos` ×1,20 → ×1,41; KVM (run 47740408572,
+    EPYC 9V45) 78 shootdowns y ×1,09. Queda el cerrojo de PTE, uno por
+    espacio: con dos hilos en mmap/munmap y fallos a la vez se reintenta
+    mucho (7044 reintentos en 20 000 fallos).
     **Siguiente:** el COW de procesos con hilos (pide shootdown con IF=0 o
     soltar el fallo a IF=1), los intentos de procesos con hilos (el búfer de
     usuario puede desmapearse; hace falta el cerrojo de PTE o un contador de

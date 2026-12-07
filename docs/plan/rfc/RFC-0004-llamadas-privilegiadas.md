@@ -1,9 +1,9 @@
 # RFC-0004 · Llamadas privilegiadas de la ABI nativa (urgente)
 
-- **Estado:** En discusión
+- **Estado:** Aprobada (2026-11-28: opción a ahora, opción c como diseño final)
 - **Etapa:** A
 - **Depende de:** RFC-0002; se relaciona con RFC-0005 (frontera) y T-008 (drivers en Ring 3)
-- **Tickets:** T-056, T-057
+- **Tickets:** T-056, T-057, T-139
 
 ## Problema
 
@@ -40,6 +40,14 @@ diseño final dentro de RFC-0009. `BLOCK_READ`, retirada ya: `/dev/sda` con perm
 1. ¿(a) ahora + (c) después, o directamente (b) o (c)?
 2. ¿Root debe poder tomar el control del hardware (como en Linux), o ni siquiera root
    sin una concesión explícita?
+
+## Decisiones
+
+- **2026-11-28 · Pregunta 1 → (a) ahora + (c) después.** Etapa A: las seis llamadas exigen euid 0
+  y `BLOCK_READ` se retira (T-056, T-057). Etapa E: concesión explícita de un dispositivo a un
+  proceso concreto (T-139, dentro de RFC-0009).
+- **Pregunta 2** queda contestada por la opción (c): en el diseño final **ni root basta** sin una
+  concesión; el «solo root» de la etapa A es transitorio.
 
 ## Criterio de aceptación
 

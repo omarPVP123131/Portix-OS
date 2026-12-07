@@ -1,6 +1,6 @@
 # RFC-0002 · Identidad: compatible con Linux, no una copia
 
-- **Estado:** En discusión
+- **Estado:** En discusión (pregunta 2 decidida el 2026-11-28: **arquitectura híbrida**; faltan 1, 3 y 4)
 - **Etapa:** continua (manda sobre todas)
 - **Depende de:** RFC-0001
 - **Tickets:** — (es dirección; la aplican RFC-0004…0010)
@@ -59,6 +59,13 @@ RFC, no por defecto.
    real para lo que la capa no cubra), o solo la capa propia?
 4. **¿Para quién primero?** Hoy está aprobado «desarrolladores, luego servidores mínimos».
    ¿Sigue igual?
+
+## Decisiones
+
+- **2026-11-28 · Pregunta 2 → (b) híbrido.** El núcleo conserva memoria, procesos, VFS y
+  planificador; los drivers y servicios arriesgados van a Ring 3, reiniciables (T-008), y
+  el escritorio también (RFC-0015). Consecuencias: RFC-0004 (c) y RFC-0021 encajan sin cambios;
+  el titular de T-000 («microkernel») se corrige a «híbrido» cuando se apruebe el texto.
 
 ## Criterio de aceptación
 

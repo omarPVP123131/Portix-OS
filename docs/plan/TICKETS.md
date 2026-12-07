@@ -20,9 +20,9 @@ mantener las columnas.
 | T-053 | Sitio público (`docs.json`) y `readme.md` al día | 0011 | 0 | Bloqueado | P1 | el sitio solo publica referencia vigente, el plan y las RFC; versión correcta | auditoría C2, C3 |
 | T-054 | `docs/estado.json` y `check_repo.py` que compruebe datos | 0011 | 0 | Bloqueado | P1 | falla si la versión o el total no coinciden, o si un ticket no tiene RFC | auditoría §3 |
 | T-055 | Fechas con el calendario del usuario y nota del desfase | 0001 | 0 | Bloqueado | P2 | regla escrita y aplicada a los documentos nuevos | auditoría C7 |
-| T-056 | Prueba que demuestre el acceso al hardware desde un binario de Linux sin privilegios | 0004 | A | Bloqueado | P0 | la prueba falla hoy (lee el disco en crudo) y pasa tras T-057 | RFC-0004 |
-| T-057 | Cerrar `BLOCK_READ`, `IOPORT`, `IOREAD`, `IOWRITE`, `MMAP_DEVICE`, `REG_IRQ` | 0004 | A | Bloqueado | P0 | T-056 en verde; opción elegida en RFC-0004 | RFC-0004 |
-| T-058 | Personalidad por proceso decidida en `execve` (nota ELF), frontera `vigilar`/`estricto` | 0005 | A | Bloqueado | P0 | prueba de armonía 5 de `MODELO_DOS_ABIS` §9 | RFC-0005 |
+| T-056 | Prueba que demuestre el acceso al hardware desde un binario de Linux sin privilegios | 0004 | A | Listo | P0 | la prueba falla hoy (lee el disco en crudo) y pasa tras T-057 | RFC-0004 |
+| T-057 | Cerrar `BLOCK_READ`, `IOPORT`, `IOREAD`, `IOWRITE`, `MMAP_DEVICE`, `REG_IRQ` | 0004 | A | Listo | P0 | T-056 en verde: las cinco exigen euid 0 y `BLOCK_READ` retirada (opción a de RFC-0004) | RFC-0004 |
+| T-058 | Personalidad por proceso decidida en `execve` (nota ELF), frontera en modo `vigilar` | 0005 | A | Listo | P0 | prueba de armonía 5 de `MODELO_DOS_ABIS` §9 | RFC-0005 |
 | T-059 | CSPRNG para `getrandom`, `/dev/urandom` y `AT_RANDOM` | 0007 | A | Bloqueado | P0 | `AT_RANDOM` distinto en cada `execve`; generador sembrado con RDSEED/RDRAND | RFC-0007 |
 | T-060 | Tabla de excepciones: copias de usuario que devuelven `EFAULT` en vez de parar | 0006 | B | Bloqueado | P1 | prueba de la carrera munmap-contra-copia sin cerrojo grande → `EFAULT` | RFC-0006 |
 | T-061 | `UserPtr`/`UserSlice` y conversión de los 77 `from_raw_parts` de usuario | 0006 | B | Bloqueado | P1 | cero accesos directos a memoria de usuario fuera de las copias | RFC-0006 |
@@ -44,6 +44,7 @@ mantener las columnas.
 | T-077 | `POSICIONES` como BTreeMap y `buscar_trozo` | 0008 | D | Bloqueado | P3 | medido antes y después | memoria de la 2.2.0 |
 | T-078 | ABI nativa nueva (según las decisiones de RFC-0009) | 0009 | E | Bloqueado | P3 | por definir | RFC-0009 |
 | T-079 | `portix aislar` y `seccomp`/`landlock` reales | 0010 | E | Bloqueado | P3 | binario de Debian aislado a un directorio | RFC-0010 |
+| T-139 | Concesión explícita de un dispositivo (puertos, MMIO, IRQ, IOMMU) a un proceso; ni root sin concesión | 0004 | E | En espera | P2 | driver de prueba funciona con la concesión y recibe `EPERM` sin ella, también como root | RFC-0004 opción c |
 | T-080 | Syscall vacía en Intel (~950 ciclos de ruta base) | 0013 | D | En espera | P2 | `getppid` medido con KVM en Intel | `PENDIENTES.md` 532, 714 |
 | T-081 | `stat`, `open`+`close`, crear y borrar en Intel | 0013 | D | En espera | P2 | cifras con KVM en Intel | `PENDIENTES.md` 558 |
 | T-082 | Tubería: lo que sigue esperando al tick (escritor lleno, `poll`/`epoll`, `socketpair`, `splice`) | 0013 | D | En espera | P2 | despertar inmediato medido | `PENDIENTES.md` 668 |

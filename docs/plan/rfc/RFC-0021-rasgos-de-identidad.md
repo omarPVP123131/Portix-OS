@@ -1,6 +1,6 @@
 # RFC-0021 · Rasgos de identidad de T-000: drivers reiniciables, A/B, Wine
 
-- **Estado:** Aprobada, a revisar (T-000; revisar con RFC-0002 pregunta 2)
+- **Estado:** Aprobada (revisada el 2026-11-28: la arquitectura híbrida de RFC-0002 confirma los drivers reiniciables en Ring 3)
 - **Etapa:** E/F
 - **Depende de:** RFC-0002, RFC-0004 (opción c)
 - **Tickets:** T-007, T-008, T-009

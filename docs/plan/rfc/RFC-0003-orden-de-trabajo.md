@@ -1,6 +1,6 @@
 # RFC-0003 · Orden de trabajo: etapas A–F y «estabilizar» como condición
 
-- **Estado:** En discusión
+- **Estado:** Aprobada (2026-11-28: orden A → F; producto después de B). Falta la pregunta 3 (versiones)
 - **Etapa:** —
 - **Depende de:** RFC-0002
 - **Tickets:** —
@@ -39,6 +39,14 @@ en curso. Si lo necesitan, esperan o se pregunta.
    a) se congela hasta terminar B; b) avanza en paralelo; c) solo la limpieza 2.2.0.
 3. ¿Cómo encajan las versiones? Propuesta: la **2.2.0** se cierra con las etapas 0 y A (más lo ya
    hecho), la **2.3.0** con B, y así sucesivamente; el ROADMAP se reescribe desde aquí.
+
+## Decisiones
+
+- **2026-11-28 · Pregunta 1 → orden A → F** con estabilización como condición de cierre de cada etapa.
+- **2026-11-28 · Pregunta 2 → producto después de B.** El escritorio único, DOOM, perfiles y escritorios
+  de Linux (RFC-0015…0018) esperan hasta cerrar la etapa B; después avanzan en paralelo con C–F.
+  La limpieza de la 2.2.0 (RFC-0014) no es producto: sigue en las etapas 0 y B.
+- Pregunta 3 (cómo encajan las versiones): pendiente.
 
 ## Criterio de aceptación
 

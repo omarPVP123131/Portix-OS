@@ -53,10 +53,13 @@ def decisiones():
     """Tabla de la sección 5 del plan maestro: decisiones pendientes del usuario."""
     texto = (PLAN / "PLAN_MAESTRO.md").read_text(encoding="utf-8")
     seccion = texto.split("## 5.", 1)[1].split("\n## ", 1)[0]
-    filas = [["#", "Decisión", "RFC", "Desbloquea"]]
+    filas = [["Estado", "# o fecha", "Decisión", "RFC", "Desbloquea"]]
+    estado = ""
     for linea in seccion.splitlines():
-        if re.match(r"^\| \d+ \|", linea):
-            filas.append([limpiar(c) for c in linea.strip().strip("|").split(" | ")])
+        if linea.startswith("### "):
+            estado = linea[4:].strip()
+        elif re.match(r"^\| (\d+|\d{4}-\d\d-\d\d) \|", linea):
+            filas.append([estado] + [limpiar(c) for c in linea.strip().strip("|").split(" | ")])
     return filas
 
 

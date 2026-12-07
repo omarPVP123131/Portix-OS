@@ -1,6 +1,6 @@
 # RFC-0005 · ABI decidida por proceso (personalidad en `execve`)
 
-- **Estado:** En discusión (el contenido ya está **aprobado** en `MODELO_DOS_ABIS.md` §2–3 para la 2.3.0; lo que se decide aquí es **adelantarlo** a la etapa A)
+- **Estado:** Aprobada (2026-11-28: se adelanta a la etapa A, empezando en `vigilar`)
 - **Etapa:** A
 - **Depende de:** RFC-0012
 - **Tickets:** T-058
@@ -21,6 +21,12 @@ La aprobada: cada proceso tiene una personalidad (`portix` o `linux`) fijada en
 
 1. ¿Se adelanta a la etapa A?
 2. ¿Directamente `estricto`, o `vigilar` durante una versión?
+
+## Decisiones
+
+- **2026-11-28 · Pregunta 1 → sí, etapa A.** Pregunta 2 → **`vigilar`** primero (cuenta los cruces en
+  `/proc/abi`); el paso a `estricto` se decide con los datos de `vigilar`, en la estabilización
+  de la etapa A o de la B, y se pregunta antes.
 
 ## Criterio de aceptación
 

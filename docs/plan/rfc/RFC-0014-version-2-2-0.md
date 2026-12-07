@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (en curso)
 - **Etapa:** 0, A y B (RFC-0003)
 - **Depende de:** —
-- **Tickets:** T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-027, T-134, T-135, T-136, T-138
+- **Tickets:** T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-156, T-158, T-027, T-134, T-135, T-136, T-138
 - **Sustituye / absorbe:** §1, §2 y §5 de `PENDIENTES.md`; v2.2.0 del ROADMAP
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -51,10 +51,16 @@ Ninguna abierta.
   planificador de tiempo real con RFC propia. **TLS de 32 bits y obsoletas:** `set/get_thread_area`,
   `ustat` y `lookup_dcookie` con ENOSYS; `getdomainname` lee lo mismo que `uname`. **Hallazgo:** el
   nice no pesa en el reparto → T-155 en la etapa B.
+- **2026-11-28 · Tras T-103 →** (1) Un puntero nulo en `sched_getparam`, `sched_getattr` y
+  `sched_setattr` da EINVAL, como Linux (antes EFAULT; TEST 257, 559 y 563). (2) Los temporizadores
+  de hora absoluta sobre el reloj de pared se convertían en relativos al armarse; ahora que la hora
+  se puede cambiar, deben seguir el cambio como pide POSIX → T-156 en la etapa A. (3) `/proc/*/mountinfo`
+  pasa a los ids reales de la tabla de montajes → T-158 en la etapa 0. (`setpriority` sin
+  comprobación de dueño va a RFC-0004, T-157.)
 
 ## Criterio de aceptación
 
-Se cumple cuando sus tickets (T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-027, T-134, T-135, T-136, T-138) están en «Hecho», cada uno con su propio
+Se cumple cuando sus tickets (T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-156, T-158, T-027, T-134, T-135, T-136, T-138) están en «Hecho», cada uno con su propio
 criterio en [`TICKETS.md`](../TICKETS.md).
 
 ## Historial

@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: opción a ahora, opción c como diseño final)
 - **Etapa:** A
 - **Depende de:** RFC-0002; se relaciona con RFC-0005 (frontera) y T-008 (drivers en Ring 3)
-- **Tickets:** T-056, T-057, T-139, T-153
+- **Tickets:** T-056, T-057, T-139, T-153, T-157
 - **Sustituye / absorbe:** — (nueva: el agujero lo encontró la auditoría del núcleo, `DISENO_NUCLEO.md` §2)
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -58,6 +58,10 @@ diseño final dentro de RFC-0009. `BLOCK_READ`, retirada ya: `/dev/sda` con perm
   se acepta: no se abre ninguna excepción para el framebuffer. (2) T-139 limita `REG_IRQ` al proceso
   con la concesión de esa IRQ. (3) `current_euid()` devuelve root si no encuentra el proceso
   (`unwrap_or(0)`); se corrige en la etapa A para que falle cerrado (T-153).
+- **2026-11-28 · Tras T-103.** `setpriority` no comprueba de quién es el proceso: cualquier usuario
+  sube el nice de cualquier otro (solo bajarlo exige root). Se cierra en la etapa A, con prioridad
+  P1 y antes de que T-155 haga pesar el nice: sin root, solo procesos con el mismo uid real o
+  efectivo (T-157).
 
 ## Estado de la implementación
 

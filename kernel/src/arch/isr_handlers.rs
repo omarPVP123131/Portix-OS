@@ -1060,7 +1060,13 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
         let resuelto = (if rapida_cow { solo } else { propio }) && if rapida_cow {
             crate::mem::paging::romper_cow_rapida(crate::mem::paging::read_cr3(), cr2 as usize) == Some(true)
         } else {
-            crate::mem::paging::materializar_anonima_rapida(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0) == Some(true)
+            match crate::mem::paging::materializar_anonima_rapida(crate::mem::paging::read_cr3(), cr2 as usize, ec & 2 != 0) {
+                Some(true) => true,
+                // Ocupado un instante: se repite la instrucción (vuelve a
+                // fallar con IF=1 entre medias). No cuenta como fallo nuevo.
+                Some(false) => return 0,
+                None => false,
+            }
         };
         if resuelto {
             crate::process::contar_fallo(false);

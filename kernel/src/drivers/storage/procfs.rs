@@ -421,9 +421,11 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                     crate::syscall::shared_mmaps_vivas(), crate::mem::vmas::vivas(),
                     crate::mem::paging::TABLAS_VACIAS_LIBERADAS.load(core::sync::atomic::Ordering::Relaxed),
                     crate::mem::paging::TABLAS_VACIAS_RETENIDAS.load(core::sync::atomic::Ordering::Relaxed));
-                let _ = write!(s, "fallos_sin_cerrojo_grande: {} descartes: otra {} fichero {} vma_ocupada {} sin_marco {} pte_ocupado {}\n",
+                let _ = write!(s, "fallos_sin_cerrojo_grande: {} descartes: otra {} fichero {} vma_ocupada {} sin_marco {} pte_ocupado {} reintentos {} tlb_evitadas {}\n",
                     crate::mem::paging::FALLOS_SIN_CERROJO_GRANDE.load(core::sync::atomic::Ordering::Relaxed),
-                    d(0), d(1), d(2), d(3), d(4));
+                    d(0), d(1), d(2), d(3), d(4),
+                    crate::mem::paging::FALLOS_REINTENTADOS.load(core::sync::atomic::Ordering::Relaxed),
+                    crate::mem::paging::INVALIDACIONES_EVITADAS.load(core::sync::atomic::Ordering::Relaxed));
                 // [2.2.0] Fallos COW sin el cerrojo grande y por qué no fueron.
                 let c = |i: usize| crate::mem::paging::COW_RAPIDA_DESCARTES[i].load(core::sync::atomic::Ordering::Relaxed);
                 let _ = write!(s, "cow_sin_cerrojo_grande: {} descartes: otra {} cuenta_con_cerrojo {} otra_cpu {} sin_marco {} pte_ocupado {} carrera {}\n",

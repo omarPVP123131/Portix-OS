@@ -368,6 +368,9 @@ fn scalability(n: u64) -> i32 {
         let mut fases_dos = [0u64; 3];
         let mut stat_dos = (0u64, 0u64);
         let mut rapidos_dos = 0u64;
+        let mut ocupados_dos = [0u64; 4];
+        let ocupados = || [smp_number("fallos_sin_cerrojo_grande:", " vma_ocupada "), smp_number("fallos_sin_cerrojo_grande:", " pte_ocupado "),
+                           smp_number("fallos_sin_cerrojo_grande:", " reintentos "), smp_number("tlb_shootdowns:", " ")];
         for _ in 0..3 {
             if op.starts_with("fallos_hilos") {
                 use core::sync::atomic::Ordering::SeqCst;
@@ -379,6 +382,7 @@ fn scalability(n: u64) -> i32 {
                 while HILO_LISTO.load(SeqCst) == 0 { let _ = sys_sched_yield(); }
                 let e0 = smp_number("cerrojo_grande:", " esperas ");
                 let r0 = smp_number("fallos_sin_cerrojo_grande:", " ");
+                let o0 = ocupados();
                 let _ = fases_fallos();
                 let t0 = read_tsc();
                 HILO_SALIDA.store(1, SeqCst);
@@ -389,7 +393,11 @@ fn scalability(n: u64) -> i32 {
                 let f = fases_fallos();
                 let e1 = smp_number("cerrojo_grande:", " esperas ");
                 let r1 = smp_number("fallos_sin_cerrojo_grande:", " ");
-                if t < dos { dos = t; esperas = e1.saturating_sub(e0); fases_dos = f; rapidos_dos = r1.saturating_sub(r0); }
+                let o1 = ocupados();
+                if t < dos {
+                    dos = t; esperas = e1.saturating_sub(e0); fases_dos = f; rapidos_dos = r1.saturating_sub(r0);
+                    for i in 0..4 { ocupados_dos[i] = o1[i].saturating_sub(o0[i]); }
+                }
                 continue;
             }
             let (mut sal, mut listo) = ([0i32; 2], [0i32; 2]);
@@ -454,7 +462,8 @@ fn scalability(n: u64) -> i32 {
                      op, fases_uno[0] / k, fases_dos[0] / k, fases_uno[1] / k, fases_dos[1] / k,
                      fases_uno[2] / k, fases_dos[2] / k, rapidos_uno, 3 * k);
             if op.starts_with("fallos_hilos") {
-                println!("[ESCALA] {} dos: sin_cerrojo {} de {}", op, rapidos_dos, 2 * k);
+                println!("[ESCALA] {} dos: sin_cerrojo {} de {} vma_ocupada {} pte_ocupado {} reintentos {} shootdowns {}",
+                         op, rapidos_dos, 2 * k, ocupados_dos[0], ocupados_dos[1], ocupados_dos[2], ocupados_dos[3]);
             }
             println!("[ESCALA] {} uno tras los fork: mmap {} tocar {} munmap {} shootdowns {} (antes {}) esperas {} ({}) tomas {} ({})",
                      op, fases_despues[0] / k, fases_despues[1] / k, fases_despues[2] / k, sd_despues, sd_uno,

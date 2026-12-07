@@ -680,15 +680,16 @@ pub fn map_page(cr3: u64, vaddr: usize, paddr: usize, flags: u64) -> Result<(), 
 pub fn unmap_page(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
     // [FIX-ALIAS] Se recorre la ruta privada: si la tabla venía heredada del
     // núcleo se clona antes de tocar nada.
+    let antes = ruta_cruda(cr3, vaddr);
     let pt_p = private_leaf_table(cr3, vaddr, false).ok_or("sin tabla")?;
     let pte_index = pt_index(vaddr);
-    con_hoja_bloqueada(cr3, vaddr, || unsafe {
+    let vieja = con_hoja_bloqueada(cr3, vaddr, || unsafe {
         let pte = read_entry(pt_p, pte_index);
         if pte & PRESENT == 0 && !es_perezosa(pte) && !es_protegida(pte) { return Err("no PTE"); }
         write_entry(pt_p, pte_index, 0);
-        Ok(())
+        Ok(pte)
     })?;
-    flush_tlb_page_en(cr3, vaddr);
+    if hace_falta_invalidar(&antes, &ruta_cruda(cr3, vaddr), vieja) { flush_tlb_page_en(cr3, vaddr); }
 
     Ok(())
 }
@@ -1170,14 +1171,50 @@ pub fn pagina_del_proceso(cr3: u64, vaddr: usize) -> bool {
     }
 }
 
+/// [2.2.0] Entradas PML4, PDPT y PD que llevan a `vaddr` (0 donde la ruta ya
+/// no sigue). Sirve para saber si `private_leaf_table` cambió alguna entrada
+/// PRESENTE de la ruta (clonar una tabla heredada, partir una página grande).
+fn ruta_cruda(cr3: u64, vaddr: usize) -> [u64; 3] {
+    let mut r = [0u64; 3];
+    unsafe {
+        r[0] = read_entry(cr3 as usize, pml4_index(vaddr));
+        if r[0] & PRESENT == 0 { return r; }
+        r[1] = read_entry(entry_paddr(r[0]), pdpt_index(vaddr));
+        if r[1] & PRESENT == 0 || r[1] & HUGE_PAGE != 0 { return r; }
+        r[2] = read_entry(entry_paddr(r[1]), pd_index(vaddr));
+    }
+    r
+}
+
+/// [2.2.0] ¿Hace falta invalidar la TLB tras cambiar la hoja de `vaddr`? No si
+/// la entrada vieja no era presente y ninguna entrada presente de la ruta
+/// cambió: ninguna TLB ni caché de estructuras de paginación guarda una entrada
+/// no presente (y un fallo sobre ella las invalida para esa dirección). Así un
+/// mmap o munmap de reservas sin tocar no manda shootdowns a los demás hilos.
+fn hace_falta_invalidar(antes: &[u64; 3], despues: &[u64; 3], hoja_vieja: u64) -> bool {
+    if hoja_vieja & PRESENT != 0 { return true; }
+    let cambio = (0..3).any(|i| antes[i] & PRESENT != 0 && antes[i] != despues[i]);
+    if !cambio { INVALIDACIONES_EVITADAS.fetch_add(1, Ordering::Relaxed); }
+    cambio
+}
+
+/// [2.2.0] Invalidaciones de TLB que `mapear_perezosa`/`unmap_page` se ahorran
+/// porque la entrada no era presente (/proc/smp `tlb_evitadas`).
+pub static INVALIDACIONES_EVITADAS: AtomicU64 = AtomicU64::new(0);
+
 /// Reserva perezosa de una página con `prot` (sin marco). Sustituye cualquier
 /// reserva perezosa previa; si había una página presente, el llamador debe
 /// liberarla antes.
 pub fn mapear_perezosa(cr3: u64, vaddr: usize, prot: u32) -> Result<(), &'static str> {
     let aligned = page_align_down(vaddr);
+    let antes = ruta_cruda(cr3, aligned);
     let pt_p = private_leaf_table(cr3, aligned, true).ok_or("sin tabla")?;
-    con_hoja_bloqueada(cr3, aligned, || unsafe { write_entry(pt_p, pt_index(aligned), pte_perezosa(prot)); });
-    flush_tlb_page_en(cr3, aligned);
+    let vieja = con_hoja_bloqueada(cr3, aligned, || unsafe {
+        let v = read_entry(pt_p, pt_index(aligned));
+        write_entry(pt_p, pt_index(aligned), pte_perezosa(prot));
+        v
+    });
+    if hace_falta_invalidar(&antes, &ruta_cruda(cr3, aligned), vieja) { flush_tlb_page_en(cr3, aligned); }
     Ok(())
 }
 
@@ -1237,9 +1274,11 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
         } else if actual & PRESENT != 0 {
             // Otra CPU ya la materializó: no se duplica el marco.
             PTE_YA_MATERIALIZADA.fetch_add(1, Ordering::Relaxed);
-            drop(_g); // el shootdown espera acuses: fuera del cerrojo de PTE
+            drop(_g);
             liberar_marco_usuario(marco);
-            flush_tlb_page_en(cr3, aligned);
+            // Ausente → presente (la puso otra CPU): ninguna TLB guardaba la
+            // ausente; basta la de ésta si el espacio está cargado aquí.
+            if cr3 == read_cr3() { invlpg_local(aligned); }
             return true;
         }
     }
@@ -1252,16 +1291,24 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
     let mut flags = PRESENT | USER;
     if prot & 2 != 0 { flags |= WRITABLE; }
     if prot & 4 == 0 { flags |= nx_bit(); }
+    let antes = ruta_cruda(cr3, aligned);
     if map_page(cr3, aligned, marco, flags).is_err() { liberar_marco_usuario(marco); return false; }
+    let despues = ruta_cruda(cr3, aligned);
     drop(_g);
     DEMAND_FAULTS_TOTAL.fetch_add(1, Ordering::Relaxed);
-    flush_tlb_page_en(cr3, aligned);
+    // [2.2.0] La entrada vieja no era presente (perezosa, protegida sin acceso
+    // o ninguna): `map_page` ya hizo el `invlpg` local y no hay traducción que
+    // quitar en otras CPU, salvo que cambiara una entrada presente de la ruta.
+    // Antes, en un proceso con hilos, cada fallo (también los de fichero, que
+    // siempre van por aquí) mandaba un shootdown con acuse.
+    if hace_falta_invalidar(&antes, &despues, 0) { flush_tlb_page_en(cr3, aligned); }
     true
 }
 
 /// [2.2.0] Fallo de página de una reserva ANÓNIMA perezosa sin el cerrojo
-/// grande (lo llama el #PF de Ring 3 de un proceso sin hilos). Some(true) si
-/// quedó resuelto; None si hay que ir por el camino de siempre: página
+/// grande (lo llama el #PF de Ring 3). Some(true) si quedó resuelto;
+/// Some(false) si hay que repetir la instrucción (tabla de VMA o cerrojo de PTE
+/// ocupados un instante); None si hay que ir por el camino de siempre: página
 /// protegida, de fichero, sin permiso (acaba en señal), sin memoria o con un
 /// cerrojo tomado por otra CPU (no se espera con IF=0, ver `try_cerrojo_pte`).
 /// [2.2.0] También con hilos: otro hilo puede hacer mmap/munmap/mprotect a la
@@ -1277,18 +1324,36 @@ pub fn materializar_anonima_rapida(cr3: u64, vaddr: usize, escritura: bool) -> O
     if es_protegida(pte) || !es_perezosa(pte) { return descarte(0); }
     let prot = prot_perezosa(pte);
     if prot == 0 || (escritura && prot & 2 == 0) { return descarte(0); }
+    // [2.2.0] Tabla de VMA o cerrojo de PTE ocupados un instante (otro hilo
+    // en mmap/munmap): Some(false) = repetir la instrucción, que vuelve a
+    // fallar con IF=1 en medio (atiende el shootdown de ese mismo munmap). Por
+    // el camino lento esperaba al cerrojo grande, es decir, al munmap ENTERO
+    // del otro hilo con sus shootdowns. Tras `REINTENTOS_MAX` seguidos, el
+    // camino lento de siempre.
+    let ocupado = |i: usize| -> Option<bool> {
+        RAPIDA_DESCARTES[i].fetch_add(1, Ordering::Relaxed);
+        let r = &REINTENTOS_SEGUIDOS[crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1)].0;
+        if r.fetch_add(1, Ordering::Relaxed) < REINTENTOS_MAX {
+            FALLOS_REINTENTADOS.fetch_add(1, Ordering::Relaxed);
+            Some(false)
+        } else {
+            r.store(0, Ordering::Relaxed);
+            None
+        }
+    };
     match crate::mem::vmas::de_fichero(cr3, aligned) {
         Some(false) => {}
         Some(true) => return descarte(1),
-        None => return descarte(2),
+        None => return ocupado(2),
     }
     // Un solo borrado de 4 KiB (antes dos: `asignar` ya lo ponía a cero).
     let marco = match asignar_marco_usuario_sin_limpiar() { Some(m) => m, None => return descarte(3) };
     unsafe { core::ptr::write_bytes(marco as *mut u8, 0, PAGE_SIZE); }
     let g = match try_cerrojo_pte(cr3) {
         Some(g) => g,
-        None => { liberar_marco_usuario(marco); return descarte(4); }
+        None => { liberar_marco_usuario(marco); return ocupado(4); }
     };
+    REINTENTOS_SEGUIDOS[crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1)].0.store(0, Ordering::Relaxed);
     let actual = pte_cruda(cr3, aligned);
     let prot = match actual {
         Some(a) if es_perezosa(a) && !es_protegida(a) => prot_perezosa(a),
@@ -1319,6 +1384,16 @@ pub fn materializar_anonima_rapida(cr3: u64, vaddr: usize, escritura: bool) -> O
 /// 0 no es perezosa anónima o falta permiso, 1 de fichero, 2 tabla de VMA
 /// en escritura, 3 sin marco, 4 cerrojo de PTE de este espacio ocupado.
 pub static RAPIDA_DESCARTES: [AtomicU64; 5] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+
+/// [2.2.0] Reintentos seguidos del fallo anónimo sin cerrojo grande en cada CPU
+/// (ver `materializar_anonima_rapida`) y total de fallos repetidos así.
+const REINTENTOS_MAX: u32 = 256;
+#[repr(align(64))]
+struct Reintentos(core::sync::atomic::AtomicU32);
+#[allow(clippy::declare_interior_mutable_const)]
+const SIN_REINTENTOS: Reintentos = Reintentos(core::sync::atomic::AtomicU32::new(0));
+static REINTENTOS_SEGUIDOS: [Reintentos; crate::arch::percpu::MAX_CPUS] = [SIN_REINTENTOS; crate::arch::percpu::MAX_CPUS];
+pub static FALLOS_REINTENTADOS: AtomicU64 = AtomicU64::new(0);
 
 /// [2.2.0] Fallos de página resueltos sin el cerrojo grande (/proc/smp).
 pub static FALLOS_SIN_CERROJO_GRANDE: crate::arch::percpu::ContadorCpu = crate::arch::percpu::ContadorCpu::new();

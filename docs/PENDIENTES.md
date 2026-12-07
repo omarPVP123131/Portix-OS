@@ -618,7 +618,12 @@ Escritorios de Linux (2.6.0, ver `ROADMAP.md`):
     (toda escritura de hoja de usuario toma el cerrojo de PTE del espacio):
     TCG, `fallos_hilos` ×0,08 → ×0,38, limitado por los shootdowns de munmap.
     KVM (run 47718075236, EPYC 7763): `stat` ×0,97 → ×1,67, `abrir_leer`
-    ×0,93 → ×1,60, `fallos_hilos` ×0,04 → ×0,52.
+    ×0,93 → ×1,60, `fallos_hilos` ×0,04 → ×0,52. **Hecho:** sin shootdown
+    cuando la entrada vieja no era presente (mmap perezoso, munmap de
+    reservas sin tocar, fallo del camino lento) y el fallo sin cerrojo grande
+    que encuentra ocupado el cerrojo de PTE repite la instrucción en vez de
+    esperar el munmap entero del otro hilo: TCG, `fallos_hilos` ×0,38 → ×1,20
+    (con cerrojo grande ×0,08 → ×0,94).
     **Siguiente:** el COW de procesos con hilos (pide shootdown con IF=0 o
     soltar el fallo a IF=1), los intentos de procesos con hilos (el búfer de
     usuario puede desmapearse; hace falta el cerrojo de PTE o un contador de

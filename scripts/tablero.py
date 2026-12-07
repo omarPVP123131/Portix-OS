@@ -49,6 +49,26 @@ def rfcs():
     return filas
 
 
+def decisiones():
+    """Tabla de la sección 5 del plan maestro: decisiones pendientes del usuario."""
+    texto = (PLAN / "PLAN_MAESTRO.md").read_text(encoding="utf-8")
+    seccion = texto.split("## 5.", 1)[1].split("\n## ", 1)[0]
+    filas = [["#", "Decisión", "RFC", "Desbloquea"]]
+    for linea in seccion.splitlines():
+        if re.match(r"^\| \d+ \|", linea):
+            filas.append([limpiar(c) for c in linea.strip().strip("|").split(" | ")])
+    return filas
+
+
+def resumen(ts, rs):
+    from collections import Counter
+    filas = [["Qué", "Cuántos"]]
+    filas += [[f"Tickets · {k}", str(v)] for k, v in sorted(Counter(t["Estado"] for t in ts).items())]
+    filas += [[f"Tickets · {k}", str(v)] for k, v in sorted(Counter(t["Prioridad"] for t in ts).items())]
+    filas += [[f"RFC · {k}", str(v)] for k, v in sorted(Counter(r["Estado"].split(" (")[0] for r in rs).items())]
+    return filas
+
+
 def comprobar(ts, rs):
     errores = []
     por_num = {r["RFC"]: r for r in rs}
@@ -81,7 +101,9 @@ def main():
         return 1
     if "--json" in sys.argv:
         print(json.dumps({"tickets": [COLS_T] + [[t[c] for c in COLS_T] for t in ts],
-                          "rfc": [COLS_R] + [[r[c] for c in COLS_R] for r in rs]}, ensure_ascii=False))
+                          "rfc": [COLS_R] + [[r[c] for c in COLS_R] for r in rs],
+                          "decisiones": decisiones(), "resumen": resumen(ts, rs)},
+                         ensure_ascii=False))
         return 0
     out = RAIZ / "build" / "tablero"
     out.mkdir(parents=True, exist_ok=True)

@@ -117,6 +117,8 @@ Por orden: cada una desbloquea lo que tiene debajo.
 
 - Un cambio de estado de un ticket o una RFC se hace **aquí** (en el fichero de la RFC o en
   `TICKETS.md`) en el mismo commit que el trabajo.
-- `python3 scripts/tablero.py` genera `build/tablero/*.csv` desde el repo; la hoja de Sheets se
-  actualiza desde ahí.
+- `python3 scripts/tablero.py` genera `build/tablero/*.csv` desde el repo (`--json` para la API y
+  `--comprobar` para validar). Hoja de Sheets: «Portix OS — Tablero del plan», id
+  `1KHrrBSgGlwdVTyF0K3ID7cmmd_DrNhgBVnYFpgFDfl4` (pestañas Resumen, Decisiones, RFC, Tickets). Se
+  regenera desde aquí; no se edita a mano.
 - Un ticket nuevo necesita RFC. Si no la hay, primero se escribe la RFC y se pregunta.

@@ -4567,17 +4567,18 @@ fn sys_munmap(addr: usize, len: usize) -> i32 {
     // quitar la PTE—: con otro CPU en el mismo espacio, entre una cosa y otra el
     // marco podía reutilizarse mientras su traducción vieja seguía viva. Medido
     // antes del arreglo en el `munmap` de la JVM: `peor_tramo_us 75 380` con IF=0.
-    let mut lib: [usize; 128] = [0; 128];
-    let mut n_lib = 0usize;
+    // [2.2.0] UN shootdown por munmap (hasta `LOTE_MUNMAP` páginas con marco),
+    // que cubre también las tablas que quedan vacías: antes era uno por tanda
+    // de 128 páginas más otro por las tablas (~2,7 por munmap de 256 páginas
+    // con KVM, cada uno esperando el acuse del otro hilo). El respiro de cada
+    // 128 páginas sigue (dentro del lote, como `mprotect_range`).
+    const LOTE_MUNMAP: usize = 4096;
+    let mut lib: alloc::vec::Vec<usize> = alloc::vec::Vec::new();
+    // Sin memoria para la lista: cada marco se libera tras su propio shootdown.
+    let cap = if lib.try_reserve_exact(pages.min(LOTE_MUNMAP)).is_ok() { pages.min(LOTE_MUNMAP) } else { 0 };
     paging::inicio_lote_tlb();
     for i in 0..pages {
-        if i != 0 && i & 0x7F == 0 {
-            paging::fin_lote_tlb();
-            for k in 0..n_lib { paging::liberar_marco_usuario(lib[k]); }
-            n_lib = 0;
-            paging::respirar();
-            paging::inicio_lote_tlb();
-        }
+        if i != 0 && i & 0x7F == 0 { paging::respirar(); }
         let vaddr = addr + i * PAGE_SIZE;
         let mut marco: Option<usize> = None;
         if let Some((paddr, flags)) = paging::translate(cr3, vaddr) {
@@ -4597,20 +4598,31 @@ fn sys_munmap(addr: usize, len: usize) -> i32 {
             }
         }
         if let Some(m) = marco {
-            if n_lib < lib.len() { lib[n_lib] = m; n_lib += 1; }
-            else { paging::liberar_marco_usuario(m); }
+            if lib.len() >= cap {
+                // Lista llena: shootdown de lo retirado hasta aquí y a liberar.
+                paging::fin_lote_tlb();
+                for &k in &lib { paging::liberar_marco_usuario(k); }
+                lib.clear();
+                if cap == 0 { paging::liberar_marco_usuario(m); paging::inicio_lote_tlb(); continue; }
+                paging::inicio_lote_tlb();
+            }
+            lib.push(m);
         }
     }
-    paging::fin_lote_tlb();
-    for k in 0..n_lib { paging::liberar_marco_usuario(lib[k]); }
-    if cr3 == paging::read_cr3() {
-        paging::flush_tlb();
-    }
     // [2.2.0] Las tablas que este munmap dejó vacías, fuera (sólo en la zona
-    // de mmap, que no comparte tablas con el núcleo).
+    // de mmap, que no comparte tablas con el núcleo), en el mismo lote.
     let lo = addr.max(process::MMAP_BASE);
     let hi = addr + pages * PAGE_SIZE;
-    if hi > lo { let _ = paging::liberar_tablas_vacias(cr3, lo, hi); }
+    let mut tablas: [usize; 64] = [0; 64];
+    let n_tablas = if hi > lo { paging::retirar_tablas_vacias_en_lote(cr3, lo, hi, &mut tablas) } else { 0 };
+    paging::fin_lote_tlb();
+    for &k in &lib { paging::liberar_marco_usuario(k); }
+    paging::liberar_tablas_retiradas(&tablas[..n_tablas]);
+    // Sólo esta CPU: las demás ya recibieron el shootdown del lote (antes
+    // `flush_tlb` mandaba OTRO, con acuse, si un hilo tenía el espacio cargado).
+    if cr3 == paging::read_cr3() {
+        paging::flush_tlb_local();
+    }
     0
 }
 

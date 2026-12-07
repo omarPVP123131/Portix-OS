@@ -416,11 +416,12 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             {
                 let d = |i: usize| crate::mem::paging::RAPIDA_DESCARTES[i].load(core::sync::atomic::Ordering::Relaxed);
                 // Tamaño de las tablas que recorren munmap y exit (diagnóstico).
-                let _ = write!(s, "tablas: marcos_rastreados {} paginas_memfd {} shared_mmaps {} vmas {} pt_vacias_liberadas {} pt_vacias_retenidas {}\n",
+                let _ = write!(s, "tablas: marcos_rastreados {} paginas_memfd {} shared_mmaps {} vmas {} pt_vacias_liberadas {} pt_vacias_retenidas {} pt_nuevas_sin_invalidar {}\n",
                     crate::mem::frames::snapshot().0, crate::mem::shared_pages::snapshot().0,
                     crate::syscall::shared_mmaps_vivas(), crate::mem::vmas::vivas(),
                     crate::mem::paging::TABLAS_VACIAS_LIBERADAS.load(core::sync::atomic::Ordering::Relaxed),
-                    crate::mem::paging::TABLAS_VACIAS_RETENIDAS.load(core::sync::atomic::Ordering::Relaxed));
+                    crate::mem::paging::TABLAS_VACIAS_RETENIDAS.load(core::sync::atomic::Ordering::Relaxed),
+                    crate::mem::paging::TABLAS_NUEVAS_SIN_INVALIDAR.load(core::sync::atomic::Ordering::Relaxed));
                 let _ = write!(s, "fallos_sin_cerrojo_grande: {} descartes: otra {} fichero {} vma_ocupada {} sin_marco {} pte_ocupado {} reintentos {} tlb_evitadas {}\n",
                     crate::mem::paging::FALLOS_SIN_CERROJO_GRANDE.load(core::sync::atomic::Ordering::Relaxed),
                     d(0), d(1), d(2), d(3), d(4),

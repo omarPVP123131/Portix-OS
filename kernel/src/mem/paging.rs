@@ -196,6 +196,15 @@ pub static LOTES_TLB_AHORRADOS: core::sync::atomic::AtomicU64 = core::sync::atom
 /// a 526 434 ciclos (~210 us) porque `ensure_or_create` llamaba a `flush_tlb()`
 /// completo DENTRO del cerrojo de PTE; el cerrojo serializaba las dos CPUs y la
 /// ventana de la carrera desaparecia (`pte: carreras` = 0 en todas las corridas).
+/// [2.2.0] Tablas creadas sin invalidar la TLB (ver `ensure_or_create`).
+pub static TABLAS_NUEVAS_SIN_INVALIDAR: AtomicU64 = AtomicU64::new(0);
+
+/// [2.2.0] Recarga CR3 sólo en esta CPU (sin shootdown): para quien ya tiene
+/// el de las demás en un lote de TLB.
+pub fn flush_tlb_local() {
+    write_cr3(read_cr3());
+}
+
 pub fn flush_tlb_respetando_lote() {
     let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
     if LOTE_TLB[i].load(core::sync::atomic::Ordering::SeqCst) != 0 {
@@ -533,7 +542,11 @@ fn ensure_or_create(
     unsafe {
         write_entry(phys, index, virt_to_phys(new_tbl) as u64 | flags);
     }
-    flush_tlb_respetando_lote();
+    // [2.2.0] Sin invalidar: la entrada no era presente y ninguna TLB ni caché
+    // de estructuras de paginación guarda una no presente. Antes era una
+    // recarga de CR3 y, si otro hilo tenía el espacio cargado, un shootdown
+    // con acuse por cada tabla nueva (un mmap de cada 2 MiB nuevos).
+    TABLAS_NUEVAS_SIN_INVALIDAR.fetch_add(1, Ordering::Relaxed);
     Some(new_tbl)
 }
 
@@ -1978,10 +1991,28 @@ pub fn contar_paginas_usuario_presentes(cr3: u64) -> u64 {
 /// shootdown) y después se libera; si el shootdown no tiene acuse, la tabla no
 /// se reutiliza (se pierde una página antes que arriesgar una traducción vieja).
 pub fn liberar_tablas_vacias(cr3: u64, lo: usize, hi: usize) -> usize {
+    let mut vacias: [usize; 64] = [0; 64];
+    let n = quitar_tablas_vacias(cr3, lo, hi, &mut vacias);
+    if n == 0 { return 0; }
+    if cr3 == read_cr3() { flush_tlb(); }
+    if crate::arch::smp::planificacion_smp_activa() && crate::arch::percpu::cr3_en_otra_cpu(cr3)
+        && !crate::arch::smp::tlb_shootdown()
+    {
+        TABLAS_VACIAS_RETENIDAS.fetch_add(n as u64, Ordering::Relaxed);
+        return 0;
+    }
+    for &t in &vacias[..n] { free_page(t); }
+    TABLAS_VACIAS_LIBERADAS.fetch_add(n as u64, Ordering::Relaxed);
+    n
+}
+
+/// [2.2.0] Quita del directorio las tablas de último nivel vacías de `[lo, hi)`
+/// (con el cerrojo de PTE) y las deja en `vacias`, SIN invalidar ni liberar:
+/// quien llama invalida la TLB (local y shootdown) y después las libera.
+fn quitar_tablas_vacias(cr3: u64, lo: usize, hi: usize, vacias: &mut [usize; 64]) -> usize {
     if cr3 == 0 || hi <= lo { return 0; }
     let cr3_p = cr3 as usize;
     let master_root = master_pml4();
-    let mut vacias: [usize; 64] = [0; 64];
     let mut n = 0usize;
     let mut v = lo & !(0x20_0000 - 1);
     while v < hi && n < vacias.len() {
@@ -2016,17 +2047,33 @@ pub fn liberar_tablas_vacias(cr3: u64, lo: usize, hi: usize) -> usize {
         }
         v += 0x20_0000;
     }
-    if n == 0 { return 0; }
-    if cr3 == read_cr3() { flush_tlb(); }
-    if crate::arch::smp::planificacion_smp_activa() && crate::arch::percpu::cr3_en_otra_cpu(cr3)
-        && !crate::arch::smp::tlb_shootdown()
-    {
-        TABLAS_VACIAS_RETENIDAS.fetch_add(n as u64, Ordering::Relaxed);
-        return 0;
-    }
-    for &t in &vacias[..n] { free_page(t); }
-    TABLAS_VACIAS_LIBERADAS.fetch_add(n as u64, Ordering::Relaxed);
     n
+}
+
+/// [2.2.0] Para munmap: quita las tablas vacías de `[lo, hi)` dentro del lote
+/// de TLB en curso (el shootdown de `fin_lote_tlb` cubre también estas
+/// entradas de directorio: la IPI recarga CR3, lo que vacía también la caché
+/// de estructuras de paginación). Hay que liberarlas con
+/// `liberar_tablas_retiradas` DESPUÉS de `fin_lote_tlb`.
+pub fn retirar_tablas_vacias_en_lote(cr3: u64, lo: usize, hi: usize, vacias: &mut [usize; 64]) -> usize {
+    let n = quitar_tablas_vacias(cr3, lo, hi, vacias);
+    if n == 0 { return 0; }
+    if cr3 == read_cr3() { flush_tlb_local(); }
+    if crate::arch::smp::planificacion_smp_activa() && crate::arch::percpu::cr3_en_otra_cpu(cr3) {
+        let i = crate::arch::percpu::indice_actual().min(crate::arch::percpu::MAX_CPUS - 1);
+        if LOTE_TLB[i].load(Ordering::SeqCst) != 0 {
+            LOTE_TLB_PENDIENTE[i].store(1, Ordering::SeqCst);
+        } else if !crate::arch::smp::tlb_shootdown() {
+            panic!("TLB shootdown de tablas vacias sin acuse; tablas retenidas");
+        }
+    }
+    n
+}
+
+/// [2.2.0] Libera las tablas que dejó `retirar_tablas_vacias_en_lote`.
+pub fn liberar_tablas_retiradas(tablas: &[usize]) {
+    for &t in tablas { free_page(t); }
+    TABLAS_VACIAS_LIBERADAS.fetch_add(tablas.len() as u64, Ordering::Relaxed);
 }
 
 /// [2.2.0] Tablas de último nivel liberadas por munmap al quedar vacías, y

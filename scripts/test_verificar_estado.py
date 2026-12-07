@@ -57,6 +57,18 @@ class VerificarEstado(unittest.TestCase):
         p.write_text(p.read_text(encoding="utf-8") + "\nCertificado 3860/3860.\n", encoding="utf-8")
         self.assertTrue(any("docs/BUILD.md" in e and "3860/3860" in e for e in v.comprobar(self.tmp)))
 
+    def test_historial_de_rfc_admite_totales_viejos(self):
+        rfc = self.tmp / "docs/plan/rfc/RFC-9999-prueba.md"
+        rfc.parent.mkdir(parents=True, exist_ok=True)
+        rfc.write_text("# RFC\n\n## Historial\n\n| Commit | Qué |\n|---|---|\n"
+                       "| `abc1234` | certificado 1234/1234/0 |\n", encoding="utf-8")
+        self.assertEqual(v.comprobar(self.tmp), [])
+        rfc.write_text("# RFC\n\n## Decisión\n\n| a | 1234/1234/0 |\n\n## Historial\n\n"
+                       "| `abc1234` | certificado 1234/1234/0 |\n", encoding="utf-8")
+        errores = v.comprobar(self.tmp)
+        self.assertEqual(len(errores), 1)
+        self.assertIn("RFC-9999-prueba.md:5", errores[0])
+
     def test_version_del_codigo(self):
         pub = self.estado()["version_publicada"]
         self.cambiar("kernel/src/version.rs", f'PORTIX_VERSION: &str = "{pub}"', 'PORTIX_VERSION: &str = "7.0.0"')

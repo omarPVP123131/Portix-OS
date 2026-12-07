@@ -67,5 +67,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `bfb57fd` | T-151: módulos que prometen más de lo que la suite comprueba |
 | `7b5b3e4` | limpieza de etapa 0, bloque 2: T-097, T-098, T-099, T-100, T-107 y T-110 hechos; T-134 hecho (CI sin avisos de Node 20) |
 | `17fe6bd` | decisiones del 2026-11-28 tras T-056/T-057: T-154 y alcance de T-105 |
+| `66ac01a`, `b300ac7` | T-103 hecho: stubs nativos reales o retirados con ENOSYS; T-155 nuevo; certificado 3103/3103/0 en la run 47835378898 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

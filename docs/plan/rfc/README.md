@@ -54,7 +54,9 @@ Reglas de auditoría:
    `fichero:línea` en un commit, run de la CI o cifra con la máquina en que se midió.
 3. **Investigación con fuentes:** si una propuesta se apoya en lo que hacen otros (Linux, Fuchsia,
    artículos), se nombra la fuente.
-4. **Cambiar una RFC obliga a corregir en el mismo commit** el plan maestro, los tickets y los
+4. **Historial por commit.** Mientras se prepara el cambio, su fila dice «(este cambio)». Al hacer
+   el commit se sustituye por el hash en un commit de seguimiento que solo hace eso.
+5. **Cambiar una RFC obliga a corregir en el mismo commit** el plan maestro, los tickets y los
    documentos afectados (RFC-0011).
 
 ## Índice

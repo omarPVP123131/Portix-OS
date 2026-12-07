@@ -140,6 +140,6 @@ munmap-contra-copia que hoy (sin cerrojo grande) pararía el núcleo y después 
 |---|---|
 | `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
 | `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
-| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; absorbe la auditoría completa de `DISENO_NUCLEO.md` §2.1 (T-052) |
+| `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; absorbe la auditoría completa de `DISENO_NUCLEO.md` §2.1 (T-052) |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

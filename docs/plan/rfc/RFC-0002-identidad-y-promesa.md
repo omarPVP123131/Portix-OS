@@ -95,6 +95,6 @@ RFC que contradigan esto pasan a «Aprobada, a revisar».
 | `d2170db` | plan: decisiones del usuario 2026-11-28 (RFC-0002 hibrido, RFC-0003/0004/0005 aprobadas; T-056..T-058 listo… |
 | `a8ed8d5` | plan: decisiones 2026-11-28 (2): promesa, VM nivel 2, CSPRNG en A, documentación a RFC auditables, SemVer c… |
 | `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
-| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
+| `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

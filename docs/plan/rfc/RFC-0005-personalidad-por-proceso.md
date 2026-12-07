@@ -44,6 +44,6 @@ Prueba 5 de las «pruebas de armonía» de `MODELO_DOS_ABIS.md` §9.
 |---|---|
 | `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
 | `d2170db` | plan: decisiones del usuario 2026-11-28 (RFC-0002 hibrido, RFC-0003/0004/0005 aprobadas; T-056..T-058 listo… |
-| (este cambio) | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; campo «Sustituye / absorbe» |
+| `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; campo «Sustituye / absorbe» |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

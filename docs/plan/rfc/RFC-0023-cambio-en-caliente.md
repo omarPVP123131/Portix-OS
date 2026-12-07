@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: tres niveles, con copia A/B de cada versión y vuelta atrás automática; cargador actual solo root hasta la etapa C)
 - **Etapa:** E (Ring 3) y F (componentes del núcleo); C (módulos firmados)
 - **Depende de:** RFC-0002 (arquitectura híbrida), RFC-0004 (privilegios), RFC-0008 (objetos con interfaz)
-- **Tickets:** T-145, T-146, T-147 (bloqueados hasta decidir)
+- **Tickets:** T-145, T-146, T-147
 - **Sustituye / absorbe:** la promesa recordada por el usuario el 2026-11-28 («cambiar partes del kernel en tiempo de ejecución, como un *hot reload*»); T-008 en lo que tiene de reemplazo en caliente; el subsistema `lkm/` actual
 - **Creada:** 2026-11-28 (commit `037d2a1`) · **Última revisión:** 2026-11-28
 

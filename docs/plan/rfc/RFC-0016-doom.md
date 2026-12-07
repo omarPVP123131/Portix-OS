@@ -2,7 +2,7 @@
 
 - **Estado:** Aprobada
 - **Etapa:** producto
-- **Depende de:** RFC-0003 (pregunta 2: ¿en paralelo o después?)
+- **Depende de:** RFC-0003 (producto: empieza al cerrar la etapa B)
 - **Tickets:** T-114 … T-117
 - **Sustituye / absorbe:** §4 de `PENDIENTES.md`
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28

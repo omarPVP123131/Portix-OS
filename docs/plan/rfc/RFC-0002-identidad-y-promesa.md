@@ -1,6 +1,6 @@
 # RFC-0002 · Identidad: compatible con Linux, no una copia
 
-- **Estado:** Aprobada (2026-11-28: promesa tal cual, arquitectura híbrida, «compatible total» incluye la VM de nivel 2). y para quién primero: desarrolladores, luego servidores, con capas desacopladas mínimas
+- **Estado:** Aprobada (2026-11-28: promesa tal cual, arquitectura híbrida, «compatible total» incluye la VM de nivel 2; para quién primero: desarrolladores, luego servidores, con capas desacopladas mínimas)
 - **Etapa:** continua (manda sobre todas)
 - **Depende de:** RFC-0001
 - **Tickets:** — (es dirección; la aplican RFC-0004…0010)

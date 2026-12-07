@@ -1,7 +1,7 @@
 # RFC-0014 · 2.2.0: sin nada falso, estable y medido
 
 - **Estado:** Aprobada (en curso)
-- **Etapa:** 0 y A (propuesta de RFC-0003)
+- **Etapa:** 0, A y B (RFC-0003)
 - **Depende de:** —
 - **Tickets:** T-091 … T-101, T-102 (en espera), T-103 … T-110, T-027, T-134, T-135, T-136, T-138
 - **Sustituye / absorbe:** §1, §2 y §5 de `PENDIENTES.md`; v2.2.0 del ROADMAP

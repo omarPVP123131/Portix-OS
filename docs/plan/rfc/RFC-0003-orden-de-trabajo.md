@@ -1,7 +1,7 @@
 # RFC-0003 · Orden de trabajo: etapas A–F y «estabilizar» como condición
 
-- **Estado:** Aprobada (2026-11-28: orden A → F; producto después de B). Pregunta 3 (2026-11-28): SemVer con significado fijo y freno automático
-- **Etapa:** —
+- **Estado:** Aprobada (2026-11-28: orden A → F; producto después de B; SemVer con significado fijo y freno automático)
+- **Etapa:** continua
 - **Depende de:** RFC-0002
 - **Tickets:** T-142
 - **Sustituye / absorbe:** el orden de versiones de `ROADMAP.md` (2.2.0 … 2.6.0) para lo que toque al núcleo

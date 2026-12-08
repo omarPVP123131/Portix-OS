@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3106  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3108  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -103,6 +103,8 @@ ESPERADAS = 3106  # comprobaciones de la suite completa (la release exige todas)
 #   `abi-linux hora` y `vdso-check ajuste` (+2).
 # 3103 -> 3106: T-159/T-160 (RFC-0025): ptrace, pidfd_getfd y kcmp con credenciales y POKE en
 #   una copia privada; TEST 4948, 4949 y 4950 (+3). 2966 y 2973 se reescriben (sin cambio).
+# 3106 -> 3108: T-161 (RFC-0025): mount y umount2 solo con root; tipo desconocido ENODEV.
+#   TEST 4951 y 4952 (+2); 2977, 2980, 2982 y 2984 pasan a la zona de root (sin cambio).
 
 
 def cargar_tablas():

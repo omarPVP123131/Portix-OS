@@ -16462,6 +16462,16 @@ fn sys_ptrace(request: i64, pid: i64, addr: usize, data: usize) -> i64 {
     }
 }
 
+/// [T-161, RFC-0025] Root efectivo; falla cerrado si no hay proceso actual.
+fn llamador_es_root() -> bool {
+    process::current_process().map(|p| p.euid == 0).unwrap_or(false)
+}
+
+/// [T-161, RFC-0025] mount(2) con el orden de Linux: primero se copian los
+/// argumentos (EFAULT) y se mira la ruta (ENOENT); despues, sin root, EPERM
+/// sin tocar nada (`may_mount`); con root, sin tipo EINVAL y un tipo que no
+/// existe ENODEV (`get_fs_type`). Antes no se comprobaba quien llama y
+/// cualquier nombre de tipo montaba un ramfs.
 fn sys_mount(
     _dev_name_ptr: usize,
     dir_name_ptr: usize,
@@ -16475,22 +16485,27 @@ fn sys_mount(
     if dir_name_ptr == 0 || paging::copy_from_user(&mut dir_buf, dir_name_ptr, 128).is_err() {
         return -14;
     }
-    if type_ptr != 0 {
-        let _ = paging::copy_from_user(&mut type_buf, type_ptr, 64);
-    }
+    // La cadena del tipo se copia hasta su NUL: una copia fija de 64 bytes
+    // fallaria con un nombre corto al final de una pagina.
+    let type_len = if type_ptr != 0 {
+        match paging::copy_cstr_from_user(&mut type_buf, type_ptr) {
+            Ok(n) => n,
+            Err(()) => return -14, // -EFAULT
+        }
+    } else { 0 };
 
     let dir_len = dir_buf.iter().position(|&b| b == 0).unwrap_or(128);
     let dir = core::str::from_utf8(&dir_buf[..dir_len]).unwrap_or("");
-    let type_len = type_buf.iter().position(|&b| b == 0).unwrap_or(64);
-    let fstype_str = core::str::from_utf8(&type_buf[..type_len]).unwrap_or("ramfs");
 
     if dir.is_empty() { return -2; /* -ENOENT */ }
+    if !llamador_es_root() { return -1; } // -EPERM: montar es de root
+    if type_ptr == 0 { return -22; } // -EINVAL: un montaje nuevo necesita tipo
 
-    let fs_type = match fstype_str {
+    let fs_type = match core::str::from_utf8(&type_buf[..type_len]).unwrap_or("") {
         "ramfs" | "tmpfs" => vfs::FsType::RamFs,
         "fat32" | "vfat"  => vfs::FsType::Fat32,
         "ext2"  | "ext4"  => vfs::FsType::Ext2,
-        _ => vfs::FsType::RamFs,
+        _ => return -19, // -ENODEV: tipo de sistema de ficheros desconocido
     };
 
     if vfs::mount(dir, fs_type) {
@@ -16508,7 +16523,11 @@ fn sys_umount2(target_ptr: usize, _flags: i32) -> i32 {
     }
     let tgt_len = tgt_buf.iter().position(|&b| b == 0).unwrap_or(128);
     let target = core::str::from_utf8(&tgt_buf[..tgt_len]).unwrap_or("");
-    if target.is_empty() || target == "/" {
+    if target.is_empty() { return -2; } // -ENOENT, como Linux con ""
+    // [T-161, RFC-0025] Sin root, EPERM antes de mirar la tabla (tambien con
+    // "/"), como `can_umount` en Linux.
+    if !llamador_es_root() { return -1; } // -EPERM
+    if target == "/" {
         return -16; // -EBUSY: cannot unmount root
     }
 

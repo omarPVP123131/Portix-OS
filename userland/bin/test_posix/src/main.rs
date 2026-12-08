@@ -1140,6 +1140,127 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-161, RFC-0025] Montar y desmontar es de root. Las 2977, 2980, 2982 y
+    // 2984 estaban despues de la TEST 25, donde test_posix ya es uid 1001: solo
+    // pasaban porque mount/umount2 no comprobaban quien llama. Se mueven aqui,
+    // con root, junto a la 4951 (uid 1001) y la 4952 (tipos desconocidos).
+
+    // 2977. Dynamic RamFS Mount to /mnt
+    {
+        let dev = b"none\0";
+        let dir = b"/mnt\0";
+        let fst = b"ramfs\0";
+        let r = portix_rt::syscall::sys_mount(dev.as_ptr(), dir.as_ptr(), fst.as_ptr(), 0, 0);
+        if r == 0 {
+            println!("[TEST 2977] dynamic ramfs mount to /mnt verified");
+        } else {
+            println!("[TEST 2977] mount /mnt failed: r={}", r);
+        }
+    }
+
+    // 2980. Unmount Syscall (sys_umount2, Syscall 166) Execution
+    {
+        let dir = b"/mnt\0";
+        let r = portix_rt::syscall::sys_umount2(dir.as_ptr(), 0);
+        if r == 0 {
+            println!("[TEST 2980] unmount syscall (sys_umount2, syscall 166) execution verified");
+        } else {
+            println!("[TEST 2980] umount /mnt failed: r={}", r);
+        }
+    }
+
+    // 2982. Root Mount Protection (-EBUSY on '/')
+    {
+        let root = b"/\0";
+        let r = portix_rt::syscall::sys_umount2(root.as_ptr(), 0);
+        if r == -16 { // -EBUSY
+            println!("[TEST 2982] root mount protection (-ebusy on '/') verified");
+        } else {
+            println!("[TEST 2982] root umount failed: r={}", r);
+        }
+    }
+
+    // 2984. Unsupported Filesystem Type Handling: Linux sin el modulo ntfs da
+    // ENODEV. Antes se montaba un ramfs en su lugar (y la prueba aceptaba 0).
+    {
+        let dev = b"none\0";
+        let dir = b"/media\0";
+        let fst = b"ntfs\0";
+        let r = portix_rt::syscall::sys_mount(dev.as_ptr(), dir.as_ptr(), fst.as_ptr(), 0, 0);
+        if r == 0 { let _ = portix_rt::syscall::sys_umount2(dir.as_ptr(), 0); }
+        if r == -19 { // -ENODEV
+            println!("[TEST 2984] unsupported filesystem type (ntfs) rejected with -ENODEV (-19)");
+        } else {
+            println!("[TEST 2984] mount unsupported failed: r={} (se esperaba -19)", r);
+        }
+    }
+
+    // [T-161, RFC-0025] TEST 4951: como uid 1001, mount y umount2 dan EPERM y
+    // la tabla de montajes no cambia. Antes cualquier usuario montaba encima de
+    // cualquier directorio y desmontaba lo de root.
+    {
+        use portix_rt::syscall as sc;
+        let leer = || portix_rt::fs::read_to_string("/proc/mounts").unwrap_or_default();
+        let inicial = leer();
+        let base = sc::sys_mount(b"none\0".as_ptr(), b"/mnt/t4951\0".as_ptr(), b"ramfs\0".as_ptr(), 0, 0);
+        let con_base = leer();
+        let h = sc::sys_fork();
+        if h == 0 {
+            let _ = portix_rt::setresuid(1001, 1001, 1001);
+            let m = sc::sys_mount(b"none\0".as_ptr(), b"/mnt/t4951b\0".as_ptr(), b"ramfs\0".as_ptr(), 0, 0);
+            let u = sc::sys_umount2(b"/mnt/t4951\0".as_ptr(), 0);
+            let u_raiz = sc::sys_umount2(b"/\0".as_ptr(), 0);
+            let m_raro = sc::sys_mount(b"none\0".as_ptr(), b"/mnt/t4951b\0".as_ptr(), b"inventadofs\0".as_ptr(), 0, 0);
+            println!("[T4951-SONDA] uid=1001 mount={} umount2={} umount2(/)={} mount(tipo inventado)={}", m, u, u_raiz, m_raro);
+            let mut f = 0i32;
+            if m != -1 { f |= 1; }
+            if u != -1 { f |= 2; }
+            if u_raiz != -1 { f |= 4; }
+            if m_raro != -1 { f |= 8; }
+            sc::sys_exit(f);
+        }
+        let mut st = -1i32;
+        if h > 0 { let _ = sc::sys_waitpid(h as i32, &mut st, 0); }
+        let fallos = if h > 0 && st >= 0 && st & 0x7f == 0 { (st >> 8) & 0xff } else { -1 };
+        let tras_sonda = leer();
+        // Limpieza: antes del arreglo la sonda montaba y desmontaba de verdad.
+        for _ in 0..2 { let _ = sc::sys_umount2(b"/mnt/t4951b\0".as_ptr(), 0); }
+        let fin = sc::sys_umount2(b"/mnt/t4951\0".as_ptr(), 0);
+        let final_ = leer();
+        let tabla_igual = tras_sonda == con_base;
+        if base == 0 && fallos == 0 && tabla_igual && fin == 0 && final_ == inicial && con_base != inicial {
+            println!("[TEST 4951] montar es de root: como uid 1001, mount y umount2 (tambien sobre /) dan EPERM y /proc/mounts no cambia");
+        } else {
+            println!("[TEST 4951] FAIL: base={} fallos_sonda={} (1 mount, 2 umount2, 4 umount2 de /, 8 mount con tipo inventado) tabla_igual={} fin={} final_igual={}",
+                base, fallos, tabla_igual, fin, final_ == inicial);
+        }
+    }
+
+    // [T-161, RFC-0025] TEST 4952: con root, un tipo de sistema de ficheros que
+    // no existe da ENODEV (tambien el vacio) y sin tipo, EINVAL, como Linux; la
+    // tabla no cambia. Antes cualquier nombre montaba un ramfs.
+    {
+        use portix_rt::syscall as sc;
+        let leer = || portix_rt::fs::read_to_string("/proc/mounts").unwrap_or_default();
+        let dir = b"/mnt/t4952\0";
+        let antes = leer();
+        let inventado = sc::sys_mount(b"none\0".as_ptr(), dir.as_ptr(), b"portixfs_inventado\0".as_ptr(), 0, 0);
+        let vacio = sc::sys_mount(b"none\0".as_ptr(), dir.as_ptr(), b"\0".as_ptr(), 0, 0);
+        let nulo = sc::sys_mount(b"none\0".as_ptr(), dir.as_ptr(), core::ptr::null(), 0, 0);
+        let despues = leer();
+        // Limpieza: antes del arreglo cada llamada montaba un ramfs.
+        for _ in 0..3 { let _ = sc::sys_umount2(dir.as_ptr(), 0); }
+        // Un tipo real sigue montando.
+        let real = sc::sys_mount(b"none\0".as_ptr(), dir.as_ptr(), b"tmpfs\0".as_ptr(), 0, 0);
+        let desm = sc::sys_umount2(dir.as_ptr(), 0);
+        if inventado == -19 && vacio == -19 && nulo == -22 && despues == antes && real == 0 && desm == 0 {
+            println!("[TEST 4952] tipo de sistema de ficheros desconocido: ENODEV (tambien el vacio), sin tipo EINVAL, la tabla no cambia; tmpfs sigue montando");
+        } else {
+            println!("[TEST 4952] FAIL: inventado={} vacio={} (se esperaba -19) nulo={} (se esperaba -22) tabla_igual={} tmpfs={} umount2={}",
+                inventado, vacio, nulo, despues == antes, real, desm);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -40478,18 +40599,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2977. Dynamic RamFS Mount to /mnt
-    {
-        let dev = b"none\0";
-        let dir = b"/mnt\0";
-        let fst = b"ramfs\0";
-        let r = portix_rt::syscall::sys_mount(dev.as_ptr(), dir.as_ptr(), fst.as_ptr(), 0, 0);
-        if r == 0 {
-            println!("[TEST 2977] dynamic ramfs mount to /mnt verified");
-        } else {
-            println!("[TEST 2977] mount /mnt failed: r={}", r);
-        }
-    }
+    // 2977: movida antes de la TEST 25 (T-161): montar exige root.
 
     // 2978. Mount Point Path Resolution & Routing in VFS
     {
@@ -40504,16 +40614,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 2979] PENDIENTE: File Creation on Mounted Point (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
-    // 2980. Unmount Syscall (sys_umount2, Syscall 166) Execution
-    {
-        let dir = b"/mnt\0";
-        let r = portix_rt::syscall::sys_umount2(dir.as_ptr(), 0);
-        if r == 0 {
-            println!("[TEST 2980] unmount syscall (sys_umount2, syscall 166) execution verified");
-        } else {
-            println!("[TEST 2980] umount /mnt failed: r={}", r);
-        }
-    }
+    // 2980: movida antes de la TEST 25 (T-161): montar exige root.
 
     // 2981. Post-Unmount Path Cleanup & Target Restoration
     {
@@ -40523,35 +40624,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 2981] PENDIENTE: Post-Unmount Path Cleanup & Target Restoration (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 2982. Root Mount Protection (-EBUSY on '/')
-    {
-        let root = b"/\0";
-        let r = portix_rt::syscall::sys_umount2(root.as_ptr(), 0);
-        if r == -16 { // -EBUSY
-            println!("[TEST 2982] root mount protection (-ebusy on '/') verified");
-        } else {
-            println!("[TEST 2982] root umount failed: r={}", r);
-        }
-    }
+    // 2982: movida antes de la TEST 25 (T-161): montar exige root.
 
     // 2983. Mount Table Iteration (/proc/mounts listing)
     {
         println!("[TEST 2983] PENDIENTE: Mount Table Iteration (/proc/mounts) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
-    // 2984. Unsupported Filesystem Type Handling
-    {
-        let dev = b"none\0";
-        let dir = b"/media\0";
-        let fst = b"ntfs\0";
-        let r = portix_rt::syscall::sys_mount(dev.as_ptr(), dir.as_ptr(), fst.as_ptr(), 0, 0);
-        // Fallbacks safely or succeeds
-        if r == 0 || r == -22 {
-            println!("[TEST 2984] unsupported filesystem type handling verified");
-        } else {
-            println!("[TEST 2984] mount unsupported failed: r={}", r);
-        }
-    }
+    // 2984: movida antes de la TEST 25 (T-161): montar exige root.
 
     // 2985. Epoch LXXXIV Grand Master Dynamic Mount & VFS
     {

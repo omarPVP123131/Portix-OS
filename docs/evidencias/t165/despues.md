@@ -27,3 +27,5 @@ Tanda local con el mismo build:
 [T4964-SONDA] escritura sin mprotect: status=0xb byte del padre antes=0x50 despues=0x50
 [TEST 4964] el codigo heredado por fork sigue siendo de solo lectura: escribirlo sin mprotect mata al hijo con SIGSEGV y el padre no cambia
 ```
+
+CI: **3120/3120/0** en la run 48139823836 (`cda57e0`).

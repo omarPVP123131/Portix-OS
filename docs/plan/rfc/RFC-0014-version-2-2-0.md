@@ -81,5 +81,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `11171d3` | T-162 hecho (RFC-0025): `kill` con la regla de Linux, el pid 1 protegido y `sethostname` solo para root; 329-331 y 2262-2266 pasan a la zona de root; certificado 3112/3112/0 en la run 48003327711 |
 | `a1d6d80` | T-163 hecho (RFC-0025): inventario de capabilities(7); `setgid` con euid 0, `setpriority`/`sched_setaffinity`/`ioprio_set` con dueño, `bind` < 1024 y los nodos de control de `/proc` solo root, `write` en `O_RDONLY` `EBADF`; la TEST 26 pasa a la zona de root; certificado 3116/3116/0 en la run 48109571517 (sobre `84d2001`, el mismo árbol) |
 | `e627566` | T-164 hecho (RFC-0025): `setuid` de root cambia los tres uid, `seteuid`/`setegid` aceptan el guardado y el fsuid/fsgid siguen al efectivo; la TEST 25 deja a propósito el estado 1001/1001/0; certificado 3118/3118/0 en la run 48128567128 |
+| `cda57e0` | T-165 hecho (RFC-0025): `fork` hereda el código (sólo lectura) de la imagen y del intérprete como COW de sólo lectura; `mprotect(PROT_WRITE)` y la escritura copian el marco en vez de escribir en el del otro proceso; certificado 3120/3120/0 en la run 48139823836 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

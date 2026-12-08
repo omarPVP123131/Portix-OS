@@ -1557,6 +1557,32 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-165, RFC-0025] TEST 4963: mprotect(PROT_WRITE) sobre una página de
+    // código heredada por fork no escribe en el marco del otro proceso, ni del
+    // hijo al padre ni del padre al hijo. Antes fork compartía el código (de
+    // sólo lectura) sin marca COW y mprotect lo hacía escribible en el sitio.
+    {
+        let f1 = t165_en_hijo(t165_sonda_hijo_escribe);
+        let f2 = t165_en_hijo(t165_sonda_padre_escribe);
+        if f1 == 0 && f2 == 0 {
+            println!("[TEST 4963] mprotect sobre codigo heredado por fork: el hijo que pone PROT_WRITE y escribe no cambia el codigo del padre, ni el padre el del hijo (copia al escribir)");
+        } else {
+            println!("[TEST 4963] FAIL: hijo={:#x} (bits: 0 el hijo no pudo escribir, 1 el byte del padre cambio, 2 byte inicial raro) padre={:#x} (bits: 3 mprotect del padre fallo, 4 el padre no ve su escritura, 5 el byte del hijo cambio, 6 el hijo no informo)", f1, f2);
+        }
+    }
+
+    // [T-165, RFC-0025] TEST 4964: el código heredado por fork sigue siendo de
+    // sólo lectura: escribirlo sin mprotect mata con SIGSEGV y no cambia el
+    // del padre.
+    {
+        let f = t165_en_hijo(t165_sonda_sin_mprotect);
+        if f == 0 {
+            println!("[TEST 4964] el codigo heredado por fork sigue siendo de solo lectura: escribirlo sin mprotect mata al hijo con SIGSEGV y el padre no cambia");
+        } else {
+            println!("[TEST 4964] FAIL: fallos_sonda={:#x} (bits: 0 el hijo no murio por SIGSEGV, 1 el byte del padre cambio)", f);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -55829,5 +55855,133 @@ fn t164_sonda_seteuid() -> u32 {
     if gids != (1002, 0, 0) { f |= 64; }
     if e_guardado.is_err() { f |= 128; }
     if uids != (1001, 0, 0) { f |= 256; }
+    f
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  [T-165, RFC-0025] Escenario de las TEST 4963 y 4964 (código heredado por fork)
+// ═══════════════════════════════════════════════════════════════════════════════
+// Cada sonda corre en un hijo propio (para no tocar el código de test_posix) y
+// devuelve sus bits de fallo por una tubería. Los blancos son funciones que
+// nadie llama: solo se lee y se escribe el primer byte de su código.
+
+#[inline(never)]
+extern "C" fn t165_blanco_hijo() -> u64 { core::hint::black_box(0x5151) }
+#[inline(never)]
+extern "C" fn t165_blanco_padre() -> u64 { core::hint::black_box(0x5252) }
+#[inline(never)]
+extern "C" fn t165_blanco_ro() -> u64 { core::hint::black_box(0x5353) }
+
+/// Ejecuta `sonda()` en un hijo y devuelve sus bits de fallo; u32::MAX si no
+/// llegó a informar.
+fn t165_en_hijo(sonda: fn() -> u32) -> u32 {
+    use portix_rt::syscall as sc;
+    let mut pr = [0i32; 2];
+    if sc::sys_pipe(pr.as_mut_ptr()) != 0 { return u32::MAX; }
+    let p = sc::sys_fork();
+    if p == 0 {
+        let _ = sc::sys_close(pr[0]);
+        let f = sonda();
+        let _ = sc::sys_write(pr[1], f.to_le_bytes().as_ptr(), 4);
+        sc::sys_exit(0);
+    }
+    let _ = sc::sys_close(pr[1]);
+    let mut fb = [0u8; 4];
+    let mut got = 0usize;
+    while got < 4 {
+        let k = sc::sys_read(pr[0], fb[got..].as_mut_ptr(), 4 - got);
+        if k <= 0 { break; }
+        got += k as usize;
+    }
+    let _ = sc::sys_close(pr[0]);
+    if p > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(p as i32, &mut st, 0); }
+    if got == 4 { u32::from_le_bytes(fb) } else { u32::MAX }
+}
+
+fn t165_byte(dir: usize) -> u8 { unsafe { core::ptr::read_volatile(dir as *const u8) } }
+
+/// TEST 4963, parte 1: el hijo pone PROT_WRITE en una página de código heredada
+/// y la escribe; él ve su escritura y el padre conserva su byte.
+fn t165_sonda_hijo_escribe() -> u32 {
+    use portix_rt::syscall as sc;
+    let codigo = t165_blanco_hijo as usize;
+    let pagina = codigo & !0xFFF;
+    let antes = t165_byte(codigo);
+    let h = sc::sys_fork();
+    if h == 0 {
+        if sc::sys_mprotect(pagina as *mut u8, 4096, 7) != 0 { sc::sys_exit(1); }
+        unsafe { core::ptr::write_volatile(codigo as *mut u8, 0xCC); }
+        sc::sys_exit(if t165_byte(codigo) == 0xCC { 0 } else { 2 });
+    }
+    let mut st = -1i32;
+    if h > 0 { let _ = sc::sys_waitpid(h as i32, &mut st, 0); }
+    let despues = t165_byte(codigo);
+    println!("[T4963-SONDA] el hijo escribe: status={:#x} byte del padre antes={:#x} despues={:#x}", st, antes, despues);
+    let mut f = 0u32;
+    if !(portix_rt::wifexited(st) && portix_rt::wexitstatus(st) == 0) { f |= 1; }
+    if despues != antes { f |= 2; }
+    if antes == 0xCC { f |= 4; }
+    f
+}
+
+/// TEST 4963, parte 2: el padre pone PROT_WRITE en una página de código que su
+/// hijo ya heredó y la escribe; el hijo conserva su byte.
+fn t165_sonda_padre_escribe() -> u32 {
+    use portix_rt::syscall as sc;
+    let codigo = t165_blanco_padre as usize;
+    let pagina = codigo & !0xFFF;
+    let antes = t165_byte(codigo);
+    let mut ida = [0i32; 2];
+    let mut vuelta = [0i32; 2];
+    if sc::sys_pipe(ida.as_mut_ptr()) != 0 || sc::sys_pipe(vuelta.as_mut_ptr()) != 0 { return 1 << 6; }
+    let h = sc::sys_fork();
+    if h == 0 {
+        let _ = sc::sys_close(ida[1]);
+        let _ = sc::sys_close(vuelta[0]);
+        let mut b = [0u8; 1];
+        let _ = sc::sys_read(ida[0], b.as_mut_ptr(), 1);
+        let v = [t165_byte(codigo)];
+        let _ = sc::sys_write(vuelta[1], v.as_ptr(), 1);
+        sc::sys_exit(0);
+    }
+    let _ = sc::sys_close(ida[0]);
+    let _ = sc::sys_close(vuelta[1]);
+    let r = sc::sys_mprotect(pagina as *mut u8, 4096, 7);
+    if r == 0 { unsafe { core::ptr::write_volatile(codigo as *mut u8, 0xCC); } }
+    let propio = t165_byte(codigo);
+    let uno = [1u8];
+    let _ = sc::sys_write(ida[1], uno.as_ptr(), 1);
+    let mut vb = [0u8; 1];
+    let k = sc::sys_read(vuelta[0], vb.as_mut_ptr(), 1);
+    let _ = sc::sys_close(ida[1]);
+    let _ = sc::sys_close(vuelta[0]);
+    if h > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(h as i32, &mut st, 0); }
+    println!("[T4963-SONDA] el padre escribe: mprotect={} byte propio={:#x}; byte del hijo antes={:#x} despues={:#x}", r, propio, antes, vb[0]);
+    let mut f = 0u32;
+    if r != 0 { f |= 1 << 3; }
+    if propio != 0xCC { f |= 1 << 4; }
+    if k == 1 && vb[0] != antes { f |= 1 << 5; }
+    if k != 1 { f |= 1 << 6; }
+    f
+}
+
+/// TEST 4964: sin mprotect, escribir en el código heredado mata al hijo con
+/// SIGSEGV y el padre no cambia (la marca COW de sólo lectura no concede nada).
+fn t165_sonda_sin_mprotect() -> u32 {
+    use portix_rt::syscall as sc;
+    let codigo = t165_blanco_ro as usize;
+    let antes = t165_byte(codigo);
+    let h = sc::sys_fork();
+    if h == 0 {
+        unsafe { core::ptr::write_volatile(codigo as *mut u8, 0xCC); }
+        sc::sys_exit(0);
+    }
+    let mut st = -1i32;
+    if h > 0 { let _ = sc::sys_waitpid(h as i32, &mut st, 0); }
+    let despues = t165_byte(codigo);
+    println!("[T4964-SONDA] escritura sin mprotect: status={:#x} byte del padre antes={:#x} despues={:#x}", st, antes, despues);
+    let mut f = 0u32;
+    if !(portix_rt::wifsignaled(st) && portix_rt::wtermsig(st) == 11) { f |= 1; }
+    if despues != antes { f |= 2; }
     f
 }

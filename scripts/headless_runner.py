@@ -8479,6 +8479,8 @@ class PortixHeadlessRunner:
         ("[TEST 4960] los puertos menores que 1024 son de root", "TEST 4960: bind a un puerto < 1024 sin root da EACCES (T-163)"),
         ("[TEST 4961] setuid con la regla de Linux", "TEST 4961: setuid de root cambia los tres uid; sin root, solo al real o al guardado (T-164)"),
         ("[TEST 4962] seteuid y setegid con la regla de Linux", "TEST 4962: seteuid/setegid aceptan el guardado; fsuid/fsgid siguen al efectivo (T-164)"),
+        ("[TEST 4963] mprotect sobre codigo heredado por fork", "TEST 4963: mprotect(PROT_WRITE) sobre codigo heredado copia al escribir, en los dos sentidos (T-165)"),
+        ("[TEST 4964] el codigo heredado por fork sigue siendo de solo lectura", "TEST 4964: escribir codigo heredado sin mprotect da SIGSEGV (T-165)"),
         ("TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)", "TEST 4909: W^X real por pagina (NX en datos/pila, PROT_EXEC via mprotect)"),
         ("TEST 4900] SIGPIPE verificado", "TEST 4900: SIGPIPE + EPIPE en tuberia sin lectores"),
         ("TEST 4901] SIGPIPE accion por defecto verificada: hijo terminado por senal WTERMSIG=13", "TEST 4901: SIGPIPE por defecto termina el proceso (WIFSIGNALED/WTERMSIG POSIX)"),

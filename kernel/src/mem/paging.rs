@@ -955,6 +955,31 @@ pub fn marcar_compartida(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
     })
 }
 
+/// [T-165] `fork`: marca la página de sólo lectura y sin marca COW `vaddr`
+/// (código de la imagen o del intérprete) como COW de sólo lectura (`COW_FLAG | COW_READ_ONLY`) y
+/// devuelve la entrada resultante, que es la que debe recibir el hijo. Antes el
+/// hijo heredaba el MISMO marco sin marca y un `mprotect(PROT_WRITE)` posterior
+/// (de cualquiera de los dos) lo hacía escribible en el sitio, encima del
+/// código del otro. Con la marca, `mprotect` quita `COW_READ_ONLY` sin
+/// conceder la escritura y el primer fallo copia el marco. Los dos bits son de
+/// software (la página ya era de sólo lectura): no hace falta invalidar el TLB.
+pub fn marcar_cow_solo_lectura(cr3: u64, vaddr: usize) -> Result<u64, &'static str> {
+    let pt_p = private_leaf_table(cr3, vaddr, false).ok_or("sin tabla")?;
+    let pte_index = pt_index(vaddr);
+    con_hoja_bloqueada(cr3, vaddr, || unsafe {
+        let pte = read_entry(pt_p, pte_index);
+        if pte & PRESENT == 0 { return Err("no PTE"); }
+        if pte & WRITABLE != 0 { return Err("escribible"); }
+        // Ya COW (una página escribible tras un fork anterior, que perdió la
+        // escritura, o una COW de sólo lectura): se hereda tal cual. Marcarla
+        // de sólo lectura le quitaría la escritura al padre.
+        if pte & COW_FLAG != 0 { return Ok(pte); }
+        let nueva = pte | COW_FLAG | COW_READ_ONLY;
+        if nueva != pte { write_entry(pt_p, pte_index, nueva); }
+        Ok(nueva)
+    })
+}
+
 pub fn mark_range_cow(cr3: u64, vaddr_start: usize, pages: usize) -> Result<(), &'static str> {
     inicio_lote_tlb();
     for i in 0..pages {

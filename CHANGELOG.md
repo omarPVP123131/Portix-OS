@@ -10,6 +10,14 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: `mprotect(PROT_WRITE)` sobre código heredado por `fork` copia al escribir (T-165, RFC-0025).** Tras un `fork`, el hijo que ponía `PROT_WRITE` en una página de código heredada y la escribía cambiaba el código del padre, y al revés. Es el defecto que T-160 cerró para `PTRACE_POKE*`, por otra vía.
+- *Causa:* `fork` heredaba las páginas de sólo lectura de la imagen y del intérprete con el mismo marco y sin marca COW, y `mprotect` sólo protege las que la llevan.
+- *Arreglo:* esas páginas pasan a COW de sólo lectura (`COW_FLAG | COW_READ_ONLY`) en el padre y en el hijo, como las que ya eran COW cuando se les quita la escritura. `mprotect(PROT_WRITE)` quita la marca de sólo lectura sin conceder la escritura, y la primera escritura copia el marco. Son bits de software sobre páginas que ya eran de sólo lectura: no hace falta invalidar el TLB ni copiar nada en el `fork`.
+- *Pruebas:*
+  - TEST 4963: el hijo que pone `PROT_WRITE` en el código heredado y lo escribe no cambia el del padre, ni el padre el del hijo. Fallaba antes del arreglo: el byte pasaba de `0x50` a `0xcc` en los dos sentidos.
+  - TEST 4964: escribir el código heredado sin `mprotect` sigue matando con SIGSEGV y no cambia el del padre. Pasaba ya antes; es la guarda de que la marca nueva no concede la escritura.
+  - Total de la suite completa: **3120** (+2), sin certificar.
+
 **Etapa 0: `setuid`, `seteuid` y `setegid` con la regla de Linux (T-164, RFC-0025).** Root que llamaba `setuid(1001)` para soltar privilegios quedaba con el uid guardado en 0 y podía volver a ser root cuando quisiera; y sin root, `setuid`, `seteuid` y `setegid` nativas no aceptaban el id guardado.
 - *`setuid`* sigue a `__sys_setuid`: con euid 0 cambian el uid real, el efectivo y el guardado; sin él, solo se puede ir al real o al guardado, y solo cambia el efectivo.
 - *`seteuid` y `setegid`* siguen a `setresuid(-1, e, -1)`: sin root, el real, el efectivo o el guardado. Además el fsuid y el fsgid vuelven a seguir al efectivo tras el cambio, como en Linux; antes quedaban desviados si se había llamado a `setfsuid`/`setfsgid`.

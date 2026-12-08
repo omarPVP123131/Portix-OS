@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3118  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3120  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -111,6 +111,8 @@ ESPERADAS = 3118  # comprobaciones de la suite completa (la release exige todas)
 #   de /proc y puertos < 1024 con la regla de Linux; TEST 4957, 4958, 4959 y 4960 (+4).
 # 3116 -> 3118: T-164 (RFC-0025): setuid, seteuid y setegid con la regla de Linux;
 #   TEST 4961 y 4962 (+2).
+# 3118 -> 3120: T-165 (RFC-0025): mprotect(PROT_WRITE) sobre codigo heredado por fork
+#   copia al escribir; TEST 4963 y 4964 (+2).
 
 
 def cargar_tablas():

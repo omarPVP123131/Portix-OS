@@ -4065,7 +4065,11 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
                     let cow_flags = (flags & !paging::WRITABLE) | paging::COW_FLAG;
                     let _ = paging::map_page(child_cr3, v, paddr, cow_flags);
                 } else {
-                    let _ = paging::map_page(child_cr3, v, paddr, flags);
+                    // [T-165] El código (sólo lectura) también va con marca COW,
+                    // de sólo lectura, en los dos: ver `marcar_cow_solo_lectura`.
+                    let e = paging::marcar_cow_solo_lectura(parent.cr3, v).unwrap_or(
+                        if flags & paging::COW_FLAG != 0 { flags } else { flags | paging::COW_FLAG | paging::COW_READ_ONLY });
+                    let _ = paging::map_page(child_cr3, v, paddr, e & paging::PTE_FLAGS_MASK);
                 }
                 // [FRENTE C] El hijo pasa a ser un dueño más del marco: su
                 // cuenta de referencias sube y sólo se liberará cuando el
@@ -4093,7 +4097,10 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
                         let cow_flags = (flags & !paging::WRITABLE) | paging::COW_FLAG;
                         let _ = paging::map_page(child_cr3, v, paddr, cow_flags);
                     } else {
-                        let _ = paging::map_page(child_cr3, v, paddr, flags);
+                        // [T-165] Como en la imagen.
+                        let e = paging::marcar_cow_solo_lectura(parent.cr3, v).unwrap_or(
+                            if flags & paging::COW_FLAG != 0 { flags } else { flags | paging::COW_FLAG | paging::COW_READ_ONLY });
+                        let _ = paging::map_page(child_cr3, v, paddr, e & paging::PTE_FLAGS_MASK);
                     }
                     let _ = crate::mem::frames::retain_if_tracked(paddr);
                     COW_PAGES_SAVED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);

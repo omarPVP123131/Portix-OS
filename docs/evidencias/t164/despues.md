@@ -30,3 +30,5 @@ Tanda local con el mismo build:
 [TEST 1200] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)
 [TEST 2301] sys_setresuid unprivileged root escalation returns -EPERM verified
 ```
+
+CI: **3118/3118/0** en la run 48128567128 (`e627566`).

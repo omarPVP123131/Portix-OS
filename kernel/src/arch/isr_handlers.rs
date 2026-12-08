@@ -910,7 +910,7 @@ fn handle_debug_trap(reason: &str, ajustar_rip: bool) -> u64 {
         return 0;
     }
     // Sin manejador: acción por defecto (terminar el proceso) y cambio de contexto.
-    crate::process::clear_watchpoints(pid);
+    crate::process::clear_watchpoints_desde_trampa(pid);
     try_recover_ring3(reason, dr6, crate::process::signals::SIGTRAP)
 }
 

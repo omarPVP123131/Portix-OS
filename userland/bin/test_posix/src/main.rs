@@ -1583,6 +1583,20 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-167, RFC-0014] TEST 4965: ptrace no confunde la tabla de procesos
+    // ocupada con un proceso inexistente. Antes get_process_cr3 y
+    // clear_watchpoints usaban try_lock y, si otra CPU tenía la tabla (el
+    // planificador), PEEK/POKE y CLEARWATCHPOINTS daban ESRCH con el objetivo
+    // vivo (la TEST 4948 falló así una vez, root_peek=-3).
+    {
+        let f = t165_en_hijo(t167_sonda_estres);
+        if f == 0 {
+            println!("[TEST 4965] ptrace con la tabla de procesos ocupada: 20000 PEEKDATA y 20000 CLEARWATCHPOINTS a una victima viva con la otra CPU girando sobre la tabla, sin un solo ESRCH");
+        } else {
+            println!("[TEST 4965] FAIL: fallos_sonda={:#x} (bits: 0 ESRCH en PEEK, 1 ESRCH en CLEARWATCHPOINTS, 2 otro error o valor equivocado, 3 sin montaje)", f);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -55983,5 +55997,67 @@ fn t165_sonda_sin_mprotect() -> u32 {
     let mut f = 0u32;
     if !(portix_rt::wifsignaled(st) && portix_rt::wtermsig(st) == 11) { f |= 1; }
     if despues != antes { f |= 2; }
+    f
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  [T-167, RFC-0014] Escenario de la TEST 4965 (ptrace con la tabla ocupada)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/// TEST 4965: con la otra CPU girando sobre la tabla de procesos (cuatro
+/// procesos de cómputo puro que el temporizador expulsa en cada tick, lo que
+/// hace a `pick_next_ready` tomar la tabla, y ocho dormilones que alargan el
+/// barrido de `wake_blocked`), root lee 20000 veces con PTRACE_PEEKDATA a una
+/// víctima viva y limpia sus puntos de vigilancia con PTRACE_CLEARWATCHPOINTS;
+/// ninguna llamada da ESRCH. Con el cerrojo grande, la carga no puede ser de
+/// syscalls (se serializarían con la de ptrace): sólo el planificador de la
+/// otra CPU, desde la IRQ del temporizador, compite por la tabla. Bits: 0 algún ESRCH en PEEK, 1 algún ESRCH en
+/// CLEARWATCHPOINTS, 2 otro error o valor equivocado, 3 sin montaje.
+fn t167_sonda_estres() -> u32 {
+    use portix_rt::syscall as sc;
+    let marca: u64 = 0x4965_7777;
+    let dir = &marca as *const u64 as usize;
+    let mut bloqueo = [-1i32; 2];
+    if sc::sys_pipe(bloqueo.as_mut_ptr()) != 0 { return 1 << 3; }
+    let victima = sc::sys_fork();
+    if victima == 0 {
+        let _ = sc::sys_close(bloqueo[1]);
+        let mut b = [0u8; 1];
+        loop { if sc::sys_read(bloqueo[0], b.as_mut_ptr(), 1) <= 0 { sc::sys_exit(0); } }
+    }
+    let _ = sc::sys_close(bloqueo[0]);
+    if victima <= 0 { return 1 << 3; }
+    let mut carga = [0i64; 12];
+    for (i, c) in carga.iter_mut().enumerate() {
+        let h = sc::sys_fork();
+        if h == 0 {
+            if i < 4 { loop { core::hint::spin_loop(); } }
+            loop { sc::sys_sleep(1); }
+        }
+        *c = h;
+    }
+    let (mut esrch_peek, mut esrch_clear, mut otros) = (0u32, 0u32, 0u32);
+    let mut primero = 0i64;
+    for _ in 0..20000 {
+        let mut v: u64 = 0;
+        let r = sc::sys_ptrace(sc::PTRACE_PEEKDATA, victima, dir, &mut v as *mut u64 as usize);
+        if r == -3 { esrch_peek += 1; }
+        else if r != 0 || v != 0x4965_7777 { otros += 1; if primero == 0 { primero = if r != 0 { r } else { v as i64 }; } }
+        let c = sc::sys_ptrace(sc::PTRACE_CLEARWATCHPOINTS, victima, 0, 0);
+        if c == -3 { esrch_clear += 1; }
+        else if c != 0 { otros += 1; if primero == 0 { primero = c; } }
+    }
+    for &c in carga.iter() {
+        if c > 0 { let _ = sc::sys_kill(c as i32, 9); let mut st = 0i32; let _ = sc::sys_waitpid(c as i32, &mut st, 0); }
+    }
+    let _ = sc::sys_close(bloqueo[1]);
+    let mut st = 0i32;
+    let _ = sc::sys_waitpid(victima as i32, &mut st, 0);
+    println!("[T4965-SONDA] 20000 PEEKDATA y 20000 CLEARWATCHPOINTS con la otra CPU girando sobre la tabla: ESRCH en PEEK={} en CLEAR={} otros={} (primero={}) carga={:?}", esrch_peek, esrch_clear, otros, primero, carga);
+    let mut f = 0u32;
+    if esrch_peek != 0 { f |= 1; }
+    if esrch_clear != 0 { f |= 2; }
+    if otros != 0 { f |= 4; }
+    if carga.iter().any(|&c| c <= 0) { f |= 8; }
     f
 }

@@ -2146,8 +2146,28 @@ pub fn set_watchpoint(pid: u64, addr: u64, len_code: u8, rw: u8) -> i64 {
     -3 // -ESRCH
 }
 
+/// [T-167] Camino de syscall (PTRACE_CLEARWATCHPOINTS): espera el cerrojo de la
+/// tabla. Antes usaba `try_lock` y, si otra CPU tenía la tabla (su
+/// planificador, desde la IRQ del temporizador), devolvía `false` y la syscall
+/// daba ESRCH con el objetivo vivo. Es seguro esperar: ninguna ISR toma la
+/// tabla con `lock()` (todas usan `try_lock`), así que la CPU que la tiene la
+/// suelta sin depender de ésta.
 pub fn clear_watchpoints(pid: u64) -> bool {
-    let mut guard = match PROCESS_TABLE.try_lock() { Some(g) => g, None => return false };
+    let mut guard = PROCESS_TABLE.lock();
+    limpiar_vigilancia(&mut guard, pid)
+}
+
+/// [T-167] Desde la trampa de depuración (contexto de excepción) se conserva
+/// `try_lock`: si la tabla está ocupada, el proceso muere igual con SIGTRAP y
+/// sus registros de depuración se descartan con él.
+pub fn clear_watchpoints_desde_trampa(pid: u64) -> bool {
+    match PROCESS_TABLE.try_lock() {
+        Some(mut guard) => limpiar_vigilancia(&mut guard, pid),
+        None => false,
+    }
+}
+
+fn limpiar_vigilancia(guard: &mut ProcessTable, pid: u64) -> bool {
     for p in guard.processes.iter_mut() {
         let pp = p.as_mut_ptr();
         unsafe {
@@ -2186,8 +2206,11 @@ pub fn get_watchpoints(pid: u64) -> (usize, [u64; 4], [u8; 4], [u8; 4]) {
 }
 
 /// CR3 del proceso indicado (para el acceso a memoria del depurador).
+/// [T-167] Espera el cerrojo: con `try_lock`, la tabla ocupada por otra CPU
+/// se leía como «no existe» y PTRACE_PEEK*/POKE* daban ESRCH con el objetivo
+/// vivo (la TEST 4948 falló así una vez). Sólo lo llaman syscalls.
 pub fn get_process_cr3(pid: u64) -> Option<u64> {
-    let guard = PROCESS_TABLE.try_lock()?;
+    let guard = PROCESS_TABLE.lock();
     for p in guard.processes.iter() {
         let pp = p.as_ptr() as *const Process;
         unsafe {

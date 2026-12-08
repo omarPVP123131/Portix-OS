@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: todas las recomendaciones; urgente tras T-104)
 - **Etapa:** 0 (urgente, como la excepción de T-056/T-057)
 - **Depende de:** RFC-0002 (la promesa), RFC-0004 (llamadas privilegiadas de hardware)
-- **Tickets:** T-159 … T-163
+- **Tickets:** T-159 … T-165
 - **Sustituye / absorbe:** — (nueva: el agujero apareció revisando las pruebas en T-104)
 - **Creada:** 2026-11-28 (commit `d3620dc`) · **Última revisión:** 2026-11-28
 
@@ -95,6 +95,13 @@ Ninguna abierta.
   también frente a root (T-162). (5) `sethostname` solo con root; `pidfd_getfd` con la regla de
   `ptrace` y `kcmp` con la de lectura (T-159, T-162). (6) Inventario sistemático aquí, en la etapa 0
   (T-163). (7) Excepción urgente, como T-056/T-057: tras el commit de T-104 y antes de T-106.
+- **2026-11-28 · Detalles de T-159 tomados sin pregunta (revisables).** El pid 0 sigue significando «yo
+  mismo» en `PEEK`/`POKE`/`GETREGS`/`SETREGS` (extensión de Portix). `TRACEME` vale una vez por proceso y
+  da `EPERM` sin padre vivo o si quien lo pide tiene privilegio y su padre no. `PR_SET_PTRACER` se guarda
+  en el líder del grupo: no se hereda en `fork` y `exec` lo conserva.
+- **2026-11-28 · Hallazgos registrados.** El `setuid` nativo deja el uid guardado en 0 cuando lo llama
+  root (T-164) y `mprotect(PROT_WRITE)` sobre código heredado por `fork` escribe en el marco del padre
+  (T-165). Entran en esta RFC, etapa 0, P0, por ser agujeros de credenciales y de aislamiento.
 
 ## Criterio de aceptación
 

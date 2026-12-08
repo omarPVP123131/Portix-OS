@@ -76,5 +76,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `66ac01a`, `b300ac7` | T-103 hecho: stubs nativos reales o retirados con ENOSYS; T-155 nuevo; certificado 3103/3103/0 en la run 47835378898 |
 | `9428e86` | Decisiones tras T-103: T-156 y T-158 nuevos |
 | `c6df11c` | T-104 hecho: pruebas que prometían de más convertidas o renombradas, errno exacto de Linux; `bind` y `vmsplice` corregidos; certificado 3103/3103/0 en la run 47934886117 |
+| `4c14100` | T-159 y T-160 hechos (RFC-0025): `ptrace`, `pidfd_getfd` y `kcmp` con credenciales; `POKE` en una copia privada; certificado 3106/3106/0 en la run 47959439438 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

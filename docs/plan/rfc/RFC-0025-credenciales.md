@@ -131,3 +131,4 @@ Una prueba en la suite, ejecutada como uid 1001, que falla antes del cambio (la 
 | `a49bc00` | Aprobada con todas las recomendaciones; tickets T-159 … T-163 |
 | `4c14100` | T-159 y T-160 hechos: `ptrace`, `pidfd_getfd` y `kcmp` con credenciales; `POKE` en una copia privada; certificado 3106/3106/0 en la run 47959439438 |
 | `9e1ad7e` | T-161 hecho: `mount` y `umount2` solo para root (`EPERM`), tipo desconocido `ENODEV`, sin tipo `EINVAL`; certificado 3108/3108/0 en la run 47992214667 |
+| `11171d3` | T-162 hecho: `kill` y las otras cuatro vías de envío con la regla de Linux (`EPERM`), `kill(-1)` solo a los propios, el pid 1 descarta las señales sin manejador, `sethostname` solo para root; certificado 3112/3112/0 en la run 48003327711 |

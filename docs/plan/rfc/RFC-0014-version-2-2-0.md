@@ -78,5 +78,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `c6df11c` | T-104 hecho: pruebas que prometían de más convertidas o renombradas, errno exacto de Linux; `bind` y `vmsplice` corregidos; certificado 3103/3103/0 en la run 47934886117 |
 | `4c14100` | T-159 y T-160 hechos (RFC-0025): `ptrace`, `pidfd_getfd` y `kcmp` con credenciales; `POKE` en una copia privada; certificado 3106/3106/0 en la run 47959439438 |
 | `9e1ad7e` | T-161 hecho (RFC-0025): `mount` y `umount2` solo para root, tipo desconocido `ENODEV`; TEST 2984 pide `ENODEV` para ntfs; certificado 3108/3108/0 en la run 47992214667 |
+| `11171d3` | T-162 hecho (RFC-0025): `kill` con la regla de Linux, el pid 1 protegido y `sethostname` solo para root; 329-331 y 2262-2266 pasan a la zona de root; certificado 3112/3112/0 en la run 48003327711 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

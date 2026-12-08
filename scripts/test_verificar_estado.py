@@ -48,7 +48,9 @@ class VerificarEstado(unittest.TestCase):
 
     def test_total_en_estado_distinto_del_changelog(self):
         e = self.estado()
-        e["certificacion"]["total"] += 1
+        # Un total que la cabecera no puede citar: con «+ 1» la prueba dependía de
+        # que ese número no fuera el de una certificación anterior (3112 + 1 = 3113 lo es).
+        e["certificacion"]["total"] = 999_999
         (self.tmp / "docs/estado.json").write_text(json.dumps(e), encoding="utf-8")
         self.assertTrue(any("CHANGELOG.md" in x for x in v.comprobar(self.tmp)))
 

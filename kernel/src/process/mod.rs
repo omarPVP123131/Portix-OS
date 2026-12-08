@@ -2771,6 +2771,31 @@ pub fn get_state_char(pid: u64) -> char {
 
 /// [CICLO v6.x] El trazador ha realizado al menos una operación real de
 /// depuración sobre este proceso (no basta con `PTRACE_TRACEME`).
+/// [T-159, RFC-0025] ¿El proceso `pid` es del grupo `tgid` o desciende de él?
+/// Sube por `ppid` hasta encontrar un proceso del grupo (verdadero) o quedarse
+/// sin padre (falso). Como `task_is_descendant` de Yama: cuenta la igualdad y
+/// compara grupos, no hilos. El recorrido está acotado por el tamaño de la tabla.
+pub fn desciende_de(pid: u64, tgid: u64) -> bool {
+    let ptab = PROCESS_TABLE.lock();
+    let buscar = |pid: u64| -> Option<(u64, u64)> {
+        for p in &ptab.processes {
+            let proc = unsafe { &*p.as_ptr() };
+            if proc.pid == pid && proc.state != ProcessState::Dead {
+                return Some((proc.tgid, proc.ppid));
+            }
+        }
+        None
+    };
+    let mut actual = pid;
+    for _ in 0..=MAX_PROCS {
+        let Some((g, padre)) = buscar(actual) else { return false };
+        if g == tgid { return true; }
+        if padre == 0 || padre == actual { return false; }
+        actual = padre;
+    }
+    false
+}
+
 pub fn mark_tracer_engaged(pid: u64) {
     let ptab = PROCESS_TABLE.lock();
     for p in &ptab.processes {
@@ -3909,6 +3934,7 @@ pub fn process_create_into_args_auxv(
     proc.gs_base = 0;
     proc.ptrace_traced = false;
     proc.ptrace_tracer = 0;
+    proc.ptracer_autorizado = 0;
     proc.ptrace_singlestep = false;
     proc.stop_signal = 0;
     proc.stop_reported = false;
@@ -4252,6 +4278,7 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     child.gs_base = parent.gs_base;
     child.ptrace_traced = false;
     child.ptrace_tracer = 0;
+    child.ptracer_autorizado = 0;
     child.ptrace_singlestep = false;
     child.ptrace_engaged = false;
     child.stop_signal = 0;
@@ -5263,6 +5290,7 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.gs_base = parent.gs_base;
     child.ptrace_traced = false;
     child.ptrace_tracer = 0;
+    child.ptracer_autorizado = 0;
     child.ptrace_singlestep = false;
     child.ptrace_engaged = false;
     child.stop_signal = 0;
@@ -5599,6 +5627,7 @@ pub fn execve_desde_hilo(token: u64) -> Result<bool, i64> {
             // hilo estacionado con otro tid y no debe disparar contra la imagen nueva.
             temporizadores::borrar_todos(lp);
             cp.ptrace_traced = lp.ptrace_traced; cp.ptrace_tracer = lp.ptrace_tracer;
+            cp.ptracer_autorizado = lp.ptracer_autorizado;
             cp.registered_ports = lp.registered_ports; cp.registered_port_count = lp.registered_port_count;
             // El líder antiguo pasa a ser un hilo cualquiera con el tid viejo.
             lp.exec_retirando = false;

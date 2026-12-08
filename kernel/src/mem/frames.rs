@@ -282,5 +282,8 @@ pub fn informe() -> alloc::string::String {
                      COPIAS_EVITADAS.load(Ordering::Relaxed), COPIAS_REALIZADAS.load(Ordering::Relaxed),
                      LIBERADOS.load(Ordering::Relaxed), RETENCIONES_FORK.load(Ordering::Relaxed),
                      TABLA_LLENA.load(Ordering::Relaxed));
+    // [T-160] Copias privadas de ptrace(POKE) sobre paginas de solo lectura compartidas.
+    let _ = writeln!(s, "[COW-REFCOUNT] copias privadas de ptrace POKE={}",
+                     crate::mem::paging::POKE_COPIAS.load(Ordering::Relaxed));
     s
 }

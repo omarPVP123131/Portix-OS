@@ -50,6 +50,7 @@ pub mod syslog;
 pub mod pkeys;
 pub mod raiz;
 pub mod vm_remoto;
+pub mod acceso_proceso;
 
 pub use numbers::*;
 pub use types::*;
@@ -9001,6 +9002,27 @@ fn sys_prctl(option: i32, arg2: u64, _arg3: u64, _arg4: u64, _arg5: u64) -> i64 
         1 => {  // PR_SET_PDEATHSIG
             if arg2 > 63 { -22 } else { 0 }
         }
+        // [T-159, RFC-0025] PR_SET_PTRACER (Yama): 0 retira la autorización,
+        // PR_SET_PTRACER_ANY (-1) deja trazar a cualquiera con las mismas
+        // credenciales y un pid, a ese proceso y a sus descendientes. Un pid que
+        // no existe da EINVAL. Se guarda en el líder del grupo.
+        0x5961_6d61 => {
+            let valor = if arg2 == 0 || arg2 == u64::MAX {
+                arg2
+            } else {
+                match process::process_by_pid(arg2) {
+                    Some(t) if t.state != process::ProcessState::Dead && t.state != process::ProcessState::Zombie => t.tgid,
+                    _ => return -22,
+                }
+            };
+            let Some(p) = process::current_process() else { return -1 };
+            let tgid = p.tgid;
+            match process::process_by_pid(tgid) {
+                Some(l) if l.state != process::ProcessState::Dead => l.ptracer_autorizado = valor,
+                _ => p.ptracer_autorizado = valor,
+            }
+            0
+        }
         _ => -22, // -EINVAL
     }
 }
@@ -13061,6 +13083,13 @@ fn sys_kcmp(pid1: i64, pid2: i64, ktype: i32, idx1: u64, idx2: u64) -> i32 {
     if process::get_process_snapshot(pid1 as u64).is_none() || process::get_process_snapshot(pid2 as u64).is_none() {
         return -3; // -ESRCH
     }
+    // [T-159, RFC-0025] La regla de lectura sobre los dos (Linux exige
+    // PTRACE_MODE_READ_REALCREDS): antes se comparaban procesos de cualquiera.
+    for p in [pid1, pid2] {
+        if let Err(e) = acceso_proceso::comprobar(p as u64, acceso_proceso::Modo::Leer) {
+            return e as i32;
+        }
+    }
     if pid1 == pid2 {
         if ktype == KCMP_FILE {
             if idx1 == idx2 { 0 } else { 1 }
@@ -13280,6 +13309,11 @@ fn sys_pidfd_getfd(pidfd: i32, target_fd: i32, flags: u32) -> i32 {
         process::FdType::PidFd(p) => p as u64,
         _ => return -9,
     };
+    // [T-159, RFC-0025] La regla de ptrace (PTRACE_MODE_ATTACH_REALCREDS), antes
+    // de mirar el descriptor: antes se copiaba cualquier fd de cualquier proceso.
+    if let Err(e) = acceso_proceso::comprobar(target_pid, acceso_proceso::Modo::Trazar) {
+        return e as i32;
+    }
     let mut cloned_entry = match process::clone_fd_from_pid(target_pid, target_fd as usize) {
         Some(e) => e,
         None => return -9,
@@ -16149,18 +16183,35 @@ fn sys_ptrace(request: i64, pid: i64, addr: usize, data: usize) -> i64 {
     // marca, `PTRACE_TRACEME` por sí solo dejaría colgado a cualquier proceso
     // que sólo verifique el ABI (es lo que hacía la suite POSIX: el proceso se
     // declaraba trazable, disparaba un trap y nadie lo reanudaba).
+    //
+    // [T-159, RFC-0025] Antes de tocar a OTRO proceso se comprueba el permiso
+    // (`acceso_proceso`: root, un descendiente propio con las mismas
+    // credenciales o quien lo autorizó con PR_SET_PTRACER). Antes se marcaba
+    // al trazador y se operaba sobre cualquier pid, también uno de root.
     if request != PTRACE_TRACEME && pid > 0 && pid as u64 != cur_pid {
+        if let Err(e) = acceso_proceso::comprobar(pid as u64, acceso_proceso::Modo::Trazar) {
+            return e;
+        }
         process::mark_tracer_engaged(pid as u64);
     }
     match request {
+        // [T-159] Como Linux: el trazador es el padre real, una sola vez (ya
+        // trazado por un proceso vivo, EPERM), y un proceso con privilegios no
+        // se entrega a un padre sin ellos (`cap_ptrace_traceme`). Sin padre vivo
+        // no hay a quién entregar las paradas: EPERM.
         PTRACE_TRACEME => {
-            if let Some(proc) = process::current_process() {
-                proc.ptrace_traced = true;
-                proc.ptrace_tracer = proc.ppid;
-                0
-            } else {
-                -1 // -EPERM
-            }
+            let Some(proc) = process::current_process() else { return -1 };
+            let vivo = |pid: u64| pid != 0 && matches!(process::process_by_pid(pid),
+                Some(p) if p.state != process::ProcessState::Dead && p.state != process::ProcessState::Zombie);
+            if proc.ptrace_traced && vivo(proc.ptrace_tracer) { return -1; }
+            let ppid = proc.ppid;
+            if !vivo(ppid) { return -1; }
+            let privilegiado = proc.uid == 0 || proc.euid == 0 || proc.suid == 0;
+            let padre_root = process::process_by_pid(ppid).map(|p| p.euid == 0).unwrap_or(false);
+            if privilegiado && !padre_root { return -1; }
+            proc.ptrace_traced = true;
+            proc.ptrace_tracer = ppid;
+            0
         }
         PTRACE_ATTACH => {
             if pid <= 0 || pid as u64 == cur_pid {
@@ -16219,7 +16270,8 @@ fn sys_ptrace(request: i64, pid: i64, addr: usize, data: usize) -> i64 {
             };
             let Some(cr3) = target_cr3 else { return -3; };
             let bytes = (data as u64).to_ne_bytes();
-            if paging::write_remote(cr3, addr, &bytes) { 0 } else { -14 }
+            // [T-160, RFC-0025] En una copia privada del objetivo (FOLL_FORCE).
+            if paging::escribir_forzado(cr3, addr, &bytes) { 0 } else { -14 }
         }
         // [CICLO v6.x] Vigilancia por hardware (DR0-DR3): el proceso objetivo
         // queda armado y el kernel carga los registros en cada cambio de

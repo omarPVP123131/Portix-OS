@@ -520,6 +520,11 @@ pub struct Process {
     pub gs_base: u64,
     pub ptrace_traced: bool,
     pub ptrace_tracer: u64,
+    /// [T-159, RFC-0025] `prctl(PR_SET_PTRACER)` de Yama, guardado en el líder
+    /// del grupo: tgid del proceso que puede trazar a este (y sus descendientes)
+    /// aunque no sea su antepasado. 0 = nadie; u64::MAX = cualquiera
+    /// (`PR_SET_PTRACER_ANY`). No se hereda en fork; execve lo conserva.
+    pub ptracer_autorizado: u64,
     /// [CICLO v6.x] Verdadero en cuanto el trazador ejecuta una operación REAL
     /// de depuración (ATTACH, CONT, SINGLESTEP, GETREGS, PEEK/POKE...) sobre
     /// OTRO proceso. Un proceso que únicamente se declaró trazable con

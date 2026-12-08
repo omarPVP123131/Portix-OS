@@ -970,6 +970,9 @@ pub const PR_GET_DUMPABLE:  i32 = 3;
 pub const PR_SET_DUMPABLE:  i32 = 4;
 pub const PR_SET_NAME:      i32 = 15;
 pub const PR_GET_NAME:      i32 = 16;
+/// [T-159] Yama: autoriza a un trazador que no es antepasado (0 lo retira).
+pub const PR_SET_PTRACER:   i32 = 0x5961_6d61;
+pub const PR_SET_PTRACER_ANY: u64 = u64::MAX;
 
 pub const EFD_SEMAPHORE: i32 = 1;
 pub const EFD_NONBLOCK:  i32 = 0x0800;

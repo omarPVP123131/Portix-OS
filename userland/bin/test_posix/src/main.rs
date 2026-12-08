@@ -930,6 +930,216 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-159, RFC-0025] TEST 4948 y 4949: ptrace, pidfd_getfd y kcmp con
+    // credenciales. Antes cualquier proceso podia ATTACH/PEEK/POKE/GETREGS/
+    // SETREGS/CONT/KILL sobre cualquier pid, copiar descriptores ajenos con
+    // pidfd_getfd y comparar objetos ajenos con kcmp. Ahora (modo 1 de Yama, fijo):
+    // root, o un descendiente propio con las mismas credenciales, o quien lo
+    // autorizo con PR_SET_PTRACER. kcmp sigue la regla de lectura (mismo uid o
+    // root, sin exigir descendencia). Montaje: tres victimas que no descienden
+    // de la sonda (una de root, una de uid 1001 y otra de uid 1001 que autoriza
+    // a la sonda con PR_SET_PTRACER) y la sonda de uid 1001 con su propio hijo.
+    {
+        use portix_rt::syscall as sc;
+        let marca: u64 = 0x4948_1111;
+        let dir = &marca as *const u64 as usize;
+        let mut bloqueo = [-1i32; 2];
+        let mut listo = [-1i32; 2];
+        let mut orden = [-1i32; 2];
+        let _ = sc::sys_pipe(bloqueo.as_mut_ptr());
+        let _ = sc::sys_pipe(listo.as_mut_ptr());
+        let _ = sc::sys_pipe(orden.as_mut_ptr());
+        // Una victima se queda leyendo una tuberia que nadie escribe; sale con el
+        // fin de fichero (si el padre cierra sin matarla, no queda girando).
+        fn esperar(fd: i32) -> ! {
+            let mut b = [0u8; 1];
+            loop { if portix_rt::syscall::sys_read(fd, b.as_mut_ptr(), 1) == 0 { portix_rt::syscall::sys_exit(0); } }
+        }
+        let sonda = sc::sys_fork();
+        if sonda == 0 {
+            // Los tres uid (real, efectivo y guardado): `setuid` nativo deja el
+            // guardado en 0 y la regla de ptrace lo compara.
+            let _ = portix_rt::setresuid(1001, 1001, 1001);
+            let mut pids = [0u8; 24];
+            let mut leido = 0usize;
+            while leido < 24 {
+                let n = sc::sys_read(orden[0], pids[leido..].as_mut_ptr(), 24 - leido);
+                if n <= 0 { sc::sys_exit(255); }
+                leido += n as usize;
+            }
+            let pid_de = |i: usize| u64::from_le_bytes([pids[i*8], pids[i*8+1], pids[i*8+2], pids[i*8+3], pids[i*8+4], pids[i*8+5], pids[i*8+6], pids[i*8+7]]) as i64;
+            let (v_root, v_1001, v_ptracer) = (pid_de(0), pid_de(1), pid_de(2));
+            let ajeno = |t: i64| -> [i64; 7] {
+                let mut regs = sc::UserRegs::default();
+                let mut v: u64 = 0;
+                [sc::sys_ptrace(sc::PTRACE_ATTACH, t, 0, 0),
+                 sc::sys_ptrace(sc::PTRACE_PEEKDATA, t, dir, &mut v as *mut u64 as usize),
+                 sc::sys_ptrace(sc::PTRACE_POKEDATA, t, dir, 0xDEAD),
+                 sc::sys_ptrace(sc::PTRACE_GETREGS, t, 0, &mut regs as *mut _ as usize),
+                 sc::sys_ptrace(sc::PTRACE_SETREGS, t, 0, &regs as *const _ as usize),
+                 sc::sys_ptrace(sc::PTRACE_CONT, t, 0, 0),
+                 sc::sys_ptrace(sc::PTRACE_KILL, t, 0, 0)]
+            };
+            // pidfd_getfd y kcmp ANTES de los KILL (si la llamada estaba abierta, el KILL mataba a la victima).
+            let getfd = |t: i64| -> i64 {
+                let pfd = sc::sys_pidfd_open(t as i32, 0);
+                if pfd < 0 { return pfd; }
+                let r = sc::sys_pidfd_getfd(pfd as i32, bloqueo[0], 0) as i64;
+                if r >= 0 { let _ = sc::sys_close(r as i32); }
+                let _ = sc::sys_close(pfd as i32);
+                r
+            };
+            let yo = portix_rt::getpid() as i64;
+            let gf_root = getfd(v_root);
+            let gf_1001 = getfd(v_1001);
+            let kc_root = sc::sys_kcmp(yo, v_root, sc::KCMP_VM, 0, 0);
+            let kc_1001 = sc::sys_kcmp(yo, v_1001, sc::KCMP_VM, 0, 0);
+            // La victima que autorizo a la sonda: lectura y registros, sin matarla.
+            let mut v: u64 = 0;
+            let mut regs = sc::UserRegs::default();
+            let pt_peek = sc::sys_ptrace(sc::PTRACE_PEEKDATA, v_ptracer, dir, &mut v as *mut u64 as usize);
+            let pt_regs = sc::sys_ptrace(sc::PTRACE_GETREGS, v_ptracer, 0, &mut regs as *mut _ as usize);
+            let pt_ok = pt_peek == 0 && v == 0x4948_1111 && pt_regs == 0;
+            let r_root = ajeno(v_root);
+            let r_1001 = ajeno(v_1001);
+            // El hijo propio de la sonda: todo funciona.
+            let hijo = sc::sys_fork();
+            if hijo == 0 { let _ = sc::sys_kill(portix_rt::getpid() as i32, 19); esperar(bloqueo[0]); }
+            let h = hijo as i64;
+            // Como un depurador: los registros se tocan con el hijo detenido (SIGSTOP).
+            let mut st_parada = 0i32;
+            let _ = sc::sys_waitpid(hijo as i32, &mut st_parada, 2); // WUNTRACED
+            let mut vh: u64 = 0;
+            let mut rh = sc::UserRegs::default();
+            let at = sc::sys_ptrace(sc::PTRACE_ATTACH, h, 0, 0);
+            let pk = sc::sys_ptrace(sc::PTRACE_PEEKDATA, h, dir, &mut vh as *mut u64 as usize);
+            let leido_antes = vh;
+            let po = sc::sys_ptrace(sc::PTRACE_POKEDATA, h, dir, 0x4948_2222);
+            let pk2 = sc::sys_ptrace(sc::PTRACE_PEEKDATA, h, dir, &mut vh as *mut u64 as usize);
+            let gr = sc::sys_ptrace(sc::PTRACE_GETREGS, h, 0, &mut rh as *mut _ as usize);
+            let sr = sc::sys_ptrace(sc::PTRACE_SETREGS, h, 0, &rh as *const _ as usize);
+            let co = sc::sys_ptrace(sc::PTRACE_CONT, h, 0, 0);
+            let gf_hijo = getfd(h);
+            let kc_hijo = sc::sys_kcmp(yo, h, sc::KCMP_VM, 0, 0);
+            let ki = sc::sys_ptrace(sc::PTRACE_KILL, h, 0, 0);
+            let mut st = 0i32;
+            let _ = sc::sys_waitpid(hijo as i32, &mut st, 0);
+            let propio_ok = at == 0 && pk == 0 && leido_antes == 0x4948_1111 && po == 0 && pk2 == 0 && vh == 0x4948_2222
+                && gr == 0 && sr == 0 && co == 0 && ki == 0;
+            println!("[T4948-SONDA] uid=1001 victima root={:?} victima 1001={:?} autorizada: peek={} regs={} hijo: attach={} peek={} poke={} peek2={} getregs={} setregs={} cont={} kill={} pidfd_getfd: root={} 1001={} hijo={} kcmp: root={} 1001={} hijo={}",
+                r_root, r_1001, pt_peek, pt_regs, at, pk, po, pk2, gr, sr, co, ki, gf_root, gf_1001, gf_hijo, kc_root, kc_1001, kc_hijo);
+            let mut fallos = 0i32;
+            if r_root.iter().any(|&r| r != -1) { fallos |= 1; }
+            if r_1001.iter().any(|&r| r != -1) { fallos |= 2; }
+            if !propio_ok { fallos |= 4; }
+            if !pt_ok { fallos |= 8; }
+            if gf_root != -1 || gf_1001 != -1 { fallos |= 16; }
+            if gf_hijo < 0 { fallos |= 32; }
+            if kc_root != -1 { fallos |= 64; }
+            if kc_1001 != 1 || kc_hijo != 1 { fallos |= 128; }
+            sc::sys_exit(fallos);
+        }
+        let v_root = sc::sys_fork();
+        if v_root == 0 { esperar(bloqueo[0]); }
+        let v_1001 = sc::sys_fork();
+        if v_1001 == 0 { let _ = portix_rt::setresuid(1001, 1001, 1001); let _ = sc::sys_write(listo[1], [0u8].as_ptr(), 1); esperar(bloqueo[0]); }
+        let v_ptracer = sc::sys_fork();
+        if v_ptracer == 0 {
+            let _ = portix_rt::setresuid(1001, 1001, 1001);
+            // Un pid que no existe da EINVAL; el de la sonda, 0.
+            let inexistente = sc::sys_prctl(sc::PR_SET_PTRACER, 999_999, 0, 0, 0);
+            let autoriza = sc::sys_prctl(sc::PR_SET_PTRACER, sonda as u64, 0, 0, 0);
+            let b = [((inexistente != -22) as u8) | (((autoriza != 0) as u8) << 1)];
+            let _ = sc::sys_write(listo[1], b.as_ptr(), 1);
+            esperar(bloqueo[0]);
+        }
+        // Las dos victimas de uid 1001 avisan cuando ya bajaron de uid.
+        let mut avisos = [0xFFu8; 2];
+        let _ = sc::sys_read(listo[0], avisos[..1].as_mut_ptr(), 1);
+        let _ = sc::sys_read(listo[0], avisos[1..].as_mut_ptr(), 1);
+        let prctl_fallos = avisos[0] | avisos[1];
+        // Root sigue pudiendo leer a una victima ajena.
+        let mut v: u64 = 0;
+        let root_peek = sc::sys_ptrace(sc::PTRACE_PEEKDATA, v_1001, dir, &mut v as *mut u64 as usize);
+        let root_ok = root_peek == 0 && v == 0x4948_1111;
+        let mut pids = [0u8; 24];
+        pids[0..8].copy_from_slice(&(v_root as u64).to_le_bytes());
+        pids[8..16].copy_from_slice(&(v_1001 as u64).to_le_bytes());
+        pids[16..24].copy_from_slice(&(v_ptracer as u64).to_le_bytes());
+        let _ = sc::sys_write(orden[1], pids.as_ptr(), 24);
+        let mut st = -1i32;
+        if sonda > 0 { let _ = sc::sys_waitpid(sonda as i32, &mut st, 0); }
+        let fallos = if sonda > 0 && st >= 0 && st & 0x7f == 0 { (st >> 8) & 0xff } else { -1 };
+        for &p in [v_root, v_1001, v_ptracer].iter() {
+            if p > 0 { let _ = sc::sys_kill(p as i32, 9); let mut s = 0i32; let _ = sc::sys_waitpid(p as i32, &mut s, 0); }
+        }
+        for fd in bloqueo.iter().chain(listo.iter()).chain(orden.iter()) { let _ = sc::sys_close(*fd); }
+        if fallos >= 0 && fallos & 0x0f == 0 && prctl_fallos == 0 && root_ok {
+            println!("[TEST 4948] ptrace con credenciales: uid 1001 recibe EPERM en ATTACH, PEEK, POKE, GETREGS, SETREGS, CONT y KILL sobre un proceso de root y sobre uno propio que no desciende de el; su hijo y quien lo autoriza con PR_SET_PTRACER siguen depurables; root tambien");
+        } else {
+            println!("[TEST 4948] FAIL: fallos_sonda={} (1 victima root, 2 victima 1001, 4 hijo propio, 8 autorizada) prctl_fallos={} (1 pid inexistente aceptado, 2 PR_SET_PTRACER rechazado) root_peek={} valor={:#x}", fallos, prctl_fallos, root_peek, v);
+        }
+        if fallos >= 0 && fallos & 0xf0 == 0 {
+            println!("[TEST 4949] pidfd_getfd y kcmp con credenciales: pidfd_getfd sobre un proceso de root o ajeno da EPERM y sobre el hijo propio funciona; kcmp da EPERM con root y 1 con el mismo uid");
+        } else {
+            println!("[TEST 4949] FAIL: fallos_sonda={} (16 pidfd_getfd ajeno, 32 pidfd_getfd del hijo, 64 kcmp con root, 128 kcmp del mismo uid)", fallos);
+        }
+    }
+
+    // [T-160, RFC-0025] TEST 4950: POKE escribe en una copia privada del
+    // objetivo. Antes `ptrace(POKE)` escribia en el marco fisico: tras un fork,
+    // la pagina de datos compartida con COW y la de codigo (de solo lectura y
+    // compartida) cambiaban tambien en el padre. Ahora el hijo recibe su copia
+    // (el codigo sigue sin permiso de escritura, como FOLL_FORCE en Linux) y el
+    // padre no ve nada.
+    {
+        use portix_rt::syscall as sc;
+        #[inline(never)]
+        extern "C" fn t4950_codigo() -> u64 { core::hint::black_box(0x4950) }
+        let codigo = t4950_codigo as usize;
+        let datos = alloc::vec![0x90u8; 8192];
+        let dir = datos.as_ptr() as usize + 4096;
+        let palabra_datos = unsafe { core::ptr::read_volatile(dir as *const u64) };
+        let palabra_codigo = unsafe { core::ptr::read_volatile(codigo as *const u64) };
+        let nueva_datos = (palabra_datos & !0xFF) | 0xCC;
+        let nueva_codigo = (palabra_codigo & !0xFF) | 0xCC;
+        let mut tubo = [-1i32; 2];
+        let _ = sc::sys_pipe(tubo.as_mut_ptr());
+        let h = sc::sys_fork();
+        if h == 0 {
+            let _ = sc::sys_close(tubo[1]);
+            let mut b = [0u8; 1];
+            let _ = sc::sys_read(tubo[0], b.as_mut_ptr(), 1);
+            // El hijo ve lo que se le escribio.
+            let d = unsafe { core::ptr::read_volatile(dir as *const u64) };
+            let c = unsafe { core::ptr::read_volatile(codigo as *const u64) };
+            let mut f = 0i32;
+            if d != nueva_datos { f |= 1; }
+            if c != nueva_codigo { f |= 2; }
+            sc::sys_exit(f);
+        }
+        let _ = sc::sys_close(tubo[0]);
+        let po_d = sc::sys_ptrace(sc::PTRACE_POKEDATA, h, dir, nueva_datos as usize);
+        let po_c = sc::sys_ptrace(sc::PTRACE_POKETEXT, h, codigo, nueva_codigo as usize);
+        let (mut vd, mut vc) = (0u64, 0u64);
+        let pk_d = sc::sys_ptrace(sc::PTRACE_PEEKDATA, h, dir, &mut vd as *mut u64 as usize);
+        let pk_c = sc::sys_ptrace(sc::PTRACE_PEEKTEXT, h, codigo, &mut vc as *mut u64 as usize);
+        let padre_d = unsafe { core::ptr::read_volatile(dir as *const u64) };
+        let padre_c = unsafe { core::ptr::read_volatile(codigo as *const u64) };
+        let _ = sc::sys_close(tubo[1]);
+        let mut st = -1i32;
+        if h > 0 { let _ = sc::sys_waitpid(h as i32, &mut st, 0); }
+        let hijo = if h > 0 && st >= 0 && st & 0x7f == 0 { (st >> 8) & 0xff } else { -1 };
+        let ok = po_d == 0 && po_c == 0 && pk_d == 0 && pk_c == 0 && vd == nueva_datos && vc == nueva_codigo
+            && padre_d == palabra_datos && padre_c == palabra_codigo && hijo == 0;
+        if ok {
+            println!("[TEST 4950] POKE en una copia privada: tras un fork, el hijo ve el 0xCC en su pagina de datos COW y en su codigo de solo lectura; el padre conserva los dos bytes");
+        } else {
+            println!("[TEST 4950] FAIL: poke datos={} codigo={} peek datos={} ({:#x}) codigo={} ({:#x}) padre datos={:#x} (era {:#x}) codigo={:#x} (era {:#x}) hijo={} (1 datos, 2 codigo)",
+                po_d, po_c, pk_d, vd, pk_c, vc, padre_d, palabra_datos, padre_c, palabra_codigo, hijo);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -40127,13 +40337,24 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 2965] RESUMEN-DE-EPOCA: Epoch LXXXII Grand Master Git (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
-    // 2966. PTRACE_TRACEME Trace Flag Activation
+    // 2966. PTRACE_TRACEME: solo el padre real, y una sola vez
+    // [T-159] Antes un segundo TRACEME volvia a dar 0 (y la prueba lo pedia
+    // sobre test_posix, que no tiene padre). Como Linux: un hijo se declara
+    // trazable por su padre real con 0 y, ya trazado, un segundo TRACEME da EPERM.
     {
-        let r = portix_rt::syscall::sys_ptrace(portix_rt::syscall::PTRACE_TRACEME, 0, 0, 0);
-        if r == 0 {
-            println!("[TEST 2966] ptrace_traceme trace flag activation verified");
+        let h = portix_rt::syscall::sys_fork();
+        if h == 0 {
+            let r1 = portix_rt::syscall::sys_ptrace(portix_rt::syscall::PTRACE_TRACEME, 0, 0, 0);
+            let r2 = portix_rt::syscall::sys_ptrace(portix_rt::syscall::PTRACE_TRACEME, 0, 0, 0);
+            portix_rt::syscall::sys_exit(((r1 != 0) as i32) | (((r2 != -1) as i32) << 1));
+        }
+        let mut st = -1i32;
+        if h > 0 { let _ = portix_rt::syscall::sys_waitpid(h as i32, &mut st, 0); }
+        let f = if h > 0 && st >= 0 && st & 0x7f == 0 { (st >> 8) & 0xff } else { -1 };
+        if f == 0 {
+            println!("[TEST 2966] ptrace_traceme: el hijo se declara trazable por su padre con 0 y un segundo TRACEME da EPERM");
         } else {
-            println!("[TEST 2966] traceme failed: r={}", r);
+            println!("[TEST 2966] FAIL: traceme fallos_hijo={} (1 el primero fallo, 2 el segundo no dio EPERM)", f);
         }
     }
 
@@ -40204,13 +40425,30 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2973. PTRACE_CONT Child Process Continuation
+    // 2973. PTRACE_CONT: el hijo propio sigue, el pid 1 no es nuestro
+    // [T-159] Antes la prueba pedia 0 al reanudar el pid 1 (de root) desde uid
+    // 1001. Ahora: CONT sobre el hijo enganchado con ATTACH da 0 y sobre el pid 1, EPERM.
     {
-        let r = portix_rt::syscall::sys_ptrace(portix_rt::syscall::PTRACE_CONT, 1, 0, 0);
-        if r == 0 {
-            println!("[TEST 2973] ptrace_cont child process continuation verified");
+        let mut tubo = [-1i32; 2];
+        let _ = portix_rt::syscall::sys_pipe(tubo.as_mut_ptr());
+        let h = portix_rt::syscall::sys_fork();
+        if h == 0 {
+            let _ = portix_rt::syscall::sys_close(tubo[1]);
+            let mut b = [0u8; 1];
+            let _ = portix_rt::syscall::sys_read(tubo[0], b.as_mut_ptr(), 1);
+            portix_rt::syscall::sys_exit(0);
+        }
+        let _ = portix_rt::syscall::sys_close(tubo[0]);
+        let at = portix_rt::syscall::sys_ptrace(portix_rt::syscall::PTRACE_ATTACH, h, 0, 0);
+        let co = portix_rt::syscall::sys_ptrace(portix_rt::syscall::PTRACE_CONT, h, 0, 0);
+        let uno = portix_rt::syscall::sys_ptrace(portix_rt::syscall::PTRACE_CONT, 1, 0, 0);
+        let _ = portix_rt::syscall::sys_close(tubo[1]);
+        let mut st = -1i32;
+        if h > 0 { let _ = portix_rt::syscall::sys_waitpid(h as i32, &mut st, 0); }
+        if at == 0 && co == 0 && uno == -1 && st == 0 {
+            println!("[TEST 2973] ptrace_cont: el hijo enganchado sigue con 0; sobre el pid 1, EPERM");
         } else {
-            println!("[TEST 2973] ptrace_cont failed: r={}", r);
+            println!("[TEST 2973] FAIL: attach={} cont_hijo={} cont_pid1={} status={:#x}", at, co, uno, st);
         }
     }
 

@@ -2528,7 +2528,9 @@ pub fn write_remote_user(cr3: u64, vaddr: usize, data: &[u8]) -> bool {
     true
 }
 
-/// Escribe `data` en el espacio de direcciones `cr3` a partir de `vaddr`.
+/// Escribe `data` en el espacio de direcciones `cr3` a partir de `vaddr`, en el
+/// marco físico tal cual (sin mirar COW ni permisos). Ya no la usa ptrace
+/// (`escribir_forzado`, T-160).
 pub fn write_remote(cr3: u64, vaddr: usize, data: &[u8]) -> bool {
     let n = data.len();
     if !remote_range_ok(vaddr, n) { return false; }
@@ -2547,6 +2549,113 @@ pub fn write_remote(cr3: u64, vaddr: usize, data: &[u8]) -> bool {
         done += chunk;
     }
     true
+}
+
+/// [T-160, RFC-0025] Escritura de `ptrace(POKE)`, como `FOLL_WRITE | FOLL_FORCE`
+/// de Linux: llega aunque la página no tenga permiso de escritura (los puntos de
+/// parada van en el código), pero SIEMPRE a una página que sea sólo del
+/// objetivo. Antes (`write_remote`) se escribía en el marco físico tal cual:
+/// tras un `fork`, la página de datos compartida con COW y la de código (de
+/// sólo lectura y compartida) cambiaban también en el otro proceso.
+///   * Escribible y sin COW (privada, o `MAP_SHARED` escribible): en el sitio.
+///   * COW escribible: se rompe el COW como en un fallo de escritura.
+///   * Sólo lectura privada (código, `.rodata`, COW de sólo lectura): si el
+///     marco es sólo de este espacio, en el sitio; si no, una copia privada que
+///     SIGUE sin permiso de escritura (el proceso no gana nada por su cuenta).
+///   * `MAP_SHARED` o memfd sin permiso de escritura, o memoria que no es un
+///     marco de usuario (vDSO, dispositivos): no se escribe, como Linux con
+///     `VM_SHARED` sin `VM_MAYWRITE` o con `VM_IO`.
+/// Las mismas condiciones de vida que `write_remote_user`: el llamador mantiene
+/// estable el espacio de direcciones (ptrace corre con el cerrojo grande).
+pub fn escribir_forzado(cr3: u64, vaddr: usize, data: &[u8]) -> bool {
+    if !remote_range_ok(vaddr, data.len()) { return false; }
+    let mut done = 0usize;
+    while done < data.len() {
+        let va = vaddr + done;
+        let chunk = (PAGE_SIZE - (va & (PAGE_SIZE - 1))).min(data.len() - done);
+        if !escribir_forzado_pagina(cr3, va, &data[done..done + chunk]) { return false; }
+        done += chunk;
+    }
+    true
+}
+
+/// [T-160] Copias privadas hechas por `escribir_forzado` (/proc/frames).
+pub static POKE_COPIAS: AtomicU64 = AtomicU64::new(0);
+
+fn escribir_forzado_pagina(cr3: u64, va: usize, trozo: &[u8]) -> bool {
+    let aligned = page_align_down(va);
+    let off = va - aligned;
+    // La entrada puede cambiar entre la decisión y el cerrojo de PTE (el propio
+    // objetivo corre en otra CPU): se rehace la decisión, como `handle_cow_fault`.
+    for _ in 0..4 {
+        if translate(cr3, va).is_none() && !materializar_perezosa(cr3, va, false) { return false; }
+        let pte = match pte_cruda(cr3, aligned) { Some(p) => p, None => return false };
+        if pte & (PRESENT | USER) != (PRESENT | USER) { return false; }
+        let viejo = (pte & PTE_ADDR_MASK) as usize;
+        if !is_dynamic_addr(viejo) { return false; }
+        if pte & WRITABLE != 0 && pte & COW_FLAG == 0 {
+            unsafe { core::ptr::copy_nonoverlapping(trozo.as_ptr(), (phys_to_virt(viejo) + off) as *mut u8, trozo.len()); }
+            return true;
+        }
+        if pte & COMPARTIDA_FLAG != 0 || crate::mem::shared_pages::contiene(viejo) { return false; }
+        if pte & COW_FLAG != 0 && pte & COW_READ_ONLY == 0 {
+            if !handle_cow_fault(cr3, va) { return false; }
+            continue;
+        }
+        match copia_privada_sin_escritura(cr3, aligned, pte, off, trozo) {
+            Some(r) => return r,
+            None => continue,
+        }
+    }
+    false
+}
+
+/// [T-160] Página de sólo lectura que no es `MAP_SHARED`: escribe `trozo` en
+/// `off` dejando la página sólo para `cr3`. Some(true) hecho, Some(false) sin
+/// memoria, None la entrada cambió (el llamador reintenta).
+fn copia_privada_sin_escritura(cr3: u64, aligned: usize, pte: u64, off: usize, trozo: &[u8]) -> Option<bool> {
+    let viejo = (pte & PTE_ADDR_MASK) as usize;
+    let cuenta = crate::mem::frames::count(viejo);
+    if cuenta == 1 {
+        // Sólo este espacio tiene el marco: ya es privado (nadie puede tomar
+        // otra referencia sin pasar por una PTE de este espacio).
+        let _g = cerrojo_pte(cr3);
+        if pte_cruda(cr3, aligned) != Some(pte) { return None; }
+        unsafe { core::ptr::copy_nonoverlapping(trozo.as_ptr(), (phys_to_virt(viejo) + off) as *mut u8, trozo.len()); }
+        return Some(true);
+    }
+    let m = match asignar_marco_usuario() { Some(m) => m, None => return Some(false) };
+    unsafe {
+        core::ptr::copy_nonoverlapping(phys_to_virt(viejo) as *const u8, m as *mut u8, PAGE_SIZE);
+        core::ptr::copy_nonoverlapping(trozo.as_ptr(), (m + off) as *mut u8, trozo.len());
+    }
+    let g = cerrojo_pte(cr3);
+    if pte_cruda(cr3, aligned) != Some(pte) {
+        drop(g);
+        liberar_marco_usuario(m);
+        PTE_CARRERAS.fetch_add(1, Ordering::Relaxed);
+        return None;
+    }
+    // La copia ya no comparte nada: sin marca COW y, como antes, sin escritura.
+    let flags = pte & PTE_FLAGS_MASK & !(COW_FLAG | COW_READ_ONLY);
+    crate::mem::frames::retain(m);
+    if map_page(cr3, aligned, m, flags).is_err() {
+        drop(g);
+        liberar_marco_usuario(m);
+        return Some(false);
+    }
+    drop(g);
+    // Fuera del cerrojo de PTE: el shootdown espera acuses.
+    flush_tlb_page_en(cr3, aligned);
+    // El original pierde la referencia de este espacio. Un marco NO rastreado
+    // (cuenta 0) no se suelta: `fork` puede haberlo compartido sin cuenta (tabla
+    // llena) y liberarlo dejaría al otro proceso con un marco ajeno; en el peor
+    // caso se pierde una página.
+    if cuenta != 0 {
+        if let Some(0) = crate::mem::frames::release(viejo) { free_page(viejo); }
+    }
+    POKE_COPIAS.fetch_add(1, Ordering::Relaxed);
+    Some(true)
 }
 
 pub fn copy_from_user(dst: &mut [u8], src: usize, count: usize) -> Result<usize, ()> {

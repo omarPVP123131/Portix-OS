@@ -15,7 +15,7 @@ runner cae en algún trozo: una sección nueva sin trozo no se ejecutaría nunca
 
 Uso:
     python3 scripts/agregar_trozos.py --reparto
-    python3 scripts/agregar_trozos.py trozo-*/resultados.json [--esperadas 3103]
+    python3 scripts/agregar_trozos.py trozo-*/resultados.json [--esperadas 3106]
 Sale 0 sólo si certifica.
 """
 import argparse
@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3103  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3106  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -101,6 +101,8 @@ ESPERADAS = 3103  # comprobaciones de la suite completa (la release exige todas)
 # 3126 -> 3103: T-103: stubs nativos reales o retirados con ENOSYS. Se borran 29 TEST de
 #   test_posix que comprobaban el detalle de las simulaciones (-29); TEST 4944-4947 (+4);
 #   `abi-linux hora` y `vdso-check ajuste` (+2).
+# 3103 -> 3106: T-159/T-160 (RFC-0025): ptrace, pidfd_getfd y kcmp con credenciales y POKE en
+#   una copia privada; TEST 4948, 4949 y 4950 (+3). 2966 y 2973 se reescriben (sin cambio).
 
 
 def cargar_tablas():

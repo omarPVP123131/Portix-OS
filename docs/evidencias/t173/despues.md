@@ -14,3 +14,5 @@ Ahora el envío de 1001 al proceso de root da `EPERM` y su buzón queda vacío. 
 [T4967-SONDA] SYS_SEND 1001->root=-1 1001->1001=0 root->1001=0; buzon de root=0 buzon de 1001=2 (esperado -1, 0, 0; 0 y 2)
 [TEST 4967] SYS_SEND con la regla de kill: 1001 a un proceso de root da EPERM y no se encola; 1001 a uno propio y root a uno de 1001 llegan
 ```
+
+CI: **3123/3123/0** en la run 48170174134 (`89a7477`).

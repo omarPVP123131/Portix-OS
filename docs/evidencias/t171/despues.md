@@ -35,4 +35,6 @@ Con uid 1001: `EPERM` con el búfer intacto (los valores centinela 0x4966/0x5a s
   - Ese camino no pasa por `GET_MOUSE`, `POLL_KEY` ni `SYS_SEND`: el núcleo no las llama por dentro y busybox usa la ABI Linux.
 - Con build limpio pasó 127/127 sin el arreglo (A/B) y 127/127 con él.
 
-Queda propuesto como ticket nuevo; no se toca aquí.
+Registrado como T-176 (etapa B, P2); no se toca aquí.
+
+CI: **3123/3123/0** en la run 48170174134 (`89a7477`).

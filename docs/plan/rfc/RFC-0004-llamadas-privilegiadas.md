@@ -76,6 +76,11 @@ diseño final dentro de RFC-0009. `BLOCK_READ`, retirada ya: `/dev/sda` con perm
   gráficos nativos (`portix-wm`) necesitan root hasta T-139 (aceptado el 2026-11-28).
 - **Hallazgo:** `REG_IRQ` acepta cualquier pid y las rutas de las IRQ 1 y 12 desvían el teclado y el
   ratón. Ahora solo root puede hacerlo; la concesión de T-139 debe limitarla al proceso concedido.
+- **Teclado y ratón globales, hechos (T-171).** `GET_MOUSE` y `POLL_KEY` usan la misma puerta, antes de
+  tocar nada: sin root, `GET_MOUSE` da `EPERM` con el búfer intacto y `POLL_KEY` da `EACCES` (-13),
+  porque su -1 significa «sin tecla» (decisión del 2026-11-28). Ninguna consume la entrada. La TEST 4966
+  fallaba antes: un proceso de uid 1001 leía el puntero y se quedaba la tecla pendiente
+  (`docs/evidencias/t171/`). `portix-wm` y `portix-bench` los lanza el núcleo como root.
 
 ## Criterio de aceptación
 
@@ -90,5 +95,6 @@ en las seis llamadas; con la concesión adecuada, el driver de prueba funciona.
 | `d2170db` | plan: decisiones del usuario 2026-11-28 (RFC-0002 hibrido, RFC-0003/0004/0005 aprobadas; T-056..T-058 listo… |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; campo «Sustituye / absorbe» |
 | `692d524` | T-056 y T-057 hechos: opción (a) aplicada, prueba nativa y de ABI Linux; certificado 3126/3126/0 en la run 47778057457 |
+| `89a7477` | T-171 hecho: `GET_MOUSE` (`EPERM`) y `POLL_KEY` (`EACCES`) solo para root, sin consumir la entrada (TEST 4966); certificado 3123/3123/0 en la run 48170174134 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

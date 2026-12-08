@@ -114,3 +114,4 @@ Una prueba en la suite, ejecutada como uid 1001, que falla antes del cambio (la 
 |---|---|
 | `d3620dc` | RFC nueva, en discusión: siete llamadas sin credenciales encontradas en T-104 |
 | `a49bc00` | Aprobada con todas las recomendaciones; tickets T-159 … T-163 |
+| `4c14100` | T-159 y T-160 hechos: `ptrace`, `pidfd_getfd` y `kcmp` con credenciales; `POKE` en una copia privada; certificado 3106/3106/0 en la run 47959439438 |

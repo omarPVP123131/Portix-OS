@@ -27,3 +27,5 @@ Tanda local con el mismo build:
 [T4965-SONDA] 20000 PEEKDATA y 20000 CLEARWATCHPOINTS con la otra CPU girando sobre la tabla: ESRCH en PEEK=0 en CLEAR=0 otros=0 (primero=0) carga=[44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55]
 [TEST 4965] ptrace con la tabla de procesos ocupada: 20000 PEEKDATA y 20000 CLEARWATCHPOINTS a una victima viva con la otra CPU girando sobre la tabla, sin un solo ESRCH
 ```
+
+CI: **3121/3121/0** en la run 48151269200 (`dbea1ef`).

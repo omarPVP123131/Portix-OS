@@ -3360,11 +3360,17 @@ pub fn set_current_uid(uid: u32) -> bool {
 pub fn set_current_gid(gid: u32) -> bool {
     let guard = PROCESS_TABLE.lock();
     if let Some(p) = guard.current_process_ref() {
-        // Pendiente (apuntado en el ROADMAP): en Linux el privilegio lo da el
-        // uid efectivo (CAP_SETGID), no el gid efectivo; test_posix depende hoy
-        // de este comportamiento.
-        if p.egid == 0 || p.gid == gid {
+        // [T-163, RFC-0025] Como Linux (__sys_setgid): el privilegio es el euid
+        // 0 (CAP_SETGID), no el egid 0, y cambia los tres gid; sin él, solo al
+        // gid real o al guardado, y solo cambia el efectivo.
+        if p.euid == 0 {
             p.gid = gid;
+            p.egid = gid;
+            p.sgid = gid;
+            p.fsgid_desvio = 0;
+            return true;
+        }
+        if p.gid == gid || p.sgid == gid {
             p.egid = gid;
             p.fsgid_desvio = 0;
             return true;

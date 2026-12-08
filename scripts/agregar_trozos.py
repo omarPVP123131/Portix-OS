@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3112  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3116  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -107,6 +107,8 @@ ESPERADAS = 3112  # comprobaciones de la suite completa (la release exige todas)
 #   TEST 4951 y 4952 (+2); 2977, 2980, 2982 y 2984 pasan a la zona de root (sin cambio).
 # 3108 -> 3112: T-162 (RFC-0025): kill con la regla de Linux, el pid 1 protegido y
 #   sethostname solo con root; TEST 4953, 4954, 4955 y 4956 (+4).
+# 3112 -> 3116: T-163 (RFC-0025): planificar a otro uid, setgid, nodos de control
+#   de /proc y puertos < 1024 con la regla de Linux; TEST 4957, 4958, 4959 y 4960 (+4).
 
 
 def cargar_tablas():

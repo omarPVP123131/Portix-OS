@@ -1859,6 +1859,9 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                 process::FdType::ProcFile(info) => {
                     // [Trazador] Los nodos de control de la suite de desarrollo
                     // (/proc/syscalls, /proc/profiler) admiten escritura.
+                    // [T-163, RFC-0025] Como Linux: sin abrirlo para escribir,
+                    // EBADF (antes bkl_free se abría de solo lectura y se escribía).
+                    if !info.escritura { return -9; } // -EBADF
                     let node = crate::drivers::storage::procfs::node_name(info.file_type);
                     let mut kbuf = [0u8; 32];
                     let to_copy = count.min(kbuf.len());
@@ -3450,10 +3453,10 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
         return -30; // -EROFS
     }
     // [2.2.0] process_traces es 0644 como un sysctl de Linux: sólo root lo escribe.
-    if matches!(ft, process::ProcFileType::ProcessTraces | process::ProcFileType::DirtyExpire | process::ProcFileType::PipePollUs | process::ProcFileType::BklFree | process::ProcFileType::ConsoleBatchUs | process::ProcFileType::PerfilVida)
-        && (flags & (0x0001 | 0x0002)) != 0
-        && process::current_euid() != 0
-    {
+    // [T-163, RFC-0025] Igual el resto de nodos de control (trazador, traza de la
+    // serie, profiler y dbg), como tracefs en Linux: antes cualquiera los encendía.
+    let escritura = writable_node && (flags & (0x0001 | 0x0002)) != 0;
+    if escritura && process::current_euid() != 0 {
         return -13; // -EACCES
     }
     let proc = match process::current_process() {
@@ -3463,6 +3466,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
     let info = process::ProcFileInfo {
         file_type: ft,
         pos: 0,
+        escritura,
     };
     let fd_entry = process::FdEntry::new(process::FdType::ProcFile(info));
     match process::fd_alloc(proc, fd_entry) {
@@ -6973,6 +6977,11 @@ fn sys_bind(fd: i32, addr_ptr: usize, addrlen: u32) -> i64 {
         return -14;
     }
     let port = u16::from_be_bytes([saddr[2], saddr[3]]);
+    // [T-163, RFC-0025] Como Linux (CAP_NET_BIND_SERVICE, ip_unprivileged_port_start
+    // = 1024): un puerto entre 1 y 1023 es de root; sin él, EACCES.
+    if port != 0 && port < 1024 && process::current_euid() != 0 {
+        return -13; // -EACCES
+    }
 
     if let Some(proc) = process::current_process() {
         if let Some(entry) = process::fd_get(proc, fd as usize) {
@@ -13140,6 +13149,13 @@ fn sys_sched_setaffinity(pid: i64, cpusetsize: usize, mask_ptr: usize) -> i32 {
     let en_linea: u64 = if ncpu >= 64 { u64::MAX } else { (1u64 << ncpu) - 1 };
     if mask & en_linea == 0 { return -22; }
     let objetivo = if pid == 0 { process::current_pid() } else { pid as u64 };
+    // [T-163, RFC-0025] Como Linux (check_same_owner): root o el mismo usuario.
+    if pid != 0 {
+        match sched_objetivo(pid) {
+            Ok((_, uid, euid)) => if !puede_planificar(uid, euid) { return -1; }, // -EPERM
+            Err(e) => return e as i32,
+        }
+    }
     if let Err(e) = process::set_affinity(pid as u64, mask & en_linea) { return e; }
     // [2.2.0] Como Linux, al volver la tarea ya no corre en una CPU que la
     // máscara excluye. La propia se va en el punto seguro del final de esta
@@ -14280,6 +14296,20 @@ fn sys_ioprio_set(which: i32, who: i32, ioprio: i32) -> i32 {
         // RT exige privilegios (CAP_SYS_ADMIN / CAP_SYS_NICE): root.
         let euid = process::current_process().map(|p| p.euid).unwrap_or(1);
         if euid != 0 { return -1; } // -EPERM
+    }
+    // [T-163, RFC-0025] Como Linux (set_task_ioprio): sin root, cada objetivo
+    // debe tener por uid el uid o el euid propio; si alguno no, EPERM y no se
+    // cambia ninguno.
+    let (mi_uid, mi_euid) = process::current_process()
+        .map(|p| (p.uid as u32, p.euid as u32))
+        .unwrap_or((u32::MAX, u32::MAX));
+    if mi_euid != 0 {
+        let mut ajeno = false;
+        if let Err(e) = ioprio_para_cada(which, who, |p| {
+            let u = p.uid as u32;
+            if u != mi_uid && u != mi_euid { ajeno = true; }
+        }) { return e; }
+        if ajeno { return -1; } // -EPERM
     }
     match ioprio_para_cada(which, who, |p| p.ioprio = ioprio as u16) {
         Ok(_) => 0,

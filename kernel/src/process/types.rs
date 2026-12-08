@@ -156,6 +156,8 @@ pub enum ProcFileType {
 pub struct ProcFileInfo {
     pub file_type: ProcFileType,
     pub pos: u32,
+    /// [T-163] Abierto con O_WRONLY u O_RDWR (solo los nodos de control).
+    pub escritura: bool,
 }
 
 #[derive(Copy, Clone)]

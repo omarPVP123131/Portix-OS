@@ -162,6 +162,11 @@ pub fn setpriority(which: i32, who: u64, prio: i32) -> Result<(), i32> {
         unsafe {
             let proc = p.as_ptr() as *mut Process;
             if (*proc).pid == target_pid && (*proc).state != ProcessState::Dead {
+                // [T-163, RFC-0025] Como Linux (set_one_prio): root o el mismo
+                // usuario (euid propio = uid o euid del objetivo); si no, EPERM.
+                if cur_euid != 0 && cur_euid as u32 != (*proc).uid as u32 && cur_euid as u32 != (*proc).euid as u32 {
+                    return Err(-1); // -EPERM
+                }
                 if cur_euid != 0 && prio < (*proc).niceness {
                     return Err(-1); // -EPERM
                 }

@@ -1456,6 +1456,79 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-163, RFC-0025] TEST 4957: cambiar la planificación de otro usuario es
+    // de root. Como uid 1001, setpriority, sched_setaffinity e ioprio_set sobre
+    // un proceso de root dan EPERM y no le cambian nada (igual que
+    // sched_setparam y sched_setscheduler); sobre un hijo propio, 0. Antes las
+    // tres primeras no miraban quién era el dueño del objetivo.
+    {
+        use portix_rt::syscall as sc;
+        let (r, orden_w) = t163_lanzar_r();
+        let nice_antes = if r > 0 { sc::sys_getpriority(0, r as u64) } else { -999 };
+        let io_antes = if r > 0 { sc::sys_ioprio_get(1, r as i32) } else { -999 };
+        let mut af_antes = 0u64;
+        let _ = sc::sys_sched_getaffinity(r, 8, &mut af_antes);
+        let fallos = if r > 0 { t163_como_1001(t163_sonda_planificar, r as i32) } else { u32::MAX };
+        let nice_despues = if r > 0 { sc::sys_getpriority(0, r as u64) } else { -998 };
+        let io_despues = if r > 0 { sc::sys_ioprio_get(1, r as i32) } else { -998 };
+        let mut af_despues = 0u64;
+        let _ = sc::sys_sched_getaffinity(r, 8, &mut af_despues);
+        t163_liberar(r, orden_w);
+        if fallos == 0 && nice_antes == nice_despues && io_antes == io_despues && af_antes == af_despues {
+            println!("[TEST 4957] planificar a otro usuario es de root: como uid 1001, setpriority, sched_setaffinity, ioprio_set, sched_setparam y sched_setscheduler sobre un proceso de root dan EPERM y no le cambian nada; sobre un hijo propio, 0");
+        } else {
+            println!("[TEST 4957] FAIL: fallos_sonda={:#x} (bits: 0 setpriority R, 1 setaffinity R, 2 ioprio_set R, 3 setparam R, 4 setscheduler R, 5 setpriority O, 6 setaffinity O, 7 ioprio_set O, 8 sin hijo O) nice R {}->{} ioprio R {}->{} afinidad R {:#x}->{:#x}",
+                fallos, nice_antes, nice_despues, io_antes, io_despues, af_antes, af_despues);
+        }
+    }
+
+    // [T-163, RFC-0025] TEST 4958: setgid con la regla de Linux. Como uid 1001
+    // con gid 0, setgid(1002) da EPERM (el privilegio es el euid 0, no el gid)
+    // y el gid no cambia; setgid al gid real vale. mknod de un dispositivo da
+    // EPERM sin dejar nodo, un FIFO sí se crea y setfsuid(0) no cambia el fsuid.
+    // Antes setgid concedía el cambio a quien tuviera egid 0.
+    {
+        let fallos = t163_como_1001(t163_sonda_credenciales, 0);
+        if fallos == 0 {
+            println!("[TEST 4958] setgid con la regla de Linux: como uid 1001 con gid 0, setgid(1002) da EPERM y el gid no cambia; al gid real, 0; mknod de un dispositivo EPERM sin nodo, FIFO si; setfsuid(0) no cambia el fsuid");
+        } else {
+            println!("[TEST 4958] FAIL: fallos_sonda={:#x} (bits: 0 setgid(1002) no dio EPERM, 1 el gid cambio, 2 setgid(0) al gid real fallo, 3 mknod chr no dio EPERM, 4 quedo el nodo, 5 mknod fifo fallo, 6 setfsuid cambio el fsuid)", fallos);
+        }
+    }
+
+    // [T-163, RFC-0025] TEST 4959: los nodos de control de /proc son de root.
+    // Como uid 1001, abrir para escribir /proc/syscalls, /proc/sys/portix/traza,
+    // /proc/profiler y /proc/dbg da EACCES (como tracefs en Linux), y un nodo
+    // abierto de solo lectura no admite write (EBADF), tampoco para root.
+    // Antes cualquiera encendía el trazador del núcleo, y bkl_free se podía
+    // abrir para leer y escribir encima, saltando su puerta de root.
+    {
+        use portix_rt::syscall as sc;
+        let fallos = t163_como_1001(t163_sonda_proc, 0);
+        let dbg = sc::sys_open(b"/proc/dbg\0".as_ptr(), 1);
+        if dbg >= 0 { let _ = sc::sys_close(dbg as i32); }
+        let (w_root, n_root) = t163_reescribir_bkl_free();
+        if fallos == 0 && dbg >= 0 && n_root > 0 && w_root == -9 {
+            println!("[TEST 4959] los nodos de control de /proc son de root: como uid 1001 abrirlos para escribir da EACCES; un nodo abierto de solo lectura no admite write (EBADF), tampoco para root; root sigue abriendolos para escribir");
+        } else {
+            println!("[TEST 4959] FAIL: fallos_sonda={:#x} (bits: 0 syscalls, 1 traza, 2 profiler, 3 dbg, 4 bkl_free O_WRONLY no dieron EACCES; 5 no se pudo leer bkl_free; 6 write en O_RDONLY no dio EBADF) root: open(/proc/dbg, O_WRONLY)={} write(bkl_free O_RDONLY)={} leidos={}",
+                fallos, dbg, w_root, n_root);
+        }
+    }
+
+    // [T-163, RFC-0025] TEST 4960: los puertos menores que 1024 son de root.
+    // Como uid 1001, bind a 80, 1023 (TCP), 1 (UDP) y 443 (IPv6) da EACCES; a
+    // 8091, 0. Root sigue pudiendo (puerto 79). Antes cualquiera los ocupaba.
+    {
+        let fallos = t163_como_1001(t163_sonda_bind, 0);
+        let root79 = t163_bind(2, 1, 79);
+        if fallos == 0 && root79 == 0 {
+            println!("[TEST 4960] los puertos menores que 1024 son de root: como uid 1001 bind a 80, 1023, 1 (UDP) y 443 (IPv6) da EACCES; a 8091, 0; root sigue pudiendo");
+        } else {
+            println!("[TEST 4960] FAIL: fallos_sonda={:#x} (bits: 0 tcp:80, 1 tcp:1023, 2 udp:1, 3 tcp6:443 no dieron EACCES; 4 tcp:8091 fallo) root bind(79)={}", fallos, root79);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -2960,6 +3033,23 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 24] Monotonic uptime failed: up1={} up2={}", up1, up2);
     }
 
+    // [T-163] La TEST 26 va antes de la 25: setgid(1002) exige euid 0 (como
+    // Linux) y tras la TEST 25 test_posix ya no es root.
+    // 22. GID Transitions & Verification
+    let old_gid = portix_rt::getgid();
+    let set_gid_res = portix_rt::setgid(1002);
+    let new_gid = portix_rt::getgid();
+    // [T-163] Sin deshacer: el resto de la suite corre con uid 1001, gid real y
+    // efectivo 1002 y gid guardado old_gid (TEST 42, 1446 y 1995 lo exigen).
+    // Antes la vuelta a old_gid fallaba en silencio como uid 1001 y dejaba ese
+    // estado; ahora root lo deja a propósito (setgid de root cambia los tres).
+    let _ = portix_rt::syscall::sys_setresgid(u32::MAX, u32::MAX, old_gid);
+    if set_gid_res == 0 && new_gid == 1002 {
+        println!("[TEST 26] GID credentials transition verified: {} -> {}", old_gid, new_gid);
+    } else {
+        println!("[TEST 26] GID transition failed: res={} gid={}", set_gid_res, new_gid);
+    }
+
     // 21. UID Transitions & Verification
     let old_uid = portix_rt::getuid();
     let set_res = portix_rt::setuid(1001);
@@ -2969,17 +3059,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 25] UID credentials transition verified: {} -> {}", old_uid, new_uid);
     } else {
         println!("[TEST 25] UID transition failed: res={} uid={}", set_res, new_uid);
-    }
-
-    // 22. GID Transitions & Verification
-    let old_gid = portix_rt::getgid();
-    let set_gid_res = portix_rt::setgid(1002);
-    let new_gid = portix_rt::getgid();
-    let _ = portix_rt::setgid(old_gid);
-    if set_gid_res == 0 && new_gid == 1002 {
-        println!("[TEST 26] GID credentials transition verified: {} -> {}", old_gid, new_gid);
-    } else {
-        println!("[TEST 26] GID transition failed: res={} gid={}", set_gid_res, new_gid);
     }
 
     // 23. Unlink Lifecycle
@@ -55391,5 +55470,219 @@ fn t162_sonda_todos(_r: i32, r2: i32, _o: i32) -> u32 {
     if todos != 0 { f |= 1; }
     if a_si_misma != 0 { f |= 2; }
     if grupo != -1 { f |= 4; }
+    f
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  [T-163, RFC-0025] Escenario de las TEST 4957-4960 (inventario de capabilities(7))
+// ═══════════════════════════════════════════════════════════════════════════════
+// R es un proceso de root que espera una orden por una tubería; la sonda es un
+// hijo que baja a uid 1001 (gid 0 heredado), ejecuta `sonda(r)` y devuelve sus
+// bits de fallo por otra tubería. R sigue vivo hasta `t163_liberar`, para que
+// root mire después si la sonda le cambió algo.
+
+/// Lanza R (root). Devuelve su pid y el extremo de escritura de su orden.
+fn t163_lanzar_r() -> (i64, i32) {
+    use portix_rt::syscall as sc;
+    let mut orden = [0i32; 2];
+    if sc::sys_pipe(orden.as_mut_ptr()) != 0 { return (-1, -1); }
+    let r = sc::sys_fork();
+    if r == 0 {
+        let _ = sc::sys_close(orden[1]);
+        let mut b = [0u8; 1];
+        let _ = sc::sys_read(orden[0], b.as_mut_ptr(), 1);
+        sc::sys_exit(0);
+    }
+    let _ = sc::sys_close(orden[0]);
+    (r, orden[1])
+}
+
+fn t163_liberar(r: i64, orden_w: i32) {
+    use portix_rt::syscall as sc;
+    if orden_w >= 0 {
+        let _ = sc::sys_write(orden_w, b"g".as_ptr(), 1);
+        let _ = sc::sys_close(orden_w);
+    }
+    if r > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(r as i32, &mut st, 0); }
+}
+
+/// Ejecuta `sonda(r)` en un hijo con uid 1001 (real, efectivo y guardado).
+/// Devuelve sus bits de fallo; u32::MAX si no llegó a informar.
+fn t163_como_1001(sonda: fn(i32) -> u32, r: i32) -> u32 {
+    use portix_rt::syscall as sc;
+    let mut pr = [0i32; 2];
+    if sc::sys_pipe(pr.as_mut_ptr()) != 0 { return u32::MAX; }
+    let p = sc::sys_fork();
+    if p == 0 {
+        let _ = sc::sys_close(pr[0]);
+        let _ = portix_rt::setresuid(1001, 1001, 1001);
+        let f = if portix_rt::geteuid() == 1001 { sonda(r) } else { u32::MAX - 1 };
+        let _ = sc::sys_write(pr[1], f.to_le_bytes().as_ptr(), 4);
+        sc::sys_exit(0);
+    }
+    let _ = sc::sys_close(pr[1]);
+    let mut fb = [0u8; 4];
+    let mut got = 0usize;
+    while got < 4 {
+        let k = sc::sys_read(pr[0], fb[got..].as_mut_ptr(), 4 - got);
+        if k <= 0 { break; }
+        got += k as usize;
+    }
+    let _ = sc::sys_close(pr[0]);
+    if p > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(p as i32, &mut st, 0); }
+    if got == 4 { u32::from_le_bytes(fb) } else { u32::MAX }
+}
+
+/// TEST 4957, como uid 1001: setpriority, sched_setaffinity e ioprio_set sobre
+/// un proceso de root dan EPERM (Linux: CAP_SYS_NICE o el mismo usuario), igual
+/// que sched_setparam y sched_setscheduler; sobre un hijo propio, 0.
+fn t163_sonda_planificar(r: i32) -> u32 {
+    use portix_rt::syscall as sc;
+    let mut orden = [0i32; 2];
+    if sc::sys_pipe(orden.as_mut_ptr()) != 0 { return 1 << 8; }
+    let o = sc::sys_fork();
+    if o == 0 {
+        let _ = sc::sys_close(orden[1]);
+        let mut b = [0u8; 1];
+        let _ = sc::sys_read(orden[0], b.as_mut_ptr(), 1);
+        sc::sys_exit(0);
+    }
+    let _ = sc::sys_close(orden[0]);
+    let cpu0: u64 = 1;
+    let be7 = (2 << 13) | 7;
+    let param = sc::SchedParam { sched_priority: 0 };
+    let sp_r = sc::sys_setpriority(0, r as u64, 19);
+    let af_r = sc::sys_sched_setaffinity(r as i64, 8, &cpu0);
+    let io_r = sc::sys_ioprio_set(1, r, be7);
+    let pa_r = sc::sys_sched_setparam(r as u64, &param);
+    let ps_r = sc::sys_sched_setscheduler(r as u64, 0, &param);
+    let (sp_o, af_o, io_o) = if o > 0 {
+        (sc::sys_setpriority(0, o as u64, 19), sc::sys_sched_setaffinity(o as i64, 8, &cpu0), sc::sys_ioprio_set(1, o as i32, be7))
+    } else { (-99, -99, -99) };
+    println!("[T4957-SONDA] uid=1001 setpriority(R)={} sched_setaffinity(R)={} ioprio_set(R)={} sched_setparam(R)={} sched_setscheduler(R)={} setpriority(O)={} sched_setaffinity(O)={} ioprio_set(O)={}",
+        sp_r, af_r, io_r, pa_r, ps_r, sp_o, af_o, io_o);
+    let _ = sc::sys_write(orden[1], b"g".as_ptr(), 1);
+    let _ = sc::sys_close(orden[1]);
+    if o > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(o as i32, &mut st, 0); }
+    let mut f = 0u32;
+    if sp_r != -1 { f |= 1; }
+    if af_r != -1 { f |= 2; }
+    if io_r != -1 { f |= 4; }
+    if pa_r != -1 { f |= 8; }
+    if ps_r != -1 { f |= 16; }
+    if sp_o != 0 { f |= 32; }
+    if af_o != 0 { f |= 64; }
+    if io_o != 0 { f |= 128; }
+    if o <= 0 { f |= 256; }
+    f
+}
+
+/// TEST 4958, como uid 1001 con gid 0: setgid(1002) da EPERM (en Linux el
+/// privilegio lo da CAP_SETGID, es decir el euid 0, no el gid) y el gid no
+/// cambia; setgid al gid real vale. mknod de un dispositivo da EPERM y no deja
+/// nodo; un FIFO sí se crea. setfsuid(0) no cambia el fsuid.
+fn t163_sonda_credenciales(_r: i32) -> u32 {
+    use portix_rt::syscall as sc;
+    let g1 = portix_rt::setgid(1002);
+    let (gid1, egid1) = (sc::sys_getgid(), sc::sys_getegid());
+    let g2 = portix_rt::setgid(0);
+    let (gid2, egid2) = (sc::sys_getgid(), sc::sys_getegid());
+    let cdev = b"/tmp/t163_cdev\0";
+    let _ = sc::sys_unlink(cdev.as_ptr());
+    let m1 = sc::sys_mknod(cdev.as_ptr(), 0o020600, 0x103);
+    let mut st = [0u8; 256];
+    let queda = sc::sys_stat(cdev.as_ptr(), st.as_mut_ptr());
+    let fifo = b"/tmp/t163_fifo\0";
+    let _ = sc::sys_unlink(fifo.as_ptr());
+    let m2 = sc::sys_mknod(fifo.as_ptr(), 0o010600, 0);
+    let _ = sc::sys_unlink(fifo.as_ptr());
+    let fs1 = sc::sys_setfsuid(0);
+    let fs2 = sc::sys_setfsuid(u32::MAX);
+    println!("[T4958-SONDA] uid=1001 gid=0 setgid(1002)={} gid/egid={}/{} setgid(0)={} gid/egid={}/{} mknod(chr)={} stat_despues={} mknod(fifo)={} setfsuid(0)={} fsuid_despues={}",
+        g1, gid1, egid1, g2, gid2, egid2, m1, queda, m2, fs1, fs2);
+    let mut f = 0u32;
+    if g1 != -1 { f |= 1; }
+    if gid1 != 0 || egid1 != 0 { f |= 2; }
+    if g2 != 0 || gid2 != 0 || egid2 != 0 { f |= 4; }
+    if m1 != -1 { f |= 8; }
+    if queda >= 0 { f |= 16; }
+    if m2 != 0 { f |= 32; }
+    if fs1 != 1001 || fs2 != 1001 { f |= 64; }
+    f
+}
+
+/// TEST 4959, como uid 1001: los nodos de control de /proc (syscalls, traza,
+/// profiler, dbg) no se abren para escribir (EACCES, como tracefs en Linux), y
+/// un nodo abierto para leer no admite write (EBADF): antes se podía abrir
+/// bkl_free de solo lectura y escribir en él, saltando la puerta de root.
+fn t163_sonda_proc(_r: i32) -> u32 {
+    use portix_rt::syscall as sc;
+    let mut f = 0u32;
+    let nodos: [&[u8]; 4] = [b"/proc/syscalls\0", b"/proc/sys/portix/traza\0", b"/proc/profiler\0", b"/proc/dbg\0"];
+    let mut res = [0i64; 4];
+    for (i, n) in nodos.iter().enumerate() {
+        res[i] = sc::sys_open(n.as_ptr(), 1); // O_WRONLY
+        if res[i] >= 0 { let _ = sc::sys_close(res[i] as i32); }
+        if res[i] != -13 { f |= 1 << i; }
+    }
+    let bkl_w = sc::sys_open(b"/proc/sys/portix/bkl_free\0".as_ptr(), 1);
+    if bkl_w >= 0 { let _ = sc::sys_close(bkl_w as i32); }
+    if bkl_w != -13 { f |= 16; }
+    let (w, n) = t163_reescribir_bkl_free();
+    if n <= 0 { f |= 32; }
+    if w != -9 { f |= 64; }
+    println!("[T4959-SONDA] uid=1001 open(O_WRONLY) syscalls={} traza={} profiler={} dbg={} bkl_free={} write(bkl_free abierto O_RDONLY)={} (leidos {})",
+        res[0], res[1], res[2], res[3], bkl_w, w, n);
+    f
+}
+
+/// Abre bkl_free de solo lectura, lee su valor y lo vuelve a escribir tal cual
+/// (si el write pasara, el estado no cambia). Devuelve (write, bytes leídos).
+fn t163_reescribir_bkl_free() -> (i64, i64) {
+    use portix_rt::syscall as sc;
+    let fd = sc::sys_open(b"/proc/sys/portix/bkl_free\0".as_ptr(), 0);
+    if fd < 0 { return (fd, fd); }
+    let mut b = [0u8; 8];
+    let n = sc::sys_read(fd as i32, b.as_mut_ptr(), b.len());
+    let w = if n > 0 { sc::sys_write(fd as i32, b.as_ptr(), n as usize) } else { -999 };
+    let _ = sc::sys_close(fd as i32);
+    (w, n)
+}
+
+/// sockaddr_in (o los 16 primeros bytes de sockaddr_in6) con el puerto dado.
+fn t163_sockaddr(familia: u8, puerto: u16) -> [u8; 28] {
+    let mut sa = [0u8; 28];
+    sa[0] = familia;
+    sa[2..4].copy_from_slice(&puerto.to_be_bytes());
+    sa
+}
+
+/// bind(socket nuevo, puerto); cierra el socket. -999 si socket falló.
+fn t163_bind(dominio: i32, tipo: i32, puerto: u16) -> i64 {
+    use portix_rt::syscall as sc;
+    let s = sc::sys_socket(dominio, tipo, 0);
+    if s < 0 { return -999; }
+    let sa = t163_sockaddr(dominio as u8, puerto);
+    let len = if dominio == 10 { 28 } else { 16 };
+    let r = sc::sys_bind(s as i32, sa.as_ptr(), len);
+    let _ = sc::sys_close(s as i32);
+    r
+}
+
+/// TEST 4960, como uid 1001: bind a un puerto menor que 1024 da EACCES
+/// (Linux: CAP_NET_BIND_SERVICE), con TCP, UDP e IPv6; un puerto alto, sí.
+fn t163_sonda_bind(_r: i32) -> u32 {
+    let tcp80 = t163_bind(2, 1, 80);
+    let tcp1023 = t163_bind(2, 1, 1023);
+    let udp1 = t163_bind(2, 2, 1);
+    let v6 = t163_bind(10, 1, 443);
+    let alto = t163_bind(2, 1, 8091);
+    println!("[T4960-SONDA] uid=1001 bind tcp:80={} tcp:1023={} udp:1={} tcp6:443={} tcp:8091={}", tcp80, tcp1023, udp1, v6, alto);
+    let mut f = 0u32;
+    if tcp80 != -13 { f |= 1; }
+    if tcp1023 != -13 { f |= 2; }
+    if udp1 != -13 { f |= 4; }
+    if v6 != -13 { f |= 8; }
+    if alto != 0 { f |= 16; }
     f
 }

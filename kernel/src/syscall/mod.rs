@@ -6517,14 +6517,13 @@ fn fstat_interno(fd: i32) -> Result<Stat, i32> {
     Ok(st)
 }
 
+/// `kill(2)`; también `tkill`/`tgkill` de la ABI Linux y `pidfd_send_signal`.
+/// [T-162, RFC-0025] Con la regla de permisos de Linux y el pid 1 protegido
+/// (`signals::kill_desde_usuario`).
 fn sys_kill(target_pid_raw: u64, sig: i32) -> i32 {
-    let cur_pgid = match process::current_process() {
-        Some(p) => p.pgid,
-        None => 0,
-    };
-    match process::kill_matching(target_pid_raw as i64, sig, cur_pgid) {
+    match process::signals::kill_desde_usuario(target_pid_raw as i64, sig) {
         Ok(_) => 0,
-        Err(e) => e, // distinguir señal inválida (-EINVAL) de PID ausente (-ESRCH)
+        Err(e) => e, // -EINVAL, -ESRCH o -EPERM
     }
 }
 
@@ -9140,10 +9139,16 @@ fn sys_tgkill(tgid: i32, tid: i32, sig: i32) -> i64 {
         Some(p) => p,
         None => return -3, // -ESRCH
     };
+    let _ = target_proc;
+    // [T-162, RFC-0025] La misma regla que kill (también con la señal 0).
+    match crate::process::signals::comprobar_senal_usuario(tid as u64, sig as u32) {
+        Err(e) => return e as i64,
+        Ok(false) => return 0, // pid 1 sin manejador: se descarta
+        Ok(true) => {}
+    }
     if sig == 0 {
         return 0;
     }
-    let _ = target_proc;
     if crate::process::signals::raise_for_pid(tid as u64, sig as u32) { 0 } else { -3 }
 }
 
@@ -10717,6 +10722,11 @@ fn sys_getsockopt(fd: i32, level: i32, optname: i32, optval: usize, optlen_ptr: 
 }
 
 fn sys_sethostname(name_ptr: usize, len: usize) -> i64 {
+    // [T-162, RFC-0025] Solo root (CAP_SYS_ADMIN en Linux), y antes que la
+    // longitud, como Linux. Antes cualquier usuario cambiaba el nombre.
+    if !llamador_es_root() {
+        return -1; // -EPERM
+    }
     if len == 0 || len > 64 {
         return -22; // -EINVAL
     }
@@ -12231,10 +12241,10 @@ fn sys_pidfd_send_signal(pidfd: i32, sig: i32, info_ptr: usize, flags: u32) -> i
     };
 
     if sig == 0 {
-        if process::process_by_pid(target_pid as u64).is_some() {
-            0
-        } else {
-            -3 // -ESRCH
+        // [T-162, RFC-0025] La señal 0 también pide permiso (EPERM).
+        match crate::process::signals::comprobar_senal_usuario(target_pid as u64, 0) {
+            Ok(_) => 0,
+            Err(e) => e as i64, // -ESRCH o -EPERM
         }
     } else {
         sys_kill(target_pid as u64, sig) as i64
@@ -15858,6 +15868,12 @@ fn sys_rt_sigqueueinfo(pid: i32, sig: i32, uinfo_ptr: usize) -> i32 {
     let value = u64::from_ne_bytes([raw[24], raw[25], raw[26], raw[27], raw[28], raw[29], raw[30], raw[31]]);
     let yo = process::current_process().map(|p| p.pid).unwrap_or(0);
     if code >= 0 && pid as u64 != yo { return -1; } // -EPERM
+    // [T-162, RFC-0025] La regla de kill.
+    match crate::process::signals::comprobar_senal_usuario(pid as u64, sig as u32) {
+        Err(e) => return e,
+        Ok(false) => return 0, // pid 1 sin manejador: se descarta
+        Ok(true) => {}
+    }
     if sig == 0 { return 0; }
     crate::process::signals::raise_for_pid_res(pid as u64, sig as u32, code, value)
 }
@@ -16076,13 +16092,10 @@ fn sys_rt_tgsigqueueinfo(tgid: i32, tid: i32, sig: i32, uinfo_ptr: usize) -> i32
     if process::process_by_pid(tgid as u64).is_none() {
         return -3; // -ESRCH
     }
-    let proc = match process::current_process() {
-        Some(p) => p,
-        None => return -9,
-    };
-    match process::kill_matching(tgid as i64, sig, proc.pgid) {
+    // [T-162, RFC-0025] La regla de kill (antes, sin credenciales).
+    match process::signals::kill_desde_usuario(tgid as i64, sig) {
         Ok(_) => 0,
-        Err(_) => -3,
+        Err(e) => e,
     }
 }
 
@@ -16412,7 +16425,8 @@ fn sys_ptrace(request: i64, pid: i64, addr: usize, data: usize) -> i64 {
         }
         PTRACE_KILL => {
             if pid <= 0 { return -22; }
-            sys_kill(pid as u64, 9) as i64
+            // [T-162] Ya pasó la regla de ptrace: SIGKILL sin la de kill.
+            match process::kill_matching(pid, 9, 0) { Ok(_) => 0, Err(e) => e as i64 }
         }
         // [CICLO v6.x] Paso a paso real: la bandera TF del frame de retorno
         // hace que el procesador entregue #DB tras UNA instrucción, lo que

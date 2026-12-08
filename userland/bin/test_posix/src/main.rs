@@ -1261,6 +1261,201 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-162, RFC-0025] TEST 4953: kill con la regla de Linux. Como uid 1001,
+    // kill, tgkill, rt_sigqueueinfo, rt_tgsigqueueinfo y pidfd_send_signal a un
+    // proceso de root dan EPERM (también la señal 0); kill(1, …) también;
+    // SIGCONT vale dentro de la misma sesión y no fuera; a un proceso propio,
+    // sí. Antes cualquier usuario señalaba (y mataba) a cualquier proceso.
+    {
+        let res = t162_escenario(t162_sonda_directa);
+        if res.fallos == 0 && res.pend == [0, 0, 1] {
+            println!("[TEST 4953] kill con la regla de Linux: como uid 1001, las cinco vias de envio a un proceso de root dan EPERM (tambien la senal 0 y kill(1, 9)); SIGCONT solo dentro de la sesion; a un proceso propio, si");
+        } else {
+            println!("[TEST 4953] FAIL: fallos_sonda={:#x} (bits: 0 kill URG, 1 kill 0, 2 tgkill, 3 rt_sigqueueinfo, 4 rt_tgsigqueueinfo, 5 pidfd URG, 6 pidfd 0, 7 kill(1,0), 8 kill(1,URG), 9 CONT otra sesion, 10 CONT misma sesion, 11 propio, 12 KILL, 13 kill(1,KILL)) pendiente R={} R2={} O={} (se esperaba 0 0 1)",
+                res.fallos, res.pend[0], res.pend[1], res.pend[2]);
+        }
+    }
+
+    // [T-162, RFC-0025] TEST 4954: kill(-1, …) como uid 1001 da 0 y solo
+    // alcanza a los procesos propios, no a la propia sonda (como Linux); a un
+    // grupo de root, EPERM. Antes llegaba a todos salvo al pid 1.
+    {
+        let res = t162_escenario(t162_sonda_todos);
+        if res.fallos == 0 && res.pend == [0, 0, 1] {
+            println!("[TEST 4954] kill(-1) como uid 1001 solo alcanza a los procesos propios (ni a los de root ni a si mismo) y al grupo de otro da EPERM");
+        } else {
+            println!("[TEST 4954] FAIL: fallos_sonda={:#x} (bits: 0 kill(-1) no dio 0, 1 se la envio a si misma, 2 grupo ajeno no dio EPERM) pendiente R={} R2={} O={} (se esperaba 0 0 1)",
+                res.fallos, res.pend[0], res.pend[1], res.pend[2]);
+        }
+    }
+
+    // [T-162, RFC-0025] TEST 4955: el pid 1 descarta las señales para las que
+    // no instaló manejador, también las de root y también SIGKILL y SIGSTOP
+    // (como Linux, que ni las encola); kill da 0. Se observa en SigPnd de
+    // /proc/1/status (formato de Linux, bit sig-1). Hoy /bin/init se crea
+    // bloqueado y no llega a ejecutarse: antes del arreglo las tres señales
+    // quedaban en cola y lo habrían detenido o matado en cuanto corriera.
+    {
+        use portix_rt::syscall as sc;
+        let pendientes1 = || -> Option<u64> {
+            let s = portix_rt::fs::read_to_string("/proc/1/status").ok()?;
+            let l = s.lines().find(|l| l.starts_with("SigPnd:"))?;
+            u64::from_str_radix(l["SigPnd:".len()..].trim(), 16).ok()
+        };
+        let estado1 = || -> u8 {
+            let s = portix_rt::fs::read_to_string("/proc/1/stat").unwrap_or_default();
+            s.rfind(") ").and_then(|i| s.as_bytes().get(i + 2).copied()).unwrap_or(b'?')
+        };
+        let antes = pendientes1();
+        let r_stop = sc::sys_kill(1, sc::SIGSTOP);
+        let r_term = sc::sys_kill(1, 15);
+        let r_kill = sc::sys_kill(1, sc::SIGKILL);
+        let despues = pendientes1();
+        let vivo = sc::sys_kill(1, 0);
+        let estado = estado1();
+        // SIGKILL (9), SIGTERM (15) y SIGSTOP (19), en bits sig-1.
+        let mascara = (1u64 << 8) | (1u64 << 14) | (1u64 << 18);
+        let en_cola = despues.map(|d| d & mascara);
+        if antes.is_some() && en_cola == Some(0) && r_stop == 0 && r_term == 0 && r_kill == 0
+            && vivo == 0 && estado != b'Z' && estado != b'X' && estado != b'?' {
+            println!("[TEST 4955] el pid 1 no se detiene ni muere por una senal sin manejador, tampoco enviada por root: SIGSTOP, SIGTERM y SIGKILL dan 0 y se descartan sin quedar en cola");
+        } else {
+            println!("[TEST 4955] FAIL: SigPnd antes={:x?} despues={:x?} (en cola de las tres: {:x?}, se esperaba 0) kill(1,SIGSTOP)={} kill(1,SIGTERM)={} kill(1,SIGKILL)={} kill(1,0)={} estado={}",
+                antes, despues, en_cola, r_stop, r_term, r_kill, vivo, estado as char);
+        }
+    }
+
+    // [T-162, RFC-0025] TEST 4956: sethostname es de root. Como uid 1001 da
+    // EPERM, también con un nombre demasiado largo (Linux mira el permiso
+    // antes que la longitud), y el nombre no cambia; root sigue pudiendo.
+    {
+        use portix_rt::syscall as sc;
+        let leer = || { let mut b = [0u8; 65]; let _ = sc::sys_gethostname(b.as_mut_ptr(), b.len()); b };
+        let original = leer();
+        let n_orig = original.iter().position(|&c| c == 0).unwrap_or(64);
+        let h = sc::sys_fork();
+        if h == 0 {
+            let _ = portix_rt::setresuid(1001, 1001, 1001);
+            let corto = sc::sys_sethostname(b"intruso".as_ptr(), 7);
+            let largo = [b'x'; 80];
+            let r_largo = sc::sys_sethostname(largo.as_ptr(), 80);
+            println!("[T4956-SONDA] uid=1001 sethostname(intruso)={} sethostname(80 bytes)={}", corto, r_largo);
+            let mut f = 0i32;
+            if corto != -1 { f |= 1; }
+            if r_largo != -1 { f |= 2; }
+            sc::sys_exit(f);
+        }
+        let mut st = -1i32;
+        if h > 0 { let _ = sc::sys_waitpid(h as i32, &mut st, 0); }
+        let fallos = if h > 0 && st >= 0 && st & 0x7f == 0 { (st >> 8) & 0xff } else { -1 };
+        let igual = leer() == original;
+        // Root restaura (antes del arreglo la sonda lo cambiaba) y sigue pudiendo.
+        let root = sc::sys_sethostname(original.as_ptr(), n_orig);
+        let restaurado = leer() == original;
+        if fallos == 0 && igual && root == 0 && restaurado {
+            println!("[TEST 4956] sethostname es de root: como uid 1001 da EPERM (tambien con un nombre demasiado largo) y el nombre no cambia; root sigue pudiendo");
+        } else {
+            println!("[TEST 4956] FAIL: fallos_sonda={} (1 nombre corto, 2 nombre largo) nombre_igual={} root={} restaurado={}",
+                fallos, igual, root, restaurado);
+        }
+    }
+
+    // [T-162, RFC-0025] sethostname es de root. Las 329, 330 y 331 y las
+    // 2262 a 2266 estaban despues de la TEST 25, donde test_posix ya es uid
+    // 1001: solo pasaban porque sethostname no comprobaba quien llama. Se
+    // mueven aqui, con root, junto a la 4956 (uid 1001). La 328 solo lee el
+    // nombre y se queda en su sitio.
+
+    // 325. sethostname Mutation & uname Nodename Propagation
+    {
+        let set_res = portix_rt::sethostname("portix-srv");
+        let h_res = portix_rt::gethostname();
+        let mut uts = portix_rt::syscall::UtsName::default();
+        let _u_res = portix_rt::uname(&mut uts);
+        let nodename = core::str::from_utf8(&uts.nodename).unwrap_or("").trim_matches('\0');
+
+        if set_res.is_ok() && nodename == "portix-srv" {
+            println!("[TEST 329] sethostname('portix-srv') updated nodename in uname struct");
+        } else {
+            println!("[TEST 329] sethostname propagation failed: set={:?} h={:?} node={}", set_res, h_res, nodename);
+        }
+    }
+
+    // 326. sethostname Restoration
+    {
+        let res = portix_rt::sethostname("portix-box");
+        if res.is_ok() {
+            println!("[TEST 330] sethostname restored original hostname 'portix-box'");
+        } else {
+            println!("[TEST 330] sethostname restore failed: {:?}", res);
+        }
+    }
+
+    // 327. sethostname Excessive Length Rejection (EINVAL)
+    {
+        let long_name = "this_hostname_is_way_too_long_to_fit_in_the_standard_kernel_buffer_of_sixty_four_bytes";
+        let res = portix_rt::sethostname(long_name);
+        if res == Err(-22) {
+            println!("[TEST 331] sethostname exceeding 64 bytes rejected with -EINVAL (-22)");
+        } else {
+            println!("[TEST 331] sethostname long name returned: {:?}", res);
+        }
+    }
+
+    // 2262. sys_sethostname valid allocation
+    {
+        let name = b"portix-box ";
+        let res = portix_rt::syscall::sys_sethostname(name.as_ptr(), 10);
+        if res == 0 {
+            println!("[TEST 2262] sys_sethostname valid allocation verified");
+        } else {
+            println!("[TEST 2262] sys_sethostname failed: {}", res);
+        }
+    }
+
+    // 2263. sys_gethostname query verified
+    {
+        let mut buf = [0u8; 64];
+        let res = portix_rt::syscall::sys_gethostname(buf.as_mut_ptr(), 64);
+        if res == 0 && &buf[..10] == b"portix-box" {
+            println!("[TEST 2263] sys_gethostname query verified");
+        } else {
+            println!("[TEST 2263] sys_gethostname failed: res={} buf={:?}", res, &buf[..10]);
+        }
+    }
+
+    // 2264. sys_sethostname zero length returns -EINVAL
+    {
+        let name = b"portix-box ";
+        let res = portix_rt::syscall::sys_sethostname(name.as_ptr(), 0);
+        if res == -22 {
+            println!("[TEST 2264] sys_sethostname zero length returns -EINVAL verified");
+        } else {
+            println!("[TEST 2264] sys_sethostname zero len failed: {}", res);
+        }
+    }
+
+    // 2265. sys_sethostname excessive length returns -EINVAL
+    {
+        let name = b"portix-box ";
+        let res = portix_rt::syscall::sys_sethostname(name.as_ptr(), 100);
+        if res == -22 {
+            println!("[TEST 2265] sys_sethostname excessive length returns -EINVAL verified");
+        } else {
+            println!("[TEST 2265] sys_sethostname excessive failed: {}", res);
+        }
+    }
+
+    // 2266. sys_sethostname null pointer returns -EFAULT
+    {
+        let res = portix_rt::syscall::sys_sethostname(core::ptr::null(), 10);
+        if res == -14 {
+            println!("[TEST 2266] sys_sethostname null pointer returns -EFAULT verified");
+        } else {
+            println!("[TEST 2266] sys_sethostname null pointer failed: {}", res);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -7391,42 +7586,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             }
         } else {
             println!("[TEST 328] gethostname failed: {:?}", h_res);
-        }
-    }
-
-    // 325. sethostname Mutation & uname Nodename Propagation
-    {
-        let set_res = portix_rt::sethostname("portix-srv");
-        let h_res = portix_rt::gethostname();
-        let mut uts = portix_rt::syscall::UtsName::default();
-        let _u_res = portix_rt::uname(&mut uts);
-        let nodename = core::str::from_utf8(&uts.nodename).unwrap_or("").trim_matches('\0');
-
-        if set_res.is_ok() && nodename == "portix-srv" {
-            println!("[TEST 329] sethostname('portix-srv') updated nodename in uname struct");
-        } else {
-            println!("[TEST 329] sethostname propagation failed: set={:?} h={:?} node={}", set_res, h_res, nodename);
-        }
-    }
-
-    // 326. sethostname Restoration
-    {
-        let res = portix_rt::sethostname("portix-box");
-        if res.is_ok() {
-            println!("[TEST 330] sethostname restored original hostname 'portix-box'");
-        } else {
-            println!("[TEST 330] sethostname restore failed: {:?}", res);
-        }
-    }
-
-    // 327. sethostname Excessive Length Rejection (EINVAL)
-    {
-        let long_name = "this_hostname_is_way_too_long_to_fit_in_the_standard_kernel_buffer_of_sixty_four_bytes";
-        let res = portix_rt::sethostname(long_name);
-        if res == Err(-22) {
-            println!("[TEST 331] sethostname exceeding 64 bytes rejected with -EINVAL (-22)");
-        } else {
-            println!("[TEST 331] sethostname long name returned: {:?}", res);
         }
     }
 
@@ -32358,60 +32517,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2262. sys_sethostname valid allocation
-    {
-        let name = b"portix-box ";
-        let res = portix_rt::syscall::sys_sethostname(name.as_ptr(), 10);
-        if res == 0 {
-            println!("[TEST 2262] sys_sethostname valid allocation verified");
-        } else {
-            println!("[TEST 2262] sys_sethostname failed: {}", res);
-        }
-    }
-
-    // 2263. sys_gethostname query verified
-    {
-        let mut buf = [0u8; 64];
-        let res = portix_rt::syscall::sys_gethostname(buf.as_mut_ptr(), 64);
-        if res == 0 && &buf[..10] == b"portix-box" {
-            println!("[TEST 2263] sys_gethostname query verified");
-        } else {
-            println!("[TEST 2263] sys_gethostname failed: res={} buf={:?}", res, &buf[..10]);
-        }
-    }
-
-    // 2264. sys_sethostname zero length returns -EINVAL
-    {
-        let name = b"portix-box ";
-        let res = portix_rt::syscall::sys_sethostname(name.as_ptr(), 0);
-        if res == -22 {
-            println!("[TEST 2264] sys_sethostname zero length returns -EINVAL verified");
-        } else {
-            println!("[TEST 2264] sys_sethostname zero len failed: {}", res);
-        }
-    }
-
-    // 2265. sys_sethostname excessive length returns -EINVAL
-    {
-        let name = b"portix-box ";
-        let res = portix_rt::syscall::sys_sethostname(name.as_ptr(), 100);
-        if res == -22 {
-            println!("[TEST 2265] sys_sethostname excessive length returns -EINVAL verified");
-        } else {
-            println!("[TEST 2265] sys_sethostname excessive failed: {}", res);
-        }
-    }
-
-    // 2266. sys_sethostname null pointer returns -EFAULT
-    {
-        let res = portix_rt::syscall::sys_sethostname(core::ptr::null(), 10);
-        if res == -14 {
-            println!("[TEST 2266] sys_sethostname null pointer returns -EFAULT verified");
-        } else {
-            println!("[TEST 2266] sys_sethostname null pointer failed: {}", res);
-        }
-    }
-
     // 2267. sys_fstatat AT_FDCWD on /etc/passwd
     {
         let mut st = portix_rt::fs::Stat::default();
@@ -55124,4 +55229,167 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
     println!("=== ALL POSIX TESTS COMPLETED SUCCESSFULLY ===\n");
     0
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  [T-162, RFC-0025] Escenario de las TEST 4953 y 4954 (kill con la regla de Linux)
+// ═══════════════════════════════════════════════════════════════════════════════
+// Tres víctimas: R (root, misma sesión que la sonda), R2 (root, sesión nueva) y
+// O (uid 1001, hija de la sonda). Todas bloquean SIGURG, que por defecto se
+// ignora: si antes del arreglo la sonda alcanza a procesos que no debía, el
+// resto del sistema no lo nota. Cada víctima avisa de que está lista, espera la
+// orden y cuenta si le quedó SIGURG pendiente.
+
+const T162_SIGURG: i32 = 23;
+
+struct T162Resultado {
+    /// Bits de fallo que devuelve la sonda; u32::MAX si no llegó a informar.
+    fallos: u32,
+    /// SIGURG pendiente en R, R2 y O: 1 sí, 0 no, -1 sin informe (murió).
+    pend: [i32; 3],
+}
+
+fn t162_victima(id: u8, nueva_sesion: bool, listo_w: i32, orden_r: i32, res_w: i32, cerrar: &[i32]) -> ! {
+    use portix_rt::syscall as sc;
+    for &fd in cerrar { let _ = sc::sys_close(fd); }
+    if nueva_sesion { let _ = sc::sys_setsid(); }
+    let _ = sc::sys_write(listo_w, [id].as_ptr(), 1);
+    let mut b = [0u8; 1];
+    let _ = sc::sys_read(orden_r, b.as_mut_ptr(), 1);
+    let mut pend = 0u64;
+    let _ = sc::sys_sigpending(&mut pend);
+    let v = ((pend >> T162_SIGURG) & 1) as u8;
+    let _ = sc::sys_write(res_w, [id, v].as_ptr(), 2);
+    sc::sys_exit(0);
+}
+
+/// Lanza R y R2 (root), luego la sonda, que pasa a uid 1001, crea O y ejecuta
+/// `sonda(r, r2, o)`. Devuelve los fallos de la sonda y qué víctimas acabaron
+/// con SIGURG pendiente.
+fn t162_escenario(sonda: fn(i32, i32, i32) -> u32) -> T162Resultado {
+    use portix_rt::syscall as sc;
+    let mut out = T162Resultado { fallos: u32::MAX, pend: [-1; 3] };
+    let mut listo = [0i32; 2];
+    let mut orden = [0i32; 2];
+    let mut res = [0i32; 2];
+    if sc::sys_pipe(listo.as_mut_ptr()) != 0 { return out; }
+    if sc::sys_pipe(orden.as_mut_ptr()) != 0 { return out; }
+    if sc::sys_pipe(res.as_mut_ptr()) != 0 { return out; }
+    // SIGURG bloqueada en las víctimas y en la sonda (la máscara se hereda).
+    let bloq = 1u64 << T162_SIGURG;
+    let mut vieja = 0u64;
+    let _ = sc::sys_sigprocmask(0, &bloq, &mut vieja);
+    let cerrar_v = [listo[0], orden[1], res[0]];
+    let r = sc::sys_fork();
+    if r == 0 { t162_victima(0, false, listo[1], orden[0], res[1], &cerrar_v); }
+    let r2 = sc::sys_fork();
+    if r2 == 0 { t162_victima(1, true, listo[1], orden[0], res[1], &cerrar_v); }
+    let mut b = [0u8; 1];
+    for _ in 0..2 { if sc::sys_read(listo[0], b.as_mut_ptr(), 1) <= 0 { break; } }
+    let mut pr = [0i32; 2];
+    let _ = sc::sys_pipe(pr.as_mut_ptr());
+    let p = sc::sys_fork();
+    if p == 0 {
+        let _ = sc::sys_close(pr[0]);
+        let _ = portix_rt::setresuid(1001, 1001, 1001);
+        let o = sc::sys_fork();
+        if o == 0 { t162_victima(2, false, listo[1], orden[0], res[1], &[listo[0], orden[1], res[0], pr[1]]); }
+        let _ = sc::sys_read(listo[0], b.as_mut_ptr(), 1);
+        let f = sonda(r as i32, r2 as i32, o as i32);
+        let _ = sc::sys_write(pr[1], f.to_le_bytes().as_ptr(), 4);
+        let mut st = 0i32;
+        if o > 0 { let _ = sc::sys_waitpid(o as i32, &mut st, 0); }
+        sc::sys_exit(0);
+    }
+    let _ = sc::sys_close(pr[1]);
+    let _ = sc::sys_sigprocmask(2, &vieja, core::ptr::null_mut());
+    let mut fb = [0u8; 4];
+    let mut got = 0usize;
+    while got < 4 {
+        let k = sc::sys_read(pr[0], fb[got..].as_mut_ptr(), 4 - got);
+        if k <= 0 { break; }
+        got += k as usize;
+    }
+    if got == 4 { out.fallos = u32::from_le_bytes(fb); }
+    let _ = sc::sys_close(pr[0]);
+    // Orden a las víctimas que sigan vivas y recogida de sus informes.
+    let _ = sc::sys_write(orden[1], b"ggg".as_ptr(), 3);
+    let _ = sc::sys_close(res[1]);
+    let _ = sc::sys_close(listo[1]);
+    let _ = sc::sys_close(orden[0]);
+    let mut rb = [0u8; 2];
+    for _ in 0..3 {
+        let mut g = 0usize;
+        while g < 2 {
+            let k = sc::sys_read(res[0], rb[g..].as_mut_ptr(), 2 - g);
+            if k <= 0 { break; }
+            g += k as usize;
+        }
+        if g < 2 { break; }
+        if (rb[0] as usize) < 3 { out.pend[rb[0] as usize] = rb[1] as i32; }
+    }
+    for &h in [p, r, r2].iter() {
+        if h > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(h as i32, &mut st, 0); }
+    }
+    for fd in [listo[0], orden[1], res[0]] { let _ = sc::sys_close(fd); }
+    out
+}
+
+/// TEST 4953, como uid 1001: todas las vías de envío contra R dan EPERM, y
+/// también kill(1, 0), kill(1, SIGURG) y kill(1, SIGKILL); SIGCONT vale dentro de la sesión y no fuera; a O, sí.
+/// SIGKILL a R va al final: antes del arreglo lo mataba.
+fn t162_sonda_directa(r: i32, r2: i32, o: i32) -> u32 {
+    use portix_rt::syscall as sc;
+    let urg = T162_SIGURG;
+    let k_urg = sc::sys_kill(r, urg);
+    let k_cero = sc::sys_kill(r, 0);
+    let tg = sc::sys_tgkill(r, r, urg);
+    let mut info = [0u8; 128];
+    info[0..4].copy_from_slice(&urg.to_ne_bytes());
+    info[8..12].copy_from_slice(&(-1i32).to_ne_bytes()); // SI_QUEUE
+    let q = sc::sys_rt_sigqueueinfo(r, urg, info.as_ptr() as usize) as i64;
+    let tq = sc::sys_rt_tgsigqueueinfo(r, r, urg, info.as_ptr() as usize) as i64;
+    let pfd = sc::sys_pidfd_open(r, 0);
+    let (pf_urg, pf_cero) = if pfd >= 0 {
+        let a = sc::sys_pidfd_send_signal(pfd as i32, urg, core::ptr::null(), 0);
+        let b = sc::sys_pidfd_send_signal(pfd as i32, 0, core::ptr::null(), 0);
+        let _ = sc::sys_close(pfd as i32);
+        (a, b)
+    } else { (pfd, pfd) };
+    let init_cero = sc::sys_kill(1, 0);
+    let init_urg = sc::sys_kill(1, urg);
+    let init_kill = sc::sys_kill(1, sc::SIGKILL);
+    let cont_otra = sc::sys_kill(r2, sc::SIGCONT);
+    let cont_misma = sc::sys_kill(r, sc::SIGCONT);
+    let propio = sc::sys_kill(o, urg);
+    let k_kill = sc::sys_kill(r, sc::SIGKILL);
+    println!("[T4953-SONDA] uid=1001 kill(R,URG)={} kill(R,0)={} tgkill={} rt_sigqueueinfo={} rt_tgsigqueueinfo={} pidfd(URG)={} pidfd(0)={} kill(1,0)={} kill(1,URG)={} kill(1,KILL)={} kill(R2 otra sesion,CONT)={} kill(R misma sesion,CONT)={} kill(O propio,URG)={} kill(R,KILL)={}",
+        k_urg, k_cero, tg, q, tq, pf_urg, pf_cero, init_cero, init_urg, init_kill, cont_otra, cont_misma, propio, k_kill);
+    let mut f = 0u32;
+    for (i, v) in [k_urg, k_cero, tg, q, tq, pf_urg, pf_cero, init_cero, init_urg, cont_otra].iter().enumerate() {
+        if *v != -1 { f |= 1 << i; }
+    }
+    if cont_misma != 0 { f |= 1 << 10; }
+    if propio != 0 { f |= 1 << 11; }
+    if k_kill != -1 { f |= 1 << 12; }
+    if init_kill != -1 { f |= 1 << 13; }
+    f
+}
+
+/// TEST 4954, como uid 1001: kill(-1, …) da 0 y solo alcanza a O (ni a R ni a
+/// R2, ni a la propia sonda, como Linux); al grupo de R2 da EPERM.
+fn t162_sonda_todos(_r: i32, r2: i32, _o: i32) -> u32 {
+    use portix_rt::syscall as sc;
+    let urg = T162_SIGURG;
+    let todos = sc::sys_kill(-1, urg);
+    let mut pend = 0u64;
+    let _ = sc::sys_sigpending(&mut pend);
+    let a_si_misma = ((pend >> urg) & 1) as i64;
+    let grupo = sc::sys_kill(-r2, urg);
+    println!("[T4954-SONDA] uid=1001 kill(-1,URG)={} pendiente_en_la_sonda={} kill(-pgid de R2,URG)={}", todos, a_si_misma, grupo);
+    let mut f = 0u32;
+    if todos != 0 { f |= 1; }
+    if a_si_misma != 0 { f |= 2; }
+    if grupo != -1 { f |= 4; }
+    f
 }

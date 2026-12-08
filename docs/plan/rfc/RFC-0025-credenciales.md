@@ -102,6 +102,14 @@ Ninguna abierta.
 - **2026-11-28 · Hallazgos registrados.** El `setuid` nativo deja el uid guardado en 0 cuando lo llama
   root (T-164) y `mprotect(PROT_WRITE)` sobre código heredado por `fork` escribe en el marco del padre
   (T-165). Entran en esta RFC, etapa 0, P0, por ser agujeros de credenciales y de aislamiento.
+- **2026-11-28 · Detalles de T-162 tomados sin pregunta (revisables).** El pid 1 descarta también
+  las señales que ignora (`SIG_IGN`), pero conserva en cola una señal bloqueada, como Linux. Para que la
+  prueba vea esa cola, `/proc/<pid>/status` trae `SigPnd`, `ShdPnd` (siempre 0), `SigBlk`, `SigIgn` y
+  `SigCgt`. `rt_tgsigqueueinfo` nativa pasa por la regla de `kill`, pero sigue ignorando el `siginfo` y el tid (T-169).
+- **2026-11-28 · Hallazgos de T-162 registrados.**
+  - El pid 1 no llega a ejecutarse: el núcleo lo deja bloqueado (T-166).
+  - `ptrace` `PEEK`/`POKE` pueden dar `ESRCH` por un `try_lock` (T-167).
+  - Faltan cinco llamadas en la ABI Linux y `SETDOMAINNAME` en la nativa (T-168).
 
 ## Criterio de aceptación
 

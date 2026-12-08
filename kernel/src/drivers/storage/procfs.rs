@@ -663,12 +663,27 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
                 // [T-017] Threads: hilos vivos del grupo de verdad (antes siempre 1).
                 let tgid = process::with_process(pid, |p| if p.es_hilo { p.tgid } else { p.pid }).unwrap_or(pid);
                 let hilos = 1 + process::hilos_del_grupo(tgid, 0);
+                // [T-162] Máscaras de señales como Linux (bit `sig - 1`): el
+                // núcleo guarda el bit `sig`. Portix no separa las pendientes
+                // del grupo (ShdPnd) de las del hilo: todas van en SigPnd.
+                let (pnd, blk, ign, cgt) = process::with_process(pid, |p| {
+                    let (mut ign, mut cgt) = (0u64, 0u64);
+                    for sig in 1..p.sig_actions.len() {
+                        match p.sig_actions[sig] {
+                            process::signals::SIG_DFL => {}
+                            process::signals::SIG_IGN => ign |= 1u64 << (sig - 1),
+                            _ => cgt |= 1u64 << (sig - 1),
+                        }
+                    }
+                    (p.sig_pending >> 1, p.sig_blocked >> 1, ign, cgt)
+                }).unwrap_or((0, 0, 0, 0));
                 format!(
-                    "Name:\t{}\nState:\t{} ({})\nTgid:\t{}\nPid:\t{}\nPPid:\t{}\nUid:\t{} {} {} {}\nGid:\t{} {} {} {}\nVmSize:\t{:8} kB\nVmRSS:\t{:8} kB\nThreads:\t{}\nvoluntary_ctxt_switches:\t{}\nnonvoluntary_ctxt_switches:\t{}\n",
+                    "Name:\t{}\nState:\t{} ({})\nTgid:\t{}\nPid:\t{}\nPPid:\t{}\nUid:\t{} {} {} {}\nGid:\t{} {} {} {}\nVmSize:\t{:8} kB\nVmRSS:\t{:8} kB\nThreads:\t{}\nSigPnd:\t{:016x}\nShdPnd:\t{:016x}\nSigBlk:\t{:016x}\nSigIgn:\t{:016x}\nSigCgt:\t{:016x}\nvoluntary_ctxt_switches:\t{}\nnonvoluntary_ctxt_switches:\t{}\n",
                     name, state_ch, state_str, tgid, snap.pid, snap.ppid,
                     snap.uid, snap.uid, snap.uid, snap.uid,
                     snap.gid, snap.gid, snap.gid, snap.gid,
                     snap.vmsize_kb, snap.rss_paginas * 4, hilos,
+                    pnd, 0u64, blk, ign, cgt,
                     snap.ev.nvcsw, snap.ev.nivcsw
                 ).into_bytes()
             } else {

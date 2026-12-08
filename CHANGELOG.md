@@ -10,6 +10,33 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: `kill` con la regla de Linux, el pid 1 protegido y `sethostname` solo con root (T-162, RFC-0025).** Cualquier usuario podía detener o matar procesos de root por cualquiera de las cinco vías de envío (`kill`, `tgkill`, `rt_sigqueueinfo`, `rt_tgsigqueueinfo` y `pidfd_send_signal`). `kill(-1, …)` desde un uid sin privilegios alcanzaba a todo el sistema salvo al pid 1, también al propio emisor, y cualquiera cambiaba el nombre de la máquina (antes y después en [`docs/evidencias/t162/`](docs/evidencias/t162/despues.md)).
+- *La regla de Linux* (`check_kill_permission`):
+  - se puede señalar al propio grupo de hilos;
+  - root (euid 0) puede señalar a cualquiera;
+  - en otro caso, el uid real o efectivo del emisor debe coincidir con el uid real o guardado del objetivo;
+  - si no, `EPERM`, también con la señal 0;
+  - `SIGCONT` vale dentro de la misma sesión.
+  - Las cinco vías pasan por `signals::kill_desde_usuario` o `comprobar_senal_usuario`. `kill_matching` queda para el núcleo (la terminal con ISIG, el control de trabajos) y para `PTRACE_KILL`, que ya pasó la regla de `ptrace`.
+- *`kill(-1, …)` como `kill_something_info`:* alcanza a todos salvo el pid 1 y el propio emisor, salta sin error a los que no puede señalar y da `ESRCH` solo si no hay ninguno. A un grupo: basta con un destinatario alcanzado; si no hay ninguno, `EPERM`.
+- *El pid 1* descarta las señales para las que no instaló manejador (`SIGNAL_UNKILLABLE`), también las de root y también SIGKILL y SIGSTOP: la llamada da 0 y la señal ni se encola. Una señal bloqueada sí se encola, como en Linux.
+- *`sethostname`* sin root da `EPERM`, antes que la comprobación de longitud, como Linux.
+- *`/proc/<pid>/status`* trae `SigPnd`, `ShdPnd`, `SigBlk`, `SigIgn` y `SigCgt` con el formato de Linux. Portix no separa las pendientes del grupo, así que `ShdPnd` vale 0. Es la vía por la que la prueba ve la cola del pid 1.
+- *Pruebas:*
+  - TEST 4953: como uid 1001, las cinco vías contra un proceso de root dan `EPERM`, y también `kill(1, 0|SIGURG|SIGKILL)`; `SIGCONT` solo dentro de la sesión; un proceso propio, sí.
+  - TEST 4954: `kill(-1)` como uid 1001 solo alcanza a los procesos propios; a un grupo de root, `EPERM`.
+  - TEST 4955: root envía SIGSTOP, SIGTERM y SIGKILL al pid 1 y no quedan en cola.
+  - TEST 4956: `sethostname` como uid 1001 da `EPERM`, también con un nombre demasiado largo, y el nombre no cambia.
+  - Las cuatro fallaban antes del arreglo.
+  - La 329, la 330, la 331 y de la 2262 a la 2266 estaban después de la TEST 25, donde `test_posix` ya es uid 1001, y solo pasaban por el agujero: pasan a la zona de root.
+  - Total de la suite completa: **3112** (+4), sin certificar.
+- *Hallazgos registrados:*
+  - el pid 1 (`/bin/init`) se crea bloqueado y no llega a ejecutarse (T-166);
+  - `get_process_cr3` usa `try_lock` y un `PEEK` de `ptrace` puede dar `ESRCH` con el objetivo vivo si otra CPU tiene la tabla: la TEST 4948 falló así una vez (T-167);
+  - en la ABI Linux, `rt_sigqueueinfo`, `rt_tgsigqueueinfo`, `pidfd_send_signal`, `sethostname` y `setdomainname` dan `ENOSYS`, y la nativa no despacha `SETDOMAINNAME` (T-168);
+  - `rt_tgsigqueueinfo` nativa ignora el `siginfo` y el tid (T-169).
+  - `pidfd_open` no mira credenciales, igual que Linux: no es un defecto.
+
 **Etapa 0: `mount` y `umount2` solo con root; tipo desconocido `ENODEV` (T-161, RFC-0025).** Cualquier usuario podía montar encima de cualquier directorio y desmontar lo que había montado root, y cualquier nombre de tipo (`ntfs`, uno inventado, uno vacío o ninguno) montaba un ramfs (antes y después en [`docs/evidencias/t161/`](docs/evidencias/t161/despues.md)).
 - *El orden de Linux.* `mount` copia los argumentos (`EFAULT`) y mira la ruta (`ENOENT`); después, sin root, `EPERM` sin tocar la tabla (`may_mount`); con root, sin tipo `EINVAL` y un tipo que no existe `ENODEV` (`get_fs_type`). `umount2` da `ENOENT` con una ruta vacía y, sin root, `EPERM` antes de mirar la tabla, también con `/`. La cadena del tipo se copia hasta su NUL, para que un nombre corto al final de una página no dé `EFAULT`.
 - *Pruebas:* TEST 4951 (como uid 1001, `mount`, `umount2` sobre un montaje de root y sobre `/` y `mount` con un tipo inventado dan `EPERM`, y `/proc/mounts` no cambia) y 4952 (con root, un tipo inventado o vacío da `ENODEV`, sin tipo `EINVAL`, la tabla no cambia y `tmpfs` sigue montando). La 2984 pide ahora `ENODEV` para `ntfs` (antes aceptaba 0). Las tres fallaban antes del arreglo. La 2977, la 2980, la 2982 y la 2984 estaban después de la TEST 25, donde `test_posix` ya es uid 1001, y solo pasaban por el agujero: pasan a la zona de root. Total de la suite completa: **3108** (+2), certificado 3108/3108/0 en la run 47992214667.

@@ -1370,6 +1370,153 @@ pub fn kill_matching(target_pid: i64, sig: i32, cur_pgid: u64) -> Result<usize, 
     Ok(delivered)
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+//  [T-162, RFC-0025] Señales enviadas desde Ring 3: permiso y pid 1
+// ─────────────────────────────────────────────────────────────────────────────
+// Antes `kill` y las demás vías de envío no miraban credenciales: cualquier
+// usuario detenía o mataba procesos de root, y `kill(-1, 9)` desde un uid sin
+// privilegios alcanzaba a todo el sistema salvo al pid 1. Ahora, como
+// `check_kill_permission` de Linux:
+//
+// * se puede señalar al propio grupo de hilos; root (euid 0) a cualquiera; y si
+//   no, el uid real o efectivo del emisor debe coincidir con el uid real o
+//   guardado del objetivo. Si no, `EPERM`, también con la señal 0.
+// * `SIGCONT` vale dentro de la misma sesión aunque los uid no coincidan.
+// * El pid 1 descarta las señales para las que no instaló manejador
+//   (`SIGNAL_UNKILLABLE`), también las de root y también SIGKILL y SIGSTOP:
+//   la llamada da 0 y la señal ni se encola.
+//
+// `kill_matching` sigue sin comprobar nada: la usan el núcleo (la terminal con
+// ISIG, el control de trabajos) y `PTRACE_KILL`, que ya pasó la regla de ptrace.
+
+/// Credenciales del emisor que mira la regla.
+#[derive(Clone, Copy)]
+struct EmisorSenal {
+    pid: u64,
+    tgid: u64,
+    uid: u32,
+    euid: u32,
+    sid: u64,
+    pgid: u64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum VeredictoSenal {
+    Entregar,
+    Descartar,
+    Denegar,
+}
+
+fn emisor_senal(guard: &super::ProcessTable) -> Option<EmisorSenal> {
+    guard.current_process_ref().map(|p| EmisorSenal {
+        pid: p.pid, tgid: p.tgid, uid: p.uid, euid: p.euid, sid: p.sid, pgid: p.pgid,
+    })
+}
+
+/// El propio grupo de hilos (por pid si algún `tgid` no está puesto).
+fn mismo_grupo(e: &EmisorSenal, t: &Process) -> bool {
+    t.pid == e.pid || (e.tgid != 0 && t.tgid == e.tgid)
+}
+
+fn veredicto_senal(e: &EmisorSenal, t: &Process, sig: u32) -> VeredictoSenal {
+    let permitido = mismo_grupo(e, t)
+        || e.euid == 0
+        || e.euid == t.suid || e.euid == t.uid
+        || e.uid == t.suid || e.uid == t.uid
+        || (sig == SIGCONT && t.sid == e.sid);
+    if !permitido {
+        return VeredictoSenal::Denegar;
+    }
+    // Pid 1 sin manejador: se descarta, salvo si la tiene bloqueada (Linux
+    // tampoco ignora una señal bloqueada: el manejador puede cambiar antes de
+    // desbloquearla). SIGKILL y SIGSTOP no se pueden bloquear.
+    if sig != 0 && t.pid == 1 && (sig as usize) < NSIG && t.sig_actions[sig as usize] <= SIG_IGN {
+        let bloqueable = sig != SIGKILL && sig != SIGSTOP;
+        if !(bloqueable && (t.sig_blocked >> sig) & 1 == 1) {
+            return VeredictoSenal::Descartar;
+        }
+    }
+    VeredictoSenal::Entregar
+}
+
+/// Una señal de usuario a un pid concreto: `Ok(true)` hay que entregarla,
+/// `Ok(false)` se descarta (pid 1 sin manejador), `Err(-EPERM)` o `Err(-ESRCH)`.
+/// Sin proceso en curso (contexto del núcleo) no hay restricción.
+pub fn comprobar_senal_usuario(pid: u64, sig: u32) -> Result<bool, i32> {
+    let guard = PROCESS_TABLE.lock();
+    let e = match emisor_senal(&guard) {
+        Some(e) => e,
+        None => return Ok(true),
+    };
+    for p in &guard.processes {
+        let t = unsafe { &*p.as_ptr() };
+        if t.pid == pid && t.state != ProcessState::Dead {
+            return match veredicto_senal(&e, t, sig) {
+                VeredictoSenal::Entregar => Ok(true),
+                VeredictoSenal::Descartar => Ok(false),
+                VeredictoSenal::Denegar => Err(-1), // -EPERM
+            };
+        }
+    }
+    Err(-3) // -ESRCH
+}
+
+/// `kill(2)` desde Ring 3. Un pid o un grupo: basta con un destinatario
+/// alcanzado; si ninguno lo es, el último error (`EPERM` si faltó permiso).
+/// `-1`: todos salvo el pid 1 y el propio grupo de hilos; los que no se
+/// pueden señalar se saltan sin error, como `kill_something_info` de Linux.
+pub fn kill_desde_usuario(target_pid: i64, sig: i32) -> Result<usize, i32> {
+    if sig < 0 || sig > 63 { return Err(-22); } // -EINVAL
+    let sigu = sig as u32;
+    let mut candidatos: alloc::vec::Vec<(u64, VeredictoSenal)> = alloc::vec::Vec::new();
+    {
+        let guard = PROCESS_TABLE.lock();
+        let e = emisor_senal(&guard);
+        let cur_pgid = e.map(|e| e.pgid).unwrap_or(0);
+        for p in &guard.processes {
+            let t = unsafe { &*p.as_ptr() };
+            if t.state == ProcessState::Dead || t.pid == 0 { continue; }
+            let coincide = if target_pid > 0 {
+                t.pid == target_pid as u64
+            } else if target_pid == 0 {
+                t.pgid == cur_pgid
+            } else if target_pid == -1 {
+                t.pid > 1 && e.map_or(true, |e| !mismo_grupo(&e, t))
+            } else {
+                t.pgid == (-target_pid) as u64
+            };
+            if coincide {
+                let v = match e { Some(e) => veredicto_senal(&e, t, sigu), None => VeredictoSenal::Entregar };
+                candidatos.push((t.pid, v));
+            }
+        }
+    }
+    if candidatos.is_empty() { return Err(-3); } // -ESRCH
+    let entregar = |pid: u64| sig == 0 || raise_for_pid(pid, sigu);
+    if target_pid == -1 {
+        let mut alcanzados = 0usize;
+        let mut error = 0i32;
+        for &(pid, v) in candidatos.iter() {
+            match v {
+                VeredictoSenal::Denegar => {}
+                VeredictoSenal::Descartar => alcanzados += 1,
+                VeredictoSenal::Entregar => if entregar(pid) { alcanzados += 1 } else { error = -3 },
+            }
+        }
+        return if error == 0 { Ok(alcanzados) } else { Err(error) };
+    }
+    let mut alcanzados = 0usize;
+    let mut ultimo = -3i32;
+    for &(pid, v) in candidatos.iter() {
+        match v {
+            VeredictoSenal::Denegar => ultimo = -1, // -EPERM
+            VeredictoSenal::Descartar => alcanzados += 1,
+            VeredictoSenal::Entregar => if entregar(pid) { alcanzados += 1 } else { ultimo = -3 },
+        }
+    }
+    if alcanzados > 0 { Ok(alcanzados) } else { Err(ultimo) }
+}
+
 pub fn sigprocmask(how: i32, set: Option<u64>) -> Result<(u64, u64), i32> {
     let guard = PROCESS_TABLE.lock();
     let cur = guard.current_process_ref().ok_or(-3)?;

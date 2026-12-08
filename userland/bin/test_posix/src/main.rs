@@ -1529,6 +1529,34 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-164, RFC-0025] TEST 4961: setuid con la regla de Linux (__sys_setuid).
+    // Con root cambian el real, el efectivo y el guardado, y un setuid(0)
+    // posterior da EPERM; sin root solo se puede ir al real o al guardado, y
+    // solo cambia el efectivo. Antes root dejaba el guardado en 0 (podía volver
+    // a ser root) y sin root no se aceptaba el guardado.
+    {
+        let f1 = t164_en_hijo(t164_sonda_setuid_root);
+        let f2 = t164_en_hijo(t164_sonda_setuid_guardado);
+        if f1 == 0 && f2 == 0 {
+            println!("[TEST 4961] setuid con la regla de Linux: root que llama setuid(1001) queda 1001/1001/1001 y setuid(0) da EPERM; con 1001/1001/0, setuid(2001) EPERM y setuid(0) solo cambia el efectivo");
+        } else {
+            println!("[TEST 4961] FAIL: root={:#x} (bits: 0 setuid(1001) fallo, 1 no quedaron 1001/1001/1001, 2 setuid(0) no dio EPERM, 3 los ids cambiaron) guardado={:#x} (bits: 4 setuid(2001) no dio EPERM, 5 los ids cambiaron, 6 setuid(0) al guardado fallo, 7 no quedaron 1001/0/0, 8 sin estado previo)", f1, f2);
+        }
+    }
+
+    // [T-164, RFC-0025] TEST 4962: seteuid y setegid aceptan el id real, el
+    // efectivo y el guardado (Linux: setresuid(-1, e, -1)) y nada más, y el
+    // fsuid y el fsgid vuelven a seguir al efectivo tras el cambio. Antes no
+    // aceptaban el guardado y el fsuid/fsgid quedaban desviados.
+    {
+        let f = t164_en_hijo(t164_sonda_seteuid);
+        if f == 0 {
+            println!("[TEST 4962] seteuid y setegid con la regla de Linux: aceptan el id guardado y rechazan uno ajeno (EPERM); el fsuid y el fsgid siguen al efectivo tras el cambio");
+        } else {
+            println!("[TEST 4962] FAIL: fallos_sonda={:#x} (bits: 0 seteuid(2001) no dio EPERM, 1 setegid(2002) no dio EPERM, 2 los ids cambiaron, 3 el fsgid no siguio al egid, 4 el fsuid no siguio al euid, 5 setegid(0) al guardado fallo, 6 no quedaron 1002/0/0, 7 seteuid(0) al guardado fallo, 8 no quedaron 1001/0/0, 10 sin estado previo)", f);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -3051,10 +3079,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // 21. UID Transitions & Verification
+    // [T-164] setuid de root cambia los tres uid, como Linux. El resto de la
+    // suite está escrito para uid real y efectivo 1001 con el guardado en
+    // old_uid (la TEST 1200 recupera el real 0 por ahí): antes ese estado salía
+    // de que setuid dejaba el guardado en 0 y de que la vuelta setuid(old_uid)
+    // fallaba en silencio; ahora root lo deja a propósito. La regla de setuid
+    // la prueba la TEST 4961.
     let old_uid = portix_rt::getuid();
-    let set_res = portix_rt::setuid(1001);
+    let set_res = match portix_rt::setresuid(1001, 1001, old_uid) { Ok(()) => 0, Err(e) => e as i32 };
     let new_uid = portix_rt::getuid();
-    let _ = portix_rt::setuid(old_uid);
     if set_res == 0 && new_uid == 1001 {
         println!("[TEST 25] UID credentials transition verified: {} -> {}", old_uid, new_uid);
     } else {
@@ -55684,5 +55717,117 @@ fn t163_sonda_bind(_r: i32) -> u32 {
     if udp1 != -13 { f |= 4; }
     if v6 != -13 { f |= 8; }
     if alto != 0 { f |= 16; }
+    f
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  [T-164, RFC-0025] Escenario de las TEST 4961 y 4962 (setuid, seteuid, setegid)
+// ═══════════════════════════════════════════════════════════════════════════════
+// Cada sonda corre en un hijo de root (test_posix aún es root aquí), se baja ella
+// misma las credenciales y devuelve sus bits de fallo por una tubería.
+
+/// Ejecuta `sonda()` en un hijo y devuelve sus bits de fallo; u32::MAX si no
+/// llegó a informar.
+fn t164_en_hijo(sonda: fn() -> u32) -> u32 {
+    use portix_rt::syscall as sc;
+    let mut pr = [0i32; 2];
+    if sc::sys_pipe(pr.as_mut_ptr()) != 0 { return u32::MAX; }
+    let p = sc::sys_fork();
+    if p == 0 {
+        let _ = sc::sys_close(pr[0]);
+        let f = if portix_rt::geteuid() == 0 { sonda() } else { u32::MAX - 1 };
+        let _ = sc::sys_write(pr[1], f.to_le_bytes().as_ptr(), 4);
+        sc::sys_exit(0);
+    }
+    let _ = sc::sys_close(pr[1]);
+    let mut fb = [0u8; 4];
+    let mut got = 0usize;
+    while got < 4 {
+        let k = sc::sys_read(pr[0], fb[got..].as_mut_ptr(), 4 - got);
+        if k <= 0 { break; }
+        got += k as usize;
+    }
+    let _ = sc::sys_close(pr[0]);
+    if p > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(p as i32, &mut st, 0); }
+    if got == 4 { u32::from_le_bytes(fb) } else { u32::MAX }
+}
+
+fn t164_resuid() -> (u32, u32, u32) { portix_rt::getresuid().unwrap_or((u32::MAX, u32::MAX, u32::MAX)) }
+fn t164_resgid() -> (u32, u32, u32) { portix_rt::getresgid().unwrap_or((u32::MAX, u32::MAX, u32::MAX)) }
+
+/// TEST 4961, parte 1: root llama setuid(1001) y quedan 1001 el real, el efectivo
+/// y el guardado (Linux, __sys_setuid con CAP_SETUID); setuid(0) da EPERM.
+fn t164_sonda_setuid_root() -> u32 {
+    let a = portix_rt::setuid(1001);
+    let ids_a = t164_resuid();
+    let b = portix_rt::setuid(0);
+    let ids_b = t164_resuid();
+    println!("[T4961-SONDA] root: setuid(1001)={} resuid={:?}; setuid(0)={} resuid={:?}", a, ids_a, b, ids_b);
+    let mut f = 0u32;
+    if a != 0 { f |= 1; }
+    if ids_a != (1001, 1001, 1001) { f |= 2; }
+    if b != -1 { f |= 4; }
+    if ids_b != (1001, 1001, 1001) { f |= 8; }
+    f
+}
+
+/// TEST 4961, parte 2: con real 1001, efectivo 1001 y guardado 0, setuid(2001) da
+/// EPERM y setuid(0) vale porque 0 es el guardado; sin privilegio solo cambia el
+/// efectivo: quedan 1001, 0, 0.
+fn t164_sonda_setuid_guardado() -> u32 {
+    let pre = portix_rt::setresuid(1001, 1001, 0).is_ok() && t164_resuid() == (1001, 1001, 0);
+    let a = portix_rt::setuid(2001);
+    let ids_a = t164_resuid();
+    let b = portix_rt::setuid(0);
+    let ids_b = t164_resuid();
+    println!("[T4961-SONDA] 1001/1001/0: setuid(2001)={} resuid={:?}; setuid(0)={} resuid={:?}", a, ids_a, b, ids_b);
+    let mut f = 0u32;
+    if !pre { f |= 1 << 8; }
+    if a != -1 { f |= 1 << 4; }
+    if ids_a != (1001, 1001, 0) { f |= 1 << 5; }
+    if b != 0 { f |= 1 << 6; }
+    if ids_b != (1001, 0, 0) { f |= 1 << 7; }
+    f
+}
+
+/// TEST 4962: con uid 1001/1001/0 y gid 1002/1002/0, seteuid y setegid aceptan el
+/// real, el efectivo y el guardado (Linux: setresuid(-1, e, -1)) y nada más; el
+/// fsuid y el fsgid vuelven a seguir al efectivo tras cada cambio.
+fn t164_sonda_seteuid() -> u32 {
+    use portix_rt::syscall as sc;
+    let pre_g = portix_rt::setresgid(1002, 1002, 0).is_ok();
+    let pre_u = portix_rt::setresuid(1001, 1001, 0).is_ok();
+    let pre = pre_g && pre_u && t164_resuid() == (1001, 1001, 0) && t164_resgid() == (1002, 1002, 0);
+    // Ajenos: EPERM y nada cambia.
+    let e_mal = portix_rt::seteuid(2001);
+    let g_mal = portix_rt::setegid(2002);
+    let ids_mal = (t164_resuid(), t164_resgid());
+    // El fsgid y el fsuid siguen al efectivo tras setegid/seteuid.
+    let _ = sc::sys_setfsgid(0);
+    let fsg_desvio = sc::sys_setfsgid(u32::MAX);
+    let g_mismo = portix_rt::setegid(1002);
+    let fsg = sc::sys_setfsgid(u32::MAX);
+    let _ = sc::sys_setfsuid(0);
+    let fsu_desvio = sc::sys_setfsuid(u32::MAX);
+    let e_mismo = portix_rt::seteuid(1001);
+    let fsu = sc::sys_setfsuid(u32::MAX);
+    // El guardado (0) vale: primero el gid, aún sin privilegio; después el uid.
+    let g_guardado = portix_rt::setegid(0);
+    let gids = t164_resgid();
+    let e_guardado = portix_rt::seteuid(0);
+    let uids = t164_resuid();
+    println!("[T4962-SONDA] seteuid(2001)={:?} setegid(2002)={:?} ids={:?}; fsgid {}->setegid(1002)={:?}->{}; fsuid {}->seteuid(1001)={:?}->{}; setegid(0)={:?} resgid={:?}; seteuid(0)={:?} resuid={:?}",
+        e_mal, g_mal, ids_mal, fsg_desvio, g_mismo, fsg, fsu_desvio, e_mismo, fsu, g_guardado, gids, e_guardado, uids);
+    let mut f = 0u32;
+    if !pre { f |= 1 << 10; }
+    if e_mal != Err(-1) { f |= 1; }
+    if g_mal != Err(-1) { f |= 2; }
+    if ids_mal != ((1001, 1001, 0), (1002, 1002, 0)) { f |= 4; }
+    if fsg_desvio != 0 || g_mismo.is_err() || fsg != 1002 { f |= 8; }
+    if fsu_desvio != 0 || e_mismo.is_err() || fsu != 1001 { f |= 16; }
+    if g_guardado.is_err() { f |= 32; }
+    if gids != (1002, 0, 0) { f |= 64; }
+    if e_guardado.is_err() { f |= 128; }
+    if uids != (1001, 0, 0) { f |= 256; }
     f
 }

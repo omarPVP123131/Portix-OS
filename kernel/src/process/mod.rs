@@ -3347,10 +3347,20 @@ pub fn setfsgid(nuevo: u32) -> u32 {
 pub fn set_current_uid(uid: u32) -> bool {
     let guard = PROCESS_TABLE.lock();
     if let Some(p) = guard.current_process_ref() {
-        if p.euid == 0 || p.uid == uid {
+        // [T-164, RFC-0025] Como Linux (__sys_setuid): con euid 0 (CAP_SETUID)
+        // cambian el real, el efectivo y el guardado, así que root no puede
+        // volver; sin él, solo al uid real o al guardado, y solo el efectivo.
+        // Antes root dejaba el guardado en 0 y sin root no se aceptaba.
+        if p.euid == 0 {
             p.uid = uid;
             p.euid = uid;
+            p.suid = uid;
             p.fsuid_desvio = 0; // Linux: fsuid = euid tras cualquier cambio de credenciales
+            return true;
+        }
+        if p.uid == uid || p.suid == uid {
+            p.euid = uid;
+            p.fsuid_desvio = 0;
             return true;
         }
     }
@@ -3382,8 +3392,12 @@ pub fn set_current_gid(gid: u32) -> bool {
 pub fn set_current_euid(euid: u32) -> bool {
     let guard = PROCESS_TABLE.lock();
     if let Some(p) = guard.current_process_ref() {
-        if p.euid == 0 || p.uid == euid || p.euid == euid {
+        // [T-164, RFC-0025] Como Linux (seteuid = setresuid(-1, e, -1)): sin
+        // root, el real, el efectivo o el guardado; y el fsuid vuelve a seguir
+        // al efectivo. Antes no se aceptaba el guardado ni se reiniciaba el fsuid.
+        if p.euid == 0 || p.uid == euid || p.euid == euid || p.suid == euid {
             p.euid = euid;
+            p.fsuid_desvio = 0;
             return true;
         }
     }
@@ -3393,8 +3407,11 @@ pub fn set_current_euid(euid: u32) -> bool {
 pub fn set_current_egid(egid: u32) -> bool {
     let guard = PROCESS_TABLE.lock();
     if let Some(p) = guard.current_process_ref() {
-        if p.euid == 0 || p.gid == egid || p.egid == egid {
+        // [T-164, RFC-0025] Como Linux (setegid = setresgid(-1, e, -1)): sin
+        // root, el gid real, el efectivo o el guardado; el fsgid sigue al egid.
+        if p.euid == 0 || p.gid == egid || p.egid == egid || p.sgid == egid {
             p.egid = egid;
+            p.fsgid_desvio = 0;
             return true;
         }
     }

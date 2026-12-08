@@ -10,6 +10,17 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: `setuid`, `seteuid` y `setegid` con la regla de Linux (T-164, RFC-0025).** Root que llamaba `setuid(1001)` para soltar privilegios quedaba con el uid guardado en 0 y podía volver a ser root cuando quisiera; y sin root, `setuid`, `seteuid` y `setegid` nativas no aceptaban el id guardado.
+- *`setuid`* sigue a `__sys_setuid`: con euid 0 cambian el uid real, el efectivo y el guardado; sin él, solo se puede ir al real o al guardado, y solo cambia el efectivo.
+- *`seteuid` y `setegid`* siguen a `setresuid(-1, e, -1)`: sin root, el real, el efectivo o el guardado. Además el fsuid y el fsgid vuelven a seguir al efectivo tras el cambio, como en Linux; antes quedaban desviados si se había llamado a `setfsuid`/`setfsgid`.
+- `setresuid`/`setresgid` ya seguían la regla de Linux. La ABI Linux no tiene `setuid` (105), `setgid` (106), `setreuid` ni `setregid`: eso es T-152, en la etapa A.
+- *Pruebas:*
+  - TEST 4961: root que llama `setuid(1001)` queda 1001/1001/1001 y `setuid(0)` da `EPERM`; con 1001/1001/0, `setuid(2001)` da `EPERM` y `setuid(0)` vale y deja 1001/0/0.
+  - TEST 4962: con uid 1001/1001/0 y gid 1002/1002/0, `seteuid(0)` y `setegid(0)` valen y un id ajeno da `EPERM`; el fsuid y el fsgid siguen al efectivo.
+  - Las dos fallaban antes del arreglo.
+  - La TEST 25 deja a propósito, con `setresuid(1001, 1001, 0)` de root, el estado para el que está escrita la suite (la TEST 1200 recupera el uid real 0 por el guardado). Antes ese estado salía del defecto y de una vuelta `setuid(0)` que fallaba en silencio; con el arreglo esa vuelta habría funcionado y la suite habría vuelto a ser root.
+  - Total de la suite completa: **3118** (+2), sin certificar.
+
 **Etapa 0: inventario de capabilities(7) y siete puertas cerradas (T-163, RFC-0025 p6).** [`docs/evidencias/t163/inventario.md`](docs/evidencias/t163/inventario.md) recorre cada llamada que Linux asocia a una capacidad, en las dos ABI, con su comprobación en el núcleo (`fichero:línea`) y la prueba como uid 1001 que la ejerce. De 52 llamadas de la ABI Linux con brazo, todas comprueban ya; 85 no tienen brazo y dan `ENOSYS`. Siete agujeros quedan cerrados con la regla de Linux (root o no root):
 - *`setgid` nativa:* el privilegio lo daba el egid 0, no el euid 0. Un uid 1001 con gid 0 cambiaba a cualquier gid. Ahora sigue a `__sys_setgid`: con euid 0 cambia los tres gid; sin él, solo al real o al guardado, y solo el efectivo.
 - *`setpriority`, `sched_setaffinity` e `ioprio_set`:* no miraban de quién era el objetivo. Ahora hace falta root o el mismo usuario (`set_one_prio`, `check_same_owner`, `set_task_ioprio`); con varios objetivos, uno ajeno basta para `EPERM` sin cambiar ninguno.

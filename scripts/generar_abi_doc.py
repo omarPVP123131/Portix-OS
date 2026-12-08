@@ -152,6 +152,14 @@ no se escribe; Linux raw sí recibe el tiempo restante. En casos dirigidos se
 comprobaron instalación/restauración de máscara, EINTR, errores y señales
 ignoradas; no se certifica atomicidad SMP. Control y límites (`evidencias/t006/README-v52.md`, evidencia retirada).
 
+Credenciales de las llamadas propias (RFC-0004 y RFC-0025): `REG_IRQ`, `IOPORT`,
+`GET_MOUSE` y `POLL_KEY` exigen euid 0 (T-057 y T-171). Sin root, `GET_MOUSE` da
+`EPERM` sin tocar el búfer y `POLL_KEY` da `EACCES` (-13), porque su -1 significa
+«sin tecla»; ninguna de las dos consume la entrada. `SEND` (14) sigue la regla de
+`kill`: sin root, el uid real o efectivo del emisor debe coincidir con el real o
+el guardado del destino; si no, `EPERM` y no se encola nada (T-173). Un destino que
+no existe da `ESRCH`.
+
 ---
 
 ## 4. ABI Linux x86-64: las @@LIN_IMPL@@ traducidas

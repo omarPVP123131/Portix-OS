@@ -5479,6 +5479,11 @@ fn sys_send(dst_pid: u64, msg_type: u64, data_ptr: u64, data_len: u64) -> i64 {
         Some(p) => p.pid,
         None => return -3,
     };
+    // [T-173, RFC-0025] La regla de kill: sin root, solo a procesos propios
+    // (EPERM y no se encola nada). Antes cualquiera encolaba a cualquiera.
+    if let Err(e) = crate::process::signals::comprobar_envio_ipc(dst_pid) {
+        return e;
+    }
 
     let len = (data_len as usize).min(crate::ipc::IPC_DATA_SIZE);
     let mut kbuf = [0u8; crate::ipc::IPC_DATA_SIZE];
@@ -7384,7 +7389,12 @@ pub struct UserMouseEvent {
     pub scroll_delta: i32,
 }
 
+/// [T-171, RFC-0004] El ratón y el teclado globales son hardware: solo root,
+/// como IOPORT y el resto (opción (a) de RFC-0004; la concesión por dispositivo
+/// de T-139 lo afinará). Antes cualquier proceso leía lo que tecleaba otro
+/// usuario. Se comprueba antes de tocar el búfer.
 fn sys_get_mouse(ptr: usize) -> i64 {
+    if !puede_tocar_hardware() { return -1; } // -EPERM
     if !verify_user_buffer(ptr, core::mem::size_of::<UserMouseEvent>()) {
         return -14;
     }
@@ -7427,6 +7437,10 @@ fn sys_fb_info(ptr: usize) -> i64 {
 
 fn sys_poll_key() -> i64 {
     // Devuelve el byte leido o -1 como centinela de "sin tecla" (no es errno; la prueba 2296 lo exige exacto).
+    // [T-171, RFC-0004] Solo root, como GET_MOUSE. Sin euid 0, EACCES y no
+    // EPERM: EPERM es -1, el centinela de «sin tecla» (decisión del 2026-11-28).
+    // Se comprueba antes de leer: un proceso sin root no consume la tecla.
+    if !puede_tocar_hardware() { return -13; } // -EACCES
     // 1. Check serial COM1
     if let Some(b) = crate::process::tty_read_byte() {
         let ch = if b == b'\r' { b'\n' } else { b };

@@ -8482,6 +8482,8 @@ class PortixHeadlessRunner:
         ("[TEST 4963] mprotect sobre codigo heredado por fork", "TEST 4963: mprotect(PROT_WRITE) sobre codigo heredado copia al escribir, en los dos sentidos (T-165)"),
         ("[TEST 4964] el codigo heredado por fork sigue siendo de solo lectura", "TEST 4964: escribir codigo heredado sin mprotect da SIGSEGV (T-165)"),
         ("[TEST 4965] ptrace con la tabla de procesos ocupada", "TEST 4965: PEEK y CLEARWATCHPOINTS sin ESRCH con la tabla ocupada por otra CPU (T-167)"),
+        ("[TEST 4966] teclado y raton solo para root", "TEST 4966: GET_MOUSE da EPERM y POLL_KEY EACCES sin root (T-171)"),
+        ("[TEST 4967] SYS_SEND con la regla de kill", "TEST 4967: SYS_SEND sin root solo a procesos propios; EPERM y nada encolado si no (T-173)"),
         ("TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)", "TEST 4909: W^X real por pagina (NX en datos/pila, PROT_EXEC via mprotect)"),
         ("TEST 4900] SIGPIPE verificado", "TEST 4900: SIGPIPE + EPIPE en tuberia sin lectores"),
         ("TEST 4901] SIGPIPE accion por defecto verificada: hijo terminado por senal WTERMSIG=13", "TEST 4901: SIGPIPE por defecto termina el proceso (WIFSIGNALED/WTERMSIG POSIX)"),

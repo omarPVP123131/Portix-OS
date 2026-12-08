@@ -209,6 +209,8 @@ impl Surface {
     }
 }
 
+/// Estado global del ratón. Solo root (T-171): sin euid 0 el núcleo da `EPERM`
+/// y aquí se ve como `None`.
 pub fn get_mouse() -> Option<MouseEvent> {
     let mut ev = MouseEvent::default();
     if syscall::sys_get_mouse(&mut ev) == 0 {
@@ -218,6 +220,8 @@ pub fn get_mouse() -> Option<MouseEvent> {
     }
 }
 
+/// Siguiente tecla global, o `None` si no hay. Solo root (T-171): sin euid 0
+/// el núcleo da `EACCES` (-13), que aquí también se ve como `None`.
 pub fn poll_key() -> Option<char> {
     let res = syscall::sys_poll_key();
     if res >= 0 && res < 256 {

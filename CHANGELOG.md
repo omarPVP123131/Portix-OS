@@ -10,6 +10,23 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: el teclado y el ratón globales solo para root (T-171, RFC-0004) y `SYS_SEND` con la regla de `kill` (T-173, RFC-0025).** Dos puertas que el inventario de T-163 encontró abiertas: cualquier proceso leía la entrada de todos y enviaba mensajes a cualquiera.
+- *T-171:* `GET_MOUSE` y `POLL_KEY` nativas comprueban euid 0 con la misma puerta que `IOPORT` y `REG_IRQ` (`puede_tocar_hardware`, T-057), antes de tocar nada.
+  - Sin root, `GET_MOUSE` da `EPERM` sin escribir el búfer.
+  - `POLL_KEY` da `EACCES` (-13), y no `EPERM`, porque su -1 ya significa «sin tecla» (decisión del 2026-11-28).
+  - Un proceso sin root ya no consume una tecla que no es suya.
+  - `portix-wm` y `portix-bench`, que lanza el núcleo como root, y la terminal, que corre en el núcleo, no cambian. La concesión por dispositivo de T-139 lo afinará.
+- *T-173:* `SYS_SEND` aplica la regla de credenciales de `kill` antes de copiar o encolar (`comprobar_envio_ipc`).
+  - Pasan el propio grupo de hilos, root, o un emisor cuyo uid real o efectivo coincide con el uid real o guardado del destino.
+  - Si no, `EPERM` y no se encola nada.
+  - Las excepciones propias de las señales (SIGCONT en la sesión, el pid 1) no se aplican. Un destino que no existe sigue dando `ESRCH`.
+- *Pruebas:*
+  - TEST 4966: un hijo que baja a 1001/1001/1001 recibe `EPERM` de `GET_MOUSE` con el búfer intacto y `EACCES` de `POLL_KEY`. Antes leía el puntero real y se quedaba el `\n` pendiente de la consola.
+  - TEST 4967: el mensaje de 1001 a un proceso de root da `EPERM` y su buzón queda vacío; los de 1001 a uno propio y de root a uno de 1001 llegan. Antes se encolaba también el primero.
+  - Las TEST 2295 y 2296 corren como 1001/1001/0 en ese punto de `test_posix`: ahora suben el euid a 0 con el uid guardado, consultan y lo devuelven, como un programa setuid.
+  - `ABI_SYSCALLS.md` documenta las credenciales de las llamadas propias.
+  - Total de la suite completa: **3123** (+2), sin certificar.
+
 **Etapa 0: `ptrace` ya no confunde la tabla de procesos ocupada con un proceso inexistente (T-167, RFC-0014).** Con dos CPU, `PTRACE_PEEK*`/`POKE*` y `PTRACE_CLEARWATCHPOINTS` daban de vez en cuando `ESRCH` con el objetivo vivo (la TEST 4948 falló así una vez, `root_peek=-3`).
 - *Causa:* `get_process_cr3` y `clear_watchpoints` tomaban la tabla con `try_lock` y leían «ocupada» como «no existe». Con el cerrojo grande, quien la tiene en ese instante es el planificador de la otra CPU, desde la IRQ del temporizador.
 - *Arreglo:* las dos esperan el cerrojo (`lock()`), como ya hacían `get_pgid` y el resto de syscalls que leen la tabla. Es seguro porque ninguna ISR toma la tabla con `lock()`. La trampa de depuración, que corre en contexto de excepción, conserva `try_lock` con su propia función (`clear_watchpoints_desde_trampa`).

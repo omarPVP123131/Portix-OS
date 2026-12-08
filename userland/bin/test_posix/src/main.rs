@@ -1597,6 +1597,34 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-171, RFC-0004] TEST 4966: GET_MOUSE y POLL_KEY nativas solo para root.
+    // Antes cualquier proceso leía el ratón y el teclado globales, también lo
+    // que tecleaba otro usuario. Ahora, como el resto del hardware (opción (a)
+    // de RFC-0004), sin euid 0 GET_MOUSE da EPERM y POLL_KEY EACCES (su -1 ya
+    // significa «sin tecla»). portix-wm y portix-bench, que lanza el núcleo
+    // como root, siguen funcionando (los comprueba el runner).
+    {
+        let f = t165_en_hijo(t171_sonda_entrada);
+        if f == 0 {
+            println!("[TEST 4966] teclado y raton solo para root: con uid 1001, GET_MOUSE da EPERM sin tocar el bufer y POLL_KEY da EACCES");
+        } else {
+            println!("[TEST 4966] FAIL: fallos_sonda={:#x} (bits: 0 GET_MOUSE no dio EPERM, 1 el bufer cambio, 2 POLL_KEY no dio EACCES, 3 sin montaje)", f);
+        }
+    }
+
+    // [T-173, RFC-0025] TEST 4967: SYS_SEND (IPC nativa) con la regla de kill.
+    // Antes cualquier proceso encolaba mensajes a cualquier otro, también a los
+    // de root. Ahora, sin root, el uid real o efectivo del emisor debe coincidir
+    // con el uid real o guardado del destino; si no, EPERM y no se encola.
+    {
+        let f = t165_en_hijo(t173_sonda_send);
+        if f == 0 {
+            println!("[TEST 4967] SYS_SEND con la regla de kill: 1001 a un proceso de root da EPERM y no se encola; 1001 a uno propio y root a uno de 1001 llegan");
+        } else {
+            println!("[TEST 4967] FAIL: fallos_sonda={:#x} (bits: 0 1001->root no dio EPERM, 1 el buzon de root recibio algo, 2 1001->1001 fallo, 3 root->1001 fallo, 4 el buzon de 1001 no tiene 2 mensajes, 5 sin montaje)", f);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -33014,13 +33042,19 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // 2295. sys_get_mouse query state
+    // [T-171] GET_MOUSE y POLL_KEY son solo de root y aquí test_posix ya es
+    // 1001/1001/0: las dos consultas suben el euid a 0 con el uid guardado y lo
+    // devuelven a 1001 al terminar, como un programa setuid (uid 1001 lo
+    // comprueba la TEST 4966).
     {
+        let subir = portix_rt::setresuid(u32::MAX, 0, u32::MAX).is_ok();
         let mut ev = portix_rt::syscall::MouseEvent { x: 0, y: 0, buttons: 0, scroll_delta: 0 };
         let res = portix_rt::syscall::sys_get_mouse(&mut ev);
-        if res == 0 {
+        let bajar = portix_rt::setresuid(u32::MAX, 1001, u32::MAX).is_ok();
+        if subir && bajar && res == 0 {
             println!("[TEST 2295] sys_get_mouse query state verified");
         } else {
-            println!("[TEST 2295] sys_get_mouse failed: {}", res);
+            println!("[TEST 2295] sys_get_mouse failed: {} (subir={} bajar={})", res, subir, bajar);
         }
     }
 
@@ -33029,16 +33063,18 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // Drena las teclas pendientes (la consola serie puede dejar el '\n' de la
         // propia orden): cada valor debe ser un byte valido y, al vaciarse, el
         // centinela documentado -1. Cualquier otro valor es fallo.
+        let subir = portix_rt::setresuid(u32::MAX, 0, u32::MAX).is_ok();
         let mut res = -1i64; let mut valido = true; let mut vaciado = false;
         for _ in 0..64 {
             res = portix_rt::syscall::sys_poll_key();
             if res == -1 { vaciado = true; break; }
             if res < 0 || res > 255 { valido = false; break; }
         }
-        if valido && vaciado {
+        let bajar = portix_rt::setresuid(u32::MAX, 1001, u32::MAX).is_ok();
+        if subir && bajar && valido && vaciado {
             println!("[TEST 2296] sys_poll_key query verified");
         } else {
-            println!("[TEST 2296] sys_poll_key failed: {}", res);
+            println!("[TEST 2296] sys_poll_key failed: {} (subir={} bajar={})", res, subir, bajar);
         }
     }
 
@@ -56059,5 +56095,136 @@ fn t167_sonda_estres() -> u32 {
     if esrch_clear != 0 { f |= 2; }
     if otros != 0 { f |= 4; }
     if carga.iter().any(|&c| c <= 0) { f |= 8; }
+    f
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  [T-171, RFC-0004] GET_MOUSE y POLL_KEY solo para root
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/// TEST 4966: un proceso que empieza como root y baja a 1001/1001/1001 ya no
+/// lee el ratón ni el teclado globales: GET_MOUSE da EPERM (-1) sin tocar el
+/// búfer y POLL_KEY da EACCES (-13), distinguible del -1 de «sin tecla»
+/// (decisión del 2026-11-28). Bits: 0 GET_MOUSE no dio EPERM, 1 el búfer
+/// cambió, 2 POLL_KEY no dio EACCES, 3 sin montaje.
+fn t171_sonda_entrada() -> u32 {
+    use portix_rt::syscall as sc;
+    if portix_rt::setresuid(1001, 1001, 1001).is_err() { return 1 << 3; }
+    let mut ev = sc::MouseEvent { x: 0x4966, y: 0x4966, buttons: 0x5a, scroll_delta: 0x4966 };
+    let r_raton = sc::sys_get_mouse(&mut ev);
+    let r_tecla = sc::sys_poll_key();
+    println!("[T4966-SONDA] uid 1001: GET_MOUSE={} (x={:#x} y={:#x} botones={:#x} rueda={:#x}) POLL_KEY={}", r_raton, ev.x, ev.y, ev.buttons, ev.scroll_delta, r_tecla);
+    let mut f = 0u32;
+    if r_raton != -1 { f |= 1; }
+    if ev.x != 0x4966 || ev.y != 0x4966 || ev.buttons != 0x5a || ev.scroll_delta != 0x4966 { f |= 2; }
+    if r_tecla != -13 { f |= 4; }
+    f
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  [T-173, RFC-0025] SYS_SEND con la regla de kill
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/// TEST 4967: SYS_SEND (IPC nativa, 14) con la regla de kill. Montaje: un
+/// destino de root y otro de 1001/1001/1001 que esperan una orden y después
+/// cuentan los mensajes de su buzón; un emisor de 1001/1001/1001 envía a los
+/// dos, y root envía al de 1001. Esperado: 1001 -> root da EPERM y no se
+/// encola; 1001 -> 1001 y root -> 1001 dan 0 y llegan (2 mensajes). Bits: 0
+/// 1001 -> root no dio EPERM, 1 el buzón de root recibió algo, 2 1001 -> 1001
+/// fallo, 3 root -> 1001 fallo, 4 el buzón de 1001 no tiene 2 mensajes, 5 sin
+/// montaje.
+fn t173_sonda_send() -> u32 {
+    use portix_rt::syscall as sc;
+    let mut listo = [-1i32; 2];
+    let mut orden = [-1i32; 2];
+    let mut res = [-1i32; 2];
+    let mut env = [-1i32; 2];
+    for p in [&mut listo, &mut orden, &mut res, &mut env] {
+        if sc::sys_pipe(p.as_mut_ptr()) != 0 { return 1 << 5; }
+    }
+    // Destino: avisa de que está listo, espera la orden (reintenta si la
+    // lectura vuelve sin datos: un envío IPC despierta al proceso bloqueado),
+    // cuenta su buzón y escribe [etiqueta, mensajes].
+    fn destino(listo_w: i32, orden_r: i32, res_w: i32, etiqueta: u8) -> ! {
+        let _ = portix_rt::syscall::sys_write(listo_w, [etiqueta].as_ptr(), 1);
+        let mut b = [0u8; 1];
+        let mut vacias = 0u32;
+        loop {
+            if portix_rt::syscall::sys_read(orden_r, b.as_mut_ptr(), 1) == 1 { break; }
+            vacias += 1;
+            if vacias > 1_000_000 { portix_rt::syscall::sys_exit(1); }
+        }
+        let mut n = 0u8;
+        while let Ok(Some(_)) = portix_rt::try_recv_message() { n = n.saturating_add(1); }
+        let _ = portix_rt::syscall::sys_write(res_w, [etiqueta, n].as_ptr(), 2);
+        portix_rt::syscall::sys_exit(0);
+    }
+    let d_root = sc::sys_fork();
+    if d_root == 0 { destino(listo[1], orden[0], res[1], 0); }
+    let d_1001 = sc::sys_fork();
+    if d_1001 == 0 {
+        if portix_rt::setresuid(1001, 1001, 1001).is_err() { sc::sys_exit(2); }
+        destino(listo[1], orden[0], res[1], 1);
+    }
+    let mut f = 0u32;
+    if d_root <= 0 || d_1001 <= 0 { f |= 1 << 5; }
+    let mut b = [0u8; 2];
+    let mut got = 0usize;
+    while got < 2 && f == 0 {
+        let k = sc::sys_read(listo[0], b[got..].as_mut_ptr(), 2 - got);
+        if k <= 0 { f |= 1 << 5; break; }
+        got += k as usize;
+    }
+    let datos = [0x49u8, 0x67, 0x17, 0x30];
+    let (mut r1, mut r2) = (i64::MIN, i64::MIN);
+    if f == 0 {
+        let emisor = sc::sys_fork();
+        if emisor == 0 {
+            if portix_rt::setresuid(1001, 1001, 1001).is_err() { sc::sys_exit(2); }
+            let a = sc::sys_send(d_root as u64, 0x4967, datos.as_ptr(), 4);
+            let c = sc::sys_send(d_1001 as u64, 0x4967, datos.as_ptr(), 4);
+            let mut out = [0u8; 16];
+            out[..8].copy_from_slice(&a.to_le_bytes());
+            out[8..].copy_from_slice(&c.to_le_bytes());
+            let _ = sc::sys_write(env[1], out.as_ptr(), 16);
+            sc::sys_exit(0);
+        }
+        let mut out = [0u8; 16];
+        let mut g = 0usize;
+        while g < 16 {
+            let k = sc::sys_read(env[0], out[g..].as_mut_ptr(), 16 - g);
+            if k <= 0 { break; }
+            g += k as usize;
+        }
+        if emisor > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(emisor as i32, &mut st, 0); }
+        if g == 16 {
+            r1 = i64::from_le_bytes([out[0], out[1], out[2], out[3], out[4], out[5], out[6], out[7]]);
+            r2 = i64::from_le_bytes([out[8], out[9], out[10], out[11], out[12], out[13], out[14], out[15]]);
+        } else {
+            f |= 1 << 5;
+        }
+    }
+    let r3 = if d_1001 > 0 { sc::sys_send(d_1001 as u64, 0x4967, datos.as_ptr(), 4) } else { i64::MIN };
+    let _ = sc::sys_write(orden[1], [1u8, 1u8].as_ptr(), 2);
+    let (mut n_root, mut n_1001) = (u8::MAX, u8::MAX);
+    let mut rb = [0u8; 4];
+    let mut g = 0usize;
+    while g < 4 {
+        let k = sc::sys_read(res[0], rb[g..].as_mut_ptr(), 4 - g);
+        if k <= 0 { break; }
+        g += k as usize;
+    }
+    for i in 0..g / 2 {
+        if rb[2 * i] == 0 { n_root = rb[2 * i + 1]; } else { n_1001 = rb[2 * i + 1]; }
+    }
+    for d in [d_root, d_1001] {
+        if d > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(d as i32, &mut st, 0); }
+    }
+    println!("[T4967-SONDA] SYS_SEND 1001->root={} 1001->1001={} root->1001={}; buzon de root={} buzon de 1001={} (esperado -1, 0, 0; 0 y 2)", r1, r2, r3, n_root, n_1001);
+    if r1 != -1 { f |= 1; }
+    if n_root != 0 { f |= 2; }
+    if r2 != 0 { f |= 4; }
+    if r3 != 0 { f |= 8; }
+    if n_1001 != 2 { f |= 16; }
     f
 }

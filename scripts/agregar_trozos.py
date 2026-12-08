@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3121  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3123  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -115,6 +115,8 @@ ESPERADAS = 3121  # comprobaciones de la suite completa (la release exige todas)
 #   copia al escribir; TEST 4963 y 4964 (+2).
 # 3120 -> 3121: T-167 (RFC-0014): ptrace no da ESRCH con la tabla de procesos ocupada;
 #   TEST 4965 (+1).
+# 3121 -> 3123: T-171 (RFC-0004): GET_MOUSE y POLL_KEY solo para root, TEST 4966;
+#   T-173 (RFC-0025): SYS_SEND con la regla de kill, TEST 4967 (+2).
 
 
 def cargar_tablas():

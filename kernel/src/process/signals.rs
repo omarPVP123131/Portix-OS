@@ -1461,6 +1461,31 @@ pub fn comprobar_senal_usuario(pid: u64, sig: u32) -> Result<bool, i32> {
     Err(-3) // -ESRCH
 }
 
+/// [T-173, RFC-0025] `SYS_SEND` (IPC nativa) con la regla de credenciales de
+/// `kill`, sin las excepciones propias de las señales (SIGCONT dentro de la
+/// sesión, el pid 1): el propio grupo de hilos, root, o el uid real o efectivo
+/// del emisor igual al real o al guardado del destino. Si no, `EPERM`. Un
+/// destino que no existe sigue su camino de siempre (`ipc::send` da `ESRCH`).
+/// Sin proceso actual, falla cerrado.
+pub fn comprobar_envio_ipc(dst_pid: u64) -> Result<(), i64> {
+    let guard = PROCESS_TABLE.lock();
+    let e = match emisor_senal(&guard) {
+        Some(e) => e,
+        None => return Err(-1), // -EPERM
+    };
+    for p in &guard.processes {
+        let t = unsafe { &*p.as_ptr() };
+        if t.pid == dst_pid && t.state != ProcessState::Dead {
+            let permitido = mismo_grupo(&e, t)
+                || e.euid == 0
+                || e.euid == t.suid || e.euid == t.uid
+                || e.uid == t.suid || e.uid == t.uid;
+            return if permitido { Ok(()) } else { Err(-1) }; // -EPERM
+        }
+    }
+    Ok(())
+}
+
 /// `kill(2)` desde Ring 3. Un pid o un grupo: basta con un destinatario
 /// alcanzado; si ninguno lo es, el último error (`EPERM` si faltó permiso).
 /// `-1`: todos salvo el pid 1 y el propio grupo de hilos; los que no se

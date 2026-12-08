@@ -31,3 +31,5 @@ Tanda completa con el núcleo y el `test_posix` definitivos:
 [TEST 1995] sys_setfsgid transition verified
 [TEST 2302] sys_setresgid unprivileged root escalation returns -EPERM verified
 ```
+
+CI: el commit `a1d6d80` salió sin la marca «[suite completa]» y solo lanzó la suite rápida (la run se canceló por concurrencia); el commit vacío `84d2001` certifica el mismo árbol: **3116/3116/0** en la run 48109571517.

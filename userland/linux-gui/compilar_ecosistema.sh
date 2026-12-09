@@ -34,19 +34,23 @@ if /usr/bin/cmake --build "$BUILD/qt6" -j1; then
     /usr/bin/readelf -d "$OUT/portix-qt6-studio" | /bin/busybox grep NEEDED
 else
     FALLOS="$FALLOS qt6"
-    # Diagnóstico (T-109): se repite sólo AutoMoc con el trazador de llamadas
-    # del núcleo encendido; el informe (anillo de 512 llamadas: pid, llamada,
-    # primer argumento y retorno) queda en el registro serie de la sonda.
-    echo "[ECO-DIAG] qt6: falló cmake --build; AutoMoc otra vez con /proc/syscalls"
+    # Diagnóstico (T-179): dentro de ninja el hijo de uv_spawn de AutoMoc
+    # muere con 127 antes de execve; repetido a mano, AutoMoc funciona.
+    # 1) Se repite el build (ninja) con el trazador de llamadas del núcleo
+    #    encendido; el informe queda en el registro serie de la sonda.
+    # 2) Se repite AutoMoc a mano cambiando una sola cosa cada vez respecto
+    #    a ninja (stdin, salida por tubería, grupo propio, «sh -c»).
+    echo "[ECO-DIAG] qt6: falló cmake --build; build otra vez con /proc/syscalls"
     # Sin filtro el informe sólo muestra 24 llamadas: se recorre con «pid N»
-    # cada pid creado desde aquí (cmake, sus hilos y el hijo de uv_spawn).
+    # cada pid creado desde aquí (cmake, ninja, sh, cmake_autogen, sus hilos
+    # y el hijo de uv_spawn).
     DESDE=$(/bin/busybox sh -c 'echo $$')
     echo clear > /proc/syscalls || true
     echo on > /proc/syscalls || true
-    ( cd "$BUILD/qt6" && /usr/bin/cmake -E cmake_autogen \
-        CMakeFiles/portix-qt6-studio_autogen.dir/AutogenInfo.json Release ) || true
+    /usr/bin/cmake --build "$BUILD/qt6" -j1 > /tmp/eco-diag-ninja.txt 2>&1 || true
     echo off > /proc/syscalls || true
     HASTA=$(/bin/busybox sh -c 'echo $$')
+    /bin/busybox grep -E "spawn failed|FAILED|Automatic MOC" /tmp/eco-diag-ninja.txt || true
     echo "[ECO-DIAG-TRAZA-INICIO] pids $DESDE..$HASTA"
     P=$DESDE
     while [ "$P" -lt "$HASTA" ]; do
@@ -56,6 +60,23 @@ else
     done
     echo "pid 0" > /proc/syscalls || true
     echo "[ECO-DIAG-TRAZA-FIN]"
+    echo "[ECO-DIAG] /bin/sh -> $(/bin/busybox readlink -f /bin/sh)"
+    # Sin moc_predefs.h ni ParseCache.txt, AutoMoc vuelve a lanzar «g++ -dM -E».
+    ECO_AUTOMOC="cd $BUILD/qt6 && /bin/busybox rm -rf portix-qt6-studio_autogen CMakeFiles/portix-qt6-studio_autogen.dir/ParseCache.txt && /usr/bin/cmake -E cmake_autogen CMakeFiles/portix-qt6-studio_autogen.dir/AutogenInfo.json Release"
+    eco_variante() {
+        NOMBRE=$1; shift
+        ( eval "$@" ) > /tmp/eco-diag-var.txt 2>&1
+        RC=$?
+        echo "[ECO-DIAG-VAR] $NOMBRE rc=$RC predefs=$(/bin/busybox wc -c < "$BUILD/qt6/portix-qt6-studio_autogen/moc_predefs.h" 2>/dev/null || echo no)"
+        /bin/busybox grep -E "failed" /tmp/eco-diag-var.txt | /bin/busybox head -3 || true
+    }
+    eco_variante a_mano '/bin/busybox sh -c "$ECO_AUTOMOC"'
+    eco_variante stdin_null '/bin/busybox sh -c "$ECO_AUTOMOC" < /dev/null'
+    eco_variante salida_tuberia '/bin/busybox sh -c "$ECO_AUTOMOC" 2>&1 | /bin/busybox cat'
+    eco_variante setsid '/bin/busybox setsid /bin/busybox sh -c "$ECO_AUTOMOC"'
+    eco_variante bin_sh '/bin/sh -c "$ECO_AUTOMOC"'
+    eco_variante como_ninja '/bin/sh -c "$ECO_AUTOMOC" < /dev/null 2>&1 | /bin/busybox cat'
+    echo "[ECO-DIAG-VAR-FIN]"
 fi
 
 # ── 2. SDL2 con Meson + Ninja ────────────────────────────────────────────────

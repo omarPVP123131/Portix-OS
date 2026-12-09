@@ -84,4 +84,6 @@ Mismo montaje que en `antes.md`. Sin sabotaje sigue dando PASS; con el dato sabo
 - `apk::eliminar` ignora el error al reescribir `/var/pkg/apk/installed` y al borrar la lista de ficheros, e imprime `[APK-OK]`.
 - La instalación de apk y deb ignora el error de `files/<paquete>`, y la de `/bin/cc` y `/bin/cargo` el suyo.
 
-La comprobación del runner no depende de eso: mira el efecto (`tcc -v` deja de encontrar `libtcc.so`). Queda propuesto como ticket nuevo; no se toca aquí.
+La comprobación del runner no depende de eso: mira el efecto (`tcc -v` deja de encontrar `libtcc.so`). Registrado como T-177 (etapa 0, P3); no se toca aquí.
+
+CI: **3124/3124/0** en la run 48199322597 (`d2037ee`).

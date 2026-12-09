@@ -2611,6 +2611,8 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run /bin/busybox-dyn sh /usr/src/prueba_t1b.sh", "[T1B-PASS] busybox musl DINAMICO (PIE + ld-musl de Alpine): pipes, subshells, bucles, redireccion", "T1b: guion de ash dinamico completo (cada execve pasa por el cargador dinamico)", timeout=90.0)
         self.check_pattern("T1b pipeline: HOLA", "T1b: tuberia entre dos procesos dinamicos (fork hereda el interprete con COW)", start_idx=idx_t1b, timeout=2.0)
         self.check_pattern("T1b ls|wc: 7", "T1b: mkdir+touch+ls | wc -l = 7", start_idx=idx_t1b, timeout=2.0)
+        # [T-106] El rótulo [T1B-PASS] promete «bucles»: sin esta línea nadie lo comprobaba.
+        self.check_pattern("123 T1b bucle", "T1b: bucle for + printf (ash dinamico)", start_idx=idx_t1b, timeout=2.0)
         self.check_pattern("T1b fork+exec: anidado", "T1b: sh -c anidado (execve dinamico con PT_INTERP)", start_idx=idx_t1b, timeout=2.0)
         self.check_pattern("T1b redireccion: 33 bytes", "T1b: redireccion > a /tmp y lectura posterior", start_idx=idx_t1b, timeout=2.0)
         self.check_pattern("T1b ldso: VIA-LDSO", "T1b: ld-musl como programa carga busybox desde usuario (mmap fd+offset+MAP_FIXED) y el hermano sobrevive (FS_BASE en exit)", start_idx=idx_t1b, timeout=2.0)
@@ -2922,18 +2924,22 @@ class PortixHeadlessRunner:
 
         # Phase 3.8b: Desktop Window Manager & Real User Interaction Simulation
         print("\n[*] Validating Desktop Window Manager & Interactive Content:")
+        # [T-106] `test_ui` se lanza UNA vez y cada línea se lee de esa salida: el
+        # núcleo sólo imprime la línea de un paso si ese paso pasó (antes se
+        # lanzaba doce veces y las doce líneas salían juntas tras un único bool).
+        idx_ui = self.get_log_len()
         self.execute_and_verify("test_ui", "UI Window Compositor & User Interaction: 100% PASS", "Interactive Window Compositor & User Experience Suite")
-        self.execute_and_verify("test_ui", "Menu Portix: se abre desde las dos barras", "Window Manager: Start Menu Click & Focus")
-        self.execute_and_verify("test_ui", "Calculadora: Evaluacion aritmetica interactiva", "Window Manager: Interactive Calculator Keypad & Keyboard")
-        self.execute_and_verify("test_ui", "Monitor: Conmutacion de 4 pestanas", "Window Manager: Interactive System Monitor Tabs")
-        self.execute_and_verify("test_ui", "Consola de recuperacion: teclado, uptime, ps y free", "Window Manager: Recovery Console Keyboard & Real Commands")
-        self.execute_and_verify("test_ui", "Compositor: Arrastre de ventanas", "Window Manager: Window Dragging & Z-Order Compositing")
-        self.execute_and_verify("test_ui", "Archivos: carpeta personal, lugares, Subir y Atras", "Window Manager: Files Places, Up & Back")
-        self.execute_and_verify("test_ui", "Editor: escritura, salto de linea y borrado", "Window Manager: Editor Typing & Line Editing")
-        self.execute_and_verify("test_ui", "Datos reales: tabla de procesos, estado de red y reloj del RTC", "Window Manager: Real Process Table, Network State & RTC Clock")
-        self.execute_and_verify("test_ui", "Pipelines: Tuberias y filtros interactivos", "Window Manager: Interactive Shell Pipelines (|)")
-        self.execute_and_verify("test_ui", "Redireccion: Escritura y persistencia VFS", "Window Manager: Interactive VFS Redirection (>)")
-        self.execute_and_verify("test_ui", "VFS: Montaje de particiones Ext2 y Page Cache", "Window Manager: Ext2 Filesystem & Page Cache")
+        self.check_pattern("Menu Portix: se abre desde las dos barras", "Window Manager: Start Menu Click & Focus", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Calculadora: Evaluacion aritmetica interactiva", "Window Manager: Interactive Calculator Keypad & Keyboard", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Monitor: Conmutacion de 4 pestanas", "Window Manager: Interactive System Monitor Tabs", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Consola de recuperacion: teclado, uptime, ps y free", "Window Manager: Recovery Console Keyboard & Real Commands", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Compositor: Arrastre de ventanas", "Window Manager: Window Dragging & Z-Order Compositing", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Archivos: carpeta personal, lugares, Subir y Atras", "Window Manager: Files Places, Up & Back", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Editor: escritura, salto de linea y borrado", "Window Manager: Editor Typing & Line Editing", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Datos reales: tabla de procesos, estado de red y reloj del RTC", "Window Manager: Real Process Table, Network State & RTC Clock", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Pipelines: Tuberias y filtros interactivos", "Window Manager: Interactive Shell Pipelines (|)", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("Redireccion: Escritura y persistencia VFS", "Window Manager: Interactive VFS Redirection (>)", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("VFS: Montaje de particiones Ext2 y Page Cache", "Window Manager: Ext2 Filesystem & Page Cache", start_idx=idx_ui, timeout=2.0)
 
         # Phase 3.8c: Advanced Terminal Commands
         print("\n[*] Validating Advanced Terminal Commands:")
@@ -3346,13 +3352,15 @@ class PortixHeadlessRunner:
         print(f"  {GREEN}✓{RESET} nasm: t008_nasm.asm ensamblado y enlazado en el anfitrion (nasm + ld -static) [PASS]" if _ok_as else f"  {RED}✗{RESET} nasm: no se pudo ensamblar t008_nasm.asm en el anfitrion [FAIL]")
         idx_t008 = self.get_log_len()
         self.execute_and_verify("run curl -o /usr/local/t008 http://10.0.2.2:8000/t008_nasm", "guardado exitosamente en '/usr/local/t008'", "nasm: ELF de 11 KB sin libc descargado por red real al ext2 del invitado", timeout=60.0)
+        # [T-106] Los valores T008-n se leen desde justo antes de ejecutar el programa.
+        idx_t008_run = self.get_log_len()
         self.execute_and_verify("run /usr/local/t008", "[T008-PASS] ensamblador puro: write, open/read, mmap, clone+futex, gettid, nanosleep por la ABI de Linux", "nasm: programa en ensamblador puro termina con [T008-PASS]", timeout=30.0)
-        self.check_pattern("T008-1: ok", "nasm: write(1) devuelve la longitud exacta", start_idx=idx_t008, timeout=2.0)
-        self.check_pattern("T008-2: ok", "nasm: open(O_CREAT|O_TRUNC)/write/close y open/read/close en ext2: contenido identico", start_idx=idx_t008, timeout=2.0)
-        self.check_pattern("T008-3: ok", "nasm: mmap anonimo de 64 KiB escrito y verificado byte a byte; munmap = 0", start_idx=idx_t008, timeout=2.0)
-        self.check_pattern("T008-4: ok", "nasm: clone(CLONE_THREAD|CHILD_CLEARTID) a mano con pila propia; 1000 lock xadd; futex sobre el tid limpiado por el nucleo", start_idx=idx_t008, timeout=2.0)
-        self.check_pattern("T008-5: ok", "nasm: getpid == gettid en main y el hilo vio otro tid", start_idx=idx_t008, timeout=2.0)
-        self.check_pattern("T008-6: ok", "nasm: nanosleep(100 ms) medido con clock_gettime(CLOCK_MONOTONIC)", start_idx=idx_t008, timeout=2.0)
+        self.check_pattern("T008-1: ok", "nasm: write(1) devuelve la longitud exacta", start_idx=idx_t008_run, timeout=2.0)
+        self.check_pattern("T008-2: ok", "nasm: open(O_CREAT|O_TRUNC)/write/close y open/read/close en ext2: contenido identico", start_idx=idx_t008_run, timeout=2.0)
+        self.check_pattern("T008-3: ok", "nasm: mmap anonimo de 64 KiB escrito y verificado byte a byte; munmap = 0", start_idx=idx_t008_run, timeout=2.0)
+        self.check_pattern("T008-4: ok", "nasm: clone(CLONE_THREAD|CHILD_CLEARTID) a mano con pila propia; 1000 lock xadd; futex sobre el tid limpiado por el nucleo", start_idx=idx_t008_run, timeout=2.0)
+        self.check_pattern("T008-5: ok", "nasm: getpid == gettid en main y el hilo vio otro tid", start_idx=idx_t008_run, timeout=2.0)
+        self.check_pattern("T008-6: ok", "nasm: nanosleep(100 ms) medido con clock_gettime(CLOCK_MONOTONIC)", start_idx=idx_t008_run, timeout=2.0)
         self.execute_and_verify("run cat /usr/local/t008.txt", "Portix ABI desnuda desde nasm: 0123456789", "nasm: el fichero escrito por syscalls crudas persiste en ext2 y lo lee otro proceso")
         _lbl_t008_abi = "nasm: ninguna syscall Linux sin traducir durante el programa en ensamblador"
         _sin_abi_t008 = "[ABI] syscall Linux sin traduccion" not in self.log[idx_t008:]

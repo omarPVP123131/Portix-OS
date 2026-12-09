@@ -10,6 +10,25 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: las comprobaciones del runner que solo miraban un rótulo, revisadas con `banners.json` (T-106, RFC-0014).** El control anti-banner de noviembre cubría los tokens `*PASS*` del núcleo y del userland en Rust; quedaban fuera los guiones, las sondas en C, Python, Java y ensamblador, los rótulos `-OK` y la salida de `test_ui`.
+- *Revisión:* las 65 comprobaciones del runner que esperan un rótulo PASS/OK de un programa propio, o una línea de `test_ui`, quedan clasificadas en la sección `rotulos_runner` de `scripts/auditoria/banners.json`.
+  - 37 son condicionales: el emisor solo imprime el rótulo tras una guarda, que queda citada.
+  - 15 leen además valores desde el mismo índice.
+  - 10 son tokens de la lista `reales`, 2 verifican el efecto en la comprobación siguiente y 1 es el propio dato que copia el núcleo.
+- *Lo que estaba mal:*
+  - `test_ui` se lanzaba doce veces para sacar doce resultados de un único `bool`. Ahora `run_interactive_verification` devuelve el primer paso que falla (15 pasos con nombre) y cada línea sale solo si pasaron sus pasos; el runner lanza `test_ui` una vez.
+  - Sale la línea «escritorios virtuales 1-4 OK», que no tenía paso: esos escritorios se retiraron en la limpieza.
+  - `prueba_t015.sh` imprimía `[T015-FIFO-PASS]` aunque una vuelta leyera otro dato o fallara `mkfifo`. Ahora cuenta los fallos y sale con `[T015-FIFO-FAIL]` y código 1.
+  - T008 lee sus seis valores desde justo antes de ejecutar el programa, y no desde antes de la descarga.
+  - T1b comprueba también su bucle (`123 T1b bucle`), que su `[T1B-PASS]` prometía sin que nadie lo leyera.
+- *Control:* `test_sin_banners_falsos.RotulosDelRunner` saca las comprobaciones con `ast` y falla en cualquiera de estos casos:
+  - una comprobación de rótulo no está revisada;
+  - su emisor lo imprime sin la guarda citada;
+  - lee menos valores de los exigidos, o la comprobación siguiente no mira el efecto;
+  - `banners.json` revisa una comprobación que ya no existe.
+  - Tiene cuatro controles negativos. Sobre el árbol anterior marca 14 problemas (`docs/evidencias/t106/`).
+- Total de la suite completa: **3124** (+1, el bucle de T1b), sin certificar.
+
 **Etapa 0: el teclado y el ratón globales solo para root (T-171, RFC-0004) y `SYS_SEND` con la regla de `kill` (T-173, RFC-0025).** Dos puertas que el inventario de T-163 encontró abiertas: cualquier proceso leía la entrada de todos y enviaba mensajes a cualquiera.
 - *T-171:* `GET_MOUSE` y `POLL_KEY` nativas comprueban euid 0 con la misma puerta que `IOPORT` y `REG_IRQ` (`puede_tocar_hardware`, T-057), antes de tocar nada.
   - Sin root, `GET_MOUSE` da `EPERM` sin escribir el búfer.

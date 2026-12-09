@@ -122,5 +122,297 @@
   "[VDSO-AJUSTE-PASS]": "vdso-check ajuste: solo si 227/164 mueven y deshacen CLOCK_REALTIME, el vDSO sigue la hora con su fraccion y los EINVAL responden",
   "[WATCHPOINT-PASS]": "wp-demo: DR0 real disparado"
  },
- "nota_reales": "Tokens *PASS* que se emiten solo tras una comprobacion; test_sin_banners_falsos.py exige que cada uno vaya tras un if/match."
+ "nota_reales": "Tokens *PASS* que se emiten solo tras una comprobacion; test_sin_banners_falsos.py exige que cada uno vaya tras un if/match.",
+ "rotulos_runner": {
+  "revisado": "2026-11-28 (T-106)",
+  "nota": "Comprobaciones del runner que esperan un rotulo PASS/OK de un programa propio, o una linea de la salida de test_ui. Cada una dice por que el rotulo no basta por si solo para mentir. 'condicional': el emisor (seccion 'emisores') solo lo imprime tras una de sus guardas, en la misma linea o en las 10 anteriores. {'valores': n}: el runner lee ademas al menos n lineas con valores desde el indice tomado justo antes. {'efecto': t}: la comprobacion siguiente del runner espera t, el efecto observable. 'real': token de la lista 'reales'. 'dato': el texto es el dato que viaja por el nucleo y el emisor solo lo tiene en 'solo_en'. test_sin_banners_falsos.py (RotulosDelRunner) lo hace cumplir.",
+  "emisores": {
+   "ARG-AL-BORDE-OK": {
+    "fichero": "userland/bin/forkargs/src/main.rs",
+    "solo_en": "let msg = b\"ARG-AL-BORDE-OK\\0\";"
+   },
+   "Archivos: carpeta personal, lugares, Subir y Atras": {
+    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+    "guardas": [
+     "if ok(8) {"
+    ]
+   },
+   "Calculadora: Evaluacion aritmetica interactiva": {
+    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+    "guardas": [
+     "if ok(4) {"
+    ]
+   },
+   "Compositor: Arrastre de ventanas": {
+    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+    "guardas": [
+     "if ok(10) {"
+    ]
+   },
+   "Consola de recuperacion: teclado, uptime, ps y free": {
+    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+    "guardas": [
+     "if ok(12) {"
+    ]
+   },
+   "Datos reales: tabla de procesos, estado de red y reloj del RTC": {
+    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+    "guardas": [
+     "if ok(6) {"
+    ]
+   },
+   "Editor: escritura, salto de linea y borrado": {
+    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+    "guardas": [
+     "if ok(9) {"
+    ]
+   },
+   "Menu Portix: se abre desde las dos barras": {
+    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+    "guardas": [
+     "if ok(12) {"
+    ]
+   },
+   "Monitor: Conmutacion de 4 pestanas": {
+    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+    "guardas": [
+     "if ok(5) {"
+    ]
+   },
+   "Pipelines: Tuberias y filtros interactivos": {
+    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+    "guardas": [
+     "if ok(14) {"
+    ]
+   },
+   "Redireccion: Escritura y persistencia VFS": {
+    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+    "guardas": [
+     "if ok(13) {"
+    ]
+   },
+   "T013-PASS": {
+    "fichero": "scripts/prueba_t013.sh",
+    "guardas": [
+     "[ ! -e /usr/bin/t013prueba ] || { echo \"T013-FALLO sigue existiendo\"; exit 1; }"
+    ]
+   },
+   "UI Window Compositor & User Interaction: 100% PASS": {
+    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+    "guardas": [
+     "if r.is_ok() {"
+    ]
+   },
+   "VFS: Montaje de particiones Ext2 y Page Cache": {
+    "fichero": "kernel/src/console/terminal/commands/mod.rs",
+    "guardas": [
+     "if ok(15) {"
+    ]
+   },
+   "[CURL-TLS-OK]": {
+    "fichero": "userland/bin/curl/src/main.rs",
+    "guardas": [
+     "println!(\"[CURL-TLS-FAIL] {}\", e); portix_rt::syscall::sys_close(fd); return 1;",
+     "println!(\"[TLS-KEYUPDATE-FAIL] handshake: {}\", e); portix_rt::syscall::sys_close(fd); return 1;"
+    ]
+   },
+   "[PKG-UPDATE-OK]": {
+    "fichero": "userland/bin/pkg/src/main.rs",
+    "guardas": [
+     "Ok(data) if rc == 0 =>"
+    ]
+   },
+   "[STORE-OK]": {
+    "fichero": "userland/bin/portix-wm/src/store.rs",
+    "guardas": [
+     "if rc == 0 {"
+    ]
+   },
+   "[T004B-PASS]": {
+    "fichero": "scripts/prueba_t004b.sh",
+    "guardas": [
+     "if pkg deb-verify /tmp/InRelease.mal; then"
+    ]
+   },
+   "[T004C-PASS]": {
+    "fichero": "scripts/prueba_t004c.sh",
+    "guardas": [
+     "[ $F = 0 ] &&"
+    ]
+   },
+   "[T005-PASS]": {
+    "fichero": "scripts/sondas/t005_hilos.c",
+    "guardas": [
+     "if (fallos == 0)"
+    ]
+   },
+   "[T006-PASS]": {
+    "fichero": "scripts/sondas/t006_cpp.cpp",
+    "guardas": [
+     "if (fallos == 0)"
+    ]
+   },
+   "[T007-PASS]": {
+    "fichero": "scripts/sondas/t007_rust.rs",
+    "guardas": [
+     "if f == 0 {"
+    ]
+   },
+   "[T009-PASS]": {
+    "fichero": "scripts/sondas/t009_python.py",
+    "guardas": [
+     "if fallos == 0:"
+    ]
+   },
+   "[T010-PASS]": {
+    "fichero": "scripts/sondas/T010Java.java",
+    "guardas": [
+     "if (fallos == 0)"
+    ]
+   },
+   "[T015-FIFO-PASS]": {
+    "fichero": "scripts/prueba_t015.sh",
+    "guardas": [
+     "if [ \"$fallos\" = 0 ] && [ \"$i\" = \"$N\" ]; then"
+    ]
+   },
+   "[T015-PASS]": {
+    "fichero": "scripts/sondas/t015_sueno.rs",
+    "guardas": [
+     "if ceros > 0 || cortos > 0 || cortos_kernel > 0 {"
+    ]
+   },
+   "[T017-PASS]": {
+    "fichero": "scripts/sondas/t017_exec_hilo.c",
+    "guardas": [
+     "if (fallos == 0)"
+    ]
+   },
+   "[T018-PASS]": {
+    "fichero": "scripts/sondas/t018_futex_pi.c",
+    "guardas": [
+     "if (fallos == 0)"
+    ]
+   },
+   "[T028-RELOJ-PASS]": {
+    "fichero": "scripts/sondas/t028_reloj.rs",
+    "guardas": [
+     "if repeticiones >= 3 {"
+    ]
+   },
+   "[TLS-KEYUPDATE-OK]": {
+    "fichero": "userland/bin/curl/src/main.rs",
+    "guardas": [
+     "if rx == 0 {"
+    ]
+   },
+   "[WAIT-STATUS-POSIX-OK]": {
+    "fichero": "userland/bin/forkargs/src/main.rs",
+    "guardas": [
+     "if portix_rt::wifexited(st2) && portix_rt::wexitstatus(st2) == 3 {"
+    ]
+   }
+  },
+  "comprobaciones": {
+   "httpd HTTPS con certificado RSA 2048 ('Portix Repo CA'): CertificateVerify rsa_pss_rsae_sha256 firmado en el servidor y verificado por curl": "condicional",
+   "httpd HTTPS con certificado Ed25519 ('ed.portix.local'): CertificateVerify ed25519 firmado en el servidor y verificado por curl (cadena X.509 Ed25519 -> EC CA)": "condicional",
+   "ELF: /bin/curl HTTPS real: TLS 1.3 (X25519 + ChaCha20-Poly1305) con cadena X.509 validada": "condicional",
+   "ELF: /bin/curl HTTPS con servidor ECDSA P-256: CertificateVerify y cadena X.509 EC verificados (sin crates)": "condicional",
+   "TLS 1.3: KeyUpdate bidireccional contra openssl s_server": "condicional",
+   "curl mTLS: Certificate + CertificateVerify de cliente (P-256) aceptados por openssl s_server -Verify": "condicional",
+   "Procesos: 100 ciclos fork+execve+waitpid reales sin fallos": "real",
+   "ABI Linux: 7/7 llamadas (incl. 999 -> ENOSYS) desde Ring 3": "real",
+   "ABI Linux: sin root, EPERM en las llamadas nativas de hardware (T-056)": "real",
+   "ABI Linux: sin root, EPERM en settimeofday (164) y clock_settime (227) (T-103)": "real",
+   "vDSO: clock_gettime/gettimeofday/time sin syscall, coherentes con el nucleo y entre CPUs": "real",
+   "vDSO: la hora ajustada por la ABI de Linux (227/164) se ve con su fraccion de segundo (T-103)": "real",
+   "vDSO: pagina de datos de solo lectura (escribir da SIGSEGV)": "real",
+   "Debugger: bufer de 32 B repartido entre DR0-DR3 (atribucion por DR6 real)": "real",
+   "ELF: /bin/portix-fuzz 10,000 Syscall Stress & Resilience Fuzzer": "real",
+   "ELF: /bin/portix-bench mediciones TSC reales (syscall/alloc/yield)": "real",
+   "PKG: indice del repositorio descargado por HTTPS (TLS 1.3 real)": "condicional",
+   "PCC: ejecuta prueba_pcc.c hasta el final": {
+    "valores": 5
+   },
+   "PCC: ejecuta prueba_pcc2.c hasta el final": {
+    "valores": 5
+   },
+   "PCC 1.2: ejecuta prueba_pcc3.c hasta el final": {
+    "valores": 5
+   },
+   "T1: guion de ash (fork/execve/pipe/dup2/wait4 por la ABI Linux) completo": {
+    "valores": 6
+   },
+   "T-001: guion busybox sobre la raiz ext2 completo": {
+    "valores": 15
+   },
+   "T-013: FHS minimo presente y open(O_CREAT)+exec+unlink en /usr/bin": "condicional",
+   "T-025 E3c: fork+execve+waitpid con smp on (hijos en cualquier nucleo, estado POSIX correcto)": "condicional",
+   "T1b: guion de ash dinamico completo (cada execve pasa por el cargador dinamico)": {
+    "valores": 6
+   },
+   "T-002: pkg add tcc tcc-libs-static musl-dev resuelve 5 paquetes (musl por so:libc, tcc-libs por D:) y los instala": {
+    "valores": 5
+   },
+   "T-002: guion busybox: enlaces simbolicos de musl-dev seguidos por ext2 y tcc enlaza (PASS condicional)": {
+    "valores": 5
+   },
+   "T-003: pkg add gcc musl-dev (15 paquetes: binutils, gmp, mpfr, mpc, isl, gcc...) desde el espejo": {
+    "valores": 1
+   },
+   "T-003: guion busybox: gcc -c, gcc -o, ejecucion y gcc -static (PASS condicional)": {
+    "valores": 6
+   },
+   "T-004: pkg deb-add hello (4 .deb de deb.debian.org, orden topologico)": {
+    "valores": 7
+   },
+   "T-004: guion busybox: ld-linux, libc.so.6, GNU Hello x3 y pila extendida (PASS condicional)": {
+    "valores": 5
+   },
+   "T-004: guion busybox: InRelease real aceptado, InRelease con un byte cambiado rechazado": "condicional",
+   "T-004c: pkg deb-add bash coreutils grep sed findutils diffutils (21 .deb, awk virtual -> mawk)": {
+    "valores": 3
+   },
+   "T-004c: guion busybox con 11 utilidades de Debian (valores exactos)": "condicional",
+   "T-002: pkg del borra los ficheros registrados": {
+    "efecto": "Error loading shared library libtcc.so"
+   },
+   "T-002: reinstalacion desde el espejo (indices ya verificados en disco)": {
+    "efecto": "tcc version 0.9.28rc (x86_64 Linux)"
+   },
+   "T-005b: pkg deb-add rustc despliega rustc 1.85.1 y sus dependencias (libstd-rust, libllvm19, gcc-14) en el ext2": {
+    "valores": 1
+   },
+   "Store: instalacion real reflejada desde /var/pkg/installed.db": "condicional",
+   "Store: boton Quitar -> pkg remove real y estado releido": "condicional",
+   "Store: reinstalacion real desde la tienda (ciclo completo)": "condicional",
+   "Kernel: execve copia argv al borde de pagina del heap (regresion fork+exec)": "dato",
+   "Kernel: waitpid entrega estado POSIX (WIFEXITED/WEXITSTATUS)": "condicional",
+   "Interactive Window Compositor & User Experience Suite": "condicional",
+   "Window Manager: Start Menu Click & Focus": "condicional",
+   "Window Manager: Interactive Calculator Keypad & Keyboard": "condicional",
+   "Window Manager: Interactive System Monitor Tabs": "condicional",
+   "Window Manager: Recovery Console Keyboard & Real Commands": "condicional",
+   "Window Manager: Window Dragging & Z-Order Compositing": "condicional",
+   "Window Manager: Files Places, Up & Back": "condicional",
+   "Window Manager: Editor Typing & Line Editing": "condicional",
+   "Window Manager: Real Process Table, Network State & RTC Clock": "condicional",
+   "Window Manager: Interactive Shell Pipelines (|)": "condicional",
+   "Window Manager: Interactive VFS Redirection (>)": "condicional",
+   "Window Manager: Ext2 Filesystem & Page Cache": "condicional",
+   "T-005: las 6 comprobaciones de hilos pasan (el programa lo decide, no la suite)": "condicional",
+   "T-017: las 5 comprobaciones pasan (el programa lo decide, no la suite)": "condicional",
+   "T-015: 50 sueños de 100 ms, ninguno vuelve antes y el núcleo coincide con el fixture": "condicional",
+   "T-028: con todos los demás procesos durmiendo el reloj sigue avanzando": "condicional",
+   "T-015: el paso FIFO de T-001 (cat fifo & + wait) repetido 10 veces sin cuelgue": "condicional",
+   "T-018: las 7 comprobaciones pasan, traspaso determinista incluido (el programa lo decide, no la suite)": "condicional",
+   "C++: programa C++17 con hilos termina con [T006-PASS]": "condicional",
+   "Rust: programa std con hilos termina con [T007-PASS]": "condicional",
+   "nasm: programa en ensamblador puro termina con [T008-PASS]": {
+    "valores": 6
+   },
+   "Python: el script termina con [T009-PASS]": "condicional",
+   "Java: la sonda termina con [T010-PASS]": "condicional"
+  }
+ }
 }

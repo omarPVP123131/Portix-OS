@@ -7,15 +7,21 @@
 #
 # Cada vuelta escribe una marca `[T015-FIFO] i=<n>` antes de empezar; si la
 # sonda deja de ver marcas, el cuelgue está en esa vuelta y no en otra.
+#
+# [T-106] `[T015-FIFO-PASS]` sale SÓLO si las N vueltas leyeron el dato y
+# `mkfifo` no falló en ninguna (antes salía siempre al acabar el bucle: un dato
+# distinto o un mkfifo fallido seguían dando PASS). Si falla `mkfifo`, `echo >`
+# crea un fichero normal y el dato podría coincidir: por eso cuenta aparte.
 B=/bin/busybox
 N=${1:-20}
 $B rm -rf /var/t015; $B mkdir -p /var/t015 || exit 1
 i=0
+fallos=0
 while [ "$i" -lt "$N" ]; do
     i=$((i + 1))
     echo "[T015-FIFO] i=$i inicia"
     $B rm -f /var/t015/fifo /var/t015/fifo.out
-    $B mkfifo /var/t015/fifo || echo "[T015-FIFO] i=$i mkfifo FALLO"
+    $B mkfifo /var/t015/fifo || { echo "[T015-FIFO] i=$i mkfifo FALLO"; fallos=$((fallos + 1)); }
     $B sh -c "$B cat /var/t015/fifo > /var/t015/fifo.out" &
     echo "por-la-fifo" > /var/t015/fifo
     wait
@@ -24,7 +30,13 @@ while [ "$i" -lt "$N" ]; do
         echo "[T015-FIFO] i=$i ok leido=$leido"
     else
         echo "[T015-FIFO] i=$i DATO DISTINTO leido='$leido'"
+        fallos=$((fallos + 1))
     fi
 done
-echo "[T015-FIFO-STATS] vueltas=$i"
-echo "[T015-FIFO-PASS] el paso FIFO de T-001 completo $i veces seguidas"
+echo "[T015-FIFO-STATS] vueltas=$i fallos=$fallos"
+if [ "$fallos" = 0 ] && [ "$i" = "$N" ]; then
+    echo "[T015-FIFO-PASS] el paso FIFO de T-001 completo $i veces seguidas"
+else
+    echo "[T015-FIFO-FAIL] $fallos de $i vueltas fallaron"
+    exit 1
+fi

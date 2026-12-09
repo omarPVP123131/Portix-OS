@@ -393,9 +393,10 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             }
             {
                 use core::sync::atomic::Ordering as O;
-                let _ = write!(s, "mmap_fichero_perezoso: tramos_vivos {} registrados {} paginas_desde_fichero {} bytes {}\n",
+                let _ = write!(s, "mmap_fichero_perezoso: tramos_vivos {} registrados {} paginas_desde_fichero {} bytes {} rellenos_fallidos {}\n",
                     crate::mem::vmas::vivas(), crate::mem::vmas::VMAS_REGISTRADAS.load(O::Relaxed),
-                    crate::mem::vmas::PAGINAS_DESDE_FICHERO.load(O::Relaxed), crate::mem::vmas::BYTES_DESDE_FICHERO.load(O::Relaxed));
+                    crate::mem::vmas::PAGINAS_DESDE_FICHERO.load(O::Relaxed), crate::mem::vmas::BYTES_DESDE_FICHERO.load(O::Relaxed),
+                    crate::mem::vmas::RELLENOS_FALLIDOS.load(O::Relaxed));
             }
             let (tlb_tarde, tlb_peor) = smp::tlb_tardios();
             let _ = write!(s, "tlb_shootdowns: {} acuses: {} sin_acuse: {} fallos_pf_espurios: {} acuses_tardios: {} peor_acuse_us: {}\n", tlb_env, tlb_ack, tlb_sin,

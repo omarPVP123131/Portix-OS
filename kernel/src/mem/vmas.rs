@@ -74,6 +74,9 @@ fn lock_for_write() -> WriteGuard {
 /// Medidas (/proc/smp): páginas materializadas desde fichero y bytes leídos.
 pub static PAGINAS_DESDE_FICHERO: AtomicU64 = AtomicU64::new(0);
 pub static BYTES_DESDE_FICHERO: AtomicU64 = AtomicU64::new(0);
+/// [T-179] Rellenos que se quedaron cortos ANTES del fin del fichero (la
+/// lectura falló o devolvió 0): la página quedaba a cero en silencio.
+pub static RELLENOS_FALLIDOS: AtomicU64 = AtomicU64::new(0);
 pub static VMAS_REGISTRADAS: AtomicU64 = AtomicU64::new(0);
 
 /// VMA que contiene `addr` en el espacio `cr3` → (inicio, fin, path,
@@ -168,19 +171,51 @@ pub fn rellenar_desde_fichero(cr3: u64, vaddr: usize, marco: &mut [u8]) -> bool 
             None => return false,
         }
     };
-    let path_str = match core::str::from_utf8(&path[..path_len]) { Ok(s) => s, Err(_) => return true };
+    let path_str = match core::str::from_utf8(&path[..path_len]) {
+        Ok(s) => s,
+        Err(_) => { informar_relleno_fallido("ruta no UTF-8", vaddr, off, 0, -1); return true }
+    };
     // Más allá del fin del fichero: ceros (Linux daría SIGBUS a partir de la
     // página siguiente al fin; aquí la cola queda a cero, como el .bss).
     let mut hecho = 0usize;
+    let mut motivo: Option<(&str, i64)> = None;
     while hecho < marco.len() {
-        match crate::drivers::storage::vfs::leer_fs(path_str, off + hecho as u64, &mut marco[hecho..]) {
-            Ok(0) | Err(()) => break,
-            Ok(n) => hecho += n,
+        match crate::drivers::storage::vfs::con_fs(path_str, |fs| fs.leer(path_str, off + hecho as u64, &mut marco[hecho..])) {
+            Some(Ok(0)) => { motivo = Some(("lectura 0", 0)); break }
+            Some(Ok(n)) => hecho += n,
+            Some(Err(e)) => { motivo = Some(("error del fs", e as i64)); break }
+            None => { motivo = Some(("VFS no disponible", -1)); break }
+        }
+    }
+    // [T-179] Corto antes del fin del fichero = página de datos perdida.
+    if let Some((m, e)) = motivo {
+        let tam = crate::drivers::storage::vfs::tam_fs(path_str).unwrap_or(0) as u64;
+        if off + (hecho as u64) < tam {
+            informar_relleno_fallido(m, vaddr, off, hecho, e);
+            crate::drivers::serial::write_str(" ruta=");
+            crate::drivers::serial::write_str(path_str);
+            crate::drivers::serial::write_str("\n");
         }
     }
     PAGINAS_DESDE_FICHERO.fetch_add(1, Ordering::Relaxed);
     BYTES_DESDE_FICHERO.fetch_add(hecho as u64, Ordering::Relaxed);
     true
+}
+
+/// [T-179] Cuenta y anuncia por serie un relleno perezoso incompleto.
+fn informar_relleno_fallido(motivo: &str, vaddr: usize, off: u64, hecho: usize, err: i64) {
+    RELLENOS_FALLIDOS.fetch_add(1, Ordering::Relaxed);
+    use crate::drivers::serial::{write_str, write_hex};
+    write_str("[VMA] relleno incompleto: ");
+    write_str(motivo);
+    write_str(" vaddr=");
+    write_hex(vaddr);
+    write_str(" off=");
+    write_hex(off as usize);
+    write_str(" hecho=");
+    write_hex(hecho);
+    write_str(" err=");
+    write_hex(err as usize);
 }
 
 /// ¿Hay algún tramo MAP_SHARED de sólo lectura que solape `[lo, hi)`?

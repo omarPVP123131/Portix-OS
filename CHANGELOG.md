@@ -10,6 +10,19 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: `read` de un extremo de `socketpair` sin el tope de 128 bytes (T-178, RFC-0014).** Hallazgo de T-109: Qt6 no compilaba dentro de Portix en la sonda de la CI.
+- *Lo que estaba mal:* la lectura de un extremo de `socketpair` copiaba como mucho 128 bytes por llamada aunque hubiera más en cola.
+  - libuv da un socket por agotado cuando una lectura corta llega con `POLLHUP`, así que perdía el final de la salida de sus hijos.
+  - CMake captura así la salida de `g++ -dM -E` para `moc_predefs.h`: el fichero llegaba cortado y `moc` fallaba con «could not parse file».
+  - `readv`, `recv`/`recvfrom` y `recvmsg` pasan por la misma lectura y tenían el mismo tope.
+- *Ahora:* copia todo lo que hay en cola hasta `count`, como una tubería. La espera no cambia.
+- *Control:* TEST 4968 de `test_posix`.
+  - Un hijo escribe 4000 bytes y muere; una lectura de 8192 devuelve los 4000 y la siguiente, fin de datos (antes 128 y 128).
+  - Leyendo como libuv, con un lector lento, llegan los 16 512 bytes de otro hijo (antes 12 544).
+  - En local, una réplica de `uv_spawn` con libuv 1.50 estático recibía 12 544 de 16 512 bytes y ahora los recibe todos (`docs/evidencias/t178/`).
+- *Pendiente:* dentro de `ninja`, el hijo de `uv_spawn` de CMake también muere antes de `execve` (T-179). Se comprueba con la sonda gráfica sobre este arreglo.
+- Total de la suite completa: **3125** (+1, TEST 4968), sin certificar.
+
 **Etapa 0: la sonda del ecosistema gráfico (Qt6, GTK4, SDL2, EGL) se repite en la CI sobre el `portix-wm` limpio (T-109, RFC-0014).** `scripts/sonda_ecosistema_gui_linux.py` compila Qt6 dentro de Portix y necesita KVM. Solo se había pasado a mano para la v2.0.0, con una imagen de trabajo y el `portix-wm` de antes de la limpieza.
 - *En la CI:* el workflow nuevo `.github/workflows/sonda-gui.yml` construye la imagen como la suite y ejecuta la sonda con KVM (`scripts/ci_sonda_gui.sh`).
   - La sonda instala el SDK con `pkg deb-add` sobre la imagen recién construida, compila los Studio y los ejecuta bajo `portix-wm`.

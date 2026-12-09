@@ -2342,9 +2342,6 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
         }
         FdType::SocketPairEnd { read_pipe, .. } => {
             let pid = *read_pipe;
-            let mut kbuf = [0u8; 128];
-            let to_read = count.min(128);
-            let mut read_bytes = 0;
             // Como PipeRead: un socket vacío con el par vivo espera sin plazo
             // artificial. Sólo una señal entregable y no ignorada interrumpe;
             // SIGCHLD o una señal bloqueada nunca producen EOF falso.
@@ -2385,23 +2382,27 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
                     crate::drivers::serial::write_str(&t);
                 }
             }
-            while read_bytes < to_read {
-                match process::pipe_read_byte(pid) {
-                    Some(b) => {
-                        kbuf[read_bytes] = b;
-                        read_bytes += 1;
-                    }
-                    None => break,
+            // [T-178] Todo lo que haya en cola hasta `count`, como `PipeRead`.
+            // Antes, 128 bytes como mucho por llamada: libuv toma una lectura
+            // corta con POLLHUP por fin de datos y perdía el resto de la salida
+            // de sus hijos (CMake/AutoMoc, `moc_predefs.h` cortado).
+            let mut read_bytes = 0usize;
+            let mut kbuf = [0u8; 512];
+            while read_bytes < count {
+                let to_read = (count - read_bytes).min(kbuf.len());
+                let n = process::pipe_read_bytes(pid, &mut kbuf[..to_read]);
+                if n == 0 {
+                    break;
+                }
+                if paging::copy_to_user(buf + read_bytes, &kbuf[..n]).is_err() {
+                    return if read_bytes == 0 { (-14, 0) } else { (read_bytes as i64, 0) };
+                }
+                read_bytes += n;
+                if n < to_read {
+                    break;
                 }
             }
-            if read_bytes > 0 {
-                if paging::copy_to_user(buf, &kbuf[..read_bytes]).is_err() {
-                    return (-14, 0);
-                }
-                (read_bytes as i64, 0)
-            } else {
-                (0, 0)
-            }
+            (read_bytes as i64, 0)
         }
         FdType::EventFd(id) => {
             if count < 8 { return (-22, 0); }

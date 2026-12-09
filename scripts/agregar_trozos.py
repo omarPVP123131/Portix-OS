@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3124  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3125  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -119,6 +119,8 @@ ESPERADAS = 3124  # comprobaciones de la suite completa (la release exige todas)
 #   T-173 (RFC-0025): SYS_SEND con la regla de kill, TEST 4967 (+2).
 # 3123 -> 3124: T-106 (RFC-0014): rótulos del runner revisados con banners.json;
 #   T1b comprueba también su bucle, el único que su [T1B-PASS] prometía sin leer (+1).
+# 3124 -> 3125: T-178 (RFC-0014): read de un extremo de socketpair sin tope de 128 bytes
+#   (libuv perdía la salida de sus hijos); TEST 4968 (+1).
 
 
 def cargar_tablas():

@@ -1625,6 +1625,19 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-178, RFC-0014] TEST 4968: read de un extremo de socketpair devuelve
+    // todo lo que hay en cola hasta count, como una tuberia. Antes devolvia 128
+    // bytes como mucho y libuv (CMake, AutoMoc) tomaba la lectura corta con
+    // POLLHUP por fin de datos: la salida del hijo llegaba cortada.
+    {
+        let f = t165_en_hijo(t178_sonda_socketpair);
+        if f == 0 {
+            println!("[TEST 4968] read de socketpair devuelve todo lo que hay en cola: 4000 bytes de una vez tras morir el escritor, y 16512 enteros leyendo como libuv");
+        } else {
+            println!("[TEST 4968] FAIL: fallos_sonda={:#x} (bits: 0 sin montaje, 1 la primera lectura no dio 4000, 2 datos distintos, 3 la segunda lectura no dio EOF, 4 el hijo no pudo escribir, 5 como libuv no llegaron los 16512)", f);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -56226,5 +56239,102 @@ fn t173_sonda_send() -> u32 {
     if r2 != 0 { f |= 4; }
     if r3 != 0 { f |= 8; }
     if n_1001 != 2 { f |= 16; }
+    f
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  [T-178, RFC-0014] read de un extremo de socketpair sin tope de 128 bytes
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/// Byte i del patron que escribe el hijo de la TEST 4968.
+fn t178_patron(i: usize) -> u8 { (i.wrapping_mul(31).wrapping_add(7) & 0xff) as u8 }
+
+/// Hijo de la TEST 4968: escribe `n` bytes del patron en `fd` y termina.
+/// Sale con 4 si una escritura falla.
+fn t178_escritor(fd: i32, n: usize) -> ! {
+    use portix_rt::syscall as sc;
+    let mut b = [0u8; 4096];
+    let mut k = 0usize;
+    while k < n {
+        let c = (n - k).min(b.len());
+        for j in 0..c { b[j] = t178_patron(k + j); }
+        let mut hecho = 0usize;
+        while hecho < c {
+            let w = sc::sys_write(fd, b[hecho..c].as_ptr(), c - hecho);
+            if w <= 0 { sc::sys_exit(4); }
+            hecho += w as usize;
+        }
+        k += c;
+    }
+    sc::sys_exit(0);
+}
+
+/// TEST 4968: dos montajes con socketpair(AF_UNIX, SOCK_STREAM).
+/// 1) El hijo escribe 4000 bytes (caben en el bufer) y muere; el padre espera
+///    al hijo y lee con count 8192: Linux devuelve los 4000 de una vez y luego
+///    EOF. Antes del arreglo la primera lectura daba 128.
+/// 2) Como libuv: el hijo escribe 16512 bytes; el padre, lento (20 ms entre
+///    vueltas), hace poll y read de 8192 y para en EOF o cuando una lectura
+///    corta llega con POLLHUP (asi decide libuv que no queda nada). Deben
+///    llegar los 16512.
+/// Bits: 0 sin montaje, 1 la primera lectura no dio 4000, 2 datos distintos,
+/// 3 la segunda lectura no dio EOF, 4 el hijo no pudo escribir, 5 como libuv
+/// no llegaron los 16512.
+fn t178_sonda_socketpair() -> u32 {
+    use portix_rt::syscall as sc;
+    let mut f = 0u32;
+    let mut buf = [0u8; 8192];
+
+    // 1) Lectura tras morir el escritor.
+    let (s0, s1) = match portix_rt::socketpair(1, 1, 0) { Ok(p) => p, Err(_) => return 1 };
+    let h = sc::sys_fork();
+    if h == 0 { let _ = sc::sys_close(s0); t178_escritor(s1, 4000); }
+    let _ = sc::sys_close(s1);
+    if h <= 0 { return 1; }
+    let mut st = 0i32;
+    let _ = sc::sys_waitpid(h as i32, &mut st, 0);
+    if st != 0 { f |= 16; }
+    let n1 = sc::sys_read(s0, buf.as_mut_ptr(), buf.len());
+    if n1 != 4000 { f |= 2; }
+    if n1 > 0 {
+        for i in 0..n1 as usize { if buf[i] != t178_patron(i) { f |= 4; break; } }
+    }
+    let n2 = sc::sys_read(s0, buf.as_mut_ptr(), buf.len());
+    if n2 != 0 { f |= 8; }
+    let _ = sc::sys_close(s0);
+
+    // 2) Lectura como libuv mientras el hijo escribe.
+    const TOTAL: usize = 16512;
+    let (a0, a1) = match portix_rt::socketpair(1, 1, 0) { Ok(p) => p, Err(_) => return f | 1 };
+    let h2 = sc::sys_fork();
+    if h2 == 0 { let _ = sc::sys_close(a0); t178_escritor(a1, TOTAL); }
+    let _ = sc::sys_close(a1);
+    if h2 <= 0 { return f | 1; }
+    let mut total = 0usize;
+    let mut malos = 0usize;
+    let mut vueltas = 0u32;
+    loop {
+        vueltas += 1;
+        if vueltas > 200_000 { break; }
+        // Un lector lento (como CMake, que trabaja entre lectura y lectura):
+        // el hijo llena el bufer y muere con datos en cola.
+        sc::sys_sleep(2);
+        let mut pfd = portix_rt::syscall::PollFd { fd: a0, events: 1, revents: 0 };
+        let r = sc::sys_poll(&mut pfd, 1, 5000);
+        if r <= 0 { break; }
+        let n = sc::sys_read(a0, buf.as_mut_ptr(), buf.len());
+        if n == 0 { break; }
+        if n < 0 { continue; }
+        for i in 0..n as usize { if buf[i] != t178_patron(total + i) { malos += 1; } }
+        total += n as usize;
+        if (n as usize) < buf.len() && (pfd.revents & 0x10) != 0 { break; } // POLLHUP
+    }
+    let mut st2 = 0i32;
+    let _ = sc::sys_waitpid(h2 as i32, &mut st2, 0);
+    if st2 != 0 { f |= 16; }
+    if total != TOTAL { f |= 32; }
+    if malos != 0 { f |= 4; }
+    let _ = sc::sys_close(a0);
+    println!("[T4968-SONDA] socketpair: primera lectura={} segunda={} (esperado 4000 y 0); como libuv={} de {} bytes, {} distintos", n1, n2, total, TOTAL, malos);
     f
 }

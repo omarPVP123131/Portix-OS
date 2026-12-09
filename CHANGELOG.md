@@ -10,6 +10,25 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: la sonda del ecosistema gráfico (Qt6, GTK4, SDL2, EGL) se repite en la CI sobre el `portix-wm` limpio (T-109, RFC-0014).** `scripts/sonda_ecosistema_gui_linux.py` compila Qt6 dentro de Portix y necesita KVM. Solo se había pasado a mano para la v2.0.0, con una imagen de trabajo y el `portix-wm` de antes de la limpieza.
+- *En la CI:* el workflow nuevo `.github/workflows/sonda-gui.yml` construye la imagen como la suite y ejecuta la sonda con KVM (`scripts/ci_sonda_gui.sh`).
+  - La sonda instala el SDK con `pkg deb-add` sobre la imagen recién construida, compila los Studio y los ejecuta bajo `portix-wm`.
+  - Se lanza a mano, con «[sonda gui]» en el commit y cada domingo sobre master (decidido el 2026-11-28). Un push no la cancela.
+  - Las capturas, el serie y el log van en el artefacto `sonda-gui-<commit>` (90 días). Las mediciones de los pasos 0-8 y el resumen salen como anotaciones, que se leen sin token.
+- *Capturas que muestran algo:* `capturar_png` daba por buena cualquier fichero no vacío. Un `screendump` real de QEMU sin nada compuesto (1569 bytes, 2 colores) pasaba.
+  - Ahora `scripts/captura_png.py` decodifica el PNG sin dependencias y exige 16 colores distintos o más.
+  - Sobre las cinco capturas de la v2.0.0 cuenta lo mismo que Pillow (845-2221 colores).
+  - El guion de la CI falla si falta una captura o no llega al mínimo.
+- *Las capturas del repositorio* (`docs/evidencias/ecosistema-gui-linux/`) se quedan, marcadas como de la v2.0.0 en su `LEEME.md` (decidido el 2026-11-28). Las vigentes son las del artefacto.
+- *Control:* `test_sonda_gui_ci` (13 pruebas) vigila lo siguiente:
+  - el workflow, su calendario semanal, el artefacto y que un push no lo cancele;
+  - el guion;
+  - que la sonda haga las capturas de la lista;
+  - que cada uno de los 26 rótulos que espera la sonda siga teniendo emisor en `portix-wm`, `portix-wl`, los Studio o el núcleo;
+  - que una captura de uno o dos colores, o un fichero que no es PNG, no valga.
+  - Sobre el árbol anterior fallan 12 de las 13 (`docs/evidencias/t109/`).
+- Total de la suite completa: **3124** (sin cambios: la sonda gráfica corre aparte), sin certificar.
+
 **Etapa 0: las comprobaciones del runner que solo miraban un rótulo, revisadas con `banners.json` (T-106, RFC-0014).** El control anti-banner de noviembre cubría los tokens `*PASS*` del núcleo y del userland en Rust; quedaban fuera los guiones, las sondas en C, Python, Java y ensamblador, los rótulos `-OK` y la salida de `test_ui`.
 - *Revisión:* las 65 comprobaciones del runner que esperan un rótulo PASS/OK de un programa propio, o una línea de `test_ui`, quedan clasificadas en la sección `rotulos_runner` de `scripts/auditoria/banners.json`.
   - 37 son condicionales: el emisor solo imprime el rótulo tras una guarda, que queda citada.

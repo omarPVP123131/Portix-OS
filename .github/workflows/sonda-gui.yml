@@ -1,0 +1,79 @@
+# [T-109] Sonda del ecosistema gráfico Linux (Qt6, GTK4, SDL2, EGL) sobre
+# portix-wm, con KVM.
+#
+# scripts/sonda_ecosistema_gui_linux.py instala el SDK de Debian dentro de
+# Portix, compila con CMake/Meson/GCC los Studio de userland/linux-gui y los
+# ejecuta bajo portix-wm: multiventana, portapapeles, resize, cierre, SDL2 por
+# Wayland, EGL con 120 frames y GTK4 con GSK_RENDERER=gl. Tarda horas (compila
+# Qt6 en el invitado), así que no va en cada push:
+#
+#   - a mano (Actions → «Sonda del ecosistema gráfico» → Run workflow);
+#   - con «[sonda gui]» en el mensaje del commit empujado a master;
+#   - cada semana, el domingo a las 09:41 UTC (03:41 en México), sobre master.
+#
+# Las capturas (comprobadas con scripts/captura_png.py), el serie y el log van
+# en el artefacto «sonda-gui-<commit>»; las mediciones, además, como
+# anotaciones del run (se leen sin token). Las capturas del repositorio en
+# docs/evidencias/ecosistema-gui-linux/ son de la v2.0.0 (LEEME.md).
+name: Sonda del ecosistema gráfico
+
+on:
+  push:
+    branches: [master]
+  # Nunca en el minuto 0: GitHub retrasa y descarta los schedule de la hora en
+  # punto cuando hay carga.
+  schedule:
+    - cron: "41 9 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonda-gui-${{ github.ref }}
+  # Tarda horas: un push nuevo (p. ej. el commit de registro) no la cancela.
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  PORTIX_JOBS: "4"
+  PORTIX_EXIGIR_BASE: "1"
+  PORTIX_EXIGIR_FIRMA: "1"
+
+jobs:
+  sonda:
+    name: Sonda Qt6, GTK4, SDL2 y EGL sobre portix-wm
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[sonda gui]'))
+    runs-on: ubuntu-26.04
+    timeout-minutes: 300
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Preparar y construir (dependencias, build.py, KVM)
+        uses: ./.github/actions/preparar
+
+      # Los .deb del SDK (Qt6, GTK4, CMake, Meson, GCC 14...) se sirven desde el
+      # anfitrión (build/cache-pkgs, --cache-local) y Portix los verifica igual
+      # (firma del índice y SHA-256).
+      - name: Caché de paquetes de la sonda
+        uses: actions/cache@v5
+        with:
+          path: build/cache-pkgs
+          key: sonda-gui-pkgs-${{ hashFiles('scripts/sonda_ecosistema_gui_linux.py', 'scripts/sonda_compilar_gui_linux.py') }}
+          restore-keys: sonda-gui-pkgs-
+
+      - name: Sonda del ecosistema gráfico
+        timeout-minutes: 280
+        run: scripts/ci_sonda_gui.sh 270m
+
+      - name: Capturas, serie y log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: sonda-gui-${{ github.sha }}
+          path: build/sonda-gui/
+          retention-days: 90
+          if-no-files-found: warn

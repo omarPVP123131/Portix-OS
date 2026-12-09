@@ -107,3 +107,21 @@ run portix-wm --wayland-exec /usr/local/bin/portix-gtk4-studio
 | `scripts/sonda_t006_wayland.py` | **PASS (rc=0)** | `weston-simple-shm` compone `wl_shm` no uniforme y cierra con `status=0` |
 | `scripts/sonda_t006_gtk4.py` | **PASS (rc=0)** | `gtk4-widget-factory` compone `wl_shm`, cambia a tema oscuro (`Ctrl+D`) y cierra con `Ctrl+Q` (`status=0`) |
 | `scripts/sonda_compilar_gui_linux.py` | **PASS (6/6, rc=0)** | `1_sdk_instalado=True 2_compilacion_wayland_cairo=True 3_compilacion_gtk4_dbus=True 4_bus_sesion_activo=True 5_ejecucion_wayland_cairo=True 6_ejecucion_gtk4_studio=True` |
+
+## El ecosistema completo en la CI (T-109)
+
+`scripts/sonda_ecosistema_gui_linux.py` (Qt6 con CMake, SDL2 con Meson, EGL/GLES2,
+multiventana con portapapeles, resize y cierre, GTK4 con `GSK_RENDERER=gl`) compila
+Qt6 dentro de Portix y necesita KVM, así que corre en la CI:
+
+- **Dónde:** el workflow [`sonda-gui.yml`](../.github/workflows/sonda-gui.yml), con el
+  guion `scripts/ci_sonda_gui.sh`.
+- **Cuándo:** a mano, con «[sonda gui]» en el commit y cada domingo sobre master.
+- **Resultado:**
+  - Las capturas, el serie y el log van al artefacto `sonda-gui-<commit>`.
+  - Cada captura tiene que mostrar algo: 16 colores distintos o más
+    (`scripts/captura_png.py`).
+  - Las mediciones salen como anotaciones del run.
+- **Capturas del repositorio:** las de
+  [`docs/evidencias/ecosistema-gui-linux/`](evidencias/ecosistema-gui-linux/LEEME.md) son
+  de la v2.0.0.

@@ -34,6 +34,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from captura_png import MIN_COLORES, captura_valida  # noqa: E402
 from headless_runner import PortixHeadlessRunner  # noqa: E402
 from rutas_imagenes import dentro_de_dist  # noqa: E402
 from sonda_t006_wayland import hmp, mouse_move_to  # noqa: E402
@@ -129,8 +130,13 @@ def capturar_png(r: PortixHeadlessRunner, ruta: Path) -> bool:
     # satisfy the is_file/size check even if this screendump failed.
     ruta.unlink(missing_ok=True)
     resp = r.qmp("screendump", {"filename": str(ruta.resolve()), "format": "png"})
-    ok = ruta.is_file() and ruta.stat().st_size > 0
-    print(f"[SCREENSHOT] {ruta.name} ok={ok} bytes={ruta.stat().st_size if ok else 0} qmp={resp!r}", flush=True)
+    # [T-109] Un fichero no vacío no basta: una pantalla negra o sin componer
+    # también lo es. La captura vale si es un PNG legible con
+    # captura_png.MIN_COLORES colores distintos o más.
+    ok, colores = captura_valida(ruta)
+    tam = ruta.stat().st_size if ruta.is_file() else 0
+    print(f"[SCREENSHOT] {ruta.name} ok={ok} bytes={tam} colores={colores} "
+          f"(minimo {MIN_COLORES}) qmp={resp!r}", flush=True)
     return ok
 
 

@@ -39,6 +39,9 @@ SONDA = RAIZ / "scripts" / "sonda_ecosistema_gui_linux.py"
 LEEME = RAIZ / "docs" / "evidencias" / "ecosistema-gui-linux" / "LEEME.md"
 EMISORES = (RAIZ / "userland", RAIZ / "kernel" / "src")
 EXTENSIONES = {".rs", ".c", ".cpp", ".h", ".sh"}
+# Versión de las capturas que se quedan en el repositorio ([2.0.0], mención histórica
+# para scripts/subir_version.py: no es un sello de la versión actual).
+VERSION_CAPTURAS = "2.0.0"  # [2.0.0]
 
 
 def png(ancho: int, alto: int, pixel) -> bytes:
@@ -192,10 +195,10 @@ class MarcadoresDeLaSonda(unittest.TestCase):
 
 
 class Documentacion(unittest.TestCase):
-    def test_leeme_marca_las_capturas_como_v2_0_0(self):
+    def test_leeme_marca_las_capturas_como_historicas(self):
         self.assertTrue(LEEME.is_file(), f"falta {LEEME.relative_to(RAIZ)}")
         t = LEEME.read_text(encoding="utf-8")
-        self.assertIn("v2.0.0", t)
+        self.assertIn(f"v{VERSION_CAPTURAS}", t)
         self.assertIn("sonda-gui.yml", t)
         self.assertIn("artefacto", t)
 

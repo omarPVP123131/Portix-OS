@@ -29,11 +29,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: sonda-gui-${{ github.ref }}
-  # Tarda horas: un push nuevo (p. ej. el commit de registro) no la cancela.
-  cancel-in-progress: false
-
 env:
   CARGO_TERM_COLOR: always
   PORTIX_JOBS: "4"
@@ -46,6 +41,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[sonda gui]'))
     runs-on: ubuntu-26.04
     timeout-minutes: 300
+    # En el trabajo y no en el workflow: los push sin «[sonda gui]» se saltan el
+    # trabajo sin quedarse en cola detrás de una sonda en marcha. Tarda horas:
+    # una sonda nueva espera a la anterior en vez de cancelarla.
+    concurrency:
+      group: sonda-gui-${{ github.ref }}
+      cancel-in-progress: false
     steps:
       - name: Checkout
         uses: actions/checkout@v5

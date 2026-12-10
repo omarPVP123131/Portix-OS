@@ -1786,6 +1786,23 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-175, RFC-0025] TEST 4977: el buzon IPC de un proceso muerto no pasa
+    // al siguiente que ocupa su ranura. Cuarenta rondas: un hijo de root recibe
+    // tres mensajes que no lee, muere con SIGKILL y se recoge; el siguiente
+    // hijo (en las rondas impares baja a uid 1001) lee su buzon sin esperar y
+    // debe encontrarlo vacio. Antes ipc::cleanup_process usaba try_lock y, con
+    // el cerrojo de la IPC ocupado (los stubs de las IRQ 1 y 12 lo toman en
+    // cualquier CPU), se saltaba el vaciado: el buzon, indexado por ranura,
+    // pasaba entero al proceso siguiente.
+    {
+        let f = t165_en_hijo(t175_sonda_buzon);
+        if f == 0 {
+            println!("[TEST 4977] el buzon IPC de un proceso muerto no pasa al siguiente: 40 rondas de tres mensajes sin leer, SIGKILL y un hijo nuevo (root o uid 1001) que encuentra su buzon vacio");
+        } else {
+            println!("[TEST 4977] FAIL: fallos_sonda={:#x} (bits: 0 un hijo nuevo recibio mensajes del muerto, 1 SYS_SEND al vivo fallo, 2 sin montaje)", f);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -56924,5 +56941,84 @@ fn t172_sonda_mknod(_r: i32) -> u32 {
     let mut f = 0u32;
     if a != -1 { f |= 1; }
     if q { f |= 2; }
+    f
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  [T-175, RFC-0025] El buzon IPC de un proceso muerto no pasa al siguiente
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/// TEST 4977: en cada ronda un hijo V (root) duerme, el padre le encola tres
+/// mensajes, lo mata con SIGKILL y lo recoge; despues un hijo C nuevo (que
+/// ocupa la ranura de V, la primera libre) lee su buzon con IPC_NOWAIT y
+/// cuenta lo que hay. En las rondas impares C baja antes a 1001/1001/1001:
+/// un mensaje que llegue es de otro proceso y de otro uid. Bits: 0 algun C
+/// recibio mensajes, 1 un SYS_SEND a V vivo no dio 0, 2 sin montaje.
+fn t175_sonda_buzon() -> u32 {
+    use portix_rt::syscall as sc;
+    const RONDAS: u32 = 40;
+    let (mut fugas, mut envios_mal, mut montaje_mal) = (0u32, 0u32, 0u32);
+    let mut primera = (0i64, 0u64, 0u64, 0u64);
+    for ronda in 0..RONDAS {
+        let v = sc::sys_fork();
+        if v == 0 { loop { sc::sys_sleep(1); } }
+        if v <= 0 { montaje_mal += 1; continue; }
+        let datos = (v as u32).to_le_bytes();
+        for _ in 0..3 {
+            if sc::sys_send(v as u64, 0x4977, datos.as_ptr(), 4) != 0 { envios_mal += 1; }
+        }
+        let _ = sc::sys_kill(v as i32, 9);
+        let mut st = 0i32;
+        let _ = sc::sys_waitpid(v as i32, &mut st, 0);
+        let mut pr = [-1i32; 2];
+        if sc::sys_pipe(pr.as_mut_ptr()) != 0 { montaje_mal += 1; continue; }
+        let c = sc::sys_fork();
+        if c == 0 {
+            let _ = sc::sys_close(pr[0]);
+            if ronda % 2 == 1 && portix_rt::setresuid(1001, 1001, 1001).is_err() { sc::sys_exit(2); }
+            let (mut n, mut src, mut dst) = (0u64, 0u64, 0u64);
+            for _ in 0..20 {
+                let mut b = [0u8; 64];
+                if sc::sys_recv(b.as_mut_ptr(), 64, 1) <= 0 { break; }
+                n += 1;
+                if n == 1 {
+                    src = u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]);
+                    dst = u64::from_le_bytes([b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]]);
+                }
+            }
+            let mut out = [0u8; 24];
+            out[..8].copy_from_slice(&n.to_le_bytes());
+            out[8..16].copy_from_slice(&src.to_le_bytes());
+            out[16..].copy_from_slice(&dst.to_le_bytes());
+            let _ = sc::sys_write(pr[1], out.as_ptr(), 24);
+            sc::sys_exit(0);
+        }
+        let _ = sc::sys_close(pr[1]);
+        let mut out = [0u8; 24];
+        let mut g = 0usize;
+        while g < 24 && c > 0 {
+            let k = sc::sys_read(pr[0], out[g..].as_mut_ptr(), 24 - g);
+            if k <= 0 { break; }
+            g += k as usize;
+        }
+        let _ = sc::sys_close(pr[0]);
+        if c > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(c as i32, &mut st, 0); }
+        if g != 24 { montaje_mal += 1; continue; }
+        let n = u64::from_le_bytes([out[0], out[1], out[2], out[3], out[4], out[5], out[6], out[7]]);
+        if n != 0 {
+            fugas += 1;
+            if primera.0 == 0 {
+                let src = u64::from_le_bytes([out[8], out[9], out[10], out[11], out[12], out[13], out[14], out[15]]);
+                let dst = u64::from_le_bytes([out[16], out[17], out[18], out[19], out[20], out[21], out[22], out[23]]);
+                primera = (v, n, src, dst);
+            }
+        }
+    }
+    println!("[T4977-SONDA] {} rondas de tres mensajes sin leer y SIGKILL: rondas con fuga={} (primera: muerto={} mensajes={} src={} dst={}) send_mal={} montaje_mal={}",
+        RONDAS, fugas, primera.0, primera.1, primera.2, primera.3, envios_mal, montaje_mal);
+    let mut f = 0u32;
+    if fugas != 0 { f |= 1; }
+    if envios_mal != 0 { f |= 2; }
+    if montaje_mal != 0 { f |= 4; }
     f
 }

@@ -14,12 +14,16 @@ pub struct IpcMessage {
     pub data: [u8; IPC_DATA_SIZE],
 }
 
+/// Buzón de una ranura de la tabla de procesos. [T-175] `dueno` es el pid al
+/// que pertenece lo encolado: la ranura pasa de un proceso a otro y el buzón
+/// no puede pasar con ella.
 #[derive(Copy, Clone)]
 struct PerProcQueue {
     msgs: [IpcMessage; IPC_QUEUE_CAPACITY],
     head: usize,
     tail: usize,
     count: usize,
+    dueno: u64,
 }
 
 const ZERO_MSG: IpcMessage = IpcMessage {
@@ -34,6 +38,7 @@ const INIT_QUEUE: PerProcQueue = PerProcQueue {
     head: 0,
     tail: 0,
     count: 0,
+    dueno: 0,
 };
 
 const MAX_IRQ: usize = 16;
@@ -67,6 +72,12 @@ impl IpcState {
         };
 
         let msg = &mut self.mailboxes[dst_slot];
+        // [T-175] Lo que haya de otro pid (el proceso anterior de la ranura)
+        // no es de este destino: se descarta antes de encolar.
+        if msg.dueno != dst_pid {
+            *msg = INIT_QUEUE;
+            msg.dueno = dst_pid;
+        }
         if msg.count >= IPC_QUEUE_CAPACITY {
             serial::write_str("[IPC] SEND: queue full\n");
             return -11; // -EAGAIN
@@ -102,6 +113,13 @@ impl IpcState {
         };
 
         let msg = &mut self.mailboxes[slot];
+        // [T-175] Un buzón que no es de este pid es del proceso anterior de la
+        // ranura: para este proceso está vacío (y se vacía de verdad).
+        if msg.dueno != pid {
+            *msg = INIT_QUEUE;
+            msg.dueno = pid;
+            return 1;
+        }
         if msg.count == 0 {
             return 1;
         }
@@ -161,6 +179,7 @@ pub fn loopback_selftest(pid: u64) -> bool {
         let saved_head = ipc.mailboxes[slot].head;
         let saved_tail = ipc.mailboxes[slot].tail;
         let saved_count = ipc.mailboxes[slot].count;
+        let saved_dueno = ipc.mailboxes[slot].dueno;
         let used = saved_count as usize;
 
         let sent = ipc.send(pid, pid, 0xC0DE, &payload);
@@ -174,6 +193,7 @@ pub fn loopback_selftest(pid: u64) -> bool {
         ipc.mailboxes[slot].head = saved_head;
         ipc.mailboxes[slot].tail = saved_tail;
         ipc.mailboxes[slot].count = saved_count;
+        ipc.mailboxes[slot].dueno = saved_dueno;
         let _ = used;
     }
     ok
@@ -202,12 +222,22 @@ pub fn init() {
     serial::write_str(" msgs/queue)\n");
 }
 
+/// Vacía el buzón de la ranura de un proceso que acaba de morir.
+///
+/// [T-175, RFC-0025] Espera el cerrojo con `lock()`. Antes usaba `try_lock` y,
+/// si estaba ocupado, se saltaba el vaciado («lock busy, skipping»): el buzón,
+/// indexado por ranura, pasaba entero al proceso siguiente, también de otro
+/// uid. Esperar es seguro: las syscalls (`send`, `recv`, `register_irq`)
+/// corren con el cerrojo grande, igual que `process_exit` (nunca a la vez que
+/// esto); la autocomprobación lo tiene lo que dura un mensaje de ida y vuelta;
+/// y quien llama aquí ya soltó la tabla de procesos (el orden es IPC -> tabla,
+/// así que no hay ciclo). Los stubs de las IRQ 1 y 12 lo prueban con
+/// `try_lock` en `irq_routed` antes de tomarlo: una IRQ en esta CPU mientras
+/// se vacía lo ve ocupado y no espera; en otra CPU lo tiene unas pocas
+/// instrucciones. Además el buzón lleva su dueño (`send` y `recv` descartan lo
+/// de otro pid), así que ningún proceso lee lo del anterior de su ranura.
 pub fn cleanup_process(slot: usize) {
-    if let Some(mut guard) = IPC.try_lock() {
-        guard.cleanup_process(slot);
-    } else {
-        serial::write_str("[IPC] cleanup_process: lock busy, skipping\n");
-    }
+    IPC.lock().cleanup_process(slot);
 }
 
 pub fn send(src_pid: u64, dst_pid: u64, msg_type: u64, data: &[u8]) -> i64 {

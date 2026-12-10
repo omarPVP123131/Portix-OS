@@ -74,9 +74,24 @@ fn lock_for_write() -> WriteGuard {
 /// Medidas (/proc/smp): páginas materializadas desde fichero y bytes leídos.
 pub static PAGINAS_DESDE_FICHERO: AtomicU64 = AtomicU64::new(0);
 pub static BYTES_DESDE_FICHERO: AtomicU64 = AtomicU64::new(0);
-/// [T-179] Rellenos que se quedaron cortos ANTES del fin del fichero (la
-/// lectura falló o devolvió 0): la página quedaba a cero en silencio.
+/// [T-179] Rellenos que se quedaron cortos ANTES del fin del fichero con el
+/// cerrojo grande en la mano (error real de lectura): la página no se mapea.
 pub static RELLENOS_FALLIDOS: AtomicU64 = AtomicU64::new(0);
+/// [T-179] Rellenos que no pudieron leer dentro de un intento sin el cerrojo
+/// grande (bloque fuera de la caché, VFS ocupado): se aborta el intento y la
+/// syscall se repite con el cerrojo, donde el relleno sí lee del disco.
+pub static RELLENOS_APLAZADOS: AtomicU64 = AtomicU64::new(0);
+
+/// [T-179] Resultado de `rellenar_desde_fichero`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Relleno {
+    /// `vaddr` no cae en ningún tramo de fichero (reserva anónima).
+    SinTramo,
+    /// Marco relleno con el fichero (y ceros más allá de su fin).
+    Hecho,
+    /// No se pudo leer: el marco NO vale y no debe mapearse.
+    Fallido,
+}
 pub static VMAS_REGISTRADAS: AtomicU64 = AtomicU64::new(0);
 
 /// VMA que contiene `addr` en el espacio `cr3` → (inicio, fin, path,
@@ -160,65 +175,61 @@ pub fn de_fichero(cr3: u64, vaddr: usize) -> Option<bool> {
 }
 
 /// Si `vaddr` (alineada) cae en un tramo de `cr3`, rellena `marco` (4 KiB, ya a
-/// cero) con el trozo de fichero correspondiente. Devuelve true si había tramo.
-/// Se llama desde el #PF bajo el cerrojo grande; la tabla se suelta ANTES de
-/// leer del VFS (la lectura puede respirar y tardar).
-pub fn rellenar_desde_fichero(cr3: u64, vaddr: usize, marco: &mut [u8]) -> bool {
+/// cero) con el trozo de fichero correspondiente.
+/// Se llama desde el #PF bajo el cerrojo grande, y también desde la
+/// validación de punteros de usuario (`is_user_range_safe`), que corre SIN él
+/// en los intentos de `stat`/`open`/`read`; la tabla se suelta ANTES de leer
+/// del VFS (la lectura puede respirar y tardar).
+/// [T-179] Una lectura que se queda corta antes del fin del fichero devuelve
+/// `Fallido`: antes el error se ignoraba y la página quedaba a cero para
+/// siempre. En un intento, ext2 no va al disco (aborta con EIO); la página a
+/// cero se mapeaba igual y la syscall repetida con el cerrojo leía ceros: la
+/// ruta "/dev/null" de libuv salía vacía, el hijo de uv_spawn moría con 127
+/// antes de execve y AutoMoc no compilaba Qt6 (T-109).
+pub fn rellenar_desde_fichero(cr3: u64, vaddr: usize, marco: &mut [u8]) -> Relleno {
     let (path, path_len, off) = {
         let t = TABLA.lock();
         match t.iter().find(|v| v.cr3 == cr3 && vaddr >= v.inicio && vaddr < v.fin) {
             Some(v) => (v.path, v.path_len, v.offset + (vaddr - v.inicio) as u64),
-            None => return false,
+            None => return Relleno::SinTramo,
         }
     };
-    let path_str = match core::str::from_utf8(&path[..path_len]) {
-        Ok(s) => s,
-        Err(_) => { informar_relleno_fallido("ruta no UTF-8", vaddr, off, 0, -1); return true }
+    let Ok(path_str) = core::str::from_utf8(&path[..path_len]) else {
+        return relleno_fallido("ruta no UTF-8", vaddr, off, 0, -1, "");
     };
     // Más allá del fin del fichero: ceros (Linux daría SIGBUS a partir de la
     // página siguiente al fin; aquí la cola queda a cero, como el .bss).
     let mut hecho = 0usize;
-    let mut reintentos = 0u32;
     while hecho < marco.len() {
-        let motivo = match crate::drivers::storage::vfs::con_fs(path_str, |fs| fs.leer(path_str, off + hecho as u64, &mut marco[hecho..])) {
-            Some(Ok(0)) => ("lectura 0", 0),
-            Some(Ok(n)) => { hecho += n; continue }
+        let (motivo, err) = match crate::drivers::storage::vfs::con_fs(path_str, |fs| fs.leer(path_str, off + hecho as u64, &mut marco[hecho..])) {
+            Some(Ok(n)) if n > 0 => { hecho += n; continue }
+            Some(Ok(_)) => ("lectura 0", 0),
             Some(Err(e)) => ("error del fs", e as i64),
             None => ("VFS no disponible", -1),
         };
-        // [T-179] Corto antes del fin del fichero = página de datos perdida.
-        // Diagnóstico: estado del cerrojo grande y del intento en esta CPU,
-        // línea del último EIO de ext2, y un reintento inmediato.
-        let eio = crate::fs::ext2::EIO_LINEA.load(Ordering::Relaxed);
-        let (intento, dueno, soy) = (crate::arch::bkl::estado_intento(), crate::arch::bkl::dueno(), crate::arch::bkl::soy_dueno());
+        // Corto en el fin del fichero: lo normal en la última página.
         let tam = crate::drivers::storage::vfs::tam_fs(path_str).unwrap_or(0) as u64;
-        if off + (hecho as u64) >= tam { break }
-        use crate::drivers::serial::{write_str, write_hex, write_usize};
-        let _linea = crate::drivers::serial::bloque(); // una sola línea en la serie
-        informar_relleno_fallido(motivo.0, vaddr, off, hecho, motivo.1);
-        write_str(" eio_linea="); write_usize(eio as usize);
-        write_str(" intento="); write_usize(intento as usize);
-        write_str(" dueno_bkl="); write_usize(dueno as usize);
-        write_str(" soy_dueno="); write_usize(soy as usize);
-        write_str(" cpu="); write_usize(crate::arch::percpu::indice_actual());
-        write_str(" pid="); write_usize(crate::arch::percpu::pid_actual() as usize);
-        write_str(" reintento="); write_usize(reintentos as usize);
-        write_str(" tam="); write_hex(tam as usize);
-        write_str(" ruta="); write_str(path_str);
-        write_str("\n");
-        drop(_linea);
-        reintentos += 1;
-        if reintentos > 2 { break }
+        if off + hecho as u64 >= tam { break }
+        return relleno_fallido(motivo, vaddr, off, hecho, err, path_str);
     }
     PAGINAS_DESDE_FICHERO.fetch_add(1, Ordering::Relaxed);
     BYTES_DESDE_FICHERO.fetch_add(hecho as u64, Ordering::Relaxed);
-    true
+    Relleno::Hecho
 }
 
-/// [T-179] Cuenta y anuncia por serie un relleno perezoso incompleto.
-fn informar_relleno_fallido(motivo: &str, vaddr: usize, off: u64, hecho: usize, err: i64) {
+/// [T-179] Relleno que no pudo leer su trozo de fichero. En un intento sin el
+/// cerrojo grande es lo esperado (no se espera al disco ni al VFS): se aborta
+/// el intento, en silencio. Con el cerrojo es un error de lectura real: se
+/// cuenta y se anuncia por serie.
+fn relleno_fallido(motivo: &str, vaddr: usize, off: u64, hecho: usize, err: i64, ruta: &str) -> Relleno {
+    if crate::arch::bkl::en_intento() {
+        crate::arch::bkl::abortar_intento();
+        RELLENOS_APLAZADOS.fetch_add(1, Ordering::Relaxed);
+        return Relleno::Fallido;
+    }
     RELLENOS_FALLIDOS.fetch_add(1, Ordering::Relaxed);
     use crate::drivers::serial::{write_str, write_hex};
+    let _linea = crate::drivers::serial::bloque(); // una sola línea en la serie
     write_str("[VMA] relleno incompleto: ");
     write_str(motivo);
     write_str(" vaddr=");
@@ -229,6 +240,10 @@ fn informar_relleno_fallido(motivo: &str, vaddr: usize, off: u64, hecho: usize, 
     write_hex(hecho);
     write_str(" err=");
     write_hex(err as usize);
+    write_str(" ruta=");
+    write_str(ruta);
+    write_str("\n");
+    Relleno::Fallido
 }
 
 /// ¿Hay algún tramo MAP_SHARED de sólo lectura que solape `[lo, hi)`?

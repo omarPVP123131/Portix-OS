@@ -26,15 +26,6 @@ use alloc::vec::Vec;
 use crate::drivers::storage::registry;
 use super::{errno, EntradaDir, InformeVerificacion, Metadatos, Resultado, SistemaDeFicheros};
 
-/// [T-179] Línea del último EIO devuelto por ext2 (diagnóstico: un relleno
-/// perezoso de mmap fallaba con EIO sin ninguna línea de error en la serie).
-pub static EIO_LINEA: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-#[inline(never)]
-fn eio(linea: u32) -> i32 {
-    EIO_LINEA.store(linea, core::sync::atomic::Ordering::Relaxed);
-    errno::EIO
-}
-
 const MAGIA: u16 = 0xEF53;
 const RAIZ: u32 = 2;
 const INCOMPAT_FILETYPE: u32 = 0x0002;
@@ -103,7 +94,7 @@ fn dir_room(d: &[u8], necesario: usize) -> Result<Option<usize>, i32> {
     while o + 8 <= bs {
         let e_ino = rd32(d, o);
         let rec = rd16(d, o + 4) as usize;
-        if rec < 8 || o + rec > bs { return Err(eio(line!())); }
+        if rec < 8 || o + rec > bs { return Err(errno::EIO); }
         let usado = if e_ino == 0 { 0 } else { (8 + d[o + 6] as usize + 3) & !3 };
         if rec >= usado && rec - usado >= necesario { return Ok(Some(o)); }
         o += rec;
@@ -121,7 +112,7 @@ fn dir_entry_pos(d: &[u8], nombre: &[u8]) -> Result<Option<(usize, Option<usize>
         let e_ino = rd32(d, o);
         let rec = rd16(d, o + 4) as usize;
         let nl = d[o + 6] as usize;
-        if rec < 8 || o + rec > bs { return Err(eio(line!())); }
+        if rec < 8 || o + rec > bs { return Err(errno::EIO); }
         if e_ino != 0 && o + 8 + nl <= bs && &d[o + 8..o + 8 + nl] == nombre { return Ok(Some((o, prev))); }
         prev = Some(o);
         o += rec;
@@ -138,7 +129,7 @@ fn scan_dir_block(d: &[u8], nombre: &[u8]) -> Result<Option<u32>, i32> {
         let ino = rd32(d, o);
         let rec = rd16(d, o + 4) as usize;
         let nl = d[o + 6] as usize;
-        if rec < 8 || o + rec > bs { return Err(eio(line!())); }
+        if rec < 8 || o + rec > bs { return Err(errno::EIO); }
         if ino != 0 && nl > 0 && nl == nombre.len() && o + 8 + nl <= bs && &d[o + 8..o + 8 + nl] == nombre {
             return Ok(Some(ino));
         }
@@ -625,7 +616,7 @@ impl Ext2 {
     fn leer_bloque(&self, b: u32, buf: &mut [u8]) -> Resultado<()> {
         if b >= self.bloques_total || buf.len() < self.bs as usize {
             crate::drivers::serial::log("EXT2", "leer_bloque: bloque fuera de rango o buffer corto");
-            return Err(eio(line!()));
+            return Err(errno::EIO);
         }
         let bs = self.bs as usize;
         if let Some(m) = self.lote.lock().as_ref() {
@@ -633,11 +624,11 @@ impl Ext2 {
         }
         if self.cache.lock().buscar(b, bs, buf) { return Ok(()); }
         // [2.2.0] Sin el cerrojo grande no se va al disco: el intento se repite con él.
-        if crate::arch::bkl::intento_activo() { crate::arch::bkl::abortar_intento(); return Err(eio(line!())); }
+        if crate::arch::bkl::intento_activo() { crate::arch::bkl::abortar_intento(); return Err(errno::EIO); }
         let lba = self.lba_base + b as u64 * self.spb();
         let r = registry::with_device(self.device_id, |d| match d {
-            Some(d) => d.read_sectors(lba, self.spb() as usize, &mut buf[..bs]).map_err(|_| eio(line!())),
-            None => Err(eio(line!())),
+            Some(d) => d.read_sectors(lba, self.spb() as usize, &mut buf[..bs]).map_err(|_| errno::EIO),
+            None => Err(errno::EIO),
         });
         if r.is_ok() { self.cache.lock().guardar(b, bs, buf); }
         if r.is_err() {
@@ -653,7 +644,7 @@ impl Ext2 {
     /// [2.2.0] Un `u32` del bloque `b` (un puntero de un bloque indirecto) sin
     /// copiar el bloque entero: del lote, de la caché o, si falta, del disco.
     fn leer_u32(&self, b: u32, off: usize) -> Resultado<u32> {
-        if b >= self.bloques_total || off + 4 > self.bs as usize { return Err(eio(line!())); }
+        if b >= self.bloques_total || off + 4 > self.bs as usize { return Err(errno::EIO); }
         if let Some(m) = self.lote.lock().as_ref() {
             if let Some(d) = m.get(&b) { return Ok(rd32(d, off)); }
         }
@@ -669,7 +660,7 @@ impl Ext2 {
     /// correr con el cerrojo del lote o de la caché tomado: no debe volver al
     /// ext2.
     fn with_block_ro<R>(&self, b: u32, f: impl FnOnce(&[u8]) -> R) -> Resultado<R> {
-        if b >= self.bloques_total { return Err(eio(line!())); }
+        if b >= self.bloques_total { return Err(errno::EIO); }
         let bs = self.bs as usize;
         let mut f = Some(f);
         // Cada cerrojo en su propia sentencia (el temporal de un `match` vive
@@ -693,7 +684,7 @@ impl Ext2 {
     /// reservas por cada bloque de datos asignado).
     fn modificar_bloque<R>(&self, b: u32, f: impl FnOnce(&mut [u8]) -> R) -> Resultado<R> {
         GENERACION.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
-        if b >= self.bloques_total || b < self.primer_dato { return Err(eio(line!())); }
+        if b >= self.bloques_total || b < self.primer_dato { return Err(errno::EIO); }
         let bs = self.bs as usize;
         let hay_lote = {
             let mut l = self.lote.lock();
@@ -903,14 +894,14 @@ impl Ext2 {
                 }
             }
         }
-        if error { Err(eio(line!())) } else { Ok(()) }
+        if error { Err(errno::EIO) } else { Ok(()) }
     }
 
     /// [2.1.1] El árbol cambia: la caché de rutas deja de valer.
     #[inline] fn olvidar_rutas(&mut self) { self.rutas.lock().clear(); }
 
     fn escribir_bloque(&self, b: u32, buf: &[u8]) -> Resultado<()> {
-        if b >= self.bloques_total || b < self.primer_dato { return Err(eio(line!())); }
+        if b >= self.bloques_total || b < self.primer_dato { return Err(errno::EIO); }
         GENERACION.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
         let bs = self.bs as usize;
         let lleno = {
@@ -935,8 +926,8 @@ impl Ext2 {
         }
         let lba = self.lba_base + b as u64 * self.spb();
         let r = registry::with_device(self.device_id, |d| match d {
-            Some(d) => d.write_sectors(lba, self.spb() as usize, &buf[..self.bs as usize]).map_err(|_| eio(line!())),
-            None => Err(eio(line!())),
+            Some(d) => d.write_sectors(lba, self.spb() as usize, &buf[..self.bs as usize]).map_err(|_| errno::EIO),
+            None => Err(errno::EIO),
         });
         // Escritura inmediata: la ranura refleja el disco; si el disco fallo,
         // se invalida para no servir un bloque que no esta escrito.
@@ -965,7 +956,7 @@ impl Ext2 {
         let r = if o + datos.len() <= bs as usize {
             self.modificar_bloque(b, |d| d[o..o + datos.len()].copy_from_slice(datos))
         } else {
-            Err(eio(line!()))
+            Err(errno::EIO)
         };
         p_sumar(&perfil::SUPERBLOQUES, 1);
         p_sumar(&perfil::CICLOS_SUPERBLOQUES, p_tsc().wrapping_sub(t0));
@@ -974,8 +965,8 @@ impl Ext2 {
 
     fn vaciar_cache_disco(&self) -> Resultado<()> {
         registry::with_device(self.device_id, |d| match d {
-            Some(d) => d.flush_cache().map_err(|_| eio(line!())),
-            None => Err(eio(line!())),
+            Some(d) => d.flush_cache().map_err(|_| errno::EIO),
+            None => Err(errno::EIO),
         })
     }
 
@@ -1137,7 +1128,7 @@ impl Ext2 {
     // ─── Inodos ────────────────────────────────────────────────────────────
 
     fn pos_inodo(&self, num: u32) -> Resultado<(u32, usize)> {
-        if num == 0 || num > self.inodos_total { return Err(eio(line!())); }
+        if num == 0 || num > self.inodos_total { return Err(errno::EIO); }
         let g = (num - 1) / self.ipg;
         let idx = ((num - 1) % self.ipg) as usize;
         let tabla = self.gd(g, 8);
@@ -1203,13 +1194,13 @@ impl Ext2 {
     }
 
     fn liberar_inodo(&mut self, num: u32, es_dir: bool) -> Resultado<()> {
-        if num < self.primer_inodo && num != RAIZ { return Err(eio(line!())); }
+        if num < self.primer_inodo && num != RAIZ { return Err(errno::EIO); }
         let g = (num - 1) / self.ipg;
         let i = ((num - 1) % self.ipg) as usize;
         let mapa_b = self.gd(g, 4);
         // [2.2.0] En sitio. Doble liberación: incoherencia real (EIO, sin tocar el mapa).
         let estaba = self.with_block_ro(mapa_b, |mapa| mapa[i / 8] & (1 << (i % 8)) != 0)?;
-        if !estaba { return Err(eio(line!())); }
+        if !estaba { return Err(errno::EIO); }
         self.modificar_bloque(mapa_b, |mapa| mapa[i / 8] &= !(1 << (i % 8)))?;
         let li = self.gd(g, 14) as u16 + 1;
         self.gd_set16(g, 14, li);
@@ -1268,7 +1259,7 @@ impl Ext2 {
     }
 
     fn liberar_bloque(&mut self, b: u32) -> Resultado<()> {
-        if b < self.primer_dato || b >= self.bloques_total { return Err(eio(line!())); }
+        if b < self.primer_dato || b >= self.bloques_total { return Err(errno::EIO); }
         let g = (b - self.primer_dato) / self.bpg;
         let i = ((b - self.primer_dato) % self.bpg) as usize;
         let mapa_b = self.gd(g, 0);
@@ -1279,7 +1270,7 @@ impl Ext2 {
             mapa[i / 8] &= !(1 << (i % 8));
             estaba
         })?;
-        if !estaba { return Err(eio(line!())); }
+        if !estaba { return Err(errno::EIO); }
         if let Some(p) = self.pista.get_mut(g as usize) { if (i as u32) < *p { *p = i as u32; } }
         let lb = self.gd(g, 12) as u16 + 1;
         self.gd_set16(g, 12, lb);
@@ -1482,7 +1473,7 @@ impl Ext2 {
                 Some(false) => return Ok(()),
                 None => {
                     crate::drivers::serial::log("EXT2", "entrada de directorio con rec_len invalido");
-                    return Err(eio(line!()));
+                    return Err(errno::EIO);
                 }
             }
         }
@@ -1610,12 +1601,12 @@ impl Ext2 {
     /// Reescribe la entrada ".." de un directorio (al moverlo de padre).
     fn fijar_padre(&mut self, dir: &Inodo, nuevo_padre: u32) -> Resultado<()> {
         let b = self.mapear(dir, 0)?;
-        if b == 0 { return Err(eio(line!())); }
+        if b == 0 { return Err(errno::EIO); }
         // [2.2.0] En sitio, en el lote (antes: reservar, leer y copiar 4 KiB).
         let bs = self.bs as usize;
         self.modificar_bloque(b, |buf| {
             let rec0 = rd16(buf, 4) as usize;
-            if rec0 < 12 || rec0 + 10 > bs || &buf[rec0 + 8..rec0 + 10] != b".." { return Err(eio(line!())); }
+            if rec0 < 12 || rec0 + 10 > bs || &buf[rec0 + 8..rec0 + 10] != b".." { return Err(errno::EIO); }
             wr32(buf, rec0, nuevo_padre);
             Ok(())
         })?
@@ -1645,12 +1636,12 @@ impl Ext2 {
             bytes.copy_from_slice(&crudo[..n.min(60)]);
         } else {
             let b = self.mapear(ino, 0)?;
-            if b == 0 { return Err(eio(line!())); }
+            if b == 0 { return Err(errno::EIO); }
             let mut buf = alloc::vec![0u8; self.bs as usize];
             self.leer_bloque(b, &mut buf)?;
             bytes.copy_from_slice(&buf[..n]);
         }
-        String::from_utf8(bytes).map_err(|_| eio(line!()))
+        String::from_utf8(bytes).map_err(|_| errno::EIO)
     }
 
     /// [T-002] Recorrido de ruta que SIGUE los enlaces simbólicos (los
@@ -2070,7 +2061,7 @@ impl SistemaDeFicheros for Ext2 {
     }
 
     fn leer(&mut self, ruta: &str, desplazamiento: u64, buf: &mut [u8]) -> Resultado<usize> {
-        self.leer_compartido(ruta, desplazamiento, buf).unwrap_or_else(|| Err(eio(line!())))
+        self.leer_compartido(ruta, desplazamiento, buf).unwrap_or(Err(errno::EIO))
     }
 
     /// [2.2.0] La lectura no modifica el volumen (sólo las cachés, con sus

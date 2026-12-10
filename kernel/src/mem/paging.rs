@@ -1292,10 +1292,19 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
     unsafe { core::ptr::write_bytes(marco as *mut u8, 0, PAGE_SIZE); }
     // [T-014b] Reserva respaldada por fichero (mmap privado perezoso): el marco
     // se rellena con su trozo de fichero antes de aparecer en el espacio.
+    // [T-179] Si no se pudo leer, el marco no se mapea: una página a cero en
+    // lugar de datos del fichero era una corrupción silenciosa y permanente.
+    // Desde el #PF acaba en señal; desde la validación de un puntero, en
+    // EFAULT, o, en un intento sin el cerrojo grande (ya abortado), en la
+    // repetición de la syscall con el cerrojo, que sí lee del disco.
     {
         let buf = unsafe { core::slice::from_raw_parts_mut(marco as *mut u8, PAGE_SIZE) };
-        let de_fichero = crate::mem::vmas::rellenar_desde_fichero(cr3, aligned, buf);
-        crate::arch::percpu::actual().fallo_de_fichero.store(de_fichero, Ordering::Relaxed);
+        let r = crate::mem::vmas::rellenar_desde_fichero(cr3, aligned, buf);
+        if r == crate::mem::vmas::Relleno::Fallido {
+            liberar_marco_usuario(marco);
+            return false;
+        }
+        crate::arch::percpu::actual().fallo_de_fichero.store(r == crate::mem::vmas::Relleno::Hecho, Ordering::Relaxed);
     }
     // [T-027] La decisión se REHACE con la entrada vigente: entre la lectura de
     // arriba (donde se vio perezosa) y este instante, otra CPU pudo aplicar un

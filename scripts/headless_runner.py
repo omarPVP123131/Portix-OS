@@ -8493,6 +8493,7 @@ class PortixHeadlessRunner:
         ("[TEST 4966] teclado y raton solo para root", "TEST 4966: GET_MOUSE da EPERM y POLL_KEY EACCES sin root (T-171)"),
         ("[TEST 4967] SYS_SEND con la regla de kill", "TEST 4967: SYS_SEND sin root solo a procesos propios; EPERM y nada encolado si no (T-173)"),
         ("[TEST 4968] read de socketpair devuelve todo lo que hay en cola", "TEST 4968: read de socketpair sin tope de 128 bytes; 4000 de una vez y 16512 enteros leyendo como libuv (T-178)"),
+        ("[TEST 4969] mmap de fichero rellenado desde un intento sin cerrojo", "TEST 4969: pagina de mmap rellenada al validar la ruta de un stat sin el cerrojo grande; trae el fichero y el stat da 0 (T-179)"),
         ("TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)", "TEST 4909: W^X real por pagina (NX en datos/pila, PROT_EXEC via mprotect)"),
         ("TEST 4900] SIGPIPE verificado", "TEST 4900: SIGPIPE + EPIPE en tuberia sin lectores"),
         ("TEST 4901] SIGPIPE accion por defecto verificada: hijo terminado por senal WTERMSIG=13", "TEST 4901: SIGPIPE por defecto termina el proceso (WIFSIGNALED/WTERMSIG POSIX)"),

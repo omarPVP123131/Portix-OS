@@ -43,6 +43,9 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "sys/vm/dirty_expire_centisecs" {
         return Some((ProcFileType::DirtyExpire, false));
     }
+    if rel == "sys/vm/drop_caches" {
+        return Some((ProcFileType::DropCaches, false));
+    }
     if rel == "sys/portix/pipe_poll_us" {
         return Some((ProcFileType::PipePollUs, false));
     }
@@ -194,6 +197,7 @@ pub fn node_name(ft: ProcFileType) -> &'static str {
         ProcFileType::SerialTrace => "traza",
         ProcFileType::ProcessTraces => "process_traces",
         ProcFileType::DirtyExpire => "dirty_expire_centisecs",
+        ProcFileType::DropCaches => "drop_caches",
         ProcFileType::PipePollUs => "pipe_poll_us",
         ProcFileType::BklFree => "bkl_free",
         ProcFileType::ConsoleBatchUs => "console_batch_us",
@@ -393,10 +397,10 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
             }
             {
                 use core::sync::atomic::Ordering as O;
-                let _ = write!(s, "mmap_fichero_perezoso: tramos_vivos {} registrados {} paginas_desde_fichero {} bytes {} rellenos_fallidos {}\n",
+                let _ = write!(s, "mmap_fichero_perezoso: tramos_vivos {} registrados {} paginas_desde_fichero {} bytes {} rellenos_fallidos {} rellenos_aplazados {}\n",
                     crate::mem::vmas::vivas(), crate::mem::vmas::VMAS_REGISTRADAS.load(O::Relaxed),
                     crate::mem::vmas::PAGINAS_DESDE_FICHERO.load(O::Relaxed), crate::mem::vmas::BYTES_DESDE_FICHERO.load(O::Relaxed),
-                    crate::mem::vmas::RELLENOS_FALLIDOS.load(O::Relaxed));
+                    crate::mem::vmas::RELLENOS_FALLIDOS.load(O::Relaxed), crate::mem::vmas::RELLENOS_APLAZADOS.load(O::Relaxed));
             }
             let (tlb_tarde, tlb_peor) = smp::tlb_tardios();
             let _ = write!(s, "tlb_shootdowns: {} acuses: {} sin_acuse: {} fallos_pf_espurios: {} acuses_tardios: {} peor_acuse_us: {}\n", tlb_env, tlb_ack, tlb_sin,
@@ -598,6 +602,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         ProcFileType::Diskstats => crate::drivers::storage::registry::diskstats().into_bytes(),
         ProcFileType::PerfilDisco => perfil_disco().into_bytes(),
         ProcFileType::PerfilExec => perfil_exec().into_bytes(),
+        ProcFileType::DropCaches => Vec::from(&b"0\n"[..]),
         ProcFileType::DirtyExpire => format!("{}\n",
             crate::fs::ext2::VOLCADO_PLAZO.load(core::sync::atomic::Ordering::Relaxed)).into_bytes(),
         ProcFileType::PipePollUs => format!("{}\n",
@@ -770,6 +775,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("."), true));
         entries.push((String::from(".."), true));
         entries.push((String::from("dirty_expire_centisecs"), false));
+        entries.push((String::from("drop_caches"), false));
     } else if p == "/proc/self" || p.starts_with("/proc/") {
         let rel = &p[6..];
         let valid = if rel == "self" {
@@ -807,7 +813,7 @@ pub fn stat_proc(path: &str) -> Result<Stat, i32> {
         st.st_size = 0;
     } else {
         let content = generate_content(ft);
-        st.st_mode = if matches!(ft, ProcFileType::SerialTrace | ProcFileType::ProcessTraces | ProcFileType::DirtyExpire | ProcFileType::PipePollUs | ProcFileType::BklFree | ProcFileType::ConsoleBatchUs | ProcFileType::PerfilVida) { 0o100644 } else { 0o100444 };
+        st.st_mode = if matches!(ft, ProcFileType::SerialTrace | ProcFileType::ProcessTraces | ProcFileType::DirtyExpire | ProcFileType::DropCaches | ProcFileType::PipePollUs | ProcFileType::BklFree | ProcFileType::ConsoleBatchUs | ProcFileType::PerfilVida) { 0o100644 } else { 0o100444 };
         st.st_nlink = 1;
         st.st_size = content.len() as i64;
     }

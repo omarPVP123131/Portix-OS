@@ -10,6 +10,19 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: una página de un `mmap` de fichero que no se pudo leer ya no se mapea a cero (T-179, RFC-0014).** Hallazgo de T-109: dentro de Portix, el hijo de `uv_spawn` de AutoMoc moría con 127 antes de `execve` y Qt6 no compilaba en la sonda de la CI.
+- *Lo que estaba mal:* `stat`, `open` de solo lectura, `read` y `close` se intentan primero sin el cerrojo grande, y en ese intento ext2 no va al disco: aborta con EIO y la syscall se repite con el cerrojo.
+  - La ruta de la syscall se copia validando cada página, y la validación rellena las páginas perezosas sin pasar por el `#PF`. Si era un `mmap` de fichero con el bloque fuera de la caché, el EIO se ignoraba y **la página a cero se mapeaba para siempre**.
+  - La syscall repetida leía la ruta vacía. En la sonda, la página era la de `"/dev/null"` en `libuv.so.1`: el hijo de `uv_spawn` no podía abrirlo y salía con 127. Los textos de `uv_strerror` del padre estaban en la misma página, de ahí el error vacío de CMake.
+- *Ahora:* un relleno que se queda corto antes del fin del fichero no se mapea.
+  - En un intento, el intento se aborta y la syscall repetida con el cerrojo lee del disco.
+  - Con el cerrojo es un error real: el `#PF` acaba en señal y la validación de un puntero en EFAULT, con una línea `[VMA] relleno incompleto` en la serie.
+  - `/proc/smp` cuenta los dos casos (`rellenos_aplazados`, `rellenos_fallidos`).
+- *Nuevo:* `/proc/sys/vm/drop_caches`, como en Linux: 1, 2 o 3 descartan las cachés limpias de los sistemas montados. Solo root lo escribe.
+- *Control:* TEST 4969 de `test_posix`. Mapea un fichero de ext2 recién vaciado de la caché y hace `stat` con la ruta dentro de una página sin tocar. Antes: `stat` daba ENOENT y 4095 bytes de la página salían a cero. Ahora: `stat` da 0 y la página trae el fichero (`docs/evidencias/t179/`).
+- Encontrado con tres sondas gráficas de diagnóstico (`00359c5`, `d997a25`, `adba9a7`). El fallo parecía ocurrir solo en el primer build porque encender el trazador de llamadas desactiva los intentos.
+- Total de la suite completa: **3126** (+1, TEST 4969), sin certificar.
+
 **Etapa 0: `read` de un extremo de `socketpair` sin el tope de 128 bytes (T-178, RFC-0014).** Hallazgo de T-109: Qt6 no compilaba dentro de Portix en la sonda de la CI.
 - *Lo que estaba mal:* la lectura de un extremo de `socketpair` copiaba como mucho 128 bytes por llamada aunque hubiera más en cola.
   - libuv da un socket por agotado cuando una lectura corta llega con `POLLHUP`, así que perdía el final de la salida de sus hijos.

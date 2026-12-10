@@ -123,6 +123,9 @@ pub enum ProcFileType {
     Diskstats,
     /// [2.2.0] /proc/sys/vm/dirty_expire_centisecs: plazo del volcado diferido.
     DirtyExpire,
+    /// [T-179] /proc/sys/vm/drop_caches: descarta las cachés limpias de los
+    /// sistemas de ficheros (1, 2 o 3, como Linux); sólo root lo escribe.
+    DropCaches,
     /// [2.2.0] /proc/sys/portix/pipe_poll_us: tope del sondeo de una tubería
     /// vacía antes de dormir (0 = sin sondeo).
     PipePollUs,

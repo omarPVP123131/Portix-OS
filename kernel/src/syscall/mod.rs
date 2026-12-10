@@ -3443,6 +3443,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
             | process::ProcFileType::SerialTrace
             | process::ProcFileType::ProcessTraces
             | process::ProcFileType::DirtyExpire
+            | process::ProcFileType::DropCaches
             | process::ProcFileType::PipePollUs
             | process::ProcFileType::BklFree
             | process::ProcFileType::ConsoleBatchUs

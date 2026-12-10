@@ -28,45 +28,21 @@ echo "[ECO-BUILD] meson: $(/usr/bin/meson --version) ninja: $(/usr/bin/ninja --v
 /usr/bin/cmake -S "$SRC/cmake-qt6" -B "$BUILD/qt6" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="$SRC/cmake-qt6/portix-toolchain.cmake"
-# Diagnóstico (T-179): sólo el PRIMER build tras el arranque falla (el hijo
-# de uv_spawn de AutoMoc sale con 127 antes de execve); repetido, pasa. Por
-# eso el trazador de llamadas del núcleo se enciende ya para el primero.
-ECO_DESDE=$(/bin/busybox sh -c 'echo $$')
-echo "[ECO-DIAG] antes: $(/bin/busybox grep mmap_fichero_perezoso /proc/smp 2>/dev/null || true)"
-echo clear > /proc/syscalls 2>/dev/null || true
-echo on > /proc/syscalls 2>/dev/null || true
-# Con «set -e» el fallo se recoge sin abortar el guion.
-ECO_RC=0
-/usr/bin/cmake --build "$BUILD/qt6" -j1 || ECO_RC=$?
-echo off > /proc/syscalls 2>/dev/null || true
-ECO_HASTA=$(/bin/busybox sh -c 'echo $$')
-if [ "$ECO_RC" -eq 0 ]; then
+if /usr/bin/cmake --build "$BUILD/qt6" -j1; then
     /bin/busybox cp "$BUILD/qt6/portix-qt6-studio" "$OUT/portix-qt6-studio"
     echo "[ECO-BUILD] compilado $OUT/portix-qt6-studio ($(/bin/busybox wc -c < "$OUT/portix-qt6-studio") bytes)"
     /usr/bin/readelf -d "$OUT/portix-qt6-studio" | /bin/busybox grep NEEDED
 else
     FALLOS="$FALLOS qt6"
-    echo "[ECO-DIAG] qt6: falló el primer cmake --build (rc=$ECO_RC); traza de ese build"
-    echo "[ECO-DIAG] después: $(/bin/busybox grep mmap_fichero_perezoso /proc/smp 2>/dev/null || true)"
-    # Sin filtro el informe sólo muestra 24 llamadas: se recorre con «pid N»
-    # cada pid creado durante el build (el anillo guarda las 512 últimas).
-    echo "[ECO-DIAG-TRAZA-INICIO] pids $ECO_DESDE..$ECO_HASTA"
-    P=$ECO_DESDE
-    while [ "$P" -lt "$ECO_HASTA" ]; do
-        echo "pid $P" > /proc/syscalls || true
-        /bin/busybox cat /proc/syscalls | /bin/busybox grep -E '^ +[0-9]+ +[0-9]+ +(Linux|Portix) ' || true
-        P=$((P + 1))
-    done
-    echo "pid 0" > /proc/syscalls || true
-    echo "[ECO-DIAG-TRAZA-FIN]"
-    # Segundo build, sin trazar: en las sondas anteriores pasaba entero.
-    if /usr/bin/cmake --build "$BUILD/qt6" -j1 > /tmp/eco-diag-2.txt 2>&1; then
-        echo "[ECO-DIAG] qt6: el segundo cmake --build pasa (T-179: falla sólo el primero)"
-    else
-        echo "[ECO-DIAG] qt6: el segundo cmake --build también falla"
-        /bin/busybox grep -E "spawn failed|FAILED" /tmp/eco-diag-2.txt | /bin/busybox head -3 || true
-    fi
+    # Diagnóstico: los contadores del relleno perezoso de mmap de fichero
+    # (T-179: una página de biblioteca que no se pudo leer quedaba a cero y el
+    # hijo de uv_spawn de AutoMoc moría con 127). Sin el trazador de llamadas:
+    # encenderlo apaga las syscalls sin el cerrojo grande y oculta ese fallo.
+    echo "[ECO-DIAG] qt6: falló cmake --build; $(/bin/busybox grep mmap_fichero_perezoso /proc/smp 2>/dev/null || true)"
 fi
+# Siempre: rellenos_aplazados > 0 con rellenos_fallidos 0 es el caso de T-179
+# resuelto (la página se lee al repetir la syscall con el cerrojo grande).
+echo "[ECO-BUILD] $(/bin/busybox grep mmap_fichero_perezoso /proc/smp 2>/dev/null || true)"
 
 # ── 2. SDL2 con Meson + Ninja ────────────────────────────────────────────────
 /bin/busybox rm -rf "$BUILD/sdl2"

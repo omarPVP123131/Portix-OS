@@ -844,6 +844,14 @@ pub fn sincronizar_todos() -> Result<(), i32> {
     r
 }
 
+/// [T-179] `/proc/sys/vm/drop_caches`: descarta la caché de bloques (y la de
+/// rutas) de cada sistema montado. Sólo hay copias limpias: lo sucio vive en
+/// el lote de ext2 hasta el volcado y no se toca, como en Linux.
+pub fn descartar_caches() {
+    let mut g = VFS.lock();
+    for fs in g.genericos.iter_mut().flatten() { fs.descartar_cache_bloques(); }
+}
+
 /// Como `sincronizar_todos`, sin esperar por el VFS (apagado, reinicio).
 pub fn sincronizar_todos_si_libre() {
     let Some(mut g) = VFS.try_lock() else { return; };

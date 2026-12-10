@@ -1638,6 +1638,21 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-179, RFC-0014] TEST 4969: una pagina de un mmap de fichero que el nucleo
+    // rellena al validar un puntero de usuario (la ruta de un stat) dentro de un
+    // intento sin el cerrojo grande. Con el bloque fuera de la cache, ext2 no va
+    // al disco en el intento y la pagina quedaba a cero PARA SIEMPRE: la ruta se
+    // leia vacia (ENOENT). Asi el hijo de uv_spawn no abria "/dev/null" de libuv
+    // y AutoMoc no compilaba Qt6 (T-109). Necesita root (drop_caches): va aqui.
+    {
+        let f = t165_en_hijo(t179_sonda_relleno);
+        if f == 0 {
+            println!("[TEST 4969] mmap de fichero rellenado desde un intento sin cerrojo: la pagina trae el fichero y el stat de la ruta que contiene da 0");
+        } else {
+            println!("[TEST 4969] FAIL: fallos_sonda={:#x} (bits: 0 sin montaje, 1 el stat de la ruta mapeada fallo, 2 la pagina de la ruta no trae el fichero, 3 las otras paginas no traen el fichero)", f);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -56336,5 +56351,85 @@ fn t178_sonda_socketpair() -> u32 {
     if malos != 0 { f |= 4; }
     let _ = sc::sys_close(a0);
     println!("[T4968-SONDA] socketpair: primera lectura={} segunda={} (esperado 4000 y 0); como libuv={} de {} bytes, {} distintos", n1, n2, total, TOTAL, malos);
+    f
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  [T-179, RFC-0014] Relleno perezoso de un mmap de fichero desde un intento
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const T179_RUTA: &[u8] = b"/t4969.dat\0";
+const T179_PAGINAS: usize = 3;
+
+/// Byte i del fichero de la TEST 4969 (la ruta va al principio de la pagina 1).
+fn t179_byte(i: usize) -> u8 {
+    let r = T179_RUTA.len();
+    if i >= 4096 && i < 4096 + r { return T179_RUTA[i - 4096]; }
+    (i.wrapping_mul(13).wrapping_add(101) % 251) as u8 | 1
+}
+
+/// Campo `nombre` de la linea `mmap_fichero_perezoso:` de /proc/smp.
+fn t179_campo_smp(nombre: &str) -> Option<u64> {
+    let t = portix_rt::fs::read_to_string("/proc/smp").ok()?;
+    let l = t.lines().find(|l| l.starts_with("mmap_fichero_perezoso:"))?;
+    let mut it = l.split_whitespace();
+    while let Some(w) = it.next() { if w == nombre { return it.next()?.parse().ok(); } }
+    None
+}
+
+/// stat(2) por la ABI de Linux (instruccion `syscall`): es la que se intenta
+/// sin el cerrojo grande; `int 0x80` (ABI propia) va siempre con el.
+fn t179_stat_linux(ruta: usize, st: &mut [u8; 144]) -> i64 {
+    let r: i64;
+    unsafe {
+        core::arch::asm!("syscall", inlateout("rax") 4i64 => r, in("rdi") ruta, in("rsi") st.as_mut_ptr() as u64,
+            lateout("rcx") _, lateout("r11") _, options(nostack));
+    }
+    r
+}
+
+/// TEST 4969 (en un hijo recien creado: proceso sin hilos, root).
+/// 1) Escribe /t4969.dat (ext2) de 3 paginas con la ruta al principio de la 1,
+///    lo lleva al disco (sync) y vacia las caches (drop_caches = 3).
+/// 2) Lo mapea privado de solo lectura sin tocarlo y hace stat(2) por la ABI
+///    de Linux con la ruta DENTRO de la pagina 1: el nucleo la materializa al
+///    copiar la ruta, en el intento sin cerrojo grande, y ext2 no tiene el
+///    bloque. Antes: pagina a cero, ruta vacia, -ENOENT. Ahora: el intento se
+///    aborta, el stat se repite con el cerrojo y lee del disco.
+/// 3) Comprueba las 3 paginas contra el fichero.
+/// Bits: 0 sin montaje, 1 el stat fallo, 2 la pagina 1 no trae el fichero,
+/// 3 las paginas 0 o 2 no traen el fichero.
+fn t179_sonda_relleno() -> u32 {
+    use portix_rt::syscall as sc;
+    const TAM: usize = T179_PAGINAS * 4096;
+    let mut datos = alloc::vec![0u8; TAM];
+    for i in 0..TAM { datos[i] = t179_byte(i); }
+    let _ = sc::sys_unlink(T179_RUTA.as_ptr());
+    if portix_rt::fs::write("/t4969.dat", &datos).is_err() { return 1; }
+    let _ = sc::sys_sync();
+    let aplazados0 = t179_campo_smp("rellenos_aplazados").unwrap_or(0);
+    if portix_rt::fs::write("/proc/sys/vm/drop_caches", b"3").is_err() { let _ = sc::sys_unlink(T179_RUTA.as_ptr()); return 1; }
+    let fd = sc::sys_open(T179_RUTA.as_ptr(), 0);
+    if fd < 0 { let _ = sc::sys_unlink(T179_RUTA.as_ptr()); return 1; }
+    let base = sc::sys_mmap_file(0, TAM, 1, 2, fd as i32); // PROT_READ, MAP_PRIVATE
+    let _ = sc::sys_close(fd as i32);
+    if base <= 0 || (base as u64) >= 0xFFFF_F000_0000_0000 { let _ = sc::sys_unlink(T179_RUTA.as_ptr()); return 1; }
+    let base = base as usize;
+    let mut f = 0u32;
+    let mut st = [0u8; 144];
+    let r = t179_stat_linux(base + 4096, &mut st);
+    if r != 0 { f |= 2; }
+    let mut malos1 = 0usize;
+    let mut malos02 = 0usize;
+    for i in 0..TAM {
+        let b = unsafe { core::ptr::read_volatile((base + i) as *const u8) };
+        if b != datos[i] { if i / 4096 == 1 { malos1 += 1; } else { malos02 += 1; } }
+    }
+    if malos1 != 0 { f |= 4; }
+    if malos02 != 0 { f |= 8; }
+    let aplazados1 = t179_campo_smp("rellenos_aplazados").unwrap_or(0);
+    let _ = sc::sys_munmap(base, TAM);
+    let _ = sc::sys_unlink(T179_RUTA.as_ptr());
+    println!("[T4969-SONDA] stat de la ruta mapeada={} (esperado 0); bytes distintos: pagina 1={} paginas 0 y 2={}; rellenos aplazados en intentos: {}", r, malos1, malos02, aplazados1.saturating_sub(aplazados0));
     f
 }

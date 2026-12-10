@@ -108,3 +108,5 @@ una sola comprobación de `check_repo`.
   responde ENODEV (`[VFS] MODO DEGRADADO: ninguna raiz montada sirve ''`). Linux
   da ENOENT. No impidió nada.
 - El locale del invitado es `C`, y Qt avisa de que no es UTF-8.
+
+CI: **3126/3126/0** en la run 48487866163 (`a251160`).

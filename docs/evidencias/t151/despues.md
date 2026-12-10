@@ -43,3 +43,5 @@ Serie del arranque, con el HDA de QEMU y sin él:
 `git diff --shortstat 102713e` (código, pruebas y documentos): 42 files changed, 428 insertions(+), 3624 deletions(-).
 
 El núcleo compila sin avisos nuevos (los de `build.py` están todos en ficheros que T-151 no toca).
+
+CI: **3126/3126/0** en la run 48598302053 (`1cc310f`).

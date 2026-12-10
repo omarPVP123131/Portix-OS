@@ -4,9 +4,9 @@
   "version_en_desarrollo": "2.2.0",
   "etapa_en_curso": "0",
   "certificacion": {
-    "total": 3135,
+    "total": 3136,
     "fallos": 0,
-    "commit": "6b7fab3",
-    "run": 48651062445
+    "commit": "94e6327",
+    "run": 48656459011
   }
 }

@@ -22,3 +22,5 @@ Las que corren en la trampa de depuración (contexto de excepción) conservan `t
 - La TEST 4979 dura 5 s más en la suite.
 
 Registros completos en `notas/t174/` (fuera del repo): `posix_despues.txt.gz` y `runner_despues.txt.gz`.
+
+CI: **3136/3136/0** en la run 48656459011 (`94e6327`, commit vacío sobre `e486965`: la run 48654568293 no llegó a probar el trozo base porque apt falló al instalar dependencias).

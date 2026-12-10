@@ -91,3 +91,5 @@ Resumen: TOTAL: 2452 | PASSED: 2450 | FAILED: 2 (T-001 y L2b, que `--solo` no pu
 Las demás pruebas de estas llamadas siguen pasando: 1158, 2013 y 2275 de fechas, 2149 de `fchown`, 1077 a 1079, 1287 a 1290 y 2337 a 2340 de límites, 1737, 1738, 481 y 482 de `process_madvise`, y 4958 de `mknod` de caracteres sin root.
 
 Registros: `notas/t172/posix_despues.txt.gz` y `notas/t172/runner_despues.txt.gz`.
+
+CI: **3133/3133/0** en la run 48611749219 (`53b99d0`).

@@ -26,3 +26,5 @@ Los dos fallos son los mismos de siempre con `--solo` (T-001 y L2b, que leen fic
 La TEST 4977 pasa antes y después, porque en la CI nada compite por el cerrojo (ver `antes.md`). Comprueba la garantía, pero no puede distinguir el núcleo viejo del nuevo. Lo que cierra el defecto es el cambio en sí: el vaciado ya no tiene un camino que lo salte, y el dueño del buzón lo cubre por construcción. Para que fallase antes habría que generar IRQ 1 o 12 en la otra CPU (por ejemplo, con el comando 0xD2 del i8042 desde root), con efectos en la entrada del sistema durante el resto de la suite.
 
 Registros completos en `notas/t175/` (fuera del repo): `posix_despues.txt.gz` y `runner_despues.txt.gz`.
+
+CI: **3134/3134/0** en la run 48641729971 (`f015ec0`).

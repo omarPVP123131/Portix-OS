@@ -181,7 +181,8 @@ Credenciales de las llamadas propias (RFC-0004 y RFC-0025): `REG_IRQ`, `IOPORT`,
 «sin tecla»; ninguna de las dos consume la entrada. `SEND` (14) sigue la regla de
 `kill`: sin root, el uid real o efectivo del emisor debe coincidir con el real o
 el guardado del destino; si no, `EPERM` y no se encola nada (T-173). Un destino que
-no existe da `ESRCH`.
+no existe da `ESRCH`. `REG_IRQ(irq, 0)` quita la ruta y la IRQ vuelve al driver del
+núcleo; antes dejaba la ruta a «pid 0» y el teclado o el ratón sin driver (T-175).
 
 ---
 

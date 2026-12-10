@@ -268,12 +268,19 @@ pub fn register_irq(irq: usize, pid: u64) -> i64 {
         serial::write_str("\n");
         return -22; // -EINVAL
     }
-    IPC.lock().irq_routes[irq] = Some(pid);
+    // [T-175] pid 0 quita la ruta: el driver del kernel vuelve a leer el
+    // dispositivo. Antes quedaba `Some(0)` y la IRQ seguia desviada (a nadie)
+    // sin forma de devolverla.
+    IPC.lock().irq_routes[irq] = if pid == 0 { None } else { Some(pid) };
     serial::write_str("[IPC] IRQ");
     serial::write_usize(irq);
-    serial::write_str(" -> PID ");
-    serial::write_usize(pid as usize);
-    serial::write_str("\n");
+    if pid == 0 {
+        serial::write_str(" -> kernel (ruta quitada)\n");
+    } else {
+        serial::write_str(" -> PID ");
+        serial::write_usize(pid as usize);
+        serial::write_str("\n");
+    }
     0
 }
 

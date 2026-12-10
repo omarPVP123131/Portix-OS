@@ -33,3 +33,33 @@ Cuarenta rondas. En cada una, un hijo de root duerme y el padre le encola tres m
 La serie confirma los 120 envíos (`[IPC] PID … -> PID …: msg type=18807`, 40 × 3) y ningún «lock busy».
 
 Registros completos en `notas/t175/` (fuera del repo): `posix_antes.txt.gz` y `runner_antes.txt.gz`.
+
+## Reproducción real con el i8042 (TEST 4978, 2026-11-28)
+
+Pedida por el usuario para que la prueba falle antes del cambio. Núcleo de `6bf07ea` (el `ipc.rs` de antes de T-175) con las TEST 4977 y 4978. `headless_runner.py --solo test_posix`.
+Resumen: TOTAL: 2454 | PASSED: 2451 | FAILED: 3 (T-001, L2b y la TEST 4978).
+
+**Montaje.** La sonda (root) va en la CPU 1 con todos sus hijos, registra los puertos 0x60 y 0x64 (`IOPORT`) y enruta la IRQ 1 a sí misma (`REG_IRQ`). Con la ruta puesta, el stub de la IRQ 1 no lee el teclado: llama a `notify_irq`, que toma el cerrojo de la IPC, escribe «[IPC] IRQ1 -> PID» en la serie, busca el pid en la tabla de procesos y encola un aviso. Todo eso con el cerrojo tomado.
+
+**Cada ronda (160).** La víctima V espera la señal del padre por una tubería; el padre le encola tres mensajes (tipo 0x4978) y se la da. V, sin leerlos, escribe 0xD2 en el 0x64 y 0xAA en el 0x60: el i8042 pone ese byte en su salida como si viniera del teclado y levanta la IRQ 1, que el 8259 entrega a la CPU 0. 0xAA es soltar Shift izquierdo, inocuo si llegara al driver. V espera un retardo que cambia con la ronda (de 0 a 62 000 vueltas) y sale: `process_exit` en la CPU 1 coincide con `notify_irq` en la CPU 0. El padre recoge a V, vacía el i8042 y sus propios avisos, y un hijo nuevo (uid 1001 en las rondas impares) cuenta su buzón.
+
+**Al final**, `REG_IRQ(1, 0)` debe quitar la ruta. Se inyecta otro byte y, tras 3 ticks, el bit OBF (bit 0) del 0x64 debe estar a 0: lo ha leído el driver del núcleo.
+
+```
+[T4978-SONDA] 160 rondas con IRQ 1 inyectada (i8042 0xD2) mientras la victima sale en la otra CPU: rondas con fuga=3 (primera: ronda=0 muerto=157 mensajes=3 src=156 tipo=0x4978) avisos_irq_recibidos=160 send_mal=0 montaje_mal=0; quitar ruta=0 inyeccion=true estado_8042_tras_quitar=0x1d
+[TEST 4978] FAIL: fallos_sonda=0x9 (bits: 0 un hijo nuevo recibio mensajes del muerto, 1 SYS_SEND al vivo fallo, 2 sin montaje, 3 REG_IRQ con pid 0 no quito la ruta)
+```
+
+- **Bit 0, el defecto:** en 3 rondas el hijo nuevo recibió los tres mensajes del muerto (src = la sonda, tipo 0x4978). La serie tiene exactamente 3 «lock busy», y cada uno va justo detrás de un aviso de la IRQ:
+
+  ```
+  PROC: exit PID=157 name='test_posix' code=0 ...
+  [IPC] IRQ1 -> PID 156
+  [IPC] cleanup_process: lock busy, skipping
+  ```
+
+  Es una carrera: cuántas rondas pierden la vaciada depende de cuándo atiende la CPU 0 la IRQ, y varía de una pasada a otra. Con 160 rondas y el retardo barriendo la ventana, en esta pasada fueron 3.
+- **Bit 3:** el núcleo viejo guardaba `Some(0)` como ruta, así que la IRQ seguía desviada y nadie leía el byte (0x1d: OBF a 1).
+- Los 160 avisos de la IRQ llegaron a la sonda: cada inyección produjo su IRQ.
+
+Registros completos en `notas/t175/irq/` (fuera del repo): `antes_posix.txt.gz`, `antes_serial.log.gz` y `antes_runner.txt.gz`.

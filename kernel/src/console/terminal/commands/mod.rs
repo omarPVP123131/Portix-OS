@@ -115,7 +115,7 @@ pub fn dispatch(
             if ok(11) { t.write_line("  - Apagar: pide confirmacion antes de apagar OK", LineColor::Normal); }
             if ok(14) { t.write_line("  - Pipelines: Tuberias y filtros interactivos (cat | grep) OK", LineColor::Normal); }
             if ok(13) { t.write_line("  - Redireccion: Escritura y persistencia VFS (>) OK", LineColor::Normal); }
-            if ok(15) { t.write_line("  - VFS: Montaje de particiones Ext2 y Page Cache OK", LineColor::Normal); }
+            if ok(15) { t.write_line("  - VFS: Montaje de particiones Ext2 OK", LineColor::Normal); }
             if let Err(p) = r {
                 let nombre = crate::ui::window::verification::PASOS_UI.get((p as usize).wrapping_sub(1)).copied().unwrap_or("?");
                 t.write_line(&alloc::format!("  [FAIL] UI Window Compositor test failed: paso {} ({})", p, nombre), LineColor::Error);

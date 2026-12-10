@@ -203,7 +203,7 @@
      "if r.is_ok() {"
     ]
    },
-   "VFS: Montaje de particiones Ext2 y Page Cache": {
+   "VFS: Montaje de particiones Ext2 OK": {
     "fichero": "kernel/src/console/terminal/commands/mod.rs",
     "guardas": [
      "if ok(15) {"
@@ -399,7 +399,7 @@
    "Window Manager: Real Process Table, Network State & RTC Clock": "condicional",
    "Window Manager: Interactive Shell Pipelines (|)": "condicional",
    "Window Manager: Interactive VFS Redirection (>)": "condicional",
-   "Window Manager: Ext2 Filesystem & Page Cache": "condicional",
+   "Window Manager: Ext2 Filesystem Mount": "condicional",
    "T-005: las 6 comprobaciones de hilos pasan (el programa lo decide, no la suite)": "condicional",
    "T-017: las 5 comprobaciones pasan (el programa lo decide, no la suite)": "condicional",
    "T-015: 50 sueños de 100 ms, ninguno vuelve antes y el núcleo coincide con el fixture": "condicional",

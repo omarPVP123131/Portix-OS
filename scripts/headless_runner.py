@@ -2939,7 +2939,7 @@ class PortixHeadlessRunner:
         self.check_pattern("Datos reales: tabla de procesos, estado de red y reloj del RTC", "Window Manager: Real Process Table, Network State & RTC Clock", start_idx=idx_ui, timeout=2.0)
         self.check_pattern("Pipelines: Tuberias y filtros interactivos", "Window Manager: Interactive Shell Pipelines (|)", start_idx=idx_ui, timeout=2.0)
         self.check_pattern("Redireccion: Escritura y persistencia VFS", "Window Manager: Interactive VFS Redirection (>)", start_idx=idx_ui, timeout=2.0)
-        self.check_pattern("VFS: Montaje de particiones Ext2 y Page Cache", "Window Manager: Ext2 Filesystem & Page Cache", start_idx=idx_ui, timeout=2.0)
+        self.check_pattern("VFS: Montaje de particiones Ext2 OK", "Window Manager: Ext2 Filesystem Mount", start_idx=idx_ui, timeout=2.0)
 
         # Phase 3.8c: Advanced Terminal Commands
         print("\n[*] Validating Advanced Terminal Commands:")
@@ -6210,8 +6210,8 @@ class PortixHeadlessRunner:
         ("[TEST 2689] elf64 dynamic linker & ldd utility inspection verified", "TEST 2689: ELF64 Dynamic Linker & ldd Inspection"),
         ("[TEST 2690] elf64 shared libraries resolution verified", "TEST 2690: ELF64 Shared Libraries Resolution"),
         ("[TEST 2691] elf64 amd64 system v dynamic relocations table verified", "TEST 2691: ELF64 AMD64 Dynamic Relocations Table"),
-        ("[TEST 2692] audio subsystem /dev/dsp device node verified", "TEST 2692: Audio Subsystem /dev/dsp Device Node"),
-        ("[TEST 2693] audio pcm dma streaming write verified", "TEST 2693: Audio PCM DMA Streaming Write"),
+        ("[TEST 2692] /dev/dsp se abre para lectura y escritura", "TEST 2692: /dev/dsp Opens Read-Write"),
+        ("[TEST 2693] /dev/dsp acepta una escritura de 256 bytes", "TEST 2693: /dev/dsp Accepts a 256-Byte Write (Discarded)"),
         ("[TEST 2694] ext4 filesystem superblock & extent tree structure verified", "TEST 2694: Ext4 Superblock & Extent Tree"),
         ("[TEST 2695] Epoch LV Grand Master Conformance", "TEST 2695: Epoch LV Grand Master Python 3, Dynamic Linker, Audio & Ext4"),
         ("[TEST 2696] x509 ca certificate store & pem decoding verified", "TEST 2696: X.509 CA Certificate Store & PEM Decoding"),
@@ -6241,7 +6241,7 @@ class PortixHeadlessRunner:
         ("[TEST 2720] linux x86_64 abi sigaltstack and prlimit64 resource controls verified", "TEST 2720: Linux x86_64 ABI sigaltstack & prlimit64 Controls"),
         ("[TEST 2721] c++ runtime standard abi resolution verified", "TEST 2721: C++ Runtime Standard ABI (libstdc++.so.6) Resolution"),
         ("[TEST 2722] java openjdk jvm standard abi resolution verified", "TEST 2722: Java OpenJDK JVM Standard ABI (libjvm.so) Resolution"),
-        ("[TEST 2723] audio hardware dma streaming and pcm device verified", "TEST 2723: Audio Hardware DMA Streaming & PCM Device (/dev/dsp)"),
+        ("[TEST 2723] /dev/dsp abierto con O_WRONLY acepta 128 bytes", "TEST 2723: /dev/dsp Write-Only Accepts 128 Bytes (Discarded)"),
         ("[TEST 2724] ext4 filesystem extent tree data structures verified", "TEST 2724: Ext4 Filesystem Extent Tree Data Structures (0xF30A)"),
         ("[TEST 2725] Epoch LVIII Grand Master Conformance", "TEST 2725: Epoch LVIII Grand Master Linux Binary Compatibility & Extents"),
         ("[TEST 2726] dynamic elf got/plt amd64 relocation types verified", "TEST 2726: Dynamic ELF GOT/PLT AMD64 Relocation Types"),

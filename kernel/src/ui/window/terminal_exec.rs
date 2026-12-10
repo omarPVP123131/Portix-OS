@@ -156,7 +156,7 @@ impl WindowManager {
                 self.term_lines.clear();
             }
             "help" => {
-                lines.push(String::from("Comandos: uname, uptime, free, ps, ls, cd, pwd, cat, echo, clear, edit, calc, files, monitor, help, mount, date, cache"));
+                lines.push(String::from("Comandos: uname, uptime, free, ps, ls, cd, pwd, cat, echo, clear, edit, calc, files, monitor, help, mount, date"));
                 lines.push(String::from("Sistema: install N, persistencia, dmesg [N|-g TEXTO], depuracion on|off"));
                 lines.push(String::from("Terminal real: bash, nano <fichero>, exec <programa> (cualquier ELF de /bin o /usr/bin). Ctrl+Alt+T abre bash."));
             }
@@ -212,10 +212,6 @@ impl WindowManager {
                         lines.push(format!("{} on {} type {} ({})", c[0], c[1], c[2], c[3]));
                     }
                 }
-            }
-            "cache" => {
-                let (hits, misses, ratio) = crate::drivers::storage::cache::cache_get_stats();
-                lines.push(format!("Page Cache: {} aciertos, {} fallos, {}% tasa de exito", hits, misses, ratio));
             }
             "cow" | "vm" => {
                 let (cow_f, cow_c, dem_f, sw_in, sw_out, sw_used) = crate::mem::paging::get_vm_advanced_stats();

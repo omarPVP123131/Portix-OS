@@ -131,7 +131,7 @@ cambiar nada.
    a byte (`pipe_read_byte`, trozos de 128 bytes). **Arreglado** (TEST 4937):
    ver «Antes y después».
 2. **Releer un fichero que está en la caché, ×352 (comprobado en parte).** La
-   caché de bloques de ext2 es de 2 MiB (`storage/cache.rs`, 64 líneas; el
+   caché de bloques de ext2 es de 2 MiB (`cache_bloques` de `fs/ext2.rs`; el
    perfil de la CI dice «cache de bloques 2048 KiB»). Un fichero de 16 MiB no
    cabe, y cada relectura vuelve al disco: 137 MB/s frente a 48 GB/s. No hay
    caché de páginas de ficheros (ya estaba anotado en los riesgos).

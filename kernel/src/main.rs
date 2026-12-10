@@ -34,7 +34,6 @@ pub mod util;
 pub mod net;
 pub mod lkm;
 pub mod version;
-pub mod crypto;
 pub mod system;
 
 use console::terminal::LineColor;

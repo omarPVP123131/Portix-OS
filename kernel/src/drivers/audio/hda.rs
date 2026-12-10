@@ -542,116 +542,8 @@ impl IntelHdaController {
 
 pub static INTEL_HDA: Spinlock<IntelHdaController> = Spinlock::new(IntelHdaController::new());
 
-// ── Servidor de Mezcla en Tiempo Real (PipeWire/PulseAudio Rust Style) ────────
-
-pub const MAX_MIXER_CLIENTS: usize = 8;
-
-#[derive(Clone, Copy)]
-pub struct MixerClient {
-    pub client_id: u32,
-    pub name: [u8; 16],
-    pub active: bool,
-    pub volume: u8, // 0-100%
-    pub pan: i8,    // -50 (Left) a +50 (Right)
-    pub total_bytes_written: u64,
-}
-
-pub struct AudioMixerServer {
-    pub clients: [MixerClient; MAX_MIXER_CLIENTS],
-    pub master_volume: u8,
-    pub is_muted: bool,
-    pub buffer_latency_ms: u32,
-    pub total_frames_mixed: u64,
-    pub active_client_count: usize,
-}
-
-impl AudioMixerServer {
-    pub const fn new() -> Self {
-        Self {
-            clients: [MixerClient {
-                client_id: 0,
-                name: [0u8; 16],
-                active: false,
-                volume: 100,
-                pan: 0,
-                total_bytes_written: 0,
-            }; MAX_MIXER_CLIENTS],
-            master_volume: 85,
-            is_muted: false,
-            buffer_latency_ms: 12, // 12ms latencia ultra-baja (buffer sub-período)
-            total_frames_mixed: 0,
-            active_client_count: 0,
-        }
-    }
-
-    /// Registra un nuevo flujo de audio de una aplicación
-    pub fn register_client(&mut self, name: &str) -> Option<u32> {
-        for (idx, client) in self.clients.iter_mut().enumerate() {
-            if !client.active {
-                client.client_id = (idx + 1) as u32;
-                client.active = true;
-                client.volume = 100;
-                client.pan = 0;
-                client.total_bytes_written = 0;
-                
-                let bytes = name.as_bytes();
-                let len = bytes.len().min(15);
-                client.name[..len].copy_from_slice(&bytes[..len]);
-                client.name[len] = 0;
-
-                self.active_client_count += 1;
-                return Some(client.client_id);
-            }
-        }
-        None
-    }
-
-    /// Desconecta un flujo de audio
-    pub fn unregister_client(&mut self, client_id: u32) -> bool {
-        for client in self.clients.iter_mut() {
-            if client.active && client.client_id == client_id {
-                client.active = false;
-                if self.active_client_count > 0 {
-                    self.active_client_count -= 1;
-                }
-                return true;
-            }
-        }
-        false
-    }
-
-    /// Mezcla en tiempo real múltiples canales con atenuación y limitador de picos
-    pub fn mix_and_send(&mut self, out_buffer: &mut [i16], in_samples: &[i16], client_id: u32) {
-        if self.is_muted {
-            out_buffer.fill(0);
-            return;
-        }
-
-        let mut client_gain = 100i32;
-        for c in &mut self.clients {
-            if c.active && c.client_id == client_id {
-                client_gain = c.volume as i32;
-                c.total_bytes_written += (in_samples.len() * 2) as u64;
-                break;
-            }
-        }
-
-        let master_gain = self.master_volume as i32;
-        let scale = (master_gain * client_gain) / 100;
-
-        for (out, &input) in out_buffer.iter_mut().zip(in_samples.iter()) {
-            let scaled = (input as i32 * scale) / 100;
-            // Soft clipping limiter
-            let clamped = scaled.clamp(-32768, 32767) as i16;
-            *out = clamped;
-        }
-
-        self.total_frames_mixed += (out_buffer.len() / 2) as u64;
-        INTEL_HDA.lock().write_pcm_samples(out_buffer);
-    }
-}
-
-pub static AUDIO_SERVER: Spinlock<AudioMixerServer> = Spinlock::new(AudioMixerServer::new());
+// [T-151] Aquí había un «servidor de mezcla» (`AudioMixerServer`) con tres
+// clientes registrados al arrancar y que no usaba nadie: se retiró.
 
 /// Dirección del BAR del controlador detectada por el escaneo PCI. Vacía = 0,
 /// y en ese caso el controlador declara el silicio AUSENTE (nada de valores
@@ -663,12 +555,8 @@ pub fn registrar_mmio_base(base: u64) {
     HDA_MMIO_BASE.store(base, core::sync::atomic::Ordering::Release);
 }
 
-/// Inicialización del subsistema Intel HDA y servidor de mezcla
+/// Inicialización del controlador Intel HDA (identidad del códec por verbos).
 pub fn init() {
     let base = HDA_MMIO_BASE.load(core::sync::atomic::Ordering::Acquire);
     INTEL_HDA.lock().init(base);
-    let mut srv = AUDIO_SERVER.lock();
-    srv.register_client("Desktop UI");
-    srv.register_client("Terminal Bells");
-    srv.register_client("Media Player");
 }

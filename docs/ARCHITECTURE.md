@@ -132,7 +132,7 @@ La VFS define operaciones comunes y adaptadores. Los que prueba la suite:
 - **ramfs:** `/tmp` y `/dev/shm`.
 - **procfs** y **devfs:** información del núcleo y de los procesos, y dispositivos.
 
-En `kernel/src/drivers/storage/` hay también `ext4.rs`, `iso9660.rs` y `tmpfs.rs`; su alcance real se revisa con T-151.
+No hay ext4, ISO 9660 ni tmpfs propios: `mount -t tmpfs` monta un ramfs. Los ficheros `ext4.rs`, `iso9660.rs` y `tmpfs.rs` que había en `kernel/src/drivers/storage/` no los llamaba nadie y se retiraron con T-151 ([inventario](evidencias/t151/inventario.md)).
 
 La build genera una raíz ext2 con `mke2fs` y puede comprobarla con `e2fsck`/`debugfs`. Estas herramientas externas son especialmente útiles porque no dependen del VFS de Portix para validar el resultado.
 
@@ -142,7 +142,7 @@ La pila incluye Ethernet, ARP, IPv4/IPv6, ICMP, DHCP, DNS, UDP y TCP en distinto
 
 Las tarjetas de red con driver son e1000 (la de las pruebas en QEMU), PCnet y virtio-net (VirtualBox). NVMe, AHCI, IDE, xHCI, HDA y otros controladores tienen rutas de inicialización y sondas específicas. «Dispositivo emulado por QEMU» y «dispositivo físico soportado» son afirmaciones distintas (RFC-0022).
 
-Hay módulos cuyo comentario promete más de lo que la suite comprueba (`net/wifi_80211.rs`, la pila de `gpu/`, el audio multicanal…). Hasta que T-151 los revise, no cuentan como soporte.
+T-151 retiró los módulos que se compilaban sin que nadie los llamara (Wi-Fi, cortafuegos, TLS del núcleo, audio multicanal…); `scripts/test_modulos_vivos.py` impide que vuelvan. `/dev/dsp` acepta las muestras y las descarta (el sonido real es T-184). `drivers/gpu/` es solo el DRM de `/dev/dri/card0`, *dumb buffers* sobre el framebuffer del firmware; sus pruebas son T-185.
 
 ## 9. Ring 3 y formatos ejecutables
 

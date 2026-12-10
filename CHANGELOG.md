@@ -10,6 +10,20 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: fuera los módulos del núcleo que nadie llamaba; `/dev/dsp` y sus pruebas dicen lo que hacen (T-151, RFC-0014).** Inventario medido de todo `kernel/src` en [`docs/evidencias/t151/inventario.md`](docs/evidencias/t151/inventario.md); las decisiones son del usuario.
+- *Retirado:* 13 módulos que se compilaban y no llamaba nadie (3313 líneas).
+  - `wifi_80211.rs` («Wi-Fi 7 y Bluetooth 5.4»: cadenas fijas), `ext4.rs`, `tmpfs.rs` (`mount -t tmpfs` ya montaba un ramfs), `iso9660.rs`, una `ext2.rs` antigua de solo lectura (la de verdad es `fs/ext2.rs`), `cache.rs` y `file_handle.rs`.
+  - `crypto/` (el TLS 1.3 del núcleo; `curl` usa el de `portix_rt`), `net/firewall.rs`, `console/terminal/ansi.rs`, `ui/exception.rs`, y el audio `multichannel.rs` y `duplex.rs`.
+  - Dentro de `audio/mod.rs` y `hda.rs`, el mezclador de tonos y el «servidor de mezcla», que tampoco usaba nadie. Del mezclador queda el volumen que leen los ioctl de `/dev/dsp`.
+  - La orden `cache` de la terminal del núcleo, que mostraba siempre 0 de una caché sin uso. El paso 15 de la comprobación del escritorio solo mira `mount`; su chequeo pasa a llamarse «Window Manager: Ext2 Filesystem Mount».
+- *`/dev/dsp`:* sigue aceptando las muestras y descartándolas; ahora el arranque lo dice («acepta las muestras y las descarta (sin salida de sonido, T-184)») en vez de anunciar un sintetizador y un `/dev/snd/pcmC0D0p` que no existe.
+  - TEST 2692, 2693 y 2723 dicen lo que comprueban (`open` y `write`) en vez de «dma streaming verified».
+  - La 2723 era una tautología: si el `open` o el `write` fallaban, valía 128 y pasaba. Ahora falla.
+- *`drivers/gpu/`:* la cabecera ya no promete «VRAM TTM/GEM, vallas y anillos DMA»; describe el DRM de *dumb buffers* que hay.
+- *Control:* `scripts/test_modulos_vivos.py`, con las pruebas del anfitrión. Antes: 5 de 5 fallan. Ahora: pasan (`docs/evidencias/t151/`). Impide que vuelva un módulo sin llamadas.
+- *Tickets nuevos:* T-184 (P3, que `/dev/dsp` llegue al HDA) y T-185 (P2, pruebas que cuenten del DRM).
+- Total de la suite completa: **3126** (sin cambios: las tres pruebas de `/dev/dsp` y el chequeo del paso 15 siguen contando), sin certificar.
+
 **Etapa 0: una página de un `mmap` de fichero que no se pudo leer ya no se mapea a cero (T-179, RFC-0014).** Hallazgo de T-109: dentro de Portix, el hijo de `uv_spawn` de AutoMoc moría con 127 antes de `execve` y Qt6 no compilaba en la sonda de la CI.
 - *Lo que estaba mal:* `stat`, `open` de solo lectura, `read` y `close` se intentan primero sin el cerrojo grande, y en ese intento ext2 no va al disco: aborta con EIO y la syscall se repite con el cerrojo.
   - La ruta de la syscall se copia validando cada página, y la validación rellena las páginas perezosas sin pasar por el `#PF`. Si era un `mmap` de fichero con el bloque fuera de la caché, el EIO se ignoraba y **la página a cero se mapeaba para siempre**.

@@ -1,6 +1,5 @@
 // kernel/src/ui/mod.rs — PORTIX Modern Desktop Environment
 
-pub mod exception;
 pub mod input;
 pub mod protocol;
 pub mod window;

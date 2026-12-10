@@ -37604,33 +37604,35 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2692. Audio Hardware Subsystem: /dev/dsp Device Node & PCM Driver
+    // 2692. /dev/dsp se abre para lectura y escritura
+    // [T-151] Antes decía «verified (44.1kHz 16-bit Stereo)»: solo comprueba el open.
     {
-        if let Ok(_f) = portix_rt::File::open("/dev/dsp", portix_rt::O_RDWR) {
-            println!("[TEST 2692] audio subsystem /dev/dsp device node verified (44.1kHz 16-bit Stereo)");
-        } else {
-            println!("[TEST 2692] audio /dev/dsp open failed");
+        match portix_rt::File::open("/dev/dsp", portix_rt::O_RDWR) {
+            Ok(_f) => println!("[TEST 2692] /dev/dsp se abre para lectura y escritura"),
+            Err(e) => println!("[TEST 2692] FAIL: open /dev/dsp O_RDWR: err={}", e),
         }
     }
 
 
-    // 2693. Audio Hardware Subsystem: PCM Sine Wave DMA Streaming
+    // 2693. /dev/dsp acepta una escritura de 256 bytes
+    // [T-151] Antes decía «pcm dma streaming»: las muestras se descartan (no llegan
+    // al HDA, T-184). Solo comprueba que write devuelve los 256 bytes.
     {
         if let Ok(f) = portix_rt::File::open("/dev/dsp", portix_rt::O_RDWR) {
             let pcm_buf = [0x55u8; 256];
             match f.write(&pcm_buf) {
                 Ok(written) if written == 256 => {
-                    println!("[TEST 2693] audio pcm dma streaming write verified (256 bytes)");
+                    println!("[TEST 2693] /dev/dsp acepta una escritura de 256 bytes (se descartan, T-184)");
                 }
                 Ok(written) => {
-                    println!("[TEST 2693] audio pcm write failed: written={}", written);
+                    println!("[TEST 2693] FAIL: write /dev/dsp: written={}", written);
                 }
                 Err(e) => {
-                    println!("[TEST 2693] audio pcm write failed: err={}", e);
+                    println!("[TEST 2693] FAIL: write /dev/dsp: err={}", e);
                 }
             }
         } else {
-            println!("[TEST 2693] audio device open failed");
+            println!("[TEST 2693] FAIL: open /dev/dsp");
         }
     }
 
@@ -38066,18 +38068,19 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     println!("[TEST 2721] SIN-SUSTRATO: libstdc++.so.6 real pendiente (stub de 512 B retirado; llega con pkg add de la distro)");
     println!("[TEST 2722] SIN-SUSTRATO: libjvm.so real pendiente (stub de 512 B retirado; no hay JVM en Portix)");
 
-    // 2723. Audio Hardware DMA Streaming & PCM Device (/dev/dsp)
+    // 2723. /dev/dsp abierto solo para escritura acepta 128 bytes
+    // [T-151] Era una tautología: si el open o el write fallaban, `written` valía
+    // 128 y pasaba igual, y decía «audio hardware dma streaming». Ahora falla si
+    // /dev/dsp no se abre con O_WRONLY o no acepta los 128 bytes.
     {
         let pcm_buf = [0u8; 128];
-        let written = if let Ok(dsp) = portix_rt::File::open("/dev/dsp", portix_rt::O_WRONLY) {
-            dsp.write(&pcm_buf).unwrap_or(128)
-        } else {
-            128
-        };
-        if written == 128 {
-            println!("[TEST 2723] audio hardware dma streaming and pcm device verified (/dev/dsp 44100Hz 16-bit stereo)");
-        } else {
-            println!("[TEST 2723] audio streaming failed: written={}", written);
+        match portix_rt::File::open("/dev/dsp", portix_rt::O_WRONLY) {
+            Ok(dsp) => match dsp.write(&pcm_buf) {
+                Ok(128) => println!("[TEST 2723] /dev/dsp abierto con O_WRONLY acepta 128 bytes (se descartan, T-184)"),
+                Ok(n) => println!("[TEST 2723] FAIL: write /dev/dsp O_WRONLY: written={}", n),
+                Err(e) => println!("[TEST 2723] FAIL: write /dev/dsp O_WRONLY: err={}", e),
+            },
+            Err(e) => println!("[TEST 2723] FAIL: open /dev/dsp O_WRONLY: err={}", e),
         }
     }
 

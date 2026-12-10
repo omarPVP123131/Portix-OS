@@ -4,7 +4,6 @@ pub mod nic;
 pub mod pcnet;
 pub mod pio;
 pub mod virtio_net;
-pub mod wifi_80211;
 
 use crate::drivers::bus::pci::PciBus;
 use crate::drivers::serial;

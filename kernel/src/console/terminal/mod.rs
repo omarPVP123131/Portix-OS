@@ -10,7 +10,6 @@
 pub mod fmt;
 pub mod commands;
 pub mod editor;
-pub mod ansi;
 
 // ── Constantes públicas ───────────────────────────────────────────────────────
 

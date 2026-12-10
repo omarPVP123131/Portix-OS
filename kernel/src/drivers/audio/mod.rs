@@ -2,8 +2,6 @@
 #![allow(dead_code)]
 
 pub mod hda;
-pub mod multichannel;
-pub mod duplex;
 
 use crate::drivers::serial;
 use crate::arch::spinlock::Spinlock;
@@ -14,7 +12,8 @@ pub enum AudioDriverType {
     None,
     Ac97,
     IntelHda,
-    SoftwareSynthesizer,
+    /// [T-151] Sin controlador: `/dev/dsp` acepta las muestras y las descarta.
+    Descarte,
 }
 
 pub struct AudioDevice {
@@ -141,8 +140,8 @@ pub fn audio_init() {
     }
 
     if !found {
-        dev.driver_type = AudioDriverType::SoftwareSynthesizer;
-        serial::write_str("[AUDIO] Hardware PCI de sonido no presente; activado sintetizador de audio virtual PCM en /dev/dsp [OK]\n");
+        dev.driver_type = AudioDriverType::Descarte;
+        serial::write_str("[AUDIO] Hardware PCI de sonido no presente\n");
     }
 
     dev.sample_rate = 44100;
@@ -153,9 +152,9 @@ pub fn audio_init() {
     drop(dev);
 
     hda::init();
-    multichannel::multichannel_audio_init();
-    duplex::audio_duplex_init();
-    serial::write_str("[AUDIO] Dispositivos /dev/dsp y /dev/snd/pcmC0D0p registrados exitosamente\n");
+    // [T-151] /dev/dsp todavía no lleva las muestras al HDA (T-184): lo dice el
+    // arranque en vez de anunciar un sintetizador y un /dev/snd/pcmC0D0p que no existen.
+    serial::write_str("[AUDIO] /dev/dsp registrado: acepta las muestras y las descarta (sin salida de sonido, T-184)\n");
 }
 
 // ── Streaming de Audio desde Espacio de Usuario ───────────────────────────────
@@ -177,7 +176,7 @@ pub fn audio_write(user_buf: usize, count: usize) -> i64 {
             return -14; // -EFAULT
         }
 
-        // Si es hardware AC97 o sintetizador, consumir los samples
+        // [T-151] Las muestras se descartan: no hay camino al HDA todavía (T-184).
         total_copied += to_copy;
     }
 
@@ -253,141 +252,17 @@ pub fn audio_ioctl(cmd: u64, arg: usize) -> i32 {
     }
 }
 
-// ── Mezclador de Audio Multicanal (AudioMixer) ────────────────────────────────
+// ── Volumen de /dev/dsp (SOUND_PCM_*_VOLUME) ──────────────────────────────────
+// [T-151] Antes había aquí un mezclador de tonos (`AudioMixer`, clics de la UI,
+// notas) cuyo `mix_samples` no llamaba nadie: no sonaba nada. Solo se conserva
+// el volumen que leen y escriben los ioctl.
 
-pub const MAX_AUDIO_CHANNELS: usize = 8;
-
-#[derive(Clone, Copy, Debug)]
-pub struct AudioChannel {
-    pub active: bool,
-    pub volume: u8, // 0..100
-    pub freq_hz: u32,
-    pub duration_remaining_ms: u32,
-    pub phase: u32,
-}
-
-impl AudioChannel {
-    pub const fn empty() -> Self {
-        Self {
-            active: false,
-            volume: 80,
-            freq_hz: 0,
-            duration_remaining_ms: 0,
-            phase: 0,
-        }
-    }
-}
-
-pub struct AudioMixer {
-    pub channels: [AudioChannel; MAX_AUDIO_CHANNELS],
-    pub master_volume: u8, // 0..100
-    pub is_muted: bool,
-    pub total_samples_mixed: u64,
-}
-
-impl AudioMixer {
-    pub const fn new() -> Self {
-        Self {
-            channels: [AudioChannel::empty(); MAX_AUDIO_CHANNELS],
-            master_volume: 100,
-            is_muted: false,
-            total_samples_mixed: 0,
-        }
-    }
-
-    pub fn set_master_volume(&mut self, vol: u8) {
-        self.master_volume = vol.min(100);
-        self.is_muted = false;
-    }
-
-    pub fn toggle_mute(&mut self) -> bool {
-        self.is_muted = !self.is_muted;
-        self.is_muted
-    }
-
-    pub fn play_tone(&mut self, channel: usize, freq_hz: u32, duration_ms: u32, volume: u8) {
-        if channel < MAX_AUDIO_CHANNELS {
-            self.channels[channel] = AudioChannel {
-                active: true,
-                volume: volume.min(100),
-                freq_hz,
-                duration_remaining_ms: duration_ms,
-                phase: 0,
-            };
-        }
-    }
-
-    pub fn stop_channel(&mut self, channel: usize) {
-        if channel < MAX_AUDIO_CHANNELS {
-            self.channels[channel].active = false;
-        }
-    }
-
-    pub fn mix_samples(&mut self, out_buffer: &mut [i16]) {
-        if self.is_muted || self.master_volume == 0 {
-            out_buffer.fill(0);
-            return;
-        }
-
-        let sample_rate = 44100u32;
-        let master_gain = (self.master_volume as i32 * 256) / 100;
-
-        for sample in out_buffer.iter_mut() {
-            let mut mixed = 0i32;
-
-            for ch in &mut self.channels {
-                if !ch.active || ch.freq_hz == 0 {
-                    continue;
-                }
-
-                let period = sample_rate / ch.freq_hz.max(1);
-                let half_period = period / 2;
-                let ch_sample = if (ch.phase % period) < half_period {
-                    4000i32
-                } else {
-                    -4000i32
-                };
-
-                let ch_gain = (ch.volume as i32 * 256) / 100;
-                mixed += (ch_sample * ch_gain) / 256;
-
-                ch.phase = (ch.phase + 1) % sample_rate;
-            }
-
-            let final_sample = (mixed * master_gain) / 256;
-            *sample = final_sample.clamp(-32768, 32767) as i16;
-            self.total_samples_mixed += 1;
-        }
-    }
-}
-
-pub static AUDIO_MIXER: Spinlock<AudioMixer> = Spinlock::new(AudioMixer::new());
-
-pub fn audio_play_ui_click() {
-    let mut mixer = AUDIO_MIXER.lock();
-    mixer.play_tone(0, 880, 20, 50); // La5 a 880Hz durante 20ms
-}
-
-pub fn audio_play_window_open() {
-    let mut mixer = AUDIO_MIXER.lock();
-    mixer.play_tone(0, 523, 60, 60); // Do5 a 523Hz durante 60ms
-}
-
-pub fn audio_play_note(freq_hz: u32, duration_ms: u32) {
-    let mut mixer = AUDIO_MIXER.lock();
-    mixer.play_tone(1, freq_hz, duration_ms, 75);
-}
+static VOLUMEN: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(100);
 
 pub fn audio_set_master_volume(vol: u8) {
-    AUDIO_MIXER.lock().set_master_volume(vol);
+    VOLUMEN.store(vol.min(100), core::sync::atomic::Ordering::Relaxed);
 }
 
 pub fn audio_get_master_volume() -> u8 {
-    let mixer = AUDIO_MIXER.lock();
-    if mixer.is_muted { 0 } else { mixer.master_volume }
+    VOLUMEN.load(core::sync::atomic::Ordering::Relaxed)
 }
-
-pub fn audio_toggle_mute() -> bool {
-    AUDIO_MIXER.lock().toggle_mute()
-}
-

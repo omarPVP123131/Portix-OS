@@ -35,7 +35,7 @@ pub const PASOS_UI: [&str; 15] = [
     "Consola de recuperacion: teclado, uptime, ps y free",
     "redireccion > a un fichero del VFS",
     "tuberia cat | grep",
-    "mount (ext2) y cache (Page Cache)",
+    "mount (ext2)",
 ];
 
 fn solo_enfocada(wm: &WindowManager, idx: usize) -> bool {
@@ -227,13 +227,11 @@ impl WindowManager {
         }
 
 
-        // 15. Montaje Ext2 y Telemetria de Page Cache
+        // 15. Montaje ext2. [T-151] Ya no mira la orden `cache`: mostraba las
+        // cifras de una caché de sectores que no usaba nadie (siempre 0).
         paso = 15;
         wm.execute_term_command("mount", &hw);
         if !wm.term_lines.iter().any(|l| l.contains("type ext2")) {            return Err(paso);
-        }
-        wm.execute_term_command("cache", &hw);
-        if !wm.term_lines.iter().any(|l| l.contains("Page Cache")) {            return Err(paso);
         }
 
         Ok(())

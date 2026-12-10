@@ -194,6 +194,75 @@ class MarcadoresDeLaSonda(unittest.TestCase):
         self.assertEqual(sin_emisor, [], "la sonda espera rótulos que ya nadie imprime")
 
 
+class SesionesDelWm(unittest.TestCase):
+    """Sonda de f6dfa29: Qt6 abortaba sin plugin `wayland` y, sin ventana ni
+    segundo slot, la sonda no cerraba portix-wm; las órdenes siguientes (el
+    `cat` de estado, SDL2, EGL) caían en el GUI como pulsaciones."""
+
+    class Corredor:
+        def __init__(self, log: str, vuelve: bool):
+            import threading
+            self.log = log
+            self.log_lock = threading.Lock()
+            self.vuelve = vuelve
+            self.enviado: list[str] = []
+
+        def qmp(self, orden, args):
+            self.enviado.append(args["command-line"])
+
+        def send_raw(self, texto):
+            self.enviado.append(texto)
+
+        def wait_for_pattern(self, patron, start_idx=0, timeout=0):
+            if self.vuelve:
+                self.log += patron + "\n"
+            return (patron in self.log[start_idx:], None)
+
+    def setUp(self):
+        import sonda_ecosistema_gui_linux as sonda
+        self.sonda = sonda
+        self.dormir = sonda.time.sleep
+        sonda.time.sleep = lambda s: None
+
+    def tearDown(self):
+        self.sonda.time.sleep = self.dormir
+
+    def test_no_teclea_nada_si_el_wm_ya_volvio_a_la_consola(self):
+        r = self.Corredor("run portix-wm\n[RUN] de vuelta en la consola\n", vuelve=False)
+        self.assertTrue(self.sonda.cerrar_sesion_wm(r, 0))
+        self.assertEqual(r.enviado, [])
+
+    def test_cierra_un_wm_vivo_y_espera_la_consola(self):
+        r = self.Corredor("run portix-wm\n[T006-WM-READY]\n", vuelve=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(self.sonda.cerrar_sesion_wm(r, 0))
+        self.assertEqual(r.enviado, ["sendkey q", "\t", "q"])
+
+    def test_cada_sesion_del_wm_se_cierra_sin_condicion(self):
+        """Tras cada `run portix-wm`, antes de la orden siguiente, hay un
+        cerrar_sesion_wm al mismo nivel (no dentro de un if)."""
+        lineas = SONDA.read_text(encoding="utf-8").splitlines()
+        sesiones = 0
+        for i, l in enumerate(lineas):
+            if 'send_command("run portix-wm' not in l:
+                continue
+            sesiones += 1
+            sangria = len(l) - len(l.lstrip())
+            cerrada = False
+            for m in lineas[i + 1:]:
+                if "send_command(" in m or "run_espera(" in m:
+                    break
+                if (m.strip().startswith("cerrar_sesion_wm(")
+                        and len(m) - len(m.lstrip()) == sangria):
+                    cerrada = True
+                    break
+            self.assertTrue(cerrada, f"sesion sin cerrar: linea {i + 1}: {l.strip()}")
+        self.assertGreaterEqual(sesiones, 5)
+
+    def test_el_sdk_qt6_trae_el_plugin_wayland(self):
+        self.assertIn("qt6-wayland", self.sonda.PKGS_ECO_QT6.split())
+
+
 class Documentacion(unittest.TestCase):
     def test_leeme_marca_las_capturas_como_historicas(self):
         self.assertTrue(LEEME.is_file(), f"falta {LEEME.relative_to(RAIZ)}")

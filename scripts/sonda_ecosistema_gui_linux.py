@@ -52,7 +52,10 @@ from sonda_compilar_gui_linux import (  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 
 PKGS_ECO_BUILD = "cmake meson ninja-build pkgconf g++-14"
-PKGS_ECO_QT6 = "qt6-base-dev qt6-base-dev-tools"
+# qt6-wayland trae el plugin de plataforma `wayland` (libqwayland-*.so): sin él
+# Qt aborta al arrancar bajo portix-wm («Could not find the Qt platform plugin
+# "wayland"», sonda de f6dfa29).
+PKGS_ECO_QT6 = "qt6-base-dev qt6-base-dev-tools qt6-wayland"
 PKGS_ECO_SDL_EGL = "libsdl2-dev libegl-dev libgles-dev libgl-dev libxkbcommon-dev"
 
 FASE_A_SH = """#!/bin/busybox sh
@@ -139,6 +142,34 @@ def run_espera(r: PortixHeadlessRunner, comando: str, timeout: float = 60.0) -> 
     print(f"    [PASO] {comando[:70]} fin={fin} dt={time.monotonic() - t0:.0f}s",
           flush=True)
     return texto
+
+
+def cerrar_sesion_wm(r: PortixHeadlessRunner, idx: int, timeout: float = 40.0) -> bool:
+    """Cierra la sesión de portix-wm abierta desde `idx` y espera la consola.
+
+    Hay que llamarla SIEMPRE antes de teclear la orden siguiente: si el WM
+    sigue vivo (cliente caído, patrón agotado...), lo tecleado cae en el GUI
+    como pulsaciones y envenena las fases siguientes (sonda de f6dfa29: el
+    `run cat` del paso 4 cerró el WM con su `q` y el paso 5 se tragó las
+    órdenes de SDL2 y EGL). Si el WM ya volvió a la consola no envía nada:
+    un `\tq` suelto quedaría en la línea del shell.
+    """
+    marca = "[RUN] de vuelta en la consola"
+    with r.log_lock:
+        ya = marca in r.log[idx:]
+    if ya:
+        return True
+    hmp(r, "sendkey q")
+    time.sleep(1.0)
+    with r.log_lock:
+        ya = marca in r.log[idx:]
+    if not ya:
+        r.send_raw("\t")
+        r.send_raw("q")
+    ok, _ = r.wait_for_pattern(marca, start_idx=idx, timeout=timeout)
+    if not ok:
+        print("[WARN] la sesion de portix-wm no volvio a la consola", flush=True)
+    return bool(ok)
 
 
 def geometria_slot(texto: str, slot: int) -> tuple[int, int, int, int] | None:
@@ -363,9 +394,7 @@ def main() -> int:
             idx_q = r.get_log_len()
             hmp(r, "sendkey q")
             r.wait_for_pattern("[T006-DISCONNECT]", start_idx=idx_q, timeout=35)
-            r.send_raw("\t")
-            r.send_raw("q")
-            r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
+        cerrar_sesion_wm(r, idx)
         with r.log_lock:
             t_qt = limpiar_ruido(r.log[idx:])
         t_qt_state = run_espera(r, "run /bin/cat /tmp/qt6-studio-state", 20)
@@ -507,13 +536,9 @@ def main() -> int:
             resize_ok = bool(ok_r and "[T006-RESIZE] slot=0" in t_r)
             snap_mw2 = capturar_png(r, evid_dir / "MULTIVENTANA-2-resize.png")
 
-            # Salida limpia de la ventana restante y del WM.
-            hmp(r, "sendkey q")
-            time.sleep(1.0)
-            r.send_raw("\t")
-            r.send_raw("q")
-            r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
-
+        # Salida de la ventana restante y del WM, haya o no dos slots.
+        cerrar_sesion_wm(r, idx)
+        if geo0 and geo1:
             # State files are only readable once the WM session has returned
             # to the console: typing `run cat ...` earlier fed the command
             # text to the GUI as keystrokes and poisoned every later step.
@@ -552,12 +577,8 @@ def main() -> int:
             hmp(r, "sendkey q")
             time.sleep(1.5)
         # La sesion del WM debe cerrarse SIEMPRE antes de teclear el cat de
-        # estado: si no, el comando cae dentro del GUI y envenena las fases
-        # siguientes (aun sin frame, el WM puede seguir vivo tras un crash
-        # del cliente o un timeout del patron).
-        r.send_raw("\t")
-        r.send_raw("q")
-        r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
+        # estado (ver cerrar_sesion_wm).
+        cerrar_sesion_wm(r, idx)
         with r.log_lock:
             t_sdl = limpiar_ruido(r.log[idx:])
         t_sdl_state = run_espera(r, "run /bin/cat /tmp/sdl2-studio-state", 20)
@@ -574,9 +595,7 @@ def main() -> int:
         r.send_command("run portix-wm --wayland-exec /usr/local/bin/portix-egl-studio")
         ok_egl, _ = r.wait_for_pattern("[EGL-STUDIO] salir frames=120", start_idx=idx, timeout=120)
         time.sleep(1.0)
-        r.send_raw("\t")
-        r.send_raw("q")
-        r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
+        cerrar_sesion_wm(r, idx)
         with r.log_lock:
             t_egl = limpiar_ruido(r.log[idx:])
         for line in t_egl.splitlines():
@@ -604,9 +623,7 @@ def main() -> int:
         snap_gl = capturar_png(r, evid_dir / "GTK4-GL-1.png")
         hmp(r, "sendkey q")
         time.sleep(1.5)
-        r.send_raw("\t")
-        r.send_raw("q")
-        r.wait_for_pattern("[RUN] de vuelta en la consola", start_idx=idx, timeout=40)
+        cerrar_sesion_wm(r, idx)
         with r.log_lock:
             # Criterio sobre el CRUDO: limpiar_ruido borra las líneas
             # SCHED, y el serial puede traer `gsk_renderer=` fusionado

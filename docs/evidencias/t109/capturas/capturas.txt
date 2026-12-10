@@ -1,0 +1,5 @@
+[CAPTURA] QT6-STUDIO-1.png OK colores=1146 (mínimo 16)
+[CAPTURA] MULTIVENTANA-1.png OK colores=2270 (mínimo 16)
+[CAPTURA] MULTIVENTANA-2-resize.png OK colores=914 (mínimo 16)
+[CAPTURA] SDL2-STUDIO-1.png OK colores=825 (mínimo 16)
+[CAPTURA] GTK4-GL-1.png OK colores=1929 (mínimo 16)

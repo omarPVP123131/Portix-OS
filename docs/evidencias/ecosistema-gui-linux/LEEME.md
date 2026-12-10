@@ -33,3 +33,6 @@ los Studio dentro de Portix y los ejecuta sobre el `portix-wm` actual.
   componer no cuenta.
 - **Mediciones de los pasos 0-8 y resumen:** salen como anotaciones del run y en el
   resumen del paso, que se leen sin token.
+- **Primera pasada completa:** run 48485960421 (`3c33a66`, 2026-11-28), con las 13
+  mediciones en `True`. Copia de sus capturas en
+  [`docs/evidencias/t109/capturas/`](../t109/capturas/), que no caduca.

@@ -53,7 +53,12 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - que cada uno de los 26 rótulos que espera la sonda siga teniendo emisor en `portix-wm`, `portix-wl`, los Studio o el núcleo;
   - que una captura de uno o dos colores, o un fichero que no es PNG, no valga.
   - Sobre el árbol anterior fallan 12 de las 13 (`docs/evidencias/t109/`).
-- Total de la suite completa: **3124** (sin cambios: la sonda gráfica corre aparte), sin certificar.
+- *Resultado:* las 13 mediciones dan `True` en la run 48485960421 (`3c33a66`), la primera pasada completa desde la v2.0.0 y la primera en la CI. Las cinco capturas están en el artefacto y, como copia, en `docs/evidencias/t109/capturas/`.
+  - Por el camino salieron T-178 y T-179, ya arreglados: Qt6 no compilaba dentro de Portix. También T-180, pendiente.
+  - Con Qt6 ya compilando (`f6dfa29`), faltaba el plugin de plataforma `wayland` de Qt: `qt6-base-dev` no lo trae y Qt Studio abortaba bajo `portix-wm`. La sonda instala ahora también `qt6-wayland`.
+  - Sin la ventana de Qt, los pasos 4 y 5 no cerraban `portix-wm` y lo tecleado después caía en el GUI: los pasos 6 (SDL2) y 7 (EGL) ni siquiera llegaron a ejecutarse. `cerrar_sesion_wm` cierra ahora cada sesión sin condición.
+  - `test_sonda_gui_ci` pasa a 17 pruebas; las 4 nuevas fallan sobre la sonda anterior.
+- Total de la suite completa: **3126** (sin cambios: la sonda gráfica corre aparte), sin certificar.
 
 **Etapa 0: las comprobaciones del runner que solo miraban un rótulo, revisadas con `banners.json` (T-106, RFC-0014).** El control anti-banner de noviembre cubría los tokens `*PASS*` del núcleo y del userland en Rust; quedaban fuera los guiones, las sondas en C, Python, Java y ensamblador, los rótulos `-OK` y la salida de `test_ui`.
 - *Revisión:* las 65 comprobaciones del runner que esperan un rótulo PASS/OK de un programa propio, o una línea de `test_ui`, quedan clasificadas en la sección `rotulos_runner` de `scripts/auditoria/banners.json`.

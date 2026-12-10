@@ -22,6 +22,9 @@ pub struct RamFile {
     pub data: Vec<u8>,
     /// [CICLO 51 / L3] época UNIX de la última modificación (RTC real).
     pub mtime: u32,
+    /// [T-172] último acceso y último cambio del nodo (época UNIX).
+    pub atime: u32,
+    pub ctime: u32,
 }
 
 fn ahora_epoch() -> u32 {
@@ -60,6 +63,8 @@ impl RamFs {
             gid: 0,
             data: Vec::new(),
             mtime: ahora_epoch(),
+            atime: ahora_epoch(),
+            ctime: ahora_epoch(),
         });
         if serial::trace_enabled() {
             serial::write_str("[RAMFS] created (root /)\n");
@@ -108,6 +113,8 @@ impl RamFs {
             gid: egid,
             data: Vec::new(),
             mtime: ahora_epoch(),
+            atime: ahora_epoch(),
+            ctime: ahora_epoch(),
         });
         if serial::trace_enabled() {
             { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
@@ -154,6 +161,8 @@ impl RamFs {
             gid: egid,
             data: Vec::new(),
             mtime: ahora_epoch(),
+            atime: ahora_epoch(),
+            ctime: ahora_epoch(),
         });
         if serial::trace_enabled() {
             { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
@@ -217,6 +226,7 @@ impl RamFs {
         }
         file.data[start..end].copy_from_slice(data);
         file.mtime = ahora_epoch();
+        file.ctime = file.mtime;
         crate::process::inotify_notify(path, crate::process::IN_MODIFY);
         Ok(data.len())
     }
@@ -235,6 +245,7 @@ impl RamFs {
                 }
                 self.files[idx].data.resize(length, 0);
                 self.files[idx].mtime = ahora_epoch();
+                self.files[idx].ctime = self.files[idx].mtime;
                 return true;
             }
         }
@@ -426,6 +437,8 @@ impl RamFs {
             gid: old_file.gid,
             data: old_file.data.clone(),
             mtime: ahora_epoch(),
+            atime: ahora_epoch(),
+            ctime: ahora_epoch(),
         });
         if serial::trace_enabled() {
             { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
@@ -463,6 +476,8 @@ impl RamFs {
             gid: egid,
             data: target.as_bytes().to_vec(),
             mtime: ahora_epoch(),
+            atime: ahora_epoch(),
+            ctime: ahora_epoch(),
         });
         if serial::trace_enabled() {
             { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
@@ -488,6 +503,7 @@ impl RamFs {
         let idx = self.find(path).ok_or(-2)?; // -ENOENT
         let cur_mode = self.files[idx].mode;
         self.files[idx].mode = (cur_mode & 0o170000) | (mode & 0o7777);
+        self.files[idx].ctime = ahora_epoch(); // [T-172]
         Ok(())
     }
 
@@ -499,6 +515,20 @@ impl RamFs {
         if gid != 0xFFFF_FFFF {
             self.files[idx].gid = gid;
         }
+        self.files[idx].ctime = ahora_epoch(); // [T-172]
+        Ok(())
+    }
+
+    /// [T-172] utimensat(2): atime/mtime (`None` = no tocar) y ctime = ahora.
+    /// Los nodos guardan segundos de 32 bits: fuera de rango, EINVAL.
+    pub fn fijar_tiempos(&mut self, path: &str, atime: Option<u64>, mtime: Option<u64>) -> Result<(), i32> {
+        let idx = self.find(path).ok_or(-2)?; // -ENOENT
+        if atime.map_or(false, |t| t > u32::MAX as u64) || mtime.map_or(false, |t| t > u32::MAX as u64) {
+            return Err(-22); // -EINVAL
+        }
+        if let Some(t) = atime { self.files[idx].atime = t as u32; }
+        if let Some(t) = mtime { self.files[idx].mtime = t as u32; }
+        self.files[idx].ctime = ahora_epoch();
         Ok(())
     }
 

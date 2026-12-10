@@ -64,7 +64,7 @@ impl FatSoloLectura {
     fn meta_de(e: &DirEntryInfo, ino: u64) -> Metadatos {
         let modo = if e.is_dir { 0o040555 } else { 0o100555 };
         let tam = if e.is_dir { 4096 } else { e.size as u64 };
-        Metadatos { modo, uid: 0, gid: 0, tam, ino, nlink: 1, mtime: e.mtime, bloques: (tam + 511) / 512 }
+        Metadatos { modo, uid: 0, gid: 0, tam, ino, nlink: 1, mtime: e.mtime, atime: e.mtime, ctime: e.mtime, bloques: (tam + 511) / 512 }
     }
 }
 

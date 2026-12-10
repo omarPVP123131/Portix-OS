@@ -1770,6 +1770,7 @@ impl Ext2 {
         Metadatos {
             modo: ino.modo as u32, uid: ino.uid as u32, gid: ino.gid as u32, tam: ino.tamano(),
             ino: num as u64, nlink: ino.enlaces as u32, mtime: ino.mtime as u64, bloques: ino.bloques512 as u64,
+            atime: ino.atime as u64, ctime: ino.ctime as u64,
         }
     }
 
@@ -2026,6 +2027,19 @@ impl Ext2 {
         self.escribir_inodo(num, &ino)?;
         self.confirmar()
     }
+    /// [T-172] utimensat(2): el inodo guarda segundos de 32 bits sin signo
+    /// (ext2 rev1, hasta 2106); fuera de rango, EINVAL sin tocar nada.
+    fn fijar_tiempos_lote(&mut self, ruta: &str, atime: Option<u64>, mtime: Option<u64>, seguir: bool) -> Resultado<()> {
+        let (num, mut ino) = self.resolver_con(ruta, seguir)?;
+        if atime.map_or(false, |t| t > u32::MAX as u64) || mtime.map_or(false, |t| t > u32::MAX as u64) {
+            return Err(errno::EINVAL);
+        }
+        if let Some(t) = atime { ino.atime = t as u32; }
+        if let Some(t) = mtime { ino.mtime = t as u32; }
+        ino.ctime = ahora();
+        self.escribir_inodo(num, &ino)?;
+        self.confirmar()
+    }
     fn enlazar_lote(&mut self, existente: &str, nuevo: &str) -> Resultado<()> {
         // [2.2.0] Crear no cambia ninguna ruta que ya existiera (la caché no guarda
         // negativos): no se vacía. Borrar, renombrar y desmontar sí.
@@ -2137,6 +2151,7 @@ impl SistemaDeFicheros for Ext2 {
     fn cambiar_modo(&mut self, ruta: &str, modo: u32) -> Resultado<()> { self.en_lote(|s| s.cambiar_modo_lote(ruta, modo)) }
 
     fn cambiar_propietario(&mut self, ruta: &str, uid: u32, gid: u32) -> Resultado<()> { self.en_lote(|s| s.cambiar_propietario_lote(ruta, uid, gid)) }
+    fn fijar_tiempos(&mut self, ruta: &str, atime: Option<u64>, mtime: Option<u64>, seguir: bool) -> Resultado<()> { self.en_lote(|s| s.fijar_tiempos_lote(ruta, atime, mtime, seguir)) }
 
     fn enlazar(&mut self, existente: &str, nuevo: &str) -> Resultado<()> { self.en_lote(|s| s.enlazar_lote(existente, nuevo)) }
 

@@ -55,6 +55,10 @@ pub struct Metadatos {
     pub ino: u64,
     pub nlink: u32,
     pub mtime: u64,
+    /// [T-172] Último acceso y último cambio del inodo (época UNIX, s). Antes
+    /// sólo había mtime y `stat` lo repetía en los tres campos.
+    pub atime: u64,
+    pub ctime: u64,
     pub bloques: u64,   // en unidades de 512 B
 }
 
@@ -129,6 +133,15 @@ pub trait SistemaDeFicheros: Send {
     fn cambiar_modo(&mut self, ruta: &str, modo: u32) -> Resultado<()>;
     /// [T-001] chown(2): uid/gid = u32::MAX significa "no cambiar".
     fn cambiar_propietario(&mut self, ruta: &str, uid: u32, gid: u32) -> Resultado<()>;
+    /// [T-172] utimensat(2): fija atime y/o mtime (época UNIX en segundos;
+    /// `None` = no tocar, el UTIME_OMIT de Linux) y pone ctime a la hora
+    /// actual. `seguir`: si la ruta acaba en un enlace simbólico, se cambia su
+    /// destino (sin AT_SYMLINK_NOFOLLOW). Los permisos los mira la llamada.
+    /// Por defecto EROFS: el sistema no guarda fechas que se puedan cambiar
+    /// (la FAT de /boot se monta de solo lectura).
+    fn fijar_tiempos(&mut self, _ruta: &str, _atime: Option<u64>, _mtime: Option<u64>, _seguir: bool) -> Resultado<()> {
+        Err(errno::EROFS)
+    }
     /// [T-001] link(2): enlace duro `nuevo` -> inodo de `existente`.
     /// EPERM si `existente` es un directorio, EEXIST si `nuevo` ya existe.
     fn enlazar(&mut self, existente: &str, nuevo: &str) -> Resultado<()>;

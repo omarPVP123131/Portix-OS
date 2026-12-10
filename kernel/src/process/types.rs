@@ -457,6 +457,12 @@ pub struct Process {
     pub niceness: i32,
     pub rlimit_nofile: u64,
     pub rlimit_nofile_max: u64,
+    /// [T-172] Límites de los demás recursos (`[blando, duro]` por RLIMIT_*;
+    /// NOFILE va en los dos campos de arriba). Un bit de `rlim_fijados` a 1
+    /// dice que su recurso ya no tiene el valor inicial: así un proceso que
+    /// nace a ceros hereda los iniciales en vez de límites 0.
+    pub rlim: [[u64; 2]; 16],
+    pub rlim_fijados: u16,
     pub utime: u64,
     pub stime: u64,
     pub cutime: u64,

@@ -6271,8 +6271,8 @@ fn sys_lseek(fd: i32, offset: i64, whence: i32) -> i64 {
 /// [2.1.0] `Stat` a partir de los metadatos del contrato `SistemaDeFicheros`.
 /// Única copia para stat, lstat y fstat: antes eran tres y sólo stat copiaba
 /// mtime, así que `ls -l`, `find -newer` o `tar` (lstat/statx NOFOLLOW) veían
-/// todas las fechas en 1970. `Metadatos` sólo guarda mtime: atime y ctime lo
-/// reutilizan (mejor que 0, que hacía a `make` recompilarlo todo).
+/// todas las fechas en 1970. [T-172] atime y ctime son los del inodo (antes
+/// `Metadatos` sólo guardaba mtime y los tres campos lo repetían).
 fn stat_de_metadatos(st: &mut Stat, path: &str, m: &crate::fs::Metadatos) {
     st.st_mode = m.modo;
     st.st_uid = m.uid;
@@ -6285,8 +6285,8 @@ fn stat_de_metadatos(st: &mut Stat, path: &str, m: &crate::fs::Metadatos) {
     st.st_blocks = if m.bloques > 0 || m.tam == 0 { m.bloques as i64 } else { (st.st_size + 511) / 512 };
     st.st_nlink = m.nlink as u64;
     st.st_mtime = m.mtime as i64;
-    st.st_atime = st.st_mtime;
-    st.st_ctime = st.st_mtime;
+    st.st_atime = m.atime as i64;
+    st.st_ctime = m.ctime as i64;
 }
 
 /// [T-005b] `lstat` por ruta absoluta sin copia al usuario (metadatos del propio nodo,
@@ -8414,19 +8414,31 @@ fn sys_chown(path_ptr: usize, owner: u32, group: u32) -> i64 {
         Some(s) => s,
         None => return -14,
     };
-    // [T-001] Regla POSIX (como Linux sin CAP_CHOWN): root puede todo; el
-    // propietario solo puede "cambiar" el uid a si mismo y el gid a su egid.
+    chown_en_ruta(path, owner, group)
+}
+
+/// [T-001] Regla POSIX (como Linux sin CAP_CHOWN): root puede todo; el
+/// propietario solo puede "cambiar" el uid a si mismo y el gid a uno de sus
+/// grupos. [T-172] La comparten chown y fchown (antes fchown negaba al dueño
+/// y, con root, solo tocaba ramfs); el grupo vale también si es suplementario.
+fn chown_en_ruta(path: &str, owner: u32, group: u32) -> i64 {
     let cur_euid = process::current_euid();
     let cur_fsuid = process::current_fsuid(); // [2.1.1] privilegio por euid; propiedad por fsuid, como Linux
     if cur_euid != 0 {
         let m = match vfs::con_fs(path, |fs| fs.metadatos(path)) {
             Some(Ok(m)) => m,
             Some(Err(e)) => return -(e as i64),
-            None => return if stat_path_internal(path).is_err() { -2 } else { -30 },
+            // [T-172] devfs y /proc: sus nodos son de root; al que no es el
+            // dueño, EPERM (como Linux) antes que EROFS.
+            None => return match stat_path_internal(path) {
+                Err(_) => -2,
+                Ok(st) if st.st_uid != cur_fsuid => -1,
+                Ok(_) => -30,
+            },
         };
         if m.uid != cur_fsuid { return -1; } // -EPERM: no es el dueño
         if owner != u32::MAX && owner != m.uid { return -1; }
-        if group != u32::MAX && group != process::current_fsgid() && group != m.gid { return -1; }
+        if group != u32::MAX && group != m.gid && !process::en_grupo_actual(group) { return -1; }
     }
 
     // [T-001] Por el contrato: ramfs y ext2. Nada de "0 sin hacer nada".
@@ -8441,10 +8453,6 @@ fn sys_fchown(fd: i32, owner: u32, group: u32) -> i64 {
     if fd < 0 || fd >= process::MAX_FDS as i32 {
         return -9; // -EBADF
     }
-    let cur_euid = process::current_euid();
-    if cur_euid != 0 {
-        return -1; // -EPERM
-    }
     let proc = match process::current_process() {
         Some(p) => p,
         None => return -9,
@@ -8454,21 +8462,24 @@ fn sys_fchown(fd: i32, owner: u32, group: u32) -> i64 {
         None => return -9,
     };
     match &entry.fd_type {
+        // Sin inodo con dueño guardado: sin root, EPERM (como antes); con root, EINVAL.
         process::FdType::PipeRead(_) | process::FdType::PipeWrite(_) | process::FdType::Socket(_) | process::FdType::SocketPairEnd { .. } | process::FdType::EventFd(_) | process::FdType::Epoll(_) => {
-            -22 // -EINVAL
+            if process::current_euid() != 0 { -1 } else { -22 } // -EPERM / -EINVAL
         }
         process::FdType::FsFile(info) => {
-            let path_str = match core::str::from_utf8(&info.path[..info.path_len]) {
-                Ok(s) => s,
-                Err(_) => return -22,
-            };
-            let res = vfs::with_ramfs(|ram| ram.chown(path_str, owner, group));
-            match res {
-                Ok(()) => 0,
-                Err(e) => e as i64,
+            // [T-172] La misma regla que chown sobre la ruta del fd, por el
+            // contrato (ramfs y ext2). Antes: sin root, EPERM siempre (Linux
+            // deja al dueño pasar el grupo a uno suyo) y, con root, solo ramfs.
+            let mut ruta = [0u8; 256];
+            let n = info.path_len.min(255);
+            ruta[..n].copy_from_slice(&info.path[..n]);
+            match core::str::from_utf8(&ruta[..n]) {
+                Ok(p) => chown_en_ruta(p, owner, group),
+                Err(_) => -22,
             }
         }
-        _ => 0,
+        // Consola y dispositivos sin inodo propio: son de root; el resto, EPERM.
+        _ => if process::current_euid() == 0 { 0 } else { -1 },
     }
 }
 
@@ -10922,14 +10933,25 @@ fn sys_mknod(path_ptr: usize, mode: u32, _dev: u64) -> i64 {
         None => return -14,
     };
     let file_type = mode & 0o170000;
-    if file_type != 0o010000 && file_type != 0o020000 && file_type != 0o100000 {
+    if file_type != 0o010000 && file_type != 0o020000 && file_type != 0o100000 && file_type != 0o060000 {
         return -22; // -EINVAL
     }
     if (file_type == 0o020000 || file_type == 0o060000) && process::current_euid() != 0 {
         return -1; // -EPERM
     }
+    if file_type == 0o060000 { return MKNOD_BLOQUES; }
     crear_nodo_especial(path, mode) as i64
 }
+
+/// [T-172] mknod/mknodat de un dispositivo de bloques (S_IFBLK): EPERM
+/// también para root, documentado, «hasta que haga falta». Ningún controlador
+/// de Portix atiende un nodo de bloques creado por el usuario (los discos se
+/// leen por el VFS, no por /dev/sdX): es lo que Linux devuelve cuando el
+/// sistema de ficheros no sabe crear nodos (`vfs_mknod` sin `->mknod`). Sin
+/// root también es EPERM, como Linux sin CAP_MKNOD. Antes mknod daba EINVAL
+/// (tipo desconocido) y mknodat, con root, creaba en /tmp un nodo que no
+/// llevaba a ningún disco.
+const MKNOD_BLOQUES: i64 = -1;
 
 /// [CICLO 48] Crea un nodo en ramfs con el tipo pedido (S_IFIFO real: `open`
 /// lo tratara como tuberia con nombre). Devuelve 0, -EEXIST o -ENOENT.
@@ -11139,6 +11161,72 @@ fn sys_faccessat(dirfd: i32, path_ptr: usize, mode: i32, flags: i32) -> i32 {
     match con_dirfd(dirfd, || sys_access(path_ptr, mode)) { Ok(r) => r, Err(e) => e }
 }
 
+/// [T-172] Valores especiales de `tv_nsec` en utimensat (Linux).
+const UTIME_NOW: i64 = (1 << 30) - 1;
+const UTIME_OMIT: i64 = (1 << 30) - 2;
+
+/// [T-172] Lo que pide una llamada de fechas: `None` = las dos a la hora
+/// actual (tiempos NULL o los dos UTIME_NOW); si no, cada fecha es
+/// `Some(segundos)`, `Some(ahora)` con UTIME_NOW o `None` con UTIME_OMIT, y
+/// `explicitos` dice que es un cambio explícito (ATTR_TIMES_SET de Linux).
+struct PeticionTiempos {
+    atime: Option<u64>,
+    mtime: Option<u64>,
+    explicitos: bool,
+}
+
+fn ahora_segundos() -> u64 {
+    crate::time::rtc::now_epoch().max(0) as u64
+}
+
+/// [T-172] Traduce los dos `timespec` de utimensat. Err(-EINVAL) si un
+/// `tv_nsec` no es válido ni especial, o un segundo es negativo (los
+/// sistemas guardan segundos sin signo de 32 bits; el resto lo dice el FS).
+fn peticion_de_timespec(t: Option<[(i64, i64); 2]>) -> Result<PeticionTiempos, i32> {
+    let ahora = ahora_segundos();
+    let v = match t {
+        None => return Ok(PeticionTiempos { atime: Some(ahora), mtime: Some(ahora), explicitos: false }),
+        Some(v) => v,
+    };
+    for &(sec, ns) in &v {
+        if ns != UTIME_NOW && ns != UTIME_OMIT && !(0..1_000_000_000).contains(&ns) { return Err(-22); }
+        if ns != UTIME_NOW && ns != UTIME_OMIT && sec < 0 { return Err(-22); }
+    }
+    if v[0].1 == UTIME_NOW && v[1].1 == UTIME_NOW {
+        return Ok(PeticionTiempos { atime: Some(ahora), mtime: Some(ahora), explicitos: false });
+    }
+    let uno = |(sec, ns): (i64, i64)| match ns { UTIME_OMIT => None, UTIME_NOW => Some(ahora), _ => Some(sec as u64) };
+    Ok(PeticionTiempos { atime: uno(v[0]), mtime: uno(v[1]), explicitos: true })
+}
+
+/// [T-172] Fija las fechas de `path` con la regla de Linux (`vfs_utimes` y
+/// `setattr_prepare`): un cambio explícito exige ser el dueño (fsuid) o root,
+/// si no EPERM; poner las dos a la hora actual vale también con permiso de
+/// escritura, si no EACCES. ctime pasa a la hora actual. Antes utimensat y
+/// utimes solo validaban los argumentos y devolvían 0 sin cambiar nada.
+fn fijar_tiempos_ruta(path: &str, p: &PeticionTiempos, seguir: bool) -> i32 {
+    if path.is_empty() { return -2; } // -ENOENT
+    let m = match vfs::con_fs(path, |fs| if seguir { fs.metadatos(path) } else { fs.metadatos_sin_seguir(path) }) {
+        Some(Ok(m)) => m,
+        Some(Err(e)) => return -e,
+        // devfs y /proc no guardan fechas: EROFS (como un montaje de solo lectura).
+        None => return if stat_path_internal(path).is_err() { -2 } else { -30 },
+    };
+    if process::current_euid() != 0 {
+        let fsuid = process::current_fsuid();
+        if m.uid != fsuid {
+            if p.explicitos { return -1; } // -EPERM
+            let w = if process::en_grupo_actual(m.gid) { m.modo & 0o020 } else { m.modo & 0o002 };
+            if w == 0 { return -13; } // -EACCES
+        }
+    }
+    match vfs::con_fs(path, |fs| fs.fijar_tiempos(path, p.atime, p.mtime, seguir)) {
+        Some(Ok(())) => 0,
+        Some(Err(e)) => -e,
+        None => -30,
+    }
+}
+
 fn sys_utimensat(dirfd: i32, path_ptr: usize, times_ptr: usize, flags: i32) -> i32 {
     if dirfd != AT_FDCWD && (dirfd < 0 || dirfd as usize >= process::MAX_FDS) {
         return -9;
@@ -11153,12 +11241,50 @@ fn sys_utimensat(dirfd: i32, path_ptr: usize, times_ptr: usize, flags: i32) -> i
     if dirfd >= 0 && process::fd_get(proc, dirfd as usize).is_none() {
         return -9;
     }
-    if times_ptr != 0 && !verify_user_buffer(times_ptr, core::mem::size_of::<TimeVal>() * 2) {
-        return -14;
+    let mut t: Option<[(i64, i64); 2]> = None;
+    if times_ptr != 0 {
+        if !verify_user_buffer(times_ptr, 32) {
+            return -14;
+        }
+        let mut b = [0u8; 32];
+        if paging::copy_from_user(&mut b, times_ptr, 32).is_err() {
+            return -14;
+        }
+        let rd = |o: usize| i64::from_ne_bytes(b[o..o + 8].try_into().unwrap_or_default());
+        t = Some([(rd(0), rd(8)), (rd(16), rd(24))]);
+        // Linux: «nada que hacer; ni siquiera se mira la ruta».
+        if rd(8) == UTIME_OMIT && rd(24) == UTIME_OMIT { return 0; }
     }
+    let peticion = match peticion_de_timespec(t) {
+        Ok(p) => p,
+        Err(e) => return e,
+    };
+    let seguir = flags & AT_SYMLINK_NOFOLLOW == 0;
     // utimensat(fd, NULL, ...) opera sobre el propio fd (futimens)
-    if path_ptr == 0 { return if dirfd >= 0 { 0 } else { -14 }; }
-    match con_dirfd(dirfd, || sys_access(path_ptr, 0)) { Ok(0) => 0, Ok(e) => e, Err(e) => e }
+    if path_ptr == 0 {
+        if dirfd < 0 { return -14; }
+        if !seguir { return -22; }
+        let (ruta, n) = match process::fd_get(proc, dirfd as usize).map(|e| match &e.fd_type {
+            process::FdType::FsFile(info) => Some((info.path, info.path_len.min(255))),
+            _ => None,
+        }) {
+            Some(Some(v)) => v,
+            // Tuberías, sockets y demás no guardan fechas en Portix (fstat da 0).
+            _ => return 0,
+        };
+        return match core::str::from_utf8(&ruta[..n]) {
+            Ok(p) => fijar_tiempos_ruta(p, &peticion, true),
+            Err(_) => -22,
+        };
+    }
+    let r = con_dirfd(dirfd, || {
+        let mut buf = [0u8; 256];
+        match read_user_path(path_ptr, &mut buf) {
+            Some(p) => fijar_tiempos_ruta(p, &peticion, seguir),
+            None => -14,
+        }
+    });
+    match r { Ok(v) => v, Err(e) => e }
 }
 
 /// [2.2.0] `struct rusage` del hijo `pid` que `wait4` recoge (RUSAGE_BOTH de
@@ -11226,31 +11352,58 @@ fn sys_getrusage(who: i32, usage_ptr: usize) -> i64 {
     0
 }
 
+/// [T-172] prlimit64 con la regla de Linux. Otro proceso exige la de
+/// `check_prlimit_permission` (la de leer de `acceso_proceso`: el mismo
+/// proceso, root, o el uid y el gid reales del llamador coinciden con el real,
+/// el efectivo y el guardado del objetivo), también para solo leer; si no,
+/// EPERM. El límite nuevo se aplica con `process::fijar_rlimite` (blando >
+/// duro, EINVAL; subir el duro sin root, EPERM) y el anterior se copia
+/// después. Antes: sin root, EPERM incluso para bajar el límite propio; con
+/// root, 0 sin aplicar nada; y con otro pid se leían los límites propios.
 fn sys_prlimit64(pid: i32, resource: i32, new_limit_ptr: usize, old_limit_ptr: usize) -> i64 {
-    if resource < 0 || resource > 15 {
+    if resource < 0 || resource >= process::RLIM_NLIMITS {
         return -22; // -EINVAL
     }
     if pid < 0 {
         return -3; // -ESRCH
     }
-    if pid > 0 {
-        if process::process_by_pid(pid as u64).is_none() {
-            return -3; // -ESRCH
-        }
-    }
     if old_limit_ptr == 0 && new_limit_ptr == 0 {
         return -14; // -EFAULT
     }
-    if old_limit_ptr != 0 {
-        if !verify_user_buffer(old_limit_ptr, core::mem::size_of::<RLimit64>()) {
+    let mut nuevo: Option<RLimit64> = None;
+    if new_limit_ptr != 0 {
+        if !verify_user_buffer(new_limit_ptr, core::mem::size_of::<RLimit64>()) {
             return -14; // -EFAULT
         }
-        // [b191] Misma tabla que getrlimit nativo (antes el 9 se trataba como NPROC=128 y era
-        // RLIMIT_AS: el JVM leía "128 bytes de espacio de direcciones" → "Too small maximum heap").
-        let (cur_val, max_val) = match crate::process::getrlimit(resource) {
-            Ok(v) => v,
-            Err(_) => return -22,
-        };
+        let mut b = [0u8; 16];
+        if paging::copy_from_user(&mut b, new_limit_ptr, 16).is_err() {
+            return -14;
+        }
+        let cur = u64::from_ne_bytes(b[0..8].try_into().unwrap_or_default());
+        let max = u64::from_ne_bytes(b[8..16].try_into().unwrap_or_default());
+        nuevo = Some(RLimit64 { rlim_cur: cur, rlim_max: max });
+    }
+    if old_limit_ptr != 0 && !verify_user_buffer(old_limit_ptr, core::mem::size_of::<RLimit64>()) {
+        return -14; // -EFAULT
+    }
+    let propio = process::current_process().map(|p| p.pid).unwrap_or(0);
+    let objetivo = if pid == 0 || pid as u64 == propio { 0 } else { pid as u64 };
+    if objetivo != 0 {
+        if let Err(e) = acceso_proceso::comprobar(objetivo, acceso_proceso::Modo::Leer) {
+            return e;
+        }
+    }
+    // [b191] Misma tabla que getrlimit nativo (antes el 9 se trataba como NPROC=128 y era
+    // RLIMIT_AS: el JVM leía "128 bytes de espacio de direcciones" → "Too small maximum heap").
+    let viejo = match nuevo {
+        Some(n) => process::fijar_rlimite(objetivo, resource, n.rlim_cur, n.rlim_max),
+        None => process::rlimite_de_pid(objetivo, resource),
+    };
+    let (cur_val, max_val) = match viejo {
+        Ok(v) => v,
+        Err(e) => return e as i64,
+    };
+    if old_limit_ptr != 0 {
         let lim = RLimit64 {
             rlim_cur: cur_val,
             rlim_max: max_val,
@@ -11260,14 +11413,6 @@ fn sys_prlimit64(pid: i32, resource: i32, new_limit_ptr: usize, old_limit_ptr: u
         };
         if paging::copy_to_user(old_limit_ptr, lim_bytes).is_err() {
             return -14;
-        }
-    }
-    if new_limit_ptr != 0 {
-        if !verify_user_buffer(new_limit_ptr, core::mem::size_of::<RLimit64>()) {
-            return -14; // -EFAULT
-        }
-        if process::current_euid() != 0 {
-            return -1; // -EPERM
         }
     }
     0
@@ -12908,11 +13053,16 @@ fn sys_epoll_pwait2(epfd: i32, events_ptr: usize, maxevents: i32, tmo_ts_ptr: us
     sys_epoll_wait(epfd, events_ptr, maxevents, timeout_ms as i32) as i64
 }
 
-fn sys_process_madvise(pidfd: i32, iov_ptr: usize, vlen: usize, advice: i32, flags: u32) -> i64 {
+/// [T-172] process_madvise: primero el acceso al objetivo, como Linux
+/// (`mm_access` con PTRACE_MODE_READ, la regla de leer de `acceso_proceso`, y
+/// CAP_SYS_NICE, es decir root, si no es el propio proceso): pid muerto,
+/// ESRCH; sin permiso, EPERM. Después, EINVAL con cualquier consejo: Linux
+/// acepta MADV_WILLNEED, MADV_COLD, MADV_PAGEOUT y MADV_COLLAPSE, y Portix no
+/// aplica ninguno a otro espacio de direcciones (no hay swap, ni listas LRU,
+/// ni páginas enormes transparentes); el que llama sabe así que no se hizo.
+/// Antes no miraba el acceso y devolvía la suma de longitudes sin hacer nada.
+fn sys_process_madvise(pidfd: i32, _iov_ptr: usize, _vlen: usize, _advice: i32, flags: u32) -> i64 {
     if flags != 0 {
-        return -22; // -EINVAL
-    }
-    if advice < 0 || advice > 19 {
         return -22; // -EINVAL
     }
     if pidfd < 0 || pidfd as usize >= process::MAX_FDS {
@@ -12927,30 +13077,17 @@ fn sys_process_madvise(pidfd: i32, iov_ptr: usize, vlen: usize, advice: i32, fla
         None => return -9,
     };
     let target_pid = match fde.fd_type {
-        process::FdType::PidFd(p) => p,
+        process::FdType::PidFd(p) => p as u64,
         _ => return -9, // -EBADF
     };
-    if process::process_by_pid(target_pid as u64).is_none() {
-        return -3; // -ESRCH
+    if let Err(e) = acceso_proceso::comprobar(target_pid, acceso_proceso::Modo::Leer) {
+        return e;
     }
-    if vlen == 0 {
-        return 0;
+    let mismo = process::process_by_pid(target_pid).map(|t| t.tgid) == Some(process::tgid_actual());
+    if !mismo && process::current_euid() != 0 {
+        return -1; // -EPERM: CAP_SYS_NICE
     }
-    if !verify_user_buffer(iov_ptr, vlen * core::mem::size_of::<IoVec>()) {
-        return -14; // -EFAULT
-    }
-    let mut total_bytes: i64 = 0;
-    let mut iovs = alloc::vec![IoVec::default(); vlen];
-    let iov_bytes = unsafe {
-        core::slice::from_raw_parts_mut(iovs.as_mut_ptr() as *mut u8, vlen * core::mem::size_of::<IoVec>())
-    };
-    if paging::copy_from_user(iov_bytes, iov_ptr, iov_bytes.len()).is_err() {
-        return -14;
-    }
-    for iov in &iovs {
-        total_bytes += iov.iov_len as i64;
-    }
-    total_bytes
+    -22 // -EINVAL: ningún consejo se aplica (ver arriba)
 }
 
 /// [T-103] Solo root cambia la hora (RFC-0004: «solo root» hasta las
@@ -15553,6 +15690,7 @@ fn sys_mknodat(dfd: i32, path_ptr: usize, mode: u32, _dev: u64) -> i32 {
     if (ftype == 0o020000 || ftype == 0o060000) && process::current_euid() != 0 {
         return -1; // -EPERM
     }
+    if ftype == 0o060000 { return MKNOD_BLOQUES as i32; } // [T-172]
     crear_nodo_especial(path, mode)
 }
 
@@ -16080,9 +16218,10 @@ fn sys_utimes(path_ptr: usize, times_ptr: usize) -> i32 {
         Some(s) => s,
         None => return -14,
     };
-    if !path_exists_check(path_str) {
-        return -2; // -ENOENT
-    }
+    // [T-172] utimes(2) son dos `timeval` (segundos, microsegundos) sin
+    // valores especiales; NULL, la hora actual. Hace el cambio con la regla
+    // de utimensat (antes solo validaba y devolvía 0).
+    let mut t: Option<[(i64, i64); 2]> = None;
     if times_ptr != 0 {
         if !verify_user_buffer(times_ptr, 32) {
             return -14; // -EFAULT
@@ -16091,13 +16230,18 @@ fn sys_utimes(path_ptr: usize, times_ptr: usize) -> i32 {
         if paging::copy_from_user(&mut tv_buf, times_ptr, 32).is_err() {
             return -14;
         }
-        let usec1 = i64::from_ne_bytes(tv_buf[8..16].try_into().unwrap_or_default());
-        let usec2 = i64::from_ne_bytes(tv_buf[24..32].try_into().unwrap_or_default());
+        let rd = |o: usize| i64::from_ne_bytes(tv_buf[o..o + 8].try_into().unwrap_or_default());
+        let (sec1, usec1, sec2, usec2) = (rd(0), rd(8), rd(16), rd(24));
         if usec1 < 0 || usec1 >= 1_000_000 || usec2 < 0 || usec2 >= 1_000_000 {
             return -22; // -EINVAL
         }
+        t = Some([(sec1, usec1 * 1000), (sec2, usec2 * 1000)]);
     }
-    0
+    let peticion = match peticion_de_timespec(t) {
+        Ok(p) => p,
+        Err(e) => return e,
+    };
+    fijar_tiempos_ruta(path_str, &peticion, true)
 }
 
 // ── Syscalls 331 - 345: Modern POSIX Primitives & Process Virtualization ─────

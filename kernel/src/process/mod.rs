@@ -3332,6 +3332,18 @@ pub fn current_fsuid() -> u32 {
         .unwrap_or(0)
 }
 
+/// [T-172] ¿Pertenece el proceso actual al grupo `gid`? Su fsgid o uno de
+/// sus grupos suplementarios, como `in_group_p` de Linux.
+pub fn en_grupo_actual(gid: u32) -> bool {
+    let guard = PROCESS_TABLE.lock();
+    guard.current_process_ref()
+        .map(|p| {
+            let fsgid = if p.fsgid_desvio == 0 { p.egid } else { (p.fsgid_desvio - 1) as u32 };
+            fsgid == gid || p.groups[..p.ngroups.min(16)].contains(&gid)
+        })
+        .unwrap_or(false)
+}
+
 pub fn current_fsgid() -> u32 {
     let guard = PROCESS_TABLE.lock();
     guard.current_process_ref()
@@ -3563,46 +3575,92 @@ pub fn getsid(pid: u64) -> Option<u64> {
     None
 }
 
-pub fn getrlimit(resource: i32) -> Result<(u64, u64), i32> {
-    let guard = PROCESS_TABLE.lock();
-    let cur = guard.current_process_ref().ok_or(-3)?;
+/// [T-172] Número de recursos (RLIM_NLIMITS de Linux x86_64).
+pub const RLIM_NLIMITS: i32 = 16;
+
+/// [b191 / T-011] Valores iniciales VERDADEROS: la pila de usuario crece hasta
+/// 8 MiB (T-004); el núcleo no impone límite de datos ni de espacio de
+/// direcciones (RLIM_INFINITY). Antes RLIMIT_AS decía 64 MiB y el JVM recortaba
+/// su montículo a esa cifra.
+fn rlimite_inicial(resource: i32) -> (u64, u64) {
     match resource {
-        7 => Ok((cur.rlimit_nofile, cur.rlimit_nofile_max)), // RLIMIT_NOFILE
-        // [b191 / T-011] Valores VERDADEROS: la pila de usuario crece hasta 8 MiB (T-004);
-        // el núcleo no impone límite de datos ni de espacio de direcciones (RLIM_INFINITY).
-        // Antes RLIMIT_AS decía 64 MiB y el JVM recortaba su montículo a esa cifra.
-        3 => Ok((8 * 1024 * 1024, 8 * 1024 * 1024)),         // RLIMIT_STACK
-        2 | 9 => Ok((u64::MAX, u64::MAX)),                   // RLIMIT_DATA / RLIMIT_AS
-        6 => Ok((MAX_PROCS as u64, MAX_PROCS as u64)),       // RLIMIT_NPROC: ranuras reales
-        0 => Ok((u64::MAX, u64::MAX)),                       // RLIMIT_CPU
-        1 => Ok((u64::MAX, u64::MAX)),                       // RLIMIT_FSIZE
-        4 => Ok((0, u64::MAX)),                              // RLIMIT_CORE
-        0..=15 => Ok((1024 * 1024, 1024 * 1024)),
-        _ => Err(-22),                                       // -EINVAL
+        3 => (8 * 1024 * 1024, 8 * 1024 * 1024),         // RLIMIT_STACK
+        2 | 9 => (u64::MAX, u64::MAX),                   // RLIMIT_DATA / RLIMIT_AS
+        6 => (MAX_PROCS as u64, MAX_PROCS as u64),       // RLIMIT_NPROC: ranuras reales
+        0 | 1 => (u64::MAX, u64::MAX),                   // RLIMIT_CPU / RLIMIT_FSIZE
+        4 => (0, u64::MAX),                              // RLIMIT_CORE
+        _ => (1024 * 1024, 1024 * 1024),
     }
 }
 
+fn rlimite_de(p: &Process, resource: i32) -> (u64, u64) {
+    if resource == 7 { return (p.rlimit_nofile, p.rlimit_nofile_max); } // RLIMIT_NOFILE
+    if p.rlim_fijados & (1 << resource) != 0 {
+        let v = p.rlim[resource as usize];
+        (v[0], v[1])
+    } else {
+        rlimite_inicial(resource)
+    }
+}
+
+pub fn getrlimit(resource: i32) -> Result<(u64, u64), i32> {
+    rlimite_de_pid(0, resource)
+}
+
+/// [T-172] Límite `resource` del proceso `pid` (0 = el actual). Los permisos
+/// los mira quien llama (`prlimit64`).
+pub fn rlimite_de_pid(pid: u64, resource: i32) -> Result<(u64, u64), i32> {
+    if !(0..RLIM_NLIMITS).contains(&resource) { return Err(-22); } // -EINVAL
+    let guard = PROCESS_TABLE.lock();
+    let p = if pid == 0 { guard.current_process_ref() } else { guard.process_by_pid_ref(pid) };
+    let p = p.filter(|p| p.state != ProcessState::Dead).ok_or(-3)?; // -ESRCH
+    Ok(rlimite_de(p, resource))
+}
+
 pub fn setrlimit(resource: i32, soft: u64, hard: u64) -> Result<(), i32> {
+    fijar_rlimite(0, resource, soft, hard).map(|_| ())
+}
+
+/// [T-172] setrlimit/prlimit64 con la regla de `do_prlimit` de Linux: blando
+/// mayor que duro, EINVAL; subir el duro por encima del actual exige
+/// CAP_SYS_RESOURCE (euid 0 de quien llama), si no EPERM; bajarlo o mover el
+/// blando por debajo del duro lo puede cualquiera. Los límites son del proceso
+/// entero (todos sus hilos), como el `signal_struct` de Linux, y se heredan en
+/// fork. Devuelve el límite anterior. Antes solo NOFILE se guardaba; el resto
+/// devolvía 0 sin efecto. NOFILE sigue sin poder pasar de MAX_FDS (EINVAL).
+pub fn fijar_rlimite(pid: u64, resource: i32, soft: u64, hard: u64) -> Result<(u64, u64), i32> {
+    if !(0..RLIM_NLIMITS).contains(&resource) { return Err(-22); } // -EINVAL
     if soft > hard {
         return Err(-22); // -EINVAL
     }
-    let guard = PROCESS_TABLE.lock();
-    let cur = guard.current_process_ref().ok_or(-3)?;
-    match resource {
-        7 => { // RLIMIT_NOFILE
-            if hard > MAX_FDS as u64 {
-                return Err(-22); // -EINVAL
-            }
-            if cur.euid != 0 && hard > cur.rlimit_nofile_max {
-                return Err(-1); // -EPERM
-            }
-            cur.rlimit_nofile = soft;
-            cur.rlimit_nofile_max = hard;
-            Ok(())
-        }
-        0..=15 => Ok(()),
-        _ => Err(-22),
+    if resource == 7 && hard > MAX_FDS as u64 {
+        return Err(-22); // -EINVAL
     }
+    let guard = PROCESS_TABLE.lock();
+    let privilegiado = guard.current_process_ref().map(|c| c.euid == 0).unwrap_or(false);
+    let objetivo = if pid == 0 { guard.current_process_ref() } else { guard.process_by_pid_ref(pid) };
+    let objetivo = objetivo.filter(|p| p.state != ProcessState::Dead).ok_or(-3)?; // -ESRCH
+    let viejo = rlimite_de(objetivo, resource);
+    if hard > viejo.1 && !privilegiado {
+        return Err(-1); // -EPERM
+    }
+    let (tgid, yo) = (objetivo.tgid, objetivo as *const Process);
+    for q in &guard.processes {
+        unsafe {
+            let q = &mut *(q.as_ptr() as *mut Process);
+            // tgid 0 (sin grupo): solo el propio objetivo.
+            let del_grupo = core::ptr::eq(q, yo) || (tgid != 0 && q.tgid == tgid);
+            if !del_grupo || q.state == ProcessState::Dead { continue; }
+            if resource == 7 {
+                q.rlimit_nofile = soft;
+                q.rlimit_nofile_max = hard;
+            } else {
+                q.rlim[resource as usize] = [soft, hard];
+                q.rlim_fijados |= 1 << resource;
+            }
+        }
+    }
+    Ok(viejo)
 }
 
 pub fn get_times(tms: &mut Tms) -> Result<u64, i32> {
@@ -3927,6 +3985,7 @@ pub fn process_create_into_args_auxv(
     proc.niceness = 0;
     proc.rlimit_nofile = MAX_FDS as u64;
     proc.rlimit_nofile_max = MAX_FDS as u64;
+    proc.rlim_fijados = 0;
     proc.utime = 0;
     proc.stime = 0;
     proc.cutime = 0;
@@ -4287,6 +4346,8 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     child.niceness = parent.niceness;
     child.rlimit_nofile = parent.rlimit_nofile;
     child.rlimit_nofile_max = parent.rlimit_nofile_max;
+    child.rlim = parent.rlim; // [T-172] se heredan, como en Linux
+    child.rlim_fijados = parent.rlim_fijados;
     child.utime = 0;
     child.stime = 0;
     child.cutime = 0;
@@ -4834,6 +4895,7 @@ pub fn process_exit(pid: u64, code: i32) {
             (*ptr).niceness = 0;
             (*ptr).rlimit_nofile = MAX_FDS as u64;
             (*ptr).rlimit_nofile_max = MAX_FDS as u64;
+            (*ptr).rlim_fijados = 0;
             (*ptr).cr3 = 0;
             (*ptr).cr3_compartido = 0;
             (*ptr).kernel_stack_base = 0;
@@ -5304,6 +5366,8 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.niceness = parent.niceness;
     child.rlimit_nofile = parent.rlimit_nofile;
     child.rlimit_nofile_max = parent.rlimit_nofile_max;
+    child.rlim = parent.rlim; // [T-172] se heredan, como en Linux
+    child.rlim_fijados = parent.rlim_fijados;
     child.utime = 0;
     child.stime = 0;
     child.cutime = 0;
@@ -5653,6 +5717,7 @@ pub fn execve_desde_hilo(token: u64) -> Result<bool, i64> {
             cp.cwd = lp.cwd; cp.cwd_len = lp.cwd_len;
             cp.raiz = lp.raiz; cp.raiz_len = lp.raiz_len;
             cp.rlimit_nofile = lp.rlimit_nofile; cp.rlimit_nofile_max = lp.rlimit_nofile_max;
+            cp.rlim = lp.rlim; cp.rlim_fijados = lp.rlim_fijados;
             cp.niceness = lp.niceness;
             cp.fds = lp.fds;
             const NONE: Option<FdEntry> = None;

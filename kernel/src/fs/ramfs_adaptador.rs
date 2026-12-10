@@ -63,6 +63,8 @@ impl SistemaDeFicheros for RamFs {
             ino: (idx as u64) + 2,
             nlink: if f.is_dir { 2 } else { 1 },
             mtime: f.mtime as u64,
+            atime: f.atime as u64,
+            ctime: f.ctime as u64,
             bloques: (tam + 511) / 512,
         })
     }
@@ -196,6 +198,11 @@ impl SistemaDeFicheros for RamFs {
 
     fn cambiar_propietario(&mut self, ruta: &str, uid: u32, gid: u32) -> Resultado<()> {
         self.chown(ruta, uid, gid).map_err(|e| if e < 0 { -e } else { e })
+    }
+
+    /// [T-172] ramfs no sigue enlaces en sus metadatos: `seguir` no cambia nada.
+    fn fijar_tiempos(&mut self, ruta: &str, atime: Option<u64>, mtime: Option<u64>, _seguir: bool) -> Resultado<()> {
+        RamFs::fijar_tiempos(self, ruta, atime, mtime).map_err(|e| if e < 0 { -e } else { e })
     }
 
     fn enlazar(&mut self, existente: &str, nuevo: &str) -> Resultado<()> {

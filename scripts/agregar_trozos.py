@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3126  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3133  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -123,6 +123,8 @@ ESPERADAS = 3126  # comprobaciones de la suite completa (la release exige todas)
 #   (libuv perdía la salida de sus hijos); TEST 4968 (+1).
 # 3125 -> 3126: T-179 (RFC-0014): el relleno perezoso de un mmap de fichero que falla
 #   en un intento sin el cerrojo grande ya no mapea una página a cero; TEST 4969 (+1).
+# 3126 -> 3133: T-172 (RFC-0014): utimensat, utimes, setrlimit, prlimit64, fchown,
+#   process_madvise y mknod de bloques con la regla de Linux; TEST 4970 a 4976 (+7).
 
 
 def cargar_tablas():

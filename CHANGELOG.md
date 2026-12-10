@@ -10,6 +10,25 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: `utimensat`, `utimes`, `setrlimit`, `prlimit64`, `fchown`, `process_madvise` y `mknod` de bloques con la regla de Linux (T-172, RFC-0014).** Hallazgo de T-163: llamadas que devolvían éxito sin hacer el trabajo o cerraban más que Linux. El criterio lo decidió el usuario el 2026-11-28. Salidas en [`docs/evidencias/t172/`](docs/evidencias/t172/antes.md).
+- *Fechas:* `utimensat` y `utimes` validaban y devolvían 0 sin cambiar nada. Ahora fijan atime y mtime en ramfs y ext2, y ctime pasa a la hora actual.
+  - Se hace con una operación nueva del contrato, `fijar_tiempos`. La FAT de /boot, devfs y /proc dan EROFS.
+  - La regla es la de Linux: un cambio explícito exige ser el dueño o root (EPERM); ponerlas a la hora actual vale también con permiso de escritura (EACCES); UTIME_OMIT, UTIME_NOW, futimens y AT_SYMLINK_NOFOLLOW funcionan.
+  - `stat` da el atime y el ctime del inodo; antes repetía mtime en los tres campos.
+  - Límite: segundos de 32 bits sin signo. Una fecha negativa o posterior a 2106 da EINVAL.
+- *Límites:* `setrlimit` solo guardaba RLIMIT_NOFILE. `prlimit64` negaba sin root incluso bajar el límite propio, con root no aplicaba nada y con otro pid leía los límites propios.
+  - Ahora cada proceso guarda los 16 límites, se heredan en fork y valen para todos sus hilos.
+  - Bajar lo puede cualquiera; subir el duro exige root (EPERM).
+  - `prlimit64` sobre otro proceso exige la regla de leer de T-159 (EPERM), también para solo leer.
+  - Límite: el núcleo solo **aplica** RLIMIT_NOFILE; los demás se guardan y se informan.
+- *`fchown`:* sin root daba EPERM siempre, y con root solo cambiaba ficheros de ramfs. Ahora tiene la regla de `chown` por el contrato, ramfs y ext2: el dueño pasa el grupo a uno suyo. `chown` y `fchown` aceptan también los grupos suplementarios.
+- *`process_madvise`:* devolvía la suma de longitudes sin mirar nada. Ahora comprueba el acceso al objetivo (regla de leer, y root si no es el propio proceso; EPERM) y da EINVAL con cualquier consejo, porque Portix no aplica ninguno.
+- *`mknod` de bloques:* EPERM documentado (`MKNOD_BLOQUES`), también para root. Antes `mknod` daba EINVAL y `mknodat` con root creaba un nodo que no llevaba a ningún disco.
+- *Control:* TEST 4970 a 4976 de `test_posix`, una por llamada, con root y como uid 1001. Las siete fallan antes y pasan después.
+  - La TEST 480 daba por bueno el 4096 de `process_madvise`; ahora espera EPERM, porque ahí `test_posix` ya no es root.
+  - La TEST 949 daba por bueno el 0 de `utimes(NULL)` sobre un fichero de root sin serlo; ahora espera EACCES.
+- Total de la suite completa: **3133** (+7, TEST 4970 a 4976), sin certificar.
+
 **Etapa 0: fuera los módulos del núcleo que nadie llamaba; `/dev/dsp` y sus pruebas dicen lo que hacen (T-151, RFC-0014).** Inventario medido de todo `kernel/src` en [`docs/evidencias/t151/inventario.md`](docs/evidencias/t151/inventario.md); las decisiones son del usuario.
 - *Retirado:* 13 módulos que se compilaban y no llamaba nadie (3313 líneas).
   - `wifi_80211.rs` («Wi-Fi 7 y Bluetooth 5.4»: cadenas fijas), `ext4.rs`, `tmpfs.rs` (`mount -t tmpfs` ya montaba un ramfs), `iso9660.rs`, una `ext2.rs` antigua de solo lectura (la de verdad es `fs/ext2.rs`), `cache.rs` y `file_handle.rs`.

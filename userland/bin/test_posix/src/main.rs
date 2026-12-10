@@ -1653,6 +1653,139 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-172, RFC-0014] TEST 4970: utimensat hace el trabajo con la regla de
+    // Linux. Root fija atime y mtime (y ctime pasa a la hora actual) en ramfs y
+    // en ext2, con UTIME_OMIT, con UTIME_NOW y por descriptor (futimens). Como
+    // uid 1001, un cambio explicito en un fichero ajeno da EPERM sin tocarlo y
+    // ponerlo a la hora actual da EACCES sin permiso de escritura y 0 con el.
+    // Antes utimensat validaba y devolvia 0 sin cambiar ninguna fecha.
+    {
+        let f = t172_utimensat_root() | (t163_como_1001(t172_sonda_utimensat, 0) << 8);
+        t172_borrar(&[b"/tmp/t172_ut\0", b"/t172_ut.dat\0", b"/tmp/t172_ut2\0", b"/t172_ut2.dat\0"]);
+        if f == 0 {
+            println!("[TEST 4970] utimensat cambia las fechas con la regla de Linux: root fija atime y mtime en ramfs y ext2 (UTIME_OMIT, UTIME_NOW, por fd) y ctime pasa a ahora; uid 1001 en fichero ajeno: explicito EPERM sin cambio, ahora EACCES sin escritura y 0 con ella");
+        } else {
+            println!("[TEST 4970] FAIL: fallos={:#x} (root, por fichero ramfs/ext2: bits 0/1 utimensat fallo, 2/3 atime o mtime no quedaron, 4/5 ctime no paso a ahora, 6 UTIME_OMIT/NOW o futimens mal; uid 1001: bit 8 explicito no dio EPERM, 9 la fecha cambio, 10 ahora sin escritura no dio EACCES, 11 ahora con escritura fallo, 12 mtime no paso a ahora; 0xffffff00 sin informe)", f);
+        }
+    }
+
+    // [T-172, RFC-0014] TEST 4971: utimes hace el trabajo. Root fija atime y
+    // mtime con dos timeval en ramfs y ext2, NULL los pone a la hora actual y
+    // un microsegundo fuera de rango da EINVAL; como uid 1001, un cambio
+    // explicito en un fichero de root da EPERM. Antes validaba y devolvia 0.
+    {
+        let f = t172_utimes_root() | (t163_como_1001(t172_sonda_utimes, 0) << 8);
+        t172_borrar(&[b"/tmp/t172_um\0", b"/t172_um.dat\0"]);
+        if f == 0 {
+            println!("[TEST 4971] utimes cambia las fechas: root fija atime y mtime en ramfs y ext2, NULL pone la hora actual, microsegundos fuera de rango EINVAL; uid 1001 en fichero de root EPERM sin cambio");
+        } else {
+            println!("[TEST 4971] FAIL: fallos={:#x} (root, por fichero ramfs/ext2: bits 0/1 utimes fallo, 2/3 atime o mtime no quedaron, 4/5 NULL no puso ahora, 6 usec 1000000 no dio EINVAL; uid 1001: bit 8 no dio EPERM, 9 la fecha cambio; 0xffffff00 sin informe)", f);
+        }
+    }
+
+    // [T-172, RFC-0014] TEST 4972: setrlimit guarda todos los recursos. En un
+    // hijo de root: RLIMIT_FSIZE y RLIMIT_STACK quedan como se fijan, un nieto
+    // los hereda, blando > duro da EINVAL; ya como uid 1001, bajar el duro vale
+    // y subirlo da EPERM. Antes solo RLIMIT_NOFILE era real: el resto devolvia
+    // 0 y getrlimit seguia dando los valores fijos.
+    {
+        let f = t165_en_hijo(t172_sonda_setrlimit);
+        if f == 0 {
+            println!("[TEST 4972] setrlimit guarda todos los recursos: FSIZE y STACK quedan como se fijan y se heredan en fork, blando > duro EINVAL; sin root bajar el duro vale y subirlo da EPERM");
+        } else {
+            println!("[TEST 4972] FAIL: fallos={:#x} (bits: 0 setrlimit FSIZE fallo, 1 getrlimit no lo devuelve, 2 el hijo no lo heredo, 3 STACK no quedo, 4 blando > duro no dio EINVAL, 5 sin root bajar fallo, 6 sin root subir no dio EPERM, 7 tras EPERM el limite cambio, 8 no se pudo ser 1001)", f);
+        }
+    }
+
+    // [T-172, RFC-0014] TEST 4973: prlimit64 con la regla de Linux. Root fija
+    // RLIMIT_CORE de otro proceso suyo y lee el anterior y el nuevo; uid 1001
+    // no puede ni leer los de un proceso de root (EPERM), baja su propio duro
+    // (antes EPERM incluso para bajar) y no puede volver a subirlo. Antes, con
+    // root, prlimit64 devolvia 0 sin aplicar nada.
+    {
+        use portix_rt::syscall as sc;
+        let (r, orden_w) = t163_lanzar_r();
+        let mut f = 0u32;
+        if r > 0 {
+            let nuevo = sc::RLimit64 { rlim_cur: 4096, rlim_max: 8192 };
+            let mut viejo = sc::RLimit64::default();
+            if sc::sys_prlimit64(r as i32, 4, &nuevo, &mut viejo) != 0 { f |= 1; }
+            if viejo.rlim_cur != 0 || viejo.rlim_max != u64::MAX { f |= 2; }
+            let mut ahora = sc::RLimit64::default();
+            let lr = sc::sys_prlimit64(r as i32, 4, core::ptr::null(), &mut ahora);
+            if lr != 0 || ahora.rlim_cur != 4096 || ahora.rlim_max != 8192 { f |= 4; }
+            f |= t163_como_1001(t172_sonda_prlimit, r as i32) << 8;
+            let mut despues = sc::RLimit64::default();
+            let _ = sc::sys_prlimit64(r as i32, 4, core::ptr::null(), &mut despues);
+            if despues.rlim_cur != 4096 || despues.rlim_max != 8192 { f |= 8; }
+        } else {
+            f |= 16;
+        }
+        t163_liberar(r, orden_w);
+        if f == 0 {
+            println!("[TEST 4973] prlimit64 con la regla de Linux: root fija RLIMIT_CORE de otro proceso y lee el anterior y el nuevo; uid 1001 no lee los de un proceso de root (EPERM), baja su propio duro y no puede subirlo");
+        } else {
+            println!("[TEST 4973] FAIL: fallos={:#x} (root: bit 0 prlimit64 sobre R fallo, 1 el anterior no era 0/inf, 2 R no tiene el nuevo, 3 uid 1001 cambio R, 4 sin R; uid 1001: bit 8 leer R no dio EPERM, 9 bajar el propio fallo, 10 no quedo, 11 subir no dio EPERM; 0xffffff00 sin informe)", f);
+        }
+    }
+
+    // [T-172, RFC-0014] TEST 4974: fchown con la regla de chown. Root cambia el
+    // dueno de un fichero de ext2 por su descriptor; uid 1001 (gid 1002, grupo
+    // suplementario 1003) pasa el grupo de su fichero a 1003, no a 1004 ni el
+    // dueno a 0 (EPERM), y no toca uno de root. Antes fchown sin root daba
+    // EPERM siempre y, con root, solo cambiaba ficheros de ramfs.
+    {
+        let f = t172_fchown_root() | (t172_como_1001_grupos(t172_sonda_fchown) << 8);
+        t172_borrar(&[b"/t172_fc.dat\0", b"/tmp/t172_fc\0"]);
+        if f == 0 {
+            println!("[TEST 4974] fchown con la regla de chown: root cambia el dueno de un fichero de ext2 por su fd; el dueno sin root pasa el grupo a uno suyo (tambien suplementario) en ramfs y ext2, y da EPERM con un grupo ajeno, con otro dueno y con un fichero de root");
+        } else {
+            println!("[TEST 4974] FAIL: fallos={:#x} (root: bit 0 fchown en ext2 fallo, 1 uid/gid no quedaron; uid 1001: bit 8 fchown al grupo 1003 fallo, 9 el gid no quedo, 10 grupo 1004 no dio EPERM, 11 dueno 0 no dio EPERM, 12 fichero de root no dio EPERM, 13 ext2 propio fallo, 14 no se pudo crear; 0xffffff00 sin informe)", f);
+        }
+    }
+
+    // [T-172, RFC-0014] TEST 4975: process_madvise comprueba el acceso y da
+    // EINVAL con los consejos que no aplica. uid 1001 sobre un proceso de root:
+    // EPERM; sobre si mismo y root sobre otro proceso: EINVAL (Portix no aplica
+    // ningun consejo a otro espacio). Antes no miraba el acceso y devolvia la
+    // suma de longitudes sin hacer nada.
+    {
+        use portix_rt::syscall as sc;
+        let (r, orden_w) = t163_lanzar_r();
+        let mut f = 0u32;
+        let yo = sc::sys_pidfd_open(sc::sys_getpid() as i32, 0);
+        let pr = if r > 0 { sc::sys_pidfd_open(r as i32, 0) } else { -1 };
+        if yo < 0 || pr < 0 { f |= 1; }
+        let mut pagina = alloc::vec![0u8; 4096];
+        let iov = [portix_rt::IoVec { iov_base: pagina.as_mut_ptr(), iov_len: 4096 }];
+        if yo >= 0 && sc::sys_process_madvise(yo as i32, iov.as_ptr(), 1, portix_rt::MADV_WILLNEED, 0) != -22 { f |= 2; }
+        if pr >= 0 && sc::sys_process_madvise(pr as i32, iov.as_ptr(), 1, portix_rt::MADV_WILLNEED, 0) != -22 { f |= 4; }
+        if yo >= 0 { let _ = sc::sys_close(yo as i32); }
+        if pr >= 0 { let _ = sc::sys_close(pr as i32); }
+        if r > 0 { f |= t163_como_1001(t172_sonda_madvise, r as i32) << 8; }
+        t163_liberar(r, orden_w);
+        if f == 0 {
+            println!("[TEST 4975] process_madvise comprueba el acceso y da EINVAL con los consejos que no aplica: uid 1001 sobre un proceso de root EPERM; sobre si mismo y root sobre otro proceso EINVAL");
+        } else {
+            println!("[TEST 4975] FAIL: fallos={:#x} (root: bit 0 sin pidfd, 1 sobre si mismo no dio EINVAL, 2 sobre R no dio EINVAL; uid 1001: bit 8 sobre R no dio EPERM, 9 sobre si mismo no dio EINVAL, 10 sin pidfd; 0xffffff00 sin informe)", f);
+        }
+    }
+
+    // [T-172, RFC-0014] TEST 4976: mknod de un dispositivo de bloques da un
+    // error documentado (EPERM, como un sistema que no sabe crear nodos) y no
+    // deja nodo: con mknod y mknodat, en ramfs y en ext2, con root y con uid
+    // 1001. Antes mknod daba EINVAL y mknodat, con root, creaba un nodo de
+    // bloques en /tmp que no llevaba a ningun disco.
+    {
+        let f = t172_mknod_bloques() | (t163_como_1001(t172_sonda_mknod, 0) << 8);
+        t172_borrar(&[b"/tmp/t172_blk\0", b"/tmp/t172_blk2\0", b"/t172_blk.dat\0"]);
+        if f == 0 {
+            println!("[TEST 4976] mknod de un dispositivo de bloques da EPERM documentado y no deja nodo: mknod y mknodat, ramfs y ext2, root y uid 1001");
+        } else {
+            println!("[TEST 4976] FAIL: fallos={:#x} (root: bit 0 mknod /tmp no dio EPERM, 1 quedo nodo, 2 mknodat /tmp no dio EPERM, 3 quedo nodo, 4 mknod ext2 no dio EPERM, 5 quedo nodo; uid 1001: bit 8 no dio EPERM, 9 quedo nodo; 0xffffff00 sin informe)", f);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -9942,25 +10075,39 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // 480. sys_process_madvise Advisory on Child Process
+    // [T-172] Aqui test_posix ya no es root (uid y euid 1001, guardado 0; ver
+    // TEST 25) y el hijo hereda el guardado 0: como en Linux, la regla de
+    // leer de ptrace (y CAP_SYS_NICE) da EPERM. Con root el acceso valdria y
+    // MADV_WILLNEED daria EINVAL (Portix no aplica ningun consejo a otro
+    // espacio; lo prueba la TEST 4975). Antes devolvia la suma de longitudes
+    // (4096) sin mirar nada y la prueba lo daba por bueno.
     {
+        let mut orden = [0i32; 2];
+        let _ = portix_rt::syscall::sys_pipe(orden.as_mut_ptr());
         let child_pid = fork();
         if child_pid == 0 {
+            let _ = portix_rt::syscall::sys_close(orden[1]);
+            let mut b = [0u8; 1];
+            let _ = portix_rt::syscall::sys_read(orden[0], b.as_mut_ptr(), 1);
             portix_rt::exit(0);
         } else if child_pid > 0 {
+            let _ = portix_rt::syscall::sys_close(orden[0]);
             let pfd = portix_rt::syscall::sys_pidfd_open(child_pid as i32, 0);
-            if pfd >= 0 {
+            let res = if pfd >= 0 {
                 let iovs = [portix_rt::IoVec { iov_base: 0x20000000 as *mut u8, iov_len: 4096 }];
-                let res = portix_rt::syscall::sys_process_madvise(pfd as i32, iovs.as_ptr(), 1, portix_rt::MADV_WILLNEED, 0);
-                let mut status = 0i32;
-                let _ = waitpid(child_pid as i32, &mut status, 0);
-                let _ = portix_rt::syscall::sys_close(pfd as i32);
-                if res >= 0 {
-                    println!("[TEST 480] sys_process_madvise advised {} bytes to target process via pidfd", res);
-                } else {
-                    println!("[TEST 480] sys_process_madvise failed: {}", res);
-                }
+                portix_rt::syscall::sys_process_madvise(pfd as i32, iovs.as_ptr(), 1, portix_rt::MADV_WILLNEED, 0)
+            } else { -999 };
+            let _ = portix_rt::syscall::sys_write(orden[1], b"g".as_ptr(), 1);
+            let _ = portix_rt::syscall::sys_close(orden[1]);
+            let mut status = 0i32;
+            let _ = waitpid(child_pid as i32, &mut status, 0);
+            if pfd >= 0 { let _ = portix_rt::syscall::sys_close(pfd as i32); }
+            let es_root = portix_rt::getresuid().map(|(_, e, _)| e == 0).unwrap_or(false);
+            let esperado = if es_root { -22 } else { -1 };
+            if res == esperado {
+                println!("[TEST 480] sys_process_madvise sobre un hijo propio con la regla de Linux: sin root EPERM (el hijo guarda el suid 0), con root EINVAL (no se aplica el consejo)");
             } else {
-                println!("[TEST 480] pidfd_open failed: {}", pfd);
+                println!("[TEST 480] sys_process_madvise sobre un hijo: esperado {}, obtenido {} (pidfd={})", esperado, res, pfd);
             }
         } else {
             println!("[TEST 480] fork failed");
@@ -15797,11 +15944,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 949. sys_lchown & sys_utimes
     {
         // [T-001] semantica real: /etc/hostname es de root; sin privilegios lchown -> -EPERM, como root -> 0.
+        // [T-172] utimes(NULL) tambien: sin root y sin permiso de escritura (0644 de root) -> -EACCES.
         let c_res = portix_rt::syscall::sys_lchown(b"/etc/hostname\0".as_ptr(), 0, 0);
-        let c_esp = if portix_rt::getresuid().map(|(_, e, _)| e == 0).unwrap_or(false) { 0 } else { -1 };
+        let es_root = portix_rt::getresuid().map(|(_, e, _)| e == 0).unwrap_or(false);
+        let c_esp = if es_root { 0 } else { -1 };
+        let u_esp = if es_root { 0 } else { -13 };
         let u_res = portix_rt::syscall::sys_utimes(b"/etc/hostname\0".as_ptr(), core::ptr::null());
         let noent_res = portix_rt::syscall::sys_lchown(b"/nonexistent_file_999\0".as_ptr(), 0, 0);
-        if c_res == c_esp && u_res == 0 && noent_res == -2 {
+        if c_res == c_esp && u_res == u_esp && noent_res == -2 {
             println!("[TEST 949] sys_lchown & sys_utimes operations verified");
         } else {
             println!("[TEST 949] lchown/utimes failed: c={} u={} noent={}", c_res, u_res, noent_res);
@@ -56434,5 +56584,345 @@ fn t179_sonda_relleno() -> u32 {
     let _ = sc::sys_munmap(base, TAM);
     let _ = sc::sys_unlink(T179_RUTA.as_ptr());
     println!("[T4969-SONDA] stat de la ruta mapeada={} (esperado 0); bytes distintos: pagina 1={} paginas 0 y 2={}; rellenos aplazados en intentos: {}", r, malos1, malos02, aplazados1.saturating_sub(aplazados0));
+    f
+}
+
+// ── [T-172] utimensat, utimes, setrlimit, prlimit64, fchown, process_madvise y mknod ──
+
+const T172_UTIME_NOW: i64 = (1 << 30) - 1;
+const T172_UTIME_OMIT: i64 = (1 << 30) - 2;
+
+/// (uid, gid, atime, mtime, ctime) de `ruta` (con su NUL), o None.
+fn t172_stat(ruta: &[u8]) -> Option<(u32, u32, i64, i64, i64)> {
+    use portix_rt::syscall as sc;
+    let mut st = [0u8; 256];
+    if sc::sys_stat(ruta.as_ptr(), st.as_mut_ptr()) < 0 { return None; }
+    let u32_en = |o: usize| u32::from_le_bytes([st[o], st[o + 1], st[o + 2], st[o + 3]]);
+    let i64_en = |o: usize| { let mut b = [0u8; 8]; b.copy_from_slice(&st[o..o + 8]); i64::from_le_bytes(b) };
+    Some((u32_en(28), u32_en(32), i64_en(72), i64_en(88), i64_en(104)))
+}
+
+fn t172_borrar(rutas: &[&[u8]]) {
+    for r in rutas { let _ = portix_rt::syscall::sys_unlink(r.as_ptr()); }
+}
+
+/// Crea (o vacía) `ruta` con el modo dado; true si existe al final.
+fn t172_crear(ruta: &[u8], modo: u32) -> bool {
+    use portix_rt::syscall as sc;
+    let fd = sc::sys_open(ruta.as_ptr(), 0x42);
+    if fd < 0 { return false; }
+    let _ = sc::sys_close(fd as i32);
+    let _ = sc::sys_chmod(ruta.as_ptr(), modo);
+    t172_stat(ruta).is_some()
+}
+
+fn t172_utimensat(dirfd: i32, ruta: *const u8, t: Option<[i64; 4]>) -> i64 {
+    match t {
+        Some(v) => portix_rt::syscall::sys_utimensat(dirfd, ruta, v.as_ptr() as *const portix_rt::syscall::TimeVal, 0),
+        None => portix_rt::syscall::sys_utimensat(dirfd, ruta, core::ptr::null(), 0),
+    }
+}
+
+/// TEST 4970, root: por cada sistema (ramfs, ext2), fechas explícitas,
+/// UTIME_OMIT, futimens y NULL. Deja los ficheros 0644 (y los «2» 0666) de
+/// root para la sonda de uid 1001.
+fn t172_utimensat_root() -> u32 {
+    use portix_rt::syscall as sc;
+    let mut f = 0u32;
+    let rutas: [(&[u8], &[u8]); 2] = [(b"/tmp/t172_ut\0", b"/tmp/t172_ut2\0"), (b"/t172_ut.dat\0", b"/t172_ut2.dat\0")];
+    for (i, (ruta, ruta2)) in rutas.iter().enumerate() {
+        if !t172_crear(ruta, 0o644) || !t172_crear(ruta2, 0o666) { f |= 1 << i; continue; }
+        let r1 = t172_utimensat(-100, ruta.as_ptr(), Some([1_600_000_000, 0, 1_700_000_000, 0]));
+        let s1 = t172_stat(ruta);
+        if r1 != 0 { f |= 1 << i; }
+        match s1 {
+            Some((_, _, a, m, c)) => {
+                if a != 1_600_000_000 || m != 1_700_000_000 { f |= 4 << i; }
+                if c <= 1_700_000_000 { f |= 16 << i; }
+            }
+            None => f |= 4 << i,
+        }
+        // UTIME_OMIT en atime: solo cambia mtime.
+        let r2 = t172_utimensat(-100, ruta.as_ptr(), Some([5, T172_UTIME_OMIT, 1_650_000_000, 0]));
+        let ok2 = r2 == 0 && matches!(t172_stat(ruta), Some((_, _, 1_600_000_000, 1_650_000_000, _)));
+        // futimens: utimensat(fd, NULL, ...).
+        let fd = sc::sys_open(ruta.as_ptr(), 2);
+        let r3 = if fd >= 0 { t172_utimensat(fd as i32, core::ptr::null(), Some([1_610_000_000, 0, 1_610_000_001, 0])) } else { -99 };
+        if fd >= 0 { let _ = sc::sys_close(fd as i32); }
+        let ok3 = r3 == 0 && matches!(t172_stat(ruta), Some((_, _, 1_610_000_000, 1_610_000_001, _)));
+        // UTIME_NOW en mtime con atime explícita; después NULL: las dos a ahora.
+        let r4 = t172_utimensat(-100, ruta.as_ptr(), Some([1_620_000_000, 0, 0, T172_UTIME_NOW]));
+        let ok4 = r4 == 0 && matches!(t172_stat(ruta), Some((_, _, 1_620_000_000, m, _)) if m > 1_700_000_000);
+        let _ = t172_utimensat(-100, ruta.as_ptr(), Some([1_600_000_000, 0, 1_700_000_000, 0]));
+        let r5 = t172_utimensat(-100, ruta.as_ptr(), None);
+        let ok5 = r5 == 0 && matches!(t172_stat(ruta), Some((_, _, a, m, _)) if a > 1_700_000_000 && m > 1_700_000_000);
+        // Para la sonda: fechas conocidas otra vez.
+        let _ = t172_utimensat(-100, ruta.as_ptr(), Some([1_600_000_000, 0, 1_700_000_000, 0]));
+        let _ = t172_utimensat(-100, ruta2.as_ptr(), Some([1_600_000_000, 0, 1_700_000_000, 0]));
+        println!("[T4970-SONDA] root {}: explicito={} stat={:?} omit={} futimens={} now={} null={}",
+            core::str::from_utf8(&ruta[..ruta.len() - 1]).unwrap_or("?"), r1, s1, r2, r3, r4, r5);
+        if !(ok2 && ok3 && ok4 && ok5) { f |= 64; }
+    }
+    f
+}
+
+/// TEST 4970, como uid 1001 sobre los ficheros de root.
+fn t172_sonda_utimensat(_r: i32) -> u32 {
+    let mut f = 0u32;
+    let rutas: [(&[u8], &[u8]); 2] = [(b"/tmp/t172_ut\0", b"/tmp/t172_ut2\0"), (b"/t172_ut.dat\0", b"/t172_ut2.dat\0")];
+    for (ruta, ruta2) in rutas.iter() {
+        let e = t172_utimensat(-100, ruta.as_ptr(), Some([1, 0, 2, 0]));
+        let tras_e = t172_stat(ruta);
+        let n = t172_utimensat(-100, ruta.as_ptr(), None);
+        let e2 = t172_utimensat(-100, ruta2.as_ptr(), Some([1, 0, 2, 0]));
+        let n2 = t172_utimensat(-100, ruta2.as_ptr(), None);
+        let tras_n2 = t172_stat(ruta2);
+        println!("[T4970-SONDA] uid=1001 {}: explicito={} (EPERM) stat={:?} ahora={} (EACCES); 0666: explicito={} (EPERM) ahora={} (0) stat={:?}",
+            core::str::from_utf8(&ruta[..ruta.len() - 1]).unwrap_or("?"), e, tras_e, n, e2, n2, tras_n2);
+        if e != -1 || e2 != -1 { f |= 1; }
+        if !matches!(tras_e, Some((_, _, 1_600_000_000, 1_700_000_000, _))) { f |= 2; }
+        if n != -13 { f |= 4; }
+        if n2 != 0 { f |= 8; }
+        if !matches!(tras_n2, Some((_, _, _, m, _)) if m > 1_700_000_000) { f |= 16; }
+    }
+    f
+}
+
+fn t172_utimes(ruta: &[u8], t: Option<[i64; 4]>) -> i32 {
+    match t {
+        Some(v) => portix_rt::syscall::sys_utimes(ruta.as_ptr(), v.as_ptr() as *const portix_rt::syscall::Timespec),
+        None => portix_rt::syscall::sys_utimes(ruta.as_ptr(), core::ptr::null()),
+    }
+}
+
+/// TEST 4971, root.
+fn t172_utimes_root() -> u32 {
+    let mut f = 0u32;
+    let rutas: [&[u8]; 2] = [b"/tmp/t172_um\0", b"/t172_um.dat\0"];
+    for (i, ruta) in rutas.iter().enumerate() {
+        if !t172_crear(ruta, 0o644) { f |= 1 << i; continue; }
+        let r1 = t172_utimes(ruta, Some([1_500_000_000, 0, 1_500_000_001, 999_999]));
+        let s1 = t172_stat(ruta);
+        if r1 != 0 { f |= 1 << i; }
+        if !matches!(s1, Some((_, _, 1_500_000_000, 1_500_000_001, _))) { f |= 4 << i; }
+        let r2 = t172_utimes(ruta, None);
+        let s2 = t172_stat(ruta);
+        if r2 != 0 || !matches!(s2, Some((_, _, a, m, _)) if a > 1_700_000_000 && m > 1_700_000_000) { f |= 16 << i; }
+        let r3 = t172_utimes(ruta, Some([1, 1_000_000, 2, 0]));
+        if r3 != -22 { f |= 64; }
+        let _ = t172_utimes(ruta, Some([1_500_000_000, 0, 1_500_000_001, 0]));
+        println!("[T4971-SONDA] root {}: utimes={} stat={:?} null={} stat={:?} usec_malo={} (EINVAL)",
+            core::str::from_utf8(&ruta[..ruta.len() - 1]).unwrap_or("?"), r1, s1, r2, s2, r3);
+    }
+    f
+}
+
+/// TEST 4971, como uid 1001.
+fn t172_sonda_utimes(_r: i32) -> u32 {
+    let mut f = 0u32;
+    let rutas: [&[u8]; 2] = [b"/tmp/t172_um\0", b"/t172_um.dat\0"];
+    for ruta in rutas.iter() {
+        let e = t172_utimes(ruta, Some([1, 0, 2, 0]));
+        let s = t172_stat(ruta);
+        println!("[T4971-SONDA] uid=1001 {}: utimes explicito={} (EPERM) stat={:?}",
+            core::str::from_utf8(&ruta[..ruta.len() - 1]).unwrap_or("?"), e, s);
+        if e != -1 { f |= 1; }
+        if !matches!(s, Some((_, _, 1_500_000_000, 1_500_000_001, _))) { f |= 2; }
+    }
+    f
+}
+
+fn t172_getrlimit(recurso: i32) -> (i32, u64, u64) {
+    let mut l = portix_rt::syscall::Rlimit::default();
+    let r = portix_rt::syscall::sys_getrlimit(recurso, &mut l);
+    (r, l.rlim_cur, l.rlim_max)
+}
+
+fn t172_setrlimit(recurso: i32, cur: u64, max: u64) -> i32 {
+    let l = portix_rt::syscall::Rlimit { rlim_cur: cur, rlim_max: max };
+    portix_rt::syscall::sys_setrlimit(recurso, &l)
+}
+
+/// TEST 4972, en un hijo de root (no toca los límites de test_posix).
+fn t172_sonda_setrlimit() -> u32 {
+    use portix_rt::syscall as sc;
+    let mut f = 0u32;
+    let s1 = t172_setrlimit(1, 1 << 20, 1 << 21); // RLIMIT_FSIZE
+    let g1 = t172_getrlimit(1);
+    if s1 != 0 { f |= 1; }
+    if g1 != (0, 1 << 20, 1 << 21) { f |= 2; }
+    let h = sc::sys_fork();
+    if h == 0 {
+        let g = t172_getrlimit(1);
+        sc::sys_exit(if g == (0, 1 << 20, 1 << 21) { 0 } else { 1 });
+    }
+    let mut st = 0i32;
+    if h <= 0 || sc::sys_waitpid(h as i32, &mut st, 0) < 0 || st != 0 { f |= 4; }
+    let s3 = t172_setrlimit(3, 4 << 20, 8 << 20); // RLIMIT_STACK
+    let g3 = t172_getrlimit(3);
+    if s3 != 0 || g3 != (0, 4 << 20, 8 << 20) { f |= 8; }
+    let s4 = t172_setrlimit(1, 1 << 21, 1 << 20);
+    if s4 != -22 { f |= 16; }
+    let soy = portix_rt::setresuid(1001, 1001, 1001).is_ok() && portix_rt::geteuid() == 1001;
+    let (s5, s6, g7) = if soy {
+        (t172_setrlimit(1, 1 << 19, 1 << 20), t172_setrlimit(1, 1 << 19, 1 << 21), t172_getrlimit(1))
+    } else { (-99, -99, (-99, 0, 0)) };
+    if !soy { f |= 256; }
+    if s5 != 0 { f |= 32; }
+    if s6 != -1 { f |= 64; }
+    if g7 != (0, 1 << 19, 1 << 20) { f |= 128; }
+    println!("[T4972-SONDA] setrlimit(FSIZE)={} getrlimit={:?} hijo_estado={} setrlimit(STACK)={} getrlimit={:?} blando>duro={} (EINVAL); uid 1001: bajar={} subir={} (EPERM) getrlimit={:?}",
+        s1, g1, st, s3, g3, s4, s5, s6, g7);
+    f
+}
+
+/// TEST 4973, como uid 1001 (R es un proceso de root).
+fn t172_sonda_prlimit(r: i32) -> u32 {
+    use portix_rt::syscall as sc;
+    let mut f = 0u32;
+    let mut v = sc::RLimit64::default();
+    let leer_r = sc::sys_prlimit64(r, 4, core::ptr::null(), &mut v);
+    if leer_r != -1 { f |= 1; }
+    let bajar = sc::RLimit64 { rlim_cur: 0, rlim_max: 4096 };
+    let b = sc::sys_prlimit64(0, 4, &bajar, core::ptr::null_mut());
+    if b != 0 { f |= 2; }
+    let mut propio = sc::RLimit64::default();
+    let _ = sc::sys_prlimit64(0, 4, core::ptr::null(), &mut propio);
+    if propio.rlim_cur != 0 || propio.rlim_max != 4096 { f |= 4; }
+    let subir = sc::RLimit64 { rlim_cur: 0, rlim_max: 8192 };
+    let s = sc::sys_prlimit64(0, 4, &subir, core::ptr::null_mut());
+    if s != -1 { f |= 8; }
+    println!("[T4973-SONDA] uid=1001 leer R={} (EPERM) bajar propio={} propio={}/{} subir={} (EPERM)",
+        leer_r, b, propio.rlim_cur, propio.rlim_max, s);
+    f
+}
+
+/// Como `t163_como_1001`, con gid 1002 (real, efectivo y guardado) y el grupo
+/// suplementario 1003.
+fn t172_como_1001_grupos(sonda: fn(i32) -> u32) -> u32 {
+    use portix_rt::syscall as sc;
+    let mut pr = [0i32; 2];
+    if sc::sys_pipe(pr.as_mut_ptr()) != 0 { return u32::MAX; }
+    let p = sc::sys_fork();
+    if p == 0 {
+        let _ = sc::sys_close(pr[0]);
+        let _ = portix_rt::setgroups(&[1003]);
+        let _ = portix_rt::setresgid(1002, 1002, 1002);
+        let _ = portix_rt::setresuid(1001, 1001, 1001);
+        let f = if portix_rt::geteuid() == 1001 && sc::sys_getegid() == 1002 { sonda(0) } else { u32::MAX - 1 };
+        let _ = sc::sys_write(pr[1], f.to_le_bytes().as_ptr(), 4);
+        sc::sys_exit(0);
+    }
+    let _ = sc::sys_close(pr[1]);
+    let mut fb = [0u8; 4];
+    let mut got = 0usize;
+    while got < 4 {
+        let k = sc::sys_read(pr[0], fb[got..].as_mut_ptr(), 4 - got);
+        if k <= 0 { break; }
+        got += k as usize;
+    }
+    let _ = sc::sys_close(pr[0]);
+    if p > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(p as i32, &mut st, 0); }
+    if got == 4 { u32::from_le_bytes(fb) } else { u32::MAX }
+}
+
+/// TEST 4974, root: fchown de un fichero de ext2 (antes solo ramfs). Lo deja
+/// de 1001:1002 para la sonda.
+fn t172_fchown_root() -> u32 {
+    use portix_rt::syscall as sc;
+    let mut f = 0u32;
+    let ruta = b"/t172_fc.dat\0";
+    if !t172_crear(ruta, 0o644) { return 3; }
+    let fd = sc::sys_open(ruta.as_ptr(), 0);
+    let r = if fd >= 0 { sc::sys_fchown(fd as i32, 1001, 1002) } else { -99 };
+    if fd >= 0 { let _ = sc::sys_close(fd as i32); }
+    let s = t172_stat(ruta);
+    if r != 0 { f |= 1; }
+    if !matches!(s, Some((1001, 1002, _, _, _))) { f |= 2; }
+    println!("[T4974-SONDA] root fchown(ext2, 1001, 1002)={} stat={:?}", r, s);
+    f
+}
+
+/// TEST 4974, como uid 1001, gid 1002, grupo suplementario 1003.
+fn t172_sonda_fchown(_r: i32) -> u32 {
+    use portix_rt::syscall as sc;
+    let mut f = 0u32;
+    let ruta = b"/tmp/t172_fc\0";
+    let _ = sc::sys_unlink(ruta.as_ptr());
+    let fd = sc::sys_open(ruta.as_ptr(), 0x42);
+    if fd < 0 { return 64; }
+    let fd = fd as i32;
+    let a = sc::sys_fchown(fd, u32::MAX, 1003);
+    let sa = t172_stat(ruta);
+    let b = sc::sys_fchown(fd, u32::MAX, 1004);
+    let c = sc::sys_fchown(fd, 0, u32::MAX);
+    let _ = sc::sys_close(fd);
+    let raiz = sc::sys_open(b"/etc/hostname\0".as_ptr(), 0);
+    let d = if raiz >= 0 { sc::sys_fchown(raiz as i32, u32::MAX, 1002) } else { -99 };
+    if raiz >= 0 { let _ = sc::sys_close(raiz as i32); }
+    let e2 = sc::sys_open(b"/t172_fc.dat\0".as_ptr(), 0);
+    let e = if e2 >= 0 { sc::sys_fchown(e2 as i32, u32::MAX, 1003) } else { -99 };
+    if e2 >= 0 { let _ = sc::sys_close(e2 as i32); }
+    let se = t172_stat(b"/t172_fc.dat\0");
+    println!("[T4974-SONDA] uid=1001 gid=1002 (+1003): fchown(propio, -1, 1003)={} stat={:?} grupo 1004={} (EPERM) dueno 0={} (EPERM) /etc/hostname={} (EPERM) ext2 propio a 1003={} stat={:?}",
+        a, sa, b, c, d, e, se);
+    if a != 0 { f |= 1; }
+    if !matches!(sa, Some((1001, 1003, _, _, _))) { f |= 2; }
+    if b != -1 { f |= 4; }
+    if c != -1 { f |= 8; }
+    if d != -1 { f |= 16; }
+    if e != 0 || !matches!(se, Some((1001, 1003, _, _, _))) { f |= 32; }
+    f
+}
+
+/// TEST 4975, como uid 1001 (R es un proceso de root).
+fn t172_sonda_madvise(r: i32) -> u32 {
+    use portix_rt::syscall as sc;
+    let mut f = 0u32;
+    let mut pagina = alloc::vec![0u8; 4096];
+    let iov = [portix_rt::IoVec { iov_base: pagina.as_mut_ptr(), iov_len: 4096 }];
+    let pr = sc::sys_pidfd_open(r, 0);
+    let yo = sc::sys_pidfd_open(sc::sys_getpid() as i32, 0);
+    if pr < 0 || yo < 0 { f |= 4; }
+    let a = if pr >= 0 { sc::sys_process_madvise(pr as i32, iov.as_ptr(), 1, portix_rt::MADV_WILLNEED, 0) } else { -99 };
+    let b = if yo >= 0 { sc::sys_process_madvise(yo as i32, iov.as_ptr(), 1, portix_rt::MADV_WILLNEED, 0) } else { -99 };
+    if pr >= 0 { let _ = sc::sys_close(pr as i32); }
+    if yo >= 0 { let _ = sc::sys_close(yo as i32); }
+    println!("[T4975-SONDA] uid=1001 process_madvise(R)={} (EPERM) sobre si mismo={} (EINVAL)", a, b);
+    if a != -1 { f |= 1; }
+    if b != -22 { f |= 2; }
+    f
+}
+
+/// TEST 4976, root: mknod y mknodat de bloques en ramfs y ext2.
+fn t172_mknod_bloques() -> u32 {
+    use portix_rt::syscall as sc;
+    let mut f = 0u32;
+    t172_borrar(&[b"/tmp/t172_blk\0", b"/tmp/t172_blk2\0", b"/t172_blk.dat\0"]);
+    let a = sc::sys_mknod(b"/tmp/t172_blk\0".as_ptr(), 0o060600, 0x800);
+    let qa = t172_stat(b"/tmp/t172_blk\0").is_some();
+    let b = sc::sys_mknodat(-100, b"/tmp/t172_blk2\0".as_ptr(), 0o060600, 0x800);
+    let qb = t172_stat(b"/tmp/t172_blk2\0").is_some();
+    let c = sc::sys_mknod(b"/t172_blk.dat\0".as_ptr(), 0o060600, 0x800);
+    let qc = t172_stat(b"/t172_blk.dat\0").is_some();
+    println!("[T4976-SONDA] root mknod(/tmp, S_IFBLK)={} nodo={} mknodat(/tmp)={} nodo={} mknod(ext2)={} nodo={} (EPERM y sin nodo)", a, qa, b, qb, c, qc);
+    if a != -1 { f |= 1; }
+    if qa { f |= 2; }
+    if b != -1 { f |= 4; }
+    if qb { f |= 8; }
+    if c != -1 { f |= 16; }
+    if qc { f |= 32; }
+    f
+}
+
+/// TEST 4976, como uid 1001.
+fn t172_sonda_mknod(_r: i32) -> u32 {
+    use portix_rt::syscall as sc;
+    let a = sc::sys_mknod(b"/tmp/t172_blk\0".as_ptr(), 0o060600, 0x800);
+    let q = t172_stat(b"/tmp/t172_blk\0").is_some();
+    println!("[T4976-SONDA] uid=1001 mknod(S_IFBLK)={} nodo={} (EPERM y sin nodo)", a, q);
+    let mut f = 0u32;
+    if a != -1 { f |= 1; }
+    if q { f |= 2; }
     f
 }

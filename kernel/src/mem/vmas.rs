@@ -178,24 +178,37 @@ pub fn rellenar_desde_fichero(cr3: u64, vaddr: usize, marco: &mut [u8]) -> bool 
     // Más allá del fin del fichero: ceros (Linux daría SIGBUS a partir de la
     // página siguiente al fin; aquí la cola queda a cero, como el .bss).
     let mut hecho = 0usize;
-    let mut motivo: Option<(&str, i64)> = None;
+    let mut reintentos = 0u32;
     while hecho < marco.len() {
-        match crate::drivers::storage::vfs::con_fs(path_str, |fs| fs.leer(path_str, off + hecho as u64, &mut marco[hecho..])) {
-            Some(Ok(0)) => { motivo = Some(("lectura 0", 0)); break }
-            Some(Ok(n)) => hecho += n,
-            Some(Err(e)) => { motivo = Some(("error del fs", e as i64)); break }
-            None => { motivo = Some(("VFS no disponible", -1)); break }
-        }
-    }
-    // [T-179] Corto antes del fin del fichero = página de datos perdida.
-    if let Some((m, e)) = motivo {
+        let motivo = match crate::drivers::storage::vfs::con_fs(path_str, |fs| fs.leer(path_str, off + hecho as u64, &mut marco[hecho..])) {
+            Some(Ok(0)) => ("lectura 0", 0),
+            Some(Ok(n)) => { hecho += n; continue }
+            Some(Err(e)) => ("error del fs", e as i64),
+            None => ("VFS no disponible", -1),
+        };
+        // [T-179] Corto antes del fin del fichero = página de datos perdida.
+        // Diagnóstico: estado del cerrojo grande y del intento en esta CPU,
+        // línea del último EIO de ext2, y un reintento inmediato.
+        let eio = crate::fs::ext2::EIO_LINEA.load(Ordering::Relaxed);
+        let (intento, dueno, soy) = (crate::arch::bkl::estado_intento(), crate::arch::bkl::dueno(), crate::arch::bkl::soy_dueno());
         let tam = crate::drivers::storage::vfs::tam_fs(path_str).unwrap_or(0) as u64;
-        if off + (hecho as u64) < tam {
-            informar_relleno_fallido(m, vaddr, off, hecho, e);
-            crate::drivers::serial::write_str(" ruta=");
-            crate::drivers::serial::write_str(path_str);
-            crate::drivers::serial::write_str("\n");
-        }
+        if off + (hecho as u64) >= tam { break }
+        use crate::drivers::serial::{write_str, write_hex, write_usize};
+        let _linea = crate::drivers::serial::bloque(); // una sola línea en la serie
+        informar_relleno_fallido(motivo.0, vaddr, off, hecho, motivo.1);
+        write_str(" eio_linea="); write_usize(eio as usize);
+        write_str(" intento="); write_usize(intento as usize);
+        write_str(" dueno_bkl="); write_usize(dueno as usize);
+        write_str(" soy_dueno="); write_usize(soy as usize);
+        write_str(" cpu="); write_usize(crate::arch::percpu::indice_actual());
+        write_str(" pid="); write_usize(crate::arch::percpu::pid_actual() as usize);
+        write_str(" reintento="); write_usize(reintentos as usize);
+        write_str(" tam="); write_hex(tam as usize);
+        write_str(" ruta="); write_str(path_str);
+        write_str("\n");
+        drop(_linea);
+        reintentos += 1;
+        if reintentos > 2 { break }
     }
     PAGINAS_DESDE_FICHERO.fetch_add(1, Ordering::Relaxed);
     BYTES_DESDE_FICHERO.fetch_add(hecho as u64, Ordering::Relaxed);

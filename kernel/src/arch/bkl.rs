@@ -163,6 +163,9 @@ pub fn abortar_intento() {
     if i.load(Ordering::Relaxed) == 1 { i.store(2, Ordering::Relaxed); }
 }
 
+/// [T-179] Estado crudo del intento de esta CPU (0/1/2), para diagnóstico.
+pub fn estado_intento() -> u8 { intento().load(Ordering::Relaxed) }
+
 /// ¿Se abortó ya el intento en curso?
 #[inline]
 pub fn intento_abortado() -> bool { intento().load(Ordering::Relaxed) == 2 }

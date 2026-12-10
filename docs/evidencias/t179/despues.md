@@ -26,3 +26,5 @@ Para poder vaciar las cachés en la prueba, `/proc/sys/vm/drop_caches` existe ah
 `/proc/smp` publica los dos contadores nuevos en la línea `mmap_fichero_perezoso:`, y la sonda gráfica los escribe tras compilar Qt6.
 
 Registros: `notas/t179/evidencia/` (`log_t179_antes.txt`, `log_t179_despues.txt` y las líneas de la serie de cada ejecución) y `notas/t179/arreglo.diff`.
+
+CI: **3126/3126/0** en la run 48475060917 (`8c2b18e`).

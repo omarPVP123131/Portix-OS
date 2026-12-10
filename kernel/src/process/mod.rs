@@ -2116,7 +2116,10 @@ pub fn set_process_regs(pid: u64, regs: &UserRegs) -> bool {
 /// Devuelve el índice de ranura o -errno (-ENOSPC si las cuatro están ocupadas).
 pub fn set_watchpoint(pid: u64, addr: u64, len_code: u8, rw: u8) -> i64 {
     if addr == 0 { return -22; }
-    let mut guard = match PROCESS_TABLE.try_lock() { Some(g) => g, None => return -11 };
+    // [T-174] Camino de syscall: espera el cerrojo de la tabla, como
+    // `clear_watchpoints` (T-167). Con `try_lock`, la tabla en manos de otra
+    // CPU daba EAGAIN.
+    let mut guard = PROCESS_TABLE.lock();
     for p in guard.processes.iter_mut() {
         let pp = p.as_mut_ptr();
         unsafe {
@@ -2149,9 +2152,10 @@ pub fn set_watchpoint(pid: u64, addr: u64, len_code: u8, rw: u8) -> i64 {
 /// [T-167] Camino de syscall (PTRACE_CLEARWATCHPOINTS): espera el cerrojo de la
 /// tabla. Antes usaba `try_lock` y, si otra CPU tenía la tabla (su
 /// planificador, desde la IRQ del temporizador), devolvía `false` y la syscall
-/// daba ESRCH con el objetivo vivo. Es seguro esperar: ninguna ISR toma la
-/// tabla con `lock()` (todas usan `try_lock`), así que la CPU que la tiene la
-/// suelta sin depender de ésta.
+/// daba ESRCH con el objetivo vivo. Es seguro esperar: las ISR toman la tabla
+/// con `try_lock`, así que la CPU que la tiene la suelta sin depender de ésta.
+/// Excepción conocida: `ipc::notify_irq` (IRQ 1 y 12 con ruta de `REG_IRQ`)
+/// la toma con `lock()` vía `pid_to_slot` (T-186, punto 3).
 pub fn clear_watchpoints(pid: u64) -> bool {
     let mut guard = PROCESS_TABLE.lock();
     limpiar_vigilancia(&mut guard, pid)
@@ -2189,16 +2193,18 @@ fn limpiar_vigilancia(guard: &mut ProcessTable, pid: u64) -> bool {
     false
 }
 
+/// [T-174] Camino de syscall (PTRACE_GETWATCHPOINTS): espera el cerrojo. Con
+/// `try_lock`, la tabla ocupada por otra CPU devolvía un conjunto vacío sin
+/// decir nada, indistinguible de «sin puntos».
 pub fn get_watchpoints(pid: u64) -> (usize, [u64; 4], [u8; 4], [u8; 4]) {
     let mut out = (0usize, [0u64; 4], [0u8; 4], [0u8; 4]);
-    if let Some(guard) = PROCESS_TABLE.try_lock() {
-        for p in guard.processes.iter() {
-            let pp = p.as_ptr();
-            unsafe {
-                if (*pp).pid == pid {
-                    out = ((*pp).watch_count as usize, (*pp).watch_addr, (*pp).watch_len, (*pp).watch_rw);
-                    break;
-                }
+    let guard = PROCESS_TABLE.lock();
+    for p in guard.processes.iter() {
+        let pp = p.as_ptr();
+        unsafe {
+            if (*pp).pid == pid {
+                out = ((*pp).watch_count as usize, (*pp).watch_addr, (*pp).watch_len, (*pp).watch_rw);
+                break;
             }
         }
     }
@@ -2959,7 +2965,10 @@ pub fn set_bp_condn(pid: u64, addr: u64, n: u8, g2: u8, cl: &[(u8, u8, u64); 4])
     if addr == 0 { return -22; }
     let n = n.clamp(1, 4);
     let g2 = if g2 >= n { 0 } else { g2 };
-    let mut guard = match PROCESS_TABLE.try_lock() { Some(g) => g, None => return -11 };
+    // [T-174] Camino de syscall: espera el cerrojo de la tabla, como
+    // `clear_watchpoints` (T-167). Con `try_lock`, la tabla en manos de otra
+    // CPU daba EAGAIN.
+    let mut guard = PROCESS_TABLE.lock();
     for p in guard.processes.iter_mut() {
         unsafe {
             let pp = p.as_mut_ptr();
@@ -2992,7 +3001,10 @@ pub fn set_bp_condn(pid: u64, addr: u64, n: u8, g2: u8, cl: &[(u8, u8, u64); 4])
 }
 
 pub fn clear_bp_cond(pid: u64, addr: u64) -> i64 {
-    let mut guard = match PROCESS_TABLE.try_lock() { Some(g) => g, None => return -11 };
+    // [T-174] Camino de syscall: espera el cerrojo de la tabla, como
+    // `clear_watchpoints` (T-167). Con `try_lock`, la tabla en manos de otra
+    // CPU daba EAGAIN.
+    let mut guard = PROCESS_TABLE.lock();
     for p in guard.processes.iter_mut() {
         unsafe {
             let pp = p.as_mut_ptr();
@@ -3025,7 +3037,10 @@ pub fn clear_bp_cond(pid: u64, addr: u64) -> i64 {
 /// Define una condición de DOS cláusulas unidas por Y lógico: se cumple si se
 /// cumplen ambas. Es la forma de expresar un rango (`reg >= A` y `reg < B`).
 pub fn set_bp_cond_ignore(pid: u64, addr: u64, n: u32) -> i64 {
-    let mut guard = match PROCESS_TABLE.try_lock() { Some(g) => g, None => return -11 };
+    // [T-174] Camino de syscall: espera el cerrojo de la tabla, como
+    // `clear_watchpoints` (T-167). Con `try_lock`, la tabla en manos de otra
+    // CPU daba EAGAIN.
+    let mut guard = PROCESS_TABLE.lock();
     for p in guard.processes.iter_mut() {
         unsafe {
             let pp = p.as_mut_ptr();

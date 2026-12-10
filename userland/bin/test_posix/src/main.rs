@@ -1820,6 +1820,21 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-174, RFC-0014] TEST 4979: las llamadas de vigilancia y de condiciones
+    // de ptrace no confunden la tabla de procesos ocupada con un fallo. Antes
+    // set_watchpoint, get_watchpoints, set_bp_condn, clear_bp_cond y
+    // set_bp_cond_ignore usaban try_lock: con la tabla en manos de otra CPU
+    // (su planificador), las de escribir daban EAGAIN y GETWATCHPOINTS
+    // devolvia un conjunto vacio sin decir nada. Misma carga que la TEST 4965.
+    {
+        let f = t165_en_hijo(t174_sonda_vigilancia);
+        if f == 0 {
+            println!("[TEST 4979] vigilancia y condiciones de ptrace con la tabla de procesos ocupada: 5 s de SETWATCHPOINT, GETWATCHPOINTS, SETBPCONDN, SETBPCIGNORE, CLEARBPCOND y CLEARWATCHPOINTS a una victima viva con la otra CPU girando sobre la tabla, sin un solo EAGAIN ni conjunto vacio falso");
+        } else {
+            println!("[TEST 4979] FAIL: fallos_sonda={:#x} (bits: 0 EAGAIN en alguna, 1 GETWATCHPOINTS vacio o distinto con el punto puesto, 2 otro error, 3 sin montaje)", f);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -57162,5 +57177,103 @@ fn t175_sonda_irq() -> u32 {
     if envios_mal != 0 { f |= 2; }
     if montaje_mal != 0 || r_quitar != 0 || !iny { f |= 4; }
     if lleno { f |= 8; }
+    f
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  [T-174, RFC-0014] Escenario de la TEST 4979 (vigilancia de ptrace con la tabla ocupada)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/// TEST 4979: la carga de la TEST 4965 (cuatro procesos de cómputo puro y
+/// ocho dormilones, para que el planificador de la otra CPU tome la tabla de
+/// procesos en cada tick) y root hace rondas durante 500 ticks (5 s) sobre
+/// una víctima viva:
+/// SETWATCHPOINT (escritura, 8 bytes) → ranura 0; GETWATCHPOINTS → un punto
+/// en esa dirección; SETBPCONDN (rax == 0x4979) → ranura 0; SETBPCIGNORE → 0;
+/// CLEARBPCOND → 0; CLEARWATCHPOINTS → 0. Bits: 0 algún EAGAIN, 1
+/// GETWATCHPOINTS vacío o distinto con el punto puesto, 2 otro error o valor
+/// equivocado, 3 sin montaje.
+fn t174_sonda_vigilancia() -> u32 {
+    use portix_rt::syscall as sc;
+    // El planificador de la otra CPU toma la tabla una vez por tick: lo que
+    // cuenta es el tiempo, no el número de llamadas (5000 rondas son ~20
+    // ticks y el núcleo viejo falló una vez; 15000 rondas, 57 ticks, ninguna).
+    const TICKS: u64 = 500;
+    let marca: u64 = 0x4979_7777;
+    let dir = &marca as *const u64 as usize;
+    let dir_cond = t174_sonda_vigilancia as usize;
+    let mut bloqueo = [-1i32; 2];
+    if sc::sys_pipe(bloqueo.as_mut_ptr()) != 0 { return 1 << 3; }
+    let victima = sc::sys_fork();
+    if victima == 0 {
+        let _ = sc::sys_close(bloqueo[1]);
+        let mut b = [0u8; 1];
+        loop { if sc::sys_read(bloqueo[0], b.as_mut_ptr(), 1) <= 0 { sc::sys_exit(0); } }
+    }
+    let _ = sc::sys_close(bloqueo[0]);
+    if victima <= 0 { return 1 << 3; }
+    let mut carga = [0i64; 12];
+    for (i, c) in carga.iter_mut().enumerate() {
+        let h = sc::sys_fork();
+        if h == 0 {
+            if i < 4 { loop { core::hint::spin_loop(); } }
+            loop { sc::sys_sleep(1); }
+        }
+        *c = h;
+    }
+    // Condición de una cláusula: n=1, g2=0, (reg 0 = rax, op 0 = igual, 0x4979).
+    let mut spec = [0u8; 72];
+    spec[0..4].copy_from_slice(&1u32.to_le_bytes());
+    spec[16..24].copy_from_slice(&0x4979u64.to_le_bytes());
+    // [eagain, vacios, otros] y el primer resultado raro de cada llamada.
+    let (mut eagain, mut vacios, mut otros) = (0u32, 0u32, 0u32);
+    let mut por_llamada = [0u32; 6];
+    let mut primero = (0usize, 0i64);
+    let t0 = sc::sys_uptime();
+    let mut rondas = 0u32;
+    while sc::sys_uptime().wrapping_sub(t0) < TICKS {
+        rondas += 1;
+        let mut wp = [0u8; 41];
+        let r = [
+            sc::sys_ptrace(sc::PTRACE_SETWATCHPOINT, victima, dir, 3 | (1 << 8)),
+            sc::sys_ptrace(sc::PTRACE_GETWATCHPOINTS, victima, 0, wp.as_mut_ptr() as usize),
+            sc::sys_ptrace(sc::PTRACE_SETBPCONDN, victima, dir_cond, spec.as_ptr() as usize),
+            sc::sys_ptrace(sc::PTRACE_SETBPCIGNORE, victima, dir_cond, 5),
+            sc::sys_ptrace(sc::PTRACE_CLEARBPCOND, victima, dir_cond, 0),
+            sc::sys_ptrace(sc::PTRACE_CLEARWATCHPOINTS, victima, 0, 0),
+        ];
+        let wp_dir = u64::from_ne_bytes([wp[1], wp[2], wp[3], wp[4], wp[5], wp[6], wp[7], wp[8]]);
+        for (k, &v) in r.iter().enumerate() {
+            // Consecuencias, no fallos propios: sin el punto puesto, un
+            // GETWATCHPOINTS vacío es la verdad; sin la condición puesta,
+            // SETBPCIGNORE y CLEARBPCOND dan ENOENT con razón.
+            if k == 1 && r[0] != 0 { continue; }
+            if (k == 3 || k == 4) && r[2] != 0 && v == -2 { continue; }
+            let bien = match k {
+                1 => v == 1 && wp[0] == 1 && wp_dir == dir as u64,
+                _ => v == 0,
+            };
+            if bien { continue; }
+            por_llamada[k] += 1;
+            if v == -11 { eagain += 1; }
+            else if k == 1 && v == 0 { vacios += 1; }
+            else { otros += 1; }
+            if primero.1 == 0 { primero = (k, if v != 0 { v } else { i64::MIN }); }
+        }
+    }
+    let ticks = sc::sys_uptime().wrapping_sub(t0);
+    for &c in carga.iter() {
+        if c > 0 { let _ = sc::sys_kill(c as i32, 9); let mut st = 0i32; let _ = sc::sys_waitpid(c as i32, &mut st, 0); }
+    }
+    let _ = sc::sys_close(bloqueo[1]);
+    let mut st = 0i32;
+    let _ = sc::sys_waitpid(victima as i32, &mut st, 0);
+    println!("[T4979-SONDA] {} rondas de vigilancia y condiciones en {} ticks con la otra CPU girando sobre la tabla: EAGAIN={} vacios_falsos={} otros={} por llamada [set_wp, get_wp, set_cond, ignore, clear_cond, clear_wp]={:?} (primero: llamada={} r={}) carga={:?}",
+        rondas, ticks, eagain, vacios, otros, por_llamada, primero.0, primero.1, carga);
+    let mut f = 0u32;
+    if eagain != 0 { f |= 1; }
+    if vacios != 0 { f |= 2; }
+    if otros != 0 { f |= 4; }
+    if carga.iter().any(|&c| c <= 0) { f |= 8; }
     f
 }

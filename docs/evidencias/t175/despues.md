@@ -44,3 +44,5 @@ Resumen: TOTAL: 2454 | PASSED: 2452 | FAILED: 2 (los de siempre con `--solo`).
 - Efecto en el resto de la suite: el driver del teclado recibe un único 0xAA (soltar Shift izquierdo), que no cambia nada.
 
 Registros completos en `notas/t175/irq/` (fuera del repo): `despues_posix.txt.gz`, `despues_serial.log.gz` y `despues_runner.txt.gz`.
+
+CI de la TEST 4978: **3135/3135/0** en la run 48651062445 (`6b7fab3`).

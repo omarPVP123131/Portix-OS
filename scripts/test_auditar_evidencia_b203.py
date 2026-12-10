@@ -61,6 +61,12 @@ class PruebaAuditoria(unittest.TestCase):
     def test_marca_tardia_no_demuestra_exito_de_java(self):
         self.prueba_falla(REGISTRO.replace("[T010-PASS] terminada", "[T010-FAIL] falló") + "[T010-PASS] tardío\n")
 
+    def test_contadores_con_rellenos_de_t179(self):
+        # Desde f6dfa29 (T-179) la línea de /proc/smp sigue con dos contadores.
+        texto = REGISTRO.replace("bytes 193413058", "bytes 193413058 rellenos_fallidos 0 rellenos_aplazados 2")
+        texto = texto.replace("bytes 247452498", "bytes 247452498 rellenos_fallidos 0 rellenos_aplazados 5")
+        self.assertEqual(auditar(texto).delta, 13196)
+
     def test_contadores_ambiguos(self):
         linea = "mmap_fichero_perezoso: tramos_vivos 0 registrados 971 paginas_desde_fichero 47268 bytes 193413058"
         self.prueba_falla(REGISTRO.replace(linea, linea + "\n" + linea))

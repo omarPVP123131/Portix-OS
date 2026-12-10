@@ -74,6 +74,12 @@ class ContadoresMmap(unittest.TestCase):
         self.assertEqual(paginas_desde_fichero(CONTADOR + "\r\n"), 47268)
         self.assertEqual(paginas_desde_fichero(CONTADOR.replace("47268", "0")), 0)
 
+    def test_contador_con_rellenos_de_t179(self):
+        # Línea de /proc/smp desde f6dfa29 (T-179): sigue con dos contadores.
+        linea = CONTADOR + " rellenos_fallidos 0 rellenos_aplazados 3"
+        self.assertEqual(paginas_desde_fichero(linea + "\r\n"), 47268)
+        self.assertIsNone(paginas_desde_fichero(CONTADOR + " rellenos_fallidos 0"))
+
     def test_ausente_incompleto_y_ambiguo(self):
         self.assertIsNone(paginas_desde_fichero("mmap_fichero_perezoso:"))
         self.assertIsNone(paginas_desde_fichero(CONTADOR.replace("bytes 193413058", "bytes")))

@@ -18,7 +18,9 @@ _INSTALADO = re.compile(
 _PLAN_COMPLETADO = re.compile(r"(?m)^\[DEB-OK\] instalados: ([^\n]+)$")
 _CONTADOR = re.compile(
     r"(?m)^mmap_fichero_perezoso: tramos_vivos (\d+) registrados (\d+) "
-    r"paginas_desde_fichero (\d+) bytes (\d+)[ \t]*$"
+    # [T-179] Desde f6dfa29 la línea sigue con los dos contadores de rellenos.
+    r"paginas_desde_fichero (\d+) bytes (\d+)"
+    r"(?: rellenos_fallidos \d+ rellenos_aplazados \d+)?[ \t]*$"
 )
 _PEREZOSO = re.compile(r"\[SYS\] MMAP perezoso addr=0x[0-9A-Fa-f]+ pages=(\d+) prot=\d+ fd=\d+")
 _ANSIOSO = re.compile(r"\[SYS\] MMAP addr=0x[0-9A-Fa-f]+ pages=(\d+) fd=\d+")

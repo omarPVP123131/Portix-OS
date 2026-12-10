@@ -21,7 +21,9 @@ _COMANDO_JAVA = "run /usr/lib/jvm/java-21-openjdk-amd64/bin/java -cp /usr/local 
 _PROMPT = re.compile(r"(?m)^root@portix:[^\n]*?\$ ([^\n]+)$")
 _CONTADOR = re.compile(
     r"(?m)^mmap_fichero_perezoso: tramos_vivos (\d+) registrados (\d+) "
-    r"paginas_desde_fichero (\d+) bytes (\d+)\s*$"
+    # [T-179] Desde f6dfa29 la línea sigue con los dos contadores de rellenos.
+    r"paginas_desde_fichero (\d+) bytes (\d+)"
+    r"(?: rellenos_fallidos \d+ rellenos_aplazados \d+)?\s*$"
 )
 _VERIFICADO = re.compile(
     r"(?m)^\[DEB\] libstdc\+\+6_14\.2\.0-19_amd64\.deb: Size OK, "

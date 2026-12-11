@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: todas las recomendaciones; urgente tras T-104)
 - **Etapa:** 0 (urgente, como la excepción de T-056/T-057)
 - **Depende de:** RFC-0002 (la promesa), RFC-0004 (llamadas privilegiadas de hardware)
-- **Tickets:** T-159 … T-165
+- **Tickets:** T-159 … T-165, T-189
 - **Sustituye / absorbe:** — (nueva: el agujero apareció revisando las pruebas en T-104)
 - **Creada:** 2026-11-28 (commit `d3620dc`) · **Última revisión:** 2026-11-28
 
@@ -110,6 +110,17 @@ Ninguna abierta.
   - El pid 1 no llega a ejecutarse: el núcleo lo deja bloqueado (T-166).
   - `ptrace` `PEEK`/`POKE` pueden dar `ESRCH` por un `try_lock` (T-167).
   - Faltan cinco llamadas en la ABI Linux y `SETDOMAINNAME` en la nativa (T-168).
+- **2026-11-28 · Permisos de ficheros (T-189, hallazgo de T-187).** `access` ya decía la verdad, pero
+  `open`, `execve`, crear, borrar y renombrar no la aplicaban. El usuario eligió un ticket P1 en la
+  etapa 0, uno solo, que incluye:
+  - el modo de `open`, `creat` y `mkdir` (si `execve` pide x y el modo se ignora, lo que escriben
+    `portix-cc` o tcc no se puede ejecutar);
+  - el bit sticky de `/tmp`.
+
+  Detalles tomados sin pregunta (revisables):
+  - `stat`, `readlink`, los xattr, `chmod`, `chown` y `utimes` no miran todavía la x del camino;
+  - `/proc` no se mira;
+  - `shm_open` y `sem_open` de portix-rt siguen creando con 0666.
 
 ## Criterio de aceptación
 

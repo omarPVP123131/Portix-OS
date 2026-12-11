@@ -1852,6 +1852,23 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-189, RFC-0025] TEST 4981: permisos de ficheros con la regla de Linux.
+    // Como uid 1001: open pide r y/o w en el fichero (O_TRUNC, w) y crear, w y
+    // x en el padre; unlink, rename, rmdir, link, symlink, mknod y mkdir piden
+    // w y x en el padre; cada directorio del camino pide x (open, chdir,
+    // access); execve pide x; truncate, w. En /tmp (1777, sticky) solo el
+    // dueno borra o renombra lo suyo (EPERM). open, creat y mkdir respetan el
+    // modo pedido menos la umask. Root tampoco ejecuta sin ningun bit x.
+    // Antes solo access miraba el modo: uid 1001 abria un 0600 de root.
+    {
+        let f = t189_dac();
+        if f == 0 {
+            println!("[TEST 4981] permisos de ficheros con la regla de Linux: open r/w y O_TRUNC, crear y borrar con w+x en el padre, x en cada directorio del camino, execve con bit x tambien para root, sticky de /tmp con EPERM, modo de open/creat/mkdir menos la umask");
+        } else {
+            println!("[TEST 4981] FAIL: fallos={:#x} (uid 1001: bit 0 O_RDONLY en 0600 ajeno no dio EACCES, 1 O_WRONLY en 0644 ajeno no dio EACCES u O_RDONLY fallo, 2 O_RDWR u O_TRUNC no dieron EACCES, 3 crear o mkdir en un 0755 ajeno no dio EACCES, 4 unlink o rename ahi no dio EACCES, 5 rmdir, link, symlink o mknod ahi no dio EACCES, 6 open o chdir por un 0700 ajeno no dio EACCES, 7 execve sin bit x no dio EACCES, 8 execve de /bin/false no salio 1, 9 sticky: unlink o rename de uno ajeno en /tmp no dio EPERM, 10 creat 0600 propio no quedo 0600 de 1001 o no se borro, 11 mkdir 0700 no quedo 0700 o no se borro, 12 truncate de un 0644 ajeno no dio EACCES, 13 access por un 0700 ajeno no dio EACCES; root: bit 16 execve sin bit x no dio EACCES, 17 /tmp no es 1777, 18 root no creo o no borro en el 0755, 19 creat 0750 o mkdir 0710 con umask 022 en ramfs o ext2 no quedo asi; bit 29 sin montaje, 30 un hijo no informo)", f);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -3354,6 +3371,127 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 24] Monotonic uptime verified: up1={} up2={}", up1, up2);
     } else {
         println!("[TEST 24] Monotonic uptime failed: up1={} up2={}", up1, up2);
+    }
+
+    // [T-189] TEST 4912 va aqui, con root: /usr/local es de root 0755 (antes
+    // de T-189 nadie miraba el padre y escribia como uid 1001). Despues de
+    // TEST 17, que mide el crecimiento del brk con el monticulo sin usar.
+    // [CICLO 51 / LOTE 2] ext2 REAL de lectura/escritura en /usr/local (particion
+    // creada por mke2fs del anfitrion). Exige valores exactos: contenido de la
+    // semilla, 300000 bytes escritos y releidos byte a byte (directos +
+    // indirecto simple + indirecto doble con bloques de 1 KiB), pread/pwrite,
+    // truncate, symlink/readlink, rename, getdents, unlink/rmdir y errno.
+    // Deja /usr/local/pkg/huella-4912.txt para que el anfitrion lo compruebe
+    // con debugfs/e2fsck tras apagar la maquina.
+    {
+        use portix_rt::syscall as sc;
+        const N: usize = 300_000;
+        let semilla_p = b"/usr/local/semilla.txt\0";
+        let dir = b"/usr/local/t4912\0";
+        let datos = b"/usr/local/t4912/datos.bin\0";
+        let datos2 = b"/usr/local/t4912/datos2.bin\0";
+        let enlace = b"/usr/local/t4912/enlace\0";
+        let huella = b"/usr/local/pkg/huella-4912.txt\0";
+        // limpieza de una ejecucion anterior (la particion persiste entre arranques)
+        let _ = sc::sys_unlink(datos.as_ptr()); let _ = sc::sys_unlink(datos2.as_ptr());
+        let _ = sc::sys_unlink(enlace.as_ptr()); let _ = sc::sys_rmdir(dir.as_ptr());
+        let mut st = portix_rt::fs::Stat::default();
+        let r_st_dir = sc::sys_stat(b"/usr/local\0".as_ptr(), &mut st as *mut _ as *mut u8);
+        let es_dir = r_st_dir == 0 && (st.st_mode & 0o170000) == 0o040000;
+        let mut sem = [0u8; 64];
+        let fds = sc::sys_open(semilla_p.as_ptr(), 0) as i32;
+        let n_sem = if fds >= 0 { let n = sc::sys_read(fds, sem.as_mut_ptr(), 64); let _ = sc::sys_close(fds); n } else { -1 };
+        let semilla_ok = n_sem == 25 && &sem[..25] == b"portix ext2 semilla 2026\n";
+        let r_mk = sc::sys_mkdir(dir.as_ptr(), 0o755);
+        let r_mk2 = sc::sys_mkdir(dir.as_ptr(), 0o755);
+        let fd = sc::sys_open(datos.as_ptr(), 0x40 | 0x02) as i32;
+        let mut buf = alloc::vec![0u8; N];
+        for i in 0..N { buf[i] = ((i * 7 + 3) & 0xFF) as u8; }
+        let mut escrito = 0i64;
+        if fd >= 0 {
+            let mut off = 0usize;
+            while off < N {
+                let n = sc::sys_write(fd, buf[off..].as_ptr(), (N - off).min(65536));
+                if n <= 0 { break; }
+                off += n as usize; escrito += n;
+            }
+        }
+        let mut st2 = portix_rt::fs::Stat::default();
+        let r_fst = if fd >= 0 { sc::sys_fstat(fd, &mut st2 as *mut _ as *mut u8) } else { -1 };
+        let tam_ok = r_fst == 0 && st2.st_size == N as i64;
+        let mut leido = alloc::vec![0u8; N];
+        let mut leido_n = 0usize;
+        if fd >= 0 {
+            let _ = sc::sys_lseek(fd, 0, 0);
+            while leido_n < N {
+                let n = sc::sys_read(fd, leido[leido_n..].as_mut_ptr(), (N - leido_n).min(65536));
+                if n <= 0 { break; }
+                leido_n += n as usize;
+            }
+        }
+        let releido_ok = leido_n == N && leido == buf;
+        let r_pw = if fd >= 0 { sc::sys_pwrite64(fd, b"XYZ".as_ptr(), 3, 5000) } else { -1 };
+        let mut pr = [0u8; 3];
+        let r_pr = if fd >= 0 { sc::sys_pread64(fd, pr.as_mut_ptr(), 3, 5000) } else { -1 };
+        let pw_ok = r_pw == 3 && r_pr == 3 && &pr == b"XYZ";
+        let r_tr = if fd >= 0 { sc::sys_ftruncate(fd, 1000) } else { -1 };
+        let mut st3 = portix_rt::fs::Stat::default();
+        let r_st3 = sc::sys_stat(datos.as_ptr(), &mut st3 as *mut _ as *mut u8);
+        let mut cola = [0u8; 1100];
+        let n_cola = if fd >= 0 { let _ = sc::sys_lseek(fd, 0, 0); sc::sys_read(fd, cola.as_mut_ptr(), 1100) } else { -1 };
+        let tr_ok = r_tr == 0 && r_st3 == 0 && st3.st_size == 1000 && n_cola == 1000 && &cola[..1000] == &buf[..1000];
+        if fd >= 0 { let _ = sc::sys_close(fd); }
+        let r_sl = sc::sys_symlink(b"semilla.txt\0".as_ptr(), enlace.as_ptr());
+        let mut rl = [0u8; 32];
+        let n_rl = sc::sys_readlink(enlace.as_ptr(), rl.as_mut_ptr(), 32);
+        let sl_ok = r_sl == 0 && n_rl == 11 && &rl[..11] == b"semilla.txt";
+        let r_rn = sc::sys_rename(datos.as_ptr(), datos2.as_ptr());
+        let mut st4 = portix_rt::fs::Stat::default();
+        let r_st_old = sc::sys_stat(datos.as_ptr(), &mut st4 as *mut _ as *mut u8);
+        let r_st_new = sc::sys_stat(datos2.as_ptr(), &mut st4 as *mut _ as *mut u8);
+        let rn_ok = r_rn == 0 && r_st_old == -2 && r_st_new == 0 && st4.st_size == 1000;
+        // getdents: exactamente datos2.bin y enlace
+        let mut entradas = 0i32; let mut vio_datos2 = false; let mut vio_enlace = false;
+        let fdd = sc::sys_open(dir.as_ptr(), 0o200000) as i32; // O_DIRECTORY
+        if fdd >= 0 {
+            let mut db = [0u8; 2048];
+            let n = sc::sys_getdents64(fdd, db.as_mut_ptr(), 2048);
+            let mut o = 0usize;
+            while n > 0 && o + 19 < n as usize {
+                let reclen = u16::from_le_bytes([db[o + 16], db[o + 17]]) as usize;
+                if reclen == 0 { break; }
+                let mut e = o + 19; while e < o + reclen && db[e] != 0 { e += 1; }
+                let nombre = &db[o + 19..e];
+                if nombre != b"." && nombre != b".." { entradas += 1; }
+                if nombre == b"datos2.bin" { vio_datos2 = true; }
+                if nombre == b"enlace" { vio_enlace = true; }
+                o += reclen;
+            }
+            let _ = sc::sys_close(fdd);
+        }
+        let gd_ok = entradas == 2 && vio_datos2 && vio_enlace;
+        let r_rm_lleno = sc::sys_rmdir(dir.as_ptr());
+        let r_un1 = sc::sys_unlink(datos2.as_ptr());
+        let r_un2 = sc::sys_unlink(enlace.as_ptr());
+        let r_rm = sc::sys_rmdir(dir.as_ptr());
+        let r_st_fin = sc::sys_stat(dir.as_ptr(), &mut st4 as *mut _ as *mut u8);
+        let fin_ok = r_rm_lleno == -39 && r_un1 == 0 && r_un2 == 0 && r_rm == 0 && r_st_fin == -2;
+        // huella persistente para el anfitrion
+        let fh = sc::sys_open(huella.as_ptr(), 0x40 | 0x200 | 0x02) as i32;
+        let mut huella_ok = false;
+        if fh >= 0 {
+            let msg = b"portix escribio esto en ext2\n";
+            huella_ok = sc::sys_write(fh, msg.as_ptr(), msg.len()) == msg.len() as i64;
+            let _ = sc::sys_fsync(fh);
+            let _ = sc::sys_close(fh);
+        }
+        if es_dir && semilla_ok && r_mk == 0 && r_mk2 == -17 && escrito == N as i64 && tam_ok && releido_ok
+            && pw_ok && tr_ok && sl_ok && rn_ok && gd_ok && fin_ok && huella_ok {
+            println!("[TEST 4912] ext2 RW en /usr/local: semilla 25 B exacta, 300000 B escritos/releidos identicos (indirecto doble), pwrite/pread, ftruncate 1000, symlink/readlink, rename, getdents=2, ENOTEMPTY=-39, unlink/rmdir=0, huella escrita");
+        } else {
+            println!("[TEST 4912] ext2 fallido: dir={} semilla={} (n={}) mk={} mk2={} fd={} escrito={} tam={} releido={} (n={}) pw={} tr={} sl={} rn={} gd={} (e={} d2={} en={}) fin={} ({},{},{},{},{}) huella={}",
+                es_dir, semilla_ok, n_sem, r_mk, r_mk2, fd, escrito, tam_ok, releido_ok, leido_n, pw_ok, tr_ok, sl_ok, rn_ok, gd_ok, entradas, vio_datos2, vio_enlace, fin_ok, r_rm_lleno, r_un1, r_un2, r_rm, r_st_fin, huella_ok);
+        }
     }
 
     // [T-163] La TEST 26 va antes de la 25: setgid(1002) exige euid 0 (como
@@ -54528,123 +54666,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // [CICLO 51 / LOTE 2] ext2 REAL de lectura/escritura en /usr/local (particion
-    // creada por mke2fs del anfitrion). Exige valores exactos: contenido de la
-    // semilla, 300000 bytes escritos y releidos byte a byte (directos +
-    // indirecto simple + indirecto doble con bloques de 1 KiB), pread/pwrite,
-    // truncate, symlink/readlink, rename, getdents, unlink/rmdir y errno.
-    // Deja /usr/local/pkg/huella-4912.txt para que el anfitrion lo compruebe
-    // con debugfs/e2fsck tras apagar la maquina.
-    {
-        use portix_rt::syscall as sc;
-        const N: usize = 300_000;
-        let semilla_p = b"/usr/local/semilla.txt\0";
-        let dir = b"/usr/local/t4912\0";
-        let datos = b"/usr/local/t4912/datos.bin\0";
-        let datos2 = b"/usr/local/t4912/datos2.bin\0";
-        let enlace = b"/usr/local/t4912/enlace\0";
-        let huella = b"/usr/local/pkg/huella-4912.txt\0";
-        // limpieza de una ejecucion anterior (la particion persiste entre arranques)
-        let _ = sc::sys_unlink(datos.as_ptr()); let _ = sc::sys_unlink(datos2.as_ptr());
-        let _ = sc::sys_unlink(enlace.as_ptr()); let _ = sc::sys_rmdir(dir.as_ptr());
-        let mut st = portix_rt::fs::Stat::default();
-        let r_st_dir = sc::sys_stat(b"/usr/local\0".as_ptr(), &mut st as *mut _ as *mut u8);
-        let es_dir = r_st_dir == 0 && (st.st_mode & 0o170000) == 0o040000;
-        let mut sem = [0u8; 64];
-        let fds = sc::sys_open(semilla_p.as_ptr(), 0) as i32;
-        let n_sem = if fds >= 0 { let n = sc::sys_read(fds, sem.as_mut_ptr(), 64); let _ = sc::sys_close(fds); n } else { -1 };
-        let semilla_ok = n_sem == 25 && &sem[..25] == b"portix ext2 semilla 2026\n";
-        let r_mk = sc::sys_mkdir(dir.as_ptr(), 0o755);
-        let r_mk2 = sc::sys_mkdir(dir.as_ptr(), 0o755);
-        let fd = sc::sys_open(datos.as_ptr(), 0x40 | 0x02) as i32;
-        let mut buf = alloc::vec![0u8; N];
-        for i in 0..N { buf[i] = ((i * 7 + 3) & 0xFF) as u8; }
-        let mut escrito = 0i64;
-        if fd >= 0 {
-            let mut off = 0usize;
-            while off < N {
-                let n = sc::sys_write(fd, buf[off..].as_ptr(), (N - off).min(65536));
-                if n <= 0 { break; }
-                off += n as usize; escrito += n;
-            }
-        }
-        let mut st2 = portix_rt::fs::Stat::default();
-        let r_fst = if fd >= 0 { sc::sys_fstat(fd, &mut st2 as *mut _ as *mut u8) } else { -1 };
-        let tam_ok = r_fst == 0 && st2.st_size == N as i64;
-        let mut leido = alloc::vec![0u8; N];
-        let mut leido_n = 0usize;
-        if fd >= 0 {
-            let _ = sc::sys_lseek(fd, 0, 0);
-            while leido_n < N {
-                let n = sc::sys_read(fd, leido[leido_n..].as_mut_ptr(), (N - leido_n).min(65536));
-                if n <= 0 { break; }
-                leido_n += n as usize;
-            }
-        }
-        let releido_ok = leido_n == N && leido == buf;
-        let r_pw = if fd >= 0 { sc::sys_pwrite64(fd, b"XYZ".as_ptr(), 3, 5000) } else { -1 };
-        let mut pr = [0u8; 3];
-        let r_pr = if fd >= 0 { sc::sys_pread64(fd, pr.as_mut_ptr(), 3, 5000) } else { -1 };
-        let pw_ok = r_pw == 3 && r_pr == 3 && &pr == b"XYZ";
-        let r_tr = if fd >= 0 { sc::sys_ftruncate(fd, 1000) } else { -1 };
-        let mut st3 = portix_rt::fs::Stat::default();
-        let r_st3 = sc::sys_stat(datos.as_ptr(), &mut st3 as *mut _ as *mut u8);
-        let mut cola = [0u8; 1100];
-        let n_cola = if fd >= 0 { let _ = sc::sys_lseek(fd, 0, 0); sc::sys_read(fd, cola.as_mut_ptr(), 1100) } else { -1 };
-        let tr_ok = r_tr == 0 && r_st3 == 0 && st3.st_size == 1000 && n_cola == 1000 && &cola[..1000] == &buf[..1000];
-        if fd >= 0 { let _ = sc::sys_close(fd); }
-        let r_sl = sc::sys_symlink(b"semilla.txt\0".as_ptr(), enlace.as_ptr());
-        let mut rl = [0u8; 32];
-        let n_rl = sc::sys_readlink(enlace.as_ptr(), rl.as_mut_ptr(), 32);
-        let sl_ok = r_sl == 0 && n_rl == 11 && &rl[..11] == b"semilla.txt";
-        let r_rn = sc::sys_rename(datos.as_ptr(), datos2.as_ptr());
-        let mut st4 = portix_rt::fs::Stat::default();
-        let r_st_old = sc::sys_stat(datos.as_ptr(), &mut st4 as *mut _ as *mut u8);
-        let r_st_new = sc::sys_stat(datos2.as_ptr(), &mut st4 as *mut _ as *mut u8);
-        let rn_ok = r_rn == 0 && r_st_old == -2 && r_st_new == 0 && st4.st_size == 1000;
-        // getdents: exactamente datos2.bin y enlace
-        let mut entradas = 0i32; let mut vio_datos2 = false; let mut vio_enlace = false;
-        let fdd = sc::sys_open(dir.as_ptr(), 0o200000) as i32; // O_DIRECTORY
-        if fdd >= 0 {
-            let mut db = [0u8; 2048];
-            let n = sc::sys_getdents64(fdd, db.as_mut_ptr(), 2048);
-            let mut o = 0usize;
-            while n > 0 && o + 19 < n as usize {
-                let reclen = u16::from_le_bytes([db[o + 16], db[o + 17]]) as usize;
-                if reclen == 0 { break; }
-                let mut e = o + 19; while e < o + reclen && db[e] != 0 { e += 1; }
-                let nombre = &db[o + 19..e];
-                if nombre != b"." && nombre != b".." { entradas += 1; }
-                if nombre == b"datos2.bin" { vio_datos2 = true; }
-                if nombre == b"enlace" { vio_enlace = true; }
-                o += reclen;
-            }
-            let _ = sc::sys_close(fdd);
-        }
-        let gd_ok = entradas == 2 && vio_datos2 && vio_enlace;
-        let r_rm_lleno = sc::sys_rmdir(dir.as_ptr());
-        let r_un1 = sc::sys_unlink(datos2.as_ptr());
-        let r_un2 = sc::sys_unlink(enlace.as_ptr());
-        let r_rm = sc::sys_rmdir(dir.as_ptr());
-        let r_st_fin = sc::sys_stat(dir.as_ptr(), &mut st4 as *mut _ as *mut u8);
-        let fin_ok = r_rm_lleno == -39 && r_un1 == 0 && r_un2 == 0 && r_rm == 0 && r_st_fin == -2;
-        // huella persistente para el anfitrion
-        let fh = sc::sys_open(huella.as_ptr(), 0x40 | 0x200 | 0x02) as i32;
-        let mut huella_ok = false;
-        if fh >= 0 {
-            let msg = b"portix escribio esto en ext2\n";
-            huella_ok = sc::sys_write(fh, msg.as_ptr(), msg.len()) == msg.len() as i64;
-            let _ = sc::sys_fsync(fh);
-            let _ = sc::sys_close(fh);
-        }
-        if es_dir && semilla_ok && r_mk == 0 && r_mk2 == -17 && escrito == N as i64 && tam_ok && releido_ok
-            && pw_ok && tr_ok && sl_ok && rn_ok && gd_ok && fin_ok && huella_ok {
-            println!("[TEST 4912] ext2 RW en /usr/local: semilla 25 B exacta, 300000 B escritos/releidos identicos (indirecto doble), pwrite/pread, ftruncate 1000, symlink/readlink, rename, getdents=2, ENOTEMPTY=-39, unlink/rmdir=0, huella escrita");
-        } else {
-            println!("[TEST 4912] ext2 fallido: dir={} semilla={} (n={}) mk={} mk2={} fd={} escrito={} tam={} releido={} (n={}) pw={} tr={} sl={} rn={} gd={} (e={} d2={} en={}) fin={} ({},{},{},{},{}) huella={}",
-                es_dir, semilla_ok, n_sem, r_mk, r_mk2, fd, escrito, tam_ok, releido_ok, leido_n, pw_ok, tr_ok, sl_ok, rn_ok, gd_ok, entradas, vio_datos2, vio_enlace, fin_ok, r_rm_lleno, r_un1, r_un2, r_rm, r_st_fin, huella_ok);
-        }
-    }
+    // [T-189] TEST 4912 (ext2 de lectura/escritura en /usr/local) corre ahora
+    // antes de TEST 26/25: /usr/local es de root 0755 y aqui test_posix ya es
+    // 1001/1001/1001, sin vuelta atras.
 
     // [CICLO 51 / L3c] /boot es la FAT32 de arranque montada de SOLO LECTURA
     // bajo el contrato. Exige: kernel.bin regular con tamano > 0; los dos
@@ -57420,5 +57444,132 @@ fn t187_access() -> u32 {
     else { f |= (a << 8) | ((b & 3) << 20) | ((c & 3) << 22); }
     println!("[T4980-SONDA] root={:#x} uid1001={:#x} real1001_ef0={:#x} real0_ef1001={:#x}", f & 0xff, a, b, c);
     t187_limpiar();
+    f
+}
+
+// ── T-189: permisos de ficheros con la regla de Linux (TEST 4981) ────────────
+
+fn t189_abrir(ruta: &[u8], flags: u32) -> i64 {
+    let fd = portix_rt::syscall::sys_open(ruta.as_ptr(), flags);
+    if fd >= 0 { let _ = portix_rt::syscall::sys_close(fd as i32); }
+    fd
+}
+
+/// Permisos (sin el tipo) y dueno de `ruta`, o None.
+fn t189_modo(ruta: &str) -> Option<(u32, u32)> {
+    portix_rt::stat(ruta).ok().map(|st| (st.st_mode & 0o7777, st.st_uid))
+}
+
+/// Estado de salida de `ruta` ejecutada en un hijo: el codigo de salida, o
+/// 100 + errno si execve volvio; u32::MAX si no se supo.
+fn t189_ejecutar(ruta: &[u8]) -> u32 {
+    use portix_rt::syscall as sc;
+    let p = sc::sys_fork();
+    if p == 0 {
+        let argv: [*const u8; 2] = [ruta.as_ptr(), core::ptr::null()];
+        let r = sc::sys_execve(ruta.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
+        sc::sys_exit((100 - r) as i32);
+    }
+    if p < 0 { return u32::MAX; }
+    let mut st = 0i32;
+    if sc::sys_waitpid(p as i32, &mut st, 0) < 0 { return u32::MAX; }
+    ((st >> 8) & 0xff) as u32
+}
+
+fn t189_limpiar() {
+    use portix_rt::syscall as sc;
+    for r in [&b"/tmp/t189_d/f\0"[..], b"/tmp/t189_d/p\0", b"/tmp/t189_d/n\0", b"/tmp/t189_d/l\0",
+              b"/tmp/t189_d/s\0", b"/tmp/t189_d/o\0", b"/tmp/t189_d/rr\0", b"/tmp/t189_y\0",
+              b"/tmp/t189_nx/f\0", b"/tmp/t189_sx\0", b"/tmp/t189_r\0", b"/tmp/t189_r2\0",
+              b"/tmp/t189_m\0", b"/tmp/t189_c\0", b"/t189_c.dat\0"] {
+        let _ = sc::sys_unlink(r.as_ptr());
+    }
+    for r in [&b"/tmp/t189_d/m\0"[..], b"/tmp/t189_d/sd\0", b"/tmp/t189_d\0", b"/tmp/t189_nx\0",
+              b"/tmp/t189_md\0", b"/tmp/t189_cd\0", b"/t189_cd\0"] {
+        let _ = sc::sys_rmdir(r.as_ptr());
+    }
+}
+
+/// Fichero `ruta` de root con `modo` y `datos`.
+fn t189_fichero(ruta: &[u8], modo: u32, datos: &[u8]) -> bool {
+    use portix_rt::syscall as sc;
+    let fd = sc::sys_open(ruta.as_ptr(), 0x241);
+    if fd < 0 { return false; }
+    let ok = datos.is_empty() || sc::sys_write(fd as i32, datos.as_ptr(), datos.len()) == datos.len() as i64;
+    let _ = sc::sys_close(fd as i32);
+    ok && sc::sys_chown(ruta.as_ptr(), 0, 0) == 0 && sc::sys_chmod(ruta.as_ptr(), modo) == 0
+}
+
+fn t189_dir(ruta: &[u8], modo: u32) -> bool {
+    use portix_rt::syscall as sc;
+    sc::sys_mkdir(ruta.as_ptr(), 0o755) == 0 && sc::sys_chown(ruta.as_ptr(), 0, 0) == 0
+        && sc::sys_chmod(ruta.as_ptr(), modo) == 0
+}
+
+/// Como uid 1001 (gid 1002, suplementario 1003).
+fn t189_sonda_1001() -> u32 {
+    use portix_rt::syscall as sc;
+    let _ = sc::sys_umask(0o022);
+    let mut f = 0u32;
+    if t189_abrir(b"/tmp/t189_d/p\0", 0) != -13 { f |= 1 << 0; }
+    if t189_abrir(b"/tmp/t189_d/f\0", 1) != -13 || t189_abrir(b"/tmp/t189_d/f\0", 0) < 0 { f |= 1 << 1; }
+    if t189_abrir(b"/tmp/t189_d/f\0", 2) != -13 || t189_abrir(b"/tmp/t189_d/f\0", 0x200) != -13 { f |= 1 << 2; }
+    if t189_abrir(b"/tmp/t189_d/n\0", 0x41) != -13 || sc::sys_mkdir(b"/tmp/t189_d/m\0".as_ptr(), 0o755) != -13 { f |= 1 << 3; }
+    if sc::sys_unlink(b"/tmp/t189_d/f\0".as_ptr()) != -13
+        || sc::sys_rename(b"/tmp/t189_d/f\0".as_ptr(), b"/tmp/t189_y\0".as_ptr()) != -13 { f |= 1 << 4; }
+    if sc::sys_rmdir(b"/tmp/t189_d/sd\0".as_ptr()) != -13
+        || sc::sys_link(b"/tmp/t189_d/f\0".as_ptr(), b"/tmp/t189_d/l\0".as_ptr()) != -13
+        || sc::sys_symlink(b"f\0".as_ptr(), b"/tmp/t189_d/s\0".as_ptr()) != -13
+        || sc::sys_mknod(b"/tmp/t189_d/o\0".as_ptr(), 0o010644, 0) != -13 { f |= 1 << 5; }
+    if t189_abrir(b"/tmp/t189_nx/f\0", 0) != -13 || sc::sys_chdir(b"/tmp/t189_nx\0".as_ptr()) != -13 { f |= 1 << 6; }
+    if t189_ejecutar(b"/tmp/t189_sx\0") != 113 { f |= 1 << 7; }
+    if t189_ejecutar(b"/bin/false\0") != 1 { f |= 1 << 8; }
+    if sc::sys_unlink(b"/tmp/t189_r\0".as_ptr()) != -1
+        || sc::sys_rename(b"/tmp/t189_r\0".as_ptr(), b"/tmp/t189_r2\0".as_ptr()) != -1 { f |= 1 << 9; }
+    let fd = sc::sys_open_modo(b"/tmp/t189_m\0".as_ptr(), 0xC1, 0o600);
+    if fd >= 0 { let _ = sc::sys_close(fd as i32); }
+    if fd < 0 || t189_modo("/tmp/t189_m") != Some((0o600, 1001)) || sc::sys_unlink(b"/tmp/t189_m\0".as_ptr()) != 0 { f |= 1 << 10; }
+    if sc::sys_mkdir(b"/tmp/t189_md\0".as_ptr(), 0o700) != 0 || t189_modo("/tmp/t189_md") != Some((0o700, 1001))
+        || sc::sys_rmdir(b"/tmp/t189_md\0".as_ptr()) != 0 { f |= 1 << 11; }
+    if sc::sys_truncate(b"/tmp/t189_d/f\0".as_ptr(), 0) != -13 { f |= 1 << 12; }
+    if sc::sys_access(b"/tmp/t189_nx/f\0".as_ptr(), 0) != -13 { f |= 1 << 13; }
+    f
+}
+
+fn t189_dac() -> u32 {
+    use portix_rt::syscall as sc;
+    t189_limpiar();
+    let montado = t189_dir(b"/tmp/t189_d\0", 0o755)
+        && t189_fichero(b"/tmp/t189_d/f\0", 0o644, b"datos")
+        && t189_fichero(b"/tmp/t189_d/p\0", 0o600, b"")
+        && t189_dir(b"/tmp/t189_d/sd\0", 0o755)
+        && t189_dir(b"/tmp/t189_nx\0", 0o700)
+        && t189_fichero(b"/tmp/t189_nx/f\0", 0o644, b"")
+        && t189_fichero(b"/tmp/t189_sx\0", 0o644, b"#!/bin/sh\nexit 0\n")
+        && t189_fichero(b"/tmp/t189_r\0", 0o666, b"");
+    if !montado {
+        t189_limpiar();
+        return 1 << 29;
+    }
+    let mut f = 0u32;
+    if t189_ejecutar(b"/tmp/t189_sx\0") != 113 { f |= 1 << 16; }
+    if t189_modo("/tmp") != Some((0o1777, 0)) { f |= 1 << 17; }
+    if t189_abrir(b"/tmp/t189_d/rr\0", 0x41) < 0 || sc::sys_unlink(b"/tmp/t189_d/rr\0".as_ptr()) != 0 { f |= 1 << 18; }
+    let viejo = sc::sys_umask(0o022);
+    let mut modos = true;
+    for (fich, dir) in [("/tmp/t189_c", "/tmp/t189_cd"), ("/t189_c.dat", "/t189_cd")] {
+        let mut fz = alloc::vec::Vec::from(fich.as_bytes()); fz.push(0);
+        let mut dz = alloc::vec::Vec::from(dir.as_bytes()); dz.push(0);
+        let fd = sc::sys_open_modo(fz.as_ptr(), 0x241, 0o750);
+        if fd >= 0 { let _ = sc::sys_close(fd as i32); }
+        let _ = sc::sys_mkdir(dz.as_ptr(), 0o710);
+        if fd < 0 || t189_modo(fich) != Some((0o750, 0)) || t189_modo(dir) != Some((0o710, 0)) { modos = false; }
+    }
+    let _ = sc::sys_umask(viejo);
+    if !modos { f |= 1 << 19; }
+    let a = t187_como(1001, 1001, t189_sonda_1001);
+    if a >= u32::MAX - 1 { f |= 1 << 30; } else { f |= a; }
+    println!("[T4981-SONDA] root={:#x} uid1001={:#x} tmp={:?}", f & 0xff_0000, a, t189_modo("/tmp"));
+    t189_limpiar();
     f
 }

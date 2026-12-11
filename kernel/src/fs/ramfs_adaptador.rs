@@ -49,8 +49,11 @@ impl SistemaDeFicheros for RamFs {
 
     fn metadatos(&self, ruta: &str) -> Resultado<Metadatos> {
         let c = limpiar(ruta);
+        // [T-189] 1777, como /tmp y /var/tmp de ext2: cualquiera crea y solo el
+        // dueño borra lo suyo (bit sticky). Antes 0755 de root no importaba
+        // porque nadie miraba los permisos del directorio.
         if c == "/" || c == self.montado_en() {
-            return Ok(Metadatos { modo: 0o040755, tam: 4096, ino: 1, nlink: 2, bloques: 8, ..Default::default() });
+            return Ok(Metadatos { modo: 0o041777, tam: 4096, ino: 1, nlink: 2, bloques: 8, ..Default::default() });
         }
         let idx = self.find(c).ok_or(errno::ENOENT)?;
         let f = &self.files[idx];

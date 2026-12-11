@@ -32,7 +32,15 @@ ssize_t read(int fd, void *buf, size_t count) {
 }
 
 int open(const char *pathname, int flags, ...) {
-    long ret = __syscall3(SYS_OPEN, (long)pathname, (long)flags, 0644);
+    /* [T-189] el modo de creacion es el tercer argumento (antes, 0644 fijo) */
+    int mode = 0;
+    if (flags & O_CREAT) {
+        __builtin_va_list ap;
+        __builtin_va_start(ap, flags);
+        mode = __builtin_va_arg(ap, int);
+        __builtin_va_end(ap);
+    }
+    long ret = __syscall3(SYS_OPEN, (long)pathname, (long)flags, mode);
     if (ret < 0) {
         errno = (int)(-ret);
         return -1;

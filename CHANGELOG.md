@@ -10,6 +10,20 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: permisos de ficheros con la regla de Linux (T-189, RFC-0025).** Hallazgo de T-187: fuera de `access`, el núcleo no miraba los permisos. Un proceso sin privilegios abría para leer o escribir un 0600 ajeno, ejecutaba ficheros sin bit x, y creaba, borraba o renombraba en directorios 0755 de root. Los directorios del camino no pedían x. Además, `open`, `creat` y `mkdir` ignoraban el modo pedido: `creat(f, 0600)` dejaba el fichero legible por todos. Salidas en [`docs/evidencias/t189/`](docs/evidencias/t189/antes.md).
+- *Cambio:* la regla de `access` (`Credencial::permite`) se aplica con el fsuid en:
+  - `open`: r y/o w, y w con `O_TRUNC`;
+  - crear (`open` con `O_CREAT`, `mkdir`, `mknod`, `link`, `symlink`): w y x en el padre;
+  - `unlink`, `rmdir` y `rename`: lo mismo y, con el bit sticky, solo el dueño (`EPERM`);
+  - cada directorio del camino: x;
+  - `execve`: x en un fichero regular, también root;
+  - `chdir`: x; `truncate`: w.
+
+  `EXDEV` y `EROFS` van antes que `EACCES`, como en Linux. `open`, `openat`, `creat`, `mkdir` y `mkdirat` respetan el modo menos la umask en las dos ABI: portix-rt manda 0666 (0777 en `mkdirat`) y `sys_open_modo`, `portix-cc` escribe el ejecutable con 0777 y la libc C pasa el tercer argumento de `open`. `/tmp` y `/dev/shm` de ramfs son 1777.
+- *Control:* TEST 4981 de `test_posix`, como root y como uid 1001 (gid 1002, suplementario 1003), en ramfs y ext2. Antes, `fallos=0xb3eff`; después, 0. La TEST 4912 (ext2 en `/usr/local`, de root 0755) escribía como uid 1001 y ahora corre con root, antes de la TEST 25.
+- *Límite:* `stat`, `readlink`, los xattr, `chmod`, `chown` y `utimes` no miran todavía la x del camino; `/proc` no se mira.
+- Total de la suite completa: **3138** (+1, TEST 4981), sin certificar.
+
 **Etapa 0: `access` mira el modo con la regla de Linux (T-187, RFC-0025).** Hallazgo de T-175: `access`, `faccessat` y `faccessat2` solo comprobaban que la ruta existiera y devolvían 0 con cualquier `R_OK`, `W_OK` o `X_OK`. Además ignoraban `AT_EACCESS` y daban `ENODEV` en `/dev`. Salidas en [`docs/evidencias/t187/`](docs/evidencias/t187/antes.md).
 - *Cambio:* `acceso_ruta` toma los metadatos de `stat` (o `lstat` con `AT_SYMLINK_NOFOLLOW`) y aplica la regla de Linux. `W_OK` en un sistema de solo lectura (la FAT de `/boot`) da `EROFS`. Cuenta el uid real, o el efectivo con `AT_EACCESS`. Root pasa `R_OK` y `W_OK` siempre, y `X_OK` solo con algún bit x o en un directorio. Para los demás, cada bit se mira en la clase de dueño, grupo (gid o suplementario) u otros, y si falta da `EACCES`.
 - *Control:* TEST 4980 de `test_posix`: root, uid 1001 (gid 1002, suplementario 1003) y las dos mezclas de uid real y efectivo, en ramfs, ext2, `/boot` y `/dev`. Antes, `fallos=0x97fa1a`; después, 0.

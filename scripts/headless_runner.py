@@ -8505,6 +8505,7 @@ class PortixHeadlessRunner:
         ("[TEST 4978] el buzon IPC de un proceso muerto se vacia aunque una IRQ tenga el cerrojo", "TEST 4978: el buzon IPC de un proceso muerto se vacia con el cerrojo ocupado por la IRQ 1 en la otra CPU (i8042 0xD2); REG_IRQ con pid 0 quita la ruta (T-175)"),
         ("[TEST 4979] vigilancia y condiciones de ptrace con la tabla de procesos ocupada", "TEST 4979: SETWATCHPOINT, GETWATCHPOINTS, SETBPCONDN, SETBPCIGNORE y CLEARBPCOND con la tabla de procesos ocupada por la otra CPU, sin EAGAIN ni conjunto vacio falso (T-174)"),
         ("[TEST 4980] access mira el modo con la regla de Linux", "TEST 4980: access y faccessat comprueban R_OK, W_OK y X_OK con los permisos del inodo (uid real; AT_EACCESS con el efectivo), root con la regla de Linux y EROFS en /boot (T-187)"),
+        ("[TEST 4981] permisos de ficheros con la regla de Linux", "TEST 4981: open, execve, crear, borrar y renombrar comprueban los permisos del inodo y del padre (x en el camino, sticky de /tmp) y open/creat/mkdir respetan el modo menos la umask (T-189)"),
         ("TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)", "TEST 4909: W^X real por pagina (NX en datos/pila, PROT_EXEC via mprotect)"),
         ("TEST 4900] SIGPIPE verificado", "TEST 4900: SIGPIPE + EPIPE en tuberia sin lectores"),
         ("TEST 4901] SIGPIPE accion por defecto verificada: hijo terminado por senal WTERMSIG=13", "TEST 4901: SIGPIPE por defecto termina el proceso (WIFSIGNALED/WTERMSIG POSIX)"),

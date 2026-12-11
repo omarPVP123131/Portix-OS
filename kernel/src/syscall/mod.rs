@@ -81,7 +81,7 @@ fn syscall_dispatch_core(
             let (res, sw) = sys_read_reiniciable(a1 as i32, a2 as usize, a3 as usize, current_rsp);
             if res == SYSCALL_RESTART { SyscallResult(SYS_READ, sw) } else { SyscallResult(res as u64, sw) }
         }
-        SYS_OPEN   => SyscallResult(sys_open(a1 as usize, a2 as u32) as u64, 0),
+        SYS_OPEN   => SyscallResult(sys_open(a1 as usize, a2 as u32, a3 as u32) as u64, 0),
         SYS_CLOSE  => SyscallResult(sys_close(a1 as i32) as u64, 0),
         SYS_BRK    => SyscallResult(sys_brk(a1 as usize) as u64, 0),
         SYS_MMAP   => { let a6 = saved_r9_from_rsp(current_rsp); SyscallResult(sys_mmap(a1 as usize, a2 as usize, a3 as u32, a4 as u32, a5 as i32, a6 as i64) as u64, 0) },
@@ -223,8 +223,8 @@ fn syscall_dispatch_core(
         SYS_EPOLL_WAIT             => SyscallResult(sys_epoll_wait(a1 as i32, a2 as usize, a3 as i32, a4 as i32) as u64, 0),
         SYS_SYSINFO                => SyscallResult(sys_sysinfo(a1 as usize) as u64, 0),
         SYS_GETRANDOM              => SyscallResult(sys_getrandom(a1 as usize, a2 as usize, a3 as u32) as u64, 0),
-        SYS_OPENAT                 => SyscallResult(sys_openat(a1 as i32, a2 as usize, a3 as u32) as u64, 0),
-        SYS_MKDIRAT                => SyscallResult(sys_mkdirat(a1 as i32, a2 as usize) as u64, 0),
+        SYS_OPENAT                 => SyscallResult(sys_openat(a1 as i32, a2 as usize, a3 as u32, a4 as u32) as u64, 0),
+        SYS_MKDIRAT                => SyscallResult(sys_mkdirat(a1 as i32, a2 as usize, a3 as u32) as u64, 0),
         SYS_UNLINKAT               => SyscallResult(sys_unlinkat(a1 as i32, a2 as usize, a3 as i32) as u64, 0),
         SYS_READLINKAT             => SyscallResult(sys_readlinkat(a1 as i32, a2 as usize, a3 as usize, a4 as usize) as u64, 0),
         SYS_FSTATAT                => SyscallResult(sys_fstatat(a1 as i32, a2 as usize, a3 as usize, a4 as i32) as u64, 0),
@@ -563,7 +563,7 @@ fn linux_syscall_match(
             SyscallResult(sys_write(a1 as i32, a2 as usize, a3 as usize) as u64, 0)
         }
         2 => { // sys_open(filename, flags, mode)
-            SyscallResult(sys_open(a1 as usize, a2 as u32) as u64, 0)
+            SyscallResult(sys_open(a1 as usize, a2 as u32, a3 as u32) as u64, 0)
         }
         3 => { // sys_close(fd)
             SyscallResult(sys_close(a1 as i32) as u64, 0)
@@ -934,7 +934,7 @@ fn linux_syscall_match(
             SyscallResult(0, 0)
         }
         257 => { // sys_openat
-            SyscallResult(sys_openat(a1 as i32, a2 as usize, a3 as u32) as u64, 0)
+            SyscallResult(sys_openat(a1 as i32, a2 as usize, a3 as u32, a4 as u32) as u64, 0)
         }
         262 => { // sys_newfstatat
             SyscallResult(sys_fstatat(a1 as i32, a2 as usize, a3 as usize, a4 as i32) as u64, 0)
@@ -1055,7 +1055,7 @@ fn linux_syscall_match(
         76 => SyscallResult(sys_truncate(a1 as usize, a2 as i64) as u64, 0),
         77 => SyscallResult(sys_ftruncate(a1 as i32, a2 as i64) as u64, 0),
         82 => SyscallResult(sys_rename(a1 as usize, a2 as usize) as i64 as u64, 0),
-        85 => SyscallResult(sys_open(a1 as usize, 0o1101) as u64, 0), // creat(2) = open(O_CREAT|O_WRONLY|O_TRUNC)
+        85 => SyscallResult(sys_open(a1 as usize, 0o1101, a2 as u32) as u64, 0), // creat(2) = open(O_CREAT|O_WRONLY|O_TRUNC, mode)
         86 => SyscallResult(sys_link(a1 as usize, a2 as usize) as u64, 0),
         90 => SyscallResult(sys_chmod(a1 as usize, a2 as u32) as u64, 0),
         91 => SyscallResult(sys_fchmod(a1 as i32, a2 as u32) as u64, 0),
@@ -1064,7 +1064,7 @@ fn linux_syscall_match(
         94 => SyscallResult(sys_lchown(a1 as usize, a2 as u32, a3 as u32) as i64 as u64, 0),
         133 => SyscallResult(sys_mknod(a1 as usize, a2 as u32, a3) as u64, 0),
         162 => SyscallResult(sys_sync() as u64, 0),
-        258 => SyscallResult(sys_mkdirat(a1 as i32, a2 as usize) as i64 as u64, 0),
+        258 => SyscallResult(sys_mkdirat(a1 as i32, a2 as usize, a3 as u32) as i64 as u64, 0),
         259 => SyscallResult(sys_mknodat(a1 as i32, a2 as usize, a3 as u32, a4) as i64 as u64, 0),
         260 => SyscallResult(sys_fchownat(a1 as i32, a2 as usize, a3 as u32, a4 as u32, a5 as i32) as i64 as u64, 0),
         263 => SyscallResult(sys_unlinkat(a1 as i32, a2 as usize, a3 as i32) as i64 as u64, 0),
@@ -3038,7 +3038,7 @@ pub(crate) fn sin_raiz(path: &str) {
     }
 }
 
-pub(crate) fn do_open_path(path: &str, flags: u32) -> i64 {
+pub(crate) fn do_open_path(path: &str, flags: u32, modo: u32) -> i64 {
     // [2.2.0] Sin copia si ya viene normalizada (lo normal desde sys_open).
     let norm_path_str;
     let path = if crate::drivers::storage::vfs::is_normalized(path) { path } else {
@@ -3048,6 +3048,12 @@ pub(crate) fn do_open_path(path: &str, flags: u32) -> i64 {
     let mut path_buf = [0u8; 256];
     let actual_len = path.len().min(255);
     path_buf[..actual_len].copy_from_slice(&path.as_bytes()[..actual_len]);
+
+    // [T-189] Permisos del inodo (y del padre si se crea), salvo en /proc.
+    if !crate::drivers::storage::procfs::is_procfs_path(path) {
+        let r = permiso_abrir(path, flags);
+        if r != 0 { return r as i64; }
+    }
 
     // [2.2.0] devfs y procfs, con el cerrojo grande.
     if crate::arch::bkl::intento_activo()
@@ -3069,7 +3075,7 @@ pub(crate) fn do_open_path(path: &str, flags: u32) -> i64 {
     // [CICLO 51] VFS: toda ruta servida por un sistema bajo el contrato
     // `SistemaDeFicheros` (ramfs, ext2...) pasa por la apertura genérica.
     if crate::drivers::storage::vfs::es_ruta_fs(path) {
-        return sys_open_ramfs(path, &path_buf, actual_len, flags);
+        return sys_open_ramfs(path, &path_buf, actual_len, flags, modo);
     }
     if crate::arch::bkl::intento_activo() { crate::arch::bkl::abortar_intento(); return -11; }
 
@@ -3079,7 +3085,8 @@ pub(crate) fn do_open_path(path: &str, flags: u32) -> i64 {
     return -19;
 }
 
-fn sys_open(path_ptr: usize, flags: u32) -> i64 {
+/// [T-189] `modo`: el tercer argumento de open (y el segundo de creat).
+fn sys_open(path_ptr: usize, flags: u32, modo: u32) -> i64 {
     if !verify_user_string(path_ptr, 256) {
         serial::write_str("[SYSCALL] sys_open: invalid user string\n");
         return -14;
@@ -3093,19 +3100,19 @@ fn sys_open(path_ptr: usize, flags: u32) -> i64 {
     // [2.2.0] Ruta ya resuelta: sin las reservas de componerla con el cwd.
     if path_is_final(&path_buf, actual_len) {
         let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
-        return do_open_path(path, flags);
+        return do_open_path(path, flags, modo);
     }
     let raw = alloc::string::String::from(core::str::from_utf8(&path_buf[..actual_len]).unwrap_or(""));
     if raw.is_empty() { return -2; }
     let n = resolver_con_cwd(&raw, &mut path_buf);
     let path = core::str::from_utf8(&path_buf[..n]).unwrap_or("");
-    do_open_path(path, flags)
+    do_open_path(path, flags, modo)
 }
 
 // ── RamFS helpers (Phase 10) ──────────────────────────────────────────
 
 /// [CICLO 51] Apertura sobre cualquier `SistemaDeFicheros` (nombre histórico).
-fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u32) -> i64 {
+fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u32, modo: u32) -> i64 {
     use crate::drivers::storage::vfs;
     // [2.2.0] Con el VFS compartido si el sistema lo admite.
     let meta = vfs::metadatos_de(path, true).flatten().unwrap_or(Err(crate::fs::errno::ENOENT));
@@ -3171,7 +3178,12 @@ fn sys_open_ramfs(path: &str, path_buf: &[u8; 256], actual_len: usize, flags: u3
     if !exists {
         if (flags & 0x0040) != 0 {
             // errno exacto del sistema de ficheros (ENOENT padre, ENOTDIR, ENOSPC)
-            match vfs::con_fs(path, |fs| fs.crear(path, 0)) {
+            // [T-189] El modo pedido menos la umask, como Linux. Antes se
+            // ignoraba y todo fichero nuevo salía 0666 & !umask: creat(f, 0600)
+            // lo dejaba legible por todos y un binario recién escrito no tenía x.
+            // Los sistemas toman 0 por «el de siempre»: un 0 pedido se fija aparte.
+            let m = modo & 0o7777 & !process::current_umask();
+            match vfs::con_fs(path, |fs| fs.crear(path, m).and_then(|()| if m == 0 { fs.cambiar_modo(path, 0) } else { Ok(()) })) {
                 Some(Ok(())) => {}
                 Some(Err(e)) => return -(e as i64),
                 None => return -2i64,
@@ -4960,6 +4972,9 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // `sh` no podia ejecutar un binario recien compilado en /tmp por portix-cc
     // (la consola del nucleo si, via `elf::read_binary_file`).
     // [T-003] Por trozos si es grande (cc1 de gcc: 37 MiB), nunca entero al montículo.
+    // [T-189] x en un fichero regular, también para root (algún bit x).
+    let r = permiso_ejecutar(path);
+    if r != 0 { return SyscallResult(r as i64 as u64, 0); }
     let Some(mut fuente) = crate::elf::FuenteElf::abrir(path) else {
         serial::write_str("[EXEC] file not found\n");
         return SyscallResult(-2i64 as u64, 0);
@@ -4994,6 +5009,8 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         let mut ib = [0u8; 256];
         let il = resolver_con_cwd(interp, &mut ib);
         let interp_global = alloc::string::String::from(core::str::from_utf8(&ib[..il]).unwrap_or(""));
+        let r = permiso_ejecutar(&interp_global); // [T-189] el intérprete también
+        if r != 0 { return SyscallResult(r as i64 as u64, 0); }
         let Some(f) = crate::elf::FuenteElf::abrir(&interp_global) else {
             serial::write_str("[EXEC] shebang: interprete no encontrado\n");
             return SyscallResult(-2i64 as u64, 0);
@@ -6587,6 +6604,8 @@ fn sys_chdir(path_ptr: usize) -> i32 {
     if !is_dir {
         return -20; // -ENOENT or -ENOTDIR
     }
+    let r = permiso_fichero(&Credencial::ficheros(), path, 1); // [T-189] x en el directorio
+    if r != 0 { return r; }
 
     let proc = match process::current_process() {
         Some(p) => p,
@@ -6607,6 +6626,8 @@ fn sys_unlink(path_ptr: usize) -> i32 {
         Some(s) => s,
         None => return -14,
     };
+    let r = permiso_borrar(&Credencial::ficheros(), path); // [T-189]
+    if r != 0 { return r; }
     if vfs::es_ruta_fs(path) {
         // [CICLO 51] contrato `SistemaDeFicheros`: ENOENT / EISDIR exactos
         return match vfs::con_fs(path, |fs| fs.eliminar(path)) { Some(Ok(())) => 0, Some(Err(e)) => -e, None => -2 };
@@ -6705,10 +6726,8 @@ fn sys_access(path_ptr: usize, mode: i32) -> i32 {
 ///   que vale para ramfs, ext2, la FAT de /boot, /dev y /proc.
 /// - W_OK en un sistema de solo lectura da EROFS antes que los permisos, para
 ///   ficheros, directorios y enlaces.
-/// - Con el uid real (o el de ficheros con AT_EACCESS): root pasa R_OK y W_OK
-///   siempre y X_OK solo si hay algún bit x o es un directorio; si no, cada
-///   bit pedido se mira en la clase de dueño, de grupo (gid o suplementario)
-///   o de otros, la primera que toque, y falta uno → EACCES.
+/// - Con el uid real (o el de ficheros con AT_EACCESS), por `Credencial::permite`.
+/// - [T-189] Y la búsqueda (x) en los directorios del camino.
 fn acceso_ruta(path_ptr: usize, mode: i32, efectivas: bool, sin_seguir: bool) -> i32 {
     if (mode & !7) != 0 {
         return -22; // -EINVAL
@@ -6724,6 +6743,11 @@ fn acceso_ruta(path_ptr: usize, mode: i32, efectivas: bool, sin_seguir: bool) ->
     if path.is_empty() {
         return -2; // -ENOENT
     }
+    let c = Credencial::de(efectivas);
+    let r = permiso_camino(&c, path);
+    if r != 0 {
+        return r;
+    }
     let st = match if sin_seguir { lstat_path_internal(path) } else { stat_path_internal(path) } {
         Ok(st) => st,
         Err(e) => return if e < 0 { e } else { -2 },
@@ -6737,19 +6761,247 @@ fn acceso_ruta(path_ptr: usize, mode: i32, efectivas: bool, sin_seguir: bool) ->
     {
         return -30; // -EROFS
     }
-    let (uid, gid, grupos, n) = process::credenciales_acceso(efectivas);
-    if uid == 0 {
-        if mode & 1 == 0 || tipo == 0o040000 || st.st_mode & 0o111 != 0 { return 0; }
-        return -13; // -EACCES: X_OK sin ningún bit x
+    if c.permite(st.st_mode, st.st_uid, st.st_gid, mode as u32) { 0 } else { -13 } // -EACCES
+}
+
+// ── [T-189] Permisos de ficheros con la regla de Linux ──────────────────────
+// Antes solo `access` (T-187) miraba el modo: `open` abría para leer o escribir
+// un fichero 0600 ajeno, `execve` ejecutaba uno sin bit x y cualquiera creaba,
+// borraba o renombraba en un directorio 0755 de root. Ahora:
+// - abrir pide r y/o w en el fichero (O_TRUNC, w) y crearlo, w y x en el padre;
+// - ejecutar pide x en un fichero regular (root: algún bit x);
+// - crear, borrar o renombrar pide w y x en el padre y, con el bit sticky,
+//   ser el dueño del fichero o del directorio (si no, EPERM);
+// - chdir pide x en el directorio y truncate, w en el fichero;
+// - todas piden la búsqueda (x) en cada directorio del camino.
+// Root (fsuid 0) no pasa por nada de esto salvo el bit x de `execve`.
+// No se miran: /proc (sus dueños no son los del proceso), ni stat, readlink,
+// xattr, chmod, chown o utimes en cuanto a la búsqueda del camino.
+
+/// Credenciales con las que se miran los permisos de un fichero.
+struct Credencial {
+    uid: u32,
+    gid: u32,
+    grupos: [u32; 16],
+    n: usize,
+}
+
+impl Credencial {
+    /// Las de ficheros (fsuid, fsgid y suplementarios), las de casi todas las
+    /// llamadas; `access` sin AT_EACCESS usa las reales.
+    fn ficheros() -> Self { Self::de(true) }
+
+    fn de(efectivas: bool) -> Self {
+        let (uid, gid, grupos, n) = process::credenciales_acceso(efectivas);
+        Credencial { uid, gid, grupos, n }
     }
-    let clase = if st.st_uid == uid {
-        (st.st_mode >> 6) & 7
-    } else if st.st_gid == gid || grupos[..n].contains(&st.st_gid) {
-        (st.st_mode >> 3) & 7
-    } else {
-        st.st_mode & 7
+
+    /// `generic_permission` de Linux con `pedido` en bits r=4 w=2 x=1: root
+    /// (CAP_DAC_OVERRIDE) pasa r y w siempre y x si hay algún bit x o es un
+    /// directorio; los demás, por la primera clase que toque (dueño, grupo
+    /// o suplementario, otros), y falta un bit → no.
+    fn permite(&self, modo: u32, uid: u32, gid: u32, pedido: u32) -> bool {
+        if pedido == 0 {
+            return true;
+        }
+        if self.uid == 0 {
+            return pedido & 1 == 0 || modo & 0o170000 == 0o040000 || modo & 0o111 != 0;
+        }
+        let clase = if uid == self.uid {
+            (modo >> 6) & 7
+        } else if gid == self.gid || self.grupos[..self.n].contains(&gid) {
+            (modo >> 3) & 7
+        } else {
+            modo & 7
+        };
+        pedido & !clase == 0
+    }
+}
+
+/// Un `stat` que no se pudo hacer sin el cerrojo grande (intento abortado):
+/// la llamada se repetirá entera con él y su resultado se descarta.
+fn es_reintento(_e: i32) -> bool {
+    crate::arch::bkl::intento_abortado()
+}
+
+fn es_dir_st(st: &Stat) -> bool { st.st_mode & 0o170000 == 0o040000 }
+
+/// ¿Sirve `path` un sistema de solo lectura (la FAT de /boot)? Ahí escribir
+/// lo rechaza el propio sistema con EROFS antes que los permisos, como
+/// `sb_permission` de Linux va antes que los bits del modo.
+fn solo_lectura(path: &str) -> bool {
+    vfs::con_fs(path, |fs| fs.solo_lectura()) == Some(true)
+}
+
+fn padre_de(path: &str) -> &str {
+    match path.rfind('/') {
+        Some(0) | None => "/",
+        Some(i) => &path[..i],
+    }
+}
+
+/// Búsqueda (x) en cada directorio del camino de `path` (absoluta y
+/// normalizada), sin el último componente. Un componente que no existe o no
+/// es un directorio se deja a la propia llamada (ENOENT, ENOTDIR).
+fn permiso_camino(c: &Credencial, path: &str) -> i32 {
+    if c.uid == 0 {
+        return 0;
+    }
+    let b = path.as_bytes();
+    for i in 0..b.len() {
+        if b[i] != b'/' {
+            continue;
+        }
+        let dir = if i == 0 { "/" } else { &path[..i] };
+        match stat_path_internal(dir) {
+            Ok(st) if !es_dir_st(&st) => return 0,
+            Ok(st) => if !c.permite(st.st_mode, st.st_uid, st.st_gid, 1) { return -13; },
+            Err(e) if es_reintento(e) => return -11,
+            Err(_) => return 0,
+        }
+    }
+    0
+}
+
+/// Crear una entrada en el directorio de `path`: búsqueda y w y x en el
+/// padre (`may_create` de Linux).
+fn permiso_padre(c: &Credencial, path: &str) -> i32 {
+    if c.uid == 0 {
+        return 0;
+    }
+    let r = permiso_camino(c, path);
+    if r != 0 || solo_lectura(path) {
+        return r;
+    }
+    match stat_path_internal(padre_de(path)) {
+        Ok(st) if es_dir_st(&st) => if c.permite(st.st_mode, st.st_uid, st.st_gid, 3) { 0 } else { -13 },
+        Err(e) if es_reintento(e) => -11,
+        _ => 0,
+    }
+}
+
+/// Borrar (o mover) la entrada `path`: lo de `permiso_padre` y, con el bit
+/// sticky en el padre, ser el dueño del fichero o del directorio
+/// (`may_delete` y `check_sticky` de Linux: EPERM).
+fn permiso_borrar(c: &Credencial, path: &str) -> i32 {
+    if c.uid == 0 {
+        return 0;
+    }
+    let r = permiso_padre(c, path);
+    if r != 0 || solo_lectura(path) {
+        return r;
+    }
+    let dir = match stat_path_internal(padre_de(path)) {
+        Ok(st) => st,
+        Err(e) => return if es_reintento(e) { -11 } else { 0 },
     };
-    if (mode as u32) & !clase != 0 { -13 } else { 0 } // -EACCES
+    if dir.st_mode & 0o1000 == 0 || dir.st_uid == c.uid {
+        return 0;
+    }
+    match lstat_path_internal(path) {
+        Ok(st) if st.st_uid != c.uid => -1, // -EPERM
+        Err(e) if es_reintento(e) => -11,
+        _ => 0,
+    }
+}
+
+/// `pedido` (r=4 w=2 x=1) sobre el propio `path`, con la búsqueda en su
+/// camino. Si no existe, 0: la llamada da su ENOENT.
+fn permiso_fichero(c: &Credencial, path: &str, pedido: u32) -> i32 {
+    if c.uid == 0 {
+        return 0;
+    }
+    let r = permiso_camino(c, path);
+    if r != 0 || (pedido & 2 != 0 && solo_lectura(path)) {
+        return r;
+    }
+    match stat_path_internal(path) {
+        Ok(st) => if c.permite(st.st_mode, st.st_uid, st.st_gid, pedido) { 0 } else { -13 },
+        Err(e) if es_reintento(e) => -11,
+        Err(_) => 0,
+    }
+}
+
+/// `open`: r y/o w según O_ACCMODE (3 cuenta como r y w, como Linux) y w con
+/// O_TRUNC; si no existe y hay O_CREAT, w y x en el padre. O_PATH no abre el
+/// contenido; O_CREAT|O_EXCL sobre uno que existe y w sobre un directorio
+/// dejan su EEXIST y su EISDIR a la apertura.
+fn permiso_abrir(path: &str, flags: u32) -> i32 {
+    let c = Credencial::ficheros();
+    if c.uid == 0 || flags & 0x0020_0000 != 0 {
+        return 0;
+    }
+    let r = permiso_camino(&c, path);
+    if r != 0 {
+        return r;
+    }
+    match stat_path_internal(path) {
+        Ok(st) => {
+            if flags & 0x40 != 0 && flags & 0x80 != 0 {
+                return 0;
+            }
+            let mut pedido = match flags & 3 { 0 => 4, 1 => 2, _ => 6 };
+            if flags & 0x200 != 0 {
+                pedido |= 2;
+            }
+            if pedido & 2 != 0 && (es_dir_st(&st) || solo_lectura(path)) {
+                return 0;
+            }
+            if c.permite(st.st_mode, st.st_uid, st.st_gid, pedido) { 0 } else { -13 }
+        }
+        Err(e) if es_reintento(e) => -11,
+        Err(_) if flags & 0x40 != 0 => permiso_padre(&c, path), // (en solo lectura, EROFS)
+        Err(_) => 0,
+    }
+}
+
+/// `execve`: x en un fichero regular (root también necesita algún bit x) y
+/// la búsqueda en el camino; un directorio u otro tipo, EACCES. /proc no se
+/// mira (/proc/self/exe es un enlace).
+fn permiso_ejecutar(path: &str) -> i32 {
+    if crate::drivers::storage::procfs::is_procfs_path(path) {
+        return 0;
+    }
+    let c = Credencial::ficheros();
+    let r = permiso_camino(&c, path);
+    if r != 0 {
+        return r;
+    }
+    match stat_path_internal(path) {
+        Ok(st) if st.st_mode & 0o170000 != 0o100000 => -13,
+        Ok(st) => if c.permite(st.st_mode, st.st_uid, st.st_gid, 1) { 0 } else { -13 },
+        Err(e) if es_reintento(e) => -11,
+        Err(_) => 0,
+    }
+}
+
+/// `rename`: borrar el origen y crear en el destino; si el destino existe,
+/// borrarlo también (sticky); mover un directorio a otro padre pide además
+/// w en él (su «..» cambia).
+fn permiso_renombrar(viejo: &str, nuevo: &str) -> i32 {
+    let c = Credencial::ficheros();
+    if c.uid == 0 {
+        return 0;
+    }
+    let mut r = permiso_borrar(&c, viejo);
+    if r == 0 {
+        r = if lstat_path_internal(nuevo).is_ok() { permiso_borrar(&c, nuevo) } else { permiso_padre(&c, nuevo) };
+    }
+    if r == 0 && padre_de(viejo) != padre_de(nuevo) {
+        if let Ok(st) = lstat_path_internal(viejo) {
+            if es_dir_st(&st) && !c.permite(st.st_mode, st.st_uid, st.st_gid, 2) {
+                r = -13;
+            }
+        }
+    }
+    r
+}
+
+/// Ruta absoluta y normalizada de `raw` (relativa al cwd) en `buf`, para las
+/// llamadas que trabajan con la ruta tal como llega.
+fn ruta_absoluta<'a>(raw: &str, buf: &'a mut [u8; 256]) -> &'a str {
+    let n = resolver_con_cwd(raw, buf);
+    core::str::from_utf8(&buf[..n]).unwrap_or("")
 }
 
 fn sys_rename(old_ptr: usize, new_ptr: usize) -> i32 {
@@ -6783,6 +7035,10 @@ fn sys_rename(old_ptr: usize, new_ptr: usize) -> i32 {
         if idx_old != idx_new && (tipo_old != vfs::FsType::RamFs || tipo_new != vfs::FsType::RamFs) {
             return -18; // -EXDEV: montajes distintos (ramfs comparte una sola instancia)
         }
+        // [T-189] Después de EXDEV, como Linux (`do_renameat2` mira el montaje
+        // antes que `may_delete`/`may_create`).
+        let r = permiso_renombrar(old_path, new_path);
+        if r != 0 { return r; }
         return match vfs::con_fs(old_path, |fs| fs.renombrar(old_path, new_path)) { Some(Ok(())) => 0, Some(Err(e)) => -e, None => -2 };
     }
 
@@ -6833,7 +7089,7 @@ fn sys_time(tloc_ptr: usize) -> i64 {
     sec
 }
 
-fn sys_mkdir(path_ptr: usize, _mode: u32) -> i64 {
+fn sys_mkdir(path_ptr: usize, mode: u32) -> i64 {
     if !verify_user_string(path_ptr, 256) { return -14; }
     let mut path_buf = [0u8; 256];
     let path_len = match paging::copy_cstr_from_user(&mut path_buf, path_ptr) {
@@ -6850,9 +7106,14 @@ fn sys_mkdir(path_ptr: usize, _mode: u32) -> i64 {
     if path == "/" || stat_path_internal(path).is_ok() {
         return -17;
     }
+    let r = permiso_padre(&Credencial::ficheros(), path); // [T-189]
+    if r != 0 { return r as i64; }
     if vfs::es_ruta_fs(path) {
         // [CICLO 51] contrato `SistemaDeFicheros`: EEXIST / ENOENT / ENOTDIR / ENOSPC exactos
-        return match vfs::con_fs(path, |fs| fs.crear_directorio(path, 0)) { Some(Ok(())) => 0, Some(Err(e)) => -(e as i64), None => -2 };
+        // [T-189] El modo pedido (permisos y sticky) menos la umask, como
+        // Linux; antes siempre 0777 & !umask (ramfs) o 0755 (ext2).
+        let m = mode & 0o1777 & !process::current_umask();
+        return match vfs::con_fs(path, |fs| fs.crear_directorio(path, m).and_then(|()| if m == 0 { fs.cambiar_modo(path, 0) } else { Ok(()) })) { Some(Ok(())) => 0, Some(Err(e)) => -(e as i64), None => -2 };
     }
 
     // [T-001] Sin raiz montada bajo el contrato no hay sistema de ficheros
@@ -6902,6 +7163,8 @@ fn sys_truncate(path_ptr: usize, length: i64) -> i64 {
         Some(s) => s,
         None => return -14,
     };
+    let r = permiso_fichero(&Credencial::ficheros(), path, 2); // [T-189] w en el fichero
+    if r != 0 { return r as i64; }
     if vfs::es_ruta_fs(path) {
         // [CICLO 51] contrato `SistemaDeFicheros`
         return match vfs::con_fs(path, |fs| fs.truncar(path, length as u64)) { Some(Ok(())) => 0, Some(Err(e)) => -(e as i64), None => -2 };
@@ -6925,6 +7188,8 @@ fn sys_rmdir(path_ptr: usize) -> i32 {
     if path.is_empty() || path == "/" || path == "/tmp" {
         return -22;
     }
+    let r = permiso_borrar(&Credencial::ficheros(), path); // [T-189]
+    if r != 0 { return r; }
 
     if vfs::es_ruta_fs(path) {
         // [CICLO 51] contrato `SistemaDeFicheros`: ENOENT / ENOTDIR / ENOTEMPTY exactos
@@ -8204,6 +8469,9 @@ fn sys_symlink(target_ptr: usize, linkpath_ptr: usize) -> i32 {
     if target.is_empty() || linkpath.is_empty() {
         return -2; // -ENOENT
     }
+    let mut abuf = [0u8; 256];
+    let r = permiso_padre(&Credencial::ficheros(), ruta_absoluta(linkpath, &mut abuf)); // [T-189]
+    if r != 0 { return r; }
 
     if vfs::es_ruta_fs(linkpath) {
         // [CICLO 51] contrato `SistemaDeFicheros`: EEXIST / ENOENT / ENOTDIR exactos
@@ -8631,6 +8899,13 @@ fn sys_link(oldpath_ptr: usize, newpath_ptr: usize) -> i64 {
     // caer en el MISMO sistema montado: si no, EXDEV como en Linux.
     let mismo = vfs::mismo_sistema(old_path, new_path);
     if mismo == Some(false) { return -18; } // EXDEV
+    // [T-189] Búsqueda hasta el origen y w y x en el padre del nuevo (después
+    // de EXDEV, como Linux).
+    let c = Credencial::ficheros();
+    let r = permiso_camino(&c, old_path);
+    if r != 0 { return r as i64; }
+    let r = permiso_padre(&c, new_path);
+    if r != 0 { return r as i64; }
     match vfs::con_fs(old_path, |fs| fs.enlazar(old_path, new_path)) {
         Some(Ok(())) => 0,
         Some(Err(e)) => -(e as i64),
@@ -9867,18 +10142,18 @@ fn sys_getrandom(buf_ptr: usize, buflen: usize, flags: u32) -> i64 {
     total as i64
 }
 
-fn sys_openat(dirfd: i32, path_ptr: usize, flags: u32) -> i64 {
+fn sys_openat(dirfd: i32, path_ptr: usize, flags: u32, modo: u32) -> i64 {
     if dirfd != AT_FDCWD && (dirfd < 0 || dirfd as usize >= process::MAX_FDS) {
         return -9; // -EBADF
     }
-    match con_dirfd(dirfd, || sys_open(path_ptr, flags)) { Ok(r) => r, Err(e) => e as i64 }
+    match con_dirfd(dirfd, || sys_open(path_ptr, flags, modo)) { Ok(r) => r, Err(e) => e as i64 }
 }
 
-fn sys_mkdirat(dirfd: i32, path_ptr: usize) -> i32 {
+fn sys_mkdirat(dirfd: i32, path_ptr: usize, mode: u32) -> i32 {
     if dirfd != AT_FDCWD && (dirfd < 0 || dirfd as usize >= process::MAX_FDS) {
         return -9; // -EBADF
     }
-    match con_dirfd(dirfd, || sys_mkdir(path_ptr, 0o755) as i32) { Ok(r) => r, Err(e) => e }
+    match con_dirfd(dirfd, || sys_mkdir(path_ptr, mode) as i32) { Ok(r) => r, Err(e) => e }
 }
 
 fn sys_unlinkat(dirfd: i32, path_ptr: usize, flags: i32) -> i32 {
@@ -10986,6 +11261,8 @@ fn crear_nodo_especial(raw: &str, mode: u32) -> i32 {
     let mut buf = [0u8; 256];
     let n = resolver_con_cwd(raw, &mut buf);
     let path = core::str::from_utf8(&buf[..n]).unwrap_or("");
+    let r = permiso_padre(&Credencial::ficheros(), path); // [T-189]
+    if r != 0 { return r; }
     let umask = process::current_umask();
     if !vfs::is_ramfs_path(path) {
         // [T-001] En ext2 (y cualquier sistema del contrato) mknod de un
@@ -13551,7 +13828,7 @@ fn sys_openat2(dirfd: i32, path_ptr: usize, how_ptr: usize, size: usize) -> i64 
     if (how.resolve & !0x3F) != 0 {
         return -22; // -EINVAL
     }
-    sys_openat(dirfd, path_ptr, how.flags as u32)
+    sys_openat(dirfd, path_ptr, how.flags as u32, how.mode as u32)
 }
 
 fn sys_process_mrelease(pidfd: i32, flags: u32) -> i32 {

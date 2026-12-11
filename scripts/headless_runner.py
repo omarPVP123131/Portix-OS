@@ -3036,6 +3036,9 @@ class PortixHeadlessRunner:
         print(f"  {GREEN}✓{RESET} T-017: t017_exec_hilo.c compilado en el anfitrion [PASS]" if _ok_cc else f"  {RED}✗{RESET} T-017: no se pudo compilar t017_exec_hilo.c en el anfitrion [FAIL]")
         idx_t017 = self.get_log_len()
         self.execute_and_verify("run curl -o /usr/local/t017 http://10.0.2.2:8000/t017_exec_hilo", "guardado exitosamente en '/usr/local/t017'", "T-017: binario de la sonda descargado al ext2", timeout=60.0)
+        # [T-189] curl deja el fichero 0644 (como en Linux) y la sonda hace execve de
+        # si misma: execve exige el bit x, asi que chmod 755 como se haria en Linux.
+        self._comando_marcado("run chmod 755 /usr/local/t017", "PROC: exit PID=", timeout=15.0)
         # [T-017] La suite #1 de 90569def agotó 60 s aquí bajo la carga de arranque de la
         # pila de red (WireGuard/DHCP en la serie de esos segundos) mientras el resto de
         # comprobaciones del mismo bloque pasaban: era un plazo del fixture, no un fallo de
@@ -6187,10 +6190,10 @@ class PortixHeadlessRunner:
         ("[TEST 2666] fuente C escrita y releida identica en /tmp/src/test.c, sin compilar", "TEST 2666: Portix Native C Compiler Verification"),
         ("[TEST 2667] fuente Rust escrita y releida identica en /tmp/src/test.rs, sin compilar", "TEST 2667: Portix Native Rust Compiler Verification"),
         ("[TEST 2668] GET real al servidor de pruebas 10.0.2.2:8000: respuesta HTTP 200", "TEST 2668: Package Manager TCP Stream Network Fetch"),
-        ("[TEST 2669] /tmp/libserde.rlib escrito y releido identico", "TEST 2669: Rust Crate Disk Persistence"),
+        ("[TEST 2669] /tmp/t2669-libserde.rlib escrito y releido identico", "TEST 2669: Rust Crate Disk Persistence"),
         ("[TEST 2670] Epoch LII Grand Master Conformance", "TEST 2670: Epoch LII Grand Master Linux ABI, C/Rust Compilers & Network Package Manager"),
         ("[TEST 2671] GET real de un crate que el servidor de pruebas no tiene: respuesta HTTP 404", "TEST 2671: Math Crate Network Download via cargo-portix"),
-        ("[TEST 2672] /tmp/libmath.rlib escrito y releido identico", "TEST 2672: Math Crate Disk Persistence and Metadata"),
+        ("[TEST 2672] /tmp/t2672-libmath.rlib escrito y releido identico", "TEST 2672: Math Crate Disk Persistence and Metadata"),
         ("[TEST 2673] native rust calculator basic arithmetic verified", "TEST 2673: Native Rust Calculator Basic Arithmetic"),
         ("[TEST 2674] native rust calculator advanced math verified", "TEST 2674: Native Rust Calculator Advanced Math (Powers, Sqrt, Fact)"),
         ("[TEST 2675] native rust calculator compound expression evaluation verified", "TEST 2675: Native Rust Calculator Compound Expressions"),

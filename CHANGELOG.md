@@ -20,8 +20,16 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
   - `chdir`: x; `truncate`: w.
 
   `EXDEV` y `EROFS` van antes que `EACCES`, como en Linux. `open`, `openat`, `creat`, `mkdir` y `mkdirat` respetan el modo menos la umask en las dos ABI: portix-rt manda 0666 (0777 en `mkdirat`) y `sys_open_modo`, `portix-cc` escribe el ejecutable con 0777 y la libc C pasa el tercer argumento de `open`. `/tmp` y `/dev/shm` de ramfs son 1777.
-- *Control:* TEST 4981 de `test_posix`, como root y como uid 1001 (gid 1002, suplementario 1003), en ramfs y ext2. Antes, `fallos=0xb3eff`; después, 0. La TEST 4912 (ext2 en `/usr/local`, de root 0755) escribía como uid 1001 y ahora corre con root, antes de la TEST 25.
-- *Límite:* `stat`, `readlink`, los xattr, `chmod`, `chown` y `utimes` no miran todavía la x del camino; `/proc` no se mira.
+- *Lo que dependía de la falta de permisos:*
+  - `pkg` instalaba los PORTIXPKG (sin modos) con 0644, y busybox, portix-cc, `cc` y `cargo` daban `EACCES`. Ahora los ejecutables quedan 0755 con la regla de `build.py`, más los guiones con `#!`.
+  - La sonda T-017 se descarga con `curl` y el runner le hace `chmod 755`.
+  - Las TEST 2669 y 2672 reescribían ficheros de root en `/tmp` y pasan a nombres propios.
+  - La TEST 4912 (ext2 en `/usr/local`, de root 0755) escribía como uid 1001 y ahora corre con root, antes de la TEST 25.
+- *Control:* TEST 4981 de `test_posix`, como root y como uid 1001 (gid 1002, suplementario 1003), en ramfs y ext2. Antes, `fallos=0xb3eff`; después, 0.
+- *Límite:*
+  - `stat`, `readlink`, los xattr, `chmod`, `chown` y `utimes` no miran todavía la x del camino;
+  - `/proc` no se mira;
+  - `run` de la consola del núcleo no pasa por `execve` y no mira el bit x (como `ld.so ./programa`).
 - Total de la suite completa: **3138** (+1, TEST 4981), sin certificar.
 
 **Etapa 0: `access` mira el modo con la regla de Linux (T-187, RFC-0025).** Hallazgo de T-175: `access`, `faccessat` y `faccessat2` solo comprobaban que la ruta existiera y devolvían 0 con cualquier `R_OK`, `W_OK` o `X_OK`. Además ignoraban `AT_EACCESS` y daban `ENODEV` en `/dev`. Salidas en [`docs/evidencias/t187/`](docs/evidencias/t187/antes.md).

@@ -39,11 +39,26 @@ La regla de `access` (T-187) pasa a `Credencial::permite` y se aplica con el fsu
 - **TEST 3264 y 4911** esperan `EXDEV` al renombrar de `/tmp` a `/home/user` y a `/dev`. Con los permisos mirados antes, daban `EACCES`. Ahora `EXDEV` va primero, como en Linux.
 - **TEST 4913** espera `EROFS` al crear, borrar y escribir en `/boot`. Como uid 1001 daba `EACCES`. Ahora responde primero el sistema de solo lectura, como `sb_permission` de Linux.
 
+## Lo que encontró la suite completa (CI de `c82b8b6`)
+
+La primera CI (run 48692463591) falló en 65 comprobaciones de cuatro trozos. Ninguna era un error del núcleo: eran ficheros sin bit x que antes se ejecutaban porque nadie lo miraba.
+
+- **`pkg` y el formato PORTIXPKG:** este formato no guarda modos, así que todo lo instalado salía 0644. `/bin/busybox`, `/bin/busybox-dyn`, `/bin/portix-cc` y los alias `/bin/cc` y `/bin/cargo` daban `EACCES` en `execve`.
+  - Eso explica 55 de los fallos (49 de busybox y 6 de gcc, en tres trozos): T1, T1b, T-001, T-002, T-003, T-004, T-004c, T-013 y T-015 lanzan busybox desde un guion, y gcc lanza portix-cc.
+  - Ahora `escribir_instalado` deja 0755 lo que la raíz ext2 de `build.py` ya deja 0755: `/bin`, `/lib`, `/usr/bin`, `/sbin` o ELF, y además los guiones con `#!`.
+  - Los `.apk` y los `.deb` ya aplicaban el modo del tar con `chmod`.
+- **La sonda T-017:** se descarga con `curl -o` (0644, como en Linux) y hace `execve` de sí misma. El runner hace ahora `chmod 755` antes de lanzarla, como se haría en Linux.
+- **TEST 2669 y 2672:** escribían `/tmp/libserde.rlib` y `/tmp/libmath.rlib`. Antes, `cargo-portix` (como root) ya los había dejado en `/tmp` con 0644, así que como uid 1001 Linux también da `EACCES`. Pasan a `/tmp/t2669-libserde.rlib` y `/tmp/t2672-libmath.rlib`.
+- **TEST 4934** (la carga media de `/proc/loadavg` tiene que cambiar en 6 s) falló una vez con la carga ya en 2,02. Mide tiempos y no toca permisos; se vigila en la siguiente CI.
+
+En local (`--solo ingest,t-017,test_posix`): TOTAL 2512, PASSED 2510, FAILED 2 (T-001 debugfs y L2b, los de siempre sin el almacén de paquetes). gcc→PCC, T-017 y TEST 2669/2672 pasan. busybox no se puede probar en local: el almacén no lo tiene.
+
 ## Límites
 
 - **Sin la x del camino:** `stat`, `readlink`, los xattr, `chmod`, `chown` y `utimes` no la miran todavía. Linux da `EACCES` si falta.
 - **`/proc`:** no se mira, porque sus dueños no son los del proceso.
 - **`shm_open` y `sem_open` de portix-rt:** siguen creando con 0666; no pasan su modo.
 - **Las ACL y las capacidades finas** no existen en Portix: root es uid 0.
+- **`run` de la consola del núcleo** carga el ELF sin pasar por `execve` y no mira el bit x. Es como `ld.so ./programa` en Linux, que también ejecuta un 0644. El runner lo usa con todo lo que descarga con `curl`.
 
 Registros completos en `notas/t189/` (fuera del repo): `posix_despues.txt.gz` y `runner_despues.txt.gz`.

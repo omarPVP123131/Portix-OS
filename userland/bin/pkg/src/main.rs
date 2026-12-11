@@ -490,7 +490,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                             i += 1;
                         }
                     }
-                    let escrito = portix_rt::fs::write(path_str, data_slice).is_ok();
+                    let escrito = escribir_instalado(path_str, data_slice);
                     if escrito {
                         println!("    FAT installed {} ({}B)", path_str, data_slice.len());
                     } else {
@@ -502,11 +502,11 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                     if path_str == "/bin/gcc" {
                         // Solo `cc`: no hay compilador de C++ en Portix, asi que no se
                         // instalan alias g++/c++ que inviten a creer lo contrario.
-                        let _ = portix_rt::fs::write("/bin/cc", data_slice);
+                        let _ = escribir_instalado("/bin/cc", data_slice);
                         instalados.push("/bin/cc".to_string());
                         println!("    FAT installed alias /bin/cc");
                     } else if path_str == "/bin/cargo-portix" {
-                        let _ = portix_rt::fs::write("/bin/cargo", data_slice);
+                        let _ = escribir_instalado("/bin/cargo", data_slice);
                         instalados.push("/bin/cargo".to_string());
                         println!("    FAT installed alias /bin/cargo");
                     }
@@ -562,4 +562,15 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
         println!("pkg: comando desconocido '{}'. Ejecute 'pkg' para ver la ayuda.", cmd);
         return 1;
     }
+}
+
+/// [T-189] El formato PORTIXPKG no guarda modos: un fichero nuevo sale 0666 menos
+/// la umask (0644) y `execve` ya exige el bit x. Ejecutables (misma regla que
+/// `build.py` para la raíz ext2, más los guiones con `#!`) quedan 0755.
+fn escribir_instalado(ruta: &str, datos: &[u8]) -> bool {
+    if portix_rt::fs::write(ruta, datos).is_err() { return false; }
+    let ejecutable = ["/bin/", "/lib/", "/usr/bin/", "/sbin/"].iter().any(|d| ruta.starts_with(d))
+        || datos.starts_with(b"\x7fELF") || datos.starts_with(b"#!");
+    if ejecutable { let _ = portix_rt::fs::chmod(ruta, 0o755); }
+    true
 }

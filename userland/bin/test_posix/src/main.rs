@@ -37575,13 +37575,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
 
     // 2669. Package Manager Library Persistence in /tmp/
+    // [T-189] Nombre propio: cargo-portix (root) deja /tmp/libserde.rlib con 0644 y,
+    // como uid 1001, Linux no deja reescribirlo (EACCES).
     {
         let lib_data = b"PORTIX_CRATE_SERDE_V1.0\n";
-        if let Ok(f) = portix_rt::File::open("/tmp/libserde.rlib", portix_rt::O_CREAT | portix_rt::O_WRONLY | portix_rt::O_TRUNC) {
+        if let Ok(f) = portix_rt::File::open("/tmp/t2669-libserde.rlib", portix_rt::O_CREAT | portix_rt::O_WRONLY | portix_rt::O_TRUNC) {
             let _ = f.write(lib_data);
             let _ = portix_rt::syscall::sys_close(f.fd);
-            let releido = portix_rt::fs::read("/tmp/libserde.rlib").unwrap_or_default();
-            if &releido[..] == &lib_data[..] { println!("[TEST 2669] /tmp/libserde.rlib escrito y releido identico"); } else { println!("[TEST 2669] relectura de /tmp/libserde.rlib distinta: {} bytes", releido.len()); }
+            let releido = portix_rt::fs::read("/tmp/t2669-libserde.rlib").unwrap_or_default();
+            if &releido[..] == &lib_data[..] { println!("[TEST 2669] /tmp/t2669-libserde.rlib escrito y releido identico"); } else { println!("[TEST 2669] relectura de /tmp/t2669-libserde.rlib distinta: {} bytes", releido.len()); }
         } else {
             println!("[TEST 2669] rust crate persistence failed");
         }
@@ -37624,11 +37626,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 2672. Math Crate Disk Persistence and Metadata Verification in /tmp/libmath.rlib
     {
         let math_meta = b"PORTIX-RUST-CRATE-ARCHIVE-V1.0\n[CRATE_METADATA]\nname=math\nversion=1.2.0\n";
-        if let Ok(f) = portix_rt::File::open("/tmp/libmath.rlib", portix_rt::O_CREAT | portix_rt::O_WRONLY | portix_rt::O_TRUNC) {
+        if let Ok(f) = portix_rt::File::open("/tmp/t2672-libmath.rlib", portix_rt::O_CREAT | portix_rt::O_WRONLY | portix_rt::O_TRUNC) {
             let _ = f.write(math_meta);
             let _ = portix_rt::syscall::sys_close(f.fd);
-            let releido = portix_rt::fs::read("/tmp/libmath.rlib").unwrap_or_default();
-            if &releido[..] == &math_meta[..] { println!("[TEST 2672] /tmp/libmath.rlib escrito y releido identico"); } else { println!("[TEST 2672] relectura de /tmp/libmath.rlib distinta: {} bytes", releido.len()); }
+            let releido = portix_rt::fs::read("/tmp/t2672-libmath.rlib").unwrap_or_default();
+            if &releido[..] == &math_meta[..] { println!("[TEST 2672] /tmp/t2672-libmath.rlib escrito y releido identico"); } else { println!("[TEST 2672] relectura de /tmp/t2672-libmath.rlib distinta: {} bytes", releido.len()); }
         } else {
             println!("[TEST 2672] math crate persistence failed");
         }

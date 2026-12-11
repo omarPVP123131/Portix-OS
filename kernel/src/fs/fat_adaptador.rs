@@ -70,6 +70,7 @@ impl FatSoloLectura {
 
 impl SistemaDeFicheros for FatSoloLectura {
     fn tipo(&self) -> &'static str { "fat32-ro" }
+    fn solo_lectura(&self) -> bool { true }
     fn montado_en(&self) -> &str { &self.prefijo }
     fn fijar_montaje(&mut self, prefijo: &str) { self.prefijo = String::from(prefijo.trim_end_matches('/')); }
 

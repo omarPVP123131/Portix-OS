@@ -106,6 +106,10 @@ pub trait SistemaDeFicheros: Send {
     /// desde varias CPU (con el cerrojo del VFS compartido): el tipo es `Sync`
     /// y su estado interno de `&self` va con cerrojos propios. Por defecto no.
     fn metadatos_concurrentes(&self) -> bool { false }
+    /// [T-187] El sistema está montado de solo lectura: `access` con W_OK da
+    /// EROFS antes de mirar los permisos (`sb_permission` de Linux). Por
+    /// defecto no.
+    fn solo_lectura(&self) -> bool { false }
     /// [T-002] lstat(2): metadatos del propio nodo sin seguir un enlace simbólico final.
     fn metadatos_sin_seguir(&self, ruta: &str) -> Resultado<Metadatos> { self.metadatos(ruta) }
     fn leer(&mut self, ruta: &str, desplazamiento: u64, buf: &mut [u8]) -> Resultado<usize>;

@@ -3359,6 +3359,25 @@ pub fn en_grupo_actual(gid: u32) -> bool {
         .unwrap_or(false)
 }
 
+/// [T-187] Credenciales con las que `access` mira los permisos, como
+/// `do_faccessat` de Linux: el uid y el gid REALES, o con AT_EACCESS los de
+/// ficheros (fsuid y fsgid); los grupos suplementarios cuentan en los dos.
+/// Devuelve (uid, gid, grupos, cuántos grupos).
+pub fn credenciales_acceso(efectivas: bool) -> (u32, u32, [u32; 16], usize) {
+    let guard = PROCESS_TABLE.lock();
+    guard.current_process_ref()
+        .map(|p| {
+            let (u, g) = if efectivas {
+                (if p.fsuid_desvio == 0 { p.euid } else { (p.fsuid_desvio - 1) as u32 },
+                 if p.fsgid_desvio == 0 { p.egid } else { (p.fsgid_desvio - 1) as u32 })
+            } else {
+                (p.uid, p.gid)
+            };
+            (u, g, p.groups, p.ngroups.min(16))
+        })
+        .unwrap_or((0, 0, [0; 16], 0))
+}
+
 pub fn current_fsgid() -> u32 {
     let guard = PROCESS_TABLE.lock();
     guard.current_process_ref()

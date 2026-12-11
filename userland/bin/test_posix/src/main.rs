@@ -1835,6 +1835,23 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-187, RFC-0025] TEST 4980: access mira el modo con la regla de Linux.
+    // Root pasa R_OK y W_OK siempre y X_OK solo con algun bit x (o en un
+    // directorio); W_OK en la FAT de /boot da EROFS; /dev/null responde.
+    // Como uid 1001 (gid 1002, suplementario 1003) cada bit pedido se mira en
+    // la clase que toca (dueno, grupo u otros) en ramfs y en ext2, y access
+    // usa el uid REAL: con real 1001 y efectivo 0 da EACCES y faccessat2 con
+    // AT_EACCESS da 0; al reves, al reves. Antes access solo miraba que la
+    // ruta existiera y devolvia 0 con cualquier modo.
+    {
+        let f = t187_access();
+        if f == 0 {
+            println!("[TEST 4980] access mira el modo con la regla de Linux: root pasa R_OK y W_OK y X_OK solo con un bit x, W_OK en /boot da EROFS; uid 1001 por clase dueno, grupo, suplementario y otros en ramfs y ext2; uid real en access y efectivo con AT_EACCESS");
+        } else {
+            println!("[TEST 4980] FAIL: fallos={:#x} (root: bit 0 R_OK|W_OK en 0600 no dio 0, 1 X_OK sin bits x no dio EACCES, 2 X_OK con un bit x o en directorio no dio 0, 3 W_OK en /boot no dio EROFS, 4 /dev/null no dio 0, 5 sin montaje; uid 1001: bit 8 F_OK, 9 R_OK en 0600 ajeno no dio EACCES, 10 R_OK en 0644, 11 W_OK en 0644 no dio EACCES, 12 X_OK, 13 clase de grupo, 14 grupo suplementario, 15 clase de dueno, 16 ext2 no dio EACCES, 17 faccessat/faccessat2 no dieron EACCES, 18 X_OK en directorio 0700; real/efectivo: bit 20 access con real 1001 no dio EACCES, 21 AT_EACCESS con efectivo 0 no dio 0, 22 access con real 0 no dio 0, 23 AT_EACCESS con efectivo 1001 no dio EACCES; bit 30 un hijo no informo)", f);
+        }
+    }
+
     // [2.2.0] TEST 4928: carga de modulos con las reglas de Linux. Como la 4927,
     // va antes de la TEST 25 porque necesita ser root (CAP_SYS_MODULE). Usa el
     // modulo de ejemplo /lib/modules/demo_mod.ko, que registra la syscall dinamica
@@ -57275,5 +57292,133 @@ fn t174_sonda_vigilancia() -> u32 {
     if vacios != 0 { f |= 2; }
     if otros != 0 { f |= 4; }
     if carga.iter().any(|&c| c <= 0) { f |= 8; }
+    f
+}
+
+// ── T-187: access mira el modo (TEST 4980) ───────────────────────────────────
+
+const T187_RUTAS: [&[u8]; 10] = [
+    b"/tmp/t187_a\0", b"/tmp/t187_b\0", b"/tmp/t187_c\0", b"/tmp/t187_g\0", b"/tmp/t187_s\0",
+    b"/tmp/t187_o\0", b"/tmp/t187_x\0", b"/tmp/t187_n\0", b"/t187_e.dat\0", b"/tmp/t187_d\0",
+];
+
+fn t187_acc(ruta: &[u8], modo: i32) -> i64 { portix_rt::syscall::sys_access(ruta.as_ptr(), modo) }
+
+/// Crea `ruta` (fichero, o directorio si `dir`) con dueno, grupo y modo; true si quedo asi.
+fn t187_preparar(ruta: &[u8], dir: bool, uid: u32, gid: u32, modo: u32) -> bool {
+    use portix_rt::syscall as sc;
+    if dir {
+        if sc::sys_mkdir(ruta.as_ptr(), 0o755) != 0 { return false; }
+    } else {
+        let fd = sc::sys_open(ruta.as_ptr(), 0x42);
+        if fd < 0 { return false; }
+        let _ = sc::sys_close(fd as i32);
+    }
+    sc::sys_chown(ruta.as_ptr(), uid, gid) == 0 && sc::sys_chmod(ruta.as_ptr(), modo) == 0
+}
+
+fn t187_limpiar() {
+    use portix_rt::syscall as sc;
+    for r in &T187_RUTAS[..9] { let _ = sc::sys_unlink(r.as_ptr()); }
+    let _ = sc::sys_rmdir(T187_RUTAS[9].as_ptr());
+}
+
+/// Hijo con uid real `ruid`, efectivo y guardado `euid`, gid 1002 y grupo
+/// suplementario 1003; devuelve lo que diga `sonda` o u32::MAX si no informa.
+fn t187_como(ruid: u32, euid: u32, sonda: fn() -> u32) -> u32 {
+    use portix_rt::syscall as sc;
+    let mut pr = [0i32; 2];
+    if sc::sys_pipe(pr.as_mut_ptr()) != 0 { return u32::MAX; }
+    let p = sc::sys_fork();
+    if p == 0 {
+        let _ = sc::sys_close(pr[0]);
+        let sup = [1003u32];
+        let ok = sc::sys_setgroups(1, sup.as_ptr()) == 0
+            && sc::sys_setresgid(1002, 1002, 1002) == 0
+            && sc::sys_setresuid(ruid, euid, euid) == 0;
+        let f = if ok { sonda() } else { u32::MAX - 1 };
+        let _ = sc::sys_write(pr[1], f.to_le_bytes().as_ptr(), 4);
+        sc::sys_exit(0);
+    }
+    let _ = sc::sys_close(pr[1]);
+    let mut fb = [0u8; 4];
+    let mut got = 0usize;
+    while got < 4 {
+        let k = sc::sys_read(pr[0], fb[got..].as_mut_ptr(), 4 - got);
+        if k <= 0 { break; }
+        got += k as usize;
+    }
+    let _ = sc::sys_close(pr[0]);
+    if p > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(p as i32, &mut st, 0); }
+    if got == 4 { u32::from_le_bytes(fb) } else { u32::MAX }
+}
+
+/// Como uid 1001 (real y efectivo), gid 1002, suplementario 1003.
+fn t187_sonda_1001() -> u32 {
+    use portix_rt::syscall as sc;
+    let (r, w, x) = (4, 2, 1);
+    let mut f = 0u32;
+    if t187_acc(b"/tmp/t187_a\0", 0) != 0 { f |= 1 << 0; }
+    if t187_acc(b"/tmp/t187_a\0", r) != -13 { f |= 1 << 1; }
+    if t187_acc(b"/tmp/t187_b\0", r) != 0 { f |= 1 << 2; }
+    if t187_acc(b"/tmp/t187_b\0", w) != -13 || t187_acc(b"/tmp/t187_b\0", r | w) != -13 { f |= 1 << 3; }
+    if t187_acc(b"/tmp/t187_b\0", x) != -13 || t187_acc(b"/tmp/t187_c\0", r | x) != 0 { f |= 1 << 4; }
+    if t187_acc(b"/tmp/t187_g\0", r) != 0 || t187_acc(b"/tmp/t187_g\0", w) != -13 { f |= 1 << 5; }
+    if t187_acc(b"/tmp/t187_s\0", r) != 0 || t187_acc(b"/tmp/t187_s\0", w) != -13 { f |= 1 << 6; }
+    // 0407 con dueno 1001: cuenta la clase de dueno (solo r), no la de otros.
+    if t187_acc(b"/tmp/t187_o\0", r) != 0 || t187_acc(b"/tmp/t187_o\0", w) != -13 { f |= 1 << 7; }
+    if t187_acc(b"/t187_e.dat\0", r) != -13 { f |= 1 << 8; }
+    if sc::sys_faccessat(-100, b"/tmp/t187_a\0".as_ptr(), r, 0) != -13
+        || sc::sys_faccessat2(-100, b"/tmp/t187_a\0".as_ptr(), r, 0) != -13 { f |= 1 << 9; }
+    if t187_acc(b"/tmp/t187_d\0", x) != -13 { f |= 1 << 10; }
+    f
+}
+
+/// uid real 1001 y efectivo 0: access usa el real, AT_EACCESS el efectivo.
+fn t187_sonda_real_1001() -> u32 {
+    let mut f = 0u32;
+    if t187_acc(b"/tmp/t187_a\0", 4) != -13 { f |= 1; }
+    if portix_rt::syscall::sys_faccessat2(-100, b"/tmp/t187_a\0".as_ptr(), 4, 0x200) != 0 { f |= 2; }
+    f
+}
+
+/// uid real 0 y efectivo 1001: al reves.
+fn t187_sonda_real_0() -> u32 {
+    let mut f = 0u32;
+    if t187_acc(b"/tmp/t187_a\0", 4) != 0 { f |= 1; }
+    if portix_rt::syscall::sys_faccessat2(-100, b"/tmp/t187_a\0".as_ptr(), 4, 0x200) != -13 { f |= 2; }
+    f
+}
+
+fn t187_access() -> u32 {
+    t187_limpiar();
+    let montado = t187_preparar(b"/tmp/t187_a\0", false, 0, 0, 0o600)
+        && t187_preparar(b"/tmp/t187_b\0", false, 0, 0, 0o644)
+        && t187_preparar(b"/tmp/t187_c\0", false, 0, 0, 0o755)
+        && t187_preparar(b"/tmp/t187_g\0", false, 0, 1002, 0o640)
+        && t187_preparar(b"/tmp/t187_s\0", false, 0, 1003, 0o040)
+        && t187_preparar(b"/tmp/t187_o\0", false, 1001, 0, 0o407)
+        && t187_preparar(b"/tmp/t187_x\0", false, 0, 0, 0o100)
+        && t187_preparar(b"/tmp/t187_n\0", false, 0, 0, 0o600)
+        && t187_preparar(b"/t187_e.dat\0", false, 0, 0, 0o600)
+        && t187_preparar(b"/tmp/t187_d\0", true, 0, 0, 0o700);
+    let mut f = 0u32;
+    if !montado {
+        t187_limpiar();
+        return 1 << 5;
+    }
+    let (r, w, x) = (4, 2, 1);
+    if t187_acc(b"/tmp/t187_a\0", r | w) != 0 || t187_acc(b"/t187_e.dat\0", r | w) != 0 { f |= 1 << 0; }
+    if t187_acc(b"/tmp/t187_n\0", x) != -13 { f |= 1 << 1; }
+    if t187_acc(b"/tmp/t187_x\0", r | w | x) != 0 || t187_acc(b"/tmp/t187_d\0", r | w | x) != 0 { f |= 1 << 2; }
+    if t187_acc(b"/boot/kernel.bin\0", w) != -30 || t187_acc(b"/boot/kernel.bin\0", r) != 0 { f |= 1 << 3; }
+    if t187_acc(b"/dev/null\0", r | w) != 0 { f |= 1 << 4; }
+    let a = t187_como(1001, 1001, t187_sonda_1001);
+    let b = t187_como(1001, 0, t187_sonda_real_1001);
+    let c = t187_como(0, 1001, t187_sonda_real_0);
+    if a >= u32::MAX - 1 || b >= u32::MAX - 1 || c >= u32::MAX - 1 { f |= 1 << 30; }
+    else { f |= (a << 8) | ((b & 3) << 20) | ((c & 3) << 22); }
+    println!("[T4980-SONDA] root={:#x} uid1001={:#x} real1001_ef0={:#x} real0_ef1001={:#x}", f & 0xff, a, b, c);
+    t187_limpiar();
     f
 }

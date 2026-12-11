@@ -6695,6 +6695,21 @@ fn sys_pipe2(pipefd_ptr: usize, flags: i32) -> i32 {
 }
 
 fn sys_access(path_ptr: usize, mode: i32) -> i32 {
+    acceso_ruta(path_ptr, mode, false, false)
+}
+
+/// [T-187] access(2) y faccessat(2) con la regla de Linux (`do_faccessat` e
+/// `inode_permission`). Antes solo se miraba que la ruta existiera y se
+/// devolvía 0 con cualquier modo (y /dev daba ENODEV).
+/// - Los metadatos salen de `stat` (o `lstat` con AT_SYMLINK_NOFOLLOW), así
+///   que vale para ramfs, ext2, la FAT de /boot, /dev y /proc.
+/// - W_OK en un sistema de solo lectura da EROFS antes que los permisos, para
+///   ficheros, directorios y enlaces.
+/// - Con el uid real (o el de ficheros con AT_EACCESS): root pasa R_OK y W_OK
+///   siempre y X_OK solo si hay algún bit x o es un directorio; si no, cada
+///   bit pedido se mira en la clase de dueño, de grupo (gid o suplementario)
+///   o de otros, la primera que toque, y falta uno → EACCES.
+fn acceso_ruta(path_ptr: usize, mode: i32, efectivas: bool, sin_seguir: bool) -> i32 {
     if (mode & !7) != 0 {
         return -22; // -EINVAL
     }
@@ -6709,20 +6724,32 @@ fn sys_access(path_ptr: usize, mode: i32) -> i32 {
     if path.is_empty() {
         return -2; // -ENOENT
     }
-
-    if path == "/" {
-        return 0;
+    let st = match if sin_seguir { lstat_path_internal(path) } else { stat_path_internal(path) } {
+        Ok(st) => st,
+        Err(e) => return if e < 0 { e } else { -2 },
+    };
+    if mode == 0 {
+        return 0; // F_OK
     }
-
-    if vfs::es_ruta_fs(path) {
-        // [CICLO 51] contrato `SistemaDeFicheros`
-        return match vfs::con_fs(path, |fs| fs.metadatos(path)) { Some(Ok(_)) => 0, Some(Err(e)) => -e, None => -2 };
+    let tipo = st.st_mode & 0o170000;
+    if mode & 2 != 0 && matches!(tipo, 0o100000 | 0o040000 | 0o120000)
+        && vfs::con_fs(path, |fs| fs.solo_lectura()) == Some(true)
+    {
+        return -30; // -EROFS
     }
-
-    // [T-001] Sin raiz montada bajo el contrato no hay sistema de ficheros
-    // que sirva esta ruta: ENODEV explicito (la FAT de rescate fue podada).
-    sin_raiz(path);
-    -19
+    let (uid, gid, grupos, n) = process::credenciales_acceso(efectivas);
+    if uid == 0 {
+        if mode & 1 == 0 || tipo == 0o040000 || st.st_mode & 0o111 != 0 { return 0; }
+        return -13; // -EACCES: X_OK sin ningún bit x
+    }
+    let clase = if st.st_uid == uid {
+        (st.st_mode >> 6) & 7
+    } else if st.st_gid == gid || grupos[..n].contains(&st.st_gid) {
+        (st.st_mode >> 3) & 7
+    } else {
+        st.st_mode & 7
+    };
+    if (mode as u32) & !clase != 0 { -13 } else { 0 } // -EACCES
 }
 
 fn sys_rename(old_ptr: usize, new_ptr: usize) -> i32 {
@@ -11158,7 +11185,10 @@ fn sys_faccessat(dirfd: i32, path_ptr: usize, mode: i32, flags: i32) -> i32 {
     if (flags & !(AT_EACCESS | AT_SYMLINK_NOFOLLOW)) != 0 {
         return -22;
     }
-    match con_dirfd(dirfd, || sys_access(path_ptr, mode)) { Ok(r) => r, Err(e) => e }
+    // [T-187] AT_EACCESS: con el uid efectivo; AT_SYMLINK_NOFOLLOW: el propio enlace.
+    let efectivas = flags & AT_EACCESS != 0;
+    let sin_seguir = flags & AT_SYMLINK_NOFOLLOW != 0;
+    match con_dirfd(dirfd, || acceso_ruta(path_ptr, mode, efectivas, sin_seguir)) { Ok(r) => r, Err(e) => e }
 }
 
 /// [T-172] Valores especiales de `tv_nsec` en utimensat (Linux).

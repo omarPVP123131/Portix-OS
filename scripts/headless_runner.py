@@ -8512,6 +8512,8 @@ class PortixHeadlessRunner:
         ("[TEST 4982] la autocomprobacion del IPC es correcta con el buzon con mensajes o lleno", "TEST 4982: la seccion IPC de /proc/certification da OK con 0, 3 y 16 mensajes en el buzon del lector y no lo toca (T-186)"),
         ("[TEST 4983] una IRQ con ruta llega a su proceso aunque el cerrojo de la IPC este ocupado", "TEST 4983: con el cerrojo de la IPC tomado en la otra CPU, la IRQ 1 (i8042) con ruta da su aviso y el driver del kernel no lee el byte (T-186)"),
         ("[TEST 4984] el aviso de una IRQ con ruta no toma cerrojos con espera", "TEST 4984: el aviso de la IRQ 1 con ruta de root no toma cerrojos con espera, llega siempre (32/32) y despierta al receptor bloqueado en SYS_RECV (T-186)"),
+        ("[TEST 4985] la IRQ 1 sin ruta no toma cerrojos con espera", "TEST 4985: la IRQ 1 sin ruta (driver del teclado del nucleo) despierta 8 veces al lector bloqueado en /dev/tty sin tomas con espera y sin ningun read a 0 (EOF falso) (T-191)"),
+        ("[TEST 4986] la IRQ 1 sin ruta termina con la tabla de procesos ocupada en la otra CPU y el lector del teclado despierta", "TEST 4986: con la tabla de procesos tomada en la otra CPU, la IRQ 1 sin ruta termina, deja el despertar al tick y el lector de /dev/tty lee sus 4 lineas (T-191)"),
         ("TEST 4909] W^X por pagina (NX): RW -> SIGSEGV(99), mprotect RX=0 -> ejecuta 0x5A, pila -> SIGSEGV(99)", "TEST 4909: W^X real por pagina (NX en datos/pila, PROT_EXEC via mprotect)"),
         ("TEST 4900] SIGPIPE verificado", "TEST 4900: SIGPIPE + EPIPE en tuberia sin lectores"),
         ("TEST 4901] SIGPIPE accion por defecto verificada: hijo terminado por senal WTERMSIG=13", "TEST 4901: SIGPIPE por defecto termina el proceso (WIFSIGNALED/WTERMSIG POSIX)"),

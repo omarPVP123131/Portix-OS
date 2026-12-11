@@ -439,6 +439,50 @@ pub fn prueba_irq1_con_cerrojo() -> i64 {
     0
 }
 
+/// [T-191] Gancho de prueba (root escribe «irq1_con_tabla» en /proc/ipc,
+/// TEST 4986): como `prueba_irq1_con_cerrojo`, pero con la TABLA DE PROCESOS
+/// tomada en esta CPU y una tecla Intro (0x1C) en el i8042, sin ruta: no la
+/// suelta hasta que el manejador de la IRQ 1 de la otra CPU ha TERMINADO
+/// (`IRQ1_TERMINADAS` sube) o pasan ~200 ms de TSC (si la CPU 0 gira dentro
+/// de la IRQ, el tick no avanza). Fuera de la CPU 0 (si no, -EAGAIN). 0 si la
+/// IRQ terminó con la tabla ocupada; -ETIME (-62) si no.
+pub fn prueba_irq1_con_tabla() -> i64 {
+    use crate::arch::isr_handlers::IRQ1_TERMINADAS;
+    if crate::arch::percpu::indice_actual() == 0 || crate::arch::smp::smp_online_count() < 2 {
+        return -11; // -EAGAIN
+    }
+    let _tabla = process::PROCESS_TABLE.lock();
+    let antes = IRQ1_TERMINADAS.load(Ordering::Acquire);
+    unsafe {
+        for _ in 0..100_000 {
+            let st: u8;
+            core::arch::asm!("in al, dx", out("al") st, in("dx") 0x64u16, options(nostack, nomem));
+            if st & 2 == 0 { break; }
+        }
+        core::arch::asm!("out dx, al", in("dx") 0x64u16, in("al") 0xD2u8, options(nostack, nomem));
+        for _ in 0..100_000 {
+            let st: u8;
+            core::arch::asm!("in al, dx", out("al") st, in("dx") 0x64u16, options(nostack, nomem));
+            if st & 2 == 0 { break; }
+        }
+        core::arch::asm!("out dx, al", in("dx") 0x60u16, in("al") 0x1Cu8, options(nostack, nomem));
+    }
+    let hz = crate::time::pit::tsc_hz_cacheado();
+    let limite = if hz != 0 { hz / 5 } else { u64::MAX };
+    let t0 = unsafe { core::arch::x86_64::_rdtsc() };
+    let k0 = crate::time::pit::ticks();
+    let mut vueltas = 0u64;
+    while IRQ1_TERMINADAS.load(Ordering::Acquire) == antes {
+        core::hint::spin_loop();
+        vueltas += 1;
+        let dt = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0);
+        if dt > limite || crate::time::pit::ticks().wrapping_sub(k0) > 20 || vueltas > 400_000_000 {
+            return -62;
+        }
+    }
+    0
+}
+
 /// `/proc/ipc`: estado del IPC nativo y de los avisos de IRQ.
 pub fn informe() -> alloc::string::String {
     use core::fmt::Write;
@@ -460,6 +504,8 @@ pub fn informe() -> alloc::string::String {
     let _ = writeln!(out, "avisos_reintentos_del_tick {}", AVISOS_REINTENTOS.load(Ordering::Relaxed));
     let _ = writeln!(out, "cerrojos_con_espera_en_aviso_irq {}",
         crate::arch::spinlock::TOMAS_CON_ESPERA_EN_AVISO_IRQ.load(Ordering::Relaxed));
+    let _ = writeln!(out, "despertares_teclado_aplazados {}",
+        crate::arch::isr_handlers::DESPERTARES_STDIN_APLAZADOS.load(Ordering::Relaxed));
     out
 }
 

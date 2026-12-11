@@ -718,6 +718,8 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
     crate::process::consumir_despertar_pendiente();
     // [T-186] Avisos de IRQ con ruta aplazados por la interrupción (try_lock).
     crate::ipc::entregar_avisos_desde_tick();
+    // [T-191] Despertar del lector del teclado que la IRQ 1 no pudo hacer.
+    crate::arch::isr_handlers::despertar_stdin_desde_tick();
 
     let user_cs = (crate::arch::idt::USER_CS as u64) | 3;
     let in_user = saved_cs == user_cs;

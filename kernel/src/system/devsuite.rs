@@ -842,6 +842,11 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
             0 => data.len() as i64,
             e => e,
         },
+        // [T-191] La IRQ 1 sin ruta con la tabla de procesos ocupada (TEST 4986).
+        ("ipc", "irq1_con_tabla") => match crate::ipc::prueba_irq1_con_tabla() {
+            0 => data.len() as i64,
+            e => e,
+        },
         ("ipc", _) => -22,
         // [2.2.0] Ventana de agrupación de avisos de la consola virtio (µs, 0 = por línea).
         ("console_batch_us", c) => match c.parse::<u64>() {

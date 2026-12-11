@@ -1865,6 +1865,36 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-191, RFC-0025] TEST 4985: la IRQ 1 sin ruta (el driver del teclado
+    // del nucleo) no toma ningun cerrojo con espera al despertar al lector
+    // bloqueado en el teclado. Un hijo lee /dev/tty 8 veces; antes de cada
+    // lectura avisa y el padre mete un Intro por el i8042 cuando ya esta
+    // bloqueado. Antes `wake_stdin_blocked` buscaba el pid con
+    // `process_by_pid` (PROCESS_TABLE.lock()) desde la interrupcion.
+    {
+        let f = t165_en_hijo(t191_sonda_sin_cerrojos);
+        if f == 0 {
+            println!("[TEST 4985] la IRQ 1 sin ruta no toma cerrojos con espera: 8 Intro (i8042) despiertan 8 veces al lector bloqueado en /dev/tty con 0 tomas");
+        } else {
+            println!("[TEST 4985] FAIL: fallos_sonda={:#x} (bits: 0 la IRQ tomo cerrojos con espera, 1 el lector no leyo sus 8 lineas o algun read dio 0, EOF falso (salida 10+n), 2 sin montaje)", f);
+        }
+    }
+
+    // [T-191, RFC-0025] TEST 4986: con la tabla de procesos ocupada en la CPU
+    // 1, la IRQ 1 de la CPU 0 termina igual y el lector del teclado despierta
+    // (aplazado al tick). Este proceso (root, CPU 1) escribe «irq1_con_tabla»
+    // en /proc/ipc: el nucleo toma la tabla, mete un Intro en el i8042 y no la
+    // suelta hasta que el manejador de la IRQ 1 termina (o ~200 ms). Antes el
+    // manejador giraba en la tabla con IF=0 hasta que la otra CPU la soltaba.
+    {
+        let f = t165_en_hijo(t191_sonda_tabla_ocupada);
+        if f == 0 {
+            println!("[TEST 4986] la IRQ 1 sin ruta termina con la tabla de procesos ocupada en la otra CPU y el lector del teclado despierta: 4 Intro, el despertar aplazado al tick, 4 lineas leidas");
+        } else {
+            println!("[TEST 4986] FAIL: fallos_sonda={:#x} (bits: 0 la IRQ no termino con la tabla ocupada, 1 el lector no desperto solo o algun read dio 0, EOF falso (salida 10+n), 2 ningun despertar aplazado, 3 sin montaje)", f);
+        }
+    }
+
     // [T-174, RFC-0014] TEST 4979: las llamadas de vigilancia y de condiciones
     // de ptrace no confunden la tabla de procesos ocupada con un fallo. Antes
     // set_watchpoint, get_watchpoints, set_bp_condn, clear_bp_cond y
@@ -57477,6 +57507,163 @@ fn t186_sonda_irq_sin_cerrojos() -> u32 {
     if avisos != RONDAS { f |= 2; }
     if !desperto || c_estado != 0 { f |= 4; }
     if montaje_mal != 0 || r_quitar != 0 { f |= 8; }
+    f
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  [T-191, RFC-0025] Escenarios de las TEST 4985 y 4986 (la IRQ 1 sin ruta)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+fn t191_inyectar(b: u64) -> bool { t186_iow(0x64, 0xD2) == 0 && t186_iow(0x60, b) == 0 }
+
+/// Hijo lector: abre /dev/tty y, `n` veces, avisa por `aviso` y lee (se
+/// bloquea en el teclado hasta un Intro). Un read que devuelve 0 es un EOF
+/// falso (no hay fin de fichero en la consola sin ^D): lo cuenta y vuelve a
+/// leer. Sale con 0 si las `n` lecturas trajeron su «\n» sin ningun 0;
+/// 10 + n con n EOF falsos (hasta 40); 4 sin /dev/tty, 5 lectura con error,
+/// 6 sin «\n», 7 mas de 50 EOF falsos seguidos.
+fn t191_lector(n: u32, aviso: i32) -> ! {
+    use portix_rt::syscall as sc;
+    let fd = sc::sys_open(b"/dev/tty\0".as_ptr(), 0);
+    if fd < 0 { sc::sys_exit(4); }
+    let mut b = [0u8; 16];
+    let (mut lineas, mut falsos) = (0u32, 0u32);
+    for _ in 0..n {
+        let _ = sc::sys_write(aviso, b"l".as_ptr(), 1);
+        let mut seguidos = 0u32;
+        loop {
+            let r = sc::sys_read(fd as i32, b.as_mut_ptr(), b.len());
+            if r < 0 { sc::sys_exit(5); }
+            if r == 0 {
+                falsos += 1;
+                seguidos += 1;
+                if seguidos > 50 { sc::sys_exit(7); }
+                continue;
+            }
+            if b[..r as usize].contains(&b'\n') { lineas += 1; }
+            break;
+        }
+    }
+    sc::sys_exit(if lineas != n { 6 } else if falsos != 0 { 10 + falsos.min(40) as i32 } else { 0 });
+}
+
+/// Espera al lector 3 s. Si no termina, lo suelta con más Intro (SIGKILL no
+/// despierta a un bloqueado sin plazo, T-190). Devuelve (termino_solo, salida, rescates).
+fn t191_esperar_lector(c: i64) -> (bool, i32, u32) {
+    use portix_rt::syscall as sc;
+    let mut st = 0i32;
+    for _ in 0..150 {
+        if sc::sys_waitpid(c as i32, &mut st, 1) == c { return (true, (st >> 8) & 0xff, 0); }
+        sc::sys_sleep(2);
+    }
+    let mut rescates = 0u32;
+    for _ in 0..32 {
+        t186_vaciar_8042();
+        let _ = t191_inyectar(0x1C);
+        rescates += 1;
+        sc::sys_sleep(5);
+        if sc::sys_waitpid(c as i32, &mut st, 1) == c { return (false, (st >> 8) & 0xff, rescates); }
+    }
+    let _ = sc::sys_kill(c as i32, 9);
+    let _ = sc::sys_waitpid(c as i32, &mut st, 0);
+    (false, -1, rescates)
+}
+
+/// TEST 4985: 8 Intro por el i8042, cada uno con el lector ya bloqueado en
+/// /dev/tty; `cerrojos_con_espera_en_aviso_irq` no debe subir y ningun read
+/// del lector debe dar 0. Bits: 0 tomas con espera, 1 el lector no leyo sus
+/// 8 lineas solo o hubo EOF falsos, 2 sin montaje.
+fn t191_sonda_sin_cerrojos() -> u32 {
+    use portix_rt::syscall as sc;
+    const TECLAS: u32 = 8;
+    if t186_alta(0x60, 1) != 0 || t186_alta(0x64, 1) != 0 { return 1 << 2; }
+    t186_vaciar_8042();
+    let c0 = t186_contador_ipc("cerrojos_con_espera_en_aviso_irq");
+    let mut pr = [-1i32; 2];
+    if c0.is_none() || sc::sys_pipe(pr.as_mut_ptr()) != 0 { return 1 << 2; }
+    let c = sc::sys_fork();
+    if c == 0 { let _ = sc::sys_close(pr[0]); t191_lector(TECLAS, pr[1]); }
+    let _ = sc::sys_close(pr[1]);
+    if c <= 0 { let _ = sc::sys_close(pr[0]); return 1 << 2; }
+    let mut montaje_mal = 0u32;
+    for _ in 0..TECLAS {
+        let mut l = [0u8; 1];
+        if sc::sys_read(pr[0], l.as_mut_ptr(), 1) != 1 { break; } // el lector ya salio: lo dice su salida
+        sc::sys_sleep(5); // el lector ya esta bloqueado en el teclado
+        t186_vaciar_8042();
+        if !t191_inyectar(0x1C) { montaje_mal += 1; }
+    }
+    let (solo, salida, rescates) = t191_esperar_lector(c);
+    let _ = sc::sys_close(pr[0]);
+    t186_vaciar_8042();
+    let c1 = t186_contador_ipc("cerrojos_con_espera_en_aviso_irq");
+    let _ = (t186_alta(0x60, 0), t186_alta(0x64, 0));
+    let tomas = match (c0, c1) { (Some(a), Some(b)) => b.wrapping_sub(a), _ => u64::MAX };
+    println!("[T4985-SONDA] {} Intro (i8042, sin ruta) con el lector bloqueado en /dev/tty: tomas_con_espera_en_aviso_irq={} (de {:?} a {:?}); lector termino_solo={} salida={} rescates={} montaje_mal={}",
+        TECLAS, tomas as i64, c0, c1, solo, salida, rescates, montaje_mal);
+    let mut f = 0u32;
+    if tomas != 0 { f |= 1; }
+    if !solo || salida != 0 { f |= 2; }
+    if montaje_mal != 0 { f |= 4; }
+    f
+}
+
+/// TEST 4986: este proceso (CPU 1) escribe 4 veces «irq1_con_tabla» en
+/// /proc/ipc con el lector ya bloqueado en /dev/tty. Bits: 0 el gancho no vio
+/// terminar la IRQ con la tabla ocupada, 1 el lector no desperto solo, 2
+/// `despertares_teclado_aplazados` no subio, 3 sin montaje. No se exigen 4
+/// aplazados: con la CPU 0 sin otro proceso listo, el lector espera en `hlt`
+/// y quita y pone su registro en cada tick; un Intro que cae en ese hueco no
+/// tiene a quien despertar y el lector lo ve al volver del `hlt`.
+fn t191_sonda_tabla_ocupada() -> u32 {
+    use portix_rt::syscall as sc;
+    const RONDAS: u32 = 4;
+    let m1: u64 = 0b10;
+    if sc::sys_sched_setaffinity(0, 8, &m1) != 0 { return 1 << 3; }
+    sc::sys_yield();
+    if t186_alta(0x60, 1) != 0 || t186_alta(0x64, 1) != 0 { return 1 << 3; }
+    t186_vaciar_8042();
+    let a0 = t186_contador_ipc("despertares_teclado_aplazados");
+    let mut pr = [-1i32; 2];
+    if sc::sys_pipe(pr.as_mut_ptr()) != 0 { return 1 << 3; }
+    let c = sc::sys_fork();
+    if c == 0 {
+        let m0: u64 = 0b01; // el lector, en la CPU 0 (la de la IRQ 1)
+        let _ = sc::sys_sched_setaffinity(0, 8, &m0);
+        sc::sys_yield();
+        let _ = sc::sys_close(pr[0]);
+        t191_lector(RONDAS, pr[1]);
+    }
+    let _ = sc::sys_close(pr[1]);
+    if c <= 0 { let _ = sc::sys_close(pr[0]); return 1 << 3; }
+    let (mut sin_terminar, mut montaje_mal) = (0u32, 0u32);
+    let mut gancho = 0i64;
+    for _ in 0..RONDAS {
+        let mut l = [0u8; 1];
+        if sc::sys_read(pr[0], l.as_mut_ptr(), 1) != 1 { break; } // el lector ya salio: lo dice su salida
+        sc::sys_sleep(10); // el lector ya esta bloqueado en el teclado
+        t186_vaciar_8042();
+        let fd = sc::sys_open(b"/proc/ipc\0".as_ptr(), 1);
+        if fd < 0 { montaje_mal += 1; gancho = fd as i64; continue; }
+        let orden = b"irq1_con_tabla";
+        let w = sc::sys_write(fd as i32, orden.as_ptr(), orden.len());
+        let _ = sc::sys_close(fd as i32);
+        if w == -62 { sin_terminar += 1; gancho = w as i64; }
+        else if w != orden.len() as i64 { montaje_mal += 1; gancho = w as i64; }
+    }
+    let (solo, salida, rescates) = t191_esperar_lector(c);
+    let _ = sc::sys_close(pr[0]);
+    t186_vaciar_8042();
+    let a1 = t186_contador_ipc("despertares_teclado_aplazados");
+    let _ = (t186_alta(0x60, 0), t186_alta(0x64, 0));
+    let aplazados = match (a0, a1) { (Some(a), Some(b)) => b.wrapping_sub(a) as i64, _ => -1 };
+    println!("[T4986-SONDA] {} Intro (i8042, sin ruta) con la tabla de procesos tomada en la CPU 1: irq_sin_terminar={} despertares_aplazados={} (de {:?} a {:?}); lector termino_solo={} salida={} rescates={} montaje_mal={} (ultimo error del gancho {})",
+        RONDAS, sin_terminar, aplazados, a0, a1, solo, salida, rescates, montaje_mal, gancho);
+    let mut f = 0u32;
+    if sin_terminar != 0 { f |= 1; }
+    if !solo || salida != 0 { f |= 2; }
+    if aplazados < 1 { f |= 4; }
+    if montaje_mal != 0 { f |= 8; }
     f
 }
 

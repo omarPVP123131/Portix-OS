@@ -40,7 +40,9 @@ pub fn en_seccion_irqsave() -> bool { IRQSAVE_PROF.load(Ordering::SeqCst) != 0 }
 /// haga se cuenta en `TOMAS_CON_ESPERA_EN_AVISO_IRQ`: esa toma podría ser de un
 /// cerrojo que el código interrumpido en esta misma CPU ya tiene, y entonces
 /// giraría para siempre con IF=0. `try_lock` no cuenta (nunca espera). El
-/// coste fuera de una IRQ es una carga atómica por `lock()`.
+/// coste fuera de una IRQ es una carga atómica por `lock()`. [T-191] También
+/// marcan así todo su recorrido los manejadores de las IRQ 1 (teclado) y 12
+/// (ratón) del núcleo, con ruta o sin ella.
 pub static AVISOS_IRQ_EN_CURSO: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 static AVISO_IRQ_EN_CPU: [AtomicU8; crate::arch::smp::MAX_CPUS] =
     [const { AtomicU8::new(0) }; crate::arch::smp::MAX_CPUS];

@@ -3792,6 +3792,17 @@ pub fn process_by_pid(pid: u64) -> Option<&'static mut Process> {
     PROCESS_TABLE.lock().process_by_pid_ref(pid)
 }
 
+/// [T-191] Blocked → Ready sin esperar por la tabla de procesos (para la IRQ y
+/// el tick): None si la tabla está ocupada; Some(true) si lo despertó.
+pub fn despertar_bloqueado_sin_espera(pid: u64) -> Option<bool> {
+    let g = PROCESS_TABLE.try_lock()?;
+    let Some(p) = g.process_by_pid_ref(pid) else { return Some(false) };
+    if p.state != ProcessState::Blocked { return Some(false); }
+    p.state = ProcessState::Ready;
+    p.sleep_until = 0;
+    Some(true)
+}
+
 pub fn process_create(entry: u64, name: &str) -> Option<u64> {
     let cr3 = paging::new_address_space()?;
     process_create_into(cr3, entry, name)

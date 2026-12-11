@@ -10,6 +10,19 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: la IRQ 1 sin ruta y el lector del teclado (T-191, RFC-0025).** Hallazgo de T-186. Salidas en [`docs/evidencias/t191/`](docs/evidencias/t191/antes.md).
+- *Antes:*
+  - el driver del teclado del núcleo despertaba al lector bloqueado desde la IRQ 1 con `process_by_pid`, que toma la tabla de procesos con `lock()`: si la CPU interrumpida la tenía, giraba para siempre con IF=0; el bombeo del terminal del escritorio, desde el tick, hacía lo mismo;
+  - `read` de stdin o de `/dev/tty` devolvía 0, un EOF falso, cuando el lector se bloqueaba con otro proceso listo.
+- *Cambio:*
+  - el despertar toma la tabla con `try_lock`; si está ocupada lo deja al tick, que reintenta, y lo cuenta en `/proc/ipc` (`despertares_teclado_aplazados`);
+  - `read` de la consola se rebobina y se repite al despertar (`SYSCALL_RESTART`, como las tuberías); si no puede rebobinarse espera en `hlt`;
+  - y mira otra vez si hay datos ya registrado como bloqueado.
+- *Control:*
+  - **TEST 4985:** 8 Intro por el i8042 con el lector bloqueado en `/dev/tty`. Antes 7 tomas con espera en la IRQ y 7 `read` a 0; después 0 y 0.
+  - **TEST 4986:** IRQ 1 con la tabla de procesos tomada en la otra CPU, con el gancho `irq1_con_tabla` de `/proc/ipc`. Antes la IRQ no terminó en 3 de 4 rondas; después termina, el despertar va al tick y el lector lee sus 4 líneas.
+- Total de la suite completa: **3143** (+2), sin certificar.
+
 **Etapa 0: la IPC nativa en contexto de interrupción (T-186, RFC-0025).** Hallazgos de T-175 en `kernel/src/ipc.rs`. Salidas en [`docs/evidencias/t186/`](docs/evidencias/t186/antes.md).
 - *Antes:*
   - la autocomprobación de `/proc/certification` daba FALLO si el buzón del lector tenía mensajes o estaba lleno;

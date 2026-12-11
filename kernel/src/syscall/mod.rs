@@ -2257,7 +2257,7 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
     match &entry.fd_type {
         // [D-BUS] extremo aceptado de AF_UNIX: se comporta como la tuberia de
         // lectura del par, que es lo que era antes de tener tipo propio.
-        FdType::Stdin              => sys_read_stdin(buf, count, current_rsp),
+        FdType::Stdin              => sys_read_stdin(buf, count, current_rsp, reiniciable),
         FdType::Stdout | FdType::Stderr => {
             if serial::trace_enabled() {
                 serial::write_str("[SYS] READ: fd not readable\n");
@@ -2286,7 +2286,7 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
         }
         FdType::Device(ref info) if info.dev_type == process::DeviceType::Tty => {
             // /dev/tty: terminal de control — misma cola que stdin (bloqueante).
-            sys_read_stdin(buf, count, current_rsp)
+            sys_read_stdin(buf, count, current_rsp, reiniciable)
         }
         FdType::Device(ref info) => {
             sys_read_device(fd, buf, count, info)
@@ -2942,10 +2942,17 @@ pub fn bombear_teclado_desde_irq() {
         }
         None => return,
     };
-    if hay { crate::arch::isr_handlers::wake_stdin_blocked(); }
+    // [T-191] Desde el tick: sin tomas con espera (las contaría el contador
+    // `cerrojos_con_espera_en_aviso_irq` de /proc/ipc).
+    if hay {
+        let _marca = crate::arch::spinlock::entrar_aviso_irq();
+        crate::arch::isr_handlers::wake_stdin_blocked();
+    }
 }
 
-fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64) -> (i64, u64) {
+/// `reiniciable`: llamada directa del proceso (`read`), que puede rebobinarse
+/// (`SYSCALL_RESTART`); `readv` y la lectura de dispositivo no.
+fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64, reiniciable: bool) -> (i64, u64) {
     if count == 0 { return (0, 0); }
     // [CONTROL DE TRABAJOS] Un trabajo en segundo plano que lee la terminal
     // recibe SIGTTIN (y se detiene) en vez de robar las teclas del primer plano.
@@ -2965,21 +2972,33 @@ fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64) -> (i64, u64) {
                 set_stdin_blocked(cur.pid);
                 cur.state = process::ProcessState::Blocked;
             }
+            // [T-191] Un carácter llegado entre la comprobación de arriba y el
+            // registro (la IRQ vio el pid a 0 y no despertó a nadie) dejaría al
+            // lector dormido hasta la tecla siguiente: se mira otra vez ya
+            // registrado y Blocked.
+            if stdin_tiene_datos() {
+                clear_stdin_blocked();
+                let cur = process::current_raw();
+                if !cur.is_null() { (*cur).state = process::ProcessState::Running; }
+                break;
+            }
 
-            // Guardar RSP actual y hacer reschedule cooperativo.
-            // schedule_tick devuelve el RSP del siguiente proceso (o 0 si
-            // no hay nadie más). En ambos casos, cuando este proceso retome
-            // continuará en el siguiente tick desde aquí.
-            let cs = saved_cs_from_rsp(current_rsp);
-            let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
-            if new_rsp != 0 {
-                // Hay otro proceso listo: devolver (0, new_rsp) para que
-                // int80_handler/syscall_entry haga el context switch.
-                // El registro "bloqueado en stdin" se CONSERVA: es lo que
-                // permite que IRQ1 o el bombeo serie del temporizador nos
-                // despierten (antes se borraba aquí y un shell interactivo
-                // con otro proceso listo dormía para siempre).
-                return (0, new_rsp);
+            // [T-191, RFC-0025] Con otro proceso listo se cede la CPU y la
+            // llamada se REPITE entera al despertar (`SYSCALL_RESTART`, como la
+            // lectura de una tubería). Antes devolvía (0, new_rsp): el lector
+            // recibía 0 —un EOF falso— al despertar, en vez de su línea. Si la
+            // llamada no puede rebobinarse (`readv`, dispositivo), se espera
+            // en `hlt` sin ceder la CPU (un 0 después sería el mismo EOF falso).
+            if reiniciable && syscall_rebobinable(current_rsp) {
+                let cs = saved_cs_from_rsp(current_rsp);
+                let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
+                if new_rsp != 0 {
+                    // El registro "bloqueado en stdin" se CONSERVA: es lo que
+                    // permite que IRQ1 o el bombeo serie del temporizador nos
+                    // despierten.
+                    let _ = rebobinar_syscall(current_rsp);
+                    return (SYSCALL_RESTART, new_rsp);
+                }
             }
 
             // No hay otros procesos: esperar con HLT (bajo consumo).
@@ -5758,7 +5777,7 @@ fn sys_mmap_device(phys: usize, size: usize) -> i64 {
 fn sys_read_device(fd: i32, buf: usize, count: usize, info: &process::DeviceInfo) -> (i64, u64) {
     match info.dev_type {
         process::DeviceType::Null => (0, 0),
-        process::DeviceType::Tty => sys_read_stdin(buf, count, 0),
+        process::DeviceType::Tty => sys_read_stdin(buf, count, 0, false),
         process::DeviceType::Zero => {
             // [2.2.0] Lo normal: el destino entero es válido y se pone a cero
             // validándolo una vez. Antes eran 32 validaciones (CR3 y recorrido

@@ -1939,25 +1939,64 @@ pub fn clear_stdin_blocked() {
 /// PID bloqueado en stdin (0 = ninguno), para despertarlo sin tomar cerrojos bloqueantes.
 pub fn stdin_blocked_pid() -> u64 { BLOCKED_STDIN_PID.load(Ordering::Acquire) }
 
+/// [T-191] Despertar del lector del teclado aplazado (tabla ocupada).
+static DESPERTAR_STDIN_PENDIENTE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// [T-191, RFC-0025] Despierta al proceso bloqueado leyendo el teclado SIN
+/// esperar por la tabla de procesos: la llaman la IRQ 1 y el bombeo del
+/// terminal desde el tick, donde un `lock()` giraría para siempre con IF=0 si
+/// la CPU interrumpida ya tenía la tabla (antes buscaba el pid con
+/// `process_by_pid`, que la toma con espera). Con la tabla ocupada lo deja al
+/// tick (`despertar_stdin_desde_tick`), que reintenta hasta lograrlo: el
+/// despertar no se pierde y se retrasa como mucho un tick.
 pub fn wake_stdin_blocked() {
+    if !intentar_despertar_stdin() {
+        DESPERTARES_STDIN_APLAZADOS.fetch_add(1, Ordering::Relaxed);
+        DESPERTAR_STDIN_PENDIENTE.store(true, Ordering::Release);
+    }
+}
+
+/// true si no queda nada por hacer; false si la tabla estaba ocupada.
+fn intentar_despertar_stdin() -> bool {
     let pid = BLOCKED_STDIN_PID.load(Ordering::Acquire);
-    if pid == 0 { return; }
-    if let Some(proc) = crate::process::process_by_pid(pid) {
-        if proc.state == crate::process::ProcessState::Blocked {
-            proc.state = crate::process::ProcessState::Ready;
-            proc.sleep_until = 0;
-            clear_stdin_blocked();
+    if pid == 0 { return true; }
+    match crate::process::despertar_bloqueado_sin_espera(pid) {
+        None => false,
+        Some(desperto) => {
+            // Sólo si sigue siendo el mismo lector (otro pudo registrarse ya).
+            if desperto { let _ = BLOCKED_STDIN_PID.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Relaxed); }
+            true
         }
     }
 }
 
+/// [T-191] Lo llama el tick del planificador en cada CPU: reintenta el
+/// despertar aplazado con `try_lock` (si la tabla sigue ocupada, al siguiente).
+pub fn despertar_stdin_desde_tick() {
+    if !DESPERTAR_STDIN_PENDIENTE.load(Ordering::Acquire) { return; }
+    if !DESPERTAR_STDIN_PENDIENTE.swap(false, Ordering::AcqRel) { return; }
+    if !intentar_despertar_stdin() { DESPERTAR_STDIN_PENDIENTE.store(true, Ordering::Release); }
+}
+
+/// [T-191] Manejadores de la IRQ 1 terminados (gancho «irq1_con_tabla» de
+/// /proc/ipc: sabe así que la IRQ acabó, no sólo que entró).
+pub static IRQ1_TERMINADAS: AtomicU64 = AtomicU64::new(0);
+/// [T-191] Despertares del lector del teclado que la IRQ (o el bombeo del
+/// tick) no pudo hacer porque la tabla de procesos estaba ocupada y dejó al
+/// tick (`despertares_teclado_aplazados` de /proc/ipc).
+pub static DESPERTARES_STDIN_APLAZADOS: AtomicU64 = AtomicU64::new(0);
+
 #[no_mangle]
 extern "C" fn irq1_handler_rust(scancode: u8) {
+    // [T-191] Todo el manejador cuenta como aviso de IRQ: una toma con espera
+    // aquí sube `cerrojos_con_espera_en_aviso_irq` de /proc/ipc.
+    let _marca = crate::arch::spinlock::entrar_aviso_irq();
     if crate::ipc::irq_routed(1) != 0 { // [2.2.0] sin volver a contar la IRQ (ya la contó el stub)
         crate::ipc::notify_irq(1);
     }
     push_scancode(scancode);
     wake_stdin_blocked();
+    IRQ1_TERMINADAS.fetch_add(1, Ordering::Release);
 }
 
 static IRQ12_COUNT: AtomicU64 = AtomicU64::new(0);
@@ -1968,6 +2007,7 @@ pub fn mouse_last_irq_tick() -> u64 { IRQ12_LAST_TICK.load(core::sync::atomic::O
 
 #[no_mangle]
 extern "C" fn irq12_handler_rust(byte: u8) {
+    let _marca = crate::arch::spinlock::entrar_aviso_irq(); // [T-191]
     IRQ12_COUNT.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     IRQ12_LAST_TICK.store(crate::time::pit::ticks(), core::sync::atomic::Ordering::Relaxed);
     if crate::ipc::irq_routed(12) != 0 {

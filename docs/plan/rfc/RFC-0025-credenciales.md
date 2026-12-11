@@ -134,6 +134,22 @@ Ninguna abierta.
 
   Hallazgos registrados: ninguna señal despierta a un proceso bloqueado en `SYS_RECV` (T-190) y el
   del teclado (T-191).
+- **2026-11-28 · La IRQ 1 sin ruta y el lector del teclado (T-191).** El usuario eligió:
+  - despertar al lector con `try_lock` de la tabla y, si está ocupada, dejarlo al tick, que
+    reintenta (sin pérdida; como mucho un tick de retraso);
+  - incluir el bombeo del terminal del escritorio desde el tick, que llama a la misma función;
+  - probarlo ampliando el contador de T-186 (`cerrojos_con_espera_en_aviso_irq`) a todo el
+    manejador de las IRQ 1 y 12;
+  - arreglar también aquí el EOF falso de `read` de stdin y `/dev/tty`, que estas pruebas
+    sacaron: al bloquearse con otro proceso listo devolvía 0; ahora la llamada se rebobina
+    (`SYSCALL_RESTART`) y, si no puede (`readv`), espera en `hlt` sin ceder la CPU.
+
+  Detalles tomados sin pregunta (revisables):
+  - el gancho de prueba `irq1_con_tabla` en `/proc/ipc` (solo root) se queda en el núcleo;
+  - `read` de stdin mira otra vez si hay datos ya registrado y bloqueado (un carácter llegado en
+    ese hueco dejaba al lector dormido hasta la tecla siguiente);
+  - el bombeo del tick solo corre con el terminal del escritorio: ninguna prueba de la suite lo
+    ejercita.
 
 ## Criterio de aceptación
 

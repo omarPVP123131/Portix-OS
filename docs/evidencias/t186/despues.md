@@ -78,3 +78,5 @@ Las TEST 4977 y 4978 (buzón de un proceso muerto, T-175) siguen en verde: 158 a
 
   No es la IPC nativa y no entra en este ticket. Queda como T-191.
 - **SIGKILL no despierta a un proceso bloqueado en `SYS_RECV`:** queda como T-190 (ver `antes.md`).
+
+CI: **3141/3141/0** en la run 48725407533 (`e8f424d`).

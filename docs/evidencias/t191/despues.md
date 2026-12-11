@@ -39,3 +39,5 @@ El trozo `ring3` (shells interactivos, que leen stdin de la consola) también pa
 - **El bombeo del tick** (`bombear_teclado_desde_irq`) solo corre con el terminal del escritorio activo; ninguna prueba de la suite lo ejercita. Usa la misma función que la IRQ 1 y va marcado para el contador.
 - **La TEST 4984 (T-186) falló una vez** en la primera ronda «después», y en esa ronda los registros de la sonda se perdieron (los pisó la ronda del trozo `ring3`). Pasó en las rondas 2 y 3 y en las dos rondas «antes» con la instrumentación. No hay datos para saber qué bit falló.
 - **SIGKILL** sigue sin despertar a un lector bloqueado sin plazo: es T-190. Por eso las sondas rescatan al lector con más Intro.
+
+CI: **3143/3143/0** en la run 48889320144 (`fd8e349`).

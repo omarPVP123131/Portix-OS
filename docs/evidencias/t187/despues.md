@@ -28,3 +28,5 @@ Los dos fallos son los de siempre con `--solo` (T-001 y L2b).
 - **Las ACL y las capacidades finas** (`CAP_DAC_READ_SEARCH` sin `CAP_DAC_OVERRIDE`) no existen en Portix: root es uid 0.
 
 Registros completos en `notas/t187/` (fuera del repo): `posix_despues.txt.gz` y `runner_despues.txt.gz`.
+
+CI: **3137/3137/0** en la run 48678705617 (`ad4d433`).

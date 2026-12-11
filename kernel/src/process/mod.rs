@@ -2154,8 +2154,8 @@ pub fn set_watchpoint(pid: u64, addr: u64, len_code: u8, rw: u8) -> i64 {
 /// planificador, desde la IRQ del temporizador), devolvía `false` y la syscall
 /// daba ESRCH con el objetivo vivo. Es seguro esperar: las ISR toman la tabla
 /// con `try_lock`, así que la CPU que la tiene la suelta sin depender de ésta.
-/// Excepción conocida: `ipc::notify_irq` (IRQ 1 y 12 con ruta de `REG_IRQ`)
-/// la toma con `lock()` vía `pid_to_slot` (T-186, punto 3).
+/// [T-186] `ipc::notify_irq` ya no la toma (era la excepción): la IRQ sólo
+/// suma un aviso pendiente y el tick lo entrega con `try_lock`.
 pub fn clear_watchpoints(pid: u64) -> bool {
     let mut guard = PROCESS_TABLE.lock();
     limpiar_vigilancia(&mut guard, pid)

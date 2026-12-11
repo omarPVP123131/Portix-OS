@@ -837,6 +837,12 @@ pub fn control_write(file_name: &str, data: &[u8]) -> i64 {
         ("bkl_free", "0") => { crate::syscall::BKL_FREE.store(false, Ordering::Relaxed); data.len() as i64 }
         ("bkl_free", "1") => { crate::syscall::BKL_FREE.store(true, Ordering::Relaxed); data.len() as i64 }
         ("bkl_free", _) => -22,
+        // [T-186] Prueba de la IPC en contexto de interrupción (TEST 4983).
+        ("ipc", "irq1_con_cerrojo") => match crate::ipc::prueba_irq1_con_cerrojo() {
+            0 => data.len() as i64,
+            e => e,
+        },
+        ("ipc", _) => -22,
         // [2.2.0] Ventana de agrupación de avisos de la consola virtio (µs, 0 = por línea).
         ("console_batch_us", c) => match c.parse::<u64>() {
             Ok(v) if v <= 1_000_000 => {

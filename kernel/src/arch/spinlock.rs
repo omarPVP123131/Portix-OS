@@ -34,6 +34,44 @@ const LOCKED: u8 = 1;
 pub static IRQSAVE_PROF: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 pub fn en_seccion_irqsave() -> bool { IRQSAVE_PROF.load(Ordering::SeqCst) != 0 }
 
+/// [T-186, RFC-0025] Avisos de IRQ de dispositivo en curso en todo el sistema
+/// y, por CPU, en ésta. Mientras una CPU entrega el aviso de una IRQ con ruta
+/// (`ipc::irq_routed`/`ipc::notify_irq`), toda toma con espera (`lock()`) que
+/// haga se cuenta en `TOMAS_CON_ESPERA_EN_AVISO_IRQ`: esa toma podría ser de un
+/// cerrojo que el código interrumpido en esta misma CPU ya tiene, y entonces
+/// giraría para siempre con IF=0. `try_lock` no cuenta (nunca espera). El
+/// coste fuera de una IRQ es una carga atómica por `lock()`.
+pub static AVISOS_IRQ_EN_CURSO: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static AVISO_IRQ_EN_CPU: [AtomicU8; crate::arch::smp::MAX_CPUS] =
+    [const { AtomicU8::new(0) }; crate::arch::smp::MAX_CPUS];
+pub static TOMAS_CON_ESPERA_EN_AVISO_IRQ: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Marca de aviso de IRQ en esta CPU: se quita al caer.
+pub struct MarcaAvisoIrq(usize);
+
+pub fn entrar_aviso_irq() -> MarcaAvisoIrq {
+    let cpu = crate::arch::percpu::indice_actual().min(crate::arch::smp::MAX_CPUS - 1);
+    AVISO_IRQ_EN_CPU[cpu].fetch_add(1, Ordering::SeqCst);
+    AVISOS_IRQ_EN_CURSO.fetch_add(1, Ordering::SeqCst);
+    MarcaAvisoIrq(cpu)
+}
+
+impl Drop for MarcaAvisoIrq {
+    fn drop(&mut self) {
+        AVISOS_IRQ_EN_CURSO.fetch_sub(1, Ordering::SeqCst);
+        AVISO_IRQ_EN_CPU[self.0].fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn anotar_toma_en_aviso_irq() {
+    let cpu = crate::arch::percpu::indice_actual().min(crate::arch::smp::MAX_CPUS - 1);
+    if AVISO_IRQ_EN_CPU[cpu].load(Ordering::Relaxed) != 0 {
+        TOMAS_CON_ESPERA_EN_AVISO_IRQ.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 pub struct Spinlock<T> {
     lock: AtomicU8,
     data: UnsafeCell<T>,
@@ -76,6 +114,8 @@ impl<T> Spinlock<T> {
     /// while the interrupted code holds it, a deadlock will occur.
     /// Use `lock_irqsave()` pattern from BuddyAllocator for IRQ contexts.
     pub fn lock(&self) -> SpinlockGuard<'_, T> {
+        // [T-186] ¿Una toma con espera dentro del aviso de una IRQ?
+        if AVISOS_IRQ_EN_CURSO.load(Ordering::Relaxed) != 0 { anotar_toma_en_aviso_irq(); }
         // Spin until lock is acquired
         loop {
             // Try to acquire with weak compare-exchange for performance

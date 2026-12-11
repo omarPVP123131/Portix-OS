@@ -10,6 +10,25 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: la IPC nativa en contexto de interrupción (T-186, RFC-0025).** Hallazgos de T-175 en `kernel/src/ipc.rs`. Salidas en [`docs/evidencias/t186/`](docs/evidencias/t186/antes.md).
+- *Antes:*
+  - la autocomprobación de `/proc/certification` daba FALLO si el buzón del lector tenía mensajes o estaba lleno;
+  - con el cerrojo de la IPC ocupado, `irq_routed` (`try_lock`) decía «sin ruta» y el driver del kernel se quedaba el byte de la IRQ 1 o 12;
+  - `notify_irq` tomaba desde la interrupción el cerrojo de la IPC y la tabla de procesos con `lock()`, y no despertaba al receptor bloqueado en `SYS_RECV`.
+- *Cambio:*
+  - la autocomprobación prueba sobre un buzón vacío y repone el apartado tal cual;
+  - las rutas son atómicas y se leen sin cerrojo;
+  - la IRQ solo suma un aviso pendiente, y lo entrega el tick con `try_lock` (reintenta si algo está ocupado) o el `recv` del proceso, que despierta al receptor;
+  - `sys_recv` mira el buzón otra vez ya bloqueado;
+  - un aviso que no cabe o sin destino se pierde y se cuenta;
+  - las líneas de la serie por mensaje solo salen con la traza activa.
+- *Control:*
+  - **TEST 4982:** autocomprobación con 0, 3 y 16 mensajes. Antes `0x3`, después 0.
+  - **TEST 4983:** IRQ 1 del i8042 con el cerrojo de la IPC tomado en la otra CPU, con el gancho `irq1_con_cerrojo` de `/proc/ipc`. Antes 20 de 20 sin aviso y leídas por el kernel; después 20 avisos.
+  - **TEST 4984:** tomas con espera en el aviso, según el contador nuevo de `/proc/ipc`, más el despertar del receptor. Antes 64 tomas en 32 IRQ y el receptor sin despertar; después 0 y despierta.
+- *Hallazgos:* ninguna señal despierta a un proceso bloqueado en `SYS_RECV` (T-190), y el driver del teclado sin ruta toma la tabla desde la IRQ (T-191).
+- Total de la suite completa: **3141** (+3), sin certificar.
+
 **Etapa 0: permisos de ficheros con la regla de Linux (T-189, RFC-0025).** Hallazgo de T-187: fuera de `access`, el núcleo no miraba los permisos. Un proceso sin privilegios abría para leer o escribir un 0600 ajeno, ejecutaba ficheros sin bit x, y creaba, borraba o renombraba en directorios 0755 de root. Los directorios del camino no pedían x. Además, `open`, `creat` y `mkdir` ignoraban el modo pedido: `creat(f, 0600)` dejaba el fichero legible por todos. Salidas en [`docs/evidencias/t189/`](docs/evidencias/t189/antes.md).
 - *Cambio:* la regla de `access` (`Credencial::permite`) se aplica con el fsuid en:
   - `open`: r y/o w, y w con `O_TRUNC`;

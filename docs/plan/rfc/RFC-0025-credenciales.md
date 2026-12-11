@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: todas las recomendaciones; urgente tras T-104)
 - **Etapa:** 0 (urgente, como la excepción de T-056/T-057)
 - **Depende de:** RFC-0002 (la promesa), RFC-0004 (llamadas privilegiadas de hardware)
-- **Tickets:** T-159 … T-165, T-189
+- **Tickets:** T-159 … T-165, T-170, T-173, T-175, T-186, T-187, T-189 … T-191
 - **Sustituye / absorbe:** — (nueva: el agujero apareció revisando las pruebas en T-104)
 - **Creada:** 2026-11-28 (commit `d3620dc`) · **Última revisión:** 2026-11-28
 
@@ -121,6 +121,19 @@ Ninguna abierta.
   - `stat`, `readlink`, los xattr, `chmod`, `chown` y `utimes` no miran todavía la x del camino;
   - `/proc` no se mira;
   - `shm_open` y `sem_open` de portix-rt siguen creando con 0666.
+- **2026-11-28 · La IPC nativa en contexto de interrupción (T-186).** El usuario eligió:
+  - rutas atómicas y aviso aplazado (la IRQ solo suma; el tick lo entrega con `try_lock` o lo hace el
+    `recv` del proceso);
+  - probar el punto 3 con un contador de tomas con espera en `/proc/ipc`;
+  - escribir las líneas de la serie de `send`/`recv` solo con la traza activa;
+  - con el buzón lleno, perder el aviso y contarlo.
+
+  Detalles tomados sin pregunta (revisables):
+  - el gancho de prueba `irq1_con_cerrojo` en `/proc/ipc` (solo root) se queda en el núcleo;
+  - el camino sin ruta del teclado sigue tomando la tabla desde la IRQ (T-191).
+
+  Hallazgos registrados: ninguna señal despierta a un proceso bloqueado en `SYS_RECV` (T-190) y el
+  del teclado (T-191).
 
 ## Criterio de aceptación
 

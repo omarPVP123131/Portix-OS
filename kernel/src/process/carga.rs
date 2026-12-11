@@ -46,6 +46,8 @@ fn cpu() -> usize { crate::arch::percpu::indice_actual().min(MAX_CPUS - 1) }
 #[inline] pub fn cambio_de_contexto() { CAMBIOS.fetch_add(1, Ordering::Relaxed); }
 /// Interrupción de la línea `n` del PIC.
 #[inline] pub fn irq(n: u64) { if (n as usize) < 16 { IRQ[n as usize].fetch_add(1, Ordering::Relaxed); } }
+/// Interrupciones de la línea `n` del PIC desde el arranque.
+pub fn irq_contador(n: usize) -> u64 { if n < 16 { IRQ[n].load(Ordering::Relaxed) } else { 0 } }
 /// Interrupción local (LAPIC o IPI).
 #[inline] pub fn interrupcion_local() { LOCALES.fetch_add(1, Ordering::Relaxed); }
 

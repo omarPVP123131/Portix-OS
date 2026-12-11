@@ -107,6 +107,8 @@ pub enum ProcFileType {
     Stat,
     NvmeStatus,
     PipesStatus,
+    /// [T-186] `/proc/ipc`: IPC nativo y avisos de IRQ.
+    IpcStatus,
     SignalsStatus,
     SyscallTrace,
     /// [T-023] /proc/sys/portix/traza: trazas serie voluminosas.

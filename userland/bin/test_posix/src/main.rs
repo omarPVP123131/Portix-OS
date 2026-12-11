@@ -1820,6 +1820,51 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-186, RFC-0025] TEST 4982: la autocomprobacion del IPC (seccion 5 de
+    // /proc/certification) es correcta con el buzon del lector con mensajes o
+    // lleno, y no lo toca. Antes inyectaba su mensaje al final y leia el
+    // primero: con tres mensajes en cola leia uno ajeno (FALLO) y con 16
+    // SYS_SEND daba -EAGAIN (FALLO).
+    {
+        let f = t165_en_hijo(t186_sonda_autocomprobacion);
+        if f == 0 {
+            println!("[TEST 4982] la autocomprobacion del IPC es correcta con el buzon con mensajes o lleno: OK con 0, 3 y 16 mensajes en cola y los 16 siguen ahi, en orden");
+        } else {
+            println!("[TEST 4982] FAIL: fallos_sonda={:#x} (bits: 0 FALLO con 3 mensajes en cola, 1 FALLO con el buzon lleno, 2 el buzon cambio, 3 sin montaje o FALLO con el buzon vacio)", f);
+        }
+    }
+
+    // [T-186, RFC-0025] TEST 4983: una IRQ con ruta llega a su proceso aunque
+    // el cerrojo de la IPC este ocupado. Este proceso (root, CPU 1) enruta la
+    // IRQ 1 a si mismo y escribe «irq1_con_cerrojo» en /proc/ipc: el nucleo
+    // toma el cerrojo de la IPC, mete un byte en el i8042 y espera, con el
+    // cerrojo en la mano, a que la CPU 0 atienda la IRQ. Antes `irq_routed`
+    // usaba `try_lock` y, con el cerrojo ocupado, decia «sin ruta»: el driver
+    // del kernel se quedaba el byte y el proceso no recibia el aviso.
+    {
+        let f = t165_en_hijo(t186_sonda_ruta_ocupada);
+        if f == 0 {
+            println!("[TEST 4983] una IRQ con ruta llega a su proceso aunque el cerrojo de la IPC este ocupado: 20 IRQ 1 (i8042) atendidas con el cerrojo tomado en la otra CPU, 20 avisos y ningun byte leido por el kernel");
+        } else {
+            println!("[TEST 4983] FAIL: fallos_sonda={:#x} (bits: 0 alguna IRQ sin aviso, 1 el kernel leyo el byte de una IRQ con ruta, 2 sin montaje)", f);
+        }
+    }
+
+    // [T-186, RFC-0025] TEST 4984: el aviso de una IRQ con ruta no toma
+    // ningun cerrojo con espera (`cerrojos_con_espera_en_aviso_irq` de
+    // /proc/ipc no sube) y aun asi llega: 32 inyecciones dan 32 avisos, y un
+    // receptor bloqueado en SYS_RECV se despierta con el suyo. Antes
+    // `notify_irq` tomaba el cerrojo de la IPC y la tabla de procesos
+    // (`pid_to_slot`) desde la interrupcion, y no despertaba al receptor.
+    {
+        let f = t165_en_hijo(t186_sonda_irq_sin_cerrojos);
+        if f == 0 {
+            println!("[TEST 4984] el aviso de una IRQ con ruta no toma cerrojos con espera: 32 inyecciones (i8042, ruta de root) dan 32 avisos con 0 tomas, y un receptor bloqueado en SYS_RECV despierta con el suyo");
+        } else {
+            println!("[TEST 4984] FAIL: fallos_sonda={:#x} (bits: 0 el aviso tomo cerrojos con espera, 1 faltan avisos, 2 el receptor bloqueado no desperto, 3 sin montaje)", f);
+        }
+    }
+
     // [T-174, RFC-0014] TEST 4979: las llamadas de vigilancia y de condiciones
     // de ptrace no confunden la tabla de procesos ocupada con un fallo. Antes
     // set_watchpoint, get_watchpoints, set_bp_condn, clear_bp_cond y
@@ -57220,6 +57265,218 @@ fn t175_sonda_irq() -> u32 {
     if envios_mal != 0 { f |= 2; }
     if montaje_mal != 0 || r_quitar != 0 || !iny { f |= 4; }
     if lleno { f |= 8; }
+    f
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  [T-186, RFC-0025] La IPC nativa en contexto de interrupcion (TEST 4982-4984)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+fn t186_ior(port: u64) -> i64 { unsafe { portix_rt::syscall!(19u64, port) as i64 } }
+fn t186_iow(port: u64, v: u64) -> i64 { unsafe { portix_rt::syscall!(20u64, port, v) as i64 } }
+fn t186_alta(port: u64, on: u64) -> i64 { unsafe { portix_rt::syscall!(18u64, port, on) as i64 } }
+fn t186_reg_irq(irq: u64, pid: u64) -> i64 { unsafe { portix_rt::syscall!(16u64, irq, pid) as i64 } }
+/// Mete un byte en el buffer de salida del i8042 (0xD2 + 0xAA): sube la IRQ 1.
+fn t186_inyectar() -> bool { t186_iow(0x64, 0xD2) == 0 && t186_iow(0x60, 0xAA) == 0 }
+fn t186_vaciar_8042() {
+    for _ in 0..4 { let s = t186_ior(0x64); if s < 0 || s & 1 == 0 { break; } let _ = t186_ior(0x60); }
+}
+/// Vacia el buzon sin esperar: (mensajes, avisos de IRQ = tipo 0xFF de pid 0).
+fn t186_vaciar_buzon() -> (u32, u32) {
+    let mut b = [0u8; 64];
+    let (mut n, mut avisos) = (0u32, 0u32);
+    while n < 64 && portix_rt::syscall::sys_recv(b.as_mut_ptr(), 64, 1) > 0 {
+        n += 1;
+        let src = u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]);
+        let tipo = u64::from_le_bytes([b[16], b[17], b[18], b[19], b[20], b[21], b[22], b[23]]);
+        if src == 0 && tipo == 0xFF { avisos += 1; }
+    }
+    (n, avisos)
+}
+/// Estado de la comprobacion IPC de /proc/certification (lo lee este proceso,
+/// asi que se comprueba su buzon): Some(true) = OK.
+fn t186_ipc_ok() -> Option<bool> {
+    let t = portix_rt::fs::read_to_string("/proc/certification").ok()?;
+    for l in t.lines() {
+        let s = l.trim_start();
+        if s.starts_with("IPC ") { return Some(s.contains(" OK ")); }
+    }
+    None
+}
+fn t186_contador_ipc(clave: &str) -> Option<u64> {
+    let t = portix_rt::fs::read_to_string("/proc/ipc").ok()?;
+    for l in t.lines() {
+        let mut it = l.split_whitespace();
+        if it.next() == Some(clave) { return it.next()?.parse().ok(); }
+    }
+    None
+}
+
+/// TEST 4982: la autocomprobacion con el buzon vacio, con 3 mensajes y lleno
+/// (16); al final los 16 siguen en cola y en orden. Bits: 0 FALLO con 3, 1
+/// FALLO lleno, 2 el buzon cambio, 3 sin montaje o FALLO vacio.
+fn t186_sonda_autocomprobacion() -> u32 {
+    use portix_rt::syscall as sc;
+    let yo = portix_rt::getpid() as u64;
+    let _ = t186_vaciar_buzon();
+    let vacio = t186_ipc_ok();
+    let mut envios_mal = 0u32;
+    for i in 0..3u32 {
+        if sc::sys_send(yo, 0x4982, i.to_le_bytes().as_ptr(), 4) != 0 { envios_mal += 1; }
+    }
+    let con3 = t186_ipc_ok();
+    for i in 3..16u32 {
+        if sc::sys_send(yo, 0x4982, i.to_le_bytes().as_ptr(), 4) != 0 { envios_mal += 1; }
+    }
+    let lleno = t186_ipc_ok();
+    let (mut n, mut orden_mal) = (0u32, 0u32);
+    let mut b = [0u8; 64];
+    for i in 0..17u32 {
+        if sc::sys_recv(b.as_mut_ptr(), 64, 1) <= 0 { break; }
+        n += 1;
+        let tipo = u64::from_le_bytes([b[16], b[17], b[18], b[19], b[20], b[21], b[22], b[23]]);
+        let dato = u32::from_le_bytes([b[24], b[25], b[26], b[27]]);
+        if tipo != 0x4982 || dato != i { orden_mal += 1; }
+    }
+    println!("[T4982-SONDA] autocomprobacion IPC con 0/3/16 mensajes en cola: {:?}/{:?}/{:?}; despues quedaban {} mensajes (orden_mal={}) send_mal={}",
+        vacio, con3, lleno, n, orden_mal, envios_mal);
+    let mut f = 0u32;
+    if con3 != Some(true) { f |= 1; }
+    if lleno != Some(true) { f |= 2; }
+    if n != 16 || orden_mal != 0 { f |= 4; }
+    if vacio != Some(true) || envios_mal != 0 { f |= 8; }
+    f
+}
+
+/// TEST 4983: este proceso (root) va en la CPU 1 y enruta la IRQ 1 a si
+/// mismo. En cada ronda escribe «irq1_con_cerrojo» en /proc/ipc: el nucleo
+/// toma el cerrojo de la IPC, inyecta un byte en el i8042 y no lo suelta hasta
+/// que la CPU 0 ha atendido la IRQ 1. Despues, tras un par de ticks, debe
+/// haber un aviso en el buzon y el byte debe seguir en el i8042 (OBF del 0x64:
+/// el driver del kernel no lo leyo). Bits: 0 IRQ sin aviso, 1 el kernel leyo
+/// el byte, 2 sin montaje (sin segunda CPU, sin gancho o sin ruta).
+fn t186_sonda_ruta_ocupada() -> u32 {
+    use portix_rt::syscall as sc;
+    const RONDAS: u32 = 20;
+    let m1: u64 = 0b10;
+    if sc::sys_sched_setaffinity(0, 8, &m1) != 0 { return 1 << 2; }
+    sc::sys_yield();
+    if t186_alta(0x60, 1) != 0 || t186_alta(0x64, 1) != 0 { return 1 << 2; }
+    let yo = portix_rt::getpid() as u64;
+    t186_vaciar_8042();
+    let _ = t186_vaciar_buzon();
+    if t186_reg_irq(1, yo) != 0 { return 1 << 2; }
+    let (mut sin_aviso, mut leido_por_kernel, mut avisos, mut montaje_mal) = (0u32, 0u32, 0u32, 0u32);
+    let mut gancho = 0i64;
+    for _ in 0..RONDAS {
+        t186_vaciar_8042();
+        let _ = t186_vaciar_buzon();
+        let fd = sc::sys_open(b"/proc/ipc\0".as_ptr(), 1);
+        if fd < 0 { montaje_mal += 1; gancho = fd as i64; continue; }
+        let orden = b"irq1_con_cerrojo";
+        let w = sc::sys_write(fd as i32, orden.as_ptr(), orden.len());
+        let _ = sc::sys_close(fd as i32);
+        if w != orden.len() as i64 { montaje_mal += 1; gancho = w as i64; continue; }
+        sc::sys_sleep(2);
+        let estado = t186_ior(0x64);
+        let obf = estado >= 0 && estado & 1 != 0;
+        let (_, a) = t186_vaciar_buzon();
+        avisos += a;
+        if a == 0 { sin_aviso += 1; }
+        if !obf { leido_por_kernel += 1; }
+    }
+    let r_quitar = t186_reg_irq(1, 0);
+    t186_vaciar_8042();
+    let _ = t186_vaciar_buzon();
+    let _ = (t186_alta(0x60, 0), t186_alta(0x64, 0));
+    println!("[T4983-SONDA] {} IRQ 1 (i8042) atendidas en la CPU 0 con el cerrojo de la IPC tomado en la CPU 1: sin_aviso={} byte_leido_por_kernel={} avisos={} montaje_mal={} (ultimo error del gancho {}) quitar_ruta={}",
+        RONDAS, sin_aviso, leido_por_kernel, avisos, montaje_mal, gancho, r_quitar);
+    let mut f = 0u32;
+    if sin_aviso != 0 { f |= 1; }
+    if leido_por_kernel != 0 { f |= 2; }
+    if montaje_mal != 0 || r_quitar != 0 { f |= 4; }
+    f
+}
+
+/// TEST 4984: con la IRQ 1 enrutada a este proceso (root), 32 inyecciones
+/// deben dar 32 avisos sin que el contador `cerrojos_con_espera_en_aviso_irq`
+/// de /proc/ipc suba. Despues un hijo enruta la IRQ 1 a si mismo y se bloquea
+/// en SYS_RECV; tras una inyeccion debe despertar con el aviso (plazo 3 s).
+/// Si no despierta, un SYS_SEND del padre lo suelta (SIGKILL no despierta a
+/// un proceso bloqueado en SYS_RECV). Bits: 0 tomas con espera, 1 faltan
+/// avisos, 2 el bloqueado no desperto, 3 sin montaje.
+fn t186_sonda_irq_sin_cerrojos() -> u32 {
+    use portix_rt::syscall as sc;
+    const RONDAS: u32 = 32;
+    if t186_alta(0x60, 1) != 0 || t186_alta(0x64, 1) != 0 { return 1 << 3; }
+    let yo = portix_rt::getpid() as u64;
+    t186_vaciar_8042();
+    let _ = t186_vaciar_buzon();
+    let c0 = t186_contador_ipc("cerrojos_con_espera_en_aviso_irq");
+    if c0.is_none() || t186_reg_irq(1, yo) != 0 { return 1 << 3; }
+    let (mut avisos, mut montaje_mal) = (0u32, 0u32);
+    for _ in 0..RONDAS {
+        t186_vaciar_8042();
+        if !t186_inyectar() { montaje_mal += 1; continue; }
+        sc::sys_sleep(2);
+        avisos += t186_vaciar_buzon().1;
+    }
+    t186_vaciar_8042();
+    let c1 = t186_contador_ipc("cerrojos_con_espera_en_aviso_irq");
+    let tomas = match (c0, c1) { (Some(a), Some(b)) => b.wrapping_sub(a), _ => u64::MAX };
+    // Receptor bloqueado: enruta la IRQ 1 a si mismo y espera en SYS_RECV.
+    let mut pr = [-1i32; 2];
+    let mut desperto = false;
+    let mut c_estado = -1i32;
+    if sc::sys_pipe(pr.as_mut_ptr()) != 0 { montaje_mal += 1; } else {
+        let c = sc::sys_fork();
+        if c == 0 {
+            let _ = sc::sys_close(pr[0]);
+            let yo_c = portix_rt::getpid() as u64;
+            if t186_reg_irq(1, yo_c) != 0 { sc::sys_exit(4); }
+            let _ = sc::sys_write(pr[1], b"l".as_ptr(), 1);
+            let mut b = [0u8; 64];
+            for _ in 0..50 {
+                if sc::sys_recv(b.as_mut_ptr(), 64, 0) > 0 {
+                    let tipo = u64::from_le_bytes([b[16], b[17], b[18], b[19], b[20], b[21], b[22], b[23]]);
+                    if tipo == 0xFF { sc::sys_exit(0); }
+                    sc::sys_exit(6);
+                }
+            }
+            sc::sys_exit(5);
+        }
+        let _ = sc::sys_close(pr[1]);
+        if c <= 0 { montaje_mal += 1; } else {
+            let mut l = [0u8; 1];
+            let ok = sc::sys_read(pr[0], l.as_mut_ptr(), 1) == 1;
+            sc::sys_sleep(5); // el hijo ya esta Blocked en SYS_RECV
+            t186_vaciar_8042();
+            if !ok || !t186_inyectar() { montaje_mal += 1; }
+            let mut st = 0i32;
+            for _ in 0..150 {
+                if sc::sys_waitpid(c as i32, &mut st, 1) == c { desperto = true; break; }
+                sc::sys_sleep(2);
+            }
+            if desperto { c_estado = (st >> 8) & 0xff; } else {
+                // Soltarlo con un mensaje (SYS_SEND despierta al bloqueado).
+                let d = [0x84u8, 0x49, 0, 0];
+                if sc::sys_send(c as u64, 0x4984, d.as_ptr(), 4) != 0 { let _ = sc::sys_kill(c as i32, 9); }
+                let _ = sc::sys_waitpid(c as i32, &mut st, 0);
+            }
+        }
+        let _ = sc::sys_close(pr[0]);
+    }
+    let r_quitar = t186_reg_irq(1, 0);
+    t186_vaciar_8042();
+    let _ = t186_vaciar_buzon();
+    let _ = (t186_alta(0x60, 0), t186_alta(0x64, 0));
+    println!("[T4984-SONDA] {} inyecciones con ruta de root: avisos={} tomas_con_espera_en_aviso_irq={} (de {:?} a {:?}); receptor bloqueado desperto={} salida={} montaje_mal={} quitar_ruta={}",
+        RONDAS, avisos, tomas as i64, c0, c1, desperto, c_estado, montaje_mal, r_quitar);
+    let mut f = 0u32;
+    if tomas != 0 { f |= 1; }
+    if avisos != RONDAS { f |= 2; }
+    if !desperto || c_estado != 0 { f |= 4; }
+    if montaje_mal != 0 || r_quitar != 0 { f |= 8; }
     f
 }
 

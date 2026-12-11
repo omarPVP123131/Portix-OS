@@ -3462,6 +3462,7 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
             | process::ProcFileType::PerfilVida
             | process::ProcFileType::CpuProfiler
             | process::ProcFileType::DebugChannel
+            | process::ProcFileType::IpcStatus
     );
     if !writable_node && (flags & (0x0001 | 0x0002 | 0x0040 | 0x0200)) != 0 {
         return -30; // -EROFS
@@ -5548,6 +5549,19 @@ fn sys_recv(buf: usize, len: usize, options: u32, current_rsp: u64) -> (i64, u64
             if let Some(proc) = process::current_process() {
                 proc.state = process::ProcessState::Blocked;
                 proc.sleep_until = 0;
+            }
+            // [T-186] El tick de otra CPU puede haber entregado un aviso de
+            // IRQ entre el `recv` de arriba y el `Blocked` (sin despertar a
+            // nadie, porque aún no estaba bloqueado): se mira otra vez.
+            if crate::ipc::recv(pid, &mut kbuf) == 0 {
+                if let Some(proc) = process::current_process() {
+                    proc.state = process::ProcessState::Running;
+                }
+                let copy_len = len.min(64);
+                if paging::copy_to_user(buf, &kbuf[..copy_len]).is_err() {
+                    return (-14, 0);
+                }
+                return (copy_len as i64, 0);
             }
             let cs = saved_cs_from_rsp(current_rsp);
             let new_rsp = process::schedule_desde_syscall(current_rsp, cs);

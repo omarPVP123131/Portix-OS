@@ -118,6 +118,9 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "pipes" || rel == "pipe" {
         return Some((ProcFileType::PipesStatus, false));
     }
+    if rel == "ipc" {
+        return Some((ProcFileType::IpcStatus, false));
+    }
     if rel == "signals" || rel == "sigaction" {
         return Some((ProcFileType::SignalsStatus, false));
     }
@@ -205,6 +208,7 @@ pub fn node_name(ft: ProcFileType) -> &'static str {
         ProcFileType::CpuProfiler => "profiler",
         ProcFileType::Frames => "frames",
         ProcFileType::DebugChannel => "dbg",
+        ProcFileType::IpcStatus => "ipc",
         _ => "",
     }
 }
@@ -583,6 +587,9 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         ProcFileType::PipesStatus => {
             crate::process::get_pipes_report().into_bytes()
         }
+        ProcFileType::IpcStatus => {
+            crate::ipc::informe().into_bytes()
+        }
         ProcFileType::SignalsStatus => {
             crate::process::signals::get_signals_report().into_bytes()
         }
@@ -741,6 +748,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
         entries.push((String::from("net"), true));
         entries.push((String::from("nvme"), false));
         entries.push((String::from("pipes"), false));
+        entries.push((String::from("ipc"), false));
         entries.push((String::from("signals"), false));
         entries.push((String::from("syscalls"), false));
         entries.push((String::from("profiler"), false));
@@ -813,7 +821,7 @@ pub fn stat_proc(path: &str) -> Result<Stat, i32> {
         st.st_size = 0;
     } else {
         let content = generate_content(ft);
-        st.st_mode = if matches!(ft, ProcFileType::SerialTrace | ProcFileType::ProcessTraces | ProcFileType::DirtyExpire | ProcFileType::DropCaches | ProcFileType::PipePollUs | ProcFileType::BklFree | ProcFileType::ConsoleBatchUs | ProcFileType::PerfilVida) { 0o100644 } else { 0o100444 };
+        st.st_mode = if matches!(ft, ProcFileType::SerialTrace | ProcFileType::ProcessTraces | ProcFileType::DirtyExpire | ProcFileType::DropCaches | ProcFileType::PipePollUs | ProcFileType::BklFree | ProcFileType::ConsoleBatchUs | ProcFileType::PerfilVida | ProcFileType::IpcStatus) { 0o100644 } else { 0o100444 };
         st.st_nlink = 1;
         st.st_size = content.len() as i64;
     }

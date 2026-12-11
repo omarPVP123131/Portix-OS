@@ -62,3 +62,5 @@ En local (`--solo ingest,t-017,test_posix`): TOTAL 2512, PASSED 2510, FAILED 2 (
 - **`run` de la consola del núcleo** carga el ELF sin pasar por `execve` y no mira el bit x. Es como `ld.so ./programa` en Linux, que también ejecuta un 0644. El runner lo usa con todo lo que descarga con `curl`.
 
 Registros completos en `notas/t189/` (fuera del repo): `posix_despues.txt.gz` y `runner_despues.txt.gz`.
+
+CI: **3138/3138/0** en la run 48696444931 (`fb34d00`).

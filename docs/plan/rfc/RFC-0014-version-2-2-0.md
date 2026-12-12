@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (en curso)
 - **Etapa:** 0, A y B (RFC-0003)
 - **Depende de:** —
-- **Tickets:** T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-156, T-158, T-027, T-134, T-135, T-136, T-138
+- **Tickets:** T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-156, T-158, T-206, T-027, T-134, T-135, T-136, T-138
 - **Sustituye / absorbe:** §1, §2 y §5 de `PENDIENTES.md`; v2.2.0 del ROADMAP
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -76,10 +76,13 @@ Ninguna abierta.
   `/dev`). Cambia lo de T-103: `listmount` cuenta también `/proc` y `/dev`, y la TEST 4946 deja de
   descontarlos. Mejor que Linux, cuyo `mountinfo` usa ids de 32 bits que se reutilizan junto a los de
   64 bits de `statmount`. El número de generación de la tabla va a la ABI nueva: T-205 (RFC-0009).
+- **2026-11-28 · Hallazgo al revisar T-158 → T-206 (P3, etapa 0).** `vfs::list_mounts()` añadía un
+  «/ fat32» fijo y la autocomprobación del VFS, su único uso, no podía fallar. Pasará a leer la tabla
+  única (`vfs::montajes()`) y a exigir raíz; `list_mounts()` se retira.
 
 ## Criterio de aceptación
 
-Se cumple cuando sus tickets (T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-156, T-158, T-027, T-134, T-135, T-136, T-138) están en «Hecho», cada uno con su propio
+Se cumple cuando sus tickets (T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-156, T-158, T-206, T-027, T-134, T-135, T-136, T-138) están en «Hecho», cada uno con su propio
 criterio en [`TICKETS.md`](../TICKETS.md).
 
 ## Historial

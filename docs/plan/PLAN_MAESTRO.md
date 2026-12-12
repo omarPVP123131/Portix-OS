@@ -71,9 +71,9 @@ Aprobada (RFC-0011):
 | **A. Cerrar agujeros** | llamadas privilegiadas (solo root), ABI por proceso en `vigilar`, aleatoriedad segura | 0004, 0005, 0007, 0014 | T-056…T-059, T-091, T-152, T-153, T-156, T-157 | lista para empezar; T-056 y T-057 adelantados y hechos (excepción aprobada: el agujero de seguridad va tras los bloques 1 y 2 de la etapa 0); faltan T-058, T-059, T-091, T-152, T-153, T-156 y T-157 |
 | **B. Sin paradas** | copias recuperables, `UserPtr`, sin pánicos, fuzzer | 0006, 0014 | T-060…T-066, T-092…T-096, T-101, T-155, T-176 | aprobado, en espera |
 | **C. Protecciones** | SMEP/SMAP/UMIP, W^X, guardas, ASLR, línea base honesta | 0007 | T-067…T-072, T-124, T-133, T-147 | aprobado, en espera |
-| **D. Optimización por diseño** | objetos, cerrojo por VMA, reclamación propia; fin del cerrojo grande; diseño de componentes intercambiables | 0008, 0013, 0017, 0023 | T-073…T-077, T-080…T-090, T-102, T-143 | aprobado, en espera |
+| **D. Optimización por diseño** | objetos, cerrojo por VMA, reclamación propia; fin del cerrojo grande; diseño de componentes intercambiables | 0008, 0013, 0017, 0023 | T-073…T-077, T-080…T-090, T-102, T-143, T-204 | aprobado, en espera |
 | **E. Lo propio** | ABI nativa nueva (permisos por recurso primero), concesión de dispositivos, aislar por defecto, `pxc`, drivers en Ring 3 reemplazables en caliente, A/B | 0004, 0009, 0010, 0020, 0021, 0023 | T-078, T-079, T-201, T-139, T-131, T-008, T-009, T-144, T-145 | aprobado, en espera |
-| **F. Estabilizar a fondo** | dos ABI en armonía, LTP, distribuciones, hardware físico | 0012, 0019, 0022, 0023 | T-118…T-121, T-128…T-130, T-195…T-200, T-202, T-007, T-032, T-132, T-146 | aprobado, en espera |
+| **F. Estabilizar a fondo** | dos ABI en armonía, LTP, distribuciones, hardware físico | 0012, 0019, 0022, 0023 | T-118…T-121, T-128…T-130, T-195…T-200, T-202, T-203, T-007, T-032, T-132, T-146 | aprobado, en espera |
 | **Producto** | escritorio único, DOOM, perfiles, escritorios de Linux | 0015…0018 | T-111…T-117, T-122, T-123, T-006, T-125…T-127, T-194 | aprobado; empieza al cerrar B |
 
 ## 4. RFC
@@ -106,7 +106,7 @@ Aprobada (RFC-0011):
 | [0024](rfc/RFC-0024-reglas-de-ingenieria.md) | Reglas de ingeniería: qué se exige a cada cambio | Aprobada (lo anterior al plan; 5 preguntas abiertas) | continua |
 | [0025](rfc/RFC-0025-credenciales.md) | Credenciales en las llamadas que actúan sobre otros (urgente) | **Aprobada** | 0 |
 
-**Tickets:** 159 en [`TICKETS.md`](TICKETS.md): 47 hechos, 32 listos, 77 en espera de su etapa,
+**Tickets:** 161 en [`TICKETS.md`](TICKETS.md): 47 hechos, 32 listos, 79 en espera de su etapa,
 3 del usuario y ninguno bloqueado (las 25 RFC están aprobadas; RFC-0003 y RFC-0024 tienen preguntas abiertas de T-140).
 
 ## 5. Decisiones
@@ -150,7 +150,7 @@ Aprobada (RFC-0011):
 | 2026-11-28 | Credenciales (hallazgo de T-104): `ptrace` solo sobre descendientes o con root, `POKE` en copia privada, `mount`/`umount2` solo root con `ENODEV`, `kill` con la regla de Linux y el pid 1 protegido, `sethostname` solo root, `pidfd_getfd`/`kcmp` con la regla de `ptrace`, e inventario de todas las llamadas con privilegio; urgente, tras T-104 y antes de T-106 | 0025 | T-159 … T-163 |
 | 2026-11-28 | Tras T-163: T-164 antes que T-165 y T-167 justo después; atributos extendidos por inodo con la regla de Linux; teclado y ratón solo root ya, afinado después con T-139; `utimensat`/`utimes`, `prlimit64`/`setrlimit` y `fchown` de verdad y el resto de T-172 con error honesto; `SYS_SEND` con la regla de `kill` en la etapa 0 | 0025, 0004, 0014 | T-164, T-165, T-167, T-170…T-173 |
 | 2026-11-28 | Revisión de la referencia (T-150): la convención de commits es la que se usa («T-NNN: …», `[suite completa]`); las secciones de `PREREQUISITES.md` fuera de Debian/Ubuntu quedan «sin probar» y T-192 las prueba o las retira; `STORAGE.md` se archiva y T-193 escribe uno nuevo; `compilar.sh` pasa de busybox a bash; el escritorio en modos distintos de 1024×768 es T-194 | 0011, 0015 | T-150, T-192, T-193, T-194 |
-| 2026-11-28 | Las 867 `SIN-SUSTRATO` de `test_posix` (T-154): las 461 que llaman a una syscall sin brazo y las 109 genéricas que encajan en un ticket del plan llevan su ticket en el mensaje (`SIN-SUSTRATO (T-NNN):`), con ocho tickets nuevos por familia (T-195…T-202); 276 genéricas sin ticket que las recoja se retiran; 21 con sustrato pasan a `PENDIENTE` (T-105); `verificar_sin_sustrato.py` en `check_repo` | 0014, 0019, 0010 | T-154, T-195 … T-202 |
+| 2026-11-28 | Las 867 `SIN-SUSTRATO` de `test_posix` (T-154): las 461 que llaman a una syscall sin brazo y las 109 genéricas que encajan en un ticket del plan llevan su ticket en el mensaje (`SIN-SUSTRATO (T-NNN):`), con ocho tickets nuevos por familia (T-195…T-202) y, al revisar las retiradas, T-203 (USB) y T-204 (páginas gigantes), más 4609 en T-155 y 4126 a `PENDIENTE`; 269 genéricas sin ticket que las recoja se retiran; 22 con sustrato pasan a `PENDIENTE` (T-105); `verificar_sin_sustrato.py` en `check_repo` | 0014, 0019, 0010 | T-154, T-195 … T-202 |
 
 ### Pendientes
 

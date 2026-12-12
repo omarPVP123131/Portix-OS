@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (revisada el 2026-11-28: la optimización va en la etapa D según RFC-0003, y las comparaciones con Linux solo valen con las mitigaciones activas según RFC-0007)
 - **Etapa:** D
 - **Depende de:** RFC-0003, RFC-0007
-- **Tickets:** T-080 … T-082, T-084 … T-086, T-088 … T-090
+- **Tickets:** T-080 … T-082, T-084 … T-086, T-088 … T-090, T-204
 - **Sustituye / absorbe:** «Dirección» 1 de `ROADMAP.md`, §3 de `PENDIENTES.md`, `LINEA_BASE.md` (sigue como referencia)
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -36,10 +36,11 @@ Ninguna abierta.
 - **Antes del plan** · aprobada en «Dirección» 1 de `ROADMAP.md`, §3 de `PENDIENTES.md`, `LINEA_BASE.md` (sigue como referencia).
 - **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
 - **2026-11-28** · revisada: la optimización va en la etapa D según RFC-0003, y las comparaciones con Linux solo valen con las mitigaciones activas según RFC-0007.
+- **2026-11-28 · T-154, revisión de las retiradas →** páginas gigantes para procesos (THP y `MAP_HUGETLB`) es T-204, en la etapa D: hoy solo el mapa del núcleo usa páginas de 2 MB y 1 GB. Le cuelgan las `SIN-SUSTRATO` 4546 y 4547 de `test_posix`.
 
 ## Criterio de aceptación
 
-Se cumple cuando sus tickets (T-080 … T-082, T-084 … T-086, T-088 … T-090) están en «Hecho», cada uno con su propio
+Se cumple cuando sus tickets (T-080 … T-082, T-084 … T-086, T-088 … T-090, T-204) están en «Hecho», cada uno con su propio
 criterio en [`TICKETS.md`](../TICKETS.md).
 
 ## Historial

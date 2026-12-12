@@ -44592,6 +44592,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3383] PENDIENTE: xhci command ring & event ring setup with transfer request blocks (trbs) verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
+    // 3384. xhci root hub port speed negotiation (superspeed 5gbps / highspeed 480mbps) verified
+    {
+        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
+        // comprobaba nada real). Se retira el veredicto "verified": queda como
+        // PENDIENTE hasta que exista una comprobacion real.
+        println!("[TEST 3384] SIN-SUSTRATO (T-203): xhci root hub port speed negotiation (superspeed 5gbps / highspeed 480mbps) (el driver xHCI del nucleo lee la velocidad de PORTSC, pero ninguna prueba lo ejecuta con un dispositivo USB conectado)");
+    }
 
     // 3385. Epoch CXXIV Centennial Grand Master Triumph of Portix OS: Modern Storage, Dual-Stack Net, Vector UI & Sovereign Hardware verified
     {
@@ -46863,6 +46870,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
+    // 3693. default control pipe (endpoint 0) packet transfer with setup, data and status stages verified
+    {
+        // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
+        println!("[TEST 3693] SIN-SUSTRATO (T-203): default control pipe (endpoint 0) packet transfer with setup, data and status stages (el driver xHCI del nucleo hace la transferencia de control por EP0, pero ninguna prueba lo ejecuta con un dispositivo USB conectado)");
+    }
+
     // 3694. usb standard device descriptor request and bcdusb specification version parsing verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -46879,6 +46892,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3695] RESUMEN-DE-EPOCA: Epoch CLV Grand Master USB 3.0 xHCI Controller & TRB Ring Engine verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
+
+    // 3696. usb human interface device (hid) descriptor parsing for keyboards, mice and gamepads verified
+    {
+        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
+        // comprobaba nada real). Se retira el veredicto "verified": queda como
+        // PENDIENTE hasta que exista una comprobacion real.
+        println!("[TEST 3696] SIN-SUSTRATO (T-203): usb human interface device (hid) descriptor parsing for keyboards, mice and gamepads (no hay driver HID USB: el xHCI solo atiende almacenamiento masivo)");
+    }
 
     // 3697. usb hid keyboard boot protocol report decoding and scan code translation verified
     {
@@ -49799,6 +49820,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ── Época CXCIX: Wayland xdg-shell & XWayland Compatibility (Tests 4126 to 4135) ──
 
 
+    // 4126. Unix Domain Socket Wayland Endpoint /run/user/1000/wayland-0
+    {
+        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
+        // comprobaba nada real). Se retira el veredicto "verified": queda como
+        // PENDIENTE hasta que exista una comprobacion real.
+        println!("[TEST 4126] PENDIENTE: Unix Domain Socket Wayland Endpoint /run/user/1000/wayland-0 (el sustrato existe: portix-wl escucha en el socket Unix /tmp/wayland-0, no en /run/user/1000; prueba tautologica retirada, pendiente de comprobacion real)");
+    }
+
     // 4127. Protocol Interface Registry Binding (wl_compositor & wl_shm)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52484,6 +52513,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CCXLI: Ultra-Rendimiento Microarquitectónico de CPU & HugePages ──
     {
+        println!("[TEST 4546] SIN-SUSTRATO (T-204): Transparent Huge Pages (THP) 2MB Mapping (los procesos solo tienen paginas de 4 KB; sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4547] SIN-SUSTRATO (T-204): Massive 1GB HugePages Continuous Allocation (los procesos solo tienen paginas de 4 KB; sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4550] PENDIENTE: Zero-Allocation Context Switch Path (O(1) Deterministic) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4551] PENDIENTE: Per-CPU Lockless Slab Pool Cache Line Isolation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4552] PENDIENTE: 64-Byte Cache Line Alignment (Anti-False Sharing) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
@@ -52557,6 +52588,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ── Época CCXLVII: Telemetría de Sistema Portix-Monitor & Portix-Settings ──
     {
         println!("[TEST 4606] PENDIENTE: Real-time 60 FPS Multi-Core CPU Vector History (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4609] SIN-SUSTRATO (T-155): Interactive Process Table CFS Priority Nice Adjustment (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4610] PENDIENTE: Process Signal Dispatch and Termination (Kill) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4611] PENDIENTE: Dynamic Theme Switching (Dark, Light, OLED Black) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4612] PENDIENTE: Accent Color Palette Hot-Reloading (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba

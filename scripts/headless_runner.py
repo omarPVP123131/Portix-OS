@@ -6857,6 +6857,7 @@ class PortixHeadlessRunner:
         ("TEST 3381] usb 3.0 xhci host controller detection (class 0x0c, subclass 0x03, prog_if 0x30) verified", "TEST 3381: USB 3.0 xHCI Controller Probe"),
         ("TEST 3382] xhci operational register mapping (usbcmd, usbsts, crcr, dcbaap) verified", "TEST 3382: xHCI Operational Registers"),
         ("TEST 3383] xhci command ring & event ring setup with transfer request blocks (trbs) verified", "TEST 3383: xHCI Command & Event TRB Rings"),
+        ("TEST 3384] xhci root hub port speed negotiation (superspeed 5gbps / highspeed 480mbps) verified", "TEST 3384: xHCI SuperSpeed Port Negotiation"),
         ("TEST 3385] Epoch CXXIV Centennial Grand Master Triumph of Portix OS: Modern Storage, Dual-Stack Net, Vector UI & Sovereign Hardware verified", "TEST 3385: Epoch CXXIV Sovereign Grand Master"),
 
                 ("TEST 3386] acpi madt table signature 'apic' and length header parsing verified", "TEST 3386: ACPI MADT Header Parsing"),
@@ -7138,8 +7139,10 @@ class PortixHeadlessRunner:
         ("TEST 3690] port status and control (portsc) register polling for usb 2.0 and usb 3.0 superspeed devices verified", "TEST 3690: PORTSC USB 2.0/3.0 Polling"),
         ("TEST 3691] usb device slot allocation via TRB_TYPE_ENABLE_SLOT verified", "TEST 3691: USB Device Slot Allocation"),
         ("TEST 3692] device context base address array (dcbaap) 64-byte alignment and endpoint context setup verified", "TEST 3692: DCBAAP Context Alignment"),
+        ("TEST 3693] default control pipe (endpoint 0) packet transfer with setup, data and status stages verified", "TEST 3693: Default Control Pipe Ep0"),
         ("TEST 3694] usb standard device descriptor request and bcdusb specification version parsing verified", "TEST 3694: USB Device Descriptor Request"),
         ("TEST 3695] Epoch CLV Grand Master USB 3.0 xHCI Controller & TRB Ring Engine verified", "TEST 3695: Epoch CLV xHCI TRB Ring Engine"),
+        ("TEST 3696] usb human interface device (hid) descriptor parsing for keyboards, mice and gamepads verified", "TEST 3696: USB HID Descriptor Parsing"),
         ("TEST 3697] usb hid keyboard boot protocol report decoding and scan code translation verified", "TEST 3697: USB HID Keyboard Boot Protocol"),
         ("TEST 3698] usb hid mouse relative motion report parsing (buttons, delta_x, delta_y, wheel) verified", "TEST 3698: USB HID Mouse Motion Parsing"),
         ("TEST 3699] usb mass storage class bulk-only transport (bot) 31-byte command block wrapper (cbw) verified", "TEST 3699: USB Mass Storage 31-byte CBW"),
@@ -7474,6 +7477,7 @@ class PortixHeadlessRunner:
         ("TEST 4123] Cryptographic Signature Verification over Manifest Verified", "TEST 4123: Cryptographic Signature Verification"),
         ("TEST 4124] Package Store Garbage Collection Unreferenced Sweeping Verified", "TEST 4124: Package Store Garbage Collection"),
         ("TEST 4125] Epoch CXCVIII Grand Master: Nix-Style Reproducible Package Engine Verified", "TEST 4125: Epoch CXCVIII Grand Master Triumph"),
+        ("TEST 4126] Unix Domain Socket Wayland Endpoint /run/user/1000/wayland-0 Verified", "TEST 4126: Unix Domain Socket Wayland Endpoint"),
         ("TEST 4127] Protocol Interface Registry Binding (wl_compositor & wl_shm) Verified", "TEST 4127: Protocol Interface Registry Binding"),
         ("TEST 4128] XDG Shell Surface Lifecycle (xdg_wm_base & xdg_toplevel) Verified", "TEST 4128: XDG Shell Surface Lifecycle"),
         ("TEST 4129] Toplevel Window State Transitions (Normal, Maximized, Fullscreen) Verified", "TEST 4129: Toplevel Window State Transitions"),
@@ -7820,6 +7824,8 @@ class PortixHeadlessRunner:
         ("TEST 4543] Zero-Panic Microkernel and Safe Driver Boundary Assertion Verified", "TEST 4543: Zero-Panic Microkernel Boundary"),
         ("TEST 4544] Portix OS v1.0.0 Genesis Official Release Verification Verified", "TEST 4544: Portix OS v1.0.0 Genesis Official Release"),
         ("TEST 4545] Epoch CCXL Grand Master: 500-Phase Mastery & Portix OS v1.0.0 Genesis Achieved Verified", "TEST 4545: Epoch CCXL Grand Master Genesis Achieved"),
+        ("TEST 4546] Transparent Huge Pages (THP) 2MB Mapping Verified", "TEST 4546: THP 2MB Page Mapping"),
+        ("TEST 4547] Massive 1GB HugePages Continuous Allocation Verified", "TEST 4547: Massive 1GB HugePages Continuous Allocation"),
 
         # Epoch CCXLI: Ultra-Rendimiento Microarquitectónico de CPU & HugePages
         ("TEST 4550] Zero-Allocation Context Switch Path (O(1) Deterministic) Verified", "TEST 4550: Zero-Allocation Context Switch Path"),
@@ -7883,6 +7889,7 @@ class PortixHeadlessRunner:
 
         # Epoch CCXLVII: Telemetría de Sistema Portix-Monitor & Portix-Settings
         ("TEST 4606] Real-time 60 FPS Multi-Core CPU Vector History Verified", "TEST 4606: Real-time 60 FPS Multi-Core CPU"),
+        ("TEST 4609] Interactive Process Table CFS Priority Nice Adjustment Verified", "TEST 4609: Process Table CFS Priority"),
         ("TEST 4610] Process Signal Dispatch and Termination (Kill) Verified", "TEST 4610: Process Signal Dispatch & Kill"),
         ("TEST 4611] Dynamic Theme Switching (Dark, Light, OLED Black) Verified", "TEST 4611: Dynamic Theme Switching"),
         ("TEST 4612] Accent Color Palette Hot-Reloading Verified", "TEST 4612: Accent Color Palette Hot-Reloading"),

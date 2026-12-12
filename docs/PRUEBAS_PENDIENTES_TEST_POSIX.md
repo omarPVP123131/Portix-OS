@@ -1,11 +1,11 @@
 # Pruebas de `/bin/test_posix` fuera del cómputo (segunda pasada de credibilidad, ciclo 47)
 
-Total fuera del cómputo: **2188** (2.2.0, T-154: 276 menos al retirar las `SIN-SUSTRATO` genéricas que ningún ticket del plan recoge, y 21 pasan a `PENDIENTE` porque el sustrato existe; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 570, RESUMEN-DE-EPOCA 219) (2.2.0: 6 menos al retirar los dispositivos loop, T-098; 12 menos con `chroot` real, TEST 4930; recuento del runner: PENDIENTE 1378, SIN-SUSTRATO 867, RESUMEN-DE-EPOCA 219) (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 879, RESUMEN-DE-EPOCA 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
+Total fuera del cómputo: **2194** (2.2.0, tras T-154: 7 de las retiradas vuelven con dueño, 6 `SIN-SUSTRATO` y 1 `PENDIENTE`; recuento del runner: PENDIENTE 1400, SIN-SUSTRATO 576, RESUMEN-DE-EPOCA 219) (2.2.0, T-154: 276 menos al retirar las `SIN-SUSTRATO` genéricas que ningún ticket del plan recoge, y 21 pasan a `PENDIENTE` porque el sustrato existe; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 570, RESUMEN-DE-EPOCA 219) (2.2.0: 6 menos al retirar los dispositivos loop, T-098; 12 menos con `chroot` real, TEST 4930; recuento del runner: PENDIENTE 1378, SIN-SUSTRATO 867, RESUMEN-DE-EPOCA 219) (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 879, RESUMEN-DE-EPOCA 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
 
 | Categoría | Cantidad | Significado |
 |---|---|---|
-| `PENDIENTE` | 1399 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
-| `SIN-SUSTRATO` | 570 | Falta en Portix el subsistema que comprueban. **No verificables** hasta que llegue. Cada una lleva en el mensaje el ticket que lo traerá (`SIN-SUSTRATO (T-NNN):`); `scripts/verificar_sin_sustrato.py` falla si falta, si el ticket no existe o si ya está Hecho (T-154). |
+| `PENDIENTE` | 1400 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
+| `SIN-SUSTRATO` | 576 | Falta en Portix el subsistema que comprueban. **No verificables** hasta que llegue. Cada una lleva en el mensaje el ticket que lo traerá (`SIN-SUSTRATO (T-NNN):`); `scripts/verificar_sin_sustrato.py` falla si falta, si el ticket no existe o si ya está Hecho (T-154). |
 | `RESUMEN-DE-EPOCA` | 219 | Bloques «Grand Master/Epoch» sin prueba propia. Retirados; el avance de una época lo certifican sus pruebas individuales. |
 
 ## Convertidas en pruebas reales en el ciclo 47 (18)
@@ -264,10 +264,20 @@ Antes de T-154 había 867 pruebas `SIN-SUSTRATO` sin dueño. Eran dos clases dis
 | T-075 | reclamación por generaciones (lo que llaman RCU) | 3 |
 | T-184 | `/dev/dsp` al controlador HDA | 3 |
 | T-009 | A/B con vuelta atrás | 1 |
-| T-155 | prioridades en el planificador (herencia de prioridad) | 1 |
-| **Total** | | **570** |
+| T-203 | USB: xHCI con un dispositivo conectado y HID | 3 |
+| T-155 | prioridades en el planificador (nice, herencia de prioridad) | 2 |
+| T-204 | páginas gigantes para procesos (THP, `MAP_HUGETLB`) | 2 |
+| **Total** | | **576** |
 
-El total certificado no cambia (3143): ninguna de estas pruebas contaba. El reparto prueba a prueba está en [`docs/evidencias/t154/`](evidencias/t154/despues.md).
+El total certificado no cambia (3143): ninguna de estas pruebas contaba.
+
+**Revisión de las retiradas (decisión del usuario, 2026-11-28).** Siete de las 276 retiradas sí tenían dueño y vuelven:
+- 3384 y 3693 (velocidad del puerto raíz y transferencia de control por EP0) y 3696 (HID) → T-203, nuevo. El driver xHCI del núcleo ya hace las dos primeras, pero ninguna prueba lo ejecuta con un dispositivo conectado, y no hay driver HID;
+- 4546 y 4547 (THP de 2 MB, páginas de 1 GB) → T-204, nuevo: los procesos solo tienen páginas de 4 KB;
+- 4609 (nice) → T-155;
+- 4126 → `PENDIENTE`: `portix-wl` escucha en el socket Unix `/tmp/wayland-0`, aunque la prueba nombra `/run/user/1000/wayland-0`.
+
+Quedan retiradas 269. El reparto prueba a prueba está en [`docs/evidencias/t154/`](evidencias/t154/despues.md).
 
 ## Listado completo por categoría
 
@@ -702,6 +712,7 @@ El total certificado no cambia (3143): ninguna de estas pruebas contaba. El repa
 | 3381 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb 3.0 xhci host controller detection (class 0x0c, subclass 0x03, prog_if 0x30) verified |
 | 3382 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | xhci operational register mapping (usbcmd, usbsts, crcr, dcbaap) verified |
 | 3383 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | xhci command ring & event ring setup with transfer request blocks (trbs) verified |
+| 3384 | `SIN-SUSTRATO` (T-203) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | xhci root hub port speed negotiation (superspeed 5gbps / highspeed 480mbps) verified |
 | 3385 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CXXIV Centennial Grand Master Triumph of Portix OS: Modern Storage, Dual-Stack Net, Vector UI & Sovereign Hardware verified |
 | 3386 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | acpi madt table signature 'apic' and length header parsing verified |
 | 3387 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | local apic default physical base address (0xfee00000) mapping verified |
@@ -978,8 +989,10 @@ El total certificado no cambia (3143): ninguna de estas pruebas contaba. El repa
 | 3690 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | port status and control (portsc) register polling for usb 2.0 and usb 3.0 superspeed devices verified |
 | 3691 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb device slot allocation via TRB_TYPE_ENABLE_SLOT verified |
 | 3692 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | device context base address array (dcbaap) 64-byte alignment and endpoint context setup verified |
+| 3693 | `SIN-SUSTRATO` (T-203) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | default control pipe (endpoint 0) packet transfer with setup, data and status stages |
 | 3694 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb standard device descriptor request and bcdusb specification version parsing verified |
 | 3695 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CLV Grand Master USB 3.0 xHCI Controller & TRB Ring Engine verified |
+| 3696 | `SIN-SUSTRATO` (T-203) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb human interface device (hid) descriptor parsing for keyboards, mice and gamepads verified |
 | 3697 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb hid keyboard boot protocol report decoding and scan code translation verified |
 | 3698 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb hid mouse relative motion report parsing (buttons, delta_x, delta_y, wheel) verified |
 | 3699 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | usb mass storage class bulk-only transport (bot) 31-byte command block wrapper (cbw) verified |
@@ -1302,6 +1315,7 @@ El total certificado no cambia (3143): ninguna de estas pruebas contaba. El repa
 | 4123 | `PENDIENTE` | Época CXCVIII: Reproducible Nix-style Package Store & DAG (Tests 4116 to 4125) | Cryptographic Signature Verification over Manifest |
 | 4124 | `PENDIENTE` | Época CXCVIII: Reproducible Nix-style Package Store & DAG (Tests 4116 to 4125) | Package Store Garbage Collection Unreferenced Sweeping |
 | 4125 | `RESUMEN-DE-EPOCA` | Época CXCVIII: Reproducible Nix-style Package Store & DAG (Tests 4116 to 4125) | Epoch CXCVIII Grand Master: Nix-Style Reproducible Package Engine Verified |
+| 4126 | `PENDIENTE` | Época CXCIX: Wayland xdg-shell & XWayland Compatibility (Tests 4126 to 4135) | Unix Domain Socket Wayland Endpoint /run/user/1000/wayland-0 |
 | 4127 | `PENDIENTE` | Época CXCIX: Wayland xdg-shell & XWayland Compatibility (Tests 4126 to 4135) | Protocol Interface Registry Binding (wl_compositor & wl_shm) |
 | 4128 | `PENDIENTE` | Época CXCIX: Wayland xdg-shell & XWayland Compatibility (Tests 4126 to 4135) | XDG Shell Surface Lifecycle (xdg_wm_base & xdg_toplevel) |
 | 4129 | `PENDIENTE` | Época CXCIX: Wayland xdg-shell & XWayland Compatibility (Tests 4126 to 4135) | Toplevel Window State Transitions (Normal, Maximized, Fullscreen) |
@@ -1645,6 +1659,8 @@ El total certificado no cambia (3143): ninguna de estas pruebas contaba. El repa
 | 4543 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Zero-Panic Microkernel and Safe Driver Boundary Assertion |
 | 4544 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Portix OS v1.0.0 Genesis Official Release Verification |
 | 4545 | `RESUMEN-DE-EPOCA` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Epoch CCXL Grand Master: 500-Phase Mastery & Portix OS v1.0.0 Genesis Achieved |
+| 4546 | `SIN-SUSTRATO` (T-204) | Época CCXLI: Ultra-Rendimiento Microarquitectónico de CPU & HugePages | Transparent Huge Pages (THP) 2MB Mapping |
+| 4547 | `SIN-SUSTRATO` (T-204) | Época CCXLI: Ultra-Rendimiento Microarquitectónico de CPU & HugePages | Massive 1GB HugePages Continuous Allocation |
 | 4550 | `PENDIENTE` | Época CCXLI: Ultra-Rendimiento Microarquitectónico de CPU & HugePages | Zero-Allocation Context Switch Path (O(1) Deterministic) |
 | 4551 | `PENDIENTE` | Época CCXLI: Ultra-Rendimiento Microarquitectónico de CPU & HugePages | Per-CPU Lockless Slab Pool Cache Line Isolation |
 | 4552 | `PENDIENTE` | Época CCXLI: Ultra-Rendimiento Microarquitectónico de CPU & HugePages | 64-Byte Cache Line Alignment (Anti-False Sharing) |
@@ -1693,6 +1709,7 @@ El total certificado no cambia (3143): ninguna de estas pruebas contaba. El repa
 | 4604 | `PENDIENTE` | Época CCXLVI: Suite de Productividad Portix-Files & Portix-Term | ANSI TrueColor 24-Bit RGB Stream Decoding |
 | 4605 | `RESUMEN-DE-EPOCA` | Época CCXLVI: Suite de Productividad Portix-Files & Portix-Term | Epoch CCXLVI Grand Master: Portix-Files & Term Productivity Suite |
 | 4606 | `PENDIENTE` | Época CCXLVII: Telemetría de Sistema Portix-Monitor & Portix-Settings | Real-time 60 FPS Multi-Core CPU Vector History |
+| 4609 | `SIN-SUSTRATO` (T-155) | Época CCXLVII: Telemetría de Sistema Portix-Monitor & Portix-Settings | Interactive Process Table CFS Priority Nice Adjustment |
 | 4610 | `PENDIENTE` | Época CCXLVII: Telemetría de Sistema Portix-Monitor & Portix-Settings | Process Signal Dispatch and Termination (Kill) |
 | 4611 | `PENDIENTE` | Época CCXLVII: Telemetría de Sistema Portix-Monitor & Portix-Settings | Dynamic Theme Switching (Dark, Light, OLED Black) |
 | 4612 | `PENDIENTE` | Época CCXLVII: Telemetría de Sistema Portix-Monitor & Portix-Settings | Accent Color Palette Hot-Reloading |

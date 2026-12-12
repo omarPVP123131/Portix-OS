@@ -10,6 +10,14 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: las retiradas de T-154, revisadas (RFC-0014).** Decisión del usuario del 2026-11-28. Detalle en [`docs/evidencias/t154/despues.md`](docs/evidencias/t154/despues.md).
+- Siete de las 276 retiradas sí tenían dueño y vuelven a `test_posix` y a `headless_runner.py`:
+  - 3384, 3693 y 3696 (USB) → T-203, nuevo (RFC-0022, P3). El driver xHCI del núcleo ya lee la velocidad del puerto y hace la transferencia de control por EP0, pero ninguna prueba lo ejecuta con un dispositivo conectado, y no hay driver HID;
+  - 4546 y 4547 (páginas gigantes) → T-204, nuevo (RFC-0013, P3): los procesos solo tienen páginas de 4 KB;
+  - 4609 (nice) → T-155;
+  - 4126 → `PENDIENTE`: `portix-wl` escucha en `/tmp/wayland-0`, no en `/run/user/1000/wayland-0`.
+- Fuera del cómputo pasan a 2194: PENDIENTE 1400, SIN-SUSTRATO 576 y RESUMEN-DE-EPOCA 219. El total certificado sigue en 3143.
+
 **Etapa 0: cada `SIN-SUSTRATO` de `test_posix` con su ticket (T-154, RFC-0014).** Salidas en [`docs/evidencias/t154/`](docs/evidencias/t154/antes.md).
 - *Antes:*
   - 867 pruebas `SIN-SUSTRATO` sin dueño: ningún ticket traería el subsistema que comprueban;

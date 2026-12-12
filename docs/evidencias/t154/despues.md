@@ -940,3 +940,19 @@ CI: **3143/3143/0** en la run 48935966266 (`913c2ef`).
 | 4880 | retirada | — | Interactive Process-Based Packet Filter Firewall with User Prompts |
 | 4883 | retirada | — | Post-Quantum Hybrid Cryptography (ML-KEM-768 & Dilithium) Session Handshakes |
 | 4884 | retirada | — | Automated Enterprise Fleet Provisioning with Signed Attestation |
+
+## Revisión de las retiradas (después de la certificación)
+
+El usuario decidió el 2026-11-28 que siete de las 276 retiradas vuelvan con dueño:
+
+| TEST | Ahora |
+|---|---|
+| 3384 | `SIN-SUSTRATO (T-203)`: el driver xHCI lee la velocidad de PORTSC, pero ninguna prueba lo ejecuta con un dispositivo |
+| 3693 | `SIN-SUSTRATO (T-203)`: el driver xHCI hace la transferencia de control por EP0, pero ninguna prueba lo ejecuta con un dispositivo |
+| 3696 | `SIN-SUSTRATO (T-203)`: no hay driver HID USB |
+| 4546 | `SIN-SUSTRATO (T-204)`: los procesos solo tienen páginas de 4 KB |
+| 4547 | `SIN-SUSTRATO (T-204)`: ídem, 1 GB |
+| 4609 | `SIN-SUSTRATO (T-155)`: el planificador no aplica el nice |
+| 4126 | `PENDIENTE`: `portix-wl` escucha en `/tmp/wayland-0`; la prueba nombra `/run/user/1000/wayland-0` |
+
+Ahora `verificar_sin_sustrato.py` da `[PASS] 576 pruebas SIN-SUSTRATO, todas con un ticket abierto`. Fuera del cómputo quedan 2194: PENDIENTE 1400, SIN-SUSTRATO 576 y RESUMEN-DE-EPOCA 219. El total certificado sigue en 3143.

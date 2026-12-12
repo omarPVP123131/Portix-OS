@@ -109,6 +109,7 @@ mantener las columnas.
 | T-088 | Carga media sin espera ininterrumpible; `/proc/stat` con `nice`/`iowait`/`irq`… a 0 | 0013 | D | En espera | P3 | campos reales o documentados | `PENDIENTES.md` 401 |
 | T-089 | `ru_maxrss` muestreado solo en `munmap` grandes; fallos «mayores» desde la caché | 0013 | D | En espera | P3 | pico exacto en prueba | `PENDIENTES.md` 385 |
 | T-090 | `mount(2)` que monta el dispositivo pedido (segundo disco) | 0013 | D | En espera | P2 | montar un segundo disco ext2 | `PENDIENTES.md` 726 |
+| T-204 | Páginas gigantes para procesos: THP de 2 MB (`madvise(MADV_HUGEPAGE)`) y `MAP_HUGETLB` de 2 MB y 1 GB; hoy los procesos solo tienen páginas de 4 KB | 0013 | D | En espera | P3 | las 2 `SIN-SUSTRATO (T-204)` de `test_posix` cuentan y pasan | T-154 (pruebas de `test_posix` sin dueño; revisión de las retiradas) |
 | T-091 | Confirmar con KVM en AMD el arreglo de `sysret` (STAR con RPL 3) | 0014 | A | Listo | P2 | `gs_invalido` 0 en una run con EPYC; la run 47740408572 (EPYC 9V45) ya usó `sysretq` sin fallos: falta leer el contador | `PENDIENTES.md` 516 |
 | T-092 | `posix_spawn: Bad address` intermitente al compilar con gcc | 0014 | B | Listo | P1 | `sonda_spawn_cierre.py` N veces sin fallo | `PENDIENTES.md` 292 |
 | T-093 | Hueco de 216 ms con IF=0 dentro de una syscall (T-026 intermitente) | 0014 | B | Listo | P2 | causa o descarte con evidencia | `PENDIENTES.md` 301 |
@@ -168,6 +169,7 @@ mantener las columnas.
 | T-032 | ATA en el arranque en hardware físico (heredado) | 0022 | F | En espera | P3 | ver `docs/historico/TICKETS.md` T-032 | T-032 |
 | T-132 | Matriz pequeña de hardware físico con resultados por máquina | 0022 | F | En espera | P3 | resultados publicados por equipo | ROADMAP «Después» |
 | T-133 | Medidas y CPUID en Xeon en la CI | 0022 | C | En espera | P3 | línea base por CPU | memoria de la 2.2.0 |
+| T-203 | USB: el driver xHCI probado con un dispositivo conectado (velocidad del puerto raíz, transferencia de control por EP0) y driver HID (teclado, ratón), que hoy no existe | 0022 | F | En espera | P3 | las 3 `SIN-SUSTRATO (T-203)` de `test_posix` cuentan y pasan | T-154 (pruebas de `test_posix` sin dueño; revisión de las retiradas) |
 | T-134 | Acciones de la CI en Node.js 20 obsoleto | 0014 | 0 | Hecho | P2 | sin avisos de Node 20 | `PENDIENTES.md` 750 |
 | T-135 | `check_repo.py` completo en la CI | 0014 | 0 | Hecho | P2 | se ejecuta en cada push | ROADMAP «Mantenimiento» |
 | T-136 | Probar `portix.vdi` en VirtualBox | 0014 | — | Usuario | P3 | informe del usuario | `PENDIENTES.md` 763 |

@@ -65,6 +65,10 @@ Ninguna abierta.
   se retiran (Vulkan, Bluetooth, Wi-Fi, TPM, ML-KEM, impresión, ACPI…); 21 con sustrato pasan a
   `PENDIENTE` (T-105): Wayland de `portix-wl`, `grep`/`wc`/`head`/`tail`, NVMe, edición de línea y las
   seis de `syslog`, real desde TEST 4927. Reparto: [`docs/evidencias/t154/`](../../evidencias/t154/despues.md).
+- **2026-11-28 · Retiradas de T-154, revisión →** siete de las 276 sí tenían dueño y vuelven. Las de USB
+  (3384, 3693, 3696) van a T-203, nuevo en RFC-0022; las de páginas gigantes (4546, 4547), a T-204, nuevo
+  en RFC-0013; la del nice (4609), a T-155; y 4126 a `PENDIENTE`. Quedan 576 `SIN-SUSTRATO` con dueño,
+  269 retiradas y 22 que pasaron a `PENDIENTE`.
 
 ## Criterio de aceptación
 

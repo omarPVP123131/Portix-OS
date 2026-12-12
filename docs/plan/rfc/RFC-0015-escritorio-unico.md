@@ -67,5 +67,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; revisión actualizada (arquitectura híbrida) |
 | `bfb57fd` | T-140: reglas del escritorio de `ESCRITORIO.md` §1 (aprobadas antes del plan) |
+| `5e8ca00` | hallazgo de T-150: el escritorio del núcleo supone 1024×768; T-194 (P3) |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

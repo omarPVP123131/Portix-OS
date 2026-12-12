@@ -73,3 +73,5 @@ El guion sigue siendo sh POSIX (`sh -n` lo acepta), así que las sondas semanale
 - **T-194** (P3, RFC-0015, producto): el escritorio en modos VESA distintos de 1024×768.
 
 La suite no cambia: sin pruebas nuevas, total 3143.
+
+CI: **3143/3143/0** en la run 48916698895 (`5e8ca00`).

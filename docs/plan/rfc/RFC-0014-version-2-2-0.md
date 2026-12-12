@@ -128,5 +128,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `913c2ef` | T-154 hecho: las 867 `SIN-SUSTRATO` de `test_posix` repartidas: 570 llevan su ticket en el mensaje (ocho tickets nuevos, T-195…T-202), 276 genéricas sin ticket retiradas y 21 a `PENDIENTE`; `verificar_sin_sustrato.py` en `check_repo.py`; certificado 3143/3143/0 en la run 48935966266 |
 | `713c94c` | Retiradas de T-154 revisadas: 4609 vuelve a T-155 y 4126 a `PENDIENTE`; T-203 y T-204 nuevos (RFC-0022, RFC-0013); certificado 3144/3144/0 en la run 48956115888 |
 | `daee773` | T-158 hecho: una sola tabla de montajes; `mountinfo`, `/proc/mounts`, `statmount` y `listmount` con los mismos ids, `/proc` y `/dev` incluidos; TEST 4946 rehecha y 4987 nueva; certificado 3144/3144/0 en la run 48956115888 |
+| `a4836ec` | T-181 hecho: `portix-wm` y `portix-wl` anuncian `zxdg_decoration_manager_v1` y deciden `server_side`; Qt6 sale con una sola barra en la sonda (run 49009894787); TEST 4988 nueva; certificado 3145/3145/0 en la run 49009894737 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

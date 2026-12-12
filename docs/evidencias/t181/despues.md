@@ -2,7 +2,8 @@
 
 El mismo árbol que en [`antes.md`](antes.md), con el cambio de `userland/bin/portix-wl/src/real.rs`.
 `headless_runner.py --solo posix` en QEMU sin KVM, 2026-11-28.
-Resumen: TOTAL: 2464 | PASSED: 2462 | FAILED: 2. Los dos fallos (T-001 y L2b) son los de siempre con
+Resumen: TOTAL: 2464 | PASSED: 2462 | FAILED: 2.
+CI: **3145/3145/0** en la run 49009894737 (`a4836ec`). Los dos fallos (T-001 y L2b) son los de siempre con
 `--solo`: comprobaciones del cierre que leen ficheros de secciones que no se ejecutan.
 
 ## El cambio
@@ -62,6 +63,20 @@ y `xdg_surface.configure` (12).
 
 ## Sonda Qt6
 
-El commit lleva `[sonda gui]`: la sonda del ecosistema gráfico (`sonda-gui.yml`, con KVM) vuelve a
-sacar `QT6-STUDIO-1.png` con este `portix-wm`. El resultado se apunta aquí con el registro de la
-certificación.
+El commit lleva `[sonda gui]`: la sonda del ecosistema gráfico (`sonda-gui.yml`, con KVM) corrió en la
+run 49009894787 (éxito) con este `portix-wm`. [`capturas/QT6-STUDIO-1.png`](capturas/QT6-STUDIO-1.png):
+Portix Qt6 Studio sale con **una sola barra**, la del WM. Antes, en la run 48485960421
+([`../t109/capturas/QT6-STUDIO-1.png`](../t109/capturas/QT6-STUDIO-1.png)), tenía debajo la de Qt con
+`_ □ ×`. En el serie de la sonda, Qt6 negocia por sí solo:
+
+```
+[T006-BIND] interfaz=zxdg_decoration_manager_v1 id=14
+[T181-DECO] toplevel=22 pedido=0 modo=server_side
+[T181-DECO] toplevel=22 pedido=2 modo=server_side
+```
+
+(`pedido=2`: Qt pide `set_mode(server_side)`.) GTK4 no usa el protocolo y sigue con dos barras en
+`MULTIVENTANA-1.png`: es T-182.
+
+Sin relación con este ticket: los círculos de la barra del WM se pintan encima del principio del
+título («Por●●●x Qt6 Studio»). Ya pasaba en la captura de antes.

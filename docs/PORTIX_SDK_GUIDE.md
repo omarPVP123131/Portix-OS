@@ -1,6 +1,6 @@
 # Guía del SDK para desarrolladores — Portix OS 2.1.1
 
-> **Estado:** vigente · **Depende de:** [RFC-0009](plan/rfc/RFC-0009-abi-nativa.md) · **Revisado:** pendiente (T-150)
+> **Estado:** vigente · **Depende de:** [RFC-0009](plan/rfc/RFC-0009-abi-nativa.md) · **Revisado:** `99a44b4`
 
 > **Versión:** Portix OS 2.1.1 · `portix-rt` 2.1.1
 > **Lenguaje:** Rust nightly, `#![no_std]`
@@ -90,7 +90,7 @@ cargo +nightly build --release -p mi_aplicacion   # usa .cargo/config.toml (buil
 | `portix_rt::env` | `getenv`, `environ` |
 | `portix_rt::net` | sockets TCP/UDP, `parse_ipv4`/`parse_ipv6`, `gethostbyname`, `ntp_query`/`ntp_query_puerto` (`None` si no hay respuesta NTP válida), `setsockopt` |
 | `portix_rt::tls`, `portix_rt::tls13` | SHA-256, HMAC, HKDF, ChaCha20; cliente TLS 1.3 con X25519, P-256, Ed25519 y validación X.509 (lo usa `curl`) |
-| `portix_rt::ipc` | mensajes del núcleo entre procesos: `send_message`, `recv_message`, `try_recv_message` (`KernelMessage` de 40 bytes) |
+| `portix_rt::ipc` | mensajes del núcleo entre procesos: `send_message`, `recv_message`, `try_recv_message` (`KernelMessage`: pid de origen y destino, tipo y 40 bytes de datos) |
 | `portix_rt::gfx` | utilidades de framebuffer, `get_mouse`, `poll_key` |
 | `portix_rt::lkm` | `init_module`, `delete_module`, `query_module` |
 | `portix_rt::syscall` | llamadas al sistema en crudo (`sys_*`), p. ej. `sys_sysinfo(&mut SysInfo)` |

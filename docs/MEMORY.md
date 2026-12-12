@@ -35,7 +35,7 @@ El `stage2` de BIOS escribe las entradas E820 directamente en este formato.
 | `0x600000` | `PortixBootInfo` | — |
 | `0x1000000`–`0x5000000` (64 MiB) | montículo del núcleo | `HEAP_PHYS_START`, `HEAP_SIZE` |
 | `0x5000000`–`0x5300000` (3 MiB) | back buffer del escritorio | `BACKBUF_PHYS`, `BACKBUF_LEN` |
-| `0x6000000` | raíz en RAM al arrancar desde la ISO (`PXRDISK1`) | ver [`STORAGE.md`](STORAGE.md) |
+| `0x6000000` | raíz en RAM al arrancar desde la ISO (`PXRDISK1`) | ver [`BOOT.md`](BOOT.md) |
 | `0x5300000`–1 GiB, solo lo utilizable | marcos de 4 KiB para procesos (§4) | `MARCOS_LIMITE` |
 | `0xC0000000`–4 GiB | BAR de PCI, framebuffer, APIC, ACPI | `ZONAS_IDENTIDAD_RESERVADAS` |
 

@@ -10,6 +10,24 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: revisión de la documentación de referencia contra el código (T-150, RFC-0011).** Salidas en [`docs/evidencias/t150/`](docs/evidencias/t150/antes.md).
+- *Antes:*
+  - 15 documentos vigentes decían «Revisado: pendiente (T-150)»;
+  - al leerlos contra el código de `99a44b4` salieron errores de hecho: la bootinfo en `0x600000` (está en `0xE00000` desde T-025) con una tabla de campos vieja, E820 en `0x9100`, los punteros heredados del framebuffer en `0x9004`, otro color de fondo, el sistema base con 6 paquetes en lugar de 25, `zstd` y e2fsprogs ausentes de las listas de dependencias, `-serial stdio` sin `--display=headless`, «imágenes BIOS y UEFI» separadas, `KernelMessage` «de 40 bytes», mejoras ya medidas que `LINEA_BASE.md` no recogía y una convención de commits que nadie seguía;
+  - `STORAGE.md` describía otro sistema (FAT32 y ATA PIO, sin `fs/`);
+  - `COMPILACION_GUI_LINUX.md` instalaba busybox con `pkg install`, que sólo funciona con el repositorio del runner.
+- *Cambio:*
+  - cada documento corregido cita ahora en su cabecera el commit contra el que se revisó;
+  - `CONTRIBUTING.md` documenta la convención real («T-NNN: … [suite completa]» y los commits de registro);
+  - `PREREQUISITES.md` y `BUILD.md` dicen que sólo Debian/Ubuntu está probado (la CI) y marcan el resto «sin probar» (T-192);
+  - `STORAGE.md` pasa a `docs/historico/` y sale del sitio; T-193 escribe uno nuevo;
+  - `userland/linux-gui/compilar.sh` usa bash y las órdenes de la base en lugar de `/bin/busybox`, y la guía ya no instala busybox;
+  - `GRAPHICS.md` dice que el escritorio supone 1024×768; T-194 (P3) lo hace funcionar en los demás modos VESA.
+- *Control:*
+  - `scripts/verificar_semantica.py` con T-150 «Hecho» daba 15 fallos («sigue pendiente (T-150)») y ahora pasa;
+  - `compilar.sh` nuevo, probado en QEMU siguiendo la guía sin busybox: los dos binarios gráficos compilan y enlazan.
+- Total de la suite completa: **3143** (sin pruebas nuevas), sin certificar.
+
 **Etapa 0: la IRQ 1 sin ruta y el lector del teclado (T-191, RFC-0025).** Hallazgo de T-186. Salidas en [`docs/evidencias/t191/`](docs/evidencias/t191/antes.md).
 - *Antes:*
   - el driver del teclado del núcleo despertaba al lector bloqueado desde la IRQ 1 con `process_by_pid`, que toma la tabla de procesos con `lock()`: si la CPU interrumpida la tenía, giraba para siempre con IF=0; el bombeo del terminal del escritorio, desde el tick, hacía lo mismo;

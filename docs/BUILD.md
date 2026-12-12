@@ -1,6 +1,6 @@
 # Portix OS — Sistema de Build
 
-> **Estado:** vigente · **Depende de:** [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** pendiente (T-150)
+> **Estado:** vigente · **Depende de:** [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** `99a44b4`
 
 ## Uso
 
@@ -41,8 +41,11 @@ Variables de entorno:
 
 ```
 1.  check_tools()            obligatorias: nasm, cargo, qemu-system-x86_64,
-                             openssl (>= 3.4), objcopy; opcionales: qemu-img,
-                             xorriso / genisoimage, OVMF
+                             openssl (>= 3.4), objcopy, pyfatfs; avisa si faltan
+                             qemu-img, xorriso / genisoimage y OVMF. mke2fs/debugfs
+                             y zstd no se comprueban aquí: sin los primeros falla
+                             create_raw(); sin zstd la imagen sale sin el sistema
+                             base (con PORTIX_EXIGIR_BASE=1, falla)
 2.  assemble_boot()          nasm boot.asm / isr.asm
 3.  build_kernel_y_stage2()  cargo +nightly -Z build-std --target x86_64-portix.json
                              -> kernel.elf (con símbolos) y kernel.bin; nasm stage2.asm
@@ -55,7 +58,9 @@ Variables de entorno:
                              -> portix.img; además rootfs.pxr (la raíz para la ISO)
 6.  create_all_isos()        xorriso: portix.iso híbrida BIOS+UEFI con la raíz en
                              RAM; la Boot Information Table se escribe tras xorriso
-                             (_parchear_bit). Si xorriso falla, la build falla.
+                             (_parchear_bit). Si xorriso falla, prueba genisoimage/
+                             mkisofs y después xorriso sólo BIOS; si nada sirve, la
+                             build falla (no hay respaldo con el disco crudo).
 7.  create_vdi/vmdk()        qemu-img convert de portix.img
 8.  run_qemu()               sólo sin --no-run
 ```
@@ -69,8 +74,9 @@ en cada tag `v*`.
 
 ## Prerrequisitos
 
-Ver `PREREQUISITES.md` en la raíz del proyecto para instrucciones completas
-de instalación en Windows y Linux.
+Ver `PREREQUISITES.md` en la raíz del proyecto para las instrucciones de
+instalación. Sólo Debian/Ubuntu está verificado (es lo que usa la CI); la
+columna de Windows no se prueba (T-192).
 
 ### Resumen rápido
 
@@ -81,9 +87,12 @@ de instalación en Windows y Linux.
 | NASM                 | Sí           | nasm.us                         | `apt install nasm`         |
 | QEMU                 | Sí           | qemu.org                        | `apt install qemu-system-x86` |
 | objcopy (binutils)   | Sí           | MSYS2 mingw64                   | `apt install binutils`     |
-| xorriso              | Recomendada  | MSYS2: `pacman -S libisoburn`   | `apt install xorriso`      |
+| xorriso              | Sí, salvo con `--no-iso` (o `genisoimage`/`mkisofs`) | MSYS2: `pacman -S libisoburn` | `apt install xorriso` |
 | pyfatfs              | Sí           | `pip install pyfatfs`           | `pip install pyfatfs`      |
 | OVMF                 | Probar UEFI  | Carpeta share de QEMU (OVMF.fd) | `apt install ovmf`         |
+| e2fsprogs (`mke2fs`, `debugfs`) | Sí | sin fuente conocida (T-192) | `apt install e2fsprogs` |
+| zstd                 | Para el sistema base (sin él, la imagen sale sin bash) | sin probar | `apt install zstd` |
+| OpenSSL ≥ 3.4        | Sí           | MSYS2: `mingw-w64-x86_64-openssl` | `apt install openssl` (Debian 13, Ubuntu 26.04) |
 
 > **Nota**: las ISO necesitan `xorriso` (o `genisoimage`/`mkisofs` como
 > alternativa). La ISO lleva la raíz empaquetada (`rootfs.pxr`, sólo los

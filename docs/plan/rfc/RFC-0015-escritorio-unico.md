@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (revisada el 2026-11-28: la justificación pasa de «modelo Linux» a la arquitectura híbrida de RFC-0002: escritorio en Ring 3, reiniciable)
 - **Etapa:** producto (después de B, RFC-0003)
 - **Depende de:** RFC-0002
-- **Tickets:** T-111, T-112, T-113
+- **Tickets:** T-111, T-112, T-113, T-194
 - **Sustituye / absorbe:** §1 bis de `PENDIENTES.md`; `ESCRITORIO.md` y `UI.md` siguen como referencia
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -52,6 +52,7 @@ Ninguna abierta.
 - **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
 - **2026-11-28** · revisada: la justificación pasa de «modelo Linux» a la arquitectura híbrida de RFC-0002: escritorio en Ring 3, reiniciable.
 - **2026-11-28 · Regla de T-140:** las cinco reglas de `ESCRITORIO.md` §1 se registran aquí como aprobadas antes del plan; `ESCRITORIO.md` y `UI.md` quedan como descripción y enlazan aquí.
+- **2026-11-28 · Hallazgo de T-150:** el escritorio del núcleo fija 1024×768 (`ui/window/types.rs`) y `stage2` acepta otros cuatro modos VESA si el BIOS no da ese; el usuario eligió escribirlo en `GRAPHICS.md` y abrir T-194 (P3, con el producto).
 
 ## Criterio de aceptación
 

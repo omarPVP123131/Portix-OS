@@ -1,6 +1,6 @@
 # Metodologia de trabajo y depuracion de Portix
 
-> **Estado:** vigente · **Depende de:** [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** pendiente (T-150)
+> **Estado:** vigente · **Depende de:** [RFC-0024](plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** `99a44b4`
 
 > Estado al 16-11-2026. Este documento fija COMO se depura y certifica en este
 > proyecto para reducir el tiempo de ciclo sin perder rigor. Nacio de la

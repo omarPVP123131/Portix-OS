@@ -1,6 +1,6 @@
 # Compilación y Ejecución Nativa de Aplicaciones Gráficas Linux en Portix OS
 
-> **Estado:** vigente · **Depende de:** [RFC-0018](plan/rfc/RFC-0018-escritorios-linux.md) · **Revisado:** pendiente (T-150)
+> **Estado:** vigente · **Depende de:** [RFC-0018](plan/rfc/RFC-0018-escritorios-linux.md) · **Revisado:** `99a44b4`
 
 Fecha de certificación: **2026-11-16**
 
@@ -83,19 +83,23 @@ utilizando sin modificar la cadena oficial de Debian `trixie` (`amd64`):
 
 ```sh
 # 1. Instalar SDK gráfico C de Debian trixie
-run pkg install busybox-static
 run pkg deb-add gcc-14 libc6-dev binutils pkgconf libwayland-dev libwayland-bin wayland-protocols libcairo2-dev
 run pkg deb-add libgtk-4-dev dbus dbus-bin fonts-cantarell librsvg2-common gsettings-desktop-schemas libglib2.0-bin
 run /usr/bin/glib-compile-schemas /usr/share/glib-2.0/schemas
 
 # 2. Compilar ambas aplicaciones gráficas dentro de Portix OS
-run /bin/busybox sh /usr/src/linux-gui/compilar.sh
+run /bin/bash /usr/src/linux-gui/compilar.sh
 
 # 3. Iniciar bus D-Bus de sesión y ejecutar cada aplicación en portix-wm
 run portix-bus
 run portix-wm --wayland-exec /usr/local/bin/portix-wl-studio
 run portix-wm --wayland-exec /usr/local/bin/portix-gtk4-studio
 ```
+
+`compilar.sh` usa bash y las órdenes de la base (coreutils, grep); no hace falta busybox. Los
+pasos 1 y 2 se probaron así en QEMU con `99a44b4` (T-150): los dos binarios compilan y enlazan.
+Las sondas `scripts/sonda_compilar_gui_linux.py` y `scripts/sonda_ecosistema_gui_linux.py` siguen
+lanzándolo con `busybox sh`, que también vale: el guion no usa nada propio de bash.
 
 ---
 

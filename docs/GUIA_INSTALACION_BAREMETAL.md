@@ -1,6 +1,6 @@
 # Arranque en hardware real (bare-metal) — Portix OS 2.1.1
 
-> **Estado:** vigente · **Depende de:** [RFC-0022](plan/rfc/RFC-0022-hardware-fisico.md) · **Revisado:** pendiente (T-150)
+> **Estado:** vigente · **Depende de:** [RFC-0022](plan/rfc/RFC-0022-hardware-fisico.md) · **Revisado:** `99a44b4`
 
 > **Versión:** Portix OS 2.1.1 · **Arquitectura:** x86_64 únicamente
 > **Revisada:** 2026-11-28 contra `scripts/build.py`, `scripts/flash_usb.py` y
@@ -100,7 +100,7 @@ ISO guarda en él lo que escribas. Para un sistema persistente sin ISO, graba
 ## 5. Qué esperar al arrancar
 
 1. Stage 1/2 cargan el núcleo; se ve el log de arranque y luego el escritorio.
-2. En la VM de referencia el escritorio está listo en ~45 s.
+2. En la VM de referencia (QEMU sin KVM) el escritorio está listo en unos 40 s.
 3. **Ctrl+Alt+T** o el icono **Terminal** abren GNU bash 5.2 a pantalla completa;
    escribe `ayuda` para la guía rápida. Detalles en
    [`BASH_Y_TERMINAL.md`](BASH_Y_TERMINAL.md).

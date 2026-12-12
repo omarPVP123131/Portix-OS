@@ -1,8 +1,13 @@
 # Portix OS — Prerequisites
 
-> **Estado:** vigente · **Depende de:** — · **Revisado:** pendiente (T-150)
+> **Estado:** vigente · **Depende de:** — · **Revisado:** `99a44b4`
 
-> Dependencias necesarias para compilar y ejecutar Portix OS en cualquier plataforma.
+> Dependencias necesarias para compilar y ejecutar Portix OS.
+>
+> **Sólo Debian/Ubuntu está verificado:** es lo que usa la CI (Ubuntu 26.04,
+> `.github/actions/preparar/action.yml`). Las secciones de Windows, Fedora,
+> Arch, openSUSE, Gentoo, Alpine y macOS **no se prueban**; se mantienen como
+> orientación hasta que T-192 las pruebe o las retire.
 
 ---
 
@@ -35,10 +40,11 @@
 | **xorriso** | 1.5+ | generar imágenes ISO El Torito |
 | **Dependencias Python** | `requirements-dev.txt` | imágenes FAT/UEFI, pruebas y capturas |
 | **OVMF** | — | *(sólo UEFI)* firmware EFI para QEMU |
-| **e2fsprogs** (`mke2fs`) | 1.46+ | crear la raíz ext2 de 2 GiB con `mke2fs -d` |
+| **e2fsprogs** (`mke2fs`, `debugfs`) | 1.46+ | crear la raíz ext2 de 2 GiB con `mke2fs -d` y fijar propietarios y permisos con `debugfs`; sin ellos la build falla |
+| **zstd** | — | descomprimir los `.deb` del sistema base (`data.tar.zst`) |
 | **qemu-utils** (`qemu-img`) | 7.0+ | convertir a VDI/VMDK |
 | **gpgv** | — | verificar la firma de Debian al inyectar bash/nano (sin él sólo se avisa; la CI lo exige) |
-| **Red** | — | la primera build descarga ~16 MB de `deb.debian.org` (bash, nano, glibc); `--sin-base` lo omite |
+| **Red** | — | la primera build descarga ~16 MB de `deb.debian.org` (25 paquetes: bash, nano, coreutils, grep, sed, findutils, diffutils, less y sus bibliotecas; ~61 MB instalados); `--sin-base` lo omite |
 
 > Desde la raíz del clon, instala el conjunto completo con `python3 -m pip install -r requirements-dev.txt` (en Windows, `python -m pip install -r requirements-dev.txt`). Incluye `fs`, `pyfatfs`, el pin `setuptools<81` necesario para `pkg_resources` y Pillow. Se recomienda un entorno virtual en `.venv` en lugar de modificar el Python del sistema.
 
@@ -46,7 +52,9 @@
 
 ## Windows
 
-> Probado en Windows 10 (21H2+) y Windows 11. Requiere **PowerShell 5.1+** o Terminal de Windows.
+> **Sin probar** (T-192). Requiere **PowerShell 5.1+** o Terminal de Windows.
+> Falta además de dónde sacar `mke2fs` y `debugfs` (e2fsprogs) en Windows: sin
+> ellos `build.py` no puede crear la raíz ext2.
 
 ### 1. Rust (nightly)
 
@@ -56,7 +64,7 @@ winget install Rustlang.Rustup
 # o descargar de https://rustup.rs
 
 # Instalar y activar la toolchain nightly
-rustup toolchain install nightly
+rustup toolchain install nightly --component rust-src
 rustup default nightly
 
 # Verificar
@@ -179,7 +187,8 @@ sudo apt install -y \
     ovmf \
     openssl \
     gpgv \
-    xz-utils
+    xz-utils \
+    zstd
 
 # Dependencias Python (desde la raíz del clon)
 python3 -m pip install -r requirements-dev.txt
@@ -192,13 +201,15 @@ rustc --version && nasm --version && qemu-system-x86_64 --version
 
 ## Linux — Fedora / RHEL / CentOS Stream
 
+> **Sin probar** (T-192).
+
 > Incluye: Fedora 38+, RHEL 9+, CentOS Stream 9+, AlmaLinux, Rocky Linux.
 
 ```bash
 # Rust nightly
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"
-rustup toolchain install nightly
+rustup toolchain install nightly --component rust-src
 rustup default nightly
 
 # Dependencias del sistema
@@ -210,7 +221,9 @@ sudo dnf install -y \
     binutils \
     xorriso \
     edk2-ovmf \
-    openssl
+    openssl \
+    e2fsprogs \
+    zstd
 
 # Dependencias Python (desde la raíz del clon)
 python3 -m pip install -r requirements-dev.txt
@@ -229,11 +242,13 @@ rustc --version && nasm --version && qemu-system-x86_64 --version
 
 ## Linux — Arch Linux / Manjaro
 
+> **Sin probar** (T-192).
+
 ```bash
 # Rust nightly
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"
-rustup toolchain install nightly
+rustup toolchain install nightly --component rust-src
 rustup default nightly
 
 # Dependencias del sistema
@@ -246,7 +261,9 @@ sudo pacman -S --noconfirm \
     binutils \
     libisoburn \
     edk2-ovmf \
-    openssl
+    openssl \
+    e2fsprogs \
+    zstd
 
 # Dependencias Python (desde la raíz del clon)
 python3 -m pip install -r requirements-dev.txt
@@ -259,11 +276,13 @@ rustc --version && nasm --version && qemu-system-x86_64 --version
 
 ## Linux — openSUSE Tumbleweed / Leap
 
+> **Sin probar** (T-192).
+
 ```bash
 # Rust nightly
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"
-rustup toolchain install nightly
+rustup toolchain install nightly --component rust-src
 rustup default nightly
 
 # Dependencias del sistema
@@ -276,7 +295,9 @@ sudo zypper install -y \
     binutils \
     xorriso \
     qemu-ovmf-x86_64 \
-    openssl
+    openssl \
+    e2fsprogs \
+    zstd
 
 # Dependencias Python (desde la raíz del clon)
 python3 -m pip install -r requirements-dev.txt
@@ -289,11 +310,13 @@ rustc --version && nasm --version && qemu-system-x86_64 --version
 
 ## Linux — Gentoo
 
+> **Sin probar** (T-192).
+
 ```bash
 # Rust nightly (via rustup — Portage no siempre tiene la última nightly)
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"
-rustup toolchain install nightly
+rustup toolchain install nightly --component rust-src
 rustup default nightly
 
 # Dependencias del sistema
@@ -304,7 +327,9 @@ sudo emerge --ask \
     sys-devel/binutils \
     dev-libs/libisoburn \
     sys-firmware/edk2-ovmf \
-    dev-libs/openssl
+    dev-libs/openssl \
+    sys-fs/e2fsprogs \
+    app-arch/zstd
 
 # Dependencias Python (desde la raíz del clon)
 python3 -m pip install -r requirements-dev.txt
@@ -316,6 +341,8 @@ python3 -m pip install -r requirements-dev.txt
 
 ## Linux — Alpine
 
+> **Sin probar** (T-192). En Alpine `debugfs` va en `e2fsprogs-extra`.
+
 > Alpine usa **musl libc**. Rust nightly con musl es completamente compatible.
 
 ```bash
@@ -325,7 +352,7 @@ sudo apk update
 # Rust nightly
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"
-rustup toolchain install nightly
+rustup toolchain install nightly --component rust-src
 rustup default nightly
 
 # Dependencias del sistema
@@ -337,7 +364,10 @@ sudo apk add \
     binutils \
     xorriso \
     ovmf \
-    openssl
+    openssl \
+    e2fsprogs \
+    e2fsprogs-extra \
+    zstd
 
 # Dependencias Python (desde la raíz del clon)
 python3 -m pip install -r requirements-dev.txt
@@ -350,6 +380,8 @@ rustc --version && nasm --version && qemu-system-x86_64 --version
 
 ## macOS
 
+> **Sin probar** (T-192). El `e2fsprogs` de Homebrew es *keg-only*: añade su `sbin` al `PATH`.
+
 > Requiere **macOS 12 Monterey** o superior. Compatible con Intel y Apple Silicon (M1/M2/M3).
 
 ```bash
@@ -359,7 +391,7 @@ rustc --version && nasm --version && qemu-system-x86_64 --version
 # Rust nightly
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"
-rustup toolchain install nightly
+rustup toolchain install nightly --component rust-src
 rustup default nightly
 
 # Dependencias del sistema
@@ -370,10 +402,12 @@ brew install \
     qemu \
     binutils \
     xorriso \
-    openssl@3
+    openssl@3 \
+    e2fsprogs \
+    zstd
 
-# OpenSSL de Homebrew es keg-only:
-export PATH="$(brew --prefix)/opt/openssl@3/bin:$PATH"
+# OpenSSL y e2fsprogs de Homebrew son keg-only:
+export PATH="$(brew --prefix)/opt/openssl@3/bin:$(brew --prefix)/opt/e2fsprogs/sbin:$PATH"
 
 # OVMF — incluido en qemu de Homebrew
 # Localización típica: $(brew --prefix)/share/qemu/edk2-x86_64-code.fd
@@ -395,19 +429,22 @@ Una vez instaladas todas las dependencias, puedes verificar y compilar con:
 
 ```bash
 # Limpiar artefactos anteriores
-python scripts/build.py --clean
+python3 scripts/build.py --clean
 
-# Compilar y arrancar en modo BIOS (genera imagen ISO)
-python scripts/build.py --mode=iso
+# Compilar todo (portix.img, ISO, VDI y VMDK) y arrancar portix.img en BIOS
+python3 scripts/build.py
 
-# Compilar y arrancar en modo UEFI (requiere OVMF + dependencias Python)
-python scripts/build.py --mode=uefi
+# Lo mismo, arrancando portix.img en UEFI (requiere OVMF)
+python3 scripts/build.py --mode=uefi
 
-# Compilar ambos modos en un solo paso
-python scripts/build.py
+# Arrancar la ISO en BIOS
+python3 scripts/build.py --mode=iso
+
+# Sólo compilar, sin QEMU
+python3 scripts/build.py --no-run
 ```
 
-La salida serial de debug de QEMU aparece directamente en la terminal gracias a `-serial stdio`.
+La salida serie del núcleo va a `serial.log`; con `--display=headless` sale en la terminal (`-serial stdio`).
 
 ---
 

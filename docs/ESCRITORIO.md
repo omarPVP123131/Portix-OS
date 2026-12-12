@@ -1,6 +1,6 @@
 # Escritorio de Portix: simple y real
 
-> **Estado:** vigente · **Depende de:** [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md) · **Revisado:** pendiente (T-150)
+> **Estado:** vigente · **Depende de:** [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md) · **Revisado:** `99a44b4`
 
 Plan aprobado para la v2.1.1 e implementado (`kernel/src/ui/window/`); sustituye al escritorio de la v2.1.0. Las reglas de la sección 1 están registradas en [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md), que manda si algo difiere.
 
@@ -50,7 +50,7 @@ El usuario probó la v2.1.0 en VirtualBox y lo resumió así: «el escritorio y 
 
 ## 4. Pruebas
 
-- `ui/window/verification.rs` recorre el escritorio con clics y teclas sintéticos; se reescribe para el diseño nuevo (menú, iconos y pestañas del Monitor).
+- `ui/window/verification.rs` recorre el escritorio con clics y teclas sintéticos, ya con el diseño nuevo: 15 pasos con nombre en `PASOS_UI` (seis ventanas e iconos, menú, Calculadora, las 4 pestañas del Monitor, Archivos, Editor, ventanas, Apagar, Consola de recuperación, redirección, tubería y `mount`).
 - Las comprobaciones de la suite que dependen de lo retirado se sustituyen por otras sobre lo real: el Monitor muestra el PID 1 y la tarjeta de red activa, y el reloj coincide con el RTC.
 - Hecho en la v2.1.1: `test_ui` (órdenes de la consola aparte) comprueba menú, iconos, Calculadora, pestañas del Monitor, Archivos, Editor, arrastrar, redimensionar, minimizar, cerrar y la confirmación de apagado, y compara el estado de red con la tarjeta y la tabla de procesos con el planificador. Las cinco comprobaciones del runner que hablaban de volumen, tienda, navegador y la terminal vieja se sustituyen 1 por 1, así que el total sigue en 3860. En la 2.2.0 (limpieza, etapa 1b) se quitan las líneas de `test_ui` que no describían el escritorio (épicas, «Render 3D», «Audio Duplex»…) y las órdenes inventadas que comprobaban.
 - Hecho en T-106 (2026-11-28): `run_interactive_verification` devuelve el primer paso que falla (`Err(n)`, 15 pasos con nombre en `PASOS_UI`) y `test_ui` sólo imprime la línea de cada parte si pasaron sus pasos; si algo falla, dice qué paso. Antes las doce líneas salían juntas tras un único `bool` y el runner lanzaba `test_ui` doce veces para sacar doce resultados de él. Ahora lo lanza una vez y lee cada línea de esa salida (el total no cambia). Sale la línea «escritorios virtuales 1-4», que no tenía paso: esos escritorios se retiraron (tabla de arriba). Entra la de Apagar (paso 11), que no tenía línea. `scripts/auditoria/banners.json` fija la guarda de cada línea que lee el runner.

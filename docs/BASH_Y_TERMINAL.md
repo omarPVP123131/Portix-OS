@@ -1,6 +1,6 @@
 # GNU bash, nano y la terminal del escritorio
 
-> **Estado:** vigente · **Depende de:** — · **Revisado:** pendiente (T-150)
+> **Estado:** vigente · **Depende de:** — · **Revisado:** `99a44b4`
 
 Desde v2.0.0 la imagen de disco de Portix trae **GNU bash 5.2.37** y **GNU nano
 8.4** de Debian 13 «trixie», sin modificar, y el escritorio tiene una terminal
@@ -53,7 +53,8 @@ Todo lo anterior se ejecutó tal cual en la sesión de verificación. Tiempos
 medidos con red NAT de QEMU: `pkg deb-update` descarga y verifica unos 13 MB
 (InRelease firmado + `Packages.gz`) en menos de 2,5 minutos; `pkg deb-add tcc`
 (con `libc6` y `libgcc-s1`) en menos de 3 minutos; `libc6-dev` (6 paquetes)
-en menos de 4 minutos.
+en menos de 4 minutos. Estos tiempos son de esa sesión; la revisión de T-150 no los volvió a
+medir.
 
 ### Atajos de nano
 
@@ -82,8 +83,11 @@ ejecutan: Portix lo avisa en cada paquete.
 | `libc6` 2.41 | glibc y `ld-linux-x86-64.so.2` |
 | `libtinfo6`, `libncursesw6`, `ncurses-base` | terminfo (`xterm-256color`) y ncurses |
 | `libgcc-s1`, `gcc-14-base` | `libgcc_s.so.1` |
+| `coreutils` 9.7, `grep` 3.11, `sed` 4.9, `findutils` 4.10, `diffutils` 3.10, `less` 668 | herramientas GNU de uso diario en `/usr/bin` (desde 2.1.0) |
+| `libacl1`, `libattr1`, `libcap2`, `libgmp10`, `libselinux1`, `libpcre2-8-0`, `libssl3t64`, `openssl-provider-legacy`, `libsystemd0`, `libzstd1`, `zlib1g` | bibliotecas que piden esas herramientas |
 
-Unos 16 MB en total. Además genera:
+25 paquetes: unos 16 MB de descarga y unos 61 MB instalados (medido en
+`99a44b4`). Además genera:
 
 - `/etc/bash.bashrc` (prompt con colores, `PATH`, alias `ayuda`) y `/etc/profile`.
 - `/etc/shells` y la shell de `root` y `user` en `/etc/passwd` a `/bin/bash`.
@@ -149,8 +153,9 @@ La CI (`.github/workflows/build.yml`) activa `PORTIX_EXIGIR_BASE=1` y
   ven como `?`.
 - Sin scrollback, pestañas ni ratón dentro de la terminal; una sola sesión a
   la vez y el escritorio queda en pausa mientras dura.
-- El `ls` del sistema es el nativo de Portix (no acepta ficheros como
-  argumento, sólo directorios). `pkg deb-add coreutils` instala el de GNU.
+- En bash, `ls` y el resto de coreutils son los de GNU (`/usr/bin` va antes
+  en el `PATH`). La shell propia (`/bin/sh`) usa el `ls` nativo de `/bin`, que
+  no acepta ficheros como argumento, sólo directorios.
 - `pkg install`/`pkg update` usan el repositorio de paquetes de Portix que
   sirve el runner de pruebas (`10.0.2.2:8443`); fuera de la suite, usa
   `pkg deb-update` + `pkg deb-add`.

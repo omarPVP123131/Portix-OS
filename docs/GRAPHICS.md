@@ -1,6 +1,6 @@
 # Portix OS — Subsistema Gráfico
 
-> **Estado:** vigente · **Depende de:** [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md) · **Revisado:** pendiente (T-150)
+> **Estado:** vigente · **Depende de:** [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md) · **Revisado:** `99a44b4`
 
 ## Visión general
 
@@ -11,7 +11,7 @@ PortixBootInfo.framebuffer
         │
         └── Framebuffer (struct en kernel/src/graphics/driver/framebuffer.rs)
               ├── lfb          dirección física de la VRAM (p. ej. 0x01000000+)
-              ├── backbuf      buffer software en 0x5000000
+              ├── backbuf      buffer software (físico 0x5000000, en la mitad alta)
               ├── width        resolución horizontal (píxeles)
               ├── height       resolución vertical (píxeles)
               ├── lfb_pitch    bytes por línea en la VRAM
@@ -32,7 +32,8 @@ que devuelva datos válidos:
 BIOS VESA y EFI GOP.
 
 **2. Punteros heredados** — si no hay bootinfo, se leen las direcciones
-hardcodeadas en `0x9004+` (escritas por `stage2.asm` en el arranque BIOS).
+fijas en `0x5004+` (`BINFO_BASE` = `0x5000`, escritas por `stage2.asm` en el
+arranque BIOS; `LEGACY_*_ADDR` de `framebuffer.rs`).
 
 **3. Fallback PCI + init VBE** — si el bootinfo no tiene framebuffer (p. ej.
 GOP fallido en OVMF/VirtualBox):
@@ -83,7 +84,9 @@ Si VBE ya estaba activo se leen los valores actuales sin reinicializar.
 ## Doble buffer
 
 - **LFB**: VRAM hardware. Solo se escribe durante `present()`.
-- **Backbuffer**: `0x5000000`. Todas las operaciones de píxel escriben aquí.
+- **Backbuffer**: físico `0x5000000` (`BACKBUF_PHYS`), usado a través de la
+  mitad alta (`KERNEL_VMA_OFFSET + BACKBUF_PHYS`). Todas las operaciones de
+  píxel escriben aquí.
 - **Alpha LUT**: tabla `ALPHA_LUT[256][256]` calculada al inicio para
   multiplicación de alpha sin divisiones en caliente (`alpha_mul()`).
 
@@ -114,9 +117,13 @@ Usa `rep movsd` (x86\_64) para velocidad máxima. Soporta BPP 16, 24 y 32.
 
 ## Sistema de Layout (proporcional)
 
-Toda la geometría se calcula a partir de `(fw, fh)` — las dimensiones del
-framebuffer. Sin constantes de resolución hardcodeadas. Compatible con
-cualquier modo VESA.
+`Layout` calcula su geometría a partir de `(fw, fh)`, las dimensiones del
+framebuffer. El escritorio no la usa para pintar: `ui/window/types.rs` fija
+`ANCHO = 1024` y `ALTO = 768` («el resto del núcleo lo asume»). `stage2`
+prueba, por orden, los modos VESA 0x118 (1024×768), 0x11B (1280×1024), 0x115
+(800×600), 0x112 y 0x111 (640×480); con un firmware que no dé 1024×768 el
+escritorio se pintaría con una geometría que no es la de la pantalla (sin
+probar; T-194).
 
 ```rust
 Layout {
@@ -171,7 +178,7 @@ EFI_GRAPHICS_OUTPUT_PROTOCOL
 
 | Constante       | Hex       | Uso                          |
 |-----------------|-----------|------------------------------|
-| `PORTIX_BG`     | `#01080F` | Fondo principal              |
+| `PORTIX_BG`     | `#0F1E30` | Fondo principal              |
 | `PORTIX_PANEL`  | `#030C18` | Fondo del panel lateral      |
 | `PORTIX_GOLD`   | `#FFD700` | Acentos dorados              |
 | `PORTIX_AMBER`  | `#FFAA00` | Acento secundario            |

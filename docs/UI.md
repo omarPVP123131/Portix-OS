@@ -1,6 +1,6 @@
 # Portix OS — Interfaz de usuario
 
-> **Estado:** vigente · **Depende de:** [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md) · **Revisado:** pendiente (T-150)
+> **Estado:** vigente · **Depende de:** [RFC-0015](plan/rfc/RFC-0015-escritorio-unico.md) · **Revisado:** `99a44b4`
 
 Desde la v2.1.1 el escritorio sigue el plan de [`ESCRITORIO.md`](ESCRITORIO.md): **simple y real**. Todo lo que se ve sale del sistema en ese momento; lo que era decorado se retiró y está apuntado en la sección 3 de ese documento. Este fichero describe cómo está hecho.
 

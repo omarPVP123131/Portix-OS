@@ -1,6 +1,6 @@
 # Línea base de rendimiento: Portix frente a Alpine y Debian
 
-> **Estado:** vigente · **Depende de:** [RFC-0013](plan/rfc/RFC-0013-rapido-y-medido.md) · **Revisado:** pendiente (T-150)
+> **Estado:** vigente · **Depende de:** [RFC-0013](plan/rfc/RFC-0013-rapido-y-medido.md) · **Revisado:** `99a44b4`
 
 Primera medida antes de optimizar nada (ROADMAP, «Banco de pruebas y línea
 base»). La regla es la de RFC-0013 (`docs/plan/rfc/`): sólo se optimiza lo que esta tabla
@@ -135,9 +135,14 @@ cambiar nada.
    perfil de la CI dice «cache de bloques 2048 KiB»). Un fichero de 16 MiB no
    cabe, y cada relectura vuelve al disco: 137 MB/s frente a 48 GB/s. No hay
    caché de páginas de ficheros (ya estaba anotado en los riesgos).
+   **Arreglado en parte** (2.2.0): la raíz tiene una caché de bloques de RAM/16
+   (entre 2 y 64 MiB) y una caché de rutas; ver «Antes y después». Sigue sin
+   haber caché de páginas.
 3. **Crear y borrar un fichero, ×295; escribir con `fsync`, ×9,5 (por
    verificar).** 3,3 ms por fichero vacío apuntan a escrituras síncronas de
-   metadatos (inodo, mapas, directorio) a IDE en cada operación.
+   metadatos (inodo, mapas, directorio) a IDE en cada operación. **Arreglado**
+   (TEST 4941): ext2 deja los bloques sucios en memoria hasta 5 s, como Linux;
+   ver «Antes y después».
 4. **`pthread_create` + `join`, ×236; `fork` + `waitpid`, ×44; `fork` +
    `execve`, ×11 (por verificar).** Hay dos sospechosos, y uno no descarta el
    otro:
@@ -148,7 +153,9 @@ cambiar nada.
      y cada byte es una salida de la VM.
 
    Con TCG `fork` costaba 1,0 ms (menos que un tick), así que no es sólo el
-   tick: hay que medirlo por separado.
+   tick: hay que medirlo por separado. **Medido y arreglado**: eran las trazas
+   por el UART y los `CPUID` de los caminos calientes (secciones de abajo y
+   «Antes y después»).
 5. **El reloj avanza a saltos de 10 ms y dice que tiene 1 ns (comprobado).**
    `CLOCK_MONOTONIC` y `CLOCK_REALTIME` salen de los ticks del PIT
    (`sys_clock_gettime`). El `clock_getres` del ABI de Linux (llamada 229)
@@ -181,6 +188,15 @@ La cifra con KVM sale en la siguiente suite completa de la CI.
 | Reloj interpolado con el TSC (TEST 4938), TCG | paso real de `CLOCK_MONOTONIC` | 10 ms | 1,4 µs (×20) | 67 ns |
 | Lo mismo con KVM (run 47241759999) | paso real de `CLOCK_MONOTONIC` | 10 ms (×500000) | 260 ns (×11,3) | 23 ns |
 | vDSO (`AT_SYSINFO_EHDR`), KVM, EPYC 9V74 (run 47568932157) | paso real de `CLOCK_MONOTONIC` | 130 ns (×6,5, run 47563724927) | 30 ns (×1,5) | 20 ns |
+| ext2 vuelca los bloques sucios a los 5 s (TEST 4941), KVM (run 47279841145) | crear y borrar un fichero vacío | 2,7 ms (×216) | 11,3 µs (×2,6) | Alpine en el mismo runner |
+| Lo mismo | escribir 16 MiB + `fsync` | 42,3 MB/s | 63,1 MB/s | — |
+| `CPUID` fuera de los caminos calientes, KVM, AMD EPYC (run 47438716734) | `fork` + `waitpid` y un hilo, sin trazas | — | 59,6 µs y 18,7 µs | 79,6 µs y 27,4 µs (Alpine) |
+| Caché de bloques de RAM/16 y caché de rutas, KVM, AMD EPYC (run 47452380016; antes, run 47438716734) | releer 16 MiB en caché | 166 MB/s (×135) | 8452 MB/s (×2,6) | 22 374 MB/s (Alpine) |
+| Lo mismo | `open` + `close`; `stat` | 3,3 µs; 1,7 µs | 1,2 µs; 697 ns | 1,6 µs; 928 ns (Alpine) |
+| La tubería sondea antes de dormir, KVM, Intel Xeon 6975P-C (run 47465202260) | tubería: 1 byte de ida y vuelta | 26,1 µs (×1,1) | 4,3 µs (×0,20) | 21,4 µs (Alpine) |
+
+Las cifras de estas seis últimas filas salen del `CHANGELOG.md` ([Sin
+publicar]), donde está el detalle de cada cambio.
 
 **Reloj.** `CLOCK_MONOTONIC` y `CLOCK_REALTIME` son el tick del PIT más los
 nanosegundos que el TSC ha contado desde ese tick (`pit::monotonic_ns`). Un

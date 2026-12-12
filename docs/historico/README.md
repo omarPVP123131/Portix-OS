@@ -39,6 +39,15 @@ arriba que dice adónde fue lo que tenía vivo.
 | `RUST_MIGRATION_AND_ARCHITECTURE.md` | Migración a Rust | Nada: contiene afirmaciones falsas («100 % Rust») |
 | `ARM64_PORT_GUIDE.md` | Guía de un puerto ARM64 | Nada: ARM64 no está soportado |
 
+## Archivado el 2026-11-28 (T-150)
+
+Al revisar la referencia contra el código (T-150), un documento estaba tan desfasado que no se
+corrigió: se archivó, y escribir uno nuevo es un ticket.
+
+| Documento | Qué era | Destino de lo vivo |
+|---|---|---|
+| `STORAGE.md` | Almacenamiento como FAT32 sobre ATA PIO (anterior a la raíz ext2, al VFS con `SistemaDeFicheros` y a AHCI/NVMe) | T-193; raíz en RAM, persistencia e instalador, en `BOOT.md` |
+
 ## Archivados el 2026-11-21 (saneamiento de la auditoría externa)
 
 | Fichero(s) | Motivo |

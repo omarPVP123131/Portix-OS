@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: tabla de destino de la auditoría tal cual, archivados movidos a `docs/historico/`, `readme.md` corto, decisiones sueltas migradas a RFC auditables)
 - **Etapa:** 0
 - **Depende de:** RFC-0001
-- **Tickets:** T-052, T-053, T-054, T-055, T-140, T-141, T-148, T-150
+- **Tickets:** T-052, T-053, T-054, T-055, T-140, T-141, T-148, T-150, T-192, T-193
 - **Sustituye / absorbe:** el punto «Documentación» de «Mantenimiento continuo» del ROADMAP y `PENDIENTES.md` línea 107
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -66,6 +66,22 @@ propagan, sin cabecera de estado, texto aspiracional, comprobaciones solo de for
   (`Estado` · `Depende de` · `Revisado`), y `verificar_semantica.py` falla si falta, si cita un commit
   que no existe o si sigue «pendiente» con su ticket hecho. «Revisado» con commit solo donde el
   documento se comprobó contra el código; el resto dice «pendiente (T-150)».
+- **2026-11-28 · Revisión de la referencia (T-150).** Los 15 documentos con «pendiente (T-150)» se
+  leyeron contra el código en `99a44b4`: órdenes, opciones, rutas, constantes y cifras, con
+  `fichero:línea` en [`docs/evidencias/t150/antes.md`](../../evidencias/t150/antes.md). Lo que era un error de hecho
+  se corrigió (p. ej. la bootinfo en `0xE00000` y no en `0x600000`, `-serial stdio` sólo con
+  `--display=headless`, el sistema base de 25 paquetes y no de 6, el color de fondo, las mejoras
+  ya medidas que `LINEA_BASE.md` no recogía). Cada cabecera cita ahora ese commit. El usuario eligió:
+  - la convención de commits de `CONTRIBUTING.md` es la que se usa («T-NNN: …» y
+    `[suite completa]`); se retira la de `tipo(alcance):`, que no seguía ningún commit;
+  - las secciones de `PREREQUISITES.md` fuera de Debian/Ubuntu quedan marcadas «sin probar» y
+    T-192 las prueba o las retira;
+  - `STORAGE.md` estaba desfasado de raíz: se archiva en `docs/historico/` y T-193 escribe uno
+    nuevo desde el código;
+  - el paso de `COMPILACION_GUI_LINUX.md` que instalaba busybox con `pkg install` (sólo funciona
+    con el repositorio del runner) pasa a bash, que ya va en la base; `compilar.sh` deja de
+    depender de busybox y se probó así en QEMU;
+  - que el escritorio suponga 1024×768 se escribe en `GRAPHICS.md` y es T-194 (RFC-0015).
 
 ## Criterio de aceptación
 

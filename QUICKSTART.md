@@ -1,6 +1,6 @@
 # Guía de inicio rápido — Portix OS
 
-> **Estado:** vigente · **Depende de:** — · **Revisado:** pendiente (T-150)
+> **Estado:** vigente · **Depende de:** — · **Revisado:** `99a44b4`
 
 Esta guía parte de un clon limpio en Debian o Ubuntu. Para otras plataformas consulta [`PREREQUISITES.md`](PREREQUISITES.md).
 
@@ -22,7 +22,7 @@ sudo apt-get update
 sudo apt-get install -y \
   git curl build-essential \
   nasm qemu-system-x86 qemu-utils binutils xorriso \
-  mtools dosfstools ovmf e2fsprogs openssl gpgv xz-utils \
+  mtools dosfstools ovmf e2fsprogs openssl gpgv xz-utils zstd \
   python3 python3-venv python3-pip
 ```
 
@@ -63,7 +63,7 @@ El primer comando solo muestra ayuda. El segundo ejecuta comprobaciones de anfit
 
 ### Build de desarrollo
 
-Omite ISO, VDI y VMDK, pero genera las imágenes raw BIOS y UEFI:
+Omite ISO, VDI y VMDK; genera `portix.img`, que arranca en BIOS y en UEFI:
 
 ```bash
 python3 scripts/build.py --no-run --no-vm --no-iso
@@ -76,8 +76,8 @@ python3 scripts/build.py --no-run
 ```
 
 La construcción descarga de `deb.debian.org` el sistema base (GNU bash, nano,
-coreutils, grep, sed y sus bibliotecas: 25 paquetes, ~61 MB, firma y SHA-256
-verificados) y los instala en la raíz ext2; la caché
+coreutils, grep, sed, findutils, diffutils, less y sus bibliotecas: 25
+paquetes, ~16 MB de descarga y ~61 MB instalados, firma y SHA-256 verificados) y los instala en la raíz ext2; la caché
 queda en `build/cache-base/`. Sin red, o con `--sin-base`, la imagen sale sin
 bash (`docs/BASH_Y_TERMINAL.md`).
 

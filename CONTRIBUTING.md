@@ -1,6 +1,6 @@
 # Contribuir a Portix OS
 
-> **Estado:** vigente · **Depende de:** [RFC-0001](docs/plan/rfc/RFC-0001-gobierno.md), [RFC-0024](docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** pendiente (T-150)
+> **Estado:** vigente · **Depende de:** [RFC-0001](docs/plan/rfc/RFC-0001-gobierno.md), [RFC-0024](docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md) · **Revisado:** `99a44b4`
 
 Portix es un kernel x86_64 escrito en Rust freestanding — sin libc, sin Linux, sin abstracciones innecesarias.
 Contribuir aquí significa trabajar directamente sobre el hardware: bootloaders en ASM, drivers en Rust `no_std`, gestión de memoria manual.
@@ -58,8 +58,9 @@ que puede fallar. Buenos puntos de entrada:
 
 | Área | Dificultad | Dónde |
 |------|-----------|-------|
-| Revisar un documento de referencia contra el código (su cabecera dice «Revisado: pendiente») | Baja | T-150 |
-| Convertir comprobaciones que solo buscan un rótulo en pruebas que pueden fallar | Media | T-104, T-106 |
+| Quitar los avisos de compilación (`slot`, `pipe_id`) | Baja | T-096 |
+| Que `chdir` a una ruta que no existe dé `ENOENT`, como Linux | Baja | T-180 |
+| `/proc/*/mountinfo` con los ids reales de la tabla de montajes | Media | T-158 |
 | Que el planificador respete el nice (medir el reparto de CPU) | Media | T-155 |
 
 La consola del núcleo no gana órdenes nuevas: se queda en consola de texto
@@ -105,7 +106,8 @@ python3 scripts/build.py --mode=uefi
 python3 scripts/build.py --clean
 ```
 
-La salida serial de debug aparece en la terminal via `-serial stdio`.
+La salida serie del núcleo va a `serial.log` (en el directorio desde el que
+lanzas `build.py`). Con `--display=headless` sale en la terminal (`-serial stdio`).
 
 **Workspaces con cuota:** conserva una sola copia persistente del repositorio y únicamente su código/documentación fuente. No dejes imágenes, paquetes descargados, logs, `target/`, toolchains ni otros artefactos en ese Workspace. Ejecuta la build desde una copia temporal fuera de él y borra esa copia al terminar:
 
@@ -130,18 +132,16 @@ git clone https://github.com/<tu-usuario>/portix-os.git
 cd portix-os
 
 # Crea una rama descriptiva para tu cambio
-git checkout -b feat/comando-ls-en-terminal
-# o
-git checkout -b fix/kernel-panic-en-fat32-write
+git checkout -b t-180-chdir-enoent
 ```
 
-Nombra las ramas igual que los commits: `tipo/descripcion-breve`.
+Nombra la rama por su ticket (`t-NNN-descripcion-breve`).
 
 ### 2. Desarrolla y prueba
 
 - Haz commits atómicos — un commit, una cosa
-- Prueba en QEMU antes de subir (`--mode=iso` mínimo, `--mode=uefi` si tocaste el loader)
-- Si tu cambio afecta memoria o drivers, prueba también con `-serial stdio` para revisar la salida de debug
+- Prueba en QEMU antes de subir (`python3 scripts/build.py`, que arranca `portix.img` en BIOS, como mínimo; `--mode=uefi` si tocaste el cargador UEFI y `--mode=iso` si tocaste la ISO)
+- Si tu cambio afecta memoria o drivers, revisa también la salida serie (`serial.log`, o la terminal con `--display=headless`)
 
 ### 3. Abre el Pull Request
 
@@ -156,7 +156,8 @@ Contexto del problema que resuelve o la función que añade.
 
 ## ¿Cómo se probó?
 - [ ] Compila sin errores
-- [ ] Probado en QEMU --mode=iso
+- [ ] Probado en QEMU (BIOS, `--mode=raw`)
+- [ ] Probado en QEMU --mode=iso, si toca la ISO
 - [ ] Probado en QEMU --mode=uefi
 - [ ] No rompe funcionalidad existente
 
@@ -174,41 +175,29 @@ Decisiones de diseño, limitaciones conocidas, etc.
 
 ## Convenciones de commits
 
-### Formato
+El título empieza por el ticket y dice qué cambia, en español y en frases
+normales (sin el formato `tipo(alcance):`):
 
 ```
-tipo(alcance): descripción breve en minúsculas
+T-NNN: qué cambia, dicho para quien lee el historial [suite completa]
 ```
 
-- Máximo **50 caracteres** en el título
-- Sin punto final
-- Todo en **minúsculas**
-- Si necesitas más contexto, añade un cuerpo separado por una línea en blanco
+- `[suite completa]` al final pide a la CI la suite entera y la certificación
+  del total; la lleva todo commit que cambie código o pruebas de un ticket.
+- Al cerrar un ticket, un segundo commit deja el registro con la cifra que
+  certificó la CI: `T-NNN: registro de la certificación 3143/3143/0 (run …)`.
+- Los cambios del plan sin código empiezan por `Plan:`; los de la CI, por `CI:`.
+- Si hace falta contexto (causa, medida, qué se descartó), va en el cuerpo,
+  separado por una línea en blanco.
 
-### Tipos
+Ejemplos reales del historial:
 
-| Tipo | Cuándo usarlo |
-|------|---------------|
-| `feat` | Nueva funcionalidad (driver, comando, módulo) |
-| `fix` | Corrección de bug (kernel panic, comportamiento incorrecto) |
-| `docs` | Solo cambios en documentación |
-| `style` | Formateo, espacios — sin cambio de lógica |
-| `refactor` | Reescritura de código sin cambiar comportamiento externo |
-| `arch` | Cambios en arranque o ensamblador (`boot/`, ISRs, GDT, IDT) |
-| `perf` | Optimización de rendimiento |
-| `test` | Añadir o corregir pruebas |
-
-### Ejemplos
-
-```sh
-feat(drivers): añadir soporte inicial para ratón ps/2
-fix(mem): corregir desbordamiento en el buddy allocator
-docs(readme): actualizar guía de ejecución con qemu
-arch(boot): migrar stage2 a modo largo 64-bit
-feat(cmd): añadir comando 'ls' para listar directorio actual
-fix(fat32): corregir lectura de cluster chain en archivos grandes
-refactor(graphics): separar lógica de blit del módulo framebuffer
-perf(ata): reducir latencia en lecturas con prefetch de sectores
+```
+T-191: la IRQ 1 sin ruta despierta al lector del teclado sin tomar la tabla con espera, y read de la consola sin EOF falso [suite completa]
+T-191: registro de la certificación 3143/3143/0 (run 48889320144)
+T-189: permisos de ficheros con la regla de Linux [suite completa]
+Plan: T-186 (IPC nativa en contexto de interrupción, P2), T-187 (access sin el modo, P2) y T-188 (bind sin EADDRINUSE y vmsplice con 0 segmentos, P3), etapa 0
+CI: reintento de la suite de T-174 (apt falló en el trozo base de la run 48654568293) [suite completa]
 ```
 
 ---
@@ -261,7 +250,7 @@ Qué ocurre y qué se esperaba que ocurriera.
 3. El kernel hace panic en ...
 
 **Salida serial (si está disponible)**
-Pega aquí la salida de `-serial stdio`.
+Pega aquí la salida serie (`serial.log`, o la terminal con `--display=headless`).
 
 **Notas adicionales**
 Cualquier contexto relevante: si ocurre solo en QEMU, solo en hardware real, etc.

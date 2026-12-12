@@ -984,6 +984,22 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-181] TEST 4988: portix-wl anuncia zxdg_decoration_manager_v1 y
+    // decora en el servidor. Un cliente Wayland escrito a mano (sin libwayland)
+    // contra `portix-wl --serve --once`: el global esta en el registro; tras
+    // get_toplevel_decoration + set_mode(server_side) y el primer commit, el
+    // configure de la decoracion (modo 2) llega antes del xdg_surface.configure
+    // que lo confirma; tras ack_configure, set_mode(client_side) y unset_mode
+    // reciben otra vez server_side con un serial nuevo (el WM dibuja la barra
+    // de toda ventana; las que se decoran solas sin negociar son T-182). Antes
+    // el global no existia y Qt6 dibujaba su barra dentro de la del WM.
+    {
+        match t181_sonda_decoracion() {
+            Ok(r) => println!("[TEST 4988] portix-wl decora en el servidor: zxdg_decoration_manager_v1 anunciado, configure(server_side) antes de xdg_surface.configure y otra vez tras set_mode(client_side) y unset_mode ({})", r),
+            Err(e) => println!("[TEST 4988] FAIL: {}", e),
+        }
+    }
+
     // [T-103] TEST 4947: un solo nombre de dominio. uname y getdomainname
     // leen la misma fuente (antes uname decia localdomain y getdomainname
     // portix.local); si no cabe con su NUL, EINVAL.
@@ -56710,4 +56726,218 @@ fn t189_dac() -> u32 {
     println!("[T4981-SONDA] root={:#x} uid1001={:#x} tmp={:?}", f & 0xff_0000, a, t189_modo("/tmp"));
     t189_limpiar();
     f
+}
+
+// ── [T-181] Cliente Wayland minimo para la TEST 4988 ────────────────────────
+
+/// Mensaje Wayland: objeto, (tamano << 16 | opcode) y argumentos de 32 bits.
+fn t181_msg(out: &mut Vec<u8>, obj: u32, op: u16, args: &[u32]) {
+    let size = 8 + 4 * args.len() as u32;
+    out.extend_from_slice(&obj.to_le_bytes());
+    out.extend_from_slice(&((size << 16) | op as u32).to_le_bytes());
+    for a in args { out.extend_from_slice(&a.to_le_bytes()); }
+}
+
+/// wl_registry.bind(name, interface, version, new_id): new_id sin tipo.
+fn t181_bind(out: &mut Vec<u8>, name: u32, iface: &str, version: u32, id: u32) {
+    let mut cuerpo: Vec<u8> = Vec::new();
+    cuerpo.extend_from_slice(&name.to_le_bytes());
+    cuerpo.extend_from_slice(&(iface.len() as u32 + 1).to_le_bytes());
+    cuerpo.extend_from_slice(iface.as_bytes());
+    cuerpo.push(0);
+    while cuerpo.len() % 4 != 0 { cuerpo.push(0); }
+    cuerpo.extend_from_slice(&version.to_le_bytes());
+    cuerpo.extend_from_slice(&id.to_le_bytes());
+    let size = 8 + cuerpo.len() as u32;
+    out.extend_from_slice(&2u32.to_le_bytes()); // wl_registry = 2
+    out.extend_from_slice(&(size << 16).to_le_bytes()); // opcode 0
+    out.extend_from_slice(&cuerpo);
+}
+
+fn t181_u32(b: &[u8], i: usize) -> u32 {
+    if b.len() < i + 4 { return 0; }
+    u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
+}
+
+fn t181_dormir_ms(ms: i64) {
+    let ts = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: ms * 1_000_000 };
+    let _ = portix_rt::syscall::sys_nanosleep(&ts, core::ptr::null_mut());
+}
+
+fn t181_enviar(fd: i32, datos: &[u8]) -> Result<(), alloc::string::String> {
+    let mut hecho = 0usize;
+    while hecho < datos.len() {
+        let n = portix_rt::syscall::sys_write(fd, datos[hecho..].as_ptr(), datos.len() - hecho);
+        if n <= 0 { return Err(alloc::format!("write={}", n)); }
+        hecho += n as usize;
+    }
+    Ok(())
+}
+
+/// Eventos (objeto, opcode, argumentos) hasta el wl_callback.done de `cb`.
+/// Un wl_display.error o el cierre del servidor son error.
+fn t181_leer_hasta(fd: i32, cb: u32) -> Result<Vec<(u32, u16, Vec<u8>)>, alloc::string::String> {
+    use portix_rt::syscall as sc;
+    let mut buf: Vec<u8> = Vec::new();
+    let mut eventos: Vec<(u32, u16, Vec<u8>)> = Vec::new();
+    for _ in 0..50 {
+        let mut p = sc::PollFd { fd, events: sc::POLLIN, revents: 0 };
+        if sc::sys_poll(&mut p, 1, 100) <= 0 { continue; }
+        let mut tmp = [0u8; 4096];
+        let n = sc::sys_read(fd, tmp.as_mut_ptr(), tmp.len());
+        if n == 0 { return Err(alloc::string::String::from("el servidor cerro la conexion")); }
+        if n < 0 { if n == -11 || n == -4 { continue; } return Err(alloc::format!("read={}", n)); }
+        buf.extend_from_slice(&tmp[..n as usize]);
+        loop {
+            if buf.len() < 8 { break; }
+            let obj = t181_u32(&buf, 0);
+            let w = t181_u32(&buf, 4);
+            let size = (w >> 16) as usize;
+            if size < 8 { return Err(alloc::format!("mensaje de {} bytes", size)); }
+            if buf.len() < size { break; }
+            let args = buf[8..size].to_vec();
+            buf.drain(..size);
+            let op = (w & 0xffff) as u16;
+            if obj == 1 && op == 0 {
+                return Err(alloc::format!("wl_display.error objeto={} codigo={}", t181_u32(&args, 0), t181_u32(&args, 4)));
+            }
+            let fin = obj == cb && op == 0;
+            eventos.push((obj, op, args));
+            if fin { return Ok(eventos); }
+        }
+    }
+    Err(alloc::format!("sin wl_callback.done de {} en 5 s", cb))
+}
+
+/// (modo de la decoracion, serial del xdg_surface.configure posterior) de una
+/// tanda de eventos; exige el orden decoracion -> xdg_surface.
+fn t181_par(ev: &[(u32, u16, Vec<u8>)], deco: u32, xdg: u32) -> Option<(u32, u32)> {
+    let i = ev.iter().position(|(o, op, _)| *o == deco && *op == 0)?;
+    let j = ev.iter().position(|(o, op, _)| *o == xdg && *op == 0)?;
+    if j < i { return None; }
+    Some((t181_u32(&ev[i].2, 0), t181_u32(&ev[j].2, 0)))
+}
+
+fn t181_cliente() -> Result<alloc::string::String, alloc::string::String> {
+    use portix_rt::syscall as sc;
+    use alloc::format;
+    // El servidor recien lanzado tarda en escuchar: reintentos durante 5 s.
+    let mut fd = -1i32;
+    for _ in 0..500 {
+        let s = sc::sys_socket(1, 1, 0);
+        if s < 0 { return Err(format!("socket={}", s)); }
+        let mut addr = [0u8; 110];
+        addr[0] = 1;
+        let ruta = b"/tmp/wayland-0";
+        addr[2..2 + ruta.len()].copy_from_slice(ruta);
+        if sc::sys_connect(s as i32, addr.as_ptr(), (2 + ruta.len() + 1) as u32) == 0 { fd = s as i32; break; }
+        let _ = sc::sys_close(s as i32);
+        t181_dormir_ms(10);
+    }
+    if fd < 0 { return Err(alloc::string::String::from("portix-wl no escucha en /tmp/wayland-0 en 5 s")); }
+    let r = (|| -> Result<alloc::string::String, alloc::string::String> {
+        // 1. Registro: los globales llegan antes del done del sync.
+        let mut out = Vec::new();
+        t181_msg(&mut out, 1, 1, &[2]); // wl_display.get_registry -> 2
+        t181_msg(&mut out, 1, 0, &[3]); // wl_display.sync -> 3
+        t181_enviar(fd, &out)?;
+        let ev = t181_leer_hasta(fd, 3)?;
+        let mut globales: Vec<(u32, alloc::string::String, u32)> = Vec::new();
+        for (o, op, a) in ev.iter() {
+            if *o != 2 || *op != 0 { continue; }
+            let name = t181_u32(a, 0);
+            let len = t181_u32(a, 4) as usize;
+            if len == 0 || a.len() < 8 + len + 4 { continue; }
+            let iface = core::str::from_utf8(&a[8..8 + len - 1]).unwrap_or("").into();
+            let off = 8 + ((len + 3) & !3);
+            globales.push((name, iface, t181_u32(a, off)));
+        }
+        let buscar = |n: &str| globales.iter().find(|(_, i, _)| i == n).map(|(nm, _, v)| (*nm, *v));
+        let (Some(comp), Some(wm)) = (buscar("wl_compositor"), buscar("xdg_wm_base")) else {
+            return Err(format!("faltan wl_compositor o xdg_wm_base ({} globales)", globales.len()));
+        };
+        let Some(deco_mgr) = buscar("zxdg_decoration_manager_v1") else {
+            let nombres: Vec<&str> = globales.iter().map(|(_, i, _)| i.as_str()).collect();
+            return Err(format!("zxdg_decoration_manager_v1 no anunciado; globales: {}", nombres.join(",")));
+        };
+        // 2. Ventana con decoracion pedida en el servidor, y primer commit.
+        let mut out = Vec::new();
+        t181_bind(&mut out, comp.0, "wl_compositor", comp.1.min(4), 4);
+        t181_bind(&mut out, wm.0, "xdg_wm_base", wm.1.min(2), 5);
+        t181_bind(&mut out, deco_mgr.0, "zxdg_decoration_manager_v1", 1, 6);
+        t181_msg(&mut out, 4, 0, &[7]);      // create_surface -> 7
+        t181_msg(&mut out, 5, 2, &[8, 7]);   // get_xdg_surface -> 8
+        t181_msg(&mut out, 8, 1, &[9]);      // get_toplevel -> 9
+        t181_msg(&mut out, 6, 1, &[10, 9]);  // get_toplevel_decoration -> 10
+        t181_msg(&mut out, 10, 1, &[2]);     // set_mode(server_side)
+        t181_msg(&mut out, 7, 6, &[]);       // wl_surface.commit
+        t181_msg(&mut out, 1, 0, &[11]);     // sync -> 11
+        t181_enviar(fd, &out)?;
+        let ev = t181_leer_hasta(fd, 11)?;
+        let Some((modo1, serie1)) = t181_par(&ev, 10, 8) else {
+            return Err(format!("sin configure de la decoracion antes del xdg_surface.configure tras el primer commit ({} eventos)", ev.len()));
+        };
+        if modo1 != 2 { return Err(format!("modo tras set_mode(server_side) = {}", modo1)); }
+        // 3. ack_configure; set_mode(client_side): el servidor sigue en server_side.
+        let mut out = Vec::new();
+        t181_msg(&mut out, 8, 4, &[serie1]); // ack_configure
+        t181_msg(&mut out, 10, 1, &[1]);     // set_mode(client_side)
+        t181_msg(&mut out, 1, 0, &[12]);
+        t181_enviar(fd, &out)?;
+        let ev = t181_leer_hasta(fd, 12)?;
+        let Some((modo2, serie2)) = t181_par(&ev, 10, 8) else {
+            return Err(alloc::string::String::from("set_mode(client_side) sin configure de la decoracion y del xdg_surface"));
+        };
+        // 4. unset_mode: el servidor elige, server_side.
+        let mut out = Vec::new();
+        t181_msg(&mut out, 8, 4, &[serie2]);
+        t181_msg(&mut out, 10, 2, &[]);      // unset_mode
+        t181_msg(&mut out, 1, 0, &[13]);
+        t181_enviar(fd, &out)?;
+        let ev = t181_leer_hasta(fd, 13)?;
+        let Some((modo3, serie3)) = t181_par(&ev, 10, 8) else {
+            return Err(alloc::string::String::from("unset_mode sin configure de la decoracion y del xdg_surface"));
+        };
+        if modo2 != 2 || modo3 != 2 || serie2 == serie1 || serie3 == serie2 {
+            return Err(format!("modos {}/{}/{} series {}/{}/{}", modo1, modo2, modo3, serie1, serie2, serie3));
+        }
+        // 5. Se destruye la decoracion y se cierra.
+        let mut out = Vec::new();
+        t181_msg(&mut out, 8, 4, &[serie3]);
+        t181_msg(&mut out, 10, 0, &[]);
+        t181_msg(&mut out, 1, 0, &[14]);
+        t181_enviar(fd, &out)?;
+        let _ = t181_leer_hasta(fd, 14)?;
+        Ok(format!("modos {}/{}/{}, series {}/{}/{}", modo1, modo2, modo3, serie1, serie2, serie3))
+    })();
+    let _ = sc::sys_close(fd);
+    r
+}
+
+/// Lanza `portix-wl --serve --once`, ejecuta el cliente y espera al servidor
+/// (con --once termina al cerrarse el cliente; si no, SIGKILL a los 3 s).
+fn t181_sonda_decoracion() -> Result<alloc::string::String, alloc::string::String> {
+    use portix_rt::syscall as sc;
+    let pid = sc::sys_fork();
+    if pid == 0 {
+        let a0 = b"/bin/portix-wl\0";
+        let a1 = b"--serve\0";
+        let a2 = b"--once\0";
+        let argv: [*const u8; 4] = [a0.as_ptr(), a1.as_ptr(), a2.as_ptr(), core::ptr::null()];
+        let r = sc::sys_execve(a0.as_ptr(), argv.as_ptr() as *const u8, core::ptr::null());
+        sc::sys_exit((100 - r) as i32);
+    }
+    if pid < 0 { return Err(alloc::format!("fork={}", pid)); }
+    let r = t181_cliente();
+    let mut st = 0i32;
+    let mut salio = false;
+    for _ in 0..300 {
+        if sc::sys_waitpid(pid as i32, &mut st, 1) == pid { salio = true; break; }
+        t181_dormir_ms(10);
+    }
+    if !salio {
+        let _ = sc::sys_kill(pid as i32, 9);
+        let _ = sc::sys_waitpid(pid as i32, &mut st, 0);
+    }
+    r.map(|x| alloc::format!("{}; servidor terminado={}", x, salio))
 }

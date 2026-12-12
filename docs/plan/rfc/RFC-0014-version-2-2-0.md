@@ -76,6 +76,13 @@ Ninguna abierta.
   `/dev`). Cambia lo de T-103: `listmount` cuenta también `/proc` y `/dev`, y la TEST 4946 deja de
   descontarlos. Mejor que Linux, cuyo `mountinfo` usa ids de 32 bits que se reutilizan junto a los de
   64 bits de `statmount`. El número de generación de la tabla va a la ABI nueva: T-205 (RFC-0009).
+- **2026-11-28 · T-181 → decoraciones de servidor por protocolo.** `real.rs` (el servidor Wayland de
+  `portix-wm` y `portix-wl`) anuncia `zxdg_decoration_manager_v1` v1 y, pida el cliente lo que pida
+  (`set_mode(client_side)`, `unset_mode`), contesta `configure(server_side)` seguido de un
+  `xdg_surface.configure` que lo confirma: el WM dibuja la barra de toda ventana y es el único modo
+  sin dos barras. En el primer configure va en la misma secuencia. Qt6 deja de dibujar su barra; los
+  clientes que se decoran solos sin negociar (GTK4) son T-182. TEST 4988, un cliente Wayland sin
+  libwayland contra `portix-wl --serve --once`.
 - **2026-11-28 · Hallazgo al revisar T-158 → T-206 (P3, etapa 0).** `vfs::list_mounts()` añadía un
   «/ fat32» fijo y la autocomprobación del VFS, su único uso, no podía fallar. Pasará a leer la tabla
   única (`vfs::montajes()`) y a exigir raíz; `list_mounts()` se retira.

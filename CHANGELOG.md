@@ -10,6 +10,19 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: decoraciones de servidor por protocolo, fase 1 (T-181, RFC-0014).** Hallazgo de T-109. Salidas en [`docs/evidencias/t181/`](docs/evidencias/t181/antes.md).
+- *Antes:*
+  - `portix-wm` dibuja la barra y los botones de toda ventana, pero su servidor Wayland (`real.rs`, compartido con `portix-wl`) no anunciaba `zxdg_decoration_manager_v1`;
+  - sin el protocolo, Qt6 dibujaba su propia barra dentro de la del WM: dos barras en `QT6-STUDIO-1.png` (run 48485960421).
+- *Cambio:*
+  - global `zxdg_decoration_manager_v1` v1, con `get_toplevel_decoration` y los errores de protocolo de un toplevel inexistente o una segunda decoración;
+  - el modo es siempre `server_side`: en el primer configure va `configure(2)` de la decoración antes del `xdg_surface.configure`, y `set_mode`/`unset_mode` reciben otra vez `configure(2)` con un `xdg_surface.configure` de serial nuevo;
+  - los clientes que se decoran solos sin negociar (GTK4) siguen con dos barras: T-182.
+- *Control:*
+  - **TEST 4988 (nueva):** un cliente Wayland sin libwayland contra `portix-wl --serve --once` busca el global en el registro y comprueba modo y orden de los configure tras `set_mode(server_side)` y el primer `commit`, tras `set_mode(client_side)` y tras `unset_mode`. Antes: `zxdg_decoration_manager_v1 no anunciado`.
+  - Sonda del ecosistema gráfico (`[sonda gui]`): `QT6-STUDIO-1.png` con este `portix-wm`.
+- Total de la suite completa: **3145** (+1), por certificar.
+
 **Etapa 0: una sola tabla de montajes (T-158, RFC-0014).** Hallazgo de T-103. Salidas en [`docs/evidencias/t158/`](docs/evidencias/t158/antes.md).
 - *Antes:*
   - `/proc/self/mountinfo` se inventaba los ids (20 para la raíz, 21, 22… para los demás) y decía que la raíz colgaba de un montaje 1 que no existe; `statmount` y `listmount` (T-103) usaban los ids reales de la tabla (1, 2, 3, 4). Ningún id de una fuente existía en la otra;

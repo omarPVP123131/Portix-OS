@@ -28,7 +28,15 @@ enum Kind {
     Region, Shm, Seat, Keyboard, Pointer, XdgWmBase, XdgPositioner,
     Surface, XdgSurface, XdgToplevel, XdgPopup, ShmPool, Buffer, Callback,
     DataDeviceManager, DataDevice, DataSource, DataOffer, Viewporter, Viewport,
+    // [T-181] xdg-decoration-unstable-v1.
+    DecorationManager, ToplevelDecoration,
 }
+
+/// [T-181] zxdg_toplevel_decoration_v1.mode: el WM dibuja la barra y los
+/// botones de toda ventana, así que el modo efectivo es siempre el del
+/// servidor. Con él, Qt6 no dibuja su propia barra dentro de la del WM. Los
+/// clientes que se decoran solos sin negociar (GTK4) son T-182.
+const DECORACION_SERVIDOR: u32 = 2;
 
 #[derive(Clone, Copy)]
 struct Obj { id: u32, kind: Kind }
@@ -116,6 +124,8 @@ struct Surface {
     // [HITO2] wp_viewport: destino (px enteros) y origen (wl_fixed crudo).
     vp_dest: Option<(i32, i32)>,
     vp_src: Option<(i32, i32, i32, i32)>,
+    // [T-181] zxdg_toplevel_decoration_v1 de la ventana (0 = sin negociar).
+    decoration: u32,
 }
 
 struct Positioner {
@@ -493,6 +503,7 @@ impl Client {
             (6, "wl_subcompositor", 1),
             (7, "wl_output", 3),
             (8, "wp_viewporter", 1),
+            (9, "zxdg_decoration_manager_v1", 1),
         ] {
             let mut event = Vec::new();
             put32(&mut event, name);
@@ -518,6 +529,7 @@ impl Client {
             "xdg_wm_base" => Kind::XdgWmBase,
             "wl_data_device_manager" => Kind::DataDeviceManager,
             "wp_viewporter" => Kind::Viewporter,
+            "zxdg_decoration_manager_v1" => Kind::DecorationManager,
             _ => { self.failed = true; return None; }
         };
         self.add(id, kind);
@@ -593,11 +605,11 @@ impl Client {
 
     fn configure(&mut self, surface_id: u32) -> Option<Vec<u8>> {
         let i = self.surface_index(surface_id)?;
-        let (xdg, toplevel) = {
+        let (xdg, toplevel, decoration) = {
             let s = &mut self.surfaces[i];
             if s.configured || s.xdg == 0 || s.toplevel == 0 { return None; }
             s.configured = true;
-            (s.xdg, s.toplevel)
+            (s.xdg, s.toplevel, s.decoration)
         };
         self.serial = self.serial.wrapping_add(1);
         let serial = self.serial;
@@ -607,10 +619,37 @@ impl Client {
         put32(&mut out, 250);
         put32(&mut out, 250);
         put32(&mut out, 0);
+        // [T-181] zxdg_toplevel_decoration_v1.configure(mode) va en la misma
+        // secuencia, antes del xdg_surface.configure que la confirma.
+        if decoration != 0 {
+            header(&mut out, decoration, 0, 12);
+            put32(&mut out, DECORACION_SERVIDOR);
+        }
         // xdg_surface.configure(serial)
         header(&mut out, xdg, 0, 12);
         put32(&mut out, serial);
         println!("[T006-CONFIGURE] surface={} serial={} 250x250", surface_id, serial);
+        Some(out)
+    }
+
+    /// [T-181] Respuesta a get_toplevel_decoration, set_mode y unset_mode.
+    /// Antes del primer configure no se manda nada: `configure` incluye el
+    /// modo. Después, decoration.configure(server_side) y un xdg_surface.
+    /// configure nuevo que el cliente confirma con ack_configure.
+    fn configurar_decoracion(&mut self, decoration: u32, pedido: u32) -> Option<Vec<u8>> {
+        let i = self.surfaces.iter().position(|s| s.decoration == decoration)?;
+        let (configured, xdg, toplevel) = {
+            let s = &self.surfaces[i];
+            (s.configured, s.xdg, s.toplevel)
+        };
+        println!("[T181-DECO] toplevel={} pedido={} modo=server_side", toplevel, pedido);
+        let mut out = Vec::new();
+        if !configured || xdg == 0 { return Some(out); }
+        self.serial = self.serial.wrapping_add(1);
+        header(&mut out, decoration, 0, 12);
+        put32(&mut out, DECORACION_SERVIDOR);
+        header(&mut out, xdg, 0, 12);
+        put32(&mut out, self.serial);
         Some(out)
     }
 
@@ -1210,7 +1249,7 @@ impl Client {
                     pending_buffer: None, attached_buffer: None, callbacks: Vec::new(),
                     configured: false, title: String::new(), app_id: String::new(),
                     opaque_region: Vec::new(), input_region: None,
-                    vp_dest: None, vp_src: None,
+                    vp_dest: None, vp_src: None, decoration: 0,
                 });
                 Some(Vec::new())
             }
@@ -1381,6 +1420,38 @@ impl Client {
                 Some(Vec::new())
             }
             (Kind::XdgPopup, 1..=2) => Some(Vec::new()), // grab, reposition
+            (Kind::DecorationManager, 0) => { self.remove(id); Some(Vec::new()) } // destroy
+            (Kind::DecorationManager, 1) => { // get_toplevel_decoration(new id, toplevel)
+                let deco = a.u32()?;
+                let top = a.u32()?;
+                // Errores del protocolo: un toplevel que no existe o una segunda
+                // decoración (already_constructed). unconfigured_buffer no se
+                // aplica: cortar al cliente no gana nada.
+                let i = match self.surfaces.iter().position(|s| s.toplevel == top && top != 0) {
+                    Some(i) => i,
+                    None => { self.failed = true; return None; }
+                };
+                if self.surfaces[i].decoration != 0 {
+                    self.failed = true;
+                    return None;
+                }
+                self.add(deco, Kind::ToplevelDecoration);
+                self.surfaces[i].decoration = deco;
+                self.configurar_decoracion(deco, 0)
+            }
+            (Kind::ToplevelDecoration, 0) => { // destroy
+                self.remove(id);
+                if let Some(s) = self.surfaces.iter_mut().find(|s| s.decoration == id) {
+                    s.decoration = 0;
+                }
+                Some(Vec::new())
+            }
+            (Kind::ToplevelDecoration, 1) => { // set_mode(mode): 1 client_side, 2 server_side
+                let modo = a.u32()?;
+                if modo != 1 && modo != 2 { self.failed = true; return None; }
+                self.configurar_decoracion(id, modo)
+            }
+            (Kind::ToplevelDecoration, 2) => self.configurar_decoracion(id, 0), // unset_mode
             (Kind::XdgToplevel, 0) => {
                 self.remove(id);
                 if let Some(s) = self.surfaces.iter_mut().find(|s| s.toplevel == id) {

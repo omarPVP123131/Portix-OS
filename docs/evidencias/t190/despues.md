@@ -10,6 +10,8 @@ Dos fallos:
 
 Las siete pruebas nuevas pasan. La TEST 4904 (refcount COW), que antes fallaba, también pasa.
 
+CI: **3159/3159/0** en la run 49033149233 (`05f1072`, commit vacío con el mismo árbol que `1f8a3be`: la run 49032348891 dio 3158/3159 por la TEST 4934, la carga de 1 min que no cambió a tiempo).
+
 ## El cambio
 
 ### 1. La marca de espera interrumpible

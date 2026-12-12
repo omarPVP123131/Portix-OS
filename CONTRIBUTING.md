@@ -185,7 +185,7 @@ T-NNN: qué cambia, dicho para quien lee el historial [suite completa]
 - `[suite completa]` al final pide a la CI la suite entera y la certificación
   del total; la lleva todo commit que cambie código o pruebas de un ticket.
 - Al cerrar un ticket, un segundo commit deja el registro con la cifra que
-  certificó la CI: `T-NNN: registro de la certificación 3152/3152/0 (run …)`.
+  certificó la CI: `T-NNN: registro de la certificación 3159/3159/0 (run …)`.
 - Los cambios del plan sin código empiezan por `Plan:`; los de la CI, por `CI:`.
 - Si hace falta contexto (causa, medida, qué se descartó), va en el cuerpo,
   separado por una línea en blanco.
@@ -193,8 +193,8 @@ T-NNN: qué cambia, dicho para quien lee el historial [suite completa]
 Ejemplos reales del historial:
 
 ```
-T-185: el dispositivo DRM con pruebas que cuentan: open, VERSION, ADDFB2, recursos, dumb buffer, SETCRTC y la cola de eventos por apertura [suite completa]
-T-185: registro de la certificación 3152/3152/0 (run 49019176603)
+T-190: las señales despiertan las esperas sin plazo (SYS_RECV, waitpid, la consola y los futex) y los huérfanos se recogen solos [suite completa]
+T-190: registro de la certificación 3159/3159/0 (run 49033149233)
 T-189: permisos de ficheros con la regla de Linux [suite completa]
 Plan: T-186 (IPC nativa en contexto de interrupción, P2), T-187 (access sin el modo, P2) y T-188 (bind sin EADDRINUSE y vmsplice con 0 segmentos, P3), etapa 0
 CI: reintento de la suite de T-174 (apt falló en el trozo base de la run 48654568293) [suite completa]

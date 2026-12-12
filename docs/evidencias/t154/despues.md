@@ -34,6 +34,8 @@ Suite local con la imagen nueva (`headless_runner.py --solo http,posix`, dos CPU
 
 El total es el de T-191 con el mismo trozo (2505). Los dos fallos, T-001 y L2b, son los de siempre con `--solo`: comprobaciones del cierre que leen ficheros escritos por secciones que no se ejecutan. El desglose del runner coincide con la tabla del documento.
 
+CI: **3143/3143/0** en la run 48935966266 (`913c2ef`).
+
 | Etiqueta | Antes | Después |
 |---|---|---|
 | `SIN-SUSTRATO` | 867, sin dueño | 570, cada una con un ticket abierto |

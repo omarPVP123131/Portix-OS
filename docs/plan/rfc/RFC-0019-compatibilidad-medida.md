@@ -46,5 +46,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 |---|---|
 | `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
+| `913c2ef` | T-154: T-195…T-200 y T-202, las `SIN-SUSTRATO` de `test_posix` que llaman a una syscall sin brazo, por familia |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

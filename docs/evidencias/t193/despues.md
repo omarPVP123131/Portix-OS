@@ -27,6 +27,8 @@ OK
 
 Resumen: TOTAL 12 | PASSED 12 | FAILED 0.
 
+CI: **3159/3159/0** en la run 49034534561 (`893520e`).
+
 ## El cambio
 
 ### `docs/STORAGE.md`

@@ -193,8 +193,8 @@ T-NNN: qué cambia, dicho para quien lee el historial [suite completa]
 Ejemplos reales del historial:
 
 ```
-T-190: las señales despiertan las esperas sin plazo (SYS_RECV, waitpid, la consola y los futex) y los huérfanos se recogen solos [suite completa]
-T-190: registro de la certificación 3159/3159/0 (run 49033149233)
+T-193: STORAGE.md escrito desde el código con fichero:línea, de vuelta en docs.json; verificar_semantica comprueba las citas fichero:línea; T-090 a la etapa 0 y T-209 (NVMe como disco) [suite completa]
+T-193: registro de la certificación 3159/3159/0 (run 49034534561)
 T-189: permisos de ficheros con la regla de Linux [suite completa]
 Plan: T-186 (IPC nativa en contexto de interrupción, P2), T-187 (access sin el modo, P2) y T-188 (bind sin EADDRINUSE y vmsplice con 0 segmentos, P3), etapa 0
 CI: reintento de la suite de T-174 (apt falló en el trozo base de la run 48654568293) [suite completa]

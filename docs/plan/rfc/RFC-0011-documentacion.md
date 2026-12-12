@@ -104,5 +104,6 @@ el total no coinciden con `estado.json` o si un ticket no tiene RFC.
 | `30ab9e3` | decisiones del 2026-11-28 (4) |
 | `bfb57fd` | T-140: cabecera de los documentos de referencia y su comprobación; T-150 |
 | `5e8ca00` | T-150 hecho: los 15 documentos con «pendiente (T-150)» revisados contra el código en `99a44b4` (14 citan ese commit; `STORAGE.md` al histórico); convención de commits real en `CONTRIBUTING.md`; plataformas sin probar (T-192); `STORAGE.md` nuevo (T-193); `compilar.sh` con bash, probado en QEMU; certificado 3143/3143/0 en la run 48916698895 |
+| `893520e` | T-193 hecho: `STORAGE.md` nuevo, escrito desde el código de `1f8a3be` con `fichero:línea`, de vuelta en `docs.json`; `verificar_semantica.py` comprueba las citas `fichero:línea` de los documentos vigentes; hallazgos T-090 (adelantado a la etapa 0) y T-209; certificado 3159/3159/0 en la run 49034534561 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

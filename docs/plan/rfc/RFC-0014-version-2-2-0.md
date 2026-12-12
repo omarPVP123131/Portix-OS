@@ -69,6 +69,13 @@ Ninguna abierta.
   (3384, 3693, 3696) van a T-203, nuevo en RFC-0022; las de páginas gigantes (4546, 4547), a T-204, nuevo
   en RFC-0013; la del nice (4609), a T-155; y 4126 a `PENDIENTE`. Quedan 576 `SIN-SUSTRATO` con dueño,
   269 retiradas y 22 que pasaron a `PENDIENTE`.
+- **2026-11-28 · T-158 → una sola tabla de montajes.** `/proc` y `/dev`, que el núcleo sirve por
+  prefijo, entran en la tabla como montajes de tipo `proc` y `devtmpfs`, con id del mismo contador
+  (`SIGUIENTE_ID_MONTAJE`, nunca reutilizado). `/proc/self/mountinfo`, `/proc/mounts`, `statmount` y
+  `listmount` salen todos de `vfs::montajes()`: mismos ids y mismos padres (`/dev/shm` cuelga de
+  `/dev`). Cambia lo de T-103: `listmount` cuenta también `/proc` y `/dev`, y la TEST 4946 deja de
+  descontarlos. Mejor que Linux, cuyo `mountinfo` usa ids de 32 bits que se reutilizan junto a los de
+  64 bits de `statmount`. El número de generación de la tabla va a la ABI nueva: T-205 (RFC-0009).
 
 ## Criterio de aceptación
 

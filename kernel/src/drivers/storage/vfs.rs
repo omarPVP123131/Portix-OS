@@ -496,10 +496,59 @@ pub fn st_dev_de(path: &str) -> u64 {
     if i == usize::MAX { 0 } else { 16 + i as u64 }
 }
 
-/// (índice, punto, tipo) de los montajes de la tabla, la raíz primero.
-fn montajes_tabla() -> Vec<(usize, String, &'static str)> {
+/// [T-158] Montajes que no viven en la tabla de rutas del VFS (los sirve el
+/// propio núcleo por prefijo) pero son montajes como los demás: tienen id del
+/// mismo contador, padre, tipo y origen, y salen en `mountinfo`, `/proc/mounts`,
+/// `statmount` y `listmount`. (punto, tipo, origen, opciones, MAJ:MIN).
+const MONTAJES_DEL_NUCLEO: [(&str, &str, &str, &str, u32); 2] = [
+    ("/proc", "proc", "proc", "rw,nosuid,nodev,noexec,relatime", 0),
+    ("/dev", "devtmpfs", "devfs", "rw,nosuid,relatime", 5),
+];
+/// Ids de `MONTAJES_DEL_NUCLEO`, tomados de `SIGUIENTE_ID_MONTAJE` una sola vez
+/// (0 = sin registrar todavía).
+static IDS_DEL_NUCLEO: [core::sync::atomic::AtomicU64; 2] =
+    [core::sync::atomic::AtomicU64::new(0), core::sync::atomic::AtomicU64::new(0)];
+
+/// [T-158] Da id a `/proc` y `/dev`. `kmain` lo llama antes del primer montaje;
+/// si nadie lo ha llamado, lo hace la primera lectura de la tabla. Un id que
+/// pierde la carrera se queda sin usar: nunca se reutiliza.
+pub fn registrar_montajes_del_nucleo() {
+    use core::sync::atomic::Ordering;
+    for celda in IDS_DEL_NUCLEO.iter() {
+        if celda.load(Ordering::Acquire) == 0 {
+            let id = SIGUIENTE_ID_MONTAJE.fetch_add(1, Ordering::Relaxed);
+            let _ = celda.compare_exchange(0, id, Ordering::AcqRel, Ordering::Acquire);
+        }
+    }
+}
+
+/// [T-158] Un montaje tal como lo cuentan `/proc/self/mountinfo`, `/proc/mounts`,
+/// `statmount` y `listmount`, que salen todos de `montajes()`.
+pub struct Montaje {
+    /// Id estable: el de la tabla (`SIGUIENTE_ID_MONTAJE`), nunca reutilizado.
+    pub id: u64,
+    /// Montaje que contiene su punto (prefijo más largo); la raíz es su propio padre.
+    pub padre: u64,
+    pub punto: String,
+    pub tipo: &'static str,
+    pub origen: String,
+    pub opciones: String,
+    /// Opciones del superbloque (última columna de `mountinfo`).
+    pub opciones_sb: &'static str,
+    pub dev_menor: u32,
+}
+
+/// [T-158] La tabla de montajes entera, la única fuente de las cuatro vistas:
+/// la raíz primero, luego los de la tabla del VFS en su orden y al final los
+/// del núcleo. Antes `mountinfo` se inventaba los ids (20, 21…) y no casaban
+/// con los de `statmount`/`listmount`.
+pub fn montajes() -> Vec<Montaje> {
+    use core::sync::atomic::Ordering;
+    if IDS_DEL_NUCLEO.iter().any(|c| c.load(Ordering::Acquire) == 0) {
+        registrar_montajes_del_nucleo();
+    }
     let guard = VFS.lock();
-    let mut montajes = Vec::new();
+    let mut tabla: Vec<(usize, u64, String, &'static str)> = Vec::new();
     for i in 0..guard.count {
         let plen = guard.table[i].path_len;
         if let Ok(p) = core::str::from_utf8(&guard.table[i].path[..plen]) {
@@ -508,43 +557,49 @@ fn montajes_tabla() -> Vec<(usize, String, &'static str)> {
                 FsType::RamFs => "ramfs",
                 FsType::Ext2  => "ext2",
             };
-            montajes.push((i, String::from(p), t));
+            tabla.push((i, guard.table[i].id, String::from(p), t));
         }
     }
     drop(guard);
     // La raíz primero, como en Linux.
-    montajes.sort_by_key(|(_, p, _)| if p == "/" { 0 } else { 1 });
-    montajes
-}
-
-/// [T-103] Montajes con su id estable y el id del padre (el montaje que contiene
-/// su punto, por el prefijo más largo; la raíz es su propio padre, como en
-/// Linux), ordenados por id. Lo leen `statmount` y `listmount`.
-pub fn montajes_con_id() -> Vec<(u64, u64, String)> {
-    let guard = VFS.lock();
-    let mut v: Vec<(u64, String)> = Vec::new();
-    for i in 0..guard.count {
-        let plen = guard.table[i].path_len;
-        if let Ok(p) = core::str::from_utf8(&guard.table[i].path[..plen]) {
-            v.push((guard.table[i].id, String::from(p)));
-        }
+    tabla.sort_by_key(|(_, _, p, _)| if p == "/" { 0 } else { 1 });
+    let mut v: Vec<Montaje> = Vec::new();
+    for (i, id, p, t) in tabla {
+        let origen = origen_de(&p).unwrap_or_else(|| String::from(t));
+        let sb = if p == "/boot" { "ro" } else { "rw" };
+        v.push(Montaje {
+            id, padre: id, opciones: alloc::format!("{},relatime", sb), opciones_sb: sb,
+            punto: p, tipo: t, origen, dev_menor: 16 + i as u32,
+        });
     }
-    drop(guard);
+    for (k, (punto, tipo, origen, opciones, menor)) in MONTAJES_DEL_NUCLEO.iter().enumerate() {
+        let id = IDS_DEL_NUCLEO[k].load(Ordering::Acquire);
+        if id == 0 { continue; }
+        v.push(Montaje {
+            id, padre: id, punto: String::from(*punto), tipo: *tipo, origen: String::from(*origen),
+            opciones: String::from(*opciones), opciones_sb: "rw", dev_menor: *menor,
+        });
+    }
     let contiene = |padre: &str, hijo: &str| -> bool {
         if padre == hijo { return false; }
         if padre == "/" { return hijo.starts_with('/'); }
         hijo.len() > padre.len() && hijo.starts_with(padre) && hijo.as_bytes()[padre.len()] == b'/'
     };
-    let mut out: Vec<(u64, u64, String)> = Vec::new();
-    for (id, p) in v.iter() {
-        let padre = v.iter()
-            .filter(|(_, q)| contiene(q, p))
-            .max_by_key(|(_, q)| q.len())
-            .map(|(pid, _)| *pid)
-            .unwrap_or(*id);
-        out.push((*id, padre, p.clone()));
-    }
-    out.sort_by_key(|(id, _, _)| *id);
+    let padres: Vec<u64> = v.iter().map(|m| {
+        v.iter().filter(|q| contiene(&q.punto, &m.punto))
+            .max_by_key(|q| q.punto.len()).map(|q| q.id).unwrap_or(m.id)
+    }).collect();
+    for (m, pd) in v.iter_mut().zip(padres) { m.padre = pd; }
+    v
+}
+
+/// [T-103] (id, padre, punto, tipo) de cada montaje, ordenados por id. Lo leen
+/// `statmount` y `listmount`; desde T-158 sale de `montajes()`, como
+/// `mountinfo`, e incluye `/proc` y `/dev`.
+pub fn montajes_con_id() -> Vec<(u64, u64, String, &'static str)> {
+    let mut out: Vec<(u64, u64, String, &'static str)> =
+        montajes().into_iter().map(|m| (m.id, m.padre, m.punto, m.tipo)).collect();
+    out.sort_by_key(|(id, _, _, _)| *id);
     out
 }
 
@@ -552,30 +607,21 @@ pub fn montajes_con_id() -> Vec<(u64, u64, String)> {
 /// opciones, 0 0). Hasta 2.0.0 era un texto fijo que decía `/` en FAT32.
 pub fn proc_mounts() -> String {
     let mut out = String::new();
-    for (_, p, t) in montajes_tabla() {
-        let origen = origen_de(&p).unwrap_or_else(|| String::from(t));
-        let ro = if p == "/boot" { "ro" } else { "rw" };
-        out.push_str(&alloc::format!("{} {} {} {},relatime 0 0\n", origen, p, t, ro));
+    for m in montajes() {
+        out.push_str(&alloc::format!("{} {} {} {} 0 0\n", m.origen, m.punto, m.tipo, m.opciones));
     }
-    out.push_str("proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0\n");
-    out.push_str("devfs /dev devtmpfs rw,nosuid,relatime 0 0\n");
     out
 }
 
 /// `/proc/self/mountinfo` (formato de Linux): lo que leen GNU df y findmnt.
-/// `ID PADRE MAJ:MIN RAIZ PUNTO OPCIONES - TIPO ORIGEN OPCIONES_SB`.
+/// `ID PADRE MAJ:MIN RAIZ PUNTO OPCIONES - TIPO ORIGEN OPCIONES_SB`, con los
+/// mismos ids y padres que `statmount`/`listmount` (T-158).
 pub fn proc_mountinfo() -> String {
     let mut out = String::new();
-    let raiz_id = 20u64;
-    let mut siguiente = 21u64;
-    for (i, p, t) in montajes_tabla() {
-        let origen = origen_de(&p).unwrap_or_else(|| String::from(t));
-        let ro = if p == "/boot" { "ro" } else { "rw" };
-        let (id, padre) = if p == "/" { (raiz_id, 1) } else { let id = siguiente; siguiente += 1; (id, raiz_id) };
-        out.push_str(&alloc::format!("{} {} 0:{} / {} {},relatime - {} {} {}\n", id, padre, 16 + i, p, ro, t, origen, ro));
+    for m in montajes() {
+        out.push_str(&alloc::format!("{} {} 0:{} / {} {} - {} {} {}\n",
+            m.id, m.padre, m.dev_menor, m.punto, m.opciones, m.tipo, m.origen, m.opciones_sb));
     }
-    out.push_str(&alloc::format!("{} {} 0:0 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw\n", siguiente, raiz_id));
-    out.push_str(&alloc::format!("{} {} 0:5 / /dev rw,nosuid,relatime - devtmpfs devfs rw\n", siguiente + 1, raiz_id));
     out
 }
 

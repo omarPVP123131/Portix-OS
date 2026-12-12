@@ -396,6 +396,8 @@ unsafe {
     term.write_line("Escribe 'ayuda' para comandos.", LineColor::Info);
     term.write_empty();
 
+    // [T-158] /proc y /dev, montajes del núcleo, con id antes que el resto.
+    crate::drivers::storage::vfs::registrar_montajes_del_nucleo();
     crate::drivers::storage::vfs::mount("/tmp", crate::drivers::storage::vfs::FsType::RamFs);
     crate::drivers::storage::vfs::mount("/dev/shm", crate::drivers::storage::vfs::FsType::RamFs);
 

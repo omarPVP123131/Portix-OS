@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (dirección, 2026-11-28: las 6 ideas, primero permisos por recurso; la ABI vieja y los duplicados de GNU se retiran en la 3.0.0). La ABI concreta se redacta después como RFC propia
 - **Etapa:** E (pero condiciona el diseño de B y D)
 - **Depende de:** RFC-0002, RFC-0008
-- **Tickets:** T-078, T-144, T-149
+- **Tickets:** T-078, T-144, T-149, T-205
 - **Sustituye / absorbe:** «La ABI nativa tiene que ganarse el sitio» (`MODELO_DOS_ABIS.md` §6.1-3); `PORTIX_SDK_GUIDE.md` cambiará
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -55,6 +55,11 @@ Linux traduce, la nativa los expone directamente. Así no hay dos núcleos ni el
   ABI nueva (T-144).
 - **2026-11-28 · `mkfs.ext2`, `mkfs.fat`, `fdisk` y `git` propios** se quedan, avisando de lo que no
   hacen, y se retiran con T-144. La condición es que los de Debian funcionen dentro de Portix (T-149).
+- **2026-11-28 · Generación de la tabla de montajes (T-205, al hacer T-158).** Desde T-158 hay una sola
+  tabla de montajes con ids que no se reutilizan, de la que salen `mountinfo`, `/proc/mounts`,
+  `statmount` y `listmount`. Falta que un lector sepa si cambió entre dos lecturas sin releerla
+  entera: un número de generación que sube con cada montaje y desmontaje. Linux solo lo avisa por
+  `poll` sobre `mountinfo`. Entra en la ABI nueva, en la etapa E.
 
 ## Criterio de aceptación
 

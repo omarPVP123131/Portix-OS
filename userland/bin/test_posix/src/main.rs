@@ -871,18 +871,22 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // [T-103] TEST 4946: statmount y listmount leen la tabla de montajes real
     // (antes, un montaje inventado y los ids fijos [1, 2]). listmount(0) da
-    // tantos montajes como lineas de disco tiene /proc/mounts (las de proc y
-    // devfs son virtuales); hay un solo montaje que es su propio padre (la
-    // raiz) y su tipo es el de "/" en /proc/mounts; los hijos de la raiz son
-    // todos los demas; la paginacion por param continua donde se dejo; un id
-    // que no existe da ENOENT.
+    // tantos montajes como lineas tiene /proc/mounts (desde T-158 /proc y /dev
+    // son montajes de la tabla, con su id); hay un solo montaje que es su
+    // propio padre (la raiz) y su tipo es el de "/" en /proc/mounts; los hijos
+    // de la raiz son los que no cuelgan de otro montaje (/dev/shm cuelga de
+    // /dev); la paginacion por param continua donde se dejo; un id que no
+    // existe da ENOENT.
     {
         use portix_rt::syscall as sc;
         let mut ids = [0u64; 32];
         let req = sc::MntIdReq { size: core::mem::size_of::<sc::MntIdReq>() as u32, spare: 0, mnt_id: 0, param: 0 };
         let n = sc::sys_listmount(&req, ids.as_mut_ptr(), ids.len(), 0);
         let mounts = portix_rt::fs::read_to_string("/proc/mounts").unwrap_or_default();
-        let de_disco = mounts.lines().filter(|l| { let p = l.split(' ').nth(1).unwrap_or(""); p != "/proc" && p != "/dev" }).count();
+        let de_disco = mounts.lines().count();
+        let puntos: Vec<&str> = mounts.lines().filter_map(|l| l.split(' ').nth(1)).collect();
+        let anidados = puntos.iter().filter(|h| puntos.iter().any(|p| *p != "/" && p != *h
+            && h.len() > p.len() && h.starts_with(*p) && h.as_bytes()[p.len()] == b'/')).count() as isize;
         let tipo_raiz = mounts.lines().find(|l| l.split(' ').nth(1) == Some("/")).and_then(|l| l.split(' ').nth(2)).unwrap_or("");
         let magia_raiz: u64 = match tipo_raiz { "ext2" => 0xEF53, "vfat" => 0x4d44, "ramfs" => 0x01021994, _ => 0 };
         let mut raices = 0; let mut raiz = 0u64; let mut tipo = 0u64; let mut malos = 0;
@@ -903,10 +907,80 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut sx = sc::Statmount::default();
         let nx = sc::sys_statmount(&rx, &mut sx, core::mem::size_of::<sc::Statmount>(), 0);
         if n >= 2 && n as usize == de_disco && malos == 0 && raices == 1 && magia_raiz != 0 && tipo == magia_raiz
-            && nh == n - 1 && np == n - 1 && resto[0] == ids[1] && nx == -2 {
+            && nh as isize == n as isize - 1 - anidados && np == n - 1 && resto[0] == ids[1] && nx == -2 {
             println!("[TEST 4946] statmount y listmount reales: {} montajes como en /proc/mounts, una raiz de tipo {} y sus {} hijos; paginacion y ENOENT", n, tipo_raiz, nh);
         } else {
-            println!("[TEST 4946] FAIL: n={} de_disco={} malos={} raices={} tipo={:#x} raiz_en_proc={} hijos={} paginados={} id_falso={}", n, de_disco, malos, raices, tipo, tipo_raiz, nh, np, nx);
+            println!("[TEST 4946] FAIL: n={} de_disco={} anidados={} malos={} raices={} tipo={:#x} raiz_en_proc={} hijos={} paginados={} id_falso={}", n, de_disco, anidados, malos, raices, tipo, tipo_raiz, nh, np, nx);
+        }
+    }
+
+    // [T-158] TEST 4987: mountinfo y statmount/listmount son la misma tabla.
+    // Cada linea de /proc/self/mountinfo (ID PADRE MAJ:MIN RAIZ PUNTO ... -
+    // TIPO ...) tiene en statmount(ID) el mismo id, el mismo padre y la magia
+    // de su tipo; el conjunto de ids de mountinfo es el de listmount(0); cada
+    // montaje que no es la raiz sale en listmount(PADRE); /proc (proc) y /dev
+    // (devtmpfs) estan con id propio y /dev/shm cuelga de /dev; /proc/mounts
+    // tiene los mismos puntos en el mismo orden. Antes mountinfo se inventaba
+    // los ids (20, 21...) y daba 0 a /proc y /dev.
+    {
+        use portix_rt::syscall as sc;
+        let info = portix_rt::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+        let mounts = portix_rt::fs::read_to_string("/proc/mounts").unwrap_or_default();
+        let mut ids = [0u64; 32];
+        let req = sc::MntIdReq { size: core::mem::size_of::<sc::MntIdReq>() as u32, spare: 0, mnt_id: 0, param: 0 };
+        let n = sc::sys_listmount(&req, ids.as_mut_ptr(), ids.len(), 0);
+        let lista: &[u64] = if n > 0 { &ids[..n as usize] } else { &[] };
+        // fallos: bit 0 linea mal formada, 1 statmount falla o id distinto,
+        // 2 padre distinto, 3 tipo distinto, 4 id que listmount(0) no da,
+        // 5 id repetido, 6 no sale en listmount(padre), 7 conjuntos distintos,
+        // 8 falta /proc proc, 9 falta /dev devtmpfs, 10 /dev/shm no cuelga de
+        // /dev, 11 /proc/mounts con otros puntos u otro orden.
+        let mut fallos = 0u32;
+        let mut vistos: Vec<u64> = Vec::new();
+        let mut puntos: Vec<(String, u64, u64)> = Vec::new();
+        for l in info.lines() {
+            let c: Vec<&str> = l.split(' ').collect();
+            let guion = c.iter().position(|x| *x == "-");
+            let (Some(g), true) = (guion, c.len() >= 7) else { fallos |= 1; continue; };
+            let (Ok(id), Ok(padre)) = (c[0].parse::<u64>(), c[1].parse::<u64>()) else { fallos |= 1; continue; };
+            let tipo = c.get(g + 1).copied().unwrap_or("");
+            let magia: u64 = match tipo { "ext2" => 0xEF53, "vfat" => 0x4d44, "ramfs" | "devtmpfs" => 0x01021994, "proc" => 0x9fa0, _ => 0 };
+            let r = sc::MntIdReq { size: core::mem::size_of::<sc::MntIdReq>() as u32, spare: 0, mnt_id: id, param: 0 };
+            let mut sm = sc::Statmount::default();
+            let rc = sc::sys_statmount(&r, &mut sm, core::mem::size_of::<sc::Statmount>(), 0);
+            if rc != 0 || sm.mnt_id != id { fallos |= 1 << 1; }
+            else {
+                if sm.mnt_parent_id != padre { fallos |= 1 << 2; }
+                if magia == 0 || sm.fs_type != magia { fallos |= 1 << 3; }
+            }
+            if !lista.contains(&id) { fallos |= 1 << 4; }
+            if vistos.contains(&id) { fallos |= 1 << 5; }
+            vistos.push(id);
+            if padre != id {
+                let rq = sc::MntIdReq { size: core::mem::size_of::<sc::MntIdReq>() as u32, spare: 0, mnt_id: padre, param: 0 };
+                let mut hijos = [0u64; 32];
+                let nh = sc::sys_listmount(&rq, hijos.as_mut_ptr(), hijos.len(), 0);
+                if nh <= 0 || !hijos[..nh as usize].contains(&id) { fallos |= 1 << 6; }
+            }
+            puntos.push((alloc::format!("{} {}", c[4], tipo), id, padre));
+        }
+        if vistos.len() != lista.len() || lista.iter().any(|i| !vistos.contains(i)) { fallos |= 1 << 7; }
+        let buscar = |pt: &str| puntos.iter().find(|(p, _, _)| p.split(' ').next() == Some(pt)).cloned();
+        let proc_ = buscar("/proc"); let dev = buscar("/dev"); let shm = buscar("/dev/shm");
+        if !matches!(&proc_, Some((p, _, _)) if p == "/proc proc") { fallos |= 1 << 8; }
+        if !matches!(&dev, Some((p, _, _)) if p == "/dev devtmpfs") { fallos |= 1 << 9; }
+        if let (Some((_, _, pshm)), Some((_, idev, _))) = (&shm, &dev) { if pshm != idev { fallos |= 1 << 10; } }
+        else if shm.is_some() { fallos |= 1 << 10; }
+        let de_mounts: Vec<&str> = mounts.lines().filter_map(|l| l.split(' ').nth(1)).collect();
+        let de_info: Vec<&str> = puntos.iter().filter_map(|(p, _, _)| p.split(' ').next()).collect();
+        if de_mounts != de_info { fallos |= 1 << 11; }
+        if fallos == 0 && puntos.len() >= 4 && n as usize == puntos.len() {
+            println!("[TEST 4987] mountinfo y statmount/listmount cuentan los mismos {} montajes con los mismos ids y padres, /proc y /dev incluidos", puntos.len());
+            for l in info.lines() { println!("[TEST 4987]   mountinfo: {}", l); }
+        } else {
+            println!("[TEST 4987] FAIL: fallos={:#x} lineas={} listmount={} (bits: 0 linea mal formada, 1 statmount, 2 padre, 3 tipo, 4 id ausente de listmount, 5 repetido, 6 listmount(padre), 7 conjuntos, 8 /proc, 9 /dev, 10 /dev/shm, 11 /proc/mounts)", fallos, puntos.len(), n);
+            for l in info.lines() { println!("[TEST 4987]   mountinfo: {}", l); }
+            println!("[TEST 4987]   listmount: {:?}", lista);
         }
     }
 

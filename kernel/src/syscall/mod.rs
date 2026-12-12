@@ -11351,7 +11351,7 @@ fn magia_fs(tipo: &str) -> i64 {
     match tipo {
         t if t.starts_with("ext2") || t.starts_with("ext") => 0xEF53,
         t if t.starts_with("fat") || t.starts_with("vfat") => 0x4d44,
-        t if t.starts_with("ramfs") || t.starts_with("tmpfs") => 0x01021994,
+        t if t.starts_with("ramfs") || t.starts_with("tmpfs") || t == "devtmpfs" => 0x01021994,
         t if t.starts_with("proc") => 0x9fa0,
         _ => 0x50455254,
     }
@@ -14047,11 +14047,13 @@ fn sys_statmount(req_ptr: usize, buf_ptr: usize, bufsize: usize, flags: u64) -> 
         return -14;
     }
     let mnt_id = u64::from_ne_bytes(rb[8..16].try_into().unwrap_or_default());
-    let Some((id, padre, punto)) = crate::drivers::storage::vfs::montajes_con_id()
-        .into_iter().find(|(i, _, _)| *i == mnt_id) else {
+    let Some((id, padre, _punto, nombre)) = crate::drivers::storage::vfs::montajes_con_id()
+        .into_iter().find(|(i, _, _, _)| *i == mnt_id) else {
         return -2; // -ENOENT
     };
-    let tipo = crate::drivers::storage::vfs::con_fs(&punto, |fs| magia_fs(fs.tipo())).unwrap_or(0x50455254);
+    // [T-158] El tipo sale de la tabla de montajes (la misma que `mountinfo`):
+    // `/proc` y `/dev` no tienen un `SistemaDeFicheros` detrás.
+    let tipo = magia_fs(nombre);
     let sm = Statmount {
         size: sm_size as u32,
         mnt_id: id,
@@ -14095,12 +14097,12 @@ fn sys_listmount(req_ptr: usize, mnt_ids_ptr: usize, nr_mnt_ids: usize, flags: u
     let padre = u64::from_ne_bytes(rb[8..16].try_into().unwrap_or_default());
     let desde = u64::from_ne_bytes(rb[16..24].try_into().unwrap_or_default());
     let montajes = crate::drivers::storage::vfs::montajes_con_id();
-    if padre != 0 && !montajes.iter().any(|(i, _, _)| *i == padre) {
+    if padre != 0 && !montajes.iter().any(|(i, _, _, _)| *i == padre) {
         return -2; // -ENOENT
     }
     let ids: alloc::vec::Vec<u64> = montajes.iter()
-        .filter(|(i, p, _)| *i > desde && (padre == 0 || (*p == padre && *i != padre)))
-        .map(|(i, _, _)| *i)
+        .filter(|(i, p, _, _)| *i > desde && (padre == 0 || (*p == padre && *i != padre)))
+        .map(|(i, _, _, _)| *i)
         .take(nr_mnt_ids)
         .collect();
     let mut out = alloc::vec::Vec::with_capacity(ids.len() * 8);

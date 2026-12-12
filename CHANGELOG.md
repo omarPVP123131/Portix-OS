@@ -10,6 +10,21 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: una sola tabla de montajes (T-158, RFC-0014).** Hallazgo de T-103. Salidas en [`docs/evidencias/t158/`](docs/evidencias/t158/antes.md).
+- *Antes:*
+  - `/proc/self/mountinfo` se inventaba los ids (20 para la raíz, 21, 22… para los demás) y decía que la raíz colgaba de un montaje 1 que no existe; `statmount` y `listmount` (T-103) usaban los ids reales de la tabla (1, 2, 3, 4). Ningún id de una fuente existía en la otra;
+  - `/proc` y `/dev` salían en `mountinfo` y `/proc/mounts` como líneas fijas, fuera de la tabla: `listmount` no los contaba;
+  - `/dev/shm` decía colgar de la raíz.
+- *Cambio:*
+  - `/proc` (`proc`) y `/dev` (`devtmpfs`) son montajes de la tabla, con id del mismo contador, que nunca se reutiliza. El núcleo les da id al arrancar, antes que a `/tmp`;
+  - `vfs::montajes()` es la única fuente de `mountinfo`, `/proc/mounts`, `statmount` y `listmount`. El padre es el montaje con el prefijo más largo, así que `/dev/shm` cuelga de `/dev`;
+  - `statmount` toma el tipo de la tabla: `devtmpfs` da la magia de `tmpfs` (0x01021994), `proc` la de `proc` (0x9fa0).
+- *Control:*
+  - **TEST 4987 (nueva):** cada línea de `mountinfo` tiene en `statmount` el mismo id, el mismo padre y la magia de su tipo. El conjunto de ids es el de `listmount(0)`, cada montaje sale en `listmount(padre)`, están `/proc` y `/dev`, y `/proc/mounts` tiene los mismos puntos en el mismo orden. Antes: `fallos=0x4d2`.
+  - **TEST 4946 (rehecha):** `listmount(0)` da tantos montajes como líneas tiene `/proc/mounts`, sin descontar `/proc` y `/dev`. Los hijos de la raíz son los que no cuelgan de otro montaje.
+- T-205, nuevo (RFC-0009, etapa E, P3): número de generación de la tabla de montajes, para saber si cambió entre dos lecturas.
+- Total de la suite completa: **3144** (+1), sin certificar.
+
 **Etapa 0: las retiradas de T-154, revisadas (RFC-0014).** Decisión del usuario del 2026-11-28. Detalle en [`docs/evidencias/t154/despues.md`](docs/evidencias/t154/despues.md).
 - Siete de las 276 retiradas sí tenían dueño y vuelven a `test_posix` y a `headless_runner.py`:
   - 3384, 3693 y 3696 (USB) → T-203, nuevo (RFC-0022, P3). El driver xHCI del núcleo ya lee la velocidad del puerto y hace la transferencia de control por EP0, pero ninguna prueba lo ejecuta con un dispositivo conectado, y no hay driver HID;

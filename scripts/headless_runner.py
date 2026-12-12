@@ -8205,6 +8205,7 @@ class PortixHeadlessRunner:
         ("[TEST 4944] cambiar la hora es de root", "TEST 4944: settimeofday/clock_settime reales y solo root, EINVAL con zona horaria o antes del monotono (T-103)"),
         ("[TEST 4945] planificacion honesta", "TEST 4945: solo SCHED_OTHER; tiempo real EPERM; nice real por sched_setattr (T-103)"),
         ("[TEST 4946] statmount y listmount reales", "TEST 4946: statmount/listmount sobre la tabla de montajes real (T-103)"),
+        ("[TEST 4987] mountinfo y statmount/listmount cuentan los mismos", "TEST 4987: cada linea de mountinfo tiene en statmount el mismo id, padre y tipo; los ids son los de listmount, /proc y /dev incluidos (T-158)"),
         ("[TEST 4947] un solo nombre de dominio", "TEST 4947: uname y getdomainname con la misma fuente (T-103)"),
         ("[TEST 4948] ptrace con credenciales", "TEST 4948: ptrace solo sobre descendientes propios, PR_SET_PTRACER o root (T-159)"),
         ("[TEST 4949] pidfd_getfd y kcmp con credenciales", "TEST 4949: pidfd_getfd con la regla de ptrace y kcmp con la de lectura (T-159)"),

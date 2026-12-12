@@ -88,6 +88,19 @@ class VerificarSemantica(unittest.TestCase):
         self.assertEqual(self.errores_con("Texto.", cabecera=self.cabecera(f"`{sha}`")), [])
         self.assertTrue(self.errores_con("Texto.", cabecera=self.cabecera("`0123abc`")))
 
+    def test_cita_fichero_linea(self):
+        # [T-193] Una cita `fichero:línea` tiene que apuntar a un fichero y a líneas que existan.
+        fuente = self.tmp / "kernel" / "src" / "fs" / "modulo.rs"
+        fuente.parent.mkdir(parents=True)
+        fuente.write_text("".join(f"// línea {i}\n" for i in range(1, 11)), encoding="utf-8")
+        self.assertEqual(self.errores_con("El contrato está en `fs/modulo.rs:3-10` y `kernel/src/fs/modulo.rs:1`."), [])
+        e = self.errores_con("Ver `fs/modulo.rs:11`.")
+        self.assertEqual(len(e), 1); self.assertIn("tiene 10 líneas", e[0])
+        e = self.errores_con("Ver `fs/modulo.rs:8-12`.")
+        self.assertEqual(len(e), 1); self.assertIn("tiene 10 líneas", e[0])
+        e = self.errores_con("Ver `fs/otro.rs:2`.")
+        self.assertEqual(len(e), 1); self.assertIn("no existe", e[0])
+
     def test_bloques_de_codigo_se_saltan(self):
         self.assertEqual(self.errores_con("```\nT-999 en un ejemplo\n```"), [])
 

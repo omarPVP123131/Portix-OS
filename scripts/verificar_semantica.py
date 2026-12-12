@@ -13,6 +13,10 @@ Los enlaces los vigila `verificar_enlaces.py` y las cifras `verificar_estado.py`
 3. **Documentos que existen.** Una ruta `algo.md` entre comillas invertidas tiene que existir.
    Si el documento está archivado en `docs/historico/`, la línea tiene que decirlo (origen,
    archivado, absorbido…): un archivado no puede citarse como si siguiera vigente.
+4. **Citas `fichero:línea` que apuntan a algo** (T-193). `ruta.rs:120` o `ruta.rs:120-140` entre
+   comillas invertidas tiene que nombrar un fichero que exista (desde la raíz, desde
+   `kernel/src/` o junto al documento) y unas líneas dentro de su longitud. No detecta una línea
+   que se haya movido, sí un fichero renombrado o borrado y una cita que se sale del fichero.
 
 La columna «Origen» de `TICKETS.md` se salta: cuenta de dónde salió cada ticket.
 """
@@ -48,6 +52,22 @@ AFIRMA_ABIERTO = re.compile(
     rf"\b(?:faltan?|pendientes?|quedan?|se absorber[áa] con|por hacer:?)\s+({LISTA})", re.I)
 ESTADO_ENTRE_PARENTESIS = re.compile(r"\b(T-\d{3})\s*\((hecho|listo|en espera|en curso|bloqueado)\)", re.I)
 RUTA_MD = re.compile(r"`([\w./-]+\.md)`")
+CITA_LINEA = re.compile(
+    r"`((?:[\w.-]+/)*[\w.-]+\.(?:rs|py|asm|sh|c|h|S|ld|toml|json|yml|yaml)):(\d+)(?:-(\d+))?`")
+# Desde dónde se resuelve una cita `fichero:línea` (además de la carpeta del documento).
+BASES_CITA = (".", "kernel/src")
+
+
+def comprobar_cita(raiz: Path, doc: Path, ruta: str, desde: int, hasta: int) -> str | None:
+    """None si `ruta:desde-hasta` existe; si no, el motivo."""
+    candidatos = [b / ruta for b in [raiz / x for x in BASES_CITA] + [doc.parent] if (b / ruta).is_file()]
+    if not candidatos:
+        return f"cita `{ruta}:{desde}` y `{ruta}` no existe (ni desde la raíz, ni desde kernel/src/, ni junto al documento)"
+    lineas = len(candidatos[0].read_text(encoding="utf-8", errors="replace").splitlines())
+    if desde < 1 or hasta < desde or hasta > lineas:
+        rango = f"{desde}-{hasta}" if hasta != desde else str(desde)
+        return f"cita `{ruta}:{rango}` y `{ruta}` tiene {lineas} líneas"
+    return None
 
 
 def expandir(lista: str) -> list[str]:
@@ -165,6 +185,9 @@ def comprobar(raiz: Path = RAIZ) -> list[str]:
             for t, estado in ESTADO_ENTRE_PARENTESIS.findall(texto):
                 if t in tickets and tickets[t].lower() != estado.lower():
                     errores.append(f"{donde}: {t} ({estado}) y en TICKETS.md está «{tickets[t]}»")
+            for m in CITA_LINEA.finditer(texto):
+                if e := comprobar_cita(raiz, f, m[1], int(m[2]), int(m[3] or m[2])):
+                    errores.append(f"{donde}: {e}")
             contexto = re.sub(r"`[^`]*`|\]\([^)]*\)", "", texto)  # sin rutas: «VIEJO.md» no es contexto
             for ruta in RUTA_MD.findall(texto):
                 nombre = ruta.rsplit("/", 1)[-1]

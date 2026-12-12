@@ -33,6 +33,7 @@
           "ESCRITORIO",
           "BOOT",
           "MEMORY",
+          "STORAGE",
           "GRAPHICS",
           "ABI_SYSCALLS"
         ]

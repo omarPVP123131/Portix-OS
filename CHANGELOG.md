@@ -10,6 +10,16 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: `STORAGE.md` escrito desde el código (T-193, RFC-0011).** Hallazgo de T-150. Salidas en [`docs/evidencias/t193/`](docs/evidencias/t193/antes.md).
+- *Antes:* el `STORAGE.md` que había describía FAT32 sobre ATA PIO como único almacenamiento y se archivó en T-150; no había documento vigente de almacenamiento. Una cita `fichero:línea` a un fichero inexistente o fuera de su longitud no la detectaba nada.
+- *Cambio:*
+  - [`docs/STORAGE.md`](docs/STORAGE.md) nuevo, revisado contra `1f8a3be`, con `fichero:línea` en cada afirmación: el contrato `SistemaDeFicheros`, el VFS y su volcado diferido, lo que se monta al arrancar, ext2 en `/`, FAT32 de solo lectura en `/boot`, ramfs, devfs, procfs, los dispositivos, persistencia, A/B e instalador, y las llamadas. Vuelve a `docs.json`;
+  - `verificar_semantica.py` comprueba cada cita `fichero:línea` de los documentos vigentes: el fichero tiene que existir y las líneas, caber en él (las 162 que había cumplían);
+  - el comentario de cabecera de `kernel/src/fs/ext2.rs` decía «escritura inmediata»; la escritura es diferida desde 2.2.0. Corregido, sin tocar código.
+- *Control:* la prueba nueva de `test_verificar_semantica.py` falla con el comprobador anterior (una cita que se sale del fichero pasa sin error) y pasa con el nuevo.
+- *Hallazgos:* `mount(2)` con ext2, ext4 o vfat devuelve 0 sin montar nada → T-090, adelantado a la etapa 0; NVMe no se registra como disco → T-209 (P2).
+- Total de la suite completa: **3159** (sin cambios), por certificar.
+
 **Etapa 0: las señales despiertan las esperas sin plazo (T-190, RFC-0025).** Hallazgo de T-186. Salidas en [`docs/evidencias/t190/`](docs/evidencias/t190/antes.md).
 - *Antes:* ninguna señal sacaba de la espera a un proceso bloqueado sin plazo. `kill -9` dejaba para siempre en `Blocked` a quien esperaba en `SYS_RECV`, en `waitpid`/`wait4` o leyendo la consola. En un futex sin plazo (`FUTEX_WAIT`, `futex_waitv`, `FUTEX_LOCK_PI`) lo sacaba el vigilante de 4 s y la llamada volvía a dormir con la señal pendiente. Así se colgó la suite en T-186.
 - *Cambio:*

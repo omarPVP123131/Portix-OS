@@ -37,6 +37,10 @@ Ninguna abierta.
 - **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
 - **2026-11-28** · revisada: la optimización va en la etapa D según RFC-0003, y las comparaciones con Linux solo valen con las mitigaciones activas según RFC-0007.
 - **2026-11-28 · T-154, revisión de las retiradas →** páginas gigantes para procesos (THP y `MAP_HUGETLB`) es T-204, en la etapa D: hoy solo el mapa del núcleo usa páginas de 2 MB y 1 GB. Le cuelgan las `SIN-SUSTRATO` 4546 y 4547 de `test_posix`.
+- **2026-11-28 · Hallazgo de T-193 → T-090 adelantado a la etapa 0.** `mount(2)` con tipo ext2, ext4
+  o vfat devolvía 0 sin montar nada: ignora el dispositivo y deja una entrada vacía en la tabla. El
+  usuario eligió montar de verdad el dispositivo pedido ya, en vez de un error honesto hasta la
+  etapa D.
 
 ## Criterio de aceptación
 

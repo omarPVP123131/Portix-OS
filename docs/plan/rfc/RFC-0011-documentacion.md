@@ -83,6 +83,12 @@ propagan, sin cabecera de estado, texto aspiracional, comprobaciones solo de for
     depender de busybox y se probó así en QEMU;
   - que el escritorio suponga 1024×768 se escribe en `GRAPHICS.md` y es T-194 (RFC-0015).
 
+- **2026-11-28 · T-193 → `STORAGE.md` nuevo.** Escrito desde el código de `1f8a3be`, con
+  `fichero:línea` en cada afirmación, y de vuelta en `docs.json`. El usuario eligió que
+  `verificar_semantica.py` compruebe esas citas en todos los documentos vigentes: el fichero tiene
+  que existir (desde la raíz, desde `kernel/src/` o junto al documento) y las líneas, caber en él.
+  No detecta una línea que se haya movido; sí un fichero renombrado o borrado. Las 162 citas que
+  había ya cumplían.
 ## Criterio de aceptación
 
 Ningún documento vigente contradice al plan maestro; `check_repo.py` falla si la versión o

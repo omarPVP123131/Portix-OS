@@ -5,15 +5,15 @@
 //   • Formato ext2 estándar rev 1 (lo que crea `mke2fs -t ext2` en Linux): el
 //     volumen que escribe Portix debe pasar `e2fsck -fn` en el anfitrión y
 //     poder leerse con `debugfs`. Nada de "ext2 propio".
-//   • [T-001] Caché de bloques de escritura inmediata (write-through): arena
-//     fija de 2 MiB, correspondencia directa (bloque -> ranura). Las lecturas
+//   • [T-001] Caché de bloques: arena fija (2 MiB; la raíz, RAM/16 entre 2 y
+//     64 MiB, ver CACHE_GRANDE_MAX), asociativa por conjuntos. Las lecturas
 //     repetidas de inodos, directorios, mapas de bits e indirectos se sirven
-//     de memoria; toda escritura va al disco en el acto (y actualiza la
-//     ranura), de modo que un corte de corriente deja el volumen igual que
-//     antes de la caché: `e2fsck -fn` limpio. Aciertos/fallos se cuentan y
-//     `bench` los publica. El superbloque y la tabla de descriptores de grupo
-//     se mantienen en memoria y se vuelcan (primario + copias de respaldo) al
-//     final de cada operación que los modifica.
+//     de memoria. [2.2.0] Las escrituras ya no van al disco en el acto: se
+//     quedan en el lote hasta VOLCADO_DIFERIDO_TICKS (5 s, como Linux), un
+//     fsync/sync/syncfs, desmontar, apagar o LOTE_MAX_BYTES; el volumen
+//     volcado pasa `e2fsck -fn`. Aciertos y fallos se cuentan y `bench` los
+//     publica. El superbloque y la tabla de descriptores de grupo viven en
+//     memoria y se vuelcan (primario + copias de respaldo) con el lote.
 //   • Se rechaza montar cualquier volumen con características `incompat`
 //     desconocidas (p. ej. extents de ext4) o `ro_compat` que no sepamos
 //     mantener: antes "no montado" que "corrompido".

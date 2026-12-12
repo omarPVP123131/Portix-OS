@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (en curso)
 - **Etapa:** 0, A y B (RFC-0003)
 - **Depende de:** —
-- **Tickets:** T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-156, T-158, T-181, T-185, T-206 … T-208, T-027, T-134, T-135, T-136, T-138
+- **Tickets:** T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-156, T-158, T-181, T-185, T-206 … T-209, T-027, T-134, T-135, T-136, T-138
 - **Sustituye / absorbe:** §1, §2 y §5 de `PENDIENTES.md`; v2.2.0 del ROADMAP
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -99,10 +99,13 @@ Ninguna abierta.
   COW de `test_posix` y la 4904 fallaba. T-190 recoge ya a los huérfanos (pasan a `ppid` 0); T-207
   deja el Zombie en un registro con la memoria liberada al salir y T-208 añade
   `PR_SET_CHILD_SUBREAPER`. Decisión del usuario, tras hablar de cómo hacerlo mejor que Linux.
+- **2026-11-28 · Hallazgo de T-193 → T-209 (P2, etapa 0).** El controlador NVMe ya lee y escribe
+  bloques, pero no se registra como disco: solo lo usan su telemetría y `/proc/nvme`. T-209 lo hace
+  un `BlockDevice` más, que pueda ser raíz como un disco SATA.
 
 ## Criterio de aceptación
 
-Se cumple cuando sus tickets (T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-156, T-158, T-181, T-185, T-206 … T-208, T-027, T-134, T-135, T-136, T-138) están en «Hecho», cada uno con su propio
+Se cumple cuando sus tickets (T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-156, T-158, T-181, T-185, T-206 … T-209, T-027, T-134, T-135, T-136, T-138) están en «Hecho», cada uno con su propio
 criterio en [`TICKETS.md`](../TICKETS.md).
 
 ## Historial

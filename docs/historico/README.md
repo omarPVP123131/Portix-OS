@@ -46,7 +46,7 @@ corrigió: se archivó, y escribir uno nuevo es un ticket.
 
 | Documento | Qué era | Destino de lo vivo |
 |---|---|---|
-| `STORAGE.md` | Almacenamiento como FAT32 sobre ATA PIO (anterior a la raíz ext2, al VFS con `SistemaDeFicheros` y a AHCI/NVMe) | T-193; raíz en RAM, persistencia e instalador, en `BOOT.md` |
+| `STORAGE.md` | Almacenamiento como FAT32 sobre ATA PIO (anterior a la raíz ext2, al VFS con `SistemaDeFicheros` y a AHCI/NVMe) | [`STORAGE.md`](../STORAGE.md) nuevo, escrito desde el código (T-193); raíz en RAM, persistencia e instalador, también en `BOOT.md` |
 
 ## Archivados el 2026-11-21 (saneamiento de la auditoría externa)
 

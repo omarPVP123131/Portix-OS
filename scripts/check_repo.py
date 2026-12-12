@@ -13,6 +13,7 @@ PYTHON = sys.executable
 COMPROBACIONES = [
     ("Pruebas unitarias del anfitrión", [PYTHON, "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py"]),
     ("Auditoría estricta de test_posix", [PYTHON, "scripts/auditoria_pruebas.py", "--estricto"]),
+    ("Cada SIN-SUSTRATO de test_posix con un ticket abierto", [PYTHON, "scripts/verificar_sin_sustrato.py"]),
     ("Estructura y enlaces del changelog", [PYTHON, "scripts/verificar_changelog.py"]),
     ("Enlaces de la documentación", [PYTHON, "scripts/verificar_enlaces.py"]),
     ("Sellos de versión en el código", [PYTHON, "scripts/subir_version.py", "--comprobar"]),

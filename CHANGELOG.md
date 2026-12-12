@@ -10,6 +10,21 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: cada `SIN-SUSTRATO` de `test_posix` con su ticket (T-154, RFC-0014).** Salidas en [`docs/evidencias/t154/`](docs/evidencias/t154/antes.md).
+- *Antes:*
+  - 867 pruebas `SIN-SUSTRATO` sin dueño: ningún ticket traería el subsistema que comprueban;
+  - 467 llaman a una syscall que da `-ENOSYS`, y seis de ellas, de `syslog`, seguían diciendo «sin implementar» aunque `syslog` es real desde TEST 4927;
+  - 400 no tienen código, solo el `println!` que quedó al quitar la tautología en el ciclo 46 (Vulkan, Bluetooth, TPM, ML-KEM, Docker…). Quince afirman cosas que Portix sí tiene.
+- *Cambio:*
+  - el mensaje lleva el ticket: `[TEST N] SIN-SUSTRATO (T-NNN): …`, que aceptan `headless_runner.py` y `build.py`;
+  - 461 de las que llaman a una syscall van por familia. Unas a tickets que ya existían: T-101, T-079, T-139 y T-168. Las demás a ocho tickets nuevos, en espera y P3: T-195 `io_uring`, T-196 API de montaje, T-197 `fanotify` y *handles*, T-198 cuotas y FUSE, T-199 administración, T-200 eBPF y `perf_event_open`, T-201 espacios de nombres y cgroups, T-202 llamadas sueltas;
+  - de las genéricas, las 109 que encajan en un ticket del plan lo llevan (T-125, T-130, T-006, T-184…);
+  - 276 genéricas que ningún ticket recoge se borran de `test_posix` y de `headless_runner.py`;
+  - 21 pasan a `PENDIENTE` (T-105): 15 genéricas que tienen sustrato y las seis de `syslog`;
+  - `docs/PRUEBAS_PENDIENTES_TEST_POSIX.md`: fuera del cómputo pasan de 2464 a 2188 (PENDIENTE 1399, SIN-SUSTRATO 570, RESUMEN-DE-EPOCA 219), con la tabla por ticket y el ticket de cada fila.
+- *Control:* `scripts/verificar_sin_sustrato.py`, nuevo en `check_repo.py`, falla si una `SIN-SUSTRATO` no lleva ticket, si el ticket no existe o ya está Hecho, o si el documento da otro número. Sobre el árbol de `1604a59` da 1346 errores; ahora pasa. `scripts/test_verificar_sin_sustrato.py` lo prueba con 7 casos.
+- Total de la suite completa: **3143**, sin cambio: ninguna de estas pruebas contaba.
+
 **Etapa 0: revisión de la documentación de referencia contra el código (T-150, RFC-0011).** Salidas en [`docs/evidencias/t150/`](docs/evidencias/t150/antes.md).
 - *Antes:*
   - 15 documentos vigentes decían «Revisado: pendiente (T-150)»;

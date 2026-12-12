@@ -1006,8 +1006,8 @@ def detectar_tautologias_test_posix(ruta):
         if not m:
             continue
         n = int(m.group(1))
-        if any(e in parte for e in etiquetas):
-            continue
+        if any(e in parte for e in etiquetas) or _re.search(r"SIN-SUSTRATO \(T-\d+\):", parte):
+            continue  # [T-154] SIN-SUSTRATO lleva su ticket: "SIN-SUSTRATO (T-NNN):"
         if "verified" not in parte.split("\n", 1)[0].lower():
             continue
         # Buscamos el contexto: lineas previas al println hasta el bloque anterior.

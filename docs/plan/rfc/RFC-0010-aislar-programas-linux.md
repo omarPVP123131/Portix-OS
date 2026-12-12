@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: aislado por defecto lo que no viene del sistema)
 - **Etapa:** E
 - **Depende de:** RFC-0009 (idea 1)
-- **Tickets:** T-079
+- **Tickets:** T-079, T-201
 - **Sustituye / absorbe:** `portix aislar` y T-079 de `docs/TICKETS.md`
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -40,6 +40,9 @@ Portix que en Linux por defecto.
   la red si la pide.
 - Pregunta 2 (prioridad frente a la ABI completa): se hace justo después de los permisos por
   recurso (RFC-0009, primera idea), antes que el resto de la ABI nueva.
+- **2026-11-28 · T-154 →** los espacios de nombres (`unshare`, `setns`, `CLONE_NEW*`) y cgroups v2 pasan a
+  T-201, en la etapa E con `seccomp`/`landlock` (T-079): son la otra mitad del aislamiento. Las 35 pruebas
+  `SIN-SUSTRATO` de `test_posix` sobre ellos llevan T-201 en el mensaje.
 
 ## Criterio de aceptación
 

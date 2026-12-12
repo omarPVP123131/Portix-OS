@@ -10879,9 +10879,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_setns(999, 0);
         if ret == -9 {
-            println!("[TEST 516] SIN-SUSTRATO: setns Invalid FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 516] SIN-SUSTRATO (T-201): setns Invalid FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 516] SIN-SUSTRATO: setns Invalid FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 516] SIN-SUSTRATO (T-201): setns Invalid FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -10889,9 +10889,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_unshare(0x01);
         if ret == -22 {
-            println!("[TEST 517] SIN-SUSTRATO: unshare Invalid Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 517] SIN-SUSTRATO (T-201): unshare Invalid Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 517] SIN-SUSTRATO: unshare Invalid Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 517] SIN-SUSTRATO (T-201): unshare Invalid Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11276,9 +11276,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_io_pgetevents(0, 10, 5, 0, 0); // min_nr > nr
         if ret == -22 {
-            println!("[TEST 549] SIN-SUSTRATO: io_pgetevents Inverted Bounds EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 549] SIN-SUSTRATO (T-195): io_pgetevents Inverted Bounds EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 549] SIN-SUSTRATO: io_pgetevents Inverted Bounds EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 549] SIN-SUSTRATO (T-195): io_pgetevents Inverted Bounds EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11457,9 +11457,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fd = portix_rt::syscall::sys_fsopen(b"fat32\0".as_ptr(), 0);
         if fd >= 0 {
             let _ = portix_rt::syscall::sys_close(fd as i32);
-            println!("[TEST 564] SIN-SUSTRATO: fsopen Context Allocation (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 564] SIN-SUSTRATO (T-196): fsopen Context Allocation (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 564] SIN-SUSTRATO: fsopen Context Allocation (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 564] SIN-SUSTRATO (T-196): fsopen Context Allocation (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -11467,9 +11467,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let fd = portix_rt::syscall::sys_fsopen(b"btrfs\0".as_ptr(), 0);
         if fd == -19 {
-            println!("[TEST 565] SIN-SUSTRATO: fsopen Unsupported ENODEV (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 565] SIN-SUSTRATO (T-196): fsopen Unsupported ENODEV (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 565] SIN-SUSTRATO: fsopen Unsupported ENODEV (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 565] SIN-SUSTRATO (T-196): fsopen Unsupported ENODEV (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -11477,9 +11477,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let fd = portix_rt::syscall::sys_fsopen(b"fat32\0".as_ptr(), 0xff);
         if fd == -22 {
-            println!("[TEST 566] SIN-SUSTRATO: fsopen Invalid Flags EINVAL (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 566] SIN-SUSTRATO (T-196): fsopen Invalid Flags EINVAL (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 566] SIN-SUSTRATO: fsopen Invalid Flags EINVAL (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 566] SIN-SUSTRATO (T-196): fsopen Invalid Flags EINVAL (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -11487,9 +11487,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let fd = portix_rt::syscall::sys_fsopen(core::ptr::null(), 0);
         if fd == -14 {
-            println!("[TEST 567] SIN-SUSTRATO: fsopen Null Pointer EFAULT (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 567] SIN-SUSTRATO (T-196): fsopen Null Pointer EFAULT (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 567] SIN-SUSTRATO: fsopen Null Pointer EFAULT (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 567] SIN-SUSTRATO (T-196): fsopen Null Pointer EFAULT (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -11498,9 +11498,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fd = portix_rt::syscall::sys_fspick(-100, b"/proc\0".as_ptr(), 0);
         if fd >= 0 {
             let _ = portix_rt::syscall::sys_close(fd as i32);
-            println!("[TEST 568] SIN-SUSTRATO: fspick Mount Context Pick (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 568] SIN-SUSTRATO (T-196): fspick Mount Context Pick (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 568] SIN-SUSTRATO: fspick Mount Context Pick (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 568] SIN-SUSTRATO (T-196): fspick Mount Context Pick (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -11508,9 +11508,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let fd = portix_rt::syscall::sys_fspick(-100, b"/nonexistent_mount\0".as_ptr(), 0);
         if fd == -2 {
-            println!("[TEST 569] SIN-SUSTRATO: fspick Non-Existent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 569] SIN-SUSTRATO (T-196): fspick Non-Existent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 569] SIN-SUSTRATO: fspick Non-Existent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 569] SIN-SUSTRATO (T-196): fspick Non-Existent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -11518,9 +11518,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let fd = portix_rt::syscall::sys_fspick(-100, b"/proc\0".as_ptr(), 0xffff);
         if fd == -22 {
-            println!("[TEST 570] SIN-SUSTRATO: fspick Invalid Flags EINVAL (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 570] SIN-SUSTRATO (T-196): fspick Invalid Flags EINVAL (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 570] SIN-SUSTRATO: fspick Invalid Flags EINVAL (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 570] SIN-SUSTRATO (T-196): fspick Invalid Flags EINVAL (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -11532,9 +11532,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         if fd >= 0 { portix_rt::syscall::sys_close(fd as i32); }
         if ret == 0 {
-            println!("[TEST 571] SIN-SUSTRATO: fsconfig Context Configuration (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 571] SIN-SUSTRATO (T-196): fsconfig Context Configuration (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 571] SIN-SUSTRATO: fsconfig Context Configuration (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 571] SIN-SUSTRATO (T-196): fsconfig Context Configuration (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11542,9 +11542,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_fsconfig(999, portix_rt::FSCONFIG_SET_STRING, b"source\0".as_ptr(), b"none\0".as_ptr(), 0);
         if ret == -9 {
-            println!("[TEST 572] SIN-SUSTRATO: fsconfig Invalid Descriptor EBADF (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 572] SIN-SUSTRATO (T-196): fsconfig Invalid Descriptor EBADF (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 572] SIN-SUSTRATO: fsconfig Invalid Descriptor EBADF (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 572] SIN-SUSTRATO (T-196): fsconfig Invalid Descriptor EBADF (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11556,9 +11556,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         if fd >= 0 { portix_rt::syscall::sys_close(fd as i32); }
         if ret == -22 {
-            println!("[TEST 573] SIN-SUSTRATO: fsconfig Invalid Command EINVAL (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 573] SIN-SUSTRATO (T-196): fsconfig Invalid Command EINVAL (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 573] SIN-SUSTRATO: fsconfig Invalid Command EINVAL (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 573] SIN-SUSTRATO (T-196): fsconfig Invalid Command EINVAL (sys_fsconfig, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11566,9 +11566,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_quotactl(0, b"/\0".as_ptr(), 0, core::ptr::null_mut());
         if ret == 0 {
-            println!("[TEST 574] SIN-SUSTRATO: quotactl Root Filesystem Quota (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 574] SIN-SUSTRATO (T-198): quotactl Root Filesystem Quota (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 574] SIN-SUSTRATO: quotactl Root Filesystem Quota (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 574] SIN-SUSTRATO (T-198): quotactl Root Filesystem Quota (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11576,9 +11576,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_quotactl(0, b"/\0".as_ptr(), -1, core::ptr::null_mut());
         if ret == -22 {
-            println!("[TEST 575] SIN-SUSTRATO: quotactl Negative ID EINVAL (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 575] SIN-SUSTRATO (T-198): quotactl Negative ID EINVAL (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 575] SIN-SUSTRATO: quotactl Negative ID EINVAL (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 575] SIN-SUSTRATO (T-198): quotactl Negative ID EINVAL (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11586,9 +11586,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_quotactl(0, core::ptr::null(), 0, core::ptr::null_mut());
         if ret == -14 {
-            println!("[TEST 576] SIN-SUSTRATO: quotactl Null Pointer EFAULT (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 576] SIN-SUSTRATO (T-198): quotactl Null Pointer EFAULT (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 576] SIN-SUSTRATO: quotactl Null Pointer EFAULT (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 576] SIN-SUSTRATO (T-198): quotactl Null Pointer EFAULT (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11598,9 +11598,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fd = portix_rt::syscall::sys_landlock_create_ruleset(&attr, core::mem::size_of::<portix_rt::LandlockRulesetAttr>(), 0);
         if fd >= 0 {
             let _ = portix_rt::syscall::sys_close(fd as i32);
-            println!("[TEST 577] SIN-SUSTRATO: landlock_create_ruleset Allocation (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 577] SIN-SUSTRATO (T-079): landlock_create_ruleset Allocation (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 577] SIN-SUSTRATO: landlock_create_ruleset Allocation (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 577] SIN-SUSTRATO (T-079): landlock_create_ruleset Allocation (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -11609,9 +11609,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = portix_rt::LandlockRulesetAttr { handled_access_fs: 0x7fff, handled_access_net: 0x3 };
         let fd = portix_rt::syscall::sys_landlock_create_ruleset(&attr, 4, 0);
         if fd == -22 {
-            println!("[TEST 578] SIN-SUSTRATO: landlock_create_ruleset Small Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 578] SIN-SUSTRATO (T-079): landlock_create_ruleset Small Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 578] SIN-SUSTRATO: landlock_create_ruleset Small Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 578] SIN-SUSTRATO (T-079): landlock_create_ruleset Small Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -11620,9 +11620,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = portix_rt::LandlockRulesetAttr { handled_access_fs: 0x7fff, handled_access_net: 0x3 };
         let fd = portix_rt::syscall::sys_landlock_create_ruleset(&attr, core::mem::size_of::<portix_rt::LandlockRulesetAttr>(), 1);
         if fd == -22 {
-            println!("[TEST 579] SIN-SUSTRATO: landlock_create_ruleset Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 579] SIN-SUSTRATO (T-079): landlock_create_ruleset Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 579] SIN-SUSTRATO: landlock_create_ruleset Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 579] SIN-SUSTRATO (T-079): landlock_create_ruleset Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
     }
 
@@ -11636,9 +11636,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         if fd >= 0 { portix_rt::syscall::sys_close(fd as i32); }
         if ret == 0 {
-            println!("[TEST 580] SIN-SUSTRATO: landlock_add_rule Path Rule Addition (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 580] SIN-SUSTRATO (T-079): landlock_add_rule Path Rule Addition (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 580] SIN-SUSTRATO: landlock_add_rule Path Rule Addition (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 580] SIN-SUSTRATO (T-079): landlock_add_rule Path Rule Addition (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11647,9 +11647,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let path_beneath = [1u64, 0x1f];
         let ret = portix_rt::syscall::sys_landlock_add_rule(999, portix_rt::LANDLOCK_RULE_PATH_BENEATH, path_beneath.as_ptr() as *const u8, 0);
         if ret == -9 {
-            println!("[TEST 581] SIN-SUSTRATO: landlock_add_rule Invalid FD EBADF (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 581] SIN-SUSTRATO (T-079): landlock_add_rule Invalid FD EBADF (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 581] SIN-SUSTRATO: landlock_add_rule Invalid FD EBADF (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 581] SIN-SUSTRATO (T-079): landlock_add_rule Invalid FD EBADF (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11663,9 +11663,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         if fd >= 0 { portix_rt::syscall::sys_close(fd as i32); }
         if ret == -22 {
-            println!("[TEST 582] SIN-SUSTRATO: landlock_add_rule Invalid Type EINVAL (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 582] SIN-SUSTRATO (T-079): landlock_add_rule Invalid Type EINVAL (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 582] SIN-SUSTRATO: landlock_add_rule Invalid Type EINVAL (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 582] SIN-SUSTRATO (T-079): landlock_add_rule Invalid Type EINVAL (sys_landlock_add_rule, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11678,9 +11678,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         if fd >= 0 { portix_rt::syscall::sys_close(fd as i32); }
         if ret == 0 {
-            println!("[TEST 583] SIN-SUSTRATO: landlock_restrict_self Sandbox Enforcement (sys_landlock_restrict_self, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 583] SIN-SUSTRATO (T-079): landlock_restrict_self Sandbox Enforcement (sys_landlock_restrict_self, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 583] SIN-SUSTRATO: landlock_restrict_self Sandbox Enforcement (sys_landlock_restrict_self, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 583] SIN-SUSTRATO (T-079): landlock_restrict_self Sandbox Enforcement (sys_landlock_restrict_self, sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11688,9 +11688,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_landlock_restrict_self(999, 0);
         if ret == -9 {
-            println!("[TEST 584] SIN-SUSTRATO: landlock_restrict_self Invalid FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 584] SIN-SUSTRATO (T-079): landlock_restrict_self Invalid FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 584] SIN-SUSTRATO: landlock_restrict_self Invalid FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 584] SIN-SUSTRATO (T-079): landlock_restrict_self Invalid FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11698,9 +11698,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_seccomp(portix_rt::SECCOMP_SET_MODE_STRICT, 0, core::ptr::null());
         if ret == 0 {
-            println!("[TEST 585] SIN-SUSTRATO: seccomp Strict Mode Probe (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 585] SIN-SUSTRATO (T-079): seccomp Strict Mode Probe (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 585] SIN-SUSTRATO: seccomp Strict Mode Probe (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 585] SIN-SUSTRATO (T-079): seccomp Strict Mode Probe (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11708,9 +11708,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_seccomp(99, 0, core::ptr::null());
         if ret == -22 {
-            println!("[TEST 586] SIN-SUSTRATO: seccomp Invalid Operation EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 586] SIN-SUSTRATO (T-079): seccomp Invalid Operation EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 586] SIN-SUSTRATO: seccomp Invalid Operation EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 586] SIN-SUSTRATO (T-079): seccomp Invalid Operation EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11718,9 +11718,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_seccomp(portix_rt::SECCOMP_SET_MODE_STRICT, 1, core::ptr::null());
         if ret == -22 {
-            println!("[TEST 587] SIN-SUSTRATO: seccomp Strict Flags EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 587] SIN-SUSTRATO (T-079): seccomp Strict Flags EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 587] SIN-SUSTRATO: seccomp Strict Flags EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 587] SIN-SUSTRATO (T-079): seccomp Strict Flags EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -11729,9 +11729,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let dummy = 123u32;
         let ret = portix_rt::syscall::sys_seccomp(portix_rt::SECCOMP_SET_MODE_STRICT, 0, &dummy as *const u32 as *const u8);
         if ret == -22 {
-            println!("[TEST 588] SIN-SUSTRATO: seccomp Strict Args EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 588] SIN-SUSTRATO (T-079): seccomp Strict Args EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 588] SIN-SUSTRATO: seccomp Strict Args EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 588] SIN-SUSTRATO (T-079): seccomp Strict Args EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -12169,9 +12169,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let shmid = portix_rt::syscall::sys_shmget(0x1234, 4096, portix_rt::IPC_CREAT | 0o666);
         if shmid >= 0 {
-            println!("[TEST 618] SIN-SUSTRATO: shmget Allocate Segment (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
+            println!("[TEST 618] SIN-SUSTRATO (T-101): shmget Allocate Segment (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
         } else {
-            println!("[TEST 618] SIN-SUSTRATO: shmget Allocate Segment (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
+            println!("[TEST 618] SIN-SUSTRATO (T-101): shmget Allocate Segment (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
         }
     }
 
@@ -12179,9 +12179,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let shmid = portix_rt::syscall::sys_shmget(0x1235, 0, portix_rt::IPC_CREAT);
         if shmid == -22 {
-            println!("[TEST 619] SIN-SUSTRATO: shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 619] SIN-SUSTRATO (T-101): shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 619] SIN-SUSTRATO: shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
+            println!("[TEST 619] SIN-SUSTRATO (T-101): shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
         }
     }
 
@@ -12193,9 +12193,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { 0 };
         if shmid >= 0 && addr != 0 && (addr as i64) > 0 {
             let _ = portix_rt::syscall::sys_shmdt(addr);
-            println!("[TEST 620] SIN-SUSTRATO: shmat Attach Segment (sys_shmat, sys_shmget, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {:x}]", addr);
+            println!("[TEST 620] SIN-SUSTRATO (T-101): shmat Attach Segment (sys_shmat, sys_shmget, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {:x}]", addr);
         } else {
-            println!("[TEST 620] SIN-SUSTRATO: shmat Attach Segment (sys_shmat, sys_shmget, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", shmid, addr);
+            println!("[TEST 620] SIN-SUSTRATO (T-101): shmat Attach Segment (sys_shmat, sys_shmget, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", shmid, addr);
         }
     }
 
@@ -12203,9 +12203,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_shmat(999, 0, 0);
         if (ret as i64) == -22 {
-            println!("[TEST 621] SIN-SUSTRATO: shmat Invalid Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 621] SIN-SUSTRATO (T-101): shmat Invalid Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 621] SIN-SUSTRATO: shmat Invalid Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
+            println!("[TEST 621] SIN-SUSTRATO (T-101): shmat Invalid Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -12217,9 +12217,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_shmdt(addr)
         } else { -1 };
         if ret == 0 {
-            println!("[TEST 622] SIN-SUSTRATO: shmdt Detach Segment (sys_shmdt, sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 622] SIN-SUSTRATO (T-101): shmdt Detach Segment (sys_shmdt, sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 622] SIN-SUSTRATO: shmdt Detach Segment (sys_shmdt, sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
+            println!("[TEST 622] SIN-SUSTRATO (T-101): shmdt Detach Segment (sys_shmdt, sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -12227,9 +12227,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_shmdt(0x4000_0000_0001);
         if ret == -22 {
-            println!("[TEST 623] SIN-SUSTRATO: shmdt Unaligned EINVAL (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 623] SIN-SUSTRATO (T-101): shmdt Unaligned EINVAL (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 623] SIN-SUSTRATO: shmdt Unaligned EINVAL (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
+            println!("[TEST 623] SIN-SUSTRATO (T-101): shmdt Unaligned EINVAL (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -12241,9 +12241,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_shmctl(shmid, portix_rt::IPC_STAT, &mut ds)
         } else { -1 };
         if ret == 0 && ds.shm_segsz == 8192 {
-            println!("[TEST 624] SIN-SUSTRATO: shmctl IPC_STAT Metadata (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 624] SIN-SUSTRATO (T-101): shmctl IPC_STAT Metadata (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 624] SIN-SUSTRATO: shmctl IPC_STAT Metadata (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", ret, ds.shm_segsz);
+            println!("[TEST 624] SIN-SUSTRATO (T-101): shmctl IPC_STAT Metadata (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", ret, ds.shm_segsz);
         }
     }
 
@@ -12254,9 +12254,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_shmctl(shmid, portix_rt::IPC_RMID, core::ptr::null_mut())
         } else { -1 };
         if ret == 0 {
-            println!("[TEST 625] SIN-SUSTRATO: shmctl IPC_RMID Removal (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 625] SIN-SUSTRATO (T-101): shmctl IPC_RMID Removal (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 625] SIN-SUSTRATO: shmctl IPC_RMID Removal (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
+            println!("[TEST 625] SIN-SUSTRATO (T-101): shmctl IPC_RMID Removal (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -12264,9 +12264,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_shmctl(999, portix_rt::IPC_STAT, core::ptr::null_mut());
         if ret == -22 {
-            println!("[TEST 626] SIN-SUSTRATO: shmctl Invalid Shmid EINVAL (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 626] SIN-SUSTRATO (T-101): shmctl Invalid Shmid EINVAL (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 626] SIN-SUSTRATO: shmctl Invalid Shmid EINVAL (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
+            println!("[TEST 626] SIN-SUSTRATO (T-101): shmctl Invalid Shmid EINVAL (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -12274,9 +12274,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let semid = portix_rt::syscall::sys_semget(0x4001, 4, portix_rt::IPC_CREAT | 0o666);
         if semid >= 0 {
-            println!("[TEST 627] SIN-SUSTRATO: semget Allocate Semaphore Set (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", semid);
+            println!("[TEST 627] SIN-SUSTRATO (T-101): semget Allocate Semaphore Set (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", semid);
         } else {
-            println!("[TEST 627] SIN-SUSTRATO: semget Allocate Semaphore Set (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", semid);
+            println!("[TEST 627] SIN-SUSTRATO (T-101): semget Allocate Semaphore Set (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", semid);
         }
     }
 
@@ -12284,9 +12284,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let semid = portix_rt::syscall::sys_semget(0x4002, -1, portix_rt::IPC_CREAT);
         if semid == -22 {
-            println!("[TEST 628] SIN-SUSTRATO: semget Negative Count EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 628] SIN-SUSTRATO (T-101): semget Negative Count EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 628] SIN-SUSTRATO: semget Negative Count EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", semid);
+            println!("[TEST 628] SIN-SUSTRATO (T-101): semget Negative Count EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", semid);
         }
     }
 
@@ -12301,9 +12301,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_semop(semid, sops.as_ptr(), sops.len())
         } else { -1 };
         if ret == 0 {
-            println!("[TEST 629] SIN-SUSTRATO: semop Atomic Operations (sys_semop, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 629] SIN-SUSTRATO (T-101): semop Atomic Operations (sys_semop, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 629] SIN-SUSTRATO: semop Atomic Operations (sys_semop, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
+            println!("[TEST 629] SIN-SUSTRATO (T-101): semop Atomic Operations (sys_semop, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -12312,9 +12312,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sops = [portix_rt::Sembuf { sem_num: 0, sem_op: 1, sem_flg: 0 }];
         let ret = portix_rt::syscall::sys_semop(999, sops.as_ptr(), 1);
         if ret == -22 {
-            println!("[TEST 630] SIN-SUSTRATO: semop Invalid Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 630] SIN-SUSTRATO (T-101): semop Invalid Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 630] SIN-SUSTRATO: semop Invalid Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
+            println!("[TEST 630] SIN-SUSTRATO (T-101): semop Invalid Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -12324,9 +12324,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let s_set = if semid >= 0 { portix_rt::syscall::sys_semctl(semid, 0, portix_rt::SEM_SETVAL, 42) } else { -1 };
         let s_get = if semid >= 0 { portix_rt::syscall::sys_semctl(semid, 0, portix_rt::SEM_GETVAL, 0) } else { -1 };
         if s_set == 0 && s_get == 42 {
-            println!("[TEST 631] SIN-SUSTRATO: semctl SETVAL & GETVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 631] SIN-SUSTRATO (T-101): semctl SETVAL & GETVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 631] SIN-SUSTRATO: semctl SETVAL & GETVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", s_set, s_get);
+            println!("[TEST 631] SIN-SUSTRATO (T-101): semctl SETVAL & GETVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", s_set, s_get);
         }
     }
 
@@ -12335,9 +12335,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let semid = portix_rt::syscall::sys_semget(0x5003, 1, portix_rt::IPC_CREAT);
         let ret = if semid >= 0 { portix_rt::syscall::sys_semctl(semid, 0, portix_rt::IPC_RMID, 0) } else { -1 };
         if ret == 0 {
-            println!("[TEST 632] SIN-SUSTRATO: semctl IPC_RMID Destruction (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 632] SIN-SUSTRATO (T-101): semctl IPC_RMID Destruction (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 632] SIN-SUSTRATO: semctl IPC_RMID Destruction (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
+            println!("[TEST 632] SIN-SUSTRATO (T-101): semctl IPC_RMID Destruction (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -12345,9 +12345,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let msqid = portix_rt::syscall::sys_msgget(0x6001, portix_rt::IPC_CREAT | 0o666);
         if msqid >= 0 {
-            println!("[TEST 633] SIN-SUSTRATO: msgget Allocate Queue (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", msqid);
+            println!("[TEST 633] SIN-SUSTRATO (T-101): msgget Allocate Queue (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", msqid);
         } else {
-            println!("[TEST 633] SIN-SUSTRATO: msgget Allocate Queue (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", msqid);
+            println!("[TEST 633] SIN-SUSTRATO (T-101): msgget Allocate Queue (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", msqid);
         }
     }
 
@@ -12359,9 +12359,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_msgsnd(msqid, msg_buf.as_ptr(), 4, 0)
         } else { -1 };
         if ret == 0 {
-            println!("[TEST 634] SIN-SUSTRATO: msgsnd Send Message (sys_msgsnd, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 634] SIN-SUSTRATO (T-101): msgsnd Send Message (sys_msgsnd, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 634] SIN-SUSTRATO: msgsnd Send Message (sys_msgsnd, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
+            println!("[TEST 634] SIN-SUSTRATO (T-101): msgsnd Send Message (sys_msgsnd, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -12370,9 +12370,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let msg_buf = [1u8, 0, 0, 0, 0, 0, 0, 0, 0];
         let ret = portix_rt::syscall::sys_msgsnd(999, msg_buf.as_ptr(), 1, 0);
         if ret == -22 {
-            println!("[TEST 635] SIN-SUSTRATO: msgsnd Invalid Msqid EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 635] SIN-SUSTRATO (T-101): msgsnd Invalid Msqid EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 635] SIN-SUSTRATO: msgsnd Invalid Msqid EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
+            println!("[TEST 635] SIN-SUSTRATO (T-101): msgsnd Invalid Msqid EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -12384,9 +12384,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_msgrcv(msqid, r_buf.as_mut_ptr(), 4, 0, 0)
         } else { -1 };
         if n == 4 && &r_buf[8..12] == b"PING" {
-            println!("[TEST 636] SIN-SUSTRATO: msgrcv Receive Message (sys_msgrcv, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 636] SIN-SUSTRATO (T-101): msgrcv Receive Message (sys_msgrcv, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 636] SIN-SUSTRATO: msgrcv Receive Message (sys_msgrcv, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {:?}]", n, &r_buf[8..12]);
+            println!("[TEST 636] SIN-SUSTRATO (T-101): msgrcv Receive Message (sys_msgrcv, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {:?}]", n, &r_buf[8..12]);
         }
     }
 
@@ -12398,9 +12398,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_msgctl(msqid, portix_rt::IPC_STAT, &mut ds)
         } else { -1 };
         if ret == 0 && ds.msg_qbytes == 1024 {
-            println!("[TEST 637] SIN-SUSTRATO: msgctl IPC_STAT Metadata (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 637] SIN-SUSTRATO (T-101): msgctl IPC_STAT Metadata (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 637] SIN-SUSTRATO: msgctl IPC_STAT Metadata (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
+            println!("[TEST 637] SIN-SUSTRATO (T-101): msgctl IPC_STAT Metadata (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -12411,9 +12411,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_msgctl(msqid, portix_rt::IPC_RMID, core::ptr::null_mut())
         } else { -1 };
         if ret == 0 {
-            println!("[TEST 638] SIN-SUSTRATO: msgctl IPC_RMID Destruction (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 638] SIN-SUSTRATO (T-101): msgctl IPC_RMID Destruction (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 638] SIN-SUSTRATO: msgctl IPC_RMID Destruction (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
+            println!("[TEST 638] SIN-SUSTRATO (T-101): msgctl IPC_RMID Destruction (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ret);
         }
     }
 
@@ -12486,9 +12486,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             true
         } else { false };
         if ok {
-            println!("[TEST 644] SIN-SUSTRATO: SHM Lifecycle Verification (sys_shmget, sys_shmat, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 644] SIN-SUSTRATO (T-101): SHM Lifecycle Verification (sys_shmget, sys_shmat, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 644] SIN-SUSTRATO: SHM Lifecycle Verification (sys_shmget, sys_shmat, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 644] SIN-SUSTRATO (T-101): SHM Lifecycle Verification (sys_shmget, sys_shmat, sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
     }
 
@@ -12504,9 +12504,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let _ = if semid >= 0 { portix_rt::syscall::sys_semop(semid, unlock_op.as_ptr(), 1) } else { -1 };
         let val3 = if semid >= 0 { portix_rt::syscall::sys_semctl(semid, 0, portix_rt::SEM_GETVAL, 0) } else { -1 };
         if val1 == 1 && val2 == 0 && val3 == 1 {
-            println!("[TEST 645] SIN-SUSTRATO: SEM Mutex State Machine (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 645] SIN-SUSTRATO (T-101): SEM Mutex State Machine (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 645] SIN-SUSTRATO: SEM Mutex State Machine (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {}]", val1, val2, val3);
+            println!("[TEST 645] SIN-SUSTRATO (T-101): SEM Mutex State Machine (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {}]", val1, val2, val3);
         }
     }
 
@@ -12522,9 +12522,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let n1 = if msqid >= 0 { portix_rt::syscall::sys_msgrcv(msqid, r1.as_mut_ptr(), 1, 0, 0) } else { -1 };
         let n2 = if msqid >= 0 { portix_rt::syscall::sys_msgrcv(msqid, r2.as_mut_ptr(), 1, 0, 0) } else { -1 };
         if n1 == 1 && r1[8] == b'A' && n2 == 1 && r2[8] == b'B' {
-            println!("[TEST 646] SIN-SUSTRATO: MSG FIFO Queue Ordering (sys_msgget, sys_msgsnd, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 646] SIN-SUSTRATO (T-101): MSG FIFO Queue Ordering (sys_msgget, sys_msgsnd, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 646] SIN-SUSTRATO: MSG FIFO Queue Ordering (sys_msgget, sys_msgsnd, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {} {}]", n1, r1[8], n2, r2[8]);
+            println!("[TEST 646] SIN-SUSTRATO (T-101): MSG FIFO Queue Ordering (sys_msgget, sys_msgsnd, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {} {}]", n1, r1[8], n2, r2[8]);
         }
     }
 
@@ -12552,9 +12552,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         if sem >= 0 { portix_rt::syscall::sys_semctl(sem, 0, portix_rt::IPC_RMID, 0); }
         if msg >= 0 { portix_rt::syscall::sys_msgctl(msg, portix_rt::IPC_RMID, core::ptr::null_mut()); }
         if ok {
-            println!("[TEST 648] SIN-SUSTRATO: POSIX IPC Parallel Churn (sys_shmget, sys_semget, sys_msgget, sys_shmctl, sys_semctl, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 648] SIN-SUSTRATO (T-101): POSIX IPC Parallel Churn (sys_shmget, sys_semget, sys_msgget, sys_shmctl, sys_semctl, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 648] SIN-SUSTRATO: POSIX IPC Parallel Churn (sys_shmget, sys_semget, sys_msgget, sys_shmctl, sys_semctl, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {}]", shm, sem, msg);
+            println!("[TEST 648] SIN-SUSTRATO (T-101): POSIX IPC Parallel Churn (sys_shmget, sys_semget, sys_msgget, sys_shmctl, sys_semctl, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {}]", shm, sem, msg);
         }
     }
 
@@ -12565,9 +12565,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let r3 = portix_rt::syscall::sys_msgsnd(-1, core::ptr::null(), 0, 0);
         let r4 = portix_rt::syscall::sys_shmat(-1, 0, 0);
         if r1 == -9 && r2 == -22 && r3 == -22 && (r4 as i64) == -22 {
-            println!("[TEST 649] SIN-SUSTRATO: Syscall Boundary Matrix (sys_semop, sys_msgsnd, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 649] SIN-SUSTRATO (T-101): Syscall Boundary Matrix (sys_semop, sys_msgsnd, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 649] SIN-SUSTRATO: Syscall Boundary Matrix (sys_semop, sys_msgsnd, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {} {}]", r1, r2, r3, r4);
+            println!("[TEST 649] SIN-SUSTRATO (T-101): Syscall Boundary Matrix (sys_semop, sys_msgsnd, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {} {}]", r1, r2, r3, r4);
         }
     }
 
@@ -13025,9 +13025,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_kexec_load(0, 0, core::ptr::null(), 0);
         if ret == 0 {
-            println!("[TEST 688] SIN-SUSTRATO: kexec_load Empty Config (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 688] SIN-SUSTRATO (T-199): kexec_load Empty Config (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 688] SIN-SUSTRATO: kexec_load Empty Config (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 688] SIN-SUSTRATO (T-199): kexec_load Empty Config (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13035,9 +13035,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_kexec_load(0, 17, core::ptr::null(), 0);
         if ret == -22 {
-            println!("[TEST 689] SIN-SUSTRATO: kexec_load Bounds Check (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 689] SIN-SUSTRATO (T-199): kexec_load Bounds Check (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 689] SIN-SUSTRATO: kexec_load Bounds Check (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 689] SIN-SUSTRATO (T-199): kexec_load Bounds Check (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13045,9 +13045,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_kexec_file_load(-1, -1, 0, core::ptr::null(), 0);
         if ret == -9 {
-            println!("[TEST 690] SIN-SUSTRATO: kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 690] SIN-SUSTRATO (T-199): kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 690] SIN-SUSTRATO: kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 690] SIN-SUSTRATO (T-199): kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13062,9 +13062,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             -1
         };
         if ret == 0 {
-            println!("[TEST 691] SIN-SUSTRATO: kexec_file_load Descriptor Validation (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 691] SIN-SUSTRATO (T-199): kexec_file_load Descriptor Validation (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 691] SIN-SUSTRATO: kexec_file_load Descriptor Validation (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 691] SIN-SUSTRATO (T-199): kexec_file_load Descriptor Validation (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13333,9 +13333,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut rseq_obj = portix_rt::Rseq::default();
         let ret = portix_rt::syscall::sys_rseq(&mut rseq_obj, 32, 0, 0);
         if ret == 0 {
-            println!("[TEST 709] SIN-SUSTRATO: rseq Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 709] SIN-SUSTRATO (T-202): rseq Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 709] SIN-SUSTRATO: rseq Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 709] SIN-SUSTRATO (T-202): rseq Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13344,9 +13344,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut rseq_obj = portix_rt::Rseq::default();
         let ret = portix_rt::syscall::sys_rseq(&mut rseq_obj, 16, 0, 0);
         if ret == -22 {
-            println!("[TEST 710] SIN-SUSTRATO: rseq Invalid Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 710] SIN-SUSTRATO (T-202): rseq Invalid Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 710] SIN-SUSTRATO: rseq Invalid Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 710] SIN-SUSTRATO (T-202): rseq Invalid Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13354,9 +13354,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_rseq(core::ptr::null_mut(), 32, 0, 0);
         if ret == -14 {
-            println!("[TEST 711] SIN-SUSTRATO: rseq Null Pointer EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 711] SIN-SUSTRATO (T-202): rseq Null Pointer EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 711] SIN-SUSTRATO: rseq Null Pointer EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 711] SIN-SUSTRATO (T-202): rseq Null Pointer EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13365,10 +13365,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut params = portix_rt::IoUringParams::default();
         let ring_fd = portix_rt::syscall::sys_io_uring_setup(64, &mut params);
         if ring_fd >= 0 {
-            println!("[TEST 712] SIN-SUSTRATO: io_uring_setup Instance (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
+            println!("[TEST 712] SIN-SUSTRATO (T-195): io_uring_setup Instance (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
             portix_rt::syscall::sys_close(ring_fd);
         } else {
-            println!("[TEST 712] SIN-SUSTRATO: io_uring_setup Instance (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
+            println!("[TEST 712] SIN-SUSTRATO (T-195): io_uring_setup Instance (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
         }
     }
 
@@ -13379,9 +13379,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let ok = ring_fd >= 0 && params.sq_entries == 32 && params.cq_entries == 64;
         if ring_fd >= 0 { portix_rt::syscall::sys_close(ring_fd); }
         if ok {
-            println!("[TEST 713] SIN-SUSTRATO: io_uring_setup Params (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 713] SIN-SUSTRATO (T-195): io_uring_setup Params (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 713] SIN-SUSTRATO: io_uring_setup Params (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {}]", ring_fd, params.sq_entries, params.cq_entries);
+            println!("[TEST 713] SIN-SUSTRATO (T-195): io_uring_setup Params (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {}]", ring_fd, params.sq_entries, params.cq_entries);
         }
     }
 
@@ -13390,9 +13390,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut params = portix_rt::IoUringParams::default();
         let ret = portix_rt::syscall::sys_io_uring_setup(0, &mut params);
         if ret == -22 {
-            println!("[TEST 714] SIN-SUSTRATO: io_uring_setup entries=0 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 714] SIN-SUSTRATO (T-195): io_uring_setup entries=0 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 714] SIN-SUSTRATO: io_uring_setup entries=0 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 714] SIN-SUSTRATO (T-195): io_uring_setup entries=0 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13401,9 +13401,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut params = portix_rt::IoUringParams::default();
         let ret = portix_rt::syscall::sys_io_uring_setup(5000, &mut params);
         if ret == -22 {
-            println!("[TEST 715] SIN-SUSTRATO: io_uring_setup entries>4096 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 715] SIN-SUSTRATO (T-195): io_uring_setup entries>4096 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 715] SIN-SUSTRATO: io_uring_setup entries>4096 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 715] SIN-SUSTRATO (T-195): io_uring_setup entries>4096 EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13411,9 +13411,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_io_uring_setup(64, core::ptr::null_mut());
         if ret == -14 {
-            println!("[TEST 716] SIN-SUSTRATO: io_uring_setup Null EFAULT (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 716] SIN-SUSTRATO (T-195): io_uring_setup Null EFAULT (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 716] SIN-SUSTRATO: io_uring_setup Null EFAULT (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 716] SIN-SUSTRATO (T-195): io_uring_setup Null EFAULT (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13429,9 +13429,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             -1
         };
         if ret == 4 {
-            println!("[TEST 717] SIN-SUSTRATO: io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 717] SIN-SUSTRATO (T-195): io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         } else {
-            println!("[TEST 717] SIN-SUSTRATO: io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 717] SIN-SUSTRATO (T-195): io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13439,9 +13439,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_io_uring_enter(-1, 1, 0, 0, core::ptr::null());
         if ret == -9 {
-            println!("[TEST 718] SIN-SUSTRATO: io_uring_enter Bad FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 718] SIN-SUSTRATO (T-195): io_uring_enter Bad FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 718] SIN-SUSTRATO: io_uring_enter Bad FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 718] SIN-SUSTRATO (T-195): io_uring_enter Bad FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13457,9 +13457,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             -1
         };
         if ret == 0 {
-            println!("[TEST 719] SIN-SUSTRATO: io_uring_register Dispatch (sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 719] SIN-SUSTRATO (T-195): io_uring_register Dispatch (sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 719] SIN-SUSTRATO: io_uring_register Dispatch (sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 719] SIN-SUSTRATO (T-195): io_uring_register Dispatch (sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13467,9 +13467,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_io_uring_register(-1, 0, core::ptr::null(), 0);
         if ret == -9 {
-            println!("[TEST 720] SIN-SUSTRATO: io_uring_register Bad FD EBADF (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 720] SIN-SUSTRATO (T-195): io_uring_register Bad FD EBADF (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 720] SIN-SUSTRATO: io_uring_register Bad FD EBADF (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 720] SIN-SUSTRATO (T-195): io_uring_register Bad FD EBADF (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13479,9 +13479,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let ring_fd = portix_rt::syscall::sys_io_uring_setup(16, &mut params);
         let ret = if ring_fd >= 0 { portix_rt::syscall::sys_close(ring_fd) } else { -1 };
         if ret == 0 {
-            println!("[TEST 721] SIN-SUSTRATO: io_uring Close Cleanup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 721] SIN-SUSTRATO (T-195): io_uring Close Cleanup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 721] SIN-SUSTRATO: io_uring Close Cleanup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 721] SIN-SUSTRATO (T-195): io_uring Close Cleanup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13567,9 +13567,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let dname = b"portix.lan";
         let ret = portix_rt::syscall::sys_setdomainname(dname.as_ptr(), dname.len());
         if ret == 0 {
-            println!("[TEST 727] SIN-SUSTRATO: setdomainname NIS Domain (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 727] SIN-SUSTRATO (T-168): setdomainname NIS Domain (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 727] SIN-SUSTRATO: setdomainname NIS Domain (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 727] SIN-SUSTRATO (T-168): setdomainname NIS Domain (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13577,9 +13577,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_setdomainname(b"test".as_ptr(), 0);
         if ret == -22 {
-            println!("[TEST 728] SIN-SUSTRATO: setdomainname len=0 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 728] SIN-SUSTRATO (T-168): setdomainname len=0 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 728] SIN-SUSTRATO: setdomainname len=0 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 728] SIN-SUSTRATO (T-168): setdomainname len=0 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13588,9 +13588,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let buf = [b'a'; 70];
         let ret = portix_rt::syscall::sys_setdomainname(buf.as_ptr(), buf.len());
         if ret == -22 {
-            println!("[TEST 729] SIN-SUSTRATO: setdomainname len>64 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 729] SIN-SUSTRATO (T-168): setdomainname len>64 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 729] SIN-SUSTRATO: setdomainname len>64 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 729] SIN-SUSTRATO (T-168): setdomainname len>64 EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13598,9 +13598,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_setdomainname(core::ptr::null(), 10);
         if ret == -14 {
-            println!("[TEST 730] SIN-SUSTRATO: setdomainname Null EFAULT (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 730] SIN-SUSTRATO (T-168): setdomainname Null EFAULT (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 730] SIN-SUSTRATO: setdomainname Null EFAULT (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 730] SIN-SUSTRATO (T-168): setdomainname Null EFAULT (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13608,9 +13608,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_swapon(b"/swapfile\0".as_ptr(), 0);
         if ret == 0 {
-            println!("[TEST 731] SIN-SUSTRATO: swapon Validation (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 731] SIN-SUSTRATO (T-199): swapon Validation (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 731] SIN-SUSTRATO: swapon Validation (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 731] SIN-SUSTRATO (T-199): swapon Validation (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13618,9 +13618,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_swapon(core::ptr::null(), 0);
         if ret == -14 {
-            println!("[TEST 732] SIN-SUSTRATO: swapon Null Path EFAULT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 732] SIN-SUSTRATO (T-199): swapon Null Path EFAULT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 732] SIN-SUSTRATO: swapon Null Path EFAULT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 732] SIN-SUSTRATO (T-199): swapon Null Path EFAULT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13628,9 +13628,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_swapon(b"/swapfile\0".as_ptr(), -1);
         if ret == -22 {
-            println!("[TEST 733] SIN-SUSTRATO: swapon Negative Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 733] SIN-SUSTRATO (T-199): swapon Negative Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 733] SIN-SUSTRATO: swapon Negative Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 733] SIN-SUSTRATO (T-199): swapon Negative Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13638,9 +13638,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_swapoff(b"/swapfile\0".as_ptr());
         if ret == 0 {
-            println!("[TEST 734] SIN-SUSTRATO: swapoff Validation (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 734] SIN-SUSTRATO (T-199): swapoff Validation (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 734] SIN-SUSTRATO: swapoff Validation (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 734] SIN-SUSTRATO (T-199): swapoff Validation (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13648,9 +13648,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_swapoff(core::ptr::null());
         if ret == -14 {
-            println!("[TEST 735] SIN-SUSTRATO: swapoff Null Path EFAULT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 735] SIN-SUSTRATO (T-199): swapoff Null Path EFAULT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 735] SIN-SUSTRATO: swapoff Null Path EFAULT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 735] SIN-SUSTRATO (T-199): swapoff Null Path EFAULT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13658,9 +13658,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_ioperm(0x80, 1, 1);
         if ret == 0 {
-            println!("[TEST 736] SIN-SUSTRATO: ioperm Port Permissions (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 736] SIN-SUSTRATO (T-139): ioperm Port Permissions (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 736] SIN-SUSTRATO: ioperm Port Permissions (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 736] SIN-SUSTRATO (T-139): ioperm Port Permissions (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13668,9 +13668,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_ioperm(0x10001, 1, 1);
         if ret == -22 {
-            println!("[TEST 737] SIN-SUSTRATO: ioperm Out-of-Range EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 737] SIN-SUSTRATO (T-139): ioperm Out-of-Range EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 737] SIN-SUSTRATO: ioperm Out-of-Range EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 737] SIN-SUSTRATO (T-139): ioperm Out-of-Range EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13678,9 +13678,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_ioperm(0x80, 1, 2);
         if ret == -22 {
-            println!("[TEST 738] SIN-SUSTRATO: ioperm Invalid Turn_on EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 738] SIN-SUSTRATO (T-139): ioperm Invalid Turn_on EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 738] SIN-SUSTRATO: ioperm Invalid Turn_on EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 738] SIN-SUSTRATO (T-139): ioperm Invalid Turn_on EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13689,9 +13689,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let ret0 = portix_rt::syscall::sys_iopl(0);
         let ret3 = portix_rt::syscall::sys_iopl(3);
         if ret0 == 0 && ret3 == 0 {
-            println!("[TEST 739] SIN-SUSTRATO: iopl Level Switching (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 739] SIN-SUSTRATO (T-139): iopl Level Switching (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 739] SIN-SUSTRATO: iopl Level Switching (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", ret0, ret3);
+            println!("[TEST 739] SIN-SUSTRATO (T-139): iopl Level Switching (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", ret0, ret3);
         }
     }
 
@@ -13699,9 +13699,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_iopl(4);
         if ret == -22 {
-            println!("[TEST 740] SIN-SUSTRATO: iopl Level>3 EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 740] SIN-SUSTRATO (T-139): iopl Level>3 EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 740] SIN-SUSTRATO: iopl Level>3 EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 740] SIN-SUSTRATO (T-139): iopl Level>3 EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13709,10 +13709,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let uffd = portix_rt::syscall::sys_userfaultfd(0);
         if uffd >= 0 {
-            println!("[TEST 741] SIN-SUSTRATO: userfaultfd Creation (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", uffd);
+            println!("[TEST 741] SIN-SUSTRATO (T-202): userfaultfd Creation (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", uffd);
             portix_rt::syscall::sys_close(uffd);
         } else {
-            println!("[TEST 741] SIN-SUSTRATO: userfaultfd Creation (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", uffd);
+            println!("[TEST 741] SIN-SUSTRATO (T-202): userfaultfd Creation (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", uffd);
         }
     }
 
@@ -13720,9 +13720,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_userfaultfd(0xFF0000);
         if ret == -22 {
-            println!("[TEST 742] SIN-SUSTRATO: userfaultfd Invalid Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 742] SIN-SUSTRATO (T-202): userfaultfd Invalid Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 742] SIN-SUSTRATO: userfaultfd Invalid Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 742] SIN-SUSTRATO (T-202): userfaultfd Invalid Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13731,9 +13731,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let uffd = portix_rt::syscall::sys_userfaultfd(0);
         let ret = if uffd >= 0 { portix_rt::syscall::sys_close(uffd) } else { -1 };
         if ret == 0 {
-            println!("[TEST 743] SIN-SUSTRATO: userfaultfd Close Cleanup (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 743] SIN-SUSTRATO (T-202): userfaultfd Close Cleanup (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 743] SIN-SUSTRATO: userfaultfd Close Cleanup (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 743] SIN-SUSTRATO (T-202): userfaultfd Close Cleanup (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -13746,9 +13746,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         if ring_fd >= 0 { portix_rt::syscall::sys_close(ring_fd); }
         if uffd >= 0 { portix_rt::syscall::sys_close(uffd); }
         if ok {
-            println!("[TEST 744] SIN-SUSTRATO: io_uring + uffd Coexistence (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 744] SIN-SUSTRATO (T-202): io_uring + uffd Coexistence (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 744] SIN-SUSTRATO: io_uring + uffd Coexistence (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", ring_fd, uffd);
+            println!("[TEST 744] SIN-SUSTRATO (T-202): io_uring + uffd Coexistence (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", ring_fd, uffd);
         }
     }
 
@@ -13849,9 +13849,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let uffd = portix_rt::syscall::sys_userfaultfd(0);
         let uffd_ok = if uffd >= 0 { portix_rt::syscall::sys_close(uffd) == 0 } else { false };
         if aff_ok && vfs_ok && ring_ok && uffd_ok {
-            println!("[TEST 750] SIN-SUSTRATO: Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 750] SIN-SUSTRATO (T-202): Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 750] SIN-SUSTRATO: Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {}]", aff_ok, vfs_ok, ring_ok, uffd_ok);
+            println!("[TEST 750] SIN-SUSTRATO (T-202): Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {}]", aff_ok, vfs_ok, ring_ok, uffd_ok);
         }
     }
 
@@ -14149,9 +14149,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         fan_fd = portix_rt::syscall::sys_fanotify_init(portix_rt::FAN_CLOEXEC, 0);
         if fan_fd >= 0 {
-            println!("[TEST 779] SIN-SUSTRATO: sys_fanotify_init Instance Creation (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fan_fd);
+            println!("[TEST 779] SIN-SUSTRATO (T-197): sys_fanotify_init Instance Creation (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fan_fd);
         } else {
-            println!("[TEST 779] SIN-SUSTRATO: sys_fanotify_init Instance Creation (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fan_fd);
+            println!("[TEST 779] SIN-SUSTRATO (T-197): sys_fanotify_init Instance Creation (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fan_fd);
         }
     }
 
@@ -14159,9 +14159,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_fanotify_init(0x80000000, 0);
         if ret == -22 {
-            println!("[TEST 780] SIN-SUSTRATO: sys_fanotify_init Invalid Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 780] SIN-SUSTRATO (T-197): sys_fanotify_init Invalid Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 780] SIN-SUSTRATO: sys_fanotify_init Invalid Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 780] SIN-SUSTRATO (T-197): sys_fanotify_init Invalid Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -14170,9 +14170,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let p = b"/etc\0";
         let ret = portix_rt::syscall::sys_fanotify_mark(fan_fd, portix_rt::FAN_MARK_ADD, portix_rt::FAN_ACCESS, -100, p.as_ptr());
         if ret == 0 {
-            println!("[TEST 781] SIN-SUSTRATO: sys_fanotify_mark Directory Access (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 781] SIN-SUSTRATO (T-197): sys_fanotify_mark Directory Access (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 781] SIN-SUSTRATO: sys_fanotify_mark Directory Access (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 781] SIN-SUSTRATO (T-197): sys_fanotify_mark Directory Access (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -14181,9 +14181,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let p = b"/etc\0";
         let ret = portix_rt::syscall::sys_fanotify_mark(fan_fd, 0x800, portix_rt::FAN_ACCESS, -100, p.as_ptr());
         if ret == -22 {
-            println!("[TEST 782] SIN-SUSTRATO: sys_fanotify_mark Invalid Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 782] SIN-SUSTRATO (T-197): sys_fanotify_mark Invalid Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 782] SIN-SUSTRATO: sys_fanotify_mark Invalid Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 782] SIN-SUSTRATO (T-197): sys_fanotify_mark Invalid Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -14192,9 +14192,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let p = b"/etc\0";
         let ret = portix_rt::syscall::sys_fanotify_mark(fan_fd, portix_rt::FAN_MARK_ADD, 0, -100, p.as_ptr());
         if ret == -22 {
-            println!("[TEST 783] SIN-SUSTRATO: sys_fanotify_mark Zero Mask EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 783] SIN-SUSTRATO (T-197): sys_fanotify_mark Zero Mask EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 783] SIN-SUSTRATO: sys_fanotify_mark Zero Mask EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 783] SIN-SUSTRATO (T-197): sys_fanotify_mark Zero Mask EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -14203,9 +14203,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let p = b"/etc\0";
         let ret = portix_rt::syscall::sys_fanotify_mark(-1, portix_rt::FAN_MARK_ADD, portix_rt::FAN_ACCESS, -100, p.as_ptr());
         if ret == -9 {
-            println!("[TEST 784] SIN-SUSTRATO: sys_fanotify_mark Invalid FD EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 784] SIN-SUSTRATO (T-197): sys_fanotify_mark Invalid FD EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 784] SIN-SUSTRATO: sys_fanotify_mark Invalid FD EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 784] SIN-SUSTRATO (T-197): sys_fanotify_mark Invalid FD EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -14214,9 +14214,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let p = b"/nonexistent_dir_path\0";
         let ret = portix_rt::syscall::sys_fanotify_mark(fan_fd, portix_rt::FAN_MARK_ADD, portix_rt::FAN_ACCESS, -100, p.as_ptr());
         if ret == -2 {
-            println!("[TEST 785] SIN-SUSTRATO: sys_fanotify_mark Nonexistent ENOENT (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 785] SIN-SUSTRATO (T-197): sys_fanotify_mark Nonexistent ENOENT (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 785] SIN-SUSTRATO: sys_fanotify_mark Nonexistent ENOENT (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 785] SIN-SUSTRATO (T-197): sys_fanotify_mark Nonexistent ENOENT (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
         let _ = portix_rt::syscall::sys_close(fan_fd);
     }
@@ -14228,9 +14228,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let p = b"/etc/hostname\0";
         let ret = portix_rt::syscall::sys_name_to_handle_at(-100, p.as_ptr(), &mut f_handle, &mut mount_id, 0);
         if ret == 0 && f_handle.handle_bytes == 16 && f_handle.handle_type == 1 {
-            println!("[TEST 786] SIN-SUSTRATO: sys_name_to_handle_at Handle Generation (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", f_handle.handle_bytes, f_handle.handle_type);
+            println!("[TEST 786] SIN-SUSTRATO (T-197): sys_name_to_handle_at Handle Generation (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", f_handle.handle_bytes, f_handle.handle_type);
         } else {
-            println!("[TEST 786] SIN-SUSTRATO: sys_name_to_handle_at Handle Generation (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", ret, f_handle.handle_bytes);
+            println!("[TEST 786] SIN-SUSTRATO (T-197): sys_name_to_handle_at Handle Generation (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", ret, f_handle.handle_bytes);
         }
     }
 
@@ -14240,9 +14240,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut h = portix_rt::FileHandle::default();
         let ret = portix_rt::syscall::sys_name_to_handle_at(-100, p.as_ptr(), &mut h, core::ptr::null_mut(), 0);
         if ret == -2 {
-            println!("[TEST 787] SIN-SUSTRATO: sys_name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 787] SIN-SUSTRATO (T-197): sys_name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 787] SIN-SUSTRATO: sys_name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 787] SIN-SUSTRATO (T-197): sys_name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -14250,9 +14250,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_name_to_handle_at(-100, core::ptr::null(), &mut f_handle, core::ptr::null_mut(), 0);
         if ret == -14 {
-            println!("[TEST 788] SIN-SUSTRATO: sys_name_to_handle_at Null EFAULT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 788] SIN-SUSTRATO (T-197): sys_name_to_handle_at Null EFAULT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 788] SIN-SUSTRATO: sys_name_to_handle_at Null EFAULT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 788] SIN-SUSTRATO (T-197): sys_name_to_handle_at Null EFAULT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -14262,9 +14262,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut h = portix_rt::FileHandle::default();
         let ret = portix_rt::syscall::sys_name_to_handle_at(-100, p.as_ptr(), &mut h, core::ptr::null_mut(), 999);
         if ret == -22 {
-            println!("[TEST 789] SIN-SUSTRATO: sys_name_to_handle_at Invalid Flags EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 789] SIN-SUSTRATO (T-197): sys_name_to_handle_at Invalid Flags EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 789] SIN-SUSTRATO: sys_name_to_handle_at Invalid Flags EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 789] SIN-SUSTRATO (T-197): sys_name_to_handle_at Invalid Flags EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -14276,12 +14276,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let n = portix_rt::syscall::sys_read(h_fd, read_buf.as_mut_ptr(), read_buf.len());
             let _ = portix_rt::syscall::sys_close(h_fd);
             if n > 0 {
-                println!("[TEST 790] SIN-SUSTRATO: sys_open_by_handle_at Handle Open & Read (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", n);
+                println!("[TEST 790] SIN-SUSTRATO (T-197): sys_open_by_handle_at Handle Open & Read (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", n);
             } else {
-                println!("[TEST 790] SIN-SUSTRATO: sys_open_by_handle_at Handle Open & Read (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", n);
+                println!("[TEST 790] SIN-SUSTRATO (T-197): sys_open_by_handle_at Handle Open & Read (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", n);
             }
         } else {
-            println!("[TEST 790] SIN-SUSTRATO: sys_open_by_handle_at Handle Open & Read (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", h_fd);
+            println!("[TEST 790] SIN-SUSTRATO (T-197): sys_open_by_handle_at Handle Open & Read (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", h_fd);
         }
     }
 
@@ -14291,9 +14291,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         bad_h.handle_bytes = 2;
         let ret = portix_rt::syscall::sys_open_by_handle_at(-100, &bad_h, 0);
         if ret == -22 {
-            println!("[TEST 791] SIN-SUSTRATO: sys_open_by_handle_at Invalid Bytes EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 791] SIN-SUSTRATO (T-197): sys_open_by_handle_at Invalid Bytes EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 791] SIN-SUSTRATO: sys_open_by_handle_at Invalid Bytes EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 791] SIN-SUSTRATO (T-197): sys_open_by_handle_at Invalid Bytes EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -14301,9 +14301,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_open_by_handle_at(-100, core::ptr::null(), 0);
         if ret == -14 {
-            println!("[TEST 792] SIN-SUSTRATO: sys_open_by_handle_at Null EFAULT (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 792] SIN-SUSTRATO (T-197): sys_open_by_handle_at Null EFAULT (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 792] SIN-SUSTRATO: sys_open_by_handle_at Null EFAULT (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 792] SIN-SUSTRATO (T-197): sys_open_by_handle_at Null EFAULT (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -14352,9 +14352,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let page_addr = 0x21000000usize;
         let ret = portix_rt::syscall::sys_remap_file_pages(page_addr, 4096, 3, 0, 0);
         if ret == 0 {
-            println!("[TEST 796] SIN-SUSTRATO: sys_remap_file_pages Memory Remapping (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 796] SIN-SUSTRATO (T-202): sys_remap_file_pages Memory Remapping (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 796] SIN-SUSTRATO: sys_remap_file_pages Memory Remapping (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 796] SIN-SUSTRATO (T-202): sys_remap_file_pages Memory Remapping (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -14362,9 +14362,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_remap_file_pages(0x21000001usize, 4096, 3, 0, 0);
         if ret == -22 {
-            println!("[TEST 797] SIN-SUSTRATO: sys_remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 797] SIN-SUSTRATO (T-202): sys_remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 797] SIN-SUSTRATO: sys_remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 797] SIN-SUSTRATO (T-202): sys_remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -14372,9 +14372,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_remap_file_pages(0x21000000usize, 0, 3, 0, 0);
         if ret == -22 {
-            println!("[TEST 798] SIN-SUSTRATO: sys_remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 798] SIN-SUSTRATO (T-202): sys_remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 798] SIN-SUSTRATO: sys_remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 798] SIN-SUSTRATO (T-202): sys_remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -14382,9 +14382,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let ret = portix_rt::syscall::sys_remap_file_pages(0x1000usize, 4096, 3, 0, 0);
         if ret == -12 {
-            println!("[TEST 799] SIN-SUSTRATO: sys_remap_file_pages Bounds ENOMEM (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 799] SIN-SUSTRATO (T-202): sys_remap_file_pages Bounds ENOMEM (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 799] SIN-SUSTRATO: sys_remap_file_pages Bounds ENOMEM (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
+            println!("[TEST 799] SIN-SUSTRATO (T-202): sys_remap_file_pages Bounds ENOMEM (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ret);
         }
     }
 
@@ -14409,9 +14409,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fan_ok = if fan >= 0 { portix_rt::syscall::sys_close(fan) == 0 } else { false };
 
         if aff_ok && vfs_ok && ring_ok && uffd_ok && mq_ok && fan_ok {
-            println!("[TEST 800] SIN-SUSTRATO: Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 800] SIN-SUSTRATO (T-197): Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 800] SIN-SUSTRATO: Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {}]", aff_ok, vfs_ok, ring_ok, uffd_ok, mq_ok, fan_ok);
+            println!("[TEST 800] SIN-SUSTRATO (T-197): Ultra Comprehensive Invariance (sys_io_uring_setup, sys_userfaultfd, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {}]", aff_ok, vfs_ok, ring_ok, uffd_ok, mq_ok, fan_ok);
         }
     }
 
@@ -15281,9 +15281,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let path = b"/etc/hostname\0";
         let res = portix_rt::syscall::sys_futimesat(-100, path.as_ptr(), core::ptr::null());
         if res == 0 {
-            println!("[TEST 868] SIN-SUSTRATO: sys_futimesat Path (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 868] SIN-SUSTRATO (T-202): sys_futimesat Path (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 868] SIN-SUSTRATO: sys_futimesat Path (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 868] SIN-SUSTRATO (T-202): sys_futimesat Path (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15293,9 +15293,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let times = [1000i64, 0i64, 2000i64, 0i64];
         let res = portix_rt::syscall::sys_futimesat(-100, path.as_ptr(), times.as_ptr() as *const u8);
         if res == 0 {
-            println!("[TEST 869] SIN-SUSTRATO: sys_futimesat Buffer (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 869] SIN-SUSTRATO (T-202): sys_futimesat Buffer (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 869] SIN-SUSTRATO: sys_futimesat Buffer (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 869] SIN-SUSTRATO (T-202): sys_futimesat Buffer (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15304,9 +15304,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let path = b"/nonexistent_file_t\0";
         let res = portix_rt::syscall::sys_futimesat(-100, path.as_ptr(), core::ptr::null());
         if res == -2 {
-            println!("[TEST 870] SIN-SUSTRATO: sys_futimesat Nonexistent ENOENT (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 870] SIN-SUSTRATO (T-202): sys_futimesat Nonexistent ENOENT (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 870] SIN-SUSTRATO: sys_futimesat Nonexistent ENOENT (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 870] SIN-SUSTRATO (T-202): sys_futimesat Nonexistent ENOENT (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15317,12 +15317,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let res = portix_rt::syscall::sys_futimesat(fd, core::ptr::null(), core::ptr::null());
             portix_rt::syscall::sys_close(fd);
             if res == 0 {
-                println!("[TEST 871] SIN-SUSTRATO: sys_futimesat Dirfd (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+                println!("[TEST 871] SIN-SUSTRATO (T-202): sys_futimesat Dirfd (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
             } else {
-                println!("[TEST 871] SIN-SUSTRATO: sys_futimesat Dirfd (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+                println!("[TEST 871] SIN-SUSTRATO (T-202): sys_futimesat Dirfd (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
             }
         } else {
-            println!("[TEST 871] SIN-SUSTRATO: sys_futimesat Dirfd (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 871] SIN-SUSTRATO (T-202): sys_futimesat Dirfd (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -15330,9 +15330,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_futimesat(-5, core::ptr::null(), core::ptr::null());
         if res == -9 {
-            println!("[TEST 872] SIN-SUSTRATO: sys_futimesat Bad Dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 872] SIN-SUSTRATO (T-202): sys_futimesat Bad Dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 872] SIN-SUSTRATO: sys_futimesat Bad Dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 872] SIN-SUSTRATO (T-202): sys_futimesat Bad Dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15405,9 +15405,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut buf = [0u8; 208];
         let res = portix_rt::syscall::sys_adjtimex(buf.as_mut_ptr());
         if res == 0 {
-            println!("[TEST 879] SIN-SUSTRATO: sys_adjtimex Buffer (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 879] SIN-SUSTRATO (T-199): sys_adjtimex Buffer (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 879] SIN-SUSTRATO: sys_adjtimex Buffer (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 879] SIN-SUSTRATO (T-199): sys_adjtimex Buffer (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15415,9 +15415,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_adjtimex(core::ptr::null_mut());
         if res == -14 {
-            println!("[TEST 880] SIN-SUSTRATO: sys_adjtimex Null EFAULT (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 880] SIN-SUSTRATO (T-199): sys_adjtimex Null EFAULT (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 880] SIN-SUSTRATO: sys_adjtimex Null EFAULT (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 880] SIN-SUSTRATO (T-199): sys_adjtimex Null EFAULT (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15426,9 +15426,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut buf = [0u8; 208];
         let res = portix_rt::syscall::sys_clock_adjtime(0, buf.as_mut_ptr());
         if res == 0 {
-            println!("[TEST 881] SIN-SUSTRATO: sys_clock_adjtime REALTIME (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 881] SIN-SUSTRATO (T-199): sys_clock_adjtime REALTIME (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 881] SIN-SUSTRATO: sys_clock_adjtime REALTIME (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 881] SIN-SUSTRATO (T-199): sys_clock_adjtime REALTIME (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15437,9 +15437,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut buf = [0u8; 208];
         let res = portix_rt::syscall::sys_clock_adjtime(99, buf.as_mut_ptr());
         if res == -22 {
-            println!("[TEST 882] SIN-SUSTRATO: sys_clock_adjtime Invalid Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 882] SIN-SUSTRATO (T-199): sys_clock_adjtime Invalid Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 882] SIN-SUSTRATO: sys_clock_adjtime Invalid Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 882] SIN-SUSTRATO (T-199): sys_clock_adjtime Invalid Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15447,9 +15447,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_clock_adjtime(0, core::ptr::null_mut());
         if res == -14 {
-            println!("[TEST 883] SIN-SUSTRATO: sys_clock_adjtime Null EFAULT (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 883] SIN-SUSTRATO (T-199): sys_clock_adjtime Null EFAULT (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 883] SIN-SUSTRATO: sys_clock_adjtime Null EFAULT (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 883] SIN-SUSTRATO (T-199): sys_clock_adjtime Null EFAULT (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15536,12 +15536,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let res = portix_rt::syscall::sys_quotactl_fd(fd, 3, 0, 0);
             portix_rt::syscall::sys_close(fd);
             if res == 0 {
-                println!("[TEST 891] SIN-SUSTRATO: sys_quotactl_fd Valid (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+                println!("[TEST 891] SIN-SUSTRATO (T-198): sys_quotactl_fd Valid (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
             } else {
-                println!("[TEST 891] SIN-SUSTRATO: sys_quotactl_fd Valid (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+                println!("[TEST 891] SIN-SUSTRATO (T-198): sys_quotactl_fd Valid (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
             }
         } else {
-            println!("[TEST 891] SIN-SUSTRATO: sys_quotactl_fd Valid (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 891] SIN-SUSTRATO (T-198): sys_quotactl_fd Valid (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -15549,9 +15549,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_quotactl_fd(-1, 3, 0, 0);
         if res == -9 {
-            println!("[TEST 892] SIN-SUSTRATO: sys_quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 892] SIN-SUSTRATO (T-198): sys_quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 892] SIN-SUSTRATO: sys_quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 892] SIN-SUSTRATO (T-198): sys_quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15562,12 +15562,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let res = portix_rt::syscall::sys_quotactl_fd(fd, 99, 0, 0);
             portix_rt::syscall::sys_close(fd);
             if res == -22 {
-                println!("[TEST 893] SIN-SUSTRATO: sys_quotactl_fd Invalid Cmd EINVAL (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+                println!("[TEST 893] SIN-SUSTRATO (T-198): sys_quotactl_fd Invalid Cmd EINVAL (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
             } else {
-                println!("[TEST 893] SIN-SUSTRATO: sys_quotactl_fd Invalid Cmd EINVAL (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+                println!("[TEST 893] SIN-SUSTRATO (T-198): sys_quotactl_fd Invalid Cmd EINVAL (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
             }
         } else {
-            println!("[TEST 893] SIN-SUSTRATO: sys_quotactl_fd Invalid Cmd EINVAL (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 893] SIN-SUSTRATO (T-198): sys_quotactl_fd Invalid Cmd EINVAL (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -15704,9 +15704,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_perf_event_open(0x1000, 0, -1, -1, 0x80000000);
         if res == -22 {
-            println!("[TEST 905] SIN-SUSTRATO: sys_perf_event_open Invalid Flags EINVAL (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 905] SIN-SUSTRATO (T-200): sys_perf_event_open Invalid Flags EINVAL (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 905] SIN-SUSTRATO: sys_perf_event_open Invalid Flags EINVAL (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 905] SIN-SUSTRATO (T-200): sys_perf_event_open Invalid Flags EINVAL (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15714,9 +15714,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_perf_event_open(0x1000, 99999, -1, -1, 0);
         if res == -3 {
-            println!("[TEST 906] SIN-SUSTRATO: sys_perf_event_open Nonexistent ESRCH (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 906] SIN-SUSTRATO (T-200): sys_perf_event_open Nonexistent ESRCH (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 906] SIN-SUSTRATO: sys_perf_event_open Nonexistent ESRCH (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 906] SIN-SUSTRATO (T-200): sys_perf_event_open Nonexistent ESRCH (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15726,12 +15726,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         if pfd >= 0 {
             let cl = portix_rt::syscall::sys_close(pfd as i32);
             if cl == 0 {
-                println!("[TEST 907] SIN-SUSTRATO: sys_perf_event_open Valid Config (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+                println!("[TEST 907] SIN-SUSTRATO (T-200): sys_perf_event_open Valid Config (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
             } else {
-                println!("[TEST 907] SIN-SUSTRATO: sys_perf_event_open Valid Config (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", cl);
+                println!("[TEST 907] SIN-SUSTRATO (T-200): sys_perf_event_open Valid Config (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", cl);
             }
         } else {
-            println!("[TEST 907] SIN-SUSTRATO: sys_perf_event_open Valid Config (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", pfd);
+            println!("[TEST 907] SIN-SUSTRATO (T-200): sys_perf_event_open Valid Config (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", pfd);
         }
     }
 
@@ -15739,9 +15739,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_bpf(999, 0x1000, 64);
         if res == -22 {
-            println!("[TEST 908] SIN-SUSTRATO: sys_bpf Invalid Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 908] SIN-SUSTRATO (T-200): sys_bpf Invalid Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 908] SIN-SUSTRATO: sys_bpf Invalid Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 908] SIN-SUSTRATO (T-200): sys_bpf Invalid Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15749,9 +15749,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_bpf(0, 0x1000, 4);
         if res == -22 {
-            println!("[TEST 909] SIN-SUSTRATO: sys_bpf Undersized Struct EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 909] SIN-SUSTRATO (T-200): sys_bpf Undersized Struct EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 909] SIN-SUSTRATO: sys_bpf Undersized Struct EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 909] SIN-SUSTRATO (T-200): sys_bpf Undersized Struct EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15759,9 +15759,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_bpf(0, 0, 64);
         if res == -14 {
-            println!("[TEST 910] SIN-SUSTRATO: sys_bpf Null Uattr EFAULT (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 910] SIN-SUSTRATO (T-200): sys_bpf Null Uattr EFAULT (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 910] SIN-SUSTRATO: sys_bpf Null Uattr EFAULT (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 910] SIN-SUSTRATO (T-200): sys_bpf Null Uattr EFAULT (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15769,9 +15769,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_mount_setattr(-100, b"/\0".as_ptr(), 0x8000, 0x1000, 32);
         if res == -22 {
-            println!("[TEST 911] SIN-SUSTRATO: sys_mount_setattr Invalid Flags EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 911] SIN-SUSTRATO (T-196): sys_mount_setattr Invalid Flags EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 911] SIN-SUSTRATO: sys_mount_setattr Invalid Flags EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 911] SIN-SUSTRATO (T-196): sys_mount_setattr Invalid Flags EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15779,9 +15779,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_mount_setattr(-100, core::ptr::null(), 0, 0x1000, 32);
         if res == -14 {
-            println!("[TEST 912] SIN-SUSTRATO: sys_mount_setattr Null Path EFAULT (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 912] SIN-SUSTRATO (T-196): sys_mount_setattr Null Path EFAULT (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 912] SIN-SUSTRATO: sys_mount_setattr Null Path EFAULT (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 912] SIN-SUSTRATO (T-196): sys_mount_setattr Null Path EFAULT (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15789,9 +15789,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_mount_setattr(-100, b"/nonexistent_mnt_999\0".as_ptr(), 0, 0x1000, 32);
         if res == -2 {
-            println!("[TEST 913] SIN-SUSTRATO: sys_mount_setattr Nonexistent ENOENT (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 913] SIN-SUSTRATO (T-196): sys_mount_setattr Nonexistent ENOENT (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 913] SIN-SUSTRATO: sys_mount_setattr Nonexistent ENOENT (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 913] SIN-SUSTRATO (T-196): sys_mount_setattr Nonexistent ENOENT (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -15799,9 +15799,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_mount_setattr(-100, b"/\0".as_ptr(), 0, 0x1000, 4);
         if res == -22 {
-            println!("[TEST 914] SIN-SUSTRATO: sys_mount_setattr Undersized Usize EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 914] SIN-SUSTRATO (T-196): sys_mount_setattr Undersized Usize EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 914] SIN-SUSTRATO: sys_mount_setattr Undersized Usize EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 914] SIN-SUSTRATO (T-196): sys_mount_setattr Undersized Usize EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -16253,9 +16253,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let arch_ok = portix_rt::syscall::sys_arch_prctl(0x1002, 0) == 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && perf_ok && mem_ok && arch_ok {
-            println!("[TEST 950] SIN-SUSTRATO: Ultra Comprehensive Invariance (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 950] SIN-SUSTRATO (T-200): Ultra Comprehensive Invariance (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 950] SIN-SUSTRATO: Ultra Comprehensive Invariance (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok);
+            println!("[TEST 950] SIN-SUSTRATO (T-200): Ultra Comprehensive Invariance (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok);
         }
     }
 
@@ -16441,9 +16441,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_sendmmsg(-1, 0x1000, 1, 0);
         if res == -9 {
-            println!("[TEST 966] SIN-SUSTRATO: sys_sendmmsg Invalid Socket EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 966] SIN-SUSTRATO (T-202): sys_sendmmsg Invalid Socket EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 966] SIN-SUSTRATO: sys_sendmmsg Invalid Socket EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 966] SIN-SUSTRATO (T-202): sys_sendmmsg Invalid Socket EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -16454,12 +16454,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let res = portix_rt::syscall::sys_sendmmsg(sfd as i32, 0x1000, 1, 0xFFFFFFFF);
             let _ = portix_rt::syscall::sys_close(sfd as i32);
             if res == -22 {
-                println!("[TEST 967] SIN-SUSTRATO: sys_sendmmsg Invalid Flags EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+                println!("[TEST 967] SIN-SUSTRATO (T-202): sys_sendmmsg Invalid Flags EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
             } else {
-                println!("[TEST 967] SIN-SUSTRATO: sys_sendmmsg Invalid Flags EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+                println!("[TEST 967] SIN-SUSTRATO (T-202): sys_sendmmsg Invalid Flags EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
             }
         } else {
-            println!("[TEST 967] SIN-SUSTRATO: sys_sendmmsg Invalid Flags EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", sfd);
+            println!("[TEST 967] SIN-SUSTRATO (T-202): sys_sendmmsg Invalid Flags EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", sfd);
         }
     }
 
@@ -16470,12 +16470,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let res = portix_rt::syscall::sys_sendmmsg(sfd as i32, 0x1000, 0, 0);
             let _ = portix_rt::syscall::sys_close(sfd as i32);
             if res == -22 {
-                println!("[TEST 968] SIN-SUSTRATO: sys_sendmmsg Zero Vlen EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+                println!("[TEST 968] SIN-SUSTRATO (T-202): sys_sendmmsg Zero Vlen EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
             } else {
-                println!("[TEST 968] SIN-SUSTRATO: sys_sendmmsg Zero Vlen EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+                println!("[TEST 968] SIN-SUSTRATO (T-202): sys_sendmmsg Zero Vlen EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
             }
         } else {
-            println!("[TEST 968] SIN-SUSTRATO: sys_sendmmsg Zero Vlen EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", sfd);
+            println!("[TEST 968] SIN-SUSTRATO (T-202): sys_sendmmsg Zero Vlen EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", sfd);
         }
     }
 
@@ -16589,9 +16589,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sops = [0u8; 16];
         let res = portix_rt::syscall::sys_semtimedop(-1, sops.as_ptr() as usize, 1, 0);
         if res == -22 {
-            println!("[TEST 978] SIN-SUSTRATO: sys_semtimedop Invalid Semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 978] SIN-SUSTRATO (T-101): sys_semtimedop Invalid Semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 978] SIN-SUSTRATO: sys_semtimedop Invalid Semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 978] SIN-SUSTRATO (T-101): sys_semtimedop Invalid Semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -16600,9 +16600,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sops = [0u8; 16];
         let res = portix_rt::syscall::sys_semtimedop(0, sops.as_ptr() as usize, 0, 0);
         if res == -22 {
-            println!("[TEST 979] SIN-SUSTRATO: sys_semtimedop Zero Nsops EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 979] SIN-SUSTRATO (T-101): sys_semtimedop Zero Nsops EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 979] SIN-SUSTRATO: sys_semtimedop Zero Nsops EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 979] SIN-SUSTRATO (T-101): sys_semtimedop Zero Nsops EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -16610,9 +16610,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semtimedop(0, 0, 1, 0);
         if res == -14 {
-            println!("[TEST 980] SIN-SUSTRATO: sys_semtimedop Null Sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 980] SIN-SUSTRATO (T-101): sys_semtimedop Null Sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 980] SIN-SUSTRATO: sys_semtimedop Null Sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 980] SIN-SUSTRATO (T-101): sys_semtimedop Null Sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -16622,9 +16622,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let bad_ts = portix_rt::Timespec { tv_sec: 1, tv_nsec: 2_000_000_000 };
         let res = portix_rt::syscall::sys_semtimedop(0, sops.as_ptr() as usize, 1, &bad_ts as *const _ as usize);
         if res == -22 {
-            println!("[TEST 981] SIN-SUSTRATO: sys_semtimedop Invalid TvNsec EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 981] SIN-SUSTRATO (T-101): sys_semtimedop Invalid TvNsec EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 981] SIN-SUSTRATO: sys_semtimedop Invalid TvNsec EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 981] SIN-SUSTRATO (T-101): sys_semtimedop Invalid TvNsec EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -16632,9 +16632,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_acct(core::ptr::null());
         if res == 0 {
-            println!("[TEST 982] SIN-SUSTRATO: sys_acct Null Pointer Success (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 982] SIN-SUSTRATO (T-199): sys_acct Null Pointer Success (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 982] SIN-SUSTRATO: sys_acct Null Pointer Success (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 982] SIN-SUSTRATO (T-199): sys_acct Null Pointer Success (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -16642,9 +16642,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_acct(b"/var/log/nonexistent_acct_file_999\0".as_ptr());
         if res == -2 {
-            println!("[TEST 983] SIN-SUSTRATO: sys_acct Nonexistent ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 983] SIN-SUSTRATO (T-199): sys_acct Nonexistent ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 983] SIN-SUSTRATO: sys_acct Nonexistent ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 983] SIN-SUSTRATO (T-199): sys_acct Nonexistent ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -16652,9 +16652,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_acct(b"/etc/hostname\0".as_ptr());
         if res == 0 {
-            println!("[TEST 984] SIN-SUSTRATO: sys_acct Valid File Success (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 984] SIN-SUSTRATO (T-199): sys_acct Valid File Success (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 984] SIN-SUSTRATO: sys_acct Valid File Success (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 984] SIN-SUSTRATO (T-199): sys_acct Valid File Success (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -16705,9 +16705,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_vhangup();
         if res == 0 {
-            println!("[TEST 991] SIN-SUSTRATO: sys_vhangup Execution Success (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 991] SIN-SUSTRATO (T-199): sys_vhangup Execution Success (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 991] SIN-SUSTRATO: sys_vhangup Execution Success (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 991] SIN-SUSTRATO (T-199): sys_vhangup Execution Success (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -16716,9 +16716,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let buf = [0u8; 16];
         let res = portix_rt::syscall::sys_modify_ldt(99, buf.as_ptr() as usize, 16);
         if res == -22 {
-            println!("[TEST 992] SIN-SUSTRATO: sys_modify_ldt Invalid Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 992] SIN-SUSTRATO (T-202): sys_modify_ldt Invalid Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 992] SIN-SUSTRATO: sys_modify_ldt Invalid Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 992] SIN-SUSTRATO (T-202): sys_modify_ldt Invalid Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -16726,9 +16726,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_modify_ldt(0, 0, 16);
         if res == -14 {
-            println!("[TEST 993] SIN-SUSTRATO: sys_modify_ldt Null Pointer EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 993] SIN-SUSTRATO (T-202): sys_modify_ldt Null Pointer EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 993] SIN-SUSTRATO: sys_modify_ldt Null Pointer EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 993] SIN-SUSTRATO (T-202): sys_modify_ldt Null Pointer EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -16737,9 +16737,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut buf = [0u8; 16];
         let res = portix_rt::syscall::sys_modify_ldt(0, buf.as_mut_ptr() as usize, 16);
         if res == 0 {
-            println!("[TEST 994] SIN-SUSTRATO: sys_modify_ldt Valid Query Success (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 994] SIN-SUSTRATO (T-202): sys_modify_ldt Valid Query Success (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 994] SIN-SUSTRATO: sys_modify_ldt Valid Query Success (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 994] SIN-SUSTRATO (T-202): sys_modify_ldt Valid Query Success (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -16848,9 +16848,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fsuid_ok = portix_rt::syscall::sys_setfsuid(1001) >= 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && perf_ok && mem_ok && arch_ok && chroot_ok && domain_ok && hangup_ok && fsuid_ok {
-            println!("[TEST 1000] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1000] SIN-SUSTRATO (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1000] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, domain_ok, hangup_ok, fsuid_ok);
+            println!("[TEST 1000] SIN-SUSTRATO (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, domain_ok, hangup_ok, fsuid_ok);
         }
     }
 
@@ -17613,9 +17613,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fsuid_ok = portix_rt::syscall::sys_setfsuid(1001) >= 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && perf_ok && mem_ok && arch_ok && chroot_ok && domain_ok && hangup_ok && fsuid_ok {
-            println!("[TEST 1050] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1050] SIN-SUSTRATO (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1050] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, domain_ok, hangup_ok, fsuid_ok);
+            println!("[TEST 1050] SIN-SUSTRATO (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, domain_ok, hangup_ok, fsuid_ok);
         }
     }
 
@@ -18274,9 +18274,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sync_ok = portix_rt::syscall::sys_sync() == 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && perf_ok && mem_ok && arch_ok && chroot_ok && rusage_ok && prio_ok && sync_ok {
-            println!("[TEST 1100] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1100] SIN-SUSTRATO (T-200): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1100] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, rusage_ok, prio_ok, sync_ok);
+            println!("[TEST 1100] SIN-SUSTRATO (T-200): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {} {} {} {} {} {} {}]", aff_ok, vfs_ok, sock_ok, pidfd_ok, perf_ok, mem_ok, arch_ok, chroot_ok, rusage_ok, prio_ok, sync_ok);
         }
     }
 
@@ -18349,9 +18349,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             }
         }
         if shm_ok {
-            println!("[TEST 1104] SIN-SUSTRATO: SysV Shared Memory Lifecycle (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1104] SIN-SUSTRATO (T-101): SysV Shared Memory Lifecycle (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1104] SIN-SUSTRATO: SysV Shared Memory Lifecycle (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
+            println!("[TEST 1104] SIN-SUSTRATO (T-101): SysV Shared Memory Lifecycle (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
         }
     }
 
@@ -18370,9 +18370,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             }
         }
         if sem_ok {
-            println!("[TEST 1105] SIN-SUSTRATO: SysV Semaphores Operations (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1105] SIN-SUSTRATO (T-101): SysV Semaphores Operations (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1105] SIN-SUSTRATO: SysV Semaphores Operations (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", semid);
+            println!("[TEST 1105] SIN-SUSTRATO (T-101): SysV Semaphores Operations (sys_semget, sys_semctl, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", semid);
         }
     }
 
@@ -18394,9 +18394,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             }
         }
         if msg_ok {
-            println!("[TEST 1106] SIN-SUSTRATO: SysV Message Queue Snd/Rcv (sys_msgget, sys_msgsnd, sys_msgrcv, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1106] SIN-SUSTRATO (T-101): SysV Message Queue Snd/Rcv (sys_msgget, sys_msgsnd, sys_msgrcv, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1106] SIN-SUSTRATO: SysV Message Queue Snd/Rcv (sys_msgget, sys_msgsnd, sys_msgrcv, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", msqid);
+            println!("[TEST 1106] SIN-SUSTRATO (T-101): SysV Message Queue Snd/Rcv (sys_msgget, sys_msgsnd, sys_msgrcv, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", msqid);
         }
     }
 
@@ -18470,9 +18470,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let ufd = portix_rt::syscall::sys_userfaultfd(0);
         let cl = if ufd >= 0 { portix_rt::syscall::sys_close(ufd) } else { -1 };
         if r_bad == -22 && ufd >= 0 && cl == 0 {
-            println!("[TEST 1111] SIN-SUSTRATO: sys_userfaultfd Creation & Close (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1111] SIN-SUSTRATO (T-202): sys_userfaultfd Creation & Close (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1111] SIN-SUSTRATO: sys_userfaultfd Creation & Close (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {}]", r_bad, ufd, cl);
+            println!("[TEST 1111] SIN-SUSTRATO (T-202): sys_userfaultfd Creation & Close (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {}]", r_bad, ufd, cl);
         }
     }
 
@@ -18482,9 +18482,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let ffd = portix_rt::syscall::sys_fanotify_init(0, 0);
         let cl = if ffd >= 0 { portix_rt::syscall::sys_close(ffd) } else { -1 };
         if r_bad == -22 && ffd >= 0 && cl == 0 {
-            println!("[TEST 1112] SIN-SUSTRATO: sys_fanotify_init Lifecycle (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1112] SIN-SUSTRATO (T-197): sys_fanotify_init Lifecycle (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1112] SIN-SUSTRATO: sys_fanotify_init Lifecycle (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r_bad, ffd);
+            println!("[TEST 1112] SIN-SUSTRATO (T-197): sys_fanotify_init Lifecycle (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r_bad, ffd);
         }
     }
 
@@ -18496,9 +18496,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fd = portix_rt::syscall::sys_open_by_handle_at(-100, &handle, 0);
         let cl = if fd >= 0 { portix_rt::syscall::sys_close(fd) } else { -1 };
         if r_name == 0 && fd >= 0 && cl == 0 {
-            println!("[TEST 1113] SIN-SUSTRATO: sys_name_to_handle_at & open_by_handle (sys_name_to_handle_at, sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1113] SIN-SUSTRATO (T-197): sys_name_to_handle_at & open_by_handle (sys_name_to_handle_at, sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1113] SIN-SUSTRATO: sys_name_to_handle_at & open_by_handle (sys_name_to_handle_at, sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r_name, fd);
+            println!("[TEST 1113] SIN-SUSTRATO (T-197): sys_name_to_handle_at & open_by_handle (sys_name_to_handle_at, sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r_name, fd);
         }
     }
 
@@ -18507,9 +18507,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let r_unaligned = portix_rt::syscall::sys_remap_file_pages(0x1001, 4096, 0, 0, 0);
         let r_valid = portix_rt::syscall::sys_remap_file_pages(0x20000000, 4096, 0, 0, 0);
         if r_unaligned == -22 && r_valid == 0 {
-            println!("[TEST 1114] SIN-SUSTRATO: sys_remap_file_pages Validation (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1114] SIN-SUSTRATO (T-202): sys_remap_file_pages Validation (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1114] SIN-SUSTRATO: sys_remap_file_pages Validation (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r_unaligned, r_valid);
+            println!("[TEST 1114] SIN-SUSTRATO (T-202): sys_remap_file_pages Validation (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r_unaligned, r_valid);
         }
     }
 
@@ -18547,9 +18547,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_rseq(core::ptr::null_mut(), 16, 0, 0);
         if r == -22 {
-            println!("[TEST 1117] SIN-SUSTRATO: sys_rseq Length Validation EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1117] SIN-SUSTRATO (T-202): sys_rseq Length Validation EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1117] SIN-SUSTRATO: sys_rseq Length Validation EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1117] SIN-SUSTRATO (T-202): sys_rseq Length Validation EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -18560,9 +18560,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let ufd = portix_rt::syscall::sys_io_uring_setup(32, &mut params);
         let cl = if ufd >= 0 { portix_rt::syscall::sys_close(ufd) } else { -1 };
         if r_inv == -22 && ufd >= 0 && cl == 0 && params.sq_entries == 32 {
-            println!("[TEST 1118] SIN-SUSTRATO: sys_io_uring_setup Ring Init (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1118] SIN-SUSTRATO (T-195): sys_io_uring_setup Ring Init (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1118] SIN-SUSTRATO: sys_io_uring_setup Ring Init (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {}]", r_inv, ufd, params.sq_entries);
+            println!("[TEST 1118] SIN-SUSTRATO (T-195): sys_io_uring_setup Ring Init (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {}]", r_inv, ufd, params.sq_entries);
         }
     }
 
@@ -18570,9 +18570,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r_bad = portix_rt::syscall::sys_io_uring_register(-1, 0, core::ptr::null(), 0);
         if r_bad == -9 {
-            println!("[TEST 1119] SIN-SUSTRATO: sys_io_uring_register EBADF (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1119] SIN-SUSTRATO (T-195): sys_io_uring_register EBADF (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1119] SIN-SUSTRATO: sys_io_uring_register EBADF (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r_bad);
+            println!("[TEST 1119] SIN-SUSTRATO (T-195): sys_io_uring_register EBADF (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r_bad);
         }
     }
 
@@ -18589,9 +18589,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             }
         }
         if enter_ok {
-            println!("[TEST 1120] SIN-SUSTRATO: sys_io_uring_enter Submission Accounting (sys_io_uring_enter, sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1120] SIN-SUSTRATO (T-195): sys_io_uring_enter Submission Accounting (sys_io_uring_enter, sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1120] SIN-SUSTRATO: sys_io_uring_enter Submission Accounting (sys_io_uring_enter, sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1120] SIN-SUSTRATO (T-195): sys_io_uring_enter Submission Accounting (sys_io_uring_enter, sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -18600,9 +18600,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let r_on = portix_rt::syscall::sys_swapon(core::ptr::null(), 0);
         let r_off = portix_rt::syscall::sys_swapoff(core::ptr::null());
         if r_on == -14 && r_off == -14 {
-            println!("[TEST 1121] SIN-SUSTRATO: sys_swapon & swapoff Null EFAULT (sys_swapon, sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1121] SIN-SUSTRATO (T-199): sys_swapon & swapoff Null EFAULT (sys_swapon, sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1121] SIN-SUSTRATO: sys_swapon & swapoff Null EFAULT (sys_swapon, sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r_on, r_off);
+            println!("[TEST 1121] SIN-SUSTRATO (T-199): sys_swapon & swapoff Null EFAULT (sys_swapon, sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r_on, r_off);
         }
     }
 
@@ -18611,9 +18611,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let r_perm = portix_rt::syscall::sys_ioperm(0x3f8, 8, 1);
         let r_iopl = portix_rt::syscall::sys_iopl(3);
         if r_perm == 0 && r_iopl == 0 {
-            println!("[TEST 1122] SIN-SUSTRATO: sys_ioperm & sys_iopl Safe Stubs (sys_ioperm, sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1122] SIN-SUSTRATO (T-139): sys_ioperm & sys_iopl Safe Stubs (sys_ioperm, sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1122] SIN-SUSTRATO: sys_ioperm & sys_iopl Safe Stubs (sys_ioperm, sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r_perm, r_iopl);
+            println!("[TEST 1122] SIN-SUSTRATO (T-139): sys_ioperm & sys_iopl Safe Stubs (sys_ioperm, sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r_perm, r_iopl);
         }
     }
 
@@ -18621,9 +18621,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_kexec_load(0, 0, core::ptr::null(), 0x1234);
         if r == -22 {
-            println!("[TEST 1123] SIN-SUSTRATO: sys_kexec_load Invalid Flags EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1123] SIN-SUSTRATO (T-199): sys_kexec_load Invalid Flags EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1123] SIN-SUSTRATO: sys_kexec_load Invalid Flags EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1123] SIN-SUSTRATO (T-199): sys_kexec_load Invalid Flags EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -18631,9 +18631,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_quotactl_fd(-1, 0, 0, 0);
         if r == -9 {
-            println!("[TEST 1124] SIN-SUSTRATO: sys_quotactl_fd EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1124] SIN-SUSTRATO (T-198): sys_quotactl_fd EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1124] SIN-SUSTRATO: sys_quotactl_fd EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1124] SIN-SUSTRATO (T-198): sys_quotactl_fd EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -18674,9 +18674,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let r1 = portix_rt::syscall::sys_adjtimex(core::ptr::null_mut());
         let r2 = portix_rt::syscall::sys_clock_adjtime(0, core::ptr::null_mut());
         if r1 == -14 && r2 == -14 {
-            println!("[TEST 1128] SIN-SUSTRATO: adjtimex & clock_adjtime Null EFAULT (sys_adjtimex, sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1128] SIN-SUSTRATO (T-199): adjtimex & clock_adjtime Null EFAULT (sys_adjtimex, sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1128] SIN-SUSTRATO: adjtimex & clock_adjtime Null EFAULT (sys_adjtimex, sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r1, r2);
+            println!("[TEST 1128] SIN-SUSTRATO (T-199): adjtimex & clock_adjtime Null EFAULT (sys_adjtimex, sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r1, r2);
         }
     }
 
@@ -18699,9 +18699,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let r1 = portix_rt::syscall::sys_mknodat(-1, b"node\0".as_ptr(), 0, 0);
         let r2 = portix_rt::syscall::sys_futimesat(-1, b"node\0".as_ptr(), core::ptr::null());
         if r1 == -9 && r2 == -9 {
-            println!("[TEST 1130] SIN-SUSTRATO: mknodat & futimesat Bad dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1130] SIN-SUSTRATO (T-202): mknodat & futimesat Bad dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1130] SIN-SUSTRATO: mknodat & futimesat Bad dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r1, r2);
+            println!("[TEST 1130] SIN-SUSTRATO (T-202): mknodat & futimesat Bad dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r1, r2);
         }
     }
 
@@ -19038,9 +19038,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         };
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && perf_ok && mem_ok && arch_ok && chroot_ok && rusage_ok && prio_ok && sync_ok && mq_test {
-            println!("[TEST 1150] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1150] SIN-SUSTRATO (T-200): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1150] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1150] SIN-SUSTRATO (T-200): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -19308,9 +19308,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_sendmmsg(-1, 0, 1, 0);
         if r == -9 {
-            println!("[TEST 1172] SIN-SUSTRATO: sys_sendmmsg Bad fd EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1172] SIN-SUSTRATO (T-202): sys_sendmmsg Bad fd EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1172] SIN-SUSTRATO: sys_sendmmsg Bad fd EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1172] SIN-SUSTRATO (T-202): sys_sendmmsg Bad fd EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -19327,9 +19327,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             }
         }
         if ok {
-            println!("[TEST 1173] SIN-SUSTRATO: recvmmsg/sendmmsg Zero vlen EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1173] SIN-SUSTRATO (T-202): recvmmsg/sendmmsg Zero vlen EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1173] SIN-SUSTRATO: recvmmsg/sendmmsg Zero vlen EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1173] SIN-SUSTRATO (T-202): recvmmsg/sendmmsg Zero vlen EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -19370,9 +19370,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_semtimedop(-1, 0x1000, 1, 0);
         if r == -22 {
-            println!("[TEST 1177] SIN-SUSTRATO: sys_semtimedop Invalid semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1177] SIN-SUSTRATO (T-101): sys_semtimedop Invalid semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1177] SIN-SUSTRATO: sys_semtimedop Invalid semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", r);
+            println!("[TEST 1177] SIN-SUSTRATO (T-101): sys_semtimedop Invalid semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", r);
         }
     }
 
@@ -19380,9 +19380,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_semtimedop(0, 0, 1, 0);
         if r == -14 {
-            println!("[TEST 1178] SIN-SUSTRATO: sys_semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1178] SIN-SUSTRATO (T-101): sys_semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1178] SIN-SUSTRATO: sys_semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", r);
+            println!("[TEST 1178] SIN-SUSTRATO (T-101): sys_semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", r);
         }
     }
 
@@ -19390,9 +19390,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_acct(core::ptr::null());
         if r == 0 {
-            println!("[TEST 1179] SIN-SUSTRATO: sys_acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1179] SIN-SUSTRATO (T-199): sys_acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1179] SIN-SUSTRATO: sys_acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1179] SIN-SUSTRATO (T-199): sys_acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -19400,9 +19400,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_acct(b"/nonexistent_acct_file.log\0".as_ptr());
         if r == -2 {
-            println!("[TEST 1180] SIN-SUSTRATO: sys_acct Nonexistent File ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1180] SIN-SUSTRATO (T-199): sys_acct Nonexistent File ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1180] SIN-SUSTRATO: sys_acct Nonexistent File ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1180] SIN-SUSTRATO (T-199): sys_acct Nonexistent File ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -19432,9 +19432,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_vhangup();
         if r == 0 {
-            println!("[TEST 1186] SIN-SUSTRATO: sys_vhangup Invocation (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1186] SIN-SUSTRATO (T-199): sys_vhangup Invocation (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1186] SIN-SUSTRATO: sys_vhangup Invocation (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1186] SIN-SUSTRATO (T-199): sys_vhangup Invocation (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -19442,9 +19442,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_modify_ldt(5, 0x1000, 16);
         if r == -22 {
-            println!("[TEST 1187] SIN-SUSTRATO: sys_modify_ldt Invalid Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1187] SIN-SUSTRATO (T-202): sys_modify_ldt Invalid Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1187] SIN-SUSTRATO: sys_modify_ldt Invalid Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1187] SIN-SUSTRATO (T-202): sys_modify_ldt Invalid Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -19452,9 +19452,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_modify_ldt(0, 0, 16);
         if r == -14 {
-            println!("[TEST 1188] SIN-SUSTRATO: sys_modify_ldt Null Pointer EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1188] SIN-SUSTRATO (T-202): sys_modify_ldt Null Pointer EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1188] SIN-SUSTRATO: sys_modify_ldt Null Pointer EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1188] SIN-SUSTRATO (T-202): sys_modify_ldt Null Pointer EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -19628,9 +19628,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sync_ok = portix_rt::syscall::sys_sync() == 0;
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && pkey_ok && arch_ok && fsuid_ok && fsgid_ok && vhangup_ok && ustat_ok && sync_ok {
-            println!("[TEST 1200] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1200] SIN-SUSTRATO (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1200] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1200] SIN-SUSTRATO (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -20397,9 +20397,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let efd_ok = if efd >= 0 { portix_rt::syscall::sys_close(efd as i32) == 0 } else { false };
 
         if aff_ok && vfs_ok && sock_ok && pidfd_ok && pkey_ok && arch_ok && fsuid_ok && fsgid_ok && vhangup_ok && sync_ok && efd_ok {
-            println!("[TEST 1250] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1250] SIN-SUSTRATO (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1250] SIN-SUSTRATO: sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1250] SIN-SUSTRATO (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -21194,9 +21194,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let aff_ok = portix_rt::syscall::sys_sched_getaffinity(my_pid as i64, 8, &mut mask) == 8;
 
         if sock_ok && rlim_ok && pgid_ok && sid_ok && pkey_ok && mmap_ok && sync_ok && vhang_ok && vfs_ok && aff_ok {
-            println!("[TEST 1300] SIN-SUSTRATO: socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1300] SIN-SUSTRATO (T-199): socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1300] SIN-SUSTRATO: socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1300] SIN-SUSTRATO (T-199): socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -22023,9 +22023,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let efd_ok = if efd >= 0 { portix_rt::syscall::sys_close(efd as i32) == 0 } else { false };
 
         if sock_ok && rlim_ok && pgid_ok && sid_ok && pkey_ok && mmap_ok && sync_ok && vhang_ok && vfs_ok && aff_ok && efd_ok {
-            println!("[TEST 1350] SIN-SUSTRATO: socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1350] SIN-SUSTRATO (T-199): socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1350] SIN-SUSTRATO: socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1350] SIN-SUSTRATO (T-199): socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -23178,9 +23178,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let domain = b"portix.test\0";
         let r = portix_rt::syscall::sys_setdomainname(domain.as_ptr(), 11);
         if r == 0 {
-            println!("[TEST 1423] SIN-SUSTRATO: sys_setdomainname Valid (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1423] SIN-SUSTRATO (T-168): sys_setdomainname Valid (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1423] SIN-SUSTRATO: sys_setdomainname Valid (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1423] SIN-SUSTRATO (T-168): sys_setdomainname Valid (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23189,9 +23189,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let domain = b"x\0";
         let r = portix_rt::syscall::sys_setdomainname(domain.as_ptr(), 0);
         if r == -22 {
-            println!("[TEST 1424] SIN-SUSTRATO: sys_setdomainname Zero Len (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1424] SIN-SUSTRATO (T-168): sys_setdomainname Zero Len (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1424] SIN-SUSTRATO: sys_setdomainname Zero Len (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1424] SIN-SUSTRATO (T-168): sys_setdomainname Zero Len (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23201,9 +23201,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         long_buf[69] = 0;
         let r = portix_rt::syscall::sys_setdomainname(long_buf.as_ptr(), 70);
         if r == -22 {
-            println!("[TEST 1425] SIN-SUSTRATO: sys_setdomainname Over 64 (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1425] SIN-SUSTRATO (T-168): sys_setdomainname Over 64 (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1425] SIN-SUSTRATO: sys_setdomainname Over 64 (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1425] SIN-SUSTRATO (T-168): sys_setdomainname Over 64 (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23518,9 +23518,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_vhangup();
         if r == 0 {
-            println!("[TEST 1447] SIN-SUSTRATO: sys_vhangup Terminal Hangup (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1447] SIN-SUSTRATO (T-199): sys_vhangup Terminal Hangup (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1447] SIN-SUSTRATO: sys_vhangup Terminal Hangup (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1447] SIN-SUSTRATO (T-199): sys_vhangup Terminal Hangup (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23528,9 +23528,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_modify_ldt(99, 0, 0);
         if r == -22 {
-            println!("[TEST 1448] SIN-SUSTRATO: sys_modify_ldt Bad Func (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1448] SIN-SUSTRATO (T-202): sys_modify_ldt Bad Func (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1448] SIN-SUSTRATO: sys_modify_ldt Bad Func (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1448] SIN-SUSTRATO (T-202): sys_modify_ldt Bad Func (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23575,9 +23575,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_swapon(b"/etc/hostname\0".as_ptr(), 0);
         if r == 0 {
-            println!("[TEST 1451] SIN-SUSTRATO: sys_swapon Valid Path (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1451] SIN-SUSTRATO (T-199): sys_swapon Valid Path (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1451] SIN-SUSTRATO: sys_swapon Valid Path (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1451] SIN-SUSTRATO (T-199): sys_swapon Valid Path (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23585,9 +23585,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_swapon(b"/nonexistent_swapfile_1452\0".as_ptr(), 0);
         if r == -2 {
-            println!("[TEST 1452] SIN-SUSTRATO: sys_swapon Bad Path ENOENT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1452] SIN-SUSTRATO (T-199): sys_swapon Bad Path ENOENT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1452] SIN-SUSTRATO: sys_swapon Bad Path ENOENT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1452] SIN-SUSTRATO (T-199): sys_swapon Bad Path ENOENT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23595,9 +23595,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_swapon(b"/etc/hostname\0".as_ptr(), -1);
         if r == -22 {
-            println!("[TEST 1453] SIN-SUSTRATO: sys_swapon Neg Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1453] SIN-SUSTRATO (T-199): sys_swapon Neg Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1453] SIN-SUSTRATO: sys_swapon Neg Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1453] SIN-SUSTRATO (T-199): sys_swapon Neg Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23605,9 +23605,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_swapoff(b"/etc/hostname\0".as_ptr());
         if r == 0 {
-            println!("[TEST 1454] SIN-SUSTRATO: sys_swapoff Valid Path (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1454] SIN-SUSTRATO (T-199): sys_swapoff Valid Path (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1454] SIN-SUSTRATO: sys_swapoff Valid Path (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1454] SIN-SUSTRATO (T-199): sys_swapoff Valid Path (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23615,9 +23615,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_swapoff(b"/nonexistent_swapfile_1455\0".as_ptr());
         if r == -2 {
-            println!("[TEST 1455] SIN-SUSTRATO: sys_swapoff Bad Path ENOENT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1455] SIN-SUSTRATO (T-199): sys_swapoff Bad Path ENOENT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1455] SIN-SUSTRATO: sys_swapoff Bad Path ENOENT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1455] SIN-SUSTRATO (T-199): sys_swapoff Bad Path ENOENT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23625,9 +23625,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_ioperm(0x3F8, 8, 1);
         if r == 0 {
-            println!("[TEST 1456] SIN-SUSTRATO: sys_ioperm Valid Range (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1456] SIN-SUSTRATO (T-139): sys_ioperm Valid Range (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1456] SIN-SUSTRATO: sys_ioperm Valid Range (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1456] SIN-SUSTRATO (T-139): sys_ioperm Valid Range (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23635,9 +23635,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_ioperm(0x10000, 1, 1);
         if r == -22 {
-            println!("[TEST 1457] SIN-SUSTRATO: sys_ioperm Port Bound EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1457] SIN-SUSTRATO (T-139): sys_ioperm Port Bound EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1457] SIN-SUSTRATO: sys_ioperm Port Bound EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1457] SIN-SUSTRATO (T-139): sys_ioperm Port Bound EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23645,9 +23645,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_ioperm(0x3F8, 8, 2);
         if r == -22 {
-            println!("[TEST 1458] SIN-SUSTRATO: sys_ioperm TurnOn EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1458] SIN-SUSTRATO (T-139): sys_ioperm TurnOn EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1458] SIN-SUSTRATO: sys_ioperm TurnOn EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1458] SIN-SUSTRATO (T-139): sys_ioperm TurnOn EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23655,9 +23655,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_iopl(3);
         if r == 0 {
-            println!("[TEST 1459] SIN-SUSTRATO: sys_iopl Valid Level (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1459] SIN-SUSTRATO (T-139): sys_iopl Valid Level (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1459] SIN-SUSTRATO: sys_iopl Valid Level (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1459] SIN-SUSTRATO (T-139): sys_iopl Valid Level (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23665,9 +23665,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_iopl(4);
         if r == -22 {
-            println!("[TEST 1460] SIN-SUSTRATO: sys_iopl Bad Level EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1460] SIN-SUSTRATO (T-139): sys_iopl Bad Level EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1460] SIN-SUSTRATO: sys_iopl Bad Level EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1460] SIN-SUSTRATO (T-139): sys_iopl Bad Level EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23676,9 +23676,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let uffd = portix_rt::syscall::sys_userfaultfd(0);
         if uffd >= 0 {
             let _ = portix_rt::syscall::sys_close(uffd as i32);
-            println!("[TEST 1461] SIN-SUSTRATO: sys_userfaultfd Creation (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1461] SIN-SUSTRATO (T-202): sys_userfaultfd Creation (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1461] SIN-SUSTRATO: sys_userfaultfd Creation (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", uffd);
+            println!("[TEST 1461] SIN-SUSTRATO (T-202): sys_userfaultfd Creation (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", uffd);
         }
     }
 
@@ -23686,9 +23686,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_userfaultfd(0x100000);
         if r == -22 {
-            println!("[TEST 1462] SIN-SUSTRATO: sys_userfaultfd Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1462] SIN-SUSTRATO (T-202): sys_userfaultfd Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1462] SIN-SUSTRATO: sys_userfaultfd Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1462] SIN-SUSTRATO (T-202): sys_userfaultfd Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23912,9 +23912,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let ffd = portix_rt::syscall::sys_fanotify_init(0, 0);
         if ffd >= 0 {
             let _ = portix_rt::syscall::sys_close(ffd as i32);
-            println!("[TEST 1478] SIN-SUSTRATO: sys_fanotify_init Creation (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1478] SIN-SUSTRATO (T-197): sys_fanotify_init Creation (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1478] SIN-SUSTRATO: sys_fanotify_init Creation (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ffd);
+            println!("[TEST 1478] SIN-SUSTRATO (T-197): sys_fanotify_init Creation (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ffd);
         }
     }
 
@@ -23922,9 +23922,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_fanotify_init(0x100, 0);
         if r == -22 {
-            println!("[TEST 1479] SIN-SUSTRATO: sys_fanotify_init Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1479] SIN-SUSTRATO (T-197): sys_fanotify_init Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1479] SIN-SUSTRATO: sys_fanotify_init Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1479] SIN-SUSTRATO (T-197): sys_fanotify_init Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23935,12 +23935,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let r = portix_rt::syscall::sys_fanotify_mark(ffd, 1, 1, -100, b"/etc/hostname\0".as_ptr());
             let _ = portix_rt::syscall::sys_close(ffd as i32);
             if r == 0 {
-                println!("[TEST 1480] SIN-SUSTRATO: sys_fanotify_mark Valid Mark (sys_fanotify_mark, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+                println!("[TEST 1480] SIN-SUSTRATO (T-197): sys_fanotify_mark Valid Mark (sys_fanotify_mark, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
             } else {
-                println!("[TEST 1480] SIN-SUSTRATO: sys_fanotify_mark Valid Mark (sys_fanotify_mark, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+                println!("[TEST 1480] SIN-SUSTRATO (T-197): sys_fanotify_mark Valid Mark (sys_fanotify_mark, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
             }
         } else {
-            println!("[TEST 1480] SIN-SUSTRATO: sys_fanotify_mark Valid Mark (sys_fanotify_mark, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1480] SIN-SUSTRATO (T-197): sys_fanotify_mark Valid Mark (sys_fanotify_mark, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -23951,12 +23951,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let r = portix_rt::syscall::sys_fanotify_mark(ffd, 1, 0, -100, b"/etc/hostname\0".as_ptr());
             let _ = portix_rt::syscall::sys_close(ffd as i32);
             if r == -22 {
-                println!("[TEST 1481] SIN-SUSTRATO: sys_fanotify_mark Mask 0 EINVAL (sys_fanotify_mark, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+                println!("[TEST 1481] SIN-SUSTRATO (T-197): sys_fanotify_mark Mask 0 EINVAL (sys_fanotify_mark, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
             } else {
-                println!("[TEST 1481] SIN-SUSTRATO: sys_fanotify_mark Mask 0 EINVAL (sys_fanotify_mark, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+                println!("[TEST 1481] SIN-SUSTRATO (T-197): sys_fanotify_mark Mask 0 EINVAL (sys_fanotify_mark, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
             }
         } else {
-            println!("[TEST 1481] SIN-SUSTRATO: sys_fanotify_mark Mask 0 EINVAL (sys_fanotify_mark, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1481] SIN-SUSTRATO (T-197): sys_fanotify_mark Mask 0 EINVAL (sys_fanotify_mark, sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -23964,9 +23964,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_fanotify_mark(-1, 1, 1, -100, b"/etc/hostname\0".as_ptr());
         if r == -9 {
-            println!("[TEST 1482] SIN-SUSTRATO: sys_fanotify_mark Bad fd EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1482] SIN-SUSTRATO (T-197): sys_fanotify_mark Bad fd EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1482] SIN-SUSTRATO: sys_fanotify_mark Bad fd EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1482] SIN-SUSTRATO (T-197): sys_fanotify_mark Bad fd EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -23976,9 +23976,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut mnt_id = 0i32;
         let r = portix_rt::syscall::sys_name_to_handle_at(-100, b"/etc/hostname\0".as_ptr(), &mut fh as *mut _, &mut mnt_id as *mut _, 0);
         if r == 0 && fh.handle_bytes == 16 && fh.handle_type == 1 {
-            println!("[TEST 1483] SIN-SUSTRATO: name_to_handle_at Valid (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1483] SIN-SUSTRATO (T-197): name_to_handle_at Valid (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1483] SIN-SUSTRATO: name_to_handle_at Valid (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r, fh.handle_bytes);
+            println!("[TEST 1483] SIN-SUSTRATO (T-197): name_to_handle_at Valid (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {}]", r, fh.handle_bytes);
         }
     }
 
@@ -23988,9 +23988,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut mnt_id = 0i32;
         let r = portix_rt::syscall::sys_name_to_handle_at(-100, b"/nonexistent_file_1484\0".as_ptr(), &mut fh as *mut _, &mut mnt_id as *mut _, 0);
         if r == -2 {
-            println!("[TEST 1484] SIN-SUSTRATO: name_to_handle_at ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1484] SIN-SUSTRATO (T-197): name_to_handle_at ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1484] SIN-SUSTRATO: name_to_handle_at ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1484] SIN-SUSTRATO (T-197): name_to_handle_at ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24000,9 +24000,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut mnt_id = 0i32;
         let r = portix_rt::syscall::sys_name_to_handle_at(-100, b"/etc/hostname\0".as_ptr(), &mut fh as *mut _, &mut mnt_id as *mut _, 0x2000);
         if r == -22 {
-            println!("[TEST 1485] SIN-SUSTRATO: name_to_handle_at EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1485] SIN-SUSTRATO (T-197): name_to_handle_at EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1485] SIN-SUSTRATO: name_to_handle_at EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1485] SIN-SUSTRATO (T-197): name_to_handle_at EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24014,9 +24014,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let ofd = portix_rt::syscall::sys_open_by_handle_at(-100, &fh as *const _, 0);
         if ofd >= 0 {
             let _ = portix_rt::syscall::sys_close(ofd);
-            println!("[TEST 1486] SIN-SUSTRATO: open_by_handle_at Valid (sys_open_by_handle_at, sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1486] SIN-SUSTRATO (T-197): open_by_handle_at Valid (sys_open_by_handle_at, sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1486] SIN-SUSTRATO: open_by_handle_at Valid (sys_open_by_handle_at, sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ofd);
+            println!("[TEST 1486] SIN-SUSTRATO (T-197): open_by_handle_at Valid (sys_open_by_handle_at, sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ofd);
         }
     }
 
@@ -24025,9 +24025,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fh_small = portix_rt::FileHandle { handle_bytes: 4, handle_type: 0, f_handle: [0; 16] };
         let r = portix_rt::syscall::sys_open_by_handle_at(-100, &fh_small as *const _, 0);
         if r == -22 {
-            println!("[TEST 1487] SIN-SUSTRATO: open_by_handle_at EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1487] SIN-SUSTRATO (T-197): open_by_handle_at EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1487] SIN-SUSTRATO: open_by_handle_at EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1487] SIN-SUSTRATO (T-197): open_by_handle_at EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24035,9 +24035,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_remap_file_pages(0x3000_0000, 4096, 0, 0, 0);
         if r == 0 {
-            println!("[TEST 1488] SIN-SUSTRATO: sys_remap_file_pages Aligned (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1488] SIN-SUSTRATO (T-202): sys_remap_file_pages Aligned (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1488] SIN-SUSTRATO: sys_remap_file_pages Aligned (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1488] SIN-SUSTRATO (T-202): sys_remap_file_pages Aligned (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24045,9 +24045,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_remap_file_pages(0x3000_0001, 4096, 0, 0, 0);
         if r == -22 {
-            println!("[TEST 1489] SIN-SUSTRATO: sys_remap_file_pages Unaligned (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1489] SIN-SUSTRATO (T-202): sys_remap_file_pages Unaligned (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1489] SIN-SUSTRATO: sys_remap_file_pages Unaligned (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1489] SIN-SUSTRATO (T-202): sys_remap_file_pages Unaligned (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24055,9 +24055,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_remap_file_pages(0x3000_0000, 0, 0, 0, 0);
         if r == -22 {
-            println!("[TEST 1490] SIN-SUSTRATO: sys_remap_file_pages Size 0 (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1490] SIN-SUSTRATO (T-202): sys_remap_file_pages Size 0 (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1490] SIN-SUSTRATO: sys_remap_file_pages Size 0 (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1490] SIN-SUSTRATO (T-202): sys_remap_file_pages Size 0 (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24246,9 +24246,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let remap_ok = portix_rt::syscall::sys_remap_file_pages(0x3000_0000, 4096, 0, 0, 0) == 0;
 
         if swap_ok && io_ok && uffd_ok && mq_ok && sf_ok && inot_ok && remap_ok {
-            println!("[TEST 1500] SIN-SUSTRATO: swapon, swapoff, ioperm, iopl y mas (sys_swapon, sys_swapoff, sys_ioperm, sys_iopl, sys_userfaultfd, sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1500] SIN-SUSTRATO (T-202): swapon, swapoff, ioperm, iopl y mas (sys_swapon, sys_swapoff, sys_ioperm, sys_iopl, sys_userfaultfd, sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1500] SIN-SUSTRATO: swapon, swapoff, ioperm, iopl y mas (sys_swapon, sys_swapoff, sys_ioperm, sys_iopl, sys_userfaultfd, sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1500] SIN-SUSTRATO (T-202): swapon, swapoff, ioperm, iopl y mas (sys_swapon, sys_swapoff, sys_ioperm, sys_iopl, sys_userfaultfd, sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -24484,9 +24484,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_futimesat(-100, b"/etc/hostname\0".as_ptr(), core::ptr::null());
         if r == 0 {
-            println!("[TEST 1520] SIN-SUSTRATO: sys_futimesat Valid Path (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1520] SIN-SUSTRATO (T-202): sys_futimesat Valid Path (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1520] SIN-SUSTRATO: sys_futimesat Valid Path (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1520] SIN-SUSTRATO (T-202): sys_futimesat Valid Path (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24494,9 +24494,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_futimesat(-100, b"/nonexistent_file_1521\0".as_ptr(), core::ptr::null());
         if r == -2 {
-            println!("[TEST 1521] SIN-SUSTRATO: sys_futimesat Nonexistent (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1521] SIN-SUSTRATO (T-202): sys_futimesat Nonexistent (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1521] SIN-SUSTRATO: sys_futimesat Nonexistent (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1521] SIN-SUSTRATO (T-202): sys_futimesat Nonexistent (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24547,9 +24547,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut timex_buf = [0u8; 208];
         let r = portix_rt::syscall::sys_adjtimex(timex_buf.as_mut_ptr());
         if r == 0 {
-            println!("[TEST 1526] SIN-SUSTRATO: sys_adjtimex Valid Buffer (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1526] SIN-SUSTRATO (T-199): sys_adjtimex Valid Buffer (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1526] SIN-SUSTRATO: sys_adjtimex Valid Buffer (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1526] SIN-SUSTRATO (T-199): sys_adjtimex Valid Buffer (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24557,9 +24557,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_adjtimex(core::ptr::null_mut());
         if r == -14 {
-            println!("[TEST 1527] SIN-SUSTRATO: sys_adjtimex NULL EFAULT (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1527] SIN-SUSTRATO (T-199): sys_adjtimex NULL EFAULT (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1527] SIN-SUSTRATO: sys_adjtimex NULL EFAULT (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1527] SIN-SUSTRATO (T-199): sys_adjtimex NULL EFAULT (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24568,9 +24568,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut timex_buf = [0u8; 208];
         let r = portix_rt::syscall::sys_clock_adjtime(0, timex_buf.as_mut_ptr());
         if r == 0 {
-            println!("[TEST 1528] SIN-SUSTRATO: clock_adjtime REALTIME (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1528] SIN-SUSTRATO (T-199): clock_adjtime REALTIME (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1528] SIN-SUSTRATO: clock_adjtime REALTIME (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1528] SIN-SUSTRATO (T-199): clock_adjtime REALTIME (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24579,9 +24579,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut timex_buf = [0u8; 208];
         let r = portix_rt::syscall::sys_clock_adjtime(-1, timex_buf.as_mut_ptr());
         if r == -22 {
-            println!("[TEST 1529] SIN-SUSTRATO: clock_adjtime Bad Clock (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1529] SIN-SUSTRATO (T-199): clock_adjtime Bad Clock (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1529] SIN-SUSTRATO: clock_adjtime Bad Clock (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1529] SIN-SUSTRATO (T-199): clock_adjtime Bad Clock (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24638,12 +24638,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let r = portix_rt::syscall::sys_quotactl_fd(fd as i32, 99, 0, 0);
             let _ = portix_rt::syscall::sys_close(fd as i32);
             if r == -22 {
-                println!("[TEST 1534] SIN-SUSTRATO: sys_quotactl_fd Bad Cmd (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+                println!("[TEST 1534] SIN-SUSTRATO (T-198): sys_quotactl_fd Bad Cmd (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
             } else {
-                println!("[TEST 1534] SIN-SUSTRATO: sys_quotactl_fd Bad Cmd (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+                println!("[TEST 1534] SIN-SUSTRATO (T-198): sys_quotactl_fd Bad Cmd (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
             }
         } else {
-            println!("[TEST 1534] SIN-SUSTRATO: sys_quotactl_fd Bad Cmd (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1534] SIN-SUSTRATO (T-198): sys_quotactl_fd Bad Cmd (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -24651,9 +24651,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_quotactl_fd(999, 1, 0, 0);
         if r == -9 {
-            println!("[TEST 1535] SIN-SUSTRATO: sys_quotactl_fd Bad fd EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1535] SIN-SUSTRATO (T-198): sys_quotactl_fd Bad fd EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1535] SIN-SUSTRATO: sys_quotactl_fd Bad fd EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1535] SIN-SUSTRATO (T-198): sys_quotactl_fd Bad fd EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24662,9 +24662,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = [0u8; 112];
         let r = portix_rt::syscall::sys_perf_event_open(attr.as_ptr() as usize, 0, 0, -1, 0x100);
         if r == -22 {
-            println!("[TEST 1536] SIN-SUSTRATO: perf_event_open Bad Flags (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1536] SIN-SUSTRATO (T-200): perf_event_open Bad Flags (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1536] SIN-SUSTRATO: perf_event_open Bad Flags (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1536] SIN-SUSTRATO (T-200): perf_event_open Bad Flags (sys_perf_event_open sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24673,9 +24673,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let bpf_attr = [0u8; 64];
         let r = portix_rt::syscall::sys_bpf(99, bpf_attr.as_ptr() as usize, 64);
         if r == -22 {
-            println!("[TEST 1537] SIN-SUSTRATO: sys_bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1537] SIN-SUSTRATO (T-200): sys_bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1537] SIN-SUSTRATO: sys_bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1537] SIN-SUSTRATO (T-200): sys_bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24683,9 +24683,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let r = portix_rt::syscall::sys_mount_setattr(-100, b"/etc/hostname\0".as_ptr(), 0x100, 0, 32);
         if r == -22 {
-            println!("[TEST 1538] SIN-SUSTRATO: mount_setattr Bad Flags (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1538] SIN-SUSTRATO (T-196): mount_setattr Bad Flags (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1538] SIN-SUSTRATO: mount_setattr Bad Flags (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
+            println!("[TEST 1538] SIN-SUSTRATO (T-196): mount_setattr Bad Flags (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", r);
         }
     }
 
@@ -24843,9 +24843,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sync_ok = portix_rt::syscall::sys_sync() == 0;
 
         if xattr_set && xattr_get && xattr_rm && sel_ok && adj_ok && mig_ok && alt_ok && pend_ok && efd_ok && sync_ok {
-            println!("[TEST 1550] SIN-SUSTRATO: setxattr, getxattr, removexattr, select y mas (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1550] SIN-SUSTRATO (T-199): setxattr, getxattr, removexattr, select y mas (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1550] SIN-SUSTRATO: setxattr, getxattr, removexattr, select y mas (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1550] SIN-SUSTRATO (T-199): setxattr, getxattr, removexattr, select y mas (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -24853,9 +24853,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let shmid = portix_rt::syscall::sys_shmget(1551, 4096, portix_rt::syscall::IPC_CREAT);
         if shmid >= 0 {
-            println!("[TEST 1551] SIN-SUSTRATO: shmget Valid Creation (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1551] SIN-SUSTRATO (T-101): shmget Valid Creation (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1551] SIN-SUSTRATO: shmget Valid Creation (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
+            println!("[TEST 1551] SIN-SUSTRATO (T-101): shmget Valid Creation (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", shmid);
         }
         }
 
@@ -24866,9 +24866,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_shmat(shmid, 0, 0)
         } else { 0 };
         if addr >= 0x4000_0000_0000 {
-            println!("[TEST 1552] SIN-SUSTRATO: shmat Attach Segment (sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1552] SIN-SUSTRATO (T-101): shmat Attach Segment (sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1552] SIN-SUSTRATO: shmat Attach Segment (sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {:#x}]", addr);
+            println!("[TEST 1552] SIN-SUSTRATO (T-101): shmat Attach Segment (sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {:#x}]", addr);
         }
         }
 
@@ -24880,9 +24880,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_shmctl(shmid, portix_rt::syscall::IPC_STAT, &mut ds) == 0 && ds.shm_segsz == 4096 && ds.shm_nattch >= 1
         } else { false };
         if stat_ok {
-            println!("[TEST 1553] SIN-SUSTRATO: shmctl IPC_STAT Query (sys_shmget, sys_shmat, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1553] SIN-SUSTRATO (T-101): shmctl IPC_STAT Query (sys_shmget, sys_shmat, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1553] SIN-SUSTRATO: shmctl IPC_STAT Query (sys_shmget, sys_shmat, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1553] SIN-SUSTRATO (T-101): shmctl IPC_STAT Query (sys_shmget, sys_shmat, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -24894,9 +24894,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_shmdt(addr) == 0
         } else { false };
         if dt_ok {
-            println!("[TEST 1554] SIN-SUSTRATO: shmdt Detach Segment (sys_shmctl, sys_shmget, sys_shmdt, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1554] SIN-SUSTRATO (T-101): shmdt Detach Segment (sys_shmctl, sys_shmget, sys_shmdt, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1554] SIN-SUSTRATO: shmdt Detach Segment (sys_shmctl, sys_shmget, sys_shmdt, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1554] SIN-SUSTRATO (T-101): shmdt Detach Segment (sys_shmctl, sys_shmget, sys_shmdt, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -24907,9 +24907,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_shmctl(shmid, portix_rt::syscall::IPC_RMID, core::ptr::null_mut()) == 0
         } else { false };
         if rm_ok {
-            println!("[TEST 1555] SIN-SUSTRATO: shmctl IPC_RMID Deletion (sys_shmctl, sys_shmdt, sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1555] SIN-SUSTRATO (T-101): shmctl IPC_RMID Deletion (sys_shmctl, sys_shmdt, sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1555] SIN-SUSTRATO: shmctl IPC_RMID Deletion (sys_shmctl, sys_shmdt, sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1555] SIN-SUSTRATO (T-101): shmctl IPC_RMID Deletion (sys_shmctl, sys_shmdt, sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -24917,9 +24917,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmget(1556, 0, portix_rt::syscall::IPC_CREAT);
         if res == -22 {
-            println!("[TEST 1556] SIN-SUSTRATO: shmget Zero Size EINVAL (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1556] SIN-SUSTRATO (T-101): shmget Zero Size EINVAL (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1556] SIN-SUSTRATO: shmget Zero Size EINVAL (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1556] SIN-SUSTRATO (T-101): shmget Zero Size EINVAL (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -24927,9 +24927,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmget(1557, 32 * 1024 * 1024, portix_rt::syscall::IPC_CREAT);
         if res == -22 {
-            println!("[TEST 1557] SIN-SUSTRATO: shmget Excess Size EINVAL (sys_shmget, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1557] SIN-SUSTRATO (T-101): shmget Excess Size EINVAL (sys_shmget, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1557] SIN-SUSTRATO: shmget Excess Size EINVAL (sys_shmget, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1557] SIN-SUSTRATO (T-101): shmget Excess Size EINVAL (sys_shmget, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -24937,9 +24937,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmget(-5, 4096, portix_rt::syscall::IPC_CREAT);
         if res == -22 {
-            println!("[TEST 1558] SIN-SUSTRATO: shmget Negative Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1558] SIN-SUSTRATO (T-101): shmget Negative Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1558] SIN-SUSTRATO: shmget Negative Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1558] SIN-SUSTRATO (T-101): shmget Negative Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -24947,9 +24947,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmat(-1, 0, 0);
         if res == (-22i64 as usize) {
-            println!("[TEST 1559] SIN-SUSTRATO: shmat Invalid Shmid (sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1559] SIN-SUSTRATO (T-101): shmat Invalid Shmid (sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1559] SIN-SUSTRATO: shmat Invalid Shmid (sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {:#x}]", res);
+            println!("[TEST 1559] SIN-SUSTRATO (T-101): shmat Invalid Shmid (sys_shmget, sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {:#x}]", res);
         }
         }
 
@@ -24961,9 +24961,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { 0 };
         if shmid >= 0 { let _ = portix_rt::syscall::sys_shmctl(shmid, portix_rt::syscall::IPC_RMID, core::ptr::null_mut()); }
         if res == (-22i64 as usize) {
-            println!("[TEST 1560] SIN-SUSTRATO: shmat Unaligned Addr Error (sys_shmget, sys_shmat, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1560] SIN-SUSTRATO (T-101): shmat Unaligned Addr Error (sys_shmget, sys_shmat, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1560] SIN-SUSTRATO: shmat Unaligned Addr Error (sys_shmget, sys_shmat, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {:#x}]", res);
+            println!("[TEST 1560] SIN-SUSTRATO (T-101): shmat Unaligned Addr Error (sys_shmget, sys_shmat, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {:#x}]", res);
         }
         }
 
@@ -24971,9 +24971,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmctl(-1, portix_rt::syscall::IPC_RMID, core::ptr::null_mut());
         if res == -22 {
-            println!("[TEST 1561] SIN-SUSTRATO: shmctl Bad Shmid EINVAL (sys_shmat, sys_shmget, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1561] SIN-SUSTRATO (T-101): shmctl Bad Shmid EINVAL (sys_shmat, sys_shmget, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1561] SIN-SUSTRATO: shmctl Bad Shmid EINVAL (sys_shmat, sys_shmget, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1561] SIN-SUSTRATO (T-101): shmctl Bad Shmid EINVAL (sys_shmat, sys_shmget, sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -24985,9 +24985,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         if shmid >= 0 { let _ = portix_rt::syscall::sys_shmctl(shmid, portix_rt::syscall::IPC_RMID, core::ptr::null_mut()); }
         if res == -22 {
-            println!("[TEST 1562] SIN-SUSTRATO: shmctl Bad Cmd EINVAL (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1562] SIN-SUSTRATO (T-101): shmctl Bad Cmd EINVAL (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1562] SIN-SUSTRATO: shmctl Bad Cmd EINVAL (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1562] SIN-SUSTRATO (T-101): shmctl Bad Cmd EINVAL (sys_shmctl, sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -24995,9 +24995,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let semid = portix_rt::syscall::sys_semget(1563, 4, portix_rt::syscall::IPC_CREAT);
         if semid >= 0 {
-            println!("[TEST 1563] SIN-SUSTRATO: semget Valid Creation (sys_shmctl, sys_shmget, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1563] SIN-SUSTRATO (T-101): semget Valid Creation (sys_shmctl, sys_shmget, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1563] SIN-SUSTRATO: semget Valid Creation (sys_shmctl, sys_shmget, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", semid);
+            println!("[TEST 1563] SIN-SUSTRATO (T-101): semget Valid Creation (sys_shmctl, sys_shmget, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", semid);
         }
         }
 
@@ -25008,9 +25008,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_semctl(semid, 0, portix_rt::syscall::SEM_SETVAL, 5) == 0
         } else { false };
         if set_ok {
-            println!("[TEST 1564] SIN-SUSTRATO: semctl SEM_SETVAL (sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1564] SIN-SUSTRATO (T-101): semctl SEM_SETVAL (sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1564] SIN-SUSTRATO: semctl SEM_SETVAL (sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1564] SIN-SUSTRATO (T-101): semctl SEM_SETVAL (sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -25021,9 +25021,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_semctl(semid, 0, portix_rt::syscall::SEM_GETVAL, 0)
         } else { -1 };
         if val == 5 {
-            println!("[TEST 1565] SIN-SUSTRATO: semctl SEM_GETVAL (sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1565] SIN-SUSTRATO (T-101): semctl SEM_GETVAL (sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1565] SIN-SUSTRATO: semctl SEM_GETVAL (sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", val);
+            println!("[TEST 1565] SIN-SUSTRATO (T-101): semctl SEM_GETVAL (sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", val);
         }
         }
 
@@ -25038,9 +25038,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_semctl(semid, 0, portix_rt::syscall::SEM_GETVAL, 0)
         } else { -1 };
         if op_ok && new_val == 8 {
-            println!("[TEST 1566] SIN-SUSTRATO: semop Atomic Increment (sys_semctl, sys_semget, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1566] SIN-SUSTRATO (T-101): semop Atomic Increment (sys_semctl, sys_semget, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1566] SIN-SUSTRATO: semop Atomic Increment (sys_semctl, sys_semget, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", op_ok, new_val);
+            println!("[TEST 1566] SIN-SUSTRATO (T-101): semop Atomic Increment (sys_semctl, sys_semget, sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", op_ok, new_val);
         }
         }
 
@@ -25053,9 +25053,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_semtimedop(semid, &sop as *const _ as usize, 1, &ts as *const _ as usize) == 0
         } else { false };
         if top_ok {
-            println!("[TEST 1567] SIN-SUSTRATO: semtimedop Valid Exec (sys_semget, sys_semop, sys_semctl, sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1567] SIN-SUSTRATO (T-101): semtimedop Valid Exec (sys_semget, sys_semop, sys_semctl, sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1567] SIN-SUSTRATO: semtimedop Valid Exec (sys_semget, sys_semop, sys_semctl, sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1567] SIN-SUSTRATO (T-101): semtimedop Valid Exec (sys_semget, sys_semop, sys_semctl, sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -25068,9 +25068,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_semtimedop(semid, &sop as *const _ as usize, 1, &bad_ts as *const _ as usize)
         } else { -1 };
         if res == -22 {
-            println!("[TEST 1568] SIN-SUSTRATO: semtimedop Bad Nsec EINVAL (sys_semtimedop, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1568] SIN-SUSTRATO (T-101): semtimedop Bad Nsec EINVAL (sys_semtimedop, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1568] SIN-SUSTRATO: semtimedop Bad Nsec EINVAL (sys_semtimedop, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1568] SIN-SUSTRATO (T-101): semtimedop Bad Nsec EINVAL (sys_semtimedop, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -25081,9 +25081,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_semctl(semid, 0, portix_rt::syscall::IPC_RMID, 0) == 0
         } else { false };
         if rm_ok {
-            println!("[TEST 1569] SIN-SUSTRATO: semctl IPC_RMID Deletion (sys_semtimedop, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1569] SIN-SUSTRATO (T-101): semctl IPC_RMID Deletion (sys_semtimedop, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1569] SIN-SUSTRATO: semctl IPC_RMID Deletion (sys_semtimedop, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1569] SIN-SUSTRATO (T-101): semctl IPC_RMID Deletion (sys_semtimedop, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -25091,9 +25091,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semget(1570, 32, portix_rt::syscall::IPC_CREAT);
         if res == -22 {
-            println!("[TEST 1570] SIN-SUSTRATO: semget Excess Nsems EINVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1570] SIN-SUSTRATO (T-101): semget Excess Nsems EINVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1570] SIN-SUSTRATO: semget Excess Nsems EINVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1570] SIN-SUSTRATO (T-101): semget Excess Nsems EINVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -25105,9 +25105,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         if semid >= 0 { let _ = portix_rt::syscall::sys_semctl(semid, 0, portix_rt::syscall::IPC_RMID, 0); }
         if res == -22 {
-            println!("[TEST 1571] SIN-SUSTRATO: semctl Bad Semnum EINVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1571] SIN-SUSTRATO (T-101): semctl Bad Semnum EINVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1571] SIN-SUSTRATO: semctl Bad Semnum EINVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1571] SIN-SUSTRATO (T-101): semctl Bad Semnum EINVAL (sys_semctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -25115,9 +25115,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let msqid = portix_rt::syscall::sys_msgget(1572, portix_rt::syscall::IPC_CREAT);
         if msqid >= 0 {
-            println!("[TEST 1572] SIN-SUSTRATO: msgget Valid Creation (sys_semget, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1572] SIN-SUSTRATO (T-101): msgget Valid Creation (sys_semget, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1572] SIN-SUSTRATO: msgget Valid Creation (sys_semget, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", msqid);
+            println!("[TEST 1572] SIN-SUSTRATO (T-101): msgget Valid Creation (sys_semget, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", msqid);
         }
         }
 
@@ -25132,9 +25132,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_msgsnd(msqid, msg_buf.as_ptr(), 5, 0) == 0
         } else { false };
         if snd_ok {
-            println!("[TEST 1573] SIN-SUSTRATO: msgsnd Transmit Message (sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1573] SIN-SUSTRATO (T-101): msgsnd Transmit Message (sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1573] SIN-SUSTRATO: msgsnd Transmit Message (sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1573] SIN-SUSTRATO (T-101): msgsnd Transmit Message (sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -25146,9 +25146,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_msgctl(msqid, portix_rt::syscall::IPC_STAT, &mut ds) == 0 && ds.msg_qnum == 1
         } else { false };
         if stat_ok {
-            println!("[TEST 1574] SIN-SUSTRATO: msgctl IPC_STAT Query (sys_msgsnd, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1574] SIN-SUSTRATO (T-101): msgctl IPC_STAT Query (sys_msgsnd, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1574] SIN-SUSTRATO: msgctl IPC_STAT Query (sys_msgsnd, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ds.msg_qnum);
+            println!("[TEST 1574] SIN-SUSTRATO (T-101): msgctl IPC_STAT Query (sys_msgsnd, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", ds.msg_qnum);
         }
         }
 
@@ -25161,9 +25161,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         let payload_matches = nbytes == 5 && &rcv_buf[8..13] == b"HELLO";
         if payload_matches {
-            println!("[TEST 1575] SIN-SUSTRATO: msgrcv Receive Payload (sys_msgctl, sys_msgget, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1575] SIN-SUSTRATO (T-101): msgrcv Receive Payload (sys_msgctl, sys_msgget, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1575] SIN-SUSTRATO: msgrcv Receive Payload (sys_msgctl, sys_msgget, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", nbytes);
+            println!("[TEST 1575] SIN-SUSTRATO (T-101): msgrcv Receive Payload (sys_msgctl, sys_msgget, sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", nbytes);
         }
         }
 
@@ -25174,9 +25174,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             portix_rt::syscall::sys_msgctl(msqid, portix_rt::syscall::IPC_RMID, core::ptr::null_mut()) == 0
         } else { false };
         if rm_ok {
-            println!("[TEST 1576] SIN-SUSTRATO: msgctl IPC_RMID Deletion (sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1576] SIN-SUSTRATO (T-101): msgctl IPC_RMID Deletion (sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1576] SIN-SUSTRATO: msgctl IPC_RMID Deletion (sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1576] SIN-SUSTRATO (T-101): msgctl IPC_RMID Deletion (sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -25184,9 +25184,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_msgget(-10, portix_rt::syscall::IPC_CREAT);
         if res == -22 {
-            println!("[TEST 1577] SIN-SUSTRATO: msgget Negative Key EINVAL (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1577] SIN-SUSTRATO (T-101): msgget Negative Key EINVAL (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1577] SIN-SUSTRATO: msgget Negative Key EINVAL (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1577] SIN-SUSTRATO (T-101): msgget Negative Key EINVAL (sys_msgctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -25195,9 +25195,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let msg = [0u8; 16];
         let res = portix_rt::syscall::sys_msgsnd(-1, msg.as_ptr(), 4, 0);
         if res == -22 {
-            println!("[TEST 1578] SIN-SUSTRATO: msgsnd Bad Msqid EINVAL (sys_msgctl, sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1578] SIN-SUSTRATO (T-101): msgsnd Bad Msqid EINVAL (sys_msgctl, sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1578] SIN-SUSTRATO: msgsnd Bad Msqid EINVAL (sys_msgctl, sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1578] SIN-SUSTRATO (T-101): msgsnd Bad Msqid EINVAL (sys_msgctl, sys_msgget, sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -25210,9 +25210,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         if msqid >= 0 { let _ = portix_rt::syscall::sys_msgctl(msqid, portix_rt::syscall::IPC_RMID, core::ptr::null_mut()); }
         if res == -11 {
-            println!("[TEST 1579] SIN-SUSTRATO: msgrcv Empty EAGAIN (sys_msgsnd, sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1579] SIN-SUSTRATO (T-101): msgrcv Empty EAGAIN (sys_msgsnd, sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1579] SIN-SUSTRATO: msgrcv Empty EAGAIN (sys_msgsnd, sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1579] SIN-SUSTRATO (T-101): msgrcv Empty EAGAIN (sys_msgsnd, sys_msgrcv, sys_msgget, sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
         }
 
@@ -25431,9 +25431,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_sendmmsg(-1, 0, 1, 0);
         if res == -9 {
-            println!("[TEST 1598] SIN-SUSTRATO: sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1598] SIN-SUSTRATO (T-202): sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1598] SIN-SUSTRATO: sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1598] SIN-SUSTRATO (T-202): sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -25469,9 +25469,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let tid_ok = portix_rt::syscall::sys_set_tid_address(&mut tid) == portix_rt::syscall::sys_getpid() as i32;
 
         if shm_ok && sem_ok && tid_ok {
-            println!("[TEST 1600] SIN-SUSTRATO: shmget, shmat, shmdt, shmctl y mas (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1600] SIN-SUSTRATO (T-101): shmget, shmat, shmdt, shmctl y mas (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1600] SIN-SUSTRATO: shmget, shmat, shmdt, shmctl y mas (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 1600] SIN-SUSTRATO (T-101): shmget, shmat, shmdt, shmctl y mas (sys_shmget, sys_shmat, sys_shmdt, sys_shmctl, sys_semget, sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         }
         }
 
@@ -25480,10 +25480,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut params = portix_rt::syscall::IoUringParams::default();
         let ring_fd = portix_rt::syscall::sys_io_uring_setup(32, &mut params);
         if ring_fd >= 0 && params.sq_entries == 32 && params.cq_entries == 64 {
-            println!("[TEST 1601] SIN-SUSTRATO: io_uring_setup Valid Setup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1601] SIN-SUSTRATO (T-195): io_uring_setup Valid Setup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
             let _ = portix_rt::syscall::sys_close(ring_fd);
         } else {
-            println!("[TEST 1601] SIN-SUSTRATO: io_uring_setup Valid Setup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
+            println!("[TEST 1601] SIN-SUSTRATO (T-195): io_uring_setup Valid Setup (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
         }
         }
 
@@ -25496,9 +25496,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         if ring_fd >= 0 { let _ = portix_rt::syscall::sys_close(ring_fd); }
         if res == 2 {
-            println!("[TEST 1602] SIN-SUSTRATO: io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1602] SIN-SUSTRATO (T-195): io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1602] SIN-SUSTRATO: io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1602] SIN-SUSTRATO (T-195): io_uring_enter Submission (sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -25511,9 +25511,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         if ring_fd >= 0 { let _ = portix_rt::syscall::sys_close(ring_fd); }
         if res == 0 {
-            println!("[TEST 1603] SIN-SUSTRATO: io_uring_register Config (sys_io_uring_enter, sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1603] SIN-SUSTRATO (T-195): io_uring_register Config (sys_io_uring_enter, sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1603] SIN-SUSTRATO: io_uring_register Config (sys_io_uring_enter, sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1603] SIN-SUSTRATO (T-195): io_uring_register Config (sys_io_uring_enter, sys_io_uring_setup, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -25522,9 +25522,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut params = portix_rt::syscall::IoUringParams::default();
         let res = portix_rt::syscall::sys_io_uring_setup(0, &mut params);
         if res == -22 {
-            println!("[TEST 1604] SIN-SUSTRATO: io_uring_setup Zero Entries EINVAL (sys_io_uring_register, sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1604] SIN-SUSTRATO (T-195): io_uring_setup Zero Entries EINVAL (sys_io_uring_register, sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1604] SIN-SUSTRATO: io_uring_setup Zero Entries EINVAL (sys_io_uring_register, sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1604] SIN-SUSTRATO (T-195): io_uring_setup Zero Entries EINVAL (sys_io_uring_register, sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -25532,9 +25532,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_io_uring_enter(-1, 1, 0, 0, core::ptr::null());
         if res == -9 {
-            println!("[TEST 1605] SIN-SUSTRATO: io_uring_enter Bad FD EBADF (sys_io_uring_register, sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1605] SIN-SUSTRATO (T-195): io_uring_enter Bad FD EBADF (sys_io_uring_register, sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1605] SIN-SUSTRATO: io_uring_enter Bad FD EBADF (sys_io_uring_register, sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1605] SIN-SUSTRATO (T-195): io_uring_enter Bad FD EBADF (sys_io_uring_register, sys_io_uring_setup, sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -25547,9 +25547,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else { -1 };
         if ring_fd >= 0 { let _ = portix_rt::syscall::sys_close(ring_fd); }
         if res == -22 {
-            println!("[TEST 1606] SIN-SUSTRATO: io_uring_register Bad Opcode EINVAL (sys_io_uring_setup, sys_io_uring_enter, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1606] SIN-SUSTRATO (T-195): io_uring_register Bad Opcode EINVAL (sys_io_uring_setup, sys_io_uring_enter, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1606] SIN-SUSTRATO: io_uring_register Bad Opcode EINVAL (sys_io_uring_setup, sys_io_uring_enter, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1606] SIN-SUSTRATO (T-195): io_uring_register Bad Opcode EINVAL (sys_io_uring_setup, sys_io_uring_enter, sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -25558,9 +25558,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut rseq_struct = [0u8; 32];
         let res = portix_rt::syscall::sys_rseq(rseq_struct.as_mut_ptr() as *mut portix_rt::syscall::Rseq, 32, 0, 0);
         if res == 0 {
-            println!("[TEST 1607] SIN-SUSTRATO: rseq Valid Registration (sys_io_uring_register, sys_io_uring_setup, sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1607] SIN-SUSTRATO (T-202): rseq Valid Registration (sys_io_uring_register, sys_io_uring_setup, sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1607] SIN-SUSTRATO: rseq Valid Registration (sys_io_uring_register, sys_io_uring_setup, sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1607] SIN-SUSTRATO (T-202): rseq Valid Registration (sys_io_uring_register, sys_io_uring_setup, sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -25569,9 +25569,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut rseq_struct = [0u8; 32];
         let res = portix_rt::syscall::sys_rseq(rseq_struct.as_mut_ptr() as *mut portix_rt::syscall::Rseq, 16, 0, 0);
         if res == -22 {
-            println!("[TEST 1608] SIN-SUSTRATO: rseq Bad Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1608] SIN-SUSTRATO (T-202): rseq Bad Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1608] SIN-SUSTRATO: rseq Bad Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1608] SIN-SUSTRATO (T-202): rseq Bad Length EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -25820,9 +25820,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_kexec_load(0, 0, core::ptr::null(), 0);
         if res == 0 {
-            println!("[TEST 1631] SIN-SUSTRATO: kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1631] SIN-SUSTRATO (T-199): kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1631] SIN-SUSTRATO: kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1631] SIN-SUSTRATO (T-199): kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -25830,9 +25830,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_kexec_load(0, 32, core::ptr::null(), 0);
         if res == -22 {
-            println!("[TEST 1632] SIN-SUSTRATO: kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1632] SIN-SUSTRATO (T-199): kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1632] SIN-SUSTRATO: kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1632] SIN-SUSTRATO (T-199): kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -25840,9 +25840,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_kexec_file_load(-1, -1, 0, core::ptr::null(), 0);
         if res == -9 {
-            println!("[TEST 1633] SIN-SUSTRATO: kexec_file_load Bad FD EBADF (sys_kexec_load, sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1633] SIN-SUSTRATO (T-199): kexec_file_load Bad FD EBADF (sys_kexec_load, sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1633] SIN-SUSTRATO: kexec_file_load Bad FD EBADF (sys_kexec_load, sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1633] SIN-SUSTRATO (T-199): kexec_file_load Bad FD EBADF (sys_kexec_load, sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -25908,9 +25908,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_acct(core::ptr::null());
         if res == 0 {
-            println!("[TEST 1638] SIN-SUSTRATO: acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1638] SIN-SUSTRATO (T-199): acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1638] SIN-SUSTRATO: acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1638] SIN-SUSTRATO (T-199): acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -25918,9 +25918,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_acct(b"/var/log/nonexistent_acct ".as_ptr());
         if res == -2 {
-            println!("[TEST 1639] SIN-SUSTRATO: acct Nonexistent Path ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1639] SIN-SUSTRATO (T-199): acct Nonexistent Path ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1639] SIN-SUSTRATO: acct Nonexistent Path ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1639] SIN-SUSTRATO (T-199): acct Nonexistent Path ENOENT (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -25956,9 +25956,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_vhangup();
         if res == 0 {
-            println!("[TEST 1644] SIN-SUSTRATO: vhangup Invocation (sys_syslog, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1644] SIN-SUSTRATO (T-199): vhangup Invocation (sys_syslog, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1644] SIN-SUSTRATO: vhangup Invocation (sys_syslog, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1644] SIN-SUSTRATO (T-199): vhangup Invocation (sys_syslog, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -25967,9 +25967,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut ldt_buf = [0u8; 16];
         let res = portix_rt::syscall::sys_modify_ldt(0, ldt_buf.as_mut_ptr() as usize, 16);
         if res == 0 {
-            println!("[TEST 1645] SIN-SUSTRATO: modify_ldt Read Action (sys_syslog, sys_vhangup, sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1645] SIN-SUSTRATO (T-202): modify_ldt Read Action (sys_syslog, sys_vhangup, sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1645] SIN-SUSTRATO: modify_ldt Read Action (sys_syslog, sys_vhangup, sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1645] SIN-SUSTRATO (T-202): modify_ldt Read Action (sys_syslog, sys_vhangup, sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -25978,9 +25978,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut ldt_buf = [0u8; 16];
         let res = portix_rt::syscall::sys_modify_ldt(99, ldt_buf.as_mut_ptr() as usize, 16);
         if res == -22 {
-            println!("[TEST 1646] SIN-SUSTRATO: modify_ldt Bad Func EINVAL (sys_vhangup, sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1646] SIN-SUSTRATO (T-202): modify_ldt Bad Func EINVAL (sys_vhangup, sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1646] SIN-SUSTRATO: modify_ldt Bad Func EINVAL (sys_vhangup, sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1646] SIN-SUSTRATO (T-202): modify_ldt Bad Func EINVAL (sys_vhangup, sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
         }
 
@@ -26049,9 +26049,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let vh_ok = portix_rt::syscall::sys_vhangup() == 0;
 
         if ring_ok && pkey_ok && rseq_ok && lock_ok && restart_ok && vh_ok {
-            println!("[TEST 1650] SIN-SUSTRATO: io_uring_setup, io_uring_enter, pkey_alloc, mmap y mas (sys_io_uring_setup, sys_io_uring_enter, sys_rseq, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1650] SIN-SUSTRATO (T-199): io_uring_setup, io_uring_enter, pkey_alloc, mmap y mas (sys_io_uring_setup, sys_io_uring_enter, sys_rseq, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1650] SIN-SUSTRATO: io_uring_setup, io_uring_enter, pkey_alloc, mmap y mas (sys_io_uring_setup, sys_io_uring_enter, sys_rseq, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1650] SIN-SUSTRATO (T-199): io_uring_setup, io_uring_enter, pkey_alloc, mmap y mas (sys_io_uring_setup, sys_io_uring_enter, sys_rseq, sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
         }
 
@@ -27243,9 +27243,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let dom = b"portix.lab\0";
         let res = portix_rt::syscall::sys_setdomainname(dom.as_ptr(), 10);
         if res == 0 {
-            println!("[TEST 1751] SIN-SUSTRATO: setdomainname Valid Config (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1751] SIN-SUSTRATO (T-168): setdomainname Valid Config (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1751] SIN-SUSTRATO: setdomainname Valid Config (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1751] SIN-SUSTRATO (T-168): setdomainname Valid Config (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27254,9 +27254,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let dom = b"portix.lab\0";
         let res = portix_rt::syscall::sys_setdomainname(dom.as_ptr(), 0);
         if res == -22 {
-            println!("[TEST 1752] SIN-SUSTRATO: setdomainname Zero Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1752] SIN-SUSTRATO (T-168): setdomainname Zero Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1752] SIN-SUSTRATO: setdomainname Zero Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1752] SIN-SUSTRATO (T-168): setdomainname Zero Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27265,9 +27265,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let dom = b"portix.lab\0";
         let res = portix_rt::syscall::sys_setdomainname(dom.as_ptr(), 128);
         if res == -22 {
-            println!("[TEST 1753] SIN-SUSTRATO: setdomainname Excess Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1753] SIN-SUSTRATO (T-168): setdomainname Excess Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1753] SIN-SUSTRATO: setdomainname Excess Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1753] SIN-SUSTRATO (T-168): setdomainname Excess Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27297,9 +27297,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_swapon(b"/dev/swapfile_none\0".as_ptr(), 0);
         if res == -2 {
-            println!("[TEST 1756] SIN-SUSTRATO: swapon Nonexistent ENOENT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1756] SIN-SUSTRATO (T-199): swapon Nonexistent ENOENT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1756] SIN-SUSTRATO: swapon Nonexistent ENOENT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1756] SIN-SUSTRATO (T-199): swapon Nonexistent ENOENT (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27307,9 +27307,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_swapon(b"/etc/hostname\0".as_ptr(), -1);
         if res == -22 {
-            println!("[TEST 1757] SIN-SUSTRATO: swapon Neg Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1757] SIN-SUSTRATO (T-199): swapon Neg Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1757] SIN-SUSTRATO: swapon Neg Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1757] SIN-SUSTRATO (T-199): swapon Neg Flags EINVAL (sys_swapon sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27317,9 +27317,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_swapoff(b"/dev/swapfile_none\0".as_ptr());
         if res == -2 {
-            println!("[TEST 1758] SIN-SUSTRATO: swapoff Nonexistent ENOENT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1758] SIN-SUSTRATO (T-199): swapoff Nonexistent ENOENT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1758] SIN-SUSTRATO: swapoff Nonexistent ENOENT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1758] SIN-SUSTRATO (T-199): swapoff Nonexistent ENOENT (sys_swapoff sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27327,9 +27327,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_ioperm(0x3f8, 8, 1);
         if res == 0 {
-            println!("[TEST 1759] SIN-SUSTRATO: ioperm Valid Port Range (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1759] SIN-SUSTRATO (T-139): ioperm Valid Port Range (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1759] SIN-SUSTRATO: ioperm Valid Port Range (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1759] SIN-SUSTRATO (T-139): ioperm Valid Port Range (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27337,9 +27337,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_ioperm(0x10000, 1, 1);
         if res == -22 {
-            println!("[TEST 1760] SIN-SUSTRATO: ioperm Excess Port EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1760] SIN-SUSTRATO (T-139): ioperm Excess Port EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1760] SIN-SUSTRATO: ioperm Excess Port EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1760] SIN-SUSTRATO (T-139): ioperm Excess Port EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27347,9 +27347,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_ioperm(0x3f8, 8, 2);
         if res == -22 {
-            println!("[TEST 1761] SIN-SUSTRATO: ioperm Bad Turn_On EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1761] SIN-SUSTRATO (T-139): ioperm Bad Turn_On EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1761] SIN-SUSTRATO: ioperm Bad Turn_On EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1761] SIN-SUSTRATO (T-139): ioperm Bad Turn_On EINVAL (sys_ioperm sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27357,9 +27357,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_iopl(0);
         if res == 0 {
-            println!("[TEST 1762] SIN-SUSTRATO: iopl Level 0 (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1762] SIN-SUSTRATO (T-139): iopl Level 0 (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1762] SIN-SUSTRATO: iopl Level 0 (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1762] SIN-SUSTRATO (T-139): iopl Level 0 (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27367,9 +27367,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_iopl(3);
         if res == 0 {
-            println!("[TEST 1763] SIN-SUSTRATO: iopl Level 3 (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1763] SIN-SUSTRATO (T-139): iopl Level 3 (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1763] SIN-SUSTRATO: iopl Level 3 (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1763] SIN-SUSTRATO (T-139): iopl Level 3 (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27377,9 +27377,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_iopl(-1);
         if res == -22 {
-            println!("[TEST 1764] SIN-SUSTRATO: iopl Neg Level EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1764] SIN-SUSTRATO (T-139): iopl Neg Level EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1764] SIN-SUSTRATO: iopl Neg Level EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1764] SIN-SUSTRATO (T-139): iopl Neg Level EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27387,9 +27387,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_iopl(4);
         if res == -22 {
-            println!("[TEST 1765] SIN-SUSTRATO: iopl Excess Level EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1765] SIN-SUSTRATO (T-139): iopl Excess Level EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1765] SIN-SUSTRATO: iopl Excess Level EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1765] SIN-SUSTRATO (T-139): iopl Excess Level EINVAL (sys_iopl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27398,9 +27398,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let res = portix_rt::syscall::sys_userfaultfd(0);
         if res >= 0 {
             portix_rt::syscall::sys_close(res as i32);
-            println!("[TEST 1766] SIN-SUSTRATO: userfaultfd Valid Alloc (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1766] SIN-SUSTRATO (T-202): userfaultfd Valid Alloc (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1766] SIN-SUSTRATO: userfaultfd Valid Alloc (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1766] SIN-SUSTRATO (T-202): userfaultfd Valid Alloc (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27408,9 +27408,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_userfaultfd(0x1234_5678);
         if res == -22 {
-            println!("[TEST 1767] SIN-SUSTRATO: userfaultfd Bad Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1767] SIN-SUSTRATO (T-202): userfaultfd Bad Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1767] SIN-SUSTRATO: userfaultfd Bad Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1767] SIN-SUSTRATO (T-202): userfaultfd Bad Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27419,9 +27419,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fd = portix_rt::syscall::sys_userfaultfd(0);
         let ok = if fd >= 0 { portix_rt::syscall::sys_close(fd as i32) == 0 } else { false };
         if ok {
-            println!("[TEST 1768] SIN-SUSTRATO: close userfaultfd Cleanup (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1768] SIN-SUSTRATO (T-202): close userfaultfd Cleanup (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1768] SIN-SUSTRATO: close userfaultfd Cleanup (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1768] SIN-SUSTRATO (T-202): close userfaultfd Cleanup (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -27611,9 +27611,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_futimesat(-100, b"/etc/hostname\0".as_ptr(), core::ptr::null());
         if res == 0 {
-            println!("[TEST 1785] SIN-SUSTRATO: futimesat Existing File (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1785] SIN-SUSTRATO (T-202): futimesat Existing File (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1785] SIN-SUSTRATO: futimesat Existing File (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1785] SIN-SUSTRATO (T-202): futimesat Existing File (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27621,9 +27621,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_futimesat(-100, b"/nonexistent_futimes_test\0".as_ptr(), core::ptr::null());
         if res == -2 {
-            println!("[TEST 1786] SIN-SUSTRATO: futimesat Nonexistent ENOENT (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1786] SIN-SUSTRATO (T-202): futimesat Nonexistent ENOENT (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1786] SIN-SUSTRATO: futimesat Nonexistent ENOENT (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1786] SIN-SUSTRATO (T-202): futimesat Nonexistent ENOENT (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27631,9 +27631,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_futimesat(999, b"/etc/hostname\0".as_ptr(), core::ptr::null());
         if res == -9 {
-            println!("[TEST 1787] SIN-SUSTRATO: futimesat Bad DFD EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1787] SIN-SUSTRATO (T-202): futimesat Bad DFD EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1787] SIN-SUSTRATO: futimesat Bad DFD EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1787] SIN-SUSTRATO (T-202): futimesat Bad DFD EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27641,9 +27641,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_quotactl(0, b"/dev/sda\0".as_ptr(), -1, core::ptr::null_mut());
         if res == -22 {
-            println!("[TEST 1788] SIN-SUSTRATO: quotactl Neg ID EINVAL (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1788] SIN-SUSTRATO (T-198): quotactl Neg ID EINVAL (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1788] SIN-SUSTRATO: quotactl Neg ID EINVAL (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1788] SIN-SUSTRATO (T-198): quotactl Neg ID EINVAL (sys_quotactl sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27651,9 +27651,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_quotactl_fd(-1, 1, 0, 0);
         if res == -9 {
-            println!("[TEST 1789] SIN-SUSTRATO: quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1789] SIN-SUSTRATO (T-198): quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1789] SIN-SUSTRATO: quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1789] SIN-SUSTRATO (T-198): quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27661,9 +27661,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_quotactl_fd(0, 0, 0, 0);
         if res == -22 {
-            println!("[TEST 1790] SIN-SUSTRATO: quotactl_fd Zero Cmd EINVAL (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1790] SIN-SUSTRATO (T-198): quotactl_fd Zero Cmd EINVAL (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1790] SIN-SUSTRATO: quotactl_fd Zero Cmd EINVAL (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1790] SIN-SUSTRATO (T-198): quotactl_fd Zero Cmd EINVAL (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27671,9 +27671,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_quotactl_fd(0, 99, 0, 0);
         if res == -22 {
-            println!("[TEST 1791] SIN-SUSTRATO: quotactl_fd Excess Cmd EINVAL (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1791] SIN-SUSTRATO (T-198): quotactl_fd Excess Cmd EINVAL (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1791] SIN-SUSTRATO: quotactl_fd Excess Cmd EINVAL (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1791] SIN-SUSTRATO (T-198): quotactl_fd Excess Cmd EINVAL (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27681,9 +27681,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_seccomp(0, 0, core::ptr::null());
         if res == 0 {
-            println!("[TEST 1792] SIN-SUSTRATO: seccomp Strict Mode (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1792] SIN-SUSTRATO (T-079): seccomp Strict Mode (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1792] SIN-SUSTRATO: seccomp Strict Mode (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1792] SIN-SUSTRATO (T-079): seccomp Strict Mode (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27692,9 +27692,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let action = 0u32;
         let res = portix_rt::syscall::sys_seccomp(2, 0, &action as *const u32 as *const u8);
         if res == 0 {
-            println!("[TEST 1793] SIN-SUSTRATO: seccomp Action Avail (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1793] SIN-SUSTRATO (T-079): seccomp Action Avail (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1793] SIN-SUSTRATO: seccomp Action Avail (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1793] SIN-SUSTRATO (T-079): seccomp Action Avail (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27702,9 +27702,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_seccomp(99, 0, core::ptr::null());
         if res == -22 {
-            println!("[TEST 1794] SIN-SUSTRATO: seccomp Bad Op EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1794] SIN-SUSTRATO (T-079): seccomp Bad Op EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1794] SIN-SUSTRATO: seccomp Bad Op EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1794] SIN-SUSTRATO (T-079): seccomp Bad Op EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27751,9 +27751,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut hdr = portix_rt::syscall::CapUserHeader { version: 0x20080522, pid: 0 };
         let cap_ok = portix_rt::syscall::sys_capget(&mut hdr, core::ptr::null_mut()) == 0;
         if s_ok && dom_ok && sec_ok && cap_ok {
-            println!("[TEST 1800] SIN-SUSTRATO: socket, setdomainname, seccomp, capget (sys_setdomainname, sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1800] SIN-SUSTRATO (T-079): socket, setdomainname, seccomp, capget (sys_setdomainname, sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1800] SIN-SUSTRATO: socket, setdomainname, seccomp, capget (sys_setdomainname, sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1800] SIN-SUSTRATO (T-079): socket, setdomainname, seccomp, capget (sys_setdomainname, sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -27768,9 +27768,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let res = portix_rt::syscall::sys_fsopen(b"fat32\0".as_ptr(), 0);
         if res >= 0 {
             portix_rt::syscall::sys_close(res as i32);
-            println!("[TEST 1801] SIN-SUSTRATO: fsopen Valid Fat32 (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1801] SIN-SUSTRATO (T-196): fsopen Valid Fat32 (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1801] SIN-SUSTRATO: fsopen Valid Fat32 (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1801] SIN-SUSTRATO (T-196): fsopen Valid Fat32 (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27779,9 +27779,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let res = portix_rt::syscall::sys_fsopen(b"ramfs\0".as_ptr(), 0);
         if res >= 0 {
             portix_rt::syscall::sys_close(res as i32);
-            println!("[TEST 1802] SIN-SUSTRATO: fsopen Valid RamFS (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1802] SIN-SUSTRATO (T-196): fsopen Valid RamFS (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1802] SIN-SUSTRATO: fsopen Valid RamFS (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1802] SIN-SUSTRATO (T-196): fsopen Valid RamFS (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27789,9 +27789,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_fsopen(b"unknown_fs\0".as_ptr(), 0);
         if res == -19 {
-            println!("[TEST 1803] SIN-SUSTRATO: fsopen Bad Name ENODEV (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1803] SIN-SUSTRATO (T-196): fsopen Bad Name ENODEV (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1803] SIN-SUSTRATO: fsopen Bad Name ENODEV (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1803] SIN-SUSTRATO (T-196): fsopen Bad Name ENODEV (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27799,9 +27799,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_fsopen(b"fat32\0".as_ptr(), 0x1234);
         if res == -22 {
-            println!("[TEST 1804] SIN-SUSTRATO: fsopen Bad Flags EINVAL (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1804] SIN-SUSTRATO (T-196): fsopen Bad Flags EINVAL (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1804] SIN-SUSTRATO: fsopen Bad Flags EINVAL (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1804] SIN-SUSTRATO (T-196): fsopen Bad Flags EINVAL (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27812,12 +27812,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let res = portix_rt::syscall::sys_fsmount(fd as i32, 0, 0);
             portix_rt::syscall::sys_close(fd as i32);
             if res == -22 {
-                println!("[TEST 1805] SIN-SUSTRATO: fsmount Unconfigured EINVAL (sys_fsmount, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+                println!("[TEST 1805] SIN-SUSTRATO (T-196): fsmount Unconfigured EINVAL (sys_fsmount, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
             } else {
-                println!("[TEST 1805] SIN-SUSTRATO: fsmount Unconfigured EINVAL (sys_fsmount, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+                println!("[TEST 1805] SIN-SUSTRATO (T-196): fsmount Unconfigured EINVAL (sys_fsmount, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
             }
         } else {
-            println!("[TEST 1805] SIN-SUSTRATO: fsmount Unconfigured EINVAL (sys_fsmount, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1805] SIN-SUSTRATO (T-196): fsmount Unconfigured EINVAL (sys_fsmount, sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -27825,9 +27825,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_fsmount(-1, 0, 0);
         if res == -9 {
-            println!("[TEST 1806] SIN-SUSTRATO: fsmount Bad FD EBADF (sys_fsmount sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1806] SIN-SUSTRATO (T-196): fsmount Bad FD EBADF (sys_fsmount sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1806] SIN-SUSTRATO: fsmount Bad FD EBADF (sys_fsmount sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1806] SIN-SUSTRATO (T-196): fsmount Bad FD EBADF (sys_fsmount sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27836,9 +27836,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fd = portix_rt::syscall::sys_fsopen(b"ramfs\0".as_ptr(), 0);
         let ok = if fd >= 0 { portix_rt::syscall::sys_close(fd as i32) == 0 } else { false };
         if ok {
-            println!("[TEST 1807] SIN-SUSTRATO: close fsopen Cleanup (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1807] SIN-SUSTRATO (T-196): close fsopen Cleanup (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1807] SIN-SUSTRATO: close fsopen Cleanup (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1807] SIN-SUSTRATO (T-196): close fsopen Cleanup (sys_fsopen sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -27847,9 +27847,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = [0u64; 2];
         let res = portix_rt::syscall::sys_bpf(0, attr.as_ptr() as usize, 4);
         if res == -22 {
-            println!("[TEST 1808] SIN-SUSTRATO: bpf Short Size EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1808] SIN-SUSTRATO (T-200): bpf Short Size EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1808] SIN-SUSTRATO: bpf Short Size EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1808] SIN-SUSTRATO (T-200): bpf Short Size EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27858,9 +27858,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = [0u64; 4];
         let res = portix_rt::syscall::sys_bpf(99, attr.as_ptr() as usize, 32);
         if res == -22 {
-            println!("[TEST 1809] SIN-SUSTRATO: bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1809] SIN-SUSTRATO (T-200): bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1809] SIN-SUSTRATO: bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1809] SIN-SUSTRATO (T-200): bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27949,9 +27949,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = [0u64; 4];
         let res = portix_rt::syscall::sys_mount_setattr(-100, b"/etc/hostname\0".as_ptr(), 0x1000, attr.as_ptr() as usize, 32);
         if res == -22 {
-            println!("[TEST 1818] SIN-SUSTRATO: mount_setattr Bad Flags EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1818] SIN-SUSTRATO (T-196): mount_setattr Bad Flags EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1818] SIN-SUSTRATO: mount_setattr Bad Flags EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1818] SIN-SUSTRATO (T-196): mount_setattr Bad Flags EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27960,9 +27960,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = [0u64; 4];
         let res = portix_rt::syscall::sys_mount_setattr(-100, b"/etc/hostname\0".as_ptr(), 0, attr.as_ptr() as usize, 4);
         if res == -22 {
-            println!("[TEST 1819] SIN-SUSTRATO: mount_setattr Short Size EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1819] SIN-SUSTRATO (T-196): mount_setattr Short Size EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1819] SIN-SUSTRATO: mount_setattr Short Size EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1819] SIN-SUSTRATO (T-196): mount_setattr Short Size EINVAL (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27971,9 +27971,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = [0u64; 4];
         let res = portix_rt::syscall::sys_mount_setattr(-100, b"/nonexistent_mount_path\0".as_ptr(), 0, attr.as_ptr() as usize, 32);
         if res == -2 {
-            println!("[TEST 1820] SIN-SUSTRATO: mount_setattr Nonexistent ENOENT (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1820] SIN-SUSTRATO (T-196): mount_setattr Nonexistent ENOENT (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1820] SIN-SUSTRATO: mount_setattr Nonexistent ENOENT (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1820] SIN-SUSTRATO (T-196): mount_setattr Nonexistent ENOENT (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27982,9 +27982,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = [0u64; 4];
         let res = portix_rt::syscall::sys_mount_setattr(999, b"/etc/hostname\0".as_ptr(), 0, attr.as_ptr() as usize, 32);
         if res == -9 {
-            println!("[TEST 1821] SIN-SUSTRATO: mount_setattr Bad DFD EBADF (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1821] SIN-SUSTRATO (T-196): mount_setattr Bad DFD EBADF (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1821] SIN-SUSTRATO: mount_setattr Bad DFD EBADF (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1821] SIN-SUSTRATO (T-196): mount_setattr Bad DFD EBADF (sys_mount_setattr sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -27994,9 +27994,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let res = portix_rt::syscall::sys_landlock_create_ruleset(&attr, core::mem::size_of::<portix_rt::syscall::LandlockRulesetAttr>(), 0);
         if res >= 0 {
             portix_rt::syscall::sys_close(res as i32);
-            println!("[TEST 1822] SIN-SUSTRATO: landlock_create_ruleset Valid Alloc (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1822] SIN-SUSTRATO (T-079): landlock_create_ruleset Valid Alloc (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1822] SIN-SUSTRATO: landlock_create_ruleset Valid Alloc (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1822] SIN-SUSTRATO (T-079): landlock_create_ruleset Valid Alloc (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28005,9 +28005,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = portix_rt::syscall::LandlockRulesetAttr { handled_access_fs: 1, handled_access_net: 0 };
         let res = portix_rt::syscall::sys_landlock_create_ruleset(&attr, 4, 0);
         if res == -22 {
-            println!("[TEST 1823] SIN-SUSTRATO: landlock_create_ruleset Short Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1823] SIN-SUSTRATO (T-079): landlock_create_ruleset Short Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1823] SIN-SUSTRATO: landlock_create_ruleset Short Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1823] SIN-SUSTRATO (T-079): landlock_create_ruleset Short Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28016,9 +28016,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = portix_rt::syscall::LandlockRulesetAttr { handled_access_fs: 1, handled_access_net: 0 };
         let res = portix_rt::syscall::sys_landlock_create_ruleset(&attr, core::mem::size_of::<portix_rt::syscall::LandlockRulesetAttr>(), 1);
         if res == -22 {
-            println!("[TEST 1824] SIN-SUSTRATO: landlock_create_ruleset Bad Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1824] SIN-SUSTRATO (T-079): landlock_create_ruleset Bad Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1824] SIN-SUSTRATO: landlock_create_ruleset Bad Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1824] SIN-SUSTRATO (T-079): landlock_create_ruleset Bad Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28027,9 +28027,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let rattr = [0u8; 16];
         let res = portix_rt::syscall::sys_landlock_add_rule(0, 99, rattr.as_ptr(), 0);
         if res == -22 {
-            println!("[TEST 1825] SIN-SUSTRATO: landlock_add_rule Bad Rule_Type EINVAL (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1825] SIN-SUSTRATO (T-079): landlock_add_rule Bad Rule_Type EINVAL (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1825] SIN-SUSTRATO: landlock_add_rule Bad Rule_Type EINVAL (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1825] SIN-SUSTRATO (T-079): landlock_add_rule Bad Rule_Type EINVAL (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28038,9 +28038,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let rattr = [0u8; 16];
         let res = portix_rt::syscall::sys_landlock_add_rule(0, 1, rattr.as_ptr(), 1);
         if res == -22 {
-            println!("[TEST 1826] SIN-SUSTRATO: landlock_add_rule Bad Flags EINVAL (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1826] SIN-SUSTRATO (T-079): landlock_add_rule Bad Flags EINVAL (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1826] SIN-SUSTRATO: landlock_add_rule Bad Flags EINVAL (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1826] SIN-SUSTRATO (T-079): landlock_add_rule Bad Flags EINVAL (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28049,9 +28049,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let rattr = [0u8; 16];
         let res = portix_rt::syscall::sys_landlock_add_rule(-1, 1, rattr.as_ptr(), 0);
         if res == -9 {
-            println!("[TEST 1827] SIN-SUSTRATO: landlock_add_rule Bad Ruleset_FD EBADF (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1827] SIN-SUSTRATO (T-079): landlock_add_rule Bad Ruleset_FD EBADF (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1827] SIN-SUSTRATO: landlock_add_rule Bad Ruleset_FD EBADF (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1827] SIN-SUSTRATO (T-079): landlock_add_rule Bad Ruleset_FD EBADF (sys_landlock_add_rule sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28059,9 +28059,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_landlock_restrict_self(0, 0);
         if res == 0 {
-            println!("[TEST 1828] SIN-SUSTRATO: landlock_restrict_self Valid (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1828] SIN-SUSTRATO (T-079): landlock_restrict_self Valid (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1828] SIN-SUSTRATO: landlock_restrict_self Valid (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1828] SIN-SUSTRATO (T-079): landlock_restrict_self Valid (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28069,9 +28069,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_landlock_restrict_self(0, 1);
         if res == -22 {
-            println!("[TEST 1829] SIN-SUSTRATO: landlock_restrict_self Bad Flags EINVAL (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1829] SIN-SUSTRATO (T-079): landlock_restrict_self Bad Flags EINVAL (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1829] SIN-SUSTRATO: landlock_restrict_self Bad Flags EINVAL (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1829] SIN-SUSTRATO (T-079): landlock_restrict_self Bad Flags EINVAL (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28081,9 +28081,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fd = portix_rt::syscall::sys_landlock_create_ruleset(&attr, core::mem::size_of::<portix_rt::syscall::LandlockRulesetAttr>(), 0);
         let ok = if fd >= 0 { portix_rt::syscall::sys_close(fd as i32) == 0 } else { false };
         if ok {
-            println!("[TEST 1830] SIN-SUSTRATO: close landlock Cleanup (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1830] SIN-SUSTRATO (T-079): close landlock Cleanup (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1830] SIN-SUSTRATO: close landlock Cleanup (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1830] SIN-SUSTRATO (T-079): close landlock Cleanup (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -28092,9 +28092,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let res = portix_rt::syscall::sys_fanotify_init(0, 0);
         if res >= 0 {
             portix_rt::syscall::sys_close(res as i32);
-            println!("[TEST 1831] SIN-SUSTRATO: fanotify_init Valid Alloc (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1831] SIN-SUSTRATO (T-197): fanotify_init Valid Alloc (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1831] SIN-SUSTRATO: fanotify_init Valid Alloc (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1831] SIN-SUSTRATO (T-197): fanotify_init Valid Alloc (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28102,9 +28102,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_fanotify_init(0x1000, 0);
         if res == -22 {
-            println!("[TEST 1832] SIN-SUSTRATO: fanotify_init Bad Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1832] SIN-SUSTRATO (T-197): fanotify_init Bad Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1832] SIN-SUSTRATO: fanotify_init Bad Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1832] SIN-SUSTRATO (T-197): fanotify_init Bad Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28112,9 +28112,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_fanotify_mark(0, 0, 0, -100, core::ptr::null());
         if res == -22 {
-            println!("[TEST 1833] SIN-SUSTRATO: fanotify_mark Zero Mask EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1833] SIN-SUSTRATO (T-197): fanotify_mark Zero Mask EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1833] SIN-SUSTRATO: fanotify_mark Zero Mask EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1833] SIN-SUSTRATO (T-197): fanotify_mark Zero Mask EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28122,9 +28122,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_fanotify_mark(0, 0x100, 1, -100, core::ptr::null());
         if res == -22 {
-            println!("[TEST 1834] SIN-SUSTRATO: fanotify_mark Bad Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1834] SIN-SUSTRATO (T-197): fanotify_mark Bad Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1834] SIN-SUSTRATO: fanotify_mark Bad Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1834] SIN-SUSTRATO (T-197): fanotify_mark Bad Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28132,9 +28132,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_fanotify_mark(0, 0, 1, -100, b"/nonexistent_fanotify_path\0".as_ptr());
         if res == -2 {
-            println!("[TEST 1835] SIN-SUSTRATO: fanotify_mark Nonexistent ENOENT (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1835] SIN-SUSTRATO (T-197): fanotify_mark Nonexistent ENOENT (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1835] SIN-SUSTRATO: fanotify_mark Nonexistent ENOENT (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1835] SIN-SUSTRATO (T-197): fanotify_mark Nonexistent ENOENT (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28143,9 +28143,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fd = portix_rt::syscall::sys_fanotify_init(0, 0);
         let ok = if fd >= 0 { portix_rt::syscall::sys_close(fd as i32) == 0 } else { false };
         if ok {
-            println!("[TEST 1836] SIN-SUSTRATO: close fanotify Cleanup (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1836] SIN-SUSTRATO (T-197): close fanotify Cleanup (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1836] SIN-SUSTRATO: close fanotify Cleanup (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1836] SIN-SUSTRATO (T-197): close fanotify Cleanup (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -28155,9 +28155,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut mid = 0i32;
         let res = portix_rt::syscall::sys_name_to_handle_at(-100, b"/etc/hostname\0".as_ptr(), &mut fh, &mut mid, 0);
         if res == 0 {
-            println!("[TEST 1837] SIN-SUSTRATO: name_to_handle_at Existing File (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1837] SIN-SUSTRATO (T-197): name_to_handle_at Existing File (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1837] SIN-SUSTRATO: name_to_handle_at Existing File (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1837] SIN-SUSTRATO (T-197): name_to_handle_at Existing File (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28167,9 +28167,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut mid = 0i32;
         let res = portix_rt::syscall::sys_name_to_handle_at(-100, b"/etc/hostname\0".as_ptr(), &mut fh, &mut mid, 0x2000);
         if res == -22 {
-            println!("[TEST 1838] SIN-SUSTRATO: name_to_handle_at Bad Flags EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1838] SIN-SUSTRATO (T-197): name_to_handle_at Bad Flags EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1838] SIN-SUSTRATO: name_to_handle_at Bad Flags EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1838] SIN-SUSTRATO (T-197): name_to_handle_at Bad Flags EINVAL (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28179,9 +28179,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut mid = 0i32;
         let res = portix_rt::syscall::sys_name_to_handle_at(-100, b"/nonexistent_handle_target\0".as_ptr(), &mut fh, &mut mid, 0);
         if res == -2 {
-            println!("[TEST 1839] SIN-SUSTRATO: name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1839] SIN-SUSTRATO (T-197): name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1839] SIN-SUSTRATO: name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1839] SIN-SUSTRATO (T-197): name_to_handle_at Nonexistent ENOENT (sys_name_to_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28190,9 +28190,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fh_bad = portix_rt::syscall::FileHandle { handle_bytes: 4, handle_type: 1, f_handle: [0u8; 16] };
         let res = portix_rt::syscall::sys_open_by_handle_at(-100, &fh_bad, 0);
         if res == -22 {
-            println!("[TEST 1840] SIN-SUSTRATO: open_by_handle_at Short Handle EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1840] SIN-SUSTRATO (T-197): open_by_handle_at Short Handle EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1840] SIN-SUSTRATO: open_by_handle_at Short Handle EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1840] SIN-SUSTRATO (T-197): open_by_handle_at Short Handle EINVAL (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28201,9 +28201,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let fh = portix_rt::syscall::FileHandle { handle_bytes: 16, handle_type: 1, f_handle: [0u8; 16] };
         let res = portix_rt::syscall::sys_open_by_handle_at(999, &fh, 0);
         if res == -9 {
-            println!("[TEST 1841] SIN-SUSTRATO: open_by_handle_at Bad DFD EBADF (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1841] SIN-SUSTRATO (T-197): open_by_handle_at Bad DFD EBADF (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1841] SIN-SUSTRATO: open_by_handle_at Bad DFD EBADF (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1841] SIN-SUSTRATO (T-197): open_by_handle_at Bad DFD EBADF (sys_open_by_handle_at sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28237,9 +28237,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_remap_file_pages(0x2000_0001, 4096, 0, 0, 0);
         if res == -22 {
-            println!("[TEST 1844] SIN-SUSTRATO: remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1844] SIN-SUSTRATO (T-202): remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1844] SIN-SUSTRATO: remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1844] SIN-SUSTRATO (T-202): remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28247,9 +28247,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_remap_file_pages(0x2000_0000, 0, 0, 0, 0);
         if res == -22 {
-            println!("[TEST 1845] SIN-SUSTRATO: remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1845] SIN-SUSTRATO (T-202): remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1845] SIN-SUSTRATO: remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1845] SIN-SUSTRATO (T-202): remap_file_pages Zero Size EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28257,9 +28257,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_remap_file_pages(0x2000_0000, 4096, 0, 0, 1);
         if res == -22 {
-            println!("[TEST 1846] SIN-SUSTRATO: remap_file_pages Bad Flags EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1846] SIN-SUSTRATO (T-202): remap_file_pages Bad Flags EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1846] SIN-SUSTRATO: remap_file_pages Bad Flags EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1846] SIN-SUSTRATO (T-202): remap_file_pages Bad Flags EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28267,9 +28267,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_remap_file_pages(0x2000_0000, 4096, 0, 0, 0);
         if res == 0 {
-            println!("[TEST 1847] SIN-SUSTRATO: remap_file_pages Valid 4KB (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1847] SIN-SUSTRATO (T-202): remap_file_pages Valid 4KB (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1847] SIN-SUSTRATO: remap_file_pages Valid 4KB (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1847] SIN-SUSTRATO (T-202): remap_file_pages Valid 4KB (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28308,9 +28308,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let remap_ok = portix_rt::syscall::sys_remap_file_pages(0x2000_0000, 4096, 0, 0, 0) == 0;
 
         if fs_ok && l_ok && f_ok && remap_ok {
-            println!("[TEST 1850] SIN-SUSTRATO: fsopen, landlock_create_ruleset, fanotify_init, remap_file_pages (sys_fsopen, sys_landlock_create_ruleset, sys_fanotify_init, sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1850] SIN-SUSTRATO (T-202): fsopen, landlock_create_ruleset, fanotify_init, remap_file_pages (sys_fsopen, sys_landlock_create_ruleset, sys_fanotify_init, sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1850] SIN-SUSTRATO: fsopen, landlock_create_ruleset, fanotify_init, remap_file_pages (sys_fsopen, sys_landlock_create_ruleset, sys_fanotify_init, sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1850] SIN-SUSTRATO (T-202): fsopen, landlock_create_ruleset, fanotify_init, remap_file_pages (sys_fsopen, sys_landlock_create_ruleset, sys_fanotify_init, sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -28826,9 +28826,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_setns(-1, 0);
         if res == -9 {
-            println!("[TEST 1889] SIN-SUSTRATO: setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1889] SIN-SUSTRATO (T-201): setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1889] SIN-SUSTRATO: setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1889] SIN-SUSTRATO (T-201): setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28836,9 +28836,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_unshare(0);
         if res == 0 {
-            println!("[TEST 1890] SIN-SUSTRATO: unshare Valid 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1890] SIN-SUSTRATO (T-201): unshare Valid 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1890] SIN-SUSTRATO: unshare Valid 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1890] SIN-SUSTRATO (T-201): unshare Valid 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28846,9 +28846,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_unshare(0x0000_0001);
         if res == -22 {
-            println!("[TEST 1891] SIN-SUSTRATO: unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1891] SIN-SUSTRATO (T-201): unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1891] SIN-SUSTRATO: unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1891] SIN-SUSTRATO (T-201): unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -28936,9 +28936,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let sync_ok = portix_rt::syscall::sys_sync_file_range(1, 0, 0, 0) == 0;
 
         if o2_ok && sa_ok && per_ok && un_ok && sync_ok {
-            println!("[TEST 1900] SIN-SUSTRATO: openat2, sched_setattr, personality, unshare y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1900] SIN-SUSTRATO (T-201): openat2, sched_setattr, personality, unshare y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1900] SIN-SUSTRATO: openat2, sched_setattr, personality, unshare y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1900] SIN-SUSTRATO (T-201): openat2, sched_setattr, personality, unshare y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -29105,9 +29105,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_io_pgetevents(0, 5, 2, 0, 0);
         if res == -22 {
-            println!("[TEST 1913] SIN-SUSTRATO: io_pgetevents Min_Nr > Nr EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1913] SIN-SUSTRATO (T-195): io_pgetevents Min_Nr > Nr EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1913] SIN-SUSTRATO: io_pgetevents Min_Nr > Nr EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1913] SIN-SUSTRATO (T-195): io_pgetevents Min_Nr > Nr EINVAL (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -29115,9 +29115,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_io_pgetevents(0, 0, 2, 0, 0);
         if res == 0 {
-            println!("[TEST 1914] SIN-SUSTRATO: io_pgetevents Zero Query (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1914] SIN-SUSTRATO (T-195): io_pgetevents Zero Query (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1914] SIN-SUSTRATO: io_pgetevents Zero Query (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1914] SIN-SUSTRATO (T-195): io_pgetevents Zero Query (sys_io_pgetevents sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -29741,9 +29741,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let info_ok = portix_rt::syscall::sys_sysinfo(&mut si) == 0;
 
         if kcmp_ok && un_ok && per_ok && rand_ok && info_ok {
-            println!("[TEST 1950] SIN-SUSTRATO: kcmp, unshare, personality, getrandom y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1950] SIN-SUSTRATO (T-201): kcmp, unshare, personality, getrandom y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1950] SIN-SUSTRATO: kcmp, unshare, personality, getrandom y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1950] SIN-SUSTRATO (T-201): kcmp, unshare, personality, getrandom y mas (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
 
@@ -29847,9 +29847,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         };
         let res = portix_rt::syscall::sys_rseq(&mut rseq_struct, 32, 0, 0);
         if res == 0 {
-            println!("[TEST 1958] SIN-SUSTRATO: sys_rseq Valid Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1958] SIN-SUSTRATO (T-202): sys_rseq Valid Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1958] SIN-SUSTRATO: sys_rseq Valid Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1958] SIN-SUSTRATO (T-202): sys_rseq Valid Registration (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -29864,9 +29864,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         };
         let res = portix_rt::syscall::sys_rseq(&mut rseq_struct, 16, 0, 0);
         if res == -22 {
-            println!("[TEST 1959] SIN-SUSTRATO: sys_rseq Bad Len EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1959] SIN-SUSTRATO (T-202): sys_rseq Bad Len EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1959] SIN-SUSTRATO: sys_rseq Bad Len EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1959] SIN-SUSTRATO (T-202): sys_rseq Bad Len EINVAL (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -29874,9 +29874,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_rseq(core::ptr::null_mut(), 32, 0, 0);
         if res == -14 {
-            println!("[TEST 1960] SIN-SUSTRATO: sys_rseq Null Ptr EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1960] SIN-SUSTRATO (T-202): sys_rseq Null Ptr EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1960] SIN-SUSTRATO: sys_rseq Null Ptr EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1960] SIN-SUSTRATO (T-202): sys_rseq Null Ptr EFAULT (sys_rseq sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -29887,9 +29887,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let res = portix_rt::syscall::sys_io_uring_setup(32, &mut params);
         if res >= 0 {
             ring_fd = res;
-            println!("[TEST 1961] SIN-SUSTRATO: io_uring_setup Valid Entries (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
+            println!("[TEST 1961] SIN-SUSTRATO (T-195): io_uring_setup Valid Entries (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", ring_fd);
         } else {
-            println!("[TEST 1961] SIN-SUSTRATO: io_uring_setup Valid Entries (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1961] SIN-SUSTRATO (T-195): io_uring_setup Valid Entries (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -29898,9 +29898,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut params = portix_rt::syscall::IoUringParams::default();
         let res = portix_rt::syscall::sys_io_uring_setup(0, &mut params);
         if res == -22 {
-            println!("[TEST 1962] SIN-SUSTRATO: io_uring_setup Zero Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1962] SIN-SUSTRATO (T-195): io_uring_setup Zero Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1962] SIN-SUSTRATO: io_uring_setup Zero Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1962] SIN-SUSTRATO (T-195): io_uring_setup Zero Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -29909,9 +29909,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut params = portix_rt::syscall::IoUringParams::default();
         let res = portix_rt::syscall::sys_io_uring_setup(8192, &mut params);
         if res == -22 {
-            println!("[TEST 1963] SIN-SUSTRATO: io_uring_setup Excess Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1963] SIN-SUSTRATO (T-195): io_uring_setup Excess Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1963] SIN-SUSTRATO: io_uring_setup Excess Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1963] SIN-SUSTRATO (T-195): io_uring_setup Excess Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -29919,9 +29919,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_io_uring_enter(ring_fd, 1, 0, 0, core::ptr::null());
         if res == 1 {
-            println!("[TEST 1964] SIN-SUSTRATO: io_uring_enter Submit (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1964] SIN-SUSTRATO (T-195): io_uring_enter Submit (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1964] SIN-SUSTRATO: io_uring_enter Submit (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1964] SIN-SUSTRATO (T-195): io_uring_enter Submit (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -29929,9 +29929,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_io_uring_register(ring_fd, 0, core::ptr::null(), 0);
         if res == 0 {
-            println!("[TEST 1965] SIN-SUSTRATO: io_uring_register Opcode 0 (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1965] SIN-SUSTRATO (T-195): io_uring_register Opcode 0 (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1965] SIN-SUSTRATO: io_uring_register Opcode 0 (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1965] SIN-SUSTRATO (T-195): io_uring_register Opcode 0 (sys_io_uring_register sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -29939,9 +29939,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_close(ring_fd);
         if res == 0 {
-            println!("[TEST 1966] SIN-SUSTRATO: close io_uring Cleanup (usa el descriptor de sys_io_uring_setup, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
+            println!("[TEST 1966] SIN-SUSTRATO (T-195): close io_uring Cleanup (usa el descriptor de sys_io_uring_setup, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1966] SIN-SUSTRATO: close io_uring Cleanup (usa el descriptor de sys_io_uring_setup, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1966] SIN-SUSTRATO (T-195): close io_uring Cleanup (usa el descriptor de sys_io_uring_setup, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -29983,9 +29983,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let res = portix_rt::syscall::sys_fspick(-100, b"/etc\0".as_ptr(), 0);
         if res >= 0 {
             fs_fd = res;
-            println!("[TEST 1970] SIN-SUSTRATO: fspick Valid Existing Dir (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fs_fd);
+            println!("[TEST 1970] SIN-SUSTRATO (T-196): fspick Valid Existing Dir (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fs_fd);
         } else {
-            println!("[TEST 1970] SIN-SUSTRATO: fspick Valid Existing Dir (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1970] SIN-SUSTRATO (T-196): fspick Valid Existing Dir (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -29993,9 +29993,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_fspick(-100, b"/nonexistent\0".as_ptr(), 0);
         if res == -2 {
-            println!("[TEST 1971] SIN-SUSTRATO: fspick Nonexistent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1971] SIN-SUSTRATO (T-196): fspick Nonexistent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1971] SIN-SUSTRATO: fspick Nonexistent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1971] SIN-SUSTRATO (T-196): fspick Nonexistent ENOENT (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -30003,9 +30003,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_fsconfig(fs_fd, 0, b"source\0".as_ptr(), core::ptr::null(), 0);
         if res == 0 {
-            println!("[TEST 1972] SIN-SUSTRATO: fsconfig Valid Cmd (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1972] SIN-SUSTRATO (T-196): fsconfig Valid Cmd (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1972] SIN-SUSTRATO: fsconfig Valid Cmd (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1972] SIN-SUSTRATO (T-196): fsconfig Valid Cmd (sys_fsconfig sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -30013,9 +30013,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_close(fs_fd);
         if res == 0 {
-            println!("[TEST 1973] SIN-SUSTRATO: close fs_fd Cleanup (usa el descriptor de sys_fspick, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
+            println!("[TEST 1973] SIN-SUSTRATO (T-196): close fs_fd Cleanup (usa el descriptor de sys_fspick, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 1973] SIN-SUSTRATO: close fs_fd Cleanup (usa el descriptor de sys_fspick, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 1973] SIN-SUSTRATO (T-196): close fs_fd Cleanup (usa el descriptor de sys_fspick, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -30178,9 +30178,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_kexec_load(0, 0, core::ptr::null(), 0);
         if res == 0 {
-            println!("[TEST 1987] SIN-SUSTRATO: kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1987] SIN-SUSTRATO (T-199): kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1987] SIN-SUSTRATO: kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1987] SIN-SUSTRATO (T-199): kexec_load Zero Segments (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -30188,9 +30188,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_kexec_load(0, 32, core::ptr::null(), 0);
         if res == -22 {
-            println!("[TEST 1988] SIN-SUSTRATO: kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1988] SIN-SUSTRATO (T-199): kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1988] SIN-SUSTRATO: kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1988] SIN-SUSTRATO (T-199): kexec_load Excess Segments EINVAL (sys_kexec_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -30282,9 +30282,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut ldt_buf = [0u8; 8];
         let res = portix_rt::syscall::sys_modify_ldt(0, ldt_buf.as_mut_ptr() as usize, ldt_buf.len());
         if res == 0 {
-            println!("[TEST 1997] SIN-SUSTRATO: modify_ldt Read Func 0 (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1997] SIN-SUSTRATO (T-202): modify_ldt Read Func 0 (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1997] SIN-SUSTRATO: modify_ldt Read Func 0 (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1997] SIN-SUSTRATO (T-202): modify_ldt Read Func 0 (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -30293,9 +30293,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut ldt_buf = [0u8; 8];
         let res = portix_rt::syscall::sys_modify_ldt(99, ldt_buf.as_mut_ptr() as usize, ldt_buf.len());
         if res == -22 {
-            println!("[TEST 1998] SIN-SUSTRATO: modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1998] SIN-SUSTRATO (T-202): modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1998] SIN-SUSTRATO: modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1998] SIN-SUSTRATO (T-202): modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -30303,9 +30303,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_vhangup();
         if res == 0 {
-            println!("[TEST 1999] SIN-SUSTRATO: vhangup No-Op (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 1999] SIN-SUSTRATO (T-199): vhangup No-Op (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 1999] SIN-SUSTRATO: vhangup No-Op (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 1999] SIN-SUSTRATO (T-199): vhangup No-Op (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -30565,9 +30565,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_sendmmsg(-1, 0, 1, 0);
         if res == -9 {
-            println!("[TEST 2022] SIN-SUSTRATO: sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2022] SIN-SUSTRATO (T-202): sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2022] SIN-SUSTRATO: sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2022] SIN-SUSTRATO (T-202): sendmmsg Bad FD EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -30633,9 +30633,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_acct(core::ptr::null());
         if res == 0 {
-            println!("[TEST 2027] SIN-SUSTRATO: acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2027] SIN-SUSTRATO (T-199): acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2027] SIN-SUSTRATO: acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2027] SIN-SUSTRATO (T-199): acct Disable Accounting (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -30643,9 +30643,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_syslog(0, 0, 0);
         if res == 0 {
-            println!("[TEST 2030] SIN-SUSTRATO: syslog Action 0 (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2030] PENDIENTE: syslog Action 0 (syslog es real desde TEST 4927; falta que esta comprobacion cuente)");
         } else {
-            println!("[TEST 2030] SIN-SUSTRATO: syslog Action 0 (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2030] PENDIENTE: syslog Action 0 (syslog es real desde TEST 4927; falta que esta comprobacion cuente) [valores: {}]", res);
         }
     }
 
@@ -30653,9 +30653,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_syslog(99, 0, 0);
         if res == -22 {
-            println!("[TEST 2031] SIN-SUSTRATO: syslog Bad Action EINVAL (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2031] PENDIENTE: syslog Bad Action EINVAL (syslog es real desde TEST 4927; falta que esta comprobacion cuente)");
         } else {
-            println!("[TEST 2031] SIN-SUSTRATO: syslog Bad Action EINVAL (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2031] PENDIENTE: syslog Bad Action EINVAL (syslog es real desde TEST 4927; falta que esta comprobacion cuente) [valores: {}]", res);
         }
     }
 
@@ -30664,9 +30664,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut adj_buf = [0u8; 208];
         let res = portix_rt::syscall::sys_clock_adjtime(0, adj_buf.as_mut_ptr());
         if res == 0 {
-            println!("[TEST 2032] SIN-SUSTRATO: clock_adjtime Clock 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2032] SIN-SUSTRATO (T-199): clock_adjtime Clock 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2032] SIN-SUSTRATO: clock_adjtime Clock 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2032] SIN-SUSTRATO (T-199): clock_adjtime Clock 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -30675,9 +30675,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut adj_buf = [0u8; 208];
         let res = portix_rt::syscall::sys_clock_adjtime(99, adj_buf.as_mut_ptr());
         if res == -22 {
-            println!("[TEST 2033] SIN-SUSTRATO: clock_adjtime Bad Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2033] SIN-SUSTRATO (T-199): clock_adjtime Bad Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2033] SIN-SUSTRATO: clock_adjtime Bad Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2033] SIN-SUSTRATO (T-199): clock_adjtime Bad Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -30686,9 +30686,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut adj_buf = [0u8; 208];
         let res = portix_rt::syscall::sys_adjtimex(adj_buf.as_mut_ptr());
         if res == 0 {
-            println!("[TEST 2034] SIN-SUSTRATO: adjtimex Query (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2034] SIN-SUSTRATO (T-199): adjtimex Query (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2034] SIN-SUSTRATO: adjtimex Query (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2034] SIN-SUSTRATO (T-199): adjtimex Query (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -30844,9 +30844,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_kexec_file_load(-1, -1, 0, core::ptr::null(), 0);
         if res == -9 {
-            println!("[TEST 2049] SIN-SUSTRATO: kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2049] SIN-SUSTRATO (T-199): kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2049] SIN-SUSTRATO: kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2049] SIN-SUSTRATO (T-199): kexec_file_load Bad FD EBADF (sys_kexec_file_load sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -34119,9 +34119,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let shmid_seg = {
         let id = portix_rt::syscall::sys_shmget(0, 4096, 0);
         if id >= 0 {
-            println!("[TEST 2351] SIN-SUSTRATO: shmget IPC_PRIVATE Alloc (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2351] SIN-SUSTRATO (T-101): shmget IPC_PRIVATE Alloc (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2351] SIN-SUSTRATO: shmget IPC_PRIVATE Alloc (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", id);
+            println!("[TEST 2351] SIN-SUSTRATO (T-101): shmget IPC_PRIVATE Alloc (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", id);
         }
         id
     };
@@ -34130,9 +34130,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmget(0, 0, 0);
         if res == -22 {
-            println!("[TEST 2352] SIN-SUSTRATO: shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2352] SIN-SUSTRATO (T-101): shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2352] SIN-SUSTRATO: shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2352] SIN-SUSTRATO (T-101): shmget Zero Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34140,9 +34140,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmget(0, 32 * 1024 * 1024, 0);
         if res == -22 {
-            println!("[TEST 2353] SIN-SUSTRATO: shmget Excess Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2353] SIN-SUSTRATO (T-101): shmget Excess Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2353] SIN-SUSTRATO: shmget Excess Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2353] SIN-SUSTRATO (T-101): shmget Excess Size EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34150,9 +34150,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmget(-1, 4096, 0);
         if res == -22 {
-            println!("[TEST 2354] SIN-SUSTRATO: shmget Neg Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2354] SIN-SUSTRATO (T-101): shmget Neg Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2354] SIN-SUSTRATO: shmget Neg Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2354] SIN-SUSTRATO (T-101): shmget Neg Key EINVAL (sys_shmget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34160,9 +34160,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let attached_addr = {
         let addr = portix_rt::syscall::sys_shmat(shmid_seg, 0, 0);
         if addr >= 0x4000_0000_0000 {
-            println!("[TEST 2355] SIN-SUSTRATO: shmat Attach Segment (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0; antes devolvia una direccion sin mapear)");
+            println!("[TEST 2355] SIN-SUSTRATO (T-101): shmat Attach Segment (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0; antes devolvia una direccion sin mapear)");
         } else {
-            println!("[TEST 2355] SIN-SUSTRATO: shmat Attach Segment (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0; antes devolvia una direccion sin mapear) [valores: 0x{:x}]", addr);
+            println!("[TEST 2355] SIN-SUSTRATO (T-101): shmat Attach Segment (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0; antes devolvia una direccion sin mapear) [valores: 0x{:x}]", addr);
         }
         addr
     };
@@ -34171,9 +34171,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmat(-1, 0, 0) as isize;
         if res == -22 {
-            println!("[TEST 2356] SIN-SUSTRATO: shmat Bad Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2356] SIN-SUSTRATO (T-101): shmat Bad Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2356] SIN-SUSTRATO: shmat Bad Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2356] SIN-SUSTRATO (T-101): shmat Bad Shmid EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34181,9 +34181,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmat(shmid_seg, 0x123, 0) as isize;
         if res == -22 {
-            println!("[TEST 2357] SIN-SUSTRATO: shmat Unaligned EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2357] SIN-SUSTRATO (T-101): shmat Unaligned EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2357] SIN-SUSTRATO: shmat Unaligned EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2357] SIN-SUSTRATO (T-101): shmat Unaligned EINVAL (sys_shmat: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34192,9 +34192,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut ds = portix_rt::syscall::ShmidDs::default();
         let res = portix_rt::syscall::sys_shmctl(shmid_seg, portix_rt::syscall::IPC_STAT, &mut ds);
         if res == 0 && ds.shm_segsz == 4096 && ds.shm_nattch == 1 {
-            println!("[TEST 2358] SIN-SUSTRATO: shmctl IPC_STAT Query (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2358] SIN-SUSTRATO (T-101): shmctl IPC_STAT Query (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2358] SIN-SUSTRATO: shmctl IPC_STAT Query (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {}]", res, ds.shm_segsz, ds.shm_nattch);
+            println!("[TEST 2358] SIN-SUSTRATO (T-101): shmctl IPC_STAT Query (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {} {}]", res, ds.shm_segsz, ds.shm_nattch);
         }
     }
 
@@ -34202,9 +34202,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmdt(attached_addr);
         if res == 0 {
-            println!("[TEST 2359] SIN-SUSTRATO: shmdt Detach Segment (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2359] SIN-SUSTRATO (T-101): shmdt Detach Segment (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2359] SIN-SUSTRATO: shmdt Detach Segment (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2359] SIN-SUSTRATO (T-101): shmdt Detach Segment (sys_shmdt: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34212,9 +34212,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_shmctl(shmid_seg, portix_rt::syscall::IPC_RMID, core::ptr::null_mut());
         if res == 0 {
-            println!("[TEST 2360] SIN-SUSTRATO: shmctl IPC_RMID Cleanup (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2360] SIN-SUSTRATO (T-101): shmctl IPC_RMID Cleanup (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2360] SIN-SUSTRATO: shmctl IPC_RMID Cleanup (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2360] SIN-SUSTRATO (T-101): shmctl IPC_RMID Cleanup (sys_shmctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34222,9 +34222,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let semid_set = {
         let id = portix_rt::syscall::sys_semget(0, 4, 0);
         if id >= 0 {
-            println!("[TEST 2361] SIN-SUSTRATO: semget IPC_PRIVATE Alloc (sys_shmdt, sys_shmctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2361] SIN-SUSTRATO (T-101): semget IPC_PRIVATE Alloc (sys_shmdt, sys_shmctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2361] SIN-SUSTRATO: semget IPC_PRIVATE Alloc (sys_shmdt, sys_shmctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", id);
+            println!("[TEST 2361] SIN-SUSTRATO (T-101): semget IPC_PRIVATE Alloc (sys_shmdt, sys_shmctl, sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", id);
         }
         id
     };
@@ -34233,9 +34233,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semget(0, -1, 0);
         if res == -22 {
-            println!("[TEST 2362] SIN-SUSTRATO: semget Neg Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2362] SIN-SUSTRATO (T-101): semget Neg Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2362] SIN-SUSTRATO: semget Neg Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2362] SIN-SUSTRATO (T-101): semget Neg Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34243,9 +34243,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semget(0, 32, 0);
         if res == -22 {
-            println!("[TEST 2363] SIN-SUSTRATO: semget Excess Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2363] SIN-SUSTRATO (T-101): semget Excess Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2363] SIN-SUSTRATO: semget Excess Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2363] SIN-SUSTRATO (T-101): semget Excess Nsems EINVAL (sys_semget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34253,9 +34253,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semctl(semid_set, 0, portix_rt::syscall::SEM_SETVAL, 5);
         if res == 0 {
-            println!("[TEST 2364] SIN-SUSTRATO: semctl SEM_SETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2364] SIN-SUSTRATO (T-101): semctl SEM_SETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2364] SIN-SUSTRATO: semctl SEM_SETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2364] SIN-SUSTRATO (T-101): semctl SEM_SETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34263,9 +34263,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let val = portix_rt::syscall::sys_semctl(semid_set, 0, portix_rt::syscall::SEM_GETVAL, 0);
         if val == 5 {
-            println!("[TEST 2365] SIN-SUSTRATO: semctl SEM_GETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2365] SIN-SUSTRATO (T-101): semctl SEM_GETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2365] SIN-SUSTRATO: semctl SEM_GETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", val);
+            println!("[TEST 2365] SIN-SUSTRATO (T-101): semctl SEM_GETVAL 5 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", val);
         }
     }
 
@@ -34274,9 +34274,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semop(semid_set, &sop_increment, 1);
         if res == 0 {
-            println!("[TEST 2366] SIN-SUSTRATO: semop Increment +3 (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2366] SIN-SUSTRATO (T-101): semop Increment +3 (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2366] SIN-SUSTRATO: semop Increment +3 (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2366] SIN-SUSTRATO (T-101): semop Increment +3 (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34284,9 +34284,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let val = portix_rt::syscall::sys_semctl(semid_set, 0, portix_rt::syscall::SEM_GETVAL, 0);
         if val == 8 {
-            println!("[TEST 2367] SIN-SUSTRATO: semctl SEM_GETVAL 8 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2367] SIN-SUSTRATO (T-101): semctl SEM_GETVAL 8 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2367] SIN-SUSTRATO: semctl SEM_GETVAL 8 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", val);
+            println!("[TEST 2367] SIN-SUSTRATO (T-101): semctl SEM_GETVAL 8 (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", val);
         }
     }
 
@@ -34294,9 +34294,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semctl(semid_set, 10, portix_rt::syscall::SEM_GETVAL, 0);
         if res == -22 {
-            println!("[TEST 2368] SIN-SUSTRATO: semctl Out-of-Bounds EINVAL (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2368] SIN-SUSTRATO (T-101): semctl Out-of-Bounds EINVAL (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2368] SIN-SUSTRATO: semctl Out-of-Bounds EINVAL (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2368] SIN-SUSTRATO (T-101): semctl Out-of-Bounds EINVAL (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34304,9 +34304,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semop(-1, &sop_increment, 1);
         if res == -22 {
-            println!("[TEST 2369] SIN-SUSTRATO: semop Bad Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2369] SIN-SUSTRATO (T-101): semop Bad Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2369] SIN-SUSTRATO: semop Bad Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2369] SIN-SUSTRATO (T-101): semop Bad Semid EINVAL (sys_semop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34314,9 +34314,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semctl(semid_set, 0, portix_rt::syscall::IPC_RMID, 0);
         if res == 0 {
-            println!("[TEST 2370] SIN-SUSTRATO: semctl IPC_RMID Cleanup (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2370] SIN-SUSTRATO (T-101): semctl IPC_RMID Cleanup (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2370] SIN-SUSTRATO: semctl IPC_RMID Cleanup (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2370] SIN-SUSTRATO (T-101): semctl IPC_RMID Cleanup (sys_semctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34324,9 +34324,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let msqid_q = {
         let id = portix_rt::syscall::sys_msgget(0, 0);
         if id >= 0 {
-            println!("[TEST 2371] SIN-SUSTRATO: msgget IPC_PRIVATE Alloc (sys_semop, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2371] SIN-SUSTRATO (T-101): msgget IPC_PRIVATE Alloc (sys_semop, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2371] SIN-SUSTRATO: msgget IPC_PRIVATE Alloc (sys_semop, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", id);
+            println!("[TEST 2371] SIN-SUSTRATO (T-101): msgget IPC_PRIVATE Alloc (sys_semop, sys_semctl, sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", id);
         }
         id
     };
@@ -34335,9 +34335,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_msgget(-1, 0);
         if res == -22 {
-            println!("[TEST 2372] SIN-SUSTRATO: msgget Neg Key EINVAL (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2372] SIN-SUSTRATO (T-101): msgget Neg Key EINVAL (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2372] SIN-SUSTRATO: msgget Neg Key EINVAL (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2372] SIN-SUSTRATO (T-101): msgget Neg Key EINVAL (sys_msgget: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34348,9 +34348,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_msgsnd(msqid_q, msg_send_buf.as_ptr(), 8, 0);
         if res == 0 {
-            println!("[TEST 2373] SIN-SUSTRATO: msgsnd Enqueue Message (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2373] SIN-SUSTRATO (T-101): msgsnd Enqueue Message (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2373] SIN-SUSTRATO: msgsnd Enqueue Message (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2373] SIN-SUSTRATO (T-101): msgsnd Enqueue Message (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34359,9 +34359,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut msqds = portix_rt::syscall::MsqidDs::default();
         let res = portix_rt::syscall::sys_msgctl(msqid_q, portix_rt::syscall::IPC_STAT, &mut msqds);
         if res == 0 && msqds.msg_qnum == 1 {
-            println!("[TEST 2374] SIN-SUSTRATO: msgctl IPC_STAT Qnum 1 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2374] SIN-SUSTRATO (T-101): msgctl IPC_STAT Qnum 1 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2374] SIN-SUSTRATO: msgctl IPC_STAT Qnum 1 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", res, msqds.msg_qnum);
+            println!("[TEST 2374] SIN-SUSTRATO (T-101): msgctl IPC_STAT Qnum 1 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", res, msqds.msg_qnum);
         }
     }
 
@@ -34370,9 +34370,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut rcv_buf = [0u8; 16];
         let n = portix_rt::syscall::sys_msgrcv(msqid_q, rcv_buf.as_mut_ptr(), 8, 0, 0);
         if n == 8 && &rcv_buf[8..16] == b"PORTIX01" {
-            println!("[TEST 2375] SIN-SUSTRATO: msgrcv Dequeue Content (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2375] SIN-SUSTRATO (T-101): msgrcv Dequeue Content (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2375] SIN-SUSTRATO: msgrcv Dequeue Content (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", n);
+            println!("[TEST 2375] SIN-SUSTRATO (T-101): msgrcv Dequeue Content (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", n);
         }
     }
 
@@ -34381,9 +34381,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut msqds = portix_rt::syscall::MsqidDs::default();
         let res = portix_rt::syscall::sys_msgctl(msqid_q, portix_rt::syscall::IPC_STAT, &mut msqds);
         if res == 0 && msqds.msg_qnum == 0 {
-            println!("[TEST 2376] SIN-SUSTRATO: msgctl IPC_STAT Qnum 0 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2376] SIN-SUSTRATO (T-101): msgctl IPC_STAT Qnum 0 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2376] SIN-SUSTRATO: msgctl IPC_STAT Qnum 0 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", res, msqds.msg_qnum);
+            println!("[TEST 2376] SIN-SUSTRATO (T-101): msgctl IPC_STAT Qnum 0 (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {} {}]", res, msqds.msg_qnum);
         }
     }
 
@@ -34392,9 +34392,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut rcv_buf = [0u8; 16];
         let res = portix_rt::syscall::sys_msgrcv(msqid_q, rcv_buf.as_mut_ptr(), 8, 0, 0);
         if res == -11 {
-            println!("[TEST 2377] SIN-SUSTRATO: msgrcv Empty EAGAIN (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2377] SIN-SUSTRATO (T-101): msgrcv Empty EAGAIN (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2377] SIN-SUSTRATO: msgrcv Empty EAGAIN (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2377] SIN-SUSTRATO (T-101): msgrcv Empty EAGAIN (sys_msgrcv: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34402,9 +34402,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_msgsnd(msqid_q, msg_send_buf.as_ptr(), 256, 0);
         if res == -22 {
-            println!("[TEST 2378] SIN-SUSTRATO: msgsnd Excess Size EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2378] SIN-SUSTRATO (T-101): msgsnd Excess Size EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2378] SIN-SUSTRATO: msgsnd Excess Size EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2378] SIN-SUSTRATO (T-101): msgsnd Excess Size EINVAL (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34412,9 +34412,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_msgsnd(msqid_q, core::ptr::null(), 8, 0);
         if res == -14 {
-            println!("[TEST 2379] SIN-SUSTRATO: msgsnd Null Ptr EFAULT (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2379] SIN-SUSTRATO (T-101): msgsnd Null Ptr EFAULT (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2379] SIN-SUSTRATO: msgsnd Null Ptr EFAULT (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2379] SIN-SUSTRATO (T-101): msgsnd Null Ptr EFAULT (sys_msgsnd: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -34422,9 +34422,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_msgctl(msqid_q, portix_rt::syscall::IPC_RMID, core::ptr::null_mut());
         if res == 0 {
-            println!("[TEST 2380] SIN-SUSTRATO: msgctl IPC_RMID Cleanup (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2380] SIN-SUSTRATO (T-101): msgctl IPC_RMID Cleanup (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2380] SIN-SUSTRATO: msgctl IPC_RMID Cleanup (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2380] SIN-SUSTRATO (T-101): msgctl IPC_RMID Cleanup (sys_msgctl: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -35094,9 +35094,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_setdomainname(b"portix.lab\0".as_ptr(), 10);
         if res == 0 {
-            println!("[TEST 2443] SIN-SUSTRATO: setdomainname Valid 0 (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2443] SIN-SUSTRATO (T-168): setdomainname Valid 0 (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2443] SIN-SUSTRATO: setdomainname Valid 0 (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2443] SIN-SUSTRATO (T-168): setdomainname Valid 0 (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35104,9 +35104,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_setdomainname(b"portix.lab\0".as_ptr(), 0);
         if res == -22 {
-            println!("[TEST 2444] SIN-SUSTRATO: setdomainname Zero Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2444] SIN-SUSTRATO (T-168): setdomainname Zero Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2444] SIN-SUSTRATO: setdomainname Zero Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2444] SIN-SUSTRATO (T-168): setdomainname Zero Len EINVAL (sys_setdomainname sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35115,9 +35115,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let act_allow: u32 = 3; // SECCOMP_RET_ALLOW
         let res = portix_rt::syscall::sys_seccomp(2, 0, &act_allow as *const u32 as *const u8);
         if res == 0 {
-            println!("[TEST 2445] SIN-SUSTRATO: seccomp Action ALLOW 0 (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2445] SIN-SUSTRATO (T-079): seccomp Action ALLOW 0 (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2445] SIN-SUSTRATO: seccomp Action ALLOW 0 (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2445] SIN-SUSTRATO (T-079): seccomp Action ALLOW 0 (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35125,9 +35125,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_seccomp(99, 0, core::ptr::null());
         if res == -22 {
-            println!("[TEST 2446] SIN-SUSTRATO: seccomp Bad Op EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2446] SIN-SUSTRATO (T-079): seccomp Bad Op EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2446] SIN-SUSTRATO: seccomp Bad Op EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2446] SIN-SUSTRATO (T-079): seccomp Bad Op EINVAL (sys_seccomp sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35212,9 +35212,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_unshare(0);
         if res == 0 {
-            println!("[TEST 2454] SIN-SUSTRATO: unshare 0 Returns 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2454] SIN-SUSTRATO (T-201): unshare 0 Returns 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2454] SIN-SUSTRATO: unshare 0 Returns 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2454] SIN-SUSTRATO (T-201): unshare 0 Returns 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35222,9 +35222,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_unshare(0x0002_0000);
         if res == 0 {
-            println!("[TEST 2455] SIN-SUSTRATO: unshare CLONE_FS 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2455] SIN-SUSTRATO (T-201): unshare CLONE_FS 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2455] SIN-SUSTRATO: unshare CLONE_FS 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2455] SIN-SUSTRATO (T-201): unshare CLONE_FS 0 (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35232,9 +35232,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_unshare(1);
         if res == -22 {
-            println!("[TEST 2456] SIN-SUSTRATO: unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2456] SIN-SUSTRATO (T-201): unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2456] SIN-SUSTRATO: unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2456] SIN-SUSTRATO (T-201): unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35242,9 +35242,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_setns(-1, 0);
         if res == -9 {
-            println!("[TEST 2457] SIN-SUSTRATO: setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2457] SIN-SUSTRATO (T-201): setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2457] SIN-SUSTRATO: setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2457] SIN-SUSTRATO (T-201): setns Bad FD EBADF (sys_setns sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35252,9 +35252,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_vhangup();
         if res == 0 {
-            println!("[TEST 2460] SIN-SUSTRATO: vhangup Returns 0 (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2460] SIN-SUSTRATO (T-199): vhangup Returns 0 (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2460] SIN-SUSTRATO: vhangup Returns 0 (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2460] SIN-SUSTRATO (T-199): vhangup Returns 0 (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35652,9 +35652,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_remap_file_pages(0x1001, 4096, 0, 0, 0);
         if res == -22 {
-            println!("[TEST 2499] SIN-SUSTRATO: remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2499] SIN-SUSTRATO (T-202): remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2499] SIN-SUSTRATO: remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2499] SIN-SUSTRATO (T-202): remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35790,9 +35790,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut io_params = portix_rt::syscall::IoUringParams::default();
         let fd = portix_rt::syscall::sys_io_uring_setup(32, &mut io_params);
         if fd >= 0 {
-            println!("[TEST 2511] SIN-SUSTRATO: io_uring_setup Valid Alloc (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2511] SIN-SUSTRATO (T-195): io_uring_setup Valid Alloc (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2511] SIN-SUSTRATO: io_uring_setup Valid Alloc (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 2511] SIN-SUSTRATO (T-195): io_uring_setup Valid Alloc (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
         fd
     };
@@ -35802,9 +35802,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut io_params = portix_rt::syscall::IoUringParams::default();
         let res = portix_rt::syscall::sys_io_uring_setup(0, &mut io_params);
         if res == -22 {
-            println!("[TEST 2512] SIN-SUSTRATO: io_uring_setup Zero Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2512] SIN-SUSTRATO (T-195): io_uring_setup Zero Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2512] SIN-SUSTRATO: io_uring_setup Zero Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2512] SIN-SUSTRATO (T-195): io_uring_setup Zero Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35813,9 +35813,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut io_params = portix_rt::syscall::IoUringParams::default();
         let res = portix_rt::syscall::sys_io_uring_setup(8192, &mut io_params);
         if res == -22 {
-            println!("[TEST 2513] SIN-SUSTRATO: io_uring_setup Excess Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2513] SIN-SUSTRATO (T-195): io_uring_setup Excess Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2513] SIN-SUSTRATO: io_uring_setup Excess Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2513] SIN-SUSTRATO (T-195): io_uring_setup Excess Entries EINVAL (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35823,9 +35823,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_io_uring_setup(32, core::ptr::null_mut());
         if res == -14 {
-            println!("[TEST 2514] SIN-SUSTRATO: io_uring_setup Null Params EFAULT (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2514] SIN-SUSTRATO (T-195): io_uring_setup Null Params EFAULT (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2514] SIN-SUSTRATO: io_uring_setup Null Params EFAULT (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2514] SIN-SUSTRATO (T-195): io_uring_setup Null Params EFAULT (sys_io_uring_setup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35833,9 +35833,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_io_uring_enter(ring_fd, 0, 0, 0, core::ptr::null());
         if res == 0 {
-            println!("[TEST 2515] SIN-SUSTRATO: io_uring_enter Ring FD 0 (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2515] SIN-SUSTRATO (T-195): io_uring_enter Ring FD 0 (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2515] SIN-SUSTRATO: io_uring_enter Ring FD 0 (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2515] SIN-SUSTRATO (T-195): io_uring_enter Ring FD 0 (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35843,9 +35843,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_io_uring_enter(-1, 0, 0, 0, core::ptr::null());
         if res == -9 {
-            println!("[TEST 2516] SIN-SUSTRATO: io_uring_enter Bad FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2516] SIN-SUSTRATO (T-195): io_uring_enter Bad FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2516] SIN-SUSTRATO: io_uring_enter Bad FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2516] SIN-SUSTRATO (T-195): io_uring_enter Bad FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35853,9 +35853,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_close(ring_fd);
         if res == 0 {
-            println!("[TEST 2517] SIN-SUSTRATO: close io_uring FD 0 (usa el descriptor de sys_io_uring_setup, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
+            println!("[TEST 2517] SIN-SUSTRATO (T-195): close io_uring FD 0 (usa el descriptor de sys_io_uring_setup, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2517] SIN-SUSTRATO: close io_uring FD 0 (usa el descriptor de sys_io_uring_setup, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2517] SIN-SUSTRATO (T-195): close io_uring FD 0 (usa el descriptor de sys_io_uring_setup, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -35863,9 +35863,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_io_uring_enter(ring_fd, 0, 0, 0, core::ptr::null());
         if res == -9 {
-            println!("[TEST 2518] SIN-SUSTRATO: io_uring_enter Closed FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2518] SIN-SUSTRATO (T-195): io_uring_enter Closed FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2518] SIN-SUSTRATO: io_uring_enter Closed FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2518] SIN-SUSTRATO (T-195): io_uring_enter Closed FD EBADF (sys_io_uring_enter sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35894,9 +35894,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = portix_rt::syscall::LandlockRulesetAttr::default();
         let fd = portix_rt::syscall::sys_landlock_create_ruleset(&attr, core::mem::size_of::<portix_rt::syscall::LandlockRulesetAttr>(), 0);
         if fd >= 0 {
-            println!("[TEST 2521] SIN-SUSTRATO: landlock_create_ruleset Valid Alloc (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2521] SIN-SUSTRATO (T-079): landlock_create_ruleset Valid Alloc (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2521] SIN-SUSTRATO: landlock_create_ruleset Valid Alloc (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 2521] SIN-SUSTRATO (T-079): landlock_create_ruleset Valid Alloc (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
         }
         fd
     };
@@ -35906,9 +35906,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = portix_rt::syscall::LandlockRulesetAttr::default();
         let res = portix_rt::syscall::sys_landlock_create_ruleset(&attr, core::mem::size_of::<portix_rt::syscall::LandlockRulesetAttr>(), 1);
         if res == -22 {
-            println!("[TEST 2522] SIN-SUSTRATO: landlock_create_ruleset Bad Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2522] SIN-SUSTRATO (T-079): landlock_create_ruleset Bad Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2522] SIN-SUSTRATO: landlock_create_ruleset Bad Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2522] SIN-SUSTRATO (T-079): landlock_create_ruleset Bad Flags EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35917,9 +35917,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = portix_rt::syscall::LandlockRulesetAttr::default();
         let res = portix_rt::syscall::sys_landlock_create_ruleset(&attr, 4, 0);
         if res == -22 {
-            println!("[TEST 2523] SIN-SUSTRATO: landlock_create_ruleset Small Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2523] SIN-SUSTRATO (T-079): landlock_create_ruleset Small Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2523] SIN-SUSTRATO: landlock_create_ruleset Small Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2523] SIN-SUSTRATO (T-079): landlock_create_ruleset Small Size EINVAL (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35927,9 +35927,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_landlock_create_ruleset(core::ptr::null(), core::mem::size_of::<portix_rt::syscall::LandlockRulesetAttr>(), 0);
         if res == -14 {
-            println!("[TEST 2524] SIN-SUSTRATO: landlock_create_ruleset Null Ptr EFAULT (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2524] SIN-SUSTRATO (T-079): landlock_create_ruleset Null Ptr EFAULT (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2524] SIN-SUSTRATO: landlock_create_ruleset Null Ptr EFAULT (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2524] SIN-SUSTRATO (T-079): landlock_create_ruleset Null Ptr EFAULT (sys_landlock_create_ruleset sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35937,9 +35937,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_landlock_restrict_self(landlock_fd, 0);
         if res == 0 {
-            println!("[TEST 2525] SIN-SUSTRATO: landlock_restrict_self Ruleset 0 (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2525] SIN-SUSTRATO (T-079): landlock_restrict_self Ruleset 0 (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2525] SIN-SUSTRATO: landlock_restrict_self Ruleset 0 (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2525] SIN-SUSTRATO (T-079): landlock_restrict_self Ruleset 0 (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35947,9 +35947,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_landlock_restrict_self(landlock_fd, 1);
         if res == -22 {
-            println!("[TEST 2526] SIN-SUSTRATO: landlock_restrict_self Bad Flags EINVAL (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2526] SIN-SUSTRATO (T-079): landlock_restrict_self Bad Flags EINVAL (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2526] SIN-SUSTRATO: landlock_restrict_self Bad Flags EINVAL (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2526] SIN-SUSTRATO (T-079): landlock_restrict_self Bad Flags EINVAL (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35957,9 +35957,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_landlock_restrict_self(-1, 0);
         if res == -9 {
-            println!("[TEST 2527] SIN-SUSTRATO: landlock_restrict_self Bad FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2527] SIN-SUSTRATO (T-079): landlock_restrict_self Bad FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2527] SIN-SUSTRATO: landlock_restrict_self Bad FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2527] SIN-SUSTRATO (T-079): landlock_restrict_self Bad FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35967,9 +35967,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_close(landlock_fd);
         if res == 0 {
-            println!("[TEST 2528] SIN-SUSTRATO: close Landlock FD 0 (usa el descriptor de sys_landlock_create_ruleset, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
+            println!("[TEST 2528] SIN-SUSTRATO (T-079): close Landlock FD 0 (usa el descriptor de sys_landlock_create_ruleset, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2528] SIN-SUSTRATO: close Landlock FD 0 (usa el descriptor de sys_landlock_create_ruleset, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2528] SIN-SUSTRATO (T-079): close Landlock FD 0 (usa el descriptor de sys_landlock_create_ruleset, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -35977,9 +35977,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_landlock_restrict_self(landlock_fd, 0);
         if res == -9 {
-            println!("[TEST 2529] SIN-SUSTRATO: landlock_restrict_self Closed FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2529] SIN-SUSTRATO (T-079): landlock_restrict_self Closed FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2529] SIN-SUSTRATO: landlock_restrict_self Closed FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2529] SIN-SUSTRATO (T-079): landlock_restrict_self Closed FD EBADF (sys_landlock_restrict_self sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35987,9 +35987,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_fspick(-1, b"/\0".as_ptr(), 0);
         if res == -9 {
-            println!("[TEST 2530] SIN-SUSTRATO: fspick Bad Dfd EBADF (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2530] SIN-SUSTRATO (T-196): fspick Bad Dfd EBADF (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2530] SIN-SUSTRATO: fspick Bad Dfd EBADF (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2530] SIN-SUSTRATO (T-196): fspick Bad Dfd EBADF (sys_fspick sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -35998,9 +35998,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut timex_buf = [0u8; 208];
         let res = portix_rt::syscall::sys_adjtimex(timex_buf.as_mut_ptr());
         if res == 0 {
-            println!("[TEST 2531] SIN-SUSTRATO: adjtimex Valid Buffer 0 (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2531] SIN-SUSTRATO (T-199): adjtimex Valid Buffer 0 (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2531] SIN-SUSTRATO: adjtimex Valid Buffer 0 (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2531] SIN-SUSTRATO (T-199): adjtimex Valid Buffer 0 (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36008,9 +36008,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_adjtimex(core::ptr::null_mut());
         if res == -14 {
-            println!("[TEST 2532] SIN-SUSTRATO: adjtimex Null Ptr EFAULT (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2532] SIN-SUSTRATO (T-199): adjtimex Null Ptr EFAULT (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2532] SIN-SUSTRATO: adjtimex Null Ptr EFAULT (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2532] SIN-SUSTRATO (T-199): adjtimex Null Ptr EFAULT (sys_adjtimex sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36019,9 +36019,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut timex_buf = [0u8; 208];
         let res = portix_rt::syscall::sys_clock_adjtime(0, timex_buf.as_mut_ptr());
         if res == 0 {
-            println!("[TEST 2533] SIN-SUSTRATO: clock_adjtime REALTIME 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2533] SIN-SUSTRATO (T-199): clock_adjtime REALTIME 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2533] SIN-SUSTRATO: clock_adjtime REALTIME 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2533] SIN-SUSTRATO (T-199): clock_adjtime REALTIME 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36030,9 +36030,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut timex_buf = [0u8; 208];
         let res = portix_rt::syscall::sys_clock_adjtime(1, timex_buf.as_mut_ptr());
         if res == 0 {
-            println!("[TEST 2534] SIN-SUSTRATO: clock_adjtime MONOTONIC 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2534] SIN-SUSTRATO (T-199): clock_adjtime MONOTONIC 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2534] SIN-SUSTRATO: clock_adjtime MONOTONIC 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2534] SIN-SUSTRATO (T-199): clock_adjtime MONOTONIC 0 (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36041,9 +36041,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let mut timex_buf = [0u8; 208];
         let res = portix_rt::syscall::sys_clock_adjtime(99, timex_buf.as_mut_ptr());
         if res == -22 {
-            println!("[TEST 2535] SIN-SUSTRATO: clock_adjtime Bad Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2535] SIN-SUSTRATO (T-199): clock_adjtime Bad Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2535] SIN-SUSTRATO: clock_adjtime Bad Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2535] SIN-SUSTRATO (T-199): clock_adjtime Bad Clock EINVAL (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36051,9 +36051,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_clock_adjtime(0, core::ptr::null_mut());
         if res == -14 {
-            println!("[TEST 2536] SIN-SUSTRATO: clock_adjtime Null Ptr EFAULT (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2536] SIN-SUSTRATO (T-199): clock_adjtime Null Ptr EFAULT (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2536] SIN-SUSTRATO: clock_adjtime Null Ptr EFAULT (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2536] SIN-SUSTRATO (T-199): clock_adjtime Null Ptr EFAULT (sys_clock_adjtime sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36081,9 +36081,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_futimesat(-1, b"/etc/passwd\0".as_ptr(), core::ptr::null());
         if res == -9 {
-            println!("[TEST 2539] SIN-SUSTRATO: futimesat Bad Dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2539] SIN-SUSTRATO (T-202): futimesat Bad Dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2539] SIN-SUSTRATO: futimesat Bad Dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2539] SIN-SUSTRATO (T-202): futimesat Bad Dirfd EBADF (sys_futimesat sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36091,9 +36091,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_acct(core::ptr::null());
         if res == 0 {
-            println!("[TEST 2540] SIN-SUSTRATO: acct Disable Accounting 0 (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2540] SIN-SUSTRATO (T-199): acct Disable Accounting 0 (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2540] SIN-SUSTRATO: acct Disable Accounting 0 (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2540] SIN-SUSTRATO (T-199): acct Disable Accounting 0 (sys_acct sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36101,9 +36101,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_fsmount(-1, 0, 0);
         if res == -9 {
-            println!("[TEST 2541] SIN-SUSTRATO: fsmount Bad FD EBADF (sys_fsmount sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2541] SIN-SUSTRATO (T-196): fsmount Bad FD EBADF (sys_fsmount sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2541] SIN-SUSTRATO: fsmount Bad FD EBADF (sys_fsmount sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2541] SIN-SUSTRATO (T-196): fsmount Bad FD EBADF (sys_fsmount sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36182,9 +36182,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_unshare(0x0001_0000); // not supported in unshare
         if res == -22 {
-            println!("[TEST 2549] SIN-SUSTRATO: unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2549] SIN-SUSTRATO (T-201): unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2549] SIN-SUSTRATO: unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2549] SIN-SUSTRATO (T-201): unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36671,10 +36671,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let fan_fd = {
         let fd = portix_rt::syscall::sys_fanotify_init(0, 0);
         if fd >= 0 {
-            println!("[TEST 2592] SIN-SUSTRATO: fanotify_init Valid FD (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 2592] SIN-SUSTRATO (T-197): fanotify_init Valid FD (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
             fd
         } else {
-            println!("[TEST 2592] SIN-SUSTRATO: fanotify_init Valid FD (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 2592] SIN-SUSTRATO (T-197): fanotify_init Valid FD (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
             -1
         }
     };
@@ -36684,9 +36684,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_fanotify_init(0xFF, 0);
         if res == -22 {
-            println!("[TEST 2593] SIN-SUSTRATO: fanotify_init Bad Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2593] SIN-SUSTRATO (T-197): fanotify_init Bad Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2593] SIN-SUSTRATO: fanotify_init Bad Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2593] SIN-SUSTRATO (T-197): fanotify_init Bad Flags EINVAL (sys_fanotify_init sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36695,9 +36695,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_fanotify_mark(fan_fd, 0x100, 1, -100, b"/ ".as_ptr());
         if res == -22 {
-            println!("[TEST 2594] SIN-SUSTRATO: fanotify_mark Bad Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2594] SIN-SUSTRATO (T-197): fanotify_mark Bad Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2594] SIN-SUSTRATO: fanotify_mark Bad Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2594] SIN-SUSTRATO (T-197): fanotify_mark Bad Flags EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36706,9 +36706,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_fanotify_mark(fan_fd, 1, 0, -100, b"/ ".as_ptr());
         if res == -22 {
-            println!("[TEST 2595] SIN-SUSTRATO: fanotify_mark Mask 0 EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2595] SIN-SUSTRATO (T-197): fanotify_mark Mask 0 EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2595] SIN-SUSTRATO: fanotify_mark Mask 0 EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2595] SIN-SUSTRATO (T-197): fanotify_mark Mask 0 EINVAL (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36717,9 +36717,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_fanotify_mark(-1, 1, 1, -100, b"/ ".as_ptr());
         if res == -9 {
-            println!("[TEST 2596] SIN-SUSTRATO: fanotify_mark Bad FD EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2596] SIN-SUSTRATO (T-197): fanotify_mark Bad FD EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2596] SIN-SUSTRATO: fanotify_mark Bad FD EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2596] SIN-SUSTRATO (T-197): fanotify_mark Bad FD EBADF (sys_fanotify_mark sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36728,9 +36728,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_close(fan_fd);
         if res == 0 {
-            println!("[TEST 2597] SIN-SUSTRATO: close fanotify fd 0 (usa el descriptor de sys_fanotify_init, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
+            println!("[TEST 2597] SIN-SUSTRATO (T-197): close fanotify fd 0 (usa el descriptor de sys_fanotify_init, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2597] SIN-SUSTRATO: close fanotify fd 0 (usa el descriptor de sys_fanotify_init, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2597] SIN-SUSTRATO (T-197): close fanotify fd 0 (usa el descriptor de sys_fanotify_init, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -36739,10 +36739,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     let uffd = {
         let fd = portix_rt::syscall::sys_userfaultfd(0);
         if fd >= 0 {
-            println!("[TEST 2598] SIN-SUSTRATO: userfaultfd Valid FD (sys_fanotify_mark, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 2598] SIN-SUSTRATO (T-202): userfaultfd Valid FD (sys_fanotify_mark, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
             fd
         } else {
-            println!("[TEST 2598] SIN-SUSTRATO: userfaultfd Valid FD (sys_fanotify_mark, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 2598] SIN-SUSTRATO (T-202): userfaultfd Valid FD (sys_fanotify_mark, sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
             -1
         }
     };
@@ -36752,9 +36752,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_userfaultfd(0x100);
         if res == -22 {
-            println!("[TEST 2599] SIN-SUSTRATO: userfaultfd Bad Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2599] SIN-SUSTRATO (T-202): userfaultfd Bad Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2599] SIN-SUSTRATO: userfaultfd Bad Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2599] SIN-SUSTRATO (T-202): userfaultfd Bad Flags EINVAL (sys_userfaultfd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36932,9 +36932,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_sendmmsg(-1, 0, 1, 0);
         if res == -9 {
-            println!("[TEST 2613] SIN-SUSTRATO: sendmmsg Bad sockfd EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2613] SIN-SUSTRATO (T-202): sendmmsg Bad sockfd EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2613] SIN-SUSTRATO: sendmmsg Bad sockfd EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2613] SIN-SUSTRATO (T-202): sendmmsg Bad sockfd EBADF (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36943,9 +36943,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_sendmmsg(1, 0, 1, 0x1);
         if res == -22 {
-            println!("[TEST 2614] SIN-SUSTRATO: sendmmsg Bad Flags EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2614] SIN-SUSTRATO (T-202): sendmmsg Bad Flags EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2614] SIN-SUSTRATO: sendmmsg Bad Flags EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2614] SIN-SUSTRATO (T-202): sendmmsg Bad Flags EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -36954,9 +36954,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_sendmmsg(1, 0, 0, 0);
         if res == -22 {
-            println!("[TEST 2615] SIN-SUSTRATO: sendmmsg vlen 0 EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2615] SIN-SUSTRATO (T-202): sendmmsg vlen 0 EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2615] SIN-SUSTRATO: sendmmsg vlen 0 EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2615] SIN-SUSTRATO (T-202): sendmmsg vlen 0 EINVAL (sys_sendmmsg sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -37074,9 +37074,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semtimedop(-1, 0, 1, 0);
         if res == -22 {
-            println!("[TEST 2625] SIN-SUSTRATO: semtimedop Neg semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2625] SIN-SUSTRATO (T-101): semtimedop Neg semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2625] SIN-SUSTRATO: semtimedop Neg semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2625] SIN-SUSTRATO (T-101): semtimedop Neg semid EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -37085,9 +37085,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semtimedop(0, 0, 0, 0);
         if res == -22 {
-            println!("[TEST 2626] SIN-SUSTRATO: semtimedop nsops 0 EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2626] SIN-SUSTRATO (T-101): semtimedop nsops 0 EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2626] SIN-SUSTRATO: semtimedop nsops 0 EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2626] SIN-SUSTRATO (T-101): semtimedop nsops 0 EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -37096,9 +37096,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_semtimedop(0, 0, 1, 0);
         if res == -14 {
-            println!("[TEST 2627] SIN-SUSTRATO: semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2627] SIN-SUSTRATO (T-101): semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2627] SIN-SUSTRATO: semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2627] SIN-SUSTRATO (T-101): semtimedop Null sops EFAULT (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -37109,9 +37109,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let bad_ts: [i64; 2] = [0, 1_500_000_000];
         let res = portix_rt::syscall::sys_semtimedop(0, sops.as_ptr() as usize, 1, bad_ts.as_ptr() as usize);
         if res == -22 {
-            println!("[TEST 2628] SIN-SUSTRATO: semtimedop Invalid nsec EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
+            println!("[TEST 2628] SIN-SUSTRATO (T-101): semtimedop Invalid nsec EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2628] SIN-SUSTRATO: semtimedop Invalid nsec EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2628] SIN-SUSTRATO (T-101): semtimedop Invalid nsec EINVAL (sys_semtimedop: IPC System V sin implementar en Portix, era una maqueta; -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -37177,9 +37177,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_syslog(99, 0, 0);
         if res == -22 {
-            println!("[TEST 2634] SIN-SUSTRATO: syslog Bad Action EINVAL (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2634] PENDIENTE: syslog Bad Action EINVAL (syslog es real desde TEST 4927; falta que esta comprobacion cuente)");
         } else {
-            println!("[TEST 2634] SIN-SUSTRATO: syslog Bad Action EINVAL (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2634] PENDIENTE: syslog Bad Action EINVAL (syslog es real desde TEST 4927; falta que esta comprobacion cuente) [valores: {}]", res);
         }
     }
 
@@ -37188,9 +37188,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_syslog(2, 0, -1);
         if res == -22 {
-            println!("[TEST 2635] SIN-SUSTRATO: syslog Action 2 Neg Len EINVAL (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2635] PENDIENTE: syslog Action 2 Neg Len EINVAL (syslog es real desde TEST 4927; falta que esta comprobacion cuente)");
         } else {
-            println!("[TEST 2635] SIN-SUSTRATO: syslog Action 2 Neg Len EINVAL (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2635] PENDIENTE: syslog Action 2 Neg Len EINVAL (syslog es real desde TEST 4927; falta que esta comprobacion cuente) [valores: {}]", res);
         }
     }
 
@@ -37199,9 +37199,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_syslog(2, 0, 10);
         if res == -14 {
-            println!("[TEST 2636] SIN-SUSTRATO: syslog Action 2 Null EFAULT (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2636] PENDIENTE: syslog Action 2 Null EFAULT (syslog es real desde TEST 4927; falta que esta comprobacion cuente)");
         } else {
-            println!("[TEST 2636] SIN-SUSTRATO: syslog Action 2 Null EFAULT (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2636] PENDIENTE: syslog Action 2 Null EFAULT (syslog es real desde TEST 4927; falta que esta comprobacion cuente) [valores: {}]", res);
         }
     }
 
@@ -37210,9 +37210,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_syslog(0, 0, 0);
         if res == 0 {
-            println!("[TEST 2637] SIN-SUSTRATO: syslog Action 0 Valid 0 (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2637] PENDIENTE: syslog Action 0 Valid 0 (syslog es real desde TEST 4927; falta que esta comprobacion cuente)");
         } else {
-            println!("[TEST 2637] SIN-SUSTRATO: syslog Action 0 Valid 0 (sys_syslog sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2637] PENDIENTE: syslog Action 0 Valid 0 (syslog es real desde TEST 4927; falta que esta comprobacion cuente) [valores: {}]", res);
         }
     }
 
@@ -37221,9 +37221,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_modify_ldt(5, 0, 0);
         if res == -22 {
-            println!("[TEST 2638] SIN-SUSTRATO: modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2638] SIN-SUSTRATO (T-202): modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2638] SIN-SUSTRATO: modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2638] SIN-SUSTRATO (T-202): modify_ldt Bad Func EINVAL (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -37232,9 +37232,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_modify_ldt(0, 0, 16);
         if res == -14 {
-            println!("[TEST 2639] SIN-SUSTRATO: modify_ldt Null Ptr EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2639] SIN-SUSTRATO (T-202): modify_ldt Null Ptr EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2639] SIN-SUSTRATO: modify_ldt Null Ptr EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2639] SIN-SUSTRATO (T-202): modify_ldt Null Ptr EFAULT (sys_modify_ldt sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -37246,9 +37246,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_bpf(0, 0, 4);
         if res == -22 {
-            println!("[TEST 2643] SIN-SUSTRATO: bpf Size < 8 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2643] SIN-SUSTRATO (T-200): bpf Size < 8 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2643] SIN-SUSTRATO: bpf Size < 8 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2643] SIN-SUSTRATO (T-200): bpf Size < 8 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -37257,9 +37257,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_bpf(0, 0, 5000);
         if res == -22 {
-            println!("[TEST 2644] SIN-SUSTRATO: bpf Size > 4096 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2644] SIN-SUSTRATO (T-200): bpf Size > 4096 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2644] SIN-SUSTRATO: bpf Size > 4096 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2644] SIN-SUSTRATO (T-200): bpf Size > 4096 EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -37268,9 +37268,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_bpf(0, 0, 64);
         if res == -14 {
-            println!("[TEST 2645] SIN-SUSTRATO: bpf Null uattr EFAULT (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2645] SIN-SUSTRATO (T-200): bpf Null uattr EFAULT (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2645] SIN-SUSTRATO: bpf Null uattr EFAULT (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2645] SIN-SUSTRATO (T-200): bpf Null uattr EFAULT (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -37280,9 +37280,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = [0u8; 64];
         let res = portix_rt::syscall::sys_bpf(50, attr.as_ptr() as usize, 64);
         if res == -22 {
-            println!("[TEST 2646] SIN-SUSTRATO: bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2646] SIN-SUSTRATO (T-200): bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2646] SIN-SUSTRATO: bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2646] SIN-SUSTRATO (T-200): bpf Bad Cmd EINVAL (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -37292,10 +37292,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let attr = [0u8; 64];
         let fd = portix_rt::syscall::sys_bpf(5, attr.as_ptr() as usize, 64);
         if fd >= 0 {
-            println!("[TEST 2647] SIN-SUSTRATO: bpf Valid Cmd Alloc FD (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 2647] SIN-SUSTRATO (T-200): bpf Valid Cmd Alloc FD (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
             fd
         } else {
-            println!("[TEST 2647] SIN-SUSTRATO: bpf Valid Cmd Alloc FD (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
+            println!("[TEST 2647] SIN-SUSTRATO (T-200): bpf Valid Cmd Alloc FD (sys_bpf sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", fd);
             -1
         }
     };
@@ -37305,9 +37305,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_close(bpf_fd as i32);
         if res == 0 {
-            println!("[TEST 2648] SIN-SUSTRATO: close bpf fd 0 (usa el descriptor de sys_bpf, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
+            println!("[TEST 2648] SIN-SUSTRATO (T-200): close bpf fd 0 (usa el descriptor de sys_bpf, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0)");
         } else {
-            println!("[TEST 2648] SIN-SUSTRATO: close bpf fd 0 (usa el descriptor de sys_bpf, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
+            println!("[TEST 2648] SIN-SUSTRATO (T-200): close bpf fd 0 (usa el descriptor de sys_bpf, que ya no se crea: sin implementar en Portix, -ENOSYS desde 2.2.0) [valores: {}]", res);
         }
     }
 
@@ -37316,9 +37316,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_quotactl_fd(-1, 1, 0, 0);
         if res == -9 {
-            println!("[TEST 2649] SIN-SUSTRATO: quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2649] SIN-SUSTRATO (T-198): quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2649] SIN-SUSTRATO: quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
+            println!("[TEST 2649] SIN-SUSTRATO (T-198): quotactl_fd Bad FD EBADF (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
     }
 
@@ -37332,9 +37332,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let gid = portix_rt::syscall::sys_getgid();
 
         if q_invalid == -22 && q_valid == 0 && pid > 0 && uid == 1001 && gid == 1002 {
-            println!("[TEST 2650] SIN-SUSTRATO: quotactl_fd, getuid, getgid (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
+            println!("[TEST 2650] SIN-SUSTRATO (T-198): quotactl_fd, getuid, getgid (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         } else {
-            println!("[TEST 2650] SIN-SUSTRATO: quotactl_fd, getuid, getgid (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {}]", q_invalid, q_valid, pid, uid, gid);
+            println!("[TEST 2650] SIN-SUSTRATO (T-198): quotactl_fd, getuid, getgid (sys_quotactl_fd sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {} {} {} {} {}]", q_invalid, q_valid, pid, uid, gid);
         }
     }
 
@@ -38016,14 +38016,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2690. ELF64 Dynamic Linker: Shared Libraries Resolution (/lib/libc.so, /lib/libm.so)
-    {
-        // [T-004] Comprobaba la EXISTENCIA de /lib/libc.so, /lib/libm.so y /lib/ld-portix.so,
-        // que eran ficheros vacíos de 512 B fabricados por build.py (retirados). Portix no
-        // tiene un ecosistema propio de bibliotecas compartidas: las reales llegan con la
-        // distro (musl: pkg add; glibc: pkg deb-add) y se prueban en 2718 y en T-002/T-004.
-        println!("[TEST 2690] SIN-SUSTRATO: /lib/libc.so, /lib/libm.so y /lib/ld-portix.so eran stubs de 512 B (retirados); no hay bibliotecas compartidas propias de Portix que verificar");
-    }
 
 
     // 2691. ELF64 Dynamic Linker: AMD64 System V Relocations (GLOB_DAT, JUMP_SLOT, RELATIVE)
@@ -38068,13 +38060,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2694. Ext4 Filesystem: Superblock Magic 0xEF53 & Extent Tree Header 0xF30A
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2694] SIN-SUSTRATO: Ext4 Filesystem: Superblock Magic 0xEF53 & Extent Tree Header 0xF30A (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
 
     // 2695. Epoch LV Grand Master Python 3, Dynamic Linker ELF64, Audio /dev/dsp & Ext4 Filesystem
@@ -38491,13 +38476,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2721/2722. [T-004] Antes "verificaban" que existieran /usr/lib/libstdc++.so.6 y
-    // /usr/lib/libjvm.so, que build.py fabricaba como ficheros de 512 bytes sin
-    // contenido: una prueba que no podia fallar sobre bibliotecas que no existian.
-    // Los stubs se retiraron. Quedan SIN-SUSTRATO hasta que la biblioteca real
-    // (libstdc++ de la distro via pkg; un JVM real) se instale y se cargue.
-    println!("[TEST 2721] SIN-SUSTRATO: libstdc++.so.6 real pendiente (stub de 512 B retirado; llega con pkg add de la distro)");
-    println!("[TEST 2722] SIN-SUSTRATO: libjvm.so real pendiente (stub de 512 B retirado; no hay JVM en Portix)");
+    // 2721/2722. [T-154] Retiradas: comprobaban stubs de 512 B de libstdc++.so.6 y libjvm.so
+    // que ya no existen (T-004), y ningun ticket del plan las recoge.
 
     // 2723. /dev/dsp abierto solo para escritura acepta 128 bytes
     // [T-151] Era una tautología: si el open o el write fallaban, `written` valía
@@ -38515,21 +38495,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2724. Ext4 Filesystem Extent Tree Data Structures (Ext4ExtentHeader)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2724] SIN-SUSTRATO: Ext4 Filesystem Extent Tree Data Structures (Ext4ExtentHeader) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 2725. Epoch LVIII Grand Master Conformance
-    {
-        // [T-004] Comprobaba la existencia de stubs (/usr/lib/libjvm.so, libstdc++.so.6) para
-        // declarar "Rust std, C++, Java OpenJDK, Python" compatibles. No hay JVM ni prueba
-        // real detrás: sin sustrato. La compatibilidad binaria real se mide en T-002/T-003/T-004.
-        println!("[TEST 2725] SIN-SUSTRATO: Epoch LVIII Grand Master Conformance (stubs libjvm.so/libstdc++.so.6 retirados; no existe prueba real de Java/Python/C++)");
-    }
 
     // 2726. Dynamic ELF GOT/PLT AMD64 Relocation Types
     {
@@ -38638,21 +38604,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2733. Ext4 JBD2 Journaling Block Device Transactional Header Validation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2733] SIN-SUSTRATO: Ext4 JBD2 Journaling Block Device Transactional Header Validation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 2734. Ext4 JBD2 Atomic Transaction Commit & Descriptor Block Layout
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2734] SIN-SUSTRATO: Ext4 JBD2 Atomic Transaction Commit & Descriptor Block Layout (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 2735. Epoch LIX Grand Master Conformance
     {
@@ -42126,13 +42078,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3080] PENDIENTE: PDP Damage Rect Tracking & Incremental Updates (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3081. PDP Surface Commit & Frame Synchronization
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3081] SIN-SUSTRATO: PDP Surface Commit & Frame Synchronization (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3082. PDP Bidirectional Event Multiplexing (Pointer & Keyboard)
     {
@@ -42142,13 +42087,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3082] PENDIENTE: PDP Bidirectional Event Multiplexing (Pointer & Keyboard) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3083. PDP Subsurface & Overlay Hierarchy
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3083] SIN-SUSTRATO: PDP Subsurface & Overlay Hierarchy (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3084. PDP Hardware Framebuffer Blit & Scaling
     {
@@ -42174,13 +42112,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3086] PENDIENTE: Text Glyph Bounding Box Accounting (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3087. Strict Horizontal Text Clipping in Window Canvas
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3087] SIN-SUSTRATO: Strict Horizontal Text Clipping in Window Canvas (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3088. Dynamic Word Wrap & Line Breaking Prevention
     {
@@ -42334,13 +42265,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3106] PENDIENTE: Terminal Ring Buffer Geometry (History Tail Calculation) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3107. Vertical Separation between History and Input Prompt
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3107] SIN-SUSTRATO: Vertical Separation between History and Input Prompt (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3108. Non-Destructive 2px Vertical Cursor Inversion
     {
@@ -42350,13 +42274,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3108] PENDIENTE: Non-Destructive 2px Vertical Cursor Inversion (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3109. Elimination of Destructive Solid Box Blink
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3109] SIN-SUSTRATO: Elimination of Destructive Solid Box Blink (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3110. Dynamic Command Dispatch against VFS /bin Directory
     {
@@ -42369,7 +42286,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3112] SIN-SUSTRATO: Input Buffer Line Editing & Backspace Handling (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3112] PENDIENTE: Input Buffer Line Editing & Backspace Handling (el sustrato existe: edición de línea y retroceso: kernel/src/console/terminal/editor.rs; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
 
@@ -42398,13 +42315,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3117] PENDIENTE: E1M1 Hangar Map Matrix & Cell Types (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3118. DDA Raycasting Angle & Camera Plane Geometry
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3118] SIN-SUSTRATO: DDA Raycasting Angle & Camera Plane Geometry (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3119. Fish-Eye Distortion Correction (Perpendicular Distance)
     {
@@ -42983,7 +42893,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3159] SIN-SUSTRATO: Circular DMA Buffer for Glitch-Free Playback (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3159] SIN-SUSTRATO (T-184): Circular DMA Buffer for Glitch-Free Playback (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3160. Pure Synthesis Tone Generation (sine, square, noise)
@@ -43448,13 +43358,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3215] RESUMEN-DE-EPOCA: Epoch CVII Grand Master On-Demand Toolchain & Compiler Infrastructure verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
-    // 3216. text overflow clipping and boundary guarding in terminal windows verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3216] SIN-SUSTRATO: text overflow clipping and boundary guarding in terminal windows verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3217. subpixel font rendering anti-flicker double buffering verified
     {
@@ -43581,7 +43484,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3232] SIN-SUSTRATO: linear framebuffer detection via gop and vbe interfaces verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3232] PENDIENTE: linear framebuffer detection via gop and vbe interfaces verified (el sustrato existe: detección del framebuffer lineal VBE en stage2; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
     // 3233. cr3 paging isolation from firmware table corruption verified
@@ -43662,13 +43565,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3243] PENDIENTE: headless ci automated test pipeline determinism (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3244. containerized and hypervisor guest boundary verification verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3244] SIN-SUSTRATO: containerized and hypervisor guest boundary verification verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3245. Epoch CX Grand Master Virtualization & Multi-Format Storage Engine verified
     {
@@ -43718,21 +43614,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3250] PENDIENTE: real-time clock (rtc) cmos alarm interrupts and periodic ticks verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3251. cpu thermal zone temperature query and throttling thresholds verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3251] SIN-SUSTRATO: cpu thermal zone temperature query and throttling thresholds verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3252. ac adapter and battery power status reporting in /sys/power verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3252] SIN-SUSTRATO: ac adapter and battery power status reporting in /sys/power verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3253. apic timer recalibration on power state change verified
     {
@@ -43882,7 +43764,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3270] SIN-SUSTRATO: seccomp-style syscall filtering table and bpf filter validation verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3270] SIN-SUSTRATO (T-079): seccomp-style syscall filtering table and bpf filter validation verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3271. w^x (write xor execute) memory page permission enforcement verified
@@ -44154,7 +44036,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3304] SIN-SUSTRATO: nvme namespace (nsid 1) lba formatting (512b / 4096b block size) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3304] PENDIENTE: nvme namespace (nsid 1) lba formatting (512b / 4096b block size) verified (el sustrato existe: driver NVMe real (kernel/src/drivers/storage/nvme.rs, [SILICIO-NVME-LBA0] en la suite); prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
     // 3305. Epoch CXVI Grand Master NVMe PCIe Storage Architecture verified
@@ -44247,13 +44129,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3316] PENDIENTE: Raw Socket Allocation (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
-    // 3317. custom ip packet emission with header injection (ip_hdrincl) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3317] SIN-SUSTRATO: custom ip packet emission with header injection (ip_hdrincl) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3318. promiscuous network frame capture in ring 3 for diagnostics verified
     {
@@ -44263,13 +44138,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3318] PENDIENTE: promiscuous network frame capture in ring 3 for diagnostics verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3319. pure rust packet filter engine with input, output, forward chains verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3319] SIN-SUSTRATO: pure rust packet filter engine with input, output, forward chains verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3320. firewall rule matching by protocol, cidr subnet, and port ranges verified
     {
@@ -44279,13 +44147,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3320] PENDIENTE: firewall rule matching by protocol, cidr subnet, and port ranges verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3321. firewall filter actions: silent drop and active icmp reject verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3321] SIN-SUSTRATO: firewall filter actions: silent drop and active icmp reject verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3322. per-rule packet and byte accounting telemetry in firewall verified
     {
@@ -44303,13 +44164,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3323] PENDIENTE: syn flood protection with sliding-window connection rate limiting verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3324. network packet checksum verification at ingress filter stage verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3324] SIN-SUSTRATO: network packet checksum verification at ingress filter stage verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3325. Epoch CXVIII Grand Master Network Firewall & Raw Sockets verified
     {
@@ -44351,13 +44205,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3329] PENDIENTE: in-memory glyph cache for zero-latency 60 fps text rendering verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3330. simd-vectorized 128-bit block alpha blending for translucent window surfaces verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3330] SIN-SUSTRATO: simd-vectorized 128-bit block alpha blending for translucent window surfaces verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3331. gaussian drop shadows with soft edge gradient for active windows verified
     {
@@ -44423,13 +44270,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3338] PENDIENTE: compound text attributes: simultaneous bold, italic, underline, strikethrough verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3339. 10,000-line circular scrollback buffer in userspace terminal ram verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3339] SIN-SUSTRATO: 10,000-line circular scrollback buffer in userspace terminal ram verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3340. interactive mouse text selection and clipboard buffer copy/paste verified
     {
@@ -44455,13 +44295,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3342] PENDIENTE: terminal background variable transparency with composite layer pass-through verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3343. configurable cursor styling: block, vertical bar, underline, blinking/solid verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3343] SIN-SUSTRATO: configurable cursor styling: block, vertical bar, underline, blinking/solid verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3344. sub-millisecond terminal render latency per text frame verified
     {
@@ -44479,13 +44312,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3345] RESUMEN-DE-EPOCA: Epoch CXX Grand Master 24-Bit TrueColor Terminal verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
-    // 3346. ext4 extent tree root header parsing (ext4_extent_header, eh_magic = 0xf30a) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3346] SIN-SUSTRATO: ext4 extent tree root header parsing (ext4_extent_header, eh_magic = 0xf30a) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3347. hierarchical extent indexing: internal branch nodes and leaf nodes verified
     {
@@ -44511,13 +44337,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3349] PENDIENTE: uninitialized extent flag handling for fast fallocate preallocation verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3350. ext4 superblock feature flags: incompat_extents & 256-byte inode structures verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3350] SIN-SUSTRATO: ext4 superblock feature flags: incompat_extents & 256-byte inode structures verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3351. contiguous block clusters: single extent mapping up to 128 mb of data verified
     {
@@ -44543,13 +44362,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3353] PENDIENTE: jbd2 journaling block parsing (descriptor, commit, and revoke blocks) verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3354. ext4 crc32c checksum validation across metadata blocks and superblocks verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3354] SIN-SUSTRATO: ext4 crc32c checksum validation across metadata blocks and superblocks verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3355. Epoch CXXI Grand Master Modern Ext4 Filesystem verified
     {
@@ -44626,13 +44438,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3363. seamless optical media mounting into vfs namespace under /mnt/cdrom verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3363] SIN-SUSTRATO: seamless optical media mounting into vfs namespace under /mnt/cdrom verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3364. 2048-byte sector read cache with multi-block continuous read optimization verified
     {
@@ -44744,7 +44549,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3378] SIN-SUSTRATO: hda response input ring buffer (rirb) dma buffer setup and interrupt pacing verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3378] SIN-SUSTRATO (T-184): hda response input ring buffer (rirb) dma buffer setup and interrupt pacing verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3379. hda codec interrogation verb dispatch and parameter query parsing verified
@@ -44787,13 +44592,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3383] PENDIENTE: xhci command ring & event ring setup with transfer request blocks (trbs) verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3384. xhci root hub port speed negotiation (superspeed 5gbps / highspeed 480mbps) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3384] SIN-SUSTRATO: xhci root hub port speed negotiation (superspeed 5gbps / highspeed 480mbps) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3385. Epoch CXXIV Centennial Grand Master Triumph of Portix OS: Modern Storage, Dual-Stack Net, Vector UI & Sovereign Hardware verified
     {
@@ -44962,13 +44760,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3405] RESUMEN-DE-EPOCA: Epoch CXXVI Grand Master SMP Multicore Execution Engine verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
-    // 3406. cross-platform hardware abstraction layer (hal) interface verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3406] SIN-SUSTRATO: cross-platform hardware abstraction layer (hal) interface verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3407. arm64 general-purpose register bank representation (x0 to x30, sp_el0, sp_el1) verified
     {
@@ -45002,13 +44793,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3410] PENDIENTE: arm64 vector base address register (vbar_el1) exception table layout verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3411. generic interrupt controller (gicv2/gicv3) distributor (gicd) & cpu interface (gicc) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3411] SIN-SUSTRATO: generic interrupt controller (gicv2/gicv3) distributor (gicd) & cpu interface (gicc) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3412. gic interrupt routing categories (sgi, ppi, spi) verified
     {
@@ -45266,13 +45050,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3443] PENDIENTE: absolute coordinate and dimension calculation (x, y, width, height) per render box verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3444. overflow detection and clipping rectangular boundaries enforcement verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3444] SIN-SUSTRATO: overflow detection and clipping rectangular boundaries enforcement verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3445. Epoch CXXX Grand Master CSS Cascading & Layout Engine verified
     {
@@ -45306,13 +45083,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3448] PENDIENTE: background fills, rectangular borders and rounded corner rendering verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3449. browser navigation chrome (url input bar, back, forward, reload buttons) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3449] SIN-SUSTRATO: browser navigation chrome (url input bar, back, forward, reload buttons) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3450. multi-tab browsing support with active document context switching verified
     {
@@ -45551,13 +45321,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3479] PENDIENTE: online background filesystem scrubbing and consistency audit verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3480. vfs multi-filesystem coexistence (cow, fat32, ext2, ext4, iso9660) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3480] SIN-SUSTRATO: vfs multi-filesystem coexistence (cow, fat32, ext2, ext4, iso9660) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3481. concurrent smp multicore execution of cow i/o and browser layout tasks verified
     {
@@ -45575,11 +45338,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3482] PENDIENTE: multiprocessor synchronized shared file descriptors across cores verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3483. dual-stack ipv4/ipv6 packet pipeline distributed across smp queues verified
-    {
-        // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
-        println!("[TEST 3483] SIN-SUSTRATO: dual-stack ipv4/ipv6 packet pipeline distributed across smp queues (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3484. zero external dependencies and zero unhandled panics kernel invariant verified
     {
@@ -45602,7 +45360,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3486] SIN-SUSTRATO: virtio-gpu pci device probe (vendor 0x1af4, device 0x1050) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3486] SIN-SUSTRATO (T-125): virtio-gpu pci device probe (vendor 0x1af4, device 0x1050) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3487. virtio pci common configuration mmio mapping (status, queue select, size) verified
@@ -45621,13 +45379,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3488] PENDIENTE: virtqueue ring allocation (desc table, available ring, used ring) 4kb aligned verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3489. virtio feature negotiation (virtio_gpu_f_virgl 3d & edid features) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3489] SIN-SUSTRATO: virtio feature negotiation (virtio_gpu_f_virgl 3d & edid features) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3490. virtio device status transition (ack -> driver -> driver_ok) verified
     {
@@ -45642,7 +45393,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3491] SIN-SUSTRATO: virtio-gpu control queue and cursor queue initialization verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3491] SIN-SUSTRATO (T-125): virtio-gpu control queue and cursor queue initialization verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3492. virtio-gpu display information query (virtio_gpu_cmd_get_display_info) verified
@@ -45650,7 +45401,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3492] SIN-SUSTRATO: virtio-gpu display information query (virtio_gpu_cmd_get_display_info) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3492] SIN-SUSTRATO (T-125): virtio-gpu display information query (virtio_gpu_cmd_get_display_info) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3493. virtio-gpu scanout surface resolution setup (1024x768x32 bpp) verified
@@ -45658,7 +45409,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3493] SIN-SUSTRATO: virtio-gpu scanout surface resolution setup (1024x768x32 bpp) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3493] SIN-SUSTRATO (T-125): virtio-gpu scanout surface resolution setup (1024x768x32 bpp) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3494. virtio command submission and synchronous response polling loop verified
@@ -45682,7 +45433,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3496] SIN-SUSTRATO: virtio_gpu_cmd_resource_create_2d header format (b8g8r8a8_unorm) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3496] SIN-SUSTRATO (T-125): virtio_gpu_cmd_resource_create_2d header format (b8g8r8a8_unorm) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3497. memory backing allocation (virtio_gpu_cmd_resource_attach_backing) verified
@@ -45690,7 +45441,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3497] SIN-SUSTRATO: memory backing allocation (virtio_gpu_cmd_resource_attach_backing) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3497] SIN-SUSTRATO (T-125): memory backing allocation (virtio_gpu_cmd_resource_attach_backing) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3498. pixel transfer to host (virtio_gpu_cmd_transfer_to_host_2d) bounding box verified
@@ -45698,7 +45449,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3498] SIN-SUSTRATO: pixel transfer to host (virtio_gpu_cmd_transfer_to_host_2d) bounding box verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3498] SIN-SUSTRATO (T-125): pixel transfer to host (virtio_gpu_cmd_transfer_to_host_2d) bounding box verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3499. resource binding to display scanout (virtio_gpu_cmd_set_scanout) verified
@@ -45706,7 +45457,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3499] SIN-SUSTRATO: resource binding to display scanout (virtio_gpu_cmd_set_scanout) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3499] SIN-SUSTRATO (T-125): resource binding to display scanout (virtio_gpu_cmd_set_scanout) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3500. hardware display refresh and flush (virtio_gpu_cmd_resource_flush) verified
@@ -45714,7 +45465,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3500] SIN-SUSTRATO: hardware display refresh and flush (virtio_gpu_cmd_resource_flush) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3500] SIN-SUSTRATO (T-125): hardware display refresh and flush (virtio_gpu_cmd_resource_flush) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3501. hardware cursor update and positioning (virtio_gpu_cmd_update_cursor) verified
@@ -45722,7 +45473,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3501] SIN-SUSTRATO: hardware cursor update and positioning (virtio_gpu_cmd_update_cursor) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3501] SIN-SUSTRATO (T-125): hardware cursor update and positioning (virtio_gpu_cmd_update_cursor) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3502. double-buffered hardware swap chain (front/back buffer) zero-flicker verified
@@ -45738,7 +45489,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3503] SIN-SUSTRATO: window compositor acceleration backend switch to virtio-gpu verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3503] SIN-SUSTRATO (T-125): window compositor acceleration backend switch to virtio-gpu verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3504. transparent fallback from vbe linear fb to virtio-gpu hardware acceleration verified
@@ -45746,7 +45497,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3504] SIN-SUSTRATO: transparent fallback from vbe linear fb to virtio-gpu hardware acceleration verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3504] SIN-SUSTRATO (T-125): transparent fallback from vbe linear fb to virtio-gpu hardware acceleration verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3505. Epoch CXXXVI Grand Master VirtIO-GPU 2D/3D Rendering Engine verified
@@ -45794,24 +45545,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3510] SIN-SUSTRATO: circular mix buffer with double dma buffering preventing underrun verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3510] SIN-SUSTRATO (T-184): circular mix buffer with double dma buffering preventing underrun verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3511. soft-clipping peak limiter algorithm preventing digital harmonic distortion verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3511] SIN-SUSTRATO: soft-clipping peak limiter algorithm preventing digital harmonic distortion verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3512. real-time biquad iir low-pass filter effect insertion verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3512] SIN-SUSTRATO: real-time biquad iir low-pass filter effect insertion verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3513. digital delay and echo effect line with configurable feedback verified
     {
@@ -45821,13 +45558,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3513] PENDIENTE: digital delay and echo effect line with configurable feedback verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3514. unified audio mixing device /dev/audio_mix exposed in vfs namespace verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3514] SIN-SUSTRATO: unified audio mixing device /dev/audio_mix exposed in vfs namespace verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3515. Epoch CXXXVII Grand Master Multichannel Kernel Audio Mixer verified
     {
@@ -45854,13 +45584,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3518] PENDIENTE: 4-stage adsr (attack, decay, sustain, release) acoustic envelope generator verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3519. 16-voice polyphonic allocation with oldest-voice stealing algorithm verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3519] SIN-SUSTRATO: 16-voice polyphonic allocation with oldest-voice stealing algorithm verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3520. standard midi protocol frame parser (3-byte status, data1, data2) verified
     {
@@ -45915,7 +45638,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3526] SIN-SUSTRATO: hardware virtualization cpu extensions probe (cpuid.1:ecx.vmx[bit 5]) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3526] SIN-SUSTRATO (T-130): hardware virtualization cpu extensions probe (cpuid.1:ecx.vmx[bit 5]) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3527. msr ia32_vmx_basic read (vmcs revision id, size and 32/64-bit addressing) verified
@@ -45923,7 +45646,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3527] SIN-SUSTRATO: msr ia32_vmx_basic read (vmcs revision id, size and 32/64-bit addressing) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3527] SIN-SUSTRATO (T-130): msr ia32_vmx_basic read (vmcs revision id, size and 32/64-bit addressing) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3528. msr ia32_feature_control audit (lock bit 0, vmxon outside smx bit 2) verified
@@ -45931,7 +45654,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3528] SIN-SUSTRATO: msr ia32_feature_control audit (lock bit 0, vmxon outside smx bit 2) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3528] SIN-SUSTRATO (T-130): msr ia32_feature_control audit (lock bit 0, vmxon outside smx bit 2) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3529. virtualization enable in control register cr4.vmxe[bit 13] verified
@@ -45939,7 +45662,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3529] SIN-SUSTRATO: virtualization enable in control register cr4.vmxe[bit 13] verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3529] SIN-SUSTRATO (T-130): virtualization enable in control register cr4.vmxe[bit 13] verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3530. 4kb-aligned vmxon memory region allocation with revision id initialization verified
@@ -45947,7 +45670,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3530] SIN-SUSTRATO: 4kb-aligned vmxon memory region allocation with revision id initialization verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3530] SIN-SUSTRATO (T-130): 4kb-aligned vmxon memory region allocation with revision id initialization verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3531. vmx root operation entry instruction (vmxon) verified
@@ -45955,7 +45678,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3531] SIN-SUSTRATO: vmx root operation entry instruction (vmxon) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3531] SIN-SUSTRATO (T-130): vmx root operation entry instruction (vmxon) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3532. amd secure virtual machine (svm) alternative extensions probe verified
@@ -45963,7 +45686,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3532] SIN-SUSTRATO: amd secure virtual machine (svm) alternative extensions probe verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3532] SIN-SUSTRATO (T-130): amd secure virtual machine (svm) alternative extensions probe verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3533. vmcs execution controls capabilities (pin-based, primary/secondary proc) verified
@@ -45971,7 +45694,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3533] SIN-SUSTRATO: vmcs execution controls capabilities (pin-based, primary/secondary proc) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3533] SIN-SUSTRATO (T-130): vmcs execution controls capabilities (pin-based, primary/secondary proc) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3534. vmcs vm-exit controls and vm-entry controls capabilities reading verified
@@ -45979,7 +45702,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3534] SIN-SUSTRATO: vmcs vm-exit controls and vm-entry controls capabilities reading verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3534] SIN-SUSTRATO (T-130): vmcs vm-exit controls and vm-entry controls capabilities reading verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3535. Epoch CXXXIX Grand Master Hardware Virtualization Probe verified
@@ -45995,7 +45718,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3536] SIN-SUSTRATO: 4kb-aligned virtual machine control structure (vmcs) memory allocation verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3536] SIN-SUSTRATO (T-130): 4kb-aligned virtual machine control structure (vmcs) memory allocation verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3537. vmclear instruction execution to initialize inactive vmcs state verified
@@ -46003,7 +45726,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3537] SIN-SUSTRATO: vmclear instruction execution to initialize inactive vmcs state verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3537] SIN-SUSTRATO (T-130): vmclear instruction execution to initialize inactive vmcs state verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3538. vmptrld instruction execution to set active working vmcs pointer verified
@@ -46011,7 +45734,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3538] SIN-SUSTRATO: vmptrld instruction execution to set active working vmcs pointer verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3538] SIN-SUSTRATO (T-130): vmptrld instruction execution to set active working vmcs pointer verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3539. host state fields configuration (cr0, cr3, cr4, rsp, rip, segments, gdtr, idtr) verified
@@ -46303,20 +46026,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3575] RESUMEN-DE-EPOCA: Epoch CXLIII Grand Master Peer-to-Peer Discovery Protocol verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
-    // 3576. simultaneous virtio-gpu rendering while midi synth streams multichannel pcm verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3576] SIN-SUSTRATO: simultaneous virtio-gpu rendering while midi synth streams multichannel pcm verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3577. secure hardware virtualization isolation between vmx guest and host kernel verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3577] SIN-SUSTRATO: secure hardware virtualization isolation between vmx guest and host kernel verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3577] SIN-SUSTRATO (T-130): secure hardware virtualization isolation between vmx guest and host kernel verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
 
@@ -46384,7 +46100,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3587] SIN-SUSTRATO: wayland binary wire protocol message header format (32-bit object id, 16-bit opcode, 16-bit size) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3587] PENDIENTE: wayland binary wire protocol message header format (32-bit object id, 16-bit opcode, 16-bit size) verified (el sustrato existe: protocolo Wayland en userland/bin/portix-wl/src/real.rs; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
     // 3588. dispatch of wl_display::get_registry requests and emission of global registry events verified
@@ -46400,7 +46116,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3589] SIN-SUSTRATO: binding of wl_compositor interface and dynamic allocation of wl_surface objects verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3589] PENDIENTE: binding of wl_compositor interface and dynamic allocation of wl_surface objects verified (el sustrato existe: wl_compositor y wl_surface en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
     // 3590. wl_shm shared memory management with support for argb8888 and xrgb8888 native color formats verified
@@ -46432,7 +46148,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3593] SIN-SUSTRATO: atomic binding of buffers to surfaces via wl_surface::attach and commit synchronization verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3593] PENDIENTE: atomic binding of buffers to surfaces via wl_surface::attach and commit synchronization verified (el sustrato existe: wl_surface attach/commit en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
     // 3594. damaged region notification via wl_surface::damage for differential screen blitting verified
@@ -46440,7 +46156,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3594] SIN-SUSTRATO: damaged region notification via wl_surface::damage for differential screen blitting verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3594] PENDIENTE: damaged region notification via wl_surface::damage for differential screen blitting verified (el sustrato existe: wl_surface damage en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
     // 3595. Epoch CXLV Grand Master Native Wayland Surface & Shm Protocol verified
@@ -46451,27 +46167,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3595] RESUMEN-DE-EPOCA: Epoch CXLV Grand Master Native Wayland Surface & Shm Protocol verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
-    // 3596. initialization of virgl 3d command channel over kernel virtio-gpu device (VIRTIO_GPU_F_VIRGL) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3596] SIN-SUSTRATO: initialization of virgl 3d command channel over kernel virtio-gpu device (VIRTIO_GPU_F_VIRGL) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3597. virgl 3d command stream encoding (VIRGL_CCMD_CREATE_RESOURCE, RESOURCE_INLINE_WRITE) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3597] SIN-SUSTRATO: virgl 3d command stream encoding (VIRGL_CCMD_CREATE_RESOURCE, RESOURCE_INLINE_WRITE) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3598. vertex and fragment shader compilation and binding pipeline for hardware-accelerated 3d rendering verified
-    {
-        // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
-        println!("[TEST 3598] SIN-SUSTRATO: vertex and fragment shader compilation and binding pipeline for hardware-accelerated 3d rendering (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3599. rasterization state setup, z-buffer depth testing, and hardware alpha blending configuration verified
     {
@@ -46489,13 +46186,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3600] PENDIENTE: hardware-accelerated triangle mesh rendering via VIRGL_CCMD_DRAW_VBO without cpu overhead verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3601. real-time gpu-accelerated gaussian blur shader filter for translucent window acrylic effects verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3601] SIN-SUSTRATO: real-time gpu-accelerated gaussian blur shader filter for translucent window acrylic effects verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3602. vertical synchronization (vsync) and display frame pacing for constant 60 fps refresh rate verified
     {
@@ -46505,21 +46195,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3602] PENDIENTE: vertical synchronization (vsync) and display frame pacing for constant 60 fps refresh rate verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3603. atomic swap chain buffer flips on virtio-gpu backend eliminating all visual tearing and artifacts verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3603] SIN-SUSTRATO: atomic swap chain buffer flips on virtio-gpu backend eliminating all visual tearing and artifacts verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3604. direct mapping of wayland client surfaces into hardware gpu textures for zero-copy composition verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3604] SIN-SUSTRATO: direct mapping of wayland client surfaces into hardware gpu textures for zero-copy composition verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3605. Epoch CXLVI Grand Master Virgl 3D Shaders & Hardware Wayland Compositor verified
     {
@@ -46901,7 +46577,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3650] SIN-SUSTRATO: sys_getcpu syscall (#309) reporting active cpu identifier and numa node verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3650] SIN-SUSTRATO (T-202): sys_getcpu syscall (#309) reporting active cpu identifier and numa node verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3651. independent per-cpu run queues minimizing spinlock contention in SMP scheduler verified
@@ -47032,13 +46708,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3666] PENDIENTE: simultaneous execution of portix-wl on cpu 0 and sshd on cpu 1 via affinity pinning verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3667. streaming of wayland surface display buffers over secure encrypted ssh tunnels verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3667] SIN-SUSTRATO: streaming of wayland surface display buffers over secure encrypted ssh tunnels verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
 
     // 3669. multiplexing of concurrent interactive ssh terminals attached to multiple virtual consoles verified
@@ -47050,21 +46719,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 3671. total memory isolation between wayland client buffers, ssh descriptors and tls 1.3 key material verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3671] SIN-SUSTRATO: total memory isolation between wayland client buffers, ssh descriptors and tls 1.3 key material verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3672. sustained 60 fps wayland compositor rendering under heavy multi-core secondary cpu workloads verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3672] SIN-SUSTRATO: sustained 60 fps wayland compositor rendering under heavy multi-core secondary cpu workloads verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
 
     // 3674. socket resilience: clean recovery from abrupt ssh and wayland unix socket client disconnects verified
@@ -47112,13 +46767,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3679] PENDIENTE: storage cleanliness invariant: zero artifact contamination in /home, exclusive consolidation in build/dist verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3680. harmonious coexistence of cow b-tree, fat32 and vfs with wayland 3d and ssh subsystems verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3680] SIN-SUSTRATO: harmonious coexistence of cow b-tree, fat32 and vfs with wayland 3d and ssh subsystems verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3681. impeccable dual-boot firmware compatibility: legacy bios x86_64 long mode and native uefi gpt+esp verified
     {
@@ -47214,11 +46862,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3692] PENDIENTE: device context base address array (dcbaap) 64-byte alignment and endpoint context setup verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3693. default control pipe (endpoint 0) packet transfer with setup, data and status stages verified
-    {
-        // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
-        println!("[TEST 3693] SIN-SUSTRATO: default control pipe (endpoint 0) packet transfer with setup, data and status stages (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3694. usb standard device descriptor request and bcdusb specification version parsing verified
     {
@@ -47236,13 +46879,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3695] RESUMEN-DE-EPOCA: Epoch CLV Grand Master USB 3.0 xHCI Controller & TRB Ring Engine verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
-    // 3696. usb human interface device (hid) descriptor parsing for keyboards, mice and gamepads verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3696] SIN-SUSTRATO: usb human interface device (hid) descriptor parsing for keyboards, mice and gamepads verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3697. usb hid keyboard boot protocol report decoding and scan code translation verified
     {
@@ -47422,13 +47058,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
 
 
-    // 3728. ticcmd_t player input packet packing and transmission across local network verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3728] SIN-SUSTRATO: ticcmd_t player input packet packing and transmission across local network verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3729. deterministic lockstep network synchronization running at 35 tics per second verified
     {
@@ -47470,13 +47099,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
 
 
-    // 3737. bluetooth host controller interface (hci) transport over usb bulk endpoints verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3737] SIN-SUSTRATO: bluetooth host controller interface (hci) transport over usb bulk endpoints verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3738. hci reset command and local bd_addr MAC query (00:1A:7D:DA:71:13) verified
     {
@@ -47486,13 +47108,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3738] PENDIENTE: hci reset command and local bd_addr MAC query (00:1A:7D:DA:71:13) verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3739. logical link control and adaptation protocol (l2cap) channel multiplexing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3739] SIN-SUSTRATO: logical link control and adaptation protocol (l2cap) channel multiplexing verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3740. service discovery protocol (sdp) record querying for audio profiles verified
     {
@@ -47502,13 +47117,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3740] PENDIENTE: service discovery protocol (sdp) record querying for audio profiles verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3741. bluetooth secure simple pairing (ssp) with numeric comparison and elliptic curve key exchange verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3741] SIN-SUSTRATO: bluetooth secure simple pairing (ssp) with numeric comparison and elliptic curve key exchange verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3742. advanced audio distribution profile (a2dp) stereo pcm stream encoding verified
     {
@@ -47526,13 +47134,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3743] PENDIENTE: low-complexity subband codec (sbc) real-time audio frame compression verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3744. virtual bluetooth audio sink device exposed in /dev/bluetooth_audio verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3744] SIN-SUSTRATO: virtual bluetooth audio sink device exposed in /dev/bluetooth_audio verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3745. Epoch CLX Grand Master Bluetooth HCI, L2CAP & A2DP Wireless Audio verified
     {
@@ -47543,29 +47144,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 3747. ieee 802.11 mac frame header formatting and radiotap header parsing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3747] SIN-SUSTRATO: ieee 802.11 mac frame header formatting and radiotap header parsing verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3748. passive beacon scanning and ssid discovery with rssi signal strength calculation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3748] SIN-SUSTRATO: passive beacon scanning and ssid discovery with rssi signal strength calculation verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3749. 802.11 authentication and association state machine transition verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3749] SIN-SUSTRATO: 802.11 authentication and association state machine transition verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3750. wpa2-psk 4-way eapol handshake: anonce, snonce and pairwise transient key (ptk) derivation verified
     {
@@ -47591,13 +47171,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3752] PENDIENTE: wpa3 simultaneous authentication of equals (sae) dragonfly handshake against dictionary attacks verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3753. dhcp lease acquisition over wireless interface wlan0 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3753] SIN-SUSTRATO: dhcp lease acquisition over wireless interface wlan0 verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3754. roaming and automatic wireless link re-association on signal degradation verified
     {
@@ -47621,7 +47194,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3757] SIN-SUSTRATO: kernel ring 0 ebpf register file (r0-r10) and 64-bit instruction interpreter verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3757] SIN-SUSTRATO (T-200): kernel ring 0 ebpf register file (r0-r10) and 64-bit instruction interpreter verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3758. ebpf instruction set: alu64 operations, jump conditions and atomic memory additions verified
@@ -47629,7 +47202,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3758] SIN-SUSTRATO: ebpf instruction set: alu64 operations, jump conditions and atomic memory additions verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3758] SIN-SUSTRATO (T-200): ebpf instruction set: alu64 operations, jump conditions and atomic memory additions verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3759. formal in-kernel bytecode safety verifier: bounded loops, valid memory access and stack depth verified
@@ -47637,7 +47210,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3759] SIN-SUSTRATO: formal in-kernel bytecode safety verifier: bounded loops, valid memory access and stack depth verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3759] SIN-SUSTRATO (T-200): formal in-kernel bytecode safety verifier: bounded loops, valid memory access and stack depth verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3760. ebpf generic maps: bpf_map_type_hash and bpf_map_type_array for lockless userspace telemetry verified
@@ -47645,7 +47218,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3760] SIN-SUSTRATO: ebpf generic maps: bpf_map_type_hash and bpf_map_type_array for lockless userspace telemetry verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3760] SIN-SUSTRATO (T-200): ebpf generic maps: bpf_map_type_hash and bpf_map_type_array for lockless userspace telemetry verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3761. dynamic kprobe attachment to kernel syscall entry points (sys_enter_write, sys_enter_read) verified
@@ -47661,7 +47234,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3762] SIN-SUSTRATO: bpf helper function calls (bpf_ktime_get_ns, bpf_probe_read, bpf_map_update_elem) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3762] SIN-SUSTRATO (T-200): bpf helper function calls (bpf_ktime_get_ns, bpf_probe_read, bpf_map_update_elem) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
 
@@ -47670,7 +47243,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3764] SIN-SUSTRATO: zero-overhead unhooking and detachment of ebpf filters on process termination verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3764] SIN-SUSTRATO (T-200): zero-overhead unhooking and detachment of ebpf filters on process termination verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3765. Epoch CLXII Grand Master Ring-0 eBPF Virtual Machine & Dynamic Tracer verified
@@ -47825,35 +47398,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-        // 3786. vkCreateInstance validates VkApplicationInfo with apiVersion = VK_API_VERSION_1_3 verified
-    {
-        // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
-        println!("[TEST 3786] SIN-SUSTRATO: vkCreateInstance validates VkApplicationInfo with apiVersion = VK_API_VERSION_1_3 (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3787. vkEnumeratePhysicalDevices discovers VirtIO-GPU Venus / Virgl 3D device verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3787] SIN-SUSTRATO: vkEnumeratePhysicalDevices discovers VirtIO-GPU Venus / Virgl 3D device verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3788. vkGetPhysicalDeviceProperties reports deviceType = VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3788] SIN-SUSTRATO: vkGetPhysicalDeviceProperties reports deviceType = VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3789. vkGetPhysicalDeviceFeatures reports geometry and tessellation shaders supported verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3789] SIN-SUSTRATO: vkGetPhysicalDeviceFeatures reports geometry and tessellation shaders supported verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3790. vkGetPhysicalDeviceQueueFamilyProperties exposes graphics, compute and transfer queue flags verified
     {
@@ -47959,21 +47506,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3802] PENDIENTE: vkEndCommandBuffer completes command buffer recording with VK_SUCCESS verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3803. vkQueueSubmit dispatches command buffer batch to VirtIO-GPU 3D virtqueue verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3803] SIN-SUSTRATO: vkQueueSubmit dispatches command buffer batch to VirtIO-GPU 3D virtqueue verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3804. vkQueueWaitIdle synchronizes GPU completion ensuring frame rendering verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3804] SIN-SUSTRATO: vkQueueWaitIdle synchronizes GPU completion ensuring frame rendering verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3805. vkResetCommandPool recycles allocated command buffer descriptors with zero leaks verified
     {
@@ -47999,13 +47532,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3807] PENDIENTE: discrimination of SPIR-V version 1.3 encoded as 0x00010300 verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3808. reading generator magic identifying Portix Sovereign Shader Compiler 0x00080001 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3808] SIN-SUSTRATO: reading generator magic identifying Portix Sovereign Shader Compiler 0x00080001 verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3809. verification of bound IDs allocation and schema reserved equals zero verified
     {
@@ -48015,11 +47541,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3809] PENDIENTE: verification of bound IDs allocation and schema reserved equals zero verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3810. decoding of OpCapability Shader opcode 17 for graphics shader pipelines verified
-    {
-        // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
-        println!("[TEST 3810] SIN-SUSTRATO: decoding of OpCapability Shader opcode 17 for graphics shader pipelines (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3811. decoding of OpMemoryModel Logical GLSL450 opcode 14 for logical addressing verified
     {
@@ -48085,13 +47606,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3818] PENDIENTE: execution of OpFMul and OpFAdd with 32-bit deterministic float precision verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3819. evaluation of diffuse Phong lighting model Id = max(0, N dot L) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3819] SIN-SUSTRATO: evaluation of diffuse Phong lighting model Id = max(0, N dot L) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3820. evaluation of ambient and specular lighting components verified
     {
@@ -48101,43 +47615,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3820] PENDIENTE: evaluation of ambient and specular lighting components verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3821. interleaving of OpVariable Input and OpVariable Output in shader registers verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3821] SIN-SUSTRATO: interleaving of OpVariable Input and OpVariable Output in shader registers verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3822. dynamic linkage of vertex buffer attributes to vertex shader inputs verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3822] SIN-SUSTRATO: dynamic linkage of vertex buffer attributes to vertex shader inputs verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3823. clipping of normalized device coordinates NDC to canonical cube bounds [-1, 1]^3 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3823] SIN-SUSTRATO: clipping of normalized device coordinates NDC to canonical cube bounds [-1, 1]^3 verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3824. homogeneous perspective division (x/w, y/w, z/w) for conical camera projection verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3824] SIN-SUSTRATO: homogeneous perspective division (x/w, y/w, z/w) for conical camera projection verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3825. complete shader pipeline compilation and execution with zero memory panics verified
-    {
-        // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
-        println!("[TEST 3825] SIN-SUSTRATO: complete shader pipeline compilation and execution with zero memory panics (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3826. creation of VkRenderPass with color attachment format VK_FORMAT_B8G8R8A8_UNORM verified
     {
@@ -48163,29 +47644,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3828] PENDIENTE: subpass dependencies configured with VK_SUBPASS_EXTERNAL to subpass 0 verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3829. VkPipelineVertexInputStateCreateInfo mapping position and normal attributes verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3829] SIN-SUSTRATO: VkPipelineVertexInputStateCreateInfo mapping position and normal attributes verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3830. VkPipelineInputAssemblyStateCreateInfo with VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3830] SIN-SUSTRATO: VkPipelineInputAssemblyStateCreateInfo with VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3831. VkPipelineRasterizationStateCreateInfo with cullMode BACK and frontFace CCW verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3831] SIN-SUSTRATO: VkPipelineRasterizationStateCreateInfo with cullMode BACK and frontFace CCW verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3832. VkPipelineMultisampleStateCreateInfo configured for single-sample rasterization verified
     {
@@ -48219,77 +47679,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3835] PENDIENTE: final assembly of immutable VkGraphicsPipeline ready for dispatch verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3836. emission of VIRTIO_GPU_CMD_CTX_CREATE creating isolated 3D context verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3836] SIN-SUSTRATO: emission of VIRTIO_GPU_CMD_CTX_CREATE creating isolated 3D context verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3837. association of physical memory resource to 3D context via VIRTIO_GPU_CMD_CTX_ATTACH_RESOURCE verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3837] SIN-SUSTRATO: association of physical memory resource to 3D context via VIRTIO_GPU_CMD_CTX_ATTACH_RESOURCE verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3838. host capability query via VIRTIO_GPU_CMD_GET_CAPSET for VIRGL_RENDERER_CAPSET_VENUS (4) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3838] SIN-SUSTRATO: host capability query via VIRTIO_GPU_CMD_GET_CAPSET for VIRGL_RENDERER_CAPSET_VENUS (4) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3839. allocation of contiguous blob resource via VIRTIO_GPU_CMD_RESOURCE_CREATE_BLOB verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3839] SIN-SUSTRATO: allocation of contiguous blob resource via VIRTIO_GPU_CMD_RESOURCE_CREATE_BLOB verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3840. blob memory mapping to kernel physical address space via VIRTIO_GPU_CMD_RESOURCE_MAP_BLOB verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3840] SIN-SUSTRATO: blob memory mapping to kernel physical address space via VIRTIO_GPU_CMD_RESOURCE_MAP_BLOB verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3841. packaging and submission of Vulkan 3D command stream via VIRTIO_GPU_CMD_SUBMIT_3D verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3841] SIN-SUSTRATO: packaging and submission of Vulkan 3D command stream via VIRTIO_GPU_CMD_SUBMIT_3D verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3842. synchronization via virtqueue fencing flags = VIRTIO_GPU_FLAG_FENCE verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3842] SIN-SUSTRATO: synchronization via virtqueue fencing flags = VIRTIO_GPU_FLAG_FENCE verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3843. unmapping and release of blob resource via VIRTIO_GPU_CMD_RESOURCE_UNMAP_BLOB verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3843] SIN-SUSTRATO: unmapping and release of blob resource via VIRTIO_GPU_CMD_RESOURCE_UNMAP_BLOB verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3844. context detachment and destruction via VIRTIO_GPU_CMD_CTX_DESTROY verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3844] SIN-SUSTRATO: context detachment and destruction via VIRTIO_GPU_CMD_CTX_DESTROY verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3845. fault tolerance and transparent fallback to software rasterizer verified
     {
@@ -48299,37 +47696,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3845] PENDIENTE: fault tolerance and transparent fallback to software rasterizer verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3846. initialization of VkSurfaceKHR presentation surface bound to VirtIO-GPU scanout verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3846] SIN-SUSTRATO: initialization of VkSurfaceKHR presentation surface bound to VirtIO-GPU scanout verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3847. vkGetPhysicalDeviceSurfaceCapabilitiesKHR reports triple buffering minImageCount = 3 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3847] SIN-SUSTRATO: vkGetPhysicalDeviceSurfaceCapabilitiesKHR reports triple buffering minImageCount = 3 verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3848. vkGetPhysicalDeviceSurfaceFormatsKHR reports native 32bpp sRGB color format verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3848] SIN-SUSTRATO: vkGetPhysicalDeviceSurfaceFormatsKHR reports native 32bpp sRGB color format verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3849. vkGetPhysicalDeviceSurfacePresentModesKHR confirms VK_PRESENT_MODE_MAILBOX_KHR mode verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3849] SIN-SUSTRATO: vkGetPhysicalDeviceSurfacePresentModesKHR confirms VK_PRESENT_MODE_MAILBOX_KHR mode verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3850. vkCreateSwapchainKHR creates swapchain with 1024x768 native scanout dimensions verified
     {
@@ -48355,13 +47724,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3852] PENDIENTE: vkAcquireNextImageKHR acquires available image index synchronized by semaphore verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3853. vkQueuePresentKHR presents completed frame to primary screen scanout verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3853] SIN-SUSTRATO: vkQueuePresentKHR presents completed frame to primary screen scanout verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3854. cyclic buffer rotation ensuring zero screen tearing verified
     {
@@ -48371,13 +47733,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3854] PENDIENTE: cyclic buffer rotation ensuring zero screen tearing verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3855. clean destruction of VkSwapchainKHR freeing allocated scanout surfaces verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3855] SIN-SUSTRATO: clean destruction of VkSwapchainKHR freeing allocated scanout surfaces verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3856. edge equation calculation E(x, y) = (x - x0)(y1 - y0) - (y - y0)(x1 - x0) verified
     {
@@ -48403,13 +47758,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3858] PENDIENTE: perspective-correct interpolation of vertex attributes verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3859. depth interpolation in 16-bit Z-buffer for hidden surface removal verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3859] SIN-SUSTRATO: depth interpolation in 16-bit Z-buffer for hidden surface removal verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3860. conditional fragment discard when Z_new >= Z_current under LESS depth test verified
     {
@@ -48427,13 +47775,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3861] PENDIENTE: atomic 32bpp (R, G, B) pixel write upon passing depth test verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3862. rendering of 3D prism and cube with 12 triangles at stable 60 FPS verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3862] SIN-SUSTRATO: rendering of 3D prism and cube with 12 triangles at stable 60 FPS verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3863. smooth Gouraud shading with color gradients across adjacent vertices verified
     {
@@ -48443,13 +47784,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3863] PENDIENTE: smooth Gouraud shading with color gradients across adjacent vertices verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3864. automatic clipping and culling of triangles outside viewing frustum verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3864] SIN-SUSTRATO: automatic clipping and culling of triangles outside viewing frustum verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3865. 100% Z-buffer precision coherence verified across 1000 simulation frames verified
     {
@@ -48499,13 +47833,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3870] PENDIENTE: modern taskbar with start button [PORTIX], quick launch pins and active window tabs verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3871. systray status indicators for Wi-Fi, Bluetooth, volume, RAM meter and digital clock verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3871] SIN-SUSTRATO: systray status indicators for Wi-Fi, Bluetooth, volume, RAM meter and digital clock verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3872. two-column modern start menu with 11 executable applications directly launchable verified
     {
@@ -48686,13 +48013,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3893] PENDIENTE: interactive top bar volume quick-settings rotation cycling (100-75-50-25-0) verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3894. audio mixer sample mixing clipping prevention and saturation protection verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3894] SIN-SUSTRATO: audio mixer sample mixing clipping prevention and saturation protection verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3895. Epoch CLXXV Grand Master: Multichannel Audio Mixer, Volume Gating & FM Synthesis verified
     {
@@ -48794,13 +48114,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3906] PENDIENTE: sovereign P2P App Store repository package catalogue initialization verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3907. package category filtering across system, development, graphics, and games verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3907] SIN-SUSTRATO: package category filtering across system, development, graphics, and games verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3908. package Ed25519 digital signature and SHA-256 integrity metadata verification verified
     {
@@ -48892,13 +48205,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3918] PENDIENTE: local HTTP server home page rendering and document parsing verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3919. live kernel REST telemetry endpoint /api/telemetry producing valid JSON output verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3919] SIN-SUSTRATO: live kernel REST telemetry endpoint /api/telemetry producing valid JSON output verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3920. REST telemetry extraction of Portix OS version, memory usage, PIT ticks, and SMP cores verified
     {
@@ -49032,7 +48338,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3936] SIN-SUSTRATO: Wayland protocol wl_display and registry dispatching verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3936] PENDIENTE: Wayland protocol wl_display and registry dispatching verified (el sustrato existe: wl_display y wl_registry en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
     // 3937. wl_shm shared memory backing pool creation verified
@@ -49051,13 +48357,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3938] PENDIENTE: zero-copy 32bpp ARGB shared buffer allocation verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3939. decoupled client-side surface rendering without kernel lock contention verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3939] SIN-SUSTRATO: decoupled client-side surface rendering without kernel lock contention verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3940. compositor alpha blending algorithm with 8-bit channel arithmetic verified
     {
@@ -49088,7 +48387,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3943] SIN-SUSTRATO: Wayland surface commit and damage region redraw clipping verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3943] PENDIENTE: Wayland surface commit and damage region redraw clipping verified (el sustrato existe: commit y damage en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
     // 3944. asynchronous multi-client frame synchronization verified
@@ -49282,7 +48581,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3960] SIN-SUSTRATO: interactive shell stream filter grep pattern matching verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3960] PENDIENTE: interactive shell stream filter grep pattern matching verified (el sustrato existe: /bin/grep; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
     // 3961. interactive shell stream filter wc line, word and byte accounting verified
@@ -49290,7 +48589,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3961] SIN-SUSTRATO: interactive shell stream filter wc line, word and byte accounting verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3961] PENDIENTE: interactive shell stream filter wc line, word and byte accounting verified (el sustrato existe: /bin/wc; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
     // 3962. stream head and tail truncation filters verified
@@ -49298,7 +48597,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3962] SIN-SUSTRATO: stream head and tail truncation filters verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3962] PENDIENTE: stream head and tail truncation filters verified (el sustrato existe: /bin/head y /bin/tail; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
     // 3963. standard stream truncate redirection to VFS file (>) verified
@@ -49342,37 +48641,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // Época CLXXXIII (Tests #3966 - #3975): Ext4 & Journaling Transaccional (JBD2)
     // =========================================================================
 
-    // 3966. Ext4 Superblock & Magic 0xEF53 Invariance Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3966] SIN-SUSTRATO: Ext4 Superblock & Magic 0xEF53 Invariance Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3967. Ext4 Extent Tree Header & Magic 0xF30A Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3967] SIN-SUSTRATO: Ext4 Extent Tree Header & Magic 0xF30A Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3968. Ext4 Leaf Extent Block Address Mapping Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3968] SIN-SUSTRATO: Ext4 Leaf Extent Block Address Mapping Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3969. Ext4 Block Group Descriptor Allocation Bitmaps Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3969] SIN-SUSTRATO: Ext4 Block Group Descriptor Allocation Bitmaps Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3970. JBD2 Journal Superblock Magic 0xC03B3998 Verified
     {
@@ -49406,13 +48677,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3973] PENDIENTE: JBD2 Revoke Block Record Verification (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3974. Ext4 Transactional Journal Recovery & Checkpoint Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3974] SIN-SUSTRATO: Ext4 Transactional Journal Recovery & Checkpoint Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3975. Epoch CLXXXIII Grand Master: Ext4 Filesystem & JBD2 Journaling Verified
     {
@@ -49426,13 +48690,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // Época CLXXXIV (Tests #3976 - #3985): Render 3D en Vivo en UI & Wayland SHM
     // =========================================================================
 
-    // 3976. 3D Model Coordinate Space & 8 Unit Vertices Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3976] SIN-SUSTRATO: 3D Model Coordinate Space & 8 Unit Vertices Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3977. 12 Cube Edges Topological Connectivity Verified
     {
@@ -49450,13 +48707,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3978] PENDIENTE: Fixed-Point Integer Trigonometry (sin_fp & cos_fp) Verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3979. 3D Dual-Axis Euler Rotation Matrix Transformation Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3979] SIN-SUSTRATO: 3D Dual-Axis Euler Rotation Matrix Transformation Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3980. Homogeneous Perspective Projection to Screen Pixels Verified
     {
@@ -49466,21 +48716,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3980] PENDIENTE: Homogeneous Perspective Projection to Screen Pixels Verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3981. 2D Screen Space Normal Cross-Product Backface Culling Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3981] SIN-SUSTRATO: 2D Screen Space Normal Cross-Product Backface Culling Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 3982. Gouraud & Lambertian Directional Surface Lighting Evaluation Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3982] SIN-SUSTRATO: Gouraud & Lambertian Directional Surface Lighting Evaluation Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3983. Bresenham Line Drawing Algorithm Rasterizer Verified
     {
@@ -49515,7 +48751,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3986] SIN-SUSTRATO: Linux CLONE_NEWPID Flag & Virtual PID 1 Namespace Mapping Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3986] SIN-SUSTRATO (T-201): Linux CLONE_NEWPID Flag & Virtual PID 1 Namespace Mapping Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3987. Linux CLONE_NEWNS Flag & Private Mount VFS Table Isolation Verified
@@ -49523,7 +48759,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3987] SIN-SUSTRATO: Linux CLONE_NEWNS Flag & Private Mount VFS Table Isolation Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3987] SIN-SUSTRATO (T-201): Linux CLONE_NEWNS Flag & Private Mount VFS Table Isolation Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3988. Linux CLONE_NEWNET Flag & Isolated Network Loopback Interface Verified
@@ -49531,7 +48767,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3988] SIN-SUSTRATO: Linux CLONE_NEWNET Flag & Isolated Network Loopback Interface Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3988] SIN-SUSTRATO (T-201): Linux CLONE_NEWNET Flag & Isolated Network Loopback Interface Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3989. Linux CLONE_NEWUTS Hostname & Domain Isolation Verified
@@ -49539,7 +48775,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3989] SIN-SUSTRATO: Linux CLONE_NEWUTS Hostname & Domain Isolation Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3989] SIN-SUSTRATO (T-201): Linux CLONE_NEWUTS Hostname & Domain Isolation Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3990. Linux CLONE_NEWIPC System V & POSIX Message Queue Isolation Verified
@@ -49547,7 +48783,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3990] SIN-SUSTRATO: Linux CLONE_NEWIPC System V & POSIX Message Queue Isolation Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3990] SIN-SUSTRATO (T-201): Linux CLONE_NEWIPC System V & POSIX Message Queue Isolation Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3991. Linux CLONE_NEWUSER UID & GID Mapping Credentials Verified
@@ -49555,7 +48791,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3991] SIN-SUSTRATO: Linux CLONE_NEWUSER UID & GID Mapping Credentials Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3991] SIN-SUSTRATO (T-201): Linux CLONE_NEWUSER UID & GID Mapping Credentials Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3992. Cgroups Memory Controller Hard Limit Allocation Enforcement Verified
@@ -49563,7 +48799,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3992] SIN-SUSTRATO: Cgroups Memory Controller Hard Limit Allocation Enforcement Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3992] SIN-SUSTRATO (T-201): Cgroups Memory Controller Hard Limit Allocation Enforcement Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 3993. Cgroups CPU Bandwidth Quota & Period Scheduling Throttle Verified
@@ -49571,16 +48807,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3993] SIN-SUSTRATO: Cgroups CPU Bandwidth Quota & Period Scheduling Throttle Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 3993] SIN-SUSTRATO (T-201): Cgroups CPU Bandwidth Quota & Period Scheduling Throttle Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3994. Container Sandbox Lifecycle (Create, Isolation, Teardown) Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3994] SIN-SUSTRATO: Container Sandbox Lifecycle (Create, Isolation, Teardown) Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 3995. Epoch CLXXXV Grand Master: Process Namespaces & Lightweight Containers Verified
     {
@@ -49804,7 +49033,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4026] SIN-SUSTRATO: FUSE Kernel Device /dev/fuse Registration (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4026] SIN-SUSTRATO (T-198): FUSE Kernel Device /dev/fuse Registration (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4027. FUSE Protocol Initialization (FUSE_INIT v7.31)
@@ -49812,7 +49041,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4027] SIN-SUSTRATO: FUSE Protocol Initialization (FUSE_INIT v7.31) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4027] SIN-SUSTRATO (T-198): FUSE Protocol Initialization (FUSE_INIT v7.31) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4028. FUSE Message Packet Header Structure (In/Out)
@@ -49820,7 +49049,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4028] SIN-SUSTRATO: FUSE Message Packet Header Structure (In/Out) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4028] SIN-SUSTRATO (T-198): FUSE Message Packet Header Structure (In/Out) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4029. FUSE Lookup & Getattr Request Dispatching
@@ -49828,7 +49057,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4029] SIN-SUSTRATO: FUSE Lookup & Getattr Request Dispatching (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4029] SIN-SUSTRATO (T-198): FUSE Lookup & Getattr Request Dispatching (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4030. FUSE Read & Write Buffer Exchange
@@ -49836,7 +49065,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4030] SIN-SUSTRATO: FUSE Read & Write Buffer Exchange (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4030] SIN-SUSTRATO (T-198): FUSE Read & Write Buffer Exchange (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4031. FUSE Readdir Directory Listing Stream
@@ -49844,7 +49073,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4031] SIN-SUSTRATO: FUSE Readdir Directory Listing Stream (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4031] SIN-SUSTRATO (T-198): FUSE Readdir Directory Listing Stream (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4032. Dynamic Tmpfs Memory Quota (16MB Hard Limit)
@@ -49970,13 +49199,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // ── ÉPOCA CXCI: DRIVER VIRTIO-GPU 3D, VIRGL Y DRM/KMS ─────────────────────
-    // 4046. VirtIO-GPU PCI Device Header & 3D Feature Negotiation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4046] SIN-SUSTRATO: VirtIO-GPU PCI Device Header & 3D Feature Negotiation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4047. VirtIO Virtqueue Command Buffer Descriptors
     {
@@ -49986,29 +49208,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4047] PENDIENTE: VirtIO Virtqueue Command Buffer Descriptors (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4048. VirtIO-GPU Context Creation (VIRTIO_GPU_CMD_CTX_CREATE)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4048] SIN-SUSTRATO: VirtIO-GPU Context Creation (VIRTIO_GPU_CMD_CTX_CREATE) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 4049. VirtIO-GPU 3D Resource Allocation (RESOURCE_CREATE_3D)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4049] SIN-SUSTRATO: VirtIO-GPU 3D Resource Allocation (RESOURCE_CREATE_3D) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 4050. VirglRenderer 3D Command Stream Dispatch (SUBMIT_3D)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4050] SIN-SUSTRATO: VirglRenderer 3D Command Stream Dispatch (SUBMIT_3D) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4051. Host Transfer & Flush Synchronization (TRANSFER_TO_HOST_3D)
     {
@@ -50031,7 +49232,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4053] SIN-SUSTRATO: DRM IOCTL Interface & Driver Version Handshake (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4053] SIN-SUSTRATO (T-125): DRM IOCTL Interface & Driver Version Handshake (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4054. KMS Plane & Framebuffer Scanout Format XR24
@@ -50039,7 +49240,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4054] SIN-SUSTRATO: KMS Plane & Framebuffer Scanout Format XR24 (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4054] SIN-SUSTRATO (T-125): KMS Plane & Framebuffer Scanout Format XR24 (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4055. Epoch CXCI Grand Master: VirtIO-GPU 3D Virgl Hardware Acceleration Verified
@@ -50181,13 +49382,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4071] PENDIENTE: Real-time Audio Mixer Channel Multiplexing (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4072. Soft-Clipping Limiter Dynamic Headroom Protection
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4072] SIN-SUSTRATO: Soft-Clipping Limiter Dynamic Headroom Protection (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4073. ALSA Device Nodes (/dev/snd/pcmC0D0p, /dev/snd/controlC0)
     {
@@ -50215,13 +49409,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CXCIV: LUKS2, dm-crypt & Btrfs Snapshots (Tests 4076 to 4085) ──
 
-    // 4076. LUKS2 Canonical Header Magic & Version 2
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4076] SIN-SUSTRATO: LUKS2 Canonical Header Magic & Version 2 (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4077. Cryptographic Salt & HMAC Key Derivation
     {
@@ -50239,13 +49426,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4078] PENDIENTE: Virtual Mapped Device /dev/mapper/secure_root (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4079. Sector-by-Sector Transparent Encryption (dm-crypt)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4079] SIN-SUSTRATO: Sector-by-Sector Transparent Encryption (dm-crypt) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4080. LBA Nonce Generation & Tweak IV Isolation
     {
@@ -50263,13 +49443,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4081] PENDIENTE: Sector-by-Sector Transparent Decryption (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4082. Btrfs-style B-Tree Subvolume Hierarchy (@rootfs)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4082] SIN-SUSTRATO: Btrfs-style B-Tree Subvolume Hierarchy (@rootfs) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4083. O(1) Instantaneous Copy-On-Write Snapshot Creation
     {
@@ -50384,7 +49557,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4096] SIN-SUSTRATO: CPUID VMX Extension Detection (CPUID.1:ECX[5]) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4096] SIN-SUSTRATO (T-130): CPUID VMX Extension Detection (CPUID.1:ECX[5]) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4097. CR4.VMXE Bit Enablement & VMXON 4KB Region
@@ -50392,7 +49565,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4097] SIN-SUSTRATO: CR4.VMXE Bit Enablement & VMXON 4KB Region (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4097] SIN-SUSTRATO (T-130): CR4.VMXE Bit Enablement & VMXON 4KB Region (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4098. VMCS Page Allocation & Revision ID Initialization
@@ -50400,7 +49573,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4098] SIN-SUSTRATO: VMCS Page Allocation & Revision ID Initialization (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4098] SIN-SUSTRATO (T-130): VMCS Page Allocation & Revision ID Initialization (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4099. VMCS Host-State Fields (HOST_RIP, HOST_RSP, HOST_CR3)
@@ -50408,7 +49581,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4099] SIN-SUSTRATO: VMCS Host-State Fields (HOST_RIP, HOST_RSP, HOST_CR3) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4099] SIN-SUSTRATO (T-130): VMCS Host-State Fields (HOST_RIP, HOST_RSP, HOST_CR3) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4100. VMCS Guest-State Fields (GUEST_RIP, GUEST_RSP, GUEST_CR3)
@@ -50416,7 +49589,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4100] SIN-SUSTRATO: VMCS Guest-State Fields (GUEST_RIP, GUEST_RSP, GUEST_CR3) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4100] SIN-SUSTRATO (T-130): VMCS Guest-State Fields (GUEST_RIP, GUEST_RSP, GUEST_CR3) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4101. VM-Execution Control Fields (Pin-based & Processor-based)
@@ -50625,20 +49798,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CXCIX: Wayland xdg-shell & XWayland Compatibility (Tests 4126 to 4135) ──
 
-    // 4126. Unix Domain Socket Wayland Endpoint /run/user/1000/wayland-0
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4126] SIN-SUSTRATO: Unix Domain Socket Wayland Endpoint /run/user/1000/wayland-0 (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4127. Protocol Interface Registry Binding (wl_compositor & wl_shm)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4127] SIN-SUSTRATO: Protocol Interface Registry Binding (wl_compositor & wl_shm) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4127] PENDIENTE: Protocol Interface Registry Binding (wl_compositor & wl_shm) (el sustrato existe: wl_compositor y wl_shm en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
     // 4128. XDG Shell Surface Lifecycle (xdg_wm_base & xdg_toplevel)
@@ -50646,7 +49812,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4128] SIN-SUSTRATO: XDG Shell Surface Lifecycle (xdg_wm_base & xdg_toplevel) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4128] PENDIENTE: XDG Shell Surface Lifecycle (xdg_wm_base & xdg_toplevel) (el sustrato existe: xdg_wm_base y xdg_toplevel en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
     // 4129. Toplevel Window State Transitions (Normal, Maximized, Fullscreen)
@@ -50678,7 +49844,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4132] SIN-SUSTRATO: XWayland X11 Socket Listening /tmp/.X11-unix/X0 (DISPLAY=:0) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4132] SIN-SUSTRATO (T-006): XWayland X11 Socket Listening /tmp/.X11-unix/X0 (DISPLAY=:0) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4133. X11 Protocol Request Translation to Wayland Surface
@@ -50686,7 +49852,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4133] SIN-SUSTRATO: X11 Protocol Request Translation to Wayland Surface (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4133] SIN-SUSTRATO (T-006): X11 Protocol Request Translation to Wayland Surface (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4134. Multi-Seat Input Event Dispatch (Pointer, Keyboard Focus)
@@ -50694,7 +49860,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4134] SIN-SUSTRATO: Multi-Seat Input Event Dispatch (Pointer, Keyboard Focus) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4134] SIN-SUSTRATO (T-006): Multi-Seat Input Event Dispatch (Pointer, Keyboard Focus) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4135. Epoch CXCIX Grand Master: Wayland Compositor & XWayland Architecture Verified
@@ -50752,7 +49918,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4141] SIN-SUSTRATO: RCU Read-Side Critical Section Lockless Concurrency (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4141] SIN-SUSTRATO (T-075): RCU Read-Side Critical Section Lockless Concurrency (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4142. RCU Quiescent State Detection & Grace Period Epoch
@@ -50768,7 +49934,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4143] SIN-SUSTRATO: Synchronous Grace Period Barrier (synchronize_rcu) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4143] SIN-SUSTRATO (T-075): Synchronous Grace Period Barrier (synchronize_rcu) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4144. Deferred Memory Reclamation Callbacks (call_rcu)
@@ -50776,7 +49942,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4144] SIN-SUSTRATO: Deferred Memory Reclamation Callbacks (call_rcu) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4144] SIN-SUSTRATO (T-075): Deferred Memory Reclamation Callbacks (call_rcu) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4145. Epoch CC Grand Master: Completely Fair Scheduler & Lockless RCU Verified
@@ -50821,13 +49987,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4149] PENDIENTE: ICMPv6 Echo Request & Pseudo-Header Checksum Verification (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4150. WireGuard Tunnel Interface State & MTU 1420
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4150] SIN-SUSTRATO: WireGuard Tunnel Interface State & MTU 1420 (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4151. WireGuard Curve25519 Ephemeral Key Agreement (Noise_IK)
     {
@@ -50850,7 +50009,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4153] SIN-SUSTRATO: eBPF/XDP Hook Registration on Intel e1000 Driver (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4153] SIN-SUSTRATO (T-200): eBPF/XDP Hook Registration on Intel e1000 Driver (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4154. eBPF/XDP Actions (XDP_PASS, XDP_DROP, XDP_REDIRECT)
@@ -50858,7 +50017,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4154] SIN-SUSTRATO: eBPF/XDP Actions (XDP_PASS, XDP_DROP, XDP_REDIRECT) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4154] SIN-SUSTRATO (T-200): eBPF/XDP Actions (XDP_PASS, XDP_DROP, XDP_REDIRECT) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4155. Epoch CCI Grand Master: IPv6, WireGuard VPN & XDP eBPF Verified
@@ -50871,13 +50030,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CCII: Vulkan 1.3 ICD, Shaders SPIR-V & Efectos Wayland (Tests 4156 to 4165) ──
 
-    // 4156. Vulkan 1.3 Header Version & API Version Conformance (VK_API_VERSION_1_3)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4156] SIN-SUSTRATO: Vulkan 1.3 Header Version & API Version Conformance (VK_API_VERSION_1_3) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4157. SPIR-V Stream Header Magic Number (0x07230203) & OpCode Dispatch
     {
@@ -50895,29 +50047,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4158] PENDIENTE: SPIR-V MatrixTimesVector Transformation Evaluation (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4159. Vulkan Physical Device Enumeration (VirtIO-GPU Venus & Software Rasterizer)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4159] SIN-SUSTRATO: Vulkan Physical Device Enumeration (VirtIO-GPU Venus & Software Rasterizer) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 4160. Vulkan Graphics Pipeline State Object (PSO) & Z-Buffer
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4160] SIN-SUSTRATO: Vulkan Graphics Pipeline State Object (PSO) & Z-Buffer (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 4161. Separable Gaussian Blur 1D Convolution Filter Kernel
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4161] SIN-SUSTRATO: Separable Gaussian Blur 1D Convolution Filter Kernel (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4162. Parametric Drop Shadow Alpha Attenuation on xdg_toplevel
     {
@@ -50935,13 +50066,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4163] PENDIENTE: Cubic Ease-In-Out Animation Progress Formula (3t^2 - 2t^3) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4164. Wayland Compositor 60 FPS Frame Sync & Damage Tracking
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4164] SIN-SUSTRATO: Wayland Compositor 60 FPS Frame Sync & Damage Tracking (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4165. Epoch CCII Grand Master: Vulkan 1.3 ICD, SPIR-V & Wayland FX Verified
     {
@@ -51202,7 +50326,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4196] SIN-SUSTRATO: Wayland wl_seat Multi-Device Protocol & Capabilities Bitmask (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4196] PENDIENTE: Wayland wl_seat Multi-Device Protocol & Capabilities Bitmask (el sustrato existe: wl_seat en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
     // 4197. Independent Seat Pointers (seat0 and seat1) Coordinates Isolation
@@ -51342,13 +50466,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4213] PENDIENTE: ICMPv6 Packet Injection and Direct Header Sniffing via Raw Sockets (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4214. Multi-Socket Packet Demultiplexing and Filter Matching
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4214] SIN-SUSTRATO: Multi-Socket Packet Demultiplexing and Filter Matching (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4215. Epoch CCVII Grand Master: Advanced IPv6 LPM, Fragments & Raw Sockets Verified
     {
@@ -51407,21 +50524,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4221] PENDIENTE: Center and LFE Channel Attenuation (-3dB and -6dB Normalization) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4222. Soft-Clipping Limiter for 16-Bit PCM Overflow Prevention
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4222] SIN-SUSTRATO: Soft-Clipping Limiter for 16-Bit PCM Overflow Prevention (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 4223. 3D Spatial Audio Positioning and Distance Attenuation Model
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4223] SIN-SUSTRATO: 3D Spatial Audio Positioning and Distance Attenuation Model (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4224. Intel HDA / AC97 Hardware DMA Decoupled Microservice Abstraction
     {
@@ -51445,7 +50548,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4226] SIN-SUSTRATO: io_uring Submission & Completion Queue Ring Buffers Memory Mapping (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4226] SIN-SUSTRATO (T-195): io_uring Submission & Completion Queue Ring Buffers Memory Mapping (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4227. IORING_OP_NOP Asynchronous Batch Processing
@@ -51551,7 +50654,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4233] SIN-SUSTRATO: io_uring Async Epoll Notification Bridge (IORING_OP_POLL_ADD) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4233] SIN-SUSTRATO (T-195): io_uring Async Epoll Notification Bridge (IORING_OP_POLL_ADD) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
     // 4234. Non-Blocking CQE Event Retrieval without Context Switch Overhead
@@ -51579,13 +50682,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4236] PENDIENTE: ACPI AC Adapter Online / Offline Power State Sensing (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4237. Battery Capacity Percentage Telemetry (_BST / _BIF)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4237] SIN-SUSTRATO: Battery Capacity Percentage Telemetry (_BST / _BIF) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4238. PowerProfile Enum (PowerSave, Balanced, Performance)
     {
@@ -51619,29 +50715,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4241] PENDIENTE: CFS Scheduler Tick Modulation based on Power Profile (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4242. Real-Time Battery Life Estimation Algorithm (Discharge Rate)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4242] SIN-SUSTRATO: Real-Time Battery Life Estimation Algorithm (Discharge Rate) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 4243. Thermal Zone Temperature Sensor Query (ACPI _TMP)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4243] SIN-SUSTRATO: Thermal Zone Temperature Sensor Query (ACPI _TMP) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
-    // 4244. Portix-Bar Live Battery & Power Profile Status Display
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4244] SIN-SUSTRATO: Portix-Bar Live Battery & Power Profile Status Display (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4245. Epoch CCX Grand Master: ACPI Power Management & Dynamic Profiles Verified
     {
@@ -51773,13 +50848,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4260] PENDIENTE: Target ESP FAT32 Formatter for UEFI Firmware Bootstrapping (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4261. Target RootFS Filesystem Verification (Ext4 / FAT32)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4261] SIN-SUSTRATO: Target RootFS Filesystem Verification (Ext4 / FAT32) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
 
     // 4262. Non-Destructive Dual-Boot Side-by-Side Installation
     {
@@ -51819,21 +50887,21 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4266] SIN-SUSTRATO: CLONE_NEWNS Mount Namespace Isolation Bitmask Verification (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4266] SIN-SUSTRATO (T-201): CLONE_NEWNS Mount Namespace Isolation Bitmask Verification (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4267. CLONE_NEWUTS Hostname and Domainname Separation
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4267] SIN-SUSTRATO: CLONE_NEWUTS Hostname and Domainname Separation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4267] SIN-SUSTRATO (T-201): CLONE_NEWUTS Hostname and Domainname Separation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4268. CLONE_NEWPID Process ID Virtualization (Child PID 1)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4268] SIN-SUSTRATO: CLONE_NEWPID Process ID Virtualization (Child PID 1) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4268] SIN-SUSTRATO (T-201): CLONE_NEWPID Process ID Virtualization (Child PID 1) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4269. Virtual Ethernet Pair (veth_host <-> eth0) Link Creation
     {
@@ -51847,21 +50915,21 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4270] SIN-SUSTRATO: sys_unshare Detaching Active Process Calling Namespace (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4270] SIN-SUSTRATO (T-201): sys_unshare Detaching Active Process Calling Namespace (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4271. sys_unshare Invalid Flags Rejection with -EINVAL
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4271] SIN-SUSTRATO: sys_unshare Invalid Flags Rejection with -EINVAL (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4271] SIN-SUSTRATO (T-201): sys_unshare Invalid Flags Rejection with -EINVAL (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4272. sys_setns Attachment to Open Namespace File Descriptor
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4272] SIN-SUSTRATO: sys_setns Attachment to Open Namespace File Descriptor (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4272] SIN-SUSTRATO (T-201): sys_setns Attachment to Open Namespace File Descriptor (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4273. sys_setns Closed Descriptor Rejection with -EBADF
     {
@@ -51886,54 +50954,33 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // ── ÉPOCA CCXIV: Motor de Contenedores Ultraligero portix-box (pbox) y Control de Recursos cgroups v2 (#4276-#4285) ──
-    // 4276. PortixContainer Definition and Initialization Lifecycle
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4276] SIN-SUSTRATO: PortixContainer Definition and Initialization Lifecycle (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4278. cgroups v2 cpu.max Quota and Period Enforcement
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4278] SIN-SUSTRATO: cgroups v2 cpu.max Quota and Period Enforcement (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4278] SIN-SUSTRATO (T-201): cgroups v2 cpu.max Quota and Period Enforcement (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4279. cgroups v2 memory.max High Watermark Limit Accounting
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4279] SIN-SUSTRATO: cgroups v2 memory.max High Watermark Limit Accounting (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4279] SIN-SUSTRATO (T-201): cgroups v2 memory.max High Watermark Limit Accounting (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4280. cgroups v2 pids.max Fork Bomb Prevention Guard
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4280] SIN-SUSTRATO: cgroups v2 pids.max Fork Bomb Prevention Guard (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4282. Container State Transitions (Stopped -> Running -> Stopped)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4282] SIN-SUSTRATO: Container State Transitions (Stopped -> Running -> Stopped) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4280] SIN-SUSTRATO (T-201): cgroups v2 pids.max Fork Bomb Prevention Guard (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4283. cgroups v2 Memory Reclamation on Container Teardown
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4283] SIN-SUSTRATO: cgroups v2 Memory Reclamation on Container Teardown (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4284. Zero-Overhead Ephemeral Container Execution Pipeline
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4284] SIN-SUSTRATO: Zero-Overhead Ephemeral Container Execution Pipeline (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4283] SIN-SUSTRATO (T-201): cgroups v2 Memory Reclamation on Container Teardown (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4285. Epoch CCXIV Grand Master: Lightweight Containers & cgroups v2 Verified
     {
@@ -51949,28 +50996,28 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4286] SIN-SUSTRATO: SECCOMP_RET_ALLOW Default Whitelist Passthrough (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4286] SIN-SUSTRATO (T-079): SECCOMP_RET_ALLOW Default Whitelist Passthrough (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4287. SECCOMP_RET_KILL Immediate Malicious Process Termination
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4287] SIN-SUSTRATO: SECCOMP_RET_KILL Immediate Malicious Process Termination (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4287] SIN-SUSTRATO (T-079): SECCOMP_RET_KILL Immediate Malicious Process Termination (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4288. SECCOMP_RET_ERRNO Graceful EPERM Error Simulation
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4288] SIN-SUSTRATO: SECCOMP_RET_ERRNO Graceful EPERM Error Simulation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4288] SIN-SUSTRATO (T-079): SECCOMP_RET_ERRNO Graceful EPERM Error Simulation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4289. Seccomp-BPF Instruction Filter Compilation and Matching
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4289] SIN-SUSTRATO: Seccomp-BPF Instruction Filter Compilation and Matching (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4289] SIN-SUSTRATO (T-079): Seccomp-BPF Instruction Filter Compilation and Matching (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4290. Landlock Filesystem Rule Definition (LANDLOCK_ACCESS_FS)
     {
@@ -52041,20 +51088,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4299] PENDIENTE: Block and Inline Flow Layout Formatting Engine (prueba tautologica retirada; pendiente de comprobacion real)");
     }
-    // 4300. Wayland xdg_toplevel Web Surface Interactive Viewport
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4300] SIN-SUSTRATO: Wayland xdg_toplevel Web Surface Interactive Viewport (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4301. Smooth Vertical Scrolling and Viewport Clipping
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4301] SIN-SUSTRATO: Smooth Vertical Scrolling and Viewport Clipping (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4302. Hyperlink Anchor Click Event Routing and URL Navigation
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52092,13 +51125,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4306] PENDIENTE: Simultaneous Audio Playback and Capture Ring Buffer Setup (prueba tautologica retirada; pendiente de comprobacion real)");
     }
-    // 4307. Microphone HDA DMA Input Stream Allocation and Sampling
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4307] SIN-SUSTRATO: Microphone HDA DMA Input Stream Allocation and Sampling (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4308. Per-Application Independent Audio Volume Control (0-100%)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52113,13 +51139,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4309] PENDIENTE: Channel Gain Calibration (-24dB to +12dB Dynamic Range) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
-    // 4310. Microphone Peak Level Meter Telemetry in Ring-3
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4310] SIN-SUSTRATO: Microphone Peak Level Meter Telemetry in Ring-3 (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4311. Zero-Latency Loopback Monitor Routing
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52127,26 +51146,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4311] PENDIENTE: Zero-Latency Loopback Monitor Routing (prueba tautologica retirada; pendiente de comprobacion real)");
     }
-    // 4312. PCM16 Audio Input Noise Gate and Anti-Pop Filter
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4312] SIN-SUSTRATO: PCM16 Audio Input Noise Gate and Anti-Pop Filter (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4313. Multi-Client Audio Stream Multiplexing and Mixing
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4313] PENDIENTE: Multi-Client Audio Stream Multiplexing and Mixing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4314. Microphone Mute Toggle and Indicator State Synchronization
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4314] SIN-SUSTRATO: Microphone Mute Toggle and Indicator State Synchronization (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4315. Epoch CCXVII Grand Master: Ring-3 Full Duplex Audio & Gain Mixer Verified
     {
@@ -52157,13 +51162,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // ── ÉPOCA CCXVIII: Gestion de Pantalla, Brillo PWM de Display y Modo Inactividad Dinamica (#4316-#4325) ──
-    // 4316. Display Backlight Pulse Width Modulation (PWM) Duty Cycle
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4316] SIN-SUSTRATO: Display Backlight Pulse Width Modulation (PWM) Duty Cycle (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4317. Smooth Brightness Transition Curve (0% to 100%)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52199,27 +51197,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4321] PENDIENTE: Display Screen Blanking and VESA DPMS Standby Mode (prueba tautologica retirada; pendiente de comprobacion real)");
     }
-    // 4322. Instant Wake on Input Event and Backlight Restoration
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4322] SIN-SUSTRATO: Instant Wake on Input Event and Backlight Restoration (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4323. ACPI Video Extension (_BCM / _BQC) Control Interface
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4323] SIN-SUSTRATO: ACPI Video Extension (_BCM / _BQC) Control Interface (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4324. Backlight Power Off Mode on Zero Brightness
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4324] SIN-SUSTRATO: Backlight Power Off Mode on Zero Brightness (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4325. Epoch CCXVIII Grand Master: Display Backlight PWM & Idle Guard Verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52229,13 +51206,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // ── ÉPOCA CCXIX: Suspension a RAM (ACPI S3 Sleep) y Preservacion de Contexto de Registros/MSR (#4326-#4335) ──
-    // 4326. ACPI S3 Sleep State Transition Handshake
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4326] SIN-SUSTRATO: ACPI S3 Sleep State Transition Handshake (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4327. CPU Architectural Register Context Snapshot (RAX..R15, RSP, RIP)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52301,13 +51271,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // ── ÉPOCA CCXX: Hibernacion a Disco (ACPI S4 Suspend-to-Disk), Firma Hash y Swap Image Restoration (#4336-#4345) ──
-    // 4336. ACPI S4 Hibernation State Trigger and Synchronization
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4336] SIN-SUSTRATO: ACPI S4 Hibernation State Trigger and Synchronization (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4337. Active Physical RAM Page Compaction and Zero-Page Skip
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52322,33 +51285,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4338] PENDIENTE: High-Speed Memory Image Compression (LZ4 / Snappy Ratio) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
-    // 4339. SHA-512 Cryptographic Signature Verification of Hibernation Image
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4339] SIN-SUSTRATO: SHA-512 Cryptographic Signature Verification of Hibernation Image (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4340. Dedicated Swap Partition Hibernation Header Deployment
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4340] SIN-SUSTRATO: Dedicated Swap Partition Hibernation Header Deployment (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4341. System Power Down to S5 after State Serialization
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4341] PENDIENTE: System Power Down to S5 after State Serialization (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4342. UEFI / BIOS Bootloader Hibernation Image Detection
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4342] SIN-SUSTRATO: UEFI / BIOS Bootloader Hibernation Image Detection (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4343. Decompression and In-Place Memory Restoration Pipeline
     {
@@ -52373,13 +51315,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // ── ÉPOCA CCXXI: Gestion Termica Activa ACPI (_CRT, _PSV, _AC0) y Control de Ventilador PWM (#4346-#4355) ──
-    // 4346. Thermal Zone Temperature Sensor Periodic Acquisition (_TMP)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4346] SIN-SUSTRATO: Thermal Zone Temperature Sensor Periodic Acquisition (_TMP) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4347. Active Cooling Fan Trigger Threshold (_AC0 = 55 Celsius)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52394,13 +51329,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4348] PENDIENTE: Passive CPU Clock Throttling Threshold (_PSV = 75 Celsius) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
-    // 4349. Critical System Shutdown Thermal Guard (_CRT = 100 Celsius)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4349] SIN-SUSTRATO: Critical System Shutdown Thermal Guard (_CRT = 100 Celsius) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4350. PWM Fan Speed Multi-Stage Controller (25% to 100%)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52414,20 +51342,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4351] PENDIENTE: Fan Tachometer RPM Measurement and Stalling Detection (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4352. Thermal Hysteresis Deadband to Prevent Rapid Fan Oscillation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4352] SIN-SUSTRATO: Thermal Hysteresis Deadband to Prevent Rapid Fan Oscillation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4353. Multi-Zone Thermal Matrix Balancing (CPU vs GPU vs Ambient)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4353] SIN-SUSTRATO: Multi-Zone Thermal Matrix Balancing (CPU vs GPU vs Ambient) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4354. Quiet Mode Acoustic Fan Profile Configuration
     {
@@ -52450,49 +51364,49 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4356] SIN-SUSTRATO: CPUID Hardware Virtualization Feature Flag Detection (VMX / SVM) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4356] SIN-SUSTRATO (T-130): CPUID Hardware Virtualization Feature Flag Detection (VMX / SVM) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4357. MSR IA32_FEATURE_CONTROL Lock and VMXON Enablement
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4357] SIN-SUSTRATO: MSR IA32_FEATURE_CONTROL Lock and VMXON Enablement (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4357] SIN-SUSTRATO (T-130): MSR IA32_FEATURE_CONTROL Lock and VMXON Enablement (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4358. VMXON Region 4KB Page Alignment and Physical Pointer Setup
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4358] SIN-SUSTRATO: VMXON Region 4KB Page Alignment and Physical Pointer Setup (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4358] SIN-SUSTRATO (T-130): VMXON Region 4KB Page Alignment and Physical Pointer Setup (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4359. VMCS Structure Initialization and Revision ID Matching
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4359] SIN-SUSTRATO: VMCS Structure Initialization and Revision ID Matching (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4359] SIN-SUSTRATO (T-130): VMCS Structure Initialization and Revision ID Matching (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4360. VMCS Guest State Setup (CS, SS, DS, ES, CR0, CR3, CR4, RIP, RSP)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4360] SIN-SUSTRATO: VMCS Guest State Setup (CS, SS, DS, ES, CR0, CR3, CR4, RIP, RSP) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4360] SIN-SUSTRATO (T-130): VMCS Guest State Setup (CS, SS, DS, ES, CR0, CR3, CR4, RIP, RSP) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4361. VMCS Host State Setup (Host Segment Selectors, CR3, RIP, RSP)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4361] SIN-SUSTRATO: VMCS Host State Setup (Host Segment Selectors, CR3, RIP, RSP) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4361] SIN-SUSTRATO (T-130): VMCS Host State Setup (Host Segment Selectors, CR3, RIP, RSP) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4362. VMPTRLD Pointer Activation and VMCS Cache Loading
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4362] SIN-SUSTRATO: VMPTRLD Pointer Activation and VMCS Cache Loading (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4362] SIN-SUSTRATO (T-130): VMPTRLD Pointer Activation and VMCS Cache Loading (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4363. VMLAUNCH First Virtual CPU Instruction Execution
     {
@@ -52522,28 +51436,28 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4366] SIN-SUSTRATO: /dev/kvm Character Device Node Registration and Major/Minor (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4366] SIN-SUSTRATO (T-130): /dev/kvm Character Device Node Registration and Major/Minor (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4367. KVM_GET_API_VERSION Conformance Handshake (Version 12)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4367] SIN-SUSTRATO: KVM_GET_API_VERSION Conformance Handshake (Version 12) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4367] SIN-SUSTRATO (T-130): KVM_GET_API_VERSION Conformance Handshake (Version 12) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4368. KVM_CREATE_VM Virtual Machine Instance Creation Ioctl
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4368] SIN-SUSTRATO: KVM_CREATE_VM Virtual Machine Instance Creation Ioctl (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4368] SIN-SUSTRATO (T-130): KVM_CREATE_VM Virtual Machine Instance Creation Ioctl (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4369. KVM_SET_USER_MEMORY_REGION Guest Physical Memory Mapping
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4369] SIN-SUSTRATO: KVM_SET_USER_MEMORY_REGION Guest Physical Memory Mapping (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4369] SIN-SUSTRATO (T-130): KVM_SET_USER_MEMORY_REGION Guest Physical Memory Mapping (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4370. Extended Page Tables (EPT / NPT) 4-Level Nested Paging Setup
     {
@@ -52557,14 +51471,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4371] SIN-SUSTRATO: KVM_CREATE_VCPU Virtual Core Allocation and ID Binding (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4371] SIN-SUSTRATO (T-130): KVM_CREATE_VCPU Virtual Core Allocation and ID Binding (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4372. KVM_RUN Execution Loop and VM-Exit Reason Translation
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4372] SIN-SUSTRATO: KVM_RUN Execution Loop and VM-Exit Reason Translation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4372] SIN-SUSTRATO (T-130): KVM_RUN Execution Loop and VM-Exit Reason Translation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4373. I/O Port VM-Exit Interception and Emulation (Port 0x3F8 COM1)
     {
@@ -52668,55 +51582,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4386] PENDIENTE: Lattice-Based Cryptography Polynomial Arithmetic in Ring R_q (prueba tautologica retirada; pendiente de comprobacion real)");
     }
-    // 4387. ML-KEM-768 Public Key Generation and Matrix Multiplication
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4387] SIN-SUSTRATO: ML-KEM-768 Public Key Generation and Matrix Multiplication (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4388. ML-KEM-768 Key Encapsulation Mechanism (KEM) Handshake
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4388] SIN-SUSTRATO: ML-KEM-768 Key Encapsulation Mechanism (KEM) Handshake (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4389. ML-KEM-768 Decapsulation and 256-Bit Shared Secret Derivation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4389] SIN-SUSTRATO: ML-KEM-768 Decapsulation and 256-Bit Shared Secret Derivation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4390. ML-DSA-65 Digital Signature Algorithm Keypair Generation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4390] SIN-SUSTRATO: ML-DSA-65 Digital Signature Algorithm Keypair Generation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4391. ML-DSA-65 Deterministic Message Signing Pipeline
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4391] SIN-SUSTRATO: ML-DSA-65 Deterministic Message Signing Pipeline (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4392. ML-DSA-65 Signature Verification and Rejection of Forgeries
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4392] SIN-SUSTRATO: ML-DSA-65 Signature Verification and Rejection of Forgeries (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4393. Hybrid Post-Quantum TLS 1.3 Key Exchange (X25519 + ML-KEM-768)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4393] SIN-SUSTRATO: Hybrid Post-Quantum TLS 1.3 Key Exchange (X25519 + ML-KEM-768) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4394. Side-Channel Resistant Constant-Time Polynomial Vector Math
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52733,26 +51598,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // ── ÉPOCA CCXXVI: Pila Bluetooth HCI Avanzada (L2CAP, SDP, RFCOMM y Audio A2DP/SBC) (#4396-#4405) ──
-    // 4396. Bluetooth USB / UART Host Controller Interface (HCI) Commands
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4396] SIN-SUSTRATO: Bluetooth USB / UART Host Controller Interface (HCI) Commands (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4397. HCI Device Inquiry and Remote Device Advertising Discovery
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4397] PENDIENTE: HCI Device Inquiry and Remote Device Advertising Discovery (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4398. Logical Link Control and Adaptation Protocol (L2CAP) Channels
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4398] SIN-SUSTRATO: Logical Link Control and Adaptation Protocol (L2CAP) Channels (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4399. Service Discovery Protocol (SDP) UUID Query and Attributes
     {
@@ -52782,13 +51633,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4402] PENDIENTE: Subband Codec (SBC) High-Quality Audio Encoding Stream (prueba tautologica retirada; pendiente de comprobacion real)");
     }
-    // 4403. Bluetooth Low Energy (BLE) Generic Attribute Profile (GATT)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4403] SIN-SUSTRATO: Bluetooth Low Energy (BLE) Generic Attribute Profile (GATT) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4404. Secure Simple Pairing (SSP) with Numeric Comparison Auth
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52805,13 +51649,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // ── ÉPOCA CCXXVII: Pila de Red Wi-Fi 802.11 Nativa (WPA2/WPA3 Personal con 4-Way Handshake y Cifrado CCMP) (#4406-#4415) ──
-    // 4406. IEEE 802.11 Beacon Frame Parsing and SSID Extraction
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4406] SIN-SUSTRATO: IEEE 802.11 Beacon Frame Parsing and SSID Extraction (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4407. Active Probe Request and Probe Response Exchange Pipeline
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52861,13 +51698,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4413] PENDIENTE: Wi-Fi Roaming and RSSI Threshold Dynamic Re-Association (prueba tautologica retirada; pendiente de comprobacion real)");
     }
-    // 4414. 802.11ac / 802.11ax High-Throughput Aggregation (A-MPDU)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4414] SIN-SUSTRATO: 802.11ac / 802.11ax High-Throughput Aggregation (A-MPDU) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4415. Epoch CCXXVII Grand Master: Native Wi-Fi 802.11 & WPA2/WPA3 Security Verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52903,14 +51733,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4419] SIN-SUSTRATO: eBPF Dynamic Tracepoint Registry and Context Dispatcher (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4419] SIN-SUSTRATO (T-200): eBPF Dynamic Tracepoint Registry and Context Dispatcher (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4420. eBPF BPF_MAP_TYPE_HASH Real-Time Metrics Aggregator
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4420] SIN-SUSTRATO: eBPF BPF_MAP_TYPE_HASH Real-Time Metrics Aggregator (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4420] SIN-SUSTRATO (T-200): eBPF BPF_MAP_TYPE_HASH Real-Time Metrics Aggregator (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4421. Zero-Overhead Probe Disabling and Clean Removal
     {
@@ -52924,7 +51754,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4422] SIN-SUSTRATO: Syscall Latency Histogram Profiling via eBPF Engine (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
+        println!("[TEST 4422] SIN-SUSTRATO (T-200): Syscall Latency Histogram Profiling via eBPF Engine (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4423. Kernel Call Stack Unwinding without Frame Pointer Corruption
     {
@@ -52947,20 +51777,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // ── ÉPOCA CCXXIX: Subsistema de Impresion y Descubrimiento mDNS / ZeroConf (IPP y CUPS Daemon) (#4426-#4435) ──
-    // 4426. Internet Printing Protocol (IPP/2.0) HTTP Request Serialization
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4426] SIN-SUSTRATO: Internet Printing Protocol (IPP/2.0) HTTP Request Serialization (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4427. mDNS Multicast DNS Daemon (_ipp._tcp.local) Discovery
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4427] SIN-SUSTRATO: mDNS Multicast DNS Daemon (_ipp._tcp.local) Discovery (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4428. PostScript / PDF Raster Image Processor (RIP) Translation
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52982,33 +51798,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4430] PENDIENTE: CUPS Print Spooler Queue Management and Job Prioritization (prueba tautologica retirada; pendiente de comprobacion real)");
     }
-    // 4431. Network Printer Socket Protocol (AppSocket / RAW 9100)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4431] SIN-SUSTRATO: Network Printer Socket Protocol (AppSocket / RAW 9100) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4432. Printer Consumables Status Query (Ink / Paper Level)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4432] SIN-SUSTRATO: Printer Consumables Status Query (Ink / Paper Level) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4433. Duplex Page Layout and Collation Reordering Algorithm
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4433] PENDIENTE: Duplex Page Layout and Collation Reordering Algorithm (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4434. Local USB Printer Class Descriptor Detection (USB 0x07)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4434] SIN-SUSTRATO: Local USB Printer Class Descriptor Detection (USB 0x07) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4435. Epoch CCXXIX Grand Master: IPP Printing Spooler & mDNS ZeroConf Verified
     {
@@ -53091,61 +51886,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // ── ÉPOCA CCXXXI: Aceleracion GPU Vulkan Compute / OpenCL para Inteligencia Artificial y Tensores (#4446-#4455) ──
-    // 4446. Vulkan Compute Pipeline Layout and Descriptor Set Binding
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4446] SIN-SUSTRATO: Vulkan Compute Pipeline Layout and Descriptor Set Binding (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4447. SPIR-V Compute Shader Bytecode Validation (OpTypeTensor)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4447] SIN-SUSTRATO: SPIR-V Compute Shader Bytecode Validation (OpTypeTensor) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4448. Multi-Threaded Workgroup Dispatch (vkCmdDispatch 3D Grid)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4448] SIN-SUSTRATO: Multi-Threaded Workgroup Dispatch (vkCmdDispatch 3D Grid) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4449. General Matrix Multiply (GEMM) 2D Tiled Tensor Acceleration
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4449] SIN-SUSTRATO: General Matrix Multiply (GEMM) 2D Tiled Tensor Acceleration (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4450. FP16 Half-Precision SIMD Tensor Multiplication Engine
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4450] SIN-SUSTRATO: FP16 Half-Precision SIMD Tensor Multiplication Engine (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4451. Convolution 2D Layer Compute Shader Execution Pipeline
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4451] SIN-SUSTRATO: Convolution 2D Layer Compute Shader Execution Pipeline (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4452. Activation Functions (ReLU, GELU, Sigmoid) Vector Evaluation
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4452] PENDIENTE: Activation Functions (ReLU, GELU, Sigmoid) Vector Evaluation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4453. Host-to-Device Zero-Copy Shared Memory Tensor Buffer Passing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4453] SIN-SUSTRATO: Host-to-Device Zero-Copy Shared Memory Tensor Buffer Passing (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4454. Compute-to-Graphics Pipeline Synchronization (VkEvent Barrier)
     {
@@ -53235,13 +51981,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // ── ÉPOCA CCXXXIII: Raiz de Confianza Hardware TPM 2.0 (TCG CRB, PCR 0-7) y Firma Criptografica de Modulos LKM (Ed25519) (#4466-#4475) ──
-    // 4466. TPM 2.0 TCG Command Response Buffer (CRB) MMIO Mapping (0xFED40000)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4466] SIN-SUSTRATO: TPM 2.0 TCG Command Response Buffer (CRB) MMIO Mapping (0xFED40000) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4467. Platform Configuration Register (PCR) Bank Discovery (SHA-256)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -53255,20 +51994,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4468] PENDIENTE: PCR 0..7 Cumulative Boot Stage Measurement Extension (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4469. TPM2_Seal Secret Key Binding to Platform State Policy
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4469] SIN-SUSTRATO: TPM2_Seal Secret Key Binding to Platform State Policy (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4470. TPM2_Unseal Cryptographic Key Recovery for LUKS2 RootFS
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4470] SIN-SUSTRATO: TPM2_Unseal Cryptographic Key Recovery for LUKS2 RootFS (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4471. Kernel Public Root Key Embedding in Core ELF Image
     {
@@ -53307,13 +52032,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // ── ÉPOCA CCXXXIV: Pila de Red SMB3/CIFS (NTLMv2/AES-GCM), Tuneles USB4/Thunderbolt y Controladores USB HID Especializados (#4476-#4485) ──
-    // 4476. SMB 3.1.1 Protocol Negotiation and Dialect Handshake (Port 445)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4476] SIN-SUSTRATO: SMB 3.1.1 Protocol Negotiation and Dialect Handshake (Port 445) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4477. NTLMv2 Session Authentication and Cryptographic Challenge
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -53321,33 +52039,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4477] PENDIENTE: NTLMv2 Session Authentication and Cryptographic Challenge (prueba tautologica retirada; pendiente de comprobacion real)");
     }
-    // 4478. AES-128-GCM Transparent SMB Payload Encryption
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4478] SIN-SUSTRATO: AES-128-GCM Transparent SMB Payload Encryption (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4479. Local Path Sharing and Windows/macOS Interoperability (/home)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4479] PENDIENTE: Local Path Sharing and Windows/macOS Interoperability (/home) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4480. USB4 / Thunderbolt 4 PCIe Tunneling Router Initialization (40 Gbps)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4480] SIN-SUSTRATO: USB4 / Thunderbolt 4 PCIe Tunneling Router Initialization (40 Gbps) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4481. External PCIe eGPU Hotplug Event Notification and BAR Assignment
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4481] SIN-SUSTRATO: External PCIe eGPU Hotplug Event Notification and BAR Assignment (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4482. USB HID Joystick/Gamepad 64-Byte Report Parsing Engine
     {
@@ -53420,13 +52117,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4491] PENDIENTE: Portix Server Headless Optimization (< 48 MB RAM Quota) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4492. Portix Desktop High-Performance 60 FPS Wayland Surface
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4492] SIN-SUSTRATO: Portix Desktop High-Performance 60 FPS Wayland Surface (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4493. Portix Embedded Ultra-Low Footprint Mode (< 24 MB RAM)
     {
@@ -53540,26 +52230,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4507] PENDIENTE: Dynamic Font Scaling Factor (100% to 200%) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
-    // 4508. Text-to-Speech (TTS) Speech Synthesizer Queue
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4508] SIN-SUSTRATO: Text-to-Speech (TTS) Speech Synthesizer Queue (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4509. StickyKeys and Modifier Latching Emulation
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4509] PENDIENTE: StickyKeys and Modifier Latching Emulation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4510. Screen Reader Focus Tracking across Wayland Surfaces
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4510] SIN-SUSTRATO: Screen Reader Focus Tracking across Wayland Surfaces (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
     // 4511. Audio Cue Generation for Window Management Events
     {
@@ -53598,13 +52274,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // === ÉPOCA CCXXXVIII: ASISTENTE DE MIGRACIÓN DE PERFILES (portix-migrate) ===
-    // 4516. Heterogeneous Partition Scanner (NTFS, EXT4, FAT32)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4516] SIN-SUSTRATO: Heterogeneous Partition Scanner (NTFS, EXT4, FAT32) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
     // 4517. Windows Profile Discovery (/Users/*)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -53815,25 +52484,19 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CCXLI: Ultra-Rendimiento Microarquitectónico de CPU & HugePages ──
     {
-        println!("[TEST 4546] SIN-SUSTRATO: Transparent Huge Pages (THP) 2MB Mapping (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4547] SIN-SUSTRATO: Massive 1GB HugePages Continuous Allocation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4548] SIN-SUSTRATO: CR4.PCID Process Context Identifier Tracking (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4549] SIN-SUSTRATO: Selective INVPCID Invalidation without Full TLB Flush (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4550] PENDIENTE: Zero-Allocation Context Switch Path (O(1) Deterministic) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4551] PENDIENTE: Per-CPU Lockless Slab Pool Cache Line Isolation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4552] PENDIENTE: 64-Byte Cache Line Alignment (Anti-False Sharing) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4553] PENDIENTE: Microarchitectural Hardware Prefetch (prefetcht0/nta) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4554] SIN-SUSTRATO: AVX2/AVX-512 SIMD Vectorized Checksum Acceleration (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4555] RESUMEN-DE-EPOCA: Epoch CCXLI Grand Master: Non-Temporal Memory Streaming (movntdq) (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCXLII: Pila Gráfica Nativa DRM/KMS en Rust ──
     {
-        println!("[TEST 4556] SIN-SUSTRATO: DRM/KMS Primary Connector Detection (eDP & HDMI) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4556] SIN-SUSTRATO (T-125): DRM/KMS Primary Connector Detection (eDP & HDMI) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4557] PENDIENTE: Dynamic Display Modes Enumeration (1080p@144Hz & 4K@120Hz) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4558] SIN-SUSTRATO: Variable Refresh Rate (VRR / FreeSync / G-Sync) State (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4559] PENDIENTE: Atomic Modesetting Commit Property Transaction (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4560] SIN-SUSTRATO: Primary and Hardware Cursor Plane PlaneType Multiplexing (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4560] SIN-SUSTRATO (T-125): Primary and Hardware Cursor Plane PlaneType Multiplexing (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4561] PENDIENTE: CRTC VBlank Counter and Vertical Blank Synchronization (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4562] PENDIENTE: Direct Scanout Pipeline for Fullscreen Workloads (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4563] PENDIENTE: Multimonitor Display Matrix Coordinate Translation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
@@ -53846,11 +52509,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4566] PENDIENTE: GEM Buffer Object (BO) Allocation in Dedicated VRAM (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4567] PENDIENTE: TTM Dynamic Migration between VRAM and GTT Memory Domains (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4568] PENDIENTE: Pinned Buffer Protection against Eviction Throttling (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4569] SIN-SUSTRATO: 64-Bit GTT Physical Address Remapping for GPU Buffers (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4570] SIN-SUSTRATO: GPU Command DMA Ring Buffer Packet Submission (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4571] PENDIENTE: Ring Head/Tail Pointer Synchronization and Flushes (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4572] PENDIENTE: Hardware Sync Fence Creation and TSC Timestamping (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4573] SIN-SUSTRATO: Asynchronous CPU-GPU Fence Signaling without Spinlock (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4574] PENDIENTE: VRAM Allocation Tracking and Memory Limit Enforcement (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4575] RESUMEN-DE-EPOCA: Epoch CCXLIII Grand Master: Zero-Copy GPU Buffer Sharing (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
@@ -53865,7 +52525,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4581] PENDIENTE: High-Contrast Theme for Accessibility Compliance (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4582] PENDIENTE: Multi-Window Z-Ordering and Focus Elevation Tracking (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4583] PENDIENTE: Damage Tracking and Partial Dirty Rectangles Redraw (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4584] SIN-SUSTRATO: Fluid 144+ FPS Animation Spring Physics Interpolation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4585] RESUMEN-DE-EPOCA: Epoch CCXLIV Grand Master: Color Space Mapping (sRGB to Linear) (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
@@ -53877,7 +52536,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4589] PENDIENTE: Four-Finger Swipe Mission Control Windows Overview (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4590] PENDIENTE: Palm Rejection Contact Area and Pressure Thresholding (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4591] PENDIENTE: Portix-Bar Modular Workspace and Status Pager Dispatch (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4592] SIN-SUSTRATO: System Tray Status Indicators (Wi-Fi 6E, BT 5.4, Battery) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4593] PENDIENTE: Portix-Runner Spotlight Fuzzy Search Indexing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4594] PENDIENTE: Real-time Inline Mathematical Expression Evaluation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4595] RESUMEN-DE-EPOCA: Epoch CCXLV Desktop Shell Achieved (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
@@ -53890,7 +52548,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4598] PENDIENTE: Multi-Tab File Manager Isolation and Tab Reordering (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4599] PENDIENTE: Quick Look Preview Rendering (Spacebar Invocation) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4600] PENDIENTE: Asynchronous File Copy Pipeline with Progress Tracking (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4601] SIN-SUSTRATO: Portix-Term 240 FPS Direct GPU Frame Dispatch (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4602] PENDIENTE: Typographic Ligatures Parsing (=>, !=, ->) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4603] PENDIENTE: Split Pane Matrix (Horizontal/Vertical Multiplexing) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4604] PENDIENTE: ANSI TrueColor 24-Bit RGB Stream Decoding (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
@@ -53900,9 +52557,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ── Época CCXLVII: Telemetría de Sistema Portix-Monitor & Portix-Settings ──
     {
         println!("[TEST 4606] PENDIENTE: Real-time 60 FPS Multi-Core CPU Vector History (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4607] SIN-SUSTRATO: RAM Breakdown: Anonymous, PageCache, THP 2MB/1GB and ZSwap (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4608] SIN-SUSTRATO: Dedicated GPU VRAM and DMA Ring Buffer Utilization (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4609] SIN-SUSTRATO: Interactive Process Table CFS Priority Nice Adjustment (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4610] PENDIENTE: Process Signal Dispatch and Termination (Kill) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4611] PENDIENTE: Dynamic Theme Switching (Dark, Light, OLED Black) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4612] PENDIENTE: Accent Color Palette Hot-Reloading (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
@@ -53913,14 +52567,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CCXLVIII: Pila Web Acelerada & Decodificación de Vídeo VA-API ──
     {
-        println!("[TEST 4616] SIN-SUSTRATO: Web-Engine GPU Composite Layers on DRM/KMS (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4617] PENDIENTE: HTTP/2 HPACK Header Compression and Stream Demux (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4618] PENDIENTE: HTTP/3 QUIC UDP 0-RTT Connection Establishment (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4619] PENDIENTE: TLS 1.3 High-Throughput Cipher Stream (AES-256-GCM) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4620] PENDIENTE: VA-API Hardware Video Decoding Session Initialization (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4621] SIN-SUSTRATO: AOMedia AV1 Main 10-bit Stream Parsing (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4622] SIN-SUSTRATO: Google VP9 Profile 2 4K HDR Zero-Copy Decoding (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4623] SIN-SUSTRATO: Video Surface DRM/KMS Overlay Plane Synchronization (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4624] PENDIENTE: Sub-Millisecond Frame Latency (<0.5ms) Zero Dropped Frames (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4625] RESUMEN-DE-EPOCA: Epoch CCXLVIII Grand Master: Web Acelerado & VA-API 4K/8K Engine (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
@@ -53928,26 +52578,22 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ── Época CCXLIX: Perfeccionamiento de Portátiles & Eficiencia S0ix ──
     {
         println!("[TEST 4626] PENDIENTE: Modern Standby S0ix Low Power Idle State Transition (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4627] SIN-SUSTRATO: Laptop Lid Closed Event Sub-0.2W Power Drain Cap (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4628] PENDIENTE: Fast Resume from S0ix (<150ms) without State Loss (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4629] PENDIENTE: Fn Key Screen Brightness PWM Dimming (Flicker-Free 24kHz) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4630] PENDIENTE: Fn Key Audio Volume Adjustment with Logarithmic dB Curve (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4631] PENDIENTE: Fn Key External Display Mirror and Extend Switcher (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4632] PENDIENTE: Silent 0 dB Fan Stop Profile Below 50C (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4633] PENDIENTE: Active Hardware PWM Fan Curve Hysteresis Response (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4634] SIN-SUSTRATO: Dynamic Battery Drain Telemetry and Smart Conservation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4635] RESUMEN-DE-EPOCA: Epoch CCXLIX Grand Master: Laptop Power Perfection & Modern Standby (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCL: Ecosistema Flatpak & Contenedores OCI Ligeros ──
     {
-        println!("[TEST 4636] SIN-SUSTRATO: Portix-Box OCI Container Manifest Deserialization (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4637] SIN-SUSTRATO: Shared-Kernel Namespaces Isolation (PID, Mount, Net, IPC, UTS) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4638] SIN-SUSTRATO: cgroups v2 Hierarchical CPU and Memory Hard Caps (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4639] SIN-SUSTRATO: Virtual Ethernet Pair (veth) and Private Bridge Networking (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4640] SIN-SUSTRATO: Instantaneous Container Cold Start (<25ms Overhead) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4637] SIN-SUSTRATO (T-201): Shared-Kernel Namespaces Isolation (PID, Mount, Net, IPC, UTS) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4638] SIN-SUSTRATO (T-201): cgroups v2 Hierarchical CPU and Memory Hard Caps (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4639] SIN-SUSTRATO (T-201): Virtual Ethernet Pair (veth) and Private Bridge Networking (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4641] PENDIENTE: Flatpak Sandbox Landlock Filesystem Access Restriction (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4642] SIN-SUSTRATO: Seccomp-BPF Syscall Filter Enforcement on Ring-3 Apps (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4642] SIN-SUSTRATO (T-079): Seccomp-BPF Syscall Filter Enforcement on Ring-3 Apps (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4643] PENDIENTE: xdg-desktop-portal Native Permission Mediation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4644] PENDIENTE: Flathub 1-Click Application Bundle Ingestion (Spotify, Discord, VS Code, OBS) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4645] RESUMEN-DE-EPOCA: Epoch CCL Grand Master: 250 Epochs Milestone - Desktop Suite, Web, Laptop & OCI Achieved (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
@@ -53958,9 +52604,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4646] PENDIENTE: Asynchronous Multi-Monitor Pipeline without Vertical Tearing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4647] PENDIENTE: Independent Per-Display Fractional Scaling (100% to 200%) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4648] PENDIENTE: Mixed Refresh Rates Synchronization (4K@144Hz + 1080p@60Hz) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4649] SIN-SUSTRATO: Dual DisplayPort 2.1 UHBR20 & HDMI 2.1 FRL6 Link Training (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4650] PENDIENTE: Direct Scanout Compositor Bypass for Fullscreen Workloads (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4651] SIN-SUSTRATO: Input Latency Reduction (<1ms) Direct Frame Submission (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4652] PENDIENTE: Display Mirror, Extend and Span Matrix Modes (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4653] PENDIENTE: High-Frequency CRTC VBlank Interrupt Demultiplexing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4654] PENDIENTE: Sub-Millisecond Display Hotplug Event Processing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
@@ -53969,15 +52613,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CCLII: Pipeline de Color HDR10, Rec.2020 & Controladores Gaming ──
     {
-        println!("[TEST 4656] SIN-SUSTRATO: HDR10 10-Bit Dynamic Range Framebuffer Allocation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4657] PENDIENTE: SMPTE ST 2084 Perceptual Quantizer (PQ) Curve Mapping (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4658] PENDIENTE: Wide Color Gamut BT.2020 and DCI-P3 Matrix Calibration (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4659] PENDIENTE: Hardware 12-Bit LUT Gamma Correction Curve Programming (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4660] PENDIENTE: Portix-GameMode Intelligent P-Core / E-Core Scheduling (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4661] SIN-SUSTRATO: DualSense Wireless Bluetooth & USB HID Driver Initialization (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4662] PENDIENTE: DualSense Adaptive Triggers Pressure Curve Resistance (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4663] SIN-SUSTRATO: Voice Coil Haptic Feedback Actuator Frequency Modulation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4664] SIN-SUSTRATO: Xbox Wireless Controller Bluetooth Low Latency Protocol (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4665] RESUMEN-DE-EPOCA: Epoch CCLII Grand Master: HDR10 Wide Gamut & Pro Gaming Controllers (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
@@ -53987,11 +52627,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4667] PENDIENTE: Windows Security ACL Mapping to Native POSIX Permissions (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4668] PENDIENTE: exFAT Large File (>4GB) Allocation and Directory Hash Trees (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4669] PENDIENTE: TexFAT Transactional Safe Commit against Abrupt Power Loss (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4670] SIN-SUSTRATO: Thunderbolt 4 / USB4 40 Gbps PCIe Tunnel Negotiation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4671] SIN-SUSTRATO: Multi-Function Hub DisplayPort Alt-Mode Hot-Plug Event (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4672] PENDIENTE: USB-PD (Power Delivery) 100W Contract Negotiation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4673] SIN-SUSTRATO: Integrated Gigabit Ethernet Realtek/Intel Dock Link State (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4674] SIN-SUSTRATO: CUPS/IPP Everywhere Driverless Network Printer Discovery (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4675] RESUMEN-DE-EPOCA: Epoch CCLIII Grand Master: NTFS/exFAT & Thunderbolt 4 Peripherals (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
@@ -54011,14 +52647,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CCLV: Seguridad Empresarial, Cifrado TPM 2.0 & Privacidad ──
     {
-        println!("[TEST 4686] SIN-SUSTRATO: Full Disk Encryption Sealed to TPM 2.0 PCRs 0 to 7 (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4687] SIN-SUSTRATO: Transparent Hardware TPM2_Unseal Key Derivation (AES-XTS-256) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4688] PENDIENTE: Tampered Firmware PCR Mismatch Boot Lock & Passphrase Gate (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4689] PENDIENTE: Strict Zero Forced Telemetry Policy (100% Anonymous Opt-In) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4690] PENDIENTE: Local Outgoing Network Socket Audit Ring Buffer (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4691] PENDIENTE: Interactive Real-Time Application Network Firewall Rules (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4692] SIN-SUSTRATO: Hardware Microphone Active Access Virtual LED Telemetry (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4693] SIN-SUSTRATO: USB/MIPI Camera Stream Privacy Guard & Visual Portix-Bar LED (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4694] PENDIENTE: Per-Application Granular Hardware Permission Revocation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4695] RESUMEN-DE-EPOCA: Epoch CCLV Grand Master: Enterprise Security, TPM 2.0 & Absolute Privacy Achieved (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
@@ -54039,23 +52671,17 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CCLVII: Orquestación Ligera de Contenedores pbox ──
     {
-        println!("[TEST 4706] SIN-SUSTRATO: Docker-Compatible CLI Interface (pbox run/ps/stop/logs) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4707] PENDIENTE: Microservices Rapid Cold-Start (PostgreSQL & Redis in <20ms) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4708] PENDIENTE: Virtual Ethernet Pair (veth) Automated Port Forwarding (5432, 6379) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4709] SIN-SUSTRATO: Dedicated cgroups v2 Memory & CPU Hard Limits per Service (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4710] SIN-SUSTRATO: Ephemeral OverlayFS Container Storage Layers Unmount & Cleanup (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4709] SIN-SUSTRATO (T-201): Dedicated cgroups v2 Memory & CPU Hard Limits per Service (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4711] PENDIENTE: Microservice Healthcheck Probe and Automatic Service Restart (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4712] SIN-SUSTRATO: Multi-Container Bridge Network Inter-Service Resolution (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4713] PENDIENTE: Host Volume Bind-Mount Direct Zero-Copy Pass-Through (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4714] SIN-SUSTRATO: Graceful SIGTERM Container Shutdown Traps and Resource Release (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4715] RESUMEN-DE-EPOCA: Epoch CCLVII Grand Master: pbox Microservices Container Runtime (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCLVIII: Terminal GPU Multiplexada & Experiencia OOBE ──
     {
-        println!("[TEST 4716] SIN-SUSTRATO: GPU-Accelerated Terminal Split-Screen Matrix (NxM Multiplexing) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4717] PENDIENTE: Independent TrueColor 24-Bit ANSI Virtual Buffers Rendering (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4718] SIN-SUSTRATO: Sub-Millisecond Input Latency on Multi-Pane Workloads (240 FPS) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4719] PENDIENTE: OOBE Welcome Wizard: Region, Keyboard and Language Localization (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4720] PENDIENTE: OOBE Smooth User Setup and Zero-Telemetry Explicit Opt-In Gate (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4721] PENDIENTE: Out of Box Desktop Visual Theme Customization (OLED/Dark/Light) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
@@ -54069,7 +52695,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         println!("[TEST 4726] PENDIENTE: Windows 11 BitLocker / NTFS Filesystem Detection on NVMe Drive (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4727] PENDIENTE: Non-Destructive NTFS Volume Shrink Allocation for Dual-Boot (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4728] SIN-SUSTRATO: Unified Extensible Firmware Interface (UEFI) ESP Slot Partitioning (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4729] PENDIENTE: Portix / Windows Boot Manager Dual Bootloader Entry Registration (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4730] PENDIENTE: Automated Portix-Migrate Windows User Profile Directory Discovery (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4731] PENDIENTE: Selective Import of Documents, Pictures, and Desktop User Files (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
@@ -54084,7 +52709,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4736] PENDIENTE: Tri-Band 2.4 / 5.0 / 6.0 GHz Wireless Beacon Scan Enumeration (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4737] PENDIENTE: WPA3-SAE Dragonfly Handshake Authentication & Dynamic Key Derivation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4738] PENDIENTE: Real-Time Signal Quality (RSSI -44 dBm) and Link Speed (2400 Mbps) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4739] SIN-SUSTRATO: Zero-Packet-Drop Roaming (802.11r) Between Access Points (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4740] PENDIENTE: Portix-Bar Native Wi-Fi Dropdown Menu and Quick Network Switcher (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4741] PENDIENTE: xdg-desktop-portal D-Bus Broker Initialization (org.freedesktop.portal) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4742] PENDIENTE: Native FileChooser Portal Interactive File Picker and Dialog (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
@@ -54096,7 +52720,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ── Época CCLXI: Expansión de Linux ABI 450+ Syscalls & clone3 ──
     {
         println!("[TEST 4746] PENDIENTE: clone3 Syscall with CLONE_CLEAR_SIGHAND Flag (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4747] SIN-SUSTRATO: clone3 Direct Insertion into cgroups v2 Hierarchy (CLONE_INTO_CGROUP) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4747] SIN-SUSTRATO (T-201): clone3 Direct Insertion into cgroups v2 Hierarchy (CLONE_INTO_CGROUP) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4748] PENDIENTE: Deterministic Process Descriptors (pidfd_open Syscall 434) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4749] PENDIENTE: pidfd_send_signal Target Verification Without Race Conditions (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4750] PENDIENTE: pidfd_getfd Descriptor Duplication Across Process Boundaries (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
@@ -54112,10 +52736,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4756] PENDIENTE: Vectorized Multiple Futex Waiting (futex_waitv Syscall 449) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4757] PENDIENTE: High-Resolution Monotonic Futex Timeout Evaluation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4758] PENDIENTE: Zero-Lock Contention on Multi-Threaded AAA Gaming Loops (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4759] SIN-SUSTRATO: Direct Proton / Wine Synchronization Primitive Interception (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4760] PENDIENTE: Sub-Microsecond Lock Wake-Up Latency under CFS Multicore Load (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4761] SIN-SUSTRATO: Shared Futex Hash Table Dynamic Resizing and Bucket Stripping (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4762] SIN-SUSTRATO: Real-time Mutex Priority Inheritance Protocol Enforcement (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4762] SIN-SUSTRATO (T-155): Real-time Mutex Priority Inheritance Protocol Enforcement (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4763] PENDIENTE: Atomic Robust Futex Recovery upon Abnormal Thread Termination (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4764] PENDIENTE: Seamless Compatibility with glibc 2.38+ and Musl NPTL Pthreads (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4765] RESUMEN-DE-EPOCA: Epoch CCLXII Grand Master: FUTEX2 Vectorized Synchronization for Gaming (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
@@ -54123,28 +52745,25 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CCLXIII: io_uring de Alto Rendimiento & Netlink AF_NETLINK ──
     {
-        println!("[TEST 4766] SIN-SUSTRATO: io_uring_setup Submission and Completion Queue Rings (SQ/CQ) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4766] SIN-SUSTRATO (T-195): io_uring_setup Submission and Completion Queue Rings (SQ/CQ) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4767] PENDIENTE: Asynchronous Non-Blocking Zero-Copy File Read/Write Operations (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4768] PENDIENTE: Polled E/S (IORING_SETUP_IOPOLL) Exceeding 100,000 IOPS (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4769] PENDIENTE: Ring Fixed Buffers (IORING_REGISTER_BUFFERS) Registration (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4770] SIN-SUSTRATO: Netlink Sockets (AF_NETLINK) Route and Interface Query Emulation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4771] PENDIENTE: Standard Linux Network Utilities (ip, ss, route) Seamless Execution (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4772] PENDIENTE: Virtual /proc and /sys (SysFS) PCI Bus Device Hierarchy (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4773] PENDIENTE: /proc/cpuinfo and /proc/meminfo Deterministic Format Parity (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4774] SIN-SUSTRATO: /sys/class/drm Hardware Connector and Mode Introspection (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4774] SIN-SUSTRATO (T-125): /sys/class/drm Hardware Connector and Mode Introspection (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4775] RESUMEN-DE-EPOCA: Epoch CCLXIII Grand Master: io_uring 100k IOPS & Netlink SysFS Parity (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCLXIV: Centro de Silicio, MSRs Térmicos & RAPL Milivatios ──
     {
         println!("[TEST 4776] PENDIENTE: Direct MSR IA32_THERM_STATUS (0x19C) Per-Core Temperature Reads (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4777] SIN-SUSTRATO: Running Average Power Limit (RAPL 0x611) Exact Milliwatt Telemetry (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4778] PENDIENTE: Intel Power Limits (PL1, PL2, Tau) Dynamic Window Programming (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4779] PENDIENTE: AMD Precision Boost Overdrive (PPT, TDC, EDC) Workstation Profile (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4780] PENDIENTE: Intelligent Undervolting Frequency Curve Voltage Tuning (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4781] PENDIENTE: Anti-Oscillation Hysteresis Fan Curve Modulation (0 dB to 100%) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4782] PENDIENTE: AC Power Connected Maximum Performance Governor Auto-Switch (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4783] SIN-SUSTRATO: Unplugged Extreme Battery Conservative Frequency Throttling (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4784] PENDIENTE: XMP 3.0 & AMD EXPO High-Speed Memory Profile Auto-Configuration (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4785] RESUMEN-DE-EPOCA: Epoch CCLXIV Grand Master: Silicon Overclocking, RAPL & Power Mastery (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
@@ -54157,8 +52776,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4789] PENDIENTE: Zero Unhandled Kernel Panics Across 5,140+ Automated Checks (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4790] PENDIENTE: 100% Freestanding Pure Rust Execution (0 External Crate Crutches) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4791] PENDIENTE: Dual BIOS & UEFI Universal Boot Compatibility Retained (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4792] SIN-SUSTRATO: Seamless Desktop Transition between Tiling and Floating Wayland Compositors (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4793] SIN-SUSTRATO: Enterprise Level Confidentiality Sealed via Hardware TPM 2.0 PCRs (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4794] RESUMEN-DE-EPOCA: Culmination of 1,000 Engineering Phases (v2.0 'Titan' Milestone) (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4795] RESUMEN-DE-EPOCA: Epoch CCLXV Grand Master: PORTIX OS v2.0 'TITAN' OFFICIALLY CONSECRATED (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
@@ -54166,14 +52783,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ── Época CCLXVI: Épica 21 — Navegadores Web Comerciales (Chromium & Firefox) ──
     {
         println!("[TEST 4796] PENDIENTE: Chromium Blink & V8 Engine Runtime Initial Handshake (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4797] SIN-SUSTRATO: Firefox Gecko & SpiderMonkey JIT Canvas Binding Parity (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4798] SIN-SUSTRATO: Content Decryption Module (CDM) Widevine DRM L1/L3 Hardware Ring (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4799] SIN-SUSTRATO: WebGPU WGSL Compute Shaders Hardware Dispatch (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4800] PENDIENTE: Zero-Copy VA-API Video Pipeline Overlay for 4K/8K 60FPS (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4801] SIN-SUSTRATO: Multi-Process Tab Isolation with Landlock & Seccomp Sandbox (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4802] PENDIENTE: Fullscreen Direct Scanout Frame Bypass for Web Media (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4803] PENDIENTE: HTTP/3 QUIC 0-RTT Stream Multiplexing in Native Web Engine (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4804] SIN-SUSTRATO: Touch and Trackpad Smooth Pinch-to-Zoom Inertial Gestures in Web (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4805] RESUMEN-DE-EPOCA: Epoch CCLXVI Grand Master: Epic 21 - Commercial Web Browsers & Media Engine (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
@@ -54183,7 +52795,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4807] PENDIENTE: 1-Click Atomic Installation with Cryptographic GPG Signatures (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4808] PENDIENTE: xdg-desktop-portal FileChooser Native Preview & Path Translation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4809] PENDIENTE: xdg-desktop-portal OpenURI Safe Default Browser Redirection (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4810] SIN-SUSTRATO: Portix-Store Integrated Graphical Catalog & Category Filters (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4811] PENDIENTE: Flatpak Sandbox Landlock Fine-Grained Permissions Revocation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4812] RESUMEN-DE-EPOCA: Zero-Overhead Sandboxed App Launching (VS Code, Spotify, Discord) (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4813] PENDIENTE: Background Silent Delta Updates for Installed Flatpak Bundles (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
@@ -54194,28 +52805,17 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ── Época CCLXVIII: Épica 23 — Hardware Integral de Portátiles Modernos ──
     {
         println!("[TEST 4816] PENDIENTE: Intel Wi-Fi 6E/7 (AX210/BE200) PCIe Driver Initialization (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4817] SIN-SUSTRATO: MediaTek MT7922 & Realtek RTL8852 Wireless Chipsets Autodetect (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4818] PENDIENTE: Tri-Band 6 GHz 160/320 MHz Channel Negotiation with WPA3-SAE (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4819] SIN-SUSTRATO: Bluetooth 5.4 Low Energy Audio with High-Efficiency LC3 Codec (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4820] PENDIENTE: Modern Standby S0ix Sub-0.18W Ultra-Low Power Draw (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4821] SIN-SUSTRATO: Sub-120ms Instant Wake from Sleep on Laptop Lid Open (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4822] PENDIENTE: Hardware PWM 24kHz Display Brightness Curve Anti-Flicker (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4823] PENDIENTE: Logarithmic Decibel Volume Curve with Audio Amp Headroom (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4824] SIN-SUSTRATO: Active Thermal Fan Profile with 0 dB Fan Stop Under 50C (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4825] RESUMEN-DE-EPOCA: Epoch CCLXVIII Grand Master: Epic 23 - Modern Laptop Hardware & Power Mastery (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCLXIX: Épica 24 — Gráficos Extremos en Torres PC (NVIDIA & AMD) ──
     {
-        println!("[TEST 4826] SIN-SUSTRATO: NVIDIA GeForce RTX 30/40/50 Open GPU Kernel Modules Integration (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4827] SIN-SUSTRATO: AMD Radeon RX 7000/8000 RDNA 3/4 Native DRM/KMS Driver (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4828] PENDIENTE: Asynchronous Multimonitor Sync: 4K@144Hz + 1080p@60Hz Zero-Tearing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4829] SIN-SUSTRATO: Variable Refresh Rate (VRR FreeSync & G-Sync) Timing Pipeline (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4830] SIN-SUSTRATO: HDR10 SMPTE ST 2084 PQ Curve & BT.2020 Color Calibration (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4831] PENDIENTE: Hardware 12-Bit LUT Per-Channel Gamma Correction Programming (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4832] SIN-SUSTRATO: Portix-GameMode Direct Scanout Bypass (0.68ms Input Latency) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4833] SIN-SUSTRATO: Intelligent Hybrid P-Core Priority & E-Core Background Pinning (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4834] SIN-SUSTRATO: Sony DualSense Wireless Adaptive Triggers & Haptic Modulation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4835] RESUMEN-DE-EPOCA: Epoch CCLXIX Grand Master: Epic 24 - Extreme Desktop Graphics & Pro Gaming (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
@@ -54223,11 +52823,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         println!("[TEST 4836] PENDIENTE: Native NTFS Read/Write with USN Journal ($UsnJrnl) Consistency (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4837] PENDIENTE: exFAT TexFAT Transactional Commit Resilient to Abrupt Disconnects (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4838] SIN-SUSTRATO: Thunderbolt 4 / USB4 40Gbps PCIe Tunnel & Dual DP Alt-Mode Hotplug (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4839] SIN-SUSTRATO: USB-PD (Power Delivery) 100W Smart Contract Negotiation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4840] SIN-SUSTRATO: Driverless Printing with CUPS / IPP Everywhere (AirPrint & Mopria) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4841] PENDIENTE: Professional USB Audio DAC 384kHz / 32-Bit Bit-Perfect Playback (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4842] SIN-SUSTRATO: Driverless USB Video Class (UVC) Webcam Capture Zero-Latency DMA (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4843] PENDIENTE: Universal Plug-and-Play Hot-Plug Events Multiplexing & Automount (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4844] RESUMEN-DE-EPOCA: Comprehensive Cross-Epic Interoperability Suite (Epics 20 to 25) (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4845] RESUMEN-DE-EPOCA: Epoch CCLXX Grand Master: EPICS 20 TO 25 TRIUMPHANTLY CONSOLIDATED (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
@@ -54235,10 +52831,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CCLXXI: Épica 26 — Plataforma de Desarrollo Profesional Nativa ──
     {
-        println!("[TEST 4846] SIN-SUSTRATO: Native Docker & Podman CLI Integration without Heavy VMs (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4847] SIN-SUSTRATO: Docker Compose Microservices Multi-Container Orchestration (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4848] SIN-SUSTRATO: Zero-Overhead Portix-FS Container Subvolume File I/O (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4849] SIN-SUSTRATO: Official Rust Toolchain (rustup, cargo, clippy, rustfmt) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4850] PENDIENTE: Modern Python 3.12+ Scientific Stack (uv, poetry, NumPy, PyTorch) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4851] PENDIENTE: JavaScript / TypeScript Runtimes (Node.js, pnpm, bun, deno) on V8 (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4852] PENDIENTE: Go 1.23+ Compiler & Fast M:N Goroutine Profiling Engine (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
@@ -54253,7 +52845,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4857] PENDIENTE: Zero-Downtime Background Atomic OS Update Staging (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4858] PENDIENTE: Atomic Bootloader Slot Pointer Commutation on Next Cold Reboot (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4859] PENDIENTE: Cryptographic Ed25519 Image Signature & Merkle Tree Integrity (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4860] SIN-SUSTRATO: Hardware Watchdog Auto-Rollback to Prior Slot after 2 Boot Failures (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
+        println!("[TEST 4860] SIN-SUSTRATO (T-009): Hardware Watchdog Auto-Rollback to Prior Slot after 2 Boot Failures (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4861] PENDIENTE: Read-Only Root Filesystem with dm-verity Hardware Tamper Proofing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4862] PENDIENTE: Ephemeral OverlayFS Layering for /etc Configuration Diffs (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4863] PENDIENTE: Instant Factory Reset (<10s) Preserving All /home/user Data (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
@@ -54277,15 +52869,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CCLXXIV: Épica 29 — Seguridad Empresarial, Privacidad Transparente & TPM 2.0 ──
     {
-        println!("[TEST 4876] SIN-SUSTRATO: Hardware TPM 2.0 PCR0-7 Binding for Transparent AES-XTS-256 Decryption (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4877] SIN-SUSTRATO: Hardware Tamper Detection with Immediate Rejection on Altered Firmware (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4878] PENDIENTE: Zero Mandatory Telemetry Contract with Fully Auditable Local Outbound Logs (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4879] SIN-SUSTRATO: Hardware Privacy Sensor Indicators (Camera / Microphone Active LEDs) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4880] SIN-SUSTRATO: Interactive Process-Based Packet Filter Firewall with User Prompts (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4881] PENDIENTE: Fine-Grained Landlock LSM Sandbox Revocation for Background Services (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4882] PENDIENTE: Memory Address Space Layout Randomization (KASLR & PIE) Enforcement (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4883] SIN-SUSTRATO: Post-Quantum Hybrid Cryptography (ML-KEM-768 & Dilithium) Session Handshakes (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4884] SIN-SUSTRATO: Automated Enterprise Fleet Provisioning with Signed Attestation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4885] RESUMEN-DE-EPOCA: Epoch CCLXXIV Grand Master: Epic 29 - Enterprise Security & Transparent Privacy (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 

@@ -50,5 +50,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
 | `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; revisión actualizada tras las decisiones de la etapa C |
+| `713c94c` | T-204 nuevo (revisión de las retiradas de T-154): páginas gigantes para procesos, con 4546 y 4547 de `test_posix` |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

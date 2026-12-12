@@ -5,6 +5,8 @@ http,posix` en QEMU sin KVM, 2026-11-28.
 Resumen: TOTAL: 2506 | PASSED: 2504 | FAILED: 2. Los dos fallos (T-001 y L2b) son los de siempre con
 `--solo`: comprobaciones del cierre que leen ficheros de secciones que no se ejecutan.
 
+CI: **3144/3144/0** en la run 48956115888 (`daee773`).
+
 ## El cambio
 
 Decisión del usuario del 2026-11-28: **una sola tabla** («tabla_unica»).

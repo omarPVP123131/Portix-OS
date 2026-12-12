@@ -74,5 +74,6 @@ Dirección decidida (preguntas 1–3). Se completa con una RFC de diseño por id
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
 | `30ab9e3` | decisiones del 2026-11-28 (4) |
 | `c27f1b9` | T-148: `MODELO_DOS_ABIS.md` se cita como archivado (hoy en RFC-0012) |
+| `daee773` | T-205 nuevo (al hacer T-158): número de generación de la tabla de montajes en la ABI nueva |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

@@ -5,6 +5,8 @@ El mismo árbol que en [`antes.md`](antes.md), con el núcleo sin los fallos del
 Resumen: TOTAL: 2471 | PASSED: 2469 | FAILED: 2. Los dos fallos (T-001 y L2b) son los de siempre con
 `--solo`: comprobaciones del cierre que leen ficheros de secciones que no se ejecutan.
 
+CI: **3152/3152/0** en la run 49019176603 (`4b380b5`).
+
 ## El cambio
 
 Solo pruebas: el núcleo no cambia. Siete pruebas de `test_posix` que cuentan, todas sobre

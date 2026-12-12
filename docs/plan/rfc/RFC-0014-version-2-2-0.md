@@ -136,5 +136,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `713c94c` | Retiradas de T-154 revisadas: 4609 vuelve a T-155 y 4126 a `PENDIENTE`; T-203 y T-204 nuevos (RFC-0022, RFC-0013); certificado 3144/3144/0 en la run 48956115888 |
 | `daee773` | T-158 hecho: una sola tabla de montajes; `mountinfo`, `/proc/mounts`, `statmount` y `listmount` con los mismos ids, `/proc` y `/dev` incluidos; TEST 4946 rehecha y 4987 nueva; certificado 3144/3144/0 en la run 48956115888 |
 | `a4836ec` | T-181 hecho: `portix-wm` y `portix-wl` anuncian `zxdg_decoration_manager_v1` y deciden `server_side`; Qt6 sale con una sola barra en la sonda (run 49009894787); TEST 4988 nueva; certificado 3145/3145/0 en la run 49009894737 |
+| `4b380b5` | T-185 hecho: `/dev/dri/card0` con siete pruebas de `test_posix` que cuentan (4052…4054, antes `PENDIENTE` y `SIN-SUSTRATO`, y 4989…4992 nuevas), cada una comprobada con un fallo deliberado del núcleo; certificado 3152/3152/0 en la run 49019176603 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

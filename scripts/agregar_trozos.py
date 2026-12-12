@@ -125,6 +125,9 @@ ESPERADAS = 3152  # comprobaciones de la suite completa (la release exige todas)
 #   en un intento sin el cerrojo grande ya no mapea una página a cero; TEST 4969 (+1).
 # 3126 -> 3133: T-172 (RFC-0014): utimensat, utimes, setrlimit, prlimit64, fchown,
 #   process_madvise y mknod de bloques con la regla de Linux; TEST 4970 a 4976 (+7).
+# (3133 -> 3145: T-187 … T-181, cada paso en el CHANGELOG.)
+# 3145 -> 3152: T-185 (RFC-0014): /dev/dri/card0 con pruebas que cuentan; TEST 4052 a
+#   4054 (antes PENDIENTE y SIN-SUSTRATO) y 4989 a 4992 (+7).
 
 
 def cargar_tablas():

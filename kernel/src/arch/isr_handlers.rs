@@ -1936,6 +1936,14 @@ pub fn clear_stdin_blocked() {
     BLOCKED_STDIN_PID.store(0, Ordering::Release);
 }
 
+/// [T-190, RFC-0025] Borra el registro sólo si sigue siendo `pid`: el lector
+/// al que una señal saca de la espera (EINTR) deja de ser «el bloqueado en
+/// stdin»; si no, una tecla posterior despertaría a ese pid en otra espera (o
+/// a otro proceso que heredara el pid tras un SIGKILL).
+pub fn clear_stdin_blocked_si(pid: u64) {
+    let _ = BLOCKED_STDIN_PID.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Relaxed);
+}
+
 /// PID bloqueado en stdin (0 = ninguno), para despertarlo sin tomar cerrojos bloqueantes.
 pub fn stdin_blocked_pid() -> u64 { BLOCKED_STDIN_PID.load(Ordering::Acquire) }
 

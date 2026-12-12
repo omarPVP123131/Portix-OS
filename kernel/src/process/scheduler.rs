@@ -336,6 +336,7 @@ pub unsafe fn pick_next_ready() -> *mut Process {
             // de espera del BSP) tomaban el MISMO proceso y reanudaban dos veces
             // el mismo frame (#GP de núcleo al terminar gcc → as).
             (*ptr).state = ProcessState::Running;
+            (*ptr).espera_interrumpible = crate::process::ESPERA_NO; // [T-190] la espera terminó
             return ptr;
         }
         start = (start + 1) % MAX_PROCS;
@@ -430,6 +431,7 @@ unsafe fn contar_itimer(t: *mut [u64; 2], p: *mut Process, sig: u32) {
 pub unsafe fn preparar_cpu_para(next: *mut Process) {
     avisar_si_doble((*next).pid, "preparar_cpu_para");
     (*next).state = ProcessState::Running;
+    (*next).espera_interrumpible = crate::process::ESPERA_NO; // [T-190]
     (*next).en_cpu = crate::arch::percpu::indice_actual() as u8;
     (*next).ticks_used = 0;
     set_tss_rsp0((*next).kernel_stack_top as u64);
@@ -915,6 +917,7 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
         if kernel_preempt { crate::arch::percpu::actual().salida_en_espera.store(true, core::sync::atomic::Ordering::SeqCst); }
 
         (*next).state = ProcessState::Running;
+        (*next).espera_interrumpible = crate::process::ESPERA_NO; // [T-190]
         (*next).en_cpu = crate::arch::percpu::indice_actual() as u8;
         (*next).ticks_used = 0;
         set_tss_rsp0((*next).kernel_stack_top as u64);
@@ -1021,12 +1024,16 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 for fd in 0..MAX_FDS { super::fd_close(&mut *cur, fd); }
                 crate::syscall::cerrojos::soltar_dueno((*cur).pid);
             }
+            // [T-190] Sus hijos se quedan sin padre: los Zombie se recogen ya y
+            // los vivos pasan a ppid 0 (se recogerán solos al terminar).
+            if !(*cur).exec_retirando { crate::process::recoger_huerfanos(pid); }
             if (*cur).exec_retirando {
                 let _table = PROCESS_TABLE.lock();
                 // Secondary exec keeps the leader's identity, fds and mm.
                 // Its kernel stack was deferred on THIS CPU above, so the
                 // caller can later reap the slot without freeing our stack.
                 (*cur).exec_estacionado = true;
+                (*cur).espera_interrumpible = crate::process::ESPERA_NO; // [T-190] espera interna
                 (*cur).state = ProcessState::Blocked;
                 (*cur).sleep_until = 0;
                 (*cur).sig_pending = 0;

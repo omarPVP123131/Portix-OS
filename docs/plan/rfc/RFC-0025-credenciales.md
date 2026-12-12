@@ -150,6 +150,31 @@ Ninguna abierta.
     ese hueco dejaba al lector dormido hasta la tecla siguiente);
   - el bombeo del tick solo corre con el terminal del escritorio: ninguna prueba de la suite lo
     ejercita.
+- **2026-11-28 · Las señales y las esperas sin plazo (T-190).** El usuario eligió:
+  - una marca de espera interrumpible en el proceso: `kill` solo despierta a las esperas que la
+    llevan y las internas del núcleo no se tocan;
+  - revisar y arreglar todas las esperas sin plazo con el defecto: `SYS_RECV`, `waitpid` y la
+    lectura de la consola, cada una con su prueba que falla antes;
+  - incluir los futex: `SIGKILL` saca al momento a un futex sin plazo y su entrada de la tabla se
+    vacía al despertar.
+
+  Detalles tomados sin pregunta (revisables):
+  - dos valores de la marca: cualquier señal entregable (`SYS_RECV`, `waitpid`, consola,
+    `FUTEX_WAIT`, `futex_waitv`) o solo `SIGKILL` (`FUTEX_LOCK_PI`, que solo miraba `SIGKILL`);
+  - las señales de parada con la acción por defecto no despiertan;
+  - `SYS_RECV` despertado por una señal vuelve 0 (sin mensaje), como ya hacía al despertar sin
+    mensaje; `recv_message` de portix-rt ya repetía con 0.
+
+  Hallazgo y arreglo: un huérfano no cambiaba de padre (su `getppid` seguía dando el pid muerto) y,
+  al terminar, se quedaba Zombie para siempre con todo su espacio de direcciones (la TEST 4995 deja
+  uno y la 4904 fallaba por sus páginas COW). Se habló de cómo hacerlo mejor que Linux, que los
+  pasa a init o a un subreaper. El usuario eligió:
+  - en T-190, sin init: al morir un proceso, sus hijos vivos pasan a `ppid` 0 (como los lanzados
+    desde la consola) y se recogen solos al terminar, y los que ya son Zombie se recogen en ese
+    momento; los detenidos reciben `SIGHUP` y `SIGCONT` al morir el padre, no al recogerlo;
+    `getppid` da 0 (TEST 4999);
+  - que un Zombie sea solo un registro, con la memoria liberada al salir: T-207 (P1);
+  - `PR_SET_CHILD_SUBREAPER` para un supervisor propio: T-208 (P3).
 
 ## Criterio de aceptación
 

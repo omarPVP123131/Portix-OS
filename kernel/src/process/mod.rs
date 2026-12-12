@@ -4022,6 +4022,7 @@ pub fn process_create_into_args_auxv(
     proc.sig_rt_n = 0;
     proc.sig_blocked = 0;
     proc.sig_suspend_activo = false;
+    proc.espera_interrumpible = crate::process::ESPERA_NO;
     proc.sig_suspend_prev = 0;
     proc.sig_pending = 0;
     proc.ultimo_nr = 0;
@@ -4386,6 +4387,7 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     child.sig_rt_n = 0; // las senales pendientes no se heredan (POSIX fork)
     child.sig_blocked = parent.sig_blocked;
     child.sig_suspend_activo = false;
+    child.espera_interrumpible = crate::process::ESPERA_NO;
     child.sig_suspend_prev = 0;
     child.sig_pending = 0;
     child.niceness = parent.niceness;
@@ -4788,6 +4790,69 @@ fn salida_tiene_handoff(en_cpu: u8, pila: usize, retiro: bool) -> bool {
     en_cpu == types::SIN_CPU && (retiro || pila == 0)
 }
 
+/// [T-190, RFC-0025] Los hijos de `pid`, que muere, dejan de tener padre.
+/// Antes nadie los adoptaba: el `ppid` seguía apuntando al muerto, el hijo que
+/// terminaba después se quedaba Zombie para siempre y, como un Zombie de Portix
+/// conserva su espacio de direcciones hasta que lo recogen, retenía todas sus
+/// páginas (las COW compartidas incluidas). Portix no tiene init al que
+/// reasignarlos: pasan a `ppid` 0, como los lanzados desde la consola, y el
+/// trampolín de salida los recoge solos al terminar (`getppid` devuelve 0).
+/// Los que ya son Zombie se recogen aquí mismo. Los DETENIDOS reciben SIGHUP y
+/// SIGCONT (POSIX, grupo huérfano con miembros parados) para no quedarse
+/// congelados. Requiere el BKL, que serializa esto con los trampolines de los
+/// hijos: o el hijo ya publicó su Zombie y se recoge aquí, o leerá `ppid` 0.
+pub fn recoger_huerfanos(pid: u64) {
+    if pid == 0 { return; }
+    assert!(crate::arch::bkl::soy_dueno(), "recoger_huerfanos requires BKL");
+    loop {
+        let mut zombis = [(0u64, 0i32); 16];
+        let mut parados = [0u64; 8];
+        let (mut nz, mut np, mut quedan) = (0usize, 0usize, false);
+        {
+            let guard = PROCESS_TABLE.lock();
+            for slot in &guard.processes {
+                let h = slot.as_ptr() as *mut Process;
+                unsafe {
+                    if (*h).ppid != pid || (*h).pid == 0 || (*h).pid == pid
+                        || (*h).state == ProcessState::Dead || (*h).exec_estacionado { continue; }
+                    if (*h).state == ProcessState::Zombie {
+                        // Un trazador vivo distinto todavía puede recogerlo él.
+                        let otro_trazador = (*h).ptrace_traced && (*h).ptrace_tracer != pid
+                            && (*h).ptrace_tracer != 0;
+                        if !otro_trazador {
+                            if nz == zombis.len() { quedan = true; continue; }
+                            zombis[nz] = ((*h).pid, (*h).wait_status());
+                            nz += 1;
+                        }
+                    } else if (*h).state == ProcessState::Stopped && np < parados.len() {
+                        parados[np] = (*h).pid;
+                        np += 1;
+                    }
+                    (*h).ppid = 0;
+                }
+            }
+        }
+        for &(z, st) in &zombis[..nz] {
+            { let _linea = crate::drivers::serial::process_line_block();
+                serial::write_str("[T-190] huerfano Zombie PID ");
+                serial::write_usize(z as usize);
+                serial::write_str(" recogido al morir su padre\n");
+            }
+            process_exit(z, st);
+        }
+        for &h in &parados[..np] {
+            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+                crate::drivers::serial::write_str("[JOB] proceso detenido huerfano PID ");
+                crate::drivers::serial::write_usize(h as usize);
+                crate::drivers::serial::write_str(" -> SIGHUP + SIGCONT\n");
+            }
+            signals::raise_for_pid(h, signals::SIGHUP);
+            signals::raise_for_pid(h, signals::SIGCONT);
+        }
+        if !quedan { break; }
+    }
+}
+
 pub fn process_exit(pid: u64, code: i32) {
     assert!(crate::arch::bkl::soy_dueno(), "process_exit requires BKL");
     // [2.2.0] Último muestreo del RSS antes de liberar la memoria (fuera de la
@@ -4795,7 +4860,6 @@ pub fn process_exit(pid: u64, code: i32) {
     let rss_final = with_process(pid, |p| if p.es_hilo { 0 } else { p.cr3 })
         .map(paginas_residentes).unwrap_or(0);
     let guard = PROCESS_TABLE.lock();
-    let mut huerfanos_parados = [0u64; 8];
     let (es_hilo, cr3, ks_base, us_phys, end_break, mmap_end, slot, image_end_fin) = {
         let mut ptr: *mut Process = core::ptr::null_mut();
         let mut sl = None;
@@ -4908,19 +4972,6 @@ pub fn process_exit(pid: u64, code: i32) {
                 }
             }
 
-            // [CONTROL DE TRABAJOS] Hijos DETENIDOS que quedan huérfanos (su grupo
-            // pierde al único proceso que podía reanudarlos): POSIX manda SIGHUP y
-            // SIGCONT a los grupos huérfanos con miembros parados para que no se
-            // queden congelados para siempre.
-            for p_h in &guard.processes {
-                let h = p_h.as_ptr() as *mut Process;
-                if (*h).ppid == pid && (*h).pid != 0 && (*h).state == ProcessState::Stopped {
-                    for slot in huerfanos_parados.iter_mut() {
-                        if *slot == 0 { *slot = (*h).pid; break; }
-                    }
-                }
-            }
-
             (*ptr).state = ProcessState::Dead;
             (*ptr).pid = 0;
             (*ptr).pgid = 0;
@@ -4936,6 +4987,7 @@ pub fn process_exit(pid: u64, code: i32) {
             temporizadores::borrar_todos(&mut *ptr);
             (*ptr).sig_blocked = 0;
             (*ptr).sig_suspend_activo = false;
+            (*ptr).espera_interrumpible = crate::process::ESPERA_NO;
             (*ptr).sig_pending = 0;
             (*ptr).niceness = 0;
             (*ptr).rlimit_nofile = MAX_FDS as u64;
@@ -4960,17 +5012,9 @@ pub fn process_exit(pid: u64, code: i32) {
     crate::system::devsuite::forget_process(pid);
 
 
-    for &h in huerfanos_parados.iter() {
-        if h != 0 {
-            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
-                crate::drivers::serial::write_str("[JOB] proceso detenido huerfano PID ");
-                crate::drivers::serial::write_usize(h as usize);
-                crate::drivers::serial::write_str(" -> SIGHUP + SIGCONT\n");
-            }
-            signals::raise_for_pid(h, signals::SIGHUP);
-            signals::raise_for_pid(h, signals::SIGCONT);
-        }
-    }
+    // [T-190] Normalmente ya los recogió el trampolín de salida; aquí quedan
+    // los de los caminos que no pasan por él (hilos desmontados en remoto).
+    recoger_huerfanos(pid);
 
     if let Some(s) = slot {
         crate::ipc::cleanup_process(s);
@@ -5406,6 +5450,7 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.sig_rt_n = 0;
     child.sig_blocked = parent.sig_blocked;
     child.sig_suspend_activo = false;
+    child.espera_interrumpible = crate::process::ESPERA_NO;
     child.sig_suspend_prev = 0;
     child.sig_pending = 0;
     child.niceness = parent.niceness;
@@ -5647,6 +5692,7 @@ fn exec_lider_acusado(tgid: u64, token: u64) -> bool {
                 && !crate::arch::percpu::pid_en_otra_cpu(tgid)
                 && exec_retiro_permitido() {
                 (*p).exec_estacionado = true;
+                (*p).espera_interrumpible = crate::process::ESPERA_NO; // [T-190] espera interna: ninguna señal la toca
                 (*p).state = ProcessState::Blocked;
                 (*p).sleep_until = 0;
             }

@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3152  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3159  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -128,6 +128,9 @@ ESPERADAS = 3152  # comprobaciones de la suite completa (la release exige todas)
 # (3133 -> 3145: T-187 … T-181, cada paso en el CHANGELOG.)
 # 3145 -> 3152: T-185 (RFC-0014): /dev/dri/card0 con pruebas que cuentan; TEST 4052 a
 #   4054 (antes PENDIENTE y SIN-SUSTRATO) y 4989 a 4992 (+7).
+# 3152 -> 3159: T-190 (RFC-0025): las señales despiertan las esperas sin plazo de
+#   SYS_RECV, waitpid, la consola y los futex, y los huérfanos se recogen solos;
+#   TEST 4993 a 4999 (+7).
 
 
 def cargar_tablas():

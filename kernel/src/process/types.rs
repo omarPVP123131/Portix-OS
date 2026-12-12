@@ -386,6 +386,11 @@ pub struct SigOrigen {
     pub value: u64,
 }
 
+/// [T-190] Valores de `Process::espera_interrumpible`.
+pub const ESPERA_NO: u8 = 0;
+pub const ESPERA_SENAL: u8 = 1;
+pub const ESPERA_MATABLE: u8 = 2;
+
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct Process {
@@ -456,6 +461,17 @@ pub struct Process {
     /// restaurada cuando termine el manejador (o la espera).
     pub sig_suspend_activo: bool,
     pub sig_suspend_prev: u64,
+    /// [T-190, RFC-0025] Espera interrumpible en curso (el TASK_INTERRUPTIBLE de
+    /// Linux): la marcan las esperas sin plazo de `SYS_RECV`, `waitpid`, la lectura
+    /// de la consola y los futex justo antes de quedar `Blocked`. Con ella, una
+    /// señal entregable (SIGKILL siempre) despierta al proceso al momento en
+    /// `raise_for_pid_res`; sin ella (las esperas internas: líder con hilos vivos,
+    /// exec aparcado, pid 1 inicial) ninguna señal lo toca. Se borra al volver a
+    /// `Running` (el planificador al subirlo a una CPU, o la propia espera).
+    /// Valores: `ESPERA_NO`, `ESPERA_SENAL` (cualquier señal entregable) o
+    /// `ESPERA_MATABLE` (sólo SIGKILL, el TASK_KILLABLE de Linux: `FUTEX_LOCK_PI`,
+    /// que con otras señales no se interrumpe sino que vuelve a esperar).
+    pub espera_interrumpible: u8,
     pub niceness: i32,
     pub rlimit_nofile: u64,
     pub rlimit_nofile_max: u64,

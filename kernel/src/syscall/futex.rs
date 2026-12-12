@@ -154,6 +154,14 @@ pub fn preparar_espera(pid: u64, cr3: u64, uaddr: usize, clave: (u64, usize), va
     if plazo != 0 && ahora >= plazo {
         return Espera::Inmediato(-110);
     }
+    // [T-190] Con una señal que interrumpe no se duerme (como Linux, que mira
+    // `signal_pending` antes de dormir): es el caso del esperador al que una señal
+    // despertó y vació su entrada, que repite la llamada antes de que se le
+    // entregue la señal; sin esto se reinscribía y volvía a dormir con SIGKILL
+    // pendiente.
+    if hay_senal {
+        return Espera::Inmediato(-4); // -EINTR
+    }
     match tabla.iter().position(|e| e.pid == 0) {
         Some(i) => {
             tabla[i] = Esperador { pid, cr3: clave.0, uaddr: clave.1, bitset, despertado: false, plazo, desde: ahora, indice: 0 };
@@ -219,6 +227,9 @@ pub fn preparar_espera_v(pid: u64, cr3: u64, vigilados: &[(usize, u32, (u64, usi
     }
     if plazo != 0 && ahora >= plazo {
         return Espera::Inmediato(-110); // -ETIMEDOUT
+    }
+    if hay_senal {
+        return Espera::Inmediato(-4); // [T-190] -EINTR, como en `preparar_espera`
     }
     if tabla.iter().filter(|e| e.pid == 0).count() < vigilados.len() {
         return Espera::Inmediato(-11); // tabla llena: que se reintente
@@ -343,6 +354,26 @@ pub fn destrabar_sin_plazo(ahora: u64) -> u64 {
         poner_listo(pid, true);
     }
     k as u64
+}
+
+/// [T-190, RFC-0025] Vacía las entradas de `pid` (todas, por `futex_waitv`) sin
+/// esperar nunca: la llama `raise_for_pid_res` con la tabla de procesos tomada,
+/// justo ANTES de pasar a `Ready` al esperador que una señal despierta. Antes y
+/// no después: si fuera después, el proceso podría haber vuelto a esperar y se le
+/// quitaría la entrada nueva (dormiría sin que nadie pudiera despertarlo).
+/// `try_lock` con IF=0 porque el orden habitual es tabla de futex -> tabla de
+/// procesos (`destrabar_sin_plazo`, `despertar`): si el cerrojo está ocupado no
+/// se toca y la entrada queda; el esperador la resuelve al repetir la llamada
+/// (`preparar_espera` con la señal pendiente: EINTR), como antes de T-190.
+pub fn vaciar_si_libre(pid: u64) -> bool {
+    let rflags: u64;
+    unsafe { core::arch::asm!("pushfq; pop {}; cli", out(reg) rflags, options(nomem)); }
+    let hecho = match TABLA.try_lock() {
+        Some(mut tabla) => { vaciar_pid(&mut tabla, pid); true }
+        None => false,
+    };
+    if rflags & 0x200 != 0 { unsafe { core::arch::asm!("sti", options(nomem, nostack)); } }
+    hecho
 }
 
 pub(crate) fn poner_listo(pid: u64, forzar: bool) {

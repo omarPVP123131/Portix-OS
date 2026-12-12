@@ -92,7 +92,8 @@ fn syscall_dispatch_core(
         SYS_SEND   => SyscallResult(sys_send(a1, a2, a3, a4) as u64, 0),
         SYS_RECV   => {
             let (res, sw) = sys_recv(a1 as usize, a2 as usize, a3 as u32, current_rsp);
-            SyscallResult(res as u64, sw)
+            // [T-190] Reinicio transparente al despertar, como SYS_WAITPID.
+            if res == SYSCALL_RESTART { SyscallResult(SYS_RECV, sw) } else { SyscallResult(res as u64, sw) }
         }
         SYS_REG_IRQ => SyscallResult(sys_reg_irq(a1, a2) as u64, 0),
         // [T-057, RFC-0004] Retirada: leía el disco en crudo saltándose los permisos.
@@ -1505,6 +1506,7 @@ fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
             limpiar_tid_y_despertar(&mut *cur);
             (*cur).exit_code = status as i32;
             (*cur).lider_salio = true;
+            (*cur).espera_interrumpible = crate::process::ESPERA_NO; // [T-190] espera interna: ninguna señal la toca
             (*cur).state = process::ProcessState::Blocked;
             (*cur).sleep_until = 0;
         }
@@ -2964,6 +2966,17 @@ fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64, reiniciable: bool)
         // ── Fase 1: bombear scancodes → chars hasta tener al menos uno ──
         loop {
             if stdin_tiene_datos() { break; }
+            // [T-190, RFC-0025] Sin datos y con una señal entregable pendiente,
+            // EINTR: la señal se entrega al salir (SIGKILL lo termina). Llega aquí
+            // el lector al que una señal despertó (la llamada se repite) y el que
+            // espera en `hlt` (cada vuelta del bucle); antes sólo una tecla lo
+            // sacaba de la espera.
+            if crate::process::signals::senal_interrumpe() {
+                if let Some(cur) = process::current_process() {
+                    crate::arch::isr_handlers::clear_stdin_blocked_si(cur.pid);
+                }
+                return (-4, 0);
+            }
 
             // Sin caracteres: bloquear el proceso y forzar reschedule.
             // IRQ1 → irq1_handler_rust → wake_stdin_blocked nos despertará
@@ -2971,6 +2984,7 @@ fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64, reiniciable: bool)
             if let Some(cur) = process::current_process() {
                 set_stdin_blocked(cur.pid);
                 cur.state = process::ProcessState::Blocked;
+                cur.espera_interrumpible = crate::process::ESPERA_SENAL; // [T-190] una señal lo despierta
             }
             // [T-191] Un carácter llegado entre la comprobación de arriba y el
             // registro (la IRQ vio el pid a 0 y no despertó a nadie) dejaría al
@@ -2979,7 +2993,7 @@ fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64, reiniciable: bool)
             if stdin_tiene_datos() {
                 clear_stdin_blocked();
                 let cur = process::current_raw();
-                if !cur.is_null() { (*cur).state = process::ProcessState::Running; }
+                if !cur.is_null() { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crate::process::ESPERA_NO; }
                 break;
             }
 
@@ -3012,7 +3026,7 @@ fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64, reiniciable: bool)
             // antes quedaba en `Ready` y todo syscall posterior fallaba con
             // "sin proceso actual".
             let cur = process::current_raw();
-            if !cur.is_null() { (*cur).state = process::ProcessState::Running; }
+            if !cur.is_null() { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crate::process::ESPERA_NO; }
         }
 
         // ── Fase 2: copiar caracteres al buffer de usuario ───────────────
@@ -5565,9 +5579,17 @@ fn sys_recv(buf: usize, len: usize, options: u32, current_rsp: u64) -> (i64, u64
             if (options & 1) != 0 {
                 return (0, 0);
             }
+            // [T-190, RFC-0025] Con una señal entregable pendiente no se duerme:
+            // vuelve sin mensaje (0) y la señal se entrega al salir (SIGKILL lo
+            // termina; un manejador corre). Es lo que ve un receptor al que una
+            // señal despertó y que vuelve a llamar antes del siguiente tick.
+            if process::signals::senal_interrumpe() {
+                return (0, 0);
+            }
             if let Some(proc) = process::current_process() {
                 proc.state = process::ProcessState::Blocked;
                 proc.sleep_until = 0;
+                proc.espera_interrumpible = crate::process::ESPERA_SENAL; // [T-190] una señal lo despierta
             }
             // [T-186] El tick de otra CPU puede haber entregado un aviso de
             // IRQ entre el `recv` de arriba y el `Blocked` (sin despertar a
@@ -5575,6 +5597,7 @@ fn sys_recv(buf: usize, len: usize, options: u32, current_rsp: u64) -> (i64, u64
             if crate::ipc::recv(pid, &mut kbuf) == 0 {
                 if let Some(proc) = process::current_process() {
                     proc.state = process::ProcessState::Running;
+                    proc.espera_interrumpible = crate::process::ESPERA_NO;
                 }
                 let copy_len = len.min(64);
                 if paging::copy_to_user(buf, &kbuf[..copy_len]).is_err() {
@@ -5585,12 +5608,19 @@ fn sys_recv(buf: usize, len: usize, options: u32, current_rsp: u64) -> (i64, u64
             let cs = saved_cs_from_rsp(current_rsp);
             let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
             if new_rsp != 0 {
-                return (0, new_rsp);
+                // [T-190] Al despertar se REPITE la llamada (como `waitpid`): con
+                // el mensaje ya en el buzón lo devuelve; con una señal, la
+                // comprobación de arriba vuelve sin mensaje y la señal se entrega
+                // antes de que el programa vea el retorno. Antes volvía 0 al
+                // despertar y la señal esperaba al siguiente tick.
+                let reiniciar = rebobinar_syscall(current_rsp);
+                return (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp);
             }
             unsafe {
                 let cur = process::current_raw();
                 if !cur.is_null() {
                     (*cur).state = process::ProcessState::Running;
+                    (*cur).espera_interrumpible = crate::process::ESPERA_NO;
                 }
             }
             (0, 0)
@@ -6244,6 +6274,11 @@ fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize
         }
         if let Some(cur) = guard.current_process_ref() {
             cur.state = process::ProcessState::Blocked;
+            // [T-190, RFC-0025] Una señal entregable lo despierta: al repetir
+            // `waitpid` (rebobinado) la comprobación de arriba devuelve EINTR y la
+            // señal se entrega (SIGKILL lo termina). Antes sólo lo sacaba la
+            // muerte de un hijo: `kill -9` a un padre esperando no hacía nada.
+            cur.espera_interrumpible = crate::process::ESPERA_SENAL;
         }
     }
     // [FRENTE C-4] Al despertar, el proceso repetira `waitpid` desde el
@@ -6256,6 +6291,7 @@ fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize
             let cur = process::current_raw();
             if !cur.is_null() {
                 (*cur).state = process::ProcessState::Running;
+                (*cur).espera_interrumpible = crate::process::ESPERA_NO;
             }
         }
     }
@@ -9586,7 +9622,9 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
             let mut v = [0u8; 4];
             if paging::copy_from_user(&mut v, uaddr, 4).is_err() { return (-14, 0); }
             let actual = u32::from_ne_bytes(v);
-            let hay_senal = unsafe { (*cur).sig_pending & !(*cur).sig_blocked != 0 };
+            // [T-190] Las señales que de verdad interrumpen (desbloqueadas y no
+            // ignoradas; SIGKILL/SIGSTOP siempre), como en `waitpid`.
+            let hay_senal = process::signals::senal_interrumpe();
             match futex::preparar_espera(pid, cr3, uaddr, (kc, ku), val, actual, bitset, plazo, hay_senal, ahora) {
                 futex::Espera::Inmediato(r) => (r, 0),
                 futex::Espera::Bloquear { plazo } => {
@@ -9595,6 +9633,10 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                         // `wake_blocked` despierta por tiempo sólo con sleep_until > 0 y
                         // trata distancias > 1000 ticks como vencidas: se acota.
                         (*cur).sleep_until = if plazo != 0 { plazo.min(ahora + 900) } else { 0 };
+                        // [T-190, RFC-0025] Una señal entregable lo despierta al
+                        // momento y vacía su entrada de la tabla (antes, sin plazo,
+                        // sólo el vigilante de 4 s lo sacaba).
+                        (*cur).espera_interrumpible = crate::process::ESPERA_SENAL;
                     }
                     // [HITO2] Ventana de despertar perdido (segunda mitad): entre
                     // inscribirse en la tabla y quedar `Blocked` cabe un
@@ -9608,7 +9650,7 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                     // se consume aquí mismo.
                     if futex::fue_despertado(pid) {
                         futex::retirar(pid);
-                        unsafe { (*cur).state = process::ProcessState::Running; }
+                        unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crate::process::ESPERA_NO; }
                         return (0, 0);
                     }
                     let cs = saved_cs_from_rsp(current_rsp);
@@ -9623,7 +9665,7 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                     // Nadie más listo: esperar en el núcleo con `hlt` expropiable
                     // hasta que un WAKE (desde otro hilo que corra por IRQ0),
                     // una señal o el plazo nos saquen.
-                    unsafe { (*cur).state = process::ProcessState::Running; }
+                    unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crate::process::ESPERA_NO; }
                     loop {
                         if futex::fue_despertado(pid) { futex::retirar(pid); return (0, 0); }
                         unsafe {
@@ -9771,6 +9813,9 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                         unsafe {
                             (*cur).state = process::ProcessState::Blocked;
                             (*cur).sleep_until = if plazo != 0 { plazo.min(ahora + 900) } else { 0 };
+                            // [T-190] Sólo SIGKILL lo despierta: con otras señales un
+                            // mutex PI no se interrumpe (vuelve a esperar), como en Linux.
+                            (*cur).espera_interrumpible = crate::process::ESPERA_MATABLE;
                         }
                         let cs = saved_cs_from_rsp(current_rsp);
                         let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
@@ -9778,7 +9823,7 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                             let reiniciar = rebobinar_syscall(current_rsp);
                             return (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp);
                         }
-                        unsafe { (*cur).state = process::ProcessState::Running; }
+                        unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crate::process::ESPERA_NO; }
                         loop {
                             if futex::fue_despertado(pid) { futex::retirar(pid); break; }
                             if unsafe { (*cur).sig_pending & (1u64 << process::signals::SIGKILL as u64) != 0 } { futex::retirar(pid); return (-4, 0); }
@@ -14691,18 +14736,19 @@ fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr:
         if paging::copy_from_user(&mut v, uaddr, 4).is_err() { futex::retirar(pid); return (-14, 0); }
         if u32::from_ne_bytes(v) != val && !futex::inscrito(pid) { return (-11, 0); }
     }
-    let hay_senal = unsafe { (*cur).sig_pending & !(*cur).sig_blocked != 0 };
+    let hay_senal = process::signals::senal_interrumpe(); // [T-190]
     match futex::preparar_espera_v(pid, cr3, &vigilados[..n], plazo, hay_senal, ahora) {
         futex::Espera::Inmediato(r) => (r, 0),
         futex::Espera::Bloquear { plazo } => {
             unsafe {
                 (*cur).state = process::ProcessState::Blocked;
                 (*cur).sleep_until = if plazo != 0 { plazo.min(ahora + 900) } else { 0 };
+                (*cur).espera_interrumpible = crate::process::ESPERA_SENAL; // [T-190]
             }
             // Misma ventana de despertar perdido que en FUTEX_WAIT.
             if let Some(i) = futex::despertado_v(pid) {
                 futex::retirar(pid);
-                unsafe { (*cur).state = process::ProcessState::Running; }
+                unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crate::process::ESPERA_NO; }
                 return (i, 0);
             }
             let cs = saved_cs_from_rsp(current_rsp);
@@ -14711,7 +14757,7 @@ fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr:
                 let reiniciar = rebobinar_syscall(current_rsp);
                 return (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp);
             }
-            unsafe { (*cur).state = process::ProcessState::Running; }
+            unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crate::process::ESPERA_NO; }
             loop {
                 if let Some(i) = futex::despertado_v(pid) { futex::retirar(pid); return (i, 0); }
                 unsafe {

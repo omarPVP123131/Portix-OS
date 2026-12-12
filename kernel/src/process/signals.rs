@@ -971,6 +971,28 @@ pub fn raise_for_pid_res(pid: u64, sig: u32, code: i32, value: u64) -> i32 {
                         (*proc).sleep_until = 0;
                     }
                 }
+                // [T-190, RFC-0025] Espera interrumpible sin plazo (`SYS_RECV`,
+                // `waitpid`, lectura de la consola, futex): una señal entregable
+                // la despierta al momento; SIGKILL siempre. Antes ninguna señal
+                // lo hacía (`sleep_until` 0) y `kill -9` dejaba al proceso
+                // `Blocked` para siempre. Las de parada con la acción por defecto
+                // no despiertan (el proceso se detiene al despertar por otra
+                // causa, como hasta ahora). Las esperas internas no llevan la
+                // marca y ninguna señal las toca.
+                let parada_por_defecto = (stop_mask >> sig) & 1 == 1
+                    && (sig == SIGSTOP || (*proc).sig_actions[sig as usize] == SIG_DFL);
+                let despierta = match (*proc).espera_interrumpible {
+                    ESPERA_SENAL => desbloqueada && interrumpe && !parada_por_defecto,
+                    ESPERA_MATABLE => sig == SIGKILL,
+                    _ => false,
+                };
+                if despierta && (*proc).state == ProcessState::Blocked
+                    && (*proc).pid != crate::arch::percpu::pid_actual() {
+                    crate::syscall::futex::vaciar_si_libre(pid);
+                    (*proc).espera_interrumpible = crate::process::ESPERA_NO;
+                    (*proc).sleep_until = 0;
+                    (*proc).state = ProcessState::Ready;
+                }
                 // [CONTROL DE TRABAJOS] Un proceso dormido en `sleep` debe
                 // reaccionar al instante a las señales de parada/terminación:
                 // se interrumpe el sueño y la señal se entrega al volver del syscall.

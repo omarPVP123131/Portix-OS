@@ -1,11 +1,11 @@
 # Pruebas de `/bin/test_posix` fuera del cómputo (segunda pasada de credibilidad, ciclo 47)
 
-Total fuera del cómputo: **2194** (2.2.0, tras T-154: 7 de las retiradas vuelven con dueño, 6 `SIN-SUSTRATO` y 1 `PENDIENTE`; recuento del runner: PENDIENTE 1400, SIN-SUSTRATO 576, RESUMEN-DE-EPOCA 219) (2.2.0, T-154: 276 menos al retirar las `SIN-SUSTRATO` genéricas que ningún ticket del plan recoge, y 21 pasan a `PENDIENTE` porque el sustrato existe; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 570, RESUMEN-DE-EPOCA 219) (2.2.0: 6 menos al retirar los dispositivos loop, T-098; 12 menos con `chroot` real, TEST 4930; recuento del runner: PENDIENTE 1378, SIN-SUSTRATO 867, RESUMEN-DE-EPOCA 219) (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 879, RESUMEN-DE-EPOCA 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
+Total fuera del cómputo: **2192** (2.2.0, T-185: 4052 `PENDIENTE` y 4053 y 4054 `SIN-SUSTRATO` de T-125 pasan a contar con el dispositivo DRM; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 219) (2.2.0, tras T-154: 7 de las retiradas vuelven con dueño, 6 `SIN-SUSTRATO` y 1 `PENDIENTE`; recuento del runner: PENDIENTE 1400, SIN-SUSTRATO 576, RESUMEN-DE-EPOCA 219) (2.2.0, T-154: 276 menos al retirar las `SIN-SUSTRATO` genéricas que ningún ticket del plan recoge, y 21 pasan a `PENDIENTE` porque el sustrato existe; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 570, RESUMEN-DE-EPOCA 219) (2.2.0: 6 menos al retirar los dispositivos loop, T-098; 12 menos con `chroot` real, TEST 4930; recuento del runner: PENDIENTE 1378, SIN-SUSTRATO 867, RESUMEN-DE-EPOCA 219) (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 879, RESUMEN-DE-EPOCA 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
 
 | Categoría | Cantidad | Significado |
 |---|---|---|
-| `PENDIENTE` | 1400 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
-| `SIN-SUSTRATO` | 576 | Falta en Portix el subsistema que comprueban. **No verificables** hasta que llegue. Cada una lleva en el mensaje el ticket que lo traerá (`SIN-SUSTRATO (T-NNN):`); `scripts/verificar_sin_sustrato.py` falla si falta, si el ticket no existe o si ya está Hecho (T-154). |
+| `PENDIENTE` | 1399 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
+| `SIN-SUSTRATO` | 574 | Falta en Portix el subsistema que comprueban. **No verificables** hasta que llegue. Cada una lleva en el mensaje el ticket que lo traerá (`SIN-SUSTRATO (T-NNN):`); `scripts/verificar_sin_sustrato.py` falla si falta, si el ticket no existe o si ya está Hecho (T-154). |
 | `RESUMEN-DE-EPOCA` | 219 | Bloques «Grand Master/Epoch» sin prueba propia. Retirados; el avance de una época lo certifican sus pruebas individuales. |
 
 ## Convertidas en pruebas reales en el ciclo 47 (18)
@@ -258,7 +258,7 @@ Antes de T-154 había 867 pruebas `SIN-SUSTRATO` sin dueño. Eran dos clases dis
 | T-200 | eBPF y `perf_event_open` | 30 |
 | T-198 | cuotas y FUSE | 21 |
 | T-139 | concesión de puertos (`ioperm`, `iopl`) | 18 |
-| T-125 | DRM/KMS (virtio-gpu 2D, conectores, `/sys/class/drm`) | 17 |
+| T-125 | DRM/KMS (virtio-gpu 2D, conectores, `/sys/class/drm`) | 15 |
 | T-168 | `setdomainname` en la capa de Linux | 12 |
 | T-006 | Wayland en `portix-wm` (XWayland, varios asientos) | 3 |
 | T-075 | reclamación por generaciones (lo que llaman RCU) | 3 |
@@ -267,7 +267,7 @@ Antes de T-154 había 867 pruebas `SIN-SUSTRATO` sin dueño. Eran dos clases dis
 | T-203 | USB: xHCI con un dispositivo conectado y HID | 3 |
 | T-155 | prioridades en el planificador (nice, herencia de prioridad) | 2 |
 | T-204 | páginas gigantes para procesos (THP, `MAP_HUGETLB`) | 2 |
-| **Total** | | **576** |
+| **Total** | | **574** |
 
 El total certificado no cambia (3143): ninguna de estas pruebas contaba.
 
@@ -278,6 +278,24 @@ El total certificado no cambia (3143): ninguna de estas pruebas contaba.
 - 4126 → `PENDIENTE`: `portix-wl` escucha en el socket Unix `/tmp/wayland-0`, aunque la prueba nombra `/run/user/1000/wayland-0`.
 
 Quedan retiradas 269. El reparto prueba a prueba está en [`docs/evidencias/t154/`](evidencias/t154/despues.md).
+
+## T-185 (2.2.0): el dispositivo DRM con pruebas que cuentan
+
+`/dev/dri/card0` (`kernel/src/drivers/gpu/drm_device.rs`) solo lo ejercitaba la sonda gráfica semanal.
+4053 y 4054 estaban como `SIN-SUSTRATO` de T-125, pero el ioctl de versión y `ADDFB2` en XRGB8888
+existen: pasan a contar con 4052, que era `PENDIENTE`, y cuatro nuevas.
+
+| TEST | Comprobación real |
+|---|---|
+| 4052 | `open` con `O_CLOEXEC` y `O_NONBLOCK` (`F_GETFD`/`F_GETFL`), otra apertura independiente, `card1` → `ENOENT`, `close` doble → `EBADF` |
+| 4053 | `DRM_IOCTL_VERSION` en dos pasadas, como libdrm: `portix-vbe`, fecha de 8 cifras y sin escribir más allá de la capacidad |
+| 4054 | `ADDFB2` acepta XRGB8888 lineal de un plano y rechaza ARGB8888 y dos planos; `GETFB` devuelve lo registrado y, tras `RMFB`, `ENOENT` |
+| 4989 | `MODE_GETRESOURCES` en dos pasadas (un CRTC, un conector, un encoder), conector conectado con el modo de la pantalla, `GETENCODER`, `GETCRTC` |
+| 4990 | *dumb buffer*: `CREATE` (EINVAL con 24 bpp o ancho 0), `MAP_DUMB` y `mmap` compartido a cero que conserva lo escrito, `MAP_PRIVATE` → `EINVAL`, `DESTROY` con `EBUSY` mientras lo usa un framebuffer y `ENOENT` después |
+| 4991 | `SETCRTC` con un *dumb buffer* de la pantalla; `GETCRTC` lo da, los `SETCRTC` malos no lo cambian y `RMFB` lo apaga |
+| 4992 | `PAGE_FLIP` con evento: `DRM_EVENT_FLIP_COMPLETE` solo en su apertura (`poll`/`read` de otra → nada, `EAGAIN`), un búfer de 16 bytes no lo consume, `dup` comparte la cola, la secuencia avanza uno |
+
+Cada una falla con un fallo deliberado de lo que mide: [`docs/evidencias/t185/`](evidencias/t185/antes.md).
 
 ## Listado completo por categoría
 
@@ -1245,9 +1263,6 @@ Quedan retiradas 269. El reparto prueba a prueba está en [`docs/evidencias/t154
 | 4045 | `RESUMEN-DE-EPOCA` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Epoch CXC Grand Master: Sovereign TLS 1.3 & Curve25519 Cryptographic Suite Verified |
 | 4047 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | VirtIO Virtqueue Command Buffer Descriptors |
 | 4051 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Host Transfer & Flush Synchronization (TRANSFER_TO_HOST_3D) |
-| 4052 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Direct Rendering Manager Device Node /dev/dri/card0 |
-| 4053 | `SIN-SUSTRATO` (T-125) | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | DRM IOCTL Interface & Driver Version Handshake |
-| 4054 | `SIN-SUSTRATO` (T-125) | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | KMS Plane & Framebuffer Scanout Format XR24 |
 | 4055 | `RESUMEN-DE-EPOCA` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Epoch CXCI Grand Master: VirtIO-GPU 3D Virgl Hardware Acceleration Verified |
 | 4056 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | x86-64 Debug Register DR0-DR3 Linear Address Mapping |
 | 4057 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Debug Control Register DR7 Breakpoint Arming & Condition Mask |

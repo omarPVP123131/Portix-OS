@@ -1,0 +1,73 @@
+diff --git a/kernel/src/drivers/gpu/drm_device.rs b/kernel/src/drivers/gpu/drm_device.rs
+index f3281fc..73e268f 100644
+--- a/kernel/src/drivers/gpu/drm_device.rs
++++ b/kernel/src/drivers/gpu/drm_device.rs
+@@ -177,6 +177,11 @@ fn completar_flip(id: u32, user_data: u64, reservado: bool, exito: bool) {
+             });
+         }
+         if file.refs == 0 && file.pending == 0 { files.files.remove(i); }
++        // MUTACION T-185 M7: el evento llega a todas las aperturas
++        if exito {
++            let ev = FlipEvent { kind: 2, length: 32, user_data, tv_sec: 0, tv_usec: 0, sequence, crtc_id: 1 };
++            for g in files.files.iter_mut() { if g.id != id && g.refs != 0 { g.events.push(ev); } }
++        }
+     }
+ }
+ 
+@@ -284,14 +289,14 @@ pub fn rm_fb(id: u32) -> Result<(), i64> {
+     let mut state = STATE.lock();
+     let Some(index) = state.framebuffers.iter().position(|fb| fb.id == id) else { return Err(-2); };
+     state.framebuffers.remove(index);
+-    if state.current_fb == id { state.current_fb = 0; }
++    if false && state.current_fb == id { state.current_fb = 0; } // MUTACION T-185 M6
+     Ok(())
+ }
+ 
+ pub fn destroy_dumb(handle: u32) -> Result<(), i64> {
+     let pages = {
+         let mut state = STATE.lock();
+-        if state.framebuffers.iter().any(|fb| fb.handle == handle) { return Err(-16); }
++        if false && state.framebuffers.iter().any(|fb| fb.handle == handle) { return Err(-16); } // MUTACION T-185 M5
+         let Some(index) = state.objects.iter().position(|o| o.info.handle == handle) else { return Err(-2); };
+         let object = state.objects.remove(index);
+         state.total_dumb_bytes = state.total_dumb_bytes.saturating_sub(object.info.size as usize);
+diff --git a/kernel/src/syscall/mod.rs b/kernel/src/syscall/mod.rs
+index 78206b5..6cc4d90 100644
+--- a/kernel/src/syscall/mod.rs
++++ b/kernel/src/syscall/mod.rs
+@@ -3607,7 +3607,7 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags:
+     } else { 0 };
+     let info = process::DeviceInfo { dev_type, pos };
+     let mut fd_entry = process::FdEntry::new(process::FdType::Device(info));
+-    if dev_type == process::DeviceType::Drm && flags & 0x80000 != 0 { fd_entry.flags |= 1; }
++    if false && dev_type == process::DeviceType::Drm && flags & 0x80000 != 0 { fd_entry.flags |= 1; } // MUTACION T-185 M1
+     if let Some(proc) = process::current_process() {
+         match process::fd_alloc(proc, fd_entry) {
+             Some(fd) => {
+@@ -10461,7 +10461,7 @@ fn drm_cadena(ptr: u64, capacity: u64, text: &[u8]) -> i64 {
+     // longitud + 1, pero pasa solo `longitud` como capacidad en el segundo
+     // ioctl y añade el NUL ella misma. Reservar otro byte aquí truncaba el
+     // último carácter del nombre ("portix-vbe" -> "portix-vb").
+-    let n = (capacity as usize).min(text.len());
++    let n = (capacity as usize).min(text.len()).saturating_sub(1); // MUTACION T-185 M2
+     if paging::copy_to_user(ptr as usize, &text[..n]).is_err() { return -14; }
+     0
+ }
+@@ -10535,7 +10535,7 @@ fn sys_drm_ioctl(file_id: u32, request: u64, arg: usize) -> i64 {
+             let rc = drm_ids(r.connector_ptr, r.count_connectors, &connectors); if rc != 0 { return rc; }
+             let rc = drm_ids(r.encoder_ptr, r.count_encoders, &encoders); if rc != 0 { return rc; }
+             let fb = *crate::graphics::driver::framebuffer::FB_MODE.lock();
+-            r.count_fbs = fbs.len() as u32; r.count_crtcs = 1; r.count_connectors = 1; r.count_encoders = 1;
++            r.count_fbs = fbs.len() as u32; r.count_crtcs = 2; /* MUTACION T-185 M4 */ r.count_connectors = 1; r.count_encoders = 1;
+             r.min_width = fb.width as u32; r.max_width = fb.width as u32;
+             r.min_height = fb.height as u32; r.max_height = fb.height as u32;
+             drm_escribir(arg, &r)
+@@ -10602,7 +10602,7 @@ fn sys_drm_ioctl(file_id: u32, request: u64, arg: usize) -> i64 {
+             let one_plane = f.handles[1..].iter().all(|&v| v == 0)
+                 && f.pitches[1..].iter().all(|&v| v == 0)
+                 && f.offsets.iter().all(|&v| v == 0);
+-            if f.pixel_format != 0x34325258 || !linear || !one_plane { return -22; }
++            if !linear || !one_plane { return -22; } // MUTACION T-185 M3
+             match crate::drivers::gpu::drm_device::add_fb(
+                 f.handles[0], f.width, f.height, f.pitches[0], 32, 24) {
+                 Ok(n) => { f.fb_id = n.id; drm_escribir(arg, &f) },

@@ -10,6 +10,17 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: el dispositivo DRM con pruebas que cuentan (T-185, RFC-0014).** Hallazgo de T-151. Salidas en [`docs/evidencias/t185/`](docs/evidencias/t185/antes.md).
+- *Antes:*
+  - `/dev/dri/card0` no tenía ninguna prueba que contara: solo lo ejercitaba la sonda gráfica semanal;
+  - 4052 era `PENDIENTE`, y 4053 y 4054 estaban como `SIN-SUSTRATO` de T-125 aunque el ioctl de versión y `ADDFB2` en XRGB8888 existen.
+- *Cambio (solo pruebas, el núcleo no cambia):*
+  - **4052** `open` con `O_CLOEXEC` y `O_NONBLOCK`, aperturas propias y `card1` → `ENOENT`; **4053** `DRM_IOCTL_VERSION` en dos pasadas sin pasarse de la capacidad; **4054** `ADDFB2` XRGB8888 sí, ARGB8888 y dos planos no, y `GETFB`;
+  - **4989** (nueva) `GETRESOURCES`: un CRTC, un conector y un encoder, el conector conectado con el modo de la pantalla; **4990** (nueva) *dumb buffer*: `CREATE`, `MAP_DUMB`, `mmap` compartido a cero que conserva lo escrito, `EBUSY` y `ENOENT`; **4991** (nueva) `SETCRTC` con un *dumb buffer* de la pantalla y `RMFB` que apaga el CRTC; **4992** (nueva) el evento de `PAGE_FLIP` solo en su apertura, compartido por `dup`, con la secuencia que avanza.
+- *Control:* un núcleo con un fallo deliberado por prueba ([`mutaciones.patch`](docs/evidencias/t185/mutaciones.patch)) hace fallar las siete, cada una por lo suyo; sin él pasan las siete.
+- Fuera del cómputo: PENDIENTE 1399, SIN-SUSTRATO 574 (T-125 pasa de 17 a 15), RESUMEN-DE-EPOCA 219.
+- Total de la suite completa: **3152** (+7), por certificar.
+
 **Etapa 0: decoraciones de servidor por protocolo, fase 1 (T-181, RFC-0014).** Hallazgo de T-109. Salidas en [`docs/evidencias/t181/`](docs/evidencias/t181/antes.md).
 - *Antes:*
   - `portix-wm` dibuja la barra y los botones de toda ventana, pero su servidor Wayland (`real.rs`, compartido con `portix-wl`) no anunciaba `zxdg_decoration_manager_v1`;

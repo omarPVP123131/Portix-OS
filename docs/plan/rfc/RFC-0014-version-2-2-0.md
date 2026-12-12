@@ -83,6 +83,13 @@ Ninguna abierta.
   sin dos barras. En el primer configure va en la misma secuencia. Qt6 deja de dibujar su barra; los
   clientes que se decoran solos sin negociar (GTK4) son T-182. TEST 4988, un cliente Wayland sin
   libwayland contra `portix-wl --serve --once`.
+- **2026-11-28 · T-185 → el dispositivo DRM con pruebas que cuentan.** `/dev/dri/card0` solo lo
+  ejercitaba la sonda gráfica semanal. Siete pruebas de `test_posix`: `open` (4052), `DRM_IOCTL_VERSION`
+  (4053), `ADDFB2` XRGB8888 (4054), recursos, conector, encoder y CRTC (4989), *dumb buffer* (4990),
+  `SETCRTC` (4991) y la cola de eventos por apertura (4992). 4053 y 4054 estaban como `SIN-SUSTRATO` de
+  T-125 con el sustrato presente: con la regla de T-154 pasan a contar. Como T-185 no corrige un
+  defecto, el «antes» es un núcleo con un fallo deliberado por prueba
+  (`docs/evidencias/t185/mutaciones.patch`): las siete fallan, cada una por lo suyo.
 - **2026-11-28 · Hallazgo al revisar T-158 → T-206 (P3, etapa 0).** `vfs::list_mounts()` añadía un
   «/ fat32» fijo y la autocomprobación del VFS, su único uso, no podía fallar. Pasará a leer la tabla
   única (`vfs::montajes()`) y a exigir raíz; `list_mounts()` se retira.

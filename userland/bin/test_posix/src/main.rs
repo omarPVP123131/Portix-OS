@@ -49422,6 +49422,18 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Ok(r) => println!("[TEST 4999] los huerfanos se recogen solos: el nieto vivo pasa a ppid 0 y desaparece al salir, y el Zombie huerfano se recoge al morir su padre ({})", r),
         Err(e) => println!("[TEST 4999] FAIL: {}", e),
     }
+    match t207_zombis() {
+        Ok(r) => println!("[TEST 5000] los Zombie no retienen memoria: {}", r),
+        Err(e) => println!("[TEST 5000] FAIL:{}", e),
+    }
+    match t207_hilo_en_cr3() {
+        Ok(r) => println!("[TEST 5001] el espacio de un Zombie con un hilo en otra CPU se libera al soltarlo: {}", r),
+        Err(e) => println!("[TEST 5001] FAIL:{}", e),
+    }
+    match t207_exit_group_rt() {
+        Ok(r) => println!("[TEST 5002] sys_exit_group de portix-rt sale con su codigo: {}", r),
+        Err(e) => println!("[TEST 5002] FAIL:{}", e),
+    }
 
     // 4055. Epoch CXCI Grand Master: VirtIO-GPU 3D Virgl Hardware Acceleration Verified
     {
@@ -57764,4 +57776,190 @@ fn t190_huerfanos() -> Result<String, String> {
         }
     }
     Ok(out)
+}
+// [T-207] Un Zombie no retiene memoria: al salir se liberan sus paginas,
+// tablas y pila; queda solo la ficha (pid, estado de espera, tiempos,
+// rusage y la ficha de memoria de /proc/<pid>/status).
+#[repr(C, align(16))]
+struct T207Pila([u8; 16384]);
+static mut T207_PILA: T207Pila = T207Pila([0; 16384]);
+static T207_DATO: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0x7207_7207);
+/// Paginas libres segun /proc/meminfo (MemFree, el contador `marcos_libres`).
+fn t207_libres() -> i64 {
+    let t = leer_texto("/proc/meminfo");
+    t207_campo(&t, "MemFree:").map(|kb| kb / 4).unwrap_or(-1)
+}
+/// Primer numero tras `clave` en `txt`.
+fn t207_campo(txt: &str, clave: &str) -> Option<i64> {
+    let pos = txt.find(clave)? + clave.len();
+    let mut v = 0i64;
+    let mut visto = false;
+    for c in txt[pos..].bytes() {
+        if c.is_ascii_digit() { v = v * 10 + (c - b'0') as i64; visto = true; } else if visto { break; }
+    }
+    if visto { Some(v) } else { None }
+}
+/// Letra de estado de /proc/<pid>/stat (b'?' si no existe).
+fn t207_estado(pid: i64) -> u8 {
+    let t = leer_texto(&alloc::format!("/proc/{}/stat", pid));
+    match t.rfind(") ") { Some(p) => t.as_bytes().get(p + 2).copied().unwrap_or(b'?'), None => b'?' }
+}
+/// Espera hasta 2 s a que todos sean Zombie.
+fn t207_esperar_zombis(pids: &[i64]) -> bool {
+    for _ in 0..100 {
+        if pids.iter().all(|&p| t207_estado(p) == b'Z') { return true; }
+        portix_rt::syscall::sys_sleep(2);
+    }
+    false
+}
+/// Hijo: toca 2 MiB anonimos y sale con `codigo`. Con `hilo`, antes deja un
+/// hilo girando sin syscalls (en la otra CPU si la hay) y sale con exit_group
+/// (con `por_rt`, el de portix-rt):
+/// el hilo sigue sobre su CR3 cuando el lider pasa a Zombie.
+fn t207_hijo(codigo: i32, hilo: bool, por_rt: bool) -> ! {
+    use portix_rt::syscall as sc;
+    let m = sc::sys_mmap(0, 2 << 20, 3, 0x22);
+    if m <= 0 { sc::sys_exit(90); }
+    for i in 0..512usize { unsafe { core::ptr::write_volatile((m as usize + i * 4096) as *mut u8, 1); } }
+    if hilo {
+        extern "C" fn girar() -> ! {
+            loop { core::hint::spin_loop(); }
+        }
+        let flags: u64 = 0x100 | 0x200 | 0x400 | 0x800 | 0x10000 | 0x40000;
+        let cima = unsafe { core::ptr::addr_of_mut!(T207_PILA) as u64 + 16384 };
+        let tid: i64;
+        unsafe {
+            core::arch::asm!(
+                "syscall",
+                "test rax, rax",
+                "jnz 2f",
+                "call {f}",
+                "ud2",
+                "2:",
+                f = sym girar,
+                inout("rax") 56i64 => tid,
+                in("rdi") flags, in("rsi") cima, in("rdx") 0u64,
+                in("r10") 0u64, in("r8") 0u64,
+                lateout("rcx") _, lateout("r11") _,
+            );
+        }
+        if tid <= 0 { sc::sys_exit(91); }
+        // Que el hilo llegue a ejecutarse (con dos CPU, en la otra).
+        let t0 = sc::sys_uptime();
+        while sc::sys_uptime().wrapping_sub(t0) < 5 { core::hint::spin_loop(); }
+        if por_rt { sc::sys_exit_group(codigo); }
+        // exit_group de Linux (231 por `syscall`; el 231 de int 0x80 es otra cosa).
+        unsafe { core::arch::asm!("syscall", in("rax") 231u64, in("rdi") codigo as u64, options(noreturn)); }
+    }
+    sc::sys_exit(codigo)
+}
+/// Recoge `pid` con wait4 y devuelve (pid devuelto, estado, ru_maxrss en KiB).
+fn t207_wait4(pid: i64) -> (i64, i32, i64) {
+    use portix_rt::syscall as sc;
+    let mut st = 0i32;
+    let mut ru = sc::RUsage::default();
+    let w: i64;
+    unsafe {
+        core::arch::asm!("syscall", inout("rax") 61i64 => w, in("rdi") pid, in("rsi") &mut st as *mut i32 as u64,
+            in("rdx") 0u64, in("r10") &mut ru as *mut sc::RUsage as u64, lateout("rcx") _, lateout("r11") _, options(nostack));
+    }
+    (w, st, ru.ru_maxrss)
+}
+/// TEST 5000: N hijos muertos sin recoger no retienen marcos; la ficha queda.
+fn t207_zombis() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    const N: usize = 6;
+    const PAGS: i64 = 512;
+    let l0 = t207_libres();
+    if l0 <= 0 { return Err("sin MemFree en /proc/meminfo".into()); }
+    let mut hijos = [0i64; N];
+    for i in 0..N {
+        let c = sc::sys_fork();
+        if c == 0 { t207_hijo(40 + i as i32, false, false); }
+        if c <= 0 {
+            for &h in hijos.iter().take(i) { let _ = t207_wait4(h); }
+            return Err(alloc::format!("fork {} = {}", i, c));
+        }
+        hijos[i] = c;
+    }
+    let todos_z = t207_esperar_zombis(&hijos);
+    let l1 = t207_libres();
+    let retenidas = l0 - l1;
+    let ficha = leer_texto(&alloc::format!("/proc/{}/status", hijos[0]));
+    let hwm = t207_campo(&ficha, "VmHWM:");
+    let liberado = t207_campo(&ficha, "Liberado:");
+    let mut dato = 0u64;
+    let peek = sc::sys_ptrace(2, hijos[0], T207_DATO.as_ptr() as usize, &mut dato as *mut u64 as usize);
+    let mut malos = alloc::string::String::new();
+    let mut maxrss_min = i64::MAX;
+    for (i, &h) in hijos.iter().enumerate() {
+        let (w, st, rss) = t207_wait4(h);
+        if w != h || st & 0x7f != 0 || (st >> 8) & 0xff != 40 + i as i32 {
+            malos.push_str(&alloc::format!(" hijo {}: wait4={} estado={:#x};", h, w, st));
+        }
+        maxrss_min = maxrss_min.min(rss);
+    }
+    let l2 = t207_libres();
+    let mut fallos = alloc::string::String::new();
+    if !todos_z { fallos.push_str(" no todos llegaron a Zombie en 2 s;"); }
+    if retenidas * 4 >= N as i64 * PAGS {
+        fallos.push_str(&alloc::format!(" {} Zombie retienen {} paginas (tocaron {}; deben retener menos de un cuarto);", N, retenidas, N as i64 * PAGS));
+    }
+    match (hwm, liberado) {
+        (Some(h), Some(l)) if h >= PAGS * 4 && l >= PAGS => {}
+        _ => fallos.push_str(&alloc::format!(" ficha del Zombie: VmHWM={:?} kB, Liberado={:?} marcos (deben ser >= {} kB y >= {});", hwm, liberado, PAGS * 4, PAGS)),
+    }
+    if peek != -3 { fallos.push_str(&alloc::format!(" ptrace PEEKDATA de un Zombie = {} (debe ser ESRCH, -3);", peek)); }
+    if !malos.is_empty() { fallos.push_str(&malos); }
+    if maxrss_min < PAGS * 4 { fallos.push_str(&alloc::format!(" wait4 ru_maxrss = {} KiB (debe ser >= {});", maxrss_min, PAGS * 4)); }
+    if l2 < l0 - 128 { fallos.push_str(&alloc::format!(" tras recoger faltan {} paginas;", l0 - l2)); }
+    if !fallos.is_empty() { return Err(fallos); }
+    Ok(alloc::format!("{} Zombie retienen {} paginas de {} tocadas; ficha VmHWM {} kB, Liberado {} marcos; PEEKDATA ESRCH; wait4 ru_maxrss >= {} KiB",
+        N, retenidas.max(0), N as i64 * PAGS, hwm.unwrap_or(0), liberado.unwrap_or(0), maxrss_min))
+}
+/// TEST 5002: `sys_exit_group` de portix-rt sale con su codigo y se lleva el
+/// hilo (antes iba por int 0x80, donde el 231 es SHMAT, y moria con SIGSEGV).
+fn t207_exit_group_rt() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    let c = sc::sys_fork();
+    if c == 0 { t207_hijo(53, true, true); }
+    if c <= 0 { return Err(alloc::format!("fork = {}", c)); }
+    let (w, st, _) = t207_wait4(c);
+    if w == c && st & 0x7f == 0 && (st >> 8) & 0xff == 53 {
+        Ok(alloc::format!("WEXITSTATUS 53 y el hilo terminado con el grupo"))
+    } else if w == c && st & 0x7f != 0 {
+        Err(alloc::format!(" sys_exit_group(53) murio por la senal {} (estado {:#x}) en vez de salir con 53", st & 0x7f, st))
+    } else {
+        Err(alloc::format!(" wait4={} estado={:#x} (se esperaba salida 53)", w, st))
+    }
+}
+/// TEST 5001: el lider sale con un hilo aun girando sobre su CR3: el
+/// espacio se libera en cuanto el hilo lo suelta, sin que nadie lo recoja.
+fn t207_hilo_en_cr3() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    const PAGS: i64 = 512;
+    let l0 = t207_libres();
+    let c = sc::sys_fork();
+    if c == 0 { t207_hijo(47, true, false); }
+    if c <= 0 { return Err(alloc::format!("fork = {}", c)); }
+    let z = t207_esperar_zombis(&[c]);
+    // Hasta 1 s para que el hilo suelte el CR3 y se reintente la liberacion.
+    let mut liberado = None;
+    let mut ticks = 0u64;
+    let t0 = sc::sys_uptime();
+    for _ in 0..50 {
+        liberado = t207_campo(&leer_texto(&alloc::format!("/proc/{}/status", c)), "Liberado:");
+        if liberado.map_or(false, |l| l >= PAGS) { ticks = sc::sys_uptime().wrapping_sub(t0); break; }
+        sc::sys_sleep(2);
+    }
+    let l1 = t207_libres();
+    let (w, st, _) = t207_wait4(c);
+    let mut fallos = alloc::string::String::new();
+    if !z { fallos.push_str(" no llego a Zombie en 2 s;"); }
+    if !liberado.map_or(false, |l| l >= PAGS) {
+        fallos.push_str(&alloc::format!(" el Zombie con un hilo que estaba sobre su CR3 no libero su espacio en 1 s (Liberado={:?}, retiene {} paginas);", liberado, l0 - l1));
+    }
+    if w != c || st & 0x7f != 0 || (st >> 8) & 0xff != 47 { fallos.push_str(&alloc::format!(" wait4={} estado={:#x};", w, st)); }
+    if !fallos.is_empty() { return Err(fallos); }
+    Ok(alloc::format!("liberado {} marcos {} ticks despues de verlo Zombie; estado 47", liberado.unwrap_or(0), ticks))
 }

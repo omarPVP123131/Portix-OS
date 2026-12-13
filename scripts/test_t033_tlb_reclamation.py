@@ -103,10 +103,23 @@ class TlbLifecycle(unittest.TestCase):
         self.assertLess(body.index("old_cr3_pendiente = 0"), guard)
 
     def test_exit_timeout_conserva_pila(self):
+        # [T-207] La pila de usuario se libera con el resto del espacio, sólo en
+        # `liberar_mm`, y sólo cuando nadie usa el CR3: `entregar_mm` lo manda a
+        # la cola si otra CPU o una ranura viva lo tiene, y el camino de cola
+        # llena vuelve a mirarlo antes de liberar.
         body = function_body(self.process, "pub fn process_exit(")
         guard = body.index("if cr3_liberable {\n")
         self.assertLess(body.index("cr3_liberable = false;"), guard)
-        self.assertGreater(body.index("paging::liberar_marcos_usuario_contiguos(us_phys"), guard)
+        self.assertGreater(body.index("entregar_mm(m, 0)"), guard)
+        self.assertNotIn("liberar_marcos_usuario_contiguos", body)
+        lleno = body[body.index("if let Err(m) = entregar_mm"):]
+        self.assertLess(lleno.index("if mm_en_uso(cr3, 0)"), lleno.index("liberar_mm(&m)"))
+        lib = function_body(self.process, "fn liberar_mm(")
+        self.assertIn("paging::liberar_marcos_usuario_contiguos(m.us_phys", lib)
+        ent = function_body(self.process, "pub fn entregar_mm(")
+        self.assertLess(ent.index("if !mm_en_uso(m.cr3, excepto)"), ent.index("liberar_mm(&m)"))
+        uso = function_body(self.process, "fn mm_en_uso(")
+        self.assertIn("cr3_en_otra_cpu(cr3)", uso)
 
     def test_reclamacion_rechaza_raiz_activa_y_lotes(self):
         body = function_body(PAGING, "pub fn free_address_space(")

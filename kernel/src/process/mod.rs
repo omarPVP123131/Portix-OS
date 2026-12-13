@@ -1896,7 +1896,12 @@ fn snapshot_sin_rss(pid: u64) -> Option<ProcessSnapshot> {
                     gid: proc.gid,
                     ticks_used: proc.ticks_used,
                     exit_code: proc.exit_code,
-                    vmsize_kb: (vmsize.max(64)) as u64,
+                    // [T-207] Un Zombie ya no tiene espacio: 0, como Linux.
+                    vmsize_kb: if proc.state == ProcessState::Zombie && proc.cr3 == 0 { 0 } else { (vmsize.max(64)) as u64 },
+                    maxrss_pag: proc.maxrss_pag,
+                    rss_al_morir: proc.rss_al_morir,
+                    liberados_al_salir: proc.liberados_al_salir,
+                    sin_mm: proc.cr3 == 0,
                     cpu_ticks: proc.utime + proc.stime,
                     utime: proc.utime,
                     stime: proc.stime,
@@ -2220,7 +2225,9 @@ pub fn get_process_cr3(pid: u64) -> Option<u64> {
     for p in guard.processes.iter() {
         let pp = p.as_ptr() as *const Process;
         unsafe {
+            // [T-207] Un Zombie no tiene espacio que leer (ESRCH, como Linux).
             if (*pp).pid == pid && (*pp).state != ProcessState::Dead {
+                if (*pp).state == ProcessState::Zombie || (*pp).cr3 == 0 { return None; }
                 return Some((*pp).cr3);
             }
         }
@@ -4040,6 +4047,8 @@ pub fn process_create_into_args_auxv(
     proc.hilos_stime = 0;
     proc.maxrss_pag = 0;
     proc.cmaxrss_pag = 0;
+    proc.rss_al_morir = 0;
+    proc.liberados_al_salir = 0;
     proc.ev = Default::default();
     proc.hilos_ev = Default::default();
     proc.cev = Default::default();
@@ -4403,6 +4412,8 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     child.hilos_stime = 0;
     child.maxrss_pag = 0;
     child.cmaxrss_pag = 0;
+    child.rss_al_morir = 0;
+    child.liberados_al_salir = 0;
     child.ev = Default::default();
     child.hilos_ev = Default::default();
     child.cev = Default::default();
@@ -4853,6 +4864,204 @@ pub fn recoger_huerfanos(pid: u64) {
     }
 }
 
+// ── [T-207] Liberación del espacio de direcciones al salir ──────────────────
+//
+// Un proceso con padre pasaba a Zombie con TODO su espacio (páginas, tablas,
+// pila de usuario) hasta que el padre lo recogía: un padre que no recoge N
+// hijos muertos retenía sus marcos. Ahora el trampolín de salida entrega el
+// espacio aquí y el Zombie se queda sólo con su ficha (pid, estado de espera,
+// tiempos, rusage, `rss_al_morir`, `liberados_al_salir`).
+//
+// Si en ese momento otra CPU sigue sobre ese CR3 (un hilo matado por
+// `exit_group` que aún no ha muerto en su CPU) o queda otra ranura viva que
+// lo usa, NO se espera: el espacio entra en `MM_PENDIENTES` y se reintenta
+// en cada salida, recogida y fork hasta que nadie lo tiene. `process_exit`
+// usa la misma cola: se acabó la espera activa de 2 s y la fuga «tablas
+// huérfanas». Sólo con la cola llena se cae al camino antiguo.
+
+/// Lo que hace falta para liberar un espacio de direcciones ya sin dueño.
+#[derive(Clone, Copy)]
+pub struct MmSuelto {
+    /// Pid del Zombie que recibe la cuenta de marcos (0: nadie).
+    pub pid: u64,
+    pub cr3: u64,
+    pub us_phys: usize,
+    pub end_break: usize,
+    pub mmap_end: usize,
+    pub image_end: usize,
+}
+
+const MM_PENDIENTES_MAX: usize = 32;
+static MM_PENDIENTES: Spinlock<[Option<MmSuelto>; MM_PENDIENTES_MAX]> = Spinlock::new([None; MM_PENDIENTES_MAX]);
+/// Espacios que esperaron en la cola (para la traza y las pruebas).
+pub static MM_DIFERIDOS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// ¿Alguien sigue usando `cr3`? Otra CPU lo tiene cargado, esta CPU también,
+/// o una ranura viva distinta de `excepto` lo lleva (hilos del grupo, un
+/// líder estacionado por exec).
+fn mm_en_uso(cr3: u64, excepto: u64) -> bool {
+    if cr3 == 0 { return false; }
+    if crate::arch::percpu::cr3_en_otra_cpu(cr3) || paging::read_cr3() == cr3 { return true; }
+    let guard = PROCESS_TABLE.lock();
+    guard.processes.iter().any(|p| unsafe {
+        let q = p.as_ptr() as *const Process;
+        (*q).state != ProcessState::Dead && (*q).pid != excepto && (*q).cr3 == cr3
+    })
+}
+
+fn hueco_en_cola() -> bool {
+    MM_PENDIENTES.lock().iter().any(|e| e.is_none())
+}
+
+/// Libera de verdad. BKL y nadie sobre `m.cr3`. Devuelve los marcos que volvieron
+/// a la lista libre (los compartidos por COW que aún tienen otro dueño no).
+fn liberar_mm(m: &MmSuelto) -> u64 {
+    assert!(crate::arch::bkl::soy_dueno(), "liberar_mm requires BKL");
+    assert!(paging::read_cr3() != m.cr3, "liberar_mm: espacio cargado en esta CPU");
+    // Marcos devueltos por ESTA CPU (con el BKL y sin ceder la CPU): la
+    // diferencia del contador global mezclaba lo que asignaban las demás.
+    let antes = crate::mem::marcos::LIBERADOS_TOTAL.de_esta_cpu();
+    let t_lib = crate::syscall::perfil_exec::tsc(); // [2.2.0] /proc/perfil_exec
+    if m.us_phys != 0 {
+        paging::liberar_marcos_usuario_contiguos(m.us_phys, USER_STACK_SIZE / PAGE_SIZE);
+    }
+    if m.end_break > PROGRAM_BREAK_BASE {
+        paging::free_user_heap_pages(m.cr3, PROGRAM_BREAK_BASE, m.end_break);
+    }
+    if m.mmap_end > MMAP_BASE {
+        paging::free_user_heap_pages(m.cr3, MMAP_BASE, m.mmap_end);
+    }
+    { let (lo, hi) = ventana_baja_libre(m.image_end); paging::free_user_pages_dispersos(m.cr3, lo, hi); } // [Fase B.4]
+    { let (lo, hi) = pila_extendida(); paging::free_user_pages_dispersos(m.cr3, lo, hi); } // [T-004]
+    paging::free_address_space(m.cr3);
+    crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::SALIDAS, 1);
+    crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::CICLOS_SALIDA_LIBERAR, crate::syscall::perfil_exec::tsc().wrapping_sub(t_lib));
+    let n = crate::mem::marcos::LIBERADOS_TOTAL.de_esta_cpu().wrapping_sub(antes);
+    if m.pid != 0 {
+        anotar_liberados(m.pid, n);
+        let (tot, libres, _, _) = crate::mem::marcos::estadisticas();
+        let _linea = serial::process_line_block(); // [2.2.0] una sola linea; process_traces
+        serial::write_str("PROC: zombie PID=");
+        serial::write_usize(m.pid as usize);
+        serial::write_str(" liberados=");
+        serial::write_usize(n as usize);
+        serial::write_str(" marcos_libres=");
+        serial::write_usize(libres);
+        serial::write_str("/");
+        serial::write_usize(tot);
+        serial::write_str("\n");
+    }
+    n
+}
+
+/// Suma `n` a la ficha del Zombie `pid`, si sigue ahí.
+fn anotar_liberados(pid: u64, n: u64) {
+    let guard = PROCESS_TABLE.lock();
+    for p in &guard.processes {
+        let q = p.as_ptr() as *mut Process;
+        unsafe {
+            if (*q).pid == pid && (*q).state != ProcessState::Dead {
+                (*q).liberados_al_salir += n;
+                break;
+            }
+        }
+    }
+}
+
+/// Entrega un espacio sin dueño: se libera ya si nadie lo usa; si no, a la
+/// cola. `Err(m)` sólo con la cola llena (el llamador decide). Con BKL.
+pub fn entregar_mm(m: MmSuelto, excepto: u64) -> Result<(), MmSuelto> {
+    if m.cr3 == 0 { return Ok(()); }
+    if !mm_en_uso(m.cr3, excepto) {
+        liberar_mm(&m);
+        return Ok(());
+    }
+    let mut cola = MM_PENDIENTES.lock();
+    match cola.iter_mut().find(|e| e.is_none()) {
+        Some(h) => {
+            *h = Some(m);
+            drop(cola);
+            MM_DIFERIDOS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            let _linea = serial::process_line_block();
+            serial::write_str("[T-207] espacio de PID=");
+            serial::write_usize(m.pid as usize);
+            serial::write_str(" en uso por otra CPU o hilo: a la cola de pendientes\n");
+            Ok(())
+        }
+        None => Err(m),
+    }
+}
+
+/// Reintenta la cola: libera los espacios que ya nadie usa. Con BKL (todos
+/// los que tocan la cola lo tienen); barato si está vacía.
+pub fn reintentar_mm_pendientes() {
+    if !crate::arch::bkl::soy_dueno() { return; }
+    let todos = {
+        let mut cola = MM_PENDIENTES.lock();
+        if cola.iter().all(|e| e.is_none()) { return; }
+        core::mem::replace(&mut *cola, [None; MM_PENDIENTES_MAX])
+    };
+    // `mm_en_uso` toma PROCESS_TABLE: nunca con la cola tomada.
+    for m in todos.iter().flatten() {
+        if mm_en_uso(m.cr3, m.pid) {
+            let mut cola = MM_PENDIENTES.lock();
+            if let Some(h) = cola.iter_mut().find(|e| e.is_none()) { *h = Some(*m); }
+        } else {
+            liberar_mm(m);
+        }
+    }
+}
+
+/// [T-207] Desde el trampolín de salida, antes de publicar el Zombie: el
+/// espacio de `pid` (líder con padre, no estacionado por exec) se libera ya o
+/// pasa a la cola. Queda en la ranura la ficha: `maxrss_pag` (con el RSS
+/// final), `rss_al_morir` y `liberados_al_salir`. Con la cola llena y el
+/// espacio en uso no se toca nada: lo libera `process_exit` al recogerlo.
+pub fn liberar_mm_al_salir(pid: u64) {
+    assert!(crate::arch::bkl::soy_dueno(), "liberar_mm_al_salir requires BKL");
+    reintentar_mm_pendientes();
+    let datos = with_process(pid, |p| {
+        if p.es_hilo || p.exec_retirando || p.exec_estacionado || p.cr3 == 0 { None }
+        else { Some(MmSuelto {
+            pid,
+            cr3: p.cr3,
+            us_phys: p.user_stack_phys,
+            end_break: p.program_break_end.max(p.program_break),
+            mmap_end: p.mmap_base,
+            image_end: p.image_end,
+        }) }
+    }).flatten();
+    let Some(m) = datos else { return };
+    if mm_en_uso(m.cr3, pid) && !hueco_en_cola() { return; }
+    // Último muestreo del RSS y los MAP_SHARED de fichero, con el espacio vivo.
+    let rss = paginas_residentes(m.cr3);
+    crate::syscall::cerrar_shared_mmaps(pid, m.cr3);
+    {
+        let guard = PROCESS_TABLE.lock();
+        for p in &guard.processes {
+            let q = p.as_ptr() as *mut Process;
+            unsafe {
+                if (*q).pid == pid && (*q).state != ProcessState::Dead {
+                    if rss > (*q).maxrss_pag { (*q).maxrss_pag = rss; }
+                    (*q).rss_al_morir = rss;
+                    (*q).liberados_al_salir = 0;
+                    // El Zombie ya no tiene espacio: nadie lo lee (ptrace,
+                    // process_vm_readv, /proc) ni lo libera otra vez al recogerlo.
+                    (*q).cr3 = 0;
+                    (*q).cr3_compartido = 0;
+                    (*q).user_stack_phys = 0;
+                    break;
+                }
+            }
+        }
+    }
+    // Sin espera: libre ya o a la cola (se comprobó arriba que hay hueco si
+    // estaba en uso; nadie más toca la cola sin el BKL).
+    let r = entregar_mm(m, pid);
+    debug_assert!(r.is_ok());
+    let _ = r;
+}
+
 pub fn process_exit(pid: u64, code: i32) {
     assert!(crate::arch::bkl::soy_dueno(), "process_exit requires BKL");
     // [2.2.0] Último muestreo del RSS antes de liberar la memoria (fuera de la
@@ -5020,6 +5229,10 @@ pub fn process_exit(pid: u64, code: i32) {
         crate::ipc::cleanup_process(s);
     }
 
+    // [T-207] Esta ranura ya está muerta (y su CPU, si salía por el trampolín,
+    // ya dejó su CR3): quizá era lo único que retenía un espacio pendiente.
+    reintentar_mm_pendientes();
+
     if es_hilo {
         // [T-005] Un hilo no posee el espacio de direcciones ni la pila de
         // usuario: sólo se libera su kernel stack, y se hace en DIFERIDO porque
@@ -5069,43 +5282,30 @@ pub fn process_exit(pid: u64, code: i32) {
     // sobre este CR3 (lo termina su propia CPU); el BSP liberaba las tablas,
     // se reutilizaban, y el AP fallaba en el núcleo al tocar la LAPIC
     // (#PF CR2=0xFEE000B0 en `ipi_handler_rust`, 17000 veces en cascada).
-    // Se espera, con el cerrojo grande suelto e IF=1 (la otra CPU necesita
-    // ambos para salir), hasta 2 s; si no se va, las tablas se dejan huérfanas
-    // (fuga acotada y trazada) antes que corromper a la otra CPU.
-    if cr3_liberable && crate::arch::percpu::cr3_en_otra_cpu(cr3) {
-        let d_cgn = crate::arch::bkl::soltar_todo();
-        let rf: u64; unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
-        let t0 = crate::time::pit::ticks();
-        unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
-        while crate::arch::percpu::cr3_en_otra_cpu(cr3) && crate::time::pit::ticks().wrapping_sub(t0) < 200 {
-            core::hint::spin_loop();
-        }
-        if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
-        crate::arch::bkl::retomar(d_cgn);
-        if crate::arch::percpu::cr3_en_otra_cpu(cr3) {
-            serial::write_str("[E3d] exit PID=");
-            serial::write_usize(pid as usize);
-            serial::write_str(": otra CPU sigue sobre su CR3 tras 2 s; tablas huerfanas (no se liberan)\n");
-            cr3_liberable = false;
-        }
-    }
+    // [T-207] Ya no se espera: si otra CPU (o una ranura viva) lo usa, el
+    // espacio va a la cola de pendientes y se libera en cuanto lo sueltan.
+    // Antes se esperaba hasta 2 s girando y, al vencer, las tablas quedaban
+    // huérfanas para siempre. Sólo con la cola llena se vuelve a ese camino.
     if cr3_liberable {
-        let t_lib = crate::syscall::perfil_exec::tsc(); // [2.2.0] /proc/perfil_exec
-        // Ante timeout se conserva TODO el mm, incluida su pila de usuario.
-        if us_phys != 0 {
-            paging::liberar_marcos_usuario_contiguos(us_phys, USER_STACK_SIZE / PAGE_SIZE);
+        let m = MmSuelto { pid: 0, cr3, us_phys, end_break, mmap_end, image_end: image_end_fin };
+        if let Err(m) = entregar_mm(m, 0) {
+            let d_cgn = crate::arch::bkl::soltar_todo();
+            let rf: u64; unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
+            let t0 = crate::time::pit::ticks();
+            unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+            while crate::arch::percpu::cr3_en_otra_cpu(cr3) && crate::time::pit::ticks().wrapping_sub(t0) < 200 {
+                core::hint::spin_loop();
+            }
+            if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
+            crate::arch::bkl::retomar(d_cgn);
+            if mm_en_uso(cr3, 0) {
+                serial::write_str("[E3d] exit PID=");
+                serial::write_usize(pid as usize);
+                serial::write_str(": cola de pendientes llena y otra CPU sigue sobre su CR3 tras 2 s; tablas huerfanas (no se liberan)\n");
+            } else {
+                liberar_mm(&m);
+            }
         }
-        if end_break > PROGRAM_BREAK_BASE {
-            paging::free_user_heap_pages(cr3, PROGRAM_BREAK_BASE, end_break);
-        }
-        if mmap_end > MMAP_BASE {
-            paging::free_user_heap_pages(cr3, MMAP_BASE, mmap_end);
-        }
-        { let (lo, hi) = ventana_baja_libre(image_end_fin); paging::free_user_pages_dispersos(cr3, lo, hi); } // [Fase B.4]
-        { let (lo, hi) = pila_extendida(); paging::free_user_pages_dispersos(cr3, lo, hi); } // [T-004]
-        paging::free_address_space(cr3);
-        crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::SALIDAS, 1);
-        crate::syscall::perfil_exec::sumar(&crate::syscall::perfil_exec::CICLOS_SALIDA_LIBERAR, crate::syscall::perfil_exec::tsc().wrapping_sub(t_lib));
     }
 }
 
@@ -5466,6 +5666,8 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.hilos_stime = 0;
     child.maxrss_pag = 0;
     child.cmaxrss_pag = 0;
+    child.rss_al_morir = 0;
+    child.liberados_al_salir = 0;
     child.ev = Default::default();
     child.hilos_ev = Default::default();
     child.cev = Default::default();

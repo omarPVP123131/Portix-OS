@@ -6061,6 +6061,7 @@ fn read_user_path<'a>(path_ptr: usize, buf: &'a mut [u8; 256]) -> Option<&'a str
 }
 
 fn sys_fork(current_rsp: u64) -> i64 {
+    process::reintentar_mm_pendientes(); // [T-207] espacios de Zombie pendientes
     match process::process_fork(current_rsp) {
         Some(child_pid) => child_pid as i64,
         None => -11,
@@ -6194,6 +6195,7 @@ fn sys_waitpid(target_pid: i64, status_ptr: usize, options: u32, current_rsp: u6
 /// [2.2.0] wait4 con `struct rusage` del hijo recogido (antes se ignoraba el
 /// cuarto argumento y el buffer del llamador quedaba sin escribir).
 fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize, current_rsp: u64) -> (i64, u64) {
+    process::reintentar_mm_pendientes(); // [T-207] espacios de Zombie pendientes
     let escribir_rusage = |wpid: u64| {
         if rusage_ptr != 0 && verify_user_buffer(rusage_ptr, core::mem::size_of::<RUsage>()) {
             let ru = rusage_de_hijo(wpid);

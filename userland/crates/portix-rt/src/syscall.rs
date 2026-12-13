@@ -5,6 +5,10 @@ pub const SYS_EXIT:   u64 = 0;
 /// llamador; éste termina todos los hilos del grupo. Un proceso que sale por
 /// `SYS_EXIT` deja el resto del grupo vivo y su padre puede no recibir nunca el
 /// cambio de estado que `waitpid` espera.
+/// [T-207] Es el número de la ABI **Linux** y sólo vale por `syscall`: en la
+/// tabla nativa (`int 0x80`) el 231 es `SYS_SHMAT`. `sys_exit_group` lo usaba
+/// por `int 0x80`, la llamada volvía con error, caía en `hlt` y el proceso
+/// moría con #GP (SIGSEGV) en vez de salir con su código.
 pub const SYS_EXIT_GROUP: u64 = 231;
 pub const SYS_WRITE:  u64 = 1;
 pub const SYS_GETPID: u64 = 2;
@@ -1103,8 +1107,8 @@ pub fn sys_exit(code: i32) -> ! {
 /// `sys_exit` sólo moría el hilo llamador y el resto del grupo quedaba vivo, de
 /// modo que el padre podía no ver nunca la terminación que `waitpid` aguarda.
 pub fn sys_exit_group(code: i32) -> ! {
-    unsafe { syscall!(SYS_EXIT_GROUP, code as u64); }
-    loop { unsafe { asm!("hlt", options(nostack)); } }
+    // [T-207] Por `syscall` (ABI Linux), no por `int 0x80`: ver SYS_EXIT_GROUP.
+    unsafe { asm!("syscall", in("rax") SYS_EXIT_GROUP, in("rdi") code as i64 as u64, options(noreturn)); }
 }
 
 pub fn sys_write(fd: i32, buf: *const u8, len: usize) -> i64 {

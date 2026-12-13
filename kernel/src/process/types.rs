@@ -496,6 +496,11 @@ pub struct Process {
     /// salida) y al consultarla.
     pub maxrss_pag: u64,
     pub cmaxrss_pag: u64,
+    /// [T-207] Ficha de memoria del Zombie: su espacio se libera al salir
+    /// (no al recogerlo) y aquí quedan las páginas residentes al morir y los
+    /// marcos que su liberación devolvió (`/proc/<pid>/status`).
+    pub rss_al_morir: u64,
+    pub liberados_al_salir: u64,
     /// [2.2.0] Cambios de contexto y fallos de página de esta tarea
     /// (`ru_nvcsw`/`ru_nivcsw`/`ru_minflt`/`ru_majflt`); los de los hilos que ya
     /// terminaron (sólo el líder) y los de los hijos recogidos. Antes getrusage
@@ -729,6 +734,12 @@ pub struct ProcessSnapshot {
     pub rss_paginas: u64,
     /// [2.2.0] Eventos de la tarea (cambios de contexto para `status`).
     pub ev: Eventos,
+    /// [T-207] Pico de páginas residentes y ficha de memoria del Zombie.
+    pub maxrss_pag: u64,
+    pub rss_al_morir: u64,
+    pub liberados_al_salir: u64,
+    /// Sin espacio de direcciones (Zombie ya liberado o hilo del núcleo).
+    pub sin_mm: bool,
 }
 
 #[repr(C)]

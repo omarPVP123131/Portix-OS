@@ -10,6 +10,19 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: un Zombie no retiene memoria (T-207, RFC-0014).** Hallazgo de T-190. Salidas en [`docs/evidencias/t207/`](docs/evidencias/t207/antes.md).
+- *Antes:* un proceso con padre pasaba a Zombie con todo su espacio de direcciones: páginas, tablas, pila de usuario y páginas COW. Un padre que no recogía a sus hijos muertos retenía esos marcos. Al recoger, si otra CPU tenía cargado el CR3 del muerto, se esperaba girando hasta 2 s; si vencía el plazo, las tablas quedaban huérfanas para siempre.
+- *Cambio:*
+  - el trampolín de salida libera el espacio antes de publicar el Zombie. Del Zombie queda la ficha: pid, estado de espera, tiempos, `rusage` (con `ru_maxrss` medido al salir), el RSS al morir y los marcos que devolvió;
+  - si otra CPU o un hilo que aún no ha muerto siguen sobre ese CR3, no se espera. El espacio va a una cola de pendientes que se reintenta en cada salida, `fork` y `wait4`, y se libera en cuanto lo sueltan. `process_exit` usa la misma cola: se acabaron la espera de 2 s y la fuga de tablas. Solo con la cola llena (32) se vuelve al camino anterior;
+  - `/proc/<pid>/status` muestra `VmHWM`. En un Zombie añade `VmRSSalMorir` y `Liberado: N marcos al salir`, datos que Linux pierde. Lo demás, como Linux: `vsize` y `rss` 0, `ptrace` PEEK/POKE → `ESRCH`, `/proc/<pid>/maps` vacío;
+  - *hallazgo al hacerlo:* `sys_exit_group` de portix-rt usaba `int 0x80` con el 231, que en la tabla nativa es `SYS_SHMAT`. El proceso moría con SIGSEGV en vez de salir con su código (lo usa `dbg`). Ahora usa `syscall`.
+- *Control:* tres pruebas que fallan antes del cambio.
+  - **TEST 5000:** seis Zombie sin recoger retenían 3189 páginas; ahora 0. La ficha queda y `ptrace` da `ESRCH`.
+  - **5001:** un líder sale con un hilo aún en la otra CPU; su espacio se libera 2 ticks después, sin recogerlo.
+  - **5002:** `sys_exit_group(53)` de portix-rt sale con 53.
+- Total de la suite completa: **3162** (+3), por certificar.
+
 **Etapa 0: `STORAGE.md` escrito desde el código (T-193, RFC-0011).** Hallazgo de T-150. Salidas en [`docs/evidencias/t193/`](docs/evidencias/t193/antes.md).
 - *Antes:* el `STORAGE.md` que había describía FAT32 sobre ATA PIO como único almacenamiento y se archivó en T-150; no había documento vigente de almacenamiento. Una cita `fichero:línea` a un fichero inexistente o fuera de su longitud no la detectaba nada.
 - *Cambio:*

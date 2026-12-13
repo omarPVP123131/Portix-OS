@@ -920,6 +920,12 @@ pub fn get_maps_report(pid: u64) -> String {
     };
     let name = unsafe { core::str::from_utf8(core::slice::from_raw_parts(name.as_ptr(), name_len.min(31))) }
         .unwrap_or("?");
+    // [T-207] Un Zombie ya no tiene espacio (se liberó al salir): nada que
+    // recorrer, y su CR3 a 0 no es una tabla.
+    if cr3 == 0 {
+        out.push_str(&format!("  Proceso PID {} (padre {}) '{}': sin espacio de direcciones (Zombie, liberado al salir).\n", pid, ppid, name));
+        return out;
+    }
 
     out.push_str(&format!("  Proceso                   : PID {} (padre {}) nombre '{}'\n", pid, ppid, name));
     out.push_str(&format!("  CR3 (directorio de pagina): 0x{:016x}\n", cr3));

@@ -99,6 +99,13 @@ Ninguna abierta.
   COW de `test_posix` y la 4904 fallaba. T-190 recoge ya a los huérfanos (pasan a `ppid` 0); T-207
   deja el Zombie en un registro con la memoria liberada al salir y T-208 añade
   `PR_SET_CHILD_SUBREAPER`. Decisión del usuario, tras hablar de cómo hacerlo mejor que Linux.
+- **2026-11-28 · T-207 → el Zombie como ficha.** El usuario eligió tres cosas. (1) No esperar
+  si otra CPU o un hilo siguen sobre el CR3 del muerto: una cola de pendientes que se reintenta en
+  cada salida, `fork` y `wait4`. (2) Que `process_exit` use la misma cola, en vez de girar 2 s y
+  dejar las tablas huérfanas. (3) Que, además de lo que hace Linux (`ptrace` → `ESRCH`, `vsize` y
+  `rss` 0), el Zombie conserve su ficha de memoria en `/proc/<pid>/status`: `VmHWM`,
+  `VmRSSalMorir` y `Liberado`. El hallazgo de `sys_exit_group` en portix-rt (`int 0x80` con el
+  231, que es `SYS_SHMAT`) se arregla en el mismo ticket, también por decisión del usuario.
 - **2026-11-28 · Hallazgo de T-193 → T-209 (P2, etapa 0).** El controlador NVMe ya lee y escribe
   bloques, pero no se registra como disco: solo lo usan su telemetría y `/proc/nvme`. T-209 lo hace
   un `BlockDevice` más, que pueda ser raíz como un disco SATA.

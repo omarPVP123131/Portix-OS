@@ -1041,6 +1041,11 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 crate::arch::percpu::fijar_pid_actual(0);
                 serial::write_str("[T033-EXEC] leader quiesced; ownership retained\n");
             } else if ppid != 0 {
+                // [T-207] Su espacio (páginas, tablas, pila de usuario) se libera
+                // YA, no cuando el padre lo recoja: un padre que no recoge no
+                // retiene los marcos de sus hijos muertos. Esta CPU ya dejó el
+                // CR3 (arriba); si otra lo tiene o queda un hilo vivo, a la cola.
+                crate::process::liberar_mm_al_salir(pid);
                 // If it has a parent, mark it as Zombie so parent can reap via waitpid()
                 (*cur).state = ProcessState::Zombie;
                 // [2.2.0] /proc/perfil_exec: fin del programa (tramo "vida") y

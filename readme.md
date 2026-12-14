@@ -57,9 +57,20 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
 | Aislamiento de programas, protecciones del procesador, núcleo sin pánicos | No todavía (etapas A–C) |
 | Hardware físico | Sin probar de forma sistemática (etapa F) |
 
-Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md). El último
-total certificado de la suite y el run de la CI que lo certifica se publican allí. Este readme no
-los repite, para que no queden cifras viejas; con T-054 pasarán a un solo fichero de estado.
+## Estado ahora
+
+- **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
+- **Último total certificado:** **3163/3163/0** en la run
+  [49225460269](https://github.com/omarPVP123131/Portix-OS/actions/runs/49225460269) (`bb4f7ea`).
+  La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
+  este readme cita otro total u otra run.
+- **Lo último:** un Zombie ya no retiene memoria: se libera al salir y queda su ficha en
+  `/proc/<pid>/status` (T-207). `SIGKILL` llega aunque el proceso vuelva siempre a usuario por un
+  cambio de contexto (T-210).
+- **En curso:** T-211, que entrega también las demás señales en esa vuelta (manejador, terminar y
+  parar en el acto). Después, T-090: que `mount(2)` monte de verdad.
+
+Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Cómo se decide y se trabaja
 

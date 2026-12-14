@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: todas las recomendaciones; urgente tras T-104)
 - **Etapa:** 0 (urgente, como la excepción de T-056/T-057)
 - **Depende de:** RFC-0002 (la promesa), RFC-0004 (llamadas privilegiadas de hardware)
-- **Tickets:** T-159 … T-165, T-170, T-173, T-175, T-186, T-187, T-189 … T-191, T-210
+- **Tickets:** T-159 … T-165, T-170, T-173, T-175, T-186, T-187, T-189 … T-191, T-210, T-211
 - **Sustituye / absorbe:** — (nueva: el agujero apareció revisando las pruebas en T-104)
 - **Creada:** 2026-11-28 (commit `d3620dc`) · **Última revisión:** 2026-11-28
 
@@ -181,6 +181,12 @@ Ninguna abierta.
   usuario eligió un ticket propio y entregar solo `SIGKILL` en la vuelta tras el cambio de contexto:
   no tiene manejador ni marco de usuario. Las demás señales esperan, como antes, a una salida de
   syscall sin cambio de contexto o a un tick en Ring 3.
+- **2026-11-28 · Las demás señales → T-211 (P1, antes de T-090).** El usuario eligió entregarlas
+  también en la vuelta tras el cambio de contexto: manejador, terminar e ignorar. La parada es
+  exacta: si la señal detiene al proceso, `reanudar_en_usuario` devuelve otro marco y el stub de
+  ensamblador cambia a él (o espera en `hlt`, como el despachador); el proceso no vuelve a Ring 3.
+  Las syscalls rebobinadas no se tocan: al reejecutarse ven la señal y deciden `EINTR` o reinicio.
+  Tres pruebas: manejador con el resultado intacto, `SIGTERM` por defecto y `SIGSTOP`/`SIGCONT`.
 
 ## Criterio de aceptación
 

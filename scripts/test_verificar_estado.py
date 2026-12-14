@@ -41,6 +41,12 @@ class VerificarEstado(unittest.TestCase):
         self.cambiar("readme.md", f"badge/versión-v{pub}-", "badge/versión-v9.9.9-")
         self.assertTrue(any("insignia" in e for e in v.comprobar(self.tmp)))
 
+    def test_total_del_readme(self):
+        e = self.estado()["certificacion"]
+        t = e["total"]
+        self.cambiar("readme.md", f"**{t}/{t}/{e['fallos']}**", "**1/1/0**")
+        self.assertTrue(any("readme.md" in x and "Estado ahora" in x for x in v.comprobar(self.tmp)))
+
     def test_etapa_del_roadmap(self):
         etapa = self.estado()["etapa_en_curso"]
         self.cambiar("ROADMAP.md", f"**etapa en curso:** {etapa} ", "**etapa en curso:** Z ")

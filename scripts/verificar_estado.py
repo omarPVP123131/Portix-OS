@@ -6,6 +6,7 @@ curso y el último total certificado. Esta comprobación falla si:
 
 - la versión del código (`kernel/src/version.rs`) no es la publicada ni la de desarrollo;
 - `readme.md`, `ROADMAP.md` o `docs/index.mdx` declaran otra versión o etapa;
+- `readme.md` no cita el último total certificado y su run en «Estado ahora»;
 - la cabecera de `[Sin publicar]` del CHANGELOG no cita el último total certificado y su run;
 - un documento vigente escribe un total «NNNN/NNNN» distinto del certificado. Las excepciones son
   los documentos que citan totales viejos a propósito (lista `HISTORICOS`, cada uno con su motivo)
@@ -82,6 +83,10 @@ def comprobar(raiz: Path = RAIZ) -> list[str]:
         errores.append(f"readme.md: falta «**Versión publicada:** v{pub}»")
     if f"**En desarrollo:** {dev}" not in readme:
         errores.append(f"readme.md: falta «**En desarrollo:** {dev}»")
+    if f"**Etapa en curso:** {etapa}" not in readme:
+        errores.append(f"readme.md: falta «**Etapa en curso:** {etapa}»")
+    if f"**{total}/{total}/{cert['fallos']}**" not in readme or str(cert["run"]) not in readme:
+        errores.append(f"readme.md: «Estado ahora» no cita {total}/{total}/{cert['fallos']} ni el run {cert['run']}")
     roadmap = leer("ROADMAP.md")
     for txt in (f"**Versión publicada:** {pub}", f"**en desarrollo:** {dev}",
                 f"**etapa en curso:** {etapa} "):

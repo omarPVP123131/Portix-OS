@@ -17,7 +17,7 @@ Resumen: TOTAL: 2485 | PASSED: 2483 | FAILED: 2.
 [TEST 5006] SIGSTOP detiene en el acto a un proceso que siempre cede la CPU y SIGCONT lo reanuda: V se detiene 0 ticks despues del kill (WIFSTOPPED 19), no da ninguna vuelta en 30 ticks (20 = 20) y con SIGCONT sigue (51 vueltas)
 ```
 
-CI: por certificar.
+CI: **3166/3166/0** en la run 49386812990 (`5210408`).
 
 ## El cambio
 

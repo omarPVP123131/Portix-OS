@@ -60,14 +60,14 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
 ## Estado ahora
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
-- **Último total certificado:** **3163/3163/0** en la run
-  [49225460269](https://github.com/omarPVP123131/Portix-OS/actions/runs/49225460269) (`bb4f7ea`).
+- **Último total certificado:** **3166/3166/0** en la run
+  [49386812990](https://github.com/omarPVP123131/Portix-OS/actions/runs/49386812990) (`5210408`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
 - **Lo último:** todas las señales llegan aunque el proceso vuelva siempre a usuario por un cambio
-  de contexto: manejadores, `SIGTERM` y `SIGSTOP`, que lo detiene en el acto (T-211, por certificar
+  de contexto: manejadores, `SIGTERM` y `SIGSTOP`, que lo detiene en el acto (T-211, certificado
   con 3166). Antes, `SIGKILL` (T-210) y un Zombie que ya no retiene memoria (T-207).
-- **En curso:** la CI de T-211. Después, T-090: que `mount(2)` monte de verdad.
+- **En curso:** T-090: que `mount(2)` monte de verdad. Después, T-209 (NVMe como disco) y T-105.
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

@@ -701,18 +701,7 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
 
         if sig == SIGKILL {
             // SIGKILL nunca puede ser capturado, ignorado ni bloqueado.
-            restaurar_mascara_suspendida();
-            let pid = current_process_pid();
-            consume_signal(sig);
-            stat_bump(2);
-            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
-                crate::drivers::serial::write_str("[SIG] SIGKILL -> terminacion PID ");
-                crate::drivers::serial::write_usize(pid as usize);
-                crate::drivers::serial::write_str("\n");
-            }
-            if pid != 0 {
-                terminate_current(sig, pid);
-            }
+            matar_por_sigkill();
             return true;
         }
 
@@ -821,6 +810,38 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
     }
 
     action_taken
+}
+
+/// SIGKILL: termina el proceso en curso (no vuelve si tiene pid).
+fn matar_por_sigkill() {
+    restaurar_mascara_suspendida();
+    let pid = current_process_pid();
+    consume_signal(SIGKILL);
+    stat_bump(2);
+    { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+        crate::drivers::serial::write_str("[SIG] SIGKILL -> terminacion PID ");
+        crate::drivers::serial::write_usize(pid as usize);
+        crate::drivers::serial::write_str("\n");
+    }
+    if pid != 0 {
+        terminate_current(SIGKILL, pid);
+    }
+}
+
+/// [T-211] Sólo SIGKILL, para un marco de Ring 3 cuya syscall se va a repetir
+/// (las demás señales las decide la propia syscall al reejecutarse).
+pub fn entregar_sigkill(frame_rsp: u64) -> bool {
+    if frame_rsp < 0x1000 { return false; }
+    let saved_cs = unsafe { core::ptr::read_unaligned((frame_rsp as *const u64).add(FRAME_CS / 8)) };
+    if (saved_cs & 3) != 3 { return false; }
+    let pending = unsafe {
+        let p = super::current_raw();
+        if p.is_null() { return false; }
+        core::ptr::read_volatile(core::ptr::addr_of!((*p).sig_pending))
+    };
+    if pending & (1u64 << SIGKILL) == 0 { return false; }
+    matar_por_sigkill();
+    true
 }
 
 /// Lee el RAX guardado del frame (necesario tras `rt_sigreturn`, porque el

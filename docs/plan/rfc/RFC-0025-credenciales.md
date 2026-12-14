@@ -187,6 +187,9 @@ Ninguna abierta.
   ensamblador cambia a él (o espera en `hlt`, como el despachador); el proceso no vuelve a Ring 3.
   Las syscalls rebobinadas no se tocan: al reejecutarse ven la señal y deciden `EINTR` o reinicio.
   Tres pruebas: manejador con el resultado intacto, `SIGTERM` por defecto y `SIGSTOP`/`SIGCONT`.
+  Hecho en T-211: los dos despachadores anotan si la syscall que cedió la CPU dejó el RIP
+  rebobinado, y el gancho, con esa marca, solo entrega `SIGKILL`. Al probarlo, una vuelta con
+  `write` o `uptime` ya entregaba la parada a la salida; la prueba de la parada solo duerme.
 
 ## Criterio de aceptación
 

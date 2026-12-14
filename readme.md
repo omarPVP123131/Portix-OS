@@ -64,11 +64,10 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
   [49225460269](https://github.com/omarPVP123131/Portix-OS/actions/runs/49225460269) (`bb4f7ea`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** un Zombie ya no retiene memoria: se libera al salir y queda su ficha en
-  `/proc/<pid>/status` (T-207). `SIGKILL` llega aunque el proceso vuelva siempre a usuario por un
-  cambio de contexto (T-210).
-- **En curso:** T-211, que entrega también las demás señales en esa vuelta (manejador, terminar y
-  parar en el acto). Después, T-090: que `mount(2)` monte de verdad.
+- **Lo último:** todas las señales llegan aunque el proceso vuelva siempre a usuario por un cambio
+  de contexto: manejadores, `SIGTERM` y `SIGSTOP`, que lo detiene en el acto (T-211, por certificar
+  con 3166). Antes, `SIGKILL` (T-210) y un Zombie que ya no retiene memoria (T-207).
+- **En curso:** la CI de T-211. Después, T-090: que `mount(2)` monte de verdad.
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

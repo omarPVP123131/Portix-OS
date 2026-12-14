@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3163  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3166  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -135,6 +135,8 @@ ESPERADAS = 3163  # comprobaciones de la suite completa (la release exige todas)
 #   sin espera) y sys_exit_group de portix-rt sale con su codigo; TEST 5000 a 5002 (+3).
 # 3162 -> 3163: T-210 (RFC-0025): SIGKILL llega a un proceso que vuelve siempre por
 #   un cambio de contexto; TEST 5003 (+1).
+# 3163 -> 3166: T-211 (RFC-0025): manejador, SIGTERM y SIGSTOP/SIGCONT llegan a un
+#   proceso que vuelve siempre por un cambio de contexto; TEST 5004 a 5006 (+3).
 
 
 def cargar_tablas():

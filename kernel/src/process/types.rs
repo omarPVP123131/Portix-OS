@@ -546,6 +546,9 @@ pub struct Process {
     pub sueno_req: usize,
     pub sueno_nr: u64,
     pub sueno_reinicio: bool,
+    /// [T-211] La última syscall cedió la CPU con el RIP rebobinado (se repetirá al
+    /// volver). La pone el despachador; `reanudar_en_usuario` la lee y la borra.
+    pub sys_rebobinada: bool,
     /// [2.2.0] Temporizadores POSIX del proceso (memoria a cero = libres).
     pub temporizadores: [TemporizadorPosix; MAX_TEMPORIZADORES],
     pub affinity_mask: u64,

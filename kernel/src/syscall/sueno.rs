@@ -21,6 +21,12 @@
 // sueño y entrega la señal igual que la salida normal de una syscall.
 // [T-210] El mismo gancho entrega un SIGKILL pendiente a cualquier proceso que
 // vuelva a usuario por un cambio de contexto, duerma o no.
+// [T-211] Y todas las demás señales, como la salida de una syscall: manejador
+// (con el resultado de la syscall que terminó intacto en RAX), terminar,
+// ignorar y parar. Si la señal lo detiene, el gancho devuelve el marco de otro
+// proceso y el stub cambia a él: el detenido no vuelve a Ring 3. Una syscall
+// que cedió la CPU con el RIP rebobinado (`sys_rebobinada`) se deja tal cual:
+// al repetirse ve la señal y decide EINTR o reinicio.
 
 use crate::mem::paging;
 use crate::process::{self, signals};
@@ -161,18 +167,28 @@ pub static REINICIOS: core::sync::atomic::AtomicU64 = core::sync::atomic::Atomic
 
 /// Gancho de la vuelta a usuario tras un cambio de contexto (LIBERAR_SALIENTE).
 /// `frame` es el frame del proceso entrante; ya corren su pila, su CR3 y su PID.
+/// Devuelve 0 para seguir con `frame`, o el `kernel_rsp` de otro proceso si la
+/// señal entregada detuvo al entrante (el stub cambia a él y vuelve a llamar).
 #[no_mangle]
-pub extern "C" fn reanudar_en_usuario(frame: u64) {
-    // [T-210] SIGKILL pendiente (lectura volátil, como `deliver_pending`).
-    let (pendiente, sigkill) = match actual() {
-        Some(p) => (p.sueno_fin != 0 && !p.sueno_reinicio,
-                    unsafe { core::ptr::read_volatile(core::ptr::addr_of!(p.sig_pending)) }
-                        & (1u64 << signals::SIGKILL) != 0),
-        None => (false, false),
+pub extern "C" fn reanudar_en_usuario(frame: u64) -> u64 {
+    let (rebobinada, pendiente, senales) = match actual() {
+        Some(p) => {
+            // [T-211] Marca del despachador: se lee y se borra en cada vuelta.
+            let r = core::mem::replace(&mut p.sys_rebobinada, false);
+            let (pend, bloq) = unsafe {
+                (core::ptr::read_volatile(core::ptr::addr_of!(p.sig_pending)),
+                 core::ptr::read_volatile(core::ptr::addr_of!(p.sig_blocked)))
+            };
+            let kill_stop = (1u64 << signals::SIGKILL) | (1u64 << signals::SIGSTOP);
+            (r, p.sueno_fin != 0 && !p.sueno_reinicio, ((pend & !bloq) | (pend & kill_stop)) & !1u64)
+        }
+        None => return 0,
     };
-    if (!pendiente && !sigkill) || frame < 0x1000 { return; }
+    if (!pendiente && senales == 0) || frame < 0x1000 { return 0; }
     let cs = unsafe { core::ptr::read_unaligned((frame as usize + FRAME_CS) as *const u64) };
-    if cs & 3 != 3 { return; }
+    if cs & 3 != 3 { return 0; }
+    let mut repetir = rebobinada;
+    let mut entregada = false;
     if pendiente {
         let v = resolver(frame);
         unsafe { core::ptr::write_unaligned((frame as usize + FRAME_RAX) as *mut u64, v as u64); }
@@ -181,18 +197,48 @@ pub extern "C" fn reanudar_en_usuario(frame: u64) {
         // parada (reinicio) se dejan al propio reintento, que sí puede ceder la CPU.
         if v == EINTR {
             let _ = signals::deliver_pending(frame, Some(v as u64));
+            entregada = true;
+        } else if actual().map_or(false, |p| p.sueno_reinicio) {
+            repetir = true;
         }
     }
-    // [T-210] El despachador sólo entrega señales si la syscall vuelve por el
-    // mismo marco (`new_rsp == 0`). Un proceso que sale de CADA syscall
-    // cediendo la CPU (un `sleep(1)` en bucle con otro proceso listo en cada
-    // tick) y vuelve siempre por un cambio de contexto no pasaba nunca por
-    // ahí: el SIGKILL quedaba pendiente para siempre y el padre, en `waitpid`
-    // (TEST 4977 colgada en la CI de T-207). SIGKILL se entrega aquí: no tiene
-    // manejador ni marco de usuario que respetar, el proceso termina sin
-    // volver a Ring 3. Las demás señales siguen esperando a la siguiente
-    // salida de syscall sin cambio de contexto o a un tick en Ring 3.
-    if sigkill {
+    if repetir {
+        // [T-210] SIGKILL sí: no tiene manejador ni marco de usuario que respetar.
+        let _ = signals::entregar_sigkill(frame);
+    } else if !entregada {
+        // [T-211] El despachador sólo entrega señales si la syscall vuelve por
+        // el mismo marco (`new_rsp == 0`); un proceso que sale de CADA syscall
+        // cediendo la CPU no pasaba nunca por ahí. Aquí RAX ya tiene el valor
+        // de la syscall que terminó (o el del usuario si lo expropió un tick).
         let _ = signals::deliver_pending(frame, None);
     }
+    if process::current_is_stopped() { return ceder_detenido(frame); }
+    0
+}
+
+/// [T-211] El proceso entrante quedó detenido por la señal: no vuelve a Ring 3.
+/// Igual que el despachador: se cede la CPU (`switch_away` lo aparca en su
+/// marco de entrada) o, si no hay nadie listo, se espera en `hlt` hasta que
+/// SIGCONT o SIGKILL lo saquen de `Stopped`.
+fn ceder_detenido(frame: u64) -> u64 {
+    let top = match actual() { Some(p) => p.kernel_stack_top as u64, None => return 0 };
+    let marco_entrada = top.wrapping_sub(signals::KERNEL_FRAME_SIZE as u64);
+    // `switch_away` aparca en el marco de entrada; un marco de Ring 3 lo es siempre.
+    if top < signals::KERNEL_FRAME_SIZE as u64 || frame != marco_entrada { return 0; }
+    let d_cgn = crate::arch::bkl::soltar_todo(); // [E3d] no retener el cerrojo detenido
+    loop {
+        let next = process::switch_away();
+        if next != 0 { return next; }
+        unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+        if !process::current_is_stopped() { break; }
+    }
+    crate::arch::bkl::retomar(d_cgn);
+    unsafe {
+        let cur = process::current_raw();
+        if !cur.is_null() {
+            (*cur).state = process::ProcessState::Running;
+            crate::arch::debug_regs::apply_for(&*cur);
+        }
+    }
+    0
 }

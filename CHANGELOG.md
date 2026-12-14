@@ -10,10 +10,22 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: todas las señales llegan aunque el proceso vuelva siempre por un cambio de contexto (T-211, RFC-0025).** Hallazgo de T-210. Salidas en [`docs/evidencias/t211/`](docs/evidencias/t211/antes.md).
+- *Antes:* tras T-210, en la vuelta a usuario después de un cambio de contexto solo se entregaba `SIGKILL`. Un proceso que sale de cada syscall cediendo la CPU no ejecutaba sus manejadores, no moría por `SIGTERM` y no se detenía con `SIGSTOP`. Las señales quedaban pendientes hasta que el proceso salía por su cuenta.
+- *Cambio:*
+  - `reanudar_en_usuario` entrega todas las señales, como la salida de una syscall: manejador, terminar, ignorar y parar. El resultado de la syscall que terminó ya está en RAX y el manejador lo deja intacto;
+  - la parada es exacta (decisión del usuario): el gancho cede la CPU con `switch_away` y devuelve el marco del siguiente proceso, y `LIBERAR_SALIENTE` cambia a él. El detenido no vuelve a Ring 3;
+  - las syscalls que ceden la CPU con el RIP rebobinado (por ejemplo, una tubería sin datos) se marcan en el despachador. Al volver no se entrega nada salvo `SIGKILL`: la propia syscall, al repetirse, ve la señal y decide `EINTR` o reinicio.
+- *Control:* tres pruebas que fallan antes del cambio, en el escenario de la TEST 5003. Antes, la señal seguía pendiente 279 ticks después del `kill` y V salía sola con el código 7. Ahora llega en el mismo tick.
+  - **TEST 5004:** el manejador de `SIGUSR1` corre y el `sleep` sigue devolviendo 0.
+  - **5005:** `SIGTERM` por defecto termina a V (`WTERMSIG` 15).
+  - **5006:** `SIGSTOP` lo detiene (`WIFSTOPPED` 19) y no da ni una vuelta en 30 ticks. `SIGCONT` lo reanuda.
+- Total de la suite completa: **3166** (+3), por certificar.
+
 **Etapa 0: SIGKILL llega aunque el proceso vuelva siempre por un cambio de contexto (T-210, RFC-0025).** Hallazgo de la CI de T-207. Salidas en [`docs/evidencias/t210/`](docs/evidencias/t210/antes.md).
 - *Antes:* el despachador de syscalls solo entrega las señales si la syscall vuelve por el mismo marco. Un proceso que sale de cada syscall cediendo la CPU, y vuelve siempre por un cambio de contexto, no las recibía nunca. Por ejemplo, un `sleep(1)` en bucle con otro proceso que despierta en cada tick. Un `SIGKILL` quedaba pendiente para siempre y el padre, en `waitpid`. Así se colgó la TEST 4977 en la CI de T-207 (run 49065910884): T-207 solo cambió los tiempos.
 - *Cambio:* el gancho de la vuelta a usuario tras un cambio de contexto (`reanudar_en_usuario`, que antes solo resolvía `nanosleep`) entrega un `SIGKILL` pendiente. El proceso termina sin volver a Ring 3. Las demás señales siguen como estaban (decisión del usuario): entregarlas aquí tocaría `EINTR` y `SA_RESTART`.
-- *Seguimiento:* las demás señales en esa vuelta (manejador, terminar, parar) → T-211 (P1), antes de T-090.
+- *Seguimiento:* las demás señales en esa vuelta (manejador, terminar, parar) → T-211 (P1), hecho.
 - *Control:* **TEST 5003**, que falla antes del cambio. Dos hijos van fijados a la CPU 0: uno cede la CPU en bucle y el otro duerme 1 tick en bucle. Antes, el que dormía seguía vivo 279 ticks después del `SIGKILL` y salía solo con el código 7. Ahora muere por la señal 9 en el mismo tick.
 - Total de la suite completa: **3163** (+1), certificado 3163/3163/0 en la run 49225460269 (certifica también T-207).
 

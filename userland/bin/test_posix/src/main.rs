@@ -49438,6 +49438,18 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Ok(r) => println!("[TEST 5003] SIGKILL llega a un proceso que siempre cede la CPU en la syscall: {}", r),
         Err(e) => println!("[TEST 5003] FAIL:{}", e),
     }
+    match t211_manejador() {
+        Ok(r) => println!("[TEST 5004] un manejador corre aunque el proceso vuelva siempre por un cambio de contexto: {}", r),
+        Err(e) => println!("[TEST 5004] FAIL:{}", e),
+    }
+    match t211_sigterm() {
+        Ok(r) => println!("[TEST 5005] SIGTERM por defecto termina a un proceso que siempre cede la CPU en la syscall: {}", r),
+        Err(e) => println!("[TEST 5005] FAIL:{}", e),
+    }
+    match t211_parada() {
+        Ok(r) => println!("[TEST 5006] SIGSTOP detiene en el acto a un proceso que siempre cede la CPU y SIGCONT lo reanuda: {}", r),
+        Err(e) => println!("[TEST 5006] FAIL:{}", e),
+    }
 
     // 4055. Epoch CXCI Grand Master: VirtIO-GPU 3D Virgl Hardware Acceleration Verified
     {
@@ -57977,6 +57989,176 @@ fn t210_sigkill_conmutando() -> Result<String, String> {
     if ww != w || stw & 0x7f != 9 { fallos.push_str(&alloc::format!(" W: wait4={} estado={:#x};", ww, stw)); }
     if !fallos.is_empty() { return Err(fallos); }
     Ok(alloc::format!("V muere por SIGKILL {} ticks despues del kill (WTERMSIG 9) aunque cada sleep conmuta a W", dt))
+}
+/// [T-211] W: cede la CPU en bucle fijado a la CPU 0 (como en la TEST 5003).
+fn t211_w(t0: u64) -> i64 {
+    use portix_rt::syscall as sc;
+    let cpu0: u64 = 1;
+    let w = sc::sys_fork();
+    if w == 0 {
+        let _ = sc::sys_sched_setaffinity(0, 8, &cpu0);
+        loop { sc::sys_yield(); if sc::sys_uptime().wrapping_sub(t0) > 1500 { sc::sys_exit(8); } }
+    }
+    w
+}
+/// [T-211] SYS_SLEEP nativo con el valor que deja en RAX (portix-rt lo descarta).
+fn t211_dormir_rax(ticks: u64) -> i64 {
+    let r: i64;
+    unsafe {
+        core::arch::asm!("int 0x80", inout("rax") portix_rt::syscall::SYS_SLEEP as i64 => r, in("rdi") ticks,
+            lateout("rcx") _, lateout("r11") _, options(nostack));
+    }
+    r
+}
+static T211_HITS: AtomicU64 = AtomicU64::new(0);
+static T211_SIG: AtomicU64 = AtomicU64::new(0);
+extern "C" fn t211_usr1(sig: u64) {
+    T211_HITS.fetch_add(1, Ordering::SeqCst);
+    T211_SIG.store(sig, Ordering::SeqCst);
+}
+/// TEST 5004 (T-211): un manejador de SIGUSR1 corre en un proceso que vuelve
+/// siempre a usuario por un cambio de contexto (V duerme 1 tick en bucle, W
+/// cede la CPU, los dos en la CPU 0), y el valor de la syscall que acababa
+/// (0 del sleep) llega intacto tras el manejador. V sale con 40 si el
+/// manejador vio la senal 10, con 51 si el sleep devolvio otra cosa, y con 7
+/// si en 300 vueltas el manejador no corrio (lo que pasaba antes).
+fn t211_manejador() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    let cpu0: u64 = 1;
+    let t0 = sc::sys_uptime();
+    let w = t211_w(t0);
+    if w <= 0 { return Err(alloc::format!(" fork de W = {}", w)); }
+    let v = sc::sys_fork();
+    if v == 0 {
+        let _ = sc::sys_sched_setaffinity(0, 8, &cpu0);
+        let act = sc::SigAction { sa_handler: t211_usr1 as *const () as usize, sa_flags: 0, sa_mask: 0 };
+        let _ = portix_rt::sigaction(10, Some(&act), None);
+        let mut n = 0u32;
+        loop {
+            let r = t211_dormir_rax(1);
+            if r != 0 { sc::sys_exit(51); }
+            if T211_HITS.load(Ordering::SeqCst) > 0 { sc::sys_exit(if T211_SIG.load(Ordering::SeqCst) == 10 { 40 } else { 41 }); }
+            n += 1; if n >= 300 { sc::sys_exit(7); }
+        }
+    }
+    if v <= 0 { let _ = sc::sys_kill(w as i32, 9); let _ = t207_wait4(w); return Err(alloc::format!(" fork de V = {}", v)); }
+    sc::sys_sleep(20);
+    let k = sc::sys_kill(v as i32, 10);
+    let t1 = sc::sys_uptime();
+    let (wv, stv, _) = t207_wait4(v);
+    let dt = sc::sys_uptime().wrapping_sub(t1);
+    let _ = sc::sys_kill(w as i32, 9);
+    let (ww, stw, _) = t207_wait4(w);
+    let mut fallos = alloc::string::String::new();
+    if k != 0 { fallos.push_str(&alloc::format!(" kill(V, 10) = {};", k)); }
+    let cod = (stv >> 8) & 0xff;
+    if wv != v { fallos.push_str(&alloc::format!(" wait4(V) = {};", wv)); }
+    else if stv & 0x7f != 0 { fallos.push_str(&alloc::format!(" V murio por la senal {} (estado {:#x});", stv & 0x7f, stv)); }
+    else if cod == 7 { fallos.push_str(&alloc::format!(" el manejador de SIGUSR1 no corrio: V salio sola (codigo 7) {} ticks despues del kill;", dt)); }
+    else if cod == 51 { fallos.push_str(" el sleep devolvio un valor distinto de 0 tras el manejador (RAX alterado);"); }
+    else if cod != 40 { fallos.push_str(&alloc::format!(" V salio con {} (41 = el manejador vio otra senal);", cod)); }
+    else if dt > 50 { fallos.push_str(&alloc::format!(" el manejador corrio {} ticks despues del kill (limite 50);", dt)); }
+    if ww != w || stw & 0x7f != 9 { fallos.push_str(&alloc::format!(" W: wait4={} estado={:#x};", ww, stw)); }
+    if !fallos.is_empty() { return Err(fallos); }
+    Ok(alloc::format!("el manejador de SIGUSR1 corre {} ticks despues del kill y el sleep sigue devolviendo 0", dt))
+}
+/// TEST 5005 (T-211): SIGTERM sin manejador termina a V (WTERMSIG 15) aunque
+/// V vuelva siempre por un cambio de contexto. Antes salia sola con 7.
+fn t211_sigterm() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    let cpu0: u64 = 1;
+    let t0 = sc::sys_uptime();
+    let w = t211_w(t0);
+    if w <= 0 { return Err(alloc::format!(" fork de W = {}", w)); }
+    let v = sc::sys_fork();
+    if v == 0 {
+        let _ = sc::sys_sched_setaffinity(0, 8, &cpu0);
+        let mut n = 0u32;
+        loop { sc::sys_sleep(1); n += 1; if n >= 300 { sc::sys_exit(7); } }
+    }
+    if v <= 0 { let _ = sc::sys_kill(w as i32, 9); let _ = t207_wait4(w); return Err(alloc::format!(" fork de V = {}", v)); }
+    sc::sys_sleep(20);
+    let k = sc::sys_kill(v as i32, 15);
+    let t1 = sc::sys_uptime();
+    let (wv, stv, _) = t207_wait4(v);
+    let dt = sc::sys_uptime().wrapping_sub(t1);
+    let _ = sc::sys_kill(w as i32, 9);
+    let (ww, stw, _) = t207_wait4(w);
+    let mut fallos = alloc::string::String::new();
+    if k != 0 { fallos.push_str(&alloc::format!(" kill(V, 15) = {};", k)); }
+    if wv != v { fallos.push_str(&alloc::format!(" wait4(V) = {};", wv)); }
+    else if stv & 0x7f != 15 { fallos.push_str(&alloc::format!(" el SIGTERM no llego: V acabo con estado {:#x} {} ticks despues del kill;", stv, dt)); }
+    else if dt > 50 { fallos.push_str(&alloc::format!(" V murio por SIGTERM pero {} ticks despues del kill (limite 50);", dt)); }
+    if ww != w || stw & 0x7f != 9 { fallos.push_str(&alloc::format!(" W: wait4={} estado={:#x};", ww, stw)); }
+    if !fallos.is_empty() { return Err(fallos); }
+    Ok(alloc::format!("V muere por SIGTERM {} ticks despues del kill (WTERMSIG 15)", dt))
+}
+/// TEST 5006 (T-211): SIGSTOP detiene en el acto a un proceso que vuelve
+/// siempre a usuario por un cambio de contexto. V sólo duerme 1 tick en bucle
+/// (W, en la misma CPU, cede la CPU) y cuenta sus vueltas en una página
+/// compartida: ninguna syscall suya vuelve por el mismo marco, que era el
+/// único sitio donde se entregaban las señales (un `write` o `uptime` en el
+/// bucle ya la entregaría y la prueba no distinguiría nada). waitpid(WUNTRACED) debe verlo
+/// detenido; mientras lo está el contador no se mueve (no vuelve a Ring 3) y
+/// con SIGCONT sigue. Antes la parada no llegaba y V salía sola con 7.
+fn t211_parada() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    use core::sync::atomic::AtomicU64 as A64;
+    let cpu0: u64 = 1;
+    let pag = sc::sys_mmap(0, 4096, 3, 0x21); // MAP_SHARED | MAP_ANONYMOUS
+    if pag <= 0 { return Err(alloc::format!(" mmap compartido = {}", pag)); }
+    let vueltas: &'static A64 = unsafe { &*(pag as usize as *const A64) };
+    vueltas.store(0, Ordering::SeqCst);
+    let t0 = sc::sys_uptime();
+    let w = t211_w(t0);
+    if w <= 0 { let _ = sc::sys_munmap(pag as usize, 4096); return Err(alloc::format!(" fork de W = {}", w)); }
+    let v = sc::sys_fork();
+    if v == 0 {
+        let _ = sc::sys_sched_setaffinity(0, 8, &cpu0);
+        let mut n = 0u32;
+        loop {
+            sc::sys_sleep(1);
+            vueltas.fetch_add(1, Ordering::SeqCst);
+            n += 1; if n >= 300 { sc::sys_exit(7); }
+        }
+    }
+    if v <= 0 { let _ = sc::sys_kill(w as i32, 9); let _ = t207_wait4(w); let _ = sc::sys_munmap(pag as usize, 4096); return Err(alloc::format!(" fork de V = {}", v)); }
+    sc::sys_sleep(20);
+    let k = sc::sys_kill(v as i32, 19);
+    let t1 = sc::sys_uptime();
+    let mut st = 0i32;
+    let wp = sc::sys_waitpid(v as i32, &mut st, 2); // WUNTRACED
+    let dt = sc::sys_uptime().wrapping_sub(t1);
+    let mut fallos = alloc::string::String::new();
+    if k != 0 { fallos.push_str(&alloc::format!(" kill(V, 19) = {};", k)); }
+    let detenido = wp == v && st & 0xff == 0x7f && (st >> 8) & 0xff == 19;
+    let (mut a, mut b, mut c) = (0u64, 0u64, 0u64);
+    if !detenido {
+        if wp == v && st & 0x7f == 0 && (st >> 8) & 0xff == 7 {
+            fallos.push_str(&alloc::format!(" el SIGSTOP no llego: V salio sola (codigo 7, {} vueltas) {} ticks despues del kill;", vueltas.load(Ordering::SeqCst), dt));
+        } else {
+            fallos.push_str(&alloc::format!(" waitpid(WUNTRACED) = {} estado {:#x} (se esperaba detenido por 19);", wp, st));
+        }
+    } else {
+        if dt > 50 { fallos.push_str(&alloc::format!(" V se detuvo {} ticks despues del kill (limite 50);", dt)); }
+        a = vueltas.load(Ordering::SeqCst);
+        sc::sys_sleep(30);
+        b = vueltas.load(Ordering::SeqCst);
+        if b != a { fallos.push_str(&alloc::format!(" detenido, V siguio en Ring 3: {} -> {} vueltas;", a, b)); }
+        let kc = sc::sys_kill(v as i32, 18);
+        sc::sys_sleep(30);
+        c = vueltas.load(Ordering::SeqCst);
+        if kc != 0 || c <= b { fallos.push_str(&alloc::format!(" tras SIGCONT (kill = {}) V no avanzo: {} -> {} vueltas;", kc, b, c)); }
+    }
+    let _ = sc::sys_kill(v as i32, 9);
+    let (wv, stv, _) = t207_wait4(v);
+    let _ = sc::sys_kill(w as i32, 9);
+    let (ww, stw, _) = t207_wait4(w);
+    let _ = sc::sys_munmap(pag as usize, 4096);
+    if detenido && (wv != v || stv & 0x7f != 9) { fallos.push_str(&alloc::format!(" V: wait4={} estado={:#x};", wv, stv)); }
+    if ww != w || stw & 0x7f != 9 { fallos.push_str(&alloc::format!(" W: wait4={} estado={:#x};", ww, stw)); }
+    if !fallos.is_empty() { return Err(fallos); }
+    Ok(alloc::format!("V se detiene {} ticks despues del kill (WIFSTOPPED 19), no da ninguna vuelta en 30 ticks ({} = {}) y con SIGCONT sigue ({} vueltas)", dt, a, b, c))
 }
 /// TEST 5001: el lider sale con un hilo aun girando sobre su CR3: el
 /// espacio se libera en cuanto el hilo lo suelta, sin que nadie lo recoja.

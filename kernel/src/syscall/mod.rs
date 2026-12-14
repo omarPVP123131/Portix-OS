@@ -479,7 +479,9 @@ pub extern "C" fn syscall_dispatch(
     let _cgn = crate::arch::bkl::Guard::tomar();
     // [Trazador] Trazador de llamadas al sistema con marcas de tiempo TSC.
     let tsc_start = crate::system::devsuite::trace_enter();
+    let rebobinado = marca_rebobinado_entrada(current_rsp); // [T-211]
     let res = syscall_dispatch_core(num, a1, a2, a3, a4, a5, current_rsp);
+    marca_rebobinado_salida(rebobinado, current_rsp, res.1);
     crate::system::devsuite::trace_exit(tsc_start, num, a1, res.0 as i64, true);
     // Sólo se despachan señales si el proceso continúa en el mismo frame
     // (new_rsp == 0) y el syscall no reemplaza el contexto de Ring 3.
@@ -511,6 +513,27 @@ pub extern "C" fn syscall_dispatch(
     }
     anotar_syscall(num, 2);
     res
+}
+
+/// [T-211] Proceso y RIP del marco al entrar en la syscall.
+#[inline(always)]
+fn marca_rebobinado_entrada(current_rsp: u64) -> (*mut crate::process::Process, u64) {
+    if current_rsp < 0x1000 { return (core::ptr::null_mut(), 0); }
+    let rip = unsafe { core::ptr::read_unaligned((current_rsp as usize + crate::process::signals::FRAME_RIP) as *const u64) };
+    (unsafe { crate::process::current_raw() }, rip)
+}
+
+/// [T-211] Si la syscall cede la CPU (`new_rsp != 0`), anota en el proceso que
+/// la llamó si dejó el RIP rebobinado a la instrucción de syscall: al volver se
+/// repetirá y será ella la que vea la señal y decida `EINTR` o reinicio, así
+/// que `reanudar_en_usuario` no debe entregar nada en ese marco (salvo
+/// SIGKILL). Se escribe antes de que el stub cambie de pila: el proceso aún no
+/// puede correr en otra CPU (`diferir_liberacion`).
+#[inline(always)]
+fn marca_rebobinado_salida((cur, rip0): (*mut crate::process::Process, u64), current_rsp: u64, new_rsp: u64) {
+    if new_rsp == 0 || cur.is_null() || current_rsp < 0x1000 { return; }
+    let rip = unsafe { core::ptr::read_unaligned((current_rsp as usize + crate::process::signals::FRAME_RIP) as *const u64) };
+    unsafe { (*cur).sys_rebobinada = rip == rip0.wrapping_sub(2); }
 }
 
 // ── Linux ABI x86_64 Compatibility Layer (Syscall Translation) ──────────
@@ -1208,7 +1231,9 @@ pub extern "C" fn linux_syscall_dispatch(
     }
     let tsc_start = crate::system::devsuite::trace_enter();
     if matches!(num, 60 | 231) { perfil_exec::entrar_salida(crate::arch::percpu::pid_actual()); }
+    let rebobinado = marca_rebobinado_entrada(current_rsp); // [T-211]
     let res = linux_syscall_dispatch_core(num, a1, a2, a3, a4, a5, current_rsp);
+    marca_rebobinado_salida(rebobinado, current_rsp, res.1);
     finish_linux_syscall(num, a1, a2, a3, res, current_rsp, (vida, t_vida0, t_bkl), tsc_start)
 }
 
@@ -5342,6 +5367,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     process::temporizadores::borrar_todos(proc);
     proc.sueno_fin = 0;
     proc.sueno_reinicio = false;
+    proc.sys_rebobinada = false;
 
     // Update process struct
     candidato.cr3 = 0; // transfer ownership immediately before publication

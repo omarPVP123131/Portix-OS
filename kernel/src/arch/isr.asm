@@ -263,11 +263,17 @@ section .text
 ; [T-025 E3d] Tras `mov rsp, <pila del entrante>`: liberar el contexto saliente
 ; (ver percpu.saliente). rbx se repone con POP_REGS; la pila se alinea a 16.
 %macro LIBERAR_SALIENTE 0
+%%entrante:
     mov     rbx, rsp
     and     rsp, -16
     call    liberar_contexto_saliente
     mov     rdi, rbx                ; [2.2.0] frame del entrante: sueño cortado
     call    reanudar_en_usuario     ; por señal (-EINTR/rem) o reinicio (sueno.rs)
+    test    rax, rax                ; [T-211] != 0: una señal detuvo al entrante;
+    jz      %%sigue                 ; rax = kernel_rsp del proceso al que cede
+    mov     rsp, rax                ; la CPU, que pasa a ser el entrante
+    jmp     %%entrante
+%%sigue:
     mov     rsp, rbx
 %endmacro
 

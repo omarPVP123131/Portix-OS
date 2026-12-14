@@ -51,7 +51,7 @@ pub enum DeviceType {
     /// [T-090] Nodo de bloque (`sdX`, `sdXN`, `srN`, `ramN`) por su código
     /// mayor·256+menor (`drivers/storage/bloques.rs`). Antes sólo `Sda`, que
     /// siempre leía el disco 0.
-    Bloque(u16),
+    Bloque(u32),
     Null,
     Zero,
     Urandom,

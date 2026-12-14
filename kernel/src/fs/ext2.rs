@@ -633,13 +633,15 @@ pub fn hallar_particion() -> Option<(u64, u64)> {
 pub fn hallar_particion_en(device_id: usize) -> Option<(u64, u64)> {
     registry::with_device(device_id, |d| {
         let d = d?;
+        // [T-209] Las tablas de un disco de 4 KiB cuentan en bloques de 4096.
+        let f = (d.bloque_logico() / 512).max(1) as u64;
         let mut mbr = [0u8; 512];
         d.read_sectors(0, 1, &mut mbr).ok()?;
         if crate::drivers::storage::gpt::is_gpt_disk(&mbr) {
             let mut cab = [0u8; 512];
-            d.read_sectors(1, 1, &mut cab).ok()?;
+            d.read_sectors(f, 1, &mut cab).ok()?;
             if &cab[0..8] != b"EFI PART" { return None; }
-            let lba_ent = u64::from_le_bytes(cab[72..80].try_into().ok()?);
+            let lba_ent = u64::from_le_bytes(cab[72..80].try_into().ok()?) * f;
             let n = rd32(&cab, 80).min(128) as usize;
             let tam = rd32(&cab, 84) as usize;
             if tam < 128 { return None; }
@@ -651,8 +653,8 @@ pub fn hallar_particion_en(device_id: usize) -> Option<(u64, u64)> {
                 let o = (i % por_sector) * tam;
                 if o == 0 && d.read_sectors(lba_ent + s as u64, 1, &mut buf).is_err() { return None; }
                 if buf[o..o + 16] == GUID_LINUX_FS {
-                    let ini = u64::from_le_bytes(buf[o + 32..o + 40].try_into().ok()?);
-                    let fin = u64::from_le_bytes(buf[o + 40..o + 48].try_into().ok()?);
+                    let ini = u64::from_le_bytes(buf[o + 32..o + 40].try_into().ok()?) * f;
+                    let fin = (u64::from_le_bytes(buf[o + 40..o + 48].try_into().ok()?) + 1) * f - 1;
                     if fin >= ini && tiene_magia_ext2(d, ini) { return Some((ini, fin - ini + 1)); }
                 }
             }
@@ -661,8 +663,8 @@ pub fn hallar_particion_en(device_id: usize) -> Option<(u64, u64)> {
         for i in 0..4usize {
             let o = 0x1BE + i * 16;
             if mbr[o + 4] != 0x83 { continue; }
-            let ini = rd32(&mbr, o + 8) as u64;
-            let n = rd32(&mbr, o + 12) as u64;
+            let ini = rd32(&mbr, o + 8) as u64 * f;
+            let n = rd32(&mbr, o + 12) as u64 * f;
             if ini > 0 && n > 4 && tiene_magia_ext2(d, ini) { return Some((ini, n)); }
         }
         None

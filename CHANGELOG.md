@@ -10,6 +10,22 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: cada namespace NVMe es un disco (T-209, RFC-0014).** Hallazgo de T-193. Salidas en [`docs/evidencias/t209/`](docs/evidencias/t209/antes.md).
+- *Antes:* el driver NVMe arrancaba el controlador y leía y escribía bloques, pero no se registraba como disco: sin nodo en `/dev`, sin `/proc/diskstats`, sin montaje y sin raíz. Con `portix.img` solo en un NVMe, el arranque acababa en el modo degradado.
+- *Cambio* (alternativa propia donde mejora a Linux, a criterio con esa regla del usuario):
+  - cada namespace activo (hasta 4, controlador 0) es un disco del registro, con los nombres de Linux `nvme<c>n<n>` y `nvme<c>n<n>p<N>` y mayor 259, pero con menores fijos (16·i+p; Linux los reparte según aparecen). Los números de dispositivo pasan a 32 bits;
+  - un namespace de 4096 B sirve también a una ext2 de 1 KiB: el driver traduce a sectores de 512 y lee, modifica y escribe las escrituras parciales, que `/proc/nvme` cuenta (Linux no monta esa ext2). Las tablas de particiones se leen en la unidad del disco;
+  - la raíz puede ir en un NVMe, con la FAT de ese disco en `/boot`; el NVMe es destino del instalador y de la persistencia;
+  - *hallazgos al hacerlo, arreglados aquí:* `sync(2)` solo vaciaba el dispositivo 0; `mount` con `LABEL=` o `UUID=` no buscaba en NVMe; la capacidad de cada namespace en la serie ponía mal el decimal (2.03 GiB salía «2.3»);
+  - sigue el sondeo con una cola de E/S; MSI-X y colas por CPU son T-213.
+- *Control:* el runner añade al NVMe de silicio un segundo namespace de 4096 B con una ext2 de 1 KiB hecha con el `mke2fs` del anfitrión. Cuatro pruebas que fallan antes del cambio:
+  - **TEST 3367** (antes `PENDIENTE`): `/dev/sda`, `/dev/sdb` y `/dev/nvme0n1` son de bloque y salen en diskstats;
+  - **5012:** los nodos NVMe con sus números, en `/dev`, `fstat` y diskstats, y `nvme0n1` lee la firma del anfitrión;
+  - **5013:** la ext2 de 1 KiB en el namespace de 4 KiB monta por nodo, `LABEL=` y `UUID=`, lo escrito llega al disco y los contadores de la traducción suben;
+  - **arranque con la raíz en NVMe** (trozo `base`): `portix.img` solo en un NVMe, raíz `/dev/nvme0n1p3`, `/boot`, PID 1 y consola.
+- `docs/STORAGE.md` al día (NVMe, arranque, `/boot`) y sus citas recolocadas.
+- Total de la suite completa: **3175** (+4), por certificar.
+
 **Plan: diseño de T-209 (NVMe como disco, RFC-0014) y T-213 nuevo (RFC-0013).** El usuario lo deja a criterio, con la regla de buscar lo propio si mejora a Linux. Nombres de Linux (`nvme0n1`, `nvme0n1p1`, mayor 259) con menores fijos; un namespace de 4 KiB sirve a una ext2 de 1 KiB porque el driver traduce (en Linux no monta); arranque con la raíz en un NVMe. Las interrupciones MSI-X y una cola por CPU pasan a T-213 (P3, etapa D). Sin cambios de código todavía.
 
 **Etapa 0: `mount(2)` monta de verdad el dispositivo pedido (T-090, RFC-0013).** Hallazgo de T-193, adelantado de la etapa D. Salidas en [`docs/evidencias/t090/`](docs/evidencias/t090/antes.md).

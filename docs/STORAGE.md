@@ -4,7 +4,7 @@
 
 Escrito desde el código de `1f8a3be` (T-193). Cada afirmación lleva su `fichero:línea`, relativo a
 `kernel/src/`; si una línea se ha movido, el nombre que la acompaña sirve para encontrarla. El
-montaje de dispositivos y las citas se pusieron al día en T-090. La raíz en
+montaje de dispositivos y las citas se pusieron al día en T-090, y el NVMe como disco en T-209. La raíz en
 RAM de la ISO, el disco de persistencia y el instalador se cuentan desde el arranque en
 [`BOOT.md`](BOOT.md); aquí van desde el almacenamiento. El documento anterior (FAT32 sobre ATA PIO)
 se conserva, no vigente, en [`historico/STORAGE.md`](historico/STORAGE.md).
@@ -26,25 +26,24 @@ llamadas de ficheros (syscall/mod.rs)
                      ├── ATA/IDE, DMA con bus maestro y PIO de reserva (drivers/storage/ata.rs)
                      ├── SATA por AHCI, DMA                            (drivers/storage/ahci.rs)
                      ├── ATAPI (CD) en IDE, solo lectura               (drivers/storage/atapi.rs)
-                     └── disco en RAM con la raíz de la ISO            (drivers/storage/ramdisk.rs)
+                     ├── disco en RAM con la raíz de la ISO            (drivers/storage/ramdisk.rs)
+                     └── namespaces NVMe, DMA por sondeo               (drivers/storage/nvme.rs)
 ```
-
-NVMe tiene controlador pero **no** está en el registro: ver [Dispositivos](#dispositivos).
 
 ## El contrato `SistemaDeFicheros`
 
 - Un sistema montado implementa `SistemaDeFicheros` (`fs/mod.rs:97`): metadatos, leer, escribir,
   crear, truncar, eliminar, directorios, renombrar, enlaces, modo, propietario, tiempos, sincronizar,
-  verificar y espacio. Lo implementan ext2 (`fs/ext2.rs:2156`), la FAT de `/boot`
+  verificar y espacio. Lo implementan ext2 (`fs/ext2.rs:2158`), la FAT de `/boot`
   (`fs/fat_adaptador.rs:71`) y ramfs (`fs/ramfs_adaptador.rs:45`).
 - Las rutas llegan absolutas y los errores son `errno` positivos; la llamada los niega al devolverlos
   (`fs/mod.rs:14-19`, la lista en `fs/mod.rs:27-44`).
 - `verificar()` es el verificador de invariantes de cada sistema (`fs/mod.rs:169`). El de ext2 recuenta
-  mapas de bits y contadores y recorre el árbol (`fs/ext2.rs:2282-2287`); `vfs::verificar_todos` lo
+  mapas de bits y contadores y recorre el árbol (`fs/ext2.rs:2284-2289`); `vfs::verificar_todos` lo
   pasa a todos tras volcar lo pendiente (`drivers/storage/vfs.rs:1033-1037`), y el runner contrasta el
   resultado con `e2fsck -fn` del anfitrión (`scripts/headless_runner.py:1664-1675`).
 - Dos capacidades opcionales: `metadatos_concurrentes` (`fs/mod.rs:108`), que ext2 declara
-  (`fs/ext2.rs:2157`) para que `stat` se sirva con el VFS compartido, y `solo_lectura`
+  (`fs/ext2.rs:2159`) para que `stat` se sirva con el VFS compartido, y `solo_lectura`
   (`fs/mod.rs:112`), que declara la FAT (`fs/fat_adaptador.rs:73`).
 
 ## El VFS
@@ -70,10 +69,10 @@ NVMe tiene controlador pero **no** está en el registro: ver [Dispositivos](#dis
 - **Volcado diferido.** Un sistema con cambios sin volcar anuncia su plazo
   (`drivers/storage/vfs.rs:967`). `volcar_si_vencido` lo cumple solo con el cerrojo grande en la mano
   y el VFS libre (`drivers/storage/vfs.rs:987-999`). Lo llaman el planificador
-  (`process/scheduler.rs:655`), el bucle principal (`main.rs:662`) y dos caminos de llamadas
+  (`process/scheduler.rs:655`), el bucle principal (`main.rs:692`) y dos caminos de llamadas
   (`syscall/mod.rs:508`, `syscall/mod.rs:1397`). `sync(2)` vuelca todos los sistemas
   (`syscall/mod.rs:9508-9511`, `drivers/storage/vfs.rs:1001`).
-- **Modo degradado.** Sin raíz ext2, el núcleo lo marca (`main.rs:637`,
+- **Modo degradado.** Sin raíz ext2, el núcleo lo marca (`main.rs:667`,
   `drivers/storage/vfs.rs:737-739`).
 
 ## Lo que se monta al arrancar
@@ -82,16 +81,17 @@ En orden, en `kmain`:
 
 1. Se registran los ids de `/proc` y `/dev` (`main.rs:400`), y luego `/tmp` y `/dev/shm` como ramfs
    (`main.rs:401-402`).
-2. Se registran los discos: los del bus IDE (ATA o ATAPI) y los SATA de AHCI (`main.rs:421-437`).
-3. Si el dispositivo 0 es ATA, se intenta montar su FAT32 (`main.rs:451-484`).
+2. Se registran los discos: los del bus IDE (ATA o ATAPI), los SATA de AHCI y cada namespace NVMe
+   (`main.rs:421-458`).
+3. Si el dispositivo 0 es un disco (IDE, SATA o NVMe), se intenta montar su FAT32 (`main.rs:472-506`).
 4. **Raíz.** Si el cargador dejó la raíz de la ISO en RAM, se monta esa en `/`, con origen
-   `/dev/ram0` (`main.rs:491-498`). Si no, se busca en cada disco ATA o SATA la primera partición
-   ext2 (`main.rs:516-573`). `hallar_particion_en` mira primero una GPT (tipo «Linux filesystem») y
+   `/dev/ram0` (`main.rs:514-521`). Si no, se busca en cada disco IDE, SATA o NVMe la primera partición
+   ext2 (`main.rs:539-603`). `hallar_particion_en` mira primero una GPT (tipo «Linux filesystem») y
    luego las cuatro entradas MBR de tipo `0x83`, y en los dos casos exige la magia de ext2
-   (`fs/ext2.rs:633-669`). El origen es el nodo de esa partición, el mismo de `/dev` (`/dev/sda3`, `main.rs:528-530`).
-5. Con raíz de disco y FAT montada, la FAT queda en `/boot`, solo lectura (`main.rs:551-555`).
+   (`fs/ext2.rs:633-672`); en un disco de 4 KiB las cuentas de la tabla se multiplican por 8. El origen es el nodo de esa partición, el mismo de `/dev` (`/dev/sda3`, `main.rs:551-553`).
+5. Con raíz de disco, la FAT de ese mismo disco queda en `/boot`, solo lectura (`main.rs:575-586`).
 6. El núcleo no formatea nada para arrancar. Antes, sin FAT, formateaba el disco 0; se retiró en T-001
-   (`main.rs:583-586`). Formatear es una orden explícita, `mkfs` (`console/terminal/commands/mod.rs:545`,
+   (`main.rs:613-616`). Formatear es una orden explícita, `mkfs` (`console/terminal/commands/mod.rs:545`,
    `console/terminal/commands/disk.rs:2023`), y crea una FAT32 (`drivers/storage/mkfs.rs:1-8`).
 
 ## ext2 en `/`
@@ -100,20 +100,20 @@ En orden, en `kmain`:
   `e2fsck -fn` (`fs/ext2.rs:5-7`).
 - **Montaje.** Rechaza bloques de más de 4 KiB, cualquier característica `incompat` salvo `filetype`
   (ext3 y ext4 no montan) y las `ro_compat` salvo `sparse_super` y `large_file`
-  (`fs/ext2.rs:1071-1078`). `mount(2)` puede pedir solo lectura, y entonces no escribe nada
-  (`fs/ext2.rs:1057`); con `ro_compat` desconocidas monta de solo lectura en vez de fallar. Antes «no montado» que «corrompido» (`fs/ext2.rs:17-19`).
+  (`fs/ext2.rs:1073-1080`). `mount(2)` puede pedir solo lectura, y entonces no escribe nada
+  (`fs/ext2.rs:1059`); con `ro_compat` desconocidas monta de solo lectura en vez de fallar. Antes «no montado» que «corrompido» (`fs/ext2.rs:17-19`).
 - **Tamaño de fichero.** 12 bloques directos más indirecto simple, doble y triple; más allá, `EFBIG`
-  (`fs/ext2.rs:20-21`, `fs/ext2.rs:1379`).
+  (`fs/ext2.rs:20-21`, `fs/ext2.rs:1381`).
 - **Caché de bloques.** Asociativa por conjuntos de 8 vías (`fs/ext2.rs:239-260`). Es de 2 MiB
   (`fs/ext2.rs:262`), salvo la de la raíz, que reserva entera al montar RAM/16, entre 2 y 64 MiB
   (`fs/ext2.rs:264-271`). Hay además una caché ruta → inodo de 128 entradas que se vacía con cualquier
   cambio del árbol (`fs/ext2.rs:273-286`).
-- **Escritura diferida.** Cada operación se hace en un lote (`fs/ext2.rs:838-846`). Lo sucio se queda
+- **Escritura diferida.** Cada operación se hace en un lote (`fs/ext2.rs:840-848`). Lo sucio se queda
   en memoria hasta 5 s desde el primer cambio, o hasta `fsync`, `sync`, `syncfs`, desmontar, apagar,
   E/S cruda al disco o 4 MiB de lote (`fs/ext2.rs:335-346`). El plazo se ajusta en
   `/proc/sys/vm/dirty_expire_centisecs` (`fs/ext2.rs:348-351`, `drivers/storage/procfs.rs:43`).
-  `fsync` vuelca sin reescribir las copias de respaldo del superbloque (`fs/ext2.rs:2250-2256`, `fs/ext2.rs:1158-1164`). Si un volcado falla,
-  se reintenta en el plazo siguiente (`fs/ext2.rs:2258-2271`).
+  `fsync` vuelca sin reescribir las copias de respaldo del superbloque (`fs/ext2.rs:2252-2258`, `fs/ext2.rs:1160-1166`). Si un volcado falla,
+  se reintenta en el plazo siguiente (`fs/ext2.rs:2260-2273`).
 - **Lecturas.** Los bloques contiguos que faltan en caché se piden al disco en una sola orden de hasta
   64 KiB (`fs/ext2.rs:324-328`); los volcados, en tramos de hasta 2 MiB (`fs/ext2.rs:330-333`).
 - **Generación.** Un contador global sube con cada bloque que cambia en cualquier ext2
@@ -124,9 +124,10 @@ En orden, en `kmain`:
 - La FAT de arranque contiene el cargador, el núcleo y el cargador UEFI. Se monta de solo lectura:
   toda escritura da `EROFS`, porque su contenido lo producen la imagen y el instalador
   (`fs/fat_adaptador.rs:1-7`).
-- Cada operación vuelve a leer el BPB del dispositivo 0 (`fs/fat_adaptador.rs:9-12`) con el
+- Cada operación vuelve a leer el BPB de su dispositivo (`fs/fat_adaptador.rs:9-12`) con el
   controlador FAT32 heredado (`drivers/storage/fat32.rs`).
-- Solo se monta si la FAT está en el dispositivo 0 y la raíz salió de un disco (`main.rs:549-555`).
+- Solo se monta si la raíz salió de un disco y ese disco tiene la FAT: el 0 en el arranque de
+  siempre, el NVMe si la raíz va en él (`main.rs:575-586`).
   Al arrancar desde la ISO no hay `/boot`.
 
 ## ramfs: `/tmp` y `/dev/shm`
@@ -141,36 +142,38 @@ En orden, en `kmain`:
 
 - **devfs.** Es todo `/dev` salvo `/dev/shm` (`drivers/storage/vfs.rs:1067-1069`). Los nombres son una
   lista fija (`drivers/storage/vfs.rs:1073-1081`), más los nodos de bloque `sdX`, `sdXN`, `srN` y `ramN`
-  (`drivers/storage/bloques.rs:1-19`), `pts/*` y `dri/card0`
+  y los NVMe `nvme<c>n<n>` y `nvme<c>n<n>p<N>`
+  (`drivers/storage/bloques.rs:1-28`), `pts/*` y `dri/card0`
   (`drivers/storage/vfs.rs:1084-1110`). No es un `SistemaDeFicheros`: cada llamada lo resuelve por su
   cuenta.
 - **procfs.** Es `/proc` (`drivers/storage/procfs.rs:17`). Se resuelve ruta a ruta en
   `resolve_proc_path` (`drivers/storage/procfs.rs:22`). Las entradas de almacenamiento:
   - `mounts` y `self/mountinfo`, de `vfs::montajes()`;
   - `diskstats`, con los contadores del registro (`drivers/storage/procfs.rs:100`,
-    `drivers/storage/registry.rs:109`);
+    `drivers/storage/registry.rs:111`);
   - `sys/vm/dirty_expire_centisecs` y `sys/vm/drop_caches`. Este último descarta las cachés limpias
     (T-179, `drivers/storage/vfs.rs:1011-1017`).
   - `self/motivo_montaje`: el motivo del último `mount` o `umount2` del proceso
     (`drivers/storage/procfs.rs:163`, `syscall/montaje.rs:74`);
-  - `nvme`: la telemetría del controlador NVMe (`drivers/storage/procfs.rs:589-590`).
+  - `nvme`: la telemetría del controlador NVMe, con sus namespaces y la traducción a 512 B
+    (`drivers/storage/procfs.rs:589-590`).
 
 ## Dispositivos
 
 - **Registro.** Tiene 8 huecos (`drivers/storage/registry.rs:6`). `register_device` envuelve cada
-  disco en un contador de lecturas, escrituras y vaciados (`drivers/storage/registry.rs:58-95`).
+  disco en un contador de lecturas, escrituras y vaciados (`drivers/storage/registry.rs:59-94`).
   Toda la E/S de bloque pasa por un cerrojo único, `IO_BLOQUE`, porque con SMP dos CPU podían entrar
   a la vez en el mismo canal ATA (`drivers/storage/traits.rs:4-17`). El contrato `BlockDevice` está
   en `drivers/storage/traits.rs:19`.
 - **ATA/IDE** (`drivers/storage/ata.rs`).
   - El bus se escanea una vez al arrancar y la información queda en memoria
-    (`drivers/storage/ata.rs:13-22`, `drivers/storage/ata.rs:936`).
-  - El disco dice si tiene LBA48 en IDENTIFY (`drivers/storage/ata.rs:993`); si no, se usa LBA28
-    (`drivers/storage/ata.rs:517-536`).
-  - Las órdenes van por DMA con bus maestro cuando se puede (`drivers/storage/ata.rs:1230`), con
-    PIO de reserva (`drivers/storage/ata.rs:652-720`, `drivers/storage/ata.rs:723`).
+    (`drivers/storage/ata.rs:13-22`, `drivers/storage/ata.rs:948`).
+  - El disco dice si tiene LBA48 en IDENTIFY (`drivers/storage/ata.rs:1005`); si no, se usa LBA28
+    (`drivers/storage/ata.rs:529-548`).
+  - Las órdenes van por DMA con bus maestro cuando se puede (`drivers/storage/ata.rs:1242`), con
+    PIO de reserva (`drivers/storage/ata.rs:664-732`, `drivers/storage/ata.rs:735`).
   - El búfer DMA llega a 2 MiB por orden (32 entradas PRD de 64 KiB) y baja a 512 KiB o a 64 KiB si
-    no hay memoria contigua (`drivers/storage/ata.rs:1106-1113`).
+    no hay memoria contigua (`drivers/storage/ata.rs:1118-1125`).
 - **AHCI** (`drivers/storage/ahci.rs`). Hasta T-090 solo leía bien el puerto 0: los registros del
   puerto `p` están en `abar + 0x100 + 0x80·p` (`drivers/storage/ahci.rs:267`). Opera el HBA de verdad: IDENTIFY, y lectura y escritura por
   DMA con READ/WRITE DMA EXT (`drivers/storage/ahci.rs:1-16`). Sus discos se registran como ATA
@@ -184,10 +187,16 @@ En orden, en `kmain`:
   desde `PortixBootInfo` (`drivers/storage/ramdisk.rs:297`). Cada bloque escrito se copia también
   al disco de persistencia si hay uno (`drivers/storage/ramdisk.rs:253-280`).
 - **NVMe** (`drivers/storage/nvme.rs`). Inicializa el controlador y sus colas al arrancar
-  (`main.rs:318`, `drivers/storage/nvme.rs:805`), y sabe leer y escribir bloques
-  (`drivers/storage/nvme.rs:633`, `drivers/storage/nvme.rs:658`). Pero **no implementa
-  `BlockDevice` ni se registra**: solo lo usan su telemetría y `/proc/nvme`
-  (`drivers/storage/procfs.rs:589`). Un disco NVMe no puede ser raíz ni montarse.
+  (`main.rs:318`, `drivers/storage/nvme.rs:938`) y busca sus namespaces activos, hasta 4
+  (`drivers/storage/nvme.rs:600`). Desde T-209 cada uno es un disco del registro, `NvmeDisco`
+  (`drivers/storage/nvme.rs:948`, `drivers/storage/nvme.rs:1028`): `/dev/nvme<c>n<n>` y sus
+  particiones, mayor 259 con menores fijos 16·i+p (Linux los da dinámicos). Puede llevar la raíz y
+  montarse. El contrato es de sectores de 512; en un namespace de 4096 B el driver lee los bloques
+  enteros y hace lectura, modificación y escritura en las escrituras parciales
+  (`drivers/storage/nvme.rs:957`), contadas en `/proc/nvme`. Por eso una ext2 de 1 KiB sirve en un
+  disco de 4 KiB, que Linux no monta. Las órdenes van por una sola cola de E/S, esperadas por
+  sondeo (`drivers/storage/nvme.rs:759`, `drivers/storage/nvme.rs:782`); las interrupciones MSI-X
+  y las colas por CPU son T-213.
 
 ## Persistencia, A/B e instalador
 
@@ -217,4 +226,4 @@ En orden, en `kmain`:
 - `umount2` (`syscall/montaje.rs:234`) exige root, no desmonta `/` y, si un proceso tiene un fichero
   abierto o el directorio de trabajo dentro, da `EBUSY` con su PID (`process/mod.rs:6172`).
 - `sync`, `fsync` y `syncfs` están en `syscall/mod.rs:9508`, `syscall/mod.rs:8736` y
-  `syscall/mod.rs:12724`; `statfs`, en `syscall/mod.rs:11493`.
+  `syscall/mod.rs:12721`; `statfs`, en `syscall/mod.rs:11490`.

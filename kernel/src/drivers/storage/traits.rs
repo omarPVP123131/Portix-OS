@@ -31,4 +31,10 @@ pub trait BlockDevice: Send {
     fn flush_cache(&mut self) -> Result<(), AtaError>;
     fn total_sectors(&self) -> u64;
     fn device_info(&self) -> DriveInfo;
+    /// [T-209] Bloque lógico NATIVO del dispositivo en bytes. Toda la E/S de
+    /// este contrato va en sectores de 512 (un NVMe de 4096 traduce dentro
+    /// del driver), pero las tablas de particiones de un disco de 4 KiB
+    /// cuentan en bloques de 4096: quien las lea multiplica por
+    /// `bloque_logico() / 512`.
+    fn bloque_logico(&self) -> u32 { 512 }
 }

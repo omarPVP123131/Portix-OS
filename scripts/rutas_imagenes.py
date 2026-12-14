@@ -136,6 +136,16 @@ T090_PARTICIONES = (
 T090_MIB = 20
 
 
+# [T-209] Namespace NVMe de 4096 B: MBR con las cuentas en bloques de 4096
+# (como la deja una herramienta en un disco 4Kn) y en la partición 1 una ext2
+# de bloques de 1 KiB, que Linux no monta en ese disco y Portix sí (el driver
+# traduce a sectores de 512). Nuevo en cada pasada: las pruebas escriben.
+T209_UUID = "2d09a7c4-1e3b-4f5a-8c6d-9b0e7f1a2c34"
+T209_HOLA = "hola desde la ext2 de 1 KiB en un NVMe de 4 KiB (T-209)\n"
+T209_MIB = 16
+T209_BLOQUE = 4096
+T209_PARTICION = (256, 3840)  # (primer bloque de 4096, bloques): 1 MiB … 16 MiB
+
 def buscar_mke2fs():
     return shutil.which("mke2fs") or next(
         (p for p in ("/sbin/mke2fs", "/usr/sbin/mke2fs") if os.path.exists(p)), None)
@@ -181,6 +191,53 @@ def crear_disco_t090(directorio=None):
                 r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
                 if r.returncode != 0:
                     raise RuntimeError(f"mke2fs de la particion {i + 1} fallo: {r.stderr.strip()[:300]}")
+        return ruta
+    except BaseException:
+        try:
+            ruta.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def crear_disco_t209(directorio=None):
+    """Crea el disco del namespace de 4 KiB (copia privada en build/dist) y
+    devuelve su ruta; None si no hay mke2fs."""
+    import struct
+    import subprocess
+    mke2fs = buscar_mke2fs()
+    if not mke2fs:
+        return None
+    directorio = Path(directorio or RUN)
+    if not dentro_de_dist(directorio):
+        raise ValueError("el disco de T-209 debe quedar dentro de build/dist")
+    directorio.mkdir(parents=True, exist_ok=True)
+    fd, nombre = tempfile.mkstemp(prefix=f"t209-{os.getpid()}-", suffix=".img", dir=directorio)
+    os.close(fd)
+    ruta = Path(nombre)
+    ini, n = T209_PARTICION
+    try:
+        with open(ruta, "r+b") as f:
+            f.truncate(T209_MIB * 1024 * 1024)
+            mbr = bytearray(512)
+            mbr[:16] = b"PORTIX-T209-4KN\0"
+            mbr[440:444] = b"T209"
+            mbr[0x1BE + 4] = 0x83
+            mbr[0x1BE + 8:0x1BE + 16] = struct.pack("<II", ini, n)
+            mbr[510:512] = b"\x55\xaa"
+            f.seek(0)
+            f.write(mbr)
+        with tempfile.TemporaryDirectory(prefix="t209-arbol-") as arbol:
+            os.makedirs(os.path.join(arbol, "arbol"))
+            with open(os.path.join(arbol, "arbol", "hola.txt"), "w", encoding="utf-8") as h:
+                h.write(T209_HOLA)
+            kib = n * T209_BLOQUE // 1024
+            cmd = [mke2fs, "-q", "-F", "-t", "ext2", "-b", "1024", "-I", "256",
+                   "-O", "none,sparse_super,large_file,filetype", "-L", "PORTIX_T209", "-U", T209_UUID,
+                   "-d", arbol, "-E", f"offset={ini * T209_BLOQUE},root_owner=0:0", str(ruta), str(kib)]
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            if r.returncode != 0:
+                raise RuntimeError(f"mke2fs del disco de T-209 fallo: {r.stderr.strip()[:300]}")
         return ruta
     except BaseException:
         try:

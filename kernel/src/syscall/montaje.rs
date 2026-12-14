@@ -97,7 +97,7 @@ fn leer_uuid(s: &str) -> Option<[u8; 16]> {
 fn resolver_origen(origen: &str) -> Result<bloques::Nodo, (i32, String)> {
     let por_volumen = |cumple: &dyn Fn(&[u8; 16], &str) -> bool, que: &str| {
         let hallados: Vec<bloques::Nodo> = bloques::nodos().into_iter()
-            .filter(|n| n.mayor == 8 || n.mayor == 1)
+            .filter(|n| n.mayor == 8 || n.mayor == 1 || n.mayor == 259) // [T-209] NVMe
             .filter(|n| bloques::volumen_ext2(n).map_or(false, |(u, l)| cumple(&u, &l)))
             .collect();
         match hallados.len() {

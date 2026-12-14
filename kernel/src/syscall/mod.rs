@@ -9509,12 +9509,9 @@ fn sys_sync() -> i64 {
     // [T-012] `sync(2)` vuelca también el superbloque/GDT diferidos del ext2 raíz.
     // [2.2.0] Y los bloques diferidos de TODOS los montajes (antes sólo "/").
     let _ = vfs::sincronizar_todos();
-    let _ = crate::drivers::storage::registry::with_device(0, |d| -> Result<(), ()> {
-        if let Some(drive) = d {
-            let _ = drive.flush_cache();
-        }
-        Ok(())
-    });
+    // [T-209] Y la caché de TODOS los discos (antes sólo la del 0): la raíz
+    // puede estar en un NVMe, que recibe su FLUSH.
+    crate::drivers::storage::registry::flush_all();
     0
 }
 

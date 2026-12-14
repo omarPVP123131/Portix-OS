@@ -41,7 +41,7 @@ if __package__:
     from .verificaciones_b203 import (verificar_libstdcpp, paginas_desde_fichero,
                                       verificar_delta, verificar_mapeos_java)
     from .rutas_imagenes import (DISCOS_SILICIO, copia_privada, conservar_exclusivo,
-                                 crear_disco_patron, crear_disco_t090, dentro_de_dist)
+                                 crear_disco_patron, crear_disco_t090, crear_disco_t209, dentro_de_dist)
     from .verificaciones_t029 import ejecutar_busybox, registrar_paquete_busybox
     from .qmp_seguro import consultar_qmp
     from . import ntp_suite
@@ -50,7 +50,7 @@ else:
     from verificaciones_b203 import (verificar_libstdcpp, paginas_desde_fichero,
                                      verificar_delta, verificar_mapeos_java)
     from rutas_imagenes import (DISCOS_SILICIO, copia_privada, conservar_exclusivo,
-                               crear_disco_patron, crear_disco_t090, dentro_de_dist)
+                               crear_disco_patron, crear_disco_t090, crear_disco_t209, dentro_de_dist)
     from verificaciones_t029 import ejecutar_busybox, registrar_paquete_busybox
     from qmp_seguro import consultar_qmp
     import ntp_suite
@@ -604,7 +604,10 @@ class PortixHeadlessRunner:
             self._crear_disco_patron(ruta, mib, firma)
             args += ["-drive", f"file={ruta},format=raw,if=none,id=drive-{qid}"]
         args += [
-            "-device", "nvme,serial=PORTIXNVME01,drive=drive-nvme0",
+            # [T-209] El controlador con sus namespaces aparte: el 1 es el
+            # disco de silicio (512 B); el 2, de 4096 B, se añade abajo.
+            "-device", "nvme,id=nvme0,serial=PORTIXNVME01",
+            "-device", "nvme-ns,bus=nvme0,nsid=1,drive=drive-nvme0",
             "-device", "ich9-ahci,id=ahci",
             "-device", "ide-hd,bus=ahci.0,drive=drive-sata0",
             "-device", "qemu-xhci,id=xhci",
@@ -625,6 +628,18 @@ class PortixHeadlessRunner:
         if self._disco_t090:
             args += ["-drive", f"file={self._disco_t090},format=raw,if=none,id=drive-sata1",
                      "-device", "ide-hd,bus=ahci.1,drive=drive-sata1"]
+        # [T-209] Namespace 2 del NVMe, de bloques de 4096: MBR en bloques de
+        # 4096 y una ext2 de 1 KiB (el kernel lo ve como /dev/nvme0n2p1).
+        if getattr(self, "_disco_t209", None) is None:
+            try:
+                self._disco_t209 = crear_disco_t209()
+            except (OSError, ValueError, RuntimeError) as e:
+                print(f"[T-209] sin disco de 4 KiB: {e}")
+                self._disco_t209 = None
+        if self._disco_t209:
+            args += ["-drive", f"file={self._disco_t209},format=raw,if=none,id=drive-nvme1",
+                     "-device", "nvme-ns,bus=nvme0,nsid=2,drive=drive-nvme1,"
+                                "logical_block_size=4096,physical_block_size=4096"]
         return args
 
     def qmp(self, cmd, args=None):
@@ -730,7 +745,14 @@ class PortixHeadlessRunner:
             else:
                 print("[RUNNER] AVISO: el puerto 18443 está ocupado por un proceso AJENO al arnés; el arranque puede fallar")
 
-        if self.is_iso:
+        if getattr(self, "raiz_nvme", False):
+            # [T-209] portix.img sólo en un NVMe, sin disco IDE: la BIOS
+            # arranca de él y el kernel monta la raíz ext2 desde nvme0n1p3.
+            drive_args = [
+                "-drive", f"file={self.img_path},format=raw,if=none,id=drive-raiz",
+                "-device", "nvme,serial=PORTIXRAIZ01,drive=drive-raiz,bootindex=0",
+            ]
+        elif self.is_iso:
             drive_args = [
                 "-drive", f"file={self._disco_iso},format=raw,index=0,media=disk",
                 "-cdrom", self.img_path,
@@ -1805,6 +1827,13 @@ class PortixHeadlessRunner:
                 self._disco_t090 = None
             except OSError:
                 pass
+        disco_t209 = getattr(self, "_disco_t209", None)
+        if disco_t209 and terminado:
+            try:
+                os.unlink(disco_t209)
+                self._disco_t209 = None
+            except OSError:
+                pass
         copia = getattr(self, "_img_copia", None)
         retirar = terminado
         if copia and terminado and self.conservar and os.environ.get("PORTIX_CONSERVAR_IMG"):
@@ -1872,6 +1901,53 @@ class PortixHeadlessRunner:
         if p and p.poll() is None:
             try: p.kill()
             except Exception: pass
+
+    def _probar_raiz_nvme(self):
+        """[T-209] Arranque con portix.img sólo en un NVMe: raíz ext2 desde
+        nvme0n1p3, PID 1 desde ella y la consola viva (ver la llamada)."""
+        etiqueta = "T-209 raiz en NVMe: portix.img solo en un NVMe -> ext2 de /dev/nvme0n1p3 en /, su FAT en /boot, PID 1 y consola viva"
+        print(f"\n[*] Arranque con la raiz en NVMe (portix.img solo en un NVMe, sin IDE):")
+        ok = False
+        nv = None
+        try:
+            nv = PortixHeadlessRunner(self._img_original, is_iso=False, timeout=self.timeout, verbose=False, silicon=False, conservar=False)
+            nv.raiz_nvme = True
+            nv.start_qemu()
+            t_lim = time.monotonic() + 180.0
+            while time.monotonic() < t_lim:
+                with nv.log_lock:
+                    log_nv = nv.log
+                if "[MODO DEGRADADO]" in log_nv or "PID=1 registered" in log_nv:
+                    break
+                time.sleep(0.5)
+            time.sleep(2.0)
+            with nv.log_lock:
+                idx = len(nv.log)
+            nv.send_command("echo RAIZ-NVME-VIVA")
+            viva, _ = nv.wait_for_pattern("RAIZ-NVME-VIVA", start_idx=idx, timeout=15.0, ignorar_eco="echo RAIZ-NVME-VIVA")
+            with nv.log_lock:
+                log_nv = nv.log
+            nv.close()
+            # QEMU pone por defecto un lector de CD (sr0, el disco 0): el NVMe
+            # no tiene por qué ser el 0; se exige su nombre y el origen.
+            registrado = " nombre=nvme0n1 " in log_nv and "[NVME] namespace registrado como device=" in log_nv
+            raiz = "[EXT2] montado en / (raiz): device=" in log_nv and " origen=/dev/nvme0n1p3" in log_nv
+            boot = "FAT de arranque montada en /boot" in log_nv
+            pid1 = "PID=1 registered" in log_nv
+            degradado = "[MODO DEGRADADO]" in log_nv
+            ok = registrado and raiz and boot and pid1 and viva and not degradado
+            if not ok:
+                print(f"    [DEBUG FAIL LOG]: registrado={registrado} raiz={raiz} boot={boot} pid1={pid1} viva={viva} degradado={degradado} cola={log_nv[-1500:]!r}")
+        except Exception as exc:
+            print(f"    --> excepcion en el arranque con la raiz en NVMe: {exc}")
+            ok = False
+        finally:
+            if nv is not None:
+                nv.close()
+        if nv is not None and any(v is False for v in nv.results.values()):
+            ok = False
+        print(f"  {GREEN}✓{RESET} {etiqueta} [PASS]" if ok else f"  {RED}✗{RESET} {etiqueta} [FAIL]")
+        self.results[etiqueta] = ok
 
     def run_tests(self):
         print_banner()
@@ -8249,6 +8325,8 @@ class PortixHeadlessRunner:
         ("[TEST 5009] cada error de mount con su errno y su motivo, sin entrada vacia", "TEST 5009: ENOENT, ENOTBLK y EINVAL de mount con motivo en /proc/self/motivo_montaje y sin entrada vacia (T-090)"),
         ("[TEST 5010] MS_RDONLY no escribe nada y una ro_compat desconocida monta de solo lectura", "TEST 5010: MS_RDONLY da EROFS sin escribir ningun sector y huge_file monta de solo lectura con motivo (T-090)"),
         ("[TEST 5011] un volumen se monta una vez y umount2 ocupado da EBUSY nombrando el PID", "TEST 5011: doble mount EBUSY y umount2 ocupado EBUSY con el PID en el motivo (T-090)"),
+        ("[TEST 5012] los namespaces NVMe son discos con nodos nvme<c>n<n>, menores fijos y diskstats", "TEST 5012: los namespaces NVMe son discos: nvme0n1, nvme0n2 y nvme0n2p1 S_IFBLK 259 con menores fijos, en /dev y en diskstats (T-209)"),
+        ("[TEST 5013] una ext2 de 1 KiB monta y escribe en un namespace NVMe de 4 KiB", "TEST 5013: ext2 de 1 KiB en un namespace NVMe de 4096 B: monta, escribe con lectura-modificacion-escritura y vuelve a montar por LABEL= y UUID= (T-209)"),
         ("[TEST 4947] un solo nombre de dominio", "TEST 4947: uname y getdomainname con la misma fuente (T-103)"),
         ("[TEST 4948] ptrace con credenciales", "TEST 4948: ptrace solo sobre descendientes propios, PR_SET_PTRACER o root (T-159)"),
         ("[TEST 4949] pidfd_getfd y kcmp con credenciales", "TEST 4949: pidfd_getfd con la regla de ptrace y kcmp con la de lectura (T-159)"),
@@ -8600,6 +8678,15 @@ class PortixHeadlessRunner:
         else:
             print(f"  {RED}✗{RESET} {etiqueta_deg} [FAIL]")
         self.results[etiqueta_deg] = ok_deg
+
+        # ── [T-209] ARRANQUE CON LA RAÍZ EN NVMe ───────────────────────────
+        # Copia de portix.img SOLO en un NVMe (sin disco IDE ni el resto del
+        # silicio). Antes el NVMe no era un disco: la BIOS arrancaba de él,
+        # pero el kernel no encontraba la raíz y caía en [MODO DEGRADADO].
+        # Ahora la raíz ext2 se monta desde /dev/nvme0n1p3, PID 1 sale de
+        # ella y la consola responde. Sólo en el trozo base (o sin trozos).
+        if not self.is_iso and self.trozo in (None, "base"):
+            self._probar_raiz_nvme()
 
         failed_list = [k for k, v in self.results.items() if not v]
         with open("build/failed_tests.txt", "w") as f:

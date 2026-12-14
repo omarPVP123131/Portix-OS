@@ -106,7 +106,7 @@ fn cabecera_para(cab: &Cabecera) -> [u8; SECTOR] {
 }
 
 fn es_disco(dev: usize) -> bool {
-    registry::with_device(dev, |d| d.map(|d| d.device_info().kind == DriveType::Ata).unwrap_or(false))
+    registry::with_device(dev, |d| d.map(|d| d.device_info().kind.es_disco()).unwrap_or(false))
 }
 
 /// Busca un disco de persistencia para la raíz `rd` y carga sus bloques.
@@ -211,7 +211,7 @@ pub fn discos() -> Vec<(usize, u64, String)> {
     for dev in 0..registry::device_count() {
         let info = registry::with_device(dev, |d| d.map(|d| (d.device_info(), d.total_sectors())));
         if let Some((inf, total)) = info {
-            if inf.kind != DriveType::Ata { continue; }
+            if !inf.kind.es_disco() { continue; }
             let modelo = core::str::from_utf8(&inf.model).unwrap_or("").trim();
             v.push((dev, total, String::from(modelo)));
         }

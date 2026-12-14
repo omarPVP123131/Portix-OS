@@ -1374,6 +1374,17 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Ok(r) => println!("[TEST 5011] un volumen se monta una vez y umount2 ocupado da EBUSY nombrando el PID: {}", r),
         Err(e) => println!("[TEST 5011] FAIL:{}", e),
     }
+    // [T-209] TEST 5012 y 5013: cada namespace NVMe es un disco (nodos,
+    // diskstats, mount), tambien uno de 4 KiB con una ext2 de 1 KiB. Aqui,
+    // con las de montaje: montar es de root.
+    match t209_nodos() {
+        Ok(r) => println!("[TEST 5012] los namespaces NVMe son discos con nodos nvme<c>n<n>, menores fijos y diskstats: {}", r),
+        Err(e) => println!("[TEST 5012] FAIL:{}", e),
+    }
+    match t209_4k() {
+        Ok(r) => println!("[TEST 5013] una ext2 de 1 KiB monta y escribe en un namespace NVMe de 4 KiB: {}", r),
+        Err(e) => println!("[TEST 5013] FAIL:{}", e),
+    }
 
     // [T-162, RFC-0025] TEST 4953: kill con la regla de Linux. Como uid 1001,
     // kill, tgkill, rt_sigqueueinfo, rt_tgsigqueueinfo y pidfd_send_signal a un
@@ -44572,10 +44583,32 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // 3367. automated storage device enumeration (/dev/sda, /dev/sdb, /dev/nvme0n1) verified
     {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3367] PENDIENTE: automated storage device enumeration (/dev/sda, /dev/sdb, /dev/nvme0n1) verified (prueba tautologica retirada; pendiente de comprobacion real)");
+        // [T-209] Comprobacion real (era PENDIENTE desde el ciclo 46): los
+        // tres discos del runner son nodos de bloque con su mayor (8 los
+        // SATA/IDE, 259 el NVMe) y salen en /proc/diskstats.
+        let mut fallos = String::new();
+        let mut vistos = Vec::new();
+        for (nombre, mayor, menor) in [("sda", 8u64, 0u64), ("sdb", 8, 16), ("nvme0n1", 259, 0)] {
+            let ruta = alloc::format!("/dev/{}", nombre);
+            match portix_rt::fs::stat(&ruta) {
+                Ok(st) => {
+                    let (ma, me) = ((st.st_rdev >> 8) & 0xfff, (st.st_rdev & 0xff) | ((st.st_rdev >> 12) & !0xff));
+                    if st.st_mode & 0o170000 != 0o060000 || ma != mayor || me != menor {
+                        fallos.push_str(&alloc::format!(" {}: modo {:o} rdev {}:{} (se esperaba S_IFBLK {}:{});", ruta, st.st_mode, ma, me, mayor, menor));
+                    }
+                }
+                Err(e) => fallos.push_str(&alloc::format!(" stat({}) = {};", ruta, e)),
+            }
+            match t209_diskstats(nombre) {
+                Some((ma, me)) if ma == mayor && me == menor => vistos.push(alloc::format!("{} {}:{}", nombre, ma, me)),
+                otro => fallos.push_str(&alloc::format!(" /proc/diskstats {}: {:?};", nombre, otro)),
+            }
+        }
+        if fallos.is_empty() {
+            println!("[TEST 3367] automated storage device enumeration (/dev/sda, /dev/sdb, /dev/nvme0n1) verified: {}", vistos.join(", "));
+        } else {
+            println!("[TEST 3367] FAIL:{}", fallos);
+        }
     }
 
     // 3368. dual-boot partitioning scheme generation (mbr for bios / gpt for uefi) verified
@@ -58543,4 +58576,147 @@ fn t207_hilo_en_cr3() -> Result<String, String> {
     if w != c || st & 0x7f != 0 || (st >> 8) & 0xff != 47 { fallos.push_str(&alloc::format!(" wait4={} estado={:#x};", w, st)); }
     if !fallos.is_empty() { return Err(fallos); }
     Ok(alloc::format!("liberado {} marcos {} ticks despues de verlo Zombie; estado 47", liberado.unwrap_or(0), ticks))
+}
+
+
+// ── [T-209] NVMe como disco de bloques ─────────────────────────────────────
+// El runner pone en el controlador NVMe el namespace 1 (disco de silicio con
+// la firma del anfitrion en el bloque 0, de 512 B) y el 2, de 4096 B, con una
+// MBR en bloques de 4096 y una ext2 de bloques de 1 KiB en la particion 1
+// (scripts/rutas_imagenes.py, crear_disco_t209).
+
+const T209_PUNTO: &str = "/mnt/t209";
+const T209_UUID: &str = "2d09a7c4-1e3b-4f5a-8c6d-9b0e7f1a2c34";
+const T209_HOLA: &str = "hola desde la ext2 de 1 KiB en un NVMe de 4 KiB (T-209)\n";
+const T209_MARCA: &str = "T-209 escribe 1 KiB dentro de un bloque NVMe de 4096 y sobrevive al umount";
+
+/// (modo, mayor, menor) de un nodo, o el errno.
+fn t209_identidad(ruta: &str) -> Result<(u32, u64, u64), i64> {
+    let st = portix_rt::fs::stat(ruta).map_err(|e| e as i64)?;
+    let rdev = st.st_rdev;
+    Ok((st.st_mode & 0o170000, (rdev >> 8) & 0xfff, (rdev & 0xff) | ((rdev >> 12) & !0xff)))
+}
+
+/// Linea de /proc/diskstats del disco `nombre`: (mayor, menor).
+fn t209_diskstats(nombre: &str) -> Option<(u64, u64)> {
+    leer_texto("/proc/diskstats").lines().find_map(|l| {
+        let c: Vec<&str> = l.split_whitespace().collect();
+        if c.get(2) == Some(&nombre) { Some((c.get(0)?.parse().ok()?, c.get(1)?.parse().ok()?)) } else { None }
+    })
+}
+
+/// Contador `clave=N` de la linea «Traduccion a 512 B» de /proc/nvme.
+fn t209_contador(clave: &str) -> Option<u64> {
+    let t = leer_texto("/proc/nvme");
+    let l = t.lines().find(|l| l.starts_with("Traduccion a 512 B"))?;
+    l.split_whitespace().find_map(|w| w.strip_prefix(clave).and_then(|v| v.strip_prefix('=')).and_then(|v| v.parse().ok()))
+}
+
+/// Nombres de /dev con d_type DT_BLK.
+fn t209_dev_bloques() -> Vec<String> {
+    use portix_rt::syscall as sc;
+    let mut buf = alloc::vec![0u8; 8192];
+    let nb = sc::sys_getdents(b"/dev\0".as_ptr(), buf.as_mut_ptr(), buf.len());
+    let mut v = Vec::new();
+    let mut o = 0usize;
+    while nb > 0 && o + 19 < nb as usize {
+        let rl = u16::from_le_bytes([buf[o + 16], buf[o + 17]]) as usize;
+        if rl == 0 { break; }
+        let nombre: Vec<u8> = buf[o + 19..o + rl].iter().take_while(|&&b| b != 0).copied().collect();
+        if buf[o + 18] == 6 { v.push(String::from_utf8_lossy(&nombre).into_owned()); }
+        o += rl;
+    }
+    v
+}
+
+/// TEST 5012 (T-209): /dev/nvme0n1 (namespace 1, 512 B) y /dev/nvme0n2 con
+/// su particion nvme0n2p1 (namespace 2, 4096 B, MBR en bloques de 4096) son
+/// S_IFBLK de mayor 259 con menores fijos 0, 16 y 17; salen en getdents de
+/// /dev y en /proc/diskstats; leer nvme0n1 da la firma del anfitrion por el
+/// camino de bloques; el fstat de un descriptor da la misma identidad. Antes
+/// el NVMe no era un disco del registro: ninguno de esos nodos existia.
+fn t209_nodos() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    let mut fallos = String::new();
+    for (ruta, menor) in [("/dev/nvme0n1", 0u64), ("/dev/nvme0n2", 16), ("/dev/nvme0n2p1", 17)] {
+        match t209_identidad(ruta) {
+            Ok((modo, ma, me)) if modo == 0o060000 && ma == 259 && me == menor => {}
+            otro => fallos.push_str(&alloc::format!(" {}: {:?} (se esperaba S_IFBLK 259:{});", ruta, otro, menor)),
+        }
+    }
+    for ruta in ["/dev/nvme0n1p1", "/dev/nvme0n2p2"] {
+        if portix_rt::fs::stat(ruta).is_ok() { fallos.push_str(&alloc::format!(" {} existe y no hay esa particion;", ruta)); }
+    }
+    let fd = sc::sys_open(t090_cstr("/dev/nvme0n2p1").as_ptr(), 0);
+    let mut st = portix_rt::fs::Stat::default();
+    if fd < 0 || portix_rt::fs::fstat(fd as i32, &mut st).is_err() || st.st_rdev != (259 << 8) | 17 {
+        fallos.push_str(&alloc::format!(" fstat de /dev/nvme0n2p1 (fd {}) rdev {:#x};", fd, st.st_rdev));
+    }
+    if fd >= 0 { let _ = sc::sys_close(fd as i32); }
+    for (nombre, menor) in [("nvme0n1", 0u64), ("nvme0n2", 16)] {
+        if t209_diskstats(nombre) != Some((259, menor)) {
+            fallos.push_str(&alloc::format!(" /proc/diskstats {}: {:?} (se esperaba 259 {});", nombre, t209_diskstats(nombre), menor));
+        }
+    }
+    let lista = t209_dev_bloques();
+    for n in ["nvme0n1", "nvme0n2", "nvme0n2p1"] {
+        if !lista.iter().any(|x| x == n) { fallos.push_str(&alloc::format!(" getdents(/dev) sin {} como DT_BLK;", n)); }
+    }
+    match t090_leer_nodo("/dev/nvme0n1", 512) {
+        Ok(b) if b.len() == 512 && b.starts_with(b"PORTIX-NVME-SILICIO-LBA0") => {}
+        otro => fallos.push_str(&alloc::format!(" /dev/nvme0n1 no lee la firma del bloque 0: {:?};", otro.map(|v| v.len()))),
+    }
+    if !fallos.is_empty() { return Err(fallos); }
+    Ok(String::from("nvme0n1 259:0, nvme0n2 259:16 y nvme0n2p1 259:17 son S_IFBLK, salen en /dev y en diskstats y nvme0n1 lee la firma del anfitrion"))
+}
+
+/// TEST 5013 (T-209): el namespace 2 tiene bloques de 4096 y la particion 1
+/// una ext2 de bloques de 1 KiB, que Linux no monta (el bloque del sistema
+/// de ficheros es menor que el del disco). Aqui monta: se lee hola.txt, se
+/// escribe un fichero, umount2 lo vuelca (la marca esta en los sectores
+/// crudos) y vuelve a montar por LABEL= y por UUID=; /proc/nvme cuenta las
+/// lecturas parciales y las escrituras con lectura, modificacion y escritura.
+fn t209_4k() -> Result<String, String> {
+    let _ = portix_rt::fs::mkdir("/mnt", 0o755);
+    for _ in 0..4 { if t090_umount(T209_PUNTO) != 0 { break; } }
+    let _ = portix_rt::fs::mkdir(T209_PUNTO, 0o755);
+    let nvme = leer_texto("/proc/nvme");
+    if !nvme.lines().any(|l| l.trim_start().starts_with("nvme0n2") && l.contains("bloques de 4096 B")) {
+        return Err(alloc::format!(" /proc/nvme no da el namespace 2 de 4096 B: {:?}", nvme.lines().filter(|l| l.contains("nvme0n")).collect::<Vec<_>>()));
+    }
+    let (Some(lp0), Some(rmw0)) = (t209_contador("lecturas_parciales"), t209_contador("escrituras_rmw")) else {
+        return Err(String::from(" /proc/nvme sin la linea «Traduccion a 512 B»"));
+    };
+    let dev = "/dev/nvme0n2p1";
+    let mut fallos = String::new();
+    let r = t090_mount(dev, T209_PUNTO, "ext2", 0);
+    if r != 0 { return Err(alloc::format!(" mount({}) = {}; motivo: {}", dev, r, t090_motivo().trim_end())); }
+    let hola = alloc::format!("{}/arbol/hola.txt", T209_PUNTO);
+    let leido = leer_texto(&hola);
+    if leido != T209_HOLA { fallos.push_str(&alloc::format!(" {} dice {:?};", hola, leido)); }
+    let escrito = alloc::format!("{}/escrito.txt", T209_PUNTO);
+    if let Err(e) = portix_rt::fs::write(&escrito, T209_MARCA.as_bytes()) { fallos.push_str(&alloc::format!(" escribir {} = {};", escrito, e)); }
+    let linea = t090_linea(T209_PUNTO).unwrap_or_default();
+    if !linea.contains(&alloc::format!(" - ext2 {} rw", dev)) { fallos.push_str(&alloc::format!(" mountinfo: {:?};", linea)); }
+    let u = t090_umount(T209_PUNTO);
+    if u != 0 { fallos.push_str(&alloc::format!(" umount2 = {} ({});", u, t090_motivo().trim_end())); }
+    let (en_disco, leidos) = t090_buscar_en_nodo(dev, T209_MARCA.as_bytes());
+    if !en_disco { fallos.push_str(&alloc::format!(" la marca no esta en los {} bytes crudos de {} tras umount2;", leidos, dev)); }
+    for origen in [String::from("LABEL=PORTIX_T209"), alloc::format!("UUID={}", T209_UUID)] {
+        let r = t090_mount(&origen, T209_PUNTO, "ext2", 0);
+        if r != 0 { fallos.push_str(&alloc::format!(" mount({}) = {} ({});", origen, r, t090_motivo().trim_end())); continue; }
+        let l = t090_linea(T209_PUNTO).unwrap_or_default();
+        if !l.contains(&alloc::format!(" - ext2 {} ", dev)) { fallos.push_str(&alloc::format!(" {}: mountinfo {:?};", origen, l)); }
+        let m = leer_texto(&escrito);
+        if m != T209_MARCA { fallos.push_str(&alloc::format!(" {}: escrito.txt dice {:?};", origen, m)); }
+        if origen.starts_with("UUID=") && portix_rt::fs::unlink(&escrito) != 0 { fallos.push_str(&alloc::format!(" {}: unlink(escrito.txt) fallo;", origen)); }
+        if t090_umount(T209_PUNTO) != 0 { fallos.push_str(&alloc::format!(" umount2 tras {} fallo;", origen)); }
+    }
+    let (lp1, rmw1) = (t209_contador("lecturas_parciales").unwrap_or(0), t209_contador("escrituras_rmw").unwrap_or(0));
+    if lp1 <= lp0 || rmw1 <= rmw0 {
+        fallos.push_str(&alloc::format!(" /proc/nvme no conto la traduccion: lecturas_parciales {}->{} escrituras_rmw {}->{};", lp0, lp1, rmw0, rmw1));
+    }
+    if !fallos.is_empty() { for _ in 0..4 { if t090_umount(T209_PUNTO) != 0 { break; } } return Err(fallos); }
+    Ok(alloc::format!("{} (ext2 de 1 KiB, namespace de 4096 B) se monta por nodo, LABEL= y UUID=; lo escrito llega al disco; lecturas_parciales +{} escrituras_rmw +{}",
+        dev, lp1 - lp0, rmw1 - rmw0))
 }

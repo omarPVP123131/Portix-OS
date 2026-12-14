@@ -132,6 +132,18 @@ pub enum DriveType {
     Atapi,
     /// Raíz ext2 en RAM que entrega el cargador al arrancar desde ISO.
     RamDisk,
+    /// [T-209] Namespace `espacio` (NSID) del controlador NVMe `controlador`:
+    /// en /dev y /proc/diskstats es `nvme<c>n<n>` (mayor 259).
+    Nvme { controlador: u8, espacio: u32 },
+}
+
+impl DriveType {
+    /// [T-209] Disco de datos (IDE/SATA o NVMe): ni un lector óptico ni la
+    /// raíz en RAM de la ISO. Es lo que puede llevar la raíz, montarse y
+    /// recibir el instalador.
+    pub fn es_disco(self) -> bool {
+        matches!(self, DriveType::Ata | DriveType::Nvme { .. })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -1034,7 +1046,7 @@ pub fn log_drives(bus: &AtaBus) {
             DriveId::Secondary0 => "sec/master",
             DriveId::Secondary1 => "sec/slave ",
         };
-        let kind_s = match info.kind { DriveType::Atapi => "ATAPI", DriveType::RamDisk => "RAM  ", DriveType::Ata => "ATA  " };
+        let kind_s = match info.kind { DriveType::Atapi => "ATAPI", DriveType::RamDisk => "RAM  ", DriveType::Ata => "ATA  ", DriveType::Nvme { .. } => "NVMe " };
         let lba_s  = if info.lba48 { "LBA48" } else { "LBA28" };
 
         let mut tmp = [0u8; 20];

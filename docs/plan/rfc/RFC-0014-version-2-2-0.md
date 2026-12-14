@@ -119,6 +119,11 @@ Ninguna abierta.
     ext2 no monta.
   - Pruebas: un arranque del runner con `portix.img` solo en un NVMe (sin IDE), y en `test_posix`
     los nodos, `/proc/diskstats`, un namespace de 4 KiB con ext2 de 1 KiB y la TEST 3367.
+- **2026-11-28 · T-209 hecho.** Lo anterior, tal cual, con TEST 3367, 5012 y 5013 y el arranque con
+  la raíz en NVMe. Hallazgos al hacerlo, arreglados en el mismo ticket: `sync(2)` solo vaciaba el
+  dispositivo 0, `mount` con `LABEL=` o `UUID=` no buscaba en NVMe y, con la raíz en un NVMe, la
+  FAT de `/boot` se buscaba en el dispositivo 0 (el lector de CD de QEMU): ahora es la del disco de
+  la raíz.
 
 ## Criterio de aceptación
 

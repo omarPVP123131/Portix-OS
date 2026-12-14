@@ -70,8 +70,9 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
   características desconocidas y `EBUSY` que dice qué PID retiene el montaje. De paso, el driver
   AHCI ve por fin un segundo disco SATA. Antes, todas las señales tras un cambio de contexto
   (T-211).
-- **En curso:** T-209: el NVMe como disco (registro, `/dev/nvme0n1`, raíz y namespaces de 4 KiB
-  con una ext2 de 1 KiB, que Linux no monta). Después, T-105.
+- **En curso:** la CI de T-209: cada namespace NVMe es un disco (`/dev/nvme0n1[pN]`, puede llevar
+  la raíz, y un namespace de 4 KiB sirve a una ext2 de 1 KiB, que Linux no monta), por certificar
+  con 3175. Después, T-105.
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

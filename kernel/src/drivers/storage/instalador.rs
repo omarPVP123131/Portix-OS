@@ -94,8 +94,8 @@ pub fn instalar(destino: usize, avisar: &mut dyn FnMut(String)) -> Result<(), St
     let Some((tipo, total)) = info else {
         return Err(alloc::format!("no existe el dispositivo {}", destino));
     };
-    if tipo != DriveType::Ata {
-        return Err(alloc::format!("el dispositivo {} no es un disco ATA/SATA", destino));
+    if !tipo.es_disco() {
+        return Err(alloc::format!("el dispositivo {} no es un disco ATA/SATA/NVMe", destino));
     }
     if destino == raiz {
         return Err(String::from("ese dispositivo es la raiz del sistema"));

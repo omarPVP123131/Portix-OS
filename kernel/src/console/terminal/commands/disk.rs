@@ -1643,7 +1643,7 @@ pub fn cmd_diskpart(t: &mut Terminal) {
                 DriveId::Secondary0 => b"ATA1-Master ",
                 DriveId::Secondary1 => b"ATA1-Slave  ",
             };
-            let tipo: &[u8]  = match info.kind { DriveType::Atapi => b"ATAPI", DriveType::RamDisk => b"RAM  ", DriveType::Ata => b"ATA  " };
+            let tipo: &[u8]  = match info.kind { DriveType::Atapi => b"ATAPI", DriveType::RamDisk => b"RAM  ", DriveType::Ata => b"ATA  ", DriveType::Nvme { .. } => b"NVMe " };
             let modo: &[u8]  = if info.lba48 { b"LBA48" } else { b"LBA28" };
 
             let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
@@ -1674,7 +1674,7 @@ pub fn cmd_diskpart(t: &mut Terminal) {
         for i in 0..reg_count {
             let info = registry::with_device(i, |d| d.map(|d| d.device_info()));
             if let Some(info) = info {
-                let kind_s: &[u8] = match info.kind { DriveType::Atapi => b"ATAPI", DriveType::RamDisk => b"RAM  ", DriveType::Ata => b"ATA  " };
+                let kind_s: &[u8] = match info.kind { DriveType::Atapi => b"ATAPI", DriveType::RamDisk => b"RAM  ", DriveType::Ata => b"ATA  ", DriveType::Nvme { .. } => b"NVMe " };
                 let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
                 append_str(&mut buf, &mut pos, b"  ");
                 append_u32(&mut buf, &mut pos, i as u32);

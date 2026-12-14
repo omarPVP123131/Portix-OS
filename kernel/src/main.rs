@@ -435,6 +435,27 @@ unsafe {
                 serial::write_str("\n");
             }
         }
+        // [T-209] Cada namespace NVMe es un disco más: /dev/nvme<c>n<n>, la
+        // misma E/S que un SATA, y puede llevar la raíz.
+        for disco in crate::drivers::storage::nvme::discos_nvme() {
+            let (kind, sectores, bloque) = (disco.device_info().kind, disco.total_sectors(), disco.bloque_logico());
+            if let Some(id) = registry::register_device(Box::new(disco)) {
+                let _linea = crate::drivers::serial::bloque();
+                serial::write_str("[NVME] namespace registrado como device=");
+                serial::write_usize(id);
+                if let DriveType::Nvme { controlador, espacio } = kind {
+                    serial::write_str(" nombre=nvme");
+                    serial::write_u32(controlador as u32);
+                    serial::write_str("n");
+                    serial::write_u32(espacio);
+                }
+                serial::write_str(" sectores_512=");
+                serial::write_u64(sectores);
+                serial::write_str(" bloque_nativo=");
+                serial::write_u32(bloque);
+                serial::write_str("\n");
+            }
+        }
 
         // Montar FAT32 o formatear si no existe (usa device 0 = Primary0)
         let dev0_kind = registry::with_device(0, |d| d.map(|d| d.device_info().kind));
@@ -446,9 +467,10 @@ unsafe {
         }
 
         serial::write_str("[FS] dev0_kind=");
-        serial::write_usize(match dev0_kind { Some(DriveType::Ata) => 1, Some(DriveType::Atapi) => 2, Some(DriveType::RamDisk) => 3, None => 0 });
+        serial::write_usize(match dev0_kind { Some(DriveType::Ata) => 1, Some(DriveType::Atapi) => 2, Some(DriveType::RamDisk) => 3, Some(DriveType::Nvme { .. }) => 4, None => 0 });
         serial::write_str("\n");
-        if let Some(DriveType::Ata) = dev0_kind {
+        // [T-209] También si el disco 0 es un NVMe (arranque sólo desde NVMe).
+        if dev0_kind.map_or(false, |k| k.es_disco()) {
             serial::write_str("[FS] Attempting FAT32 mount...\n");
             registry::with_device(0, |d| {
                 if let Some(drive) = d {
@@ -482,8 +504,9 @@ unsafe {
             serial::write_usize(mount_ok as usize);
             serial::write_str("\n");
         }
-        // Buscar ext2 en cualquier disco ATA registrado. En arranque desde CD,
-        // device 0 puede ser ATAPI y el disco instalado quedar en Primary1.
+        // Buscar ext2 en cualquier disco registrado (IDE, SATA o [T-209] NVMe).
+        // En arranque desde CD, device 0 puede ser ATAPI y el disco instalado
+        // quedar en Primary1.
         let mut root_ext2_mounted = false;
         // Arranque desde ISO: el cargador dejó la raíz ext2 en RAM (módulo
         // MODULE_ROOTFS). Tiene prioridad sobre cualquier disco: es el sistema
@@ -516,7 +539,7 @@ unsafe {
         for ext2_device_id in 0..registry::device_count() {
             if root_ext2_mounted { break; }
             let kind = registry::with_device(ext2_device_id, |d| d.map(|d| d.device_info().kind));
-            if kind != Some(DriveType::Ata) { continue; }
+            if !kind.map_or(false, |k| k.es_disco()) { continue; }
             let Some((lba, n)) = crate::fs::ext2::hallar_particion_en(ext2_device_id) else { continue; };
             match crate::fs::ext2::Ext2::montar_en(ext2_device_id, lba, n) {
                 Ok(fs) => {
@@ -545,11 +568,18 @@ unsafe {
                             serial::write_usize(it as usize);
                             serial::write_str(" libres=");
                             serial::write_usize(il as usize);
+                            serial::write_str(" origen=");
+                            serial::write_str(&origen);
                             serial::write_str("\n");
                         }
-                        // La FAT de arranque solo está disponible si el ATA boot-disk es Primary0.
-                        if mount_ok {
-                            let fat = alloc::boxed::Box::new(crate::fs::fat_adaptador::FatSoloLectura::nuevo(0));
+                        // La FAT de arranque es la del disco de la raíz: el 0 en el
+                        // arranque de siempre; [T-209] otro si la raíz va en un NVMe
+                        // (el 0 puede ser el lector de CD que QEMU pone por defecto).
+                        let fat_ok = if ext2_device_id == 0 { mount_ok } else {
+                            registry::with_device(ext2_device_id, |d| d.map_or(false, |d| fat32::Fat32Volume::mount(d).is_ok()))
+                        };
+                        if fat_ok {
+                            let fat = alloc::boxed::Box::new(crate::fs::fat_adaptador::FatSoloLectura::nuevo(ext2_device_id));
                             if crate::drivers::storage::vfs::montar_generico("/boot", crate::drivers::storage::vfs::FsType::Fat32, fat) {
                                 serial::log("FS", "FAT de arranque montada en /boot (solo lectura)");
                             }
@@ -572,7 +602,7 @@ unsafe {
             }
         }
         if !root_ext2_mounted {
-            serial::log("EXT2", "sin particion ext2 en dispositivos ATA");
+            serial::log("EXT2", "sin particion ext2 en los discos (IDE, SATA ni NVMe)");
         } else {
             crate::system::dmesg::aplicar_interruptor();
         }

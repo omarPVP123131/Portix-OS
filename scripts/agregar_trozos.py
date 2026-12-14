@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3171  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3175  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -139,6 +139,8 @@ ESPERADAS = 3171  # comprobaciones de la suite completa (la release exige todas)
 #   proceso que vuelve siempre por un cambio de contexto; TEST 5004 a 5006 (+3).
 # 3166 -> 3171: T-090 (RFC-0013): mount(2) monta de verdad el dispositivo pedido;
 #   TEST 5007 a 5011 (+5).
+# 3171 -> 3175: T-209 (RFC-0014): cada namespace NVMe es un disco; TEST 3367 (antes
+#   PENDIENTE), 5012 y 5013 y el arranque con la raíz en NVMe del trozo base (+4).
 
 
 def cargar_tablas():

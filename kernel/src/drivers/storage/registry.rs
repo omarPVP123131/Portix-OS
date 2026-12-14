@@ -90,6 +90,7 @@ impl BlockDevice for Contado {
     }
     fn total_sectors(&self) -> u64 { self.dev.total_sectors() }
     fn device_info(&self) -> super::ata::DriveInfo { self.dev.device_info() }
+    fn bloque_logico(&self) -> u32 { self.dev.bloque_logico() }
 }
 
 pub fn register_device(dev: Box<dyn BlockDevice>) -> Option<usize> {
@@ -104,12 +105,13 @@ pub fn register_device(dev: Box<dyn BlockDevice>) -> Option<usize> {
 /// leyendo, escrituras, fusionadas, sectores escritos, ms escribiendo, en
 /// curso, ms de E/S, ms ponderados, 4 de descarte, vaciados y ms vaciando.
 /// Los tiempos y lo que no se cuenta van a 0. Discos `sdX` (mayor 8, menor
-/// 16·n), lectores ópticos `srN` (mayor 11) y discos en RAM `ramN` (mayor 1),
-/// por orden de registro.
+/// 16·n), lectores ópticos `srN` (mayor 11), discos en RAM `ramN` (mayor 1)
+/// y namespaces NVMe `nvme<c>n<n>` (mayor 259, menor fijo 16·i por orden:
+/// Linux los da dinámicos), por orden de registro.
 pub fn diskstats() -> alloc::string::String {
     use core::fmt::Write;
     let mut s = alloc::string::String::new();
-    let (mut discos, mut opticos, mut ram) = (0u32, 0u32, 0u32);
+    let (mut discos, mut opticos, mut ram, mut nvme) = (0u32, 0u32, 0u32, 0u32);
     for id in 0..device_count() {
         let Some(dev) = get_static_device(id) else { continue };
         let (mayor, menor, nombre) = match dev.device_info().kind {
@@ -124,6 +126,10 @@ pub fn diskstats() -> alloc::string::String {
             DriveType::Ata => {
                 discos += 1;
                 (8, (discos - 1) * 16, alloc::format!("sd{}", (b'a' + (discos - 1) as u8) as char))
+            }
+            DriveType::Nvme { controlador, espacio } => {
+                nvme += 1;
+                (259, (nvme - 1) * 16, alloc::format!("nvme{}n{}", controlador, espacio))
             }
         };
         let _ = writeln!(s, "{:4} {:7} {} {} 0 {} 0 {} 0 {} 0 0 0 0 0 0 0 0 {} 0",

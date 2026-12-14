@@ -1,10 +1,10 @@
 # Pruebas de `/bin/test_posix` fuera del cómputo (segunda pasada de credibilidad, ciclo 47)
 
-Total fuera del cómputo: **2192** (2.2.0, T-185: 4052 `PENDIENTE` y 4053 y 4054 `SIN-SUSTRATO` de T-125 pasan a contar con el dispositivo DRM; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 219) (2.2.0, tras T-154: 7 de las retiradas vuelven con dueño, 6 `SIN-SUSTRATO` y 1 `PENDIENTE`; recuento del runner: PENDIENTE 1400, SIN-SUSTRATO 576, RESUMEN-DE-EPOCA 219) (2.2.0, T-154: 276 menos al retirar las `SIN-SUSTRATO` genéricas que ningún ticket del plan recoge, y 21 pasan a `PENDIENTE` porque el sustrato existe; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 570, RESUMEN-DE-EPOCA 219) (2.2.0: 6 menos al retirar los dispositivos loop, T-098; 12 menos con `chroot` real, TEST 4930; recuento del runner: PENDIENTE 1378, SIN-SUSTRATO 867, RESUMEN-DE-EPOCA 219) (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 879, RESUMEN-DE-EPOCA 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
+Total fuera del cómputo: **2191** (2.2.0, T-209: 3367 `PENDIENTE` pasa a contar con los discos NVMe del registro; recuento del runner: PENDIENTE 1398, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 219) (2.2.0, T-185: 4052 `PENDIENTE` y 4053 y 4054 `SIN-SUSTRATO` de T-125 pasan a contar con el dispositivo DRM; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 219) (2.2.0, tras T-154: 7 de las retiradas vuelven con dueño, 6 `SIN-SUSTRATO` y 1 `PENDIENTE`; recuento del runner: PENDIENTE 1400, SIN-SUSTRATO 576, RESUMEN-DE-EPOCA 219) (2.2.0, T-154: 276 menos al retirar las `SIN-SUSTRATO` genéricas que ningún ticket del plan recoge, y 21 pasan a `PENDIENTE` porque el sustrato existe; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 570, RESUMEN-DE-EPOCA 219) (2.2.0: 6 menos al retirar los dispositivos loop, T-098; 12 menos con `chroot` real, TEST 4930; recuento del runner: PENDIENTE 1378, SIN-SUSTRATO 867, RESUMEN-DE-EPOCA 219) (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 879, RESUMEN-DE-EPOCA 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
 
 | Categoría | Cantidad | Significado |
 |---|---|---|
-| `PENDIENTE` | 1399 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
+| `PENDIENTE` | 1398 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar. Convertibles. |
 | `SIN-SUSTRATO` | 574 | Falta en Portix el subsistema que comprueban. **No verificables** hasta que llegue. Cada una lleva en el mensaje el ticket que lo traerá (`SIN-SUSTRATO (T-NNN):`); `scripts/verificar_sin_sustrato.py` falla si falta, si el ticket no existe o si ya está Hecho (T-154). |
 | `RESUMEN-DE-EPOCA` | 219 | Bloques «Grand Master/Epoch» sin prueba propia. Retirados; el avance de una época lo certifican sus pruebas individuales. |
 
@@ -296,6 +296,19 @@ existen: pasan a contar con 4052, que era `PENDIENTE`, y cuatro nuevas.
 | 4992 | `PAGE_FLIP` con evento: `DRM_EVENT_FLIP_COMPLETE` solo en su apertura (`poll`/`read` de otra → nada, `EAGAIN`), un búfer de 16 bytes no lo consume, `dup` comparte la cola, la secuencia avanza uno |
 
 Cada una falla con un fallo deliberado de lo que mide: [`docs/evidencias/t185/`](evidencias/t185/antes.md).
+
+## T-209 (2.2.0): el NVMe es un disco y 3367 cuenta
+
+Cada namespace NVMe es ahora un disco del registro (`/dev/nvme0n1`, mayor 259).
+3367, `PENDIENTE` desde el ciclo 46, pasa a comprobación real, con dos nuevas.
+
+| TEST | Comprobación real |
+|---|---|
+| 3367 | `/dev/sda` y `/dev/sdb` (8:0 y 8:16) y `/dev/nvme0n1` (259:0) son `S_IFBLK` y salen en `/proc/diskstats` con esos números |
+| 5012 | `nvme0n1`, `nvme0n2` y `nvme0n2p1` son `S_IFBLK` 259 con menores fijos 0, 16 y 17 (MBR en bloques de 4096), salen en `getdents(/dev)` y en diskstats, `fstat` da lo mismo y `nvme0n1` lee la firma del anfitrión |
+| 5013 | ext2 de bloques de 1 KiB en un namespace de 4096 B: monta por nodo, `LABEL=` y `UUID=`, lo escrito llega a los sectores crudos y `/proc/nvme` cuenta lecturas parciales y escrituras con lectura, modificación y escritura |
+
+Cada una falla antes del cambio: [`docs/evidencias/t209/`](evidencias/t209/antes.md).
 
 ## Listado completo por categoría
 
@@ -713,7 +726,6 @@ Cada una falla con un fallo deliberado de lo que mide: [`docs/evidencias/t185/`]
 | 3361 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | rock ridge symbolic link (sl) record resolution verified |
 | 3364 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | 2048-byte sector read cache with multi-block continuous read optimization verified |
 | 3365 | `RESUMEN-DE-EPOCA` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Epoch CXXII Grand Master ISO 9660 Joliet & Rock Ridge Extensions verified |
-| 3367 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | automated storage device enumeration (/dev/sda, /dev/sdb, /dev/nvme0n1) verified |
 | 3368 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | dual-boot partitioning scheme generation (mbr for bios / gpt for uefi) verified |
 | 3369 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | esp fat32 (64 mb) & root filesystem partition creation and layout verified |
 | 3370 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | rootfs base directory hierarchy deployment (/bin, /etc, /usr, /lib, /var) verified |

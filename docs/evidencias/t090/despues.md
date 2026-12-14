@@ -58,4 +58,4 @@ Resumen: TOTAL: 2490 | PASSED: 2488 | FAILED: 2. Solo fallan T-001 y L2b, los de
 
 Las pruebas de montaje que ya había (2977, 2980, 2982, 2984, 4946, 4951, 4952, 4987) y la de `/proc/diskstats` (4941, que ahora ve también el disco de prueba) siguen pasando.
 
-Total de la suite completa: **3171** (+5).
+Total de la suite completa: **3171** (+5). CI: **3171/3171/0** en la run 49406842244 (`a748333`).

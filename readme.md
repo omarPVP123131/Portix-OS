@@ -60,17 +60,17 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
 ## Estado ahora
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
-- **Último total certificado:** **3166/3166/0** en la run
-  [49386812990](https://github.com/omarPVP123131/Portix-OS/actions/runs/49386812990) (`5210408`).
+- **Último total certificado:** **3171/3171/0** en la run
+  [49406842244](https://github.com/omarPVP123131/Portix-OS/actions/runs/49406842244) (`a748333`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** `mount(2)` monta de verdad el disco pedido (T-090, por certificar con 3171), con
+- **Lo último:** `mount(2)` monta de verdad el disco pedido (T-090, certificado con 3171), con
   mejoras propias sobre Linux: nodos `/dev/sdX[N]` reales, `UUID=` y `LABEL=` resueltos en el
   núcleo, el motivo de cada fallo en `/proc/self/motivo_montaje`, solo lectura automática ante
   características desconocidas y `EBUSY` que dice qué PID retiene el montaje. De paso, el driver
   AHCI ve por fin un segundo disco SATA. Antes, todas las señales tras un cambio de contexto
   (T-211).
-- **En curso:** la CI de T-090. Después, T-209 (NVMe como disco) y T-105.
+- **En curso:** T-209 (NVMe como disco). Después, T-105.
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

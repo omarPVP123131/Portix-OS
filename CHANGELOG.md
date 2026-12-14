@@ -10,6 +10,8 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Plan: diseño de T-090 (`mount(2)` que monta de verdad, RFC-0013).** Decisión del usuario: alternativa propia donde mejore a Linux. Nodos `/dev/sdX[N]` reales; `UUID=` y `LABEL=` resueltos por el núcleo; motivo de cada fallo en `/proc/self/motivo_montaje`; `MS_RDONLY` real; solo lectura automática ante `ro_compat` desconocidas; `EBUSY` con el PID que retiene el montaje; el mismo volumen dos veces da `EBUSY`. vfat sobre un dispositivo pasa a T-212 (P3, etapa D). Sin cambios de código todavía.
+
 **Etapa 0: todas las señales llegan aunque el proceso vuelva siempre por un cambio de contexto (T-211, RFC-0025).** Hallazgo de T-210. Salidas en [`docs/evidencias/t211/`](docs/evidencias/t211/antes.md).
 - *Antes:* tras T-210, en la vuelta a usuario después de un cambio de contexto solo se entregaba `SIGKILL`. Un proceso que sale de cada syscall cediendo la CPU no ejecutaba sus manejadores, no moría por `SIGTERM` y no se detenía con `SIGSTOP`. Las señales quedaban pendientes hasta que el proceso salía por su cuenta.
 - *Cambio:*

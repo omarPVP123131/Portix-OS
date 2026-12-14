@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (revisada el 2026-11-28: la optimización va en la etapa D según RFC-0003, y las comparaciones con Linux solo valen con las mitigaciones activas según RFC-0007)
 - **Etapa:** D
 - **Depende de:** RFC-0003, RFC-0007
-- **Tickets:** T-080 … T-082, T-084 … T-086, T-088 … T-090, T-204
+- **Tickets:** T-080 … T-082, T-084 … T-086, T-088 … T-090, T-204, T-212
 - **Sustituye / absorbe:** «Dirección» 1 de `ROADMAP.md`, §3 de `PENDIENTES.md`, `LINEA_BASE.md` (sigue como referencia)
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -41,10 +41,24 @@ Ninguna abierta.
   o vfat devolvía 0 sin montar nada: ignora el dispositivo y deja una entrada vacía en la tabla. El
   usuario eligió montar de verdad el dispositivo pedido ya, en vez de un error honesto hasta la
   etapa D.
+- **2026-11-28 · Diseño de T-090 (usuario: alternativa propia donde mejore a Linux).**
+  - Nodos `/dev/sdX` y `/dev/sdXN` reales, del registro de discos y de sus tablas MBR/GPT. El
+    origen puede ser `UUID=…` o `LABEL=…`: lo resuelve el núcleo. En Linux `mount(2)` solo acepta
+    rutas y la etiqueta la resuelve mount(8) con libblkid; FreeBSD sí da nombres estables desde el
+    núcleo (`/dev/gptid`).
+  - El errno es el de Linux (`ENOENT`, `ENOTBLK`, `EINVAL`), y además el proceso lee el motivo de
+    su último fallo en `/proc/self/motivo_montaje` (Linux lo deja en dmesg, que lee root).
+  - `MS_RDONLY` real. Características `ro_compat` desconocidas montan de solo lectura sin pedirlo,
+    con el motivo en `mountinfo` (Linux rechaza el montaje de escritura). El mismo volumen dos veces
+    da `EBUSY`: dos instancias de ext2 sobre un disco lo corromperían. `umount2` ocupado da `EBUSY`
+    y el motivo dice qué PID lo retiene (en Linux hace falta lsof).
+  - Disco de prueba: el runner crea en cada pasada un disco en el puerto AHCI 1 con mke2fs (el
+    `mkfs.ext2` de Portix solo escribe el superbloque).
+  - vfat sobre un dispositivo: `EINVAL` honesto; montarlo de lectura y escritura es T-212.
 
 ## Criterio de aceptación
 
-Se cumple cuando sus tickets (T-080 … T-082, T-084 … T-086, T-088 … T-090, T-204) están en «Hecho», cada uno con su propio
+Se cumple cuando sus tickets (T-080 … T-082, T-084 … T-086, T-088 … T-090, T-204, T-212) están en «Hecho», cada uno con su propio
 criterio en [`TICKETS.md`](../TICKETS.md).
 
 ## Historial

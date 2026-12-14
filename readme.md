@@ -67,7 +67,10 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
 - **Lo último:** todas las señales llegan aunque el proceso vuelva siempre a usuario por un cambio
   de contexto: manejadores, `SIGTERM` y `SIGSTOP`, que lo detiene en el acto (T-211, certificado
   con 3166). Antes, `SIGKILL` (T-210) y un Zombie que ya no retiene memoria (T-207).
-- **En curso:** T-090: que `mount(2)` monte de verdad. Después, T-209 (NVMe como disco) y T-105.
+- **En curso:** T-090: que `mount(2)` monte de verdad el disco pedido, con mejoras propias sobre
+  Linux (`UUID=` y `LABEL=` en el núcleo, el motivo de cada fallo legible por el proceso, solo
+  lectura automática y `EBUSY` que dice qué PID retiene el montaje). Después, T-209 (NVMe como
+  disco) y T-105.
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

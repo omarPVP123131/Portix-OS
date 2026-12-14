@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: todas las recomendaciones; urgente tras T-104)
 - **Etapa:** 0 (urgente, como la excepción de T-056/T-057)
 - **Depende de:** RFC-0002 (la promesa), RFC-0004 (llamadas privilegiadas de hardware)
-- **Tickets:** T-159 … T-165, T-170, T-173, T-175, T-186, T-187, T-189 … T-191
+- **Tickets:** T-159 … T-165, T-170, T-173, T-175, T-186, T-187, T-189 … T-191, T-210
 - **Sustituye / absorbe:** — (nueva: el agujero apareció revisando las pruebas en T-104)
 - **Creada:** 2026-11-28 (commit `d3620dc`) · **Última revisión:** 2026-11-28
 

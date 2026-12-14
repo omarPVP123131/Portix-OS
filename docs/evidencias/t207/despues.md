@@ -17,6 +17,8 @@ Resumen: TOTAL: 2481 | PASSED: 2479 | FAILED: 2.
 
 En la 5001 y la 5002, el hilo seguía sobre el CR3 en la otra CPU cuando el líder pasó a Zombie. El espacio entró en la cola y se liberó en cuanto el hilo murió (2 ticks).
 
+CI: la de `ff1180c` (run 49065910884) se colgó en la TEST 4977 por el defecto de T-210 ([evidencias](../t210/antes.md)); **3163/3163/0** en la run 49225460269 (`bb4f7ea`, T-210).
+
 ## El cambio
 
 Las decisiones del usuario están en las preguntas de T-207: «cola», «sí» y «ficha».

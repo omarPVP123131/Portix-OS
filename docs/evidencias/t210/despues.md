@@ -12,6 +12,8 @@ Resumen: TOTAL: 2482 | PASSED: 2480 | FAILED: 2.
 [TEST 5003] SIGKILL llega a un proceso que siempre cede la CPU en la syscall: V muere por SIGKILL 0 ticks despues del kill (WTERMSIG 9) aunque cada sleep conmuta a W
 ```
 
+CI: **3163/3163/0** en la run 49225460269 (`bb4f7ea`).
+
 ## El cambio
 
 Las decisiones del usuario: ticket propio (T-210, P1) y solo `SIGKILL`.

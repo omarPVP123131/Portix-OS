@@ -60,19 +60,14 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
 ## Estado ahora
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
-- **Último total certificado:** **3171/3171/0** en la run
-  [49406842244](https://github.com/omarPVP123131/Portix-OS/actions/runs/49406842244) (`a748333`).
+- **Último total certificado:** **3175/3175/0** en la run
+  [49418666226](https://github.com/omarPVP123131/Portix-OS/actions/runs/49418666226) (`157e503`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** `mount(2)` monta de verdad el disco pedido (T-090, certificado con 3171), con
-  mejoras propias sobre Linux: nodos `/dev/sdX[N]` reales, `UUID=` y `LABEL=` resueltos en el
-  núcleo, el motivo de cada fallo en `/proc/self/motivo_montaje`, solo lectura automática ante
-  características desconocidas y `EBUSY` que dice qué PID retiene el montaje. De paso, el driver
-  AHCI ve por fin un segundo disco SATA. Antes, todas las señales tras un cambio de contexto
-  (T-211).
-- **En curso:** la CI de T-209: cada namespace NVMe es un disco (`/dev/nvme0n1[pN]`, puede llevar
-  la raíz, y un namespace de 4 KiB sirve a una ext2 de 1 KiB, que Linux no monta), por certificar
-  con 3175. Después, T-105.
+- **Lo último:** cada namespace NVMe es un disco (T-209, certificado con 3175): `/dev/nvme0n1[pN]`
+  con menores fijos, la raíz y `/boot` pueden ir en un NVMe, y un namespace de 4 KiB sirve a una
+  ext2 de 1 KiB, que Linux no monta. Antes, `mount(2)` que monta de verdad el disco pedido (T-090).
+- **En curso:** T-105.
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

@@ -10,6 +10,12 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: SIGKILL llega aunque el proceso vuelva siempre por un cambio de contexto (T-210, RFC-0025).** Hallazgo de la CI de T-207. Salidas en [`docs/evidencias/t210/`](docs/evidencias/t210/antes.md).
+- *Antes:* el despachador de syscalls solo entrega las señales si la syscall vuelve por el mismo marco. Un proceso que sale de cada syscall cediendo la CPU, y vuelve siempre por un cambio de contexto, no las recibía nunca. Por ejemplo, un `sleep(1)` en bucle con otro proceso que despierta en cada tick. Un `SIGKILL` quedaba pendiente para siempre y el padre, en `waitpid`. Así se colgó la TEST 4977 en la CI de T-207 (run 49065910884): T-207 solo cambió los tiempos.
+- *Cambio:* el gancho de la vuelta a usuario tras un cambio de contexto (`reanudar_en_usuario`, que antes solo resolvía `nanosleep`) entrega un `SIGKILL` pendiente. El proceso termina sin volver a Ring 3. Las demás señales siguen como estaban (decisión del usuario): entregarlas aquí tocaría `EINTR` y `SA_RESTART`.
+- *Control:* **TEST 5003**, que falla antes del cambio. Dos hijos van fijados a la CPU 0: uno cede la CPU en bucle y el otro duerme 1 tick en bucle. Antes, el que dormía seguía vivo 279 ticks después del `SIGKILL` y salía solo con el código 7. Ahora muere por la señal 9 en el mismo tick.
+- Total de la suite completa: **3163** (+1), por certificar (certifica también T-207).
+
 **Etapa 0: un Zombie no retiene memoria (T-207, RFC-0014).** Hallazgo de T-190. Salidas en [`docs/evidencias/t207/`](docs/evidencias/t207/antes.md).
 - *Antes:* un proceso con padre pasaba a Zombie con todo su espacio de direcciones: páginas, tablas, pila de usuario y páginas COW. Un padre que no recogía a sus hijos muertos retenía esos marcos. Al recoger, si otra CPU tenía cargado el CR3 del muerto, se esperaba girando hasta 2 s; si vencía el plazo, las tablas quedaban huérfanas para siempre.
 - *Cambio:*

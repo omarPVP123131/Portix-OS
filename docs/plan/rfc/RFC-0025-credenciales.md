@@ -175,6 +175,12 @@ Ninguna abierta.
     `getppid` da 0 (TEST 4999);
   - que un Zombie sea solo un registro, con la memoria liberada al salir: T-207 (P1);
   - `PR_SET_CHILD_SUBREAPER` para un supervisor propio: T-208 (P3).
+- **2026-11-28 · Hallazgo de la CI de T-207 → T-210 (P1).** La TEST 4977 se colgó con un `SIGKILL`
+  pendiente para siempre. El despachador solo entrega señales si la syscall vuelve por su marco, y
+  un proceso que sale de cada syscall cediendo la CPU vuelve siempre por un cambio de contexto. El
+  usuario eligió un ticket propio y entregar solo `SIGKILL` en la vuelta tras el cambio de contexto:
+  no tiene manejador ni marco de usuario. Las demás señales esperan, como antes, a una salida de
+  syscall sin cambio de contexto o a un tick en Ring 3.
 
 ## Criterio de aceptación
 

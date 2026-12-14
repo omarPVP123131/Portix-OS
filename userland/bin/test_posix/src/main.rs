@@ -49434,6 +49434,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Ok(r) => println!("[TEST 5002] sys_exit_group de portix-rt sale con su codigo: {}", r),
         Err(e) => println!("[TEST 5002] FAIL:{}", e),
     }
+    match t210_sigkill_conmutando() {
+        Ok(r) => println!("[TEST 5003] SIGKILL llega a un proceso que siempre cede la CPU en la syscall: {}", r),
+        Err(e) => println!("[TEST 5003] FAIL:{}", e),
+    }
 
     // 4055. Epoch CXCI Grand Master: VirtIO-GPU 3D Virgl Hardware Acceleration Verified
     {
@@ -57932,6 +57936,47 @@ fn t207_exit_group_rt() -> Result<String, String> {
     } else {
         Err(alloc::format!(" wait4={} estado={:#x} (se esperaba salida 53)", w, st))
     }
+}
+/// TEST 5003 (T-210): SIGKILL a un proceso que nunca vuelve de una syscall por
+/// el mismo marco. V duerme 1 tick en bucle y W cede la CPU en bucle, los dos
+/// fijados a la CPU 0: cada `sleep` de V conmuta a W y V vuelve siempre por un
+/// cambio de contexto, sin pasar por la entrega de senales del despachador.
+/// Antes el SIGKILL quedaba pendiente y V seguia hasta salir sola (codigo 7).
+fn t210_sigkill_conmutando() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    let cpu0: u64 = 1;
+    let t0 = sc::sys_uptime();
+    let w = sc::sys_fork();
+    if w == 0 {
+        let _ = sc::sys_sched_setaffinity(0, 8, &cpu0);
+        loop { sc::sys_yield(); if sc::sys_uptime().wrapping_sub(t0) > 1500 { sc::sys_exit(8); } }
+    }
+    if w <= 0 { return Err(alloc::format!(" fork de W = {}", w)); }
+    let v = sc::sys_fork();
+    if v == 0 {
+        let _ = sc::sys_sched_setaffinity(0, 8, &cpu0);
+        let mut n = 0u32;
+        loop { sc::sys_sleep(1); n += 1; if n >= 300 { sc::sys_exit(7); } }
+    }
+    if v <= 0 { let _ = sc::sys_kill(w as i32, 9); let _ = t207_wait4(w); return Err(alloc::format!(" fork de V = {}", v)); }
+    sc::sys_sleep(20); // que V y W entren en su vaiven
+    let k = sc::sys_kill(v as i32, 9);
+    let t1 = sc::sys_uptime();
+    let (wv, stv, _) = t207_wait4(v);
+    let dt = sc::sys_uptime().wrapping_sub(t1);
+    let _ = sc::sys_kill(w as i32, 9);
+    let (ww, stw, _) = t207_wait4(w);
+    let mut fallos = alloc::string::String::new();
+    if k != 0 { fallos.push_str(&alloc::format!(" kill(V, 9) = {};", k)); }
+    if wv != v { fallos.push_str(&alloc::format!(" wait4(V) = {};", wv)); }
+    else if stv & 0x7f != 9 {
+        fallos.push_str(&alloc::format!(" el SIGKILL no llego: V salio sola con estado {:#x} {} ticks despues del kill;", stv, dt));
+    } else if dt > 50 {
+        fallos.push_str(&alloc::format!(" V murio por SIGKILL pero {} ticks despues del kill (limite 50);", dt));
+    }
+    if ww != w || stw & 0x7f != 9 { fallos.push_str(&alloc::format!(" W: wait4={} estado={:#x};", ww, stw)); }
+    if !fallos.is_empty() { return Err(fallos); }
+    Ok(alloc::format!("V muere por SIGKILL {} ticks despues del kill (WTERMSIG 9) aunque cada sleep conmuta a W", dt))
 }
 /// TEST 5001: el lider sale con un hilo aun girando sobre su CR3: el
 /// espacio se libera en cuanto el hilo lo suelta, sin que nadie lo recoja.

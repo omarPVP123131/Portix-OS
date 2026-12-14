@@ -19,6 +19,8 @@
 // la vuelta a usuario (`reanudar_en_usuario`, llamado desde LIBERAR_SALIENTE en
 // `isr.asm`, ya sobre la pila y el CR3 del proceso entrante) que resuelve el
 // sueño y entrega la señal igual que la salida normal de una syscall.
+// [T-210] El mismo gancho entrega un SIGKILL pendiente a cualquier proceso que
+// vuelva a usuario por un cambio de contexto, duerma o no.
 
 use crate::mem::paging;
 use crate::process::{self, signals};
@@ -161,16 +163,36 @@ pub static REINICIOS: core::sync::atomic::AtomicU64 = core::sync::atomic::Atomic
 /// `frame` es el frame del proceso entrante; ya corren su pila, su CR3 y su PID.
 #[no_mangle]
 pub extern "C" fn reanudar_en_usuario(frame: u64) {
-    let pendiente = match actual() { Some(p) => p.sueno_fin != 0 && !p.sueno_reinicio, None => false };
-    if !pendiente || frame < 0x1000 { return; }
+    // [T-210] SIGKILL pendiente (lectura volátil, como `deliver_pending`).
+    let (pendiente, sigkill) = match actual() {
+        Some(p) => (p.sueno_fin != 0 && !p.sueno_reinicio,
+                    unsafe { core::ptr::read_volatile(core::ptr::addr_of!(p.sig_pending)) }
+                        & (1u64 << signals::SIGKILL) != 0),
+        None => (false, false),
+    };
+    if (!pendiente && !sigkill) || frame < 0x1000 { return; }
     let cs = unsafe { core::ptr::read_unaligned((frame as usize + FRAME_CS) as *const u64) };
     if cs & 3 != 3 { return; }
-    let v = resolver(frame);
-    unsafe { core::ptr::write_unaligned((frame as usize + FRAME_RAX) as *mut u64, v as u64); }
-    // Como al salir de una syscall: el manejador corre antes de que el programa
-    // vea el -EINTR, y una señal que termina no deja ejecutar nada más. Las de
-    // parada (reinicio) se dejan al propio reintento, que sí puede ceder la CPU.
-    if v == EINTR {
-        let _ = signals::deliver_pending(frame, Some(v as u64));
+    if pendiente {
+        let v = resolver(frame);
+        unsafe { core::ptr::write_unaligned((frame as usize + FRAME_RAX) as *mut u64, v as u64); }
+        // Como al salir de una syscall: el manejador corre antes de que el programa
+        // vea el -EINTR, y una señal que termina no deja ejecutar nada más. Las de
+        // parada (reinicio) se dejan al propio reintento, que sí puede ceder la CPU.
+        if v == EINTR {
+            let _ = signals::deliver_pending(frame, Some(v as u64));
+        }
+    }
+    // [T-210] El despachador sólo entrega señales si la syscall vuelve por el
+    // mismo marco (`new_rsp == 0`). Un proceso que sale de CADA syscall
+    // cediendo la CPU (un `sleep(1)` en bucle con otro proceso listo en cada
+    // tick) y vuelve siempre por un cambio de contexto no pasaba nunca por
+    // ahí: el SIGKILL quedaba pendiente para siempre y el padre, en `waitpid`
+    // (TEST 4977 colgada en la CI de T-207). SIGKILL se entrega aquí: no tiene
+    // manejador ni marco de usuario que respetar, el proceso termina sin
+    // volver a Ring 3. Las demás señales siguen esperando a la siguiente
+    // salida de syscall sin cambio de contexto o a un tick en Ring 3.
+    if sigkill {
+        let _ = signals::deliver_pending(frame, None);
     }
 }

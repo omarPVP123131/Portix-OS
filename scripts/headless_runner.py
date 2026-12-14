@@ -8221,6 +8221,7 @@ class PortixHeadlessRunner:
         ("[TEST 5000] los Zombie no retienen memoria", "TEST 5000: N hijos muertos sin recoger no retienen marcos; la ficha (VmHWM, Liberado, rusage) queda y ptrace da ESRCH (T-207)"),
         ("[TEST 5001] el espacio de un Zombie con un hilo en otra CPU se libera al soltarlo", "TEST 5001: el lider sale con un hilo aun sobre su CR3; su espacio se libera al soltarlo, sin recogerlo (T-207)"),
         ("[TEST 5002] sys_exit_group de portix-rt sale con su codigo", "TEST 5002: sys_exit_group de portix-rt sale con su codigo y se lleva el hilo; antes moria con SIGSEGV (T-207)"),
+        ("[TEST 5003] SIGKILL llega a un proceso que siempre cede la CPU en la syscall", "TEST 5003: SIGKILL termina a un proceso que sale de cada syscall conmutando y vuelve por cambio de contexto (T-210)"),
         ("[TEST 4947] un solo nombre de dominio", "TEST 4947: uname y getdomainname con la misma fuente (T-103)"),
         ("[TEST 4948] ptrace con credenciales", "TEST 4948: ptrace solo sobre descendientes propios, PR_SET_PTRACER o root (T-159)"),
         ("[TEST 4949] pidfd_getfd y kcmp con credenciales", "TEST 4949: pidfd_getfd con la regla de ptrace y kcmp con la de lectura (T-159)"),

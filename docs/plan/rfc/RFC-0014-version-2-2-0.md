@@ -109,6 +109,16 @@ Ninguna abierta.
 - **2026-11-28 · Hallazgo de T-193 → T-209 (P2, etapa 0).** El controlador NVMe ya lee y escribe
   bloques, pero no se registra como disco: solo lo usan su telemetría y `/proc/nvme`. T-209 lo hace
   un `BlockDevice` más, que pueda ser raíz como un disco SATA.
+- **2026-11-28 · Diseño de T-209 (a criterio, con la regla de buscar lo propio si mejora a Linux).**
+  - Nombres de Linux (`nvme0n1`, `nvme0n1p1`, mayor 259), porque los programas de Linux los esperan;
+    lo propio son los menores fijos (16·i+p por orden de disco; Linux los reparte según aparecen) y
+    los nombres estables que ya da T-090 (`UUID=` y `LABEL=` en el núcleo).
+  - Un namespace de bloques de 4096 B sirve también a una ext2 de 1 KiB: el driver traduce a
+    sectores de 512 y lee, modifica y escribe las escrituras parciales, y `/proc/nvme` las cuenta.
+    En Linux el bloque del sistema de ficheros no puede ser menor que el lógico del disco, y esa
+    ext2 no monta.
+  - Pruebas: un arranque del runner con `portix.img` solo en un NVMe (sin IDE), y en `test_posix`
+    los nodos, `/proc/diskstats`, un namespace de 4 KiB con ext2 de 1 KiB y la TEST 3367.
 
 ## Criterio de aceptación
 

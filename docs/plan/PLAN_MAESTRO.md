@@ -71,7 +71,7 @@ Aprobada (RFC-0011):
 | **A. Cerrar agujeros** | llamadas privilegiadas (solo root), ABI por proceso en `vigilar`, aleatoriedad segura | 0004, 0005, 0007, 0014 | T-056…T-059, T-091, T-152, T-153, T-156, T-157 | lista para empezar; T-056 y T-057 adelantados y hechos (excepción aprobada: el agujero de seguridad va tras los bloques 1 y 2 de la etapa 0); faltan T-058, T-059, T-091, T-152, T-153, T-156 y T-157 |
 | **B. Sin paradas** | copias recuperables, `UserPtr`, sin pánicos, fuzzer | 0006, 0014 | T-060…T-066, T-092…T-096, T-101, T-155, T-176 | aprobado, en espera |
 | **C. Protecciones** | SMEP/SMAP/UMIP, W^X, guardas, ASLR, línea base honesta | 0007 | T-067…T-072, T-124, T-133, T-147 | aprobado, en espera |
-| **D. Optimización por diseño** | objetos, cerrojo por VMA, reclamación propia; fin del cerrojo grande; diseño de componentes intercambiables | 0008, 0013, 0017, 0023 | T-073…T-077, T-080…T-089, T-102, T-143, T-204, T-212 (T-090 pasó a la etapa 0) | aprobado, en espera |
+| **D. Optimización por diseño** | objetos, cerrojo por VMA, reclamación propia; fin del cerrojo grande; diseño de componentes intercambiables | 0008, 0013, 0017, 0023 | T-073…T-077, T-080…T-089, T-102, T-143, T-204, T-212, T-213 (T-090 pasó a la etapa 0) | aprobado, en espera |
 | **E. Lo propio** | ABI nativa nueva (permisos por recurso primero), concesión de dispositivos, aislar por defecto, `pxc`, drivers en Ring 3 reemplazables en caliente, A/B | 0004, 0009, 0010, 0020, 0021, 0023 | T-078, T-079, T-201, T-139, T-131, T-008, T-009, T-144, T-145, T-205 | aprobado, en espera |
 | **F. Estabilizar a fondo** | dos ABI en armonía, LTP, distribuciones, hardware físico | 0012, 0019, 0022, 0023 | T-118…T-121, T-128…T-130, T-195…T-200, T-202, T-203, T-007, T-032, T-132, T-146 | aprobado, en espera |
 | **Producto** | escritorio único, DOOM, perfiles, escritorios de Linux | 0015…0018 | T-111…T-117, T-122, T-123, T-006, T-125…T-127, T-194 | aprobado; empieza al cerrar B |
@@ -106,7 +106,7 @@ Aprobada (RFC-0011):
 | [0024](rfc/RFC-0024-reglas-de-ingenieria.md) | Reglas de ingeniería: qué se exige a cada cambio | Aprobada (lo anterior al plan; 5 preguntas abiertas) | continua |
 | [0025](rfc/RFC-0025-credenciales.md) | Credenciales en las llamadas que actúan sobre otros (urgente) | **Aprobada** | 0 |
 
-**Tickets:** 169 en [`TICKETS.md`](TICKETS.md): 56 hechos, 30 listos, 80 en espera de su etapa,
+**Tickets:** 170 en [`TICKETS.md`](TICKETS.md): 56 hechos, 30 listos, 81 en espera de su etapa,
 3 del usuario y ninguno bloqueado (las 25 RFC están aprobadas; RFC-0003 y RFC-0024 tienen preguntas abiertas de T-140).
 
 ## 5. Decisiones
@@ -160,6 +160,7 @@ Aprobada (RFC-0011):
 | 2026-11-28 | `SIGKILL` en la vuelta a usuario tras un cambio de contexto (T-210, hallazgo de la CI de T-207): un proceso que sale de cada syscall cediendo la CPU no recibía sus señales; ticket propio P1 y solo `SIGKILL`, que no tiene manejador ni marco que respetar (las demás tocarían `EINTR` y `SA_RESTART`) | 0025 | T-210 |
 | 2026-11-28 | Las demás señales en la vuelta a usuario tras un cambio de contexto (T-211, P1, antes de T-090): manejador, terminar e ignorar se entregan ahí; la parada es exacta (`reanudar_en_usuario` devuelve otro marco y el stub cambia a él, como el despachador); las syscalls rebobinadas siguen decidiendo `EINTR` o reinicio al reejecutarse | 0025 | T-211 |
 | 2026-11-28 | Diseño de T-090, con alternativas propias donde mejoran a Linux: el núcleo resuelve `UUID=` y `LABEL=` en `mount(2)` (en Linux lo hace mount(8) con libblkid), el motivo de cada fallo se lee en `/proc/self/motivo_montaje` (Linux lo deja en dmesg), las características `ro_compat` desconocidas montan de solo lectura con el motivo en `mountinfo`, `umount2` ocupado dice qué PID lo retiene y el mismo volumen dos veces da `EBUSY`; nodos `/dev/sdX[N]` reales; disco de prueba del runner con mke2fs; vfat sobre dispositivo es T-212 | 0013 | T-090, T-212 |
+| 2026-11-28 | Diseño de T-209 (el usuario lo deja a criterio, con la regla de buscar lo propio si mejora a Linux): nombres `nvme<c>n<n>p<N>` de Linux, con menores fijos; un namespace de 4 KiB sirve a una ext2 de 1 KiB porque el driver traduce (en Linux no monta); sondeo como hoy, y MSI-X con colas por CPU a T-213 (P3, etapa D); pruebas: arranque con la raíz en NVMe y `test_posix` | 0013, 0014 | T-209, T-213 |
 
 ### Pendientes
 

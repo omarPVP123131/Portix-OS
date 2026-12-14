@@ -10,6 +10,8 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Plan: diseño de T-209 (NVMe como disco, RFC-0014) y T-213 nuevo (RFC-0013).** El usuario lo deja a criterio, con la regla de buscar lo propio si mejora a Linux. Nombres de Linux (`nvme0n1`, `nvme0n1p1`, mayor 259) con menores fijos; un namespace de 4 KiB sirve a una ext2 de 1 KiB porque el driver traduce (en Linux no monta); arranque con la raíz en un NVMe. Las interrupciones MSI-X y una cola por CPU pasan a T-213 (P3, etapa D). Sin cambios de código todavía.
+
 **Etapa 0: `mount(2)` monta de verdad el dispositivo pedido (T-090, RFC-0013).** Hallazgo de T-193, adelantado de la etapa D. Salidas en [`docs/evidencias/t090/`](docs/evidencias/t090/antes.md).
 - *Antes:*
   - `mount(2)` con tipo `ext2`, `ext4` o `vfat` ignoraba el dispositivo y las banderas, devolvía 0 y dejaba en la tabla una entrada sin sistema detrás, que tapaba lo que había bajo el punto;

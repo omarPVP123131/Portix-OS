@@ -6165,6 +6165,40 @@ fn clone_fd_from_pid_interno(target_pid: u64, target_fd: usize) -> Option<FdEntr
     None
 }
 
+/// [T-090] ¿Quién usa algo bajo `punto`? El primer proceso vivo con un
+/// descriptor abierto en una ruta de ese árbol o con su directorio de trabajo
+/// dentro: (pid, qué). Lo usa `umount2` para negarse con EBUSY y decir quién
+/// lo retiene (Linux sólo da EBUSY; hay que buscarlo con `fuser -m`).
+pub fn quien_usa_ruta(punto: &str) -> Option<(u64, alloc::string::String)> {
+    let dentro = |r: &[u8]| -> bool {
+        let p = punto.as_bytes();
+        if p == b"/" { return r.first() == Some(&b'/'); }
+        r.len() >= p.len() && &r[..p.len()] == p && (r.len() == p.len() || r[p.len()] == b'/')
+    };
+    crate::arch::bkl::leer_fds_ajenas(u64::MAX, || {
+        let ptab = PROCESS_TABLE.lock();
+        for p in &ptab.processes {
+            let proc = unsafe { &*p.as_ptr() };
+            if matches!(proc.state, ProcessState::Dead | ProcessState::Zombie) { continue; }
+            let cwd = &proc.cwd[..proc.cwd_len.min(proc.cwd.len())];
+            if dentro(cwd) {
+                return Some((proc.pid, alloc::format!("su directorio de trabajo es {}",
+                    core::str::from_utf8(cwd).unwrap_or("?"))));
+            }
+            for (fd, e) in tabla_fds(proc).iter().enumerate() {
+                if let Some(FdEntry { fd_type: FdType::FsFile(info), .. }) = e {
+                    let ruta = &info.path[..info.path_len.min(info.path.len())];
+                    if dentro(ruta) {
+                        return Some((proc.pid, alloc::format!("tiene abierto {} en el fd {}",
+                            core::str::from_utf8(ruta).unwrap_or("?"), fd)));
+                    }
+                }
+            }
+        }
+        None
+    })
+}
+
 pub fn fd_get_mut(proc: &mut Process, fd: usize) -> Option<&mut FdEntry> {
     if fd >= MAX_FDS { return None; }
     let t = tabla_fds(proc);

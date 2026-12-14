@@ -51,6 +51,7 @@ pub mod pkeys;
 pub mod raiz;
 pub mod vm_remoto;
 pub mod acceso_proceso;
+pub mod montaje;
 
 pub use numbers::*;
 pub use types::*;
@@ -1987,8 +1988,10 @@ fn sys_write_device(_fd: i32, buf: usize, count: usize, info: &process::DeviceIn
             serial::write_str(" bytes\n");
             to_copy as i64
         }
-        process::DeviceType::Sda => {
-            serial::write_str("[DEV] write not supported on /dev/sda\n");
+        process::DeviceType::Bloque(_) => {
+            // [T-090] Los nodos de bloque se leen; escribir en crudo bajo un
+            // sistema montado lo corrompería, y aún no se distingue.
+            serial::write_str("[DEV] write not supported on block nodes\n");
             -1
         }
         process::DeviceType::Dsp => {
@@ -3431,13 +3434,17 @@ fn sys_getdents_devfs(path: &str, buf: usize, count: usize) -> i64 {
     let es_raiz = path == "/dev" || path == "/dev/";
     let es_dri = path == "/dev/dri" || path == "/dev/dri/";
     if !es_raiz && !es_dri { return -2; }
+    let mut nodos_bloque: alloc::vec::Vec<crate::drivers::storage::bloques::Nodo> = alloc::vec::Vec::new();
     let mut entries: alloc::vec::Vec<(&str, u8)> = alloc::vec::Vec::new();
     if es_dri {
         entries.push(("card0", 1));
     } else {
         for &name in crate::drivers::storage::vfs::DEVFS_ENTRIES { entries.push((name, 1)); }
         entries.push(("dri", 2));
+        // [T-090] Nodos de bloque del registro de discos (d_type DT_BLK).
+        nodos_bloque = crate::drivers::storage::bloques::nodos();
     }
+    for n in &nodos_bloque { entries.push((n.nombre.as_str(), 6)); }
     let mut total = 0usize;
     for &(name, d_type) in &entries {
         let name_bytes = name.as_bytes();
@@ -3558,6 +3565,17 @@ fn sys_open_procfs(path: &str, flags: u32) -> i64 {
 // ── DevFS helpers (Phase 12) ──────────────────────────────────────────
 
 fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: u32) -> i64 {
+    // [T-090] Nodos de bloque (`sdX`, `sdXN`, `srN`, `ramN`): root:disk 0660.
+    if let Some(n) = path.strip_prefix("/dev/").and_then(crate::drivers::storage::bloques::buscar) {
+        let (euid, egid) = process::current_process().map(|p| (p.euid, p.egid)).unwrap_or((u32::MAX, u32::MAX));
+        if euid != 0 && egid != 6 { return -13; } // -EACCES
+        let info = process::DeviceInfo { dev_type: process::DeviceType::Bloque(n.codigo()), pos: 0 };
+        let fd_entry = process::FdEntry::new(process::FdType::Device(info));
+        return match process::current_process().and_then(|p| process::fd_alloc(p, fd_entry)) {
+            Some(fd) => fd as i64,
+            None => -24,
+        };
+    }
     let name = match crate::drivers::storage::vfs::resolve_devfs(path) {
         Some(n) => n,
         None => {
@@ -3603,7 +3621,6 @@ fn sys_open_devfs(path: &str, _path_buf: &[u8; 256], _actual_len: usize, flags: 
 
     let dev_type = match name {
         "kbd" => process::DeviceType::Kbd,
-        "sda" => process::DeviceType::Sda,
         "null" => process::DeviceType::Null,
         "udmabuf" => process::DeviceType::Null, // stub: open OK, ioctl ENOTTY
         "zero" => process::DeviceType::Zero,
@@ -5880,40 +5897,42 @@ fn sys_read_device(fd: i32, buf: usize, count: usize, info: &process::DeviceInfo
             serial::write_str(" scancodes\n");
             (copied as i64, 0)
         }
-        process::DeviceType::Sda => {
-            // Block device read via the existing block device
+        process::DeviceType::Bloque(codigo) => {
+            // [T-090] Lectura del nodo: sus sectores, desde su LBA, sin pasar
+            // del final (EOF). Antes siempre el disco 0 desde el sector 0.
+            let Some(nodo) = crate::drivers::storage::bloques::por_codigo(codigo) else { return (-6, 0) }; // -ENXIO
             crate::drivers::storage::vfs::volcar_pendientes(); // [2.2.0] leer lo ya escrito por ext2
-            let pos = info.pos;
-            let lba = pos / 512;
-            let count_sectors = ((count + 511) / 512).min(128);
-            let total_bytes = count_sectors * 512;
-            let mut kbuf = alloc::vec![0u8; total_bytes];
-            // Use the internal block device directly
+            let pos = info.pos as u64;
+            if pos >= nodo.bytes() || count == 0 { return (0, 0); }
+            let count = (count as u64).min(nodo.bytes() - pos).min(64 * 1024) as usize;
             let offset = (pos % 512) as usize;
-            let to_copy = match crate::drivers::storage::registry::with_device(0, |d| {
-                let drive = d?;
-                drive.read_sectors(lba as u64, count_sectors, &mut kbuf).ok()?;
-                Some((total_bytes - offset).min(count))
-            }) {
-                Some(n) => n,
-                None => return (-5, 0),
-            };
+            let count_sectors = (offset + count + 511) / 512;
+            let mut kbuf = alloc::vec![0u8; count_sectors * 512];
+            let lba = nodo.lba + pos / 512;
+            let ok = crate::drivers::storage::registry::with_device(nodo.dispositivo, |d| {
+                d.map_or(false, |d| d.read_sectors(lba, count_sectors, &mut kbuf).is_ok())
+            });
+            if !ok { return (-5, 0); }
+            let to_copy = count;
             if paging::copy_to_user(buf, &kbuf[offset..offset + to_copy]).is_err() {
                 return (-14, 0);
             }
-            // Update position
             if let Some(proc) = process::current_process() {
                 if let Some(fde) = process::fd_get_mut(proc, fd as usize) {
                     if let process::FdType::Device(ref mut di) = fde.fd_type {
-                        di.pos += to_copy as u32;
+                        di.pos = di.pos.wrapping_add(to_copy as u32);
                     }
                 }
             }
-            serial::write_str("[DEV] /dev/sda read LBA=");
-            serial::write_usize(lba as usize);
-            serial::write_str(" bytes=");
-            serial::write_usize(to_copy);
-            serial::write_str("\n");
+            if serial::trace_enabled() {
+                serial::write_str("[DEV] /dev/");
+                serial::write_str(&nodo.nombre);
+                serial::write_str(" read LBA=");
+                serial::write_usize(lba as usize);
+                serial::write_str(" bytes=");
+                serial::write_usize(to_copy);
+                serial::write_str("\n");
+            }
             (to_copy as i64, 0)
         }
         process::DeviceType::Dsp => {
@@ -6461,10 +6480,13 @@ pub(crate) fn stat_path_internal(path: &str) -> Result<Stat, i32> {
             st.st_nlink = 2;
             return Ok(st);
         }
+        if let Some(n) = path.strip_prefix("/dev/").and_then(crate::drivers::storage::bloques::buscar) {
+            identidad_bloque(&mut st, &n);
+            return Ok(st);
+        }
         return match vfs::resolve_devfs(path) {
             Some(nombre) => {
-                let es_bloque = nombre.starts_with("sda");
-                st.st_mode = if es_bloque { 0o060660 } else { 0o020666 };
+                st.st_mode = 0o020666;
                 identidad_devfs(&mut st, nombre);
                 Ok(st)
             }
@@ -6527,7 +6549,6 @@ fn identidad_devfs(st: &mut Stat, nombre: &str) {
         "ptmx" => (5, 2),
         "pts" => (136, 0),
         "kbd" => (13, 64),
-        "sda" => (8, 0),
         "dsp" | "audio" => (14, 3),
         "dri/card0" => (226, 0),
         _ => (1, 0),
@@ -6540,6 +6561,20 @@ fn identidad_devfs(st: &mut Stat, nombre: &str) {
         _ => crate::drivers::storage::vfs::DEVFS_ENTRIES
             .iter().position(|e| *e == nombre).map(|i| i as u64 + 1).unwrap_or(99),
     };
+}
+
+/// [T-090] Identidad de un nodo de bloque: S_IFBLK 0660 root:disk, su
+/// mayor/menor de Linux e inodo propio (0x10000 + código, fuera de los de
+/// `DEVFS_ENTRIES`). `st_size` 0, como Linux (el tamaño es `BLKGETSIZE64`).
+fn identidad_bloque(st: &mut Stat, n: &crate::drivers::storage::bloques::Nodo) {
+    st.st_mode = 0o060660;
+    st.st_gid = 6;
+    st.st_blksize = 512;
+    st.st_nlink = 1;
+    st.st_dev = DEVFS_ST_DEV;
+    let (mayor, menor) = (n.mayor as u64, n.menor as u64);
+    st.st_rdev = ((mayor & 0xfff) << 8) | (menor & 0xff) | ((menor & !0xff) << 12);
+    st.st_ino = 0x10000 + n.codigo() as u64;
 }
 
 fn sys_fstat(fd: i32, statbuf_ptr: usize) -> i32 {
@@ -6600,12 +6635,21 @@ fn fstat_interno(fd: i32) -> Result<Stat, i32> {
         process::FdType::Device(info) => {
             use process::DeviceType as D;
             let nombre = match info.dev_type {
-                D::Kbd => "kbd", D::Sda => "sda", D::Null => "null",
+                D::Kbd => "kbd", D::Null => "null",
                 D::Zero => "zero", D::Urandom => "urandom", D::Dsp => "dsp",
                 D::Drm => "dri/card0", D::Tty => "tty",
+                D::Bloque(c) => {
+                    match crate::drivers::storage::bloques::por_codigo(c) {
+                        Some(n) => identidad_bloque(&mut st, &n),
+                        None => { st.st_mode = 0o060660; st.st_rdev = c as u64; }
+                    }
+                    ""
+                }
             };
-            st.st_mode = if matches!(info.dev_type, D::Sda) { 0o060660 } else { 0o020666 };
-            identidad_devfs(&mut st, nombre);
+            if !nombre.is_empty() {
+                st.st_mode = 0o020666;
+                identidad_devfs(&mut st, nombre);
+            }
         }
         process::FdType::PipeRead(_) | process::FdType::PipeWrite(_) => {
             st.st_mode = 0o010666;
@@ -7894,7 +7938,7 @@ fn check_fd_poll(proc: &process::Process, fd: i32, events: i16) -> i16 {
                 process::DeviceType::Drm => {
                     if crate::drivers::gpu::drm_device::tiene_eventos(info.pos) { revents |= POLLIN; }
                 }
-                process::DeviceType::Null | process::DeviceType::Sda | process::DeviceType::Zero | process::DeviceType::Urandom | process::DeviceType::Dsp | process::DeviceType::Tty => {
+                process::DeviceType::Null | process::DeviceType::Bloque(_) | process::DeviceType::Zero | process::DeviceType::Urandom | process::DeviceType::Dsp | process::DeviceType::Tty => {
                     revents |= POLLIN | POLLOUT;
                 }
             }
@@ -12239,7 +12283,7 @@ fn clase_consejo(fd: i32) -> Result<ClaseConsejo, i64> {
                 ClaseConsejo::Regular { ruta: info.path, lon: info.path_len, tam: info.size, legible }
             }
         }
-        process::FdType::Device(d) if d.dev_type == process::DeviceType::Sda => ClaseConsejo::Bloques,
+        process::FdType::Device(d) if matches!(d.dev_type, process::DeviceType::Bloque(_)) => ClaseConsejo::Bloques,
         // Mismo modo de acceso que publica F_GETFL.
         process::FdType::Stdout | process::FdType::Stderr => ClaseConsejo::SinCache { legible: false },
         _ => ClaseConsejo::SinCache { legible: true },
@@ -13564,7 +13608,7 @@ fn sys_sync_file_range(fd: i32, offset: i64, nbytes: i64, flags: u32) -> i32 {
     // fsync (antes devolvía 0 sin escribir nada); sin ella no hay nada que hacer.
     match tipo {
         process::FdType::FsFile(_) => {}
-        process::FdType::Device(d) if d.dev_type == process::DeviceType::Sda => {}
+        process::FdType::Device(d) if matches!(d.dev_type, process::DeviceType::Bloque(_)) => {}
         _ => return -29, // -ESPIPE
     }
     if flags & SYNC_FILE_RANGE_WRITE == 0 {
@@ -17090,70 +17134,12 @@ fn llamador_es_root() -> bool {
 /// [T-161, RFC-0025] mount(2) con el orden de Linux: primero se copian los
 /// argumentos (EFAULT) y se mira la ruta (ENOENT); despues, sin root, EPERM
 /// sin tocar nada (`may_mount`); con root, sin tipo EINVAL y un tipo que no
-/// existe ENODEV (`get_fs_type`). Antes no se comprobaba quien llama y
-/// cualquier nombre de tipo montaba un ramfs.
-fn sys_mount(
-    _dev_name_ptr: usize,
-    dir_name_ptr: usize,
-    type_ptr: usize,
-    _flags: u64,
-    _data_ptr: usize,
-) -> i32 {
-    let mut dir_buf = [0u8; 128];
-    let mut type_buf = [0u8; 64];
-
-    if dir_name_ptr == 0 || paging::copy_from_user(&mut dir_buf, dir_name_ptr, 128).is_err() {
-        return -14;
-    }
-    // La cadena del tipo se copia hasta su NUL: una copia fija de 64 bytes
-    // fallaria con un nombre corto al final de una pagina.
-    let type_len = if type_ptr != 0 {
-        match paging::copy_cstr_from_user(&mut type_buf, type_ptr) {
-            Ok(n) => n,
-            Err(()) => return -14, // -EFAULT
-        }
-    } else { 0 };
-
-    let dir_len = dir_buf.iter().position(|&b| b == 0).unwrap_or(128);
-    let dir = core::str::from_utf8(&dir_buf[..dir_len]).unwrap_or("");
-
-    if dir.is_empty() { return -2; /* -ENOENT */ }
-    if !llamador_es_root() { return -1; } // -EPERM: montar es de root
-    if type_ptr == 0 { return -22; } // -EINVAL: un montaje nuevo necesita tipo
-
-    let fs_type = match core::str::from_utf8(&type_buf[..type_len]).unwrap_or("") {
-        "ramfs" | "tmpfs" => vfs::FsType::RamFs,
-        "fat32" | "vfat"  => vfs::FsType::Fat32,
-        "ext2"  | "ext4"  => vfs::FsType::Ext2,
-        _ => return -19, // -ENODEV: tipo de sistema de ficheros desconocido
-    };
-
-    if vfs::mount(dir, fs_type) {
-        0
-    } else {
-        -16 // -EBUSY
-    }
+/// existe ENODEV (`get_fs_type`). [T-090] Monta de verdad el dispositivo
+/// pedido: `montaje.rs`.
+fn sys_mount(dev_name_ptr: usize, dir_name_ptr: usize, type_ptr: usize, flags: u64, data_ptr: usize) -> i32 {
+    montaje::sys_mount(dev_name_ptr, dir_name_ptr, type_ptr, flags, data_ptr)
 }
 
-fn sys_umount2(target_ptr: usize, _flags: i32) -> i32 {
-    if target_ptr == 0 { return -14; }
-    let mut tgt_buf = [0u8; 128];
-    if paging::copy_from_user(&mut tgt_buf, target_ptr, 128).is_err() {
-        return -14;
-    }
-    let tgt_len = tgt_buf.iter().position(|&b| b == 0).unwrap_or(128);
-    let target = core::str::from_utf8(&tgt_buf[..tgt_len]).unwrap_or("");
-    if target.is_empty() { return -2; } // -ENOENT, como Linux con ""
-    // [T-161, RFC-0025] Sin root, EPERM antes de mirar la tabla (tambien con
-    // "/"), como `can_umount` en Linux.
-    if !llamador_es_root() { return -1; } // -EPERM
-    if target == "/" {
-        return -16; // -EBUSY: cannot unmount root
-    }
-
-    if vfs::unmount(target) {
-        0
-    } else {
-        -22 // -EINVAL: not mounted
-    }
+fn sys_umount2(target_ptr: usize, flags: i32) -> i32 {
+    montaje::sys_umount2(target_ptr, flags)
 }

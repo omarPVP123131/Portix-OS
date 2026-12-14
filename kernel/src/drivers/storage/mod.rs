@@ -14,3 +14,4 @@ pub mod procfs;
 pub mod ahci;
 pub mod nvme;
 pub mod ab_slot;
+pub mod bloques;

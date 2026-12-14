@@ -1351,6 +1351,30 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
+    // [T-090] TEST 5007 a 5011: mount(2) monta de verdad el dispositivo
+    // pedido. Aqui, con las demas de montaje: montar es de root y mas adelante
+    // el proceso deja de serlo (TEST 109).
+    match t090_nodos() {
+        Ok(r) => println!("[TEST 5007] los nodos de bloque salen del registro de discos y de la MBR: {}", r),
+        Err(e) => println!("[TEST 5007] FAIL:{}", e),
+    }
+    match t090_montar() {
+        Ok(r) => println!("[TEST 5008] mount monta la ext2 de la particion pedida y umount2 la vuelca y la suelta: {}", r),
+        Err(e) => println!("[TEST 5008] FAIL:{}", e),
+    }
+    match t090_errores() {
+        Ok(r) => println!("[TEST 5009] cada error de mount con su errno y su motivo, sin entrada vacia: {}", r),
+        Err(e) => println!("[TEST 5009] FAIL:{}", e),
+    }
+    match t090_solo_lectura() {
+        Ok(r) => println!("[TEST 5010] MS_RDONLY no escribe nada y una ro_compat desconocida monta de solo lectura: {}", r),
+        Err(e) => println!("[TEST 5010] FAIL:{}", e),
+    }
+    match t090_ocupado() {
+        Ok(r) => println!("[TEST 5011] un volumen se monta una vez y umount2 ocupado da EBUSY nombrando el PID: {}", r),
+        Err(e) => println!("[TEST 5011] FAIL:{}", e),
+    }
+
     // [T-162, RFC-0025] TEST 4953: kill con la regla de Linux. Como uid 1001,
     // kill, tgkill, rt_sigqueueinfo, rt_tgsigqueueinfo y pidfd_send_signal a un
     // proceso de root dan EPERM (también la señal 0); kill(1, …) también;
@@ -58159,6 +58183,336 @@ fn t211_parada() -> Result<String, String> {
     if ww != w || stw & 0x7f != 9 { fallos.push_str(&alloc::format!(" W: wait4={} estado={:#x};", ww, stw)); }
     if !fallos.is_empty() { return Err(fallos); }
     Ok(alloc::format!("V se detiene {} ticks despues del kill (WIFSTOPPED 19), no da ninguna vuelta en 30 ticks ({} = {}) y con SIGCONT sigue ({} vueltas)", dt, a, b, c))
+}
+/// [T-090] Utilidades de las TEST 5007-5011: el disco de prueba del runner
+/// (puerto 1 del AHCI, MBR con p1 ext2 PORTIX_T090, p2 ext4, p3 ext2 con
+/// huge_file) se busca por la etiqueta de su p1, sin fijar la letra.
+const T090_PUNTO: &str = "/mnt/t090";
+const T090_PUNTO_B: &str = "/mnt/t090b";
+const T090_UUID: &str = "0f9a3c1e-5b7d-4e21-9c4a-7d2e1b6f8a90";
+const T090_HOLA: &str = "hola desde la ext2 de T-090\n";
+const T090_MARCA: &str = "T-090 escribe en la ext2 de sdX1 y sobrevive al umount";
+
+fn t090_cstr(s: &str) -> Vec<u8> { let mut v = Vec::from(s.as_bytes()); v.push(0); v }
+
+/// Lee hasta `n` bytes del principio de un nodo de /dev.
+fn t090_leer_nodo(ruta: &str, n: usize) -> Result<Vec<u8>, i64> {
+    use portix_rt::syscall as sc;
+    let fd = sc::sys_open(t090_cstr(ruta).as_ptr(), 0);
+    if fd < 0 { return Err(fd); }
+    let mut v = alloc::vec![0u8; n];
+    let mut hecho = 0usize;
+    while hecho < n {
+        let r = sc::sys_read(fd as i32, unsafe { v.as_mut_ptr().add(hecho) }, n - hecho);
+        if r <= 0 { break; }
+        hecho += r as usize;
+    }
+    let _ = sc::sys_close(fd as i32);
+    v.truncate(hecho);
+    Ok(v)
+}
+
+/// ¿Está `aguja` en los bytes crudos del nodo? Se lee a trozos de 64 KiB
+/// con un búfer fijo (un Vec de megas dejaría el brk arriba y la TEST 17,
+/// que mide su crecimiento, fallaría). Devuelve también los bytes leídos.
+fn t090_buscar_en_nodo(ruta: &str, aguja: &[u8]) -> (bool, usize) {
+    use portix_rt::syscall as sc;
+    let fd = sc::sys_open(t090_cstr(ruta).as_ptr(), 0);
+    if fd < 0 { return (false, 0); }
+    let mut buf = [0u8; 4096 + 128];
+    let mut guardado = 0usize; // bytes del trozo anterior al principio de buf
+    let mut total = 0usize;
+    let mut hallado = false;
+    loop {
+        let r = sc::sys_read(fd as i32, unsafe { buf.as_mut_ptr().add(guardado) }, 4096);
+        if r <= 0 { break; }
+        total += r as usize;
+        let n = guardado + r as usize;
+        if buf[..n].windows(aguja.len()).any(|w| w == aguja) { hallado = true; break; }
+        guardado = (aguja.len() - 1).min(n);
+        buf.copy_within(n - guardado..n, 0);
+    }
+    let _ = sc::sys_close(fd as i32);
+    (hallado, total)
+}
+
+/// Letra del disco de prueba: el `sdX` cuya partición 1 es la ext2 con
+/// etiqueta PORTIX_T090 (superbloque a 1024 bytes, etiqueta en el 120).
+fn t090_disco() -> Option<char> {
+    for l in b'a'..=b'h' {
+        let ruta = alloc::format!("/dev/sd{}1", l as char);
+        if let Ok(b) = t090_leer_nodo(&ruta, 2048) {
+            if b.len() >= 1160 && b[1080] == 0x53 && b[1081] == 0xEF && &b[1144..1155] == b"PORTIX_T090" && b[1155] == 0 {
+                return Some(l as char);
+            }
+        }
+    }
+    None
+}
+
+fn t090_mount(origen: &str, punto: &str, tipo: &str, flags: u64) -> i32 {
+    portix_rt::syscall::sys_mount(t090_cstr(origen).as_ptr(), t090_cstr(punto).as_ptr(), t090_cstr(tipo).as_ptr(), flags, 0)
+}
+fn t090_umount(punto: &str) -> i32 { portix_rt::syscall::sys_umount2(t090_cstr(punto).as_ptr(), 0) }
+fn t090_motivo() -> String { leer_texto("/proc/self/motivo_montaje") }
+/// La línea de /proc/self/mountinfo del punto, si está montado.
+fn t090_linea(punto: &str) -> Option<String> {
+    leer_texto("/proc/self/mountinfo").lines()
+        .find(|l| l.split(' ').nth(4) == Some(punto)).map(String::from)
+}
+/// Deja el punto sin montajes (de una pasada anterior que falló a medias).
+fn t090_limpiar() {
+    let _ = portix_rt::fs::mkdir("/mnt", 0o755);
+    for p in [T090_PUNTO, T090_PUNTO_B] { for _ in 0..4 { if t090_umount(p) != 0 { break; } } }
+    let _ = portix_rt::fs::mkdir(T090_PUNTO, 0o755);
+    let _ = portix_rt::fs::mkdir(T090_PUNTO_B, 0o755);
+}
+/// Sectores escritos en `sdX` según /proc/diskstats (campo 10).
+fn t090_escritos(disco: char) -> Option<u64> {
+    let nombre = alloc::format!("sd{}", disco);
+    leer_texto("/proc/diskstats").lines().find_map(|l| {
+        let c: Vec<&str> = l.split_whitespace().collect();
+        if c.get(2) == Some(&nombre.as_str()) { c.get(9).and_then(|x| x.parse().ok()) } else { None }
+    })
+}
+
+/// TEST 5007 (T-090): los nodos de bloque son reales. `/dev/sdX` y
+/// `/dev/sdXN` salen del registro de discos y de la MBR: S_IFBLK, mayor 8 y
+/// menor 16·n+p, en el listado de /dev, y leerlos da los sectores de esa
+/// partición (su superbloque ext2). Antes sólo había un `sda` fijo.
+fn t090_nodos() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    let Some(d) = t090_disco() else {
+        return Err(alloc::format!(" ningun /dev/sdX1 con la ext2 PORTIX_T090 (falta el disco del runner o los nodos de particion); /dev/sdc1: {:?}",
+            t090_leer_nodo("/dev/sdc1", 16).map(|v| v.len())));
+    };
+    let n = (d as u8 - b'a') as u64;
+    let mut fallos = String::new();
+    for p in 0..4u64 {
+        let ruta = if p == 0 { alloc::format!("/dev/sd{}", d) } else { alloc::format!("/dev/sd{}{}", d, p) };
+        match portix_rt::fs::stat(&ruta) {
+            Ok(st) => {
+                let rdev = st.st_rdev;
+                let (mayor, menor) = ((rdev >> 8) & 0xfff, (rdev & 0xff) | ((rdev >> 12) & !0xff));
+                if st.st_mode & 0o170000 != 0o060000 || mayor != 8 || menor != 16 * n + p {
+                    fallos.push_str(&alloc::format!(" {}: modo {:o} rdev {}:{} (se esperaba S_IFBLK 8:{});", ruta, st.st_mode, mayor, menor, 16 * n + p));
+                }
+            }
+            Err(e) => fallos.push_str(&alloc::format!(" stat({}) = {};", ruta, e)),
+        }
+    }
+    let p4 = alloc::format!("/dev/sd{}4", d);
+    if portix_rt::fs::stat(&p4).is_ok() { fallos.push_str(&alloc::format!(" {} existe y la MBR solo tiene 3 particiones;", p4)); }
+    // fstat de un descriptor del nodo: la misma identidad.
+    let r1 = alloc::format!("/dev/sd{}1", d);
+    let fd = sc::sys_open(t090_cstr(&r1).as_ptr(), 0);
+    let mut st = portix_rt::fs::Stat::default();
+    if fd < 0 || portix_rt::fs::fstat(fd as i32, &mut st).is_err() || st.st_rdev != (8 << 8) | (16 * n + 1) {
+        fallos.push_str(&alloc::format!(" fstat de {} (fd {}) rdev {:#x};", r1, fd, st.st_rdev));
+    }
+    if fd >= 0 { let _ = sc::sys_close(fd as i32); }
+    // p2 es ext4 con su etiqueta: cada nodo lee desde su LBA.
+    match t090_leer_nodo(&alloc::format!("/dev/sd{}2", d), 2048) {
+        Ok(b) if b.len() >= 1160 && &b[1144..1160] == b"PORTIX_T090_EXT4" => {}
+        otro => fallos.push_str(&alloc::format!(" /dev/sd{}2 no lee el superbloque de su ext4: {:?};", d, otro.map(|v| v.len()))),
+    }
+    // El listado de /dev los contiene (d_type DT_BLK).
+    let mut buf = alloc::vec![0u8; 8192];
+    let nb = sc::sys_getdents(b"/dev\0".as_ptr(), buf.as_mut_ptr(), buf.len());
+    let mut vistos = 0;
+    let mut o = 0usize;
+    while nb > 0 && o + 19 < nb as usize {
+        let rl = u16::from_le_bytes([buf[o + 16], buf[o + 17]]) as usize;
+        if rl == 0 { break; }
+        let nombre: Vec<u8> = buf[o + 19..o + rl].iter().take_while(|&&b| b != 0).copied().collect();
+        let tipo = buf[o + 18];
+        for p in 1..4 { if nombre == alloc::format!("sd{}{}", d, p).into_bytes() && tipo == 6 { vistos += 1; } }
+        o += rl;
+    }
+    if vistos != 3 { fallos.push_str(&alloc::format!(" getdents(/dev) da {} de las 3 particiones de sd{} como DT_BLK ({} bytes);", vistos, d, nb)); }
+    if !fallos.is_empty() { return Err(fallos); }
+    Ok(alloc::format!("/dev/sd{} y sd{}1..3 son S_IFBLK 8:{}..{}, salen en /dev y cada uno lee su particion", d, d, 16 * n, 16 * n + 3))
+}
+
+/// TEST 5008 (T-090): mount monta de verdad la partición pedida. Por nodo se
+/// ve su arbol/hola.txt, se escribe un fichero, mountinfo dice el origen,
+/// umount2 vuelca (el dato está en los sectores crudos de la partición) y
+/// suelta (el punto queda vacío); por LABEL= y por UUID= vuelve a montarse
+/// y el dato sigue. Antes `mount` añadía una entrada vacía sin leer nada.
+fn t090_montar() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    t090_limpiar();
+    let Some(d) = t090_disco() else { return Err(String::from(" sin el disco de prueba (TEST 5007)")); };
+    let dev = alloc::format!("/dev/sd{}1", d);
+    let mut fallos = String::new();
+    let r = t090_mount(&dev, T090_PUNTO, "ext2", 0);
+    if r != 0 { return Err(alloc::format!(" mount({}) = {}; motivo: {}", dev, r, t090_motivo().trim_end())); }
+    let hola = alloc::format!("{}/arbol/hola.txt", T090_PUNTO);
+    match portix_rt::fs::stat(&hola) {
+        Ok(st) if st.st_size as usize == T090_HOLA.len() && st.st_mode & 0o170000 == 0o100000 => {}
+        otro => fallos.push_str(&alloc::format!(" stat({}) = {:?};", hola, otro.map(|s| s.st_size))),
+    }
+    let leido = leer_texto(&hola);
+    if leido != T090_HOLA { fallos.push_str(&alloc::format!(" {} dice {:?};", hola, leido)); }
+    let escrito = alloc::format!("{}/escrito.txt", T090_PUNTO);
+    if let Err(e) = portix_rt::fs::write(&escrito, T090_MARCA.as_bytes()) { fallos.push_str(&alloc::format!(" escribir {} = {};", escrito, e)); }
+    let linea = t090_linea(T090_PUNTO).unwrap_or_default();
+    if !linea.contains(&alloc::format!(" - ext2 {} rw", dev)) { fallos.push_str(&alloc::format!(" mountinfo: {:?};", linea)); }
+    let u = t090_umount(T090_PUNTO);
+    if u != 0 { fallos.push_str(&alloc::format!(" umount2 = {} ({});", u, t090_motivo().trim_end())); }
+    if t090_linea(T090_PUNTO).is_some() { fallos.push_str(" tras umount2 sigue en mountinfo;"); }
+    if portix_rt::fs::stat(&escrito).is_ok() { fallos.push_str(" tras umount2 el fichero sigue visible en el punto;"); }
+    // El volcado llegó al disco: la marca está en los sectores crudos.
+    let (en_disco, leidos) = t090_buscar_en_nodo(&dev, T090_MARCA.as_bytes());
+    if !en_disco { fallos.push_str(&alloc::format!(" la marca no esta en los {} bytes crudos de {} tras umount2;", leidos, dev)); }
+    // Otra vez, por etiqueta y por UUID, resueltos en el núcleo.
+    for origen in [alloc::format!("LABEL=PORTIX_T090"), alloc::format!("UUID={}", T090_UUID)] {
+        let r = t090_mount(&origen, T090_PUNTO, "ext2", 0);
+        if r != 0 { fallos.push_str(&alloc::format!(" mount({}) = {} ({});", origen, r, t090_motivo().trim_end())); continue; }
+        let l = t090_linea(T090_PUNTO).unwrap_or_default();
+        if !l.contains(&alloc::format!(" - ext2 {} ", dev)) { fallos.push_str(&alloc::format!(" {}: mountinfo {:?};", origen, l)); }
+        let m = leer_texto(&escrito);
+        if m != T090_MARCA { fallos.push_str(&alloc::format!(" {}: escrito.txt dice {:?};", origen, m)); }
+        if t090_umount(T090_PUNTO) != 0 { fallos.push_str(&alloc::format!(" umount2 tras {} fallo;", origen)); }
+    }
+    if !fallos.is_empty() { t090_limpiar(); return Err(fallos); }
+    Ok(alloc::format!("{} se monta por nodo, LABEL= y UUID=; hola.txt se lee, lo escrito queda en el disco tras umount2 y vuelve a verse", dev))
+}
+
+/// TEST 5009 (T-090): cada error con su errno y su motivo en
+/// /proc/self/motivo_montaje, y nunca una entrada vacía: nodo inexistente
+/// ENOENT, de caracteres o fichero ENOTBLK, ext4 con extents EINVAL, vfat
+/// sobre un dispositivo EINVAL (T-212), etiqueta desconocida ENOENT.
+fn t090_errores() -> Result<String, String> {
+    t090_limpiar();
+    let Some(d) = t090_disco() else { return Err(String::from(" sin el disco de prueba (TEST 5007)")); };
+    let p2 = alloc::format!("/dev/sd{}2", d);
+    let p1 = alloc::format!("/dev/sd{}1", d);
+    let casos: [(&str, &str, i32, &str); 6] = [
+        ("/dev/sdz9", "ext2", -2, "no existe"),
+        ("/dev/null", "ext2", -15, "no de bloques"),
+        ("/etc", "ext2", -15, "no un dispositivo de bloques"),
+        (p2.as_str(), "ext2", -22, "extents"),
+        ("LABEL=NO_EXISTE_T090", "ext2", -2, "LABEL=NO_EXISTE_T090"),
+        (p1.as_str(), "vfat", -22, "T-212"),
+    ];
+    let mut fallos = String::new();
+    let mut vistos = Vec::new();
+    for (origen, tipo, esperado, en_motivo) in casos.iter() {
+        let r = t090_mount(origen, T090_PUNTO, tipo, 0);
+        let m = t090_motivo();
+        if r != *esperado || !m.contains(en_motivo) || !m.contains(&alloc::format!("({})", r)) {
+            fallos.push_str(&alloc::format!(" mount({}, {}) = {} (se esperaba {}); motivo {:?};", origen, tipo, r, esperado, m.trim_end()));
+        }
+        if r == 0 { let _ = t090_umount(T090_PUNTO); }
+        vistos.push(alloc::format!("{}={}", origen, r));
+        if let Some(l) = t090_linea(T090_PUNTO) { fallos.push_str(&alloc::format!(" tras mount({}) queda en mountinfo: {:?};", origen, l)); let _ = t090_umount(T090_PUNTO); }
+    }
+    if !fallos.is_empty() { return Err(fallos); }
+    Ok(alloc::format!("{} con su motivo y sin entrada en mountinfo", vistos.join(" ")))
+}
+
+/// TEST 5010 (T-090): solo lectura. Con MS_RDONLY se lee, escribir da EROFS
+/// y no se escribe ni un sector (diskstats del disco igual); la ext2 con
+/// huge_file (ro_compat desconocida) monta sola de solo lectura y mountinfo
+/// dice por qué. Antes MS_RDONLY se ignoraba y huge_file no montaba.
+fn t090_solo_lectura() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    t090_limpiar();
+    let Some(d) = t090_disco() else { return Err(String::from(" sin el disco de prueba (TEST 5007)")); };
+    let p1 = alloc::format!("/dev/sd{}1", d);
+    let p3 = alloc::format!("/dev/sd{}3", d);
+    let mut fallos = String::new();
+    let antes = t090_escritos(d);
+    let r = t090_mount(&p1, T090_PUNTO, "ext2", 1); // MS_RDONLY
+    if r != 0 { return Err(alloc::format!(" mount({}, MS_RDONLY) = {} ({})", p1, r, t090_motivo().trim_end())); }
+    let hola = alloc::format!("{}/arbol/hola.txt", T090_PUNTO);
+    if leer_texto(&hola) != T090_HOLA { fallos.push_str(" de solo lectura no se lee hola.txt;"); }
+    let nuevo = t090_cstr(&alloc::format!("{}/nuevo.txt", T090_PUNTO));
+    let c = sc::sys_open(nuevo.as_ptr(), 0o101); // O_WRONLY|O_CREAT
+    if c != -30 { fallos.push_str(&alloc::format!(" crear en MS_RDONLY = {} (se esperaba -30 EROFS);", c)); if c >= 0 { let _ = sc::sys_close(c as i32); } }
+    let fd = sc::sys_open(t090_cstr(&hola).as_ptr(), 1);
+    let w = if fd >= 0 { let w = sc::sys_write(fd as i32, b"x".as_ptr(), 1); let _ = sc::sys_close(fd as i32); w } else { fd };
+    if w != -30 { fallos.push_str(&alloc::format!(" escribir hola.txt en MS_RDONLY = {} (se esperaba -30);", w)); }
+    let l = t090_linea(T090_PUNTO).unwrap_or_default();
+    if !l.contains(" ro,") || !l.ends_with(" ro") { fallos.push_str(&alloc::format!(" mountinfo de MS_RDONLY: {:?};", l)); }
+    if t090_umount(T090_PUNTO) != 0 { fallos.push_str(" umount2 de MS_RDONLY fallo;"); }
+    let despues = t090_escritos(d);
+    if antes.is_none() || antes != despues { fallos.push_str(&alloc::format!(" MS_RDONLY escribio en el disco: sectores escritos {:?} -> {:?};", antes, despues)); }
+    // huge_file: solo lectura automático, con el motivo en mountinfo.
+    let r = t090_mount(&p3, T090_PUNTO, "ext2", 0);
+    let m = t090_motivo();
+    if r != 0 { fallos.push_str(&alloc::format!(" mount({}) = {} ({});", p3, r, m.trim_end())); }
+    else {
+        let l = t090_linea(T090_PUNTO).unwrap_or_default();
+        if !l.contains(" ro,") || !l.contains("portix_ro_auto=") || !l.contains("huge_file") {
+            fallos.push_str(&alloc::format!(" mountinfo de huge_file: {:?};", l));
+        }
+        if !m.contains("solo lectura automático") { fallos.push_str(&alloc::format!(" motivo de huge_file: {:?};", m.trim_end())); }
+        let c = sc::sys_open(nuevo.as_ptr(), 0o101);
+        if c != -30 { fallos.push_str(&alloc::format!(" crear en la ext2 con huge_file = {} (se esperaba -30);", c)); if c >= 0 { let _ = sc::sys_close(c as i32); } }
+        if t090_umount(T090_PUNTO) != 0 { fallos.push_str(" umount2 de huge_file fallo;"); }
+    }
+    if !fallos.is_empty() { t090_limpiar(); return Err(fallos); }
+    Ok(alloc::format!("MS_RDONLY lee, da EROFS y no escribe ningun sector ({:?} -> {:?}); huge_file monta de solo lectura con el motivo en mountinfo", antes, despues))
+}
+
+/// TEST 5011 (T-090): EBUSY con motivo. El mismo volumen dos veces (o el de
+/// la raíz) da EBUSY; umount2 con un fichero abierto, con el directorio de
+/// trabajo dentro o con otro proceso usándolo da EBUSY y el motivo nombra el
+/// PID; sin nadie dentro desmonta.
+fn t090_ocupado() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    t090_limpiar();
+    let Some(d) = t090_disco() else { return Err(String::from(" sin el disco de prueba (TEST 5007)")); };
+    let p1 = alloc::format!("/dev/sd{}1", d);
+    let mut fallos = String::new();
+    let r = t090_mount(&p1, T090_PUNTO, "ext2", 0);
+    if r != 0 { return Err(alloc::format!(" mount({}) = {} ({})", p1, r, t090_motivo().trim_end())); }
+    let yo = portix_rt::process::getpid();
+    // El mismo volumen otra vez, por etiqueta y en otro punto.
+    let r2 = t090_mount("LABEL=PORTIX_T090", T090_PUNTO_B, "ext2", 0);
+    let m = t090_motivo();
+    if r2 != -16 || !m.contains(&alloc::format!("ya está montado en {}", T090_PUNTO)) { fallos.push_str(&alloc::format!(" doble mount = {} ({:?});", r2, m.trim_end())); }
+    if r2 == 0 { let _ = t090_umount(T090_PUNTO_B); }
+    // El volumen de la raíz (su origen en /proc/mounts).
+    let raiz = leer_texto("/proc/mounts").lines().find(|l| l.split(' ').nth(1) == Some("/")).and_then(|l| l.split(' ').next().map(String::from)).unwrap_or_default();
+    if raiz.starts_with("/dev/sd") {
+        let rr = t090_mount(&raiz, T090_PUNTO_B, "ext2", 0);
+        if rr != -16 { fallos.push_str(&alloc::format!(" mount de la raiz {} = {} ({});", raiz, rr, t090_motivo().trim_end())); if rr == 0 { let _ = t090_umount(T090_PUNTO_B); } }
+    } else { fallos.push_str(&alloc::format!(" el origen de / en /proc/mounts no es un nodo: {:?};", raiz)); }
+    // Un fichero abierto por este proceso.
+    let hola = t090_cstr(&alloc::format!("{}/arbol/hola.txt", T090_PUNTO));
+    let fd = sc::sys_open(hola.as_ptr(), 0);
+    let u = t090_umount(T090_PUNTO);
+    let m = t090_motivo();
+    if u != -16 || !m.contains(&alloc::format!("PID {}", yo)) || !m.contains("hola.txt") { fallos.push_str(&alloc::format!(" umount2 con fd abierto = {} ({:?});", u, m.trim_end())); }
+    if fd >= 0 { let _ = sc::sys_close(fd as i32); }
+    // El directorio de trabajo dentro.
+    let _ = portix_rt::fs::chdir(&alloc::format!("{}/arbol", T090_PUNTO));
+    let u = t090_umount(T090_PUNTO);
+    let m = t090_motivo();
+    let _ = portix_rt::fs::chdir("/");
+    if u != -16 || !m.contains(&alloc::format!("PID {}", yo)) || !m.contains("directorio de trabajo") { fallos.push_str(&alloc::format!(" umount2 con cwd dentro = {} ({:?});", u, m.trim_end())); }
+    // Otro proceso con un fichero abierto.
+    let h = sc::sys_fork();
+    if h == 0 {
+        let f = sc::sys_open(hola.as_ptr(), 0);
+        if f < 0 { sc::sys_exit(3); }
+        loop { sc::sys_sleep(5); }
+    }
+    if h > 0 {
+        sc::sys_sleep(20);
+        let u = t090_umount(T090_PUNTO);
+        let m = t090_motivo();
+        if u != -16 || !m.contains(&alloc::format!("PID {}", h)) { fallos.push_str(&alloc::format!(" umount2 con el hijo {} dentro = {} ({:?});", h, u, m.trim_end())); }
+        let _ = sc::sys_kill(h as i32, 9);
+        let _ = t207_wait4(h);
+    } else { fallos.push_str(&alloc::format!(" fork = {};", h)); }
+    let u = t090_umount(T090_PUNTO);
+    if u != 0 { fallos.push_str(&alloc::format!(" umount2 sin nadie dentro = {} ({});", u, t090_motivo().trim_end())); }
+    if !fallos.is_empty() { t090_limpiar(); return Err(fallos); }
+    Ok(alloc::format!("doble mount y raiz EBUSY; umount2 con fd, cwd o el hijo {} dentro EBUSY nombrando el PID; luego desmonta", h))
 }
 /// TEST 5001: el lider sale con un hilo aun girando sobre su CR3: el
 /// espacio se libera en cuanto el hilo lo suelta, sin que nadie lo recoja.

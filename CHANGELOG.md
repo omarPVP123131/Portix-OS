@@ -10,6 +10,26 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Etapa 0: `mount(2)` monta de verdad el dispositivo pedido (T-090, RFC-0013).** Hallazgo de T-193, adelantado de la etapa D. Salidas en [`docs/evidencias/t090/`](docs/evidencias/t090/antes.md).
+- *Antes:*
+  - `mount(2)` con tipo `ext2`, `ext4` o `vfat` ignoraba el dispositivo y las banderas, devolvía 0 y dejaba en la tabla una entrada sin sistema detrás, que tapaba lo que había bajo el punto;
+  - `/dev` tenía un `sda` fijo que siempre leía el dispositivo 0, sin particiones ni más discos;
+  - *hallazgo al hacerlo:* el driver AHCI calculaba los registros del puerto `p` en `abar + 0x100·(p+1)` en vez de `abar + 0x100 + 0x80·p` (AHCI 1.3.1, §3.3). Solo el puerto 0 se leía bien: ningún segundo disco SATA se detectó nunca. Se arregla aquí (decisión del usuario), porque T-090 lo necesita.
+- *Cambio* (alternativa propia donde mejora a Linux, decisión del usuario):
+  - nodos de bloque reales: `/dev/sdX` y `/dev/sdXN` (mayor 8, menor 16·n+p), `srN` y `ramN`, del registro de discos y de sus tablas MBR o GPT. La raíz lleva como origen su partición (`/dev/sda3`);
+  - el origen puede ser una ruta, `UUID=…` o `LABEL=…`, y lo resuelve el núcleo leyendo los superbloques (en Linux lo hace mount(8) con libblkid);
+  - `ENOENT`, `ENOTBLK` y `EINVAL` como Linux, y además el motivo de cada resultado en `/proc/self/motivo_montaje` y en la serie (`[MONTAJE]`). vfat sobre un dispositivo da `EINVAL` (T-212);
+  - `MS_RDONLY` real: no escribe nada, ni el contador de montajes; crear y escribir dan `EROFS`. Las características `ro_compat` desconocidas montan de solo lectura sin pedirlo, con el motivo en `mountinfo` (`portix_ro_auto=`); Linux rechaza el montaje;
+  - el mismo volumen dos veces da `EBUSY` (dos instancias de ext2 sobre un disco lo corromperían). `umount2` con ficheros abiertos o un directorio de trabajo dentro da `EBUSY` y el motivo dice qué PID lo retiene (en Linux hace falta lsof). Si un montaje falla, no queda ninguna entrada en la tabla.
+- *Control:* el runner crea en cada pasada un disco de 20 MiB en el puerto AHCI 1 con el `mke2fs` del anfitrión: una ext2, una ext4 con extents y una ext2 con `huge_file`. Cinco pruebas que fallan antes del cambio:
+  - **TEST 5007:** los nodos `sdX` y `sdX1..3` son de bloque, con su número, salen en `/dev` y leen su partición;
+  - **5008:** montar por nodo, `LABEL=` y `UUID=`; lo escrito queda en el disco tras `umount2` y vuelve a verse;
+  - **5009:** seis fallos, cada uno con su errno y su motivo, sin entrada vacía;
+  - **5010:** `MS_RDONLY` no escribe ningún sector y `huge_file` monta de solo lectura con motivo;
+  - **5011:** doble montaje y raíz dan `EBUSY`; `umount2` ocupado da `EBUSY` nombrando el PID (también el de un hijo).
+- `docs/STORAGE.md` al día: montaje, devfs, llamadas y las citas `fichero:línea` que T-207, T-210, T-211 y este cambio habían desplazado.
+- Total de la suite completa: **3171** (+5), por certificar.
+
 **Plan: diseño de T-090 (`mount(2)` que monta de verdad, RFC-0013).** Decisión del usuario: alternativa propia donde mejore a Linux. Nodos `/dev/sdX[N]` reales; `UUID=` y `LABEL=` resueltos por el núcleo; motivo de cada fallo en `/proc/self/motivo_montaje`; `MS_RDONLY` real; solo lectura automática ante `ro_compat` desconocidas; `EBUSY` con el PID que retiene el montaje; el mismo volumen dos veces da `EBUSY`. vfat sobre un dispositivo pasa a T-212 (P3, etapa D). Sin cambios de código todavía.
 
 **Etapa 0: todas las señales llegan aunque el proceso vuelva siempre por un cambio de contexto (T-211, RFC-0025).** Hallazgo de T-210. Salidas en [`docs/evidencias/t211/`](docs/evidencias/t211/antes.md).

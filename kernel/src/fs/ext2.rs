@@ -31,6 +31,63 @@ const RAIZ: u32 = 2;
 const INCOMPAT_FILETYPE: u32 = 0x0002;
 const ROCOMPAT_SPARSE_SUPER: u32 = 0x0001;
 const ROCOMPAT_LARGE_FILE: u32 = 0x0002;
+/// [T-090] Nombres de las características de ext2/3/4, para el motivo de un
+/// montaje rechazado o de solo lectura (los de `mke2fs -O`).
+const NOMBRES_INCOMPAT: [(u32, &str); 16] = [
+    (0x1, "compression"), (0x2, "filetype"), (0x4, "needs_recovery"), (0x8, "journal_dev"),
+    (0x10, "meta_bg"), (0x40, "extents"), (0x80, "64bit"), (0x100, "mmp"),
+    (0x200, "flex_bg"), (0x400, "ea_inode"), (0x1000, "dirdata"), (0x2000, "metadata_csum_seed"),
+    (0x4000, "large_dir"), (0x8000, "inline_data"), (0x10000, "encrypt"), (0x20000, "casefold"),
+];
+const NOMBRES_ROCOMPAT: [(u32, &str); 14] = [
+    (0x1, "sparse_super"), (0x2, "large_file"), (0x4, "btree_dir"), (0x8, "huge_file"),
+    (0x10, "uninit_bg"), (0x20, "dir_nlink"), (0x40, "extra_isize"), (0x100, "quota"),
+    (0x200, "bigalloc"), (0x400, "metadata_csum"), (0x1000, "read-only"), (0x2000, "project"),
+    (0x8000, "verity"), (0x10000, "orphan_present"),
+];
+
+/// "extents, 64bit (0xc0)": los nombres de los bits de `bits` y su valor.
+fn nombrar(bits: u32, tabla: &[(u32, &str)]) -> String {
+    let mut s = String::new();
+    let mut resto = bits;
+    for (b, n) in tabla {
+        if bits & b != 0 {
+            if !s.is_empty() { s.push_str(", "); }
+            s.push_str(n);
+            resto &= !b;
+        }
+    }
+    if resto != 0 {
+        if !s.is_empty() { s.push_str(", "); }
+        s.push_str(&alloc::format!("bits desconocidos {:#x}", resto));
+    }
+    alloc::format!("{} ({:#x})", s, bits)
+}
+
+/// [T-090] Por qué no se montó un volumen.
+pub enum Rechazo {
+    /// Motivo fijo (superbloque ilegible, geometría…).
+    Fijo(&'static str),
+    /// Características `incompat` que este ext2 no sabe leer (ext3 por
+    /// recuperar, ext4 con extents, …): el valor desconocido.
+    Incompat(u32),
+    /// Características `ro_compat` desconocidas con escritura pedida y sin
+    /// solo lectura automática (el montaje de la raíz).
+    RoCompat(u32),
+}
+
+impl Rechazo {
+    pub fn texto(&self) -> String {
+        match self {
+            Rechazo::Fijo(m) => String::from(*m),
+            Rechazo::Incompat(b) => alloc::format!(
+                "características incompat que ext2 no sabe mantener: {}; antes no montado que corrompido",
+                nombrar(*b, &NOMBRES_INCOMPAT)),
+            Rechazo::RoCompat(b) => alloc::format!(
+                "características ro_compat desconocidas: {}", nombrar(*b, &NOMBRES_ROCOMPAT)),
+        }
+    }
+}
 const S_IFMT: u16 = 0o170000;
 const S_IFDIR: u16 = 0o040000;
 const S_IFREG: u16 = 0o100000;
@@ -545,6 +602,10 @@ pub struct Ext2 {
     sucio_desde: u64,
     /// [2.1.1] Por grupo: índice desde el que buscar el siguiente bloque libre.
     pista: Vec<u32>,
+    /// [T-090] Montado de solo lectura (`MS_RDONLY` o automático): no se
+    /// escribe nada, ni el superbloque al montar; lo que cambia el volumen
+    /// da EROFS.
+    solo_lectura: bool,
 }
 
 // ─── Descubrimiento de la partición ────────────────────────────────────────
@@ -775,6 +836,8 @@ impl Ext2 {
     /// memoria y se vuelcan juntos (ver `VOLCADO_DIFERIDO_TICKS`); un error de
     /// disco sale en el volcado (`fsync`, `sync`), como en Linux.
     fn en_lote<T>(&mut self, f: impl FnOnce(&mut Ext2) -> Resultado<T>) -> Resultado<T> {
+        // [T-090] Toda operación que cambia el volumen pasa por aquí.
+        if self.solo_lectura { return Err(errno::EROFS); }
         self.en_operacion += 1;
         let r = f(self);
         self.en_operacion -= 1;
@@ -976,28 +1039,51 @@ impl Ext2 {
         Self::montar_en(0, lba_base, sectores)
     }
 
+    /// Montaje de lectura y escritura, estricto (la raíz y /usr/local): con
+    /// características que no sabe mantener, no monta.
     pub fn montar_en(device_id: usize, lba_base: u64, sectores: u64) -> Result<Ext2, &'static str> {
+        Self::montar_con(device_id, lba_base, sectores, false, false).map(|(fs, _)| fs).map_err(|r| match r {
+            Rechazo::Fijo(m) => m,
+            Rechazo::Incompat(_) => "caracteristicas incompat desconocidas (¿ext3/ext4?)",
+            Rechazo::RoCompat(_) => "caracteristicas ro_compat no mantenibles",
+        })
+    }
+
+    /// [T-090] Montaje de `mount(2)`. `solo_lectura`: `MS_RDONLY`, no se
+    /// escribe nada (tampoco el contador de montajes del superbloque).
+    /// `ro_auto`: con características `ro_compat` desconocidas monta de solo
+    /// lectura en vez de fallar (se pueden leer, no mantener), y devuelve el
+    /// motivo para `mountinfo`.
+    pub fn montar_con(device_id: usize, lba_base: u64, sectores: u64, solo_lectura: bool, ro_auto: bool)
+        -> Result<(Ext2, Option<String>), Rechazo> {
         let mut sb = alloc::vec![0u8; 1024];
         let ok = registry::with_device(device_id, |d| match d {
             Some(d) => d.read_sectors(lba_base + 2, 2, &mut sb).is_ok(),
             None => false,
         });
-        if !ok { return Err("no se pudo leer el superbloque"); }
-        if rd16(&sb, 56) != MAGIA { return Err("magia ext2 ausente"); }
+        use Rechazo::Fijo;
+        if !ok { return Err(Fijo("no se pudo leer el superbloque")); }
+        if rd16(&sb, 56) != MAGIA { return Err(Fijo("no hay ext2: falta la firma 0xEF53 del superbloque")); }
         let rev = rd32(&sb, 76);
         let log_bs = rd32(&sb, 24);
-        if log_bs > 2 { return Err("tamaño de bloque no soportado"); }
+        if log_bs > 2 { return Err(Fijo("tamaño de bloque no soportado")); }
         let bs = 1024u32 << log_bs;
         let (incompat, ro_compat) = if rev >= 1 { (rd32(&sb, 96), rd32(&sb, 100)) } else { (0, 0) };
-        if incompat & !INCOMPAT_FILETYPE != 0 { return Err("caracteristicas incompat desconocidas (¿ext3/ext4?)"); }
-        if ro_compat & !(ROCOMPAT_SPARSE_SUPER | ROCOMPAT_LARGE_FILE) != 0 { return Err("caracteristicas ro_compat no mantenibles"); }
+        if incompat & !INCOMPAT_FILETYPE != 0 { return Err(Rechazo::Incompat(incompat & !INCOMPAT_FILETYPE)); }
+        let ro_desconocidas = ro_compat & !(ROCOMPAT_SPARSE_SUPER | ROCOMPAT_LARGE_FILE);
+        let mut motivo_ro = None;
+        if ro_desconocidas != 0 && !solo_lectura {
+            if !ro_auto { return Err(Rechazo::RoCompat(ro_desconocidas)); }
+            motivo_ro = Some(alloc::format!("ro_compat desconocidas: {}", nombrar(ro_desconocidas, &NOMBRES_ROCOMPAT)));
+        }
+        let solo_lectura = solo_lectura || motivo_ro.is_some();
         let tam_inodo = if rev >= 1 { rd16(&sb, 88) as usize } else { 128 };
-        if tam_inodo < 128 || tam_inodo as u32 > bs { return Err("tamaño de inodo invalido"); }
+        if tam_inodo < 128 || tam_inodo as u32 > bs { return Err(Fijo("tamaño de inodo invalido")); }
         let bloques_total = rd32(&sb, 4);
         let bpg = rd32(&sb, 32);
         let ipg = rd32(&sb, 40);
-        if bpg == 0 || ipg == 0 || bloques_total == 0 { return Err("geometria invalida"); }
-        if (bloques_total as u64) * (bs as u64) > sectores * 512 { return Err("el volumen excede la particion"); }
+        if bpg == 0 || ipg == 0 || bloques_total == 0 { return Err(Fijo("geometria invalida")); }
+        if (bloques_total as u64) * (bs as u64) > sectores * 512 { return Err(Fijo("el volumen excede la particion")); }
         let primer_dato = rd32(&sb, 20);
         let grupos = (bloques_total - primer_dato + bpg - 1) / bpg;
         let gdt_bloques = (grupos * 32 + bs - 1) / bs;
@@ -1017,6 +1103,7 @@ impl Ext2 {
             en_operacion: 0,
             sucio_desde: 0,
             pista: alloc::vec![0u32; grupos as usize],
+            solo_lectura,
         };
         fs.inodos_total = rd32(&fs.sb, 0);
         if rev >= 1 { fs.primer_inodo = rd32(&fs.sb, 84).max(11); }
@@ -1024,17 +1111,19 @@ impl Ext2 {
         for i in 0..gdt_bloques {
             let o = (i * bs) as usize;
             let mut tmp = alloc::vec![0u8; bs as usize];
-            fs.leer_bloque(gdt_ini + i, &mut tmp).map_err(|_| "no se pudo leer la tabla de grupos")?;
+            fs.leer_bloque(gdt_ini + i, &mut tmp).map_err(|_| Fijo("no se pudo leer la tabla de grupos"))?;
             fs.gdt[o..o + bs as usize].copy_from_slice(&tmp);
         }
+        // [T-090] De solo lectura no se escribe nada, como Linux con `ro`.
+        if fs.solo_lectura { return Ok((fs, motivo_ro)); }
         // Estado: montado (como hace Linux: mnt_count+1, mtime). `state` se
         // deja en 1 (limpio) porque toda operación confirma antes de volver.
         let mnt = rd16(&fs.sb, 52).wrapping_add(1);
         wr16(&mut fs.sb, 52, mnt);
         wr32(&mut fs.sb, 44, ahora());
         fs.sucio = true;
-        fs.volcar_ahora().map_err(|_| "no se pudo escribir el superbloque (¿disco de solo lectura?)")?;
-        Ok(fs)
+        fs.volcar_ahora().map_err(|_| Fijo("no se pudo escribir el superbloque (¿disco de solo lectura?)"))?;
+        Ok((fs, None))
     }
 
     fn tiene_super(&self, g: u32) -> bool {
@@ -1076,6 +1165,8 @@ impl Ext2 {
 
     fn volcar_ahora_medido(&mut self, respaldos: bool) -> Resultado<()> {
         self.ultimo_volcado = crate::time::pit::ticks();
+        // [T-090] De solo lectura no hay nada que volcar ni que pedir al disco.
+        if self.solo_lectura { self.sucio_desde = 0; return Ok(()); }
         let con_respaldos = respaldos && (self.sucio || self.respaldos_pendientes);
         if !self.sucio && !con_respaldos {
             self.vaciar_lote()?;
@@ -2064,6 +2155,7 @@ const _: () = { const fn es_sync<T: Sync>() {} es_sync::<Ext2>() };
 
 impl SistemaDeFicheros for Ext2 {
     fn metadatos_concurrentes(&self) -> bool { true }
+    fn solo_lectura(&self) -> bool { self.solo_lectura }
     fn tipo(&self) -> &'static str { "ext2" }
     fn generacion(&self) -> Option<u64> { Some(GENERACION.load(core::sync::atomic::Ordering::SeqCst)) }
     fn montado_en(&self) -> &str { &self.prefijo }

@@ -144,7 +144,17 @@ fn clave(e: &FdEntry) -> (u64, u64) {
             }
         }
         FdType::Stdin | FdType::Stdout | FdType::Stderr => (ESP, 0),
-        FdType::Device(d) => (ESP + 1, d.dev_type as u64),
+        FdType::Device(d) => (ESP + 1, match d.dev_type {
+            // [T-090] Cada nodo de bloque, el suyo (mayor·256+menor por encima de las clases sin dato).
+            crate::process::DeviceType::Bloque(c) => 0x1_0000 + c as u64,
+            crate::process::DeviceType::Kbd => 0,
+            crate::process::DeviceType::Null => 2,
+            crate::process::DeviceType::Zero => 3,
+            crate::process::DeviceType::Urandom => 4,
+            crate::process::DeviceType::Dsp => 5,
+            crate::process::DeviceType::Drm => 6,
+            crate::process::DeviceType::Tty => 7,
+        }),
         FdType::PipeRead(id) | FdType::PipeWrite(id) => (ESP + 2, id as u64),
         FdType::PtyMaster(id) | FdType::PtySlave(id) => (ESP + 3, id as u64),
         FdType::Socket(id) => (ESP + 4, id as u64),

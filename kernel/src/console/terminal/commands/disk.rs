@@ -328,6 +328,14 @@ pub fn cmd_ls(t: &mut Terminal, args: &[u8]) {
             t.write_bytes(&buf[..pos], if es_dir { LineColor::Info } else { LineColor::Normal });
             n += 1;
         }
+        // [T-090] Nodos de bloque reales (discos y particiones).
+        for nodo in crate::drivers::storage::bloques::nodos() {
+            let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
+            append_str(&mut buf, &mut pos, b"  [BLK]  ");
+            append_str(&mut buf, &mut pos, nodo.nombre.as_bytes());
+            t.write_bytes(&buf[..pos], LineColor::Normal);
+            n += 1;
+        }
         let mut buf = [0u8; TERM_COLS]; let mut pos = 0;
         append_str(&mut buf, &mut pos, b"  ");
         append_u32(&mut buf, &mut pos, n);

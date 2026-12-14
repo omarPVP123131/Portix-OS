@@ -117,3 +117,74 @@ def crear_disco_patron(ruta, mib, firma):
                 pass
         raise
     return True
+
+
+# [T-090] Disco de prueba de mount(2): MBR con tres particiones, cada una con
+# un mke2fs real del anfitrión. p1 ext2 «normal» (etiqueta y UUID fijos, con
+# arbol/hola.txt), p2 ext4 (extents: EINVAL), p3 ext2 con huge_file, una
+# ro_compat que el ext2 de Portix no mantiene (solo lectura automático).
+T090_UUID = "0f9a3c1e-5b7d-4e21-9c4a-7d2e1b6f8a90"
+T090_HOLA = "hola desde la ext2 de T-090\n"
+T090_PARTICIONES = (
+    # (lba, sectores, opciones de mke2fs)
+    (2048, 16384, ["-t", "ext2", "-O", "none,sparse_super,large_file,filetype",
+                   "-L", "PORTIX_T090", "-U", T090_UUID]),
+    (18432, 8192, ["-t", "ext4", "-L", "PORTIX_T090_EXT4"]),
+    (26624, 8192, ["-t", "ext2", "-O", "none,sparse_super,large_file,filetype,huge_file",
+                   "-L", "PORTIX_T090_RO"]),
+)
+T090_MIB = 20
+
+
+def buscar_mke2fs():
+    return shutil.which("mke2fs") or next(
+        (p for p in ("/sbin/mke2fs", "/usr/sbin/mke2fs") if os.path.exists(p)), None)
+
+
+def crear_disco_t090(directorio=None):
+    """Crea un disco nuevo (copia privada de cada pasada, en build/dist) y
+    devuelve su ruta; None si no hay mke2fs. Las pruebas escriben en p1: cada
+    pasada empieza del mismo estado."""
+    import struct
+    import subprocess
+    mke2fs = buscar_mke2fs()
+    if not mke2fs:
+        return None
+    directorio = Path(directorio or RUN)
+    if not dentro_de_dist(directorio):
+        raise ValueError("el disco de T-090 debe quedar dentro de build/dist")
+    directorio.mkdir(parents=True, exist_ok=True)
+    fd, nombre = tempfile.mkstemp(prefix=f"t090-{os.getpid()}-", suffix=".img", dir=directorio)
+    os.close(fd)
+    ruta = Path(nombre)
+    try:
+        with open(ruta, "r+b") as f:
+            f.truncate(T090_MIB * 1024 * 1024)
+            mbr = bytearray(512)
+            mbr[:16] = b"PORTIX-T090-MBR\0"
+            mbr[440:444] = b"T090"
+            for i, (lba, n, _) in enumerate(T090_PARTICIONES):
+                o = 0x1BE + 16 * i
+                mbr[o + 4] = 0x83
+                mbr[o + 8:o + 16] = struct.pack("<II", lba, n)
+            mbr[510:512] = b"\x55\xaa"
+            f.seek(0)
+            f.write(mbr)
+        with tempfile.TemporaryDirectory(prefix="t090-arbol-") as arbol:
+            os.makedirs(os.path.join(arbol, "arbol"))
+            with open(os.path.join(arbol, "arbol", "hola.txt"), "w", encoding="utf-8") as h:
+                h.write(T090_HOLA)
+            for i, (lba, n, opciones) in enumerate(T090_PARTICIONES):
+                extra = ["-d", arbol] if i == 0 else []
+                cmd = [mke2fs, "-q", "-F", "-b", "1024", "-I", "256", *opciones, *extra,
+                       "-E", f"offset={lba * 512},root_owner=0:0", str(ruta), str(n // 2)]
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+                if r.returncode != 0:
+                    raise RuntimeError(f"mke2fs de la particion {i + 1} fallo: {r.stderr.strip()[:300]}")
+        return ruta
+    except BaseException:
+        try:
+            ruta.unlink()
+        except OSError:
+            pass
+        raise

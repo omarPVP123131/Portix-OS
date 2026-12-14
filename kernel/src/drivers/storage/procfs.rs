@@ -160,6 +160,9 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
     if rel == "self/mountinfo" {
         return Some((ProcFileType::MountInfo, false));
     }
+    if rel == "self/motivo_montaje" {
+        return Some((ProcFileType::MotivoMontaje(process::current_pid()), false));
+    }
     if rel == "self/cmdline" {
         let cur = process::current_pid();
         return Some((ProcFileType::ProcessCmdline(cur), false));
@@ -180,6 +183,7 @@ pub fn resolve_proc_path(path: &str) -> Option<(ProcFileType, bool)> {
             "maps" => Some((ProcFileType::ProcessMaps(pid), false)),
             "mounts" => Some((ProcFileType::Mounts, false)),
             "mountinfo" => Some((ProcFileType::MountInfo, false)),
+            "motivo_montaje" => Some((ProcFileType::MotivoMontaje(pid), false)),
             "symbols" | "symtab" => Some((ProcFileType::ProcessSymbols(pid), false)),
             _ => None,
         }
@@ -551,6 +555,7 @@ pub fn generate_content(ft: ProcFileType) -> Vec<u8> {
         ProcFileType::MountInfo => {
             crate::drivers::storage::vfs::proc_mountinfo().into_bytes()
         }
+        ProcFileType::MotivoMontaje(pid) => crate::syscall::montaje::motivo_de(pid).into_bytes(),
         ProcFileType::Modules => {
             // [2.2.0] Antes escribía siempre «demo_mod 2888 1 - Live 0x0» si
             // había algún módulo cargado, fuera cual fuera.
@@ -808,6 +813,7 @@ pub fn list_proc_dir(path: &str) -> Vec<(String, bool)> {
             entries.push((String::from("symbols"), false));
             entries.push((String::from("mounts"), false));
             entries.push((String::from("mountinfo"), false));
+            entries.push((String::from("motivo_montaje"), false));
         }
     }
     entries

@@ -55,6 +55,10 @@ Ninguna abierta.
   - Disco de prueba: el runner crea en cada pasada un disco en el puerto AHCI 1 con mke2fs (el
     `mkfs.ext2` de Portix solo escribe el superbloque).
   - vfat sobre un dispositivo: `EINVAL` honesto; montarlo de lectura y escritura es T-212.
+- **2026-11-28 · T-090 hecho.** Lo anterior, tal cual, con TEST 5007 a 5011. Hallazgo al hacerlo:
+  el driver AHCI calculaba los registros del puerto `p` en `abar + 0x100·(p+1)` (la especificación
+  dice `abar + 0x100 + 0x80·p`) y no veía ningún disco SATA fuera del puerto 0; se arregla en
+  T-090 por decisión del usuario.
 
 ## Criterio de aceptación
 

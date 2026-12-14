@@ -260,7 +260,11 @@ impl AhciController {
     #[inline(always)]
     fn w32(&self, off: usize, v: u32) { mmio::mmio_write32(self.abar, off, v) }
 
-    fn base_puerto(&self, p: usize) -> u64 { self.abar + 0x100 * (p as u64 + 1) }
+    /// Registros del puerto `p`: desde ABAR+0x100, 0x80 bytes cada uno (AHCI
+    /// 1.3.1, 3.3). [T-090] Antes el paso era 0x100: el «puerto 1» leía los
+    /// registros del 2, el «2» los del 4…; sólo el puerto 0 salía bien, y un
+    /// segundo disco SATA no se veía nunca.
+    fn base_puerto(&self, p: usize) -> u64 { self.abar + 0x100 + 0x80 * p as u64 }
 
     fn detener_motor(&mut self, p: usize) {
         let base = self.base_puerto(p);

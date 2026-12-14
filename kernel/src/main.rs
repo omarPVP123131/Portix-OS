@@ -524,7 +524,11 @@ unsafe {
                     let caja: alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros> = alloc::boxed::Box::new(fs);
                     if crate::drivers::storage::vfs::montar_generico("/", crate::drivers::storage::vfs::FsType::Ext2, caja) {
                         let disco = (b'a' + ext2_device_id.min(25) as u8) as char;
-                        crate::drivers::storage::vfs::fijar_origen("/", &alloc::format!("/dev/sd{}", disco));
+                        // [T-090] El nodo de la partición (`/dev/sda3`), el mismo de /dev.
+                        let origen = crate::drivers::storage::bloques::nombre_de(ext2_device_id, lba)
+                            .map(|n| alloc::format!("/dev/{}", n))
+                            .unwrap_or_else(|| alloc::format!("/dev/sd{}", disco));
+                        crate::drivers::storage::vfs::fijar_origen("/", &origen);
                         crate::drivers::storage::vfs::fijar_raiz_dispositivo(ext2_device_id, lba, n);
                         { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
                             serial::write_str("[EXT2] montado en / (raiz): device=");

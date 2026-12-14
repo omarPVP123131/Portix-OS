@@ -48,7 +48,10 @@ pub struct FsFileInfo {
 #[derive(Copy, Clone, PartialEq)]
 pub enum DeviceType {
     Kbd,
-    Sda,
+    /// [T-090] Nodo de bloque (`sdX`, `sdXN`, `srN`, `ramN`) por su código
+    /// mayor·256+menor (`drivers/storage/bloques.rs`). Antes sólo `Sda`, que
+    /// siempre leía el disco 0.
+    Bloque(u16),
     Null,
     Zero,
     Urandom,
@@ -103,6 +106,9 @@ pub enum ProcFileType {
     Mounts,
     /// `/proc/self/mountinfo` (GNU df, findmnt).
     MountInfo,
+    /// [T-090] `/proc/<pid>/motivo_montaje`: resultado y motivo del último
+    /// `mount`/`umount2` de ese proceso.
+    MotivoMontaje(u64),
     Modules,
     Stat,
     NvmeStatus,

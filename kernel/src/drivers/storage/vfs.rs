@@ -314,15 +314,19 @@ impl VfsState {
         }
     }
 
-    fn mount(&mut self, path: &str, fs_type: FsType) -> bool {
-        if self.count >= MAX_MOUNTS { return false; }
+    fn mount(&mut self, path: &str, fs_type: FsType) -> bool { self.mount_id(path, fs_type).is_some() }
+
+    /// Como `mount`, con el id del montaje nuevo.
+    fn mount_id(&mut self, path: &str, fs_type: FsType) -> Option<u64> {
+        if self.count >= MAX_MOUNTS { return None; }
         let n = path.len().min(63);
         let bytes = path.as_bytes();
         self.table[self.count].path[..n].copy_from_slice(&bytes[..n]);
         self.table[self.count].path[n] = 0;
         self.table[self.count].path_len = n;
         self.table[self.count].fs_type = fs_type;
-        self.table[self.count].id = SIGUIENTE_ID_MONTAJE.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        let id = SIGUIENTE_ID_MONTAJE.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        self.table[self.count].id = id;
         self.count += 1;
 
         if fs_type == FsType::RamFs && self.ramfs.is_none() {
@@ -339,18 +343,22 @@ impl VfsState {
         serial::write_str(" -> ");
         serial::write_str(path);
         serial::write_str("\n");
-        true
+        Some(id)
     }
 
-    fn unmount(&mut self, path: &str) -> bool {
+    /// Desmonta el montaje de `path` de más arriba (el último montado ahí,
+    /// como Linux) y devuelve su id. [T-090] Antes quitaba el primero: con dos
+    /// montajes en el mismo punto se iba el de debajo.
+    fn unmount(&mut self, path: &str) -> Option<u64> {
         let n = path.len().min(63);
         let bytes = path.as_bytes();
-        for i in 0..self.count {
+        for i in (0..self.count).rev() {
             if self.table[i].path_len == n && &self.table[i].path[..n] == &bytes[..n] {
                 // [2.2.0] Lo pendiente del sistema se vuelca antes de soltarlo, y
                 // su instancia se desplaza con la tabla: antes sólo se movía la
                 // tabla y cada montaje posterior quedaba con la instancia del
                 // siguiente (o sin ella).
+                let id_saliente = self.table[i].id;
                 let saliente = self.genericos[i].take();
                 if let Some(mut fs) = saliente { let _ = fs.sincronizar(); }
                 for j in i..(self.count - 1) {
@@ -361,10 +369,10 @@ impl VfsState {
                 serial::write_str("[VFS] unmounted ");
                 serial::write_str(path);
                 serial::write_str("\n");
-                return true;
+                return Some(id_saliente);
             }
         }
-        false
+        None
     }
 
     fn create_symlink(&mut self, target: &str, linkpath: &str) -> bool {
@@ -484,6 +492,90 @@ pub fn origen_de(punto: &str) -> Option<String> {
     ORIGENES.lock().iter().find(|(p, _)| p == punto).map(|(_, o)| o.clone())
 }
 
+/// [T-090] Un montaje de `mount(2)` con dispositivo de bloques detrás.
+#[derive(Clone)]
+pub struct MontajeDispositivo {
+    /// Id del montaje (0 hasta que entra en la tabla).
+    pub id: u64,
+    /// Nodo de origen (`/dev/sdc1`), lo que dicen `/proc/mounts` y `mountinfo`.
+    pub origen: String,
+    pub dispositivo: usize,
+    pub lba: u64,
+    pub sectores: u64,
+    pub solo_lectura: bool,
+    /// Si es de solo lectura sin pedirlo: por qué (sale en `mountinfo`).
+    pub motivo_ro: Option<String>,
+}
+
+/// [T-090] Los montajes con dispositivo, por id. Cerrojo antes que el del
+/// VFS, nunca al revés.
+static DISPOSITIVOS: Spinlock<Vec<MontajeDispositivo>> = Spinlock::new(Vec::new());
+
+/// [T-090] Monta `fs`, que lee `info.dispositivo` desde `info.lba`, en
+/// `punto`. Un volumen sólo se monta una vez: si sus sectores se solapan con
+/// los de otro montaje (o con la raíz), EBUSY y el motivo. Dos instancias
+/// del mismo ext2 tendrían cada una sus mapas de bits y su caché, y la
+/// segunda pisaría lo que escribe la primera; Linux, en cambio, comparte el
+/// superbloque y deja montar el mismo volumen en dos sitios.
+/// [T-090] EBUSY y el motivo si los sectores de `info` se solapan con los de
+/// otro montaje o con la raíz.
+pub fn comprobar_libre(info: &MontajeDispositivo) -> Result<(), (i32, String)> {
+    let puntos = montajes();
+    comprobar_libre_en(&DISPOSITIVOS.lock(), &puntos, info)
+}
+
+fn comprobar_libre_en(d: &[MontajeDispositivo], puntos: &[Montaje], info: &MontajeDispositivo) -> Result<(), (i32, String)> {
+    let fin = info.lba + info.sectores;
+    let solapa = |dev: usize, lba: u64, n: u64| dev == info.dispositivo && lba < fin && info.lba < lba + n;
+    if let Some((rd, rl, rn)) = raiz_dispositivo() {
+        if solapa(rd, rl, rn) {
+            return Err((16, alloc::format!("{} ya está montado: es el volumen de la raíz /", info.origen)));
+        }
+    }
+    if let Some(m) = d.iter().find(|m| solapa(m.dispositivo, m.lba, m.sectores)) {
+        let donde = puntos.iter().find(|p| p.id == m.id).map(|p| p.punto.clone()).unwrap_or_default();
+        return Err((16, alloc::format!("{} ya está montado en {} (desde {}): un volumen se monta una sola vez",
+            info.origen, donde, m.origen)));
+    }
+    Ok(())
+}
+
+/// [T-090] Monta `fs`, que lee `info.dispositivo` desde `info.lba`, en
+/// `punto`. Un volumen sólo se monta una vez: si sus sectores se solapan con
+/// los de otro montaje (o con la raíz), EBUSY y el motivo. Dos instancias
+/// del mismo ext2 tendrían cada una sus mapas de bits y su caché, y la
+/// segunda pisaría lo que escribe la primera; Linux, en cambio, comparte el
+/// superbloque y deja montar el mismo volumen en dos sitios.
+pub fn montar_dispositivo(punto: &str, fs_type: FsType, fs: alloc::boxed::Box<dyn crate::fs::SistemaDeFicheros>,
+                          mut info: MontajeDispositivo) -> Result<u64, (i32, String)> {
+    // La tabla antes del cerrojo: `montajes()` también lo toma.
+    let puntos = montajes();
+    let mut d = DISPOSITIVOS.lock();
+    comprobar_libre_en(&d, &puntos, &info)?;
+    let id = {
+        let mut g = VFS.lock();
+        if g.count >= MAX_MOUNTS { None } else {
+            let mut fs = fs;
+            fs.fijar_montaje(punto);
+            let idx = g.count;
+            let id = g.mount_id(punto, fs_type);
+            if id.is_some() { g.genericos[idx] = Some(fs); }
+            id
+        }
+    };
+    let Some(id) = id else {
+        return Err((16, alloc::format!("la tabla de montajes está llena ({} montajes)", MAX_MOUNTS)));
+    };
+    info.id = id;
+    d.push(info);
+    Ok(id)
+}
+
+/// [T-090] El montaje con dispositivo de id `id`, si lo es.
+pub fn dispositivo_de_montaje(id: u64) -> Option<MontajeDispositivo> {
+    DISPOSITIVOS.lock().iter().find(|m| m.id == id).cloned()
+}
+
 /// [2.1.0] `st_dev` del sistema de ficheros que sirve `path`: makedev(0, 16+i),
 /// con i el índice del montaje. Hasta 2.1.0 todos los ficheros tenían st_dev 0:
 /// GNU df/find/cp no distinguían /boot ni /tmp de la raíz (y dos ficheros de
@@ -534,7 +626,7 @@ pub struct Montaje {
     pub origen: String,
     pub opciones: String,
     /// Opciones del superbloque (última columna de `mountinfo`).
-    pub opciones_sb: &'static str,
+    pub opciones_sb: String,
     pub dev_menor: u32,
 }
 
@@ -564,11 +656,28 @@ pub fn montajes() -> Vec<Montaje> {
     // La raíz primero, como en Linux.
     tabla.sort_by_key(|(_, _, p, _)| if p == "/" { 0 } else { 1 });
     let mut v: Vec<Montaje> = Vec::new();
+    let disp = DISPOSITIVOS.lock().clone();
     for (i, id, p, t) in tabla {
-        let origen = origen_de(&p).unwrap_or_else(|| String::from(t));
-        let sb = if p == "/boot" { "ro" } else { "rw" };
+        // [T-090] Los de `mount(2)` con dispositivo llevan su nodo y sus
+        // opciones; el motivo de un solo lectura automático va en las del
+        // superbloque, sin espacios (mountinfo separa por ellos).
+        let (origen, sb, opciones_sb) = match disp.iter().find(|m| m.id == id) {
+            Some(m) => {
+                let ro = if m.solo_lectura { "ro" } else { "rw" };
+                let osb = match &m.motivo_ro {
+                    Some(mo) => alloc::format!("ro,portix_ro_auto={}",
+                        mo.replace(": ", ":").replace(", ", "+").replace(" (", "(").replace(' ', "_").replace(',', "+")),
+                    None => String::from(ro),
+                };
+                (m.origen.clone(), ro, osb)
+            }
+            None => {
+                let sb = if p == "/boot" { "ro" } else { "rw" };
+                (origen_de(&p).unwrap_or_else(|| String::from(t)), sb, String::from(sb))
+            }
+        };
         v.push(Montaje {
-            id, padre: id, opciones: alloc::format!("{},relatime", sb), opciones_sb: sb,
+            id, padre: id, opciones: alloc::format!("{},relatime", sb), opciones_sb,
             punto: p, tipo: t, origen, dev_menor: 16 + i as u32,
         });
     }
@@ -577,7 +686,7 @@ pub fn montajes() -> Vec<Montaje> {
         if id == 0 { continue; }
         v.push(Montaje {
             id, padre: id, punto: String::from(*punto), tipo: *tipo, origen: String::from(*origen),
-            opciones: String::from(*opciones), opciones_sb: "rw", dev_menor: *menor,
+            opciones: String::from(*opciones), opciones_sb: String::from("rw"), dev_menor: *menor,
         });
     }
     let contiene = |padre: &str, hijo: &str| -> bool {
@@ -634,7 +743,16 @@ pub fn mount(path: &str, fs_type: FsType) -> bool {
 }
 
 pub fn unmount(path: &str) -> bool {
-    VFS.lock().unmount(path)
+    let Some(id) = VFS.lock().unmount(path) else { return false };
+    // [T-090] Se olvida su dispositivo (el volumen se puede volver a montar)
+    // y, si en el punto no queda montaje, su origen.
+    DISPOSITIVOS.lock().retain(|m| m.id != id);
+    let queda = {
+        let g = VFS.lock();
+        (0..g.count).any(|i| g.table[i].path_len == path.len().min(63) && &g.table[i].path[..g.table[i].path_len] == path.as_bytes())
+    };
+    if !queda { ORIGENES.lock().retain(|(p, _)| p != path); }
+    true
 }
 
 pub fn create_symlink_universal(target: &str, linkpath: &str) -> bool {
@@ -950,9 +1068,10 @@ pub fn is_devfs_path(path: &str) -> bool {
     (path == "/dev" || path.starts_with("/dev/")) && !path.starts_with("/dev/shm")
 }
 
-/// Known device names under /dev/
+/// Known device names under /dev/. [T-090] Los nodos de bloque (antes un
+/// `sda` fijo) salen del registro de discos: `bloques::nodos()`.
 pub const DEVFS_ENTRIES: &[&str] = &[
-    "kbd", "sda", "null", "zero", "urandom", "ptmx", "dsp", "audio",
+    "kbd", "null", "zero", "urandom", "ptmx", "dsp", "audio",
     "tty",
     // Stub: Mesa (libgallium) y GTK4/SDL2 abren /dev/udmabuf al iniciar la
     // pila grafica. Abrirlo como dispositivo Null (ioctl falla limpio)

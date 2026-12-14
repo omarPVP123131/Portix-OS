@@ -64,13 +64,13 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
   [49386812990](https://github.com/omarPVP123131/Portix-OS/actions/runs/49386812990) (`5210408`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** todas las señales llegan aunque el proceso vuelva siempre a usuario por un cambio
-  de contexto: manejadores, `SIGTERM` y `SIGSTOP`, que lo detiene en el acto (T-211, certificado
-  con 3166). Antes, `SIGKILL` (T-210) y un Zombie que ya no retiene memoria (T-207).
-- **En curso:** T-090: que `mount(2)` monte de verdad el disco pedido, con mejoras propias sobre
-  Linux (`UUID=` y `LABEL=` en el núcleo, el motivo de cada fallo legible por el proceso, solo
-  lectura automática y `EBUSY` que dice qué PID retiene el montaje). Después, T-209 (NVMe como
-  disco) y T-105.
+- **Lo último:** `mount(2)` monta de verdad el disco pedido (T-090, por certificar con 3171), con
+  mejoras propias sobre Linux: nodos `/dev/sdX[N]` reales, `UUID=` y `LABEL=` resueltos en el
+  núcleo, el motivo de cada fallo en `/proc/self/motivo_montaje`, solo lectura automática ante
+  características desconocidas y `EBUSY` que dice qué PID retiene el montaje. De paso, el driver
+  AHCI ve por fin un segundo disco SATA. Antes, todas las señales tras un cambio de contexto
+  (T-211).
+- **En curso:** la CI de T-090. Después, T-209 (NVMe como disco) y T-105.
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

@@ -41,7 +41,7 @@ if __package__:
     from .verificaciones_b203 import (verificar_libstdcpp, paginas_desde_fichero,
                                       verificar_delta, verificar_mapeos_java)
     from .rutas_imagenes import (DISCOS_SILICIO, copia_privada, conservar_exclusivo,
-                                 crear_disco_patron, dentro_de_dist)
+                                 crear_disco_patron, crear_disco_t090, dentro_de_dist)
     from .verificaciones_t029 import ejecutar_busybox, registrar_paquete_busybox
     from .qmp_seguro import consultar_qmp
     from . import ntp_suite
@@ -50,7 +50,7 @@ else:
     from verificaciones_b203 import (verificar_libstdcpp, paginas_desde_fichero,
                                      verificar_delta, verificar_mapeos_java)
     from rutas_imagenes import (DISCOS_SILICIO, copia_privada, conservar_exclusivo,
-                               crear_disco_patron, dentro_de_dist)
+                               crear_disco_patron, crear_disco_t090, dentro_de_dist)
     from verificaciones_t029 import ejecutar_busybox, registrar_paquete_busybox
     from qmp_seguro import consultar_qmp
     import ntp_suite
@@ -613,6 +613,18 @@ class PortixHeadlessRunner:
             "-device", "intel-hda,id=hda",
             "-device", "hda-duplex,bus=hda.0,audiodev=snd0",
         ]
+        # [T-090] Puerto 1 del AHCI: disco con MBR y tres particiones ext2/ext4
+        # hechas con el mke2fs del anfitrion (el kernel lo ve como /dev/sdc).
+        # Nuevo en cada pasada: las pruebas de mount(2) escriben en el.
+        if getattr(self, "_disco_t090", None) is None:
+            try:
+                self._disco_t090 = crear_disco_t090()
+            except (OSError, ValueError, RuntimeError) as e:
+                print(f"[T-090] sin disco de prueba de mount: {e}")
+                self._disco_t090 = None
+        if self._disco_t090:
+            args += ["-drive", f"file={self._disco_t090},format=raw,if=none,id=drive-sata1",
+                     "-device", "ide-hd,bus=ahci.1,drive=drive-sata1"]
         return args
 
     def qmp(self, cmd, args=None):
@@ -1786,6 +1798,13 @@ class PortixHeadlessRunner:
                 _fh.write(_todo)
         except Exception:
             pass
+        disco_t090 = getattr(self, "_disco_t090", None)
+        if disco_t090 and terminado:
+            try:
+                os.unlink(disco_t090)
+                self._disco_t090 = None
+            except OSError:
+                pass
         copia = getattr(self, "_img_copia", None)
         retirar = terminado
         if copia and terminado and self.conservar and os.environ.get("PORTIX_CONSERVAR_IMG"):
@@ -8225,6 +8244,11 @@ class PortixHeadlessRunner:
         ("[TEST 5004] un manejador corre aunque el proceso vuelva siempre por un cambio de contexto", "TEST 5004: el manejador de SIGUSR1 corre en un proceso que vuelve por cambio de contexto y el sleep sigue devolviendo 0 (T-211)"),
         ("[TEST 5005] SIGTERM por defecto termina a un proceso que siempre cede la CPU en la syscall", "TEST 5005: SIGTERM sin manejador termina a un proceso que vuelve por cambio de contexto (T-211)"),
         ("[TEST 5006] SIGSTOP detiene en el acto a un proceso que siempre cede la CPU y SIGCONT lo reanuda", "TEST 5006: SIGSTOP detiene sin volver a Ring 3 a un proceso que vuelve por cambio de contexto y SIGCONT lo reanuda (T-211)"),
+        ("[TEST 5007] los nodos de bloque salen del registro de discos y de la MBR", "TEST 5007: /dev/sdX y /dev/sdXN son nodos de bloque reales (8:16n+p) que leen su particion (T-090)"),
+        ("[TEST 5008] mount monta la ext2 de la particion pedida y umount2 la vuelca y la suelta", "TEST 5008: mount monta la ext2 pedida por nodo, LABEL= y UUID=, y umount2 vuelca y suelta (T-090)"),
+        ("[TEST 5009] cada error de mount con su errno y su motivo, sin entrada vacia", "TEST 5009: ENOENT, ENOTBLK y EINVAL de mount con motivo en /proc/self/motivo_montaje y sin entrada vacia (T-090)"),
+        ("[TEST 5010] MS_RDONLY no escribe nada y una ro_compat desconocida monta de solo lectura", "TEST 5010: MS_RDONLY da EROFS sin escribir ningun sector y huge_file monta de solo lectura con motivo (T-090)"),
+        ("[TEST 5011] un volumen se monta una vez y umount2 ocupado da EBUSY nombrando el PID", "TEST 5011: doble mount EBUSY y umount2 ocupado EBUSY con el PID en el motivo (T-090)"),
         ("[TEST 4947] un solo nombre de dominio", "TEST 4947: uname y getdomainname con la misma fuente (T-103)"),
         ("[TEST 4948] ptrace con credenciales", "TEST 4948: ptrace solo sobre descendientes propios, PR_SET_PTRACER o root (T-159)"),
         ("[TEST 4949] pidfd_getfd y kcmp con credenciales", "TEST 4949: pidfd_getfd con la regla de ptrace y kcmp con la de lectura (T-159)"),

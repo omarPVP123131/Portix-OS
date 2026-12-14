@@ -44,14 +44,9 @@ en curso. Si lo necesitan, esperan o se pregunta.
    a) se congela hasta terminar B; b) avanza en paralelo; c) solo la limpieza 2.2.0.
 3. ¿Cómo encajan las versiones? Propuesta: la **2.2.0** se cierra con las etapas 0 y A (más lo ya
    hecho), la **2.3.0** con B, y así sucesivamente; el ROADMAP se reescribe desde aquí.
-4. **Abierta (T-140).** ¿Se sigue permitiendo **repetir el tag** de una versión publicada para
-   cambiar sus imágenes (`docs/VERSIONADO.md`, «Actualizar una versión»)? Hoy se usa también para
-   «un arreglo que no merece una 2.1.2», y eso choca con lo aprobado: el parche existe justo para
-   los arreglos, y una versión publicada debería ser siempre el mismo código.
-   a) **(recomendada)** solo para reconstruir imágenes del **mismo código** que el tag publicado
-   (fallo de empaquetado o de la CI); un cambio en lo que lleva la imagen es un parche nuevo;
-   b) se mantiene como está; c) se prohíbe: cualquier cambio, aunque sea de empaquetado, es un parche.
-   Mientras no decidas no se repite ningún tag.
+4. **Decidida (2026-11-28).** Repetir el tag de una versión publicada: solo para reconstruir las
+   imágenes del **mismo código** que el tag publicado (fallo de empaquetado o de la CI). Un cambio
+   en lo que lleva la imagen es un parche nuevo.
 
 ## Versiones (pregunta 3, aprobada)
 
@@ -92,7 +87,7 @@ que ahora solo describe cómo se hace:
    dónde está la evidencia.
 
 Lo que contradecía al plan no se aplica: la «línea 2.x» de `VERSIONADO.md` (`v2.x.0` para hitos del
-roadmap gráfico) la sustituye la pregunta 3; repetir el tag espera a la pregunta 4.
+roadmap gráfico) la sustituye la pregunta 3; repetir el tag lo decide la pregunta 4 (solo con el mismo código).
 
 ## Decisiones
 
@@ -107,6 +102,11 @@ roadmap gráfico) la sustituye la pregunta 3; repetir el tag espera a la pregunt
 - **2026-11-28 · Regla de T-140 aplicada a `VERSIONADO.md`:** cuatro reglas de publicación quedan
   aprobadas antes del plan (sección «Publicación»); la «línea 2.x» se retira porque la sustituye la
   pregunta 3; repetir el tag pasa a pregunta abierta (4) y no se usa mientras tanto.
+
+- **2026-11-28 · Pregunta 4 → repetir el tag solo con el mismo código** (decisión del usuario, la
+  recomendada). El tag se puede volver a lanzar para reconstruir las imágenes del commit publicado si
+  falló el empaquetado o la CI; nunca apunta a otro commit. Cualquier arreglo, por pequeño que sea,
+  es un parche (2.1.2). `docs/VERSIONADO.md` lo describe.
 
 ## Criterio de aceptación
 

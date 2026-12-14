@@ -1,16 +1,16 @@
 # RFC-0024 · Reglas de ingeniería: qué se exige a cada cambio
 
-- **Estado:** Aprobada (2026-11-28, regla de T-140: solo lo que ya se cumplía antes del plan y no lo contradice; lo que no se cumple queda en «Preguntas para el usuario» y no se aplica)
+- **Estado:** Aprobada (2026-11-28, regla de T-140; las preguntas 1 a 5 las decidió el usuario el 2026-11-28)
 - **Etapa:** continua
 - **Depende de:** RFC-0001, RFC-0006, RFC-0011, RFC-0012
-- **Tickets:** T-140
+- **Tickets:** T-140, T-096, T-214 … T-217
 - **Sustituye / absorbe:** las reglas de `docs/CODING_STANDARDS.md`, las secciones «Reglas de código» y «Reglas de arquitectura» de `CONTRIBUTING.md` y las reglas de `docs/METODOLOGIA_DEPURACION.md`
 - **Creada:** 2026-11-28 (commit `bfb57fd`) · **Última revisión:** 2026-11-28
 
 ## Resumen
 
 Junta en un sitio las reglas de código que estaban repartidas en tres documentos. Seis ya se cumplían y quedan aprobadas.
-Cuatro no se cumplen (`// SAFETY:` en cada `unsafe`, cero avisos, C estricto, revisión de C) y esperan tu decisión; las que contradecían al plan se retiran.
+Cuatro no se cumplían (`// SAFETY:` en cada `unsafe`, cero avisos, C estricto, revisión de C): el usuario las aprobó el 2026-11-28 y cada una tiene su ticket. Las que contradecían al plan se retiran.
 
 ## Problema
 
@@ -60,32 +60,23 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
 - La frontera del núcleo son dos puertas, nativa y Linux (RFC-0012), no solo `int $0x80`.
 - La consola del núcleo no gana órdenes: se queda en consola de texto (RFC-0014, RFC-0015).
 
+**Aprobado por el usuario (2026-11-28, preguntas 1 a 4), con ticket:**
+
+7. **`// SAFETY:` en cada `unsafe`** del código nuevo y del que se toque, comprobado (T-214); la
+   deuda se paga por etapas (T-215: B, y el resto con T-143 en D).
+8. **Cero avisos del compilador:** se corrigen los de hoy y el núcleo compila con `-D warnings` (T-096).
+9. **C con `-Werror`**, con el `-std` que ya compila; el código de terceros de `userland/linux-gui`
+   no se fuerza (T-216).
+10. **Reglas de C** (`gets`/`strcpy` sin límite, `malloc` con su `free`, guardas en los `.h`, tipos de
+    `stdint.h`): se miden con un script y lo que falle va a un ticket (T-217).
+
 **Guía de estilo, no regla:** nombres descriptivos, funciones cortas, comentar el porqué, documentar
 los registros que toca una rutina de ensamblador. Siguen en `CODING_STANDARDS.md` como guía; no
 se comprueban y no bloquean un cambio.
 
 ## Preguntas para el usuario
 
-Ninguna de estas reglas se aplica hasta que decidas. Mi recomendación va primero en cada una.
-
-1. **`// SAFETY:` en cada `unsafe`** (hoy 12 de 993):
-   a) obligatorio en el código nuevo y en lo que se toque (lint `clippy::undocumented_unsafe_blocks`
-   por módulo, como los lints de pánico de RFC-0006), y la deuda se paga por etapas;
-   b) obligatorio en todo el núcleo ya, en un ticket propio de la etapa B;
-   c) se retira la regla.
-2. **Cero avisos del compilador** (hoy 8):
-   a) se corrigen los 8 y la CI compila el núcleo con `-D warnings`;
-   b) solo se avisa en la CI, sin bloquear;
-   c) se retira la regla.
-3. **C estricto** (`-Werror -pedantic -std=c99`; hoy solo `-Wall -Wextra`):
-   a) `-Werror` sí, y `-std` el que ya compila (no forzar C99 en el código de terceros de `linux-gui`);
-   b) las cuatro opciones tal cual;
-   c) se retira la regla.
-4. **Reglas de C sin medir** (`strcpy` sin límite, `malloc`/`free`, guardas, `stdint.h`):
-   a) se mide con un script sobre los 9 ficheros y lo que falle va a un ticket;
-   b) se retiran.
-5. **Confirmar las retiradas** de «Lo que ya decide otra RFC»: la regla suelta desaparece y manda la RFC.
-   a) sí (recomendado); b) alguna se conserva (¿cuál?).
+Ninguna abierta. Las cinco de T-140 las decidió el usuario el 2026-11-28 (abajo, en «Decisiones»).
 
 ## Decisiones
 
@@ -94,6 +85,14 @@ Ninguna de estas reglas se aplica hasta que decidas. Mi recomendación va primer
   queda como pregunta abierta y no se aplica. Aplicada aquí: seis reglas aprobadas antes del plan,
   cuatro retiradas porque otra RFC aprobada ya decide lo contrario o lo programa (pregunta 5) y
   cuatro preguntas abiertas.
+
+- **2026-11-28 · Preguntas 1 a 5 (decisión del usuario, la recomendada en las cinco).**
+  1. `// SAFETY:` obligatorio en el código nuevo y en lo que se toque, con lint
+     `clippy::undocumented_unsafe_blocks` por módulo; la deuda, por etapas (T-214, T-215).
+  2. Se corrigen los 8 avisos y la CI compila el núcleo con `-D warnings` (T-096, que pasa a la etapa 0).
+  3. `-Werror` sí y `-std` el que ya compila, sin forzar C99 en `linux-gui` (T-216).
+  4. Las reglas de C se miden con un script y lo que falle va a un ticket (T-217).
+  5. Se confirman las retiradas: la regla suelta desaparece y manda la RFC.
 
 ## Criterio de aceptación
 

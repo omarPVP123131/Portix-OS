@@ -10,6 +10,11 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 > **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
 
+**Plan: decisiones del usuario sobre las preguntas abiertas.** Sin cambios de código todavía.
+- RFC-0024, las cinco preguntas de T-140, con la opción recomendada: `// SAFETY:` obligatorio en el código nuevo y en lo que se toque (T-214) y la deuda por etapas (T-215); cero avisos, con el núcleo compilado con `-D warnings` (T-096, que pasa a la etapa 0); C con `-Werror` y el `-std` que ya compila (T-216); las reglas de C se miden con un script (T-217); se confirman las retiradas.
+- RFC-0003, pregunta 4: repetir el tag de una versión publicada solo sirve para reconstruir las imágenes del mismo código; un arreglo es un parche. `docs/VERSIONADO.md` al día.
+- T-166: `/bin/init` correrá de verdad como pid 1 y recogerá huérfanos, en vez de documentarlo como marcador.
+
 **Etapa 0: cada namespace NVMe es un disco (T-209, RFC-0014).** Hallazgo de T-193. Salidas en [`docs/evidencias/t209/`](docs/evidencias/t209/antes.md).
 - *Antes:* el driver NVMe arrancaba el controlador y leía y escribía bloques, pero no se registraba como disco: sin nodo en `/dev`, sin `/proc/diskstats`, sin montaje y sin raíz. Con `portix.img` solo en un NVMe, el arranque acababa en el modo degradado.
 - *Cambio* (alternativa propia donde mejora a Linux, a criterio con esa regla del usuario):

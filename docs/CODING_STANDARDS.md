@@ -18,9 +18,9 @@ orienta pero no bloquea un cambio. Si algo de aquí contradice a una RFC, manda 
 | Depurar midiendo: [`METODOLOGIA_DEPURACION.md`](METODOLOGIA_DEPURACION.md) | aprobada |
 | Sin `unwrap`/`expect`/`panic!` alcanzables | la fija RFC-0006: T-064 (etapa B) y T-143 (etapa D) |
 | Todo puntero de usuario pasa por `UserPtr`/`UserSlice` | la fija RFC-0006: T-061 (etapa B) |
-| `// SAFETY:` antes de cada `unsafe` | **pregunta abierta** (RFC-0024, pregunta 1) |
-| Cero avisos del compilador | **pregunta abierta** (RFC-0024, pregunta 2) |
-| Opciones estrictas para C y reglas de C (`strcpy`, `malloc`/`free`, guardas) | **preguntas abiertas** (RFC-0024, preguntas 3 y 4) |
+| `// SAFETY:` antes de cada `unsafe` | aprobada: obligatorio en lo nuevo y en lo que se toque (T-214); la deuda, por etapas (T-215) |
+| Cero avisos del compilador | aprobada: el núcleo compila con `-D warnings` (T-096) |
+| C con `-Werror` y el `-std` que ya compila; reglas de C (`strcpy`, `malloc`/`free`, guardas) medidas con un script | aprobada: T-216 y T-217 |
 
 La frontera del núcleo tiene dos puertas, `int 0x80` para la ABI nativa y `syscall` para la de
 Linux ([RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md)).
@@ -31,7 +31,7 @@ Linux ([RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md)).
 
 - Variables inmutables salvo que la mutación haga falta.
 - `unsafe` lo más pequeño posible y envuelto en una abstracción segura; explicar con
-  `// SAFETY:` por qué es correcto (que sea obligatorio lo decide la pregunta 1 de RFC-0024).
+  `// SAFETY:` por qué es correcto (obligatorio en lo nuevo y en lo que se toque, RFC-0024).
 - Propagar errores con `?` antes que con `match` anidados.
 - En el núcleo, `alloc::vec::Vec` y `core::…`, nunca `std::`.
 

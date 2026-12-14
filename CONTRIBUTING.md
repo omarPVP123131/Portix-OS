@@ -58,7 +58,7 @@ que puede fallar. Buenos puntos de entrada:
 
 | Área | Dificultad | Dónde |
 |------|-----------|-------|
-| Quitar los avisos de compilación (`slot`, `pipe_id`) | Baja | T-096 |
+| Corregir los avisos de compilación del núcleo y compilar con `-D warnings` | Baja | T-096 |
 | Que `chdir` a una ruta que no existe dé `ENOENT`, como Linux | Baja | T-180 |
 | `/proc/*/mountinfo` con los ids reales de la tabla de montajes | Media | T-158 |
 | Que el planificador respete el nice (medir el reparto de CPU) | Media | T-155 |
@@ -211,7 +211,7 @@ Las reglas que se exigen a cada cambio están en
 - El núcleo es `no_std` y sin crates externas: `alloc::vec::Vec` y `core::…`, nunca `std::`.
 - Un cambio está hecho cuando compila, pasan las pruebas de su ticket y queda en el `CHANGELOG.md`.
 - Sin `unwrap`/`expect` alcanzables desde un programa: el calendario lo fija RFC-0006.
-- Explica cada `unsafe` con un comentario `// SAFETY:` (si será obligatorio lo decide RFC-0024).
+- Explica cada `unsafe` con un comentario `// SAFETY:`: es obligatorio en el código nuevo y en el que toques (RFC-0024).
 
 ### Zonas críticas: pregunta antes
 

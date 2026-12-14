@@ -67,9 +67,9 @@ Aprobada (RFC-0011):
 
 | Etapa | Qué | RFC | Tickets | Estado |
 |---|---|---|---|---|
-| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0013, 0014, 0025 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142, T-148, T-150, T-151, T-154, T-158 … T-167, T-170 … T-175, T-177 … T-193, T-206 … T-211, T-090 | en curso: decisiones cerradas; hechos T-050…T-055, T-097…T-100, T-103, T-104, T-107, T-108, T-110, T-134, T-135, T-140…T-142, T-148 y T-159…T-165, T-167, T-171, T-173, T-106, T-178, T-179, T-109, T-151, T-172, T-175, T-174, T-187, T-189, T-186, T-191, T-150, T-154, T-158, T-181, T-185, T-190, T-193, T-207, T-210, T-211 y T-090; faltan la limpieza (T-105, T-166, hallazgo de T-162, T-170, hallazgo de T-163, T-177, hallazgo de T-106, y T-180, T-182 y T-183, hallazgos de T-109, T-184, hallazgo de T-151, y T-188, hallazgo de T-104, y T-192, hallazgo de T-150, y T-206, hallazgo de T-158, y T-208, hallazgo de T-190, y T-209, hallazgo de T-193) |
+| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0013, 0014, 0024, 0025 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142, T-148, T-150, T-151, T-154, T-158 … T-167, T-170 … T-175, T-177 … T-193, T-206 … T-211, T-090, T-096, T-214, T-216, T-217 | en curso: decisiones cerradas; hechos T-050…T-055, T-097…T-100, T-103, T-104, T-107, T-108, T-110, T-134, T-135, T-140…T-142, T-148 y T-159…T-165, T-167, T-171, T-173, T-106, T-178, T-179, T-109, T-151, T-172, T-175, T-174, T-187, T-189, T-186, T-191, T-150, T-154, T-158, T-181, T-185, T-190, T-193, T-207, T-210, T-211 y T-090; faltan la limpieza (T-105, T-166, hallazgo de T-162, T-170, hallazgo de T-163, T-177, hallazgo de T-106, y T-180, T-182 y T-183, hallazgos de T-109, T-184, hallazgo de T-151, y T-188, hallazgo de T-104, y T-192, hallazgo de T-150, y T-206, hallazgo de T-158, y T-208, hallazgo de T-190, y T-209, hallazgo de T-193; y T-096, T-214, T-216 y T-217, reglas de RFC-0024) |
 | **A. Cerrar agujeros** | llamadas privilegiadas (solo root), ABI por proceso en `vigilar`, aleatoriedad segura | 0004, 0005, 0007, 0014 | T-056…T-059, T-091, T-152, T-153, T-156, T-157 | lista para empezar; T-056 y T-057 adelantados y hechos (excepción aprobada: el agujero de seguridad va tras los bloques 1 y 2 de la etapa 0); faltan T-058, T-059, T-091, T-152, T-153, T-156 y T-157 |
-| **B. Sin paradas** | copias recuperables, `UserPtr`, sin pánicos, fuzzer | 0006, 0014 | T-060…T-066, T-092…T-096, T-101, T-155, T-176 | aprobado, en espera |
+| **B. Sin paradas** | copias recuperables, `UserPtr`, sin pánicos, fuzzer | 0006, 0014, 0024 | T-060…T-066, T-092…T-095, T-101, T-155, T-176, T-215 | aprobado, en espera |
 | **C. Protecciones** | SMEP/SMAP/UMIP, W^X, guardas, ASLR, línea base honesta | 0007 | T-067…T-072, T-124, T-133, T-147 | aprobado, en espera |
 | **D. Optimización por diseño** | objetos, cerrojo por VMA, reclamación propia; fin del cerrojo grande; diseño de componentes intercambiables | 0008, 0013, 0017, 0023 | T-073…T-077, T-080…T-089, T-102, T-143, T-204, T-212, T-213 (T-090 pasó a la etapa 0) | aprobado, en espera |
 | **E. Lo propio** | ABI nativa nueva (permisos por recurso primero), concesión de dispositivos, aislar por defecto, `pxc`, drivers en Ring 3 reemplazables en caliente, A/B | 0004, 0009, 0010, 0020, 0021, 0023 | T-078, T-079, T-201, T-139, T-131, T-008, T-009, T-144, T-145, T-205 | aprobado, en espera |
@@ -103,11 +103,11 @@ Aprobada (RFC-0011):
 | [0021](rfc/RFC-0021-rasgos-de-identidad.md) | Drivers reiniciables, A/B, Wine | Aprobada (revisada) | E, F |
 | [0022](rfc/RFC-0022-hardware-fisico.md) | Hardware físico | Aprobada (dirección) | F |
 | [0023](rfc/RFC-0023-cambio-en-caliente.md) | Cambiar partes del sistema en caliente | **Aprobada** | C, E, F |
-| [0024](rfc/RFC-0024-reglas-de-ingenieria.md) | Reglas de ingeniería: qué se exige a cada cambio | Aprobada (lo anterior al plan; 5 preguntas abiertas) | continua |
+| [0024](rfc/RFC-0024-reglas-de-ingenieria.md) | Reglas de ingeniería: qué se exige a cada cambio | **Aprobada** | continua |
 | [0025](rfc/RFC-0025-credenciales.md) | Credenciales en las llamadas que actúan sobre otros (urgente) | **Aprobada** | 0 |
 
-**Tickets:** 170 en [`TICKETS.md`](TICKETS.md): 57 hechos, 29 listos, 81 en espera de su etapa,
-3 del usuario y ninguno bloqueado (las 25 RFC están aprobadas; RFC-0003 y RFC-0024 tienen preguntas abiertas de T-140).
+**Tickets:** 174 en [`TICKETS.md`](TICKETS.md): 57 hechos, 32 listos, 82 en espera de su etapa,
+3 del usuario y ninguno bloqueado (las 25 RFC están aprobadas y sin preguntas abiertas).
 
 ## 5. Decisiones
 
@@ -161,12 +161,14 @@ Aprobada (RFC-0011):
 | 2026-11-28 | Las demás señales en la vuelta a usuario tras un cambio de contexto (T-211, P1, antes de T-090): manejador, terminar e ignorar se entregan ahí; la parada es exacta (`reanudar_en_usuario` devuelve otro marco y el stub cambia a él, como el despachador); las syscalls rebobinadas siguen decidiendo `EINTR` o reinicio al reejecutarse | 0025 | T-211 |
 | 2026-11-28 | Diseño de T-090, con alternativas propias donde mejoran a Linux: el núcleo resuelve `UUID=` y `LABEL=` en `mount(2)` (en Linux lo hace mount(8) con libblkid), el motivo de cada fallo se lee en `/proc/self/motivo_montaje` (Linux lo deja en dmesg), las características `ro_compat` desconocidas montan de solo lectura con el motivo en `mountinfo`, `umount2` ocupado dice qué PID lo retiene y el mismo volumen dos veces da `EBUSY`; nodos `/dev/sdX[N]` reales; disco de prueba del runner con mke2fs; vfat sobre dispositivo es T-212 | 0013 | T-090, T-212 |
 | 2026-11-28 | Diseño de T-209 (el usuario lo deja a criterio, con la regla de buscar lo propio si mejora a Linux): nombres `nvme<c>n<n>p<N>` de Linux, con menores fijos; un namespace de 4 KiB sirve a una ext2 de 1 KiB porque el driver traduce (en Linux no monta); sondeo como hoy, y MSI-X con colas por CPU a T-213 (P3, etapa D); pruebas: arranque con la raíz en NVMe y `test_posix` | 0013, 0014 | T-209, T-213 |
+| 2026-11-28 | Reglas de código de T-140: `// SAFETY:` en lo nuevo y en lo que se toque, con la deuda por etapas; cero avisos con `-D warnings`; C con `-Werror` y el `-std` que ya compila; reglas de C medidas con un script; retiradas confirmadas | 0024 | T-096, T-214 … T-217 |
+| 2026-11-28 | Repetir el tag de una versión publicada solo para reconstruir las imágenes del mismo código; un arreglo es un parche | 0003 | `VERSIONADO.md` |
+| 2026-11-28 | El pid 1 (`/bin/init`) corre de verdad y recoge huérfanos, en vez de documentarlo como marcador | 0014 | T-166 |
 
 ### Pendientes
 
-Ninguna de dirección (RFC-0025 decidida el 2026-11-28). Abiertas de T-140, de detalle: repetir el tag de
-una versión publicada (RFC-0003, pregunta 4) y cuatro reglas de código más la confirmación de las
-retiradas (RFC-0024, preguntas 1–5). Las próximas preguntas serán de diseño
+Ninguna abierta: las de T-140 (RFC-0003, pregunta 4, y RFC-0024, preguntas 1–5) se decidieron el 2026-11-28.
+Las próximas preguntas serán de diseño
 concreto: una RFC por idea de la ABI nativa, la firma de módulos, el formato del traspaso de estado…
 Cada una se pregunta cuando su etapa se acerque.
 

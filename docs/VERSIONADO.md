@@ -79,17 +79,14 @@ tag se acumula en la sección `[Sin publicar]` del `CHANGELOG.md` hasta su relea
 | `portix-os-X.Y.Z-src.tar.gz`, `.zip` | `git archive` del commit construido |
 | `SHA256SUMS`, `LEEME-ARTEFACTOS.md` | sumas e instrucciones |
 
-### Actualizar una versión
+### Reconstruir las imágenes de una versión
 
-> **Suspendido** hasta que se responda la pregunta 4 de RFC-0003: un arreglo de código choca con
-> SemVer (para eso está el parche) y una versión publicada debería ser siempre el mismo código.
-> Mientras tanto no se repite ningún tag. Lo de abajo describe cómo funciona la CI.
-
-Para corregir una versión ya publicada **sin subir el número** (un arreglo que
-no merece una 2.1.2, unas imágenes que salieron mal), se repite el tag:
+Una versión publicada es siempre el mismo código (RFC-0003, pregunta 4). Repetir su tag solo sirve
+para **reconstruir las imágenes del mismo commit** cuando falló el empaquetado o la CI. Cualquier
+cambio en lo que lleva la imagen, aunque sea un arreglo pequeño, es un parche nuevo (2.1.2).
 
 ```bash
-git tag -f v2.1.1 <commit>            # normalmente, el master con el arreglo
+git tag -f v2.1.1 $(git rev-parse v2.1.1^{commit})   # el mismo commit que ya tenía el tag
 git push -f origin refs/tags/v2.1.1
 ```
 
@@ -97,22 +94,15 @@ La CI hace lo mismo que la primera vez (construir, arrancar en QEMU, suite
 completa y certificación) y, como la release ya existe:
 
 - sustituye cada fichero por el nuevo (`gh release upload --clobber`);
-- **borra** los ficheros de la release que este run ya no genera, para que
-  nunca convivan imágenes de dos commits;
+- **borra** los ficheros de la release que este run ya no genera;
 - sube el `SHA256SUMS` nuevo y una atestación nueva para cada fichero;
 - deja las notas de la release y sustituye la sección «Imágenes» por otra con
   el commit, la fecha y el run, y el aviso «Imágenes **actualizadas** sin
   cambiar el número de versión».
 
-Si la certificación falla, la release se queda como estaba. Si el tag se mueve
-otra vez mientras el run trabaja, ese run no publica y lo hace el del commit
-nuevo. El código del commit tiene que seguir diciendo esa versión (un master que
-ya es 2.2.0 no se puede etiquetar como v2.1.1). Cuando el cambio altera lo que
-el usuario ve o la ABI, es una versión nueva, no una actualización.
-
-Lo mismo se consigue sin mover el tag con «Run workflow» sobre una rama y el
-campo `tag` relleno: las imágenes se construyen desde esa rama y se adjuntan a
-la release de ese tag con las mismas reglas.
+Si la certificación falla, la release se queda como estaba. Mover el tag a otro commit o usar
+«Run workflow» con el campo `tag` sobre una rama distinta no se hace: sería otro código con el
+mismo número.
 
 Cada push a `master` y cada pull request dejan los mismos ficheros como
 artefactos del workflow durante 14 días.

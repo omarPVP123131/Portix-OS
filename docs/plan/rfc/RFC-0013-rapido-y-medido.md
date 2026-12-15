@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (revisada el 2026-11-28: la optimización va en la etapa D según RFC-0003, y las comparaciones con Linux solo valen con las mitigaciones activas según RFC-0007)
 - **Etapa:** D
 - **Depende de:** RFC-0003, RFC-0007
-- **Tickets:** T-080 … T-082, T-084 … T-086, T-088 … T-090, T-204, T-212, T-213
+- **Tickets:** T-080 … T-082, T-084 … T-086, T-088 … T-090, T-204, T-212, T-213, T-235 … T-239
 - **Sustituye / absorbe:** «Dirección» 1 de `ROADMAP.md`, §3 de `PENDIENTES.md`, `LINEA_BASE.md` (sigue como referencia)
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -62,10 +62,21 @@ Ninguna abierta.
 - **2026-11-28 · Diseño de T-209 → T-213.** El NVMe se registra como disco con el camino de hoy:
   una cola de E/S y sondeo de la cola de completación. Las interrupciones MSI-X y una cola por CPU
   son optimización y van a T-213 (P3, etapa D), medidas contra el sondeo con la misma carga.
+- **2026-11-28 · El tamaño de la ISO → T-235 … T-239, en la etapa 0** (pregunta del usuario: «¿por
+  qué pesa tanto la ISO?»; decisión: «quiero todos los cambios»). La `portix.iso` de la
+  2.2.0-alpha.2 mide 132 MB, medidos sobre la imagen construida:
+  - `boot_cd.img` (BIOS), 57 MB: cargador, núcleo de 3,8 MB y la raíz (`PXRDISK1`) de 51 MB;
+  - `efi.img` (UEFI), 74 MB: `BOOTX64.EFI`, el núcleo, la misma raíz otra vez y unos 16 MB de ceros;
+  - la raíz: 16 MB de bibliotecas de Debian, 8 MB de `gconv`, 7 MB de `arranque.img` (la zona de
+    arranque que copia `install`, con el núcleo tres veces) y 7 MB de `/bin`.
+
+  La ISO no va comprimida: con `xz` queda en 22 MB. El margen de la FAT es T-235, la copia doble
+  T-236, `gconv` T-237, `arranque.img` T-238 y la compresión T-239. Se adelantan a la etapa 0 como
+  T-090: es tamaño que se descarga en cada preversión, no optimización de rendimiento.
 
 ## Criterio de aceptación
 
-Se cumple cuando sus tickets (T-080 … T-082, T-084 … T-086, T-088 … T-090, T-204, T-212, T-213) están en «Hecho», cada uno con su propio
+Se cumple cuando sus tickets (T-080 … T-082, T-084 … T-086, T-088 … T-090, T-204, T-212, T-213, T-235 … T-239) están en «Hecho», cada uno con su propio
 criterio en [`TICKETS.md`](../TICKETS.md).
 
 ## Historial

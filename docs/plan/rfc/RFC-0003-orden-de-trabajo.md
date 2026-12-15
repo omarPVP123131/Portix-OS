@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: orden A → F; producto después de B; SemVer con significado fijo y freno automático)
 - **Etapa:** continua
 - **Depende de:** RFC-0002
-- **Tickets:** T-142, T-232 (orden: T-232, T-226, T-219 … T-225, T-188, T-217, T-166, T-105)
+- **Tickets:** T-142, T-232 (orden: T-232, T-226, T-219 … T-225, T-188, T-217, T-166, T-105, T-235 … T-239)
 - **Sustituye / absorbe:** el orden de versiones de `ROADMAP.md` (2.2.0 … 2.6.0) para lo que toque al núcleo
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 

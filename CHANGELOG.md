@@ -8,6 +8,10 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 **Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.2. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con DOOM, T-226, run 49655567467, `e74b754`, la última; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
 
+**Plan: el tamaño de la ISO (T-235 … T-239, RFC-0013, etapa 0; decisión del usuario).** Sin cambios de código.
+- La `portix.iso` de la 2.2.0-alpha.2 mide 132 MB: la raíz de 51 MB va dos veces (BIOS y UEFI), la FAT de UEFI lleva unos 16 MB de ceros, y la raíz trae 8 MB de `gconv` y 7 MB de `arranque.img` con el núcleo repetido. Sin comprimir: con `xz` queda en 22 MB.
+- Margen de la FAT (T-235), una sola copia de la raíz (T-236), `gconv` mínimo (T-237), `install` sin copia del núcleo y con prueba (T-238) y raíz comprimida (T-239). Detalle en RFC-0013.
+
 ## [v2.2.0-alpha.2] - 2026-11-28 (preversión de la 2.2.0: DOOM dentro de `portix-wm`)
 
 Segunda preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.1. El historial de totales está en la cabecera de la 2.2.0-alpha.1.

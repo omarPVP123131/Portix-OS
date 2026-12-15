@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28, regla de T-140; las preguntas 1 a 5 las decidió el usuario el 2026-11-28)
 - **Etapa:** continua
 - **Depende de:** RFC-0001, RFC-0006, RFC-0011, RFC-0012
-- **Tickets:** T-140, T-096, T-214 … T-217
+- **Tickets:** T-140, T-096, T-214 … T-218
 - **Sustituye / absorbe:** las reglas de `docs/CODING_STANDARDS.md`, las secciones «Reglas de código» y «Reglas de arquitectura» de `CONTRIBUTING.md` y las reglas de `docs/METODOLOGIA_DEPURACION.md`
 - **Creada:** 2026-11-28 (commit `bfb57fd`) · **Última revisión:** 2026-11-28
 
@@ -29,7 +29,7 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
 | Todo puntero de usuario se valida antes de usarlo | `CODING_STANDARDS.md` §1.3 | **en parte** | 77 `from_raw_parts` de usuario; lo cierra T-061 (RFC-0006, etapa B) |
 | La frontera es solo `int $0x80` | `CODING_STANDARDS.md` §1.3 | **no**, y contradice al plan | RFC-0012: dos puertas, `int 0x80` nativa y `syscall` de Linux |
 | `// SAFETY:` antes de cada `unsafe` | `CODING_STANDARDS.md` §2.1, `CONTRIBUTING.md` | **no**: 12 de 993 bloques | `grep -c "unsafe {"` y `"// SAFETY"` en `kernel/src` |
-| Cero avisos del compilador (`deny(warnings)`) | `CODING_STANDARDS.md` §2.1 | **sí** en el núcleo desde T-096: `#![deny(warnings)]` en `kernel/src/main.rs`, que `scripts/verificar_reglas.py` comprueba; antes, 8 avisos y nada lo imponía | build de `c27f1b9` (`unreachable expression` en `arch/isr_handlers.rs:1202`, `unsafe` innecesarios en `arch/fpu.rs:77` y `arch/smp.rs:1315`, …); el aviso del cargador UEFI (`boot/efi/src/main.rs:350`) queda aparte |
+| Cero avisos del compilador (`deny(warnings)`) | `CODING_STANDARDS.md` §2.1 | **sí** en el núcleo desde T-096 y en el cargador UEFI desde T-218: `#![deny(warnings)]` en los dos `main.rs`, que `scripts/verificar_reglas.py` comprueba; antes, 8 avisos y nada lo imponía | build de `c27f1b9` (`unreachable expression` en `arch/isr_handlers.rs:1202`, `unsafe` innecesarios en `arch/fpu.rs:77` y `arch/smp.rs:1315`, …); el cargador UEFI (`boot/efi/src/main.rs`), también desde T-218 |
 | C con `-Wall -Wextra -Werror -pedantic -std=c99` | `CODING_STANDARDS.md` §2.2 | **en parte**: `-Wall -Wextra`, sin `-Werror` ni `-pedantic` | `scripts/build.py:1690` |
 | C sin `gets`/`strcpy` sin límite, `malloc` con su `free`, guardas en los `.h`, tipos de `stdint.h` | `CODING_STANDARDS.md` §2.2 | **no medido** | 9 ficheros `.c` en `userland/` |
 | «Añadir órdenes a la consola del núcleo» como área de contribución | `CONTRIBUTING.md` | **contradice al plan** | RFC-0014 retira las órdenes propias; RFC-0015 deja en el núcleo solo una consola de texto |
@@ -65,7 +65,8 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
 7. **`// SAFETY:` en cada `unsafe`** del código nuevo y del que se toque, comprobado (T-214); la
    deuda se paga por etapas (T-215: B, y el resto con T-143 en D).
 8. **Cero avisos del compilador:** se corrigen los de hoy y el núcleo compila con `-D warnings` (T-096,
-   hecho: `#![deny(warnings)]` en el crate, comprobado por `scripts/verificar_reglas.py`).
+   hecho: `#![deny(warnings)]` en el crate, comprobado por `scripts/verificar_reglas.py`); el cargador
+   UEFI, igual (T-218).
 9. **C con `-Werror`**, con el `-std` que ya compila; el código de terceros de `userland/linux-gui`
    no se fuerza (T-216).
 10. **Reglas de C** (`gets`/`strcpy` sin límite, `malloc` con su `free`, guardas en los `.h`, tipos de
@@ -94,6 +95,10 @@ Ninguna abierta. Las cinco de T-140 las decidió el usuario el 2026-11-28 (abajo
   3. `-Werror` sí y `-std` el que ya compila, sin forzar C99 en `linux-gui` (T-216).
   4. Las reglas de C se miden con un script y lo que falle va a un ticket (T-217).
   5. Se confirman las retiradas: la regla suelta desaparece y manda la RFC.
+
+- **2026-11-28 · El aviso del cargador UEFI (decisión del usuario).** T-096 dejó fuera el aviso de
+  `boot/efi/src/main.rs` (`MEM_FRAMEBUFFER` sin usar): es zona crítica y otro crate, y la pregunta 2
+  hablaba del núcleo. Se corrige y la regla 8 se extiende al cargador (T-218).
 
 ## Criterio de aceptación
 

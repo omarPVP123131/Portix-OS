@@ -67,8 +67,9 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
 - **Lo último:** el núcleo compila sin avisos y con `#![deny(warnings)]`, así que uno nuevo rompe
   el build (T-096, certificado con 3175). Antes, cada namespace NVMe como disco (T-209):
   `/dev/nvme0n1[pN]`, la raíz y `/boot` en un NVMe y una ext2 de 1 KiB en un namespace de 4 KiB.
-- **En curso:** las reglas de código aprobadas que faltan: T-214 (`// SAFETY:` comprobado), T-216 y
-  T-217 (C). Después, T-166 (`/bin/init` de verdad) y T-105.
+- **En curso:** la CI de T-218: el cargador UEFI, también sin avisos y con `#![deny(warnings)]`.
+  Después, las reglas de código que faltan: T-214 (`// SAFETY:` comprobado), T-216 y T-217 (C);
+  luego T-166 (`/bin/init` de verdad) y T-105.
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

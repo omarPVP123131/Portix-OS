@@ -14,7 +14,8 @@ RAIZ = Path(__file__).resolve().parents[1]
 class VerificarAvisos(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        shutil.copytree(RAIZ / v.NUCLEO, self.tmp / v.NUCLEO)
+        for src, _ in v.CRATES:
+            shutil.copytree(RAIZ / src, self.tmp / src)
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
@@ -61,6 +62,20 @@ class VerificarAvisos(unittest.TestCase):
         p = self.tmp / rel
         p.write_text("#[allow(unused_variables)]\nfn x() {}\n" + p.read_text(encoding="utf-8"), encoding="utf-8")
         self.assertEqual(v.comprobar(self.tmp), [])
+
+    def test_cargador_sin_deny_warnings_falla(self):
+        self.cambiar(v.CARGADOR / "main.rs", "#![deny(warnings)]\n", "")
+        errores = v.comprobar(self.tmp)
+        self.assertEqual(len(errores), 1)
+        self.assertIn("boot/efi/src/main.rs no lleva", errores[0])
+        self.assertIn("T-218", errores[0])
+
+    def test_allow_warnings_en_el_cargador_falla(self):
+        p = self.tmp / v.CARGADOR / "main.rs"
+        p.write_text(p.read_text(encoding="utf-8") + "\n#[allow(warnings)]\nfn x() {}\n", encoding="utf-8")
+        errores = v.comprobar(self.tmp)
+        self.assertEqual(len(errores), 1)
+        self.assertIn("boot/efi/src/main.rs:", errores[0])
 
 
 if __name__ == "__main__":

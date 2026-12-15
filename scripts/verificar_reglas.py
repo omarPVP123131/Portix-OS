@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Reglas de código de RFC-0024 que se pueden comprobar sin compilar.
 
-Regla 8, cero avisos (T-096): el núcleo compila con `#![deny(warnings)]`, así que un aviso
-nuevo rompe el build. Este guion falla si:
+Regla 8, cero avisos: el núcleo (T-096) y el cargador UEFI (T-218) compilan con
+`#![deny(warnings)]`, así que un aviso nuevo rompe el build. Este guion falla si, en cada uno:
 
-  - `kernel/src/main.rs` no lleva `#![deny(warnings)]` entre sus atributos de crate;
-  - algún fichero de `kernel/src` vuelve a permitir todos los avisos (`allow(warnings)`,
+  - su `main.rs` no lleva `#![deny(warnings)]` entre sus atributos de crate;
+  - algún fichero de su `src` vuelve a permitir todos los avisos (`allow(warnings)`,
     `#![warn(warnings)]`), lo que anularía la regla sin que el build lo diga.
 
 Los `allow` de un aviso concreto (`allow(dead_code)`) siguen valiendo: nombran lo que
@@ -22,6 +22,9 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 NUCLEO = Path("kernel/src")
 MAIN = NUCLEO / "main.rs"
+CARGADOR = Path("boot/efi/src")
+# (directorio de fuentes, ticket que puso la regla)
+CRATES = ((NUCLEO, "T-096"), (CARGADOR, "T-218"))
 
 _DENY = re.compile(r"^#!\[deny\(([^)]*)\)\]")
 _ANULA = re.compile(r"#!?\[(?:allow|warn|expect)\(([^)]*)\)\]")
@@ -48,13 +51,20 @@ def atributos_de_crate(texto: str) -> list[str]:
 
 def comprobar_avisos(raiz: Path) -> list[str]:
     errores = []
-    main = raiz / MAIN
-    attrs = atributos_de_crate(main.read_text(encoding="utf-8"))
+    for src, ticket in CRATES:
+        errores += _comprobar_crate(raiz, src, ticket)
+    return errores
+
+
+def _comprobar_crate(raiz: Path, src: Path, ticket: str) -> list[str]:
+    errores = []
+    main = src / "main.rs"
+    attrs = atributos_de_crate((raiz / main).read_text(encoding="utf-8"))
     if not any("warnings" in [x.strip() for x in m.group(1).split(",")]
                for a in attrs if (m := _DENY.match(a))):
-        errores.append(f"{MAIN} no lleva #![deny(warnings)] entre sus atributos de crate "
-                       "(RFC-0024, regla 8; T-096)")
-    for f in sorted((raiz / NUCLEO).rglob("*.rs")):
+        errores.append(f"{main} no lleva #![deny(warnings)] entre sus atributos de crate "
+                       f"(RFC-0024, regla 8; {ticket})")
+    for f in sorted((raiz / src).rglob("*.rs")):
         for n, linea in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             for m in _ANULA.finditer(_sin_comentarios(linea)):
                 if "warnings" in [x.strip() for x in m.group(1).split(",")]:
@@ -74,7 +84,7 @@ def main() -> int:
     if errores:
         print(f"Reglas de RFC-0024 incumplidas: {len(errores)}")
         return 1
-    print("[PASS] Reglas de RFC-0024: el núcleo compila con #![deny(warnings)] y nada lo anula")
+    print("[PASS] Reglas de RFC-0024: el núcleo y el cargador UEFI compilan con #![deny(warnings)] y nada lo anula")
     return 0
 
 

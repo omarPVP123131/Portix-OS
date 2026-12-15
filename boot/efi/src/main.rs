@@ -1,5 +1,8 @@
 #![no_std]
 #![no_main]
+// Cero avisos (RFC-0024, regla 8; T-218): un aviso nuevo rompe el build, como en el núcleo.
+// Lo comprueba scripts/verificar_reglas.py. Permite el aviso concreto, nunca todos.
+#![deny(warnings)]
 
 use core::ffi::c_void;
 
@@ -347,6 +350,10 @@ const MEM_USABLE: u32 = 2;
 const MEM_RESERVED: u32 = 3;
 const MEM_ACPI_RECLAIM: u32 = 4;
 const MEM_ACPI_NVS: u32 = 5;
+// Tipo 7 del contrato de BootInfo (kernel/src/bootinfo.rs). El cargador no emite rangos de este
+// tipo: el framebuffer de GOP llega al núcleo por sus campos de BootInfo (0x50 en adelante), no
+// por el mapa de memoria. Se conserva para que la tabla de tipos siga entera (T-218).
+#[allow(dead_code)]
 const MEM_FRAMEBUFFER: u32 = 7;
 const MEM_KERNEL: u32 = 8;
 const MEM_LOADER_DATA: u32 = 12;

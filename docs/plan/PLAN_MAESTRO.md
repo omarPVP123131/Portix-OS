@@ -67,14 +67,14 @@ Aprobada (RFC-0011):
 
 | Etapa | Qué | RFC | Tickets | Estado |
 |---|---|---|---|---|
-| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0013, 0014, 0024, 0025 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142, T-148, T-150, T-151, T-154, T-158 … T-167, T-170 … T-175, T-177 … T-193, T-206 … T-211, T-090, T-096, T-214, T-216, T-217, T-218, T-219 … T-225 | en curso: decisiones cerradas; hechos T-050…T-055, T-097…T-100, T-103, T-104, T-107, T-108, T-110, T-134, T-135, T-140…T-142, T-148 y T-159…T-165, T-167, T-171, T-173, T-106, T-178, T-179, T-109, T-151, T-172, T-175, T-174, T-187, T-189, T-186, T-191, T-150, T-154, T-158, T-181, T-185, T-190, T-193, T-207, T-210, T-211, T-090, T-209, T-096, T-218, T-214 y T-216; faltan la limpieza (T-105, T-166, hallazgo de T-162, T-170, hallazgo de T-163, T-177, hallazgo de T-106, y T-180, T-182 y T-183, hallazgos de T-109, T-184, hallazgo de T-151, y T-188, hallazgo de T-104, y T-192, hallazgo de T-150, y T-206, hallazgo de T-158, y T-208, hallazgo de T-190; y T-217, regla de RFC-0024; y T-219 … T-225, las preocupaciones del 2026-11-28, que se cierran antes del escritorio) |
+| **0. Plan** | plan, RFC, tickets, auditoría y orden de la documentación | 0001, 0011, 0013, 0014, 0024, 0025 | T-050…T-055, T-097…T-100, T-103…T-110, T-134, T-135, T-140…T-142, T-148, T-150, T-151, T-154, T-158 … T-167, T-170 … T-175, T-177 … T-193, T-206 … T-211, T-090, T-096, T-214, T-216, T-217, T-218, T-219 … T-225, T-232 | en curso: decisiones cerradas; hechos T-050…T-055, T-097…T-100, T-103, T-104, T-107, T-108, T-110, T-134, T-135, T-140…T-142, T-148 y T-159…T-165, T-167, T-171, T-173, T-106, T-178, T-179, T-109, T-151, T-172, T-175, T-174, T-187, T-189, T-186, T-191, T-150, T-154, T-158, T-181, T-185, T-190, T-193, T-207, T-210, T-211, T-090, T-209, T-096, T-218, T-214 y T-216; faltan la limpieza (T-105, T-166, hallazgo de T-162, T-170, hallazgo de T-163, T-177, hallazgo de T-106, y T-180, T-182 y T-183, hallazgos de T-109, T-184, hallazgo de T-151, y T-188, hallazgo de T-104, y T-192, hallazgo de T-150, y T-206, hallazgo de T-158, y T-208, hallazgo de T-190; y T-217, regla de RFC-0024; y T-219 … T-225, las preocupaciones del 2026-11-28, que se cierran antes del escritorio; T-232, preversiones; T-182…T-184 pasan al producto) |
 | **A. Cerrar agujeros** | llamadas privilegiadas (solo root), ABI por proceso en `vigilar`, aleatoriedad segura | 0004, 0005, 0007, 0014 | T-056…T-059, T-091, T-152, T-153, T-156, T-157 | lista para empezar; T-056 y T-057 adelantados y hechos (excepción aprobada: el agujero de seguridad va tras los bloques 1 y 2 de la etapa 0); faltan T-058, T-059, T-091, T-152, T-153, T-156 y T-157 |
 | **B. Sin paradas** | copias recuperables, `UserPtr`, sin pánicos, fuzzer | 0006, 0014, 0024 | T-060…T-066, T-092…T-095, T-101, T-155, T-176, T-215 | aprobado, en espera |
 | **C. Protecciones** | SMEP/SMAP/UMIP, W^X, guardas, ASLR, línea base honesta | 0007 | T-067…T-072, T-124, T-133, T-147 | aprobado, en espera |
 | **D. Optimización por diseño** | objetos, cerrojo por VMA, reclamación propia; fin del cerrojo grande; diseño de componentes intercambiables | 0008, 0013, 0017, 0023 | T-073…T-077, T-080…T-089, T-102, T-143, T-204, T-212, T-213 (T-090 pasó a la etapa 0) | aprobado, en espera |
 | **E. Lo propio** | ABI nativa nueva (permisos por recurso primero), concesión de dispositivos, aislar por defecto, `pxc`, drivers en Ring 3 reemplazables en caliente, A/B | 0004, 0009, 0010, 0020, 0021, 0023 | T-078, T-079, T-201, T-139, T-131, T-008, T-009, T-144, T-145, T-205 | aprobado, en espera |
 | **F. Estabilizar a fondo** | dos ABI en armonía, LTP, distribuciones, hardware físico | 0012, 0019, 0022, 0023 | T-118…T-121, T-128…T-130, T-195…T-200, T-202, T-203, T-007, T-032, T-132, T-146 | aprobado, en espera |
-| **Producto** | escritorio único, DOOM, perfiles, escritorios de Linux | 0015…0018 | T-111…T-117, T-122, T-123, T-006, T-125…T-127, T-194, T-226 … T-231 | aprobado; escritorio (`portix-wm`) y DOOM, justo después de las preocupaciones de la etapa 0; el resto, al cerrar B |
+| **Producto** | escritorio único, DOOM, perfiles, escritorios de Linux | 0015…0018 | T-111…T-117, T-122, T-123, T-006, T-125…T-127, T-194, T-226 … T-231, T-182 … T-184 | aprobado; T-226 (DOOM de Debian) adelantado; escritorio (`portix-wm`) y DOOM, justo después de las preocupaciones de la etapa 0; el resto, al cerrar B |
 
 ## 4. RFC
 
@@ -106,7 +106,7 @@ Aprobada (RFC-0011):
 | [0024](rfc/RFC-0024-reglas-de-ingenieria.md) | Reglas de ingeniería: qué se exige a cada cambio | **Aprobada** | continua |
 | [0025](rfc/RFC-0025-credenciales.md) | Credenciales en las llamadas que actúan sobre otros (urgente) | **Aprobada** | 0 |
 
-**Tickets:** 188 en [`TICKETS.md`](TICKETS.md): 61 hechos, 36 listos, 88 en espera de su etapa,
+**Tickets:** 189 en [`TICKETS.md`](TICKETS.md): 61 hechos, 38 listos, 87 en espera de su etapa,
 3 del usuario y ninguno bloqueado (las 25 RFC están aprobadas y sin preguntas abiertas).
 
 ## 5. Decisiones
@@ -168,6 +168,8 @@ Aprobada (RFC-0011):
 | 2026-11-28 | Regla 11: lo que no corre en la CI se borra; `legacy/` se queda como archivo con README | 0024 | T-222 |
 | 2026-11-28 | DOOM por los dos caminos: primero `chocolate-doom` de Debian en `portix-wm`, después doomgeneric con `/dev/fb0` | 0016 | T-226, T-114 … T-116 |
 | 2026-11-28 | Escritorio por alcance: primero pulir `portix-wm` (fuente, tema, teclado es/latam), después escritorios de Linux | 0015, 0018 | T-227 … T-231 |
+| 2026-11-28 | Preversiones: cada ticket certificado sube `2.2.0-alpha.N` y la CI la publica como pre-release con las imágenes; la menor sigue siendo una etapa cerrada | 0003 | T-232 |
+| 2026-11-28 | Ajuste de los que chocan: T-188 con T-223; T-182 y T-183 al pulido del escritorio; T-184 con DOOM; T-226 adelantado, instalado dentro con `pkg deb-add` | 0003, 0015, 0016 | T-188, T-182 … T-184, T-226 |
 | 2026-11-28 | El aviso del cargador UEFI se corrige y el cargador también compila con `-D warnings` | 0024 | T-218 |
 
 ### Pendientes

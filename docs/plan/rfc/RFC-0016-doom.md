@@ -3,7 +3,7 @@
 - **Estado:** Aprobada
 - **Etapa:** producto
 - **Depende de:** RFC-0003 (producto: empieza al cerrar la etapa B)
-- **Tickets:** T-226, T-114 … T-117
+- **Tickets:** T-226, T-114 … T-117 (sonido: T-184)
 - **Sustituye / absorbe:** §4 de `PENDIENTES.md`
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -34,6 +34,9 @@ Ninguna abierta.
   Debian dentro de `portix-wm` con SDL2 sobre Wayland (T-226), que dice pronto qué falta; después el
   camino de arriba, doomgeneric con `/dev/fb0` y teclado en crudo (T-114…T-116), que prueba los
   gráficos, la entrada y el tiempo del núcleo. Van justo después de las preocupaciones (RFC-0003).
+- **2026-11-28 · T-226 se adelanta e instala dentro (decisión del usuario).** `chocolate-doom` y
+  Freedoom se instalan con `pkg deb-add` dentro de Portix, como mide la suite; la ISO no los lleva.
+  El sonido espera a T-184, que pasa a esta línea.
 
 ## Criterio de aceptación
 

@@ -69,7 +69,8 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
   `scripts/c_del_repo.py` lo comprueba (T-216, certificado con 3175; `userland/linux-gui`, de
   terceros, queda fuera).
   Antes, `// SAFETY:` comprobado en cada `unsafe` nuevo o modificado (T-214, certificado con 3175).
-- **En curso:** cerrar lo que preocupa del estado del proyecto antes del escritorio: T-217, el
+- **En curso:** preversiones `2.2.0-alpha.N` publicadas por la CI (T-232) y DOOM de Debian
+  dentro de `portix-wm` (T-226). Después, cerrar lo que preocupa antes del escritorio: T-217, el
   nightly fijado (T-219), la línea base que no termina en la CI (T-220), pruebas que fallan por
   tiempo (T-221), código que no corre en la CI (T-222), `bind` de AF_UNIX (T-223), `// SAFETY:` en
   `syscall/` y `mem/` (T-224), el fuzzer (T-225) y `/bin/init` de verdad (T-166). Después,

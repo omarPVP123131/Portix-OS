@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: orden A → F; producto después de B; SemVer con significado fijo y freno automático)
 - **Etapa:** continua
 - **Depende de:** RFC-0002
-- **Tickets:** T-142 (orden: T-217, T-219 … T-225, T-166)
+- **Tickets:** T-142, T-232 (orden: T-232, T-226, T-219 … T-225, T-188, T-217, T-166, T-105)
 - **Sustituye / absorbe:** el orden de versiones de `ROADMAP.md` (2.2.0 … 2.6.0) para lo que toque al núcleo
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -115,6 +115,18 @@ roadmap gráfico) la sustituye la pregunta 3; repetir el tag lo decide la pregun
   AF_UNIX (T-223), `// SAFETY:` en `syscall/` y `mem/` (T-224) y el fuzzer que mide (T-225).
   Después, el escritorio y DOOM (RFC-0015, RFC-0016) se adelantan al resto de las etapas A–F: ya
   no esperan a cerrar B. Los escritorios de Linux (RFC-0018) siguen después de pulir `portix-wm`.
+
+- **2026-11-28 · Preversiones por ticket certificado** (decisión del usuario, completa la pregunta 3).
+  La menor sigue subiendo solo al cerrar una etapa, pero el trabajo intermedio ya no se queda sin
+  número: cada ticket que cierra con la suite completa en verde sube `X.Y.Z-alpha.N` en su commit de
+  registro, y el tag `vX.Y.Z-alpha.N` publica una pre-release con las imágenes para probarla. Al
+  terminar el trabajo sale `-rc.N`, y con la etapa certificada, la versión final. El freno de
+  `subir_version.py` se aplica a la versión final, no a las preversiones (T-232).
+- **2026-11-28 · Ajuste de los que chocan** (decisión del usuario). T-188 (`bind` de TCP/UDP) va en
+  el mismo cambio que T-223 (`bind` de AF_UNIX); T-182 (decoraciones de GTK4) y T-183 (locale UTF-8)
+  pasan al pulido del escritorio, y T-184 (`/dev/dsp`) va con DOOM y el volumen. T-226 (DOOM con
+  `chocolate-doom` de Debian) se adelanta a petición del usuario, instalado dentro con `pkg deb-add`.
+  Orden: T-232, T-226 y después el resto de la etapa 0.
 
 ## Criterio de aceptación
 

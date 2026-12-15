@@ -15,6 +15,8 @@
 // No hay comparativas con otros sistemas: no se pueden medir aquí en
 // igualdad de condiciones, así que no se afirman.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use core::sync::atomic::{AtomicU64, Ordering};
 use alloc::string::String;
 use alloc::format;

@@ -5,6 +5,8 @@
 // este fichero instalaba el diseño de la v0.8 (raíz FAT32 sin ext2): el disco
 // resultante arrancaba sin bash. Ver `instalador.rs`.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use crate::console::terminal::{Terminal, LineColor};
 
 fn volcar(t: &mut Terminal, lineas: alloc::vec::Vec<alloc::string::String>) {

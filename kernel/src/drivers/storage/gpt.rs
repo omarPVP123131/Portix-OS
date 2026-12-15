@@ -1,3 +1,5 @@
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use crate::drivers::storage::traits::BlockDevice;
 
 const GPT_SIGNATURE: [u8; 8] = *b"EFI PART";

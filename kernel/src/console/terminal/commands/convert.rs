@@ -1,6 +1,8 @@
 // console/terminal/commands/convert.rs
 // Comandos: calc, hex, dec, bin, rgb
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use crate::console::terminal::{Terminal, LineColor};
 use crate::console::terminal::fmt::*;
 

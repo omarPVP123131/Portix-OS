@@ -1,6 +1,8 @@
 // kernel/src/drivers/input/keyboard.rs
 #![allow(dead_code)]
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 const PS2_DATA:   u16 = 0x60;
 const PS2_STATUS: u16 = 0x64;
 

@@ -18,6 +18,8 @@
 // Referencia: mm/mempolicy.c y mm/migrate.c de Linux (get_nodes, mpol_new,
 // do_get_mempolicy, copy_nodes_to_user, kernel_migrate_pages, do_pages_stat).
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use crate::mem::paging;
 use crate::process;
 

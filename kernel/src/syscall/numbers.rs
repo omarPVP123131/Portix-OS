@@ -1,5 +1,7 @@
 // ── Syscall Numbers Definition ───────────────────────────────────────────
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 pub const SYS_EXIT:   u64 = 0;
 pub const SYS_WRITE:  u64 = 1;
 pub const SYS_GETPID: u64 = 2;

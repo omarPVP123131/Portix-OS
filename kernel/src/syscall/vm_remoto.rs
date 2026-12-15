@@ -27,6 +27,8 @@
 //! siguen siéndolo hasta el final de la copia. Un zombi aún conserva el CR3,
 //! pero se rechaza igual que en Linux (sin `mm` → -ESRCH).
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use crate::mem::paging;
 use crate::process;
 

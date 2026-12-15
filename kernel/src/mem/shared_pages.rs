@@ -7,6 +7,8 @@
 // referencia y la entrada de caché posee otra; al soltar el último mapping se
 // retira la entrada y se libera el marco.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use alloc::vec::Vec;
 use crate::arch::spinlock::Spinlock;
 

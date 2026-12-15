@@ -3,6 +3,8 @@
 // (bool / Result<_, ()> / errno negativo) a errno POSIX positivo y exacto,
 // distinguiendo ENOENT, EEXIST, ENOTDIR, EISDIR, ENOTEMPTY y ENOSPC.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use alloc::string::String;
 use alloc::vec::Vec;
 use super::{errno, EntradaDir, InformeVerificacion, Metadatos, Resultado, SistemaDeFicheros};

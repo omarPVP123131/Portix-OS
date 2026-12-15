@@ -3,6 +3,8 @@
 
 // Numeración unificada del producto: Portix OS v2.1.1.
 // El núcleo y el producto comparten versión.
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 pub const PORTIX_VERSION_MAJOR: u32 = 2;
 pub const PORTIX_VERSION_MINOR: u32 = 1;
 pub const PORTIX_VERSION_PATCH: u32 = 1;

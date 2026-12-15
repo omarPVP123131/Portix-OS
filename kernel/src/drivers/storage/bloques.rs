@@ -27,6 +27,8 @@
 // con ellos `mount(2)` resuelve `UUID=…` y `LABEL=…` en el propio núcleo
 // (en Linux lo hace mount(8) en espacio de usuario con libblkid).
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use alloc::string::String;
 use alloc::vec::Vec;
 use crate::arch::Spinlock;

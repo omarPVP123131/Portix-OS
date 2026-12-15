@@ -28,6 +28,8 @@
 // Escritura: inmediata (cada bloque y, si es nuevo, el sector del mapa que lo
 // marca). Un corte de luz puede perder el último bloque, nunca el formato.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 extern crate alloc;
 
 use alloc::string::String;

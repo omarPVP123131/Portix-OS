@@ -1,4 +1,6 @@
 //! Estado final al recibir una señal durante el cierre de un grupo.
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 
 /// Sólo un SIGKILL interno de un líder marcado para cierre diferido preserva
 /// el estado ya decidido para el grupo. Una señal externa normal, o la salida

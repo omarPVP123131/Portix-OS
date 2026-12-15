@@ -27,6 +27,8 @@
 // se llenaba con 64 MiB, y cada munmap y cada salida tomaba su cerrojo global
 // por página. La semántica no cambia: cuenta 0 = no rastreado.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use core::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 use crate::arch::spinlock::Spinlock;
 use crate::mem::marcos::{MARCOS_BASE, MARCOS_LIMITE};

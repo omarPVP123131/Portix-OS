@@ -1,5 +1,7 @@
 // ── Types and Structures for the Process Subsystem ───────────────────────
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 pub const MAX_PROCS: usize = 64; // [b191] 16 ranuras no bastaban: el JVM arranca 11 hilos y la sonda Java 4 más (pthread_create EAGAIN)
 pub const KERNEL_STACK_SIZE: usize = 16384;
 pub const USER_STACK_SIZE: usize = 65536;

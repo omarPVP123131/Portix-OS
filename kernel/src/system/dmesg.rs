@@ -11,6 +11,8 @@
 //                           el arranque si existe /etc/portix/depuracion en la
 //                           raíz, o en caliente con `depuracion on|off`.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 extern crate alloc;
 
 use alloc::string::String;

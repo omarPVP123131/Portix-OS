@@ -64,11 +64,12 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
   [49457628389](https://github.com/omarPVP123131/Portix-OS/actions/runs/49457628389) (`86f038d`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** el núcleo y el cargador UEFI compilan sin avisos y con `#![deny(warnings)]`, así
-  que uno nuevo rompe el build (T-096 y T-218, certificados con 3175). Antes, cada namespace NVMe
-  como disco (T-209): `/dev/nvme0n1[pN]`, la raíz y `/boot` en un NVMe.
-- **En curso:** las reglas de código que faltan: T-214 (`// SAFETY:` comprobado), T-216 y T-217
-  (C). Después, T-166 (`/bin/init` de verdad) y T-105.
+- **Lo último:** un `unsafe` nuevo o modificado sin `// SAFETY:` encima ya no pasa: la deuda de hoy
+  (1004 bloques) queda congelada en `scripts/deuda_safety.txt` y solo puede bajar, y los 55 módulos
+  sin deuda los vigila clippy (T-214). Antes, el núcleo y el cargador UEFI sin avisos y con
+  `#![deny(warnings)]` (T-096 y T-218, certificados con 3175).
+- **En curso:** la CI de T-214. Después, las reglas de C: T-216 (`-Werror`) y T-217; luego T-166
+  (`/bin/init` de verdad) y T-105.
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

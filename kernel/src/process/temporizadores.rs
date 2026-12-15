@@ -19,6 +19,8 @@
 //! devuelve `timer_getoverrun`. `fork` no hereda temporizadores y `execve` los
 //! borra (POSIX).
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use super::types::{Process, ProcessState, SigOrigen, TemporizadorPosix, SIG_RT_COLA_MAX};
 
 pub const SIGEV_SIGNAL: u8 = 0;

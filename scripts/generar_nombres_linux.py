@@ -31,6 +31,8 @@ def generar() -> str:
         "// kernel/src/system/nombres_linux.rs — GENERADO por\n"
         "// scripts/generar_nombres_linux.py desde scripts/referencia/linux-6.12-unistd_64.h.\n"
         "// No editar a mano.\n"
+        "// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.\n"
+        "#![deny(clippy::undocumented_unsafe_blocks)]\n"
         "\n"
         "/// Nombres de las llamadas al sistema de Linux x86_64, por número.\n"
         f"static NOMBRES: [&str; {tope}] = [\n" + "\n".join(filas) + "\n];\n"

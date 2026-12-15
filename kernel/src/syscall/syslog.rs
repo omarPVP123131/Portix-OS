@@ -36,6 +36,8 @@
 // Límite conocido: el nivel de consola (6/7/8) se guarda pero no filtra nada;
 // la serie lleva siempre todo porque de ella viven las pruebas y los logs.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 extern crate alloc;
 
 use alloc::vec::Vec;

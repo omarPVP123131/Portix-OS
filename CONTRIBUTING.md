@@ -211,7 +211,7 @@ Las reglas que se exigen a cada cambio están en
 - El núcleo es `no_std` y sin crates externas: `alloc::vec::Vec` y `core::…`, nunca `std::`.
 - Un cambio está hecho cuando compila, pasan las pruebas de su ticket y queda en el `CHANGELOG.md`.
 - Sin `unwrap`/`expect` alcanzables desde un programa: el calendario lo fija RFC-0006.
-- Explica cada `unsafe` con un comentario `// SAFETY:`: es obligatorio en el código nuevo y en el que toques (RFC-0024).
+- Explica cada `unsafe` con un comentario `// SAFETY:`: es obligatorio en el código nuevo y en el que toques (RFC-0024); `scripts/verificar_reglas.py` falla si no (T-214).
 
 ### Zonas críticas: pregunta antes
 

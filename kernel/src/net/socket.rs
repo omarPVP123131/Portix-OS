@@ -1,6 +1,8 @@
 // kernel/src/net/socket.rs — Sockets Table and Socket Syscalls Backend
 #![allow(dead_code)]
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use crate::arch::Spinlock;

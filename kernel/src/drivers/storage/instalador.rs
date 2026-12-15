@@ -17,6 +17,8 @@
 // El destino debe ser un disco ATA/SATA distinto de la raíz con al menos
 // (inicio de la ext2 + tamaño de la ext2) sectores. Se destruye su contenido.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 extern crate alloc;
 
 use alloc::string::String;

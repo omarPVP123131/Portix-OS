@@ -17,6 +17,8 @@
 //! - carga media con la misma aritmética de punto fijo que
 //!   `kernel/sched/loadavg.c`: cada 5 s, media exponencial del número de tareas
 //!   ejecutables (`Ready` o `Running`).
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use crate::arch::percpu::MAX_CPUS;
 

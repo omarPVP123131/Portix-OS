@@ -12,6 +12,8 @@
 //! Clave: el CR3 (los hilos comparten espacio). `fork` duplica las entradas del
 //! padre; `munmap` recorta; `free_address_space` olvida el espacio entero.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use crate::arch::spinlock::Spinlock;

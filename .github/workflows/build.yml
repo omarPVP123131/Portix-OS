@@ -123,6 +123,11 @@ jobs:
       - name: Preparar y construir (dependencias, build.py, KVM)
         uses: ./.github/actions/preparar
 
+      # [T-214] RFC-0024, regla 7: los módulos sin deuda de `// SAFETY:` llevan
+      # clippy::undocumented_unsafe_blocks en deny; aquí se pasa clippy con solo ese lint.
+      - name: clippy — // SAFETY: en los módulos sin deuda (T-214)
+        run: python3 scripts/clippy_safety.py
+
       - name: Arranque real en QEMU (img e iso, BIOS y UEFI, hasta PID 1)
         run: python3 scripts/ci_arranque.py
 

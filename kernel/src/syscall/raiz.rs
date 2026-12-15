@@ -24,6 +24,8 @@
 // (-EFAULT, -ENOENT, -ENOTDIR), después CAP_SYS_CHROOT (euid 0 en Portix,
 // -EPERM). No cambia `cwd`. Se hereda en fork/clone y se conserva en execve.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use alloc::string::String;
 use crate::process;
 use crate::drivers::storage::vfs;

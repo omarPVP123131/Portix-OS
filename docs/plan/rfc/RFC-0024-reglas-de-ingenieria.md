@@ -63,7 +63,12 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
 **Aprobado por el usuario (2026-11-28, preguntas 1 a 4), con ticket:**
 
 7. **`// SAFETY:` en cada `unsafe`** del código nuevo y del que se toque, comprobado (T-214); la
-   deuda se paga por etapas (T-215: B, y el resto con T-143 en D).
+   deuda se paga por etapas (T-215: B, y el resto con T-143 en D). Cómo se comprueba (T-214):
+   `scripts/verificar_reglas.py` falla si un bloque `unsafe` o un `unsafe impl` de `kernel/src` sin
+   `// SAFETY:` encima no está en `scripts/deuda_safety.txt` (la deuda congelada, por huella del
+   texto del bloque: modificarlo cuenta como nuevo, moverlo no) y si la lista guarda entradas que ya
+   no son deuda; la lista solo baja. Cada módulo sin deuda, y solo esos, lleva
+   `#![deny(clippy::undocumented_unsafe_blocks)]`, y la CI pasa `scripts/clippy_safety.py`.
 8. **Cero avisos del compilador:** se corrigen los de hoy y el núcleo compila con `-D warnings` (T-096,
    hecho: `#![deny(warnings)]` en el crate, comprobado por `scripts/verificar_reglas.py`); el cargador
    UEFI, igual (T-218).

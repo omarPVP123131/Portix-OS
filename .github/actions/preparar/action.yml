@@ -67,14 +67,15 @@ runs:
         done
         exit 1
 
-    - name: Rust nightly (rust-src)
+    - name: Rust nightly (rust-src y clippy)
       id: rust
       shell: bash
       run: |
         echo "PREPARAR_APT=$(( $(date +%s) - PREPARAR_T0 ))" >> "$GITHUB_ENV"
         openssl version
         python3 --version
-        rustup toolchain install nightly --profile minimal --component rust-src
+        # [T-214] clippy: scripts/clippy_safety.py (RFC-0024, regla 7).
+        rustup toolchain install nightly --profile minimal --component rust-src --component clippy
         rustc +nightly -V
         cargo +nightly -V
         echo "version=$(rustc +nightly -V | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"

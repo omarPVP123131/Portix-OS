@@ -1,6 +1,8 @@
 // kernel/src/lkm/ksyms.rs — Kernel Symbol Table & Dynamic Extensions Registry
 #![allow(dead_code)]
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;

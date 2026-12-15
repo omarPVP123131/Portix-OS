@@ -24,6 +24,8 @@
 //                              RWX|SEM -> -EINVAL; luego k != -1 -> -EINVAL, y
 //                              con k == -1 es exactamente `mprotect`.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 const EINVAL: i64 = -22;
 const ENOSPC: i64 = -28;
 const ENOMEM: i64 = -12;

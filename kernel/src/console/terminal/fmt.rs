@@ -5,6 +5,8 @@
 
 // ══ Escritura en buffer ═══════════════════════════════════════════════════════
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 pub(crate) fn append_str(buf: &mut [u8], pos: &mut usize, s: &[u8]) {
     let l = s.len().min(buf.len().saturating_sub(*pos));
     buf[*pos..*pos + l].copy_from_slice(&s[..l]);

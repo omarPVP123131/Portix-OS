@@ -5,6 +5,8 @@
 // abiertas. Terminal = GNU bash a pantalla completa; la terminal del núcleo es
 // la Consola de recuperación y sólo se abre desde el menú.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 pub mod types;
 pub mod input;
 pub mod terminal_exec;

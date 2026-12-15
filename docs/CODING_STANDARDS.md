@@ -18,7 +18,7 @@ orienta pero no bloquea un cambio. Si algo de aquí contradice a una RFC, manda 
 | Depurar midiendo: [`METODOLOGIA_DEPURACION.md`](METODOLOGIA_DEPURACION.md) | aprobada |
 | Sin `unwrap`/`expect`/`panic!` alcanzables | la fija RFC-0006: T-064 (etapa B) y T-143 (etapa D) |
 | Todo puntero de usuario pasa por `UserPtr`/`UserSlice` | la fija RFC-0006: T-061 (etapa B) |
-| `// SAFETY:` antes de cada `unsafe` | aprobada: obligatorio en lo nuevo y en lo que se toque (T-214); la deuda, por etapas (T-215) |
+| `// SAFETY:` antes de cada `unsafe` | aprobada y aplicada: obligatorio en lo nuevo y en lo que se toque, lo comprueban `scripts/verificar_reglas.py` (la deuda congelada en `scripts/deuda_safety.txt`) y clippy en los módulos sin deuda (T-214); la deuda, por etapas (T-215) |
 | Cero avisos del compilador | aprobada y aplicada: el núcleo (T-096) y el cargador UEFI (T-218) compilan con `#![deny(warnings)]`, que `scripts/verificar_reglas.py` comprueba |
 | C con `-Werror` y el `-std` que ya compila; reglas de C (`strcpy`, `malloc`/`free`, guardas) medidas con un script | aprobada: T-216 y T-217 |
 
@@ -31,7 +31,11 @@ Linux ([RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md)).
 
 - Variables inmutables salvo que la mutación haga falta.
 - `unsafe` lo más pequeño posible y envuelto en una abstracción segura; explicar con
-  `// SAFETY:` por qué es correcto (obligatorio en lo nuevo y en lo que se toque, RFC-0024).
+  `// SAFETY:` por qué es correcto (obligatorio en lo nuevo y en lo que se toque, RFC-0024). El
+  comentario va en las líneas justo encima del `unsafe` o de la sentencia que lo contiene (pueden
+  mediar atributos u otras líneas de comentario, no una línea en blanco). Al documentar un bloque
+  de la deuda, `python3 scripts/verificar_reglas.py --actualizar-deuda` lo quita de la lista; un
+  módulo que se queda sin deuda pasa a llevar `#![deny(clippy::undocumented_unsafe_blocks)]`.
 - Propagar errores con `?` antes que con `match` anidados.
 - En el núcleo, `alloc::vec::Vec` y `core::…`, nunca `std::`.
 

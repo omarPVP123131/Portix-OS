@@ -122,3 +122,6 @@ con la orden nueva), tras `build.py --no-run`:
   TOTAL: 83 | PASSED: 83 | FAILED: 0
 RUNNER_RC=0
 ```
+
+CI: **3175/3175/0** en la run 49521756768 (`958d2d4`), con «Comprobaciones del repositorio»
+(`scripts/c_del_repo.py` con el gcc de ubuntu-26.04) en verde.

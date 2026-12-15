@@ -65,4 +65,16 @@ $ python3 scripts/clippy_safety.py
 ```
 
 Suite rápida local: 2810/2811, el mismo resultado que antes del cambio. El fallo, TEST 2772, solo
-sale en local (T-233). La suite completa la da la CI en el registro.
+sale en local (T-233).
+
+## CI
+
+Run [49675492342](https://github.com/omarPVP123131/Portix-OS/actions/runs/49675492342) (`4da3542`):
+«Comprobaciones del repositorio» en verde, con el paso nuevo `--comprobar-push` sobre el propio
+commit (que añade `rust-toolchain.toml`). Anotaciones de la acción `preparar` y de la certificación:
+
+```
+nightly-2026-12-15: rustc 1.102.0-nightly (995a63205 2026-12-14)
+CERTIFICA: la unión de los trozos equivale a la suite completa
+  TOTAL: 3175 | PASSED: 3175 | FAILED: 0  (esperadas: 3175)
+```

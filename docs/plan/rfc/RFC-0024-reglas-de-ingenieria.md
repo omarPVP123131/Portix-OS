@@ -131,6 +131,7 @@ aprobada tiene una comprobación o un criterio de ticket que falla si no se cump
 | `1e64684` | regla 8 aplicada (T-096): el núcleo sin avisos y con `#![deny(warnings)]`, comprobado por `scripts/verificar_reglas.py`; certificado 3175/3175/0 en la run 49448108872 |
 | `86f038d` | regla 8 en el cargador UEFI (T-218, decisión del usuario): sin avisos y con `#![deny(warnings)]`; certificado 3175/3175/0 en la run 49457628389 |
 | `18ce2b5` | regla 7 comprobada (T-214): `scripts/verificar_reglas.py` con la deuda congelada en `scripts/deuda_safety.txt` y clippy en `deny` en los módulos sin deuda; certificado 3175/3175/0 en la run 49505215377 (`2082e5a`) |
+| `4da3542` | nightly fijado (T-219): `rust-toolchain.toml` en la raíz con `nightly-2026-12-15`, leído por `scripts/toolchain.py` en el build, clippy, las pruebas y la CI; `--comprobar` en `check_repo.py` y subida como commit propio con la suite completa; certificado 3175/3175/0 en la run 49675492342 |
 | `cd89b4d` | regla 9 aplicada (T-216): todo el C del repo con `-Wall -Wextra -Werror` menos `linux-gui`, comprobado por `scripts/c_del_repo.py`; certificado 3175/3175/0 en la run 49521756768 (`958d2d4`) |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

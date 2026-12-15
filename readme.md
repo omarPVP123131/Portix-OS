@@ -82,18 +82,18 @@ si no hay disco de persistencia.
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3175/3175/0** en la run
-  [49655567467](https://github.com/omarPVP123131/Portix-OS/actions/runs/49655567467) (`e74b754`).
+  [49675492342](https://github.com/omarPVP123131/Portix-OS/actions/runs/49675492342) (`4da3542`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** DOOM de Debian dentro de `portix-wm` (T-226, 2.2.0-alpha.2, certificado con 3175):
-  se instala dentro con `pkg deb-add` y se juega desde el sexto icono ([cómo](#doom)).
-  Antes, las preversiones (T-232). Cada ticket que cierra con la suite completa en verde sube
+- **Lo último:** el nightly de Rust fijado en `rust-toolchain.toml` (T-219, 2.2.0-alpha.3, certificado
+  con 3175): un nightly nuevo ya no rompe el build sin cambiar el código; subirlo es un commit propio
+  con la suite completa. Antes, DOOM de Debian dentro de `portix-wm` (T-226, 2.2.0-alpha.2): se
+  instala dentro con `pkg deb-add` y se juega desde el sexto icono ([cómo](#doom)). Antes, las preversiones (T-232). Cada ticket que cierra con la suite completa en verde sube
   `2.2.0-alpha.N` (`uname -r`, banner, `/etc/os-release`), y su tag publica una pre-release de
   GitHub con la ISO y las demás imágenes para probarla (T-232, certificado con 3175). La 2.2.0 final sigue esperando a que se
   cierren las etapas 0 y A ([`docs/VERSIONADO.md`](docs/VERSIONADO.md)).
   Antes, todo el C que compila el repo con `-Wall -Wextra -Werror` (T-216, certificado con 3175).
-- **En curso:** la CI de DOOM dentro de `portix-wm` (T-226, [cómo jugar](#doom)). Después, cerrar
-  lo que preocupa antes del escritorio: T-217, el nightly fijado (T-219), la línea base que no termina en la CI (T-220),
+- **En curso:** cerrar lo que preocupa antes del escritorio: T-217, la línea base que no termina en la CI (T-220),
   pruebas que fallan por tiempo (T-221), código que no corre en la CI (T-222), `bind` de AF_UNIX
   (T-223), `// SAFETY:` en `syscall/` y `mem/` (T-224), el fuzzer (T-225) y `/bin/init` de verdad
   (T-166). Después, `portix-wm` pulido (fuente, tema, teclado en español).

@@ -62,6 +62,7 @@ cambiaba para quien usa el sistema.
 | **Menor** (2.3.0) | se **cierra una etapa** con su estabilización certificada (suite completa, fuzzer, línea base), o se entrega una línea de producto completa después de B | tickets sueltos, trabajo a medias |
 | **Parche** (2.2.1) | solo arreglos sobre una versión publicada, sin funciones nuevas | — |
 | **Candidata** (2.3.0-rc.1) | el trabajo de la etapa está hecho y falta certificar | cada commit |
+| **Preversión** (2.3.0-alpha.N) | un ticket de la etapa cierra con la suite completa en verde (T-232) | commits sin certificar |
 
 **Mapa:** 2.2.0 = etapas 0 y A + lo ya hecho en la 2.2.0 · 2.3.0 = B · 2.4.0 = C · 2.5.0 = D ·
 E = 3.0.0 si retira la ABI nativa actual (si convive, 2.6.0) · F = la menor siguiente.
@@ -69,6 +70,12 @@ E = 3.0.0 si retira la ABI nativa actual (si convive, 2.6.0) · F = la menor sig
 **Freno automático:** `scripts/subir_version.py` se niega a subir la menor si la etapa tiene
 tickets sin «Hecho» en `TICKETS.md`, y a subir la mayor si no hay una RFC aprobada que rompa la ABI.
 Las versiones ya publicadas no se renumeran.
+
+**Preversiones (T-232):** el freno se aplica a la versión final y se mide desde la última publicada.
+Las preversiones de la versión en desarrollo solo se comprueban por forma: hacia delante (alpha <
+rc < final) y sin saltarse la `.0` de la menor. `subir_version.py --alpha` calcula la siguiente
+(`2.1.1` → `2.2.0-alpha.1` → `2.2.0-alpha.2`…). Cada una tiene su sección en `CHANGELOG.md`, y su tag
+publica una pre-release que GitHub no marca como la última.
 
 ## Publicación (aprobada antes del plan, T-140)
 
@@ -118,8 +125,8 @@ roadmap gráfico) la sustituye la pregunta 3; repetir el tag lo decide la pregun
 
 - **2026-11-28 · Preversiones por ticket certificado** (decisión del usuario, completa la pregunta 3).
   La menor sigue subiendo solo al cerrar una etapa, pero el trabajo intermedio ya no se queda sin
-  número: cada ticket que cierra con la suite completa en verde sube `X.Y.Z-alpha.N` en su commit de
-  registro, y el tag `vX.Y.Z-alpha.N` publica una pre-release con las imágenes para probarla. Al
+  número: cada ticket que cierra con la suite completa en verde sube `X.Y.Z-alpha.N` en su propio
+  commit (la suite certifica esas cadenas), y el tag `vX.Y.Z-alpha.N` publica una pre-release con las imágenes para probarla. Al
   terminar el trabajo sale `-rc.N`, y con la etapa certificada, la versión final. El freno de
   `subir_version.py` se aplica a la versión final, no a las preversiones (T-232).
 - **2026-11-28 · Ajuste de los que chocan** (decisión del usuario). T-188 (`bind` de TCP/UDP) va en

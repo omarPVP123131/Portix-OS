@@ -1,6 +1,6 @@
 //! uname — Datos del sistema, leídos del núcleo con la llamada uname.
 //!
-//! [2.2.0] Antes imprimía siempre «Portix 2.1.1 x86_64 GNU/Portix (100% Rust
+//! [2.2.0] Antes imprimía siempre «Portix <versión fija> x86_64 GNU/Portix (100% Rust
 //! Bare-Metal)»: versión escrita a mano (se quedaba vieja) y un «GNU/Portix»
 //! que no corresponde (el userland nativo no es GNU). Ahora lee `sys_uname` y
 //! acepta las opciones de Linux: -a -s -n -r -v -m -o.

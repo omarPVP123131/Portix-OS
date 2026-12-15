@@ -68,9 +68,11 @@ def comprobar(raiz: Path = RAIZ) -> list[str]:
 
     vrs = raiz / "kernel" / "src" / "version.rs"
     if vrs.is_file():
-        m = re.search(r'PORTIX_VERSION: &str = "(\d+\.\d+\.\d+)"', vrs.read_text(encoding="utf-8"))
-        if not m or m[1] not in (pub, dev):
-            errores.append(f"kernel/src/version.rs: {m[1] if m else '?'} no es ni {pub} ni {dev}")
+        # T-232: una preversión (2.2.0-alpha.N, 2.2.0-rc.N) cuenta como la versión en desarrollo.
+        m = re.search(r'PORTIX_VERSION: &str = "(\d+\.\d+\.\d+)(-(?:alpha|rc)\.\d+)?"', vrs.read_text(encoding="utf-8"))
+        codigo = (m[1] + (m[2] or "")) if m else "?"
+        if not m or (m[1] not in (pub, dev)) or (m[2] and m[1] != dev):
+            errores.append(f"kernel/src/version.rs: {codigo} no es ni {pub} ni {dev} ni una preversión de {dev}")
 
     def leer(rel: str) -> str:
         p = raiz / rel

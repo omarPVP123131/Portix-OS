@@ -413,6 +413,12 @@ jobs:
               exit 0
             fi
           fi
+          # T-232: una preversión (vX.Y.Z-alpha.N, vX.Y.Z-rc.N) sale como pre-release:
+          # GitHub no la marca como «latest» y la última final sigue siendo la de portada.
+          PRE=""
+          case "$TAG" in
+            *-alpha.*|*-rc.*) PRE="--prerelease" ;;
+          esac
           ACCION="creada"
           if gh release view "$TAG" >/dev/null 2>&1; then
             ACCION="actualizada"
@@ -431,7 +437,10 @@ jobs:
             done < viejos.txt
             echo "Ficheros viejos retirados: $RETIRADOS"
           else
-            gh release create "$TAG" --title "Portix OS $TAG" --generate-notes --verify-tag
+            gh release create "$TAG" --title "Portix OS $TAG" --generate-notes --verify-tag $PRE
+          fi
+          if [ -n "$PRE" ]; then
+            gh release edit "$TAG" --prerelease
           fi
           gh release upload "$TAG" release/* --clobber
           # Si el tag se borró y se re-creó, GitHub deja la release como
@@ -442,7 +451,7 @@ jobs:
           # Procedencia visible en la descripción: una sola sección marcada que
           # se sustituye en cada actualización (el resto de las notas se queda).
           gh release view "$TAG" --json body -q .body > notas.md
-          python3 - "$ACCION" <<'PY'
+          python3 - "$ACCION" "$PRE" <<'PY'
           import os, sys, datetime
           marca_i, marca_f = "<!-- portix-imagenes -->", "<!-- /portix-imagenes -->"
           cuerpo = open("notas.md", encoding="utf-8").read().rstrip("\n")
@@ -456,6 +465,9 @@ jobs:
                      f"procedencia: `gh attestation verify <fichero> --repo {os.environ['GITHUB_REPOSITORY']}`."
                      + ("\n\n> Imágenes **actualizadas** sin cambiar el número de versión (tag repetido)."
                         if sys.argv[1] == "actualizada" else "")
+                     + ("\n\n> **Preversión** (RFC-0003, T-232): un ticket cerrado con la suite completa en verde, "
+                        "no una versión final. Para probar; la final sale al cerrar la etapa."
+                        if len(sys.argv) > 2 and sys.argv[2] else "")
                      + f"\n{marca_f}")
           open("notas.md", "w", encoding="utf-8").write((cuerpo + "\n\n" if cuerpo else "") + seccion + "\n")
           PY

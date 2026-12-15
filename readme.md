@@ -9,7 +9,7 @@ Sistema operativo para x86-64 escrito desde cero en Rust `no_std`. No deriva de 
 tiene cargador, núcleo y espacio de usuario propios. Ejecuta programas de Linux sin modificar
 (GNU bash, nano, gcc, Qt6, GTK4, SDL2, Java) mediante una capa que traduce la ABI de Linux.
 
-**Autor:** Omar Palomares Velasco · **Versión publicada:** v2.1.1 (experimental) · **En desarrollo:** 2.2.0
+**Autor:** Omar Palomares Velasco · **Versión publicada:** v2.1.1 (experimental) · **En desarrollo:** 2.2.0 (preversión 2.2.0-alpha.1)
 
 ## Hacia dónde va
 
@@ -64,17 +64,17 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
   [49521756768](https://github.com/omarPVP123131/Portix-OS/actions/runs/49521756768) (`958d2d4`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** todo el C que compila el repo (49 ficheros: la libc, las sondas y diagnósticos de la
-  suite, `px-banco`) lleva `-Wall -Wextra -Werror`, así que un aviso nuevo rompe la compilación, y
-  `scripts/c_del_repo.py` lo comprueba (T-216, certificado con 3175; `userland/linux-gui`, de
-  terceros, queda fuera).
-  Antes, `// SAFETY:` comprobado en cada `unsafe` nuevo o modificado (T-214, certificado con 3175).
-- **En curso:** preversiones `2.2.0-alpha.N` publicadas por la CI (T-232) y DOOM de Debian
-  dentro de `portix-wm` (T-226). Después, cerrar lo que preocupa antes del escritorio: T-217, el
-  nightly fijado (T-219), la línea base que no termina en la CI (T-220), pruebas que fallan por
-  tiempo (T-221), código que no corre en la CI (T-222), `bind` de AF_UNIX (T-223), `// SAFETY:` en
-  `syscall/` y `mem/` (T-224), el fuzzer (T-225) y `/bin/init` de verdad (T-166). Después,
-  `portix-wm` pulido (fuente, tema, teclado en español) y DOOM (T-226).
+- **Lo último:** preversiones (T-232). Cada ticket que cierra con la suite completa en verde sube
+  `2.2.0-alpha.N` (`uname -r`, banner, `/etc/os-release`), y su tag publica una pre-release de
+  GitHub con la ISO y las demás imágenes para probarla. La 2.2.0 final sigue esperando a que se
+  cierren las etapas 0 y A ([`docs/VERSIONADO.md`](docs/VERSIONADO.md)).
+  Antes, todo el C que compila el repo con `-Wall -Wextra -Werror` (T-216, certificado con 3175).
+- **En curso:** DOOM de Debian dentro de `portix-wm`, instalado dentro con
+  `pkg deb-add chocolate-doom freedoom` (T-226). Después, cerrar lo que preocupa antes del
+  escritorio: T-217, el nightly fijado (T-219), la línea base que no termina en la CI (T-220),
+  pruebas que fallan por tiempo (T-221), código que no corre en la CI (T-222), `bind` de AF_UNIX
+  (T-223), `// SAFETY:` en `syscall/` y `mem/` (T-224), el fuzzer (T-225) y `/bin/init` de verdad
+  (T-166). Después, `portix-wm` pulido (fuente, tema, teclado en español).
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

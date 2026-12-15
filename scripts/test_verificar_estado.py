@@ -77,10 +77,27 @@ class VerificarEstado(unittest.TestCase):
         self.assertEqual(len(errores), 1)
         self.assertIn("RFC-9999-prueba.md:5", errores[0])
 
+    def poner_version(self, version):
+        import re
+        p = self.tmp / "kernel/src/version.rs"
+        s, n = re.subn(r'PORTIX_VERSION: &str = "[^"]*"', f'PORTIX_VERSION: &str = "{version}"', p.read_text(encoding="utf-8"))
+        self.assertEqual(n, 1)
+        p.write_text(s, encoding="utf-8")
+
     def test_version_del_codigo(self):
-        pub = self.estado()["version_publicada"]
-        self.cambiar("kernel/src/version.rs", f'PORTIX_VERSION: &str = "{pub}"', 'PORTIX_VERSION: &str = "7.0.0"')
+        self.poner_version("7.0.0")
         self.assertTrue(any("version.rs" in e for e in v.comprobar(self.tmp)))
+
+    def test_preversiones_del_codigo(self):
+        """T-232: el código puede llevar la publicada, la de desarrollo o una preversión de ésta."""
+        e = self.estado()
+        pub, dev = e["version_publicada"], e["version_en_desarrollo"]
+        for buena in (pub, dev, f"{dev}-alpha.1", f"{dev}-alpha.12", f"{dev}-rc.2"):
+            self.poner_version(buena)
+            self.assertFalse([x for x in v.comprobar(self.tmp) if "version.rs" in x], buena)
+        for mala in (f"{pub}-alpha.1", f"{dev}-beta.1", f"{dev}-alpha", "7.0.0-alpha.1"):
+            self.poner_version(mala)
+            self.assertTrue(any("version.rs" in x for x in v.comprobar(self.tmp)), mala)
 
     def test_etapa_del_plan(self):
         # Una etapa futura marcada «en curso» (la primera «aprobado, en espera», B).

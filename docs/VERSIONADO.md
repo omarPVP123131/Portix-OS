@@ -15,16 +15,35 @@ certificado están en [`estado.json`](estado.json).
 | Menor | se cierra una etapa del plan con su certificación, o una línea de producto completa después de la etapa B |
 | Parche | solo arreglos sobre una versión publicada |
 | Candidata (`-rc.N`) | el trabajo está hecho y falta certificar |
+| Preversión (`-alpha.N`) | un ticket cierra con la suite completa en verde (T-232) |
 
 `scripts/subir_version.py` aplica el freno: se niega a subir la menor si quedan tickets abiertos en
 sus etapas, y la mayor si no se nombra una RFC aprobada que rompa la ABI (`--rompe NNNN`).
-`--simular` también frena.
+`--simular` también frena. El freno es para la versión **final** y se mide desde la publicada
+(`estado.json`). Las preversiones solo se comprueban por forma.
+
+### Preversiones por ticket (T-232)
+
+Mientras una etapa está abierta, el código lleva la preversión de la versión en desarrollo, para
+que `uname -r`, el banner y `/etc/os-release` digan qué se está probando:
+
+1. En el commit del ticket (el que lleva `[suite completa]`): `python3 scripts/subir_version.py
+   --alpha` (2.1.1 → 2.2.0-alpha.1, alpha.1 → alpha.2…), compilar (actualiza los `Cargo.lock`) y
+   abrir en `CHANGELOG.md` la sección `[2.2.0-alpha.N]`. Así la suite completa certifica las
+   cadenas que llevará la imagen. Los arreglos que hagan falta para ponerla en verde no suben N.
+2. Con la CI en verde y el registro hecho: `git tag -a v2.2.0-alpha.N`. La CI vuelve a certificar y
+   publica una **pre-release** con las mismas imágenes que una final. No pasa a ser la «latest» de
+   GitHub.
+3. Al terminar la etapa: `-rc.N` si hace falta, y después `subir_version.py 2.2.0`, que pasa el freno.
+
+El orden es el de SemVer: `2.1.1 < 2.2.0-alpha.1 < 2.2.0-alpha.2 < 2.2.0-rc.1 < 2.2.0`.
+`version.rs` guarda la etiqueta en `PORTIX_VERSION_PRE` (`"alpha.1"`, vacía en una final).
 
 ## Dónde vive la versión
 
 | Fuente | Constante |
 |---|---|
-| `kernel/src/version.rs` | `PORTIX_VERSION`, `PORTIX_VERSION_MAJOR/MINOR/PATCH` (banner, `uname`, `/etc/os-release`, escritorio). Es la referencia. |
+| `kernel/src/version.rs` | `PORTIX_VERSION`, `PORTIX_VERSION_MAJOR/MINOR/PATCH/PRE` (banner, `uname`, `/etc/os-release`, escritorio). Es la referencia. |
 | `userland/crates/portix-rt/src/version.rs` | `PORTIX_VERSION` (herramientas de usuario: `pkg`, `httpd`, `gcc`, `make`…) |
 
 Muchos programas imprimen además su versión (`httpd --version`, `pkg`,

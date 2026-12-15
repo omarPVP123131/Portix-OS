@@ -33,9 +33,13 @@ import qemu_console  # [2.2.0] consola por virtio-console (o UART con PORTIX_CON
 # versión impresa por un programa la toman de aquí (scripts/subir_version.py).
 def _version_portix():
     _rs = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kernel", "src", "version.rs")
-    _m = re.search(r'PORTIX_VERSION: &str = "(\d+\.\d+\.\d+)"', open(_rs, encoding="utf-8").read())
+    # T-232: con preversión (2.2.0-alpha.1) si la hay; se compara como texto, no como regex.
+    _m = re.search(r'PORTIX_VERSION: &str = "(\d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?)"', open(_rs, encoding="utf-8").read())
     return _m.group(1) if _m else "0.0.0"
 VERSION = _version_portix()
+# T-232: el JSON de /api/status de httpd lleva la versión dos veces («version» y «web_server»):
+# 165 bytes fijos más dos veces su longitud (175 con «2.1.1», 191 con «2.2.0-alpha.1»).
+_LONGITUD_API_STATUS = 165 + 2 * len(VERSION)
 
 if __package__:
     from .verificaciones_b203 import (verificar_libstdcpp, paginas_desde_fichero,
@@ -2080,10 +2084,10 @@ class PortixHeadlessRunner:
         self.execute_and_verify("ping6 ::1", "[PING6] 3 paquetes transmitidos, 3 recibidos, 0% perdidos", "Bucle local IPv6: ICMPv6 Echo a ::1 entregado por la cola diferida del nucleo (sin salir por el e1000)", timeout=12.0)
         self.execute_and_verify("ping 127.0.0.1", "[PING] 3 paquetes transmitidos, 3 recibidos, 0% perdidos", "Bucle local IPv4: ICMP Echo a 127.0.0.1 con origen 127.0.0.1 (antes se perdia el 100 %)", timeout=12.0)
         self.execute_and_verify("run curl --con-servidor-local=8450 https://[::1]:8450/api/status", "[HTTPD-TLS] conexion TCP aceptada de [::1]:", "Servidor TCP/IPv6: accept4() devuelve sockaddr_in6 (28 B) con el par [::1]:puerto real", timeout=60.0, telemetria="t024-accept4")
-        self.execute_and_verify("run curl --con-servidor-local=8450 https://[::1]:8450/api/status", "[CURL] HTTP/1.1 200 OK (Content-Length: 175)", "HTTPS por bucle local IPv6: httpd (hijo fork+execve) y curl en Ring 3 a la vez; SAN IP:::1 del certificado validado", timeout=60.0)
+        self.execute_and_verify("run curl --con-servidor-local=8450 https://[::1]:8450/api/status", f"[CURL] HTTP/1.1 200 OK (Content-Length: {_LONGITUD_API_STATUS})", "HTTPS por bucle local IPv6: httpd (hijo fork+execve) y curl en Ring 3 a la vez; SAN IP:::1 del certificado validado", timeout=60.0)
         self.execute_and_verify("run curl --con-servidor-local=8450 https://[::1]:8450/api/status", "[HTTPD-TLS-RESUMEN] atendidas=1 ", "Servidor HTTPS en el invitado atendio 1 conexion real y curl lo recogio con waitpid", timeout=60.0)
         self.execute_and_verify("run curl --con-servidor-local=8451 https://127.0.0.1:8451/api/status", "[HTTPD-TLS] conexion TCP aceptada de 127.0.0.1:", "Servidor TCP por bucle local IPv4: accept() con el par 127.0.0.1:puerto real", timeout=60.0)
-        self.execute_and_verify("run curl --con-servidor-local=8451 https://127.0.0.1:8451/api/status", "[CURL] HTTP/1.1 200 OK (Content-Length: 175)", "HTTPS por bucle local IPv4 (127.0.0.1) entre dos procesos de usuario concurrentes", timeout=60.0)
+        self.execute_and_verify("run curl --con-servidor-local=8451 https://127.0.0.1:8451/api/status", f"[CURL] HTTP/1.1 200 OK (Content-Length: {_LONGITUD_API_STATUS})", "HTTPS por bucle local IPv4 (127.0.0.1) entre dos procesos de usuario concurrentes", timeout=60.0)
         # ── [TRIGÉSIMA TERCERA] DAD, UDP por bucle local, ventana de recepción real y red viva en reposo ──
         self.execute_and_verify("ip6", "| global SLAAC: verificada: NS sin respuesta en ", "IPv6 DAD (RFC 4862): NS con origen :: por la direccion SLAAC tentativa; 1000 ms sin NA/NS conflictivos -> preferida", timeout=12.0)
         # ── [TRIGÉSIMA SEXTA] DAD de la dirección de enlace fe80::/64 (RFC 4862 §5.4) ──
@@ -8800,7 +8804,7 @@ def _marca_cpu_esperada():
 def _aceleracion():
     """[2.1.1] KVM si el anfitrión lo ofrece (los runners Linux de GitHub lo
     tienen). PORTIX_ACCEL=tcg fuerza la emulación (lo único que había hasta la
-    2.1.1). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
+    2.2.0-alpha.1). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
     probar sin KVM el camino que usan los binarios x86-64-v3."""
     modo = os.environ.get("PORTIX_ACCEL", "auto")
     if modo == "tcg-max":

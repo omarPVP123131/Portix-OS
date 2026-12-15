@@ -162,6 +162,12 @@ impl RamDisk {
         model[..nombre.len()].copy_from_slice(nombre);
         let mut serial = [b' '; 20];
         serial[..6].copy_from_slice(b"PXRD-1");
+        // Revisión de firmware de ATA: 8 caracteres. Sale de la versión para que no sea un sello que
+        // haya que cambiar a mano; una preversión se recorta («2.2.0-al»), como en un disco real.
+        let mut firmware = [b' '; 8];
+        let v = crate::version::PORTIX_VERSION.as_bytes();
+        let n = v.len().min(firmware.len());
+        firmware[..n].copy_from_slice(&v[..n]);
         let total_sectores = cab.bloques_logicos * SECTORES_POR_BLOQUE as u64;
         let info = DriveInfo {
             id: DriveId::Primary0,
@@ -170,7 +176,7 @@ impl RamDisk {
             capacity_mib: total_sectores * SECTOR as u64 / (1024 * 1024),
             lba48: true,
             model,
-            firmware: *b"2.1.1   ",
+            firmware,
             serial,
             modo_dma: 0,
         };

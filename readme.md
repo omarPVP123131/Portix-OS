@@ -64,12 +64,12 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
   [49505215377](https://github.com/omarPVP123131/Portix-OS/actions/runs/49505215377) (`2082e5a`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** un `unsafe` nuevo o modificado sin `// SAFETY:` encima ya no pasa: la deuda de hoy
-  (1004 bloques) queda congelada en `scripts/deuda_safety.txt` y solo puede bajar, y los 55 módulos
-  sin deuda los vigila clippy (T-214, certificado con 3175). Antes, el núcleo y el cargador UEFI sin avisos y con
-  `#![deny(warnings)]` (T-096 y T-218, certificados con 3175).
-- **En curso:** las reglas de C: T-216 (`-Werror`) y T-217. Después, T-166 (`/bin/init` de
-  verdad) y T-105.
+- **Lo último:** todo el C que compila el repo (49 ficheros: la libc, las sondas y diagnósticos de la
+  suite, `px-banco`) lleva `-Wall -Wextra -Werror`, así que un aviso nuevo rompe la compilación, y
+  `scripts/c_del_repo.py` lo comprueba (T-216; `userland/linux-gui`, de terceros, queda fuera).
+  Antes, `// SAFETY:` comprobado en cada `unsafe` nuevo o modificado (T-214, certificado con 3175).
+- **En curso:** la CI de T-216. Después, T-217 (las reglas de C medidas con un script), T-166
+  (`/bin/init` de verdad) y T-105.
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

@@ -7,7 +7,8 @@ OUT="$ROOT/build/packages"
 SRC="$ROOT/scripts/sondas"
 CC=${CC:-gcc}
 mkdir -p "$OUT"
-raw=(-O2 -static -nostdlib -no-pie -ffreestanding -fno-builtin -fno-stack-protector)
+# [T-216] RFC-0024, regla 9: todo el C del repo con -Wall -Wextra -Werror (scripts/c_del_repo.py).
+raw=(-O2 -static -nostdlib -no-pie -ffreestanding -fno-builtin -fno-stack-protector -Wall -Wextra -Werror)
 compile_raw() {
     local file=$1 name=$2; shift 2
     echo "[CC] $file -> $name $*"
@@ -20,7 +21,7 @@ compile_raw t006_sigsuspend_ignpend t006-sigsuspend-ignpend
 compile_raw t006_sigsuspend_ignarrival t006-sigsuspend-ignarrival
 compile_raw t006_sigmask t006-sigmask
 compile_raw t006_ppoll t006-ppoll
-compile_raw t006_ppoll_native t006-ppoll-native -Wall -Wextra -Werror
+compile_raw t006_ppoll_native t006-ppoll-native
 compile_raw t006_ppoll_ignarrival t006-ppoll-ignarrival
 compile_raw t006_ppoll_ignpend t006-ppoll-ignpend
 compile_raw t006_ppoll_readonly t006-ppoll-readonly

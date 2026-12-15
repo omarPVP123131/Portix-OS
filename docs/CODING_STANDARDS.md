@@ -20,7 +20,7 @@ orienta pero no bloquea un cambio. Si algo de aquí contradice a una RFC, manda 
 | Todo puntero de usuario pasa por `UserPtr`/`UserSlice` | la fija RFC-0006: T-061 (etapa B) |
 | `// SAFETY:` antes de cada `unsafe` | aprobada y aplicada: obligatorio en lo nuevo y en lo que se toque, lo comprueban `scripts/verificar_reglas.py` (la deuda congelada en `scripts/deuda_safety.txt`) y clippy en los módulos sin deuda (T-214); la deuda, por etapas (T-215) |
 | Cero avisos del compilador | aprobada y aplicada: el núcleo (T-096) y el cargador UEFI (T-218) compilan con `#![deny(warnings)]`, que `scripts/verificar_reglas.py` comprueba |
-| C con `-Werror` y el `-std` que ya compila; reglas de C (`strcpy`, `malloc`/`free`, guardas) medidas con un script | aprobada: T-216 y T-217 |
+| C con `-Werror` y el `-std` que ya compila; reglas de C (`strcpy`, `malloc`/`free`, guardas) medidas con un script | aprobada: `-Werror` aplicado y comprobado por `scripts/c_del_repo.py` (T-216); las reglas de C, T-217 |
 
 La frontera del núcleo tiene dos puertas, `int 0x80` para la ABI nativa y `syscall` para la de
 Linux ([RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md)).
@@ -41,6 +41,10 @@ Linux ([RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md)).
 
 ### C (`userland/libc`, `userland/c_apps`, `userland/linux-gui`)
 
+- Todo el C que compila el repo lleva `-Wall -Wextra -Werror` (RFC-0024, regla 9), con el `-std` por
+  defecto del gcc. Un `.c` nuevo entra en el inventario de `scripts/c_del_repo.py` con las opciones
+  de su guion (o en su lista `FUERA`, con el motivo); los guiones de Python toman las opciones de
+  `AVISOS` de ese mismo fichero. `userland/linux-gui` es de terceros y no se fuerza.
 - Comprobar el resultado de `malloc` y que cada camino libera lo que reserva.
 - Cadenas con límite (`snprintf`, `strncpy` con el terminador comprobado), nunca `gets`.
 - Guardas de inclusión en los `.h` y tipos de tamaño fijo de `stdint.h`.

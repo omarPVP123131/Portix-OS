@@ -52,6 +52,7 @@ import urllib.request
 from pathlib import Path
 
 import qemu_console  # [2.2.0] consola de Portix por virtio-console
+from c_del_repo import AVISOS as AVISOS_C  # [T-216] -Wall -Wextra -Werror
 
 RAIZ = Path(__file__).resolve().parent.parent
 FUENTE = RAIZ / "userland" / "c_linux" / "px-banco.c"
@@ -342,7 +343,7 @@ def compilar_banco(destino):
     gcc = shutil.which("gcc")
     if not gcc:
         raise SystemExit("[linea-base] hace falta gcc con libc estática (libc6-dev)")
-    subprocess.run([gcc, "-static", "-O2", "-Wall", "-Wextra", "-o", str(destino), str(FUENTE), "-lpthread"],
+    subprocess.run([gcc, "-static", "-O2", *AVISOS_C, "-o", str(destino), str(FUENTE), "-lpthread"],
                    check=True)
     version = subprocess.run([gcc, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
     return suma(destino), version

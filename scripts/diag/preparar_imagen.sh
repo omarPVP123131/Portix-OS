@@ -22,7 +22,8 @@ for nombre, contenido in MIN_QT.items():
 PY
 mkdir -p build/diag-bin
 for nombre in p_tuberia2 p_socketpair p_sp_stdio p_epoll p_fionbio p_clone_tid; do
-  gcc -O2 -nostdlib -static -fno-builtin -fno-stack-protector -no-pie \
+  # [T-216] RFC-0024, regla 9: -Wall -Wextra -Werror como el resto del C del repo.
+  gcc -O2 -nostdlib -static -fno-builtin -fno-stack-protector -no-pie -Wall -Wextra -Werror \
       -o "build/diag-bin/$nombre" "scripts/diag/$nombre.c"
 done
 # Igual glibc que el SDK inyectado: reproduce pthread_rwlock + fork de libuv.

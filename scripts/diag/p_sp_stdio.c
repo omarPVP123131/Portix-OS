@@ -16,7 +16,10 @@ static long sc(long n,long a,long b,long c,long d){long r;
 static unsigned long lon(const char*s){unsigned long n=0;while(s[n])n++;return n;}
 static void texto(const char*s){escribir(1,s,lon(s));}
 static void num(long v){char b[24];int i=23;int neg=0;b[i--]=0;if(v<0){neg=1;v=-v;}
- if(v==0)b[i--]='0';while(v>0){b[i--]=(char)('0'+v%10);v/=10;}if(neg)b[i--]='-';escribir(1,b+i+1,22-i);}
+ if(v==0)b[i--]='0';
+ while(v>0){b[i--]=(char)('0'+v%10);v/=10;}
+ if(neg)b[i--]='-';
+ escribir(1,b+i+1,22-i);}
 static void fila(const char*p,long v){texto(p);num(v);texto("\n");}
 
 void _start(void){

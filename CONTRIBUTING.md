@@ -212,6 +212,7 @@ Las reglas que se exigen a cada cambio están en
 - Un cambio está hecho cuando compila, pasan las pruebas de su ticket y queda en el `CHANGELOG.md`.
 - Sin `unwrap`/`expect` alcanzables desde un programa: el calendario lo fija RFC-0006.
 - Explica cada `unsafe` con un comentario `// SAFETY:`: es obligatorio en el código nuevo y en el que toques (RFC-0024); `scripts/verificar_reglas.py` falla si no (T-214).
+- El C compila con `-Wall -Wextra -Werror`; un `.c` nuevo va al inventario de `scripts/c_del_repo.py`, que falla si no (T-216).
 
 ### Zonas críticas: pregunta antes
 

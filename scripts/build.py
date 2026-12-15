@@ -37,8 +37,10 @@ from datetime import datetime
 
 if __package__:
     from .rutas_imagenes import DISCOS_SILICIO, crear_disco_patron, dentro_de_dist
+    from .c_del_repo import AVISOS as AVISOS_C
 else:
     from rutas_imagenes import DISCOS_SILICIO, crear_disco_patron, dentro_de_dist
+    from c_del_repo import AVISOS as AVISOS_C  # [T-216] -Wall -Wextra -Werror
 
 cargo_bin = Path.home() / ".cargo" / "bin"
 if cargo_bin.exists():
@@ -1684,10 +1686,10 @@ def _compile_c_userland(fs):
     runtime_compiled = False
     # Solo intentamos compilar libc/crt0 con GCC si no es un compilador PE de Windows
     if gcc and not is_mingw_pe:
-        res = subprocess.run([gcc, "-c", "-nostdlib", str(crt0_s), "-o", str(crt0_o)], capture_output=True, text=True)
+        res = subprocess.run([gcc, "-c", "-nostdlib", *AVISOS_C, str(crt0_s), "-o", str(crt0_o)], capture_output=True, text=True)
         if res.returncode == 0:
             res = subprocess.run([gcc, "-c", "-nostdlib", "-fno-builtin", "-fno-stack-protector",
-                                  "-Wall", "-Wextra", f"-I{inc_dir}",
+                                  *AVISOS_C, f"-I{inc_dir}",
                                   str(libc_c), "-o", str(libc_o)], capture_output=True, text=True)
             if res.returncode == 0:
                 res = subprocess.run([ar, "rcs", str(libc_a), str(libc_o)], capture_output=True, text=True)
@@ -1710,7 +1712,7 @@ def _compile_c_userland(fs):
             if runtime_compiled and gcc and not is_mingw_pe:
                 cmd = [
                     gcc, "-static", "-nostdlib", "-fno-builtin", "-fno-stack-protector", "-no-pie",
-                    f"-I{inc_dir}",
+                    *AVISOS_C, f"-I{inc_dir}",
                     f"-T{linker_ld}",
                     str(crt0_o), str(c_file), str(libc_a),
                     "-o", str(out_elf)

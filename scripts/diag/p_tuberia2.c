@@ -30,7 +30,6 @@ static void num(long v){char b[24];int i=23;int negativo=0;b[i--]=0;
  if(negativo)b[i--]='-';
  escribir(1,b+i+1,22-i);}
 static void fila(const char *p,long v){texto(p);num(v);texto("\n");}
-static char const *ESTADO;
 
 /* El hijo: escribe `veces` bloques de 128 B. `destino` ya es su stdout. */
 static void generador(long veces){

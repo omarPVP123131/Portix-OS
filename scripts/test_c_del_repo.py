@@ -122,10 +122,14 @@ class Inventario(unittest.TestCase):
         self.cambiar("scripts/diag/p_pty.c", 'if (write(m, "hola\\n", 5) != 5) { printf("[PTY-FAIL] write\\n"); return 1; }',
                      'write(m, "hola\\n", 5);')
         e = c.comprobar_compilacion(self.tmp)
-        self.assertEqual(len(e), 1, e)
+        self.assertEqual(len(e), 1, e)           # un error por variante, con o sin FORTIFY del gcc
         self.assertIn("scripts/diag/p_pty.c", e[0])
-        self.assertIn("_FORTIFY_SOURCE=3", e[0])
         self.assertIn("unused-result", e[0])
+        # La pasada con FORTIFY lo ve sea cual sea el gcc (el de Debian no fortifica por defecto).
+        v = next(x for x in c.INVENTARIO if x.fichero == "scripts/diag/p_pty.c")
+        rc, err = c.compilar(v, c.FORTIFY + c.AVISOS, GCC, self.tmp)
+        self.assertNotEqual(rc, 0)
+        self.assertIn("unused-result", err)
 
     def test_fortify_solo_en_glibc_optimizada(self):
         self.assertTrue(c.con_glibc_optimizada(c.Variante("a.c", ("-O2",), "")))

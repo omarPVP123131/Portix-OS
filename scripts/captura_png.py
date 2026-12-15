@@ -45,8 +45,8 @@ def _paeth(a: int, b: int, c: int) -> int:
     return b if pb <= pc else c
 
 
-def colores_distintos(ruta: Path, tope: int = 4096) -> int | None:
-    """Colores distintos del PNG (hasta `tope`), o None si no es un PNG legible.
+def _decodificar(ruta: Path) -> tuple[int, int, int, list[bytearray]] | None:
+    """(ancho, alto, bytes por píxel, filas sin filtro) o None si no es un PNG legible.
 
     Sólo PNG de 8 bits por canal sin entrelazado (lo que escribe QEMU).
     """
@@ -80,7 +80,7 @@ def colores_distintos(ruta: Path, tope: int = 4096) -> int | None:
         return None
     if len(crudo) < alto * (paso + 1):
         return None
-    vistos: set[bytes] = set()
+    filas: list[bytearray] = []
     previa = bytearray(paso)
     for y in range(alto):
         inicio = y * (paso + 1)
@@ -103,12 +103,53 @@ def colores_distintos(ruta: Path, tope: int = 4096) -> int | None:
                 fila[i] = (fila[i] + _paeth(izq, previa[i], arr_izq)) & 0xFF
         elif filtro != 0:
             return None
-        for i in range(0, paso, bpp):
+        filas.append(fila)
+        previa = fila
+    return ancho, alto, bpp, filas
+
+
+def colores_distintos(ruta: Path, tope: int = 4096,
+                      caja: tuple[int, int, int, int] | None = None) -> int | None:
+    """Colores distintos del PNG (hasta `tope`), o None si no es un PNG legible.
+
+    Con `caja` = (x, y, ancho, alto), sólo los de esa región (T-226: la ventana de un
+    cliente, no el escritorio entero, que siempre tiene muchos).
+    """
+    img = _decodificar(ruta)
+    if img is None:
+        return None
+    ancho, alto, bpp, filas = img
+    x0, y0, w, h = caja if caja else (0, 0, ancho, alto)
+    x1, y1 = min(ancho, x0 + w), min(alto, y0 + h)
+    vistos: set[bytes] = set()
+    for fila in filas[y0:y1]:
+        for i in range(x0 * bpp, x1 * bpp, bpp):
             vistos.add(bytes(fila[i:i + bpp]))
         if len(vistos) >= tope:
             return tope
-        previa = fila
     return len(vistos)
+
+
+def pixeles_distintos(a: Path, b: Path, caja: tuple[int, int, int, int]) -> int | None:
+    """Píxeles que cambian de una captura a otra dentro de `caja` = (x, y, ancho, alto).
+
+    T-226: dos capturas seguidas de una ventana que pinta fotogramas no son iguales. None si
+    alguna no es un PNG legible o no tienen el mismo tamaño.
+    """
+    ia, ib = _decodificar(a), _decodificar(b)
+    if ia is None or ib is None or ia[:3] != ib[:3]:
+        return None
+    ancho, alto, bpp, fa = ia
+    fb = ib[3]
+    x0, y0, w, h = caja
+    x1, y1 = min(ancho, x0 + w), min(alto, y0 + h)
+    cambios = 0
+    for y in range(max(0, y0), y1):
+        ra, rb = fa[y], fb[y]
+        for i in range(max(0, x0) * bpp, x1 * bpp, bpp):
+            if ra[i:i + bpp] != rb[i:i + bpp]:
+                cambios += 1
+    return cambios
 
 
 def captura_valida(ruta: Path) -> tuple[bool, int | None]:

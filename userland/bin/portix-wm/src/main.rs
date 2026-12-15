@@ -272,6 +272,58 @@ const IDX_VISOR: usize = 4;
 const IDX_STORE: usize = 5;
 const IDX_WL0: usize = 6; // primera de las cuatro ranuras Wayland (ids 11-14)
 
+// ── [T-226] DOOM de Debian (RFC-0016) ─────────────────────────────────────────
+// No viene en la imagen: se instala dentro de Portix con `pkg deb-add chocolate-doom freedoom`
+// (decisión del usuario). El icono lo lanza como cliente Wayland si está; si no, dice cómo.
+const DOOM_BIN: &[u8] = b"/usr/games/chocolate-doom";
+/// Freedoom: fase 1 (episodios, como el DOOM original) y, si no está, la fase 2.
+const DOOM_WADS: [&[u8]; 2] = [
+    b"/usr/share/games/doom/freedoom1.wad",
+    b"/usr/share/games/doom/freedoom2.wad",
+];
+const DOOM_INSTALAR: &str = "pkg deb-add chocolate-doom freedoom";
+
+/// `true` si `ruta` existe con permiso `modo` (`access(2)`: 0 = existe, 1 = ejecutable).
+fn existe(ruta: &[u8], modo: i32) -> bool {
+    let mut c = [0u8; 96];
+    if ruta.len() >= c.len() { return false; }
+    c[..ruta.len()].copy_from_slice(ruta);
+    portix_rt::syscall::sys_access(c.as_ptr(), modo) == 0
+}
+
+/// IWAD de Freedoom instalado, o `None` si falta el motor o los datos.
+fn doom_iwad() -> Option<&'static [u8]> {
+    if !existe(DOOM_BIN, 1) { return None; }
+    DOOM_WADS.iter().copied().find(|w| existe(w, 0))
+}
+
+/// Configuración inicial de chocolate-doom en `$HOME` (`HOME=/root`, lo pone `launch_exec`):
+/// sin la pantalla ENDOOM al salir, que abre una segunda ventana de texto y espera una tecla.
+/// Solo si no existe: lo que el usuario cambie dentro del juego se respeta (chocolate-doom
+/// reescribe el fichero completo al salir).
+const DOOM_CFG_DIRS: [&str; 3] = ["/root/.local", "/root/.local/share", "/root/.local/share/chocolate-doom"];
+const DOOM_CFG: &str = "/root/.local/share/chocolate-doom/chocolate-doom.cfg";
+
+fn doom_preparar_config() {
+    if existe(DOOM_CFG.as_bytes(), 0) { return; }
+    for d in DOOM_CFG_DIRS { let _ = portix_rt::fs::mkdir(d, 0o755); }
+    use portix_rt::fs::{File, O_WRONLY, O_CREAT};
+    match File::open(DOOM_CFG, O_WRONLY | O_CREAT) {
+        Ok(f) => {
+            let _ = f.write(b"show_endoom                   0\n"); // `File` se cierra al soltarse
+            println!("[WM-DOOM] configuracion inicial {} (sin ENDOOM)", DOOM_CFG);
+        }
+        Err(e) => println!("[WM-DOOM] no se pudo crear {} rc={}", DOOM_CFG, e),
+    }
+}
+
+/// Argumentos de chocolate-doom: ventana de 640x480 (escala 2x de 320x200 con la corrección de
+/// aspecto), sin sonido porque `/dev/dsp` todavía descarta las muestras (T-184, T-231) y sin el
+/// cuadro de diálogo de SDL al salir con error (`-nogui`; el mensaje va igualmente a la salida).
+fn doom_argumentos(iwad: &'static [u8]) -> [&'static [u8]; 9] {
+    [DOOM_BIN, b"-iwad", iwad, b"-window", b"-geometry", b"640x480", b"-nosound", b"-nogui", b"-nograbmouse"]
+}
+
 /// Aplicaciones del menú de inicio, en orden, con el índice de su ventana en `wins`.
 const MENU_APPS: [(&str, u32, usize); 6] = [
     ("Terminal /bin/sh", 0x60a5fa, 1),
@@ -880,6 +932,7 @@ fn draw_desktop_icons(fb: &Framebuffer) {
         ("Calculad ", "+-", 0x10b981),
         ("Visor    ", "TX", 0x818cf8),
         ("Monitor  ", "CPU", 0xec4899),
+        ("DOOM     ", "DM", 0xef4444), // [T-226]
     ];
 
     for (i, &(name, glyph, col)) in icons.iter().enumerate() {
@@ -1254,6 +1307,9 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     };
     let mut wayland_child = -1i32;
     let mut wayland_children: alloc::vec::Vec<i32> = alloc::vec::Vec::new();
+    // [T-226] DOOM lanzado desde el icono: la sesión no se cierra por inactividad mientras viva
+    // (un timedemo, o jugar solo con el teclado del cliente), y se recoge al terminar.
+    let mut doom_pid = -1i32;
     let exec_grupos = argument_exec_multi(argc, argv);
     let exec_cmd = argument_exec_slice(argc, argv);
     let launch_exec = !exec_cmd.is_empty();
@@ -1409,6 +1465,16 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     loop {
         let mut user_active = false;
         let mut needs_redraw = false;
+
+        if doom_pid > 0 {
+            let mut st = 0i32;
+            // WNOHANG: el bucle del compositor no espera nunca al juego.
+            if portix_rt::syscall::sys_waitpid(doom_pid, &mut st as *mut i32, 1) == doom_pid as i64 {
+                println!("[WM-DOOM] terminado pid={} status={}", doom_pid, st);
+                doom_pid = -1;
+                needs_redraw = true;
+            }
+        }
 
         if let Some(server) = wayland.as_mut() {
             match server.poll(&fb) {
@@ -1734,8 +1800,48 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
             }
 
             // C. Check Desktop Icon Clicks
-            if lclick && !wayland_consumed && !start_menu_open && mx >= 16 && mx <= 92 && my >= 32 && my < 32 + 5 * 68 {
+            if lclick && !wayland_consumed && !start_menu_open && mx >= 16 && mx <= 92 && my >= 32 && my < 32 + 6 * 68 {
                 let icon_idx = (my - 32) / 68;
+                if icon_idx == 5 && doom_pid > 0 {
+                    println!("[WM-DOOM] ya en marcha pid={}", doom_pid);
+                } else if icon_idx == 5 {
+                    // [T-226] DOOM: cliente Wayland en una ranura libre, o cómo instalarlo.
+                    match doom_iwad() {
+                        Some(iwad) => {
+                            doom_preparar_config();
+                            let args = doom_argumentos(iwad);
+                            let lanzado = match wayland.as_ref() {
+                                Some(server) => server.launch_exec(DOOM_BIN, &args),
+                                None => Err(-1),
+                            };
+                            match lanzado {
+                                Ok(pid) => {
+                                    doom_pid = pid;
+                                    println!("[WM-DOOM] lanzado pid={} iwad={}", pid,
+                                             core::str::from_utf8(iwad).unwrap_or("?"));
+                                }
+                                Err(e) => {
+                                    println!("[WM-DOOM] no se pudo lanzar rc={}", e);
+                                    term.add_line("DOOM: no se pudo lanzar (ver la consola).");
+                                }
+                            }
+                        }
+                        None => {
+                            println!("[WM-DOOM] no instalado: falta {} o el IWAD de Freedoom; {}",
+                                     core::str::from_utf8(DOOM_BIN).unwrap_or("?"), DOOM_INSTALAR);
+                            term.add_line("DOOM no esta instalado. Con red, en la consola:");
+                            term.add_line("  run pkg deb-add chocolate-doom freedoom");
+                            term.add_line("y despues vuelve a pulsar el icono DOOM.");
+                            current_workspace = wins[1].workspace;
+                            wins[1].visible = true;
+                            for w in wins.iter_mut() { w.active = false; }
+                            wins[1].active = true;
+                            z_counter += 1;
+                            wins[1].z = z_counter;
+                        }
+                    }
+                    needs_redraw = true;
+                }
                 let target_win = match icon_idx {
                     0 => Some(1), // Terminal
                     1 => Some(IDX_ARCHIVOS),
@@ -1973,7 +2079,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
                 // Los clientes interactivos permanecen abiertos también mientras
                 // cargan, antes de aceptar su conexión; simple-shm conserva el
                 // cierre por inactividad usado por la regresión de una pasada.
-                if idle_ticks >= 60 && !((launch_terminal || launch_gtk4 || launch_exec) && wayland_child > 0) &&
+                if idle_ticks >= 60 && !((launch_terminal || launch_gtk4 || launch_exec) && wayland_child > 0) && doom_pid <= 0 &&
                         mono_ms().wrapping_sub(last_input_ms) >= IDLE_EXIT_MS {
                     break;
                 }
@@ -2026,6 +2132,10 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
     if wayland_child > 0 {
         let status = wayland::stop_child(wayland_child);
         println!("[T006-WM-CLIENT] finalizado status={}", status);
+    }
+    if doom_pid > 0 {
+        let status = wayland::stop_child(doom_pid);
+        println!("[WM-DOOM] detenido al cerrar la sesion status={}", status);
     }
     if let Some(server) = wayland.as_mut() { server.shutdown(); }
     println!("[PORTIX-WM] Sesion grafica finalizada con exito.");

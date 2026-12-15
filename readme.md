@@ -9,7 +9,7 @@ Sistema operativo para x86-64 escrito desde cero en Rust `no_std`. No deriva de 
 tiene cargador, núcleo y espacio de usuario propios. Ejecuta programas de Linux sin modificar
 (GNU bash, nano, gcc, Qt6, GTK4, SDL2, Java) mediante una capa que traduce la ABI de Linux.
 
-**Autor:** Omar Palomares Velasco · **Versión publicada:** v2.1.1 (experimental) · **En desarrollo:** 2.2.0 (preversión 2.2.0-alpha.1)
+**Autor:** Omar Palomares Velasco · **Versión publicada:** v2.1.1 (experimental) · **En desarrollo:** 2.2.0 (preversión 2.2.0-alpha.2)
 
 ## Hacia dónde va
 
@@ -46,6 +46,23 @@ Dentro de Portix, el icono **Terminal** (o `Ctrl+Alt+T`) abre GNU bash. Desde ah
 paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
 [`docs/BASH_Y_TERMINAL.md`](docs/BASH_Y_TERMINAL.md).
 
+### DOOM
+
+Portix no trae DOOM: se instala dentro, desde Debian, y necesita red (la de QEMU por defecto sirve).
+En la **Consola de recuperación** (menú **Portix**):
+
+```
+run pkg deb-add chocolate-doom freedoom
+run portix-wm
+```
+
+En el escritorio de `portix-wm`, el icono **DOOM** (el sexto) abre `chocolate-doom` con Freedoom en
+una ventana de 640x480. No tiene sonido todavía (T-184). Si DOOM no está instalado, el icono abre
+la terminal con la orden de arriba. Para salir, usa el menú del juego (Esc, «Quit Game», `y`) y
+después `q` en el escritorio. La CI lo mide con `portix.img`, 512 MB y KVM (T-226). La ISO deja la
+raíz en RAM, así que con ella conviene dar más memoria a la VM. Lo instalado se pierde al apagar
+si no hay disco de persistencia.
+
 ## Qué funciona y qué no
 
 | Área | Estado |
@@ -69,9 +86,8 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
   GitHub con la ISO y las demás imágenes para probarla (T-232, certificado con 3175). La 2.2.0 final sigue esperando a que se
   cierren las etapas 0 y A ([`docs/VERSIONADO.md`](docs/VERSIONADO.md)).
   Antes, todo el C que compila el repo con `-Wall -Wextra -Werror` (T-216, certificado con 3175).
-- **En curso:** DOOM de Debian dentro de `portix-wm`, instalado dentro con
-  `pkg deb-add chocolate-doom freedoom` (T-226). Después, cerrar lo que preocupa antes del
-  escritorio: T-217, el nightly fijado (T-219), la línea base que no termina en la CI (T-220),
+- **En curso:** la CI de DOOM dentro de `portix-wm` (T-226, [cómo jugar](#doom)). Después, cerrar
+  lo que preocupa antes del escritorio: T-217, el nightly fijado (T-219), la línea base que no termina en la CI (T-220),
   pruebas que fallan por tiempo (T-221), código que no corre en la CI (T-222), `bind` de AF_UNIX
   (T-223), `// SAFETY:` en `syscall/` y `mem/` (T-224), el fuzzer (T-225) y `/bin/init` de verdad
   (T-166). Después, `portix-wm` pulido (fuente, tema, teclado en español).

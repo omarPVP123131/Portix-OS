@@ -78,3 +78,46 @@ jobs:
           path: build/sonda-gui/
           retention-days: 90
           if-no-files-found: warn
+
+  # [T-226] DOOM de Debian dentro de Portix (RFC-0016): `pkg deb-add chocolate-doom freedoom`
+  # con red, el icono «DOOM» de portix-wm sin y con DOOM, y un timedemo con sus fps
+  # (scripts/sonda_doom.py). Minutos con KVM, no horas: va con «[sonda doom]» o «[sonda gui]»
+  # en el commit, a mano y cada semana con la del ecosistema.
+  doom:
+    name: DOOM de Debian (chocolate-doom + Freedoom) en portix-wm
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[sonda doom]') || contains(github.event.head_commit.message, '[sonda gui]')))
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    concurrency:
+      group: sonda-doom-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Preparar y construir (dependencias, build.py, KVM)
+        uses: ./.github/actions/preparar
+
+      # Los .deb (chocolate-doom, SDL2, FluidSynth, Freedoom...) se sirven desde el anfitrión
+      # (--cache-local) y Portix los verifica igual (firma del índice y SHA-256).
+      - name: Caché de paquetes de DOOM
+        uses: actions/cache@v5
+        with:
+          path: build/cache-pkgs
+          key: sonda-doom-pkgs-${{ hashFiles('scripts/sonda_doom.py') }}
+          restore-keys: sonda-doom-pkgs-
+
+      - name: DOOM dentro de Portix
+        timeout-minutes: 100
+        run: scripts/ci_sonda_doom.sh 95m
+
+      - name: Capturas, serie y log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: sonda-doom-${{ github.sha }}
+          path: build/sonda-doom/
+          retention-days: 90
+          if-no-files-found: warn

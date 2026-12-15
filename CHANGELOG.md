@@ -6,7 +6,22 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.1. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con las preversiones, T-232, run 49613717379, `7677fc3`, la última; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.2. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con las preversiones, T-232, run 49613717379, `7677fc3`, la última; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+
+## [v2.2.0-alpha.2] - 2026-11-28 (preversión de la 2.2.0: DOOM dentro de `portix-wm`)
+
+Segunda preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.1. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
+
+**Producto: DOOM de Debian dentro de `portix-wm` (T-226, RFC-0016).** Decisión del usuario: «haz el ticket 226 de doom», instalado dentro y no preinstalado en la ISO. Salidas en [`docs/evidencias/t226/`](docs/evidencias/t226/antes.md).
+- *Antes:* no había DOOM en ninguna parte: `portix-wm` tenía cinco iconos y ninguna mención, y ningún guion ni workflow lo probaba.
+- *Cambio:*
+  - un sexto icono, «DOOM», en el escritorio de `portix-wm`. Lanza `/usr/games/chocolate-doom` como cliente Wayland (SDL2) con la primera IWAD de Freedoom que encuentra (`freedoom2.wad`, después `freedoom1.wad`), en ventana de 640x480, `-nosound` (`/dev/dsp` descarta las muestras, T-184), `-nogui` (un error sale por la consola y no como ventana) y `-nograbmouse`;
+  - sin DOOM instalado, el icono lleva a la terminal con la orden para instalarlo: `pkg deb-add chocolate-doom freedoom`. La ISO no lo trae;
+  - antes de lanzarlo, si no existe, crea `~/.local/share/chocolate-doom/chocolate-doom.cfg` con `show_endoom 0`: sin la pantalla ENDOOM, que al salir abriría una segunda ventana esperando una tecla. Si el fichero ya existe no se toca;
+  - una sola partida a la vez: otro clic dice `ya en marcha`. La partida se recoge sin bloquear el compositor (`waitpid` con `WNOHANG`), la sesión no se cierra por inactividad mientras DOOM sigue vivo y, al cerrar la sesión, `portix-wm` lo detiene. Marcas `[WM-DOOM]` para la sonda;
+  - `scripts/captura_png.py` cuenta colores y píxeles cambiados dentro de una región: la ventana del juego, no el escritorio entero.
+- *Control:* `scripts/sonda_doom.py`, en el job `doom` del workflow de la sonda gráfica (con `[sonda doom]` en el commit, a mano o semanal), con QEMU y KVM. Instala dentro de Portix con `pkg deb-add`. Primero, el icono sin DOOM explica cómo instalarlo. Después, el timedemo de DEMO1 da los fps y una captura. Por último, el icono lanza el juego y dos capturas de su ventana separadas 3 s deben diferir. Solo con teclas que entrega el compositor (clic, `q`, `q`, Enter, `y`), se sale por «Quit Game» y el proceso termina con estado 0. Pruebas estáticas en `scripts/test_sonda_doom.py`: marcas, geometría del icono, mismos argumentos en el timedemo y en el icono, orden de instalación, configuración inicial, comparación de capturas y workflow.
+- *Resultado:* pendiente de la suite completa y de la sonda de la CI. En local no hay KVM.
 
 ## [v2.2.0-alpha.1] - 2026-11-28 (preversión de la 2.2.0: todo lo hecho desde la v2.1.1)
 

@@ -6,7 +6,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.2. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con las preversiones, T-232, run 49613717379, `7677fc3`, la última; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.2. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con DOOM, T-226, run 49655567467, `e74b754`, la última; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
 
 ## [v2.2.0-alpha.2] - 2026-11-28 (preversión de la 2.2.0: DOOM dentro de `portix-wm`)
 
@@ -23,7 +23,7 @@ Segunda preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alph
   - una sola partida a la vez: otro clic dice `ya en marcha`. La partida se recoge sin bloquear el compositor (`waitpid` con `WNOHANG`), la sesión no se cierra por inactividad mientras DOOM sigue vivo y, al cerrar la sesión, `portix-wm` lo detiene. Marcas `[WM-DOOM]` para la sonda;
   - `scripts/captura_png.py` cuenta colores y píxeles cambiados dentro de una región: la ventana del juego, no el escritorio entero.
 - *Control:* `scripts/sonda_doom.py`, en el job `doom` del workflow de la sonda gráfica (con `[sonda doom]` en el commit, a mano o semanal), con QEMU y KVM. Instala dentro de Portix con las dos órdenes de `pkg deb-add` que da el icono y comprueba con `ls` que están el binario, las dos IWAD y las tres bibliotecas de GL. Primero, el icono sin DOOM explica cómo instalarlo. Después, el timedemo de DEMO1 da los fps y una captura. Por último, el icono lanza el juego y dos capturas de su ventana separadas 3 s deben diferir. Solo con teclas que entrega el compositor (clic, `q`, `q`, Enter, `y`), se sale por «Quit Game» y el proceso termina con estado 0. Pruebas estáticas en `scripts/test_sonda_doom.py`: marcas, geometría del icono, mismos argumentos en el timedemo y en el icono, orden de instalación, configuración inicial, GL exigido e instalado como dice el icono, renderer GLES2 en el icono y en `--wayland-exec`, entorno extra hasta el `execve`, frame uniforme compuesto sin cortar al cliente, comparación de capturas y workflow.
-- *Resultado:* pendiente de la suite completa y de la sonda de la CI. En local no hay KVM.
+- *Resultado:* la sonda pasa en la run 49651514872 (`13075b3`): icono sin DOOM, instalado dentro en 156 s, timedemo de DEMO1 a **91 fps** con llvmpipe (7117 gametics en 2736 realtics), dos capturas de la ventana que difieren en 64341 píxeles, y salida por «Quit Game» con estado 0 ([`despues.md`](docs/evidencias/t226/despues.md)). El total no cambia, **3175/3175/0** en la run 49655567467 (`e74b754`, el mismo árbol que `13075b3`, cuya run 49651514776 dio 3174/3175 porque `[T-011] bench del nucleo` falló una vez en el trozo ring3; pasa en local y en la repetición, y se anota en T-221). En local, la suite rápida 2810/2811 (TEST 2772, T-233) y `test_sonda_doom` 15/15. Sin sonido (T-184/T-117); el tamaño de la ventana va a T-234.
 
 ## [v2.2.0-alpha.1] - 2026-11-28 (preversión de la 2.2.0: todo lo hecho desde la v2.1.1)
 

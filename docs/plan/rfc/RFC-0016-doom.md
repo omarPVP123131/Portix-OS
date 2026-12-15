@@ -48,6 +48,10 @@ Ninguna abierta.
   run 49642763329). Un frame uniforme ahora se compone y solo no cuenta como ventana real. El
   tamaño fijo de 250x250 del primer `configure` va a T-234. Detalle en
   [`docs/evidencias/t226/segundo-intento.md`](../../evidencias/t226/segundo-intento.md).
+- **2026-11-28 · T-226 hecho.** La sonda pasa (run 49651514872): instalado dentro, 91 fps en el
+  timedemo, la ventana pinta y se sale con estado 0. Certificado 3175/3175/0 en la run 49655567467.
+  Publicado en la 2.2.0-alpha.2. Salidas en
+  [`docs/evidencias/t226/despues.md`](../../evidencias/t226/despues.md).
 
 ## Criterio de aceptación
 

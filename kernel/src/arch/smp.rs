@@ -1312,7 +1312,7 @@ pub fn ir_a_ocioso() -> ! {
     let kcr3 = paging::KERNEL_CR3.load(Ordering::Relaxed);
     if kcr3 != 0 && paging::read_cr3() != kcr3 { paging::write_cr3(kcr3); }
     crate::arch::percpu::fijar_pid_actual(0);
-    let top = unsafe { core::ptr::addr_of!(PILA_OCIOSA_BSP) as u64 + 65536 };
+    let top = core::ptr::addr_of!(PILA_OCIOSA_BSP) as u64 + 65536;
     unsafe {
         core::arch::asm!(
             "mov rsp, {top}",

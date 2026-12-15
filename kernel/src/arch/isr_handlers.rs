@@ -1199,7 +1199,7 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
             crate::drivers::serial::write_str("\n");
             crate::process::signals::preparar_terminacion_por_senal(
                 crate::process::signals::SIGKILL, p.pid);
-            return crate::process::process_exit_trampoline();
+            crate::process::process_exit_trampoline();
         }
     }
     // Señal con manejador: la entrega se registra en `deliver_signal_from_exception`
@@ -1215,7 +1215,7 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
         {
             crate::drivers::serial::write_str(" mapa=[");
             crate::drivers::serial::write_str(
-                unsafe { core::str::from_utf8(&path[..plen]) }.unwrap_or("?"),
+                core::str::from_utf8(&path[..plen]).unwrap_or("?"),
             );
             crate::drivers::serial::write_str("] base=0x");
             crate::drivers::serial::write_hex(ini);
@@ -1240,7 +1240,7 @@ fn isr_page_fault_cuerpo(ec: u64) -> u64 {
                 {
                     crate::drivers::serial::write_str("[");
                     crate::drivers::serial::write_str(
-                        unsafe { core::str::from_utf8(&path[..plen]) }.unwrap_or("?"),
+                        core::str::from_utf8(&path[..plen]).unwrap_or("?"),
                     );
                     crate::drivers::serial::write_str("]+0x");
                     crate::drivers::serial::write_hex(val as usize - ini);

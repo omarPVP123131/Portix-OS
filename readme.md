@@ -67,8 +67,9 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
 - **Lo último:** cada namespace NVMe es un disco (T-209, certificado con 3175): `/dev/nvme0n1[pN]`
   con menores fijos, la raíz y `/boot` pueden ir en un NVMe, y un namespace de 4 KiB sirve a una
   ext2 de 1 KiB, que Linux no monta. Antes, `mount(2)` que monta de verdad el disco pedido (T-090).
-- **En curso:** las reglas de código aprobadas (T-096: cero avisos con `-D warnings`; T-214:
-  `// SAFETY:` comprobado; T-216 y T-217, C). Después, T-166 (`/bin/init` de verdad) y T-105.
+- **En curso:** las reglas de código aprobadas. Hecha T-096: el núcleo compila sin avisos y con
+  `#![deny(warnings)]`, así que uno nuevo rompe el build. Faltan T-214 (`// SAFETY:` comprobado),
+  T-216 y T-217 (C). Después, T-166 (`/bin/init` de verdad) y T-105.
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

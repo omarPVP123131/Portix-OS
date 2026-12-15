@@ -19,7 +19,7 @@ orienta pero no bloquea un cambio. Si algo de aquí contradice a una RFC, manda 
 | Sin `unwrap`/`expect`/`panic!` alcanzables | la fija RFC-0006: T-064 (etapa B) y T-143 (etapa D) |
 | Todo puntero de usuario pasa por `UserPtr`/`UserSlice` | la fija RFC-0006: T-061 (etapa B) |
 | `// SAFETY:` antes de cada `unsafe` | aprobada: obligatorio en lo nuevo y en lo que se toque (T-214); la deuda, por etapas (T-215) |
-| Cero avisos del compilador | aprobada: el núcleo compila con `-D warnings` (T-096) |
+| Cero avisos del compilador | aprobada y aplicada: el núcleo compila con `#![deny(warnings)]` (T-096), que `scripts/verificar_reglas.py` comprueba |
 | C con `-Werror` y el `-std` que ya compila; reglas de C (`strcpy`, `malloc`/`free`, guardas) medidas con un script | aprobada: T-216 y T-217 |
 
 La frontera del núcleo tiene dos puertas, `int 0x80` para la ABI nativa y `syscall` para la de

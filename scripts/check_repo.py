@@ -20,6 +20,7 @@ COMPROBACIONES = [
     ("Plan: tickets, RFC y plantilla", [PYTHON, "scripts/tablero.py", "--comprobar"]),
     ("Estado único: versión, etapa y total certificado", [PYTHON, "scripts/verificar_estado.py"]),
     ("Coherencia de los documentos con el plan", [PYTHON, "scripts/verificar_semantica.py"]),
+    ("Reglas de código de RFC-0024 (cero avisos)", [PYTHON, "scripts/verificar_reglas.py"]),
     ("Tabla de nombres de syscalls de Linux", [PYTHON, "scripts/generar_nombres_linux.py", "--comprobar"]),
 ]
 

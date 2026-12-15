@@ -2801,7 +2801,7 @@ fn bombear_teclado(guard: &mut StdinState, eco: &mut [u8; ECO_MAX], neco: &mut u
     } else { (0, 0, [0; 5]) };
     let (vintr, vquit, verase, vkill, veof) = (cc[0], cc[1], cc[2], cc[3], cc[4]);
     const ISIG: u32 = 0x1; const ICANON: u32 = 0x2; const ECHO: u32 = 0x8;
-    let mut eco_byte = |b: u8, eco: &mut [u8; ECO_MAX], neco: &mut usize| {
+    let eco_byte = |b: u8, eco: &mut [u8; ECO_MAX], neco: &mut usize| {
         if *neco < ECO_MAX { eco[*neco] = b; *neco += 1; }
     };
     loop {
@@ -2896,7 +2896,7 @@ fn bombear_teclado(guard: &mut StdinState, eco: &mut [u8; ECO_MAX], neco: &mut u
 
 fn stdin_tiene_datos() -> bool {
     let mut eco = [0u8; ECO_MAX];
-    let mut neco = 0usize;
+    let mut neco: usize;
     let hay = {
         let mut guard = STDIN.lock();
         loop {

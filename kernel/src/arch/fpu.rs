@@ -74,7 +74,7 @@ static INICIAL: AreaFpu = {
 pub const fn area_inicial() -> AreaFpu { INICIAL }
 
 fn cpuid(hoja: u32, sub: u32) -> (u32, u32, u32, u32) {
-    let r = unsafe { core::arch::x86_64::__cpuid_count(hoja, sub) };
+    let r = core::arch::x86_64::__cpuid_count(hoja, sub);
     (r.eax, r.ebx, r.ecx, r.edx)
 }
 

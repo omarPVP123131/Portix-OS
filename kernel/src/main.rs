@@ -9,6 +9,9 @@
 
 #![no_std]
 #![no_main]
+// [T-096] Cero avisos (RFC-0024, regla 8): un aviso nuevo rompe el build. Va antes de los
+// `allow`, que siguen mandando sobre lo que nombran.
+#![deny(warnings)]
 #![allow(dead_code)]
 #![allow(static_mut_refs)]
 #![allow(unused_features)]

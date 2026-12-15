@@ -313,7 +313,6 @@ pub fn init_arranque() {
     serial::log("A/B", if escrito { "[AB-REGISTRO] escrito en disco (2 copias + latido)" }
                         else { "[AB-ERROR] no se pudo persistir el registro" });
 
-    let slot = if reg.slot_activo == 0 { "A" } else { "B" };
     if rollback {
         serial::log("A/B", "[AB-ROLLBACK] arrancando en el slot sano");
         serial::log("A/B", motivo);

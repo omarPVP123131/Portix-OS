@@ -29,7 +29,7 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
 | Todo puntero de usuario se valida antes de usarlo | `CODING_STANDARDS.md` §1.3 | **en parte** | 77 `from_raw_parts` de usuario; lo cierra T-061 (RFC-0006, etapa B) |
 | La frontera es solo `int $0x80` | `CODING_STANDARDS.md` §1.3 | **no**, y contradice al plan | RFC-0012: dos puertas, `int 0x80` nativa y `syscall` de Linux |
 | `// SAFETY:` antes de cada `unsafe` | `CODING_STANDARDS.md` §2.1, `CONTRIBUTING.md` | **no**: 12 de 993 bloques | `grep -c "unsafe {"` y `"// SAFETY"` en `kernel/src` |
-| Cero avisos del compilador (`deny(warnings)`) | `CODING_STANDARDS.md` §2.1 | **no**: 8 avisos al compilar el núcleo; nada lo impone | build de `c27f1b9` (`unreachable expression` en `arch/isr_handlers.rs:1202`, `unsafe` innecesarios en `arch/fpu.rs:77` y `arch/smp.rs:1315`, …) |
+| Cero avisos del compilador (`deny(warnings)`) | `CODING_STANDARDS.md` §2.1 | **sí** en el núcleo desde T-096: `#![deny(warnings)]` en `kernel/src/main.rs`, que `scripts/verificar_reglas.py` comprueba; antes, 8 avisos y nada lo imponía | build de `c27f1b9` (`unreachable expression` en `arch/isr_handlers.rs:1202`, `unsafe` innecesarios en `arch/fpu.rs:77` y `arch/smp.rs:1315`, …); el aviso del cargador UEFI (`boot/efi/src/main.rs:350`) queda aparte |
 | C con `-Wall -Wextra -Werror -pedantic -std=c99` | `CODING_STANDARDS.md` §2.2 | **en parte**: `-Wall -Wextra`, sin `-Werror` ni `-pedantic` | `scripts/build.py:1690` |
 | C sin `gets`/`strcpy` sin límite, `malloc` con su `free`, guardas en los `.h`, tipos de `stdint.h` | `CODING_STANDARDS.md` §2.2 | **no medido** | 9 ficheros `.c` en `userland/` |
 | «Añadir órdenes a la consola del núcleo» como área de contribución | `CONTRIBUTING.md` | **contradice al plan** | RFC-0014 retira las órdenes propias; RFC-0015 deja en el núcleo solo una consola de texto |
@@ -64,7 +64,8 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
 
 7. **`// SAFETY:` en cada `unsafe`** del código nuevo y del que se toque, comprobado (T-214); la
    deuda se paga por etapas (T-215: B, y el resto con T-143 en D).
-8. **Cero avisos del compilador:** se corrigen los de hoy y el núcleo compila con `-D warnings` (T-096).
+8. **Cero avisos del compilador:** se corrigen los de hoy y el núcleo compila con `-D warnings` (T-096,
+   hecho: `#![deny(warnings)]` en el crate, comprobado por `scripts/verificar_reglas.py`).
 9. **C con `-Werror`**, con el `-std` que ya compila; el código de terceros de `userland/linux-gui`
    no se fuerza (T-216).
 10. **Reglas de C** (`gets`/`strcpy` sin límite, `malloc` con su `free`, guardas en los `.h`, tipos de

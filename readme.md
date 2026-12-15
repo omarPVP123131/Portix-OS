@@ -61,15 +61,14 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3175/3175/0** en la run
-  [49448108872](https://github.com/omarPVP123131/Portix-OS/actions/runs/49448108872) (`1e64684`).
+  [49457628389](https://github.com/omarPVP123131/Portix-OS/actions/runs/49457628389) (`86f038d`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** el núcleo compila sin avisos y con `#![deny(warnings)]`, así que uno nuevo rompe
-  el build (T-096, certificado con 3175). Antes, cada namespace NVMe como disco (T-209):
-  `/dev/nvme0n1[pN]`, la raíz y `/boot` en un NVMe y una ext2 de 1 KiB en un namespace de 4 KiB.
-- **En curso:** la CI de T-218: el cargador UEFI, también sin avisos y con `#![deny(warnings)]`.
-  Después, las reglas de código que faltan: T-214 (`// SAFETY:` comprobado), T-216 y T-217 (C);
-  luego T-166 (`/bin/init` de verdad) y T-105.
+- **Lo último:** el núcleo y el cargador UEFI compilan sin avisos y con `#![deny(warnings)]`, así
+  que uno nuevo rompe el build (T-096 y T-218, certificados con 3175). Antes, cada namespace NVMe
+  como disco (T-209): `/dev/nvme0n1[pN]`, la raíz y `/boot` en un NVMe.
+- **En curso:** las reglas de código que faltan: T-214 (`// SAFETY:` comprobado), T-216 y T-217
+  (C). Después, T-166 (`/bin/init` de verdad) y T-105.
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

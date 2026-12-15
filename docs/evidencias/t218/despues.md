@@ -2,7 +2,7 @@
 
 Mismo árbol que [`antes.md`](antes.md) con el aviso corregido. Compilado con `scripts/build.py`, arrancado con `scripts/ci_arranque.py` (el mismo guion que la CI, sin KVM) y probado con `headless_runner.py --trozo base`, dos CPU, 2026-11-28.
 
-Resumen: el cargador compila sin avisos y con `#![deny(warnings)]`. Los cuatro arranques reales (img e iso, BIOS y UEFI) llegan a la raíz ext2 y a PID 1, y el trozo `base` da 179/179.
+Resumen: el cargador compila sin avisos y con `#![deny(warnings)]`. Los cuatro arranques reales (img e iso, BIOS y UEFI) llegan a la raíz ext2 y a PID 1, y el trozo `base` da 179/179. CI: **3175/3175/0** en la run 49457628389 (`86f038d`), con los cuatro arranques reales en verde.
 
 ## El cambio
 

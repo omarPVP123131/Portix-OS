@@ -37,6 +37,12 @@ Ninguna abierta.
 - **2026-11-28 · T-226 se adelanta e instala dentro (decisión del usuario).** `chocolate-doom` y
   Freedoom se instalan con `pkg deb-add` dentro de Portix, como mide la suite; la ISO no los lleva.
   El sonido espera a T-184, que pasa a esta línea.
+- **2026-11-28 · Primer intento de T-226: falta GL.** La sonda de la CI (run 49623144315) instaló
+  DOOM dentro, pero `chocolate-doom` murió en `Wayland_DestroyWindow` de SDL 2.32.4. SDL2 por Wayland
+  solo pinta con una textura de GL, y sin `libGL`/`libGLESv2` destruye la ventana dos veces. Se
+  instala también el EGL/GLES2 de Mesa (`pkg deb-add libegl1 libgles2 libopengl0`) y DOOM se lanza
+  con `SDL_RENDER_DRIVER=opengles2`, el camino que T-109 midió con llvmpipe. Detalle en
+  [`docs/evidencias/t226/primer-intento.md`](../../evidencias/t226/primer-intento.md).
 
 ## Criterio de aceptación
 

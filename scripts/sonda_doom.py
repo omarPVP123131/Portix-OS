@@ -41,6 +41,12 @@ from captura_png import MIN_COLORES, colores_distintos, pixeles_distintos  # noq
 ROOT = Path(__file__).resolve().parents[1]
 
 PKGS_DOOM = "chocolate-doom freedoom"
+# EGL/GLES2 de Mesa: SDL2 por Wayland pinta siempre con una textura de GL y chocolate-doom no
+# depende de ellas (sin ellas, #PF en Wayland_DestroyWindow, run 49623144315). Es la segunda orden
+# que da el icono (DOOM_INSTALAR_GL en portix-wm).
+PKGS_DOOM_GL = "libegl1 libgles2 libopengl0"
+LIBS_GL = ("/usr/lib/x86_64-linux-gnu/libEGL.so.1", "/usr/lib/x86_64-linux-gnu/libGLESv2.so.2",
+           "/usr/lib/x86_64-linux-gnu/libOpenGL.so.0")
 DOOM_BIN = "/usr/games/chocolate-doom"
 IWAD = "/usr/share/games/doom/freedoom1.wad"
 # Lo mismo que lanza el icono (userland/bin/portix-wm/src/main.rs, doom_argumentos) más el
@@ -126,7 +132,8 @@ def main() -> int:
         cerrar_sesion_wm(r, idx)
         with r.log_lock:
             t1 = limpiar_ruido(r.log[idx:])
-        v["1_icono_sin_doom"] = bool(aviso) and DOOM_BIN in t1 and PKGS_DOOM in t1
+        v["1_icono_sin_doom"] = (bool(aviso) and DOOM_BIN in t1 and PKGS_DOOM in t1
+                                 and PKGS_DOOM_GL in t1)
         print(f"[MEDICION 1] icono_sin_doom={v['1_icono_sin_doom']}", flush=True)
         if not v["1_icono_sin_doom"]:
             print("[DIAG ICONO SIN DOOM]\n" + t1[-2500:], flush=True)
@@ -135,10 +142,13 @@ def main() -> int:
         t0 = time.monotonic()
         inst = esperar_deb_add(r, f"run pkg deb-add {PKGS_DOOM}", "chocolate-doom + Freedoom",
                                args.timeout_instalacion)
+        inst_gl = inst and esperar_deb_add(r, f"run pkg deb-add {PKGS_DOOM_GL}", "EGL/GLES2 de Mesa",
+                                           args.timeout_instalacion)
         dt_inst = time.monotonic() - t0
-        t_ls = run_espera(r, f"run /bin/busybox ls -l {DOOM_BIN} /usr/share/games/doom/", 30)
-        v["2_instalado_dentro"] = (inst and DOOM_BIN in t_ls and "freedoom1.wad" in t_ls
-                                   and "freedoom2.wad" in t_ls)
+        t_ls = run_espera(r, f"run /bin/busybox ls -l {DOOM_BIN} /usr/share/games/doom/ {' '.join(LIBS_GL)}", 30)
+        v["2_instalado_dentro"] = (inst and inst_gl and DOOM_BIN in t_ls and "freedoom1.wad" in t_ls
+                                   and "freedoom2.wad" in t_ls and all(l in t_ls for l in LIBS_GL)
+                                   and "No such file" not in t_ls)
         print(f"[MEDICION 2] instalado_dentro={v['2_instalado_dentro']} ({dt_inst:.0f}s)", flush=True)
         if not v["2_instalado_dentro"]:
             print("[DIAG INSTALACION]\n" + t_ls[-2000:], flush=True)

@@ -53,12 +53,16 @@ En la **Consola de recuperación** (menú **Portix**):
 
 ```
 run pkg deb-add chocolate-doom freedoom
+run pkg deb-add libegl1 libgles2 libopengl0
 run portix-wm
 ```
 
+La segunda orden trae el EGL y el GLES2 de Mesa (llvmpipe). SDL2 por Wayland siempre pinta con una
+textura de GL y `chocolate-doom` no depende de ellos.
+
 En el escritorio de `portix-wm`, el icono **DOOM** (el sexto) abre `chocolate-doom` con Freedoom en
 una ventana de 640x480. No tiene sonido todavía (T-184). Si DOOM no está instalado, el icono abre
-la terminal con la orden de arriba. Para salir, usa el menú del juego (Esc, «Quit Game», `y`) y
+la terminal con las órdenes de arriba. Para salir, usa el menú del juego (Esc, «Quit Game», `y`) y
 después `q` en el escritorio. La CI lo mide con `portix.img`, 512 MB y KVM (T-226). La ISO deja la
 raíz en RAM, así que con ella conviene dar más memoria a la VM. Lo instalado se pierde al apagar
 si no hay disco de persistencia.

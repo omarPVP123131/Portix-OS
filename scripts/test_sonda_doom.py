@@ -82,6 +82,39 @@ class LanzadorDelEscritorio(unittest.TestCase):
         self.assertEqual(m[1], f"pkg deb-add {sonda().PKGS_DOOM}")
         self.assertIn(f"run pkg deb-add {sonda().PKGS_DOOM}", wm(), "lo que el icono dice que se teclee")
 
+    def test_gl_de_mesa_exigido_e_instalado_como_dice_el_icono(self):
+        # Sin EGL/GLES2, SDL2 por Wayland se cae en Wayland_DestroyWindow (run 49623144315).
+        t, s = wm(), sonda()
+        m = re.search(r'const DOOM_INSTALAR_GL: &str = "([^"]+)";', t)
+        self.assertIsNotNone(m)
+        self.assertEqual(m[1], f"pkg deb-add {s.PKGS_DOOM_GL}")
+        self.assertIn(f"run pkg deb-add {s.PKGS_DOOM_GL}", t, "segunda orden que da el icono")
+        for linea in ("run pkg deb-add " + s.PKGS_DOOM, "run pkg deb-add " + s.PKGS_DOOM_GL):
+            self.assertLessEqual(len("  " + linea), 63, "la terminal de portix-wm corta a 63 columnas")
+        libs = re.search(r"const DOOM_LIBS_GL: \[&\[u8\]; \d+\] = \[(.*?)\];", t, re.S)
+        self.assertIsNotNone(libs)
+        self.assertEqual(tuple(re.findall(r'b"([^"]+)"', libs[1])), s.LIBS_GL)
+        self.assertIn("match doom_iwad().filter(|_| doom_falta_gl().is_none())", t,
+                      "sin GL el icono no lanza: dice cómo instalarlo")
+
+    def test_doom_pide_el_renderer_gles2_en_el_icono_y_en_la_sonda(self):
+        t = wm()
+        self.assertRegex(t, r'const DOOM_ENTORNO: \[&\[u8\]; 1\] = \[b"SDL_RENDER_DRIVER=opengles2\\0"\];')
+        self.assertIn("server.launch_exec_env(DOOM_BIN, &args, entorno_de(DOOM_BIN))", t)
+        # --wayland-exec (lo que usa el timedemo) pasa por entorno_de: mide lo mismo que el icono.
+        self.assertIn("server.launch_exec_env(exec_cmd[0], &exec_cmd[..], entorno_de(exec_cmd[0]))", t)
+        self.assertIn("server.launch_exec_env(grupo[0], &grupo[..], entorno_de(grupo[0]))", t)
+        self.assertNotRegex(t, r"server\.launch_exec\(", "ningún cliente se lanza sin pasar por entorno_de")
+
+    def test_el_entorno_extra_llega_al_execve(self):
+        r = (RAIZ / "userland" / "bin" / "portix-wl" / "src" / "real.rs").read_text(encoding="utf-8")
+        cuerpo = r.split("fn spawn_wayland_process_env(", 1)[1].split("\n}\n", 1)[0]
+        extra = cuerpo.index("for v in extra_env")
+        self.assertLess(cuerpo.index('b"HOME=/root\\0"'), extra)
+        self.assertLess(extra, cuerpo.index("envp.push(core::ptr::null());"), "antes del NULL final")
+        self.assertIn("if v.last() == Some(&0)", cuerpo, "solo cadenas terminadas en NUL")
+        self.assertIn("spawn_wayland_process_env(listener_fd, path, args, full_gui_env, debug_wl, gl, &[])", r)
+
     def test_la_sesion_no_se_cierra_con_doom_en_marcha_y_lo_detiene(self):
         t = wm()
         inactividad = [l for l in t.splitlines() if "idle_ticks >= 60" in l]

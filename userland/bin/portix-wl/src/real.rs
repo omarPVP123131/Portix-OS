@@ -1749,6 +1749,12 @@ fn spawn_wayland_process(listener_fd: i32, path: &[u8], args: &[&[u8]], full_gui
 
 // [HITO2] gl=true: NO se fuerza GSK_RENDERER=cairo (sesion GTK4 con GL real).
 fn spawn_wayland_process_gl(listener_fd: i32, path: &[u8], args: &[&[u8]], full_gui_env: bool, debug_wl: bool, gl: bool) -> Result<i32, i64> {
+    spawn_wayland_process_env(listener_fd, path, args, full_gui_env, debug_wl, gl, &[])
+}
+
+/// [T-226] `extra_env`: variables «NOMBRE=valor\0» que se añaden al final del entorno del hijo
+/// (DOOM pide el renderer GLES2 de SDL); deben terminar en NUL.
+fn spawn_wayland_process_env(listener_fd: i32, path: &[u8], args: &[&[u8]], full_gui_env: bool, debug_wl: bool, gl: bool, extra_env: &[&[u8]]) -> Result<i32, i64> {
     let path_c = cstr_vec(path);
     let mut argv_storage: Vec<Vec<u8>> = Vec::new();
     if args.is_empty() {
@@ -1794,6 +1800,9 @@ fn spawn_wayland_process_gl(listener_fd: i32, path: &[u8], args: &[&[u8]], full_
             envp.push(b"DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-0\0".as_ptr());
             envp.push(b"PATH=/usr/local/bin:/usr/local:/usr/bin:/bin\0".as_ptr());
             envp.push(b"HOME=/root\0".as_ptr());
+        }
+        for v in extra_env {
+            if v.last() == Some(&0) { envp.push(v.as_ptr()); }
         }
         envp.push(core::ptr::null());
 
@@ -1925,6 +1934,11 @@ impl WaylandServer {
 
     pub fn launch_exec(&self, path: &[u8], args: &[&[u8]]) -> Result<i32, i64> {
         spawn_wayland_process(self.listener, path, args, true, false)
+    }
+
+    /// Como `launch_exec`, con variables de entorno extra («NOMBRE=valor\0»).
+    pub fn launch_exec_env(&self, path: &[u8], args: &[&[u8]], extra_env: &[&[u8]]) -> Result<i32, i64> {
+        spawn_wayland_process_env(self.listener, path, args, true, false, false, extra_env)
     }
 
     pub fn launch_exec_gl(&self, path: &[u8], args: &[&[u8]]) -> Result<i32, i64> {

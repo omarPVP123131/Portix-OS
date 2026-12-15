@@ -61,15 +61,15 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3175/3175/0** en la run
-  [49457628389](https://github.com/omarPVP123131/Portix-OS/actions/runs/49457628389) (`86f038d`).
+  [49505215377](https://github.com/omarPVP123131/Portix-OS/actions/runs/49505215377) (`2082e5a`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
 - **Lo último:** un `unsafe` nuevo o modificado sin `// SAFETY:` encima ya no pasa: la deuda de hoy
   (1004 bloques) queda congelada en `scripts/deuda_safety.txt` y solo puede bajar, y los 55 módulos
-  sin deuda los vigila clippy (T-214). Antes, el núcleo y el cargador UEFI sin avisos y con
+  sin deuda los vigila clippy (T-214, certificado con 3175). Antes, el núcleo y el cargador UEFI sin avisos y con
   `#![deny(warnings)]` (T-096 y T-218, certificados con 3175).
-- **En curso:** la CI de T-214. Después, las reglas de C: T-216 (`-Werror`) y T-217; luego T-166
-  (`/bin/init` de verdad) y T-105.
+- **En curso:** las reglas de C: T-216 (`-Werror`) y T-217. Después, T-166 (`/bin/init` de
+  verdad) y T-105.
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

@@ -66,4 +66,5 @@ error: could not compile `kernel` (bin "kernel") due to 1 previous error
 
 En `kernel/src` solo hay atributos y comentarios (`git diff --stat -- kernel`: 48 ficheros, 96
 líneas añadidas, ninguna quitada). Trozo `base` del runner: **179/179** antes y **179/179**
-después.
+después. CI: **3175/3175/0** en la run 49505215377 (`2082e5a`), con el paso de clippy y los cuatro arranques
+reales en verde.

@@ -118,5 +118,6 @@ aprobada tiene una comprobación o un criterio de ticket que falla si no se cump
 | `c36ca6a` | decisiones del usuario sobre las preguntas 1 a 5: reglas 7 a 10 aprobadas, con T-096 y T-214 … T-217 |
 | `1e64684` | regla 8 aplicada (T-096): el núcleo sin avisos y con `#![deny(warnings)]`, comprobado por `scripts/verificar_reglas.py`; certificado 3175/3175/0 en la run 49448108872 |
 | `86f038d` | regla 8 en el cargador UEFI (T-218, decisión del usuario): sin avisos y con `#![deny(warnings)]`; certificado 3175/3175/0 en la run 49457628389 |
+| `18ce2b5` | regla 7 comprobada (T-214): `scripts/verificar_reglas.py` con la deuda congelada en `scripts/deuda_safety.txt` y clippy en `deny` en los módulos sin deuda; certificado 3175/3175/0 en la run 49505215377 (`2082e5a`) |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

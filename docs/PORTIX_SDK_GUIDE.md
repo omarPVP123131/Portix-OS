@@ -75,7 +75,7 @@ Compilación aislada del userland (sin construir imágenes):
 
 ```bash
 cd userland
-cargo +nightly build --release -p mi_aplicacion   # usa .cargo/config.toml (build-std + target JSON)
+cargo build --release -p mi_aplicacion   # nightly de rust-toolchain.toml; .cargo/config.toml (build-std + target JSON)
 ```
 
 ---

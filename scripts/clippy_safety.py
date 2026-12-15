@@ -19,6 +19,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import toolchain
+
 RAIZ = Path(__file__).resolve().parents[1]
 NUCLEO = RAIZ / "kernel"
 TARGET = NUCLEO / "x86_64-portix.json"
@@ -28,14 +30,15 @@ def main() -> int:
     if not TARGET.exists():
         print(f"[FAIL] falta {TARGET.relative_to(RAIZ)}: ejecuta antes scripts/build.py")
         return 1
-    instalado = subprocess.run(["rustup", "component", "list", "--toolchain", "nightly", "--installed"],
+    canal = toolchain.canal()  # [T-219] el nightly fijado en rust-toolchain.toml
+    instalado = subprocess.run(["rustup", "component", "list", "--toolchain", canal, "--installed"],
                                capture_output=True, text=True).stdout
     if not any(l.startswith("clippy") for l in instalado.splitlines()):
-        subprocess.run(["rustup", "component", "add", "clippy", "--toolchain", "nightly"], check=True)
+        subprocess.run(["rustup", "component", "add", "clippy", "--toolchain", canal], check=True)
     env = os.environ.copy()
     env.pop("RUSTFLAGS", None)
     env.pop("CARGO_ENCODED_RUSTFLAGS", None)
-    orden = ["cargo", "+nightly", "clippy", "--release",
+    orden = ["cargo", "+" + canal, "clippy", "--release",
              "-Z", "build-std=core,alloc", "-Z", "json-target-spec", "--target", str(TARGET),
              "--message-format=short", "--", "-A", "clippy::all"]
     print("[CLIPPY]", " ".join(orden[:-3]), "-- -A clippy::all", flush=True)

@@ -23,6 +23,7 @@ COMPROBACIONES = [
     ("Reglas de código de RFC-0024 (cero avisos)", [PYTHON, "scripts/verificar_reglas.py"]),
     ("C del repo con -Werror (RFC-0024, regla 9)", [PYTHON, "scripts/c_del_repo.py"]),
     ("Tabla de nombres de syscalls de Linux", [PYTHON, "scripts/generar_nombres_linux.py", "--comprobar"]),
+    ("Nightly de Rust fijado (T-219)", [PYTHON, "scripts/toolchain.py", "--comprobar"]),
 ]
 
 

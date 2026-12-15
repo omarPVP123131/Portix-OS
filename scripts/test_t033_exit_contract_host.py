@@ -55,5 +55,9 @@ with tempfile.TemporaryDirectory() as tmp:
         compiler = str(_cand) if _cand.exists() else None
     if not compiler:
         raise unittest.SkipTest("no hay rustc disponible para el contrato de T-033")
-    subprocess.run([compiler, "+nightly", "--edition=2021", "--test", str(rust), "-o", str(binary)], check=True)
+    import sys as _sys
+    _sys.path.insert(0, str(ROOT / "scripts"))
+    import toolchain as _toolchain  # [T-219] el nightly fijado
+    _sys.path.pop(0)
+    subprocess.run([compiler, _toolchain.mas(ROOT), "--edition=2021", "--test", str(rust), "-o", str(binary)], check=True)
     subprocess.run([str(binary), "--nocapture"], check=True)

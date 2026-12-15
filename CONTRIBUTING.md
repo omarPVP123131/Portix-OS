@@ -76,10 +76,9 @@ Consulta [`PREREQUISITES.md`](PREREQUISITES.md) para la guía completa por siste
 Resumen rápido:
 
 ```sh
-# Rust nightly
-rustup toolchain install nightly
-rustup default nightly
-rustup component add rust-src --toolchain nightly
+# Rust: el nightly fijado en rust-toolchain.toml (T-219), con rust-src, clippy y rustfmt.
+# Dentro del repo, rustup lo lee solo; sin argumentos instala ese:
+rustup toolchain install
 
 # Herramientas (Debian/Ubuntu)
 sudo apt install nasm qemu-system-x86 qemu-utils binutils xorriso ovmf \
@@ -88,6 +87,19 @@ sudo apt install nasm qemu-system-x86 qemu-utils binutils xorriso ovmf \
 # Dependencias de build y pruebas
 python3 -m pip install -r requirements-dev.txt
 ```
+
+### Subir de nightly
+
+El nightly va fijado en [`rust-toolchain.toml`](rust-toolchain.toml) (T-219). Con
+`#![deny(warnings)]`, un nightly nuevo puede traer lints que rompen el build, así que subirlo es un
+commit propio:
+
+- solo `rust-toolchain.toml` y lo que haga falta para que compile sin avisos con el nuevo;
+- la primera línea del mensaje dice «nightly» y el commit lleva `[suite completa]`, por ejemplo
+  `Nightly: 2026-12-15 → 2027-01-10 [suite completa]`.
+
+La CI lo comprueba en cada push (`scripts/toolchain.py --comprobar-push`), y `check_repo.py` falla si
+algo del repo pide otro nightly (`scripts/toolchain.py --comprobar`).
 
 ### Compilar y probar
 

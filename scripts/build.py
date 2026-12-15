@@ -35,6 +35,11 @@ import importlib
 from pathlib import Path
 from datetime import datetime
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import toolchain as _toolchain  # noqa: E402  [T-219] nightly fijado en rust-toolchain.toml
+sys.path.pop(0)
+TOOLCHAIN = _toolchain.mas()      # "+" y el canal de rust-toolchain.toml
+
 if __package__:
     from .rutas_imagenes import DISCOS_SILICIO, crear_disco_patron, dentro_de_dist
     from .c_del_repo import AVISOS as AVISOS_C
@@ -1218,7 +1223,7 @@ def build_kernel():
         encoded_flags + extra_flags + ["-C", f"link-arg={ISROBJ}"]
     )
     enlazar_si_cambia_lo_que_cargo_no_ve(KERNEL_DIR/"target"/TARGET_JSON_NAME/"release"/"kernel")
-    run(["cargo","+nightly","build","--release",
+    run(["cargo",TOOLCHAIN,"build","--release",
          "-Z","build-std=core,alloc","-Z","json-target-spec",
          "--target",str(TARGET_JSON_PATH)], cwd=str(KERNEL_DIR), env=env)
     elf = KERNEL_DIR/"target"/TARGET_JSON_NAME/"release"/"kernel"
@@ -1275,7 +1280,7 @@ def build_efi_loader():
     step("COMPILANDO UEFI LOADER")
     if not (EFI_DIR / "Cargo.toml").exists():
         log("[ERROR] boot/efi/Cargo.toml no existe"); sys.exit(1)
-    run(["cargo","+nightly","build","--release",
+    run(["cargo",TOOLCHAIN,"build","--release",
          "-Z","build-std=core","--target","x86_64-unknown-uefi"], cwd=str(EFI_DIR))
     src = EFI_DIR/"target"/"x86_64-unknown-uefi"/"release"/"portix-efi-loader.efi"
     if not src.exists():
@@ -1381,7 +1386,7 @@ def _compile_userland_rust(fs):
     # 5. Compilacion explicita con target JSON absoluto portable
     target_json = (userland_dir / "x86_64-userland.json").resolve()
     cmd = [
-        cargo, "+nightly", "build", "--release", "--workspace",
+        cargo, TOOLCHAIN, "build", "--release", "--workspace",
         "-j", os.environ.get("PORTIX_JOBS", "2"),
         "-Z", "build-std=core,alloc",
         "-Z", "json-target-spec",
@@ -1753,7 +1758,7 @@ def _compile_rust_modules(fs):
         out_ko = BUILD / f"{mod_name}.ko"
         log(f"  Compiling Kernel Module (Rust): {mod_name}")
         cmd = [
-            cargo, "+nightly", "rustc", "--release",
+            cargo, TOOLCHAIN, "rustc", "--release",
             "--target", str(ROOT / "kernel" / "x86_64-portix.json"),
             "-Z", "build-std=core", "-Z", "json-target-spec",
             "--manifest-path", str(m_toml),
@@ -2019,7 +2024,7 @@ def _build_data_part(ks):
 </head>
 <body>
   <div class="card">
-    <h1><span>Portix OS</span> <span class="badge">httpd v2.2.0-alpha.2</span></h1>
+    <h1><span>Portix OS</span> <span class="badge">httpd v2.2.0-alpha.3</span></h1>
     <p>Servidor web concurrente HTTP/1.1 ejecutandose en Ring 3 en arquitectura x86_64 pura en Rust.</p>
     <div class="grid">
       <div class="stat"><div class="stat-label">Nucleo</div><div class="stat-val">Rust no_std</div></div>
@@ -2152,7 +2157,7 @@ print("Calculadora Python ejecutada exitosamente.")
         with fs.openbin("/home/user/grabacion.wav", "w") as f: f.write(wav_data)
         log("  FAT create /home/user/grabacion.wav")
 
-        calc_rs = b'''// Calculadora en Rust para Portix OS v2.2.0-alpha.2
+        calc_rs = b'''// Calculadora en Rust para Portix OS v2.2.0-alpha.3
 #![no_std]
 #![no_main]
 
@@ -2224,7 +2229,7 @@ fn main() {
         with fs.openbin("/etc/hosts", "w") as f: f.write(hosts_content)
         log("  FAT create /etc/hosts")
 
-        os_release = b'NAME="Portix OS"\nVERSION="2.2.0-alpha.2 Chronos"\nVERSION_ID="2.2.0-alpha.2"\nID=portix\nPRETTY_NAME="Portix OS 2.2.0-alpha.2 Chronos"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
+        os_release = b'NAME="Portix OS"\nVERSION="2.2.0-alpha.3 Chronos"\nVERSION_ID="2.2.0-alpha.3"\nID=portix\nPRETTY_NAME="Portix OS 2.2.0-alpha.3 Chronos"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
         with fs.openbin("/etc/os-release", "w") as f: f.write(os_release)
         log("  FAT create /etc/os-release")
 
@@ -3006,7 +3011,7 @@ def summary():
 
     print()
     print("╔" + "═"*W + "╗")
-    print(row("  PORTIX OS v2.2.0-alpha.2 'Chronos' — RESUMEN DE ARTEFACTOS Y DISTRIBUCION"))
+    print(row("  PORTIX OS v2.2.0-alpha.3 'Chronos' — RESUMEN DE ARTEFACTOS Y DISTRIBUCION"))
     print(sep())
     for p, lbl, uso in entries:
         exists = p.exists() if p else False
@@ -3040,7 +3045,7 @@ def main():
         return
     global _t0; _t0 = time.monotonic()
     print("\n╔══════════════════════════════════════════════════════════════════════╗")
-    print("║          PORTIX OS v2.2.0-alpha.2 — CONSTRUCCION EXPERIMENTAL                ║")
+    print("║          PORTIX OS v2.2.0-alpha.3 — CONSTRUCCION EXPERIMENTAL                ║")
     print("║         Kernel y utilidades Rust • Dual Boot BIOS/UEFI              ║")
     print("╚══════════════════════════════════════════════════════════════════════╝\n")
 

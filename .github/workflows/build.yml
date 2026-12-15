@@ -91,6 +91,16 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install -q -r requirements-dev.txt
           "$RUNNER_TEMP/venv/bin/python" scripts/check_repo.py
 
+      # [T-219] El nightly va fijado en rust-toolchain.toml. Subirlo es un commit
+      # propio («nightly» en la primera línea) y el push lleva «[suite completa]»:
+      # un nightly nuevo no entra sin que la suite entera pase con él.
+      - name: "Nightly: commit propio y suite completa (T-219)"
+        if: github.event_name == 'push'
+        env:
+          COMMITS_JSON: ${{ toJSON(github.event.commits) }}
+          MENSAJE_HEAD: ${{ github.event.head_commit.message }}
+        run: python3 scripts/toolchain.py --comprobar-push
+
   imagenes:
     name: Construir imágenes
     # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en

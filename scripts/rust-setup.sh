@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # scripts/rust-setup.sh — Build PORTIX 100% Rust Ring-3 Workspace
 #
-# Requires: Rust nightly toolchain with rust-src component
-# Setup: rustup toolchain install nightly && rustup component add rust-src --toolchain nightly
+# Requiere el nightly fijado en rust-toolchain.toml (T-219), con rust-src:
+#   rustup toolchain install "$(python3 scripts/toolchain.py)"   (rustup lee los componentes del fichero)
 
 set -e
 
@@ -13,8 +13,9 @@ ROOT="$SCRIPT_DIR/.."
 USERLAND_DIR="$ROOT/userland"
 
 echo "=== Building Portix Userland Workspace (100% Pure Rust) ==="
+CANAL="$(python3 "$SCRIPT_DIR/toolchain.py")"
 cd "$USERLAND_DIR"
-cargo +nightly build --release -Z build-std=core,alloc
+cargo "+$CANAL" build --release -Z build-std=core,alloc
 
 echo ""
 echo "=== Portix Userland Binaries ==="

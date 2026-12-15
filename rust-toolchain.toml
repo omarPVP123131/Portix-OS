@@ -1,0 +1,7 @@
+# Nightly de Rust fijado (T-219, RFC-0024). Fuente única: el build, clippy, las pruebas y la CI
+# lo leen con scripts/toolchain.py. Subirlo es un commit propio, con «nightly» en el mensaje y
+# «[suite completa]»; scripts/toolchain.py --comprobar falla si algo pide otro.
+[toolchain]
+channel = "nightly-2026-12-15"
+components = ["rust-src", "clippy", "rustfmt"]
+profile = "minimal"

@@ -51,7 +51,7 @@ pub fn dispatch(
         b"neofetch" | b"fetch"
             => system::cmd_neofetch(t, hw, pci),
         b"uname"
-            => t.write_line("  PORTIX 2.2.0-alpha.2 x86_64 bare-metal #1", LineColor::Normal),
+            => t.write_line("  PORTIX 2.2.0-alpha.3 x86_64 bare-metal #1", LineColor::Normal),
         // [CICLO 51] verificador de invariantes de cada sistema de ficheros
         // montado bajo el contrato SistemaDeFicheros (ext2: mapas de bits,
         // contadores, arbol de directorios y enlaces). Imprime una linea por

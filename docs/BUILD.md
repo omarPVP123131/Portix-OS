@@ -47,7 +47,7 @@ Variables de entorno:
                              create_raw(); sin zstd la imagen sale sin el sistema
                              base (con PORTIX_EXIGIR_BASE=1, falla)
 2.  assemble_boot()          nasm boot.asm / isr.asm
-3.  build_kernel_y_stage2()  cargo +nightly -Z build-std --target x86_64-portix.json
+3.  build_kernel_y_stage2()  cargo +<nightly fijado> -Z build-std --target x86_64-portix.json
                              -> kernel.elf (con símbolos) y kernel.bin; nasm stage2.asm
 4.  build_efi_loader()       cargo para x86_64-unknown-uefi -> BOOTX64.EFI
 5.  create_raw()             un solo disco para BIOS y UEFI:
@@ -83,7 +83,7 @@ columna de Windows no se prueba (T-192).
 | Herramienta          | Requerida    | Instalar (Windows)              | Instalar (Linux)           |
 |----------------------|--------------|---------------------------------|----------------------------|
 | Python 3             | Sí           | python.org                      | `apt install python3`      |
-| Rust nightly         | Sí           | rustup.rs                       | `rustup`                   |
+| Rust nightly fijado (`rust-toolchain.toml`) | Sí | rustup.rs            | `rustup toolchain install` |
 | NASM                 | Sí           | nasm.us                         | `apt install nasm`         |
 | QEMU                 | Sí           | qemu.org                        | `apt install qemu-system-x86` |
 | objcopy (binutils)   | Sí           | MSYS2 mingw64                   | `apt install binutils`     |

@@ -28,13 +28,15 @@ sudo apt-get install -y \
 
 ### Rust
 
-Portix usa targets JSON y `build-std`; necesita nightly y el código fuente de Rust:
+Portix usa targets JSON y `build-std`; necesita el nightly fijado en `rust-toolchain.toml` (T-219) y
+el código fuente de Rust. Dentro del repo, rustup lee ese fichero e instala el nightly y sus
+componentes:
 
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"
-rustup toolchain install nightly --profile minimal --component rust-src,rustfmt
-rustup default nightly
+cd Portix-OS
+rustup toolchain install
 ```
 
 No es necesario añadir `x86_64-unknown-none` para el flujo normal.

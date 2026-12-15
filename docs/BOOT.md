@@ -75,7 +75,7 @@ firmware UEFI arranca desde la partición MBR de tipo 0xEF.
 
 Compilado con:
 ```
-cargo +nightly build --release -Z build-std=core --target x86_64-unknown-uefi
+cargo build --release -Z build-std=core --target x86_64-unknown-uefi   # nightly de rust-toolchain.toml
 ```
 Usa la convención de llamada `extern "efiapi"` (Microsoft x64: RCX, RDX, R8, R9).
 

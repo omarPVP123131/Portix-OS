@@ -6,7 +6,22 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.2. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con DOOM, T-226, run 49655567467, `e74b754`, la última; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.3. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con DOOM, T-226, run 49655567467, `e74b754`, la última; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+
+## [v2.2.0-alpha.3] - 2026-11-28 (preversión de la 2.2.0: nightly de Rust fijado)
+
+Tercera preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.2. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
+
+**Herramientas: el nightly de Rust fijado (T-219, RFC-0024).** Decisión del usuario: cerrar las preocupaciones antes del escritorio. Salidas en [`docs/evidencias/t219/`](docs/evidencias/t219/antes.md).
+- *Antes:* la CI instalaba «el nightly de hoy» en cada job (`rustup toolchain install nightly`), y `build.py`, `clippy_safety.py` y una prueba compilaban con `+nightly`, que además ignora cualquier `rust-toolchain.toml`. El único que había, el de `kernel/`, también decía `nightly`. Con `#![deny(warnings)]` (T-096, T-218), un lint nuevo de un nightly posterior rompería el build sin que cambie el código.
+- *Cambio:*
+  - `rust-toolchain.toml` en la raíz, con `nightly-2026-12-15` (el que se usaba: rustc 1.102.0 `995a63205`) y `rust-src`, `clippy` y `rustfmt`. Es la fuente única: se borra el de `kernel/`, que rustup habría preferido por estar más cerca;
+  - `scripts/toolchain.py` lo lee. `build.py` (los cuatro `cargo`), `clippy_safety.py`, la prueba de T-033, `entorno.sh`, `rust-setup.sh` y la acción `preparar` de la CI compilan e instalan con ese canal. La CI lo anota (`::notice title=nightly`);
+  - `scripts/toolchain.py --comprobar`, dentro de `check_repo.py`, falla si un workflow, una acción o un guion pide `nightly` sin fecha (`+nightly`, `--toolchain nightly`, `toolchain install nightly`, `--default-toolchain nightly`) o con otra fecha, si falta un componente o si aparece otro `rust-toolchain.toml`;
+  - subir de nightly es un commit propio: la primera línea del mensaje dice «nightly» y el push lleva `[suite completa]`. Lo comprueba un paso nuevo en «Comprobaciones del repositorio» (`--comprobar-push`, con la lista de ficheros de cada commit del push);
+  - `CONTRIBUTING.md` explica cómo subirlo; `QUICKSTART.md`, `PREREQUISITES.md`, `docs/BUILD.md`, `docs/BOOT.md` y la guía del SDK instalan con `rustup toolchain install`, que dentro del repo instala el fijado y sus componentes.
+- *Control:* `scripts/test_toolchain.py` (23 pruebas): canal sin fecha, cada forma de pedir `nightly` sin fecha (también la lista de Python que usaba `clippy_safety.py`), otra fecha, segundo fichero, componentes y las reglas del push. Contra el árbol anterior, `--comprobar` encuentra los 18 sitios que pedían `nightly` sin fecha.
+- *Resultado:* pendiente de la suite completa de la CI.
 
 **Plan: el tamaño de la ISO (T-235 … T-239, RFC-0013, etapa 0; decisión del usuario).** Sin cambios de código.
 - La `portix.iso` de la 2.2.0-alpha.2 mide 132 MB: la raíz de 51 MB va dos veces (BIOS y UEFI), la FAT de UEFI lleva unos 16 MB de ceros, y la raíz trae 8 MB de `gconv` y 7 MB de `arranque.img` con el núcleo repetido. Sin comprimir: con `xz` queda en 22 MB.

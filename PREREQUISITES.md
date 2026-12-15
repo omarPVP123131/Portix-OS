@@ -31,7 +31,7 @@
 
 | Herramienta | Versión mínima | Para qué se usa |
 |-------------|----------------|-----------------|
-| **Rust nightly** | última nightly | compilar el kernel / bootloader |
+| **Rust nightly** | el de `rust-toolchain.toml` (T-219) | compilar el kernel / bootloader |
 | **Python** | 3.10+ | script de build y comprobaciones (`build.py`) |
 | **NASM** | 2.15+ | ensamblador x86 |
 | **QEMU** | 7.0+ | emulación / pruebas |
@@ -63,12 +63,12 @@
 winget install Rustlang.Rustup
 # o descargar de https://rustup.rs
 
-# Instalar y activar la toolchain nightly
-rustup toolchain install nightly --component rust-src
-rustup default nightly
+# Dentro del repo: instala el nightly fijado en rust-toolchain.toml (T-219), con sus componentes
+cd Portix-OS
+rustup toolchain install
 
-# Verificar
-rustc --version   # debe mostrar "nightly-…"
+# Verificar (dentro del repo)
+rustup show active-toolchain   # debe mostrar el canal de rust-toolchain.toml
 ```
 
 ### 2. Python 3

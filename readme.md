@@ -69,8 +69,11 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
   `scripts/c_del_repo.py` lo comprueba (T-216, certificado con 3175; `userland/linux-gui`, de
   terceros, queda fuera).
   Antes, `// SAFETY:` comprobado en cada `unsafe` nuevo o modificado (T-214, certificado con 3175).
-- **En curso:** T-217 (las reglas de C medidas con un script). Después, T-166 (`/bin/init` de
-  verdad) y T-105.
+- **En curso:** cerrar lo que preocupa del estado del proyecto antes del escritorio: T-217, el
+  nightly fijado (T-219), la línea base que no termina en la CI (T-220), pruebas que fallan por
+  tiempo (T-221), código que no corre en la CI (T-222), `bind` de AF_UNIX (T-223), `// SAFETY:` en
+  `syscall/` y `mem/` (T-224), el fuzzer (T-225) y `/bin/init` de verdad (T-166). Después,
+  `portix-wm` pulido (fuente, tema, teclado en español) y DOOM (T-226).
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

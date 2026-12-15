@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (revisada el 2026-11-28: la justificación pasa de «modelo Linux» a la arquitectura híbrida de RFC-0002: escritorio en Ring 3, reiniciable)
 - **Etapa:** producto (después de B, RFC-0003)
 - **Depende de:** RFC-0002
-- **Tickets:** T-111, T-112, T-113, T-194
+- **Tickets:** T-111, T-112, T-113, T-194, T-227 … T-231
 - **Sustituye / absorbe:** §1 bis de `PENDIENTES.md`; `ESCRITORIO.md` y `UI.md` siguen como referencia
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -53,10 +53,15 @@ Ninguna abierta.
 - **2026-11-28** · revisada: la justificación pasa de «modelo Linux» a la arquitectura híbrida de RFC-0002: escritorio en Ring 3, reiniciable.
 - **2026-11-28 · Regla de T-140:** las cinco reglas de `ESCRITORIO.md` §1 se registran aquí como aprobadas antes del plan; `ESCRITORIO.md` y `UI.md` quedan como descripción y enlazan aquí.
 - **2026-11-28 · Hallazgo de T-150:** el escritorio del núcleo fija 1024×768 (`ui/window/types.rs`) y `stage2` acepta otros cuatro modos VESA si el BIOS no da ese; el usuario eligió escribirlo en `GRAPHICS.md` y abrir T-194 (P3, con el producto).
+- **2026-11-28 · Por alcance: primero pulir `portix-wm`, después Linux (decisión del usuario).**
+  `portix-wm` iguala al escritorio del núcleo (T-111) y lo lanza `init` (T-112, tras el pid 1 real
+  de T-166); gana fuente TrueType suavizada (T-227), tema propio (T-228) y teclado en español y
+  latinoamericano (T-229); después, navegador (T-230) y volumen real (T-231). Los escritorios de
+  Linux (RFC-0018) vienen después. Va justo después de las preocupaciones (RFC-0003).
 
 ## Criterio de aceptación
 
-Se cumple cuando sus tickets (T-111, T-112, T-113) están en «Hecho», cada uno con su propio
+Se cumple cuando sus tickets (T-111, T-112, T-113, T-227 … T-229) están en «Hecho», cada uno con su propio
 criterio en [`TICKETS.md`](../TICKETS.md).
 
 ## Historial

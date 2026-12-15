@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: escalera reenvío → NMI → aislar; lints primero en lo alcanzable desde usuario; fuzzer 5 min por push y 60 cada noche)
 - **Etapa:** B
 - **Depende de:** RFC-0002 (texto de la promesa)
-- **Tickets:** T-060 … T-066, T-143
+- **Tickets:** T-060 … T-066, T-143, T-225
 - **Sustituye / absorbe:** `DISENO_NUCLEO.md` §2.1, principios 2–3, fase 0
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -128,6 +128,9 @@ la tabla la genera una macro y los tipos impiden saltársela.
   expect_used, panic)` en `syscall/`, `mem/`, `fs/` (VFS) y los drivers que reciben datos de usuario en la
   etapa B (T-064). El resto del núcleo, en la etapa D al reorganizarlo (T-143).
 - **2026-11-28 · Pregunta 3 → fuzzer 5 min por push y 60 min cada noche;** criterio: cero paradas (T-065).
+- **2026-11-28 · El fuzzer se adelanta a la etapa 0 para medir (decisión del usuario).** T-225 lo pone
+  a correr ya e informa cada parada con su semilla; cada una va a un ticket. Exigir cero paradas
+  sigue siendo el criterio de T-065, al cerrar la etapa B.
 
 ## Criterio de aceptación
 

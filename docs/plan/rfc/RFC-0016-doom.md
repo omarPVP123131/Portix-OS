@@ -3,7 +3,7 @@
 - **Estado:** Aprobada
 - **Etapa:** producto
 - **Depende de:** RFC-0003 (producto: empieza al cerrar la etapa B)
-- **Tickets:** T-114 … T-117
+- **Tickets:** T-226, T-114 … T-117
 - **Sustituye / absorbe:** §4 de `PENDIENTES.md`
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -30,10 +30,14 @@ Ninguna abierta.
 
 - **Antes del plan** · aprobada en §4 de `PENDIENTES.md`.
 - **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
+- **2026-11-28 · Los dos caminos (decisión del usuario).** Primero `chocolate-doom` y Freedoom de
+  Debian dentro de `portix-wm` con SDL2 sobre Wayland (T-226), que dice pronto qué falta; después el
+  camino de arriba, doomgeneric con `/dev/fb0` y teclado en crudo (T-114…T-116), que prueba los
+  gráficos, la entrada y el tiempo del núcleo. Van justo después de las preocupaciones (RFC-0003).
 
 ## Criterio de aceptación
 
-Se cumple cuando sus tickets (T-114 … T-117) están en «Hecho», cada uno con su propio
+Se cumple cuando sus tickets (T-226, T-114 … T-117) están en «Hecho», cada uno con su propio
 criterio en [`TICKETS.md`](../TICKETS.md).
 
 ## Historial

@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28, regla de T-140; las preguntas 1 a 5 las decidió el usuario el 2026-11-28)
 - **Etapa:** continua
 - **Depende de:** RFC-0001, RFC-0006, RFC-0011, RFC-0012
-- **Tickets:** T-140, T-096, T-214 … T-218
+- **Tickets:** T-140, T-096, T-214 … T-219, T-222, T-224
 - **Sustituye / absorbe:** las reglas de `docs/CODING_STANDARDS.md`, las secciones «Reglas de código» y «Reglas de arquitectura» de `CONTRIBUTING.md` y las reglas de `docs/METODOLOGIA_DEPURACION.md`
 - **Creada:** 2026-11-28 (commit `bfb57fd`) · **Última revisión:** 2026-11-28
 
@@ -79,6 +79,10 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
    `-Wall -Wextra -Werror` o si una orden de compilar C de los guiones no lleva `-Werror`.
 10. **Reglas de C** (`gets`/`strcpy` sin límite, `malloc` con su `free`, guardas en los `.h`, tipos de
     `stdint.h`): se miden con un script y lo que falle va a un ticket (T-217).
+11. **Lo que no corre en la CI se borra.** Código, guiones y fuentes que ningún job ejecuta ni
+    compila se borran o pasan a la CI; `legacy/` se conserva como archivo, con un README y fuera
+    de las comprobaciones (T-222). El nightly de Rust va fijado, para que un lint nuevo no rompa
+    el build sin cambiar el código (T-219).
 
 **Guía de estilo, no regla:** nombres descriptivos, funciones cortas, comentar el porqué, documentar
 los registros que toca una rutina de ensamblador. Siguen en `CODING_STANDARDS.md` como guía; no
@@ -107,6 +111,11 @@ Ninguna abierta. Las cinco de T-140 las decidió el usuario el 2026-11-28 (abajo
 - **2026-11-28 · El aviso del cargador UEFI (decisión del usuario).** T-096 dejó fuera el aviso de
   `boot/efi/src/main.rs` (`MEM_FRAMEBUFFER` sin usar): es zona crítica y otro crate, y la pregunta 2
   hablaba del núcleo. Se corrige y la regla 8 se extiende al cargador (T-218).
+
+- **2026-11-28 · Regla 11 y preocupaciones (decisión del usuario).** Tras T-216 el usuario pidió
+  cerrar, y bien, todo lo que preocupaba del estado del proyecto. Entra la regla 11 (lo que no
+  corre en la CI se borra; `legacy/` se queda como archivo con README) con T-222, el nightly fijado
+  (T-219) y `// SAFETY:` en `syscall/` y `mem/` antes que el resto de la deuda (T-224).
 
 ## Criterio de aceptación
 

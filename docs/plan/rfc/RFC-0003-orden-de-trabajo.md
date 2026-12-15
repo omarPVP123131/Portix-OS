@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: orden A → F; producto después de B; SemVer con significado fijo y freno automático)
 - **Etapa:** continua
 - **Depende de:** RFC-0002
-- **Tickets:** T-142
+- **Tickets:** T-142 (orden: T-217, T-219 … T-225, T-166)
 - **Sustituye / absorbe:** el orden de versiones de `ROADMAP.md` (2.2.0 … 2.6.0) para lo que toque al núcleo
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -107,6 +107,14 @@ roadmap gráfico) la sustituye la pregunta 3; repetir el tag lo decide la pregun
   recomendada). El tag se puede volver a lanzar para reconstruir las imágenes del commit publicado si
   falló el empaquetado o la CI; nunca apunta a otro commit. Cualquier arreglo, por pequeño que sea,
   es un parche (2.1.2). `docs/VERSIONADO.md` lo describe.
+
+- **2026-11-28 · Primero las preocupaciones, después escritorio y DOOM** (decisión del usuario,
+  modifica la pregunta 2). Se cierra primero lo que preocupaba del estado del proyecto: la etapa 0
+  (T-217, T-166), el nightly fijado (T-219), la línea base que nunca termina en la CI (T-220), las
+  pruebas que fallan por tiempo (T-221), el código que no corre en la CI (T-222), `bind` de
+  AF_UNIX (T-223), `// SAFETY:` en `syscall/` y `mem/` (T-224) y el fuzzer que mide (T-225).
+  Después, el escritorio y DOOM (RFC-0015, RFC-0016) se adelantan al resto de las etapas A–F: ya
+  no esperan a cerrar B. Los escritorios de Linux (RFC-0018) siguen después de pulir `portix-wm`.
 
 ## Criterio de aceptación
 

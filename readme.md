@@ -61,12 +61,12 @@ paso en [`QUICKSTART.md`](QUICKSTART.md); la terminal está descrita en
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3175/3175/0** en la run
-  [49521756768](https://github.com/omarPVP123131/Portix-OS/actions/runs/49521756768) (`958d2d4`).
+  [49613717379](https://github.com/omarPVP123131/Portix-OS/actions/runs/49613717379) (`7677fc3`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
 - **Lo último:** preversiones (T-232). Cada ticket que cierra con la suite completa en verde sube
   `2.2.0-alpha.N` (`uname -r`, banner, `/etc/os-release`), y su tag publica una pre-release de
-  GitHub con la ISO y las demás imágenes para probarla. La 2.2.0 final sigue esperando a que se
+  GitHub con la ISO y las demás imágenes para probarla (T-232, certificado con 3175). La 2.2.0 final sigue esperando a que se
   cierren las etapas 0 y A ([`docs/VERSIONADO.md`](docs/VERSIONADO.md)).
   Antes, todo el C que compila el repo con `-Wall -Wextra -Werror` (T-216, certificado con 3175).
 - **En curso:** DOOM de Debian dentro de `portix-wm`, instalado dentro con

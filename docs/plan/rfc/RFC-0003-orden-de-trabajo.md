@@ -149,5 +149,6 @@ roadmap gráfico) la sustituye la pregunta 3; repetir el tag lo decide la pregun
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
 | `30ab9e3` | decisiones del 2026-11-28 (4) |
 | `bfb57fd` | T-140: reglas de publicación de `VERSIONADO.md` (aprobadas antes del plan) y pregunta 4 sobre repetir el tag |
+| `7677fc3` | preversiones (T-232): cada ticket certificado sube `2.2.0-alpha.N` y su tag publica una pre-release con la ISO; la primera, 2.2.0-alpha.1, certificada 3175/3175/0 en la run 49613717379 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

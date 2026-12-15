@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (en curso)
 - **Etapa:** 0, A y B (RFC-0003)
 - **Depende de:** —
-- **Tickets:** T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-156, T-158, T-181, T-185, T-206 … T-209, T-220, T-221, T-223, T-027, T-134, T-135, T-136, T-138
+- **Tickets:** T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-156, T-158, T-181, T-185, T-206 … T-209, T-220, T-221, T-223, T-233, T-027, T-134, T-135, T-136, T-138
 - **Sustituye / absorbe:** §1, §2 y §5 de `PENDIENTES.md`; v2.2.0 del ROADMAP
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -127,7 +127,7 @@ Ninguna abierta.
 
 ## Criterio de aceptación
 
-Se cumple cuando sus tickets (T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-156, T-158, T-181, T-185, T-206 … T-209, T-220, T-221, T-223, T-027, T-134, T-135, T-136, T-138) están en «Hecho», cada uno con su propio
+Se cumple cuando sus tickets (T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-156, T-158, T-181, T-185, T-206 … T-209, T-220, T-221, T-223, T-233, T-027, T-134, T-135, T-136, T-138) están en «Hecho», cada uno con su propio
 criterio en [`TICKETS.md`](../TICKETS.md).
 
 ## Historial

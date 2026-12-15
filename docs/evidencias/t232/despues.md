@@ -51,5 +51,13 @@ JSON con «2.1.1». La respuesta sí llegaba entera, con la versión nueva:
 ```
 
 Ahora la longitud sale de la versión (`_LONGITUD_API_STATUS = 165 + 2 * len(VERSION)`). El tercero, TEST
-2772 (`write` en `/tmp/pvi_out.txt`), no tiene que ver con la versión; se repite la suite para verlo.
-La certificación es la de la CI (suite completa).
+2772 (`write` en `/tmp/pvi_out.txt`), no tiene que ver con la versión. La segunda pasada, ya con el
+cambio, da `TOTAL: 2811 | PASSED: 2810 | FAILED: 1`, y TEST 2772 vuelve a fallar
+(`wr=false, rd=false`). En la CI pasa, así que solo falla en local (T-233).
+
+CI: **3175/3175/0** en la run 49613717379 (`7677fc3`):
+
+```
+CERTIFICA: la unión de los trozos equivale a la suite completa
+  TOTAL: 3175 | PASSED: 3175 | FAILED: 0  (esperadas: 3175)
+```

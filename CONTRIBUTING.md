@@ -193,8 +193,8 @@ T-NNN: qué cambia, dicho para quien lee el historial [suite completa]
 Ejemplos reales del historial:
 
 ```
-T-216: todo el C del repo con -Wall -Wextra -Werror (49 ficheros, 3 avisos corregidos sin cambiar el binario), comprobado por scripts/c_del_repo.py; linux-gui fuera [suite completa]
-T-216: registro de la certificación 3175/3175/0 (run 49521756768)
+T-232: preversiones 2.2.0-alpha.N por ticket certificado (subir_version.py --alpha, PORTIX_VERSION_PRE, runner y verificar_estado las aceptan, el tag publica pre-release con la ISO); primera 2.2.0-alpha.1 [suite completa]
+T-232: registro de la certificación 3175/3175/0 (run 49613717379) y tag v2.2.0-alpha.1
 T-189: permisos de ficheros con la regla de Linux [suite completa]
 Plan: T-186 (IPC nativa en contexto de interrupción, P2), T-187 (access sin el modo, P2) y T-188 (bind sin EADDRINUSE y vmsplice con 0 segmentos, P3), etapa 0
 CI: reintento de la suite de T-174 (apt falló en el trozo base de la run 48654568293) [suite completa]

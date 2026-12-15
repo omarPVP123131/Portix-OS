@@ -43,6 +43,11 @@ Ninguna abierta.
   instala también el EGL/GLES2 de Mesa (`pkg deb-add libegl1 libgles2 libopengl0`) y DOOM se lanza
   con `SDL_RENDER_DRIVER=opengles2`, el camino que T-109 midió con llvmpipe. Detalle en
   [`docs/evidencias/t226/primer-intento.md`](../../evidencias/t226/primer-intento.md).
+- **2026-11-28 · Segundo intento: el compositor cortaba a DOOM.** Con GL, DOOM arranca, pero
+  `portix-wl` tomaba su primer frame (negro) por un error de protocolo y lo desconectaba (`SIGPIPE`,
+  run 49642763329). Un frame uniforme ahora se compone y solo no cuenta como ventana real. El
+  tamaño fijo de 250x250 del primer `configure` va a T-234. Detalle en
+  [`docs/evidencias/t226/segundo-intento.md`](../../evidencias/t226/segundo-intento.md).
 
 ## Criterio de aceptación
 

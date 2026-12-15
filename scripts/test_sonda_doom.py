@@ -126,6 +126,20 @@ class LanzadorDelEscritorio(unittest.TestCase):
         self.assertIn("[WM-DOOM] ya en marcha", t, "un segundo clic no lanza otro DOOM")
 
 
+class Compositor(unittest.TestCase):
+    def test_un_frame_uniforme_se_compone_y_no_corta_al_cliente(self):
+        # DOOM y SDL2 empiezan con un frame negro: antes portix-wl lo tomaba por error de
+        # protocolo (rc=-22) y el cliente moría por SIGPIPE (run 49642763329).
+        r = (RAIZ / "userland" / "bin" / "portix-wl" / "src" / "real.rs").read_text(encoding="utf-8")
+        self.assertNotIn("buffer uniforme: no se acepta", r)
+        cuerpo = r.split("        if nonuniform {\n            self.valid_frames += 1;", 1)
+        self.assertEqual(len(cuerpo), 2, "el frame no uniforme sigue siendo el que cuenta como ventana")
+        rama = cuerpo[1].split("        Some(out)", 1)[0]
+        self.assertIn("} else if self.frames <= 4 {", rama)
+        self.assertIn("[T006-UNIFORME]", rama)
+        self.assertNotIn("self.failed = true", rama, "un frame de un solo color no es un error")
+
+
 class ConfiguracionInicial(unittest.TestCase):
     def test_sin_endoom_y_sin_pisar_la_del_usuario(self):
         t = wm()

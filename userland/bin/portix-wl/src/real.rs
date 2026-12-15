@@ -774,9 +774,13 @@ impl Client {
                          app_id, title, b.width, b.height);
             }
             if self.once { self.done = true; }
-        } else {
-            println!("[T006-FAIL] buffer uniforme: no se acepta como ventana real");
-            self.failed = true;
+        } else if self.frames <= 4 {
+            // [T-226] Un frame de un solo color es legítimo (DOOM y SDL2 empiezan en negro): se
+            // compone y se libera como cualquier otro, pero todavía no cuenta como ventana real
+            // (valid_frames, [T006-WINDOW], foco y puntero esperan al primer frame no uniforme).
+            // Antes cortaba al cliente con rc=-22 y moría por SIGPIPE (run 49642763329).
+            println!("[T006-UNIFORME] frame={} de un solo color: se compone; la ventana espera a uno no uniforme",
+                     self.frames);
         }
         Some(out)
     }

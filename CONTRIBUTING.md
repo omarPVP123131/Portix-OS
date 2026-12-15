@@ -193,8 +193,8 @@ T-NNN: qué cambia, dicho para quien lee el historial [suite completa]
 Ejemplos reales del historial:
 
 ```
-T-209: cada namespace NVMe es un disco: /dev/nvme<c>n<n>[p<N>], raíz desde NVMe, 4 KiB traducido a 512; TEST 3367, 5012, 5013 [suite completa]
-T-209: registro de la certificación 3175/3175/0 (run 49418666226)
+T-096: los 8 avisos del núcleo corregidos y #![deny(warnings)] en el crate; verificar_reglas.py en check_repo [suite completa]
+T-096: registro de la certificación 3175/3175/0 (run 49448108872)
 T-189: permisos de ficheros con la regla de Linux [suite completa]
 Plan: T-186 (IPC nativa en contexto de interrupción, P2), T-187 (access sin el modo, P2) y T-188 (bind sin EADDRINUSE y vmsplice con 0 segmentos, P3), etapa 0
 CI: reintento de la suite de T-174 (apt falló en el trozo base de la run 48654568293) [suite completa]

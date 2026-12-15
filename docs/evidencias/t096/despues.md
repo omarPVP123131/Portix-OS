@@ -2,7 +2,7 @@
 
 Mismo árbol que [`antes.md`](antes.md) con los 8 avisos corregidos. Compilado con `scripts/build.py` y probado con `headless_runner.py --solo posix`, dos CPU, 2026-11-28.
 
-Resumen: el núcleo compila sin avisos y con `#![deny(warnings)]`. TOTAL: 2494 | PASSED: 2492 | FAILED: 2, lo mismo que antes de T-096 (T-209 dio 2492/2494): solo fallan T-001 y L2b, los de siempre con `--solo`. El trozo `base` (silicio, con el arranque desde NVMe) da 179/179.
+Resumen: el núcleo compila sin avisos y con `#![deny(warnings)]`. TOTAL: 2494 | PASSED: 2492 | FAILED: 2, lo mismo que antes de T-096 (T-209 dio 2492/2494): solo fallan T-001 y L2b, los de siempre con `--solo`. El trozo `base` (silicio, con el arranque desde NVMe) da 179/179. CI: **3175/3175/0** en la run 49448108872 (`1e64684`).
 
 ## El cambio
 

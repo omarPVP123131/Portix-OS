@@ -51,7 +51,7 @@ int main(void) {
     char buf[256];
 
     /* 1+2. ECHO + línea canónica */
-    write(m, "hola\n", 5);
+    if (write(m, "hola\n", 5) != 5) { printf("[PTY-FAIL] write\n"); return 1; }
     int ne = leer_todo(m, buf, 5, 100);
     if (ne == 5 && memcmp(buf, "hola\n", 5) == 0) printf("[PTY-OK] echo\n");
     else { printf("[PTY-FAIL] echo n=%d\n", ne); return 1; }
@@ -60,7 +60,7 @@ int main(void) {
     else { printf("[PTY-FAIL] canon n=%d\n", nl); return 1; }
 
     /* 3. VERASE (^H borra la 'y') */
-    write(m, "xy\010z\n", 5);   /* x y BS z NL */
+    if (write(m, "xy\010z\n", 5) != 5) { printf("[PTY-FAIL] write\n"); return 1; }   /* x y BS z NL */
     ne = leer_todo(m, buf, 7, 100); /* eco x y BS SP BS z NL (se descarta) */
     nl = leer_todo(s, buf, 3, 100); /* resultado: "xz\n" (VERASE borra 1) */
     if (nl == 3 && memcmp(buf, "xz\n", 3) == 0) printf("[PTY-OK] erase\n");
@@ -72,11 +72,11 @@ int main(void) {
     }
 
     /* 4. VEOF: "ab" sin \n y luego EOF */
-    write(m, "ab\004", 3);
+    if (write(m, "ab\004", 3) != 3) { printf("[PTY-FAIL] write\n"); return 1; }
     nl = leer_todo(s, buf, 2, 100); /* resultado: "ab" */
     if (nl == 2 && memcmp(buf, "ab", 2) == 0) printf("[PTY-OK] veof-line\n");
     else { printf("[PTY-FAIL] veof-line n=%d\n", nl); return 1; }
-    write(m, "\004", 1);
+    if (write(m, "\004", 1) != 1) { printf("[PTY-FAIL] write\n"); return 1; }
     nl = read(s, buf, sizeof buf);   /* una sola lectura: 0 = EOF, no reintentar */
     if (nl == 0) printf("[PTY-OK] veof-eof\n");
     else { printf("[PTY-FAIL] veof-eof n=%d\n", nl); return 1; }

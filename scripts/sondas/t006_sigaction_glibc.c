@@ -17,7 +17,7 @@ static void handler(int sig) {
         sigismember(&mask, SIGUSR1) == 1 && sigismember(&mask, SIGUSR2) == 1)
         in_handler_mask = 1;
 }
-static void say(const char *s) { write(1, s, strlen(s)); }
+static void say(const char *s) { if (write(1, s, strlen(s)) < 0) { /* stdout cerrado: no hay a quién avisar */ } }
 #define CHECK(c,code,marker) do { if (!(c)) { say(marker "\n"); return code; } } while (0)
 
 int main(void) {

@@ -7,6 +7,7 @@
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -24,8 +25,10 @@ static void estado(const char *fase, pthread_rwlock_t *l) {
         "[T-RWL] %s gettid=%ld tcb=%d readers=%u wrphase=%u writers_futex=%u owner=%d\n",
         fase,syscall(SYS_gettid),tid_tcb(),l->__data.__readers,
         l->__data.__wrphase_futex,l->__data.__writers_futex,l->__data.__cur_writer);
-    if(n>0) write(1,b,(size_t)n<sizeof b?(size_t)n:sizeof b-1);
+    if(n>0 && write(1,b,(size_t)n<sizeof b?(size_t)n:sizeof b-1)<0) { /* stdout cerrado: no hay a quién avisar */ }
 }
+
+static void decir(const char *s) { if(write(1,s,strlen(s))<0) { /* stdout cerrado: no hay a quién avisar */ } }
 
 int main(void) {
     pthread_rwlock_t l=PTHREAD_RWLOCK_INITIALIZER;
@@ -35,7 +38,7 @@ int main(void) {
     estado("antes fork",&l);
     if(rc || tid_tcb()!=tid || l.__data.__cur_writer!=tid) mal=1;
     pid_t hijo=fork();
-    if(hijo<0) { write(1,"[T-RWL] fork FAIL\n",18); return 1; }
+    if(hijo<0) { decir("[T-RWL] fork FAIL\n"); return 1; }
     if(hijo==0) {
         estado("hijo",&l);
         _exit(tid_tcb()==syscall(SYS_gettid) ? 0 : 3);
@@ -50,7 +53,7 @@ int main(void) {
     rc=pthread_rwlock_trywrlock(&l);
     if(rc) mal=1;
     else if(pthread_rwlock_unlock(&l)) mal=1;
-    if(mal) { write(1,"[T-RWL] FAIL\n",13); return 1; }
-    write(1,"[T-RWL] PASS\n",13);
+    if(mal) { decir("[T-RWL] FAIL\n"); return 1; }
+    decir("[T-RWL] PASS\n");
     return 0;
 }

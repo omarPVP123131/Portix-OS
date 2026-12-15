@@ -22,7 +22,9 @@
 #include <sys/wait.h>
 #include <errno.h>
 
-static void marca(const char *s) { write(1, s, strlen(s)); write(1, "\n", 1); }
+static void marca(const char *s) {
+    if (write(1, s, strlen(s)) < 0 || write(1, "\n", 1) < 0) { /* stdout cerrado: no hay a quién avisar */ }
+}
 
 /* ── recursos compartidos de los casos 3 y 6 ── */
 static pthread_mutex_t cmtx = PTHREAD_MUTEX_INITIALIZER;

@@ -117,6 +117,22 @@ class Inventario(unittest.TestCase):
         self.assertIn("userland/libc/src/libc.c", e[0])
 
     @unittest.skipUnless(GCC, "sin gcc")
+    def test_write_sin_mirar_falla_aunque_el_gcc_no_fortifique(self):
+        # Lo que pilló la CI (gcc de Ubuntu): `write` con warn_unused_result solo con _FORTIFY_SOURCE.
+        self.cambiar("scripts/diag/p_pty.c", 'if (write(m, "hola\\n", 5) != 5) { printf("[PTY-FAIL] write\\n"); return 1; }',
+                     'write(m, "hola\\n", 5);')
+        e = c.comprobar_compilacion(self.tmp)
+        self.assertEqual(len(e), 1, e)
+        self.assertIn("scripts/diag/p_pty.c", e[0])
+        self.assertIn("_FORTIFY_SOURCE=3", e[0])
+        self.assertIn("unused-result", e[0])
+
+    def test_fortify_solo_en_glibc_optimizada(self):
+        self.assertTrue(c.con_glibc_optimizada(c.Variante("a.c", ("-O2",), "")))
+        self.assertFalse(c.con_glibc_optimizada(c.Variante("a.c", c.CRUDO_T006, "")))
+        self.assertFalse(c.con_glibc_optimizada(c.Variante("a.c", ("-static",), "")))
+
+    @unittest.skipUnless(GCC, "sin gcc")
     def test_aviso_solo_en_la_variante_portix_falla(self):
         rel = "scripts/sondas/t006_sigwait_eintr.c"
         p = self.tmp / rel

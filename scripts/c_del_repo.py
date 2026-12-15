@@ -7,7 +7,8 @@ lista de lo que queda fuera con su motivo. `comprobar()`:
 
 1. cada `.c` del repo está en el inventario o fuera con motivo: un `.c` nuevo obliga a decidir;
 2. cada variante del inventario compila con `gcc <sus opciones> -Wall -Wextra -Werror -c`
-   (sin enlazar: el aviso sale al compilar);
+   (sin enlazar: el aviso sale al compilar); las de glibc con -O, también con `_FORTIFY_SOURCE=3`,
+   como las compila el gcc de Ubuntu de la CI;
 3. cada orden `gcc`/`$CC` de los guiones de shell que compilan C lleva `-Werror` (los guiones
    de Python usan `AVISOS` de aquí).
 
@@ -29,6 +30,10 @@ RAIZ = Path(__file__).resolve().parents[1]
 
 # Las tres opciones de la regla. Los guiones de Python que compilan C las toman de aquí.
 AVISOS = ("-Wall", "-Wextra", "-Werror")
+# El gcc de Ubuntu (el de la CI) define _FORTIFY_SOURCE=3 con -O y el de Debian no: entonces glibc
+# marca `write`, `read`… con warn_unused_result y salen avisos que aquí no se veían. Cada variante
+# con glibc y -O se compila también así, para que el comprobador vea lo mismo en los dos.
+FORTIFY = ("-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3")
 
 # Sondas `_start` sin libc de scripts/preparar_t006_sondas.sh y scripts/diag/preparar_imagen.sh.
 CRUDO_T006 = ("-O2", "-static", "-nostdlib", "-no-pie", "-ffreestanding", "-fno-builtin",
@@ -201,6 +206,17 @@ def comprobar_guiones_py(raiz: Path = RAIZ) -> list[str]:
     return errores
 
 
+def con_glibc_optimizada(v: Variante) -> bool:
+    return "-nostdlib" not in v.opciones and any(o.startswith("-O") for o in v.opciones)
+
+
+def _pasadas(avisos=AVISOS) -> list:
+    """(variante, avisos) de cada compilación: todas tal cual, y las de glibc con -O también con FORTIFY."""
+    res = [(v, tuple(avisos)) for v in INVENTARIO]
+    res += [(v, FORTIFY + tuple(avisos)) for v in INVENTARIO if con_glibc_optimizada(v)]
+    return res
+
+
 def compilar(v: Variante, avisos=AVISOS, gcc: str = "gcc", raiz: Path = RAIZ) -> tuple[int, str]:
     orden = [gcc, *v.opciones, *avisos, "-c", "-o", os.devnull, v.fichero]
     r = subprocess.run(orden, cwd=raiz, capture_output=True, text=True)
@@ -212,12 +228,13 @@ def comprobar_compilacion(raiz: Path = RAIZ, avisos=AVISOS) -> list[str]:
     if not gcc:
         return ["gcc no está instalado: no se puede comprobar el C del repo (T-216)"]
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as ex:
-        resultados = list(ex.map(lambda v: (v, compilar(v, avisos, gcc, raiz)), INVENTARIO))
-    errores = []
-    for v, (rc, err) in resultados:
-        if rc != 0:
+        resultados = list(ex.map(lambda p: (p[0], p[1], compilar(p[0], p[1], gcc, raiz)), _pasadas(avisos)))
+    errores, vistos = [], set()
+    for v, av, (rc, err) in resultados:
+        if rc != 0 and (v.fichero, v.opciones) not in vistos:   # un error por variante
+            vistos.add((v.fichero, v.opciones))
             primera = next((l for l in err.splitlines() if "error" in l or "warning" in l), err.strip()[:200])
-            errores.append(f"{v.fichero} ({' '.join(v.opciones)}): no compila con {' '.join(avisos)}: {primera}")
+            errores.append(f"{v.fichero} ({' '.join(v.opciones)}): no compila con {' '.join(av)}: {primera}")
     return errores
 
 
@@ -230,14 +247,15 @@ def main() -> int:
     if "--avisos" in sys.argv[1:]:
         gcc = shutil.which("gcc")
         total = 0
-        for v in INVENTARIO:
-            rc, err = compilar(v, ("-Wall", "-Wextra"), gcc)
+        for v, av in _pasadas(("-Wall", "-Wextra")):
+            rc, err = compilar(v, av, gcc)
             avisos = [l for l in err.splitlines() if ": warning:" in l or ": error:" in l]
             total += len(avisos)
-            print(f"{len(avisos):3d}  {v.fichero}  [{' '.join(v.opciones)}]  ({v.quien})")
+            extra = " +FORTIFY" if av[:2] == FORTIFY else ""
+            print(f"{len(avisos):3d}  {v.fichero}  [{' '.join(v.opciones)}{extra}]  ({v.quien})")
             for a in avisos:
                 print(f"       {a}")
-        print(f"TOTAL avisos: {total} en {len(INVENTARIO)} variantes")
+        print(f"TOTAL avisos: {total} en {len(INVENTARIO)} variantes ({len(_pasadas())} compilaciones)")
         return 0
     errores = comprobar()
     for e in errores:
@@ -246,8 +264,9 @@ def main() -> int:
         print(f"C del repo con avisos o fuera del inventario: {len(errores)}")
         return 1
     ficheros = len({v.fichero for v in INVENTARIO})
-    print(f"[PASS] C del repo: {ficheros} ficheros ({len(INVENTARIO)} variantes) compilan con "
-          f"{' '.join(AVISOS)}; ningún .c fuera del inventario; los guiones compilan con -Werror")
+    print(f"[PASS] C del repo: {ficheros} ficheros ({len(INVENTARIO)} variantes, las de glibc también con "
+          f"_FORTIFY_SOURCE=3) compilan con {' '.join(AVISOS)}; ningún .c fuera del inventario; los guiones "
+          f"compilan con -Werror")
     return 0
 
 

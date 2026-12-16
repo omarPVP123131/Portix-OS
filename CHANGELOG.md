@@ -6,7 +6,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.6. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`, la última; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.6. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con las pruebas que fallaban por tiempo, T-221, run 49704154475, `6087bcf`, la última; **3175/3175/0** con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
 
 ## [v2.2.0-alpha.6] - 2026-11-28 (preversión de la 2.2.0: las pruebas que fallaban por tiempo)
 
@@ -25,8 +25,8 @@ Sexta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.
   - 4934 lanza tantos hijos como la carga previa + 3 (de 3 a 12): cada muestra la mueve varias centésimas, y la prueba comprueba lo mismo;
   - el runner declara constante el bench sólo si coinciden también los µs de la segunda pasada (la de la caché);
   - las sondas de 4965 y 4979 dejan su etapa (víctima, hijos de carga, ronda del bucle de `ptrace`, `kill` y `waitpid`) en una página compartida. El padre las espera 120 s como mucho; si se agota, las mata con sus hijos de carga, imprime `[T4965-VIGIA]` o `[T4979-VIGIA]` con la etapa y la prueba falla con el bit 4.
-- *Control:* una sonda colgada a propósito con límite de 5 s da `etapa 3 (bucle de ptrace), valor 77` y `f=0x10` (el modo de prueba es local y no se sube). **20 pasadas seguidas de `--solo posix`** con el código final: ver [`despues.md`](docs/evidencias/t221/despues.md).
-- *Resultado:* pendiente de la suite completa.
+- *Control:* una sonda colgada a propósito con límite de 5 s da `etapa 3 (bucle de ptrace), valor 77` y `f=0x10` (el modo de prueba es local y no se sube). **20 pasadas seguidas de `--solo posix`** con el código final: ver [`despues.md`](docs/evidencias/t221/despues.md). La suite rápida local, **2811/2811/0**.
+- *Resultado:* el total no cambia, **3175/3175/0** en la run 49704154475 (`6087bcf`).
 
 ## [v2.2.0-alpha.5] - 2026-11-28 (preversión de la 2.2.0: la suite rápida ring3 vuelve a pasar)
 

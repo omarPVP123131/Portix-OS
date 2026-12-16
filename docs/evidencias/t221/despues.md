@@ -75,4 +75,10 @@ RUNNER_RC=0
 
 ## CI
 
-Pendiente de la suite completa.
+Run 49704154475 (`6087bcf`), conclusión `success`, todos los trozos de la suite completa en verde.
+Anotación de la certificación:
+
+```
+CERTIFICA: la unión de los trozos equivale a la suite completa
+  TOTAL: 3175 | PASSED: 3175 | FAILED: 0  (esperadas: 3175)
+```

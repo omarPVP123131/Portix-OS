@@ -82,10 +82,13 @@ si no hay disco de persistencia.
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3175/3175/0** en la run
-  [49691443018](https://github.com/omarPVP123131/Portix-OS/actions/runs/49691443018) (`c50204f`).
+  [49704154475](https://github.com/omarPVP123131/Portix-OS/actions/runs/49704154475) (`6087bcf`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** la suite rápida ring3 fallaba en cada push por la TEST 2772, que chocaba con el fichero
+- **Lo último:** las pruebas que fallaban a veces por tiempo (T-221, 2.2.0-alpha.6, certificado con 3175):
+  la 4934 esperaba que la carga media se moviera una centésima con una sola muestra, y el bench de
+  T-011 comparaba un único número; las sondas de 4965 y 4979, que se vieron colgadas, dicen ahora
+  dónde se paran. Antes, la suite rápida ring3 fallaba en cada push por la TEST 2772, que chocaba con el fichero
   que `pvi --test` deja en `/tmp` como root; ahora usa el suyo (T-233, 2.2.0-alpha.5, certificado con 3175).
   Antes, la línea base con KVM, que ya termina en la CI (T-220, 2.2.0-alpha.4):
   se colgaba una hora porque `px-banco` se descargaba sin permiso de ejecución; ahora publica Portix,
@@ -97,7 +100,7 @@ si no hay disco de persistencia.
   cierren las etapas 0 y A ([`docs/VERSIONADO.md`](docs/VERSIONADO.md)).
   Antes, todo el C que compila el repo con `-Wall -Wextra -Werror` (T-216, certificado con 3175).
 - **En curso:** cerrar lo que preocupa antes del escritorio: T-217,
-  pruebas que fallan por tiempo (T-221), código que no corre en la CI (T-222), `bind` de AF_UNIX
+  código que no corre en la CI (T-222), `bind` de AF_UNIX
   (T-223), `// SAFETY:` en `syscall/` y `mem/` (T-224), el fuzzer (T-225) y `/bin/init` de verdad
   (T-166). Después, `portix-wm` pulido (fuente, tema, teclado en español).
 

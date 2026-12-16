@@ -29,9 +29,11 @@
 #include <signal.h>
 #include <time.h>
 #include <sched.h>
+#include <stdint.h>
+#include <inttypes.h>
 #include <sys/syscall.h>
 
-static volatile unsigned long ocupado = 0;
+static volatile uint64_t ocupado = 0;
 static char ruta[256];
 
 static void *hilo_ocupado(void *a) {
@@ -59,7 +61,7 @@ static void *hilo_exec(void *a) {
     snprintf(tid_s, sizeof tid_s, "%ld", (long)syscall(SYS_gettid));
     setenv("T017_PID", pid_s, 1);
     setenv("T017_TID", tid_s, 1);
-    printf("T017-0: execve desde el hilo tid=%s (pid=%s, ocupado=%lu, nproc=%ld, cpu=%d)\n", tid_s, pid_s, ocupado, nproc, cpu);
+    printf("T017-0: execve desde el hilo tid=%s (pid=%s, ocupado=%" PRIu64 ", nproc=%ld, cpu=%d)\n", tid_s, pid_s, ocupado, nproc, cpu);
     fflush(stdout);
     char *argv2[] = { ruta, "hijo", NULL };
     execv(ruta, argv2);

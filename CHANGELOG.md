@@ -6,7 +6,26 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.8. Lo que se añade aquí queda **no certificado** con la suite completa (**3178/3178/0** certificadas con lo que no corre en la CI fuera, T-222, run 49720848833, `8d71845`, la última; **3178/3178/0** con bind como Linux, T-223 y T-188, run 49712933815, `292427a`; **3175/3175/0** con las pruebas que fallaban por tiempo, T-221, run 49704154475, `6087bcf`; **3175/3175/0** con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.9. Lo que se añade aquí queda **no certificado** con la suite completa (**3178/3178/0** certificadas con lo que no corre en la CI fuera, T-222, run 49720848833, `8d71845`, la última; **3178/3178/0** con bind como Linux, T-223 y T-188, run 49712933815, `292427a`; **3175/3175/0** con las pruebas que fallaban por tiempo, T-221, run 49704154475, `6087bcf`; **3175/3175/0** con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+
+## [v2.2.0-alpha.9] - 2026-11-28 (preversión de la 2.2.0: reglas de C medidas y la ISO 14 MiB más pequeña)
+
+Novena preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.8. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
+
+**Repositorio: las reglas de C, medidas (T-217, RFC-0024 regla 10).** Evidencia en [`docs/evidencias/t217/medida.md`](docs/evidencias/t217/medida.md).
+- *Antes:* las reglas de C (`gets`/`strcpy` sin límite, `malloc` con su `free`, guardas en los `.h`, tipos de `stdint.h`) estaban en `CODING_STANDARDS.md` y nada las medía.
+- *Cambio:*
+  - `scripts/reglas_c.py`, en `check_repo.py`, mide los 14 `.c` y `.h` del repo (sin `legacy/`, `docs/` ni las cabeceras copiadas de Linux) y da cada fallo con `fichero:línea`. `userland/linux-gui/` (de terceros) se mide pero no hace fallar; una excepción lleva su motivo en el script;
+  - la primera medida dio 8 fallos, y como eran pocos y pequeños se arreglaron en el mismo cambio en vez de abrir otro ticket: el `strcpy` y el `malloc` sin `free` de `t005_hilos.c`, el `malloc` sin comprobar ni liberar de `pcc_prueba.c`, y `long long` y `unsigned long` en `px-banco.c` y `t017_exec_hilo.c` (ahora `int64_t`/`uint64_t` con `PRId64`/`PRIu64`). Se admite el `strcpy` de `pcc_prueba.c`, porque el runtime de PCC no trae otra función de cadenas;
+  - 14 pruebas en `scripts/test_t217_reglas_c.py`.
+- *Resultado:* 0 fallos fuera de lo admitido; si se vuelve a poner el `strcpy`, el script falla con código 1.
+
+**Pruebas: las de T-033 que no corrían (hallazgo de T-217).** Tres `scripts/test_t033_*_host.py` (`exec_owner`, `exec_frame`, `exec_rollback`) tenían sus pruebas en un `main()` que `unittest discover` no llama, así que no corrían en ningún sitio. La cuarta (`exit_contract`) compilaba al importarse y escribía su arnés en `docs/evidencias/t033-lifecycle/`, de modo que un fallo de `rustc` salía como un error de importación. Las cuatro son ahora clases de `unittest` que compilan en un directorio temporal con el nightly fijado y exigen «N passed» con N > 0, mediante el módulo común `scripts/rust_anfitrion.py` (lo usa también la prueba de `exit_status` de T-222). Las 20 pruebas de Rust pasan. `scripts/codigo_vivo.py` falla ahora con un `test_*.py` que no define ninguna clase de `unittest.TestCase`.
+
+**Imágenes: la FAT de UEFI de la ISO sin los 16 MB de ceros (T-235, RFC-0013).** Evidencias en [`docs/evidencias/t235/`](docs/evidencias/t235/medida.md).
+- *Antes:* `_build_esp_fat32` medía lo que ocupaban sus ficheros más 16 MB, con un mínimo de 64 MB. `efi.img` ocupaba 74 448 896 bytes y `portix.iso`, 132 098 048.
+- *Cambio:* en la ISO, la FAT mide lo que ocupan sus ficheros más 1 MiB libre, en MiB enteros y con el mínimo de FAT32. El tamaño se busca formateando de prueba y midiendo el BPB. El build mide lo que queda libre y se para si no está entre 1 y 2 MiB. La ESP de `portix.img` no cambia. Lo prueba `scripts/test_t235_esp_iso.py` con ficheros del tamaño de los reales.
+- *Resultado:* `efi.img` ocupa 59 768 832 bytes, con 1 475 072 libres, y `portix.iso` ocupa **117 417 984 bytes (−14 MiB)**. Arrancan los cuatro casos de `ci_arranque.py`, y en `iso-uefi` la raíz sale de la FAT nueva. Suite rápida local: **2814/2814/0**.
 
 ## [v2.2.0-alpha.8] - 2026-11-28 (preversión de la 2.2.0: lo que no corre en la CI, fuera)
 

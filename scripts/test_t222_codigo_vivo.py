@@ -18,7 +18,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import codigo_vivo as cv  # noqa: E402
-import toolchain  # noqa: E402
+import rust_anfitrion  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
 EN_CI = os.environ.get("GITHUB_ACTIONS") == "true"
@@ -35,7 +35,7 @@ class Comprobador(unittest.TestCase):
         self.escribir("scripts/usado.py", "from scripts import modulo as m\nimport ayuda\n")
         self.escribir("scripts/modulo.py", "X = 1\n")
         self.escribir("scripts/ayuda.py", "Y = 2\n")
-        self.escribir("scripts/test_algo.py", "import unittest\n")
+        self.escribir("scripts/test_algo.py", "import unittest\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n")
         self.escribir("k/Cargo.toml", '[package]\nname = "k"\n')
         self.escribir("k/src/main.rs", "mod a;\n#[cfg(test)]\n#[path = \"otro/b.rs\"]\nmod b;\nfn main() {}\n")
         self.escribir("k/src/a/mod.rs", "pub mod c; pub(crate) mod d;\n")
@@ -70,6 +70,18 @@ class Comprobador(unittest.TestCase):
         self.assertEqual(len(e), 1, e)
         self.assertIn("k/src/suelto.rs: ningún `mod` lo declara en el crate k", e[0])
 
+    def test_prueba_sin_clases_falla(self):
+        # [T-217] como las tres de T-033: un main() que unittest discover no llama
+        self.escribir("scripts/test_sin_casos.py", "def main():\n    return 0\n\nif __name__ == '__main__':\n    main()\n")
+        e = cv.comprobar()
+        self.assertEqual(len(e), 1, e)
+        self.assertIn("scripts/test_sin_casos.py: no define ninguna clase de unittest.TestCase", e[0])
+
+    def test_prueba_con_clase_base_del_fichero_pasa(self):
+        self.escribir("scripts/test_base.py", "import unittest\nclass Base(unittest.TestCase):\n    pass\n"
+                      "class Hija(Base):\n    def test_x(self):\n        pass\n")
+        self.assertEqual(cv.comprobar(), [])
+
     def test_mod_en_comentario_no_declara(self):
         self.escribir("k/src/a/mod.rs", "pub mod c; pub(crate) mod d;\n// mod e;\n/* mod e; */\n")
         self.escribir("k/src/a/e.rs", "")
@@ -97,7 +109,7 @@ class Comprobador(unittest.TestCase):
 
     def test_guion_que_lo_lanza_lo_alcanza(self):
         self.escribir("scripts/sonda_vieja.py", "print(1)\n")
-        self.escribir("scripts/test_algo.py", 'import unittest\nGUION = "scripts/sonda_vieja.py"\n')
+        self.escribir("scripts/test_algo.py", 'import unittest\nGUION = "scripts/sonda_vieja.py"\n\n\nclass A(unittest.TestCase):\n    pass\n')
         self.assertEqual(cv.comprobar(), [])
 
     def test_imports_del_paquete_scripts(self):
@@ -145,31 +157,9 @@ class Real(unittest.TestCase):
         self.assertIn('"scripts/codigo_vivo.py"', (RAIZ / "scripts/check_repo.py").read_text(encoding="utf-8"))
 
 
-def _rustc() -> str | None:
-    compilador = os.environ.get("PORTIX_RUSTC") or shutil.which("rustc")
-    if not compilador:
-        cand = Path(os.environ.get("CARGO_HOME", str(Path.home() / ".cargo"))) / "bin/rustc"
-        compilador = str(cand) if cand.exists() else None
-    return compilador
-
-
 class ExitStatusAnfitrion(unittest.TestCase):
     def test_pruebas_de_exit_status(self):
-        compilador = _rustc()
-        if not compilador:
-            if EN_CI:
-                self.fail("la CI no tiene rustc: las pruebas de exit_status.rs no corren (T-222)")
-            self.skipTest("sin rustc")
-        with tempfile.TemporaryDirectory() as tmp:
-            binario = Path(tmp) / "exit_status_test"
-            r = subprocess.run([compilador, toolchain.mas(RAIZ), "--edition=2021", "--test",
-                                str(RAIZ / "scripts/test_exit_status.rs"), "-o", str(binario)],
-                               cwd=RAIZ, capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
-            r = subprocess.run([str(binario)], capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
-            # Que corran de verdad: una prueba renombrada o con #[cfg] mal puesto daría «0 passed».
-            self.assertRegex(r.stdout, r"test result: ok\. [1-9]\d* passed; 0 failed")
+        rust_anfitrion.correr(self, "exit_status_test", fichero=RAIZ / "scripts/test_exit_status.rs")
 
 
 class PortixSdk(unittest.TestCase):

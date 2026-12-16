@@ -48,7 +48,7 @@ static char *buf3;
 static void *escribe(void *a) {
     (void)a;
     buf3 = malloc(64);
-    strcpy(buf3, "escrito-por-el-hilo");
+    if (buf3) snprintf(buf3, 64, "escrito-por-el-hilo");
     return (void *)0x1234;
 }
 
@@ -116,6 +116,8 @@ int main(void) {
     pthread_create(&t[0], NULL, escribe, NULL);
     pthread_join(t[0], &ret);
     CHECK(3, ret == (void *)0x1234 && buf3 && strcmp(buf3, "escrito-por-el-hilo") == 0, "ret=%p buf=%s", ret, buf3 ? buf3 : "(null)");
+    free(buf3);
+    buf3 = NULL;
 
     /* 4 */
     pthread_create(&t[0], NULL, pingpong, NULL);

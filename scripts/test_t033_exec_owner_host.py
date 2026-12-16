@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Host tests of actual exec claim/guard code with a mock process table."""
 from pathlib import Path
-import shutil
-import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rust_anfitrion  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
-def main():
+def arnes() -> str:
+    """El arnés de Rust: el código real del núcleo con sus dobles y las pruebas."""
     source = (ROOT / 'kernel/src/process/mod.rs').read_text()
     start = source.index('static EXEC_TOKEN:')
     end = source.index('#[cfg(portix_tlb_fault_test)]\nstatic EXEC_TEST_RECHAZADO', start)
@@ -60,14 +64,13 @@ fn reset() {
     let table = PROCESS_TABLE.lock(); assert_eq!(unsafe {(*table.processes[0].as_ptr()).exec_transaccion}, other);
 }
 '''
-    evidence = ROOT / 'docs/evidencias/t033-lifecycle'
-    harness = evidence / 'exec-owner-host.rs'
-    harness.write_text(mock + actual + tests)
-    binary = ROOT / 'build/tests/t033_exec_owner_host'
-    binary.parent.mkdir(parents=True, exist_ok=True)
-    rustc = shutil.which('rustc') or str(Path.home() / '.cargo/bin/rustc')
-    subprocess.run([rustc, '--edition=2021', '--test', str(harness), '-o', str(binary)], check=True)
-    return subprocess.run([str(binary), '--test-threads=1']).returncode
+    return mock + actual + tests
+
+
+class PropietarioDelExec(unittest.TestCase):
+    def test_reclamo_y_guarda_del_exec(self):
+        rust_anfitrion.correr(self, "t033_exec_owner_host", arnes(), args=("--test-threads=1",))
+
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    unittest.main()

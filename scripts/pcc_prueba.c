@@ -40,9 +40,11 @@ int main(int argc, char **argv) {
     hanoi(10, 1, 3, 2);
     printf("hanoi(10): %d movimientos, suma6=%d\n", movimientos, suma6(1, 2, 3, 4, 5, 6));
     char *txt = malloc(64);
+    if (!txt) { puts("[PCC-FAIL] malloc devolvio 0"); return 1; }
     strcpy(txt, "Portix OS");
     invertir(txt);
     printf("invertida: '%s' cmp=%d\n", txt, strcmp(txt, "SO xitroP"));
+    free(txt);
     int v[8] = {42, 7, 19, 3, 88, 1, 56, 23};
     burbuja(v, 8);
     for (int i = 0; i < 8; i++) printf("%d%c", v[i], i == 7 ? '\n' : ',');

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lo que no corre en la CI se borra (RFC-0024, regla 11; T-222).
 
-Dos comprobaciones, sin compilar nada:
+Tres comprobaciones, sin compilar nada:
 
 1. **Rust:** cada `.rs` dentro de un crate (un directorio con `Cargo.toml`) lo alcanza su árbol de
    módulos: desde `src/main.rs`, `src/lib.rs`, `src/bin/*.rs`, `build.rs` y los `path` de
@@ -15,6 +15,10 @@ Dos comprobaciones, sin compilar nada:
    Lo que nada alcanza falla, salvo que esté en `scripts/codigo_vivo_excepciones.txt` con su
    motivo (una excepción `.py` tiene que compilar al menos). Un documento que nombra un fichero no
    lo ejecuta (los `.md` no propagan), y los inventarios (`INVENTARIOS`) tampoco.
+3. **Pruebas que corren:** cada `scripts/test_*.py` define al menos una clase de `unittest.TestCase`.
+   `unittest discover` importa el fichero y corre sus clases; uno sin clases no corre nada aunque
+   lo «alcance» la CI (así estaban tres pruebas de T-033 hasta T-217, con su `main()` que nadie
+   llamaba, y una cuarta que compilaba al importarse).
 
 Fuera de las dos: `legacy/` (archivo, con su README), `userland/linux-gui/` (código de terceros) y
 `docs/` (evidencias: reproducen una medida citada en un documento; no son código del sistema).
@@ -24,6 +28,7 @@ Uso: python3 scripts/codigo_vivo.py             # comprueba (en check_repo.py)
 """
 from __future__ import annotations
 
+import ast
 import re
 import subprocess
 import sys
@@ -262,6 +267,34 @@ def leer_excepciones() -> dict[str, str]:
     return exc
 
 
+def pruebas_sin_casos(todos: list[str]) -> list[str]:
+    """Los `scripts/test_*.py` sin ninguna clase que herede (directa o indirectamente, dentro del
+    fichero) de algo llamado `…TestCase`: `unittest discover` los importa y no corre nada."""
+    res = []
+    for f in todos:
+        if not re.fullmatch(r"scripts/test_[^/]*\.py", f):
+            continue
+        try:
+            arbol = ast.parse((RAIZ / f).read_text(encoding="utf-8"), f)
+        except SyntaxError:
+            res.append(f)
+            continue
+        clases = {c.name: c for c in ast.walk(arbol) if isinstance(c, ast.ClassDef)}
+
+        def es_caso(c, vistos=()):
+            for b in c.bases:
+                nombre = b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", "")
+                if nombre.endswith("TestCase"):
+                    return True
+                if nombre in clases and nombre not in vistos and es_caso(clases[nombre], vistos + (nombre,)):
+                    return True
+            return False
+
+        if not any(es_caso(c) for c in clases.values()):
+            res.append(f)
+    return res
+
+
 def comprobar(informe: bool = False) -> list[str]:
     todos = ficheros()
     errores: list[str] = []
@@ -292,6 +325,9 @@ def comprobar(informe: bool = False) -> list[str]:
             continue
         errores.append(f"{f}: nada de la CI lo ejecuta ni lo compila (bórralo, llévalo a la CI o "
                        f"ponlo en {EXCEPCIONES.relative_to(RAIZ)} con su motivo)")
+    for f in pruebas_sin_casos(todos):
+        errores.append(f"{f}: no define ninguna clase de unittest.TestCase: `unittest discover` lo "
+                       "importa y no corre nada (pon sus pruebas en una clase)")
     if informe:
         for f in sorted(vivos):
             if es_guion(f) and f not in crate_de:
@@ -306,7 +342,8 @@ def main() -> int:
         print(f"[FAIL] {e}")
     if errores:
         return 1
-    print("[PASS] Código vivo: cada .rs lo declara su crate y cada guion lo alcanza la CI o tiene motivo")
+    print("[PASS] Código vivo: cada .rs lo declara su crate, cada guion lo alcanza la CI o tiene motivo "
+          "y cada test_*.py tiene pruebas que corren")
     return 0
 
 

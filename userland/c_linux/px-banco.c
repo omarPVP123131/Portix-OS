@@ -14,6 +14,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <inttypes.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -54,16 +55,16 @@ static int cmp_d(const void *a, const void *b) {
 static void informar(const char *nombre, double *v, int n, const char *unidad, uint64_t ops) {
     qsort(v, n, sizeof(double), cmp_d);
     double med = (n % 2) ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2.0;
-    printf("BANCO %s mediana=%.1f min=%.1f max=%.1f unidad=%s ops=%llu\n",
-           nombre, med, v[0], v[n - 1], unidad, (unsigned long long)ops);
+    printf("BANCO %s mediana=%.1f min=%.1f max=%.1f unidad=%s ops=%" PRIu64 "\n",
+           nombre, med, v[0], v[n - 1], unidad, ops);
     fflush(stdout);
 }
 
 /* Paso real del reloj: el menor salto no nulo entre dos lecturas seguidas de
  * CLOCK_MONOTONIC (50 muestras). `clock_getres` es lo que el sistema declara;
  * esto es lo que se ve. -1 si el reloj no avanza en un segundo. */
-static long long paso_del_reloj(void) {
-    long long menor = -1;
+static int64_t paso_del_reloj(void) {
+    int64_t menor = -1;
     for (int i = 0; i < 50; i++) {
         uint64_t t0 = ahora_ns(), t1, limite = t0 + 1000000000ull;
         int vueltas = 0;
@@ -74,7 +75,7 @@ static long long paso_del_reloj(void) {
             if (++vueltas > 50000000) return -1;
         } while (t1 == t0 && t1 < limite);
         if (t1 == t0) return -1;
-        long long d = (long long)(t1 - t0);
+        int64_t d = (int64_t)(t1 - t0);
         if (menor < 0 || d < menor) menor = d;
     }
     return menor;
@@ -293,8 +294,8 @@ int main(int argc, char **argv) {
     struct timespec res = {0, 0};
     clock_getres(CLOCK_MONOTONIC, &res);
     printf("BANCO-INICIO version=%d ms=%ld reps=%d\n", VERSION, ms_rep, reps);
-    printf("BANCO-INFO reloj_res_ns=%lld reloj_paso_ns=%lld cpus=%ld\n",
-           (long long)res.tv_sec * 1000000000ll + res.tv_nsec, paso_del_reloj(), sysconf(_SC_NPROCESSORS_ONLN));
+    printf("BANCO-INFO reloj_res_ns=%" PRId64 " reloj_paso_ns=%" PRId64 " cpus=%ld\n",
+           (int64_t)res.tv_sec * 1000000000 + res.tv_nsec, paso_del_reloj(), sysconf(_SC_NPROCESSORS_ONLN));
     fflush(stdout);
     medir("syscall_getppid", op_syscall, 256, 0);
     medir("cpuid", op_cpuid, 64, 0);

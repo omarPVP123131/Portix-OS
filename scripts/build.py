@@ -98,6 +98,11 @@ DISK_MIN_MB        = 8
 # ISO_BOOT_LOAD_SIZE ahora es dinámico basado en portix.img en _make_boot_cd_img()
 
 ESP_SIZE_MB        = 64
+# [T-235] La FAT de UEFI de la ISO mide lo que ocupan sus ficheros más este margen (y lo que pida
+# FAT32), sin el mínimo de ESP_SIZE_MB: antes reservaba ficheros + 16 MB, con 64 MB como poco.
+ESP_ISO_MARGEN       = 1 << 20
+ESP_ISO_MARGEN_MAX   = 2 << 20   # check_repo (test_t235_esp_iso.py) falla si se pasa
+FAT32_MIN_SECTORES   = 66600     # por debajo pyfatfs no da FAT32 (65 525 clusters de 512 B)
 
 assert KERNEL_LBA_START % 4 == 0
 
@@ -578,22 +583,69 @@ def _fat_copy(fs, src, dst):
     with fs.openbin(dst, "w") as f: f.write(data)
     log(f"  FAT copy {src.name} -> {dst}  ({len(data)} bytes)")
 
-def _build_esp_fat32(out_img, raiz_ram=None):
-    """ESP FAT32 con BOOTX64.EFI y el kernel. Con `raiz_ram` (solo las ISO)
-    lleva tambien \\PORTIX\\ROOTFS.PXR, la raiz ext2 que carga el cargador UEFI."""
-    PyFat, PyFatFS = _check_pyfatfs()
-    _restaurar_fecha = _fat_fecha_fija()  # [T-010] fecha FAT constante
-    size_mb = ESP_SIZE_MB
-    if raiz_ram is not None:
-        necesario = KERNELBIN.stat().st_size + EFIBIN.stat().st_size + raiz_ram.stat().st_size
-        size_mb = max(ESP_SIZE_MB, math.ceil(necesario / 1048576) + 16)
-    size_bytes = size_mb * 1024 * 1024
+def _fat32_geometria(img):
+    """[T-235] (bytes por cluster, clusters de datos, clusters libres) de una FAT32, leídos del
+    BPB y de la primera FAT, no de lo que diga la biblioteca."""
+    with open(img, "rb") as f:
+        vbr = f.read(512)
+        bps = struct.unpack_from("<H", vbr, 11)[0]
+        spc = vbr[13]
+        rsv = struct.unpack_from("<H", vbr, 14)[0]
+        nfats = vbr[16]
+        total = struct.unpack_from("<H", vbr, 19)[0] or struct.unpack_from("<I", vbr, 32)[0]
+        spf = struct.unpack_from("<I", vbr, 36)[0]
+        clusters = (total - rsv - nfats * spf) // spc
+        f.seek(rsv * bps)
+        fat = f.read(spf * bps)
+    entradas = min(clusters, len(fat) // 4 - 2)
+    libres = sum(1 for c in range(2, entradas + 2)
+                 if struct.unpack_from("<I", fat, c * 4)[0] & 0x0FFFFFFF == 0)
+    return spc * bps, clusters, libres
+
+
+def _mkfs_esp(PyFat, out_img, size_bytes):
     with open(out_img, "wb") as f: f.truncate(size_bytes)
     fat = PyFat()
     fat.mkfs(str(out_img), fat_type=PyFat.FAT_TYPE_FAT32, size=size_bytes, label="EFI",
              volume_id=_volumen_id_estable("EFI"))
     fat.close()
-    log(f"  FAT32 formateada (label=EFI, {size_mb} MB)")
+
+
+def _tam_esp_iso(PyFat, out_img, tamanos):
+    """[T-235] Tamaño de la FAT de la ISO: el menor número de MiB en el que caben los ficheros
+    (cada uno redondeado a clusters, más los directorios) con ESP_ISO_MARGEN libre, y al menos
+    lo que FAT32 exige. Se formatea de prueba (solo escribe el BPB y las FAT) y se mide; no se
+    estima a partir de la fórmula de la biblioteca."""
+    mib = 1 << 20
+    minimo = FAT32_MIN_SECTORES * 512
+    size = max(minimo, -(-(sum(tamanos) + ESP_ISO_MARGEN) // mib) * mib)
+    for _ in range(16):
+        _mkfs_esp(PyFat, out_img, size)
+        csize, clusters, _libres = _fat32_geometria(out_img)
+        # 4 directorios (raíz, EFI, EFI/BOOT, PORTIX) de 2 clusters como mucho cada uno
+        necesarios = sum(-(-t // csize) for t in tamanos) + 8
+        libre = (clusters - necesarios) * csize
+        if libre < ESP_ISO_MARGEN:
+            size += -(-(ESP_ISO_MARGEN - libre) // mib) * mib
+        elif libre >= ESP_ISO_MARGEN + mib and size - mib >= minimo:
+            size -= ((libre - ESP_ISO_MARGEN) // mib) * mib
+        else:
+            return size
+    raise RuntimeError("[T-235] no se encontró un tamaño estable para la FAT de la ISO")
+
+
+def _build_esp_fat32(out_img, raiz_ram=None):
+    """ESP FAT32 con BOOTX64.EFI y el kernel. Con `raiz_ram` (solo las ISO)
+    lleva tambien \\PORTIX\\ROOTFS.PXR, la raiz ext2 que carga el cargador UEFI."""
+    PyFat, PyFatFS = _check_pyfatfs()
+    _restaurar_fecha = _fat_fecha_fija()  # [T-010] fecha FAT constante
+    size_bytes = ESP_SIZE_MB * 1024 * 1024
+    if raiz_ram is not None:
+        tamanos = [EFIBIN.stat().st_size, KERNELBIN.stat().st_size, raiz_ram.stat().st_size,
+                   len(b"\\EFI\\BOOT\\BOOTX64.EFI\r\n")] + [HELLO_ELF.stat().st_size] * 4
+        size_bytes = _tam_esp_iso(PyFat, out_img, tamanos)
+    _mkfs_esp(PyFat, out_img, size_bytes)
+    log(f"  FAT32 formateada (label=EFI, {size_bytes / 1048576:.0f} MB)")
     fs = PyFatFS(str(out_img), encoding="utf-8")
     try:
         _fat_mkdir(fs, "/EFI")
@@ -614,6 +666,12 @@ def _build_esp_fat32(out_img, raiz_ram=None):
     if raiz_ram is not None:
         _comprobar_contiguo_fat32(out_img, b"PORTIX     ", b"ROOTFS  PXR")
         log("  ESP: KERNEL.BIN y ROOTFS.PXR contiguos (verificado en la FAT)")
+        csize, _clusters, libres = _fat32_geometria(out_img)
+        libre = libres * csize
+        if not ESP_ISO_MARGEN <= libre <= ESP_ISO_MARGEN_MAX:
+            raise RuntimeError(f"[T-235] la FAT de la ISO deja {libre} bytes libres; tienen que ser "
+                               f"entre {ESP_ISO_MARGEN} y {ESP_ISO_MARGEN_MAX}")
+        log(f"  ESP de la ISO: {size_bytes} bytes, {libre} libres (margen de T-235)")
 
 # ─────────────────────────────────────────────────────────────────────────────
 # GPT wrapper
@@ -1908,7 +1966,7 @@ def _build_data_part(ks):
 </head>
 <body>
   <div class="card">
-    <h1><span>Portix OS</span> <span class="badge">httpd v2.2.0-alpha.8</span></h1>
+    <h1><span>Portix OS</span> <span class="badge">httpd v2.2.0-alpha.9</span></h1>
     <p>Servidor web concurrente HTTP/1.1 ejecutandose en Ring 3 en arquitectura x86_64 pura en Rust.</p>
     <div class="grid">
       <div class="stat"><div class="stat-label">Nucleo</div><div class="stat-val">Rust no_std</div></div>
@@ -2041,7 +2099,7 @@ print("Calculadora Python ejecutada exitosamente.")
         with fs.openbin("/home/user/grabacion.wav", "w") as f: f.write(wav_data)
         log("  FAT create /home/user/grabacion.wav")
 
-        calc_rs = b'''// Calculadora en Rust para Portix OS v2.2.0-alpha.8
+        calc_rs = b'''// Calculadora en Rust para Portix OS v2.2.0-alpha.9
 #![no_std]
 #![no_main]
 
@@ -2113,7 +2171,7 @@ fn main() {
         with fs.openbin("/etc/hosts", "w") as f: f.write(hosts_content)
         log("  FAT create /etc/hosts")
 
-        os_release = b'NAME="Portix OS"\nVERSION="2.2.0-alpha.8 Chronos"\nVERSION_ID="2.2.0-alpha.8"\nID=portix\nPRETTY_NAME="Portix OS 2.2.0-alpha.8 Chronos"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
+        os_release = b'NAME="Portix OS"\nVERSION="2.2.0-alpha.9 Chronos"\nVERSION_ID="2.2.0-alpha.9"\nID=portix\nPRETTY_NAME="Portix OS 2.2.0-alpha.9 Chronos"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
         with fs.openbin("/etc/os-release", "w") as f: f.write(os_release)
         log("  FAT create /etc/os-release")
 
@@ -2895,7 +2953,7 @@ def summary():
 
     print()
     print("╔" + "═"*W + "╗")
-    print(row("  PORTIX OS v2.2.0-alpha.8 'Chronos' — RESUMEN DE ARTEFACTOS Y DISTRIBUCION"))
+    print(row("  PORTIX OS v2.2.0-alpha.9 'Chronos' — RESUMEN DE ARTEFACTOS Y DISTRIBUCION"))
     print(sep())
     for p, lbl, uso in entries:
         exists = p.exists() if p else False
@@ -2929,7 +2987,7 @@ def main():
         return
     global _t0; _t0 = time.monotonic()
     print("\n╔══════════════════════════════════════════════════════════════════════╗")
-    print("║          PORTIX OS v2.2.0-alpha.8 — CONSTRUCCION EXPERIMENTAL                ║")
+    print("║          PORTIX OS v2.2.0-alpha.9 — CONSTRUCCION EXPERIMENTAL                ║")
     print("║         Kernel y utilidades Rust • Dual Boot BIOS/UEFI              ║")
     print("╚══════════════════════════════════════════════════════════════════════╝\n")
 

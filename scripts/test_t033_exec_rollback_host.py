@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Compile actual ExecCandidato Drop with logging paging/allocator stubs, not a VM."""
 from pathlib import Path
-import shutil
-import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rust_anfitrion  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
-def main():
+def arnes() -> str:
+    """El arnés de Rust: el código real del núcleo con sus dobles y las pruebas."""
     text = (ROOT / 'kernel/src/syscall/mod.rs').read_text()
     start = text.index('struct ExecCandidato {')
     end = text.index('// Validate the whole saved frame', start)
@@ -40,14 +44,13 @@ fn reset() { LOG.lock().unwrap().clear(); ACTIVE.store(0, Ordering::SeqCst); }
 #[test] fn partial_stack_unmapped_before_single_free() { reset(); drop(ExecCandidato { cr3: 0x1000, pila: 0x2000 }); assert_eq!(*LOG.lock().unwrap(), vec!["unmap", "unmap", "stack_free", "sparse_free", "root_free"]); }
 #[test] fn active_candidate_fails_before_release() { reset(); ACTIVE.store(0x1000, Ordering::SeqCst); let result = std::panic::catch_unwind(|| drop(ExecCandidato { cr3: 0x1000, pila: 0x2000 })); assert!(result.is_err()); assert!(LOG.lock().unwrap().is_empty()); ACTIVE.store(0, Ordering::SeqCst); }
 '''
-    evidence = ROOT / 'docs/evidencias/t033-lifecycle'
-    harness = evidence / 'exec-rollback-host.rs'
-    harness.write_text(stubs + actual + tests)
-    binary = ROOT / 'build/tests/t033_exec_rollback_host'
-    binary.parent.mkdir(parents=True, exist_ok=True)
-    rustc = shutil.which('rustc') or str(Path.home() / '.cargo/bin/rustc')
-    subprocess.run([rustc, '--edition=2021', '--test', str(harness), '-o', str(binary)], check=True)
-    return subprocess.run([str(binary), '--test-threads=1']).returncode
+    return stubs + actual + tests
+
+
+class RetrocesoDelExec(unittest.TestCase):
+    def test_drop_de_execcandidato(self):
+        rust_anfitrion.correr(self, "t033_exec_rollback_host", arnes(), args=("--test-threads=1",))
+
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    unittest.main()

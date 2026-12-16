@@ -20,7 +20,7 @@ orienta pero no bloquea un cambio. Si algo de aquí contradice a una RFC, manda 
 | Todo puntero de usuario pasa por `UserPtr`/`UserSlice` | la fija RFC-0006: T-061 (etapa B) |
 | `// SAFETY:` antes de cada `unsafe` | aprobada y aplicada: obligatorio en lo nuevo y en lo que se toque, lo comprueban `scripts/verificar_reglas.py` (la deuda congelada en `scripts/deuda_safety.txt`) y clippy en los módulos sin deuda (T-214); la deuda, por etapas (T-215) |
 | Cero avisos del compilador | aprobada y aplicada: el núcleo (T-096) y el cargador UEFI (T-218) compilan con `#![deny(warnings)]`, que `scripts/verificar_reglas.py` comprueba |
-| C con `-Werror` y el `-std` que ya compila; reglas de C (`strcpy`, `malloc`/`free`, guardas) medidas con un script | aprobada: `-Werror` aplicado y comprobado por `scripts/c_del_repo.py` (T-216); las reglas de C, T-217 |
+| C con `-Werror` y el `-std` que ya compila; reglas de C (`strcpy`, `malloc`/`free`, guardas) medidas con un script | aprobada: `-Werror` aplicado y comprobado por `scripts/c_del_repo.py` (T-216); las reglas de C, medidas por `scripts/reglas_c.py` en `check_repo.py` (T-217) |
 
 La frontera del núcleo tiene dos puertas, `int 0x80` para la ABI nativa y `syscall` para la de
 Linux ([RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md)).

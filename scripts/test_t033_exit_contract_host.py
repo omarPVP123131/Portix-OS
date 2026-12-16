@@ -1,10 +1,11 @@
 """Host tests of the exact scalar retirement predicate; not kernel quiescence proof."""
 from pathlib import Path
 import re
-import os
-import subprocess
-import tempfile
+import sys
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rust_anfitrion  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / "kernel/src/process/mod.rs").read_text()
@@ -38,26 +39,12 @@ fn deferred_stack_accepts_unowned_context() {
     }
 }
 '''
-(ROOT / "docs/evidencias/t033-lifecycle").mkdir(parents=True, exist_ok=True)
-(ROOT / "docs/evidencias/t033-lifecycle/exit-contract-host.rs").write_text(harness)
-with tempfile.TemporaryDirectory() as tmp:
-    rust = Path(tmp) / "test.rs"
-    binary = Path(tmp) / "test"
-    rust.write_text(harness)
-    # El toolchain puede vivir fuera del home (CARGO_HOME apunta a otro sitio
-    # cuando /home tiene techo de espacio): se busca por PATH y por CARGO_HOME,
-    # no en una ruta fija, y si no esta se omite en vez de fallar al importar.
-    import os as _os
-    import shutil as _shutil
-    compiler = _os.environ.get("PORTIX_RUSTC") or _shutil.which("rustc")
-    if not compiler:
-        _cand = Path(_os.environ.get("CARGO_HOME", str(Path.home() / ".cargo"))) / "bin/rustc"
-        compiler = str(_cand) if _cand.exists() else None
-    if not compiler:
-        raise unittest.SkipTest("no hay rustc disponible para el contrato de T-033")
-    import sys as _sys
-    _sys.path.insert(0, str(ROOT / "scripts"))
-    import toolchain as _toolchain  # [T-219] el nightly fijado
-    _sys.path.pop(0)
-    subprocess.run([compiler, _toolchain.mas(ROOT), "--edition=2021", "--test", str(rust), "-o", str(binary)], check=True)
-    subprocess.run([str(binary), "--nocapture"], check=True)
+
+
+class ContratoDeSalida(unittest.TestCase):
+    def test_predicado_salida_tiene_handoff(self):
+        rust_anfitrion.correr(self, "t033_exit_contract_host", harness, args=("--nocapture",))
+
+
+if __name__ == "__main__":
+    unittest.main()

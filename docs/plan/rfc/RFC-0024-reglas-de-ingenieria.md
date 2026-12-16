@@ -31,7 +31,7 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
 | `// SAFETY:` antes de cada `unsafe` | `CODING_STANDARDS.md` §2.1, `CONTRIBUTING.md` | **no**: 12 de 993 bloques | `grep -c "unsafe {"` y `"// SAFETY"` en `kernel/src` |
 | Cero avisos del compilador (`deny(warnings)`) | `CODING_STANDARDS.md` §2.1 | **sí** en el núcleo desde T-096 y en el cargador UEFI desde T-218: `#![deny(warnings)]` en los dos `main.rs`, que `scripts/verificar_reglas.py` comprueba; antes, 8 avisos y nada lo imponía | build de `c27f1b9` (`unreachable expression` en `arch/isr_handlers.rs:1202`, `unsafe` innecesarios en `arch/fpu.rs:77` y `arch/smp.rs:1315`, …); el cargador UEFI (`boot/efi/src/main.rs`), también desde T-218 |
 | C con `-Wall -Wextra -Werror -pedantic -std=c99` | `CODING_STANDARDS.md` §2.2 | **en parte**: `-Wall -Wextra`, sin `-Werror` ni `-pedantic`; desde T-216, `-Werror` en todo el C del repo menos `linux-gui`, comprobado por `scripts/c_del_repo.py` (`-pedantic` y C99 no se fuerzan: pregunta 3) | `scripts/build.py:1690` |
-| C sin `gets`/`strcpy` sin límite, `malloc` con su `free`, guardas en los `.h`, tipos de `stdint.h` | `CODING_STANDARDS.md` §2.2 | **no medido** | 9 ficheros `.c` en `userland/` |
+| C sin `gets`/`strcpy` sin límite, `malloc` con su `free`, guardas en los `.h`, tipos de `stdint.h` | `CODING_STANDARDS.md` §2.2 | **no medido** hasta T-217; desde T-217, **sí**: `scripts/reglas_c.py` (en `check_repo.py`) midió 8 fallos en 14 ficheros, se arreglaron y ahora falla con cualquiera nuevo | 9 ficheros `.c` en `userland/` al crear la RFC; la medida de T-217 en `docs/evidencias/t217/medida.md` |
 | «Añadir órdenes a la consola del núcleo» como área de contribución | `CONTRIBUTING.md` | **contradice al plan** | RFC-0014 retira las órdenes propias; RFC-0015 deja en el núcleo solo una consola de texto |
 
 ## Decisión vigente
@@ -78,7 +78,13 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
    su motivo; falla si un `.c` no está en ninguna de las dos listas, si una variante no compila con
    `-Wall -Wextra -Werror` o si una orden de compilar C de los guiones no lleva `-Werror`.
 10. **Reglas de C** (`gets`/`strcpy` sin límite, `malloc` con su `free`, guardas en los `.h`, tipos de
-    `stdint.h`): se miden con un script y lo que falle va a un ticket (T-217).
+    `stdint.h`): se miden con un script y lo que falle va a un ticket (T-217). Cómo se comprueba
+    (T-217): `scripts/reglas_c.py` (en `check_repo.py`) mide cada `.c` y `.h` del repo (sin
+    `legacy/`, `docs/` ni las cabeceras copiadas de Linux) y da cada fallo con `fichero:línea`. La
+    primera medida dio 8 fallos, pocos y pequeños, y se arreglaron en el mismo cambio en vez de
+    abrir otro ticket; desde entonces falla con cualquiera. `userland/linux-gui/` (de terceros) se
+    mide pero no hace fallar, y una excepción lleva su motivo en el script (hoy una: el `strcpy` de
+    la prueba de PCC, cuyo runtime no trae otra función de cadenas).
 11. **Lo que no corre en la CI se borra.** Código, guiones y fuentes que ningún job ejecuta ni
     compila se borran o pasan a la CI; `legacy/` se conserva como archivo, con un README y fuera
     de las comprobaciones (T-222). Lo comprueba `scripts/codigo_vivo.py` en `check_repo.py`: falla

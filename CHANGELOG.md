@@ -6,7 +6,27 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.5. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`, la última; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.6. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`, la última; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+
+## [v2.2.0-alpha.6] - 2026-11-28 (preversión de la 2.2.0: las pruebas que fallaban por tiempo)
+
+Sexta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.5. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
+
+**Pruebas: 4934, el bench de T-011 y los cuelgues de 4965 y 4979 (T-221, RFC-0014).** Decisión del usuario: cerrar las preocupaciones antes del escritorio. Evidencias en [`docs/evidencias/t221/`](docs/evidencias/t221/antes.md).
+- *Antes:*
+  - la TEST 4934 falló tres veces (T-186, T-189 y la run 49032348891) porque la carga de 1 min no cambiaba en 6 s, con la carga en 2,02 y 2,08;
+  - `[T-011] bench del nucleo` falló una vez en el trozo ring3 (run 49651514776) por «dos ejecuciones identicas»;
+  - las TEST 4965 (T-190) y 4979 se vieron colgadas: el padre esperaba a la sonda sin límite y la suite paraba en 420 s sin decir dónde.
+- *Causas medidas:*
+  - **4934:** el núcleo calcula bien, con la cuenta de Linux. Una muestra (cada 5 s) acerca la media un 8 % a las tareas ejecutables; con la carga cerca de 2 y dos hijos, eso es menos de una centésima. Con la cuenta exacta del núcleo, a 2,02, 17 de los 21 valores internos siguen mostrando 2,02 tras la muestra ([`simular_carga.py`](docs/evidencias/t221/simular_carga.py)).
+  - **bench:** la RAM usada no cambia entre dos `bench` seguidos, así que «constante» dependía de un solo número, los µs de una lectura fría, que con KVM puede repetirse.
+  - **cuelgues:** no se reprodujeron: 21 pasadas de `--solo posix` y 80 rondas seguidas de las dos sondas (estrés local con su traza por etapa), y matar y esperar a un hijo de carga tardó como mucho 19 ticks. La causa no se ha podido medir; lo que sí se arregla es que un cuelgue se quedara sin rastro.
+- *Cambio:*
+  - 4934 lanza tantos hijos como la carga previa + 3 (de 3 a 12): cada muestra la mueve varias centésimas, y la prueba comprueba lo mismo;
+  - el runner declara constante el bench sólo si coinciden también los µs de la segunda pasada (la de la caché);
+  - las sondas de 4965 y 4979 dejan su etapa (víctima, hijos de carga, ronda del bucle de `ptrace`, `kill` y `waitpid`) en una página compartida. El padre las espera 120 s como mucho; si se agota, las mata con sus hijos de carga, imprime `[T4965-VIGIA]` o `[T4979-VIGIA]` con la etapa y la prueba falla con el bit 4.
+- *Control:* una sonda colgada a propósito con límite de 5 s da `etapa 3 (bucle de ptrace), valor 77` y `f=0x10` (el modo de prueba es local y no se sube). **20 pasadas seguidas de `--solo posix`** con el código final: ver [`despues.md`](docs/evidencias/t221/despues.md).
+- *Resultado:* pendiente de la suite completa.
 
 ## [v2.2.0-alpha.5] - 2026-11-28 (preversión de la 2.2.0: la suite rápida ring3 vuelve a pasar)
 

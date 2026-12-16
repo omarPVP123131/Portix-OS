@@ -1714,11 +1714,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // planificador), PEEK/POKE y CLEARWATCHPOINTS daban ESRCH con el objetivo
     // vivo (la TEST 4948 falló así una vez, root_peek=-3).
     {
-        let f = t165_en_hijo(t167_sonda_estres);
+        let f = t221_en_hijo_con_limite(t167_sonda_estres, T221_LIMITE_S, 4965);
         if f == 0 {
             println!("[TEST 4965] ptrace con la tabla de procesos ocupada: 20000 PEEKDATA y 20000 CLEARWATCHPOINTS a una victima viva con la otra CPU girando sobre la tabla, sin un solo ESRCH");
         } else {
-            println!("[TEST 4965] FAIL: fallos_sonda={:#x} (bits: 0 ESRCH en PEEK, 1 ESRCH en CLEARWATCHPOINTS, 2 otro error o valor equivocado, 3 sin montaje)", f);
+            println!("[TEST 4965] FAIL: fallos_sonda={:#x} (bits: 0 ESRCH en PEEK, 1 ESRCH en CLEARWATCHPOINTS, 2 otro error o valor equivocado, 3 sin montaje, 4 colgada: ver [T4965-VIGIA])", f);
         }
     }
 
@@ -2027,11 +2027,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // (su planificador), las de escribir daban EAGAIN y GETWATCHPOINTS
     // devolvia un conjunto vacio sin decir nada. Misma carga que la TEST 4965.
     {
-        let f = t165_en_hijo(t174_sonda_vigilancia);
+        let f = t221_en_hijo_con_limite(t174_sonda_vigilancia, T221_LIMITE_S, 4979);
         if f == 0 {
             println!("[TEST 4979] vigilancia y condiciones de ptrace con la tabla de procesos ocupada: 5 s de SETWATCHPOINT, GETWATCHPOINTS, SETBPCONDN, SETBPCIGNORE, CLEARBPCOND y CLEARWATCHPOINTS a una victima viva con la otra CPU girando sobre la tabla, sin un solo EAGAIN ni conjunto vacio falso");
         } else {
-            println!("[TEST 4979] FAIL: fallos_sonda={:#x} (bits: 0 EAGAIN en alguna, 1 GETWATCHPOINTS vacio o distinto con el punto puesto, 2 otro error, 3 sin montaje)", f);
+            println!("[TEST 4979] FAIL: fallos_sonda={:#x} (bits: 0 EAGAIN en alguna, 1 GETWATCHPOINTS vacio o distinto con el punto puesto, 2 otro error, 3 sin montaje, 4 colgada: ver [T4979-VIGIA])", f);
         }
     }
 
@@ -2884,12 +2884,17 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         for _ in 0..20 { let _ = sc::sys_nanosleep(&veinte, core::ptr::null_mut()); }
         let ctxt_dormir = stat().ctxt - d0;
         let ok_b = ctxt_dormir >= 30 && ctxt_pingpong >= 0 && forks >= 2;
-        // (C) dos hijos calculando hasta que el padre levanta la celda 1.
+        // (C) hijos calculando hasta que el padre levanta la celda 1. [T-221] Eran dos: con la carga
+        // ya cerca de 2 (de las pruebas anteriores), una muestra mueve la media de 1 min menos de una
+        // centesima y en 6 s (una muestra) no se veia el cambio (fallo con 2,02 y 2,08). Con la carga
+        // previa + 3 hijos, cada muestra la mueve varias centesimas (notas/t221/simular_carga.py).
         let (mut ejec_stat, mut ejec_carga, mut tareas, mut ultimo, mut c_antes, mut c_despues, mut si_carga, mut hijo_max) = (-1i64, -1i64, -1i64, -1i64, -1i64, -1i64, -1i64, 0i64);
         if pag > 0 {
             celda(1).store(0, Ordering::SeqCst);
-            let mut hijos = [0i64; 2];
-            for k in 0..2 {
+            let (c_previa, _, _, _) = carga();
+            let n_hijos = ((c_previa.max(0) / 100) + 3).min(12) as usize;
+            let mut hijos = [0i64; 12];
+            for k in 0..n_hijos {
                 let h = sc::sys_fork();
                 if h == 0 {
                     let limite = ahora_ms() + 10000;
@@ -2942,7 +2947,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         let ok_e = encendido > 0 && ocioso >= 0 && (ocioso - s3.i).abs() <= 5 * s3.ncpu.max(1) && ocioso <= encendido * s3.ncpu;
         if pag > 0 { let _ = sc::sys_munmap(pag as usize, 4096); }
         if ok_a && ok_b && ok_c && ok_d && ok_e {
-            println!("[TEST 4934] /proc/stat, loadavg y uptime reales: {} ms de calculo suben user {} ms ({} CPU, {} ms sumados, {} cambios de contexto), 20 suenos suman {} cambios y el ping-pong {} con {} procesos nuevos, con dos hijos calculando procs_running {} y loadavg {}/{} (ultimo pid {}), la carga pasa de {} a {} centesimas (sysinfo {}) y btime cuadra ({} s)",
+            println!("[TEST 4934] /proc/stat, loadavg y uptime reales: {} ms de calculo suben user {} ms ({} CPU, {} ms sumados, {} cambios de contexto), 20 suenos suman {} cambios y el ping-pong {} con {} procesos nuevos, con la carga previa + 3 hijos calculando procs_running {} y loadavg {}/{} (ultimo pid {}), la carga pasa de {} a {} centesimas (sysinfo {}) y btime cuadra ({} s)",
                 pared, user_ms, s1.ncpu, total_ms, ctxt_calculo, ctxt_dormir, ctxt_pingpong, forks, ejec_stat, ejec_carga, tareas, ultimo, c_antes, c_despues, si_carga, desfase);
         } else {
             println!("[TEST 4934] contabilidad del sistema fallida: A(pared={} user_ms={} total_ms={} esperado={} ctxt={} st={:?}) B(dormir={} pingpong={} forks={}) C(ejec={} carga={}/{} ultimo={} hijo={} antes={} despues={} sysinfo={}) D(desfase={}) E(up={} ocioso={} stat_ocioso={})",
@@ -37464,10 +37469,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2651. System Unified Version Verification (2.2.0-alpha.5 Chronos)
+    // 2651. System Unified Version Verification (2.2.0-alpha.6 Chronos)
     {
-        if portix_rt::PORTIX_VERSION == "2.2.0-alpha.5" {
-            println!("[TEST 2651] unified system version matches 2.2.0-alpha.5 verified");
+        if portix_rt::PORTIX_VERSION == "2.2.0-alpha.6" {
+            println!("[TEST 2651] unified system version matches 2.2.0-alpha.6 verified");
         } else {
             println!("[TEST 2651] unified system version mismatch: {}", portix_rt::PORTIX_VERSION);
         }
@@ -55271,8 +55276,92 @@ fn t165_sonda_sin_mprotect() -> u32 {
 /// syscalls (se serializarían con la de ptrace): sólo el planificador de la
 /// otra CPU, desde la IRQ del temporizador, compite por la tabla. Bits: 0 algún ESRCH en PEEK, 1 algún ESRCH en
 /// CLEARWATCHPOINTS, 2 otro error o valor equivocado, 3 sin montaje.
+// ── T-221: las sondas de 4965 y 4979 no cuelgan la suite sin decir dónde ────────
+// Se vio colgarse la 4979 (y la 4965 una vez, en T-190) sin rastro: el padre esperaba la
+// tubería para siempre y la suite paraba en el límite de 420 s. Cada sonda deja su etapa en
+// una página compartida; el padre la espera con límite y, si se agota, mata a la sonda y a
+// sus hijos de carga e imprime la etapa: el cuelgue, si vuelve, sale como FAIL con su sitio.
+
+/// Segundos que el padre espera a la sonda (dura unos 5 s; 60 rondas seguidas en TCG, sin
+/// cuelgue, tardaron como mucho 19 ticks en matar y esperar a un hijo de carga).
+const T221_LIMITE_S: u32 = 120;
+
+/// Página compartida: [0] prueba, [1] etapa, [2] valor, [3] tick, [4..16] hijos de carga.
+static T221_PAGINA: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+const T221_ETAPAS: [&str; 8] = ["sin empezar", "victima creada", "creando hijos de carga",
+    "bucle de ptrace (valor = ronda)", "kill a un hijo de carga (valor = pid)", "hijo de carga esperado (valor = waitpid)",
+    "esperando a la victima (valor = pid)", "victima esperada (valor = waitpid)"];
+
+fn t221_escribir(i: usize, v: u64) {
+    let p = T221_PAGINA.load(core::sync::atomic::Ordering::Relaxed) as *mut u64;
+    // SAFETY: la página es de 4096 bytes y i < 16.
+    if !p.is_null() && i < 16 { unsafe { core::ptr::write_volatile(p.add(i), v); } }
+}
+
+/// Etapa `etapa` con su valor; `prueba` != 0 la fija (el resto de pasos la conservan).
+fn t221_paso(prueba: u64, etapa: u64, v: i64) {
+    if prueba != 0 { t221_escribir(0, prueba); }
+    t221_escribir(1, etapa);
+    t221_escribir(2, v as u64);
+    t221_escribir(3, portix_rt::syscall::sys_uptime());
+}
+
+/// Como `t165_en_hijo`, pero con límite: si la sonda no informa en `limite_s`, la mata
+/// con sus hijos de carga, imprime la etapa y devuelve el bit 4.
+fn t221_en_hijo_con_limite(sonda: fn() -> u32, limite_s: u32, prueba: u32) -> u32 {
+    use portix_rt::syscall as sc;
+    let pag = sc::sys_mmap(0, 4096, 3, 0x21); // MAP_SHARED | MAP_ANONYMOUS
+    if pag <= 0 { return 1 << 3; }
+    let mut pr = [0i32; 2];
+    if sc::sys_pipe(pr.as_mut_ptr()) != 0 { let _ = sc::sys_munmap(pag as usize, 4096); return 1 << 3; }
+    T221_PAGINA.store(pag as usize, core::sync::atomic::Ordering::Relaxed);
+    let p = sc::sys_fork();
+    if p == 0 {
+        let _ = sc::sys_close(pr[0]);
+        let f = sonda();
+        let _ = sc::sys_write(pr[1], f.to_le_bytes().as_ptr(), 4);
+        sc::sys_exit(0);
+    }
+    T221_PAGINA.store(0, core::sync::atomic::Ordering::Relaxed);
+    let _ = sc::sys_close(pr[1]);
+    let mut listo = false;
+    for _ in 0..limite_s {
+        let mut pfd = sc::PollFd { fd: pr[0], events: sc::POLLIN, revents: 0 };
+        if sc::sys_poll(&mut pfd, 1, 1000) > 0 { listo = true; break; }
+    }
+    let mut f = u32::MAX;
+    if listo {
+        let mut fb = [0u8; 4];
+        let mut got = 0usize;
+        while got < 4 {
+            let k = sc::sys_read(pr[0], fb[got..].as_mut_ptr(), 4 - got);
+            if k <= 0 { break; }
+            got += k as usize;
+        }
+        if got == 4 { f = u32::from_le_bytes(fb); }
+        if p > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(p as i32, &mut st, 0); }
+    } else {
+        // SAFETY: la página sigue mapeada y es de 4096 bytes.
+        let v = |i: usize| unsafe { core::ptr::read_volatile((pag as *const u64).add(i)) };
+        let etapa = v(1) as usize;
+        let mut carga = [0i64; 12];
+        for (i, c) in carga.iter_mut().enumerate() { *c = v(4 + i) as i64; }
+        println!("[T{}-VIGIA] la sonda (pid {}) no informo en {} s: etapa {} ({}), valor {}, tick {} (ahora {}); hijos de carga {:?}",
+            prueba, p, limite_s, etapa, T221_ETAPAS.get(etapa).copied().unwrap_or("?"), v(2) as i64, v(3), sc::sys_uptime(), carga);
+        if p > 0 { let _ = sc::sys_kill(p as i32, 9); }
+        for &c in carga.iter() { if c > 0 { let _ = sc::sys_kill(c as i32, 9); } }
+        if p > 0 { let mut st = 0i32; let _ = sc::sys_waitpid(p as i32, &mut st, 0); }
+        f = 1 << 4;
+    }
+    let _ = sc::sys_close(pr[0]);
+    let _ = sc::sys_munmap(pag as usize, 4096);
+    f
+}
+
 fn t167_sonda_estres() -> u32 {
     use portix_rt::syscall as sc;
+    const PRUEBA_T221: u64 = 4965;
     let marca: u64 = 0x4965_7777;
     let dir = &marca as *const u64 as usize;
     let mut bloqueo = [-1i32; 2];
@@ -55285,6 +55374,7 @@ fn t167_sonda_estres() -> u32 {
     }
     let _ = sc::sys_close(bloqueo[0]);
     if victima <= 0 { return 1 << 3; }
+    t221_paso(PRUEBA_T221, 1, victima);
     let mut carga = [0i64; 12];
     for (i, c) in carga.iter_mut().enumerate() {
         let h = sc::sys_fork();
@@ -55293,10 +55383,13 @@ fn t167_sonda_estres() -> u32 {
             loop { sc::sys_sleep(1); }
         }
         *c = h;
+        t221_escribir(4 + i, h as u64);
+        t221_paso(0, 2, h);
     }
     let (mut esrch_peek, mut esrch_clear, mut otros) = (0u32, 0u32, 0u32);
     let mut primero = 0i64;
-    for _ in 0..20000 {
+    for ronda in 0..20000 {
+        t221_paso(0, 3, ronda);
         let mut v: u64 = 0;
         let r = sc::sys_ptrace(sc::PTRACE_PEEKDATA, victima, dir, &mut v as *mut u64 as usize);
         if r == -3 { esrch_peek += 1; }
@@ -55306,11 +55399,19 @@ fn t167_sonda_estres() -> u32 {
         else if c != 0 { otros += 1; if primero == 0 { primero = c; } }
     }
     for &c in carga.iter() {
-        if c > 0 { let _ = sc::sys_kill(c as i32, 9); let mut st = 0i32; let _ = sc::sys_waitpid(c as i32, &mut st, 0); }
+        if c > 0 {
+            t221_paso(0, 4, c);
+            let _ = sc::sys_kill(c as i32, 9);
+            let mut st = 0i32;
+            let w = sc::sys_waitpid(c as i32, &mut st, 0);
+            t221_paso(0, 5, w);
+        }
     }
     let _ = sc::sys_close(bloqueo[1]);
     let mut st = 0i32;
-    let _ = sc::sys_waitpid(victima as i32, &mut st, 0);
+    t221_paso(0, 6, victima);
+    let w = sc::sys_waitpid(victima as i32, &mut st, 0);
+    t221_paso(0, 7, w);
     println!("[T4965-SONDA] 20000 PEEKDATA y 20000 CLEARWATCHPOINTS con la otra CPU girando sobre la tabla: ESRCH en PEEK={} en CLEAR={} otros={} (primero={}) carga={:?}", esrch_peek, esrch_clear, otros, primero, carga);
     let mut f = 0u32;
     if esrch_peek != 0 { f |= 1; }
@@ -56560,6 +56661,7 @@ fn t174_sonda_vigilancia() -> u32 {
     // cuenta es el tiempo, no el número de llamadas (5000 rondas son ~20
     // ticks y el núcleo viejo falló una vez; 15000 rondas, 57 ticks, ninguna).
     const TICKS: u64 = 500;
+    const PRUEBA_T221: u64 = 4979;
     let marca: u64 = 0x4979_7777;
     let dir = &marca as *const u64 as usize;
     let dir_cond = t174_sonda_vigilancia as usize;
@@ -56573,6 +56675,7 @@ fn t174_sonda_vigilancia() -> u32 {
     }
     let _ = sc::sys_close(bloqueo[0]);
     if victima <= 0 { return 1 << 3; }
+    t221_paso(PRUEBA_T221, 1, victima);
     let mut carga = [0i64; 12];
     for (i, c) in carga.iter_mut().enumerate() {
         let h = sc::sys_fork();
@@ -56581,6 +56684,8 @@ fn t174_sonda_vigilancia() -> u32 {
             loop { sc::sys_sleep(1); }
         }
         *c = h;
+        t221_escribir(4 + i, h as u64);
+        t221_paso(0, 2, h);
     }
     // Condición de una cláusula: n=1, g2=0, (reg 0 = rax, op 0 = igual, 0x4979).
     let mut spec = [0u8; 72];
@@ -56594,6 +56699,7 @@ fn t174_sonda_vigilancia() -> u32 {
     let mut rondas = 0u32;
     while sc::sys_uptime().wrapping_sub(t0) < TICKS {
         rondas += 1;
+        t221_paso(0, 3, rondas as i64);
         let mut wp = [0u8; 41];
         let r = [
             sc::sys_ptrace(sc::PTRACE_SETWATCHPOINT, victima, dir, 3 | (1 << 8)),
@@ -56624,11 +56730,19 @@ fn t174_sonda_vigilancia() -> u32 {
     }
     let ticks = sc::sys_uptime().wrapping_sub(t0);
     for &c in carga.iter() {
-        if c > 0 { let _ = sc::sys_kill(c as i32, 9); let mut st = 0i32; let _ = sc::sys_waitpid(c as i32, &mut st, 0); }
+        if c > 0 {
+            t221_paso(0, 4, c);
+            let _ = sc::sys_kill(c as i32, 9);
+            let mut st = 0i32;
+            let w = sc::sys_waitpid(c as i32, &mut st, 0);
+            t221_paso(0, 5, w);
+        }
     }
     let _ = sc::sys_close(bloqueo[1]);
     let mut st = 0i32;
-    let _ = sc::sys_waitpid(victima as i32, &mut st, 0);
+    t221_paso(0, 6, victima);
+    let w = sc::sys_waitpid(victima as i32, &mut st, 0);
+    t221_paso(0, 7, w);
     println!("[T4979-SONDA] {} rondas de vigilancia y condiciones en {} ticks con la otra CPU girando sobre la tabla: EAGAIN={} vacios_falsos={} otros={} por llamada [set_wp, get_wp, set_cond, ignore, clear_cond, clear_wp]={:?} (primero: llamada={} r={}) carga={:?}",
         rondas, ticks, eagain, vacios, otros, por_llamada, primero.0, primero.1, carga);
     let mut f = 0u32;

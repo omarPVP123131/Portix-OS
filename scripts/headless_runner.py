@@ -33,12 +33,12 @@ import qemu_console  # [2.2.0] consola por virtio-console (o UART con PORTIX_CON
 # versión impresa por un programa la toman de aquí (scripts/subir_version.py).
 def _version_portix():
     _rs = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kernel", "src", "version.rs")
-    # T-232: con preversión (2.2.0-alpha.5) si la hay; se compara como texto, no como regex.
+    # T-232: con preversión (2.2.0-alpha.6) si la hay; se compara como texto, no como regex.
     _m = re.search(r'PORTIX_VERSION: &str = "(\d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?)"', open(_rs, encoding="utf-8").read())
     return _m.group(1) if _m else "0.0.0"
 VERSION = _version_portix()
 # T-232: el JSON de /api/status de httpd lleva la versión dos veces («version» y «web_server»):
-# 165 bytes fijos más dos veces su longitud (175 con «2.1.1», 191 con «2.2.0-alpha.5»).
+# 165 bytes fijos más dos veces su longitud (175 con «2.1.1», 191 con «2.2.0-alpha.6»).
 _LONGITUD_API_STATUS = 165 + 2 * len(VERSION)
 
 if __package__:
@@ -1404,12 +1404,16 @@ class PortixHeadlessRunner:
                 print(f"  {RED}✗{RESET} {label:42} [FAIL] ({motivo})", flush=True)
                 self.results[label] = False
                 return False
-            res.append((arr, usada, total, by, us, kbps))
-        if res[0][4] == res[1][4] and res[0][1] == res[1][1]:
-            print(f"  {RED}✗{RESET} {label:42} [FAIL] (dos ejecuciones identicas: cifra constante, no medida)", flush=True)
+            res.append((arr, usada, total, by, us, kbps, us2))
+        # [T-221] La RAM usada es la misma en las dos (nada cambia entre ellas), así que antes esto
+        # era comparar un solo número: los µs de la lectura fría, que con KVM pueden repetirse
+        # (falló así en la run 49651514776). Una constante cableada repite todas las cifras; dos
+        # medidas reales no repiten a la vez la fría y la de la caché, en µs.
+        if res[0][4] == res[1][4] and res[0][6] == res[1][6] and res[0][1] == res[1][1]:
+            print(f"  {RED}✗{RESET} {label:42} [FAIL] (dos ejecuciones identicas: cifra constante, no medida; fria {res[0][4]} us y cache {res[0][6]} us las dos)", flush=True)
             self.results[label] = False
             return False
-        a, u, t, b, us, k = res[1]
+        a, u, t, b, us, k, _us2 = res[1]
         print(f"  {GREEN}✓{RESET} {label:42} [PASS] (arranque {a} ms, RAM {u}/{t} KiB, heap {h_us}+{h_lib}={h_tot} KiB, ext2 {k} KiB/s frio / {kbps2} KiB/s cache, {c_ac}/{c_fa} aciertos/fallos; 2 ejecuciones distintas)", flush=True)
         self.results[label] = True
         return True
@@ -8804,7 +8808,7 @@ def _marca_cpu_esperada():
 def _aceleracion():
     """[2.1.1] KVM si el anfitrión lo ofrece (los runners Linux de GitHub lo
     tienen). PORTIX_ACCEL=tcg fuerza la emulación (lo único que había hasta la
-    2.2.0-alpha.5). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
+    2.2.0-alpha.6). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
     probar sin KVM el camino que usan los binarios x86-64-v3."""
     modo = os.environ.get("PORTIX_ACCEL", "auto")
     if modo == "tcg-max":

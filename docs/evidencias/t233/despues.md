@@ -31,3 +31,6 @@ CERTIFICA: la unión de los trozos equivale a la suite completa
 Con `[suite completa]` la CI no lanza la suite rápida (su job sale `skipped`), y es ahí donde
 `pvi --test` y `test_posix` comparten arranque: la «Suite rápida — ring3» se comprueba en el
 siguiente push sin `[suite completa]`.
+
+Ese push fue el registro, `7aa0f75`: run 49696050434, «Suite rápida — ring3» `success`, con la
+anotación `TOTAL: 2686 | PASSED: 2686 | FAILED: 0`. Es la primera ring3 rápida en verde desde `4b26155`.

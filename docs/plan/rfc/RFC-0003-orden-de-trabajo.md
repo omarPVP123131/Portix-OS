@@ -155,6 +155,7 @@ roadmap gráfico) la sustituye la pregunta 3; repetir el tag lo decide la pregun
 | `c50204f` | TEST 2772 en su propio fichero (T-233) en la 2.2.0-alpha.5: certificado 3175/3175/0 en la run 49691443018 |
 | `6087bcf` | las pruebas que fallaban por tiempo (T-221) en la 2.2.0-alpha.6: certificado 3175/3175/0 en la run 49704154475 |
 | `292427a` | bind como Linux (T-223 y T-188) en la 2.2.0-alpha.7: certificado 3178/3178/0 en la run 49712933815 |
+| `8d71845` | lo que no corre en la CI, fuera (T-222) en la 2.2.0-alpha.8: certificado 3178/3178/0 en la run 49720848833 |
 | `e74b754` | DOOM (T-226) en la 2.2.0-alpha.2: la sonda pasa (run 49651514872, 91 fps) y la suite certifica 3175/3175/0 en la run 49655567467 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

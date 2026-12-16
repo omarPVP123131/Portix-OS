@@ -55,4 +55,10 @@ La rápida da lo mismo que en la 2.2.0-alpha.7: el borrado no toca nada que la s
 
 ## Resultado
 
-Pendiente de la suite completa de la CI (el total no cambia: 3178).
+Run 49720848833 (`8d71845`), todos los trozos de la suite completa y las comprobaciones del repositorio en verde.
+Anotación de la certificación:
+
+```
+CERTIFICA: la unión de los trozos equivale a la suite completa
+  TOTAL: 3178 | PASSED: 3178 | FAILED: 0  (esperadas: 3178)
+```

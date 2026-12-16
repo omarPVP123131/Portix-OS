@@ -6,7 +6,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.8. Lo que se añade aquí queda **no certificado** con la suite completa (**3178/3178/0** certificadas con bind como Linux, T-223 y T-188, run 49712933815, `292427a`, la última; **3175/3175/0** con las pruebas que fallaban por tiempo, T-221, run 49704154475, `6087bcf`; **3175/3175/0** con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.8. Lo que se añade aquí queda **no certificado** con la suite completa (**3178/3178/0** certificadas con lo que no corre en la CI fuera, T-222, run 49720848833, `8d71845`, la última; **3178/3178/0** con bind como Linux, T-223 y T-188, run 49712933815, `292427a`; **3175/3175/0** con las pruebas que fallaban por tiempo, T-221, run 49704154475, `6087bcf`; **3175/3175/0** con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
 
 ## [v2.2.0-alpha.8] - 2026-11-28 (preversión de la 2.2.0: lo que no corre en la CI, fuera)
 
@@ -19,7 +19,7 @@ Octava preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha
   - borrados 162 ficheros (18 025 líneas de texto), con la lista y la orden para recuperar cada uno en `antes.md`; `build.py` pierde `_compile_c_userland` y `_find_xgcc`; el inventario de `c_del_repo.py` queda en los 4 `.c` que corren; la deuda de `// SAFETY:` baja de 1004 a 988;
   - pasan a la CI las pruebas `#[cfg(test)]` de `kernel/src/process/exit_status.rs` (`scripts/test_exit_status.rs`, que nadie lanzaba: 7 pruebas) y una prueba de humo de `portix_sdk.py` (`new` y `list`), en `scripts/test_t222_codigo_vivo.py`;
   - se quedan como excepción `flash_usb.py` (un USB físico), `forensia.py` (un QEMU vivo) y `sonda_spawn_cierre.py` (criterio de aceptación de T-092, abierto); `legacy/` tiene su README y queda fuera.
-- *Resultado:* pendiente de la suite completa (el total no cambia: 3178).
+- *Resultado:* el total no cambia, **3178/3178/0** en la run 49720848833 (`8d71845`).
 
 ## [v2.2.0-alpha.7] - 2026-11-28 (preversión de la 2.2.0: bind como Linux)
 

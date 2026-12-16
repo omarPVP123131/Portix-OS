@@ -82,10 +82,13 @@ si no hay disco de persistencia.
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3178/3178/0** en la run
-  [49712933815](https://github.com/omarPVP123131/Portix-OS/actions/runs/49712933815) (`292427a`).
+  [49720848833](https://github.com/omarPVP123131/Portix-OS/actions/runs/49720848833) (`8d71845`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** `bind` como Linux (T-223 y T-188, 2.2.0-alpha.7, certificado con 3178): el de AF_UNIX
+- **Lo último:** lo que no corre en la CI, fuera (T-222, 2.2.0-alpha.8, certificado con 3178): un
+  comprobador en `check_repo.py` falla con un `.rs` que ningún `mod` declara o un guion que nada
+  ejecuta; se borraron 162 ficheros (sondas de tickets cerrados, la libc y las apps C viejas, las
+  cadenas de Windows) y las pruebas de `exit_status.rs` pasaron a la CI. Antes, `bind` como Linux (T-223 y T-188, 2.2.0-alpha.7, certificado con 3178): el de AF_UNIX
   resuelve la ruta contra el directorio actual, da `EADDRINUSE` si la ruta ya existe, `EACCES` sin
   permiso en el directorio, aplica la umask y falla si el nodo no se crea; TCP y UDP dan `EADDRINUSE`
   con el puerto ocupado y SO_REUSEADDR se guarda de verdad. Antes, las pruebas que fallaban a veces por tiempo (T-221, 2.2.0-alpha.6, certificado con 3175):
@@ -103,7 +106,6 @@ si no hay disco de persistencia.
   cierren las etapas 0 y A ([`docs/VERSIONADO.md`](docs/VERSIONADO.md)).
   Antes, todo el C que compila el repo con `-Wall -Wextra -Werror` (T-216, certificado con 3175).
 - **En curso:** cerrar lo que preocupa antes del escritorio: T-217,
-  código que no corre en la CI (T-222),
   `// SAFETY:` en `syscall/` y `mem/` (T-224), el fuzzer (T-225) y `/bin/init` de verdad
   (T-166). Después, `portix-wm` pulido (fuente, tema, teclado en español).
 

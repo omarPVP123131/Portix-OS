@@ -220,7 +220,7 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 24 | `sched_yield` |  |
 | 25 | `mremap` |  |
 | 26 | `msync` |  |
-| 27 | `mincore` |  |
+| 27 | `mincore` | desde T-240, `ENOMEM` si `addr + len` desborda o pasa del espacio de usuario; si hay una página sin mapear, copia lo calculado hasta ella y `ENOMEM` (antes reservaba `len / 4096` bytes en el núcleo y entraba en pánico) |
 | 28 | `madvise` | `MADV_DONTNEED` también descarta páginas protegidas y de sólo lectura desde T-042 |
 | 32 | `dup` |  |
 | 33 | `dup2` |  |
@@ -233,8 +233,8 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 41 | `socket` |  |
 | 42 | `connect` |  |
 | 43 | `accept` |  |
-| 44 | `sendto` |  |
-| 45 | `recvfrom` |  |
+| 44 | `sendto` | desde T-241 copia como mucho 64 KiB por llamada (cuenta corta en flujo) y un datagrama mayor que el máximo de UDP (65 507 bytes) es `EMSGSIZE`; lo mismo `write` sobre un socket |
+| 45 | `recvfrom` | desde T-241 lee como mucho 64 KiB por llamada (lectura corta) |
 | 46 | `sendmsg` |  |
 | 47 | `recvmsg` |  |
 | 49 | `bind` |  |
@@ -359,7 +359,7 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 280 | `utimensat` |  |
 | 281 | `epoll_pwait` |  |
 | 283 | `timerfd_create` |  |
-| 285 | `fallocate` |  |
+| 285 | `fallocate` | desde T-241, `EFBIG` si `offset + len` no cabe en un `i64` y `ENOSPC` si el sistema de ficheros se llena al extender con ceros |
 | 286 | `timerfd_settime` |  |
 | 287 | `timerfd_gettime` |  |
 | 288 | `accept4` |  |

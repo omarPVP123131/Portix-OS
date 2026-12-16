@@ -100,6 +100,13 @@ class _SerialConsole:
         self.process.stdin.flush()
         return start
 
+    def send_raw(self, data: bytes) -> int:
+        """Bytes tal cual, sin fin de línea (p. ej. ^] para el volcado SMP del núcleo)."""
+        start = len(self.output)
+        self.process.stdin.write(data)
+        self.process.stdin.flush()
+        return start
+
     def wait_for(self, markers: tuple[str, ...], deadline: float, start: int = 0) -> str | None:
         while time.monotonic() < deadline:
             text = self.text(start)

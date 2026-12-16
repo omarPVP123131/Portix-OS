@@ -401,7 +401,7 @@ fn draw_bottom_bar(c: &mut Console, l: Color, r: Color, label: &str) {
     c.fill_rect(20, by + 6, 7, 7, r.dim(160));
     c.fill_rect(32, by + 6, 7, 7, pal::MID);
     c.write_at(label, 48, by + 6, pal::MID);
-    c.write_at("PORTIX-OS  v2.2.0-alpha.14", w.saturating_sub(155), by + 6, pal::MID.dim(90));
+    c.write_at("PORTIX-OS  v2.2.0-alpha.15", w.saturating_sub(155), by + 6, pal::MID.dim(90));
 }
 
 fn draw_corner_rip(c: &mut Console, rip: u64, valid: u8) {
@@ -440,6 +440,20 @@ fn panic(info: &PanicInfo) -> ! {
     }
     use core::fmt::Write;
     let _ = write!(SerialWriter, "  msg: {}\n", info.message());
+    // [T-225] La syscall en curso en esta CPU. Sin ella, todo pánico por una
+    // reserva imposible sale en alloc.rs y el fuzzer de syscalls no distingue
+    // qué llamada lo provocó (bit 31 = ABI nativa; fase 1 = dentro).
+    let cpu = crate::arch::percpu::indice_actual();
+    let (nr, fase) = crate::syscall::ultima_syscall(cpu);
+    let _ = write!(
+        SerialWriter,
+        "  syscall: {} {} pid={} cpu={} ({})\n",
+        if nr & 0x8000_0000 != 0 { "nativa" } else { "linux" },
+        nr & 0x7FFF_FFFF,
+        crate::arch::percpu::pid_actual(),
+        cpu,
+        if fase == 1 { "dentro" } else { "salio" },
+    );
     serial::write_str("=====================\n");
 
     unsafe { inline_capture_frame(); }

@@ -47,7 +47,15 @@ NOTAS = {
     15: "`rt_sigreturn` sin argumentos; usa frame interno Portix; restorer glibc probado sólo en caso simple (T-006)",
     16: "`ioctl`: TCGETS de 60 B corregido en T-004",
     23: "`select` con fd_sets, espera y timeout; readiness compartido con `poll` (T-006)",
+    27: "desde T-240, `ENOMEM` si `addr + len` desborda o pasa del espacio de usuario; si hay una "
+        "página sin mapear, copia lo calculado hasta ella y `ENOMEM` (antes reservaba `len / 4096` "
+        "bytes en el núcleo y entraba en pánico)",
     28: "`MADV_DONTNEED` también descarta páginas protegidas y de sólo lectura desde T-042",
+    44: "desde T-241 copia como mucho 64 KiB por llamada (cuenta corta en flujo) y un datagrama "
+        "mayor que el máximo de UDP (65 507 bytes) es `EMSGSIZE`; lo mismo `write` sobre un socket",
+    45: "desde T-241 lee como mucho 64 KiB por llamada (lectura corta)",
+    285: "desde T-241, `EFBIG` si `offset + len` no cabe en un `i64` y `ENOSPC` si el sistema de "
+         "ficheros se llena al extender con ceros",
     53: "**añadida en T-042**; antes `ENOSYS` (38) porque sólo existía como 105 del dialecto nativo",
     56: "`clone` con CLONE_VM|THREAD|SIGHAND|SETTLS|PARENT_SETTID|CHILD_CLEARTID (hilos reales, T-005)",
     59: "carga el intérprete `PT_INTERP` antes de arrancar el ELF",

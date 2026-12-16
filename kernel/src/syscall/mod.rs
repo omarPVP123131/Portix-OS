@@ -1732,6 +1732,8 @@ fn sys_write(fd: i32, buf: usize, count: usize) -> i64 {
                     };
                 }
                 process::FdType::Socket(sock_id) => {
+                    // [T-241] Copia acotada: ver `socket_send_len`.
+                    let count = match socket_send_len(sock_id, count) { Ok(n) => n, Err(e) => return e };
                     let mut kbuf = alloc::vec![0u8; count];
                     if paging::copy_from_user(&mut kbuf, buf, count).is_err() {
                         return -14;
@@ -7493,6 +7495,54 @@ fn sys_bind(fd: i32, addr_ptr: usize, addrlen: u32) -> i64 {
     -1
 }
 
+/// [T-241] Tope de lo que una llamada de socket copia al núcleo de una vez.
+/// En flujo (TCP, AF_UNIX) el resto es una cuenta corta, como en Linux; en
+/// recepción, una lectura corta.
+const SOCKET_IO_MAX: usize = 64 * 1024;
+/// [T-241] Carga útil máxima de un datagrama UDP sobre IPv4 (65535 − 8 − 20).
+const UDP_MAX_PAYLOAD: usize = 65_507;
+
+/// [T-241] Longitud que se copia al enviar por el socket `sock_id`: un datagrama
+/// que no cabe en uno solo es EMSGSIZE (no se trocea en silencio); en flujo se
+/// acota a SOCKET_IO_MAX.
+fn socket_send_len(sock_id: usize, len: usize) -> Result<usize, i64> {
+    if crate::net::socket::socket_is_dgram(sock_id) && len > UDP_MAX_PAYLOAD {
+        return Err(-90); // -EMSGSIZE
+    }
+    Ok(len.min(SOCKET_IO_MAX))
+}
+
+/// [T-241] Como `socket_send_len`, a partir del descriptor; lo que no es un
+/// socket de red (extremo de `socketpair`, fd inválido) solo se acota.
+fn bounded_send_len_for_fd(fd: i32, len: usize) -> Result<usize, i64> {
+    let sock_id = process::current_process()
+        .and_then(|proc| process::fd_get(proc, fd as usize))
+        .and_then(|entry| match entry.fd_type { FdType::Socket(id) => Some(id), _ => None });
+    match sock_id {
+        Some(id) => socket_send_len(id, len),
+        None => Ok(len.min(SOCKET_IO_MAX)),
+    }
+}
+
+/// [T-241] Trozo de ceros que `fallocate` escribe cada vez (estático: ni
+/// montón ni pila del núcleo).
+static ZERO_CHUNK: [u8; 16 * 1024] = [0; 16 * 1024];
+
+/// [T-241] Extiende `path` con ceros de `from` a `to`, por trozos de ZERO_CHUNK.
+/// Si el sistema de ficheros se llena (o el fichero pasa del tope del ramfs),
+/// -ENOSPC, como un tmpfs lleno; lo ya escrito se queda.
+fn append_zeroes(path: &str, from: usize, to: usize) -> i64 {
+    let mut pos = from;
+    while pos < to {
+        let chunk = (to - pos).min(ZERO_CHUNK.len());
+        match vfs::escribir_fs(path, pos as u64, &ZERO_CHUNK[..chunk]) {
+            Ok(written) if written > 0 => pos += written,
+            _ => return -28, // -ENOSPC
+        }
+    }
+    0
+}
+
 fn sys_sendto(
     fd: i32,
     buf_ptr: usize,
@@ -7510,6 +7560,9 @@ fn sys_sendto(
     if !verify_user_buffer(buf_ptr, len) {
         return -14;
     }
+    // [T-241] Antes se reservaba `len` entero, lo que pidiera el usuario: el
+    // fuzzer de T-225 tiró el núcleo con 2 GiB. Ahora la copia se acota.
+    let len = match bounded_send_len_for_fd(fd, len) { Ok(n) => n, Err(e) => return e };
     let mut payload = alloc::vec![0u8; len];
     if paging::copy_from_user(&mut payload, buf_ptr, len).is_err() {
         return -14;
@@ -7650,7 +7703,9 @@ fn sys_recvfrom(
             if let FdType::Socket(sock_id) = entry.fd_type {
                 crate::net::poll();
 
-                let mut kbuf = alloc::vec![0u8; len];
+                // [T-241] Lectura corta antes que reservar lo que pida el usuario;
+                // ningún datagrama ni trozo de TCP pasa de SOCKET_IO_MAX.
+                let mut kbuf = alloc::vec![0u8; len.min(SOCKET_IO_MAX)];
                 // [IPv6] Para UDP se espera aquí (hasta 5 s) con `socket_recvfrom`, que
                 // conserva la dirección de origen (IPv4 o IPv6) del datagrama; antes la
                 // espera caía en `socket_read` y el origen se perdía (sockaddr a ceros).
@@ -12411,15 +12466,17 @@ fn sys_fallocate(fd: i32, mode: i32, offset: i64, len: i64) -> i64 {
 
     match &fde.fd_type {
         process::FdType::FsFile(info) => {
-            let req_size = (offset + len) as usize;
+            // [T-241] `offset + len` podía desbordar, y los ceros se reservaban de
+            // una vez (`vec![0u8; diff]`, de tamaño elegido por el usuario). Ahora:
+            // EFBIG si el final no cabe en un i64, y ceros por trozos fijos.
+            let req_size = match offset.checked_add(len) {
+                Some(end) => end as usize,
+                None => return -27, // -EFBIG
+            };
             let path_str = core::str::from_utf8(&info.path[..info.path_len]).unwrap_or("");
-            {
-                if let Some((_, _, _, cur_sz, _, _)) = vfs::meta_fs(path_str) {
-                    if req_size > cur_sz && mode == 0 {
-                        let diff = req_size - cur_sz;
-                        let zeroes = alloc::vec![0u8; diff];
-                        let _ = vfs::escribir_fs(path_str, cur_sz as u64, &zeroes);
-                    }
+            if let Some((_, _, _, cur_sz, _, _)) = vfs::meta_fs(path_str) {
+                if req_size > cur_sz && mode == 0 {
+                    return append_zeroes(path_str, cur_sz, req_size);
                 }
             }
             0
@@ -13313,6 +13370,18 @@ fn sys_msync(addr: usize, len: usize, flags: i32) -> i64 {
     0
 }
 
+/// [T-240] Techo canónico del espacio de usuario: un rango de `mincore` que lo
+/// pasa es ENOMEM, como `access_ok` en Linux. No es `USER_STACK_TOP`: el vDSO
+/// vive encima y `mincore` sobre él sigue respondiendo.
+const MINCORE_USER_END: usize = 0x0000_8000_0000_0000;
+/// [T-240] Resultados que se calculan y copian de una vez (uno por página).
+const MINCORE_CHUNK: usize = 256;
+
+/// mincore(2). [T-240] Por tramos de `MINCORE_CHUNK` páginas en la pila: antes
+/// reservaba `len / 4096` bytes de golpe con `vec!` y una longitud enorme
+/// (32 TiB → 8 GiB; la encontró el fuzzer de T-225) paraba el núcleo con
+/// «memory allocation of N bytes failed». Como Linux, la residencia de las
+/// páginas mapeadas que preceden a la primera sin mapear queda escrita.
 fn sys_mincore(addr: usize, len: usize, vec_ptr: usize) -> i64 {
     if (addr & 0xfff) != 0 {
         return -22; // -EINVAL
@@ -13320,7 +13389,11 @@ fn sys_mincore(addr: usize, len: usize, vec_ptr: usize) -> i64 {
     if len == 0 {
         return 0;
     }
-    let pages = (len + 4095) / 4096;
+    match addr.checked_add(len) {
+        Some(end) if end <= MINCORE_USER_END => {}
+        _ => return -12, // -ENOMEM: el rango sale del espacio de usuario
+    }
+    let pages = len.div_ceil(4096);
     if !verify_user_buffer(vec_ptr, pages) {
         return -14; // -EFAULT
     }
@@ -13328,10 +13401,31 @@ fn sys_mincore(addr: usize, len: usize, vec_ptr: usize) -> i64 {
         Some(p) => p,
         None => return -14,
     };
-    let mut vec_bytes = alloc::vec![0u8; pages];
     let cr3 = proc.cr3;
-    for (i, item) in vec_bytes.iter_mut().enumerate().take(pages) {
-        let vaddr = addr + i * 4096;
+    let mut chunk = [0u8; MINCORE_CHUNK];
+    let mut done = 0;
+    while done < pages {
+        let count = (pages - done).min(MINCORE_CHUNK);
+        match mincore_chunk(cr3, addr + done * 4096, &mut chunk[..count]) {
+            Ok(()) => {}
+            Err(resident_prefix) => {
+                let _ = paging::copy_to_user(vec_ptr + done, &chunk[..resident_prefix]);
+                return -12; // -ENOMEM
+            }
+        }
+        if paging::copy_to_user(vec_ptr + done, &chunk[..count]).is_err() {
+            return -14;
+        }
+        done += count;
+    }
+    0
+}
+
+/// [T-240] Residencia de `out.len()` páginas desde `start`. `Err(n)` si la
+/// página `n` no está mapeada (las `n` anteriores ya están en `out`).
+fn mincore_chunk(cr3: u64, start: usize, out: &mut [u8]) -> Result<(), usize> {
+    for (i, item) in out.iter_mut().enumerate() {
+        let vaddr = start + i * 4096;
         // [Fase6 / Mesa25] Semántica Linux de mincore(2): devuelve -ENOMEM si
         // ALGUNA página del rango no está mapeada ("addr..addr+len-1 contained
         // unmapped memory"). Mesa25 llama a mincore sobre la página 0 para
@@ -13342,8 +13436,7 @@ fn sys_mincore(addr: usize, len: usize, vec_ptr: usize) -> i64 {
         // correctamente `window->surface`. Un PTE nulo (Some(0)) o una tabla
         // ausente (None) = página no mapeada.
         match paging::pte_cruda(cr3, vaddr) {
-            None => return -12, // -ENOMEM
-            Some(0) => return -12, // -ENOMEM
+            None | Some(0) => return Err(i),
             Some(p) => {
                 // Bit de residencia: presente y materializada = 1; perezosa
                 // (lazy) o protegida (mprotect) = 0, como Linux.
@@ -13355,10 +13448,7 @@ fn sys_mincore(addr: usize, len: usize, vec_ptr: usize) -> i64 {
             }
         }
     }
-    if paging::copy_to_user(vec_ptr, &vec_bytes).is_err() {
-        return -14;
-    }
-    0
+    Ok(())
 }
 
 fn sys_madvise(addr: usize, len: usize, advice: i32) -> i64 {

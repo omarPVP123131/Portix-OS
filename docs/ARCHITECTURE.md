@@ -175,7 +175,14 @@ python3 scripts/build.py --no-run
 # Arranque de las imágenes (BIOS y UEFI) y suite completa
 python3 scripts/ci_arranque.py
 python3 scripts/headless_runner.py --img build/dist/portix.img
+
+# Fuzzer de syscalls (T-225): 5 minutos, informe en build/logs/fuzz-informe.json
+python3 scripts/fuzz_syscalls.py --minutos 5
 ```
+
+El fuzzer corre en la CI (trabajo `fuzz`): 5 minutos con `[suite completa]`, en los tags y a mano,
+y 60 cada noche. Por ahora informa de las paradas sin bloquear la publicación; exigir cero paradas
+es el criterio de T-065 (RFC-0006), al cerrar la etapa B.
 
 La certificación vale cuando la suite completa pasa en la CI con KVM (`[suite completa]` en el commit).
 

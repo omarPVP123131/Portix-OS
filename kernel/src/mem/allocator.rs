@@ -327,6 +327,34 @@ fn buddy_of(addr: usize, order: usize) -> usize {
     HEAP_START + (offset ^ size)
 }
 
+impl BuddyAllocator {
+    /// [T-242] Encoger sin mover: el bloque queda en el orden de `new_size` y las
+    /// mitades altas sobrantes (una por orden, disjuntas) vuelven a sus listas.
+    /// Antes `realloc` devolvía el mismo bloque sin más, pero el `dealloc`
+    /// posterior llega con el tamaño nuevo y solo liberaba su primera parte: el
+    /// resto se perdía para siempre (`shrink_to_fit`, `into_boxed_slice`...).
+    /// Partir en el sitio nunca falla, a diferencia de reservar otro y copiar.
+    ///
+    /// Sólo con `old_ptr` reservado por este asignador con `old_layout`.
+    unsafe fn shrink_in_place(&self, old_ptr: *mut u8, old_layout: Layout, new_size: usize) {
+        let old_order = order_for(old_layout.size().max(old_layout.align()).max(1 << MIN_ORDER));
+        let new_order = order_for(new_size.max(old_layout.align()).max(1 << MIN_ORDER));
+        if new_order >= old_order || old_order > MAX_ORDER {
+            return;
+        }
+        let flags = self.lock_irqsave();
+        let inner = &mut *self.inner.get();
+        let base = old_ptr as usize;
+        for ord in new_order..old_order {
+            // El compañero de cada mitad es la parte que se queda (no está libre),
+            // así que `buddy_free` la deja tal cual en el orden `ord`.
+            buddy_free(inner, (base + (1usize << ord)) as *mut u8, ord);
+        }
+        sub_locked(&ALLOC_STATS.bytes_en_uso, (1usize << old_order) - (1usize << new_order));
+        self.unlock_irqrestore(flags);
+    }
+}
+
 // ── GlobalAlloc ───────────────────────────────────────────────────────────────
 
 unsafe impl GlobalAlloc for BuddyAllocator {
@@ -415,6 +443,7 @@ unsafe impl GlobalAlloc for BuddyAllocator {
             return self.alloc(new_layout);
         }
         if new_size <= old_layout.size() {
+            self.shrink_in_place(old_ptr, old_layout, new_size);
             return old_ptr;
         }
         let new_layout = match Layout::from_size_align(new_size, old_layout.align()) {
@@ -439,26 +468,22 @@ unsafe impl GlobalAlloc for BuddyAllocator {
         }
         let flags = self.lock_irqsave();
         let inner = &mut *self.inner.get();
-        let mut addr = old_ptr as usize;
-        let mut ord = old_order;
-        let mut can_grow = false;
-        loop {
-            if ord >= new_order || ord >= MAX_ORDER { break; }
-            let buddy_addr = buddy_of(addr, ord);
-            if buddy_addr < HEAP_START || buddy_addr >= HEAP_START + HEAP_SIZE { break; }
-            if find_buddy(inner, ord, buddy_addr) {
+        // [T-242] Crecer en el sitio absorbiendo a los compañeros libres. Antes se
+        // sacaban de su lista según se encontraban y, si uno de más arriba no estaba
+        // libre, los ya sacados se perdían para siempre; y al crecer no se tocaban
+        // los contadores: `bytes_en_uso` se quedaba en el orden viejo (el `dealloc`
+        // del nuevo lo hacía dar la vuelta por debajo de cero, y con él
+        // `monticulo_con_margen`) y `free_blocks` seguía contando a los absorbidos.
+        // Ahora primero se comprueba que estén libres todos y después se absorben.
+        if all_buddies_free(old_ptr as usize, old_order, new_order) {
+            let mut addr = old_ptr as usize;
+            for ord in old_order..new_order {
+                let buddy_addr = buddy_of(addr, ord);
                 inner_remove(inner, ord, buddy_addr as *mut u8);
+                sub_locked(&ALLOC_STATS.free_blocks[ord_idx(ord)], 1);
                 addr = addr.min(buddy_addr);
-                ord += 1;
-                if ord >= new_order {
-                    can_grow = true;
-                    break;
-                }
-            } else {
-                break;
             }
-        }
-        if can_grow {
+            add_locked(&ALLOC_STATS.bytes_en_uso, (1usize << new_order) - (1usize << old_order));
             self.unlock_irqrestore(flags);
             if addr != old_ptr as usize {
                 ptr::copy(old_ptr, addr as *mut u8, old_layout.size());
@@ -478,6 +503,24 @@ unsafe impl GlobalAlloc for BuddyAllocator {
 }
 
 // ── Lógica core alloc/free ────────────────────────────────────────────────────
+
+/// [T-242] ¿Están libres los compañeros de `addr` en cada orden de `from` a
+/// `to` (sin incluir `to`)? Son bloques disjuntos entre sí y con `addr`, así que
+/// mirarlos todos antes de sacar ninguno equivale a sacarlos uno a uno.
+/// Sólo con el cerrojo del asignador tomado (lee el mapa de bloques libres).
+unsafe fn all_buddies_free(start: usize, from: usize, to: usize) -> bool {
+    let mut addr = start;
+    for ord in from..to {
+        let buddy_addr = buddy_of(addr, ord);
+        if ord >= MAX_ORDER || buddy_addr < HEAP_START || buddy_addr >= HEAP_START + HEAP_SIZE
+            || !is_free(ord, buddy_addr)
+        {
+            return false;
+        }
+        addr = addr.min(buddy_addr);
+    }
+    true
+}
 
 #[inline]
 fn order_for(size: usize) -> usize {

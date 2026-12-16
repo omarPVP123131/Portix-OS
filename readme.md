@@ -85,7 +85,12 @@ si no hay disco de persistencia.
   [49872581766](https://github.com/omarPVP123131/Portix-OS/actions/runs/49872581766) (`5f87cfe`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** la raíz de la ISO comprimida con zstd (T-239, 2.2.0-alpha.14, certificado con 3183):
+- **Lo último:** el fuzzer de syscalls (T-225, 2.2.0-alpha.15): hilos que llaman al núcleo con
+  argumentos al azar mientras otro desmapea, 5 minutos en cada suite completa y 60 cada noche, y cada
+  parada con la semilla que la reproduce. Sus primeros hallazgos, arreglados: `mincore` (T-240) y
+  los sockets y `fallocate` (T-241) reservaban en el núcleo la longitud que pidiera el programa;
+  y la prueba de este último destapó que `realloc` llevaba mal las cuentas del montón (T-242).
+  Antes, la raíz de la ISO comprimida con zstd (T-239, 2.2.0-alpha.14, certificado con 3183):
   el núcleo la descomprime por trozos con su propio decodificador, la ISO baja de 50 a 21 MB y arranca
   hasta PID 1 en la mitad de tiempo en BIOS (de 3,9 a 2,0 s en QEMU). Antes, `install` por piezas y probado en la CI (T-238, 2.2.0-alpha.13, certificado con 3183):
   la zona de arranque se compone con piezas de la raíz (el núcleo una vez, −4,8 MB), la ISO baja de 56 a
@@ -117,8 +122,7 @@ si no hay disco de persistencia.
   cierren las etapas 0 y A ([`docs/VERSIONADO.md`](docs/VERSIONADO.md)).
   Antes, todo el C que compila el repo con `-Wall -Wextra -Werror` (T-216, certificado con 3175).
 - **En curso:** cerrar lo que preocupa antes del escritorio:
-  `// SAFETY:` en `syscall/` y `mem/` (T-224), el fuzzer (T-225) y `/bin/init` de verdad
-  (T-166). Después, `portix-wm` pulido (fuente, tema, teclado en español).
+  `// SAFETY:` en `syscall/` y `mem/` (T-224) y `/bin/init` de verdad (T-166). Después, `portix-wm` pulido (fuente, tema, teclado en español).
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).
 

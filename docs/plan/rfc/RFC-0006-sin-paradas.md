@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: escalera reenvío → NMI → aislar; lints primero en lo alcanzable desde usuario; fuzzer 5 min por push y 60 cada noche)
 - **Etapa:** B
 - **Depende de:** RFC-0002 (texto de la promesa)
-- **Tickets:** T-060 … T-066, T-143, T-225
+- **Tickets:** T-060 … T-066, T-143, T-225, T-240 … T-242
 - **Sustituye / absorbe:** `DISENO_NUCLEO.md` §2.1, principios 2–3, fase 0
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -131,6 +131,15 @@ la tabla la genera una macro y los tipos impiden saltársela.
 - **2026-11-28 · El fuzzer se adelanta a la etapa 0 para medir (decisión del usuario).** T-225 lo pone
   a correr ya e informa cada parada con su semilla; cada una va a un ticket. Exigir cero paradas
   sigue siendo el criterio de T-065, al cerrar la etapa B.
+- **2026-11-28 · Primeras medidas del fuzzer (T-225).** En 3 minutos paró los 7 arranques, todos
+  por la misma causa: `mincore` reservaba en el montón del núcleo lo que pedía el usuario (T-240).
+  Arreglado eso, en 5 minutos (1,9 millones de llamadas) quedó una parada: `sendto` de 2 GiB, del
+  mismo patrón, que también tenían `write` y `recvfrom` sobre sockets y `fallocate` (T-241). Es la
+  vía «montón agotado» de la tabla del Problema; el montón falible de T-062 la cierra para todo
+  el núcleo, y mientras tanto cada sitio que encuentre el fuzzer se acota. La prueba de T-241 destapó
+  además que `realloc` no llevaba bien las cuentas del montón al crecer en el sitio ni al encoger
+  (T-242): con `bytes_en_uso` por debajo de cero, `monticulo_con_margen` niega marcos que sí hay, y
+  contando de menos dejaría a los programas agotar el montón del núcleo.
 
 ## Criterio de aceptación
 

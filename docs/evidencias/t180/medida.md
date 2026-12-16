@@ -53,3 +53,13 @@ Mismo arranque con el cambio:
 Suite rápida local: TOTAL 2815, PASSED 2815, FAILED 0 (la TEST 5017 es nueva: 2814 + 1). Las
 pruebas de chdir que ya había siguen pasando: la TEST 4981 (T-189, que espera `EACCES` en un
 directorio sin x) y la TEST 337 (`fchdir` sobre un fichero).
+
+## Certificación
+
+Run 49731216870 (`a1d6628`), todos los trozos de la suite completa y las comprobaciones del
+repositorio en verde. Anotación de la certificación:
+
+```
+CERTIFICA: la unión de los trozos equivale a la suite completa
+  TOTAL: 3179 | PASSED: 3179 | FAILED: 0  (esperadas: 3179)
+```

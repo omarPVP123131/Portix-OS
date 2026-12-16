@@ -81,11 +81,13 @@ si no hay disco de persistencia.
 ## Estado ahora
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
-- **Último total certificado:** **3178/3178/0** en la run
-  [49727256002](https://github.com/omarPVP123131/Portix-OS/actions/runs/49727256002) (`ece7ace`).
+- **Último total certificado:** **3179/3179/0** en la run
+  [49731216870](https://github.com/omarPVP123131/Portix-OS/actions/runs/49731216870) (`a1d6628`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** las reglas de C medidas y la ISO 14 MiB más pequeña (T-217 y T-235, 2.2.0-alpha.9,
+- **Lo último:** `chdir` y la ruta vacía con el errno de Linux (T-180, 2.2.0-alpha.10, certificado
+  con 3179): `chdir` distingue `ENOENT` de `ENOTDIR`, la ruta vacía da `ENOENT` en todas las
+  llamadas y el directorio actual admite 256 bytes. Antes, las reglas de C medidas y la ISO 14 MiB más pequeña (T-217 y T-235, 2.2.0-alpha.9,
   certificado con 3178): `scripts/reglas_c.py` da cada fallo de C con `fichero:línea` (los 8 que
   encontró, arreglados), y la FAT de UEFI de la ISO ya no lleva 16 MB de ceros. Antes, lo que no corre en la CI, fuera (T-222, 2.2.0-alpha.8, certificado con 3178): un
   comprobador en `check_repo.py` falla con un `.rs` que ningún `mod` declara o un guion que nada

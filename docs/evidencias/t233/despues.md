@@ -21,4 +21,13 @@ Antes, la misma suite daba 2810/2811 en cada pasada.
 
 ## CI
 
-Pendiente de la suite completa.
+Run 49691443018 (`c50204f`), conclusión `success`. Anotación de la certificación:
+
+```
+CERTIFICA: la unión de los trozos equivale a la suite completa
+  TOTAL: 3175 | PASSED: 3175 | FAILED: 0  (esperadas: 3175)
+```
+
+Con `[suite completa]` la CI no lanza la suite rápida (su job sale `skipped`), y es ahí donde
+`pvi --test` y `test_posix` comparten arranque: la «Suite rápida — ring3» se comprueba en el
+siguiente push sin `[suite completa]`.

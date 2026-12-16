@@ -82,10 +82,12 @@ si no hay disco de persistencia.
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3175/3175/0** en la run
-  [49685382526](https://github.com/omarPVP123131/Portix-OS/actions/runs/49685382526) (`fb4d057`).
+  [49691443018](https://github.com/omarPVP123131/Portix-OS/actions/runs/49691443018) (`c50204f`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** la línea base con KVM termina en la CI (T-220, 2.2.0-alpha.4, certificado con 3175):
+- **Lo último:** la suite rápida ring3 fallaba en cada push por la TEST 2772, que chocaba con el fichero
+  que `pvi --test` deja en `/tmp` como root; ahora usa el suyo (T-233, 2.2.0-alpha.5, certificado con 3175).
+  Antes, la línea base con KVM, que ya termina en la CI (T-220, 2.2.0-alpha.4):
   se colgaba una hora porque `px-banco` se descargaba sin permiso de ejecución; ahora publica Portix,
   Alpine y Debian en cada suite completa, y un fallo sale como error, no como verde. Antes, el nightly
   de Rust fijado en `rust-toolchain.toml` (T-219, 2.2.0-alpha.3). Antes, DOOM de Debian dentro de `portix-wm` (T-226, 2.2.0-alpha.2): se

@@ -123,7 +123,8 @@ class RutasBuild(unittest.TestCase):
             self.assertEqual((tree / "efi.img").read_bytes(), b"ESP")
             iso.write_bytes(b"ISO")
             return True
-        with mock.patch.multiple(build, IMAGENES_TRABAJO=w, EFIBIN=efi, ISO_IMG=iso), \
+        # [T-236] sin raíz empaquetada: la ISO sin ROOTFS.PXR no parchea stage2 (eso lo prueba test_t236)
+        with mock.patch.multiple(build, IMAGENES_TRABAJO=w, EFIBIN=efi, ISO_IMG=iso, ROOTFS_PXR=w / "sin-raiz.pxr"), \
              mock.patch.object(build, "_xorriso_path", return_value="xorriso-falso"), \
              mock.patch.object(build, "_make_boot_cd_img", return_value=(b"BOOT", 1)), \
              mock.patch.object(build, "_build_esp_fat32", side_effect=esp), \

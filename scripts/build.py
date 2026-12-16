@@ -37,6 +37,7 @@ from datetime import datetime
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import toolchain as _toolchain  # noqa: E402  [T-219] nightly fijado en rust-toolchain.toml
+import iso_rootfs  # noqa: E402  [T-236] una sola copia de la raíz en la ISO
 sys.path.pop(0)
 TOOLCHAIN = _toolchain.mas()      # "+" y el canal de rust-toolchain.toml
 
@@ -101,6 +102,7 @@ ESP_SIZE_MB        = 64
 # [T-235] La FAT de UEFI de la ISO mide lo que ocupan sus ficheros más este margen (y lo que pida
 # FAT32), sin el mínimo de ESP_SIZE_MB: antes reservaba ficheros + 16 MB, con 64 MB como poco.
 ESP_ISO_MARGEN       = 1 << 20
+ROOTFS_PADDING_FAT_PATH = "/PORTIX/PAD.BIN"   # [T-236] alinea ROOTFS.PXR a un sector de CD
 ESP_ISO_MARGEN_MAX   = 2 << 20   # check_repo (test_t235_esp_iso.py) falla si se pasa
 FAT32_MIN_SECTORES   = 66600     # por debajo pyfatfs no da FAT32 (65 525 clusters de 512 B)
 
@@ -260,7 +262,7 @@ para `gdb` o para traducir el RIP de un fallo (`addr2line -e kernel.elf RIP`).
 Las opciones con valor usan la forma --opcion=valor.
 """
 
-def _make_boot_cd_img():
+def _make_boot_cd_img(include_rootfs=True):
     """Boot image para El Torito no-emul: portix.img LBA 0 hasta fin de kernel.
 
     Incluye boot.bin (LBA 0), stage2.bin (LBA 1-64), gap (LBA 65-67),
@@ -272,6 +274,9 @@ def _make_boot_cd_img():
     [ISO-RAIZ] Tras el kernel, alineado a sector de CD (4 sectores de 512),
     va el blob PXRDISK1 con la raiz ext2: stage2 (`load_ramdisk_cd`) lo lee
     justo a continuacion del kernel y lo entrega al nucleo como modulo.
+
+    [T-236] Solo en la ISO sin UEFI (`include_rootfs`): la dual lleva la raíz una
+    vez, dentro de efi.img, y stage2 la lee de ahí (`_point_stage2_to_efi_rootfs`).
     """
     if not DISK_IMG.exists():
         log("[ERROR] portix.img no existe, no se puede crear boot_cd.img")
@@ -280,7 +285,7 @@ def _make_boot_cd_img():
     total_sectors = KERNEL_LBA_START + ks
     total_bytes = total_sectors * 512
     with open(DISK_IMG, "rb") as _f: raw = bytearray(_f.read(total_bytes))
-    if ROOTFS_PXR.exists():
+    if include_rootfs and ROOTFS_PXR.exists():
         # El kernel se lee en sectores de CD de 2048 B: el blob empieza en el
         # siguiente sector de CD completo tras el kernel.
         alineado = (KERNEL_LBA_START + (ks + 3) // 4 * 4) * 512
@@ -634,15 +639,47 @@ def _tam_esp_iso(PyFat, out_img, tamanos):
     raise RuntimeError("[T-235] no se encontró un tamaño estable para la FAT de la ISO")
 
 
+def _rootfs_offset_in_esp(esp_img):
+    with open(esp_img, "rb") as f:
+        return iso_rootfs.fat32_file_extent(f, 0, iso_rootfs.FAT_ROOTFS_DIR, iso_rootfs.FAT_ROOTFS_NAME).offset
+
+
+ROOTFS_ALIGNMENT_ATTEMPTS = 4
+
+
 def _build_esp_fat32(out_img, raiz_ram=None):
     """ESP FAT32 con BOOTX64.EFI y el kernel. Con `raiz_ram` (solo las ISO)
-    lleva tambien \\PORTIX\\ROOTFS.PXR, la raiz ext2 que carga el cargador UEFI."""
+    lleva tambien \\PORTIX\\ROOTFS.PXR, la raiz ext2 que carga el cargador UEFI.
+
+    [T-236] ROOTFS.PXR tiene que empezar en un sector de CD (2048 B) de efi.img:
+    el arranque BIOS de la ISO la lee de ahí con INT 13h. Los clusters son de
+    512 B, así que si cae a mitad de sector se rehace la FAT con un fichero de
+    relleno (`ROOTFS_PADDING_FAT_PATH`) delante, del tamaño que falta."""
+    if raiz_ram is None:
+        _write_esp_fat32(out_img, None, 0)
+        return
+    padding = 0
+    for _attempt in range(ROOTFS_ALIGNMENT_ATTEMPTS):
+        _write_esp_fat32(out_img, raiz_ram, padding)
+        misalignment = _rootfs_offset_in_esp(out_img) % iso_rootfs.CD_SECTOR
+        if misalignment == 0:
+            log(f"  [T-236] ROOTFS.PXR empieza en un sector de CD de efi.img (relleno: {padding} bytes)")
+            return
+        padding = (padding + iso_rootfs.CD_SECTOR - misalignment) % iso_rootfs.CD_SECTOR
+        log(f"  [T-236] ROOTFS.PXR empieza {misalignment} bytes después de un sector de CD: "
+            f"se rehace la FAT con {padding} bytes de relleno delante")
+    raise RuntimeError("[T-236] no se pudo alinear ROOTFS.PXR a un sector de CD en efi.img")
+
+
+def _write_esp_fat32(out_img, raiz_ram, rootfs_padding):
     PyFat, PyFatFS = _check_pyfatfs()
     _restaurar_fecha = _fat_fecha_fija()  # [T-010] fecha FAT constante
     size_bytes = ESP_SIZE_MB * 1024 * 1024
     if raiz_ram is not None:
         tamanos = [EFIBIN.stat().st_size, KERNELBIN.stat().st_size, raiz_ram.stat().st_size,
                    len(b"\\EFI\\BOOT\\BOOTX64.EFI\r\n")] + [HELLO_ELF.stat().st_size] * 4
+        if rootfs_padding:
+            tamanos.append(rootfs_padding)
         size_bytes = _tam_esp_iso(PyFat, out_img, tamanos)
     _mkfs_esp(PyFat, out_img, size_bytes)
     log(f"  FAT32 formateada (label=EFI, {size_bytes / 1048576:.0f} MB)")
@@ -657,6 +694,9 @@ def _build_esp_fat32(out_img, raiz_ram=None):
             _fat_copy(fs, HELLO_ELF, f"/PORTIX{dst}")
         with fs.open("/startup.nsh", "wb") as f:
             f.write(b"\\EFI\\BOOT\\BOOTX64.EFI\r\n")
+        if rootfs_padding:
+            with fs.openbin(ROOTFS_PADDING_FAT_PATH, "w") as f:
+                f.write(b"\0" * rootfs_padding)
         if raiz_ram is not None:
             _fat_copy(fs, raiz_ram, "/PORTIX/ROOTFS.PXR")
     finally:
@@ -1966,7 +2006,7 @@ def _build_data_part(ks):
 </head>
 <body>
   <div class="card">
-    <h1><span>Portix OS</span> <span class="badge">httpd v2.2.0-alpha.11</span></h1>
+    <h1><span>Portix OS</span> <span class="badge">httpd v2.2.0-alpha.12</span></h1>
     <p>Servidor web concurrente HTTP/1.1 ejecutandose en Ring 3 en arquitectura x86_64 pura en Rust.</p>
     <div class="grid">
       <div class="stat"><div class="stat-label">Nucleo</div><div class="stat-val">Rust no_std</div></div>
@@ -2099,7 +2139,7 @@ print("Calculadora Python ejecutada exitosamente.")
         with fs.openbin("/home/user/grabacion.wav", "w") as f: f.write(wav_data)
         log("  FAT create /home/user/grabacion.wav")
 
-        calc_rs = b'''// Calculadora en Rust para Portix OS v2.2.0-alpha.11
+        calc_rs = b'''// Calculadora en Rust para Portix OS v2.2.0-alpha.12
 #![no_std]
 #![no_main]
 
@@ -2171,7 +2211,7 @@ fn main() {
         with fs.openbin("/etc/hosts", "w") as f: f.write(hosts_content)
         log("  FAT create /etc/hosts")
 
-        os_release = b'NAME="Portix OS"\nVERSION="2.2.0-alpha.11 Chronos"\nVERSION_ID="2.2.0-alpha.11"\nID=portix\nPRETTY_NAME="Portix OS 2.2.0-alpha.11 Chronos"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
+        os_release = b'NAME="Portix OS"\nVERSION="2.2.0-alpha.12 Chronos"\nVERSION_ID="2.2.0-alpha.12"\nID=portix\nPRETTY_NAME="Portix OS 2.2.0-alpha.12 Chronos"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
         with fs.openbin("/etc/os-release", "w") as f: f.write(os_release)
         log("  FAT create /etc/os-release")
 
@@ -2635,6 +2675,27 @@ def _parchear_bit(iso, boot_len):
     log(f"  Boot Information Table: boot image en LBA {boot_lba} ({boot_len} B), csum={csum:#010x}")
 
 
+def _point_stage2_to_efi_rootfs(iso, boot_len):
+    """[T-236] stage2 lee la raíz de dentro de efi.img y la ISO la lleva una sola vez.
+
+    Va antes de `_parchear_bit`: la Boot Information Table suma los bytes que se
+    parchean aquí."""
+    with open(ROOTFS_PXR, "rb") as f:
+        header = f.read(iso_rootfs.ROOTFS_HEADER_SIZE)
+    placement = iso_rootfs.point_stage2_to_efi_rootfs(iso, boot_len, header)
+    log(f"  [T-236] stage2 lee ROOTFS.PXR de efi.img: LBA {placement.rootfs_lba} "
+        f"({placement.relative_sectors} sectores de CD tras la imagen de arranque)")
+
+
+def _check_single_rootfs_copy(iso):
+    """[T-236] La ISO dual lleva la raíz (PXRDISK1) una vez; dos copias paran el build."""
+    with open(iso, "rb") as f:
+        copies = iso_rootfs.rootfs_copies(f)
+    if len(copies) != 1:
+        raise RuntimeError(f"[T-236] la ISO lleva {len(copies)} copias de la raíz (LBA {copies}); tiene que ser una")
+    log(f"  [T-236] una sola copia de la raíz en la ISO (LBA {copies[0]})")
+
+
 def _xorriso_path():
     return find_tool("xorriso")
 
@@ -2655,11 +2716,12 @@ def _try_xorriso_dual():
     (tree / "boot").mkdir(parents=True, exist_ok=True)
 
     bc = tree / "boot" / "boot_cd.img"
-    ib, boot_sectors = _make_boot_cd_img()
+    rootfs = _raiz_iso()
+    ib, boot_sectors = _make_boot_cd_img(include_rootfs=rootfs is None)
     bc.write_bytes(ib)
 
     esp_tmp = IMAGENES_TRABAJO / "portix-iso-dual-esp.img"
-    _build_esp_fat32(esp_tmp, raiz_ram=_raiz_iso())
+    _build_esp_fat32(esp_tmp, raiz_ram=rootfs)
     efi_in_tree = tree / "efi.img"
     shutil.copy2(esp_tmp, efi_in_tree)
 
@@ -2681,7 +2743,11 @@ def _try_xorriso_dual():
 
     if not (ok and ISO_IMG.exists() and ISO_IMG.stat().st_size > 0):
         log("  [WARN] xorriso dual ISO falló"); return False
+    if rootfs is not None:
+        _point_stage2_to_efi_rootfs(ISO_IMG, len(ib))
     _parchear_bit(ISO_IMG, len(ib))
+    if rootfs is not None:
+        _check_single_rootfs_copy(ISO_IMG)
 
     _ISO_METHOD = "xorriso-dual"
     log(f"[OK]    portix.iso — {human(ISO_IMG)} (dual BIOS+UEFI, boot={boot_sectors}s)")
@@ -2725,10 +2791,11 @@ def _try_genisoimage_dual():
     if tree.exists(): shutil.rmtree(tree)
     (tree / "boot").mkdir(parents=True, exist_ok=True)
     bc = tree / "boot" / "boot_cd.img"
-    ib, boot_sectors = _make_boot_cd_img()
+    rootfs = _raiz_iso()
+    ib, boot_sectors = _make_boot_cd_img(include_rootfs=rootfs is None)
     bc.write_bytes(ib)
     esp_tmp = IMAGENES_TRABAJO / "portix-iso-dual-esp.img"
-    _build_esp_fat32(esp_tmp, raiz_ram=_raiz_iso())
+    _build_esp_fat32(esp_tmp, raiz_ram=rootfs)
     efi_in_tree = tree / "efi.img"
     shutil.copy2(esp_tmp, efi_in_tree)
     ok = run_safe([t,
@@ -2746,7 +2813,11 @@ def _try_genisoimage_dual():
     esp_tmp.unlink(missing_ok=True)
     if not (ok and ISO_IMG.exists() and ISO_IMG.stat().st_size > 0):
         log(f"  [WARN] {tn} dual ISO falló"); return False
+    if rootfs is not None:
+        _point_stage2_to_efi_rootfs(ISO_IMG, len(ib))
     _parchear_bit(ISO_IMG, len(ib))
+    if rootfs is not None:
+        _check_single_rootfs_copy(ISO_IMG)
     _ISO_METHOD = "genisoimage-dual"
     log(f"[OK]    portix.iso — {human(ISO_IMG)} ({tn}, dual BIOS+UEFI, boot={boot_sectors}s)")
     return True
@@ -2953,7 +3024,7 @@ def summary():
 
     print()
     print("╔" + "═"*W + "╗")
-    print(row("  PORTIX OS v2.2.0-alpha.11 'Chronos' — RESUMEN DE ARTEFACTOS Y DISTRIBUCION"))
+    print(row("  PORTIX OS v2.2.0-alpha.12 'Chronos' — RESUMEN DE ARTEFACTOS Y DISTRIBUCION"))
     print(sep())
     for p, lbl, uso in entries:
         exists = p.exists() if p else False
@@ -2987,7 +3058,7 @@ def main():
         return
     global _t0; _t0 = time.monotonic()
     print("\n╔══════════════════════════════════════════════════════════════════════╗")
-    print("║          PORTIX OS v2.2.0-alpha.11 — CONSTRUCCION EXPERIMENTAL                ║")
+    print("║          PORTIX OS v2.2.0-alpha.12 — CONSTRUCCION EXPERIMENTAL                ║")
     print("║         Kernel y utilidades Rust • Dual Boot BIOS/UEFI              ║")
     print("╚══════════════════════════════════════════════════════════════════════╝\n")
 

@@ -1234,11 +1234,16 @@ do_cdrom_load:
 ; ══════════════════════════════════════════════════════════════════════════════
 ; load_ramdisk_cd — [ISO-RAIZ]
 ;
-; Si el núcleo se leyó del CD, `cdap_lba_lo` apunta al sector justo después de
-; él: ahí build.py deja el blob PXRDISK1 con la raíz ext2. Se lee con la misma
-; INT 13h/42h que el núcleo (vale para IDE, SATA/AHCI o lo que emule el BIOS)
-; y se copia a RAMDISK_PHYS por el mismo puente a modo plano de 32 bits.
-; Sin blob (o con error) `rd_size` queda a 0 y no se declara ningún módulo.
+; [T-236] La ISO lleva la raíz una sola vez, como \PORTIX\ROOTFS.PXR dentro de
+; la FAT de UEFI (efi.img). build.py (scripts/iso_rootfs.py) escribe en
+; `rootfs_cd_rel` cuántos sectores de CD hay desde la imagen de arranque hasta
+; ella, y aquí se suman a la misma base que el núcleo (bi_file con la Boot
+; Information Table, 0 sin ella). Con `rootfs_cd_rel` a 0 (ISO solo BIOS, sin
+; efi.img) el blob va detrás del núcleo, donde deja `cdap_lba_lo` su lectura.
+; Se lee con la misma INT 13h/42h que el núcleo (vale para IDE, SATA/AHCI o lo
+; que emule el BIOS) y se copia a RAMDISK_PHYS por el mismo puente a modo plano
+; de 32 bits. Sin blob (o con error) `rd_size` queda a 0 y no se declara ningún
+; módulo.
 ; ══════════════════════════════════════════════════════════════════════════════
 load_ramdisk_cd:
     pusha
@@ -1246,6 +1251,19 @@ load_ramdisk_cd:
     cmp  byte [kernel_from_cd], 1
     jne  .fin
 
+    mov  eax, [rootfs_cd_rel]
+    test eax, eax
+    jz   .read_header                ; ISO solo BIOS: detrás del núcleo
+    xor  edx, edx
+    cmp  byte [bit_valid], 1
+    jne  .base_ready
+    mov  edx, [BIT_BOOT_LBA]           ; bi_file: LBA de la imagen de arranque
+.base_ready:
+    add  eax, edx
+    mov  [cdap_lba_lo], eax
+    mov  dword [cdap_lba_hi], 0
+
+.read_header:
     ; Cabecera: un sector de 2048 bytes en 0x50000.
     mov  word [cdap_count],   1
     mov  word [cdap_offset],  0x0000
@@ -1714,6 +1732,11 @@ rd_size         dd 0
 rd_total        dd 0
 rd_remain       dd 0
 rd_lecturas     dw 0
+; [T-236] La marca la busca scripts/iso_rootfs.py en la imagen de arranque de
+; la ISO y escribe detrás el dword: sectores de CD hasta ROOTFS.PXR de efi.img.
+align 4
+rootfs_cd_marker db 'PXRCDREL'
+rootfs_cd_rel    dd 0
 vesa_mode       dw 0
 spt             dw 63
 heads           dw 255

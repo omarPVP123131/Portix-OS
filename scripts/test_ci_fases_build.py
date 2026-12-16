@@ -16,7 +16,7 @@ class Fases(unittest.TestCase):
         self.assertEqual(mod.fases(texto), [("A", 2.5), ("B (STAGE2 X=1)", 7.5)])
 
     def test_cargo_con_y_sin_color(self):
-        texto = ("\x1b[1m\x1b[32m   Compiling\x1b[0m kernel v2.2.0-alpha.11 (/k)\n"
+        texto = ("\x1b[1m\x1b[32m   Compiling\x1b[0m kernel v2.2.0-alpha.12 (/k)\n"
                  "   Compiling core v0.0.0 (/s)\n[05:45] Compiling Kernel Module (Rust): demo_mod\n"
                  "  Downloaded cc v1.0.83\n")
         self.assertEqual(mod.cargo(texto), (["kernel", "core"], ["cc"]))

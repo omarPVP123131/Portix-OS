@@ -30,6 +30,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import iso_rootfs  # noqa: E402  [T-236]
+
 RAIZ = Path(__file__).resolve().parents[1]
 DIST = RAIZ / "build" / "dist"
 LOGS = RAIZ / "build" / "logs"
@@ -115,6 +118,18 @@ def probar(caso: str, plazo: float, memoria: str, cpu: str | None = None, sufijo
     return ok, motivo, time.monotonic() - t0
 
 
+def check_single_rootfs_copy(iso: Path) -> bool:
+    """[T-236] La ISO lleva la raíz (PXRDISK1) una sola vez, dentro de efi.img; con dos falla."""
+    with open(iso, "rb") as f:
+        copies = iso_rootfs.rootfs_copies(f)
+    if len(copies) == 1:
+        print(f"[ARRANQUE] {iso.name}: una sola copia de la raíz (LBA {copies[0]})", flush=True)
+        return True
+    print(f"::error title=raíz de la ISO::{iso.name} lleva {len(copies)} copias de la raíz "
+          f"(LBA {copies}); tiene que ser una (T-236)")
+    return False
+
+
 def main() -> int:
     casos = ["img-bios", "img-uefi", "iso-bios", "iso-uefi"]
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -125,6 +140,8 @@ def main() -> int:
     if not shutil.which("qemu-system-x86_64"):
         print("[ARRANQUE] falta qemu-system-x86_64", file=sys.stderr)
         return 2
+    if any(c.startswith("iso") for c in a.caso or casos) and not check_single_rootfs_copy(DIST / "portix.iso"):
+        return 1
     plazo = a.plazo or (240.0 if "kvm" in acelerador() else 600.0)
     print(f"[ARRANQUE] acelerador: {acelerador()[1]}, plazo {plazo:.0f} s, RAM {a.memoria}", flush=True)
     resultados = []

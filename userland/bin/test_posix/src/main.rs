@@ -1408,6 +1408,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Ok(r) => println!("[TEST 5016] bind de TCP y UDP con EADDRINUSE y SO_REUSEADDR como Linux: {}", r),
         Err(e) => println!("[TEST 5016] FAIL:{}", e),
     }
+    // [T-180, RFC-0014] TEST 5017: chdir a una ruta que no existe da ENOENT y a
+    // un fichero (o a través de uno) ENOTDIR; la ruta vacía da ENOENT en todas
+    // las llamadas que buscan una ruta, como Linux.
+    match t180_errno() {
+        Ok(r) => println!("[TEST 5017] chdir y la ruta vacia con el errno de Linux: {}", r),
+        Err(e) => println!("[TEST 5017] FAIL:{}", e),
+    }
 
     // [T-162, RFC-0025] TEST 4953: kill con la regla de Linux. Como uid 1001,
     // kill, tgkill, rt_sigqueueinfo, rt_tgsigqueueinfo y pidfd_send_signal a un
@@ -37513,10 +37520,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2651. System Unified Version Verification (2.2.0-alpha.9 Chronos)
+    // 2651. System Unified Version Verification (2.2.0-alpha.10 Chronos)
     {
-        if portix_rt::PORTIX_VERSION == "2.2.0-alpha.9" {
-            println!("[TEST 2651] unified system version matches 2.2.0-alpha.9 verified");
+        if portix_rt::PORTIX_VERSION == "2.2.0-alpha.10" {
+            println!("[TEST 2651] unified system version matches 2.2.0-alpha.10 verified");
         } else {
             println!("[TEST 2651] unified system version mismatch: {}", portix_rt::PORTIX_VERSION);
         }
@@ -57032,6 +57039,85 @@ fn t188_puertos() -> Result<alloc::string::String, alloc::string::String> {
     let detalle = alloc::format!("TCP {} {} y tras cerrar {}, UDP {} {} y tras cerrar {}, UDP con SO_REUSEADDR {} {}, TCP con SO_REUSEADDR y el primero escuchando {} {}, sin escuchar {} {}, getsockopt SO_REUSEADDR {} y {}",
         r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], antes, despues);
     if r == esperado && antes == 0 && despues == 1 { Ok(detalle) } else { Err(detalle) }
+}
+
+// ── T-180: el errno de chdir y de la ruta vacía (TEST 5017) ────────────────
+
+/// TEST 5017. Linux: chdir a una ruta que no existe da ENOENT (también si falta
+/// un directorio del camino); a un fichero, o a través de uno, ENOTDIR; la ruta
+/// vacía da ENOENT en todas las llamadas que buscan una ruta. Un chdir que
+/// falla no cambia el directorio actual.
+fn t180_errno() -> Result<alloc::string::String, alloc::string::String> {
+    use portix_rt::syscall as sc;
+    let _ = sc::sys_unlink(b"/tmp/t180_f\0".as_ptr());
+    let fd = sc::sys_open(b"/tmp/t180_f\0".as_ptr(), 0x42); // O_CREAT | O_RDWR
+    if fd < 0 { return Err(alloc::format!("no se pudo crear /tmp/t180_f: {}", fd)); }
+    let _ = sc::sys_close(fd as i32);
+    let mut antes = [0u8; 128];
+    let n_antes = sc::sys_getcwd(antes.as_mut_ptr(), antes.len());
+    let mut st = [0u8; 144];
+    let mut fst = portix_rt::fs::Stat::default();
+    let mut lst = portix_rt::fs::Stat::default();
+    let casos: [(&str, i64, i64); 19] = [
+        ("chdir(/tmp/t180_nx)", sc::sys_chdir(b"/tmp/t180_nx\0".as_ptr()), -2),
+        ("chdir(/tmp/t180_nx/sub)", sc::sys_chdir(b"/tmp/t180_nx/sub\0".as_ptr()), -2),
+        ("chdir(/tmp/t180_f)", sc::sys_chdir(b"/tmp/t180_f\0".as_ptr()), -20),
+        ("chdir(/tmp/t180_f/sub)", sc::sys_chdir(b"/tmp/t180_f/sub\0".as_ptr()), -20),
+        ("chdir('')", sc::sys_chdir(b"\0".as_ptr()), -2),
+        ("stat('')", sc::sys_stat(b"\0".as_ptr(), st.as_mut_ptr()), -2),
+        ("lstat('')", sc::sys_lstat(b"\0".as_ptr(), &mut lst), -2),
+        ("open('')", sc::sys_open(b"\0".as_ptr(), 0), -2),
+        ("openat(AT_FDCWD, '')", sc::sys_openat(-100, b"\0".as_ptr(), 0), -2),
+        ("fstatat(AT_FDCWD, '', 0)", sc::sys_fstatat(-100, b"\0".as_ptr(), &mut fst, 0) as i64, -2),
+        ("access('')", sc::sys_access(b"\0".as_ptr(), 0), -2),
+        ("unlink('')", sc::sys_unlink(b"\0".as_ptr()), -2),
+        ("rmdir('')", sc::sys_rmdir(b"\0".as_ptr()), -2),
+        ("mkdir('')", sc::sys_mkdir(b"\0".as_ptr(), 0o755), -2),
+        ("rename('', /tmp/t180_r)", sc::sys_rename(b"\0".as_ptr(), b"/tmp/t180_r\0".as_ptr()), -2),
+        ("rename(/tmp/t180_f, '')", sc::sys_rename(b"/tmp/t180_f\0".as_ptr(), b"\0".as_ptr()), -2),
+        ("truncate('')", sc::sys_truncate(b"\0".as_ptr(), 0), -2),
+        ("chmod('')", sc::sys_chmod(b"\0".as_ptr(), 0o644), -2),
+        ("readlink('')", sc::sys_readlink(b"\0".as_ptr(), st.as_mut_ptr(), 16), -2),
+    ];
+    let mut despues = [0u8; 128];
+    let n_despues = sc::sys_getcwd(despues.as_mut_ptr(), despues.len());
+    let _ = sc::sys_unlink(b"/tmp/t180_f\0".as_ptr());
+    let mut mal = alloc::string::String::new();
+    for (nombre, obtenido, esperado) in casos.iter() {
+        if obtenido != esperado {
+            mal.push_str(&alloc::format!(" {} da {} (Linux: {});", nombre, obtenido, esperado));
+        }
+    }
+    if n_antes != n_despues || antes != despues {
+        mal.push_str(" un chdir que falla cambio el directorio actual;");
+    }
+    // Una ruta de 70 bytes entra entera en el cwd y getcwd la devuelve igual;
+    // antes el cwd medía 64 bytes y chdir la cortaba en silencio a 63 (el
+    // proceso quedaba en otro directorio).
+    let larga = b"/tmp/t180_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\0";
+    let n_larga = larga.len() - 1;
+    let _ = sc::sys_rmdir(larga.as_ptr());
+    let r_mk = sc::sys_mkdir(larga.as_ptr(), 0o755);
+    let r_larga = sc::sys_chdir(larga.as_ptr());
+    let mut tras = [0u8; 128];
+    let n_tras = sc::sys_getcwd(tras.as_mut_ptr(), tras.len());
+    let _ = sc::sys_chdir(antes.as_ptr());
+    let _ = sc::sys_rmdir(larga.as_ptr());
+    if r_mk != 0 { mal.push_str(&alloc::format!(" mkdir de la ruta larga da {};", r_mk)); }
+    else if r_larga != 0 || n_tras != (n_larga + 1) as i64 || &tras[..n_larga] != &larga[..n_larga] {
+        let visto = core::str::from_utf8(&tras[..tras.iter().position(|&c| c == 0).unwrap_or(0)]).unwrap_or("?");
+        mal.push_str(&alloc::format!(" chdir a una ruta de {} bytes da {} y getcwd {} '{}';", n_larga, r_larga, n_tras, visto));
+    }
+    // Y el caso bueno: chdir(/tmp) da 0 y getcwd dice /tmp.
+    let r_tmp = sc::sys_chdir(b"/tmp\0".as_ptr());
+    let mut en_tmp = [0u8; 128];
+    let n_tmp = sc::sys_getcwd(en_tmp.as_mut_ptr(), en_tmp.len());
+    let _ = sc::sys_chdir(antes.as_ptr());
+    if r_tmp != 0 || n_tmp != 5 || &en_tmp[..5] != b"/tmp\0" {
+        mal.push_str(&alloc::format!(" chdir(/tmp) da {} y getcwd {};", r_tmp, n_tmp));
+    }
+    if !mal.is_empty() { return Err(mal); }
+    Ok(alloc::string::String::from("ENOENT sin la ruta, ENOTDIR con un fichero en el camino, cwd de 70 bytes entero, ENOENT con la ruta vacia en las 15 llamadas que buscan una ruta"))
 }
 
 // ── T-187: access mira el modo (TEST 4980) ───────────────────────────────────

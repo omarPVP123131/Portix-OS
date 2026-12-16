@@ -4082,7 +4082,7 @@ pub fn process_create_into_args_auxv(
     proc.en_cpu = crate::process::types::SIN_CPU;
     proc.affinity_mask = 0; // [T-025 E3c] 0 = cualquier CPU (antes 1: sólo el BSP, y ningún AP tomaba procesos)
     proc.last_cpu = 0;
-    proc.cwd = [0u8; 64];
+    proc.cwd = [0u8; 256];
     proc.cwd[0] = b'/';
     proc.cwd_len = 1;
     proc.raiz = [0u8; 64];

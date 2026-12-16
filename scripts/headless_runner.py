@@ -33,12 +33,12 @@ import qemu_console  # [2.2.0] consola por virtio-console (o UART con PORTIX_CON
 # versión impresa por un programa la toman de aquí (scripts/subir_version.py).
 def _version_portix():
     _rs = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kernel", "src", "version.rs")
-    # T-232: con preversión (2.2.0-alpha.9) si la hay; se compara como texto, no como regex.
+    # T-232: con preversión (2.2.0-alpha.10) si la hay; se compara como texto, no como regex.
     _m = re.search(r'PORTIX_VERSION: &str = "(\d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?)"', open(_rs, encoding="utf-8").read())
     return _m.group(1) if _m else "0.0.0"
 VERSION = _version_portix()
 # T-232: el JSON de /api/status de httpd lleva la versión dos veces («version» y «web_server»):
-# 165 bytes fijos más dos veces su longitud (175 con «2.1.1», 191 con «2.2.0-alpha.9»).
+# 165 bytes fijos más dos veces su longitud (175 con «2.1.1», 191 con «2.2.0-alpha.10»).
 _LONGITUD_API_STATUS = 165 + 2 * len(VERSION)
 
 if __package__:
@@ -8340,6 +8340,7 @@ class PortixHeadlessRunner:
         ("[TEST 5014] bind de AF_UNIX como Linux", "TEST 5014: bind de AF_UNIX: ruta relativa al cwd, EADDRINUSE con la ruta ocupada, modo con umask, error si el nodo no se crea (T-223)"),
         ("[TEST 5015] bind de AF_UNIX sin privilegios", "TEST 5015: bind de AF_UNIX como uid 1001: EACCES sin escritura en el directorio, nodo suyo con umask, EADDRINUSE antes que EACCES (T-223)"),
         ("[TEST 5016] bind de TCP y UDP con EADDRINUSE y SO_REUSEADDR como Linux", "TEST 5016: bind de TCP y UDP: EADDRINUSE con el puerto ocupado, SO_REUSEADDR guardado (T-188)"),
+        ("[TEST 5017] chdir y la ruta vacia con el errno de Linux", "TEST 5017: chdir da ENOENT sin la ruta y ENOTDIR con un fichero en el camino, y una ruta de 70 bytes entra entera en el cwd; la ruta vacia da ENOENT en chdir, stat, lstat, open, openat, fstatat, access, unlink, rmdir, mkdir, rename, truncate, chmod y readlink (T-180)"),
         ("[TEST 4947] un solo nombre de dominio", "TEST 4947: uname y getdomainname con la misma fuente (T-103)"),
         ("[TEST 4948] ptrace con credenciales", "TEST 4948: ptrace solo sobre descendientes propios, PR_SET_PTRACER o root (T-159)"),
         ("[TEST 4949] pidfd_getfd y kcmp con credenciales", "TEST 4949: pidfd_getfd con la regla de ptrace y kcmp con la de lectura (T-159)"),
@@ -8811,7 +8812,7 @@ def _marca_cpu_esperada():
 def _aceleracion():
     """[2.1.1] KVM si el anfitrión lo ofrece (los runners Linux de GitHub lo
     tienen). PORTIX_ACCEL=tcg fuerza la emulación (lo único que había hasta la
-    2.2.0-alpha.9). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
+    2.2.0-alpha.10). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
     probar sin KVM el camino que usan los binarios x86-64-v3."""
     modo = os.environ.get("PORTIX_ACCEL", "auto")
     if modo == "tcg-max":

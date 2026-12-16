@@ -30,6 +30,23 @@ impl RamFs {
         Some((f.is_dir, f.is_symlink))
     }
 
+    /// [T-180] El errno de una ruta sin nodo, como Linux: ENOTDIR si un
+    /// componente intermedio existe y no es directorio (`/tmp/f/sub` con `f`
+    /// un fichero), ENOENT si no (antes, ENOENT siempre).
+    fn errno_sin_nodo(&self, ruta: &str) -> i32 {
+        let b = ruta.as_bytes();
+        let montaje = self.montado_en().len();
+        for i in 1..b.len() {
+            if b[i] != b'/' || i <= montaje { continue; }
+            match self.clasificar(&ruta[..i]) {
+                Some((false, false)) => return errno::ENOTDIR,
+                Some(_) => {}
+                None => return errno::ENOENT,
+            }
+        }
+        errno::ENOENT
+    }
+
     /// ENOENT si falta el padre, ENOTDIR si el padre no es directorio.
     fn comprobar_padre(&self, ruta: &str) -> Resultado<()> {
         let p = padre(ruta);
@@ -57,7 +74,7 @@ impl SistemaDeFicheros for RamFs {
         if c == "/" || c == self.montado_en() {
             return Ok(Metadatos { modo: 0o041777, tam: 4096, ino: 1, nlink: 2, bloques: 8, ..Default::default() });
         }
-        let idx = self.find(c).ok_or(errno::ENOENT)?;
+        let idx = self.find(c).ok_or_else(|| self.errno_sin_nodo(c))?; // [T-180]
         let f = &self.files[idx];
         let tam = if f.is_dir { 4096 } else { f.data.len() as u64 };
         Ok(Metadatos {

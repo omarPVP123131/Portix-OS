@@ -6723,7 +6723,8 @@ fn sys_getcwd(buf_ptr: usize, size: usize) -> i64 {
 }
 
 fn sys_chdir(path_ptr: usize) -> i32 {
-    if !verify_user_string(path_ptr, 128) {
+    // [T-180] Hasta 256 bytes, como las demás llamadas con ruta (antes 128).
+    if !verify_user_string(path_ptr, 256) {
         return -14;
     }
     let mut path_buf = [0u8; 256];
@@ -6731,35 +6732,40 @@ fn sys_chdir(path_ptr: usize) -> i32 {
         Some(s) => s,
         None => return -14,
     };
-    if path.is_empty() { return -2; }
+    if path.is_empty() { return -2; } // -ENOENT, como Linux
 
-    // POSIX validation: path must exist and must be a directory
-    let is_dir = if path == "/" {
-        true
-    } else if crate::drivers::storage::vfs::es_dir_fs(path) {
-        true
-    } else {
-        false
-    };
-
-    if !is_dir {
-        return -20; // -ENOENT or -ENOTDIR
+    // [T-180] El errno de Linux: búsqueda (x) en los directorios del camino;
+    // si la ruta no existe, -ENOENT (antes -ENOTDIR siempre); si existe y no
+    // es un directorio, -ENOTDIR; un fichero en medio del camino, lo que diga
+    // el sistema de ficheros (-ENOTDIR en ext2).
+    let c = Credencial::ficheros();
+    let r = permiso_camino(&c, path);
+    if r != 0 { return r; }
+    match stat_path_internal(path) {
+        Ok(st) if !es_dir_st(&st) => return -20, // -ENOTDIR
+        Ok(_) => {}
+        Err(e) if es_reintento(e) => return -11,
+        Err(e) => return e,
     }
-    let r = permiso_fichero(&Credencial::ficheros(), path, 1); // [T-189] x en el directorio
+    let r = permiso_fichero(&c, path, 1); // [T-189] x en el directorio
     if r != 0 { return r; }
 
     let proc = match process::current_process() {
         Some(p) => p,
         None => return -3,
     };
-    let len = path.len().min(63);
-    proc.cwd[..len].copy_from_slice(&path.as_bytes()[..len]);
+    // [T-180] `proc.cwd` mide 256 bytes, lo que admite `read_user_path`: la
+    // ruta entra entera (antes se cortaba en silencio a 63 bytes y el proceso
+    // quedaba en otro directorio). Si no cupiera, -ENAMETOOLONG.
+    if path.len() > proc.cwd.len() { return -36; }
+    let len = path.len();
+    proc.cwd[..len].copy_from_slice(path.as_bytes());
     proc.cwd_len = len;
     0
 }
 
 fn sys_unlink(path_ptr: usize) -> i32 {
-    if !verify_user_string(path_ptr, 128) {
+    if !verify_user_string(path_ptr, 256) { // [T-180] 256, como las demás (antes 128)
         return -14;
     }
     let mut path_buf = [0u8; 256];
@@ -6767,6 +6773,7 @@ fn sys_unlink(path_ptr: usize) -> i32 {
         Some(s) => s,
         None => return -14,
     };
+    if path.is_empty() { return -2; } // [T-180] -ENOENT con la ruta vacía, como Linux
     let r = permiso_borrar(&Credencial::ficheros(), path); // [T-189]
     if r != 0 { return r; }
     if vfs::es_ruta_fs(path) {
@@ -7241,6 +7248,7 @@ fn sys_mkdir(path_ptr: usize, mode: u32) -> i64 {
     let raw_rel = alloc::string::String::from(core::str::from_utf8(&path_buf[..actual_len]).unwrap_or(""));
     let actual_len = if raw_rel.is_empty() { 0 } else { resolver_con_cwd(&raw_rel, &mut path_buf) };
     let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
+    if path.is_empty() { return -2; } // [T-180] -ENOENT con la ruta vacía, como Linux
 
     // [CICLO 49 / T1] `mkdir -p` de busybox recorre los componentes y espera
     // -EEXIST (17) para los que ya existen (incluida "/"); -1 (EPERM) lo aborta.
@@ -7304,6 +7312,7 @@ fn sys_truncate(path_ptr: usize, length: i64) -> i64 {
         Some(s) => s,
         None => return -14,
     };
+    if path.is_empty() { return -2; } // [T-180] -ENOENT con la ruta vacía, como Linux
     let r = permiso_fichero(&Credencial::ficheros(), path, 2); // [T-189] w en el fichero
     if r != 0 { return r as i64; }
     if vfs::es_ruta_fs(path) {
@@ -7326,7 +7335,8 @@ fn sys_rmdir(path_ptr: usize) -> i32 {
         Some(s) => s,
         None => return -14,
     };
-    if path.is_empty() || path == "/" || path == "/tmp" {
+    if path.is_empty() { return -2; } // [T-180] -ENOENT con la ruta vacía, como Linux (antes -EINVAL)
+    if path == "/" || path == "/tmp" {
         return -22;
     }
     let r = permiso_borrar(&Credencial::ficheros(), path); // [T-189]
@@ -8589,6 +8599,7 @@ fn sys_readlink(path_ptr: usize, buf_ptr: usize, bufsiz: usize) -> i64 {
     let raw_rel = alloc::string::String::from(core::str::from_utf8(&path_buf[..actual_len]).unwrap_or(""));
     let actual_len = if raw_rel.is_empty() { 0 } else { resolver_con_cwd(&raw_rel, &mut path_buf) };
     let path = core::str::from_utf8(&path_buf[..actual_len]).unwrap_or("");
+    if path.is_empty() { return -2; } // [T-180] -ENOENT con la ruta vacía, como Linux
 
     if path == "/proc/self/exe" {
         if let Some(proc) = process::current_process() {
@@ -8822,6 +8833,7 @@ fn sys_chmod(path_ptr: usize, mode: u32) -> i64 {
         Some(s) => s,
         None => return -14,
     };
+    if path.is_empty() { return -2; } // [T-180] -ENOENT con la ruta vacía, como Linux
 
     // [L3c] todo montaje bajo el contrato (raiz ext2 persiste el modo; /boot
     // devuelve EROFS); antes solo ramfs y la raiz ext2 "aceptaba" sin hacer nada.
@@ -11506,7 +11518,7 @@ fn sys_fchdir(dirfd: i32) -> i32 {
     if !crate::drivers::storage::vfs::es_dir_fs(path_str) {
         return -20; // -ENOTDIR
     }
-    if path_len > proc.cwd.len() { return -36; } // -ENAMETOOLONG (cwd de 64 B; antes `copy_from_slice` habría hecho PANIC)
+    if path_len > proc.cwd.len() { return -36; } // -ENAMETOOLONG (cwd de 256 B; antes `copy_from_slice` habría hecho PANIC)
     proc.cwd[..path_len].copy_from_slice(&path_buf[..path_len]);
     proc.cwd_len = path_len;
     0

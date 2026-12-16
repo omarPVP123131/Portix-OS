@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3178  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3179  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -144,6 +144,8 @@ ESPERADAS = 3178  # comprobaciones de la suite completa (la release exige todas)
 # 3175 -> 3178: T-223 y T-188 (RFC-0014): bind de AF_UNIX como Linux, como root y
 #   como uid 1001, y EADDRINUSE y SO_REUSEADDR en TCP y UDP; TEST 5014 a 5016 (+3).
 #   TEST 1908 y 2186 cambian de EINVAL a 0 (vmsplice sin segmentos) sin sumar.
+# 3178 -> 3179: T-180 (RFC-0014): chdir da ENOENT sin la ruta y ENOTDIR con un fichero
+#   en el camino, y la ruta vacía da ENOENT; TEST 5017 (+1).
 
 
 def cargar_tablas():

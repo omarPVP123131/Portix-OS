@@ -141,6 +141,7 @@ aprobada tiene una comprobación o un criterio de ticket que falla si no se cump
 | `18ce2b5` | regla 7 comprobada (T-214): `scripts/verificar_reglas.py` con la deuda congelada en `scripts/deuda_safety.txt` y clippy en `deny` en los módulos sin deuda; certificado 3175/3175/0 en la run 49505215377 (`2082e5a`) |
 | `4da3542` | nightly fijado (T-219): `rust-toolchain.toml` en la raíz con `nightly-2026-12-15`, leído por `scripts/toolchain.py` en el build, clippy, las pruebas y la CI; `--comprobar` en `check_repo.py` y subida como commit propio con la suite completa; certificado 3175/3175/0 en la run 49675492342 |
 | `8d71845` | regla 11 aplicada (T-222): `scripts/codigo_vivo.py` en `check_repo.py` (un `.rs` sin `mod` o un guion que nada alcanza desde los workflows, salvo excepción con motivo); 162 ficheros borrados, `legacy/` con su README; certificado 3178/3178/0 en la run 49720848833 |
+| `ece7ace` | regla 10 medida (T-217): `scripts/reglas_c.py` en `check_repo.py` da cada fallo de las reglas de C con `fichero:línea`; los 8 de la primera medida, arreglados; `codigo_vivo.py` exige una clase de `unittest` en cada `scripts/test_*.py` (las tres de T-033 que no corrían); certificado 3178/3178/0 en la run 49727256002 |
 | `cd89b4d` | regla 9 aplicada (T-216): todo el C del repo con `-Wall -Wextra -Werror` menos `linux-gui`, comprobado por `scripts/c_del_repo.py`; certificado 3175/3175/0 en la run 49521756768 (`958d2d4`) |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

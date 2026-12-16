@@ -75,3 +75,13 @@ Los cuatro `.c` que compila el repo siguen pasando `scripts/c_del_repo.py` (`-Wa
 -Werror`, también con `_FORTIFY_SOURCE=3`). La salida de `px-banco` no cambia de formato (misma
 `BANCO-INFO` y mismas líneas `BANCO`, comparadas con el binario de antes en el anfitrión), y
 `t005_hilos` da `T005-1` … `T005-5: ok` en el anfitrión.
+
+## Certificación
+
+Run 49727256002 (`ece7ace`), todos los trozos de la suite completa y las comprobaciones del
+repositorio en verde. Anotación de la certificación:
+
+```
+CERTIFICA: la unión de los trozos equivale a la suite completa
+  TOTAL: 3178 | PASSED: 3178 | FAILED: 0  (esperadas: 3178)
+```

@@ -87,5 +87,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial; revisión actualizada tras las decisiones de la etapa C |
 | `713c94c` | T-204 nuevo (revisión de las retiradas de T-154): páginas gigantes para procesos, con 4546 y 4547 de `test_posix` |
+| `ece7ace` | T-235 hecho: la FAT de UEFI de la ISO mide sus ficheros más 1 MiB (el build se para fuera de 1 a 2 MiB libres); `portix.iso` de 132 098 048 a 117 417 984 bytes; arranca en los cuatro casos de `ci_arranque.py`; certificado 3178/3178/0 en la run 49727256002 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

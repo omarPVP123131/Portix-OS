@@ -60,3 +60,13 @@ prueba del tamaño de los reales (núcleo de 3,8 MB, raíz de 52 MB) y comprueba
 queda entre 1 MiB y 2 MiB libre, que los ficheros están y son los mismos (sha256), que KERNEL.BIN y
 ROOTFS.PXR siguen contiguos, que mide menos que con la regla de antes y que la ESP sin raíz sigue
 en `ESP_SIZE_MB`. Con el margen de antes (16 MiB) fallan dos de sus cuatro pruebas.
+
+## Certificación
+
+Run 49727256002 (`ece7ace`), todos los trozos de la suite completa y las comprobaciones del
+repositorio en verde. Anotación de la certificación:
+
+```
+CERTIFICA: la unión de los trozos equivale a la suite completa
+  TOTAL: 3178 | PASSED: 3178 | FAILED: 0  (esperadas: 3178)
+```

@@ -37464,10 +37464,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2651. System Unified Version Verification (2.2.0-alpha.4 Chronos)
+    // 2651. System Unified Version Verification (2.2.0-alpha.5 Chronos)
     {
-        if portix_rt::PORTIX_VERSION == "2.2.0-alpha.4" {
-            println!("[TEST 2651] unified system version matches 2.2.0-alpha.4 verified");
+        if portix_rt::PORTIX_VERSION == "2.2.0-alpha.5" {
+            println!("[TEST 2651] unified system version matches 2.2.0-alpha.5 verified");
         } else {
             println!("[TEST 2651] unified system version mismatch: {}", portix_rt::PORTIX_VERSION);
         }
@@ -39268,15 +39268,27 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 2771] PENDIENTE: ANSI Terminal Escape Code Rendering & Raw Mode (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 2772. Integrated Editor File Persistence in FAT32 (/tmp/pvi_out.txt)
+    // 2772. Integrated Editor File Persistence (/tmp/test_posix_2772.txt)
     {
+        // [T-233] Antes usaba /tmp/pvi_out.txt, el fichero que deja `pvi --test`.
+        // La suite lo lanza como root antes de test_posix (sección del cargador
+        // ELF) y lo deja 0644 de root; aquí ya somos 1001 (TEST 2298), y desde
+        // T-189 open(O_WRONLY|O_TRUNC) da EACCES, como en Linux. Un fichero
+        // propio comprueba lo mismo (escribir y releer idéntico) sin depender
+        // de quién pasó antes por /tmp.
+        let ruta = "/tmp/test_posix_2772.txt";
         let test_content = b"// pvi persistent test content\nfn test() { return 42; }\n";
-        let wr_ok = portix_rt::fs::write("/tmp/pvi_out.txt", test_content).is_ok();
-        let rd_ok = portix_rt::fs::read("/tmp/pvi_out.txt").map(|v| v == test_content).unwrap_or(false);
+        // [T-233] El errno de cada llamada: «wr=false» solo no decía qué fallaba.
+        let wr = portix_rt::fs::write(ruta, test_content);
+        let rd = portix_rt::fs::read(ruta);
+        let wr_ok = wr.is_ok();
+        let rd_ok = rd.as_ref().map(|v| v.as_slice() == &test_content[..]).unwrap_or(false);
         if wr_ok && rd_ok {
-            println!("[TEST 2772] integrated editor file persistence in fat32 filesystem (/tmp/pvi_out.txt) verified");
+            println!("[TEST 2772] persistencia de un fichero del editor: escrito y releido identico en {}", ruta);
         } else {
-            println!("[TEST 2772] editor persistence failed: wr={}, rd={}", wr_ok, rd_ok);
+            let st = portix_rt::fs::stat("/tmp").map(|s| s.st_mode).unwrap_or(0);
+            println!("[TEST 2772] editor persistence failed: wr={}, rd={} (write={:?}, read={:?}, /tmp modo={:o})",
+                     wr_ok, rd_ok, wr.err(), rd.as_ref().err().copied(), st);
         }
     }
 

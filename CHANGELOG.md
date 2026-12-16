@@ -6,7 +6,17 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.4. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con la línea base que termina, T-220, run 49685382526, `fb4d057`, la última; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.5. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con la línea base que termina, T-220, run 49685382526, `fb4d057`, la última; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+
+## [v2.2.0-alpha.5] - 2026-11-28 (preversión de la 2.2.0: la suite rápida ring3 vuelve a pasar)
+
+Quinta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.4. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
+
+**Pruebas: TEST 2772 ya no depende de quién pasó antes por `/tmp` (T-233, RFC-0014).** Evidencias en [`docs/evidencias/t233/`](docs/evidencias/t233/antes.md).
+- *Antes:* la «Suite rápida — ring3» fallaba en cada push (18 push consultados, desde `4b26155`; siempre 2686/2685/1) y la local en cada pasada (2810/2811), en TEST 2772: `wr=false, rd=false`, sin errno. No era intermitente. La causa medida: `write` daba `-13` (EACCES). `pvi --test`, lanzado como root en el mismo arranque, deja `/tmp/pvi_out.txt` en `0644` y de root; `test_posix` ya es 1001 (TEST 2298) y desde T-189 el núcleo aplica los permisos, como Linux.
+- *Cambio:* TEST 2772 escribe y relee su propio fichero, `/tmp/test_posix_2772.txt`, y si falla escribe el errno de cada llamada y el modo de `/tmp`. El núcleo no cambia.
+- *Control:* la suite rápida local, dos pasadas seguidas: **2811/2811/0** las dos, con TEST 2772 en PASS.
+- *Resultado:* pendiente de la suite completa.
 
 ## [v2.2.0-alpha.4] - 2026-11-28 (preversión de la 2.2.0: la línea base termina en la CI)
 

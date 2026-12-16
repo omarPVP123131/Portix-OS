@@ -33,12 +33,12 @@ import qemu_console  # [2.2.0] consola por virtio-console (o UART con PORTIX_CON
 # versión impresa por un programa la toman de aquí (scripts/subir_version.py).
 def _version_portix():
     _rs = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kernel", "src", "version.rs")
-    # T-232: con preversión (2.2.0-alpha.4) si la hay; se compara como texto, no como regex.
+    # T-232: con preversión (2.2.0-alpha.5) si la hay; se compara como texto, no como regex.
     _m = re.search(r'PORTIX_VERSION: &str = "(\d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?)"', open(_rs, encoding="utf-8").read())
     return _m.group(1) if _m else "0.0.0"
 VERSION = _version_portix()
 # T-232: el JSON de /api/status de httpd lleva la versión dos veces («version» y «web_server»):
-# 165 bytes fijos más dos veces su longitud (175 con «2.1.1», 191 con «2.2.0-alpha.4»).
+# 165 bytes fijos más dos veces su longitud (175 con «2.1.1», 191 con «2.2.0-alpha.5»).
 _LONGITUD_API_STATUS = 165 + 2 * len(VERSION)
 
 if __package__:
@@ -6386,7 +6386,7 @@ class PortixHeadlessRunner:
         ("[TEST 2769] ring-3 shell history command tracking and inspection verified", "TEST 2769: Ring-3 Shell history Command Tracking"),
         ("[TEST 2770] pty interactive command execution pipeline (sh over /dev/ptmx) verified", "TEST 2770: PTY Interactive Command Pipeline"),
         ("[TEST 2771] ansi terminal escape code rendering and raw mode line discipline verified", "TEST 2771: ANSI Terminal Escape Code Rendering & Raw Mode"),
-        ("[TEST 2772] integrated editor file persistence in fat32 filesystem (/tmp/pvi_out.txt) verified", "TEST 2772: Editor File Persistence (/tmp/pvi_out.txt)"),
+        ("[TEST 2772] persistencia de un fichero del editor: escrito y releido identico en /tmp/test_posix_2772.txt", "TEST 2772: Editor File Persistence (/tmp/test_posix_2772.txt)"),
         ("[TEST 2773] multi-epoch stress test: memory allocation, networking, signals, vfs verified", "TEST 2773: Multi-Epoch Stress Test (Mem, Net, Sig, VFS)"),
         ("[TEST 2774] zero memory leaks, kernel faults, and tlb consistency across all subsystems verified", "TEST 2774: Zero Memory Leaks & TLB Consistency"),
         ("[TEST 2775] Epoch LXIII Grand Master Conformance", "TEST 2775: Epoch LXIII Grand Master Utilities & Stability"),
@@ -8804,7 +8804,7 @@ def _marca_cpu_esperada():
 def _aceleracion():
     """[2.1.1] KVM si el anfitrión lo ofrece (los runners Linux de GitHub lo
     tienen). PORTIX_ACCEL=tcg fuerza la emulación (lo único que había hasta la
-    2.2.0-alpha.4). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
+    2.2.0-alpha.5). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
     probar sin KVM el camino que usan los binarios x86-64-v3."""
     modo = os.environ.get("PORTIX_ACCEL", "auto")
     if modo == "tcg-max":

@@ -135,7 +135,7 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8, _envp: *const *const u
 
     match arg1.as_deref() {
         Some("-v") | Some("--version") => {
-            println!("aplay (Portix Audio PCM Player) 2.2.0-alpha.4");
+            println!("aplay (Portix Audio PCM Player) 2.2.0-alpha.5");
             println!("Controlador: AC97 / Intel HDA / Direct DMA (/dev/dsp)");
             0
         }

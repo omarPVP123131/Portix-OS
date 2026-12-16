@@ -52,6 +52,7 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -79,6 +80,85 @@ EXCLUIDOS = {"base-files", "debianutils", "libc-bin", "dpkg", "install-info",
 PODAR = ("usr/share/doc/", "usr/share/man/", "usr/share/info/",
          "usr/share/locale/", "usr/share/lintian/", "usr/share/bug/",
          "usr/share/menu/")
+
+# [T-237] Conversores de glibc (`gconv`). libc6 de trixie trae 253 módulos (8 MB: IBM, BIG5,
+# CNS…); en la raíz llaman a `iconv_open` bash, diff, cmp, sdiff, diff3 y printf. Se queda el
+# conjunto base que el propio glibc declara en `gconv-modules` (8 módulos, 165 KB: ISO-8859-1,
+# ISO-8859-15, CP1252, ANSI_X3.110, UTF-16, UTF-32, UNICODE y UTF-7) y se quitan
+# `gconv-modules.d/gconv-modules-extra.conf`, que declara el resto, sus módulos y
+# `gconv-modules.cache`, que los nombraría (sin caché glibc lee `gconv-modules`). La suite
+# completa no pierde comprobaciones con esto. Para recuperar el resto dentro de Portix:
+# `pkg deb-add libc6` o cualquier paquete que dependa de él vuelve a desplegar libc6 entero (la
+# base no lo registra como instalado); la suite lo prueba con `pkg deb-add hello` (T-004).
+# Medida en docs/evidencias/t237/medida.md.
+GCONV_DIR = "usr/lib/x86_64-linux-gnu/gconv"
+GCONV_REQUIRED_MODULES = ("UTF-16", "ISO8859-1")
+
+
+@dataclass(frozen=True)
+class GconvPruneResult:
+    """Lo que deja `prune_gconv`: módulos que quedan y bytes que quedan y que se quitaron."""
+    kept_modules: list[str]
+    kept_bytes: int
+    removed_bytes: int
+
+
+def declared_gconv_modules(config_text: str) -> set[str]:
+    """Ficheros (sin `.so`) que nombran las líneas `module` de un `gconv-modules`."""
+    modules = set()
+    for line in config_text.splitlines():
+        fields = line.split("#", 1)[0].split()
+        if len(fields) >= 4 and fields[0] == "module":
+            modules.add(fields[3])
+    return modules
+
+
+def _remove_file(path: Path) -> int:
+    size = path.lstat().st_size
+    path.unlink()
+    return size
+
+
+def _remove_extra_configs(gconv_dir: Path) -> int:
+    """Quita `gconv-modules.d/` (declara los módulos que no quedan) y la caché, que los nombra."""
+    removed = 0
+    extra_dir = gconv_dir / "gconv-modules.d"
+    if extra_dir.is_dir():
+        for config in sorted(extra_dir.iterdir()):
+            removed += _remove_file(config)
+        extra_dir.rmdir()
+    cache = gconv_dir / "gconv-modules.cache"
+    if cache.exists():
+        removed += _remove_file(cache)
+    return removed
+
+
+def _installed_modules(gconv_dir: Path) -> list[str]:
+    return sorted(f.stem for f in gconv_dir.iterdir() if f.suffix == ".so")
+
+
+def prune_gconv(root: Path) -> GconvPruneResult:
+    """Deja en `GCONV_DIR` solo los módulos que declara `gconv-modules`."""
+    gconv_dir = Path(root) / GCONV_DIR
+    base_config = gconv_dir / "gconv-modules"
+    if not base_config.is_file():
+        raise SystemExit(f"[BASE] ERROR: no existe {GCONV_DIR}/gconv-modules (¿cambió libc6?)")
+    declared = declared_gconv_modules(base_config.read_text(encoding="utf-8", errors="replace"))
+    for required in GCONV_REQUIRED_MODULES:
+        if required not in declared or not (gconv_dir / f"{required}.so").is_file():
+            raise SystemExit(f"[BASE] ERROR: gconv-modules no declara {required} o falta su módulo")
+
+    removed_bytes = _remove_extra_configs(gconv_dir)
+    for module in _installed_modules(gconv_dir):
+        if module not in declared:
+            removed_bytes += _remove_file(gconv_dir / f"{module}.so")
+
+    kept = _installed_modules(gconv_dir)
+    if set(kept) != declared:
+        raise SystemExit(f"[BASE] ERROR: gconv incoherente: módulos {kept}, declarados {sorted(declared)}")
+    kept_bytes = sum(f.stat().st_size for f in gconv_dir.iterdir() if f.is_file())
+    return GconvPruneResult(kept, kept_bytes, removed_bytes)
+
 
 BASHRC_PORTIX = r"""# /etc/bash.bashrc — generado por scripts/paquetes_base.py (Portix OS)
 # Se lee en cada bash interactivo. Para cambios personales usa ~/.bashrc.
@@ -423,6 +503,9 @@ def inyectar(destino: Path, paquetes: list[str] | None = None) -> list[str]:
         log(f"{campos['Package']} {campos['Version']}: {n} entradas")
     enlaces_bin(destino)
     configurar(destino)
+    gconv = prune_gconv(destino)
+    log(f"gconv: quedan {len(gconv.kept_modules)} módulos ({' '.join(gconv.kept_modules)}), "
+        f"{gconv.kept_bytes} bytes; quitados {gconv.removed_bytes} bytes")
     for imprescindible in ("bash", "nano", "cp", "mv", "rm", "od", "grep", "sed"):
         if not (destino / "usr" / "bin" / imprescindible).exists():
             raise SystemExit(f"[BASE] ERROR: tras la extracción no existe usr/bin/{imprescindible}")

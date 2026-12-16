@@ -107,7 +107,8 @@ Aprobada (RFC-0011):
 | [0025](rfc/RFC-0025-credenciales.md) | Credenciales en las llamadas que actúan sobre otros (urgente) | **Aprobada** | 0 |
 
 **Tickets:** 196 en [`TICKETS.md`](TICKETS.md): 73 hechos, 32 listos, 88 en espera de su etapa,
-3 del usuario y ninguno bloqueado (las 25 RFC están aprobadas y sin preguntas abiertas).
+3 del usuario y ninguno bloqueado (las 25 RFC están aprobadas; la pregunta 6 de RFC-0024, abierta,
+no bloquea ningún ticket).
 
 ## 5. Decisiones
 
@@ -171,10 +172,12 @@ Aprobada (RFC-0011):
 | 2026-11-28 | Preversiones: cada ticket certificado sube `2.2.0-alpha.N` y la CI la publica como pre-release con las imágenes; la menor sigue siendo una etapa cerrada | 0003 | T-232 |
 | 2026-11-28 | Ajuste de los que chocan: T-188 con T-223; T-182 y T-183 al pulido del escritorio; T-184 con DOOM; T-226 adelantado, instalado dentro con `pkg deb-add` | 0003, 0015, 0016 | T-188, T-182 … T-184, T-226 |
 | 2026-11-28 | El aviso del cargador UEFI se corrige y el cargador también compila con `-D warnings` | 0024 | T-218 |
+| 2026-11-28 | Regla 12 («regla de oro»): el código en inglés y con prácticas de código limpio; documentación y comentarios en español. Desde T-237 en el código nuevo | 0024 | T-237 |
 
 ### Pendientes
 
-Ninguna abierta: las de T-140 (RFC-0003, pregunta 4, y RFC-0024, preguntas 1–5) se decidieron el 2026-11-28.
+Las de T-140 (RFC-0003, pregunta 4, y RFC-0024, preguntas 1–5) se decidieron el 2026-11-28. Abierta: RFC-0024,
+pregunta 6 (la regla 12 en el código que ya existe: solo lo nuevo, renombrar por zonas o un script que lo compruebe).
 Las próximas preguntas serán de diseño
 concreto: una RFC por idea de la ABI nativa, la firma de módulos, el formato del traspaso de estado…
 Cada una se pregunta cuando su etapa se acerque.

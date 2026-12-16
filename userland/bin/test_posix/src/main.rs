@@ -37520,10 +37520,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2651. System Unified Version Verification (2.2.0-alpha.10 Chronos)
+    // 2651. System Unified Version Verification (2.2.0-alpha.11 Chronos)
     {
-        if portix_rt::PORTIX_VERSION == "2.2.0-alpha.10" {
-            println!("[TEST 2651] unified system version matches 2.2.0-alpha.10 verified");
+        if portix_rt::PORTIX_VERSION == "2.2.0-alpha.11" {
+            println!("[TEST 2651] unified system version matches 2.2.0-alpha.11 verified");
         } else {
             println!("[TEST 2651] unified system version mismatch: {}", portix_rt::PORTIX_VERSION);
         }
@@ -57091,7 +57091,7 @@ fn t180_errno() -> Result<alloc::string::String, alloc::string::String> {
     if n_antes != n_despues || antes != despues {
         mal.push_str(" un chdir que falla cambio el directorio actual;");
     }
-    // Una ruta de 70 bytes entra entera en el cwd y getcwd la devuelve igual;
+    // Una ruta de 72 bytes entra entera en el cwd y getcwd la devuelve igual;
     // antes el cwd medía 64 bytes y chdir la cortaba en silencio a 63 (el
     // proceso quedaba en otro directorio).
     let larga = b"/tmp/t180_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\0";
@@ -57117,7 +57117,7 @@ fn t180_errno() -> Result<alloc::string::String, alloc::string::String> {
         mal.push_str(&alloc::format!(" chdir(/tmp) da {} y getcwd {};", r_tmp, n_tmp));
     }
     if !mal.is_empty() { return Err(mal); }
-    Ok(alloc::string::String::from("ENOENT sin la ruta, ENOTDIR con un fichero en el camino, cwd de 70 bytes entero, ENOENT con la ruta vacia en las 15 llamadas que buscan una ruta"))
+    Ok(alloc::string::String::from("ENOENT sin la ruta, ENOTDIR con un fichero en el camino, cwd de 72 bytes entero, ENOENT con la ruta vacia en las 15 llamadas que buscan una ruta"))
 }
 
 // ── T-187: access mira el modo (TEST 4980) ───────────────────────────────────

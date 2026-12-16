@@ -7,7 +7,6 @@
 """
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 import sys
@@ -21,7 +20,6 @@ import codigo_vivo as cv  # noqa: E402
 import rust_anfitrion  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
-EN_CI = os.environ.get("GITHUB_ACTIONS") == "true"
 
 
 class Comprobador(unittest.TestCase):

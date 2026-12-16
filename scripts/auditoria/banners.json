@@ -246,6 +246,12 @@
      "if (fallos == 0)"
     ]
    },
+   "[T237-PASS]": {
+    "fichero": "scripts/sondas/t237_iconv.c",
+    "guardas": [
+     "if (failure_count == 0)"
+    ]
+   },
    "[T006-PASS]": {
     "fichero": "scripts/sondas/t006_cpp.cpp",
     "guardas": [
@@ -402,6 +408,8 @@
    "Window Manager: Ext2 Filesystem Mount": "condicional",
    "T-005: las 6 comprobaciones de hilos pasan (el programa lo decide, no la suite)": "condicional",
    "T-017: las 5 comprobaciones pasan (el programa lo decide, no la suite)": "condicional",
+   "T-237: con la raiz de la imagen, UTF-16 e ISO-8859-1 convierten con los bytes exactos e IBM037 no esta (EINVAL)": "condicional",
+   "T-237: tras reinstalar libc6 con pkg deb-add, IBM037 vuelve a convertir (el resto de gconv se recupera asi)": "condicional",
    "T-015: 50 sueños de 100 ms, ninguno vuelve antes y el núcleo coincide con el fixture": "condicional",
    "T-028: con todos los demás procesos durmiendo el reloj sigue avanzando": "condicional",
    "T-015: el paso FIFO de T-001 (cat fifo & + wait) repetido 10 veces sin cuelgue": "condicional",

@@ -91,6 +91,13 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
     con un `.rs` que ningún `mod` declara o con un guion que nada alcanza desde los workflows y no
     está en `scripts/codigo_vivo_excepciones.txt` con su motivo. El nightly de Rust va fijado, para que un lint nuevo no rompa
     el build sin cambiar el código (T-219).
+12. **El código, en inglés; la documentación y los comentarios, en español** (decisión del usuario,
+    «regla de oro»). Los nombres que se escriben (funciones, tipos, variables, constantes, módulos,
+    ficheros de código nuevos) van en inglés y siguen prácticas de código limpio: nombres que dicen
+    lo que son, funciones cortas con una sola tarea, sin tuplas anónimas donde un tipo con nombre
+    se entiende mejor. Comentarios, docstrings, documentos, mensajes del CHANGELOG y textos que lee
+    el usuario siguen en español. Se aplica al código nuevo desde T-237; el código que ya existe
+    con nombres en español no se renombra de golpe (ver «Preguntas para el usuario»).
 
 **Guía de estilo, no regla:** nombres descriptivos, funciones cortas, comentar el porqué, documentar
 los registros que toca una rutina de ensamblador. Siguen en `CODING_STANDARDS.md` como guía; no
@@ -98,7 +105,13 @@ se comprueban y no bloquean un cambio.
 
 ## Preguntas para el usuario
 
-Ninguna abierta. Las cinco de T-140 las decidió el usuario el 2026-11-28 (abajo, en «Decisiones»).
+Las cinco de T-140 las decidió el usuario el 2026-11-28 (abajo, en «Decisiones»). Abierta:
+
+6. **Regla 12 en el código que ya existe.** Casi todo el código actual tiene nombres en español.
+   Opciones: (a) solo el código nuevo y lo que un cambio reescribe (recomendada: no mezcla un
+   renombrado masivo con cambios de comportamiento); (b) un ticket por zona que renombre con la
+   suite completa detrás; (c) un script que falle con nombres en español en las líneas nuevas de
+   un diff. Hasta que se decida se aplica (a) y la regla se revisa a mano en cada cambio.
 
 ## Decisiones
 
@@ -124,6 +137,11 @@ Ninguna abierta. Las cinco de T-140 las decidió el usuario el 2026-11-28 (abajo
   cerrar, y bien, todo lo que preocupaba del estado del proyecto. Entra la regla 11 (lo que no
   corre en la CI se borra; `legacy/` se queda como archivo con README) con T-222, el nightly fijado
   (T-219) y `// SAFETY:` en `syscall/` y `mem/` antes que el resto de la deuda (T-224).
+
+- **2026-11-28 · Regla 12 (decisión del usuario).** «La convención principal es escribir el código
+  en inglés usando prácticas de clean code, solo documentación y comentarios en español; es una
+  regla de oro.» Aplicada desde T-237 (`prune_gconv` en `scripts/paquetes_base.py`,
+  `scripts/sondas/t237_iconv.c`, `scripts/test_t237_gconv.py`). Queda abierta la pregunta 6.
 
 ## Criterio de aceptación
 

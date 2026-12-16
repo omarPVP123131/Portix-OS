@@ -33,12 +33,12 @@ import qemu_console  # [2.2.0] consola por virtio-console (o UART con PORTIX_CON
 # versión impresa por un programa la toman de aquí (scripts/subir_version.py).
 def _version_portix():
     _rs = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kernel", "src", "version.rs")
-    # T-232: con preversión (2.2.0-alpha.10) si la hay; se compara como texto, no como regex.
+    # T-232: con preversión (2.2.0-alpha.11) si la hay; se compara como texto, no como regex.
     _m = re.search(r'PORTIX_VERSION: &str = "(\d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?)"', open(_rs, encoding="utf-8").read())
     return _m.group(1) if _m else "0.0.0"
 VERSION = _version_portix()
 # T-232: el JSON de /api/status de httpd lleva la versión dos veces («version» y «web_server»):
-# 165 bytes fijos más dos veces su longitud (175 con «2.1.1», 191 con «2.2.0-alpha.10»).
+# 165 bytes fijos más dos veces su longitud (175 con «2.1.1», 191 con «2.2.0-alpha.11»).
 _LONGITUD_API_STATUS = 165 + 2 * len(VERSION)
 
 if __package__:
@@ -2812,6 +2812,23 @@ class PortixHeadlessRunner:
         # verifica Size+SHA256 de cada .deb, desempaqueta ar/xz/tar sin modificar nada y crea /lib64 -> usr/lib64.
         # Despues GNU Hello (ELF dinamico contra glibc) arranca con el ld-linux de Debian. Sin red FALLA todo.
         print("\n[*] Validating T-004 (glibc 2.41 de Debian y un .deb de la distro corren dentro de Portix):")
+        # [T-237] iconv con los conversores que deja paquetes_base.py: un programa dinamico (glibc de la
+        # raiz, no la del anfitrion) convierte a UTF-16 y a ISO-8859-1 con los bytes exactos, da EILSEQ
+        # con el euro en ISO-8859-1, y no encuentra IBM037 (quitado). Tras `pkg deb-add hello`, que
+        # reinstala libc6 entero, IBM037 vuelve: es la forma de recuperar el resto, y se prueba abajo.
+        print("  [T-237] iconv con los conversores base de glibc (va dentro de T-004: el resto vuelve con pkg deb-add libc6)")
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        iconv_probe_src = os.path.join(repo_root, "scripts", "sondas", "t237_iconv.c")
+        iconv_probe_bin = os.path.join(repo_root, "build", "packages", "t237_iconv")
+        try:
+            compile_run = subprocess.run(["gcc", "-O1", *AVISOS_C, "-o", iconv_probe_bin, iconv_probe_src], capture_output=True, text=True, timeout=120)
+            probe_compiled = compile_run.returncode == 0 and os.path.isfile(iconv_probe_bin)
+        except Exception:
+            probe_compiled = False
+        self.results["T-237: t237_iconv.c compilado por el gcc del anfitrion (dinamico: usa la glibc de Portix)"] = probe_compiled
+        print(f"  {GREEN}✓{RESET} T-237: t237_iconv.c compilado en el anfitrion (dinamico) [PASS]" if probe_compiled else f"  {RED}✗{RESET} T-237: no se pudo compilar t237_iconv.c en el anfitrion [FAIL]")
+        self.execute_and_verify("run curl -o /usr/local/t237 http://10.0.2.2:8000/t237_iconv", "guardado exitosamente en '/usr/local/t237'", "T-237: binario de iconv descargado al ext2", timeout=60.0)
+        self.execute_and_verify("run /usr/local/t237 base", "[T237-PASS] iconv base: UTF-16, ISO-8859-1 e IBM037 como se espera", "T-237: con la raiz de la imagen, UTF-16 e ISO-8859-1 convierten con los bytes exactos e IBM037 no esta (EINVAL)", timeout=60.0)
         idx_deb = self.get_log_len()
         _t0_deb = time.monotonic()
         if getattr(self, "cache_pkgs", False):
@@ -2847,6 +2864,8 @@ class PortixHeadlessRunner:
         idx_t004b = self.get_log_len()
         self.execute_and_verify("run /bin/busybox sh /usr/src/prueba_t004b.sh", "[T004B-PASS] InRelease real aceptado y InRelease manipulado rechazado (firma OpenPGP verificada de verdad)", "T-004: guion busybox: InRelease real aceptado, InRelease con un byte cambiado rechazado", timeout=60.0)
         self.check_pattern("[DEB-VERIFY-RECHAZADO] /tmp/InRelease.mal: la firma RSA del emisor B8E5F13176D2A7A75220028078DBA3BC47EF2265 NO verifica: contenido alterado o firma falsa", "T-004: el rechazo nombra la causa exacta (firma de clave confiada que no cuadra con el contenido)", start_idx=idx_t004b, timeout=2.0)
+        # [T-237] `pkg deb-add hello` acaba de reinstalar libc6 entero: los conversores quitados vuelven.
+        self.execute_and_verify("run /usr/local/t237 completo", "[T237-PASS] iconv completo: UTF-16, ISO-8859-1 e IBM037 como se espera", "T-237: tras reinstalar libc6 con pkg deb-add, IBM037 vuelve a convertir (el resto de gconv se recupera asi)", timeout=60.0)
         # [T-004c] glibc en ancho: 21 .deb mas (bash, coreutils, grep, sed, findutils, diffutils y sus
         # dependencias: libtinfo6, libacl1, libpcre2, libssl3t64, libsystemd0...) y un guion que exige
         # valores exactos de sort, sha256sum (libcrypto 3), grep, sed, cp+cmp, find (openat/newfstatat con
@@ -8340,7 +8359,7 @@ class PortixHeadlessRunner:
         ("[TEST 5014] bind de AF_UNIX como Linux", "TEST 5014: bind de AF_UNIX: ruta relativa al cwd, EADDRINUSE con la ruta ocupada, modo con umask, error si el nodo no se crea (T-223)"),
         ("[TEST 5015] bind de AF_UNIX sin privilegios", "TEST 5015: bind de AF_UNIX como uid 1001: EACCES sin escritura en el directorio, nodo suyo con umask, EADDRINUSE antes que EACCES (T-223)"),
         ("[TEST 5016] bind de TCP y UDP con EADDRINUSE y SO_REUSEADDR como Linux", "TEST 5016: bind de TCP y UDP: EADDRINUSE con el puerto ocupado, SO_REUSEADDR guardado (T-188)"),
-        ("[TEST 5017] chdir y la ruta vacia con el errno de Linux", "TEST 5017: chdir da ENOENT sin la ruta y ENOTDIR con un fichero en el camino, y una ruta de 70 bytes entra entera en el cwd; la ruta vacia da ENOENT en chdir, stat, lstat, open, openat, fstatat, access, unlink, rmdir, mkdir, rename, truncate, chmod y readlink (T-180)"),
+        ("[TEST 5017] chdir y la ruta vacia con el errno de Linux", "TEST 5017: chdir da ENOENT sin la ruta y ENOTDIR con un fichero en el camino, y una ruta de 72 bytes entra entera en el cwd; la ruta vacia da ENOENT en chdir, stat, lstat, open, openat, fstatat, access, unlink, rmdir, mkdir, rename, truncate, chmod y readlink (T-180)"),
         ("[TEST 4947] un solo nombre de dominio", "TEST 4947: uname y getdomainname con la misma fuente (T-103)"),
         ("[TEST 4948] ptrace con credenciales", "TEST 4948: ptrace solo sobre descendientes propios, PR_SET_PTRACER o root (T-159)"),
         ("[TEST 4949] pidfd_getfd y kcmp con credenciales", "TEST 4949: pidfd_getfd con la regla de ptrace y kcmp con la de lectura (T-159)"),
@@ -8812,7 +8831,7 @@ def _marca_cpu_esperada():
 def _aceleracion():
     """[2.1.1] KVM si el anfitrión lo ofrece (los runners Linux de GitHub lo
     tienen). PORTIX_ACCEL=tcg fuerza la emulación (lo único que había hasta la
-    2.2.0-alpha.10). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
+    2.2.0-alpha.11). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
     probar sin KVM el camino que usan los binarios x86-64-v3."""
     modo = os.environ.get("PORTIX_ACCEL", "auto")
     if modo == "tcg-max":

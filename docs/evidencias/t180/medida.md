@@ -14,7 +14,7 @@ TEST 5017 de `test_posix` (`t180_errno`), con lo que da Linux en cada caso:
 - la ruta vacía en `chdir`, `stat`, `lstat`, `open`, `openat`, `fstatat`, `access`, `unlink`,
   `rmdir`, `mkdir`, `rename` (origen y destino), `truncate`, `chmod` y `readlink`: `ENOENT`;
 - un `chdir` que falla no cambia el directorio actual;
-- `chdir` a un directorio de 70 bytes entra entero y `getcwd` lo devuelve igual;
+- `chdir` a un directorio de 72 bytes entra entero y `getcwd` lo devuelve igual;
 - `chdir(/tmp)` da 0 y `getcwd` dice `/tmp`.
 
 ## Antes
@@ -27,7 +27,7 @@ Núcleo de `799f07f` con la prueba nueva, `headless_runner.py --solo posix` en l
 
 `chmod('')` daba 0: decía que había cambiado el modo de algo. El `ENODEV` de la sonda de T-109 sale
 de `unlink`, `mkdir` y `truncate`, que pasaban la ruta vacía al VFS. La primera versión de la prueba
-no tenía el caso de 70 bytes: el directorio actual del proceso medía 64 bytes y `chdir` copiaba
+no tenía el caso de 72 bytes: el directorio actual del proceso medía 64 bytes y `chdir` copiaba
 `len.min(63)` sin avisar, así que el proceso quedaba en otro directorio (visto al leer el código).
 
 ## Cambio
@@ -53,6 +53,10 @@ Mismo arranque con el cambio:
 Suite rápida local: TOTAL 2815, PASSED 2815, FAILED 0 (la TEST 5017 es nueva: 2814 + 1). Las
 pruebas de chdir que ya había siguen pasando: la TEST 4981 (T-189, que espera `EACCES` en un
 directorio sin x) y la TEST 337 (`fchdir` sobre un fichero).
+
+La línea citada es la de la 2.2.0-alpha.10 y dice «70 bytes», pero la ruta de la prueba mide 72
+(`/tmp/t180_` y 62 `a`). Desde la 2.2.0-alpha.11 (commit de T-237) el mensaje, el comentario de
+`t180_errno` y la etiqueta de la suite dicen 72; la prueba no cambia.
 
 ## Certificación
 

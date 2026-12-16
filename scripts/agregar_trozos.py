@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3179  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3183  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -146,6 +146,8 @@ ESPERADAS = 3179  # comprobaciones de la suite completa (la release exige todas)
 #   TEST 1908 y 2186 cambian de EINVAL a 0 (vmsplice sin segmentos) sin sumar.
 # 3178 -> 3179: T-180 (RFC-0014): chdir da ENOENT sin la ruta y ENOTDIR con un fichero
 #   en el camino, y la ruta vacía da ENOENT; TEST 5017 (+1).
+# 3179 -> 3183: T-237 (RFC-0013): iconv con los conversores base de glibc: compilar, descargar
+#   y ejecutar t237_iconv con la raíz de la imagen, y otra vez tras `pkg deb-add hello` (+4).
 
 
 def cargar_tablas():

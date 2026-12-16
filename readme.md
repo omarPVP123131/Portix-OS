@@ -82,10 +82,14 @@ si no hay disco de persistencia.
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3183/3183/0** en la run
-  [49893800178](https://github.com/omarPVP123131/Portix-OS/actions/runs/49893800178) (`de51ac1`).
+  [49923784701](https://github.com/omarPVP123131/Portix-OS/actions/runs/49923784701) (`85d27e2`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** el fuzzer de syscalls (T-225, 2.2.0-alpha.15, certificado con 3183): hilos que llaman al núcleo con
+- **Lo último:** `// SAFETY:` en cada `unsafe` de `syscall/` y `mem/` (T-224, 2.2.0-alpha.16, certificado
+  con 3183): clippy lo exige ya en los dos, la deuda del núcleo baja de 988 a 673 bloques, las
+  estructuras que se copian al usuario no pueden llevar relleno sin inicializar (`mem::plain`) y
+  justificar cada `unsafe` destapó diez errores, entre ellos que `mremap` con un hueco en el origen
+  paraba el núcleo (T-243). Antes, el fuzzer de syscalls (T-225, 2.2.0-alpha.15, certificado con 3183): hilos que llaman al núcleo con
   argumentos al azar mientras otro desmapea, 5 minutos en cada suite completa y 60 cada noche, y cada
   parada con la semilla que la reproduce. Sus primeros hallazgos, arreglados: `mincore` (T-240) y
   los sockets y `fallocate` (T-241) reservaban en el núcleo la longitud que pidiera el programa;

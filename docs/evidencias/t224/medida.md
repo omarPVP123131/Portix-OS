@@ -141,3 +141,17 @@ Local, árbol de T-224 con la versión 2.2.0-alpha.16, QEMU con TCG:
   comprobadores (`tablero.py --comprobar`, `verificar_estado.py`, `verificar_semantica.py`,
   `verificar_enlaces.py`, `verificar_changelog.py`, `subir_version.py --comprobar`,
   `verificar_reglas.py`, `codigo_vivo.py`, `c_del_repo.py`) con salida 0.
+
+## Certificación
+
+Run 49923784701 (`85d27e2`): la construcción, todos los trozos de la suite completa, las comprobaciones del
+repositorio y el trabajo `fuzz` en verde. Anotaciones:
+
+```
+CERTIFICA: la unión de los trozos equivale a la suite completa
+  TOTAL: 3183 | PASSED: 3183 | FAILED: 0  (esperadas: 3183)
+```
+
+```
+95 rondas, 4093967 llamadas, 0 paradas (0 distintas) en 5.0 min; semilla maestra 0x922e067d91eadd89
+```

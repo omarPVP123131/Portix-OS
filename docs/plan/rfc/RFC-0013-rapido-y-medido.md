@@ -89,5 +89,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `713c94c` | T-204 nuevo (revisión de las retiradas de T-154): páginas gigantes para procesos, con 4546 y 4547 de `test_posix` |
 | `ece7ace` | T-235 hecho: la FAT de UEFI de la ISO mide sus ficheros más 1 MiB (el build se para fuera de 1 a 2 MiB libres); `portix.iso` de 132 098 048 a 117 417 984 bytes; arranca en los cuatro casos de `ci_arranque.py`; certificado 3178/3178/0 en la run 49727256002 |
 | `a74c6dd` | T-237 hecho: `scripts/paquetes_base.py` deja los 8 conversores `gconv` del conjunto base de glibc (165 KB de 8 MB) y quita la configuración y la caché que nombraban los demás; `iconv` a UTF-16 y a ISO-8859-1 probado con una sonda dinámica, y el resto vuelve con `pkg deb-add libc6`; la raíz baja 7 902 002 bytes y `portix.iso` de 117 417 984 a 100 534 272; certificado 3183/3183/0 en la run 49738089116 |
+| `adec8ca` | T-236 hecho: la raíz va una sola vez en `portix.iso`; stage2 lee `\PORTIX\ROOTFS.PXR` de dentro de `efi.img` por su posición en el CD (el build la escribe tras la marca `PXRCDREL` y se para con dos copias); `portix.iso` de 100 534 272 a 55 621 632 bytes; certificado 3183/3183/0 en la run 49740652417 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

@@ -93,3 +93,14 @@ En `iso-bios` la raíz llega entera desde la FAT por stage2:
 [RAMDISK] PXRDISK1 valido: 2048 MiB logicos, 10953 bloques presentes (42 MiB en RAM)
 [EXT2] montado en / (raiz): ramdisk de la ISO device=2
 ```
+
+## Certificación
+
+Run 49740652417 (`adec8ca`): la construcción con `ci_arranque.py` (los cuatro casos y la copia
+única), todos los trozos de la suite completa y las comprobaciones del repositorio en verde.
+Anotación de la certificación:
+
+```
+CERTIFICA: la unión de los trozos equivale a la suite completa
+  TOTAL: 3183 | PASSED: 3183 | FAILED: 0  (esperadas: 3183)
+```

@@ -49,7 +49,7 @@ def kernel_offsets(zone: bytes, kernel_size: int, kernel_lba: int, boot_fat_offs
     image = io.BytesIO(zone)
     for directory83, name83 in KERNEL_FILES_IN_BOOT_FAT:
         try:
-            extent = iso_rootfs.fat32_file_extent(image, boot_fat_offset, directory83, name83)
+            extent = iso_rootfs.fat_file_extent(image, boot_fat_offset, directory83, name83)
         except RuntimeError:
             if directory83 is None:
                 raise

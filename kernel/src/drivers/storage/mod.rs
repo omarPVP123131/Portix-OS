@@ -5,6 +5,8 @@ pub mod gpt;
 pub mod mkfs;
 pub mod ramfs;
 pub mod ramdisk;
+pub mod crc32;
+pub mod zstd;
 pub mod persistencia;
 pub mod instalador;
 pub mod registry;

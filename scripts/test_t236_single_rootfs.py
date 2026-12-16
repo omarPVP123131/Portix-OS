@@ -115,7 +115,7 @@ class SingleRootfsCopyTest(unittest.TestCase):
     def test_rootfs_starts_on_a_cd_sector_whatever_the_kernel_size(self):
         for extra_clusters, esp in self.esp_by_kernel_size.items():
             with open(esp, "rb") as f:
-                extent = iso_rootfs.fat32_file_extent(f, 0, iso_rootfs.FAT_ROOTFS_DIR, iso_rootfs.FAT_ROOTFS_NAME)
+                extent = iso_rootfs.fat_file_extent(f, 0, iso_rootfs.FAT_ROOTFS_DIR, iso_rootfs.FAT_ROOTFS_NAME)
                 self.assertTrue(extent.contiguous)
                 self.assertEqual(extent.offset % SECTOR, 0, f"núcleo con {extra_clusters} clusters más")
                 f.seek(extent.offset)

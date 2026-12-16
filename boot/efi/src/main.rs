@@ -272,7 +272,7 @@ struct _GptEntry {
     name: [u16; 36],
 }
 
-// ── FAT32 structures ────────────────────────────────────────────────────────────
+// ── FAT structures (FAT32 en portix.img; [T-239] FAT16 en la ESP de la ISO) ─────
 
 #[repr(C, packed)]
 struct FatBpb {
@@ -637,20 +637,36 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                 serial_puts(b"EFI:spfat="); hex64(bpb.sectors_per_fat_32 as u64);
             }
             let fat_sector_size = bpb.bytes_per_sector as usize;
+            // [T-239] FAT16 o FAT32 según el número de clusters, como manda la especificación (la
+            // ESP de la ISO es FAT16: FAT32 pide 32,5 MiB como poco). FAT16 tiene el directorio
+            // raíz en una región fija entre las FAT y los datos, y entradas de 2 bytes.
+            let sectors_per_fat = if bpb.sectors_per_fat_16 != 0 { bpb.sectors_per_fat_16 as u64 } else { bpb.sectors_per_fat_32 as u64 };
+            let total_sectors = if bpb.total_sectors_16 != 0 { bpb.total_sectors_16 as u64 } else { bpb.total_sectors_32 as u64 };
+            let root_dir_bytes = bpb.root_entry_count as usize * 32;
+            let root_dir_sectors = if fat_sector_size == 0 { 0 } else { root_dir_bytes.div_ceil(fat_sector_size) as u64 };
+            let root_lba = bpb.reserved_sector_count as u64 + bpb.num_fats as u64 * sectors_per_fat;
+            let cluster_count = if bpb.sectors_per_cluster == 0 { 0 } else {
+                total_sectors.saturating_sub(root_lba + root_dir_sectors) / bpb.sectors_per_cluster as u64
+            };
+            let fat16 = cluster_count < 65525;
+            unsafe { serial_puts(b"EFI:fat16="); hex64(fat16 as u64); }
             let sector_size_compatible = bsiz > 0
                 && fat_sector_size >= 512
                 && fat_sector_size <= 4096
                 && fat_sector_size.is_power_of_two()
                 && (bsiz % fat_sector_size == 0 || fat_sector_size % bsiz == 0);
             if sector_size_compatible
-                && bpb.sectors_per_fat_32 > 0
+                && sectors_per_fat > 0
                 && bpb.sectors_per_cluster > 0
                 && bpb.num_fats > 0
+                && cluster_count >= 4085
             {
                 let spc = bpb.sectors_per_cluster as usize;
                 let fat_lba = bpb.reserved_sector_count as u64;
-                let data_lba = fat_lba + (bpb.num_fats as u64) * (bpb.sectors_per_fat_32 as u64);
+                let data_lba = root_lba + root_dir_sectors;
                 let csize = spc * fat_sector_size;
+                // FAT16: la parte alta del primer cluster (bytes 20-21 de la entrada) no existe.
+                let high_cluster_mask: u32 = if fat16 { 0x0000_FFFF } else { 0xFFFF_FFFF };
 
                 let mut cbuf: *mut c_void = core::ptr::null_mut();
                 let ap_st = allocate_pool(EFI_LOADER_DATA, csize, &mut cbuf);
@@ -673,7 +689,7 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                         }}
                     }
                     let mut read_fat_entry = |cl: u32| -> u32 {
-                        let off = cl as u64 * 4;
+                        let off = cl as u64 * if fat16 { 2 } else { 4 };
                         let sf = off / fat_sector_size as u64;
                         if sf != cached_sf && !fat_buf.is_null() {
                             let byte_offset = (fat_lba + sf) * fat_sector_size as u64;
@@ -692,8 +708,15 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                         if !fat_buf.is_null() {
                             let bo = (off % fat_sector_size as u64) as usize;
                             let ptr = unsafe { (fat_buf as *const u8).add(bo) };
-                            unsafe {
-                                u32::from_le_bytes([*ptr, *ptr.add(1), *ptr.add(2), *ptr.add(3)]) & 0x0FFFFFFF
+                            if fat16 {
+                                // SAFETY: `bo` es par y menor que el sector de la FAT que hay en `fat_buf`.
+                                let entry = unsafe { u16::from_le_bytes([*ptr, *ptr.add(1)]) } as u32;
+                                // Fin de cadena de FAT16 como el de FAT32: las comprobaciones de abajo valen igual.
+                                if entry >= 0xFFF8 { 0x0FFFFFFF } else { entry }
+                            } else {
+                                unsafe {
+                                    u32::from_le_bytes([*ptr, *ptr.add(1), *ptr.add(2), *ptr.add(3)]) & 0x0FFFFFFF
+                                }
                             }
                         } else {
                             0x0FFFFFFF
@@ -702,28 +725,44 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
 
                     // Find PORTIX directory in root
                     let mut portix_cl = 0u32;
-                    let mut pc = bpb.root_cluster;
+                    let mut pc = if fat16 { 0 } else { bpb.root_cluster };
+                    let mut root_chunk = 0usize;
+                    let mut root_end = false;
                     unsafe { serial_puts(b"EFI:root_cl="); hex64(pc as u64); }
                     loop {
-                        let rdc = rdcl!(pc);
+                        // FAT16: la región fija del directorio raíz, de `csize` en `csize` bytes.
+                        let (rdc, limit) = if fat16 {
+                            if root_chunk * csize >= root_dir_bytes { break; }
+                            let byte_offset = root_lba * fat_sector_size as u64 + (root_chunk * csize) as u64;
+                            // SAFETY: `cbuf` mide `csize` bytes (allocate_pool de arriba) y la lectura es de `csize`.
+                            let ok = unsafe {
+                                read_block_io_bytes(
+                                    bio, mid, bsiz, byte_offset, csize, cbuf as *mut u8,
+                                    allocate_pool, free_pool,
+                                ) == EFI_SUCCESS
+                            };
+                            (ok, (root_dir_bytes - root_chunk * csize).min(csize))
+                        } else {
+                            (rdcl!(pc), csize)
+                        };
                         unsafe { serial_puts(b"EFI:rdcl="); hex64(if rdc { 1 } else { 0 }); }
                         if !rdc { break; }
                         let dirs = unsafe { core::slice::from_raw_parts(cbuf as *const u8, csize) };
-                        for i in (0..csize).step_by(32) {
+                        for i in (0..limit).step_by(32) {
                             let fb = dirs[i];
-                            if fb == 0x00 { pc = 0; break; }
+                            if fb == 0x00 { root_end = true; break; }
                             if fb == 0xE5 { continue; }
                             if dirs[i+11] == 0x0F { continue; }
                             let sn = &dirs[i..i+11];
                             if sn[0] == b'P' && sn[1] == b'O' && sn[2] == b'R' && sn[3] == b'T' && sn[4] == b'I' && sn[5] == b'X'
                                 && sn[6] == 0x20 && sn[7] == 0x20 && sn[8] == 0x20 && sn[9] == 0x20 && sn[10] == 0x20
                             {
-                                portix_cl = u32::from_le_bytes([dirs[i+26], dirs[i+27], dirs[i+20], dirs[i+21]]);
+                                portix_cl = u32::from_le_bytes([dirs[i+26], dirs[i+27], dirs[i+20], dirs[i+21]]) & high_cluster_mask;
                                 break;
                             }
                         }
-                        if portix_cl != 0 { break; }
-                        if pc == 0 { break; }
+                        if portix_cl != 0 || root_end { break; }
+                        if fat16 { root_chunk += 1; continue; }
                         let n = read_fat_entry(pc);
                         if n < 2 || n >= 0x0FFFFFF8 { break; }
                         pc = n;
@@ -747,10 +786,10 @@ pub unsafe extern "efiapi" fn efi_main(image: EfiHandle, st: *mut EfiSystemTable
                                 if dirs[i+11] == 0x0F { continue; }
                                 let sn = &dirs[i..i+11];
                                 if sn == b"KERNEL  BIN" {
-                                    kcl = u32::from_le_bytes([dirs[i+26], dirs[i+27], dirs[i+20], dirs[i+21]]);
+                                    kcl = u32::from_le_bytes([dirs[i+26], dirs[i+27], dirs[i+20], dirs[i+21]]) & high_cluster_mask;
                                     ksz = u32::from_le_bytes([dirs[i+28], dirs[i+29], dirs[i+30], dirs[i+31]]);
                                 } else if sn == b"ROOTFS  PXR" {
-                                    rcl = u32::from_le_bytes([dirs[i+26], dirs[i+27], dirs[i+20], dirs[i+21]]);
+                                    rcl = u32::from_le_bytes([dirs[i+26], dirs[i+27], dirs[i+20], dirs[i+21]]) & high_cluster_mask;
                                     rsz = u32::from_le_bytes([dirs[i+28], dirs[i+29], dirs[i+30], dirs[i+31]]);
                                 }
                                 if kcl != 0 && rcl != 0 { break; }

@@ -28,11 +28,23 @@
 // la sesión y se pierde al apagar, como en cualquier sistema «live», salvo que
 // haya un disco de persistencia (`persistencia.rs`): entonces cada bloque
 // escrito se guarda también allí y se recupera en el siguiente arranque.
+//
+// [T-239] Versión 2 (la que genera el build; formato completo en
+// `scripts/rootfs_pack.py`): la cabecera, el índice y la suma son los de la 1,
+// pero los bloques presentes van en trozos de 64 comprimidos con zstd (~40 →
+// ~12 MiB) y una tabla de trozos con sus CRC-32. Al registrar el disco se
+// comprueba la CRC de todos los frames (un CD dañado rechaza la raíz con un
+// motivo); cada trozo se descomprime (`zstd.rs`) la primera vez que se lee uno
+// de sus bloques, a marcos propios, así que la RAM y el tiempo de arranque sólo
+// pagan lo que se usa. La versión 1 se sigue aceptando.
 
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
 use crate::drivers::serial;
+use crate::drivers::storage::crc32::crc32;
+use crate::drivers::storage::zstd::ZstdDecoder;
 use crate::drivers::storage::ata::{AtaError, DriveId, DriveInfo, DriveType};
 use crate::drivers::storage::traits::BlockDevice;
 use crate::mem::paging;
@@ -78,6 +90,42 @@ pub struct Cabecera {
     /// Suma del índice: junto con `presentes` y `bloques_logicos` identifica
     /// la raíz exacta (la persistencia no se aplica sobre otra versión).
     pub suma: u32,
+    /// [T-239] Bloques presentes por trozo comprimido; 0 en la versión 1 (sin comprimir).
+    pub blocks_per_chunk: usize,
+    pub chunk_count: usize,
+    /// Desplazamiento de la tabla de trozos en el blob.
+    pub chunk_table: usize,
+}
+
+/// [T-239] Un trozo pasa de 1 MiB descomprimido: el build usa 256 KiB.
+const MAX_BLOCKS_PER_CHUNK: usize = 256;
+const CHUNK_ENTRY_SIZE: usize = 16;
+
+/// Entrada de la tabla de trozos de la versión 2.
+#[derive(Clone, Copy)]
+struct ChunkEntry {
+    offset: usize,
+    size: usize,
+    frame_crc: u32,
+    raw_crc: u32,
+}
+
+fn chunk_entry(header: &Cabecera, chunk: usize) -> ChunkEntry {
+    let at = header.chunk_table + chunk * CHUNK_ENTRY_SIZE;
+    ChunkEntry {
+        offset: leer_u32(header.fisica, at) as usize,
+        size: leer_u32(header.fisica, at + 4) as usize,
+        frame_crc: leer_u32(header.fisica, at + 8),
+        raw_crc: leer_u32(header.fisica, at + 12),
+    }
+}
+
+/// Bytes `[offset, offset + len)` del blob. `validar` ya comprobó que el blob
+/// entero está en RAM y dentro del mapa físico directo, y nadie escribe en él.
+fn blob_bytes(physical: usize, offset: usize, len: usize) -> &'static [u8] {
+    // SAFETY: los llamadores sólo piden tramos que `validar` acotó dentro del blob, que está en RAM,
+    // en el mapa físico directo y no se escribe ni se libera mientras el núcleo vive.
+    unsafe { core::slice::from_raw_parts(paging::phys_to_virt(physical + offset) as *const u8, len) }
 }
 
 fn leer_u32(fis: usize, off: usize) -> u32 {
@@ -124,7 +172,8 @@ pub fn validar(fisica: usize, longitud: usize) -> Result<Cabecera, &'static str>
     }
     let firma = unsafe { core::slice::from_raw_parts(paging::phys_to_virt(fisica) as *const u8, 8) };
     if firma != FIRMA { return Err("firma PXRDISK1 ausente"); }
-    if leer_u32(fisica, 8) != 1 { return Err("version desconocida"); }
+    let version = leer_u32(fisica, 8);
+    if version != 1 && version != 2 { return Err("version desconocida"); }
     if leer_u32(fisica, 12) as usize != TAM_BLOQUE { return Err("tamano de bloque no soportado"); }
     let logicos = leer_u64(fisica, 16);
     let presentes = leer_u64(fisica, 24) as usize;
@@ -134,7 +183,12 @@ pub fn validar(fisica: usize, longitud: usize) -> Result<Cabecera, &'static str>
     if logicos == 0 || logicos > (1u64 << 32) { return Err("bloques logicos invalidos"); }
     if presentes as u64 > logicos { return Err("mas bloques presentes que logicos"); }
     if datos % TAM_BLOQUE != 0 || datos < TAM_BLOQUE + presentes * 4 { return Err("desplazamiento de datos invalido"); }
-    if total != datos + presentes * TAM_BLOQUE || total > longitud { return Err("tamano total incoherente"); }
+    let (blocks_per_chunk, chunk_count, chunk_table) = if version == 1 {
+        if total != datos + presentes * TAM_BLOQUE || total > longitud { return Err("tamano total incoherente"); }
+        (0, 0, 0)
+    } else {
+        validate_chunk_layout(fisica, presentes, total, datos, longitud)?
+    };
     let mut s: u32 = 0;
     let mut previo: Option<u32> = None;
     for i in 0..presentes {
@@ -145,7 +199,81 @@ pub fn validar(fisica: usize, longitud: usize) -> Result<Cabecera, &'static str>
         s = s.wrapping_add(b);
     }
     if s != suma { return Err("suma del indice incorrecta"); }
-    Ok(Cabecera { fisica, bloques_logicos: logicos, presentes, total, datos, suma })
+    Ok(Cabecera { fisica, bloques_logicos: logicos, presentes, total, datos, suma, blocks_per_chunk, chunk_count, chunk_table })
+}
+
+/// [T-239] Campos y tabla de trozos de la versión 2: (bloques por trozo, trozos, tabla).
+/// Los frames tienen que ir seguidos desde `datos` y acabar dentro del blob.
+fn validate_chunk_layout(physical: usize, present: usize, total: usize, data: usize, len: usize)
+    -> Result<(usize, usize, usize), &'static str> {
+    if total % TAM_BLOQUE != 0 || total > len || data > total { return Err("tamano total incoherente"); }
+    let blocks_per_chunk = leer_u32(physical, 48) as usize;
+    let chunk_count = leer_u32(physical, 52) as usize;
+    let chunk_table = leer_u32(physical, 56) as usize;
+    if blocks_per_chunk == 0 || blocks_per_chunk > MAX_BLOCKS_PER_CHUNK { return Err("tamano de trozo no soportado"); }
+    if chunk_count != present.div_ceil(blocks_per_chunk) { return Err("numero de trozos incoherente"); }
+    if chunk_table < TAM_BLOQUE + present * 4 || chunk_table + chunk_count * CHUNK_ENTRY_SIZE > data {
+        return Err("tabla de trozos fuera de su sitio");
+    }
+    if crc32(blob_bytes(physical, TAM_BLOQUE, data - TAM_BLOQUE)) != leer_u32(physical, 60) {
+        return Err("CRC del indice y la tabla de trozos incorrecta");
+    }
+    let header = Cabecera {
+        fisica: physical, bloques_logicos: 0, presentes: present, total, datos: data, suma: 0,
+        blocks_per_chunk, chunk_count, chunk_table,
+    };
+    let mut expected = data;
+    for chunk in 0..chunk_count {
+        let entry = chunk_entry(&header, chunk);
+        if entry.offset != expected || entry.size == 0 || entry.size > total - entry.offset {
+            return Err("tabla de trozos incoherente");
+        }
+        expected += entry.size;
+    }
+    Ok((blocks_per_chunk, chunk_count, chunk_table))
+}
+
+/// [T-239] Comprueba la CRC-32 de todos los frames comprimidos (al registrar el
+/// disco: un medio dañado rechaza la raíz entera, no falla a mitad de sesión).
+pub fn verify_chunks(header: &Cabecera) -> Result<(), &'static str> {
+    for chunk in 0..header.chunk_count {
+        let entry = chunk_entry(header, chunk);
+        if crc32(blob_bytes(header.fisica, entry.offset, entry.size)) != entry.frame_crc {
+            return Err("trozo comprimido danado (CRC del frame incorrecta)");
+        }
+    }
+    Ok(())
+}
+
+/// [T-239] Descompresión perezosa de la versión 2.
+struct ChunkCache {
+    decoder: ZstdDecoder,
+    /// Un trozo descomprimido antes de repartirlo en marcos.
+    scratch: Vec<u8>,
+    /// Marco físico con cada bloque presente ya descomprimido (0: todavía no).
+    frames: Vec<usize>,
+}
+
+/// Descomprime el trozo `chunk` y deja cada uno de sus bloques en un marco propio.
+/// Los bloques que ya tienen marco no se tocan (pueden estar escritos).
+fn decompress_chunk(header: &Cabecera, cache: &mut ChunkCache, chunk: usize) -> Result<(), &'static str> {
+    let entry = chunk_entry(header, chunk);
+    let first = chunk * header.blocks_per_chunk;
+    let count = header.blocks_per_chunk.min(header.presentes - first);
+    let raw_len = count * TAM_BLOQUE;
+    if cache.scratch.len() < raw_len { cache.scratch.resize(raw_len, 0); }
+    let raw = &mut cache.scratch[..raw_len];
+    cache.decoder.decompress(blob_bytes(header.fisica, entry.offset, entry.size), raw).map_err(|e| e.describe())?;
+    if crc32(raw) != entry.raw_crc { return Err("CRC del trozo descomprimido incorrecta"); }
+    for (at, block) in raw.chunks_exact(TAM_BLOQUE).enumerate() {
+        let slot = &mut cache.frames[first + at];
+        if *slot != 0 { continue; }
+        let frame = crate::mem::marcos::asignar_sin_limpiar().ok_or("sin memoria para descomprimir la raiz")?;
+        // SAFETY: `frame` es un marco de 4 KiB recién asignado, sólo nuestro, y `block` mide TAM_BLOQUE.
+        unsafe { core::ptr::copy_nonoverlapping(block.as_ptr(), paging::phys_to_virt(frame) as *mut u8, TAM_BLOQUE); }
+        *slot = frame;
+    }
+    Ok(())
 }
 
 pub struct RamDisk {
@@ -153,6 +281,8 @@ pub struct RamDisk {
     /// Bloques escritos que no estaban en el blob: bloque lógico -> marco físico.
     nuevos: BTreeMap<u32, usize>,
     info: DriveInfo,
+    /// [T-239] Estado de la descompresión en la versión 2 (None en la 1).
+    chunks: Option<ChunkCache>,
 }
 
 impl RamDisk {
@@ -180,7 +310,12 @@ impl RamDisk {
             serial,
             modo_dma: 0,
         };
-        RamDisk { cab, nuevos: BTreeMap::new(), info }
+        let chunks = (cab.blocks_per_chunk != 0).then(|| ChunkCache {
+            decoder: ZstdDecoder::new(),
+            scratch: Vec::new(),
+            frames: alloc::vec![0; cab.presentes],
+        });
+        RamDisk { cab, nuevos: BTreeMap::new(), info, chunks }
     }
 
     /// Posición del bloque en el índice del blob (búsqueda binaria).
@@ -196,17 +331,33 @@ impl RamDisk {
     }
 
     /// Dirección virtual del bloque, si existe (blob o escrito en esta sesión).
-    fn bloque_virt(&self, bloque: u32) -> Option<usize> {
-        if let Some(&fis) = self.nuevos.get(&bloque) {
-            return Some(paging::phys_to_virt(fis));
+    /// [T-239] En la versión 2 descomprime su trozo si todavía no lo estaba.
+    fn block_address(&mut self, block: u32) -> Result<Option<usize>, AtaError> {
+        if let Some(&fis) = self.nuevos.get(&block) {
+            return Ok(Some(paging::phys_to_virt(fis)));
         }
-        self.en_blob(bloque)
-            .map(|i| paging::phys_to_virt(self.cab.fisica + self.cab.datos + i * TAM_BLOQUE))
+        let Some(position) = self.en_blob(block) else { return Ok(None) };
+        let header = self.cab;
+        let Some(cache) = self.chunks.as_mut() else {
+            return Ok(Some(paging::phys_to_virt(header.fisica + header.datos + position * TAM_BLOQUE)));
+        };
+        if cache.frames[position] == 0 {
+            let chunk = position / header.blocks_per_chunk;
+            if let Err(reason) = decompress_chunk(&header, cache, chunk) {
+                serial::write_str("[RAMDISK] trozo ");
+                serial::write_usize(chunk);
+                serial::write_str(": ");
+                serial::write_str(reason);
+                serial::write_str("\n");
+                return Err(AtaError::DriveFault);
+            }
+        }
+        Ok(Some(paging::phys_to_virt(cache.frames[position])))
     }
 
-    /// Como `bloque_virt`, pero crea el bloque (a cero) si no existía.
+    /// Como `block_address`, pero crea el bloque (a cero) si no existía.
     fn bloque_virt_escritura(&mut self, bloque: u32) -> Result<usize, AtaError> {
-        if let Some(v) = self.bloque_virt(bloque) { return Ok(v); }
+        if let Some(v) = self.block_address(bloque)? { return Ok(v); }
         let fis = crate::mem::marcos::asignar().ok_or(AtaError::DriveFault)?;
         self.nuevos.insert(bloque, fis);
         Ok(paging::phys_to_virt(fis))
@@ -246,7 +397,7 @@ impl BlockDevice for RamDisk {
             let bloque = (sec / SECTORES_POR_BLOQUE) as u32;
             let off = (sec % SECTORES_POR_BLOQUE) * SECTOR;
             let dst = &mut buf[s * SECTOR..(s + 1) * SECTOR];
-            match self.bloque_virt(bloque) {
+            match self.block_address(bloque)? {
                 Some(v) => unsafe {
                     core::ptr::copy_nonoverlapping((v + off) as *const u8, dst.as_mut_ptr(), SECTOR);
                 },
@@ -267,7 +418,8 @@ impl BlockDevice for RamDisk {
                 let off = (sec % SECTORES_POR_BLOQUE) * SECTOR;
                 let src = &buf[s * SECTOR..(s + 1) * SECTOR];
                 // Escribir ceros en un bloque ausente no necesita marco.
-                if self.bloque_virt(bloque).is_none() && src.iter().all(|&b| b == 0) { continue; }
+                if self.en_blob(bloque).is_none() && !self.nuevos.contains_key(&bloque)
+                    && src.iter().all(|&b| b == 0) { continue; }
                 let v = self.bloque_virt_escritura(bloque)?;
                 unsafe { core::ptr::copy_nonoverlapping(src.as_ptr(), (v + off) as *mut u8, SECTOR); }
                 if tocados.last() != Some(&bloque) { tocados.push(bloque); }
@@ -276,7 +428,7 @@ impl BlockDevice for RamDisk {
         // Fuera de IO_BLOQUE: el disco de persistencia (ATA) lo vuelve a tomar.
         if crate::drivers::storage::persistencia::activa() {
             for b in tocados {
-                if let Some(v) = self.bloque_virt(b) {
+                if let Ok(Some(v)) = self.block_address(b) {
                     let datos = unsafe { core::slice::from_raw_parts(v as *const u8, TAM_BLOQUE) };
                     crate::drivers::storage::persistencia::guardar_bloque(b, datos);
                 }
@@ -317,13 +469,26 @@ pub fn registrar_desde_bootinfo() -> Option<usize> {
             return None;
         }
     };
+    if let Err(m) = verify_chunks(&cab) {
+        serial::write_str("[RAMDISK] blob rechazado: ");
+        serial::write_str(m);
+        serial::write_str("\n");
+        *RECHAZO.lock() = Some(m);
+        return None;
+    }
     serial::write_str("[RAMDISK] PXRDISK1 valido: ");
     serial::write_usize((cab.bloques_logicos as usize) * TAM_BLOQUE / (1024 * 1024));
     serial::write_str(" MiB logicos, ");
     serial::write_usize(cab.presentes);
     serial::write_str(" bloques presentes (");
     serial::write_usize(cab.total / (1024 * 1024));
-    serial::write_str(" MiB en RAM)\n");
+    serial::write_str(" MiB en RAM");
+    if cab.blocks_per_chunk != 0 {
+        serial::write_str(", v2: ");
+        serial::write_usize(cab.chunk_count);
+        serial::write_str(" trozos zstd con CRC correcta, se descomprimen al leerlos");
+    }
+    serial::write_str(")\n");
     let mut rd = RamDisk::nuevo(cab);
     // Disco de persistencia de esta raíz, si lo hay: sus bloques encima del blob.
     crate::drivers::storage::persistencia::cargar_en_arranque(&mut rd);

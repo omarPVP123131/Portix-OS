@@ -39,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import toolchain as _toolchain  # noqa: E402  [T-219] nightly fijado en rust-toolchain.toml
 import iso_rootfs  # noqa: E402  [T-236] una sola copia de la raíz en la ISO
 import boot_zone  # noqa: E402  [T-238] zona de arranque de `install` sin copias del núcleo
+import rootfs_pack  # noqa: E402  [T-239] raíz de la ISO comprimida con zstd (PXRDISK1 v2)
 sys.path.pop(0)
 TOOLCHAIN = _toolchain.mas()      # "+" y el canal de rust-toolchain.toml
 
@@ -105,7 +106,9 @@ ESP_SIZE_MB        = 64
 ESP_ISO_MARGEN       = 1 << 20
 ROOTFS_PADDING_FAT_PATH = "/PORTIX/PAD.BIN"   # [T-236] alinea ROOTFS.PXR a un sector de CD
 ESP_ISO_MARGEN_MAX   = 2 << 20   # check_repo (test_t235_esp_iso.py) falla si se pasa
-FAT32_MIN_SECTORES   = 66600     # por debajo pyfatfs no da FAT32 (65 525 clusters de 512 B)
+# [T-239] La FAT de la ISO es FAT16 (FAT32 pide 65 525 clusters, 32,5 MiB como poco). pyfatfs no
+# formatea FAT16 por debajo de 8400 sectores; y con más de 65 524 clusters ya no sería FAT16.
+FAT16_MIN_SECTORES   = 8448
 
 assert KERNEL_LBA_START % 4 == 0
 
@@ -324,8 +327,9 @@ def _empaquetar_raiz_ram():
     este blob en RAM y el nucleo lo monta como raiz (drivers/storage/ramdisk.rs).
 
     Formato PXRDISK1: cabecera de 4 KiB, indice u32 de los bloques de 4 KiB que
-    no son todo ceros y, a continuacion, esos bloques. La raiz de 2 GiB ocupa
-    asi lo que tiene escrito (~40 MiB) y el resto se lee como ceros.
+    no son todo ceros y esos bloques; la raiz de 2 GiB ocupa asi lo que tiene
+    escrito (~40 MiB) y el resto se lee como ceros. [T-239] Version 2: los
+    bloques van en trozos comprimidos con zstd (~12 MiB); ver rootfs_pack.py.
     """
     if not EXT2_PART_IMG.exists():
         log("[WARN]  sin particion ext2: las ISO arrancaran sin raiz (modo degradado)")
@@ -346,68 +350,25 @@ def _empaquetar_raiz_ram():
                     indice.append(b)
                     bloques.append(blk)
     n = len(indice)
-    datos = (BS + 4 * n + BS - 1) // BS * BS
-    total = datos + n * BS
-    cab = bytearray(BS)
-    cab[0:8] = b"PXRDISK1"
-    struct.pack_into("<IIQQQII", cab, 8, 1, BS, logicos, n, total, datos, sum(indice) & 0xFFFFFFFF)
-    with open(ROOTFS_PXR, "wb") as g:
-        g.write(cab)
-        g.write(struct.pack(f"<{n}I", *indice))
-        g.write(b"\0" * (datos - BS - 4 * n))
-        for blk in bloques:
-            g.write(blk)
-    assert ROOTFS_PXR.stat().st_size == total
+    blob = rootfs_pack.pack(logicos, indice, bloques)
+    ROOTFS_PXR.write_bytes(blob)
     log(f"[OK]    rootfs.pxr — raiz ext2 para las ISO: {tam // 1048576} MiB logicos, "
-        f"{n} bloques con datos ({human(ROOTFS_PXR)})")
+        f"{n} bloques con datos ({n * BS // 1048576} MiB), zstd {rootfs_pack.ZSTD_LEVEL} en trozos "
+        f"de {rootfs_pack.BLOCKS_PER_CHUNK * BS // 1024} KiB ({human(ROOTFS_PXR)})")
     return ROOTFS_PXR
 
 
-def _comprobar_contiguo_fat32(img, directorio, nombre83):
+def _check_contiguous_in_fat(img, directory83, name83):
     """[ISO-RAIZ] El cargador UEFI lee KERNEL.BIN y ROOTFS.PXR como un tramo
-    contiguo desde su primer cluster: se verifica la cadena FAT de verdad."""
+    contiguo desde su primer cluster: se verifica la cadena FAT de verdad.
+    [T-239] FAT16 (ESP de la ISO) o FAT32 (ESP de portix.img): iso_rootfs.fat_file_extent."""
     with open(img, "rb") as f:
-        vbr = f.read(512)
-        bps = struct.unpack_from("<H", vbr, 11)[0]
-        spc = vbr[13]
-        rsv = struct.unpack_from("<H", vbr, 14)[0]
-        nfats = vbr[16]
-        spf = struct.unpack_from("<I", vbr, 36)[0]
-        root = struct.unpack_from("<I", vbr, 44)[0]
-        f.seek(rsv * bps)
-        fat = f.read(spf * bps)
-        datos = (rsv + nfats * spf) * bps
-        csize = spc * bps
-
-        def cadena(c):
-            out = []
-            while 2 <= c < 0x0FFFFFF8 and len(out) < 1 << 22:
-                out.append(c)
-                c = struct.unpack_from("<I", fat, c * 4)[0] & 0x0FFFFFFF
-            return out
-
-        def buscar(dir_cl, n83):
-            for c in cadena(dir_cl):
-                f.seek(datos + (c - 2) * csize)
-                buf = f.read(csize)
-                for i in range(0, csize, 32):
-                    if buf[i] == 0:
-                        return None
-                    if buf[i] == 0xE5 or buf[i + 11] == 0x0F:
-                        continue
-                    if buf[i:i + 11] == n83:
-                        cl = struct.unpack_from("<H", buf, i + 20)[0] << 16 | struct.unpack_from("<H", buf, i + 26)[0]
-                        return cl, struct.unpack_from("<I", buf, i + 28)[0]
-            return None
-
-        d = buscar(root, directorio)
-        e = buscar(d[0], nombre83) if d else None
-        if not e:
-            raise RuntimeError(f"{nombre83!r} no encontrado en el ESP {img}")
-        cl, tam = e
-        cs = cadena(cl)
-        if len(cs) * csize < tam or any(b != a + 1 for a, b in zip(cs, cs[1:])):
-            raise RuntimeError(f"{nombre83.decode()} no es contiguo en {img}: el cargador UEFI no podria leerlo")
+        try:
+            extent = iso_rootfs.fat_file_extent(f, 0, directory83, name83)
+        except RuntimeError as error:
+            raise RuntimeError(f"{name83!r} no encontrado en el ESP {img}: {error}") from error
+    if not extent.contiguous:
+        raise RuntimeError(f"{name83.decode()} no es contiguo en {img}: el cargador UEFI no podria leerlo")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -588,32 +549,56 @@ def _fat_copy(fs, src, dst):
     with fs.openbin(dst, "w") as f: f.write(data)
     log(f"  FAT copy {src.name} -> {dst}  ({len(data)} bytes)")
 
-def _fat32_geometria(img):
-    """[T-235] (bytes por cluster, clusters de datos, clusters libres) de una FAT32, leídos del
-    BPB y de la primera FAT, no de lo que diga la biblioteca."""
+def _fat_usage(img):
+    """[T-235] (bytes por cluster, clusters de datos, clusters libres) de una FAT16 o FAT32, leídos
+    del BPB y de la primera FAT, no de lo que diga la biblioteca."""
     with open(img, "rb") as f:
-        vbr = f.read(512)
-        bps = struct.unpack_from("<H", vbr, 11)[0]
-        spc = vbr[13]
-        rsv = struct.unpack_from("<H", vbr, 14)[0]
-        nfats = vbr[16]
-        total = struct.unpack_from("<H", vbr, 19)[0] or struct.unpack_from("<I", vbr, 32)[0]
-        spf = struct.unpack_from("<I", vbr, 36)[0]
-        clusters = (total - rsv - nfats * spf) // spc
-        f.seek(rsv * bps)
-        fat = f.read(spf * bps)
-    entradas = min(clusters, len(fat) // 4 - 2)
-    libres = sum(1 for c in range(2, entradas + 2)
-                 if struct.unpack_from("<I", fat, c * 4)[0] & 0x0FFFFFFF == 0)
-    return spc * bps, clusters, libres
+        geometry = iso_rootfs.read_fat_geometry(f.read(512))
+        f.seek(geometry.fat_offset)
+        entries = iso_rootfs.fat_entries(geometry, f.read(geometry.fat_size))
+    free = sum(1 for entry in entries[2:geometry.cluster_count + 2] if entry == 0)
+    return geometry.cluster_size, geometry.cluster_count, free
 
 
-def _mkfs_esp(PyFat, out_img, size_bytes):
+def _mkfs_esp(PyFat, out_img, size_bytes, fat16=False):
+    """FAT32 para la ESP de portix.img; [T-239] FAT16 para la de la ISO (ver `_align_fat16_data`)."""
     with open(out_img, "wb") as f: f.truncate(size_bytes)
     fat = PyFat()
-    fat.mkfs(str(out_img), fat_type=PyFat.FAT_TYPE_FAT32, size=size_bytes, label="EFI",
-             volume_id=_volumen_id_estable("EFI"))
+    fat.mkfs(str(out_img), fat_type=PyFat.FAT_TYPE_FAT16 if fat16 else PyFat.FAT_TYPE_FAT32, size=size_bytes,
+             label="EFI", volume_id=_volumen_id_estable("EFI"))
     fat.close()
+    if fat16:
+        _align_fat16_data(out_img)
+
+
+def _align_fat16_data(img):
+    """[T-239] La ESP de la ISO es FAT16: FAT32 exige 65 525 clusters (32,5 MiB como poco) y, con
+    la raíz comprimida, la mitad de la imagen serían ceros. El arranque BIOS lee ROOTFS.PXR por
+    sectores de CD (T-236), pero pyfatfs deja la región de datos de una FAT16 512 bytes después de
+    un sector de CD (1 reservado + 2 FAT + 32 de directorio raíz), con clusters de 1 o 2 KiB: no
+    habría relleno que la alineara. Con el volumen recién formateado (vacío), se suben los
+    sectores reservados lo justo y se desplazan las FAT y el directorio raíz detrás."""
+    with open(img, "r+b") as f:
+        boot = bytearray(f.read(512))
+        geometry = iso_rootfs.read_fat_geometry(bytes(boot))
+        if geometry.bits != 16:
+            raise RuntimeError(f"[T-239] la ESP de la ISO salió FAT{geometry.bits}, no FAT16")
+        shift = -geometry.data_offset % iso_rootfs.CD_SECTOR
+        if shift == 0:
+            return
+        f.seek(geometry.fat_offset)
+        metadata = f.read(geometry.data_offset - geometry.fat_offset)
+        reserved = struct.unpack_from("<H", boot, 14)[0] + shift // geometry.bytes_per_sector
+        struct.pack_into("<H", boot, 14, reserved)
+        f.seek(0)
+        f.write(boot)
+        f.write(bytes(geometry.data_offset + shift - 512))
+        f.seek(geometry.fat_offset + shift)
+        f.write(metadata)
+    with open(img, "rb") as f:
+        aligned = iso_rootfs.read_fat_geometry(f.read(512))
+    if aligned.bits != 16 or aligned.data_offset % iso_rootfs.CD_SECTOR:
+        raise RuntimeError("[T-239] no se pudo alinear la región de datos de la FAT16 a un sector de CD")
 
 
 def _tam_esp_iso(PyFat, out_img, tamanos):
@@ -622,11 +607,11 @@ def _tam_esp_iso(PyFat, out_img, tamanos):
     lo que FAT32 exige. Se formatea de prueba (solo escribe el BPB y las FAT) y se mide; no se
     estima a partir de la fórmula de la biblioteca."""
     mib = 1 << 20
-    minimo = FAT32_MIN_SECTORES * 512
+    minimo = FAT16_MIN_SECTORES * 512
     size = max(minimo, -(-(sum(tamanos) + ESP_ISO_MARGEN) // mib) * mib)
     for _ in range(16):
-        _mkfs_esp(PyFat, out_img, size)
-        csize, clusters, _libres = _fat32_geometria(out_img)
+        _mkfs_esp(PyFat, out_img, size, fat16=True)
+        csize, clusters, _libres = _fat_usage(out_img)
         # 4 directorios (raíz, EFI, EFI/BOOT, PORTIX) de 2 clusters como mucho cada uno
         necesarios = sum(-(-t // csize) for t in tamanos) + 8
         libre = (clusters - necesarios) * csize
@@ -641,7 +626,7 @@ def _tam_esp_iso(PyFat, out_img, tamanos):
 
 def _rootfs_offset_in_esp(esp_img):
     with open(esp_img, "rb") as f:
-        return iso_rootfs.fat32_file_extent(f, 0, iso_rootfs.FAT_ROOTFS_DIR, iso_rootfs.FAT_ROOTFS_NAME).offset
+        return iso_rootfs.fat_file_extent(f, 0, iso_rootfs.FAT_ROOTFS_DIR, iso_rootfs.FAT_ROOTFS_NAME).offset
 
 
 ROOTFS_ALIGNMENT_ATTEMPTS = 4
@@ -681,8 +666,8 @@ def _write_esp_fat32(out_img, raiz_ram, rootfs_padding):
         if rootfs_padding:
             tamanos.append(rootfs_padding)
         size_bytes = _tam_esp_iso(PyFat, out_img, tamanos)
-    _mkfs_esp(PyFat, out_img, size_bytes)
-    log(f"  FAT32 formateada (label=EFI, {size_bytes / 1048576:.0f} MB)")
+    _mkfs_esp(PyFat, out_img, size_bytes, fat16=raiz_ram is not None)
+    log(f"  FAT{16 if raiz_ram is not None else 32} formateada (label=EFI, {size_bytes / 1048576:.0f} MB)")
     fs = PyFatFS(str(out_img), encoding="utf-8")
     try:
         _fat_mkdir(fs, "/EFI")
@@ -702,11 +687,11 @@ def _write_esp_fat32(out_img, raiz_ram, rootfs_padding):
     finally:
         fs.close()
         _restaurar_fecha()  # [T-010] devuelve DosDateTime a la libreria original
-    _comprobar_contiguo_fat32(out_img, b"PORTIX     ", b"KERNEL  BIN")
+    _check_contiguous_in_fat(out_img, b"PORTIX     ", b"KERNEL  BIN")
     if raiz_ram is not None:
-        _comprobar_contiguo_fat32(out_img, b"PORTIX     ", b"ROOTFS  PXR")
+        _check_contiguous_in_fat(out_img, b"PORTIX     ", b"ROOTFS  PXR")
         log("  ESP: KERNEL.BIN y ROOTFS.PXR contiguos (verificado en la FAT)")
-        csize, _clusters, libres = _fat32_geometria(out_img)
+        csize, _clusters, libres = _fat_usage(out_img)
         libre = libres * csize
         if not ESP_ISO_MARGEN <= libre <= ESP_ISO_MARGEN_MAX:
             raise RuntimeError(f"[T-235] la FAT de la ISO deja {libre} bytes libres; tienen que ser "
@@ -2006,7 +1991,7 @@ def _build_data_part(ks):
 </head>
 <body>
   <div class="card">
-    <h1><span>Portix OS</span> <span class="badge">httpd v2.2.0-alpha.13</span></h1>
+    <h1><span>Portix OS</span> <span class="badge">httpd v2.2.0-alpha.14</span></h1>
     <p>Servidor web concurrente HTTP/1.1 ejecutandose en Ring 3 en arquitectura x86_64 pura en Rust.</p>
     <div class="grid">
       <div class="stat"><div class="stat-label">Nucleo</div><div class="stat-val">Rust no_std</div></div>
@@ -2139,7 +2124,7 @@ print("Calculadora Python ejecutada exitosamente.")
         with fs.openbin("/home/user/grabacion.wav", "w") as f: f.write(wav_data)
         log("  FAT create /home/user/grabacion.wav")
 
-        calc_rs = b'''// Calculadora en Rust para Portix OS v2.2.0-alpha.13
+        calc_rs = b'''// Calculadora en Rust para Portix OS v2.2.0-alpha.14
 #![no_std]
 #![no_main]
 
@@ -2211,7 +2196,7 @@ fn main() {
         with fs.openbin("/etc/hosts", "w") as f: f.write(hosts_content)
         log("  FAT create /etc/hosts")
 
-        os_release = b'NAME="Portix OS"\nVERSION="2.2.0-alpha.13 Chronos"\nVERSION_ID="2.2.0-alpha.13"\nID=portix\nPRETTY_NAME="Portix OS 2.2.0-alpha.13 Chronos"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
+        os_release = b'NAME="Portix OS"\nVERSION="2.2.0-alpha.14 Chronos"\nVERSION_ID="2.2.0-alpha.14"\nID=portix\nPRETTY_NAME="Portix OS 2.2.0-alpha.14 Chronos"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
         with fs.openbin("/etc/os-release", "w") as f: f.write(os_release)
         log("  FAT create /etc/os-release")
 
@@ -2337,7 +2322,7 @@ def _build_boot_part():
         fs.close()
         _restaurar_fecha()  # [T-010] restaurar DosDateTime
     if EFIBIN.exists():
-        _comprobar_contiguo_fat32(BOOT_PART_IMG, b"PORTIX     ", b"KERNEL  BIN")
+        _check_contiguous_in_fat(BOOT_PART_IMG, b"PORTIX     ", b"KERNEL  BIN")
     n = BOOT_PART_IMG.stat().st_size // 512
     log(f"[OK]    Particion de arranque FAT32/EFI (/boot): {n // 2048} MB ({n} sectores)")
     return n
@@ -3042,7 +3027,7 @@ def summary():
 
     print()
     print("╔" + "═"*W + "╗")
-    print(row("  PORTIX OS v2.2.0-alpha.13 'Chronos' — RESUMEN DE ARTEFACTOS Y DISTRIBUCION"))
+    print(row("  PORTIX OS v2.2.0-alpha.14 'Chronos' — RESUMEN DE ARTEFACTOS Y DISTRIBUCION"))
     print(sep())
     for p, lbl, uso in entries:
         exists = p.exists() if p else False
@@ -3076,7 +3061,7 @@ def main():
         return
     global _t0; _t0 = time.monotonic()
     print("\n╔══════════════════════════════════════════════════════════════════════╗")
-    print("║          PORTIX OS v2.2.0-alpha.13 — CONSTRUCCION EXPERIMENTAL                ║")
+    print("║          PORTIX OS v2.2.0-alpha.14 — CONSTRUCCION EXPERIMENTAL                ║")
     print("║         Kernel y utilidades Rust • Dual Boot BIOS/UEFI              ║")
     print("╚══════════════════════════════════════════════════════════════════════╝\n")
 

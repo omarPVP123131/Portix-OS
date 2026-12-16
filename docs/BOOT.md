@@ -16,7 +16,7 @@ para UEFI (`portix.vdi` y `portix.vmdk` son `portix.img` convertida):
 |---|---|---|---|
 | `portix.img` (MBR + ESP 0xEF + ext2) | BIOS | `boot.asm` (LBA 0) + `stage2.asm` (LBA 1-64) | ext2 de la partición 3 |
 | `portix.img` | UEFI | `\EFI\BOOT\BOOTX64.EFI` de la partición 2 (ESP) | ext2 de la partición 3 |
-| `portix.iso` (ISO9660, El Torito BIOS + EFI) | BIOS | `boot_cd.img` (boot + stage2 + núcleo) | `\PORTIX\ROOTFS.PXR` de `efi.img`, leída por stage2 en su posición del CD y copiada a RAM (T-236: la raíz va una sola vez en la ISO) |
+| `portix.iso` (ISO9660, El Torito BIOS + EFI) | BIOS | `boot_cd.img` (boot + stage2 + núcleo) | `\PORTIX\ROOTFS.PXR` de `efi.img`, leída por stage2 en su posición del CD y copiada a RAM (T-236: la raíz va una sola vez en la ISO; T-239: comprimida, ver «Raíz de la ISO») |
 | `portix.iso` | UEFI | `BOOTX64.EFI` de `efi.img` | `\PORTIX\ROOTFS.PXR` copiada a RAM |
 
 Disposición de `portix.img`:
@@ -52,10 +52,13 @@ firmware UEFI arranca desde la partición MBR de tipo 0xEF.
   boot image, `0x7C08`-`0x7C17`): si `bi_file` es válido, el núcleo se lee del
   CD en `bi_file + KERNEL_LBA/4`. La tabla la escribe `build.py`
   (`_parchear_bit`) después de xorriso: `-boot-info-table` no admite boot
-  images de más de 32 MiB y el de la ISO (con la raíz) mide unos 54 MB.
-- **Raíz de la ISO**: detrás del núcleo, en el mismo boot image, va el blob
-  PXRDISK1 (`rootfs.pxr`); stage2 lo copia a `0x6000000` y lo anuncia como
-  módulo en la bootinfo (`0x1A80`).
+  images de más de 32 MiB, y el de la ISO llegó a medir unos 54 MB cuando
+  llevaba la raíz (hasta T-236; hoy son el cargador y el núcleo, unos 4 MB).
+- **Raíz de la ISO**: el blob PXRDISK1 (`rootfs.pxr`) va una sola vez, como
+  `\PORTIX\ROOTFS.PXR` dentro de `efi.img` (T-236). stage2 lo lee por su
+  posición en el CD (el build la escribe tras la marca `PXRCDREL`), lo copia a
+  `0x6000000` y lo anuncia como módulo en la bootinfo (`0x1A80`). Ver «Raíz de
+  la ISO» más abajo.
 - **Carga del kernel**: lee `kernel.bin` a `0x200000` vía INT 13h/42h (LBA48).
 - **Puerta A20**: habilitada vía puerto `0x92`.
 - **VESA**: INT 10h/4F01 (info de modo), INT 10h/4F02 (seleccionar modo).
@@ -66,6 +69,33 @@ firmware UEFI arranca desde la partición MBR de tipo 0xEF.
 - **BootInfo**: escribe `PortixBootInfo` en `0xE00000` con magic
   `0x50525458424F4F54` ("PRTXBOOT").
 - **Salto**: far jump al kernel en `0x200000` (RDI = `0xE00000`).
+
+---
+
+## Raíz de la ISO (`rootfs.pxr`)
+
+La ext2 de la raíz mide 2 GiB, pero sólo unos 9800 bloques de 4 KiB tienen datos. `build.py`
+(`_empaquetar_raiz_ram`) guarda esos bloques en un blob `PXRDISK1` que los dos cargadores dejan
+en RAM sin interpretarlo: sólo comprueban la firma y el tamaño total (byte `0x20`). Lo abre el
+núcleo (`kernel/src/drivers/storage/ramdisk.rs`) como disco de la raíz.
+
+- **Versión 1** (hasta 2.2.0-alpha.13): cabecera, índice de bloques lógicos en `0x1000` y los
+  bloques tal cual (unos 40 MB). El núcleo la sigue aceptando.
+- **Versión 2** (T-239, la que genera el build; formato completo en `scripts/rootfs_pack.py`):
+  misma cabecera, índice y suma (la persistencia identifica la raíz con ellos), más una tabla de
+  trozos: cada 64 bloques presentes (256 KiB) son un frame zstd de nivel 19, con la CRC-32 del
+  frame y la del trozo descomprimido. La raíz baja a unos 12 MB. Al registrar el disco el núcleo
+  comprueba la CRC de los metadatos y de todos los frames, y si algo falla rechaza la raíz con
+  el motivo; cada trozo se descomprime (`drivers/storage/zstd.rs`, decodificador propio) la
+  primera vez que se lee uno de sus bloques. El compresor es `zstandard==0.26.0`
+  (`requirements-dev.txt`): otra versión puede dar otros bytes.
+
+**La FAT de la ISO** (`efi.img`) mide lo que ocupan sus ficheros más 1 MiB (T-235) y lleva
+`BOOTX64.EFI`, `KERNEL.BIN` y `ROOTFS.PXR`, contiguos. Con la raíz comprimida mide unos 17 MB,
+así que es FAT16 (pyfatfs no formatea FAT32 por debajo de unos 33 MiB); el build sube sus
+sectores reservados para que la zona de datos empiece en un sector de CD de 2048 bytes, de modo
+que `ROOTFS.PXR` empiece también en uno y stage2 lo pueda leer por su LBA (T-236). La ESP de
+`portix.img` sigue siendo FAT32.
 
 ---
 
@@ -86,8 +116,10 @@ Usa la convención de llamada `extern "efiapi"` (Microsoft x64: RCX, RDX, R8, R9
 3. `OpenProtocol(280)` → abrir GOP en el handle candidato
 4. Leer modo GOP: `interface+8 → mode; mode+24 → fb_base; mode+32 → fb_size`
 5. Leer info de modo: `mode+8 → info; info+4 → width; info+12 → pixel_format; info+32 → pixels_per_scanline`
-6. Abrir Block I/O en el handle del dispositivo → leer la ESP FAT32
-7. Parsear VBR FAT32 → recorrer clústeres hasta `/PORTIX/KERNEL.BIN` (y, en
+6. Abrir Block I/O en el handle del dispositivo → leer la ESP (FAT32 en
+   `portix.img`, FAT16 en la `efi.img` de la ISO desde T-239)
+7. Parsear el VBR (FAT16 o FAT32 según el número de clústeres, como manda la
+   especificación) → recorrer clústeres hasta `/PORTIX/KERNEL.BIN` (y, en
    la ISO, `/PORTIX/ROOTFS.PXR`, que se carga como módulo de raíz en RAM)
 8. Reservar páginas en `0x200000` vía `AllocatePages(40)`
 9. Leer clústeres del kernel en memoria

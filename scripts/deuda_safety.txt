@@ -306,15 +306,15 @@ dbae5753144fe7ae	kernel/src/drivers/storage/nvme.rs:390	let cmd = unsafe { pci_r
 486b547b379aad46	kernel/src/drivers/storage/nvme.rs:391	unsafe { pci_write16(b, d, f, 0x04, cmd | 0x06) }; // Bus Master + MMIO
 2ea38f95bf43eda7	kernel/src/drivers/storage/nvme.rs:730	unsafe { core::ptr::write_volatile(dir as *mut u64, paddr + (i as u64) * 4096) };
 47cff65ee8611f6f	kernel/src/drivers/storage/procfs.rs:488	let tsc_d = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(n.tsc_al_arrancar.load(Or
-b67b031eb069adcb	kernel/src/drivers/storage/ramdisk.rs:56	let rd = unsafe { &*p };
-e62f552b185e28dc	kernel/src/drivers/storage/ramdisk.rs:84	unsafe { core::ptr::read_unaligned(paging::phys_to_virt(fis + off) as *const u32) }
-54b28a4aba279ccb	kernel/src/drivers/storage/ramdisk.rs:87	unsafe { core::ptr::read_unaligned(paging::phys_to_virt(fis + off) as *const u64) }
-9ffcedcda8efe423	kernel/src/drivers/storage/ramdisk.rs:125	let firma = unsafe { core::slice::from_raw_parts(paging::phys_to_virt(fisica) as *const u8
-17d7fa035569eeb6	kernel/src/drivers/storage/ramdisk.rs:232	unsafe { core::ptr::copy_nonoverlapping(datos.as_ptr(), v as *mut u8, TAM_BLOQUE); }
-938314874df82c4b	kernel/src/drivers/storage/ramdisk.rs:250	Some(v) => unsafe {
-f6c63e287bb3bb55	kernel/src/drivers/storage/ramdisk.rs:272	unsafe { core::ptr::copy_nonoverlapping(src.as_ptr(), (v + off) as *mut u8, SECTOR); }
-6cb93470948ea501	kernel/src/drivers/storage/ramdisk.rs:280	let datos = unsafe { core::slice::from_raw_parts(v as *const u8, TAM_BLOQUE) };
-f05558491e8dcb3b	kernel/src/drivers/storage/ramdisk.rs:333	let id = crate::drivers::storage::registry::register_device(unsafe { alloc::boxed::Box::fr
+b67b031eb069adcb	kernel/src/drivers/storage/ramdisk.rs:68	let rd = unsafe { &*p };
+e62f552b185e28dc	kernel/src/drivers/storage/ramdisk.rs:132	unsafe { core::ptr::read_unaligned(paging::phys_to_virt(fis + off) as *const u32) }
+54b28a4aba279ccb	kernel/src/drivers/storage/ramdisk.rs:135	unsafe { core::ptr::read_unaligned(paging::phys_to_virt(fis + off) as *const u64) }
+9ffcedcda8efe423	kernel/src/drivers/storage/ramdisk.rs:173	let firma = unsafe { core::slice::from_raw_parts(paging::phys_to_virt(fisica) as *const u8
+17d7fa035569eeb6	kernel/src/drivers/storage/ramdisk.rs:383	unsafe { core::ptr::copy_nonoverlapping(datos.as_ptr(), v as *mut u8, TAM_BLOQUE); }
+938314874df82c4b	kernel/src/drivers/storage/ramdisk.rs:401	Some(v) => unsafe {
+f6c63e287bb3bb55	kernel/src/drivers/storage/ramdisk.rs:424	unsafe { core::ptr::copy_nonoverlapping(src.as_ptr(), (v + off) as *mut u8, SECTOR); }
+6cb93470948ea501	kernel/src/drivers/storage/ramdisk.rs:432	let datos = unsafe { core::slice::from_raw_parts(v as *const u8, TAM_BLOQUE) };
+f05558491e8dcb3b	kernel/src/drivers/storage/ramdisk.rs:498	let id = crate::drivers::storage::registry::register_device(unsafe { alloc::boxed::Box::fr
 6176f8a516336a22	kernel/src/drivers/storage/registry.rs:36	Some(unsafe { &mut *ptr })
 2435a2f8fde76e9b	kernel/src/drivers/storage/registry.rs:44	unsafe impl Sync for DeviceRegistry {}
 68086ce295b86ecf	kernel/src/drivers/virtio_console.rs:296	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }

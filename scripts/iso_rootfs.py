@@ -38,7 +38,7 @@ class ElToritoImages:
 
 @dataclass(frozen=True)
 class FatFileExtent:
-    """Un fichero de una FAT32: byte donde empieza dentro de la imagen, tamaño y si es contiguo."""
+    """Un fichero de una FAT: byte donde empieza dentro del volumen, tamaño y si es contiguo."""
     offset: int
     size: int
     contiguous: bool
@@ -78,58 +78,120 @@ def _efi_image_lba(catalog: bytes) -> int | None:
     return None
 
 
-def fat32_file_extent(image: BinaryIO, base: int, directory83: bytes | None, name83: bytes) -> FatFileExtent:
-    """Busca `directory83/name83` en la FAT32 que empieza en el byte `base` de `image`.
+FAT16_MIN_CLUSTERS = 4085      # por debajo es FAT12 (especificación de Microsoft, «FAT type determination»)
+FAT32_MIN_CLUSTERS = 65525
+FAT16_END_OF_CHAIN = 0xFFF8
+FAT32_END_OF_CHAIN = 0x0FFFFFF8
 
-    Con `directory83` a None busca en el directorio raíz (T-238: `/kernel.bin`)."""
-    image.seek(base)
-    boot_sector = image.read(512)
+
+@dataclass(frozen=True)
+class FatGeometry:
+    """[T-239] Disposición de una FAT16 o FAT32, leída de su BPB. Los desplazamientos son bytes
+    desde el principio del volumen. FAT16 (la ESP de la ISO desde T-239) tiene el directorio raíz
+    en una región fija; FAT32 (la ESP de `portix.img`), en una cadena de clusters."""
+    bits: int
+    bytes_per_sector: int
+    cluster_size: int
+    cluster_count: int
+    fat_offset: int
+    fat_size: int
+    root_offset: int
+    root_size: int
+    root_cluster: int
+    data_offset: int
+
+    @property
+    def end_of_chain(self) -> int:
+        return FAT16_END_OF_CHAIN if self.bits == 16 else FAT32_END_OF_CHAIN
+
+
+def read_fat_geometry(boot_sector: bytes) -> FatGeometry:
+    """El tipo sale del número de clusters, como manda la especificación (y como hace el firmware)."""
     bytes_per_sector = struct.unpack_from("<H", boot_sector, 11)[0]
     sectors_per_cluster = boot_sector[13]
     reserved_sectors = struct.unpack_from("<H", boot_sector, 14)[0]
     fat_count = boot_sector[16]
-    sectors_per_fat = struct.unpack_from("<I", boot_sector, 36)[0]
-    root_cluster = struct.unpack_from("<I", boot_sector, 44)[0]
-    if bytes_per_sector == 0 or sectors_per_cluster == 0 or sectors_per_fat == 0:
-        raise RuntimeError("la imagen no tiene un BPB de FAT32")
-    image.seek(base + reserved_sectors * bytes_per_sector)
-    fat = image.read(sectors_per_fat * bytes_per_sector)
-    data_start = base + (reserved_sectors + fat_count * sectors_per_fat) * bytes_per_sector
-    cluster_size = sectors_per_cluster * bytes_per_sector
+    root_entries = struct.unpack_from("<H", boot_sector, 17)[0]
+    total_sectors = struct.unpack_from("<H", boot_sector, 19)[0] or struct.unpack_from("<I", boot_sector, 32)[0]
+    sectors_per_fat = struct.unpack_from("<H", boot_sector, 22)[0] or struct.unpack_from("<I", boot_sector, 36)[0]
+    if bytes_per_sector == 0 or sectors_per_cluster == 0 or sectors_per_fat == 0 or fat_count == 0:
+        raise RuntimeError("la imagen no tiene un BPB de FAT")
+    root_sectors = -(-root_entries * 32 // bytes_per_sector)
+    data_sector = reserved_sectors + fat_count * sectors_per_fat + root_sectors
+    cluster_count = (total_sectors - data_sector) // sectors_per_cluster
+    if cluster_count < FAT16_MIN_CLUSTERS:
+        raise RuntimeError(f"FAT12 ({cluster_count} clusters): ni el cargador UEFI ni el build la usan")
+    bits = 16 if cluster_count < FAT32_MIN_CLUSTERS else 32
+    return FatGeometry(
+        bits=bits,
+        bytes_per_sector=bytes_per_sector,
+        cluster_size=sectors_per_cluster * bytes_per_sector,
+        cluster_count=cluster_count,
+        fat_offset=reserved_sectors * bytes_per_sector,
+        fat_size=sectors_per_fat * bytes_per_sector,
+        root_offset=(reserved_sectors + fat_count * sectors_per_fat) * bytes_per_sector,
+        root_size=root_sectors * bytes_per_sector,
+        root_cluster=struct.unpack_from("<I", boot_sector, 44)[0] if bits == 32 else 0,
+        data_offset=data_sector * bytes_per_sector,
+    )
+
+
+def fat_entries(geometry: FatGeometry, fat: bytes) -> list[int]:
+    """Las entradas de la primera FAT (las de FAT32 sin sus 4 bits altos reservados)."""
+    if geometry.bits == 16:
+        return list(struct.unpack_from(f"<{len(fat) // 2}H", fat))
+    return [entry & 0x0FFFFFFF for entry in struct.unpack_from(f"<{len(fat) // 4}I", fat)]
+
+
+def fat_file_extent(image: BinaryIO, base: int, directory83: bytes | None, name83: bytes) -> FatFileExtent:
+    """Busca `directory83/name83` en la FAT16 o FAT32 que empieza en el byte `base` de `image`.
+
+    Con `directory83` a None busca en el directorio raíz (T-238: `/kernel.bin`)."""
+    image.seek(base)
+    geometry = read_fat_geometry(image.read(512))
+    image.seek(base + geometry.fat_offset)
+    entries = fat_entries(geometry, image.read(geometry.fat_size))
 
     def chain(cluster: int) -> list[int]:
         clusters = []
-        while 2 <= cluster < 0x0FFFFFF8 and len(clusters) < 1 << 22:
+        while 2 <= cluster < geometry.end_of_chain and cluster < len(entries) and len(clusters) < 1 << 22:
             clusters.append(cluster)
-            cluster = struct.unpack_from("<I", fat, cluster * 4)[0] & 0x0FFFFFFF
+            cluster = entries[cluster]
         return clusters
 
-    def find(directory_cluster: int, name: bytes) -> tuple[int, int] | None:
-        for cluster in chain(directory_cluster):
-            image.seek(data_start + (cluster - 2) * cluster_size)
-            entries = image.read(cluster_size)
-            for i in range(0, cluster_size, 32):
-                if entries[i] == 0:
+    def directory_areas(cluster: int | None) -> list[tuple[int, int]]:
+        if cluster is None and geometry.bits == 16:
+            return [(geometry.root_offset, geometry.root_size)]
+        start = geometry.root_cluster if cluster is None else cluster
+        return [(geometry.data_offset + (c - 2) * geometry.cluster_size, geometry.cluster_size) for c in chain(start)]
+
+    def find(directory_cluster: int | None, name: bytes) -> tuple[int, int] | None:
+        for offset, size in directory_areas(directory_cluster):
+            image.seek(base + offset)
+            area = image.read(size)
+            for i in range(0, size, 32):
+                if area[i] == 0:
                     return None
-                if entries[i] == 0xE5 or entries[i + 11] == 0x0F:
+                if area[i] == 0xE5 or area[i + 11] == 0x0F:
                     continue
-                if entries[i:i + 11] == name:
-                    high = struct.unpack_from("<H", entries, i + 20)[0]
-                    low = struct.unpack_from("<H", entries, i + 26)[0]
-                    return high << 16 | low, struct.unpack_from("<I", entries, i + 28)[0]
+                if area[i:i + 11] == name:
+                    high = struct.unpack_from("<H", area, i + 20)[0] if geometry.bits == 32 else 0
+                    low = struct.unpack_from("<H", area, i + 26)[0]
+                    return high << 16 | low, struct.unpack_from("<I", area, i + 28)[0]
         return None
 
     if directory83 is None:
-        found = find(root_cluster, name83)
+        found = find(None, name83)
     else:
-        directory = find(root_cluster, directory83)
+        directory = find(None, directory83)
         found = find(directory[0], name83) if directory else None
     if not found:
         raise RuntimeError(f"{name83!r} no está en la FAT")
     first_cluster, size = found
     clusters = chain(first_cluster)
-    contiguous = len(clusters) * cluster_size >= size and all(b == a + 1 for a, b in zip(clusters, clusters[1:]))
-    return FatFileExtent(data_start + (first_cluster - 2) * cluster_size - base, size, contiguous)
+    contiguous = (len(clusters) * geometry.cluster_size >= size
+                  and all(b == a + 1 for a, b in zip(clusters, clusters[1:])))
+    return FatFileExtent(geometry.data_offset + (first_cluster - 2) * geometry.cluster_size, size, contiguous)
 
 
 def is_rootfs_header(sector: bytes) -> bool:
@@ -181,7 +243,7 @@ def point_stage2_to_efi_rootfs(iso_path, boot_image_length: int, expected_header
         if images.efi_lba is None:
             raise RuntimeError("la ISO no tiene imagen de arranque UEFI en el catálogo")
         efi_start = images.efi_lba * CD_SECTOR
-        extent = fat32_file_extent(iso, efi_start, FAT_ROOTFS_DIR, FAT_ROOTFS_NAME)
+        extent = fat_file_extent(iso, efi_start, FAT_ROOTFS_DIR, FAT_ROOTFS_NAME)
         if not extent.contiguous:
             raise RuntimeError("ROOTFS.PXR no es contiguo en efi.img: stage2 no podría leerlo de una vez")
         if extent.offset % CD_SECTOR:

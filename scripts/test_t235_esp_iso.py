@@ -57,7 +57,7 @@ class EspDeLaIso(unittest.TestCase):
         cls.tmp.cleanup()
 
     def test_margen_entre_1_y_2_mib(self):
-        csize, _clusters, libres = build._fat32_geometria(self.img)
+        csize, _clusters, libres = build._fat_usage(self.img)
         libre = libres * csize
         self.assertGreaterEqual(libre, build.ESP_ISO_MARGEN)
         self.assertLessEqual(libre, build.ESP_ISO_MARGEN_MAX, f"la FAT de la ISO deja {libre} bytes libres")
@@ -82,8 +82,8 @@ class EspDeLaIso(unittest.TestCase):
         finally:
             fs.close()
         # el cargador UEFI los lee como un tramo: _build_esp_fat32 ya lo comprobó; aquí otra vez
-        build._comprobar_contiguo_fat32(self.img, b"PORTIX     ", b"ROOTFS  PXR")
-        build._comprobar_contiguo_fat32(self.img, b"PORTIX     ", b"KERNEL  BIN")
+        build._check_contiguous_in_fat(self.img, b"PORTIX     ", b"ROOTFS  PXR")
+        build._check_contiguous_in_fat(self.img, b"PORTIX     ", b"KERNEL  BIN")
 
     def test_la_esp_sin_raiz_no_cambia(self):
         img = Path(self.tmp.name) / "esp-disco.img"

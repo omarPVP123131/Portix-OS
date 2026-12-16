@@ -183,9 +183,12 @@ En orden, en `kmain`:
 - **ATAPI en IDE** (`drivers/storage/atapi.rs`). Solo lectura: escribir da error
   (`drivers/storage/atapi.rs:188-191`).
 - **Disco en RAM** (`drivers/storage/ramdisk.rs`). Es la raíz ext2 que el cargador deja en memoria al
-  arrancar desde la ISO, con su formato `PXRDISK1` (`drivers/storage/ramdisk.rs:1-22`). Se registra
-  desde `PortixBootInfo` (`drivers/storage/ramdisk.rs:297`). Cada bloque escrito se copia también
-  al disco de persistencia si hay uno (`drivers/storage/ramdisk.rs:253-280`).
+  arrancar desde la ISO, con su formato `PXRDISK1` (`drivers/storage/ramdisk.rs:1-39`). Desde T-239
+  los bloques van en trozos comprimidos con zstd: al registrarlo se comprueban las CRC de todos los
+  frames (`drivers/storage/ramdisk.rs:238`) y cada trozo se descomprime la primera vez que se lee
+  (`drivers/storage/zstd.rs`, decodificador propio); ver [`BOOT.md`](BOOT.md). Se registra desde
+  `PortixBootInfo` (`drivers/storage/ramdisk.rs:455`). Cada bloque escrito se copia también al disco
+  de persistencia si hay uno (`drivers/storage/ramdisk.rs:410-444`).
 - **NVMe** (`drivers/storage/nvme.rs`). Inicializa el controlador y sus colas al arrancar
   (`main.rs:318`, `drivers/storage/nvme.rs:938`) y busca sus namespaces activos, hasta 4
   (`drivers/storage/nvme.rs:600`). Desde T-209 cada uno es un disco del registro, `NvmeDisco`

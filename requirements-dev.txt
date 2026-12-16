@@ -5,3 +5,5 @@ pyfatfs>=1.1,<2
 setuptools<81
 # Capturas y suite interactiva
 Pillow>=10,<13
+# [T-239] Raíz comprimida de la ISO (scripts/rootfs_pack.py): versión fijada, los bytes de la ISO dependen de ella.
+zstandard==0.26.0

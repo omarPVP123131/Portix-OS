@@ -149,3 +149,19 @@ Y en el serie del sistema:
 Cero paradas en 5 minutos con 4 hilos no prueba que no queden: la CI corre 60 minutos cada noche
 y cada parada nueva será un ticket. Exigir cero paradas es el criterio de T-065 (etapa B), y la
 causa común de estas, el montón que entra en pánico al agotarse, la cierra T-062.
+
+## Certificación
+
+Run 49893800178 (`de51ac1`): la construcción, todos los trozos de la suite completa, las comprobaciones del
+repositorio y el trabajo `fuzz` en verde. Anotaciones:
+
+```
+CERTIFICA: la unión de los trozos equivale a la suite completa
+  TOTAL: 3183 | PASSED: 3183 | FAILED: 0  (esperadas: 3183)
+```
+
+```
+95 rondas, 3186354 llamadas, 0 paradas (0 distintas) en 5.0 min; semilla maestra 0xeab63378f88440a9
+```
+
+Con KVM, el fuzzer de la CI hace en 5 minutos 3,2 millones de llamadas (2,1 en local con TCG).

@@ -82,10 +82,10 @@ si no hay disco de persistencia.
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3183/3183/0** en la run
-  [49872581766](https://github.com/omarPVP123131/Portix-OS/actions/runs/49872581766) (`5f87cfe`).
+  [49893800178](https://github.com/omarPVP123131/Portix-OS/actions/runs/49893800178) (`de51ac1`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** el fuzzer de syscalls (T-225, 2.2.0-alpha.15): hilos que llaman al núcleo con
+- **Lo último:** el fuzzer de syscalls (T-225, 2.2.0-alpha.15, certificado con 3183): hilos que llaman al núcleo con
   argumentos al azar mientras otro desmapea, 5 minutos en cada suite completa y 60 cada noche, y cada
   parada con la semilla que la reproduce. Sus primeros hallazgos, arreglados: `mincore` (T-240) y
   los sockets y `fallocate` (T-241) reservaban en el núcleo la longitud que pidiera el programa;

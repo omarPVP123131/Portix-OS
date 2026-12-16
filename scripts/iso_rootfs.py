@@ -78,8 +78,10 @@ def _efi_image_lba(catalog: bytes) -> int | None:
     return None
 
 
-def fat32_file_extent(image: BinaryIO, base: int, directory83: bytes, name83: bytes) -> FatFileExtent:
-    """Busca `directory83/name83` en la FAT32 que empieza en el byte `base` de `image`."""
+def fat32_file_extent(image: BinaryIO, base: int, directory83: bytes | None, name83: bytes) -> FatFileExtent:
+    """Busca `directory83/name83` en la FAT32 que empieza en el byte `base` de `image`.
+
+    Con `directory83` a None busca en el directorio raíz (T-238: `/kernel.bin`)."""
     image.seek(base)
     boot_sector = image.read(512)
     bytes_per_sector = struct.unpack_from("<H", boot_sector, 11)[0]
@@ -117,8 +119,11 @@ def fat32_file_extent(image: BinaryIO, base: int, directory83: bytes, name83: by
                     return high << 16 | low, struct.unpack_from("<I", entries, i + 28)[0]
         return None
 
-    directory = find(root_cluster, directory83)
-    found = find(directory[0], name83) if directory else None
+    if directory83 is None:
+        found = find(root_cluster, name83)
+    else:
+        directory = find(root_cluster, directory83)
+        found = find(directory[0], name83) if directory else None
     if not found:
         raise RuntimeError(f"{name83!r} no está en la FAT")
     first_cluster, size = found

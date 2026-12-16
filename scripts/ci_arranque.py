@@ -12,7 +12,12 @@ Falla si el núcleo entra en pánico, declara [MODO DEGRADADO], QEMU termina
 antes de tiempo (triple fallo con -no-reboot) o no se llega a PID 1 dentro del
 plazo. Las imágenes se abren con -snapshot: no se modifican.
 
-    python3 scripts/ci_arranque.py                  # los cuatro casos
+[T-238] Antes de los casos `inst-bios` e `inst-uefi`, la ISO se arranca con un
+disco vacío y se ejecuta `install N confirmar` por el puerto serie
+(scripts/install_check.py); la zona de arranque del disco tiene que ser la de
+portix.img, y después ese disco arranca en BIOS y en UEFI como los demás casos.
+
+    python3 scripts/ci_arranque.py                  # los seis casos
     python3 scripts/ci_arranque.py --caso iso-uefi  # uno solo
     python3 scripts/ci_arranque.py --plazo 600      # sin KVM (TCG) va más lento
 
@@ -32,10 +37,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import iso_rootfs  # noqa: E402  [T-236]
+import install_check  # noqa: E402  [T-238]
 
 RAIZ = Path(__file__).resolve().parents[1]
 DIST = RAIZ / "build" / "dist"
 LOGS = RAIZ / "build" / "logs"
+INSTALLED_DISK = RAIZ / "build" / "instalado.img"     # [T-238] disco donde `install` escribe
 
 EXITO = ("[EXT2] montado en / (raiz)", "init process PID=1 registered")
 FALLO = ("=== KERNEL PANIC ===", "[MODO DEGRADADO]", "EXCEPCION NO RECUPERABLE")
@@ -62,17 +69,22 @@ def acelerador() -> list[str]:
     return ["-accel", "tcg", "-cpu", "max"]
 
 
-def comando(caso: str, log: Path, memoria: str, cpu: str | None = None) -> list[str]:
-    img, iso = DIST / "portix.img", DIST / "portix.iso"
+def qemu_base(memoria: str, cpu: str | None = None) -> list[str]:
     acel = acelerador()
     if cpu:
         acel = acel[:-1] + [cpu]
-    base = ["qemu-system-x86_64", *acel, "-m", memoria, "-smp", "2",
-            "-display", "none", "-vga", "std", "-no-reboot", "-snapshot",
-            "-serial", f"file:{log}", "-monitor", "none"]
+    return ["qemu-system-x86_64", *acel, "-m", memoria, "-smp", "2",
+            "-display", "none", "-vga", "std", "-no-reboot", "-monitor", "none"]
+
+
+def comando(caso: str, log: Path, memoria: str, cpu: str | None = None) -> list[str]:
+    img, iso = DIST / "portix.img", DIST / "portix.iso"
+    base = [*qemu_base(memoria, cpu), "-snapshot", "-serial", f"file:{log}"]
     medio, firmware = caso.split("-")
     if medio == "img":
         base += ["-drive", f"format=raw,file={img},if=ide,index=0,media=disk"]
+    elif medio == "inst":
+        base += ["-drive", f"format=raw,file={INSTALLED_DISK},if=ide,index=0,media=disk"]
     else:
         base += ["-drive", f"format=raw,file={iso},media=cdrom", "-boot", "order=d"]
     if firmware == "uefi":
@@ -130,8 +142,20 @@ def check_single_rootfs_copy(iso: Path) -> bool:
     return False
 
 
+def install_from_iso(plazo: float, memoria: str) -> install_check.InstallResult:
+    """[T-238] `install` desde la ISO (BIOS) a un disco vacío; lo arrancan los casos inst-*."""
+    LOGS.mkdir(parents=True, exist_ok=True)
+    result = install_check.install_from_iso(qemu_base(memoria), DIST / "portix.iso", DIST / "portix.img",
+                                            INSTALLED_DISK, LOGS / "arranque-instalar.log", plazo, FALLO)
+    print(f"[ARRANQUE] {'OK  ' if result.ok else 'FALLO'} instalar desde la ISO en {result.seconds:.0f} s: "
+          f"{result.reason}", flush=True)
+    if not result.ok:
+        print(f"::error title=install desde la ISO::{result.reason}")
+    return result
+
+
 def main() -> int:
-    casos = ["img-bios", "img-uefi", "iso-bios", "iso-uefi"]
+    casos = ["img-bios", "img-uefi", "iso-bios", "iso-uefi", "inst-bios", "inst-uefi"]
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--caso", action="append", choices=casos, help="caso a probar (repetible; defecto: todos)")
     ap.add_argument("--plazo", type=float, default=None, help="segundos por caso (defecto: 240 con KVM, 600 sin)")
@@ -145,7 +169,13 @@ def main() -> int:
     plazo = a.plazo or (240.0 if "kvm" in acelerador() else 600.0)
     print(f"[ARRANQUE] acelerador: {acelerador()[1]}, plazo {plazo:.0f} s, RAM {a.memoria}", flush=True)
     resultados = []
+    instalacion = None
     for caso in a.caso or casos:
+        if caso.startswith("inst"):
+            instalacion = instalacion or install_from_iso(plazo, a.memoria)
+            if not instalacion.ok:
+                resultados.append((caso, False, f"sin disco instalado: {instalacion.reason}", 0.0))
+                continue
         ok, motivo, t = probar(caso, plazo, a.memoria)
         resultados.append((caso, ok, motivo, t))
         print(f"[ARRANQUE] {'OK  ' if ok else 'FALLO'} {caso} en {t:.0f} s: {motivo}", flush=True)
@@ -177,7 +207,8 @@ def main() -> int:
     # [2.1.1] Clasificación (sólo informa): si un caso falla con KVM, se repite
     # con menos RAM (la suite usa 512M) y sin XSAVE. Un solo run dice de qué
     # depende el fallo, sin esperar a otra vuelta de la CI.
-    fallido = next((c for c, ok, _, _ in resultados if not ok), None)
+    sin_disco = instalacion is not None and not instalacion.ok    # [T-238] no hay disco que repetir
+    fallido = next((c for c, ok, _, _ in resultados if not ok and not (sin_disco and c.startswith("inst"))), None)
     if fallido and "kvm" in acelerador():
         for etiqueta, mem, cpu in (("512M", "512M", None), ("sin-xsave", a.memoria, "host,-xsave")):
             ok, motivo, t = probar(fallido, min(plazo, 120.0), mem, cpu, f"-{etiqueta}")

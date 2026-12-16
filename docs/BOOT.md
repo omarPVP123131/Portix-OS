@@ -16,7 +16,7 @@ para UEFI (`portix.vdi` y `portix.vmdk` son `portix.img` convertida):
 |---|---|---|---|
 | `portix.img` (MBR + ESP 0xEF + ext2) | BIOS | `boot.asm` (LBA 0) + `stage2.asm` (LBA 1-64) | ext2 de la partición 3 |
 | `portix.img` | UEFI | `\EFI\BOOT\BOOTX64.EFI` de la partición 2 (ESP) | ext2 de la partición 3 |
-| `portix.iso` (ISO9660, El Torito BIOS + EFI) | BIOS | `boot_cd.img` (boot + stage2 + núcleo + raíz) | `rootfs.pxr` copiada a RAM |
+| `portix.iso` (ISO9660, El Torito BIOS + EFI) | BIOS | `boot_cd.img` (boot + stage2 + núcleo) | `\PORTIX\ROOTFS.PXR` de `efi.img`, leída por stage2 en su posición del CD y copiada a RAM (T-236: la raíz va una sola vez en la ISO) |
 | `portix.iso` | UEFI | `BOOTX64.EFI` de `efi.img` | `\PORTIX\ROOTFS.PXR` copiada a RAM |
 
 Disposición de `portix.img`:
@@ -27,7 +27,7 @@ LBA 1-64       stage2.asm
 LBA 68-...     kernel.bin (BIOS)
 P1 0x83        LBA 1-8191: protege la zona de arranque
 P2 0xEF        LBA 8192, 33 MB: FAT32, ESP (BOOTX64.EFI, /PORTIX/KERNEL.BIN)
-P3 0x83        LBA 75776, 2 GiB: raíz ext2 (incluye /usr/lib/portix/arranque.img)
+P3 0x83        LBA 75776, 2 GiB: raíz ext2 (incluye las piezas de `install` en /usr/lib/portix)
 ```
 
 No se usa GPT: el MBR más stage2 desde el LBA 1 pisarían la cabecera GPT. El
@@ -181,10 +181,15 @@ recuperados`). Formato: cabecera en el sector 0 (firma, versión, bloque de
 bloque N en el sector 2048 + N×8.
 
 **Instalación.** `install N confirmar` escribe en el disco ATA o SATA N el
-mismo diseño que `portix.img` (área de arranque desde
-`/usr/lib/portix/arranque.img`, ESP y raíz ext2 copiada de la raíz viva, con
-los cambios persistentes incluidos). El disco resultante arranca en BIOS y en
-UEFI. Se niega a escribir en el disco de la raíz o en el de persistencia.
+mismo diseño que `portix.img`: el área de arranque (MBR, stage2, núcleo y ESP)
+y la raíz ext2 copiada de la raíz viva, con los cambios persistentes incluidos.
+El área de arranque se compone con piezas de `/usr/lib/portix` (T-238):
+`arranque.img` es la zona con ceros donde va el núcleo, `kernel.bin` el núcleo
+(una vez) y `arranque.piezas` los bytes donde se escribe (en bruto para stage2 y
+los dos ficheros de la ESP); el build comprueba que el resultado es, byte a
+byte, el de `portix.img`. El disco resultante arranca en BIOS y en UEFI, y la CI
+lo prueba (`scripts/ci_arranque.py`, casos `inst-bios` e `inst-uefi`). Se niega
+a escribir en el disco de la raíz o en el de persistencia.
 
 ---
 

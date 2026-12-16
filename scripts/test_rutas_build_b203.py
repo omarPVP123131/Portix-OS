@@ -50,18 +50,20 @@ class RutasBuild(unittest.TestCase):
                        KERNELBIN=kernel, BOOT_PART_IMG=boot_part,
                        DATA_PART_MB=0, DISK_MIN_MB=1, EXT2_PART_MB=1,
                        EXT2_PART_IMG=ext2, EXT2_STAGING=raiz)
+        zonas = []                                   # [T-238] la escribe boot_zone (test_t238)
         def crear_ext2():
             # El área de arranque ya está en la raíz cuando se crea la ext2.
-            self.assertTrue((raiz / build.ARRANQUE_EN_RAIZ).exists())
+            self.assertEqual(len(zonas), 1)
             ext2.write_bytes(b"E" * 1048576)
             return 2048
         with mock.patch.multiple(build, **valores), mock.patch.object(build, "step"), \
              mock.patch.object(build, "log"), mock.patch.object(build, "_build_data_part"), \
              mock.patch.object(build, "_build_boot_part", return_value=1), \
              mock.patch.object(build, "_build_ext2_part", side_effect=crear_ext2), \
-             mock.patch.object(build, "_inject_pt"):
+             mock.patch.object(build, "_inject_pt"), \
+             mock.patch.object(build, "_write_boot_zone_for_install", side_effect=lambda z, _o: zonas.append(z)):
             build.create_raw(1)
-        arranque = (raiz / build.ARRANQUE_EN_RAIZ).read_bytes()
+        arranque = zonas[0]
         self.assertEqual(arranque[:4], b"boot")
         self.assertEqual(base.read_bytes()[:len(arranque)], arranque)
         self.assertTrue(base.exists())

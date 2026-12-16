@@ -138,7 +138,7 @@ jobs:
       - name: "clippy: // SAFETY: en los módulos sin deuda (T-214)"
         run: python3 scripts/clippy_safety.py
 
-      - name: Arranque real en QEMU (img e iso, BIOS y UEFI, hasta PID 1)
+      - name: Arranque real en QEMU (img, iso y disco instalado con install, BIOS y UEFI, hasta PID 1)
         run: python3 scripts/ci_arranque.py
 
       # [2.1.1] Perfil con KVM: tiempo y salidas de la VM (accesos a puertos y

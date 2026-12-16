@@ -38,6 +38,7 @@ from datetime import datetime
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import toolchain as _toolchain  # noqa: E402  [T-219] nightly fijado en rust-toolchain.toml
 import iso_rootfs  # noqa: E402  [T-236] una sola copia de la raíz en la ISO
+import boot_zone  # noqa: E402  [T-238] zona de arranque de `install` sin copias del núcleo
 sys.path.pop(0)
 TOOLCHAIN = _toolchain.mas()      # "+" y el canal de rust-toolchain.toml
 
@@ -120,9 +121,8 @@ EXT2_PART_IMG     = IMAGENES_TRABAJO / "portix-ext2-part.img"
 ROOTFS_PXR        = IMAGENES_TRABAJO / "rootfs.pxr"
 EXT2_STAGING      = BUILD / "rootfs-ext2"                # arbol exportado de la FAT para `mke2fs -d`
 # [2.1.0] Área de arranque de portix.img (sectores 0 .. inicio de la ext2) dentro
-# de la propia raíz: la orden `install` del núcleo la copia tal cual al disco
-# destino (kernel/src/drivers/storage/instalador.rs, RUTA_ARRANQUE).
-ARRANQUE_EN_RAIZ  = "usr/lib/portix/arranque.img"
+# de la propia raíz para la orden `install` del núcleo; desde T-238 sin copias
+# del núcleo (scripts/boot_zone.py y kernel/src/drivers/storage/instalador.rs).
 HELLO_ELF         = BUILD / "hello.elf"
 # El userland reemplaza hello.elf después de compilar el kernel. El fallback
 # embebido necesita una entrada independiente y estable entre builds.
@@ -1417,7 +1417,7 @@ def build_kernel_y_stage2():
 
     Hasta 2.0.0 el núcleo incrustaba stage2 (para la orden `install`) y había
     que iterar hasta que ambos convergieran. Desde 2.1.0 `install` copia el área
-    de arranque desde la raíz (/usr/lib/portix/arranque.img): una pasada basta.
+    de arranque desde la raíz (/usr/lib/portix, T-238): una pasada basta.
     """
     if not STAGE2BIN.is_file():
         raise RuntimeError("Falta stage2 inicial; ejecutar assemble_boot primero")
@@ -2006,7 +2006,7 @@ def _build_data_part(ks):
 </head>
 <body>
   <div class="card">
-    <h1><span>Portix OS</span> <span class="badge">httpd v2.2.0-alpha.12</span></h1>
+    <h1><span>Portix OS</span> <span class="badge">httpd v2.2.0-alpha.13</span></h1>
     <p>Servidor web concurrente HTTP/1.1 ejecutandose en Ring 3 en arquitectura x86_64 pura en Rust.</p>
     <div class="grid">
       <div class="stat"><div class="stat-label">Nucleo</div><div class="stat-val">Rust no_std</div></div>
@@ -2139,7 +2139,7 @@ print("Calculadora Python ejecutada exitosamente.")
         with fs.openbin("/home/user/grabacion.wav", "w") as f: f.write(wav_data)
         log("  FAT create /home/user/grabacion.wav")
 
-        calc_rs = b'''// Calculadora en Rust para Portix OS v2.2.0-alpha.12
+        calc_rs = b'''// Calculadora en Rust para Portix OS v2.2.0-alpha.13
 #![no_std]
 #![no_main]
 
@@ -2211,7 +2211,7 @@ fn main() {
         with fs.openbin("/etc/hosts", "w") as f: f.write(hosts_content)
         log("  FAT create /etc/hosts")
 
-        os_release = b'NAME="Portix OS"\nVERSION="2.2.0-alpha.12 Chronos"\nVERSION_ID="2.2.0-alpha.12"\nID=portix\nPRETTY_NAME="Portix OS 2.2.0-alpha.12 Chronos"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
+        os_release = b'NAME="Portix OS"\nVERSION="2.2.0-alpha.13 Chronos"\nVERSION_ID="2.2.0-alpha.13"\nID=portix\nPRETTY_NAME="Portix OS 2.2.0-alpha.13 Chronos"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
         with fs.openbin("/etc/os-release", "w") as f: f.write(os_release)
         log("  FAT create /etc/os-release")
 
@@ -2577,6 +2577,27 @@ def _inject_pt(img_path, data_lba_start, data_sectors, ext2_lba_start=0, ext2_se
     log(f"  Tabla de particiones: P1@1-{data_lba_start-1} (boot) P2@{data_lba_start}+{data_sectors}s (FAT32) "
         f"P3@{ext2_lba_start}+{ext2_sectors}s (ext2)  [P2 tipo 0xEF: arranque UEFI]")
 
+def _write_boot_zone_for_install(zone, boot_fat_offset):
+    """[T-238] La zona de arranque de `install`, en la raíz y sin copias del núcleo.
+
+    `arranque.img` lleva ceros donde va el núcleo (en la ext2 son huecos), el núcleo
+    va una vez en /usr/lib/portix/kernel.bin y `arranque.piezas` dice dónde lo
+    escribe `install`. `boot_zone.split_boot_zone` comprueba que zona + piezas es,
+    byte a byte, el principio de portix.img."""
+    kernel = KERNELBIN.read_bytes()
+    template, pieces = boot_zone.split_boot_zone(zone, kernel, KERNEL_LBA_START, boot_fat_offset)
+    for path, data in ((boot_zone.BOOT_ZONE_IN_ROOT, template),
+                       (boot_zone.KERNEL_IN_ROOT, kernel),
+                       (boot_zone.BOOT_PIECES_IN_ROOT, boot_zone.render_manifest(pieces).encode())):
+        target = EXT2_STAGING / path.lstrip("/")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    stored = sum(1 for i in range(0, len(template), 4096) if any(template[i:i + 4096])) * 4096
+    log(f"  [T-238] Zona de arranque para `install`: {boot_zone.BOOT_ZONE_IN_ROOT} ({len(zone) // 1048576} MB, "
+        f"{stored} B con datos) + el núcleo una vez ({len(kernel)} B) en {len(pieces)} posiciones "
+        f"({', '.join(str(p.offset) for p in pieces)})")
+
+
 def create_raw(ks):
     step("CREANDO IMAGEN RAW + FAT32")
     total = KERNEL_LBA_START + ks + KERNEL_MARGIN
@@ -2625,11 +2646,8 @@ def create_raw(ks):
     with open(DISK_IMG, "r+b") as f:
         f.truncate((ext2_lba + ext2_sectors + COLA_AB_SECTORES) * 512)
     _inject_pt(DISK_IMG, kernel_end_lba, part_sectors, ext2_lba, ext2_sectors)
-    arranque = EXT2_STAGING / ARRANQUE_EN_RAIZ
-    arranque.parent.mkdir(parents=True, exist_ok=True)
     with open(DISK_IMG, "rb") as f:
-        arranque.write_bytes(f.read(ext2_lba * 512))
-    log(f"  Area de arranque para `install`: /{ARRANQUE_EN_RAIZ} ({ext2_lba * 512 // 1048576} MB, dispersa en la ext2)")
+        _write_boot_zone_for_install(f.read(ext2_lba * 512), kernel_end_lba * 512)
     if _build_ext2_part() != ext2_sectors:
         log("[ERROR] sin particion ext2 (mke2fs): portix.img no tendria raiz"); sys.exit(1)
     with open(DISK_IMG, "r+b") as f, open(EXT2_PART_IMG, "rb") as g:
@@ -3024,7 +3042,7 @@ def summary():
 
     print()
     print("╔" + "═"*W + "╗")
-    print(row("  PORTIX OS v2.2.0-alpha.12 'Chronos' — RESUMEN DE ARTEFACTOS Y DISTRIBUCION"))
+    print(row("  PORTIX OS v2.2.0-alpha.13 'Chronos' — RESUMEN DE ARTEFACTOS Y DISTRIBUCION"))
     print(sep())
     for p, lbl, uso in entries:
         exists = p.exists() if p else False
@@ -3058,7 +3076,7 @@ def main():
         return
     global _t0; _t0 = time.monotonic()
     print("\n╔══════════════════════════════════════════════════════════════════════╗")
-    print("║          PORTIX OS v2.2.0-alpha.12 — CONSTRUCCION EXPERIMENTAL                ║")
+    print("║          PORTIX OS v2.2.0-alpha.13 — CONSTRUCCION EXPERIMENTAL                ║")
     print("║         Kernel y utilidades Rust • Dual Boot BIOS/UEFI              ║")
     print("╚══════════════════════════════════════════════════════════════════════╝\n")
 

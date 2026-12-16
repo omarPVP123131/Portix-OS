@@ -4,12 +4,17 @@
 // el disco instalado arrancaba en MODO DEGRADADO, sin bash. Ahora el disco
 // queda igual que `portix.img` y arranca en BIOS y en UEFI:
 //
-//   1. Área de arranque: `/usr/lib/portix/arranque.img`, que `build.py` deja en
-//      la propia raíz. Son los sectores 0…(inicio de la ext2) de portix.img:
+//   1. Área de arranque: los sectores 0…(inicio de la ext2) de portix.img:
 //      MBR con la tabla de particiones, stage2, núcleo y la FAT de arranque
-//      (partición EFI con BOOTX64.EFI). Se copia tal cual: es la imagen que
-//      construyó y comprobó build.py, no una reconstrucción. (El núcleo en
-//      memoria no sirve: su .data ya cambió al ejecutarse.)
+//      (partición EFI con BOOTX64.EFI). Desde T-238 se compone con piezas de la
+//      raíz que deja `build.py` (scripts/boot_zone.py): `arranque.img`, la zona
+//      con ceros donde va el núcleo; el núcleo una vez, en
+//      `/usr/lib/portix/kernel.bin`; y `arranque.piezas`, los bytes de la zona
+//      donde se escribe (en bruto para stage2, `/kernel.bin` y
+//      `\PORTIX\KERNEL.BIN` en la FAT). El build comprueba que zona + piezas
+//      es, byte a byte, la de portix.img. Antes la raíz guardaba la zona entera,
+//      con el núcleo tres veces. (El núcleo en memoria no sirve: su .data ya
+//      cambió al ejecutarse.)
 //   2. Raíz ext2: copia de la raíz que está en uso (la de RAM si se arrancó la
 //      ISO, con lo que el usuario haya cambiado), sólo los bloques que el mapa
 //      de bits de cada grupo marca como usados.
@@ -30,6 +35,9 @@ use crate::drivers::storage::registry;
 use crate::drivers::storage::vfs;
 
 pub const RUTA_ARRANQUE: &str = "/usr/lib/portix/arranque.img";
+/// [T-238] Qué fichero de la raíz va en qué byte de la zona de arranque.
+pub const BOOT_PIECES_PATH: &str = "/usr/lib/portix/arranque.piezas";
+const BOOT_PIECES_MAX_SIZE: usize = 4096;
 const SECTOR: usize = 512;
 const TRAMO: usize = 64 * 1024;
 
@@ -64,6 +72,91 @@ fn ext2_en_mbr(mbr: &[u8]) -> Option<(u64, u64)> {
     if ini == 0 || n == 0 { None } else { Some((ini, n)) }
 }
 
+/// [T-238] Un fichero de la raíz que se escribe en el byte `offset` de la zona de arranque.
+struct BootPiece {
+    offset: u64,
+    source: String,
+    size: usize,
+}
+
+/// Líneas «byte fichero» de `arranque.piezas` (vacías y con `#`, fuera); mismo
+/// formato que `parse_manifest` de scripts/boot_zone.py.
+fn parse_boot_pieces(text: &str) -> Result<Vec<(u64, String)>, String> {
+    let mut pieces = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') { continue; }
+        let mut fields = line.split_whitespace();
+        let (Some(offset), Some(source), None) = (fields.next(), fields.next(), fields.next()) else {
+            return Err(alloc::format!("linea {} de {} invalida", index + 1, BOOT_PIECES_PATH));
+        };
+        let Ok(offset) = offset.parse::<u64>() else {
+            return Err(alloc::format!("linea {} de {}: byte invalido", index + 1, BOOT_PIECES_PATH));
+        };
+        if !source.starts_with('/') {
+            return Err(alloc::format!("linea {} de {}: ruta no absoluta", index + 1, BOOT_PIECES_PATH));
+        }
+        pieces.push((offset, String::from(source)));
+    }
+    Ok(pieces)
+}
+
+/// Las piezas de la zona de arranque, comprobadas: alineadas a sector, después
+/// del MBR, sin solaparse y dentro de una zona de `zone_size` bytes.
+fn read_boot_pieces(zone_size: usize) -> Result<Vec<BootPiece>, String> {
+    let size = vfs::tam_fs(BOOT_PIECES_PATH)
+        .ok_or_else(|| alloc::format!("falta {} (imagen construida sin el instalador)", BOOT_PIECES_PATH))?;
+    if size > BOOT_PIECES_MAX_SIZE {
+        return Err(alloc::format!("{} mide {} bytes", BOOT_PIECES_PATH, size));
+    }
+    let mut text = vec![0u8; size];
+    if vfs::leer_fs(BOOT_PIECES_PATH, 0, &mut text) != Ok(size) {
+        return Err(alloc::format!("no se pudo leer {}", BOOT_PIECES_PATH));
+    }
+    let text = core::str::from_utf8(&text).map_err(|_| alloc::format!("{} no es UTF-8", BOOT_PIECES_PATH))?;
+    let mut pieces = Vec::new();
+    for (offset, source) in parse_boot_pieces(text)? {
+        let size = vfs::tam_fs(&source).ok_or_else(|| alloc::format!("falta {}", source))?;
+        pieces.push(BootPiece { offset, source, size });
+    }
+    if pieces.is_empty() {
+        return Err(alloc::format!("{} no lista ninguna pieza", BOOT_PIECES_PATH));
+    }
+    pieces.sort_by_key(|piece| piece.offset);
+    let mut previous_end = SECTOR as u64;      // el MBR se escribe aparte, el último
+    for piece in &pieces {
+        let end = piece.offset + piece.size as u64;
+        if piece.offset % SECTOR as u64 != 0 || piece.offset < previous_end || end > zone_size as u64 {
+            return Err(alloc::format!("{} en el byte {}: desalineado, solapado o fuera de la zona",
+                piece.source, piece.offset));
+        }
+        previous_end = end;
+    }
+    Ok(pieces)
+}
+
+/// Escribe cada pieza en su byte de la zona de arranque de `destino`. El último
+/// sector de cada pieza se completa con lo que la zona tiene ahí.
+fn write_boot_pieces(destino: usize, pieces: &[BootPiece], buf: &mut [u8]) -> Result<(), String> {
+    for piece in pieces {
+        let mut written = 0usize;
+        while written < piece.size {
+            let count = (piece.size - written).min(buf.len());
+            if vfs::leer_fs(&piece.source, written as u64, &mut buf[..count]) != Ok(count) {
+                return Err(alloc::format!("error leyendo {}", piece.source));
+            }
+            let padded = count.div_ceil(SECTOR) * SECTOR;
+            let zone_offset = piece.offset + (written + count) as u64;
+            if padded > count && vfs::leer_fs(RUTA_ARRANQUE, zone_offset, &mut buf[count..padded]) != Ok(padded - count) {
+                return Err(String::from("error leyendo el area de arranque"));
+            }
+            escribir(destino, (piece.offset + written as u64) / SECTOR as u64, &buf[..padded])?;
+            written += count;
+        }
+    }
+    Ok(())
+}
+
 /// Lo que haría `instalar`, sin escribir nada: (sectores necesarios, origen).
 pub fn plan() -> Result<(u64, String), String> {
     let (raiz, _, raiz_secs) = vfs::raiz_dispositivo()
@@ -80,6 +173,7 @@ pub fn plan() -> Result<(u64, String), String> {
     if ext2_secs < raiz_secs {
         return Err(String::from("la raiz actual no cabe en la particion ext2 del area de arranque"));
     }
+    read_boot_pieces(tam)?;
     let origen = if registry::with_device(raiz, |d| d.map(|d| d.device_info().kind == DriveType::RamDisk).unwrap_or(false)) {
         String::from("raiz en RAM de la ISO")
     } else {
@@ -113,9 +207,11 @@ pub fn instalar(destino: usize, avisar: &mut dyn FnMut(String)) -> Result<(), St
     serial::write_usize(destino);
     serial::write_str("\n");
 
-    // 1. Área de arranque (MBR + stage2 + núcleo + FAT/EFI), tal cual.
+    // 1. Área de arranque (MBR + stage2 + FAT/EFI) y, encima, el núcleo en sus
+    //    posiciones (T-238).
     let tam = vfs::tam_fs(RUTA_ARRANQUE).unwrap_or(0);
-    avisar(alloc::format!("[1/3] Area de arranque ({} MiB)...", tam / (1024 * 1024)));
+    let pieces = read_boot_pieces(tam)?;
+    avisar(alloc::format!("[1/3] Area de arranque ({} MiB) y {} piezas...", tam / (1024 * 1024), pieces.len()));
     let mut buf = vec![0u8; TRAMO];
     let mut off = 0usize;
     // El MBR se escribe el último: un disco a medias no parece arrancable.
@@ -132,6 +228,7 @@ pub fn instalar(destino: usize, avisar: &mut dyn FnMut(String)) -> Result<(), St
         escribir(destino, (off / SECTOR) as u64, &buf[..n])?;
         off += n;
     }
+    write_boot_pieces(destino, &pieces, &mut buf)?;
     let (ext2_lba, _) = ext2_en_mbr(&mbr).ok_or_else(|| String::from("tabla de particiones invalida"))?;
 
     // 2. Raíz ext2: bloques usados según los mapas de bits.

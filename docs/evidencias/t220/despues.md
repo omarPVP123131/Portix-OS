@@ -95,4 +95,35 @@ FIN rc=0 en 294 s
 
 ## CI
 
-Pendiente de la suite completa.
+Run 49685382526 (`fb4d057`), «Imagenes y release», conclusión `success`. Anotaciones:
+
+```
+certificacion: TOTAL: 3175 | PASSED: 3175 | FAILED: 0 (esperadas: 3175)
+certificacion: CERTIFICA: la unión de los trozos equivale a la suite completa
+linea base kvm: Línea base KVM — QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3); CPU AMD EPYC 9V45 96-Core Processor; px-banco c02765eba913, 300 ms × 5
+```
+
+El job «Construir imágenes», con la línea base dentro, duró 9 min 9 s; antes, el paso de la línea
+base solo gastaba sus 35 min y no publicaba nada (el tag `v2.2.0-alpha.3`, con el árbol anterior,
+esperó esos 35 min antes de publicar). Las anotaciones del run son todas `notice`: ningún `::error`.
+La tabla de la anotación «linea base kvm», con KVM:
+
+| Medida | Portix | Portix sin trazas | Alpine 3.25 | Debian 13 | Portix / mejor Linux | Portix sin trazas / mejor Linux |
+|---|---|---|---|---|---|---|
+| Resolución declarada de `CLOCK_MONOTONIC` (`clock_getres`) | 1.0 ns | 1.0 ns | 1.0 ns | 1.0 ns | ×1.0 | ×1.0 |
+| Paso real de `CLOCK_MONOTONIC` (menor salto observado) | 10.0 ns | 10.0 ns | 20.0 ns | 20.0 ns | ×0.50 | ×0.50 |
+| Arranque hasta la consola | 1.5 s | 1.3 s | 3.6 s | 18.0 s | ×0.42 | ×0.35 |
+| Memoria disponible en reposo (MemAvailable) | 402 MiB | 402 MiB | 402 MiB | 370 MiB | ×1.0 | ×1.0 |
+| syscall vacía (`getppid`) | 58.2 ns | 58.2 ns | 135.0 ns | 343.4 ns | ×0.43 | ×0.43 |
+| instrucción `cpuid` desde Ring 3 (salida a la VM con KVM) | 5.2 µs | 5.3 µs | 5.5 µs | 5.3 µs | ×0.99 | ×1.0 |
+| `open` + `close` de un fichero | 382.8 ns | 390.1 ns | 1.3 µs | 2.9 µs | ×0.30 | ×0.31 |
+| `stat` de un fichero | 198.2 ns | 200.3 ns | 722.7 ns | 1.2 µs | ×0.27 | ×0.28 |
+| `read` de 4 KiB de /dev/zero | 152.2 ns | 151.4 ns | 193.8 ns | 467.7 ns | ×0.79 | ×0.78 |
+| crear y borrar un fichero vacío | 1.8 µs | 1.9 µs | 11.8 µs | 14.1 µs | ×0.15 | ×0.16 |
+| tubería: 1 byte de ida y vuelta entre dos procesos | 1.0 µs | 1.0 µs | 17.2 µs | 18.8 µs | ×0.06 | ×0.06 |
+| `fork` + `_exit` + `waitpid` | 53.6 µs | 44.6 µs | 74.7 µs | 93.6 µs | ×0.72 | ×0.60 |
+| `fork` + `execve` (estático) + `waitpid` | 363.1 µs | 346.5 µs | 449.5 µs | 506.6 µs | ×0.81 | ×0.77 |
+| `pthread_create` + `pthread_join` | 32.1 µs | 15.6 µs | 25.5 µs | 32.5 µs | ×1.3 | ×0.61 |
+| fallo de página anónima (16 MiB, por página) | 468.3 ns | 413.4 ns | 1.1 µs | 1.5 µs | ×0.41 | ×0.36 |
+| escribir 16 MiB en bloques de 64 KiB + `fsync` | 274.3 MB/s | 274.4 MB/s | 267.9 MB/s | 211.7 MB/s | ×0.98 | ×0.98 |
+| releer esos 16 MiB (en caché) | 34818.8 MB/s | 40248.4 MB/s | 49932.2 MB/s | 27964.1 MB/s | ×1.4 | ×1.2 |

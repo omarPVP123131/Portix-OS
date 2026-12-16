@@ -6,7 +6,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.4. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con el nightly fijado, T-219, run 49675492342, `4da3542`, la última; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.4. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con la línea base que termina, T-220, run 49685382526, `fb4d057`, la última; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
 
 ## [v2.2.0-alpha.4] - 2026-11-28 (preversión de la 2.2.0: la línea base termina en la CI)
 
@@ -22,7 +22,7 @@ Cuarta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha
   - px-banco escribe el `errno` del `execve` del hijo, que el padre no ve;
   - Alpine y Debian buscan el disco de px-banco por su etiqueta (`findfs LABEL=BANCO`): Linux sondea los discos en paralelo y `sda`/`sdb` pueden salir cambiados. Al arreglar lo anterior, Debian montó su raíz como `sdb1`, el `mount /dev/sdb` falló y la medida salió como «px-banco no terminó». Ahora un disco sin montar dice eso.
 - *Control:* `scripts/test_linea_base.py` (25 pruebas, 8 nuevas): esperar varias marcas, el límite global, la tabla con un sistema sin medir, la anotación `::error` en una sola línea, el `chmod` antes de lanzar px-banco y la etiqueta del disco. En local (TCG), Portix entero en 56 s con sus 13 medidas (antes, colgado), y con `--limite 40` se corta a los 40 s: publica las 2 medidas hechas, da dos `::error` y sale 1.
-- *Resultado:* pendiente de la suite completa.
+- *Resultado:* el total no cambia, **3175/3175/0** en la run 49685382526 (`fb4d057`). La línea base con KVM terminó por primera vez en la CI y publicó las cuatro columnas sin ningún `::error`, en un job «Construir imágenes» de 9 min (antes, el paso solo gastaba sus 35 min y no daba nada). Con KVM, en un AMD EPYC 9V45: `fork` + `execve` 363 µs en Portix frente a 450 µs en Alpine y 507 µs en Debian; syscall vacía 58 ns frente a 135 y 343 ns. En local, la suite rápida 2810/2811 (TEST 2772, T-233), como antes.
 
 ## [v2.2.0-alpha.3] - 2026-11-28 (preversión de la 2.2.0: nightly de Rust fijado)
 

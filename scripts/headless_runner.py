@@ -33,12 +33,12 @@ import qemu_console  # [2.2.0] consola por virtio-console (o UART con PORTIX_CON
 # versión impresa por un programa la toman de aquí (scripts/subir_version.py).
 def _version_portix():
     _rs = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kernel", "src", "version.rs")
-    # T-232: con preversión (2.2.0-alpha.6) si la hay; se compara como texto, no como regex.
+    # T-232: con preversión (2.2.0-alpha.7) si la hay; se compara como texto, no como regex.
     _m = re.search(r'PORTIX_VERSION: &str = "(\d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?)"', open(_rs, encoding="utf-8").read())
     return _m.group(1) if _m else "0.0.0"
 VERSION = _version_portix()
 # T-232: el JSON de /api/status de httpd lleva la versión dos veces («version» y «web_server»):
-# 165 bytes fijos más dos veces su longitud (175 con «2.1.1», 191 con «2.2.0-alpha.6»).
+# 165 bytes fijos más dos veces su longitud (175 con «2.1.1», 191 con «2.2.0-alpha.7»).
 _LONGITUD_API_STATUS = 165 + 2 * len(VERSION)
 
 if __package__:
@@ -4723,7 +4723,7 @@ class PortixHeadlessRunner:
             ("[TEST 1073] sys_setsockopt SO_RCVBUF verified", "TEST 1073: sys_setsockopt SO_RCVBUF"),
             ("[TEST 1074] sys_getsockopt non-socket returns -ENOTSOCK verified", "TEST 1074: sys_getsockopt ENOTSOCK"),
             ("[TEST 1075] sys_getsockopt invalid level returns -ENOPROTOOPT verified", "TEST 1075: sys_getsockopt ENOPROTOOPT"),
-            ("[TEST 1076] sys_getsockopt SO_REUSEADDR query roundtrip verified", "TEST 1076: sys_getsockopt SO_REUSEADDR"),
+            ("[TEST 1076] sys_getsockopt SO_REUSEADDR ida y vuelta: puesto 1 se lee 1, puesto 0 se lee 0 verified", "TEST 1076: SO_REUSEADDR ida y vuelta (T-188)"),
             ("[TEST 1077] sys_prlimit64 invalid resource returns -EINVAL verified", "TEST 1077: sys_prlimit64 EINVAL Resource"),
             ("[TEST 1078] sys_prlimit64 negative PID returns -ESRCH verified", "TEST 1078: sys_prlimit64 ESRCH PID"),
             ("[TEST 1079] sys_prlimit64 RLIMIT_NOFILE query verified", "TEST 1079: sys_prlimit64 RLIMIT_NOFILE"),
@@ -4901,7 +4901,7 @@ class PortixHeadlessRunner:
             ("[TEST 1254] sys_setsockopt invalid level returns -ENOPROTOOPT verified", "TEST 1254: sys_setsockopt Invalid Level"),
             ("[TEST 1255] sys_setsockopt on non-socket fd returns -ENOTSOCK verified", "TEST 1255: sys_setsockopt ENOTSOCK"),
             ("[TEST 1256] sys_getsockopt SOL_SOCKET SO_TYPE returns SOCK_STREAM verified", "TEST 1256: sys_getsockopt SO_TYPE"),
-            ("[TEST 1257] sys_getsockopt SOL_SOCKET SO_REUSEADDR returns 1 verified", "TEST 1257: sys_getsockopt SO_REUSEADDR"),
+            ("[TEST 1257] sys_getsockopt SOL_SOCKET SO_REUSEADDR de un socket nuevo da 0 verified", "TEST 1257: SO_REUSEADDR de un socket nuevo da 0 (T-188)"),
             ("[TEST 1258] sys_getsockopt undersized optlen returns -EFAULT verified", "TEST 1258: sys_getsockopt Undersized EFAULT"),
             ("[TEST 1259] sys_getsockopt bad fd returns -EBADF verified", "TEST 1259: sys_getsockopt Bad fd EBADF"),
             ("[TEST 1260] sys_bind AF_INET socket to loopback address verified", "TEST 1260: sys_bind AF_INET Loopback"),
@@ -5542,7 +5542,7 @@ class PortixHeadlessRunner:
             ("[TEST 1905] sys_kcmp nonexistent target pid returns -ESRCH verified", "TEST 1905: kcmp Nonexistent Target ESRCH"),
             ("[TEST 1906] sys_kcmp invalid comparison type returns -EINVAL verified", "TEST 1906: kcmp Bad Type EINVAL"),
             ("[TEST 1907] sys_vmsplice invalid fd returns -EBADF verified", "TEST 1907: vmsplice Bad FD EBADF"),
-            ("[TEST 1908] sys_vmsplice zero segments returns -EINVAL verified", "TEST 1908: vmsplice Zero Segments EINVAL"),
+            ("[TEST 1908] sys_vmsplice con 0 segmentos devuelve 0 como Linux verified", "TEST 1908: vmsplice con 0 segmentos devuelve 0 como Linux (T-188)"),
             ("[TEST 1909] sys_vmsplice on a regular file returns -EBADF", "TEST 1909: vmsplice Non-Pipe FD EBADF"),
             ("[TEST 1910] sys_vmsplice pipe write and read verified", "TEST 1910: vmsplice Pipe Write & Read"),
             ("[TEST 1911] sys_settimeofday zero args verified", "TEST 1911: settimeofday Zero Args"),
@@ -5708,7 +5708,7 @@ class PortixHeadlessRunner:
             ("[TEST 2073] sys_socket AF_INET allocation verified", "TEST 2073: socket AF_INET Alloc"),
             ("[TEST 2074] sys_getsockopt SO_TYPE query verified", "TEST 2074: getsockopt SO_TYPE"),
             ("[TEST 2075] sys_getsockopt SO_ERROR query verified", "TEST 2075: getsockopt SO_ERROR"),
-            ("[TEST 2076] sys_getsockopt SO_REUSEADDR query verified", "TEST 2076: getsockopt SO_REUSEADDR"),
+            ("[TEST 2076] sys_getsockopt SO_REUSEADDR query verified", "TEST 2076: getsockopt SO_REUSEADDR tras setsockopt 1 (T-188)"),
             ("[TEST 2077] sys_getsockopt SO_SNDBUF query verified", "TEST 2077: getsockopt SO_SNDBUF"),
             ("[TEST 2078] sys_getsockopt SO_RCVBUF query verified", "TEST 2078: getsockopt SO_RCVBUF"),
             ("[TEST 2079] sys_setsockopt SO_REUSEADDR verified", "TEST 2079: setsockopt SO_REUSEADDR"),
@@ -5818,7 +5818,7 @@ class PortixHeadlessRunner:
             ("[TEST 2183] sys_tee identical fds returns -EINVAL verified", "TEST 2183: tee Identical FDs EINVAL"),
             ("[TEST 2184] sys_tee bad fd returns -EBADF verified", "TEST 2184: tee Bad FD EBADF"),
             ("[TEST 2185] sys_vmsplice bad fd returns -EBADF verified", "TEST 2185: vmsplice Bad FD EBADF"),
-            ("[TEST 2186] sys_vmsplice zero nr_segs returns -EINVAL verified", "TEST 2186: vmsplice Zero Segs EINVAL"),
+            ("[TEST 2186] sys_vmsplice con nr_segs 0 sobre una tuberia devuelve 0 como Linux verified", "TEST 2186: vmsplice con nr_segs 0 sobre una tuberia devuelve 0 (T-188)"),
             ("[TEST 2187] sys_vmsplice null pointer returns -EFAULT verified", "TEST 2187: vmsplice Null Ptr EFAULT"),
             ("[TEST 2188] sys_close_range pipe cleanup verified", "TEST 2188: close_range Pipe Cleanup"),
             ("[TEST 2189] sys_sync_file_range regular file verified", "TEST 2189: sync_file_range Regular File"),
@@ -8337,6 +8337,9 @@ class PortixHeadlessRunner:
         ("[TEST 5011] un volumen se monta una vez y umount2 ocupado da EBUSY nombrando el PID", "TEST 5011: doble mount EBUSY y umount2 ocupado EBUSY con el PID en el motivo (T-090)"),
         ("[TEST 5012] los namespaces NVMe son discos con nodos nvme<c>n<n>, menores fijos y diskstats", "TEST 5012: los namespaces NVMe son discos: nvme0n1, nvme0n2 y nvme0n2p1 S_IFBLK 259 con menores fijos, en /dev y en diskstats (T-209)"),
         ("[TEST 5013] una ext2 de 1 KiB monta y escribe en un namespace NVMe de 4 KiB", "TEST 5013: ext2 de 1 KiB en un namespace NVMe de 4096 B: monta, escribe con lectura-modificacion-escritura y vuelve a montar por LABEL= y UUID= (T-209)"),
+        ("[TEST 5014] bind de AF_UNIX como Linux", "TEST 5014: bind de AF_UNIX: ruta relativa al cwd, EADDRINUSE con la ruta ocupada, modo con umask, error si el nodo no se crea (T-223)"),
+        ("[TEST 5015] bind de AF_UNIX sin privilegios", "TEST 5015: bind de AF_UNIX como uid 1001: EACCES sin escritura en el directorio, nodo suyo con umask, EADDRINUSE antes que EACCES (T-223)"),
+        ("[TEST 5016] bind de TCP y UDP con EADDRINUSE y SO_REUSEADDR como Linux", "TEST 5016: bind de TCP y UDP: EADDRINUSE con el puerto ocupado, SO_REUSEADDR guardado (T-188)"),
         ("[TEST 4947] un solo nombre de dominio", "TEST 4947: uname y getdomainname con la misma fuente (T-103)"),
         ("[TEST 4948] ptrace con credenciales", "TEST 4948: ptrace solo sobre descendientes propios, PR_SET_PTRACER o root (T-159)"),
         ("[TEST 4949] pidfd_getfd y kcmp con credenciales", "TEST 4949: pidfd_getfd con la regla de ptrace y kcmp con la de lectura (T-159)"),
@@ -8808,7 +8811,7 @@ def _marca_cpu_esperada():
 def _aceleracion():
     """[2.1.1] KVM si el anfitrión lo ofrece (los runners Linux de GitHub lo
     tienen). PORTIX_ACCEL=tcg fuerza la emulación (lo único que había hasta la
-    2.2.0-alpha.6). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
+    2.2.0-alpha.7). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
     probar sin KVM el camino que usan los binarios x86-64-v3."""
     modo = os.environ.get("PORTIX_ACCEL", "auto")
     if modo == "tcg-max":

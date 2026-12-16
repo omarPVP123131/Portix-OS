@@ -1385,6 +1385,29 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Ok(r) => println!("[TEST 5013] una ext2 de 1 KiB monta y escribe en un namespace NVMe de 4 KiB: {}", r),
         Err(e) => println!("[TEST 5013] FAIL:{}", e),
     }
+    // [T-223, RFC-0014] TEST 5014 y 5015: bind de AF_UNIX crea el nodo como
+    // Linux (ruta relativa al cwd, EADDRINUSE con la ruta ocupada, EACCES sin
+    // escritura en el directorio, modo con umask, error si el nodo no se crea),
+    // como root y como uid 1001. [T-188] TEST 5016: bind de TCP y UDP da
+    // EADDRINUSE con el puerto ocupado y SO_REUSEADDR se guarda de verdad.
+    match t223_raiz() {
+        Ok(r) => println!("[TEST 5014] bind de AF_UNIX como Linux: {}", r),
+        Err(e) => println!("[TEST 5014] FAIL:{}", e),
+    }
+    {
+        t223_preparar_1001();
+        let f = t187_como(1001, 1001, t223_sonda_1001);
+        t223_limpiar_1001();
+        if f == 0 {
+            println!("[TEST 5015] bind de AF_UNIX sin privilegios: EACCES en un directorio de root sin dejar nodo, el nodo de /tmp es suyo con 0777 & ~umask, EADDRINUSE (no EACCES) sobre un fichero de root en ese directorio, ruta relativa al cwd");
+        } else {
+            println!("[TEST 5015] FAIL: f={:#x} (bits: 0 EACCES o nodo en el directorio de root, 1 nodo de /tmp sin el dueno o el modo, 2 sin EADDRINUSE sobre el fichero de root, 3 ruta relativa, 4+ sin montaje)", f);
+        }
+    }
+    match t188_puertos() {
+        Ok(r) => println!("[TEST 5016] bind de TCP y UDP con EADDRINUSE y SO_REUSEADDR como Linux: {}", r),
+        Err(e) => println!("[TEST 5016] FAIL:{}", e),
+    }
 
     // [T-162, RFC-0025] TEST 4953: kill con la regla de Linux. Como uid 1001,
     // kill, tgkill, rt_sigqueueinfo, rt_tgsigqueueinfo y pidfd_send_signal a un
@@ -18073,17 +18096,28 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1076. sys_getsockopt SO_REUSEADDR query roundtrip
+    // 1076. SO_REUSEADDR ida y vuelta: setsockopt 1 y getsockopt 1, setsockopt 0
+    // y getsockopt 0. [T-188] Antes getsockopt daba 1 siempre y la prueba lo
+    // leía sin haberlo puesto.
     {
         let s = portix_rt::syscall::sys_socket(2, 2, 0);
-        let mut gval: i32 = 0;
-        let mut glen: u32 = 4;
-        let r = portix_rt::syscall::sys_getsockopt(s as i32, 1, 2, &mut gval as *mut i32 as *mut u8, &mut glen);
+        let mut vistos = [-1i32; 2];
+        let mut rs = [-1i32; 2];
+        let mut glen: u32 = 0;
+        for (k, v) in [1i32, 0].iter().enumerate() {
+            let b = v.to_ne_bytes();
+            let w = portix_rt::syscall::sys_setsockopt(s as i32, 1, 2, b.as_ptr(), 4);
+            let mut gval: i32 = -1;
+            glen = 4;
+            let r = portix_rt::syscall::sys_getsockopt(s as i32, 1, 2, &mut gval as *mut i32 as *mut u8, &mut glen);
+            rs[k] = if w != 0 { w as i32 } else { r as i32 };
+            vistos[k] = gval;
+        }
         let _ = portix_rt::syscall::sys_close(s as i32);
-        if r == 0 && gval == 1 && glen == 4 {
-            println!("[TEST 1076] sys_getsockopt SO_REUSEADDR query roundtrip verified");
+        if rs == [0, 0] && vistos == [1, 0] && glen == 4 {
+            println!("[TEST 1076] sys_getsockopt SO_REUSEADDR ida y vuelta: puesto 1 se lee 1, puesto 0 se lee 0 verified");
         } else {
-            println!("[TEST 1076] sys_getsockopt roundtrip failed: r={} gval={} glen={}", r, gval, glen);
+            println!("[TEST 1076] sys_getsockopt roundtrip failed: r={:?} vistos={:?} glen={}", rs, vistos, glen);
         }
     }
 
@@ -20635,7 +20669,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1257. sys_getsockopt SOL_SOCKET SO_REUSEADDR returns 1
+    // 1257. sys_getsockopt SOL_SOCKET SO_REUSEADDR de un socket nuevo da 0, como
+    // Linux. [T-188] Antes exigía 1, que Portix devolvía sin guardar nada.
     {
         let s = portix_rt::syscall::sys_socket(2, 1, 0);
         let mut ok = false;
@@ -20644,12 +20679,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             let mut len: u32 = 4;
             let r = portix_rt::syscall::sys_getsockopt(s as i32, 1, 2, &mut val as *mut _ as *mut u8, &mut len);
             let _ = portix_rt::syscall::sys_close(s as i32);
-            if r == 0 && val == 1 && len == 4 {
+            if r == 0 && val == 0 && len == 4 {
                 ok = true;
             }
         }
         if ok {
-            println!("[TEST 1257] sys_getsockopt SOL_SOCKET SO_REUSEADDR returns 1 verified");
+            println!("[TEST 1257] sys_getsockopt SOL_SOCKET SO_REUSEADDR de un socket nuevo da 0 verified");
         } else {
             println!("[TEST 1257] getsockopt so_reuseaddr failed");
         }
@@ -29154,13 +29189,19 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 1908. sys_vmsplice zero segments returns -EINVAL
+    // 1908. sys_vmsplice con 0 segmentos en el extremo de escritura de una
+    // tubería devuelve 0, como Linux: import_iovec de 0 segmentos no lee el
+    // vector (aquí nulo) y la llamada transfiere 0 bytes. [T-188] Antes exigía
+    // -EINVAL (y con el fd 0, que no es una tubería; Linux da EBADF: TEST 511).
     {
-        let res = portix_rt::syscall::sys_vmsplice(0, core::ptr::null(), 0, 0);
-        if res == -22 {
-            println!("[TEST 1908] sys_vmsplice zero segments returns -EINVAL verified");
+        let mut pfd = [-1i32; 2];
+        let tub = portix_rt::syscall::sys_pipe(pfd.as_mut_ptr());
+        let res = if tub == 0 { portix_rt::syscall::sys_vmsplice(pfd[1], core::ptr::null(), 0, 0) } else { -999 };
+        for f in pfd { if f >= 0 { let _ = portix_rt::syscall::sys_close(f); } }
+        if res == 0 {
+            println!("[TEST 1908] sys_vmsplice con 0 segmentos devuelve 0 como Linux verified");
         } else {
-            println!("[TEST 1908] unexpected: {}", res);
+            println!("[TEST 1908] unexpected: pipe={} vmsplice={}", tub, res);
         }
     }
 
@@ -31287,12 +31328,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2076. sys_getsockopt SO_REUSEADDR query verified
+    // 2076. sys_getsockopt SO_REUSEADDR tras setsockopt 1 da 1. [T-188] Antes
+    // lo leía sin ponerlo, porque Portix daba 1 siempre (Linux da 0).
     {
         let mut val = 0i32;
         let mut len = 4u32;
+        let uno = 1i32.to_ne_bytes();
+        let w = portix_rt::syscall::sys_setsockopt(sock_fd, 1, 2, uno.as_ptr(), 4);
         let res = portix_rt::syscall::sys_getsockopt(sock_fd, 1, 2, &mut val as *mut i32 as *mut u8, &mut len);
-        if res == 0 && val == 1 {
+        if w == 0 && res == 0 && val == 1 {
             println!("[TEST 2076] sys_getsockopt SO_REUSEADDR query verified: val={}", val);
         } else {
             println!("[TEST 2076] sys_getsockopt SO_REUSEADDR failed: res={}, val={}", res, val);
@@ -32471,7 +32515,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2186. sys_vmsplice zero nr_segs returns -EINVAL
+    // 2186. sys_vmsplice con nr_segs 0 sobre una tubería devuelve 0, como Linux [T-188]
     {
         let mut buf = [0u8; 8];
         let iov = portix_rt::syscall::IoVec {
@@ -32479,8 +32523,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             iov_len: 8,
         };
         let res = portix_rt::syscall::sys_vmsplice(p_fds[0], &iov, 0, 0);
-        if res == -22 {
-            println!("[TEST 2186] sys_vmsplice zero nr_segs returns -EINVAL verified");
+        if res == 0 {
+            println!("[TEST 2186] sys_vmsplice con nr_segs 0 sobre una tuberia devuelve 0 como Linux verified");
         } else {
             println!("[TEST 2186] sys_vmsplice zero nr_segs failed: {}", res);
         }
@@ -37469,10 +37513,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2651. System Unified Version Verification (2.2.0-alpha.6 Chronos)
+    // 2651. System Unified Version Verification (2.2.0-alpha.7 Chronos)
     {
-        if portix_rt::PORTIX_VERSION == "2.2.0-alpha.6" {
-            println!("[TEST 2651] unified system version matches 2.2.0-alpha.6 verified");
+        if portix_rt::PORTIX_VERSION == "2.2.0-alpha.7" {
+            println!("[TEST 2651] unified system version matches 2.2.0-alpha.7 verified");
         } else {
             println!("[TEST 2651] unified system version mismatch: {}", portix_rt::PORTIX_VERSION);
         }
@@ -56751,6 +56795,243 @@ fn t174_sonda_vigilancia() -> u32 {
     if otros != 0 { f |= 4; }
     if carga.iter().any(|&c| c <= 0) { f |= 8; }
     f
+}
+
+// ── T-223 y T-188: bind como Linux (TEST 5014 a 5016) ─────────────────────
+
+/// sockaddr_un con `ruta` (sin NUL) y su longitud con el NUL.
+fn t223_sa(ruta: &[u8]) -> ([u8; 110], u32) {
+    let mut sa = [0u8; 110];
+    sa[0] = 1; // AF_UNIX
+    sa[2..2 + ruta.len()].copy_from_slice(ruta);
+    (sa, (2 + ruta.len() + 1) as u32)
+}
+
+/// bind de un socket AF_UNIX nuevo a `ruta`: (resultado, fd abierto).
+fn t223_bind(ruta: &[u8]) -> (i64, i32) {
+    use portix_rt::syscall as sc;
+    let s = sc::sys_socket(1, 1, 0) as i32;
+    if s < 0 { return (-999, -1); }
+    let (sa, l) = t223_sa(ruta);
+    (sc::sys_bind(s, sa.as_ptr(), l), s)
+}
+
+/// (modo, uid) de `ruta_c` (con NUL), o None si no existe.
+fn t223_stat(ruta_c: &[u8]) -> Option<(u32, u32)> {
+    let mut st = [0u8; 144];
+    if portix_rt::syscall::sys_stat(ruta_c.as_ptr(), st.as_mut_ptr()) != 0 { return None; }
+    Some((u32::from_le_bytes([st[24], st[25], st[26], st[27]]), u32::from_le_bytes([st[28], st[29], st[30], st[31]])))
+}
+
+fn t223_es_socket(ruta_c: &[u8]) -> bool {
+    t223_stat(ruta_c).map(|(m, _)| m & 0o170000 == 0o140000).unwrap_or(false)
+}
+
+fn t223_cerrar(fd: i32) { if fd >= 0 { let _ = portix_rt::syscall::sys_close(fd); } }
+
+/// TEST 5014, como root.
+fn t223_raiz() -> Result<alloc::string::String, alloc::string::String> {
+    use portix_rt::syscall as sc;
+    let limpiar = || {
+        for r in [&b"/tmp/t223_ocupado\0"[..], b"/tmp/t223_s\0", b"/tmp/t223_r/rel.sock\0", b"/tmp/t223_m1\0", b"/tmp/t223_m2\0", b"/tmp/t223_b\0"] {
+            let _ = sc::sys_unlink(r.as_ptr());
+        }
+        let _ = sc::sys_rmdir(b"/tmp/t223_r\0".as_ptr());
+    };
+    limpiar();
+    // (1) Un fichero ya ocupa la ruta: EADDRINUSE, y el fichero no se toca.
+    let fd = sc::sys_open(b"/tmp/t223_ocupado\0".as_ptr(), 0x42);
+    t223_cerrar(fd as i32);
+    let (r_fichero, s) = t223_bind(b"/tmp/t223_ocupado");
+    t223_cerrar(s);
+    let fichero_sigue = t223_stat(b"/tmp/t223_ocupado\0").map(|(m, _)| m & 0o170000 == 0o100000).unwrap_or(false);
+    // (2) El nodo de un socket cerrado se queda: otro bind da EADDRINUSE; tras unlink, vale.
+    let (r_a, s) = t223_bind(b"/tmp/t223_s");
+    t223_cerrar(s);
+    let (r_b, s) = t223_bind(b"/tmp/t223_s");
+    t223_cerrar(s);
+    let _ = sc::sys_unlink(b"/tmp/t223_s\0".as_ptr());
+    let (r_c, s) = t223_bind(b"/tmp/t223_s");
+    t223_cerrar(s);
+    let _ = sc::sys_unlink(b"/tmp/t223_s\0".as_ptr());
+    // (3) Ruta relativa al directorio actual: el nodo queda en él y connect lo
+    // encuentra por la ruta absoluta y por la relativa.
+    let mut cwd = [0u8; 128];
+    let n_cwd = sc::sys_getcwd(cwd.as_mut_ptr(), cwd.len());
+    let _ = sc::sys_mkdir(b"/tmp/t223_r\0".as_ptr(), 0o755);
+    let r_cd = sc::sys_chdir(b"/tmp/t223_r\0".as_ptr());
+    let (r_rel, srv) = t223_bind(b"rel.sock");
+    let r_listen = sc::sys_listen(srv, 4);
+    let nodo_rel = t223_es_socket(b"/tmp/t223_r/rel.sock\0");
+    let mut conecta = [0i64; 2];
+    for (k, ruta) in [&b"/tmp/t223_r/rel.sock"[..], b"rel.sock"].iter().enumerate() {
+        let c = sc::sys_socket(1, 1, 0) as i32;
+        let (sa, l) = t223_sa(ruta);
+        conecta[k] = sc::sys_connect(c, sa.as_ptr(), l) as i64;
+        if conecta[k] == 0 {
+            let a = sc::sys_accept(srv, core::ptr::null_mut(), core::ptr::null_mut());
+            if a < 0 { conecta[k] = 1000 + a as i64; } else { t223_cerrar(a as i32); }
+        }
+        t223_cerrar(c);
+    }
+    t223_cerrar(srv);
+    if n_cwd > 0 {
+        let fin = cwd.iter().position(|&b| b == 0).unwrap_or(0);
+        if fin > 0 && fin < cwd.len() { let _ = sc::sys_chdir(cwd.as_ptr()); } else { let _ = sc::sys_chdir(b"/\0".as_ptr()); }
+    } else { let _ = sc::sys_chdir(b"/\0".as_ptr()); }
+    // (4) El modo del nodo es 0777 & ~umask.
+    let antes = sc::sys_umask(0o022);
+    let (r_m1, s) = t223_bind(b"/tmp/t223_m1");
+    t223_cerrar(s);
+    let _ = sc::sys_umask(0o077);
+    let (r_m2, s) = t223_bind(b"/tmp/t223_m2");
+    t223_cerrar(s);
+    let _ = sc::sys_umask(antes as u32);
+    let m1 = t223_stat(b"/tmp/t223_m1\0").map(|(m, _)| m & 0o170777).unwrap_or(0);
+    let m2 = t223_stat(b"/tmp/t223_m2\0").map(|(m, _)| m & 0o170777).unwrap_or(0);
+    // (5) Si el nodo no se crea, bind falla y el socket sigue sin ligar: sin el
+    // directorio, ENOENT; en la FAT de /boot (solo lectura), EROFS; después el
+    // mismo socket se liga a otra ruta, y connect a la primera da ENOENT.
+    let s = sc::sys_socket(1, 1, 0) as i32;
+    let (sa, l) = t223_sa(b"/tmp/t223_no/x");
+    let r_sin_dir = sc::sys_bind(s, sa.as_ptr(), l);
+    let (sa, l) = t223_sa(b"/boot/t223.sock");
+    let r_boot = sc::sys_bind(s, sa.as_ptr(), l);
+    let (sa, l) = t223_sa(b"/tmp/t223_b");
+    let r_despues = sc::sys_bind(s, sa.as_ptr(), l);
+    let _ = sc::sys_listen(s, 1);
+    let c = sc::sys_socket(1, 1, 0) as i32;
+    let (sa, l) = t223_sa(b"/tmp/t223_no/x");
+    let r_con_fallido = sc::sys_connect(c, sa.as_ptr(), l);
+    t223_cerrar(c);
+    t223_cerrar(s);
+    let boot_sin_nodo = t223_stat(b"/boot/t223.sock\0").is_none();
+    limpiar();
+    let ok = r_fichero == -98 && fichero_sigue && r_a == 0 && r_b == -98 && r_c == 0
+        && r_cd == 0 && r_rel == 0 && r_listen == 0 && nodo_rel && conecta == [0, 0]
+        && r_m1 == 0 && r_m2 == 0 && m1 == 0o140755 && m2 == 0o140700
+        && r_sin_dir == -2 && r_boot == -30 && boot_sin_nodo && r_despues == 0 && r_con_fallido == -2;
+    let detalle = alloc::format!("fichero ocupado {} (sigue fichero {}), socket cerrado {} y {} y tras unlink {}, relativa cd={} bind={} listen={} nodo={} connect abs/rel={:?}, umask 022 {:#o} ({}) y 077 {:#o} ({}), sin directorio {}, /boot {} (sin nodo {}), despues {}, connect a la fallida {}",
+        r_fichero, fichero_sigue, r_a, r_b, r_c, r_cd, r_rel, r_listen, nodo_rel, conecta, m1, r_m1, m2, r_m2, r_sin_dir, r_boot, boot_sin_nodo, r_despues, r_con_fallido);
+    if ok { Ok(detalle) } else { Err(detalle) }
+}
+
+/// Lo que la TEST 5015 encuentra hecho por root: un directorio suyo 0755 con
+/// un fichero suyo dentro.
+fn t223_preparar_1001() {
+    use portix_rt::syscall as sc;
+    t223_limpiar_1001();
+    let _ = sc::sys_mkdir(b"/tmp/t223_d\0".as_ptr(), 0o755);
+    let _ = sc::sys_chmod(b"/tmp/t223_d\0".as_ptr(), 0o755);
+    let fd = sc::sys_open(b"/tmp/t223_d/f\0".as_ptr(), 0x42);
+    t223_cerrar(fd as i32);
+    let _ = sc::sys_chmod(b"/tmp/t223_d/f\0".as_ptr(), 0o644);
+}
+
+fn t223_limpiar_1001() {
+    use portix_rt::syscall as sc;
+    for r in [&b"/tmp/t223_d/s\0"[..], b"/tmp/t223_u\0", b"/tmp/t223_urel\0", b"/tmp/t223_d/f\0"] {
+        let _ = sc::sys_unlink(r.as_ptr());
+    }
+    let _ = sc::sys_rmdir(b"/tmp/t223_d\0".as_ptr());
+}
+
+/// TEST 5015, como uid 1001. Bits: 0 EACCES o nodo en el directorio de root,
+/// 1 nodo de /tmp sin el dueño o el modo, 2 sin EADDRINUSE sobre el fichero de
+/// root en el directorio sin escritura (Linux mira que la ruta exista antes
+/// que el permiso de crear), 3 ruta relativa.
+fn t223_sonda_1001() -> u32 {
+    use portix_rt::syscall as sc;
+    let _ = sc::sys_umask(0o022);
+    let mut f = 0u32;
+    let (r, s) = t223_bind(b"/tmp/t223_d/s");
+    t223_cerrar(s);
+    if r != -13 || t223_stat(b"/tmp/t223_d/s\0").is_some() { f |= 1; }
+    let (r, s) = t223_bind(b"/tmp/t223_u");
+    t223_cerrar(s);
+    if r != 0 || t223_stat(b"/tmp/t223_u\0") != Some((0o140755, 1001)) { f |= 2; }
+    let (r, s) = t223_bind(b"/tmp/t223_d/f");
+    t223_cerrar(s);
+    if r != -98 { f |= 4; }
+    let _ = sc::sys_chdir(b"/tmp\0".as_ptr());
+    let (r, s) = t223_bind(b"t223_urel");
+    t223_cerrar(s);
+    if r != 0 || !t223_es_socket(b"/tmp/t223_urel\0") { f |= 8; }
+    println!("[T5015-SONDA] uid 1001: bits {:#x}", f);
+    f
+}
+
+/// Socket AF_INET del tipo dado, con SO_REUSEADDR si `reusar`.
+fn t188_socket(tipo: i32, reusar: bool) -> i32 {
+    use portix_rt::syscall as sc;
+    let s = sc::sys_socket(2, tipo, 0) as i32;
+    if s >= 0 && reusar {
+        let uno = 1i32.to_ne_bytes();
+        let _ = sc::sys_setsockopt(s, 1, 2, uno.as_ptr(), 4); // SOL_SOCKET, SO_REUSEADDR
+    }
+    s
+}
+
+fn t188_bind(s: i32, puerto: u16) -> i64 {
+    let sa = t163_sockaddr(2, puerto);
+    portix_rt::syscall::sys_bind(s, sa.as_ptr(), 16)
+}
+
+fn t188_reuse(s: i32) -> i32 {
+    let mut v = [0xFFu8; 4];
+    let mut l = 4u32;
+    let r = portix_rt::syscall::sys_getsockopt(s, 1, 2, v.as_mut_ptr(), &mut l);
+    if r != 0 { return -1000 + r as i32; }
+    i32::from_ne_bytes(v)
+}
+
+/// TEST 5016: el segundo bind a un puerto ocupado da EADDRINUSE (TCP y UDP) y
+/// vuelve a valer al cerrar el primero; con SO_REUSEADDR en los dos, UDP
+/// comparte y TCP también salvo que el primero escuche; getsockopt devuelve lo
+/// puesto.
+fn t188_puertos() -> Result<alloc::string::String, alloc::string::String> {
+    use portix_rt::syscall as sc;
+    let mut r = [0i64; 12];
+    // TCP y UDP sin SO_REUSEADDR.
+    for (k, (tipo, puerto)) in [(1i32, 8095u16), (2, 8096)].iter().enumerate() {
+        let a = t188_socket(*tipo, false);
+        let b = t188_socket(*tipo, false);
+        r[k * 3] = t188_bind(a, *puerto);
+        r[k * 3 + 1] = t188_bind(b, *puerto);
+        t223_cerrar(a);
+        r[k * 3 + 2] = t188_bind(b, *puerto);
+        t223_cerrar(b);
+    }
+    // UDP con SO_REUSEADDR en los dos: comparten.
+    let a = t188_socket(2, true);
+    let b = t188_socket(2, true);
+    r[6] = t188_bind(a, 8097);
+    r[7] = t188_bind(b, 8097);
+    t223_cerrar(a); t223_cerrar(b);
+    // TCP con SO_REUSEADDR en los dos: el primero escucha, el segundo no puede.
+    let a = t188_socket(1, true);
+    r[8] = t188_bind(a, 8098);
+    let _ = sc::sys_listen(a, 1);
+    let b = t188_socket(1, true);
+    r[9] = t188_bind(b, 8098);
+    t223_cerrar(b); t223_cerrar(a);
+    // TCP con SO_REUSEADDR en los dos y ninguno escuchando: comparten.
+    let a = t188_socket(1, true);
+    let b = t188_socket(1, true);
+    r[10] = t188_bind(a, 8099);
+    r[11] = t188_bind(b, 8099);
+    t223_cerrar(a); t223_cerrar(b);
+    // getsockopt de SO_REUSEADDR.
+    let x = t188_socket(1, false);
+    let antes = t188_reuse(x);
+    let uno = 1i32.to_ne_bytes();
+    let _ = sc::sys_setsockopt(x, 1, 2, uno.as_ptr(), 4);
+    let despues = t188_reuse(x);
+    t223_cerrar(x);
+    let esperado = [0i64, -98, 0, 0, -98, 0, 0, 0, 0, -98, 0, 0];
+    let detalle = alloc::format!("TCP {} {} y tras cerrar {}, UDP {} {} y tras cerrar {}, UDP con SO_REUSEADDR {} {}, TCP con SO_REUSEADDR y el primero escuchando {} {}, sin escuchar {} {}, getsockopt SO_REUSEADDR {} y {}",
+        r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], antes, despues);
+    if r == esperado && antes == 0 && despues == 1 { Ok(detalle) } else { Err(detalle) }
 }
 
 // ── T-187: access mira el modo (TEST 4980) ───────────────────────────────────

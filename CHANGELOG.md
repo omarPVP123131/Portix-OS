@@ -6,7 +6,24 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.6. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con las pruebas que fallaban por tiempo, T-221, run 49704154475, `6087bcf`, la última; **3175/3175/0** con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.7. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con las pruebas que fallaban por tiempo, T-221, run 49704154475, `6087bcf`, la última; **3175/3175/0** con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+
+## [v2.2.0-alpha.7] - 2026-11-28 (preversión de la 2.2.0: bind como Linux)
+
+Séptima preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.6. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
+
+**Núcleo: `bind` de AF_UNIX, TCP y UDP como Linux, y `vmsplice` sin segmentos (T-223 y T-188, RFC-0014).** Un solo cambio, por decisión del usuario. Evidencias en [`docs/evidencias/t223/`](docs/evidencias/t223/antes.md).
+- *Antes* (las cinco pruebas nuevas fallan con el núcleo de la 2.2.0-alpha.6):
+  - `bind` de AF_UNIX daba 0 sobre una ruta ocupada por un fichero o por el nodo de un socket cerrado, no miraba los permisos del directorio (uid 1001 creaba sockets en un directorio de root 0755), guardaba la ruta relativa tal cual (`connect` por la ruta absoluta daba `ENOENT`), creaba el nodo con 0777 sin umask, y daba 0 aunque el nodo no se creara (el socket quedaba ligado a una ruta inexistente);
+  - dos `bind` de TCP o UDP al mismo puerto daban 0 los dos; `setsockopt(SO_REUSEADDR)` no guardaba nada y `getsockopt` respondía 1 siempre;
+  - `vmsplice` con 0 segmentos daba `EINVAL` (Linux: 0).
+- *Cambio:*
+  - AF_UNIX: la ruta se resuelve contra el cwd (también en `connect`), y antes de crear el nodo se mira, en el orden de Linux: búsqueda en el camino (`EACCES`), el padre (`ENOENT`, `ENOTDIR`), la ruta libre (`EADDRINUSE` con cualquier fichero, antes que los permisos), `EROFS` y escritura en el padre (`EACCES`). El nodo sale con 0777 & ~umask y del fsuid. Si no se crea, el bind falla y el socket sigue sin ligar. `crear_nodo_socket` recibe el modo, y un sistema sin soporte da `EPERM` en vez de un 0 sin nodo;
+  - TCP y UDP: `EADDRINUSE` con el puerto ligado por otro socket del mismo tipo, salvo que los dos tengan SO_REUSEADDR y el otro no escuche. Cerrar suelta el puerto. SO_REUSEADDR se guarda y getsockopt lo devuelve; `sys_bind` ya no da -1;
+  - `vmsplice`: primero el fd y que sea una tubería (`EBADF`), luego los segmentos; 0 segmentos dan 0.
+  - Pruebas: TEST 5014 (root) y 5015 (uid 1001) para AF_UNIX, y 5016 para los puertos. La 1908 y la 2186 pasan de `EINVAL` a 0 (la 1908, sobre una tubería). La 1076, la 1257 y la 2076 leían el 1 falso de SO_REUSEADDR: ahora hacen ida y vuelta, leen el 0 de un socket nuevo, y leen 1 tras ponerlo.
+- *Control:* `--solo posix` 2495/2497 (sólo T-001 y L2b, que fallan siempre en local) y **suite rápida 2814/2814/0** (2811 + las tres nuevas): ver [`despues.md`](docs/evidencias/t223/despues.md).
+- *Resultado:* pendiente de la suite completa (3175 → 3178 comprobaciones).
 
 ## [v2.2.0-alpha.6] - 2026-11-28 (preversión de la 2.2.0: las pruebas que fallaban por tiempo)
 

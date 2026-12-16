@@ -47,6 +47,9 @@ pub struct Socket {
     /// esto `setsockopt` devolvia EINVAL y dbus-daemon abortaba la
     /// autenticacion EXTERNAL: el cliente conectaba y nunca recibia respuesta.
     pub passcred: bool,
+    /// [T-188] SO_REUSEADDR, guardado de verdad: antes setsockopt lo aceptaba
+    /// sin efecto y getsockopt respondía siempre 1.
+    pub reuseaddr: bool,
 }
 
 impl Socket {
@@ -72,6 +75,7 @@ impl Socket {
             unix_path: [0u8; 108],
             unix_path_len: 0,
             passcred: false,
+            reuseaddr: false,
         }
     }
 }
@@ -121,6 +125,7 @@ pub fn socket_create(domain: i32, sock_type: i32, protocol: i32) -> Option<usize
             table.sockets[i].shutdown_wr = false;
             table.sockets[i].rx_queue.clear();
             table.sockets[i].tcp_conn = None;
+            table.sockets[i].reuseaddr = false;
             return Some(i);
         }
     }
@@ -167,16 +172,44 @@ pub fn socket_close(id: usize) {
     }
 }
 
-pub fn socket_bind(id: usize, port: u16) -> bool {
-    if id >= MAX_SOCKETS { return false; }
+/// bind(2) de AF_INET y AF_INET6. [T-188] Como Linux (`inet_csk_get_port` y
+/// `udp_lib_get_port`), un puerto ya ligado por otro socket del mismo tipo da
+/// EADDRINUSE, salvo que los dos tengan SO_REUSEADDR y el otro no escuche
+/// (en UDP nadie escucha: con SO_REUSEADDR en los dos, comparten). Cerrar el
+/// socket suelta el puerto. Las dos familias comparten espacio de puertos,
+/// como un socket IPv6 sin IPV6_V6ONLY. Antes no se miraba nada y el segundo
+/// bind salía bien.
+pub fn socket_bind(id: usize, port: u16) -> Result<(), i32> {
+    if id >= MAX_SOCKETS { return Err(-9); }
     let mut table = SOCKETS.lock();
-    if !table.sockets[id].in_use { return false; }
+    if !table.sockets[id].in_use { return Err(-9); }
+    if port != 0 {
+        let (tipo, reusar) = (table.sockets[id].sock_type, table.sockets[id].reuseaddr);
+        for i in 0..MAX_SOCKETS {
+            let s = &table.sockets[i];
+            if i == id || !s.in_use || !s.bound || s.domain == 1 { continue; }
+            if s.sock_type == tipo && s.local_port == port && !(reusar && s.reuseaddr && !s.listening) {
+                return Err(-98); // -EADDRINUSE
+            }
+        }
+    }
     // Puerto 0 = "cualquiera": se conserva el efímero asignado al crear el
     // socket (antes quedaba 0 y los datagramas salían con puerto de origen 0;
     // slirp los respondía por IPv4 pero los descarta por IPv6).
     if port != 0 { table.sockets[id].local_port = port; }
     table.sockets[id].bound = true;
-    true
+    Ok(())
+}
+
+/// [T-188] SO_REUSEADDR de un socket de la tabla.
+pub fn set_reuseaddr(id: usize, activo: bool) {
+    let mut table = SOCKETS.lock();
+    if id < MAX_SOCKETS && table.sockets[id].in_use { table.sockets[id].reuseaddr = activo; }
+}
+
+pub fn get_reuseaddr(id: usize) -> bool {
+    let table = SOCKETS.lock();
+    id < MAX_SOCKETS && table.sockets[id].in_use && table.sockets[id].reuseaddr
 }
 
 pub fn socket_get_local(id: usize) -> Option<u16> {
@@ -326,6 +359,7 @@ fn socket_accept_impl(id: usize, wait: bool) -> Result<usize, i32> {
             s.listening = false;
             s.tcp_conn = Some(tcp_id);
             s.rx_queue.clear();
+            s.reuseaddr = false;
             return Ok(i);
         }
     }
@@ -503,8 +537,12 @@ pub fn socket_domain(id: usize) -> i32 {
     if id < MAX_SOCKETS && table.sockets[id].in_use { table.sockets[id].domain } else { 0 }
 }
 
-/// bind(2) para AF_UNIX: EADDRINUSE si otra escucha ya usa la ruta.
-pub fn unix_bind(id: usize, path: &[u8]) -> Result<(), i32> {
+/// bind(2) para AF_UNIX con `path` ya resuelta contra el cwd y comprobada
+/// (permisos, ruta libre: ver `sys_bind`). EADDRINUSE si otro socket ya usa la
+/// ruta. [T-223] El nodo S_IFSOCK se crea con `modo` (0777 & ~umask) y, si no
+/// se puede crear, el bind falla y el socket queda sin ligar, como Linux
+/// (antes el fallo solo se anotaba en la serie y el bind devolvía 0).
+pub fn unix_bind(id: usize, path: &[u8], modo: u32) -> Result<(), i32> {
     if path.is_empty() || path.len() > 107 { return Err(-36); } // -ENAMETOOLONG
     let mut table = SOCKETS.lock();
     if id >= MAX_SOCKETS || !table.sockets[id].in_use { return Err(-9); }
@@ -526,16 +564,25 @@ pub fn unix_bind(id: usize, path: &[u8]) -> Result<(), i32> {
     // [D-Bus] Crear el nodo S_IFSOCK REAL en el VFS. Antes solo se apuntaba el
     // nombre en esta tabla: `ls /tmp` no mostraba nada y un cliente que
     // descubriera el socket por su ruta (D-Bus lo hace asi) no lo encontraba.
-    let Ok(ruta_str) = core::str::from_utf8(path) else { return Ok(()); };
-    let creado = crate::drivers::storage::vfs::con_fs(ruta_str, |fs| fs.crear_nodo_socket(ruta_str));
-    match creado {
-        Some(Ok(true)) => crate::drivers::serial::log("UNIX", "[UNIX-BIND] nodo S_IFSOCK creado en el VFS"),
-        Some(Ok(false)) => crate::drivers::serial::log("UNIX", "[UNIX-BIND] nodo ya existia o FS sin soporte"),
-        // Un FS sin soporte devuelve Ok(false) por defecto; se avisa igual,
-        // porque el bind funciona pero el socket NO sera visible por ruta.
-        _ => crate::drivers::serial::log("UNIX", "[UNIX-BIND] AVISO: nodo no visible en el VFS"),
+    let r = match core::str::from_utf8(path) {
+        Ok(ruta_str) => match crate::drivers::storage::vfs::con_fs(ruta_str, |fs| fs.crear_nodo_socket(ruta_str, modo)) {
+            Some(Ok(true)) => Ok(()),
+            Some(Ok(false)) => Err(-98), // la ruta apareció entre la comprobación y la creación
+            Some(Err(e)) => Err(-e),
+            None => Err(-30), // -EROFS: /boot FAT, sistemas virtuales
+        },
+        Err(_) => Err(-22),
+    };
+    if r.is_err() {
+        // [T-223] Sin nodo no hay bind: se suelta la ruta apuntada arriba.
+        let mut table = SOCKETS.lock();
+        let s = &mut table.sockets[id];
+        if s.in_use && s.unix_path_len as usize == path.len() && &s.unix_path[..path.len()] == path {
+            s.unix_path_len = 0;
+            s.bound = false;
+        }
     }
-    Ok(())
+    r
 }
 
 /// [D-BUS] SO_PASSCRED por id de socket.

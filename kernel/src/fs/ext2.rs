@@ -2015,10 +2015,11 @@ impl Ext2 {
         self.escribir_inodo(pnum, &padre)?;
         self.confirmar()
     }
-    fn crear_nodo_socket_lote(&mut self, ruta: &str) -> Resultado<bool> {
+    fn crear_nodo_socket_lote(&mut self, ruta: &str, modo: u32) -> Resultado<bool> {
         // [2.2.0] Crear no cambia ninguna ruta que ya existiera (la caché no guarda
         // negativos): no se vacía. Borrar, renombrar y desmontar sí.
-        match self.crear_nodo(ruta, S_IFSOCK | 0o777) {
+        // [T-223] Los permisos llegan con la umask ya aplicada (antes, 0777 fijo).
+        match self.crear_nodo(ruta, S_IFSOCK | (modo & 0o7777) as u16) {
             Ok(_) => Ok(true),
             Err(e) if e == errno::EEXIST => Ok(false),
             Err(e) => Err(e),
@@ -2205,7 +2206,7 @@ impl SistemaDeFicheros for Ext2 {
 
     /// [D-Bus] Nodo S_IFSOCK real: sin el, un cliente no puede descubrir el
     /// socket por su ruta y `ls /tmp` no muestra nada aunque haya bind().
-    fn crear_nodo_socket(&mut self, ruta: &str) -> Resultado<bool> { self.en_lote(|s| s.crear_nodo_socket_lote(ruta)) }
+    fn crear_nodo_socket(&mut self, ruta: &str, modo: u32) -> Resultado<bool> { self.en_lote(|s| s.crear_nodo_socket_lote(ruta, modo)) }
 
     fn eliminar_directorio(&mut self, ruta: &str) -> Resultado<()> { self.en_lote(|s| s.eliminar_directorio_lote(ruta)) }
 

@@ -100,14 +100,14 @@ impl SistemaDeFicheros for RamFs {
 
     /// [D-Bus] Nodo S_IFSOCK en ramfs: /tmp es ramfs, no ext2, asi que sin
     /// esto el bind de /tmp/wayland-0 no dejaba nada visible en el arbol.
-    fn crear_nodo_socket(&mut self, ruta: &str) -> Resultado<bool> {
+    fn crear_nodo_socket(&mut self, ruta: &str, modo: u32) -> Resultado<bool> {
         if self.find(limpiar(ruta)).is_some() { return Ok(false); }
         self.comprobar_padre(ruta)?;
         if !self.create(ruta) { return Err(errno::ENOSPC); }
-        // Se marca como socket para que `ls -l`/stat lo distingan de un fichero.
-        let _ = self.chmod(ruta, 0o777);
+        // Se marca como socket para que `ls -l`/stat lo distingan de un
+        // fichero, con los permisos pedidos (umask aplicada; T-223: antes 0777).
         let idx = self.find(limpiar(ruta)).ok_or(errno::ENOENT)?;
-        self.files[idx].mode = (self.files[idx].mode & 0o7777) | 0o140000;
+        self.files[idx].mode = (modo & 0o7777) | 0o140000;
         Ok(true)
     }
 

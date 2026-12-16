@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3175  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3178  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -141,6 +141,9 @@ ESPERADAS = 3175  # comprobaciones de la suite completa (la release exige todas)
 #   TEST 5007 a 5011 (+5).
 # 3171 -> 3175: T-209 (RFC-0014): cada namespace NVMe es un disco; TEST 3367 (antes
 #   PENDIENTE), 5012 y 5013 y el arranque con la raíz en NVMe del trozo base (+4).
+# 3175 -> 3178: T-223 y T-188 (RFC-0014): bind de AF_UNIX como Linux, como root y
+#   como uid 1001, y EADDRINUSE y SO_REUSEADDR en TCP y UDP; TEST 5014 a 5016 (+3).
+#   TEST 1908 y 2186 cambian de EINVAL a 0 (vmsplice sin segmentos) sin sumar.
 
 
 def cargar_tablas():

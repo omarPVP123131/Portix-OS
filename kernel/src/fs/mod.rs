@@ -122,13 +122,14 @@ pub trait SistemaDeFicheros: Send {
     fn eliminar(&mut self, ruta: &str) -> Resultado<()>;
     fn crear_directorio(&mut self, ruta: &str, modo: u32) -> Resultado<()>;
 
-    /// [D-Bus] Crea un nodo especial de tipo socket en la ruta indicada.
+    /// [D-Bus] Crea un nodo especial de tipo socket en la ruta indicada, con
+    /// los permisos `modo` (ya con la umask aplicada, T-223). Ok(true) si lo
+    /// creó, Ok(false) si la ruta ya existía.
     ///
-    /// Por defecto no hace nada: solo ext2 sabe representarlo. Un
-    /// `SistemaDeFicheros` que no lo soporte devuelve Ok para no romper
-    /// `bind()`, pero el nodo no aparecera. Se dice aquí para que nadie
-    /// asuma que todos los FS lo soportan.
-    fn crear_nodo_socket(&mut self, _ruta: &str) -> Resultado<bool> { Ok(false) }
+    /// [T-223] Por defecto, EPERM: un sistema que no sabe representarlo hace
+    /// fallar el bind, como Linux cuando el nodo no se puede crear. Antes
+    /// devolvía Ok(false) y el bind salía bien sin nodo detrás.
+    fn crear_nodo_socket(&mut self, _ruta: &str, _modo: u32) -> Resultado<bool> { Err(errno::EPERM) }
     fn eliminar_directorio(&mut self, ruta: &str) -> Resultado<()>;
     fn listar(&self, ruta: &str) -> Resultado<Vec<EntradaDir>>;
     fn renombrar(&mut self, origen: &str, destino: &str) -> Resultado<()>;

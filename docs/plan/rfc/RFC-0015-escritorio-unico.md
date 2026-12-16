@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (revisada el 2026-11-28: la justificación pasa de «modelo Linux» a la arquitectura híbrida de RFC-0002: escritorio en Ring 3, reiniciable)
 - **Etapa:** producto (después de B, RFC-0003)
 - **Depende de:** RFC-0002
-- **Tickets:** T-111, T-112, T-113, T-194, T-227 … T-231, T-234
+- **Tickets:** T-111, T-112, T-113, T-194, T-227 … T-231, T-234, T-248, T-250
 - **Sustituye / absorbe:** §1 bis de `PENDIENTES.md`; `ESCRITORIO.md` y `UI.md` siguen como referencia
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -61,7 +61,7 @@ Ninguna abierta.
 
 ## Criterio de aceptación
 
-Se cumple cuando sus tickets (T-111, T-112, T-113, T-227 … T-229) están en «Hecho», cada uno con su propio
+Se cumple cuando sus tickets (T-111, T-112, T-113, T-227 … T-229, T-248, T-250) están en «Hecho», cada uno con su propio
 criterio en [`TICKETS.md`](../TICKETS.md).
 
 ## Historial

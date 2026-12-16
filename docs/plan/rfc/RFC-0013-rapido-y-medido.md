@@ -73,6 +73,11 @@ Ninguna abierta.
   La ISO no va comprimida: con `xz` queda en 22 MB. El margen de la FAT es T-235, la copia doble
   T-236, `gconv` T-237, `arranque.img` T-238 y la compresión T-239. Se adelantan a la etapa 0 como
   T-090: es tamaño que se descarga en cada preversión, no optimización de rendimiento.
+- **2026-11-28 · La ISO comprimida se cae (T-244, informe del usuario).** Desde la alpha.14 (T-239)
+  la ISO se cae al ejecutar programas. La CI solo la arrancaba hasta el PID 1, así que la medida de
+  T-239 (tamaño y tiempo de arranque) no veía si la ISO funcionaba. T-244 busca la causa y T-245
+  pone la suite rápida sobre la ISO en la CI. Evidencia en
+  [`docs/evidencias/informe-iso/hallazgo.md`](../../evidencias/informe-iso/hallazgo.md).
 
 ## Criterio de aceptación
 

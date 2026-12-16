@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28, regla de T-140; las preguntas 1 a 5 las decidió el usuario el 2026-11-28)
 - **Etapa:** continua
 - **Depende de:** RFC-0001, RFC-0006, RFC-0011, RFC-0012
-- **Tickets:** T-140, T-096, T-214 … T-219, T-222, T-224
+- **Tickets:** T-140, T-096, T-214 … T-219, T-222, T-224, T-245, T-246
 - **Sustituye / absorbe:** las reglas de `docs/CODING_STANDARDS.md`, las secciones «Reglas de código» y «Reglas de arquitectura» de `CONTRIBUTING.md` y las reglas de `docs/METODOLOGIA_DEPURACION.md`
 - **Creada:** 2026-11-28 (commit `bfb57fd`) · **Última revisión:** 2026-11-28
 

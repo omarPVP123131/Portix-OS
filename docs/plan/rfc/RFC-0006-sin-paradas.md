@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: escalera reenvío → NMI → aislar; lints primero en lo alcanzable desde usuario; fuzzer 5 min por push y 60 cada noche)
 - **Etapa:** B
 - **Depende de:** RFC-0002 (texto de la promesa)
-- **Tickets:** T-060 … T-066, T-143, T-225, T-240 … T-243
+- **Tickets:** T-060 … T-066, T-143, T-225, T-240 … T-244
 - **Sustituye / absorbe:** `DISENO_NUCLEO.md` §2.1, principios 2–3, fase 0
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -146,6 +146,13 @@ la tabla la genera una macro y los tipos impiden saltársela.
   lo paraba (T-243). Es la vía «fallo de página del núcleo sobre memoria de usuario no resoluble» y
   «accesos directos fuera de las rutinas de copia» de la tabla del Problema; `UserPtr`/`UserSlice`
   (T-061) la cierran para todo el núcleo.
+- **2026-11-28 · Informe del usuario sobre la ISO.** «En modo ISO el núcleo entra en pánico por
+  cualquier cosa.» Reproducido: la primera orden externa (`calc_rust 2 + 3`) deja el núcleo en un
+  fallo de página en bucle sobre `isr_14`, que no está mapeado en el `CR3` del proceso nuevo, y la
+  suite rápida sobre la ISO da `#GP` en el `iretq` de `irq0_handler` y en `process_exit`. El disco
+  del mismo commit pasa. Bisección con las ISO publicadas: la alpha.13 funciona y la alpha.14
+  (raíz comprimida, T-239) ya falla. Es T-244, con P0; evidencia en
+  [`docs/evidencias/informe-iso/hallazgo.md`](../../evidencias/informe-iso/hallazgo.md).
 
 ## Criterio de aceptación
 

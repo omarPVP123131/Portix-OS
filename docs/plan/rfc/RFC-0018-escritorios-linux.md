@@ -3,7 +3,7 @@
 - **Estado:** Aprobada
 - **Etapa:** producto (después de F)
 - **Depende de:** RFC-0015
-- **Tickets:** T-006, T-125, T-126, T-127
+- **Tickets:** T-006, T-125, T-126, T-127, T-249
 - **Sustituye / absorbe:** v2.6.0 del ROADMAP; `PLAN_GTK4.md`, `PLAN_WAYLAND_HIBRIDO_ARRANQUE.md`
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -35,7 +35,7 @@ Ninguna abierta.
 
 ## Criterio de aceptación
 
-Se cumple cuando sus tickets (T-006, T-125, T-126, T-127) están en «Hecho», cada uno con su propio
+Se cumple cuando sus tickets (T-006, T-125, T-126, T-127, T-249) están en «Hecho», cada uno con su propio
 criterio en [`TICKETS.md`](../TICKETS.md).
 
 ## Historial

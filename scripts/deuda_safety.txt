@@ -145,22 +145,6 @@ a7662db5244c3b52	kernel/src/console/terminal/commands/fun.rs:26	unsafe {
 2c8003f71bb3d7ed	kernel/src/console/terminal/commands/mod.rs:170	while crate::net::ipv6::dad_in_progress() && crate::time::pit::ticks().wrapping_sub(t0) < 
 46126adab29cc0d8	kernel/src/console/terminal/commands/mod.rs:727	unsafe {
 05c262d53a9d1460	kernel/src/console/terminal/commands/system.rs:296	unsafe {
-403d2a46572ec70b	kernel/src/console/terminal/terminal.rs:762	unsafe {
-a7147f62de3d8276	kernel/src/console/terminal/terminal.rs:890	let byte = unsafe { core::ptr::read_volatile((base + col as u64) as *const u8) };
-eeb8f54f32c079bd	kernel/src/console/terminal/terminal.rs:909	let val = unsafe { core::ptr::read_volatile(addr as *const u64) };
-069f869745482927	kernel/src/console/terminal/terminal.rs:923	unsafe { core::ptr::write_volatile(addr as *mut u8, val); }
-4ee36d7c555e507d	kernel/src/console/terminal/terminal.rs:936	unsafe {
-56e964a278f6694e	kernel/src/console/terminal/terminal.rs:970	unsafe {
-5de8aea1a593a5bf	kernel/src/console/terminal/terminal.rs:1002	unsafe { core::arch::asm!("sgdt [{}]",in(reg) gdtr.as_mut_ptr(),options(nostack)); }
-cf20dacf332a4c0d	kernel/src/console/terminal/terminal.rs:1013	let raw=unsafe { core::ptr::read_volatile((base+(i*8) as u64) as *const u64) };
-b4ae5c019ffee8c1	kernel/src/console/terminal/terminal.rs:1049	for i in 0..size { unsafe { core::ptr::write_volatile((addr+i as u64) as *mut u8,pat); }}
-ad9a6b53698476c5	kernel/src/console/terminal/terminal.rs:1050	for i in 0..size { let r=unsafe { core::ptr::read_volatile((addr+i as u64) as *const u8) }
-4bb391f64561f62f	kernel/src/console/terminal/terminal.rs:1051	for i in 0..size { unsafe { core::ptr::write_volatile((addr+i as u64) as *mut u8,0); }}
-b7a51a4a79908966	kernel/src/console/terminal/terminal.rs:1072	unsafe { core::arch::asm!("in al, dx",out("al") val,in("dx") port,options(nostack,nomem));
-5777911880281749	kernel/src/console/terminal/terminal.rs:1088	unsafe { core::arch::asm!("out dx, al",in("dx") port,in("al") val,options(nostack,nomem));
-0778230d0af48670	kernel/src/console/terminal/terminal.rs:1102	unsafe {
-f6178f2c4d2df4e9	kernel/src/console/terminal/terminal.rs:1111	unsafe { core::arch::asm!("pause",options(nostack,nomem)); }
-2ac65a5cffc5f77b	kernel/src/console/terminal/terminal.rs:1113	unsafe {
 bf998aeeb2db0253	kernel/src/drivers/audio/hda.rs:376	unsafe { core::ptr::write_volatile(dir as *mut u32, comando) };
 2fe8b56e1b936ad1	kernel/src/drivers/audio/hda.rs:405	let respuesta = unsafe { core::ptr::read_volatile(dir as *const u32) };
 6684a97098441f52	kernel/src/drivers/audio/hda.rs:406	let info = unsafe { core::ptr::read_volatile((dir + 4) as *const u32) };
@@ -326,11 +310,11 @@ b67b031eb069adcb	kernel/src/drivers/storage/ramdisk.rs:56	let rd = unsafe { &*p 
 e62f552b185e28dc	kernel/src/drivers/storage/ramdisk.rs:84	unsafe { core::ptr::read_unaligned(paging::phys_to_virt(fis + off) as *const u32) }
 54b28a4aba279ccb	kernel/src/drivers/storage/ramdisk.rs:87	unsafe { core::ptr::read_unaligned(paging::phys_to_virt(fis + off) as *const u64) }
 9ffcedcda8efe423	kernel/src/drivers/storage/ramdisk.rs:125	let firma = unsafe { core::slice::from_raw_parts(paging::phys_to_virt(fisica) as *const u8
-17d7fa035569eeb6	kernel/src/drivers/storage/ramdisk.rs:226	unsafe { core::ptr::copy_nonoverlapping(datos.as_ptr(), v as *mut u8, TAM_BLOQUE); }
-938314874df82c4b	kernel/src/drivers/storage/ramdisk.rs:244	Some(v) => unsafe {
-f6c63e287bb3bb55	kernel/src/drivers/storage/ramdisk.rs:266	unsafe { core::ptr::copy_nonoverlapping(src.as_ptr(), (v + off) as *mut u8, SECTOR); }
-6cb93470948ea501	kernel/src/drivers/storage/ramdisk.rs:274	let datos = unsafe { core::slice::from_raw_parts(v as *const u8, TAM_BLOQUE) };
-f05558491e8dcb3b	kernel/src/drivers/storage/ramdisk.rs:327	let id = crate::drivers::storage::registry::register_device(unsafe { alloc::boxed::Box::fr
+17d7fa035569eeb6	kernel/src/drivers/storage/ramdisk.rs:232	unsafe { core::ptr::copy_nonoverlapping(datos.as_ptr(), v as *mut u8, TAM_BLOQUE); }
+938314874df82c4b	kernel/src/drivers/storage/ramdisk.rs:250	Some(v) => unsafe {
+f6c63e287bb3bb55	kernel/src/drivers/storage/ramdisk.rs:272	unsafe { core::ptr::copy_nonoverlapping(src.as_ptr(), (v + off) as *mut u8, SECTOR); }
+6cb93470948ea501	kernel/src/drivers/storage/ramdisk.rs:280	let datos = unsafe { core::slice::from_raw_parts(v as *const u8, TAM_BLOQUE) };
+f05558491e8dcb3b	kernel/src/drivers/storage/ramdisk.rs:333	let id = crate::drivers::storage::registry::register_device(unsafe { alloc::boxed::Box::fr
 6176f8a516336a22	kernel/src/drivers/storage/registry.rs:36	Some(unsafe { &mut *ptr })
 2435a2f8fde76e9b	kernel/src/drivers/storage/registry.rs:44	unsafe impl Sync for DeviceRegistry {}
 68086ce295b86ecf	kernel/src/drivers/virtio_console.rs:296	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
@@ -865,114 +849,114 @@ d33fee81fa6dfef0	kernel/src/syscall/mod.rs:6224	let rip = unsafe { core::ptr::re
 263b628eafb9183f	kernel/src/syscall/mod.rs:6585	let st_bytes = unsafe {
 1ccb0ed5d79edff5	kernel/src/syscall/mod.rs:6836	let fds_bytes = unsafe {
 b0fdf580b2c9ce29	kernel/src/syscall/mod.rs:7195	let req_bytes = unsafe {
-137301f90570f517	kernel/src/syscall/mod.rs:7846	let bytes = unsafe {
-0d1e793053c178cf	kernel/src/syscall/mod.rs:7868	let bytes = unsafe { core::slice::from_raw_parts(&info as *const UserFbInfo as *const u8, 
-48d8dbac04a32768	kernel/src/syscall/mod.rs:8119	let bytes = unsafe { core::slice::from_raw_parts_mut(kfds.as_mut_ptr() as *mut u8, bytes_l
-a25f04305b70dff9	kernel/src/syscall/mod.rs:8142	let bytes = unsafe { core::slice::from_raw_parts(kfds.as_ptr() as *const u8, bytes_len) };
-ce69b4cbcb9fa5f0	kernel/src/syscall/mod.rs:8202	let ts_bytes = unsafe {
-da8a8a9adfbb943c	kernel/src/syscall/mod.rs:8238	let res_bytes = unsafe {
-f37dbceb549a20af	kernel/src/syscall/mod.rs:8278	let st_bytes = unsafe {
-cb33579f38666d63	kernel/src/syscall/mod.rs:8327	rsp = unsafe {
-e6bb1806f74ac1e0	kernel/src/syscall/mod.rs:8350	let kbytes = unsafe {
-a6124b5ba6b72e40	kernel/src/syscall/mod.rs:8372	let bytes = unsafe {
-f338407afd85c899	kernel/src/syscall/mod.rs:8440	let kbytes = unsafe {
-77dc08b32e67bbee	kernel/src/syscall/mod.rs:8507	let bytes = unsafe {
-6dea1306a4464db1	kernel/src/syscall/mod.rs:8524	let rlim_bytes = unsafe {
-263b628eafb9183f	kernel/src/syscall/mod.rs:8656	let bytes = unsafe {
-8b586d48b2da1d72	kernel/src/syscall/mod.rs:8679	let bytes = unsafe {
-ff8007a702ae4d97	kernel/src/syscall/mod.rs:8702	let bytes = unsafe {
-e9e7633e065542c3	kernel/src/syscall/mod.rs:8723	let bytes = unsafe {
-034acb78ceaad16e	kernel/src/syscall/mod.rs:8929	unsafe {
-f94424cfb10a84a5	kernel/src/syscall/mod.rs:8968	unsafe {
-f03ac647bc558dd9	kernel/src/syscall/mod.rs:9067	let iov_bytes = unsafe {
-f03ac647bc558dd9	kernel/src/syscall/mod.rs:9097	let iov_bytes = unsafe {
-1ccb0ed5d79edff5	kernel/src/syscall/mod.rs:9324	let fds_bytes = unsafe {
-f51a25bcb9153e07	kernel/src/syscall/mod.rs:9658	let cur = unsafe { process::current_raw() };
-b6a0fbe530e1e1b3	kernel/src/syscall/mod.rs:9660	let (pid, cr3) = unsafe { ((*cur).pid, (*cur).cr3) };
-1ee2cbcf52cad661	kernel/src/syscall/mod.rs:9700	unsafe {
-2ab92ae15bcbf5e0	kernel/src/syscall/mod.rs:9722	unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crat
-2ab92ae15bcbf5e0	kernel/src/syscall/mod.rs:9737	unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crat
-b148c11c691a2772	kernel/src/syscall/mod.rs:9740	unsafe {
-17822fb587e07105	kernel/src/syscall/mod.rs:9746	unsafe { process::wake_blocked(); }
-cccb0f2abd517e4b	kernel/src/syscall/mod.rs:9747	unsafe {
-abe88abf42619705	kernel/src/syscall/mod.rs:9782	let a = unsafe { &*(uaddr2 as *const core::sync::atomic::AtomicU32) };
-b33a82b8da57c5b6	kernel/src/syscall/mod.rs:9826	let a = unsafe { &*(uaddr as *const core::sync::atomic::AtomicU32) };
-5e855b896a1d1b40	kernel/src/syscall/mod.rs:9872	let sigkill = unsafe { (*cur).sig_pending & (1u64 << process::signals::SIGKILL as u64) != 
-19a8aeb31e7dc88b	kernel/src/syscall/mod.rs:9882	unsafe {
-2ab92ae15bcbf5e0	kernel/src/syscall/mod.rs:9895	unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crat
-5e855b896a1d1b40	kernel/src/syscall/mod.rs:9898	if unsafe { (*cur).sig_pending & (1u64 << process::signals::SIGKILL as u64) != 0 } { futex
-17822fb587e07105	kernel/src/syscall/mod.rs:9902	unsafe { process::wake_blocked(); }
-cccb0f2abd517e4b	kernel/src/syscall/mod.rs:9903	unsafe { if (*cur).state != process::ProcessState::Running { (*cur).state = process::Proce
-b33a82b8da57c5b6	kernel/src/syscall/mod.rs:9916	let a = unsafe { &*(uaddr as *const core::sync::atomic::AtomicU32) };
-005d659194e44513	kernel/src/syscall/mod.rs:9994	let ev_bytes = unsafe {
-4121c0b5ab0ff46d	kernel/src/syscall/mod.rs:10098	let slice = unsafe {
-fc493c37a05641be	kernel/src/syscall/mod.rs:10206	unsafe {
-e969ad47f523d59a	kernel/src/syscall/mod.rs:10214	unsafe {
-e22a713042082f53	kernel/src/syscall/mod.rs:10249	let info_bytes = unsafe {
-47cff65ee8611f6f	kernel/src/syscall/mod.rs:10271	let mut state: u64 = unsafe { core::arch::x86_64::_rdtsc() } ^ 0x517cc1b727220a95 ^ (crate
-263b628eafb9183f	kernel/src/syscall/mod.rs:10351	let bytes = unsafe { core::slice::from_raw_parts(&st as *const Stat as *const u8, core::me
-b31f12c1ad5fc711	kernel/src/syscall/mod.rs:10558	let mut value: T = unsafe { core::mem::zeroed() };
-f783d68439a47342	kernel/src/syscall/mod.rs:10559	let bytes = unsafe { core::slice::from_raw_parts_mut(&mut value as *mut T as *mut u8, core
-08778fe917da6d02	kernel/src/syscall/mod.rs:10567	let bytes = unsafe { core::slice::from_raw_parts(value as *const T as *const u8, core::mem
-7b0622e74dad4f10	kernel/src/syscall/mod.rs:10585	let bytes = unsafe { core::slice::from_raw_parts(ids.as_ptr() as *const u8, ids.len() * 4)
-1a2d53b1a9a1e10d	kernel/src/syscall/mod.rs:10917	let ws_bytes = unsafe {
-dc30e607176d1571	kernel/src/syscall/mod.rs:11175	let cred_bytes = unsafe {
-5a2701d7f401f863	kernel/src/syscall/mod.rs:11257	let tv_bytes = unsafe {
-887239b062cfe22f	kernel/src/syscall/mod.rs:11269	let tz_bytes = unsafe {
-f145cb971cefcd4c	kernel/src/syscall/mod.rs:11321	let it_bytes = unsafe {
-b4e585387ae3a3b7	kernel/src/syscall/mod.rs:11340	let new_bytes = unsafe {
-99b1b7bef289e935	kernel/src/syscall/mod.rs:11800	let usage_bytes = unsafe {
-d9f2c2a2d6cd1b5f	kernel/src/syscall/mod.rs:11865	let lim_bytes = unsafe {
-b0fdf580b2c9ce29	kernel/src/syscall/mod.rs:11888	let req_bytes = unsafe {
-67e480cb224c8578	kernel/src/syscall/mod.rs:11979	let new_bytes = unsafe {
-c6f281b44f4dd7fe	kernel/src/syscall/mod.rs:12026	let old_bytes = unsafe {
-c63fcfdb534b1af4	kernel/src/syscall/mod.rs:12092	let cur_bytes = unsafe {
-4979260a8fe17f2b	kernel/src/syscall/mod.rs:12783	let sx_bytes = unsafe {
-5436329478854686	kernel/src/syscall/mod.rs:12951	unsafe {
-5436329478854686	kernel/src/syscall/mod.rs:12980	unsafe {
-6451ba6688095c16	kernel/src/syscall/mod.rs:12987	unsafe {
-634ff98db1781baa	kernel/src/syscall/mod.rs:13025	let bytes = unsafe { core::slice::from_raw_parts_mut(&mut mask as *mut u64 as *mut u8, 8) 
-5a02562045b23ae6	kernel/src/syscall/mod.rs:13051	let bytes = unsafe {
-ce69b4cbcb9fa5f0	kernel/src/syscall/mod.rs:13071	let bytes = unsafe { core::slice::from_raw_parts(&ts as *const Timespec as *const u8, core
-f03ac647bc558dd9	kernel/src/syscall/mod.rs:13136	let iov_bytes = unsafe {
-f03ac647bc558dd9	kernel/src/syscall/mod.rs:13181	let iov_bytes = unsafe {
-231e46268d63a71e	kernel/src/syscall/mod.rs:13344	unsafe { core::ptr::write_bytes(vaddr as *mut u8, 0, 4096); }
-5a02562045b23ae6	kernel/src/syscall/mod.rs:13494	let ts_bytes = unsafe {
-d044202d58394ca3	kernel/src/syscall/mod.rs:13974	let how = unsafe { *(how_bytes.as_ptr() as *const OpenHow) };
-f72cfdf28d0860da	kernel/src/syscall/mod.rs:14025	let mut hdr = unsafe { *(hdr_bytes.as_ptr() as *const CapUserHeader) };
-6d5d9e369ab81d4b	kernel/src/syscall/mod.rs:14034	let _ = paging::copy_to_user(hdr_ptr, unsafe {
-aa9c5e1d6e1a9cd3	kernel/src/syscall/mod.rs:14051	let _ = paging::copy_to_user(data_ptr, unsafe {
-35b1a68f7940cdbe	kernel/src/syscall/mod.rs:14080	if paging::copy_to_user(attr_ptr, unsafe {
-8ede234971901989	kernel/src/syscall/mod.rs:14105	let attr = unsafe { core::ptr::read_unaligned(attr_bytes.as_ptr() as *const SchedAttr) };
-8777ab762a9bfdb4	kernel/src/syscall/mod.rs:14180	if paging::copy_to_user(buf_ptr, unsafe {
-0be9c9ed86e9cdd8	kernel/src/syscall/mod.rs:14378	let hdr = unsafe { *(hdr_bytes.as_ptr() as *const MsgHdr) };
-d9007596e50d75de	kernel/src/syscall/mod.rs:14442	let iov = unsafe { *(iov_bytes.as_ptr() as *const IoVec) };
-d9007596e50d75de	kernel/src/syscall/mod.rs:14474	let iov = unsafe { *(iov_bytes.as_ptr() as *const IoVec) };
-dc30e607176d1571	kernel/src/syscall/mod.rs:14525	let cb = unsafe { core::slice::from_raw_parts(&cred as *const _ as *const u8, 12) };
-ede20819028b2bab	kernel/src/syscall/mod.rs:14661	let nuevo = unsafe { core::ptr::read_unaligned(spec_bytes.as_ptr() as *const ITimerSpec) }
-ba2880caf2b687ef	kernel/src/syscall/mod.rs:14669	let _ = paging::copy_to_user(old_val_ptr, unsafe {
-5721190f6877720e	kernel/src/syscall/mod.rs:14709	if paging::copy_to_user(curr_val_ptr, unsafe {
-f51a25bcb9153e07	kernel/src/syscall/mod.rs:14796	let cur = unsafe { process::current_raw() };
-b6a0fbe530e1e1b3	kernel/src/syscall/mod.rs:14798	let (pid, cr3) = unsafe { ((*cur).pid, (*cur).cr3) };
-de6a710613f20a79	kernel/src/syscall/mod.rs:14812	unsafe {
-2ab92ae15bcbf5e0	kernel/src/syscall/mod.rs:14820	unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crat
-2ab92ae15bcbf5e0	kernel/src/syscall/mod.rs:14829	unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crat
-b148c11c691a2772	kernel/src/syscall/mod.rs:14832	unsafe {
-17822fb587e07105	kernel/src/syscall/mod.rs:14838	unsafe { process::wake_blocked(); }
-cccb0f2abd517e4b	kernel/src/syscall/mod.rs:14839	unsafe {
-327efdffaa67fa2c	kernel/src/syscall/mod.rs:14872	unsafe {
-8041025ddd545cbf	kernel/src/syscall/mod.rs:14941	let bytes = unsafe { core::slice::from_raw_parts(ts.as_ptr() as *const u8, 16) };
-df2b4c6881e2ea3b	kernel/src/syscall/mod.rs:15258	let bytes = unsafe { core::slice::from_raw_parts(old.as_ptr() as *const u8, 64) };
-98ec61dea02dcefa	kernel/src/syscall/mod.rs:16164	let bytes = unsafe { core::slice::from_raw_parts_mut(set.as_mut_ptr() as *mut u8, nbytes) 
-c636c308fb75f72d	kernel/src/syscall/mod.rs:16172	let bytes = unsafe { core::slice::from_raw_parts(set.as_ptr() as *const u8, nbytes) };
-4557156c8b4711b6	kernel/src/syscall/mod.rs:16362	let bytes = unsafe { core::slice::from_raw_parts(cstat_data.as_ptr() as *const u8, 40) };
-b37d3e1aeb1b43dd	kernel/src/syscall/mod.rs:16404	let bytes = unsafe { core::slice::from_raw_parts(old_st.as_ptr() as *const u8, 24) };
-d2c0199ab86c7c97	kernel/src/syscall/mod.rs:16589	unsafe {
-bbe902d214206caf	kernel/src/syscall/mod.rs:16603	unsafe {
-ef1ab458fb909ba6	kernel/src/syscall/mod.rs:16614	let val: u64 = unsafe {
-e10af7ec2e19cfb4	kernel/src/syscall/mod.rs:16629	let val: u64 = unsafe {
-24c1ba686feeed0f	kernel/src/syscall/mod.rs:17091	let bytes = unsafe {
-6922d55a21cdb5b2	kernel/src/syscall/mod.rs:17109	let bytes = unsafe {
+137301f90570f517	kernel/src/syscall/mod.rs:7885	let bytes = unsafe {
+0d1e793053c178cf	kernel/src/syscall/mod.rs:7907	let bytes = unsafe { core::slice::from_raw_parts(&info as *const UserFbInfo as *const u8, 
+48d8dbac04a32768	kernel/src/syscall/mod.rs:8158	let bytes = unsafe { core::slice::from_raw_parts_mut(kfds.as_mut_ptr() as *mut u8, bytes_l
+a25f04305b70dff9	kernel/src/syscall/mod.rs:8181	let bytes = unsafe { core::slice::from_raw_parts(kfds.as_ptr() as *const u8, bytes_len) };
+ce69b4cbcb9fa5f0	kernel/src/syscall/mod.rs:8241	let ts_bytes = unsafe {
+da8a8a9adfbb943c	kernel/src/syscall/mod.rs:8277	let res_bytes = unsafe {
+f37dbceb549a20af	kernel/src/syscall/mod.rs:8317	let st_bytes = unsafe {
+cb33579f38666d63	kernel/src/syscall/mod.rs:8366	rsp = unsafe {
+e6bb1806f74ac1e0	kernel/src/syscall/mod.rs:8389	let kbytes = unsafe {
+a6124b5ba6b72e40	kernel/src/syscall/mod.rs:8411	let bytes = unsafe {
+f338407afd85c899	kernel/src/syscall/mod.rs:8479	let kbytes = unsafe {
+77dc08b32e67bbee	kernel/src/syscall/mod.rs:8546	let bytes = unsafe {
+6dea1306a4464db1	kernel/src/syscall/mod.rs:8563	let rlim_bytes = unsafe {
+263b628eafb9183f	kernel/src/syscall/mod.rs:8695	let bytes = unsafe {
+8b586d48b2da1d72	kernel/src/syscall/mod.rs:8718	let bytes = unsafe {
+ff8007a702ae4d97	kernel/src/syscall/mod.rs:8741	let bytes = unsafe {
+e9e7633e065542c3	kernel/src/syscall/mod.rs:8762	let bytes = unsafe {
+034acb78ceaad16e	kernel/src/syscall/mod.rs:8968	unsafe {
+f94424cfb10a84a5	kernel/src/syscall/mod.rs:9007	unsafe {
+f03ac647bc558dd9	kernel/src/syscall/mod.rs:9106	let iov_bytes = unsafe {
+f03ac647bc558dd9	kernel/src/syscall/mod.rs:9136	let iov_bytes = unsafe {
+1ccb0ed5d79edff5	kernel/src/syscall/mod.rs:9363	let fds_bytes = unsafe {
+f51a25bcb9153e07	kernel/src/syscall/mod.rs:9697	let cur = unsafe { process::current_raw() };
+b6a0fbe530e1e1b3	kernel/src/syscall/mod.rs:9699	let (pid, cr3) = unsafe { ((*cur).pid, (*cur).cr3) };
+1ee2cbcf52cad661	kernel/src/syscall/mod.rs:9739	unsafe {
+2ab92ae15bcbf5e0	kernel/src/syscall/mod.rs:9761	unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crat
+2ab92ae15bcbf5e0	kernel/src/syscall/mod.rs:9776	unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crat
+b148c11c691a2772	kernel/src/syscall/mod.rs:9779	unsafe {
+17822fb587e07105	kernel/src/syscall/mod.rs:9785	unsafe { process::wake_blocked(); }
+cccb0f2abd517e4b	kernel/src/syscall/mod.rs:9786	unsafe {
+abe88abf42619705	kernel/src/syscall/mod.rs:9821	let a = unsafe { &*(uaddr2 as *const core::sync::atomic::AtomicU32) };
+b33a82b8da57c5b6	kernel/src/syscall/mod.rs:9865	let a = unsafe { &*(uaddr as *const core::sync::atomic::AtomicU32) };
+5e855b896a1d1b40	kernel/src/syscall/mod.rs:9911	let sigkill = unsafe { (*cur).sig_pending & (1u64 << process::signals::SIGKILL as u64) != 
+19a8aeb31e7dc88b	kernel/src/syscall/mod.rs:9921	unsafe {
+2ab92ae15bcbf5e0	kernel/src/syscall/mod.rs:9934	unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crat
+5e855b896a1d1b40	kernel/src/syscall/mod.rs:9937	if unsafe { (*cur).sig_pending & (1u64 << process::signals::SIGKILL as u64) != 0 } { futex
+17822fb587e07105	kernel/src/syscall/mod.rs:9941	unsafe { process::wake_blocked(); }
+cccb0f2abd517e4b	kernel/src/syscall/mod.rs:9942	unsafe { if (*cur).state != process::ProcessState::Running { (*cur).state = process::Proce
+b33a82b8da57c5b6	kernel/src/syscall/mod.rs:9955	let a = unsafe { &*(uaddr as *const core::sync::atomic::AtomicU32) };
+005d659194e44513	kernel/src/syscall/mod.rs:10033	let ev_bytes = unsafe {
+4121c0b5ab0ff46d	kernel/src/syscall/mod.rs:10137	let slice = unsafe {
+fc493c37a05641be	kernel/src/syscall/mod.rs:10245	unsafe {
+e969ad47f523d59a	kernel/src/syscall/mod.rs:10253	unsafe {
+e22a713042082f53	kernel/src/syscall/mod.rs:10288	let info_bytes = unsafe {
+47cff65ee8611f6f	kernel/src/syscall/mod.rs:10310	let mut state: u64 = unsafe { core::arch::x86_64::_rdtsc() } ^ 0x517cc1b727220a95 ^ (crate
+263b628eafb9183f	kernel/src/syscall/mod.rs:10390	let bytes = unsafe { core::slice::from_raw_parts(&st as *const Stat as *const u8, core::me
+b31f12c1ad5fc711	kernel/src/syscall/mod.rs:10597	let mut value: T = unsafe { core::mem::zeroed() };
+f783d68439a47342	kernel/src/syscall/mod.rs:10598	let bytes = unsafe { core::slice::from_raw_parts_mut(&mut value as *mut T as *mut u8, core
+08778fe917da6d02	kernel/src/syscall/mod.rs:10606	let bytes = unsafe { core::slice::from_raw_parts(value as *const T as *const u8, core::mem
+7b0622e74dad4f10	kernel/src/syscall/mod.rs:10624	let bytes = unsafe { core::slice::from_raw_parts(ids.as_ptr() as *const u8, ids.len() * 4)
+1a2d53b1a9a1e10d	kernel/src/syscall/mod.rs:10956	let ws_bytes = unsafe {
+dc30e607176d1571	kernel/src/syscall/mod.rs:11225	let cred_bytes = unsafe {
+5a2701d7f401f863	kernel/src/syscall/mod.rs:11310	let tv_bytes = unsafe {
+887239b062cfe22f	kernel/src/syscall/mod.rs:11322	let tz_bytes = unsafe {
+f145cb971cefcd4c	kernel/src/syscall/mod.rs:11374	let it_bytes = unsafe {
+b4e585387ae3a3b7	kernel/src/syscall/mod.rs:11393	let new_bytes = unsafe {
+99b1b7bef289e935	kernel/src/syscall/mod.rs:11853	let usage_bytes = unsafe {
+d9f2c2a2d6cd1b5f	kernel/src/syscall/mod.rs:11918	let lim_bytes = unsafe {
+b0fdf580b2c9ce29	kernel/src/syscall/mod.rs:11941	let req_bytes = unsafe {
+67e480cb224c8578	kernel/src/syscall/mod.rs:12032	let new_bytes = unsafe {
+c6f281b44f4dd7fe	kernel/src/syscall/mod.rs:12079	let old_bytes = unsafe {
+c63fcfdb534b1af4	kernel/src/syscall/mod.rs:12145	let cur_bytes = unsafe {
+4979260a8fe17f2b	kernel/src/syscall/mod.rs:12836	let sx_bytes = unsafe {
+5436329478854686	kernel/src/syscall/mod.rs:13004	unsafe {
+5436329478854686	kernel/src/syscall/mod.rs:13033	unsafe {
+6451ba6688095c16	kernel/src/syscall/mod.rs:13040	unsafe {
+634ff98db1781baa	kernel/src/syscall/mod.rs:13078	let bytes = unsafe { core::slice::from_raw_parts_mut(&mut mask as *mut u64 as *mut u8, 8) 
+5a02562045b23ae6	kernel/src/syscall/mod.rs:13104	let bytes = unsafe {
+ce69b4cbcb9fa5f0	kernel/src/syscall/mod.rs:13124	let bytes = unsafe { core::slice::from_raw_parts(&ts as *const Timespec as *const u8, core
+f03ac647bc558dd9	kernel/src/syscall/mod.rs:13189	let iov_bytes = unsafe {
+f03ac647bc558dd9	kernel/src/syscall/mod.rs:13234	let iov_bytes = unsafe {
+231e46268d63a71e	kernel/src/syscall/mod.rs:13397	unsafe { core::ptr::write_bytes(vaddr as *mut u8, 0, 4096); }
+5a02562045b23ae6	kernel/src/syscall/mod.rs:13547	let ts_bytes = unsafe {
+d044202d58394ca3	kernel/src/syscall/mod.rs:14037	let how = unsafe { *(how_bytes.as_ptr() as *const OpenHow) };
+f72cfdf28d0860da	kernel/src/syscall/mod.rs:14088	let mut hdr = unsafe { *(hdr_bytes.as_ptr() as *const CapUserHeader) };
+6d5d9e369ab81d4b	kernel/src/syscall/mod.rs:14097	let _ = paging::copy_to_user(hdr_ptr, unsafe {
+aa9c5e1d6e1a9cd3	kernel/src/syscall/mod.rs:14114	let _ = paging::copy_to_user(data_ptr, unsafe {
+35b1a68f7940cdbe	kernel/src/syscall/mod.rs:14143	if paging::copy_to_user(attr_ptr, unsafe {
+8ede234971901989	kernel/src/syscall/mod.rs:14168	let attr = unsafe { core::ptr::read_unaligned(attr_bytes.as_ptr() as *const SchedAttr) };
+8777ab762a9bfdb4	kernel/src/syscall/mod.rs:14243	if paging::copy_to_user(buf_ptr, unsafe {
+0be9c9ed86e9cdd8	kernel/src/syscall/mod.rs:14441	let hdr = unsafe { *(hdr_bytes.as_ptr() as *const MsgHdr) };
+d9007596e50d75de	kernel/src/syscall/mod.rs:14505	let iov = unsafe { *(iov_bytes.as_ptr() as *const IoVec) };
+d9007596e50d75de	kernel/src/syscall/mod.rs:14537	let iov = unsafe { *(iov_bytes.as_ptr() as *const IoVec) };
+dc30e607176d1571	kernel/src/syscall/mod.rs:14588	let cb = unsafe { core::slice::from_raw_parts(&cred as *const _ as *const u8, 12) };
+ede20819028b2bab	kernel/src/syscall/mod.rs:14724	let nuevo = unsafe { core::ptr::read_unaligned(spec_bytes.as_ptr() as *const ITimerSpec) }
+ba2880caf2b687ef	kernel/src/syscall/mod.rs:14732	let _ = paging::copy_to_user(old_val_ptr, unsafe {
+5721190f6877720e	kernel/src/syscall/mod.rs:14772	if paging::copy_to_user(curr_val_ptr, unsafe {
+f51a25bcb9153e07	kernel/src/syscall/mod.rs:14859	let cur = unsafe { process::current_raw() };
+b6a0fbe530e1e1b3	kernel/src/syscall/mod.rs:14861	let (pid, cr3) = unsafe { ((*cur).pid, (*cur).cr3) };
+de6a710613f20a79	kernel/src/syscall/mod.rs:14875	unsafe {
+2ab92ae15bcbf5e0	kernel/src/syscall/mod.rs:14883	unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crat
+2ab92ae15bcbf5e0	kernel/src/syscall/mod.rs:14892	unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crat
+b148c11c691a2772	kernel/src/syscall/mod.rs:14895	unsafe {
+17822fb587e07105	kernel/src/syscall/mod.rs:14901	unsafe { process::wake_blocked(); }
+cccb0f2abd517e4b	kernel/src/syscall/mod.rs:14902	unsafe {
+327efdffaa67fa2c	kernel/src/syscall/mod.rs:14935	unsafe {
+8041025ddd545cbf	kernel/src/syscall/mod.rs:15004	let bytes = unsafe { core::slice::from_raw_parts(ts.as_ptr() as *const u8, 16) };
+df2b4c6881e2ea3b	kernel/src/syscall/mod.rs:15321	let bytes = unsafe { core::slice::from_raw_parts(old.as_ptr() as *const u8, 64) };
+98ec61dea02dcefa	kernel/src/syscall/mod.rs:16230	let bytes = unsafe { core::slice::from_raw_parts_mut(set.as_mut_ptr() as *mut u8, nbytes) 
+c636c308fb75f72d	kernel/src/syscall/mod.rs:16238	let bytes = unsafe { core::slice::from_raw_parts(set.as_ptr() as *const u8, nbytes) };
+4557156c8b4711b6	kernel/src/syscall/mod.rs:16428	let bytes = unsafe { core::slice::from_raw_parts(cstat_data.as_ptr() as *const u8, 40) };
+b37d3e1aeb1b43dd	kernel/src/syscall/mod.rs:16470	let bytes = unsafe { core::slice::from_raw_parts(old_st.as_ptr() as *const u8, 24) };
+d2c0199ab86c7c97	kernel/src/syscall/mod.rs:16655	unsafe {
+bbe902d214206caf	kernel/src/syscall/mod.rs:16669	unsafe {
+ef1ab458fb909ba6	kernel/src/syscall/mod.rs:16680	let val: u64 = unsafe {
+e10af7ec2e19cfb4	kernel/src/syscall/mod.rs:16695	let val: u64 = unsafe {
+24c1ba686feeed0f	kernel/src/syscall/mod.rs:17157	let bytes = unsafe {
+6922d55a21cdb5b2	kernel/src/syscall/mod.rs:17175	let bytes = unsafe {
 f53495286fac98b8	kernel/src/syscall/robusta.rs:57	let a = unsafe { &*(uaddr as *const AtomicU32) };
 2caf711bce2bdca3	kernel/src/syscall/sueno.rs:70	unsafe { let c = process::current_raw(); if c.is_null() { None } else { Some(&mut *c) } }
 3d1d4709d0474c3a	kernel/src/syscall/sueno.rs:94	let rip = unsafe { core::ptr::read_unaligned((frame as usize + FRAME_RIP) as *const u64) }

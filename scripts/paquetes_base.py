@@ -350,7 +350,7 @@ def extraer_deb(deb: bytes, destino: Path) -> int:
 # ── Integración con la raíz ext2 ─────────────────────────────────────────────
 
 def puentes_usr_merged(destino: Path) -> None:
-    """Mismo contrato que `pkg deb-add` y scripts/diag/inyectar_sdk.py."""
+    """Mismo contrato que `pkg deb-add`."""
     for ruta, objetivo in (("lib64", "usr/lib64"),
                            ("lib/x86_64-linux-gnu", "../usr/lib/x86_64-linux-gnu")):
         p = destino / ruta

@@ -33,12 +33,12 @@ import qemu_console  # [2.2.0] consola por virtio-console (o UART con PORTIX_CON
 # versión impresa por un programa la toman de aquí (scripts/subir_version.py).
 def _version_portix():
     _rs = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kernel", "src", "version.rs")
-    # T-232: con preversión (2.2.0-alpha.7) si la hay; se compara como texto, no como regex.
+    # T-232: con preversión (2.2.0-alpha.8) si la hay; se compara como texto, no como regex.
     _m = re.search(r'PORTIX_VERSION: &str = "(\d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?)"', open(_rs, encoding="utf-8").read())
     return _m.group(1) if _m else "0.0.0"
 VERSION = _version_portix()
 # T-232: el JSON de /api/status de httpd lleva la versión dos veces («version» y «web_server»):
-# 165 bytes fijos más dos veces su longitud (175 con «2.1.1», 191 con «2.2.0-alpha.7»).
+# 165 bytes fijos más dos veces su longitud (175 con «2.1.1», 191 con «2.2.0-alpha.8»).
 _LONGITUD_API_STATUS = 165 + 2 * len(VERSION)
 
 if __package__:
@@ -8811,7 +8811,7 @@ def _marca_cpu_esperada():
 def _aceleracion():
     """[2.1.1] KVM si el anfitrión lo ofrece (los runners Linux de GitHub lo
     tienen). PORTIX_ACCEL=tcg fuerza la emulación (lo único que había hasta la
-    2.2.0-alpha.7). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
+    2.2.0-alpha.8). PORTIX_ACCEL=tcg-max emula una CPU con XSAVE/AVX (`-cpu max`) para
     probar sin KVM el camino que usan los binarios x86-64-v3."""
     modo = os.environ.get("PORTIX_ACCEL", "auto")
     if modo == "tcg-max":

@@ -42,10 +42,8 @@ TOOLCHAIN = _toolchain.mas()      # "+" y el canal de rust-toolchain.toml
 
 if __package__:
     from .rutas_imagenes import DISCOS_SILICIO, crear_disco_patron, dentro_de_dist
-    from .c_del_repo import AVISOS as AVISOS_C
 else:
     from rutas_imagenes import DISCOS_SILICIO, crear_disco_patron, dentro_de_dist
-    from c_del_repo import AVISOS as AVISOS_C  # [T-216] -Wall -Wextra -Werror
 
 cargo_bin = Path.home() / ".cargo" / "bin"
 if cargo_bin.exists():
@@ -1330,17 +1328,6 @@ def build_kernel_y_stage2():
     log(f"[OK]    kernel {sectores} sectores; stage2 ensamblado para ese tamano")
     return sectores
 
-def _find_xgcc():
-    """Busca el cross-compiler x86_64-elf-gcc o gcc del sistema."""
-    for p in [
-        BUILD / "x86_64-elf" / "bin" / "x86_64-elf-gcc.exe",
-        BUILD / "x86_64-elf" / "bin" / "x86_64-elf-gcc",
-    ]:
-        if p.exists():
-            return p
-    w = shutil.which("x86_64-elf-gcc") or shutil.which("gcc")
-    return Path(w) if w else None
-
 def _compile_userland_rust(fs):
     """Compila todo el espacio de usuario (Ring 3) en puro Rust y lo copia a /bin/ en FAT32."""
     userland_dir = ROOT / "userland"
@@ -1636,109 +1623,6 @@ def _compile_userland_rust(fs):
     if hello_src.exists():
         HELLO_ELF.write_bytes(hello_src.read_bytes())
 
-def _compile_c_userland(fs):
-    """Compila la runtime C estándar (libc.a / crt0.o), headers en /usr/include y apps C.
-    Maneja con robustez entornos Windows/MinGW evitando errores PE/ELF y usando fallbacks verificados."""
-    libc_dir = ROOT / "userland" / "libc"
-    c_apps_dir = ROOT / "userland" / "c_apps"
-    bin_c_dir = ROOT / "userland" / "bin_c"
-    linker_ld = ROOT / "userland" / "linker.ld"
-
-    if not libc_dir.exists():
-        return
-
-    bin_c_dir.mkdir(parents=True, exist_ok=True)
-    log("=== COMPILANDO ECOSISTEMA C USERLAND (GCC + PORTIX LIBC) ===")
-
-    gcc = find_tool("gcc") or shutil.which("gcc")
-    ar = find_tool("ar") or shutil.which("ar") or "ar"
-
-    # 1. Copiar headers estándar a /usr/include en FAT32
-    if not fs.isdir("/usr/include"):
-        fs.makedir("/usr/include", recreate=True)
-    if not fs.isdir("/usr/include/sys"):
-        fs.makedir("/usr/include/sys", recreate=True)
-
-    inc_dir = libc_dir / "include"
-    if inc_dir.exists():
-        for h_file in inc_dir.glob("*.h"):
-            dst = f"/usr/include/{h_file.name}"
-            with fs.openbin(dst, "w") as f: f.write(h_file.read_bytes())
-        if (inc_dir / "sys").exists():
-            for h_file in (inc_dir / "sys").glob("*.h"):
-                dst = f"/usr/include/sys/{h_file.name}"
-                with fs.openbin(dst, "w") as f: f.write(h_file.read_bytes())
-        log("  [OK] Cabeceras C estandar copiadas a /usr/include/")
-
-    # 2. Detectar si el compilador anfitrión es MinGW / PE (Windows)
-    is_mingw_pe = False
-    if gcc:
-        try:
-            dump_res = subprocess.run([gcc, "-dumpmachine"], capture_output=True, text=True)
-            machine = dump_res.stdout.lower()
-            if "mingw" in machine or "windows" in machine or sys.platform == "win32":
-                is_mingw_pe = True
-        except Exception:
-            if sys.platform == "win32":
-                is_mingw_pe = True
-
-    crt0_s = libc_dir / "src" / "crt0.s"
-    crt0_o = libc_dir / "crt0.o"
-    libc_c = libc_dir / "src" / "libc.c"
-    libc_o = libc_dir / "src" / "libc.o"
-    libc_a = libc_dir / "libc.a"
-
-    runtime_compiled = False
-    # Solo intentamos compilar libc/crt0 con GCC si no es un compilador PE de Windows
-    if gcc and not is_mingw_pe:
-        res = subprocess.run([gcc, "-c", "-nostdlib", *AVISOS_C, str(crt0_s), "-o", str(crt0_o)], capture_output=True, text=True)
-        if res.returncode == 0:
-            res = subprocess.run([gcc, "-c", "-nostdlib", "-fno-builtin", "-fno-stack-protector",
-                                  *AVISOS_C, f"-I{inc_dir}",
-                                  str(libc_c), "-o", str(libc_o)], capture_output=True, text=True)
-            if res.returncode == 0:
-                res = subprocess.run([ar, "rcs", str(libc_a), str(libc_o)], capture_output=True, text=True)
-                if res.returncode == 0:
-                    runtime_compiled = True
-
-    if is_mingw_pe:
-        log("  [INFO] Entorno anfitrión MinGW/PE detectado; empleando binarios C ELF verificados de Portix OS")
-    elif not runtime_compiled and gcc:
-        log("  [WARN] Compilador GCC no pudo generar libc.a directamente; empleando binarios C ELF verificados")
-
-    # 3. Compilar aplicaciones C si es posible, o copiar binarios precompilados a /bin/
-    c_count = 0
-    if c_apps_dir.exists():
-        for c_file in sorted(c_apps_dir.glob("*.c")):
-            app_name = c_file.stem
-            out_elf = bin_c_dir / app_name
-
-            # Si tenemos runtime ELF compilada y GCC no es PE de Windows, intentar recompilar
-            if runtime_compiled and gcc and not is_mingw_pe:
-                cmd = [
-                    gcc, "-static", "-nostdlib", "-fno-builtin", "-fno-stack-protector", "-no-pie",
-                    *AVISOS_C, f"-I{inc_dir}",
-                    f"-T{linker_ld}",
-                    str(crt0_o), str(c_file), str(libc_a),
-                    "-o", str(out_elf)
-                ]
-                res = subprocess.run(cmd, capture_output=True, text=True)
-                if res.returncode != 0:
-                    log(f"  [WARN] Recompilacion de {c_file.name} omitida: usando binario precompilado")
-
-            # Desplegar el binario ELF verificado en /bin/
-            if out_elf.exists():
-                dst = f"/bin/{app_name}"
-                with fs.openbin(dst, "w") as f:
-                    f.write(out_elf.read_bytes())
-                sz = out_elf.stat().st_size
-                log(f"    FAT copy {app_name} ({sz}B) [C/ELF] -> {dst}")
-                c_count += 1
-            else:
-                log(f"  [WARN] No se encontro binario ejecutable ELF para {app_name}")
-
-    log(f"  [OK] Ecosistema C listo: {c_count} binarios en /bin/")
-
 def _compile_rust_modules(fs):
     """Compila modulos de kernel (.ko) en puro Rust y los copia a /lib/modules/ en FAT32."""
     modules_dir = ROOT / "modules"
@@ -2024,7 +1908,7 @@ def _build_data_part(ks):
 </head>
 <body>
   <div class="card">
-    <h1><span>Portix OS</span> <span class="badge">httpd v2.2.0-alpha.7</span></h1>
+    <h1><span>Portix OS</span> <span class="badge">httpd v2.2.0-alpha.8</span></h1>
     <p>Servidor web concurrente HTTP/1.1 ejecutandose en Ring 3 en arquitectura x86_64 pura en Rust.</p>
     <div class="grid">
       <div class="stat"><div class="stat-label">Nucleo</div><div class="stat-val">Rust no_std</div></div>
@@ -2157,7 +2041,7 @@ print("Calculadora Python ejecutada exitosamente.")
         with fs.openbin("/home/user/grabacion.wav", "w") as f: f.write(wav_data)
         log("  FAT create /home/user/grabacion.wav")
 
-        calc_rs = b'''// Calculadora en Rust para Portix OS v2.2.0-alpha.7
+        calc_rs = b'''// Calculadora en Rust para Portix OS v2.2.0-alpha.8
 #![no_std]
 #![no_main]
 
@@ -2229,7 +2113,7 @@ fn main() {
         with fs.openbin("/etc/hosts", "w") as f: f.write(hosts_content)
         log("  FAT create /etc/hosts")
 
-        os_release = b'NAME="Portix OS"\nVERSION="2.2.0-alpha.7 Chronos"\nVERSION_ID="2.2.0-alpha.7"\nID=portix\nPRETTY_NAME="Portix OS 2.2.0-alpha.7 Chronos"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
+        os_release = b'NAME="Portix OS"\nVERSION="2.2.0-alpha.8 Chronos"\nVERSION_ID="2.2.0-alpha.8"\nID=portix\nPRETTY_NAME="Portix OS 2.2.0-alpha.8 Chronos"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
         with fs.openbin("/etc/os-release", "w") as f: f.write(os_release)
         log("  FAT create /etc/os-release")
 
@@ -2279,9 +2163,9 @@ fn main() {
                   "-signature", str(_crates_dir / "MANIFEST.sha256.sig"),
                   str(_crates_dir / "MANIFEST.sha256")], check=True)
         log(f"    [PKG] Manifiesto de crates firmado: crates/MANIFEST.sha256 ({len(_crates_manifest_lines)} entradas)")
-        # T-029: se conserva _compile_c_userland como código histórico, pero
-        # no se compilan ni distribuyen utilidades propias en C. La compatibilidad
-        # se prueba con binarios de distro descargados y verificados, sin modificar.
+        # T-029: no se compilan ni distribuyen utilidades propias en C (T-222 borró la
+        # libc y las apps C de entonces). La compatibilidad se prueba con binarios de
+        # distro descargados y verificados, sin modificar.
         _compile_rust_modules(fs)
         # [CICLO 51 / L3] El MISMO arbol se exporta a un directorio del anfitrion
         # para construir con el la raiz ext2 (`mke2fs -d`).
@@ -3011,7 +2895,7 @@ def summary():
 
     print()
     print("╔" + "═"*W + "╗")
-    print(row("  PORTIX OS v2.2.0-alpha.7 'Chronos' — RESUMEN DE ARTEFACTOS Y DISTRIBUCION"))
+    print(row("  PORTIX OS v2.2.0-alpha.8 'Chronos' — RESUMEN DE ARTEFACTOS Y DISTRIBUCION"))
     print(sep())
     for p, lbl, uso in entries:
         exists = p.exists() if p else False
@@ -3045,7 +2929,7 @@ def main():
         return
     global _t0; _t0 = time.monotonic()
     print("\n╔══════════════════════════════════════════════════════════════════════╗")
-    print("║          PORTIX OS v2.2.0-alpha.7 — CONSTRUCCION EXPERIMENTAL                ║")
+    print("║          PORTIX OS v2.2.0-alpha.8 — CONSTRUCCION EXPERIMENTAL                ║")
     print("║         Kernel y utilidades Rust • Dual Boot BIOS/UEFI              ║")
     print("╚══════════════════════════════════════════════════════════════════════╝\n")
 

@@ -81,7 +81,9 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
     `stdint.h`): se miden con un script y lo que falle va a un ticket (T-217).
 11. **Lo que no corre en la CI se borra.** Código, guiones y fuentes que ningún job ejecuta ni
     compila se borran o pasan a la CI; `legacy/` se conserva como archivo, con un README y fuera
-    de las comprobaciones (T-222). El nightly de Rust va fijado, para que un lint nuevo no rompa
+    de las comprobaciones (T-222). Lo comprueba `scripts/codigo_vivo.py` en `check_repo.py`: falla
+    con un `.rs` que ningún `mod` declara o con un guion que nada alcanza desde los workflows y no
+    está en `scripts/codigo_vivo_excepciones.txt` con su motivo. El nightly de Rust va fijado, para que un lint nuevo no rompa
     el build sin cambiar el código (T-219).
 
 **Guía de estilo, no regla:** nombres descriptivos, funciones cortas, comentar el porqué, documentar

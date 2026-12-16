@@ -4,12 +4,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import c_del_repo as c  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
 GCC = shutil.which("gcc")
+GUION_SH = "scripts/guion_prueba.sh"
 
 
 class Inventario(unittest.TestCase):
@@ -21,10 +23,17 @@ class Inventario(unittest.TestCase):
         for rel in rels:
             (self.tmp / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(RAIZ / rel, self.tmp / rel)
-        shutil.copytree(RAIZ / "userland/libc/include", self.tmp / "userland/libc/include")
-        shutil.copy(RAIZ / "userland/libc/src/syscall.h", self.tmp / "userland/libc/src/syscall.h")
+        # Desde T-222 ningún guion de shell compila C: las pruebas usan uno sintético con las dos
+        # formas que se comprueban (el array `raw=(…)` y una orden partida con «\\»).
+        self.escribir(GUION_SH, "#!/bin/bash\nCC=${CC:-gcc}\n"
+                      "raw=(-O2 -static -nostdlib -Wall -Wextra -Werror)\n"
+                      'compile_raw() { "$CC" "${raw[@]}" -o "build/$1" "scripts/sondas/$1.c"; }\n'
+                      '"$CC" -O2 -Wall -Wextra -Werror -o build/a scripts/sondas/a.c\n')
+        self.guiones = mock.patch.object(c, "GUIONES_SHELL", (GUION_SH,))
+        self.guiones.start()
 
     def tearDown(self):
+        self.guiones.stop()
         shutil.rmtree(self.tmp)
 
     def escribir(self, rel, texto):
@@ -60,27 +69,28 @@ class Inventario(unittest.TestCase):
         self.assertEqual(c.comprobar_inventario(self.tmp), [])
 
     def test_fichero_del_inventario_borrado_falla(self):
-        (self.tmp / "scripts/diag/p_oom.c").unlink()
+        (self.tmp / "scripts/sondas/t018_futex_pi.c").unlink()
         e = c.comprobar_inventario(self.tmp)
-        self.assertTrue(any("p_oom.c: está en el inventario" in x for x in e), e)
+        self.assertTrue(any("t018_futex_pi.c: está en el inventario" in x for x in e), e)
 
     def test_guion_shell_sin_werror_en_raw_falla(self):
-        self.cambiar("scripts/preparar_t006_sondas.sh", "-Wall -Wextra -Werror)", ")")
+        self.assertEqual(c.comprobar_guiones(self.tmp), [])
+        self.cambiar(GUION_SH, "-Wall -Wextra -Werror)", ")")
         e = c.comprobar_guiones(self.tmp)
         self.assertEqual(len(e), 1, e)
-        self.assertIn("preparar_t006_sondas.sh:", e[0])
+        self.assertIn("guion_prueba.sh:4:", e[0])
 
     def test_guion_shell_orden_nueva_sin_werror_falla(self):
-        p = self.tmp / "scripts/diag/preparar_imagen.sh"
-        p.write_text(p.read_text(encoding="utf-8") + 'gcc -O2 \\\n    -o build/diag-bin/p_x scripts/diag/p_x.c\n',
+        p = self.tmp / GUION_SH
+        p.write_text(p.read_text(encoding="utf-8") + 'gcc -O2 \\\n    -o build/p_x scripts/sondas/p_x.c\n',
                      encoding="utf-8")
         e = c.comprobar_guiones(self.tmp)
         self.assertEqual(len(e), 1, e)
         self.assertIn("compila C sin -Werror", e[0])
 
     def test_guion_shell_continuacion_con_werror_vale(self):
-        p = self.tmp / "scripts/diag/preparar_imagen.sh"
-        p.write_text(p.read_text(encoding="utf-8") + 'gcc -O2 \\\n    -Wall -Wextra -Werror \\\n    -o build/x scripts/diag/p_x.c\n',
+        p = self.tmp / GUION_SH
+        p.write_text(p.read_text(encoding="utf-8") + 'gcc -O2 \\\n    -Wall -Wextra -Werror \\\n    -o build/x scripts/sondas/p_x.c\n',
                      encoding="utf-8")
         self.assertEqual(c.comprobar_guiones(self.tmp), [])
 
@@ -109,42 +119,26 @@ class Inventario(unittest.TestCase):
         self.assertIn("unused-variable", e[0])
 
     @unittest.skipUnless(GCC, "sin gcc")
-    def test_aviso_en_libc_falla(self):
-        p = self.tmp / "userland/libc/src/libc.c"
-        p.write_text(p.read_text(encoding="utf-8") + "\nstatic int sin_usar;\n", encoding="utf-8")
-        e = c.comprobar_compilacion(self.tmp)
-        self.assertEqual(len(e), 1, e)
-        self.assertIn("userland/libc/src/libc.c", e[0])
-
-    @unittest.skipUnless(GCC, "sin gcc")
     def test_write_sin_mirar_falla_aunque_el_gcc_no_fortifique(self):
         # Lo que pilló la CI (gcc de Ubuntu): `write` con warn_unused_result solo con _FORTIFY_SOURCE.
-        self.cambiar("scripts/diag/p_pty.c", 'if (write(m, "hola\\n", 5) != 5) { printf("[PTY-FAIL] write\\n"); return 1; }',
-                     'write(m, "hola\\n", 5);')
+        rel = "userland/c_linux/px-banco.c"
+        p = self.tmp / rel
+        p.write_text(p.read_text(encoding="utf-8") + '\nvoid px_prueba_write(int fd) { write(fd, "x", 1); }\n',
+                     encoding="utf-8")
         e = c.comprobar_compilacion(self.tmp)
         self.assertEqual(len(e), 1, e)           # un error por variante, con o sin FORTIFY del gcc
-        self.assertIn("scripts/diag/p_pty.c", e[0])
+        self.assertIn("userland/c_linux/px-banco.c", e[0])
         self.assertIn("unused-result", e[0])
         # La pasada con FORTIFY lo ve sea cual sea el gcc (el de Debian no fortifica por defecto).
-        v = next(x for x in c.INVENTARIO if x.fichero == "scripts/diag/p_pty.c")
+        v = next(x for x in c.INVENTARIO if x.fichero == "userland/c_linux/px-banco.c")
         rc, err = c.compilar(v, c.FORTIFY + c.AVISOS, GCC, self.tmp)
         self.assertNotEqual(rc, 0)
         self.assertIn("unused-result", err)
 
     def test_fortify_solo_en_glibc_optimizada(self):
         self.assertTrue(c.con_glibc_optimizada(c.Variante("a.c", ("-O2",), "")))
-        self.assertFalse(c.con_glibc_optimizada(c.Variante("a.c", c.CRUDO_T006, "")))
+        self.assertFalse(c.con_glibc_optimizada(c.Variante("a.c", ("-O2", "-nostdlib", "-static"), "")))
         self.assertFalse(c.con_glibc_optimizada(c.Variante("a.c", ("-static",), "")))
-
-    @unittest.skipUnless(GCC, "sin gcc")
-    def test_aviso_solo_en_la_variante_portix_falla(self):
-        rel = "scripts/sondas/t006_sigwait_eintr.c"
-        p = self.tmp / rel
-        p.write_text(p.read_text(encoding="utf-8") + "\n#ifdef PORTIX_NATIVE_ACTION\nstatic int sin_usar;\n#endif\n",
-                     encoding="utf-8")
-        e = c.comprobar_compilacion(self.tmp)
-        self.assertEqual(len(e), 1, e)
-        self.assertIn("-DPORTIX_NATIVE_ACTION", e[0])
 
 
 class Real(unittest.TestCase):
@@ -153,7 +147,7 @@ class Real(unittest.TestCase):
         self.assertEqual(c.comprobar(RAIZ), [])
 
     def test_los_guiones_usan_avisos(self):
-        for g in ("scripts/headless_runner.py", "scripts/linea_base.py", "scripts/build.py"):
+        for g in ("scripts/headless_runner.py", "scripts/linea_base.py"):
             self.assertIn("from c_del_repo import AVISOS as AVISOS_C", (RAIZ / g).read_text(encoding="utf-8"), g)
 
     def test_el_inventario_no_repite_variantes(self):

@@ -753,7 +753,8 @@ pub extern "C" fn schedule_tick(current_rsp: u64, saved_cs: u64) -> u64 {
     // «si no vengo de modo usuario, no planifico», así que mientras todas las
     // CPUs estaban en el núcleo sin `preempt_ok` —justo el estado de un sistema
     // ocioso— NADIE despertaba a los que dormían con plazo. Medido con
-    // `scripts/sonda_reloj_t028.py` sobre la imagen anterior: rachas de hasta
+    // la sonda de T-028 (borrada en T-222; la suite usa `sondas/t028_reloj.rs`)
+    // sobre la imagen anterior: rachas de hasta
     // **150 ticks (1,5 s) sin un solo barrido**, con procesos `Blocked` con
     // plazo esperando. Es el mecanismo de T-028: dos plazos independientes que
     // no vencen a la vez. Despertar es barato (try_lock + recorrido) y no

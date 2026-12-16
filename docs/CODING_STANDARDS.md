@@ -39,7 +39,7 @@ Linux ([RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md)).
 - Propagar errores con `?` antes que con `match` anidados.
 - En el núcleo, `alloc::vec::Vec` y `core::…`, nunca `std::`.
 
-### C (`userland/libc`, `userland/c_apps`, `userland/linux-gui`)
+### C (`userland/c_linux`, `scripts/sondas`, `userland/linux-gui`)
 
 - Todo el C que compila el repo lleva `-Wall -Wextra -Werror` (RFC-0024, regla 9), con el `-std` por
   defecto del gcc. Un `.c` nuevo entra en el inventario de `scripts/c_del_repo.py` con las opciones

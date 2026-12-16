@@ -35,13 +35,6 @@ AVISOS = ("-Wall", "-Wextra", "-Werror")
 # con glibc y -O se compila también así, para que el comprobador vea lo mismo en los dos.
 FORTIFY = ("-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3")
 
-# Sondas `_start` sin libc de scripts/preparar_t006_sondas.sh y scripts/diag/preparar_imagen.sh.
-CRUDO_T006 = ("-O2", "-static", "-nostdlib", "-no-pie", "-ffreestanding", "-fno-builtin",
-              "-fno-stack-protector")
-CRUDO_DIAG = ("-O2", "-nostdlib", "-static", "-fno-builtin", "-fno-stack-protector", "-no-pie")
-LIBC_INC = "-Iuserland/libc/include"
-
-
 @dataclass(frozen=True)
 class Variante:
     fichero: str
@@ -54,43 +47,14 @@ def _v(fichero, opciones, quien):
 
 
 def _inventario() -> list[Variante]:
+    # T-222 borró el C que nada ejecutaba (sondas de T-006/T-019, scripts/diag/, la libc y las apps
+    # C anteriores a T-029): aquí solo queda el que corre en la CI.
     inv: list[Variante] = []
-    t006 = "scripts/preparar_t006_sondas.sh"
-    for n in ("sigaction_linux", "sigreset", "sigsuspend", "sigsuspend_ignpend",
-              "sigsuspend_ignarrival", "sigmask", "ppoll", "ppoll_native", "ppoll_ignarrival",
-              "ppoll_ignpend", "ppoll_readonly", "select", "socket_signal"):
-        inv.append(_v(f"scripts/sondas/t006_{n}.c", CRUDO_T006, t006))
-    for n in ("socket_eintr", "socket_ignored", "sigwait_ignored", "sigwait_eintr"):
-        inv.append(_v(f"scripts/sondas/t006_{n}.c", CRUDO_T006, t006))
-        inv.append(_v(f"scripts/sondas/t006_{n}.c", CRUDO_T006 + ("-DPORTIX_NATIVE_ACTION",), t006))
-    for n in ("drm", "drmflip", "mremap", "fdexec"):
-        inv.append(_v(f"scripts/sondas/t006_{n}.c", CRUDO_T006 + ("-mno-sse", "-mno-sse2"), t006))
-    for n in ("fork_mask", "shm", "unix", "sigaction_glibc", "sigsuspend_glibc", "ppoll_glibc"):
-        inv.append(_v(f"scripts/sondas/t006_{n}.c", ("-O2",), t006))
-    inv.append(_v("scripts/sondas/t006_stdin.c", CRUDO_T006,
-                  "ningún guion (sonda suelta de T-006, como las crudas de preparar_t006_sondas.sh)"))
     for n in ("t005_hilos", "t017_exec_hilo", "t018_futex_pi"):
         inv.append(_v(f"scripts/sondas/{n}.c", ("-O1", "-static", "-pthread"),
                       "scripts/headless_runner.py (suite)"))
-    inv.append(_v("scripts/sondas/t019_esperas.c", ("-O2", "-static"), "scripts/sonda_t019_esperas.py"))
-    diag = "scripts/diag/preparar_imagen.sh"
-    for n in ("p_tuberia2", "p_socketpair", "p_sp_stdio", "p_epoll", "p_fionbio", "p_clone_tid"):
-        inv.append(_v(f"scripts/diag/{n}.c", CRUDO_DIAG, diag))
-    inv.append(_v("scripts/diag/p_rwlock_fork.c", ("-O2", "-pthread"), diag))
-    for n in ("p_oom", "p_tuberia3", "p_sendto", "p_pty"):
-        inv.append(_v(f"scripts/diag/{n}.c", ("-O2",), diag))
-    inv.append(_v("scripts/diag/pth_test.c", ("-O2", "-static", "-pthread"),
-                  "a mano, estático en el anfitrión (scripts/diag/pth_diag.py lo sirve)"))
-    inv.append(_v("scripts/diag/sig_test.c", ("-O2", "-static"),
-                  "a mano, estático en el anfitrión (scripts/diag/pth_diag.py lo sirve)"))
     inv.append(_v("userland/c_linux/px-banco.c", ("-static", "-O2", "-pthread"),
                   "scripts/linea_base.py (CI: línea base y perfil con KVM)"))
-    libc = ("-nostdlib", "-fno-builtin", "-fno-stack-protector", LIBC_INC)
-    inv.append(_v("userland/libc/src/libc.c", libc,
-                  "scripts/build.py, _compile_c_userland (sin llamar desde T-029)"))
-    for n in ("hello_c", "calc_c"):
-        inv.append(_v(f"userland/c_apps/{n}.c", ("-static", "-no-pie") + libc,
-                      "scripts/build.py, _compile_c_userland (sin llamar desde T-029)"))
     return inv
 
 
@@ -111,10 +75,9 @@ FUERA = {
 }
 
 # Guiones de shell que compilan C: cada orden gcc/$CC lleva -Werror.
-GUIONES_SHELL = ("scripts/preparar_t006_sondas.sh", "scripts/diag/preparar_imagen.sh")
+GUIONES_SHELL: tuple[str, ...] = ()   # desde T-222 ninguno (eran los de las sondas borradas)
 # Guiones de Python que compilan C: cada lista [gcc, …, "-o", …] lleva AVISOS_C o -Werror.
-GUIONES_PY = ("scripts/headless_runner.py", "scripts/linea_base.py", "scripts/sonda_t019_esperas.py",
-              "scripts/build.py")
+GUIONES_PY = ("scripts/headless_runner.py", "scripts/linea_base.py")
 
 
 def _fuera(rel: str) -> str | None:

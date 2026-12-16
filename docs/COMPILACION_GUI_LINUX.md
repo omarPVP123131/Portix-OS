@@ -105,6 +105,10 @@ lanzándolo con `busybox sh`, que también vale: el guion no usa nada propio de 
 
 ## Certificación automatizada en QEMU
 
+Las sondas `sonda_dbus_bus.py` y `sonda_t006_gtk4.py` no las lanzaba ningún job y T-222 las borró
+(RFC-0024, regla 11); sus filas quedan como resultado medido y el guion se recupera con
+`git show 355ffa1:scripts/<sonda>`. Las otras dos las ejecuta `sonda-gui.yml`.
+
 | Sonda | Resultado | Evidencia verificada |
 |---|---|---|
 | `scripts/sonda_dbus_bus.py` | **PASS (5/5, rc=0)** | `1_bus_arranca=True 2_nodo_en_vfs=True 3_cliente_dbus=True 4_gtk_frame=True 4b_sin_aviso_bus=True` (`app_id=org.gtk.WidgetFactory4`) |

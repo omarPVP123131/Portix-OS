@@ -66,8 +66,6 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.pyo
-scripts/Diagnostico.py
-scripts/kernel.py
 
 # virtualenvs (solo en la raíz; no ignorar userland/bin/env)
 /.venv/
@@ -144,6 +142,3 @@ OVMF.fd
 # Backup git\n.git_backup*/
 
 
-# Binarios de diagnostico: se compilan desde su .c en build/diag-bin (scripts/diag/preparar_imagen.sh)
-/scripts/diag/p_*
-!/scripts/diag/p_*.c

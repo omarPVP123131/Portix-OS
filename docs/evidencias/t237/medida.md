@@ -88,3 +88,13 @@ T237-5: ok (IBM037 convierte tras reinstalar libc6)
 
 Que la suite completa no pierde comprobaciones lo certifica la CI: `scripts/agregar_trozos.py`
 exige exactamente 3183 (3179 + 4) y cero fallos.
+
+## Certificación
+
+Run 49738089116 (`a74c6dd`), todos los trozos de la suite completa y las comprobaciones del
+repositorio en verde. Anotación de la certificación:
+
+```
+CERTIFICA: la unión de los trozos equivale a la suite completa
+  TOTAL: 3183 | PASSED: 3183 | FAILED: 0  (esperadas: 3183)
+```

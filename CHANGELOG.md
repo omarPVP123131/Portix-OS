@@ -6,7 +6,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.11. Lo que se añade aquí queda **no certificado** con la suite completa (**3179/3179/0** certificadas con `chdir` y la ruta vacía con el errno de Linux, T-180, run 49731216870, `a1d6628`, la última; **3178/3178/0** con las reglas de C medidas y la ISO 14 MiB más pequeña, T-217 y T-235, run 49727256002, `ece7ace`; **3178/3178/0** con lo que no corre en la CI fuera, T-222, run 49720848833, `8d71845`; **3178/3178/0** con bind como Linux, T-223 y T-188, run 49712933815, `292427a`; **3175/3175/0** con las pruebas que fallaban por tiempo, T-221, run 49704154475, `6087bcf`; **3175/3175/0** con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.11. Lo que se añade aquí queda **no certificado** con la suite completa (**3183/3183/0** certificadas con los conversores de glibc al mínimo, T-237, run 49738089116, `a74c6dd`, la última; **3179/3179/0** con `chdir` y la ruta vacía con el errno de Linux, T-180, run 49731216870, `a1d6628`; **3178/3178/0** con las reglas de C medidas y la ISO 14 MiB más pequeña, T-217 y T-235, run 49727256002, `ece7ace`; **3178/3178/0** con lo que no corre en la CI fuera, T-222, run 49720848833, `8d71845`; **3178/3178/0** con bind como Linux, T-223 y T-188, run 49712933815, `292427a`; **3175/3175/0** con las pruebas que fallaban por tiempo, T-221, run 49704154475, `6087bcf`; **3175/3175/0** con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
 
 ## [v2.2.0-alpha.11] - 2026-11-28 (preversión de la 2.2.0: los conversores de glibc, al mínimo)
 
@@ -20,6 +20,8 @@ Undécima preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-al
 **Reglas: el código, en inglés (regla 12 de RFC-0024, decisión del usuario).** Nombres en inglés y con prácticas de código limpio; documentación y comentarios en español. Se aplica al código nuevo desde T-237; la pregunta 6 de RFC-0024 (qué hacer con el código que ya existe) queda abierta.
 
 **Corrección menor.** El mensaje de la TEST 5017 (T-180) decía «cwd de 70 bytes»; la ruta mide 72. Lo dicen ya el mensaje, el comentario y la etiqueta de la suite. `scripts/test_t222_codigo_vivo.py` pierde un `import os` y una constante que nada usaba.
+
+El total pasa a **3183/3183/0** en la run 49738089116 (`a74c6dd`).
 
 ## [v2.2.0-alpha.10] - 2026-11-28 (preversión de la 2.2.0: `chdir` y la ruta vacía con el errno de Linux)
 

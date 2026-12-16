@@ -161,5 +161,6 @@ aprobada tiene una comprobación o un criterio de ticket que falla si no se cump
 | `8d71845` | regla 11 aplicada (T-222): `scripts/codigo_vivo.py` en `check_repo.py` (un `.rs` sin `mod` o un guion que nada alcanza desde los workflows, salvo excepción con motivo); 162 ficheros borrados, `legacy/` con su README; certificado 3178/3178/0 en la run 49720848833 |
 | `ece7ace` | regla 10 medida (T-217): `scripts/reglas_c.py` en `check_repo.py` da cada fallo de las reglas de C con `fichero:línea`; los 8 de la primera medida, arreglados; `codigo_vivo.py` exige una clase de `unittest` en cada `scripts/test_*.py` (las tres de T-033 que no corrían); certificado 3178/3178/0 en la run 49727256002 |
 | `cd89b4d` | regla 9 aplicada (T-216): todo el C del repo con `-Wall -Wextra -Werror` menos `linux-gui`, comprobado por `scripts/c_del_repo.py`; certificado 3175/3175/0 en la run 49521756768 (`958d2d4`) |
+| `a74c6dd` | regla 12 (decisión del usuario, «regla de oro»): el código en inglés y con prácticas de código limpio, documentación y comentarios en español; aplicada desde T-237; pregunta 6 abierta (el código que ya existe); certificado 3183/3183/0 en la run 49738089116 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

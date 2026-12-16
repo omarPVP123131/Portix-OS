@@ -81,11 +81,13 @@ si no hay disco de persistencia.
 ## Estado ahora
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
-- **Último total certificado:** **3179/3179/0** en la run
-  [49731216870](https://github.com/omarPVP123131/Portix-OS/actions/runs/49731216870) (`a1d6628`).
+- **Último total certificado:** **3183/3183/0** en la run
+  [49738089116](https://github.com/omarPVP123131/Portix-OS/actions/runs/49738089116) (`a74c6dd`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** `chdir` y la ruta vacía con el errno de Linux (T-180, 2.2.0-alpha.10, certificado
+- **Lo último:** los conversores de glibc al mínimo (T-237, 2.2.0-alpha.11, certificado con 3183):
+  la raíz lleva 8 de los 253 conversores `gconv` (−7,9 MB) y la ISO baja de 117 a 100 MB; `iconv` a
+  UTF-16 y a ISO-8859-1 sigue funcionando y el resto vuelve con `pkg deb-add libc6`. Antes, `chdir` y la ruta vacía con el errno de Linux (T-180, 2.2.0-alpha.10, certificado
   con 3179): `chdir` distingue `ENOENT` de `ENOTDIR`, la ruta vacía da `ENOENT` en todas las
   llamadas y el directorio actual admite 256 bytes. Antes, las reglas de C medidas y la ISO 14 MiB más pequeña (T-217 y T-235, 2.2.0-alpha.9,
   certificado con 3178): `scripts/reglas_c.py` da cada fallo de C con `fichero:línea` (los 8 que
@@ -109,7 +111,7 @@ si no hay disco de persistencia.
   GitHub con la ISO y las demás imágenes para probarla (T-232, certificado con 3175). La 2.2.0 final sigue esperando a que se
   cierren las etapas 0 y A ([`docs/VERSIONADO.md`](docs/VERSIONADO.md)).
   Antes, todo el C que compila el repo con `-Wall -Wextra -Werror` (T-216, certificado con 3175).
-- **En curso:** cerrar lo que preocupa antes del escritorio: el tamaño de la ISO (T-236 … T-239),
+- **En curso:** cerrar lo que preocupa antes del escritorio: el tamaño de la ISO (T-236, T-238 y T-239),
   `// SAFETY:` en `syscall/` y `mem/` (T-224), el fuzzer (T-225) y `/bin/init` de verdad
   (T-166). Después, `portix-wm` pulido (fuente, tema, teclado en español).
 

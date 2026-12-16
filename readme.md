@@ -82,10 +82,12 @@ si no hay disco de persistencia.
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
 - **Último total certificado:** **3183/3183/0** en la run
-  [49744105068](https://github.com/omarPVP123131/Portix-OS/actions/runs/49744105068) (`4c4fbc2`).
+  [49872581766](https://github.com/omarPVP123131/Portix-OS/actions/runs/49872581766) (`5f87cfe`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** `install` por piezas y probado en la CI (T-238, 2.2.0-alpha.13, certificado con 3183):
+- **Lo último:** la raíz de la ISO comprimida con zstd (T-239, 2.2.0-alpha.14, certificado con 3183):
+  el núcleo la descomprime por trozos con su propio decodificador, la ISO baja de 50 a 21 MB y arranca
+  hasta PID 1 en la mitad de tiempo en BIOS (de 3,9 a 2,0 s en QEMU). Antes, `install` por piezas y probado en la CI (T-238, 2.2.0-alpha.13, certificado con 3183):
   la zona de arranque se compone con piezas de la raíz (el núcleo una vez, −4,8 MB), la ISO baja de 56 a
   50 MB y la CI instala desde la ISO y arranca el disco en BIOS y en UEFI. Antes, una sola copia de la raíz en la ISO (T-236, 2.2.0-alpha.12, certificado con 3183):
   stage2 lee la raíz de dentro de la FAT de UEFI y la ISO baja de 100 a 56 MB. Antes, los conversores de glibc al mínimo (T-237, 2.2.0-alpha.11, certificado con 3183):
@@ -114,7 +116,7 @@ si no hay disco de persistencia.
   GitHub con la ISO y las demás imágenes para probarla (T-232, certificado con 3175). La 2.2.0 final sigue esperando a que se
   cierren las etapas 0 y A ([`docs/VERSIONADO.md`](docs/VERSIONADO.md)).
   Antes, todo el C que compila el repo con `-Wall -Wextra -Werror` (T-216, certificado con 3175).
-- **En curso:** cerrar lo que preocupa antes del escritorio: el tamaño de la ISO (T-239),
+- **En curso:** cerrar lo que preocupa antes del escritorio:
   `// SAFETY:` en `syscall/` y `mem/` (T-224), el fuzzer (T-225) y `/bin/init` de verdad
   (T-166). Después, `portix-wm` pulido (fuente, tema, teclado en español).
 

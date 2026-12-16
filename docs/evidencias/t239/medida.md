@@ -128,3 +128,15 @@ ISO como CD, TCG, 1 GiB y 2 CPU; cinco arranques seguidos de cada ISO en la mism
 El arranque desde la ISO baja un 49 % en BIOS y un 23 % en UEFI: el cargador lee del CD 28 MB
 menos, y el núcleo descomprime al arrancar sólo los trozos que tocan el montaje y PID 1. Los
 arranques desde disco no cambian (no llevan `rootfs.pxr`).
+
+## Certificación
+
+Run 49872581766 (`5f87cfe`): la construcción con `ci_arranque.py` (los seis casos, con la ISO
+comprimida, la instalación desde ella y los dos arranques del disco instalado), todos los trozos
+de la suite completa y las comprobaciones del repositorio en verde. Anotación de la
+certificación:
+
+```
+CERTIFICA: la unión de los trozos equivale a la suite completa
+  TOTAL: 3183 | PASSED: 3183 | FAILED: 0  (esperadas: 3183)
+```

@@ -1991,7 +1991,7 @@ def _build_data_part(ks):
 </head>
 <body>
   <div class="card">
-    <h1><span>Portix OS</span> <span class="badge">httpd v2.2.0-alpha.15</span></h1>
+    <h1><span>Portix OS</span> <span class="badge">httpd v2.2.0-alpha.16</span></h1>
     <p>Servidor web concurrente HTTP/1.1 ejecutandose en Ring 3 en arquitectura x86_64 pura en Rust.</p>
     <div class="grid">
       <div class="stat"><div class="stat-label">Nucleo</div><div class="stat-val">Rust no_std</div></div>
@@ -2124,7 +2124,7 @@ print("Calculadora Python ejecutada exitosamente.")
         with fs.openbin("/home/user/grabacion.wav", "w") as f: f.write(wav_data)
         log("  FAT create /home/user/grabacion.wav")
 
-        calc_rs = b'''// Calculadora en Rust para Portix OS v2.2.0-alpha.15
+        calc_rs = b'''// Calculadora en Rust para Portix OS v2.2.0-alpha.16
 #![no_std]
 #![no_main]
 
@@ -2196,7 +2196,7 @@ fn main() {
         with fs.openbin("/etc/hosts", "w") as f: f.write(hosts_content)
         log("  FAT create /etc/hosts")
 
-        os_release = b'NAME="Portix OS"\nVERSION="2.2.0-alpha.15 Chronos"\nVERSION_ID="2.2.0-alpha.15"\nID=portix\nPRETTY_NAME="Portix OS 2.2.0-alpha.15 Chronos"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
+        os_release = b'NAME="Portix OS"\nVERSION="2.2.0-alpha.16 Chronos"\nVERSION_ID="2.2.0-alpha.16"\nID=portix\nPRETTY_NAME="Portix OS 2.2.0-alpha.16 Chronos"\nHOME_URL="https://github.com/omarPVP123131/Portix-OS"\n'
         with fs.openbin("/etc/os-release", "w") as f: f.write(os_release)
         log("  FAT create /etc/os-release")
 
@@ -3027,7 +3027,7 @@ def summary():
 
     print()
     print("╔" + "═"*W + "╗")
-    print(row("  PORTIX OS v2.2.0-alpha.15 'Chronos' — RESUMEN DE ARTEFACTOS Y DISTRIBUCION"))
+    print(row("  PORTIX OS v2.2.0-alpha.16 'Chronos' — RESUMEN DE ARTEFACTOS Y DISTRIBUCION"))
     print(sep())
     for p, lbl, uso in entries:
         exists = p.exists() if p else False
@@ -3061,7 +3061,7 @@ def main():
         return
     global _t0; _t0 = time.monotonic()
     print("\n╔══════════════════════════════════════════════════════════════════════╗")
-    print("║          PORTIX OS v2.2.0-alpha.15 — CONSTRUCCION EXPERIMENTAL                ║")
+    print("║          PORTIX OS v2.2.0-alpha.16 — CONSTRUCCION EXPERIMENTAL                ║")
     print("║         Kernel y utilidades Rust • Dual Boot BIOS/UEFI              ║")
     print("╚══════════════════════════════════════════════════════════════════════╝\n")
 

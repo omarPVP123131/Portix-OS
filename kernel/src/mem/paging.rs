@@ -1,3 +1,6 @@
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+// Documentado en T-224.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use core::alloc::Layout;
 use core::ptr;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -147,11 +150,15 @@ pub fn rango_usuario_permitido(ini: usize, fin: usize) -> bool {
 
 pub fn read_cr3() -> u64 {
     let v: u64;
+    // SAFETY: leer CR3 no tiene efectos; se hace en ring 0.
     unsafe { core::arch::asm!("mov {}, cr3", out(reg) v, options(nostack, nomem)) }
     v
 }
 
 pub fn write_cr3(val: u64) {
+    // SAFETY: quien llama pasa la raíz de un espacio vivo que mapea el núcleo igual que el
+    // maestro (`new_address_space` copia su mitad alta), así que el código y la pila de
+    // este momento siguen mapeados después del cambio.
     unsafe { core::arch::asm!("mov cr3, {}", in(reg) val, options(nostack, nomem)) }
     // [T-025 E3c] registro por CPU del espacio cargado (para el shootdown de usuario).
     crate::arch::percpu::actual().cr3_actual.store(val, Ordering::SeqCst);
@@ -237,10 +244,12 @@ pub fn fin_lote_tlb() {
 /// [2.2.0] `invlpg` sólo en esta CPU (sin shootdown).
 #[inline]
 fn invlpg_local(vaddr: usize) {
+    // SAFETY: `invlpg` solo invalida la TLB de esta CPU; no lee ni escribe memoria.
     unsafe { core::arch::asm!("invlpg [{}]", in(reg) vaddr, options(nostack, nomem)) }
 }
 
 pub fn flush_tlb_page(vaddr: usize) {
+    // SAFETY: `invlpg` solo invalida la TLB de esta CPU; no lee ni escribe memoria.
     unsafe { core::arch::asm!("invlpg [{}]", in(reg) vaddr, options(nostack, nomem)) }
     // [T-025 E2] Página de la mitad superior (núcleo): invalidar en todos los núcleos.
     let hace_falta = if vaddr >= KERNEL_VMA_OFFSET.min(KERNEL_BASE) {
@@ -304,12 +313,37 @@ pub static TLB_AJENAS: core::sync::atomic::AtomicU64 = core::sync::atomic::Atomi
 // [Fase B.1] Las tablas se tocan SIEMPRE por su alias alto: funciona igual
 // sobre el CR3 del núcleo que sobre el de un proceso que haya mapeado esa
 // dirección baja para sí (p. ej. las tablas UEFI en 0x700000).
+//
+// [T-224] Invariante del módulo: toda función que recibe un `cr3` lo recibe de
+// un espacio de direcciones vivo (el del núcleo, el cargado o el de un proceso
+// que no se libera mientras dura la llamada), y cada tabla de una ruta sale de
+// una entrada presente y no grande de la tabla de arriba. Los comentarios
+// `// SAFETY:` del módulo se apoyan en ella.
+
+/// Lee la entrada `index` de una tabla de paginación.
+///
+/// # Safety
+///
+/// `table_phys` es una tabla de paginación de 4 KiB viva: su dirección física
+/// (la de una entrada o un CR3) o la dirección del núcleo que devolvió
+/// `alloc_page_table`, que `phys_to_virt` deja igual; e `index < PAGE_ENTRIES`.
 pub(crate) unsafe fn read_entry(table_phys: usize, index: usize) -> u64 {
-    ptr::read_volatile((phys_to_virt(table_phys) as *const u64).add(index))
+    // SAFETY: lo garantiza quien llama (ver `# Safety`); la lectura es volátil
+    // porque la CPU escribe los bits de acceso y de sucio en la misma entrada.
+    unsafe { ptr::read_volatile((phys_to_virt(table_phys) as *const u64).add(index)) }
 }
 
+/// Escribe la entrada `index` de una tabla de paginación.
+///
+/// # Safety
+///
+/// Lo mismo que `read_entry`, y además: nadie escribe esa entrada a la vez
+/// (cerrojo grande o cerrojo de PTE del espacio, o una tabla que todavía no
+/// enlaza nadie), y el valor deja una traducción correcta; quien llama
+/// invalida la TLB si la entrada vieja estaba presente.
 pub(crate) unsafe fn write_entry(table_phys: usize, index: usize, val: u64) {
-    ptr::write_volatile((phys_to_virt(table_phys) as *mut u64).add(index), val);
+    // SAFETY: lo garantiza quien llama (ver `# Safety`).
+    unsafe { ptr::write_volatile((phys_to_virt(table_phys) as *mut u64).add(index), val); }
 }
 
 pub fn entry_paddr(entry: u64) -> usize {
@@ -318,6 +352,9 @@ pub fn entry_paddr(entry: u64) -> usize {
 
 pub fn translate(cr3: u64, vaddr: usize) -> Option<(usize, u64)> {
     let cr3_p = cr3 as usize;
+    // SAFETY: `cr3` es la raíz de un espacio vivo (invariante del módulo); cada tabla sale de
+    // una entrada presente y no grande (las grandes se devuelven antes de bajar) y los
+    // índices de `pml4_index` … `pt_index` son < 512.
     unsafe {
         let pml4e = read_entry(cr3_p, pml4_index(vaddr));
         if pml4e & PRESENT == 0 { return None; }
@@ -354,6 +391,7 @@ pub fn translate(cr3: u64, vaddr: usize) -> Option<(usize, u64)> {
 
 fn alloc_page_table() -> Option<usize> {
     let layout = Layout::from_size_align(PAGE_SIZE, PAGE_SIZE).ok()?;
+    // SAFETY: `layout` tiene tamaño PAGE_SIZE, no nulo, y alineamiento válido.
     let ptr = unsafe { alloc::alloc::alloc_zeroed(layout) };
     if ptr.is_null() { return None; }
     Some(ptr as usize)
@@ -415,6 +453,7 @@ pub fn asignar_marco_usuario_sin_limpiar() -> Option<usize> {
 
 /// [Fase B.4] `n` marcos contiguos para la pila de usuario (alias alto).
 pub fn asignar_marcos_usuario_contiguos(n: usize) -> Option<usize> {
+    if n == 0 { return None; }
     if let Some(p) = crate::mem::marcos::asignar_contiguos(n) {
         return Some(phys_to_virt(p));
     }
@@ -425,6 +464,8 @@ pub fn asignar_marcos_usuario_contiguos(n: usize) -> Option<usize> {
     }
     crate::mem::marcos::RESPALDO_HEAP.fetch_add(1, Ordering::Relaxed);
     let layout = Layout::from_size_align(n * PAGE_SIZE, PAGE_SIZE).ok()?;
+    // SAFETY: `layout` tiene tamaño `n * PAGE_SIZE` y `n > 0` (se descarta arriba);
+    // alineamiento válido.
     let ptr = unsafe { alloc::alloc::alloc_zeroed(layout) };
     if ptr.is_null() {
         ASIGNACION_DENEGADA_TOTAL.fetch_add(1, Ordering::Relaxed);
@@ -441,6 +482,9 @@ pub fn liberar_marcos_usuario_contiguos(base: usize, n: usize) {
         return;
     }
     if let Ok(layout) = Layout::from_size_align(n * PAGE_SIZE, PAGE_SIZE) {
+        // SAFETY: contrato de esta función: `base` y `n` son los que devolvió
+        // `asignar_marcos_usuario_contiguos` y, si no es un marco del mapa, salió del
+        // montículo con este mismo `layout`; se libera por su alias, como se reservó.
         unsafe { alloc::alloc::dealloc(phys_to_virt(virt_to_phys(base)) as *mut u8, layout); }
     } else {
         serial::log("PAGING", "CRITICAL: layout invalido al liberar marcos contiguos\n");
@@ -454,6 +498,9 @@ pub(crate) fn free_page(paddr: usize) {
         crate::mem::marcos::liberar(paddr);
         return;
     }
+    // SAFETY: `paddr` no es un marco del mapa (lo comprueba `es_marco` arriba): es una tabla o
+    // un marco de respaldo que salió del montículo con `Layout(PAGE_SIZE, PAGE_SIZE)`
+    // (`alloc_page_table`, `asignar_marco_usuario`) y que ya no enlaza ninguna tabla.
     unsafe {
         let layout = match Layout::from_size_align(PAGE_SIZE, PAGE_SIZE) {
             Ok(l) => l,
@@ -477,6 +524,8 @@ pub(crate) fn free_page(paddr: usize) {
 /// es compartida y cuándo hay que clonarla.
 fn master_subtable(master: Option<usize>, index: usize) -> Option<usize> {
     let m = master?;
+    // SAFETY: `m` es una tabla del maestro (su raíz o una entrada presente de él) e `index`
+    // viene de `pml4_index` … `pd_index`, < 512.
     unsafe {
         let e = read_entry(m, index);
         if e & PRESENT == 0 || e & HUGE_PAGE != 0 {
@@ -490,6 +539,8 @@ fn master_subtable(master: Option<usize>, index: usize) -> Option<usize> {
 /// versión privada antes de modificarla.
 fn clone_table(src: usize) -> Option<usize> {
     let nueva = alloc_page_table()?;
+    // SAFETY: `src` es una tabla viva del maestro (4 KiB) y `nueva` una página recién
+    // reservada por `alloc_page_table`: no se solapan y ambas miden 4096 bytes.
     unsafe {
         core::ptr::copy_nonoverlapping(phys_to_virt(src) as *const u8, nueva as *mut u8, 4096);
     }
@@ -502,6 +553,9 @@ fn ensure_or_create(
     user: bool,
     master: Option<usize>,
 ) -> Option<usize> {
+    // SAFETY: `phys` es una tabla de la ruta de un espacio vivo e `index` < 512 (invariante
+    // del módulo); quien llama modifica el espacio con el cerrojo grande o con el de PTE,
+    // y la entrada nueva apunta a una copia privada de la misma tabla.
     unsafe {
         let entry = read_entry(phys, index);
         if entry & PRESENT != 0 {
@@ -539,6 +593,8 @@ fn ensure_or_create(
     let new_tbl = alloc_page_table()?;
     let mut flags: u64 = PRESENT | WRITABLE;
     if user { flags |= USER; }
+    // SAFETY: como arriba; `new_tbl` es una tabla a cero recién reservada que nadie enlaza
+    // todavía, así que la entrada nueva no deja traducciones a medias.
     unsafe {
         write_entry(phys, index, virt_to_phys(new_tbl) as u64 | flags);
     }
@@ -563,12 +619,14 @@ fn private_leaf_table(cr3: u64, vaddr: usize, user: bool) -> Option<usize> {
     // página grande como si fuera una tabla y `mapear_perezosa` escribía la
     // PTE dentro de la propia memoria del rango (TEST 4910: MAP_FIXED 0x2000000
     // -> #PF EC=7 y corrupción silenciosa).
+    // SAFETY: `l2` es una tabla de la ruta de `cr3` (invariante del módulo, ver `read_entry`) y `pdpt_index` da un índice < 512.
     unsafe {
         let pdpte = read_entry(l2, pdpt_index(vaddr));
         if pdpte & PRESENT != 0 && pdpte & HUGE_PAGE != 0 { split_huge_pdpt(l2, pdpt_index(vaddr))?; }
     }
     let m2 = master_subtable(m1, pdpt_index(vaddr));
     let l3 = ensure_or_create(l2, pdpt_index(vaddr), user, m1)?;
+    // SAFETY: `l3` es una tabla de la ruta de `cr3` (invariante del módulo, ver `read_entry`) y `pd_index` da un índice < 512.
     unsafe {
         let pde = read_entry(l3, pd_index(vaddr));
         if pde & PRESENT != 0 && pde & HUGE_PAGE != 0 { split_huge_pde(l3, pd_index(vaddr))?; }
@@ -584,6 +642,9 @@ pub fn master_pml4() -> usize {
 }
 
 fn split_huge_pde(pd_p: usize, pde_index: usize) -> Option<()> {
+    // SAFETY: `pd_p` es una tabla de la ruta de un espacio vivo y `pde_index` < 512; la tabla
+    // nueva es de `alloc_page_table` y se rellena entera antes de enlazarla, con el cerrojo
+    // grande tomado; `flush_tlb` invalida la traducción de 2 MiB vieja.
     unsafe {
         let pde = read_entry(pd_p, pde_index);
         if pde & PRESENT == 0 || pde & HUGE_PAGE == 0 {
@@ -604,6 +665,7 @@ fn split_huge_pde(pd_p: usize, pde_index: usize) -> Option<()> {
 }
 
 fn split_huge_pdpt(pdpt_p: usize, pdpt_index: usize) -> Option<()> {
+    // SAFETY: como en `split_huge_pde`, con el directorio de 1 GiB (`pdpt_p`, `pdpt_index`).
     unsafe {
         let pdpte = read_entry(pdpt_p, pdpt_index);
         if pdpte & PRESENT == 0 || pdpte & HUGE_PAGE == 0 {
@@ -635,6 +697,7 @@ pub fn map_page(cr3: u64, vaddr: usize, paddr: usize, flags: u64) -> Result<(), 
         .ok_or("no PDPT")?;
 
     let pdpt_idx = pdpt_index(vaddr);
+    // SAFETY: `pdpt_p` es una tabla de la ruta de `cr3` (invariante del módulo, ver `read_entry`) y `pdpt_idx` da un índice < 512.
     unsafe {
         let pdpte = read_entry(pdpt_p, pdpt_idx);
         if pdpte & PRESENT != 0 && pdpte & HUGE_PAGE != 0 {
@@ -651,6 +714,7 @@ pub fn map_page(cr3: u64, vaddr: usize, paddr: usize, flags: u64) -> Result<(), 
     .ok_or("no PD")?;
 
     let pde_index = pd_index(vaddr);
+    // SAFETY: `pd_p` es una tabla de la ruta de `cr3` (invariante del módulo, ver `read_entry`) y `pde_index` da un índice < 512.
     unsafe {
         let pde = read_entry(pd_p, pde_index);
         if pde & PRESENT != 0 && pde & HUGE_PAGE != 0 {
@@ -672,6 +736,8 @@ pub fn map_page(cr3: u64, vaddr: usize, paddr: usize, flags: u64) -> Result<(), 
     let pte_index = pt_index(vaddr);
     let clean_flags = flags & PTE_FLAGS_MASK;
     let pte_val = (paddr as u64 & PTE_ADDR_MASK) | clean_flags;
+    // SAFETY: `pt_p` es la tabla hoja de `vaddr` (privada de este espacio), `pte_index` < 512
+    // y la escritura va con el cerrojo de PTE (`con_hoja_bloqueada`).
     con_hoja_bloqueada(cr3, vaddr, || unsafe { write_entry(pt_p, pte_index, pte_val); });
 
     // Con el cerrojo de PTE tomado (materializar una página perezosa) no se
@@ -696,6 +762,8 @@ pub fn unmap_page(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
     let antes = ruta_cruda(cr3, vaddr);
     let pt_p = private_leaf_table(cr3, vaddr, false).ok_or("sin tabla")?;
     let pte_index = pt_index(vaddr);
+    // SAFETY: `pt_p` es la tabla hoja privada de `vaddr` y `pte_index` < 512; con el cerrojo
+    // de PTE; la TLB se invalida después si la entrada vieja estaba presente.
     let vieja = con_hoja_bloqueada(cr3, vaddr, || unsafe {
         let pte = read_entry(pt_p, pte_index);
         if pte & PRESENT == 0 && !es_perezosa(pte) && !es_protegida(pte) { return Err("no PTE"); }
@@ -787,7 +855,7 @@ fn cerrojo_pte(cr3: u64) -> GuardPte {
         core::hint::spin_loop();
     }
     pte_tomado().store(cr3, Ordering::Relaxed);
-    let t0 = unsafe { core::arch::x86_64::_rdtsc() };
+    let t0 = crate::time::pit::read_tsc_now();
     GuardPte { t0, lock }
 }
 
@@ -812,11 +880,11 @@ fn try_cerrojo_pte(cr3: u64) -> Option<GuardPte> {
     lock.compare_exchange(false, true,
         core::sync::atomic::Ordering::Acquire, core::sync::atomic::Ordering::Relaxed).ok()?;
     pte_tomado().store(cr3, Ordering::Relaxed);
-    Some(GuardPte { t0: unsafe { core::arch::x86_64::_rdtsc() }, lock })
+    Some(GuardPte { t0: crate::time::pit::read_tsc_now(), lock })
 }
 impl Drop for GuardPte {
     fn drop(&mut self) {
-        let dt = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(self.t0);
+        let dt = crate::time::pit::read_tsc_now().wrapping_sub(self.t0);
         PTE_CERROJO_VECES.fetch_add(1, Ordering::Relaxed);
         if dt > PTE_CERROJO_PEOR_CICLOS.load(Ordering::Relaxed) {
             PTE_CERROJO_PEOR_CICLOS.store(dt, Ordering::Relaxed);
@@ -829,9 +897,9 @@ impl Drop for GuardPte {
 
 pub fn mprotect_page(cr3: u64, vaddr: usize, prot: i32) -> Result<(), &'static str> {
     // [FIX-ALIAS] Ruta privada antes de modificar los permisos.
-    let _t0_tabla = unsafe { core::arch::x86_64::_rdtsc() };
+    let _t0_tabla = crate::time::pit::read_tsc_now();
     let pt_p = private_leaf_table(cr3, vaddr, false).ok_or("sin tabla")?;
-    let _dt_tabla = unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(_t0_tabla);
+    let _dt_tabla = crate::time::pit::read_tsc_now().wrapping_sub(_t0_tabla);
     if _dt_tabla > PTE_TABLA_PEOR_CICLOS.load(Ordering::Relaxed) {
         PTE_TABLA_PEOR_CICLOS.store(_dt_tabla, Ordering::Relaxed);
     }
@@ -844,6 +912,8 @@ pub fn mprotect_page(cr3: u64, vaddr: usize, prot: i32) -> Result<(), &'static s
     // (~355 us) y `pte: carreras` no subía nunca. El flush se hace al salir.
     let (cambio, permiso) = {
         let _g = cerrojo_pte(cr3);
+        // SAFETY: `pt_p` es la tabla hoja privada de `vaddr` y `pte_index` < 512; con el cerrojo de
+        // PTE (`_g`); el flush de la TLB se hace al salir del bloque.
         unsafe {
             let pte = read_entry(pt_p, pte_index);
             if es_perezosa(pte) {
@@ -920,6 +990,8 @@ pub fn mark_page_cow(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
     // [FIX-ALIAS] La marca COW se escribe en tablas privadas del proceso.
     let pt_p = private_leaf_table(cr3, vaddr, false).ok_or("sin tabla")?;
     let pte_index = pt_index(vaddr);
+    // SAFETY: tabla hoja privada de `vaddr`, índice < 512, con el cerrojo de PTE; quien llama
+    // invalida la TLB (la entrada pierde la escritura).
     con_hoja_bloqueada(cr3, vaddr, || unsafe {
         let pte = read_entry(pt_p, pte_index);
         if pte & PRESENT == 0 { return Err("no PTE"); }
@@ -947,6 +1019,8 @@ pub fn compartir_marco(paddr: usize) -> bool {
 pub fn marcar_compartida(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
     let pt_p = private_leaf_table(cr3, vaddr, false).ok_or("sin tabla")?;
     let pte_index = pt_index(vaddr);
+    // SAFETY: tabla hoja privada de `vaddr`, índice < 512, con el cerrojo de PTE; solo añade
+    // un bit de software (COMPARTIDA_FLAG), que la CPU no mira.
     con_hoja_bloqueada(cr3, vaddr, || unsafe {
         let pte = read_entry(pt_p, pte_index);
         if pte & PRESENT == 0 { return Err("no PTE"); }
@@ -966,6 +1040,8 @@ pub fn marcar_compartida(cr3: u64, vaddr: usize) -> Result<(), &'static str> {
 pub fn marcar_cow_solo_lectura(cr3: u64, vaddr: usize) -> Result<u64, &'static str> {
     let pt_p = private_leaf_table(cr3, vaddr, false).ok_or("sin tabla")?;
     let pte_index = pt_index(vaddr);
+    // SAFETY: tabla hoja privada de `vaddr`, índice < 512, con el cerrojo de PTE; quien llama
+    // invalida la TLB.
     con_hoja_bloqueada(cr3, vaddr, || unsafe {
         let pte = read_entry(pt_p, pte_index);
         if pte & PRESENT == 0 { return Err("no PTE"); }
@@ -1065,6 +1141,9 @@ fn romper_cow(cr3: u64, vaddr: usize, rapida: bool) -> Option<bool> {
             Some(m) => m,
             None => return if rapida { descarte(3) } else { Some(false) },
         };
+        // SAFETY: `viejo` es el marco presente de la PTE COW leída arriba (sigue vivo: su cuenta
+        // es > 1 y esta referencia no se suelta hasta el final) y `m` un marco recién
+        // asignado que nadie más ve; dos páginas de 4 KiB distintas.
         unsafe { core::ptr::copy_nonoverlapping(phys_to_virt(viejo) as *const u8, m as *mut u8, PAGE_SIZE); }
         Some(m)
     };
@@ -1093,6 +1172,7 @@ fn romper_cow(cr3: u64, vaddr: usize, rapida: bool) -> Option<bool> {
     if rapida {
         // Sólo esta CPU tiene el espacio cargado (comprobado arriba; no puede
         // cargarlo otra mientras este proceso corre aquí): basta `invlpg`.
+        // SAFETY: `invlpg` solo invalida la TLB de esta CPU; no lee ni escribe memoria.
         unsafe { core::arch::asm!("invlpg [{}]", in(reg) aligned, options(nostack, nomem)) }
         drop(g);
     } else {
@@ -1190,6 +1270,8 @@ fn pte_perezosa(prot: u32) -> u64 {
 /// PTE cruda (presente o no) de `vaddr`; None si no hay tabla hoja o es página grande.
 pub fn pte_cruda(cr3: u64, vaddr: usize) -> Option<u64> {
     let cr3_p = cr3 as usize;
+    // SAFETY: `cr3` es la raíz de un espacio vivo (invariante del módulo); solo se baja por
+    // entradas presentes y no grandes, con índices < 512.
     unsafe {
         let pml4e = read_entry(cr3_p, pml4_index(vaddr));
         if pml4e & PRESENT == 0 { return None; }
@@ -1214,6 +1296,7 @@ pub fn pagina_del_proceso(cr3: u64, vaddr: usize) -> bool {
 /// PRESENTE de la ruta (clonar una tabla heredada, partir una página grande).
 fn ruta_cruda(cr3: u64, vaddr: usize) -> [u64; 3] {
     let mut r = [0u64; 3];
+    // SAFETY: como en `pte_cruda`: solo se baja por entradas presentes y no grandes.
     unsafe {
         r[0] = read_entry(cr3 as usize, pml4_index(vaddr));
         if r[0] & PRESENT == 0 { return r; }
@@ -1247,6 +1330,8 @@ pub fn mapear_perezosa(cr3: u64, vaddr: usize, prot: u32) -> Result<(), &'static
     let aligned = page_align_down(vaddr);
     let antes = ruta_cruda(cr3, aligned);
     let pt_p = private_leaf_table(cr3, aligned, true).ok_or("sin tabla")?;
+    // SAFETY: `pt_p` es la tabla hoja privada de `aligned` e índice < 512, con el cerrojo de
+    // PTE; la TLB se invalida después si la entrada vieja estaba presente.
     let vieja = con_hoja_bloqueada(cr3, aligned, || unsafe {
         let v = read_entry(pt_p, pt_index(aligned));
         write_entry(pt_p, pt_index(aligned), pte_perezosa(prot));
@@ -1258,6 +1343,8 @@ pub fn mapear_perezosa(cr3: u64, vaddr: usize, prot: u32) -> Result<(), &'static
 
 /// Cambia la protección de una reserva perezosa sin materializarla.
 fn reproteger_perezosa(pt_p: usize, idx: usize, prot: i32) {
+    // SAFETY: quien llama (`mprotect_page`) pasa la tabla hoja privada y su índice, con el
+    // cerrojo de PTE tomado; una reserva perezosa no está presente: nada que invalidar.
     unsafe { write_entry(pt_p, idx, pte_perezosa(prot as u32 & 7)); }
 }
 
@@ -1278,6 +1365,8 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
         let cow = pte & COW_FLAG != 0;
         let nueva = (pte & PTE_ADDR_MASK) | flags_desde_prot(prot, cow);
         let pt_p = match private_leaf_table(cr3, aligned, true) { Some(t) => t, None => return false };
+        // SAFETY: tabla hoja privada de `aligned`, índice < 512, con el cerrojo de PTE; la TLB se
+        // invalida justo después.
         con_hoja_bloqueada(cr3, aligned, || unsafe { write_entry(pt_p, pt_index(aligned), nueva); });
         flush_tlb_page_en(cr3, aligned);
         PROTEGIDAS_RESTAURADAS.fetch_add(1, Ordering::Relaxed);
@@ -1289,6 +1378,7 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
     PTE_MATERIALIZADAS.fetch_add(1, Ordering::Relaxed);
     // [2.2.0] Sin limpiar al asignar: se pone a cero aquí una sola vez.
     let marco = match asignar_marco_usuario_sin_limpiar() { Some(p) => p, None => return false };
+    // SAFETY: `marco` es un marco de usuario de 4 KiB recién asignado (alias del núcleo, escribible) que todavía no está en ninguna tabla: nadie más lo ve.
     unsafe { core::ptr::write_bytes(marco as *mut u8, 0, PAGE_SIZE); }
     // [T-014b] Reserva respaldada por fichero (mmap privado perezoso): el marco
     // se rellena con su trozo de fichero antes de aparecer en el espacio.
@@ -1298,6 +1388,8 @@ pub fn materializar_perezosa(cr3: u64, vaddr: usize, escritura: bool) -> bool {
     // EFAULT, o, en un intento sin el cerrojo grande (ya abortado), en la
     // repetición de la syscall con el cerrojo, que sí lee del disco.
     {
+        // SAFETY: `marco` es propio (recién asignado, aún sin mapear) y mide PAGE_SIZE; el
+        // préstamo `buf` acaba antes de mapearlo o de liberarlo.
         let buf = unsafe { core::slice::from_raw_parts_mut(marco as *mut u8, PAGE_SIZE) };
         let r = crate::mem::vmas::rellenar_desde_fichero(cr3, aligned, buf);
         if r == crate::mem::vmas::Relleno::Fallido {
@@ -1395,6 +1487,7 @@ pub fn materializar_anonima_rapida(cr3: u64, vaddr: usize, escritura: bool) -> O
     }
     // Un solo borrado de 4 KiB (antes dos: `asignar` ya lo ponía a cero).
     let marco = match asignar_marco_usuario_sin_limpiar() { Some(m) => m, None => return descarte(3) };
+    // SAFETY: `marco` es un marco de usuario de 4 KiB recién asignado (alias del núcleo, escribible) que todavía no está en ninguna tabla: nadie más lo ve.
     unsafe { core::ptr::write_bytes(marco as *mut u8, 0, PAGE_SIZE); }
     let g = match try_cerrojo_pte(cr3) {
         Some(g) => g,
@@ -1501,10 +1594,22 @@ pub fn fallo_ud_espurio(cr3: u64, rip: usize) -> bool {
         Some(t) => t,
         None => return false,
     };
-    // Se leen 2 bytes por la ventana física del núcleo (identidad baja).
-    let b0 = unsafe { core::ptr::read_volatile((paddr as usize) as *const u8) };
+    // Se leen 2 bytes por el alias del núcleo del marco (`phys_to_virt`), como el
+    // resto del módulo. [T-224] Antes se leía `paddr` como dirección virtual: la
+    // identidad plana de PML4[0], que un mapeo de usuario en esa dirección baja
+    // tapa (Fase B.1), así que podía leer memoria del proceso en vez del marco.
+    // El segundo byte puede caer en la página siguiente: se traduce aparte.
+    // SAFETY: `paddr` es la traducción presente de `rip` en `cr3`, y su alias del
+    // núcleo está siempre mapeado (el mapa directo de 1 GiB o, por encima, la
+    // identidad que conserva el núcleo; ver `phys_to_virt`).
+    let b0 = unsafe { core::ptr::read_volatile(phys_to_virt(paddr) as *const u8) };
     if b0 == 0x0F {
-        let b1 = unsafe { core::ptr::read_volatile((paddr as usize + 1) as *const u8) };
+        let paddr1 = match translate(cr3, rip + 1) {
+            Some((p, _)) => p,
+            None => return false,
+        };
+        // SAFETY: como arriba, con la traducción presente de `rip + 1`.
+        let b1 = unsafe { core::ptr::read_volatile(phys_to_virt(paddr1) as *const u8) };
         if b1 == 0x0B { return false; } // ud2: opcode inválido DE VERDAD
     }
     UD_ESPURIOS.fetch_add(1, Ordering::Relaxed);
@@ -1522,7 +1627,10 @@ pub fn leer_codigo(cr3: u64, va: usize, out: &mut [u8]) -> usize {
             Some(t) => t,
             None => break,
         };
-        out[n] = unsafe { core::ptr::read_volatile((paddr as usize) as *const u8) };
+        // [T-224] Por el alias del núcleo, no por la identidad plana (ver `fallo_ud_espurio`).
+        // SAFETY: `paddr` es la traducción presente de `va + n` en `cr3`, y su alias del
+        // núcleo está siempre mapeado (ver `phys_to_virt`).
+        out[n] = unsafe { core::ptr::read_volatile(phys_to_virt(paddr) as *const u8) };
         n += 1;
     }
     n
@@ -1537,12 +1645,16 @@ pub fn copiar_perezosas(cr3_origen: u64, cr3_destino: u64, lo: usize, hi: usize)
     let src = cr3_origen as usize;
     let mut v = lo & !(PAGE_SIZE - 1);
     while v < hi {
+        // SAFETY: `src` es la raíz de un espacio vivo (invariante del módulo, ver `read_entry`) y `pml4_index` da un índice < 512.
         let pml4e = unsafe { read_entry(src, pml4_index(v)) };
         if pml4e & PRESENT == 0 { v = ((v >> 39) + 1) << 39; continue; }
+        // SAFETY: tabla de la entrada presente y no grande de arriba; índice < 512.
         let pdpte = unsafe { read_entry(entry_paddr(pml4e), pdpt_index(v)) };
         if pdpte & PRESENT == 0 || pdpte & HUGE_PAGE != 0 { v = ((v >> 30) + 1) << 30; continue; }
+        // SAFETY: tabla de la entrada presente y no grande de arriba; índice < 512.
         let pde = unsafe { read_entry(entry_paddr(pdpte), pd_index(v)) };
         if pde & PRESENT == 0 || pde & HUGE_PAGE != 0 { v = ((v >> 21) + 1) << 21; continue; }
+        // SAFETY: tabla de la entrada presente y no grande de arriba; índice < 512.
         let pte = unsafe { read_entry(entry_paddr(pde), pt_index(v)) };
         if es_perezosa(pte) {
             let _ = mapear_perezosa(cr3_destino, v, prot_perezosa(pte));
@@ -1578,10 +1690,13 @@ pub fn fork_share_range(cr3_origen: u64, cr3_destino: u64, lo: usize, hi: usize)
     let mut v = lo & !(PAGE_SIZE - 1);
     inicio_lote_tlb();
     while v < hi {
+        // SAFETY: `src` es la raíz de un espacio vivo (invariante del módulo, ver `read_entry`) y `pml4_index` da un índice < 512.
         let pml4e = unsafe { read_entry(src, pml4_index(v)) };
         if pml4e & PRESENT == 0 { v = ((v >> 39) + 1) << 39; continue; }
+        // SAFETY: tabla de la entrada presente y no grande de arriba; índice < 512.
         let pdpte = unsafe { read_entry(entry_paddr(pml4e), pdpt_index(v)) };
         if pdpte & PRESENT == 0 || pdpte & HUGE_PAGE != 0 { v = ((v >> 30) + 1) << 30; continue; }
+        // SAFETY: tabla de la entrada presente y no grande de arriba; índice < 512.
         let pde = unsafe { read_entry(entry_paddr(pdpte), pd_index(v)) };
         if pde & PRESENT == 0 || pde & HUGE_PAGE != 0 { v = ((v >> 21) + 1) << 21; continue; }
         let pt = entry_paddr(pde);
@@ -1589,6 +1704,7 @@ pub fn fork_share_range(cr3_origen: u64, cr3_destino: u64, lo: usize, hi: usize)
         let mut pt_hijo: Option<usize> = None;
         while v < fin_tabla {
             let i = pt_index(v);
+            // SAFETY: tabla de la entrada presente y no grande de arriba; `i` viene de `pt_index`.
             let pte = unsafe { read_entry(pt, i) };
             if pte & PRESENT != 0 && pte & USER != 0 {
                 let paddr = (pte & PTE_ADDR_MASK) as usize;
@@ -1603,6 +1719,8 @@ pub fn fork_share_range(cr3_origen: u64, cr3_destino: u64, lo: usize, hi: usize)
                 } else if flags & (WRITABLE | COW_FLAG) != 0 && compartir_marco(paddr) {
                     let nueva = (pte & !WRITABLE) | COW_FLAG;
                     if nueva != pte {
+                        // SAFETY: entrada `i` de la tabla hoja `pt` del padre, en fork con el cerrojo grande; se
+                        // invalida justo después (pierde la escritura).
                         unsafe { write_entry(pt, i, nueva); }
                         flush_tlb_page_en(cr3_origen, v);
                     }
@@ -1611,6 +1729,8 @@ pub fn fork_share_range(cr3_origen: u64, cr3_destino: u64, lo: usize, hi: usize)
                 } else {
                     match asignar_marco_usuario() {
                         Some(m) => {
+                            // SAFETY: `paddr` es el marco presente de la PTE leída arriba y `m` un marco recién
+                            // asignado que nadie más ve; dos páginas de 4 KiB distintas.
                             unsafe { core::ptr::copy_nonoverlapping(phys_to_virt(paddr) as *const u8, m as *mut u8, PAGE_SIZE); }
                             // La copia es sólo del hijo: sin marca COW; escribible
                             // si la del padre lo era (o lo sería al romper su COW).
@@ -1625,6 +1745,8 @@ pub fn fork_share_range(cr3_origen: u64, cr3_destino: u64, lo: usize, hi: usize)
                 if let Some(e) = entrada {
                     if pt_hijo.is_none() { pt_hijo = private_leaf_table(cr3_destino, v, true); }
                     match pt_hijo {
+                        // SAFETY: `t` es la tabla hoja privada del hijo para `v` e `i` = `pt_index(v)`; el hijo
+                        // aún no corre (fork, con el cerrojo grande).
                         Some(t) => unsafe { write_entry(t, i, e); },
                         // Sin memoria para la tabla del hijo: se deshace la
                         // referencia que acababa de tomar (o su copia).
@@ -1665,6 +1787,7 @@ pub fn copiar_protegidas(cr3_origen: u64, cr3_destino: u64, lo: usize, hi: usize
         if flags & COMPARTIDA_FLAG != 0 && compartir_marco(paddr) {
             match private_leaf_table(cr3_destino, v, true) {
                 Some(pt_p) => {
+                    // SAFETY: tabla hoja privada del hijo para `v`, índice < 512; el hijo aún no corre.
                     unsafe { write_entry(pt_p, pt_index(v), (paddr as u64 & PTE_ADDR_MASK) | (flags & PTE_FLAGS_MASK)); }
                     copiadas += 1;
                 }
@@ -1673,12 +1796,15 @@ pub fn copiar_protegidas(cr3_origen: u64, cr3_destino: u64, lo: usize, hi: usize
             continue;
         }
         let marco = match asignar_marco_usuario() { Some(m) => m, None => break };
+        // SAFETY: `paddr` es el marco de una página protegida del padre (vivo mientras dura el
+        // fork) y `marco` uno recién asignado que nadie más ve; 4 KiB cada uno, distintos.
         unsafe {
             core::ptr::copy_nonoverlapping(phys_to_virt(paddr) as *const u8, marco as *mut u8, PAGE_SIZE);
         }
         let pte_nueva = (virt_to_phys(marco) as u64 & PTE_ADDR_MASK) | (flags & PTE_FLAGS_MASK);
         match private_leaf_table(cr3_destino, v, true) {
             Some(pt_p) => {
+                // SAFETY: tabla hoja privada del hijo para `v`, índice < 512; el hijo aún no corre.
                 unsafe { write_entry(pt_p, pt_index(v), pte_nueva); }
                 copiadas += 1;
             }
@@ -1704,6 +1830,7 @@ pub fn crecer_pila(cr3: u64, vaddr: usize) -> bool {
     let aligned = page_align_down(vaddr);
     if let Some((_, f)) = translate(cr3, aligned) { if f & PRESENT != 0 { return false; } }
     let marco = match asignar_marco_usuario() { Some(p) => p, None => return false };
+    // SAFETY: `marco` es un marco de usuario de 4 KiB recién asignado (alias del núcleo, escribible) que todavía no está en ninguna tabla: nadie más lo ve.
     unsafe { core::ptr::write_bytes(marco as *mut u8, 0, PAGE_SIZE); }
     if map_page(cr3, aligned, marco, PRESENT | WRITABLE | USER | NO_EXECUTE).is_err() { liberar_marco_usuario(marco); return false; }
     flush_tlb_page_en(cr3, aligned);
@@ -1749,6 +1876,8 @@ impl SwapManager {
         }
         let mut buf = alloc::vec::Vec::with_capacity(PAGE_SIZE);
         buf.resize(PAGE_SIZE, 0);
+        // SAFETY: `paddr` es la traducción presente de una página alineada (`swap_page_out`):
+        // 4 KiB de RAM accesibles por su alias; `buf` mide PAGE_SIZE y es otro objeto.
         unsafe {
             core::ptr::copy_nonoverlapping(phys_to_virt(paddr) as *const u8, buf.as_mut_ptr(), PAGE_SIZE);
         }
@@ -1759,6 +1888,8 @@ impl SwapManager {
 
     pub fn swap_in(&mut self, slot: u32, paddr: usize) -> bool {
         if let Some(buf) = self.pages.get(&slot) {
+            // SAFETY: `paddr` es una página de 4 KiB recién reservada (`swap_page_in`, con
+            // `alloc_page_table`) que nadie más ve; `buf` mide PAGE_SIZE (`swap_out`).
             unsafe {
                 core::ptr::copy_nonoverlapping(buf.as_ptr(), phys_to_virt(paddr) as *mut u8, PAGE_SIZE);
             }
@@ -1893,6 +2024,8 @@ pub fn new_address_space() -> Option<u64> {
     let master_cr3 = KERNEL_CR3.load(Ordering::SeqCst);
     let master_pml4_p = if master_cr3 != 0 { master_cr3 as usize } else { read_cr3() as usize };
     let new_pml4 = alloc_page_table()?;
+    // SAFETY: `master_pml4_p` es la raíz del maestro y `new_pml4` una tabla a cero recién
+    // reservada que nadie enlaza todavía; `i` < PAGE_ENTRIES.
     unsafe {
         for i in 0..PAGE_ENTRIES {
             let entry = read_entry(master_pml4_p, i);
@@ -1942,21 +2075,25 @@ pub fn for_each_user_page(cr3: u64, lo: usize, hi: usize, f: &mut dyn FnMut(usiz
     let cr3_p = cr3 as usize;
     let mut v = lo & !(PAGE_SIZE - 1);
     while v < hi {
+        // SAFETY: `cr3` es la raíz de un espacio vivo (invariante del módulo, ver `read_entry`) y `pml4_index` da un índice < 512.
         let pml4e = unsafe { read_entry(cr3_p, pml4_index(v)) };
         if pml4e & PRESENT == 0 || pml4e & USER == 0 {
             v = ((v >> 39) + 1) << 39; continue;
         }
         let pdpt_p = entry_paddr(pml4e);
+        // SAFETY: tabla de la entrada presente y no grande de arriba; índice < 512.
         let pdpte = unsafe { read_entry(pdpt_p, pdpt_index(v)) };
         if pdpte & PRESENT == 0 || pdpte & HUGE_PAGE != 0 || pdpte & USER == 0 {
             v = ((v >> 30) + 1) << 30; continue;
         }
         let pd_p = entry_paddr(pdpte);
+        // SAFETY: tabla de la entrada presente y no grande de arriba; índice < 512.
         let pde = unsafe { read_entry(pd_p, pd_index(v)) };
         if pde & PRESENT == 0 || pde & HUGE_PAGE != 0 || pde & USER == 0 {
             v = ((v >> 21) + 1) << 21; continue;
         }
         let pt_p = entry_paddr(pde);
+        // SAFETY: tabla de la entrada presente y no grande de arriba; índice < 512.
         let pte = unsafe { read_entry(pt_p, pt_index(v)) };
         // [T-035] Una página protegida con marco no está presente pero SÍ es del
         // proceso: si este recorrido la ignorara, su marco no se liberaría
@@ -1974,11 +2111,14 @@ pub fn for_each_user_page(cr3: u64, lo: usize, hi: usize, f: &mut dyn FnMut(usiz
 pub fn siguiente_con_tabla(cr3: u64, mut v: usize, hi: usize) -> usize {
     let cr3_p = cr3 as usize;
     while v < hi {
+        // SAFETY: `cr3` es la raíz de un espacio vivo (invariante del módulo, ver `read_entry`) y `pml4_index` da un índice < 512.
         let pml4e = unsafe { read_entry(cr3_p, pml4_index(v)) };
         if pml4e & PRESENT == 0 { v = ((v >> 39) + 1) << 39; continue; }
+        // SAFETY: tabla de la entrada presente y no grande de arriba; índice < 512.
         let pdpte = unsafe { read_entry(entry_paddr(pml4e), pdpt_index(v)) };
         if pdpte & PRESENT == 0 { v = ((v >> 30) + 1) << 30; continue; }
         if pdpte & HUGE_PAGE != 0 { return v; }
+        // SAFETY: tabla de la entrada presente y no grande de arriba; índice < 512.
         let pde = unsafe { read_entry(entry_paddr(pdpte), pd_index(v)) };
         if pde & PRESENT == 0 { v = ((v >> 21) + 1) << 21; continue; }
         return v;
@@ -1995,18 +2135,26 @@ pub fn contar_paginas_usuario_presentes(cr3: u64) -> u64 {
     let mut n = 0u64;
     let cr3_p = cr3 as usize;
     for i in 0..PAGE_ENTRIES / 2 {
+        // SAFETY: `cr3` es la raíz de un espacio vivo (invariante del módulo) e `i` < 256.
         let pml4e = unsafe { read_entry(cr3_p, i) };
         if pml4e & PRESENT == 0 || pml4e & USER == 0 { continue; }
         let pdpt_p = entry_paddr(pml4e);
         for j in 0..PAGE_ENTRIES {
+            // SAFETY: tabla de la entrada presente y no grande de arriba; `j` < PAGE_ENTRIES.
             let pdpte = unsafe { read_entry(pdpt_p, j) };
             if pdpte & PRESENT == 0 || pdpte & HUGE_PAGE != 0 || pdpte & USER == 0 { continue; }
             let pd_p = entry_paddr(pdpte);
             for k in 0..PAGE_ENTRIES {
+                // SAFETY: tabla de la entrada presente y no grande de arriba; `k` < PAGE_ENTRIES.
                 let pde = unsafe { read_entry(pd_p, k) };
                 if pde & PRESENT == 0 || pde & HUGE_PAGE != 0 || pde & USER == 0 { continue; }
-                let pt = unsafe { core::slice::from_raw_parts(phys_to_virt(entry_paddr(pde)) as *const u64, PAGE_ENTRIES) };
-                n += pt.iter().filter(|&&e| e & (PRESENT | USER) == (PRESENT | USER)).count() as u64;
+                // [T-224] Entrada a entrada con `read_entry` (volátil), no con un `&[u64]` de la
+                // tabla: un fallo sin el cerrojo grande puede escribir en ella a la vez.
+                let pt_p = entry_paddr(pde);
+                n += (0..PAGE_ENTRIES)
+                    // SAFETY: tabla de la entrada presente y no grande de arriba; `e` < PAGE_ENTRIES.
+                    .filter(|&e| unsafe { read_entry(pt_p, e) } & (PRESENT | USER) == (PRESENT | USER))
+                    .count() as u64;
             }
         }
     }
@@ -2050,30 +2198,36 @@ fn quitar_tablas_vacias(cr3: u64, lo: usize, hi: usize, vacias: &mut [usize; 64]
     let mut n = 0usize;
     let mut v = lo & !(0x20_0000 - 1);
     while v < hi && n < vacias.len() {
+        // SAFETY: `cr3` es la raíz de un espacio vivo (invariante del módulo, ver `read_entry`) y `pml4_index` da un índice < 512.
         let pml4e = unsafe { read_entry(cr3_p, pml4_index(v)) };
         let pdpt_p = entry_paddr(pml4e);
         if pml4e & PRESENT == 0 || master_subtable(Some(master_root), pml4_index(v)) == Some(pdpt_p) {
             v = ((v >> 39) + 1) << 39; continue;
         }
         let m1 = master_subtable(Some(master_root), pml4_index(v));
+        // SAFETY: tabla de la entrada presente (comprobado arriba) de arriba; índice < 512.
         let pdpte = unsafe { read_entry(pdpt_p, pdpt_index(v)) };
         let pd_p = entry_paddr(pdpte);
         if pdpte & PRESENT == 0 || pdpte & HUGE_PAGE != 0 || master_subtable(m1, pdpt_index(v)) == Some(pd_p) {
             v = ((v >> 30) + 1) << 30; continue;
         }
         let m2 = master_subtable(m1, pdpt_index(v));
+        // SAFETY: tabla de la entrada presente y no grande (comprobado arriba) de arriba; índice < 512.
         let pde = unsafe { read_entry(pd_p, pd_index(v)) };
         let pt_p = entry_paddr(pde);
         if pde & PRESENT != 0 && pde & HUGE_PAGE == 0 && is_dynamic_addr(pt_p)
             && master_subtable(m2, pd_index(v)) != Some(pt_p)
         {
-            let pt = unsafe { core::slice::from_raw_parts(phys_to_virt(pt_p) as *const u64, PAGE_ENTRIES) };
             // [2.2.0] Con el cerrojo de PTE: un hilo que resuelve un fallo
             // anónimo sin el cerrojo grande comprueba su entrada y escribe con
             // él tomado; así no escribe en una tabla que ya se está soltando
             // (o ve la entrada del directorio borrada y va por el camino lento).
+            // [T-224] La tabla se lee DESPUÉS de tomarlo y entrada a entrada.
             let _g = cerrojo_pte(cr3);
-            if pt.iter().all(|&e| e == 0) {
+            // SAFETY: `pt_p` es la tabla hoja presente, no grande y privada de `v`; `e` < PAGE_ENTRIES.
+            if (0..PAGE_ENTRIES).all(|e| unsafe { read_entry(pt_p, e) } == 0) {
+                // SAFETY: directorio de la ruta de `v`, índice < 512, con el cerrojo de PTE; quien llama
+                // invalida la TLB antes de liberar la tabla (`liberar_tablas_vacias`).
                 unsafe { write_entry(pd_p, pd_index(v), 0); }
                 vacias[n] = pt_p;
                 n += 1;
@@ -2147,14 +2301,18 @@ pub static RESPIRO_ULTIMO_TSC: core::sync::atomic::AtomicU64 = core::sync::atomi
 pub static RESPIRO_PEOR_INTERVALO_US: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 pub static RESPIRO_PEOR_US: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 pub static RESPIRO_PEOR_LINEA: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-pub static RESPIRO_PEOR_FICHERO: core::sync::atomic::AtomicPtr<u8> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
-pub static RESPIRO_PEOR_FICHERO_LEN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+/// [T-224] Sitio (`Location` de `respirar`) del peor tramo. Un solo atómico: antes eran
+/// el puntero y la longitud del nombre del fichero en dos, y quien leía a la vez que
+/// otro escribía podía juntar el puntero de un sitio con la longitud de otro.
+static WORST_BREATH_LOCATION: core::sync::atomic::AtomicPtr<core::panic::Location<'static>> =
+    core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
 
 #[inline]
 #[track_caller]
 pub fn respirar() {
     use core::sync::atomic::Ordering as O;
     let rf: u64;
+    // SAFETY: lee RFLAGS por la pila (push y pop equilibrados); no toca memoria del programa.
     unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem)); }
     if rf & (1 << 9) != 0 { return; }
     if crate::arch::spinlock::en_seccion_irqsave() { RESPIROS_SALTADOS.fetch_add(1, O::Relaxed); return; }
@@ -2162,7 +2320,7 @@ pub fn respirar() {
     if crate::arch::percpu::indice_actual() == 0 {
         let hz = crate::time::pit::TSC_HZ.load(O::Relaxed);
         let antes = crate::time::pit::TSC_ULTIMO_TICK.load(O::Relaxed);
-        let ahora = unsafe { core::arch::x86_64::_rdtsc() };
+        let ahora = crate::time::pit::read_tsc_now();
         // Intervalo entre dos respiros consecutivos del BSP (¿es lento el trabajo
         // entre respiros, o el respiro no deja entrar la IRQ?).
         let previo = RESPIRO_ULTIMO_TSC.swap(ahora, O::Relaxed);
@@ -2175,22 +2333,24 @@ pub fn respirar() {
                 RESPIRO_PEOR_INTERVALO_US.store(iu, O::Relaxed);
                 let l = core::panic::Location::caller();
                 RESPIRO_PEOR_LINEA.store(l.line() as u64, O::Relaxed);
-                RESPIRO_PEOR_FICHERO.store(l.file().as_ptr() as *mut u8, O::Relaxed);
-                RESPIRO_PEOR_FICHERO_LEN.store(l.file().len(), O::Relaxed);
+                WORST_BREATH_LOCATION.store(l as *const _ as *mut _, O::Relaxed);
             }
         }
     }
     RESPIROS_ABIERTOS.fetch_add(1, O::Relaxed);
+    // SAFETY: se llega con IF=0 y fuera de toda sección irqsave (comprobado arriba): abrir
+    // las interrupciones un instante y cerrarlas de nuevo deja el mismo estado.
     unsafe { core::arch::asm!("sti; nop; nop; nop; cli", options(nomem, nostack)); }
 }
 
 /// Nombre corto (sin ruta) del fichero del peor respiro, para /proc/smp.
 pub fn respiro_peor_fichero() -> &'static str {
     use core::sync::atomic::Ordering as O;
-    let p = RESPIRO_PEOR_FICHERO.load(O::Relaxed);
-    let n = RESPIRO_PEOR_FICHERO_LEN.load(O::Relaxed);
-    if p.is_null() || n == 0 { return "-"; }
-    let s = unsafe { core::str::from_utf8_unchecked(core::slice::from_raw_parts(p as *const u8, n)) };
+    let p = WORST_BREATH_LOCATION.load(O::Relaxed);
+    if p.is_null() { return "-"; }
+    // SAFETY: `WORST_BREATH_LOCATION` solo guarda punteros sacados de un
+    // `&'static Location<'static>` (`Location::caller()` en `respirar`).
+    let s = unsafe { &*p }.file();
     s.rsplit('/').next().unwrap_or(s)
 }
 
@@ -2235,12 +2395,15 @@ pub fn free_address_space(cr3: u64) {
     let master_root = master_pml4();
 
     for i in 0..PAGE_ENTRIES {
+        // SAFETY: `cr3` es una raíz retirada del planificador pero aún viva (la afirmación de
+        // arriba) e `i` < PAGE_ENTRIES.
         let entry = unsafe { read_entry(cr3_p, i) };
         if entry & PRESENT == 0 { continue; }
         let pdpt_p = entry_paddr(entry);
         if !is_dynamic_addr(pdpt_p) { continue; }
         let m1 = master_subtable(Some(master_root), i);
         for j in 0..PAGE_ENTRIES {
+            // SAFETY: tabla de la entrada presente de arriba; `j` < PAGE_ENTRIES.
             let pdpte = unsafe { read_entry(pdpt_p, j) };
             if pdpte & PRESENT == 0 { continue; }
             if pdpte & HUGE_PAGE != 0 { continue; }
@@ -2248,6 +2411,7 @@ pub fn free_address_space(cr3: u64) {
             if !is_dynamic_addr(pd_p) { continue; }
             let m2 = master_subtable(m1, j);
             for k in 0..PAGE_ENTRIES {
+                // SAFETY: tabla de la entrada presente y no grande de arriba; `k` < PAGE_ENTRIES.
                 let pde = unsafe { read_entry(pd_p, k) };
                 if pde & PRESENT == 0 { continue; }
                 if pde & HUGE_PAGE != 0 { continue; }
@@ -2259,6 +2423,7 @@ pub fn free_address_space(cr3: u64) {
                     // dueño. Los marcos no rastreados (pila de usuario, montículo
                     // ya liberado por `free_user_heap_pages`) no se tocan.
                     for e in 0..PAGE_ENTRIES {
+                        // SAFETY: tabla de la entrada presente y no grande de arriba; `e` < PAGE_ENTRIES.
                         let pte = unsafe { read_entry(pt_p, e) };
                         // [T-035] También las protegidas con marco devuelven su
                         // referencia al morir el espacio de direcciones.
@@ -2291,6 +2456,7 @@ pub fn dump_page_tables(cr3: u64) {
     serial::write_str("\n");
 
     for i in 0..PAGE_ENTRIES {
+        // SAFETY: `cr3` es la raíz de un espacio vivo (invariante del módulo) e `i` < PAGE_ENTRIES.
         let pml4e = unsafe { read_entry(cr3_p, i) };
         if pml4e & PRESENT == 0 { continue; }
         let pdpt_p = entry_paddr(pml4e);
@@ -2301,6 +2467,7 @@ pub fn dump_page_tables(cr3: u64) {
         serial::write_str("\n");
 
         for j in 0..PAGE_ENTRIES {
+            // SAFETY: tabla de la entrada presente de arriba; `j` < PAGE_ENTRIES.
             let pdpte = unsafe { read_entry(pdpt_p, j) };
             if pdpte & PRESENT == 0 { continue; }
             if pdpte & HUGE_PAGE != 0 {
@@ -2319,6 +2486,7 @@ pub fn dump_page_tables(cr3: u64) {
             serial::write_str("\n");
 
             for k in 0..PAGE_ENTRIES {
+                // SAFETY: tabla de la entrada presente y no grande de arriba; `k` < PAGE_ENTRIES.
                 let pde = unsafe { read_entry(pd_p, k) };
                 if pde & PRESENT == 0 { continue; }
                 if pde & HUGE_PAGE != 0 {
@@ -2517,6 +2685,8 @@ pub fn read_remote(cr3: u64, vaddr: usize, out: &mut [u8]) -> bool {
         };
         if flags & PRESENT == 0 || flags & USER == 0 { return false; }
         let chunk = (PAGE_SIZE - (va & (PAGE_SIZE - 1))).min(n - done);
+        // SAFETY: `paddr` es la traducción presente y de usuario de `va` en `cr3`; `chunk` no pasa
+        // del final de esa página ni de `out` (`done + chunk <= n`).
         unsafe {
             core::ptr::copy_nonoverlapping(phys_to_virt(paddr) as *const u8, out.as_mut_ptr().add(done), chunk);
         }
@@ -2554,6 +2724,9 @@ pub fn write_remote_user(cr3: u64, vaddr: usize, data: &[u8]) -> bool {
             return false;
         }
         let chunk = (PAGE_SIZE - (va & (PAGE_SIZE - 1))).min(data.len() - done);
+        // SAFETY: `paddr` es la traducción presente, de usuario y escribible de `va` (con el COW
+        // roto arriba si hacía falta: el marco no es de otro espacio); `chunk` no pasa del final de la
+        // página ni de `data`. Quien llama mantiene estable el espacio (ver arriba).
         unsafe {
             core::ptr::copy_nonoverlapping(data.as_ptr().add(done), phys_to_virt(paddr) as *mut u8, chunk);
         }
@@ -2577,6 +2750,8 @@ pub fn write_remote(cr3: u64, vaddr: usize, data: &[u8]) -> bool {
         };
         if flags & PRESENT == 0 || flags & USER == 0 { return false; }
         let chunk = (PAGE_SIZE - (va & (PAGE_SIZE - 1))).min(n - done);
+        // SAFETY: `paddr` es la traducción presente y de usuario de `va`; `chunk` no pasa del final
+        // de la página ni de `data`.
         unsafe {
             core::ptr::copy_nonoverlapping(data.as_ptr().add(done), phys_to_virt(paddr) as *mut u8, chunk);
         }
@@ -2628,6 +2803,9 @@ fn escribir_forzado_pagina(cr3: u64, va: usize, trozo: &[u8]) -> bool {
         let viejo = (pte & PTE_ADDR_MASK) as usize;
         if !is_dynamic_addr(viejo) { return false; }
         if pte & WRITABLE != 0 && pte & COW_FLAG == 0 {
+            // SAFETY: `viejo` es el marco presente, escribible y no COW de `aligned`, de este espacio
+            // (es dinámico); `off + trozo.len()` no pasa de la página (`escribir_forzado` corta
+            // por páginas).
             unsafe { core::ptr::copy_nonoverlapping(trozo.as_ptr(), (phys_to_virt(viejo) + off) as *mut u8, trozo.len()); }
             return true;
         }
@@ -2655,10 +2833,14 @@ fn copia_privada_sin_escritura(cr3: u64, aligned: usize, pte: u64, off: usize, t
         // otra referencia sin pasar por una PTE de este espacio).
         let _g = cerrojo_pte(cr3);
         if pte_cruda(cr3, aligned) != Some(pte) { return None; }
+        // SAFETY: la PTE sigue siendo la misma con el cerrojo de PTE tomado, así que `viejo` es
+        // el único dueño del marco; `off + trozo.len()` no pasa de la página.
         unsafe { core::ptr::copy_nonoverlapping(trozo.as_ptr(), (phys_to_virt(viejo) + off) as *mut u8, trozo.len()); }
         return Some(true);
     }
     let m = match asignar_marco_usuario() { Some(m) => m, None => return Some(false) };
+    // SAFETY: `viejo` es el marco presente de la PTE leída arriba y `m` uno recién asignado
+    // que nadie ve; `off + trozo.len()` no pasa de la página.
     unsafe {
         core::ptr::copy_nonoverlapping(phys_to_virt(viejo) as *const u8, m as *mut u8, PAGE_SIZE);
         core::ptr::copy_nonoverlapping(trozo.as_ptr(), (m + off) as *mut u8, trozo.len());
@@ -2698,6 +2880,10 @@ pub fn copy_from_user(dst: &mut [u8], src: usize, count: usize) -> Result<usize,
     if !is_user_range_safe(src, count) {
         return Err(());
     }
+    // SAFETY: `[src, src + count)` está presente y es de usuario en el CR3 cargado
+    // (`is_user_range_safe`), y nadie puede desmapearlo antes de copiar: quien llama está
+    // en el núcleo con el cerrojo grande, por el que pasa todo munmap/mprotect, y el fallo
+    // rápido sin él solo pasa entradas de ausente a presente. `dst` tiene `count` bytes.
     unsafe {
         core::ptr::copy_nonoverlapping(src as *const u8, dst.as_mut_ptr(), count);
     }
@@ -2720,6 +2906,9 @@ pub fn copy_cstr_from_user(dst: &mut [u8], src: usize) -> Result<usize, ()> {
             return if i == 0 { Err(()) } else { Ok(i) };
         }
         for k in 0..n {
+            // SAFETY: `[va, va + n)` está dentro de una página presente y de usuario del CR3
+            // cargado (`is_user_range_safe` justo arriba), estable por el cerrojo grande como en
+            // `copy_from_user`.
             let b = unsafe { core::ptr::read_volatile((va + k) as *const u8) };
             dst[i + k] = b;
             if b == 0 { return Ok(i + k); }
@@ -2737,6 +2926,9 @@ pub fn zero_user(dst: usize, count: usize) -> Result<usize, ()> {
     if !is_user_range_writable(dst, count) {
         return Err(());
     }
+    // SAFETY: `[dst, dst + count)` está presente, es de usuario y escribible en el CR3
+    // cargado (`is_user_range_writable`), estable por el cerrojo grande como en
+    // `copy_from_user`.
     unsafe { core::ptr::write_bytes(dst as *mut u8, 0, count); }
     Ok(count)
 }
@@ -2747,6 +2939,9 @@ pub fn copy_to_user(dst: usize, src: &[u8]) -> Result<usize, ()> {
     if !is_user_range_writable(dst, count) {
         return Err(());
     }
+    // SAFETY: `[dst, dst + count)` está presente, es de usuario y escribible en el CR3
+    // cargado (`is_user_range_writable`), estable por el cerrojo grande como en
+    // `copy_from_user`; `src` es memoria del núcleo, no se solapa.
     unsafe {
         core::ptr::copy_nonoverlapping(src.as_ptr(), dst as *mut u8, count);
     }

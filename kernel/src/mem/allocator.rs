@@ -2,10 +2,15 @@
 //
 // Buddy System Allocator — O(log N) alloc/free, sin fragmentación externa.
 //
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+// Documentado en T-224.
+//
 // Cambios respecto a v1:
 //   • AllocStats: contadores atómicos visibles desde la UI (sin lock).
 //   • Serial debug en init() — imprime mapa de bloques iniciales.
 //   • Trazas alloc/free bajo cfg(debug_assertions).
+
+#![deny(clippy::undocumented_unsafe_blocks)]
 
 use super::{HEAP_SIZE, HEAP_START, MAX_ORDER, MIN_ORDER, ORDER_COUNT};
 use crate::drivers::serial::{self, Level};
@@ -53,7 +58,7 @@ impl AllocStats {
     }
 }
 
-unsafe impl Sync for AllocStats {}
+// [T-224] Sin `unsafe impl Sync`: todos los campos son atómicos, así que ya es `Sync`.
 
 pub static ALLOC_STATS: AllocStats = AllocStats::new();
 
@@ -81,8 +86,10 @@ struct BuddyInner {
     free_lists: [*mut FreeNode; ORDER_COUNT],
 }
 
+// SAFETY: los punteros de las listas apuntan a bloques libres del montículo, que es
+// memoria global del núcleo y no de un hilo: pasar la estructura a otro hilo no
+// invalida nada. (No es `Sync`: solo se toca por `BuddyAllocator`, con su cerrojo.)
 unsafe impl Send for BuddyInner {}
-unsafe impl Sync for BuddyInner {}
 
 impl BuddyInner {
     const fn new() -> Self {
@@ -98,7 +105,9 @@ pub struct BuddyAllocator {
     locked:  AtomicBool,
 }
 
-unsafe impl Send for BuddyAllocator {}
+// SAFETY: `inner` solo se toca entre `lock_irqsave` y `unlock_irqrestore` (cerrojo
+// `locked` con IF=0, así que tampoco una interrupción de esta CPU entra a la vez) o en
+// `init`, que corre una vez antes de que haya otro hilo; el resto son atómicos.
 unsafe impl Sync for BuddyAllocator {}
 
 impl BuddyAllocator {
@@ -169,7 +178,10 @@ impl BuddyAllocator {
     #[inline(always)]
     fn lock_irqsave(&self) -> u64 {
         let flags: u64;
+        // SAFETY: lee RFLAGS por la pila (push y pop equilibrados); no toca otra memoria.
         unsafe { core::arch::asm!("pushfq; pop {}", out(reg) flags, options(nostack)); }
+        // SAFETY: ring 0; `unlock_irqrestore` devuelve IF a su valor de `flags`. Sin
+        // `nomem`: hace de barrera del compilador para la sección crítica.
         unsafe { core::arch::asm!("cli", options(nostack)); }
         while self.locked
             .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
@@ -184,6 +196,7 @@ impl BuddyAllocator {
     fn unlock_irqrestore(&self, flags: u64) {
         self.locked.store(false, Ordering::Release);
         if flags & 0x200 != 0 {
+            // SAFETY: IF estaba a 1 al tomar el cerrojo (`flags`): se restaura tal cual.
             unsafe { core::arch::asm!("sti", options(nostack)); }
         }
     }
@@ -357,6 +370,10 @@ impl BuddyAllocator {
 
 // ── GlobalAlloc ───────────────────────────────────────────────────────────────
 
+// SAFETY: `alloc` devuelve null o un bloque del montículo de `need >= size` bytes
+// alineado a `need >= align` (los bloques buddy de orden k están alineados a 2^k), que
+// nadie más tiene hasta su `dealloc`; `dealloc` calcula el mismo orden con el mismo
+// `layout` (contrato de `GlobalAlloc`) y devuelve el bloque a su lista con el cerrojo.
 unsafe impl GlobalAlloc for BuddyAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         if !self.inited.load(Ordering::Acquire) {

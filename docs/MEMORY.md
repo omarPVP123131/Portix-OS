@@ -99,3 +99,7 @@ El `stage2` de BIOS escribe las entradas E820 directamente en este formato.
 - `test_posix` y `headless_runner.py`: fork y COW, `mmap`/`munmap` con varias CPU, la prueba 4910
   (procesos en el rango del antiguo montículo) y `RESPALDO_HEAP = 0`.
 - `/proc/meminfo` y la pestaña Memoria del Monitor leen `marcos::estadisticas()`.
+- Todo `unsafe` de `mem/` lleva su `// SAFETY:` y el módulo está en
+  `#![deny(clippy::undocumented_unsafe_blocks)]` (T-224, `scripts/clippy_safety.py`). Las tablas
+  de páginas se leen entrada a entrada con `read_entry` (volátil), nunca como `&[u64]`: el fallo
+  de página rápido las cambia sin el cerrojo grande.

@@ -23,6 +23,9 @@
 // palabra sí queda marcada con FUTEX_OWNER_DIED, pero un esperador de otro
 // proceso no se despierta (no hay futex compartidos).
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+// Documentado en T-224.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use crate::mem::paging;
 use crate::process;
@@ -54,6 +57,10 @@ fn morir_en(cr3: u64, uaddr: usize, tid: u32, pi: bool, pendiente: bool) -> bool
     if uaddr % 4 != 0 { return false; }
     // Escribible (resuelve COW y reservas perezosas) antes de tocarla atómicamente.
     if !paging::is_user_range_writable(uaddr, 4) { return false; }
+    // SAFETY: `uaddr` está alineada a 4 y `[uaddr, uaddr + 4)` es de usuario, presente y
+    // escribible en el CR3 cargado (comprobado arriba); el cerrojo grande impide que otro
+    // hilo la desmapee mientras se usa. `AtomicU32` tiene la representación de `u32`, y el
+    // usuario la toca a la vez solo con atómicos (es un futex).
     let a = unsafe { &*(uaddr as *const AtomicU32) };
     loop {
         let v = a.load(SeqCst);

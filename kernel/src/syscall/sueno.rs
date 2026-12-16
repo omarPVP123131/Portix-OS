@@ -28,6 +28,9 @@
 // que cedió la CPU con el RIP rebobinado (`sys_rebobinada`) se deja tal cual:
 // al repetirse ve la señal y decide EINTR o reinicio.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+// Documentado en T-224.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use crate::mem::paging;
 use crate::process::{self, signals};
 use crate::process::signals::{FRAME_CS, FRAME_RAX, FRAME_RIP};
@@ -67,6 +70,9 @@ fn corte_de(p: &process::Process) -> Corte {
 /// Proceso en curso sin tomar la tabla: el gancho corre en cada cambio de
 /// contexto y sólo toca campos del propio proceso.
 fn actual() -> Option<&'static mut process::Process> {
+    // SAFETY: `current_raw` da null o la ranura (tabla estática) del proceso en curso de
+    // esta CPU, que nadie más mueve ni libera mientras corre; aquí solo se tocan campos
+    // del propio proceso (ver `current_raw`).
     unsafe { let c = process::current_raw(); if c.is_null() { None } else { Some(&mut *c) } }
 }
 
@@ -91,6 +97,9 @@ fn escribir_rem(rem: usize, faltan_ticks: u64) {
 /// ¿La instrucción anterior al RIP del frame es una syscall de 2 bytes
 /// (`syscall` 0F 05 o `int 0x80` CD 80)? Sólo entonces se puede reiniciar.
 fn se_puede_reiniciar(frame: u64) -> bool {
+    // SAFETY: `frame` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa
+    // el despachador de syscalls o `isr.asm`): KERNEL_FRAME_SIZE bytes vivos mientras dura la
+    // llamada, y `FRAME_RIP` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
     let rip = unsafe { core::ptr::read_unaligned((frame as usize + FRAME_RIP) as *const u64) } as usize;
     if rip < 2 { return false; }
     let mut b = [0u8; 2];
@@ -108,6 +117,9 @@ pub(super) fn dormir_hasta(fin_pedido: u64, req: usize, rem: usize, current_rsp:
     limpiar(p);
     let ahora = crate::time::pit::ticks();
     if ahora >= fin { return (0, 0); }
+    // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa
+    // el despachador de syscalls o `isr.asm`): KERNEL_FRAME_SIZE bytes vivos mientras dura la
+    // llamada, y `FRAME_RAX` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
     let nr = unsafe { core::ptr::read_unaligned((current_rsp as usize + FRAME_RAX) as *const u64) };
     p.sueno_fin = fin;
     p.sueno_rem = rem;
@@ -152,6 +164,11 @@ fn resolver(frame: u64) -> i64 {
             }
             let nr = p.sueno_nr;
             p.sueno_reinicio = true; // se conservan fin, req y rem
+            // SAFETY: `frame` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa
+            // el despachador de syscalls o `isr.asm`): KERNEL_FRAME_SIZE bytes vivos mientras dura la
+            // llamada, y `FRAME_RIP` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
+            // El RIP apunta detrás de una syscall de 2 bytes (`se_puede_reiniciar`), así que `- 2` no
+            // desborda.
             unsafe {
                 let rip = (frame as usize + FRAME_RIP) as *mut u64;
                 core::ptr::write_unaligned(rip, core::ptr::read_unaligned(rip) - 2);
@@ -175,6 +192,8 @@ pub extern "C" fn reanudar_en_usuario(frame: u64) -> u64 {
         Some(p) => {
             // [T-211] Marca del despachador: se lee y se borra en cada vuelta.
             let r = core::mem::replace(&mut p.sys_rebobinada, false);
+            // SAFETY: `p` es una referencia válida; lectura volátil de dos campos que otra CPU puede
+            // cambiar (un `kill`), para no reutilizar un valor viejo.
             let (pend, bloq) = unsafe {
                 (core::ptr::read_volatile(core::ptr::addr_of!(p.sig_pending)),
                  core::ptr::read_volatile(core::ptr::addr_of!(p.sig_blocked)))
@@ -185,12 +204,19 @@ pub extern "C" fn reanudar_en_usuario(frame: u64) -> u64 {
         None => return 0,
     };
     if (!pendiente && senales == 0) || frame < 0x1000 { return 0; }
+    // SAFETY: `frame` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa
+    // el despachador de syscalls o `isr.asm`): KERNEL_FRAME_SIZE bytes vivos mientras dura la
+    // llamada, y `FRAME_CS` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
+    // `frame >= 0x1000` se comprueba arriba.
     let cs = unsafe { core::ptr::read_unaligned((frame as usize + FRAME_CS) as *const u64) };
     if cs & 3 != 3 { return 0; }
     let mut repetir = rebobinada;
     let mut entregada = false;
     if pendiente {
         let v = resolver(frame);
+        // SAFETY: `frame` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa
+        // el despachador de syscalls o `isr.asm`): KERNEL_FRAME_SIZE bytes vivos mientras dura la
+        // llamada, y `FRAME_RAX` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
         unsafe { core::ptr::write_unaligned((frame as usize + FRAME_RAX) as *mut u64, v as u64); }
         // Como al salir de una syscall: el manejador corre antes de que el programa
         // vea el -EINTR, y una señal que termina no deja ejecutar nada más. Las de
@@ -229,10 +255,14 @@ fn ceder_detenido(frame: u64) -> u64 {
     loop {
         let next = process::switch_away();
         if next != 0 { return next; }
+        // SAFETY: ring 0 con IF=0 y sin cerrojos (`soltar_todo`): se espera una interrupción y se
+        // vuelve con IF=0, como estaba.
         unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
         if !process::current_is_stopped() { break; }
     }
     crate::arch::bkl::retomar(d_cgn);
+    // SAFETY: como en `actual`: la ranura del proceso en curso de esta CPU; solo se tocan su
+    // estado y sus registros de depuración.
     unsafe {
         let cur = process::current_raw();
         if !cur.is_null() {

@@ -36,7 +36,10 @@ pub struct ProcessTable {
 impl ProcessTable {
     pub const fn new() -> Self {
         ProcessTable {
-            processes: [core::mem::MaybeUninit::uninit(); MAX_PROCS],
+            // [T-224] A cero, no sin inicializar: las ranuras nunca usadas se leen (pid y
+            // estado) en cada búsqueda, y un `Process` a cero es `Dead`. En .bss ya eran
+            // ceros, pero para Rust `uninit()` era memoria sin inicializar.
+            processes: [core::mem::MaybeUninit::zeroed(); MAX_PROCS],
             next_pid: 1,
         }
     }
@@ -908,11 +911,15 @@ pub fn eventfd_close(id: u32) {
 pub const MAX_EPOLLS: usize = 16;
 pub const MAX_EPOLL_WATCHES: usize = 16;
 
-#[repr(C)]
-#[derive(Copy, Clone, Default, PartialEq, Eq, Debug)]
-pub struct EpollEvent {
-    pub events: u32,
-    pub data: u64,
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Copy, Clone, Default, PartialEq, Eq, Debug)]
+    pub struct EpollEvent {
+        pub events: u32,
+        // [T-224] Relleno explícito (el que antes ponía el compilador): `Plain` no admite huecos.
+        pub _pad0: u32,
+        pub data: u64,
+    }
 }
 
 #[derive(Copy, Clone)]
@@ -936,7 +943,7 @@ pub struct EpollTable {
 
 pub static EPOLL_TABLE: Spinlock<EpollTable> = Spinlock::new(EpollTable {
     instances: [EpollInstance {
-        watches: [EpollWatch { fd: -1, event: EpollEvent { events: 0, data: 0 }, in_use: false }; MAX_EPOLL_WATCHES],
+        watches: [EpollWatch { fd: -1, event: EpollEvent { events: 0, _pad0: 0, data: 0 }, in_use: false }; MAX_EPOLL_WATCHES],
         flags: 0,
         in_use: false,
         ref_count: 0,
@@ -953,7 +960,7 @@ pub fn epoll_alloc(flags: u32) -> Option<u32> {
             for w in inst.watches.iter_mut() {
                 w.in_use = false;
                 w.fd = -1;
-                w.event = EpollEvent { events: 0, data: 0 };
+                w.event = EpollEvent { events: 0, _pad0: 0, data: 0 };
             }
             return Some(i as u32);
         }

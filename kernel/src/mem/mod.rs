@@ -1,11 +1,16 @@
 // kernel/src/mem/mod.rs
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+// Documentado en T-224 (todo `mem/` queda sin deuda).
+#![deny(clippy::undocumented_unsafe_blocks)]
+
 pub mod allocator;
 pub mod paging;
 pub mod frames;
 pub mod shared_pages;
 pub mod marcos;
 pub mod vmas;
+pub mod plain;
 
 use core::sync::atomic::Ordering;
 

@@ -1,3 +1,7 @@
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+// Documentado en T-224.
+#![deny(clippy::undocumented_unsafe_blocks)]
+
 // Disposable-image hook: inject a retirement timeout, never in production.
 #[cfg(portix_tlb_fault_test)]
 static T033_RETIRE_TIMEOUT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
@@ -492,15 +496,8 @@ pub extern "C" fn syscall_dispatch(
         // Ring 3: se cede la CPU y, si no hay nadie más listo, se espera en
         // `hlt` hasta que SIGCONT/SIGKILL lo saque de `Stopped`.
         if crate::process::current_is_stopped() {
-            let d_cgn = crate::arch::bkl::soltar_todo(); // [E3d] no retener el cerrojo detenido
-            loop {
-                let next = crate::process::switch_away();
-                if next != 0 { return SyscallResult(res.0, next); }
-                unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
-                if !crate::process::current_is_stopped() { break; }
-            }
-            crate::arch::bkl::retomar(d_cgn);
-            unsafe { let cur = crate::process::current_raw(); if !cur.is_null() { (*cur).state = crate::process::ProcessState::Running; crate::arch::debug_regs::apply_for(&*cur); } } // [2.2.0] reanudado sin cambio de contexto: DR del trazador
+            let next = park_stopped_current();
+            if next != 0 { return SyscallResult(res.0, next); }
         }
         // [2.2.0] Punto seguro: si un tick dentro de esta syscall agotó la
         // rodaja, se cede aquí la CPU (el resultado ya va en el frame saliente).
@@ -516,11 +513,92 @@ pub extern "C" fn syscall_dispatch(
     res
 }
 
+/// [CONTROL DE TRABAJOS] El proceso en curso quedó detenido al salir de una
+/// syscall: no puede volver a Ring 3. Cede la CPU (devuelve el `kernel_rsp` del
+/// siguiente, sin retomar el cerrojo grande) o, si no hay nadie listo, espera en
+/// `hlt` hasta que SIGCONT/SIGKILL lo saque de `Stopped` y devuelve 0.
+/// [T-224] Antes el mismo bucle estaba copiado en la ABI nativa y en la Linux.
+fn park_stopped_current() -> u64 {
+    let d_cgn = crate::arch::bkl::soltar_todo(); // [E3d] no retener el cerrojo detenido
+    loop {
+        let next = crate::process::switch_away();
+        if next != 0 { return next; }
+        // SAFETY: ring 0 con IF=0 y sin cerrojos (`soltar_todo`): se espera una
+        // interrupción y se vuelve con IF=0, como estaba.
+        unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
+        if !crate::process::current_is_stopped() { break; }
+    }
+    crate::arch::bkl::retomar(d_cgn);
+    // [2.2.0] Reanudado sin cambio de contexto: DR del trazador.
+    // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de
+    // esta CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`).
+    unsafe {
+        let cur = crate::process::current_raw();
+        if !cur.is_null() {
+            (*cur).state = crate::process::ProcessState::Running;
+            crate::arch::debug_regs::apply_for(&*cur);
+        }
+    }
+    0
+}
+
+/// El proceso en curso sigue en esta CPU tras una espera (o tras decidir no
+/// esperar): vuelve a `Running` y deja de estar en una espera interrumpible.
+/// [T-224] Antes eran siete copias de la misma escritura con su `unsafe`.
+fn resume_current_running() {
+    // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de
+    // esta CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`).
+    unsafe {
+        let cur = crate::process::current_raw();
+        if !cur.is_null() {
+            (*cur).state = crate::process::ProcessState::Running;
+            (*cur).espera_interrumpible = crate::process::ESPERA_NO;
+        }
+    }
+}
+
+/// El proceso en curso da por agotada su rodaja (cede la CPU en el próximo
+/// punto de planificación). [T-224] Antes, tres copias con su `unsafe`.
+fn exhaust_current_slice() {
+    // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de
+    // esta CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`).
+    unsafe {
+        let cur = crate::process::current_raw();
+        if !cur.is_null() { (*cur).ticks_used = crate::process::TIME_SLICE; }
+    }
+}
+
+/// Abandona la syscall por la salida del proceso en curso (`process_exit_trampoline`:
+/// recoge el código de `exit_code`, lo deja Zombie y cambia de proceso). No vuelve.
+/// [T-224] Antes, tres copias de `unsafe { ring3_exit_trampoline() }`.
+fn exit_via_trampoline() -> ! {
+    // SAFETY: `ring3_exit_trampoline` (arch/isr.asm) alinea la pila y llama a
+    // `process_exit_trampoline`, que no vuelve; no lee nada de quien llama. Los
+    // llamadores ya dejaron `exit_code` y cerraron lo que les toca.
+    unsafe { ring3_exit_trampoline(); }
+    unreachable!()
+}
+
+/// Barrido del despertador (`wake_blocked`) desde una espera activa con `hlt`.
+/// [T-224] Antes, cuatro copias con su `unsafe`.
+fn wake_sleepers() {
+    // SAFETY: `wake_blocked` no pide nada a quien llama: toma la tabla con `try_lock`
+    // (si está ocupada se salta el barrido) y solo cambia ranuras bajo esa guarda.
+    unsafe { process::wake_blocked(); }
+}
+
 /// [T-211] Proceso y RIP del marco al entrar en la syscall.
 #[inline(always)]
 fn marca_rebobinado_entrada(current_rsp: u64) -> (*mut crate::process::Process, u64) {
     if current_rsp < 0x1000 { return (core::ptr::null_mut(), 0); }
+    // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa el
+    // despachador de syscalls): KERNEL_FRAME_SIZE bytes vivos mientras dura la llamada, y
+    // `FRAME_RIP` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
+    // `current_rsp >= 0x1000` se comprueba arriba.
     let rip = unsafe { core::ptr::read_unaligned((current_rsp as usize + crate::process::signals::FRAME_RIP) as *const u64) };
+    // SAFETY: `current_raw` solo busca, sin cerrojo, la ranura del pid de esta CPU (ver su
+    // comentario); el puntero se devuelve tal cual y
+    // `marca_rebobinado_salida` lo comprueba.
     (unsafe { crate::process::current_raw() }, rip)
 }
 
@@ -533,7 +611,13 @@ fn marca_rebobinado_entrada(current_rsp: u64) -> (*mut crate::process::Process, 
 #[inline(always)]
 fn marca_rebobinado_salida((cur, rip0): (*mut crate::process::Process, u64), current_rsp: u64, new_rsp: u64) {
     if new_rsp == 0 || cur.is_null() || current_rsp < 0x1000 { return; }
+    // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa el
+    // despachador de syscalls): KERNEL_FRAME_SIZE bytes vivos mientras dura la llamada, y
+    // `FRAME_RIP` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
+    // `current_rsp >= 0x1000` se comprueba arriba.
     let rip = unsafe { core::ptr::read_unaligned((current_rsp as usize + crate::process::signals::FRAME_RIP) as *const u64) };
+    // SAFETY: `cur` viene de `marca_rebobinado_entrada` de esta misma syscall, no es null
+    // (comprobado arriba) y es la ranura del proceso en curso de esta CPU (ver `current_raw`).
     unsafe { (*cur).sys_rebobinada = rip == rip0.wrapping_sub(2); }
 }
 
@@ -947,7 +1031,7 @@ fn linux_syscall_match(
             }
             if a2 != 0 {
                 let ts = [0u64, 10_000_000u64];
-                let bytes = unsafe { core::slice::from_raw_parts(ts.as_ptr() as *const u8, 16) };
+                let bytes = crate::mem::plain::as_bytes(&ts);
                 if paging::copy_to_user(a2 as usize, bytes).is_err() { return SyscallResult((-14i64) as u64, 0); }
             }
             SyscallResult(0, 0)
@@ -1222,6 +1306,9 @@ pub extern "C" fn linux_syscall_dispatch(
     crate::system::devsuite::note_linux_call();
     // [HITO2-DEFECTO10] Últimos syscalls del proceso (diagnóstico temporal).
     // [2.2.0] Sin el cerrojo de la tabla: son campos del propio proceso.
+    // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de esta CPU,
+    // que nadie más mueve ni libera mientras corre (ver `current_raw`).
+    // Solo se tocan campos de diagnóstico del propio proceso.
     unsafe {
         let p = crate::process::current_raw();
         if !p.is_null() {
@@ -1299,6 +1386,8 @@ fn is_stat_attempt(num: u64, a1: u64, a2: u64, a3: u64, a4: u64) -> bool {
 fn return_work_pending() -> bool {
     if crate::drivers::storage::vfs::volcado_vencido() { return true; }
     if crate::arch::percpu::actual().replanificar.load(core::sync::atomic::Ordering::Relaxed) { return true; }
+    // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de esta CPU,
+    // que nadie más mueve ni libera mientras corre (ver `current_raw`). Solo se leen campos.
     unsafe {
         let cur = crate::process::current_raw();
         if cur.is_null() { return true; }
@@ -1330,6 +1419,8 @@ fn try_bkl_free_syscall(num: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, c
         // Proceso sin hilos: nadie más puede desmapear sus búferes mientras la
         // syscall los copia con IF=0 (un `munmap` de otro hilo esperaría el
         // acuse de TLB de esta CPU mientras ella escribe en el marco viejo).
+        // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de esta CPU,
+        // que nadie más mueve ni libera mientras corre (ver `current_raw`). Solo se leen campos.
         let solo = unsafe {
             let cur = crate::process::current_raw();
             !cur.is_null() && !(*cur).es_hilo && (*cur).cr3_compartido != (*cur).cr3
@@ -1345,6 +1436,9 @@ fn try_bkl_free_syscall(num: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, c
     };
     anotar_syscall(num, 1);
     crate::system::devsuite::note_linux_call();
+    // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de esta CPU,
+    // que nadie más mueve ni libera mientras corre (ver `current_raw`).
+    // Solo se tocan campos de diagnóstico del propio proceso.
     unsafe {
         let p = crate::process::current_raw();
         if !p.is_null() {
@@ -1381,15 +1475,8 @@ fn finish_linux_syscall(
         // [CONTROL DE TRABAJOS] Mismo tratamiento de `Stopped` que en la ABI
         // nativa: un binario Linux detenido por SIGTSTP no vuelve a Ring 3.
         if crate::process::current_is_stopped() {
-            let d_cgn = crate::arch::bkl::soltar_todo(); // [E3d] no retener el cerrojo detenido
-            loop {
-                let next = crate::process::switch_away();
-                if next != 0 { return SyscallResult(res.0, next); }
-                unsafe { core::arch::asm!("sti; hlt; cli", options(nomem, nostack)); }
-                if !crate::process::current_is_stopped() { break; }
-            }
-            crate::arch::bkl::retomar(d_cgn);
-            unsafe { let cur = crate::process::current_raw(); if !cur.is_null() { (*cur).state = crate::process::ProcessState::Running; crate::arch::debug_regs::apply_for(&*cur); } } // [2.2.0] reanudado sin cambio de contexto: DR del trazador
+            let next = park_stopped_current();
+            if next != 0 { return SyscallResult(res.0, next); }
         }
         // [2.2.0] Punto seguro: si un tick dentro de esta syscall agotó la
         // rodaja, se cede aquí la CPU (el resultado ya va en el frame saliente).
@@ -1482,8 +1569,7 @@ fn sys_exit(status: usize) -> ! {
             serial::write_str("\n");
         }
     }
-    unsafe { ring3_exit_trampoline(); }
-    unreachable!()
+    exit_via_trampoline()
 }
 
 /// [T-005] `CLONE_CHILD_CLEARTID`/`set_tid_address`: al morir un hilo el núcleo
@@ -1516,8 +1602,12 @@ fn limpiar_tid_y_despertar(proc: &mut process::Process) {
 /// equivale a `exit_group`. Si lo llama el líder con hilos vivos, el líder
 /// queda dormido (`lider_salio`) y el proceso acaba con el último hilo.
 fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
+    // SAFETY: `current_raw` solo busca, sin cerrojo, la ranura del pid de esta CPU (ver su
+    // comentario); el puntero se comprueba contra null antes de usarlo.
     let cur = unsafe { process::current_raw() };
     if cur.is_null() { sys_exit(status); }
+    // SAFETY: `cur` no es null (si lo fuera, `sys_exit` de arriba no vuelve) y es la ranura
+    // del proceso en curso de esta CPU (ver `current_raw`).
     let (es_hilo, pid, tgid) = unsafe { ((*cur).es_hilo, (*cur).pid, (*cur).tgid) };
     if !es_hilo {
         let vivos = process::tiene_hilos_vivos(pid);
@@ -1528,6 +1618,10 @@ fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
         }
         if !vivos { sys_exit(status); }
         // Líder con hilos vivos: se duerme para siempre; el último hilo lo cierra.
+        // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+        // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+        // campos.
+        // `&mut *cur` es exclusivo: ningún otro camino guarda referencias a la ranura en curso.
         unsafe {
             limpiar_tid_y_despertar(&mut *cur);
             (*cur).exit_code = status as i32;
@@ -1548,7 +1642,12 @@ fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
         loop {
             process::wait_hlt_preemptible();
             crate::net::poll();
-            unsafe { process::wake_blocked(); }
+            wake_sleepers();
+            // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+            // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+            // campos.
+            // Otra CPU puede marcar `sig_pending` o despertarlo a la vez (por eso se relee en cada
+            // vuelta); es el mismo trato que da `poner_listo`.
             let (sigkill, code) = unsafe { ((*cur).sig_pending & (1u64 << process::signals::SIGKILL as u64) != 0, (*cur).exit_code) };
             if sigkill {
                 // La misma resolución que en la entrega normal distingue el
@@ -1564,6 +1663,8 @@ fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
     }
     // Hilo secundario.
     let ultimo = process::hilos_del_grupo(tgid, pid) == 0;
+    // SAFETY: `cur` no es null (`sys_exit` arriba no vuelve) y es la ranura del hilo en curso
+    // de esta CPU (ver `current_raw`); `&mut *cur` es exclusivo mientras corre.
     unsafe { limpiar_tid_y_despertar(&mut *cur); }
     { let _linea = crate::drivers::serial::process_line_block(); // [2.2.0] una sola linea; process_traces
         serial::write_str("[T-005] exit del hilo tid=");
@@ -1576,14 +1677,18 @@ fn sys_exit_hilo(status: usize, _current_rsp: u64) -> SyscallResult {
         let code = process::with_process(tgid, |l| if l.lider_salio { Some(l.exit_code) } else { None }).flatten();
         if let Some(code) = code { process::solicitar_cierre_lider(tgid, code, 0); }
     }
-    unsafe { ring3_exit_trampoline(); }
-    unreachable!()
+    exit_via_trampoline()
 }
 
 /// [T-005] `exit_group(2)`: mata a todos los demás hilos del grupo y termina.
 fn sys_exit_group(status: usize) -> ! {
+    // SAFETY: `current_raw` solo busca, sin cerrojo, la ranura del pid de esta CPU (ver su
+    // comentario); el puntero se comprueba contra null antes de usarlo.
     let cur = unsafe { process::current_raw() };
     if !cur.is_null() {
+        // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+        // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+        // campos.
         let (pid, tgid, es_hilo) = unsafe { ((*cur).pid, (*cur).tgid, (*cur).es_hilo) };
         let grupo = if es_hilo { tgid } else { pid };
         let mut tids = [0u64; 64];
@@ -1603,11 +1708,12 @@ fn sys_exit_group(status: usize) -> ! {
         }
         if es_hilo {
             // El llamador es un hilo secundario: el proceso termina con su código.
+            // SAFETY: `cur` no es null (dentro del `if`) y es la ranura del hilo en curso de esta
+            // CPU (ver `current_raw`); `&mut *cur` es exclusivo mientras corre.
             unsafe { limpiar_tid_y_despertar(&mut *cur); }
             // Preserve normal exit status; leader performs its own handoff.
             process::solicitar_cierre_lider(tgid, status as i32, 0);
-            unsafe { ring3_exit_trampoline(); }
-            unreachable!()
+            exit_via_trampoline()
         }
     }
     sys_exit(status)
@@ -2034,25 +2140,26 @@ fn sys_getpid() -> u64 {
 // ── Scheduler helpers ────────────────────────────────────────────────────
 
 fn saved_r9_from_rsp(current_rsp: u64) -> u64 {
-    if current_rsp != 0 {
-        unsafe { (current_rsp as *const u64).add(38).read() }
-    } else {
-        0
-    }
+    if current_rsp < 0x1000 { return 0; }
+    // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo (lo
+    // pasa el despachador de syscalls o `isr.asm`): KERNEL_FRAME_SIZE bytes vivos mientras dura
+    // la llamada, y `FRAME_R9` cae dentro. `read_unaligned`: el stub no promete alineamiento.
+    unsafe { core::ptr::read_unaligned((current_rsp as usize + crate::process::signals::FRAME_R9) as *const u64) }
 }
 
+/// CS guardado en el marco de la syscall (256 B de XMM + 15 GPR + RIP = +384).
+/// [T-224] Sin marco (`current_rsp` < 0x1000, llamadas internas) da 0, un CS de
+/// ring 0: antes leía de la dirección `current_rsp + 384` igualmente.
 fn saved_cs_from_rsp(current_rsp: u64) -> u64 {
-    // Stack layout above current_rsp:
-    // 256 bytes XMM (32 u64s) + 120 bytes GPRs (15 u64s) + 8 bytes RIP (1 u64) = 384 bytes (48 u64s)
-    // CS is at offset 384 from RSP
-    unsafe { (current_rsp as *const u64).add(48).read() }
+    if current_rsp < 0x1000 { return 0; }
+    // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo (lo
+    // pasa el despachador de syscalls o `isr.asm`): KERNEL_FRAME_SIZE bytes vivos mientras dura
+    // la llamada, y `FRAME_CS` cae dentro. `read_unaligned`: el stub no promete alineamiento.
+    unsafe { core::ptr::read_unaligned((current_rsp as usize + crate::process::signals::FRAME_CS) as *const u64) }
 }
 
 fn sys_yield_switch(current_rsp: u64) -> u64 {
-    unsafe {
-        let cur = process::current_raw();
-        if !cur.is_null() { (*cur).ticks_used = process::TIME_SLICE; }
-    }
+    exhaust_current_slice();
     let cs = saved_cs_from_rsp(current_rsp);
     process::schedule_desde_syscall(current_rsp, cs)
 }
@@ -2083,10 +2190,7 @@ fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
         proc.sleep_until = target;
         proc.state = process::ProcessState::Blocked;
     }
-    unsafe {
-        let cur = process::current_raw();
-        if !cur.is_null() { (*cur).ticks_used = process::TIME_SLICE; }
-    }
+    exhaust_current_slice();
     let cs = saved_cs_from_rsp(current_rsp);
     let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
     if new_rsp == 0 {
@@ -2097,6 +2201,8 @@ fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
         while crate::time::pit::ticks() < target {
             espero = true;
             // [CONTROL DE TRABAJOS] señal pendiente (^C/^Z/kill) → el sueño termina ya.
+            // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de esta CPU,
+            // que nadie más mueve ni libera mientras corre (ver `current_raw`). Solo se leen campos.
             unsafe {
                 let cur = process::current_raw();
                 // Sólo una señal NO bloqueada corta el sueño (POSIX): antes cualquier
@@ -2120,6 +2226,8 @@ fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
         }
         // [B / T-015] ¿Salió antes de tiempo? Se mira el reloj, no la intención.
         let fin = crate::time::pit::ticks();
+        // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de esta CPU,
+        // que nadie más mueve ni libera mientras corre (ver `current_raw`). Solo se leen campos.
         let con_senal = unsafe {
             let cur = process::current_raw();
             !cur.is_null() && ((*cur).sig_pending & !(*cur).sig_blocked) != 0
@@ -2142,6 +2250,8 @@ fn sys_sleep_switch(ticks: u64, current_rsp: u64) -> u64 {
             use core::sync::atomic::Ordering as O;
             SUENOS_CON_SENAL.fetch_add(1, O::Relaxed);
         }
+        // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de esta CPU,
+        // que nadie más mueve ni libera mientras corre (ver `current_raw`).
         unsafe {
             let cur = process::current_raw();
             if !cur.is_null() {
@@ -2178,6 +2288,10 @@ enum EsperaTuberia { Seguir, Intr, Conmutar(u64) }
 fn syscall_rebobinable(current_rsp: u64) -> bool {
     use crate::process::signals::FRAME_RIP;
     if current_rsp == 0 { return false; }
+    // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa el
+    // despachador de syscalls): KERNEL_FRAME_SIZE bytes vivos mientras dura la llamada, y
+    // `FRAME_RIP` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
+    // `current_rsp != 0` se comprueba arriba.
     let rip = unsafe { core::ptr::read_unaligned((current_rsp as usize + FRAME_RIP) as *const u64) } as usize;
     if rip < 2 || !verify_user_buffer(rip - 2, 2) { return false; }
     let mut op = [0u8; 2];
@@ -2201,11 +2315,16 @@ fn esperar_datos_tuberia(tuberia: u32, current_rsp: u64, reiniciable: bool) -> E
     let quieta = || !process::pipe_has_data(tuberia) && process::pipe_has_writers(tuberia);
     if !quieta() { return EsperaTuberia::Seguir; }
     if crate::process::signals::senal_interrumpe() { return EsperaTuberia::Intr; }
+    // SAFETY: `current_raw` solo busca, sin cerrojo, la ranura del pid de esta CPU (ver su
+    // comentario); el puntero se comprueba contra null antes de usarlo.
     let cur = unsafe { process::current_raw() };
     let yo = process::current_pid();
     if reiniciable && !cur.is_null() && syscall_rebobinable(current_rsp)
         && process::pipe_inscribir_lector(tuberia, yo, None)
     {
+        // SAFETY: `cur` no es null (lo comprueba el `if`) y es la ranura del proceso en curso de esta
+        // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+        // campos.
         unsafe {
             (*cur).state = process::ProcessState::Blocked;
             (*cur).sleep_until = crate::time::pit::ticks() + 1;
@@ -2219,10 +2338,17 @@ fn esperar_datos_tuberia(tuberia: u32, current_rsp: u64, reiniciable: bool) -> E
             if new_rsp != 0 {
                 use crate::process::signals::FRAME_RIP;
                 let rip_ptr = (current_rsp as usize + FRAME_RIP) as *mut u64;
+                // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa el
+                // despachador de syscalls): KERNEL_FRAME_SIZE bytes vivos mientras dura la llamada, y
+                // `FRAME_RIP` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
+                // `syscall_rebobinable` vio un RIP >= 2 detrás de una syscall, así que `- 2` no desborda.
                 unsafe { core::ptr::write_unaligned(rip_ptr, core::ptr::read_unaligned(rip_ptr) - 2); }
                 return EsperaTuberia::Conmutar(new_rsp);
             }
         }
+        // SAFETY: `cur` no es null (lo comprueba el `if`) y es la ranura del proceso en curso de esta
+        // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+        // campos.
         unsafe {
             (*cur).state = process::ProcessState::Running;
             (*cur).sleep_until = 0;
@@ -2536,9 +2662,7 @@ fn sys_read_impl(fd: i32, buf: usize, count: usize, current_rsp: u64, force_nonb
                 Some(signo) => {
                     let mut info = SignalFdSigInfo::default();
                     info.ssi_signo = signo;
-                    let info_bytes = unsafe {
-                        core::slice::from_raw_parts(&info as *const SignalFdSigInfo as *const u8, core::mem::size_of::<SignalFdSigInfo>())
-                    };
+                    let info_bytes = crate::mem::plain::as_bytes(&info);
                     if paging::copy_to_user(buf, info_bytes).is_ok() {
                         (core::mem::size_of::<SignalFdSigInfo>() as i64, 0)
                     } else {
@@ -2711,6 +2835,10 @@ fn sys_write_ramfs(fd: i32, buf: usize, count: usize, mut info: process::FsFileI
             if n > 0 { break; }
             return Err(0);
         }
+        // SAFETY: `is_user_range_safe` acaba de dejar `[buf + n, buf + n + k)` presente y de
+        // usuario en el CR3 cargado. Nadie la desmapea antes de que acabe `escribir`: se tiene el
+        // cerrojo grande (`write` nunca va por los intentos sin él), que la escritura no suelta.
+        // El VFS solo lee de `origen`.
         let origen = unsafe { core::slice::from_raw_parts((buf + n) as *const u8, k) };
         let pos = info.pos + n as u64;
         match crate::drivers::storage::vfs::con_fs(path, |fs| fs.escribir(path, pos, origen)) {
@@ -2992,98 +3120,95 @@ fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64, reiniciable: bool)
         return (err, 0);
     }
 
-    unsafe {
-        // ── Fase 1: bombear scancodes → chars hasta tener al menos uno ──
-        loop {
-            if stdin_tiene_datos() { break; }
-            // [T-190, RFC-0025] Sin datos y con una señal entregable pendiente,
-            // EINTR: la señal se entrega al salir (SIGKILL lo termina). Llega aquí
-            // el lector al que una señal despertó (la llamada se repite) y el que
-            // espera en `hlt` (cada vuelta del bucle); antes sólo una tecla lo
-            // sacaba de la espera.
-            if crate::process::signals::senal_interrumpe() {
-                if let Some(cur) = process::current_process() {
-                    crate::arch::isr_handlers::clear_stdin_blocked_si(cur.pid);
-                }
-                return (-4, 0);
-            }
-
-            // Sin caracteres: bloquear el proceso y forzar reschedule.
-            // IRQ1 → irq1_handler_rust → wake_stdin_blocked nos despertará
-            // cuando llegue el próximo scancode.
+    // ── Fase 1: bombear scancodes → chars hasta tener al menos uno ──
+    loop {
+        if stdin_tiene_datos() { break; }
+        // [T-190, RFC-0025] Sin datos y con una señal entregable pendiente,
+        // EINTR: la señal se entrega al salir (SIGKILL lo termina). Llega aquí
+        // el lector al que una señal despertó (la llamada se repite) y el que
+        // espera en `hlt` (cada vuelta del bucle); antes sólo una tecla lo
+        // sacaba de la espera.
+        if crate::process::signals::senal_interrumpe() {
             if let Some(cur) = process::current_process() {
-                set_stdin_blocked(cur.pid);
-                cur.state = process::ProcessState::Blocked;
-                cur.espera_interrumpible = crate::process::ESPERA_SENAL; // [T-190] una señal lo despierta
+                crate::arch::isr_handlers::clear_stdin_blocked_si(cur.pid);
             }
-            // [T-191] Un carácter llegado entre la comprobación de arriba y el
-            // registro (la IRQ vio el pid a 0 y no despertó a nadie) dejaría al
-            // lector dormido hasta la tecla siguiente: se mira otra vez ya
-            // registrado y Blocked.
-            if stdin_tiene_datos() {
-                clear_stdin_blocked();
-                let cur = process::current_raw();
-                if !cur.is_null() { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crate::process::ESPERA_NO; }
-                break;
-            }
+            return (-4, 0);
+        }
 
-            // [T-191, RFC-0025] Con otro proceso listo se cede la CPU y la
-            // llamada se REPITE entera al despertar (`SYSCALL_RESTART`, como la
-            // lectura de una tubería). Antes devolvía (0, new_rsp): el lector
-            // recibía 0 —un EOF falso— al despertar, en vez de su línea. Si la
-            // llamada no puede rebobinarse (`readv`, dispositivo), se espera
-            // en `hlt` sin ceder la CPU (un 0 después sería el mismo EOF falso).
-            if reiniciable && syscall_rebobinable(current_rsp) {
-                let cs = saved_cs_from_rsp(current_rsp);
-                let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
-                if new_rsp != 0 {
-                    // El registro "bloqueado en stdin" se CONSERVA: es lo que
-                    // permite que IRQ1 o el bombeo serie del temporizador nos
-                    // despierten.
-                    let _ = rebobinar_syscall(current_rsp);
-                    return (SYSCALL_RESTART, new_rsp);
-                }
-            }
-
-            // No hay otros procesos: esperar con HLT (bajo consumo).
-            // STI primero para que IRQ1 pueda despertar al proceso.
-            // CLI inmediatamente después del HLT para volver a deshabilitar.
-            process::wait_hlt_preemptible(); // [E3d] suelta el CGN mientras espera teclado
+        // Sin caracteres: bloquear el proceso y forzar reschedule.
+        // IRQ1 → irq1_handler_rust → wake_stdin_blocked nos despertará
+        // cuando llegue el próximo scancode.
+        if let Some(cur) = process::current_process() {
+            set_stdin_blocked(cur.pid);
+            cur.state = process::ProcessState::Blocked;
+            cur.espera_interrumpible = crate::process::ESPERA_SENAL; // [T-190] una señal lo despierta
+        }
+        // [T-191] Un carácter llegado entre la comprobación de arriba y el
+        // registro (la IRQ vio el pid a 0 y no despertó a nadie) dejaría al
+        // lector dormido hasta la tecla siguiente: se mira otra vez ya
+        // registrado y Blocked.
+        if stdin_tiene_datos() {
             clear_stdin_blocked();
-            // El despertar (IRQ1 o bombeo serie) pudo dejarnos en `Ready`
-            // mientras seguimos en la CPU: restaurar `Running` sobre el
-            // proceso ACTUAL (por PID), no sobre "el que esté Running" —
-            // antes quedaba en `Ready` y todo syscall posterior fallaba con
-            // "sin proceso actual".
-            let cur = process::current_raw();
-            if !cur.is_null() { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crate::process::ESPERA_NO; }
+            resume_current_running();
+            break;
         }
 
-        // ── Fase 2: copiar caracteres al buffer de usuario ───────────────
-        let mut guard = STDIN.lock();
-        if guard.tail == guard.head && guard.eof {
-            guard.eof = false; // VEOF (^D) en línea vacía: read() devuelve 0
-            return (0, 0);
-        }
-        let mut copied = 0usize;
-        while guard.tail != guard.head && copied < count {
-            let ch = guard.buf[guard.tail];
-            guard.tail = (guard.tail + 1) % guard.buf.len();
-            if paging::copy_to_user(buf + copied, &[ch]).is_err() { break; }
-            copied += 1;
-        }
-        drop(guard);
-
-        if serial::trace_enabled() {
-            { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
-                serial::write_str("[SYS] READ stdin chars=");
-                serial::write_usize(copied);
-                serial::write_str("\n");
+        // [T-191, RFC-0025] Con otro proceso listo se cede la CPU y la
+        // llamada se REPITE entera al despertar (`SYSCALL_RESTART`, como la
+        // lectura de una tubería). Antes devolvía (0, new_rsp): el lector
+        // recibía 0 —un EOF falso— al despertar, en vez de su línea. Si la
+        // llamada no puede rebobinarse (`readv`, dispositivo), se espera
+        // en `hlt` sin ceder la CPU (un 0 después sería el mismo EOF falso).
+        if reiniciable && syscall_rebobinable(current_rsp) {
+            let cs = saved_cs_from_rsp(current_rsp);
+            let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
+            if new_rsp != 0 {
+                // El registro "bloqueado en stdin" se CONSERVA: es lo que
+                // permite que IRQ1 o el bombeo serie del temporizador nos
+                // despierten.
+                let _ = rebobinar_syscall(current_rsp);
+                return (SYSCALL_RESTART, new_rsp);
             }
         }
 
-        (copied as i64, 0)
+        // No hay otros procesos: esperar con HLT (bajo consumo).
+        // STI primero para que IRQ1 pueda despertar al proceso.
+        // CLI inmediatamente después del HLT para volver a deshabilitar.
+        process::wait_hlt_preemptible(); // [E3d] suelta el CGN mientras espera teclado
+        clear_stdin_blocked();
+        // El despertar (IRQ1 o bombeo serie) pudo dejarnos en `Ready`
+        // mientras seguimos en la CPU: restaurar `Running` sobre el
+        // proceso ACTUAL (por PID), no sobre "el que esté Running" —
+        // antes quedaba en `Ready` y todo syscall posterior fallaba con
+        // "sin proceso actual".
+        resume_current_running();
     }
+
+    // ── Fase 2: copiar caracteres al buffer de usuario ───────────────
+    let mut guard = STDIN.lock();
+    if guard.tail == guard.head && guard.eof {
+        guard.eof = false; // VEOF (^D) en línea vacía: read() devuelve 0
+        return (0, 0);
+    }
+    let mut copied = 0usize;
+    while guard.tail != guard.head && copied < count {
+        let ch = guard.buf[guard.tail];
+        guard.tail = (guard.tail + 1) % guard.buf.len();
+        if paging::copy_to_user(buf + copied, &[ch]).is_err() { break; }
+        copied += 1;
+    }
+    drop(guard);
+
+    if serial::trace_enabled() {
+        { let _linea = crate::drivers::serial::bloque(); // [2.2.0] una sola linea en la serie
+            serial::write_str("[SYS] READ stdin chars=");
+            serial::write_usize(copied);
+            serial::write_str("\n");
+        }
+    }
+
+    (copied as i64, 0)
+
 }
 
 // ── SYS_OPEN ─────────────────────────────────────────────────────────────
@@ -3352,6 +3477,10 @@ fn sys_read_ramfile_medido(fd: i32, buf: usize, count: usize, info: &process::Fs
     if intento {
         if !paging::rango_usuario_escribible_ya(buf, to_read) { crate::arch::bkl::abortar_intento(); return (-11, 0); }
     } else if !paging::is_user_range_writable(buf, to_read) { return (-14, 0); }
+    // SAFETY: `[buf, buf + to_read)` está presente, es de usuario y escribible en el CR3
+    // cargado (`is_user_range_writable`, o `rango_usuario_escribible_ya` en un intento), y
+    // sigue así hasta el final por lo que explica el comentario de arriba (cerrojo grande o
+    // proceso sin hilos con IF=0). Nadie más tiene una referencia de Rust a esa memoria.
     let destino = unsafe { core::slice::from_raw_parts_mut(buf as *mut u8, to_read) };
     sumar(&pf::LECT_CICLOS_VALIDAR, tsc().wrapping_sub(t1));
 
@@ -3797,14 +3926,20 @@ pub const F_SETFD: i32 = 2;
 pub const F_GETFL: i32 = 3;
 pub const F_SETFL: i32 = 4;
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Flock {
-    pub l_type: i16,   // F_RDLCK=0, F_WRLCK=1, F_UNLCK=2
-    pub l_whence: i16, // SEEK_SET=0, SEEK_CUR=1, SEEK_END=2
-    pub l_start: i64,
-    pub l_len: i64,
-    pub l_pid: i32,
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Flock {
+        pub l_type: i16,   // F_RDLCK=0, F_WRLCK=1, F_UNLCK=2
+        pub l_whence: i16, // SEEK_SET=0, SEEK_CUR=1, SEEK_END=2
+        // [T-224] Relleno explícito (el que antes ponía el compilador): `Plain` no admite huecos.
+        pub _pad0: u32,
+        pub l_start: i64,
+        pub l_len: i64,
+        pub l_pid: i32,
+        // [T-224] Relleno explícito (el que antes ponía el compilador): `Plain` no admite huecos.
+        pub _pad1: u32,
+    }
 }
 
 fn sys_fcntl(fd: i32, cmd: i32, arg: usize) -> i64 {
@@ -3923,14 +4058,17 @@ const NOMBRE_DOMINIO: &str = "portix.local";
 
 // ── SYS_UNAME ────────────────────────────────────────────────────────────
 
-#[repr(C)]
-struct KernelUtsName {
-    sysname: [u8; 65],
-    nodename: [u8; 65],
-    release: [u8; 65],
-    version: [u8; 65],
-    machine: [u8; 65],
-    domainname: [u8; 65],
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct KernelUtsName {
+        sysname: [u8; 65],
+        nodename: [u8; 65],
+        release: [u8; 65],
+        version: [u8; 65],
+        machine: [u8; 65],
+        domainname: [u8; 65],
+    }
 }
 
 fn sys_uname(buf_ptr: usize) -> i64 {
@@ -3967,9 +4105,7 @@ fn sys_uname(buf_ptr: usize) -> i64 {
     copy_str(&mut uts.machine, "x86_64");
     copy_str(&mut uts.domainname, NOMBRE_DOMINIO);
 
-    let bytes = unsafe {
-        core::slice::from_raw_parts(&uts as *const KernelUtsName as *const u8, size)
-    };
+    let bytes = crate::mem::plain::as_bytes(&uts);
 
     if paging::copy_to_user(buf_ptr, bytes).is_ok() {
         0
@@ -4155,8 +4291,8 @@ fn pagina_memfd_compartida(entry: &process::FdEntry, pagina: u64) -> Result<usiz
     if let Some(p) = crate::mem::shared_pages::buscar(ruta, pagina) { return Ok(p); }
 
     let nuevo = alloc_page().ok_or(-12i64)?;
+    // [T-224] Sin borrarlo aquí: `alloc_page` (`asignar_marco_usuario`) ya lo da a cero.
     let dst = paging::phys_to_virt(nuevo) as *mut u8;
-    unsafe { core::ptr::write_bytes(dst, 0, PAGE_SIZE); }
     let mut temp = [0u8; 256];
     let mut hecho = 0usize;
     while hecho < PAGE_SIZE {
@@ -4165,6 +4301,9 @@ fn pagina_memfd_compartida(entry: &process::FdEntry, pagina: u64) -> Result<usiz
             Err(e) => { paging::liberar_marco_usuario(nuevo); return Err(e); }
         };
         if n == 0 { break; }
+        // SAFETY: `dst` es el alias de núcleo de una página de 4 KiB recién asignada que nadie
+        // más ve aún; `hecho` avanza de 256 en 256 mientras `n == temp.len()`, así que
+        // `hecho + n <= PAGE_SIZE`. `temp` es local: no se solapan.
         unsafe { core::ptr::copy_nonoverlapping(temp.as_ptr(), dst.add(hecho), n); }
         hecho += n;
         if n < temp.len() { break; }
@@ -4430,7 +4569,7 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
         // identidad plana del núcleo (huge pages sin bit USER) que cubre
         // 0x200000–0x5300000 no es un mapeo del proceso; `map_page` la divide
         // en la copia privada de la tabla y superpone la página del usuario.
-        let t0 = unsafe { core::arch::x86_64::_rdtsc() };
+        let t0 = crate::time::pit::read_tsc_now();
         if paging::pte_cruda(cr3, vaddr).map_or(false, paging::es_perezosa) {
             // [b191] Reserva perezosa previa bajo un mapeo de fichero: se sustituye por marco.
             let _ = paging::unmap_page(cr3, vaddr);
@@ -4445,7 +4584,7 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
                 }
             }
         }
-        let t1 = unsafe { core::arch::x86_64::_rdtsc() };
+        let t1 = crate::time::pit::read_tsc_now();
         MMAP_PERFIL[0].fetch_add(t1 - t0, core::sync::atomic::Ordering::Relaxed);
         if paging::translate(cr3, vaddr).map_or(false, |(_, f)| f & paging::USER != 0) {
             // Sólo posible con MAP_FIXED: el mapeo nuevo arranca a cero sobre
@@ -4453,10 +4592,10 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
             // [T1b.2] El marco puede venir de una reserva PROT_NONE/RO: se abre a
             // RW para volcar el contenido; el `prot` definitivo se aplica al final.
             if paging::mprotect_page(cr3, vaddr, 3).is_err() { paging::fin_lote_tlb(); for k in 0..n_retirados { paging::liberar_marco_usuario(marcos_retirados[k]); } return -12; }
-            let t2 = unsafe { core::arch::x86_64::_rdtsc() };
+            let t2 = crate::time::pit::read_tsc_now();
             MMAP_PERFIL[1].fetch_add(t2 - t1, core::sync::atomic::Ordering::Relaxed);
             if paging::copy_to_user(vaddr, &cero).is_err() { paging::fin_lote_tlb(); for k in 0..n_retirados { paging::liberar_marco_usuario(marcos_retirados[k]); } return -14; }
-            let t3 = unsafe { core::arch::x86_64::_rdtsc() };
+            let t3 = crate::time::pit::read_tsc_now();
             MMAP_PERFIL[2].fetch_add(t3 - t2, core::sync::atomic::Ordering::Relaxed);
             MMAP_PERFIL[5].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             continue;
@@ -4478,7 +4617,7 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
                 None    => { paging::fin_lote_tlb(); for k in 0..n_retirados { paging::liberar_marco_usuario(marcos_retirados[k]); } return -12; }
             }
         };
-        let t2 = unsafe { core::arch::x86_64::_rdtsc() };
+        let t2 = crate::time::pit::read_tsc_now();
         MMAP_PERFIL[3].fetch_add(t2 - t1, core::sync::atomic::Ordering::Relaxed);
         if paging::map_page_user(cr3, vaddr, paddr).is_err() {
             if memfd_compartido { paging::liberar_marco_usuario(paddr); }
@@ -4487,7 +4626,7 @@ fn sys_mmap(addr: usize, len: usize, prot: u32, flags: u32, fd: i32, offset: i64
             return -12;
         }
         if let Some(guard) = &mut drm_guard { guard.instaladas = i + 1; }
-        let t3 = unsafe { core::arch::x86_64::_rdtsc() };
+        let t3 = crate::time::pit::read_tsc_now();
         MMAP_PERFIL[4].fetch_add(t3 - t2, core::sync::atomic::Ordering::Relaxed);
         MMAP_PERFIL[6].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     }
@@ -4779,7 +4918,7 @@ fn sys_getdents(path_ptr: usize, buf: usize, count: usize) -> i64 {
 
 // ── SYS_EXECVE ─────────────────────────────────────────────────────────────
 
-unsafe fn copy_user_str_array(arr_ptr: usize) -> alloc::vec::Vec<alloc::vec::Vec<u8>> {
+fn copy_user_str_array(arr_ptr: usize) -> alloc::vec::Vec<alloc::vec::Vec<u8>> {
     let mut result: alloc::vec::Vec<alloc::vec::Vec<u8>> = alloc::vec::Vec::new();
     if arr_ptr == 0 { return result; }
     let mut ptr = arr_ptr;
@@ -4986,7 +5125,7 @@ pub mod perfil_exec {
         }
         if let Some(m) = marcas { m[r].store(ahora, Ordering::Relaxed); }
     }
-    #[inline] pub fn tsc() -> u64 { unsafe { core::arch::x86_64::_rdtsc() } }
+    #[inline] pub fn tsc() -> u64 { crate::time::pit::read_tsc_now() }
     #[inline] pub fn sumar(c: &AtomicU64, v: u64) { c.fetch_add(v, Ordering::Relaxed); }
     /// Marcas de una llamada: `marcar(i)` cierra la fase `i` desde la marca anterior.
     pub struct Marcas { t0: u64, ultima: u64, fases: [u64; N] }
@@ -5138,8 +5277,8 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     marcas.marcar(5);
     const MAX_ARGV: usize = 1024;
     const MAX_ENVP: usize = 1024;
-    let mut argv_strs = unsafe { copy_user_str_array(argv) };
-    let mut envp_strs = unsafe { copy_user_str_array(envp) };
+    let mut argv_strs = copy_user_str_array(argv);
+    let mut envp_strs = copy_user_str_array(envp);
     // [HITO2] Reescritura de argv para shebang (ver cadena_interp arriba).
     if !cadena_interp.is_empty() {
         let mut nuevo: alloc::vec::Vec<alloc::vec::Vec<u8>> = alloc::vec::Vec::new();
@@ -5190,6 +5329,8 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     }
 
     // Build user stack in kernel heap
+    // SAFETY: `us_base` es el alias de núcleo de `us_size` bytes de marcos contiguos recién
+    // asignados; solo los ve la tabla nueva (`new_cr3`), que aún no está cargada en ninguna CPU.
     let stack_slice = unsafe { core::slice::from_raw_parts_mut(us_base as *mut u8, us_size) };
     let mut sp = us_size;
 
@@ -5223,7 +5364,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
                 serial::write_str("[EXEC] OOM: paginas de argumentos\n");
                 return SyscallResult(-12i64 as u64, 0);
             };
-            unsafe { core::ptr::write_bytes(m as *mut u8, 0, paging::PAGE_SIZE); }
+            // [T-224] Sin borrarlo aquí: `asignar_marco_usuario` ya lo entrega a cero.
             if paging::map_page(new_cr3, v, m, paging::PRESENT | paging::WRITABLE | paging::USER | paging::NO_EXECUTE).is_err() {
                 serial::write_str("[EXEC] mapeo de paginas de argumentos fallo\n");
                 paging::liberar_marco_usuario(m); // not installed: guard cannot see it
@@ -5242,6 +5383,8 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
                 let off = ext_sp - i; // distancia desde us_vaddr del byte i
                 let pag = (off - 1) / paging::PAGE_SIZE;
                 let dentro = paging::PAGE_SIZE - 1 - ((off - 1) % paging::PAGE_SIZE);
+                // SAFETY: `ext_paginas[pag]` es el alias de núcleo de una página recién asignada que solo
+                // mapea `new_cr3` (aún sin cargar); el índice está acotado por el `Vec` y `dentro` < PAGE_SIZE.
                 unsafe { *((ext_paginas[pag] + dentro) as *mut u8) = b; }
             }
             Some(va as u64)
@@ -5434,6 +5577,10 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     //     que caían en el área de XMM: el reemplazo de imagen sólo funcionaba
     //     cuando el kernel relanzaba el proceso por otra vía, y un `execve`
     //     dentro de un `fork` reanudaba en el contexto equivocado.
+    // SAFETY: `current_rsp` es el marco guardado de este proceso en su pila del núcleo:
+    // KERNEL_FRAME_SIZE bytes vivos, validados antes de preparar la imagen (ver arriba); todos
+    // los offsets usados son < KERNEL_FRAME_SIZE y múltiplos de 8. `write_unaligned`: el stub
+    // no promete alineamiento.
     unsafe {
         use crate::process::signals::{FRAME_RIP, FRAME_RSP, FRAME_CS, FRAME_SS, FRAME_RFLAGS};
         let base = current_rsp as *mut u64;
@@ -5467,18 +5614,23 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
         // Preserve the caller's IF, as in exit and esperar_sin_cgn. The
         // temporary IRQ window must not leak into old-mm reclamation.
         let rf: u64;
+        // SAFETY: `pushfq; pop` lee RFLAGS por la pila (equilibrada); no cambia nada.
         unsafe { core::arch::asm!("pushfq; pop {}", out(reg) rf, options(nomem, preserves_flags)); }
         let d_cgn = crate::arch::bkl::soltar_todo();
         let t0 = crate::time::pit::ticks();
+        // SAFETY: ring 0 sin cerrojos (`soltar_todo` arriba): abrir IF solo deja entrar
+        // interrupciones; abajo se restaura el IF de `rf`.
         unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
         while (retiro_forzado || crate::arch::percpu::cr3_en_otra_cpu(old_cr3_pendiente)) && crate::time::pit::ticks().wrapping_sub(t0) < 200 {
             core::hint::spin_loop();
         }
+        // SAFETY: restaura IF=0, como estaba en `rf`.
         if rf & (1 << 9) == 0 { unsafe { core::arch::asm!("cli", options(nomem, nostack)); } }
         crate::arch::bkl::retomar(d_cgn);
         #[cfg(portix_tlb_fault_test)]
         if retiro_forzado {
             let despues: u64;
+            // SAFETY: `pushfq; pop` lee RFLAGS por la pila (equilibrada); no cambia nada.
             unsafe { core::arch::asm!("pushfq; pop {}", out(reg) despues, options(nomem, preserves_flags)); }
             assert_eq!(rf & 0x200, despues & 0x200, "exec retirement leaked IF");
             assert!(crate::arch::bkl::soy_dueno(), "exec retirement lost BKL");
@@ -5528,6 +5680,8 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     // ptrace waits or the AP's noreturn idle handoff (which do not unwind Rust).
     drop(exec_transaccion);
     // Imagen nueva: estado x87/SSE/AVX inicial (FCW 0x037F, MXCSR 0x1F80), como Linux.
+    // SAFETY: `proc` es el proceso en curso de esta CPU (`current_process`), que es lo que
+    // pide `fpu::reiniciar_actual`: restaura el estado FPU inicial en los registros de esta CPU.
     unsafe { crate::arch::fpu::reiniciar_actual(proc as *mut _); }
     if proc.ptrace_traced {
         crate::process::stop_for_tracer(proc.pid, crate::process::signals::SIGTRAP as u8, rip_inicial);
@@ -5661,13 +5815,7 @@ fn sys_recv(buf: usize, len: usize, options: u32, current_rsp: u64) -> (i64, u64
                 let reiniciar = rebobinar_syscall(current_rsp);
                 return (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp);
             }
-            unsafe {
-                let cur = process::current_raw();
-                if !cur.is_null() {
-                    (*cur).state = process::ProcessState::Running;
-                    (*cur).espera_interrumpible = crate::process::ESPERA_NO;
-                }
-            }
+            resume_current_running();
             (0, 0)
         }
         _ => (-22, 0),
@@ -5765,6 +5913,8 @@ fn sys_ioread(port: u16) -> i64 {
         return -1; // -EPERM
     }
     let val: u8;
+    // SAFETY: `in` de un puerto que el proceso tiene registrado y con permiso de hardware
+    // (comprobado arriba); no toca memoria de Rust.
     unsafe {
         core::arch::asm!("in al, dx", out("al") val, in("dx") port, options(nostack, nomem));
     }
@@ -5785,6 +5935,8 @@ fn sys_iowrite(port: u16, value: u8) -> i64 {
         serial::write_str("\n");
         return -1; // -EPERM
     }
+    // SAFETY: `out` a un puerto que el proceso tiene registrado y con permiso de hardware
+    // (comprobado arriba); no toca memoria de Rust.
     unsafe {
         core::arch::asm!("out dx, al", in("dx") port, in("al") value, options(nostack, nomem));
     }
@@ -5954,8 +6106,25 @@ fn sys_read_device(fd: i32, buf: usize, count: usize, info: &process::DeviceInfo
 /// (findutils/coreutils descienden con `openat(fd, "b")`, `newfstatat(fd, "b")`).
 /// Hasta b187 TODAS las `*at` ignoraban `dirfd` y resolvían contra `cwd`:
 /// `find /tmp/a` fallaba con ENOENT en el primer subdirectorio.
-static mut DIRFD_BASE: [u8; 256] = [0; 256];
-static mut DIRFD_BASE_LEN: usize = 0;
+/// [T-224] Tras un `Spinlock` en vez de dos `static mut`: solo se escribe y se lee
+/// con el cerrojo grande (los intentos sin él no lo miran: `bkl::intento_activo`),
+/// así que el cerrojo propio nunca espera, y las lecturas dejan de ser `unsafe`.
+struct DirfdBase {
+    path: [u8; 256],
+    len: usize,
+}
+
+static DIRFD_BASE: crate::arch::spinlock::Spinlock<DirfdBase> =
+    crate::arch::spinlock::Spinlock::new(DirfdBase { path: [0; 256], len: 0 });
+
+/// Copia de la base del `dirfd` activo, o `None` si no hay (o en un intento sin el
+/// cerrojo grande, que siempre va con AT_FDCWD y no debe leer la de otra CPU).
+fn dirfd_base() -> Option<alloc::string::String> {
+    if crate::arch::bkl::intento_activo() { return None; }
+    let base = DIRFD_BASE.lock();
+    if base.len == 0 { return None; }
+    Some(alloc::string::String::from(core::str::from_utf8(&base.path[..base.len]).unwrap_or("/")))
+}
 
 /// Ejecuta `f` resolviendo las rutas relativas contra el directorio de `dirfd`.
 /// Devuelve `Err(errno)` si `dirfd` no es válido o no es un fichero de FS.
@@ -5971,14 +6140,13 @@ fn con_dirfd<R>(dirfd: i32, f: impl FnOnce() -> R) -> Result<R, i32> {
         None => return Err(-9),
     };
     let len = len.min(255);
-    // SAFETY: el dispatch de syscalls no se reentra en el mismo núcleo; se
-    // restaura siempre antes de volver al usuario.
-    unsafe {
-        DIRFD_BASE[..len].copy_from_slice(&path[..len]);
-        DIRFD_BASE_LEN = len;
+    {
+        let mut base = DIRFD_BASE.lock();
+        base.path[..len].copy_from_slice(&path[..len]);
+        base.len = len;
     }
     let r = f();
-    unsafe { DIRFD_BASE_LEN = 0; }
+    DIRFD_BASE.lock().len = 0;
     Ok(r)
 }
 
@@ -6006,12 +6174,9 @@ fn resolver_con_cwd(raw: &str, buf: &mut [u8; 256]) -> usize {
     if !raw.starts_with('/') {
         // [2.2.0] `DIRFD_BASE` es global y lo protege el cerrojo grande: un
         // intento sin él (siempre con AT_FDCWD) no debe leer el de otra CPU.
-        let base_len = if crate::arch::bkl::intento_activo() { 0 } else { unsafe { DIRFD_BASE_LEN } };
-        if base_len > 0 {
-            if let Ok(c) = core::str::from_utf8(unsafe { &DIRFD_BASE[..base_len] }) {
-                tmp.push_str(c);
-                if !tmp.ends_with('/') { tmp.push('/'); }
-            }
+        if let Some(base) = dirfd_base() {
+            tmp.push_str(&base);
+            if !tmp.ends_with('/') { tmp.push('/'); }
         } else if let Some(proc) = process::current_process() {
             if proc.cwd_len > 0 {
                 if let Ok(c) = core::str::from_utf8(&proc.cwd[..proc.cwd_len]) {
@@ -6041,9 +6206,8 @@ fn resolver_en_jaula(r: &str, raw: &str) -> alloc::string::String {
         return raiz::colgar(r, &normalize_path(raw));
     }
     // Base global: el dirfd de un `*at` o el cwd del hilo.
-    let base_len = if crate::arch::bkl::intento_activo() { 0 } else { unsafe { DIRFD_BASE_LEN } };
-    let base: String = if base_len > 0 {
-        String::from(core::str::from_utf8(unsafe { &DIRFD_BASE[..base_len] }).unwrap_or("/"))
+    let base: String = if let Some(base) = dirfd_base() {
+        base
     } else {
         match process::current_process() {
             Some(p) if p.cwd_len > 0 => String::from(core::str::from_utf8(&p.cwd[..p.cwd_len]).unwrap_or("/")),
@@ -6125,20 +6289,22 @@ pub const CLONE_PARENT_SETTID: u64 = 0x00100000;
 pub const CLONE_CHILD_CLEARTID: u64 = 0x00200000;
 pub const CLONE_CHILD_SETTID: u64 = 0x01000000;
 
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-pub struct LinuxCloneArgs {
-    pub flags: u64,
-    pub pidfd: u64,
-    pub child_tid: u64,
-    pub parent_tid: u64,
-    pub exit_signal: u64,
-    pub stack: u64,
-    pub stack_size: u64,
-    pub tls: u64,
-    pub set_tid: u64,
-    pub set_tid_size: u64,
-    pub cgroup: u64,
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    pub struct LinuxCloneArgs {
+        pub flags: u64,
+        pub pidfd: u64,
+        pub child_tid: u64,
+        pub parent_tid: u64,
+        pub exit_signal: u64,
+        pub stack: u64,
+        pub stack_size: u64,
+        pub tls: u64,
+        pub set_tid: u64,
+        pub set_tid_size: u64,
+        pub cgroup: u64,
+    }
 }
 
 fn sys_clone(flags: u64, child_stack: usize, ptid_ptr: usize, ctid_ptr: usize, new_tls: usize, current_rsp: u64) -> i64 {
@@ -6183,12 +6349,7 @@ fn sys_clone3(uargs: usize, size: usize, current_rsp: u64) -> i64 {
     }
 
     let mut args = LinuxCloneArgs::default();
-    let bytes = unsafe {
-        core::slice::from_raw_parts_mut(
-            &mut args as *mut _ as *mut u8,
-            core::mem::size_of::<LinuxCloneArgs>()
-        )
-    };
+    let bytes = crate::mem::plain::as_bytes_mut(&mut args);
     if paging::copy_from_user(bytes, uargs, core::mem::size_of::<LinuxCloneArgs>()).is_err() {
         return -14;
     }
@@ -6223,11 +6384,19 @@ fn rebobinar_syscall(current_rsp: u64) -> bool {
     use crate::process::signals::FRAME_RIP;
     if current_rsp == 0 { return false; }
     let rip_ptr = (current_rsp as usize + FRAME_RIP) as *mut u64;
+    // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa el
+    // despachador de syscalls): KERNEL_FRAME_SIZE bytes vivos mientras dura la llamada, y
+    // `FRAME_RIP` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
+    // `current_rsp != 0` se comprueba arriba.
     let rip = unsafe { core::ptr::read_unaligned(rip_ptr) } as usize;
     if rip < 2 || !verify_user_buffer(rip - 2, 2) { return false; }
     let mut op = [0u8; 2];
     if paging::copy_from_user(&mut op, rip - 2, 2).is_err() { return false; }
     if op == [0xCD, 0x80] || op == [0x0F, 0x05] {
+        // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa el
+        // despachador de syscalls): KERNEL_FRAME_SIZE bytes vivos mientras dura la llamada, y
+        // `FRAME_RIP` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
+        // `rip >= 2` se comprueba arriba.
         unsafe { core::ptr::write_unaligned(rip_ptr, (rip - 2) as u64); }
         true
     } else {
@@ -6246,7 +6415,7 @@ fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize
     let escribir_rusage = |wpid: u64| {
         if rusage_ptr != 0 && verify_user_buffer(rusage_ptr, core::mem::size_of::<RUsage>()) {
             let ru = rusage_de_hijo(wpid);
-            let b = unsafe { core::slice::from_raw_parts(&ru as *const RUsage as *const u8, core::mem::size_of::<RUsage>()) };
+            let b = crate::mem::plain::as_bytes(&ru);
             let _ = paging::copy_to_user(rusage_ptr, b);
         }
     };
@@ -6336,13 +6505,7 @@ fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize
     let cs = saved_cs_from_rsp(current_rsp);
     let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
     if new_rsp == 0 {
-        unsafe {
-            let cur = process::current_raw();
-            if !cur.is_null() {
-                (*cur).state = process::ProcessState::Running;
-                (*cur).espera_interrumpible = crate::process::ESPERA_NO;
-            }
-        }
+        resume_current_running();
     }
     (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp)
 }
@@ -6526,9 +6689,7 @@ fn sys_stat(path_ptr: usize, statbuf_ptr: usize) -> i32 {
 
     match stat_path_internal(path) {
         Ok(st) => {
-            let st_bytes = unsafe {
-                core::slice::from_raw_parts(&st as *const Stat as *const u8, core::mem::size_of::<Stat>())
-            };
+            let st_bytes = crate::mem::plain::as_bytes(&st);
             if paging::copy_to_user(statbuf_ptr, st_bytes).is_ok() { 0 } else { -14 }
         }
         // [CICLO 49 / T1] errno real (-ENOENT, ...), no -1 generico: `rm -rf` de
@@ -6584,9 +6745,7 @@ fn sys_fstat(fd: i32, statbuf_ptr: usize) -> i32 {
         return -14;
     }
     let st = match fstat_interno(fd) { Ok(s) => s, Err(e) => return e };
-    let st_bytes = unsafe {
-        core::slice::from_raw_parts(&st as *const Stat as *const u8, core::mem::size_of::<Stat>())
-    };
+    let st_bytes = crate::mem::plain::as_bytes(&st);
     if paging::copy_to_user(statbuf_ptr, st_bytes).is_err() {
         return -14;
     }
@@ -6842,9 +7001,7 @@ fn sys_pipe2(pipefd_ptr: usize, flags: i32) -> i32 {
     };
 
     let fds: [i32; 2] = [fd0 as i32, fd1 as i32];
-    let fds_bytes = unsafe {
-        core::slice::from_raw_parts(fds.as_ptr() as *const u8, 8)
-    };
+    let fds_bytes = crate::mem::plain::as_bytes(&fds);
     if paging::copy_to_user(pipefd_ptr, fds_bytes).is_err() {
         process::fd_close(proc, fd0);
         process::fd_close(proc, fd1);
@@ -7201,9 +7358,7 @@ fn sys_nanosleep(req_ptr: usize, rem_ptr: usize, current_rsp: u64) -> (i64, u64)
         return (-14, 0); // -EFAULT
     }
     let mut req = Timespec::default();
-    let req_bytes = unsafe {
-        core::slice::from_raw_parts_mut(&mut req as *mut Timespec as *mut u8, core::mem::size_of::<Timespec>())
-    };
+    let req_bytes = crate::mem::plain::as_bytes_mut(&mut req);
     if paging::copy_from_user(req_bytes, req_ptr, core::mem::size_of::<Timespec>()).is_err() {
         return (-14, 0);
     }
@@ -7919,13 +8074,17 @@ fn sys_query_module(buf_ptr: usize, buf_len: usize) -> i64 {
 
 // ── SYS_GET_MOUSE & SYS_POLL_KEY ─────────────────────────────────────────
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct UserMouseEvent {
-    pub x: i32,
-    pub y: i32,
-    pub buttons: u8,
-    pub scroll_delta: i32,
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct UserMouseEvent {
+        pub x: i32,
+        pub y: i32,
+        pub buttons: u8,
+        // [T-224] Relleno explícito (el que antes ponía el compilador): `Plain` no admite huecos.
+        pub _pad0: [u8; 3],
+        pub scroll_delta: i32,
+    }
 }
 
 /// [T-171, RFC-0004] El ratón y el teclado globales son hardware: solo root,
@@ -7943,33 +8102,31 @@ fn sys_get_mouse(ptr: usize) -> i64 {
         x: guard.x,
         y: guard.y,
         buttons: guard.buttons,
+        _pad0: [0; 3],
         scroll_delta: guard.scroll_delta,
     };
     drop(guard);
 
-    let bytes = unsafe {
-        core::slice::from_raw_parts(
-            &ev as *const UserMouseEvent as *const u8,
-            core::mem::size_of::<UserMouseEvent>(),
-        )
-    };
+    let bytes = crate::mem::plain::as_bytes(&ev);
     if paging::copy_to_user(ptr, bytes).is_err() {
         return -14;
     }
     0
 }
 
-/// SYS_FB_INFO: copia a Ring 3 el modo REAL del LFB (leído del hardware VBE/VESA).
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct UserFbInfo { pub phys: u64, pub width: u32, pub height: u32, pub bpp: u32, pub pitch: u32 }
+crate::mem::plain::plain_struct! {
+    /// SYS_FB_INFO: copia a Ring 3 el modo REAL del LFB (leído del hardware VBE/VESA).
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct UserFbInfo { pub phys: u64, pub width: u32, pub height: u32, pub bpp: u32, pub pitch: u32 }
+}
 
 fn sys_fb_info(ptr: usize) -> i64 {
     if !verify_user_buffer(ptr, core::mem::size_of::<UserFbInfo>()) { return -14; }
     let m = *crate::graphics::driver::framebuffer::FB_MODE.lock();
     if m.width == 0 { return -19; } // ENODEV: sin framebuffer lineal
     let info = UserFbInfo { phys: m.phys, width: m.width as u32, height: m.height as u32, bpp: m.bpp as u32, pitch: m.pitch as u32 };
-    let bytes = unsafe { core::slice::from_raw_parts(&info as *const UserFbInfo as *const u8, core::mem::size_of::<UserFbInfo>()) };
+    let bytes = crate::mem::plain::as_bytes(&info);
     if paging::copy_to_user(ptr, bytes).is_err() { return -14; }
     0
 }
@@ -8220,7 +8377,7 @@ fn poll_comun(fds_ptr: usize, nfds: usize, wait_ticks: Option<u64>, mascara_prev
     let mut kfds = alloc::vec![PollFd::default(); nfds];
     if bytes_len != 0 {
         if fds_ptr == 0 || !verify_user_buffer(fds_ptr, bytes_len) { return -14; }
-        let bytes = unsafe { core::slice::from_raw_parts_mut(kfds.as_mut_ptr() as *mut u8, bytes_len) };
+        let bytes = crate::mem::plain::slice_as_bytes_mut(&mut kfds);
         if paging::copy_from_user(bytes, fds_ptr, bytes_len).is_err() { return -14; }
     }
     {
@@ -8243,7 +8400,7 @@ fn poll_comun(fds_ptr: usize, nfds: usize, wait_ticks: Option<u64>, mascara_prev
         // la comprobación de señales; no escribir revents en la ruta EINTR.
         if ready != 0 || wait_ticks.map(|t| elapsed >= t).unwrap_or(false) {
             if bytes_len != 0 {
-                let bytes = unsafe { core::slice::from_raw_parts(kfds.as_ptr() as *const u8, bytes_len) };
+                let bytes = crate::mem::plain::slice_as_bytes(&kfds);
                 if paging::copy_to_user(fds_ptr, bytes).is_err() { break -14; }
             }
             break ready;
@@ -8303,9 +8460,7 @@ fn sys_clock_gettime(clk_id: i32, tp_ptr: usize) -> i32 {
         _ => return -22, // -EINVAL
     };
 
-    let ts_bytes = unsafe {
-        core::slice::from_raw_parts(&ts as *const Timespec as *const u8, core::mem::size_of::<Timespec>())
-    };
+    let ts_bytes = crate::mem::plain::as_bytes(&ts);
     if paging::copy_to_user(tp_ptr, ts_bytes).is_err() {
         return -14;
     }
@@ -8339,9 +8494,7 @@ fn sys_clock_getres(clk_id: i32, res_ptr: usize) -> i32 {
             tv_sec: 0,
             tv_nsec: res_ns,
         };
-        let res_bytes = unsafe {
-            core::slice::from_raw_parts(&res as *const Timespec as *const u8, core::mem::size_of::<Timespec>())
-        };
+        let res_bytes = crate::mem::plain::as_bytes(&res);
         if paging::copy_to_user(res_ptr, res_bytes).is_err() {
             return -14;
         }
@@ -8379,9 +8532,7 @@ fn statvfs_desde_fs(ruta: &str, buf_ptr: usize) -> i32 {
         f_flag: 0,
         f_namemax: 255,
     };
-    let st_bytes = unsafe {
-        core::slice::from_raw_parts(&st as *const Statvfs as *const u8, core::mem::size_of::<Statvfs>())
-    };
+    let st_bytes = crate::mem::plain::as_bytes(&st);
     if paging::copy_to_user(buf_ptr, st_bytes).is_err() { return -14; }
     0
 }
@@ -8428,8 +8579,11 @@ fn sys_statvfs(path_ptr: usize, buf_ptr: usize) -> i32 {
 fn sys_rt_sigreturn(user_frame: usize, current_rsp: u64) -> SyscallResult {
     let mut rsp = user_frame as u64;
     if rsp == 0 && current_rsp != 0 {
+        // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo
+        // (lo pasa el despachador de syscalls): KERNEL_FRAME_SIZE bytes vivos mientras dura la
+        // llamada, y `FRAME_RSP` cae dentro. `read_unaligned`: el stub no promete alineamiento.
         rsp = unsafe {
-            core::ptr::read_unaligned((current_rsp as *const u64).add(50)) // FRAME_RSP / 8 = 50
+            core::ptr::read_unaligned((current_rsp as usize + crate::process::signals::FRAME_RSP) as *const u64)
         };
     }
     match crate::process::signals::sigreturn_restore(rsp) {
@@ -8451,9 +8605,7 @@ fn sys_sigaction(signum: i32, act_ptr: usize, oldact_ptr: usize) -> i32 {
             return -14; // -EFAULT
         }
         let mut kact = SigAction::default();
-        let kbytes = unsafe {
-            core::slice::from_raw_parts_mut(&mut kact as *mut SigAction as *mut u8, core::mem::size_of::<SigAction>())
-        };
+        let kbytes = crate::mem::plain::as_bytes_mut(&mut kact);
         if paging::copy_from_user(kbytes, act_ptr, core::mem::size_of::<SigAction>()).is_err() {
             return -14;
         }
@@ -8471,11 +8623,10 @@ fn sys_sigaction(signum: i32, act_ptr: usize, oldact_ptr: usize) -> i32 {
                 let oldact = SigAction {
                     sa_handler: old_h,
                     sa_flags: old_f,
+                    _pad0: 0,
                     sa_mask: old_m,
                 };
-                let bytes = unsafe {
-                    core::slice::from_raw_parts(&oldact as *const SigAction as *const u8, core::mem::size_of::<SigAction>())
-                };
+                let bytes = crate::mem::plain::as_bytes(&oldact);
                 if paging::copy_to_user(oldact_ptr, bytes).is_err() {
                     return -14;
                 }
@@ -8541,9 +8692,7 @@ fn sys_sigprocmask_comun(how: i32, set_ptr: usize, oldset_ptr: usize, linux: boo
             return -14;
         }
         let mut kset = 0u64;
-        let kbytes = unsafe {
-            core::slice::from_raw_parts_mut(&mut kset as *mut u64 as *mut u8, 8)
-        };
+        let kbytes = crate::mem::plain::as_bytes_mut(&mut kset);
         if paging::copy_from_user(kbytes, set_ptr, 8).is_err() {
             return -14;
         }
@@ -8608,9 +8757,7 @@ fn sys_getrlimit(resource: i32, rlim_ptr: usize) -> i32 {
     match crate::process::getrlimit(resource) {
         Ok((soft, hard)) => {
             let rlim = Rlimit { rlim_cur: soft, rlim_max: hard };
-            let bytes = unsafe {
-                core::slice::from_raw_parts(&rlim as *const Rlimit as *const u8, core::mem::size_of::<Rlimit>())
-            };
+            let bytes = crate::mem::plain::as_bytes(&rlim);
             if paging::copy_to_user(rlim_ptr, bytes).is_err() {
                 return -14;
             }
@@ -8625,9 +8772,7 @@ fn sys_setrlimit(resource: i32, rlim_ptr: usize) -> i32 {
         return -14;
     }
     let mut rlim = Rlimit::default();
-    let rlim_bytes = unsafe {
-        core::slice::from_raw_parts_mut(&mut rlim as *mut Rlimit as *mut u8, core::mem::size_of::<Rlimit>())
-    };
+    let rlim_bytes = crate::mem::plain::as_bytes_mut(&mut rlim);
     if paging::copy_from_user(rlim_bytes, rlim_ptr, core::mem::size_of::<Rlimit>()).is_err() {
         return -14;
     }
@@ -8758,9 +8903,7 @@ fn sys_lstat(path_ptr: usize, statbuf_ptr: usize) -> i64 {
             _ => None,
         };
         if let Some(st) = stat_res {
-            let bytes = unsafe {
-                core::slice::from_raw_parts(&st as *const Stat as *const u8, core::mem::size_of::<Stat>())
-            };
+            let bytes = crate::mem::plain::as_bytes(&st);
             if paging::copy_to_user(statbuf_ptr, bytes).is_err() {
                 return -14;
             }
@@ -8781,9 +8924,7 @@ fn sys_times(buf_ptr: usize) -> i64 {
         Ok(t) => t,
         Err(e) => return e as i64,
     };
-    let bytes = unsafe {
-        core::slice::from_raw_parts(&tms as *const crate::process::Tms as *const u8, core::mem::size_of::<crate::process::Tms>())
-    };
+    let bytes = crate::mem::plain::as_bytes(&tms);
     if paging::copy_to_user(buf_ptr, bytes).is_err() {
         return -14;
     }
@@ -8804,9 +8945,7 @@ fn sys_getgroups(size: usize, list_ptr: usize) -> i64 {
     let mut list = [0u32; 16];
     match crate::process::getgroups(size, &mut list) {
         Ok(n) => {
-            let bytes = unsafe {
-                core::slice::from_raw_parts(list.as_ptr() as *const u8, n * 4)
-            };
+            let bytes = &crate::mem::plain::slice_as_bytes(&list)[..n * 4];
             if paging::copy_to_user(list_ptr, bytes).is_err() {
                 return -14;
             }
@@ -8825,9 +8964,7 @@ fn sys_setgroups(size: usize, list_ptr: usize) -> i64 {
     }
     let mut list = [0u32; 16];
     if size > 0 {
-        let bytes = unsafe {
-            core::slice::from_raw_parts_mut(list.as_mut_ptr() as *mut u8, size * 4)
-        };
+        let bytes = &mut crate::mem::plain::slice_as_bytes_mut(&mut list)[..size * 4];
         if paging::copy_from_user(bytes, list_ptr, size * 4).is_err() {
             return -14;
         }
@@ -9032,6 +9169,9 @@ fn sys_fchown(fd: i32, owner: u32, group: u32) -> i64 {
 /// de `sleep`), porque un bucle de reinicio desde Ring 3 no deja correr al
 /// temporizador. Devuelve `(SYSCALL_RESTART|-EINTR, rsp_siguiente)`.
 fn esperar_senal(current_rsp: u64, filtrar_ignoradas: bool) -> (i64, u64) {
+    // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de esta CPU,
+    // que nadie más mueve ni libera mientras corre (ver `current_raw`).
+    // Otra CPU puede marcar `sig_pending` o despertarlo a la vez: el bucle relee los campos.
     unsafe {
         let cur = process::current_raw();
         if cur.is_null() { return (-3, 0); }
@@ -9071,10 +9211,7 @@ fn sys_pause(current_rsp: u64) -> (i64, u64) {
 fn sys_sched_yield(current_rsp: u64) -> u64 {
     // [2.2.0] Como Linux: cede la CPU si hay otro proceso listo. Antes sólo
     // cedía cuando la rodaja ya estaba agotada (una de cada ~10 llamadas).
-    unsafe {
-        let cur = process::current_raw();
-        if !cur.is_null() { (*cur).ticks_used = process::TIME_SLICE; }
-    }
+    exhaust_current_slice();
     let cs = saved_cs_from_rsp(current_rsp);
     process::schedule_desde_syscall(current_rsp, cs)
 }
@@ -9170,9 +9307,7 @@ fn sys_writev(fd: i32, iov_ptr: usize, iovcnt: i32) -> i64 {
         return -14; // -EFAULT
     }
     let mut iovs = alloc::vec![IoVec::default(); cnt];
-    let iov_bytes = unsafe {
-        core::slice::from_raw_parts_mut(iovs.as_mut_ptr() as *mut u8, cnt * core::mem::size_of::<IoVec>())
-    };
+    let iov_bytes = crate::mem::plain::slice_as_bytes_mut(&mut iovs);
     if paging::copy_from_user(iov_bytes, iov_ptr, iov_bytes.len()).is_err() {
         return -14;
     }
@@ -9200,9 +9335,7 @@ fn sys_readv(fd: i32, iov_ptr: usize, iovcnt: i32, current_rsp: u64) -> (i64, u6
         return (-14, 0); // -EFAULT
     }
     let mut iovs = alloc::vec![IoVec::default(); cnt];
-    let iov_bytes = unsafe {
-        core::slice::from_raw_parts_mut(iovs.as_mut_ptr() as *mut u8, cnt * core::mem::size_of::<IoVec>())
-    };
+    let iov_bytes = crate::mem::plain::slice_as_bytes_mut(&mut iovs);
     if paging::copy_from_user(iov_bytes, iov_ptr, iov_bytes.len()).is_err() {
         return (-14, 0);
     }
@@ -9427,9 +9560,7 @@ fn sys_socketpair(domain: i32, sock_type: i32, _protocol: i32, sv_ptr: usize) ->
     };
 
     let fds: [i32; 2] = [fd0 as i32, fd1 as i32];
-    let fds_bytes = unsafe {
-        core::slice::from_raw_parts(fds.as_ptr() as *const u8, 8)
-    };
+    let fds_bytes = crate::mem::plain::as_bytes(&fds);
     if paging::copy_to_user(sv_ptr, fds_bytes).is_err() {
         process::fd_close(proc, fd0);
         process::fd_close(proc, fd1);
@@ -9761,8 +9892,13 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
     }
     let opu = op as u32;
     let cmd = opu & !(FUTEX_PRIVATE_FLAG | FUTEX_CLOCK_REALTIME);
+    // SAFETY: `current_raw` solo busca, sin cerrojo, la ranura del pid de esta CPU (ver su
+    // comentario); el puntero se comprueba contra null antes de usarlo.
     let cur = unsafe { process::current_raw() };
     if cur.is_null() { return (-3, 0); }
+    // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+    // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+    // campos.
     let (pid, cr3) = unsafe { ((*cur).pid, (*cur).cr3) };
     let ahora = crate::time::pit::ticks();
     // [2.2.0] Clave como Linux: física en páginas compartidas sin FUTEX_PRIVATE_FLAG.
@@ -9803,6 +9939,9 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
             match futex::preparar_espera(pid, cr3, uaddr, (kc, ku), val, actual, bitset, plazo, hay_senal, ahora) {
                 futex::Espera::Inmediato(r) => (r, 0),
                 futex::Espera::Bloquear { plazo } => {
+                    // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+                    // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+                    // campos.
                     unsafe {
                         (*cur).state = process::ProcessState::Blocked;
                         // `wake_blocked` despierta por tiempo sólo con sleep_until > 0 y
@@ -9825,7 +9964,7 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                     // se consume aquí mismo.
                     if futex::fue_despertado(pid) {
                         futex::retirar(pid);
-                        unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crate::process::ESPERA_NO; }
+                        resume_current_running();
                         return (0, 0);
                     }
                     let cs = saved_cs_from_rsp(current_rsp);
@@ -9840,16 +9979,26 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                     // Nadie más listo: esperar en el núcleo con `hlt` expropiable
                     // hasta que un WAKE (desde otro hilo que corra por IRQ0),
                     // una señal o el plazo nos saquen.
-                    unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crate::process::ESPERA_NO; }
+                    resume_current_running();
                     loop {
                         if futex::fue_despertado(pid) { futex::retirar(pid); return (0, 0); }
+                        // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+                        // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+                        // campos.
+                        // Otra CPU puede marcar `sig_pending` o despertarlo a la vez (por eso se relee en cada
+                        // vuelta); es el mismo trato que da `poner_listo`.
                         unsafe {
                             if (*cur).sig_pending & !(*cur).sig_blocked != 0 { futex::retirar(pid); return (-4, 0); }
                         }
                         if plazo != 0 && crate::time::pit::ticks() >= plazo { futex::retirar(pid); return (-110, 0); }
                         process::wait_hlt_preemptible();
                         crate::net::poll();
-                        unsafe { process::wake_blocked(); }
+                        wake_sleepers();
+                        // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+                        // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+                        // campos.
+                        // Otra CPU puede marcar `sig_pending` o despertarlo a la vez (por eso se relee en cada
+                        // vuelta); es el mismo trato que da `poner_listo`.
                         unsafe {
                             if (*cur).state != process::ProcessState::Running { (*cur).state = process::ProcessState::Running; }
                         }
@@ -9885,6 +10034,11 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
             let mut oparg = ((val3 >> 12) & 0xFFF) as u32;
             let cmparg = (val3 & 0xFFF) as u32;
             if op & 8 != 0 { if oparg > 31 { return (-22, 0); } oparg = 1u32 << oparg; } // FUTEX_OP_OPARG_SHIFT
+            // SAFETY: `uaddr2` está alineada a 4 y `is_user_range_writable` acaba de dejarla presente y
+            // escribible en el CR3 cargado; nadie la desmapea mientras se tiene el cerrojo grande.
+            // AtomicU32 tiene la disposición de u32 y la comparte con el programa, que la usa con
+            // atómicas igual. La referencia no pasa de este brazo, que
+            // no suelta el cerrojo.
             let a = unsafe { &*(uaddr2 as *const core::sync::atomic::AtomicU32) };
             use core::sync::atomic::Ordering::SeqCst;
             let anterior = match op & 7 {
@@ -9929,6 +10083,11 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
             const FUTEX_TID_MASK: u32 = 0x3FFF_FFFF;
             if !paging::is_user_range_writable(uaddr, 4) { return (-14, 0); }
             let tid = pid as u32;
+            // SAFETY: `uaddr` está alineada a 4 y `is_user_range_writable` acaba de dejarla presente y
+            // escribible en el CR3 cargado; nadie la desmapea mientras se tiene el cerrojo grande.
+            // AtomicU32 tiene la disposición de u32 y la comparte con el programa, que la usa con
+            // atómicas igual. La espera de abajo suelta el cerrojo: tras
+            // ella se vuelve a validar la palabra antes de tocarla por `a`.
             let a = unsafe { &*(uaddr as *const core::sync::atomic::AtomicU32) };
             use core::sync::atomic::Ordering::SeqCst;
             // Plazo: LOCK_PI = absoluto CLOCK_REALTIME; LOCK_PI2 = absoluto CLOCK_MONOTONIC
@@ -9975,6 +10134,11 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                 }
                 let esperado = v | FUTEX_WAITERS;
                 let actual = a.load(SeqCst);
+                // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+                // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+                // campos.
+                // Otra CPU puede marcar `sig_pending` o despertarlo a la vez (por eso se relee en cada
+                // vuelta); es el mismo trato que da `poner_listo`.
                 let sigkill = unsafe { (*cur).sig_pending & (1u64 << process::signals::SIGKILL as u64) != 0 };
                 match futex::preparar_espera(pid, cr3, uaddr, (kc, ku), esperado, actual, !0, plazo, sigkill, ahora) {
                     futex::Espera::Inmediato(0) => {
@@ -9985,6 +10149,9 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                     futex::Espera::Inmediato(-11) => { intentos += 1; if intentos > 64 { return (-11, 0); } continue; }
                     futex::Espera::Inmediato(r) => return (r, 0),
                     futex::Espera::Bloquear { plazo } => {
+                        // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+                        // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+                        // campos.
                         unsafe {
                             (*cur).state = process::ProcessState::Blocked;
                             (*cur).sleep_until = if plazo != 0 { plazo.min(ahora + 900) } else { 0 };
@@ -9998,16 +10165,30 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                             let reiniciar = rebobinar_syscall(current_rsp);
                             return (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp);
                         }
-                        unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crate::process::ESPERA_NO; }
+                        resume_current_running();
                         loop {
                             if futex::fue_despertado(pid) { futex::retirar(pid); break; }
+                            // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+                            // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+                            // campos.
+                            // Otra CPU puede marcar `sig_pending` o despertarlo a la vez (por eso se relee en cada
+                            // vuelta); es el mismo trato que da `poner_listo`.
                             if unsafe { (*cur).sig_pending & (1u64 << process::signals::SIGKILL as u64) != 0 } { futex::retirar(pid); return (-4, 0); }
                             if plazo != 0 && crate::time::pit::ticks() >= plazo { futex::retirar(pid); return (-110, 0); }
                             process::wait_hlt_preemptible();
                             crate::net::poll();
-                            unsafe { process::wake_blocked(); }
+                            wake_sleepers();
+                            // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+                            // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+                            // campos.
+                            // Otra CPU puede marcar `sig_pending` o despertarlo a la vez (por eso se relee en cada
+                            // vuelta); es el mismo trato que da `poner_listo`.
                             unsafe { if (*cur).state != process::ProcessState::Running { (*cur).state = process::ProcessState::Running; } }
                         }
+                        // [T-224] La espera soltó el cerrojo grande: otro hilo pudo
+                        // desmapear o proteger la palabra. Se valida otra vez antes de
+                        // volver a tocarla por `a`.
+                        if !paging::is_user_range_writable(uaddr, 4) { return (-14, 0); }
                         if a.load(SeqCst) & FUTEX_TID_MASK == tid { return (0, 0); }
                         continue;
                     }
@@ -10019,6 +10200,11 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
             const FUTEX_TID_MASK: u32 = 0x3FFF_FFFF;
             if !paging::is_user_range_writable(uaddr, 4) { return (-14, 0); }
             let tid = pid as u32;
+            // SAFETY: `uaddr` está alineada a 4 y `is_user_range_writable` acaba de dejarla presente y
+            // escribible en el CR3 cargado; nadie la desmapea mientras se tiene el cerrojo grande.
+            // AtomicU32 tiene la disposición de u32 y la comparte con el programa, que la usa con
+            // atómicas igual. La referencia no pasa de este brazo, que
+            // no suelta el cerrojo.
             let a = unsafe { &*(uaddr as *const core::sync::atomic::AtomicU32) };
             use core::sync::atomic::Ordering::SeqCst;
             let v = a.load(SeqCst);
@@ -10097,10 +10283,7 @@ fn sys_epoll_ctl(epfd: i32, op: i32, fd: i32, event_ptr: usize) -> i64 {
         if !verify_user_buffer(event_ptr, core::mem::size_of::<process::EpollEvent>()) {
             return -14;
         }
-        let ev_bytes = unsafe {
-            core::slice::from_raw_parts_mut(&mut event as *mut process::EpollEvent as *mut u8,
-                                            core::mem::size_of::<process::EpollEvent>())
-        };
+        let ev_bytes = crate::mem::plain::as_bytes_mut(&mut event);
         if paging::copy_from_user(ev_bytes, event_ptr, ev_bytes.len()).is_err() {
             return -14;
         }
@@ -10200,10 +10383,7 @@ fn sys_epoll_wait(epfd: i32, events_ptr: usize, maxevents: i32, timeout: i32) ->
     let capacity = (maxevents as usize).min(events.len());
     let count = epoll_wait_impl(epfd, &mut events[..capacity], timeout);
     if count <= 0 { return count; }
-    let bytes_to_copy = count as usize * core::mem::size_of::<process::EpollEvent>();
-    let slice = unsafe {
-        core::slice::from_raw_parts(events.as_ptr() as *const u8, bytes_to_copy)
-    };
+    let slice = crate::mem::plain::slice_as_bytes(&events[..count as usize]);
     if paging::copy_to_user(events_ptr, slice).is_err() { return -14; }
     count
 }
@@ -10267,6 +10447,7 @@ fn epoll_wait_impl(epfd: i32, events_out: &mut [process::EpollEvent], timeout: i
                     if ready_count < (maxevents as usize).min(ready_events.len()) {
                         ready_events[ready_count] = process::EpollEvent {
                             events: revents as u32,
+                            _pad0: 0,
                             data: w.event.data,
                         };
                         ready_count += 1;
@@ -10309,6 +10490,8 @@ fn epoll_wait_impl(epfd: i32, events_out: &mut [process::EpollEvent], timeout: i
         // The one-tick deadline makes the sweep revive the waiter every tick
         // so the loop re-scans the fds with level-triggered semantics; an
         // explicit wake (SIGCHLD, futex) only makes it faster.
+        // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de esta CPU,
+        // que nadie más mueve ni libera mientras corre (ver `current_raw`).
         unsafe {
             let cur = process::current_raw();
             if !cur.is_null() {
@@ -10317,6 +10500,8 @@ fn epoll_wait_impl(epfd: i32, events_out: &mut [process::EpollEvent], timeout: i
             }
         }
         crate::process::scheduler::wait_hlt_preemptible();
+        // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de esta CPU,
+        // que nadie más mueve ni libera mientras corre (ver `current_raw`).
         unsafe {
             let cur = process::current_raw();
             if !cur.is_null() {
@@ -10347,14 +10532,14 @@ fn sys_sysinfo(info_ptr: usize) -> i64 {
         freeswap: 0,
         procs: proc_count,
         pad: 0,
+        _pad1: 0,
         totalhigh: 0,
         freehigh: 0,
         mem_unit: 1,
+        _pad2: 0,
         _reserved: [],
     };
-    let info_bytes = unsafe {
-        core::slice::from_raw_parts(&info as *const SysInfo as *const u8, core::mem::size_of::<SysInfo>())
-    };
+    let info_bytes = crate::mem::plain::as_bytes(&info);
     if paging::copy_to_user(info_ptr, info_bytes).is_err() {
         return -14;
     }
@@ -10374,7 +10559,7 @@ fn sys_getrandom(buf_ptr: usize, buflen: usize, flags: u32) -> i64 {
     }
     let mut kbuf = [0u8; 128];
     let mut total = 0usize;
-    let mut state: u64 = unsafe { core::arch::x86_64::_rdtsc() } ^ 0x517cc1b727220a95 ^ (crate::time::pit::ticks() << 16);
+    let mut state: u64 = crate::time::pit::read_tsc_now() ^ 0x517cc1b727220a95 ^ (crate::time::pit::ticks() << 16);
 
     while total < buflen {
         let chunk_size = (buflen - total).min(128);
@@ -10454,7 +10639,7 @@ fn sys_fstatat(dirfd: i32, path_ptr: usize, stat_ptr: usize, flags: i32) -> i32 
             };
             return match st {
                 Ok(st) => {
-                    let bytes = unsafe { core::slice::from_raw_parts(&st as *const Stat as *const u8, core::mem::size_of::<Stat>()) };
+                    let bytes = crate::mem::plain::as_bytes(&st);
                     if paging::copy_to_user(stat_ptr, bytes).is_ok() { 0 } else { -14 }
                 }
                 Err(e) => if e < 0 { e } else { -2 },
@@ -10541,80 +10726,114 @@ fn sys_memfd_create(name_ptr: usize, flags: u32) -> i64 {
     }
 }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmVersion {
-    major: i32, minor: i32, patch: i32,
-    name_len: u64, name: u64, date_len: u64, date: u64, desc_len: u64, desc: u64,
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmVersion {
+        major: i32, minor: i32, patch: i32,
+        // [T-224] Relleno explícito (el que antes ponía el compilador): `Plain` no admite huecos.
+        _pad0: u32,
+        name_len: u64, name: u64, date_len: u64, date: u64, desc_len: u64, desc: u64,
+    }
 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmGetCap { capability: u64, value: u64 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmModeInfo {
-    clock: u32,
-    hdisplay: u16, hsync_start: u16, hsync_end: u16, htotal: u16, hskew: u16,
-    vdisplay: u16, vsync_start: u16, vsync_end: u16, vtotal: u16, vscan: u16,
-    vrefresh: u32, flags: u32, type_: u32, name: [u8; 32],
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmGetCap { capability: u64, value: u64 }
 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmCardRes {
-    fb_ptr: u64, crtc_ptr: u64, connector_ptr: u64, encoder_ptr: u64,
-    count_fbs: u32, count_crtcs: u32, count_connectors: u32, count_encoders: u32,
-    min_width: u32, max_width: u32, min_height: u32, max_height: u32,
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmModeInfo {
+        clock: u32,
+        hdisplay: u16, hsync_start: u16, hsync_end: u16, htotal: u16, hskew: u16,
+        vdisplay: u16, vsync_start: u16, vsync_end: u16, vtotal: u16, vscan: u16,
+        vrefresh: u32, flags: u32, type_: u32, name: [u8; 32],
+    }
 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmConnector {
-    encoders_ptr: u64, modes_ptr: u64, props_ptr: u64, prop_values_ptr: u64,
-    count_modes: u32, count_props: u32, count_encoders: u32,
-    encoder_id: u32, connector_id: u32, connector_type: u32, connector_type_id: u32,
-    connection: u32, mm_width: u32, mm_height: u32, subpixel: u32, pad: u32,
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmCardRes {
+        fb_ptr: u64, crtc_ptr: u64, connector_ptr: u64, encoder_ptr: u64,
+        count_fbs: u32, count_crtcs: u32, count_connectors: u32, count_encoders: u32,
+        min_width: u32, max_width: u32, min_height: u32, max_height: u32,
+    }
 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmEncoder { encoder_id: u32, encoder_type: u32, crtc_id: u32, possible_crtcs: u32, possible_clones: u32 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmCrtc {
-    connectors_ptr: u64, count_connectors: u32, crtc_id: u32, fb_id: u32,
-    x: u32, y: u32, gamma_size: u32, mode_valid: u32, mode: DrmModeInfo,
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmConnector {
+        encoders_ptr: u64, modes_ptr: u64, props_ptr: u64, prop_values_ptr: u64,
+        count_modes: u32, count_props: u32, count_encoders: u32,
+        encoder_id: u32, connector_id: u32, connector_type: u32, connector_type_id: u32,
+        connection: u32, mm_width: u32, mm_height: u32, subpixel: u32, pad: u32,
+    }
 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmPageFlip { crtc_id: u32, fb_id: u32, flags: u32, reserved: u32, user_data: u64 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmFb { fb_id: u32, width: u32, height: u32, pitch: u32, bpp: u32, depth: u32, handle: u32 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmFb2 {
-    fb_id: u32, width: u32, height: u32, pixel_format: u32, flags: u32,
-    handles: [u32; 4], pitches: [u32; 4], offsets: [u32; 4], pad: u32,
-    modifier: [u64; 4],
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmEncoder { encoder_id: u32, encoder_type: u32, crtc_id: u32, possible_crtcs: u32, possible_clones: u32 }
 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmCreateDumb { height: u32, width: u32, bpp: u32, flags: u32, handle: u32, pitch: u32, size: u64 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmMapDumb { handle: u32, pad: u32, offset: u64 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmDestroyDumb { handle: u32 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmGemClose { handle: u32, pad: u32 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmPlaneRes { plane_id_ptr: u64, count_planes: u32, pad: u32 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct DrmObjProps {
-    props_ptr: u64, prop_values_ptr: u64, count_props: u32,
-    obj_id: u32, obj_type: u32, pad: u32,
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmCrtc {
+        connectors_ptr: u64, count_connectors: u32, crtc_id: u32, fb_id: u32,
+        x: u32, y: u32, gamma_size: u32, mode_valid: u32, mode: DrmModeInfo,
+    }
+}
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmPageFlip { crtc_id: u32, fb_id: u32, flags: u32, reserved: u32, user_data: u64 }
+}
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmFb { fb_id: u32, width: u32, height: u32, pitch: u32, bpp: u32, depth: u32, handle: u32 }
+}
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmFb2 {
+        fb_id: u32, width: u32, height: u32, pixel_format: u32, flags: u32,
+        handles: [u32; 4], pitches: [u32; 4], offsets: [u32; 4], pad: u32,
+        modifier: [u64; 4],
+    }
+}
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmCreateDumb { height: u32, width: u32, bpp: u32, flags: u32, handle: u32, pitch: u32, size: u64 }
+}
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmMapDumb { handle: u32, pad: u32, offset: u64 }
+}
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmDestroyDumb { handle: u32 }
+}
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmGemClose { handle: u32, pad: u32 }
+}
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmPlaneRes { plane_id_ptr: u64, count_planes: u32, pad: u32 }
+}
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct DrmObjProps {
+        props_ptr: u64, prop_values_ptr: u64, count_props: u32,
+        obj_id: u32, obj_type: u32, pad: u32,
+    }
 }
 
 const _: [(); 64] = [(); core::mem::size_of::<DrmVersion>()];
@@ -10659,18 +10878,18 @@ fn es_ioctl_drm(request: u64) -> bool {
         DRM_IOCTL_MODE_GETPLANERESOURCES | DRM_IOCTL_MODE_OBJ_GETPROPERTIES)
 }
 
-fn drm_leer<T: Copy>(arg: usize) -> Result<T, i64> {
+fn drm_leer<T: crate::mem::plain::Plain>(arg: usize) -> Result<T, i64> {
     if !verify_user_buffer(arg, core::mem::size_of::<T>()) { return Err(-14); }
-    let mut value: T = unsafe { core::mem::zeroed() };
-    let bytes = unsafe { core::slice::from_raw_parts_mut(&mut value as *mut T as *mut u8, core::mem::size_of::<T>()) };
+    let mut value: T = crate::mem::plain::zeroed();
+    let bytes = crate::mem::plain::as_bytes_mut(&mut value);
     let len = bytes.len();
     paging::copy_from_user(bytes, arg, len).map_err(|_| -14i64)?;
     Ok(value)
 }
 
-fn drm_escribir<T>(arg: usize, value: &T) -> i64 {
+fn drm_escribir<T: crate::mem::plain::Plain>(arg: usize, value: &T) -> i64 {
     if !verify_user_buffer(arg, core::mem::size_of::<T>()) { return -14; }
-    let bytes = unsafe { core::slice::from_raw_parts(value as *const T as *const u8, core::mem::size_of::<T>()) };
+    let bytes = crate::mem::plain::as_bytes(value);
     if paging::copy_to_user(arg, bytes).is_err() { -14 } else { 0 }
 }
 
@@ -10688,7 +10907,7 @@ fn drm_cadena(ptr: u64, capacity: u64, text: &[u8]) -> i64 {
 
 fn drm_ids(ptr: u64, capacity: u32, ids: &[u32]) -> i64 {
     if ids.is_empty() || (capacity as usize) < ids.len() { return 0; }
-    let bytes = unsafe { core::slice::from_raw_parts(ids.as_ptr() as *const u8, ids.len() * 4) };
+    let bytes = crate::mem::plain::slice_as_bytes(ids);
     if ptr == 0 || !verify_user_buffer(ptr as usize, bytes.len()) { return -14; }
     if paging::copy_to_user(ptr as usize, bytes).is_err() { -14 } else { 0 }
 }
@@ -11020,9 +11239,7 @@ fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
                         ws_xpixel: cols.saturating_mul(8),
                         ws_ypixel: filas.saturating_mul(16),
                     };
-                    let ws_bytes = unsafe {
-                        core::slice::from_raw_parts(&ws as *const WinSize as *const u8, core::mem::size_of::<WinSize>())
-                    };
+                    let ws_bytes = crate::mem::plain::as_bytes(&ws);
                     if paging::copy_to_user(arg, ws_bytes).is_err() {
                         return -14;
                     }
@@ -11282,16 +11499,13 @@ fn sys_getsockopt(fd: i32, level: i32, optname: i32, optval: usize, optlen_ptr: 
         if optlen < 12 || !verify_user_buffer(optval, 12) {
             return -14;
         }
-        #[repr(C)]
-        struct Ucred { pid: i32, uid: u32, gid: u32 }
+        crate::mem::plain::plain_struct! { #[repr(C)] #[derive(Clone, Copy)] struct Ucred { pid: i32, uid: u32, gid: u32 } }
         let cred = Ucred {
             pid: proc.pid as i32,
             uid: proc.uid,
             gid: proc.gid,
         };
-        let cred_bytes = unsafe {
-            core::slice::from_raw_parts(&cred as *const _ as *const u8, 12)
-        };
+        let cred_bytes = crate::mem::plain::as_bytes(&cred);
         if paging::copy_to_user(optval, cred_bytes).is_err() {
             return -14;
         }
@@ -11374,9 +11588,7 @@ fn sys_gettimeofday(tv_ptr: usize, tz_ptr: usize) -> i64 {
         // [2.2.0] Microsegundos de verdad (antes, múltiplos de 10 ms).
         let (sec, nsec) = crate::time::rtc::realtime();
         let tv = TimeVal { tv_sec: sec, tv_usec: nsec / 1000 };
-        let tv_bytes = unsafe {
-            core::slice::from_raw_parts(&tv as *const TimeVal as *const u8, core::mem::size_of::<TimeVal>())
-        };
+        let tv_bytes = crate::mem::plain::as_bytes(&tv);
         if paging::copy_to_user(tv_ptr, tv_bytes).is_err() {
             return -14;
         }
@@ -11386,9 +11598,7 @@ fn sys_gettimeofday(tv_ptr: usize, tz_ptr: usize) -> i64 {
             return -14;
         }
         let tz = TimeZone { tz_minuteswest: 0, tz_dsttime: 0 };
-        let tz_bytes = unsafe {
-            core::slice::from_raw_parts(&tz as *const TimeZone as *const u8, core::mem::size_of::<TimeZone>())
-        };
+        let tz_bytes = crate::mem::plain::as_bytes(&tz);
         if paging::copy_to_user(tz_ptr, tz_bytes).is_err() {
             return -14;
         }
@@ -11438,9 +11648,7 @@ fn sys_getitimer(which: i32, curr_value_ptr: usize) -> i64 {
         let us = ((crate::time::pit::ns_restantes(vence) + 999) / 1000).max(1);
         it.it_value = TimeVal { tv_sec: (us / 1_000_000) as i64, tv_usec: (us % 1_000_000) as i64 };
     }
-    let it_bytes = unsafe {
-        core::slice::from_raw_parts(&it as *const ITimerVal as *const u8, core::mem::size_of::<ITimerVal>())
-    };
+    let it_bytes = crate::mem::plain::as_bytes(&it);
     if paging::copy_to_user(curr_value_ptr, it_bytes).is_err() {
         return -14;
     }
@@ -11457,9 +11665,7 @@ fn sys_setitimer(which: i32, new_value_ptr: usize, old_value_ptr: usize) -> i64 
         if !verify_user_buffer(new_value_ptr, core::mem::size_of::<ITimerVal>()) {
             return -14; // -EFAULT
         }
-        let new_bytes = unsafe {
-            core::slice::from_raw_parts_mut(&mut new_it as *mut ITimerVal as *mut u8, core::mem::size_of::<ITimerVal>())
-        };
+        let new_bytes = crate::mem::plain::as_bytes_mut(&mut new_it);
         if paging::copy_from_user(new_bytes, new_value_ptr, new_bytes.len()).is_err() {
             return -14;
         }
@@ -11917,9 +12123,7 @@ fn sys_getrusage(who: i32, usage_ptr: usize) -> i64 {
         _ => &uso.ev,
     });
 
-    let usage_bytes = unsafe {
-        core::slice::from_raw_parts(&usage as *const RUsage as *const u8, core::mem::size_of::<RUsage>())
-    };
+    let usage_bytes = crate::mem::plain::as_bytes(&usage);
     if paging::copy_to_user(usage_ptr, usage_bytes).is_err() {
         return -14;
     }
@@ -11982,9 +12186,7 @@ fn sys_prlimit64(pid: i32, resource: i32, new_limit_ptr: usize, old_limit_ptr: u
             rlim_cur: cur_val,
             rlim_max: max_val,
         };
-        let lim_bytes = unsafe {
-            core::slice::from_raw_parts(&lim as *const RLimit64 as *const u8, core::mem::size_of::<RLimit64>())
-        };
+        let lim_bytes = crate::mem::plain::as_bytes(&lim);
         if paging::copy_to_user(old_limit_ptr, lim_bytes).is_err() {
             return -14;
         }
@@ -12005,9 +12207,7 @@ fn sys_clock_nanosleep(clock_id: i32, flags: i32, req_ptr: usize, rem_ptr: usize
         return (-14, 0); // -EFAULT
     }
     let mut req = Timespec::default();
-    let req_bytes = unsafe {
-        core::slice::from_raw_parts_mut(&mut req as *mut Timespec as *mut u8, core::mem::size_of::<Timespec>())
-    };
+    let req_bytes = crate::mem::plain::as_bytes_mut(&mut req);
     if paging::copy_from_user(req_bytes, req_ptr, core::mem::size_of::<Timespec>()).is_err() {
         return (-14, 0);
     }
@@ -12096,9 +12296,7 @@ fn sys_timerfd_settime(fd: i32, flags: i32, new_value_ptr: usize, old_value_ptr:
         return -14; // -EFAULT
     }
     let mut new_val = ITimerSpec::default();
-    let new_bytes = unsafe {
-        core::slice::from_raw_parts_mut(&mut new_val as *mut ITimerSpec as *mut u8, core::mem::size_of::<ITimerSpec>())
-    };
+    let new_bytes = crate::mem::plain::as_bytes_mut(&mut new_val);
     if paging::copy_from_user(new_bytes, new_value_ptr, core::mem::size_of::<ITimerSpec>()).is_err() {
         return -14;
     }
@@ -12143,9 +12341,7 @@ fn sys_timerfd_settime(fd: i32, flags: i32, new_value_ptr: usize, old_value_ptr:
                 tv_nsec: (rem_ns % 1_000_000_000) as i64,
             },
         };
-        let old_bytes = unsafe {
-            core::slice::from_raw_parts(&old_val as *const ITimerSpec as *const u8, core::mem::size_of::<ITimerSpec>())
-        };
+        let old_bytes = crate::mem::plain::as_bytes(&old_val);
         if paging::copy_to_user(old_value_ptr, old_bytes).is_err() {
             return -14;
         }
@@ -12209,9 +12405,7 @@ fn sys_timerfd_gettime(fd: i32, curr_value_ptr: usize) -> i64 {
         },
     };
 
-    let cur_bytes = unsafe {
-        core::slice::from_raw_parts(&cur_val as *const ITimerSpec as *const u8, core::mem::size_of::<ITimerSpec>())
-    };
+    let cur_bytes = crate::mem::plain::as_bytes(&cur_val);
     if paging::copy_to_user(curr_value_ptr, cur_bytes).is_err() {
         return -14;
     }
@@ -12902,9 +13096,7 @@ fn sys_statx(dirfd: i32, path_ptr: usize, flags: i32, mask: u32, statxbuf_ptr: u
     sx.stx_ctime.tv_sec = st.st_ctime;
     sx.stx_btime.tv_sec = st.st_ctime;
 
-    let sx_bytes = unsafe {
-        core::slice::from_raw_parts(&sx as *const Statx as *const u8, core::mem::size_of::<Statx>())
-    };
+    let sx_bytes = crate::mem::plain::as_bytes(&sx);
     if paging::copy_to_user(statxbuf_ptr, sx_bytes).is_err() {
         return -14;
     }
@@ -13070,9 +13262,7 @@ fn sys_mremap(old_address: usize, old_size: usize, new_size: usize, flags: i32, 
                 paging::free_page(page_frame);
                 return -12;
             }
-            unsafe {
-                core::ptr::write_bytes(vaddr as *mut u8, 0, PAGE_SIZE);
-            }
+            // [T-224] Sin borrarla: `alloc_page` (`asignar_marco_usuario`) ya la da a cero.
         }
         // El espacio ampliado también deja de estar disponible para mmap(0).
         // Sin avanzar este high-water, el siguiente mmap devolvía old+old_size
@@ -13083,6 +13273,15 @@ fn sys_mremap(old_address: usize, old_size: usize, new_size: usize, flags: i32, 
 
     if (flags & MREMAP_MAYMOVE) == 0 {
         return -12; // -ENOMEM
+    }
+
+    // [T-224] Como Linux, un origen que no está mapeado entero da EFAULT, y se
+    // mira antes de reservar el destino. Antes se copiaba sin comprobarlo y un
+    // hueco era un fallo de página en el núcleo. `is_user_range_safe` además
+    // materializa las reservas perezosas del origen.
+    let copy_bytes = old_size.min(new_size);
+    if !paging::is_user_range_safe(old_address, copy_bytes) {
+        return -14; // -EFAULT
     }
 
     // Allocate new region from proc.mmap_base
@@ -13099,15 +13298,19 @@ fn sys_mremap(old_address: usize, old_size: usize, new_size: usize, flags: i32, 
             paging::free_page(page_frame);
             return -12;
         }
-        unsafe {
-            core::ptr::write_bytes(vaddr as *mut u8, 0, PAGE_SIZE);
-        }
+        // [T-224] Sin borrarla: `alloc_page` (`asignar_marco_usuario`) ya la da a cero.
     }
 
     // Copy old content into new region
-    let copy_bytes = old_size.min(new_size);
+    if !paging::is_user_range_writable(dest_base, copy_bytes) {
+        return -14; // -EFAULT
+    }
+    // SAFETY: el origen `[old_address, +copy_bytes)` está presente y es de usuario en el CR3
+    // cargado (`is_user_range_safe` arriba) y el destino, recién mapeado, escribible
+    // (`is_user_range_writable`). Con el cerrojo grande, que `mremap` lleva siempre, nadie los
+    // desmapea entretanto. `copy` admite solape.
     unsafe {
-        core::ptr::copy_nonoverlapping(old_address as *const u8, dest_base as *mut u8, copy_bytes);
+        core::ptr::copy(old_address as *const u8, dest_base as *mut u8, copy_bytes);
     }
 
     // Unmap old region
@@ -13144,7 +13347,7 @@ fn sys_ppoll_con_mascara(fds_ptr: usize, nfds: usize, tmo_ptr: usize,
     if linux && sigsetsize != core::mem::size_of::<u64>() { return -22; }
     if !verify_user_buffer(sigmask_ptr, core::mem::size_of::<u64>()) { return -14; }
     let mut mask = 0u64;
-    let bytes = unsafe { core::slice::from_raw_parts_mut(&mut mask as *mut u64 as *mut u8, 8) };
+    let bytes = crate::mem::plain::as_bytes_mut(&mut mask);
     if paging::copy_from_user(bytes, sigmask_ptr, 8).is_err() { return -14; }
     let mask = if linux { linux_sigset_interna(mask) } else { mask };
     let old = match process::sigprocmask(2, Some(mask)) {
@@ -13170,9 +13373,7 @@ fn sys_ppoll(fds_ptr: usize, nfds: usize, tmo_ptr: usize,
     let duration_ns = if tmo_ptr != 0 {
         if !verify_user_buffer(tmo_ptr, core::mem::size_of::<Timespec>()) { return -14; }
         let mut ts = Timespec { tv_sec: 0, tv_nsec: 0 };
-        let bytes = unsafe {
-            core::slice::from_raw_parts_mut(&mut ts as *mut Timespec as *mut u8, core::mem::size_of::<Timespec>())
-        };
+        let bytes = crate::mem::plain::as_bytes_mut(&mut ts);
         if paging::copy_from_user(bytes, tmo_ptr, bytes.len()).is_err() { return -14; }
         if ts.tv_nsec < 0 || ts.tv_nsec >= 1_000_000_000 || ts.tv_sec < 0 { return -22; }
         // u128 evita que un plazo Linux válido se convierta en negativo al
@@ -13190,7 +13391,7 @@ fn sys_ppoll(fds_ptr: usize, nfds: usize, tmo_ptr: usize,
             let remain = ns.saturating_sub(elapsed);
             let ts = Timespec { tv_sec: (remain / 1_000_000_000) as i64,
                                 tv_nsec: (remain % 1_000_000_000) as i64 };
-            let bytes = unsafe { core::slice::from_raw_parts(&ts as *const Timespec as *const u8, core::mem::size_of::<Timespec>()) };
+            let bytes = crate::mem::plain::as_bytes(&ts);
             // Linux conserva el resultado de poll si el timespec se pudo leer
             // pero no escribir (sticky timeout), incluso si era EINTR. No
             // cancelar la máscara temporal ni impedir el despacho del handler.
@@ -13255,9 +13456,7 @@ fn sys_preadv(fd: i32, iov_ptr: usize, iovcnt: i32, mut offset: i64) -> i64 {
         return -14; // -EFAULT
     }
     let mut iovs = alloc::vec![IoVec::default(); cnt];
-    let iov_bytes = unsafe {
-        core::slice::from_raw_parts_mut(iovs.as_mut_ptr() as *mut u8, cnt * core::mem::size_of::<IoVec>())
-    };
+    let iov_bytes = crate::mem::plain::slice_as_bytes_mut(&mut iovs);
     if paging::copy_from_user(iov_bytes, iov_ptr, iov_bytes.len()).is_err() {
         return -14;
     }
@@ -13300,9 +13499,7 @@ fn sys_pwritev(fd: i32, iov_ptr: usize, iovcnt: i32, mut offset: i64) -> i64 {
         return -14; // -EFAULT
     }
     let mut iovs = alloc::vec![IoVec::default(); cnt];
-    let iov_bytes = unsafe {
-        core::slice::from_raw_parts_mut(iovs.as_mut_ptr() as *mut u8, cnt * core::mem::size_of::<IoVec>())
-    };
+    let iov_bytes = crate::mem::plain::slice_as_bytes_mut(&mut iovs);
     if paging::copy_from_user(iov_bytes, iov_ptr, iov_bytes.len()).is_err() {
         return -14;
     }
@@ -13496,6 +13693,9 @@ fn sys_madvise(addr: usize, len: usize, advice: i32) -> i64 {
                         paging::liberar_marco_usuario(paddr);
                         if paging::mapear_perezosa(cr3, vaddr, prot).is_err() { return -12; }
                     } else if flags & paging::WRITABLE != 0 {
+                        // SAFETY: `translate` acaba de dar `vaddr` (alineada a 4 KiB) presente, de usuario y
+                        // escribible en `cr3`, que es el cargado (el del proceso en curso); con el cerrojo grande
+                        // nadie la desmapea antes de borrarla.
                         unsafe { core::ptr::write_bytes(vaddr as *mut u8, 0, 4096); }
                     }
                 }
@@ -13646,9 +13846,7 @@ fn sys_epoll_pwait2(epfd: i32, events_ptr: usize, maxevents: i32, tmo_ts_ptr: us
             return -14;
         }
         let mut ts = Timespec { tv_sec: 0, tv_nsec: 0 };
-        let ts_bytes = unsafe {
-            core::slice::from_raw_parts_mut(&mut ts as *mut Timespec as *mut u8, core::mem::size_of::<Timespec>())
-        };
+        let ts_bytes = crate::mem::plain::as_bytes_mut(&mut ts);
         if paging::copy_from_user(ts_bytes, tmo_ts_ptr, ts_bytes.len()).is_err() {
             return -14;
         }
@@ -14136,7 +14334,7 @@ fn sys_openat2(dirfd: i32, path_ptr: usize, how_ptr: usize, size: usize) -> i64 
     if paging::copy_from_user(&mut how_bytes, how_ptr, size).is_err() {
         return -14;
     }
-    let how = unsafe { *(how_bytes.as_ptr() as *const OpenHow) };
+    let Some(how) = crate::mem::plain::read_from::<OpenHow>(&how_bytes) else { return -14 };
     if (how.resolve & !0x3F) != 0 {
         return -22; // -EINVAL
     }
@@ -14187,7 +14385,7 @@ fn sys_capget(hdr_ptr: usize, data_ptr: usize) -> i32 {
     if paging::copy_from_user(&mut hdr_bytes, hdr_ptr, len).is_err() {
         return -14;
     }
-    let mut hdr = unsafe { *(hdr_bytes.as_ptr() as *const CapUserHeader) };
+    let Some(mut hdr) = crate::mem::plain::read_from::<CapUserHeader>(&hdr_bytes) else { return -14 };
     if hdr.pid < 0 {
         return -22; // -EINVAL
     }
@@ -14196,9 +14394,7 @@ fn sys_capget(hdr_ptr: usize, data_ptr: usize) -> i32 {
         && hdr.version != LINUX_CAPABILITY_VERSION_3
     {
         hdr.version = LINUX_CAPABILITY_VERSION_3;
-        let _ = paging::copy_to_user(hdr_ptr, unsafe {
-            core::slice::from_raw_parts(&hdr as *const CapUserHeader as *const u8, len)
-        });
+        let _ = paging::copy_to_user(hdr_ptr, crate::mem::plain::as_bytes(&hdr));
         return -22; // -EINVAL
     }
     if data_ptr != 0 {
@@ -14213,9 +14409,7 @@ fn sys_capget(hdr_ptr: usize, data_ptr: usize) -> i32 {
             permitted: cap_bits,
             inheritable: cap_bits,
         };
-        let _ = paging::copy_to_user(data_ptr, unsafe {
-            core::slice::from_raw_parts(&data as *const CapUserData as *const u8, dlen)
-        });
+        let _ = paging::copy_to_user(data_ptr, crate::mem::plain::as_bytes(&data));
     }
     0
 }
@@ -14242,9 +14436,7 @@ fn sys_sched_getattr(pid: i32, attr_ptr: usize, size: u32, flags: u32) -> i32 {
         sched_deadline: 0,
         sched_period: 0,
     };
-    if paging::copy_to_user(attr_ptr, unsafe {
-        core::slice::from_raw_parts(&attr as *const SchedAttr as *const u8, tam as usize)
-    }).is_err() {
+    if paging::copy_to_user(attr_ptr, crate::mem::plain::as_bytes(&attr)).is_err() {
         return -14;
     }
     0
@@ -14267,7 +14459,7 @@ fn sys_sched_setattr(pid: i32, attr_ptr: usize, flags: u32) -> i32 {
     if paging::copy_from_user(&mut attr_bytes, attr_ptr, tam).is_err() {
         return -14;
     }
-    let attr = unsafe { core::ptr::read_unaligned(attr_bytes.as_ptr() as *const SchedAttr) };
+    let Some(attr) = crate::mem::plain::read_from::<SchedAttr>(&attr_bytes) else { return -14 };
     if attr.size != 0 && (attr.size as usize) < tam {
         return -7; // -E2BIG, como Linux con un tamaño menor que la versión 0
     }
@@ -14341,10 +14533,9 @@ fn sys_statmount(req_ptr: usize, buf_ptr: usize, bufsize: usize, flags: u64) -> 
         mnt_root: 0,
         mnt_point: 0,
         mask: STATMOUNT_ID | STATMOUNT_PADRE | STATMOUNT_TIPO,
+        _pad0: 0,
     };
-    if paging::copy_to_user(buf_ptr, unsafe {
-        core::slice::from_raw_parts(&sm as *const Statmount as *const u8, sm_size)
-    }).is_err() {
+    if paging::copy_to_user(buf_ptr, crate::mem::plain::as_bytes(&sm)).is_err() {
         return -14;
     }
     0
@@ -14540,7 +14731,7 @@ fn leer_msghdr(msg_ptr: usize) -> Result<MsgHdr, i64> {
     let mut hdr_bytes = [0u8; core::mem::size_of::<MsgHdr>()];
     let len = hdr_bytes.len();
     if paging::copy_from_user(&mut hdr_bytes, msg_ptr, len).is_err() { return Err(-14); }
-    let hdr = unsafe { *(hdr_bytes.as_ptr() as *const MsgHdr) };
+    let Some(hdr) = crate::mem::plain::read_from::<MsgHdr>(&hdr_bytes) else { return Err(-14) };
     if hdr.msg_iovlen > 1024 { return Err(-22); }
     if hdr.msg_iovlen > 0 && (hdr.msg_iov == 0 || !verify_user_buffer(hdr.msg_iov, hdr.msg_iovlen * 16)) { return Err(-14); }
     Ok(hdr)
@@ -14604,7 +14795,7 @@ fn sys_sendmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
     for i in 0..hdr.msg_iovlen {
         let mut iov_bytes = [0u8; 16];
         if paging::copy_from_user(&mut iov_bytes, hdr.msg_iov + i * 16, 16).is_err() { break; }
-        let iov = unsafe { *(iov_bytes.as_ptr() as *const IoVec) };
+        let Some(iov) = crate::mem::plain::read_from::<IoVec>(&iov_bytes) else { break };
         if iov.iov_len == 0 { continue; }
         let r = sys_write(sockfd, iov.iov_base, iov.iov_len);
         if r < 0 { if total == 0 { for c in clonados { process::fd_entry_release(c); } return r; } break; }
@@ -14636,7 +14827,7 @@ fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
     for i in 0..hdr.msg_iovlen {
         let mut iov_bytes = [0u8; 16];
         if paging::copy_from_user(&mut iov_bytes, hdr.msg_iov + i * 16, 16).is_err() { break; }
-        let iov = unsafe { *(iov_bytes.as_ptr() as *const IoVec) };
+        let Some(iov) = crate::mem::plain::read_from::<IoVec>(&iov_bytes) else { break };
         if iov.iov_len == 0 { continue; }
         let (r, _) = sys_read_impl(sockfd, iov.iov_base, iov.iov_len, 0, (_flags & 0x40) != 0, false);
         if r < 0 {
@@ -14676,8 +14867,7 @@ fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
             };
             if passcred && hdr.msg_control != 0 && hdr.msg_controllen >= 28
                 && verify_user_buffer(hdr.msg_control, hdr.msg_controllen) {
-                #[repr(C)]
-                struct Ucred { pid: i32, uid: u32, gid: u32 }
+                crate::mem::plain::plain_struct! { #[repr(C)] #[derive(Clone, Copy)] struct Ucred { pid: i32, uid: u32, gid: u32 } }
                 let mut ch = [0u8; 28];
                 ch[0..8].copy_from_slice(&28u64.to_ne_bytes());          // cmsg_len
                 ch[8..12].copy_from_slice(&1i32.to_ne_bytes());          // SOL_SOCKET
@@ -14687,7 +14877,7 @@ fn sys_recvmsg(sockfd: i32, msg_ptr: usize, _flags: i32) -> i64 {
                     None => (0, 0, 0),
                 };
                 let cred = Ucred { pid: c_pid, uid: c_uid, gid: c_gid };
-                let cb = unsafe { core::slice::from_raw_parts(&cred as *const _ as *const u8, 12) };
+                let cb = crate::mem::plain::as_bytes(&cred);
                 ch[16..28].copy_from_slice(cb);
                 if paging::copy_to_user(hdr.msg_control, &ch).is_err() { return -14; }
                 controllen_usado = 32usize.min(hdr.msg_controllen);
@@ -14823,7 +15013,7 @@ fn sys_timer_settime(timerid: i32, flags: i32, new_val_ptr: usize, old_val_ptr: 
     if paging::copy_from_user(&mut spec_bytes, new_val_ptr, len).is_err() {
         return -14;
     }
-    let nuevo = unsafe { core::ptr::read_unaligned(spec_bytes.as_ptr() as *const ITimerSpec) };
+    let Some(nuevo) = crate::mem::plain::read_from::<ITimerSpec>(&spec_bytes) else { return -14 };
     let t = match temporizador_actual(timerid) { Some(t) => t, None => return -22 };
     for ts in [&nuevo.it_value, &nuevo.it_interval] {
         if ts.tv_sec < 0 || ts.tv_nsec < 0 || ts.tv_nsec >= 1_000_000_000 { return -22; }
@@ -14831,9 +15021,7 @@ fn sys_timer_settime(timerid: i32, flags: i32, new_val_ptr: usize, old_val_ptr: 
     if old_val_ptr != 0 {
         if !verify_user_buffer(old_val_ptr, spec_size) { return -14; }
         let viejo = itimerspec_de(t);
-        let _ = paging::copy_to_user(old_val_ptr, unsafe {
-            core::slice::from_raw_parts(&viejo as *const ITimerSpec as *const u8, spec_size)
-        });
+        let _ = paging::copy_to_user(old_val_ptr, crate::mem::plain::as_bytes(&viejo));
     }
     let ahora = crate::time::pit::ticks();
     t.overrun = 0;
@@ -14871,9 +15059,7 @@ fn sys_timer_gettime(timerid: i32, curr_val_ptr: usize) -> i32 {
     }
     let t = match temporizador_actual(timerid) { Some(t) => t, None => return -22 };
     let v = itimerspec_de(t);
-    if paging::copy_to_user(curr_val_ptr, unsafe {
-        core::slice::from_raw_parts(&v as *const ITimerSpec as *const u8, spec_size)
-    }).is_err() {
+    if paging::copy_to_user(curr_val_ptr, crate::mem::plain::as_bytes(&v)).is_err() {
         return -14;
     }
     0
@@ -14958,8 +15144,13 @@ fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr:
         vigilados[k] = (uaddr, val as u32, (0, 0));
         privados[k] = fl & 0x80 != 0; // FUTEX2_PRIVATE
     }
+    // SAFETY: `current_raw` solo busca, sin cerrojo, la ranura del pid de esta CPU (ver su
+    // comentario); el puntero se comprueba contra null antes de usarlo.
     let cur = unsafe { process::current_raw() };
     if cur.is_null() { return (-3, 0); }
+    // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+    // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+    // campos.
     let (pid, cr3) = unsafe { ((*cur).pid, (*cur).cr3) };
     // [2.2.0] Sin FUTEX2_PRIVATE y en memoria compartida, clave física (como Linux).
     for k in 0..n { vigilados[k].2 = futex::clave(cr3, vigilados[k].0, privados[k]); }
@@ -14974,6 +15165,9 @@ fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr:
     match futex::preparar_espera_v(pid, cr3, &vigilados[..n], plazo, hay_senal, ahora) {
         futex::Espera::Inmediato(r) => (r, 0),
         futex::Espera::Bloquear { plazo } => {
+            // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+            // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+            // campos.
             unsafe {
                 (*cur).state = process::ProcessState::Blocked;
                 (*cur).sleep_until = if plazo != 0 { plazo.min(ahora + 900) } else { 0 };
@@ -14982,7 +15176,7 @@ fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr:
             // Misma ventana de despertar perdido que en FUTEX_WAIT.
             if let Some(i) = futex::despertado_v(pid) {
                 futex::retirar(pid);
-                unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crate::process::ESPERA_NO; }
+                resume_current_running();
                 return (i, 0);
             }
             let cs = saved_cs_from_rsp(current_rsp);
@@ -14991,16 +15185,26 @@ fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr:
                 let reiniciar = rebobinar_syscall(current_rsp);
                 return (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp);
             }
-            unsafe { (*cur).state = process::ProcessState::Running; (*cur).espera_interrumpible = crate::process::ESPERA_NO; }
+            resume_current_running();
             loop {
                 if let Some(i) = futex::despertado_v(pid) { futex::retirar(pid); return (i, 0); }
+                // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+                // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+                // campos.
+                // Otra CPU puede marcar `sig_pending` o despertarlo a la vez (por eso se relee en cada
+                // vuelta); es el mismo trato que da `poner_listo`.
                 unsafe {
                     if (*cur).sig_pending & !(*cur).sig_blocked != 0 { futex::retirar(pid); return (-4, 0); }
                 }
                 if plazo != 0 && crate::time::pit::ticks() >= plazo { futex::retirar(pid); return (-110, 0); }
                 process::wait_hlt_preemptible();
                 crate::net::poll();
-                unsafe { process::wake_blocked(); }
+                wake_sleepers();
+                // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+                // CPU, que nadie más mueve ni libera mientras corre (ver `current_raw`); solo se tocan sus
+                // campos.
+                // Otra CPU puede marcar `sig_pending` o despertarlo a la vez (por eso se relee en cada
+                // vuelta); es el mismo trato que da `poner_listo`.
                 unsafe {
                     if (*cur).state != process::ProcessState::Running { (*cur).state = process::ProcessState::Running; }
                 }
@@ -15034,6 +15238,10 @@ fn ioprio_para_cada(which: i32, who: i32, mut f: impl FnMut(&mut process::Proces
     let mut n = 0;
     for q in guard.processes.iter() {
         let qp = q.as_ptr() as *mut process::Process;
+        // SAFETY: `qp` es una ranura de la tabla estática, recorrida con su cerrojo tomado; ningún
+        // proceso se crea ni se libera mientras tanto. Los llamadores leen `ioprio`, `niceness` y `uid`
+        // y solo escriben `ioprio`; quien cambia esos campos (setuid, setpriority, ioprio_set) es otra
+        // syscall, que también lleva el cerrojo grande que esta tiene: no se pisan.
         unsafe {
             if (*qp).state == process::ProcessState::Dead || (*qp).pid == 0 { continue; }
             let ok = match which { 1 => (*qp).pid == objetivo, 2 => (*qp).pgid == objetivo, _ => (*qp).uid as u64 == objetivo };
@@ -15103,7 +15311,7 @@ fn sys_sched_rr_get_interval(pid: i32, interval_ptr: usize) -> i32 {
     }
     let ns = process::TIME_SLICE * crate::time::pit::NS_POR_TICK;
     let ts = [(ns / 1_000_000_000) as i64, (ns % 1_000_000_000) as i64];
-    let bytes = unsafe { core::slice::from_raw_parts(ts.as_ptr() as *const u8, 16) };
+    let bytes = crate::mem::plain::as_bytes(&ts);
     if paging::copy_to_user(interval_ptr, bytes).is_err() {
         return -14;
     }
@@ -15420,7 +15628,7 @@ fn sys_mq_getsetattr(mqdes: i32, newattr_ptr: usize, oldattr_ptr: usize) -> i32 
             return -14; // -EFAULT
         }
         let old = [q.flags as i64, q.maxmsg as i64, q.msgsize as i64, q.curmsgs as i64, 0i64, 0i64, 0i64, 0i64];
-        let bytes = unsafe { core::slice::from_raw_parts(old.as_ptr() as *const u8, 64) };
+        let bytes = crate::mem::plain::as_bytes(&old);
         if paging::copy_to_user(oldattr_ptr, bytes).is_err() {
             return -14;
         }
@@ -16329,7 +16537,7 @@ fn select_leer_set(ptr: usize, nbytes: usize) -> Result<[u64; SELECT_WORDS], i32
     let mut set = [0u64; SELECT_WORDS];
     if ptr != 0 && nbytes != 0 {
         if !verify_user_buffer(ptr, nbytes) { return Err(-14); }
-        let bytes = unsafe { core::slice::from_raw_parts_mut(set.as_mut_ptr() as *mut u8, nbytes) };
+        let bytes = &mut crate::mem::plain::slice_as_bytes_mut(&mut set)[..nbytes];
         if paging::copy_from_user(bytes, ptr, nbytes).is_err() { return Err(-14); }
     }
     Ok(set)
@@ -16337,7 +16545,7 @@ fn select_leer_set(ptr: usize, nbytes: usize) -> Result<[u64; SELECT_WORDS], i32
 
 fn select_escribir_set(ptr: usize, nbytes: usize, set: &[u64; SELECT_WORDS]) -> Result<(), i32> {
     if ptr != 0 && nbytes != 0 {
-        let bytes = unsafe { core::slice::from_raw_parts(set.as_ptr() as *const u8, nbytes) };
+        let bytes = &crate::mem::plain::slice_as_bytes(set)[..nbytes];
         if paging::copy_to_user(ptr, bytes).is_err() { return Err(-14); }
     }
     Ok(())
@@ -16527,7 +16735,7 @@ fn sys_cachestat(fd: i32, cstat_range_ptr: usize, cstat_ptr: usize, flags: u32) 
         return -22; // -EINVAL
     }
     let cstat_data = [1u64, 0u64, 0u64, 0u64, 0u64];
-    let bytes = unsafe { core::slice::from_raw_parts(cstat_data.as_ptr() as *const u8, 40) };
+    let bytes = crate::mem::plain::as_bytes(&cstat_data);
     if paging::copy_to_user(cstat_ptr, bytes).is_err() {
         return -14;
     }
@@ -16569,7 +16777,7 @@ fn sys_sigaltstack(uss_ptr: usize, uoss_ptr: usize) -> i32 {
             return -14; // -EFAULT
         }
         let old_st = [cur.sp, cur.flags as usize, cur.size];
-        let bytes = unsafe { core::slice::from_raw_parts(old_st.as_ptr() as *const u8, 24) };
+        let bytes = crate::mem::plain::as_bytes(&old_st);
         if paging::copy_to_user(uoss_ptr, bytes).is_err() {
             return -14;
         }
@@ -16754,6 +16962,8 @@ fn sys_arch_prctl(code: i32, addr: usize) -> i32 {
             if addr >= 0x0000_8000_0000_0000 {
                 return -14; // -EFAULT
             }
+            // SAFETY: escribe la base de GS de usuario (KERNEL_GS_BASE: `swapgs` la intercambia al volver) en ring 0; `addr` es canónica (< 0x8000_0000_0000,
+            // comprobado arriba), así que `wrmsr` no da #GP. No toca memoria de Rust.
             unsafe {
                 let low = addr as u32;
                 let high = (addr >> 32) as u32;
@@ -16768,6 +16978,8 @@ fn sys_arch_prctl(code: i32, addr: usize) -> i32 {
             if let Some(proc) = process::current_process() {
                 proc.fs_base = addr as u64;
             }
+            // SAFETY: escribe la base de FS en ring 0; `addr` es canónica (< 0x8000_0000_0000,
+            // comprobado arriba), así que `wrmsr` no da #GP. No toca memoria de Rust.
             unsafe {
                 let low = addr as u32;
                 let high = (addr >> 32) as u32;
@@ -16779,6 +16991,7 @@ fn sys_arch_prctl(code: i32, addr: usize) -> i32 {
             if addr == 0 || !verify_user_buffer(addr, 8) {
                 return -14; // -EFAULT
             }
+            // SAFETY: `rdmsr` de un MSR de arquitectura (siempre presente en x86-64) en ring 0; sin memoria.
             let val: u64 = unsafe {
                 let low: u32;
                 let high: u32;
@@ -16794,6 +17007,7 @@ fn sys_arch_prctl(code: i32, addr: usize) -> i32 {
             if addr == 0 || !verify_user_buffer(addr, 8) {
                 return -14; // -EFAULT
             }
+            // SAFETY: `rdmsr` de un MSR de arquitectura (siempre presente en x86-64) en ring 0; sin memoria.
             let val: u64 = unsafe {
                 let low: u32;
                 let high: u32;
@@ -17256,9 +17470,7 @@ fn sys_ptrace(request: i64, pid: i64, addr: usize, data: usize) -> i64 {
             }
             let target_pid = if pid == 0 { cur_pid } else { pid as u64 };
             if let Some(regs) = process::get_process_regs(target_pid) {
-                let bytes = unsafe {
-                    core::slice::from_raw_parts(&regs as *const process::UserRegs as *const u8, core::mem::size_of::<process::UserRegs>())
-                };
+                let bytes = crate::mem::plain::as_bytes(&regs);
                 if paging::copy_to_user(data, bytes).is_ok() {
                     0
                 } else {
@@ -17274,9 +17486,7 @@ fn sys_ptrace(request: i64, pid: i64, addr: usize, data: usize) -> i64 {
             }
             let target_pid = if pid == 0 { cur_pid } else { pid as u64 };
             let mut regs = process::UserRegs::default();
-            let bytes = unsafe {
-                core::slice::from_raw_parts_mut(&mut regs as *mut process::UserRegs as *mut u8, core::mem::size_of::<process::UserRegs>())
-            };
+            let bytes = crate::mem::plain::as_bytes_mut(&mut regs);
             if paging::copy_from_user(bytes, data, core::mem::size_of::<process::UserRegs>()).is_ok() {
                 if process::set_process_regs(target_pid, &regs) {
                     0

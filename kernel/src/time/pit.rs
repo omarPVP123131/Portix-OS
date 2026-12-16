@@ -449,6 +449,8 @@ pub fn tsc_deadline_after_ms(ms: u64) -> u64 {
 }
 #[inline(always)]
 pub fn read_tsc_now() -> u64 {
+    // SAFETY: `rdtsc` solo lee el contador de ciclos; no toca memoria. [T-224] Es el único
+    // sitio de `mem/` y `syscall/` que lo usa: los demás llaman a esta función.
     unsafe { core::arch::x86_64::_rdtsc() }
 }
 pub fn tsc_hz_estimate() -> u64 {

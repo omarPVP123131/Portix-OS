@@ -25,6 +25,9 @@
 // El montículo (`allocator.rs`, zona protegida) no se toca: sigue sirviendo
 // tablas de páginas, pilas de núcleo y estructuras internas.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+// Documentado en T-224.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use crate::arch::percpu::{ContadorCpu, MAX_CPUS};
 use crate::arch::spinlock::Spinlock;
@@ -218,6 +221,9 @@ pub fn init() -> usize {
 
 fn limpiar(paddr: usize) {
     let v = crate::mem::paging::phys_to_virt(paddr) as *mut u8;
+    // SAFETY: `paddr` es un marco del mapa recién asignado (lo llama `asignar_con` o la
+    // asignación contigua, antes de entregarlo): 4 KiB de RAM con alias del núcleo que
+    // nadie más tiene todavía.
     unsafe { core::ptr::write_bytes(v, 0, PAGE_SIZE); }
 }
 
@@ -295,9 +301,9 @@ fn take_from_cache() -> Option<usize> {
     let c = this_cache();
     let mut g = c.lock.try_lock()?;
     if g.n == 0 {
-        let t0 = unsafe { core::arch::x86_64::_rdtsc() };
+        let t0 = crate::time::pit::read_tsc_now();
         let mut e = ESTADO.lock();
-        let t1 = unsafe { core::arch::x86_64::_rdtsc() };
+        let t1 = crate::time::pit::read_tsc_now();
         while g.n < CACHE_BATCH {
             let i = match find_free(&mut e, true) { Some(i) => i, None => break };
             let k = g.n;
@@ -308,7 +314,7 @@ fn take_from_cache() -> Option<usize> {
         update_peak(&mut e);
         drop(e);
         PERFIL[0].fetch_add(t1.wrapping_sub(t0), Ordering::Relaxed);
-        PERFIL[1].fetch_add(unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t1), Ordering::Relaxed);
+        PERFIL[1].fetch_add(crate::time::pit::read_tsc_now().wrapping_sub(t1), Ordering::Relaxed);
         if g.n == 0 { return None; }
     }
     g.n -= 1;

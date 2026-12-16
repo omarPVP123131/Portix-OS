@@ -23,6 +23,9 @@
 //! despiertan en el mismo futex. En memoria privada la clave sigue siendo
 //! `(cr3, uaddr)`, también sin la marca, igual que en Linux.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+// Documentado en T-224.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use crate::arch::Spinlock;
 use crate::process::{self, ProcessState};
 
@@ -367,19 +370,25 @@ pub fn destrabar_sin_plazo(ahora: u64) -> u64 {
 /// (`preparar_espera` con la señal pendiente: EINTR), como antes de T-190.
 pub fn vaciar_si_libre(pid: u64) -> bool {
     let rflags: u64;
+    // SAFETY: lee RFLAGS por la pila (push y pop equilibrados) y cierra IF en ring 0; abajo
+    // se restaura IF a su valor de `rflags`.
     unsafe { core::arch::asm!("pushfq; pop {}; cli", out(reg) rflags, options(nomem)); }
     let hecho = match TABLA.try_lock() {
         Some(mut tabla) => { vaciar_pid(&mut tabla, pid); true }
         None => false,
     };
+    // SAFETY: IF estaba a 1 al entrar (`rflags`): se restaura tal cual.
     if rflags & 0x200 != 0 { unsafe { core::arch::asm!("sti", options(nomem, nostack)); } }
     hecho
 }
 
 pub(crate) fn poner_listo(pid: u64, forzar: bool) {
-    if let Some(guard) = process::PROCESS_TABLE.try_lock() {
-        for p in &guard.processes {
-            let ptr = p.as_ptr() as *mut process::Process;
+    if let Some(mut guard) = process::PROCESS_TABLE.try_lock() {
+        for p in guard.processes.iter_mut() {
+            let ptr = p.as_mut_ptr();
+            // SAFETY: con el cerrojo de la tabla tomado (`guard`, acceso exclusivo); toda
+            // ranura es un `Process` válido: a cero (`Dead`) desde `ProcessTable::new` o
+            // escrita entera al crear el proceso.
             unsafe {
                 // Never touch a Running process (T-015/28 orphan factory): a
                 // force-wake used to flip a process that was still executing to
@@ -401,6 +410,11 @@ pub(crate) fn poner_listo(pid: u64, forzar: bool) {
         }
     } else {
         // Reentrada con el cerrojo tomado: se accede igual, sólo se toca `state`.
+        // SAFETY: ranuras válidas como arriba (la tabla es estática). Sin el cerrojo: quien lo
+        // tiene es esta CPU más arriba en la pila (reentrada) u otra. Es la excepción al
+        // contrato de lectura de `as_mut_ptr` (T-005): solo se escriben `state` y
+        // `sleep_until`, palabras alineadas que x86-64 escribe de una vez, de una ranura
+        // Blocked; el planificador relee el estado con el cerrojo antes de usarla.
         unsafe {
             let tabla = &*process::PROCESS_TABLE.as_mut_ptr();
             for p in &tabla.processes {

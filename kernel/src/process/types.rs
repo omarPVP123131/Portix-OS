@@ -324,36 +324,38 @@ pub enum ProcessState {
     Stopped = 5,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Default, Debug)]
-pub struct UserRegs {
-    pub r15: u64,
-    pub r14: u64,
-    pub r13: u64,
-    pub r12: u64,
-    pub rbp: u64,
-    pub rbx: u64,
-    pub r11: u64,
-    pub r10: u64,
-    pub r9:  u64,
-    pub r8:  u64,
-    pub rax: u64,
-    pub rcx: u64,
-    pub rdx: u64,
-    pub rsi: u64,
-    pub rdi: u64,
-    pub orig_rax: u64,
-    pub rip: u64,
-    pub cs:  u64,
-    pub eflags: u64,
-    pub rsp: u64,
-    pub ss:  u64,
-    pub fs_base: u64,
-    pub gs_base: u64,
-    pub ds:  u64,
-    pub es:  u64,
-    pub fs:  u64,
-    pub gs:  u64,
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Clone, Copy, Default, Debug)]
+    pub struct UserRegs {
+        pub r15: u64,
+        pub r14: u64,
+        pub r13: u64,
+        pub r12: u64,
+        pub rbp: u64,
+        pub rbx: u64,
+        pub r11: u64,
+        pub r10: u64,
+        pub r9:  u64,
+        pub r8:  u64,
+        pub rax: u64,
+        pub rcx: u64,
+        pub rdx: u64,
+        pub rsi: u64,
+        pub rdi: u64,
+        pub orig_rax: u64,
+        pub rip: u64,
+        pub cs:  u64,
+        pub eflags: u64,
+        pub rsp: u64,
+        pub ss:  u64,
+        pub fs_base: u64,
+        pub gs_base: u64,
+        pub ds:  u64,
+        pub es:  u64,
+        pub fs:  u64,
+        pub gs:  u64,
+    }
 }
 
 /// [CICLO 48] Capacidad de la cola de senales de tiempo real por proceso.
@@ -755,13 +757,15 @@ pub struct ProcessSnapshot {
     pub sin_mm: bool,
 }
 
-#[repr(C)]
-#[derive(Copy, Clone, Default)]
-pub struct Tms {
-    pub tms_utime: i64,
-    pub tms_stime: i64,
-    pub tms_cutime: i64,
-    pub tms_cstime: i64,
+crate::mem::plain::plain_struct! {
+    #[repr(C)]
+    #[derive(Copy, Clone, Default)]
+    pub struct Tms {
+        pub tms_utime: i64,
+        pub tms_stime: i64,
+        pub tms_cutime: i64,
+        pub tms_cstime: i64,
+    }
 }
 
 #[derive(Clone, Copy)]

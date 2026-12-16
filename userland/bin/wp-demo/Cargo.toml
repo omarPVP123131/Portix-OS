@@ -1,6 +1,6 @@
 [package]
 name = "wp-demo"
-version = "2.2.0-alpha.15"
+version = "2.2.0-alpha.16"
 edition = "2021"
 
 [dependencies]

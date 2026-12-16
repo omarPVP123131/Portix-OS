@@ -36,6 +36,13 @@ Linux ([RFC-0012](plan/rfc/RFC-0012-modelo-dos-abis.md)).
   mediar atributos u otras líneas de comentario, no una línea en blanco). Al documentar un bloque
   de la deuda, `python3 scripts/verificar_reglas.py --actualizar-deuda` lo quita de la lista; un
   módulo que se queda sin deuda pasa a llevar `#![deny(clippy::undocumented_unsafe_blocks)]`.
+  `kernel/src/mem/` y `kernel/src/syscall/` ya están enteros sin deuda (T-224).
+- Una estructura que cruza la frontera con el usuario como bytes se declara con
+  `crate::mem::plain::plain_struct!` y se ve con `mem::plain::{as_bytes, as_bytes_mut,
+  slice_as_bytes, read_from}`, no con `slice::from_raw_parts` a mano. La macro comprueba al
+  compilar que todos los campos son `Plain` y que no hay relleno implícito (el relleno se declara
+  como campo `_padN`, a cero): así no se filtran bytes del núcleo al usuario. `read_from`
+  comprueba el tamaño y lee sin exigir alineamiento (T-224).
 - Propagar errores con `?` antes que con `match` anidados.
 - En el núcleo, `alloc::vec::Vec` y `core::…`, nunca `std::`.
 

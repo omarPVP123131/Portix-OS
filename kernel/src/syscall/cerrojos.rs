@@ -17,6 +17,9 @@
 //!   comparten `dup` y `fork`; se suelta con LOCK_UN o al cerrar el ÚLTIMO fd
 //!   que la referencia. Es independiente de los cerrojos POSIX.
 
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+// Documentado en T-224.
+#![deny(clippy::undocumented_unsafe_blocks)]
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use super::Flock;
@@ -295,7 +298,7 @@ pub fn fcntl_cerrojo(fd: i32, cmd: i32, arg: usize) -> i64 {
     let tam_fl = core::mem::size_of::<Flock>();
     if arg == 0 || !super::verify_user_buffer(arg, tam_fl) { return EFAULT as i64; }
     let mut fl = Flock::default();
-    let b = unsafe { core::slice::from_raw_parts_mut(&mut fl as *mut Flock as *mut u8, tam_fl) };
+    let b = crate::mem::plain::as_bytes_mut(&mut fl);
     if crate::mem::paging::copy_from_user(b, arg, tam_fl).is_err() { return EFAULT as i64; }
     let (entrada, dueno) = {
         let p = match process::current_process() { Some(p) => p, None => return EBADF as i64 };
@@ -334,7 +337,7 @@ pub fn fcntl_cerrojo(fd: i32, cmd: i32, arg: usize) -> i64 {
             }
             None => fl.l_type = F_UNLCK,
         }
-        let o = unsafe { core::slice::from_raw_parts(&fl as *const Flock as *const u8, tam_fl) };
+        let o = crate::mem::plain::as_bytes(&fl);
         if crate::mem::paging::copy_to_user(arg, o).is_err() { return EFAULT as i64; }
         return 0;
     }

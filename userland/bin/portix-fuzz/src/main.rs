@@ -11,7 +11,7 @@ mod stress;
 
 use portix_rt::println;
 use portix_rt::syscall::{
-    sys_close, sys_fallocate, sys_getpid, sys_mincore, sys_mmap, sys_munmap, sys_open, sys_read, sys_recvfrom,
+    sys_close, sys_fallocate, sys_getpid, sys_mincore, sys_mmap, sys_mremap, sys_munmap, sys_open, sys_read, sys_recvfrom,
     sys_sendto, sys_socket, sys_socketpair, sys_stat, sys_unlink, sys_uptime, sys_write,
 };
 
@@ -215,14 +215,20 @@ fn run_classic_suite() -> i32 {
     let io_lengths_bounded = huge_io_lengths_are_bounded();
     println!("  -> sendto/write/recvfrom/fallocate with 1 TiB: {}",
              if io_lengths_bounded { "bounded errors, no kernel allocation" } else { "NOT bounded as expected" });
+    // Fase 6 [T-224]: mremap que mueve un rango con un hueco.
+    println!("[*] Starting Phase 6: mremap of a range with a hole...");
+    let hole_faults = mremap_with_hole_faults();
+    println!("  -> mremap(MREMAP_MAYMOVE) over an unmapped page: {}",
+             if hole_faults { "EFAULT, source kept" } else { "NOT rejected as expected" });
     // [2.2.0] Antes el PASS se imprimía siempre. Ahora exige que el núcleo
     // haya rechazado las 24 llamadas con punteros inválidos y las 24 con
     // descriptores fuera de rango (llegar aquí ya prueba que no hubo pánico).
     // [T-240] Y que mincore con una longitud enorme devuelva ENOMEM.
     // [T-241] Y que sockets y fallocate acoten longitudes de 1 TiB.
+    // [T-224] Y que mremap de un rango con hueco dé EFAULT.
     let (expected_ptr_rejections, expected_fd_rejections) = (bad_ptrs.len() as u32 * 3, bad_fds.len() as u32 * 3);
     if rejected_faults == expected_ptr_rejections && rejected_ebadf == expected_fd_rejections && iterations == 10_000
-        && huge_lengths_rejected && io_lengths_bounded
+        && huge_lengths_rejected && io_lengths_bounded && hole_faults
     {
         println!("\n[PORTIX-FUZZ-PASS] {} llamadas: {}/{} punteros invalidos y {}/{} fd fuera de rango rechazados, sin panico",
                  iterations + expected_ptr_rejections + expected_fd_rejections, rejected_faults, expected_ptr_rejections, rejected_ebadf, expected_fd_rejections);
@@ -318,4 +324,33 @@ fn huge_io_lengths_are_bounded() -> bool {
     let _ = sys_munmap(page, PAGE);
     pair_send == EFAULT && udp_send == EMSGSIZE && udp_write == EMSGSIZE && udp_receive == EAGAIN
         && fill == ENOSPC && overflow == EFBIG
+}
+
+/// [T-224] `mremap(MREMAP_MAYMOVE)` de dos páginas cuya segunda no está
+/// mapeada, con la página siguiente ocupada para que no pueda crecer en su
+/// sitio. Antes el núcleo copiaba el origen sin comprobarlo y el hueco era un
+/// fallo de página en el núcleo. Como Linux, devuelve EFAULT y el origen sigue
+/// mapeado con sus datos.
+fn mremap_with_hole_faults() -> bool {
+    const EFAULT: i64 = -14;
+    const PAGE: usize = 4096;
+    const MREMAP_MAYMOVE: i32 = 1;
+    const MARK: u8 = 0x5A;
+    let mapped = sys_mmap(0, 3 * PAGE, 3, 0x22); // PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS
+    if mapped <= 0 {
+        return false;
+    }
+    let first = mapped as usize;
+    let _ = sys_munmap(first + PAGE, PAGE); // el hueco, dentro del rango que se mueve
+    // SAFETY: la primera página acaba de mapearse con escritura y es de este proceso.
+    unsafe { core::ptr::write_volatile(first as *mut u8, MARK) };
+    let moved = sys_mremap(first, 2 * PAGE, 3 * PAGE, MREMAP_MAYMOVE, 0);
+    // SAFETY: si el núcleo rechazó la llamada, la primera página sigue mapeada.
+    let kept = moved == EFAULT && unsafe { core::ptr::read_volatile(first as *const u8) } == MARK;
+    let _ = sys_munmap(first, PAGE);
+    let _ = sys_munmap(first + 2 * PAGE, PAGE);
+    if moved > 0 {
+        let _ = sys_munmap(moved as usize, 3 * PAGE);
+    }
+    kept
 }

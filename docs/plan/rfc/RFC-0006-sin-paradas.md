@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: escalera reenvío → NMI → aislar; lints primero en lo alcanzable desde usuario; fuzzer 5 min por push y 60 cada noche)
 - **Etapa:** B
 - **Depende de:** RFC-0002 (texto de la promesa)
-- **Tickets:** T-060 … T-066, T-143, T-225, T-240 … T-242
+- **Tickets:** T-060 … T-066, T-143, T-225, T-240 … T-243
 - **Sustituye / absorbe:** `DISENO_NUCLEO.md` §2.1, principios 2–3, fase 0
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -140,6 +140,12 @@ la tabla la genera una macro y los tipos impiden saltársela.
   además que `realloc` no llevaba bien las cuentas del montón al crecer en el sitio ni al encoger
   (T-242): con `bytes_en_uso` por debajo de cero, `monticulo_con_margen` niega marcos que sí hay, y
   contando de menos dejaría a los programas agotar el montón del núcleo.
+- **2026-11-28 · Hallazgo de T-224 (documentar cada `unsafe`).** Al justificar el
+  `copy_nonoverlapping` de `mremap` entre direcciones de usuario no había nada que lo hiciera
+  correcto: con `MREMAP_MAYMOVE` y un hueco en el origen era un fallo de página en el núcleo, que
+  lo paraba (T-243). Es la vía «fallo de página del núcleo sobre memoria de usuario no resoluble» y
+  «accesos directos fuera de las rutinas de copia» de la tabla del Problema; `UserPtr`/`UserSlice`
+  (T-061) la cierran para todo el núcleo.
 
 ## Criterio de aceptación
 

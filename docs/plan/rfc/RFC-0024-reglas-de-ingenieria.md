@@ -69,6 +69,9 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
    texto del bloque: modificarlo cuenta como nuevo, moverlo no) y si la lista guarda entradas que ya
    no son deuda; la lista solo baja. Cada módulo sin deuda, y solo esos, lleva
    `#![deny(clippy::undocumented_unsafe_blocks)]`, y la CI pasa `scripts/clippy_safety.py`.
+   `kernel/src/syscall/` y `kernel/src/mem/` ya están enteros así (T-224: la deuda baja de 988 a
+   673); las estructuras que se ven como bytes pasan por `mem::plain`, que impide al compilar el
+   relleno implícito.
 8. **Cero avisos del compilador:** se corrigen los de hoy y el núcleo compila con `-D warnings` (T-096,
    hecho: `#![deny(warnings)]` en el crate, comprobado por `scripts/verificar_reglas.py`); el cargador
    UEFI, igual (T-218).

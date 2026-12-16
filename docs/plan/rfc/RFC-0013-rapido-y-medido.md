@@ -68,7 +68,7 @@ Ninguna abierta.
   - `boot_cd.img` (BIOS), 57 MB: cargador, núcleo de 3,8 MB y la raíz (`PXRDISK1`) de 51 MB;
   - `efi.img` (UEFI), 74 MB: `BOOTX64.EFI`, el núcleo, la misma raíz otra vez y unos 16 MB de ceros;
   - la raíz: 16 MB de bibliotecas de Debian, 8 MB de `gconv`, 7 MB de `arranque.img` (la zona de
-    arranque que copia `install`, con el núcleo tres veces) y 7 MB de `/bin`.
+    arranque que copia `install`, con el núcleo tres veces; medido en T-238: 4,8 MB con datos de más) y 7 MB de `/bin`.
 
   La ISO no va comprimida: con `xz` queda en 22 MB. El margen de la FAT es T-235, la copia doble
   T-236, `gconv` T-237, `arranque.img` T-238 y la compresión T-239. Se adelantan a la etapa 0 como
@@ -90,5 +90,6 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 | `ece7ace` | T-235 hecho: la FAT de UEFI de la ISO mide sus ficheros más 1 MiB (el build se para fuera de 1 a 2 MiB libres); `portix.iso` de 132 098 048 a 117 417 984 bytes; arranca en los cuatro casos de `ci_arranque.py`; certificado 3178/3178/0 en la run 49727256002 |
 | `a74c6dd` | T-237 hecho: `scripts/paquetes_base.py` deja los 8 conversores `gconv` del conjunto base de glibc (165 KB de 8 MB) y quita la configuración y la caché que nombraban los demás; `iconv` a UTF-16 y a ISO-8859-1 probado con una sonda dinámica, y el resto vuelve con `pkg deb-add libc6`; la raíz baja 7 902 002 bytes y `portix.iso` de 117 417 984 a 100 534 272; certificado 3183/3183/0 en la run 49738089116 |
 | `adec8ca` | T-236 hecho: la raíz va una sola vez en `portix.iso`; stage2 lee `\PORTIX\ROOTFS.PXR` de dentro de `efi.img` por su posición en el CD (el build la escribe tras la marca `PXRCDREL` y se para con dos copias); `portix.iso` de 100 534 272 a 55 621 632 bytes; certificado 3183/3183/0 en la run 49740652417 |
+| `4c4fbc2` | T-238 hecho: `install` compone la zona de arranque con piezas de la raíz (`arranque.img` con ceros donde va el núcleo, el núcleo una vez y `arranque.piezas`), comprobadas contra `portix.img` en el build; `ci_arranque.py` instala desde la ISO y arranca el disco en BIOS y UEFI; la raíz baja 4 784 128 bytes y `portix.iso` de 55 621 632 a 50 401 280; certificado 3183/3183/0 en la run 49744105068 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

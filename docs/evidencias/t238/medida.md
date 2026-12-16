@@ -106,3 +106,14 @@ Instalacion completada. Quita la ISO y arranca desde ese disco
 
 La ext2 instalada tiene 1168 bloques libres más que la de antes (510 426 frente a 509 258): los
 mismos que baja `rootfs.pxr`.
+
+## Certificación
+
+Run 49744105068 (`4c4fbc2`): la construcción con `ci_arranque.py` (los seis casos, con la
+instalación desde la ISO y los dos arranques del disco instalado), todos los trozos de la suite
+completa y las comprobaciones del repositorio en verde. Anotación de la certificación:
+
+```
+CERTIFICA: la unión de los trozos equivale a la suite completa
+  TOTAL: 3183 | PASSED: 3183 | FAILED: 0  (esperadas: 3183)
+```

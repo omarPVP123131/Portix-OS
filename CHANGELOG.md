@@ -6,7 +6,23 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.3. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con el nightly fijado, T-219, run 49675492342, `4da3542`, la última; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.4. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con el nightly fijado, T-219, run 49675492342, `4da3542`, la última; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+
+## [v2.2.0-alpha.4] - 2026-11-28 (preversión de la 2.2.0: la línea base termina en la CI)
+
+Cuarta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.3. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
+
+**Herramientas: la línea base con KVM termina y no calla (T-220, RFC-0014).** Decisión del usuario: cerrar las preocupaciones antes del escritorio. Salidas en [`docs/evidencias/t220/`](docs/evidencias/t220/antes.md).
+- *Antes:* el paso «Línea base con KVM» salía siempre con 124 (el `timeout 2100` lo mataba; runs 48935966266 y 49521756768) y el job quedaba en verde (`continue-on-error` y `--ci` salía 0). La causa, vista en local con `py-spy`: `curl` guarda `px-banco` con 0644, y desde T-189 `execve` exige el permiso de ejecución. La medida `fork` + `execve` fallaba (`BANCO-ERROR execve errno=127`), px-banco salía sin `BANCO-FIN`, y el script esperaba `BANCO-FIN` durante 3600 s con cada Portix. Alpine y Debian no llegaban a medirse.
+- *Cambio:*
+  - Portix hace `chmod 755 /root/px-banco` tras descargarlo, y la medida espera `BANCO-FIN` o `BANCO-ERROR`;
+  - `--limite SEG`: cada espera se recorta al límite global; al agotarse se corta lo que esté en marcha, lo que falta sale como «sin medir» y la tabla se publica con lo medido. La CI usa `--limite 1800` dentro del `timeout 2100`, y anota la salida 124 si aun así salta;
+  - cada sistema con error es una anotación `::error` (antes `::warning`, con los saltos de línea escapados) y el script sale 1 también con `--ci`: el paso queda en rojo, sin frenar la release;
+  - la consola de cada sistema se guarda según llega (`build/linea_base/<sistema>_consola.log`) y el script dice por dónde va;
+  - px-banco escribe el `errno` del `execve` del hijo, que el padre no ve;
+  - Alpine y Debian buscan el disco de px-banco por su etiqueta (`findfs LABEL=BANCO`): Linux sondea los discos en paralelo y `sda`/`sdb` pueden salir cambiados. Al arreglar lo anterior, Debian montó su raíz como `sdb1`, el `mount /dev/sdb` falló y la medida salió como «px-banco no terminó». Ahora un disco sin montar dice eso.
+- *Control:* `scripts/test_linea_base.py` (25 pruebas, 8 nuevas): esperar varias marcas, el límite global, la tabla con un sistema sin medir, la anotación `::error` en una sola línea, el `chmod` antes de lanzar px-banco y la etiqueta del disco. En local (TCG), Portix entero en 56 s con sus 13 medidas (antes, colgado), y con `--limite 40` se corta a los 40 s: publica las 2 medidas hechas, da dos `::error` y sale 1.
+- *Resultado:* pendiente de la suite completa.
 
 ## [v2.2.0-alpha.3] - 2026-11-28 (preversión de la 2.2.0: nightly de Rust fijado)
 

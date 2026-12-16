@@ -155,7 +155,11 @@ jobs:
 
       # [2.2.0] Línea base con KVM: Portix, Alpine 3.25 y Debian 13 en la misma
       # VM con el mismo binario estático (scripts/linea_base.py, docs/LINEA_BASE.md).
-      # Sólo con la suite completa; informa (resumen del job y una anotación), no falla.
+      # Sólo con la suite completa; informa (resumen del job y una anotación).
+      # [T-220] No frena la release (continue-on-error), pero tampoco calla: el
+      # límite propio (--limite 1800) corta a tiempo y publica lo medido; un
+      # sistema sin terminar o con error sale como ::error y deja el paso en rojo,
+      # y si aun así salta el timeout de fuera (124), también lo dice.
       - name: Caché de las imágenes de Alpine y Debian
         if: env.COMPLETA == 'true'
         uses: actions/cache@v5
@@ -171,7 +175,13 @@ jobs:
         timeout-minutes: 40
         env:
           PORTIX_CACHE_BASE: ${{ runner.temp }}/linea-base
-        run: timeout 2100 python3 -u scripts/linea_base.py --ci
+        run: |
+          rc=0
+          timeout 2100 python3 -u scripts/linea_base.py --ci --limite 1800 || rc=$?
+          if [ "$rc" = 124 ]; then
+            echo "::error title=linea base::timeout 2100 agotado (salida 124): la línea base no terminó ni con su límite de 1800 s"
+          fi
+          exit "$rc"
 
       # [2.1.1] Dos niveles para no frenar el desarrollo:
       #   - push a master y PR: suite RÁPIDA (job `rapida`, secciones sin

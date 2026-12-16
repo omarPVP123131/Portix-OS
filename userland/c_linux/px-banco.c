@@ -157,6 +157,10 @@ static void op_fork_exec(void) {
         char *argv[] = { yo, "--nada", NULL };
         char *envp[] = { NULL };
         execve(yo, argv, envp);
+        /* [T-220] El errno del hijo: el padre sólo ve el 127. */
+        char m[64];
+        int n = snprintf(m, sizeof m, "BANCO-ERROR execve-hijo errno=%d\n", errno);
+        if (n > 0 && write(1, m, (size_t)n) < 0) _exit(126);
         _exit(127);
     }
     int st;

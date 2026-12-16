@@ -431,9 +431,12 @@ def aceleracion(modo):
 class VM:
     """QEMU con la consola serie por stdio y un registro con marca de tiempo."""
 
-    def __init__(self, discos, accel, extra=(), console=("-serial", "stdio")):
+    def __init__(self, discos, accel, extra=(), console=("-serial", "stdio"), registro=None):
         self.buf = bytearray()
         self.lock = threading.Lock()
+        # [T-220] La consola se escribe según llega: si algo se cuelga, el registro dice dónde
+        # (antes solo se guardaba al terminar, y un cuelgue no dejaba nada).
+        self.registro = open(registro, "wb") if registro else None
         cmd = ["qemu-system-x86_64", "-m", "512M", "-smp", "2", *discos,
                "-netdev", "user,id=u1", "-device", "e1000,netdev=u1",
                "-display", "none", *console, "-monitor", "none", *accel, *extra]
@@ -454,6 +457,9 @@ class VM:
             with self.lock:
                 self.buf.extend(b)
                 self.llegadas.append((len(self.buf), time.time()))
+            if self.registro:
+                self.registro.write(b)
+                self.registro.flush()
 
     def horas_banco(self, desde=0):
         """[(hora de llegada, medida, ops)] de cada línea BANCO desde `desde`."""
@@ -476,11 +482,14 @@ class VM:
             return self.buf[desde:].decode(errors="replace")
 
     def esperar(self, patron, desde=0, timeout=60.0):
+        """Espera `patron` (o cualquiera de una tupla de patrones) desde `desde`."""
         fin = time.monotonic() + timeout
-        p = patron.encode()
+        if LIMITE_FIN is not None:
+            fin = min(fin, LIMITE_FIN)
+        ps = [x.encode() for x in ((patron,) if isinstance(patron, str) else patron)]
         while time.monotonic() < fin:
             with self.lock:
-                if p in self.buf[desde:]:
+                if any(p in self.buf[desde:] for p in ps):
                     return True
             if self.p.poll() is not None:
                 return False
@@ -509,6 +518,13 @@ class VM:
             self.p.wait(timeout=10)
         except Exception:
             pass
+        if self.registro:
+            self.registro.close()
+
+
+def registro_vivo(sistema):
+    """[T-220] build/linea_base/<sistema>_consola.log, escrito según llega."""
+    return (SALIDA_SERIE.parent / f"{sistema}_consola.log") if SALIDA_SERIE else None
 
 
 def _linux_comun(vm, res, disco_dev, ms, reps, espera):
@@ -518,9 +534,19 @@ def _linux_comun(vm, res, disco_dev, ms, reps, espera):
     m = re.search(r"\n(\d+\.\d+\S*)\r?\n", t)
     res["nucleo"] = m.group(1) if m else ""
     # El controlador ext4 monta el ext2 del disco; en Alpine hay que cargarlo.
-    ok, t = vm.orden(f"modprobe ext4 2>/dev/null; mkdir -p /mnt/b && mount -t ext4 {disco_dev} /mnt/b"
-                     " && sha256sum /mnt/b/px-banco", timeout=60)
+    # [T-220] El disco se busca por su etiqueta (BANCO, de disco_banco): Linux
+    # sondea los discos en paralelo y sda/sdb pueden salir cambiados (Debian montó
+    # su raíz como sdb1, y el mount de /dev/sdb falló). `disco_dev` queda de reserva.
+    ok, t = vm.orden(f"modprobe ext4 2>/dev/null; d=$(findfs LABEL=BANCO 2>/dev/null || echo {disco_dev}); "
+                     "echo DISCO=$d; mkdir -p /mnt/b && mount -t ext4 $d /mnt/b && sha256sum /mnt/b/px-banco",
+                     timeout=60)
+    m = re.search(r"DISCO=(/dev/\w+)", t)
+    disco_dev = m.group(1) if m else disco_dev
+    res["disco_banco"] = disco_dev
     res["sha256_invitado"] = (re.search(r"\b([0-9a-f]{64})\b", t) or [None, None])[1]
+    if not res["sha256_invitado"]:
+        res["error"] = f"no se montó el disco de px-banco ({disco_dev}): " + t[-300:]
+        return
     dev = disco_dev.rsplit("/", 1)[-1]
     _, t0 = vm.orden(f"cat /sys/block/{dev}/stat", timeout=30)
     ok, t = vm.orden(f"/mnt/b/px-banco /mnt/b {ms} {reps}", timeout=1800)
@@ -535,7 +561,8 @@ def _linux_comun(vm, res, disco_dev, ms, reps, espera):
 def medir_alpine(iso, disco, accel, ms, reps, espera):
     res = {"sistema": "alpine", "titulo": "Alpine 3.25", "version": ALPINE["nombre"]}
     vm = VM(["-drive", f"file={disco},format=raw,if=ide,index=0,media=disk",
-             "-drive", f"file={iso},format=raw,if=ide,index=2,media=cdrom,readonly=on", "-boot", "d"], accel)
+             "-drive", f"file={iso},format=raw,if=ide,index=2,media=cdrom,readonly=on", "-boot", "d"], accel,
+            registro=registro_vivo("alpine"))
     try:
         if not vm.esperar("boot:", timeout=120):
             return {**res, "error": "sin prompt de syslinux"}
@@ -560,7 +587,8 @@ def medir_debian(base, disco, accel, ms, reps, espera, tmp):
     subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-b", str(base), "-F", "qcow2", str(capa)],
                    check=True)
     vm = VM(["-drive", f"file={capa},format=qcow2,if=ide,index=0,media=disk",
-             "-drive", f"file={disco},format=raw,if=ide,index=1,media=disk"], accel)
+             "-drive", f"file={disco},format=raw,if=ide,index=1,media=disk"], accel,
+            registro=registro_vivo("debian"))
     try:
         if not vm.esperar("login:", timeout=900):
             return {**res, "error": "sin login:"}
@@ -578,6 +606,14 @@ def medir_debian(base, disco, accel, ms, reps, espera, tmp):
 SALIDA_SERIE = None
 # --accesos: traza de QEMU con los accesos a dispositivos (sólo Portix; frena la VM).
 ACCESOS = False
+# [T-220] Límite global (time.monotonic() en que se acaba; None = sin límite). Toda
+# espera de la consola se recorta a él: al agotarse, el sistema en curso sale con
+# error, los que faltan se dan por no medidos y la tabla se publica igual.
+LIMITE_FIN = None
+
+
+def tiempo_agotado():
+    return LIMITE_FIN is not None and time.monotonic() >= LIMITE_FIN
 
 
 def serie_por_op(t):
@@ -696,11 +732,12 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, traces=True):
     res["consola"] = qemu_console.console_mode()
     marcas = None
     vm = VM(["-drive", f"file={copia},format=raw,if=ide,index=0,media=disk"], accel,
-            console=qemu_console.console_args())
+            console=qemu_console.console_args(), registro=registro_vivo(res["sistema"]))
     prompt = "root@portix:"
     try:
         # La consola serie de Portix dibuja el prompt al recibir entrada: tras
         # registrarse init, un retorno de carro cada 0,5 s hasta que aparece.
+        log(f"{res['sistema']}: arrancando")
         if not vm.esperar("init process PID=1 registered", timeout=900):
             return {**res, "error": "init no arrancó; últimos bytes de la serie: " + vm.texto(max(0, vm.largo() - 400))}
         listo = False
@@ -712,6 +749,7 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, traces=True):
         if not listo:
             return {**res, "error": "sin prompt"}
         res["arranque_s"] = time.monotonic() - vm.t0
+        log(f"{res['sistema']}: prompt a los {res['arranque_s']:.0f} s")
         time.sleep(espera)
 
         def consola(linea, patron, timeout):
@@ -728,6 +766,10 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, traces=True):
                         "guardado exitosamente", 600)
         if not ok:
             return {**res, "error": "no se pudo descargar px-banco: " + t[-300:]}
+        # [T-220] curl lo guarda 0644 y, desde T-189, execve exige el permiso de
+        # ejecución: sin esto, la medida fork+execve fallaba (EACCES en el hijo).
+        consola("run chmod 755 /root/px-banco", prompt, 60)
+        log(f"{res['sistema']}: px-banco descargado")
         if not traces:
             # Sólo dmesg para las trazas de procesos; se comprueba leyendo el nodo.
             # Se sincroniza con la línea de salida "\nTRAZAS", no con el eco de la orden
@@ -744,8 +786,12 @@ def medir_portix(img, binario, accel, ms, reps, espera, tmp, traces=True):
                 return {**res, "error": "no se pudo poner process_traces a 0: " + t[-300:]}
         _, t0 = consola("cat /proc/perfil_disco", "ext2_bloques_directos", 60)
         inicio_banco = vm.largo()
-        ok, t = consola(f"run /root/px-banco /root {ms} {reps}", "BANCO-FIN", 3600)
-        if ok:
+        log(f"{res['sistema']}: px-banco en marcha")
+        # [T-220] También BANCO-ERROR: px-banco sale al primer fallo, y esperar sólo
+        # BANCO-FIN colgaba la línea base una hora (el paso de CI se cortaba sin resultado).
+        ok, t = consola(f"run /root/px-banco /root {ms} {reps}", ("BANCO-FIN", "BANCO-ERROR"), 3600)
+        log(f"{res['sistema']}: px-banco " + ("terminó" if "BANCO-FIN" in t else "falló o no terminó"))
+        if ok and "BANCO-FIN" in t:
             _, t1 = consola("cat /proc/perfil_disco", "ext2_bloques_directos", 60)
             antes, despues = analizar_perfil_disco(t0), analizar_perfil_disco(t1)
             res["tsc_hz"] = despues.get("tsc_hz", 0)
@@ -782,10 +828,14 @@ def main():
     ap.add_argument("--espera", type=float, default=15.0, help="segundos en reposo tras arrancar")
     ap.add_argument("--salida", type=Path, default=SALIDA)
     ap.add_argument("--ci", action="store_true",
-                    help="GitHub Actions: tabla en el resumen del job y en una anotación; sale 0 aunque falle algo")
+                    help="GitHub Actions: tabla en el resumen del job y en una anotación; cada error, "
+                         "una anotación ::error (sale 1 si alguno falla)")
     ap.add_argument("--accesos", action="store_true",
                     help="cuenta los accesos a dispositivos por operación (traza de QEMU; las medidas salen más lentas)")
     ap.add_argument("--tabla", type=Path, help="sólo redibuja la tabla de un resultados.json ya medido")
+    ap.add_argument("--limite", type=float, default=0,
+                    help="segundos para todo (0 = sin límite): al agotarse se corta lo que esté en "
+                         "marcha, se publica lo medido y cada sistema sin terminar sale como error")
     args = ap.parse_args()
     if args.tabla:
         print(tabla_markdown(json.loads(args.tabla.read_text())["resultados"]), end="")
@@ -793,7 +843,9 @@ def main():
     sistemas = [s.strip() for s in args.sistemas.split(",") if s.strip()]
     accel, nombre_accel = aceleracion(args.accel)
     args.salida.mkdir(parents=True, exist_ok=True)
-    global SALIDA_SERIE, ACCESOS
+    global SALIDA_SERIE, ACCESOS, LIMITE_FIN
+    if args.limite > 0:
+        LIMITE_FIN = time.monotonic() + args.limite
     SALIDA_SERIE = args.salida / "portix_serial.log"
     ACCESOS = args.accesos
     binario = args.salida / "px-banco"
@@ -805,6 +857,11 @@ def main():
         for s in sistemas:
             log(f"=== {s} ===")
             t0 = time.monotonic()
+            if tiempo_agotado():
+                r = {"sistema": s, "error": f"sin medir: límite global de {args.limite:.0f} s agotado"}
+                log(f"{s}: {r['error']}")
+                resultados.append(r)
+                continue
             if s in ("portix", "portix-no-traces"):
                 r = medir_portix(args.img, binario, accel, args.ms, args.reps, args.espera, tmp,
                                  traces=(s == "portix"))
@@ -819,6 +876,9 @@ def main():
                 raise SystemExit(f"[linea-base] sistema desconocido: {s}")
             if r.get("sha256_invitado") and r["sha256_invitado"] != sha:
                 r["error"] = f"el binario del invitado no es el compilado ({r['sha256_invitado'][:16]}…)"
+            if tiempo_agotado():
+                r["error"] = (f"límite global de {args.limite:.0f} s agotado durante la medida"
+                              + (f" ({r['error']})" if r.get("error") else ""))
             r["duracion_s"] = round(time.monotonic() - t0, 1)
             log(f"{s}: arranque {r.get('arranque_s', 0):.1f} s, {len(r.get('banco', {}))} medidas"
                 + (f", ERROR: {r['error']}" if r.get("error") else ""))
@@ -838,7 +898,8 @@ def main():
         print(disco, flush=True)
     if args.ci:
         resumen_ci(datos, tabla)
-        return 0
+    # [T-220] También con --ci: un sistema con error deja el paso en rojo (y su
+    # anotación ::error), en vez del verde silencioso de antes.
     return 1 if any(r.get("error") for r in resultados) else 0
 
 
@@ -852,7 +913,9 @@ def resumen_ci(datos, tabla):
             f.write(f"### {cab}\n\n{tabla}\n")
     for r in datos["resultados"]:
         if r.get("error"):
-            print(f"::warning title=linea base {r['sistema']}::{r['error'][:900]}", flush=True)
+            # Un salto de línea crudo corta la anotación: se escapa como manda GitHub.
+            msj = r["error"][:900].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+            print(f"::error title=linea base {r['sistema']}::{msj}", flush=True)
     filas = [l for l in tabla.splitlines() if l.startswith("| ") and not l.startswith("| Medida")]
     cuerpo = "%0A".join(l.replace("`", "") for l in [cab] + filas)
     print(f"::notice title=linea base {datos['aceleracion']}::{cuerpo[:3900]}", flush=True)

@@ -198,5 +198,101 @@ class Analisis(unittest.TestCase):
             self.assertIn(f'"{clave}"', fuente, clave)
 
 
+class _ProcesoVivo:
+    def poll(self):
+        return None
+
+
+def _vm_falsa(texto=b""):
+    """Una VM sin QEMU: sólo lo que usa VM.esperar."""
+    import threading
+    vm = object.__new__(lb.VM)
+    vm.buf, vm.lock, vm.p = bytearray(texto), threading.Lock(), _ProcesoVivo()
+    return vm
+
+
+class T220(unittest.TestCase):
+    """[T-220] La línea base no puede colgarse esperando una marca que nunca llega."""
+
+    def tearDown(self):
+        lb.LIMITE_FIN = None
+
+    def test_esperar_cualquiera_de_varias_marcas(self):
+        # px-banco sale al primer fallo con BANCO-ERROR: esperar sólo BANCO-FIN
+        # colgaba la medida de Portix una hora (3600 s) en la CI.
+        vm = _vm_falsa(b"BANCO fork_wait ...\nBANCO-ERROR execve errno=127\n")
+        t0 = lb.time.monotonic()
+        self.assertTrue(vm.esperar(("BANCO-FIN", "BANCO-ERROR"), 0, 30))
+        self.assertLess(lb.time.monotonic() - t0, 1)
+        self.assertFalse(vm.esperar("BANCO-FIN", 0, 0.1))
+
+    def test_esperar_respeta_el_limite_global(self):
+        vm = _vm_falsa()
+        lb.LIMITE_FIN = lb.time.monotonic() + 0.3
+        t0 = lb.time.monotonic()
+        self.assertFalse(vm.esperar("BANCO-FIN", 0, 3600))
+        self.assertLess(lb.time.monotonic() - t0, 2)
+        self.assertTrue(lb.tiempo_agotado())
+
+    def test_sin_limite_no_se_agota(self):
+        self.assertFalse(lb.tiempo_agotado())
+
+    def test_tabla_con_un_sistema_sin_medir(self):
+        t = lb.tabla_markdown([
+            {"sistema": "portix", "titulo": "Portix", "banco": lb.analizar_banco(SALIDA)},
+            {"sistema": "alpine", "error": "sin medir: límite global de 1800 s agotado"}])
+        self.assertIn("| `fork` + `_exit` + `waitpid` | 85.9 µs |", t)
+        self.assertEqual(len({l.count("|") for l in t.strip().splitlines()}), 1)
+
+    def test_resumen_ci_da_error_visible(self):
+        import contextlib
+        import io
+        datos = {"aceleracion": "kvm", "qemu": "QEMU", "anfitrion_cpu": "x", "px_banco_sha256": "0" * 64,
+                 "ms": 300, "reps": 5,
+                 "resultados": [{"sistema": "alpine", "error": "sin medir: límite global de 1800 s agotado"}]}
+        salida = io.StringIO()
+        viejo = os.environ.pop("GITHUB_STEP_SUMMARY", None)
+        try:
+            with contextlib.redirect_stdout(salida):
+                lb.resumen_ci(datos, "| Medida | Alpine |\n|---|---|\n")
+        finally:
+            if viejo is not None:
+                os.environ["GITHUB_STEP_SUMMARY"] = viejo
+        self.assertIn("::error title=linea base alpine::sin medir: límite global", salida.getvalue())
+        self.assertNotIn("::warning", salida.getvalue())
+
+    def test_error_de_varias_lineas_es_una_sola_anotacion(self):
+        import contextlib
+        import io
+        datos = {"aceleracion": "kvm", "qemu": "QEMU", "anfitrion_cpu": "x", "px_banco_sha256": "0" * 64,
+                 "ms": 300, "reps": 5,
+                 "resultados": [{"sistema": "portix", "error": "px-banco no terminó: a\r\nBANCO-ERROR x 100%\n"}]}
+        salida = io.StringIO()
+        viejo = os.environ.pop("GITHUB_STEP_SUMMARY", None)
+        try:
+            with contextlib.redirect_stdout(salida):
+                lb.resumen_ci(datos, "")
+        finally:
+            if viejo is not None:
+                os.environ["GITHUB_STEP_SUMMARY"] = viejo
+        linea = [l for l in salida.getvalue().splitlines() if l.startswith("::error")]
+        self.assertEqual(linea, ["::error title=linea base portix::px-banco no terminó: a%0ABANCO-ERROR x 100%25%0A"])
+
+    def test_portix_da_permiso_de_ejecucion_a_px_banco(self):
+        # curl guarda 0644 y execve exige +x desde T-189: sin el chmod, fork+execve falla.
+        with open(lb.__file__, encoding="utf-8") as f:
+            fuente = f.read()
+        self.assertIn('consola("run chmod 755 /root/px-banco"', fuente)
+        self.assertLess(fuente.index("run chmod 755 /root/px-banco"),
+                        fuente.index('f"run /root/px-banco /root {ms} {reps}"'))
+
+    def test_linux_busca_el_disco_por_su_etiqueta(self):
+        # sda/sdb no son estables (sondeo en paralelo): Debian montó su raíz como sdb1.
+        with open(lb.__file__, encoding="utf-8") as f:
+            fuente = f.read()
+        self.assertIn("findfs LABEL=BANCO", fuente)
+        self.assertIn('"-L", "BANCO"', fuente)
+
+
 if __name__ == "__main__":
     unittest.main()

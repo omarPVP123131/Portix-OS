@@ -50,6 +50,26 @@ núcleo, `meminfo`, mínimos y máximos, y los bytes de trazas serie de Portix.
 `imagenes` la ejecuta con KVM en cada suite completa: deja la tabla en el
 resumen del job y en una anotación, y no hace fallar el run.
 
+Desde T-220 tampoco puede fallar en silencio:
+
+- `--limite SEG` acota todo. Cada espera se recorta a ese límite; al agotarse se
+  corta lo que esté en marcha, los sistemas que faltan salen como «sin medir» y
+  la tabla se publica con lo medido. La CI usa `--limite 1800` dentro de su
+  `timeout 2100`, y anota la salida 124 si aun así salta;
+- cada sistema con error da una anotación `::error` y el script sale 1, también
+  con `--ci`: el paso queda en rojo (no frena la release, que sigue con
+  `continue-on-error`);
+- la medida de Portix espera `BANCO-FIN` o `BANCO-ERROR`: px-banco sale al primer
+  fallo, y esperar sólo `BANCO-FIN` colgaba la medida una hora;
+- `build/linea_base/<sistema>_consola.log` guarda la consola según llega, y el
+  script dice por dónde va (arranque, prompt, descarga, px-banco).
+
+Portix descarga px-banco con `curl`, que lo guarda 0644; desde T-189 `execve`
+exige el permiso de ejecución, así que el script hace `chmod 755` antes de
+lanzarlo (la medida `fork` + `execve` lo necesita). En Alpine y Debian, el disco
+de px-banco se busca por su etiqueta (`findfs LABEL=BANCO`): Linux sondea los
+discos en paralelo y `sda` y `sdb` no siempre salen en el mismo orden.
+
 ## Resultados
 
 ### TCG (sin KVM), 2026-12-03

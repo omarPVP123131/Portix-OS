@@ -33,7 +33,7 @@ class SondaT023(unittest.TestCase):
         for rel in archivos:
             lineas = (ROOT / rel).read_text(encoding="utf-8").splitlines()
             for i, linea in enumerate(lineas):
-                # serial::linea: trazas de una sola escritura (2.2.0-alpha.3).
+                # serial::linea: trazas de una sola escritura (2.2.0-alpha.4).
                 if "serial::write_str" not in linea and "serial::linea" not in linea:
                     continue
                 if not any(p in linea for p in ("[SYS]", "[RAMFS]", "SCHED:")):

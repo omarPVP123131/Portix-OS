@@ -64,4 +64,10 @@ Ahora cada una comprueba algo distinto y cierto en Linux:
 
 ## Resultado
 
-Pendiente de la suite completa de la CI (3175 → 3178 comprobaciones).
+Run 49712933815 (`292427a`), conclusión `success`, todos los trozos de la suite completa en verde.
+Anotación de la certificación:
+
+```
+CERTIFICA: la unión de los trozos equivale a la suite completa
+  TOTAL: 3178 | PASSED: 3178 | FAILED: 0  (esperadas: 3178)
+```

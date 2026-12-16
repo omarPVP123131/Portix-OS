@@ -81,11 +81,14 @@ si no hay disco de persistencia.
 ## Estado ahora
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
-- **Último total certificado:** **3175/3175/0** en la run
-  [49704154475](https://github.com/omarPVP123131/Portix-OS/actions/runs/49704154475) (`6087bcf`).
+- **Último total certificado:** **3178/3178/0** en la run
+  [49712933815](https://github.com/omarPVP123131/Portix-OS/actions/runs/49712933815) (`292427a`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** las pruebas que fallaban a veces por tiempo (T-221, 2.2.0-alpha.6, certificado con 3175):
+- **Lo último:** `bind` como Linux (T-223 y T-188, 2.2.0-alpha.7, certificado con 3178): el de AF_UNIX
+  resuelve la ruta contra el directorio actual, da `EADDRINUSE` si la ruta ya existe, `EACCES` sin
+  permiso en el directorio, aplica la umask y falla si el nodo no se crea; TCP y UDP dan `EADDRINUSE`
+  con el puerto ocupado y SO_REUSEADDR se guarda de verdad. Antes, las pruebas que fallaban a veces por tiempo (T-221, 2.2.0-alpha.6, certificado con 3175):
   la 4934 esperaba que la carga media se moviera una centésima con una sola muestra, y el bench de
   T-011 comparaba un único número; las sondas de 4965 y 4979, que se vieron colgadas, dicen ahora
   dónde se paran. Antes, la suite rápida ring3 fallaba en cada push por la TEST 2772, que chocaba con el fichero
@@ -100,8 +103,8 @@ si no hay disco de persistencia.
   cierren las etapas 0 y A ([`docs/VERSIONADO.md`](docs/VERSIONADO.md)).
   Antes, todo el C que compila el repo con `-Wall -Wextra -Werror` (T-216, certificado con 3175).
 - **En curso:** cerrar lo que preocupa antes del escritorio: T-217,
-  código que no corre en la CI (T-222), `bind` de AF_UNIX
-  (T-223), `// SAFETY:` en `syscall/` y `mem/` (T-224), el fuzzer (T-225) y `/bin/init` de verdad
+  código que no corre en la CI (T-222),
+  `// SAFETY:` en `syscall/` y `mem/` (T-224), el fuzzer (T-225) y `/bin/init` de verdad
   (T-166). Después, `portix-wm` pulido (fuente, tema, teclado en español).
 
 Lo que cambió en cada versión, con sus pruebas, está en [`CHANGELOG.md`](CHANGELOG.md).

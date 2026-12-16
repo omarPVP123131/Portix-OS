@@ -6,7 +6,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.7. Lo que se añade aquí queda **no certificado** con la suite completa (**3175/3175/0** certificadas con las pruebas que fallaban por tiempo, T-221, run 49704154475, `6087bcf`, la última; **3175/3175/0** con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+**Última actualización: 2026-11-28.** Camino de la 2.2.0, después de la 2.2.0-alpha.7. Lo que se añade aquí queda **no certificado** con la suite completa (**3178/3178/0** certificadas con bind como Linux, T-223 y T-188, run 49712933815, `292427a`, la última; **3175/3175/0** con las pruebas que fallaban por tiempo, T-221, run 49704154475, `6087bcf`; **3175/3175/0** con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
 
 ## [v2.2.0-alpha.7] - 2026-11-28 (preversión de la 2.2.0: bind como Linux)
 
@@ -23,7 +23,7 @@ Séptima preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alp
   - `vmsplice`: primero el fd y que sea una tubería (`EBADF`), luego los segmentos; 0 segmentos dan 0.
   - Pruebas: TEST 5014 (root) y 5015 (uid 1001) para AF_UNIX, y 5016 para los puertos. La 1908 y la 2186 pasan de `EINVAL` a 0 (la 1908, sobre una tubería). La 1076, la 1257 y la 2076 leían el 1 falso de SO_REUSEADDR: ahora hacen ida y vuelta, leen el 0 de un socket nuevo, y leen 1 tras ponerlo.
 - *Control:* `--solo posix` 2495/2497 (sólo T-001 y L2b, que fallan siempre en local) y **suite rápida 2814/2814/0** (2811 + las tres nuevas): ver [`despues.md`](docs/evidencias/t223/despues.md).
-- *Resultado:* pendiente de la suite completa (3175 → 3178 comprobaciones).
+- *Resultado:* **3178/3178/0** en la run 49712933815 (`292427a`): 3175 + las TEST 5014, 5015 y 5016.
 
 ## [v2.2.0-alpha.6] - 2026-11-28 (preversión de la 2.2.0: las pruebas que fallaban por tiempo)
 

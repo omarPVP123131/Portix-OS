@@ -186,7 +186,8 @@ En orden, en `kmain`:
   arrancar desde la ISO, con su formato `PXRDISK1` (`drivers/storage/ramdisk.rs:1-39`). Desde T-239
   los bloques van en trozos comprimidos con zstd: al registrarlo se comprueban las CRC de todos los
   frames (`drivers/storage/ramdisk.rs:238`) y cada trozo se descomprime la primera vez que se lee
-  (`drivers/storage/zstd.rs`, decodificador propio); ver [`BOOT.md`](BOOT.md). Se registra desde
+  (`drivers/storage/zstd.rs`, decodificador propio, con las tablas en el montón para no desbordar
+  la pila de núcleo del proceso: T-244); ver [`BOOT.md`](BOOT.md). Se registra desde
   `PortixBootInfo` (`drivers/storage/ramdisk.rs:455`). Cada bloque escrito se copia también al disco
   de persistencia si hay uno (`drivers/storage/ramdisk.rs:410-444`).
 - **NVMe** (`drivers/storage/nvme.rs`). Inicializa el controlador y sus colas al arrancar

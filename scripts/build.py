@@ -1131,6 +1131,24 @@ def detectar_tautologias_test_posix(ruta):
             malos.append(n)
     return malos
 
+def check_kernel_stack_budgets(elf):
+    """[T-244] Las rutas vigiladas caben en la pila de núcleo de un proceso (16 KiB, sin guarda).
+
+    En alpha.14 la descompresión zstd de la ISO pedía 31 KiB y pisaba el PML4 del proceso;
+    `scripts/stack_frames.py` mide la peor profundidad con el desensamblado y aquí se falla
+    antes de generar imágenes que se cuelgan.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import stack_frames
+    report = stack_frames.check_budgets(stack_frames.parse_disassembly(stack_frames.disassemble(elf)),
+                                        stack_frames.BUDGETS)
+    for line in report:
+        log(f"        {line[:200]}")
+    if any(line.startswith("[ERROR]") for line in report):
+        log("[ERROR] una ruta del nucleo pasa de su presupuesto de pila: ver scripts/stack_frames.py")
+        sys.exit(1)
+
+
 def _verificar_openssl():
     """La PKI reproducible del build ([T-010]) pasa -not_before/-not_after a
     `openssl req` y `openssl x509`; esas opciones existen desde OpenSSL 3.4.
@@ -1318,6 +1336,7 @@ def build_kernel():
     # el RIP de un #PF/#GP del log serie; `gdb kernel.elf` + `qemu -s -S`.
     KERNEL_ELF.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(elf, KERNEL_ELF)
+    check_kernel_stack_budgets(elf)
     # [T-025 E3b] Guardia del protocolo de arranque: el cargador deja el
     # `bootinfo` en 0xE00000 físico (antes 0x600000) y el `.bss` del núcleo (cargado en 0x200000)
     # crece hacia él. Si `__bss_end` lo alcanza, el núcleo lo pisa al poner a

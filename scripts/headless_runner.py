@@ -2005,12 +2005,18 @@ class PortixHeadlessRunner:
             _mib = os.path.getsize(self._img_original) // 1048576
         except OSError:
             _mib = 0
+        # [T-244] Con --iso no hay disco ATA: arranca de un CD-ROM ATAPI. Antes se pedía un
+        # disco del tamaño de la ISO («ATA Controller (21MB)») y esa prueba fallaba siempre.
+        if self.is_iso:
+            storage_check = ("ATAPI CD-ROM (ISO)", "ATAPI LBA28  0 MiB  QEMU DVD-ROM")
+        else:
+            storage_check = (f"ATA Controller ({_mib}MB)", f"ATA   LBA48  {_mib} MiB")
         subsystems = {
             "Buddy Allocator (64MB)": "65536 KiB",
             "Paging Infrastructure": "PAGING: ready",
             "PIT Timer 100Hz": "PIT  temporizador 100 Hz",
             "VBE LFB modo real (1024x768, bpp/pitch del HW)": "[VBE] framebuffer activo 1024x768x",
-            f"ATA Controller ({_mib}MB)": f"ATA   LBA48  {_mib} MiB",
+            storage_check[0]: storage_check[1],
             "FAT32 Filesystem": "FS  FAT32 montado correctamente",
             "Intel e1000 Gigabit NIC": "e1000 initialized successfully",
             "DHCP Client Broadcast": "Broadcasting DHCP Discover",

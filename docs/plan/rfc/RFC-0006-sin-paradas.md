@@ -3,7 +3,7 @@
 - **Estado:** Aprobada (2026-11-28: escalera reenvío → NMI → aislar; lints primero en lo alcanzable desde usuario; fuzzer 5 min por push y 60 cada noche)
 - **Etapa:** B
 - **Depende de:** RFC-0002 (texto de la promesa)
-- **Tickets:** T-060 … T-066, T-143, T-225, T-240 … T-244
+- **Tickets:** T-060 … T-066, T-143, T-225, T-240 … T-244, T-251
 - **Sustituye / absorbe:** `DISENO_NUCLEO.md` §2.1, principios 2–3, fase 0
 - **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
 
@@ -153,6 +153,13 @@ la tabla la genera una macro y los tipos impiden saltársela.
   del mismo commit pasa. Bisección con las ISO publicadas: la alpha.13 funciona y la alpha.14
   (raíz comprimida, T-239) ya falla. Es T-244, con P0; evidencia en
   [`docs/evidencias/informe-iso/hallazgo.md`](../../evidencias/informe-iso/hallazgo.md).
+- **2026-11-28 · Causa de T-244: la pila de núcleo desbordada.** Descomprimir un trozo de la raíz
+  pedía 31 KiB de pila (las tablas de `zstd.rs` iban por valor) en la pila de núcleo del proceso,
+  que mide 16 KiB, sale del montón y no tiene guarda: debajo estaba su PML4, que quedó pisado con
+  marcos de interrupción, y desde ahí cada fallo de página provocaba otro. Es la vía «desbordamiento
+  de pila del núcleo» que esta RFC quiere convertir en un fallo con nombre. Las tablas pasan al
+  montón y el build vigila la ruta (`scripts/stack_frames.py`); la página de guarda y el presupuesto
+  de todas las llamadas al sistema, que ya llegan a unos 14 KiB, son T-251.
 
 ## Criterio de aceptación
 

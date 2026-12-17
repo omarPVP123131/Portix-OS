@@ -22,6 +22,7 @@
 
 extern crate alloc;
 
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 const FRAME_MAGIC: u32 = 0xFD2F_B528;
@@ -216,14 +217,25 @@ struct FseTable {
 }
 
 impl FseTable {
-    /// Tabla de decodificación a partir de las probabilidades normalizadas
-    /// (−1 = «menos que 1»), como `FSE_buildDTable`.
-    fn build(probabilities: &[i16], accuracy: u32) -> Result<FseTable> {
+    /// [T-244] Tabla vacía en el montón. Las tablas miden 2 KiB y antes se devolvían por
+    /// valor: cada `Result` y cada `Option` era otra copia en la pila, y la descompresión
+    /// de un trozo llegaba a pedir más de 28 KiB de pila en una del núcleo, que mide 16 KiB.
+    /// Ahora cada tabla se crea una vez con el decodificador y se rellena en su sitio.
+    fn new_boxed() -> Box<FseTable> {
+        Box::new(FseTable { accuracy: 0, entries: [FseEntry::default(); 1 << MAX_FSE_ACCURACY] })
+    }
+
+    /// Rellena la tabla de decodificación a partir de las probabilidades normalizadas
+    /// (−1 = «menos que 1»), como `FSE_buildDTable`. Con error, la tabla queda a medias:
+    /// quien la usa la marca como no válida antes de llamar.
+    fn build(&mut self, probabilities: &[i16], accuracy: u32) -> Result<()> {
         if accuracy > MAX_FSE_ACCURACY || probabilities.is_empty() || probabilities.len() > 256 {
             return Err(ZstdError::Corrupt);
         }
         let size = 1usize << accuracy;
-        let mut table = FseTable { accuracy, entries: [FseEntry::default(); 1 << MAX_FSE_ACCURACY] };
+        self.accuracy = accuracy;
+        self.entries[..size].fill(FseEntry::default());
+        let table = self;
         let mut next_state = [0u16; 256];
         let mut high = size;
         for (symbol, &probability) in probabilities.iter().enumerate() {
@@ -264,18 +276,18 @@ impl FseTable {
             entry.bits = bits as u8;
             entry.base = ((state << bits) as usize - size) as u16;
         }
-        Ok(table)
+        Ok(())
     }
 
-    /// Tabla de un solo símbolo (modo RLE de las secuencias).
-    fn single(symbol: u8) -> FseTable {
-        let mut table = FseTable { accuracy: 0, entries: [FseEntry::default(); 1 << MAX_FSE_ACCURACY] };
-        table.entries[0].symbol = symbol;
-        table
+    /// Tabla de un solo símbolo (modo RLE de las secuencias): con precisión 0 el estado
+    /// es siempre 0 y no consume bits.
+    fn set_single(&mut self, symbol: u8) {
+        self.accuracy = 0;
+        self.entries[0] = FseEntry { symbol, bits: 0, base: 0 };
     }
 
-    /// Lee una descripción de tabla FSE (RFC 8878, 4.1.1).
-    fn read(reader: &mut ForwardBits, max_accuracy: u32, max_symbol: usize) -> Result<FseTable> {
+    /// Lee una descripción de tabla FSE (RFC 8878, 4.1.1) y la construye en su sitio.
+    fn read(&mut self, reader: &mut ForwardBits, max_accuracy: u32, max_symbol: usize) -> Result<()> {
         let accuracy = reader.read(4)? as u32 + 5;
         if accuracy > max_accuracy {
             return Err(ZstdError::Corrupt);
@@ -315,12 +327,14 @@ impl FseTable {
         if remaining != 0 || symbol > max_symbol + 1 {
             return Err(ZstdError::Corrupt);
         }
-        FseTable::build(&probabilities[..symbol], accuracy)
+        self.build(&probabilities[..symbol], accuracy)
     }
 
-    fn predefined(probabilities: &[i16], accuracy: u32) -> FseTable {
+    fn set_predefined(&mut self, probabilities: &[i16], accuracy: u32) {
         // Las distribuciones predefinidas son válidas: la prueba del anfitrión lo comprueba.
-        FseTable::build(probabilities, accuracy).unwrap_or_else(|_| FseTable::single(0))
+        if self.build(probabilities, accuracy).is_err() {
+            self.set_single(0);
+        }
     }
 }
 
@@ -351,16 +365,22 @@ struct HuffmanTable {
 }
 
 impl HuffmanTable {
-    /// Lee la descripción del árbol (RFC 8878, 4.2.1); devuelve la tabla y los bytes usados.
-    fn read(data: &[u8]) -> Result<(HuffmanTable, usize)> {
+    /// [T-244] Tabla vacía en el montón (4 KiB): se rellena en su sitio, como `FseTable`.
+    fn new_boxed() -> Box<HuffmanTable> {
+        Box::new(HuffmanTable { max_bits: 0, symbols: [0; 1 << MAX_HUFFMAN_BITS], lengths: [0; 1 << MAX_HUFFMAN_BITS] })
+    }
+
+    /// Lee la descripción del árbol (RFC 8878, 4.2.1) y construye la tabla en su sitio;
+    /// devuelve los bytes usados. `weights_table` es la tabla FSE de los pesos comprimidos.
+    fn read(&mut self, data: &[u8], weights_table: &mut FseTable) -> Result<usize> {
         let header = *data.first().ok_or(ZstdError::Truncated)? as usize;
         let mut weights = [0u8; MAX_HUFFMAN_SYMBOLS];
         let (count, used) = if header < 128 {
             let description = data.get(1..1 + header).ok_or(ZstdError::Truncated)?;
             let mut reader = ForwardBits::new(description);
-            let table = FseTable::read(&mut reader, HUFFMAN_WEIGHTS_ACCURACY, 255)?;
+            weights_table.read(&mut reader, HUFFMAN_WEIGHTS_ACCURACY, 255)?;
             let stream = description.get(reader.bytes_used()..).ok_or(ZstdError::Corrupt)?;
-            (decode_weights(&table, stream, &mut weights)?, 1 + header)
+            (decode_weights(weights_table, stream, &mut weights)?, 1 + header)
         } else {
             let count = header - 127;
             let bytes = data.get(1..1 + count.div_ceil(2)).ok_or(ZstdError::Truncated)?;
@@ -370,10 +390,11 @@ impl HuffmanTable {
             }
             (count, 1 + count.div_ceil(2))
         };
-        Ok((HuffmanTable::from_weights(&mut weights, count)?, used))
+        self.build_from_weights(&mut weights, count)?;
+        Ok(used)
     }
 
-    fn from_weights(weights: &mut [u8; MAX_HUFFMAN_SYMBOLS], count: usize) -> Result<HuffmanTable> {
+    fn build_from_weights(&mut self, weights: &mut [u8; MAX_HUFFMAN_SYMBOLS], count: usize) -> Result<()> {
         if count == 0 || count >= MAX_HUFFMAN_SYMBOLS {
             return Err(ZstdError::Corrupt);
         }
@@ -406,7 +427,8 @@ impl HuffmanTable {
                 per_length[length as usize] += 1;
             }
         }
-        let mut table = HuffmanTable { max_bits, symbols: [0; 1 << MAX_HUFFMAN_BITS], lengths: [0; 1 << MAX_HUFFMAN_BITS] };
+        self.max_bits = max_bits;
+        let table = self;
         // Los códigos más largos van primero en la tabla (como el decodificador didáctico de zstd).
         let mut start = [0usize; MAX_HUFFMAN_BITS as usize + 2];
         for length in (1..=max_bits as usize).rev() {
@@ -428,7 +450,7 @@ impl HuffmanTable {
             table.symbols[start[length]..start[length] + span].fill(symbol as u8);
             start[length] += span;
         }
-        Ok(table)
+        Ok(())
     }
 
     /// Decodifica un flujo hacia atrás hasta llenar `output`; el flujo tiene que acabar justo.
@@ -476,13 +498,82 @@ fn decode_weights(table: &FseTable, stream: &[u8], weights: &mut [u8; MAX_HUFFMA
     Ok(count)
 }
 
+/// Parámetros de una de las tres tablas de secuencias (RFC 8878, 3.1.1.3.2.2).
+struct SequenceKind {
+    default: &'static [i16],
+    default_accuracy: u32,
+    max_accuracy: u32,
+    max_symbol: usize,
+}
+
+const LITERALS_LENGTH_KIND: SequenceKind = SequenceKind {
+    default: &LITERALS_LENGTH_DEFAULT,
+    default_accuracy: LITERALS_LENGTH_DEFAULT_ACCURACY,
+    max_accuracy: LITERALS_LENGTH_ACCURACY,
+    max_symbol: LITERALS_LENGTH_MAX_SYMBOL,
+};
+const OFFSET_KIND: SequenceKind = SequenceKind {
+    default: &OFFSET_DEFAULT,
+    default_accuracy: OFFSET_DEFAULT_ACCURACY,
+    max_accuracy: OFFSET_ACCURACY,
+    max_symbol: OFFSET_MAX_SYMBOL,
+};
+const MATCH_LENGTH_KIND: SequenceKind = SequenceKind {
+    default: &MATCH_LENGTH_DEFAULT,
+    default_accuracy: MATCH_LENGTH_DEFAULT_ACCURACY,
+    max_accuracy: MATCH_LENGTH_ACCURACY,
+    max_symbol: MATCH_LENGTH_MAX_SYMBOL,
+};
+
+/// Una tabla de secuencias en el montón y si vale para el modo «repetir» (3).
+struct SequenceTable {
+    table: Box<FseTable>,
+    ready: bool,
+}
+
+impl SequenceTable {
+    fn new() -> Self {
+        SequenceTable { table: FseTable::new_boxed(), ready: false }
+    }
+
+    /// Prepara la tabla del bloque según su modo: predefinida, RLE, leída del flujo o la
+    /// del bloque anterior. Con error queda no válida.
+    fn prepare(&mut self, mode: u8, reader: &mut ForwardBits, kind: &SequenceKind) -> Result<()> {
+        if mode == 3 {
+            return if self.ready { Ok(()) } else { Err(ZstdError::Corrupt) };
+        }
+        self.ready = false;
+        match mode {
+            0 => self.table.set_predefined(kind.default, kind.default_accuracy),
+            1 => {
+                let symbol = reader.read(8)? as usize;
+                if symbol > kind.max_symbol {
+                    return Err(ZstdError::Corrupt);
+                }
+                self.table.set_single(symbol as u8);
+            }
+            _ => {
+                self.table.read(reader, kind.max_accuracy, kind.max_symbol)?;
+                // La descripción termina en un byte entero.
+                reader.position = reader.bytes_used() * 8;
+            }
+        }
+        self.ready = true;
+        Ok(())
+    }
+}
+
 /// Estado de un frame: tablas que los bloques siguientes pueden repetir y offsets repetidos.
+/// [T-244] Las tablas viven en el montón y se reutilizan: la pila del núcleo solo ve
+/// variables pequeñas (la de un proceso mide 16 KiB; ver `scripts/stack_frames.py`).
 pub struct ZstdDecoder {
     literals: Vec<u8>,
-    huffman: Option<HuffmanTable>,
-    literals_length: Option<FseTable>,
-    offset: Option<FseTable>,
-    match_length: Option<FseTable>,
+    huffman: Box<HuffmanTable>,
+    huffman_ready: bool,
+    huffman_weights: Box<FseTable>,
+    literals_length: SequenceTable,
+    offset: SequenceTable,
+    match_length: SequenceTable,
     repeat_offsets: [usize; 3],
 }
 
@@ -496,10 +587,12 @@ impl ZstdDecoder {
     pub fn new() -> Self {
         ZstdDecoder {
             literals: Vec::new(),
-            huffman: None,
-            literals_length: None,
-            offset: None,
-            match_length: None,
+            huffman: HuffmanTable::new_boxed(),
+            huffman_ready: false,
+            huffman_weights: FseTable::new_boxed(),
+            literals_length: SequenceTable::new(),
+            offset: SequenceTable::new(),
+            match_length: SequenceTable::new(),
             repeat_offsets: [1, 4, 8],
         }
     }
@@ -507,10 +600,10 @@ impl ZstdDecoder {
     /// Descomprime un frame entero en `output`, que tiene que medir exactamente
     /// lo que descomprime. Devuelve los bytes escritos.
     pub fn decompress(&mut self, input: &[u8], output: &mut [u8]) -> Result<usize> {
-        self.huffman = None;
-        self.literals_length = None;
-        self.offset = None;
-        self.match_length = None;
+        self.huffman_ready = false;
+        self.literals_length.ready = false;
+        self.offset.ready = false;
+        self.match_length.ready = false;
         self.repeat_offsets = [1, 4, 8];
         if self.literals.len() < MAX_BLOCK_SIZE {
             self.literals.resize(MAX_BLOCK_SIZE, 0);
@@ -648,11 +741,15 @@ impl ZstdDecoder {
         }
         let mut data = block.get(header_size..header_size + compressed).ok_or(ZstdError::Truncated)?;
         if kind == 2 {
-            let (table, used) = HuffmanTable::read(data)?;
-            self.huffman = Some(table);
+            self.huffman_ready = false;
+            let used = self.huffman.read(data, &mut self.huffman_weights)?;
+            self.huffman_ready = true;
             data = data.get(used..).ok_or(ZstdError::Corrupt)?;
         }
-        let table = self.huffman.as_ref().ok_or(ZstdError::Corrupt)?;
+        if !self.huffman_ready {
+            return Err(ZstdError::Corrupt);
+        }
+        let table = &*self.huffman;
         let literals = &mut self.literals[..count];
         if streams == 1 {
             table.decode_stream(data, literals)?;
@@ -701,22 +798,14 @@ impl ZstdDecoder {
                 return Err(ZstdError::Corrupt);
             }
             let mut reader = ForwardBits::new(data.get(position..).ok_or(ZstdError::Truncated)?);
-            self.literals_length = Some(Self::sequence_table(
-                modes >> 6, &mut reader, self.literals_length.take(),
-                &LITERALS_LENGTH_DEFAULT, LITERALS_LENGTH_DEFAULT_ACCURACY, LITERALS_LENGTH_ACCURACY, LITERALS_LENGTH_MAX_SYMBOL)?);
-            self.offset = Some(Self::sequence_table(
-                (modes >> 4) & 3, &mut reader, self.offset.take(),
-                &OFFSET_DEFAULT, OFFSET_DEFAULT_ACCURACY, OFFSET_ACCURACY, OFFSET_MAX_SYMBOL)?);
-            self.match_length = Some(Self::sequence_table(
-                (modes >> 2) & 3, &mut reader, self.match_length.take(),
-                &MATCH_LENGTH_DEFAULT, MATCH_LENGTH_DEFAULT_ACCURACY, MATCH_LENGTH_ACCURACY, MATCH_LENGTH_MAX_SYMBOL)?);
+            self.literals_length.prepare(modes >> 6, &mut reader, &LITERALS_LENGTH_KIND)?;
+            self.offset.prepare((modes >> 4) & 3, &mut reader, &OFFSET_KIND)?;
+            self.match_length.prepare((modes >> 2) & 3, &mut reader, &MATCH_LENGTH_KIND)?;
             position += reader.bytes_used();
             let stream = data.get(position..).ok_or(ZstdError::Truncated)?;
-            let (Some(literals_length), Some(offset), Some(match_length)) =
-                (self.literals_length.as_ref(), self.offset.as_ref(), self.match_length.as_ref())
-            else {
-                return Err(ZstdError::Corrupt);
-            };
+            let literals_length = &*self.literals_length.table;
+            let offset = &*self.offset.table;
+            let match_length = &*self.match_length.table;
             let mut reader = BackwardBits::new(stream)?;
             let mut literals_length_state = FseState::new(literals_length, &mut reader);
             let mut offset_state = FseState::new(offset, &mut reader);
@@ -769,29 +858,6 @@ impl ZstdDecoder {
         output.get_mut(written..written + rest.len()).ok_or(ZstdError::OutputTooSmall)?.copy_from_slice(rest);
         Ok(written + rest.len())
     }
-
-    #[allow(clippy::too_many_arguments)]
-    fn sequence_table(mode: u8, reader: &mut ForwardBits, previous: Option<FseTable>, default: &[i16],
-                      default_accuracy: u32, max_accuracy: u32, max_symbol: usize) -> Result<FseTable> {
-        match mode {
-            0 => Ok(FseTable::predefined(default, default_accuracy)),
-            1 => {
-                let symbol = reader.read(8)? as usize;
-                if symbol > max_symbol {
-                    return Err(ZstdError::Corrupt);
-                }
-                Ok(FseTable::single(symbol as u8))
-            }
-            2 => {
-                let table = FseTable::read(reader, max_accuracy, max_symbol)?;
-                // La descripción termina en un byte entero.
-                reader.position = reader.bytes_used() * 8;
-                Ok(table)
-            }
-            _ => previous.ok_or(ZstdError::Corrupt),
-        }
-    }
-
 }
 
 /// Offset real a partir del código decodificado y los tres offsets repetidos (RFC 8878, 3.1.1.5).
@@ -825,7 +891,8 @@ fn resolve_offset(repeats: &mut [usize; 3], value: usize, literal_size: usize) -
 
 /// Comprueba que las distribuciones predefinidas forman tablas válidas (lo usa la prueba del anfitrión).
 pub fn predefined_tables_are_valid() -> bool {
-    FseTable::build(&LITERALS_LENGTH_DEFAULT, LITERALS_LENGTH_DEFAULT_ACCURACY).is_ok()
-        && FseTable::build(&MATCH_LENGTH_DEFAULT, MATCH_LENGTH_DEFAULT_ACCURACY).is_ok()
-        && FseTable::build(&OFFSET_DEFAULT, OFFSET_DEFAULT_ACCURACY).is_ok()
+    let mut table = FseTable::new_boxed();
+    [LITERALS_LENGTH_KIND, MATCH_LENGTH_KIND, OFFSET_KIND]
+        .iter()
+        .all(|kind| table.build(kind.default, kind.default_accuracy).is_ok())
 }

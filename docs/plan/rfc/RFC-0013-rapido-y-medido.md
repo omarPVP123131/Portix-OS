@@ -78,6 +78,9 @@ Ninguna abierta.
   T-239 (tamaño y tiempo de arranque) no veía si la ISO funcionaba. T-244 busca la causa y T-245
   pone la suite rápida sobre la ISO en la CI. Evidencia en
   [`docs/evidencias/informe-iso/hallazgo.md`](../../evidencias/informe-iso/hallazgo.md).
+  Causa: el decodificador zstd pedía 31 KiB de pila y la de un proceso mide 16 KiB. Un
+  decodificador propio también se mide en pila, no solo en bytes y en tiempo:
+  `scripts/stack_frames.py` lo hace en cada build.
 
 ## Criterio de aceptación
 

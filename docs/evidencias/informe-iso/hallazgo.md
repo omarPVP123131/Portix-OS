@@ -3,8 +3,9 @@
 El usuario arrancó la ISO de la 2.2.0-alpha.16 y escribió: «en modo ISO el núcleo entra en
 pánico por cualquier cosa (abrir la terminal, ejecutar órdenes…)» y «el escritorio (`portix-wm`)
 no se cae, pero está horriblemente bugeado». Pegó el registro de una sesión de `portix-wm`. Aquí
-está lo que se reprodujo, lo que se leyó en el código y el ticket que abre cada cosa. Todavía no
-se arregla nada: cada ticket lleva su prueba, que tiene que fallar antes del arreglo.
+está lo que se reprodujo, lo que se leyó en el código y el ticket que abre cada cosa. Cada ticket
+lleva su prueba, que tiene que fallar antes del arreglo. T-244 ya está arreglado: su causa está en
+«Causa de T-244», al final de la sección 1.
 
 ## 1. El núcleo se cae en la ISO desde la 2.2.0-alpha.14 → T-244
 
@@ -45,6 +46,65 @@ sabe: el módulo de la raíz está en `0x6000000` (12 MB), dentro del rango del 
 (`CR3=0x4D33000`). El decodificador (`drivers/storage/zstd.rs`) no tiene `unsafe`, así que no
 puede escribir fuera de sus búferes. La causa queda para T-244, y su prueba tiene que fallar antes
 del arreglo.
+
+### Causa de T-244: la pila de núcleo del proceso se desbordaba al descomprimir
+
+**Qué hay en el PML4.** Con la sonda colgada (`calc_rust 2 + 3`, ISO de `25c85a0`), el monitor de
+QEMU recorre las tablas del `CR3` activo (`0x4D33000`): `PML4[511]` es 0, así que la mitad alta
+del núcleo, `isr_14` incluido, no está. La página entera no es un PML4: 377 de sus 512 entradas
+valen algo y se repiten de seis en seis: `0x8`, `0x10007`, una dirección de `0xFFFFFFFF84D33…`,
+`0x10`, `0xFFFFFFFF803E3C69` (`isr_14`). Son marcos de interrupción (`SS`, `RSP`, `RFLAGS`, `CS`,
+`RIP` y el código de error) de los fallos de página en bucle, escritos en el PML4.
+
+**El primer fallo.** Con `-d int` en QEMU, la primera excepción es un `#PF` de escritura
+(`e=0002`) en `memcpy` con `RSP=0xFFFFFFFF84D33E08`, y los siguientes son ya el bucle en `isr_14`
+con el `RSP` bajando 48 bytes cada vez. `0x4D33000` es la página justo debajo de la pila de núcleo
+del proceso: las dos salen del montón (`alloc_zeroed` de 16 KiB, `KERNEL_STACK_SIZE`) y la pila no
+tiene página de guarda. La pila había bajado más de 16 KiB y había pisado el PML4 del propio
+proceso; desde ese momento cualquier fallo de página busca `isr_14` en un PML4 que ya no lo tiene.
+
+**Quién pedía tanta pila.** La primera lectura de un fichero de la raíz descomprime su trozo
+(256 KiB) en la llamada al sistema del proceso que lee. `scripts/stack_frames.py` (nuevo) mide el
+marco de cada función con el desensamblado y la peor cadena de llamadas directas:
+
+| `kernel.elf` | Peor pila desde `RamDisk::read_sectors` | Marcos más grandes de la cadena |
+|---|---|---|
+| alpha.14 (`ac6579c`) | 31 784 B | — |
+| alpha.16 (`25c85a0`) | 31 512 B | `HuffmanTable::read` 15 200 B, `decompress_block` 10 560 B, `FseTable::build` 2 624 B |
+| con el arreglo | 4 856 B (incluidos unos 2 KiB de la ruta de `panic!`) | `HuffmanTable::read` 848 B, `FseTable::read` 656 B |
+
+Las tablas FSE (2 KiB) y de Huffman (4 KiB) se devolvían por valor: cada `Result<FseTable>`,
+cada `Option<FseTable>` y cada `take()` era otra copia en la pila. Por eso no se veía en las
+pruebas del decodificador en el anfitrión, con pilas de 8 MiB, ni en el disco, que no descomprime.
+
+**Arreglo.** `drivers/storage/zstd.rs`: el decodificador crea sus cinco tablas en el montón una vez
+(`Box`) y las rellena en su sitio (`build`, `read`, `set_single`, `set_predefined`); cada tabla de
+secuencias lleva si vale para el modo «repetir». El formato y los errores no cambian
+(`scripts/test_t239_zstd.py` pasa igual, con el corpus de libzstd y los frames dañados).
+`build.py` llama a `scripts/stack_frames.py` tras enlazar y falla si la lectura o la escritura del
+disco en RAM piden más de 6 KiB (la prueba de que vigila: con el `kernel.elf` de la alpha.14 sale
+con `[ERROR] pila 31784 B de 6144 B`). `scripts/test_t244_stack_frames.py` prueba el análisis.
+
+**Antes y después** (misma sonda, mismo QEMU):
+
+| ISO | `calc_rust 2 + 3` como primera orden | `headless_runner.py --iso --rapida` |
+|---|---|---|
+| alpha.16 (`25c85a0`) | `#PF` en bucle sobre `isr_14` | `#GP` en el `iretq` de `irq0_handler` (pid 8) y el runner colgado (T-246) |
+| con el arreglo | la calculadora corre y sale con código 0; `ls /bin` después | 2804 de 2815 en dos pasadas (la primera, 2803, con la comprobación de ATA sin arreglar), «Zero Kernel Panics, Faults & Double-Frees» en PASS |
+
+Los fallos que quedan sobre la ISO suponen el disco y son de T-245 («o un subconjunto escrito
+con su motivo»): no hay FAT32 en `/boot` (L3c y TEST 4913, y la parte de `/boot` de TEST 4980 y
+TEST 5014), ni partición ext2 en la imagen (L3 y las dos L2 con `e2fsck`/`debugfs` del anfitrión);
+T-001 falla también en local con el disco; y `ATA Controller (21MB)` pedía un disco ATA del tamaño
+de la ISO, que arranca de un CD-ROM ATAPI (arreglado en el runner: con `--iso` comprueba el
+ATAPI, y en la segunda pasada esa prueba pasa). El disco del mismo commit pasa la suite rápida
+entera: 2815 de 2815. TEST 5011 hay que mirarlo: `/proc/mounts` da `/dev/ram0` como origen de `/` y la prueba
+dice que no es un nodo.
+
+**Lo que queda (T-251).** La pila de núcleo sigue sin guarda: otro desbordamiento pisaría en
+silencio lo que haya debajo. Con el `kernel.elf` del arreglo, `stack_frames.py` da para las
+entradas de las llamadas al sistema, solo con llamadas directas, `linux_syscall_dispatch`
+14 072 B, `syscall_dispatch` 13 928 B, `sys_openat` 13 480 B y `sys_execve` 12 728 B, de 16 KiB.
 
 ## 2. La CI no ejecuta nada sobre la ISO → T-245
 

@@ -87,7 +87,10 @@ núcleo (`kernel/src/drivers/storage/ramdisk.rs`) como disco de la raíz.
   frame y la del trozo descomprimido. La raíz baja a unos 12 MB. Al registrar el disco el núcleo
   comprueba la CRC de los metadatos y de todos los frames, y si algo falla rechaza la raíz con
   el motivo; cada trozo se descomprime (`drivers/storage/zstd.rs`, decodificador propio) la
-  primera vez que se lee uno de sus bloques. El compresor es `zstandard==0.26.0`
+  primera vez que se lee uno de sus bloques, en la pila de núcleo del proceso que lee: el
+  decodificador guarda sus tablas en el montón y `build.py` falla si la lectura pide más de 6 KiB
+  de pila (`scripts/stack_frames.py`; T-244: con las tablas en la pila pedía 31 KiB y pisaba el
+  PML4 del proceso). El compresor es `zstandard==0.26.0`
   (`requirements-dev.txt`): otra versión puede dar otros bytes.
 
 **La FAT de la ISO** (`efi.img`) mide lo que ocupan sus ficheros más 1 MiB (T-235) y lleva

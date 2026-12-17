@@ -99,7 +99,8 @@ T-001 falla también en local con el disco; y `ATA Controller (21MB)` pedía un 
 de la ISO, que arranca de un CD-ROM ATAPI (arreglado en el runner: con `--iso` comprueba el
 ATAPI, y en la segunda pasada esa prueba pasa). El disco del mismo commit pasa la suite rápida
 entera: 2815 de 2815. TEST 5011 hay que mirarlo: `/proc/mounts` da `/dev/ram0` como origen de `/` y la prueba
-dice que no es un nodo.
+dice que no es un nodo. (Resuelto en T-245, §2: `/dev/ram0` sí es un nodo de bloque y la prueba
+solo aceptaba `/dev/sd*`.)
 
 **Lo que queda (T-251).** La pila de núcleo sigue sin guarda: otro desbordamiento pisaría en
 silencio lo que haya debajo. Con el `kernel.elf` del arreglo, `stack_frames.py` da para las
@@ -112,12 +113,77 @@ El paso «Arranque real en QEMU» de `.github/workflows/build.yml` arranca la IS
 ahí acaba. Ninguna orden corre sobre ella, y por eso T-244 pasó tres certificaciones de
 3183/3183/0 hechas sobre el disco.
 
+### Hecho (T-245)
+
+- **La CI.** Trabajo nuevo `iso` en `.github/workflows/build.yml` («Suite rápida — ISO»):
+  `scripts/ci_suite.sh "rapida iso" 40m --iso --rapida` en cada push, PR, etiqueta y nocturna.
+  `release` lo necesita (`needs: [repositorio, imagenes, certificacion, iso]`): con la ISO rota no
+  se publica.
+- **Las comprobaciones que suponían el disco** miran en la ISO lo que dice su contrato
+  (`docs/STORAGE.md`: raíz ext2 en RAM, `/dev/ram0`, y ningún `/boot` montado):
+
+  | Comprobación | Disco | ISO |
+  |---|---|---|
+  | L3 (arranque) | `[EXT2] montado en / (raiz): device=` | `... ramdisk de la ISO device=` |
+  | L3c (arranque) | «FAT de arranque montada en /boot» | esa línea **no** aparece |
+  | L3c (`fsverify`, `ls /boot`) | `/boot (fat32-ro) -> LIMPIO`, `kernel.bin` | `/proc/mounts` da `/dev/ram0 / ext2` y ni él ni `fsverify` nombran `/boot` |
+  | TEST 4913 | FAT32 de solo lectura con `kernel.bin` y `EROFS` | `/boot` no es punto de montaje y no tiene `kernel.bin` |
+  | TEST 4980, bit 3 | `W_OK` en `/boot/kernel.bin` da `EROFS` | `/boot` sin montar y `R_OK` da `ENOENT` |
+  | TEST 5014, paso 5 | `bind` en `/boot` da `EROFS` sin nodo | `bind` (con otro socket) crea el nodo en el directorio de la raíz en RAM |
+  | TEST 5011 | origen de `/` = `/dev/sda3` | `/dev/ram0`: la prueba acepta cualquier nodo de bloque |
+
+  `test_posix` sabe el modo por el origen de `/` en `/proc/mounts` (`booted_from_iso`). Un núcleo
+  que montara la raíz en RAM arrancando del disco no se esconde así: en el disco el runner exige
+  la L3 del disco.
+- **Omitidas con su motivo** (no cuentan): las cuatro de `verificar_ext2_anfitrion` (L2 `e2fsck`,
+  huella con `debugfs`, T-001 con `debugfs` y L2b), que leen desde el anfitrión la raíz del
+  disco, y T-001 modo degradado, que arranca una imagen de disco con la raíz rota. En la ISO la
+  raíz vive en RAM y no queda nada que leer. Las cubre la suite del disco.
+- **Resultado** (suite rápida): la ISO, 2812 de 2812 con el build final; el disco, 2815 de 2815
+  con el build anterior, que solo difiere en la rama de la ISO de TEST 5014 (en la primera pasada
+  de la ISO el `bind` a `/boot` se hacía con el mismo socket, que quedaba ligado, y el siguiente
+  `bind` daba `EINVAL`: ahora va con otro socket). La CI pasa las dos con el commit. De las 2815
+  del disco, a la ISO le faltan tres: L2 `e2fsck` y T-001 modo degradado (las omitidas de arriba
+  que la suite rápida cuenta) y la de T-209 con la raíz en NVMe, que ya solo corría con el disco
+  porque arranca `portix.img` desde un NVMe. Las demás diferencias son las mismas comprobaciones
+  con su versión de la ISO (L3, L3c y el ATAPI en vez del ATA). Con la ISO publicada de la alpha.16 (`a88fa660…`, la de `SHA256SUMS`) la
+  pasada falla con rc 1: ver §3.
+
 ## 3. El runner se cuelga después de una excepción del núcleo → T-246
 
 En las dos pasadas con la ISO, después de la `#GP` el runner reintentó la prueba («la orden llegó
 corrupta por el puerto serie») y no volvió a escribir nada en más de 10 minutos, con QEMU vivo.
 Hubo que matarlo a mano. La salida llevaba la excepción (`[EXCEPTION]`) y QMP veía la CPU parada
 con IF=0.
+
+### Hecho (T-246)
+
+Una línea `[EXCEPTION]` sola no basta: un `#GP` en ring 3 se recupera (`try_recover_ring3`) y el
+núcleo sigue. Lo que dice que está parado es el estado de las CPU, por QMP (`info registers -a`,
+5 muestras en 2 s, `parse_cpu_states` y `kernel_halted_from_samples` en `headless_runner.py`):
+
+- una CPU duerme con las interrupciones cerradas (`HLT=1`, IF=0). Es `cli; hlt`, que en el núcleo
+  solo está en caminos fatales (`arch/halt.rs`, `arch/ring3.rs`, el arranque fallido de `main.rs`);
+- o todas las CPU tienen IF=0 (el bucle de `#PF` de T-244, sin `hlt`);
+- y en ambos casos no llega nada por la serie mientras se muestrea.
+
+La primera versión pedía IF=0 en **todas** las CPU, y con la ISO de la alpha.14 no saltó: cpu0
+estaba en `halt_loop` tras el `#GP` (`RFL=0x82`, `HLT=1`) y cpu1 giraba en `bkl::tomar` con IF=1,
+porque cpu0 murió con el cerrojo grande. Esa captura es ahora una prueba de
+`scripts/test_t246_kernel_halted.py` (9 pruebas).
+
+Se mira en dos sitios: cuando una prueba falla (antes del reintento de `execute_and_verify` y en
+`check_pattern`) y en `wait_for_pattern` tras 3 s de serie quieta después de una `[EXCEPTION]`
+nueva (una excepción de la que el núcleo se recupera no se vuelve a mirar). Con el núcleo parado
+la prueba falla con la última `[EXCEPTION]` y el estado de cada CPU, la serie se guarda en
+`build/headless_serial_fallo.log` y la pasada se corta (`KernelHalted`): rc 1 y las pruebas que
+faltaban no se ejecutan.
+
+| ISO, `--iso --rapida` | Antes | Con T-246 |
+|---|---|---|
+| alpha.14 (`ac6579c`) | colgada más de 10 min, matada a mano | 26 s, rc 1: `NUCLEO PARADO: ... cpu0 ... IF=0 HLT, cpu1 ... IF=1; ultima excepcion: [EXCEPTION] #GP ... pid=8` |
+| alpha.16 (`25c85a0`, la publicada) | colgada (dos pasadas, §1) | 23 s, rc 1: el mismo `#GP` del informe (`[EXCEPTION] #GP ... cpu=0 pid=8`), cpu0 `IF=0 HLT`, cpu1 `IF=1 HLT`; 34 de 36 hasta el corte |
+| con el arreglo de T-244 | — | sin cortes: la ISO, 2812 de 2812; el disco, 2815 de 2815 |
 
 ## 4. Dos lectores sacan teclas del mismo anillo → T-247
 

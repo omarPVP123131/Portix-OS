@@ -104,6 +104,34 @@ fn leer_texto(ruta: &str) -> String {
     String::from(core::str::from_utf8(&d).unwrap_or(""))
 }
 
+/// Origen del montaje de `/` según /proc/mounts (`/dev/sda3`, `/dev/ram0`...), o vacío.
+fn root_mount_source() -> String {
+    mount_source_of("/").unwrap_or_default()
+}
+
+/// Origen del montaje cuyo punto es `target` en /proc/mounts, o `None` si no es un punto de montaje.
+fn mount_source_of(target: &str) -> Option<String> {
+    leer_texto("/proc/mounts").lines()
+        .find(|line| line.split(' ').nth(1) == Some(target))
+        .and_then(|line| line.split(' ').next().map(String::from))
+}
+
+/// [T-245] ¿Se arrancó desde la ISO? Entonces la raíz es el ext2 del ramdisk (`/dev/ram0`)
+/// y no hay FAT de arranque en /boot (docs/STORAGE.md): /boot es un directorio normal de la
+/// raíz. Las pruebas de /boot comprueban ese contrato en la ISO y la FAT de solo lectura en
+/// el disco. Un núcleo que montara la raíz en RAM al arrancar del disco no se esconde aquí:
+/// el runner exige en ese modo la raíz del disco (L3).
+fn booted_from_iso() -> bool {
+    root_mount_source() == "/dev/ram0"
+}
+
+/// [T-245] El contrato de /boot en la ISO: no es un punto de montaje y no tiene núcleo.
+fn iso_boot_dir_is_plain() -> bool {
+    let mut st = portix_rt::fs::Stat::default();
+    let kernel = portix_rt::syscall::sys_stat(b"/boot/kernel.bin\0".as_ptr(), &mut st as *mut _ as *mut u8);
+    mount_source_of("/boot").is_none() && kernel == -2
+}
+
 #[no_mangle]
 pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const u8) -> i32 {
     println!("\n=== PORTIX POSIX & KERNEL STRESS SUITE (100% PURE RUST) ===");
@@ -53682,7 +53710,14 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ultimos bytes del sector 0 de boot.bin son la firma 0x55 0xAA; toda
     // escritura devuelve exactamente EROFS (-30): open(O_CREAT), mkdir, unlink
     // y write sobre un fichero existente abierto para escritura.
-    {
+    // [T-245] En la ISO no hay FAT de arranque (docs/STORAGE.md): se exige justo eso.
+    if booted_from_iso() {
+        if iso_boot_dir_is_plain() {
+            println!("[TEST 4913] ISO: /boot sin FAT de arranque como dice el contrato: no es punto de montaje y no hay kernel.bin; la raiz es {}", root_mount_source());
+        } else {
+            println!("[TEST 4913] ISO fallido: /boot montado desde {:?} o con kernel.bin", mount_source_of("/boot"));
+        }
+    } else {
         use portix_rt::syscall as sc;
         let mut st = portix_rt::fs::Stat::default();
         let r_st = sc::sys_stat(b"/boot/kernel.bin\0".as_ptr(), &mut st as *mut _ as *mut u8);
@@ -56902,8 +56937,18 @@ fn t223_raiz() -> Result<alloc::string::String, alloc::string::String> {
     let s = sc::sys_socket(1, 1, 0) as i32;
     let (sa, l) = t223_sa(b"/tmp/t223_no/x");
     let r_sin_dir = sc::sys_bind(s, sa.as_ptr(), l);
+    // [T-245] En la ISO /boot es un directorio de la raíz en RAM y bind sí crea el nodo:
+    // se hace con otro socket para que `s` siga sin ligar, como en el disco.
+    let from_iso = booted_from_iso();
     let (sa, l) = t223_sa(b"/boot/t223.sock");
-    let r_boot = sc::sys_bind(s, sa.as_ptr(), l);
+    let r_boot = if from_iso {
+        let s_boot = sc::sys_socket(1, 1, 0) as i32;
+        let r = sc::sys_bind(s_boot, sa.as_ptr(), l);
+        t223_cerrar(s_boot);
+        r
+    } else {
+        sc::sys_bind(s, sa.as_ptr(), l)
+    };
     let (sa, l) = t223_sa(b"/tmp/t223_b");
     let r_despues = sc::sys_bind(s, sa.as_ptr(), l);
     let _ = sc::sys_listen(s, 1);
@@ -56913,13 +56958,20 @@ fn t223_raiz() -> Result<alloc::string::String, alloc::string::String> {
     t223_cerrar(c);
     t223_cerrar(s);
     let boot_sin_nodo = t223_stat(b"/boot/t223.sock\0").is_none();
+    let boot_ok = if from_iso {
+        let created = r_boot == 0 && !boot_sin_nodo && iso_boot_dir_is_plain();
+        let _ = sc::sys_unlink(b"/boot/t223.sock\0".as_ptr());
+        created
+    } else {
+        r_boot == -30 && boot_sin_nodo
+    };
     limpiar();
     let ok = r_fichero == -98 && fichero_sigue && r_a == 0 && r_b == -98 && r_c == 0
         && r_cd == 0 && r_rel == 0 && r_listen == 0 && nodo_rel && conecta == [0, 0]
         && r_m1 == 0 && r_m2 == 0 && m1 == 0o140755 && m2 == 0o140700
-        && r_sin_dir == -2 && r_boot == -30 && boot_sin_nodo && r_despues == 0 && r_con_fallido == -2;
-    let detalle = alloc::format!("fichero ocupado {} (sigue fichero {}), socket cerrado {} y {} y tras unlink {}, relativa cd={} bind={} listen={} nodo={} connect abs/rel={:?}, umask 022 {:#o} ({}) y 077 {:#o} ({}), sin directorio {}, /boot {} (sin nodo {}), despues {}, connect a la fallida {}",
-        r_fichero, fichero_sigue, r_a, r_b, r_c, r_cd, r_rel, r_listen, nodo_rel, conecta, m1, r_m1, m2, r_m2, r_sin_dir, r_boot, boot_sin_nodo, r_despues, r_con_fallido);
+        && r_sin_dir == -2 && boot_ok && r_despues == 0 && r_con_fallido == -2;
+    let detalle = alloc::format!("fichero ocupado {} (sigue fichero {}), socket cerrado {} y {} y tras unlink {}, relativa cd={} bind={} listen={} nodo={} connect abs/rel={:?}, umask 022 {:#o} ({}) y 077 {:#o} ({}), sin directorio {}, /boot {} (sin nodo {}, iso {}), despues {}, connect a la fallida {}",
+        r_fichero, fichero_sigue, r_a, r_b, r_c, r_cd, r_rel, r_listen, nodo_rel, conecta, m1, r_m1, m2, r_m2, r_sin_dir, r_boot, boot_sin_nodo, from_iso, r_despues, r_con_fallido);
     if ok { Ok(detalle) } else { Err(detalle) }
 }
 
@@ -57236,7 +57288,13 @@ fn t187_access() -> u32 {
     if t187_acc(b"/tmp/t187_a\0", r | w) != 0 || t187_acc(b"/t187_e.dat\0", r | w) != 0 { f |= 1 << 0; }
     if t187_acc(b"/tmp/t187_n\0", x) != -13 { f |= 1 << 1; }
     if t187_acc(b"/tmp/t187_x\0", r | w | x) != 0 || t187_acc(b"/tmp/t187_d\0", r | w | x) != 0 { f |= 1 << 2; }
-    if t187_acc(b"/boot/kernel.bin\0", w) != -30 || t187_acc(b"/boot/kernel.bin\0", r) != 0 { f |= 1 << 3; }
+    // [T-245] En la ISO no hay FAT en /boot (EROFS se prueba en el disco): ahí access da ENOENT.
+    let boot_ok = if booted_from_iso() {
+        iso_boot_dir_is_plain() && t187_acc(b"/boot/kernel.bin\0", r) == -2
+    } else {
+        t187_acc(b"/boot/kernel.bin\0", w) == -30 && t187_acc(b"/boot/kernel.bin\0", r) == 0
+    };
+    if !boot_ok { f |= 1 << 3; }
     if t187_acc(b"/dev/null\0", r | w) != 0 { f |= 1 << 4; }
     let a = t187_como(1001, 1001, t187_sonda_1001);
     let b = t187_como(1001, 0, t187_sonda_real_1001);
@@ -58720,6 +58778,12 @@ const T090_HOLA: &str = "hola desde la ext2 de T-090\n";
 const T090_MARCA: &str = "T-090 escribe en la ext2 de sdX1 y sobrevive al umount";
 
 fn t090_cstr(s: &str) -> Vec<u8> { let mut v = Vec::from(s.as_bytes()); v.push(0); v }
+/// [T-245] ¿Es `path` un nodo de bloque (S_IFBLK)?
+fn t090_is_block_node(path: &str) -> bool {
+    let mut st = portix_rt::fs::Stat::default();
+    let c_path = t090_cstr(path);
+    portix_rt::syscall::sys_stat(c_path.as_ptr(), &mut st as *mut _ as *mut u8) == 0 && (st.st_mode & 0o170000) == 0o060000
+}
 
 /// Lee hasta `n` bytes del principio de un nodo de /dev.
 fn t090_leer_nodo(ruta: &str, n: usize) -> Result<Vec<u8>, i64> {
@@ -59002,8 +59066,9 @@ fn t090_ocupado() -> Result<String, String> {
     if r2 != -16 || !m.contains(&alloc::format!("ya está montado en {}", T090_PUNTO)) { fallos.push_str(&alloc::format!(" doble mount = {} ({:?});", r2, m.trim_end())); }
     if r2 == 0 { let _ = t090_umount(T090_PUNTO_B); }
     // El volumen de la raíz (su origen en /proc/mounts).
-    let raiz = leer_texto("/proc/mounts").lines().find(|l| l.split(' ').nth(1) == Some("/")).and_then(|l| l.split(' ').next().map(String::from)).unwrap_or_default();
-    if raiz.starts_with("/dev/sd") {
+    // [T-245] Vale cualquier nodo de bloque: `/dev/sda3` en el disco, `/dev/ram0` en la ISO.
+    let raiz = root_mount_source();
+    if raiz.starts_with("/dev/") && t090_is_block_node(&raiz) {
         let rr = t090_mount(&raiz, T090_PUNTO_B, "ext2", 0);
         if rr != -16 { fallos.push_str(&alloc::format!(" mount de la raiz {} = {} ({});", raiz, rr, t090_motivo().trim_end())); if rr == 0 { let _ = t090_umount(T090_PUNTO_B); } }
     } else { fallos.push_str(&alloc::format!(" el origen de / en /proc/mounts no es un nodo: {:?};", raiz)); }

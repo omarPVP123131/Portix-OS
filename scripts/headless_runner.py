@@ -145,6 +145,54 @@ def imagen_dentro_de_dist(ruta):
     return dentro_de_dist(ruta)
 
 
+class KernelHalted(Exception):
+    """[T-246] El núcleo está parado: ninguna prueba más puede pasar.
+
+    Antes, tras una excepción del núcleo el runner seguía con cada prueba hasta su plazo
+    y reintentaba («la orden llegó corrupta»): más de 10 minutos sin escribir nada.
+    """
+
+
+def parse_cpu_states(registers_text):
+    """[T-246] Estado de cada CPU en la salida de `info registers -a`: lista de
+    (cpu, rip, interrupts_enabled, halted). IF es el bit 9 de RFLAGS."""
+    states = []
+    cpu = 0
+    for block in re.split(r"(?m)^CPU#(\d+)", registers_text)[1:]:
+        if block.isdigit():
+            cpu = int(block)
+            continue
+        rip = re.search(r"RIP=([0-9a-fA-F]+)", block)
+        rflags = re.search(r"RFL=([0-9a-fA-F]+)", block)
+        halted = re.search(r"HLT=(\d)", block)
+        if rip and rflags:
+            states.append((cpu, int(rip.group(1), 16), bool(int(rflags.group(1), 16) & 0x200),
+                           bool(halted and halted.group(1) == "1")))
+    return states
+
+
+def kernel_halted_from_samples(samples, serial_grew):
+    """[T-246] ¿Está parado el núcleo? Hace falta que no llegue nada por la serie entre la
+    primera y la última muestra, y que en todas las muestras se cumpla una de estas:
+
+    - una CPU duerme con las interrupciones desactivadas (`HLT=1`, IF=0): es `cli; hlt`,
+      y en el núcleo eso solo aparece en caminos fatales (`halt_loop`, `ring3.rs`, el
+      arranque fallido de `main.rs`). La otra CPU suele quedarse girando en `bkl::tomar`
+      con IF=1 porque la muerta tenía el cerrojo grande (la ISO de la alpha.14);
+    - todas las CPU tienen IF=0 (el bucle de #PF de T-244 sin `hlt`).
+
+    Un núcleo vivo no cumple ninguna: la CPU ociosa duerme en `hlt` con IF=1."""
+    if serial_grew or not samples or any(not states for states in samples):
+        return False
+    parked = all(any(halted and not interrupts for _cpu, _rip, interrupts, halted in states) for states in samples)
+    masked = all(not interrupts for states in samples for _cpu, _rip, interrupts, _halted in states)
+    return parked or masked
+
+
+# [T-246] Segundos de serie quieta tras una `[EXCEPTION]` antes de mirar por QMP si el núcleo vive.
+KERNEL_HALT_SILENCE_S = 3.0
+
+
 def print_banner():
     print(f"{BOLD}{CYAN}======================================================================{RESET}")
     print(f"{BOLD}{CYAN}      PORTIX OS - AUTOMATED HEADLESS CI TEST RUNNER & SUITE           {RESET}")
@@ -155,6 +203,10 @@ class PortixHeadlessRunner:
         self.img_path = img_path
         self._img_original = img_path
         self.conservar = conservar
+        # [T-246] Estado de `wait_for_pattern` para no muestrear QMP dos veces por el
+        # mismo silencio ni por una excepción de la que el núcleo ya se recuperó.
+        self._halt_checked_at = -1
+        self._exceptions_seen_alive = 0
         # También al arrancar desde ISO hay un disco de datos escribible; se
         # aísla ese disco, mientras la ISO se monta sólo como CD-ROM.
         if is_iso and not os.path.isfile(img_path):
@@ -1026,20 +1078,34 @@ class PortixHeadlessRunner:
             return False, ""  # [--solo] seccion omitida: no se espera nada
         deadline = time.monotonic() + timeout
         visto = -1
+        last_output = time.monotonic()
         while time.monotonic() < deadline:
+            check_halt = False
             with self.log_lock:
                 # Sólo se vuelve a buscar si llegó salida nueva (el registro
                 # puede medir megabytes y _sin_eco lo recorre entero).
                 if len(self.log) != visto:
                     visto = len(self.log)
+                    last_output = time.monotonic()
                     tail = self.log[start_idx:]
                     limpio = self._sin_eco(tail, ignorar_eco)
                     if (re.search(pattern, limpio) if regex else pattern in limpio):
                         return True, tail
+                elif time.monotonic() - last_output >= KERNEL_HALT_SILENCE_S and visto != self._halt_checked_at:
+                    # [T-246] Serie quieta tras una excepción nueva: se mira si el núcleo
+                    # sigue vivo en vez de agotar el plazo (60 s en algunas pruebas).
+                    self._halt_checked_at = visto
+                    check_halt = self.log.count("[EXCEPTION]") > self._exceptions_seen_alive
                 if self.proc.poll() is not None:
                     break
-                # Despierta con datos nuevos (notify del lector) o a los 0,05 s.
-                self.log_cond.wait(max(0.0, min(0.05, deadline - time.monotonic())))
+                if not check_halt:
+                    # Despierta con datos nuevos (notify del lector) o a los 0,05 s.
+                    self.log_cond.wait(max(0.0, min(0.05, deadline - time.monotonic())))
+            if check_halt:
+                if self._kernel_halt_reason() is not None:
+                    break  # quien llamó ve el fallo y `_fail_if_kernel_halted` corta la pasada
+                with self.log_lock:
+                    self._exceptions_seen_alive = self.log.count("[EXCEPTION]")  # excepción recuperada
         with self.log_lock:
             return False, self.log[start_idx:]
 
@@ -1534,6 +1600,49 @@ class PortixHeadlessRunner:
             print(f"  {RED}✗{RESET} {etiqueta:52} [FAIL] {motivo}")
             self.results[etiqueta] = False
 
+    def _kernel_halt_reason(self, samples=5, interval=0.4):
+        """[T-246] Motivo si el núcleo está parado (una CPU en `cli; hlt` o todas con IF=0,
+        y la serie quieta unos 2 s: ver `kernel_halted_from_samples`), o None. Lo llama
+        una prueba que falla, así que no cuesta nada mientras todo pasa."""
+        import json as _json
+        with self.log_lock:
+            serial_before = len(self.log)
+        collected = []
+        for index in range(samples):
+            try:
+                raw = self.qmp("human-monitor-command", {"command-line": "info registers -a"})
+                text = _json.loads(raw.decode(errors="replace")).get("return", "")
+            except Exception:
+                return None  # sin QMP no se puede afirmar nada: se sigue como antes
+            collected.append(parse_cpu_states(text))
+            if index + 1 < samples:
+                time.sleep(interval)
+        with self.log_lock:
+            serial_grew = len(self.log) != serial_before
+            exceptions = re.findall(r"\[EXCEPTION\][^\r\n]*", self.log)
+        if not kernel_halted_from_samples(collected, serial_grew):
+            return None
+        cpus = ", ".join(f"cpu{cpu} RIP={rip:#x} IF={int(interrupts)}{' HLT' if halted else ''}"
+                         for cpu, rip, interrupts, halted in collected[-1])
+        last_exception = exceptions[-1][:200] if exceptions else "sin linea [EXCEPTION] en la serie"
+        return f"serie quieta {samples * interval:.0f} s ({cpus}); ultima excepcion: {last_exception}"
+
+    def _fail_if_kernel_halted(self, label):
+        """[T-246] Si el núcleo está parado, la prueba falla con el motivo y la pasada se corta."""
+        reason = self._kernel_halt_reason()
+        if reason is None:
+            return
+        print(f"  {RED}✗{RESET} {label:42} [FAIL] (NUCLEO PARADO: {reason})")
+        self.results[label] = False
+        self.results["Nucleo vivo hasta el final de la pasada (T-246)"] = False
+        try:
+            with self.log_lock:
+                with open(os.path.join("build", "headless_serial_fallo.log"), "w", encoding="utf-8", errors="replace") as fh:
+                    fh.write(self.log)
+        except OSError:
+            pass
+        raise KernelHalted(reason)
+
     def execute_and_verify(self, cmd_str, pattern, label, timeout=3.0, _reintento=True, telemetria=None, regex=False):
         if not self._seccion_activa():
             self.omitidas += 1; return True
@@ -1561,6 +1670,9 @@ class PortixHeadlessRunner:
         # [CICLO 46] Si la orden llego corrupta por el puerto serie (eco distinto
         # de lo tecleado: "ciurl", "servdor"…) se repite UNA vez. Solo se
         # reintenta cuando el eco no coincide; un fallo real nunca se enmascara.
+        if not found:
+            # [T-246] Un núcleo parado tampoco devuelve el eco: se mira antes de reintentar.
+            self._fail_if_kernel_halted(label)
         if not found and _reintento:
             eco = tail.replace("\r", "")
             cmd_sin_eco = cmd_str not in eco
@@ -1643,6 +1755,24 @@ class PortixHeadlessRunner:
             self.wait_for_pattern("root@portix:", start_idx=idx, timeout=timeout)
         return found
 
+    def check_absent(self, text, label, start_idx=0):
+        """[T-245] PASS si `text` no aparece en el registro desde `start_idx`. Solo sirve
+        cuando lo que podría imprimirlo ya terminó (la orden siguiente ya respondió)."""
+        if not self._seccion_activa():
+            self.omitidas += 1
+            return True
+        with self.log_lock:
+            tramo = self.log[start_idx:]
+        position = tramo.find(text)
+        ok = position < 0
+        if ok:
+            print(f"  {GREEN}✓{RESET} {label:42} [PASS]")
+        else:
+            print(f"  {RED}✗{RESET} {label:42} [FAIL] (aparece {text!r})")
+            print(f"    [DEBUG FAIL LOG]: {tramo[max(0, position - 300):position + 300]!r}")
+        self.results[label] = ok
+        return ok
+
     def check_pattern(self, pattern, label, start_idx=0, timeout=3.0, regex=False, motivo=None):
         """Comprueba un patron en el log sin enviar comando (sesiones interactivas como el WM).
 
@@ -1670,6 +1800,7 @@ class PortixHeadlessRunner:
         if found:
             print(f"  {GREEN}✓{RESET} {label:42} [PASS]")
         else:
+            self._fail_if_kernel_halted(label)  # [T-246]
             # [2.2.0] `motivo`: función que explica el fallo con lo que ya está en
             # el registro; va en la misma línea, que es lo que llega a la anotación.
             explicacion = ""
@@ -1701,6 +1832,90 @@ class PortixHeadlessRunner:
         color, simbolo, estado = (GREEN, "✓", "PASS") if ok else (RED, "✗", "FAIL")
         print(f"  {color}{simbolo}{RESET} {label} [{estado}] ({detalle})")
         return ok
+
+    def check_degraded_root(self):
+        """[T-001] Arranque sin raíz ext2: el núcleo declara [MODO DEGRADADO], no registra
+        PID 1 y la consola sigue viva. [T-245] Arranca una imagen de disco, así que en la ISO
+        se omite (la cubre la suite del disco)."""
+        # ── [T-001] PRUEBA NEGATIVA DE RAÍZ: arranque SIN raíz ext2 ──────────
+        # Se arranca una copia de la imagen con el superbloque ext2 de P3 a cero.
+        # Antes el núcleo caía en la FAT de rescate (o formateaba el disco y
+        # cargaba un hello.elf embebido fingiendo un PID 1). Ahora debe declarar
+        # [MODO DEGRADADO], NO registrar ningún PID 1, y la consola del núcleo
+        # debe seguir respondiendo. Si el ext2 se montara pese a la corrupción,
+        # o apareciera un PID 1, la prueba falla.
+        etiqueta_deg = "T-001 modo degradado: sin raiz ext2 -> [MODO DEGRADADO], sin PID 1, consola viva"
+        print(f"\n[*] Prueba negativa de raiz (arranque con superbloque ext2 destruido):")
+        if self.is_iso:
+            # [T-245] La prueba arranca una imagen de DISCO con la raíz rota; no mide la ISO
+            # (que siempre trae su raíz en RAM). La cubre la suite del disco.
+            print(f"  {YELLOW}[ISO] omitida: {etiqueta_deg} (arranca una imagen de disco; la cubre la suite del disco){RESET}")
+            self.omitidas += 1
+            return
+        img_deg = os.path.join(RUN_IMAGENES, f"portix-degradado-{os.getpid()}.img")
+        ok_deg = False
+        deg = None
+        try:
+            os.makedirs(RUN_IMAGENES, exist_ok=True)
+            import shutil
+            if os.path.isfile(self._img_original):
+                shutil.copyfile(self._img_original, img_deg)
+                # [b191] El LBA de P3 (raíz ext2) se lee de la tabla MBR (3ª entrada,
+                # tipo 0x83) en vez de suponer 73728: al crecer /boot o la raíz la
+                # prueba destruía un sector equivocado y la raíz montaba igual.
+                # El superbloque está en el byte 1024 de la partición = sectores +2 y +3.
+                import struct as _st
+                with open(img_deg, "r+b") as f:
+                    f.seek(446 + 2 * 16)
+                    ent = f.read(16)
+                    if ent[4] != 0x83:
+                        raise RuntimeError(f"la 3a entrada MBR no es ext2 (tipo {ent[4]:#x})")
+                    lba_p3 = _st.unpack_from("<I", ent, 8)[0]
+                    f.seek(lba_p3 * 512 + 1024)
+                    if _st.unpack_from("<H", f.read(1024), 56)[0] != 0xEF53:
+                        raise RuntimeError(f"sin firma ext2 en P3@{lba_p3}")
+                    f.seek(lba_p3 * 512 + 1024)
+                    f.write(b"\x00" * 1024)
+                deg = PortixHeadlessRunner(img_deg, is_iso=False, timeout=self.timeout, verbose=False, silicon=False, conservar=False)
+                deg.start_qemu()
+                t_lim = time.monotonic() + 150.0
+                while time.monotonic() < t_lim:
+                    with deg.log_lock:
+                        log_deg = deg.log
+                    if "[MODO DEGRADADO]" in log_deg or "PID=1 registered" in log_deg:
+                        break
+                    time.sleep(0.5)
+                time.sleep(2.0)
+                with deg.log_lock:
+                    idx_deg = len(deg.log)
+                deg.send_command("echo CONSOLA-DEGRADADA-VIVA")
+                viva, _ = deg.wait_for_pattern("CONSOLA-DEGRADADA-VIVA", start_idx=idx_deg, timeout=10.0, ignorar_eco="echo CONSOLA-DEGRADADA-VIVA")
+                with deg.log_lock:
+                    log_deg = deg.log
+                deg.close()
+                montado = "[EXT2] montado en /" in log_deg
+                pid1 = "PID=1 registered" in log_deg
+                declarado = "[MODO DEGRADADO]" in log_deg
+                ok_deg = declarado and (not pid1) and (not montado) and viva
+                if not ok_deg:
+                    print(f"    [DEBUG FAIL LOG]: declarado={declarado} pid1={pid1} montado={montado} viva={viva} cola={log_deg[-1200:]!r}")
+            else:
+                print(f"    --> no existe la imagen de disco {self._img_original}")
+        except Exception as exc:
+            print(f"    --> excepción en la prueba de modo degradado: {exc}")
+            ok_deg = False
+        finally:
+            if deg is not None:
+                deg.close()
+            try: os.remove(img_deg)
+            except OSError: pass
+        if deg is not None and any(v is False for v in deg.results.values()):
+            ok_deg = False
+        if ok_deg:
+            print(f"  {GREEN}✓{RESET} {etiqueta_deg} [PASS]")
+        else:
+            print(f"  {RED}✗{RESET} {etiqueta_deg} [FAIL]")
+        self.results[etiqueta_deg] = ok_deg
 
     def verificar_ext2_anfitrion(self):
         """[CICLO 51 / L2] Extrae la particion ext2 (MBR tipo 0x83 con magia) de la
@@ -2472,8 +2687,13 @@ class PortixHeadlessRunner:
         # `lba=` va separado del prefijo porque el serial intercala `\r` entre
         # `serial::write_str` y `write_usize` (antes se buscaba "lba=" en la
         # misma cadena y la comprobación fallaba por el CR, no por el montaje).
-        self.check_pattern("[EXT2] montado en / (raiz): device=", "L3: la RAIZ es una particion ext2 real (2048 MiB, mke2fs -d) bajo el contrato SistemaDeFicheros", start_idx=0, timeout=2.0)
-        self.check_pattern("FAT de arranque montada en /boot (solo lectura)", "L3c: la FAT32 (33 MiB: boot.bin, stage2.bin, kernel.bin) montada en /boot de solo lectura", start_idx=0, timeout=2.0)
+        if self.is_iso:
+            # [T-245] La ISO trae su raíz ext2 en RAM y ninguna FAT de arranque (docs/STORAGE.md).
+            self.check_pattern("[EXT2] montado en / (raiz): ramdisk de la ISO device=", "L3 (ISO): la RAIZ es el ext2 de la ISO en RAM (/dev/ram0) bajo el contrato SistemaDeFicheros", start_idx=0, timeout=2.0)
+            self.check_absent("FAT de arranque montada en /boot", "L3c (ISO): sin FAT de arranque en /boot (la ISO no la trae)")
+        else:
+            self.check_pattern("[EXT2] montado en / (raiz): device=", "L3: la RAIZ es una particion ext2 real (2048 MiB, mke2fs -d) bajo el contrato SistemaDeFicheros", start_idx=0, timeout=2.0)
+            self.check_pattern("FAT de arranque montada en /boot (solo lectura)", "L3c: la FAT32 (33 MiB: boot.bin, stage2.bin, kernel.bin) montada en /boot de solo lectura", start_idx=0, timeout=2.0)
         # [CICLO 50 / T1b.2] NX activado en EFER al arrancar (si no, ninguna PTE lleva el bit 63)
         self.check_pattern("[NX] EFER.NXE=1: paginas de usuario no ejecutables salvo PROT_EXEC/PF_X", "T1b.2: EFER.NXE activado al arrancar (CPUID 0x80000001.EDX[20])", start_idx=0, timeout=2.0)
         # [CICLO 50] el nucleo crece (rust_main ya no cae en 0x2xxxxx): se comprueba la relacion exacta
@@ -8301,7 +8521,9 @@ class PortixHeadlessRunner:
         ("TEST 4910] rango 0x1000000-0x5000000 concedido al usuario (B.4): MAP_FIXED 0x2000000, pipe 4096/4096, COW tras fork, munmap=0", "TEST 4910: B.4 antiguo rango del monticulo disponible para procesos (MAP_FIXED, pipe, COW, munmap)"),
         ("TEST 4911] VFS por contrato (L1): mkdir EEXIST=-17, rmdir ENOTEMPTY=-39, rmdir/mkdir ENOTDIR=-20, unlink EISDIR=-21, readlink EINVAL=-22, ENOENT=-2, rename EXDEV=-18", "TEST 4911: VFS por contrato SistemaDeFicheros (L1) con errno exactos en /tmp"),
         ("TEST 4912] ext2 RW en /usr/local: semilla 25 B exacta, 300000 B escritos/releidos identicos (indirecto doble), pwrite/pread, ftruncate 1000, symlink/readlink, rename, getdents=2, ENOTEMPTY=-39, unlink/rmdir=0, huella escrita", "TEST 4912: ext2 real de lectura/escritura en /usr/local (L2)"),
-        ("TEST 4913] /boot FAT32 de arranque solo lectura (L3c): kernel.bin regular ", "TEST 4913: /boot = FAT32 de arranque de solo lectura bajo el contrato (L3c)"),
+        # [T-245] En la ISO /boot no es la FAT de arranque: se exige que no lo sea.
+        (("TEST 4913] ISO: /boot sin FAT de arranque como dice el contrato" if self.is_iso else "TEST 4913] /boot FAT32 de arranque solo lectura (L3c): kernel.bin regular "),
+         "TEST 4913: /boot = FAT32 de arranque de solo lectura bajo el contrato (L3c)"),
         ("TEST 4914] syscalls sin implementar devuelven -ENOSYS: 40 de 40 (sin exitos fingidos)", "TEST 4914: 40 syscalls sin implementar = -ENOSYS (limpieza 2c)"),
         ("TEST 4915] ipc system v sin implementar: las 12 llamadas devuelven -ENOSYS", "TEST 4915: IPC System V = -ENOSYS (limpieza 2c)"),
         ("TEST 4916] temporizadores posix reales: senal", "TEST 4916: Temporizadores POSIX reales (limpieza 2c)"),
@@ -8586,9 +8808,21 @@ class PortixHeadlessRunner:
         #    exacta que escribio la prueba 4912 desde Portix.
         self.execute_and_verify("fsverify", "/ (ext2)", "L3: verificador interno ext2 ejecutado sobre la RAIZ /", timeout=20.0)
         self.check_pattern("/ (ext2) -> LIMPIO", "L3: raiz ext2 LIMPIA segun el verificador interno (mapas, contadores, arbol, enlaces)", start_idx=self._tramos[-1][0] if self._tramos else 0, timeout=3.0)
-        self.check_pattern("/boot (fat32-ro) -> LIMPIO", "L3c: /boot (FAT32 de arranque, solo lectura) montable y con kernel.bin segun el verificador", start_idx=self._tramos[-1][0] if self._tramos else 0, timeout=3.0)
-        self.execute_and_verify("ls /boot", "kernel.bin", "L3c: ls /boot lista el nucleo desde la FAT de arranque por el contrato", timeout=8.0)
-        self.verificar_ext2_anfitrion()
+        if self.is_iso:
+            # [T-245] En la ISO no hay /boot montado y la raíz sale del ramdisk. La ausencia
+            # se mira cuando /proc/mounts ya respondió: para entonces fsverify terminó.
+            fsverify_start = self._tramos[-1][0] if self._tramos else 0
+            self.execute_and_verify("cat /proc/mounts", "/dev/ram0 / ext2 ", "L3c (ISO): /proc/mounts da la raiz en /dev/ram0 (el ext2 de la ISO)", timeout=8.0)
+            self.check_absent(" /boot ", "L3c (ISO): ni fsverify ni /proc/mounts ven /boot (la ISO no trae FAT de arranque)", start_idx=fsverify_start)
+            # Las cuatro de `verificar_ext2_anfitrion` (e2fsck, huella, T-001 con debugfs y L2b)
+            # leen la raíz del disco desde el anfitrión; en la ISO la raíz está en RAM y se pierde
+            # al apagar: no hay nada que leer.
+            print(f"  {YELLOW}[ISO] omitidas: L2 e2fsck, huella, T-001 debugfs y L2b (la raiz de la ISO vive en RAM; las cubre la suite del disco){RESET}")
+            self.omitidas += 4
+        else:
+            self.check_pattern("/boot (fat32-ro) -> LIMPIO", "L3c: /boot (FAT32 de arranque, solo lectura) montable y con kernel.bin segun el verificador", start_idx=self._tramos[-1][0] if self._tramos else 0, timeout=3.0)
+            self.execute_and_verify("ls /boot", "kernel.bin", "L3c: ls /boot lista el nucleo desde la FAT de arranque por el contrato", timeout=8.0)
+            self.verificar_ext2_anfitrion()
 
         label_scan = "Zero Kernel Panics, Faults & Double-Frees"
         if not has_anomaly:
@@ -8644,79 +8878,7 @@ class PortixHeadlessRunner:
             print(f"  {RED}✗{RESET} {etiqueta_neg} [FAIL]")
             self.results[etiqueta_neg] = False
 
-        # ── [T-001] PRUEBA NEGATIVA DE RAÍZ: arranque SIN raíz ext2 ──────────
-        # Se arranca una copia de la imagen con el superbloque ext2 de P3 a cero.
-        # Antes el núcleo caía en la FAT de rescate (o formateaba el disco y
-        # cargaba un hello.elf embebido fingiendo un PID 1). Ahora debe declarar
-        # [MODO DEGRADADO], NO registrar ningún PID 1, y la consola del núcleo
-        # debe seguir respondiendo. Si el ext2 se montara pese a la corrupción,
-        # o apareciera un PID 1, la prueba falla.
-        etiqueta_deg = "T-001 modo degradado: sin raiz ext2 -> [MODO DEGRADADO], sin PID 1, consola viva"
-        print(f"\n[*] Prueba negativa de raiz (arranque con superbloque ext2 destruido):")
-        img_deg = os.path.join(RUN_IMAGENES, f"portix-degradado-{os.getpid()}.img")
-        ok_deg = False
-        deg = None
-        try:
-            os.makedirs(RUN_IMAGENES, exist_ok=True)
-            import shutil
-            if not self.is_iso and os.path.isfile(self._img_original):
-                shutil.copyfile(self._img_original, img_deg)
-                # [b191] El LBA de P3 (raíz ext2) se lee de la tabla MBR (3ª entrada,
-                # tipo 0x83) en vez de suponer 73728: al crecer /boot o la raíz la
-                # prueba destruía un sector equivocado y la raíz montaba igual.
-                # El superbloque está en el byte 1024 de la partición = sectores +2 y +3.
-                import struct as _st
-                with open(img_deg, "r+b") as f:
-                    f.seek(446 + 2 * 16)
-                    ent = f.read(16)
-                    if ent[4] != 0x83:
-                        raise RuntimeError(f"la 3a entrada MBR no es ext2 (tipo {ent[4]:#x})")
-                    lba_p3 = _st.unpack_from("<I", ent, 8)[0]
-                    f.seek(lba_p3 * 512 + 1024)
-                    if _st.unpack_from("<H", f.read(1024), 56)[0] != 0xEF53:
-                        raise RuntimeError(f"sin firma ext2 en P3@{lba_p3}")
-                    f.seek(lba_p3 * 512 + 1024)
-                    f.write(b"\x00" * 1024)
-                deg = PortixHeadlessRunner(img_deg, is_iso=False, timeout=self.timeout, verbose=False, silicon=False, conservar=False)
-                deg.start_qemu()
-                t_lim = time.monotonic() + 150.0
-                while time.monotonic() < t_lim:
-                    with deg.log_lock:
-                        log_deg = deg.log
-                    if "[MODO DEGRADADO]" in log_deg or "PID=1 registered" in log_deg:
-                        break
-                    time.sleep(0.5)
-                time.sleep(2.0)
-                with deg.log_lock:
-                    idx_deg = len(deg.log)
-                deg.send_command("echo CONSOLA-DEGRADADA-VIVA")
-                viva, _ = deg.wait_for_pattern("CONSOLA-DEGRADADA-VIVA", start_idx=idx_deg, timeout=10.0, ignorar_eco="echo CONSOLA-DEGRADADA-VIVA")
-                with deg.log_lock:
-                    log_deg = deg.log
-                deg.close()
-                montado = "[EXT2] montado en /" in log_deg
-                pid1 = "PID=1 registered" in log_deg
-                declarado = "[MODO DEGRADADO]" in log_deg
-                ok_deg = declarado and (not pid1) and (not montado) and viva
-                if not ok_deg:
-                    print(f"    [DEBUG FAIL LOG]: declarado={declarado} pid1={pid1} montado={montado} viva={viva} cola={log_deg[-1200:]!r}")
-            else:
-                print("    --> sin imagen de disco (ISO): prueba no aplicable")
-        except Exception as exc:
-            print(f"    --> excepción en la prueba de modo degradado: {exc}")
-            ok_deg = False
-        finally:
-            if deg is not None:
-                deg.close()
-            try: os.remove(img_deg)
-            except OSError: pass
-        if deg is not None and any(v is False for v in deg.results.values()):
-            ok_deg = False
-        if ok_deg:
-            print(f"  {GREEN}✓{RESET} {etiqueta_deg} [PASS]")
-        else:
-            print(f"  {RED}✗{RESET} {etiqueta_deg} [FAIL]")
-        self.results[etiqueta_deg] = ok_deg
+        self.check_degraded_root()  # [T-001]; [T-245] omitida en la ISO
 
         # ── [T-209] ARRANQUE CON LA RAÍZ EN NVMe ───────────────────────────
         # Copia de portix.img SOLO en un NVMe (sin disco IDE ni el resto del
@@ -8784,6 +8946,19 @@ def ejecutar_con_limpieza(runner):
     """Ante interrupción o excepción, cerrar sólo recursos propios y propagarla."""
     try:
         return runner.run_tests()
+    except KernelHalted as halted:
+        # [T-246] Pasada cortada en un tiempo acotado: lo que corrió cuenta, el resto no se
+        # ejecuta, y nunca sale 0.
+        total = len(runner.results)
+        passed = sum(1 for ok in runner.results.values() if ok)
+        print(f"\n{BOLD}{RED}PASADA INTERRUMPIDA: el nucleo esta parado.{RESET} {halted}")
+        print(f"  TOTAL: {total} | {GREEN}PASSED: {passed}{RESET} | {RED}FAILED: {total - passed}{RESET} (las pruebas que faltaban no se ejecutan)")
+        print("  Registro serie hasta el fallo: build/headless_serial_fallo.log")
+        try:
+            runner.close()
+        except Exception as exc:
+            print(f"[ERROR] Falló el cierre tras parar el nucleo: {exc}")
+        return False
     except BaseException:
         # Una pasada incompleta nunca se convierte en PASS. El cierre guarda
         # el serie, espera a QEMU y respeta PORTIX_CONSERVAR_IMG.

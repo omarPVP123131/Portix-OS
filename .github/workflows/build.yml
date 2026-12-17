@@ -299,6 +299,37 @@ jobs:
         if: always()
         run: scripts/ci_tiempos.sh "rapida ${{ matrix.trozo }}"
 
+  # [T-245] Suite rápida arrancando desde la ISO (`--iso --rapida`), en cada push, PR,
+  # tag y nocturna. La ISO de la alpha.14, la 15 y la 16 se publicó rota (T-244: se caía
+  # al ejecutar el primer programa) porque la CI solo arrancaba la imagen de disco. Las
+  # comprobaciones que solo tienen sentido en el disco miran en la ISO su contrato (raíz
+  # en /dev/ram0, sin FAT en /boot) o se omiten con su motivo (L2 e2fsck/debugfs y T-001
+  # arrancan o leen una imagen de disco). Sin ella en verde no hay release.
+  iso:
+    name: Suite rápida — ISO
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Preparar y construir (dependencias, build.py, KVM)
+        uses: ./.github/actions/preparar
+
+      - name: Suite rápida desde la ISO
+        timeout-minutes: 45
+        run: scripts/ci_suite.sh "rapida iso" 40m --iso --rapida
+
+      - name: Serie del núcleo (si la suite falla)
+        if: failure()
+        run: scripts/ci_suite_serie.sh
+
+      - name: Tiempos de la suite por sección
+        if: always()
+        run: scripts/ci_tiempos.sh "rapida iso"
+
   # [2.1.1] Suite completa en trozos (headless_runner.py --trozo): cada uno
   # construye y arranca su propia VM con KVM, en paralelo con `imagenes`.
   # [2.2.0] Seis trozos repartidos con los tiempos medidos con KVM (ver TROZOS
@@ -425,8 +456,8 @@ jobs:
     name: Publicar release
     # Sólo con la certificación completa: imágenes construidas Y la unión de
     # los trozos con todas las comprobaciones esperadas en verde (último total en
-    # docs/estado.json), y check_repo en verde.
-    needs: [repositorio, imagenes, certificacion]
+    # docs/estado.json), check_repo en verde y [T-245] la suite rápida desde la ISO.
+    needs: [repositorio, imagenes, certificacion, iso]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
     # ubuntu-26.04: build.py necesita OpenSSL >= 3.4 (-not_before/-not_after en
     # `openssl req`/`x509`); ubuntu-24.04 trae 3.0.13 y la build falla.

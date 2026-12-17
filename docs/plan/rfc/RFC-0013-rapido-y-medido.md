@@ -80,7 +80,9 @@ Ninguna abierta.
   [`docs/evidencias/informe-iso/hallazgo.md`](../../evidencias/informe-iso/hallazgo.md).
   Causa: el decodificador zstd pedía 31 KiB de pila y la de un proceso mide 16 KiB. Un
   decodificador propio también se mide en pila, no solo en bytes y en tiempo:
-  `scripts/stack_frames.py` lo hace en cada build.
+  `scripts/stack_frames.py` lo hace en cada build. Con T-245 la CI pasa la suite rápida
+  arrancando desde la ISO (trabajo `iso`) en cada push y cada etiqueta, y sin ella en verde no
+  se publica: lo que se mida de la ISO se mide también funcionando.
 
 ## Criterio de aceptación
 

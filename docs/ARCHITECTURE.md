@@ -175,6 +175,8 @@ python3 scripts/build.py --no-run
 # Arranque de las imágenes (BIOS y UEFI) y suite completa
 python3 scripts/ci_arranque.py
 python3 scripts/headless_runner.py --img build/dist/portix.img
+# La suite rápida desde la ISO (T-245): la CI la pasa en cada push y la release la exige
+python3 scripts/headless_runner.py --iso --rapida
 
 # Fuzzer de syscalls (T-225): 5 minutos, informe en build/logs/fuzz-informe.json
 python3 scripts/fuzz_syscalls.py --minutos 5
@@ -185,5 +187,9 @@ y 60 cada noche. Por ahora informa de las paradas sin bloquear la publicación; 
 es el criterio de T-065 (RFC-0006), al cerrar la etapa B.
 
 La certificación vale cuando la suite completa pasa en la CI con KVM (`[suite completa]` en el commit).
+La suite rápida desde la ISO (trabajo `iso`) corre siempre y la release la necesita: la ISO de la
+alpha.14 a la 16 se publicó rota porque solo se probaba el disco (T-244, T-245). Si el núcleo se
+para (una CPU en `cli; hlt` o todas con las interrupciones cerradas, y la serie quieta), el runner
+corta la pasada con la última `[EXCEPTION]` y rc 1 en vez de agotar los plazos (T-246).
 
 Las decisiones históricas sobre mitad superior se conservan en [`MITAD_SUPERIOR.md`](historico/MITAD_SUPERIOR.md). Algunas fases descritas allí como pendientes ya tienen implementación posterior; prevalecen el código y los tickets actuales.

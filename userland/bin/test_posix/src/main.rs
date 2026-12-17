@@ -8818,14 +8818,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 361. Global Memory & Page Table Heap Stress Invariance
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 365] PENDIENTE: Global Memory & Page Table Heap Stress Invariance (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 366. clock_nanosleep Relative Sleep (CLOCK_MONOTONIC)
     {
         let req = portix_rt::Timespec { tv_sec: 0, tv_nsec: 10_000_000 }; // 10ms (1 tick)
@@ -18480,7 +18472,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-
     // 1101. sys_mq_open with O_CREAT
     {
         let qname = b"/test_mq_1101\0";
@@ -19244,7 +19235,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-
     // 1151. sys_flock LOCK_SH & LOCK_UN on open file
     {
         let path = b"/tmp/flock_1151.txt\0";
@@ -19832,7 +19822,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             println!("[TEST 1200] SIN-SUSTRATO (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
-
 
 
     // 1201. sys_openat AT_FDCWD file creation and close
@@ -20601,7 +20590,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             println!("[TEST 1250] SIN-SUSTRATO (T-199): sched_getaffinity, statvfs, socket, pidfd_open y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
-
 
 
     // 1251. sys_socket with invalid domain (99) returns -1
@@ -21399,7 +21387,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             println!("[TEST 1300] SIN-SUSTRATO (T-199): socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
-
 
 
     // 1301. sys_dup3 standard duplication with O_CLOEXEC
@@ -22228,7 +22215,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             println!("[TEST 1350] SIN-SUSTRATO (T-199): socket, prlimit64, getpgrp, getsid y mas (sys_vhangup sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito)");
         }
     }
-
 
 
     // 1351. sys_close_range standard descriptor range closure
@@ -23770,7 +23756,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
         
-
     // 1451. sys_swapon with valid path returns 0
     {
         let r = portix_rt::syscall::sys_swapon(b"/etc/hostname\0".as_ptr(), 0);
@@ -27428,11 +27413,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
 
 
-
-    // =========================================================================
-    
-    // =========================================================================
-    
     // =========================================================================
     // Época XXXIII: Pruebas 1751 a 1800 (Dominio de Red, Swap, Puertos I/O,
     // Sockets Stream, Capabilities POSIX y Seccomp)
@@ -30515,14 +30495,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2000. Epoch XXXVII Grand Master Milestone
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2000] RESUMEN-DE-EPOCA: Epoch XXXVII Grand Master Milestone (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // ══════════════════════════════════════════════════════════════════════
     // EPOCH XXXVIII: Signals, VM Operations, Extended Attributes & Clocks (2001-2050)
     // ══════════════════════════════════════════════════════════════════════
@@ -31623,14 +31595,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2100. Epoch XXXIX Grand Master Milestone
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2100] RESUMEN-DE-EPOCA: Epoch XXXIX Grand Master Milestone (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // ══════════════════════════════════════════════════════════════════════
     // EPOCH XL: VFS Extensions, Extended Stats, Links, Scheduler & Process Controls (2101-2150)
     // ══════════════════════════════════════════════════════════════════════
@@ -32157,11 +32121,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 2149] sys_fchown failed: {}", res);
         }
-    }
-
-    // 2150. Epoch XL Grand Master Full Conformance & Zero Drift
-    {
-        println!("[TEST 2150] RESUMEN-DE-EPOCA: Epoch XL Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // =========================================================================
@@ -33230,11 +33189,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2250. Epoch XLII Grand Master Full Conformance & Zero Drift
-    {
-        println!("[TEST 2250] RESUMEN-DE-EPOCA: Epoch XLII Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
     // =========================================================================
     // EPOCH XLIII: Alarms, Itimers, Relative VFS & Kernel Modules (Tests 2251-2300)
     // =========================================================================
@@ -33777,11 +33731,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2300. Epoch XLIII Grand Master Milestone
-    {
-        println!("[TEST 2300] RESUMEN-DE-EPOCA: Epoch XLIII Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
     // =========================================================================
     // EPOCH XLIV: Credentials Security, Pipes, Memoria & Descriptores (Tests 2301-2350)
     // =========================================================================
@@ -34314,11 +34263,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2350. Epoch XLIV Grand Master Full Conformance & Zero Drift
-    {
-        println!("[TEST 2350] RESUMEN-DE-EPOCA: Epoch XLIV Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
         
     // =========================================================================
     // EPOCH XLV: SYSTEM V IPC & DIRECT POSITIONAL I/O (Tests 2351 - 2400)
@@ -34834,11 +34778,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 2399] fallocate bad fd failed: {}", res);
         }
-    }
-
-    // 2400. Epoch XLV Grand Master Full Conformance & Zero Drift
-    {
-        println!("[TEST 2400] RESUMEN-DE-EPOCA: Epoch XLV Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // =========================================================================
@@ -35380,11 +35319,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2450. Epoch XLVI Grand Master Full Conformance & Zero Drift
-    {
-        println!("[TEST 2450] RESUMEN-DE-EPOCA: Epoch XLVI Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
     
     // =========================================================================
     // EPOCH XLVII: ISOLATION, SIGNALS, SCHEDULER & PKEYS (Tests 2451 - 2500)
@@ -35865,11 +35799,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 2499] SIN-SUSTRATO (T-202): remap_file_pages Unaligned EINVAL (sys_remap_file_pages sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
-    }
-
-    // 2500. Epoch XLVII Grand Master Full Conformance & Zero Drift
-    {
-        println!("[TEST 2500] RESUMEN-DE-EPOCA: Epoch XLVII Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // =========================================================================
@@ -36395,11 +36324,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 2549] SIN-SUSTRATO (T-201): unshare Bad Flags EINVAL (sys_unshare sin implementar en Portix, -ENOSYS desde 2.2.0; antes fingia exito) [valores: {}]", res);
         }
-    }
-
-    // 2550. Epoch XLVIII Grand Master Full Conformance & Zero Drift
-    {
-        println!("[TEST 2550] RESUMEN-DE-EPOCA: Epoch XLVIII Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
 
@@ -36968,10 +36892,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2600. Epoch XLIX Grand Master Inotify, POSIX MQ & Userfaultfd Conformance
+    // Cierra el userfaultfd que abre la prueba 2598 (T-105 borró el resumen de época 2600 que lo hacía).
     {
         let _ = portix_rt::syscall::sys_close(uffd);
-        println!("[TEST 2600] RESUMEN-DE-EPOCA: Epoch XLIX Grand Master Zero Drift (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
 
@@ -37448,9 +37371,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-
-
-
     // 2643. sys_bpf with size < 8 returns -EINVAL
     {
         let res = portix_rt::syscall::sys_bpf(0, 0, 4);
@@ -37669,11 +37589,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2660. Epoch LI Grand Master Network TCP/IP, Display Server & Ext2 Milestone
+    // Cierra los sockets TCP y UDP que abren las pruebas 2652 y 2657 (T-105 borró el resumen de época 2660 que lo hacía).
     {
         let _ = portix_rt::syscall::sys_close(tcp_fd);
         let _ = portix_rt::syscall::sys_close(udp_fd);
-        println!("[TEST 2660] RESUMEN-DE-EPOCA: Epoch LI Grand Master TCP, BSD Sockets & Ring-3 Window (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
 
@@ -37874,12 +37793,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2670. Epoch LII Grand Master Linux ABI Compatibility Layer, C/Rust Compilers & Package Manager
-    {
-        println!("[TEST 2670] RESUMEN-DE-EPOCA: Epoch LII Grand Master Linux ABI, C/Rust Compilers & Network Package Manager (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
-
     // 2671. cargo-portix Math Crate Network Fetch over BSD TCP Socket
     {
         let sock = portix_rt::syscall::sys_socket(2, 1, 0) as i32;
@@ -37987,11 +37900,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-
-    // 2676. Epoch LIII Grand Master Rust Calculator, Math Crate Network Ecosystem & portix-cc Conformance
-    {
-        println!("[TEST 2676] RESUMEN-DE-EPOCA: Epoch LIII Grand Master Rust Calculator, Math Crate & Portix-CC (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
 
 
     // 2677. Linux Concurrency ABI: sys_clone (Syscall #56): hijo real, CLONE_PARENT_SETTID y su codigo de salida
@@ -38171,27 +38079,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2683. Standard User Project Directory and Files Structure (/home/user/calculadora)
-    {
-        println!("[TEST 2683] PENDIENTE: Standard User Project Directory Structure (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-
-    // 2684. Standard Rust Calculator Project Execution Simulation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2684] PENDIENTE: Standard Rust Calculator Project Execution Simulation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 2685. Epoch LIV Grand Master Linux Concurrency ABI, TLS 1.3 Pure Rust & Standard Self-Hosting Cargo
-    {
-        println!("[TEST 2685] RESUMEN-DE-EPOCA: Epoch LIV Grand Master Linux Concurrency ABI, TLS 1.3 & Self-Hosting (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
-
     // 2686. Python 3 Ring-3 Interpreter: Basic Arithmetic & Variables
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -38223,8 +38110,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         println!("[TEST 2689] PENDIENTE: ELF64 Dynamic Linker & ldd Inspection (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
-
-
 
 
     // 2691. ELF64 Dynamic Linker: AMD64 System V Relocations (GLOB_DAT, JUMP_SLOT, RELATIVE)
@@ -38266,14 +38151,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 2693] FAIL: open /dev/dsp");
         }
-    }
-
-
-
-
-    // 2695. Epoch LV Grand Master Python 3, Dynamic Linker ELF64, Audio /dev/dsp & Ext4 Filesystem
-    {
-        println!("[TEST 2695] RESUMEN-DE-EPOCA: Epoch LV Grand Master Python 3, Dynamic Linker, Audio & Ext4 (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
 
@@ -38410,12 +38287,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 2704] /proc/cpuinfo open failed");
         }
-    }
-
-
-    // 2705. Epoch LVI Grand Master Conformance: TLS PKI, HTTP Daemon, SMP Multicore & POSIX
-    {
-        println!("[TEST 2705] RESUMEN-DE-EPOCA: Epoch LVI Grand Master TLS PKI, HTTP Daemon & SMP (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
 
@@ -38705,7 +38576,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-
     // 2726. Dynamic ELF GOT/PLT AMD64 Relocation Types
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -38813,12 +38683,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-
-
-    // 2735. Epoch LIX Grand Master Conformance
-    {
-        println!("[TEST 2735] RESUMEN-DE-EPOCA: Epoch LIX Grand Master Dynamic Linking, PTYs, DNS & JBD2 (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
 
     // ── Época LX: Gestión Avanzada de Memoria Virtual ─────────────────────────
 
@@ -39022,19 +38886,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 2751] resolv.conf missing nameserver");
         }
-    }
-
-    // 2752. NTP RFC 5905 Client Request Formatting on UDP Port 123
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2752] PENDIENTE: NTP RFC 5905 Client Request Formatting on UDP Port 123 (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2753. NTP Timestamp Conversion (1900 Epoch Delta 2,208,988,800s to UNIX)
-    {
-        println!("[TEST 2753] PENDIENTE: NTP Timestamp Conversion to UNIX Epoch (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // [2.1.1] Una sola consulta NTP para 2754 y 2755, a un servidor REAL: el
@@ -39326,11 +39177,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 2767] PENDIENTE: Ring-3 Terminal Pager less (/bin/less) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
-    // 2768. Ring-3 Terminal Pager more (/bin/more) Alias Functionality
-    {
-        println!("[TEST 2768] PENDIENTE: Ring-3 Terminal Pager more (/bin/more) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
     // 2769. Ring-3 Shell history Command Tracking & Inspection
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -39374,27 +39220,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             println!("[TEST 2772] editor persistence failed: wr={}, rd={} (write={:?}, read={:?}, /tmp modo={:o})",
                      wr_ok, rd_ok, wr.err(), rd.as_ref().err().copied(), st);
         }
-    }
-
-    // 2773. Multi-Epoch Stress Test: Memory, Network, Signals, VFS
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2773] RESUMEN-DE-EPOCA: Multi-Epoch Stress Test: Memory, Network, Signals, VFS (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 2774. Zero Memory Leaks, Kernel Faults & TLB Consistency
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2774] PENDIENTE: Zero Memory Leaks, Kernel Faults & TLB Consistency (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2775. Epoch LXIII Grand Master Conformance
-    {
-        println!("[TEST 2775] RESUMEN-DE-EPOCA: Epoch LXIII Grand Master Utilities & Stability (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Época LXIV: Memoria Compartida POSIX & Semáforos con Nombre ───────────
@@ -40157,59 +39982,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 2828] PENDIENTE: CPU Reporter lscpu (/bin/lscpu) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
-    // 2829. Multi-Core SMP Scheduling Consistency across all Active CPUs
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2829] PENDIENTE: Multi-Core SMP Scheduling Consistency across all Active CPUs (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2830. Memory Allocator Buddy System Verification under Concurrent Load
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2830] PENDIENTE: Memory Allocator Buddy System Verification under Concurrent Load (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2831. VFS File Descriptor Table Integrity across Process Slots
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2831] PENDIENTE: VFS File Descriptor Table Integrity across Process Slots (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2832. Network Stack Packet Throughput & ICMP/UDP Stability
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2832] PENDIENTE: Network Stack Packet Throughput & ICMP/UDP Stability (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2833. Real-Time Signals & PTY Line Discipline Resilience
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2833] PENDIENTE: Real-Time Signals & PTY Line Discipline Resilience (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2834. Zero Memory Leaks, Page Table Corruption or Double Frees
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2834] PENDIENTE: Zero Memory Leaks, Page Table Corruption or Double Frees (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2835. Epoch LXIX Grand Master Conformance: Full System Stability & 6-Epoch Roadmap Completion
-    {
-        println!("[TEST 2835] RESUMEN-DE-EPOCA: Epoch LXIX Grand Master 6-Epoch Completion (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
     // ── Época LXX: Preservación de Contexto de Hilos Linux y TLS ──────────────
 
     // 2836. sys_arch_prctl ARCH_SET_FS with Valid Address
@@ -40444,14 +40216,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2858. Page-Aligned Address Allocation for Compiler Heap Buffers
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2858] PENDIENTE: Page-Aligned Address Allocation for Compiler Heap Buffers (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 2859. Thread ID Address Registration via sys_set_tid_address
     {
         let mut tid_val: i32 = 0;
@@ -40620,11 +40384,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 2874] PENDIENTE: C Compiler Package Dependencies Resolution (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 2875. Epoch LXXIII Grand Master Conformance
-    {
-        println!("[TEST 2875] RESUMEN-DE-EPOCA: Epoch LXXIII Grand Master Package Distribution (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
     // ── Época LXXIV: Despliegue del Compilador C Nativo Real en Portix OS ──────
 
     // 2876. Native C Compiler /bin/portix-cc Execution & Syntax Engine
@@ -40687,20 +40446,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 2884] PENDIENTE: Native Compiler Alias /bin/gcc (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
-    // 2885. Epoch LXXIV Grand Master Conformance
-    {
-        println!("[TEST 2885] RESUMEN-DE-EPOCA: Epoch LXXIV Grand Master Native C Compiler (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
     // ── Época LXXV: Autohospedaje y Gran Maestro de Compatibilidad Linux ───────
-
-    // 2886. Closed-Loop Self-Hosting: Source to Binary without Host Intervention
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2886] PENDIENTE: Closed-Loop Self-Hosting: Source to Binary without Host Intervention (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 2887. Standard User Project Compilation via cargo run in /home/user/calculadora
     {
@@ -40715,52 +40461,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 2888] PENDIENTE: Optimized Release Compilation via cargo release (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 2889. Multi-Language Toolchain Co-existence: C, Rust, Python on Single OS
-    {
-        println!("[TEST 2889] PENDIENTE: Multi-Language Toolchain Co-existence (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
     // 2890. Direct Execution of User-Compiled Binaries on FAT32 Filesystem
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 2890] PENDIENTE: Direct Execution of User-Compiled Binaries on FAT32 Filesystem (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2891. SMP Multi-Core Stability during Concurrent Compilation Workloads
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2891] PENDIENTE: SMP Multi-Core Stability during Concurrent Compilation Workloads (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2892. Zero Memory Leaks, Descriptor Leaks or Page Faults across Pipeline
-    {
-        // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
-        println!("[TEST 2892] PENDIENTE: zero memory leaks, descriptor leaks or page faults across self-hosting pipeline (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2893. Linux x86_64 Binary Compatibility Validation for Unmodified Executables
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2893] PENDIENTE: Linux x86_64 Binary Compatibility Validation for Unmodified Executables (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2894. Complete Self-Contained Toolchain Operational on Portix OS
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2894] PENDIENTE: Complete Self-Contained Toolchain Operational on Portix OS (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2895. Epoch LXXV Grand Master Conformance: Full Self-Hosting Pipeline & Linux Compatibility
-    {
-        println!("[TEST 2895] RESUMEN-DE-EPOCA: Epoch LXXV Grand Master Self-Hosting (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Época LXXVI: Motor de Construcción Make (/bin/make)
@@ -40839,11 +40545,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 2904] PENDIENTE: Directory Change Execution via -C Flag (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 2905. Epoch LXXVI Grand Master Conformance: Build Engine Make
-    {
-        println!("[TEST 2905] RESUMEN-DE-EPOCA: Epoch LXXVI Grand Master Make (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
     // ── Época LXXVII: Archivador Unix y Bibliotecas Estáticas (/bin/ar)
 
     // 2906. Unix Archive Header Magic (!<arch>\n) Validation
@@ -40913,11 +40614,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 2914] PENDIENTE: Archive Modification Timestamp Preservation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2915. Epoch LXXVII Grand Master Conformance: Static Archive Tool ar
-    {
-        println!("[TEST 2915] RESUMEN-DE-EPOCA: Epoch LXXVII Grand Master ar (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Época LXXVIII: Copy-On-Write (COW) y Optimización de Memoria en fork()
@@ -41051,14 +40747,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2925. Epoch LXXVIII Grand Master Conformance: Copy-On-Write Fork Engine
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2925] RESUMEN-DE-EPOCA: Epoch LXXVIII Grand Master Conformance: Copy-On-Write Fork Engine (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // ── Época LXXIX: Intérprete Shell Avanzado y Pipelines Multi-Comando (sh)
 
     // 2926. Multi-Stage Pipe Pipeline Execution (cmd1 | cmd2 | cmd3)
@@ -41159,11 +40847,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2935. Epoch LXXIX Grand Master Conformance: Advanced Shell Pipeline Engine
-    {
-        println!("[TEST 2935] RESUMEN-DE-EPOCA: Epoch LXXIX Grand Master Shell (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
     // ── Época LXXX: Gestor de Paquetes Portix y Repositorios Remotos (/bin/pkg)
 
     // 2936. Package Database Directory Structure (/var/pkg)
@@ -41241,11 +40924,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 2944] PENDIENTE: Automated Toolchain Dependency Resolution (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 2945. Epoch LXXX Grand Master Conformance: Portix Package Manager
-    {
-        println!("[TEST 2945] RESUMEN-DE-EPOCA: Epoch LXXX Grand Master pkg (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
     // ── Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje
 
     // 2946. In-OS Closed-Loop Compilation of /usr/src/demo.c via /bin/make
@@ -41269,45 +40947,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 2949. Cargo Project Build & Execute Pipeline (/home/user/calculadora)
     {
         println!("[TEST 2949] PENDIENTE: Cargo In-OS Build & Exec (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2950. Multi-Language Coexistence (C, C++, Rust, Python) under Single ABI
-    {
-        println!("[TEST 2950] PENDIENTE: Multi-Language Coexistence (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2951. Desktop Window Compositor Rendering of Build & System Metrics
-    {
-        println!("[TEST 2951] PENDIENTE: Desktop Compositor Metrics (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 2952. SMP Multi-Core Scheduler Load During Concurrent Builds
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2952] PENDIENTE: SMP Multi-Core Scheduler Load During Concurrent Builds (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2953. Zero Memory Leaks Across 75+ Epochs and 2,955 Tests
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2953] RESUMEN-DE-EPOCA: Zero Memory Leaks Across 75+ Epochs and 2,955 Tests (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 2954. Complete Unmodified Linux Userland Toolchain Conformance
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2954] PENDIENTE: Complete Unmodified Linux Userland Toolchain Conformance (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2955. Epoch LXXXI Grand Master Conformance: Full Self-Hosting & Desktop Ecosystem
-    {
-        println!("[TEST 2955] RESUMEN-DE-EPOCA: Epoch LXXXI Grand Master Self-Hosting (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Épocas LXXXII a LXXXVII (Tests 2956-3015) ──────────────────────────────
@@ -41379,11 +41018,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 2964] PENDIENTE: Git Version Query & Metadata Verification (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2965. Epoch LXXXII Grand Master Git Version Control
-    {
-        println!("[TEST 2965] RESUMEN-DE-EPOCA: Epoch LXXXII Grand Master Git (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // 2966. PTRACE_TRACEME: solo el padre real, y una sola vez
@@ -41512,11 +41146,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2975. Epoch LXXXIII Grand Master Debugger & Ptrace
-    {
-        println!("[TEST 2975] RESUMEN-DE-EPOCA: Epoch LXXXIII Grand Master Debugger (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
     // 2976. sys_mount Syscall (Syscall 165) Parameter Validation
     {
         let r = portix_rt::syscall::sys_mount(core::ptr::null(), core::ptr::null(), core::ptr::null(), 0, 0);
@@ -41560,11 +41189,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
     // 2984: movida antes de la TEST 25 (T-161): montar exige root.
-
-    // 2985. Epoch LXXXIV Grand Master Dynamic Mount & VFS
-    {
-        println!("[TEST 2985] RESUMEN-DE-EPOCA: Epoch LXXXIV Grand Master Mount (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
 
     // 2986. sys_symlink (Syscall 88) Link Creation
     {
@@ -41687,11 +41311,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2995. Epoch LXXXV Grand Master Symbolic Links
-    {
-        println!("[TEST 2995] RESUMEN-DE-EPOCA: Epoch LXXXV Grand Master Symlinks (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
     // 2996. TCP Stream Socket Allocation for Telnet (AF_INET, SOCK_STREAM)
     {
         let fd = portix_rt::syscall::sys_socket(2, 1, 0);
@@ -41760,82 +41379,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3004. Daemon Multi-Client Concurrency Preparedness
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3004] PENDIENTE: Daemon Multi-Client Concurrency Preparedness (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3005. Epoch LXXXVI Grand Master Network Terminal
-    {
-        println!("[TEST 3005] RESUMEN-DE-EPOCA: Epoch LXXXVI Grand Master Telnetd (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
-    // 3006. In-OS Git Repository Workflow Execution
-    {
-        println!("[TEST 3006] PENDIENTE: In-OS Git Repository Workflow (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
     // 3007. In-OS Debugger Execution on Ring-3 Binary
     {
         println!("[TEST 3007] PENDIENTE: In-OS Debugger Execution (dbg) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
-    // 3008. Dynamic Mount & Symlink Combined Workspace
-    {
-        println!("[TEST 3008] PENDIENTE: Dynamic Mount & Symlink Workspace (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3009. Remote Network Telnetd Daemon Telemetry
-    {
-        println!("[TEST 3009] PENDIENTE: Remote Network Telnetd Telemetry (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3010. Native Toolchain Coexistence (Git + Make + GCC + Cargo)
-    {
-        println!("[TEST 3010] PENDIENTE: Native Toolchain Coexistence (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3011. Multi-Core SMP Stability Across 87 Epochs
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3011] RESUMEN-DE-EPOCA: Multi-Core SMP Stability Across 87 Epochs (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3012. Zero Memory Leaks Across All Syscalls (101, 165, 166, 88)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3012] PENDIENTE: Zero Memory Leaks Across All Syscalls (101, 165, 166, 88) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3013. Linux x86_64 ABI Full Conformance
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3013] PENDIENTE: Linux x86_64 ABI Full Conformance (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3014. Free Standing OS Self-Contained Ecosystem
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3014] PENDIENTE: Free Standing OS Self-Contained Ecosystem (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3015. Epoch LXXXVII Grand Master 6-Epoch Completion
-    {
-        println!("[TEST 3015] RESUMEN-DE-EPOCA: Epoch LXXXVII Grand Master 6-Epoch (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
-    // ── Épocas LXXXVIII a XCIII (Tests 3016-3075) ──────────────────────────────
 
     // [T-098] Portix no tiene dispositivos loop: se retiraron `losetup`, los nodos
     // `/dev/loop*` y las ioctl LOOP_*, que devolvian 0 sin hacer nada. Estas tres
@@ -41878,11 +41426,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
             if r >= 0 { portix_rt::syscall::sys_close(r as i32); }
             println!("[TEST 3022] FAIL: /bin/losetup sigue ahi (open={})", r);
         }
-    }
-
-    // 3025. Epoch LXXXVIII Grand Master Loop Devices
-    {
-        println!("[TEST 3025] RESUMEN-DE-EPOCA: Epoch LXXXVIII Grand Master Loop (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // 3026. Master Boot Record (MBR) 512-Byte Sector Layout
@@ -41954,11 +41497,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3034] PENDIENTE: Logical vs Physical Sector Geometry (512B) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3035. Epoch LXXXIX Grand Master Partition Management
-    {
-        println!("[TEST 3035] RESUMEN-DE-EPOCA: Epoch LXXXIX Grand Master Partition (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
     // 3036. FAT32 Volume Boot Record (VBR) Jump Code (0xEB, 0x58, 0x90)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -42026,11 +41564,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3044] PENDIENTE: Mkfs.fat File Image Formatting Execution (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3045. Epoch XC Grand Master FAT32 Formatter
-    {
-        println!("[TEST 3045] RESUMEN-DE-EPOCA: Epoch XC Grand Master FAT32 (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // 3046. Ext2 Superblock Offset & Size (Offset 1024, 1024 Bytes)
@@ -42102,11 +41635,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3054] PENDIENTE: Mkfs.ext2 Image Creation & Superblock Writing (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3055. Epoch XCI Grand Master Ext2 Formatter
-    {
-        println!("[TEST 3055] RESUMEN-DE-EPOCA: Epoch XCI Grand Master Ext2 (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
     // 3056. Fsck Binary Identity & Version (/bin/fsck)
     {
         println!("[TEST 3056] PENDIENTE: Fsck Binary Identity & Version (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
@@ -42173,31 +41701,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3064] PENDIENTE: Fsck Alias Compatibility (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
-    // 3065. Epoch XCII Grand Master Filesystem Integrity
-    {
-        println!("[TEST 3065] RESUMEN-DE-EPOCA: Epoch XCII Grand Master Fsck (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
     // 3066. Closed-Loop Formatting Pipeline (mkfs -> mount -> file)
     {
         // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
         println!("[TEST 3066] PENDIENTE: closed-loop formatting pipeline (mkfs -> mount -> file) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3067. Loop Device Mount & Read-Back Workflow
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3067] PENDIENTE: Loop Device Mount & Read-Back Workflow (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3068. In-OS Multi-FS Coexistence (FAT32, RamFS, Ext2)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3068] PENDIENTE: In-OS Multi-FS Coexistence (FAT32, RamFS, Ext2) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3069. Disk Partition Table & Filesystem Type Discovery
@@ -42206,48 +41713,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3069] PENDIENTE: Disk Partition Table & Filesystem Type Discovery (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3070. Native Storage Toolchain Coexistence (/bin/fdisk, /bin/mkfs, /bin/fsck)
-    {
-        println!("[TEST 3070] PENDIENTE: Native Storage Toolchain (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3071. SMP Multi-Core Storage Stress Test
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3071] PENDIENTE: SMP Multi-Core Storage Stress Test (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3072. Zero Memory Leaks Across Storage Syscalls & Ioctls
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3072] PENDIENTE: Zero Memory Leaks Across Storage Syscalls & Ioctls (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3073. Unmodified Linux Toolchain Storage Conformance
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3073] PENDIENTE: Unmodified Linux Toolchain Storage Conformance (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3074. Full Freestanding OS Autonomous Storage Subsystem
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3074] PENDIENTE: Full Freestanding OS Autonomous Storage Subsystem (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3075. Epoch XCIII Grand Master 6-Epoch Completion: Complete Storage Suite
-    {
-        println!("[TEST 3075] RESUMEN-DE-EPOCA: Epoch XCIII Grand Master Storage (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
     }
 
     // ── Épocas XCIV a XCIX (Tests 3076-3135) ──────────────────────────────
@@ -42309,22 +41774,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 3084. PDP Hardware Framebuffer Blit & Scaling
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3084] PENDIENTE: PDP Hardware Framebuffer Blit & Scaling (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3085. Epoch XCIV Grand Master Portix Display Protocol
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3085] RESUMEN-DE-EPOCA: Epoch XCIV Grand Master Portix Display Protocol (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // 3086. Text Glyph Bounding Box Accounting
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -42358,44 +41807,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3090] PENDIENTE: Drop Shadow Rendering without Degradation (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3091. Translucent Taskbar & Blur Accent
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3091] PENDIENTE: Translucent Taskbar & Blur Accent (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3092. Window Titlebar Gradient Blending
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3092] PENDIENTE: Window Titlebar Gradient Blending (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3093. Offscreen Buffer Memory Protection
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3093] PENDIENTE: Offscreen Buffer Memory Protection (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3094. Hardware Blit Throughput & Zero Artifacts
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3094] PENDIENTE: Hardware Blit Throughput & Zero Artifacts (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3095. Epoch XCV Grand Master Advanced Compositor
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3095] RESUMEN-DE-EPOCA: Epoch XCV Grand Master Advanced Compositor (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // 3096. Window Client Area vs Non-Client Geometry
@@ -42470,14 +41887,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3104] PENDIENTE: Start Menu Hit Boundary & Auto-Dismiss (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3105. Epoch XCVI Grand Master Geometric Precision
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3105] RESUMEN-DE-EPOCA: Epoch XCVI Grand Master Geometric Precision (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // 3106. Terminal Ring Buffer Geometry (History Tail Calculation)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -42496,138 +41905,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 3110. Dynamic Command Dispatch against VFS /bin Directory
-    {
-        println!("[TEST 3110] PENDIENTE: Dynamic Command Dispatch (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-
     // 3112. Input Buffer Line Editing & Backspace Handling
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3112] PENDIENTE: Input Buffer Line Editing & Backspace Handling (el sustrato existe: edición de línea y retroceso: kernel/src/console/terminal/editor.rs; prueba tautologica retirada, pendiente de comprobacion real)");
-    }
-
-
-    // 3114. Zero Artifact Scrolling under Rapid Output
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3114] PENDIENTE: Zero Artifact Scrolling under Rapid Output (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3115. Epoch XCVII Grand Master Flicker-Free Terminal
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3115] RESUMEN-DE-EPOCA: Epoch XCVII Grand Master Flicker-Free Terminal (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-
-    // 3117. E1M1 Hangar Map Matrix & Cell Types
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3117] PENDIENTE: E1M1 Hangar Map Matrix & Cell Types (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3119. Fish-Eye Distortion Correction (Perpendicular Distance)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3119] PENDIENTE: Fish-Eye Distortion Correction (Perpendicular Distance) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3120. Procedural Wall Textures (STARTAN, COMP, BRONZE, SLIME)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3120] PENDIENTE: Procedural Wall Textures (STARTAN, COMP, BRONZE, SLIME) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3121. Depth Diminishing Light Shading Calculation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3121] PENDIENTE: Depth Diminishing Light Shading Calculation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3122. Sprite Z-Buffer Distance Sorting & Occlusion
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3122] PENDIENTE: Sprite Z-Buffer Distance Sorting & Occlusion (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3123. Weapons 1-7 Arsenal & Muzzle Flash Animation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3123] PENDIENTE: Weapons 1-7 Arsenal & Muzzle Flash Animation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
-    // 3126. Closed-Loop PDP Display Server & Client Workflow
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3126] PENDIENTE: Closed-Loop PDP Display Server & Client Workflow (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3128. Standalone OS Identity: Non-Linux Core with Full Linux ABI Support
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3128] PENDIENTE: Standalone OS Identity: Non-Linux Core with Full Linux ABI Support (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3129. Multi-Core SMP Graphic Stress Stability
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3129] PENDIENTE: Multi-Core SMP Graphic Stress Stability (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3130. Framebuffer Memory Zero-Leak Audit
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3130] PENDIENTE: Framebuffer Memory Zero-Leak Audit (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3131. Unmodified Linux Toolchain Graphic Conformance
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3131] PENDIENTE: Unmodified Linux Toolchain Graphic Conformance (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
-    // 3134. Full Freestanding Autonomous OS Operating System
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3134] PENDIENTE: Full Freestanding Autonomous OS Operating System (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
 
@@ -42885,14 +42168,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3145. Epoch C Grand Master 100th Epoch Milestone: Advanced IPC & Sockets
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3145] RESUMEN-DE-EPOCA: Epoch C Grand Master 100th Epoch Milestone: Advanced IPC & Sockets (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // =========================================================================
     // EPOCH CI: VIRTUAL MEMORY & ZERO-COPY SUBSYSTEMS
     // =========================================================================
@@ -43076,14 +42351,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3155. Epoch CI Grand Master Virtual Memory Subsystem
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3155] RESUMEN-DE-EPOCA: Epoch CI Grand Master Virtual Memory Subsystem (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // =========================================================================
     // EPOCH CII: HARDWARE ACCELERATION & SOUND PIPELINE
     // =========================================================================
@@ -43091,22 +42358,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 3156. PCM Audio Node Structure (/dev/dsp, 44.1kHz 16-bit stereo)
     {
         println!("[TEST 3156] PENDIENTE: PCM Audio Node (/dev/dsp) (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3157. Software Multi-Channel Audio Mixer (up to 8 channels)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3157] PENDIENTE: Software Multi-Channel Audio Mixer (up to 8 channels) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3158. Linear Gain Volume Control & Logarithmic Attenuation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3158] PENDIENTE: Linear Gain Volume Control & Logarithmic Attenuation (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3159. Circular DMA Buffer for Glitch-Free Playback
@@ -43117,22 +42368,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3159] SIN-SUSTRATO (T-184): Circular DMA Buffer for Glitch-Free Playback (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3160. Pure Synthesis Tone Generation (sine, square, noise)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3160] PENDIENTE: Pure Synthesis Tone Generation (sine, square, noise) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3161. Sound Blaster 16 DSP Register Compatibility
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3161] PENDIENTE: Sound Blaster 16 DSP Register Compatibility (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3162. Audio Ioctls (SNDCTL_DSP_SPEED, SNDCTL_DSP_CHANNELS)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -43141,22 +42376,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3162] PENDIENTE: Audio Ioctls (SNDCTL_DSP_SPEED, SNDCTL_DSP_CHANNELS) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-
-    // 3164. Buffer Underrun/Overrun Protection with Padding
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3164] PENDIENTE: Buffer Underrun/Overrun Protection with Padding (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3165. Epoch CII Grand Master Sound Subsystem & Audio Pipeline
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3165] RESUMEN-DE-EPOCA: Epoch CII Grand Master Sound Subsystem & Audio Pipeline (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // =========================================================================
     // EPOCH CIII: ADVANCED NETWORKING PROTOCOL STACK & DNS
@@ -43173,11 +42392,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // 3167. /etc/resolv.conf Nameserver Parsing (10.0.2.3, 8.8.8.8)
     {
         println!("[TEST 3167] PENDIENTE: /etc/resolv.conf Nameservers (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3168. /etc/hosts Static Name Resolution (localhost, portix)
-    {
-        println!("[TEST 3168] PENDIENTE: /etc/hosts Static Resolution (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 3169. TCP Sliding Window & Advertised Window Flow Control
@@ -43254,52 +42468,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3174. Loopback Throughput with Zero Dropped Packets
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3174] PENDIENTE: Loopback Throughput with Zero Dropped Packets (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3175. Epoch CIII Grand Master Advanced Networking & DNS
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3175] RESUMEN-DE-EPOCA: Epoch CIII Grand Master Advanced Networking & DNS (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // =========================================================================
     // EPOCH CIV: CENTENNIAL GRAND MASTER OF PORTIX OS (104 EPOCHS)
     // =========================================================================
 
-
-    // 3177. SMP Multi-Core Stability Across 4 Virtual CPUs
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3177] PENDIENTE: SMP Multi-Core Stability Across 4 Virtual CPUs (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3178. Self-Hosting Capability (Rust & C in-OS compilation)
-    {
-        println!("[TEST 3178] PENDIENTE: In-OS Self-Hosting Capability (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3179. Fast Syscall Dispatch Latency (< 200 cycles)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3179] PENDIENTE: Fast Syscall Dispatch Latency (< 200 cycles) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3180. Concurrent Filesystem Stress Integrity (FAT32 & Ext2)
-    {
-        println!("[TEST 3180] PENDIENTE: Concurrent FS Stress Integrity (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
 
     // 3181. Clean Graphic-to-Text Console Mode Switching
     {
@@ -43325,27 +42497,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3183] PENDIENTE: Segmentation Fault Recovery & Kernel Resilience (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3184. Standalone Independent OS Architecture with Complete Linux ABI
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3184] PENDIENTE: Standalone Independent OS Architecture with Complete Linux ABI (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3185. Epoch CIV Grand Master 104-Epoch Triumph: Full Operating System
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3185] RESUMEN-DE-EPOCA: Epoch CIV Grand Master 104-Epoch Triumph: Full Operating System (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
         // 3186. rootfs footprint minimization and on-demand package layout verified
-    {
-        // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
-        println!("[TEST 3186] PENDIENTE: rootfs footprint minimization and on-demand package layout (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3187. dynamic package registration via /var/pkg/installed.db verified
     {
@@ -43355,36 +42507,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3187] PENDIENTE: dynamic package registration via /var/pkg/installed.db verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3188. headless payload delivery protocol and repository manifest verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3188] PENDIENTE: headless payload delivery protocol and repository manifest verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3189. sha256 cryptographic package integrity validation verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3189] PENDIENTE: sha256 cryptographic package integrity validation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3190. lazy component loading and relocatable package boundaries verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3190] PENDIENTE: lazy component loading and relocatable package boundaries verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3191. modular runtime abi isolation for ring-3 application modules verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3191] PENDIENTE: modular runtime abi isolation for ring-3 application modules verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3192. dynamic symlink resolution for package binaries in /bin/ verified
@@ -43403,36 +42531,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3193] PENDIENTE: atomic package upgrade and transaction rollback state verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3194. zero preinstalled payload invariant on default rootfs image verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3194] PENDIENTE: zero preinstalled payload invariant on default rootfs image verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3195. Epoch CV Grand Master Modular Packaging & Footprint Decoupling verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3195] RESUMEN-DE-EPOCA: Epoch CV Grand Master Modular Packaging & Footprint Decoupling verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // 3196. non-blocking http get request dispatch via userspace curl verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3196] PENDIENTE: non-blocking http get request dispatch via userspace curl verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3197. chunked transfer encoding stream parsing without buffer overflow verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3197] PENDIENTE: chunked transfer encoding stream parsing without buffer overflow verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3198. tls 1.3 frame serialization (rfc 8446 chacha20-poly1305) verified
@@ -43491,14 +42595,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3204] PENDIENTE: user-agent rfc header compliance (portix-curl/1.0 x86_64 rust) verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3205. Epoch CVI Grand Master Userspace HTTP/HTTPS Ingest Pipeline verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3205] RESUMEN-DE-EPOCA: Epoch CVI Grand Master Userspace HTTP/HTTPS Ingest Pipeline verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // 3206. on-demand c/c++ toolchain unpacking and elf execution permission verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -43513,14 +42609,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3207] PENDIENTE: clang/gcc compatibility engine argument parsing (-v, -o, -c) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3208. rustc ast and mir compilation staging buffers in /tmp verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3208] PENDIENTE: rustc ast and mir compilation staging buffers in /tmp verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3209. cargo project manifest parsing (Cargo.toml [package] [dependencies]) verified
@@ -43571,22 +42659,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3214] PENDIENTE: out-of-tree userland project compilation and immediate execution verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3215. Epoch CVII Grand Master On-Demand Toolchain & Compiler Infrastructure verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3215] RESUMEN-DE-EPOCA: Epoch CVII Grand Master On-Demand Toolchain & Compiler Infrastructure verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-
-    // 3217. subpixel font rendering anti-flicker double buffering verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3217] PENDIENTE: subpixel font rendering anti-flicker double buffering verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3218. precise window border collision detection and dragging constraint verified
     {
@@ -43594,14 +42666,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3218] PENDIENTE: precise window border collision detection and dragging constraint verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3219. hardware-accelerated 32bpp alpha blending compositing algorithm verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3219] PENDIENTE: hardware-accelerated 32bpp alpha blending compositing algorithm verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3220. pdp (portix display protocol) ipc message passing between wm and clients verified
@@ -43618,38 +42682,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3221] PENDIENTE: multi-window z-order depth sorting and focus management verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3222. mouse cursor sprite overlay without background dirt artifacts verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3222] PENDIENTE: mouse cursor sprite overlay without background dirt artifacts verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3223. clean vbe 1024x768 dirty rectangle update batching verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3223] PENDIENTE: clean vbe 1024x768 dirty rectangle update batching verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3224. display refresh rate synchronization (60 hz vsync emulation) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3224] PENDIENTE: display refresh rate synchronization (60 hz vsync emulation) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3225. Epoch CVIII Grand Master Modern Window Compositor & PDP Protocol verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3225] RESUMEN-DE-EPOCA: Epoch CVIII Grand Master Modern Window Compositor & PDP Protocol verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // 3226. unified portixbootinfo structure contract between bios and uefi verified
@@ -43708,116 +42740,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3232] PENDIENTE: linear framebuffer detection via gop and vbe interfaces verified (el sustrato existe: detección del framebuffer lineal VBE en stage2; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
-    // 3233. cr3 paging isolation from firmware table corruption verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3233] PENDIENTE: cr3 paging isolation from firmware table corruption verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3234. virtualbox and qemu dual-firmware resilience and recovery verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3234] PENDIENTE: virtualbox and qemu dual-firmware resilience and recovery verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3235. Epoch CIX Grand Master Dual Bootloader Architecture (BIOS + UEFI) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3235] RESUMEN-DE-EPOCA: Epoch CIX Grand Master Dual Bootloader Architecture (BIOS + UEFI) verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3236. vdi dynamic sparse header validation and block allocation table verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3236] PENDIENTE: vdi dynamic sparse header validation and block allocation table verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3237. vmdk monolithic flat and sparse descriptor parsing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3237] PENDIENTE: vmdk monolithic flat and sparse descriptor parsing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3238. iso 9660 and raw disk image dual-hybrid layout verification verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3238] PENDIENTE: iso 9660 and raw disk image dual-hybrid layout verification verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3239. block device sector geometry alignment (512-byte and 4096-byte) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3239] PENDIENTE: block device sector geometry alignment (512-byte and 4096-byte) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3241. virtualbox ide / sata storage controller compatibility verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3241] PENDIENTE: virtualbox ide / sata storage controller compatibility verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3242. qemu e1000 and virtio hardware fallback negotiation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3242] PENDIENTE: qemu e1000 and virtio hardware fallback negotiation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3243. headless ci automated test pipeline determinism verified
-    {
-        // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
-        println!("[TEST 3243] PENDIENTE: headless ci automated test pipeline determinism (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3245. Epoch CX Grand Master Virtualization & Multi-Format Storage Engine verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3245] RESUMEN-DE-EPOCA: Epoch CX Grand Master Virtualization & Multi-Format Storage Engine verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3246. acpi dsdt and ssdt bytecode table parsing and header validation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3246] PENDIENTE: acpi dsdt and ssdt bytecode table parsing and header validation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3247. aml (acpi machine language) opcode execution environment verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3247] PENDIENTE: aml (acpi machine language) opcode execution environment verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3248. cpu c-states (c0-c3) halt instruction and idle scheduler loop verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3248] PENDIENTE: cpu c-states (c0-c3) halt instruction and idle scheduler loop verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3249. s5 software poweroff acpi shutdown sequence via pm1a control port verified
     {
@@ -43835,39 +42757,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3250] PENDIENTE: real-time clock (rtc) cmos alarm interrupts and periodic ticks verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-
-
-    // 3253. apic timer recalibration on power state change verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3253] PENDIENTE: apic timer recalibration on power state change verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3254. pci power management (d0-d3) device state transitions verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3254] PENDIENTE: pci power management (d0-d3) device state transitions verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3255. Epoch CXI Grand Master ACPI Power Management & Thermal Control verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3255] RESUMEN-DE-EPOCA: Epoch CXI Grand Master ACPI Power Management & Thermal Control verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3256. cluster chain allocation atomic commit and rollback protection verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3256] PENDIENTE: cluster chain allocation atomic commit and rollback protection verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3257. fat mirroring consistency check between fat1 and fat2 verified
     {
@@ -43901,14 +42790,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3260] PENDIENTE: dirty buffer cache flushing on sys_sync syscall verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3261. directory traversal cache (dcache) lru eviction policy verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3261] PENDIENTE: directory traversal cache (dcache) lru eviction policy verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3262. file truncation with cluster deallocation accounting verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -43938,14 +42819,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 3264] exdev failed: r={} origen={}", r, sigue);
         }
-    }
-
-    // 3265. Epoch CXII Grand Master Filesystem Integrity & Transactional Storage verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3265] RESUMEN-DE-EPOCA: Epoch CXII Grand Master Filesystem Integrity & Transactional Storage verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // 3266. process capability sets (cap_sys_admin, cap_net_raw) enforcement verified
@@ -43994,118 +42867,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3271] PENDIENTE: w^x (write xor execute) memory page permission enforcement verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3272. aslr virtual address entropy generation for elf segments verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3272] PENDIENTE: aslr virtual address entropy generation for elf segments verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3273. kernel stack canary validation (__stack_chk_fail handling) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3273] PENDIENTE: kernel stack canary validation (__stack_chk_fail handling) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3274. zero privilege escalation via ptrace or signals verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3274] PENDIENTE: zero privilege escalation via ptrace or signals verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3275. Epoch CXIII Grand Master Ring-3 Sandboxing & Privilege Separation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3275] RESUMEN-DE-EPOCA: Epoch CXIII Grand Master Ring-3 Sandboxing & Privilege Separation verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3276. zero external crate dependency kernel invariant (100% rust freestanding no_std) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3276] PENDIENTE: zero external crate dependency kernel invariant (100% rust freestanding no_std) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3277. zero unhandled kernel panics across multi-million operation stress verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3277] PENDIENTE: zero unhandled kernel panics across multi-million operation stress verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3278. dual bios/uefi boot robustness verified on qemu and virtualbox verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3278] PENDIENTE: dual bios/uefi boot robustness verified on qemu and virtualbox verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3279. on-demand compiler and application ecosystem via headless http delivery verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3279] PENDIENTE: on-demand compiler and application ecosystem via headless http delivery verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3280. self-contained ring-3 userland resilience without host libc verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3280] PENDIENTE: self-contained ring-3 userland resilience without host libc verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3281. high-performance window compositor with zero text overflow and subpixel quality verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3281] PENDIENTE: high-performance window compositor with zero text overflow and subpixel quality verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3282. full linux abi compatibility without any linux source code verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3282] PENDIENTE: full linux abi compatibility without any linux source code verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3283. deterministic headless ci verification suite with zero test failures verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3283] PENDIENTE: deterministic headless ci verification suite with zero test failures verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3284. standalone independent operating system identity and sovereignty verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3284] PENDIENTE: standalone independent operating system identity and sovereignty verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3285. Epoch CXIV Grand Master 114-Epoch Sovereign Operating System Triumph verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3285] RESUMEN-DE-EPOCA: Epoch CXIV Grand Master 114-Epoch Sovereign Operating System Triumph verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // 3286. ahci sata hba controller probe & pci capability identification verified
@@ -44180,14 +42941,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3294] PENDIENTE: sata write dma ext (0x35) block commit & fis d2h acknowledge verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3295. Epoch CXV Grand Master AHCI SATA Storage Architecture verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3295] RESUMEN-DE-EPOCA: Epoch CXV Grand Master AHCI SATA Storage Architecture verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // 3296. nvme pcie express controller detection (class 0x01, subclass 0x08) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -44260,14 +43013,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3304] PENDIENTE: nvme namespace (nsid 1) lba formatting (512b / 4096b block size) verified (el sustrato existe: driver NVMe real (kernel/src/drivers/storage/nvme.rs, [SILICIO-NVME-LBA0] en la suite); prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
-    // 3305. Epoch CXVI Grand Master NVMe PCIe Storage Architecture verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3305] RESUMEN-DE-EPOCA: Epoch CXVI Grand Master NVMe PCIe Storage Architecture verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // 3306. ipv6 40-byte fixed header validation (version 6, hop limit, flow label) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -44337,93 +43082,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3314] PENDIENTE: dual-stack ipv4/ipv6 transparent routing based on address family verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3315. Epoch CXVII Grand Master IPv6 Dual-Stack Network Architecture verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3315] RESUMEN-DE-EPOCA: Epoch CXVII Grand Master IPv6 Dual-Stack Network Architecture verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // 3316. raw socket allocation (socket af_inet, sock_raw, ipproto_raw) verified
     {
         println!("[TEST 3316] PENDIENTE: Raw Socket Allocation (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-
-    // 3318. promiscuous network frame capture in ring 3 for diagnostics verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3318] PENDIENTE: promiscuous network frame capture in ring 3 for diagnostics verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3320. firewall rule matching by protocol, cidr subnet, and port ranges verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3320] PENDIENTE: firewall rule matching by protocol, cidr subnet, and port ranges verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3322. per-rule packet and byte accounting telemetry in firewall verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3322] PENDIENTE: per-rule packet and byte accounting telemetry in firewall verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3323. syn flood protection with sliding-window connection rate limiting verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3323] PENDIENTE: syn flood protection with sliding-window connection rate limiting verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3325. Epoch CXVIII Grand Master Network Firewall & Raw Sockets verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3325] RESUMEN-DE-EPOCA: Epoch CXVIII Grand Master Network Firewall & Raw Sockets verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3326. pure rust vector font rasterizer (quadratic & cubic bezier curves) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3326] PENDIENTE: pure rust vector font rasterizer (quadratic & cubic bezier curves) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3327. subpixel antialiased text rendering with 8-bit coverage blending verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3327] PENDIENTE: subpixel antialiased text rendering with 8-bit coverage blending verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3328. horizontal font metric tables (advance width, left side bearing, kerning) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3328] PENDIENTE: horizontal font metric tables (advance width, left side bearing, kerning) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3329. in-memory glyph cache for zero-latency 60 fps text rendering verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3329] PENDIENTE: in-memory glyph cache for zero-latency 60 fps text rendering verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
 
@@ -44459,30 +43120,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3334] PENDIENTE: resizable window frame with edge grip collision and aspect ratio constraints verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3335. Epoch CXIX Grand Master Vector Graphics & Next-Gen UI verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3335] RESUMEN-DE-EPOCA: Epoch CXIX Grand Master Vector Graphics & Next-Gen UI verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3336. ansi truecolor 24-bit color sequence parsing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3336] PENDIENTE: ansi truecolor 24-bit color sequence parsing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3337. direct rgb 16.7-million color depth rendering without 256-color truncation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3337] PENDIENTE: direct rgb 16.7-million color depth rendering without 256-color truncation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3338. compound text attributes: simultaneous bold, italic, underline, strikethrough verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -44506,31 +43143,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3341] PENDIENTE: intelligent word-wrap with full word boundary preservation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3342. terminal background variable transparency with composite layer pass-through verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3342] PENDIENTE: terminal background variable transparency with composite layer pass-through verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3344. sub-millisecond terminal render latency per text frame verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3344] PENDIENTE: sub-millisecond terminal render latency per text frame verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3345. Epoch CXX Grand Master 24-Bit TrueColor Terminal verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3345] RESUMEN-DE-EPOCA: Epoch CXX Grand Master 24-Bit TrueColor Terminal verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
 
@@ -44575,70 +43187,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3352] PENDIENTE: dynamic extent tree growth and block allocation in runtime verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3353. jbd2 journaling block parsing (descriptor, commit, and revoke blocks) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3353] PENDIENTE: jbd2 journaling block parsing (descriptor, commit, and revoke blocks) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3355. Epoch CXXI Grand Master Modern Ext4 Filesystem verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3355] RESUMEN-DE-EPOCA: Epoch CXXI Grand Master Modern Ext4 Filesystem verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3356. iso 9660 supplementary volume descriptor (svd) detection at sector 17 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3356] PENDIENTE: iso 9660 supplementary volume descriptor (svd) detection at sector 17 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3357. joliet unicode ucs-2 / big-endian string decoding verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3357] PENDIENTE: joliet unicode ucs-2 / big-endian string decoding verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3358. long filename support (up to 64 unicode characters) on optical media verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3358] PENDIENTE: long filename support (up to 64 unicode characters) on optical media verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3359. system use sharing protocol (susp) record discovery in directory entries verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3359] PENDIENTE: system use sharing protocol (susp) record discovery in directory entries verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3360. rock ridge interchange protocol (rrip) nm & px parsing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3360] PENDIENTE: rock ridge interchange protocol (rrip) nm & px parsing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3361. rock ridge symbolic link (sl) record resolution verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3361] PENDIENTE: rock ridge symbolic link (sl) record resolution verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3362. posix file type mapping (regular, directory, symlink, block/char device) verified
     {
@@ -44666,14 +43214,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3364] PENDIENTE: 2048-byte sector read cache with multi-block continuous read optimization verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3365. Epoch CXXII Grand Master ISO 9660 Joliet & Rock Ridge Extensions verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3365] RESUMEN-DE-EPOCA: Epoch CXXII Grand Master ISO 9660 Joliet & Rock Ridge Extensions verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
 
@@ -44763,14 +43303,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3374] PENDIENTE: clean installation return code and completion banner verification verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3375. Epoch CXXIII Grand Master Interactive Guided System Installer verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3375] RESUMEN-DE-EPOCA: Epoch CXXIII Grand Master Interactive Guided System Installer verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // 3376. intel high definition audio (hda / azalia) controller reset (gctl.crst = 1) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -44843,13 +43375,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3384] SIN-SUSTRATO (T-203): xhci root hub port speed negotiation (superspeed 5gbps / highspeed 480mbps) (el driver xHCI del nucleo lee la velocidad de PORTSC, pero ninguna prueba lo ejecuta con un dispositivo USB conectado)");
     }
 
-    // 3385. Epoch CXXIV Centennial Grand Master Triumph of Portix OS: Modern Storage, Dual-Stack Net, Vector UI & Sovereign Hardware verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3385] RESUMEN-DE-EPOCA: Epoch CXXIV Centennial Grand Master Triumph of Portix OS: Modern Storage, Dual-Stack Net, Vector UI & Sovereign Hardware verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
     // 3386. acpi madt table signature 'apic' and length header parsing verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -44922,14 +43447,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3394] PENDIENTE: inter-processor interrupt (ipi) dispatch register (icr) layout verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3395. Epoch CXXV Grand Master Multiprocessor Hardware Discovery verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3395] RESUMEN-DE-EPOCA: Epoch CXXV Grand Master Multiprocessor Hardware Discovery verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // 3396. application processor (ap) 16-bit real-mode bootstrap trampoline verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -44978,14 +43495,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3401] PENDIENTE: distributed per-cpu runqueues for concurrent lock-free scheduling verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3402. work-stealing algorithm for automatic load rebalancing between cores verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3402] PENDIENTE: work-stealing algorithm for automatic load rebalancing between cores verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3403. posix process cpu affinity control (sched_setaffinity & sched_getaffinity) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -44994,533 +43503,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3403] PENDIENTE: posix process cpu affinity control (sched_setaffinity & sched_getaffinity) verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3404. fine-grained ticket spinlock synchronization for shared kernel structures verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3404] PENDIENTE: fine-grained ticket spinlock synchronization for shared kernel structures verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3405. Epoch CXXVI Grand Master SMP Multicore Execution Engine verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3405] RESUMEN-DE-EPOCA: Epoch CXXVI Grand Master SMP Multicore Execution Engine verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-
-    // 3407. arm64 general-purpose register bank representation (x0 to x30, sp_el0, sp_el1) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3407] PENDIENTE: arm64 general-purpose register bank representation (x0 to x30, sp_el0, sp_el1) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3408. processor state (pstate) nzcv condition flags & daif interrupt masks verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3408] PENDIENTE: processor state (pstate) nzcv condition flags & daif interrupt masks verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3409. armv8-a exception levels hierarchy (el0 user, el1 kernel, el2 hypervisor, el3 secure) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3409] PENDIENTE: armv8-a exception levels hierarchy (el0 user, el1 kernel, el2 hypervisor, el3 secure) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3410. arm64 vector base address register (vbar_el1) exception table layout verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3410] PENDIENTE: arm64 vector base address register (vbar_el1) exception table layout verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3412. gic interrupt routing categories (sgi, ppi, spi) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3412] PENDIENTE: gic interrupt routing categories (sgi, ppi, spi) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3413. arm primecell pl011 uart serial communication driver verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3413] PENDIENTE: arm primecell pl011 uart serial communication driver verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3414. flattened device tree (fdt / dtb) header magic 0xd00dfeed parser verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3414] PENDIENTE: flattened device tree (fdt / dtb) header magic 0xd00dfeed parser verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3415. Epoch CXXVII Grand Master AArch64 Architectural Foundation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3415] RESUMEN-DE-EPOCA: Epoch CXXVII Grand Master AArch64 Architectural Foundation verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3416. arm64 4-level translation table descriptor structure (level 0 to 3) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3416] PENDIENTE: arm64 4-level translation table descriptor structure (level 0 to 3) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3417. translation table base registers (ttbr0_el1 user & ttbr1_el1 kernel) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3417] PENDIENTE: translation table base registers (ttbr0_el1 user & ttbr1_el1 kernel) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3418. translation control register (tcr_el1) 4kb granule & address size configuration verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3418] PENDIENTE: translation control register (tcr_el1) 4kb granule & address size configuration verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3419. memory attribute indirection register (mair_el1) normal vs device-ngnrne verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3419] PENDIENTE: memory attribute indirection register (mair_el1) normal vs device-ngnrne verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3420. arm64 tlb invalidation instruction sequence (tlbi vmalle1is, dsb ish, isb) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3420] PENDIENTE: arm64 tlb invalidation instruction sequence (tlbi vmalle1is, dsb ish, isb) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3421. arm64 hardware context switch (saving/restoring x0-x30, lr, sp, pstate) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3421] PENDIENTE: arm64 hardware context switch (saving/restoring x0-x30, lr, sp, pstate) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3422. arm64 supervisor call (svc #0) userspace syscall dispatch verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3422] PENDIENTE: arm64 supervisor call (svc #0) userspace syscall dispatch verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3423. uefi aarch64 bootloader target bootaa64.efi generation & compliance verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3423] PENDIENTE: uefi aarch64 bootloader target bootaa64.efi generation & compliance verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3424. device tree & acpi hardware description handoff from uefi to arm64 kernel verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3424] PENDIENTE: device tree & acpi hardware description handoff from uefi to arm64 kernel verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3425. Epoch CXXVIII Grand Master Dual-Architecture Sovereign Kernel verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3425] RESUMEN-DE-EPOCA: Epoch CXXVIII Grand Master Dual-Architecture Sovereign Kernel verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3426. html5 token stream lexer (open tags, close tags, self-closing, comments, text) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3426] PENDIENTE: html5 token stream lexer (open tags, close tags, self-closing, comments, text) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3427. in-memory document object model (dom) tree builder & node hierarchy verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3427] PENDIENTE: in-memory document object model (dom) tree builder & node hierarchy verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3428. core html element nodes support (html, head, title, body, h1-h6, p, div, a, img, table) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3428] PENDIENTE: core html element nodes support (html, head, title, body, h1-h6, p, div, a, img, table) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3429. html attribute key-value extractor (id, class, href, src, style, width, height) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3429] PENDIENTE: html attribute key-value extractor (id, class, href, src, style, width, height) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3430. standard html entity decoding (&amp;, &lt;, &gt;, &quot;, &nbsp;, numeric) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3430] PENDIENTE: standard html entity decoding (&amp;, &lt;, &gt;, &quot;, &nbsp;, numeric) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3431. error-tolerant parsing & automatic tag closure for malformed html streams verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3431] PENDIENTE: error-tolerant parsing & automatic tag closure for malformed html streams verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3432. dom tree traversal and element lookup by tag name, id and class verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3432] PENDIENTE: dom tree traversal and element lookup by tag name, id and class verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3433. hyperlink (<a>) extraction and absolute/relative url resolution verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3433] PENDIENTE: hyperlink (<a>) extraction and absolute/relative url resolution verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3434. compact textual content representation and whitespace normalization verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3434] PENDIENTE: compact textual content representation and whitespace normalization verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3435. Epoch CXXIX Grand Master DOM Tree & HTML5 Parsing Engine verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3435] RESUMEN-DE-EPOCA: Epoch CXXIX Grand Master DOM Tree & HTML5 Parsing Engine verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3436. css stylesheet tokenizer (selectors, declaration blocks, properties, values) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3436] PENDIENTE: css stylesheet tokenizer (selectors, declaration blocks, properties, values) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3437. css cascading rules & specificity computation (inline style > id > class > tag) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3437] PENDIENTE: css cascading rules & specificity computation (inline style > id > class > tag) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3438. box model properties calculation (margin, border, padding, width, height) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3438] PENDIENTE: box model properties calculation (margin, border, padding, width, height) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3439. typographic styling properties (font-size, font-weight, color, line-height, text-align) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3439] PENDIENTE: typographic styling properties (font-size, font-weight, color, line-height, text-align) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3440. css color format parsing (hex #rgb, #rrggbb, rgb(r,g,b), named standard colors) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3440] PENDIENTE: css color format parsing (hex #rgb, #rrggbb, rgb(r,g,b), named standard colors) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3441. render tree construction merging dom nodes with computed css properties verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3441] PENDIENTE: render tree construction merging dom nodes with computed css properties verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3442. block-level and inline-level normal flow layout positioning verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3442] PENDIENTE: block-level and inline-level normal flow layout positioning verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3443. absolute coordinate and dimension calculation (x, y, width, height) per render box verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3443] PENDIENTE: absolute coordinate and dimension calculation (x, y, width, height) per render box verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3445. Epoch CXXX Grand Master CSS Cascading & Layout Engine verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3445] RESUMEN-DE-EPOCA: Epoch CXXX Grand Master CSS Cascading & Layout Engine verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3446. layout engine integration with os bezier vector rasterizer verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3446] PENDIENTE: layout engine integration with os bezier vector rasterizer verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3447. subpixel antialiased text rendering at variable points and weights verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3447] PENDIENTE: subpixel antialiased text rendering at variable points and weights verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3448. background fills, rectangular borders and rounded corner rendering verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3448] PENDIENTE: background fills, rectangular borders and rounded corner rendering verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3450. multi-tab browsing support with active document context switching verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3450] PENDIENTE: multi-tab browsing support with active document context switching verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3451. interactive vertical scrollbar with mouse drag and wheel navigation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3451] PENDIENTE: interactive vertical scrollbar with mouse drag and wheel navigation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3452. hyperlink click collision detection and navigation event trigger verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3452] PENDIENTE: hyperlink click collision detection and navigation event trigger verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3453. native http/1.1 and https tls 1.3 socket client connection for web fetch verified
     {
         println!("[TEST 3453] PENDIENTE: HTTP/1.1 & HTTPS TLS 1.3 Client (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3454. local documentation browsing support (file:///usr/share/doc/index.html) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3454] PENDIENTE: local documentation browsing support (file:///usr/share/doc/index.html) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3455. Epoch CXXXI Grand Master Native Graphic Web Browser verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3455] RESUMEN-DE-EPOCA: Epoch CXXXI Grand Master Native Graphic Web Browser verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3456. cow superblock structure (magic 0x53574f43, generation, root tree block, uuid) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3456] PENDIENTE: cow superblock structure (magic 0x53574f43, generation, root tree block, uuid) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3457. copy-on-write invariant (never overwrite blocks in-place, out-of-place allocation) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3457] PENDIENTE: copy-on-write invariant (never overwrite blocks in-place, out-of-place allocation) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3458. b-tree node header and key/item array layout (cowkey: object_id, type, offset) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3458] PENDIENTE: b-tree node header and key/item array layout (cowkey: object_id, type, offset) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3459. b-tree node split and balanced tree growth upon capacity limit verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3459] PENDIENTE: b-tree node split and balanced tree growth upon capacity limit verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3460. o(log n) binary search traversal for inode and extent records verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3460] PENDIENTE: o(log n) binary search traversal for inode and extent records verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3461. b-tree item deletion with sibling node merging and borrowing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3461] PENDIENTE: b-tree item deletion with sibling node merging and borrowing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3462. logical extent to physical block mapping with sparse file hole support verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3462] PENDIENTE: logical extent to physical block mapping with sparse file hole support verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3463. shared block reference counting for zero-cost deduplication and cloning verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3463] PENDIENTE: shared block reference counting for zero-cost deduplication and cloning verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3464. free space management b-tree tracking contiguous block extents verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3464] PENDIENTE: free space management b-tree tracking contiguous block extents verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3465. Epoch CXXXII Grand Master Copy-on-Write B-Tree Storage Architecture verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3465] RESUMEN-DE-EPOCA: Epoch CXXXII Grand Master Copy-on-Write B-Tree Storage Architecture verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3466. two-phase atomic transaction commit (cow block write then superblock swap) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3466] PENDIENTE: two-phase atomic transaction commit (cow block write then superblock swap) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3467. independent subvolume isolation within shared storage pool verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3467] PENDIENTE: independent subvolume isolation within shared storage pool verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3468. o(1) instant read-only snapshot creation sharing subvolume tree root verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3468] PENDIENTE: o(1) instant read-only snapshot creation sharing subvolume tree root verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3469. writable snapshot branch via copy-on-write fork of modified leaf nodes verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3469] PENDIENTE: writable snapshot branch via copy-on-write fork of modified leaf nodes verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3470. instantaneous rollback of subvolume to prior snapshot generation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3470] PENDIENTE: instantaneous rollback of subvolume to prior snapshot generation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3471. orphan block garbage collection upon snapshot deletion verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3471] PENDIENTE: orphan block garbage collection upon snapshot deletion verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3472. storage quota enforcement and live space accounting per subvolume verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3472] PENDIENTE: storage quota enforcement and live space accounting per subvolume verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3473. incremental snapshot difference stream (send/receive delta) generation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3473] PENDIENTE: incremental snapshot difference stream (send/receive delta) generation verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3474. atomic sys_sync disk flush with memory barrier ordering verified
@@ -45531,79 +43517,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3474] PENDIENTE: atomic sys_sync disk flush with memory barrier ordering verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3475. Epoch CXXXIII Grand Master Atomic Transactions & Snapshot Subvolumes verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3475] RESUMEN-DE-EPOCA: Epoch CXXXIII Grand Master Atomic Transactions & Snapshot Subvolumes verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3476. cryptographic sha256 checksum computation per 4kb block on write verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3476] PENDIENTE: cryptographic sha256 checksum computation per 4kb block on write verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3477. silent bit rot detection via automatic checksum verification on read verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3477] PENDIENTE: silent bit rot detection via automatic checksum verification on read verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3478. transparent block self-healing using mirrored redundancy copies verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3478] PENDIENTE: transparent block self-healing using mirrored redundancy copies verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3479. online background filesystem scrubbing and consistency audit verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3479] PENDIENTE: online background filesystem scrubbing and consistency audit verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3481. concurrent smp multicore execution of cow i/o and browser layout tasks verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3481] PENDIENTE: concurrent smp multicore execution of cow i/o and browser layout tasks verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3482. multiprocessor synchronized shared file descriptors across cores verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3482] PENDIENTE: multiprocessor synchronized shared file descriptors across cores verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3484. zero external dependencies and zero unhandled panics kernel invariant verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3484] PENDIENTE: zero external dependencies and zero unhandled panics kernel invariant verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3485. Epoch CXXXIV Centennial Sovereign Grand Master: SMP Multicore, AArch64 Dual Architecture, Native Web Browser & CoW Filesystem verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3485] RESUMEN-DE-EPOCA: Epoch CXXXIV Centennial Sovereign Grand Master: SMP Multicore, AArch64 Dual Architecture, Native Web Browser & CoW Filesystem verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // 3486. virtio-gpu pci device probe (vendor 0x1af4, device 0x1050) verified
     {
@@ -45670,14 +43583,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3494] PENDIENTE: virtio command submission and synchronous response polling loop verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3495. Epoch CXXXV Grand Master VirtIO-GPU PCI Initialization verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3495] RESUMEN-DE-EPOCA: Epoch CXXXV Grand Master VirtIO-GPU PCI Initialization verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // 3496. virtio_gpu_cmd_resource_create_2d header format (b8g8r8a8_unorm) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -45726,14 +43631,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3501] SIN-SUSTRATO (T-125): hardware cursor update and positioning (virtio_gpu_cmd_update_cursor) verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3502. double-buffered hardware swap chain (front/back buffer) zero-flicker verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3502] PENDIENTE: double-buffered hardware swap chain (front/back buffer) zero-flicker verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3503. window compositor acceleration backend switch to virtio-gpu verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -45750,46 +43647,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3504] SIN-SUSTRATO (T-125): transparent fallback from vbe linear fb to virtio-gpu hardware acceleration verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3505. Epoch CXXXVI Grand Master VirtIO-GPU 2D/3D Rendering Engine verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3505] RESUMEN-DE-EPOCA: Epoch CXXXVI Grand Master VirtIO-GPU 2D/3D Rendering Engine verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3506. kernel software pcm audio mixer (32 simultaneous channels @ 48khz/16-bit) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3506] PENDIENTE: kernel software pcm audio mixer (32 simultaneous channels @ 48khz/16-bit) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3507. linear interpolation dynamic sample rate converter (11/22/44.1khz to 48khz) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3507] PENDIENTE: linear interpolation dynamic sample rate converter (11/22/44.1khz to 48khz) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3508. logarithmic per-channel gain and attenuation control (0db to -96db) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3508] PENDIENTE: logarithmic per-channel gain and attenuation control (0db to -96db) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3509. stereo panning law and left/right balance compensation (3db pan law) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3509] PENDIENTE: stereo panning law and left/right balance compensation (3db pan law) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3510. circular mix buffer with double dma buffering preventing underrun verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -45798,90 +43655,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3510] SIN-SUSTRATO (T-184): circular mix buffer with double dma buffering preventing underrun verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-
-
-    // 3513. digital delay and echo effect line with configurable feedback verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3513] PENDIENTE: digital delay and echo effect line with configurable feedback verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3515. Epoch CXXXVII Grand Master Multichannel Kernel Audio Mixer verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3515] RESUMEN-DE-EPOCA: Epoch CXXXVII Grand Master Multichannel Kernel Audio Mixer verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-
-    // 3517. mathematical oscillator bank (sine, square, sawtooth, triangle waves) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3517] PENDIENTE: mathematical oscillator bank (sine, square, sawtooth, triangle waves) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3518. 4-stage adsr (attack, decay, sustain, release) acoustic envelope generator verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3518] PENDIENTE: 4-stage adsr (attack, decay, sustain, release) acoustic envelope generator verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3520. standard midi protocol frame parser (3-byte status, data1, data2) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3520] PENDIENTE: standard midi protocol frame parser (3-byte status, data1, data2) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3521. midi note on dynamic velocity and note off release event processing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3521] PENDIENTE: midi note on dynamic velocity and note off release event processing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3522. midi pitch bend sensitivity (+/- 2 semitones pitch curve) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3522] PENDIENTE: midi pitch bend sensitivity (+/- 2 semitones pitch curve) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3523. midi continuous controller handling (cc7 volume, cc10 pan, cc64 sustain) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3523] PENDIENTE: midi continuous controller handling (cc7 volume, cc10 pan, cc64 sustain) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3524. real-time polyphonic chord synthesis rendering to /dev/dsp verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3524] PENDIENTE: real-time polyphonic chord synthesis rendering to /dev/dsp verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3525. Epoch CXXXVIII Grand Master Polyphonic MIDI Synthesizer verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3525] RESUMEN-DE-EPOCA: Epoch CXXXVIII Grand Master Polyphonic MIDI Synthesizer verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // 3526. hardware virtualization cpu extensions probe (cpuid.1:ecx.vmx[bit 5]) verified
     {
@@ -45955,14 +43728,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3534] SIN-SUSTRATO (T-130): vmcs vm-exit controls and vm-entry controls capabilities reading verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3535. Epoch CXXXIX Grand Master Hardware Virtualization Probe verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3535] RESUMEN-DE-EPOCA: Epoch CXXXIX Grand Master Hardware Virtualization Probe verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // 3536. 4kb-aligned virtual machine control structure (vmcs) memory allocation verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -45985,62 +43750,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3538] SIN-SUSTRATO (T-130): vmptrld instruction execution to set active working vmcs pointer verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-
-    // 3539. host state fields configuration (cr0, cr3, cr4, rsp, rip, segments, gdtr, idtr) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3539] PENDIENTE: host state fields configuration (cr0, cr3, cr4, rsp, rip, segments, gdtr, idtr) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3540. guest state fields configuration (rip, rsp, rflags, segment registers, limits) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3540] PENDIENTE: guest state fields configuration (rip, rsp, rflags, segment registers, limits) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3541. nested extended page tables (ept) 2-level memory virtualization setup verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3541] PENDIENTE: nested extended page tables (ept) 2-level memory virtualization setup verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3542. virtual machine launch preparation (vmlaunch) and rflags error checking verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3542] PENDIENTE: virtual machine launch preparation (vmlaunch) and rflags error checking verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3543. vm-exit reason parser (io instruction, hlt, ept violation, cpuid) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3543] PENDIENTE: vm-exit reason parser (io instruction, hlt, ept violation, cpuid) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3544. guest privileged instruction emulation in ring 0 hypervisor handler verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3544] PENDIENTE: guest privileged instruction emulation in ring 0 hypervisor handler verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3545. Epoch CXL Grand Master Native Type-2 Hypervisor Core verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3545] RESUMEN-DE-EPOCA: Epoch CXL Grand Master Native Type-2 Hypervisor Core verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // 3546. 12-byte binary dns datagram header packing and unpacking (id, flags, counts) verified
@@ -46115,14 +43824,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3554] PENDIENTE: standard dns error response codes handling (nxdomain, servfail, formerr) verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3555. Epoch CXLI Grand Master Binary DNS Protocol Engine verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3555] RESUMEN-DE-EPOCA: Epoch CXLI Grand Master Binary DNS Protocol Engine verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
 
     // 3557. in-memory lru dns cache table with automatic oldest eviction verified
     {
@@ -46148,132 +43849,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3559] PENDIENTE: recursive upstream dns query dispatch to servers defined in /etc/resolv.conf verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3560. local udp port 53 dns proxy server for system-wide name resolution verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3560] PENDIENTE: local udp port 53 dns proxy server for system-wide name resolution verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3561. static hosts file (/etc/hosts) resolution override with precedence verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3561] PENDIENTE: static hosts file (/etc/hosts) resolution override with precedence verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3562. interactive cli query diagnostic mode (dig / nslookup format) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3562] PENDIENTE: interactive cli query diagnostic mode (dig / nslookup format) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3563. dns cache poisoning mitigation and transaction id randomization verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3563] PENDIENTE: dns cache poisoning mitigation and transaction id randomization verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3564. resolver telemetry accounting (total queries, cache hits, average latency) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3564] PENDIENTE: resolver telemetry accounting (total queries, cache hits, average latency) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3565. Epoch CXLII Grand Master Caching DNS Resolver Daemon verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3565] RESUMEN-DE-EPOCA: Epoch CXLII Grand Master Caching DNS Resolver Daemon verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3566. p2p local node discovery datagram framing with magic 'ptxp2p01' verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3566] PENDIENTE: p2p local node discovery datagram framing with magic 'ptxp2p01' verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3567. periodic beacon announcements via udp broadcast (port 7777) and ipv6 multicast verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3567] PENDIENTE: periodic beacon announcements via udp broadcast (port 7777) and ipv6 multicast verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3568. local network peer table tracking active node id, ip and timestamp verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3568] PENDIENTE: local network peer table tracking active node id, ip and timestamp verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3569. peer heartbeat mechanism and inactive node eviction after 30s timeout verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3569] PENDIENTE: peer heartbeat mechanism and inactive node eviction after 30s timeout verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3570. node capability query and response protocol (shared files, cluster compute) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3570] PENDIENTE: node capability query and response protocol (shared files, cluster compute) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3571. ed25519 public key handshake for peer-to-peer authenticated channels verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3571] PENDIENTE: ed25519 public key handshake for peer-to-peer authenticated channels verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3572. chunked data block transfer protocol with sha-256 chunk integrity verification verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3572] PENDIENTE: chunked data block transfer protocol with sha-256 chunk integrity verification verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3573. automatic packet retransmission protocol over lossy network links verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3573] PENDIENTE: automatic packet retransmission protocol over lossy network links verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3574. symmetric channel encryption using chacha20-poly1305 for confidential p2p streams verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3574] PENDIENTE: symmetric channel encryption using chacha20-poly1305 for confidential p2p streams verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3575. Epoch CXLIII Grand Master Peer-to-Peer Discovery Protocol verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3575] RESUMEN-DE-EPOCA: Epoch CXLIII Grand Master Peer-to-Peer Discovery Protocol verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
 
@@ -46285,60 +43866,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3577] SIN-SUSTRATO (T-130): secure hardware virtualization isolation between vmx guest and host kernel verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-
-    // 3579. smp real-time core dedication for audio mixing threads eliminating jitter verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3579] PENDIENTE: smp real-time core dedication for audio mixing threads eliminating jitter verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3580. lockless audio ring buffer synchronization between mixer and dma output drivers verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3580] PENDIENTE: lockless audio ring buffer synchronization between mixer and dma output drivers verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3581. virtqueue coexistence with sata ahci, nvme and cow filesystem storage verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3581] PENDIENTE: virtqueue coexistence with sata ahci, nvme and cow filesystem storage verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3582. zero external crate dependencies in kernel cargo.toml and zero c in kernel verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3582] PENDIENTE: zero external crate dependencies in kernel cargo.toml and zero c in kernel verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3583. absolute system resilience: zero unhandled panics, zero descriptor leaks verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3583] PENDIENTE: absolute system resilience: zero unhandled panics, zero descriptor leaks verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3584. deterministic automated headless ci/cd pipeline execution without human intervention verified
-    {
-        // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
-        println!("[TEST 3584] PENDIENTE: deterministic automated headless ci/cd pipeline execution without human intervention (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3585. Epoch CXLIV Centennial Sovereign Grand Master: VirtIO-GPU Acceleration, Polyphonic MIDI Synth, Native VMX Hypervisor, Caching DNS & P2P Sovereign Networking verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3585] RESUMEN-DE-EPOCA: Epoch CXLIV Centennial Sovereign Grand Master: VirtIO-GPU Acceleration, Polyphonic MIDI Synth, Native VMX Hypervisor, Caching DNS & P2P Sovereign Networking verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // 3586. creation and binding of wayland server unix domain socket (/tmp/wayland-0 and /dev/shm/wayland-0) verified
     {
@@ -46409,51 +43936,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3594] PENDIENTE: damaged region notification via wl_surface::damage for differential screen blitting verified (el sustrato existe: wl_surface damage en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
-    // 3595. Epoch CXLV Grand Master Native Wayland Surface & Shm Protocol verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3595] RESUMEN-DE-EPOCA: Epoch CXLV Grand Master Native Wayland Surface & Shm Protocol verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-
-
-
-    // 3599. rasterization state setup, z-buffer depth testing, and hardware alpha blending configuration verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3599] PENDIENTE: rasterization state setup, z-buffer depth testing, and hardware alpha blending configuration verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3600. hardware-accelerated triangle mesh rendering via VIRGL_CCMD_DRAW_VBO without cpu overhead verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3600] PENDIENTE: hardware-accelerated triangle mesh rendering via VIRGL_CCMD_DRAW_VBO without cpu overhead verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3602. vertical synchronization (vsync) and display frame pacing for constant 60 fps refresh rate verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3602] PENDIENTE: vertical synchronization (vsync) and display frame pacing for constant 60 fps refresh rate verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
-    // 3605. Epoch CXLVI Grand Master Virgl 3D Shaders & Hardware Wayland Compositor verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3605] RESUMEN-DE-EPOCA: Epoch CXLVI Grand Master Virgl 3D Shaders & Hardware Wayland Compositor verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // 3606. curve25519 (x25519) elliptic curve scalar multiplication per rfc 7748 in pure rust verified
     {
@@ -46527,14 +44009,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3614] PENDIENTE: ed25519 digital signature algorithm conforming to rfc 8032 for sovereign host key validation verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3615. Epoch CXLVII Grand Master Pure Rust TLS 1.3 Cryptographic Primitives verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3615] RESUMEN-DE-EPOCA: Epoch CXLVII Grand Master Pure Rust TLS 1.3 Cryptographic Primitives verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // 3616. tls 1.3 record layer format (contenttype: handshake, alert, application_data; legacy 0x0303) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -46605,174 +44079,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3624] PENDIENTE: transition to encrypted application_traffic_secret_0 state with monotonic record sequence numbers verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3625. Epoch CXLVIII Grand Master TLS 1.3 Handshake & Encrypted Record Layer verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3625] RESUMEN-DE-EPOCA: Epoch CXLVIII Grand Master TLS 1.3 Handshake & Encrypted Record Layer verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3626. binary ssh-2 transport packets with random padding and hmac integrity checking per rfc 4253 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3626] PENDIENTE: binary ssh-2 transport packets with random padding and hmac integrity checking per rfc 4253 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3627. ssh_msg_kexinit algorithm negotiation prioritizing curve25519-sha256 and chacha20-poly1305 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3627] PENDIENTE: ssh_msg_kexinit algorithm negotiation prioritizing curve25519-sha256 and chacha20-poly1305 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3628. ephemeral diffie-hellman key exchange via ssh_msg_kexdh_init and ssh_msg_kexdh_reply verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3628] PENDIENTE: ephemeral diffie-hellman key exchange via ssh_msg_kexdh_init and ssh_msg_kexdh_reply verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3629. exchange hash h verification using server ed25519 host key verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3629] PENDIENTE: exchange hash h verification using server ed25519 host key verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3630. active cipher keys activation via bidirectional ssh_msg_newkeys transition verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3630] PENDIENTE: active cipher keys activation via bidirectional ssh_msg_newkeys transition verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3631. ssh_msg_service_request negotiation for ssh-userauth authentication service verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3631] PENDIENTE: ssh_msg_service_request negotiation for ssh-userauth authentication service verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3632. ssh_msg_userauth_request public key authentication method negotiation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3632] PENDIENTE: ssh_msg_userauth_request public key authentication method negotiation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3633. parsing and matching of authorized_keys public key file in /etc/ssh and /home/user/.ssh verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3633] PENDIENTE: parsing and matching of authorized_keys public key file in /etc/ssh and /home/user/.ssh verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3634. cryptographic user signature verification granting login access via ssh_msg_userauth_success verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3634] PENDIENTE: cryptographic user signature verification granting login access via ssh_msg_userauth_success verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3635. Epoch CXLIX Grand Master SSH-2 Key Exchange & Public Key Authentication verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3635] RESUMEN-DE-EPOCA: Epoch CXLIX Grand Master SSH-2 Key Exchange & Public Key Authentication verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3636. ssh_msg_channel_open session multiplexing channel allocation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3636] PENDIENTE: ssh_msg_channel_open session multiplexing channel allocation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3637. channel number assignment, flow control window size and maximum packet size negotiation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3637] PENDIENTE: channel number assignment, flow control window size and maximum packet size negotiation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3638. interactive pseudo-terminal pty-req request with term env and terminal dimensions (rows, cols) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3638] PENDIENTE: interactive pseudo-terminal pty-req request with term env and terminal dimensions (rows, cols) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3639. binding of ssh channel to master /dev/ptmx device and slave /dev/pts/N allocation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3639] PENDIENTE: binding of ssh channel to master /dev/ptmx device and slave /dev/pts/N allocation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3640. shell interactive session startup request cleanly spawning /bin/sh binary verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3640] PENDIENTE: shell interactive session startup request cleanly spawning /bin/sh binary verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3641. bidirectional interactive terminal payload streaming via ssh_msg_channel_data verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3641] PENDIENTE: bidirectional interactive terminal payload streaming via ssh_msg_channel_data verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3642. terminal and graphical window resize event notification via window-change messages verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3642] PENDIENTE: terminal and graphical window resize event notification via window-change messages verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3643. clean interactive channel shutdown sequence with ssh_msg_channel_eof and ssh_msg_channel_close verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3643] PENDIENTE: clean interactive channel shutdown sequence with ssh_msg_channel_eof and ssh_msg_channel_close verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3644. background execution of /bin/sshd daemon listening on tcp port 22 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3644] PENDIENTE: background execution of /bin/sshd daemon listening on tcp port 22 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3645. Epoch CL Grand Master Interactive SSH-2 PTY Multiplexing & Daemon verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3645] RESUMEN-DE-EPOCA: Epoch CL Grand Master Interactive SSH-2 PTY Multiplexing & Daemon verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // 3646. 64-bit CpuAffinityMask field in kernel process control block structures verified
@@ -46862,14 +44168,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3654] PENDIENTE: niceness and priority task weighting distributed across multi-core topology verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3655. Epoch CLI Grand Master Multi-Core Scheduler & CPU Affinity Enforcement verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3655] RESUMEN-DE-EPOCA: Epoch CLI Grand Master Multi-Core Scheduler & CPU Affinity Enforcement verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // 3656. inter-processor interrupt (ipi) dispatch to specific vectors via local apic icr registers verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -46934,127 +44232,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3663] PENDIENTE: concurrent page fault handling across multiple cores without page table lock collisions verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3664. secondary cpu hot-unplug resilience and thread evacuation to remaining cores verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3664] PENDIENTE: secondary cpu hot-unplug resilience and thread evacuation to remaining cores verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3665. Epoch CLII Grand Master Lockless IPIs, Dynamic Thread Migration & TLB Shootdown verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3665] RESUMEN-DE-EPOCA: Epoch CLII Grand Master Lockless IPIs, Dynamic Thread Migration & TLB Shootdown verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3666. simultaneous execution of portix-wl on cpu 0 and sshd on cpu 1 via affinity pinning verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3666] PENDIENTE: simultaneous execution of portix-wl on cpu 0 and sshd on cpu 1 via affinity pinning verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
-    // 3669. multiplexing of concurrent interactive ssh terminals attached to multiple virtual consoles verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3669] PENDIENTE: multiplexing of concurrent interactive ssh terminals attached to multiple virtual consoles verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
-
 
     // 3674. socket resilience: clean recovery from abrupt ssh and wayland unix socket client disconnects verified
     {
         println!("[TEST 3674] PENDIENTE: Abrupt Disconnect Socket Resilience (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
-    // 3675. Epoch CLIII Grand Master Unified Sovereign Services: 3D Wayland, SSH-2 PTY & Multi-Core SMP verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3675] RESUMEN-DE-EPOCA: Epoch CLIII Grand Master Unified Sovereign Services: 3D Wayland, SSH-2 PTY & Multi-Core SMP verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3676. sovereign kernel invariant: zero external crate dependencies in kernel/Cargo.toml verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3676] PENDIENTE: sovereign kernel invariant: zero external crate dependencies in kernel/Cargo.toml verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3677. sovereign language invariant: 100% pure rust in kernel and core system utilities verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3677] PENDIENTE: sovereign language invariant: 100% pure rust in kernel and core system utilities verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3678. system stability invariant: zero unsafe unwrap panics in critical kernel execution paths verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3678] PENDIENTE: system stability invariant: zero unsafe unwrap panics in critical kernel execution paths verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3679. storage cleanliness invariant: zero artifact contamination in /home, exclusive consolidation in build/dist verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3679] PENDIENTE: storage cleanliness invariant: zero artifact contamination in /home, exclusive consolidation in build/dist verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3681. impeccable dual-boot firmware compatibility: legacy bios x86_64 long mode and native uefi gpt+esp verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3681] PENDIENTE: impeccable dual-boot firmware compatibility: legacy bios x86_64 long mode and native uefi gpt+esp verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3682. fully deterministic headless ci/cd pipeline execution across all 3,685 posix tests verified
-    {
-        // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
-        println!("[TEST 3682] PENDIENTE: fully deterministic headless ci/cd pipeline execution across all 3,685 posix tests (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3683. physical memory allocation efficiency: buddy allocator maintaining zero fragmentation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3683] PENDIENTE: physical memory allocation efficiency: buddy allocator maintaining zero fragmentation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3684. complete backwards compatibility preservation across all 143 preceding epochs (#1 to #3585) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3684] RESUMEN-DE-EPOCA: complete backwards compatibility preservation across all 143 preceding epochs (#1 to #3585) verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3685. Epoch CLIV Centennial Sovereign Grand Master: Native 3D Wayland Compositor, Pure Rust TLS 1.3, Full SSH-2 Suite & Advanced SMP Multi-Core Scheduling verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3685] RESUMEN-DE-EPOCA: Epoch CLIV Centennial Sovereign Grand Master: Native 3D Wayland Compositor, Pure Rust TLS 1.3, Full SSH-2 Suite & Advanced SMP Multi-Core Scheduling verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // 3686. xhci host controller pci device probing and mmio register space mapping verified
     {
@@ -47125,14 +44308,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3694] PENDIENTE: usb standard device descriptor request and bcdusb specification version parsing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3695. Epoch CLV Grand Master USB 3.0 xHCI Controller & TRB Ring Engine verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3695] RESUMEN-DE-EPOCA: Epoch CLV Grand Master USB 3.0 xHCI Controller & TRB Ring Engine verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
 
@@ -47208,22 +44383,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3704] PENDIENTE: vfs dynamic mount point /mnt/usb mounting usb fat32 storage volume verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3705. Epoch CLVI Grand Master USB HID & SCSI Mass Storage Subsystem verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3705] RESUMEN-DE-EPOCA: Epoch CLVI Grand Master USB HID & SCSI Mass Storage Subsystem verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-
-    // 3707. decentralized p2p package repository index discovery via local udp beacons verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3707] PENDIENTE: decentralized p2p package repository index discovery via local udp beacons verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3708. cryptographic package signature verification using ed25519 maintainer public keys verified
     {
@@ -47231,22 +44390,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3708] PENDIENTE: cryptographic package signature verification using ed25519 maintainer public keys verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3709. chunked p2p package payload transfer with per-block sha-256 integrity verification verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3709] PENDIENTE: chunked p2p package payload transfer with per-block sha-256 integrity verification verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3710. parallel block fetching across multiple peer nodes on local area network verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3710] PENDIENTE: parallel block fetching across multiple peer nodes on local area network verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3711. package dependency tree resolution and topological sort ordering verified
@@ -47273,32 +44416,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3713] PENDIENTE: package registry database update in /var/pkg/installed.db with rollback support verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3714. cryptographic package revocation list (crl) audit rejecting tampered packages verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3714] PENDIENTE: cryptographic package revocation list (crl) audit rejecting tampered packages verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3715. Epoch CLVII Grand Master Decentralized P2P Package Manager verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3715] RESUMEN-DE-EPOCA: Epoch CLVII Grand Master Decentralized P2P Package Manager verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3716. linux software packaging repository metadata and multi-architecture specification verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3716] PENDIENTE: linux software packaging repository metadata and multi-architecture specification verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
 
     // 3720. linux elf binary header validation (EI_OSABI, PT_LOAD, PT_DYNAMIC) for downloaded binaries verified
     {
@@ -47309,147 +44426,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-
     // 3723. sound driver audio buffer binding (/dev/dsp) for real-time sound effects verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3723] PENDIENTE: sound driver audio buffer binding (/dev/dsp) for real-time sound effects verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
-
-
-
-    // 3729. deterministic lockstep network synchronization running at 35 tics per second verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3729] PENDIENTE: deterministic lockstep network synchronization running at 35 tics per second verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3731. deathmatch and cooperative game mode packet negotiation over udp verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3731] PENDIENTE: deathmatch and cooperative game mode packet negotiation over udp verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3732. packet loss detection and adaptive packet redundancy buffering verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3732] PENDIENTE: packet loss detection and adaptive packet redundancy buffering verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3733. low-latency socket dispatch eliminating jitter in multiplayer gameplay verified
-    {
-        println!("[TEST 3733] PENDIENTE: Low-Latency Socket Dispatch (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3734. graceful player disconnect handling without game freeze or kernel panic verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3734] PENDIENTE: graceful player disconnect handling without game freeze or kernel panic verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
-
-    // 3738. hci reset command and local bd_addr MAC query (00:1A:7D:DA:71:13) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3738] PENDIENTE: hci reset command and local bd_addr MAC query (00:1A:7D:DA:71:13) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3740. service discovery protocol (sdp) record querying for audio profiles verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3740] PENDIENTE: service discovery protocol (sdp) record querying for audio profiles verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3742. advanced audio distribution profile (a2dp) stereo pcm stream encoding verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3742] PENDIENTE: advanced audio distribution profile (a2dp) stereo pcm stream encoding verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3743. low-complexity subband codec (sbc) real-time audio frame compression verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3743] PENDIENTE: low-complexity subband codec (sbc) real-time audio frame compression verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3745. Epoch CLX Grand Master Bluetooth HCI, L2CAP & A2DP Wireless Audio verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3745] RESUMEN-DE-EPOCA: Epoch CLX Grand Master Bluetooth HCI, L2CAP & A2DP Wireless Audio verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-
-
-
-
-    // 3750. wpa2-psk 4-way eapol handshake: anonce, snonce and pairwise transient key (ptk) derivation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3750] PENDIENTE: wpa2-psk 4-way eapol handshake: anonce, snonce and pairwise transient key (ptk) derivation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3751. ccmp aes-128 encryption and mic integrity protection for wireless data frames verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3751] PENDIENTE: ccmp aes-128 encryption and mic integrity protection for wireless data frames verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3752. wpa3 simultaneous authentication of equals (sae) dragonfly handshake against dictionary attacks verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3752] PENDIENTE: wpa3 simultaneous authentication of equals (sae) dragonfly handshake against dictionary attacks verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3754. roaming and automatic wireless link re-association on signal degradation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3754] PENDIENTE: roaming and automatic wireless link re-association on signal degradation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3755. Epoch CLXI Grand Master IEEE 802.11 Wi-Fi & WPA2/WPA3 Security verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3755] RESUMEN-DE-EPOCA: Epoch CLXI Grand Master IEEE 802.11 Wi-Fi & WPA2/WPA3 Security verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
 
@@ -47485,14 +44467,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3760] SIN-SUSTRATO (T-200): ebpf generic maps: bpf_map_type_hash and bpf_map_type_array for lockless userspace telemetry verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3761. dynamic kprobe attachment to kernel syscall entry points (sys_enter_write, sys_enter_read) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3761] PENDIENTE: dynamic kprobe attachment to kernel syscall entry points (sys_enter_write, sys_enter_read) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3762. bpf helper function calls (bpf_ktime_get_ns, bpf_probe_read, bpf_map_update_elem) verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -47510,552 +44484,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3764] SIN-SUSTRATO (T-200): zero-overhead unhooking and detachment of ebpf filters on process termination verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3765. Epoch CLXII Grand Master Ring-0 eBPF Virtual Machine & Dynamic Tracer verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3765] RESUMEN-DE-EPOCA: Epoch CLXII Grand Master Ring-0 eBPF Virtual Machine & Dynamic Tracer verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3766. cryptographic zero-knowledge filesystem (zk-fs) superblock and metadata design verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3766] PENDIENTE: cryptographic zero-knowledge filesystem (zk-fs) superblock and metadata design verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3767. per-inode chacha20-poly1305 transparent file data block encryption verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3767] PENDIENTE: per-inode chacha20-poly1305 transparent file data block encryption verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3768. unique 96-bit initialization vector (iv) derived from inode number and logical block offset verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3768] PENDIENTE: unique 96-bit initialization vector (iv) derived from inode number and logical block offset verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3769. encrypted directory entry names and opaque metadata hiding file sizes verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3769] PENDIENTE: encrypted directory entry names and opaque metadata hiding file sizes verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3770. master key derivation from user passphrase using argon2id / scrypt key stretching verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3770] PENDIENTE: master key derivation from user passphrase using argon2id / scrypt key stretching verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3771. in-memory key storage protected with mlock preventing key material swapping to disk verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3771] PENDIENTE: in-memory key storage protected with mlock preventing key material swapping to disk verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3772. instantaneous cryptographic file shredding via atomic key erasure (zeroize) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3772] PENDIENTE: instantaneous cryptographic file shredding via atomic key erasure (zeroize) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3773. cow b-tree integration writing encrypted blocks out-of-place preserving integrity verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3773] PENDIENTE: cow b-tree integration writing encrypted blocks out-of-place preserving integrity verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3774. transparent on-the-fly decryption during vfs read syscalls without plaintext disk persistence verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3774] PENDIENTE: transparent on-the-fly decryption during vfs read syscalls without plaintext disk persistence verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3775. Epoch CLXIII Grand Master Zero-Knowledge Cryptographic Filesystem (ZK-FS) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3775] RESUMEN-DE-EPOCA: Epoch CLXIII Grand Master Zero-Knowledge Cryptographic Filesystem (ZK-FS) verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3776. absolute sovereign kernel invariant: zero external crates in kernel/Cargo.toml verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3776] PENDIENTE: absolute sovereign kernel invariant: zero external crates in kernel/Cargo.toml verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3777. sovereign language invariant: 100% pure rust across all kernel and system utilities verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3777] PENDIENTE: sovereign language invariant: 100% pure rust across all kernel and system utilities verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3778. system resilience invariant: zero unhandled panics, zero unwrap faults across all 164 epochs verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3778] RESUMEN-DE-EPOCA: system resilience invariant: zero unhandled panics, zero unwrap faults across all 164 epochs verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // 3779. storage cleanliness invariant: zero artifact contamination in /home, exclusive consolidation in build/dist verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3779] PENDIENTE: storage cleanliness invariant: zero artifact contamination in /home, exclusive consolidation in build/dist verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3781. dual-boot firmware compatibility: legacy bios x86_64 and native uefi gpt+esp verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3781] PENDIENTE: dual-boot firmware compatibility: legacy bios x86_64 and native uefi gpt+esp verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3782. fully deterministic headless ci/cd pipeline execution across all 3,785 posix tests verified
-    {
-        // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
-        println!("[TEST 3782] PENDIENTE: fully deterministic headless ci/cd pipeline execution across all 3,785 posix tests (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3783. physical memory allocation efficiency: buddy allocator maintaining zero fragmentation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3783] PENDIENTE: physical memory allocation efficiency: buddy allocator maintaining zero fragmentation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3784. complete backwards compatibility preservation across all 163 preceding epochs (#1 to #3685) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3784] RESUMEN-DE-EPOCA: complete backwards compatibility preservation across all 163 preceding epochs (#1 to #3685) verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-
-
-
-
-
-    // 3790. vkGetPhysicalDeviceQueueFamilyProperties exposes graphics, compute and transfer queue flags verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3790] PENDIENTE: vkGetPhysicalDeviceQueueFamilyProperties exposes graphics, compute and transfer queue flags verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3791. vkGetPhysicalDeviceMemoryProperties exposes 256 MB device local host visible memory verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3791] PENDIENTE: vkGetPhysicalDeviceMemoryProperties exposes 256 MB device local host visible memory verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3792. vkEnumerateDeviceExtensionProperties enumerates standard VK_KHR_swapchain extension verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3792] PENDIENTE: vkEnumerateDeviceExtensionProperties enumerates standard VK_KHR_swapchain extension verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3793. vkEnumerateDeviceExtensionProperties enumerates VK_EXT_extended_dynamic_state extension verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3793] PENDIENTE: vkEnumerateDeviceExtensionProperties enumerates VK_EXT_extended_dynamic_state extension verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3794. vkEnumerateDeviceExtensionProperties enumerates VK_KHR_synchronization2 extension verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3794] PENDIENTE: vkEnumerateDeviceExtensionProperties enumerates VK_KHR_synchronization2 extension verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3795. vkCreateDevice allocates logical graphics device queues returning VK_SUCCESS verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3795] PENDIENTE: vkCreateDevice allocates logical graphics device queues returning VK_SUCCESS verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3796. vkCreateCommandPool initializes command pool with RESET_COMMAND_BUFFER_BIT flag verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3796] PENDIENTE: vkCreateCommandPool initializes command pool with RESET_COMMAND_BUFFER_BIT flag verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3797. vkAllocateCommandBuffers allocates primary level command buffer verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3797] PENDIENTE: vkAllocateCommandBuffers allocates primary level command buffer verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3798. vkBeginCommandBuffer transitions command buffer to recording state verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3798] PENDIENTE: vkBeginCommandBuffer transitions command buffer to recording state verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3799. vkCmdSetViewport configures dynamic 1024x768 viewport with depth bounds min=0.0 max=1.0 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3799] PENDIENTE: vkCmdSetViewport configures dynamic 1024x768 viewport with depth bounds min=0.0 max=1.0 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3800. vkCmdSetScissor sets screen-bounded scissor rectangle verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3800] PENDIENTE: vkCmdSetScissor sets screen-bounded scissor rectangle verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3801. vkCmdPipelineBarrier inserts memory barrier with TOP_OF_PIPE to COLOR_ATTACHMENT_OUTPUT stages verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3801] PENDIENTE: vkCmdPipelineBarrier inserts memory barrier with TOP_OF_PIPE to COLOR_ATTACHMENT_OUTPUT stages verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3802. vkEndCommandBuffer completes command buffer recording with VK_SUCCESS verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3802] PENDIENTE: vkEndCommandBuffer completes command buffer recording with VK_SUCCESS verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
-    // 3805. vkResetCommandPool recycles allocated command buffer descriptors with zero leaks verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3805] PENDIENTE: vkResetCommandPool recycles allocated command buffer descriptors with zero leaks verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3806. strict validation of SPIR-V magic number 0x07230203 in little-endian byte order verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3806] PENDIENTE: strict validation of SPIR-V magic number 0x07230203 in little-endian byte order verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3807. discrimination of SPIR-V version 1.3 encoded as 0x00010300 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3807] PENDIENTE: discrimination of SPIR-V version 1.3 encoded as 0x00010300 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3809. verification of bound IDs allocation and schema reserved equals zero verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3809] PENDIENTE: verification of bound IDs allocation and schema reserved equals zero verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3811. decoding of OpMemoryModel Logical GLSL450 opcode 14 for logical addressing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3811] PENDIENTE: decoding of OpMemoryModel Logical GLSL450 opcode 14 for logical addressing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3812. parsing of OpEntryPoint Vertex opcode 15 with entry symbol main verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3812] PENDIENTE: parsing of OpEntryPoint Vertex opcode 15 with entry symbol main verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3813. decoding of OpTypeFloat 32 opcode 22 for IEEE-754 single-precision scalars verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3813] PENDIENTE: decoding of OpTypeFloat 32 opcode 22 for IEEE-754 single-precision scalars verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3814. decoding of OpTypeVector 4 float opcode 23 for homogeneous vec4 coordinates verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3814] PENDIENTE: decoding of OpTypeVector 4 float opcode 23 for homogeneous vec4 coordinates verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3815. decoding of OpTypeMatrix 4 vec4 opcode 24 for 4x4 perspective projection matrices verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3815] PENDIENTE: decoding of OpTypeMatrix 4 vec4 opcode 24 for 4x4 perspective projection matrices verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3816. execution of OpMatrixTimesVector opcode 145 computing matrix-vector transform verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3816] PENDIENTE: execution of OpMatrixTimesVector opcode 145 computing matrix-vector transform verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3817. execution of OpDot opcode 148 for vector dot product in lighting calculations verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3817] PENDIENTE: execution of OpDot opcode 148 for vector dot product in lighting calculations verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3818. execution of OpFMul and OpFAdd with 32-bit deterministic float precision verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3818] PENDIENTE: execution of OpFMul and OpFAdd with 32-bit deterministic float precision verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3820. evaluation of ambient and specular lighting components verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3820] PENDIENTE: evaluation of ambient and specular lighting components verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
-
-
-
-    // 3826. creation of VkRenderPass with color attachment format VK_FORMAT_B8G8R8A8_UNORM verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3826] PENDIENTE: creation of VkRenderPass with color attachment format VK_FORMAT_B8G8R8A8_UNORM verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3827. depth attachment VK_FORMAT_D32_SFLOAT with LOAD_OP_CLEAR and STORE_OP_STORE verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3827] PENDIENTE: depth attachment VK_FORMAT_D32_SFLOAT with LOAD_OP_CLEAR and STORE_OP_STORE verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3828. subpass dependencies configured with VK_SUBPASS_EXTERNAL to subpass 0 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3828] PENDIENTE: subpass dependencies configured with VK_SUBPASS_EXTERNAL to subpass 0 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
-
-    // 3832. VkPipelineMultisampleStateCreateInfo configured for single-sample rasterization verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3832] PENDIENTE: VkPipelineMultisampleStateCreateInfo configured for single-sample rasterization verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3833. VkPipelineDepthStencilStateCreateInfo with depthTestEnable and depthWriteEnable verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3833] PENDIENTE: VkPipelineDepthStencilStateCreateInfo with depthTestEnable and depthWriteEnable verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3834. VkPipelineColorBlendStateCreateInfo configured for opaque high-speed rendering verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3834] PENDIENTE: VkPipelineColorBlendStateCreateInfo configured for opaque high-speed rendering verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3835. final assembly of immutable VkGraphicsPipeline ready for dispatch verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3835] PENDIENTE: final assembly of immutable VkGraphicsPipeline ready for dispatch verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
-
-
-
-
-
-
-
-    // 3845. fault tolerance and transparent fallback to software rasterizer verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3845] PENDIENTE: fault tolerance and transparent fallback to software rasterizer verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
-
-
-    // 3850. vkCreateSwapchainKHR creates swapchain with 1024x768 native scanout dimensions verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3850] PENDIENTE: vkCreateSwapchainKHR creates swapchain with 1024x768 native scanout dimensions verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3851. vkGetSwapchainImagesKHR retrieves handles for 3 backbuffer images verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3851] PENDIENTE: vkGetSwapchainImagesKHR retrieves handles for 3 backbuffer images verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3852. vkAcquireNextImageKHR acquires available image index synchronized by semaphore verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3852] PENDIENTE: vkAcquireNextImageKHR acquires available image index synchronized by semaphore verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3854. cyclic buffer rotation ensuring zero screen tearing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3854] PENDIENTE: cyclic buffer rotation ensuring zero screen tearing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3856. edge equation calculation E(x, y) = (x - x0)(y1 - y0) - (y - y0)(x1 - x0) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3856] PENDIENTE: edge equation calculation E(x, y) = (x - x0)(y1 - y0) - (y - y0)(x1 - x0) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3857. normalized barycentric coordinates (lambda0, lambda1, lambda2) summing to 1.0 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3857] PENDIENTE: normalized barycentric coordinates (lambda0, lambda1, lambda2) summing to 1.0 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3858. perspective-correct interpolation of vertex attributes verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3858] PENDIENTE: perspective-correct interpolation of vertex attributes verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3860. conditional fragment discard when Z_new >= Z_current under LESS depth test verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3860] PENDIENTE: conditional fragment discard when Z_new >= Z_current under LESS depth test verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3861. atomic 32bpp (R, G, B) pixel write upon passing depth test verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3861] PENDIENTE: atomic 32bpp (R, G, B) pixel write upon passing depth test verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3863. smooth Gouraud shading with color gradients across adjacent vertices verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3863] PENDIENTE: smooth Gouraud shading with color gradients across adjacent vertices verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3865. 100% Z-buffer precision coherence verified across 1000 simulation frames verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3865] PENDIENTE: 100% Z-buffer precision coherence verified across 1000 simulation frames verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3866. desktop compositor initializes expanded catalog of 11 floating windows with Z-ordering verified
     {
@@ -48170,30 +44598,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3880] PENDIENTE: interactive directory navigation via sidebar clicks or file list item clicks verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3881. graphic web browser with dynamic tab strip and close tab buttons verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3881] PENDIENTE: graphic web browser with dynamic tab strip and close tab buttons verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3882. web browser navigation toolbar with back, forward, reload and TLS 1.3 URL bar verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3882] PENDIENTE: web browser navigation toolbar with back, forward, reload and TLS 1.3 URL bar verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3883. rich card-based web page layout rendering with gradients and structured typography verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3883] PENDIENTE: rich card-based web page layout rendering with gradients and structured typography verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3884. seamless file explorer to code editor linkage opening text files automatically verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -48202,99 +44606,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3884] PENDIENTE: seamless file explorer to code editor linkage opening text files automatically verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3885. Epoch CLXXIV Grand Master: Vulkan 1.3, Modern Desktop, Two-Pane Explorer & Web Browser verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3885] RESUMEN-DE-EPOCA: Epoch CLXXIV Grand Master: Vulkan 1.3, Modern Desktop, Two-Pane Explorer & Web Browser verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-
-    // ── Época CLXXV: Mezclador de Audio de 8 Canales, Control Maestro de Volumen y Síntesis FM ─────────
-
-    // 3886. 8-channel stereo software audio mixer initialization at 44.1 kHz sampling rate verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3886] PENDIENTE: 8-channel stereo software audio mixer initialization at 44.1 kHz sampling rate verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3887. independent per-channel PCM sample buffering and active playback tracking verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3887] PENDIENTE: independent per-channel PCM sample buffering and active playback tracking verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3888. dynamic master volume control across 0% to 100% with logarithmic attenuation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3888] PENDIENTE: dynamic master volume control across 0% to 100% with logarithmic attenuation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3889. master audio mute toggle and instant silence gating verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3889] PENDIENTE: master audio mute toggle and instant silence gating verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3890. synthesized UI click transient chime audio generation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3890] PENDIENTE: synthesized UI click transient chime audio generation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3891. synthesized window restore and focus two-tone chime generation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3891] PENDIENTE: synthesized window restore and focus two-tone chime generation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3892. tempered equal pitch musical note synthesis with sine carrier oscillator verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3892] PENDIENTE: tempered equal pitch musical note synthesis with sine carrier oscillator verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3893. interactive top bar volume quick-settings rotation cycling (100-75-50-25-0) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3893] PENDIENTE: interactive top bar volume quick-settings rotation cycling (100-75-50-25-0) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3895. Epoch CLXXV Grand Master: Multichannel Audio Mixer, Volume Gating & FM Synthesis verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3895] RESUMEN-DE-EPOCA: Epoch CLXXV Grand Master: Multichannel Audio Mixer, Volume Gating & FM Synthesis verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // ── Época CLXXVI: Multiprocesamiento Simétrico (SMP), Balanceo de Carga e IPI Inter-Core ───────────
-
-    // 3896. SMP multi-core topology detection up to 8 logical cores verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3896] PENDIENTE: SMP multi-core topology detection up to 8 logical cores verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 3897. per-CPU data structures with isolated APIC ID and task queue tracking verified
     {
@@ -48336,14 +44649,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3901] PENDIENTE: real-time per-core CPU load calculation and percentage telemetry verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3902. resource monitor UI multi-core CPU bar graphs rendering verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3902] PENDIENTE: resource monitor UI multi-core CPU bar graphs rendering verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3903. SMP scheduler thread queue count balancing and core load distribution verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -48358,14 +44663,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3904] PENDIENTE: SMP AP startup sequence and initialization flag synchronization verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3905. Epoch CLXXVI Grand Master: Symmetric Multiprocessing SMP & Multi-Core Scheduler verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3905] RESUMEN-DE-EPOCA: Epoch CLXXVI Grand Master: Symmetric Multiprocessing SMP & Multi-Core Scheduler verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // ── Época CLXXVII: Tienda de Aplicaciones P2P, Catálogo y Despliegue en Caliente ───────────────────
@@ -48411,14 +44708,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3911] PENDIENTE: instant application launching and target window focus restoration on package open verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3912. P2P distribution network swarm discovery and peer node replication tracking verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3912] PENDIENTE: P2P distribution network swarm discovery and peer node replication tracking verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3913. persistent package database recording installed applications to /var/pkg/installed.db verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -48435,39 +44724,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3914] PENDIENTE: interactive App Store UI button hit-testing and responsive installation feedback verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3915. Epoch CLXXVII Grand Master: P2P App Store, Dynamic Catalogue & Hot Deployment verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3915] RESUMEN-DE-EPOCA: Epoch CLXXVII Grand Master: P2P App Store, Dynamic Catalogue & Hot Deployment verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // ── Época CLXXVIII: Navegador Web Soberano, Pestañas Dinámicas y API REST ──────────────────────────
-
-    // 3916. sovereign web browser dynamic multi-tab state management verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3916] PENDIENTE: sovereign web browser dynamic multi-tab state management verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3917. URL bar address parsing and protocol scheme handling for http, https and file verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3917] PENDIENTE: URL bar address parsing and protocol scheme handling for http, https and file verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3918. local HTTP server home page rendering and document parsing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3918] PENDIENTE: local HTTP server home page rendering and document parsing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
 
     // 3920. REST telemetry extraction of Portix OS version, memory usage, PIT ticks, and SMP cores verified
@@ -48478,58 +44735,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3920] PENDIENTE: REST telemetry extraction of Portix OS version, memory usage, PIT ticks, and SMP cores verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3921. distributed package list endpoint http://p2p.portix.org/packages browser rendering verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3921] PENDIENTE: distributed package list endpoint http://p2p.portix.org/packages browser rendering verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3922. official documentation portal https://portix.org/docs navigation and content layout verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3922] PENDIENTE: official documentation portal https://portix.org/docs navigation and content layout verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3923. interactive browser tab switching with real-time viewport update verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3923] PENDIENTE: interactive browser tab switching with real-time viewport update verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3924. interactive URL navigation Go button hit-testing and address dispatch verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3924] PENDIENTE: interactive URL navigation Go button hit-testing and address dispatch verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3925. Epoch CLXXVIII Grand Master: Web Browser, Multi-Tab Engine & REST Telemetry API verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3925] RESUMEN-DE-EPOCA: Epoch CLXXVIII Grand Master: Web Browser, Multi-Tab Engine & REST Telemetry API verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
 
     // ── Época CLXXIX: Pila de Red Avanzada, Sockets BSD y Servidor SSH-2 ──────────────────────────────
-
-    // 3926. BSD socket layer family and stream protocol initialization verified
-    {
-        println!("[TEST 3926] PENDIENTE: BSD Socket Family & Stream Protocols (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3927. socket bind and listen backlog allocation verified
-    {
-        println!("[TEST 3927] PENDIENTE: Socket Bind & Listen Backlog (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
 
     // 3928. TCP accept queue non-blocking connection polling verified
     {
@@ -48545,54 +44752,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3929] PENDIENTE: TCP send and recv buffer ring streaming verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3930. SSH-2 protocol version exchange and banner handshake verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3930] PENDIENTE: SSH-2 protocol version exchange and banner handshake verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3931. SSH-2 Curve25519 key exchange initial packet processing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3931] PENDIENTE: SSH-2 Curve25519 key exchange initial packet processing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3932. SSH-2 ChaCha20-Poly1305 symmetric cipher state initialization verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3932] PENDIENTE: SSH-2 ChaCha20-Poly1305 symmetric cipher state initialization verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3933. SSH-2 Ed25519 host key authentication verification verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3933] PENDIENTE: SSH-2 Ed25519 host key authentication verification verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3934. SSH-2 interactive PTY pseudo-terminal channel multiplexing verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3934] PENDIENTE: SSH-2 interactive PTY pseudo-terminal channel multiplexing verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3935. Epoch CLXXIX Grand Master: Advanced Networking & Sovereign SSH-2 Suite verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3935] RESUMEN-DE-EPOCA: Epoch CLXXIX Grand Master: Advanced Networking & Sovereign SSH-2 Suite verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // ── Época CLXXX: Servidor Wayland Desacoplado, Memoria Compartida (SHM) y Mezcla Alfa ─────────────
@@ -48638,14 +44797,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3941] PENDIENTE: modern Adwaita soft drop shadow geometry compositing verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3942. translucent window frame blending with desktop background verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3942] PENDIENTE: translucent window frame blending with desktop background verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3943. Wayland surface commit and damage region redraw clipping verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -48660,14 +44811,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3944] PENDIENTE: asynchronous multi-client frame synchronization verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3945. Epoch CLXXX Grand Master: Wayland Compositor, SHM Buffers & Alpha Blending verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3945] RESUMEN-DE-EPOCA: Epoch CLXXX Grand Master: Wayland Compositor, SHM Buffers & Alpha Blending verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // ── Época CLXXXI: Sistema de Archivos Ext2/Ext4 y Caché de Páginas (Page Cache) ───────────────────
@@ -48734,22 +44877,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3953] PENDIENTE: Page Cache sector invalidation on file mutation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3954. VFS dynamic multi-filesystem mount table inspection (/mnt/ext2) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3954] PENDIENTE: VFS dynamic multi-filesystem mount table inspection (/mnt/ext2) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3955. Epoch CLXXXI Grand Master: Ext2/Ext4 Filesystem Driver & Page Cache Subsystem verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3955] RESUMEN-DE-EPOCA: Epoch CLXXXI Grand Master: Ext2/Ext4 Filesystem Driver & Page Cache Subsystem verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // ── Época CLXXXII: Shell Avanzado con Tuberías (Pipes), Redirecciones y Filtros ────────────────────
@@ -48893,118 +45020,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3964] PENDIENTE: standard stream append redirection to VFS file (>>) verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3965. Epoch CLXXXII Grand Master: Shell Pipelines, Stream Redirections & Filters verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3965] RESUMEN-DE-EPOCA: Epoch CLXXXII Grand Master: Shell Pipelines, Stream Redirections & Filters verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // =========================================================================
-    // Época CLXXXIII (Tests #3966 - #3975): Ext4 & Journaling Transaccional (JBD2)
-    // =========================================================================
-
-
-
-
-
-    // 3970. JBD2 Journal Superblock Magic 0xC03B3998 Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3970] PENDIENTE: JBD2 Journal Superblock Magic 0xC03B3998 Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3971. JBD2 Descriptor Block Transaction Sequence Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3971] PENDIENTE: JBD2 Descriptor Block Transaction Sequence Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3972. JBD2 Commit Block Atomic Transaction Boundary Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3972] PENDIENTE: JBD2 Commit Block Atomic Transaction Boundary Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3973. JBD2 Revoke Block Record Verification
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3973] PENDIENTE: JBD2 Revoke Block Record Verification (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3975. Epoch CLXXXIII Grand Master: Ext4 Filesystem & JBD2 Journaling Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3975] RESUMEN-DE-EPOCA: Epoch CLXXXIII Grand Master: Ext4 Filesystem & JBD2 Journaling Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // =========================================================================
-    // Época CLXXXIV (Tests #3976 - #3985): Render 3D en Vivo en UI & Wayland SHM
-    // =========================================================================
-
-
-    // 3977. 12 Cube Edges Topological Connectivity Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3977] PENDIENTE: 12 Cube Edges Topological Connectivity Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3978. Fixed-Point Integer Trigonometry (sin_fp & cos_fp) Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3978] PENDIENTE: Fixed-Point Integer Trigonometry (sin_fp & cos_fp) Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3980. Homogeneous Perspective Projection to Screen Pixels Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3980] PENDIENTE: Homogeneous Perspective Projection to Screen Pixels Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
-    // 3983. Bresenham Line Drawing Algorithm Rasterizer Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3983] PENDIENTE: Bresenham Line Drawing Algorithm Rasterizer Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3984. Continuous Smooth Time-Based Auto-Rotation & 60 FPS Rate Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3984] PENDIENTE: Continuous Smooth Time-Based Auto-Rotation & 60 FPS Rate Verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3985. Epoch CLXXXIV Grand Master: Real-Time 3D Mesh & UI Rendering Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3985] RESUMEN-DE-EPOCA: Epoch CLXXXIV Grand Master: Real-Time 3D Mesh & UI Rendering Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // =========================================================================
     // Época CLXXXV (Tests #3986 - #3995): Namespaces y Contenedores Ligeros (Aislamiento y Cgroups)
@@ -49073,28 +45088,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3993] SIN-SUSTRATO (T-201): Cgroups CPU Bandwidth Quota & Period Scheduling Throttle Verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
-
-
-    // 3995. Epoch CLXXXV Grand Master: Process Namespaces & Lightweight Containers Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3995] RESUMEN-DE-EPOCA: Epoch CLXXXV Grand Master: Process Namespaces & Lightweight Containers Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // =========================================================================
-    // Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std
-    // =========================================================================
-
-
-
-
-
-
-
-
-
 
 
     // ── ÉPOCA CLXXXVII: MEMORIA VIRTUAL AVANZADA (COW, DEMAND PAGING Y SWAP) ──
@@ -49197,14 +45190,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4014] PENDIENTE: Cold Page Swap-Out to Simulated Storage (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4015. Epoch CLXXXVII Grand Master: Advanced Virtual Memory (COW, Demand, Swap) Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4015] RESUMEN-DE-EPOCA: Epoch CLXXXVII Grand Master: Advanced Virtual Memory (COW, Demand, Swap) Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // ── ÉPOCA CLXXXVIII: SUBSISTEMA PTY Y TERMINAL ANSI/VT100 ──────────────────
     // 4016. PTY Master Allocation via /dev/ptmx
     {
@@ -49259,14 +45244,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4021] PENDIENTE: ANSI CSI Color Escape Sequence Parsing (30-37, 40-47) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4022. ANSI 256-Color & 24-bit TrueColor RGB Formatting
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4022] PENDIENTE: ANSI 256-Color & 24-bit TrueColor RGB Formatting (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 4023. ANSI Cursor Positioning (\\e[row;colH) & Relative Motion
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -49281,14 +45258,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4024] PENDIENTE: Screen Clearance (\\e[2J) & Line Erase (\\e[K) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4025. Epoch CLXXXVIII Grand Master: PTY Subsystem & ANSI/VT100 Terminal Engine Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4025] RESUMEN-DE-EPOCA: Epoch CLXXXVIII Grand Master: PTY Subsystem & ANSI/VT100 Terminal Engine Verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // ── ÉPOCA CLXXXIX: SISTEMA DE ARCHIVOS FUSE Y TMPFS DINÁMICO ──────────────
@@ -49340,22 +45309,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4031] SIN-SUSTRATO (T-198): FUSE Readdir Directory Listing Stream (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 4032. Dynamic Tmpfs Memory Quota (16MB Hard Limit)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4032] PENDIENTE: Dynamic Tmpfs Memory Quota (16MB Hard Limit) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4033. Tmpfs Enospc Enforcement on Quota Overflow
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4033] PENDIENTE: Tmpfs Enospc Enforcement on Quota Overflow (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 4034. Tmpfs Inode Allocation & Immediate Unlink Deallocation
     {
         // [CICLO 47] Prueba REAL que sustituye a la tautologica retirada en el ciclo 46.
@@ -49371,14 +45324,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 4034] tmpfs unlink failed: s1={} tam={} u={} s2={}", s1, tam, u, s2);
         }
-    }
-
-    // 4035. Epoch CLXXXIX Grand Master: Filesystem in Userspace (FUSE) & Dynamic Tmpfs Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4035] RESUMEN-DE-EPOCA: Epoch CLXXXIX Grand Master: Filesystem in Userspace (FUSE) & Dynamic Tmpfs Verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // ── ÉPOCA CXC: PILA CRIPTOGRÁFICA NATIVA (TLS 1.3, X25519, CHACHA20, SHA-512) ──
@@ -49454,14 +45399,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4044] PENDIENTE: TLS 1.3 Session Key Derivation & Handshake (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4045. Epoch CXC Grand Master: Sovereign TLS 1.3 & Curve25519 Cryptographic Suite Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4045] RESUMEN-DE-EPOCA: Epoch CXC Grand Master: Sovereign TLS 1.3 & Curve25519 Cryptographic Suite Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // ── ÉPOCA CXCI: DRIVER VIRTIO-GPU 3D, VIRGL Y DRM/KMS ─────────────────────
 
     // 4047. VirtIO Virtqueue Command Buffer Descriptors
@@ -49472,16 +45409,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4047] PENDIENTE: VirtIO Virtqueue Command Buffer Descriptors (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-
-
-
-    // 4051. Host Transfer & Flush Synchronization (TRANSFER_TO_HOST_3D)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4051] PENDIENTE: Host Transfer & Flush Synchronization (TRANSFER_TO_HOST_3D) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // [T-185] El dispositivo DRM (/dev/dri/card0, drivers/gpu/drm_device.rs)
     // con pruebas que cuentan. Antes: 4052 PENDIENTE, 4053 y 4054 SIN-SUSTRATO
@@ -49609,14 +45536,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Err(e) => println!("[TEST 5006] FAIL:{}", e),
     }
 
-    // 4055. Epoch CXCI Grand Master: VirtIO-GPU 3D Virgl Hardware Acceleration Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4055] RESUMEN-DE-EPOCA: Epoch CXCI Grand Master: VirtIO-GPU 3D Virgl Hardware Acceleration Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // ── ÉPOCA CXCII: DEPURADOR DINÁMICO, PTRACE Y BREAKPOINTS HARDWARE ─────────
     // 4056. x86-64 Debug Register DR0-DR3 Linear Address Mapping
     {
@@ -49674,30 +45593,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4062] PENDIENTE: Process Register Context Read & Write (PTRACE_GETREGS / SETREGS) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4063. GDB Remote Serial Protocol (RSP) Packet Framing ($data#checksum)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4063] PENDIENTE: GDB Remote Serial Protocol (RSP) Packet Framing ($data#checksum) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4064. GDB RSP Breakpoint Insertion & Query Commands (Z0, Z1, ?)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4064] PENDIENTE: GDB RSP Breakpoint Insertion & Query Commands (Z0, Z1, ?) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4065. Epoch CXCII Grand Master: Runtime Debugger, Ptrace & Hardware Breakpoints Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4065] RESUMEN-DE-EPOCA: Epoch CXCII Grand Master: Runtime Debugger, Ptrace & Hardware Breakpoints Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // ── Época CXCIII: Intel HDA & PipeWire Audio Mixer (Tests 4066 to 4075) ──
 
     // 4066. Intel HDA Controller MMIO Offset & GCTL Reset
@@ -49740,14 +45635,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4070] PENDIENTE: Audio Format 48kHz 16-bit Stereo (0x0011) Packing (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4071. Real-time Audio Mixer Channel Multiplexing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4071] PENDIENTE: Real-time Audio Mixer Channel Multiplexing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
 
     // 4073. ALSA Device Nodes (/dev/snd/pcmC0D0p, /dev/snd/controlC0)
     {
@@ -49757,164 +45644,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4073] PENDIENTE: ALSA Device Nodes (/dev/snd/pcmC0D0p, /dev/snd/controlC0) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4074. Per-Client Volume Attenuation & Pan Control
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4074] PENDIENTE: Per-Client Volume Attenuation & Pan Control (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4075. Epoch CXCIII Grand Master: Intel HDA & Low-Latency Audio Mixer Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4075] RESUMEN-DE-EPOCA: Epoch CXCIII Grand Master: Intel HDA & Low-Latency Audio Mixer Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── Época CXCIV: LUKS2, dm-crypt & Btrfs Snapshots (Tests 4076 to 4085) ──
-
-
-    // 4077. Cryptographic Salt & HMAC Key Derivation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4077] PENDIENTE: Cryptographic Salt & HMAC Key Derivation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4078. Virtual Mapped Device /dev/mapper/secure_root
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4078] PENDIENTE: Virtual Mapped Device /dev/mapper/secure_root (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 4080. LBA Nonce Generation & Tweak IV Isolation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4080] PENDIENTE: LBA Nonce Generation & Tweak IV Isolation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4081. Sector-by-Sector Transparent Decryption
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4081] PENDIENTE: Sector-by-Sector Transparent Decryption (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 4083. O(1) Instantaneous Copy-On-Write Snapshot Creation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4083] PENDIENTE: O(1) Instantaneous Copy-On-Write Snapshot Creation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4084. Atomic Rollback to Historical Snapshot Generation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4084] PENDIENTE: Atomic Rollback to Historical Snapshot Generation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4085. Epoch CXCIV Grand Master: LUKS2 Full Disk Encryption & Btrfs Snapshots Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4085] RESUMEN-DE-EPOCA: Epoch CXCIV Grand Master: LUKS2 Full Disk Encryption & Btrfs Snapshots Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── Época CXCV: Adwaita-Rust Widgets, TrueType & Clipboard (Tests 4086 to 4095) ──
-
-    // 4086. TrueType 'head' Table Magic (0x5F0F3CF5) & Units-Per-Em
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4086] PENDIENTE: TrueType 'head' Table Magic (0x5F0F3CF5) & Units-Per-Em (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4087. Quadratic Bezier Curve Interpolation Formula B(t)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4087] PENDIENTE: Quadratic Bezier Curve Interpolation Formula B(t) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4088. Subpixel Antialiased Glyph Alpha Coverage Rasterization
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4088] PENDIENTE: Subpixel Antialiased Glyph Alpha Coverage Rasterization (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4089. AdwaitaButton Geometry, Rounded Radius (6px) & Focus State
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4089] PENDIENTE: AdwaitaButton Geometry, Rounded Radius (6px) & Focus State (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4090. AdwaitaEntry Text Manipulation & Cursor Movement
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4090] PENDIENTE: AdwaitaEntry Text Manipulation & Cursor Movement (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4091. Global Clipboard Device Node /dev/clipboard
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4091] PENDIENTE: Global Clipboard Device Node /dev/clipboard (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4092. Inter-Application Copy and Paste via System Clipboard
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4092] PENDIENTE: Inter-Application Copy and Paste via System Clipboard (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4093. AdwaitaScrollbar Proportional Thumb Calculation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4093] PENDIENTE: AdwaitaScrollbar Proportional Thumb Calculation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4094. AdwaitaModalDialog State Machine (Open, Confirm, Cancel)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4094] PENDIENTE: AdwaitaModalDialog State Machine (Open, Confirm, Cancel) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4095. Epoch CXCV Grand Master: Adwaita-Rust Reactive Widgets & TrueType Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4095] RESUMEN-DE-EPOCA: Epoch CXCV Grand Master: Adwaita-Rust Reactive Widgets & TrueType Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // ── Época CXCVI: MicroVM Native x86-64 Hypervisor & VMX (Tests 4096 to 4105) ──
 
@@ -49956,46 +45685,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4100] SIN-SUSTRATO (T-130): VMCS Guest-State Fields (GUEST_RIP, GUEST_RSP, GUEST_CR3) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-
-    // 4101. VM-Execution Control Fields (Pin-based & Processor-based)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4101] PENDIENTE: VM-Execution Control Fields (Pin-based & Processor-based) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4102. VM-Exit Reason Interception & Decoding (CPUID, HLT, I/O)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4102] PENDIENTE: VM-Exit Reason Interception & Decoding (CPUID, HLT, I/O) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4103. MicroVM Instance Creation & Memory Allocation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4103] PENDIENTE: MicroVM Instance Creation & Memory Allocation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4104. vCPU Execution Cycle Dispatch & Trap Handling
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4104] PENDIENTE: vCPU Execution Cycle Dispatch & Trap Handling (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4105. Epoch CXCVI Grand Master: Sovereign x86-64 MicroVM & Hardware Virtualization Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4105] RESUMEN-DE-EPOCA: Epoch CXCVI Grand Master: Sovereign x86-64 MicroVM & Hardware Virtualization Verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // ── Época CXCVII: USB 3.0 xHCI, BOT SCSI & Automount (Tests 4106 to 4115) ──
@@ -50072,71 +45761,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4114] PENDIENTE: Kernel USB Hotplug Event Dispatch & State Transition (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4115. Epoch CXCVII Grand Master: Native USB 3.0 xHCI & SCSI BOT Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4115] RESUMEN-DE-EPOCA: Epoch CXCVII Grand Master: Native USB 3.0 xHCI & SCSI BOT Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // ── Época CXCVIII: Reproducible Nix-style Package Store & DAG (Tests 4116 to 4125) ──
-
-    // 4116. Immutable Store Path Hierarchy /var/pkg/store/<hash>-name
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4116] PENDIENTE: Immutable Store Path Hierarchy /var/pkg/store/<hash>-name (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4117. SHA-512 Package Content Hash Integrity Calculation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4117] PENDIENTE: SHA-512 Package Content Hash Integrity Calculation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4118. Deterministic DAG Dependency Graph Resolution
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4118] PENDIENTE: Deterministic DAG Dependency Graph Resolution (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4119. Atomic Generation Profile Pointer Swap (Gen 1 -> Gen 2)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4119] PENDIENTE: Atomic Generation Profile Pointer Swap (Gen 1 -> Gen 2) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4120. Software Rollback to Previous Generation Snapshot
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4120] PENDIENTE: Software Rollback to Previous Generation Snapshot (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4121. CoW Subvolume Linkage with Package Store Generations
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4121] PENDIENTE: CoW Subvolume Linkage with Package Store Generations (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4122. Multi-Package Isolated Environmental Closures
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4122] PENDIENTE: Multi-Package Isolated Environmental Closures (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 4123. Cryptographic Signature Verification over Manifest
     {
@@ -50144,22 +45769,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4123] PENDIENTE: Cryptographic Signature Verification over Manifest (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4124. Package Store Garbage Collection Unreferenced Sweeping
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4124] PENDIENTE: Package Store Garbage Collection Unreferenced Sweeping (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4125. Epoch CXCVIII Grand Master: Nix-Style Reproducible Package Engine Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4125] RESUMEN-DE-EPOCA: Epoch CXCVIII Grand Master: Nix-Style Reproducible Package Engine Verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // ── Época CXCIX: Wayland xdg-shell & XWayland Compatibility (Tests 4126 to 4135) ──
@@ -50237,47 +45846,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4134] SIN-SUSTRATO (T-006): Multi-Seat Input Event Dispatch (Pointer, Keyboard Focus) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 4135. Epoch CXCIX Grand Master: Wayland Compositor & XWayland Architecture Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4135] RESUMEN-DE-EPOCA: Epoch CXCIX Grand Master: Wayland Compositor & XWayland Architecture Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // ── Época CC: Completely Fair Scheduler (CFS) & RCU (Tests 4136 to 4145) ──
-
-    // 4136. CFS Nice Priority to Weight Mapping (-20 to +19)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4136] PENDIENTE: CFS Nice Priority to Weight Mapping (-20 to +19) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4137. Virtual Runtime (vruntime) Proportional Calculation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4137] PENDIENTE: Virtual Runtime (vruntime) Proportional Calculation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4138. Red-Black Tree Runqueue Minimum vruntime Selection
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4138] PENDIENTE: Red-Black Tree Runqueue Minimum vruntime Selection (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4139. Multi-Core SMP Work-Stealing Load Balancing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4139] PENDIENTE: Multi-Core SMP Work-Stealing Load Balancing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 4140. Latency-Sensitive Interactive Thread Preemption
     {
@@ -50295,14 +45864,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4141] SIN-SUSTRATO (T-075): RCU Read-Side Critical Section Lockless Concurrency (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 4142. RCU Quiescent State Detection & Grace Period Epoch
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4142] RESUMEN-DE-EPOCA: RCU Quiescent State Detection & Grace Period Epoch (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // 4143. Synchronous Grace Period Barrier (synchronize_rcu)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -50317,14 +45878,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4144] SIN-SUSTRATO (T-075): Deferred Memory Reclamation Callbacks (call_rcu) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-
-    // 4145. Epoch CC Grand Master: Completely Fair Scheduler & Lockless RCU Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4145] RESUMEN-DE-EPOCA: Epoch CC Grand Master: Completely Fair Scheduler & Lockless RCU Verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // ── Época CCI: Red IPv6, WireGuard VPN & eBPF/XDP (Tests 4146 to 4155) ──
@@ -50362,22 +45915,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 4151. WireGuard Curve25519 Ephemeral Key Agreement (Noise_IK)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4151] PENDIENTE: WireGuard Curve25519 Ephemeral Key Agreement (Noise_IK) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4152. WireGuard ChaCha20-Poly1305 Data Packet Encapsulation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4152] PENDIENTE: WireGuard ChaCha20-Poly1305 Data Packet Encapsulation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 4153. eBPF/XDP Hook Registration on Intel e1000 Driver
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -50394,34 +45931,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4154] SIN-SUSTRATO (T-200): eBPF/XDP Actions (XDP_PASS, XDP_DROP, XDP_REDIRECT) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 4155. Epoch CCI Grand Master: IPv6, WireGuard VPN & XDP eBPF Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4155] RESUMEN-DE-EPOCA: Epoch CCI Grand Master: IPv6, WireGuard VPN & XDP eBPF Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
     // ── Época CCII: Vulkan 1.3 ICD, Shaders SPIR-V & Efectos Wayland (Tests 4156 to 4165) ──
-
-
-    // 4157. SPIR-V Stream Header Magic Number (0x07230203) & OpCode Dispatch
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4157] PENDIENTE: SPIR-V Stream Header Magic Number (0x07230203) & OpCode Dispatch (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4158. SPIR-V MatrixTimesVector Transformation Evaluation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4158] PENDIENTE: SPIR-V MatrixTimesVector Transformation Evaluation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
 
 
     // 4162. Parametric Drop Shadow Alpha Attenuation on xdg_toplevel
@@ -50432,104 +45942,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4162] PENDIENTE: Parametric Drop Shadow Alpha Attenuation on xdg_toplevel (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4163. Cubic Ease-In-Out Animation Progress Formula (3t^2 - 2t^3)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4163] PENDIENTE: Cubic Ease-In-Out Animation Progress Formula (3t^2 - 2t^3) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 4165. Epoch CCII Grand Master: Vulkan 1.3 ICD, SPIR-V & Wayland FX Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4165] RESUMEN-DE-EPOCA: Epoch CCII Grand Master: Vulkan 1.3 ICD, SPIR-V & Wayland FX Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── Época CCIII: Microkernel Modular, IPC de Capacidades & Servicios Ring-3 (Tests 4166 to 4175) ──
-
-    // 4166. Capability Space (CSpace) Token Structure & Badge Authentication
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4166] PENDIENTE: Capability Space (CSpace) Token Structure & Badge Authentication (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4167. Capability Access Rights Mask (CAP_READ, CAP_WRITE, CAP_CALL, CAP_GRANT)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4167] PENDIENTE: Capability Access Rights Mask (CAP_READ, CAP_WRITE, CAP_CALL, CAP_GRANT) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4168. Fast-IPC Register Transfer Calling Convention (<100 CPU cycles)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4168] PENDIENTE: Fast-IPC Register Transfer Calling Convention (<100 CPU cycles) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4169. Synchronous Rendezvous IPC Handshake Completion
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4169] PENDIENTE: Synchronous Rendezvous IPC Handshake Completion (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4170. Ring-3 Microservice Memory Isolation & Privilege Separation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4170] PENDIENTE: Ring-3 Microservice Memory Isolation & Privilege Separation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4171. Microkernel Virtual Filesystem Server (vfs-server) IPC Endpoint
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4171] PENDIENTE: Microkernel Virtual Filesystem Server (vfs-server) IPC Endpoint (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4172. Microkernel Network Server (net-server) IPC Routing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4172] PENDIENTE: Microkernel Network Server (net-server) IPC Routing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4173. Microkernel Audio Server (audio-server) Low-Latency Ring Buffer
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4173] PENDIENTE: Microkernel Audio Server (audio-server) Low-Latency Ring Buffer (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4174. Microservice Crash & Respawn Hot-Recovery (Self-Healing)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4174] PENDIENTE: Microservice Crash & Respawn Hot-Recovery (Self-Healing) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4175. Epoch CCIII Grand Master: Modular Microkernel & Capability IPC Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4175] RESUMEN-DE-EPOCA: Epoch CCIII Grand Master: Modular Microkernel & Capability IPC Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // ── Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 4176 to 4185) ──
 
@@ -50547,14 +45959,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4177] PENDIENTE: Self-Hosting Dynamic Linker & Runtime Verification (/bin/ld-portix) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4178. Autonomous In-Memory Compilation & Assembly of System Utilities
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4178] PENDIENTE: Autonomous In-Memory Compilation & Assembly of System Utilities (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 4179. Binary Space Partitioning (BSP) Screen Tiling Geometry Calculation
@@ -50589,191 +45993,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4182] PENDIENTE: Directional Focus Navigation Across Tiled Workspaces (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4183. Waybar / Portix-Bar Integrated System Telemetry (CPU, RAM, Workspaces)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4183] PENDIENTE: Waybar / Portix-Bar Integrated System Telemetry (CPU, RAM, Workspaces) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4184. Terminal Multiplexer (portix-mux) Split-Pane Virtual Terminals
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4184] PENDIENTE: Terminal Multiplexer (portix-mux) Split-Pane Virtual Terminals (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4185. Epoch CCIV Grand Master: Self-Hosting System & Sway/i3 Tiling Engine Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4185] RESUMEN-DE-EPOCA: Epoch CCIV Grand Master: Self-Hosting System & Sway/i3 Tiling Engine Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCV: Microkernel Zero-Copy IPC & Dynamic Capability Revocation (#4186-#4195) ──
-    // 4186. Microkernel CAP_SHARE and CAP_REVOKE Rights Bitmask Definition
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4186] PENDIENTE: Microkernel CAP_SHARE and CAP_REVOKE Rights Bitmask Definition (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4187. Shared Memory Page Frame Registration and Physical/Virtual Alignment
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4187] PENDIENTE: Shared Memory Page Frame Registration and Physical/Virtual Alignment (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4188. Zero-Copy Page Transfer via Fast-IPC without Memory Copying
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4188] PENDIENTE: Zero-Copy Page Transfer via Fast-IPC without Memory Copying (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4189. Dynamic Capability Derivation Tree and Parent-Child Tracking
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4189] PENDIENTE: Dynamic Capability Derivation Tree and Parent-Child Tracking (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4190. Atomic Capability Revocation and Borrower Eviction
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4190] PENDIENTE: Atomic Capability Revocation and Borrower Eviction (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4191. Mutual Exclusive Page Reclamation by Root Owner Service
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4191] PENDIENTE: Mutual Exclusive Page Reclamation by Root Owner Service (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4192. Fast-IPC Message Passing with Shared Buffer Descriptors
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4192] PENDIENTE: Fast-IPC Message Passing with Shared Buffer Descriptors (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4193. Permission Restriction on Derived Capabilities (Read-Only Borrowing)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4193] PENDIENTE: Permission Restriction on Derived Capabilities (Read-Only Borrowing) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4194. Microkernel CSpace Isolation and Badged Capability Guarding
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4194] PENDIENTE: Microkernel CSpace Isolation and Badged Capability Guarding (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4195. Epoch CCV Grand Master: Microkernel Zero-Copy IPC & Revocation Engine Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4195] RESUMEN-DE-EPOCA: Epoch CCV Grand Master: Microkernel Zero-Copy IPC & Revocation Engine Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCVI: Multi-Seat Wayland & Configurable Tiling Keybindings (#4196-#4205) ──
-    // 4196. Wayland wl_seat Multi-Device Protocol & Capabilities Bitmask
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4196] PENDIENTE: Wayland wl_seat Multi-Device Protocol & Capabilities Bitmask (el sustrato existe: wl_seat en portix-wl; prueba tautologica retirada, pendiente de comprobacion real)");
-    }
-
-    // 4197. Independent Seat Pointers (seat0 and seat1) Coordinates Isolation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4197] PENDIENTE: Independent Seat Pointers (seat0 and seat1) Coordinates Isolation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4198. Per-Seat Window Focus and Independent Keyboard State
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4198] PENDIENTE: Per-Seat Window Focus and Independent Keyboard State (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4199. Sway/i3 Mod4+Enter Terminal Spawn Keybinding Dispatch
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4199] PENDIENTE: Sway/i3 Mod4+Enter Terminal Spawn Keybinding Dispatch (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4200. Mod4+Shift+Q Focused Window Termination Keybinding
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4200] PENDIENTE: Mod4+Shift+Q Focused Window Termination Keybinding (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4201. Mod4+J / Mod4+K Directional Focus Navigation per Seat
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4201] PENDIENTE: Mod4+J / Mod4+K Directional Focus Navigation per Seat (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4202. Mod4+V Tiling Binary Space Partition Split Toggle
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4202] PENDIENTE: Mod4+V Tiling Binary Space Partition Split Toggle (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4203. Multi-Seat Workspace Switching (Workspaces 1 to 4)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4203] PENDIENTE: Multi-Seat Workspace Switching (Workspaces 1 to 4) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4204. Multi-Seat Pointer Event Routing Without Focus Contention
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4204] PENDIENTE: Multi-Seat Pointer Event Routing Without Focus Contention (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4205. Epoch CCVI Grand Master: Multi-Seat Wayland & Tiling Keybindings Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4205] RESUMEN-DE-EPOCA: Epoch CCVI Grand Master: Multi-Seat Wayland & Tiling Keybindings Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // ── ÉPOCA CCVII: Advanced IPv6 LPM Dynamic Routing, Fragments & Raw Sockets (#4206-#4215) ──
     // 4206. IPv6 Longest Prefix Match (LPM) Arbitrary Bitmask Algorithm
@@ -50840,81 +46059,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4213] PENDIENTE: ICMPv6 Packet Injection and Direct Header Sniffing via Raw Sockets (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-
-    // 4215. Epoch CCVII Grand Master: Advanced IPv6 LPM, Fragments & Raw Sockets Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4215] RESUMEN-DE-EPOCA: Epoch CCVII Grand Master: Advanced IPv6 LPM, Fragments & Raw Sockets Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCVIII: Ring-3 Multichannel Audio Microservice & Surround Mixing (#4216-#4225) ──
-    // 4216. AudioChannelLayout Enum (Mono, Stereo, 5.1 Surround, 7.1 Surround)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4216] PENDIENTE: AudioChannelLayout Enum (Mono, Stereo, 5.1 Surround, 7.1 Surround) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4217. Ring-3 Audio Microservice IPC Protocol Handshake
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4217] PENDIENTE: Ring-3 Audio Microservice IPC Protocol Handshake (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4218. Zero-Copy Shared Audio Buffer Passing from Userland Client
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4218] PENDIENTE: Zero-Copy Shared Audio Buffer Passing from Userland Client (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4219. ITU-R BS.775 5.1-to-Stereo Fixed-Point Downmixing Matrix
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4219] PENDIENTE: ITU-R BS.775 5.1-to-Stereo Fixed-Point Downmixing Matrix (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4220. ITU-R BS.775 7.1 Surround Downmixing with Rear/Side Balance
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4220] PENDIENTE: ITU-R BS.775 7.1 Surround Downmixing with Rear/Side Balance (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4221. Center and LFE Channel Attenuation (-3dB and -6dB Normalization)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4221] PENDIENTE: Center and LFE Channel Attenuation (-3dB and -6dB Normalization) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
-    // 4224. Intel HDA / AC97 Hardware DMA Decoupled Microservice Abstraction
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4224] PENDIENTE: Intel HDA / AC97 Hardware DMA Decoupled Microservice Abstraction (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4225. Epoch CCVIII Grand Master: Ring-3 Multichannel Audio Microservice Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4225] RESUMEN-DE-EPOCA: Epoch CCVIII Grand Master: Ring-3 Multichannel Audio Microservice Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // ── ÉPOCA CCIX: E/S Asíncrona io_uring y Descriptores Modernos (#4226-#4235) ──
     // 4226. io_uring Submission & Completion Queue Ring Buffers Memory Mapping
@@ -51039,66 +46183,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4234] PENDIENTE: Non-Blocking CQE Event Retrieval without Context Switch Overhead (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4235. Epoch CCIX Grand Master: io_uring & Modern Descriptors Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4235] RESUMEN-DE-EPOCA: Epoch CCIX Grand Master: io_uring & Modern Descriptors Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCX: Gestión de Energía ACPI y Perfiles Dinámicos (#4236-#4245) ──
-    // 4236. ACPI AC Adapter Online / Offline Power State Sensing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4236] PENDIENTE: ACPI AC Adapter Online / Offline Power State Sensing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 4238. PowerProfile Enum (PowerSave, Balanced, Performance)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4238] PENDIENTE: PowerProfile Enum (PowerSave, Balanced, Performance) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4239. PowerSave Dynamic CPU Frequency Throttling (1600 MHz Target)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4239] PENDIENTE: PowerSave Dynamic CPU Frequency Throttling (1600 MHz Target) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4240. Performance Maximum CPU Frequency Governor (4400 MHz Target)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4240] PENDIENTE: Performance Maximum CPU Frequency Governor (4400 MHz Target) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4241. CFS Scheduler Tick Modulation based on Power Profile
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4241] PENDIENTE: CFS Scheduler Tick Modulation based on Power Profile (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-
-
-    // 4245. Epoch CCX Grand Master: ACPI Power Management & Dynamic Profiles Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4245] RESUMEN-DE-EPOCA: Epoch CCX Grand Master: ACPI Power Management & Dynamic Profiles Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // ── ÉPOCA CCXI: Particionado Dual y Actualizaciones Atómicas A/B (#4246-#4255) ──
     // 4246. BootSlot Dual Architecture Definition (SlotA vs SlotB)
@@ -51141,44 +46225,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4250] PENDIENTE: Mark Boot Successful Handshake on Healthy Desktop Launch (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4251. Partition LBA Boundary Isolation (64 MB Per System Slot)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4251] PENDIENTE: Partition LBA Boundary Isolation (64 MB Per System Slot) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 4252. GPT Partition GUID Header Verification for Slot A/B
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4252] PENDIENTE: GPT Partition GUID Header Verification for Slot A/B (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4253. UEFI Boot Variable NextBoot Slot Pointer Update
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4253] PENDIENTE: UEFI Boot Variable NextBoot Slot Pointer Update (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4254. Zero-Downtime Live Background Image Writing to Passive Slot
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4254] PENDIENTE: Zero-Downtime Live Background Image Writing to Passive Slot (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4255. Epoch CCXI Grand Master: Atomic A/B Partitioning & Auto-Rollback Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4255] RESUMEN-DE-EPOCA: Epoch CCXI Grand Master: Atomic A/B Partitioning & Auto-Rollback Verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // ── ÉPOCA CCXII: Instalador Autónomo de Disco y Verificación Criptográfica (#4256-#4265) ──
@@ -51190,28 +46242,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4256] PENDIENTE: Storage Target Device Discovery (ATA, AHCI, NVMe) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 4257. SHA-512 System Image Integrity Verification Hash
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4257] PENDIENTE: SHA-512 System Image Integrity Verification Hash (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 4258. Automatic Disk Partitioning Table Generation (MBR / GPT)
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4258] PENDIENTE: Automatic Disk Partitioning Table Generation (MBR / GPT) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4259. Fast-Block Direct Raw Disk Cloning Pipeline
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4259] PENDIENTE: Fast-Block Direct Raw Disk Cloning Pipeline (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 4260. Target ESP FAT32 Formatter for UEFI Firmware Bootstrapping
@@ -51222,14 +46258,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4260] PENDIENTE: Target ESP FAT32 Formatter for UEFI Firmware Bootstrapping (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-
-    // 4262. Non-Destructive Dual-Boot Side-by-Side Installation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4262] PENDIENTE: Non-Destructive Dual-Boot Side-by-Side Installation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 4263. Post-Install Boot Sector Sync and BIOS Stage1 Pointers
     {
@@ -51245,14 +46273,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4264] PENDIENTE: Guided Userland Installation Script & CLI Wrapper (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4265. Epoch CCXII Grand Master: Autonomous Disk Installer & SHA-512 Verification Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4265] RESUMEN-DE-EPOCA: Epoch CCXII Grand Master: Autonomous Disk Installer & SHA-512 Verification Verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // ── ÉPOCA CCXIII: Espacios de Nombres del Kernel (Mount, Net veth, UTS, PID) y Syscalls unshare/setns/pivot_root (#4266-#4275) ──
@@ -51276,13 +46296,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4268] SIN-SUSTRATO (T-201): CLONE_NEWPID Process ID Virtualization (Child PID 1) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4269. Virtual Ethernet Pair (veth_host <-> eth0) Link Creation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4269] PENDIENTE: Virtual Ethernet Pair (veth_host <-> eth0) Link Creation (prueba tautologica retirada; pendiente de comprobacion real)");
     }
     // 4270. sys_unshare Detaching Active Process Calling Namespace
     {
@@ -51319,13 +46332,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4274] PENDIENTE: sys_pivot_root Atomic Chroot and Old Root Stashing (prueba tautologica retirada; pendiente de comprobacion real)");
     }
-    // 4275. Epoch CCXIII Grand Master: Kernel Namespaces & Chroot Jails Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4275] RESUMEN-DE-EPOCA: Epoch CCXIII Grand Master: Kernel Namespaces & Chroot Jails Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // ── ÉPOCA CCXIV: Motor de Contenedores Ultraligero portix-box (pbox) y Control de Recursos cgroups v2 (#4276-#4285) ──
     // 4278. cgroups v2 cpu.max Quota and Period Enforcement
@@ -51355,13 +46361,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4283] SIN-SUSTRATO (T-201): cgroups v2 Memory Reclamation on Container Teardown (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4285. Epoch CCXIV Grand Master: Lightweight Containers & cgroups v2 Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4285] RESUMEN-DE-EPOCA: Epoch CCXIV Grand Master: Lightweight Containers & cgroups v2 Verified (bloque resumen sin prueba propia: retirado del computo)");
     }
 
     // ── ÉPOCA CCXV: Sandboxing Seccomp-BPF & Landlock LSM de Confinamiento de Rutas (#4286-#4295) ──
@@ -51425,145 +46424,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         println!("[TEST 4294] PENDIENTE: Seccomp Filter Inheritance on Fork (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
-    // 4295. Epoch CCXV Grand Master: Seccomp-BPF & Landlock LSM Sandboxing Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4295] RESUMEN-DE-EPOCA: Epoch CCXV Grand Master: Seccomp-BPF & Landlock LSM Sandboxing Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
-    // ── ÉPOCA CCXVI: Motor Web Ligero Nativo portix-browser v2 (HTML5 Box Model, TTF & Wayland) (#4296-#4305) ──
-    // 4296. Deterministic HTML5 DOM Tree Parser and Node Hierarchy
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4296] PENDIENTE: Deterministic HTML5 DOM Tree Parser and Node Hierarchy (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4297. CSS Box Model Geometry Computation (Margin, Padding, Border)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4297] PENDIENTE: CSS Box Model Geometry Computation (Margin, Padding, Border) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4298. TrueType (TTF) Vector Font Glyph Rasterization
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4298] PENDIENTE: TrueType (TTF) Vector Font Glyph Rasterization (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4299. Block and Inline Flow Layout Formatting Engine
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4299] PENDIENTE: Block and Inline Flow Layout Formatting Engine (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4302. Hyperlink Anchor Click Event Routing and URL Navigation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4302] PENDIENTE: Hyperlink Anchor Click Event Routing and URL Navigation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4303. CSS Background and Foreground Color Alpha Blending
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4303] PENDIENTE: CSS Background and Foreground Color Alpha Blending (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4304. Web Engine Dynamic Dirty Region Repaint Tracking
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4304] PENDIENTE: Web Engine Dynamic Dirty Region Repaint Tracking (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4305. Epoch CCXVI Grand Master: Portix Web Engine v2 & DOM/CSS Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4305] RESUMEN-DE-EPOCA: Epoch CCXVI Grand Master: Portix Web Engine v2 & DOM/CSS Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCXVII: Audio Duplex, Grabacion Microfono Ring-3 y Mezclador de Ganancia por Aplicacion (#4306-#4315) ──
-    // 4306. Simultaneous Audio Playback and Capture Ring Buffer Setup
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4306] PENDIENTE: Simultaneous Audio Playback and Capture Ring Buffer Setup (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4308. Per-Application Independent Audio Volume Control (0-100%)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4308] PENDIENTE: Per-Application Independent Audio Volume Control (0-100%) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4309. Channel Gain Calibration (-24dB to +12dB Dynamic Range)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4309] PENDIENTE: Channel Gain Calibration (-24dB to +12dB Dynamic Range) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4311. Zero-Latency Loopback Monitor Routing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4311] PENDIENTE: Zero-Latency Loopback Monitor Routing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4313. Multi-Client Audio Stream Multiplexing and Mixing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4313] PENDIENTE: Multi-Client Audio Stream Multiplexing and Mixing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4315. Epoch CCXVII Grand Master: Ring-3 Full Duplex Audio & Gain Mixer Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4315] RESUMEN-DE-EPOCA: Epoch CCXVII Grand Master: Ring-3 Full Duplex Audio & Gain Mixer Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // ── ÉPOCA CCXVIII: Gestion de Pantalla, Brillo PWM de Display y Modo Inactividad Dinamica (#4316-#4325) ──
-    // 4317. Smooth Brightness Transition Curve (0% to 100%)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4317] PENDIENTE: Smooth Brightness Transition Curve (0% to 100%) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4318. Ambient Light Sensor Reading and Dynamic Brightness Adjustment
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4318] PENDIENTE: Ambient Light Sensor Reading and Dynamic Brightness Adjustment (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4319. User Inactivity Idle Counter Tracking (Keyboard / Mouse)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4319] PENDIENTE: User Inactivity Idle Counter Tracking (Keyboard / Mouse) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4320. Auto-Dimming Power Save State (20% PWM after 5 minutes)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4320] PENDIENTE: Auto-Dimming Power Save State (20% PWM after 5 minutes) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
     // 4321. Display Screen Blanking and VESA DPMS Standby Mode
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -51571,166 +46434,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4321] PENDIENTE: Display Screen Blanking and VESA DPMS Standby Mode (prueba tautologica retirada; pendiente de comprobacion real)");
     }
-    // 4325. Epoch CCXVIII Grand Master: Display Backlight PWM & Idle Guard Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4325] RESUMEN-DE-EPOCA: Epoch CCXVIII Grand Master: Display Backlight PWM & Idle Guard Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
-    // ── ÉPOCA CCXIX: Suspension a RAM (ACPI S3 Sleep) y Preservacion de Contexto de Registros/MSR (#4326-#4335) ──
-    // 4327. CPU Architectural Register Context Snapshot (RAX..R15, RSP, RIP)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4327] PENDIENTE: CPU Architectural Register Context Snapshot (RAX..R15, RSP, RIP) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4328. CR0, CR3 and CR4 Control Register State Preservation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4328] PENDIENTE: CR0, CR3 and CR4 Control Register State Preservation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4329. MSR FS_BASE, GS_BASE and EFER State Serialization
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4329] PENDIENTE: MSR FS_BASE, GS_BASE and EFER State Serialization (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4330. PIC and Local APIC Interrupt Mask State Saving
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4330] PENDIENTE: PIC and Local APIC Interrupt Mask State Saving (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4331. Real Mode Wake-Up Trampoline Vector Setup (0x0020_1000)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4331] PENDIENTE: Real Mode Wake-Up Trampoline Vector Setup (0x0020_1000) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4332. Low-Power S3 RAM Refresh Auto-Maintenance
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4332] PENDIENTE: Low-Power S3 RAM Refresh Auto-Maintenance (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4333. Wake Event Hardware Trigger (Power Button / Keyboard / RTC)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4333] PENDIENTE: Wake Event Hardware Trigger (Power Button / Keyboard / RTC) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4334. Post-Wake CPU Context Restoration and Execution Resumption
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4334] PENDIENTE: Post-Wake CPU Context Restoration and Execution Resumption (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4335. Epoch CCXIX Grand Master: ACPI S3 Suspend-to-RAM & Wakeup Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4335] RESUMEN-DE-EPOCA: Epoch CCXIX Grand Master: ACPI S3 Suspend-to-RAM & Wakeup Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCXX: Hibernacion a Disco (ACPI S4 Suspend-to-Disk), Firma Hash y Swap Image Restoration (#4336-#4345) ──
-    // 4337. Active Physical RAM Page Compaction and Zero-Page Skip
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4337] PENDIENTE: Active Physical RAM Page Compaction and Zero-Page Skip (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4338. High-Speed Memory Image Compression (LZ4 / Snappy Ratio)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4338] PENDIENTE: High-Speed Memory Image Compression (LZ4 / Snappy Ratio) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4341. System Power Down to S5 after State Serialization
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4341] PENDIENTE: System Power Down to S5 after State Serialization (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4343. Decompression and In-Place Memory Restoration Pipeline
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4343] PENDIENTE: Decompression and In-Place Memory Restoration Pipeline (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4344. Atomic Swap Image Header Invalidation on Successful Resume
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4344] PENDIENTE: Atomic Swap Image Header Invalidation on Successful Resume (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4345. Epoch CCXX Grand Master: ACPI S4 Suspend-to-Disk & Auto-Resume Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4345] RESUMEN-DE-EPOCA: Epoch CCXX Grand Master: ACPI S4 Suspend-to-Disk & Auto-Resume Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCXXI: Gestion Termica Activa ACPI (_CRT, _PSV, _AC0) y Control de Ventilador PWM (#4346-#4355) ──
-    // 4347. Active Cooling Fan Trigger Threshold (_AC0 = 55 Celsius)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4347] PENDIENTE: Active Cooling Fan Trigger Threshold (_AC0 = 55 Celsius) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4348. Passive CPU Clock Throttling Threshold (_PSV = 75 Celsius)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4348] PENDIENTE: Passive CPU Clock Throttling Threshold (_PSV = 75 Celsius) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4350. PWM Fan Speed Multi-Stage Controller (25% to 100%)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4350] PENDIENTE: PWM Fan Speed Multi-Stage Controller (25% to 100%) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4351. Fan Tachometer RPM Measurement and Stalling Detection
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4351] PENDIENTE: Fan Tachometer RPM Measurement and Stalling Detection (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4354. Quiet Mode Acoustic Fan Profile Configuration
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4354] PENDIENTE: Quiet Mode Acoustic Fan Profile Configuration (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4355. Epoch CCXXI Grand Master: Active ACPI Thermal Management & PWM Fan Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4355] RESUMEN-DE-EPOCA: Epoch CCXXI Grand Master: Active ACPI Thermal Management & PWM Fan Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // ── ÉPOCA CCXXII: Virtualizacion VMX (Intel VT-x) y SVM (AMD-V) con Estructuras VMCS/VMCB (#4356-#4365) ──
     // 4356. CPUID Hardware Virtualization Feature Flag Detection (VMX / SVM)
@@ -51782,27 +46486,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4362] SIN-SUSTRATO (T-130): VMPTRLD Pointer Activation and VMCS Cache Loading (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
-    // 4363. VMLAUNCH First Virtual CPU Instruction Execution
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4363] PENDIENTE: VMLAUNCH First Virtual CPU Instruction Execution (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4364. VMRESUME Re-Entry Loop after Handled VM-Exit
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4364] PENDIENTE: VMRESUME Re-Entry Loop after Handled VM-Exit (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4365. Epoch CCXXII Grand Master: Intel VMX & AMD SVM Virtualization Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4365] RESUMEN-DE-EPOCA: Epoch CCXXII Grand Master: Intel VMX & AMD SVM Virtualization Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // ── ÉPOCA CCXXIII: Dispositivo /dev/kvm, Ioctls de vCPU y Paginacion EPT/NPT Anidada (#4366-#4375) ──
     // 4366. /dev/kvm Character Device Node Registration and Major/Minor
@@ -51833,13 +46516,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4369] SIN-SUSTRATO (T-130): KVM_SET_USER_MEMORY_REGION Guest Physical Memory Mapping (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
-    // 4370. Extended Page Tables (EPT / NPT) 4-Level Nested Paging Setup
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4370] PENDIENTE: Extended Page Tables (EPT / NPT) 4-Level Nested Paging Setup (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
     // 4371. KVM_CREATE_VCPU Virtual Core Allocation and ID Binding
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -51854,254 +46530,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4372] SIN-SUSTRATO (T-130): KVM_RUN Execution Loop and VM-Exit Reason Translation (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
-    // 4373. I/O Port VM-Exit Interception and Emulation (Port 0x3F8 COM1)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4373] PENDIENTE: I/O Port VM-Exit Interception and Emulation (Port 0x3F8 COM1) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4374. Guest Memory Read/Write Isolation without Host Compromise
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4374] PENDIENTE: Guest Memory Read/Write Isolation without Host Compromise (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4375. Epoch CCXXIII Grand Master: /dev/kvm API & Nested EPT/NPT Paging Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4375] RESUMEN-DE-EPOCA: Epoch CCXXIII Grand Master: /dev/kvm API & Nested EPT/NPT Paging Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
-    // ── ÉPOCA CCXXIV: Distribucion P2P de Paquetes (portix-pkg-p2p) y DHT Kademlia Descentralizada (#4376-#4385) ──
-    // 4376. Kademlia 160-Bit Node Identifier and XOR Distance Metric
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4376] PENDIENTE: Kademlia 160-Bit Node Identifier and XOR Distance Metric (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4377. k-Bucket Routing Table Structure and Ping-Store-Find RPCs
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4377] PENDIENTE: k-Bucket Routing Table Structure and Ping-Store-Find RPCs (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4378. Content Addressable Hash Storage for Package Blobs
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4378] PENDIENTE: Content Addressable Hash Storage for Package Blobs (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4379. Decentralized Package Discovery without Central Repository
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4379] PENDIENTE: Decentralized Package Discovery without Central Repository (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4380. BitTorrent-Style Parallel Piece Hashing and Swarm Download
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4380] PENDIENTE: BitTorrent-Style Parallel Piece Hashing and Swarm Download (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4381. SHA-512 Package Merkle Tree Verification Pipeline
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4381] PENDIENTE: SHA-512 Package Merkle Tree Verification Pipeline (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4382. P2P Bandwidth Throttling and Seeding Ratio Enforcer
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4382] PENDIENTE: P2P Bandwidth Throttling and Seeding Ratio Enforcer (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4383. NAT Traversal via STUN / UDP Hole Punching
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4383] PENDIENTE: NAT Traversal via STUN / UDP Hole Punching (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4384. Local Peer Discovery (LPD) Multicast Broadcast on LAN
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4384] PENDIENTE: Local Peer Discovery (LPD) Multicast Broadcast on LAN (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4385. Epoch CCXXIV Grand Master: P2P Package DHT & Decentralized Swarm Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4385] RESUMEN-DE-EPOCA: Epoch CCXXIV Grand Master: P2P Package DHT & Decentralized Swarm Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCXXV: Criptografia Post-Cuantica (KEM Kyber / ML-KEM-768 y Firmas Dilithium / ML-DSA-65) (#4386-#4395) ──
-    // 4386. Lattice-Based Cryptography Polynomial Arithmetic in Ring R_q
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4386] PENDIENTE: Lattice-Based Cryptography Polynomial Arithmetic in Ring R_q (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4394. Side-Channel Resistant Constant-Time Polynomial Vector Math
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4394] PENDIENTE: Side-Channel Resistant Constant-Time Polynomial Vector Math (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4395. Epoch CCXXV Grand Master: Post-Quantum ML-KEM & ML-DSA Cryptography Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4395] RESUMEN-DE-EPOCA: Epoch CCXXV Grand Master: Post-Quantum ML-KEM & ML-DSA Cryptography Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCXXVI: Pila Bluetooth HCI Avanzada (L2CAP, SDP, RFCOMM y Audio A2DP/SBC) (#4396-#4405) ──
-    // 4397. HCI Device Inquiry and Remote Device Advertising Discovery
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4397] PENDIENTE: HCI Device Inquiry and Remote Device Advertising Discovery (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4399. Service Discovery Protocol (SDP) UUID Query and Attributes
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4399] PENDIENTE: Service Discovery Protocol (SDP) UUID Query and Attributes (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4400. RFCOMM Serial Emulation Layer for Virtual Terminal COM Ports
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4400] PENDIENTE: RFCOMM Serial Emulation Layer for Virtual Terminal COM Ports (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4401. Advanced Audio Distribution Profile (A2DP) Source Setup
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4401] PENDIENTE: Advanced Audio Distribution Profile (A2DP) Source Setup (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4402. Subband Codec (SBC) High-Quality Audio Encoding Stream
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4402] PENDIENTE: Subband Codec (SBC) High-Quality Audio Encoding Stream (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4404. Secure Simple Pairing (SSP) with Numeric Comparison Auth
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4404] PENDIENTE: Secure Simple Pairing (SSP) with Numeric Comparison Auth (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4405. Epoch CCXXVI Grand Master: Bluetooth HCI Stack & A2DP Audio Streaming Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4405] RESUMEN-DE-EPOCA: Epoch CCXXVI Grand Master: Bluetooth HCI Stack & A2DP Audio Streaming Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCXXVII: Pila de Red Wi-Fi 802.11 Nativa (WPA2/WPA3 Personal con 4-Way Handshake y Cifrado CCMP) (#4406-#4415) ──
-    // 4407. Active Probe Request and Probe Response Exchange Pipeline
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4407] PENDIENTE: Active Probe Request and Probe Response Exchange Pipeline (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4408. Open and Shared Key Authentication Management Frames
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4408] PENDIENTE: Open and Shared Key Authentication Management Frames (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4409. Association Request and Response State Transitions
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4409] PENDIENTE: Association Request and Response State Transitions (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4410. WPA2/WPA3 4-Way Handshake EAPOL-Key Exchange Processing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4410] PENDIENTE: WPA2/WPA3 4-Way Handshake EAPOL-Key Exchange Processing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4411. Pairwise Master Key (PMK) and Temporal Key (PTK) Derivation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4411] PENDIENTE: Pairwise Master Key (PMK) and Temporal Key (PTK) Derivation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4412. AES-CCMP 128-Bit Encryption and Packet Decapsulation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4412] PENDIENTE: AES-CCMP 128-Bit Encryption and Packet Decapsulation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4413. Wi-Fi Roaming and RSSI Threshold Dynamic Re-Association
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4413] PENDIENTE: Wi-Fi Roaming and RSSI Threshold Dynamic Re-Association (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4415. Epoch CCXXVII Grand Master: Native Wi-Fi 802.11 & WPA2/WPA3 Security Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4415] RESUMEN-DE-EPOCA: Epoch CCXXVII Grand Master: Native Wi-Fi 802.11 & WPA2/WPA3 Security Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // ── ÉPOCA CCXXVIII: Rastreo Dinamico eBPF de Kernel y Sondas Kprobes / Uprobes en Tiempo Real (#4416-#4425) ──
-    // 4416. Kernel Probe (Kprobe) Breakpoint Instruction Injection (0xCC)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4416] PENDIENTE: Kernel Probe (Kprobe) Breakpoint Instruction Injection (0xCC) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4417. Kprobe Post-Execution Single-Step Trap and Instruction Resume
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4417] PENDIENTE: Kprobe Post-Execution Single-Step Trap and Instruction Resume (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4418. User Probe (Uprobe) ELF Ring-3 Function Entry Hooking
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4418] PENDIENTE: User Probe (Uprobe) ELF Ring-3 Function Entry Hooking (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
     // 4419. eBPF Dynamic Tracepoint Registry and Context Dispatcher
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52116,13 +46547,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4420] SIN-SUSTRATO (T-200): eBPF BPF_MAP_TYPE_HASH Real-Time Metrics Aggregator (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
-    // 4421. Zero-Overhead Probe Disabling and Clean Removal
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4421] PENDIENTE: Zero-Overhead Probe Disabling and Clean Removal (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
     // 4422. Syscall Latency Histogram Profiling via eBPF Engine
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -52130,838 +46554,31 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4422] SIN-SUSTRATO (T-200): Syscall Latency Histogram Profiling via eBPF Engine (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
-    // 4423. Kernel Call Stack Unwinding without Frame Pointer Corruption
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4423] PENDIENTE: Kernel Call Stack Unwinding without Frame Pointer Corruption (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4424. Real-Time Event Ring Buffer Streaming to Userspace (/dev/trace_pipe)
-    {
-        // [CICLO 47] Tautologia que escapo al ciclo 46 (detectada por build.py): retirada.
-        println!("[TEST 4424] PENDIENTE: Real-Time Event Ring Buffer Streaming to Userspace (/dev/trace_pipe) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4425. Epoch CCXXVIII Grand Master: Dynamic eBPF Kprobes & Uprobes Tracing Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4425] RESUMEN-DE-EPOCA: Epoch CCXXVIII Grand Master: Dynamic eBPF Kprobes & Uprobes Tracing Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
-    // ── ÉPOCA CCXXIX: Subsistema de Impresion y Descubrimiento mDNS / ZeroConf (IPP y CUPS Daemon) (#4426-#4435) ──
-    // 4428. PostScript / PDF Raster Image Processor (RIP) Translation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4428] PENDIENTE: PostScript / PDF Raster Image Processor (RIP) Translation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4429. Monochrome and Color Halftone Dithering Matrix Pipeline
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4429] PENDIENTE: Monochrome and Color Halftone Dithering Matrix Pipeline (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4430. CUPS Print Spooler Queue Management and Job Prioritization
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4430] PENDIENTE: CUPS Print Spooler Queue Management and Job Prioritization (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4433. Duplex Page Layout and Collation Reordering Algorithm
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4433] PENDIENTE: Duplex Page Layout and Collation Reordering Algorithm (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4435. Epoch CCXXIX Grand Master: IPP Printing Spooler & mDNS ZeroConf Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4435] RESUMEN-DE-EPOCA: Epoch CCXXIX Grand Master: IPP Printing Spooler & mDNS ZeroConf Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCXXX: Gestor de Memoria Swap Comprimida ZSWAP y ZRAM con Algoritmo LZ4/ZSTD (#4436-#4445) ──
-    // 4436. ZSWAP In-RAM Compressed Cache Pool Allocation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4436] PENDIENTE: ZSWAP In-RAM Compressed Cache Pool Allocation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4437. High-Speed LZ4 Block Compression (Ratio > 2.5x)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4437] PENDIENTE: High-Speed LZ4 Block Compression (Ratio > 2.5x) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4438. ZSTD High-Density Multi-Level Compression Engine
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4438] PENDIENTE: ZSTD High-Density Multi-Level Compression Engine (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4439. ZSWAP Page Lookup B-Tree / Radix Tree Indexing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4439] PENDIENTE: ZSWAP Page Lookup B-Tree / Radix Tree Indexing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4440. Compressed Pool Eviction Policy (LRU) on Memory Pressure
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4440] PENDIENTE: Compressed Pool Eviction Policy (LRU) on Memory Pressure (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4441. Direct Page Decompression into User Virtual Address Space
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4441] PENDIENTE: Direct Page Decompression into User Virtual Address Space (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4442. Writeback Pipeline to Physical Disk Swap on Cache Full
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4442] PENDIENTE: Writeback Pipeline to Physical Disk Swap on Cache Full (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4443. ZRAM In-Memory Block Device Abstraction (/dev/zram0)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4443] PENDIENTE: ZRAM In-Memory Block Device Abstraction (/dev/zram0) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4444. Double Swap Prevention and Dirty Page Eviction Deduplication
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4444] PENDIENTE: Double Swap Prevention and Dirty Page Eviction Deduplication (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4445. Epoch CCXXX Grand Master: Compressed Memory ZSWAP & ZRAM Engine Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4445] RESUMEN-DE-EPOCA: Epoch CCXXX Grand Master: Compressed Memory ZSWAP & ZRAM Engine Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCXXXI: Aceleracion GPU Vulkan Compute / OpenCL para Inteligencia Artificial y Tensores (#4446-#4455) ──
-    // 4452. Activation Functions (ReLU, GELU, Sigmoid) Vector Evaluation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4452] PENDIENTE: Activation Functions (ReLU, GELU, Sigmoid) Vector Evaluation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4454. Compute-to-Graphics Pipeline Synchronization (VkEvent Barrier)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4454] PENDIENTE: Compute-to-Graphics Pipeline Synchronization (VkEvent Barrier) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4455. Epoch CCXXXI Grand Master: Vulkan Compute & Tensor AI Acceleration Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4455] RESUMEN-DE-EPOCA: Epoch CCXXXI Grand Master: Vulkan Compute & Tensor AI Acceleration Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCXXXII: Autoconstruccion Soberana de Medios Booteables (portix-build) y Gestor de Arranque Grafico con Boot Splash (#4456-#4465) ──
-    // 4456. In-Memory VFS ISO-9660 Primary Volume Descriptor Serialization
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4456] PENDIENTE: In-Memory VFS ISO-9660 Primary Volume Descriptor Serialization (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4457. El Torito Dual-Boot Catalog (BIOS MBR + UEFI ESP) Formatting
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4457] PENDIENTE: El Torito Dual-Boot Catalog (BIOS MBR + UEFI ESP) Formatting (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4458. Autonomous portix-build Executable Invocation in Ring-3
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4458] PENDIENTE: Autonomous portix-build Executable Invocation in Ring-3 (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4459. SHA-512 In-Memory Checksum of Built Live ISO Image
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4459] PENDIENTE: SHA-512 In-Memory Checksum of Built Live ISO Image (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4460. GraphicalBootloader Resolution Query (1024x768 VBE/GOP)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4460] PENDIENTE: GraphicalBootloader Resolution Query (1024x768 VBE/GOP) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4461. Smooth Splash Screen Animation Progress Interpolation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4461] PENDIENTE: Smooth Splash Screen Animation Progress Interpolation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4462. Multi-Boot OS Selector Menu Dispatch (Portix Native vs Safe Mode)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4462] PENDIENTE: Multi-Boot OS Selector Menu Dispatch (Portix Native vs Safe Mode) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4463. Windows Boot Manager (bootmgfw.efi) Side-by-Side Coexistence
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4463] PENDIENTE: Windows Boot Manager (bootmgfw.efi) Side-by-Side Coexistence (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4464. Linux GRUB Chainloading Pointer Handshake
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4464] PENDIENTE: Linux GRUB Chainloading Pointer Handshake (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4465. Epoch CCXXXII Grand Master: Sovereign ISO Build & Graphical Bootloader Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4465] RESUMEN-DE-EPOCA: Epoch CCXXXII Grand Master: Sovereign ISO Build & Graphical Bootloader Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCXXXIII: Raiz de Confianza Hardware TPM 2.0 (TCG CRB, PCR 0-7) y Firma Criptografica de Modulos LKM (Ed25519) (#4466-#4475) ──
-    // 4467. Platform Configuration Register (PCR) Bank Discovery (SHA-256)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4467] PENDIENTE: Platform Configuration Register (PCR) Bank Discovery (SHA-256) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4468. PCR 0..7 Cumulative Boot Stage Measurement Extension
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4468] PENDIENTE: PCR 0..7 Cumulative Boot Stage Measurement Extension (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4471. Kernel Public Root Key Embedding in Core ELF Image
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4471] PENDIENTE: Kernel Public Root Key Embedding in Core ELF Image (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4472. Ed25519 Curve25519 Digital Signature Verification on LKM (.ko)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4472] PENDIENTE: Ed25519 Curve25519 Digital Signature Verification on LKM (.ko) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4473. Unsigned Kernel Module Rejection with -EKEYREJECTED
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4473] PENDIENTE: Unsigned Kernel Module Rejection with -EKEYREJECTED (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4474. Tampered Binary Signature Mismatch Detection and Alert
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4474] PENDIENTE: Tampered Binary Signature Mismatch Detection and Alert (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4475. Epoch CCXXXIII Grand Master: Hardware TPM 2.0 & Ed25519 Module Signing Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4475] RESUMEN-DE-EPOCA: Epoch CCXXXIII Grand Master: Hardware TPM 2.0 & Ed25519 Module Signing Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCXXXIV: Pila de Red SMB3/CIFS (NTLMv2/AES-GCM), Tuneles USB4/Thunderbolt y Controladores USB HID Especializados (#4476-#4485) ──
-    // 4477. NTLMv2 Session Authentication and Cryptographic Challenge
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4477] PENDIENTE: NTLMv2 Session Authentication and Cryptographic Challenge (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4479. Local Path Sharing and Windows/macOS Interoperability (/home)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4479] PENDIENTE: Local Path Sharing and Windows/macOS Interoperability (/home) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4482. USB HID Joystick/Gamepad 64-Byte Report Parsing Engine
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4482] PENDIENTE: USB HID Joystick/Gamepad 64-Byte Report Parsing Engine (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4483. Dual-Analog Thumbsticks and Pressure-Sensitive Trigger Mapping
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4483] PENDIENTE: Dual-Analog Thumbsticks and Pressure-Sensitive Trigger Mapping (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4484. Hat Switch 8-Way Directional Navigation State Synchronization
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4484] PENDIENTE: Hat Switch 8-Way Directional Navigation State Synchronization (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4485. Epoch CCXXXIV Grand Master: SMB3 CIFS, USB4 Thunderbolt & HID Gamepad Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4485] RESUMEN-DE-EPOCA: Epoch CCXXXIV Grand Master: SMB3 CIFS, USB4 Thunderbolt & HID Gamepad Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // ── ÉPOCA CCXXXV: Arranque Instantaneo Cold-Boot < 1.0s y Perfiles de Despliegue Soberanos (Server, Desktop, Embedded/IoT) (#4486-#4495) ──
-    // 4486. Parallel PCI Bus Asynchronous Device Probing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4486] PENDIENTE: Parallel PCI Bus Asynchronous Device Probing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4487. ATA / AHCI Storage Read Ahead Buffer Pre-Caching
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4487] PENDIENTE: ATA / AHCI Storage Read Ahead Buffer Pre-Caching (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4488. Legacy Delay Bypass and Optimized Timer Calibration Loop
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4488] PENDIENTE: Legacy Delay Bypass and Optimized Timer Calibration Loop (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4489. Sub-Second Cold-Boot Execution Metric Validation (< 1000 ms)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4489] PENDIENTE: Sub-Second Cold-Boot Execution Metric Validation (< 1000 ms) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4490. DeploymentProfile Switcher (Server, Desktop, EmbeddedIot)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4490] PENDIENTE: DeploymentProfile Switcher (Server, Desktop, EmbeddedIot) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4491. Portix Server Headless Optimization (< 48 MB RAM Quota)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4491] PENDIENTE: Portix Server Headless Optimization (< 48 MB RAM Quota) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4493. Portix Embedded Ultra-Low Footprint Mode (< 24 MB RAM)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4493] PENDIENTE: Portix Embedded Ultra-Low Footprint Mode (< 24 MB RAM) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4494. Dynamic Memory Cap Enforcement and CFS Batch Tuning
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4494] PENDIENTE: Dynamic Memory Cap Enforcement and CFS Batch Tuning (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4495. Epoch CCXXXV Grand Master: Sub-Second Cold-Boot & Sovereign Deployment Profiles Verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4495] RESUMEN-DE-EPOCA: Epoch CCXXXV Grand Master: Sub-Second Cold-Boot & Sovereign Deployment Profiles Verified (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-
-
-    
-    // === ÉPOCA CCXXXVI: MOTOR DE INTERNACIONALIZACIÓN (i18n) MULTILINGÜE ===
-    // 4496. i18n Engine String Lookup O(1) in no_std
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4496] PENDIENTE: i18n Engine String Lookup O(1) in no_std (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4497. English en-US Translation Catalog Mapping
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4497] PENDIENTE: English en-US Translation Catalog Mapping (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4498. Spanish es-ES Translation Catalog Mapping
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4498] PENDIENTE: Spanish es-ES Translation Catalog Mapping (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4499. Dynamic Language Hot-Switching
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4499] PENDIENTE: Dynamic Language Hot-Switching (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4500. Fallback to Default Translation on Missing Keys
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4500] PENDIENTE: Fallback to Default Translation on Missing Keys (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4501. System Status Message Internationalization
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4501] PENDIENTE: System Status Message Internationalization (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4502. Shell and Terminal Error Message Translation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4502] PENDIENTE: Shell and Terminal Error Message Translation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4503. Desktop GUI Window Title Localization
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4503] PENDIENTE: Desktop GUI Window Title Localization (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4504. Number and Date Format Localization Spec
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4504] PENDIENTE: Number and Date Format Localization Spec (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4505. Epoch CCXXXVI Grand Master: Sovereign Multi-Language i18n Engine
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4505] RESUMEN-DE-EPOCA: Epoch CCXXXVI Grand Master: Sovereign Multi-Language i18n Engine (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // === ÉPOCA CCXXXVII: ACCESIBILIDAD UNIVERSAL (a11y) Y SÍNTESIS FONÉTICA TTS ===
-    // 4506. A11y High-Contrast Monochromatic Rendering Palette
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4506] PENDIENTE: A11y High-Contrast Monochromatic Rendering Palette (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4507. Dynamic Font Scaling Factor (100% to 200%)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4507] PENDIENTE: Dynamic Font Scaling Factor (100% to 200%) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4509. StickyKeys and Modifier Latching Emulation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4509] PENDIENTE: StickyKeys and Modifier Latching Emulation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4511. Audio Cue Generation for Window Management Events
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4511] PENDIENTE: Audio Cue Generation for Window Management Events (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4512. Inverted Color LUT for Night and Photophobia Modes
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4512] PENDIENTE: Inverted Color LUT for Night and Photophobia Modes (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4513. Keyboard-Only Desktop Navigation Shortcuts
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4513] PENDIENTE: Keyboard-Only Desktop Navigation Shortcuts (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4514. WCAG 2.1 AAA Accessibility Conformance Check
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4514] PENDIENTE: WCAG 2.1 AAA Accessibility Conformance Check (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4515. Epoch CCXXXVII Grand Master: Universal Accessibility and TTS Speech Subsystem
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4515] RESUMEN-DE-EPOCA: Epoch CCXXXVII Grand Master: Universal Accessibility and TTS Speech Subsystem (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // === ÉPOCA CCXXXVIII: ASISTENTE DE MIGRACIÓN DE PERFILES (portix-migrate) ===
-    // 4517. Windows Profile Discovery (/Users/*)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4517] PENDIENTE: Windows Profile Discovery (/Users/*) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4518. Linux Profile Discovery (/home/*)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4518] PENDIENTE: Linux Profile Discovery (/home/*) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4519. Non-Destructive User Data Ingestion to /home/user
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4519] PENDIENTE: Non-Destructive User Data Ingestion to /home/user (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4520. SSH Key Pair and Known Hosts Extraction (~/.ssh)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4520] PENDIENTE: SSH Key Pair and Known Hosts Extraction (~/.ssh) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4521. Browser Bookmarks and History Import
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4521] PENDIENTE: Browser Bookmarks and History Import (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4522. Network Profile and WPA Passphrase Migration
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4522] PENDIENTE: Network Profile and WPA Passphrase Migration (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4523. Cryptographic SHA-256 Verification of Migrated Files
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4523] PENDIENTE: Cryptographic SHA-256 Verification of Migrated Files (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4524. Migration Rollback and Transaction Journaling
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4524] PENDIENTE: Migration Rollback and Transaction Journaling (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4525. Epoch CCXXXVIII Grand Master: Seamless OS Profile Migration Pipeline
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4525] RESUMEN-DE-EPOCA: Epoch CCXXXVIII Grand Master: Seamless OS Profile Migration Pipeline (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // === ÉPOCA CCXXXIX: TELEMETRÍA ÉTICA LOCAL Y GOBERNADOR DINÁMICO DE CPU ===
-    // 4526. Strict Opt-In Privacy Gate Enforcement (opt_in = false default)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4526] PENDIENTE: Strict Opt-In Privacy Gate Enforcement (opt_in = false default) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4527. Pseudonymous Cryptographic Session ID Generation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4527] PENDIENTE: Pseudonymous Cryptographic Session ID Generation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4528. Zero Personally Identifiable Information (Zero PII) Guarantee
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4528] PENDIENTE: Zero Personally Identifiable Information (Zero PII) Guarantee (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4529. Transparent Local Health Audit Log (/var/log/telemetry.log)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4529] PENDIENTE: Transparent Local Health Audit Log (/var/log/telemetry.log) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4530. CPU Performance Governor: PowerSave Mode (800 MHz, 50 Hz CFS)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4530] PENDIENTE: CPU Performance Governor: PowerSave Mode (800 MHz, 50 Hz CFS) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4531. CPU Performance Governor: Balanced Mode (2.4 GHz, 100 Hz CFS)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4531] PENDIENTE: CPU Performance Governor: Balanced Mode (2.4 GHz, 100 Hz CFS) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4532. CPU Performance Governor: UltraPerformance Turbo (4.8 GHz, 250 Hz CFS)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4532] PENDIENTE: CPU Performance Governor: UltraPerformance Turbo (4.8 GHz, 250 Hz CFS) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4533. Dynamic Frequency Voltage Scaling (DVFS) Emulation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4533] PENDIENTE: Dynamic Frequency Voltage Scaling (DVFS) Emulation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4534. Sub-Millisecond Task Dispatch Latency in Ultra Mode
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4534] PENDIENTE: Sub-Millisecond Task Dispatch Latency in Ultra Mode (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4535. Epoch CCXXXIX Grand Master: Ethical Local Telemetry and Dynamic Performance Governor
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4535] RESUMEN-DE-EPOCA: Epoch CCXXXIX Grand Master: Ethical Local Telemetry and Dynamic Performance Governor (bloque resumen sin prueba propia: retirado del computo)");
-    }
-
-    // === ÉPOCA CCXL: PORTIX OS v1.0.0 GENESIS ABI LTS Y COMPILACIONES DETERMINISTAS ===
-    // 4536. Deterministic Bit-by-Bit Compilation Hash Verification
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4536] PENDIENTE: Deterministic Bit-by-Bit Compilation Hash Verification (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4537. Official Release Image SHA-512 Master Checksum Validation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4537] PENDIENTE: Official Release Image SHA-512 Master Checksum Validation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4538. Kernel Long-Term Support (LTS) ABI Freeze Seal
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4538] PENDIENTE: Kernel Long-Term Support (LTS) ABI Freeze Seal (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4539. 360 Stable POSIX Syscalls Immutability Contract
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4539] PENDIENTE: 360 Stable POSIX Syscalls Immutability Contract (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4540. Ring-3 Backward Compatibility Guarantee across Generations
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4540] PENDIENTE: Ring-3 Backward Compatibility Guarantee across Generations (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4541. Enterprise Deployment Readiness Checklist (Server/Cloud/Desktop)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4541] PENDIENTE: Enterprise Deployment Readiness Checklist (Server/Cloud/Desktop) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4542. Self-Hosting Pipeline Full Re-Validation in Pure Rust
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4542] PENDIENTE: Self-Hosting Pipeline Full Re-Validation in Pure Rust (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4543. Zero-Panic Microkernel and Safe Driver Boundary Assertion
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4543] PENDIENTE: Zero-Panic Microkernel and Safe Driver Boundary Assertion (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4544. Portix OS v1.0.0 Genesis Official Release Verification
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4544] PENDIENTE: Portix OS v1.0.0 Genesis Official Release Verification (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4545. Epoch CCXL Grand Master: 500-Phase Mastery & Portix OS v1.0.0 Genesis Achieved
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4545] RESUMEN-DE-EPOCA: Epoch CCXL Grand Master: 500-Phase Mastery & Portix OS v1.0.0 Genesis Achieved (bloque resumen sin prueba propia: retirado del computo)");
-    }
 
     // ── Época CCXLI: Ultra-Rendimiento Microarquitectónico de CPU & HugePages ──
     {
         println!("[TEST 4546] SIN-SUSTRATO (T-204): Transparent Huge Pages (THP) 2MB Mapping (los procesos solo tienen paginas de 4 KB; sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4547] SIN-SUSTRATO (T-204): Massive 1GB HugePages Continuous Allocation (los procesos solo tienen paginas de 4 KB; sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4550] PENDIENTE: Zero-Allocation Context Switch Path (O(1) Deterministic) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4551] PENDIENTE: Per-CPU Lockless Slab Pool Cache Line Isolation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4552] PENDIENTE: 64-Byte Cache Line Alignment (Anti-False Sharing) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4553] PENDIENTE: Microarchitectural Hardware Prefetch (prefetcht0/nta) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4555] RESUMEN-DE-EPOCA: Epoch CCXLI Grand Master: Non-Temporal Memory Streaming (movntdq) (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCXLII: Pila Gráfica Nativa DRM/KMS en Rust ──
     {
         println!("[TEST 4556] SIN-SUSTRATO (T-125): DRM/KMS Primary Connector Detection (eDP & HDMI) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4557] PENDIENTE: Dynamic Display Modes Enumeration (1080p@144Hz & 4K@120Hz) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4559] PENDIENTE: Atomic Modesetting Commit Property Transaction (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4560] SIN-SUSTRATO (T-125): Primary and Hardware Cursor Plane PlaneType Multiplexing (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4561] PENDIENTE: CRTC VBlank Counter and Vertical Blank Synchronization (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4562] PENDIENTE: Direct Scanout Pipeline for Fullscreen Workloads (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4563] PENDIENTE: Multimonitor Display Matrix Coordinate Translation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4564] PENDIENTE: Gamma 256-Entry LUT Hardware Correction Curve (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4565] RESUMEN-DE-EPOCA: Epoch CCXLII Grand Master: Sub-Millisecond Display Mode Switching (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCXLIII: Asignador de Memoria VRAM TTM/GEM & Anillos DMA ──
-    {
-        println!("[TEST 4566] PENDIENTE: GEM Buffer Object (BO) Allocation in Dedicated VRAM (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4567] PENDIENTE: TTM Dynamic Migration between VRAM and GTT Memory Domains (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4568] PENDIENTE: Pinned Buffer Protection against Eviction Throttling (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4571] PENDIENTE: Ring Head/Tail Pointer Synchronization and Flushes (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4572] PENDIENTE: Hardware Sync Fence Creation and TSC Timestamping (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4574] PENDIENTE: VRAM Allocation Tracking and Memory Limit Enforcement (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4575] RESUMEN-DE-EPOCA: Epoch CCXLIII Grand Master: Zero-Copy GPU Buffer Sharing (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCXLIV: Toolkit GUI Reactivo Portix-UI & Temas Dinámicos ──
     {
-        println!("[TEST 4576] PENDIENTE: Reactive Component Lifecycle and Virtual Render Tree (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4577] PENDIENTE: Dynamic Dark / Light / OLED Theme Hot-Switching (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4578] PENDIENTE: Accent Color Palette Calibration (BlueNeon/Emerald/Violet) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4579] PENDIENTE: Acrylic Blur Radius and Modern Rounded Corners (10px) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4580] PENDIENTE: Vector Font Subpixel Glyphs Rendering Smoothness (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4581] PENDIENTE: High-Contrast Theme for Accessibility Compliance (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4582] PENDIENTE: Multi-Window Z-Ordering and Focus Elevation Tracking (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4583] PENDIENTE: Damage Tracking and Partial Dirty Rectangles Redraw (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4585] RESUMEN-DE-EPOCA: Epoch CCXLIV Grand Master: Color Space Mapping (sRGB to Linear) (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCXLV: Shell de Escritorio Portix-Bar, Runner & Gestos 1:1 ──
-    {
-        println!("[TEST 4586] PENDIENTE: Trackpad Two-Finger Inertial Scroll Physics (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4587] PENDIENTE: Pinch-to-Zoom Centroid and Scale Factor Calculation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4588] PENDIENTE: Three-Finger Swipe Virtual Desktop Navigation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4589] PENDIENTE: Four-Finger Swipe Mission Control Windows Overview (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4590] PENDIENTE: Palm Rejection Contact Area and Pressure Thresholding (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4591] PENDIENTE: Portix-Bar Modular Workspace and Status Pager Dispatch (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4593] PENDIENTE: Portix-Runner Spotlight Fuzzy Search Indexing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4594] PENDIENTE: Real-time Inline Mathematical Expression Evaluation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4595] RESUMEN-DE-EPOCA: Epoch CCXLV Desktop Shell Achieved (bloque resumen que solo comprobaba getpid/existencia de ficheros: retirado del computo)");
-    }
-
-    // ── Época CCXLVI: Suite de Productividad Portix-Files & Portix-Term ──
-    {
-        println!("[TEST 4596] PENDIENTE: Portix-Files VFS Directory Traversal (Grid & List View) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4597] PENDIENTE: Quick Access Bookmarks (Documents, Downloads, Code, USB) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4598] PENDIENTE: Multi-Tab File Manager Isolation and Tab Reordering (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4599] PENDIENTE: Quick Look Preview Rendering (Spacebar Invocation) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4600] PENDIENTE: Asynchronous File Copy Pipeline with Progress Tracking (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4602] PENDIENTE: Typographic Ligatures Parsing (=>, !=, ->) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4603] PENDIENTE: Split Pane Matrix (Horizontal/Vertical Multiplexing) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4604] PENDIENTE: ANSI TrueColor 24-Bit RGB Stream Decoding (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4605] RESUMEN-DE-EPOCA: Epoch CCXLVI Grand Master: Portix-Files & Term Productivity Suite (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCXLVII: Telemetría de Sistema Portix-Monitor & Portix-Settings ──
     {
-        println!("[TEST 4606] PENDIENTE: Real-time 60 FPS Multi-Core CPU Vector History (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4609] SIN-SUSTRATO (T-155): Interactive Process Table CFS Priority Nice Adjustment (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4610] PENDIENTE: Process Signal Dispatch and Termination (Kill) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4611] PENDIENTE: Dynamic Theme Switching (Dark, Light, OLED Black) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4612] PENDIENTE: Accent Color Palette Hot-Reloading (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4613] PENDIENTE: Display Resolution and Refresh Rate Switcher (60-240Hz) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4614] PENDIENTE: Trackpad Natural Scrolling and Tap-to-Click Calibration (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4615] RESUMEN-DE-EPOCA: Epoch CCXLVII Grand Master: Portix-Monitor & Settings Control Center (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCXLVIII: Pila Web Acelerada & Decodificación de Vídeo VA-API ──
-    {
-        println!("[TEST 4617] PENDIENTE: HTTP/2 HPACK Header Compression and Stream Demux (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4618] PENDIENTE: HTTP/3 QUIC UDP 0-RTT Connection Establishment (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4619] PENDIENTE: TLS 1.3 High-Throughput Cipher Stream (AES-256-GCM) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4620] PENDIENTE: VA-API Hardware Video Decoding Session Initialization (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4624] PENDIENTE: Sub-Millisecond Frame Latency (<0.5ms) Zero Dropped Frames (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4625] RESUMEN-DE-EPOCA: Epoch CCXLVIII Grand Master: Web Acelerado & VA-API 4K/8K Engine (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCXLIX: Perfeccionamiento de Portátiles & Eficiencia S0ix ──
-    {
-        println!("[TEST 4626] PENDIENTE: Modern Standby S0ix Low Power Idle State Transition (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4628] PENDIENTE: Fast Resume from S0ix (<150ms) without State Loss (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4629] PENDIENTE: Fn Key Screen Brightness PWM Dimming (Flicker-Free 24kHz) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4630] PENDIENTE: Fn Key Audio Volume Adjustment with Logarithmic dB Curve (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4631] PENDIENTE: Fn Key External Display Mirror and Extend Switcher (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4632] PENDIENTE: Silent 0 dB Fan Stop Profile Below 50C (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4633] PENDIENTE: Active Hardware PWM Fan Curve Hysteresis Response (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4635] RESUMEN-DE-EPOCA: Epoch CCXLIX Grand Master: Laptop Power Perfection & Modern Standby (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCL: Ecosistema Flatpak & Contenedores OCI Ligeros ──
@@ -52969,134 +46586,16 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4637] SIN-SUSTRATO (T-201): Shared-Kernel Namespaces Isolation (PID, Mount, Net, IPC, UTS) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4638] SIN-SUSTRATO (T-201): cgroups v2 Hierarchical CPU and Memory Hard Caps (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4639] SIN-SUSTRATO (T-201): Virtual Ethernet Pair (veth) and Private Bridge Networking (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4641] PENDIENTE: Flatpak Sandbox Landlock Filesystem Access Restriction (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4642] SIN-SUSTRATO (T-079): Seccomp-BPF Syscall Filter Enforcement on Ring-3 Apps (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4643] PENDIENTE: xdg-desktop-portal Native Permission Mediation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4644] PENDIENTE: Flathub 1-Click Application Bundle Ingestion (Spotify, Discord, VS Code, OBS) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4645] RESUMEN-DE-EPOCA: Epoch CCL Grand Master: 250 Epochs Milestone - Desktop Suite, Web, Laptop & OCI Achieved (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLI: Compatibilidad Gráfica Extrema & Multimonitor Mixto ──
-    {
-        println!("[TEST 4646] PENDIENTE: Asynchronous Multi-Monitor Pipeline without Vertical Tearing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4647] PENDIENTE: Independent Per-Display Fractional Scaling (100% to 200%) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4648] PENDIENTE: Mixed Refresh Rates Synchronization (4K@144Hz + 1080p@60Hz) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4650] PENDIENTE: Direct Scanout Compositor Bypass for Fullscreen Workloads (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4652] PENDIENTE: Display Mirror, Extend and Span Matrix Modes (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4653] PENDIENTE: High-Frequency CRTC VBlank Interrupt Demultiplexing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4654] PENDIENTE: Sub-Millisecond Display Hotplug Event Processing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4655] RESUMEN-DE-EPOCA: Epoch CCLI Grand Master: Extreme Graphics & Multimonitor Synchronization (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLII: Pipeline de Color HDR10, Rec.2020 & Controladores Gaming ──
-    {
-        println!("[TEST 4657] PENDIENTE: SMPTE ST 2084 Perceptual Quantizer (PQ) Curve Mapping (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4658] PENDIENTE: Wide Color Gamut BT.2020 and DCI-P3 Matrix Calibration (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4659] PENDIENTE: Hardware 12-Bit LUT Gamma Correction Curve Programming (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4660] PENDIENTE: Portix-GameMode Intelligent P-Core / E-Core Scheduling (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4662] PENDIENTE: DualSense Adaptive Triggers Pressure Curve Resistance (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4665] RESUMEN-DE-EPOCA: Epoch CCLII Grand Master: HDR10 Wide Gamut & Pro Gaming Controllers (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLIII: Periféricos Comerciales NTFS/exFAT & Docks Thunderbolt 4 ──
-    {
-        println!("[TEST 4666] PENDIENTE: NTFS MFT Record Parsing and Transactional Journaling (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4667] PENDIENTE: Windows Security ACL Mapping to Native POSIX Permissions (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4668] PENDIENTE: exFAT Large File (>4GB) Allocation and Directory Hash Trees (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4669] PENDIENTE: TexFAT Transactional Safe Commit against Abrupt Power Loss (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4672] PENDIENTE: USB-PD (Power Delivery) 100W Contract Negotiation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4675] RESUMEN-DE-EPOCA: Epoch CCLIII Grand Master: NTFS/exFAT & Thunderbolt 4 Peripherals (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLIV: Sistema Inmutable A/B & Instantáneas CoW en Milisegundos ──
-    {
-        println!("[TEST 4676] PENDIENTE: Immutable Root Filesystem Read-Only Enforcement (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4677] PENDIENTE: Dual A/B System Slots Cryptographic SHA-512 Verification (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4678] PENDIENTE: Automatic 1-Second Rollback on Boot Healthcheck Failure (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4679] PENDIENTE: Seamless Background Staging Slot Update Installation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4680] PENDIENTE: Sub-15ms CoW Snapshot Creation (Portix-Snapshots) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4681] PENDIENTE: Pre-Update and User-Manual Snapshot Metadata Indexing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4682] PENDIENTE: 1-Click System Reversion to Previous Snapshot Point (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4683] PENDIENTE: File Version History Traversal and Point-in-Time Recovery (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4684] PENDIENTE: Zero-Downtime Live RootFS Atomic Slot Switching (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4685] RESUMEN-DE-EPOCA: Epoch CCLIV Grand Master: Immutable A/B System & Millisecond CoW Snapshots (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLV: Seguridad Empresarial, Cifrado TPM 2.0 & Privacidad ──
-    {
-        println!("[TEST 4688] PENDIENTE: Tampered Firmware PCR Mismatch Boot Lock & Passphrase Gate (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4689] PENDIENTE: Strict Zero Forced Telemetry Policy (100% Anonymous Opt-In) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4690] PENDIENTE: Local Outgoing Network Socket Audit Ring Buffer (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4691] PENDIENTE: Interactive Real-Time Application Network Firewall Rules (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4694] PENDIENTE: Per-Application Granular Hardware Permission Revocation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4695] RESUMEN-DE-EPOCA: Epoch CCLV Grand Master: Enterprise Security, TPM 2.0 & Absolute Privacy Achieved (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLVI: Plataforma de Desarrollo Profesional Nativa ──
-    {
-        println!("[TEST 4696] PENDIENTE: Multi-Toolchain Environment Isolation (Rust, Python, Go, C/C++) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4697] PENDIENTE: Rust Incremental Compilation Cache & rust-lld Linker Integration (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4698] PENDIENTE: Python 3 Granular GIL Execution & Bytecode PyCache Verification (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4699] PENDIENTE: Clang/GCC Mold Linker Acceleration & ThinLTO Object Optimization (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4700] PENDIENTE: Go Runtime Goroutines M:N Kernel CFS Threads Scheduling (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4701] PENDIENTE: Language Server Protocol (LSP) JSON-RPC 2.0 In-Memory Engine (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4702] PENDIENTE: Real-time Code Completion Response Under 8 Milliseconds (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4703] PENDIENTE: Background Static Code Diagnostics & Semantic Token Parsing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4704] PENDIENTE: DWARF5 Debugging Symbol Tables Parsing in Native pvi Editor (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4705] RESUMEN-DE-EPOCA: Epoch CCLVI Grand Master: Professional Developer Platform Achieved (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCLVII: Orquestación Ligera de Contenedores pbox ──
     {
-        println!("[TEST 4707] PENDIENTE: Microservices Rapid Cold-Start (PostgreSQL & Redis in <20ms) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4708] PENDIENTE: Virtual Ethernet Pair (veth) Automated Port Forwarding (5432, 6379) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4709] SIN-SUSTRATO (T-201): Dedicated cgroups v2 Memory & CPU Hard Limits per Service (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4711] PENDIENTE: Microservice Healthcheck Probe and Automatic Service Restart (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4713] PENDIENTE: Host Volume Bind-Mount Direct Zero-Copy Pass-Through (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4715] RESUMEN-DE-EPOCA: Epoch CCLVII Grand Master: pbox Microservices Container Runtime (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLVIII: Terminal GPU Multiplexada & Experiencia OOBE ──
-    {
-        println!("[TEST 4717] PENDIENTE: Independent TrueColor 24-Bit ANSI Virtual Buffers Rendering (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4719] PENDIENTE: OOBE Welcome Wizard: Region, Keyboard and Language Localization (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4720] PENDIENTE: OOBE Smooth User Setup and Zero-Telemetry Explicit Opt-In Gate (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4721] PENDIENTE: Out of Box Desktop Visual Theme Customization (OLED/Dark/Light) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4722] PENDIENTE: Fast Initial Provisioning & Default User Shell Profile Generation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4723] PENDIENTE: Portix-Welcome First-Run Tour and Feature Introduction Cards (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4724] PENDIENTE: Accessibility Screen Reader and Keyboard Navigation in OOBE Flow (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4725] RESUMEN-DE-EPOCA: Epoch CCLVIII Grand Master: GPU Terminal Multiplexer & Commercial OOBE (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLIX: Instalador Dual-Boot Win11 & Asistente de Migración ──
-    {
-        println!("[TEST 4726] PENDIENTE: Windows 11 BitLocker / NTFS Filesystem Detection on NVMe Drive (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4727] PENDIENTE: Non-Destructive NTFS Volume Shrink Allocation for Dual-Boot (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4729] PENDIENTE: Portix / Windows Boot Manager Dual Bootloader Entry Registration (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4730] PENDIENTE: Automated Portix-Migrate Windows User Profile Directory Discovery (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4731] PENDIENTE: Selective Import of Documents, Pictures, and Desktop User Files (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4732] PENDIENTE: Chromium and Edge Browser Bookmarks & History Import Pipeline (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4733] PENDIENTE: Portix-Store Flathub Commercial Application Catalog Synchronization (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4734] PENDIENTE: Verified Flatpak Application Ingestion, Signature & Sandboxing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4735] RESUMEN-DE-EPOCA: Epoch CCLIX Grand Master: Dual-Boot Installer & 1-Click Migration (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLX: Conectividad Wi-Fi 6E/7 & Portales Flatpak Seguros ──
-    {
-        println!("[TEST 4736] PENDIENTE: Tri-Band 2.4 / 5.0 / 6.0 GHz Wireless Beacon Scan Enumeration (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4737] PENDIENTE: WPA3-SAE Dragonfly Handshake Authentication & Dynamic Key Derivation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4738] PENDIENTE: Real-Time Signal Quality (RSSI -44 dBm) and Link Speed (2400 Mbps) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4740] PENDIENTE: Portix-Bar Native Wi-Fi Dropdown Menu and Quick Network Switcher (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4741] PENDIENTE: xdg-desktop-portal D-Bus Broker Initialization (org.freedesktop.portal) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4742] PENDIENTE: Native FileChooser Portal Interactive File Picker and Dialog (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4743] PENDIENTE: Granular Per-Document Read/Write Capability Granting to Sandboxed Apps (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4744] PENDIENTE: OpenURI and Interactive Desktop Notification Portal Delegation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4745] RESUMEN-DE-EPOCA: Epoch CCLX Grand Master: 260 Epochs Milestone - Professional Dev & Commercial Ecosystem (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCLXI: Expansión de Linux ABI 450+ Syscalls & clone3 ──
     {
-        println!("[TEST 4746] PENDIENTE: clone3 Syscall with CLONE_CLEAR_SIGHAND Flag (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4747] SIN-SUSTRATO (T-201): clone3 Direct Insertion into cgroups v2 Hierarchy (CLONE_INTO_CGROUP) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4748] PENDIENTE: Deterministic Process Descriptors (pidfd_open Syscall 434) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4749] PENDIENTE: pidfd_send_signal Target Verification Without Race Conditions (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
@@ -53105,165 +46604,29 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4752] PENDIENTE: statx Modern File Metadata with Extended Timestamp Attributes (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4753] PENDIENTE: memfd_create with File Sealing (F_SEAL_GROW, F_SEAL_WRITE) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4754] PENDIENTE: copy_file_range Accelerated In-Kernel Cross-VFS Transfer (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4755] RESUMEN-DE-EPOCA: Epoch CCLXI Grand Master: Linux ABI 450+ Syscalls & Modern IPC Achieved (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCLXII: futex_waitv (FUTEX2) & Sincronización Proton Gaming ──
     {
         println!("[TEST 4756] PENDIENTE: Vectorized Multiple Futex Waiting (futex_waitv Syscall 449) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4757] PENDIENTE: High-Resolution Monotonic Futex Timeout Evaluation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4758] PENDIENTE: Zero-Lock Contention on Multi-Threaded AAA Gaming Loops (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4760] PENDIENTE: Sub-Microsecond Lock Wake-Up Latency under CFS Multicore Load (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4762] SIN-SUSTRATO (T-155): Real-time Mutex Priority Inheritance Protocol Enforcement (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4763] PENDIENTE: Atomic Robust Futex Recovery upon Abnormal Thread Termination (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4764] PENDIENTE: Seamless Compatibility with glibc 2.38+ and Musl NPTL Pthreads (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4765] RESUMEN-DE-EPOCA: Epoch CCLXII Grand Master: FUTEX2 Vectorized Synchronization for Gaming (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCLXIII: io_uring de Alto Rendimiento & Netlink AF_NETLINK ──
     {
         println!("[TEST 4766] SIN-SUSTRATO (T-195): io_uring_setup Submission and Completion Queue Rings (SQ/CQ) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4767] PENDIENTE: Asynchronous Non-Blocking Zero-Copy File Read/Write Operations (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4768] PENDIENTE: Polled E/S (IORING_SETUP_IOPOLL) Exceeding 100,000 IOPS (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4769] PENDIENTE: Ring Fixed Buffers (IORING_REGISTER_BUFFERS) Registration (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4771] PENDIENTE: Standard Linux Network Utilities (ip, ss, route) Seamless Execution (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4772] PENDIENTE: Virtual /proc and /sys (SysFS) PCI Bus Device Hierarchy (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4773] PENDIENTE: /proc/cpuinfo and /proc/meminfo Deterministic Format Parity (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4774] SIN-SUSTRATO (T-125): /sys/class/drm Hardware Connector and Mode Introspection (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4775] RESUMEN-DE-EPOCA: Epoch CCLXIII Grand Master: io_uring 100k IOPS & Netlink SysFS Parity (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLXIV: Centro de Silicio, MSRs Térmicos & RAPL Milivatios ──
-    {
-        println!("[TEST 4776] PENDIENTE: Direct MSR IA32_THERM_STATUS (0x19C) Per-Core Temperature Reads (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4778] PENDIENTE: Intel Power Limits (PL1, PL2, Tau) Dynamic Window Programming (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4779] PENDIENTE: AMD Precision Boost Overdrive (PPT, TDC, EDC) Workstation Profile (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4780] PENDIENTE: Intelligent Undervolting Frequency Curve Voltage Tuning (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4781] PENDIENTE: Anti-Oscillation Hysteresis Fan Curve Modulation (0 dB to 100%) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4782] PENDIENTE: AC Power Connected Maximum Performance Governor Auto-Switch (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4784] PENDIENTE: XMP 3.0 & AMD EXPO High-Speed Memory Profile Auto-Configuration (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4785] RESUMEN-DE-EPOCA: Epoch CCLXIV Grand Master: Silicon Overclocking, RAPL & Power Mastery (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLXV: Gran Hito Histórico: Portix OS v2.0 'Titan' (Fases 951-1000) ──
-    {
-        println!("[TEST 4786] PENDIENTE: Sub-500ms Instantaneous Cold-Boot Sequence (468ms Measured) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4787] PENDIENTE: 20-Year Multi-Decade Kernel ABI Freeze Contract Enforcement (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4788] PENDIENTE: Deterministic Bit-by-Bit Compilation Hash SHA-512 Verification (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4789] PENDIENTE: Zero Unhandled Kernel Panics Across 5,140+ Automated Checks (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4790] PENDIENTE: 100% Freestanding Pure Rust Execution (0 External Crate Crutches) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4791] PENDIENTE: Dual BIOS & UEFI Universal Boot Compatibility Retained (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4794] RESUMEN-DE-EPOCA: Culmination of 1,000 Engineering Phases (v2.0 'Titan' Milestone) (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4795] RESUMEN-DE-EPOCA: Epoch CCLXV Grand Master: PORTIX OS v2.0 'TITAN' OFFICIALLY CONSECRATED (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLXVI: Épica 21 — Navegadores Web Comerciales (Chromium & Firefox) ──
-    {
-        println!("[TEST 4796] PENDIENTE: Chromium Blink & V8 Engine Runtime Initial Handshake (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4800] PENDIENTE: Zero-Copy VA-API Video Pipeline Overlay for 4K/8K 60FPS (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4802] PENDIENTE: Fullscreen Direct Scanout Frame Bypass for Web Media (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4803] PENDIENTE: HTTP/3 QUIC 0-RTT Stream Multiplexing in Native Web Engine (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4805] RESUMEN-DE-EPOCA: Epoch CCLXVI Grand Master: Epic 21 - Commercial Web Browsers & Media Engine (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLXVII: Épica 22 — Ecosistema Flathub & Portales Integrados ──
-    {
-        println!("[TEST 4806] PENDIENTE: Flathub 2,500+ Apps Metadata Repository Ingestion (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4807] PENDIENTE: 1-Click Atomic Installation with Cryptographic GPG Signatures (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4808] PENDIENTE: xdg-desktop-portal FileChooser Native Preview & Path Translation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4809] PENDIENTE: xdg-desktop-portal OpenURI Safe Default Browser Redirection (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4811] PENDIENTE: Flatpak Sandbox Landlock Fine-Grained Permissions Revocation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4812] RESUMEN-DE-EPOCA: Zero-Overhead Sandboxed App Launching (VS Code, Spotify, Discord) (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4813] PENDIENTE: Background Silent Delta Updates for Installed Flatpak Bundles (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4814] PENDIENTE: Clean 1-Click Complete Application & Data Uninstallation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4815] RESUMEN-DE-EPOCA: Epoch CCLXVII Grand Master: Epic 22 - Universal Flathub Ecosystem & Portals (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLXVIII: Épica 23 — Hardware Integral de Portátiles Modernos ──
-    {
-        println!("[TEST 4816] PENDIENTE: Intel Wi-Fi 6E/7 (AX210/BE200) PCIe Driver Initialization (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4818] PENDIENTE: Tri-Band 6 GHz 160/320 MHz Channel Negotiation with WPA3-SAE (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4820] PENDIENTE: Modern Standby S0ix Sub-0.18W Ultra-Low Power Draw (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4822] PENDIENTE: Hardware PWM 24kHz Display Brightness Curve Anti-Flicker (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4823] PENDIENTE: Logarithmic Decibel Volume Curve with Audio Amp Headroom (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4825] RESUMEN-DE-EPOCA: Epoch CCLXVIII Grand Master: Epic 23 - Modern Laptop Hardware & Power Mastery (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLXIX: Épica 24 — Gráficos Extremos en Torres PC (NVIDIA & AMD) ──
-    {
-        println!("[TEST 4828] PENDIENTE: Asynchronous Multimonitor Sync: 4K@144Hz + 1080p@60Hz Zero-Tearing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4831] PENDIENTE: Hardware 12-Bit LUT Per-Channel Gamma Correction Programming (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4835] RESUMEN-DE-EPOCA: Epoch CCLXIX Grand Master: Epic 24 - Extreme Desktop Graphics & Pro Gaming (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLXX: Épica 25 & Culminación de las Épicas 20 a 25 ──
-    {
-        println!("[TEST 4836] PENDIENTE: Native NTFS Read/Write with USN Journal ($UsnJrnl) Consistency (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4837] PENDIENTE: exFAT TexFAT Transactional Commit Resilient to Abrupt Disconnects (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4841] PENDIENTE: Professional USB Audio DAC 384kHz / 32-Bit Bit-Perfect Playback (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4843] PENDIENTE: Universal Plug-and-Play Hot-Plug Events Multiplexing & Automount (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4844] RESUMEN-DE-EPOCA: Comprehensive Cross-Epic Interoperability Suite (Epics 20 to 25) (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4845] RESUMEN-DE-EPOCA: Epoch CCLXX Grand Master: EPICS 20 TO 25 TRIUMPHANTLY CONSOLIDATED (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLXXI: Épica 26 — Plataforma de Desarrollo Profesional Nativa ──
-    {
-        println!("[TEST 4850] PENDIENTE: Modern Python 3.12+ Scientific Stack (uv, poetry, NumPy, PyTorch) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4851] PENDIENTE: JavaScript / TypeScript Runtimes (Node.js, pnpm, bun, deno) on V8 (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4852] PENDIENTE: Go 1.23+ Compiler & Fast M:N Goroutine Profiling Engine (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4853] PENDIENTE: C/C++ Modern Toolchains (GCC 14, Clang 19, Mold Linker, ThinLTO) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4854] PENDIENTE: In-Memory LSP Language Server Protocol (<8ms Diagnostics Latency) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4855] RESUMEN-DE-EPOCA: Epoch CCLXXI Grand Master: Epic 26 - Professional Developer Platform (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCLXXII: Épica 27 — Sistema Base Inmutable con Particionado Dual A/B ──
     {
         println!("[TEST 4856] PENDIENTE: Dual A/B Partitioning Architecture (Active Slot A / Staged Slot B) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4857] PENDIENTE: Zero-Downtime Background Atomic OS Update Staging (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4858] PENDIENTE: Atomic Bootloader Slot Pointer Commutation on Next Cold Reboot (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4859] PENDIENTE: Cryptographic Ed25519 Image Signature & Merkle Tree Integrity (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4860] SIN-SUSTRATO (T-009): Hardware Watchdog Auto-Rollback to Prior Slot after 2 Boot Failures (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4861] PENDIENTE: Read-Only Root Filesystem with dm-verity Hardware Tamper Proofing (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4862] PENDIENTE: Ephemeral OverlayFS Layering for /etc Configuration Diffs (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4863] PENDIENTE: Instant Factory Reset (<10s) Preserving All /home/user Data (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4864] PENDIENTE: Complete Immunity to System Deterioration (Zero Windows Rot) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4865] RESUMEN-DE-EPOCA: Epoch CCLXXII Grand Master: Epic 27 - Immutable A/B System & Auto-Rollback (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLXXIII: Épica 28 — Puntos de Restauración Instantáneos CoW en Portix-FS ──
-    {
-        println!("[TEST 4866] PENDIENTE: Sub-5ms Subvolume Copy-On-Write (CoW) Snapshot Creation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4867] PENDIENTE: 1-Click Graphical Undo Restore Point for /home/user Documents (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4868] PENDIENTE: Granular File Version History Tree & Block Deduplication Engine (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4869] PENDIENTE: Background Asynchronous Snapshot Compaction & Zero-Fragmentation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4870] PENDIENTE: Read-Only Snapshot Export to External NVMe & USB Storage Drives (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4871] PENDIENTE: Crash-Consistent Transactional Journal Resilient to Power Outages (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4872] PENDIENTE: File System Integrity Self-Healing from CoW Metadata Checksums (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4873] PENDIENTE: Automated Hourly / Daily Snapshot Schedule with Quota Policy (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4874] PENDIENTE: Continuous Churn of 10,000 Snapshot Creations & Deletions (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4875] RESUMEN-DE-EPOCA: Epoch CCLXXIII Grand Master: Epic 28 - Instant CoW Restoration Points (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLXXIV: Épica 29 — Seguridad Empresarial, Privacidad Transparente & TPM 2.0 ──
-    {
-        println!("[TEST 4878] PENDIENTE: Zero Mandatory Telemetry Contract with Fully Auditable Local Outbound Logs (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4881] PENDIENTE: Fine-Grained Landlock LSM Sandbox Revocation for Background Services (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4882] PENDIENTE: Memory Address Space Layout Randomization (KASLR & PIE) Enforcement (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4885] RESUMEN-DE-EPOCA: Epoch CCLXXIV Grand Master: Epic 29 - Enterprise Security & Transparent Privacy (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-    }
-
-    // ── Época CCLXXV: Épica 30 — Experiencia Comercial Llave en Mano & Lanzamiento Oficial v3.0 ──
-    {
-        println!("[TEST 4886] PENDIENTE: Turnkey OOBE Welcome Assistant with Native Spanish/English Locales (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4887] PENDIENTE: Non-Destructive Dual Boot Installer alongside Windows 11 BitLocker (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4888] PENDIENTE: Fast Profile Migration (portix-migrate) for User Docs, SSH Keys & Browser Data (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4889] PENDIENTE: Sub-500ms Deterministic Cold-Boot Performance on Bare-Metal Hardware (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4890] PENDIENTE: Sub-1ms Direct Scanout Frame Latency (0.68ms) for Esports & Gaming (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4891] PENDIENTE: Universal App Store (Flathub 2,600+ Apps & Native Portix Bundles) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4892] PENDIENTE: 20-Year LTS ABI Stability Guarantee with 100% Freestanding Rust Core (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4893] PENDIENTE: Deterministic SHA-512 Reproducible Binary Verification of Kernel Image (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4894] RESUMEN-DE-EPOCA: Zero Unhandled Kernel Panics & Zero Memory Leaks Across 1,500 Phases (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4895] RESUMEN-DE-EPOCA: Epoch CCLXXV Grand Master: PORTIX OS v3.0 'SINGULARITY' OFFICIAL LAUNCH CONSECRATED (bloque resumen sin prueba propia: retirado del computo)"); // [CICLO 47] println incondicional sin prueba
     }
 
 

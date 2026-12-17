@@ -42,6 +42,10 @@ Ninguna abierta.
 - **2026-12-07 · Alcance de T-105 →** las `PENDIENTE` (1 378) y las `RESUMEN-DE-EPOCA` (219). Las
   867 `SIN-SUSTRATO` se reparten en tickets por subsistema (T-154). La cifra del ticket (1 385) era
   solo las `PENDIENTE` y la de la auditoría (2 478), las tres clases juntas.
+- **2026-12-17 · Triaje de T-105 →** se borran los `RESUMEN-DE-EPOCA` y toda `PENDIENTE` vaga, ya
+  cubierta por una prueba que cuenta o de algo que Portix no tiene; esta última no pasa a
+  `SIN-SUSTRATO`: si el subsistema llega, su ticket trae sus pruebas. Se convierten las que nombran
+  un comportamiento concreto sin cubrir. Por lotes, con la tabla `docs/evidencias/t105/destino.md`.
 - **2026-12-07 · T-103, stubs nativos →** inventario en `docs/evidencias/t103/inventario.md`.
   **Reloj:** `settimeofday` y `clock_settime` reales, solo root, sin escribir el CMOS (como Linux),
   y traducidas también en la ABI Linux (164 y 227). **Montajes:** `pivot_root` y `move_mount` con

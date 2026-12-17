@@ -408,9 +408,6 @@ c2c144cf39f615d6	kernel/src/main.rs:735	match unsafe { drivers::input::mouse::po
 68086ce295b86ecf	kernel/src/main.rs:896	unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
 d6483ecada48fdf2	kernel/src/main.rs:941	unsafe { core::arch::asm!("sti; hlt", options(nomem, nostack)); }
 f273905aa7d9a23b	kernel/src/main.rs:943	unsafe { core::arch::asm!("pause", options(nostack, nomem)); }
-b4ce56606d2b901a	kernel/src/net/dhcp.rs:30	unsafe {
-0653ab0d2815ddd4	kernel/src/net/dhcp.rs:38	unsafe { DHCP_STATE == DhcpState::Bound }
-6832fb17f855189c	kernel/src/net/dhcp.rs:161	unsafe {
 94694a063c7216b0	kernel/src/net/dns.rs:45	unsafe {
 fc8e6e8d3043d9a2	kernel/src/net/dns.rs:52	let id = unsafe { QUERY_ID };
 d303f64ee9c165de	kernel/src/net/dns.rs:97	if let Some(ip) = unsafe { RESOLVED_IP } {

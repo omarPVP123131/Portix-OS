@@ -17,7 +17,8 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 |---|---|---|
 | 1 | Se borran los `RESUMEN-DE-EPOCA`, los títulos vagos y lo que Portix no tiene | `72f603c`. Suite local: 3185/3185/0; el runner da `test_posix: 1146 pruebas fuera del computo (PENDIENTE=572, SIN-SUSTRATO=574)` |
 | 3 | Llamadas al sistema: de 91 `PENDIENTE`, 81 se borran y 10 pasan a contar (2743, 2823, 2839-2841, 4018, 4019, 4056-4058). Siete de las 98 del plan ya se habían borrado en el lote 1 | `0d178ef`. Suite local: 3195/3195/0; el runner da `test_posix: 1055 pruebas fuera del computo (PENDIENTE=481, SIN-SUSTRATO=574)` |
-| 2 | Herramientas y shell: de 166 `PENDIENTE`, 139 se borran, 23 pasan a contar en `test_posix` (2906-2912, 2914, 2927, 2928, 2930-2933, 2939, 2940, 2993, 3057, 3060, 3062, 3960-3962) y 4 pasan a seis comprobaciones de `make` en el runner (2898, 2901-2903) | este. Suite local: 3224/3224/0; el runner da `test_posix: 889 pruebas fuera del computo (PENDIENTE=315, SIN-SUSTRATO=574)` |
+| 2 | Herramientas y shell: de 166 `PENDIENTE`, 139 se borran, 23 pasan a contar en `test_posix` (2906-2912, 2914, 2927, 2928, 2930-2933, 2939, 2940, 2993, 3057, 3060, 3062, 3960-3962) y 4 pasan a seis comprobaciones de `make` en el runner (2898, 2901-2903) | `f36d5cd`. Suite local: 3224/3224/0; el runner da `test_posix: 889 pruebas fuera del computo (PENDIENTE=315, SIN-SUSTRATO=574)` |
+| 4 | Red, DNS, IPv6 y criptografía: de 79 `PENDIENTE`, 75 se borran, 3611 pasa a contar en `test_posix` y 3 pasan a cuatro comprobaciones del runner (2749 y 2750, DHCP; 4043, SNI) | este. Suite local: 3229/3229/0, con el arreglo de T-254 (antes de él, dos pasadas se colgaron en la prueba T-015 y la primera falló una vez en TEST 4937, que en esta pasa); el runner da `test_posix: 810 pruebas fuera del computo (PENDIENTE=236, SIN-SUSTRATO=574)` |
 
 **Cómo se borra:**
 
@@ -27,7 +28,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 - Los resúmenes 2600 y 2660 cerraban descriptores de pruebas anteriores: el cierre se queda y se borra solo la línea.
 - Las cabeceras de época que ya no encabezan ninguna prueba se quitan.
 
-**Recuento:** borrada: 1265, convertida: 37, pendiente de triaje: 315, se queda: 1.
+**Recuento:** borrada: 1340, convertida: 41, pendiente de triaje: 236, se queda: 1.
 
 | TEST | Categoría | Título | Lote | Destino | Motivo o prueba |
 |---|---|---|---|---|---|
@@ -61,12 +62,12 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 2689 | `PENDIENTE` | ELF64 Dynamic Linker & ldd Inspection | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 2691 | `PENDIENTE` | ELF64 Dynamic Linker: AMD64 System V Relocations (GLOB_DAT, JUMP_SLOT, RELATIVE) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 2695 | `RESUMEN-DE-EPOCA` | Epoch LV Grand Master Python 3, Dynamic Linker, Audio & Ext4 | 1 | borrada | resumen de época sin prueba propia |
-| 2699 | `PENDIENTE` | HTTP/1.1 Request Header & Method Parser (GET /index.html) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2701 | `PENDIENTE` | HTTP/1.1 200 OK Response Serialization (RFC 7230) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2702 | `PENDIENTE` | HTTP Static Document Root File Serving | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2703 | `PENDIENTE` | HTTP REST API Telemetry Endpoint /api/status (JSON) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2699 | `PENDIENTE` | HTTP/1.1 Request Header & Method Parser (GET /index.html) | 4 | borrada | ya la cubre el runner (httpd atiende el GET /api/status de curl por IPv4 e IPv6 y el de OpenSSL desde el host) |
+| 2701 | `PENDIENTE` | HTTP/1.1 200 OK Response Serialization (RFC 7230) | 4 | borrada | ya la cubre el runner (curl recibe «HTTP/1.1 200 OK» de httpd con su Content-Length) |
+| 2702 | `PENDIENTE` | HTTP Static Document Root File Serving | 4 | borrada | ya la cubre el runner («FAT32: /var/www/html/index.html Document Root» y el GET de httpd) |
+| 2703 | `PENDIENTE` | HTTP REST API Telemetry Endpoint /api/status (JSON) | 4 | borrada | ya la cubre el runner (curl y OpenSSL piden /api/status a httpd; el cliente del host exige el JSON con "os":"Portix OS") |
 | 2705 | `RESUMEN-DE-EPOCA` | Epoch LVI Grand Master TLS PKI, HTTP Daemon & SMP | 1 | borrada | resumen de época sin prueba propia |
-| 2712 | `PENDIENTE` | HTTPS TLS 1.3 Server Cert & Key Presence | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2712 | `PENDIENTE` | HTTPS TLS 1.3 Server Cert & Key Presence | 4 | borrada | ya la cubre TEST 2714 (cadena real server.crt -> Portix Repo CA); y el runner (httpd sirve HTTPS con ese certificado y su clave) |
 | 2716 | `PENDIENTE` | Linux Auxiliary Vector (auxv) Inspection & Validation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 2717 | `PENDIENTE` | Dynamic ELF PIE (ET_DYN) Format Validation & Load Bias | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 2718 | `PENDIENTE` | glibc no instalada en esta imagen (/lib64/ld-linux-x86-64.so.2 ausente); se verifica tras `pkg deb-add libc6` | — | se queda | ya es una prueba real: cuenta si glibc está instalada (lo está en la CI) y solo sale PENDIENTE sin ella |
@@ -77,9 +78,9 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 2742 | `PENDIENTE` | Hardware No-Execute (NX Bit 63) Enforcement | 3 | borrada | ya la cubre TEST 4909 (NX en datos y pila, PROT_EXEC por mprotect) |
 | 2743 | `PENDIENTE` | CR0.WP Supervisor Write Protection Integrity Check | 3 | convertida | con CR0.WP a 1, una syscall del hijo (read de /dev/zero) que escribe en una página COW compartida con el padre rompe la copia: el padre no ve los ceros y el hijo sí |
 | 2744 | `PENDIENTE` | Page Table Translation Caching & TLB Invalidation (INVLPG) | 3 | borrada | ya la cubre TEST 2737 y 2864 (mprotect a solo lectura y munmap dan SIGSEGV al momento: sin INVLPG quedaría la traducción vieja) |
-| 2748 | `PENDIENTE` | UDP Pseudo-Header & Payload RFC 768 Checksum Verification | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2749 | `PENDIENTE` | DHCP Client State Machine (Init, Discovering, Requesting, Bound) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2750 | `PENDIENTE` | DHCP Dynamic Lease Parameters (IP, Netmask, Gateway, DNS) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2748 | `PENDIENTE` | UDP Pseudo-Header & Payload RFC 768 Checksum Verification | 4 | borrada | ya la cubre TEST 2731 (DNS real contra 10.0.2.2:10053: dos registros A, CNAME con compresión y NXDOMAIN) y el runner (consulta AAAA real a [fec0::3]:53); slirp descarta los datagramas UDP con la suma mal |
+| 2749 | `PENDIENTE` | DHCP Client State Machine (Init, Discovering, Requesting, Bound) | 4 | convertida | comprobación del runner: el registro serie del arranque muestra la oferta de 10.0.2.2 y la petición (Discovering -> Requesting) |
+| 2750 | `PENDIENTE` | DHCP Dynamic Lease Parameters (IP, Netmask, Gateway, DNS) | 4 | convertida | comprobación del runner: el registro serie del arranque muestra la concesión: IP 10.0.2.15, máscara 255.255.255.0, pasarela 10.0.2.2 y DNS 10.0.2.3 |
 | 2752 | `PENDIENTE` | NTP RFC 5905 Client Request Formatting on UDP Port 123 | 1 | borrada | no existe en Portix: no hay cliente NTP |
 | 2753 | `PENDIENTE` | NTP Timestamp Conversion to UNIX Epoch | 1 | borrada | no existe en Portix: no hay cliente NTP |
 | 2766 | `PENDIENTE` | Ring-3 Interactive Text Editor (/bin/pvi) | 2 | borrada | ya la cubre el runner («ELF: /bin/pvi Interactive Text Editor Test»: pvi --test recibe :q, y su identidad) |
@@ -345,12 +346,12 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3162 | `PENDIENTE` | Audio Ioctls (SNDCTL_DSP_SPEED, SNDCTL_DSP_CHANNELS) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3164 | `PENDIENTE` | Buffer Underrun/Overrun Protection with Padding | 1 | borrada | no existe en Portix: no hay mezclador, síntesis ni ruta de audio (las muestras de /dev/dsp se descartan, T-184) |
 | 3165 | `RESUMEN-DE-EPOCA` | Epoch CII Grand Master Sound Subsystem & Audio Pipeline | 1 | borrada | resumen de época sin prueba propia |
-| 3166 | `PENDIENTE` | DNS Packet Framing (RFC 1035 header, question, answer) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3167 | `PENDIENTE` | /etc/resolv.conf Nameservers | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3166 | `PENDIENTE` | DNS Packet Framing (RFC 1035 header, question, answer) | 4 | borrada | ya la cubre TEST 2731 (DNS real contra 10.0.2.2:10053: dos registros A, CNAME con compresión y NXDOMAIN) |
+| 3167 | `PENDIENTE` | /etc/resolv.conf Nameservers | 4 | borrada | ya la cubre TEST 2751 (/etc/resolv.conf con el servidor de la concesión DHCP) |
 | 3168 | `PENDIENTE` | /etc/hosts Static Resolution | 1 | borrada | no existe en Portix: el resolvedor no lee /etc/hosts |
-| 3169 | `PENDIENTE` | TCP Sliding Window & Advertised Window Flow Control | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3170 | `PENDIENTE` | TCP Exponential Backoff Retransmission Timer | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3171 | `PENDIENTE` | HTTP 1.1 Keep-Alive Connection Reuse | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3169 | `PENDIENTE` | TCP Sliding Window & Advertised Window Flow Control | 4 | borrada | ya la cubre el runner (control de flujo: lector dormido con 256 KiB entrantes, ventana dinámica y escalado RFC 7323) |
+| 3170 | `PENDIENTE` | TCP Exponential Backoff Retransmission Timer | 4 | borrada | ya la cubre el runner («TCP: retransmision de SYN con RTO exponencial hacia 10.255.255.1») |
+| 3171 | `PENDIENTE` | HTTP 1.1 Keep-Alive Connection Reuse | 4 | borrada | no existe en Portix: HTTP keep-alive (httpd y curl usan una conexión por petición) |
 | 3174 | `PENDIENTE` | Loopback Throughput with Zero Dropped Packets | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3175 | `RESUMEN-DE-EPOCA` | Epoch CIII Grand Master Advanced Networking & DNS | 1 | borrada | resumen de época sin prueba propia |
 | 3177 | `PENDIENTE` | SMP Multi-Core Stability Across 4 Virtual CPUs | 1 | borrada | título vago: no nombra un comportamiento comprobable |
@@ -475,17 +476,17 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3303 | `PENDIENTE` | nvme block write command with completion queue phase tag verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3304 | `PENDIENTE` | nvme namespace (nsid 1) lba formatting (512b / 4096b block size) verified (el sustrato existe: driver NVMe rea | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3305 | `RESUMEN-DE-EPOCA` | Epoch CXVI Grand Master NVMe PCIe Storage Architecture verified | 1 | borrada | resumen de época sin prueba propia |
-| 3306 | `PENDIENTE` | ipv6 40-byte fixed header validation (version 6, hop limit, flow label) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3307 | `PENDIENTE` | ipv6 128-bit address manipulation and zero-compressed string formatting verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3308 | `PENDIENTE` | ipv6 link-local address derivation (fe80::/64) from mac via eui-64 verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3309 | `PENDIENTE` | icmpv6 framing and pseudo-header checksum calculation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3310 | `PENDIENTE` | ipv6 neighbor discovery (neighbor solicitation / neighbor advertisement) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3311 | `PENDIENTE` | ipv6 router solicitation & router advertisement for slaac auto-configuration verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3312 | `PENDIENTE` | ipv6 solicited-node multicast address mapping (ff02::1:ffxx:xxxx) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3313 | `PENDIENTE` | POSIX AF_INET6 Socket API | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3314 | `PENDIENTE` | dual-stack ipv4/ipv6 transparent routing based on address family verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3306 | `PENDIENTE` | ipv6 40-byte fixed header validation (version 6, hop limit, flow label) verified | 4 | borrada | ya la cubre el runner (ping6 real a fec0::3 y ::1) |
+| 3307 | `PENDIENTE` | ipv6 128-bit address manipulation and zero-compressed string formatting verified | 4 | borrada | ya la cubre el runner (fec0::5054:ff:fe12:3456/64 impresa comprimida por ip6) |
+| 3308 | `PENDIENTE` | ipv6 link-local address derivation (fe80::/64) from mac via eui-64 verified | 4 | borrada | ya la cubre el runner (SLAAC desde el RA real, vecino fe80::2 en la caché NDP, NS/NA reales y DAD) |
+| 3309 | `PENDIENTE` | icmpv6 framing and pseudo-header checksum calculation verified | 4 | borrada | ya la cubre el runner («IPv6: ICMPv6 Echo con suma de pseudo-cabecera, 3 respuestas reales y RTT por TSC») |
+| 3310 | `PENDIENTE` | ipv6 neighbor discovery (neighbor solicitation / neighbor advertisement) verified | 4 | borrada | ya la cubre el runner (SLAAC desde el RA real, vecino fe80::2 en la caché NDP, NS/NA reales y DAD) |
+| 3311 | `PENDIENTE` | ipv6 router solicitation & router advertisement for slaac auto-configuration verified | 4 | borrada | ya la cubre el runner (SLAAC desde el RA real, vecino fe80::2 en la caché NDP, NS/NA reales y DAD) |
+| 3312 | `PENDIENTE` | ipv6 solicited-node multicast address mapping (ff02::1:ffxx:xxxx) verified | 4 | borrada | ya la cubre el runner (DAD: NS al multicast de nodo solicitado) |
+| 3313 | `PENDIENTE` | POSIX AF_INET6 Socket API | 4 | borrada | ya la cubre el runner (curl por TCP/IPv6 y accept4 con sockaddr_in6 de 28 bytes) |
+| 3314 | `PENDIENTE` | dual-stack ipv4/ipv6 transparent routing based on address family verified | 4 | borrada | ya la cubre el runner (HTTPS por bucle local IPv4 e IPv6 con el mismo httpd) |
 | 3315 | `RESUMEN-DE-EPOCA` | Epoch CXVII Grand Master IPv6 Dual-Stack Network Architecture verified | 1 | borrada | resumen de época sin prueba propia |
-| 3316 | `PENDIENTE` | Raw Socket Allocation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3316 | `PENDIENTE` | Raw Socket Allocation | 4 | borrada | no existe en Portix: sockets crudos (socket() da EINVAL con SOCK_RAW) |
 | 3318 | `PENDIENTE` | promiscuous network frame capture in ring 3 for diagnostics verified | 1 | borrada | no existe en Portix: no hay modo promiscuo ni cortafuegos |
 | 3320 | `PENDIENTE` | firewall rule matching by protocol, cidr subnet, and port ranges verified | 1 | borrada | no existe en Portix: no hay modo promiscuo ni cortafuegos |
 | 3322 | `PENDIENTE` | per-rule packet and byte accounting telemetry in firewall verified | 1 | borrada | no existe en Portix: no hay modo promiscuo ni cortafuegos |
@@ -602,7 +603,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3450 | `PENDIENTE` | multi-tab browsing support with active document context switching verified | 1 | borrada | no existe en Portix: no hay navegador |
 | 3451 | `PENDIENTE` | interactive vertical scrollbar with mouse drag and wheel navigation verified | 1 | borrada | no existe en Portix: no hay navegador |
 | 3452 | `PENDIENTE` | hyperlink click collision detection and navigation event trigger verified | 1 | borrada | no existe en Portix: no hay navegador |
-| 3453 | `PENDIENTE` | HTTP/1.1 & HTTPS TLS 1.3 Client | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3453 | `PENDIENTE` | HTTP/1.1 & HTTPS TLS 1.3 Client | 4 | borrada | ya la cubre el runner (curl contra openssl s_server: «ELF: /bin/curl HTTPS real: TLS 1.3 (X25519 + ChaCha20-Poly1305) con cadena X.509 validada» y el GET descifrado) |
 | 3454 | `PENDIENTE` | local documentation browsing support (file:///usr/share/doc/index.html) verified | 1 | borrada | no existe en Portix: no hay navegador |
 | 3455 | `RESUMEN-DE-EPOCA` | Epoch CXXXI Grand Master Native Graphic Web Browser verified | 1 | borrada | resumen de época sin prueba propia |
 | 3456 | `PENDIENTE` | cow superblock structure (magic 0x53574f43, generation, root tree block, uuid) verified | 1 | borrada | no existe en Portix: no hay sistema de ficheros CoW (subvolúmenes, instantáneas, sumas por bloque) |
@@ -662,23 +663,23 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3543 | `PENDIENTE` | vm-exit reason parser (io instruction, hlt, ept violation, cpuid) verified | 1 | borrada | no existe en Portix: no hay hipervisor (VMX) |
 | 3544 | `PENDIENTE` | guest privileged instruction emulation in ring 0 hypervisor handler verified | 1 | borrada | no existe en Portix: no hay hipervisor (VMX) |
 | 3545 | `RESUMEN-DE-EPOCA` | Epoch CXL Grand Master Native Type-2 Hypervisor Core verified | 1 | borrada | resumen de época sin prueba propia |
-| 3546 | `PENDIENTE` | 12-byte binary dns datagram header packing and unpacking (id, flags, counts) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3547 | `PENDIENTE` | length-prefixed domain name label encoding (e.g. \\x06google\\x03com\\x00) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3548 | `PENDIENTE` | dns message compression pointer resolution (0xc000 offset pointers) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3549 | `PENDIENTE` | dns question section decoding (qname, qtype a=1, aaaa=28, cname=5; qclass in=1) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3550 | `PENDIENTE` | dns resource record (rr) answer parsing (name, type, class, ttl, rdlength, rdata) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3551 | `PENDIENTE` | ipv4 address formatting from 4-byte rdata in type a records verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3552 | `PENDIENTE` | ipv6 address formatting from 16-byte rdata in type aaaa records verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3553 | `PENDIENTE` | canonical name (cname) alias resolution and hierarchical recursion verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3554 | `PENDIENTE` | standard dns error response codes handling (nxdomain, servfail, formerr) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3546 | `PENDIENTE` | 12-byte binary dns datagram header packing and unpacking (id, flags, counts) verified | 4 | borrada | ya la cubre TEST 2731 (DNS real contra 10.0.2.2:10053: dos registros A, CNAME con compresión y NXDOMAIN) |
+| 3547 | `PENDIENTE` | length-prefixed domain name label encoding (e.g. \\x06google\\x03com\\x00) verified | 4 | borrada | ya la cubre TEST 2731 (DNS real contra 10.0.2.2:10053: dos registros A, CNAME con compresión y NXDOMAIN) |
+| 3548 | `PENDIENTE` | dns message compression pointer resolution (0xc000 offset pointers) verified | 4 | borrada | ya la cubre TEST 2731 (DNS real contra 10.0.2.2:10053: dos registros A, CNAME con compresión y NXDOMAIN) |
+| 3549 | `PENDIENTE` | dns question section decoding (qname, qtype a=1, aaaa=28, cname=5; qclass in=1) verified | 4 | borrada | ya la cubre TEST 2731 (DNS real contra 10.0.2.2:10053: dos registros A, CNAME con compresión y NXDOMAIN) y el runner (registro AAAA recibido por curl -6) |
+| 3550 | `PENDIENTE` | dns resource record (rr) answer parsing (name, type, class, ttl, rdlength, rdata) verified | 4 | borrada | ya la cubre TEST 2731 (DNS real contra 10.0.2.2:10053: dos registros A, CNAME con compresión y NXDOMAIN) |
+| 3551 | `PENDIENTE` | ipv4 address formatting from 4-byte rdata in type a records verified | 4 | borrada | ya la cubre TEST 2731 (DNS real contra 10.0.2.2:10053: dos registros A, CNAME con compresión y NXDOMAIN) |
+| 3552 | `PENDIENTE` | ipv6 address formatting from 16-byte rdata in type aaaa records verified | 4 | borrada | ya la cubre el runner («UDP/IPv6: consulta AAAA real a [fec0::3]:53 respondida»: fec0::2 formateada) |
+| 3553 | `PENDIENTE` | canonical name (cname) alias resolution and hierarchical recursion verified | 4 | borrada | ya la cubre TEST 2731 (DNS real contra 10.0.2.2:10053: dos registros A, CNAME con compresión y NXDOMAIN); la recursión es del servidor: el resolutor de Portix es de tipo stub |
+| 3554 | `PENDIENTE` | standard dns error response codes handling (nxdomain, servfail, formerr) verified | 4 | borrada | ya la cubre TEST 2731 (DNS real contra 10.0.2.2:10053: dos registros A, CNAME con compresión y NXDOMAIN) y el runner (NXDOMAIN real por IPv6: fallo honesto) |
 | 3555 | `RESUMEN-DE-EPOCA` | Epoch CXLI Grand Master Binary DNS Protocol Engine verified | 1 | borrada | resumen de época sin prueba propia |
-| 3557 | `PENDIENTE` | in-memory lru dns cache table with automatic oldest eviction verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3558 | `PENDIENTE` | deterministic cache expiration tracking based on record time-to-live (ttl) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3559 | `PENDIENTE` | recursive upstream dns query dispatch to servers defined in /etc/resolv.conf verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3557 | `PENDIENTE` | in-memory lru dns cache table with automatic oldest eviction verified | 4 | borrada | no existe en Portix: caché DNS (cada consulta va al servidor) |
+| 3558 | `PENDIENTE` | deterministic cache expiration tracking based on record time-to-live (ttl) verified | 4 | borrada | no existe en Portix: caché DNS con TTL (cada consulta va al servidor) |
+| 3559 | `PENDIENTE` | recursive upstream dns query dispatch to servers defined in /etc/resolv.conf verified | 4 | borrada | ya la cubre TEST 2751 y TEST 2731 (el servidor sale de /etc/resolv.conf) |
 | 3560 | `PENDIENTE` | local udp port 53 dns proxy server for system-wide name resolution verified | 1 | borrada | no existe en Portix: no hay proxy DNS, /etc/hosts, dig ni telemetría del resolvedor |
 | 3561 | `PENDIENTE` | static hosts file (/etc/hosts) resolution override with precedence verified | 1 | borrada | no existe en Portix: no hay proxy DNS, /etc/hosts, dig ni telemetría del resolvedor |
 | 3562 | `PENDIENTE` | interactive cli query diagnostic mode (dig / nslookup format) verified | 1 | borrada | no existe en Portix: no hay proxy DNS, /etc/hosts, dig ni telemetría del resolvedor |
-| 3563 | `PENDIENTE` | dns cache poisoning mitigation and transaction id randomization verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3563 | `PENDIENTE` | dns cache poisoning mitigation and transaction id randomization verified | 4 | borrada | no existe en Portix: identificador de consulta DNS aleatorio (el núcleo y curl usan uno secuencial) |
 | 3564 | `PENDIENTE` | resolver telemetry accounting (total queries, cache hits, average latency) verified | 1 | borrada | no existe en Portix: no hay proxy DNS, /etc/hosts, dig ni telemetría del resolvedor |
 | 3565 | `RESUMEN-DE-EPOCA` | Epoch CXLII Grand Master Caching DNS Resolver Daemon verified | 1 | borrada | resumen de época sin prueba propia |
 | 3566 | `PENDIENTE` | p2p local node discovery datagram framing with magic 'ptxp2p01' verified | 1 | borrada | no existe en Portix: no hay red P2P ni lista de revocación de paquetes |
@@ -712,25 +713,25 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3600 | `PENDIENTE` | hardware-accelerated triangle mesh rendering via VIRGL_CCMD_DRAW_VBO without cpu overhead verified | 1 | borrada | no existe en Portix: sin aceleración 3D (virgl) |
 | 3602 | `PENDIENTE` | vertical synchronization (vsync) and display frame pacing for constant 60 fps refresh rate verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3605 | `RESUMEN-DE-EPOCA` | Epoch CXLVI Grand Master Virgl 3D Shaders & Hardware Wayland Compositor verified | 1 | borrada | resumen de época sin prueba propia |
-| 3606 | `PENDIENTE` | curve25519 (x25519) elliptic curve scalar multiplication per rfc 7748 in pure rust verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3607 | `PENDIENTE` | chacha20 stream cipher with 256-bit key and 96-bit nonce conforming to rfc 8439 verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3608 | `PENDIENTE` | poly1305 130-bit message authentication code tag generation per rfc 8439 verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3609 | `PENDIENTE` | chacha20-poly1305 aead authenticated encryption with additional associated data (aad) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3610 | `PENDIENTE` | sha-256 cryptographic hash function implementation conforming to fips pub 180-4 in rust no_std verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3611 | `PENDIENTE` | sha-384 cryptographic hash function implementation for high-security cipher suites verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3612 | `PENDIENTE` | hmac-sha256 hash-based message authentication code generation conforming to rfc 2104 verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3613 | `PENDIENTE` | hkdf-extract and hkdf-expand key derivation functions conforming to rfc 5869 verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3614 | `PENDIENTE` | ed25519 digital signature algorithm conforming to rfc 8032 for sovereign host key validation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3606 | `PENDIENTE` | curve25519 (x25519) elliptic curve scalar multiplication per rfc 7748 in pure rust verified | 4 | borrada | ya la cubre TEST 2682 (vectores X25519 de la RFC 7748) |
+| 3607 | `PENDIENTE` | chacha20 stream cipher with 256-bit key and 96-bit nonce conforming to rfc 8439 verified | 4 | borrada | ya la cubre TEST 2697 (ChaCha20-Poly1305 con el vector de la RFC 8439) |
+| 3608 | `PENDIENTE` | poly1305 130-bit message authentication code tag generation per rfc 8439 verified | 4 | borrada | ya la cubre TEST 2697 (etiqueta Poly1305 del vector de la RFC 8439) |
+| 3609 | `PENDIENTE` | chacha20-poly1305 aead authenticated encryption with additional associated data (aad) verified | 4 | borrada | ya la cubre TEST 2697 (sellar, abrir y rechazar el texto alterado, con AAD) |
+| 3610 | `PENDIENTE` | sha-256 cryptographic hash function implementation conforming to fips pub 180-4 in rust no_std verified | 4 | borrada | ya la cubre el runner (sha256sum de coreutils y paquetes rechazados por SHA-256) |
+| 3611 | `PENDIENTE` | sha-384 cryptographic hash function implementation for high-security cipher suites verified | 4 | convertida | SHA-384 con los vectores de FIPS 180-4 («abc» y 112 bytes) y la autoprueba ECDSA P-384 de la RFC 6979 A.2.6 (verifica y rechaza la firma alterada), que nadie llamaba |
+| 3612 | `PENDIENTE` | hmac-sha256 hash-based message authentication code generation conforming to rfc 2104 verified | 4 | borrada | ya la cubre el runner (curl contra openssl s_server: «ELF: /bin/curl HTTPS real: TLS 1.3 (X25519 + ChaCha20-Poly1305) con cadena X.509 validada» y el GET descifrado); el Finished y el binder PSK son HMAC-SHA256 |
+| 3613 | `PENDIENTE` | hkdf-extract and hkdf-expand key derivation functions conforming to rfc 5869 verified | 4 | borrada | ya la cubre el runner (curl contra openssl s_server: «ELF: /bin/curl HTTPS real: TLS 1.3 (X25519 + ChaCha20-Poly1305) con cadena X.509 validada» y el GET descifrado); el plan de claves es HKDF |
+| 3614 | `PENDIENTE` | ed25519 digital signature algorithm conforming to rfc 8032 for sovereign host key validation verified | 4 | borrada | ya la cubre el runner (httpd con certificado Ed25519: CertificateVerify firmado y verificado por curl) |
 | 3615 | `RESUMEN-DE-EPOCA` | Epoch CXLVII Grand Master Pure Rust TLS 1.3 Cryptographic Primitives verified | 1 | borrada | resumen de época sin prueba propia |
-| 3616 | `PENDIENTE` | tls 1.3 record layer format (contenttype: handshake, alert, application_data; legacy 0x0303) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3617 | `PENDIENTE` | clienthello message generation and parsing with tls 1.3 extensions (supported_versions, key_share) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3618 | `PENDIENTE` | serverhello message generation and parsing selecting TLS_CHACHA20_POLY1305_SHA256 cipher suite verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3619 | `PENDIENTE` | ephemeral diffie-hellman shared secret exchange using x25519 public keys verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3620 | `PENDIENTE` | tls 1.3 key schedule: derivation of client_handshake_traffic_secret and server_handshake_traffic_secret verifi | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3621 | `PENDIENTE` | encryptedextensions message parsing with cipher-protected negotiation parameters verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3622 | `PENDIENTE` | x.509 certificate chain validation and certificateverify signature computation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3623 | `PENDIENTE` | finished message generation and verification using hmac over complete session transcript verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3624 | `PENDIENTE` | transition to encrypted application_traffic_secret_0 state with monotonic record sequence numbers verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3616 | `PENDIENTE` | tls 1.3 record layer format (contenttype: handshake, alert, application_data; legacy 0x0303) verified | 4 | borrada | ya la cubre el runner (curl contra openssl s_server: «ELF: /bin/curl HTTPS real: TLS 1.3 (X25519 + ChaCha20-Poly1305) con cadena X.509 validada» y el GET descifrado) |
+| 3617 | `PENDIENTE` | clienthello message generation and parsing with tls 1.3 extensions (supported_versions, key_share) verified | 4 | borrada | ya la cubre el runner (curl contra openssl s_server: «ELF: /bin/curl HTTPS real: TLS 1.3 (X25519 + ChaCha20-Poly1305) con cadena X.509 validada» y el GET descifrado) |
+| 3618 | `PENDIENTE` | serverhello message generation and parsing selecting TLS_CHACHA20_POLY1305_SHA256 cipher suite verified | 4 | borrada | ya la cubre el runner (curl contra openssl s_server: «ELF: /bin/curl HTTPS real: TLS 1.3 (X25519 + ChaCha20-Poly1305) con cadena X.509 validada» y el GET descifrado) |
+| 3619 | `PENDIENTE` | ephemeral diffie-hellman shared secret exchange using x25519 public keys verified | 4 | borrada | ya la cubre TEST 2682 (secreto compartido X25519); y el apretón de manos real |
+| 3620 | `PENDIENTE` | tls 1.3 key schedule: derivation of client_handshake_traffic_secret and server_handshake_traffic_secret verifi | 4 | borrada | ya la cubre el runner (curl contra openssl s_server: «ELF: /bin/curl HTTPS real: TLS 1.3 (X25519 + ChaCha20-Poly1305) con cadena X.509 validada» y el GET descifrado) |
+| 3621 | `PENDIENTE` | encryptedextensions message parsing with cipher-protected negotiation parameters verified | 4 | borrada | ya la cubre el runner (curl contra openssl s_server: «ELF: /bin/curl HTTPS real: TLS 1.3 (X25519 + ChaCha20-Poly1305) con cadena X.509 validada» y el GET descifrado) |
+| 3622 | `PENDIENTE` | x.509 certificate chain validation and certificateverify signature computation verified | 4 | borrada | ya la cubre TEST 2696 y TEST 2714 (almacén de raíces y cadena X.509 real); y el runner (CertificateVerify RSA-PSS, ECDSA y Ed25519) |
+| 3623 | `PENDIENTE` | finished message generation and verification using hmac over complete session transcript verified | 4 | borrada | ya la cubre el runner (curl contra openssl s_server: «ELF: /bin/curl HTTPS real: TLS 1.3 (X25519 + ChaCha20-Poly1305) con cadena X.509 validada» y el GET descifrado) |
+| 3624 | `PENDIENTE` | transition to encrypted application_traffic_secret_0 state with monotonic record sequence numbers verified | 4 | borrada | ya la cubre el runner («httpd HTTPS real: 2 conexiones OpenSSL->Portix (ECDSA P-256 + reanudacion PSK + KeyUpdate)»); KeyUpdate rota las claves de aplicación en ambos sentidos |
 | 3625 | `RESUMEN-DE-EPOCA` | Epoch CXLVIII Grand Master TLS 1.3 Handshake & Encrypted Record Layer verified | 1 | borrada | resumen de época sin prueba propia |
 | 3626 | `PENDIENTE` | binary ssh-2 transport packets with random padding and hmac integrity checking per rfc 4253 verified | 1 | borrada | no existe en Portix: no hay servidor SSH |
 | 3627 | `PENDIENTE` | ssh_msg_kexinit algorithm negotiation prioritizing curve25519-sha256 and chacha20-poly1305 verified | 1 | borrada | no existe en Portix: no hay servidor SSH |
@@ -772,7 +773,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3665 | `RESUMEN-DE-EPOCA` | Epoch CLII Grand Master Lockless IPIs, Dynamic Thread Migration & TLB Shootdown verified | 1 | borrada | resumen de época sin prueba propia |
 | 3666 | `PENDIENTE` | simultaneous execution of portix-wl on cpu 0 and sshd on cpu 1 via affinity pinning verified | 1 | borrada | no existe en Portix: no hay servidor SSH |
 | 3669 | `PENDIENTE` | multiplexing of concurrent interactive ssh terminals attached to multiple virtual consoles verified | 1 | borrada | no existe en Portix: no hay servidor SSH |
-| 3674 | `PENDIENTE` | Abrupt Disconnect Socket Resilience | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3674 | `PENDIENTE` | Abrupt Disconnect Socket Resilience | 4 | borrada | título vago: no dice qué desconexión ni qué debe pasar (el RST real y el cierre en cuatro pasos ya los mira el runner) |
 | 3675 | `RESUMEN-DE-EPOCA` | Epoch CLIII Grand Master Unified Sovereign Services: 3D Wayland, SSH-2 PTY & Multi-Core SMP verified | 1 | borrada | resumen de época sin prueba propia |
 | 3676 | `PENDIENTE` | sovereign kernel invariant: zero external crate dependencies in kernel/Cargo.toml verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3677 | `PENDIENTE` | sovereign language invariant: 100% pure rust in kernel and core system utilities verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
@@ -951,8 +952,8 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3925 | `RESUMEN-DE-EPOCA` | Epoch CLXXVIII Grand Master: Web Browser, Multi-Tab Engine & REST Telemetry API verified | 1 | borrada | resumen de época sin prueba propia |
 | 3926 | `PENDIENTE` | BSD Socket Family & Stream Protocols | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3927 | `PENDIENTE` | Socket Bind & Listen Backlog | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 3928 | `PENDIENTE` | TCP accept queue non-blocking connection polling verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3929 | `PENDIENTE` | TCP send and recv buffer ring streaming verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3928 | `PENDIENTE` | TCP accept queue non-blocking connection polling verified | 4 | borrada | ya la cubre TEST 814 y TEST 818 (accept sin cliente da -EAGAIN); y el runner (accept4 con el par real) |
+| 3929 | `PENDIENTE` | TCP send and recv buffer ring streaming verified | 4 | borrada | ya la cubre el runner (256 KiB por un búfer de 128 KiB y 64 KiB íntegros tras la retransmisión selectiva) |
 | 3930 | `PENDIENTE` | SSH-2 protocol version exchange and banner handshake verified | 1 | borrada | no existe en Portix: no hay servidor SSH |
 | 3931 | `PENDIENTE` | SSH-2 Curve25519 key exchange initial packet processing verified | 1 | borrada | no existe en Portix: no hay servidor SSH |
 | 3932 | `PENDIENTE` | SSH-2 ChaCha20-Poly1305 symmetric cipher state initialization verified | 1 | borrada | no existe en Portix: no hay servidor SSH |
@@ -1015,15 +1016,15 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4032 | `PENDIENTE` | Dynamic Tmpfs Memory Quota (16MB Hard Limit) | 1 | borrada | no existe en Portix: tmpfs no tiene cuota |
 | 4033 | `PENDIENTE` | Tmpfs Enospc Enforcement on Quota Overflow | 1 | borrada | no existe en Portix: tmpfs no tiene cuota |
 | 4035 | `RESUMEN-DE-EPOCA` | Epoch CLXXXIX Grand Master: Filesystem in Userspace (FUSE) & Dynamic Tmpfs Verified | 1 | borrada | resumen de época sin prueba propia |
-| 4036 | `PENDIENTE` | Curve25519 Montgomery Ladder Scalar Multiplication | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4037 | `PENDIENTE` | X25519 Key Exchange Agreement (Alice & Bob) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4038 | `PENDIENTE` | ChaCha20 Quarter-Round & Stream Cipher Core | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4039 | `PENDIENTE` | Poly1305 One-Time MAC Authenticator (RFC 8439) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4040 | `PENDIENTE` | ChaCha20-Poly1305 AEAD Symmetric Encryption | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4041 | `PENDIENTE` | SHA-512 Cryptographic 512-bit Digest (FIPS 180-4) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4042 | `PENDIENTE` | HMAC-SHA-512 Keyed-Hash Message Authentication | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4043 | `PENDIENTE` | TLS 1.3 ClientHello Packet Construction & SNI | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4044 | `PENDIENTE` | TLS 1.3 Session Key Derivation & Handshake | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4036 | `PENDIENTE` | Curve25519 Montgomery Ladder Scalar Multiplication | 4 | borrada | ya la cubre TEST 2682 (vectores X25519 de la RFC 7748) |
+| 4037 | `PENDIENTE` | X25519 Key Exchange Agreement (Alice & Bob) | 4 | borrada | ya la cubre TEST 2682 (vectores X25519 de la RFC 7748) |
+| 4038 | `PENDIENTE` | ChaCha20 Quarter-Round & Stream Cipher Core | 4 | borrada | ya la cubre TEST 2697 (ChaCha20-Poly1305 con el vector de la RFC 8439) |
+| 4039 | `PENDIENTE` | Poly1305 One-Time MAC Authenticator (RFC 8439) | 4 | borrada | ya la cubre TEST 2697 (etiqueta Poly1305 del vector de la RFC 8439) |
+| 4040 | `PENDIENTE` | ChaCha20-Poly1305 AEAD Symmetric Encryption | 4 | borrada | ya la cubre TEST 2697 (sellar, abrir y rechazar el texto alterado, con AAD) |
+| 4041 | `PENDIENTE` | SHA-512 Cryptographic 512-bit Digest (FIPS 180-4) | 4 | borrada | ya la cubre el runner (firma Ed25519 verificada por curl: Ed25519 usa SHA-512) |
+| 4042 | `PENDIENTE` | HMAC-SHA-512 Keyed-Hash Message Authentication | 4 | borrada | no existe en Portix: HMAC-SHA-512 (TLS solo usa HMAC-SHA256) |
+| 4043 | `PENDIENTE` | TLS 1.3 ClientHello Packet Construction & SNI | 4 | convertida | comprobación del runner: httpd lee el SNI localhost del ClientHello de OpenSSL; curl ya no manda una IP literal en el SNI (RFC 6066) |
+| 4044 | `PENDIENTE` | TLS 1.3 Session Key Derivation & Handshake | 4 | borrada | ya la cubre el runner (curl contra openssl s_server: «ELF: /bin/curl HTTPS real: TLS 1.3 (X25519 + ChaCha20-Poly1305) con cadena X.509 validada» y el GET descifrado) |
 | 4045 | `RESUMEN-DE-EPOCA` | Epoch CXC Grand Master: Sovereign TLS 1.3 & Curve25519 Cryptographic Suite Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4047 | `PENDIENTE` | VirtIO Virtqueue Command Buffer Descriptors | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 4051 | `PENDIENTE` | Host Transfer & Flush Synchronization (TRANSFER_TO_HOST_3D) | 1 | borrada | no existe en Portix: sin aceleración 3D (virgl) |
@@ -1103,10 +1104,10 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4140 | `PENDIENTE` | Latency-Sensitive Interactive Thread Preemption | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 4142 | `RESUMEN-DE-EPOCA` | RCU Quiescent State Detection & Grace Period Epoch | 1 | borrada | resumen de época sin prueba propia |
 | 4145 | `RESUMEN-DE-EPOCA` | Epoch CC Grand Master: Completely Fair Scheduler & Lockless RCU Verified | 1 | borrada | resumen de época sin prueba propia |
-| 4146 | `PENDIENTE` | IPv6 Header Format & Version 6 Field (0x86DD) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4147 | `PENDIENTE` | IPv6 Link-Local Address EUI-64 Derivation (fe80::) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4148 | `PENDIENTE` | Neighbor Discovery Protocol (NDP) Solicitation & Advertisement | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4149 | `PENDIENTE` | ICMPv6 Echo Request & Pseudo-Header Checksum Verification | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4146 | `PENDIENTE` | IPv6 Header Format & Version 6 Field (0x86DD) | 4 | borrada | ya la cubre el runner (ping6 real a fec0::3 y ::1) |
+| 4147 | `PENDIENTE` | IPv6 Link-Local Address EUI-64 Derivation (fe80::) | 4 | borrada | ya la cubre el runner (SLAAC desde el RA real, vecino fe80::2 en la caché NDP, NS/NA reales y DAD) |
+| 4148 | `PENDIENTE` | Neighbor Discovery Protocol (NDP) Solicitation & Advertisement | 4 | borrada | ya la cubre el runner (SLAAC desde el RA real, vecino fe80::2 en la caché NDP, NS/NA reales y DAD) |
+| 4149 | `PENDIENTE` | ICMPv6 Echo Request & Pseudo-Header Checksum Verification | 4 | borrada | ya la cubre el runner («IPv6: ICMPv6 Echo con suma de pseudo-cabecera, 3 respuestas reales y RTT por TSC») |
 | 4151 | `PENDIENTE` | WireGuard Curve25519 Ephemeral Key Agreement (Noise_IK) | 1 | borrada | no existe en Portix: no hay WireGuard |
 | 4152 | `PENDIENTE` | WireGuard ChaCha20-Poly1305 Data Packet Encapsulation | 1 | borrada | no existe en Portix: no hay WireGuard |
 | 4155 | `RESUMEN-DE-EPOCA` | Epoch CCI Grand Master: IPv6, WireGuard VPN & XDP eBPF Verified | 1 | borrada | resumen de época sin prueba propia |
@@ -1155,14 +1156,14 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4203 | `PENDIENTE` | Multi-Seat Workspace Switching (Workspaces 1 to 4) | 1 | borrada | no existe en Portix: no hay multiseat ni atajos con Mod4 |
 | 4204 | `PENDIENTE` | Multi-Seat Pointer Event Routing Without Focus Contention | 1 | borrada | no existe en Portix: no hay multiseat ni atajos con Mod4 |
 | 4205 | `RESUMEN-DE-EPOCA` | Epoch CCVI Grand Master: Multi-Seat Wayland & Tiling Keybindings Verified | 1 | borrada | resumen de época sin prueba propia |
-| 4206 | `PENDIENTE` | IPv6 Longest Prefix Match (LPM) Arbitrary Bitmask Algorithm | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4207 | `PENDIENTE` | Dynamic Route Table Updates with Metric and Lifetime Expiry | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4208 | `PENDIENTE` | RFC 8200 IPv6 Next Header 44 Fragment Header Encoding | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4209 | `PENDIENTE` | IPv6 Packet Segmentation into MTU-Bounded Fragment Frames | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4210 | `PENDIENTE` | Out-of-Order Fragment Reassembly and Total Length Verification | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4211 | `PENDIENTE` | Fragment Identifier Generation and Collision Avoidance | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4212 | `PENDIENTE` | Raw IPv6 Sockets (AF_INET6 SOCK_RAW) Descriptor Creation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4213 | `PENDIENTE` | ICMPv6 Packet Injection and Direct Header Sniffing via Raw Sockets | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4206 | `PENDIENTE` | IPv6 Longest Prefix Match (LPM) Arbitrary Bitmask Algorithm | 4 | borrada | no existe en Portix: encaminamiento IPv6 por prefijo más largo (el código de kernel/src/net/ipv6.rs no tiene llamadas: la pila no lo usa) |
+| 4207 | `PENDIENTE` | Dynamic Route Table Updates with Metric and Lifetime Expiry | 4 | borrada | no existe en Portix: tabla de rutas IPv6 dinámica (el código de kernel/src/net/ipv6.rs no tiene llamadas: la pila no lo usa) |
+| 4208 | `PENDIENTE` | RFC 8200 IPv6 Next Header 44 Fragment Header Encoding | 4 | borrada | no existe en Portix: cabecera de fragmento IPv6 (el código de kernel/src/net/ipv6.rs no tiene llamadas: la pila no lo usa) |
+| 4209 | `PENDIENTE` | IPv6 Packet Segmentation into MTU-Bounded Fragment Frames | 4 | borrada | no existe en Portix: fragmentación IPv6 (el código de kernel/src/net/ipv6.rs no tiene llamadas: la pila no lo usa) |
+| 4210 | `PENDIENTE` | Out-of-Order Fragment Reassembly and Total Length Verification | 4 | borrada | no existe en Portix: reensamblado de fragmentos IPv6 (el código de kernel/src/net/ipv6.rs no tiene llamadas: la pila no lo usa) |
+| 4211 | `PENDIENTE` | Fragment Identifier Generation and Collision Avoidance | 4 | borrada | no existe en Portix: identificadores de fragmento IPv6 (el código de kernel/src/net/ipv6.rs no tiene llamadas: la pila no lo usa) |
+| 4212 | `PENDIENTE` | Raw IPv6 Sockets (AF_INET6 SOCK_RAW) Descriptor Creation | 4 | borrada | no existe en Portix: sockets crudos (socket() da EINVAL con SOCK_RAW) |
+| 4213 | `PENDIENTE` | ICMPv6 Packet Injection and Direct Header Sniffing via Raw Sockets | 4 | borrada | no existe en Portix: sockets crudos (socket() da EINVAL con SOCK_RAW) |
 | 4215 | `RESUMEN-DE-EPOCA` | Epoch CCVII Grand Master: Advanced IPv6 LPM, Fragments & Raw Sockets Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4216 | `PENDIENTE` | AudioChannelLayout Enum (Mono, Stereo, 5.1 Surround, 7.1 Surround) | 1 | borrada | no existe en Portix: no hay servicio de audio, mezcla envolvente ni mezclador |
 | 4217 | `PENDIENTE` | Ring-3 Audio Microservice IPC Protocol Handshake | 1 | borrada | no existe en Portix: no hay servicio de audio, mezcla envolvente ni mezclador |

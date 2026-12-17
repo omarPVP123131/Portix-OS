@@ -446,6 +446,13 @@ pub struct TlsClient {
     transcript_hash_final: [u8; 32],
 }
 
+/// `true` si `host` está vacío o es una dirección IPv4 o IPv6 literal (con o sin
+/// corchetes): nada de eso puede ir en el SNI (RFC 6066, sección 3).
+fn is_ip_literal(host: &str) -> bool {
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    bare.is_empty() || crate::net::parse_ipv4(bare).is_some() || crate::net::parse_ipv6(bare).is_some()
+}
+
 /// ClientHello. Si `psk` está presente, se añade `psk_key_exchange_modes` y
 /// `pre_shared_key` (última extensión) con un binder calculado sobre el
 /// transcript truncado.
@@ -457,8 +464,9 @@ fn build_client_hello(hostname: &str, pubkey: &[u8; 32], random: &[u8; 32], sess
     put_u16(&mut body, 2); put_u16(&mut body, SUITE_CHACHA20_POLY1305_SHA256);
     body.push(1); body.push(0);
     let mut ext = Vec::new();
-    // server_name
-    { let mut e = Vec::new(); let h = hostname.as_bytes();
+    // server_name: solo con un nombre DNS; la RFC 6066 (sección 3) no admite una IP literal.
+    if !is_ip_literal(hostname) {
+      let mut e = Vec::new(); let h = hostname.as_bytes();
       put_u16(&mut e, (h.len() + 3) as u16); e.push(0); put_u16(&mut e, h.len() as u16); e.extend_from_slice(h);
       put_u16(&mut ext, EXT_SNI); put_u16(&mut ext, e.len() as u16); ext.extend_from_slice(&e); }
     // supported_versions

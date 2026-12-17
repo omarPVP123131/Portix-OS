@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3224  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3229  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -157,6 +157,8 @@ ESPERADAS = 3224  # comprobaciones de la suite completa (la release exige todas)
 # 3195 -> 3224: T-105 lote 2 convierte 23 marcadores en pruebas de test_posix (ar, redirecciones,
 #   && || $? y guiones del sh, pkg info/search, enlace borrado, fsck, filtros en tuberia) y
 #   pasa 2898 y 2901-2903 a seis comprobaciones de make en el runner (+29).
+# 3224 -> 3229: T-105 lote 4 convierte 3611 en prueba de test_posix (SHA-384 y ECDSA P-384) y
+#   pasa 2749-2750 (DHCP) y 4043 (SNI) a cuatro comprobaciones del runner (+5).
 
 
 def cargar_tablas():

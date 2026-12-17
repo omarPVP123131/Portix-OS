@@ -1,8 +1,11 @@
 // kernel/src/net/dhcp.rs — DHCP Dynamic IP Configuration Client (RFC 2131)
+// Sin deuda de `// SAFETY:` (RFC-0024, regla 7; T-214): clippy vigila que siga así.
+#![deny(clippy::undocumented_unsafe_blocks)]
 #![allow(dead_code)]
 
 use crate::drivers::net::nic;
 use crate::drivers::serial;
+use core::sync::atomic::{AtomicU8, Ordering};
 use super::udp::send_udp;
 use super::{set_ip, set_netmask, set_gateway, set_dns};
 
@@ -15,6 +18,7 @@ const MAGIC_COOKIE: [u8; 4] = [99, 130, 83, 99];
 const DHCP_XID: u32 = 0x3903F326;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
 pub enum DhcpState {
     Init,
     Discovering,
@@ -22,20 +26,23 @@ pub enum DhcpState {
     Bound,
 }
 
-static mut DHCP_STATE: DhcpState = DhcpState::Init;
-static mut OFFERED_IP: [u8; 4] = [0, 0, 0, 0];
-static mut SERVER_IP: [u8; 4] = [0, 0, 0, 0];
+/// Estado del cliente (un `DhcpState`). Atómico porque `net::poll` corre en
+/// cualquier CPU: dos tramas pueden llegar a la vez y solo una hace cada paso.
+static DHCP_STATE: AtomicU8 = AtomicU8::new(DhcpState::Init as u8);
+
+/// Pasa de `from` a `to`; `false` si el estado ya no era `from` (otra trama se adelantó).
+fn advance(from: DhcpState, to: DhcpState) -> bool {
+    DHCP_STATE.compare_exchange(from as u8, to as u8, Ordering::SeqCst, Ordering::SeqCst).is_ok()
+}
 
 pub fn start() {
-    unsafe {
-        DHCP_STATE = DhcpState::Discovering;
-    }
+    DHCP_STATE.store(DhcpState::Discovering as u8, Ordering::SeqCst);
     serial::write_str("[DHCP] Broadcasting DHCP Discover...\n");
     let _ = send_dhcp_discover();
 }
 
 pub fn is_bound() -> bool {
-    unsafe { DHCP_STATE == DhcpState::Bound }
+    DHCP_STATE.load(Ordering::SeqCst) == DhcpState::Bound as u8
 }
 
 fn send_dhcp_discover() -> Result<(), &'static str> {
@@ -158,47 +165,35 @@ pub fn handle_packet(payload: &[u8]) {
         off = data_end;
     }
 
-    unsafe {
-        match (DHCP_STATE, msg_type) {
-            (DhcpState::Discovering, DHCP_OFFER) => {
-                OFFERED_IP = yiaddr;
-                SERVER_IP = server_id;
-                DHCP_STATE = DhcpState::Requesting;
-                serial::write_str("[DHCP] Received Offer: IP ");
-                print_ip(&yiaddr);
-                serial::write_str(" from server ");
-                print_ip(&server_id);
-                serial::write_str(". Sending Request...\n");
-                let _ = send_dhcp_request(yiaddr, server_id);
-            }
-            (DhcpState::Requesting, DHCP_ACK) => {
-                DHCP_STATE = DhcpState::Bound;
-                set_ip(yiaddr);
-                set_netmask(netmask);
-                set_gateway(router);
-                set_dns(dns);
-                if dns != [0, 0, 0, 0] {
-                    RESOLV_PENDIENTE.store(true, core::sync::atomic::Ordering::SeqCst);
-                }
-                serial::write_str("[DHCP] Lease Bound! Assigned IP: ");
-                print_ip(&yiaddr);
-                serial::write_str(" Netmask: ");
-                print_ip(&netmask);
-                serial::write_str(" Gateway: ");
-                print_ip(&router);
-                serial::write_str(" DNS: ");
-                print_ip(&dns);
-                serial::write_str("\n");
-            }
-            _ => {}
+    match msg_type {
+        DHCP_OFFER if advance(DhcpState::Discovering, DhcpState::Requesting) => {
+            // Una sola escritura: la suite busca la línea entera (ver serial::linea).
+            serial::linea(format_args!("[DHCP] Received Offer: IP {} from server {}. Sending Request...\n",
+                Ipv4Text(yiaddr), Ipv4Text(server_id)));
+            let _ = send_dhcp_request(yiaddr, server_id);
         }
+        DHCP_ACK if advance(DhcpState::Requesting, DhcpState::Bound) => {
+            set_ip(yiaddr);
+            set_netmask(netmask);
+            set_gateway(router);
+            set_dns(dns);
+            if dns != [0, 0, 0, 0] {
+                RESOLV_PENDIENTE.store(true, Ordering::SeqCst);
+            }
+            // Una sola escritura: la suite busca la línea entera (ver serial::linea).
+            serial::linea(format_args!("[DHCP] Lease Bound! Assigned IP: {} Netmask: {} Gateway: {} DNS: {}\n",
+                Ipv4Text(yiaddr), Ipv4Text(netmask), Ipv4Text(router), Ipv4Text(dns)));
+        }
+        _ => {}
     }
 }
 
-fn print_ip(ip: &[u8]) {
-    for i in 0..4 {
-        serial::write_usize(ip[i] as usize);
-        if i < 3 { serial::write_byte(b'.'); }
+/// Dirección IPv4 en decimal con puntos, para escribirla dentro de una traza de una línea.
+struct Ipv4Text([u8; 4]);
+
+impl core::fmt::Display for Ipv4Text {
+    fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+        write!(f, "{}.{}.{}.{}", self.0[0], self.0[1], self.0[2], self.0[3])
     }
 }
 

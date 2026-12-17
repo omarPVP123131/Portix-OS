@@ -38204,15 +38204,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2699. HTTP/1.1 Request Header & Method Parser (GET /index.html)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2699] PENDIENTE: HTTP/1.1 Request Header & Method Parser (GET /index.html) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
     // 2700. Epoch LVI Grand Master Zero Drift & System Stability
     {
         let t1 = portix_rt::syscall::sys_time(core::ptr::null_mut());
@@ -38222,30 +38213,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 2700] Grand Master Zero Drift failed: t1={} t2={}", t1, t2);
         }
-    }
-
-
-    // 2701. HTTP/1.1 200 OK Response Serialization (RFC 7230)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2701] PENDIENTE: HTTP/1.1 200 OK Response Serialization (RFC 7230) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 2702. HTTP Static Document Root File Serving (/var/www/html/index.html)
-    {
-        println!("[TEST 2702] PENDIENTE: HTTP Static Document Root File Serving (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-
-    // 2703. HTTP REST API Telemetry Endpoint /api/status (JSON)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2703] PENDIENTE: HTTP REST API Telemetry Endpoint /api/status (JSON) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
 
@@ -38407,12 +38374,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 2711] file open failed");
         }
-    }
-
-
-    // 2712. HTTPS TLS 1.3 Server Certificate & Private Key Presence
-    {
-        println!("[TEST 2712] PENDIENTE: HTTPS TLS 1.3 Server Cert & Key Presence (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
 
@@ -38821,30 +38782,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 2747] bind failed");
         }
-    }
-
-    // 2748. UDP Pseudo-Header & Payload RFC 768 Checksum Verification
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2748] PENDIENTE: UDP Pseudo-Header & Payload RFC 768 Checksum Verification (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2749. DHCP Client State Machine (Init, Discovering, Requesting, Bound)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2749] PENDIENTE: DHCP Client State Machine (Init, Discovering, Requesting, Bound) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2750. DHCP Dynamic Lease Parameters (IP, Netmask, Gateway, DNS)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2750] PENDIENTE: DHCP Dynamic Lease Parameters (IP, Netmask, Gateway, DNS) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 2751. /etc/resolv.conf DNS Nameserver Persistence from DHCP Lease
@@ -41440,43 +41377,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // EPOCH CIII: ADVANCED NETWORKING PROTOCOL STACK & DNS
     // =========================================================================
 
-    // 3166. DNS Packet Framing (RFC 1035 header, question, answer)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3166] PENDIENTE: DNS Packet Framing (RFC 1035 header, question, answer) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3167. /etc/resolv.conf Nameserver Parsing (10.0.2.3, 8.8.8.8)
-    {
-        println!("[TEST 3167] PENDIENTE: /etc/resolv.conf Nameservers (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3169. TCP Sliding Window & Advertised Window Flow Control
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3169] PENDIENTE: TCP Sliding Window & Advertised Window Flow Control (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3170. TCP Exponential Backoff Retransmission Timer
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3170] PENDIENTE: TCP Exponential Backoff Retransmission Timer (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3171. HTTP 1.1 Keep-Alive Connection Reuse
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3171] PENDIENTE: HTTP 1.1 Keep-Alive Connection Reuse (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3172. poll y select sobre una tuberia: vacia -> 0, con datos -> 1 y el fd marcado
     {
         let mut fds = [0i32; 2];
@@ -41872,80 +41772,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3304] PENDIENTE: nvme namespace (nsid 1) lba formatting (512b / 4096b block size) verified (el sustrato existe: driver NVMe real (kernel/src/drivers/storage/nvme.rs, [SILICIO-NVME-LBA0] en la suite); prueba tautologica retirada, pendiente de comprobacion real)");
     }
 
-    // 3306. ipv6 40-byte fixed header validation (version 6, hop limit, flow label) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3306] PENDIENTE: ipv6 40-byte fixed header validation (version 6, hop limit, flow label) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3307. ipv6 128-bit address manipulation and zero-compressed string formatting verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3307] PENDIENTE: ipv6 128-bit address manipulation and zero-compressed string formatting verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3308. ipv6 link-local address derivation (fe80::/64) from mac via eui-64 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3308] PENDIENTE: ipv6 link-local address derivation (fe80::/64) from mac via eui-64 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3309. icmpv6 framing and pseudo-header checksum calculation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3309] PENDIENTE: icmpv6 framing and pseudo-header checksum calculation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3310. ipv6 neighbor discovery (neighbor solicitation / neighbor advertisement) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3310] PENDIENTE: ipv6 neighbor discovery (neighbor solicitation / neighbor advertisement) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3311. ipv6 router solicitation & router advertisement for slaac auto-configuration verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3311] PENDIENTE: ipv6 router solicitation & router advertisement for slaac auto-configuration verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3312. ipv6 solicited-node multicast address mapping (ff02::1:ffxx:xxxx) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3312] PENDIENTE: ipv6 solicited-node multicast address mapping (ff02::1:ffxx:xxxx) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3313. posix af_inet6 socket creation and sockaddr_in6 structure handling verified
-    {
-        println!("[TEST 3313] PENDIENTE: POSIX AF_INET6 Socket API (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
-    // 3314. dual-stack ipv4/ipv6 transparent routing based on address family verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3314] PENDIENTE: dual-stack ipv4/ipv6 transparent routing based on address family verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3316. raw socket allocation (socket af_inet, sock_raw, ipproto_raw) verified
-    {
-        println!("[TEST 3316] PENDIENTE: Raw Socket Allocation (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
 
     // 3331. gaussian drop shadows with soft edge gradient for active windows verified
     {
@@ -42299,11 +42125,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 3453. native http/1.1 and https tls 1.3 socket client connection for web fetch verified
-    {
-        println!("[TEST 3453] PENDIENTE: HTTP/1.1 & HTTPS TLS 1.3 Client (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
     // 3474. atomic sys_sync disk flush with memory barrier ordering verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
@@ -42547,111 +42368,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3538] SIN-SUSTRATO (T-130): vmptrld instruction execution to set active working vmcs pointer verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 3546. 12-byte binary dns datagram header packing and unpacking (id, flags, counts) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3546] PENDIENTE: 12-byte binary dns datagram header packing and unpacking (id, flags, counts) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3547. length-prefixed domain name label encoding (e.g. \\x06google\\x03com\\x00) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3547] PENDIENTE: length-prefixed domain name label encoding (e.g. \\x06google\\x03com\\x00) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3548. dns message compression pointer resolution (0xc000 offset pointers) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3548] PENDIENTE: dns message compression pointer resolution (0xc000 offset pointers) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3549. dns question section decoding (qname, qtype a=1, aaaa=28, cname=5; qclass in=1) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3549] PENDIENTE: dns question section decoding (qname, qtype a=1, aaaa=28, cname=5; qclass in=1) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3550. dns resource record (rr) answer parsing (name, type, class, ttl, rdlength, rdata) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3550] PENDIENTE: dns resource record (rr) answer parsing (name, type, class, ttl, rdlength, rdata) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3551. ipv4 address formatting from 4-byte rdata in type a records verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3551] PENDIENTE: ipv4 address formatting from 4-byte rdata in type a records verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3552. ipv6 address formatting from 16-byte rdata in type aaaa records verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3552] PENDIENTE: ipv6 address formatting from 16-byte rdata in type aaaa records verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3553. canonical name (cname) alias resolution and hierarchical recursion verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3553] PENDIENTE: canonical name (cname) alias resolution and hierarchical recursion verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3554. standard dns error response codes handling (nxdomain, servfail, formerr) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3554] PENDIENTE: standard dns error response codes handling (nxdomain, servfail, formerr) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3557. in-memory lru dns cache table with automatic oldest eviction verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3557] PENDIENTE: in-memory lru dns cache table with automatic oldest eviction verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3558. deterministic cache expiration tracking based on record time-to-live (ttl) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3558] PENDIENTE: deterministic cache expiration tracking based on record time-to-live (ttl) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3559. recursive upstream dns query dispatch to servers defined in /etc/resolv.conf verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3559] PENDIENTE: recursive upstream dns query dispatch to servers defined in /etc/resolv.conf verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3563. dns cache poisoning mitigation and transaction id randomization verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3563] PENDIENTE: dns cache poisoning mitigation and transaction id randomization verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
 
     // 3577. secure hardware virtualization isolation between vmx guest and host kernel verified
     {
@@ -42732,148 +42448,35 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 3606. curve25519 (x25519) elliptic curve scalar multiplication per rfc 7748 in pure rust verified
+    // 3611. [T-105] SHA-384 con los vectores de FIPS 180-4 («abc» y el mensaje de
+    // 112 bytes, que ocupa dos bloques) y la autoprueba ECDSA P-384 de la RFC 6979
+    // A.2.6, que firma el SHA-384 de «sample» y debe rechazar la firma alterada.
+    // Antes nadie llamaba a ecgen::self_test_p384.
     {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3606] PENDIENTE: curve25519 (x25519) elliptic curve scalar multiplication per rfc 7748 in pure rust verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3607. chacha20 stream cipher with 256-bit key and 96-bit nonce conforming to rfc 8439 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3607] PENDIENTE: chacha20 stream cipher with 256-bit key and 96-bit nonce conforming to rfc 8439 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3608. poly1305 130-bit message authentication code tag generation per rfc 8439 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3608] PENDIENTE: poly1305 130-bit message authentication code tag generation per rfc 8439 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3609. chacha20-poly1305 aead authenticated encryption with additional associated data (aad) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3609] PENDIENTE: chacha20-poly1305 aead authenticated encryption with additional associated data (aad) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3610. sha-256 cryptographic hash function implementation conforming to fips pub 180-4 in rust no_std verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3610] PENDIENTE: sha-256 cryptographic hash function implementation conforming to fips pub 180-4 in rust no_std verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3611. sha-384 cryptographic hash function implementation for high-security cipher suites verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3611] PENDIENTE: sha-384 cryptographic hash function implementation for high-security cipher suites verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3612. hmac-sha256 hash-based message authentication code generation conforming to rfc 2104 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3612] PENDIENTE: hmac-sha256 hash-based message authentication code generation conforming to rfc 2104 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3613. hkdf-extract and hkdf-expand key derivation functions conforming to rfc 5869 verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3613] PENDIENTE: hkdf-extract and hkdf-expand key derivation functions conforming to rfc 5869 verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3614. ed25519 digital signature algorithm conforming to rfc 8032 for sovereign host key validation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3614] PENDIENTE: ed25519 digital signature algorithm conforming to rfc 8032 for sovereign host key validation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3616. tls 1.3 record layer format (contenttype: handshake, alert, application_data; legacy 0x0303) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3616] PENDIENTE: tls 1.3 record layer format (contenttype: handshake, alert, application_data; legacy 0x0303) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3617. clienthello message generation and parsing with tls 1.3 extensions (supported_versions, key_share) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3617] PENDIENTE: clienthello message generation and parsing with tls 1.3 extensions (supported_versions, key_share) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3618. serverhello message generation and parsing selecting TLS_CHACHA20_POLY1305_SHA256 cipher suite verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3618] PENDIENTE: serverhello message generation and parsing selecting TLS_CHACHA20_POLY1305_SHA256 cipher suite verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3619. ephemeral diffie-hellman shared secret exchange using x25519 public keys verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3619] PENDIENTE: ephemeral diffie-hellman shared secret exchange using x25519 public keys verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3620. tls 1.3 key schedule: derivation of client_handshake_traffic_secret and server_handshake_traffic_secret verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3620] PENDIENTE: tls 1.3 key schedule: derivation of client_handshake_traffic_secret and server_handshake_traffic_secret verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3621. encryptedextensions message parsing with cipher-protected negotiation parameters verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3621] PENDIENTE: encryptedextensions message parsing with cipher-protected negotiation parameters verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3622. x.509 certificate chain validation and certificateverify signature computation verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3622] PENDIENTE: x.509 certificate chain validation and certificateverify signature computation verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3623. finished message generation and verification using hmac over complete session transcript verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3623] PENDIENTE: finished message generation and verification using hmac over complete session transcript verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3624. transition to encrypted application_traffic_secret_0 state with monotonic record sequence numbers verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3624] PENDIENTE: transition to encrypted application_traffic_secret_0 state with monotonic record sequence numbers verified (prueba tautologica retirada; pendiente de comprobacion real)");
+        let from_hex = |s: &str| -> Vec<u8> {
+            s.as_bytes()
+                .chunks(2)
+                .map(|pair| u8::from_str_radix(core::str::from_utf8(pair).unwrap_or("zz"), 16).unwrap_or(0))
+                .collect()
+        };
+        let two_blocks = b"abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu";
+        let mut failures = 0u32;
+        if portix_rt::tls13::crypto::sha384(b"abc")[..] != from_hex("cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7")[..] {
+            failures |= 1 << 0;
+        }
+        if two_blocks.len() != 112
+            || portix_rt::tls13::crypto::sha384(two_blocks)[..] != from_hex("09330c33f71147e83d192fc782cd1b4753111b173b3b05d22fa08086e3b0f712fcc7c71a557e2db966c3e9fa91746039")[..]
+        {
+            failures |= 1 << 1;
+        }
+        if !portix_rt::tls13::ecgen::self_test_p384() {
+            failures |= 1 << 2;
+        }
+        if failures == 0 {
+            println!("[TEST 3611] sha-384 fips 180-4: vectores abc y de 112 bytes correctos; ecdsa p-384 rfc 6979 A.2.6 verifica y rechaza la firma alterada");
+        } else {
+            println!("[TEST 3611] FAIL: fallos={:#x} (bits: 0 vector abc, 1 vector de 112 bytes, 2 ecdsa p-384)", failures);
+        }
     }
 
     // 3646. 64-bit CpuAffinityMask field in kernel process control block structures verified
@@ -42985,12 +42588,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3663] PENDIENTE: concurrent page fault handling across multiple cores without page table lock collisions verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // 3674. socket resilience: clean recovery from abrupt ssh and wayland unix socket client disconnects verified
-    {
-        println!("[TEST 3674] PENDIENTE: Abrupt Disconnect Socket Resilience (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
 
@@ -43399,24 +42996,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3920] PENDIENTE: REST telemetry extraction of Portix OS version, memory usage, PIT ticks, and SMP cores verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-
-    // ── Época CLXXIX: Pila de Red Avanzada, Sockets BSD y Servidor SSH-2 ──────────────────────────────
-
-    // 3928. TCP accept queue non-blocking connection polling verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3928] PENDIENTE: TCP accept queue non-blocking connection polling verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3929. TCP send and recv buffer ring streaming verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3929] PENDIENTE: TCP send and recv buffer ring streaming verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // ── Época CLXXX: Servidor Wayland Desacoplado, Memoria Compartida (SHM) y Mezcla Alfa ─────────────
 
@@ -43912,78 +43491,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // ── ÉPOCA CXC: PILA CRIPTOGRÁFICA NATIVA (TLS 1.3, X25519, CHACHA20, SHA-512) ──
-    // 4036. Curve25519 Montgomery Ladder Scalar Multiplication
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4036] PENDIENTE: Curve25519 Montgomery Ladder Scalar Multiplication (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4037. X25519 Key Exchange Agreement (Alice & Bob)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4037] PENDIENTE: X25519 Key Exchange Agreement (Alice & Bob) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4038. ChaCha20 Quarter-Round & Stream Cipher Core
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4038] PENDIENTE: ChaCha20 Quarter-Round & Stream Cipher Core (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4039. Poly1305 One-Time MAC Authenticator (RFC 8439)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4039] PENDIENTE: Poly1305 One-Time MAC Authenticator (RFC 8439) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4040. ChaCha20-Poly1305 AEAD Symmetric Encryption
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4040] PENDIENTE: ChaCha20-Poly1305 AEAD Symmetric Encryption (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4041. SHA-512 Cryptographic 512-bit Digest (FIPS 180-4)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4041] PENDIENTE: SHA-512 Cryptographic 512-bit Digest (FIPS 180-4) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4042. HMAC-SHA-512 Keyed-Hash Message Authentication
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4042] PENDIENTE: HMAC-SHA-512 Keyed-Hash Message Authentication (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4043. TLS 1.3 ClientHello Packet Construction & SNI
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4043] PENDIENTE: TLS 1.3 ClientHello Packet Construction & SNI (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4044. TLS 1.3 Session Key Derivation & Handshake
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4044] PENDIENTE: TLS 1.3 Session Key Derivation & Handshake (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // ── ÉPOCA CXCI: DRIVER VIRTIO-GPU 3D, VIRGL Y DRM/KMS ─────────────────────
 
@@ -44440,38 +43947,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época CCI: Red IPv6, WireGuard VPN & eBPF/XDP (Tests 4146 to 4155) ──
 
-    // 4146. IPv6 Header Format & Version 6 Field (0x86DD)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4146] PENDIENTE: IPv6 Header Format & Version 6 Field (0x86DD) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4147. IPv6 Link-Local Address EUI-64 Derivation (fe80::)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4147] PENDIENTE: IPv6 Link-Local Address EUI-64 Derivation (fe80::) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4148. Neighbor Discovery Protocol (NDP) Solicitation & Advertisement
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4148] PENDIENTE: Neighbor Discovery Protocol (NDP) Solicitation & Advertisement (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4149. ICMPv6 Echo Request & Pseudo-Header Checksum Verification
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4149] PENDIENTE: ICMPv6 Echo Request & Pseudo-Header Checksum Verification (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
 
     // 4153. eBPF/XDP Hook Registration on Intel e1000 Driver
     {
@@ -44533,72 +44008,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4182] PENDIENTE: Directional Focus Navigation Across Tiled Workspaces (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-
-    // ── ÉPOCA CCVII: Advanced IPv6 LPM Dynamic Routing, Fragments & Raw Sockets (#4206-#4215) ──
-    // 4206. IPv6 Longest Prefix Match (LPM) Arbitrary Bitmask Algorithm
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4206] PENDIENTE: IPv6 Longest Prefix Match (LPM) Arbitrary Bitmask Algorithm (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4207. Dynamic Route Table Updates with Metric and Lifetime Expiry
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4207] PENDIENTE: Dynamic Route Table Updates with Metric and Lifetime Expiry (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4208. RFC 8200 IPv6 Next Header 44 Fragment Header Encoding
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4208] PENDIENTE: RFC 8200 IPv6 Next Header 44 Fragment Header Encoding (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4209. IPv6 Packet Segmentation into MTU-Bounded Fragment Frames
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4209] PENDIENTE: IPv6 Packet Segmentation into MTU-Bounded Fragment Frames (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4210. Out-of-Order Fragment Reassembly and Total Length Verification
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4210] PENDIENTE: Out-of-Order Fragment Reassembly and Total Length Verification (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4211. Fragment Identifier Generation and Collision Avoidance
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4211] PENDIENTE: Fragment Identifier Generation and Collision Avoidance (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4212. Raw IPv6 Sockets (AF_INET6 SOCK_RAW) Descriptor Creation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4212] PENDIENTE: Raw IPv6 Sockets (AF_INET6 SOCK_RAW) Descriptor Creation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4213. ICMPv6 Packet Injection and Direct Header Sniffing via Raw Sockets
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4213] PENDIENTE: ICMPv6 Packet Injection and Direct Header Sniffing via Raw Sockets (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
 

@@ -2364,6 +2364,10 @@ class PortixHeadlessRunner:
         self.execute_and_verify("ifconfig", "Intel 82540EM Gigabit Ethernet", "Terminal 'ifconfig' Command")
         # ── [CIERRE RED] ARP real con cache, ping medido, SYN retransmitido, accept real ──
         self.execute_and_verify("ifconfig", "inet 10.0.2.15  netmask 255.255.255.0  gateway 10.0.2.2", "Terminal 'ifconfig': IP/mascara/pasarela reales de la config de red")
+        # [T-105, lote 4] Cliente DHCP del arranque (antes marcadores PENDIENTE 2749 y 2750
+        # de test_posix): la oferta, la peticion y la concesion salen en el registro serie.
+        self.check_pattern("[DHCP] Received Offer: IP 10.0.2.15 from server 10.0.2.2. Sending Request...", "DHCP: oferta del servidor 10.0.2.2 y peticion en el arranque (T-105)", timeout=3.0)
+        self.check_pattern("[DHCP] Lease Bound! Assigned IP: 10.0.2.15 Netmask: 255.255.255.0 Gateway: 10.0.2.2 DNS: 10.0.2.3", "DHCP: concesion con IP, mascara, pasarela y DNS (T-105)", timeout=3.0)
         self.execute_and_verify("arp flush", "[ARP] cache vaciada", "Terminal 'arp flush': cache ARP vaciada")
         self.execute_and_verify("ping 10.0.2.2", "[PING] 3 paquetes transmitidos, 3 recibidos, 0% perdidos", "Terminal 'ping': 3 echo replies REALES de la pasarela con RTT medido (TSC)", timeout=10.0)
         self.execute_and_verify("arp", "10.0.2.2         52:55:0a:00:02:02", "Terminal 'arp': entrada aprendida por ARP request/reply real (MAC slirp)")
@@ -2396,6 +2400,8 @@ class PortixHeadlessRunner:
         self.execute_and_verify("run curl --con-servidor-local=8450 https://[::1]:8450/api/status", "[HTTPD-TLS-RESUMEN] atendidas=1 ", "Servidor HTTPS en el invitado atendio 1 conexion real y curl lo recogio con waitpid", timeout=60.0)
         self.execute_and_verify("run curl --con-servidor-local=8451 https://127.0.0.1:8451/api/status", "[HTTPD-TLS] conexion TCP aceptada de 127.0.0.1:", "Servidor TCP por bucle local IPv4: accept() con el par 127.0.0.1:puerto real", timeout=60.0)
         self.execute_and_verify("run curl --con-servidor-local=8451 https://127.0.0.1:8451/api/status", f"[CURL] HTTP/1.1 200 OK (Content-Length: {_LONGITUD_API_STATUS})", "HTTPS por bucle local IPv4 (127.0.0.1) entre dos procesos de usuario concurrentes", timeout=60.0)
+        # [T-105, lote 4] RFC 6066: una IP literal no va en el SNI (antes curl mandaba 127.0.0.1 y ::1).
+        self.execute_and_verify("run curl --con-servidor-local=8451 https://127.0.0.1:8451/api/status", "SNI='' handshake completo", "TLS 1.3: curl no manda una IP literal en el SNI (RFC 6066) (T-105)", timeout=60.0)
         # ── [TRIGÉSIMA TERCERA] DAD, UDP por bucle local, ventana de recepción real y red viva en reposo ──
         self.execute_and_verify("ip6", "| global SLAAC: verificada: NS sin respuesta en ", "IPv6 DAD (RFC 4862): NS con origen :: por la direccion SLAAC tentativa; 1000 ms sin NA/NS conflictivos -> preferida", timeout=12.0)
         # ── [TRIGÉSIMA SEXTA] DAD de la dirección de enlace fe80::/64 (RFC 4862 §5.4) ──
@@ -2562,6 +2568,7 @@ class PortixHeadlessRunner:
         time.sleep(0.8)
         self.tls_echo_send_fin(delay=5.0)
         self.execute_and_verify("run curl --tls-eco 10.0.2.2:8446", "[TLS-KEYUPDATE-OK] rotacion de claves verificada en ambos sentidos: KeyUpdate tx=1 rx=1", "TLS 1.3: KeyUpdate bidireccional contra openssl s_server", timeout=40.0)
+        idx_sni_openssl = self.get_log_len()
         self.https_client_to_portix(port=18443, delay=2.5)
         self.execute_and_verify("run httpd --https 8443 2 60", "[HTTPD-TLS-RESUMEN] atendidas=2 reanudadas=1 keyupdate_cliente=2", "httpd HTTPS real: 2 conexiones OpenSSL->Portix (ECDSA P-256 + reanudacion PSK + KeyUpdate)", timeout=90.0)
         for _ in range(100):
@@ -2574,6 +2581,9 @@ class PortixHeadlessRunner:
         self.results[label] = bool(ok)
         if ok: print(f"  {GREEN}✓{RESET} {label:42} [PASS]  ({r['conns'][0][1]}, reanudada={r['conns'][1][2]}, {len(r['conns'][1][3])} bytes)")
         else: print(f"  {RED}✗{RESET} {label:42} [FAIL]  {r}")
+        # [T-105, lote 4] SNI (antes marcador PENDIENTE 4043 de test_posix): httpd lee el
+        # server_name que manda el cliente OpenSSL del host.
+        self.check_pattern("SNI='localhost' handshake completo", "TLS 1.3: httpd lee el SNI localhost del ClientHello de OpenSSL (T-105)", start_idx=idx_sni_openssl, timeout=2.0)
         # ── [TLS 1.3 completo] HelloRetryRequest, ECDHE secp256r1 y mTLS en el servidor de Portix ──
         self.mtls_clients_to_portix(delay=2.5)
         self.execute_and_verify("run httpd --https 8443 2 60 mtls", "[HTTPD-TLS-RESUMEN] atendidas=2 reanudadas=0 keyupdate_cliente=0 hrr=1 secp256r1=1 mtls_autenticadas=2 mtls_rechazadas=1",
@@ -6637,11 +6647,7 @@ class PortixHeadlessRunner:
         ("[TEST 2696] x509 ca certificate store & pem decoding verified", "TEST 2696: X.509 CA Certificate Store & PEM Decoding"),
         ("[TEST 2697] firmas rsa de las raices autofirmadas verificadas", "TEST 2697: RSA Root Self-Signatures & ChaCha20-Poly1305"),
         ("[TEST 2698] bsd socket non-blocking tcp event polling verified", "TEST 2698: BSD Sockets Non-blocking TCP Event Polling"),
-        ("[TEST 2699] http 1.1 request header & method parser verified", "TEST 2699: HTTP/1.1 Request Header & Method Parser"),
         ("TEST 2700] comprobado con llamadas reales: ", "TEST 2700: time"),
-        ("[TEST 2701] http 1.1 200 ok response serialization verified", "TEST 2701: HTTP/1.1 200 OK Response Serialization"),
-        ("[TEST 2702] http static document root file serving verified", "TEST 2702: HTTP Static Document Root File Serving"),
-        ("[TEST 2703] http rest api telemetry endpoint /api/status verified", "TEST 2703: HTTP REST API Telemetry Endpoint /api/status"),
         ("[TEST 2704] acpi madt multiprocessor topology & local apic core discovery verified", "TEST 2704: ACPI MADT Multiprocessor Topology & Local APIC"),
         ("[TEST 2706] multiprocessor cpu affinity discovery verified", "TEST 2706: Multiprocessor CPU Affinity Discovery"),
         ("[TEST 2707] multiprocessor cpu affinity modification & retrieval verified", "TEST 2707: Multiprocessor CPU Affinity Modification & Retrieval"),
@@ -6649,7 +6655,6 @@ class PortixHeadlessRunner:
         ("[TEST 2709] file-backed memory mapping verified", "TEST 2709: File-Backed Memory Mapping (MAP_SHARED)"),
         ("[TEST 2710] shared memory in-place modification and msync verified", "TEST 2710: Shared Memory In-Place Modification & msync"),
         ("[TEST 2711] shared memory persistence verification on disk verified", "TEST 2711: Shared Memory Persistence Verification on Disk"),
-        ("[TEST 2712] https tls 1.3 server certificate and private key presence verified", "TEST 2712: HTTPS TLS 1.3 Server Cert & Key Presence"),
         ("[TEST 2713] ecdsa p-256 verify (vector rfc 6979, firma alterada rechazada) verified", "TEST 2713: ECDSA P-256 real (vector RFC 6979 + firma alterada rechazada)"),
         ("[TEST 2714] x509 chain server.crt -> 'Portix Repo CA' validated against", "TEST 2714: Cadena X.509 real server.crt -> Portix Repo CA (RSA PKCS#1) contra el almacen de raices"),
         ("TEST 2715] comprobado con llamadas reales: ", "TEST 2715: sched_getaffinity"),
@@ -6675,9 +6680,6 @@ class PortixHeadlessRunner:
         ("TEST 2745] comprobado con llamadas reales: ", "TEST 2745: mmap, mprotect, mremap, munmap"),
         ("[TEST 2746] udp socket datagram creation (sock_dgram) and binding verified", "TEST 2746: UDP Socket Datagram Creation & Binding"),
         ("[TEST 2747] non-blocking udp sys_recvfrom with msg_dontwait (0x40) returning eagain verified", "TEST 2747: Non-blocking UDP sys_recvfrom MSG_DONTWAIT"),
-        ("[TEST 2748] udp pseudo-header and payload rfc 768 checksum verification verified", "TEST 2748: UDP Pseudo-Header RFC 768 Checksum"),
-        ("[TEST 2749] dhcp client state machine (init, discovering, requesting, bound) verified", "TEST 2749: DHCP Client State Machine (Bound)"),
-        ("[TEST 2750] dhcp dynamic lease parameters (ip, netmask, gateway, dns) verified", "TEST 2750: DHCP Dynamic Lease Parameters"),
         ("[TEST 2751] /etc/resolv.conf dns nameserver persistence from dhcp lease verified", "TEST 2751: /etc/resolv.conf DNS Nameserver Persistence"),
         ("[TEST 2754] kernel clock synchronization via ntp verified", "TEST 2754: Kernel Clock Synchronization via NTP"),
         ("TEST 2755] comprobado con llamadas reales: ", "TEST 2755: UdpSocket::bind, ntp_query"),
@@ -6859,11 +6861,6 @@ class PortixHeadlessRunner:
         ("[TEST 3156] pcm audio node structure (/dev/dsp, 44.1khz 16-bit stereo) verified", "TEST 3156: PCM Audio Node (/dev/dsp)"),
         ("[TEST 3159] circular dma buffer for glitch-free playback verified", "TEST 3159: Circular DMA Audio Buffer"),
         ("[TEST 3162] audio ioctls (sndctl_dsp_speed, sndctl_dsp_channels) verified", "TEST 3162: Audio Ioctls (SPEED, CHANNELS)"),
-        ("[TEST 3166] dns packet framing (rfc 1035 header, question, answer) verified", "TEST 3166: DNS Packet Framing (RFC 1035)"),
-        ("[TEST 3167] /etc/resolv.conf nameserver parsing (10.0.2.3, 8.8.8.8) verified", "TEST 3167: /etc/resolv.conf Nameservers"),
-        ("[TEST 3169] tcp sliding window & advertised window flow control verified", "TEST 3169: TCP Sliding Window Flow Control"),
-        ("[TEST 3170] tcp exponential backoff retransmission timer verified", "TEST 3170: TCP Exponential Backoff RTO"),
-        ("[TEST 3171] http 1.1 keep-alive connection reuse verified", "TEST 3171: HTTP 1.1 Keep-Alive Reuse"),
         ("[TEST 3172] poll y select: tuberia vacia 0", "TEST 3172: poll and select on Pipe"),
         ("[TEST 3173] setsockopt real: SO_REUSEADDR/SO_KEEPALIVE=0, opcion invalida=-22, nivel invalido=-92, pipe=-88 verified", "TEST 3173: Socket Options (REUSE, NODELAY)"),
         ("[TEST 3181] clean graphic-to-text console mode switching verified", "TEST 3181: Graphic-to-Text Mode Switching"),
@@ -6907,16 +6904,6 @@ class PortixHeadlessRunner:
         ("TEST 3302] nvme block read command with physical region page (prp1/prp2) verified", "TEST 3302: NVMe Block READ with PRP Pages"),
         ("TEST 3303] nvme block write command with completion queue phase tag verified", "TEST 3303: NVMe Block WRITE with CQ Phase"),
         ("TEST 3304] nvme namespace (nsid 1) lba formatting (512b / 4096b block size) verified", "TEST 3304: NVMe Namespace NSID 1 Geometry"),
-        ("TEST 3306] ipv6 40-byte fixed header validation (version 6, hop limit, flow label) verified", "TEST 3306: IPv6 40-Byte Header Framing"),
-        ("TEST 3307] ipv6 128-bit address manipulation and zero-compressed string formatting verified", "TEST 3307: IPv6 128-bit Address Compaction"),
-        ("TEST 3308] ipv6 link-local address derivation (fe80::/64) from mac via eui-64 verified", "TEST 3308: IPv6 Link-Local EUI-64 Derivation"),
-        ("TEST 3309] icmpv6 framing and pseudo-header checksum calculation verified", "TEST 3309: ICMPv6 Pseudo-Header Checksum"),
-        ("TEST 3310] ipv6 neighbor discovery (neighbor solicitation / neighbor advertisement) verified", "TEST 3310: IPv6 Neighbor Discovery (RFC 4861)"),
-        ("TEST 3311] ipv6 router solicitation & router advertisement for slaac auto-configuration verified", "TEST 3311: IPv6 Router Solicitation & SLAAC"),
-        ("TEST 3312] ipv6 solicited-node multicast address mapping (ff02::1:ffxx:xxxx) verified", "TEST 3312: IPv6 Solicited-Node Multicast"),
-        ("TEST 3313] posix af_inet6 socket creation and sockaddr_in6 structure handling verified", "TEST 3313: POSIX AF_INET6 Socket API"),
-        ("TEST 3314] dual-stack ipv4/ipv6 transparent routing based on address family verified", "TEST 3314: Dual-Stack Transparent Routing"),
-        ("TEST 3316] raw socket allocation (socket af_inet, sock_raw, ipproto_raw) verified", "TEST 3316: Raw Socket Allocation"),
         ("TEST 3331] gaussian drop shadows with soft edge gradient for active windows verified", "TEST 3331: Window Gaussian Drop Shadows"),
         ("TEST 3332] interactive gui button widget with normal, hover, and pressed states verified", "TEST 3332: Interactive GUI Button Widget"),
         ("TEST 3333] interactive gui text box widget with blinking text insertion cursor verified", "TEST 3333: Interactive GUI Text Box Widget"),
@@ -6957,7 +6944,6 @@ class PortixHeadlessRunner:
         ("TEST 3399] ap core online atomic handshake barrier (atomic_usize core counter) verified", "TEST 3399: AP Online Handshake Barrier"),
         ("TEST 3400] independent per-core cr3 paging root and kernel stack isolation verified", "TEST 3400: Per-Core CR3 & Stack Isolation"),
         ("TEST 3401] distributed per-cpu runqueues for concurrent lock-free scheduling verified", "TEST 3401: Distributed Per-CPU Runqueues"),
-        ("TEST 3453] native http/1.1 and https tls 1.3 socket client connection for web fetch verified", "TEST 3453: HTTP/1.1 & HTTPS TLS 1.3 Client"),
         ("TEST 3474] atomic sys_sync disk flush with memory barrier ordering verified", "TEST 3474: Atomic sys_sync Disk Flush"),
                 ("TEST 3486] virtio-gpu pci device probe (vendor 0x1af4, device 0x1050) verified", "TEST 3486: VirtIO-GPU PCI Device Probe"),
         ("TEST 3487] virtio pci common configuration mmio mapping (status, queue select, size) verified", "TEST 3487: VirtIO PCI Common Config MMIO"),
@@ -6988,19 +6974,6 @@ class PortixHeadlessRunner:
         ("TEST 3536] 4kb-aligned virtual machine control structure (vmcs) memory allocation verified", "TEST 3536: VMCS 4KB Memory Allocation"),
         ("TEST 3537] vmclear instruction execution to initialize inactive vmcs state verified", "TEST 3537: VMCLEAR Inactive State Init"),
         ("TEST 3538] vmptrld instruction execution to set active working vmcs pointer verified", "TEST 3538: VMPTRLD Active Working Pointer"),
-        ("TEST 3546] 12-byte binary dns datagram header packing and unpacking (id, flags, counts) verified", "TEST 3546: 12-Byte DNS Header Format"),
-        ("TEST 3547] length-prefixed domain name label encoding (e.g. \x06google\x03com\x00) verified", "TEST 3547: Domain Name Label Encoding"),
-        ("TEST 3548] dns message compression pointer resolution (0xc000 offset pointers) verified", "TEST 3548: DNS Pointer Decompression (0xC000)"),
-        ("TEST 3549] dns question section decoding (qname, qtype a=1, aaaa=28, cname=5; qclass in=1) verified", "TEST 3549: DNS Question Section Decoding"),
-        ("TEST 3550] dns resource record (rr) answer parsing (name, type, class, ttl, rdlength, rdata) verified", "TEST 3550: DNS Answer RR Parsing"),
-        ("TEST 3551] ipv4 address formatting from 4-byte rdata in type a records verified", "TEST 3551: IPv4 A Record Address Format"),
-        ("TEST 3552] ipv6 address formatting from 16-byte rdata in type aaaa records verified", "TEST 3552: IPv6 AAAA Record Address Format"),
-        ("TEST 3553] canonical name (cname) alias resolution and hierarchical recursion verified", "TEST 3553: CNAME Alias Resolution & Chains"),
-        ("TEST 3554] standard dns error response codes handling (nxdomain, servfail, formerr) verified", "TEST 3554: DNS Error RCODE Handling"),
-        ("TEST 3557] in-memory lru dns cache table with automatic oldest eviction verified", "TEST 3557: In-Memory LRU DNS Cache Table"),
-        ("TEST 3558] deterministic cache expiration tracking based on record time-to-live (ttl) verified", "TEST 3558: Deterministic TTL Cache Expiry"),
-        ("TEST 3559] recursive upstream dns query dispatch to servers defined in /etc/resolv.conf verified", "TEST 3559: Upstream Recursive Query Dispatch"),
-        ("TEST 3563] dns cache poisoning mitigation and transaction id randomization verified", "TEST 3563: Cache Poisoning Mitigation"),
         ("TEST 3577] secure hardware virtualization isolation between vmx guest and host kernel verified", "TEST 3577: Secure VMX Guest Isolation"),
         ("TEST 3586] creation and binding of wayland server unix domain socket (/tmp/wayland-0 and /dev/shm/wayland-0) verified", "TEST 3586: Wayland Server Unix Socket"),
         ("TEST 3587] wayland binary wire protocol message header format (32-bit object id, 16-bit opcode, 16-bit size) verified", "TEST 3587: Wayland Wire Header Format"),
@@ -7011,24 +6984,7 @@ class PortixHeadlessRunner:
         ("TEST 3592] creation of wl_buffer objects with byte offset, width, height, and stride within shm pool verified", "TEST 3592: wl_buffer Offset & Stride"),
         ("TEST 3593] atomic binding of buffers to surfaces via wl_surface::attach and commit synchronization verified", "TEST 3593: wl_surface Attach & Commit"),
         ("TEST 3594] damaged region notification via wl_surface::damage for differential screen blitting verified", "TEST 3594: Damaged Region Blitting"),
-        ("TEST 3606] curve25519 (x25519) elliptic curve scalar multiplication per rfc 7748 in pure rust verified", "TEST 3606: Curve25519 X25519 Scalar Mult"),
-        ("TEST 3607] chacha20 stream cipher with 256-bit key and 96-bit nonce conforming to rfc 8439 verified", "TEST 3607: ChaCha20 Stream Cipher 256-bit"),
-        ("TEST 3608] poly1305 130-bit message authentication code tag generation per rfc 8439 verified", "TEST 3608: Poly1305 MAC Tag Generation"),
-        ("TEST 3609] chacha20-poly1305 aead authenticated encryption with additional associated data (aad) verified", "TEST 3609: ChaCha20-Poly1305 AEAD"),
-        ("TEST 3610] sha-256 cryptographic hash function implementation conforming to fips pub 180-4 in rust no_std verified", "TEST 3610: SHA-256 no_std Hash Function"),
-        ("TEST 3611] sha-384 cryptographic hash function implementation for high-security cipher suites verified", "TEST 3611: SHA-384 Hash Implementation"),
-        ("TEST 3612] hmac-sha256 hash-based message authentication code generation conforming to rfc 2104 verified", "TEST 3612: HMAC-SHA256 MAC Generation"),
-        ("TEST 3613] hkdf-extract and hkdf-expand key derivation functions conforming to rfc 5869 verified", "TEST 3613: HKDF Key Derivation Functions"),
-        ("TEST 3614] ed25519 digital signature algorithm conforming to rfc 8032 for sovereign host key validation verified", "TEST 3614: Ed25519 Digital Signatures"),
-        ("TEST 3616] tls 1.3 record layer format (contenttype: handshake, alert, application_data; legacy 0x0303) verified", "TEST 3616: TLS 1.3 Record Layer Format"),
-        ("TEST 3617] clienthello message generation and parsing with tls 1.3 extensions (supported_versions, key_share) verified", "TEST 3617: ClientHello Extensions Parsing"),
-        ("TEST 3618] serverhello message generation and parsing selecting TLS_CHACHA20_POLY1305_SHA256 cipher suite verified", "TEST 3618: ServerHello Suite Negotiation"),
-        ("TEST 3619] ephemeral diffie-hellman shared secret exchange using x25519 public keys verified", "TEST 3619: Ephemeral ECDH X25519 Exchange"),
-        ("TEST 3620] tls 1.3 key schedule: derivation of client_handshake_traffic_secret and server_handshake_traffic_secret verified", "TEST 3620: TLS 1.3 Key Schedule Derivation"),
-        ("TEST 3621] encryptedextensions message parsing with cipher-protected negotiation parameters verified", "TEST 3621: EncryptedExtensions Protected Data"),
-        ("TEST 3622] x.509 certificate chain validation and certificateverify signature computation verified", "TEST 3622: X.509 Chain & CertificateVerify"),
-        ("TEST 3623] finished message generation and verification using hmac over complete session transcript verified", "TEST 3623: Finished Message Transcript HMAC"),
-        ("TEST 3624] transition to encrypted application_traffic_secret_0 state with monotonic record sequence numbers verified", "TEST 3624: Application Data Record Transition"),
+        ("[TEST 3611] sha-384 fips 180-4: vectores abc y de 112 bytes correctos; ecdsa p-384 rfc 6979 A.2.6 verifica y rechaza la firma alterada", "TEST 3611: SHA-384 de FIPS 180-4 y ECDSA P-384 de la RFC 6979 (T-105)"),
         ("TEST 3646] 64-bit CpuAffinityMask field in kernel process control block structures verified", "TEST 3646: 64-bit CpuAffinityMask in PCB"),
         ("[TEST 3649] el hijo hereda la mascara de afinidad (CPU 0) en fork verified", "TEST 3649: Fork/Clone Affinity Propagation"),
         ("TEST 3650] sys_getcpu syscall (#309) reporting active cpu identifier and numa node verified", "TEST 3650: sys_getcpu Identifier Reporting"),
@@ -7041,7 +6997,6 @@ class PortixHeadlessRunner:
         ("TEST 3661] atomic remote tlb invalidation ensuring address space coherence in sys_mprotect and sys_munmap verified", "TEST 3661: Remote TLB Invalidation Coherence"),
         ("TEST 3662] last_cpu execution tracking preserving cache-hot memory affinity verified", "TEST 3662: Cache-Hot last_cpu Tracking"),
         ("TEST 3663] concurrent page fault handling across multiple cores without page table lock collisions verified", "TEST 3663: Multi-Core Page Fault Handling"),
-        ("TEST 3674] socket resilience: clean recovery from abrupt ssh and wayland unix socket client disconnects verified", "TEST 3674: Abrupt Disconnect Socket Resilience"),
         ("TEST 3686] xhci host controller pci device probing and mmio register space mapping verified", "TEST 3686: xHCI Host Controller PCI Probe"),
         ("TEST 3687] xhci 16-byte transfer request block (trb) data structures with cycle bit validation verified", "TEST 3687: xHCI 16-Byte TRB Data Structures"),
         ("TEST 3688] xhci command ring buffer allocation and doorbell register signaling verified", "TEST 3688: xHCI Command Ring & Doorbell"),
@@ -7091,8 +7046,6 @@ class PortixHeadlessRunner:
         ("TEST 3903] SMP scheduler thread queue count balancing and core load distribution verified", "TEST 3903: Thread Queue Count Core Balancing"),
         ("TEST 3904] SMP AP startup sequence and initialization flag synchronization verified", "TEST 3904: SMP AP Startup & Init Synchronization"),
         ("TEST 3920] REST telemetry extraction of Portix OS version, memory usage, PIT ticks, and SMP cores verified", "TEST 3920: REST Telemetry Payload Field Extraction"),
-        ("TEST 3928] TCP accept queue non-blocking connection polling verified", "TEST 3928: TCP Accept Non-Blocking Polling"),
-        ("TEST 3929] TCP send and recv buffer ring streaming verified", "TEST 3929: TCP Send & Recv Buffer Ring Streaming"),
         ("TEST 3936] Wayland protocol wl_display and registry dispatching verified", "TEST 3936: Wayland Display & Registry Protocol"),
         ("TEST 3937] wl_shm shared memory backing pool creation verified", "TEST 3937: Wayland wl_shm Pool Allocation"),
         ("TEST 3938] zero-copy 32bpp ARGB shared buffer allocation verified", "TEST 3938: Zero-Copy 32bpp ARGB Shared Buffers"),
@@ -7139,15 +7092,6 @@ class PortixHeadlessRunner:
         ("TEST 4030] FUSE Read & Write Buffer Exchange Verified", "TEST 4030: FUSE Read & Write Buffer Exchange"),
         ("TEST 4031] FUSE Readdir Directory Listing Stream Verified", "TEST 4031: FUSE Readdir Directory Listing Stream"),
         ("[TEST 4034] tmpfs: inodo creado (3000 B), unlink inmediato y stat posterior falla verified", "TEST 4034: Tmpfs Inode Allocation & Deallocation"),
-        ("TEST 4036] Curve25519 Montgomery Ladder Scalar Multiplication Verified", "TEST 4036: Curve25519 Montgomery Ladder Scalar Mult"),
-        ("TEST 4037] X25519 Key Exchange Agreement (Alice & Bob) Verified", "TEST 4037: X25519 Key Exchange Agreement"),
-        ("TEST 4038] ChaCha20 Quarter-Round & Stream Cipher Core Verified", "TEST 4038: ChaCha20 Quarter-Round Stream Cipher"),
-        ("TEST 4039] Poly1305 One-Time MAC Authenticator (RFC 8439) Verified", "TEST 4039: Poly1305 One-Time MAC Authenticator"),
-        ("TEST 4040] ChaCha20-Poly1305 AEAD Symmetric Encryption Verified", "TEST 4040: ChaCha20-Poly1305 AEAD Encryption"),
-        ("TEST 4041] SHA-512 Cryptographic 512-bit Digest (FIPS 180-4) Verified", "TEST 4041: SHA-512 Cryptographic 512-bit Digest"),
-        ("TEST 4042] HMAC-SHA-512 Keyed-Hash Message Authentication Verified", "TEST 4042: HMAC-SHA-512 Keyed-Hash Message Auth"),
-        ("TEST 4043] TLS 1.3 ClientHello Packet Construction & SNI Verified", "TEST 4043: TLS 1.3 ClientHello Packet Construction"),
-        ("TEST 4044] TLS 1.3 Session Key Derivation & Handshake Verified", "TEST 4044: TLS 1.3 Session Key Derivation"),
         ("TEST 4047] VirtIO Virtqueue Command Buffer Descriptors Verified", "TEST 4047: VirtIO Virtqueue Command Descriptors"),
         ("[TEST 4052] /dev/dri/card0 se abre", "TEST 4052: open de /dev/dri/card0 con O_CLOEXEC y O_NONBLOCK, aperturas propias y card1 con ENOENT (T-185)"),
         ("[TEST 4053] DRM_IOCTL_VERSION en dos pasadas", "TEST 4053: DRM_IOCTL_VERSION en dos pasadas sin pasarse de la capacidad (T-185)"),
@@ -7189,10 +7133,6 @@ class PortixHeadlessRunner:
         ("TEST 4141] RCU Read-Side Critical Section Lockless Concurrency Verified", "TEST 4141: RCU Read-Side Lockless Concurrency"),
         ("TEST 4143] Synchronous Grace Period Barrier (synchronize_rcu) Verified", "TEST 4143: Synchronous Grace Period Barrier"),
         ("TEST 4144] Deferred Memory Reclamation Callbacks (call_rcu) Verified", "TEST 4144: Deferred Memory Reclamation Callbacks"),
-        ("TEST 4146] IPv6 Header Format & Version 6 Field (0x86DD) Verified", "TEST 4146: IPv6 Header Format & Version 6"),
-        ("TEST 4147] IPv6 Link-Local Address EUI-64 Derivation (fe80::) Verified", "TEST 4147: IPv6 Link-Local EUI-64 Derivation"),
-        ("TEST 4148] Neighbor Discovery Protocol (NDP) Solicitation & Advertisement Verified", "TEST 4148: NDP Solicitation & Advertisement"),
-        ("TEST 4149] ICMPv6 Echo Request & Pseudo-Header Checksum Verification Verified", "TEST 4149: ICMPv6 Echo Request & Checksum"),
         ("TEST 4153] eBPF/XDP Hook Registration on Intel e1000 Driver Verified", "TEST 4153: eBPF/XDP Hook Registration on e1000"),
         ("TEST 4154] eBPF/XDP Actions (XDP_PASS, XDP_DROP, XDP_REDIRECT) Verified", "TEST 4154: eBPF/XDP Actions (PASS/DROP/REDIRECT)"),
         ("TEST 4162] Parametric Drop Shadow Alpha Attenuation on xdg_toplevel Verified", "TEST 4162: Parametric Drop Shadow on xdg_toplevel"),
@@ -7200,14 +7140,6 @@ class PortixHeadlessRunner:
         ("TEST 4180] Dynamic Window Insertion & Split Direction (Horizontal vs Vertical) Verified", "TEST 4180: Dynamic Window Insertion & Split"),
         ("TEST 4181] Zero-Overlap Window Partitioning on 1024x768 Display Verified", "TEST 4181: Zero-Overlap Window Partitioning"),
         ("TEST 4182] Directional Focus Navigation Across Tiled Workspaces Verified", "TEST 4182: Directional Focus Navigation"),
-        ("TEST 4206] IPv6 Longest Prefix Match (LPM) Arbitrary Bitmask Algorithm Verified", "TEST 4206: IPv6 LPM Bitmask Matching"),
-        ("TEST 4207] Dynamic Route Table Updates with Metric and Lifetime Expiry Verified", "TEST 4207: Dynamic IPv6 Route Table Updates"),
-        ("TEST 4208] RFC 8200 IPv6 Next Header 44 Fragment Header Encoding Verified", "TEST 4208: RFC 8200 IPv6 Fragment Header 44"),
-        ("TEST 4209] IPv6 Packet Segmentation into MTU-Bounded Fragment Frames Verified", "TEST 4209: IPv6 Packet Segmentation to MTU"),
-        ("TEST 4210] Out-of-Order Fragment Reassembly and Total Length Verification Verified", "TEST 4210: Out-of-Order Fragment Reassembly"),
-        ("TEST 4211] Fragment Identifier Generation and Collision Avoidance Verified", "TEST 4211: Fragment Identifier Generation"),
-        ("TEST 4212] Raw IPv6 Sockets (AF_INET6 SOCK_RAW) Descriptor Creation Verified", "TEST 4212: Raw IPv6 Sockets Descriptor Creation"),
-        ("TEST 4213] ICMPv6 Packet Injection and Direct Header Sniffing via Raw Sockets Verified", "TEST 4213: ICMPv6 Packet Injection & Raw Sniffing"),
         ("TEST 4226] io_uring Submission & Completion Queue Ring Buffers Memory Mapping Verified", "TEST 4226: io_uring SQ/CQ Ring Buffers"),
         ("[TEST 4231] eventfd real: contador 64 bits", "TEST 4231: eventfd 64-bit Non-Blocking Counter"),
         ("[TEST 4232] eventfd real: lectura atomica con reseteo", "TEST 4232: eventfd Atomic Read and Reset"),

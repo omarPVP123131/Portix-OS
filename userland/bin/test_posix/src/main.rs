@@ -37548,10 +37548,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     }
 
 
-    // 2651. System Unified Version Verification (2.2.0-alpha.16 Chronos)
+    // 2651. System Unified Version Verification (2.2.0-alpha.17 Chronos)
     {
-        if portix_rt::PORTIX_VERSION == "2.2.0-alpha.16" {
-            println!("[TEST 2651] unified system version matches 2.2.0-alpha.16 verified");
+        if portix_rt::PORTIX_VERSION == "2.2.0-alpha.17" {
+            println!("[TEST 2651] unified system version matches 2.2.0-alpha.17 verified");
         } else {
             println!("[TEST 2651] unified system version mismatch: {}", portix_rt::PORTIX_VERSION);
         }

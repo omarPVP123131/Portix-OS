@@ -5814,8 +5814,8 @@ fn sys_recv(buf: usize, len: usize, options: u32, current_rsp: u64) -> (i64, u64
                 // comprobación de arriba vuelve sin mensaje y la señal se entrega
                 // antes de que el programa vea el retorno. Antes volvía 0 al
                 // despertar y la señal esperaba al siguiente tick.
-                let reiniciar = rewind_syscall_entry(current_rsp, owner_cr3);
-                return (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp);
+                let restart = rewind_syscall_entry(current_rsp, owner_cr3);
+                return (if restart { SYSCALL_RESTART } else { 0 }, new_rsp);
             }
             resume_current_running();
             (0, 0)
@@ -6521,13 +6521,13 @@ fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize
     }
     // [FRENTE C-4] Al despertar, el proceso repetira `waitpid` desde el
     // principio y recogera al zombi por la via rapida de arriba.
-    let reiniciar = rewind_syscall_entry(current_rsp, paging::read_cr3());
+    let restart = rewind_syscall_entry(current_rsp, paging::read_cr3());
     let cs = saved_cs_from_rsp(current_rsp);
     let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
     if new_rsp == 0 {
         resume_current_running();
     }
-    (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp)
+    (if restart { SYSCALL_RESTART } else { 0 }, new_rsp)
 }
 
 fn sys_lseek(fd: i32, offset: i64, whence: i32) -> i64 {
@@ -9206,8 +9206,8 @@ fn esperar_senal(current_rsp: u64, filtrar_ignoradas: bool) -> (i64, u64) {
         let owner_cr3 = paging::read_cr3();
         let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
         if new_rsp != 0 {
-            let reiniciar = rewind_syscall_entry(current_rsp, owner_cr3);
-            return (if reiniciar { SYSCALL_RESTART } else { -4 }, new_rsp);
+            let restart = rewind_syscall_entry(current_rsp, owner_cr3);
+            return (if restart { SYSCALL_RESTART } else { -4 }, new_rsp);
         }
         (*cur).state = process::ProcessState::Running;
         loop {
@@ -9995,8 +9995,8 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                         // Sólo se rebobina si de verdad se conmuta: si se devuelve
                         // un valor directo (abajo) con RIP rebobinado, el proceso
                         // volvería a ejecutar `syscall` con RAX = ese valor (ENOSYS).
-                        let reiniciar = rewind_syscall_entry(current_rsp, owner_cr3);
-                        return (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp);
+                        let restart = rewind_syscall_entry(current_rsp, owner_cr3);
+                        return (if restart { SYSCALL_RESTART } else { 0 }, new_rsp);
                     }
                     // Nadie más listo: esperar en el núcleo con `hlt` expropiable
                     // hasta que un WAKE (desde otro hilo que corra por IRQ0),
@@ -10185,8 +10185,8 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                         let owner_cr3 = paging::read_cr3();
                         let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
                         if new_rsp != 0 {
-                            let reiniciar = rewind_syscall_entry(current_rsp, owner_cr3);
-                            return (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp);
+                            let restart = rewind_syscall_entry(current_rsp, owner_cr3);
+                            return (if restart { SYSCALL_RESTART } else { 0 }, new_rsp);
                         }
                         resume_current_running();
                         loop {
@@ -15206,8 +15206,8 @@ fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr:
             let owner_cr3 = paging::read_cr3();
             let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
             if new_rsp != 0 {
-                let reiniciar = rewind_syscall_entry(current_rsp, owner_cr3);
-                return (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp);
+                let restart = rewind_syscall_entry(current_rsp, owner_cr3);
+                return (if restart { SYSCALL_RESTART } else { 0 }, new_rsp);
             }
             resume_current_running();
             loop {

@@ -55,7 +55,7 @@ que espera un futex privado con 600 ms de plazo, devolvía 0 en vez de `-110` (`
 
 Una marca temporal en `sys_futex` vio que el hijo cedía la CPU a init (`SCHED[0]: PID 881 → 1`) y,
 al volver, la llamada no se repetía. Las llamadas bloqueantes ceden la CPU con
-`schedule_desde_syscall`, que ya carga el CR3 del proceso entrante. Después, `rebobinar_syscall`
+`schedule_desde_syscall`, que ya carga el CR3 del proceso entrante. Después, `rebobinar_syscall` (hoy `rewind_syscall_entry`)
 leía con `copy_from_user` los dos bytes de `int 0x80`/`syscall`, es decir, en el espacio del otro
 proceso. Entre procesos de un mismo `fork` el código está en las mismas direcciones y no se notaba.
 En init no hay nada allí: no se rebobinaba y la llamada volvía con el 0 escrito en el marco.
@@ -68,13 +68,13 @@ comprobaba antes de ceder la CPU y no cambia.
 
 ## Después
 
-`headless_runner.py --solo conformance`, y luego la suite rápida del disco:
+Líneas del serie copiadas de la última pasada (`headless_runner.py --solo conformance`, con el código del commit; los ticks cambian de una pasada a otra):
 
 ```
-[TEST 4999] los huerfanos los recoge el pid 1: el nieto vivo pasa a ppid 1 y desaparece al salir, y el Zombie huerfano desaparece al morir su padre (nieto vivo: getppid 1, recogido en 2 ticks; Zombie huerfano recogido en 0 ticks)
+[TEST 4999] los huerfanos los recoge el pid 1: el nieto vivo pasa a ppid 1 y desaparece al salir, y el Zombie huerfano desaparece al morir su padre (nieto vivo: getppid 1, recogido en 0 ticks; Zombie huerfano recogido en 0 ticks)
 [TEST 5018] el pid 1 corre y recoge a los huerfanos: SIGCHLD en SigCgt, 5 huerfanos recogidos en 6 ticks, 0 ticks de CPU en medio segundo de espera, State=R (running)
 [TEST 4924] futex compartidos entre procesos: clave fisica sin FUTEX_PRIVATE_FLAG (MAP_SHARED, memfd en dos direcciones y futex_waitv) y aislamiento con la marca privada
-[TEST 4955] el pid 1 no se detiene ni muere por una senal sin manejador, tambien de root: SIGSTOP, SIGTERM y SIGKILL dan 0 y se descartan sin quedar en cola
+[TEST 4955] el pid 1 no se detiene ni muere por una senal sin manejador, tampoco enviada por root: SIGSTOP, SIGTERM y SIGKILL dan 0 y se descartan sin quedar en cola
 ```
 
 Suite rápida local del disco: TOTAL 2817, PASSED 2817, FAILED 0 (la TEST 5018 es nueva: 2816 + 1).

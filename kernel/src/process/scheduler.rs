@@ -988,6 +988,10 @@ extern "C" {
 /// Trampoline for ring-3 process exit.
 #[no_mangle]
 pub extern "C" fn process_exit_trampoline() -> ! {
+    // SAFETY: solo se llega desde `ring3_exit_trampoline` (arch/isr.asm), en la pila de núcleo
+    // del proceso que sale. `current_raw` da null (comprobado) o su ranura, que nadie más mueve
+    // mientras corre aquí; el cerrojo grande, tomado lo primero, serializa la limpieza con las
+    // demás CPU, y cada llamada `unsafe` de dentro cumple el contrato que documenta.
     unsafe {
         // [T-025 E3d] La limpieza (fds, tuberías, espacio de direcciones) toca
         // estado global: bajo el cerrojo grande. Se suelta del todo antes de
@@ -1025,8 +1029,8 @@ pub extern "C" fn process_exit_trampoline() -> ! {
                 for fd in 0..MAX_FDS { super::fd_close(&mut *cur, fd); }
                 crate::syscall::cerrojos::soltar_dueno((*cur).pid);
             }
-            // [T-190] Sus hijos se quedan sin padre: los Zombie se recogen ya y
-            // los vivos pasan a ppid 0 (se recogerán solos al terminar).
+            // [T-190, T-166] Sus hijos se quedan sin padre: pasan al pid 1, que los
+            // recoge con `waitpid` (sin init, a ppid 0 y se recogen solos).
             if !(*cur).exec_retirando { crate::process::recoger_huerfanos(pid); }
             if (*cur).exec_retirando {
                 let _table = PROCESS_TABLE.lock();

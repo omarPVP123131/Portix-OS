@@ -96,7 +96,8 @@ Ninguna abierta.
 - **2026-12-12 · Hallazgos de T-190 → T-207 (P1) y T-208 (P3), etapa 0.** Un Zombie de Portix
   conserva todo su espacio de direcciones hasta que lo recogen (en Linux se libera al salir). Con los
   huérfanos que nadie recogía, eso era una fuga: el nieto que deja la TEST 4995 retenía las páginas
-  COW de `test_posix` y la 4904 fallaba. T-190 recoge ya a los huérfanos (pasan a `ppid` 0); T-207
+  COW de `test_posix` y la 4904 fallaba. T-190 recoge ya a los huérfanos (pasan a `ppid` 0; desde
+  T-166, al pid 1, que los recoge con `waitpid`); T-207
   deja el Zombie en un registro con la memoria liberada al salir y T-208 añade
   `PR_SET_CHILD_SUBREAPER`. Decisión del usuario, tras hablar de cómo hacerlo mejor que Linux.
 - **2026-12-12 · T-207 → el Zombie como ficha.** El usuario eligió tres cosas. (1) No esperar

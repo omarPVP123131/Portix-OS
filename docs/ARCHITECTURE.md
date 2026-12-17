@@ -67,7 +67,7 @@ El orden general incluye:
 5. Enumeración PCI y controladores.
 6. SMP y módulos experimentales.
 7. Framebuffer, entrada, terminal, VFS y red.
-8. Carga de `/bin/init` desde la raíz ext2.
+8. Carga de `/bin/init` desde la raíz ext2. Corre como pid 1 de verdad (T-166): adopta a los huérfanos y los recoge con `waitpid`.
 
 Las inicializaciones experimentales no deben interpretarse como certificación de sus respectivas funciones.
 

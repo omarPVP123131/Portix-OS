@@ -635,10 +635,13 @@ unsafe {
     drivers::serial::log("FB", "present done");
     crate::system::bench::marcar_escritorio_listo(); // [T-011] instante medible de "escritorio listo"
 
-    // ── Ring 3 — init process (scheduler-managed) ────────────────────────
-    // Create PID 1 in Ready state. Process is NOT auto-executed — it enters
-    // the scheduler's ready pool for preemptive multitasking (future).
-    // The kernel boots directly into the main loop UI.
+    // ── Ring 3 — PID 1 ───────────────────────────────────────────────────
+    // [T-166] `/bin/init` queda `Ready` y corre de verdad: el planificador lo
+    // toma en el BSP (sin padre, como los de la consola) la primera vez que el
+    // BSP ejecuta un proceso, y desde ahí espera en `rt_sigsuspend` y recoge a
+    // los huérfanos que se le reasignan (`process::recoger_huerfanos`). El
+    // `/bin/sh` de respaldo como pid 1 sigue bloqueado: correría compitiendo
+    // por la consola. El núcleo sigue arrancando directo a su bucle principal.
     let mut r3_loaded = false;
     // [CICLO 51 / L3] PID 1 se carga desde la RAIZ ext2 por el contrato;
     // la FAT queda solo como rescate si la raiz no se monto.
@@ -648,7 +651,11 @@ unsafe {
                 serial::write_str("[FS] "); serial::write_str(name);
                 serial::write_str(" cargado desde la raiz ext2 ("); serial::write_usize(buf.len()); serial::write_str(" bytes)\n");
                 if let Some(pid1) = elf::elf_load_and_create_process(&buf, &name[5..]) {
-                    if let Some(proc) = process::process_by_pid(pid1) { proc.state = process::ProcessState::Blocked; }
+                    if name == "/bin/init" && pid1 == process::INIT_PID {
+                        process::mark_init_adopts_orphans();
+                    } else if let Some(proc) = process::process_by_pid(pid1) {
+                        proc.state = process::ProcessState::Blocked;
+                    }
                     let stack_top = core::ptr::addr_of!(__stack_top) as u64;
                     process::set_tss_rsp0(stack_top);
                     // [2.2.0] Una sola línea: linea_base.py y el runner esperan este texto

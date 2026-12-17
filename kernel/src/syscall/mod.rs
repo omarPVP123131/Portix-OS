@@ -3161,12 +3161,13 @@ fn sys_read_stdin(buf: usize, count: usize, current_rsp: u64, reiniciable: bool)
         // en `hlt` sin ceder la CPU (un 0 después sería el mismo EOF falso).
         if reiniciable && syscall_rebobinable(current_rsp) {
             let cs = saved_cs_from_rsp(current_rsp);
+            let owner_cr3 = paging::read_cr3();
             let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
             if new_rsp != 0 {
                 // El registro "bloqueado en stdin" se CONSERVA: es lo que
                 // permite que IRQ1 o el bombeo serie del temporizador nos
                 // despierten.
-                let _ = rebobinar_syscall(current_rsp);
+                let _ = rewind_syscall_entry(current_rsp, owner_cr3);
                 return (SYSCALL_RESTART, new_rsp);
             }
         }
@@ -5805,6 +5806,7 @@ fn sys_recv(buf: usize, len: usize, options: u32, current_rsp: u64) -> (i64, u64
                 return (copy_len as i64, 0);
             }
             let cs = saved_cs_from_rsp(current_rsp);
+            let owner_cr3 = paging::read_cr3();
             let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
             if new_rsp != 0 {
                 // [T-190] Al despertar se REPITE la llamada (como `waitpid`): con
@@ -5812,7 +5814,7 @@ fn sys_recv(buf: usize, len: usize, options: u32, current_rsp: u64) -> (i64, u64
                 // comprobación de arriba vuelve sin mensaje y la señal se entrega
                 // antes de que el programa vea el retorno. Antes volvía 0 al
                 // despertar y la señal esperaba al siguiente tick.
-                let reiniciar = rebobinar_syscall(current_rsp);
+                let reiniciar = rewind_syscall_entry(current_rsp, owner_cr3);
                 return (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp);
             }
             resume_current_running();
@@ -6371,7 +6373,7 @@ fn sys_clone3(uargs: usize, size: usize, current_rsp: u64) -> i64 {
 
 /// [FRENTE C-4] Valor centinela: el syscall debe REINICIARSE cuando el proceso
 /// vuelva a ejecutarse (el despachador vuelve a poner el numero de syscall en
-/// RAX y `rebobinar_syscall` ya dejo RIP sobre la instruccion de entrada).
+/// RAX y `rewind_syscall_entry` ya dejo RIP sobre la instruccion de entrada).
 pub const SYSCALL_RESTART: i64 = i64::MIN + 7;
 
 /// [FRENTE C-4] Rebobina RIP del frame de Ring 3 a la instruccion que entro
@@ -6380,7 +6382,17 @@ pub const SYSCALL_RESTART: i64 = i64::MIN + 7;
 /// Antes, un `waitpid` bloqueante devolvia 0 al despertar (el valor que el
 /// despachador escribio en el frame antes de conmutar) y el zombi nunca se
 /// recogia: tras ~14 hijos se agotaba la tabla de procesos (fork -> -1).
-fn rebobinar_syscall(current_rsp: u64) -> bool {
+///
+/// [T-166] Casi siempre se llama DESPUÉS de `schedule_desde_syscall`, que ya
+/// cargó el CR3 del proceso entrante. Antes la instrucción se leía con
+/// `copy_from_user`, es decir, en el espacio del OTRO proceso: si allí no había
+/// nada en esa dirección no se rebobinaba y la llamada volvía con 0 (un futex
+/// con plazo daba 0 en vez de `ETIMEDOUT`; `rt_sigsuspend`, `-EINTR` sin
+/// señal). Entre procesos de un mismo `fork` no se notaba (mismo código en las
+/// mismas direcciones); con `/bin/init` corriendo en la misma CPU, sí (TEST
+/// 4924). Ahora se lee en las tablas de `owner_cr3`, el espacio dueño del marco,
+/// que el llamador toma antes de ceder la CPU.
+fn rewind_syscall_entry(current_rsp: u64, owner_cr3: u64) -> bool {
     use crate::process::signals::FRAME_RIP;
     if current_rsp == 0 { return false; }
     let rip_ptr = (current_rsp as usize + FRAME_RIP) as *mut u64;
@@ -6389,19 +6401,27 @@ fn rebobinar_syscall(current_rsp: u64) -> bool {
     // `FRAME_RIP` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
     // `current_rsp != 0` se comprueba arriba.
     let rip = unsafe { core::ptr::read_unaligned(rip_ptr) } as usize;
-    if rip < 2 || !verify_user_buffer(rip - 2, 2) { return false; }
-    let mut op = [0u8; 2];
-    if paging::copy_from_user(&mut op, rip - 2, 2).is_err() { return false; }
-    if op == [0xCD, 0x80] || op == [0x0F, 0x05] {
-        // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa el
-        // despachador de syscalls): KERNEL_FRAME_SIZE bytes vivos mientras dura la llamada, y
-        // `FRAME_RIP` cae dentro. `read/write_unaligned`: el stub no promete alineamiento.
-        // `rip >= 2` se comprueba arriba.
+    if rip < 2 { return false; }
+    let opcode = [user_byte_in(owner_cr3, rip - 2), user_byte_in(owner_cr3, rip - 1)];
+    if opcode == [Some(0xCD), Some(0x80)] || opcode == [Some(0x0F), Some(0x05)] {
+        // SAFETY: el mismo marco que arriba; `rip >= 2` se comprueba arriba.
         unsafe { core::ptr::write_unaligned(rip_ptr, (rip - 2) as u64); }
         true
     } else {
         false
     }
+}
+
+/// [T-166] Byte de usuario en `vaddr` del espacio `cr3`, cargado o no: se
+/// traduce con sus tablas y se lee por el alias del núcleo de la página física.
+/// `None` si la página no está presente o no es de usuario.
+fn user_byte_in(cr3: u64, vaddr: usize) -> Option<u8> {
+    let (phys, flags) = paging::translate(cr3, vaddr)?;
+    if flags & paging::USER == 0 { return None; }
+    // SAFETY: `translate` acaba de dar una página presente y de usuario del espacio `cr3`, que
+    // sigue vivo (su dueño está bloqueado en esta syscall y no puede desmapearla); el alias de
+    // `phys_to_virt` cubre la RAM física y se lee un solo byte, sin alineamiento que respetar.
+    Some(unsafe { core::ptr::read_volatile(paging::phys_to_virt(phys) as *const u8) })
 }
 
 fn sys_waitpid(target_pid: i64, status_ptr: usize, options: u32, current_rsp: u64) -> (i64, u64) {
@@ -6501,7 +6521,7 @@ fn sys_wait4(target_pid: i64, status_ptr: usize, options: u32, rusage_ptr: usize
     }
     // [FRENTE C-4] Al despertar, el proceso repetira `waitpid` desde el
     // principio y recogera al zombi por la via rapida de arriba.
-    let reiniciar = rebobinar_syscall(current_rsp);
+    let reiniciar = rewind_syscall_entry(current_rsp, paging::read_cr3());
     let cs = saved_cs_from_rsp(current_rsp);
     let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
     if new_rsp == 0 {
@@ -9183,9 +9203,10 @@ fn esperar_senal(current_rsp: u64, filtrar_ignoradas: bool) -> (i64, u64) {
         if interrumpe(cur) { return (-4, 0); }
         (*cur).state = process::ProcessState::Blocked;
         let cs = saved_cs_from_rsp(current_rsp);
+        let owner_cr3 = paging::read_cr3();
         let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
         if new_rsp != 0 {
-            let reiniciar = rebobinar_syscall(current_rsp);
+            let reiniciar = rewind_syscall_entry(current_rsp, owner_cr3);
             return (if reiniciar { SYSCALL_RESTART } else { -4 }, new_rsp);
         }
         (*cur).state = process::ProcessState::Running;
@@ -9968,12 +9989,13 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                         return (0, 0);
                     }
                     let cs = saved_cs_from_rsp(current_rsp);
+                    let owner_cr3 = paging::read_cr3();
                     let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
                     if new_rsp != 0 {
                         // Sólo se rebobina si de verdad se conmuta: si se devuelve
                         // un valor directo (abajo) con RIP rebobinado, el proceso
                         // volvería a ejecutar `syscall` con RAX = ese valor (ENOSYS).
-                        let reiniciar = rebobinar_syscall(current_rsp);
+                        let reiniciar = rewind_syscall_entry(current_rsp, owner_cr3);
                         return (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp);
                     }
                     // Nadie más listo: esperar en el núcleo con `hlt` expropiable
@@ -10160,9 +10182,10 @@ fn sys_futex(uaddr: usize, op: i32, val: u32, timeout_ptr: usize, uaddr2: usize,
                             (*cur).espera_interrumpible = crate::process::ESPERA_MATABLE;
                         }
                         let cs = saved_cs_from_rsp(current_rsp);
+                        let owner_cr3 = paging::read_cr3();
                         let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
                         if new_rsp != 0 {
-                            let reiniciar = rebobinar_syscall(current_rsp);
+                            let reiniciar = rewind_syscall_entry(current_rsp, owner_cr3);
                             return (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp);
                         }
                         resume_current_running();
@@ -15180,9 +15203,10 @@ fn sys_futex_waitv(waiters_ptr: usize, nr_futexes: u32, flags: u32, timeout_ptr:
                 return (i, 0);
             }
             let cs = saved_cs_from_rsp(current_rsp);
+            let owner_cr3 = paging::read_cr3();
             let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
             if new_rsp != 0 {
-                let reiniciar = rebobinar_syscall(current_rsp);
+                let reiniciar = rewind_syscall_entry(current_rsp, owner_cr3);
                 return (if reiniciar { SYSCALL_RESTART } else { 0 }, new_rsp);
             }
             resume_current_running();

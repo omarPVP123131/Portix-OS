@@ -1475,9 +1475,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // [T-162, RFC-0025] TEST 4955: el pid 1 descarta las señales para las que
     // no instaló manejador, también las de root y también SIGKILL y SIGSTOP
     // (como Linux, que ni las encola); kill da 0. Se observa en SigPnd de
-    // /proc/1/status (formato de Linux, bit sig-1). Hoy /bin/init se crea
-    // bloqueado y no llega a ejecutarse: antes del arreglo las tres señales
-    // quedaban en cola y lo habrían detenido o matado en cuanto corriera.
+    // /proc/1/status (formato de Linux, bit sig-1). Antes del arreglo las tres
+    // señales quedaban en cola; /bin/init no llegaba a ejecutarse, pero desde
+    // T-166 corre y lo habrían detenido o matado.
     {
         use portix_rt::syscall as sc;
         let pendientes1 = || -> Option<u64> {
@@ -49572,8 +49572,13 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Err(e) => println!("[TEST 4998] FAIL: {}", e),
     }
     match t190_huerfanos() {
-        Ok(r) => println!("[TEST 4999] los huerfanos se recogen solos: el nieto vivo pasa a ppid 0 y desaparece al salir, y el Zombie huerfano se recoge al morir su padre ({})", r),
+        Ok(r) => println!("[TEST 4999] los huerfanos los recoge el pid 1: el nieto vivo pasa a ppid 1 y desaparece al salir, y el Zombie huerfano desaparece al morir su padre ({})", r),
         Err(e) => println!("[TEST 4999] FAIL: {}", e),
+    }
+    // [T-166] TEST 5018: /bin/init corre de verdad como pid 1.
+    match t166_init_reaps_orphans() {
+        Ok(r) => println!("[TEST 5018] el pid 1 corre y recoge a los huerfanos: {}", r),
+        Err(e) => println!("[TEST 5018] FAIL: {}", e),
     }
     match t207_zombis() {
         Ok(r) => println!("[TEST 5000] los Zombie no retienen memoria: {}", r),
@@ -58185,8 +58190,9 @@ fn t190_soltar_recv(c: i64) -> Option<i32> {
 /// `setpgid(0, 0)`, asi que el nieto queda en el grupo del hijo y el padre lo
 /// mata con `kill(-hijo, 9)` al acabar (`t190_matar_grupo`) para no esperar
 /// esos 2 s: un nieto vivo comparte paginas COW con test_posix y la TEST 4904
-/// mide que el padre es el ultimo dueno. Al morir, el nieto huerfano se recoge
-/// solo (TEST 4999); antes se quedaba Zombie para siempre con sus paginas.
+/// mide que el padre es el ultimo dueno. Al morir, al nieto huerfano lo recoge
+/// el pid 1 (TEST 4999); antes de T-190 se quedaba Zombie para siempre con sus
+/// paginas.
 fn t190_nieto() -> i64 {
     use portix_rt::syscall as sc;
     let _ = sc::sys_setpgid(0, 0);
@@ -58329,13 +58335,14 @@ fn t190_futex_prueba() -> Result<String, String> {
     if fallos.is_empty() { Ok(informe.trim_end_matches("; ").into()) } else { Err(fallos) }
 }
 
-/// [T-190, RFC-0025] TEST 4999: los huerfanos. (a) El hijo crea un nieto que
-/// duerme 10 ticks y sale sin esperarlo; el nieto escribe su `getppid` por la
-/// tuberia (debe ser 0: ya no tiene padre) y sale; despues `kill(nieto, 0)`
-/// debe dar ESRCH (recogido), no 0 (Zombie para siempre). (b) El nieto sale
-/// enseguida y el hijo muere 10 ticks despues sin recogerlo: al morir el hijo,
-/// el Zombie huerfano debe recogerse. Antes, en los dos casos, el nieto seguia
-/// Zombie con todo su espacio de direcciones.
+/// [T-190, T-166, RFC-0025] TEST 4999: los huerfanos. (a) El hijo crea un
+/// nieto que duerme 10 ticks y sale sin esperarlo; el nieto escribe su
+/// `getppid` por la tuberia (debe ser 1: lo adopta /bin/init, como en Linux;
+/// con T-190 era 0) y sale; despues `kill(nieto, 0)` debe dar ESRCH (init lo
+/// recogio), no 0 (Zombie para siempre). (b) El nieto sale enseguida y el hijo
+/// muere 10 ticks despues sin recogerlo: al morir el hijo, el Zombie huerfano
+/// pasa al pid 1 y debe desaparecer. Antes de T-190, en los dos casos, el
+/// nieto seguia Zombie con todo su espacio de direcciones.
 fn t190_huerfanos() -> Result<String, String> {
     use portix_rt::syscall as sc;
     fn leer_u64(fd: i32) -> Option<u64> {
@@ -58389,8 +58396,8 @@ fn t190_huerfanos() -> Result<String, String> {
         if caso == 0 {
             let pp = pp.unwrap_or(u64::MAX);
             match fin {
-                Some(t) if pp == 0 => out.push_str(&alloc::format!("nieto vivo: getppid 0, recogido en {} ticks", t)),
-                _ => { let _ = sc::sys_kill(g as i32, 9); return Err(alloc::format!("nieto vivo huerfano: getppid={} (debe ser 0; el hijo era {}), kill(nieto,0) tras 1 s: {}", pp as i64, c, if fin.is_some() { "ESRCH" } else { "sigue existiendo (Zombie sin recoger)" })); }
+                Some(t) if pp == 1 => out.push_str(&alloc::format!("nieto vivo: getppid 1, recogido en {} ticks", t)),
+                _ => { let _ = sc::sys_kill(g as i32, 9); return Err(alloc::format!("nieto vivo huerfano: getppid={} (debe ser 1, el pid 1 lo adopta; el hijo era {}), kill(nieto,0) tras 1 s: {}", pp as i64, c, if fin.is_some() { "ESRCH" } else { "sigue existiendo (Zombie sin recoger)" })); }
             }
         } else {
             match fin {
@@ -58401,6 +58408,85 @@ fn t190_huerfanos() -> Result<String, String> {
     }
     Ok(out)
 }
+/// [T-166] TEST 5018: /bin/init corre de verdad como pid 1. Hasta T-166 el
+/// nucleo lo creaba bloqueado y nunca se ejecutaba. (1) En /proc/1/status,
+/// SIGCHLD en `SigCgt` (bit 16 en el formato de Linux): solo lo pone init al
+/// ejecutarse; antes, 0. (2) Cinco nietos huerfanos que duermen 5 ticks y
+/// salen desaparecen en menos de 1 s: tras T-166 el nucleo ya no los recoge,
+/// los recoge init con `waitpid`. (3) Despues, en medio segundo sin huerfanos
+/// el pid 1 no gasta CPU (utime + stime de /proc/1/stat suben como mucho 2
+/// ticks: espera en `rt_sigsuspend`; el init de antes giraba con `yield`) y no
+/// ha muerto ni se ha parado. No se mira `State`: un proceso que espera en el
+/// nucleo sin nadie mas listo en su CPU sigue alli con `hlt` y Portix lo da
+/// como `R`, aunque esos ticks no le cuentan como CPU.
+fn t166_init_reaps_orphans() -> Result<String, String> {
+    use portix_rt::syscall as sc;
+    const ORPHANS: usize = 5;
+    const SIGCHLD_LINUX_BIT: u64 = 1 << 16;
+    fn init_status_field(key: &str) -> Option<String> {
+        let status = portix_rt::fs::read_to_string("/proc/1/status").ok()?;
+        let line = status.lines().find(|l| l.starts_with(key))?;
+        Some(line[key.len()..].trim().into())
+    }
+    let caught = init_status_field("SigCgt:").and_then(|v| u64::from_str_radix(&v, 16).ok());
+    if caught.map_or(true, |c| c & SIGCHLD_LINUX_BIT == 0) {
+        return Err(alloc::format!("/proc/1/status SigCgt={:x?}: el pid 1 no ha instalado su manejador de SIGCHLD (no se ha ejecutado)", caught));
+    }
+    let mut p = [-1i32; 2];
+    if sc::sys_pipe(p.as_mut_ptr()) != 0 { return Err("pipe".into()); }
+    let c = sc::sys_fork();
+    if c == 0 {
+        let _ = sc::sys_close(p[0]);
+        for _ in 0..ORPHANS {
+            let g = sc::sys_fork();
+            if g == 0 { sc::sys_sleep(5); sc::sys_exit(0); }
+            let _ = sc::sys_write(p[1], (g as u64).to_le_bytes().as_ptr(), 8);
+        }
+        sc::sys_exit(0);
+    }
+    let _ = sc::sys_close(p[1]);
+    if c <= 0 { let _ = sc::sys_close(p[0]); return Err(alloc::format!("fork={}", c)); }
+    let mut st = 0i32;
+    let _ = sc::sys_waitpid(c as i32, &mut st, 0);
+    let mut orphans = alloc::vec::Vec::new();
+    let mut b = [0u8; 8];
+    while orphans.len() < ORPHANS && sc::sys_read(p[0], b.as_mut_ptr(), 8) == 8 {
+        orphans.push(u64::from_le_bytes(b) as i64);
+    }
+    let _ = sc::sys_close(p[0]);
+    if orphans.len() != ORPHANS || orphans.iter().any(|&g| g <= 0) {
+        return Err(alloc::format!("montaje: nietos {:?}", orphans));
+    }
+    let t0 = sc::sys_uptime();
+    let mut gone = false;
+    for _ in 0..50 {
+        if orphans.iter().all(|&g| sc::sys_kill(g as i32, 0) == -3) { gone = true; break; }
+        sc::sys_sleep(2);
+    }
+    let ticks = sc::sys_uptime().wrapping_sub(t0);
+    if !gone {
+        let left: alloc::vec::Vec<i64> = orphans.iter().copied().filter(|&g| sc::sys_kill(g as i32, 0) != -3).collect();
+        for &g in &left { let _ = sc::sys_kill(g as i32, 9); }
+        return Err(alloc::format!("los huerfanos {:?} siguen existiendo 1 s despues de salir (nadie los recoge)", left));
+    }
+    // Campos 14 y 15 de /proc/1/stat (utime y stime), contados tras el nombre.
+    fn init_cpu_ticks() -> Option<u64> {
+        let stat = portix_rt::fs::read_to_string("/proc/1/stat").ok()?;
+        let rest = &stat[stat.rfind(") ")? + 2..];
+        let fields: alloc::vec::Vec<&str> = rest.split_whitespace().collect();
+        Some(fields.get(11)?.parse::<u64>().ok()? + fields.get(12)?.parse::<u64>().ok()?)
+    }
+    let before = init_cpu_ticks();
+    sc::sys_sleep(50);
+    let after = init_cpu_ticks();
+    let state = init_status_field("State:").unwrap_or_default();
+    let spent = match (before, after) { (Some(b), Some(a)) => a.checked_sub(b), _ => None };
+    if spent.map_or(true, |t| t > 2) || !(state.starts_with('S') || state.starts_with('R')) {
+        return Err(alloc::format!("el pid 1 tras recoger: CPU en 50 ticks sin huerfanos={:?} (antes {:?}, despues {:?}; maximo 2) State={}", spent, before, after, state));
+    }
+    Ok(alloc::format!("SIGCHLD en SigCgt, {} huerfanos recogidos en {} ticks, {} ticks de CPU en medio segundo de espera, State={}", ORPHANS, ticks, spent.unwrap_or(0), state))
+}
+
 // [T-207] Un Zombie no retiene memoria: al salir se liberan sus paginas,
 // tablas y pila; queda solo la ficha (pid, estado de espera, tiempos,
 // rusage y la ficha de memoria de /proc/<pid>/status).

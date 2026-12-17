@@ -107,7 +107,7 @@ Ninguna abierta.
   prueba vea esa cola, `/proc/<pid>/status` trae `SigPnd`, `ShdPnd` (siempre 0), `SigBlk`, `SigIgn` y
   `SigCgt`. `rt_tgsigqueueinfo` nativa pasa por la regla de `kill`, pero sigue ignorando el `siginfo` y el tid (T-169).
 - **2026-12-08 · Hallazgos de T-162 registrados.**
-  - El pid 1 no llega a ejecutarse: el núcleo lo deja bloqueado (T-166).
+  - El pid 1 no llega a ejecutarse: el núcleo lo deja bloqueado (T-166, hecho: ya corre y recoge a los huérfanos).
   - `ptrace` `PEEK`/`POKE` pueden dar `ESRCH` por un `try_lock` (T-167).
   - Faltan cinco llamadas en la ABI Linux y `SETDOMAINNAME` en la nativa (T-168).
 - **2026-12-10 · Permisos de ficheros (T-189, hallazgo de T-187).** `access` ya decía la verdad, pero
@@ -172,7 +172,9 @@ Ninguna abierta.
   - en T-190, sin init: al morir un proceso, sus hijos vivos pasan a `ppid` 0 (como los lanzados
     desde la consola) y se recogen solos al terminar, y los que ya son Zombie se recogen en ese
     momento; los detenidos reciben `SIGHUP` y `SIGCONT` al morir el padre, no al recogerlo;
-    `getppid` da 0 (TEST 4999);
+    `getppid` da 0 (TEST 4999); desde T-166, con init corriendo de verdad (decisión del
+    usuario del 2026-12-14), los hijos vivos y los Zombie pasan al pid 1, como en Linux, y los
+    recoge init; sin init (modo degradado) sigue lo de T-190;
   - que un Zombie sea solo un registro, con la memoria liberada al salir: T-207 (P1);
   - `PR_SET_CHILD_SUBREAPER` para un supervisor propio: T-208 (P3).
 - **2026-12-14 · Hallazgo de la CI de T-207 → T-210 (P1).** La TEST 4977 se colgó con un `SIGKILL`

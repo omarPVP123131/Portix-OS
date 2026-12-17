@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3184  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3185  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -150,6 +150,8 @@ ESPERADAS = 3184  # comprobaciones de la suite completa (la release exige todas)
 #   y ejecutar t237_iconv con la raíz de la imagen, y otra vez tras `pkg deb-add hello` (+4).
 # 3183 -> 3184: T-251 (RFC-0006): una arrancada aparte desborda a propósito la pila de núcleo
 #   de un proceso y debe acabar en su página de guarda (`[PILA-DESBORDADA]`) (+1).
+# 3184 -> 3185: T-166 (RFC-0014): /bin/init corre como pid 1, adopta a los huérfanos y los
+#   recoge; TEST 5018 (+1).
 
 
 def cargar_tablas():

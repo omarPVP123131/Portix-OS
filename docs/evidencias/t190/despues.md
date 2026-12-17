@@ -60,6 +60,8 @@ Al despertar dan `EINTR` (`futex.rs:157`, `futex.rs:232`). Antes los sacaba el v
 - los que ya son Zombie se recogen en ese momento, salvo que los trace otro proceso vivo, que puede recogerlos él;
 - los detenidos reciben `SIGHUP` y `SIGCONT` al morir el padre. Antes `process_exit` lo hacía al recogerlo, y ese bucle se retira.
 
+Desde T-166 los hijos vivos y los Zombie pasan al pid 1, que los recoge con `waitpid`; lo de arriba queda para cuando init no corre ([`t166/medida.md`](../t166/medida.md)).
+
 El BKL serializa esto con los trampolines de los hijos: o el hijo ya publicó su Zombie y se recoge aquí, o leerá `ppid` 0 y se recogerá solo. El parche suelto está en [`huerfanos.patch`](huerfanos.patch).
 
 Lo que queda fuera, por decisión del usuario:

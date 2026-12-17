@@ -39,7 +39,7 @@ BUDGETS: dict[str, int] = {
     r"<kernel::drivers::storage::ramdisk::RamDisk as .*>::write_sectors$": 6144,
     # [T-251] Entradas de las llamadas al sistema (desde la etiqueta del ensamblador tras
     # cambiar a la pila de núcleo) y los fallos que corren en la pila del proceso (#PF y #GP
-    # no tienen IST). Al cerrar T-251: 14152 B la entrada y 12248 B el #PF.
+    # no tienen IST). Al cerrar T-251: 14152 B la entrada y 12232 B el #PF.
     r"^syscall_entry\.stack_ok$": 15 * 1024,
     r"^linux_syscall_dispatch$": 15 * 1024,
     r"^syscall_dispatch$": 15 * 1024,

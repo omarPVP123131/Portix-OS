@@ -49,6 +49,15 @@ Variables de entorno:
 2.  assemble_boot()          nasm boot.asm / isr.asm
 3.  build_kernel_y_stage2()  cargo +<nightly fijado> -Z build-std --target x86_64-portix.json
                              -> kernel.elf (con símbolos) y kernel.bin; nasm stage2.asm
+                             El target tiene "stack-probes": {"kind": "inline"}: un marco
+                             de más de 4 KiB toca cada página al bajar y no se salta la
+                             guarda de la pila de núcleo (T-251).
+                             check_kernel_stack_budgets(): scripts/stack_frames.py mide con
+                             objdump la pila más honda de cada raíz contra su presupuesto
+                             (entradas de syscall 15 KiB, #PF y #GP 13 KiB, disco en RAM
+                             6 KiB) y la suma syscall + fallo contra los 28 KiB
+                             utilizables; si una se pasa, la build falla antes de las
+                             imágenes
 4.  build_efi_loader()       cargo para x86_64-unknown-uefi -> BOOTX64.EFI
 5.  create_raw()             un solo disco para BIOS y UEFI:
                                LBA 0-67  boot + stage2 + kernel (BIOS)

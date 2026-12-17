@@ -166,5 +166,6 @@ aprobada tiene una comprobación o un criterio de ticket que falla si no se cump
 | `cd89b4d` | regla 9 aplicada (T-216): todo el C del repo con `-Wall -Wextra -Werror` menos `linux-gui`, comprobado por `scripts/c_del_repo.py`; certificado 3175/3175/0 en la run 49521756768 (`958d2d4`) |
 | `a74c6dd` | regla 12 (decisión del usuario, «regla de oro»): el código en inglés y con prácticas de código limpio, documentación y comentarios en español; aplicada desde T-237; pregunta 6 abierta (el código que ya existe); certificado 3183/3183/0 en la run 49738089116 |
 | `85d27e2` | regla 7 en `syscall/` y `mem/` (T-224): cada `unsafe` con `// SAFETY:` y clippy en `deny` en los dos; la deuda baja de 988 a 673; `mem::plain` para ver estructuras como bytes sin relleno; su hallazgo T-243 (`mremap`), arreglado; certificado 3183/3183/0 en la run 49923784701 |
+| `8f23d37`, `78f51b0` | lo que se publica se prueba (T-245, T-246, hallazgos de T-244): la CI pasa `headless_runner.py --iso --rapida` en el trabajo `iso`, que la release necesita, y el runner corta la pasada con la última `[EXCEPTION]` y rc 1 si el núcleo está parado (QMP), sin reintento; la ISO de la alpha.16 falla en 23 s en vez de colgarse; certificado 3183/3183/0 y la ISO 2812/2812/0 en la run 49946958935 |
 
 Las fechas las da `git log`; los documentos se identifican por commit (RFC-0001, T-055).

@@ -127,8 +127,12 @@ entradas de las llamadas al sistema, solo con llamadas directas, `linux_syscall_
 - **Presupuesto en el build.** `stack_frames.py` vigila `syscall_entry.stack_ok`,
   `linux_syscall_dispatch` y `syscall_dispatch` (15 KiB), `isr_page_fault` e `isr_gp_handler`
   (13 KiB; no tienen IST y corren en la pila del proceso) y la suma de la llamada al sistema más
-  honda con el fallo más hondo encima, contra los 28 KiB. Al cerrar: 14 152 B, 12 248 B y
-  26 400 B.
+  honda con el fallo más hondo encima, contra los 28 KiB. Al cerrar, con el `kernel.elf` de
+  `a024834`: 14 152 B, 12 232 B y 26 384 B (`isr_gp_handler`, 11 832 B; el disco en RAM, 4 856 y
+  4 968 B de 6 KiB). Una medida anterior a la versión final daba 12 248 B y 26 400 B.
+- **`release(0)` no hace nada.** `kernel_stack::release` sale al principio con `base == 0`: un
+  proceso sin pila propia (el pid 0, o uno cuya creación falló antes de pedirla) no toca la caché ni
+  el montón; lo usan `process_exit` (`process/mod.rs` ~:5249) y la ranura diferida (~:4618, ~:4632).
 
 | Prueba (`check_kernel_stack_guard`, arrancada aparte) | Resultado |
 |---|---|

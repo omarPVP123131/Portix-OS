@@ -1465,7 +1465,7 @@ class PortixHeadlessRunner:
             elif abs((h_us + h_lib) - h_tot) > 64: motivo = f"contadores del buddy incoherentes: {h_us}+{h_lib} != {h_tot} KiB"
             elif not (200 <= arr <= 120000): motivo = f"arranque implausible {arr} ms"
             elif not (0 < usada < total): motivo = f"RAM implausible {usada}/{total} KiB"
-            elif by <= 0 or not (100 <= kbps <= 4 * 1024 * 1024): motivo = f"ext2 implausible {kbps} KiB/s"
+            elif by <= 0 or not (100 <= kbps <= self.max_plausible_read_kib_s()): motivo = f"ext2 implausible {kbps} KiB/s"
             if motivo:
                 print(f"  {RED}✗{RESET} {label:42} [FAIL] ({motivo})", flush=True)
                 self.results[label] = False
@@ -1754,6 +1754,16 @@ class PortixHeadlessRunner:
             self.results[label] = False
             self.wait_for_pattern("root@portix:", start_idx=idx, timeout=timeout)
         return found
+
+    # Techo de la lectura fría de [T-011]: por encima, la cifra no es una medida. El disco es un
+    # ATA emulado y no pasa de 4 GiB/s. En la ISO la raíz es un ramdisk (T-245): la lectura fría
+    # es una copia de RAM, y con KVM la CI midió 4203737 KiB/s (run 49944977757); 64 GiB/s
+    # queda por encima de cualquier copia de memoria de un solo hilo.
+    DISK_MAX_READ_KIB_S = 4 * 1024 * 1024
+    RAMDISK_MAX_READ_KIB_S = 64 * 1024 * 1024
+
+    def max_plausible_read_kib_s(self):
+        return self.RAMDISK_MAX_READ_KIB_S if self.is_iso else self.DISK_MAX_READ_KIB_S
 
     def check_absent(self, text, label, start_idx=0):
         """[T-245] PASS si `text` no aparece en el registro desde `start_idx`. Solo sirve

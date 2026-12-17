@@ -146,7 +146,13 @@ ahí acaba. Ninguna orden corre sobre ella, y por eso T-244 pasó tres certifica
   del disco, a la ISO le faltan tres: L2 `e2fsck` y T-001 modo degradado (las omitidas de arriba
   que la suite rápida cuenta) y la de T-209 con la raíz en NVMe, que ya solo corría con el disco
   porque arranca `portix.img` desde un NVMe. Las demás diferencias son las mismas comprobaciones
-  con su versión de la ISO (L3, L3c y el ATAPI en vez del ATA). Con la ISO publicada de la alpha.16 (`a88fa660…`, la de `SHA256SUMS`) la
+  con su versión de la ISO (L3, L3c y el ATAPI en vez del ATA).
+- **La primera pasada en la CI** (run 49944977757, `8f23d37`) dio 2811 de 2812, y en local 2812.
+  Falló `[T-011] bench del nucleo` con `ext2 implausible 4203737 KiB/s`: la lectura fría sale de
+  la raíz, que en la ISO está en RAM, y con KVM va a 4 GB/s. En local, sin KVM, fueron
+  422682 KiB/s. El techo de plausibilidad (4 GiB/s) era el del disco, un ATA emulado. En la
+  ISO ahora es 64 GiB/s, por encima de cualquier copia de memoria de un hilo; el disco conserva
+  el suyo (`max_plausible_read_kib_s`, con `scripts/test_t245_read_ceiling.py`). Con la ISO publicada de la alpha.16 (`a88fa660…`, la de `SHA256SUMS`) la
   pasada falla con rc 1: ver §3.
 
 ## 3. El runner se cuelga después de una excepción del núcleo → T-246

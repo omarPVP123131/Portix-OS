@@ -15,7 +15,8 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 
 | Lote | Qué | Commit |
 |---|---|---|
-| 1 | Se borran los `RESUMEN-DE-EPOCA`, los títulos vagos y lo que Portix no tiene | este. Suite local: 3185/3185/0; el runner da `test_posix: 1146 pruebas fuera del computo (PENDIENTE=572, SIN-SUSTRATO=574)` |
+| 1 | Se borran los `RESUMEN-DE-EPOCA`, los títulos vagos y lo que Portix no tiene | `72f603c`. Suite local: 3185/3185/0; el runner da `test_posix: 1146 pruebas fuera del computo (PENDIENTE=572, SIN-SUSTRATO=574)` |
+| 3 | Llamadas al sistema: de 91 `PENDIENTE`, 81 se borran y 10 pasan a contar (2743, 2823, 2839-2841, 4018, 4019, 4056-4058). Siete de las 98 del plan ya se habían borrado en el lote 1 | este. Suite local: 3195/3195/0; el runner da `test_posix: 1055 pruebas fuera del computo (PENDIENTE=481, SIN-SUSTRATO=574)` |
 
 **Cómo se borra:**
 
@@ -25,14 +26,14 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 - Los resúmenes 2600 y 2660 cerraban descriptores de pruebas anteriores: el cierre se queda y se borra solo la línea.
 - Las cabeceras de época que ya no encabezan ninguna prueba se quitan.
 
-**Recuento:** borrada: 1045, pendiente de triaje: 572, se queda: 1.
+**Recuento:** borrada: 1126, convertida: 10, pendiente de triaje: 481, se queda: 1.
 
 | TEST | Categoría | Título | Lote | Destino | Motivo o prueba |
 |---|---|---|---|---|---|
 | 365 | `PENDIENTE` | Global Memory & Page Table Heap Stress Invariance | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2000 | `RESUMEN-DE-EPOCA` | Epoch XXXVII Grand Master Milestone | 1 | borrada | resumen de época sin prueba propia |
-| 2030 | `PENDIENTE` | syslog Action 0 | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2031 | `PENDIENTE` | syslog Bad Action EINVAL | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2030 | `PENDIENTE` | syslog Action 0 | 3 | borrada | ya la cubre TEST 4927 (syslog real: acción 0, acción inválida -EINVAL, búfer NULL y longitud negativa -EINVAL, búfer no escribible -EFAULT) |
+| 2031 | `PENDIENTE` | syslog Bad Action EINVAL | 3 | borrada | ya la cubre TEST 4927 (syslog real: acción 0, acción inválida -EINVAL, búfer NULL y longitud negativa -EINVAL, búfer no escribible -EFAULT) |
 | 2100 | `RESUMEN-DE-EPOCA` | Epoch XXXIX Grand Master Milestone | 1 | borrada | resumen de época sin prueba propia |
 | 2150 | `RESUMEN-DE-EPOCA` | Epoch XL Grand Master Zero Drift | 1 | borrada | resumen de época sin prueba propia |
 | 2250 | `RESUMEN-DE-EPOCA` | Epoch XLII Grand Master Zero Drift | 1 | borrada | resumen de época sin prueba propia |
@@ -43,10 +44,10 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 2500 | `RESUMEN-DE-EPOCA` | Epoch XLVII Grand Master Zero Drift | 1 | borrada | resumen de época sin prueba propia |
 | 2550 | `RESUMEN-DE-EPOCA` | Epoch XLVIII Grand Master Zero Drift | 1 | borrada | resumen de época sin prueba propia |
 | 2600 | `RESUMEN-DE-EPOCA` | Epoch XLIX Grand Master Zero Drift | 1 | borrada | resumen de época sin prueba propia |
-| 2634 | `PENDIENTE` | syslog Bad Action EINVAL | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2635 | `PENDIENTE` | syslog Action 2 Neg Len EINVAL | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2636 | `PENDIENTE` | syslog Action 2 Null EFAULT | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2637 | `PENDIENTE` | syslog Action 0 Valid 0 | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2634 | `PENDIENTE` | syslog Bad Action EINVAL | 3 | borrada | ya la cubre TEST 4927 (syslog real: acción 0, acción inválida -EINVAL, búfer NULL y longitud negativa -EINVAL, búfer no escribible -EFAULT) |
+| 2635 | `PENDIENTE` | syslog Action 2 Neg Len EINVAL | 3 | borrada | ya la cubre TEST 4927 (len < 0 da -EINVAL) |
+| 2636 | `PENDIENTE` | syslog Action 2 Null EFAULT | 3 | borrada | ya la cubre TEST 4927; el título estaba mal: con búfer NULL Linux da -EINVAL, no -EFAULT, y así lo comprueba 4927 |
+| 2637 | `PENDIENTE` | syslog Action 0 Valid 0 | 3 | borrada | ya la cubre TEST 4927 (syslog real: acción 0, acción inválida -EINVAL, búfer NULL y longitud negativa -EINVAL, búfer no escribible -EFAULT) |
 | 2660 | `RESUMEN-DE-EPOCA` | Epoch LI Grand Master TCP, BSD Sockets & Ring-3 Window | 1 | borrada | resumen de época sin prueba propia |
 | 2670 | `RESUMEN-DE-EPOCA` | Epoch LII Grand Master Linux ABI, C/Rust Compilers & Network Package Manager | 1 | borrada | resumen de época sin prueba propia |
 | 2676 | `RESUMEN-DE-EPOCA` | Epoch LIII Grand Master Rust Calculator, Math Crate & Portix-CC | 1 | borrada | resumen de época sin prueba propia |
@@ -71,10 +72,10 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 2726 | `PENDIENTE` | Dynamic ELF GOT/PLT AMD64 Relocation Types | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 2727 | `PENDIENTE` | Standard C Dynamic Library Symbol Resolution | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 2735 | `RESUMEN-DE-EPOCA` | Epoch LIX Grand Master Dynamic Linking, PTYs, DNS & JBD2 | 1 | borrada | resumen de época sin prueba propia |
-| 2736 | `PENDIENTE` | Copy-On-Write (COW) Page Protection Bit (Bit 9) & Fault Handling | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2742 | `PENDIENTE` | Hardware No-Execute (NX Bit 63) Enforcement | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2743 | `PENDIENTE` | CR0.WP Supervisor Write Protection Integrity Check | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2744 | `PENDIENTE` | Page Table Translation Caching & TLB Invalidation (INVLPG) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2736 | `PENDIENTE` | Copy-On-Write (COW) Page Protection Bit (Bit 9) & Fault Handling | 3 | borrada | ya la cubre TEST 2741, 3151 y 4904 (COW real en fork, con su refcount) |
+| 2742 | `PENDIENTE` | Hardware No-Execute (NX Bit 63) Enforcement | 3 | borrada | ya la cubre TEST 4909 (NX en datos y pila, PROT_EXEC por mprotect) |
+| 2743 | `PENDIENTE` | CR0.WP Supervisor Write Protection Integrity Check | 3 | convertida | con CR0.WP a 1, una syscall del hijo (read de /dev/zero) que escribe en una página COW compartida con el padre rompe la copia: el padre no ve los ceros y el hijo sí |
+| 2744 | `PENDIENTE` | Page Table Translation Caching & TLB Invalidation (INVLPG) | 3 | borrada | ya la cubre TEST 2737 y 2864 (mprotect a solo lectura y munmap dan SIGSEGV al momento: sin INVLPG quedaría la traducción vieja) |
 | 2748 | `PENDIENTE` | UDP Pseudo-Header & Payload RFC 768 Checksum Verification | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 2749 | `PENDIENTE` | DHCP Client State Machine (Init, Discovering, Requesting, Bound) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 2750 | `PENDIENTE` | DHCP Dynamic Lease Parameters (IP, Netmask, Gateway, DNS) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
@@ -89,18 +90,18 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 2773 | `RESUMEN-DE-EPOCA` | Multi-Epoch Stress Test: Memory, Network, Signals, VFS | 1 | borrada | resumen de época sin prueba propia |
 | 2774 | `PENDIENTE` | Zero Memory Leaks, Kernel Faults & TLB Consistency | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2775 | `RESUMEN-DE-EPOCA` | Epoch LXIII Grand Master Utilities & Stability | 1 | borrada | resumen de época sin prueba propia |
-| 2790 | `PENDIENTE` | POSIX Message Queue Priority Queueing Verification | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2800 | `PENDIENTE` | Advisory Lock Contention Detection | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2801 | `PENDIENTE` | Range-Based Byte Locking (l_start, l_len) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2802 | `PENDIENTE` | Atomic Temporary File Creation with O_TMPFILE Flag | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2803 | `PENDIENTE` | File Lock Cleanup on Process Descriptor Closure | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2804 | `PENDIENTE` | Multiple Non-Overlapping Byte Range Locks | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2808 | `PENDIENTE` | inotify Watch Descriptor Validation (wd >= 1) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2809 | `PENDIENTE` | inotify Event Mask Definition (IN_ACCESS, IN_MODIFY, IN_CREATE, IN_DELETE) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2819 | `PENDIENTE` | Structured Message Reception via sys_recvmsg | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2820 | `PENDIENTE` | Passing File Descriptor across Processes using SCM_RIGHTS | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2821 | `PENDIENTE` | Extraction of Transmitted File Descriptor in Receiver Process | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2823 | `PENDIENTE` | Verification of Caller PID and UID Matching in struct ucred | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2790 | `PENDIENTE` | POSIX Message Queue Priority Queueing Verification | 3 | borrada | ya la cubre TEST 760 y 761 (mq_timedreceive saca primero la de más prioridad) |
+| 2800 | `PENDIENTE` | Advisory Lock Contention Detection | 3 | borrada | ya la cubre TEST 2797 a 2799 y 4917 |
+| 2801 | `PENDIENTE` | Range-Based Byte Locking (l_start, l_len) | 3 | borrada | ya la cubre TEST 4917 (-EAGAIN por rango, F_GETLK da pid y rango del dueño) |
+| 2802 | `PENDIENTE` | Atomic Temporary File Creation with O_TMPFILE Flag | 3 | borrada | no existe en Portix: O_TMPFILE (open no lo trata; ni el VFS ni ext2 tienen inodos sin nombre) |
+| 2803 | `PENDIENTE` | File Lock Cleanup on Process Descriptor Closure | 3 | borrada | ya la cubre TEST 4917 (salir y cerrar otro fd del fichero sueltan los cerrojos) |
+| 2804 | `PENDIENTE` | Multiple Non-Overlapping Byte Range Locks | 3 | borrada | ya la cubre TEST 4917 (rangos partidos y varios rangos del mismo proceso) |
+| 2808 | `PENDIENTE` | inotify Watch Descriptor Validation (wd >= 1) | 3 | borrada | ya la cubre TEST 821 a 830 y 2811 (wd >= 1, re-watch, EINVAL) |
+| 2809 | `PENDIENTE` | inotify Event Mask Definition (IN_ACCESS, IN_MODIFY, IN_CREATE, IN_DELETE) | 3 | borrada | ya la cubre TEST 2813 y 819 a 830 (eventos de inotify) |
+| 2819 | `PENDIENTE` | Structured Message Reception via sys_recvmsg | 3 | borrada | ya la cubre TEST 615 a 617 (recvmsg vectorial real) |
+| 2820 | `PENDIENTE` | Passing File Descriptor across Processes using SCM_RIGHTS | 3 | borrada | ya la cubre TEST 3142 (SCM_RIGHTS: el descriptor viaja y se usa) |
+| 2821 | `PENDIENTE` | Extraction of Transmitted File Descriptor in Receiver Process | 3 | borrada | ya la cubre TEST 3142 |
+| 2823 | `PENDIENTE` | Verification of Caller PID and UID Matching in struct ucred | 3 | convertida | SO_PEERCRED en un socketpair AF_UNIX: pid, uid y gid del proceso y optlen 12 |
 | 2826 | `PENDIENTE` | Syscall Tracer strace (/bin/strace) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 2827 | `PENDIENTE` | Network Tool netstat (/bin/netstat) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 2828 | `PENDIENTE` | CPU Reporter lscpu (/bin/lscpu) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
@@ -111,14 +112,14 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 2833 | `PENDIENTE` | Real-Time Signals & PTY Line Discipline Resilience | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2834 | `PENDIENTE` | Zero Memory Leaks, Page Table Corruption or Double Frees | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2835 | `RESUMEN-DE-EPOCA` | Epoch LXIX Grand Master 6-Epoch Completion | 1 | borrada | resumen de época sin prueba propia |
-| 2839 | `PENDIENTE` | schedule_tick Per-Process FS_BASE Preservation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2840 | `PENDIENTE` | sys_clone CLONE_SETTLS Propagation to Child PCB | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2841 | `PENDIENTE` | AMD64 TLS Segment Register Dereference Model | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2842 | `PENDIENTE` | GCC/Clang Stack Protector Canary Compatibility | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2843 | `PENDIENTE` | Thread-Local Storage Memory Allocation & Teardown | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2844 | `PENDIENTE` | Glibc/Musl TCB Structure Alignment | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2853 | `PENDIENTE` | Linux openat O_CLOEXEC Flag Handling | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2854 | `PENDIENTE` | Linux Errno Mapping and Standard Error Codes | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2839 | `PENDIENTE` | schedule_tick Per-Process FS_BASE Preservation | 3 | convertida | FS_BASE por proceso tras dormir y con un hijo que pone el suyo: ARCH_GET_FS y %fs:0 siguen siendo los del padre |
+| 2840 | `PENDIENTE` | sys_clone CLONE_SETTLS Propagation to Child PCB | 3 | convertida | clone con CLONE_SETTLS: el hijo arranca con FS_BASE = tls y lee %fs:0; el padre no cambia |
+| 2841 | `PENDIENTE` | AMD64 TLS Segment Register Dereference Model | 3 | convertida | mov %fs:0 lee la palabra de la base puesta con ARCH_SET_FS, en el padre y en el hijo |
+| 2842 | `PENDIENTE` | GCC/Clang Stack Protector Canary Compatibility | 3 | borrada | título vago: el canario de pila en %fs:0x28 lo pone la libc; el núcleo solo guarda FS_BASE (2839, 2840) |
+| 2843 | `PENDIENTE` | Thread-Local Storage Memory Allocation & Teardown | 3 | borrada | título vago: la reserva y el desmontaje del TLS los hace la libc; lo del núcleo (FS_BASE) es 2839 y 2840 |
+| 2844 | `PENDIENTE` | Glibc/Musl TCB Structure Alignment | 3 | borrada | título vago: la alineación del TCB es cosa de glibc/musl, no del núcleo |
+| 2853 | `PENDIENTE` | Linux openat O_CLOEXEC Flag Handling | 3 | borrada | ya la cubre TEST 998 y 1301 (O_CLOEXEC real en open/openat y exec) |
+| 2854 | `PENDIENTE` | Linux Errno Mapping and Standard Error Codes | 3 | borrada | título vago: no nombra ninguna llamada ni ningún errno concreto |
 | 2858 | `PENDIENTE` | Page-Aligned Address Allocation for Compiler Heap Buffers | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 2866 | `PENDIENTE` | Internet Download Client /bin/curl | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 2868 | `PENDIENTE` | Resolution of Remote Package Hostnames via UDP DNS Port 53 | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
@@ -168,12 +169,12 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 2913 | `PENDIENTE` | Static Library Compatibility with gcc/ld-portix | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 2914 | `PENDIENTE` | Archive Modification Timestamp Preservation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 2915 | `RESUMEN-DE-EPOCA` | Epoch LXXVII Grand Master ar | 1 | borrada | resumen de época sin prueba propia |
-| 2916 | `PENDIENTE` | Page Table Duplication Optimization for User Address Spaces | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2917 | `PENDIENTE` | Shared Read-Only Page Mapping Across Process Boundaries | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2918 | `PENDIENTE` | Write Protection Enforcement on Shared Text Pages | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2920 | `PENDIENTE` | Stack Frame Safety in fork() | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2922 | `PENDIENTE` | COW Page Allocation Metrics Telemetry Query | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 2923 | `PENDIENTE` | Multi-Process Memory Footprint Reduction Validation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 2916 | `PENDIENTE` | Page Table Duplication Optimization for User Address Spaces | 3 | borrada | título vago: optimización interna sin efecto observable; el reparto COW de fork lo comprueba 4904 |
+| 2917 | `PENDIENTE` | Shared Read-Only Page Mapping Across Process Boundaries | 3 | borrada | ya la cubre TEST 4904 y 4925 (marco compartido entre procesos tras fork) |
+| 2918 | `PENDIENTE` | Write Protection Enforcement on Shared Text Pages | 3 | borrada | ya la cubre TEST 4964 (escribir código heredado sin mprotect da SIGSEGV) |
+| 2920 | `PENDIENTE` | Stack Frame Safety in fork() | 3 | borrada | título vago: no dice qué comprobar del marco de pila en fork |
+| 2922 | `PENDIENTE` | COW Page Allocation Metrics Telemetry Query | 3 | borrada | ya la cubre TEST 4904 (contadores de copias COW realizadas y evitadas) |
+| 2923 | `PENDIENTE` | Multi-Process Memory Footprint Reduction Validation | 3 | borrada | ya la cubre TEST 4904 (el último dueño escribe sin copiar) |
 | 2925 | `RESUMEN-DE-EPOCA` | Epoch LXXVIII Grand Master Conformance: Copy-On-Write Fork Engine | 1 | borrada | resumen de época sin prueba propia |
 | 2927 | `PENDIENTE` | Stderr Output Redirection to File (2> error.log) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 2928 | `PENDIENTE` | Combined Stderr-to-Stdout Redirection (2>&1) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
@@ -332,7 +333,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3130 | `PENDIENTE` | Framebuffer Memory Zero-Leak Audit | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3131 | `PENDIENTE` | Unmodified Linux Toolchain Graphic Conformance | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 3134 | `PENDIENTE` | Full Freestanding Autonomous OS Operating System | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 3140 | `PENDIENTE` | sockaddr_un Path Resolution | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3140 | `PENDIENTE` | sockaddr_un Path Resolution | 3 | borrada | ya la cubre TEST 3141 y 5015 (bind de AF_UNIX con ruta) |
 | 3145 | `RESUMEN-DE-EPOCA` | Epoch C Grand Master 100th Epoch Milestone: Advanced IPC & Sockets | 1 | borrada | resumen de época sin prueba propia |
 | 3155 | `RESUMEN-DE-EPOCA` | Epoch CI Grand Master Virtual Memory Subsystem | 1 | borrada | resumen de época sin prueba propia |
 | 3156 | `PENDIENTE` | PCM Audio Node (/dev/dsp) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
@@ -434,11 +435,11 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3262 | `PENDIENTE` | file truncation with cluster deallocation accounting verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3263 | `PENDIENTE` | sparse file hole punching and non-allocated cluster reads verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3265 | `RESUMEN-DE-EPOCA` | Epoch CXII Grand Master Filesystem Integrity & Transactional Storage verified | 1 | borrada | resumen de época sin prueba propia |
-| 3266 | `PENDIENTE` | process capability sets (cap_sys_admin, cap_net_raw) enforcement verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3267 | `PENDIENTE` | chroot jail filesystem path isolation and escape prevention verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3268 | `PENDIENTE` | strict file permission bit enforcement (0755, 0644, 0600) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3269 | `PENDIENTE` | user and group credential switching (setuid, setgid, seteuid) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3271 | `PENDIENTE` | w^x (write xor execute) memory page permission enforcement verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3266 | `PENDIENTE` | process capability sets (cap_sys_admin, cap_net_raw) enforcement verified | 3 | borrada | no existe en Portix: capacidades por separado (capset da ENOSYS; el privilegio es euid 0) |
+| 3267 | `PENDIENTE` | chroot jail filesystem path isolation and escape prevention verified | 3 | borrada | ya la cubre TEST 4930 (chroot real: «..» no sube de la raíz) |
+| 3268 | `PENDIENTE` | strict file permission bit enforcement (0755, 0644, 0600) verified | 3 | borrada | ya la cubre TEST 4980 y 4981 (access, open, execve y creación con los bits del inodo) |
+| 3269 | `PENDIENTE` | user and group credential switching (setuid, setgid, seteuid) verified | 3 | borrada | ya la cubre TEST 4961 y 4962 (setuid, setgid y seteuid con la regla de Linux) |
+| 3271 | `PENDIENTE` | w^x (write xor execute) memory page permission enforcement verified | 3 | borrada | ya la cubre TEST 4909 (W^X por página) |
 | 3272 | `PENDIENTE` | aslr virtual address entropy generation for elf segments verified | 1 | borrada | no existe en Portix: no hay ASLR ni canario en la pila del núcleo |
 | 3273 | `PENDIENTE` | kernel stack canary validation (__stack_chk_fail handling) verified | 1 | borrada | no existe en Portix: no hay ASLR ni canario en la pila del núcleo |
 | 3274 | `PENDIENTE` | zero privilege escalation via ptrace or signals verified | 1 | borrada | título vago: no nombra un comportamiento comprobable |
@@ -554,7 +555,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3400 | `PENDIENTE` | independent per-core cr3 paging root and kernel stack isolation verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3401 | `PENDIENTE` | distributed per-cpu runqueues for concurrent lock-free scheduling verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3402 | `PENDIENTE` | work-stealing algorithm for automatic load rebalancing between cores verified | 1 | borrada | no existe en Portix: sin robo de trabajo ni spinlocks de ticket |
-| 3403 | `PENDIENTE` | posix process cpu affinity control (sched_setaffinity & sched_getaffinity) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3403 | `PENDIENTE` | posix process cpu affinity control (sched_setaffinity & sched_getaffinity) verified | 3 | borrada | ya la cubre TEST 521 a 527 |
 | 3404 | `PENDIENTE` | fine-grained ticket spinlock synchronization for shared kernel structures verified | 1 | borrada | no existe en Portix: sin robo de trabajo ni spinlocks de ticket |
 | 3405 | `RESUMEN-DE-EPOCA` | Epoch CXXVI Grand Master SMP Multicore Execution Engine verified | 1 | borrada | resumen de época sin prueba propia |
 | 3407 | `PENDIENTE` | arm64 general-purpose register bank representation (x0 to x30, sp_el0, sp_el1) verified | 1 | borrada | no existe en Portix: Portix es solo x86_64 |
@@ -751,11 +752,11 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3644 | `PENDIENTE` | background execution of /bin/sshd daemon listening on tcp port 22 verified | 1 | borrada | no existe en Portix: no hay servidor SSH |
 | 3645 | `RESUMEN-DE-EPOCA` | Epoch CL Grand Master Interactive SSH-2 PTY Multiplexing & Daemon verified | 1 | borrada | resumen de época sin prueba propia |
 | 3646 | `PENDIENTE` | 64-bit CpuAffinityMask field in kernel process control block structures verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3647 | `PENDIENTE` | sys_sched_setaffinity syscall (#203) validating user bitmask descriptors verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3648 | `PENDIENTE` | sys_sched_getaffinity syscall (#204) returning allowed cpu bitmask for target pid verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3651 | `PENDIENTE` | independent per-cpu run queues minimizing spinlock contention in SMP scheduler verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3652 | `PENDIENTE` | preemptive round-robin multi-core task scheduling adhering to affinity bitmasks verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 3653 | `PENDIENTE` | strict single-core pinned affinity execution (mask = 1 << N) verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 3647 | `PENDIENTE` | sys_sched_setaffinity syscall (#203) validating user bitmask descriptors verified | 3 | borrada | ya la cubre TEST 525 a 527 y 2707 |
+| 3648 | `PENDIENTE` | sys_sched_getaffinity syscall (#204) returning allowed cpu bitmask for target pid verified | 3 | borrada | ya la cubre TEST 521 a 524 y 2707 |
+| 3651 | `PENDIENTE` | independent per-cpu run queues minimizing spinlock contention in SMP scheduler verified | 3 | borrada | título vago: detalle interno del planificador sin efecto comprobable |
+| 3652 | `PENDIENTE` | preemptive round-robin multi-core task scheduling adhering to affinity bitmasks verified | 3 | borrada | ya la cubre TEST 4936 (getcpu da la CPU de la máscara justo después y durante 30 ms de cálculo) |
+| 3653 | `PENDIENTE` | strict single-core pinned affinity execution (mask = 1 << N) verified | 3 | borrada | ya la cubre TEST 4936 |
 | 3654 | `PENDIENTE` | niceness and priority task weighting distributed across multi-core topology verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 3655 | `RESUMEN-DE-EPOCA` | Epoch CLI Grand Master Multi-Core Scheduler & CPU Affinity Enforcement verified | 1 | borrada | resumen de época sin prueba propia |
 | 3656 | `PENDIENTE` | inter-processor interrupt (ipi) dispatch to specific vectors via local apic icr registers verified | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
@@ -993,18 +994,18 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 3984 | `PENDIENTE` | Continuous Smooth Time-Based Auto-Rotation & 60 FPS Rate Verified | 1 | borrada | no existe en Portix: no hay demo del cubo 3D |
 | 3985 | `RESUMEN-DE-EPOCA` | Epoch CLXXXIV Grand Master: Real-Time 3D Mesh & UI Rendering Verified | 1 | borrada | resumen de época sin prueba propia |
 | 3995 | `RESUMEN-DE-EPOCA` | Epoch CLXXXV Grand Master: Process Namespaces & Lightweight Containers Verified | 1 | borrada | resumen de época sin prueba propia |
-| 4006 | `PENDIENTE` | Virtual Memory COW Flag & Bit 9 PTE Allocation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4008 | `PENDIENTE` | Page Fault (#PF) Vector 14 Interception for COW | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4009 | `PENDIENTE` | On-Demand Physical Frame Duplication & Copy | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4010 | `PENDIENTE` | Write-Permission Restoration Post-COW Split | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4012 | `PENDIENTE` | Zeroed Frame Initialization on Demand Fault | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4013 | `PENDIENTE` | Swap Space Slot Allocation & Bitmap Tracking | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4014 | `PENDIENTE` | Cold Page Swap-Out to Simulated Storage | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4006 | `PENDIENTE` | Virtual Memory COW Flag & Bit 9 PTE Allocation | 3 | borrada | ya la cubre TEST 2741, 3151 y 4904 (fallo COW, copia del marco y escritura de vuelta) |
+| 4008 | `PENDIENTE` | Page Fault (#PF) Vector 14 Interception for COW | 3 | borrada | ya la cubre TEST 2741, 3151 y 4904 (fallo COW, copia del marco y escritura de vuelta) |
+| 4009 | `PENDIENTE` | On-Demand Physical Frame Duplication & Copy | 3 | borrada | ya la cubre TEST 2741, 3151 y 4904 (fallo COW, copia del marco y escritura de vuelta) |
+| 4010 | `PENDIENTE` | Write-Permission Restoration Post-COW Split | 3 | borrada | ya la cubre TEST 2741, 3151 y 4904 (fallo COW, copia del marco y escritura de vuelta) |
+| 4012 | `PENDIENTE` | Zeroed Frame Initialization on Demand Fault | 3 | borrada | ya la cubre TEST 4011 (paginación por demanda: el medio lee 0) |
+| 4013 | `PENDIENTE` | Swap Space Slot Allocation & Bitmap Tracking | 3 | borrada | no existe en Portix: intercambio a disco (SwapManager no tiene ningún llamador que desaloje páginas; swapon no está) |
+| 4014 | `PENDIENTE` | Cold Page Swap-Out to Simulated Storage | 3 | borrada | no existe en Portix: intercambio a disco (nadie llama a swap_page_out) |
 | 4015 | `RESUMEN-DE-EPOCA` | Epoch CLXXXVII Grand Master: Advanced Virtual Memory (COW, Demand, Swap) Verified | 1 | borrada | resumen de época sin prueba propia |
-| 4016 | `PENDIENTE` | PTY Master Allocation via /dev/ptmx | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4017 | `PENDIENTE` | PTY Slave Node Enumeration (/dev/pts/N) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4018 | `PENDIENTE` | Termios Flags & Canonical Line Buffering Mode | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4019 | `PENDIENTE` | Termios Raw Mode & Single-Byte Dispatch | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4016 | `PENDIENTE` | PTY Master Allocation via /dev/ptmx | 3 | borrada | ya la cubre TEST 2728 y 384 |
+| 4017 | `PENDIENTE` | PTY Slave Node Enumeration (/dev/pts/N) | 3 | borrada | ya la cubre TEST 1665 y 387 |
+| 4018 | `PENDIENTE` | Termios Flags & Canonical Line Buffering Mode | 3 | convertida | PTY en modo canónico (ICANON|ECHO): sin NL no hay nada que leer, VERASE borra, la línea llega entera y el eco vuelve al maestro |
+| 4019 | `PENDIENTE` | Termios Raw Mode & Single-Byte Dispatch | 3 | convertida | PTY en crudo (sin ICANON ni ECHO, VMIN=1): cada byte llega solo y sin eco |
 | 4021 | `PENDIENTE` | ANSI CSI Color Escape Sequence Parsing (30-37, 40-47) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 4022 | `PENDIENTE` | ANSI 256-Color & 24-bit TrueColor RGB Formatting | 1 | borrada | no existe en Portix: la consola no tiene color de 24 bits |
 | 4023 | `PENDIENTE` | ANSI Cursor Positioning (\\e[row;colH) & Relative Motion | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
@@ -1026,13 +1027,13 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4047 | `PENDIENTE` | VirtIO Virtqueue Command Buffer Descriptors | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 4051 | `PENDIENTE` | Host Transfer & Flush Synchronization (TRANSFER_TO_HOST_3D) | 1 | borrada | no existe en Portix: sin aceleración 3D (virgl) |
 | 4055 | `RESUMEN-DE-EPOCA` | Epoch CXCI Grand Master: VirtIO-GPU 3D Virgl Hardware Acceleration Verified | 1 | borrada | resumen de época sin prueba propia |
-| 4056 | `PENDIENTE` | x86-64 Debug Register DR0-DR3 Linear Address Mapping | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4057 | `PENDIENTE` | Debug Control Register DR7 Breakpoint Arming & Condition Mask | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4058 | `PENDIENTE` | Debug Status Register DR6 Trap Vector #DB Identification | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4059 | `PENDIENTE` | Syscall sys_ptrace Process Attachment (PTRACE_ATTACH / DETACH) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4060 | `PENDIENTE` | Syscall sys_ptrace Memory Peek & Poke (PTRACE_PEEKTEXT / POKETEXT) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4061 | `PENDIENTE` | Single-Step Execution Mode via EFLAGS Trap Flag (TF) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4062 | `PENDIENTE` | Process Register Context Read & Write (PTRACE_GETREGS / SETREGS) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4056 | `PENDIENTE` | x86-64 Debug Register DR0-DR3 Linear Address Mapping | 3 | convertida | cuatro vigilancias por hardware (DR0-DR3): ranuras 0 a 3, la quinta -ENOSPC, GETWATCHPOINTS lee las direcciones de los registros y CLEAR las quita |
+| 4057 | `PENDIENTE` | Debug Control Register DR7 Breakpoint Arming & Condition Mask | 3 | convertida | DR7: la escritura vigilada da un SIGTRAP por escritura, la lectura no; con lectura/escritura la lectura sí; CLEAR desarma |
+| 4058 | `PENDIENTE` | Debug Status Register DR6 Trap Vector #DB Identification | 3 | convertida | DR6: PTRACE_GETTRAPINFO dice qué ranura disparó y su dirección |
+| 4059 | `PENDIENTE` | Syscall sys_ptrace Process Attachment (PTRACE_ATTACH / DETACH) | 3 | borrada | ya la cubre TEST 2967 y 2974 |
+| 4060 | `PENDIENTE` | Syscall sys_ptrace Memory Peek & Poke (PTRACE_PEEKTEXT / POKETEXT) | 3 | borrada | ya la cubre TEST 2970, 2971 y 4950 |
+| 4061 | `PENDIENTE` | Single-Step Execution Mode via EFLAGS Trap Flag (TF) | 3 | borrada | ya la cubre TEST 2972 (PTRACE_SINGLESTEP con TF) |
+| 4062 | `PENDIENTE` | Process Register Context Read & Write (PTRACE_GETREGS / SETREGS) | 3 | borrada | ya la cubre TEST 2968 y 2969 (GETREGS y SETREGS) |
 | 4063 | `PENDIENTE` | GDB Remote Serial Protocol (RSP) Packet Framing ($data#checksum) | 1 | borrada | no existe en Portix: no hay stub del protocolo remoto de GDB |
 | 4064 | `PENDIENTE` | GDB RSP Breakpoint Insertion & Query Commands (Z0, Z1, ?) | 1 | borrada | no existe en Portix: no hay stub del protocolo remoto de GDB |
 | 4065 | `RESUMEN-DE-EPOCA` | Epoch CXCII Grand Master: Runtime Debugger, Ptrace & Hardware Breakpoints Verified | 1 | borrada | resumen de época sin prueba propia |
@@ -1170,11 +1171,11 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4221 | `PENDIENTE` | Center and LFE Channel Attenuation (-3dB and -6dB Normalization) | 1 | borrada | no existe en Portix: no hay servicio de audio, mezcla envolvente ni mezclador |
 | 4224 | `PENDIENTE` | Intel HDA / AC97 Hardware DMA Decoupled Microservice Abstraction | 1 | borrada | no existe en Portix: no hay servicio de audio, mezcla envolvente ni mezclador |
 | 4225 | `RESUMEN-DE-EPOCA` | Epoch CCVIII Grand Master: Ring-3 Multichannel Audio Microservice Verified | 1 | borrada | resumen de época sin prueba propia |
-| 4227 | `PENDIENTE` | IORING_OP_NOP Asynchronous Batch Processing | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4228 | `PENDIENTE` | IORING_OP_READV & WRITEV Zero-Copy Vectored I/O | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4229 | `PENDIENTE` | memfd_create Anonymous File Descriptor Allocation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4230 | `PENDIENTE` | memfd F_ADD_SEALS File Sealing (F_SEAL_SHRINK \| F_SEAL_GROW) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4234 | `PENDIENTE` | Non-Blocking CQE Event Retrieval without Context Switch Overhead | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4227 | `PENDIENTE` | IORING_OP_NOP Asynchronous Batch Processing | 3 | borrada | no existe en Portix: io_uring (io_uring_setup e io_uring_enter dan ENOSYS) |
+| 4228 | `PENDIENTE` | IORING_OP_READV & WRITEV Zero-Copy Vectored I/O | 3 | borrada | no existe en Portix: io_uring (io_uring_setup e io_uring_enter dan ENOSYS) |
+| 4229 | `PENDIENTE` | memfd_create Anonymous File Descriptor Allocation | 3 | borrada | ya la cubre TEST 317, 319 y 320 (memfd_create) |
+| 4230 | `PENDIENTE` | memfd F_ADD_SEALS File Sealing (F_SEAL_SHRINK \| F_SEAL_GROW) | 3 | borrada | no existe en Portix: sellos de memfd (fcntl no trata F_ADD_SEALS ni F_GET_SEALS) |
+| 4234 | `PENDIENTE` | Non-Blocking CQE Event Retrieval without Context Switch Overhead | 3 | borrada | no existe en Portix: io_uring (io_uring_setup e io_uring_enter dan ENOSYS) |
 | 4235 | `RESUMEN-DE-EPOCA` | Epoch CCIX Grand Master: io_uring & Modern Descriptors Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4236 | `PENDIENTE` | ACPI AC Adapter Online / Offline Power State Sensing | 1 | borrada | no existe en Portix: no hay perfiles de energía, adaptador de CA ni gobernador de frecuencia |
 | 4238 | `PENDIENTE` | PowerProfile Enum (PowerSave, Balanced, Performance) | 1 | borrada | no existe en Portix: no hay perfiles de energía, adaptador de CA ni gobernador de frecuencia |
@@ -1202,15 +1203,15 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4264 | `PENDIENTE` | Guided Userland Installation Script & CLI Wrapper | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
 | 4265 | `RESUMEN-DE-EPOCA` | Epoch CCXII Grand Master: Autonomous Disk Installer & SHA-512 Verification Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4269 | `PENDIENTE` | Virtual Ethernet Pair (veth_host <-> eth0) Link Creation | 1 | borrada | no existe en Portix: no hay pares veth |
-| 4273 | `PENDIENTE` | sys_setns Closed Descriptor Rejection with -EBADF | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4274 | `PENDIENTE` | sys_pivot_root Atomic Chroot and Old Root Stashing | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4273 | `PENDIENTE` | sys_setns Closed Descriptor Rejection with -EBADF | 3 | borrada | no existe en Portix: setns (espacios de nombres; da ENOSYS) |
+| 4274 | `PENDIENTE` | sys_pivot_root Atomic Chroot and Old Root Stashing | 3 | borrada | ya la cubre TEST 1892 (pivot_root retirada: ENOSYS, T-103) |
 | 4275 | `RESUMEN-DE-EPOCA` | Epoch CCXIII Grand Master: Kernel Namespaces & Chroot Jails Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4285 | `RESUMEN-DE-EPOCA` | Epoch CCXIV Grand Master: Lightweight Containers & cgroups v2 Verified | 1 | borrada | resumen de época sin prueba propia |
-| 4290 | `PENDIENTE` | Landlock Filesystem Rule Definition (LANDLOCK_ACCESS_FS) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4291 | `PENDIENTE` | Landlock Path Confinement for Sensitive Directories (/etc) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4292 | `PENDIENTE` | Landlock Sandbox Enforcement on Read/Write Permissions | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4293 | `PENDIENTE` | Privilege Escalation Prevention (PR_SET_NO_NEW_PRIVS) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4294 | `PENDIENTE` | Seccomp Filter Inheritance on Fork | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4290 | `PENDIENTE` | Landlock Filesystem Rule Definition (LANDLOCK_ACCESS_FS) | 3 | borrada | no existe en Portix: Landlock (da ENOSYS) |
+| 4291 | `PENDIENTE` | Landlock Path Confinement for Sensitive Directories (/etc) | 3 | borrada | no existe en Portix: Landlock (da ENOSYS) |
+| 4292 | `PENDIENTE` | Landlock Sandbox Enforcement on Read/Write Permissions | 3 | borrada | no existe en Portix: Landlock (da ENOSYS) |
+| 4293 | `PENDIENTE` | Privilege Escalation Prevention (PR_SET_NO_NEW_PRIVS) | 3 | borrada | no existe en Portix: PR_SET_NO_NEW_PRIVS (prctl da -EINVAL) |
+| 4294 | `PENDIENTE` | Seccomp Filter Inheritance on Fork | 3 | borrada | no existe en Portix: seccomp (da ENOSYS) |
 | 4295 | `RESUMEN-DE-EPOCA` | Epoch CCXV Grand Master: Seccomp-BPF & Landlock LSM Sandboxing Verified | 1 | borrada | resumen de época sin prueba propia |
 | 4296 | `PENDIENTE` | Deterministic HTML5 DOM Tree Parser and Node Hierarchy | 1 | borrada | no existe en Portix: no hay navegador |
 | 4297 | `PENDIENTE` | CSS Box Model Geometry Computation (Margin, Padding, Border) | 1 | borrada | no existe en Portix: no hay navegador |
@@ -1439,7 +1440,7 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4604 | `PENDIENTE` | ANSI TrueColor 24-Bit RGB Stream Decoding | 1 | borrada | no existe en Portix: la terminal no tiene ligaduras, paneles divididos ni color de 24 bits |
 | 4605 | `RESUMEN-DE-EPOCA` | Epoch CCXLVI Grand Master: Portix-Files & Term Productivity Suite | 1 | borrada | resumen de época sin prueba propia |
 | 4606 | `PENDIENTE` | Real-time 60 FPS Multi-Core CPU Vector History | 1 | borrada | no existe en Portix: no hay monitor gráfico de CPU |
-| 4610 | `PENDIENTE` | Process Signal Dispatch and Termination (Kill) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4610 | `PENDIENTE` | Process Signal Dispatch and Termination (Kill) | 3 | borrada | ya la cubre TEST 21, 4993 y 4995 (kill y SIGKILL terminan al proceso) |
 | 4611 | `PENDIENTE` | Dynamic Theme Switching (Dark, Light, OLED Black) | 1 | borrada | no existe en Portix: sin temas, colores de acento, desenfoque ni fuentes vectoriales |
 | 4612 | `PENDIENTE` | Accent Color Palette Hot-Reloading | 1 | borrada | no existe en Portix: sin temas, colores de acento, desenfoque ni fuentes vectoriales |
 | 4613 | `PENDIENTE` | Display Resolution and Refresh Rate Switcher (60-240Hz) | 1 | borrada | no existe en Portix: sin cambio de modo, multimonitor, HDR ni LUT de gamma |
@@ -1541,27 +1542,27 @@ Antes de T-105, `test_posix` tenía **1618** pruebas fuera del cómputo que no e
 | 4744 | `PENDIENTE` | OpenURI and Interactive Desktop Notification Portal Delegation | 1 | borrada | no existe en Portix: no hay Flatpak ni xdg-desktop-portal |
 | 4745 | `RESUMEN-DE-EPOCA` | Epoch CCLX Grand Master: 260 Epochs Milestone - Professional Dev & Commercial Ecosystem | 1 | borrada | resumen de época sin prueba propia |
 | 4746 | `PENDIENTE` | clone3 Syscall with CLONE_CLEAR_SIGHAND Flag | 1 | borrada | no existe en Portix: clone3 no admite CLONE_CLEAR_SIGHAND |
-| 4748 | `PENDIENTE` | Deterministic Process Descriptors (pidfd_open Syscall 434) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4749 | `PENDIENTE` | pidfd_send_signal Target Verification Without Race Conditions | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4750 | `PENDIENTE` | pidfd_getfd Descriptor Duplication Across Process Boundaries | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4751 | `PENDIENTE` | fanotify_init and fanotify_mark VFS Event Monitoring (Syscall 301) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4752 | `PENDIENTE` | statx Modern File Metadata with Extended Timestamp Attributes | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4753 | `PENDIENTE` | memfd_create with File Sealing (F_SEAL_GROW, F_SEAL_WRITE) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4754 | `PENDIENTE` | copy_file_range Accelerated In-Kernel Cross-VFS Transfer | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4748 | `PENDIENTE` | Deterministic Process Descriptors (pidfd_open Syscall 434) | 3 | borrada | ya la cubre TEST 418 a 421 |
+| 4749 | `PENDIENTE` | pidfd_send_signal Target Verification Without Race Conditions | 3 | borrada | ya la cubre TEST 422 a 426 |
+| 4750 | `PENDIENTE` | pidfd_getfd Descriptor Duplication Across Process Boundaries | 3 | borrada | ya la cubre TEST 536 y 4926 |
+| 4751 | `PENDIENTE` | fanotify_init and fanotify_mark VFS Event Monitoring (Syscall 301) | 3 | borrada | no existe en Portix: fanotify (fanotify_init y fanotify_mark dan ENOSYS) |
+| 4752 | `PENDIENTE` | statx Modern File Metadata with Extended Timestamp Attributes | 3 | borrada | ya la cubre TEST 411 a 414 |
+| 4753 | `PENDIENTE` | memfd_create with File Sealing (F_SEAL_GROW, F_SEAL_WRITE) | 3 | borrada | no existe en Portix: sellos de memfd (fcntl no trata F_ADD_SEALS ni F_GET_SEALS) |
+| 4754 | `PENDIENTE` | copy_file_range Accelerated In-Kernel Cross-VFS Transfer | 3 | borrada | ya la cubre TEST 401 a 403 |
 | 4755 | `RESUMEN-DE-EPOCA` | Epoch CCLXI Grand Master: Linux ABI 450+ Syscalls & Modern IPC Achieved | 1 | borrada | resumen de época sin prueba propia |
-| 4756 | `PENDIENTE` | Vectorized Multiple Futex Waiting (futex_waitv Syscall 449) | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
-| 4757 | `PENDIENTE` | High-Resolution Monotonic Futex Timeout Evaluation | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4756 | `PENDIENTE` | Vectorized Multiple Futex Waiting (futex_waitv Syscall 449) | 3 | borrada | ya la cubre TEST 662 a 665 y 694 |
+| 4757 | `PENDIENTE` | High-Resolution Monotonic Futex Timeout Evaluation | 3 | borrada | ya la cubre TEST 291, 694 y 1218 (plazos de futex) |
 | 4758 | `PENDIENTE` | Zero-Lock Contention on Multi-Threaded AAA Gaming Loops | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 4760 | `PENDIENTE` | Sub-Microsecond Lock Wake-Up Latency under CFS Multicore Load | 1 | borrada | título vago: no nombra un comportamiento comprobable |
-| 4763 | `PENDIENTE` | Atomic Robust Futex Recovery upon Abnormal Thread Termination | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4763 | `PENDIENTE` | Atomic Robust Futex Recovery upon Abnormal Thread Termination | 3 | borrada | ya la cubre TEST 4922 (FUTEX_OWNER_DIED por exit, SIGKILL y execve) |
 | 4764 | `PENDIENTE` | Seamless Compatibility with glibc 2.38+ and Musl NPTL Pthreads | 1 | borrada | título vago: no nombra un comportamiento comprobable |
 | 4765 | `RESUMEN-DE-EPOCA` | Epoch CCLXII Grand Master: FUTEX2 Vectorized Synchronization for Gaming | 1 | borrada | resumen de época sin prueba propia |
-| 4767 | `PENDIENTE` | Asynchronous Non-Blocking Zero-Copy File Read/Write Operations | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4767 | `PENDIENTE` | Asynchronous Non-Blocking Zero-Copy File Read/Write Operations | 3 | borrada | no existe en Portix: io_uring (io_uring_setup e io_uring_enter dan ENOSYS) |
 | 4768 | `PENDIENTE` | Polled E/S (IORING_SETUP_IOPOLL) Exceeding 100,000 IOPS | 1 | borrada | no existe en Portix: io_uring sin IOPOLL ni buffers registrados |
 | 4769 | `PENDIENTE` | Ring Fixed Buffers (IORING_REGISTER_BUFFERS) Registration | 1 | borrada | no existe en Portix: io_uring sin IOPOLL ni buffers registrados |
 | 4771 | `PENDIENTE` | Standard Linux Network Utilities (ip, ss, route) Seamless Execution | 1 | borrada | no existe en Portix: no hay ip ni ss |
 | 4772 | `PENDIENTE` | Virtual /proc and /sys (SysFS) PCI Bus Device Hierarchy | 1 | borrada | no existe en Portix: no hay sysfs |
-| 4773 | `PENDIENTE` | /proc/cpuinfo and /proc/meminfo Deterministic Format Parity | — | pendiente de triaje | candidata a convertir o a borrar por estar cubierta |
+| 4773 | `PENDIENTE` | /proc/cpuinfo and /proc/meminfo Deterministic Format Parity | 3 | borrada | ya la cubre TEST 489, 490 y 1322 |
 | 4775 | `RESUMEN-DE-EPOCA` | Epoch CCLXIII Grand Master: io_uring 100k IOPS & Netlink SysFS Parity | 1 | borrada | resumen de época sin prueba propia |
 | 4776 | `PENDIENTE` | Direct MSR IA32_THERM_STATUS (0x19C) Per-Core Temperature Reads | 1 | borrada | no existe en Portix: sin teclas Fn, control de brillo, ventiladores ni ajustes de potencia o memoria |
 | 4778 | `PENDIENTE` | Intel Power Limits (PL1, PL2, Tau) Dynamic Window Programming | 1 | borrada | no existe en Portix: sin teclas Fn, control de brillo, ventiladores ni ajustes de potencia o memoria |

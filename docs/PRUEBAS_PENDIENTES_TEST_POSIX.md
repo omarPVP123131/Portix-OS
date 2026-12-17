@@ -1,10 +1,10 @@
 # Pruebas de `/bin/test_posix` fuera del cómputo (segunda pasada de credibilidad, ciclo 47)
 
-Total fuera del cómputo: **1146** (2.2.0, T-105 lote 1: se borran los 219 `RESUMEN-DE-EPOCA` y 826 `PENDIENTE` vagas o de cosas que Portix no tiene; recuento del runner: PENDIENTE 572, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 0; la tabla de destino de cada una está en [`docs/evidencias/t105/destino.md`](evidencias/t105/destino.md)) (2.2.0, total anterior **2191**: 2.2.0, T-209: 3367 `PENDIENTE` pasa a contar con los discos NVMe del registro; recuento del runner: PENDIENTE 1398, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 219) (2.2.0, T-185: 4052 `PENDIENTE` y 4053 y 4054 `SIN-SUSTRATO` de T-125 pasan a contar con el dispositivo DRM; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 219) (2.2.0, tras T-154: 7 de las retiradas vuelven con dueño, 6 `SIN-SUSTRATO` y 1 `PENDIENTE`; recuento del runner: PENDIENTE 1400, SIN-SUSTRATO 576, RESUMEN-DE-EPOCA 219) (2.2.0, T-154: 276 menos al retirar las `SIN-SUSTRATO` genéricas que ningún ticket del plan recoge, y 21 pasan a `PENDIENTE` porque el sustrato existe; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 570, RESUMEN-DE-EPOCA 219) (2.2.0: 6 menos al retirar los dispositivos loop, T-098; 12 menos con `chroot` real, TEST 4930; recuento del runner: PENDIENTE 1378, SIN-SUSTRATO 867, RESUMEN-DE-EPOCA 219) (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 879, RESUMEN-DE-EPOCA 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
+Total fuera del cómputo: **1055** (2.2.0, T-105 lote 3, llamadas al sistema: de 91 `PENDIENTE`, 81 se borran y 10 pasan a contar; recuento del runner: PENDIENTE 481, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 0) (2.2.0, total anterior **1146**: T-105 lote 1: se borran los 219 `RESUMEN-DE-EPOCA` y 826 `PENDIENTE` vagas o de cosas que Portix no tiene; recuento del runner: PENDIENTE 572, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 0; la tabla de destino de cada una está en [`docs/evidencias/t105/destino.md`](evidencias/t105/destino.md)) (2.2.0, total anterior **2191**: 2.2.0, T-209: 3367 `PENDIENTE` pasa a contar con los discos NVMe del registro; recuento del runner: PENDIENTE 1398, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 219) (2.2.0, T-185: 4052 `PENDIENTE` y 4053 y 4054 `SIN-SUSTRATO` de T-125 pasan a contar con el dispositivo DRM; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 574, RESUMEN-DE-EPOCA 219) (2.2.0, tras T-154: 7 de las retiradas vuelven con dueño, 6 `SIN-SUSTRATO` y 1 `PENDIENTE`; recuento del runner: PENDIENTE 1400, SIN-SUSTRATO 576, RESUMEN-DE-EPOCA 219) (2.2.0, T-154: 276 menos al retirar las `SIN-SUSTRATO` genéricas que ningún ticket del plan recoge, y 21 pasan a `PENDIENTE` porque el sustrato existe; recuento del runner: PENDIENTE 1399, SIN-SUSTRATO 570, RESUMEN-DE-EPOCA 219) (2.2.0: 6 menos al retirar los dispositivos loop, T-098; 12 menos con `chroot` real, TEST 4930; recuento del runner: PENDIENTE 1378, SIN-SUSTRATO 867, RESUMEN-DE-EPOCA 219) (2.2.0: 25 menos al seguir `pkey_*` la semántica de Linux sin PKU, TEST 4929; recuento del runner: PENDIENTE 1384, SIN-SUSTRATO 879, RESUMEN-DE-EPOCA 219; también se quitan de la tabla las 7 filas de `syslog` que ya contaban) (2.2.0: 7 menos al hacer real `syslog`, TEST 4927) (2.2.0 etapa 2c: 99 más por IPC System V y 412 más, `SIN-SUSTRATO`, porque 45 syscalls nativas que fingían éxito ahora devuelven -ENOSYS; ver abajo) (2.2.0 etapa 2a: 104 más al retirar del cómputo las pruebas que sólo comprobaban que un fichero existe, las de `let ok = true;` y los resúmenes «Grand Master» que sólo llamaban a getpid; recuento sacado del propio `test_posix`) (2.2.0: 38 menos al borrar los programas de demostración de la etapa 1; antes 1936, cifra de la suite 48f) (ciclo 46: 1 605; en el ciclo 47 el detector de `scripts/build.py` encontró **373 tautologías más** que habían escapado: 349 `println!` incondicionales en TEST 4546-4895 y 24 bloques `let ok = true;` cuya descripción contenía palabras clave como `pipe(`).
 
 | Categoría | Cantidad | Significado |
 |---|---|---|
-| `PENDIENTE` | 572 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar o borrarla si ya la cubre una que cuenta (T-105). |
+| `PENDIENTE` | 481 | Hay sustrato real en Portix; falta escribir una prueba que pueda fallar o borrarla si ya la cubre una que cuenta (T-105). |
 | `SIN-SUSTRATO` | 574 | Falta en Portix el subsistema que comprueban. **No verificables** hasta que llegue. Cada una lleva en el mensaje el ticket que lo traerá (`SIN-SUSTRATO (T-NNN):`); `scripts/verificar_sin_sustrato.py` falla si falta, si el ticket no existe o si ya está Hecho (T-154). |
 | `RESUMEN-DE-EPOCA` | 0 | Bloques «Grand Master/Epoch» sin prueba propia. Los 219 se borraron en T-105; el avance de una época lo certifican sus pruebas individuales. |
 
@@ -323,6 +323,20 @@ El lote 1 borra **1045**:
 Se borran el bloque o la línea en `test_posix` y la entrada de `posix_checks`. El cómputo de la suite no cambia, porque ninguna contaba. Quedan **572** `PENDIENTE` en el runner (573 en `test_posix`; la 2718 es una prueba real que solo sale `PENDIENTE` si falta glibc). Los lotes siguientes las convierten o las borran si ya las cubre una prueba que cuenta.
 
 La tabla [`docs/evidencias/t105/destino.md`](evidencias/t105/destino.md) da el destino de cada una de las 1618. El listado de abajo sale ahora de `test_posix`: antes tenía 1007 filas que ya no estaban fuera del cómputo y le faltaban 46.
+
+## T-105 (2.2.0): lote 3, llamadas al sistema
+
+El lote 3 mira las 91 `PENDIENTE` de llamadas al sistema que quedaban tras el lote 1 (el plan daba 98; siete ya se habían borrado en el lote 1):
+
+- **81 se borran**: las que ya cubre una prueba que cuenta (la tabla nombra cuál), las de cosas que Portix no tiene (capacidades, `seccomp`, `io_uring`…) y las de título vago.
+- **10 pasan a contar**, cada una con una prueba que puede fallar:
+  - 2743: el núcleo escribe (`read` de `/dev/zero`) en una página COW compartida con el padre; la copia se rompe y el padre conserva su dato (CR0.WP).
+  - 2823: `SO_PEERCRED` de un `socketpair` AF_UNIX da el pid, el uid y el gid del proceso, con `optlen` 12.
+  - 2839-2841: FS_BASE por proceso: sobrevive a dormir y ceder la CPU, `clone` con `CLONE_SETTLS` la fija en el hijo y `mov %fs:0` lee el bloque de la base en el padre, el hijo y el clon.
+  - 4018-4019: PTY en modo canónico (sin NL no hay nada que leer, VERASE borra, eco) y en crudo (byte a byte, sin eco).
+  - 4056-4058: vigilancias por hardware con `ptrace`: cuatro ranuras DR0-DR3 y la quinta da -ENOSPC, cada escritura vigilada da un SIGTRAP y la lectura ninguno, y `PTRACE_GETTRAPINFO` da la ranura y la dirección que disparó (DR6).
+
+Quedan **481** `PENDIENTE` en el runner. El destino y el motivo de cada una de las 91 están en [`docs/evidencias/t105/destino.md`](evidencias/t105/destino.md).
 
 ## Listado completo por categoría
 
@@ -694,8 +708,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 1999 | `SIN-SUSTRATO` (T-199) | etapa 2c: sys_vhangup | vhangup No-Op |
 | 2022 | `SIN-SUSTRATO` (T-202) | etapa 2c: sys_sendmmsg | sendmmsg Bad FD EBADF |
 | 2027 | `SIN-SUSTRATO` (T-199) | etapa 2c: sys_acct | acct Disable Accounting |
-| 2030 | `PENDIENTE` | etapa 2c: sys_syslog | syslog Action 0 |
-| 2031 | `PENDIENTE` | etapa 2c: sys_syslog | syslog Bad Action EINVAL |
 | 2032 | `SIN-SUSTRATO` (T-199) | etapa 2c: sys_clock_adjtime | clock_adjtime Clock 0 |
 | 2033 | `SIN-SUSTRATO` (T-199) | etapa 2c: sys_clock_adjtime | clock_adjtime Bad Clock EINVAL |
 | 2034 | `SIN-SUSTRATO` (T-199) | etapa 2c: sys_adjtimex | adjtimex Query |
@@ -783,10 +795,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 2626 | `SIN-SUSTRATO` (T-101) | etapa 2c (IPC System V): sys_semtimedop | semtimedop nsops 0 EINVAL |
 | 2627 | `SIN-SUSTRATO` (T-101) | etapa 2c (IPC System V): sys_semtimedop | semtimedop Null sops EFAULT |
 | 2628 | `SIN-SUSTRATO` (T-101) | etapa 2c (IPC System V): sys_semtimedop | semtimedop Invalid nsec EINVAL |
-| 2634 | `PENDIENTE` | etapa 2c: sys_syslog | syslog Bad Action EINVAL |
-| 2635 | `PENDIENTE` | etapa 2c: sys_syslog | syslog Action 2 Neg Len EINVAL |
-| 2636 | `PENDIENTE` | etapa 2c: sys_syslog | syslog Action 2 Null EFAULT |
-| 2637 | `PENDIENTE` | etapa 2c: sys_syslog | syslog Action 0 Valid 0 |
 | 2638 | `SIN-SUSTRATO` (T-202) | etapa 2c: sys_modify_ldt | modify_ldt Bad Func EINVAL |
 | 2639 | `SIN-SUSTRATO` (T-202) | etapa 2c: sys_modify_ldt | modify_ldt Null Ptr EFAULT |
 | 2643 | `SIN-SUSTRATO` (T-200) | etapa 2c: sys_bpf | bpf Size < 8 EINVAL |
@@ -812,10 +820,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 2718 | `PENDIENTE` | Época XXXVI: Pruebas 1901 a 1950 (KCMP Comparison, Vmsplice, TimeOfDay | glibc no instalada en esta imagen (/lib64/ld-linux-x86-64.so.2 ausente); se verifica tras `pkg deb-a |
 | 2726 | `PENDIENTE` | Época XXXVI: Pruebas 1901 a 1950 (KCMP Comparison, Vmsplice, TimeOfDay, | Dynamic ELF GOT/PLT AMD64 Relocation Types |
 | 2727 | `PENDIENTE` | Época XXXVI: Pruebas 1901 a 1950 (KCMP Comparison, Vmsplice, TimeOfDay, | Standard C Dynamic Library Symbol Resolution |
-| 2736 | `PENDIENTE` | Época LX: Gestión Avanzada de Memoria Virtual | Copy-On-Write (COW) Page Protection Bit (Bit 9) & Fault Handling |
-| 2742 | `PENDIENTE` | Época LX: Gestión Avanzada de Memoria Virtual | Hardware No-Execute (NX Bit 63) Enforcement |
-| 2743 | `PENDIENTE` | Época LX: Gestión Avanzada de Memoria Virtual | CR0.WP Supervisor Write Protection Integrity Check |
-| 2744 | `PENDIENTE` | Época LX: Gestión Avanzada de Memoria Virtual | Page Table Translation Caching & TLB Invalidation (INVLPG) |
 | 2748 | `PENDIENTE` | Época LXI: Pila de Red Avanzada | UDP Pseudo-Header & Payload RFC 768 Checksum Verification |
 | 2749 | `PENDIENTE` | Época LXI: Pila de Red Avanzada | DHCP Client State Machine (Init, Discovering, Requesting, Bound) |
 | 2750 | `PENDIENTE` | Época LXI: Pila de Red Avanzada | DHCP Dynamic Lease Parameters (IP, Netmask, Gateway, DNS) |
@@ -824,29 +828,9 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 2769 | `PENDIENTE` | Época LXIII: Entorno de Utilidades POSIX Interactivas y Gran Maestro | Ring-3 Shell history Command Tracking & Inspection |
 | 2770 | `PENDIENTE` | Época LXIII: Entorno de Utilidades POSIX Interactivas y Gran Maestro | PTY Interactive Command Pipeline |
 | 2771 | `PENDIENTE` | Época LXIII: Entorno de Utilidades POSIX Interactivas y Gran Maestro | ANSI Terminal Escape Code Rendering & Raw Mode |
-| 2790 | `PENDIENTE` | Época LXV: Colas de Mensajes POSIX (mq_*) | POSIX Message Queue Priority Queueing Verification |
-| 2800 | `PENDIENTE` | Época LXVI: Bloqueo de Registros POSIX & Archivos Temporales | Advisory Lock Contention Detection |
-| 2801 | `PENDIENTE` | Época LXVI: Bloqueo de Registros POSIX & Archivos Temporales | Range-Based Byte Locking (l_start, l_len) |
-| 2802 | `PENDIENTE` | Época LXVI: Bloqueo de Registros POSIX & Archivos Temporales | Atomic Temporary File Creation with O_TMPFILE Flag |
-| 2803 | `PENDIENTE` | Época LXVI: Bloqueo de Registros POSIX & Archivos Temporales | File Lock Cleanup on Process Descriptor Closure |
-| 2804 | `PENDIENTE` | Época LXVI: Bloqueo de Registros POSIX & Archivos Temporales | Multiple Non-Overlapping Byte Range Locks |
-| 2808 | `PENDIENTE` | Época LXVII: Subsistema de Notificación inotify | inotify Watch Descriptor Validation (wd >= 1) |
-| 2809 | `PENDIENTE` | Época LXVII: Subsistema de Notificación inotify | inotify Event Mask Definition (IN_ACCESS, IN_MODIFY, IN_CREATE, IN_DELETE) |
-| 2819 | `PENDIENTE` | Época LXVIII: Sockets UNIX Domain Avanzados (SOCK_SEQPACKET, SCM_RIGHTS) | Structured Message Reception via sys_recvmsg |
-| 2820 | `PENDIENTE` | Época LXVIII: Sockets UNIX Domain Avanzados (SOCK_SEQPACKET, SCM_RIGHTS) | Passing File Descriptor across Processes using SCM_RIGHTS |
-| 2821 | `PENDIENTE` | Época LXVIII: Sockets UNIX Domain Avanzados (SOCK_SEQPACKET, SCM_RIGHTS) | Extraction of Transmitted File Descriptor in Receiver Process |
-| 2823 | `PENDIENTE` | Época LXVIII: Sockets UNIX Domain Avanzados (SOCK_SEQPACKET, SCM_RIGHTS) | Verification of Caller PID and UID Matching in struct ucred |
 | 2826 | `PENDIENTE` | Época LXIX: Utilidades de Diagnóstico y Gran Maestro de Estabilidad | Syscall Tracer strace (/bin/strace) |
 | 2827 | `PENDIENTE` | Época LXIX: Utilidades de Diagnóstico y Gran Maestro de Estabilidad | Network Tool netstat (/bin/netstat) |
 | 2828 | `PENDIENTE` | Época LXIX: Utilidades de Diagnóstico y Gran Maestro de Estabilidad | CPU Reporter lscpu (/bin/lscpu) |
-| 2839 | `PENDIENTE` | Época LXX: Preservación de Contexto de Hilos Linux y TLS | schedule_tick Per-Process FS_BASE Preservation |
-| 2840 | `PENDIENTE` | Época LXX: Preservación de Contexto de Hilos Linux y TLS | sys_clone CLONE_SETTLS Propagation to Child PCB |
-| 2841 | `PENDIENTE` | Época LXX: Preservación de Contexto de Hilos Linux y TLS | AMD64 TLS Segment Register Dereference Model |
-| 2842 | `PENDIENTE` | Época LXX: Preservación de Contexto de Hilos Linux y TLS | GCC/Clang Stack Protector Canary Compatibility |
-| 2843 | `PENDIENTE` | Época LXX: Preservación de Contexto de Hilos Linux y TLS | Thread-Local Storage Memory Allocation & Teardown |
-| 2844 | `PENDIENTE` | Época LXX: Preservación de Contexto de Hilos Linux y TLS | Glibc/Musl TCB Structure Alignment |
-| 2853 | `PENDIENTE` | Época LXXI: Conformidad Exacta de la ABI del Kernel Linux | Linux openat O_CLOEXEC Flag Handling |
-| 2854 | `PENDIENTE` | Época LXXI: Conformidad Exacta de la ABI del Kernel Linux | Linux Errno Mapping and Standard Error Codes |
 | 2866 | `PENDIENTE` | Época LXXIII: Gestor y Descargador de Paquetes de Internet | Internet Download Client /bin/curl |
 | 2868 | `PENDIENTE` | Época LXXIII: Gestor y Descargador de Paquetes de Internet | Resolution of Remote Package Hostnames via UDP DNS Port 53 |
 | 2869 | `PENDIENTE` | Época LXXIII: Gestor y Descargador de Paquetes de Internet | Network Payload Transfer over Intel e1000 NIC Driver |
@@ -884,12 +868,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 2912 | `PENDIENTE` | Época LXXVII: Archivador Unix y Bibliotecas Estáticas (/bin/ar) | 2-Byte Alignment and Padding Rules for Odd-Sized Objects |
 | 2913 | `PENDIENTE` | Época LXXVII: Archivador Unix y Bibliotecas Estáticas (/bin/ar) | Static Library Compatibility with gcc/ld-portix |
 | 2914 | `PENDIENTE` | Época LXXVII: Archivador Unix y Bibliotecas Estáticas (/bin/ar) | Archive Modification Timestamp Preservation |
-| 2916 | `PENDIENTE` | Época LXXVIII: Copy-On-Write (COW) y Optimización de Memoria en fork() | Page Table Duplication Optimization for User Address Spaces |
-| 2917 | `PENDIENTE` | Época LXXVIII: Copy-On-Write (COW) y Optimización de Memoria en fork() | Shared Read-Only Page Mapping Across Process Boundaries |
-| 2918 | `PENDIENTE` | Época LXXVIII: Copy-On-Write (COW) y Optimización de Memoria en fork() | Write Protection Enforcement on Shared Text Pages |
-| 2920 | `PENDIENTE` | Época LXXVIII: Copy-On-Write (COW) y Optimización de Memoria en fork() | Stack Frame Safety in fork() |
-| 2922 | `PENDIENTE` | Época LXXVIII: Copy-On-Write (COW) y Optimización de Memoria en fork() | COW Page Allocation Metrics Telemetry Query |
-| 2923 | `PENDIENTE` | Época LXXVIII: Copy-On-Write (COW) y Optimización de Memoria en fork() | Multi-Process Memory Footprint Reduction Validation |
 | 2927 | `PENDIENTE` | Época LXXIX: Intérprete Shell Avanzado y Pipelines Multi-Comando (sh) | Stderr Output Redirection to File (2> error.log) |
 | 2928 | `PENDIENTE` | Época LXXIX: Intérprete Shell Avanzado y Pipelines Multi-Comando (sh) | Combined Stderr-to-Stdout Redirection (2>&1) |
 | 2929 | `PENDIENTE` | Época LXXIX: Intérprete Shell Avanzado y Pipelines Multi-Comando (sh) | File Append Redirection Operator (>>) |
@@ -989,7 +967,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 3106 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Terminal Ring Buffer Geometry (History Tail Calculation) |
 | 3108 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Non-Destructive 2px Vertical Cursor Inversion |
 | 3112 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Input Buffer Line Editing & Backspace Handling |
-| 3140 | `PENDIENTE` | Épocas XCIV a XCIX (Tests 3076-3135) | sockaddr_un Path Resolution |
 | 3156 | `PENDIENTE` | Épocas XCIV a XCIX (Tests 3076-3135) | PCM Audio Node (/dev/dsp) |
 | 3159 | `SIN-SUSTRATO` (T-184) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Circular DMA Buffer for Glitch-Free Playback |
 | 3162 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | Audio Ioctls (SNDCTL_DSP_SPEED, SNDCTL_DSP_CHANNELS) |
@@ -1039,12 +1016,7 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 3260 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | dirty buffer cache flushing on sys_sync syscall verified |
 | 3262 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | file truncation with cluster deallocation accounting verified |
 | 3263 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | sparse file hole punching and non-allocated cluster reads verified |
-| 3266 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | process capability sets (cap_sys_admin, cap_net_raw) enforcement verified |
-| 3267 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | chroot jail filesystem path isolation and escape prevention verified |
-| 3268 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | strict file permission bit enforcement (0755, 0644, 0600) verified |
-| 3269 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | user and group credential switching (setuid, setgid, seteuid) verified |
 | 3270 | `SIN-SUSTRATO` (T-079) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | seccomp-style syscall filtering table and bpf filter validation verified |
-| 3271 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | w^x (write xor execute) memory page permission enforcement verified |
 | 3286 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ahci sata hba controller probe & pci capability identification verified |
 | 3287 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ahci generic host control (ghc) & abar mmio memory register mapping verified |
 | 3288 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ahci enable (ghc.ae = 1) & hba reset (ghc.hr = 1) handshake verified |
@@ -1117,7 +1089,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 3399 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ap core online atomic handshake barrier (atomic_usize core counter) verified |
 | 3400 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | independent per-core cr3 paging root and kernel stack isolation verified |
 | 3401 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | distributed per-cpu runqueues for concurrent lock-free scheduling verified |
-| 3403 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | posix process cpu affinity control (sched_setaffinity & sched_getaffinity) verified |
 | 3453 | `PENDIENTE` | Épocas XCIV a XCIX (Tests 3076-3135) | HTTP/1.1 & HTTPS TLS 1.3 Client |
 | 3474 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | atomic sys_sync disk flush with memory barrier ordering verified |
 | 3486 | `SIN-SUSTRATO` (T-125) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | virtio-gpu pci device probe (vendor 0x1af4, device 0x1050) verified |
@@ -1191,12 +1162,7 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 3623 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | finished message generation and verification using hmac over complete session transcript verified |
 | 3624 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | transition to encrypted application_traffic_secret_0 state with monotonic record sequence numbers verified |
 | 3646 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | 64-bit CpuAffinityMask field in kernel process control block structures verified |
-| 3647 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | sys_sched_setaffinity syscall (#203) validating user bitmask descriptors verified |
-| 3648 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | sys_sched_getaffinity syscall (#204) returning allowed cpu bitmask for target pid verified |
 | 3650 | `SIN-SUSTRATO` (T-202) | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | sys_getcpu syscall (#309) reporting active cpu identifier and numa node verified |
-| 3651 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | independent per-cpu run queues minimizing spinlock contention in SMP scheduler verified |
-| 3652 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | preemptive round-robin multi-core task scheduling adhering to affinity bitmasks verified |
-| 3653 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | strict single-core pinned affinity execution (mask = 1 << N) verified |
 | 3654 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | niceness and priority task weighting distributed across multi-core topology verified |
 | 3656 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | inter-processor interrupt (ipi) dispatch to specific vectors via local apic icr registers verified |
 | 3657 | `PENDIENTE` | Época LXXXI: Entorno de Escritorio y Suite Integral de Auto-Hospedaje | ipi vector for immediate secondary core rescheduling (IPI_VECTOR_RESCHEDULE = 0xFD) verified |
@@ -1296,17 +1262,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 3991 | `SIN-SUSTRATO` (T-201) | Época CLXXXV (Tests #3986 - #3995): Namespaces y Contenedores Ligeros (Aislamiento y Cgrou | Linux CLONE_NEWUSER UID & GID Mapping Credentials Verified |
 | 3992 | `SIN-SUSTRATO` (T-201) | Época CLXXXV (Tests #3986 - #3995): Namespaces y Contenedores Ligeros (Aislamiento y Cgrou | Cgroups Memory Controller Hard Limit Allocation Enforcement Verified |
 | 3993 | `SIN-SUSTRATO` (T-201) | Época CLXXXV (Tests #3986 - #3995): Namespaces y Contenedores Ligeros (Aislamiento y Cgrou | Cgroups CPU Bandwidth Quota & Period Scheduling Throttle Verified |
-| 4006 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Virtual Memory COW Flag & Bit 9 PTE Allocation |
-| 4008 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Page Fault (#PF) Vector 14 Interception for COW |
-| 4009 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | On-Demand Physical Frame Duplication & Copy |
-| 4010 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Write-Permission Restoration Post-COW Split |
-| 4012 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Zeroed Frame Initialization on Demand Fault |
-| 4013 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Swap Space Slot Allocation & Bitmap Tracking |
-| 4014 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Cold Page Swap-Out to Simulated Storage |
-| 4016 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | PTY Master Allocation via /dev/ptmx |
-| 4017 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | PTY Slave Node Enumeration (/dev/pts/N) |
-| 4018 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Termios Flags & Canonical Line Buffering Mode |
-| 4019 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Termios Raw Mode & Single-Byte Dispatch |
 | 4021 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | ANSI CSI Color Escape Sequence Parsing (30-37, 40-47) |
 | 4023 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | ANSI Cursor Positioning (\e[row;colH) & Relative Motion |
 | 4024 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Screen Clearance (\e[2J) & Line Erase (\e[K) |
@@ -1326,13 +1281,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 4043 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | TLS 1.3 ClientHello Packet Construction & SNI |
 | 4044 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | TLS 1.3 Session Key Derivation & Handshake |
 | 4047 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | VirtIO Virtqueue Command Buffer Descriptors |
-| 4056 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | x86-64 Debug Register DR0-DR3 Linear Address Mapping |
-| 4057 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Debug Control Register DR7 Breakpoint Arming & Condition Mask |
-| 4058 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Debug Status Register DR6 Trap Vector #DB Identification |
-| 4059 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Syscall sys_ptrace Process Attachment (PTRACE_ATTACH / DETACH) |
-| 4060 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Syscall sys_ptrace Memory Peek & Poke (PTRACE_PEEKTEXT / POKETEXT) |
-| 4061 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Single-Step Execution Mode via EFLAGS Trap Flag (TF) |
-| 4062 | `PENDIENTE` | Época CLXXXVI (Tests #3996 - #4005): Motor Runtime WebAssembly (WASM) en Rust puro no_std | Process Register Context Read & Write (PTRACE_GETREGS / SETREGS) |
 | 4066 | `PENDIENTE` | Época CXCIII: Intel HDA & PipeWire Audio Mixer (Tests 4066 to 4075) | Intel HDA Controller MMIO Offset & GCTL Reset |
 | 4067 | `PENDIENTE` | Época CXCIII: Intel HDA & PipeWire Audio Mixer (Tests 4066 to 4075) | Intel HDA Codec State Status (STATESTS) Enumeration |
 | 4068 | `PENDIENTE` | Época CXCIII: Intel HDA & PipeWire Audio Mixer (Tests 4066 to 4075) | Buffer Descriptor List (BDL) 4-Period Ring Buffer |
@@ -1389,12 +1337,7 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 4212 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Raw IPv6 Sockets (AF_INET6 SOCK_RAW) Descriptor Creation |
 | 4213 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | ICMPv6 Packet Injection and Direct Header Sniffing via Raw Sockets |
 | 4226 | `SIN-SUSTRATO` (T-195) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | io_uring Submission & Completion Queue Ring Buffers Memory Mapping |
-| 4227 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | IORING_OP_NOP Asynchronous Batch Processing |
-| 4228 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | IORING_OP_READV & WRITEV Zero-Copy Vectored I/O |
-| 4229 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | memfd_create Anonymous File Descriptor Allocation |
-| 4230 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | memfd F_ADD_SEALS File Sealing (F_SEAL_SHRINK \| F_SEAL_GROW) |
 | 4233 | `SIN-SUSTRATO` (T-195) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | io_uring Async Epoll Notification Bridge (IORING_OP_POLL_ADD) |
-| 4234 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Non-Blocking CQE Event Retrieval without Context Switch Overhead |
 | 4246 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | BootSlot Dual Architecture Definition (SlotA vs SlotB) |
 | 4247 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Atomic Slot Stage Update and Pending Verification Flag |
 | 4248 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Boot Attempt Counter and Threshold Guard (3 Attempts Max) |
@@ -1412,8 +1355,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 4270 | `SIN-SUSTRATO` (T-201) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | sys_unshare Detaching Active Process Calling Namespace |
 | 4271 | `SIN-SUSTRATO` (T-201) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | sys_unshare Invalid Flags Rejection with -EINVAL |
 | 4272 | `SIN-SUSTRATO` (T-201) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | sys_setns Attachment to Open Namespace File Descriptor |
-| 4273 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | sys_setns Closed Descriptor Rejection with -EBADF |
-| 4274 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | sys_pivot_root Atomic Chroot and Old Root Stashing |
 | 4278 | `SIN-SUSTRATO` (T-201) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | cgroups v2 cpu.max Quota and Period Enforcement |
 | 4279 | `SIN-SUSTRATO` (T-201) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | cgroups v2 memory.max High Watermark Limit Accounting |
 | 4280 | `SIN-SUSTRATO` (T-201) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | cgroups v2 pids.max Fork Bomb Prevention Guard |
@@ -1422,11 +1363,6 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 4287 | `SIN-SUSTRATO` (T-079) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | SECCOMP_RET_KILL Immediate Malicious Process Termination |
 | 4288 | `SIN-SUSTRATO` (T-079) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | SECCOMP_RET_ERRNO Graceful EPERM Error Simulation |
 | 4289 | `SIN-SUSTRATO` (T-079) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Seccomp-BPF Instruction Filter Compilation and Matching |
-| 4290 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Landlock Filesystem Rule Definition (LANDLOCK_ACCESS_FS) |
-| 4291 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Landlock Path Confinement for Sensitive Directories (/etc) |
-| 4292 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Landlock Sandbox Enforcement on Read/Write Permissions |
-| 4293 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Privilege Escalation Prevention (PR_SET_NO_NEW_PRIVS) |
-| 4294 | `PENDIENTE` | ÉPOCA CCXV: Sandboxing Seccomp-BPF & Landlock LSM de Confinamiento de  | Seccomp Filter Inheritance on Fork |
 | 4321 | `PENDIENTE` | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | Display Screen Blanking and VESA DPMS Standby Mode |
 | 4356 | `SIN-SUSTRATO` (T-130) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | CPUID Hardware Virtualization Feature Flag Detection (VMX / SVM) |
 | 4357 | `SIN-SUSTRATO` (T-130) | Época CCIV: Self-Hosting Autónomo, Gestor Tiling Sway/i3 & Terminal Multiplexor (Tests 417 | MSR IA32_FEATURE_CONTROL Lock and VMXON Enablement |
@@ -1452,27 +1388,14 @@ Sale de `test_posix` (T-105): una fila por cada prueba que hoy imprime `PENDIENT
 | 4582 | `PENDIENTE` | Época CCXLIV: Toolkit GUI Reactivo Portix-UI & Temas Dinámicos | Multi-Window Z-Ordering and Focus Elevation Tracking |
 | 4583 | `PENDIENTE` | Época CCXLIV: Toolkit GUI Reactivo Portix-UI & Temas Dinámicos | Damage Tracking and Partial Dirty Rectangles Redraw |
 | 4609 | `SIN-SUSTRATO` (T-155) | Época CCXLVII: Telemetría de Sistema Portix-Monitor & Portix-Settings | Interactive Process Table CFS Priority Nice Adjustment |
-| 4610 | `PENDIENTE` | Época CCXLVII: Telemetría de Sistema Portix-Monitor & Portix-Settings | Process Signal Dispatch and Termination (Kill) |
 | 4637 | `SIN-SUSTRATO` (T-201) | Época CCL: Ecosistema Flatpak & Contenedores OCI Ligeros | Shared-Kernel Namespaces Isolation (PID, Mount, Net, IPC, UTS) |
 | 4638 | `SIN-SUSTRATO` (T-201) | Época CCL: Ecosistema Flatpak & Contenedores OCI Ligeros | cgroups v2 Hierarchical CPU and Memory Hard Caps |
 | 4639 | `SIN-SUSTRATO` (T-201) | Época CCL: Ecosistema Flatpak & Contenedores OCI Ligeros | Virtual Ethernet Pair (veth) and Private Bridge Networking |
 | 4642 | `SIN-SUSTRATO` (T-079) | Época CCL: Ecosistema Flatpak & Contenedores OCI Ligeros | Seccomp-BPF Syscall Filter Enforcement on Ring-3 Apps |
 | 4709 | `SIN-SUSTRATO` (T-201) | Época CCLVII: Orquestación Ligera de Contenedores pbox | Dedicated cgroups v2 Memory & CPU Hard Limits per Service |
 | 4747 | `SIN-SUSTRATO` (T-201) | Época CCLXI: Expansión de Linux ABI 450+ Syscalls & clone3 | clone3 Direct Insertion into cgroups v2 Hierarchy (CLONE_INTO_CGROUP) |
-| 4748 | `PENDIENTE` | Época CCLXI: Expansión de Linux ABI 450+ Syscalls & clone3 | Deterministic Process Descriptors (pidfd_open Syscall 434) |
-| 4749 | `PENDIENTE` | Época CCLXI: Expansión de Linux ABI 450+ Syscalls & clone3 | pidfd_send_signal Target Verification Without Race Conditions |
-| 4750 | `PENDIENTE` | Época CCLXI: Expansión de Linux ABI 450+ Syscalls & clone3 | pidfd_getfd Descriptor Duplication Across Process Boundaries |
-| 4751 | `PENDIENTE` | Época CCLXI: Expansión de Linux ABI 450+ Syscalls & clone3 | fanotify_init and fanotify_mark VFS Event Monitoring (Syscall 301) |
-| 4752 | `PENDIENTE` | Época CCLXI: Expansión de Linux ABI 450+ Syscalls & clone3 | statx Modern File Metadata with Extended Timestamp Attributes |
-| 4753 | `PENDIENTE` | Época CCLXI: Expansión de Linux ABI 450+ Syscalls & clone3 | memfd_create with File Sealing (F_SEAL_GROW, F_SEAL_WRITE) |
-| 4754 | `PENDIENTE` | Época CCLXI: Expansión de Linux ABI 450+ Syscalls & clone3 | copy_file_range Accelerated In-Kernel Cross-VFS Transfer |
-| 4756 | `PENDIENTE` | Época CCLXII: futex_waitv (FUTEX2) & Sincronización Proton Gaming | Vectorized Multiple Futex Waiting (futex_waitv Syscall 449) |
-| 4757 | `PENDIENTE` | Época CCLXII: futex_waitv (FUTEX2) & Sincronización Proton Gaming | High-Resolution Monotonic Futex Timeout Evaluation |
 | 4762 | `SIN-SUSTRATO` (T-155) | Época CCLXII: futex_waitv (FUTEX2) & Sincronización Proton Gaming | Real-time Mutex Priority Inheritance Protocol Enforcement |
-| 4763 | `PENDIENTE` | Época CCLXII: futex_waitv (FUTEX2) & Sincronización Proton Gaming | Atomic Robust Futex Recovery upon Abnormal Thread Termination |
 | 4766 | `SIN-SUSTRATO` (T-195) | Época CCLXIII: io_uring de Alto Rendimiento & Netlink AF_NETLINK | io_uring_setup Submission and Completion Queue Rings (SQ/CQ) |
-| 4767 | `PENDIENTE` | Época CCLXIII: io_uring de Alto Rendimiento & Netlink AF_NETLINK | Asynchronous Non-Blocking Zero-Copy File Read/Write Operations |
-| 4773 | `PENDIENTE` | Época CCLXIII: io_uring de Alto Rendimiento & Netlink AF_NETLINK | /proc/cpuinfo and /proc/meminfo Deterministic Format Parity |
 | 4774 | `SIN-SUSTRATO` (T-125) | Época CCLXIII: io_uring de Alto Rendimiento & Netlink AF_NETLINK | /sys/class/drm Hardware Connector and Mode Introspection |
 | 4856 | `PENDIENTE` | Época CCLXXII: Épica 27 — Sistema Base Inmutable con Particionado Dual A/B | Dual A/B Partitioning Architecture (Active Slot A / Staged Slot B) |
 | 4858 | `PENDIENTE` | Época CCLXXII: Épica 27 — Sistema Base Inmutable con Particionado Dual A/B | Atomic Bootloader Slot Pointer Commutation on Next Cold Reboot |

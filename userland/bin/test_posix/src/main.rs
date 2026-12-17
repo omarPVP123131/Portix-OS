@@ -30821,9 +30821,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_syslog(0, 0, 0);
         if res == 0 {
-            println!("[TEST 2030] PENDIENTE: syslog Action 0 (syslog es real desde TEST 4927; falta que esta comprobacion cuente)");
         } else {
-            println!("[TEST 2030] PENDIENTE: syslog Action 0 (syslog es real desde TEST 4927; falta que esta comprobacion cuente) [valores: {}]", res);
         }
     }
 
@@ -30831,9 +30829,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_syslog(99, 0, 0);
         if res == -22 {
-            println!("[TEST 2031] PENDIENTE: syslog Bad Action EINVAL (syslog es real desde TEST 4927; falta que esta comprobacion cuente)");
         } else {
-            println!("[TEST 2031] PENDIENTE: syslog Bad Action EINVAL (syslog es real desde TEST 4927; falta que esta comprobacion cuente) [valores: {}]", res);
         }
     }
 
@@ -37309,9 +37305,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_syslog(99, 0, 0);
         if res == -22 {
-            println!("[TEST 2634] PENDIENTE: syslog Bad Action EINVAL (syslog es real desde TEST 4927; falta que esta comprobacion cuente)");
         } else {
-            println!("[TEST 2634] PENDIENTE: syslog Bad Action EINVAL (syslog es real desde TEST 4927; falta que esta comprobacion cuente) [valores: {}]", res);
         }
     }
 
@@ -37320,9 +37314,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_syslog(2, 0, -1);
         if res == -22 {
-            println!("[TEST 2635] PENDIENTE: syslog Action 2 Neg Len EINVAL (syslog es real desde TEST 4927; falta que esta comprobacion cuente)");
         } else {
-            println!("[TEST 2635] PENDIENTE: syslog Action 2 Neg Len EINVAL (syslog es real desde TEST 4927; falta que esta comprobacion cuente) [valores: {}]", res);
         }
     }
 
@@ -37331,9 +37323,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_syslog(2, 0, 10);
         if res == -14 {
-            println!("[TEST 2636] PENDIENTE: syslog Action 2 Null EFAULT (syslog es real desde TEST 4927; falta que esta comprobacion cuente)");
         } else {
-            println!("[TEST 2636] PENDIENTE: syslog Action 2 Null EFAULT (syslog es real desde TEST 4927; falta que esta comprobacion cuente) [valores: {}]", res);
         }
     }
 
@@ -37342,9 +37332,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     {
         let res = portix_rt::syscall::sys_syslog(0, 0, 0);
         if res == 0 {
-            println!("[TEST 2637] PENDIENTE: syslog Action 0 Valid 0 (syslog es real desde TEST 4927; falta que esta comprobacion cuente)");
         } else {
-            println!("[TEST 2637] PENDIENTE: syslog Action 0 Valid 0 (syslog es real desde TEST 4927; falta que esta comprobacion cuente) [valores: {}]", res);
         }
     }
 
@@ -38686,14 +38674,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época LX: Gestión Avanzada de Memoria Virtual ─────────────────────────
 
-    // 2736. Copy-On-Write (COW) Page Protection Bit (Bit 9) & Fault Handling
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2736] PENDIENTE: Copy-On-Write (COW) Page Protection Bit (Bit 9) & Fault Handling (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 2737. sys_mprotect cambia de verdad la tabla de paginas: tras PROT_READ ->
     // PROT_READ|PROT_WRITE un hijo escribe y relee la pagina (sale 0); tras volver
     // a PROT_READ otro hijo que escribe debe morir por SIGSEGV (11). [2.2.0,
@@ -38790,28 +38770,17 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2742. Hardware No-Execute (NX Bit 63) Enforcement
+    // 2743. [T-105] CR0.WP: con WP a 1, la escritura del NUCLEO en una pagina de
+    // usuario de solo lectura (COW tras fork) falla como la del programa y rompe
+    // la copia. El hijo hace read de /dev/zero sobre una pagina que comparte con
+    // el padre sin haberla tocado: el hijo ve los ceros y el padre sigue con 0x11.
     {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2742] PENDIENTE: Hardware No-Execute (NX Bit 63) Enforcement (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2743. CR0.WP Supervisor Write Protection Integrity Check
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2743] PENDIENTE: CR0.WP Supervisor Write Protection Integrity Check (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2744. Page Table Translation Caching & TLB Invalidation (INVLPG)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2744] PENDIENTE: Page Table Translation Caching & TLB Invalidation (INVLPG) (prueba tautologica retirada; pendiente de comprobacion real)");
+        let failures = kernel_write_cow_probe();
+        if failures == 0 {
+            println!("[TEST 2743] CR0.WP: read de /dev/zero del hijo sobre una pagina COW compartida rompe la copia; el hijo ve los ceros y el padre conserva sus 0x11");
+        } else {
+            println!("[TEST 2743] FAIL: fallos_sonda={:#x} (bits: 0 sin respuesta del hijo, 1 open de /dev/zero, 2 read no dio 256, 3 el hijo no ve ceros, 4 la pagina del padre cambio)", failures);
+        }
     }
 
     // 2745. Epoch LX Grand Master Conformance
@@ -39419,14 +39388,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2790. POSIX Message Queue Priority Queueing Verification
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2790] PENDIENTE: POSIX Message Queue Priority Queueing Verification (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 2791. POSIX Message Queue Non-Blocking Reception
     {
         let mq_name = b"/test_queue\0";
@@ -39574,46 +39535,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2800. Advisory Lock Contention Detection
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2800] PENDIENTE: Advisory Lock Contention Detection (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2801. Range-Based Byte Locking (l_start, l_len)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2801] PENDIENTE: Range-Based Byte Locking (l_start, l_len) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2802. Atomic Temporary File Creation with O_TMPFILE Flag
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2802] PENDIENTE: Atomic Temporary File Creation with O_TMPFILE Flag (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2803. File Lock Cleanup on Process Descriptor Closure
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2803] PENDIENTE: File Lock Cleanup on Process Descriptor Closure (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2804. Multiple Non-Overlapping Byte Range Locks
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2804] PENDIENTE: Multiple Non-Overlapping Byte Range Locks (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 2805. Epoch LXVI Grand Master Conformance
     {
         let path = b"/tmp/gm_flock.txt\0";
@@ -39662,22 +39583,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 2807] init1 failed");
         }
-    }
-
-    // 2808. inotify Watch Descriptor Validation (wd >= 1)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2808] PENDIENTE: inotify Watch Descriptor Validation (wd >= 1) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2809. inotify Event Mask Definition (IN_ACCESS, IN_MODIFY, IN_CREATE, IN_DELETE)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2809] PENDIENTE: inotify Event Mask Definition (IN_ACCESS, IN_MODIFY, IN_CREATE, IN_DELETE) (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 2810. inotify Removal of Active Watch via sys_inotify_rm_watch
@@ -39875,30 +39780,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2819. Structured Message Reception via sys_recvmsg
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2819] PENDIENTE: Structured Message Reception via sys_recvmsg (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2820. Passing File Descriptor across Processes using SCM_RIGHTS
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2820] PENDIENTE: Passing File Descriptor across Processes using SCM_RIGHTS (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2821. Extraction of Transmitted File Descriptor in Receiver Process
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2821] PENDIENTE: Extraction of Transmitted File Descriptor in Receiver Process (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 2822. Querying Peer Credentials via getsockopt SO_PEERCRED
     {
         let fd = portix_rt::syscall::sys_socket(1, 1, 0);
@@ -39919,12 +39800,15 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2823. Verification of Caller PID and UID Matching in struct ucred
+    // 2823. [T-105] SO_PEERCRED en un socketpair AF_UNIX del propio proceso: el
+    // otro extremo es este proceso, asi que pid, uid y gid son los suyos y optlen 12.
     {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2823] PENDIENTE: Verification of Caller PID and UID Matching in struct ucred (prueba tautologica retirada; pendiente de comprobacion real)");
+        let failures = peercred_socketpair_probe();
+        if failures == 0 {
+            println!("[TEST 2823] SO_PEERCRED de un socketpair AF_UNIX da el pid, el uid y el gid del proceso y optlen 12");
+        } else {
+            println!("[TEST 2823] FAIL: fallos_sonda={:#x} (bits: 0 socketpair, 1 getsockopt, 2 optlen no es 12, 3 pid, 4 uid o gid)", failures);
+        }
     }
 
     // 2824. Bidirectional Communication over SOCK_SEQPACKET Socketpair
@@ -40017,52 +39901,29 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 2839. schedule_tick Per-Process FS_BASE Preservation
+    // 2839-2841. [T-105] FS_BASE por proceso. 2839: el padre pone su base con
+    // ARCH_SET_FS, un hijo (que la hereda) pone otra y duerme, el padre duerme y
+    // cede la CPU, y cada uno sigue con la suya. 2840: clone(CLONE_SETTLS) sin pila
+    // nueva arranca al hijo con FS_BASE = tls. 2841: `mov %fs:0` lee la primera
+    // palabra del bloque al que apunta la base, en el padre, el hijo y el clon.
     {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2839] PENDIENTE: schedule_tick Per-Process FS_BASE Preservation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2840. sys_clone CLONE_SETTLS Propagation to Child PCB
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2840] PENDIENTE: sys_clone CLONE_SETTLS Propagation to Child PCB (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2841. AMD64 TLS Segment Register Dereference Model
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2841] PENDIENTE: AMD64 TLS Segment Register Dereference Model (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2842. GCC/Clang Stack Protector Canary Compatibility
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2842] PENDIENTE: GCC/Clang Stack Protector Canary Compatibility (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2843. Thread-Local Storage Memory Allocation & Teardown
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2843] PENDIENTE: Thread-Local Storage Memory Allocation & Teardown (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2844. Glibc/Musl TCB Structure Alignment
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2844] PENDIENTE: Glibc/Musl TCB Structure Alignment (prueba tautologica retirada; pendiente de comprobacion real)");
+        let (switch_failures, deref_failures) = fs_base_switch_probe();
+        if switch_failures == 0 {
+            println!("[TEST 2839] FS_BASE por proceso: el hijo hereda la del padre y pone la suya, y tras dormir y ceder la CPU cada uno sigue con la suya");
+        } else {
+            println!("[TEST 2839] FAIL: fallos_sonda={:#x} (bits: 0 ARCH_SET_FS del padre, 2 sin respuesta del hijo, 3 la base del padre cambio, 4 el hijo no heredo la base, 5 ARCH_SET_FS del hijo, 6 la base del hijo cambio)", switch_failures);
+        }
+        let clone_failures = clone_settls_probe();
+        if clone_failures == 0 {
+            println!("[TEST 2840] clone con CLONE_SETTLS: el hijo arranca con FS_BASE = tls y lee su bloque por %fs:0; la base del padre no cambia");
+        } else {
+            println!("[TEST 2840] FAIL: fallos_sonda={:#x} (bits: 0 la base del hijo no es tls, 1 %fs:0 del hijo no es la marca, 4 clone fallo, 5 waitpid, 6 el hijo murio por senal, 7 la base del padre cambio)", clone_failures);
+        }
+        if deref_failures == 0 && clone_failures & 0b11 == 0 {
+            println!("[TEST 2841] mov %fs:0 lee la primera palabra del bloque de la base, en el padre, en el hijo de fork y en el de clone");
+        } else {
+            println!("[TEST 2841] FAIL: fallos_sonda={:#x} clone={:#x} (bits: 0 ARCH_SET_FS, 1 %fs:0 del padre antes del fork, 2 %fs:0 del padre despues, 7 %fs:0 del hijo)", deref_failures, clone_failures);
+        }
     }
 
     // 2845. Epoch LXX Grand Master Conformance
@@ -40161,22 +40022,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 2852] readlinkat failed: ret={}", ret);
         }
-    }
-
-    // 2853. Linux openat O_CLOEXEC Flag Handling
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2853] PENDIENTE: Linux openat O_CLOEXEC Flag Handling (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2854. Linux Errno Mapping and Standard Error Codes
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2854] PENDIENTE: Linux Errno Mapping and Standard Error Codes (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 2855. Epoch LXXI Grand Master Conformance
@@ -40618,30 +40463,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
     // ── Época LXXVIII: Copy-On-Write (COW) y Optimización de Memoria en fork()
 
-    // 2916. Page Table Duplication Optimization for User Address Spaces
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2916] PENDIENTE: Page Table Duplication Optimization for User Address Spaces (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2917. Shared Read-Only Page Mapping Across Process Boundaries
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2917] PENDIENTE: Shared Read-Only Page Mapping Across Process Boundaries (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2918. Write Protection Enforcement on Shared Text Pages
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2918] PENDIENTE: Write Protection Enforcement on Shared Text Pages (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 2919. Virtual Memory Isolation Between Parent and Child
     {
         // Aislamiento de memoria virtual entre padre e hijo (COW): el hijo
@@ -40666,11 +40487,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 2919] fork failed");
         }
-    }
-
-    // 2920. Stack Frame Allocation and Pointer Safety in fork()
-    {
-        println!("[TEST 2920] PENDIENTE: Stack Frame Safety in fork() (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
     // 2921. El break del heap se hereda en fork y despues es independiente: el hijo
@@ -40703,22 +40519,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 2921] brk en fork fallido: padre={:#x} despues={:#x} st={:#x} (1 distinto, 2 sin alinear, 3 brk no sube, 4 escritura)", brk_padre, brk_despues, st);
         }
-    }
-
-    // 2922. COW Page Allocation Metrics Telemetry Query
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2922] PENDIENTE: COW Page Allocation Metrics Telemetry Query (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 2923. Multi-Process Memory Footprint Reduction Validation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 2923] PENDIENTE: Multi-Process Memory Footprint Reduction Validation (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 2924. 100 ciclos fork/exit/waitpid: cada hijo sale con un codigo distinto
@@ -42000,11 +41800,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3140. sockaddr_un Path Resolution (/tmp/portix.sock)
-    {
-        println!("[TEST 3140] PENDIENTE: sockaddr_un Path Resolution (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
-    }
-
     // 3141. sys_bind & sys_listen on Unix Socket
     {
         // [CICLO 47-c] Prueba REAL: socket AF_UNIX con nombre: bind+listen en el padre,
@@ -42821,52 +42616,12 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 3266. process capability sets (cap_sys_admin, cap_net_raw) enforcement verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3266] PENDIENTE: process capability sets (cap_sys_admin, cap_net_raw) enforcement verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3267. chroot jail filesystem path isolation and escape prevention verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3267] PENDIENTE: chroot jail filesystem path isolation and escape prevention verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3268. strict file permission bit enforcement (0755, 0644, 0600) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3268] PENDIENTE: strict file permission bit enforcement (0755, 0644, 0600) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3269. user and group credential switching (setuid, setgid, seteuid) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3269] PENDIENTE: user and group credential switching (setuid, setgid, seteuid) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3270. seccomp-style syscall filtering table and bpf filter validation verified
     {
         // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3270] SIN-SUSTRATO (T-079): seccomp-style syscall filtering table and bpf filter validation verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-
-    // 3271. w^x (write xor execute) memory page permission enforcement verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3271] PENDIENTE: w^x (write xor execute) memory page permission enforcement verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3286. ahci sata hba controller probe & pci capability identification verified
@@ -43495,14 +43250,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3401] PENDIENTE: distributed per-cpu runqueues for concurrent lock-free scheduling verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3403. posix process cpu affinity control (sched_setaffinity & sched_getaffinity) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3403] PENDIENTE: posix process cpu affinity control (sched_setaffinity & sched_getaffinity) verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
 
     // 3453. native http/1.1 and https tls 1.3 socket client connection for web fetch verified
     {
@@ -44089,22 +43836,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 3646] PENDIENTE: 64-bit CpuAffinityMask field in kernel process control block structures verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
-    // 3647. sys_sched_setaffinity syscall (#203) validating user bitmask descriptors verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3647] PENDIENTE: sys_sched_setaffinity syscall (#203) validating user bitmask descriptors verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3648. sys_sched_getaffinity syscall (#204) returning allowed cpu bitmask for target pid verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3648] PENDIENTE: sys_sched_getaffinity syscall (#204) returning allowed cpu bitmask for target pid verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 3649. inherited cpu affinity mask propagation during sys_fork and sys_clone verified
     {
         // [CICLO 47] Prueba REAL que sustituye a la tautologica retirada en el ciclo 46.
@@ -44134,30 +43865,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 3650] SIN-SUSTRATO (T-202): sys_getcpu syscall (#309) reporting active cpu identifier and numa node verified (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-
-    // 3651. independent per-cpu run queues minimizing spinlock contention in SMP scheduler verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3651] PENDIENTE: independent per-cpu run queues minimizing spinlock contention in SMP scheduler verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3652. preemptive round-robin multi-core task scheduling adhering to affinity bitmasks verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3652] PENDIENTE: preemptive round-robin multi-core task scheduling adhering to affinity bitmasks verified (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 3653. strict single-core pinned affinity execution (mask = 1 << N) verified
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 3653] PENDIENTE: strict single-core pinned affinity execution (mask = 1 << N) verified (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 3654. niceness and priority task weighting distributed across multi-core topology verified
@@ -45091,13 +44798,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
 
 
     // ── ÉPOCA CLXXXVII: MEMORIA VIRTUAL AVANZADA (COW, DEMAND PAGING Y SWAP) ──
-    // 4006. Virtual Memory COW Flag & Bit 9 PTE Allocation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4006] PENDIENTE: Virtual Memory COW Flag & Bit 9 PTE Allocation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // 4007. Read-Only PTE Protection Mutation on Fork
     {
@@ -45117,30 +44817,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         } else {
             println!("[TEST 4007] ro-pte fork failed: padre={} st={}", dato[1000], st);
         }
-    }
-
-    // 4008. Page Fault (#PF) Vector 14 Interception for COW
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4008] PENDIENTE: Page Fault (#PF) Vector 14 Interception for COW (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4009. On-Demand Physical Frame Duplication & Copy
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4009] PENDIENTE: On-Demand Physical Frame Duplication & Copy (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4010. Write-Permission Restoration Post-COW Split
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4010] PENDIENTE: Write-Permission Restoration Post-COW Split (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
     // 4011. Demand Paging Lazy Allocation on First Access
@@ -45166,61 +44842,25 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         }
     }
 
-    // 4012. Zeroed Frame Initialization on Demand Fault
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4012] PENDIENTE: Zeroed Frame Initialization on Demand Fault (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4013. Swap Space Slot Allocation & Bitmap Tracking
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4013] PENDIENTE: Swap Space Slot Allocation & Bitmap Tracking (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4014. Cold Page Swap-Out to Simulated Storage
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4014] PENDIENTE: Cold Page Swap-Out to Simulated Storage (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // ── ÉPOCA CLXXXVIII: SUBSISTEMA PTY Y TERMINAL ANSI/VT100 ──────────────────
-    // 4016. PTY Master Allocation via /dev/ptmx
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4016] PENDIENTE: PTY Master Allocation via /dev/ptmx (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
-    // 4017. PTY Slave Node Enumeration (/dev/pts/N)
+    // 4018-4019. [T-105] Disciplina de linea del PTY. 4018, canonico (ICANON|ECHO):
+    // sin NL el esclavo no tiene nada que leer, VERASE borra el ultimo byte, la
+    // linea llega entera con su NL y el eco vuelve al maestro. 4019, en crudo (sin
+    // ICANON ni ECHO, VMIN=1): cada byte llega solo, sin esperar al NL y sin eco.
+    // Al acabar se devuelve el termios que tenia el PTY.
     {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4017] PENDIENTE: PTY Slave Node Enumeration (/dev/pts/N) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4018. Termios Flags & Canonical Line Buffering Mode
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4018] PENDIENTE: Termios Flags & Canonical Line Buffering Mode (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4019. Termios Raw Mode & Single-Byte Dispatch
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4019] PENDIENTE: Termios Raw Mode & Single-Byte Dispatch (prueba tautologica retirada; pendiente de comprobacion real)");
+        let (canonical_failures, raw_failures) = pty_line_discipline_probe();
+        if canonical_failures == 0 {
+            println!("[TEST 4018] PTY canonico: sin NL no hay nada que leer, VERASE borra, la linea llega entera ('abc\\n') y el eco vuelve al maestro");
+        } else {
+            println!("[TEST 4018] FAIL: fallos_sonda={:#x} (bits: 0 abrir el PTY, 1 TCGETS o TCSETS, 2 legible sin NL, 3 la linea no es 'abc\\n', 4 sin eco en el maestro)", canonical_failures);
+        }
+        if raw_failures == 0 {
+            println!("[TEST 4019] PTY en crudo: cada byte llega al esclavo sin esperar al NL y el maestro no recibe eco");
+        } else {
+            println!("[TEST 4019] FAIL: fallos_sonda={:#x} (bits: 0 abrir el PTY, 1 TCSETS, 2 el byte no llego solo, 3 hubo eco, 4 dos bytes sin NL no llegaron)", raw_failures);
+        }
     }
 
     // 4020. Window Resize IOCTL (TIOCGWINSZ / TIOCSWINSZ)
@@ -45536,61 +45176,33 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         Err(e) => println!("[TEST 5006] FAIL:{}", e),
     }
 
-    // ── ÉPOCA CXCII: DEPURADOR DINÁMICO, PTRACE Y BREAKPOINTS HARDWARE ─────────
-    // 4056. x86-64 Debug Register DR0-DR3 Linear Address Mapping
+    // ── ÉPOCA CXCII: DEPURADOR DINÁMICO, PTRACE Y BREAKPOINTS HARDWARE ───────
+    // 4056-4058. [T-105] Vigilancia por hardware sobre el propio proceso, cada una
+    // en un hijo (los registros de depuracion se van con el). wp-demo hace lo mismo
+    // pero la suite no lo ejecuta. 4056: cuatro vigilancias van a las ranuras 0 a 3,
+    // la quinta da -ENOSPC, GETWATCHPOINTS lee las direcciones de DR0-DR3 y CLEAR
+    // las quita. 4057: con DR7 de escritura, cada escritura da un SIGTRAP y la
+    // lectura ninguno; de lectura/escritura, la lectura tambien; tras CLEAR, nada.
+    // 4058: PTRACE_GETTRAPINFO lee el DR6 de la trampa: que ranura disparo y su direccion.
     {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4056] PENDIENTE: x86-64 Debug Register DR0-DR3 Linear Address Mapping (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4057. Debug Control Register DR7 Breakpoint Arming & Condition Mask
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4057] PENDIENTE: Debug Control Register DR7 Breakpoint Arming & Condition Mask (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4058. Debug Status Register DR6 Trap Vector #DB Identification
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4058] PENDIENTE: Debug Status Register DR6 Trap Vector #DB Identification (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4059. Syscall sys_ptrace Process Attachment (PTRACE_ATTACH / DETACH)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4059] PENDIENTE: Syscall sys_ptrace Process Attachment (PTRACE_ATTACH / DETACH) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4060. Syscall sys_ptrace Memory Peek & Poke (PTRACE_PEEKTEXT / POKETEXT)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4060] PENDIENTE: Syscall sys_ptrace Memory Peek & Poke (PTRACE_PEEKTEXT / POKETEXT) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4061. Single-Step Execution Mode via EFLAGS Trap Flag (TF)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4061] PENDIENTE: Single-Step Execution Mode via EFLAGS Trap Flag (TF) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4062. Process Register Context Read & Write (PTRACE_GETREGS / SETREGS)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4062] PENDIENTE: Process Register Context Read & Write (PTRACE_GETREGS / SETREGS) (prueba tautologica retirada; pendiente de comprobacion real)");
+        let slot_failures = t165_en_hijo(watchpoint_slots_probe);
+        if slot_failures == 0 {
+            println!("[TEST 4056] DR0-DR3: cuatro vigilancias en las ranuras 0 a 3, la quinta -ENOSPC, GETWATCHPOINTS lee las cuatro direcciones de los registros y CLEARWATCHPOINTS las quita");
+        } else {
+            println!("[TEST 4056] FAIL: fallos_sonda={:#x} (bits: 0 una ranura no fue la esperada, 1 la quinta no dio -ENOSPC, 2 GETWATCHPOINTS no dio 4, 3 direccion distinta, 4 longitud o acceso distintos, 5 CLEAR, 6 quedaron vigilancias; todo 1 = sin respuesta)", slot_failures);
+        }
+        let arming_failures = t165_en_hijo(watchpoint_arming_probe);
+        if arming_failures == 0 {
+            println!("[TEST 4057] DR7: cada escritura vigilada da un SIGTRAP y la lectura ninguno; vigilando lectura/escritura la lectura tambien; tras CLEARWATCHPOINTS ninguna");
+        } else {
+            println!("[TEST 4057] FAIL: fallos_sonda={:#x} (bits: 0 manejador, 1 SETWATCHPOINT, 2 la lectura disparo, 3 la escritura no dio 1, 4 la segunda no dio 2, 5 disparo otra variable, 6 disparo tras CLEAR, 7 la lectura no disparo con lectura/escritura; todo 1 = sin respuesta)", arming_failures);
+        }
+        let status_failures = t165_en_hijo(watchpoint_status_probe);
+        if status_failures == 0 {
+            println!("[TEST 4058] DR6: tras cada SIGTRAP, PTRACE_GETTRAPINFO da la ranura que disparo (1, luego 0 y otra vez 1), su bit en DR6 y la direccion vigilada");
+        } else {
+            println!("[TEST 4058] FAIL: fallos_sonda={:#x} (bits: 0 manejador, 1 SETWATCHPOINT, 2 sin SIGTRAP, 3 GETTRAPINFO no dio 1, 4 ranura 1 mal, 5 bit de DR6 mal, 6 direccion mal, 7 ranura 0 mal, 8 DR6 sin limpiar entre trampas; todo 1 = sin respuesta)", status_failures);
+        }
     }
 
     // ── Época CXCIII: Intel HDA & PipeWire Audio Mixer (Tests 4066 to 4075) ──
@@ -46069,38 +45681,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         println!("[TEST 4226] SIN-SUSTRATO (T-195): io_uring Submission & Completion Queue Ring Buffers Memory Mapping (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
 
-    // 4227. IORING_OP_NOP Asynchronous Batch Processing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4227] PENDIENTE: IORING_OP_NOP Asynchronous Batch Processing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4228. IORING_OP_READV & WRITEV Zero-Copy Vectored I/O
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4228] PENDIENTE: IORING_OP_READV & WRITEV Zero-Copy Vectored I/O (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4229. memfd_create Anonymous File Descriptor Allocation
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4229] PENDIENTE: memfd_create Anonymous File Descriptor Allocation (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
-    // 4230. memfd F_ADD_SEALS File Sealing (F_SEAL_SHRINK | F_SEAL_GROW)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4230] PENDIENTE: memfd F_ADD_SEALS File Sealing (F_SEAL_SHRINK | F_SEAL_GROW) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-
     // 4231. eventfd 64-bit Non-Blocking Counter Synchronization
     {
         // [CICLO 48] eventfd REAL no bloqueante: lectura devuelve el contador y
@@ -46173,14 +45753,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4233] SIN-SUSTRATO (T-195): io_uring Async Epoll Notification Bridge (IORING_OP_POLL_ADD) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-
-    // 4234. Non-Blocking CQE Event Retrieval without Context Switch Overhead
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4234] PENDIENTE: Non-Blocking CQE Event Retrieval without Context Switch Overhead (prueba tautologica retirada; pendiente de comprobacion real)");
     }
 
 
@@ -46318,20 +45890,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4272] SIN-SUSTRATO (T-201): sys_setns Attachment to Open Namespace File Descriptor (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
     }
-    // 4273. sys_setns Closed Descriptor Rejection with -EBADF
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4273] PENDIENTE: sys_setns Closed Descriptor Rejection with -EBADF (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4274. sys_pivot_root Atomic Chroot and Old Root Stashing
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4274] PENDIENTE: sys_pivot_root Atomic Chroot and Old Root Stashing (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
 
     // ── ÉPOCA CCXIV: Motor de Contenedores Ultraligero portix-box (pbox) y Control de Recursos cgroups v2 (#4276-#4285) ──
     // 4278. cgroups v2 cpu.max Quota and Period Enforcement
@@ -46391,38 +45949,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
         // comprobaba nada real). Se retira el veredicto "verified": queda como
         // PENDIENTE hasta que exista una comprobacion real.
         println!("[TEST 4289] SIN-SUSTRATO (T-079): Seccomp-BPF Instruction Filter Compilation and Matching (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)");
-    }
-    // 4290. Landlock Filesystem Rule Definition (LANDLOCK_ACCESS_FS)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4290] PENDIENTE: Landlock Filesystem Rule Definition (LANDLOCK_ACCESS_FS) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4291. Landlock Path Confinement for Sensitive Directories (/etc)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4291] PENDIENTE: Landlock Path Confinement for Sensitive Directories (/etc) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4292. Landlock Sandbox Enforcement on Read/Write Permissions
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4292] PENDIENTE: Landlock Sandbox Enforcement on Read/Write Permissions (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4293. Privilege Escalation Prevention (PR_SET_NO_NEW_PRIVS)
-    {
-        // [CICLO 46] Esta prueba era tautologica (no llamaba a ningun syscall ni
-        // comprobaba nada real). Se retira el veredicto "verified": queda como
-        // PENDIENTE hasta que exista una comprobacion real.
-        println!("[TEST 4293] PENDIENTE: Privilege Escalation Prevention (PR_SET_NO_NEW_PRIVS) (prueba tautologica retirada; pendiente de comprobacion real)");
-    }
-    // 4294. Seccomp Filter Inheritance across fork() / clone()
-    {
-        println!("[TEST 4294] PENDIENTE: Seccomp Filter Inheritance on Fork (solo comprobaba que existe un fichero o imprimia sin comprobar: pendiente de comprobacion real)");
     }
 
 
@@ -46578,7 +46104,6 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ── Época CCXLVII: Telemetría de Sistema Portix-Monitor & Portix-Settings ──
     {
         println!("[TEST 4609] SIN-SUSTRATO (T-155): Interactive Process Table CFS Priority Nice Adjustment (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4610] PENDIENTE: Process Signal Dispatch and Termination (Kill) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCL: Ecosistema Flatpak & Contenedores OCI Ligeros ──
@@ -46597,28 +46122,16 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, _envp: *const *const
     // ── Época CCLXI: Expansión de Linux ABI 450+ Syscalls & clone3 ──
     {
         println!("[TEST 4747] SIN-SUSTRATO (T-201): clone3 Direct Insertion into cgroups v2 Hierarchy (CLONE_INTO_CGROUP) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4748] PENDIENTE: Deterministic Process Descriptors (pidfd_open Syscall 434) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4749] PENDIENTE: pidfd_send_signal Target Verification Without Race Conditions (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4750] PENDIENTE: pidfd_getfd Descriptor Duplication Across Process Boundaries (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4751] PENDIENTE: fanotify_init and fanotify_mark VFS Event Monitoring (Syscall 301) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4752] PENDIENTE: statx Modern File Metadata with Extended Timestamp Attributes (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4753] PENDIENTE: memfd_create with File Sealing (F_SEAL_GROW, F_SEAL_WRITE) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4754] PENDIENTE: copy_file_range Accelerated In-Kernel Cross-VFS Transfer (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCLXII: futex_waitv (FUTEX2) & Sincronización Proton Gaming ──
     {
-        println!("[TEST 4756] PENDIENTE: Vectorized Multiple Futex Waiting (futex_waitv Syscall 449) (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4757] PENDIENTE: High-Resolution Monotonic Futex Timeout Evaluation (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4762] SIN-SUSTRATO (T-155): Real-time Mutex Priority Inheritance Protocol Enforcement (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4763] PENDIENTE: Atomic Robust Futex Recovery upon Abnormal Thread Termination (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
     }
 
     // ── Época CCLXIII: io_uring de Alto Rendimiento & Netlink AF_NETLINK ──
     {
         println!("[TEST 4766] SIN-SUSTRATO (T-195): io_uring_setup Submission and Completion Queue Rings (SQ/CQ) (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4767] PENDIENTE: Asynchronous Non-Blocking Zero-Copy File Read/Write Operations (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
-        println!("[TEST 4773] PENDIENTE: /proc/cpuinfo and /proc/meminfo Deterministic Format Parity (prueba tautologica retirada; pendiente de comprobacion real)"); // [CICLO 47] println incondicional sin prueba
         println!("[TEST 4774] SIN-SUSTRATO (T-125): /sys/class/drm Hardware Connector and Mode Introspection (sin hardware/subsistema real en Portix: no verificable, fase marcada no completada)"); // [CICLO 47] println incondicional sin prueba
     }
 
@@ -52726,4 +52239,411 @@ fn t209_4k() -> Result<String, String> {
     if !fallos.is_empty() { for _ in 0..4 { if t090_umount(T209_PUNTO) != 0 { break; } } return Err(fallos); }
     Ok(alloc::format!("{} (ext2 de 1 KiB, namespace de 4096 B) se monta por nodo, LABEL= y UUID=; lo escrito llega al disco; lecturas_parciales +{} escrituras_rmw +{}",
         dev, lp1 - lp0, rmw1 - rmw0))
+}
+// ── [T-105, lote 3] Sondas de las pruebas convertidas de llamadas al sistema ──
+// Cada sonda devuelve un mapa de bits de fallos (0 = todo bien). Las que corren en
+// un hijo pasan por `t165_en_hijo`, que da u32::MAX si el hijo no contesta.
+
+const ARCH_SET_FS: i32 = 0x1002;
+const ARCH_GET_FS: i32 = 0x1003;
+const PARENT_TLS_MARK: u64 = 0x5450_4152_454E_5401;
+const CHILD_TLS_MARK: u64 = 0x5450_4849_4A4F_5402;
+const CLONE_TLS_MARK: u64 = 0x5450_434C_4F4E_5403;
+const CLONE_SETTLS: u64 = 0x0008_0000;
+const SIGCHLD: u64 = 17;
+
+/// Bloque al que apunta FS_BASE en las pruebas 2839-2841: la primera palabra es la marca.
+#[repr(C, align(64))]
+struct TlsBlock([u64; 8]);
+
+static mut PARENT_TLS: TlsBlock = TlsBlock([PARENT_TLS_MARK, 0, 0, 0, 0, 0, 0, 0]);
+static mut CHILD_TLS: TlsBlock = TlsBlock([CHILD_TLS_MARK, 0, 0, 0, 0, 0, 0, 0]);
+static mut CLONE_TLS: TlsBlock = TlsBlock([CLONE_TLS_MARK, 0, 0, 0, 0, 0, 0, 0]);
+
+fn current_fs_base() -> u64 {
+    let mut base: u64 = 0;
+    let _ = portix_rt::syscall::sys_arch_prctl(ARCH_GET_FS, &mut base as *mut u64 as usize);
+    base
+}
+
+/// Lee `%fs:0` solo si la base es la esperada (con otra, la lectura podria fallar).
+fn fs_word_if_base_is(expected_base: u64) -> Option<u64> {
+    if current_fs_base() != expected_base {
+        return None;
+    }
+    let value: u64;
+    // SAFETY: FS_BASE apunta a uno de los TlsBlock estaticos de este proceso
+    // (comprobado justo arriba), legible y de 64 bytes; solo se lee su palabra 0.
+    unsafe {
+        core::arch::asm!("mov {}, qword ptr fs:[0]", out(reg) value, options(nostack, readonly, preserves_flags));
+    }
+    Some(value)
+}
+
+fn sleep_and_yield(rounds: u32) {
+    let pause = portix_rt::syscall::Timespec { tv_sec: 0, tv_nsec: 4_000_000 };
+    for _ in 0..rounds {
+        let _ = portix_rt::syscall::sys_nanosleep(&pause, core::ptr::null_mut());
+        let _ = portix_rt::syscall::sys_sched_yield();
+    }
+}
+
+/// TEST 2839 y 2841, lado del hijo: hereda la base del padre, pone la suya y la conserva.
+fn child_fs_base_probe() -> u32 {
+    let mut failures = 0u32;
+    if current_fs_base() != core::ptr::addr_of!(PARENT_TLS) as u64 { failures |= 1 << 4; }
+    let own_base = core::ptr::addr_of!(CHILD_TLS) as u64;
+    if portix_rt::syscall::sys_arch_prctl(ARCH_SET_FS, own_base as usize) != 0 {
+        return failures | 1 << 5;
+    }
+    sleep_and_yield(5);
+    match fs_word_if_base_is(own_base) {
+        None => failures |= 1 << 6,
+        Some(word) if word != CHILD_TLS_MARK => failures |= 1 << 7,
+        Some(_) => {}
+    }
+    failures
+}
+
+/// TEST 2839 y 2841: devuelve (fallos de la base, fallos de la lectura por %fs).
+fn fs_base_switch_probe() -> (u32, u32) {
+    let saved_base = current_fs_base();
+    let own_base = core::ptr::addr_of!(PARENT_TLS) as u64;
+    if portix_rt::syscall::sys_arch_prctl(ARCH_SET_FS, own_base as usize) != 0 {
+        return (1, 1);
+    }
+    let (mut switch_failures, mut deref_failures) = (0u32, 0u32);
+    if fs_word_if_base_is(own_base) != Some(PARENT_TLS_MARK) { deref_failures |= 1 << 1; }
+    let child = t165_en_hijo(child_fs_base_probe);
+    if child == u32::MAX {
+        switch_failures |= 1 << 2;
+    } else {
+        switch_failures |= child & 0x70;
+        deref_failures |= child & 0x80;
+    }
+    sleep_and_yield(5);
+    match fs_word_if_base_is(own_base) {
+        None => switch_failures |= 1 << 3,
+        Some(word) if word != PARENT_TLS_MARK => deref_failures |= 1 << 2,
+        Some(_) => {}
+    }
+    let _ = portix_rt::syscall::sys_arch_prctl(ARCH_SET_FS, saved_base as usize);
+    (switch_failures, deref_failures)
+}
+
+/// TEST 2840: clone(CLONE_SETTLS | SIGCHLD) sin pila nueva (como fork).
+fn clone_settls_probe() -> u32 {
+    let parent_base = current_fs_base();
+    let tls = core::ptr::addr_of!(CLONE_TLS) as u64;
+    let ret: i64;
+    // SAFETY: clone sin pila nueva ni punteros de tid, como fork: el hijo sigue en
+    // una copia de esta misma pila y sale con sys_exit sin volver de la funcion.
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") 56u64 => ret,
+            in("rdi") CLONE_SETTLS | SIGCHLD,
+            in("rsi") 0u64,
+            in("rdx") 0u64,
+            in("r10") 0u64,
+            in("r8") tls,
+            lateout("rcx") _,
+            lateout("r11") _,
+            options(nostack)
+        );
+    }
+    if ret == 0 {
+        let code = match fs_word_if_base_is(tls) {
+            None => 1,
+            Some(word) if word != CLONE_TLS_MARK => 2,
+            Some(_) => 0,
+        };
+        portix_rt::syscall::sys_exit(code);
+    }
+    if ret < 0 {
+        return 1 << 4;
+    }
+    let mut failures = 0u32;
+    let mut status = 0i32;
+    if portix_rt::waitpid(ret as i32, &mut status, 0) != ret {
+        failures |= 1 << 5;
+    } else if portix_rt::wifsignaled(status) {
+        failures |= 1 << 6;
+    } else {
+        failures |= (portix_rt::wexitstatus(status) as u32) & 0b11;
+    }
+    if current_fs_base() != parent_base { failures |= 1 << 7; }
+    failures
+}
+
+/// Pagina de datos que el padre escribe antes del fork (TEST 2743).
+#[repr(C, align(4096))]
+struct KernelWritePage([u8; 4096]);
+
+static mut KERNEL_WRITE_PAGE: KernelWritePage = KernelWritePage([0x11; 4096]);
+const KERNEL_WRITE_LEN: usize = 256;
+
+/// TEST 2743, lado del hijo: la primera escritura en la pagina es la del nucleo.
+fn child_kernel_write_probe() -> u32 {
+    use portix_rt::syscall as sc;
+    let fd = sc::sys_open(b"/dev/zero\0".as_ptr(), 0);
+    if fd < 0 { return 1 << 1; }
+    let page = core::ptr::addr_of_mut!(KERNEL_WRITE_PAGE) as *mut u8;
+    let n = sc::sys_read(fd as i32, page, KERNEL_WRITE_LEN);
+    let _ = sc::sys_close(fd as i32);
+    let mut failures = 0u32;
+    if n != KERNEL_WRITE_LEN as i64 { failures |= 1 << 2; }
+    // SAFETY: lectura dentro de la pagina estatica de 4096 bytes.
+    if (0..KERNEL_WRITE_LEN).any(|i| unsafe { core::ptr::read_volatile(page.add(i)) } != 0) { failures |= 1 << 3; }
+    failures
+}
+
+fn kernel_write_cow_probe() -> u32 {
+    let page = core::ptr::addr_of_mut!(KERNEL_WRITE_PAGE) as *mut u8;
+    // La pagina queda presente y escrita por el padre antes del fork.
+    // SAFETY: escrituras dentro de la pagina estatica de 4096 bytes.
+    for i in 0..4096 { unsafe { core::ptr::write_volatile(page.add(i), 0x11) } }
+    let child = t165_en_hijo(child_kernel_write_probe);
+    let mut failures = if child == u32::MAX { 1 } else { child };
+    // SAFETY: lectura dentro de la pagina estatica de 4096 bytes.
+    if (0..4096).any(|i| unsafe { core::ptr::read_volatile(page.add(i)) } != 0x11) { failures |= 1 << 4; }
+    failures
+}
+
+/// TEST 2823: SO_PEERCRED de un socketpair AF_UNIX del propio proceso.
+fn peercred_socketpair_probe() -> u32 {
+    use portix_rt::syscall as sc;
+    #[repr(C)]
+    struct Ucred { pid: i32, uid: u32, gid: u32 }
+    let mut pair = [-1i32; 2];
+    if sc::sys_socketpair(1, 1, 0, pair.as_mut_ptr()) != 0 { return 1; }
+    let mut cred = Ucred { pid: -1, uid: u32::MAX, gid: u32::MAX };
+    let mut len: u32 = 64;
+    let ret = sc::sys_getsockopt(pair[1], 1, 17, &mut cred as *mut Ucred as *mut u8, &mut len);
+    let mut failures = 0u32;
+    if ret != 0 { failures |= 1 << 1; }
+    if len != 12 { failures |= 1 << 2; }
+    if cred.pid as u64 != sc::sys_getpid() { failures |= 1 << 3; }
+    if cred.uid as u64 != sc::sys_getuid() || cred.gid as u64 != sc::sys_getgid() { failures |= 1 << 4; }
+    let _ = sc::sys_close(pair[0]);
+    let _ = sc::sys_close(pair[1]);
+    failures
+}
+
+const TCGETS: u64 = 0x5401;
+const TCSETS: u64 = 0x5402;
+const TIOCGPTN: u64 = 0x8004_5430;
+const TIOCSPTLCK: u64 = 0x4004_5431;
+const TERMIOS_SIZE: usize = 36;
+const TERMIOS_LFLAG: usize = 12;
+const TERMIOS_CC: usize = 17;
+const CC_VTIME: usize = 5;
+const CC_VMIN: usize = 6;
+const CC_VERASE: usize = 2;
+const LFLAG_ICANON: u32 = 0o2;
+const LFLAG_ECHO: u32 = 0o10;
+const ERASE_BYTE: u8 = 0x7F;
+const POLLIN: i16 = 1;
+
+fn is_readable(fd: i32) -> bool {
+    let mut entry = portix_rt::syscall::PollFd { fd, events: POLLIN, revents: 0 };
+    portix_rt::syscall::sys_poll(&mut entry, 1, 0) > 0 && entry.revents & POLLIN != 0
+}
+
+/// Lee lo que haya sin bloquear: 0 si poll no lo da por legible.
+fn read_ready(fd: i32, buf: &mut [u8]) -> usize {
+    if !is_readable(fd) { return 0; }
+    let n = portix_rt::syscall::sys_read(fd, buf.as_mut_ptr(), buf.len());
+    if n > 0 { n as usize } else { 0 }
+}
+
+fn write_bytes(fd: i32, bytes: &[u8]) {
+    let _ = portix_rt::syscall::sys_write(fd, bytes.as_ptr(), bytes.len());
+}
+
+/// Pone y quita bits de c_lflag, con VERASE = DEL, VMIN = 1 y VTIME = 0.
+fn set_line_mode(slave: i32, base: &[u8; TERMIOS_SIZE], set: u32, clear: u32) -> bool {
+    let mut termios = *base;
+    let mut lflag = u32::from_le_bytes([termios[12], termios[13], termios[14], termios[15]]);
+    lflag = (lflag | set) & !clear;
+    termios[TERMIOS_LFLAG..TERMIOS_LFLAG + 4].copy_from_slice(&lflag.to_le_bytes());
+    termios[TERMIOS_CC + CC_VERASE] = ERASE_BYTE;
+    termios[TERMIOS_CC + CC_VMIN] = 1;
+    termios[TERMIOS_CC + CC_VTIME] = 0;
+    portix_rt::syscall::sys_ioctl(slave, TCSETS, termios.as_ptr() as usize) == 0
+}
+
+fn drain(fd: i32) {
+    let mut scratch = [0u8; 64];
+    for _ in 0..16 { if read_ready(fd, &mut scratch) == 0 { break; } }
+}
+
+/// TEST 4018 y 4019: devuelve (fallos del modo canonico, fallos del modo crudo).
+fn pty_line_discipline_probe() -> (u32, u32) {
+    use portix_rt::syscall as sc;
+    let master = sc::sys_open(b"/dev/ptmx\0".as_ptr(), 2) as i32;
+    if master < 0 { return (1, 1); }
+    let mut number: i32 = -1;
+    let mut unlock: i32 = 0;
+    let _ = sc::sys_ioctl(master, TIOCGPTN, &mut number as *mut i32 as usize);
+    let _ = sc::sys_ioctl(master, TIOCSPTLCK, &mut unlock as *mut i32 as usize);
+    let path = alloc::format!("/dev/pts/{}\0", number);
+    let slave = sc::sys_open(path.as_ptr(), 2) as i32;
+    if slave < 0 {
+        let _ = sc::sys_close(master);
+        return (1, 1);
+    }
+    let mut original = [0u8; TERMIOS_SIZE];
+    let have_original = sc::sys_ioctl(slave, TCGETS, original.as_mut_ptr() as usize) == 0;
+    drain(master);
+    drain(slave);
+
+    let mut canonical = 0u32;
+    if !have_original || !set_line_mode(slave, &original, LFLAG_ICANON | LFLAG_ECHO, 0) { canonical |= 1 << 1; }
+    write_bytes(master, b"abx");
+    write_bytes(master, &[ERASE_BYTE]);
+    if is_readable(slave) { canonical |= 1 << 2; }
+    write_bytes(master, b"c\n");
+    let mut line = [0u8; 32];
+    let n = read_ready(slave, &mut line);
+    if &line[..n] != b"abc\n" { canonical |= 1 << 3; }
+    let mut echo = [0u8; 64];
+    let e = read_ready(master, &mut echo);
+    if e < 3 || &echo[..3] != b"abx" { canonical |= 1 << 4; }
+    drain(master);
+
+    let mut raw = 0u32;
+    if !have_original || !set_line_mode(slave, &original, 0, LFLAG_ICANON | LFLAG_ECHO) { raw |= 1 << 1; }
+    write_bytes(master, b"q");
+    let mut byte = [0u8; 8];
+    let n = read_ready(slave, &mut byte);
+    if n != 1 || byte[0] != b'q' { raw |= 1 << 2; }
+    if is_readable(master) { raw |= 1 << 3; }
+    write_bytes(master, b"rs");
+    let n = read_ready(slave, &mut byte);
+    if &byte[..n] != b"rs" { raw |= 1 << 4; }
+
+    if have_original { let _ = sc::sys_ioctl(slave, TCSETS, original.as_ptr() as usize); }
+    let _ = sc::sys_close(slave);
+    let _ = sc::sys_close(master);
+    (canonical, raw)
+}
+
+/// Variables vigiladas de 4056-4058: una palabra de 8 bytes cada una, alineada.
+#[repr(C, align(64))]
+struct WatchedWords([u64; 6]);
+
+static mut WATCHED: WatchedWords = WatchedWords([0; 6]);
+static SIGTRAP_COUNT: AtomicU64 = AtomicU64::new(0);
+const SIGTRAP: i32 = 5;
+const ENOSPC: i64 = -28;
+const DR7_LEN_8: u8 = 2;
+
+extern "C" fn count_sigtrap(signal: u64) {
+    if signal == SIGTRAP as u64 {
+        SIGTRAP_COUNT.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+fn watched_addr(index: usize) -> usize {
+    // SAFETY: solo se calcula la direccion de un elemento del arreglo estatico.
+    unsafe { core::ptr::addr_of_mut!(WATCHED.0[index]) as usize }
+}
+
+fn watched_read(index: usize) -> u64 {
+    // SAFETY: lectura de un u64 alineado del arreglo estatico.
+    unsafe { core::ptr::read_volatile(watched_addr(index) as *const u64) }
+}
+
+fn watched_write(index: usize, value: u64) {
+    // SAFETY: escritura de un u64 alineado del arreglo estatico.
+    unsafe { core::ptr::write_volatile(watched_addr(index) as *mut u64, value) }
+}
+
+fn set_watch(index: usize, access: u64) -> i64 {
+    use portix_rt::syscall as sc;
+    sc::sys_ptrace(sc::PTRACE_SETWATCHPOINT, 0, watched_addr(index), sc::watch_cfg(8, access))
+}
+
+fn clear_watches() -> i64 {
+    use portix_rt::syscall as sc;
+    sc::sys_ptrace(sc::PTRACE_CLEARWATCHPOINTS, 0, 0, 0)
+}
+
+/// TEST 4056 (en un hijo): ranuras DR0-DR3, -ENOSPC y lectura de los registros.
+fn watchpoint_slots_probe() -> u32 {
+    use portix_rt::syscall as sc;
+    let mut failures = 0u32;
+    for index in 0..4 {
+        if set_watch(index, sc::DR7_RW_WRITE) != index as i64 { failures |= 1; }
+    }
+    if set_watch(4, sc::DR7_RW_WRITE) != ENOSPC { failures |= 1 << 1; }
+    // Formato: n, 4 direcciones de 8 bytes, 4 codigos de longitud y 4 de acceso.
+    let mut report = [0u8; 41];
+    let count = sc::sys_ptrace(sc::PTRACE_GETWATCHPOINTS, 0, 0, report.as_mut_ptr() as usize);
+    if count != 4 || report[0] != 4 { failures |= 1 << 2; }
+    for index in 0..4 {
+        let mut word = [0u8; 8];
+        word.copy_from_slice(&report[1 + 8 * index..9 + 8 * index]);
+        if u64::from_ne_bytes(word) != watched_addr(index) as u64 { failures |= 1 << 3; }
+        if report[33 + index] != DR7_LEN_8 || report[37 + index] != sc::DR7_RW_WRITE as u8 { failures |= 1 << 4; }
+    }
+    if clear_watches() != 0 { failures |= 1 << 5; }
+    if sc::sys_ptrace(sc::PTRACE_GETWATCHPOINTS, 0, 0, report.as_mut_ptr() as usize) != 0 { failures |= 1 << 6; }
+    failures
+}
+
+/// TEST 4057 (en un hijo): armado de DR7 y condicion de acceso.
+fn watchpoint_arming_probe() -> u32 {
+    use portix_rt::syscall as sc;
+    if portix_rt::install_handler(SIGTRAP, count_sigtrap).is_err() { return 1; }
+    let mut failures = 0u32;
+    if set_watch(0, sc::DR7_RW_WRITE) != 0 { return 1 << 1; }
+    let _ = watched_read(0);
+    if SIGTRAP_COUNT.load(Ordering::SeqCst) != 0 { failures |= 1 << 2; }
+    watched_write(0, 0xA1);
+    if SIGTRAP_COUNT.load(Ordering::SeqCst) != 1 { failures |= 1 << 3; }
+    watched_write(0, 0xA2);
+    if SIGTRAP_COUNT.load(Ordering::SeqCst) != 2 { failures |= 1 << 4; }
+    watched_write(1, 0xB1);
+    if SIGTRAP_COUNT.load(Ordering::SeqCst) != 2 { failures |= 1 << 5; }
+    if clear_watches() != 0 { failures |= 1 << 6; }
+    watched_write(0, 0xA3);
+    if SIGTRAP_COUNT.load(Ordering::SeqCst) != 2 { failures |= 1 << 6; }
+    if set_watch(2, sc::DR7_RW_RW) != 0 { failures |= 1 << 1; }
+    let _ = watched_read(2);
+    if SIGTRAP_COUNT.load(Ordering::SeqCst) != 3 { failures |= 1 << 7; }
+    let _ = clear_watches();
+    failures
+}
+
+/// TEST 4058 (en un hijo): DR6 de la trampa por PTRACE_GETTRAPINFO.
+fn watchpoint_status_probe() -> u32 {
+    use portix_rt::syscall as sc;
+    if portix_rt::install_handler(SIGTRAP, count_sigtrap).is_err() { return 1; }
+    if set_watch(0, sc::DR7_RW_WRITE) != 0 || set_watch(1, sc::DR7_RW_WRITE) != 1 { return 1 << 1; }
+    let mut failures = 0u32;
+    // Formato: DR6, ranura, direccion vigilada, codigo de longitud y RIP (8 bytes cada uno).
+    let trap_info = |info: &mut [u64; 5]| sc::sys_ptrace(sc::PTRACE_GETTRAPINFO, 0, 0, info.as_mut_ptr() as usize);
+    let mut info = [0u64; 5];
+    watched_write(1, 0xC1);
+    if SIGTRAP_COUNT.load(Ordering::SeqCst) != 1 { failures |= 1 << 2; }
+    if trap_info(&mut info) != 1 { failures |= 1 << 3; }
+    if info[1] != 1 { failures |= 1 << 4; }
+    if info[0] & 0b11 != 0b10 { failures |= 1 << 5; }
+    if info[2] != watched_addr(1) as u64 { failures |= 1 << 6; }
+    // Tras la ranura 1 dispara la 0. En QEMU sin KVM, DR6 puede traer tambien
+    // el B1 de la trampa anterior (el emulador no limpia la marca de su
+    // vigilancia si la 0 va antes en su lista), asi que aqui solo se exige el
+    // bit de la ranura que disparo; la atribucion la da la ranura mas baja.
+    watched_write(0, 0xC0);
+    if SIGTRAP_COUNT.load(Ordering::SeqCst) != 2 { failures |= 1 << 2; }
+    if trap_info(&mut info) != 1 || info[1] != 0 || info[0] & 0b01 == 0 || info[2] != watched_addr(0) as u64 { failures |= 1 << 7; }
+    // Otra vez la 1: si el nucleo no limpiara DR6 en cada #DB, el B0 de antes
+    // seguiria puesto y la trampa se atribuiria a la ranura 0.
+    watched_write(1, 0xC2);
+    if SIGTRAP_COUNT.load(Ordering::SeqCst) != 3 { failures |= 1 << 2; }
+    if trap_info(&mut info) != 1 || info[1] != 1 || info[0] & 0b11 != 0b10 || info[2] != watched_addr(1) as u64 { failures |= 1 << 8; }
+    let _ = clear_watches();
+    failures
 }

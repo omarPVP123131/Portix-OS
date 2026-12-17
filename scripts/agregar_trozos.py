@@ -26,7 +26,7 @@ import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RUNNER = os.path.join(AQUI, "headless_runner.py")
-ESPERADAS = 3185  # comprobaciones de la suite completa (la release exige todas).
+ESPERADAS = 3195  # comprobaciones de la suite completa (la release exige todas).
 # 2.2.0: 3860 -> 3816 al borrar los programas de demostración (limpieza, etapa 1a);
 # 3816 -> 3658 al quitar las órdenes inventadas de las consolas (etapa 1b).
 # 3658 -> 3661 en la etapa 1c: uname -sr, strace con trazas del hijo y mount
@@ -152,6 +152,8 @@ ESPERADAS = 3185  # comprobaciones de la suite completa (la release exige todas)
 #   de un proceso y debe acabar en su página de guarda (`[PILA-DESBORDADA]`) (+1).
 # 3184 -> 3185: T-166 (RFC-0014): /bin/init corre como pid 1, adopta a los huérfanos y los
 #   recoge; TEST 5018 (+1).
+# 3185 -> 3195: T-105 lote 3 convierte diez marcadores PENDIENTE en pruebas que pueden fallar
+#   (2743 CR0.WP, 2823 SO_PEERCRED, 2839-2841 FS_BASE, 4018-4019 PTY, 4056-4058 DR0-DR7) (+10).
 
 
 def cargar_tablas():

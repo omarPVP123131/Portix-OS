@@ -1,0 +1,609 @@
+fichero	línea	commit	fecha	qué se hizo
+CHANGELOG.md	35	85d27e2	2026-12-16	cambiada
+CHANGELOG.md	53	de51ac1	2026-12-16	cambiada
+CHANGELOG.md	80	5f87cfe	2026-12-16	cambiada
+CHANGELOG.md	92	4c4fbc2	2026-12-16	cambiada
+CHANGELOG.md	104	adec8ca	2026-12-16	cambiada
+CHANGELOG.md	115	a74c6dd	2026-12-16	cambiada
+CHANGELOG.md	130	a1d6628	2026-12-16	cambiada
+CHANGELOG.md	141	ece7ace	2026-12-15	cambiada
+CHANGELOG.md	162	8d71845	2026-12-15	cambiada
+CHANGELOG.md	175	292427a	2026-12-15	cambiada
+CHANGELOG.md	192	6087bcf	2026-12-15	cambiada
+CHANGELOG.md	212	c50204f	2026-12-15	cambiada
+CHANGELOG.md	222	fb4d057	2026-12-15	cambiada
+CHANGELOG.md	238	4da3542	2026-12-15	cambiada
+CHANGELOG.md	257	a9fb8fc	2026-12-15	cambiada
+CHANGELOG.md	274	7677fc3	2026-12-15	cambiada
+CHANGELOG.md	287	1fafa88	2026-12-07	reescrita a mano
+CHANGELOG.md	287	1fafa88	2026-12-07	reescrita a mano
+CHANGELOG.md	466	713c94c	2026-12-12	cambiada
+CHANGELOG.md	584	53b99d0	2026-12-10	cambiada
+CHANGELOG.md	646	97d79aa	2026-12-09	cambiada
+CHANGELOG.md	652	97d79aa	2026-12-09	cambiada
+CHANGELOG.md	689	89a7477	2026-12-08	cambiada
+CHANGELOG.md	793	c6df11c	2026-12-07	cambiada
+CHANGELOG.md	817	c27f1b9	2026-12-07	cambiada
+CHANGELOG.md	1493	a9a42c2	2026-11-28	se queda (es del 2026-11-28)
+CHANGELOG.md	1519	df1d210	2026-11-28	se queda (es del 2026-11-28)
+CHANGELOG.md	1521	eb7c2cf	2026-11-28	se queda (es del 2026-11-28)
+CHANGELOG.md	1523	5e54f0a	2026-11-28	se queda (es del 2026-11-28)
+CHANGELOG.md	1525	5e54f0a	2026-11-28	se queda (es del 2026-11-28)
+CHANGELOG.md	1527	5e54f0a	2026-11-28	se queda (es del 2026-11-28)
+CHANGELOG.md	1529	df1d210	2026-11-28	se queda (es del 2026-11-28)
+CHANGELOG.md	1531	df1d210	2026-11-28	se queda (es del 2026-11-28)
+CHANGELOG.md	1533	df1d210	2026-11-28	se queda (es del 2026-11-28)
+CHANGELOG.md	1535	df1d210	2026-11-28	se queda (es del 2026-11-28)
+CHANGELOG.md	1537	df1d210	2026-11-28	se queda (es del 2026-11-28)
+CHANGELOG.md	1539	df1d210	2026-11-28	se queda (es del 2026-11-28)
+CHANGELOG.md	1539	eb7c2cf	2026-11-28	se queda (es del 2026-11-28)
+docs/BASH_Y_TERMINAL.md	11	04ef512	2026-11-28	se queda (es del 2026-11-28)
+docs/BUILD.md	120	04ef512	2026-11-28	se queda (es del 2026-11-28)
+docs/ESCRITORIO.md	56	d2037ee	2026-12-08	cambiada
+docs/GUIA_INSTALACION_BAREMETAL.md	6	22f10d2	2026-11-28	se queda (es del 2026-11-28)
+docs/LINEA_BASE.md	138	87e7f6e	2026-12-15	cambiada
+docs/PORTIX_SDK_GUIDE.md	9	22f10d2	2026-11-28	se queda (es del 2026-11-28)
+docs/PRUEBAS_PENDIENTES_TEST_POSIX.md	274	713c94c	2026-12-12	cambiada
+docs/VERSIONADO.md	65	a9a42c2	2026-11-28	se queda (es del 2026-11-28)
+docs/VERSIONADO.md	66	04ef512	2026-11-28	se queda (es del 2026-11-28)
+docs/VERSIONADO.md	168	04ef512	2026-11-28	se queda (es del 2026-11-28)
+docs/VERSIONADO.md	173	eb7c2cf	2026-11-28	se queda (es del 2026-11-28)
+docs/VERSIONADO.md	178	eb7c2cf	2026-11-28	se queda (es del 2026-11-28)
+docs/evidencias/b203/LEEME.md	3	a9a42c2	2026-11-28	se queda (es del 2026-11-28)
+docs/evidencias/b203/t041-resumen-paridad.md	3	a9a42c2	2026-11-28	se queda (es del 2026-11-28)
+docs/evidencias/ecosistema-gui-linux/LEEME.md	36	a251160	2026-12-10	cambiada
+docs/evidencias/informe-iso/hallazgo.md	1	df0e451	2026-12-16	cambiada
+docs/evidencias/t090/antes.md	3	a748333	2026-12-14	cambiada
+docs/evidencias/t090/despues.md	3	a748333	2026-12-14	cambiada
+docs/evidencias/t096/antes.md	3	1e64684	2026-12-14	cambiada
+docs/evidencias/t096/despues.md	3	1e64684	2026-12-14	cambiada
+docs/evidencias/t103/inventario.md	4	66ac01a	2026-12-07	cambiada
+docs/evidencias/t104/inventario.md	4	c6df11c	2026-12-07	cambiada
+docs/evidencias/t106/antes.md	3	d2037ee	2026-12-08	cambiada
+docs/evidencias/t106/despues.md	3	d2037ee	2026-12-08	cambiada
+docs/evidencias/t109/antes.md	3	97d79aa	2026-12-09	cambiada
+docs/evidencias/t109/despues.md	3	a251160	2026-12-10	cambiada
+docs/evidencias/t150/antes.md	4	5e8ca00	2026-12-11	cambiada
+docs/evidencias/t151/inventario.md	3	1cc310f	2026-12-10	cambiada
+docs/evidencias/t151/inventario.md	97	1cc310f	2026-12-10	cambiada
+docs/evidencias/t154/antes.md	5	913c2ef	2026-12-11	cambiada
+docs/evidencias/t154/despues.md	3	913c2ef	2026-12-11	cambiada
+docs/evidencias/t154/despues.md	9	913c2ef	2026-12-11	cambiada
+docs/evidencias/t154/despues.md	27	913c2ef	2026-12-11	cambiada
+docs/evidencias/t154/despues.md	946	713c94c	2026-12-12	cambiada
+docs/evidencias/t158/antes.md	4	daee773	2026-12-12	cambiada
+docs/evidencias/t158/despues.md	4	daee773	2026-12-12	cambiada
+docs/evidencias/t158/despues.md	12	daee773	2026-12-12	cambiada
+docs/evidencias/t159/antes.md	3	4c14100	2026-12-07	cambiada
+docs/evidencias/t159/despues.md	3	4c14100	2026-12-07	cambiada
+docs/evidencias/t160/antes.md	3	4c14100	2026-12-07	cambiada
+docs/evidencias/t160/despues.md	3	4c14100	2026-12-07	cambiada
+docs/evidencias/t161/antes.md	3	9e1ad7e	2026-12-07	cambiada
+docs/evidencias/t161/despues.md	3	9e1ad7e	2026-12-07	cambiada
+docs/evidencias/t162/antes.md	3	11171d3	2026-12-08	cambiada
+docs/evidencias/t162/despues.md	3	11171d3	2026-12-08	cambiada
+docs/evidencias/t163/antes.md	3	a1d6d80	2026-12-08	cambiada
+docs/evidencias/t163/despues.md	3	a1d6d80	2026-12-08	cambiada
+docs/evidencias/t163/inventario.md	3	a1d6d80	2026-12-08	cambiada
+docs/evidencias/t164/antes.md	3	e627566	2026-12-08	cambiada
+docs/evidencias/t164/despues.md	3	e627566	2026-12-08	cambiada
+docs/evidencias/t165/antes.md	3	cda57e0	2026-12-08	cambiada
+docs/evidencias/t165/despues.md	3	cda57e0	2026-12-08	cambiada
+docs/evidencias/t167/antes.md	3	dbea1ef	2026-12-08	cambiada
+docs/evidencias/t167/despues.md	3	dbea1ef	2026-12-08	cambiada
+docs/evidencias/t171/antes.md	3	89a7477	2026-12-08	cambiada
+docs/evidencias/t171/antes.md	13	89a7477	2026-12-08	cambiada
+docs/evidencias/t171/despues.md	3	89a7477	2026-12-08	cambiada
+docs/evidencias/t172/antes.md	3	53b99d0	2026-12-10	cambiada
+docs/evidencias/t172/despues.md	3	53b99d0	2026-12-10	cambiada
+docs/evidencias/t173/antes.md	3	89a7477	2026-12-08	cambiada
+docs/evidencias/t173/despues.md	3	89a7477	2026-12-08	cambiada
+docs/evidencias/t174/antes.md	3	e486965	2026-12-10	cambiada
+docs/evidencias/t174/despues.md	3	e486965	2026-12-10	cambiada
+docs/evidencias/t175/antes.md	3	f015ec0	2026-12-10	cambiada
+docs/evidencias/t175/antes.md	37	6b7fab3	2026-12-10	cambiada
+docs/evidencias/t175/despues.md	3	f015ec0	2026-12-10	cambiada
+docs/evidencias/t175/despues.md	32	6b7fab3	2026-12-10	cambiada
+docs/evidencias/t178/antes.md	3	be53fd9	2026-12-09	cambiada
+docs/evidencias/t178/despues.md	3	be53fd9	2026-12-09	cambiada
+docs/evidencias/t179/antes.md	3	f6dfa29	2026-12-09	cambiada
+docs/evidencias/t179/despues.md	3	f6dfa29	2026-12-09	cambiada
+docs/evidencias/t181/antes.md	4	a4836ec	2026-12-12	cambiada
+docs/evidencias/t181/despues.md	4	a4836ec	2026-12-12	cambiada
+docs/evidencias/t185/antes.md	4	4b380b5	2026-12-12	cambiada
+docs/evidencias/t185/despues.md	4	4b380b5	2026-12-12	cambiada
+docs/evidencias/t186/antes.md	9	e8f424d	2026-12-11	cambiada
+docs/evidencias/t186/despues.md	3	e8f424d	2026-12-11	cambiada
+docs/evidencias/t187/antes.md	3	ad4d433	2026-12-10	cambiada
+docs/evidencias/t187/despues.md	3	ad4d433	2026-12-10	cambiada
+docs/evidencias/t189/antes.md	3	c82b8b6	2026-12-10	cambiada
+docs/evidencias/t189/despues.md	3	c82b8b6	2026-12-10	cambiada
+docs/evidencias/t190/antes.md	3	1f8a3be	2026-12-12	cambiada
+docs/evidencias/t190/antes.md	57	1f8a3be	2026-12-12	cambiada
+docs/evidencias/t190/despues.md	3	1f8a3be	2026-12-12	cambiada
+docs/evidencias/t191/antes.md	10	fd8e349	2026-12-11	cambiada
+docs/evidencias/t191/despues.md	5	fd8e349	2026-12-11	cambiada
+docs/evidencias/t193/antes.md	3	893520e	2026-12-12	cambiada
+docs/evidencias/t193/despues.md	3	893520e	2026-12-12	cambiada
+docs/evidencias/t207/antes.md	3	ff1180c	2026-12-12	cambiada
+docs/evidencias/t207/despues.md	3	ff1180c	2026-12-12	cambiada
+docs/evidencias/t209/antes.md	3	157e503	2026-12-14	cambiada
+docs/evidencias/t209/despues.md	3	157e503	2026-12-14	cambiada
+docs/evidencias/t210/antes.md	3	bb4f7ea	2026-12-14	cambiada
+docs/evidencias/t210/despues.md	3	bb4f7ea	2026-12-14	cambiada
+docs/evidencias/t211/antes.md	3	5210408	2026-12-14	cambiada
+docs/evidencias/t211/despues.md	3	5210408	2026-12-14	cambiada
+docs/evidencias/t214/antes.md	5	18ce2b5	2026-12-15	cambiada
+docs/evidencias/t214/despues.md	3	18ce2b5	2026-12-15	cambiada
+docs/evidencias/t216/antes.md	5	cd89b4d	2026-12-15	cambiada
+docs/evidencias/t216/despues.md	3	cd89b4d	2026-12-15	cambiada
+docs/evidencias/t217/medida.md	3	ece7ace	2026-12-15	cambiada
+docs/evidencias/t218/antes.md	3	86f038d	2026-12-14	cambiada
+docs/evidencias/t218/despues.md	3	86f038d	2026-12-14	cambiada
+docs/evidencias/t219/antes.md	3	4da3542	2026-12-15	cambiada
+docs/evidencias/t219/despues.md	3	4da3542	2026-12-15	cambiada
+docs/evidencias/t220/antes.md	3	fb4d057	2026-12-15	cambiada
+docs/evidencias/t220/despues.md	3	fb4d057	2026-12-15	cambiada
+docs/evidencias/t221/antes.md	3	6087bcf	2026-12-15	cambiada
+docs/evidencias/t222/despues.md	3	8d71845	2026-12-15	cambiada
+docs/evidencias/t223/antes.md	3	292427a	2026-12-15	cambiada
+docs/evidencias/t223/despues.md	3	292427a	2026-12-15	cambiada
+docs/evidencias/t224/medida.md	3	85d27e2	2026-12-16	cambiada
+docs/evidencias/t226/antes.md	3	a9fb8fc	2026-12-15	cambiada
+docs/evidencias/t226/despues.md	5	2b5532b	2026-12-15	cambiada
+docs/evidencias/t232/antes.md	3	7677fc3	2026-12-15	cambiada
+docs/evidencias/t232/despues.md	3	7677fc3	2026-12-15	cambiada
+docs/evidencias/t233/antes.md	3	c50204f	2026-12-15	cambiada
+docs/evidencias/t235/arranque.md	3	ece7ace	2026-12-15	cambiada
+docs/evidencias/t235/medida.md	3	ece7ace	2026-12-15	cambiada
+docs/historico/ARM64_PORT_GUIDE.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/AUDITORIA_EXTERNA.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/AUDITORIA_PRUEBAS.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/AUDITORIA_VERIFICABILIDAD.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/BITACORA_HISTORICA.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/DBUS_TRABAJO.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/DEFECTO-25_WAKEUPS_PERDIDOS_POLL.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/DEFECTO_EXIT_DEADLOCK_COW.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/DISENO_NUCLEO.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/ESTADO_Y_DISTANCIA_OS_COMPLETO.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/ESTADO_Y_DISTANCIA_OS_COMPLETO.md	37	04ef512	2026-11-28	se queda (es del 2026-11-28)
+docs/historico/HITO2_DEFECTOS_COLATERALES.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/HITO2_DEFECTOS_COLATERALES.md	5	04ef512	2026-11-28	se queda (es del 2026-11-28)
+docs/historico/HITO2_FASE_C_ESTADO.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/HITO2_FASE_C_ESTADO.md	5	04ef512	2026-11-28	se queda (es del 2026-11-28)
+docs/historico/HITO2_FASE_C_PLAN_ESTRICTO.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/HITO2_FASE_C_PLAN_ESTRICTO.md	5	04ef512	2026-11-28	se queda (es del 2026-11-28)
+docs/historico/MITAD_SUPERIOR.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/MODELO_DOS_ABIS.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/MODELO_DOS_ABIS.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/ORDEN_RESOLUCION_TICKETS.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/ORDEN_RESOLUCION_TICKETS.md	5	a9a42c2	2026-11-28	se queda (es del 2026-11-28)
+docs/historico/PENDIENTES.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/PLAN_ECOSISTEMA_GUI_LINUX.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/PLAN_ECOSISTEMA_GUI_LINUX.md	5	04ef512	2026-11-28	se queda (es del 2026-11-28)
+docs/historico/PLAN_GTK4.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/PLAN_WAYLAND_HIBRIDO_ARRANQUE.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/PORTIX_STATUS_REAL_VERIFICADO.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/PORTIX_STATUS_REAL_VERIFICADO.md	10	04ef512	2026-11-28	se queda (es del 2026-11-28)
+docs/historico/PORTIX_STATUS_REAL_VERIFICADO.md	18	a9a42c2	2026-11-28	se queda (es del 2026-11-28)
+docs/historico/PORTIX_STATUS_REAL_VERIFICADO.md	22	a9a42c2	2026-11-28	se queda (es del 2026-11-28)
+docs/historico/README.md	17	1fafa88	2026-12-07	cambiada
+docs/historico/README.md	42	5e8ca00	2026-12-11	cambiada
+docs/historico/README_TECNICO_AUDITORIA.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/README_TECNICO_AUDITORIA.md	10	a9a42c2	2026-11-28	se queda (es del 2026-11-28)
+docs/historico/README_TECNICO_AUDITORIA.md	17	04ef512	2026-11-28	se queda (es del 2026-11-28)
+docs/historico/README_TECNICO_AUDITORIA.md	269	04ef512	2026-11-28	se queda (es del 2026-11-28)
+docs/historico/ROADMAP_WAYLAND_HYBRID_300.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/RUST_MIGRATION_AND_ARCHITECTURE.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/STORAGE.md	3	5e8ca00	2026-12-11	cambiada
+docs/historico/T006_TRABAJO.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/T027_TRABAJO.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/T035_DISENO_MEMORIA.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/T035_DISENO_MEMORIA.md	5	a9a42c2	2026-11-28	se queda (es del 2026-11-28)
+docs/historico/TICKETS.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/TICKETS.md	5	a9a42c2	2026-11-28	se queda (es del 2026-11-28)
+docs/historico/VERIFICACION_2026-11-12.md	3	1fafa88	2026-12-07	cambiada
+docs/historico/VERIFICACION_2026-11-12.md	5	a9a42c2	2026-11-28	se queda (es del 2026-11-28)
+docs/plan/AUDITORIA_DOCUMENTACION.md	75	a5db771	2026-12-06	se queda; nota de corrección debajo
+docs/plan/AUDITORIA_DOCUMENTACION.md	82	1fafa88	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	70	de51ac1	2026-12-15	cambiada (fecha de la decisión citada)
+docs/plan/PLAN_MAESTRO.md	119	d2170db	2026-12-06	cambiada
+docs/plan/PLAN_MAESTRO.md	120	d2170db	2026-12-06	cambiada
+docs/plan/PLAN_MAESTRO.md	121	d2170db	2026-12-06	cambiada
+docs/plan/PLAN_MAESTRO.md	122	d2170db	2026-12-06	cambiada
+docs/plan/PLAN_MAESTRO.md	123	a8ed8d5	2026-12-06	cambiada
+docs/plan/PLAN_MAESTRO.md	124	a8ed8d5	2026-12-06	cambiada
+docs/plan/PLAN_MAESTRO.md	125	a8ed8d5	2026-12-06	cambiada
+docs/plan/PLAN_MAESTRO.md	126	a8ed8d5	2026-12-06	cambiada
+docs/plan/PLAN_MAESTRO.md	127	a8ed8d5	2026-12-06	cambiada
+docs/plan/PLAN_MAESTRO.md	128	037d2a1	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	129	037d2a1	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	130	037d2a1	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	131	037d2a1	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	132	037d2a1	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	133	037d2a1	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	134	037d2a1	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	135	037d2a1	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	136	037d2a1	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	137	037d2a1	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	138	037d2a1	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	139	037d2a1	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	140	30ab9e3	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	141	30ab9e3	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	142	30ab9e3	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	143	30ab9e3	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	144	30ab9e3	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	145	30ab9e3	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	146	30ab9e3	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	147	bfb57fd	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	148	17fe6bd	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	149	66ac01a	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	150	9428e86	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	151	a49bc00	2026-12-07	cambiada
+docs/plan/PLAN_MAESTRO.md	152	67872ac	2026-12-08	cambiada
+docs/plan/PLAN_MAESTRO.md	153	5e8ca00	2026-12-11	cambiada
+docs/plan/PLAN_MAESTRO.md	154	913c2ef	2026-12-11	cambiada
+docs/plan/PLAN_MAESTRO.md	155	daee773	2026-12-12	cambiada
+docs/plan/PLAN_MAESTRO.md	156	a4836ec	2026-12-12	cambiada
+docs/plan/PLAN_MAESTRO.md	157	4b380b5	2026-12-12	cambiada
+docs/plan/PLAN_MAESTRO.md	158	1f8a3be	2026-12-12	cambiada
+docs/plan/PLAN_MAESTRO.md	159	893520e	2026-12-12	cambiada
+docs/plan/PLAN_MAESTRO.md	160	ff1180c	2026-12-12	cambiada
+docs/plan/PLAN_MAESTRO.md	161	bb4f7ea	2026-12-14	cambiada
+docs/plan/PLAN_MAESTRO.md	162	0501312	2026-12-14	cambiada
+docs/plan/PLAN_MAESTRO.md	163	40d6f2a	2026-12-14	cambiada
+docs/plan/PLAN_MAESTRO.md	164	6080939	2026-12-14	cambiada
+docs/plan/PLAN_MAESTRO.md	165	c36ca6a	2026-12-14	cambiada
+docs/plan/PLAN_MAESTRO.md	166	c36ca6a	2026-12-14	cambiada
+docs/plan/PLAN_MAESTRO.md	167	c36ca6a	2026-12-14	cambiada
+docs/plan/PLAN_MAESTRO.md	168	26dda5e	2026-12-15	cambiada
+docs/plan/PLAN_MAESTRO.md	169	26dda5e	2026-12-15	cambiada
+docs/plan/PLAN_MAESTRO.md	170	26dda5e	2026-12-15	cambiada
+docs/plan/PLAN_MAESTRO.md	171	26dda5e	2026-12-15	cambiada
+docs/plan/PLAN_MAESTRO.md	172	1a4503e	2026-12-15	cambiada
+docs/plan/PLAN_MAESTRO.md	173	1a4503e	2026-12-15	cambiada
+docs/plan/PLAN_MAESTRO.md	174	86f038d	2026-12-14	cambiada
+docs/plan/PLAN_MAESTRO.md	175	a74c6dd	2026-12-16	cambiada
+docs/plan/PLAN_MAESTRO.md	179	c36ca6a	2026-12-14	cambiada
+docs/plan/TICKETS.md	25	30ab9e3	2026-12-07	cambiada
+docs/plan/TICKETS.md	28	17fe6bd	2026-12-07	cambiada
+docs/plan/TICKETS.md	29	9428e86	2026-12-07	cambiada
+docs/plan/TICKETS.md	35	9421259	2026-12-07	cambiada
+docs/plan/TICKETS.md	36	9421259	2026-12-07	cambiada
+docs/plan/TICKETS.md	37	11171d3	2026-12-08	cambiada
+docs/plan/TICKETS.md	37	c36ca6a	2026-12-14	cambiada
+docs/plan/TICKETS.md	38	11171d3	2026-12-08	cambiada
+docs/plan/TICKETS.md	38	67872ac	2026-12-08	cambiada
+docs/plan/TICKETS.md	39	11171d3	2026-12-08	cambiada
+docs/plan/TICKETS.md	40	11171d3	2026-12-08	cambiada
+docs/plan/TICKETS.md	41	67872ac	2026-12-08	cambiada
+docs/plan/TICKETS.md	41	a1d6d80	2026-12-08	cambiada
+docs/plan/TICKETS.md	42	67872ac	2026-12-08	cambiada
+docs/plan/TICKETS.md	42	bc329a2	2026-12-08	cambiada
+docs/plan/TICKETS.md	42	a1d6d80	2026-12-08	cambiada
+docs/plan/TICKETS.md	43	67872ac	2026-12-08	cambiada
+docs/plan/TICKETS.md	43	a1d6d80	2026-12-08	cambiada
+docs/plan/TICKETS.md	44	67872ac	2026-12-08	cambiada
+docs/plan/TICKETS.md	44	67872ac	2026-12-08	cambiada
+docs/plan/TICKETS.md	45	3d963e6	2026-12-08	cambiada
+docs/plan/TICKETS.md	46	3d963e6	2026-12-08	cambiada
+docs/plan/TICKETS.md	47	5bfbd5c	2026-12-08	cambiada
+docs/plan/TICKETS.md	48	be53fd9	2026-12-09	cambiada
+docs/plan/TICKETS.md	49	be53fd9	2026-12-09	cambiada
+docs/plan/TICKETS.md	50	be53fd9	2026-12-09	cambiada
+docs/plan/TICKETS.md	51	102713e	2026-12-10	cambiada
+docs/plan/TICKETS.md	52	102713e	2026-12-10	cambiada
+docs/plan/TICKETS.md	52	1a4503e	2026-12-15	cambiada
+docs/plan/TICKETS.md	53	102713e	2026-12-10	cambiada
+docs/plan/TICKETS.md	53	1a4503e	2026-12-15	cambiada
+docs/plan/TICKETS.md	54	1cc310f	2026-12-10	cambiada
+docs/plan/TICKETS.md	54	1a4503e	2026-12-15	cambiada
+docs/plan/TICKETS.md	55	1cc310f	2026-12-10	cambiada
+docs/plan/TICKETS.md	56	06ae789	2026-12-10	cambiada
+docs/plan/TICKETS.md	57	06ae789	2026-12-10	cambiada
+docs/plan/TICKETS.md	58	06ae789	2026-12-10	cambiada
+docs/plan/TICKETS.md	58	1a4503e	2026-12-15	cambiada
+docs/plan/TICKETS.md	59	c82b8b6	2026-12-10	cambiada
+docs/plan/TICKETS.md	60	e8f424d	2026-12-11	cambiada
+docs/plan/TICKETS.md	61	e8f424d	2026-12-11	cambiada
+docs/plan/TICKETS.md	64	adb41f1	2026-12-12	cambiada
+docs/plan/TICKETS.md	65	1f8a3be	2026-12-12	cambiada
+docs/plan/TICKETS.md	66	1f8a3be	2026-12-12	cambiada
+docs/plan/TICKETS.md	67	893520e	2026-12-12	cambiada
+docs/plan/TICKETS.md	67	6080939	2026-12-14	cambiada
+docs/plan/TICKETS.md	68	bb4f7ea	2026-12-14	cambiada
+docs/plan/TICKETS.md	69	0501312	2026-12-14	cambiada
+docs/plan/TICKETS.md	70	40d6f2a	2026-12-14	cambiada
+docs/plan/TICKETS.md	71	6080939	2026-12-14	cambiada
+docs/plan/TICKETS.md	72	a398264	2026-12-15	cambiada
+docs/plan/TICKETS.md	73	c36ca6a	2026-12-14	cambiada
+docs/plan/TICKETS.md	73	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	74	c36ca6a	2026-12-14	cambiada
+docs/plan/TICKETS.md	75	c36ca6a	2026-12-14	cambiada
+docs/plan/TICKETS.md	76	86f038d	2026-12-14	cambiada
+docs/plan/TICKETS.md	77	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	77	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	78	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	79	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	79	2b5532b	2026-12-15	cambiada
+docs/plan/TICKETS.md	80	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	81	1a4503e	2026-12-15	cambiada
+docs/plan/TICKETS.md	82	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	83	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	84	1a4503e	2026-12-15	cambiada
+docs/plan/TICKETS.md	86	168e56e	2026-12-15	cambiada
+docs/plan/TICKETS.md	87	168e56e	2026-12-15	cambiada
+docs/plan/TICKETS.md	88	168e56e	2026-12-15	cambiada
+docs/plan/TICKETS.md	89	168e56e	2026-12-15	cambiada
+docs/plan/TICKETS.md	90	168e56e	2026-12-15	cambiada
+docs/plan/TICKETS.md	91	de51ac1	2026-12-16	cambiada
+docs/plan/TICKETS.md	92	de51ac1	2026-12-16	cambiada
+docs/plan/TICKETS.md	93	de51ac1	2026-12-16	cambiada
+docs/plan/TICKETS.md	94	85d27e2	2026-12-16	cambiada
+docs/plan/TICKETS.md	95	df0e451	2026-12-16	cambiada
+docs/plan/TICKETS.md	96	df0e451	2026-12-16	cambiada
+docs/plan/TICKETS.md	97	df0e451	2026-12-16	cambiada
+docs/plan/TICKETS.md	98	df0e451	2026-12-16	cambiada
+docs/plan/TICKETS.md	99	0214610	2026-12-16	cambiada
+docs/plan/TICKETS.md	105	17fe6bd	2026-12-07	cambiada
+docs/plan/TICKETS.md	106	17fe6bd	2026-12-07	cambiada
+docs/plan/TICKETS.md	107	9428e86	2026-12-07	cambiada
+docs/plan/TICKETS.md	108	9428e86	2026-12-07	cambiada
+docs/plan/TICKETS.md	130	30ab9e3	2026-12-07	cambiada
+docs/plan/TICKETS.md	131	daee773	2026-12-12	cambiada
+docs/plan/TICKETS.md	148	893520e	2026-12-12	cambiada
+docs/plan/TICKETS.md	148	40d6f2a	2026-12-14	cambiada
+docs/plan/TICKETS.md	155	c36ca6a	2026-12-14	cambiada
+docs/plan/TICKETS.md	156	bc329a2	2026-12-08	cambiada
+docs/plan/TICKETS.md	158	30ab9e3	2026-12-07	cambiada
+docs/plan/TICKETS.md	159	30ab9e3	2026-12-07	cambiada
+docs/plan/TICKETS.md	160	30ab9e3	2026-12-07	cambiada
+docs/plan/TICKETS.md	162	66ac01a	2026-12-07	cambiada
+docs/plan/TICKETS.md	168	30ab9e3	2026-12-07	cambiada
+docs/plan/TICKETS.md	171	30ab9e3	2026-12-07	cambiada
+docs/plan/TICKETS.md	172	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	173	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	175	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	176	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	177	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	190	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	191	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	191	1a4503e	2026-12-15	cambiada
+docs/plan/TICKETS.md	192	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	193	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	194	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	195	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	195	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	196	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	196	26dda5e	2026-12-15	cambiada
+docs/plan/TICKETS.md	197	13075b3	2026-12-15	cambiada
+docs/plan/TICKETS.md	198	df0e451	2026-12-16	cambiada
+docs/plan/TICKETS.md	199	df0e451	2026-12-16	cambiada
+docs/plan/TICKETS.md	200	df0e451	2026-12-16	cambiada
+docs/plan/rfc/RFC-0001-gobierno.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0001-gobierno.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0001-gobierno.md	47	037d2a1	2026-12-07	2026-12-07 (fecha de 037d2a1)
+docs/plan/rfc/RFC-0001-gobierno.md	63	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0002-identidad-y-promesa.md	3	a8ed8d5	2026-12-06	cambiada
+docs/plan/rfc/RFC-0002-identidad-y-promesa.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0002-identidad-y-promesa.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0002-identidad-y-promesa.md	70	d2170db	2026-12-06	cambiada
+docs/plan/rfc/RFC-0002-identidad-y-promesa.md	74	a8ed8d5	2026-12-06	cambiada
+docs/plan/rfc/RFC-0002-identidad-y-promesa.md	77	a8ed8d5	2026-12-06	cambiada
+docs/plan/rfc/RFC-0002-identidad-y-promesa.md	80	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0002-identidad-y-promesa.md	95	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0002-identidad-y-promesa.md	96	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0002-identidad-y-promesa.md	97	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	3	d2170db	2026-12-06	cambiada
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	47	c36ca6a	2026-12-14	cambiada
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	101	d2170db	2026-12-06	cambiada
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	102	d2170db	2026-12-06	cambiada
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	105	a8ed8d5	2026-12-06	cambiada
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	106	30ab9e3	2026-12-07	cambiada
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	109	bfb57fd	2026-12-07	cambiada
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	113	c36ca6a	2026-12-14	cambiada
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	118	26dda5e	2026-12-15	cambiada
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	126	1a4503e	2026-12-15	cambiada
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	132	1a4503e	2026-12-15	cambiada
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	147	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	148	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0003-orden-de-trabajo.md	150	c27f1b9	2026-12-07	cambiada
+docs/plan/rfc/RFC-0004-llamadas-privilegiadas.md	3	d2170db	2026-12-06	cambiada
+docs/plan/rfc/RFC-0004-llamadas-privilegiadas.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0004-llamadas-privilegiadas.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0004-llamadas-privilegiadas.md	52	d2170db	2026-12-06	cambiada
+docs/plan/rfc/RFC-0004-llamadas-privilegiadas.md	57	17fe6bd	2026-12-07	cambiada
+docs/plan/rfc/RFC-0004-llamadas-privilegiadas.md	61	9428e86	2026-12-07	cambiada
+docs/plan/rfc/RFC-0004-llamadas-privilegiadas.md	76	17fe6bd	2026-12-07	cambiada
+docs/plan/rfc/RFC-0004-llamadas-privilegiadas.md	81	bc329a2	2026-12-08	cambiada
+docs/plan/rfc/RFC-0004-llamadas-privilegiadas.md	95	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0005-personalidad-por-proceso.md	3	d2170db	2026-12-06	cambiada
+docs/plan/rfc/RFC-0005-personalidad-por-proceso.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0005-personalidad-por-proceso.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0005-personalidad-por-proceso.md	33	d2170db	2026-12-06	cambiada
+docs/plan/rfc/RFC-0005-personalidad-por-proceso.md	46	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0006-sin-paradas.md	3	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0006-sin-paradas.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0006-sin-paradas.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0006-sin-paradas.md	118	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0006-sin-paradas.md	125	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0006-sin-paradas.md	127	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0006-sin-paradas.md	130	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0006-sin-paradas.md	131	26dda5e	2026-12-15	cambiada
+docs/plan/rfc/RFC-0006-sin-paradas.md	134	de51ac1	2026-12-16	cambiada
+docs/plan/rfc/RFC-0006-sin-paradas.md	143	85d27e2	2026-12-16	cambiada
+docs/plan/rfc/RFC-0006-sin-paradas.md	149	df0e451	2026-12-16	cambiada
+docs/plan/rfc/RFC-0006-sin-paradas.md	156	0214610	2026-12-16	cambiada
+docs/plan/rfc/RFC-0006-sin-paradas.md	182	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0007-protecciones.md	3	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0007-protecciones.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0007-protecciones.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0007-protecciones.md	56	a8ed8d5	2026-12-06	cambiada
+docs/plan/rfc/RFC-0007-protecciones.md	57	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0007-protecciones.md	72	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0007-protecciones.md	73	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0008-objetos-y-concurrencia.md	3	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0008-objetos-y-concurrencia.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0008-objetos-y-concurrencia.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0008-objetos-y-concurrencia.md	44	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0008-objetos-y-concurrencia.md	107	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0008-objetos-y-concurrencia.md	110	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0008-objetos-y-concurrencia.md	124	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0009-abi-nativa.md	3	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0009-abi-nativa.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0009-abi-nativa.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0009-abi-nativa.md	48	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0009-abi-nativa.md	52	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0009-abi-nativa.md	56	30ab9e3	2026-12-07	cambiada
+docs/plan/rfc/RFC-0009-abi-nativa.md	58	daee773	2026-12-12	cambiada
+docs/plan/rfc/RFC-0009-abi-nativa.md	73	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0009-abi-nativa.md	75	c27f1b9	2026-12-07	cambiada
+docs/plan/rfc/RFC-0010-aislar-programas-linux.md	3	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0010-aislar-programas-linux.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0010-aislar-programas-linux.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0010-aislar-programas-linux.md	36	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0010-aislar-programas-linux.md	43	913c2ef	2026-12-11	cambiada
+docs/plan/rfc/RFC-0010-aislar-programas-linux.md	57	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0011-documentacion.md	3	a8ed8d5	2026-12-06	cambiada
+docs/plan/rfc/RFC-0011-documentacion.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0011-documentacion.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0011-documentacion.md	45	a8ed8d5	2026-12-06	cambiada
+docs/plan/rfc/RFC-0011-documentacion.md	46	a8ed8d5	2026-12-06	cambiada
+docs/plan/rfc/RFC-0011-documentacion.md	48	a8ed8d5	2026-12-06	cambiada
+docs/plan/rfc/RFC-0011-documentacion.md	50	a8ed8d5	2026-12-06	cambiada
+docs/plan/rfc/RFC-0011-documentacion.md	59	30ab9e3	2026-12-07	cambiada
+docs/plan/rfc/RFC-0011-documentacion.md	62	30ab9e3	2026-12-07	cambiada
+docs/plan/rfc/RFC-0011-documentacion.md	64	bfb57fd	2026-12-07	cambiada
+docs/plan/rfc/RFC-0011-documentacion.md	69	5e8ca00	2026-12-11	cambiada
+docs/plan/rfc/RFC-0011-documentacion.md	86	893520e	2026-12-12	cambiada
+docs/plan/rfc/RFC-0011-documentacion.md	102	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0011-documentacion.md	104	c27f1b9	2026-12-07	cambiada
+docs/plan/rfc/RFC-0012-modelo-dos-abis.md	3	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0012-modelo-dos-abis.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0012-modelo-dos-abis.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0012-modelo-dos-abis.md	155	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0012-modelo-dos-abis.md	310	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0012-modelo-dos-abis.md	323	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0012-modelo-dos-abis.md	328	17fe6bd	2026-12-07	cambiada
+docs/plan/rfc/RFC-0012-modelo-dos-abis.md	342	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0013-rapido-y-medido.md	3	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0013-rapido-y-medido.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0013-rapido-y-medido.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0013-rapido-y-medido.md	25	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0013-rapido-y-medido.md	37	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0013-rapido-y-medido.md	38	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0013-rapido-y-medido.md	39	713c94c	2026-12-12	cambiada
+docs/plan/rfc/RFC-0013-rapido-y-medido.md	40	893520e	2026-12-12	cambiada
+docs/plan/rfc/RFC-0013-rapido-y-medido.md	44	40d6f2a	2026-12-14	cambiada
+docs/plan/rfc/RFC-0013-rapido-y-medido.md	58	a748333	2026-12-14	cambiada
+docs/plan/rfc/RFC-0013-rapido-y-medido.md	62	6080939	2026-12-14	cambiada
+docs/plan/rfc/RFC-0013-rapido-y-medido.md	65	168e56e	2026-12-15	cambiada
+docs/plan/rfc/RFC-0013-rapido-y-medido.md	76	df0e451	2026-12-16	cambiada
+docs/plan/rfc/RFC-0013-rapido-y-medido.md	97	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0014-version-2-2-0.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0014-version-2-2-0.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	37	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	38	30ab9e3	2026-12-07	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	42	17fe6bd	2026-12-07	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	45	66ac01a	2026-12-07	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	54	9428e86	2026-12-07	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	60	913c2ef	2026-12-11	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	68	713c94c	2026-12-12	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	72	daee773	2026-12-12	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	79	a4836ec	2026-12-12	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	86	4b380b5	2026-12-12	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	93	adb41f1	2026-12-12	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	96	454a54f	2026-12-12	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	102	ff1180c	2026-12-12	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	109	893520e	2026-12-12	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	112	6080939	2026-12-14	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	122	157e503	2026-12-14	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	139	c27f1b9	2026-12-07	cambiada
+docs/plan/rfc/RFC-0014-version-2-2-0.md	142	66ac01a	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0015-escritorio-unico.md	3	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0015-escritorio-unico.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0015-escritorio-unico.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0015-escritorio-unico.md	40	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0015-escritorio-unico.md	52	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0015-escritorio-unico.md	53	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0015-escritorio-unico.md	54	bfb57fd	2026-12-07	cambiada
+docs/plan/rfc/RFC-0015-escritorio-unico.md	55	5e8ca00	2026-12-11	cambiada
+docs/plan/rfc/RFC-0015-escritorio-unico.md	56	26dda5e	2026-12-15	cambiada
+docs/plan/rfc/RFC-0015-escritorio-unico.md	72	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0016-doom.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0016-doom.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0016-doom.md	32	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0016-doom.md	33	26dda5e	2026-12-15	cambiada
+docs/plan/rfc/RFC-0016-doom.md	37	1a4503e	2026-12-15	cambiada
+docs/plan/rfc/RFC-0016-doom.md	40	fde6f08	2026-12-15	cambiada
+docs/plan/rfc/RFC-0016-doom.md	46	13075b3	2026-12-15	cambiada
+docs/plan/rfc/RFC-0016-doom.md	51	2b5532b	2026-12-15	cambiada
+docs/plan/rfc/RFC-0017-perfiles.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0017-perfiles.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0017-perfiles.md	32	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0017-perfiles.md	33	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0018-escritorios-linux.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0018-escritorios-linux.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0018-escritorios-linux.md	32	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0018-escritorios-linux.md	33	26dda5e	2026-12-15	cambiada
+docs/plan/rfc/RFC-0019-compatibilidad-medida.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0019-compatibilidad-medida.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0019-compatibilidad-medida.md	31	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0019-compatibilidad-medida.md	32	913c2ef	2026-12-11	cambiada
+docs/plan/rfc/RFC-0020-pxc.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0020-pxc.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0020-pxc.md	31	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0021-rasgos-de-identidad.md	3	d2170db	2026-12-06	cambiada
+docs/plan/rfc/RFC-0021-rasgos-de-identidad.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0021-rasgos-de-identidad.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0021-rasgos-de-identidad.md	25	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0021-rasgos-de-identidad.md	37	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0021-rasgos-de-identidad.md	38	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0021-rasgos-de-identidad.md	50	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0022-hardware-fisico.md	8	1fafa88	2026-12-06	cambiada (fecha de a5db771)
+docs/plan/rfc/RFC-0022-hardware-fisico.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0022-hardware-fisico.md	31	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0022-hardware-fisico.md	32	713c94c	2026-12-12	cambiada
+docs/plan/rfc/RFC-0023-cambio-en-caliente.md	3	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0023-cambio-en-caliente.md	7	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0023-cambio-en-caliente.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0023-cambio-en-caliente.md	8	1fafa88	2026-12-07	cambiada
+docs/plan/rfc/RFC-0023-cambio-en-caliente.md	77	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0023-cambio-en-caliente.md	83	037d2a1	2026-12-07	cambiada
+docs/plan/rfc/RFC-0023-cambio-en-caliente.md	97	1fafa88	2026-12-07	se queda (asunto de commit citado)
+docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md	3	bfb57fd	2026-12-07	cambiada
+docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md	3	c36ca6a	2026-12-14	cambiada
+docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md	8	895b195	2026-12-07	cambiada
+docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md	8	895b195	2026-12-07	cambiada
+docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md	13	c36ca6a	2026-12-14	cambiada
+docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md	63	c36ca6a	2026-12-14	cambiada
+docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md	111	c36ca6a	2026-12-14	cambiada
+docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md	121	bfb57fd	2026-12-07	cambiada
+docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md	127	c36ca6a	2026-12-14	cambiada
+docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md	135	86f038d	2026-12-14	cambiada
+docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md	139	26dda5e	2026-12-15	cambiada
+docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md	144	a74c6dd	2026-12-16	cambiada
+docs/plan/rfc/RFC-0025-credenciales.md	3	a49bc00	2026-12-07	cambiada
+docs/plan/rfc/RFC-0025-credenciales.md	8	045bc79	2026-12-07	cambiada
+docs/plan/rfc/RFC-0025-credenciales.md	8	045bc79	2026-12-07	cambiada
+docs/plan/rfc/RFC-0025-credenciales.md	89	d3620dc	2026-12-07	cambiada
+docs/plan/rfc/RFC-0025-credenciales.md	91	a49bc00	2026-12-07	cambiada
+docs/plan/rfc/RFC-0025-credenciales.md	98	9421259	2026-12-07	cambiada
+docs/plan/rfc/RFC-0025-credenciales.md	102	9421259	2026-12-07	cambiada
+docs/plan/rfc/RFC-0025-credenciales.md	105	11171d3	2026-12-08	cambiada
+docs/plan/rfc/RFC-0025-credenciales.md	109	11171d3	2026-12-08	cambiada
+docs/plan/rfc/RFC-0025-credenciales.md	113	c82b8b6	2026-12-10	cambiada
+docs/plan/rfc/RFC-0025-credenciales.md	124	e8f424d	2026-12-11	cambiada
+docs/plan/rfc/RFC-0025-credenciales.md	137	fd8e349	2026-12-11	cambiada
+docs/plan/rfc/RFC-0025-credenciales.md	153	1f8a3be	2026-12-12	cambiada
+docs/plan/rfc/RFC-0025-credenciales.md	178	bb4f7ea	2026-12-14	cambiada
+docs/plan/rfc/RFC-0025-credenciales.md	184	0501312	2026-12-14	cambiada
+kernel/src/console/mod.rs	2	7b5b3e4	2026-12-07	cambiada
+kernel/src/syscall/mod.rs	8137	89a7477	2026-12-08	cambiada
+kernel/src/syscall/mod.rs	11394	7b5b3e4	2026-12-07	cambiada
+scripts/auditoria/banners.json	128	d2037ee	2026-12-08	cambiada
+scripts/verificar_changelog.py	22	df1d210	2026-11-28	se queda (es del 2026-11-28)
+userland/bin/portix-wm/src/main.rs	268	7b5b3e4	2026-12-07	cambiada
+userland/bin/test_posix/src/main.rs	55517	89a7477	2026-12-08	cambiada

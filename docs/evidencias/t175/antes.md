@@ -1,6 +1,6 @@
 # T-175 · salida ANTES del cambio
 
-Núcleo de `6bf07ea` sin el cambio, con la prueba nueva de `test_posix` (TEST 4977). `headless_runner.py --solo test_posix`, 2026-11-28.
+Núcleo de `6bf07ea` sin el cambio, con la prueba nueva de `test_posix` (TEST 4977). `headless_runner.py --solo test_posix`, 2026-12-10.
 Resumen: TOTAL: 2453 | PASSED: 2451 | FAILED: 2
 
 Los dos fallos (T-001 y L2b) son comprobaciones del cierre que leen ficheros escritos por secciones que `--solo` no ejecuta. **La TEST 4977 pasa también antes del cambio: el defecto no se reproduce desde la suite.** El criterio del ticket ya preveía este caso («si el defecto se reproduce, la prueba falla antes del cambio»).
@@ -34,7 +34,7 @@ La serie confirma los 120 envíos (`[IPC] PID … -> PID …: msg type=18807`, 4
 
 Registros completos en `notas/t175/` (fuera del repo): `posix_antes.txt.gz` y `runner_antes.txt.gz`.
 
-## Reproducción real con el i8042 (TEST 4978, 2026-11-28)
+## Reproducción real con el i8042 (TEST 4978, 2026-12-10)
 
 Pedida por el usuario para que la prueba falle antes del cambio. Núcleo de `6bf07ea` (el `ipc.rs` de antes de T-175) con las TEST 4977 y 4978. `headless_runner.py --solo test_posix`.
 Resumen: TOTAL: 2454 | PASSED: 2451 | FAILED: 3 (T-001, L2b y la TEST 4978).

@@ -1,6 +1,6 @@
 # T-173 · salida ANTES del arreglo
 
-Núcleo de `3d963e6` sin el arreglo, solo con las pruebas nuevas de `test_posix` (TEST 4967 de T-173 y 4966 de T-171, en la misma tanda; el resumen está en [`../t171/antes.md`](../t171/antes.md)). `headless_runner.py --solo posix`, 2026-11-28.
+Núcleo de `3d963e6` sin el arreglo, solo con las pruebas nuevas de `test_posix` (TEST 4967 de T-173 y 4966 de T-171, en la misma tanda; el resumen está en [`../t171/antes.md`](../t171/antes.md)). `headless_runner.py --solo posix`, 2026-12-08.
 
 Montaje:
 - un destino de root y otro de 1001/1001/1001, que esperan una orden y después cuentan los mensajes de su buzón;

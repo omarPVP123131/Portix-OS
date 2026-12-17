@@ -1,11 +1,11 @@
 # RFC-0009 · ABI nativa: qué ventaja da el software propio
 
-- **Estado:** Aprobada (dirección, 2026-11-28: las 6 ideas, primero permisos por recurso; la ABI vieja y los duplicados de GNU se retiran en la 3.0.0). La ABI concreta se redacta después como RFC propia
+- **Estado:** Aprobada (dirección, 2026-12-07: las 6 ideas, primero permisos por recurso; la ABI vieja y los duplicados de GNU se retiran en la 3.0.0). La ABI concreta se redacta después como RFC propia
 - **Etapa:** E (pero condiciona el diseño de B y D)
 - **Depende de:** RFC-0002, RFC-0008
 - **Tickets:** T-078, T-144, T-149, T-205
 - **Sustituye / absorbe:** «La ABI nativa tiene que ganarse el sitio» (`MODELO_DOS_ABIS.md` §6.1-3); `PORTIX_SDK_GUIDE.md` cambiará
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -45,17 +45,17 @@ Linux traduce, la nativa los expone directamente. Así no hay dos núcleos ni el
 
 ## Decisiones
 
-- **2026-11-28 · Pregunta 1 → entran las 6 ideas; la primera es permisos por recurso (capacidades).**
+- **2026-12-07 · Pregunta 1 → entran las 6 ideas; la primera es permisos por recurso (capacidades).**
   Orden: 1) permisos por recurso (base de RFC-0010 y de T-139), 2) crear procesos sin `fork`,
   3) asíncrona y por lotes, 4) interfaz con tipos y versiones, 5) operaciones atómicas por proyecto,
   6) comunicación sin copias. Cada una tendrá su RFC con el diseño concreto antes de escribir código.
-- **2026-11-28 · Preguntas 2 y 3 → se retira la ABI nativa actual** cuando la nueva funcione (eso es la
+- **2026-12-07 · Preguntas 2 y 3 → se retira la ABI nativa actual** cuando la nueva funcione (eso es la
   3.0.0, según RFC-0003). Las herramientas nativas que duplican GNU (`cat`, `ls`, `grep`…) se retiran en
   favor de las de GNU; las que solo existen en Portix (`pkg`, `portix-wm`, `instalar`…) se pasan a la
   ABI nueva (T-144).
-- **2026-11-28 · `mkfs.ext2`, `mkfs.fat`, `fdisk` y `git` propios** se quedan, avisando de lo que no
+- **2026-12-07 · `mkfs.ext2`, `mkfs.fat`, `fdisk` y `git` propios** se quedan, avisando de lo que no
   hacen, y se retiran con T-144. La condición es que los de Debian funcionen dentro de Portix (T-149).
-- **2026-11-28 · Generación de la tabla de montajes (T-205, al hacer T-158).** Desde T-158 hay una sola
+- **2026-12-12 · Generación de la tabla de montajes (T-205, al hacer T-158).** Desde T-158 hay una sola
   tabla de montajes con ids que no se reutilizan, de la que salen `mountinfo`, `/proc/mounts`,
   `statmount` y `listmount`. Falta que un lector sepa si cambió entre dos lecturas sin releerla
   entera: un número de generación que sube con cada montaje y desmontaje. Linux solo lo avisa por
@@ -72,7 +72,7 @@ Dirección decidida (preguntas 1–3). Se completa con una RFC de diseño por id
 | `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
 | `037d2a1` | plan: decisiones 2026-11-28 (3): cerradas todas las de dirección; RFC-0023 cambio en caliente |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
-| `30ab9e3` | decisiones del 2026-11-28 (4) |
+| `30ab9e3` | decisiones del 2026-12-07 (4) |
 | `c27f1b9` | T-148: `MODELO_DOS_ABIS.md` se cita como archivado (hoy en RFC-0012) |
 | `daee773` | T-205 nuevo (al hacer T-158): número de generación de la tabla de montajes en la ABI nueva |
 

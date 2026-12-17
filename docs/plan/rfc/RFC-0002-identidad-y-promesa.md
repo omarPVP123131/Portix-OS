@@ -1,11 +1,11 @@
 # RFC-0002 · Identidad: compatible con Linux, no una copia
 
-- **Estado:** Aprobada (2026-11-28: promesa tal cual, arquitectura híbrida, «compatible total» incluye la VM de nivel 2; para quién primero: desarrolladores, luego servidores, con capas desacopladas mínimas)
+- **Estado:** Aprobada (2026-12-06: promesa tal cual, arquitectura híbrida, «compatible total» incluye la VM de nivel 2; para quién primero: desarrolladores, luego servidores, con capas desacopladas mínimas)
 - **Etapa:** continua (manda sobre todas)
 - **Depende de:** RFC-0001
 - **Tickets:** — (es dirección; la aplican RFC-0004…0010)
 - **Sustituye / absorbe:** titular de T-000 («microkernel en Rust…»), «Identidad» de `MODELO_DOS_ABIS.md`, «Dirección» de `ROADMAP.md`
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -67,17 +67,17 @@ RFC, no por defecto.
 
 ## Decisiones
 
-- **2026-11-28 · Pregunta 2 → (b) híbrido.** El núcleo conserva memoria, procesos, VFS y
+- **2026-12-06 · Pregunta 2 → (b) híbrido.** El núcleo conserva memoria, procesos, VFS y
   planificador; los drivers y servicios arriesgados van a Ring 3, reiniciables (T-008), y
   el escritorio también (RFC-0015). Consecuencias: RFC-0004 (c) y RFC-0021 encajan sin cambios;
   el titular de T-000 («microkernel») se corrige a «híbrido» cuando se apruebe el texto.
-- **2026-11-28 · Pregunta 1 → texto de la promesa tal cual:** «Ningún programa, con o sin privilegios,
+- **2026-12-06 · Pregunta 1 → texto de la promesa tal cual:** «Ningún programa, con o sin privilegios,
   puede detener el núcleo ni tocar memoria que no sea suya. Un error es un código de error o la
   muerte de ese proceso, nunca una pantalla roja.»
-- **2026-11-28 · Pregunta 3 → sí, con la VM de nivel 2** como red de seguridad opcional para lo que la
+- **2026-12-06 · Pregunta 3 → sí, con la VM de nivel 2** como red de seguridad opcional para lo que la
   capa propia no cubra (T-130, etapa F). La cifra de compatibilidad (LTP, T-128) mide **solo la capa
   propia**; lo que corra en la VM no cuenta para esa cifra.
-- **2026-11-28 · Pregunta 4 → desarrolladores primero, luego usuarios de servidor, construido con capas
+- **2026-12-07 · Pregunta 4 → desarrolladores primero, luego usuarios de servidor, construido con capas
   desacopladas mínimas** (palabras del usuario). Cómo se aplica: una base mínima común (núcleo,
   init, shell, red, `pkg`) y encima capas independientes que se instalan o no (`desarrollo`,
   `servidor`, `grafico`). Ninguna capa depende de otra que no necesita. Lo concreta RFC-0017.

@@ -1,4 +1,4 @@
-# Informe del usuario sobre la ISO y `portix-wm` (2026-11-28): investigación
+# Informe del usuario sobre la ISO y `portix-wm` (2026-12-16): investigación
 
 El usuario arrancó la ISO de la 2.2.0-alpha.16 y escribió: «en modo ISO el núcleo entra en
 pánico por cualquier cosa (abrir la terminal, ejecutar órdenes…)» y «el escritorio (`portix-wm`)

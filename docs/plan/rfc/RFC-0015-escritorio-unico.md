@@ -1,11 +1,11 @@
 # RFC-0015 · Escritorio único `portix-wm` y núcleo con solo consola de texto
 
-- **Estado:** Aprobada (revisada el 2026-11-28: la justificación pasa de «modelo Linux» a la arquitectura híbrida de RFC-0002: escritorio en Ring 3, reiniciable)
+- **Estado:** Aprobada (revisada el 2026-12-07: la justificación pasa de «modelo Linux» a la arquitectura híbrida de RFC-0002: escritorio en Ring 3, reiniciable)
 - **Etapa:** producto (después de B, RFC-0003)
 - **Depende de:** RFC-0002
 - **Tickets:** T-111, T-112, T-113, T-194, T-227 … T-231, T-234, T-248, T-250
 - **Sustituye / absorbe:** §1 bis de `PENDIENTES.md`; `ESCRITORIO.md` y `UI.md` siguen como referencia
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -37,7 +37,7 @@ escritorio del núcleo de hoy y para `portix-wm` cuando lo sustituya. T-107 apli
 4. **Nada se abre solo**, salvo la Ayuda en el primer arranque.
 5. **Sin jerga en pantalla:** tickets, ABI, `ENOSYS` o «Ring 3» van a la documentación.
 
-## Revisión (2026-11-28)
+## Revisión (2026-12-07)
 
 Con la arquitectura híbrida (RFC-0002), el escritorio va en Ring 3 y es reiniciable. La decisión
 no cambia; solo cambia su justificación, que deja de ser «modelo Linux».
@@ -49,11 +49,11 @@ Ninguna abierta.
 ## Decisiones
 
 - **Antes del plan** · aprobada en §1 bis de `PENDIENTES.md`; `ESCRITORIO.md` y `UI.md` siguen como referencia.
-- **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
-- **2026-11-28** · revisada: la justificación pasa de «modelo Linux» a la arquitectura híbrida de RFC-0002: escritorio en Ring 3, reiniciable.
-- **2026-11-28 · Regla de T-140:** las cinco reglas de `ESCRITORIO.md` §1 se registran aquí como aprobadas antes del plan; `ESCRITORIO.md` y `UI.md` quedan como descripción y enlazan aquí.
-- **2026-11-28 · Hallazgo de T-150:** el escritorio del núcleo fija 1024×768 (`ui/window/types.rs`) y `stage2` acepta otros cuatro modos VESA si el BIOS no da ese; el usuario eligió escribirlo en `GRAPHICS.md` y abrir T-194 (P3, con el producto).
-- **2026-11-28 · Por alcance: primero pulir `portix-wm`, después Linux (decisión del usuario).**
+- **2026-12-07** · incorporada al plan maestro sin cambios (commit `a5db771`).
+- **2026-12-07** · revisada: la justificación pasa de «modelo Linux» a la arquitectura híbrida de RFC-0002: escritorio en Ring 3, reiniciable.
+- **2026-12-07 · Regla de T-140:** las cinco reglas de `ESCRITORIO.md` §1 se registran aquí como aprobadas antes del plan; `ESCRITORIO.md` y `UI.md` quedan como descripción y enlazan aquí.
+- **2026-12-11 · Hallazgo de T-150:** el escritorio del núcleo fija 1024×768 (`ui/window/types.rs`) y `stage2` acepta otros cuatro modos VESA si el BIOS no da ese; el usuario eligió escribirlo en `GRAPHICS.md` y abrir T-194 (P3, con el producto).
+- **2026-12-15 · Por alcance: primero pulir `portix-wm`, después Linux (decisión del usuario).**
   `portix-wm` iguala al escritorio del núcleo (T-111) y lo lanza `init` (T-112, tras el pid 1 real
   de T-166); gana fuente TrueType suavizada (T-227), tema propio (T-228) y teclado en español y
   latinoamericano (T-229); después, navegador (T-230) y volumen real (T-231). Los escritorios de

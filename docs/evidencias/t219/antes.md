@@ -1,6 +1,6 @@
 # T-219 · ANTES del cambio
 
-Árbol de `168e56e`, 2026-11-28.
+Árbol de `168e56e`, 2026-12-15.
 
 ## El nightly no estaba fijado
 

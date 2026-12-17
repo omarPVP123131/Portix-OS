@@ -1,6 +1,6 @@
 # T-211 · salida ANTES del cambio
 
-Núcleo de `0501312` **sin** el cambio, con las pruebas nuevas de `test_posix` (TEST 5004 a 5006) ya en la lista del runner. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-11-28.
+Núcleo de `0501312` **sin** el cambio, con las pruebas nuevas de `test_posix` (TEST 5004 a 5006) ya en la lista del runner. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-12-14.
 
 Resumen: TOTAL: 2485 | PASSED: 2480 | FAILED: 5.
 

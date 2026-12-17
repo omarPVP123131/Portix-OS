@@ -1,7 +1,7 @@
 # T-185 · salida ANTES
 
 Árbol de `a4836ec` (T-181) con las pruebas nuevas en `test_posix`. `scripts/headless_runner.py --solo
-posix` en QEMU sin KVM, 2026-11-28. El LFB VBE de QEMU es de 1024x768x24.
+posix` en QEMU sin KVM, 2026-12-12. El LFB VBE de QEMU es de 1024x768x24.
 
 ## Lo que había
 

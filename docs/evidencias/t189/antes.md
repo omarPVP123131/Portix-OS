@@ -1,6 +1,6 @@
 # T-189 · salida ANTES del cambio
 
-Núcleo de `41b2ad3` sin el cambio, con la prueba nueva de `test_posix` (TEST 4981) y la parte de usuario ya puesta (`sys_open_modo` en portix-rt). `headless_runner.py --solo test_posix` con dos CPU, 2026-11-28.
+Núcleo de `41b2ad3` sin el cambio, con la prueba nueva de `test_posix` (TEST 4981) y la parte de usuario ya puesta (`sys_open_modo` en portix-rt). `headless_runner.py --solo test_posix` con dos CPU, 2026-12-10.
 Resumen: TOTAL: 2457 | PASSED: 2454 | FAILED: 3
 
 Los otros dos fallos (T-001 y L2b) son comprobaciones del cierre que leen ficheros escritos por secciones que `--solo` no ejecuta.

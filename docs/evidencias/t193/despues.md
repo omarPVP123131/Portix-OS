@@ -1,6 +1,6 @@
 # T-193 · estado DESPUÉS del cambio
 
-Mismo árbol más el cambio de T-193, 2026-11-28.
+Mismo árbol más el cambio de T-193, 2026-12-12.
 
 Con la cita estropeada a propósito, el comprobador nuevo la señala:
 

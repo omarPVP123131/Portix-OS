@@ -1,6 +1,6 @@
 # T-090 · salida DESPUÉS del cambio
 
-Mismo árbol que [`antes.md`](antes.md) con el cambio del núcleo. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-11-28.
+Mismo árbol que [`antes.md`](antes.md) con el cambio del núcleo. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-12-14.
 
 Resumen: TOTAL: 2490 | PASSED: 2488 | FAILED: 2. Solo fallan T-001 y L2b, los de siempre con `--solo`. El trozo `base` (silicio, con el AHCI) da 178/178.
 

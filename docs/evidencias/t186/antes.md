@@ -6,7 +6,7 @@ Núcleo de `611313b` sin el arreglo, con las pruebas nuevas de `test_posix` (TES
 - el fichero `/proc/ipc`;
 - el gancho de prueba `irq1_con_cerrojo`.
 
-Ejecutado con `headless_runner.py --solo test_posix`, dos CPU, 2026-11-28.
+Ejecutado con `headless_runner.py --solo test_posix`, dos CPU, 2026-12-11.
 Resumen: TOTAL: 2457 | PASSED: 2455 | FAILED: 2. Las tres pruebas nuevas aún no estaban en la lista del runner; sus líneas FAIL de `test_posix` están en «Salida».
 
 Los dos fallos del resumen (T-001 y L2b) son comprobaciones del cierre que leen ficheros escritos por secciones que `--solo` no ejecuta.

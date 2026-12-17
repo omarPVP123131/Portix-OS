@@ -5,7 +5,7 @@
 - **Depende de:** RFC-0015
 - **Tickets:** T-006, T-125, T-126, T-127, T-249
 - **Sustituye / absorbe:** v2.6.0 del ROADMAP; `PLAN_GTK4.md`, `PLAN_WAYLAND_HIBRIDO_ARRANQUE.md`
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -29,8 +29,8 @@ Ninguna abierta.
 ## Decisiones
 
 - **Antes del plan** · aprobada en v2.6.0 del ROADMAP; `PLAN_GTK4.md`, `PLAN_WAYLAND_HIBRIDO_ARRANQUE.md`.
-- **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
-- **2026-11-28 · Después de pulir `portix-wm` (decisión del usuario).** El escritorio va por alcance:
+- **2026-12-07** · incorporada al plan maestro sin cambios (commit `a5db771`).
+- **2026-12-15 · Después de pulir `portix-wm` (decisión del usuario).** El escritorio va por alcance:
   primero `portix-wm` (RFC-0015, T-227…T-231) y después los de Linux, empezando por labwc.
 
 ## Criterio de aceptación

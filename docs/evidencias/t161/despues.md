@@ -1,6 +1,6 @@
 # T-161 · salida DESPUÉS del arreglo
 
-Núcleo con el arreglo de T-161 sobre `9421259`; trozo ecosistema, 2026-11-28.
+Núcleo con el arreglo de T-161 sobre `9421259`; trozo ecosistema, 2026-12-07.
 Resumen del trozo: TOTAL: 2643 | PASSED: 2643 | FAILED: 0
 
 ```

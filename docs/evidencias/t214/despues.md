@@ -1,6 +1,6 @@
 # T-214 · salida DESPUÉS del cambio
 
-Árbol de T-214, nightly 2026-12-14 (clippy 0.1.102), 2026-11-28. Antes: [`antes.md`](antes.md).
+Árbol de T-214, nightly 2026-12-14 (clippy 0.1.102), 2026-12-15. Antes: [`antes.md`](antes.md).
 
 ## El árbol tal cual pasa
 

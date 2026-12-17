@@ -1,6 +1,6 @@
 # T-106 · ANTES de la revisión
 
-Árbol de `bc329a2`, 2026-11-28. Alcance: las 65 comprobaciones de `scripts/headless_runner.py` que esperan un rótulo PASS/OK de un programa propio (`[T005-PASS]`, `[CURL-TLS-OK]`, `T013-PASS`…) o una línea de la salida de `test_ui`. Se sacan con `ast`, sin depender de la forma de las líneas. Cada una se revisó a mano contra su emisor. La pregunta era: ¿puede el rótulo salir sin que pase lo que promete?
+Árbol de `bc329a2`, 2026-12-08. Alcance: las 65 comprobaciones de `scripts/headless_runner.py` que esperan un rótulo PASS/OK de un programa propio (`[T005-PASS]`, `[CURL-TLS-OK]`, `T013-PASS`…) o una línea de la salida de `test_ui`. Se sacan con `ast`, sin depender de la forma de las líneas. Cada una se revisó a mano contra su emisor. La pregunta era: ¿puede el rótulo salir sin que pase lo que promete?
 
 ## Inventario
 

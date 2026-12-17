@@ -1,6 +1,6 @@
 # T-221 · ANTES del cambio
 
-Árbol de `7aa0f75` (2.2.0-alpha.5), 2026-11-28. Lo que el ticket recoge, con la fuente de cada fallo.
+Árbol de `7aa0f75` (2.2.0-alpha.5), 2026-12-15. Lo que el ticket recoge, con la fuente de cada fallo.
 
 ## TEST 4934: la carga de 1 min que «no cambia» en 6 s
 

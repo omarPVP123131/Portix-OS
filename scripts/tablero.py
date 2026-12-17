@@ -147,6 +147,9 @@ def comprobar(ts, rs):
     return errores
 
 
+# Zona del calendario del usuario: las fechas del plan son las suyas (RFC-0001, T-055).
+USER_TIMEZONE = "America/Mexico_City"
+
 COLS_H = ["Sincronizado", "Commit", "Tickets", "Hecho", "Listo", "En espera", "Usuario", "RFC aprobadas"]
 
 
@@ -164,10 +167,11 @@ def historial(ts, rs):
     sucio = subprocess.run(["git", "-C", str(RAIZ), "status", "--porcelain", "docs/plan"],
                            capture_output=True, text=True).stdout.strip()
     cuenta = lambda e: sum(1 for t in ts if t["Estado"] == e)  # noqa: E731
-    # La fecha es la del calendario del usuario (nota de desfase en PLAN_MAESTRO);
-    # el reloj de la máquina que sincroniza puede ir adelantado: PORTIX_FECHA lo corrige.
+    # La fecha es la del calendario del usuario (America/Mexico_City, RFC-0001), no la del reloj
+    # en UTC de la máquina que sincroniza; PORTIX_FECHA la fija a mano si hace falta.
     import os
-    fecha = os.environ.get("PORTIX_FECHA") or datetime.date.today().isoformat()
+    from zoneinfo import ZoneInfo
+    fecha = os.environ.get("PORTIX_FECHA") or datetime.datetime.now(ZoneInfo(USER_TIMEZONE)).date().isoformat()
     return [fecha, commit + ("+cambios" if sucio else ""), len(ts),
             cuenta("Hecho"), cuenta("Listo"), cuenta("En espera"), cuenta("Usuario"),
             sum(1 for r in rs if r["Estado"].startswith("Aprobada"))]

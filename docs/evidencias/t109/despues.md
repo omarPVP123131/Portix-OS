@@ -1,6 +1,6 @@
 # T-109 · DESPUÉS
 
-Árbol `3c33a66`, 2026-11-28. Sonda del ecosistema gráfico en la CI: run
+Árbol `3c33a66`, 2026-12-10. Sonda del ecosistema gráfico en la CI: run
 48485960421 (workflow `sonda-gui.yml`, unos 11 minutos), artefacto
 `sonda-gui-3c33a664dd7ad2af01ada56f696e4948bb2299eb`.
 

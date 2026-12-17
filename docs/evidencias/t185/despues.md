@@ -1,7 +1,7 @@
 # T-185 · salida DESPUÉS
 
 El mismo árbol que en [`antes.md`](antes.md), con el núcleo sin los fallos deliberados.
-`headless_runner.py --solo posix` en QEMU sin KVM, 2026-11-28.
+`headless_runner.py --solo posix` en QEMU sin KVM, 2026-12-12.
 Resumen: TOTAL: 2471 | PASSED: 2469 | FAILED: 2. Los dos fallos (T-001 y L2b) son los de siempre con
 `--solo`: comprobaciones del cierre que leen ficheros de secciones que no se ejecutan.
 

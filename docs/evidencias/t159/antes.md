@@ -1,6 +1,6 @@
 # T-159 · salida ANTES del arreglo
 
-Núcleo de `e4fd4b3` (sin cambios en el núcleo) con las pruebas nuevas de `test_posix`; trozo ecosistema, 2026-11-28.
+Núcleo de `e4fd4b3` (sin cambios en el núcleo) con las pruebas nuevas de `test_posix`; trozo ecosistema, 2026-12-07.
 Resumen del trozo: TOTAL: 2641 | PASSED: 2636 | FAILED: 5
 
 ```

@@ -1,6 +1,6 @@
 # T-171 · salida DESPUÉS del arreglo
 
-`headless_runner.py --solo posix` con el arreglo (T-171 y T-173 juntos), 2026-11-28.
+`headless_runner.py --solo posix` con el arreglo (T-171 y T-173 juntos), 2026-12-08.
 Resumen: TOTAL: 2443 | PASSED: 2441 | FAILED: 2 (T-001 y L2b, que con `--solo posix` siempre fallan).
 
 **Arreglo** (`kernel/src/syscall/mod.rs`): `sys_get_mouse` y `sys_poll_key` llaman primero a `puede_tocar_hardware()`, la puerta de T-057 (euid 0; falla cerrado sin proceso actual).

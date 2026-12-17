@@ -1,6 +1,6 @@
 # T-163 — Inventario de las llamadas que en Linux exigen privilegio (capabilities(7))
 
-Fecha: 2026-11-28. RFC-0025 p6. Modelo de Portix: **root o no root** (RFC-0025); cada
+Fecha: 2026-12-08. RFC-0025 p6. Modelo de Portix: **root o no root** (RFC-0025); cada
 capacidad de Linux se traduce como «euid 0». Las capacidades troceadas no se copian.
 
 Cómo se hizo: se cruzaron las llamadas que capabilities(7) asocia a una capacidad con los

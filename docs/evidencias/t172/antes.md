@@ -1,6 +1,6 @@
 # T-172 · salida ANTES del cambio
 
-Núcleo de `40fa5cb` sin el cambio, con las pruebas nuevas de `test_posix` (TEST 4970 a 4976) y la TEST 480 y la 949 corregidas. `headless_runner.py --solo test_posix`, 2026-11-28.
+Núcleo de `40fa5cb` sin el cambio, con las pruebas nuevas de `test_posix` (TEST 4970 a 4976) y la TEST 480 y la 949 corregidas. `headless_runner.py --solo test_posix`, 2026-12-10.
 Resumen: TOTAL: 2452 | PASSED: 2441 | FAILED: 11
 
 Fallan las siete pruebas nuevas, la 480 y la 949. Los otros dos fallos (T-001 y L2b) son comprobaciones del cierre que leen ficheros escritos por secciones que `--solo` no ejecuta.

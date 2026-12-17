@@ -1,6 +1,6 @@
 # T-161 · salida ANTES del arreglo
 
-Núcleo de `9421259` (sin cambios en el núcleo) con las pruebas nuevas de `test_posix`; `headless_runner.py --solo posix`, 2026-11-28.
+Núcleo de `9421259` (sin cambios en el núcleo) con las pruebas nuevas de `test_posix`; `headless_runner.py --solo posix`, 2026-12-07.
 Resumen: TOTAL: 2428 | PASSED: 2423 | FAILED: 5
 
 Los otros dos fallos (T-001 y L2b) son comprobaciones del cierre que leen ficheros escritos por secciones que `--solo posix` no ejecuta.

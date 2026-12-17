@@ -1,6 +1,6 @@
 # T-218 · salida ANTES del cambio
 
-Cargador UEFI de `8acdb39` con la regla ya puesta y sin corregir el aviso: `#![deny(warnings)]` en `boot/efi/src/main.rs` y nada más. Compilado como lo hace `scripts/build.py` (`cargo +nightly build --release -Z build-std=core --target x86_64-unknown-uefi`), nightly 2026-12-14, 2026-11-28.
+Cargador UEFI de `8acdb39` con la regla ya puesta y sin corregir el aviso: `#![deny(warnings)]` en `boot/efi/src/main.rs` y nada más. Compilado como lo hace `scripts/build.py` (`cargo +nightly build --release -Z build-std=core --target x86_64-unknown-uefi`), nightly 2026-12-14, 2026-12-14.
 
 Resultado: el build falla. Sin la regla era el único aviso del cargador, el que T-096 dejó fuera ([`../t096/despues.md`](../t096/despues.md)).
 

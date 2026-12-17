@@ -1,6 +1,6 @@
 # T-165 · salida ANTES del arreglo
 
-Núcleo de `6d5756f` sin el arreglo, solo con las pruebas nuevas de `test_posix` (TEST 4963 y 4964). `headless_runner.py --solo posix`, 2026-11-28.
+Núcleo de `6d5756f` sin el arreglo, solo con las pruebas nuevas de `test_posix` (TEST 4963 y 4964). `headless_runner.py --solo posix`, 2026-12-08.
 Resumen: TOTAL: 2440 | PASSED: 2437 | FAILED: 3
 
 Los otros dos fallos (T-001 y L2b) son comprobaciones del cierre que leen ficheros escritos por secciones que `--solo posix` no ejecuta.

@@ -1,6 +1,6 @@
 # T-226 · ANTES del cambio
 
-Árbol de `1a4503e` (plan c), en un `git worktree` aparte, 2026-11-28.
+Árbol de `1a4503e` (plan c), en un `git worktree` aparte, 2026-12-15.
 
 ## No había DOOM en ninguna parte
 

@@ -1,7 +1,7 @@
 # T-181 · salida DESPUÉS del cambio
 
 El mismo árbol que en [`antes.md`](antes.md), con el cambio de `userland/bin/portix-wl/src/real.rs`.
-`headless_runner.py --solo posix` en QEMU sin KVM, 2026-11-28.
+`headless_runner.py --solo posix` en QEMU sin KVM, 2026-12-12.
 Resumen: TOTAL: 2464 | PASSED: 2462 | FAILED: 2.
 CI: **3145/3145/0** en la run 49009894737 (`a4836ec`). Los dos fallos (T-001 y L2b) son los de siempre con
 `--solo`: comprobaciones del cierre que leen ficheros de secciones que no se ejecutan.

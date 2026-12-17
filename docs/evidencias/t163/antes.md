@@ -1,6 +1,6 @@
 # T-163 · salida ANTES del arreglo
 
-Núcleo de `55fcaf1` sin el arreglo, solo con las pruebas nuevas de `test_posix` (TEST 4957–4960 y la TEST 26 adelantada a antes de la 25). `headless_runner.py --solo posix`, 2026-11-28.
+Núcleo de `55fcaf1` sin el arreglo, solo con las pruebas nuevas de `test_posix` (TEST 4957–4960 y la TEST 26 adelantada a antes de la 25). `headless_runner.py --solo posix`, 2026-12-08.
 Resumen: TOTAL: 2436 | PASSED: 2430 | FAILED: 6
 
 Los otros dos fallos (T-001 y L2b) son comprobaciones del cierre que leen ficheros escritos por secciones que `--solo posix` no ejecuta.

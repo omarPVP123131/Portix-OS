@@ -1,6 +1,6 @@
 # Portix OS — Subsistema de Almacenamiento
 
-> **Archivado el 2026-11-28 (T-150). No vigente.** Al revisarlo contra el código (`99a44b4`) estaba desfasado de raíz: describe FAT32 sobre ATA PIO como único sistema de ficheros, y hoy la raíz es ext2 (`kernel/src/fs/ext2.rs`), FAT32 va de solo lectura en `/boot`, `/tmp` es ramfs, hay devfs y procfs, ATA usa DMA y hay AHCI, NVMe y ATAPI; `mkfs` ya no se ejecuta en el primer arranque sino con la orden `mkfs`. Destino de lo vivo: el [`STORAGE.md`](../STORAGE.md) nuevo, escrito desde el código (T-193); lo de la raíz en RAM, la persistencia y el instalador sigue vigente en [`BOOT.md`](../BOOT.md). El contenido se conserva tal cual. Ver [`README.md`](README.md).
+> **Archivado el 2026-12-11 (T-150). No vigente.** Al revisarlo contra el código (`99a44b4`) estaba desfasado de raíz: describe FAT32 sobre ATA PIO como único sistema de ficheros, y hoy la raíz es ext2 (`kernel/src/fs/ext2.rs`), FAT32 va de solo lectura en `/boot`, `/tmp` es ramfs, hay devfs y procfs, ATA usa DMA y hay AHCI, NVMe y ATAPI; `mkfs` ya no se ejecuta en el primer arranque sino con la orden `mkfs`. Destino de lo vivo: el [`STORAGE.md`](../STORAGE.md) nuevo, escrito desde el código (T-193); lo de la raíz en RAM, la persistencia y el instalador sigue vigente en [`BOOT.md`](../BOOT.md). El contenido se conserva tal cual. Ver [`README.md`](README.md).
 >
 > Cabecera original: **Depende de:** [RFC-0014](../plan/rfc/RFC-0014-version-2-2-0.md).
 

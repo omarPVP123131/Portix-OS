@@ -1,6 +1,6 @@
 # T-179 · salida ANTES del arreglo
 
-Núcleo de `adba9a7` sin el arreglo (el relleno fallido se seguía mapeando a cero), con `/proc/sys/vm/drop_caches` y la prueba nueva de `test_posix` (TEST 4969). `headless_runner.py --solo conformance` con dos CPU (`-smp 2`), 2026-11-28.
+Núcleo de `adba9a7` sin el arreglo (el relleno fallido se seguía mapeando a cero), con `/proc/sys/vm/drop_caches` y la prueba nueva de `test_posix` (TEST 4969). `headless_runner.py --solo conformance` con dos CPU (`-smp 2`), 2026-12-09.
 Resumen: TOTAL: 2445 | PASSED: 2442 | FAILED: 3
 
 Los otros dos fallos (T-001 y L2b) son comprobaciones del cierre que leen ficheros escritos por secciones que `--solo` no ejecuta.

@@ -1,6 +1,6 @@
 # T-178 · salida ANTES del arreglo
 
-Núcleo de `fd2f006` sin el arreglo, solo con la prueba nueva de `test_posix` (TEST 4968). `headless_runner.py --solo conformance` con dos CPU (`-smp 2`), 2026-11-28.
+Núcleo de `fd2f006` sin el arreglo, solo con la prueba nueva de `test_posix` (TEST 4968). `headless_runner.py --solo conformance` con dos CPU (`-smp 2`), 2026-12-09.
 Resumen: TOTAL: 2444 | PASSED: 2441 | FAILED: 3
 
 Los otros dos fallos (T-001 y L2b) son comprobaciones del cierre que leen ficheros escritos por secciones que `--solo` no ejecuta.

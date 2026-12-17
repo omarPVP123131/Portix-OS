@@ -1,6 +1,6 @@
 # T-178 · salida DESPUÉS del arreglo
 
-Núcleo con el arreglo de T-178 sobre `fd2f006`; `headless_runner.py --solo conformance` con dos CPU, 2026-11-28.
+Núcleo con el arreglo de T-178 sobre `fd2f006`; `headless_runner.py --solo conformance` con dos CPU, 2026-12-09.
 Resumen: TOTAL: 2444 | PASSED: 2442 | FAILED: 2 (T-001 y L2b, que con `--solo` siempre fallan, como en [`antes.md`](antes.md)).
 
 - **TEST 4968:** la lectura de 8192 tras morir el escritor devuelve los 4000 bytes y la siguiente, fin de datos. Leyendo como libuv, con el mismo lector lento, llegan los 16 512 bytes, todos correctos.

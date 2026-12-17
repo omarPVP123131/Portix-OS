@@ -1,6 +1,6 @@
 # T-224 · `// SAFETY:` en `syscall/` y `mem/`
 
-Árbol de T-224 sobre `8b8bc98` (el registro de la 2.2.0-alpha.15), nightly 2026-12-15, 2026-11-28.
+Árbol de T-224 sobre `8b8bc98` (el registro de la 2.2.0-alpha.15), nightly 2026-12-15, 2026-12-16.
 Regla 7 de [RFC-0024](../../plan/rfc/RFC-0024-reglas-de-ingenieria.md); cómo se comprueba, en
 [`../t214/despues.md`](../t214/despues.md).
 

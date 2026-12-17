@@ -1,6 +1,6 @@
 # T-160 · salida ANTES del arreglo
 
-Núcleo de `e4fd4b3` (sin cambios en el núcleo) con la prueba nueva de `test_posix`; trozo ecosistema, 2026-11-28.
+Núcleo de `e4fd4b3` (sin cambios en el núcleo) con la prueba nueva de `test_posix`; trozo ecosistema, 2026-12-07.
 El padre ve el 0xCC que se escribió en el hijo, en la página de datos (COW) y en la de código.
 
 ```

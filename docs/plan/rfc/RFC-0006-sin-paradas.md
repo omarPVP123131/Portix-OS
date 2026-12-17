@@ -1,11 +1,11 @@
 # RFC-0006 · Núcleo sin paradas provocadas desde usuario
 
-- **Estado:** Aprobada (2026-11-28: escalera reenvío → NMI → aislar; lints primero en lo alcanzable desde usuario; fuzzer 5 min por push y 60 cada noche)
+- **Estado:** Aprobada (2026-12-07: escalera reenvío → NMI → aislar; lints primero en lo alcanzable desde usuario; fuzzer 5 min por push y 60 cada noche)
 - **Etapa:** B
 - **Depende de:** RFC-0002 (texto de la promesa)
 - **Tickets:** T-060 … T-066, T-143, T-225, T-240 … T-244, T-251
 - **Sustituye / absorbe:** `DISENO_NUCLEO.md` §2.1, principios 2–3, fase 0
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -115,23 +115,23 @@ la tabla la genera una macro y los tipos impiden saltársela.
 ## Preguntas para el usuario
 
 1. ¿Se aprueba la escalera reenvío → NMI → aislar la CPU con cuarentena por generación?
-   (El usuario pidió el 2026-11-28 investigar la opción con más ventajas y menos desventajas.)
+   (El usuario pidió el 2026-12-07 investigar la opción con más ventajas y menos desventajas.)
 2. Los ~1 400 indexados: ¿regla estricta (`indexing_slicing` denegado en todo el núcleo,
    mucho trabajo) o solo en el código que toca datos de usuario?
 3. ¿Cuántos minutos de fuzzer por push son aceptables en la CI?
 
 ## Decisiones
 
-- **2026-11-28 · Pregunta 1 → escalera aprobada:** reenvío (existe) → NMI a las CPU que no acusan → aislar la
+- **2026-12-07 · Pregunta 1 → escalera aprobada:** reenvío (existe) → NMI a las CPU que no acusan → aislar la
   CPU con cuarentena por generación y vaciado obligatorio de la TLB antes de volver a Ring 3 (T-063).
-- **2026-11-28 · Pregunta 2 → primero lo alcanzable desde usuario:** `deny(clippy::indexing_slicing, unwrap_used,
+- **2026-12-07 · Pregunta 2 → primero lo alcanzable desde usuario:** `deny(clippy::indexing_slicing, unwrap_used,
   expect_used, panic)` en `syscall/`, `mem/`, `fs/` (VFS) y los drivers que reciben datos de usuario en la
   etapa B (T-064). El resto del núcleo, en la etapa D al reorganizarlo (T-143).
-- **2026-11-28 · Pregunta 3 → fuzzer 5 min por push y 60 min cada noche;** criterio: cero paradas (T-065).
-- **2026-11-28 · El fuzzer se adelanta a la etapa 0 para medir (decisión del usuario).** T-225 lo pone
+- **2026-12-07 · Pregunta 3 → fuzzer 5 min por push y 60 min cada noche;** criterio: cero paradas (T-065).
+- **2026-12-15 · El fuzzer se adelanta a la etapa 0 para medir (decisión del usuario).** T-225 lo pone
   a correr ya e informa cada parada con su semilla; cada una va a un ticket. Exigir cero paradas
   sigue siendo el criterio de T-065, al cerrar la etapa B.
-- **2026-11-28 · Primeras medidas del fuzzer (T-225).** En 3 minutos paró los 7 arranques, todos
+- **2026-12-16 · Primeras medidas del fuzzer (T-225).** En 3 minutos paró los 7 arranques, todos
   por la misma causa: `mincore` reservaba en el montón del núcleo lo que pedía el usuario (T-240).
   Arreglado eso, en 5 minutos (1,9 millones de llamadas) quedó una parada: `sendto` de 2 GiB, del
   mismo patrón, que también tenían `write` y `recvfrom` sobre sockets y `fallocate` (T-241). Es la
@@ -140,27 +140,27 @@ la tabla la genera una macro y los tipos impiden saltársela.
   además que `realloc` no llevaba bien las cuentas del montón al crecer en el sitio ni al encoger
   (T-242): con `bytes_en_uso` por debajo de cero, `monticulo_con_margen` niega marcos que sí hay, y
   contando de menos dejaría a los programas agotar el montón del núcleo.
-- **2026-11-28 · Hallazgo de T-224 (documentar cada `unsafe`).** Al justificar el
+- **2026-12-16 · Hallazgo de T-224 (documentar cada `unsafe`).** Al justificar el
   `copy_nonoverlapping` de `mremap` entre direcciones de usuario no había nada que lo hiciera
   correcto: con `MREMAP_MAYMOVE` y un hueco en el origen era un fallo de página en el núcleo, que
   lo paraba (T-243). Es la vía «fallo de página del núcleo sobre memoria de usuario no resoluble» y
   «accesos directos fuera de las rutinas de copia» de la tabla del Problema; `UserPtr`/`UserSlice`
   (T-061) la cierran para todo el núcleo.
-- **2026-11-28 · Informe del usuario sobre la ISO.** «En modo ISO el núcleo entra en pánico por
+- **2026-12-16 · Informe del usuario sobre la ISO.** «En modo ISO el núcleo entra en pánico por
   cualquier cosa.» Reproducido: la primera orden externa (`calc_rust 2 + 3`) deja el núcleo en un
   fallo de página en bucle sobre `isr_14`, que no está mapeado en el `CR3` del proceso nuevo, y la
   suite rápida sobre la ISO da `#GP` en el `iretq` de `irq0_handler` y en `process_exit`. El disco
   del mismo commit pasa. Bisección con las ISO publicadas: la alpha.13 funciona y la alpha.14
   (raíz comprimida, T-239) ya falla. Es T-244, con P0; evidencia en
   [`docs/evidencias/informe-iso/hallazgo.md`](../../evidencias/informe-iso/hallazgo.md).
-- **2026-11-28 · Causa de T-244: la pila de núcleo desbordada.** Descomprimir un trozo de la raíz
+- **2026-12-16 · Causa de T-244: la pila de núcleo desbordada.** Descomprimir un trozo de la raíz
   pedía 31 KiB de pila (las tablas de `zstd.rs` iban por valor) en la pila de núcleo del proceso,
   que mide 16 KiB, sale del montón y no tiene guarda: debajo estaba su PML4, que quedó pisado con
   marcos de interrupción, y desde ahí cada fallo de página provocaba otro. Es la vía «desbordamiento
   de pila del núcleo» que esta RFC quiere convertir en un fallo con nombre. Las tablas pasan al
   montón y el build vigila la ruta (`scripts/stack_frames.py`); la página de guarda y el presupuesto
   de todas las llamadas al sistema, que ya llegan a unos 14 KiB, son T-251.
-- **2026-12-17 · T-251: el desbordamiento de la pila de núcleo ya es un fallo con nombre.** Cada
+- **2026-12-16 · T-251: el desbordamiento de la pila de núcleo ya es un fallo con nombre.** Cada
   pila de núcleo es un bloque de 32 KiB con una página de guarda no presente en su base y 28 KiB
   utilizables (`process/kernel_stack.rs`). Tocar la guarda da `#DF` en su pila IST1, que escribe
   `[PILA-DESBORDADA]` con CR2, RSP y RIP antes de parar: sin memoria pisada. Hacía falta además

@@ -1,6 +1,6 @@
 # T-186 · salida DESPUÉS del cambio
 
-Núcleo de `611313b` con el cambio y las TEST 4982, 4983 y 4984. Ejecutado con `headless_runner.py --solo test_posix`, dos CPU, 2026-11-28.
+Núcleo de `611313b` con el cambio y las TEST 4982, 4983 y 4984. Ejecutado con `headless_runner.py --solo test_posix`, dos CPU, 2026-12-11.
 Resumen: TOTAL: 2457 | PASSED: 2454 | FAILED: 3. Las tres pruebas nuevas aún no estaban en la lista del runner; sus líneas de `test_posix` están abajo.
 
 Tres fallos:

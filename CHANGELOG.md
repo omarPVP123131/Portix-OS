@@ -6,7 +6,7 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 
 ## [Sin publicar]
 
-**Última actualización: 2026-12-17.** Camino de la 2.2.0, después de la 2.2.0-alpha.16. Lo que se añade aquí queda **no certificado** con la suite completa (**3183/3183/0** certificadas con `// SAFETY:` en `syscall/` y `mem/`, T-224, run 49923784701, `85d27e2`, la última; **3183/3183/0** con el fuzzer de syscalls y sus hallazgos, T-225, run 49893800178, `de51ac1`; **3183/3183/0** con la raíz de la ISO comprimida con zstd, T-239, run 49872581766, `5f87cfe`; **3183/3183/0** con `install` por piezas y probado en la CI, T-238, run 49744105068, `4c4fbc2`; **3183/3183/0** con una sola copia de la raíz en la ISO, T-236, run 49740652417, `adec8ca`; **3183/3183/0** con los conversores de glibc al mínimo, T-237, run 49738089116, `a74c6dd`; **3179/3179/0** con `chdir` y la ruta vacía con el errno de Linux, T-180, run 49731216870, `a1d6628`; **3178/3178/0** con las reglas de C medidas y la ISO 14 MiB más pequeña, T-217 y T-235, run 49727256002, `ece7ace`; **3178/3178/0** con lo que no corre en la CI fuera, T-222, run 49720848833, `8d71845`; **3178/3178/0** con bind como Linux, T-223 y T-188, run 49712933815, `292427a`; **3175/3175/0** con las pruebas que fallaban por tiempo, T-221, run 49704154475, `6087bcf`; **3175/3175/0** con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
+**Última actualización: 2026-12-16.** Camino de la 2.2.0, después de la 2.2.0-alpha.16. Lo que se añade aquí queda **no certificado** con la suite completa (**3183/3183/0** certificadas con `// SAFETY:` en `syscall/` y `mem/`, T-224, run 49923784701, `85d27e2`, la última; **3183/3183/0** con el fuzzer de syscalls y sus hallazgos, T-225, run 49893800178, `de51ac1`; **3183/3183/0** con la raíz de la ISO comprimida con zstd, T-239, run 49872581766, `5f87cfe`; **3183/3183/0** con `install` por piezas y probado en la CI, T-238, run 49744105068, `4c4fbc2`; **3183/3183/0** con una sola copia de la raíz en la ISO, T-236, run 49740652417, `adec8ca`; **3183/3183/0** con los conversores de glibc al mínimo, T-237, run 49738089116, `a74c6dd`; **3179/3179/0** con `chdir` y la ruta vacía con el errno de Linux, T-180, run 49731216870, `a1d6628`; **3178/3178/0** con las reglas de C medidas y la ISO 14 MiB más pequeña, T-217 y T-235, run 49727256002, `ece7ace`; **3178/3178/0** con lo que no corre en la CI fuera, T-222, run 49720848833, `8d71845`; **3178/3178/0** con bind como Linux, T-223 y T-188, run 49712933815, `292427a`; **3175/3175/0** con las pruebas que fallaban por tiempo, T-221, run 49704154475, `6087bcf`; **3175/3175/0** con TEST 2772 en su propio fichero, T-233, run 49691443018, `c50204f`; **3175/3175/0** con la línea base que termina, T-220, run 49685382526, `fb4d057`; **3175/3175/0** con el nightly fijado, T-219, run 49675492342, `4da3542`; **3175/3175/0** con DOOM, T-226, run 49655567467, `e74b754`; **3175/3175/0** con las preversiones, T-232, run 49613717379, `7677fc3`; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); el historial de totales está en la cabecera de la 2.2.0-alpha.1) hasta su recertificación.
 
 **Núcleo: la ISO se caía al ejecutar programas desde la 2.2.0-alpha.14 (T-244, P0; informe del usuario).** La ISO de la alpha.14, la alpha.15 y la alpha.16 tiene este fallo; la imagen de disco (`portix.img`, `.vdi`, `.vmdk`), no. Evidencia, bisección y causa en [`docs/evidencias/informe-iso/hallazgo.md`](docs/evidencias/informe-iso/hallazgo.md).
 - *Antes:* la primera orden externa en la consola de la ISO (`calc_rust 2 + 3`) dejaba el núcleo en un fallo de página en bucle sobre `isr_14`, y la suite rápida sobre la ISO daba `#GP` en el `iretq` de `irq0_handler`. La CI solo arrancaba la ISO hasta el PID 1 (T-245).
@@ -32,7 +32,12 @@ Portix es un sistema operativo independiente en Rust, con una arquitectura híbr
 - *Resultado:* la arrancada aparte del runner que escribe `desbordar_pila` en `/proc/dbg` acaba con CR2 en la guarda de la pila de ese proceso y ninguna excepción antes, con el disco y con la ISO; con la ISO de la alpha.16 la prueba falla. La suite rápida del disco da 2816 de 2816 (la nueva comprobación también corre en la rápida). Pila medida: 14 152 B la entrada más honda y 12 248 B el `#PF` (26 400 de 28 672). La suite completa pasa de 3183 a 3184 comprobaciones y `scripts/deuda_safety.txt` de 673 a 667 (los `alloc`/`dealloc` de las pilas en `process/mod.rs` ya no hacen falta).
 - *Documentación:* `docs/MEMORY.md` §2 y §3, `docs/BOOT.md`, `docs/STORAGE.md` y RFC-0006.
 
-## [v2.2.0-alpha.16] - 2026-11-28 (preversión de la 2.2.0: `// SAFETY:` en `syscall/` y `mem/`)
+**Documentación: las fechas «2026-11-28» escritas a mano, corregidas (RFC-0001, T-055; petición del usuario).** Método y tabla en [`docs/evidencias/fechas/correccion.md`](docs/evidencias/fechas/correccion.md).
+- *Antes:* del 2026-12-06 al 2026-12-16 todo lo fechado a mano decía «2026-11-28». Eran las cabeceras de las preversiones alpha.1 a alpha.16, las decisiones, los tickets, las RFC, las evidencias y cinco comentarios del código. La fecha del agente se había quedado parada; la nota de T-055 lo atribuía a un reloj adelantado que no existía.
+- *Cambio:* 543 apariciones pasan a la fecha del commit que las escribió (la de la etiqueta en las cabeceras), en America/Mexico_City. Se quedan las 40 que de verdad son del 2026-11-28 y los 21 asuntos de commit citados en los «Historial» de las RFC. La nota de T-055 se reescribe y RFC-0001 y `PLAN_MAESTRO.md` registran la decisión.
+- *Resultado:* ninguna comprobación ni prueba depende de esas fechas. Las releases publicadas en GitHub no cambian.
+
+## [v2.2.0-alpha.16] - 2026-12-16 (preversión de la 2.2.0: `// SAFETY:` en `syscall/` y `mem/`)
 
 Decimosexta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.15. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
 
@@ -50,7 +55,7 @@ Decimosexta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-
 
 Certificada con **3183/3183/0** en la run 49923784701 (`85d27e2`). El trabajo `fuzz` de esa run, con KVM: 95 rondas, 4 093 967 llamadas y ninguna parada en 5 minutos.
 
-## [v2.2.0-alpha.15] - 2026-11-28 (preversión de la 2.2.0: el fuzzer de syscalls y sus tres primeros hallazgos)
+## [v2.2.0-alpha.15] - 2026-12-16 (preversión de la 2.2.0: el fuzzer de syscalls y sus tres primeros hallazgos)
 
 Decimoquinta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.14. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
 
@@ -77,7 +82,7 @@ Decimoquinta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0
 
 Certificada con **3183/3183/0** en la run 49893800178 (`de51ac1`). El trabajo `fuzz` de esa run, con KVM: 95 rondas, 3 186 354 llamadas y ninguna parada en 5 minutos.
 
-## [v2.2.0-alpha.14] - 2026-11-28 (preversión de la 2.2.0: la raíz de la ISO, comprimida)
+## [v2.2.0-alpha.14] - 2026-12-16 (preversión de la 2.2.0: la raíz de la ISO, comprimida)
 
 Decimocuarta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.13. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
 
@@ -89,7 +94,7 @@ Decimocuarta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0
 
 Certificada con **3183/3183/0** en la run 49872581766 (`5f87cfe`).
 
-## [v2.2.0-alpha.13] - 2026-11-28 (preversión de la 2.2.0: `install` con piezas de la raíz, probado en la CI)
+## [v2.2.0-alpha.13] - 2026-12-16 (preversión de la 2.2.0: `install` con piezas de la raíz, probado en la CI)
 
 Decimotercera preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.12. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
 
@@ -101,7 +106,7 @@ Decimotercera preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.
 
 Certificada con **3183/3183/0** en la run 49744105068 (`4c4fbc2`).
 
-## [v2.2.0-alpha.12] - 2026-11-28 (preversión de la 2.2.0: una sola copia de la raíz en la ISO)
+## [v2.2.0-alpha.12] - 2026-12-16 (preversión de la 2.2.0: una sola copia de la raíz en la ISO)
 
 Duodécima preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.11. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
 
@@ -112,7 +117,7 @@ Duodécima preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-a
 
 Certificada con **3183/3183/0** en la run 49740652417 (`adec8ca`).
 
-## [v2.2.0-alpha.11] - 2026-11-28 (preversión de la 2.2.0: los conversores de glibc, al mínimo)
+## [v2.2.0-alpha.11] - 2026-12-16 (preversión de la 2.2.0: los conversores de glibc, al mínimo)
 
 Undécima preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.10. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
 
@@ -127,7 +132,7 @@ Undécima preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-al
 
 El total pasa a **3183/3183/0** en la run 49738089116 (`a74c6dd`).
 
-## [v2.2.0-alpha.10] - 2026-11-28 (preversión de la 2.2.0: `chdir` y la ruta vacía con el errno de Linux)
+## [v2.2.0-alpha.10] - 2026-12-16 (preversión de la 2.2.0: `chdir` y la ruta vacía con el errno de Linux)
 
 Décima preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.9. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
 
@@ -138,7 +143,7 @@ Décima preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alph
 
 El total pasa a **3179/3179/0** en la run 49731216870 (`a1d6628`).
 
-## [v2.2.0-alpha.9] - 2026-11-28 (preversión de la 2.2.0: reglas de C medidas y la ISO 14 MiB más pequeña)
+## [v2.2.0-alpha.9] - 2026-12-15 (preversión de la 2.2.0: reglas de C medidas y la ISO 14 MiB más pequeña)
 
 Novena preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.8. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
 
@@ -159,7 +164,7 @@ Novena preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha
 
 El total no cambia: **3178/3178/0** en la run 49727256002 (`ece7ace`).
 
-## [v2.2.0-alpha.8] - 2026-11-28 (preversión de la 2.2.0: lo que no corre en la CI, fuera)
+## [v2.2.0-alpha.8] - 2026-12-15 (preversión de la 2.2.0: lo que no corre en la CI, fuera)
 
 Octava preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.7. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
 
@@ -172,7 +177,7 @@ Octava preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha
   - se quedan como excepción `flash_usb.py` (un USB físico), `forensia.py` (un QEMU vivo) y `sonda_spawn_cierre.py` (criterio de aceptación de T-092, abierto); `legacy/` tiene su README y queda fuera.
 - *Resultado:* el total no cambia, **3178/3178/0** en la run 49720848833 (`8d71845`).
 
-## [v2.2.0-alpha.7] - 2026-11-28 (preversión de la 2.2.0: bind como Linux)
+## [v2.2.0-alpha.7] - 2026-12-15 (preversión de la 2.2.0: bind como Linux)
 
 Séptima preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.6. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
 
@@ -189,7 +194,7 @@ Séptima preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alp
 - *Control:* `--solo posix` 2495/2497 (sólo T-001 y L2b, que fallan siempre en local) y **suite rápida 2814/2814/0** (2811 + las tres nuevas): ver [`despues.md`](docs/evidencias/t223/despues.md).
 - *Resultado:* **3178/3178/0** en la run 49712933815 (`292427a`): 3175 + las TEST 5014, 5015 y 5016.
 
-## [v2.2.0-alpha.6] - 2026-11-28 (preversión de la 2.2.0: las pruebas que fallaban por tiempo)
+## [v2.2.0-alpha.6] - 2026-12-15 (preversión de la 2.2.0: las pruebas que fallaban por tiempo)
 
 Sexta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.5. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
 
@@ -209,7 +214,7 @@ Sexta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.
 - *Control:* una sonda colgada a propósito con límite de 5 s da `etapa 3 (bucle de ptrace), valor 77` y `f=0x10` (el modo de prueba es local y no se sube). **20 pasadas seguidas de `--solo posix`** con el código final: ver [`despues.md`](docs/evidencias/t221/despues.md). La suite rápida local, **2811/2811/0**.
 - *Resultado:* el total no cambia, **3175/3175/0** en la run 49704154475 (`6087bcf`).
 
-## [v2.2.0-alpha.5] - 2026-11-28 (preversión de la 2.2.0: la suite rápida ring3 vuelve a pasar)
+## [v2.2.0-alpha.5] - 2026-12-15 (preversión de la 2.2.0: la suite rápida ring3 vuelve a pasar)
 
 Quinta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.4. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
 
@@ -219,7 +224,7 @@ Quinta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha
 - *Control:* la suite rápida local, dos pasadas seguidas: **2811/2811/0** las dos, con TEST 2772 en PASS.
 - *Resultado:* el total no cambia, **3175/3175/0** en la run 49691443018 (`c50204f`). Con la suite completa la CI no lanza la suite rápida; la ring3 rápida se verá en el siguiente push sin `[suite completa]`.
 
-## [v2.2.0-alpha.4] - 2026-11-28 (preversión de la 2.2.0: la línea base termina en la CI)
+## [v2.2.0-alpha.4] - 2026-12-15 (preversión de la 2.2.0: la línea base termina en la CI)
 
 Cuarta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.3. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
 
@@ -235,7 +240,7 @@ Cuarta preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha
 - *Control:* `scripts/test_linea_base.py` (25 pruebas, 8 nuevas): esperar varias marcas, el límite global, la tabla con un sistema sin medir, la anotación `::error` en una sola línea, el `chmod` antes de lanzar px-banco y la etiqueta del disco. En local (TCG), Portix entero en 56 s con sus 13 medidas (antes, colgado), y con `--limite 40` se corta a los 40 s: publica las 2 medidas hechas, da dos `::error` y sale 1.
 - *Resultado:* el total no cambia, **3175/3175/0** en la run 49685382526 (`fb4d057`). La línea base con KVM terminó por primera vez en la CI y publicó las cuatro columnas sin ningún `::error`, en un job «Construir imágenes» de 9 min (antes, el paso solo gastaba sus 35 min y no daba nada). Con KVM, en un AMD EPYC 9V45: `fork` + `execve` 363 µs en Portix frente a 450 µs en Alpine y 507 µs en Debian; syscall vacía 58 ns frente a 135 y 343 ns. En local, la suite rápida 2810/2811 (TEST 2772, T-233), como antes.
 
-## [v2.2.0-alpha.3] - 2026-11-28 (preversión de la 2.2.0: nightly de Rust fijado)
+## [v2.2.0-alpha.3] - 2026-12-15 (preversión de la 2.2.0: nightly de Rust fijado)
 
 Tercera preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.2. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
 
@@ -254,7 +259,7 @@ Tercera preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alph
 - La `portix.iso` de la 2.2.0-alpha.2 mide 132 MB: la raíz de 51 MB va dos veces (BIOS y UEFI), la FAT de UEFI lleva unos 16 MB de ceros, y la raíz trae 8 MB de `gconv` y 7 MB de `arranque.img` con el núcleo repetido. Sin comprimir: con `xz` queda en 22 MB.
 - Margen de la FAT (T-235), una sola copia de la raíz (T-236), `gconv` mínimo (T-237), `install` sin copia del núcleo y con prueba (T-238) y raíz comprimida (T-239). Detalle en RFC-0013.
 
-## [v2.2.0-alpha.2] - 2026-11-28 (preversión de la 2.2.0: DOOM dentro de `portix-wm`)
+## [v2.2.0-alpha.2] - 2026-12-15 (preversión de la 2.2.0: DOOM dentro de `portix-wm`)
 
 Segunda preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alpha.1. El historial de totales está en la cabecera de la 2.2.0-alpha.1.
 
@@ -271,7 +276,7 @@ Segunda preversión (T-232): no es la 2.2.0. Recoge lo hecho desde la 2.2.0-alph
 - *Control:* `scripts/sonda_doom.py`, en el job `doom` del workflow de la sonda gráfica (con `[sonda doom]` en el commit, a mano o semanal), con QEMU y KVM. Instala dentro de Portix con las dos órdenes de `pkg deb-add` que da el icono y comprueba con `ls` que están el binario, las dos IWAD y las tres bibliotecas de GL. Primero, el icono sin DOOM explica cómo instalarlo. Después, el timedemo de DEMO1 da los fps y una captura. Por último, el icono lanza el juego y dos capturas de su ventana separadas 3 s deben diferir. Solo con teclas que entrega el compositor (clic, `q`, `q`, Enter, `y`), se sale por «Quit Game» y el proceso termina con estado 0. Pruebas estáticas en `scripts/test_sonda_doom.py`: marcas, geometría del icono, mismos argumentos en el timedemo y en el icono, orden de instalación, configuración inicial, GL exigido e instalado como dice el icono, renderer GLES2 en el icono y en `--wayland-exec`, entorno extra hasta el `execve`, frame uniforme compuesto sin cortar al cliente, comparación de capturas y workflow.
 - *Resultado:* la sonda pasa en la run 49651514872 (`13075b3`): icono sin DOOM, instalado dentro en 156 s, timedemo de DEMO1 a **91 fps** con llvmpipe (7117 gametics en 2736 realtics), dos capturas de la ventana que difieren en 64341 píxeles, y salida por «Quit Game» con estado 0 ([`despues.md`](docs/evidencias/t226/despues.md)). El total no cambia, **3175/3175/0** en la run 49655567467 (`e74b754`, el mismo árbol que `13075b3`, cuya run 49651514776 dio 3174/3175 porque `[T-011] bench del nucleo` falló una vez en el trozo ring3; pasa en local y en la repetición, y se anota en T-221). En local, la suite rápida 2810/2811 (TEST 2772, T-233) y `test_sonda_doom` 15/15. Sin sonido (T-184/T-117); el tamaño de la ventana va a T-234.
 
-## [v2.2.0-alpha.1] - 2026-11-28 (preversión de la 2.2.0: todo lo hecho desde la v2.1.1)
+## [v2.2.0-alpha.1] - 2026-12-15 (preversión de la 2.2.0: todo lo hecho desde la v2.1.1)
 
 Primera preversión (T-232, RFC-0003): no es la 2.2.0. La 2.2.0 sale cuando se cierren las etapas 0 y A. Se publica como pre-release de GitHub con las mismas imágenes que una versión final, para probarla. Recoge todo lo que había en `[Sin publicar]` desde la v2.1.1.
 
@@ -284,7 +289,7 @@ Primera preversión (T-232, RFC-0003): no es la 2.2.0. La 2.2.0 sale cuando se c
 
 **Historial de totales hasta la 2.2.0-alpha.1.** Lo que se añadió aquí quedó **no certificado** con la suite completa (**3175/3175/0** certificadas con las preversiones y la propia 2.2.0-alpha.1, T-232, run 49613717379, `7677fc3`, la última; la fuente única de esta cifra es [`docs/estado.json`](docs/estado.json); **3175/3175/0** certificadas con todo el C del repo compilado con `-Werror`, T-216, run 49521756768, `958d2d4`; **3175/3175/0** certificadas con `// SAFETY:` comprobado en cada `unsafe` nuevo o modificado, T-214, run 49505215377, `2082e5a`; **3175/3175/0** certificadas con el cargador UEFI sin avisos y `#![deny(warnings)]`, T-218, run 49457628389, `86f038d`; **3175/3175/0** certificadas con el núcleo sin avisos y `#![deny(warnings)]`, T-096, run 49448108872, `1e64684`; **3175/3175/0** certificadas con cada namespace NVMe como disco, T-209, run 49418666226, `157e503`; **3171/3171/0** certificadas con `mount(2)` que monta de verdad el dispositivo pedido, T-090, run 49406842244, `a748333`; **3166/3166/0** certificadas con todas las señales que llegan tras un cambio de contexto y la parada en el acto, T-211, run 49386812990, `5210408`; **3163/3163/0** certificadas con los Zombie que no retienen memoria y el SIGKILL que llega tras un cambio de contexto, T-207 y T-210, run 49225460269, `bb4f7ea`; **3159/3159/0** certificadas con `STORAGE.md` escrito desde el código y las citas `fichero:línea` comprobadas, T-193, run 49034534561, `893520e`; **3159/3159/0** certificadas con las señales que despiertan las esperas sin plazo y los huérfanos que se recogen solos, T-190, run 49033149233, `05f1072` (mismo árbol que `1f8a3be`); **3152/3152/0** certificadas con el dispositivo DRM con pruebas que cuentan, T-185, run 49019176603, `4b380b5`; **3145/3145/0** certificadas con las decoraciones de servidor por protocolo, T-181, run 49009894737, `a4836ec`; **3144/3144/0** certificadas con una sola tabla de montajes, T-158, run 48956115888, `daee773`; **3143/3143/0** certificadas con cada `SIN-SUSTRATO` de `test_posix` con su ticket, T-154, run 48935966266, `913c2ef`; **3143/3143/0** certificadas con la documentación de referencia revisada, T-150, run 48916698895, `5e8ca00`; **3143/3143/0** certificadas con la IRQ 1 sin ruta y el lector del teclado, T-191, run 48889320144, `fd8e349`; **3141/3141/0** certificadas con la IPC nativa en contexto de interrupción, T-186, run 48725407533, `e8f424d`; **3138/3138/0** certificadas con los permisos de ficheros con la regla de Linux, T-189, run 48696444931, `fb34d00`; **3137/3137/0** certificadas con `access` mirando el modo con la regla de Linux, T-187, run 48678705617, `ad4d433`; **3136/3136/0** certificadas con la vigilancia y las condiciones de `ptrace` esperando la tabla de procesos, T-174, run 48656459011, `94e6327` (mismo árbol que `e486965`); **3135/3135/0** certificadas con T-175 reproducido con IRQ del i8042 y `REG_IRQ` con pid 0 que quita la ruta, run 48651062445, `6b7fab3`; **3134/3134/0** certificadas con el buzón IPC de un proceso muerto vaciado siempre, T-175, run 48641729971, `f015ec0`; **3133/3133/0** certificadas con `utimensat`, `utimes`, `setrlimit`, `prlimit64`, `fchown`, `process_madvise` y `mknod` de bloques con la regla de Linux, T-172, run 48611749219, `53b99d0`; **3126/3126/0** certificadas sin los módulos del núcleo que nadie llamaba y con `/dev/dsp` honesto, T-151, run 48598302053, `1cc310f`; **3126/3126/0** certificadas con la sonda del ecosistema gráfico entera en la CI, T-109, run 48487866163, `a251160`; **3126/3126/0** certificadas con el relleno fallido de un `mmap` de fichero que ya no se mapea a cero, T-179, run 48475060917, `8c2b18e`; **3125/3125/0** certificadas con `read` de `socketpair` sin el tope de 128 bytes, T-178, run 48428155949, `be53fd9`; **3124/3124/0** certificadas con los rótulos del runner revisados con `banners.json`, T-106, run 48199322597, `d2037ee`; **3123/3123/0** certificadas con el teclado y el ratón solo para root y `SYS_SEND` con la regla de `kill`, T-171/T-173, run 48170174134, `89a7477`; **3121/3121/0** certificadas con `ptrace` que ya no da `ESRCH` con la tabla de procesos ocupada, T-167, run 48151269200, `dbea1ef`; **3120/3120/0** certificadas con `mprotect(PROT_WRITE)` sobre código heredado por `fork` copiando al escribir, T-165, run 48139823836, `cda57e0`; **3118/3118/0** certificadas con `setuid`, `seteuid` y `setegid` con la regla de Linux, T-164, run 48128567128, `e627566`; **3116/3116/0** certificadas con el inventario de capabilities(7) y siete puertas cerradas, T-163, run 48109571517, `84d2001`; **3112/3112/0** certificadas con `kill` con la regla de Linux, el pid 1 protegido y `sethostname` solo para root, T-162, run 48003327711, `11171d3`; **3108/3108/0** certificadas con `mount` y `umount2` solo para root y `ENODEV` para tipos desconocidos, T-161, run 47992214667, `9e1ad7e`; **3106/3106/0** certificadas con las credenciales en `ptrace`, `pidfd_getfd` y `kcmp` y el `POKE` en una copia privada, T-159/T-160, run 47959439438, `4c14100`; **3103/3103/0** certificadas con las pruebas que prometían de más convertidas o renombradas, T-104, run 47934886117, `c6df11c`; **3103/3103/0** certificadas con los stubs nativos revisados, T-103, run 47835378898, `b300ac7`; **3126/3126/0** certificadas con las llamadas de hardware solo para root, T-056/T-057, run 47778057457, `692d524`; **3124/3124/0** certificadas con el bloque 2 de la etapa 0, run 47775112243, `7b5b3e4`; **3123/3123/0** certificadas con el munmap de un solo shootdown, run 47740408572, `3b36ab1`; **3117/3117/0** certificadas con el reloj en nanosegundos, run 47241759999; **3116/3116/0** certificadas con el despertar de las tuberías, run 47232773662; **3115/3115/0** certificadas con la migración de `sched_setaffinity`, run 47206791586; **3114/3114/0** certificadas con los cambios de contexto y fallos de página de `getrusage`, run 47155431353; **3113/3113/0** certificadas con `/proc/stat`, `/proc/loadavg`, `/proc/uptime` y `sysinfo` reales, run 47143205135; **3112/3112/0** certificadas con la contabilidad real de CPU y memoria, run 47051752209; **3111/3111/0** certificadas con el planificador que desaloja los bucles de syscalls, run 47042521114; **3110/3110/0** certificadas con el anillo de la terminal a salvo entre CPUs y las trazas del núcleo en una sola línea, run 47032964854; 3109 en el run 47030408068 con 3107/3109, la terminal de `portix-wm`; **3108/3108/0** con `process_vm_readv`/`writev` reales, run 47020454083, que incluye `chroot`, las claves de protección y los módulos; 3107 desde `chroot` real, run 47016717290 con 3104/3107 por la entrada serie que no llegó a `portix-wm`; 3094 desde las claves de protección como Linux sin PKU; 3068 desde los módulos como Linux; **3067/3067/0** certificadas con `syslog` real, run 46995232220, que incluye los futex compartidos, el `MAP_SHARED` de fichero y la posición compartida; 3059 desde la posición compartida de los descriptores, run 46985516480 con 3058/3059 por T-026; **3056/3056/0** certificadas con `fadvise64`/`readahead` reales, run 46831813626; **3055/3055/0** con las listas robustas de futex, run 46826050076; **3054/3054/0** con la política NUMA real, run 46816213393; **3053/3053/0** certificadas con `setitimer` real, run 46813211038; **3052/3052/0** certificadas con `nanosleep` con -EINTR, `rem` y reinicio, run 46812124535; **3051/3051/0** certificadas con `personality`, `ioprio_*`, `sync_file_range` y `mlock*` reales, run 46804763237; 3050 certificadas con los cerrojos de ficheros reales, run 46802332576; 3049 desde los temporizadores POSIX reales, run 46799263877; 3048 desde la etapa 2c de la limpieza; 3146 antes de retirar IPC System V, 3557 tras la 2a, 3661 tras la 1c, 3658 tras la 1b, 3816 tras la 1a y 3860 hasta entonces) hasta su recertificación.
 
-> **Nota sobre las fechas (T-055, RFC-0001).** Entre la v2.1.0 y el 2026-11-28 las fechas de este registro, de los commits y de los documentos salieron del reloj de la máquina de trabajo, que iba **unos 9 días por delante** del calendario del usuario (America/Mexico_City). Por eso hay entradas «2026-12-0x» anteriores a esta cabecera. No se corrigen: las fechas de versiones publicadas no se tocan y la historia de git no se reescribe. Desde el 2026-11-28 todo se fecha con el calendario del usuario y se identifica, además, por commit y run de la CI.
+> **Nota sobre las fechas (T-055, RFC-0001; corregida el 2026-12-16).** Las fechas de los commits, de las etiquetas y de la CI son las buenas, y también las «2026-12-0x» escritas antes de esta cabecera. La nota que había aquí decía lo contrario: que el reloj de la máquina de trabajo iba unos 9 días por delante del calendario del usuario. No iba. La fecha que el agente tomaba por «hoy» se quedó parada en el 2026-11-28, y del 2026-12-06 al 2026-12-16 todo lo fechado a mano en el repo (cabeceras de las preversiones, decisiones, tickets, RFC, evidencias) dijo «2026-11-28». El 2026-12-16 cada una de esas fechas pasó a ser la del commit que la escribió (o la de la etiqueta, en las cabeceras), en la zona del usuario (America/Mexico_City). Las que de verdad son del 2026-11-28 se quedan, y la historia de git no se reescribe. Método y excepciones: [`docs/evidencias/fechas/correccion.md`](docs/evidencias/fechas/correccion.md).
 
 **Plan: preversiones y ajuste de los que chocan (decisiones del usuario).** Sin cambios de código.
 - Preversiones (T-232, RFC-0003): cada ticket que cierra con la suite completa en verde sube `2.2.0-alpha.N` y la CI la publica como pre-release con la ISO; la menor sigue subiendo solo al cerrar una etapa.
@@ -463,7 +468,7 @@ Primera preversión (T-232, RFC-0003): no es la 2.2.0. La 2.2.0 sale cuando se c
 - T-205, nuevo (RFC-0009, etapa E, P3): número de generación de la tabla de montajes, para saber si cambió entre dos lecturas.
 - Total de la suite completa: **3144** (+1), certificado 3144/3144/0 en la run 48956115888.
 
-**Etapa 0: las retiradas de T-154, revisadas (RFC-0014).** Decisión del usuario del 2026-11-28. Detalle en [`docs/evidencias/t154/despues.md`](docs/evidencias/t154/despues.md).
+**Etapa 0: las retiradas de T-154, revisadas (RFC-0014).** Decisión del usuario del 2026-12-12. Detalle en [`docs/evidencias/t154/despues.md`](docs/evidencias/t154/despues.md).
 - Siete de las 276 retiradas sí tenían dueño y vuelven a `test_posix` y a `headless_runner.py`:
   - 3384, 3693 y 3696 (USB) → T-203, nuevo (RFC-0022, P3). El driver xHCI del núcleo ya lee la velocidad del puerto y hace la transferencia de control por EP0, pero ninguna prueba lo ejecuta con un dispositivo conectado, y no hay driver HID;
   - 4546 y 4547 (páginas gigantes) → T-204, nuevo (RFC-0013, P3): los procesos solo tienen páginas de 4 KB;
@@ -581,7 +586,7 @@ Primera preversión (T-232, RFC-0003): no es la 2.2.0. La 2.2.0 sale cuando se c
 - *Control:* TEST 4977 de `test_posix`, 40 rondas de tres mensajes sin leer, SIGKILL y un hijo nuevo (root o uid 1001) en la misma ranura que encuentra el buzón vacío. **Pasa también antes del cambio:** en la CI no hay IRQ 1 ni 12, los únicos que toman el cerrojo de la IPC sin el cerrojo grande, y en toda la pasada no hay un solo «lock busy». El criterio del ticket preveía este caso.
 - Total de la suite completa: **3134** (+1, TEST 4977), certificado 3134/3134/0 en la run 48641729971.
 
-**Etapa 0: `utimensat`, `utimes`, `setrlimit`, `prlimit64`, `fchown`, `process_madvise` y `mknod` de bloques con la regla de Linux (T-172, RFC-0014).** Hallazgo de T-163: llamadas que devolvían éxito sin hacer el trabajo o cerraban más que Linux. El criterio lo decidió el usuario el 2026-11-28. Salidas en [`docs/evidencias/t172/`](docs/evidencias/t172/antes.md).
+**Etapa 0: `utimensat`, `utimes`, `setrlimit`, `prlimit64`, `fchown`, `process_madvise` y `mknod` de bloques con la regla de Linux (T-172, RFC-0014).** Hallazgo de T-163: llamadas que devolvían éxito sin hacer el trabajo o cerraban más que Linux. El criterio lo decidió el usuario el 2026-12-10. Salidas en [`docs/evidencias/t172/`](docs/evidencias/t172/antes.md).
 - *Fechas:* `utimensat` y `utimes` validaban y devolvían 0 sin cambiar nada. Ahora fijan atime y mtime en ramfs y ext2, y ctime pasa a la hora actual.
   - Se hace con una operación nueva del contrato, `fijar_tiempos`. La FAT de /boot, devfs y /proc dan EROFS.
   - La regla es la de Linux: un cambio explícito exige ser el dueño o root (EPERM); ponerlas a la hora actual vale también con permiso de escritura (EACCES); UTIME_OMIT, UTIME_NOW, futimens y AT_SYMLINK_NOFOLLOW funcionan.
@@ -643,13 +648,13 @@ Primera preversión (T-232, RFC-0003): no es la 2.2.0. La 2.2.0 sale cuando se c
 **Etapa 0: la sonda del ecosistema gráfico (Qt6, GTK4, SDL2, EGL) se repite en la CI sobre el `portix-wm` limpio (T-109, RFC-0014).** `scripts/sonda_ecosistema_gui_linux.py` compila Qt6 dentro de Portix y necesita KVM. Solo se había pasado a mano para la v2.0.0, con una imagen de trabajo y el `portix-wm` de antes de la limpieza.
 - *En la CI:* el workflow nuevo `.github/workflows/sonda-gui.yml` construye la imagen como la suite y ejecuta la sonda con KVM (`scripts/ci_sonda_gui.sh`).
   - La sonda instala el SDK con `pkg deb-add` sobre la imagen recién construida, compila los Studio y los ejecuta bajo `portix-wm`.
-  - Se lanza a mano, con «[sonda gui]» en el commit y cada domingo sobre master (decidido el 2026-11-28). Un push no la cancela.
+  - Se lanza a mano, con «[sonda gui]» en el commit y cada domingo sobre master (decidido el 2026-12-09). Un push no la cancela.
   - Las capturas, el serie y el log van en el artefacto `sonda-gui-<commit>` (90 días). Las mediciones de los pasos 0-8 y el resumen salen como anotaciones, que se leen sin token.
 - *Capturas que muestran algo:* `capturar_png` daba por buena cualquier fichero no vacío. Un `screendump` real de QEMU sin nada compuesto (1569 bytes, 2 colores) pasaba.
   - Ahora `scripts/captura_png.py` decodifica el PNG sin dependencias y exige 16 colores distintos o más.
   - Sobre las cinco capturas de la v2.0.0 cuenta lo mismo que Pillow (845-2221 colores).
   - El guion de la CI falla si falta una captura o no llega al mínimo.
-- *Las capturas del repositorio* (`docs/evidencias/ecosistema-gui-linux/`) se quedan, marcadas como de la v2.0.0 en su `LEEME.md` (decidido el 2026-11-28). Las vigentes son las del artefacto.
+- *Las capturas del repositorio* (`docs/evidencias/ecosistema-gui-linux/`) se quedan, marcadas como de la v2.0.0 en su `LEEME.md` (decidido el 2026-12-09). Las vigentes son las del artefacto.
 - *Control:* `test_sonda_gui_ci` (13 pruebas) vigila lo siguiente:
   - el workflow, su calendario semanal, el artefacto y que un push no lo cancele;
   - el guion;
@@ -686,7 +691,7 @@ Primera preversión (T-232, RFC-0003): no es la 2.2.0. La 2.2.0 sale cuando se c
 **Etapa 0: el teclado y el ratón globales solo para root (T-171, RFC-0004) y `SYS_SEND` con la regla de `kill` (T-173, RFC-0025).** Dos puertas que el inventario de T-163 encontró abiertas: cualquier proceso leía la entrada de todos y enviaba mensajes a cualquiera.
 - *T-171:* `GET_MOUSE` y `POLL_KEY` nativas comprueban euid 0 con la misma puerta que `IOPORT` y `REG_IRQ` (`puede_tocar_hardware`, T-057), antes de tocar nada.
   - Sin root, `GET_MOUSE` da `EPERM` sin escribir el búfer.
-  - `POLL_KEY` da `EACCES` (-13), y no `EPERM`, porque su -1 ya significa «sin tecla» (decisión del 2026-11-28).
+  - `POLL_KEY` da `EACCES` (-13), y no `EPERM`, porque su -1 ya significa «sin tecla» (decisión del 2026-12-08).
   - Un proceso sin root ya no consume una tecla que no es suya.
   - `portix-wm` y `portix-bench`, que lanza el núcleo como root, y la terminal, que corre en el núcleo, no cambian. La concesión por dispositivo de T-139 lo afinará.
 - *T-173:* `SYS_SEND` aplica la regla de credenciales de `kill` antes de copiar o encolar (`comprobar_envio_ipc`).
@@ -790,7 +795,7 @@ Primera preversión (T-232, RFC-0003): no es la 2.2.0. La 2.2.0 sale cuando se c
 - *El errno exacto de Linux.* Veinticinco pruebas nombraban un errno y aceptaban varios, o cualquier negativo (18, 21, 60, 83–86, 90, 125, 127, 128, 209, 213, 241, 511, 1033, 1140, 1194, 1780, 1909, 1930, 2860, 2967, 2976, 2991). Ahora exigen el que da Linux, y si nombran uno lo dicen. `rseq` da `ENOSYS`, porque no está implementado.
 - *Nombres honestos.* 2666/2667 decían «compilación» y solo escriben un fuente, así que ahora lo dicen y comparan el contenido. 2668/2671 decían «descarga de crates» y solo enviaban la petición; ahora leen la respuesta del servidor de pruebas (200 y 404). 2669/2672 releen lo que escriben. La 1014 era una tautología (`ppid > 0 || ppid == 0` sobre un `u64`); ahora un hijo comprueba que su `getppid` es el pid del padre.
 - *Arreglos del núcleo destapados:* `bind` sobre algo que no es un socket devolvía `-1` y ahora da `ENOTSOCK` (y `EBADF` si el descriptor está cerrado), mirando el descriptor antes que la dirección, como Linux. `vmsplice` sobre algo que no es una tubería da `EBADF` en vez de `EINVAL`. El total de la suite no cambia: **3103**.
-- *Hallazgo urgente:* TEST 2977 montaba un ramfs como uid 1001 y recibía 0. `ptrace`, `mount`/`umount2`, `kill`, `sethostname`, `pidfd_getfd` y `kcmp` no comprueban credenciales: cualquier usuario podía reescribir la memoria de un proceso de root. Se registró como RFC-0025, aprobada el 2026-11-28 (T-159…T-163, urgentes); no se parcheó nada antes del plan.
+- *Hallazgo urgente:* TEST 2977 montaba un ramfs como uid 1001 y recibía 0. `ptrace`, `mount`/`umount2`, `kill`, `sethostname`, `pidfd_getfd` y `kcmp` no comprueban credenciales: cualquier usuario podía reescribir la memoria de un proceso de root. Se registró como RFC-0025, aprobada el 2026-12-07 (T-159…T-163, urgentes); no se parcheó nada antes del plan.
 
 **Etapa 0: stubs nativos revisados uno a uno (T-103, RFC-0014).** Varias llamadas de la ABI nativa (reloj, montajes, capacidades, planificador, TLS de 32 bits, obsoletas y dominio) devolvían 0 sin hacer nada o copiaban datos inventados, y la suite daba la simulación por buena. Cada una se hace real o se retira con `ENOSYS` (inventario en [`docs/evidencias/t103/inventario.md`](docs/evidencias/t103/inventario.md)).
 - *Reloj real.* `settimeofday` y `clock_settime` cambian la hora de verdad (antes `clock_settime` devolvía 0 a **cualquier** usuario sin tocar nada). Son solo de root, con precisión de ns. Como en Linux, no escriben el CMOS y rechazan con `EINVAL` una hora anterior al reloj monótono. Una zona horaria distinta de 0 da `EINVAL`, porque el núcleo no guarda zona en vez de fingir que la guarda. El vDSO publica la época nueva empaquetada en segundos y ns, así que `clock_gettime`, `gettimeofday` y `time` sin syscall la ven al instante. Las dos se traducen también en la ABI Linux (164 y 227).
@@ -814,7 +819,7 @@ Primera preversión (T-232, RFC-0003): no es la 2.2.0. La 2.2.0 sale cuando se c
 - *Documentos de plan absorbidos y archivados* (T-052). Hay 41 documentos en [`docs/historico/`](docs/historico/README.md) (29 movidos con T-052 y los que ya estaban). Antes de mover cada uno se comprobó que lo que tenía abierto ya estaba en el plan, y cada uno lleva un aviso que dice adónde fue. `MODELO_DOS_ABIS.md` está íntegro en RFC-0012 y la auditoría de `DISENO_NUCLEO.md` está en RFC-0006/0007/0008. Los enlaces se corrigieron en todo el repositorio, también en este registro, y no queda ninguno roto. `verificar_enlaces.py` ahora revisa también el plan.
 - *Sitio y portada al día* (T-053). `docs.json` publica solo la referencia vigente, el plan y las RFC; ya no publica las «4.000 fases», la migración «100 % Rust» ni los estados viejos, y su versión pasa de 2.1.0 a 2.1.1. `readme.md` pasa de 275 líneas a una portada corta que dice qué funciona, qué no y que la promesa todavía no se cumple. `ROADMAP.md` es ahora un resumen de las etapas sacado del plan, sin la lista de certificaciones repetida.
 - *Una sola fuente para versión, etapa y total certificado* (T-054). Esos datos están en [`docs/estado.json`](docs/estado.json). `scripts/verificar_estado.py`, que forma parte de `check_repo.py`, falla si el código, la portada, el roadmap, el sitio, el plan o esta cabecera dicen otra cosa, o si un documento vigente escribe un total distinto. Al estrenarse encontró esta cabecera parada en 3117 cuando la última certificación es 3123 (run 47740408572).
-- *Decisiones del 2026-11-28 (4)* (`30ab9e3`). `ROADMAP.md` sigue escrito a mano y se comprueba; el agujero de seguridad (T-056/T-057) va justo después de los bloques 1 y 2 de la etapa 0; se retiran `losetup` y los dispositivos loop (T-098), la ventana «Cliente externo» (T-107) y `rescue_console.rs` (T-110); `mkfs.ext2`, `mkfs.fat`, `fdisk` y `git` propios se quedan avisando de lo que no hacen hasta que las herramientas de Debian estén probadas dentro de Portix (T-149).
+- *Decisiones del 2026-12-07 (4)* (`30ab9e3`). `ROADMAP.md` sigue escrito a mano y se comprueba; el agujero de seguridad (T-056/T-057) va justo después de los bloques 1 y 2 de la etapa 0; se retiran `losetup` y los dispositivos loop (T-098), la ventana «Cliente externo» (T-107) y `rescue_console.rs` (T-110); `mkfs.ext2`, `mkfs.fat`, `fdisk` y `git` propios se quedan avisando de lo que no hacen hasta que las herramientas de Debian estén probadas dentro de Portix (T-149).
 - *Freno de versiones* (T-142). `scripts/subir_version.py` se niega a publicar una versión menor mientras quede abierto un ticket de sus etapas, y una mayor sin una RFC aprobada que justifique la ruptura (`--rompe`); con `--simular` también frena. Hoy, `2.2.0 --simular` se niega y lista los 22 tickets abiertos. 11 pruebas.
 - *Comprobador semántico de la documentación* (T-148). `scripts/verificar_semantica.py`, dentro de `check_repo.py`, falla si un documento vigente cita un ticket o una RFC que no existe, da por hecho un ticket abierto o por pendiente uno hecho, pone a un ticket otro estado entre paréntesis, cita un documento archivado como vigente o enlaza uno que no existe. En su primera pasada encontró 11 textos caducados, ya corregidos: `CODING_STANDARDS.md` mandaba documentar en un `AGENTS.md` que no existe, dos RFC y dos tickets remitían a `MODELO_DOS_ABIS.md` en vez de a RFC-0012, `QUICKSTART.md` y `VERSIONADO.md` enlazaban archivados como estado vigente, y la fila de la etapa 0 del plan estaba atrasada. Cada regla tiene su prueba. `tablero.py --json` da además la fila de la pestaña «Historial» de la hoja: cuándo y desde qué commit se sincronizó y cómo estaba el plan; la historia completa es git y no se guardan copias del tablero.
 - *Decisiones sueltas migradas a RFC* (T-140). Se aplica la regla aprobada: lo que ya se cumplía y no contradice al plan queda «aprobado antes del plan»; lo demás pasa a pregunta y no se aplica. Las reglas de código de `CODING_STANDARDS.md`, `CONTRIBUTING.md` y `METODOLOGIA_DEPURACION.md` van a la nueva [RFC-0024](docs/plan/rfc/RFC-0024-reglas-de-ingenieria.md), que mide cada una en `c27f1b9`: seis se cumplían (núcleo sin crates externas y `no_std`, qué es un cambio hecho, `CHANGELOG`, zonas críticas, depurar midiendo); las de pánicos y punteros de usuario ya las programa RFC-0006; y cuatro no se cumplen y quedan como pregunta: `// SAFETY:` (12 de 993 bloques `unsafe`), cero avisos (8 avisos al compilar el núcleo), C estricto y reglas de C sin medir. Las reglas de publicación de `VERSIONADO.md` pasan a RFC-0003; repetir el tag de una versión publicada choca con SemVer, queda como pregunta y no se usa mientras tanto. Las reglas del escritorio pasan a RFC-0015. Los 19 documentos de referencia llevan la cabecera `Estado · Depende de · Revisado`, que `verificar_semantica.py` comprueba (3 pruebas más). `ARCHITECTURE.md`, `MEMORY.md`, `VERSIONADO.md` y `CODING_STANDARDS.md` se revisaron contra el código. `MEMORY.md` decía que el núcleo funcionaba sobre el *identity map* sin tablas de páginas propias, con el montículo en ~0x500000; ahora describe el mapa físico, la mitad superior, el *buddy* de 64 MiB en 16 MiB, los marcos de usuario y el lote de TLB. También dice que el agotamiento del montículo para el núcleo (`main.rs:52`, lo corrige T-062) y que `swap_page_out` no tiene llamadas. `ARCHITECTURE.md` citaba WireGuard, XDP y Vulkan, que ya no existen, 156 traducciones (el inventario generado da 191; ahora remite a él en vez de copiar la cifra) y `recertify.py`, que ya no existe. Los demás documentos dicen «Revisado: pendiente (T-150)». `QUICKSTART.md`, `UI.md` y `CONTRIBUTING.md` ya no contradicen al plan: sin `interactive_runner.py` ni `recertify.py`, el escritorio que sale del núcleo ya decidido y sin «añadir órdenes a la consola del núcleo». Con eso T-108 queda hecho. Tickets nuevos: T-150 (revisar la referencia que falta) y T-151 (módulos como `wifi_80211.rs`, que promete «Wi-Fi 7 y Bluetooth 5.4», o `ext4.rs`, «lectura y escritura completa», que la suite no comprueba).

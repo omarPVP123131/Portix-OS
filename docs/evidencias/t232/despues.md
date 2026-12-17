@@ -1,6 +1,6 @@
 # T-232 · salida DESPUÉS del cambio
 
-Árbol de T-232, 2026-11-28. Antes: [`antes.md`](antes.md).
+Árbol de T-232, 2026-12-15. Antes: [`antes.md`](antes.md).
 
 ## Herramienta y freno
 

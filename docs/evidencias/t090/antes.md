@@ -1,6 +1,6 @@
 # T-090 · salida ANTES del cambio
 
-Núcleo de `40d6f2a` **sin** el cambio, con las pruebas nuevas de `test_posix` (TEST 5007 a 5011) ya en la lista del runner y el disco de prueba del runner ya conectado al puerto AHCI 1. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-11-28.
+Núcleo de `40d6f2a` **sin** el cambio, con las pruebas nuevas de `test_posix` (TEST 5007 a 5011) ya en la lista del runner y el disco de prueba del runner ya conectado al puerto AHCI 1. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-12-14.
 
 Resumen: TOTAL: 2490 | PASSED: 2483 | FAILED: 7.
 

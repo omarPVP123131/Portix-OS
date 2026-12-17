@@ -1,6 +1,6 @@
 # T-096 · salida ANTES del cambio
 
-Núcleo de `c36ca6a` con la regla ya puesta y sin corregir los avisos: `#![deny(warnings)]` en `kernel/src/main.rs` y nada más. Compilado con `scripts/build.py` (el mismo build que la CI, `-Z build-std=core,alloc`), nightly 2026-12-14, 2026-11-28.
+Núcleo de `c36ca6a` con la regla ya puesta y sin corregir los avisos: `#![deny(warnings)]` en `kernel/src/main.rs` y nada más. Compilado con `scripts/build.py` (el mismo build que la CI, `-Z build-std=core,alloc`), nightly 2026-12-14, 2026-12-14.
 
 Resultado: el build falla. Sin la regla, los mismos 8 eran avisos y el núcleo compilaba; desde ese momento cada uno es un error.
 

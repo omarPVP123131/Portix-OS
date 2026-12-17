@@ -1,11 +1,11 @@
 # RFC-0007 · Protecciones de seguridad por defecto
 
-- **Estado:** Aprobada (2026-11-28: CSPRNG en la etapa A; mitigaciones siempre activas donde la CPU es vulnerable, sin interruptor)
+- **Estado:** Aprobada (2026-12-07: CSPRNG en la etapa A; mitigaciones siempre activas donde la CPU es vulnerable, sin interruptor)
 - **Etapa:** A (generador aleatorio) y C (el resto)
 - **Depende de:** RFC-0006 (SMAP exige que todo acceso a usuario pase por las copias)
 - **Tickets:** T-059, T-067 … T-072
 - **Sustituye / absorbe:** `DISENO_NUCLEO.md` §2.2 y principio 6
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -53,8 +53,8 @@ estado por defecto, y apagarlas exige un perfil explícito y marcado.
 
 ## Decisiones
 
-- **2026-11-28 · Pregunta 3 → sí:** el generador aleatorio seguro (`getrandom`, `/dev/urandom`, `AT_RANDOM`) va en la etapa A (T-059).
-- **2026-11-28 · Preguntas 1 y 2 → mitigaciones siempre activas donde la CPU es vulnerable, y no se
+- **2026-12-06 · Pregunta 3 → sí:** el generador aleatorio seguro (`getrandom`, `/dev/urandom`, `AT_RANDOM`) va en la etapa A (T-059).
+- **2026-12-07 · Preguntas 1 y 2 → mitigaciones siempre activas donde la CPU es vulnerable, y no se
   pueden apagar.** Cada mitigación (KPTI, MDS, Spectre v1/v2…) se activa según lo que la CPU
   declare (CPUID y `IA32_ARCH_CAPABILITIES`), sin parámetro de arranque para apagarlas. En una CPU que
   no es vulnerable no se paga nada. La línea base (T-072) se mide con ellas activas.

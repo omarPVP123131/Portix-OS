@@ -1,6 +1,6 @@
 # T-175 · salida DESPUÉS del cambio
 
-Núcleo de `6bf07ea` con el cambio de `kernel/src/ipc.rs` y la TEST 4977. `headless_runner.py --solo test_posix`, 2026-11-28.
+Núcleo de `6bf07ea` con el cambio de `kernel/src/ipc.rs` y la TEST 4977. `headless_runner.py --solo test_posix`, 2026-12-10.
 Resumen: TOTAL: 2453 | PASSED: 2451 | FAILED: 2
 
 Los dos fallos son los mismos de siempre con `--solo` (T-001 y L2b, que leen ficheros de secciones que no se ejecutan). La TEST 4977 pasa, y también la 4967 (`SYS_SEND` con la regla de `kill`) y la autocomprobación de ida y vuelta de la IPC.
@@ -29,7 +29,7 @@ Registros completos en `notas/t175/` (fuera del repo): `posix_despues.txt.gz` y 
 
 CI: **3134/3134/0** en la run 48641729971 (`f015ec0`).
 
-## Reproducción real con el i8042 (TEST 4978, 2026-11-28)
+## Reproducción real con el i8042 (TEST 4978, 2026-12-10)
 
 El núcleo con el cambio de T-175 y uno más en `register_irq`: **`REG_IRQ(irq, 0)` quita la ruta** (`None`) y la IRQ vuelve al driver del núcleo. Antes guardaba `Some(0)` y no había forma de devolverla. La serie lo dice: «[IPC] IRQ1 -> kernel (ruta quitada)». El montaje está en `antes.md`.
 Resumen: TOTAL: 2454 | PASSED: 2452 | FAILED: 2 (los de siempre con `--solo`).

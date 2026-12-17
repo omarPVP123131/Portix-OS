@@ -1,6 +1,6 @@
 # T-220 · ANTES del cambio
 
-Árbol de `00ed405`, 2026-11-28. En local, sin KVM: `--sistemas portix --accel tcg`.
+Árbol de `00ed405`, 2026-12-15. En local, sin KVM: `--sistemas portix --accel tcg`.
 
 ## La línea base no terminaba en la CI
 

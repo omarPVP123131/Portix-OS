@@ -1,6 +1,6 @@
 # T-106 · DESPUÉS de la revisión
 
-Mismo árbol con los arreglos, 2026-11-28.
+Mismo árbol con los arreglos, 2026-12-08.
 
 ## Arreglos
 

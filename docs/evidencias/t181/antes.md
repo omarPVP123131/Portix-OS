@@ -1,7 +1,7 @@
 # T-181 · salida ANTES del cambio
 
 Árbol de `adb41f1` (`userland/bin/portix-wl/src/real.rs` sin tocar) con la prueba nueva en
-`test_posix`, TEST 4988. `scripts/headless_runner.py --solo posix` en QEMU sin KVM, 2026-11-28.
+`test_posix`, TEST 4988. `scripts/headless_runner.py --solo posix` en QEMU sin KVM, 2026-12-12.
 
 ## El defecto
 

@@ -1,6 +1,6 @@
 # Tickets abiertos de Portix OS
 
-> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: los 6 abiertos (T-006, T-007, T-008, T-009, T-027, T-032) siguen con el mismo número en [`plan/TICKETS.md`](../plan/TICKETS.md). El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+> **Archivado el 2026-12-07 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: los 6 abiertos (T-006, T-007, T-008, T-009, T-027, T-032) siguen con el mismo número en [`plan/TICKETS.md`](../plan/TICKETS.md). El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
 
 > **Nota (2.1.0, 2026-11-28).** Registro fechado: se conserva tal cual. Las imágenes `portix-uefi.{img,iso,vdi,vmdk}`, `portix-dual.img` y `portix-ventoy-sim.img` que cita se eliminaron en 2.1.0; hoy `portix.img` arranca en BIOS y en UEFI y `portix.iso` es híbrida (ver [`docs/BOOT.md`](../BOOT.md)).
 

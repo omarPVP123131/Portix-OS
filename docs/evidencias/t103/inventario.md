@@ -1,7 +1,7 @@
 # T-103 · Stubs nativos: inventario y lo que se hizo con cada uno
 
 - **Ticket:** T-103 (RFC-0014, etapa 0) · **Criterio:** «revisados uno a uno».
-- **Base:** master `17fe6bd`. Decisiones del usuario del 2026-11-28 (RFC-0014, «Decisiones»).
+- **Base:** master `17fe6bd`. Decisiones del usuario del 2026-12-07 (RFC-0014, «Decisiones»).
 
 ## Método
 

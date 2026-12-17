@@ -1,7 +1,7 @@
 # T-104 · Pruebas de `test_posix` que prometían más de lo que comprobaban
 
 - **Ticket:** T-104 (RFC-0014, etapa 0) · **Criterio:** «renombrados o convertidos».
-- **Base:** master `9428e86`. Decisiones del usuario del 2026-11-28 (RFC-0014, «Decisiones»).
+- **Base:** master `9428e86`. Decisiones del usuario del 2026-12-07 (RFC-0014, «Decisiones»).
 
 ## Método
 

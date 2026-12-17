@@ -1,7 +1,7 @@
 # T-150 · estado ANTES de la revisión
 
 Árbol de `99a44b4`, con la única diferencia de marcar T-150 como «Hecho» en `docs/plan/TICKETS.md`.
-Ejecutado con `python3 scripts/verificar_semantica.py`, 2026-11-28. Código de salida 1:
+Ejecutado con `python3 scripts/verificar_semantica.py`, 2026-12-11. Código de salida 1:
 
 ```
 [FAIL] docs/BASH_Y_TERMINAL.md: sigue «Revisado: pendiente (T-150)» y T-150 está «Hecho»

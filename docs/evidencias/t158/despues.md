@@ -1,7 +1,7 @@
 # T-158 · salida DESPUÉS del cambio
 
 El mismo árbol que en [`antes.md`](antes.md), con el cambio del núcleo. `headless_runner.py --solo
-http,posix` en QEMU sin KVM, 2026-11-28.
+http,posix` en QEMU sin KVM, 2026-12-12.
 Resumen: TOTAL: 2506 | PASSED: 2504 | FAILED: 2. Los dos fallos (T-001 y L2b) son los de siempre con
 `--solo`: comprobaciones del cierre que leen ficheros de secciones que no se ejecutan.
 
@@ -9,7 +9,7 @@ CI: **3144/3144/0** en la run 48956115888 (`daee773`).
 
 ## El cambio
 
-Decisión del usuario del 2026-11-28: **una sola tabla** («tabla_unica»).
+Decisión del usuario del 2026-12-12: **una sola tabla** («tabla_unica»).
 
 1. **`/proc` y `/dev` son montajes de la tabla.** Siguen sin un `SistemaDeFicheros` detrás (el
    núcleo los sirve por prefijo, y la ruta de `resolve_fs` no cambia), pero tienen id del mismo

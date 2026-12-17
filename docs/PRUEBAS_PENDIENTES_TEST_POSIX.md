@@ -271,7 +271,7 @@ Antes de T-154 había 867 pruebas `SIN-SUSTRATO` sin dueño. Eran dos clases dis
 
 El total certificado no cambia (3143): ninguna de estas pruebas contaba.
 
-**Revisión de las retiradas (decisión del usuario, 2026-11-28).** Siete de las 276 retiradas sí tenían dueño y vuelven:
+**Revisión de las retiradas (decisión del usuario, 2026-12-12).** Siete de las 276 retiradas sí tenían dueño y vuelven:
 - 3384 y 3693 (velocidad del puerto raíz y transferencia de control por EP0) y 3696 (HID) → T-203, nuevo. El driver xHCI del núcleo ya hace las dos primeras, pero ninguna prueba lo ejecuta con un dispositivo conectado, y no hay driver HID;
 - 4546 y 4547 (THP de 2 MB, páginas de 1 GB) → T-204, nuevo: los procesos solo tienen páginas de 4 KB;
 - 4609 (nice) → T-155;

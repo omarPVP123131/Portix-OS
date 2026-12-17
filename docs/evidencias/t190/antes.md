@@ -1,6 +1,6 @@
 # T-190 · salida ANTES del cambio
 
-Núcleo de `a3c8dcb` **sin** el cambio, con las pruebas nuevas de `test_posix` (TEST 4993 a 4998) ya en la lista del runner. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-11-28.
+Núcleo de `a3c8dcb` **sin** el cambio, con las pruebas nuevas de `test_posix` (TEST 4993 a 4998) ya en la lista del runner. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-12-12.
 
 Resumen: TOTAL: 2477 | PASSED: 2468 | FAILED: 9.
 
@@ -54,7 +54,7 @@ Cómo leer los estados:
 
 Con el cambio de las esperas ya puesto, la TEST 4904 seguía fallando. El nieto que deja la TEST 4995 (su padre muere de `SIGKILL` mientras lo espera) terminaba sin que nadie lo recogiera: el `ppid` seguía apuntando al padre muerto, el trampolín de salida lo dejaba Zombie y un Zombie de Portix conserva su espacio de direcciones hasta que lo recogen. En la traza de esa pasada, el PID 817 llama a `SYS_EXIT` y no aparece nunca su `PROC: exit`. Retenía las páginas COW de `test_posix`.
 
-Núcleo con el cambio de las esperas pero **sin** `recoger_huerfanos` ([`huerfanos.patch`](huerfanos.patch) quitado), con la TEST 4999 ya en la lista. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-11-28.
+Núcleo con el cambio de las esperas pero **sin** `recoger_huerfanos` ([`huerfanos.patch`](huerfanos.patch) quitado), con la TEST 4999 ya en la lista. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-12-12.
 
 Resumen: TOTAL: 2478 | PASSED: 2474 | FAILED: 4 (4999, 4904, T-001 y L2b). 4993 a 4998 pasan.
 

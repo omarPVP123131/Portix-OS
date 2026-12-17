@@ -1,6 +1,6 @@
 # T-164 · salida ANTES del arreglo
 
-Núcleo de `67872ac` sin el arreglo, solo con las pruebas nuevas de `test_posix` (TEST 4961 y 4962, y la TEST 25 dejando a propósito el estado uid 1001/1001/0). `headless_runner.py --solo posix`, 2026-11-28.
+Núcleo de `67872ac` sin el arreglo, solo con las pruebas nuevas de `test_posix` (TEST 4961 y 4962, y la TEST 25 dejando a propósito el estado uid 1001/1001/0). `headless_runner.py --solo posix`, 2026-12-08.
 Resumen: TOTAL: 2438 | PASSED: 2434 | FAILED: 4
 
 Los otros dos fallos (T-001 y L2b) son comprobaciones del cierre que leen ficheros escritos por secciones que `--solo posix` no ejecuta.

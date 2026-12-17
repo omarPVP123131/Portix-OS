@@ -1,11 +1,11 @@
 # RFC-0025 · Credenciales en las llamadas que actúan sobre otros procesos o sobre el sistema (urgente)
 
-- **Estado:** Aprobada (2026-11-28: todas las recomendaciones; urgente tras T-104)
+- **Estado:** Aprobada (2026-12-07: todas las recomendaciones; urgente tras T-104)
 - **Etapa:** 0 (urgente, como la excepción de T-056/T-057)
 - **Depende de:** RFC-0002 (la promesa), RFC-0004 (llamadas privilegiadas de hardware)
 - **Tickets:** T-159 … T-165, T-170, T-173, T-175, T-186, T-187, T-189 … T-191, T-210, T-211
 - **Sustituye / absorbe:** — (nueva: el agujero apareció revisando las pruebas en T-104)
-- **Creada:** 2026-11-28 (commit `d3620dc`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-07 (commit `d3620dc`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -86,31 +86,31 @@ Ninguna abierta.
 
 ## Decisiones
 
-- **2026-11-28 · Registro.** El usuario eligió una RFC nueva urgente, en la etapa 0, antes de seguir con T-106.
+- **2026-12-07 · Registro.** El usuario eligió una RFC nueva urgente, en la etapa 0, antes de seguir con T-106.
   No se parchea nada hasta que se apruebe.
-- **2026-11-28 · Preguntas 1–7, todas con la recomendación.** (1) `ptrace` solo sobre los propios
+- **2026-12-07 · Preguntas 1–7, todas con la recomendación.** (1) `ptrace` solo sobre los propios
   descendientes, sobre quien lo autorice con `PR_SET_PTRACER`, o con root; fijo, sin sysctl (T-159).
   (2) `POKE` escribe en una copia privada del objetivo (T-160). (3) `mount`/`umount2` solo con root y
   `ENODEV` para un tipo desconocido (T-161). (4) `kill` con la regla de Linux y el pid 1 protegido
   también frente a root (T-162). (5) `sethostname` solo con root; `pidfd_getfd` con la regla de
   `ptrace` y `kcmp` con la de lectura (T-159, T-162). (6) Inventario sistemático aquí, en la etapa 0
   (T-163). (7) Excepción urgente, como T-056/T-057: tras el commit de T-104 y antes de T-106.
-- **2026-11-28 · Detalles de T-159 tomados sin pregunta (revisables).** El pid 0 sigue significando «yo
+- **2026-12-07 · Detalles de T-159 tomados sin pregunta (revisables).** El pid 0 sigue significando «yo
   mismo» en `PEEK`/`POKE`/`GETREGS`/`SETREGS` (extensión de Portix). `TRACEME` vale una vez por proceso y
   da `EPERM` sin padre vivo o si quien lo pide tiene privilegio y su padre no. `PR_SET_PTRACER` se guarda
   en el líder del grupo: no se hereda en `fork` y `exec` lo conserva.
-- **2026-11-28 · Hallazgos registrados.** El `setuid` nativo deja el uid guardado en 0 cuando lo llama
+- **2026-12-07 · Hallazgos registrados.** El `setuid` nativo deja el uid guardado en 0 cuando lo llama
   root (T-164) y `mprotect(PROT_WRITE)` sobre código heredado por `fork` escribe en el marco del padre
   (T-165). Entran en esta RFC, etapa 0, P0, por ser agujeros de credenciales y de aislamiento.
-- **2026-11-28 · Detalles de T-162 tomados sin pregunta (revisables).** El pid 1 descarta también
+- **2026-12-08 · Detalles de T-162 tomados sin pregunta (revisables).** El pid 1 descarta también
   las señales que ignora (`SIG_IGN`), pero conserva en cola una señal bloqueada, como Linux. Para que la
   prueba vea esa cola, `/proc/<pid>/status` trae `SigPnd`, `ShdPnd` (siempre 0), `SigBlk`, `SigIgn` y
   `SigCgt`. `rt_tgsigqueueinfo` nativa pasa por la regla de `kill`, pero sigue ignorando el `siginfo` y el tid (T-169).
-- **2026-11-28 · Hallazgos de T-162 registrados.**
+- **2026-12-08 · Hallazgos de T-162 registrados.**
   - El pid 1 no llega a ejecutarse: el núcleo lo deja bloqueado (T-166).
   - `ptrace` `PEEK`/`POKE` pueden dar `ESRCH` por un `try_lock` (T-167).
   - Faltan cinco llamadas en la ABI Linux y `SETDOMAINNAME` en la nativa (T-168).
-- **2026-11-28 · Permisos de ficheros (T-189, hallazgo de T-187).** `access` ya decía la verdad, pero
+- **2026-12-10 · Permisos de ficheros (T-189, hallazgo de T-187).** `access` ya decía la verdad, pero
   `open`, `execve`, crear, borrar y renombrar no la aplicaban. El usuario eligió un ticket P1 en la
   etapa 0, uno solo, que incluye:
   - el modo de `open`, `creat` y `mkdir` (si `execve` pide x y el modo se ignora, lo que escriben
@@ -121,7 +121,7 @@ Ninguna abierta.
   - `stat`, `readlink`, los xattr, `chmod`, `chown` y `utimes` no miran todavía la x del camino;
   - `/proc` no se mira;
   - `shm_open` y `sem_open` de portix-rt siguen creando con 0666.
-- **2026-11-28 · La IPC nativa en contexto de interrupción (T-186).** El usuario eligió:
+- **2026-12-11 · La IPC nativa en contexto de interrupción (T-186).** El usuario eligió:
   - rutas atómicas y aviso aplazado (la IRQ solo suma; el tick lo entrega con `try_lock` o lo hace el
     `recv` del proceso);
   - probar el punto 3 con un contador de tomas con espera en `/proc/ipc`;
@@ -134,7 +134,7 @@ Ninguna abierta.
 
   Hallazgos registrados: ninguna señal despierta a un proceso bloqueado en `SYS_RECV` (T-190) y el
   del teclado (T-191).
-- **2026-11-28 · La IRQ 1 sin ruta y el lector del teclado (T-191).** El usuario eligió:
+- **2026-12-11 · La IRQ 1 sin ruta y el lector del teclado (T-191).** El usuario eligió:
   - despertar al lector con `try_lock` de la tabla y, si está ocupada, dejarlo al tick, que
     reintenta (sin pérdida; como mucho un tick de retraso);
   - incluir el bombeo del terminal del escritorio desde el tick, que llama a la misma función;
@@ -150,7 +150,7 @@ Ninguna abierta.
     ese hueco dejaba al lector dormido hasta la tecla siguiente);
   - el bombeo del tick solo corre con el terminal del escritorio: ninguna prueba de la suite lo
     ejercita.
-- **2026-11-28 · Las señales y las esperas sin plazo (T-190).** El usuario eligió:
+- **2026-12-12 · Las señales y las esperas sin plazo (T-190).** El usuario eligió:
   - una marca de espera interrumpible en el proceso: `kill` solo despierta a las esperas que la
     llevan y las internas del núcleo no se tocan;
   - revisar y arreglar todas las esperas sin plazo con el defecto: `SYS_RECV`, `waitpid` y la
@@ -175,13 +175,13 @@ Ninguna abierta.
     `getppid` da 0 (TEST 4999);
   - que un Zombie sea solo un registro, con la memoria liberada al salir: T-207 (P1);
   - `PR_SET_CHILD_SUBREAPER` para un supervisor propio: T-208 (P3).
-- **2026-11-28 · Hallazgo de la CI de T-207 → T-210 (P1).** La TEST 4977 se colgó con un `SIGKILL`
+- **2026-12-14 · Hallazgo de la CI de T-207 → T-210 (P1).** La TEST 4977 se colgó con un `SIGKILL`
   pendiente para siempre. El despachador solo entrega señales si la syscall vuelve por su marco, y
   un proceso que sale de cada syscall cediendo la CPU vuelve siempre por un cambio de contexto. El
   usuario eligió un ticket propio y entregar solo `SIGKILL` en la vuelta tras el cambio de contexto:
   no tiene manejador ni marco de usuario. Las demás señales esperan, como antes, a una salida de
   syscall sin cambio de contexto o a un tick en Ring 3.
-- **2026-11-28 · Las demás señales → T-211 (P1, antes de T-090).** El usuario eligió entregarlas
+- **2026-12-14 · Las demás señales → T-211 (P1, antes de T-090).** El usuario eligió entregarlas
   también en la vuelta tras el cambio de contexto: manejador, terminar e ignorar. La parada es
   exacta: si la señal detiene al proceso, `reanudar_en_usuario` devuelve otro marco y el stub de
   ensamblador cambia a él (o espera en `hlt`, como el despachador); el proceso no vuelve a Ring 3.

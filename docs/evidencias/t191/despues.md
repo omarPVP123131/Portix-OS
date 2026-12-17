@@ -2,7 +2,7 @@
 
 El mismo montaje que en [`antes.md`](antes.md), con el arreglo (`notas/t191/aplicar_arreglo.py`).
 
-Ejecutado con `headless_runner.py --solo http,posix`, dos CPU, 2026-11-28.
+Ejecutado con `headless_runner.py --solo http,posix`, dos CPU, 2026-12-11.
 Resumen: TOTAL: 2505 | PASSED: 2503 | FAILED: 2. Los dos fallos (T-001 y L2b) son los de siempre con `--solo`: comprobaciones del cierre que leen ficheros de secciones que no se ejecutan.
 
 El trozo `ring3` (shells interactivos, que leen stdin de la consola) también pasa entero: TOTAL: 162 | PASSED: 162 | FAILED: 0.

@@ -1,6 +1,6 @@
 # T-173 · salida DESPUÉS del arreglo
 
-`headless_runner.py --solo posix` con el arreglo (T-171 y T-173 juntos; el resumen y el resto de la tanda están en [`../t171/despues.md`](../t171/despues.md)), 2026-11-28.
+`headless_runner.py --solo posix` con el arreglo (T-171 y T-173 juntos; el resumen y el resto de la tanda están en [`../t171/despues.md`](../t171/despues.md)), 2026-12-08.
 
 **Arreglo:** `sys_send` (`kernel/src/syscall/mod.rs`) llama a `comprobar_envio_ipc` (`kernel/src/process/signals.rs`) antes de copiar o encolar nada. Es la regla de credenciales de `kill`: pasan el propio grupo de hilos, root, o un emisor cuyo uid real o efectivo coincide con el uid real o guardado del destino.
 - Si no, `EPERM`.

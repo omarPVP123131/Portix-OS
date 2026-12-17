@@ -1,6 +1,6 @@
 # T-207 · salida ANTES del cambio
 
-Núcleo y portix-rt de `ce4081a` **sin** el cambio, con las pruebas nuevas de `test_posix` (TEST 5000 a 5002) ya en la lista del runner. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-11-28.
+Núcleo y portix-rt de `ce4081a` **sin** el cambio, con las pruebas nuevas de `test_posix` (TEST 5000 a 5002) ya en la lista del runner. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-12-12.
 
 Resumen: TOTAL: 2481 | PASSED: 2476 | FAILED: 5.
 

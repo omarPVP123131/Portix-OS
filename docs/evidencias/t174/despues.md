@@ -1,6 +1,6 @@
 # T-174 · salida DESPUÉS del cambio
 
-Núcleo de `ba9487a` con el cambio de `kernel/src/process/mod.rs` y la TEST 4979. `headless_runner.py --solo test_posix` con dos CPU, 2026-11-28.
+Núcleo de `ba9487a` con el cambio de `kernel/src/process/mod.rs` y la TEST 4979. `headless_runner.py --solo test_posix` con dos CPU, 2026-12-10.
 Resumen: TOTAL: 2455 | PASSED: 2453 | FAILED: 2
 
 Los dos fallos son los de siempre con `--solo` (T-001 y L2b). Pasan también la TEST 4965 (T-167) y la 4978 (T-175).

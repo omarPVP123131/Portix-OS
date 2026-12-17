@@ -1,6 +1,6 @@
 # T-167 · salida DESPUÉS del arreglo
 
-Núcleo con el arreglo de T-167 sobre `acd9b0e`; `headless_runner.py --solo posix` con dos CPU, 2026-11-28.
+Núcleo con el arreglo de T-167 sobre `acd9b0e`; `headless_runner.py --solo posix` con dos CPU, 2026-12-08.
 Resumen: TOTAL: 2441 | PASSED: 2439 | FAILED: 2 (T-001 y L2b, que con `--solo posix` siempre fallan, como en [`antes.md`](antes.md)).
 
 Tanda local con el mismo build:

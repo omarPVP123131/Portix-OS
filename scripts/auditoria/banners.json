@@ -125,7 +125,7 @@
  },
  "nota_reales": "Tokens *PASS* que se emiten solo tras una comprobacion; test_sin_banners_falsos.py exige que cada uno vaya tras un if/match.",
  "rotulos_runner": {
-  "revisado": "2026-11-28 (T-106)",
+  "revisado": "2026-12-08 (T-106)",
   "nota": "Comprobaciones del runner que esperan un rotulo PASS/OK de un programa propio, o una linea de la salida de test_ui. Cada una dice por que el rotulo no basta por si solo para mentir. 'condicional': el emisor (seccion 'emisores') solo lo imprime tras una de sus guardas, en la misma linea o en las 10 anteriores. {'valores': n}: el runner lee ademas al menos n lineas con valores desde el indice tomado justo antes. {'efecto': t}: la comprobacion siguiente del runner espera t, el efecto observable. 'real': token de la lista 'reales'. 'dato': el texto es el dato que viaja por el nucleo y el emisor solo lo tiene en 'solo_en'. test_sin_banners_falsos.py (RotulosDelRunner) lo hace cumplir.",
   "emisores": {
    "ARG-AL-BORDE-OK": {

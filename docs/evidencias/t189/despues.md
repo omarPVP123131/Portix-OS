@@ -1,6 +1,6 @@
 # T-189 · salida DESPUÉS del cambio
 
-Núcleo de `41b2ad3` con el cambio y la TEST 4981. `headless_runner.py --solo test_posix` con dos CPU, 2026-11-28.
+Núcleo de `41b2ad3` con el cambio y la TEST 4981. `headless_runner.py --solo test_posix` con dos CPU, 2026-12-10.
 Resumen: TOTAL: 2457 | PASSED: 2455 | FAILED: 2
 
 Los dos fallos son los de siempre con `--solo` (T-001 y L2b).

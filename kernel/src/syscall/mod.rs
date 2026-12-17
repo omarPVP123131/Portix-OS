@@ -8134,7 +8134,7 @@ fn sys_fb_info(ptr: usize) -> i64 {
 fn sys_poll_key() -> i64 {
     // Devuelve el byte leido o -1 como centinela de "sin tecla" (no es errno; la prueba 2296 lo exige exacto).
     // [T-171, RFC-0004] Solo root, como GET_MOUSE. Sin euid 0, EACCES y no
-    // EPERM: EPERM es -1, el centinela de «sin tecla» (decisión del 2026-11-28).
+    // EPERM: EPERM es -1, el centinela de «sin tecla» (decisión del 2026-12-08).
     // Se comprueba antes de leer: un proceso sin root no consume la tecla.
     if !puede_tocar_hardware() { return -13; } // -EACCES
     // 1. Check serial COM1
@@ -11391,7 +11391,7 @@ fn sys_ioctl(fd: i32, request: u64, arg: usize) -> i64 {
                 None => -9,
             }
         }
-        // [T-098] Portix no tiene dispositivos loop (retirados el 2026-11-28; si vuelven,
+        // [T-098] Portix no tiene dispositivos loop (retirados el 2026-12-07; si vuelven,
         // será con RFC propia). Antes estas peticiones devolvían 0 sin hacer nada y
         // LOOP_GET_STATUS64 rellenaba ceros: un programa creía haber asociado un fichero.
         // Las del tipo 'L' (LOOP_SET_FD 0x4C00 … LOOP_CTL_GET_FREE 0x4C82) dan ENOTTY,

@@ -1,6 +1,6 @@
 # T-006 — trabajo y evidencia
 
-> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+> **Archivado el 2026-12-07 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
 
 **Estado: EN CURSO.** Los hitos dirigidos de `wl_shm` + `xdg-shell`, composición en `portix-wm`, terminal/entrada, GTK4/Cairo, DRM/VBE y `modetest` oficial pasaron entre el 4 y el 5 de noviembre de 2026. El 6 de noviembre también pasó **`kmscube` Debian sin modificar con EGL/GBM y Mesa llvmpipe por software**, captura del cubo con el proceso vivo y salida 0 del líder. Esto **no cierra T-006**: es una ruta VBE emulada y acotada, sin vsync físico, aceleración GPU, atomic KMS, PRIME/dmabuf ni Virgl; no certifica compatibilidad general Wayland/GTK/DRM. No se ejecutaron la suite integral del sistema ni pruebas en hardware físico con este kernel. Para respetar el límite de workspace, parte de los logs T-006 no enlazados individualmente desde Markdown se conserva sin pérdida en el archivo xz y su manifiesto (`evidencias/t006/ARCHIVO-LOGS-2026-11-07.md`, evidencia retirada); los logs citados directamente siguen en su ruta.
 

@@ -1,6 +1,6 @@
 # T-211 · salida DESPUÉS del cambio
 
-Núcleo de `0501312` con el cambio y las TEST 5004 a 5006 en la lista del runner. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-11-28.
+Núcleo de `0501312` con el cambio y las TEST 5004 a 5006 en la lista del runner. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-12-14.
 
 Resumen: TOTAL: 2485 | PASSED: 2483 | FAILED: 2.
 

@@ -135,7 +135,7 @@ Con KVM las instrucciones corren a velocidad nativa y lo que cuesta es salir de
 la VM: un acceso a un puerto, una espera o una escritura de disco. Por eso aquí
 se ven cosas que TCG tapaba, porque en TCG todo era igual de lento.
 
-### KVM (CI), 2026-11-28
+### KVM (CI), 2026-12-15
 
 La primera vuelta completa desde que T-220 la hizo terminar: run 49685382526 (`fb4d057`, 2.2.0-alpha.4),
 AMD EPYC 9V45, QEMU 10.2.1. Las cifras de 2026-12-03 de más arriba son de otro árbol y otra CPU; lo que

@@ -1,6 +1,6 @@
 # DEFECTO-25 · Despertares perdidos en la espera de hijos y tuberías (familia de silencios de builds pesadas)
 
-> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+> **Archivado el 2026-12-07 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
 
 **Fecha:** 16-11-2026 · **Estado:** ABIERTO, causa raíz acotada por forensia
 **Herramientas:** `scripts/forensia.py` (volcado QMP), pilas de kernel por proceso

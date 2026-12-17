@@ -5,7 +5,7 @@
 - **Depende de:** —
 - **Tickets:** T-091 … T-101, T-102 (en espera), T-103 … T-110, T-151, T-154, T-155, T-156, T-158, T-181, T-185, T-206 … T-209, T-220, T-221, T-223, T-233, T-247, T-027, T-134, T-135, T-136, T-138
 - **Sustituye / absorbe:** §1, §2 y §5 de `PENDIENTES.md`; v2.2.0 del ROADMAP
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -34,15 +34,15 @@ Ninguna abierta.
 ## Decisiones
 
 - **Antes del plan** · aprobada en §1, §2 y §5 de `PENDIENTES.md`; v2.2.0 del ROADMAP.
-- **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
-- **2026-11-28 · T-098 →** `losetup` y los dispositivos loop se retiran; unos loop reales necesitarían
+- **2026-12-07** · incorporada al plan maestro sin cambios (commit `a5db771`).
+- **2026-12-07 · T-098 →** `losetup` y los dispositivos loop se retiran; unos loop reales necesitarían
   RFC propia. **T-107 →** fuera la ventana «Cliente externo»; el editor que guarda pasa a T-111.
   **T-110 →** `rescue_console.rs` se borra; la consola de texto se diseña con T-112.
   **T-099/T-100 →** ver RFC-0009: se quedan avisando y se retiran con T-144.
-- **2026-11-28 · Alcance de T-105 →** las `PENDIENTE` (1 378) y las `RESUMEN-DE-EPOCA` (219). Las
+- **2026-12-07 · Alcance de T-105 →** las `PENDIENTE` (1 378) y las `RESUMEN-DE-EPOCA` (219). Las
   867 `SIN-SUSTRATO` se reparten en tickets por subsistema (T-154). La cifra del ticket (1 385) era
   solo las `PENDIENTE` y la de la auditoría (2 478), las tres clases juntas.
-- **2026-11-28 · T-103, stubs nativos →** inventario en `docs/evidencias/t103/inventario.md`.
+- **2026-12-07 · T-103, stubs nativos →** inventario en `docs/evidencias/t103/inventario.md`.
   **Reloj:** `settimeofday` y `clock_settime` reales, solo root, sin escribir el CMOS (como Linux),
   y traducidas también en la ABI Linux (164 y 227). **Montajes:** `pivot_root` y `move_mount` con
   ENOSYS (necesitan espacios de nombres de montaje, otra RFC); `statmount` y `listmount` leen la tabla
@@ -51,13 +51,13 @@ Ninguna abierta.
   planificador de tiempo real con RFC propia. **TLS de 32 bits y obsoletas:** `set/get_thread_area`,
   `ustat` y `lookup_dcookie` con ENOSYS; `getdomainname` lee lo mismo que `uname`. **Hallazgo:** el
   nice no pesa en el reparto → T-155 en la etapa B.
-- **2026-11-28 · Tras T-103 →** (1) Un puntero nulo en `sched_getparam`, `sched_getattr` y
+- **2026-12-07 · Tras T-103 →** (1) Un puntero nulo en `sched_getparam`, `sched_getattr` y
   `sched_setattr` da EINVAL, como Linux (antes EFAULT; TEST 257, 559 y 563). (2) Los temporizadores
   de hora absoluta sobre el reloj de pared se convertían en relativos al armarse; ahora que la hora
   se puede cambiar, deben seguir el cambio como pide POSIX → T-156 en la etapa A. (3) `/proc/*/mountinfo`
   pasa a los ids reales de la tabla de montajes → T-158 en la etapa 0. (`setpriority` sin
   comprobación de dueño va a RFC-0004, T-157.)
-- **2026-11-28 · T-154 →** cada `SIN-SUSTRATO` de `test_posix` lleva su ticket en el mensaje
+- **2026-12-11 · T-154 →** cada `SIN-SUSTRATO` de `test_posix` lleva su ticket en el mensaje
   (`SIN-SUSTRATO (T-NNN):`) y `scripts/verificar_sin_sustrato.py` (en `check_repo`) falla si falta, si
   el ticket no existe o si ya está Hecho. De las 867: 570 con dueño (461 llaman a una syscall sin brazo,
   repartidas por familia entre T-079, T-101, T-139, T-168 y ocho tickets nuevos, T-195 … T-202; 109
@@ -65,51 +65,51 @@ Ninguna abierta.
   se retiran (Vulkan, Bluetooth, Wi-Fi, TPM, ML-KEM, impresión, ACPI…); 21 con sustrato pasan a
   `PENDIENTE` (T-105): Wayland de `portix-wl`, `grep`/`wc`/`head`/`tail`, NVMe, edición de línea y las
   seis de `syslog`, real desde TEST 4927. Reparto: [`docs/evidencias/t154/`](../../evidencias/t154/despues.md).
-- **2026-11-28 · Retiradas de T-154, revisión →** siete de las 276 sí tenían dueño y vuelven. Las de USB
+- **2026-12-12 · Retiradas de T-154, revisión →** siete de las 276 sí tenían dueño y vuelven. Las de USB
   (3384, 3693, 3696) van a T-203, nuevo en RFC-0022; las de páginas gigantes (4546, 4547), a T-204, nuevo
   en RFC-0013; la del nice (4609), a T-155; y 4126 a `PENDIENTE`. Quedan 576 `SIN-SUSTRATO` con dueño,
   269 retiradas y 22 que pasaron a `PENDIENTE`.
-- **2026-11-28 · T-158 → una sola tabla de montajes.** `/proc` y `/dev`, que el núcleo sirve por
+- **2026-12-12 · T-158 → una sola tabla de montajes.** `/proc` y `/dev`, que el núcleo sirve por
   prefijo, entran en la tabla como montajes de tipo `proc` y `devtmpfs`, con id del mismo contador
   (`SIGUIENTE_ID_MONTAJE`, nunca reutilizado). `/proc/self/mountinfo`, `/proc/mounts`, `statmount` y
   `listmount` salen todos de `vfs::montajes()`: mismos ids y mismos padres (`/dev/shm` cuelga de
   `/dev`). Cambia lo de T-103: `listmount` cuenta también `/proc` y `/dev`, y la TEST 4946 deja de
   descontarlos. Mejor que Linux, cuyo `mountinfo` usa ids de 32 bits que se reutilizan junto a los de
   64 bits de `statmount`. El número de generación de la tabla va a la ABI nueva: T-205 (RFC-0009).
-- **2026-11-28 · T-181 → decoraciones de servidor por protocolo.** `real.rs` (el servidor Wayland de
+- **2026-12-12 · T-181 → decoraciones de servidor por protocolo.** `real.rs` (el servidor Wayland de
   `portix-wm` y `portix-wl`) anuncia `zxdg_decoration_manager_v1` v1 y, pida el cliente lo que pida
   (`set_mode(client_side)`, `unset_mode`), contesta `configure(server_side)` seguido de un
   `xdg_surface.configure` que lo confirma: el WM dibuja la barra de toda ventana y es el único modo
   sin dos barras. En el primer configure va en la misma secuencia. Qt6 deja de dibujar su barra; los
   clientes que se decoran solos sin negociar (GTK4) son T-182. TEST 4988, un cliente Wayland sin
   libwayland contra `portix-wl --serve --once`.
-- **2026-11-28 · T-185 → el dispositivo DRM con pruebas que cuentan.** `/dev/dri/card0` solo lo
+- **2026-12-12 · T-185 → el dispositivo DRM con pruebas que cuentan.** `/dev/dri/card0` solo lo
   ejercitaba la sonda gráfica semanal. Siete pruebas de `test_posix`: `open` (4052), `DRM_IOCTL_VERSION`
   (4053), `ADDFB2` XRGB8888 (4054), recursos, conector, encoder y CRTC (4989), *dumb buffer* (4990),
   `SETCRTC` (4991) y la cola de eventos por apertura (4992). 4053 y 4054 estaban como `SIN-SUSTRATO` de
   T-125 con el sustrato presente: con la regla de T-154 pasan a contar. Como T-185 no corrige un
   defecto, el «antes» es un núcleo con un fallo deliberado por prueba
   (`docs/evidencias/t185/mutaciones.patch`): las siete fallan, cada una por lo suyo.
-- **2026-11-28 · Hallazgo al revisar T-158 → T-206 (P3, etapa 0).** `vfs::list_mounts()` añadía un
+- **2026-12-12 · Hallazgo al revisar T-158 → T-206 (P3, etapa 0).** `vfs::list_mounts()` añadía un
   «/ fat32» fijo y la autocomprobación del VFS, su único uso, no podía fallar. Pasará a leer la tabla
   única (`vfs::montajes()`) y a exigir raíz; `list_mounts()` se retira.
-- **2026-11-28 · Hallazgos de T-190 → T-207 (P1) y T-208 (P3), etapa 0.** Un Zombie de Portix
+- **2026-12-12 · Hallazgos de T-190 → T-207 (P1) y T-208 (P3), etapa 0.** Un Zombie de Portix
   conserva todo su espacio de direcciones hasta que lo recogen (en Linux se libera al salir). Con los
   huérfanos que nadie recogía, eso era una fuga: el nieto que deja la TEST 4995 retenía las páginas
   COW de `test_posix` y la 4904 fallaba. T-190 recoge ya a los huérfanos (pasan a `ppid` 0); T-207
   deja el Zombie en un registro con la memoria liberada al salir y T-208 añade
   `PR_SET_CHILD_SUBREAPER`. Decisión del usuario, tras hablar de cómo hacerlo mejor que Linux.
-- **2026-11-28 · T-207 → el Zombie como ficha.** El usuario eligió tres cosas. (1) No esperar
+- **2026-12-12 · T-207 → el Zombie como ficha.** El usuario eligió tres cosas. (1) No esperar
   si otra CPU o un hilo siguen sobre el CR3 del muerto: una cola de pendientes que se reintenta en
   cada salida, `fork` y `wait4`. (2) Que `process_exit` use la misma cola, en vez de girar 2 s y
   dejar las tablas huérfanas. (3) Que, además de lo que hace Linux (`ptrace` → `ESRCH`, `vsize` y
   `rss` 0), el Zombie conserve su ficha de memoria en `/proc/<pid>/status`: `VmHWM`,
   `VmRSSalMorir` y `Liberado`. El hallazgo de `sys_exit_group` en portix-rt (`int 0x80` con el
   231, que es `SYS_SHMAT`) se arregla en el mismo ticket, también por decisión del usuario.
-- **2026-11-28 · Hallazgo de T-193 → T-209 (P2, etapa 0).** El controlador NVMe ya lee y escribe
+- **2026-12-12 · Hallazgo de T-193 → T-209 (P2, etapa 0).** El controlador NVMe ya lee y escribe
   bloques, pero no se registra como disco: solo lo usan su telemetría y `/proc/nvme`. T-209 lo hace
   un `BlockDevice` más, que pueda ser raíz como un disco SATA.
-- **2026-11-28 · Diseño de T-209 (a criterio, con la regla de buscar lo propio si mejora a Linux).**
+- **2026-12-14 · Diseño de T-209 (a criterio, con la regla de buscar lo propio si mejora a Linux).**
   - Nombres de Linux (`nvme0n1`, `nvme0n1p1`, mayor 259), porque los programas de Linux los esperan;
     lo propio son los menores fijos (16·i+p por orden de disco; Linux los reparte según aparecen) y
     los nombres estables que ya da T-090 (`UUID=` y `LABEL=` en el núcleo).
@@ -119,7 +119,7 @@ Ninguna abierta.
     ext2 no monta.
   - Pruebas: un arranque del runner con `portix.img` solo en un NVMe (sin IDE), y en `test_posix`
     los nodos, `/proc/diskstats`, un namespace de 4 KiB con ext2 de 1 KiB y la TEST 3367.
-- **2026-11-28 · T-209 hecho.** Lo anterior, tal cual, con TEST 3367, 5012 y 5013 y el arranque con
+- **2026-12-14 · T-209 hecho.** Lo anterior, tal cual, con TEST 3367, 5012 y 5013 y el arranque con
   la raíz en NVMe. Hallazgos al hacerlo, arreglados en el mismo ticket: `sync(2)` solo vaciaba el
   dispositivo 0, `mount` con `LABEL=` o `UUID=` no buscaba en NVMe y, con la raíz en un NVMe, la
   FAT de `/boot` se buscaba en el dispositivo 0 (el lector de CD de QEMU): ahora es la del disco de
@@ -136,7 +136,7 @@ criterio en [`TICKETS.md`](../TICKETS.md).
 |---|---|
 | `a5db771` | plan: plan maestro, 22 RFC, 95 tickets, auditoria de la documentacion y scripts/tablero.py (RFC-0001) |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
-| `30ab9e3` | decisiones del 2026-11-28 (4) |
+| `30ab9e3` | decisiones del 2026-12-07 (4) |
 | `bfb57fd` | T-151: módulos que prometen más de lo que la suite comprueba |
 | `7b5b3e4` | limpieza de etapa 0, bloque 2: T-097, T-098, T-099, T-100, T-107 y T-110 hechos; T-134 hecho (CI sin avisos de Node 20) |
 | `17fe6bd` | decisiones del 2026-11-28 tras T-056/T-057: T-154 y alcance de T-105 |

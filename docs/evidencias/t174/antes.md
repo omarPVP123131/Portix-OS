@@ -1,6 +1,6 @@
 # T-174 · salida ANTES del cambio
 
-Núcleo de `ba9487a` sin el cambio, con la prueba nueva de `test_posix` (TEST 4979). `headless_runner.py --solo test_posix` con dos CPU (`-smp 2`), 2026-11-28.
+Núcleo de `ba9487a` sin el cambio, con la prueba nueva de `test_posix` (TEST 4979). `headless_runner.py --solo test_posix` con dos CPU (`-smp 2`), 2026-12-10.
 Resumen: TOTAL: 2455 | PASSED: 2452 | FAILED: 3
 
 Los otros dos fallos (T-001 y L2b) son comprobaciones del cierre que leen ficheros escritos por secciones que `--solo` no ejecuta.

@@ -1,6 +1,6 @@
 # T-209 · salida DESPUÉS del cambio
 
-Mismo árbol que [`antes.md`](antes.md) con el cambio del núcleo. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-11-28.
+Mismo árbol que [`antes.md`](antes.md) con el cambio del núcleo. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-12-14.
 
 Resumen: TOTAL: 2494 | PASSED: 2492 | FAILED: 2. Solo fallan T-001 y L2b, los de siempre con `--solo`. El trozo `base` (silicio, con el arranque desde NVMe) da 179/179. CI: **3175/3175/0** en la run 49418666226 (`157e503`).
 

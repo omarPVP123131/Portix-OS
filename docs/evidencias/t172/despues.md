@@ -1,6 +1,6 @@
 # T-172 · salida DESPUÉS del cambio
 
-Mismo árbol con el cambio en el núcleo. `headless_runner.py --solo test_posix`, 2026-11-28.
+Mismo árbol con el cambio en el núcleo. `headless_runner.py --solo test_posix`, 2026-12-10.
 Resumen: TOTAL: 2452 | PASSED: 2450 | FAILED: 2 (T-001 y L2b, que `--solo` no puede cumplir; ver `antes.md`)
 
 ## utimensat y utimes (TEST 4970, 4971)

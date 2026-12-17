@@ -5,7 +5,7 @@
 - **Depende de:** —
 - **Tickets:** T-050, T-051, T-055, T-137 (T-052…T-054 cuelgan de RFC-0011)
 - **Sustituye / absorbe:** el método implícito «el agente decide y el usuario aprueba con «sigue»»
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-16
 
 ## Resumen
 
@@ -44,11 +44,19 @@ Ninguna abierta.
 
 ## Decisiones
 
-- **2026-11-28 · Fechas (T-055) → tu calendario desde ahora y nota del desfase en lo viejo.** Todo lo
+- **2026-12-07 · Fechas (T-055) → tu calendario desde ahora y nota del desfase en lo viejo.** Todo lo
   nuevo se fecha con el calendario del usuario (America/Mexico_City) y se identifica siempre por
   commit y run de la CI. Las fechas ya escritas (CHANGELOG, VERSIONADO, commits: «2026-12-0x») se
   dejan como están y el CHANGELOG lleva una nota: la máquina de trabajo va unos 9 días por delante.
   No se reescribe la historia de git.
+- **2026-12-16 · Fechas corregidas → la de git, en la zona del usuario.** El usuario pidió corregirlas
+  si no se rompía nada. El desfase de la decisión anterior no existía: el reloj de la máquina iba bien y
+  la fecha del agente se quedó parada en el 2026-11-28, así que todo lo fechado a mano del 2026-12-06
+  al 2026-12-16 decía «2026-11-28». Cada fecha pasa a ser la del commit que la escribió (las cabeceras
+  de las preversiones, la de su etiqueta), en America/Mexico_City; las que de verdad son del
+  2026-11-28 y los asuntos de commit citados se quedan. Para «hoy», `date` con
+  `TZ=America/Mexico_City`, nunca la fecha que el agente cree. Método en
+  [`docs/evidencias/fechas/correccion.md`](../../evidencias/fechas/correccion.md).
 
 ## Criterio de aceptación
 

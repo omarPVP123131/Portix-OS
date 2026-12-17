@@ -1,6 +1,6 @@
 # T-159 · salida DESPUÉS del arreglo
 
-Núcleo con `syscall/acceso_proceso.rs` (base `e4fd4b3`); trozo ecosistema, 2026-11-28.
+Núcleo con `syscall/acceso_proceso.rs` (base `e4fd4b3`); trozo ecosistema, 2026-12-07.
 Resumen del trozo: TOTAL: 2641 | PASSED: 2641 | FAILED: 0
 
 ```

@@ -5,7 +5,7 @@
 - **Depende de:** RFC-0013
 - **Tickets:** T-083, T-087, T-122, T-123, T-124
 - **Sustituye / absorbe:** v2.4.0 del ROADMAP; «Dirección» 3
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -29,8 +29,8 @@ Ninguna abierta.
 ## Decisiones
 
 - **Antes del plan** · aprobada en v2.4.0 del ROADMAP; «Dirección» 3.
-- **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
-- **2026-11-28** · RFC-0002 (pregunta 4): los perfiles se construyen como **capas desacopladas mínimas** sobre una
+- **2026-12-07** · incorporada al plan maestro sin cambios (commit `a5db771`).
+- **2026-12-07** · RFC-0002 (pregunta 4): los perfiles se construyen como **capas desacopladas mínimas** sobre una
   base común (núcleo, init, shell, red, `pkg`); ninguna capa depende de otra que no necesita.
 
 ## Criterio de aceptación

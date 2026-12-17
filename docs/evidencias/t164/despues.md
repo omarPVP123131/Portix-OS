@@ -1,6 +1,6 @@
 # T-164 · salida DESPUÉS del arreglo
 
-Núcleo con el arreglo de T-164 sobre `67872ac`; `headless_runner.py --solo posix`, 2026-11-28.
+Núcleo con el arreglo de T-164 sobre `67872ac`; `headless_runner.py --solo posix`, 2026-12-08.
 Resumen: TOTAL: 2438 | PASSED: 2436 | FAILED: 2 (T-001 y L2b, que con `--solo posix` siempre fallan, como en [`antes.md`](antes.md)).
 
 Tanda local con el mismo build:

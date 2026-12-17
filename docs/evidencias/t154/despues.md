@@ -1,12 +1,12 @@
 # T-154 · salida DESPUÉS del cambio
 
-El mismo comprobador que en [`antes.md`](antes.md), sobre el árbol con el cambio, 2026-11-28.
+El mismo comprobador que en [`antes.md`](antes.md), sobre el árbol con el cambio, 2026-12-11.
 
 ## El cambio
 
 - **Etiqueta con dueño.** Cada mensaje es ahora `[TEST N] SIN-SUSTRATO (T-NNN): …`. Los lectores de la etiqueta la aceptan: la expresión de `headless_runner.py` y `detectar_tautologias_test_posix` de `build.py`.
 - **Comprobador.** `scripts/verificar_sin_sustrato.py` corre en `check_repo.py`. Falla si a una línea le falta el ticket, si el ticket no existe o ya está Hecho, si dos líneas de la misma prueba citan tickets distintos, o si la tabla de `docs/PRUEBAS_PENDIENTES_TEST_POSIX.md` no da el mismo número. Lo prueba `scripts/test_verificar_sin_sustrato.py` con 7 casos.
-- **Reparto** (decisiones del usuario del 2026-11-28, `notas/t154/decisiones.md`):
+- **Reparto** (decisiones del usuario del 2026-12-11, `notas/t154/decisiones.md`):
   - Las 461 que llaman a una syscall sin brazo van por familia:
     - a tickets que ya existían: IPC System V → T-101; `seccomp`/`landlock` → T-079; `ioperm`/`iopl` → T-139; `setdomainname` → T-168;
     - a ocho tickets nuevos, en espera, P3: T-195 `io_uring`, T-196 API de montaje, T-197 `fanotify` y *handles*, T-198 cuotas y FUSE, T-199 administración, T-200 eBPF y `perf_event_open` y T-202 llamadas sueltas, en RFC-0019 (etapa F); T-201 espacios de nombres y cgroups, en RFC-0010 (etapa E).
@@ -24,7 +24,7 @@ Ran 7 tests
 OK
 ```
 
-Suite local con la imagen nueva (`headless_runner.py --solo http,posix`, dos CPU, 2026-11-28):
+Suite local con la imagen nueva (`headless_runner.py --solo http,posix`, dos CPU, 2026-12-11):
 
 ```
   TOTAL: 2505 | PASSED: 2503 | FAILED: 2
@@ -943,7 +943,7 @@ CI: **3143/3143/0** en la run 48935966266 (`913c2ef`).
 
 ## Revisión de las retiradas (después de la certificación)
 
-El usuario decidió el 2026-11-28 que siete de las 276 retiradas vuelvan con dueño:
+El usuario decidió el 2026-12-12 que siete de las 276 retiradas vuelvan con dueño:
 
 | TEST | Ahora |
 |---|---|

@@ -1,7 +1,7 @@
 # T-158 · salida ANTES del cambio
 
 Árbol de `713c94c` (núcleo sin tocar) con las pruebas nuevas en `test_posix`: TEST 4946 rehecha y
-TEST 4987, nueva. `scripts/headless_runner.py --solo http,posix` en QEMU sin KVM, 2026-11-28.
+TEST 4987, nueva. `scripts/headless_runner.py --solo http,posix` en QEMU sin KVM, 2026-12-12.
 
 ## El defecto
 

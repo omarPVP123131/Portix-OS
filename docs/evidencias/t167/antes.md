@@ -1,6 +1,6 @@
 # T-167 · salida ANTES del arreglo
 
-Núcleo de `acd9b0e` sin el arreglo, solo con la prueba nueva de `test_posix` (TEST 4965). `headless_runner.py --solo posix` con dos CPU (`-smp 2`), 2026-11-28.
+Núcleo de `acd9b0e` sin el arreglo, solo con la prueba nueva de `test_posix` (TEST 4965). `headless_runner.py --solo posix` con dos CPU (`-smp 2`), 2026-12-08.
 Resumen: TOTAL: 2441 | PASSED: 2438 | FAILED: 3
 
 Los otros dos fallos (T-001 y L2b) son comprobaciones del cierre que leen ficheros escritos por secciones que `--solo posix` no ejecuta.

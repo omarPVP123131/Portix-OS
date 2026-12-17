@@ -1,6 +1,6 @@
 # T-179 · salida DESPUÉS del arreglo
 
-Mismo núcleo con el arreglo. `headless_runner.py --solo conformance` con dos CPU (`-smp 2`), 2026-11-28.
+Mismo núcleo con el arreglo. `headless_runner.py --solo conformance` con dos CPU (`-smp 2`), 2026-12-09.
 Resumen: TOTAL: 2445 | PASSED: 2443 | FAILED: 2 (T-001 y L2b, que `--solo` no puede cumplir; ver `antes.md`)
 
 ```

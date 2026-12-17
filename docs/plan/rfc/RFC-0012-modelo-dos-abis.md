@@ -1,11 +1,11 @@
 # RFC-0012 · Modelo de dos ABI: un solo sistema para el usuario
 
-- **Estado:** Aprobada (revisada el 2026-11-28: §5.1 pasa a «semántica propia por dentro; la de Linux se garantiza en la frontera»). §6 lo concreta RFC-0009
+- **Estado:** Aprobada (revisada el 2026-12-07: §5.1 pasa a «semántica propia por dentro; la de Linux se garantiza en la frontera»). §6 lo concreta RFC-0009
 - **Etapa:** A (personalidad, RFC-0005) y F (armonía)
 - **Depende de:** RFC-0002
 - **Tickets:** T-058, T-118, T-119, T-120, T-121, T-152
 - **Sustituye / absorbe:** `docs/MODELO_DOS_ABIS.md`, absorbido íntegro abajo (T-052)
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -152,7 +152,7 @@ interpreta distinto.
 
 1. **Una sola representación interna con semántica propia; la semántica de Linux se garantiza en
    la frontera** (errno, señales, flags, `stat`, tiempos, permisos). La capa de Linux traduce y
-   responde de que cada programa de Linux vea exactamente lo que espera. *(Revisado el 2026-11-28;
+   responde de que cada programa de Linux vea exactamente lo que espera. *(Revisado el 2026-12-07;
    el texto original decía «una sola representación interna, con la semántica de Linux». Ver
    Decisiones.)*
 2. **El cargador prepara el proceso según el binario que arranca**, no según quién lo lanza: pila,
@@ -307,7 +307,7 @@ núcleo común con la lógica real. Así se trocea de paso `syscall/mod.rs` (~16
 
 El detalle y su estado se mantienen en [`ROADMAP.md`](../PLAN_MAESTRO.md#3-etapas).
 
-## Revisión (2026-11-28)
+## Revisión (2026-12-07)
 
 - §5.1 «una sola representación interna, **con la semántica de Linux**» puede chocar con
   RFC-0002/0008 (objetos propios, Linux como capa). Propuesta: «representación interna propia;
@@ -320,12 +320,12 @@ Ninguna abierta (§6, la ABI nativa, se decide en RFC-0009).
 
 ## Decisiones
 
-- **2026-11-28 · §5.1 cambia** de «una sola representación interna, con la semántica de Linux» a
+- **2026-12-07 · §5.1 cambia** de «una sola representación interna, con la semántica de Linux» a
   **«una sola representación interna con semántica propia; la semántica de Linux se garantiza en
   la frontera»**. La capa de Linux traduce y es la que responde de que los programas vean
   exactamente lo que esperan; por dentro mandan los objetos y reglas de RFC-0008. El texto absorbido
   de `MODELO_DOS_ABIS.md` (T-052) se copia ya con este cambio.
-- **2026-11-28 · `setuid` y `setgid` de Linux en la etapa A (T-152).** La capa de Linux no traduce
+- **2026-12-07 · `setuid` y `setgid` de Linux en la etapa A (T-152).** La capa de Linux no traduce
   las llamadas 105 y 106 (devuelven `ENOSYS`), un hueco que apareció al escribir la prueba de T-056.
   Van en la etapa A, sin esperar a T-119.
 

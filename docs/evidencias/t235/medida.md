@@ -1,6 +1,6 @@
 # T-235 · La FAT de UEFI de la ISO, sin los 16 MB de ceros
 
-Medido en local, 2026-11-28, con `xorriso -indev build/dist/portix.iso -find / -exec report_lba`
+Medido en local, 2026-12-15, con `xorriso -indev build/dist/portix.iso -find / -exec report_lba`
 y el log de `scripts/build.py --no-run`.
 
 ## Antes (2.2.0-alpha.8, `8d71845`)

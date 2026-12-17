@@ -1,6 +1,6 @@
 # Auditoría estricta de pruebas y errno (ciclo 50)
 
-> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+> **Archivado el 2026-12-07 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: registro histórico; no tiene nada abierto. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
 
 Regla del proyecto: **una prueba que no puede fallar no es una prueba** y **un
 error genérico no demuestra nada**. Esta auditoría se disparó al descubrir en

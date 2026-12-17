@@ -1,6 +1,6 @@
 # T-219 · DESPUÉS del cambio
 
-Árbol de T-219, nightly `nightly-2026-12-15`, 2026-11-28. Antes: [`antes.md`](antes.md).
+Árbol de T-219, nightly `nightly-2026-12-15`, 2026-12-15. Antes: [`antes.md`](antes.md).
 
 ## Fijado, con una sola fuente
 

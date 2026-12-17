@@ -2,7 +2,7 @@
 
 Árbol de `e199425` (el registro de T-218), en un `git worktree` aparte, con un bloque `unsafe` sin
 `// SAFETY:` añadido al final de `kernel/src/version.rs`. Nightly 2026-12-14 (clippy 0.1.102),
-2026-11-28.
+2026-12-15.
 
 ```rust
 pub fn prueba_t214() -> u8 {

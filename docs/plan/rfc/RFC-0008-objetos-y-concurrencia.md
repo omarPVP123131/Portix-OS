@@ -1,11 +1,11 @@
 # RFC-0008 · Modelo de objetos y concurrencia (fin del cerrojo grande por diseño)
 
-- **Estado:** Aprobada (2026-11-28: lo hecho sin cerrojo grande se mantiene; reclamación propia «generaciones con publicación al aviso»)
+- **Estado:** Aprobada (2026-12-07: lo hecho sin cerrojo grande se mantiene; reclamación propia «generaciones con publicación al aviso»)
 - **Etapa:** D
 - **Depende de:** RFC-0006 (sin copias recuperables, quitar cerrojos abre paradas)
 - **Tickets:** T-073 … T-077
 - **Sustituye / absorbe:** `DISENO_NUCLEO.md` principios 4–5 y fase 2; el método de la 2.2.0 «quitar el BKL syscall por syscall», que queda **congelado**
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -41,7 +41,7 @@ usuario (RFC-0006, `UserPtr`).
 
 ## Modelo propio de reclamación (pregunta 2)
 
-El usuario pidió el 2026-11-28 un modelo **propio**, aunque sea más complejo, que dé lo mismo que
+El usuario pidió el 2026-12-07 un modelo **propio**, aunque sea más complejo, que dé lo mismo que
 Linux o más, sin copiar RCU.
 
 **El problema que hay que resolver:** un lector recorre una estructura sin cerrojo mientras otro
@@ -104,10 +104,10 @@ además acota la memoria retirada.
 
 ## Decisiones
 
-- **2026-11-28 · Pregunta 1 → se mantiene** lo hecho sin cerrojo grande en la 2.2.0 (getpid, reloj,
+- **2026-12-07 · Pregunta 1 → se mantiene** lo hecho sin cerrojo grande en la 2.2.0 (getpid, reloj,
   stat/open/read/close sin hilos, fallos de página, COW, munmap con un shootdown) hasta que lo
   sustituya este diseño. Sus riesgos conocidos están en T-066 y los cubre el fuzzer de la etapa B (T-065).
-- **2026-11-28 · Pregunta 2 → modelo propio «generaciones con publicación al aviso»** (sección de arriba),
+- **2026-12-07 · Pregunta 2 → modelo propio «generaciones con publicación al aviso»** (sección de arriba),
   en lugar de épocas simples o RCU. Comparte la generación y la escalera con la TLB (RFC-0006). Se
   prueba con `loom`, con el fuzzer y con medidas de KVM antes de usarlo en VFS (T-075).
 

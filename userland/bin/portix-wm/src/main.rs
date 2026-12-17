@@ -265,7 +265,7 @@ impl InteractiveTerminal {
 
 // ── Window Definition ────────────────────────────────────────────────────────
 // Posiciones en `wins` (el `id` de cada ventana no cambia).
-// [T-107] La ventana «Cliente externo» (id 4, índice 3) se retiró el 2026-11-28: solo contaba
+// [T-107] La ventana «Cliente externo» (id 4, índice 3) se retiró el 2026-12-07: solo contaba
 // clics y aparecía si `winclient` dejaba un fichero en /tmp/wm. Los índices bajaron uno.
 const IDX_ARCHIVOS: usize = 3;
 const IDX_VISOR: usize = 4;

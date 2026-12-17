@@ -1,6 +1,6 @@
 # T-190 · salida DESPUÉS del cambio
 
-Núcleo de `a3c8dcb` con el cambio (las esperas y los huérfanos) y las TEST 4993 a 4999 en la lista del runner. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-11-28.
+Núcleo de `a3c8dcb` con el cambio (las esperas y los huérfanos) y las TEST 4993 a 4999 en la lista del runner. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-12-12.
 
 Resumen: TOTAL: 2478 | PASSED: 2476 | FAILED: 2.
 

@@ -2,7 +2,7 @@
 
 Árbol de `1604a59` (T-150) con el comprobador nuevo, `scripts/verificar_sin_sustrato.py`, ejecutado
 sobre los ficheros de ese commit (`userland/bin/test_posix/src/main.rs`, `docs/plan/TICKETS.md` y
-`docs/PRUEBAS_PENDIENTES_TEST_POSIX.md`), 2026-11-28.
+`docs/PRUEBAS_PENDIENTES_TEST_POSIX.md`), 2026-12-11.
 
 ## El defecto
 

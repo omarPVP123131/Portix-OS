@@ -1,11 +1,11 @@
 # RFC-0004 · Llamadas privilegiadas de la ABI nativa (urgente)
 
-- **Estado:** Aprobada (2026-11-28: opción a ahora, opción c como diseño final)
+- **Estado:** Aprobada (2026-12-06: opción a ahora, opción c como diseño final)
 - **Etapa:** A
 - **Depende de:** RFC-0002; se relaciona con RFC-0005 (frontera) y T-008 (drivers en Ring 3)
 - **Tickets:** T-056, T-057, T-139, T-153, T-157
 - **Sustituye / absorbe:** — (nueva: el agujero lo encontró la auditoría del núcleo, `DISENO_NUCLEO.md` §2)
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -49,16 +49,16 @@ diseño final dentro de RFC-0009. `BLOCK_READ`, retirada ya: `/dev/sda` con perm
 
 ## Decisiones
 
-- **2026-11-28 · Pregunta 1 → (a) ahora + (c) después.** Etapa A: las seis llamadas exigen euid 0
+- **2026-12-06 · Pregunta 1 → (a) ahora + (c) después.** Etapa A: las seis llamadas exigen euid 0
   y `BLOCK_READ` se retira (T-056, T-057). Etapa E: concesión explícita de un dispositivo a un
   proceso concreto (T-139, dentro de RFC-0009).
 - **Pregunta 2** queda contestada por la opción (c): en el diseño final **ni root basta** sin una
   concesión; el «solo root» de la etapa A es transitorio.
-- **2026-11-28 · Tras T-056/T-057.** (1) Que los programas gráficos propios necesiten root hasta T-139
+- **2026-12-07 · Tras T-056/T-057.** (1) Que los programas gráficos propios necesiten root hasta T-139
   se acepta: no se abre ninguna excepción para el framebuffer. (2) T-139 limita `REG_IRQ` al proceso
   con la concesión de esa IRQ. (3) `current_euid()` devuelve root si no encuentra el proceso
   (`unwrap_or(0)`); se corrige en la etapa A para que falle cerrado (T-153).
-- **2026-11-28 · Tras T-103.** `setpriority` no comprueba de quién es el proceso: cualquier usuario
+- **2026-12-07 · Tras T-103.** `setpriority` no comprueba de quién es el proceso: cualquier usuario
   sube el nice de cualquier otro (solo bajarlo exige root). Se cierra en la etapa A, con prioridad
   P1 y antes de que T-155 haga pesar el nice: sin root, solo procesos con el mismo uid real o
   efectivo (T-157).
@@ -73,12 +73,12 @@ diseño final dentro de RFC-0009. `BLOCK_READ`, retirada ya: `/dev/sda` con perm
   Ahora la TEST 4943 (nativa) y `abi-linux privilegiadas` (ABI Linux, entrando por `int 0x80`) dan
   `EPERM` en las cinco y `ENOSYS` en `BLOCK_READ`.
 - **Consecuencia:** `portix-rt/gfx.rs` mapea el framebuffer con `MMAP_DEVICE`, así que los programas
-  gráficos nativos (`portix-wm`) necesitan root hasta T-139 (aceptado el 2026-11-28).
+  gráficos nativos (`portix-wm`) necesitan root hasta T-139 (aceptado el 2026-12-07).
 - **Hallazgo:** `REG_IRQ` acepta cualquier pid y las rutas de las IRQ 1 y 12 desvían el teclado y el
   ratón. Ahora solo root puede hacerlo; la concesión de T-139 debe limitarla al proceso concedido.
 - **Teclado y ratón globales, hechos (T-171).** `GET_MOUSE` y `POLL_KEY` usan la misma puerta, antes de
   tocar nada: sin root, `GET_MOUSE` da `EPERM` con el búfer intacto y `POLL_KEY` da `EACCES` (-13),
-  porque su -1 significa «sin tecla» (decisión del 2026-11-28). Ninguna consume la entrada. La TEST 4966
+  porque su -1 significa «sin tecla» (decisión del 2026-12-08). Ninguna consume la entrada. La TEST 4966
   fallaba antes: un proceso de uid 1001 leía el puntero y se quedaba la tecla pendiente
   (`docs/evidencias/t171/`). `portix-wm` y `portix-bench` los lanza el núcleo como root.
 

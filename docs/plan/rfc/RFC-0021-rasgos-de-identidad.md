@@ -1,11 +1,11 @@
 # RFC-0021 · Rasgos de identidad de T-000: drivers reiniciables, A/B, Wine
 
-- **Estado:** Aprobada (revisada el 2026-11-28: la arquitectura híbrida de RFC-0002 confirma los drivers reiniciables en Ring 3)
+- **Estado:** Aprobada (revisada el 2026-12-06: la arquitectura híbrida de RFC-0002 confirma los drivers reiniciables en Ring 3)
 - **Etapa:** E/F
 - **Depende de:** RFC-0002, RFC-0004 (opción c)
 - **Tickets:** T-007, T-008, T-009
 - **Sustituye / absorbe:** T-000, T-007, T-008, T-009 de `TICKETS.md`
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -22,7 +22,7 @@ sola fuente y un registro auditable. Origen: T-000, T-007, T-008, T-009 de `TICK
 - T-009: actualización atómica A/B con vuelta atrás automática.
 - T-007: Wine sin modificar, condicionado a T-004/T-005/T-006.
 
-## Revisión (2026-11-28)
+## Revisión (2026-12-07)
 
 T-008 es la mitad de un microkernel. Con la arquitectura híbrida aprobada en RFC-0002 queda confirmado
 (etapa E), y RFC-0023 lo amplía a reemplazo en caliente con copias A/B.
@@ -34,8 +34,8 @@ Ninguna abierta.
 ## Decisiones
 
 - **Antes del plan** · aprobada en T-000, T-007, T-008, T-009 de `TICKETS.md`.
-- **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
-- **2026-11-28** · revisada: la arquitectura híbrida de RFC-0002 confirma los drivers reiniciables en Ring 3.
+- **2026-12-07** · incorporada al plan maestro sin cambios (commit `a5db771`).
+- **2026-12-07** · revisada: la arquitectura híbrida de RFC-0002 confirma los drivers reiniciables en Ring 3.
 
 ## Criterio de aceptación
 

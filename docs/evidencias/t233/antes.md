@@ -1,6 +1,6 @@
 # T-233 · ANTES del cambio
 
-Árbol de `87e7f6e`, 2026-11-28.
+Árbol de `87e7f6e`, 2026-12-15.
 
 ## TEST 2772 fallaba sin decir por qué
 

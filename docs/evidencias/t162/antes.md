@@ -1,6 +1,6 @@
 # T-162 · salida ANTES del arreglo
 
-Núcleo de `fa92168` sin el arreglo, solo con las pruebas nuevas de `test_posix` y con `SigPnd`, `ShdPnd`, `SigBlk`, `SigIgn` y `SigCgt` añadidos a `/proc/<pid>/status` (infraestructura de prueba, formato de Linux). `headless_runner.py --solo posix`, 2026-11-28.
+Núcleo de `fa92168` sin el arreglo, solo con las pruebas nuevas de `test_posix` y con `SigPnd`, `ShdPnd`, `SigBlk`, `SigIgn` y `SigCgt` añadidos a `/proc/<pid>/status` (infraestructura de prueba, formato de Linux). `headless_runner.py --solo posix`, 2026-12-08.
 Resumen: TOTAL: 2432 | PASSED: 2426 | FAILED: 6
 
 Los otros dos fallos (T-001 y L2b) son comprobaciones del cierre que leen ficheros escritos por secciones que `--solo posix` no ejecuta.

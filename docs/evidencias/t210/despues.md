@@ -1,6 +1,6 @@
 # T-210 · salida DESPUÉS del cambio
 
-Núcleo de `ff1180c` con el cambio, y la TEST 5003 en la lista del runner. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-11-28.
+Núcleo de `ff1180c` con el cambio, y la TEST 5003 en la lista del runner. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-12-14.
 
 Resumen: TOTAL: 2482 | PASSED: 2480 | FAILED: 2.
 

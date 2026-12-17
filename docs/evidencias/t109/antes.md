@@ -1,6 +1,6 @@
 # T-109 · ANTES
 
-Árbol `5bfbd5c` (T-106 certificado), 2026-11-28.
+Árbol `5bfbd5c` (T-106 certificado), 2026-12-09.
 
 ## Situación
 

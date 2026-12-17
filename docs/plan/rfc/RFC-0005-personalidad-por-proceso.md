@@ -1,11 +1,11 @@
 # RFC-0005 · ABI decidida por proceso (personalidad en `execve`)
 
-- **Estado:** Aprobada (2026-11-28: se adelanta a la etapa A, empezando en `vigilar`)
+- **Estado:** Aprobada (2026-12-06: se adelanta a la etapa A, empezando en `vigilar`)
 - **Etapa:** A
 - **Depende de:** RFC-0012
 - **Tickets:** T-058
 - **Sustituye / absorbe:** `MODELO_DOS_ABIS.md` §2 y §3 (personalidad por proceso y frontera), adelantada a la etapa A
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -30,7 +30,7 @@ La aprobada: cada proceso tiene una personalidad (`portix` o `linux`) fijada en
 
 ## Decisiones
 
-- **2026-11-28 · Pregunta 1 → sí, etapa A.** Pregunta 2 → **`vigilar`** primero (cuenta los cruces en
+- **2026-12-06 · Pregunta 1 → sí, etapa A.** Pregunta 2 → **`vigilar`** primero (cuenta los cruces en
   `/proc/abi`); el paso a `estricto` se decide con los datos de `vigilar`, en la estabilización
   de la etapa A o de la B, y se pregunta antes.
 

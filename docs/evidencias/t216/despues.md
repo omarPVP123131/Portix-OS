@@ -1,6 +1,6 @@
 # T-216 · salida DESPUÉS del cambio
 
-Árbol de T-216, gcc 14.2.0 (Debian 14.2.0-19), `-std` por defecto (`gnu17`), 2026-11-28.
+Árbol de T-216, gcc 14.2.0 (Debian 14.2.0-19), `-std` por defecto (`gnu17`), 2026-12-15.
 Antes: [`antes.md`](antes.md).
 
 ## Los tres avisos, corregidos sin cambiar el código generado

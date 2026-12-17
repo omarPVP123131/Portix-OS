@@ -1,16 +1,16 @@
 # RFC-0024 · Reglas de ingeniería: qué se exige a cada cambio
 
-- **Estado:** Aprobada (2026-11-28, regla de T-140; las preguntas 1 a 5 las decidió el usuario el 2026-11-28)
+- **Estado:** Aprobada (2026-12-07, regla de T-140; las preguntas 1 a 5 las decidió el usuario el 2026-12-14)
 - **Etapa:** continua
 - **Depende de:** RFC-0001, RFC-0006, RFC-0011, RFC-0012
 - **Tickets:** T-140, T-096, T-214 … T-219, T-222, T-224, T-245, T-246
 - **Sustituye / absorbe:** las reglas de `docs/CODING_STANDARDS.md`, las secciones «Reglas de código» y «Reglas de arquitectura» de `CONTRIBUTING.md` y las reglas de `docs/METODOLOGIA_DEPURACION.md`
-- **Creada:** 2026-11-28 (commit `bfb57fd`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-07 (commit `bfb57fd`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
 Junta en un sitio las reglas de código que estaban repartidas en tres documentos. Seis ya se cumplían y quedan aprobadas.
-Cuatro no se cumplían (`// SAFETY:` en cada `unsafe`, cero avisos, C estricto, revisión de C): el usuario las aprobó el 2026-11-28 y cada una tiene su ticket. Las que contradecían al plan se retiran.
+Cuatro no se cumplían (`// SAFETY:` en cada `unsafe`, cero avisos, C estricto, revisión de C): el usuario las aprobó el 2026-12-14 y cada una tiene su ticket. Las que contradecían al plan se retiran.
 
 ## Problema
 
@@ -60,7 +60,7 @@ cumplen. Un lector no podía saber cuáles eran de verdad. Medido sobre el códi
 - La frontera del núcleo son dos puertas, nativa y Linux (RFC-0012), no solo `int $0x80`.
 - La consola del núcleo no gana órdenes: se queda en consola de texto (RFC-0014, RFC-0015).
 
-**Aprobado por el usuario (2026-11-28, preguntas 1 a 4), con ticket:**
+**Aprobado por el usuario (2026-12-14, preguntas 1 a 4), con ticket:**
 
 7. **`// SAFETY:` en cada `unsafe`** del código nuevo y del que se toque, comprobado (T-214); la
    deuda se paga por etapas (T-215: B, y el resto con T-143 en D). Cómo se comprueba (T-214):
@@ -108,7 +108,7 @@ se comprueban y no bloquean un cambio.
 
 ## Preguntas para el usuario
 
-Las cinco de T-140 las decidió el usuario el 2026-11-28 (abajo, en «Decisiones»). Abierta:
+Las cinco de T-140 las decidió el usuario el 2026-12-14 (abajo, en «Decisiones»). Abierta:
 
 6. **Regla 12 en el código que ya existe.** Casi todo el código actual tiene nombres en español.
    Opciones: (a) solo el código nuevo y lo que un cambio reescribe (recomendada: no mezcla un
@@ -118,13 +118,13 @@ Las cinco de T-140 las decidió el usuario el 2026-11-28 (abajo, en «Decisiones
 
 ## Decisiones
 
-- **2026-11-28 · Regla de T-140** (decisión del usuario en RFC-0011): una decisión suelta que ya se
+- **2026-12-07 · Regla de T-140** (decisión del usuario en RFC-0011): una decisión suelta que ya se
   aplica y no contradice al plan se registra como «aprobada antes del plan»; si contradice al plan,
   queda como pregunta abierta y no se aplica. Aplicada aquí: seis reglas aprobadas antes del plan,
   cuatro retiradas porque otra RFC aprobada ya decide lo contrario o lo programa (pregunta 5) y
   cuatro preguntas abiertas.
 
-- **2026-11-28 · Preguntas 1 a 5 (decisión del usuario, la recomendada en las cinco).**
+- **2026-12-14 · Preguntas 1 a 5 (decisión del usuario, la recomendada en las cinco).**
   1. `// SAFETY:` obligatorio en el código nuevo y en lo que se toque, con lint
      `clippy::undocumented_unsafe_blocks` por módulo; la deuda, por etapas (T-214, T-215).
   2. Se corrigen los 8 avisos y la CI compila el núcleo con `-D warnings` (T-096, que pasa a la etapa 0).
@@ -132,16 +132,16 @@ Las cinco de T-140 las decidió el usuario el 2026-11-28 (abajo, en «Decisiones
   4. Las reglas de C se miden con un script y lo que falle va a un ticket (T-217).
   5. Se confirman las retiradas: la regla suelta desaparece y manda la RFC.
 
-- **2026-11-28 · El aviso del cargador UEFI (decisión del usuario).** T-096 dejó fuera el aviso de
+- **2026-12-14 · El aviso del cargador UEFI (decisión del usuario).** T-096 dejó fuera el aviso de
   `boot/efi/src/main.rs` (`MEM_FRAMEBUFFER` sin usar): es zona crítica y otro crate, y la pregunta 2
   hablaba del núcleo. Se corrige y la regla 8 se extiende al cargador (T-218).
 
-- **2026-11-28 · Regla 11 y preocupaciones (decisión del usuario).** Tras T-216 el usuario pidió
+- **2026-12-15 · Regla 11 y preocupaciones (decisión del usuario).** Tras T-216 el usuario pidió
   cerrar, y bien, todo lo que preocupaba del estado del proyecto. Entra la regla 11 (lo que no
   corre en la CI se borra; `legacy/` se queda como archivo con README) con T-222, el nightly fijado
   (T-219) y `// SAFETY:` en `syscall/` y `mem/` antes que el resto de la deuda (T-224).
 
-- **2026-11-28 · Regla 12 (decisión del usuario).** «La convención principal es escribir el código
+- **2026-12-16 · Regla 12 (decisión del usuario).** «La convención principal es escribir el código
   en inglés usando prácticas de clean code, solo documentación y comentarios en español; es una
   regla de oro.» Aplicada desde T-237 (`prune_gconv` en `scripts/paquetes_base.py`,
   `scripts/sondas/t237_iconv.c`, `scripts/test_t237_gconv.py`). Queda abierta la pregunta 6.

@@ -5,7 +5,7 @@
 - **Depende de:** —
 - **Tickets:** T-032, T-132, T-133, T-203
 - **Sustituye / absorbe:** «Después» del ROADMAP; T-032
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -28,8 +28,8 @@ Ninguna abierta.
 ## Decisiones
 
 - **Antes del plan** · aprobada en «Después» del ROADMAP; T-032.
-- **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
-- **2026-11-28 · T-154, revisión de las retiradas →** USB es T-203: el driver xHCI del núcleo ya lee la velocidad del puerto y hace la transferencia de control por EP0, pero ninguna prueba lo ejecuta con un dispositivo conectado, y no hay driver HID. Le cuelgan las `SIN-SUSTRATO` 3384, 3693 y 3696 de `test_posix`.
+- **2026-12-07** · incorporada al plan maestro sin cambios (commit `a5db771`).
+- **2026-12-12 · T-154, revisión de las retiradas →** USB es T-203: el driver xHCI del núcleo ya lee la velocidad del puerto y hace la transferencia de control por EP0, pero ninguna prueba lo ejecuta con un dispositivo conectado, y no hay driver HID. Le cuelgan las `SIN-SUSTRATO` 3384, 3693 y 3696 de `test_posix`.
 
 ## Criterio de aceptación
 

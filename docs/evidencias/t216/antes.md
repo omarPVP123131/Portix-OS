@@ -2,7 +2,7 @@
 
 Árbol de `a398264` (el registro de T-214), en un `git worktree` aparte, gcc 14.2.0 (Debian 14.2.0-19),
 cuyo `-std` por defecto es `gnu17`; ningún guion pasa `-std`, así que ese es «el que ya compila».
-2026-11-28.
+2026-12-15.
 
 ## Quién compila C en el repo y con qué
 

@@ -5,7 +5,7 @@
 - **Depende de:** RFC-0009
 - **Tickets:** T-131
 - **Sustituye / absorbe:** `MODELO_DOS_ABIS.md` «Identidad»; v2.5.0 del ROADMAP
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -28,7 +28,7 @@ Ninguna abierta.
 ## Decisiones
 
 - **Antes del plan** · aprobada en `MODELO_DOS_ABIS.md` «Identidad»; v2.5.0 del ROADMAP.
-- **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
+- **2026-12-07** · incorporada al plan maestro sin cambios (commit `a5db771`).
 
 ## Criterio de aceptación
 

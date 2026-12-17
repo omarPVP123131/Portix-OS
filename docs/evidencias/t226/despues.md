@@ -2,7 +2,7 @@
 
 Commit `13075b3`, sonda gráfica run
 [49651514872](https://github.com/omarPVP123131/Portix-OS/actions/runs/49651514872), job `doom`
-(QEMU con KVM), 2026-11-28. Antes: [`antes.md`](antes.md). Intentos fallidos:
+(QEMU con KVM), 2026-12-15. Antes: [`antes.md`](antes.md). Intentos fallidos:
 [primero](primer-intento.md) (SDL2 sin GL) y [segundo](segundo-intento.md) (el compositor cortaba
 el primer frame negro).
 

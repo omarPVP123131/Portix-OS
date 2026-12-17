@@ -1,6 +1,6 @@
 # T-160 · salida DESPUÉS del arreglo
 
-Núcleo con `paging::escribir_forzado` (base `e4fd4b3`); trozo ecosistema, 2026-11-28.
+Núcleo con `paging::escribir_forzado` (base `e4fd4b3`); trozo ecosistema, 2026-12-07.
 `PTRACE_POKE` ya no usa `write_remote`: escribe en una copia privada del objetivo y el
 padre conserva sus bytes, en la página de datos (COW) y en la de código.
 

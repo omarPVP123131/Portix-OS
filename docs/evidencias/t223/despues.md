@@ -1,6 +1,6 @@
 # T-223 y T-188 · DESPUÉS del cambio
 
-Árbol de `2b1b09f` con el cambio, 2.2.0-alpha.7, 2026-11-28. Local, en TCG (sin KVM). La
+Árbol de `2b1b09f` con el cambio, 2.2.0-alpha.7, 2026-12-15. Local, en TCG (sin KVM). La
 certificación es la suite completa de la CI: [Resultado](#resultado).
 
 ## Suites locales

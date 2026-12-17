@@ -1,6 +1,6 @@
 # T-223 y T-188 · ANTES del cambio
 
-Árbol de `2b1b09f` (2.2.0-alpha.6), 2026-11-28, con las pruebas nuevas ya escritas y el núcleo
+Árbol de `2b1b09f` (2.2.0-alpha.6), 2026-12-15, con las pruebas nuevas ya escritas y el núcleo
 sin tocar. `--solo posix` en TCG (sin KVM en local). Cada prueba nueva falla, como piden los dos
 tickets.
 

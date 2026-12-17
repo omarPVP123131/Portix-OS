@@ -1,6 +1,6 @@
 # Modelo de dos ABI: un solo sistema para el usuario
 
-> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: texto íntegro en [RFC-0012](../plan/rfc/RFC-0012-modelo-dos-abis.md), con §5.1 revisada el 2026-11-28. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+> **Archivado el 2026-12-07 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: texto íntegro en [RFC-0012](../plan/rfc/RFC-0012-modelo-dos-abis.md), con §5.1 revisada el 2026-12-07. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
 
 **Estado:** aprobado el 2026-11-29. Nada de este documento está implementado todavía, salvo lo que
 se describe como «hoy». Cuando una regla se implemente, se marcará con la versión y la prueba que la

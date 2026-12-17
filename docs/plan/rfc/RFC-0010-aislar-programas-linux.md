@@ -1,11 +1,11 @@
 # RFC-0010 · Aislar programas de Linux con el modelo de permisos propio
 
-- **Estado:** Aprobada (2026-11-28: aislado por defecto lo que no viene del sistema)
+- **Estado:** Aprobada (2026-12-07: aislado por defecto lo que no viene del sistema)
 - **Etapa:** E
 - **Depende de:** RFC-0009 (idea 1)
 - **Tickets:** T-079, T-201
 - **Sustituye / absorbe:** `portix aislar` y T-079 de `docs/TICKETS.md`
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -33,14 +33,14 @@ Portix que en Linux por defecto.
 
 ## Decisiones
 
-- **2026-11-28 · Pregunta 1 → aislado por defecto lo que no viene del sistema.** Lo instalado desde la
+- **2026-12-07 · Pregunta 1 → aislado por defecto lo que no viene del sistema.** Lo instalado desde la
   distribución confiable (`pkg` con firma) corre normal. Lo descargado o compilado por el usuario
   empieza solo con los permisos por recurso que se le den, y pide más de forma explícita. Hay que
   cuidar que no estorbe al desarrollar: por ejemplo, un proyecto se da a sí mismo su directorio y
   la red si la pide.
 - Pregunta 2 (prioridad frente a la ABI completa): se hace justo después de los permisos por
   recurso (RFC-0009, primera idea), antes que el resto de la ABI nueva.
-- **2026-11-28 · T-154 →** los espacios de nombres (`unshare`, `setns`, `CLONE_NEW*`) y cgroups v2 pasan a
+- **2026-12-11 · T-154 →** los espacios de nombres (`unshare`, `setns`, `CLONE_NEW*`) y cgroups v2 pasan a
   T-201, en la etapa E con `seccomp`/`landlock` (T-079): son la otra mitad del aislamiento. Las 35 pruebas
   `SIN-SUSTRATO` de `test_posix` sobre ellos llevan T-201 en el mensaje.
 

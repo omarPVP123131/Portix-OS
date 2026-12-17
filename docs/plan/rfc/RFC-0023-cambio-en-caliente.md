@@ -1,11 +1,11 @@
 # RFC-0023 · Cambiar partes del sistema en caliente, sin reiniciar
 
-- **Estado:** Aprobada (2026-11-28: tres niveles, con copia A/B de cada versión y vuelta atrás automática; cargador actual solo root hasta la etapa C)
+- **Estado:** Aprobada (2026-12-07: tres niveles, con copia A/B de cada versión y vuelta atrás automática; cargador actual solo root hasta la etapa C)
 - **Etapa:** E (Ring 3) y F (componentes del núcleo); C (módulos firmados)
 - **Depende de:** RFC-0002 (arquitectura híbrida), RFC-0004 (privilegios), RFC-0008 (objetos con interfaz)
 - **Tickets:** T-145, T-146, T-147
-- **Sustituye / absorbe:** la promesa recordada por el usuario el 2026-11-28 («cambiar partes del kernel en tiempo de ejecución, como un *hot reload*»); T-008 en lo que tiene de reemplazo en caliente; el subsistema `lkm/` actual
-- **Creada:** 2026-11-28 (commit `037d2a1`) · **Última revisión:** 2026-11-28
+- **Sustituye / absorbe:** la promesa recordada por el usuario el 2026-12-07 («cambiar partes del kernel en tiempo de ejecución, como un *hot reload*»); T-008 en lo que tiene de reemplazo en caliente; el subsistema `lkm/` actual
+- **Creada:** 2026-12-07 (commit `037d2a1`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -74,13 +74,13 @@ Ninguna abierta.
 
 ## Decisiones
 
-- **2026-11-28 · Pregunta 1 → los tres niveles, con copias A/B.** Además (palabras del usuario): «con
+- **2026-12-07 · Pregunta 1 → los tres niveles, con copias A/B.** Además (palabras del usuario): «con
   copias A/B, B/A por si meten mano de más, que su sistema no muera jamás». Cómo se aplica:
   - Cada cambio en caliente, ya sea de nivel 1 o de nivel 2, conserva la versión anterior completa (copia A) mientras corre la nueva (B).
   - Si la nueva falla, no pasa su comprobación de salud o el usuario la ha tocado de más, se vuelve **automáticamente** a la anterior sin reiniciar. También funciona al revés (B→A→B).
   - Lo mismo vale para el sistema entero con T-009 (actualización A/B): siempre queda una versión que arranca.
   - Una versión nunca se borra hasta que la siguiente ha demostrado funcionar.
-- **2026-11-28 · Pregunta 2 → el cargador actual queda solo para root hasta la etapa C**, coherente con RFC-0004.
+- **2026-12-07 · Pregunta 2 → el cargador actual queda solo para root hasta la etapa C**, coherente con RFC-0004.
   En la C, solo módulos firmados (T-147).
 
 ## Criterio de aceptación

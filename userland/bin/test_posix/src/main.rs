@@ -55514,7 +55514,7 @@ fn t167_sonda_estres() -> u32 {
 /// TEST 4966: un proceso que empieza como root y baja a 1001/1001/1001 ya no
 /// lee el ratón ni el teclado globales: GET_MOUSE da EPERM (-1) sin tocar el
 /// búfer y POLL_KEY da EACCES (-13), distinguible del -1 de «sin tecla»
-/// (decisión del 2026-11-28). Bits: 0 GET_MOUSE no dio EPERM, 1 el búfer
+/// (decisión del 2026-12-08). Bits: 0 GET_MOUSE no dio EPERM, 1 el búfer
 /// cambió, 2 POLL_KEY no dio EACCES, 3 sin montaje.
 fn t171_sonda_entrada() -> u32 {
     use portix_rt::syscall as sc;

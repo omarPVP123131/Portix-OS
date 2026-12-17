@@ -1,6 +1,6 @@
 # T-151 — Módulos del núcleo que prometen más de lo que la suite comprueba
 
-Fecha: 2026-11-28. RFC-0014, etapa 0. Commit medido: `102713e`.
+Fecha: 2026-12-10. RFC-0014, etapa 0. Commit medido: `102713e`.
 
 Cómo se hizo:
 
@@ -94,7 +94,7 @@ con menos de un tercio de sus `pub fn` en uso. Es ruidosa por nombres genéricos
 que cada fila se confirmó a mano. `fs/ramfs_adaptador.rs` sale con 0 referencias, pero se usa por el
 rasgo `SistemaDeFicheros`. `ui/window/terminal_exec.rs` se usa desde su propio directorio.
 
-## 4. Decisiones del usuario (2026-11-28) y lo que se hizo
+## 4. Decisiones del usuario (2026-12-10) y lo que se hizo
 
 | Grupo | Decisión | Hecho en T-151 |
 |---|---|---|

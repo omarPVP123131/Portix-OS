@@ -7,7 +7,7 @@ Núcleo de `81c15fb` sin el arreglo, con las pruebas nuevas de `test_posix` (TES
 - la línea `despertares_teclado_aplazados` de `/proc/ipc` (sin el arreglo siempre vale 0);
 - el gancho de prueba `irq1_con_tabla` de `/proc/ipc`.
 
-Ejecutado con `headless_runner.py --solo http,posix`, dos CPU, 2026-11-28.
+Ejecutado con `headless_runner.py --solo http,posix`, dos CPU, 2026-12-11.
 Resumen: TOTAL: 2505 | PASSED: 2501 | FAILED: 4. Fallan las TEST 4985 y 4986; los otros dos fallos (T-001 y L2b) son comprobaciones del cierre que leen ficheros escritos por secciones que `--solo` no ejecuta.
 
 ## Los defectos

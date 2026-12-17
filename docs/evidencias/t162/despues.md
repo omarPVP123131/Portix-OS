@@ -1,6 +1,6 @@
 # T-162 · salida DESPUÉS del arreglo
 
-Núcleo con el arreglo de T-162 sobre `fa92168`; `headless_runner.py --solo posix`, 2026-11-28.
+Núcleo con el arreglo de T-162 sobre `fa92168`; `headless_runner.py --solo posix`, 2026-12-08.
 Resumen: TOTAL: 2432 | PASSED: 2430 | FAILED: 2 (T-001 y L2b, que con `--solo posix` siempre fallan, como en [`antes.md`](antes.md)).
 
 Con el mismo núcleo, y con `test_posix` todavía sin el `kill(1, 9)` de la sonda 4953 (se añadió después, para cubrir al pie de la letra el criterio de RFC-0025):

@@ -1,6 +1,6 @@
 # Portix OS — Estado y distancia a un OS completo (actualizado 2026-12-01)
 
-> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: lo falso de §2 bis ya se retiró (PENDIENTES, etapa 1) y lo que quedaba está en T-097, T-104…T-107 y T-114…T-117. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+> **Archivado el 2026-12-07 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: lo falso de §2 bis ya se retiró (PENDIENTES, etapa 1) y lo que quedaba está en T-097, T-104…T-107 y T-114…T-117. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
 
 Versión **2.1.1** (rama `master`, tag `v2.1.1`). Certificación **3860/3860, 0
 fallos** con KVM en la CI (dos CPU reales). El análisis original es del

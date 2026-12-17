@@ -74,12 +74,15 @@ otro documento. Nada avisa de que un documento lleva N versiones sin tocarse.
   agente escribe en los documentos) va **9 días por delante** de la fecha del
   usuario: los commits dicen 2026-12-07 y para el usuario es 2026-11-28. Por eso hay
   decisiones «del 2026-12-01/02» y cabeceras «actualizado 2026-12-01».
+  **Corregido el 2026-12-16:** el diagnóstico estaba al revés. El reloj de la máquina iba bien; la
+  fecha que se quedó parada en el 2026-11-28 era la del agente. Ver
+  [`docs/evidencias/fechas/correccion.md`](../evidencias/fechas/correccion.md).
 - La reescritura de la historia (filter-repo) dejó 56 documentos con un solo
   commit del 2026-12-02: git ya no dice cuándo cambió cada uno por última vez.
 
 ## 2. Inventario y destino propuesto
 
-> **Aplicado el 2026-11-28** con T-052 (absorber y archivar) y T-053 (sitio y portada). El resultado
+> **Aplicado el 2026-12-07** con T-052 (absorber y archivar) y T-053 (sitio y portada). El resultado
 > documento a documento está en [`docs/historico/README.md`](../historico/README.md). Las tablas de
 > abajo son la propuesta original y se conservan como evidencia.
 

@@ -14,7 +14,7 @@ Lo vigente está en otra parte:
 | Lo hecho, versión a versión | [`CHANGELOG.md`](../../CHANGELOG.md) |
 | Por qué los documentos se quedaban viejos | [`docs/plan/AUDITORIA_DOCUMENTACION.md`](../plan/AUDITORIA_DOCUMENTACION.md) |
 
-## Archivados el 2026-11-28 (T-052)
+## Archivados el 2026-12-07 (T-052)
 
 Se movieron según la tabla §2 de la auditoría de la documentación. Antes de mover cada documento se
 comprobó que todo lo que tenía abierto ya estaba en una RFC o en un ticket. Cada uno lleva un aviso
@@ -39,7 +39,7 @@ arriba que dice adónde fue lo que tenía vivo.
 | `RUST_MIGRATION_AND_ARCHITECTURE.md` | Migración a Rust | Nada: contiene afirmaciones falsas («100 % Rust») |
 | `ARM64_PORT_GUIDE.md` | Guía de un puerto ARM64 | Nada: ARM64 no está soportado |
 
-## Archivado el 2026-11-28 (T-150)
+## Archivado el 2026-12-11 (T-150)
 
 Al revisar la referencia contra el código (T-150), un documento estaba tan desfasado que no se
 corrigió: se archivó, y escribir uno nuevo es un ticket.

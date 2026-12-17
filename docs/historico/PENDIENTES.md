@@ -1,6 +1,6 @@
 # Pendientes de Portix OS
 
-> **Archivado el 2026-11-28 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: todo lo abierto está en [`plan/TICKETS.md`](../plan/TICKETS.md) (T-073, T-080…T-117, T-134, T-136…T-138); lo hecho, en el CHANGELOG. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
+> **Archivado el 2026-12-07 (T-052). No vigente.** Plan vigente: [`plan/PLAN_MAESTRO.md`](../plan/PLAN_MAESTRO.md). Destino de lo vivo: todo lo abierto está en [`plan/TICKETS.md`](../plan/TICKETS.md) (T-073, T-080…T-117, T-134, T-136…T-138); lo hecho, en el CHANGELOG. El contenido se conserva tal cual; los enlaces se corrigieron para la nueva ruta. Ver [`README.md`](README.md).
 
 Lista de trabajo viva: todo lo que está decidido y falta por hacer, en el orden
 acordado. Se marca `[x]` al terminar (con el commit) y se borra al publicar la

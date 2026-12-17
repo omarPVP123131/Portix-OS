@@ -1,6 +1,6 @@
 # T-217 · Las reglas de C, medidas
 
-Árbol de `08707d0` (2.2.0-alpha.8), 2026-11-28. Reglas: RFC-0024, regla 10, y
+Árbol de `08707d0` (2.2.0-alpha.8), 2026-12-15. Reglas: RFC-0024, regla 10, y
 `docs/CODING_STANDARDS.md` (C). El script es `scripts/reglas_c.py`; qué mide cada regla está en su
 cabecera.
 

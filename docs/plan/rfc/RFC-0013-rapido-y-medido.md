@@ -1,11 +1,11 @@
 # RFC-0013 · Rápido y ligero, siempre medido
 
-- **Estado:** Aprobada (revisada el 2026-11-28: la optimización va en la etapa D según RFC-0003, y las comparaciones con Linux solo valen con las mitigaciones activas según RFC-0007)
+- **Estado:** Aprobada (revisada el 2026-12-07: la optimización va en la etapa D según RFC-0003, y las comparaciones con Linux solo valen con las mitigaciones activas según RFC-0007)
 - **Etapa:** D
 - **Depende de:** RFC-0003, RFC-0007
 - **Tickets:** T-080 … T-082, T-084 … T-086, T-088 … T-090, T-204, T-212, T-213, T-235 … T-239
 - **Sustituye / absorbe:** «Dirección» 1 de `ROADMAP.md`, §3 de `PENDIENTES.md`, `LINEA_BASE.md` (sigue como referencia)
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -22,7 +22,7 @@ Portix debe estar entre los sistemas más rápidos y ligeros; toda afirmación s
 mediciones reproducibles frente a Debian y Alpine en la misma máquina; solo se optimiza lo que la
 línea base señala, con la cifra antes y después.
 
-## Revisión (2026-11-28)
+## Revisión (2026-12-07)
 
 - RFC-0003 pone la optimización en la etapa D: los tickets de rendimiento están **en espera** hasta entonces.
 - RFC-0007: las comparaciones con Linux solo valen con las mitigaciones activas, que además no se pueden apagar.
@@ -34,14 +34,14 @@ Ninguna abierta.
 ## Decisiones
 
 - **Antes del plan** · aprobada en «Dirección» 1 de `ROADMAP.md`, §3 de `PENDIENTES.md`, `LINEA_BASE.md` (sigue como referencia).
-- **2026-11-28** · incorporada al plan maestro sin cambios (commit `a5db771`).
-- **2026-11-28** · revisada: la optimización va en la etapa D según RFC-0003, y las comparaciones con Linux solo valen con las mitigaciones activas según RFC-0007.
-- **2026-11-28 · T-154, revisión de las retiradas →** páginas gigantes para procesos (THP y `MAP_HUGETLB`) es T-204, en la etapa D: hoy solo el mapa del núcleo usa páginas de 2 MB y 1 GB. Le cuelgan las `SIN-SUSTRATO` 4546 y 4547 de `test_posix`.
-- **2026-11-28 · Hallazgo de T-193 → T-090 adelantado a la etapa 0.** `mount(2)` con tipo ext2, ext4
+- **2026-12-07** · incorporada al plan maestro sin cambios (commit `a5db771`).
+- **2026-12-07** · revisada: la optimización va en la etapa D según RFC-0003, y las comparaciones con Linux solo valen con las mitigaciones activas según RFC-0007.
+- **2026-12-12 · T-154, revisión de las retiradas →** páginas gigantes para procesos (THP y `MAP_HUGETLB`) es T-204, en la etapa D: hoy solo el mapa del núcleo usa páginas de 2 MB y 1 GB. Le cuelgan las `SIN-SUSTRATO` 4546 y 4547 de `test_posix`.
+- **2026-12-12 · Hallazgo de T-193 → T-090 adelantado a la etapa 0.** `mount(2)` con tipo ext2, ext4
   o vfat devolvía 0 sin montar nada: ignora el dispositivo y deja una entrada vacía en la tabla. El
   usuario eligió montar de verdad el dispositivo pedido ya, en vez de un error honesto hasta la
   etapa D.
-- **2026-11-28 · Diseño de T-090 (usuario: alternativa propia donde mejore a Linux).**
+- **2026-12-14 · Diseño de T-090 (usuario: alternativa propia donde mejore a Linux).**
   - Nodos `/dev/sdX` y `/dev/sdXN` reales, del registro de discos y de sus tablas MBR/GPT. El
     origen puede ser `UUID=…` o `LABEL=…`: lo resuelve el núcleo. En Linux `mount(2)` solo acepta
     rutas y la etiqueta la resuelve mount(8) con libblkid; FreeBSD sí da nombres estables desde el
@@ -55,14 +55,14 @@ Ninguna abierta.
   - Disco de prueba: el runner crea en cada pasada un disco en el puerto AHCI 1 con mke2fs (el
     `mkfs.ext2` de Portix solo escribe el superbloque).
   - vfat sobre un dispositivo: `EINVAL` honesto; montarlo de lectura y escritura es T-212.
-- **2026-11-28 · T-090 hecho.** Lo anterior, tal cual, con TEST 5007 a 5011. Hallazgo al hacerlo:
+- **2026-12-14 · T-090 hecho.** Lo anterior, tal cual, con TEST 5007 a 5011. Hallazgo al hacerlo:
   el driver AHCI calculaba los registros del puerto `p` en `abar + 0x100·(p+1)` (la especificación
   dice `abar + 0x100 + 0x80·p`) y no veía ningún disco SATA fuera del puerto 0; se arregla en
   T-090 por decisión del usuario.
-- **2026-11-28 · Diseño de T-209 → T-213.** El NVMe se registra como disco con el camino de hoy:
+- **2026-12-14 · Diseño de T-209 → T-213.** El NVMe se registra como disco con el camino de hoy:
   una cola de E/S y sondeo de la cola de completación. Las interrupciones MSI-X y una cola por CPU
   son optimización y van a T-213 (P3, etapa D), medidas contra el sondeo con la misma carga.
-- **2026-11-28 · El tamaño de la ISO → T-235 … T-239, en la etapa 0** (pregunta del usuario: «¿por
+- **2026-12-15 · El tamaño de la ISO → T-235 … T-239, en la etapa 0** (pregunta del usuario: «¿por
   qué pesa tanto la ISO?»; decisión: «quiero todos los cambios»). La `portix.iso` de la
   2.2.0-alpha.2 mide 132 MB, medidos sobre la imagen construida:
   - `boot_cd.img` (BIOS), 57 MB: cargador, núcleo de 3,8 MB y la raíz (`PXRDISK1`) de 51 MB;
@@ -73,7 +73,7 @@ Ninguna abierta.
   La ISO no va comprimida: con `xz` queda en 22 MB. El margen de la FAT es T-235, la copia doble
   T-236, `gconv` T-237, `arranque.img` T-238 y la compresión T-239. Se adelantan a la etapa 0 como
   T-090: es tamaño que se descarga en cada preversión, no optimización de rendimiento.
-- **2026-11-28 · La ISO comprimida se cae (T-244, informe del usuario).** Desde la alpha.14 (T-239)
+- **2026-12-16 · La ISO comprimida se cae (T-244, informe del usuario).** Desde la alpha.14 (T-239)
   la ISO se cae al ejecutar programas. La CI solo la arrancaba hasta el PID 1, así que la medida de
   T-239 (tamaño y tiempo de arranque) no veía si la ISO funcionaba. T-244 busca la causa y T-245
   pone la suite rápida sobre la ISO en la CI. Evidencia en

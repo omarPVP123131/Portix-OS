@@ -1,6 +1,6 @@
 # T-220 · DESPUÉS del cambio
 
-En local, sin KVM (`--accel tcg`), 2026-11-28. Las cifras de TCG no son las de la CI: aquí lo que
+En local, sin KVM (`--accel tcg`), 2026-12-15. Las cifras de TCG no son las de la CI: aquí lo que
 cuenta es que la línea base termina, que corta a tiempo y que un fallo se ve.
 
 ## Portix termina (antes, colgado una hora)

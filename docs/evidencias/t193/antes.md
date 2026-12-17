@@ -1,6 +1,6 @@
 # T-193 · estado ANTES del cambio
 
-Árbol de `454a54f` (registro de T-190; el código es el de `1f8a3be`), 2026-11-28.
+Árbol de `454a54f` (registro de T-190; el código es el de `1f8a3be`), 2026-12-12.
 
 ## No había documento de almacenamiento
 

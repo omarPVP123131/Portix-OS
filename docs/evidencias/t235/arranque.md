@@ -1,6 +1,6 @@
 # T-235 · Arranque de las cuatro imágenes
 
-Local, en TCG, 2026-11-28, con las imágenes de la 2.2.0-alpha.9 (FAT de la ISO de 59 768 832 bytes):
+Local, en TCG, 2026-12-15, con las imágenes de la 2.2.0-alpha.9 (FAT de la ISO de 59 768 832 bytes):
 
 ```
 python3 scripts/ci_arranque.py --plazo 600

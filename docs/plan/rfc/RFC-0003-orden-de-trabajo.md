@@ -1,11 +1,11 @@
 # RFC-0003 · Orden de trabajo: etapas A–F y «estabilizar» como condición
 
-- **Estado:** Aprobada (2026-11-28: orden A → F; producto después de B; SemVer con significado fijo y freno automático)
+- **Estado:** Aprobada (2026-12-06: orden A → F; producto después de B; SemVer con significado fijo y freno automático)
 - **Etapa:** continua
 - **Depende de:** RFC-0002
 - **Tickets:** T-142, T-232 (orden: T-232, T-226, T-219 … T-225, T-188, T-217, T-166, T-105, T-235 … T-239)
 - **Sustituye / absorbe:** el orden de versiones de `ROADMAP.md` (2.2.0 … 2.6.0) para lo que toque al núcleo
-- **Creada:** 2026-11-28 (commit `a5db771`) · **Última revisión:** 2026-11-28
+- **Creada:** 2026-12-06 (commit `a5db771`) · **Última revisión:** 2026-12-07
 
 ## Resumen
 
@@ -44,7 +44,7 @@ en curso. Si lo necesitan, esperan o se pregunta.
    a) se congela hasta terminar B; b) avanza en paralelo; c) solo la limpieza 2.2.0.
 3. ¿Cómo encajan las versiones? Propuesta: la **2.2.0** se cierra con las etapas 0 y A (más lo ya
    hecho), la **2.3.0** con B, y así sucesivamente; el ROADMAP se reescribe desde aquí.
-4. **Decidida (2026-11-28).** Repetir el tag de una versión publicada: solo para reconstruir las
+4. **Decidida (2026-12-14).** Repetir el tag de una versión publicada: solo para reconstruir las
    imágenes del **mismo código** que el tag publicado (fallo de empaquetado o de la CI). Un cambio
    en lo que lleva la imagen es un parche nuevo.
 
@@ -98,24 +98,24 @@ roadmap gráfico) la sustituye la pregunta 3; repetir el tag lo decide la pregun
 
 ## Decisiones
 
-- **2026-11-28 · Pregunta 1 → orden A → F** con estabilización como condición de cierre de cada etapa.
-- **2026-11-28 · Pregunta 2 → producto después de B.** El escritorio único, DOOM, perfiles y escritorios
+- **2026-12-06 · Pregunta 1 → orden A → F** con estabilización como condición de cierre de cada etapa.
+- **2026-12-06 · Pregunta 2 → producto después de B.** El escritorio único, DOOM, perfiles y escritorios
   de Linux (RFC-0015…0018) esperan hasta cerrar la etapa B; después avanzan en paralelo con C–F.
   La limpieza de la 2.2.0 (RFC-0014) no es producto: sigue en las etapas 0 y B.
-- **2026-11-28 · Pregunta 3 → SemVer con significado fijo y freno automático** (la propuesta de abajo, tal cual). La aplica T-142; `docs/VERSIONADO.md` pasa a describirla y enlaza aquí (T-140).
-- **2026-11-28 · Prioridad dentro de la etapa 0:** lo rápido y lo que solo pedía decisión va primero;
+- **2026-12-06 · Pregunta 3 → SemVer con significado fijo y freno automático** (la propuesta de abajo, tal cual). La aplica T-142; `docs/VERSIONADO.md` pasa a describirla y enlaza aquí (T-140).
+- **2026-12-07 · Prioridad dentro de la etapa 0:** lo rápido y lo que solo pedía decisión va primero;
   después se adelanta el agujero de seguridad (T-056/T-057, etapa A, P0) y luego la limpieza larga
   de la etapa 0 (T-103…T-106, T-108, T-109). El resto de la etapa A espera al cierre de la etapa 0.
-- **2026-11-28 · Regla de T-140 aplicada a `VERSIONADO.md`:** cuatro reglas de publicación quedan
+- **2026-12-07 · Regla de T-140 aplicada a `VERSIONADO.md`:** cuatro reglas de publicación quedan
   aprobadas antes del plan (sección «Publicación»); la «línea 2.x» se retira porque la sustituye la
   pregunta 3; repetir el tag pasa a pregunta abierta (4) y no se usa mientras tanto.
 
-- **2026-11-28 · Pregunta 4 → repetir el tag solo con el mismo código** (decisión del usuario, la
+- **2026-12-14 · Pregunta 4 → repetir el tag solo con el mismo código** (decisión del usuario, la
   recomendada). El tag se puede volver a lanzar para reconstruir las imágenes del commit publicado si
   falló el empaquetado o la CI; nunca apunta a otro commit. Cualquier arreglo, por pequeño que sea,
   es un parche (2.1.2). `docs/VERSIONADO.md` lo describe.
 
-- **2026-11-28 · Primero las preocupaciones, después escritorio y DOOM** (decisión del usuario,
+- **2026-12-15 · Primero las preocupaciones, después escritorio y DOOM** (decisión del usuario,
   modifica la pregunta 2). Se cierra primero lo que preocupaba del estado del proyecto: la etapa 0
   (T-217, T-166), el nightly fijado (T-219), la línea base que nunca termina en la CI (T-220), las
   pruebas que fallan por tiempo (T-221), el código que no corre en la CI (T-222), `bind` de
@@ -123,13 +123,13 @@ roadmap gráfico) la sustituye la pregunta 3; repetir el tag lo decide la pregun
   Después, el escritorio y DOOM (RFC-0015, RFC-0016) se adelantan al resto de las etapas A–F: ya
   no esperan a cerrar B. Los escritorios de Linux (RFC-0018) siguen después de pulir `portix-wm`.
 
-- **2026-11-28 · Preversiones por ticket certificado** (decisión del usuario, completa la pregunta 3).
+- **2026-12-15 · Preversiones por ticket certificado** (decisión del usuario, completa la pregunta 3).
   La menor sigue subiendo solo al cerrar una etapa, pero el trabajo intermedio ya no se queda sin
   número: cada ticket que cierra con la suite completa en verde sube `X.Y.Z-alpha.N` en su propio
   commit (la suite certifica esas cadenas), y el tag `vX.Y.Z-alpha.N` publica una pre-release con las imágenes para probarla. Al
   terminar el trabajo sale `-rc.N`, y con la etapa certificada, la versión final. El freno de
   `subir_version.py` se aplica a la versión final, no a las preversiones (T-232).
-- **2026-11-28 · Ajuste de los que chocan** (decisión del usuario). T-188 (`bind` de TCP/UDP) va en
+- **2026-12-15 · Ajuste de los que chocan** (decisión del usuario). T-188 (`bind` de TCP/UDP) va en
   el mismo cambio que T-223 (`bind` de AF_UNIX); T-182 (decoraciones de GTK4) y T-183 (locale UTF-8)
   pasan al pulido del escritorio, y T-184 (`/dev/dsp`) va con DOOM y el volumen. T-226 (DOOM con
   `chocolate-doom` de Debian) se adelanta a petición del usuario, instalado dentro con `pkg deb-add`.
@@ -147,7 +147,7 @@ roadmap gráfico) la sustituye la pregunta 3; repetir el tag lo decide la pregun
 | `d2170db` | plan: decisiones del usuario 2026-11-28 (RFC-0002 hibrido, RFC-0003/0004/0005 aprobadas; T-056..T-058 listo… |
 | `a8ed8d5` | plan: decisiones 2026-11-28 (2): promesa, VM nivel 2, CSPRNG en A, documentación a RFC auditables, SemVer c… |
 | `1fafa88` | plantilla v2 (T-141): ficha, resumen, registro de decisiones e historial |
-| `30ab9e3` | decisiones del 2026-11-28 (4) |
+| `30ab9e3` | decisiones del 2026-12-07 (4) |
 | `bfb57fd` | T-140: reglas de publicación de `VERSIONADO.md` (aprobadas antes del plan) y pregunta 4 sobre repetir el tag |
 | `7677fc3` | preversiones (T-232): cada ticket certificado sube `2.2.0-alpha.N` y su tag publica una pre-release con la ISO; la primera, 2.2.0-alpha.1, certificada 3175/3175/0 en la run 49613717379 |
 | `4da3542` | nightly fijado (T-219) en la 2.2.0-alpha.3: certificado 3175/3175/0 en la run 49675492342 |

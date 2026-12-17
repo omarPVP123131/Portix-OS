@@ -1,6 +1,6 @@
 # T-163 · salida DESPUÉS del arreglo
 
-Núcleo con el arreglo de T-163 sobre `55fcaf1`; `headless_runner.py --solo posix`, 2026-11-28.
+Núcleo con el arreglo de T-163 sobre `55fcaf1`; `headless_runner.py --solo posix`, 2026-12-08.
 Resumen: TOTAL: 2436 | PASSED: 2434 | FAILED: 2 (T-001 y L2b, que con `--solo posix` siempre fallan, como en [`antes.md`](antes.md)).
 
 Tanda completa con el núcleo y el `test_posix` definitivos:

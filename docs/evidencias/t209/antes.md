@@ -1,6 +1,6 @@
 # T-209 · salida ANTES del cambio
 
-Núcleo de `6080939` **sin** el cambio, con las pruebas nuevas ya puestas: TEST 3367 (antes `PENDIENTE`), 5012 y 5013 en `test_posix` y en la lista del runner, el namespace NVMe de 4 KiB conectado y el arranque con la raíz en NVMe en el cierre. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-11-28.
+Núcleo de `6080939` **sin** el cambio, con las pruebas nuevas ya puestas: TEST 3367 (antes `PENDIENTE`), 5012 y 5013 en `test_posix` y en la lista del runner, el namespace NVMe de 4 KiB conectado y el arranque con la raíz en NVMe en el cierre. Ejecutado con `headless_runner.py --solo posix`, dos CPU, 2026-12-14.
 
 Resumen: TOTAL: 2494 | PASSED: 2488 | FAILED: 6.
 

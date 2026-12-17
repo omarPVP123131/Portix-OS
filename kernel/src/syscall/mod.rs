@@ -599,7 +599,19 @@ fn marca_rebobinado_entrada(current_rsp: u64) -> (*mut crate::process::Process, 
     // SAFETY: `current_raw` solo busca, sin cerrojo, la ranura del pid de esta CPU (ver su
     // comentario); el puntero se devuelve tal cual y
     // `marca_rebobinado_salida` lo comprueba.
-    (unsafe { crate::process::current_raw() }, rip)
+    let cur = unsafe { crate::process::current_raw() };
+    clear_eintr_restart(cur);
+    (cur, rip)
+}
+
+/// [T-254] La syscall rebobinada se está repitiendo (o el proceso hace otra):
+/// la marca de `esperar_senal` ya no describe su marco.
+#[inline(always)]
+fn clear_eintr_restart(cur: *mut crate::process::Process) {
+    if cur.is_null() { return; }
+    // SAFETY: `cur` no es null (comprobado arriba) y es la ranura del proceso en curso de esta
+    // CPU (ver `current_raw`); sólo este proceso, mientras corre, escribe este campo.
+    unsafe { (*cur).eintr_restart_rip = 0; }
 }
 
 /// [T-211] Si la syscall cede la CPU (`new_rsp != 0`), anota en el proceso que
@@ -5531,6 +5543,7 @@ fn sys_execve(path_ptr: usize, argv: usize, envp: usize, current_rsp: u64) -> Sy
     proc.sueno_fin = 0;
     proc.sueno_reinicio = false;
     proc.sys_rebobinada = false;
+    proc.eintr_restart_rip = 0;
 
     // Update process struct
     candidato.cr3 = 0; // transfer ownership immediately before publication
@@ -9207,6 +9220,7 @@ fn esperar_senal(current_rsp: u64, filtrar_ignoradas: bool) -> (i64, u64) {
         let new_rsp = process::schedule_desde_syscall(current_rsp, cs);
         if new_rsp != 0 {
             let restart = rewind_syscall_entry(current_rsp, owner_cr3);
+            if restart { note_eintr_restart(cur, current_rsp); }
             return (if restart { SYSCALL_RESTART } else { -4 }, new_rsp);
         }
         (*cur).state = process::ProcessState::Running;
@@ -9220,6 +9234,26 @@ fn esperar_senal(current_rsp: u64, filtrar_ignoradas: bool) -> (i64, u64) {
             if (*cur).state != process::ProcessState::Running { (*cur).state = process::ProcessState::Running; }
         }
         (-4, 0)
+    }
+}
+
+/// [T-254] `rt_sigsuspend` y `pause` no se pueden repetir tras un manejador: la
+/// señal que debía terminarlos ya se consumió y volverían a dormir para
+/// siempre (T-015: `busybox sh` en `wait` con su hijo Zombie sin recoger).
+/// Se anota el RIP rebobinado para que `deliver_pending`, si entrega un
+/// manejador sobre ese marco antes de que la llamada se repita, la dé por
+/// terminada con -EINTR. Se escribe antes de que el stub cambie de pila: el
+/// proceso aún no puede correr en otra CPU (ver `marca_rebobinado_salida`).
+fn note_eintr_restart(cur: *mut process::Process, current_rsp: u64) {
+    if cur.is_null() || current_rsp < 0x1000 { return; }
+    // SAFETY: `current_rsp` es el marco guardado del proceso en curso en su pila del núcleo (lo pasa
+    // el despachador de syscalls): KERNEL_FRAME_SIZE bytes vivos mientras dura la llamada, y
+    // `FRAME_RIP` cae dentro (`current_rsp >= 0x1000` comprobado arriba). `read_unaligned`: el stub
+    // no promete alineamiento. `cur` no es null (comprobado) y es la ranura del proceso en curso de
+    // esta CPU (ver `current_raw`), que nadie más toca hasta que el stub cambie de pila.
+    unsafe {
+        let rip = core::ptr::read_unaligned((current_rsp as usize + crate::process::signals::FRAME_RIP) as *const u64);
+        (*cur).eintr_restart_rip = rip;
     }
 }
 

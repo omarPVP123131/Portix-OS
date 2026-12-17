@@ -564,6 +564,12 @@ pub struct Process {
     /// [T-211] La última syscall cedió la CPU con el RIP rebobinado (se repetirá al
     /// volver). La pone el despachador; `reanudar_en_usuario` la lee y la borra.
     pub sys_rebobinada: bool,
+    /// [T-254] RIP rebobinado de un `rt_sigsuspend`/`pause` que cedió la CPU
+    /// (0 = ninguno). Si un manejador se entrega sobre ese mismo RIP antes de
+    /// que la llamada se repita (un tick justo tras el `iretq`), la llamada NO
+    /// se repite: vuelve con -EINTR, como en Linux. Lo pone `esperar_senal`,
+    /// lo consume `deliver_pending` y lo borra la entrada de cada syscall.
+    pub eintr_restart_rip: u64,
     /// [2.2.0] Temporizadores POSIX del proceso (memoria a cero = libres).
     pub temporizadores: [TemporizadorPosix; MAX_TEMPORIZADORES],
     pub affinity_mask: u64,

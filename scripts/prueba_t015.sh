@@ -12,9 +12,23 @@
 # `mkfifo` no falló en ninguna (antes salía siempre al acabar el bucle: un dato
 # distinto o un mkfifo fallido seguían dando PASS). Si falla `mkfifo`, `echo >`
 # crea un fichero normal y el dato podría coincidir: por eso cuenta aparte.
+#
+# [T-254] El segundo argumento lanza K huérfanos (`sleep 1` … `sleep K`, sin
+# padre: los adopta init) que mueren durante el bucle, uno por segundo. Sus
+# despertares y salidas dejan ticks pendientes justo cuando el shell vuelve a
+# su `rt_sigsuspend` rebobinado: antes del arreglo, el SIGCHLD se entregaba en
+# ese tick sobre la instrucción de syscall, la llamada se repetía sin la señal
+# y el shell dormía para siempre con su hijo Zombie sin recoger (en el núcleo
+# de f36d5cd colgaba en 2 de 2 arrancadas con 150 vueltas y 12 huérfanos).
 B=/bin/busybox
 N=${1:-20}
+K=${2:-0}
 $B rm -rf /var/t015; $B mkdir -p /var/t015 || exit 1
+t=0
+while [ "$t" -lt "$K" ]; do
+    t=$((t + 1))
+    $B sh -c "$B sleep $t &"
+done
 i=0
 fallos=0
 while [ "$i" -lt "$N" ]; do

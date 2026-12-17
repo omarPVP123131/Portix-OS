@@ -3523,7 +3523,9 @@ class PortixHeadlessRunner:
         #   * 50 sueños de 100 ms duermen exactamente lo pedido, y el fixture y el
         #     núcleo coinciden en que NO hay retornos cortos;
         #   * el paso FIFO de T-001 (`cat fifo > out &`, escritura, `wait`)
-        #     repetido 10 veces no se cuelga.
+        #     repetido 60 veces no se cuelga, con 4 huérfanos que mueren durante
+        #     el bucle (T-254: el SIGCHLD entregado en un tick sobre el
+        #     `rt_sigsuspend` rebobinado lo repetía y el shell dormía para siempre).
         print("\n[*] Validating T-015/T-028 (el reloj de las esperas: despertador en cada tick, sueños exactos, FIFO+wait sin cuelgues):")
         _base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         def _leer_huecos() -> int:
@@ -3594,9 +3596,9 @@ class PortixHeadlessRunner:
             _ok_inst, _ = self.wait_for_pattern("[+] SHA-256 verificado: ", start_idx=_idx_inst, timeout=90.0)
             print(f"    [T-015] preparación: pkg install busybox-static {'hecho' if _ok_inst else 'FALLÓ (el guion FIFO no podrá correr)'}")
             self.wait_for_pattern("root@portix:", start_idx=_idx_inst, timeout=10.0)
-        self.execute_and_verify("run /bin/busybox sh /usr/src/prueba_t015.sh 10",
-                                "[T015-FIFO-PASS] el paso FIFO de T-001 completo 10 veces seguidas",
-                                "T-015: el paso FIFO de T-001 (cat fifo & + wait) repetido 10 veces sin cuelgue", timeout=120.0)
+        self.execute_and_verify("run /bin/busybox sh /usr/src/prueba_t015.sh 60 4",
+                                "[T015-FIFO-PASS] el paso FIFO de T-001 completo 60 veces seguidas",
+                                "T-015/T-254: el paso FIFO de T-001 (cat fifo & + wait) repetido 60 veces, con 4 huérfanos muriendo, sin cuelgue", timeout=120.0)
         # El peor hueco se lee al final: es un máximo acumulado y crece con la carga.
         import re as _re_t015
         _idx_hueco = self.get_log_len()

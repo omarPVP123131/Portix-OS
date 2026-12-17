@@ -786,6 +786,7 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
                 None => (0, 0),
             }
         };
+        let saved_rax = cancel_rewound_wait(frame_rsp).or(saved_rax);
         match setup_user_handler(frame_rsp, sig, handler as u64, sa_mask, old_blocked, active_blocked, saved_rax, sa_flags, restorer, None) {
             Ok(true) => {
                 consume_signal(sig);
@@ -811,6 +812,36 @@ pub fn deliver_pending(frame_rsp: u64, saved_rax: Option<u64>) -> bool {
 
     action_taken
 }
+
+/// [T-254] Si el marco es el de un `rt_sigsuspend`/`pause` rebobinado que aún no
+/// se ha repetido (`eintr_restart_rip`), el manejador no puede volver a la
+/// instrucción de syscall: la llamada se repetiría sin la señal que la
+/// terminaba. Se avanza el RIP tras la syscall y RAX pasa a -EINTR, lo que
+/// habría dado la llamada al ver la señal. Devuelve el RAX nuevo, o `None` si
+/// el marco no es ése.
+fn cancel_rewound_wait(frame_rsp: u64) -> Option<u64> {
+    const EINTR: u64 = (-4i64) as u64;
+    if frame_rsp < 0x1000 { return None; }
+    // SAFETY: `current_raw` da null (comprobado) o la ranura del proceso en curso de esta CPU,
+    // que nadie más mueve ni libera mientras corre; `frame_rsp` es su marco de Ring 3 en la pila
+    // del núcleo (lo pasa quien entrega la señal), con `FRAME_RIP` y `FRAME_RAX` dentro.
+    unsafe {
+        let cur = super::current_raw();
+        if cur.is_null() { return None; }
+        let rewound = (*cur).eintr_restart_rip;
+        if rewound == 0 { return None; }
+        let f = frame_rsp as *mut u64;
+        if core::ptr::read_unaligned(f.add(FRAME_RIP / 8)) != rewound { return None; }
+        (*cur).eintr_restart_rip = 0;
+        core::ptr::write_unaligned(f.add(FRAME_RIP / 8), rewound + 2);
+        core::ptr::write_unaligned(f.add(FRAME_RAX / 8), EINTR);
+        REWOUND_WAITS_CANCELLED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    }
+    Some(EINTR)
+}
+
+/// [T-254] Esperas rebobinadas que un manejador dio por terminadas (diagnóstico).
+pub static REWOUND_WAITS_CANCELLED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// SIGKILL: termina el proceso en curso (no vuelve si tiene pid).
 fn matar_por_sigkill() {

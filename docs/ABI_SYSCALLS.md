@@ -297,7 +297,7 @@ rellena donde el comportamiento es propio o se ha corregido con medida.
 | 124 | `getsid` |  |
 | 127 | `rt_sigpending` | `rt_sigpending`: máscara Linux real, admite copias parciales de 0 a 8 bytes (T-006) |
 | 128 | `rt_sigtimedwait` | `rt_sigtimedwait`: conjunto Linux traducido; espera limitada a 10 s y señal 64 rechazada (T-006) |
-| 130 | `rt_sigsuspend` | `rt_sigsuspend`: máscara Linux traducida; restauración y despertar probados en casos dirigidos, sin certificar SMP (T-006) |
+| 130 | `rt_sigsuspend` | `rt_sigsuspend`: máscara Linux traducida; restauración y despertar probados en casos dirigidos, sin certificar SMP (T-006); un manejador entregado antes de que la espera rebobinada se repita la termina con -EINTR (T-254) |
 | 131 | `sigaltstack` |  |
 | 133 | `mknod` |  |
 | 137 | `statfs` |  |

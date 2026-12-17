@@ -4077,6 +4077,7 @@ pub fn process_create_into_args_auxv(
     proc.sueno_nr = 0;
     proc.sueno_reinicio = false;
     proc.sys_rebobinada = false;
+    proc.eintr_restart_rip = 0;
     proc.itimer_real_intervalo = 0;
     proc.itimer_virt = [0; 2];
     proc.itimer_prof = [0; 2];
@@ -4442,6 +4443,7 @@ fn process_fork_with_stack_interno(parent_rsp: u64, child_stack: usize,
     child.sueno_nr = 0;
     child.sueno_reinicio = false;
     child.sys_rebobinada = false;
+    child.eintr_restart_rip = 0;
     child.itimer_real_intervalo = 0;
     child.itimer_virt = [0; 2];
     child.itimer_prof = [0; 2];
@@ -5738,6 +5740,7 @@ pub fn process_clone_thread(parent_rsp: u64, child_stack: usize, tls: u64,
     child.sueno_nr = 0;
     child.sueno_reinicio = false;
     child.sys_rebobinada = false;
+    child.eintr_restart_rip = 0;
     child.itimer_real_intervalo = 0;
     child.itimer_virt = [0; 2];
     child.itimer_prof = [0; 2];

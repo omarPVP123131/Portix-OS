@@ -62,7 +62,7 @@ NOTAS = {
     60: "termina **sólo el hilo llamador**",
     127: "`rt_sigpending`: máscara Linux real, admite copias parciales de 0 a 8 bytes (T-006)",
     128: "`rt_sigtimedwait`: conjunto Linux traducido; espera limitada a 10 s y señal 64 rechazada (T-006)",
-    130: "`rt_sigsuspend`: máscara Linux traducida; restauración y despertar probados en casos dirigidos, sin certificar SMP (T-006)",
+    130: "`rt_sigsuspend`: máscara Linux traducida; restauración y despertar probados en casos dirigidos, sin certificar SMP (T-006); un manejador entregado antes de que la espera rebobinada se repita la termina con -EINTR (T-254)",
     202: "futex real con cola: WAIT/WAIT_BITSET/WAKE/WAKE_BITSET/REQUEUE/CMP_REQUEUE y variantes PI",
     221: "`F_SETFL` guarda `O_NONBLOCK` (0x800) en tuberías y socketpair desde T-042; antes devolvía "
          "0 sin guardar nada",

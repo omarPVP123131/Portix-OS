@@ -413,7 +413,7 @@
    "T-237: tras reinstalar libc6 con pkg deb-add, IBM037 vuelve a convertir (el resto de gconv se recupera asi)": "condicional",
    "T-015: 50 sueños de 100 ms, ninguno vuelve antes y el núcleo coincide con el fixture": "condicional",
    "T-028: con todos los demás procesos durmiendo el reloj sigue avanzando": "condicional",
-   "T-015: el paso FIFO de T-001 (cat fifo & + wait) repetido 10 veces sin cuelgue": "condicional",
+   "T-015/T-254: el paso FIFO de T-001 (cat fifo & + wait) repetido 60 veces, con 4 huérfanos muriendo, sin cuelgue": "condicional",
    "T-018: las 7 comprobaciones pasan, traspaso determinista incluido (el programa lo decide, no la suite)": "condicional",
    "C++: programa C++17 con hilos termina con [T006-PASS]": "condicional",
    "Rust: programa std con hilos termina con [T007-PASS]": "condicional",

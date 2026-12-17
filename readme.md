@@ -81,11 +81,16 @@ si no hay disco de persistencia.
 ## Estado ahora
 
 - **Etapa en curso:** 0, que deja la 2.2.0 sin nada falso, estable y medida ([plan maestro](docs/plan/PLAN_MAESTRO.md)).
-- **Último total certificado:** **3183/3183/0** en la run
-  [49923784701](https://github.com/omarPVP123131/Portix-OS/actions/runs/49923784701) (`85d27e2`).
+- **Último total certificado:** **3185/3185/0** en la run
+  [49975020324](https://github.com/omarPVP123131/Portix-OS/actions/runs/49975020324) (`99f93af`).
   La fuente única es [`docs/estado.json`](docs/estado.json); `scripts/verificar_estado.py` falla si
   este readme cita otro total u otra run.
-- **Lo último:** `// SAFETY:` en cada `unsafe` de `syscall/` y `mem/` (T-224, 2.2.0-alpha.16, certificado
+- **Lo último:** la 2.2.0-alpha.17 (certificada con 3185). La ISO vuelve a ejecutar programas: desde la
+  alpha.14 la primera orden externa desbordaba la pila de núcleo del proceso al descomprimir la raíz
+  (T-244); la CI pasa ahora la suite rápida arrancando desde la ISO y sin ella no hay release (T-245),
+  el runner corta la pasada si el núcleo se para (T-246) y las pilas de núcleo tienen página de
+  guarda (T-251). `/bin/init` corre como pid 1 y recoge a los huérfanos (T-166). Antes,
+  `// SAFETY:` en cada `unsafe` de `syscall/` y `mem/` (T-224, 2.2.0-alpha.16, certificado
   con 3183): clippy lo exige ya en los dos, la deuda del núcleo baja de 988 a 673 bloques, las
   estructuras que se copian al usuario no pueden llevar relleno sin inicializar (`mem::plain`) y
   justificar cada `unsafe` destapó diez errores, entre ellos que `mremap` con un hueco en el origen

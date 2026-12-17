@@ -80,3 +80,10 @@ Líneas del serie copiadas de la última pasada (`headless_runner.py --solo conf
 Suite rápida local del disco: TOTAL 2817, PASSED 2817, FAILED 0 (la TEST 5018 es nueva: 2816 + 1).
 Suite rápida local sobre la ISO (`--iso --rapida`): TOTAL 2814, PASSED 2814, FAILED 0 (2813 + 1).
 La suite completa pasa de 3184 a 3185 comprobaciones.
+
+## Certificación
+
+- `607a02a` (T-166): run 49972841889, **3185/3185/0** («CERTIFICA: la unión de los trozos equivale a
+  la suite completa»); la suite rápida sobre la ISO, 2814/2814/0.
+- `99f93af` (2.2.0-alpha.17, con el cambio de nombre `reiniciar` → `restart`): run 49975020324,
+  **3185/3185/0**; la ISO, 2814/2814/0; el fuzzer, 95 rondas, 4206490 llamadas y 0 paradas en 5 min.
